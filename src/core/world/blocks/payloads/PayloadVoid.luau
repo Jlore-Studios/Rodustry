@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadVoid.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the sound is nil, as every block's is.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: translated to Luau.
 
 -- Incinerates whatever payload slides into it, with its effect and sound.
 local Draw = require("../../../arc/graphics/g2d/Draw")
@@ -8,6 +8,7 @@ local Fx = require("../../../content/Fx")
 local Layer = require("../../../graphics/Layer")
 local Num = require("../../../java/Num")
 local PayloadBlock = require("./PayloadBlock")
+local Sounds = require("../../../gen/Sounds")
 
 local f32 = Num.f32
 
@@ -19,7 +20,7 @@ export type PayloadVoid = any
 function PayloadVoid.construct(self: PayloadVoid, name: string)
 	PayloadBlock.construct(self, name)
 	self.incinerateEffect = Fx.blastExplosion
-	self.incinerateSound = nil -- Sounds.unitExplode1 (sounds aren't ported)
+	self.incinerateSound = Sounds.unitExplode1
 
 	self.outputsPayload = false
 	self.acceptsPayload = true
@@ -75,7 +76,7 @@ function PayloadVoidBuild.updateTile(self: PayloadVoidBuild)
 	if self:moveInPayload(false) and self.efficiency > 0 then
 		self.payload = nil
 		self.block.incinerateEffect:at(self)
-		-- incinerateSound.at(this): sounds aren't ported.
+		self.block.incinerateSound:at(self)
 	end
 end
 

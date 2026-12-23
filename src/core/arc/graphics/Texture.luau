@@ -79,12 +79,14 @@ local FileTextureData = {}
 FileTextureData.__index = FileTextureData
 
 function FileTextureData.getPixmap(self: any): any
-	return Pixmap.new(self.file)
+	local pixmap = self.pixmap
+	self.pixmap = nil
+	return pixmap or Pixmap.new(self.file)
 end
 
--- TextureData.load(file, useMipMaps), which here reads nothing before getPixmap.
-function Texture.fileData(file: any): any
-	return setmetatable({ file = file }, FileTextureData)
+-- TextureData.load(file, useMipMaps), which here reads nothing before getPixmap, unless it is given what the file has.
+function Texture.fileData(file: any, preloadedPixmap: any?): any
+	return setmetatable({ file = file, pixmap = preloadedPixmap }, FileTextureData)
 end
 
 function Texture.new(from: any, width: number?, height: number?): Texture
@@ -115,6 +117,9 @@ function Texture.new(from: any, width: number?, height: number?): Texture
 	elseif Pixmap.instanceOf(from) then
 		self:load(setmetatable({ pixmap = from }, PixmapTextureData))
 	elseif type(from) == "table" and from.getPixmap ~= nil then
+		if from.file ~= nil then
+			self.name = from.file:name()
+		end
 		self:load(from)
 	else
 		local file = if type(from) == "string" then Core.files:internal(from) else from

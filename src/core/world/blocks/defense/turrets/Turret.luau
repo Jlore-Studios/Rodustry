@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/Turret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the heat bar's contents and looping sounds.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the heat bar's contents.
 
 -- The turret most turrets extend: it tracks a target in range, turns toward it, warms up,
 -- reloads and fires its shoot pattern with whatever ammo its subclass keeps.
@@ -14,12 +14,10 @@
 --     does; Java picks between them by argument types, a Luau caller by the class it holds.
 --   - In the building, the fields that share a method's name are unitField and
 --     isShootingField, and rotationField is BaseTurretBuild's.
---   - A sound that is nil isn't played, but the random pitch upstream draws for it is.
 --   - The unit is UnitTypes.block's, made with the building as upstream's is, since it
 --     takes an entity id. unit.controller() instanceof Player is unit:isPlayer().
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - UI: the contents of the heat bar, which setBars stores under its name.
---   - A turret's looping sound. The sounds are nil, as every block's are, so none has one.
 local BaseTurret = require("./BaseTurret")
 local Angles = require("../../../../arc/math/Angles")
 local Block = require("../../../Block")
@@ -40,6 +38,8 @@ local ReloadTurret = require("./ReloadTurret")
 local Seq = require("../../../../arc/struct/Seq")
 local ShootPattern = require("../../../../entities/pattern/ShootPattern")
 local Sized = require("../../../../entities/Sized")
+local SoundLoop = require("../../../../audio/SoundLoop")
+local Sounds = require("../../../../gen/Sounds")
 local Stat = require("../../../meta/Stat")
 local StatUnit = require("../../../meta/StatUnit")
 local Team = require("../../../../game/Team")
@@ -78,19 +78,9 @@ local function unitTypes(): any
 	return (require :: any)("../../../../content/UnitTypes")
 end
 
-local function fogControl(): any
-	return (Vars :: any).fogControl or notPorted("Vars.fogControl")
-end
-
 -- Java's instanceof one of the generated interfaces.
 local function has(x: any, component: string): boolean
 	return type(x) == "table" and x.components ~= nil and x.components[component] == true
-end
-
-local function playSound(sound: any, x: number, y: number, pitch: number, volume: number)
-	if sound ~= nil then
-		sound:at(x, y, pitch, volume)
-	end
 end
 
 function Turret.construct(self: Turret, name: string)
@@ -165,10 +155,10 @@ function Turret.construct(self: Turret, name: string)
 	self.shootEffect = nil
 	self.smokeEffect = nil
 	self.ammoUseEffect = Fx.none
-	self.shootSound = nil -- Sounds.shootDuo (sounds aren't ported)
+	self.shootSound = Sounds.shootDuo
 	self.shootSoundVolume = 1
-	self.chargeSound = nil -- Sounds.none (sounds aren't ported)
-	self.loopSound = nil -- Sounds.none (sounds aren't ported)
+	self.chargeSound = Sounds.none
+	self.loopSound = Sounds.none
 	self.loopSoundVolume = f32(0.5)
 	self.soundPitchMin = f32(0.9)
 	self.soundPitchMax = f32(1.1)
@@ -375,7 +365,9 @@ function TurretBuild.construct(self: any, block: any)
 	self.heatReq = 0
 	self.sideHeat = { 0, 0, 0, 0 }
 
-	self.soundLoop = if block.loopSound == nil then nil else notPorted("audio")
+	self.soundLoop = if block.loopSound == Sounds.none
+		then nil
+		else SoundLoop.new(block.loopSound, block.loopSoundVolume)
 
 	self.lastRangeChange = 0
 end
@@ -646,7 +638,7 @@ function TurretBuild.updateTile(self: any)
 		local newRange = if self:hasAmmo() then self:peekAmmo().rangeChange else 0
 		if newRange ~= self.lastRangeChange then
 			self.lastRangeChange = newRange
-			fogControl():forceUpdate(self.team, self)
+			Vars.fogControl:forceUpdate(self.team, self)
 		end
 	end
 
@@ -888,7 +880,7 @@ function TurretBuild.shoot(self: any, bulletType: any)
 	local bulletY = f32(self.y + Angles.trnsy(angle, block.shootX, block.shootY))
 
 	if block.shoot.firstShotDelay > 0 then
-		playSound(block.chargeSound, bulletX, bulletY, Mathf.random(block.soundPitchMin, block.soundPitchMax), 1)
+		block.chargeSound:at(bulletX, bulletY, Mathf.random(block.soundPitchMin, block.soundPitchMax))
 		bulletType.chargeEffect:at(bulletX, bulletY, self.rotationField)
 	end
 
@@ -981,13 +973,8 @@ function TurretBuild.bullet(
 	shootEffect:at(bulletX, bulletY, f32(rotation + angleOffset), bulletType.hitColor)
 	local smokeEffect = if block.smokeEffect == nil then bulletType.smokeEffect else block.smokeEffect
 	smokeEffect:at(bulletX, bulletY, f32(rotation + angleOffset), bulletType.hitColor)
-	playSound(
-		if bulletType.shootSound ~= nil then bulletType.shootSound else block.shootSound,
-		bulletX,
-		bulletY,
-		Mathf.random(block.soundPitchMin, block.soundPitchMax),
-		block.shootSoundVolume
-	)
+	local shootSound = if bulletType.shootSound ~= Sounds.none then bulletType.shootSound else block.shootSound
+	shootSound:at(bulletX, bulletY, Mathf.random(block.soundPitchMin, block.soundPitchMax), block.shootSoundVolume)
 
 	block.ammoUseEffect:at(
 		f32(self.x - Angles.trnsx(rotation, block.ammoEjectBack)),
@@ -1025,7 +1012,7 @@ function TurretBuild.activeSoundVolume(self: any): number
 end
 
 function TurretBuild.shouldActiveSound(self: any): boolean
-	return self.shootWarmup > f32(0.01) and self.block.loopSound ~= nil
+	return self.shootWarmup > f32(0.01) and self.block.loopSound ~= Sounds.none
 end
 
 function TurretBuild.write(self: any, write: any)

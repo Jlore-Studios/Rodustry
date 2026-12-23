@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/BeamDrill.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bar's contents and the ambient sound.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bar's contents.
 
 -- A drill that mines walls ahead of it with beams, one per tile of its facing side, up to
 -- range tiles away: its building gathers each facing wall's drop every getDrillTime ticks.
@@ -10,7 +10,7 @@
 -- (Rand's header); a content build's dump keeps the constructor's (the $rand marker).
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported": the drill-speed bar's contents,
--- since Bar is the UI's. ambientSound is nil, as every block's sounds are until Sounds is ported.
+-- since Bar is the UI's.
 local Angles = require("../../../arc/math/Angles")
 local Blending = require("../../../arc/graphics/Blending")
 local Block = require("../../Block")
@@ -35,6 +35,7 @@ local Pal = require("../../../graphics/Pal")
 local Point2 = require("../../../arc/math/geom/Point2")
 local Rand = require("../../../arc/math/Rand")
 local Seq = require("../../../arc/struct/Seq")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StaticWall = require("../environment/StaticWall")
 local StatUnit = require("../../meta/StatUnit")
@@ -125,7 +126,7 @@ function BeamDrill.construct(self: BeamDrill, name: string)
 	self.regionRotated1 = 1
 	self.ignoreLineRotation = true
 	self.ambientSoundVolume = f32(0.05)
-	self.ambientSound = nil -- Sounds.loopMineBeam (sounds aren't ported)
+	self.ambientSound = Sounds.loopMineBeam
 
 	self.envEnabled = Num.int32(bit32.bor(self.envEnabled, Env.space))
 	self.flags = EnumSet.of(BlockFlag.drill)

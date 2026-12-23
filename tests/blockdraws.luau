@@ -429,10 +429,6 @@ local function beam(file: any)
 	assert.equal(last.y, fromBits(case["end"].v[2]))
 end
 
-local function bitsOf(value: number): number
-	return Num.floatToIntBits(value) % 4294967296
-end
-
 -- What an accelerator draws of its launch, beside it and over everything (Draws.launches).
 local function launches(file: any)
 	local list = setup(file.regions)

@@ -13,7 +13,7 @@
 -- interps are Interp's pow4In function, one function in both fields, as
 -- upstream's one instance is. lightningLaunchChance is a double upstream.
 -- beginLaunch and updateLaunch both strike lightning from the edge, one method here (strike); the fins that three
--- methods work out from the launch's time are liftFin and chargingFin. A sound plays once its field has one.
+-- methods work out from the launch's time are liftFin and chargingFin.
 -- Not yet ported, each path erroring so (port/status.json): the progress bar's contents (ui's lane). drawSelect's text
 -- waits in Block.drawPlaceText, for fonts.
 local Actions = require("../../../arc/scene/actions/Actions")
@@ -43,8 +43,10 @@ local Lines = require("../../../arc/graphics/g2d/Lines")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
+local RandomSound = require("../../../arc/audio/RandomSound")
 local Scl = require("../../../arc/scene/ui/layout/Scl")
 local Shaders = require("../../../graphics/Shaders")
+local Sounds = require("../../../gen/Sounds")
 local Texture = require("../../../arc/graphics/Texture")
 local Time = require("../../../arc/util/Time")
 local Tmp = require("../../../arc/util/Tmp")
@@ -63,12 +65,6 @@ local function notPorted(what: string): never
 	error(`Accelerator: not yet ported ({what})`, 3)
 end
 
-local function playSound(sound: any, at: any, pitch: number?, volume: number?)
-	if sound ~= nil then
-		sound:at(at, pitch, volume)
-	end
-end
-
 function Accelerator.construct(self: Accelerator, name: string)
 	Block.construct(self, name)
 	self.arrowRegion = nil
@@ -80,11 +76,12 @@ function Accelerator.construct(self: Accelerator, name: string)
 	-- Override for planets that this block can launch to. If nil, the planet's launch candidates are used.
 	self.launchCandidates = nil
 
-	self.lightningSound = nil -- a RandomSound of the accelerator lightning sounds (sounds aren't ported)
+	self.lightningSound =
+		RandomSound.new({ Sounds.acceleratorLightning1, Sounds.acceleratorLightning2, Sounds.shootArc })
 	self.lightningSoundVolume = f32(0.85)
-	self.chargeSound = nil -- Sounds.acceleratorCharge (sounds aren't ported)
-	self.launchSound = nil -- Sounds.acceleratorLaunch (sounds aren't ported)
-	self.constructSound = nil -- Sounds.acceleratorConstruct (sounds aren't ported)
+	self.chargeSound = Sounds.acceleratorCharge
+	self.launchSound = Sounds.acceleratorLaunch
+	self.constructSound = Sounds.acceleratorConstruct
 	self.launchDuration = 120
 	self.chargeDuration = 220
 	self.buildDuration = 120
@@ -451,14 +448,14 @@ function AcceleratorBuild.beginLaunch(self: AcceleratorBuild, launching: boolean
 		end
 	end)
 	Core.scene:add(image)
-	playSound(block.chargeSound, self)
-	playSound(block.constructSound, self)
+	block.chargeSound:at(self)
+	block.constructSound:at(self)
 
 	Time.run(block.chargeDuration, function()
 		Fx.coreLaunchConstruct:at(self.x, self.y, block.launchBlock.size)
 		Fx.launchAccelerator:at(self.x, self.y)
 		Effect.shake(10, 14, self)
-		playSound(block.launchSound, self)
+		block.launchSound:at(self)
 
 		for _ = 1, block.launchLightning do
 			self:strike(Mathf.random(360))
@@ -554,7 +551,7 @@ function AcceleratorBuild.updateLaunch(self: AcceleratorBuild)
 	if in_ > block.launchDuration then
 		if Mathf.chanceDelta(block.lightningLaunchChance * Interp.pow3In(chargeFout)) then
 			local a = Mathf.random(360)
-			playSound(block.lightningSound, self, f32(1 + Mathf.range(f32(0.1))), block.lightningSoundVolume)
+			block.lightningSound:at(self, f32(1 + Mathf.range(f32(0.1))), block.lightningSoundVolume)
 			self:strike(a)
 		end
 	end

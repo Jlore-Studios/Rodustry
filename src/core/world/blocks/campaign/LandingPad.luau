@@ -18,7 +18,6 @@
 -- Item module (Block's header), and the handlers are upstream's reads of
 -- the building, live on anything holding those fields, as Sorter's are.
 -- Not yet ported, each path erroring so (port/status.json):
---   - The land sound is nil, as every block's is.
 --   - UI: the bar's contents, buildConfiguration, display.
 local Block = require("../../Block")
 local Building = require("../../../entities/Building")
@@ -41,6 +40,7 @@ local Num = require("../../../java/Num")
 local ObjectMap = require("../../../arc/struct/ObjectMap")
 local Pal = require("../../../graphics/Pal")
 local Seq = require("../../../arc/struct/Seq")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local Team = require("../../../game/Team")
@@ -88,7 +88,7 @@ function LandingPad.construct(self: LandingPad, name: string)
 
 	self.landSoundVolume = f32(0.75)
 	--impact timing must be exactly equal to arrivalDuration
-	self.landSound = nil -- Sounds.padLand (sounds aren't ported)
+	self.landSound = Sounds.padLand
 
 	self.hasItems = true
 	self.hasLiquids = true
@@ -190,7 +190,7 @@ function LandingPadBuild.handleLanding(self: LandingPadBuild)
 	self.arriving = self.configField
 	self.arrivingTimer = 0
 	self.liquidRemoved = 0
-	-- landSound.at(...): sounds aren't ported.
+	self.block.landSound:at(self.x, self.y, 1, self.block.landSoundVolume)
 
 	if Vars.state:isCampaign() and not self:isFake() then
 		Vars.state.rules.sector.info.importCooldownTimers:put(self.configField, 0)

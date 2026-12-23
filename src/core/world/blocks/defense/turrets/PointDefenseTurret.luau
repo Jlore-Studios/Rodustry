@@ -1,11 +1,9 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/PointDefenseTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the shoot sound is nil.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- A fast-turning turret that shoots incoming enemy bullets down with a small beam
 -- instead of aiming at units: each hit shaves bulletDamage off its target bullet.
---
--- The shoot sound is nil, as every sound is, but its random pitch is still drawn from the game's random numbers.
 local Angles = require("../../../../arc/math/Angles")
 local Color = require("../../../../arc/graphics/Color")
 local Draw = require("../../../../arc/graphics/g2d/Draw")
@@ -14,6 +12,7 @@ local Fx = require("../../../../content/Fx")
 local Mathf = require("../../../../arc/math/Mathf")
 local Num = require("../../../../java/Num")
 local ReloadTurret = require("./ReloadTurret")
+local Sounds = require("../../../../gen/Sounds")
 local Stat = require("../../../meta/Stat")
 local StatUnit = require("../../../meta/StatUnit")
 local Tmp = require("../../../../arc/util/Tmp")
@@ -45,7 +44,7 @@ function PointDefenseTurret.construct(self: PointDefenseTurret, name: string)
 	self.hitEffect = Fx.pointHit
 	self.shootEffect = Fx.sparkShoot
 
-	self.shootSound = nil -- Sounds.shootSegment (sounds aren't ported)
+	self.shootSound = Sounds.shootSegment
 
 	self.shootCone = 5
 	self.bulletDamage = 10
@@ -138,9 +137,7 @@ function PointDefenseBuild.updateTile(self: any)
 			block.shootEffect:at(shootX, shootY, self.rotationField, block.color)
 			block.hitEffect:at(target.x, target.y, block.color)
 			local pitch = Mathf.random(f32(0.9), f32(1.1))
-			if block.shootSound ~= nil then
-				block.shootSound:at(shootX, shootY, pitch)
-			end
+			block.shootSound:at(shootX, shootY, pitch)
 			self.reloadCounter = 0
 		end
 	end

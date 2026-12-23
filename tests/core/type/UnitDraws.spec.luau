@@ -15,13 +15,11 @@ local Color = require("../../../src/core/arc/graphics/Color")
 local ContentType = require("../../../src/core/ctype/ContentType")
 local Core = require("../../../src/core/arc/Core")
 local Draw = require("../../../src/core/arc/graphics/g2d/Draw")
-local Drawf: any = require("../../../src/core/graphics/Drawf")
 local EnergyFieldAbility = require("../../../src/core/entities/abilities/EnergyFieldAbility")
 local ForceFieldAbility = require("../../../src/core/entities/abilities/ForceFieldAbility")
 local Lines = require("../../../src/core/arc/graphics/g2d/Lines")
 local MineWeapon = require("../../../src/core/type/weapons/MineWeapon")
 local MoveLightningAbility = require("../../../src/core/entities/abilities/MoveLightningAbility")
-local Needs = require("../../../src/core/entities/units/Needs")
 local Num = require("../../../src/core/java/Num")
 local ParticleWeather = require("../../../src/core/type/weather/ParticleWeather")
 local PosComp = require("../../../src/core/entities/comp/PosComp")
@@ -48,6 +46,7 @@ local data: any = nil
 
 local ABILITIES: { [string]: any } = {
 	ArmorPlate = ArmorPlateAbility,
+	UnitSpawn = UnitSpawnAbility,
 	EnergyField = EnergyFieldAbility,
 	ForceField = ForceFieldAbility,
 	MoveLightning = MoveLightningAbility,
@@ -103,7 +102,12 @@ local function withView(body: () -> ())
 	end
 end
 
-local function drawAbility(case: any, name: string)
+local function near(got: number, want: number, what: string)
+	assert.truthy(math.abs(got - want) <= 1e-5 * math.max(1, math.abs(want)), `{what}: {got}, not {want}`)
+end
+
+-- before is told the ability before it is drawn, after the list that holds it.
+local function drawAbility(case: any, name: string, before: ((any) -> ())?, after: ((any) -> ())?)
 	local ability = ABILITIES[case.kind].new()
 	put(ability, case.ability)
 	if ability.hash ~= nil then
@@ -116,10 +120,16 @@ local function drawAbility(case: any, name: string)
 	local region, shieldColor = u.type.region, u.type.shieldColor
 	u.type.region = Core.atlas:find(u.type.name)
 	u.type.shieldColor = value(case.unit.shieldColor)
+	if before ~= nil then
+		before(ability)
+	end
 	start(case)
 	local ok, why = pcall(ability.draw, ability, u)
 	u.type.region, u.type.shieldColor = region, shieldColor
 	assert.truthy(ok, tostring(why))
+	if after ~= nil then
+		after(unitdraws.list)
+	end
 	check(case.draws, name)
 end
 
@@ -446,53 +456,53 @@ return keep({ Core, Vars }, {
 		assert.equal(#calls, 2)
 	end),
 
-	["an armor plate's shine waits for its shader, once the plate is drawn"] = withView(function()
-		local ability = ArmorPlateAbility.new()
-		ability.warmup = 1
-		local u = unit(data.abilities[1].unit)
-		assert.errors(function()
-			ability:draw(u)
-		end, "ArmorPlateAbility: not yet ported (Shaders.armor)")
-		assert.equal(unitdraws.list.count, 1)
-		ability.warmup = 0
-		ability:draw(u)
-		assert.equal(unitdraws.list.count, 1)
-	end),
-
-	["a unit being spawned is drawn half built, where the team can have it"] = withView(function()
-		local dagger = Vars.content:unit("dagger")
-		local ability = UnitSpawnAbility.new(dagger, 40, 3, 5)
-		ability.timer = 10
-		local u = unit(data.abilities[1].unit)
-		u.x, u.y, u.rotation = 100, 50, 90
-		local units, construct, icon = Needs.Units, Drawf.construct, dagger.fullIcon
-		local got: any = nil
-		local can = false
-		Needs.Units = {
-			canCreate = function(team: any, type_: any): boolean
-				assert.equal(team, u.team)
-				assert.equal(type_, dagger)
-				return can
-			end,
-		}
-		Drawf.construct = function(...)
-			got = { ... }
-		end
-		dagger.fullIcon = Core.atlas:find("beam")
-		local ok, why = pcall(function()
-			ability:draw(u)
-			assert.equal(got, nil)
-			can = true
-			ability:draw(u)
+	["an armor plate's shine and a unit being made are drawn as Java draws them, by the same shaders"] = function()
+		local shaders = json.decode(fs.readFile("data/upstream/vectors/units-shaders.json"))
+		unitdraws.view(shaders.regions, function()
+			local scl = Draw.sclField
+			Draw.sclField = 0.25
+			local seen = { ArmorPlate = 0, UnitSpawn = 0 }
+			local ok, why = pcall(function()
+				for i, case in shaders.cases do
+					local made = Vars.content:unit(case.made)
+					local fullIcon, useUnitCap = made.fullIcon, made.useUnitCap
+					made.fullIcon, made.useUnitCap = Core.atlas:find(made.name .. "-full"), case.capped
+					local shades = {}
+					local list: any = nil
+					drawAbility(case, `{case.kind} {i}`, function(ability)
+						if case.kind == "UnitSpawn" then
+							ability.unit = made
+						end
+					end, function(drawing)
+						list = drawing
+					end)
+					-- After the probe, which no shader draws.
+					for at = 0, list.count - 1 do
+						local shader = list:shader(at)
+						if shader ~= nil then
+							table.insert(shades, { at = at, shader = shader })
+						end
+					end
+					made.fullIcon, made.useUnitCap = fullIcon, useUnitCap
+					assert.equal(#shades, #case.shades, `{case.kind} {i}, shaders`)
+					for k, want in case.shades do
+						local at, shader = shades[k].at, shades[k].shader
+						assert.equal({ at, shader.name, shader.region.name }, { want[1], want[2], want[3] })
+						near(shader.progress, fromBits(want[4]), "progress")
+						near(shader.time, fromBits(want[5]), "time")
+						if want[6] ~= nil then
+							local color = value(want[6])
+							for _, channel in { "r", "g", "b", "a" } do
+								near(shader.color[channel], color[channel], channel)
+							end
+						end
+						seen[case.kind] += 1
+					end
+				end
+			end)
+			Draw.sclField = scl
+			assert.truthy(ok, tostring(why))
+			assert.truthy(seen.ArmorPlate > 10 and seen.UnitSpawn > 10)
 		end)
-		Needs.Units, Drawf.construct, dagger.fullIcon = units, construct, icon
-		assert.truthy(ok, tostring(why))
-		-- 5 ahead and 3 to the right of a unit that faces up.
-		assert.truthy(math.abs(got[1] - 103) < 1e-3 and math.abs(got[2] - 55) < 1e-3, `{got[1]}, {got[2]}`)
-		assert.equal(got[3].name, "beam")
-		assert.equal(got[4], 0)
-		assert.equal(got[5], 0.25)
-		assert.equal(got[6], 1)
-		assert.equal(got[7], 10)
-	end),
+	end,
 })

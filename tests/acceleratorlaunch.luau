@@ -206,10 +206,7 @@ local function play(op: any, b: any, clock: any)
 				now,
 				{ "bullet", bits(shot.x), bits(shot.y), bits(shot:rotation()), bits(shot.damage), shot.team.id } :: any
 			)
-			-- Lightning's bullets end without an effect. With sounds on, BulletType errors until they're ported.
-			Vars.headless = true
 			shot:remove()
-			Vars.headless = false
 		end
 		if shook ~= 0 then
 			table.insert(now, { "shake", bits(shook), bits(shakeTime) } :: any)

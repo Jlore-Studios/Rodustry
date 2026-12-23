@@ -34,6 +34,7 @@ local Pal = require("../../../graphics/Pal")
 local Rules = require("../../../game/Rules")
 local Scaling = require("../../../arc/util/Scaling")
 local Seq = require("../../../arc/struct/Seq")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
@@ -62,14 +63,14 @@ function Reconstructor.construct(self: Reconstructor, name: string)
 	self.upgrades = Seq.new()
 	self.capacities = {}
 
-	self.createSound = nil -- Sounds.unitCreate (sounds aren't ported)
+	self.createSound = Sounds.unitCreate
 	self.createSoundVolume = 1
 	self.showAllCommands = true
 
 	self.regionRotated1 = 1
 	self.regionRotated2 = 2
 	self.commandable = true
-	self.ambientSound = nil -- Sounds.loopUnitBuilding (sounds aren't ported)
+	self.ambientSound = Sounds.loopUnitBuilding
 	self.configurable = true
 	self:config(UnitCommand, function(build: any, command: any)
 		build.command = command
@@ -406,8 +407,7 @@ function ReconstructorBuild.updateTile(self: ReconstructorBuild)
 					)
 				end
 
-				-- createSound.at(...): sounds aren't ported, but its pitch is drawn from the game's random numbers.
-				Mathf.range(f32(0.06))
+				block.createSound:at(self, f32(1 + Mathf.range(f32(0.06))), block.createSoundVolume)
 				self.progressField = math.fmod(self.progressField, 1)
 				Effect.shake(2, 3, self)
 				Fx.producesmoke:at(self)
