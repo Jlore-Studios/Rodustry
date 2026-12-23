@@ -41,6 +41,8 @@ local Vec2 = require("../arc/math/geom/Vec2")
 
 local Fx: { [string]: any } = {}
 
+local f32 = Num.f32
+
 local rand = Rand.new()
 local v = Vec2.new()
 Fx.rand = rand
@@ -152,7 +154,7 @@ function renderers.unitControl(e: any)
 	Draw.mixcol(Pal.accent, 1)
 	Draw.alpha(e:fout())
 	Draw.rect(
-		if block then selected.tile:block().fullIcon else selected.type.fullIcon,
+		if block then selected:tile().block.fullIcon else selected.type.fullIcon,
 		selected.x,
 		selected.y,
 		if block then 0 else selected.rotation - 90
@@ -409,12 +411,12 @@ function renderers.unitWreck(e: any)
 		return
 	end
 	Draw.mixcol(Pal.rubble, 1)
-	local vel = e:fin(Interp.pow5Out) * 2 * Mathf.randomSeed(e.id, 1)
+	local vel = e:finInterp(Interp.pow5Out) * 2 * Mathf.randomSeed(e.id, 1)
 	local totalRot = Mathf.randomSeed(e.id + 1, 10)
 	Tmp.v1:trns(Mathf.randomSeed(e.id + 2, 360), vel)
 	Draw.z(Mathf.lerp(Layer.flyingUnitLow, Layer.debris, e:fin()))
 	Draw.alpha(e:foutInterp(Interp.pow5Out))
-	Draw.rect(reg, e.x + Tmp.v1.x, e.y + Tmp.v1.y, e.rotation - 90 + totalRot * e:fin(Interp.pow5Out))
+	Draw.rect(reg, e.x + Tmp.v1.x, e.y + Tmp.v1.y, e.rotation - 90 + totalRot * e:finInterp(Interp.pow5Out))
 end
 
 function renderers.rocketSmoke(e: any)
@@ -608,7 +610,7 @@ function renderers.titanSmoke(b: any)
 		b:scaled(b.lifetime * lenScl, function(e: any)
 			Angles.randLenVectorsParticle(
 				e.id + fi - 1,
-				e:fin(Interp.pow10Out),
+				e:finInterp(Interp.pow10Out),
 				Num.toInt(2.9 * intensity),
 				22 * intensity,
 				function(x: number, y: number, fin: number, out: number)
@@ -632,7 +634,7 @@ function renderers.titanSmokeLarge(b: any)
 		b:scaled(b.lifetime * lenScl, function(e: any)
 			Angles.randLenVectorsParticle(
 				e.id + fi - 1,
-				e:fin(Interp.pow10Out),
+				e:finInterp(Interp.pow10Out),
 				Num.toInt(2.9 * intensity),
 				26 * intensity,
 				function(x: number, y: number, fin: number, out: number)
@@ -656,7 +658,7 @@ function renderers.titanSmokeSmall(b: any)
 		b:scaled(b.lifetime * lenScl, function(e: any)
 			Angles.randLenVectorsParticle(
 				e.id + fi - 1,
-				e:fin(Interp.pow10Out),
+				e:finInterp(Interp.pow10Out),
 				Num.toInt(2.9 * intensity),
 				18 * intensity,
 				function(x: number, y: number, fin: number, out: number)
@@ -713,7 +715,7 @@ function renderers.missileTrailSmoke(b: any)
 		b:scaled(b.lifetime * lenScl, function(e: any)
 			Angles.randLenVectorsParticle(
 				e.id + fi - 1,
-				e:fin(Interp.pow10Out),
+				e:finInterp(Interp.pow10Out),
 				Num.toInt(2.9 * intensity),
 				13 * intensity,
 				function(x: number, y: number, fin: number, out: number)
@@ -737,7 +739,7 @@ function renderers.missileTrailSmokeSmall(b: any)
 		b:scaled(b.lifetime * lenScl, function(e: any)
 			Angles.randLenVectorsParticle(
 				e.id + fi - 1,
-				e:fin(Interp.pow10Out),
+				e:finInterp(Interp.pow10Out),
 				Num.toInt(2.9 * intensity),
 				13 * intensity,
 				function(x: number, y: number, fin: number, out: number)
@@ -761,7 +763,7 @@ function renderers.neoplasmSplat(b: any)
 		b:scaled(b.lifetime * lenScl, function(e: any)
 			Angles.randLenVectorsParticle(
 				e.id + fi - 1,
-				e:fin(Interp.pow10Out),
+				e:finInterp(Interp.pow10Out),
 				Num.toInt(5 * intensity),
 				22 * intensity,
 				function(x: number, y: number, fin: number, out: number)
@@ -1678,7 +1680,7 @@ function renderers.dynamicExplosion(b: any)
 		b:scaled(b.lifetime * lenScl, function(e: any)
 			Angles.randLenVectorsParticle(
 				e.id + fi - 1,
-				e:fin(Interp.pow10Out),
+				e:finInterp(Interp.pow10Out),
 				Num.toInt(3 * intensity),
 				14 * intensity,
 				function(x: number, y: number, fin: number, out: number)
@@ -1723,7 +1725,7 @@ function renderers.reactorExplosion(b: any)
 		b:scaled(b.lifetime * lenScl, function(e: any)
 			Angles.randLenVectorsParticle(
 				e.id + fi - 1,
-				e:fin(Interp.pow10Out),
+				e:finInterp(Interp.pow10Out),
 				Num.toInt(2.9 * intensity),
 				22 * intensity,
 				function(x: number, y: number, fin: number, out: number)
@@ -1771,7 +1773,7 @@ function renderers.impactReactorExplosion(b: any)
 		b:scaled(b.lifetime * lenScl, function(e: any)
 			Angles.randLenVectorsParticle(
 				e.id + fi - 1,
-				e:fin(Interp.pow10Out),
+				e:finInterp(Interp.pow10Out),
 				Num.toInt(2.8 * intensity),
 				25 * intensity,
 				function(x: number, y: number, fin: number, out: number)
@@ -1815,7 +1817,7 @@ function renderers.blockExplosionSmoke(e: any)
 end
 
 function renderers.steamCoolSmoke(e: any)
-	Draw.color(Pal.water, Color.lightGray, e:fin(Interp.pow2Out))
+	Draw.color(Pal.water, Color.lightGray, e:finInterp(Interp.pow2Out))
 	Draw.alpha(e:foutInterp(Interp.pow3Out))
 	Angles.randLenVectors(e.id, 4, e:finpow() * 7, e.rotation, 30, function(x: number, y: number)
 		Fill.circle(e.x + x, e.y + y, Num.max(e:fout(), Num.min(1, e:fin() * 8)) * 2.8)
@@ -2021,7 +2023,7 @@ end
 function renderers.shootSmokeTitan(e: any)
 	rand:setSeed(e.id)
 	for i = 0, 12 do
-		v:trns(e.rotation + rand:range(30), rand:random(e:finpow() * 40))
+		v:trns(f32(e.rotation + rand:range(30)), rand:random(e:finpow() * 40))
 		e:scaled(e.lifetime * rand:random(0.3, 1), function(b: any)
 			Draw.color(e.color, Pal.lightishGray, b:fin())
 			Fill.circle(e.x + v.x, e.y + v.y, b:fout() * 3.4 + 0.3)
@@ -2047,7 +2049,8 @@ function renderers.shootSmokeMissile(e: any)
 	Draw.alpha(0.5)
 	rand:setSeed(e.id)
 	for i = 0, 34 do
-		v:trns(e.rotation + 180 + rand:range(21), rand:random(e:finpow() * 90)):add(rand:range(3), rand:range(3))
+		v:trns(f32(f32(e.rotation + 180) + rand:range(21)), rand:random(e:finpow() * 90))
+			:add(rand:range(3), rand:range(3))
 		e:scaled(e.lifetime * rand:random(0.2, 1), function(b: any)
 			Fill.circle(e.x + v.x, e.y + v.y, b:fout() * 9 + 0.3)
 		end)
@@ -2059,7 +2062,8 @@ function renderers.shootSmokeMissileColor(e: any)
 	Draw.alpha(0.5)
 	rand:setSeed(e.id)
 	for i = 0, 34 do
-		v:trns(e.rotation + 180 + rand:range(21), rand:random(e:finpow() * 90)):add(rand:range(3), rand:range(3))
+		v:trns(f32(f32(e.rotation + 180) + rand:range(21)), rand:random(e:finpow() * 90))
+			:add(rand:range(3), rand:range(3))
 		e:scaled(e.lifetime * rand:random(0.2, 1), function(b: any)
 			Fill.circle(e.x + v.x, e.y + v.y, b:fout() * 9 + 0.3)
 		end)

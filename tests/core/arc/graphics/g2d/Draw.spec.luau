@@ -8,6 +8,7 @@ local Color = require("../../../../../src/core/arc/graphics/Color")
 local Core = require("../../../../../src/core/arc/Core")
 local Draw = require("../../../../../src/core/arc/graphics/g2d/Draw")
 local DrawList = require("../../../../../src/view/DrawList")
+local drawcases = require("../../../../drawcases")
 local drawn = require("../../../../drawn")
 local Fill = require("../../../../../src/core/arc/graphics/g2d/Fill")
 local FloatSeq = require("../../../../../src/core/arc/struct/FloatSeq")
@@ -27,106 +28,8 @@ local vectors = json.decode(require("@lune/fs").readFile("data/upstream/vectors/
 
 local modules: { [string]: any } = { Draw = Draw, Fill = Fill, Lines = Lines }
 
-local function color(v: { number }): Color.Color
-	return Color.new():set(f32(v[1]), f32(v[2]), f32(v[3]), f32(v[4]))
-end
-
-local function decode(letter: string, v: any): any
-	if letter == "C" then
-		return color(v)
-	elseif letter == "P" then
-		return Num.intBitsToFloat(Num.int32(v))
-	elseif letter == "T" then
-		return Core.atlas:find(v)
-	elseif letter == "V" then
-		return Vec2.new(v[1], v[2])
-	elseif letter == "B" then
-		return Rect.new(v[1], v[2], v[3], v[4])
-	elseif letter == "K" then
-		return Circle.new(v[1], v[2], v[3])
-	elseif letter == "L" then
-		return drawn.blendings[v]
-	elseif letter == "W" then
-		local out = {}
-		for i, p in v do
-			out[i] = Vec2.new(p[1], p[2])
-		end
-		return out
-	elseif letter == "Q" then
-		local out = FloatSeq.new()
-		for _, value in v do
-			out:add(value)
-		end
-		return out
-	elseif type(v) == "number" and letter ~= "I" then
-		return f32(v)
-	end
-	return v
-end
-
 local function bits(packed: number): number
 	return bit32.band(Num.floatToRawIntBits(packed), 0xffffffff)
-end
-
--- Runs one of g2d.json's cases, and says how it differs from Java, or nil.
-local function run(list: any, case: any): string?
-	local s = case.state
-	list:begin()
-	Draw.reset()
-	Draw.blend()
-	Lines.stroke(f32(s[1]))
-	Draw.color(color(s[2]))
-	Draw.mixcol(color(s[3]), s[4])
-	Draw.z(f32(s[5]))
-	Draw.scl(f32(s[6]), f32(s[7]))
-
-	local args = {}
-	for i, v in case.args do
-		args[i] = decode(string.sub(case.sig, i, i), v)
-	end
-	local fn = case.fn
-	Lines.useLegacyLine = fn == "legacyLine"
-	Lines.setCirclePrecision(if fn == "preciseCircleVertices" then Num.f32(0.9) else Num.f32(0.4))
-	if fn == "legacyLine" then
-		fn = "line"
-	elseif fn == "preciseCircleVertices" then
-		fn = "circleVertices"
-	end
-	local returned = modules[case.on][fn](table.unpack(args, 1, #case.args))
-	list:finish()
-
-	local difference = drawn.difference(list, case.drawn)
-	if difference ~= nil then
-		return difference
-	end
-	if case.returned ~= nil then
-		if type(case.returned) == "table" then
-			local want = color(case.returned)
-			if not returned:equals(want) then
-				return `returned {returned:toString()}, Java {want:toString()}`
-			end
-		elseif returned ~= f32(case.returned) then
-			return `returned {returned}, Java {case.returned}`
-		end
-	end
-	local after: { any } = {
-		Lines.getStroke(),
-		bits(Draw.getColorPacked()),
-		bits(Draw.getMixColorPacked()),
-		Draw.z(),
-		Draw.xscl,
-		Draw.yscl,
-		drawn.blendName(Draw.getBlend()),
-	}
-	for i, want in case.after do
-		if type(want) == "number" and i ~= 2 and i ~= 3 then
-			want = f32(want)
-		end
-		if after[i] ~= want then
-			return `left entry {i} of the state {after[i]}, Java {want}`
-		end
-	end
-	return nil
 end
 
 return {
@@ -134,7 +37,7 @@ return {
 		local list = drawn.setup()
 		local failures = {}
 		for i, case in vectors.cases do
-			local ok, difference = pcall(run, list, case)
+			local ok, difference = pcall(drawcases.run, list, case)
 			if not ok or difference ~= nil then
 				table.insert(failures, `case {i}, {case.on}.{case.fn}({case.sig}): {difference}`)
 			end

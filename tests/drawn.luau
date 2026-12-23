@@ -5,11 +5,15 @@
 -- doubles where Java rounds to floats (Draw's header); colors, layers, regions and blendings match exactly.
 local Blending = require("../src/core/arc/graphics/Blending")
 local Camera = require("../src/core/arc/graphics/Camera")
+local Color = require("../src/core/arc/graphics/Color")
 local Core = require("../src/core/arc/Core")
+local Draw = require("../src/core/arc/graphics/g2d/Draw")
 local DrawList = require("../src/view/DrawList")
+local LightRenderer = require("../src/core/graphics/LightRenderer")
 local Num = require("../src/core/java/Num")
 local Texture = require("../src/core/arc/graphics/Texture")
 local TextureAtlas = require("../src/core/arc/graphics/g2d/TextureAtlas")
+local Vars = require("../src/core/Vars")
 
 local f32 = Num.f32
 
@@ -39,6 +43,17 @@ local REGIONS = {
 	{ "half", 48, 40 },
 }
 
+-- VectorsView.lightRegions: what the content's drawing finds by name.
+local LIGHT_REGIONS = {
+	{ "circle-shadow", 128, 128 },
+	{ "circle-end", 100, 199 },
+	{ "circle-mid", 1, 199 },
+	{ "hcircle", 100, 199 },
+	{ "square-shadow", 96, 96 },
+	{ "block-select", 16, 16 },
+	{ "casing", 8, 16 },
+}
+
 -- VectorsView.setup: an empty list as the batch, the camera and the atlas. Returns the list.
 function drawn.setup(): any
 	local list = DrawList.new()
@@ -54,6 +69,57 @@ function drawn.setup(): any
 	atlas:setErrorRegion("error")
 	Core.atlas = atlas
 	return list
+end
+
+-- VectorsView.renderer: also a renderer that holds what drawing reads, with lighting on. Returns the list.
+function drawn.setupRenderer(): any
+	local list = drawn.setup()
+	for _, r: any in LIGHT_REGIONS do
+		Core.atlas:addRegion(r[1], Texture.new(r[1], r[2], r[3]), 0, 0, r[2], r[3])
+	end
+	local bubbles = {}
+	for i = 0, 15 do
+		bubbles[i + 1] = Core.atlas:find(REGIONS[i % 6 + 1][1])
+	end
+	Vars.renderer = {
+		lights = LightRenderer.new(),
+		drawLight = true,
+		enableEffects = true,
+		animateShields = false,
+		bubbles = bubbles,
+	}
+	Vars.state.rules.lighting = true
+	Vars.state.rules.ambientLight = Color.new(0, 0, 0, 0.5)
+	return list
+end
+
+-- Undoes setupRenderer: the other specs run without a view.
+function drawn.teardownRenderer()
+	Vars.renderer = nil
+	Vars.state.rules.lighting = false
+	Core.batch = nil
+	Core.camera = nil
+	Core.atlas = nil
+end
+
+-- VectorsView.lights: draws the lights added since the last call, without the light buffer around them.
+function drawn.lights()
+	local lights = Vars.renderer.lights
+	if lights.lights.size == 0 and lights.circleIndex == 0 then
+		return
+	end
+	local color = Draw.getColorPacked()
+	for _, run in lights.lights do
+		run()
+	end
+	for i = 1, lights.circleIndex do
+		local c = lights.circles[i]
+		Draw.color(c.color)
+		Draw.rect(Core.atlas:find("circle-shadow"), c.x, c.y, c.radius * 2, c.radius * 2)
+	end
+	Draw.color(color)
+	lights.lights:clear()
+	lights.circleIndex = 0
 end
 
 -- A Java float as VectorsView writes it: a number, or NaN or an infinity as a string.

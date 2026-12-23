@@ -11,14 +11,32 @@
 package rodustry;
 
 import arc.*;
+import arc.backend.headless.*;
+import arc.files.*;
 import arc.graphics.*;
 import arc.graphics.g2d.*;
 import arc.math.*;
 import arc.math.geom.*;
 import arc.struct.*;
+import arc.util.*;
+import mindustry.*;
+import mindustry.content.*;
+import mindustry.core.*;
+import mindustry.entities.*;
+import mindustry.entities.abilities.*;
+import mindustry.entities.effect.*;
+import mindustry.game.*;
+import mindustry.gen.*;
+import mindustry.graphics.*;
+import mindustry.type.*;
+import mindustry.world.*;
+import mindustry.world.blocks.defense.*;
+import mindustry.world.blocks.payloads.*;
+import mindustry.world.blocks.units.UnitAssembler.*;
 import org.junit.jupiter.api.*;
 
 import java.lang.reflect.*;
+import java.lang.reflect.Field;
 import java.nio.charset.*;
 import java.nio.file.*;
 import java.util.*;
@@ -37,6 +55,14 @@ public class VectorsView{
         save(dir, "drawlist", drawList());
         save(dir, "textureregion", textureRegion());
         save(dir, "camera", camera());
+        save(dir, "inversekinematics", inverseKinematics());
+        withContent(() -> {
+            save(dir, "trail", trail());
+            save(dir, "drawf", drawf());
+            save(dir, "effects", effects());
+            save(dir, "effectclasses", effectClasses());
+            save(dir, "effectworld", effectWorld());
+        });
     }
 
     static void save(java.nio.file.Path dir, String name, String text) throws Exception{
@@ -84,8 +110,12 @@ public class VectorsView{
 
     // Writing.
 
+    /** Whether to write four decimals, for the draws of the many effects, which are places to compare within a tolerance. */
+    static boolean brief = false;
+
     static String f(float value){
         if(Float.isNaN(value) || Float.isInfinite(value)) return "\"" + value + "\"";
+        if(brief) return new java.math.BigDecimal(value).setScale(4, java.math.RoundingMode.HALF_EVEN).stripTrailingZeros().toPlainString();
         return Float.toString(value);
     }
 
@@ -187,6 +217,7 @@ public class VectorsView{
                 }
                 return new Object[]{FloatSeq.class, seq};
             }
+            case 'D': return new Object[]{Block.class, rand.chance(0.5) ? Blocks.duo : Blocks.ripple};
             case 'L': return new Object[]{Blending.class, new Blending[]{Blending.normal, Blending.additive, Blending.disabled}[rand.random(2)]};
         }
         throw new IllegalArgumentException("" + c);
@@ -201,6 +232,7 @@ public class VectorsView{
         if(value instanceof Float v) return f(v);
         if(value instanceof Color v) return "[" + f(v.r) + ", " + f(v.g) + ", " + f(v.b) + ", " + f(v.a) + "]";
         if(value instanceof TextureRegion v) return "\"" + name(v) + "\"";
+        if(value instanceof Block v) return "[" + v.size + ", " + f(v.offset) + "]";
         if(value instanceof String v) return "\"" + v + "\"";
         if(value instanceof Vec2 v) return "[" + f(v.x) + ", " + f(v.y) + "]";
         if(value instanceof Rect v) return "[" + f(v.x) + ", " + f(v.y) + ", " + f(v.width) + ", " + f(v.height) + "]";
@@ -249,6 +281,7 @@ public class VectorsView{
                 String state = "[" + f(stroke) + ", " + json('C', color) + ", " + json('C', mix) + ", " + f(alpha) + ", " + f(z) + ", " + f(xscl) + ", " + f(yscl) + "]";
                 Method method = owner.getMethod(javaName, types);
                 Object result = method.invoke(null, args);
+                lights();
                 String returned = method.getReturnType() == void.class ? "" : ", \"returned\": " + json('F', result);
                 out.add("{\"on\": \"" + owner.getSimpleName() + "\", \"fn\": \"" + fn + "\", \"sig\": \"" + sig + "\", \"state\": " + state
                     + ", \"args\": " + a + ", \"drawn\": " + take() + returned + ", \"after\": [" + f(Lines.getStroke()) + ", " + bits(Draw.getColorPacked())
@@ -585,6 +618,493 @@ public class VectorsView{
                 + f(vx) + ", " + f(vy) + ", " + f(vw) + ", " + f(vh) + "], \"unproject\": " + json('V', un) + ", \"project\": " + json('V', pr)
                 + ", \"bounds\": " + json('B', bounds) + ", \"mat\": " + mat + ", \"inv\": " + inv + "}");
         }
+        return out + "\n";
+    }
+
+    // Effects and what they draw with.
+
+    /** Both ways to solve, some too far to reach. */
+    static String inverseKinematics(){
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        for(int i = 0; i < 60; i++){
+            float a = rand.random(1f, 30f), b = rand.random(1f, 30f);
+            Vec2 end = new Vec2(rand.random(-40f, 40f), rand.random(-40f, 40f)), result = new Vec2(), attractor = new Vec2(rand.random(-40f, 40f), rand.random(-40f, 40f));
+            boolean side = i % 4 < 2;
+            boolean solved = i % 2 == 0 ? InverseKinematics.solve(a, b, end, side, result) : InverseKinematics.solve(a, b, end, attractor, result);
+            out.add("{\"a\": " + f(a) + ", \"b\": " + f(b) + ", \"end\": " + json('V', end) + ", \"side\": " + (i % 2 == 0 ? "" + side : json('V', attractor))
+                + ", \"solved\": " + solved + ", \"result\": " + json('V', result) + "}");
+        }
+        return out + "\n";
+    }
+
+    /** Trails that move, shorten and draw, by a script of steps. */
+    static String trail(){
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        float before = Time.delta;
+        for(int i = 0; i < 16; i++){
+            int length = rand.random(1, 9);
+            Trail trail = new Trail(length);
+            StringJoiner steps = new StringJoiner(",\n", "[", "]");
+            float x = rand.random(-50f, 50f), y = rand.random(-50f, 50f);
+            for(int s = 0; s < 14; s++){
+                Time.delta = rand.random(0.2f, i % 2 == 0 ? 1.4f : 3.5f);
+                float roll = rand.random(1f);
+                String step;
+                if(roll < 0.55f){
+                    x += rand.random(-9f, 9f);
+                    y += rand.random(-9f, 9f);
+                    float w = rand.chance(0.1) ? 0f : rand.random(0.1f, 2f);
+                    if(rand.chance(0.5)){
+                        trail.update(x, y, w);
+                        step = "\"update\", " + f(x) + ", " + f(y) + ", " + f(w);
+                    }else{
+                        trail.update(x, y);
+                        step = "\"update\", " + f(x) + ", " + f(y);
+                    }
+                }else if(roll < 0.65f){
+                    trail.shorten();
+                    step = "\"shorten\"";
+                }else if(roll < 0.7f){
+                    trail = trail.copy();
+                    step = "\"copy\"";
+                }else if(roll < 0.72f){
+                    trail.clear();
+                    step = "\"clear\"";
+                }else{
+                    Color c = color();
+                    float w = rand.random(0.5f, 4f);
+                    Draw.z(0f);
+                    trail.drawCap(c, w);
+                    trail.draw(c, w);
+                    step = "\"draw\", " + json('C', c) + ", " + f(w);
+                }
+                steps.add("{\"delta\": " + f(Time.delta) + ", \"step\": [" + step + "], \"size\": " + trail.size() + ", \"width\": " + f(trail.width()) + ", \"drawn\": " + take() + "}");
+            }
+            out.add("{\"length\": " + length + ", \"steps\": " + steps + "}");
+        }
+        Time.delta = before;
+        return out + "\n";
+    }
+
+    interface Job{ void run() throws Exception; }
+
+    /** Runs a job with the game's content made, headless as Mindustry's tests are, and then a renderer that only holds what drawing reads. */
+    static void withContent(Job job) throws Exception{
+        boolean[] done = {false};
+        Throwable[] error = {null};
+        ApplicationCore core = new ApplicationCore(){
+            @Override
+            public void setup(){
+                try{
+                    Core.settings.setDataDirectory(new Fi(java.nio.file.Files.createTempDirectory("rodustry-view").toFile()));
+                    Vars.headless = true;
+                    Vars.net = new mindustry.net.Net(null);
+                    Vars.tree = new FileTree();
+                    Vars.init();
+                    Vars.world = new World();
+                    Vars.content.createBaseContent();
+                    Vars.content.init();
+                    VectorsView.setup();
+                    renderer();
+                    job.run();
+                }catch(Throwable t){
+                    t.printStackTrace();
+                    error[0] = t;
+                }
+                done[0] = true;
+            }
+        };
+        new HeadlessApplication(core, t -> error[0] = t);
+        while(!done[0] && error[0] == null) Thread.sleep(10);
+        if(error[0] != null) throw new RuntimeException(error[0]);
+    }
+
+    static Object unsafe(Class<?> type) throws Exception{
+        Field field = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+        field.setAccessible(true);
+        return ((sun.misc.Unsafe)field.get(null)).allocateInstance(type);
+    }
+
+    static Field field(Class<?> type, String name) throws Exception{
+        Field field = type.getDeclaredField(name);
+        field.setAccessible(true);
+        return field;
+    }
+
+    static void set(Object object, String name, Object value) throws Exception{
+        // A final field too: these objects are made without their constructors.
+        Field field = field(object.getClass(), name);
+        field.set(object, value);
+    }
+
+    static LightRenderer lights;
+
+    static void renderer() throws Exception{
+        Renderer r = (Renderer)unsafe(Renderer.class);
+        lights = (LightRenderer)unsafe(LightRenderer.class);
+        set(lights, "vertices", new float[24]);
+        set(lights, "lights", new Seq<Runnable>());
+        Class<?> circle = Class.forName("mindustry.graphics.LightRenderer$CircleLight");
+        set(lights, "circles", new Seq<>(circle));
+        set(r, "lights", lights);
+        r.drawLight = true;
+        r.enableEffects = true;
+        r.bubbles = new TextureRegion[16];
+        for(int i = 0; i < 16; i++) r.bubbles[i] = Core.atlas.find((String)regions[i % 6][0]);
+        Vars.renderer = r;
+        Vars.state.rules.lighting = true;
+        Vars.state.rules.ambientLight = new Color(0f, 0f, 0f, 0.5f);
+        for(Object[] region : lightRegions){
+            Core.atlas.addRegion((String)region[0], new Tex((String)region[0], (int)region[1], (int)region[2]), 0, 0, (int)region[1], (int)region[2]);
+        }
+    }
+
+    /** What the content's drawing finds by name. */
+    static final Object[][] lightRegions = {
+        {"circle-shadow", 128, 128}, {"circle-end", 100, 199}, {"circle-mid", 1, 199}, {"hcircle", 100, 199}, {"square-shadow", 96, 96}, {"block-select", 16, 16}, {"casing", 8, 16},
+    };
+
+    /** Draws the lights added since the last call, as LightRenderer.draw does between its buffer's begin and end. */
+    static void lights() throws Exception{
+        if(lights == null) return;
+        Seq<Runnable> added = (Seq<Runnable>)field(LightRenderer.class, "lights").get(lights);
+        Seq<?> circles = (Seq<?>)field(LightRenderer.class, "circles").get(lights);
+        Field index = field(LightRenderer.class, "circleIndex");
+        if(added.isEmpty() && index.getInt(lights) == 0) return;
+        float color = Draw.getColorPacked();
+        Class<?> circle = Class.forName("mindustry.graphics.LightRenderer$CircleLight");
+        for(Runnable run : added) run.run();
+        for(int i = 0; i < index.getInt(lights); i++){
+            Object c = circles.get(i);
+            Draw.color(field(circle, "color").getFloat(c));
+            float radius = field(circle, "radius").getFloat(c);
+            Draw.rect(Core.atlas.find("circle-shadow"), field(circle, "x").getFloat(c), field(circle, "y").getFloat(c), radius * 2, radius * 2);
+        }
+        Draw.color(color);
+        added.clear();
+        index.setInt(lights, 0);
+    }
+
+    static String drawf() throws Exception{
+        Cases c = new Cases();
+        Class<?> d = Drawf.class;
+        Time.time = 37.5f;
+        c.call(d, "text", "", 2);
+        c.call(d, "flame", "XXSARRU", 6);
+        c.call(d, "flameFront", "XXSARR", 6);
+        Vars.renderer.animateShields = true;
+        c.call(d, "buildBeam", "XXXXR", 12);
+        Vars.renderer.animateShields = false;
+        c.call(d, "buildBeam", "buildBeamLines", "XXXXR", 6);
+        c.call(d, "additive", "TCXX", 2);
+        c.call(d, "additive", "TCXXA", 2);
+        c.call(d, "additive", "TCXXAX", 2);
+        c.call(d, "additive", "TCUXXAX", 2);
+        c.call(d, "additive", "TCUXXRRX", 2);
+        c.call(d, "additive", "TCUXXAXXX", 2);
+        c.call(d, "limitLine", "VVRR", 3);
+        c.call(d, "limitLine", "VVRRC", 5);
+        c.call(d, "dashLineDst", "CXXXX", 3);
+        c.call(d, "dashLine", "CXXXX", 3);
+        c.call(d, "dashLine", "CXXXXN", 3);
+        c.call(d, "line", "CXXXX", 3);
+        c.call(d, "dashLineBasic", "XXXX", 3);
+        c.call(d, "dashSquare", "CXXR", 2);
+        c.call(d, "dashRect", "CB", 2);
+        c.call(d, "dashRect", "CXXRR", 2);
+        c.call(d, "dashSquareBasic", "XXR", 2);
+        c.call(d, "dashRectBasic", "XXRR", 2);
+        c.call(d, "target", "XXRC", 2);
+        c.call(d, "target", "XXRUC", 3);
+        c.call(d, "light", "XXRCU", 3);
+        c.call(d, "light", "VRCU", 2);
+        c.call(d, "light", "XXTCU", 3);
+        c.call(d, "light", "XXTACU", 3);
+        c.call(d, "light", "XXXX", 3);
+        c.call(d, "light", "XXXXRCU", 4);
+        c.call(d, "selected", "NNDC", 4);
+        c.call(d, "shadow", "XXR", 2);
+        c.call(d, "squareShadow", "XXRU", 3);
+        c.call(d, "shadow", "XXRU", 3);
+        c.call(d, "shadow", "TXXA", 3);
+        c.call(d, "shadow", "TXX", 2);
+        c.call(d, "shadow", "TXXRRA", 3);
+        c.call(d, "liquid", "TXXOCA", 6);
+        c.call(d, "liquid", "TXXOC", 6);
+        c.call(d, "dashCircle", "XXRC", 2);
+        c.call(d, "circles", "XXR", 2);
+        c.call(d, "circles", "XXRC", 2);
+        c.call(d, "select", "XXRC", 2);
+        c.call(d, "square", "XXRAC", 3);
+        c.call(d, "square", "XXRACC", 3);
+        c.call(d, "square", "XXRACCR", 3);
+        c.call(d, "square", "XXRA", 2);
+        c.call(d, "square", "XXRC", 2);
+        c.call(d, "square", "XXR", 2);
+        c.call(d, "cross", "XXRC", 3);
+        c.call(d, "poly", "XXSRAC", 3);
+        c.call(d, "fillPoly", "XXSRAC", 3);
+        c.call(d, "fillPoly", "XXSRACCR", 3);
+        c.call(d, "arrow", "XXXXRR", 2);
+        c.call(d, "arrow", "XXXXRRC", 3);
+        c.call(d, "laser", "TTXXXX", 3);
+        c.call(d, "laser", "TTTXXXX", 3);
+        c.call(d, "laser", "TTXXXXU", 3);
+        c.call(d, "laser", "TTTXXXXU", 3);
+        c.call(d, "laser", "TTTXXXXUZ", 4);
+        Lod.alpha1 = 0.4f;
+        Lod.alpha2 = 0f;
+        c.call(d, "laser", "laserFar", "TTTXXXXUZZ", 9);
+        Lod.alpha1 = Lod.alpha2 = 1f;
+        c.call(d, "tri", "XXRRA", 8);
+        c.call(d, "spinSprite", "TXXA", 6);
+        return "{\"cases\": " + c.out + "}\n";
+    }
+
+    /** A payload that draws a plain square where it is. */
+    static Payload payload(){
+        float[] at = new float[3];
+        return (Payload)Proxy.newProxyInstance(VectorsView.class.getClassLoader(), new Class<?>[]{Payload.class}, (proxy, method, args) -> {
+            if(method.getName().equals("set")){
+                for(int i = 0; i < 3; i++) at[i] = (float)args[i];
+            }else if(method.getName().equals("draw")){
+                Draw.rect("plain", at[0], at[1], at[2]);
+            }
+            return null;
+        });
+    }
+
+    static final String[] kinds = {"none", "position", "block", "trail", "unitType", "unit", "blockUnit", "list", "yeet", "region", "item", "float", "projector", "shield", "leg", "line", "lines", "rect", "driver"};
+
+    /** The data an effect is given, by kind: a fresh one each time. tests/core/content/Fx.spec.luau makes the same. */
+    static Object data(String kind) throws Exception{
+        switch(kind){
+            case "none": return null;
+            case "position": return new Vec2(41f, -17f);
+            case "block": return Blocks.ripple;
+            case "trail":{
+                Trail trail = new Trail(6);
+                Time.delta = 1.25f;
+                for(int i = 0; i < 9; i++) trail.update(i * 3f, i * i * 0.5f, 1f + i * 0.1f);
+                return trail;
+            }
+            case "unitType": return UnitTypes.dagger;
+            case "unit":
+            case "blockUnit":{
+                Unit unit = kind.equals("unit") ? UnitTypes.dagger.create(Team.sharded) : UnitTypes.block.create(Team.sharded);
+                if(kind.equals("blockUnit")){
+                    Building build = Blocks.ripple.newBuilding();
+                    build.block = Blocks.ripple;
+                    ((BlockUnitc)unit).tile(build);
+                }
+                unit.set(-6f, 9f);
+                unit.rotation = 72f;
+                unit.hitSize = 13f;
+                ShieldArcAbility ab = new ShieldArcAbility();
+                ab.radius = 31f;
+                ab.width = 5f;
+                ab.angle = 85f;
+                ab.angleOffset = 12f;
+                ab.x = 2f;
+                ab.y = -3f;
+                unit.abilities = new Ability[]{ab};
+                return unit;
+            }
+            case "list": return Seq.with(new Vec2(1f, 2f), new Vec2(9f, -4f), new Vec2(20f, 11f));
+            case "yeet": return new YeetData(new Vec2(33f, 21f), Blocks.ripple);
+            case "region": return Core.atlas.find("wide");
+            case "item": return Items.copper;
+            case "float": return 33f;
+            case "projector":{
+                ForceProjector f = (ForceProjector)Blocks.forceProjector;
+                f.sides = 5;
+                f.shieldRotation = 21f;
+                return f;
+            }
+            case "shield":{
+                ForceFieldAbility a = new ForceFieldAbility(1f, 1f, 1f, 1f);
+                a.sides = 8;
+                a.rotation = 17f;
+                return a;
+            }
+            case "leg": return new LegDestroyData(new Vec2(3f, 4f), new Vec2(15f, -9f), Core.atlas.find("wide"));
+            case "line": return new Vec2[]{new Vec2(1f, 2f), new Vec2(9f, -4f)};
+            case "lines": return new Vec2[]{new Vec2(1f, 2f), new Vec2(9f, -4f), new Vec2(20f, 11f)};
+            case "rect": return new Rect(3f, 4f, 20f, 11f);
+            case "driver": return new PayloadMassDriver.PayloadMassDriverData(3f, 4f, 60f, -22f, payload());
+        }
+        throw new IllegalArgumentException(kind);
+    }
+
+    static final float[][] moments = {{0.05f, 2f}, {0.4f, 21.5f}, {0.85f, -140f}};
+
+    /** One render, or null where Java's throws: an effect whose data is of another class, or an icon. */
+    static String render(Effect effect, String kind, int moment) throws Exception{
+        float life = effect.lifetime * moments[moment][0], rotation = moments[moment][1];
+        int id = effect.id * 3 + moment;
+        Color color = new Color(0.25f + 0.25f * moment, 0.75f, 0.3f, 1f - 0.2f * moment);
+        Object data = data(kind);
+        Time.delta = 1.25f;
+        take();
+        float lifetime;
+        brief = true;
+        try{
+            lifetime = effect.render(id, color, life, effect.lifetime, rotation, 3f, 5f, data);
+        }catch(NullPointerException | ClassCastException e){
+            take();
+            return null;
+        }finally{
+            brief = false;
+        }
+        String drawn = take();
+        brief = true;
+        lights();
+        String lit = take();
+        brief = false;
+        return "\"id\": " + id + ", \"color\": " + json('C', color) + ", \"life\": " + f(life) + ", \"rotation\": " + f(rotation) + ", \"lifetime\": " + f(lifetime)
+            + ",\n\"drawn\": " + drawn + ",\n\"lights\": " + lit;
+    }
+
+    /** Every content effect at three moments: with no data, and with each kind of data that changes what it draws. */
+    static String effects() throws Exception{
+        Time.time = 37.5f;
+        Blocks.ripple.fullIcon = Core.atlas.find("plain");
+        Blocks.duo.fullIcon = Core.atlas.find("wide");
+        UnitTypes.dagger.fullIcon = Core.atlas.find("half");
+        UnitTypes.block.fullIcon = Core.atlas.find("wide");
+        Items.copper.fullIcon = Core.atlas.find("half");
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        for(Effect effect : Effect.all.copy()){
+            StringJoiner cases = new StringJoiner(",\n", "[", "]");
+            String[] plain = new String[moments.length];
+            for(String kind : kinds){
+                for(int m = 0; m < moments.length; m++){
+                    String text = render(effect, kind, m);
+                    if(kind.equals("none")) plain[m] = text;
+                    else if(text == null || text.equals(plain[m])) continue;
+                    cases.add("{\"data\": \"" + kind + "\", " + (text == null ? "\"throws\": true" : text) + "}");
+                }
+            }
+            out.add("{\"id\": " + effect.id + ", \"cases\": " + cases + ",\n\"created\": " + created(effect) + "}");
+        }
+        return out + "\n";
+    }
+
+    /** What an effect's create adds to the world, at once and after its delay. */
+    static String created(Effect effect) throws Exception{
+        Groups.clear();
+        Time.clear();
+        Vars.headless = false;
+        Vec2 parent = new Vec2(1f, 1f);
+        effect.at(10f, 20f, 30f, new Color(0.5f, 0.25f, 0.75f, 1f), parent);
+        String first = entities();
+        Time.delta = 1000f;
+        Time.update();
+        Vars.headless = true;
+        String then = entities();
+        Groups.clear();
+        return "[" + first + ", " + then + "]";
+    }
+
+    static String entities(){
+        StringJoiner out = new StringJoiner(", ", "[", "]");
+        for(EffectState s : Groups.effect){
+            out.add("[" + s.effect.id + ", " + f(s.x) + ", " + f(s.y) + ", " + f(s.rotation) + ", " + bits(s.color.toFloatBits()) + ", " + f(s.lifetime) + ", " + f(s.effect.clip) + "]");
+        }
+        return out.toString();
+    }
+
+    /** Shakes as the renderer has them, and the dust the ground gives, over a 20 by 20 map of grass and sand in columns. */
+    static String effectWorld() throws Exception{
+        StringJoiner shakes = new StringJoiner(",\n", "[\n", "\n]"), dust = new StringJoiner(",\n", "[\n", "\n]");
+        Vars.headless = false;
+        for(int i = 0; i < 24; i++){
+            Vars.renderer.shakeIntensity = Vars.renderer.shakeTime = 0f;
+            float intensity = rand.random(0.5f, 8f), duration = rand.random(1f, 90f);
+            Vec2 at = i < 4 ? new Vec2(13f + i * 0.4f, -7f) : new Vec2(rand.random(-400f, 400f), rand.random(-400f, 400f));
+            Effect.shake(intensity, duration, at);
+            shakes.add("[" + f(intensity) + ", " + f(duration) + ", " + f(at.x) + ", " + f(at.y) + ", " + f(Vars.renderer.shakeIntensity) + ", " + f(Vars.renderer.shakeTime) + "]");
+        }
+        // While it generates, the tiles tell no one of their changes.
+        set(Vars.world, "generating", true);
+        Vars.world.tiles = new Tiles(20, 20);
+        for(int x = 0; x < 20; x++) for(int y = 0; y < 20; y++) Vars.world.tiles.set(x, y, new Tile(x, y, x % 2 == 0 ? Blocks.grass : Blocks.sand, Blocks.air, Blocks.air));
+        set(Vars.world, "generating", false);
+        Core.camera.position.set(80f, 80f);
+        for(int i = 0; i < 18; i++){
+            Groups.clear();
+            Time.clear();
+            Mathf.rand.setSeed(i);
+            float x = rand.random(-20f, 180f), y = rand.random(-20f, 180f), a = rand.random(5f, 60f), density = i % 2 == 0 ? 1f : rand.random(0.3f, 2f);
+            if(i % 3 == 0) Effect.floorDust(x, y, a);
+            else if(i % 3 == 1) Effect.floorDustAngle(Fx.crawlDust, x, y, a);
+            else Effect.shockwaveDust(x, y, a, density);
+            Time.delta = 1000f;
+            Time.update();
+            dust.add("{\"args\": [" + f(x) + ", " + f(y) + ", " + f(a) + ", " + f(density) + "], \"made\": " + entities() + "}");
+        }
+        Groups.clear();
+        Vars.headless = true;
+        return "{\"shakes\": " + shakes + ",\n\"dust\": " + dust + "}\n";
+    }
+
+    static final String[] interpNames = {"linear", "reverse", "slope", "pow2In", "pow3Out", "smooth", "sineIn", "exp5Out"};
+
+    /** The effect classes, with random fields: each instance's fields, and three renders. */
+    static String effectClasses() throws Exception{
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        Class<?>[] types = {ParticleEffect.class, WaveEffect.class, TriangleEffect.class, ExplosionEffect.class, NoiseEffect.class};
+        String[] skipped = {"id", "clip", "startDelay", "followParent", "rotWithParent", "layerDuration", "layer", "noisePath"};
+        for(Class<?> type : types){
+            for(int i = 0; i < 14; i++){
+                Effect effect = (Effect)type.getConstructor().newInstance();
+                StringJoiner fields = new StringJoiner(", ", "{", "}");
+                for(Field field : type.getFields()){
+                    String name = field.getName();
+                    // Some are left as they were made.
+                    if(Modifier.isStatic(field.getModifiers()) || Structs.contains(skipped, name) || rand.chance(0.3)) continue;
+                    Class<?> t = field.getType();
+                    String text;
+                    if(t == float.class){
+                        float value = name.contains("pacity") ? rand.random(0f, 1f) : name.endsWith("ChangeStart") ? rand.random(-3f, 30f) : name.equals("lifetime") ? rand.random(10f, 60f) : name.equals("noiseScl") ? rand.random(100f, 900f) : rand.random(name.contains("offset") || name.contains("wind") || name.contains("Mul") ? -5f : 0.1f, 12f);
+                        field.setFloat(effect, value);
+                        text = f(value);
+                    }else if(t == int.class){
+                        int value = rand.random(-1, 9);
+                        field.setInt(effect, value);
+                        text = "" + value;
+                    }else if(t == boolean.class){
+                        boolean value = rand.chance(0.5);
+                        field.setBoolean(effect, value);
+                        text = "" + value;
+                    }else if(t == Color.class){
+                        Color value = color();
+                        field.set(effect, value);
+                        text = json('C', value);
+                    }else if(t == Interp.class){
+                        String value = interpNames[rand.random(interpNames.length - 1)];
+                        field.set(effect, Interp.class.getField(value).get(null));
+                        text = "\"" + value + "\"";
+                    }else if(t == String.class){
+                        String value = (String)regions[rand.random(regions.length - 1)][0];
+                        field.set(effect, value);
+                        text = "\"" + value + "\"";
+                    }else continue;
+                    fields.add("\"" + name + "\": " + text);
+                }
+                if(effect instanceof NoiseEffect n) n.tex = new Tex("noise", 256, 256);
+                effect.init();
+                StringJoiner cases = new StringJoiner(",\n", "[", "]");
+                for(int m = 0; m < moments.length; m++) cases.add("{" + render(effect, "none", m) + "}");
+                out.add("{\"class\": \"" + type.getSimpleName() + "\", \"id\": " + effect.id + ", \"fields\": " + fields + ", \"clip\": " + f(effect.clip) + ", \"cases\": " + cases + "}");
+            }
+        }
+        // A sequence, whose lifetime and clip come from its effects, and which draws one of them at a time.
+        SeqEffect seq = new SeqEffect(Fx.explosion, Fx.pointHit, Fx.smeltsmoke);
+        seq.init();
+        StringJoiner cases = new StringJoiner(",\n", "[", "]");
+        for(int m = 0; m < moments.length; m++) cases.add("{" + render(seq, "none", m) + "}");
+        out.add("{\"class\": \"SeqEffect\", \"id\": " + seq.id + ", \"fields\": {}, \"clip\": " + f(seq.clip) + ", \"cases\": " + cases + "}");
         return out + "\n";
     }
 }
