@@ -16,6 +16,7 @@
 --   Dialog.show(self, ...).
 local Actions = require("../actions/Actions")
 local Align = require("../../util/Align")
+local Class = require("../../../java/Class")
 local Color = require("../../graphics/Color")
 local Core = require("../../Core")
 local Draw = require("../../graphics/g2d/Draw")
@@ -78,6 +79,13 @@ Dialog.DialogStyle = DialogStyle
 function DialogStyle.new(): any
 	return setmetatable({ titleFontColor = Color.new(1, 1, 1, 1) }, DialogStyle)
 end
+Class.define(DialogStyle, {
+	name = "arc.scene.ui.Dialog$DialogStyle",
+	kind = "class",
+	super = "arc.scene.style.Style",
+	make = "0",
+	opaque = true,
+})
 table.freeze(DialogStyle)
 
 -- What moves and resizes the dialog as its edges are dragged, and keeps input from what's behind it.

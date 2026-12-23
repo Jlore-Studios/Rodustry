@@ -30,13 +30,14 @@ function UI.roundAmount(number: number): number
 	end
 end
 
--- s with the icon font's character in place of each :name: that names one. (Upstream also looks the name up among the
--- content's icons, which a headless game has none of.)
+-- s with the icon font's character in place of each :name: that names one, or a content whose icon Fonts has loaded.
 function UI.formatIcons(s: string): string
 	if string.find(s, ":", 1, true) == nil then
 		return s
 	end
 
+	-- Required here, since Fonts' own requires need the content's, which need this module.
+	local Fonts = (require :: any)("../ui/Fonts")
 	local out: { string } = {}
 	local changed = false
 
@@ -51,6 +52,10 @@ function UI.formatIcons(s: string): string
 			local code = Iconc.codes[token]
 			if code ~= nil then
 				table.insert(out, utf8.char(code))
+				changed = true
+				checkIcon = false
+			elseif Fonts.hasUnicodeStr(token) then
+				table.insert(out, Fonts.getUnicodeStr(token))
 				changed = true
 				checkIcon = false
 			else

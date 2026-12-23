@@ -115,11 +115,26 @@ See [LANES.md](../LANES.md).
   - Quirks of upstream's that are kept: a `TextFieldStyle`'s copy leaves out `invalidBackground`, and a
     `TextButtonStyle`'s copy writes `checkedOverFontColor` into `checkedFontColor`. A `TextArea` too low for a line
     searches for its cursor's line forever, so give one room for a line.
-MUTANTS
+MUTANTS- Slice 9, `lane/ui-10-styles`: `mindustry/ui/Fonts` and `Styles`, and the generated `gen/Icon`.
+  - A host sets `Fonts.loader` before `Fonts.loadDefaultFont()` and `Fonts.loadFonts()`: `(name, file, parameters) -> Font`.
+    `Fonts.luau`'s header lists the parameters. Then `Tex.load()`, `Icon.load()`, `Styles.load()` and `Tex.loadStyles()`,
+    in that order.
+  - `Icon.power` is a drawable of the icon font and `Icon.powerSmall` one of the text's. `Iconc.power` is the character's
+    code, a number, and so is a content's: `Iconc.blockRouter`. `tools/logic-data.luau` (the `logic` lane's) writes `Iconc`
+    from `icons.properties` too now. `Iconc.codes` is as it was.
+  - `UnlockableContent.emoji()`, `emojiChar()` and `hasEmoji()`, and `UI.formatIcons`, ask `Fonts`. They answer as before
+    until something loads the content's icons. A server has to call `Fonts.loadContentIconsHeadless()` once, as upstream's
+    `ServerLauncher` does. A host whose fonts are Roblox's needs those characters drawn some other way.
+  - `VectorsUiStyles.java` writes `styles.json`: each style's fields by what they're called, what each icon draws, and the
+    glyphs the content's icons become.
+  - `Fonts` is partial: `mergeFontAtlas` needs `PixmapPacker` (`lane/view-07-pixmaps`).
+  - For the lanes that waited for `Icon` or `Fonts` (`UnitCommand`, `UnitStance`, `Fx`, `ContentParser`, `LExecutor`'s
+    `Fonts.logic`, `UnitType`'s `Fonts.outline`): they're here, and nil until a host loads them.
+
 ## Next
 
-1. `mindustry/ui`: `Fonts`, `Styles` and `gen/Icon`, then `Bar`, `ItemsDisplay` and the rest. `WaveGraph` becomes an
-   element.
+1. The rest of `mindustry/ui`: `Bar`, `ItemsDisplay`, `CoreItemsDisplay`, `Links`, `Minimap`, `Menus` and so on.
+   `WaveGraph` becomes an element.
 2. Its fragments (`HintsFragment`, `PlacementFragment`, `ChatFragment`, `HudFragment`, ...).
 3. Its dialogs, and the editor's. The `systems` lane takes `ContentInfoDialog`, `DatabaseDialog`, `EffectsDialog` and
    `CanvasEditDialog`, and the `ai` lane the rest of `mindustry/input`.

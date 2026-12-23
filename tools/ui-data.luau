@@ -1,7 +1,8 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- Generates the interface's data module from upstream/ (tools/fetch-upstream.sh):
---   src/core/gen/Tex.luau   core/assets-raw/sprites/ui, the names of the interface's images, as AssetsProcess names them
+--   src/core/gen/Tex.luau   core/assets-raw/sprites/ui, the names of the interface's images, as AssetsProcess names them, and
+--                           the default styles of Styles.java
 -- `lune run tools/ui-data generate` writes it. tests/core/ui/Elements.spec.luau requires this module and holds the committed
 -- file to what upstream's folder gives, wherever upstream/ is there. Only names are read, no image.
 local fs = require("@lune/fs")
@@ -28,6 +29,24 @@ end
 -- AssetsProcess.capitalize.
 local function capitalize(s: string): string
 	return (string.gsub(string.gsub(s, "[_-]+(%w)", string.upper), "[_-]", ""))
+end
+
+-- The widget whose module has a style, where the style's name isn't its own.
+local HOLDERS = { TreeStyle = "TreeElement" } :: { [string]: string }
+
+-- The fields of Styles.java that are named default, in its order: their class and their name.
+local function defaults(): { { string } }
+	local java = fs.readFile("upstream/mindustry/core/src/mindustry/ui/Styles.java")
+	java = string.gsub(string.gsub(java, "/%*.-%*/", ""), "//[^\n]*", "")
+	local out = {}
+	for class, names in string.gmatch(java, "public static (%w+Style)%s+([^;(]-);") do
+		for name in string.gmatch(names, "%w+") do
+			if string.sub(name, 1, 7) == "default" then
+				table.insert(out, { class, name })
+			end
+		end
+	end
+	return out
 end
 
 function uiData.tex(): string
@@ -60,16 +79,25 @@ function uiData.tex(): string
 			"\tend",
 			"end",
 			"",
+			"-- Gives Core.scene the styles named default. Styles.load() comes first.",
 			"function Tex.loadStyles()",
-			'\terror("Tex: not yet ported (loadStyles, which needs Styles)", 2)',
-			"end",
-			"",
-			"return Tex",
-			"",
+			'\tlocal Styles = (require :: any)("../ui/Styles")',
+			"\tlocal scene = Core.scene :: any",
 		}
 	do
 		table.insert(out, line)
 	end
+	for _, style in defaults() do
+		table.insert(
+			out,
+			`\tscene:addStyle((require :: any)("../arc/scene/ui/{HOLDERS[style[1]] or string.gsub(
+				style[1],
+				"Style$",
+				""
+			)}").{style[1]}, Styles.{style[2]})`
+		)
+	end
+	table.insert(out, "end\n\nreturn Tex\n")
 	return table.concat(out, "\n")
 end
 

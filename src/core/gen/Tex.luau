@@ -146,8 +146,20 @@ function Tex.load()
 	end
 end
 
+-- Gives Core.scene the styles named default. Styles.load() comes first.
 function Tex.loadStyles()
-	error("Tex: not yet ported (loadStyles, which needs Styles)", 2)
+	local Styles = (require :: any)("../ui/Styles")
+	local scene = Core.scene :: any
+	scene:addStyle((require :: any)("../arc/scene/ui/Button").ButtonStyle, Styles.defaultb)
+	scene:addStyle((require :: any)("../arc/scene/ui/TextButton").TextButtonStyle, Styles.defaultt)
+	scene:addStyle((require :: any)("../arc/scene/ui/ImageButton").ImageButtonStyle, Styles.defaulti)
+	scene:addStyle((require :: any)("../arc/scene/ui/ScrollPane").ScrollPaneStyle, Styles.defaultPane)
+	scene:addStyle((require :: any)("../arc/scene/ui/Slider").SliderStyle, Styles.defaultSlider)
+	scene:addStyle((require :: any)("../arc/scene/ui/Label").LabelStyle, Styles.defaultLabel)
+	scene:addStyle((require :: any)("../arc/scene/ui/TextField").TextFieldStyle, Styles.defaultField)
+	scene:addStyle((require :: any)("../arc/scene/ui/CheckBox").CheckBoxStyle, Styles.defaultCheck)
+	scene:addStyle((require :: any)("../arc/scene/ui/Dialog").DialogStyle, Styles.defaultDialog)
+	scene:addStyle((require :: any)("../arc/scene/ui/TreeElement").TreeStyle, Styles.defaultTree)
 end
 
 return Tex

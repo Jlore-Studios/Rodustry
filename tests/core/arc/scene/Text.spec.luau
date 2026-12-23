@@ -12,14 +12,12 @@ local widgets = require("../../../widgets")
 local Actions = require("../../../../src/core/arc/scene/actions/Actions")
 local Application = require("../../../../src/core/arc/Application")
 local Button = require("../../../../src/core/arc/scene/ui/Button")
-local ByteArrayInputStream = require("../../../../src/core/java/ByteArrayInputStream")
 local Character = require("../../../../src/core/java/Character")
 local CheckBox = require("../../../../src/core/arc/scene/ui/CheckBox")
 local Color = require("../../../../src/core/arc/graphics/Color")
 local Core = require("../../../../src/core/arc/Core")
 local Dialog = require("../../../../src/core/arc/scene/ui/Dialog")
 local Elem = require("../../../../src/core/arc/scene/utils/Elem")
-local Fi = require("../../../../src/core/arc/files/Fi")
 local Font = require("../../../../src/core/arc/graphics/g2d/Font")
 local I18NBundle = require("../../../../src/core/arc/util/I18NBundle")
 local ImageButton = require("../../../../src/core/arc/scene/ui/ImageButton")
@@ -576,15 +574,6 @@ ops["@timer"] = function()
 	return Timer.instance():isEmpty()
 end
 
-local function file(text: string): any
-	local Memory: any = setmetatable({}, Fi :: any)
-	Memory.__index = Memory
-	function Memory.read(_self: any): any
-		return ByteArrayInputStream.new(buffer.fromstring(text))
-	end
-	return setmetatable(Fi.new("fonts/font.fnt") :: any, Memory)
-end
-
 -- What the text's scripts ask of the host besides.
 local function host()
 	scenes.screen.isContinuousRendering = function(self: any): boolean
@@ -647,7 +636,7 @@ cases["the widgets with text do what Java's do"] = function()
 		end
 		for i, f in from[2] do
 			local font = Font.new(
-				Font.FontData.new(file(files[f[1] + 1]), f[2]),
+				Font.FontData.new(scenes.fontFile(files[f[1] + 1]), f[2]),
 				widgets.region(300 + f[1], 256, 0, 0, 256, 256),
 				f[4]
 			)

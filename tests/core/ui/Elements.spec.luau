@@ -274,9 +274,6 @@ tests["the interface's images are upstream's, and load from the atlas"] = functi
 			Tex[name] = before[name]
 		end
 	end)
-	assert.errors(function()
-		Tex.loadStyles()
-	end, "Tex: not yet ported (loadStyles, which needs Styles)")
 end
 
 return tests
