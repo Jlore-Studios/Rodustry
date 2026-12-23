@@ -5,6 +5,7 @@
 local assert = require("../assert")
 local Assets = require("../../roblox/client/render/Assets")
 local Camera3D: any = require("../../src/core/arc/graphics/g3d/Camera3D")
+local Color = require("../../src/core/arc/graphics/Color") :: any
 local Core: any = require("../../src/core/arc/Core")
 local DrawList = require("../../src/view/DrawList")
 local Eye = require("../../roblox/client/render/Eye")
@@ -23,7 +24,6 @@ local Sprites = require("../../src/view/Sprites")
 local Time: any = require("../../src/core/arc/util/Time")
 local Universe: any = require("../../src/core/game/Universe")
 local Vars: any = require("../../src/core/Vars")
-local Vec3: any = require("../../src/core/arc/math/geom/Vec3")
 
 local WIDTH, HEIGHT = 1280, 720
 local STUDS = 4
@@ -264,8 +264,8 @@ return keep({ Core, Vars, Time }, {
 		local rest = lit()
 		set.frame()
 		assert.equal(lit(), rest)
-		-- The camera goes around: the glints move.
-		set.params.camPos:rotate(Vec3.Y, 40)
+		-- The sun is another color.
+		Planets.sun.lightColor = Color.new(0.7, 0.8, 0.9, 1)
 		local most, last = 0, rest
 		for _ = 1, 40 do
 			set.frame()
