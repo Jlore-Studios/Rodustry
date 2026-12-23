@@ -158,7 +158,7 @@ local function asSerialization(thrown: any): (any, boolean)
 	if SerializationException.instanceOf(thrown) then
 		return thrown, true
 	end
-	return SerializationException.new(Throwable.ofQualified(thrown)), false
+	return SerializationException.new(Throwable.of(thrown)), false
 end
 
 function Json.new(outputType: any?): Json
@@ -310,7 +310,7 @@ function Json.newInstance(self: Json, type: any): any
 	if luaType(result) == "string" and string.find(result, "not yet ported", 1, true) then
 		error(result, 0)
 	end
-	return err(`Error constructing instance of class: {class.name}`, Throwable.ofQualified(result))
+	return err(`Error constructing instance of class: {class.name}`, Throwable.of(result))
 end
 
 -- Java's toJson(object), whose known type is the object's own class, and toJson(object, knownType, elementType?).
@@ -403,7 +403,7 @@ local function getDefaultValues(self: Json, class: any): any
 	local ok, object = pcall(self.newInstance, self, class)
 	if not ok then
 		-- Java's catch: no defaults, so every field is written. A class not ported yet can't say, so that error stays.
-		if string.find(tostring(Throwable.ofQualified(object):printStackTrace()), "[Nn]ot yet ported") then
+		if string.find(tostring(Throwable.of(object):printStackTrace()), "[Nn]ot yet ported") then
 			error(object, 0)
 		end
 		self.classToDefaultValues[class] = false
