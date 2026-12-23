@@ -148,6 +148,53 @@ public class VectorsUiMenus{
         return c;
     }
 
+    static class Client extends NetClient{
+        @Override public void addRemovedEntity(int id){ tell("removed", id); }
+    }
+
+    /** The labels in the world: shown, told of again, taken away, and gone by themselves. */
+    static Case labels(){
+        Floatc act = n -> {
+            UI ui = Vars.ui;
+            switch((int)n){
+                case 0 -> ui.showLabel("abc", -1, 0.05f, 1.5f, 2f, 3);
+                case 1 -> ui.showLabel("a", 5, 0.05f, 3f, -4f, 0);
+                case 2 -> ui.showLabel("b", 5, 0.1f, 7f, 8f, 255);
+                case 3 -> ui.showLabel("c", 6, Float.MAX_VALUE, 0f, 1f, 128 | 4);
+                case 4 -> ui.showLabel("ab", 6, 0.05f, 0f, 1f, 127);
+                case 5 -> ui.showLabel(null, 5, 1f, 0f, 0f, 0);
+                case 6 -> ui.showLabel(null, 6, 1f, 0f, 0f, 0);
+                case 7 -> ui.showLabel("cab", -1, -1f, 0f, 1f, 300);
+                case 8 -> ui.showLabel("", 0, 0f, 0f, 1f, 8);
+                case 9 -> Groups.all.update();
+                case 10 -> Events.fire(new ResetEvent());
+                case 11 -> ui.showLabel("bc", 5, Float.MAX_VALUE, 7f, 8f, 16);
+            }
+            for(Entityc e : Groups.all) if(e instanceof WorldLabel w)
+                tell("[", w.id, shown(w.x), shown(w.y), w.text, w.flags, shown(w.duration), shown(w.fontSize), shown(w.z), w.isAdded(), w.expired != null, "]");
+        };
+        ArrayList<Object> steps = new ArrayList<>();
+        for(int role : new int[]{0, 1, 2}){
+            Collections.addAll(steps, "role", role);
+            for(int n : new int[]{0, 1, 9, 2, 9, 9, 2, 1, 5, 5, 1, 9, 9, 9, 9, 3, 9, 4, 9, 9, 9, 3, 6, 7, 9, 8, 9, 9, 8, 9, 11, 9, 1, 10, 1, 5, 9, 9, 9, 9, 9}) Collections.addAll(steps, "do", n);
+        }
+        Case c = stage(root -> {
+            Vars.ui = new UI();
+            try{
+                Vars.netClient = VectorsUiFragments.blank(Client.class);
+            }catch(Exception e){
+                throw new RuntimeException(e);
+            }
+            if(Groups.all == null) Groups.init();
+            Groups.clear();
+        }, act, steps.toArray());
+        c.after = () -> {
+            Groups.clear();
+            Vars.netClient = null;
+        };
+        return c;
+    }
+
     static final int ENTER = KeyCode.enter.ordinal(), ESCAPE = KeyCode.escape.ordinal(), BACK = KeyCode.back.ordinal();
     static final int PLAYING = State.playing.ordinal(), MENU = State.menu.ordinal();
     static final String LONG = "a b c ab abc cab a b c aab bbc cba a c b abc abc cab bca a b c ab abc cab a b c aab bbc cba";
@@ -560,6 +607,7 @@ public class VectorsUiMenus{
         });
         StringJoiner cases = new StringJoiner(",\n", "{\n", "\n}");
         cases.add("\"boxes\": " + play(boxes()));
+        cases.add("\"labels\": " + play(labels()));
         cases.add("\"menus\": " + play(menus()));
         cases.add("\"builders\": " + play(builders(atlas)));
         atlas.absent.addAll("net-cat", "net-dog");

@@ -1165,12 +1165,12 @@ function Hparser.tryParseNumber(buf: { number }, from: number, to: number, stopA
 		end
 	end
 
-	-- The text is all ASCII digits, signs, points and exponents, which tonumber reads as Java's parseDouble does.
+	-- The text is all ASCII digits, signs, points and exponents.
 	local chunks = {}
 	for i = from + 1, last, 4096 do
 		table.insert(chunks, string.char(table.unpack(buf, i, math.min(i + 4095, last))))
 	end
-	return newNumber("double", tonumber(table.concat(chunks)) :: number)
+	return newNumber("double", FloatingDecimal.parseDouble(table.concat(chunks)))
 end
 
 function Hparser.readArray(self: any): Jval

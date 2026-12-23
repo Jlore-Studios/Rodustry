@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/generators/BaseGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but placing schematics.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a module, and tryPlace's two forms are one.
 
 -- Builds an enemy base around its cores: base parts on the ores, walls around them, and a way out for ground units.
 --
@@ -9,8 +9,7 @@
 --   - tryPlace's two forms are one, posc optional. The random generator is a parameter, as in Java.
 --   - The pass that replaces walls, which upstream wraps in if(false), is left out.
 --
--- Partial (port/status.json): Schematics isn't ported, so a base with parts loaded errors "not yet ported" where it
--- would place or rotate one. With no parts loaded, generate does nothing, as upstream's.
+-- With no base parts loaded, generate does nothing, as upstream's.
 local Angles = require("../../arc/math/Angles")
 local Astar = require("../../ai/Astar")
 local Attribute = require("../../world/meta/Attribute")
@@ -26,6 +25,7 @@ local Num = require("../../java/Num")
 local PayloadBlock = require("../../world/blocks/payloads/PayloadBlock")
 local PayloadConveyor = require("../../world/blocks/payloads/PayloadConveyor")
 local PowerNode = require("../../world/blocks/power/PowerNode")
+local Schematics: any = require("../../game/Schematics")
 local ShockMine = require("../../world/blocks/defense/ShockMine")
 local Vars = require("../../Vars")
 local Vec2 = require("../../arc/math/geom/Vec2")
@@ -55,11 +55,6 @@ local function isA(block: any, class: any): boolean
 	return false
 end
 
--- Schematics, or an error: another part of the port.
-local function schematics(): any
-	error("BaseGenerator: not yet ported (Schematics)", 3)
-end
-
 function BaseGenerator.new(): any
 	return setmetatable({ tiles = nil, cores = nil } :: any, BaseGenerator)
 end
@@ -84,7 +79,7 @@ function BaseGenerator.generate(
 	self: any,
 	tiles: any,
 	cores: any,
-	spawnTile: any,
+	playerSpawn: any,
 	team: any,
 	sector: any,
 	difficulty: number
@@ -114,7 +109,7 @@ function BaseGenerator.generate(
 
 	for _, tile in cores do
 		tile:clearOverlay()
-		schematics().placeLoadout(
+		Schematics.placeLoadout(
 			bases.cores:getFrac(f32(f32(difficulty + rand:range(f32(0.4))) / f32(1.4))).schematic,
 			tile.x,
 			tile.y,
@@ -175,7 +170,7 @@ function BaseGenerator.generate(
 				end
 
 				for _, p in Geometry.d8Field do
-					if Angles.angleDist(Angles.angle(p.x, p.y), spawnTile:angleTo(tile)) > wallAngle then
+					if Angles.angleDist(Angles.angle(p.x, p.y), playerSpawn:angleTo(tile)) > wallAngle then
 						continue
 					end
 
@@ -223,7 +218,7 @@ function BaseGenerator.generate(
 	-- clear path for ground units
 	local waveTeam = Vars.state.rules.waveTeam
 	for _, tile in cores do
-		Astar.pathfind(tile, spawnTile, function(t: any): number
+		Astar.pathfind(tile, playerSpawn, function(t: any): number
 			return if t:team() == waveTeam and not t:within(tile, coreDst)
 				then 100000
 				elseif t:floor():hasSurface() then 1
@@ -268,7 +263,7 @@ end
 function BaseGenerator.pass(self: any, cons: (any) -> ())
 	local core = self.cores:first()
 	local tiles = self.tiles
-	core:circle(range, function(x: number, y: number)
+	core:circleIntc2(range, function(x: number, y: number)
 		cons(tiles:getn(x, y))
 	end)
 end
@@ -286,7 +281,6 @@ function BaseGenerator.tryPlace(
 	local world: any = Vars.world
 	local rotation = random:rangeInt(2)
 	axis:set(toInt(f32(part.schematic.width / 2)), toInt(f32(part.schematic.height / 2)))
-	local Schematics = schematics()
 	local result = Schematics.rotate(part.schematic, rotation)
 
 	rotator:set(part.centerX, part.centerY):rotateAround(axis, rotation * 90)

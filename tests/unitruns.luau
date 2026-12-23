@@ -33,6 +33,19 @@ local Call = require("../src/core/gen/Call")
 local ConstructBlock = require("../src/core/world/blocks/ConstructBlock")
 local Color = require("../src/core/arc/graphics/Color")
 local Core = require("../src/core/arc/Core")
+local Build = require("../src/core/world/Build")
+local Draw = require("../src/core/arc/graphics/g2d/Draw")
+local Fonts = require("../src/core/ui/Fonts")
+local gamefonts = require("./gamefonts")
+local Icon = require("../src/core/gen/Icon")
+local LegDestroyData = require("../src/core/entities/LegDestroyData")
+local MockGraphics = require("../src/core/arc/mock/MockGraphics")
+local Point2 = require("../src/core/arc/math/geom/Point2")
+local Renderer = require("../src/core/core/Renderer")
+local Scl = require("../src/core/arc/scene/ui/layout/Scl")
+local Settings = require("../src/core/arc/Settings")
+local Sounds = require("../src/core/gen/Sounds")
+local TextureRegionDrawable = require("../src/core/arc/scene/style/TextureRegionDrawable")
 local Decal = require("../src/core/entities/Decal")
 local Effect = require("../src/core/entities/Effect")
 local EmptyDataAbility = require("../src/core/entities/abilities/EmptyDataAbility")
@@ -2688,6 +2701,496 @@ function unitruns.gaps()
 		local bad = units.endLog(want)
 		if bad ~= nil then
 			error(bad, 0)
+		end
+	end)
+end
+
+-- What only a client sees, as VectorsEntities.looks has it.
+
+local SEEN, HEARD, SHAKE, LOOP = 12, 13, 14, 15
+
+local function heard(id: number): any
+	return {
+		id = id,
+		at = function(_self: any, x: number, y: number, pitch: number, volume: number)
+			row(HEARD, id, bits(x), bits(y), bits(pitch), bits(volume))
+		end,
+	}
+end
+
+-- Logs the effects there are, and ends them.
+local function logEffects(type_: any)
+	local found = {}
+	for _, d in Groups.draw do
+		if d.components.EffectStateComp then
+			table.insert(found, d)
+		end
+	end
+	for _, e in found do
+		local c = e.color
+		local id = if e.effect == type_.treadEffect then -1 else e.effect.id
+		row(SEEN, id, table.unpack(values(e.x, e.y, e.rotation, e.lifetime, c.r, c.g, c.b, c.a)))
+		local d = e.data
+		if LegDestroyData.instanceOf(d) then
+			local leg, base = bits(d.region == type_.legRegion), bits(d.region == type_.legBaseRegion)
+			row(SEEN, bits(d.a.x), bits(d.a.y), bits(d.b.x), bits(d.b.y), leg, base)
+		end
+		e:remove()
+	end
+end
+
+local function nothing() end
+
+local STEPPERS = {
+	"dagger",
+	"fortress",
+	"scepter",
+	"reign",
+	"vela",
+	"atrax",
+	"spiroct",
+	"arkyid",
+	"toxopid",
+	"merui",
+	"anthicus",
+	"tecta",
+	"stell",
+	"precept",
+	"conquer",
+	"risso",
+	"sei",
+	"aegires",
+}
+local BUILDERS = { "poly", "alpha", "nova", "mega" }
+local TEXTS = {
+	"Hello, world!",
+	"two\nlines",
+	"a [red]marked[] word and enough others to be wrapped at a hundred",
+	"x",
+	"",
+}
+
+-- Steps, treads, wakes, and the end of legs.
+local function runSteps(rand: any, want: any, list: any, types: { any })
+	local rules = Vars.state.rules
+	local wakes = 0
+	for i = 0, #types * 6 - 1 do
+		local type_ = types[i % #types + 1]
+		clearing()
+		rules.fog = i % 5 == 0
+		local team = if rand:randomInt(2) == 0 then Team.sharded else Team.crux
+		local px = rand:random(60, 340)
+		local u = make(type_, team, px, rand:random(60, 340), rand)
+		local way = Vec2.new():trns(rand:random(360), type_.speed)
+		row(OP, i, type_.id, u.id, team.id, bits(u.x), bits(u.y))
+		logEffects(type_)
+		for j = 0, 89 do
+			if not u:isAdded() then
+				break
+			end
+			if j % 30 == 29 then
+				way:setAngle(rand:random(360))
+			end
+			if rand:randomInt(5) > 0 then
+				u:moveAt(way)
+			end
+			if u.components.WaterMoveComp then
+				-- one that flies leaves no wake, and one that is added again starts a new one
+				if i // #types % 3 == 1 and j >= 30 and j < 60 then
+					u.elevation = 1
+				end
+				if i // #types % 3 == 2 and j == 40 then
+					u:remove()
+					u:add()
+				end
+			end
+			Time.update()
+			u:update()
+			if u:isAdded() and j % 2 == 0 then
+				u:move(way.x, way.y)
+			end
+			logEffects(type_)
+			local _, state = Mathf.rand:getState(0)
+			row(TILE, j, Num.int32(state))
+			if u.components.WaterMoveComp and j % 15 == 14 then
+				-- in fog the type draws nothing, and the wake is there still
+				local fog, x, was = rules.fog, u.x, u.team
+				rules.fog, u.team, u.x = true, Team.crux, if j % 30 == 29 then -100 else 100
+				list:begin()
+				Draw.reset()
+				Draw.z(5)
+				u:draw()
+				wakes += 1
+				local case = want.wakes[wakes]
+				assert.equal({ i, j, bits(Draw.z()) }, case.at, `wake {wakes}`)
+				assert.equal(drawn.difference(list, case.draws), nil, `wake {wakes}`)
+				rules.fog, u.team, u.x = fog, was, x
+			end
+		end
+		local _, low = Mathf.rand:getState(0)
+		row(OP, bits(u:isAdded()), bits(u.x), bits(u.y), bits(u.health), Num.int32(low))
+		rules.damageExplosions = rand:randomInt(1) == 0
+		if u:isAdded() then
+			u:destroy()
+		end
+		logEffects(type_)
+		_, low = Mathf.rand:getState(0)
+		row(OP, bits(u:isAdded()), Groups.all:size(), Num.int32(low))
+	end
+	assert.equal(wakes, #want.wakes)
+	rules.fog, rules.damageExplosions = false, true
+end
+
+-- What a builder draws.
+local function runBeams(rand: any, want: any, list: any, builders: { any }, own: any, hand: any)
+	local B = Blocks :: any
+	local rules = Vars.state.rules
+	local blocks = { B.copperWall, B.titaniumWallLarge, B.itemBridge, B.copperWallLarge, B.thoriumWall }
+	-- the cores went with the units' ends
+	Vars.world:tile(12, 12):setBlock(B.coreShard, Team.sharded, 0)
+	Vars.world:tile(37, 36):setBlock(B.coreShard, Team.crux, 0)
+	for i = 0, 159 do
+		clearing()
+		local team = if rand:randomInt(3) == 0 then Team.crux else Team.sharded
+		local px = rand:random(100, 300)
+		local u = make(builders[i % #builders + 1], team, px, rand:random(100, 300), rand)
+		if rand:randomInt(3) == 0 then
+			u:setController(own)
+		end
+		rules.infiniteResources = rand:randomInt(4) == 0
+		Vars.state:set(if rand:randomInt(6) == 0 then GameState.State.paused else GameState.State.playing)
+		hand.matches = rand:randomInt(2) == 0
+		Time.time = rand:random(1000)
+		Time.globalTime = rand:random(1000)
+		for _ = 1, rand:randomInt(3) do
+			local block = blocks[rand:randomInt(#blocks - 1) + 1]
+			local x = u:tileX() + rand:randomInt(-6, 6)
+			local y = u:tileY() + rand:randomInt(-6, 6)
+			local plan: any = if rand:randomInt(3) == 0
+				then BuildPlan.new(x, y)
+				else BuildPlan.new(x, y, rand:randomInt(3), block)
+			local away = rand:randomInt(12)
+			if away == 0 then
+				plan.x += 60
+			elseif away <= 2 then
+				-- on the map, and mostly too far
+				plan.x = if u:tileX() < 25 then 48 else 1
+				plan.y = if u:tileY() < 25 then 48 else 1
+			end
+			u.plans:addLast(plan)
+			if plan.block == B.itemBridge then
+				local other = BuildPlan.new(x + 2, y, 0, B.itemBridge)
+				plan.config = Point2.new(2, 0)
+				u.plans:addLast(other)
+			end
+		end
+		-- a site that is being built, under the first plan or the last one worked on
+		local first = if u.plans.size == 0 then nil else u.plans:first()
+		local site = first ~= nil
+			and not first.breaking
+			and rand:randomInt(2) == 0
+			and Build.validPlace(first.block, u.team, first.x, first.y, first.rotation)
+		if site then
+			Build.beginPlace(u, first.block, u.team, first.x, first.y, first.rotation, nil)
+		end
+		u.updateBuilding = rand:randomInt(3) > 0
+		u.buildAlpha = rand:random(1)
+		local done: any = nil
+		if rand:randomInt(2) ~= 0 then
+			if rand:randomInt(1) == 0 and first ~= nil then
+				done = first
+			else
+				local x = u:tileX() + rand:randomInt(-3, 3)
+				done = BuildPlan.new(x, u:tileY() + rand:randomInt(-3, 3), 0, B.copperWall)
+			end
+		end
+		if done ~= nil and done ~= first and rand:randomInt(2) == 0 then
+			done.breaking = true
+		end
+		u.lastActive = done
+		u.lastSize = rand:randomInt(1, 4)
+		row(OP, i, u.id, u.plans.size, bits(site), bits(u:activelyBuilding()), bits(done == nil))
+		list:begin()
+		Draw.reset()
+		Draw.z(5)
+		u:drawBuilding()
+		local case = want.beams[i + 1]
+		local _, low = Mathf.rand:getState(0)
+		assert.equal({ i, bits(Draw.z()), Num.int32(low) }, case.at, `beam {i}`)
+		assert.equal(drawn.difference(list, case.draws), nil, `beam {i}`)
+	end
+	rules.infiniteResources = false
+	Vars.state:set(GameState.State.playing)
+	clearing()
+end
+
+-- Names, chat and pings.
+local function runNames(rand: any, want: any, list: any, builders: { any }, own: any)
+	local rules = Vars.state.rules
+	local font: any = (Fonts :: any).outline
+	local function text(): string
+		return TEXTS[rand:randomInt(#TEXTS - 1) + 1]
+	end
+	for i = 0, 119 do
+		clearing()
+		local p: any = Player.create()
+		p:setTeam(if rand:randomInt(2) == 0 then Team.crux else Team.sharded)
+		p.name = if i % 20 == 19 then nil else text()
+		local red, green = rand:random(1), rand:random(1)
+		p.color:set(red, green, rand:random(1), 1)
+		p.admin = rand:randomInt(1) == 0
+		local px = rand:random(0, 400)
+		local u = make(builders[i % #builders + 1], p.team, px, rand:random(0, 400), rand)
+		if rand:randomInt(9) > 0 then
+			p:setUnit(u)
+		end
+		p:set(f32(u.x + (if rand:randomInt(9) == 0 then 1000 else rand:random(5))), u.y)
+		p.lastText = if rand:randomInt(3) == 0 then nil else text()
+		p.textFadeTime = if rand:randomInt(2) == 0 then 0 else rand:random(1)
+		p.typing = rand:randomInt(1) == 0
+		p.pingTime = if rand:randomInt(2) > 0
+			then 0
+			elseif rand:randomInt(1) == 0 then rand:random(1)
+			else rand:random(f32(0.95), 1)
+		p.pingX = rand:random(400)
+		p.pingY = rand:random(400)
+		p.pingText = if rand:randomInt(1) == 0 then nil else text()
+		Vars.player = if rand:randomInt(4) == 0 then p else own
+		rules.fog = rand:randomInt(3) == 0
+		rules.showOtherTeamPings = rand:randomInt(1) == 0
+		Core.settings:put("playerchat", rand:randomInt(3) > 0)
+		font:setUseIntegerPositions(rand:randomInt(1) == 0)
+		Scl.setProduct(if rand:randomInt(1) == 0 then 1 else 1.5)
+		Time.time = rand:random(1000)
+		list:begin()
+		Draw.reset()
+		Draw.z(5)
+		p:draw()
+		local case = want.names[i + 1]
+		local after = values(Draw.z(), p.pingTime, font:usesIntegerPositions(), font:getData().scaleX)
+		local _, low = Mathf.rand:getState(0)
+		table.insert(after, Num.int32(low))
+		assert.equal({ i, table.unpack(after) }, case.at, `name {i}`)
+		assert.equal(drawn.difference(list, case.draws), nil, `name {i}`)
+		Vars.player = own
+	end
+	rules.fog, rules.showOtherTeamPings = false, false
+	clearing()
+end
+
+-- A group that draws what the camera shows, and one that updates at its own rate.
+local function runGroups(rand: any)
+	local marks: any = EntityGroup.new(false, false)
+	for _ = 1, 60 do
+		local d: any = Decal.create()
+		d.region = Core.atlas:find("wide")
+		local x = rand:random(-300, 700)
+		d:set(x, rand:random(-300, 700))
+		marks:add(d)
+	end
+	for i = 0, 19 do
+		local a = rand:random(400)
+		Core.camera.position:set(a, rand:random(400))
+		a = rand:random(500)
+		Core.camera:resize(a, rand:random(500))
+		row(OP, i)
+		marks:draw(function(d: any)
+			row(ASK, d.id)
+		end)
+	end
+	local graphics: any = MockGraphics.new()
+	graphics.frameId = 3
+	Core.graphics = graphics
+	Time.setInternalTime(0)
+	Time.update()
+	local fired = 0
+	local ticking: any = EntityGroup.new(false, false)
+	ticking:add({
+		id = EntityGroup.nextId(),
+		update = function()
+			row(ASK, bits(Time.delta), bits(Time.time), fired)
+			if fired % 3 == 0 then
+				Time.run(4, function()
+					row(EVENT, 9, bits(Time.time))
+				end)
+			end
+			fired += 1
+		end,
+	})
+	Time.setDeltaProvider(function(): number
+		return 1.25
+	end)
+	for i = 0, 79 do
+		graphics.deltaTime = if rand:randomInt(6) == 0 then rand:random(0.5) else rand:random(f32(0.04))
+		if rand:randomInt(5) > 0 then
+			graphics.frameId += 1
+		end
+		Time.update()
+		if rand:randomInt(4) == 0 then
+			Time.run(3, function()
+				row(EVENT, 10, bits(Time.time))
+			end)
+		end
+		if i % 4 < 3 then
+			ticking:fixedUpdate(if i < 40 then 60 else 25)
+		else
+			ticking:fixedUpdate(100, 3)
+		end
+		row(OP, i, bits(Time.delta), bits(Time.time))
+	end
+end
+
+function unitruns.looks()
+	local want = entities.vectors("looks")
+	local undo: { () -> () } = {}
+	-- sets a field until the run is over
+	local function set(on: any, name: string, value: any)
+		local old = on[name]
+		table.insert(undo, function()
+			on[name] = old
+		end)
+		on[name] = value
+	end
+	local function run()
+		-- an effect takes its next ID as it goes into a pool
+		Pools.clear()
+		local rand = Rand.new(SEED + 13000)
+		makeMap(rand)
+		Mathf.rand:setSeed(SEED + 13001)
+		units.startLog(want.log)
+		Time.clear()
+		Time.time = 0
+		Time.setInternalTime(0)
+		Time.setDeltaProvider(function(): number
+			return 1
+		end)
+		Time.update()
+		set(Time, "globalTime", 0)
+		local list = drawn.setup()
+		Core.camera.position:set(200, 200)
+		Core.camera:resize(700, 700)
+		startIds()
+		local atlas = Core.atlas
+		local plain, wide, half = atlas:find("plain"), atlas:find("wide"), atlas:find("half")
+		local floors = { recacheTile = nothing }
+		local blocks = setmetatable({ floor = floors }, {
+			__index = function(): any
+				return nothing
+			end,
+		})
+		set(Vars, "renderer", {
+			enableEffects = true,
+			showPings = true,
+			blocks = blocks,
+			minimap = { update = nothing },
+			shake = function(_self: any, intensity: number, duration: number)
+				row(SHAKE, bits(intensity), bits(duration))
+			end,
+			getDisplayScale = function(): number
+				return 2.5
+			end,
+		})
+		local hand: any = {
+			matches = false,
+			allPlans = function(): any
+				return Seq.new()
+			end,
+			planMatches = function(self: any): boolean
+				return self.matches
+			end,
+			drawBreaking = function(_self: any, plan: any)
+				row(EVENT, 8, plan.x, plan.y, bits(plan.animScale))
+			end,
+		}
+		set(Vars, "control", {
+			input = hand,
+			sound = {
+				loop = function(_self: any, sound: any, pos: any, volume: number, pitch: number?)
+					local id = if rawget(sound, "id") == nil then -1 else sound.id
+					row(LOOP, id, bits(pos:getX()), bits(pos:getY()), bits(volume), bits(pitch or 1))
+				end,
+			},
+		})
+		set(Vars.fogControl, "fogField", {})
+		set(Core, "settings", Settings.new())
+		set(ConstructBlock, "lastPlayed", math.huge) -- no build sound is due
+		Vars.headless = false
+		local rules = Rules.new()
+		Vars.state.rules = rules
+		rules.unitCap = 1000
+		local own: any = Player.create()
+		own:setTeam(Team.sharded)
+		Vars.player = own
+
+		local sounds = 0
+		local function nextSound(): any
+			sounds += 1
+			return heard(sounds)
+		end
+		local B = Blocks :: any
+		for _, block in Vars.content:blocks() do
+			if block:isFloor() and block.walkSound ~= Sounds.none then
+				set(block, "walkSound", nextSound())
+			end
+			-- a floor's colour comes from its sprite: one in four has none here, and gives water's
+			if block:isFloor() and block ~= B.air and (block == B.water or block.id % 4 ~= 0) then
+				local id = block.id
+				local red, green, blue = f32(id * 37 % 100 / 100), f32(id * 53 % 100 / 100), f32(id * 71 % 100 / 100)
+				set(block, "mapColor", Color.new(red, green, blue))
+			end
+			-- the port draws the look of rubble and scorches from a source of its own
+			if block.createRubble then
+				set(block, "createRubble", false)
+			end
+		end
+		local U = UnitTypes :: any
+		local types, builders = {}, {}
+		for i, name in STEPPERS do
+			local type_ = U[name]
+			types[i] = type_
+			set(type_, "stepSound", nextSound())
+			set(type_, "tankMoveSound", nextSound())
+			set(type_, "legRegion", plain)
+			set(type_, "legBaseRegion", wide)
+			set(type_, "createScorch", false)
+		end
+		for i, name in BUILDERS do
+			builders[i] = U[name]
+		end
+		runSteps(rand, want, list, types)
+
+		set(Renderer, "bridgeOpacity", 0.75)
+		for _, block in { B.copperWall, B.titaniumWallLarge, B.itemBridge, B.copperWallLarge, B.thoriumWall } do
+			set(block, "fullIcon", half)
+		end
+		set(B.itemBridge, "bridgeRegion", plain)
+		set(B.itemBridge, "arrowRegion", wide)
+		runBeams(rand, want, list, builders, own, hand)
+
+		set(Fonts, "outline", gamefonts.font("outline", want.font))
+		set(Icon, "adminSmall", TextureRegionDrawable.new(half))
+		runNames(rand, want, list, builders, own)
+		runGroups(rand)
+		local _, low = Mathf.rand:getState(0)
+		row(END, Num.int32(low))
+		local bad = units.endLog(want.log)
+		if bad ~= nil then
+			error(bad, 0)
+		end
+	end
+	local batch, camera, atlas, graphics = Core.batch, Core.camera, Core.atlas, Core.graphics
+	local scale = Scl.scl(1)
+	play(function()
+		local ok, err = pcall(run)
+		for i = #undo, 1, -1 do
+			undo[i]()
+		end
+		Scl.setProduct(scale)
+		Draw.reset()
+		Draw.z(0)
+		Core.batch, Core.camera, Core.atlas, Core.graphics = batch, camera, atlas, graphics
+		if not ok then
+			error(err, 0)
 		end
 	end)
 end

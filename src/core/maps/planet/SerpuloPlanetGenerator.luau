@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/planet/SerpuloPlanetGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but the core, the waves and the locked sector's text.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: module form.
 
 -- Serpulo's sectors: rooms and the ways between them, rivers, ores, ruins and enemy bases; and the globe's colors.
 --
@@ -8,15 +8,14 @@
 --   - getBlock takes visualOnly, which only the globe's colors set.
 --   - Room, a class of generate's own that uses the generator around it, is a class with that generator as a field.
 --   - Lambdas and blocks that Java leaves early (shorelines, the decoration's label) are functions.
---
--- Partial (port/status.json), each missing path erroring "not yet ported": Schematics places the core and the ruins'
--- parts, Waves makes the enemies, and the locked sector's text needs the bundle.
 local Angles = require("../../arc/math/Angles")
 local Astar = require("../../ai/Astar")
 local BaseGenerator = require("../generators/BaseGenerator")
 local Blocks = require("../../content/Blocks")
 local FloatSeq = require("../../arc/struct/FloatSeq")
+local Core = require("../../arc/Core")
 local Geometry = require("../../arc/math/geom/Geometry")
+local Iconc = require("../../gen/Iconc")
 local IntSeq = require("../../arc/struct/IntSeq")
 local Interp = require("../../arc/math/Interp")
 local Liquids = require("../../content/Liquids")
@@ -27,7 +26,9 @@ local ObjectSet = require("../../arc/struct/ObjectSet")
 local PlanetGenerator = require("../generators/PlanetGenerator")
 local Planets = require("../../content/Planets")
 local Point2 = require("../../arc/math/geom/Point2")
+local Rand = require("../../arc/math/Rand")
 local Ridged = require("../../arc/util/noise/Ridged")
+local Schematics: any = require("../../game/Schematics")
 local Seq = require("../../arc/struct/Seq")
 local Simplex = require("../../arc/util/noise/Simplex")
 local Structs = require("../../arc/util/Structs")
@@ -35,6 +36,7 @@ local Team = require("../../game/Team")
 local Tmp = require("../../arc/util/Tmp")
 local Vars = require("../../Vars")
 local Vec3 = require("../../arc/math/geom/Vec3")
+local Waves = require("../../game/Waves")
 
 local f32, idiv, toInt = Num.f32, Num.idiv, Num.toInt
 local sqrt3 = Mathf.sqrt3
@@ -50,10 +52,6 @@ SerpuloPlanetGenerator.indirectPaths = false
 SerpuloPlanetGenerator.genLakes = false
 
 SerpuloPlanetGenerator.metalDstScl = 0.25
-
-local function notPorted(what: string): any
-	error(`SerpuloPlanetGenerator: not yet ported ({what})`, 3)
-end
 
 function SerpuloPlanetGenerator.construct(self: any)
 	PlanetGenerator.construct(self)
@@ -178,7 +176,18 @@ function SerpuloPlanetGenerator.getLockedText(self: any, hovered: any, out: any)
 			return s:hasBase()
 		end)
 	then
-		notPorted("the bundle")
+		if hovered:isShielded() then
+			out:append("[red]")
+				:append(utf8.char(Iconc.codes.defense))
+				:append("[]")
+				:append(Core.bundle:get("sector.shielded"))
+		else
+			out:append("[red]")
+				:append(utf8.char(Iconc.codes.cancel))
+				:append("[]")
+				:append(Blocks.coreFoundation:emoji())
+				:append(Core.bundle:get("sector.foundationrequired"))
+		end
 	else
 		PlanetGenerator.getLockedText(self, hovered, out)
 	end
@@ -451,7 +460,7 @@ local function deepLiquid(tile: any): boolean
 end
 
 -- The ruins: base parts of nobody's, over scrap.
-function SerpuloPlanetGenerator.generateRuins(self: any, spawnRoom: any, difficulty: number, ruinCount: number)
+function SerpuloPlanetGenerator.generateRuins(self: any, playerSpawn: any, difficulty: number, ruinCount: number)
 	local tiles, rand, width, height = self.tiles, self.rand, self.width, self.height
 	local bases: any = (Vars :: any).bases
 	local ints = IntSeq.new(idiv(width * height, 4))
@@ -481,7 +490,7 @@ function SerpuloPlanetGenerator.generateRuins(self: any, spawnRoom: any, difficu
 		local x, y = Point2.x(val), Point2.y(val)
 
 		-- do not overwrite player spawn
-		if Mathf.within(x, y, spawnRoom.x, spawnRoom.y, 18) then
+		if Mathf.within(x, y, playerSpawn.x, playerSpawn.y, 18) then
 			continue
 		end
 
@@ -559,7 +568,7 @@ function SerpuloPlanetGenerator.generate_(self: any)
 	end
 
 	-- check positions on the map to place the player spawn. this needs to be in the corner of the map
-	local spawnRoom: any = nil
+	local playerSpawn: any = nil
 	local enemies = Seq.new()
 	local enemySpawns = rand:randomInt(1, math.max(toInt(f32(sector.threat * 4)), 1))
 	local offset = rand:nextInt(360)
@@ -584,8 +593,8 @@ function SerpuloPlanetGenerator.generate_(self: any)
 		end
 
 		if waterTiles <= 4 or (i + angleStep >= 360) then
-			spawnRoom = Room.new(self, cx, cy, rand:randomInt(8, 15))
-			roomseq:add(spawnRoom)
+			playerSpawn = Room.new(self, cx, cy, rand:randomInt(8, 15))
+			roomseq:add(playerSpawn)
 
 			for _ = 1, enemySpawns do
 				local enemyOffset = rand:range(60)
@@ -615,7 +624,7 @@ function SerpuloPlanetGenerator.generate_(self: any)
 	end
 
 	for _, room in roomseq do
-		spawnRoom:connect(room)
+		playerSpawn:connect(room)
 	end
 
 	self:cells(1)
@@ -638,7 +647,7 @@ function SerpuloPlanetGenerator.generate_(self: any)
 	-- create water pathway if the map is flooded
 	if naval then
 		for _, room in enemies do
-			room:connectLiquid(spawnRoom)
+			room:connectLiquid(playerSpawn)
 		end
 	end
 
@@ -657,9 +666,9 @@ function SerpuloPlanetGenerator.generate_(self: any)
 		local value = f32(f32(Ridged.noise3d(2, v.x, v.y, v.z, 1, f32(1 / 55)) + rr) - f32(self:rawHeight(v) * 0))
 		local rrscl = f32(f32(rr * 44) - 2)
 
-		if value > f32(0.17) and not Mathf.within(x, y, spawnRoom.x, spawnRoom.y, f32(12 + rrscl)) then
+		if value > f32(0.17) and not Mathf.within(x, y, playerSpawn.x, playerSpawn.y, f32(12 + rrscl)) then
 			local deep = value > f32(f32(0.17) + f32(0.1))
-				and not Mathf.within(x, y, spawnRoom.x, spawnRoom.y, f32(15 + rrscl))
+				and not Mathf.within(x, y, playerSpawn.x, playerSpawn.y, f32(15 + rrscl))
 			local floor = self.floor
 			local spore = floor ~= Blocks.sand and floor ~= Blocks.salt
 			-- do not place rivers on ice, they're frozen
@@ -766,7 +775,7 @@ function SerpuloPlanetGenerator.generate_(self: any)
 
 	self:median(2)
 
-	self:inverseFloodFill(tiles:getn(spawnRoom.x, spawnRoom.y))
+	self:inverseFloodFill(tiles:getn(playerSpawn.x, playerSpawn.y))
 
 	self:tech()
 
@@ -877,7 +886,7 @@ function SerpuloPlanetGenerator.generate_(self: any)
 	local ruinCount = rand:randomInt(-2, 4)
 
 	if ruinCount > 0 then
-		self:generateRuins(spawnRoom, difficulty, ruinCount)
+		self:generateRuins(playerSpawn, difficulty, ruinCount)
 	end
 
 	-- remove invalid ores
@@ -887,7 +896,7 @@ function SerpuloPlanetGenerator.generate_(self: any)
 		end
 	end
 
-	notPorted("Schematics").placeLaunchLoadout(spawnRoom.x, spawnRoom.y)
+	Schematics.placeLaunchLoadout(playerSpawn.x, playerSpawn.y)
 
 	for _, espawn in enemies do
 		tiles:getn(espawn.x, espawn.y):setOverlay(Blocks.spawn)
@@ -900,7 +909,7 @@ function SerpuloPlanetGenerator.generate_(self: any)
 			enemies:map(function(r: any): any
 				return tiles:getn(r.x, r.y)
 			end),
-			tiles:get(spawnRoom.x, spawnRoom.y),
+			tiles:get(playerSpawn.x, playerSpawn.y),
 			rules.waveTeam,
 			sector,
 			difficulty
@@ -922,15 +931,25 @@ function SerpuloPlanetGenerator.generate_(self: any)
 	rules.enemyCoreBuildRadius = 600
 
 	-- spawn air only when spawn is blocked
-	notPorted("Waves")
+	rules.spawns = Waves.generate(
+		difficulty,
+		Rand.new(sector.id),
+		rules.attackMode,
+		rules.attackMode and Vars.spawner:countGroundSpawns() == 0,
+		naval
+	)
 end
 
 function SerpuloPlanetGenerator.postGenerate(self: any, _tiles: any)
-	if self.sector:hasEnemyBase() then
+	local sector = self.sector
+	if sector:hasEnemyBase() then
 		self.basegen:postGenerate()
 
 		-- spawn air enemies
-		notPorted("WaveSpawner")
+		if Vars.spawner:countGroundSpawns() == 0 then
+			local rules = Vars.state.rules
+			rules.spawns = Waves.generate(sector.threat, Rand.new(sector.id), rules.attackMode, true, false)
+		end
 	end
 end
 

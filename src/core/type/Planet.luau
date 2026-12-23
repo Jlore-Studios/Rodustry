@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Planet.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: no planet data files; init's sector loop as its notes say.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data, init's clip radius, sector loop and tech-tree wiring, the data-only methods and the drawing.
 --
 -- A planet: serpulo, erekir. ContentData builds the base game's from the dump
 -- (src/core/content/data/planet.luau); init gives the dump's nested sectors their Sector class and the planet
@@ -16,14 +16,14 @@
 --     and rtsAI coming from its defaults).
 --   - init's sector loop runs on the grid ensureSectors builds (its size is the one whose tile count is the
 --     dump's sector count; a lone sector takes Ptile.empty, as Planets' asteroids do): generateSector is
---     PlanetGenerator's empty default (no planet generator overrides it), and updateBaseCoverage computes each sector's
---     threat.
+--     PlanetGenerator's empty default (no planet generator overrides it), and updateBaseCoverage computes each sector's threat.
 --   - drawArc, drawArcLine and the rest draw as upstream's do, on batches whose flushes are steps of the draw list
 --     (arc/graphics/Mesh). getSector(ray, radius?) and getSector(tile) are one method.
 --   - reloadMeshAsync's task runs on Core.executor, as UnitGroup's does (its header).
+--   - getData reads no files: with loadPlanetData and no data it errors, and otherwise returns the data.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Planet data files: getData.
+--   - Blocks as floors: preset (it sets a floor), timeDestroy's replacements.
 local Angles = require("../arc/math/Angles")
 local Attributes = require("../world/blocks/Attributes")
 local Blending = require("../arc/graphics/Blending")
@@ -341,7 +341,9 @@ function Planet.construct(self: Planet, name: string, parent: Planet?, radius: n
 	self.totalRadius = self.radius
 
 	-- get orbit radius by extending past the parent's total radius
-	self.orbitRadius = if parent == nil then 0 else parent.totalRadius + parent.orbitSpacing + self.totalRadius
+	self.orbitRadius = if parent == nil
+		then 0
+		else f32(f32(parent.totalRadius + parent.orbitSpacing) + self.totalRadius)
 
 	-- orbit time is based on radius [kepler's third law]
 	self.orbitTime = f32(Mathf.pow(self.orbitRadius, 1.5) * 1000)
