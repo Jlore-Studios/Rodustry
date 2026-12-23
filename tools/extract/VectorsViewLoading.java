@@ -8,7 +8,8 @@
 //   ["proj", m00, m11, m02, m12]     before a draw with another projection than the last one's
 //   ["viewport", x, y, width, height], ["clear", mask], ["stencil", "begin", "contents" or "end"]
 //   ["mesh", primitive, count, [u_proj's 16 numbers], [the vertices' first 40 numbers' bits], a hash of them all]
-// Of a long frame only some of the draws are written, evenly: `every` says which, and `count` how many steps it has.
+// Of a long frame only some of the draws are written, evenly, and all of the panel of bars'. Each has its number, and
+// `count` is how many steps there are.
 //
 // What differs from machine to machine is set: the cores, the user's name, the memory in use and the frame's time.
 package rodustry;
@@ -236,7 +237,7 @@ public class VectorsViewLoading{
         Core.app = new arc.mock.MockApplication(){
             @Override public long getJavaHeap(){ return heap; }
         };
-        int keys = i % 4 == 0 ? 0 : rand.random(1, 60);
+        int keys = i % 4 == 0 ? 0 : i % 4 == 1 ? 20 : rand.random(1, 60);
         Core.settings = new Settings(){
             @Override public int keySize(){ return keys; }
         };
@@ -253,7 +254,7 @@ public class VectorsViewLoading{
         boolean tech = i % 12 != 7;
         if(tech) assets.put("tech", Font.class, font("tech", fontFile));
         Core.assets = assets;
-        int saves = i % 5 == 0 ? -1 : rand.random(0, 40), modCount = i % 5 == 1 ? -1 : rand.random(0, 3);
+        int saves = i % 5 == 0 ? -1 : i % 5 == 2 ? 30 : rand.random(0, 40), modCount = i % 5 == 1 ? -1 : rand.random(0, 3);
         Vars.control = null;
         Vars.mods = null;
         if(saves >= 0){
@@ -302,9 +303,11 @@ public class VectorsViewLoading{
         // Not a number that falls in with a row of anything.
         if(every > 1) every = every * 2 + 1;
         StringJoiner steps = new StringJoiner(",\n", "[", "]");
+        int panel = 0;
         for(int n = 0; n < events.size; n++){
             String text = events.get(n);
-            if(n % every == 0 || !(text.startsWith("[\"r\"") || text.startsWith("[\"q\""))) steps.add("[" + n + ", " + text + "]");
+            if(text.equals("[\"stencil\", \"begin\"]")) panel++;
+            if(n % every == 0 || panel == 2 || !(text.startsWith("[\"r\"") || text.startsWith("[\"q\""))) steps.add("[" + n + ", " + text + "]");
         }
         return "{\"screen\": [" + screen[0] + ", " + screen[1] + "], \"scale\": " + f(scale) + ", \"progress\": " + f(progress) + ", \"heap\": " + heap + ", \"keys\": " + keys
             + ", \"assets\": " + names + ", \"tech\": " + tech + ", \"loading\": " + (assets.loading == null ? "null" : "\"" + assets.loading + "\"") + ", \"saves\": " + saves + ", \"mods\": " + modCount
