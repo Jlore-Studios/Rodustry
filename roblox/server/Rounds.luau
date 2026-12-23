@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- The demo place's rounds: a survival map of its own on Serpulo, with the enemies' ground spawn in the far corner. The
--- game's maps come once the API loads them (docs/API.md, "To come").
+-- The demo place's own map, "ridges" in Playlist: a survival map on Serpulo, with the enemies' ground spawn in the far
+-- corner. It is there without any of upstream's files.
 
 local SIZE = 150
 -- Where the core is. The map's other parts are placed from here.

@@ -284,6 +284,49 @@ return keep({ Core, Vars, Time }, {
 		assert.equal(lit(), last)
 	end),
 
+	["the planets take a third of the memory that a client has, and what isn't shown takes none"] = planets(
+		function(set)
+			local service, scene = set.service, set.scene
+			for _ = 1, 40 do
+				set.frame()
+				scene:next()
+			end
+			local meshed = #bodies(set)
+			assert.truthy(meshed >= 3, `{meshed} meshes`)
+			for mesh in service.meshes do
+				assert.equal(mesh.FixedSize, true)
+			end
+			-- One that can grow is made at a time.
+			assert.truthy(service.most < 15, `{service.most} MB at once`)
+			local lit = service.used()
+			assert.truthy(lit > 0.5 and lit < 5, `{lit} MB`)
+
+			-- Another dialog is there for two seconds.
+			for _ = 1, 119 do
+				scene:next()
+			end
+			assert.equal(service.used(), lit)
+			scene:next()
+			assert.equal({ service.used(), count(service.meshes), service.count() }, { 0, 0, 0 })
+			for _ = 1, 300 do
+				scene:next()
+			end
+			-- And they come again.
+			for _ = 1, 40 do
+				set.frame()
+				scene:next()
+			end
+			assert.equal({ #bodies(set), service.used() }, { meshed, lit })
+			assert.equal(#set.world.warnings, 0)
+			-- A picture of them that stays (Background) keeps its meshes.
+			for _ = 1, 300 do
+				scene:settled()
+				scene:next()
+			end
+			assert.equal(service.used(), lit)
+		end
+	),
+
 	["an atmosphere is an image around its planet, drawn anew only when it changes"] = planets(function(set)
 		local shown
 		for _ = 1, 40 do

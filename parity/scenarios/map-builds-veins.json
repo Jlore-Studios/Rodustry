@@ -1,0 +1,8 @@
+{
+  "about": "A map of upstream's whose enemy plans its bases while waves come, which send its core units to fight and not to build.",
+  "map": {"file": "default/veins"},
+  "rules": {"waves": true, "waveTimer": true, "initialWaveSpacing": 60, "waveSpacing": 300},
+  "ticks": 1200,
+  "sample": 150,
+  "metrics": ["game", "objectives", "wave", "enemies", "updateId", "rand", "cores", "bases", "plans", "unitList", "bulletList", "fires", "puddles", "weather"]
+}

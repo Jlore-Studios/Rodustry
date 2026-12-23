@@ -311,12 +311,48 @@ local function vote(con: any, intent: any, round: any)
 	end
 end
 
+local RECEIVED = { type = true, ranges = true }
+-- The most numbers of packets that one packetsReceived may name. A client says some ten times a second what came.
+local MAX_RECEIVED = 4096
+
+-- What a client with deltas has got: EntityDeltas.Reader's received().
+local function packetsReceived(con: any, intent: any)
+	if con.deltas == nil then
+		refuse("this player's client is sent no deltas")
+	end
+	local ranges = list("ranges", table_(intent.type, intent, RECEIVED).ranges, MAX_ARRAY, int)
+	if #ranges % 2 ~= 0 then
+		refuse("ranges is pairs of numbers")
+	end
+	local count = 0
+	for i, number in ranges do
+		if number < 0 or number > 65535 then
+			refuse(`ranges[{i}] is no packet's number`)
+		elseif i % 2 == 0 then
+			count += (number - ranges[i - 1]) % 65536 + 1
+		end
+	end
+	if count > MAX_RECEIVED then
+		refuse(`ranges has more than {MAX_RECEIVED} packets`)
+	end
+	for i = 1, #ranges, 2 do
+		for n = 0, (ranges[i + 1] - ranges[i]) % 65536 do
+			con.deltas:received((ranges[i] + n) % 65536)
+		end
+	end
+end
+
 -- Does what a player asks, now. Returns whether the server took it, and if not, why.
 function Intents.apply(con: any, intent: any, round: any?): (boolean, string?)
 	if con.kicked then
 		return false, `kicked: {con.refusal}`
 	end
 	local ok, thrown: any = pcall(function()
+		-- Also while they load a new round's world: it says nothing of the game.
+		if type(intent) == "table" and intent.type == "packetsReceived" then
+			packetsReceived(con, intent)
+			return
+		end
 		-- Net.handleServerReceived drops it.
 		if
 			(not con.hasConnected or not con.player:isAdded())

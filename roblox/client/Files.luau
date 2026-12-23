@@ -8,6 +8,8 @@
 --   HostFiles.new(kept, files.resource, files.has)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Breaks = require("./Breaks")
+
 local GameFiles = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("GameFiles")) :: any
 
 local Files = {}
@@ -38,6 +40,8 @@ function Files.new(): Files
 	end
 	local function resource(path: string): buffer?
 		if known[path] ~= nil or not GameFiles.forClients(path) then
+			-- The parts of the enemy's bases are two hundred, read in one go.
+			Breaks.rest()
 			return known[path]
 		end
 		for _, folder in GameFiles.FOLDERS do

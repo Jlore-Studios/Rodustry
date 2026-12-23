@@ -4,6 +4,9 @@
 -- and what they draw.
 --
 -- A sprite whose pixels can't be read (Sources) leaves its place in the chunk clear.
+--
+-- A client has 80 MB for all the images and meshes it can edit, and a chunk's image takes 3.5 of them. So a chunk is drawn
+-- into one of a few canvases, and shows that only until Roblox has made content of it that can't be edited, which is free.
 local AssetService = game:GetService("AssetService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -21,7 +24,23 @@ local TILE = 8
 -- How many sprites to draw before a frame gets to go by.
 local AT_ONCE = 500
 
-type Floor = { image: EditableImage, part: Part, decal: Decal, level: number }
+-- How many canvases there are at most, while each can be given back.
+local CANVASES = 6
+-- How many frames a chunk's canvas stays under what takes its place, which Roblox may need some to load.
+local OVERLAP = 10
+
+type Floor = {
+	-- The canvas it shows, if it still does. While settling, that isn't the floor's to give back.
+	image: EditableImage?,
+	settling: boolean,
+	gone: boolean,
+	part: Part,
+	decal: Decal,
+	level: number,
+}
+
+-- The canvases that no chunk shows, how many there are in all, and how many are about to be given back.
+export type Canvases = { free: { EditableImage }, count: number, settling: number }
 
 export type FloorBaker = typeof(setmetatable(
 	{} :: {
@@ -29,14 +48,22 @@ export type FloorBaker = typeof(setmetatable(
 		folder: Folder,
 		sources: Sources.Sources,
 		floors: { [ChunkGrid.Chunk]: Floor },
-		-- An image that no chunk shows, to draw the next one into.
-		spare: EditableImage?,
+		canvases: Canvases,
 	},
 	FloorBaker
 ))
 
--- sources: what others read their pixels with, to share them.
-function FloorBaker.new(assets: Assets.Assets, parent: Instance, sources: Sources.Sources?): FloorBaker
+function FloorBaker.canvases(): Canvases
+	return { free = {}, count = 0, settling = 0 }
+end
+
+-- sources: what others read their pixels with, to share them. canvases: another baker's, to share them too.
+function FloorBaker.new(
+	assets: Assets.Assets,
+	parent: Instance,
+	sources: Sources.Sources?,
+	canvases: Canvases?
+): FloorBaker
 	local folder = Instance.new("Folder")
 	folder.Name = "Floor"
 	folder.Parent = parent
@@ -45,7 +72,7 @@ function FloorBaker.new(assets: Assets.Assets, parent: Instance, sources: Source
 		folder = folder,
 		sources = sources or Sources.new(assets),
 		floors = {},
-		spare = nil :: EditableImage?,
+		canvases = canvases or FloorBaker.canvases(),
 	}, FloorBaker)
 end
 
@@ -55,6 +82,68 @@ local function newImage(width: number, height: number): EditableImage?
 		return AssetService:CreateEditableImage({ Size = Vector2.new(width, height) })
 	end)
 	return if ok then image else nil
+end
+
+-- A canvas to draw into, or nil if there is no memory for one. Waits for one that is about to be given back, if there are
+-- many. Where none can be, each chunk keeps its own.
+local function take(self: FloorBaker, pixels: number, pause: (() -> ())?): EditableImage?
+	local canvases = self.canvases
+	while pause ~= nil and #canvases.free == 0 and canvases.count >= CANVASES and canvases.settling > 0 do
+		pause()
+	end
+	local image = table.remove(canvases.free)
+	if image == nil then
+		image = newImage(pixels, pixels)
+		if image ~= nil then
+			canvases.count += 1
+		end
+	end
+	return image
+end
+
+local function free(self: FloorBaker, image: EditableImage)
+	self.canvases.count -= 1
+	image:Destroy()
+end
+
+local function decalOf(part: Part, content: Content): Decal
+	local decal = Instance.new("Decal")
+	decal.Face = Enum.NormalId.Top
+	decal.TextureContent = content
+	decal.Parent = part
+	return decal
+end
+
+-- Puts content that can't be edited in the place of a chunk's canvas, and gives the canvas back. Takes some frames, in
+-- which the chunk can be baked again, or go.
+local function settle(self: FloorBaker, floor: Floor, image: EditableImage)
+	local canvases = self.canvases
+	canvases.settling += 1
+	floor.settling = true
+	local ok, result, content = pcall(function(): (any, any)
+		return AssetService:CreateDataModelContentAsync(Content.fromObject(image))
+	end)
+	local made = ok and result == Enum.CreateContentResult.Success
+	if made and floor.image == image and not floor.gone then
+		local before = floor.decal
+		floor.decal = decalOf(floor.part, content)
+		for _ = 1, OVERLAP do
+			task.wait()
+		end
+		before:Destroy()
+	end
+	canvases.settling -= 1
+	if floor.gone then
+		free(self, image)
+	elseif floor.image ~= image then
+		table.insert(canvases.free, image)
+	else
+		floor.settling = false
+		if made then
+			floor.image = nil
+			table.insert(canvases.free, image)
+		end
+	end
 end
 
 -- Bakes a chunk from finished draw lists, one over the other, whose sprites are at world positions. Yields when it meets
@@ -72,14 +161,14 @@ function FloorBaker.bake(
 	local centerX, centerY = ChunkGrid.center(chunk)
 	local left, top = centerX - units / 2, centerY + units / 2
 
-	local image = self.spare or newImage(pixels, pixels)
+	local image = take(self, pixels, pause)
 	if image == nil then
 		return false, false
 	end
-	self.spare = nil
 	local lost, drawn = false, 0
 	image:DrawRectangle(Vector2.zero, Vector2.new(pixels, pixels), Color3.new(), 1, Enum.ImageCombineType.Overwrite)
-	local how = { CombineType = Enum.ImageCombineType.AlphaBlend, SamplingMode = Enum.ResamplerMode.Pixelated }
+	-- Upstream's Blending.normal. Roblox's AlphaBlend would leave holes in the floor under each half clear pixel.
+	local how = { CombineType = Enum.ImageCombineType.BlendSourceOver, SamplingMode = Enum.ResamplerMode.Pixelated }
 	for _, list in lists do
 		for i = 0, list.count - 1 do
 			local texture = if list:kind(i) == list.SPRITE then list:source(i) else nil
@@ -116,7 +205,9 @@ function FloorBaker.bake(
 
 	local floor = self.floors[chunk]
 	if floor ~= nil then
-		self.spare = floor.image
+		if floor.image ~= nil and not floor.settling then
+			table.insert(self.canvases.free, floor.image)
+		end
 		floor.image = image
 		floor.decal.TextureContent = Content.fromObject(image)
 	else
@@ -130,13 +221,19 @@ function FloorBaker.bake(
 		part.Size = Vector3.new(units * Space.STUDS_PER_UNIT, 0.05, units * Space.STUDS_PER_UNIT)
 		local x, z = Space.toStuds(centerX, centerY)
 		part.CFrame = CFrame.new(x, 0, z)
-		local decal = Instance.new("Decal")
-		decal.Face = Enum.NormalId.Top
-		decal.TextureContent = Content.fromObject(image)
-		decal.Parent = part
+		local new: Floor = {
+			image = image,
+			settling = false,
+			gone = false,
+			part = part,
+			decal = decalOf(part, Content.fromObject(image)),
+			level = 0,
+		}
 		part.Parent = self.folder
-		self.floors[chunk] = { image = image, part = part, decal = decal, level = 0 }
+		self.floors[chunk] = new
+		floor = new
 	end
+	task.spawn(settle :: any, self, floor, image)
 	return true, lost
 end
 
@@ -155,9 +252,20 @@ function FloorBaker.drop(self: FloorBaker, chunk: ChunkGrid.Chunk)
 	local floor = self.floors[chunk]
 	if floor ~= nil then
 		self.floors[chunk] = nil
+		floor.gone = true
 		floor.part:Destroy()
-		floor.image:Destroy()
+		if floor.image ~= nil and not floor.settling then
+			free(self, floor.image)
+		end
 	end
+end
+
+-- Frees the canvases that no chunk shows.
+function FloorBaker.rest(self: FloorBaker)
+	for _, image in self.canvases.free do
+		free(self, image)
+	end
+	table.clear(self.canvases.free)
 end
 
 return FloorBaker

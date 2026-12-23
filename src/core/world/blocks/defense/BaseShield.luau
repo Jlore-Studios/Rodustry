@@ -206,7 +206,7 @@ function BaseShieldBuild.write(self: any, write: any)
 	write:bool(self.broken)
 end
 
--- Upstream calls super.read(read), whose revision is 0.
+-- Upstream calls super.read(read), an entity's and not a building's. Neither reads anything.
 function BaseShieldBuild.read(self: any, read: any, revision: number)
 	Building.read(self, read, 0)
 

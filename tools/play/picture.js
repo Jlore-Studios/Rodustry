@@ -97,6 +97,11 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
         if (part.image) {
           const picture = tinted(images[part.image], part.from, part.part, part.color);
           context.drawImage(picture, -width / 2, -height / 2, width, height);
+        } else if (part.text !== undefined) {
+          context.font = `${(part.high * height) / LINE}px ${FONT}`;
+          context.textAlign = 'center';
+          context.textBaseline = 'middle';
+          context.fillText(part.text, 0, 0);
         } else if (part.wedge) {
           context.beginPath();
           context.moveTo(-width / 2, height / 2);
@@ -113,7 +118,8 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
   if (cameraY > 0) for (const [, run] of layers.sort((a, b) => a[0] - b[0])) run();
 
   const add = (object, parent, parentWidth, parentHeight) => {
-    if (object.visible === false || object.class === 'UIStroke') return;
+    // A stroke is its text's, and what a ViewportFrame shows (a planet) isn't drawn.
+    if (object.visible === false || !object.position) return;
     const { position, size } = object;
     const [width, height] = [size[0] * parentWidth + size[1], size[2] * parentHeight + size[3]];
     const box = document.createElement('div');

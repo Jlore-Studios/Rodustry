@@ -6,8 +6,8 @@
 -- bullet type; upstream marks the class do-not-use, and no base block uses it. init adds
 -- the payload filter consumer that takes them: upstream's anonymous ConsumePayloadFilter
 -- subclass, here one instance carrying its overrides (an efficiency that reads the
--- building's held payloads, an empty display, and a build that waits for the UI tables
--- like the base class's), and records the ammo contents in key order as ammoKeys.
+-- building's held payloads, an empty display, and a build that marks the ammo it fires
+-- next), and records the ammo contents in key order as ammoKeys.
 --
 -- The translation:
 --   - ammo takes its content, bullet pairs as one Luau array, as a Java varargs
@@ -19,13 +19,18 @@
 --     copies its keys to an array there, so a hand-made turret holds nil until init.
 local Bar = require("../../../../ui/Bar")
 local Pal = require("../../../../graphics/Pal")
+local Building: any = require("../../../../entities/Building")
 local ConsumePayloadFilter = require("../../../consumers/ConsumePayloadFilter")
+local Image = require("../../../../arc/scene/ui/Image") :: any
+local MultiReqImage = require("../../../../ui/MultiReqImage") :: any
 local Num = require("../../../../java/Num")
 local ObjectMap = require("../../../../arc/struct/ObjectMap")
 local PayloadSeq = require("../../../../type/PayloadSeq")
+local ReqImage = require("../../../../ui/ReqImage") :: any
 local Stat = require("../../../meta/Stat")
 local StatValues = require("../../../meta/StatValues")
 local Turret = require("./Turret")
+local Vars = require("../../../../Vars") :: any
 
 local f32 = Num.f32
 
@@ -81,15 +86,43 @@ function PayloadAmmoTurret.setStats(self: PayloadAmmoTurret)
 	self.stats:add(Stat.ammo, StatValues.ammo(self.ammoTypes, true))
 end
 
+-- Upstream's anonymous consumer's.
+local function displayContent(consumer: any, build: any, image: any, content: any)
+	if consumer.filter(content) and content:unlockedNow() then
+		image:add(ReqImage.new(Image.new(content.uiIcon), function(): boolean
+			return Building.instanceOf(build, PayloadAmmoTurret.PayloadTurretBuild)
+				and not build.payloads:isEmpty()
+				and build:currentAmmo() == content
+		end))
+	end
+end
+
 function PayloadAmmoTurret.init(self: PayloadAmmoTurret)
 	adoptAmmoTypes(self)
 
 	local consumer = ConsumePayloadFilter.new(function(i: any): boolean
 		return self.ammoTypes:containsKey(i)
 	end)
-	consumer.efficiency = function(_consumer: any, build: any): number
-		return if build.payloads ~= nil and build.payloads:any() then 1 else 0
+	-- Upstream's anonymous subclass.
+	consumer.build = function(_consumer: any, build: any, table_: any)
+		local image = MultiReqImage.new()
+
+		for _, block in Vars.content:blocks() do
+			displayContent(consumer, build, image, block)
+		end
+		for _, unit in Vars.content:units() do
+			displayContent(consumer, build, image, unit)
+		end
+
+		table_:add(image):size(8 * 4)
 	end
+	consumer.efficiency = function(_consumer: any, build: any): number
+		--valid when there's any ammo in the turret
+		return if Building.instanceOf(build, PayloadAmmoTurret.PayloadTurretBuild) and build.payloads:any()
+			then 1
+			else 0
+	end
+	--don't display
 	consumer.display = function(_consumer: any, _stats: any) end
 	self:consume(consumer)
 

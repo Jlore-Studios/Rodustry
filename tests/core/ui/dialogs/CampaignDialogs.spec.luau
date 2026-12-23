@@ -9,10 +9,13 @@ local keep = require("../../../keep")
 local scenes = require("../../../scenes")
 local screens = require("../../../screens")
 local Blocks = require("../../../../src/core/content/Blocks") :: any
+local Button = require("../../../../src/core/arc/scene/ui/Button")
 local CampaignCompleteDialog = require("../../../../src/core/ui/dialogs/CampaignCompleteDialog")
 local CampaignRules = require("../../../../src/core/game/CampaignRules")
 local CampaignRulesDialog = require("../../../../src/core/ui/dialogs/CampaignRulesDialog")
 local Core = require("../../../../src/core/arc/Core")
+local Env = require("../../../../src/core/world/meta/Env") :: any
+local Fi = require("../../../../src/core/arc/files/Fi")
 local FileMapGenerator = require("../../../../src/core/maps/generators/FileMapGenerator")
 local GameState = require("../../../../src/core/core/GameState")
 local Groups = require("../../../../src/core/gen/Groups")
@@ -27,18 +30,19 @@ local Loadouts = require("../../../../src/core/content/Loadouts") :: any
 local Map = require("../../../../src/core/maps/Map")
 local Obj = require("../../../../src/core/java/Obj")
 local ObjectSet = require("../../../../src/core/arc/struct/ObjectSet")
+local OrderedMap = require("../../../../src/core/arc/struct/OrderedMap") :: any
 local PlanetDialog = require("../../../../src/core/ui/dialogs/PlanetDialog") :: any
 local PlanetGrid = require("../../../../src/core/graphics/g3d/PlanetGrid")
 local Planets = require("../../../../src/core/content/Planets") :: any
+local Schematic = require("../../../../src/core/game/Schematic") :: any
 local Schematics = require("../../../../src/core/game/Schematics")
-local Scene = require("../../../../src/core/arc/scene/Scene")
 local Sector = require("../../../../src/core/type/Sector")
 local SectorSelectDialog = require("../../../../src/core/ui/dialogs/SectorSelectDialog")
 local Seq = require("../../../../src/core/arc/struct/Seq")
 local Settings = require("../../../../src/core/arc/Settings")
 local StringMap = require("../../../../src/core/arc/struct/StringMap")
-local Tex = require("../../../../src/core/gen/Tex")
 local TextField = require("../../../../src/core/arc/scene/ui/TextField")
+local Texture = require("../../../../src/core/arc/graphics/Texture") :: any
 local UI = require("../../../../src/core/core/UI") :: any
 local Universe = require("../../../../src/core/game/Universe")
 local Vars = require("../../../../src/core/Vars")
@@ -146,6 +150,17 @@ local function preset(loadout: boolean, description: string?, rules: string): an
 	}
 	out.generator = FileMapGenerator.new(Map.new(StringMap.of("rules", rules)), out)
 	return out
+end
+
+-- A schematic a player saved, of these blocks.
+local function saved(name: string, width: number, height: number, ...: any): any
+	local tiles = Seq.new()
+	for i, block in { ... } do
+		tiles:add(Schematic.Stile.new(block, i - 1, (i - 1) // 2, nil, (i - 1) % 4))
+	end
+	local s = Schematic.new(tiles, StringMap.of("name", name), width, height)
+	s.file = Fi.new(name .. ".msch")
+	return s
 end
 
 return keep({ Core, Vars }, {
@@ -415,19 +430,137 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
-	["where a player picks a schematic, launching isn't ported yet"] = function()
+	["a schematic to launch with is picked as Java does"] = function()
 		hosted(function()
+			local d: any
+			local from = { Planets.serpulo.sectors:get(20), Planets.erekir.sectors:get(7) }
+			local to = Planets.serpulo.sectors:get(21)
+			local presets = { preset(true, "abc", "{}"), preset(false, "abc", "{loadout:[{item:copper,amount:200}]}") }
+			for _, p in presets do
+				p.allowLaunchSchematics = true
+			end
+			local shard, foundation, nucleus, bastion =
+				Blocks.coreShard, Blocks.coreFoundation, Blocks.coreNucleus, Blocks.coreBastion
+			local cores = { shard, foundation, nucleus, bastion }
 			local core = Core :: any
-			core.scene = Scene.new()
-			Tex.loadStyles()
-			vars.universe = Universe.new()
-			vars.schematics = Schematics.new()
-			vars.schematics.loadouts:put(Blocks.coreShard, Seq.with(Loadouts.basicShard))
-			local d = LaunchLoadoutDialog.new()
-			local sectors = Planets.serpulo.sectors
-			assert.errors(function()
-				d:showCoreBlock(Blocks.coreShard, sectors:get(20), sectors:get(21), function() end)
-			end, "not yet ported (SchematicsDialog.SchematicImage)")
+			local assets, required = core.assets, Blocks.sorter.envRequired
+			local shown: { [any]: any } = {}
+			for planet, blocks in
+				{
+					[Planets.serpulo] = {
+						shard,
+						foundation,
+						nucleus,
+						Blocks.conveyor,
+						Blocks.mechanicalDrill,
+						Blocks.duo,
+						Blocks.router,
+						Blocks.junction,
+						Blocks.siliconSmelter,
+					},
+					[Planets.erekir] = { bastion, Blocks.duct },
+				} :: { [any]: { any } }
+			do
+				for _, block in blocks do
+					shown[block] = block.shownPlanets
+					block.shownPlanets = ObjectSet.with(planet)
+				end
+			end
+			local ok, thrown = pcall(dialogs.play, vectors.cases.picks, { "150" }, function()
+				Core.settings:clear()
+				local page = core.atlas:find("a").texture
+				core.assets = {
+					setLoader = function() end,
+					get = function(_: any, name: string, type_: any): any
+						assert.equal(type_, Texture)
+						tell(`gets {name} Texture`)
+						return page
+					end,
+				}
+				vars.universe = Universe.new()
+				local pictures: { [any]: any } = {}
+				local schematics: any = Schematics.new()
+				function schematics.hasPreview(_: any, s: any): boolean
+					return pictures[s] ~= nil
+				end
+				function schematics.getPreview(_: any, s: any): any
+					tell("previews", s:name())
+					if pictures[s] == nil then
+						pictures[s] = Texture.new("preview", s.width * 10, s.height * 10)
+					end
+					return pictures[s]
+				end
+				vars.schematics = schematics
+				Blocks.sorter.envRequired = Env.space
+				local loadouts: any = OrderedMap.new()
+				loadouts:put(
+					shard,
+					Seq.with(
+						saved("aa", 3, 3, shard),
+						saved("ab", 5, 4, shard, Blocks.conveyor, Blocks.mechanicalDrill),
+						saved("ac", 4, 4, shard, Blocks.sorter),
+						saved("ba", 4, 4, shard, Blocks.duct),
+						saved("bb", 9, 3, shard, Blocks.duo, Blocks.duo, Blocks.router),
+						saved("bc", 3, 9, shard, Blocks.junction)
+					)
+				)
+				loadouts:put(
+					foundation,
+					Seq.with(saved("ca", 4, 4, foundation), saved("cb", 6, 6, foundation, Blocks.siliconSmelter))
+				)
+				loadouts:put(nucleus, Seq.with(saved("cc", 5, 5, nucleus)))
+				loadouts:put(
+					bastion,
+					Seq.with(saved("abc", 4, 4, bastion), saved("bca", 6, 4, bastion, Blocks.duct, Blocks.duct))
+				)
+				schematics.loadouts = loadouts
+				d = LaunchLoadoutDialog.new()
+			end, {
+				show = function(v)
+					to.preset = presets[v % 10 + 1]
+					d:showCoreBlock(cores[v // 100 + 1], from[v // 10 % 10 + 1], to, function()
+						tell("launches")
+					end)
+				end,
+				has = function(v)
+					for _, s in from do
+						s.info.items:clear()
+						for _, item in Vars.content:items() do
+							if item.id < 10 or item == Items.beryllium then
+								s.info.items:add(item, v)
+							end
+						end
+					end
+				end,
+				pick = function(v)
+					for i = 0, screens.count() - 1 do
+						local e = screens.element(i)
+						if getmetatable(e) == Button then
+							if v == 0 then
+								e:fireClick()
+								return
+							end
+							v -= 1
+						end
+					end
+					error(`picture {v}`)
+				end,
+				tell = function()
+					for _, s in vars.universe:getLaunchResources() do
+						tell(s.item.name, s.amount)
+					end
+					for _, c in cores do
+						tell(Core.settings:getString("lastloadout-" .. c.name, "-"))
+					end
+				end,
+			})
+			core.assets, Blocks.sorter.envRequired = assets, required
+			for block, planets in shown do
+				block.shownPlanets = planets
+			end
+			if not ok then
+				error(thrown, 0)
+			end
 		end)
 	end,
 })

@@ -153,7 +153,7 @@ function ParticleEffect.renderContainer(self: ParticleEffect, e: any)
 			local x = rv.x
 			local y = rv.y
 			Lines.lineAngle(ox + x, oy + y, Mathf.angle(x, y), len, self.cap)
-			Drawf.light(ox + x, oy + y, len * self.lightScl, lightColor, self.lightOpacity * Draw.getColorAlpha())
+			Drawf.light(ox + x, oy + y, len * self.lightScl, lightColor, f32(self.lightOpacity * Draw.getColorAlpha()))
 		end
 	else
 		rand:setSeed(e.id)
@@ -170,7 +170,7 @@ function ParticleEffect.renderContainer(self: ParticleEffect, e: any)
 				height / self.tex:ratio(),
 				realRotation + self.offset + e.time * self.spin
 			)
-			Drawf.light(ox + x, oy + y, rad * self.lightScl, lightColor, self.lightOpacity * Draw.getColorAlpha())
+			Drawf.light(ox + x, oy + y, rad * self.lightScl, lightColor, f32(self.lightOpacity * Draw.getColorAlpha()))
 		end
 	end
 end

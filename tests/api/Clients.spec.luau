@@ -121,7 +121,12 @@ local function silent(): any
 end
 
 -- A client in a game of its own, which is given what the server sent up to each of a few moments, and has its game then.
-local function play(moments: { { sent: { any }, game: any } }, check: (loads: number, confirmed: number) -> ())
+-- read is what it reads them with: readPacket if nil. What that says nil of is left out.
+local function play(
+	moments: { { sent: { any }, game: any } },
+	check: (loads: number, confirmed: number) -> (),
+	read: ((data: buffer) -> any)?
+)
 	local client = savefiles.inGame({
 		client = function()
 			local confirmed, posted = 0, {}
@@ -153,7 +158,7 @@ local function play(moments: { { sent: { any }, game: any } }, check: (loads: nu
 			end)
 			for i, moment in moments do
 				for _, one in moment.sent do
-					Vars.net:handleClientReceived(Api.readPacket(one.data))
+					Vars.net:handleClientReceived((read or Api.readPacket)(one.data))
 					local all = posted
 					posted = {}
 					for _, later in all do
@@ -230,6 +235,91 @@ return keep({ Core, Vars }, {
 				assert.equal(sent[i].reliable, false)
 			end
 		end
+	end),
+
+	["a client that says what came is sent what changed, and has the server's game all the same"] = closing(function()
+		local world = create({ waveTimer = true })
+		local dagger = Vars.content:unit("dagger")
+		for _, id in { "a", "b" } do
+			assert.equal({ world:join({ id = id, name = id, client = true, deltas = id == "a" }) }, { true })
+			assert.equal({ world:apply(id, { type = "connectConfirm" }) }, { true })
+		end
+		for i = 1, 30 do
+			dagger:spawn(if i % 2 == 0 then Team.sharded else Team.crux, 100 + i * 8, 80 + i * 6)
+		end
+		-- One reader here, to say what came, and one in the client's own game, which has every other one of them too.
+		local reader, own = Api.packetReader(), Api.packetReader()
+		assert.truthy(table.isfrozen(reader))
+		assert.equal(reader:received(), nil)
+		local moments, bytes, lost = {}, { a = 0, b = 0 }, 0
+		for moment = 1, 6 do
+			local sent = {}
+			for step = 1, 20 do
+				-- To the tick of a snapshot.
+				local before = Vars.netServer.snapshotSyncTime
+				repeat
+					world:step(1)
+				until Vars.netServer.snapshotSyncTime ~= before
+				local got = world:packets("a")
+				for i, one in got do
+					local delta = buffer.readu8(one.data, 0) == 255
+					if delta then
+						bytes.a += buffer.len(one.data)
+						assert.equal(one.reliable, false)
+						-- The last of a moment has to be there, for the games to be alike.
+						if step < 18 and (step * 7 + i) % 5 == 0 then
+							lost += 1
+							continue
+						end
+						assert.equal(reader:read(one.data).call, "entitySnapshot")
+					end
+					table.insert(sent, one)
+				end
+				for _, one in world:packets("b") do
+					bytes.b += if names({ one })[1] == "entitySnapshot" then buffer.len(one.data) else 0
+				end
+				local intent = reader:received()
+				if intent ~= nil then
+					assert.equal({ world:apply("a", intent) }, { true })
+				end
+			end
+			moments[moment] = { sent = sent, game = seen() }
+		end
+		assert.truthy(lost > 10, `{lost}`)
+		assert.truthy(bytes.a < bytes.b * 0.6, `{bytes.a} of {bytes.b}`)
+		closeAll()
+		play(moments, function(loads)
+			assert.equal(loads, 1)
+		end, function(data)
+			return own:read(data)
+		end)
+	end),
+
+	["what a client says it got is checked"] = closing(function()
+		local world = create()
+		assert.errors(function()
+			world:join({ id = "a", name = "Ana", deltas = true })
+		end, "deltas are for a player with a client")
+		world:join({ id = "a", name = "Ana", client = true, deltas = true })
+		world:join({ id = "b", name = "Ben", client = true })
+		local function says(id: string, ranges: any, more: any?): string?
+			local ok, why = world:apply(id, { type = "packetsReceived", ranges = ranges, more = more })
+			assert.equal(ok, why == nil)
+			return why
+		end
+		assert.equal(says("b", {}), "this player's client is sent no deltas")
+		-- Also while it still loads.
+		assert.equal(says("a", { 1, 3, 65535, 2 }), nil)
+		assert.equal(says("a", {}), nil)
+		assert.equal(says("a", { 1 }), "ranges is pairs of numbers")
+		assert.equal(says("a", { 1, 65536 }), "ranges[2] is no packet's number")
+		assert.equal(says("a", { -1, 5 }), "ranges[1] is no packet's number")
+		assert.equal(says("a", { 1, 5000 }), "ranges has more than 4096 packets")
+		assert.equal(says("a", { 5, 4 }), "ranges has more than 4096 packets")
+		for _, wrong in { 5, { 1.5, 2 }, { "1", 2 }, { 0 / 0, 1 } } :: { any } do
+			assert.truthy(says("a", wrong) ~= nil)
+		end
+		assert.truthy(says("a", {}, 1) ~= nil)
 	end),
 
 	["a player without a client is in at once, and nothing is kept for them"] = closing(function()

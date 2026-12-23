@@ -1392,6 +1392,7 @@ Class.define(TextField, {
 	name = "arc.scene.ui.TextField",
 	kind = "class",
 	super = "arc.scene.Element",
+	interfaces = { "arc.scene.utils.Disableable" },
 	opaque = true,
 })
 return TextField

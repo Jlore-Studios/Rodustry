@@ -105,6 +105,7 @@ world.replicated.RodustryFiles.InvokeServer = function(_self: any, path: string)
 	end
 	return if fs.isFile(ASSETS .. path) then buffer.fromstring(fs.readFile(ASSETS .. path)) else nil
 end
+player.world.date = os.time() * 1000
 if phone then
 	player.uis.TouchEnabled, player.uis.MouseEnabled, player.uis.KeyboardEnabled = true, false, false
 end
@@ -345,6 +346,7 @@ luau.load(script, {
 	environment = {
 		Vars = Vars,
 		Core = Core,
+		Icon = Icon,
 		Vec2 = Vec2,
 		player = player,
 		print = print,
@@ -370,11 +372,12 @@ luau.load(script, {
 
 print(`{ticks} ticks, {math.round(bytes / ticks * 60 / 1024 * 10) / 10} kB a second from the server`)
 for _, text in world.warnings do
-	-- What Lune can't make (the minimap's picture, the shapes of the interface) isn't the client's fault.
-	if
-		string.find(text, "no image for a buffer", 1, true) == nil
-		and string.find(text, "no triangles", 1, true) == nil
-	then
+	-- What Lune can't make (the minimap's picture, the shapes of the interface, a planet) isn't the client's fault.
+	local known = false
+	for _, part_ in { "no image for a buffer", "no triangles", "a planet has no mesh" } do
+		known = known or string.find(text, part_, 1, true) ~= nil
+	end
+	if not known then
 		print(`warned: {text}`)
 	end
 end
@@ -435,6 +438,14 @@ local function part(object: any): any
 		of.image, of.color, of.clear = read(decal, "Texture"), color(decal.Color3), decal.Transparency
 	elseif surface ~= nil then
 		local label = surface:FindFirstChildOfClass("ImageLabel")
+		if label == nil then
+			-- A character, or its shadow with the character in it, on a canvas that is so high.
+			local text = surface:FindFirstChildOfClass("TextLabel")
+			text = text:FindFirstChildOfClass("TextLabel") or text
+			of.text, of.color, of.clear = text.Text, color(text.TextColor3), text.TextTransparency
+			of.high = text.TextSize / surface.CanvasSize.Y
+			return of
+		end
 		of.image, of.color, of.clear = read(label, "Image"), color(label.ImageColor3), label.ImageTransparency
 		of.from = { label.ImageRectOffset.X, label.ImageRectOffset.Y }
 		of.part = { label.ImageRectSize.X, label.ImageRectSize.Y }

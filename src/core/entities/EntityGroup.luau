@@ -67,7 +67,7 @@ end
 
 -- Makes sure the next ID counter is higher than this number, so future entities cannot possibly use this ID.
 function EntityGroup.checkNextId(id: number)
-	EntityGroup.lastId = math.max(EntityGroup.lastId, id + 1)
+	EntityGroup.lastId = math.max(EntityGroup.lastId, Num.int32(id + 1))
 end
 
 function EntityGroup.new(spatial: boolean, mapping: boolean, indexer: EntityIndexer.EntityIndexer?): EntityGroup
@@ -126,8 +126,11 @@ function EntityGroup.update(self: EntityGroup, filter: ((any) -> boolean)?)
 	self.indexField = 0
 	while self.indexField < array.size do
 		local item = array.items[self.indexField + 1]
-		if filter == nil or filter(item) then
+		if filter == nil then
 			item:update()
+		elseif filter(item) then
+			-- Java reads the array again, and the filter may have changed it
+			array.items[self.indexField + 1]:update()
 		end
 		self.indexField += 1
 	end
@@ -421,6 +424,7 @@ function EntityGroup.clear(self: EntityGroup)
 	if self.map ~= nil then
 		self.map:clear()
 	end
+	table.clear(self.timeRuns)
 
 	self.clearing = false
 end

@@ -19,6 +19,9 @@ local Log = require("./Log")
 
 local Threads = {}
 
+local resting: (() -> ())? = nil
+local besides: ((() -> ()) -> ())? = nil
+
 local ThreadLocal = {}
 ThreadLocal.__index = ThreadLocal
 
@@ -85,6 +88,35 @@ end
 
 function Threads.sleep(_ms: number, _ns: number?)
 	error("Threads.sleep: the simulation can't wait", 2)
+end
+
+-- Not upstream's: work that takes long calls this where a host can stop for a moment to show something. Without such a
+-- host it goes straight on.
+function Threads.rest()
+	if resting ~= nil then
+		resting()
+	end
+end
+
+-- What rest() does: a host's to say, or nil. Not upstream's.
+function Threads.setRest(run: (() -> ())?)
+	resting = run
+end
+
+-- Not upstream's: a task that Java gives another thread, and whose result the game takes whenever it comes. A host can run
+-- it beside its frames, a bit in each, where it rests. Without such a host it is Core.executor's, which runs it here.
+function Threads.beside(run: () -> ())
+	if besides ~= nil then
+		besides(run)
+		return
+	end
+	Core = Core or (require :: any)("../Core")
+	Core.executor:submit(run)
+end
+
+-- What beside(run) does: a host's to say, or nil. Not upstream's.
+function Threads.setBeside(run: ((() -> ()) -> ())?)
+	besides = run
 end
 
 -- Throws an exception in the main game thread.

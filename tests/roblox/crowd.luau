@@ -11,6 +11,8 @@
 -- The clock is the crowd's own, so an hour takes as long as its ticks do. What happens follows from the seed. The players
 -- are not whole clients: each has the client's end of the remotes, and says what a client would (Outbox).
 --
+-- In Hex PvP each builds in the hex they got, and nobody takes another's but by chance. A round ends when all cores fall.
+--
 -- For the world to stay as full as a good game's, the crowd fills the core and the turrets, and makes the team's units.
 local host = require("./host")
 local place = require("./place")
@@ -39,7 +41,8 @@ local SNAPSHOT = 4
 local STEP = 8
 -- What a client sees at once, in world units.
 local VIEW_WIDTH, VIEW_HEIGHT = 700, 400
--- Tiles from one player's plot to the next, and the plots' first corner. The demo's core is at 34, 34.
+-- Tiles from one player's plot to the next, and the plots' first corner, for a core at 34, 34, where the demo's is. On
+-- another map they are as far from its core.
 local PLOT, FIRST, PLOTS_PER_ROW = 10, 4, 7
 local CORE = 34
 
@@ -82,6 +85,11 @@ export type Options = {
 	troll: number?,
 	-- Whether each visit is another person's.
 	strangers: boolean?,
+	-- What the place plays, as ServerStorage's attributes say it (roblox/server/Playlist).
+	mode: string?,
+	maps: string?,
+	-- Whether the server has the classes settled, as it does in Roblox. Only for a process that runs nothing else.
+	settle: boolean?,
 	-- Whether to count what the entity snapshots are made of. It takes time that `took` then has in it.
 	look: boolean?,
 }
@@ -99,6 +107,8 @@ type Visitor = {
 	leaves: number,
 	x: number,
 	y: number,
+	-- Where the core they build around is, in tiles.
+	core: { number },
 	visits: number,
 	round: number,
 }
@@ -164,7 +174,13 @@ local function furnish(self: Crowd)
 	}
 	self.heartbeat = host.signal()
 	server.services.RunService = { Heartbeat = self.heartbeat }
-	server.services.ServerStorage = roblox.Instance.new("Folder")
+	local storage = roblox.Instance.new("Folder")
+	storage:SetAttribute("RodustryMode", self.options.mode or "survival")
+	storage:SetAttribute("RodustryMaps", self.options.maps or "")
+	server.services.ServerStorage = storage
+	if self.options.settle then
+		server.modules["src/api"] = nil
+	end
 	server.services.Players.PlayerRemoving = event(self)
 	it.remotes.Intents.OnServerEvent = event(self)
 	local Plain = server.load("roblox/shared/Plain")
@@ -391,6 +407,11 @@ function Crowd.new(options: Options): Crowd
 	table.sort(plots, function(a, b)
 		return a[3] < b[3]
 	end)
+	if options.mode == "hexPvp" then
+		for i = 1, options.players do
+			plots[i] = { CORE - 10, CORE - 10, i * 1001 }
+		end
+	end
 	for i = 1, options.players do
 		table.insert(
 			self.visitors,
@@ -405,6 +426,7 @@ function Crowd.new(options: Options): Crowd
 				leaves = 0,
 				x = CORE * 8,
 				y = CORE * 8,
+				core = { CORE, CORE },
 				visits = 0,
 				round = 0,
 			} :: Visitor
@@ -513,6 +535,11 @@ local function leave(self: Crowd, visitor: Visitor)
 	end
 end
 
+-- Their plot's first tile, on the map there is. In Hex PvP a hex is one player's, so all have the same plot in it.
+local function corner(visitor: Visitor): (number, number)
+	return visitor.core[1] - CORE + visitor.plot[1], visitor.core[2] - CORE + visitor.plot[2]
+end
+
 -- The plans that a client would have in its queue now: the plot goes up for two minutes and comes down for one.
 local function plansOf(self: Crowd, visitor: Visitor): { any }
 	local at = (self.ticks + visitor.plot[3] * 60) // 120
@@ -520,7 +547,9 @@ local function plansOf(self: Crowd, visitor: Visitor): { any }
 	local plans = {}
 	for i = 0, 5 do
 		local one = LAYOUT[(at + i) % #LAYOUT + 1]
-		local x, y = visitor.plot[1] + one.x, visitor.plot[2] + one.y
+		local x, y = corner(visitor)
+		x += one.x
+		y += one.y
 		if phase == 2 then
 			table.insert(plans, { x = x, y = y, breaking = true })
 		else
@@ -533,8 +562,9 @@ end
 local function snapshot(self: Crowd, visitor: Visitor)
 	local machine = visitor.machine :: place.Machine
 	local round = (self.ticks % 1200) / 1200 * math.pi * 2 + visitor.id
-	local toX = (visitor.plot[1] + 4) * 8 + math.cos(round) * 60
-	local toY = (visitor.plot[2] + 4) * 8 + math.sin(round) * 60
+	local x, y = corner(visitor)
+	local toX = (x + 4) * 8 + math.cos(round) * 60
+	local toY = (y + 4) * 8 + math.sin(round) * 60
 	local dx, dy = toX - visitor.x, toY - visitor.y
 	local far = math.sqrt(dx * dx + dy * dy)
 	local by = if far > STEP then STEP / far else 1
@@ -592,8 +622,8 @@ local ACTS: { (self: Crowd, visitor: Visitor, on: (spot: { number }) -> any) -> 
 	function(_self, _visitor, on)
 		return { type = "requestBlockSnapshot", pos = on(SORTER) }
 	end,
-	function(self, _visitor, _on)
-		local core = { x = CORE, y = CORE }
+	function(self, visitor, _on)
+		local core = { x = visitor.core[1], y = visitor.core[2] }
 		return { type = "requestItem", build = core, item = "copper", amount = 1 + self:part(30) }
 	end,
 	function(_self, _visitor, on)
@@ -751,7 +781,8 @@ local function play(self: Crowd, visitor: Visitor)
 	end
 	if self:part(60) == 0 then
 		local function on(spot: { number }): any
-			return { x = visitor.plot[1] + spot[1], y = visitor.plot[2] + spot[2] }
+			local x, y = corner(visitor)
+			return { x = x + spot[1], y = y + spot[2] }
 		end
 		local intent = ACTS[1 + self:part(#ACTS)](self, visitor, on)
 		if intent ~= nil then
@@ -786,6 +817,20 @@ local function hear(self: Crowd, visitor: Visitor)
 	table.clear(machine.events)
 end
 
+-- The team of a visitor who is in the world.
+local function teamOf(self: Crowd, visitor: Visitor): any
+	for _, player in self.game.world:players() do
+		if player.id == tostring(visitor.id) then
+			for _, team in Team.all do
+				if team.name == player.team then
+					return team
+				end
+			end
+		end
+	end
+	return nil
+end
+
 local function live(self: Crowd, visitor: Visitor)
 	if visitor.machine ~= nil then
 		hear(self, visitor)
@@ -803,7 +848,12 @@ local function live(self: Crowd, visitor: Visitor)
 	elseif visitor.state == "loading" then
 		(visitor.machine :: place.Machine).link:send({ type = "connectConfirm" })
 		visitor.state = "playing"
-		visitor.x, visitor.y = CORE * 8, CORE * 8
+		-- Theirs, or anyone's if they watch.
+		local core = (teamOf(self, visitor) or Team.sharded):core()
+		if core ~= nil then
+			visitor.core = { core.tile.x, core.tile.y }
+		end
+		visitor.x, visitor.y = visitor.core[1] * 8, visitor.core[2] * 8
 	else
 		(visitor.machine :: place.Machine).link:enter({})
 		visitor.state = "loading"
@@ -818,14 +868,22 @@ local KINDS = { "dagger", "flare", "nova", "mono", "poly", "horizon" }
 
 -- What a longer game would have brought.
 local function provide(self: Crowd)
-	local team = Team.sharded
-	local core = team:core()
-	if core == nil then
+	local cores = {}
+	for _, data in Vars.state.teams:getActive() do
+		if data.team == Team.sharded or data.players.size > 0 then
+			for _, core in data.cores do
+				table.insert(cores, core)
+			end
+		end
+	end
+	if #cores == 0 then
 		return
 	end
-	for _, name in STORES do
-		local item = Vars.content:item(name)
-		core.items:set(item, core:getMaximumAccepted(item))
+	for _, core in cores do
+		for _, name in STORES do
+			local item = Vars.content:item(name)
+			core.items:set(item, core:getMaximumAccepted(item))
+		end
 	end
 	local graphite = Vars.content:item("graphite")
 	for _, build in Groups.build do
@@ -842,8 +900,9 @@ local function provide(self: Crowd)
 	self.army = alive
 	if #alive < (self.options.army or 0) then
 		local kind = Vars.content:unit(KINDS[1 + self:part(#KINDS)])
+		local core = if #cores == 1 then cores[1] else cores[1 + self:part(#cores)]
 		local x, y = core.x + self:part(160) - 80, core.y + self:part(160) - 80
-		table.insert(self.army, kind:spawn(team, x, y))
+		table.insert(self.army, kind:spawn(core.team, x, y))
 	end
 end
 
@@ -896,9 +955,9 @@ function Crowd.tick(self: Crowd)
 	end
 end
 
-function Crowd.endRound(_self: Crowd)
+function Crowd.endRound(self: Crowd)
 	for _, data in Vars.state.teams:getActive():copy() do
-		if data.team == Team.sharded then
+		if data.team == Team.sharded or self.options.mode == "hexPvp" then
 			for _, core in data.cores:copy() do
 				core:kill()
 			end

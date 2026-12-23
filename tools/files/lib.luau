@@ -25,6 +25,33 @@ lib.FILES = {
 -- What upstream's packer makes (sh tools/sprites/run.sh): a place built without it does with less.
 lib.MADE = { "sprites/block_colors.png" }
 
+-- The two lists that upstream's Gradle build makes of the files beside them, for a copy of it that
+-- was fetched and never built. files are the names in "baseparts" and "bundles".
+lib.LISTS = {
+	basepartnames = function(files: (folder: string) -> { string }): string
+		local names = {}
+		for _, name in files("baseparts") do
+			if string.sub(name, -5) == ".msch" then
+				table.insert(names, name)
+			end
+		end
+		table.sort(names)
+		return table.concat(names, "\n")
+	end,
+	locales = function(files: (folder: string) -> { string }): string
+		local codes = {}
+		for _, name in files("bundles") do
+			local code = string.match(name, "^bundle_(.+)%.properties$")
+			if code ~= nil then
+				table.insert(codes, code)
+			end
+		end
+		table.sort(codes)
+		table.insert(codes, 1, "en")
+		return table.concat(codes, "\n") .. "\n"
+	end,
+} :: { [string]: (files: (folder: string) -> { string }) -> string }
+
 -- A file's pieces, by name.
 function lib.pieces(bytes: string): { [string]: string }
 	local out: { [string]: string } = {}

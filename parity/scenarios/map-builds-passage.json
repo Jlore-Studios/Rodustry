@@ -1,0 +1,8 @@
+{
+  "about": "A map of upstream's in attack, without waves: the enemy builds its own bases with what its two cores hold.",
+  "map": {"file": "default/passage", "mode": "attack"},
+  "rules": {"waves": false, "teams": {"crux": {"infiniteResources": false}}},
+  "ticks": 2400,
+  "sample": 200,
+  "metrics": ["game", "objectives", "wave", "enemies", "updateId", "rand", "cores", "bases", "plans", "unitList", "bulletList", "fires", "puddles", "weather"]
+}

@@ -163,11 +163,13 @@ end
 
 function BulletComp.getCollisions(entity: any, consumer: (any) -> ())
 	local data = vars().state.teams.present
+	local team = entity.team
 	local i = 0
 	while i < data.size do
 		local other = data.items[i + 1]
-		if other.team ~= entity.team then
-			consumer(other:tree())
+		if other.team ~= team then
+			-- tree() makes the tree on its first call
+			consumer(other.unitTree or other:tree())
 		end
 		i += 1
 	end

@@ -19,6 +19,7 @@ local HostGraphics = require("./HostGraphics")
 local HostInput = require("./HostInput")
 local Speakers = require("../audio/Speakers")
 local TextPrompt = require("./TextPrompt")
+local Breaks = require("../Breaks")
 
 local arc = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core"):WaitForChild("arc")
 local util = arc:WaitForChild("util")
@@ -30,6 +31,8 @@ local Audio = require(arc:WaitForChild("audio"):WaitForChild("Audio")) :: any
 local Fi = require(arc:WaitForChild("files"):WaitForChild("Fi")) :: any
 local Settings = require(arc:WaitForChild("Settings")) :: any
 local Seq = require(arc:WaitForChild("struct"):WaitForChild("Seq")) :: any
+local Threads = require(util:WaitForChild("Threads")) :: any
+local Time = require(util:WaitForChild("Time")) :: any
 local TaskQueue = require(util:WaitForChild("TaskQueue")) :: any
 
 local HostApplication = setmetatable({}, Application)
@@ -74,6 +77,10 @@ function HostApplication.new(
 		fault = nil :: string?,
 	}, HostApplication)
 	Core.app = self
+	-- The game's clock goes on by the frames from here (Time.updateGlobal). Files and saves have dates.
+	Time.setMillis(DateTime.now().UnixTimestampMillis)
+	Threads.setRest(Breaks.rest)
+	Threads.setBeside(Breaks.beside)
 	self.files = files or HostFiles.new()
 	self.files:use()
 	Core.settings = Settings.new()
@@ -185,6 +192,7 @@ function HostApplication.step(self: HostApplication, seconds: number, loaded: bo
 		return
 	end
 	self.running = true
+	Breaks.begin()
 	local ok, fault = xpcall(self.frame, traced, self, seconds)
 	self.running = false
 	if ok then

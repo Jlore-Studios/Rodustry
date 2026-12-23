@@ -7,6 +7,7 @@
 -- Roblox alike. "@self/x" is src/api/x.
 
 local Packs = require("@self/Packs")
+local EntityDeltas = require("./net/EntityDeltas")
 local PacketCodec = require("./net/PacketCodec")
 local SchematicText = require("@self/SchematicText")
 local settle = require("@self/settle")
@@ -38,6 +39,31 @@ local function readPacket(data: buffer): any
 	return PacketCodec.read(data, true)
 end
 
+-- Reads what a server sends one client, deltas too. It remembers what came, so a client has one for each time it joins.
+export type PacketReader = {
+	-- As readPacket, but nil too for a snapshot that came too late to be of use.
+	read: (self: PacketReader, data: buffer) -> any,
+	-- The intent that tells the server what has come since the last call, or nil if there is nothing to tell.
+	received: (self: PacketReader) -> { type: "packetsReceived", ranges: { number } }?,
+}
+
+local function packetReader(): PacketReader
+	local entities = EntityDeltas.reader()
+	return table.freeze({
+		read = function(_self: PacketReader, data: buffer): any
+			if buffer.len(data) == 0 or buffer.readu8(data, 0) ~= EntityDeltas.PACKET then
+				return PacketCodec.read(data, true)
+			end
+			local bytes, amount = entities:read(data)
+			return if bytes == nil then nil else { call = "entitySnapshot", amount = amount, data = bytes }
+		end,
+		received = function(_self: PacketReader): any
+			local ranges = entities:received()
+			return if #ranges == 0 then nil else { type = "packetsReceived", ranges = ranges }
+		end,
+	})
+end
+
 -- Makes the calls of blocks and buildings faster, for good: a server calls this once, after its first createWorld.
 local function settleClasses()
 	if Vars.content == nil then
@@ -52,6 +78,7 @@ local Api = {
 	loadWorld = World.load,
 	readMap = World.readMap,
 	useFiles = World.useFiles,
+	packetReader = packetReader,
 	readPack = Packs.read,
 	readPacket = readPacket,
 	readSchematic = World.inGame(SchematicText.read),

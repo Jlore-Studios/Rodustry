@@ -7,6 +7,7 @@
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local roblox: any = require("@lune/roblox")
+local Time = require("../../src/core/arc/util/Time")
 
 local host = {}
 
@@ -53,10 +54,14 @@ export type World = {
 	game: { [string]: any },
 	-- Instances that Lune lacks a part of (a TextBox has no events there): what makes the test's own, by class.
 	makers: { [string]: () -> any },
+	-- What DateTime.now() says, in milliseconds.
+	date: number?,
 	-- Roblox's task, as far as the test needs it.
 	task: any,
 	-- Lune's own, if the test doesn't put another clock in it.
 	os: any,
+	-- What the test puts in a module's place, by its path.
+	modules: { [string]: any },
 	load: (path: string) -> any,
 }
 
@@ -67,6 +72,7 @@ function host.new(): World
 	world.workspace = {}
 	world.contents = {}
 	world.makers = {}
+	world.modules = {}
 	world.game = {
 		IsLoaded = function(): boolean
 			return true
@@ -107,7 +113,9 @@ function host.new(): World
 	end
 	-- Loads roblox/<...>.luau once. A module outside roblox/ is the pure port's, which Lune's own require loads.
 	function world.load(path: string): any
-		if loaded[path] ~= nil then
+		if world.modules[path] ~= nil then
+			return world.modules[path]
+		elseif loaded[path] ~= nil then
 			return loaded[path]
 		end
 		if string.sub(path, 1, 7) ~= "roblox/" then
@@ -118,6 +126,12 @@ function host.new(): World
 			game = world.game,
 			workspace = world.workspace,
 			task = world.task,
+			-- The date the game has, unless a test says another.
+			DateTime = {
+				now = function(): any
+					return { UnixTimestampMillis = world.date or Time.millis() }
+				end,
+			},
 			os = world.os,
 			print = function() end,
 			warn = function(...: any)
@@ -148,8 +162,10 @@ function host.new(): World
 				fromUri = roblox.Content.fromUri,
 				-- An image that a test makes up isn't an Object, so its content is a uri of its own.
 				fromObject = function(object: any): any
-					objects += 1
-					world.contents[object] = roblox.Content.fromUri(`object:{objects}`)
+					if world.contents[object] == nil then
+						objects += 1
+						world.contents[object] = roblox.Content.fromUri(`object:{objects}`)
+					end
 					return world.contents[object]
 				end,
 			},
