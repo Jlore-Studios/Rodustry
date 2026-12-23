@@ -10,7 +10,6 @@ local json = require("../../../tools/json")
 local keep = require("../../keep")
 local listeners = require("../../../tools/listeners")
 local Blocks: any = require("../../../src/core/content/Blocks")
-local Call: any = require("../../../src/core/gen/Call")
 local ContentType: any = require("../../../src/core/ctype/ContentType")
 local Control = require("../../../src/core/core/Control") :: any
 local Core = require("../../../src/core/arc/Core")
