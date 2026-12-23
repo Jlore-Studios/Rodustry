@@ -52,6 +52,8 @@ export type Options = {
 	most: number?,
 	-- Who may use the game's own admin tools: nobody, if nil. Asked each time a player enters.
 	isAdmin: ((player: Player) -> boolean)?,
+	-- Whose campaign it is, in a round that is one: they research and go from sector to sector. Nobody's, if nil.
+	isOwner: ((player: Player) -> boolean)?,
 	-- Whether a player may enter the world, and if not, why, for them to read: everyone may, if nil. Asked each time.
 	mayEnter: ((player: Player) -> (boolean, string?))?,
 	-- Where the players' files (settings, saves, schematics) are between visits: nowhere, if nil.
@@ -76,6 +78,7 @@ local OPTIONS: { [string]: string } = {
 	name = "string",
 	most = "number",
 	isAdmin = "function",
+	isOwner = "function",
 	mayEnter = "function",
 	store = "table",
 	packs = "table",
@@ -245,6 +248,7 @@ local function start(options: Options): Server
 		most = options.most or Players.MaxPlayers,
 		deltas = true,
 		isAdmin = options.isAdmin,
+		isOwner = options.isOwner,
 		mayEnter = options.mayEnter,
 		onLeave = options.onLeave,
 		onEvent = options.onEvent,
@@ -344,6 +348,16 @@ end
 -- just failed and the next one isn't there yet.
 function Running.save(self: Server): buffer?
 	return if self.stopped or self.game.broken then nil else self.game.world:save()
+end
+
+-- What there is of the campaign that this round is (docs/API.md, "The campaign"). Nil if it is none, or if there is no world.
+function Running.campaign(self: Server): any
+	return if self.stopped or self.game.broken then nil else self.game.world:campaign()
+end
+
+-- All of the campaign as a buffer, for `campaign.state`. Nil as campaign() is.
+function Running.saveCampaign(self: Server): buffer?
+	return if self:campaign() == nil then nil else self.game.world:saveCampaign()
 end
 
 -- Has a player, a unit or a building ({ player = Player }, { unit = id }, { building = { x, y } }) shown with a skin and a name

@@ -102,6 +102,42 @@ return {
 		assert.equal(it.refused, {})
 	end,
 
+	["a sector's new name goes through the filter, and a launch brings no texts"] = function()
+		local it = setup()
+		it.send({ type = "renameSector", sector = "groundZero", name = "a bad place" })
+		assert.equal(it.through[1], { type = "renameSector", sector = "groundZero", name = "a ### place" })
+		local loadout = {
+			width = 3,
+			height = 3,
+			blocks = {
+				{ block = "core-shard", x = 1, y = 1 },
+				{ block = "message", x = 0, y = 0, config = "a bad sign" },
+				{ block = "micro-processor", x = 1, y = 0, config = { bytes = buffer.create(3) } },
+				{ block = "sorter", x = 2, y = 0, config = { item = "copper" } },
+				5,
+			} :: { any },
+		}
+		it.send({ type = "playSector", sector = "frozenForest", loadout = loadout })
+		assert.equal(it.through[2].loadout, {
+			width = 3,
+			height = 3,
+			blocks = {
+				{ block = "core-shard", x = 1, y = 1 },
+				{ block = "message", x = 0, y = 0 },
+				{ block = "micro-processor", x = 1, y = 0 },
+				{ block = "sorter", x = 2, y = 0, config = { item = "copper" } },
+				5,
+			} :: { any },
+		})
+		-- The one that was given is as it was.
+		assert.equal(loadout.blocks[2].config, "a bad sign")
+		for _, odd in { "core-shard", 5, { blocks = 5 } } :: { any } do
+			it.send({ type = "playSector", sector = "frozenForest", loadout = odd })
+			assert.equal(it.through[#it.through].loadout, odd)
+		end
+		assert.equal(it.refused, {})
+	end,
+
 	["what is typed into a menu goes through the filter, and the choice counts without it"] = function()
 		local it = setup()
 		local function menu(...: any): any

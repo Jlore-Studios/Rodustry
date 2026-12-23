@@ -93,6 +93,8 @@ type Seat = {
 	asking: any,
 	-- Whether the place said that they are an admin, as they entered.
 	admin: boolean,
+	-- And whether a campaign is theirs.
+	owner: boolean,
 	-- What the others know them by, once they were told that they are here.
 	name: string?,
 }
@@ -122,6 +124,8 @@ export type Options = {
 	deltas: boolean?,
 	-- Who may use the game's own admin tools. Nobody, if nil.
 	isAdmin: ((player: Player) -> boolean)?,
+	-- Whose campaign it is, in a round that is one: they research and go from sector to sector. Nobody's, if nil.
+	isOwner: ((player: Player) -> boolean)?,
 	-- Whether a player may enter, and if not, why, for them to read. Everyone may, if nil.
 	mayEnter: ((player: Player) -> (boolean, string?))?,
 	-- Hears a player whose client says that they are done here. They are out of the world then.
@@ -250,6 +254,8 @@ local function join(self: Game, seat: Seat)
 			locale = player.LocaleId,
 			mobile = seat.mobile,
 			admin = seat.admin,
+			-- Only a campaign has any.
+			owner = if (self.given :: Given).options.campaign ~= nil then seat.owner else nil,
 			client = true,
 			deltas = self.options.deltas == true,
 		})
@@ -559,6 +565,12 @@ local function hear(self: Game)
 			end
 		elseif event.type == "roundOver" then
 			gameOver(self, event)
+		elseif event.type == "sectorStarted" then
+			-- Another world, in a campaign: what waited was for the old one.
+			for _, seat in self.seats do
+				self.options.texts:leave(seat.player)
+			end
+			tell(self)
 		else
 			announce(self, event)
 		end
@@ -629,7 +641,7 @@ end
 -- Asks the place whether a player is an admin and may enter, and lets them in once it has answered, if they still want to.
 local function ask(self: Game, seat: Seat)
 	local asking = {}
-	seat.asking, seat.admin = asking, false
+	seat.asking, seat.admin, seat.owner = asking, false, false
 	local function still(): boolean
 		return seat.asking == asking and not self.closed
 	end
@@ -647,15 +659,28 @@ local function ask(self: Game, seat: Seat)
 			end
 		end, seat.player)
 	end
+	local function whose()
+		local isOwner = self.options.isOwner
+		if isOwner == nil then
+			whether()
+			return
+		end
+		Guard.ask("isOwner", isOwner :: any, function(ok: boolean, is: any)
+			if still() then
+				seat.owner = ok and is == true
+				whether()
+			end
+		end, seat.player)
+	end
 	local isAdmin = self.options.isAdmin
 	if isAdmin == nil then
-		whether()
+		whose()
 		return
 	end
 	Guard.ask("isAdmin", isAdmin :: any, function(ok: boolean, is: any)
 		if still() then
 			seat.admin = ok and is == true
-			whether()
+			whose()
 		end
 	end, seat.player)
 end
@@ -676,6 +701,7 @@ local function enter(self: Game, player: Player, intent: any)
 			fresh = false,
 			asking = nil,
 			admin = false,
+			owner = false,
 		} :: Seat
 		table.insert(self.seats, seat :: Seat)
 	end

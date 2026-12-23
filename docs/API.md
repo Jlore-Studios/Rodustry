@@ -656,6 +656,7 @@ It yields only if `rounds` does.
 | `name` | What the server is called where a player joins it: `"Rodustry"` if nil. |
 | `most` | How many players may be in the world at once, admins aside: `Players.MaxPlayers` if nil. |
 | `isAdmin(player)` | Whether they may use the game's own admin tools: kick, ban, trace, switch teams, skip a wave. Nobody may, if nil. Asked each time a player enters the world. |
+| `isOwner(player)` | Whether a campaign is theirs ("The campaign", above): they alone research and go from sector to sector. Nobody's, if nil. Asked as `isAdmin` is, and of no use in a round that is no campaign. |
 | `mayEnter(player)` | Whether they may enter the world: `true`, or `false` and why, a text for them to read. Everyone may, if nil. Asked each time a player enters, and not for a new round of those who are in. |
 | `store` | Where the players' settings, saves and schematics are between visits. Nothing is kept, if nil. |
 | `packs` | Images and Instances that show the content, a list ("Packs of a place", below). Content of your own is `createWorld`'s option `packs`, in what `rounds` returns. |
@@ -680,8 +681,8 @@ error is a warning in the server's log:
 
 - While `rounds` has no answer, the round that is over stays on. If it fails, or what it returns can't be a world, the next
   round is what the last one was.
-- While `mayEnter` or `isAdmin` has none, that player waits. If `mayEnter` fails, they are told that the server couldn't find out,
-  and may try again. If `isAdmin` fails, they are no admin.
+- While `mayEnter`, `isAdmin` or `isOwner` has none, that player waits. If `mayEnter` fails, they are told that the server couldn't find out,
+  and may try again. If `isAdmin` or `isOwner` fails, they are none.
 
 **What `start` returns** has these functions:
 
@@ -690,6 +691,7 @@ error is a warning in the server's log:
 | `server:status()` | The world's `status()`, and `number` (the round's), `map` (its map's name) and `left`, the ticks until the next round once this one is over. Nil after `stop`. |
 | `server:players()` | Those in the world, as the world's `players()` has them, each with `player`, the Roblox `Player`. |
 | `server:save()` | The game as it is now, a buffer. Nil after `stop`, or in the moment between a world that failed and the next. |
+| `server:campaign()`, `server:saveCampaign()` | In a round that is a campaign: the world's own ("The campaign", above). Nil in any other, and whenever `save()` is. |
 | `server:setAppearance(target, look)` | As the world's ("Appearance", above), and `{ player = player }` takes a `Player` too. They keep it from world to world until they leave the place, and may have it before they enter. |
 | `server:letOut(player, reason)` | Out of the world, with a text that their game shows them. They are still in the place and may enter again, if `mayEnter` lets them. Returns whether they were in. |
 | `server:nextRound(options?, name?)` | Ends the round now. The next is what `rounds` says, or this world, given as `rounds` returns one. Those who are in come along. Returns `true`, or `false` and why: then the last world is played again. |
@@ -731,6 +733,19 @@ is the user id as a text. You may do anything to the server as you hear of one. 
 - `failed`: the game has failed three times in a row, each within a minute, and stands still. `problem` says how.
   `server:nextRound(...)` starts it again.
 
+#### A place with campaigns
+
+A round can be a campaign: `rounds` returns `{ campaign = { state = kept }, planets = { "serpulo" } }`, and `isOwner` says whose it is.
+
+- It is one round for as long as its owner plays, through all of its sectors. Neither a lost sector nor an empty server ends
+  it. `server:nextRound()` does.
+- Nothing keeps it but you. `server:saveCampaign()` on `sectorStarted`, `sectorCaptured` and `sectorLost`, every few minutes, and
+  before `stop` is what the owner would expect. After a world that failed, `rounds` is asked again: give it the newest you have.
+- What the owner calls a sector goes through the text filter. A launch brings no texts and no programs, whatever its
+  schematic says.
+- **Rodustry's client has no screens for the owner's part yet:** it doesn't send `research`, `playSector` and the others, so
+  only a client of your own can. Those who play along need nothing more.
+
 #### Packs of a place
 
 One is `{ name, planets?, sprites?, instances? }`: `sprites` is by the names of the game's sprites,
@@ -755,7 +770,7 @@ no player costs the others the game, and none can be set:
 ### Which names are yours to use
 
 - `Server`, what `require(RodustryServer)` returns: `start`, `playlist`, `dataStore`, `packsIn`, `admins`, and `MENU` and `PAUSED`, the lists of the
-  menus' entries. Of what `start` returns, the seven functions above.
+  menus' entries. Of what `start` returns, the functions above.
 - `ReplicatedStorage.Rodustry.api`, on the server: this module ("The module", above), for `readPack`, `maps` and the like. The
   server's world is its one world, and is `Server`'s to change: `createWorld` of your own would fail while it is there.
 

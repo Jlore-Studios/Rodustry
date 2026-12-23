@@ -320,6 +320,29 @@ local function cleanMenu(self: Texts, writer: Writer, intent: Intent, due: boole
 	return out, why
 end
 
+-- A launch to a sector, whose loadout is a schematic, without what its blocks are set to if that is a text or a program: it
+-- is a core and what stands around it.
+local function withoutTexts(intent: Intent): Intent
+	local loadout = intent.loadout
+	if type(loadout) ~= "table" or type(loadout.blocks) ~= "table" then
+		return intent
+	end
+	local blocks = {}
+	for i, one in loadout.blocks do
+		if
+			type(one) == "table"
+			and (type(one.config) == "string" or type(one.config) == "table" and one.config.bytes ~= nil)
+		then
+			one = table.clone(one)
+			one.config = nil
+		end
+		blocks[i] = one
+	end
+	local out, bare = table.clone(intent), table.clone(loadout)
+	bare.blocks, out.loadout = blocks, bare
+	return out
+end
+
 -- One intent that isn't a snapshot, with its text filtered; or why not. Then whether it sets a block to bytes, as a
 -- processor to its program, and whether that may wait for its minute. May yield.
 local function clean(self: Texts, writer: Writer, intent: Intent, due: boolean): (Intent?, Refusal?, boolean, boolean)
@@ -339,6 +362,10 @@ local function clean(self: Texts, writer: Writer, intent: Intent, due: boolean):
 		field = "value"
 	elseif intent.type == "pingLocation" or intent.type == "textInputResult" then
 		field = "text"
+	elseif intent.type == "renameSector" then
+		field = "name"
+	elseif intent.type == "playSector" then
+		return withoutTexts(intent), nil, false, false
 	else
 		return intent, nil, false, false
 	end
