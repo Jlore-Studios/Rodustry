@@ -21,8 +21,7 @@ See [LANES.md](../LANES.md).
 
 ## Done
 
-1. `lane/view-01-g2d`: Draw, Fill, Lines, Batch, TextureRegion, TextureAtlas (partial: no pixmaps, drawables or pack
-   file), Camera, Texture (a name and a size), Blending, `Core` (partial: the statics drawing reads), and DrawList.
+1. `lane/view-01-g2d`: Draw, Fill, Lines, Batch, TextureRegion, TextureAtlas (partial: no pixmaps or drawables), Camera, Texture (a name and a size), Blending, `Core` (partial: the statics drawing reads), and DrawList.
    Mutants that survive are initial values that every caller sets first, and FloatSeq capacities.
 
 2. `lane/view-02-effects`: every content effect's renderer, `Effect` (creating, rendering, shakes, dust, the listener),
@@ -30,12 +29,25 @@ See [LANES.md](../LANES.md).
    sound, `Drawf` with a font or a shader (`construct`), and three effects (icons, `Fire`'s regions). `DrawList.source` is
    now always the texture, with the part drawn in `uv`.
 
+3. `lane/view-03-sprites`: the sprite manifest, pack files in `TextureAtlas`, `NinePatch`, `Animation`, `ScissorStack`.
+
+## The sprites
+
+- `sh tools/sprites/run.sh` runs upstream's sprite generator and packer in `upstream/`, then writes
+  `data/upstream/sprites.json` (each sprite's name, file, size, crop and nine patch splits) and
+  `src/view/SpriteData.luau`. No image is committed. CI doesn't run it: run it again when the upstream pin moves.
+- `require("src/view/Sprites").atlas()` is the atlas for `Core.atlas`. Each sprite is a `Texture` of its own, named as the
+  sprite. Upstream's packer crops the empty border of a sprite the same amount on opposite sides, so a crop never
+  moves a sprite's middle.
+- The scorch marks are drawn at random each time upstream packs, so the manifest has them whole. Mindustry's logo is left
+  out.
+- Upstream sets the filter of every page to linear as the game loads (its "linear" setting). The manifest has what the
+  pack file says, nearest.
+
 ## Next
 
-1. The sprite manifest, `tools/sprites`. Upstream's `gradlew tools:pack -Pargs=x` makes the packed atlas, generated
-   sprites included. Then `TextureAtlas` loads the manifest, and `Block.load` and the drawers' `load` can run.
-2. The drawers (`world/draw`) and the parts (`entities/part`).
-3. The renderers in `graphics/`, `Pixmap`, sounds and music, then `graphics/g3d`.
+1. `Block.load` and the drawers (`world/draw`), then the parts (`entities/part`).
+2. The renderers in `graphics/`, `Pixmap`, sounds and music, then `graphics/g3d`.
 
 ## Needs
 
