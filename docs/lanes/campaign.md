@@ -105,4 +105,8 @@ local campaign = world:campaign() -- sectors, research, items: plain data
   `tests/api/CampaignOwner.spec.luau`. Upstream has them in a dialog each: the launch pad's, the landing pad's and the
   accelerator's configuration, `PlanetDialog`'s side panel and `CampaignRulesDialog`. `Accelerator.launchCandidates` is
   empty in v160.8, so an accelerator launches to its own planet only, and the other planet is begun with `playSector`.
-- **To do**: a parity scenario, the client's part, notes for the host lane.
+- **Slice 3** (`lane/campaign-03-parity`): two parity scenarios. `campaign-start` plays groundZero by its tutorial, objective by
+  objective, to its capture, launches to frozenForest and goes back and forth between the two saves. `campaign-trade` has
+  one sector's launch pad fill another's landing pad. They go by `travel`, since a server's `reload` forgets the sector in
+  Java too. Java can't say what the research tree spends: that is in `ResearchDialog`, which needs a scene.
+- **To do**: the client's part, notes for the host lane.

@@ -1022,18 +1022,23 @@ end
 local function part(object: any): any
 	local frame, size = object.CFrame, object.Size
 	local wedge = object.ClassName == "WedgePart"
-	-- A wedge is as high as it gets at its back, and has no height at its front.
-	local along = if wedge then -frame.LookVector else frame.RightVector
+	local texture = object:FindFirstChildOfClass("Texture")
+	local decal, surface = texture or object:FindFirstChildOfClass("Decal"), object:FindFirstChildOfClass("SurfaceGui")
+	-- A wedge is as high as it gets at its back, and has no height at its front. An image lies as Roblox lays it on a
+	-- part's top face (render/TopFace): its width runs to -X, and that of a gui to -Z.
+	local along = if wedge
+		then -frame.LookVector
+		elseif decal ~= nil then -frame.RightVector
+		elseif surface ~= nil then frame.LookVector
+		else frame.RightVector
 	local of: any = {
 		wedge = wedge,
 		at = { frame.X, frame.Y, frame.Z },
-		size = if wedge then { size.Z, size.Y } else { size.X, size.Z },
+		size = if wedge then { size.Z, size.Y } elseif surface ~= nil then { size.Z, size.X } else { size.X, size.Z },
 		along = { along.X, along.Z },
 		-- Whether its top is on the left of that.
 		turned = wedge and along.X * frame.UpVector.Z - along.Z * frame.UpVector.X > 0,
 	}
-	local texture = object:FindFirstChildOfClass("Texture")
-	local decal, surface = texture or object:FindFirstChildOfClass("Decal"), object:FindFirstChildOfClass("SurfaceGui")
 	if texture ~= nil then
 		-- In studs: how large an image is, and how far into one the left top of the part is (PartBackend's OFFSET).
 		of.tile = { texture.StudsPerTileU, texture.StudsPerTileV }
@@ -1081,7 +1086,7 @@ function capture(name: string)
 	end
 	local camera = player.camera.CFrame
 	-- The menu has no world, and so no camera over it.
-	shown.camera = if camera ~= nil then { camera.X, camera.Y, camera.Z } else { 0, 0, 0 }
+	shown.camera = if camera ~= nil then { camera.X, camera.Y, camera.Z, player.camera.FieldOfView } else { 0, 0, 0, 1 }
 	for _, object in folder:GetDescendants() do
 		-- What isn't used now waits far below.
 		if object:IsA("BasePart") and object.CFrame.Y > -5000 then

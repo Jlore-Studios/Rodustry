@@ -91,6 +91,7 @@ public class ParityRun{
         METRICS.put("bases", ParityRun::bases);
         METRICS.put("objectives", ParityRun::objectives);
         METRICS.put("journey", ParityRun::journey);
+        METRICS.put("trade", ParityRun::trade);
     }
 
     /** The clock, in frames. It starts well past 0, where upstream's "time of the last ..." fields do. */
@@ -653,6 +654,7 @@ public class ParityRun{
                 .create(a.getFloat("intensity", 1), a.getFloat("duration", 600));
             case "travel" -> travel(null, sector(a));
             case "launch" -> launch(sector(a), a.get("resources"));
+            case "destination" -> destination(sector(a));
             case "save" -> saves.saveSector(state.rules.sector);
             case "unlock" -> {
                 for(Jval c : a.get("content").asArray()) ((UnlockableContent)value(c)).unlock();
@@ -849,6 +851,13 @@ public class ParityRun{
         from.removeItems(universe.getLaunchResources());
         Events.fire(new SectorLaunchLoadoutEvent(to, from, loadout));
         travel(from, to);
+    }
+
+    /** What a launch pad's configuration does with the sector that is picked. */
+    static void destination(Sector to){
+        Sector previous = state.rules.sector.info.destination;
+        state.rules.sector.info.destination = to;
+        if(previous != null) previous.info.refreshImportRates(state.getPlanet());
     }
 
     //endregion
@@ -1285,6 +1294,26 @@ public class ParityRun{
         }
         r.put("sectors", sectors);
         return r;
+    }
+
+    /** What a campaign's sectors with a save launch, where to, and what comes in, each second. */
+    static Object trade(){
+        Map<String, Object> sectors = new LinkedHashMap<>();
+        for(Sector s : state.getPlanet().sectors){
+            if(s.save == null) continue;
+            Map<String, Object> o = new LinkedHashMap<>(), exports = new TreeMap<>(), imports = new TreeMap<>(), rates = new TreeMap<>();
+            s.info.export.each((item, stat) -> { if(stat.mean != 0f) exports.put(item.name, stat.mean); });
+            s.info.imports.each((item, stat) -> { if(stat.mean != 0f) imports.put(item.name, stat.mean); });
+            if(s.info.importRateCache != null){
+                for(Item item : content.items()) if(s.info.importRateCache[item.id] != 0f) rates.put(item.name, s.info.importRateCache[item.id]);
+            }
+            o.put("destination", s.info.destination == null ? null : s.info.destination.id);
+            o.put("exports", exports);
+            o.put("imports", imports);
+            o.put("rates", rates);
+            sectors.put("" + s.id, o);
+        }
+        return sectors;
     }
 
     /** What each team has queued to be rebuilt, in order. */
