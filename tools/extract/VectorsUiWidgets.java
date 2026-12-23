@@ -302,13 +302,16 @@ public class VectorsUiWidgets{
         return all;
     }
 
+    /** Whether the script is about a pane's bars: one large leaf in a pane, and touches on its edges. */
+    static boolean panes;
+
     static String style(Class<?> type) throws Exception{
         Object s = type.getDeclaredConstructor().newInstance();
         StringJoiner values = new StringJoiner(",");
         for(Field f : styleFields(type)){
             if(f.getType() == float.class) f.setFloat(s, r.nextInt(3) == 0 ? r.nextFloat() * 4 - 2 : 0);
             else if(f.getType() == Color.class) f.set(s, r.nextInt(2) == 0 ? null : new Color(r.nextFloat(), r.nextFloat(), 0.5f, r.nextInt(2)));
-            else if(List.of("background", "plus", "minus").contains(f.getName()) || r.nextInt(4) != 0) f.set(s, drawables.random(rand));
+            else if(List.of("background", "plus", "minus").contains(f.getName()) || panes && f.getName().contains("croll") || r.nextInt(4) != 0) f.set(s, drawables.random(rand));
             values.add(value(f.get(s)));
         }
         styles.add(s);
@@ -478,6 +481,20 @@ public class VectorsUiWidgets{
                 made(tip);
                 ((Element)on).addListener(tip);
                 return value(tip) + " " + (tip.getManager() == tooltips()) + " " + value(tip.getContainer());
+            }
+            case "@pane":{
+                ScrollPane pane = new ScrollPane(leaf(8), styleOf(ScrollPane.ScrollPaneStyle.class));
+                pane.setFadeScrollBars(k % 2 == 0);
+                pane.setScrollbarsOnTop(k / 2 % 2 == 0);
+                pane.setScrollBarPositions(m / 4 == 0, k / 4 == 0);
+                pane.setFlickScroll(m % 2 == 0);
+                pane.setSmoothScrolling(m / 2 % 2 == 0);
+                pane.setVariableSizeKnobs(a[2] < 55);
+                pane.setCancelTouchFocus(a[3] < 55);
+                root.addChild(made(pane));
+                pane.setBounds(100, 100, 200, 180);
+                pane.validate();
+                return value(pane);
             }
             case "@show": ((Tooltip)on).show((Element)root.getChildren().get(m % root.getChildren().size), a[0], a[1]); return "";
             case "@manager":{
@@ -687,7 +704,10 @@ public class VectorsUiWidgets{
     static String scripts() throws Exception{
         StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
         Tooltip.Tooltips manager = tooltips();
-        for(int script = 0; script < Integer.parseInt(System.getenv().getOrDefault("RODUSTRY_SCRIPTS", "80")); script++){
+        // a quarter as many again are about a pane's bars
+        int general = Integer.parseInt(System.getenv().getOrDefault("RODUSTRY_SCRIPTS", "80"));
+        for(int script = 0; script < general + general / 4; script++){
+            panes = script >= general;
             r = new java.util.Random(4100 + script);
             rand = new Rand(script);
             objects.clear();
@@ -721,8 +741,8 @@ public class VectorsUiWidgets{
             for(int i = 0; i < styled.length; i++) addStyle(styled[i], styles.get(i * variants));
 
             // half of the scripts lay their widgets out in a table
-            boolean table = script % 2 == 1;
-            root = table ? new Table() : new Group(){};
+            boolean table = script % 2 == 1 && !panes;
+            root = script % 2 == 1 ? new Table() : new Group(){};
             scene.add(root);
             root.setBounds(0, 0, 800, 600);
             objects.add(root);
@@ -743,7 +763,32 @@ public class VectorsUiWidgets{
                 Object[] args = {};
                 int kind = r.nextInt(100);
                 boolean fresh = step < 6 || kind < 6 && step < 80;
-                if(fresh){
+                if(panes && step == 0){
+                    op = "@pane";
+                }else if(panes && kind < 45){
+                    on = pick(o -> o instanceof ScrollPane);
+                    m = 0;
+                    if(down == -1){
+                        op = kind < 36 ? "@touchDown" : "@mouseMoved";
+                        k = 1;
+                        // on a bar, or on what it scrolls
+                        Element e = (Element)on;
+                        float along = r.nextFloat(), across = r.nextInt(3) == 0 ? r.nextFloat() : r.nextBoolean() ? 0.015f : 0.985f;
+                        boolean up = r.nextBoolean();
+                        Vec2 at = e.localToStageCoordinates(new Vec2(e.getWidth() * (up ? across : along), e.getHeight() * (up ? along : across)));
+                        sx = (int)at.x;
+                        sy = 600 - 1 - (int)at.y;
+                        if(op.equals("@touchDown")) down = m;
+                    }else{
+                        op = r.nextInt(4) == 0 ? "@touchUp" : "@touchDragged";
+                        sx += r.nextInt(81) - 40;
+                        sy += r.nextInt(81) - 40;
+                        k = 1;
+                        if(op.equals("@touchUp")) down = -1;
+                    }
+                }else if(panes && kind < 75){
+                    op = r.nextInt(4) == 0 ? "@draw" : "@act";
+                }else if(fresh && !panes){
                     op = table ? "@into" : "@make";
                     k = r.nextInt(table ? factories : makers);
                     if(table && r.nextInt(3) == 0){
@@ -806,7 +851,7 @@ public class VectorsUiWidgets{
                     Seq<Class<?>> here = new Seq<>();
                     for(Class<?> c : calls.keySet()) if(objects.contains(c::isInstance)) here.add(c);
                     Class<?> of = here.get(r.nextInt(here.size));
-                    if(r.nextInt(5) < 2 && objects.contains(o -> o instanceof ScrollPane)) of = ScrollPane.class;
+                    if((panes || r.nextInt(5) < 2) && objects.contains(o -> o instanceof ScrollPane)) of = ScrollPane.class;
                     Class<?> type = of;
                     on = pick(o -> type.isInstance(o) && !(o instanceof Leaf && type == Element.class));
                     String[] all = calls.get(of);

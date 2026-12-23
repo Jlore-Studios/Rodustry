@@ -650,6 +650,21 @@ ops["@make"] = function(o)
 	end
 	return value(e)
 end
+ops["@pane"] = function(o)
+	local k, m = o.k, o.m
+	local pane = ScrollPane.new(leaf(o, 8), styleOf(o, STYLES[5]))
+	pane:setFadeScrollBars(k % 2 == 0)
+	pane:setScrollbarsOnTop(k // 2 % 2 == 0)
+	pane:setScrollBarPositions(m // 4 == 0, k // 4 == 0)
+	pane:setFlickScroll(m % 2 == 0)
+	pane:setSmoothScrolling(m // 2 % 2 == 0)
+	pane:setVariableSizeKnobs(o.a[2] < 55)
+	pane:setCancelTouchFocus(o.a[3] < 55)
+	root:addChild(made(pane))
+	pane:setBounds(100, 100, 200, 180)
+	pane:validate()
+	return value(pane)
+end
 ops["@into"] = function(o)
 	if o.m % 3 == 0 then
 		o.on:row()
