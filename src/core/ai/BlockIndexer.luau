@@ -33,7 +33,12 @@ local Team = require("../game/Team")
 local UnitSorts = require("../entities/UnitSorts")
 local Vars = require("../Vars")
 
-local f32, idiv = Num.f32, Num.idiv
+local idiv = Num.idiv
+
+-- Num.f32, which the compiler inlines only from its own module.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
 
 -- Size of one quadrant.
 local quadrantSize = 20
