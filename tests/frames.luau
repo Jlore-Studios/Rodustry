@@ -14,12 +14,13 @@ export type Frame = {
 	-- The names of the frame buffers' textures.
 	buffers: { [any]: string },
 	projection: any,
+	transform: any,
 	-- The projection that was written last.
 	noted: { number },
 }
 
 function frames.new(list: any): Frame
-	return { list = list, buffers = {}, projection = nil, noted = { 0, 0, 0, 0 } }
+	return { list = list, buffers = {}, projection = nil, transform = nil, noted = { 0, 0, 0, 0 } }
 end
 
 function frames.show(value: any): string
@@ -43,6 +44,8 @@ function frames.events(frame: Frame, drawnList: ((any, number) -> { any }?)?): {
 		local kind, source = list:kind(i), list:source(i)
 		if kind == DrawList.PROJECTION then
 			frame.projection = source.val
+		elseif kind == DrawList.TRANSFORM then
+			frame.transform = source.val
 		elseif kind == DrawList.BLIT then
 			local event = { "blit", if source.texture == nil then "none" else frame.buffers[source.texture] or "?" }
 			table.insert(event, source.shader.name)

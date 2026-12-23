@@ -179,6 +179,8 @@ public class VectorsSavesRender{
         Core.graphics = new arc.mock.MockGraphics(){
             @Override public int getWidth(){ return 640; }
             @Override public int getHeight(){ return 400; }
+            @Override public int getBackBufferWidth(){ return 640; }
+            @Override public int getBackBufferHeight(){ return 400; }
             @Override public long getFrameId(){ return frameId; }
         };
         Core.camera = new Camera();
