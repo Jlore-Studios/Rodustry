@@ -44,15 +44,8 @@ local BUNDLE = { ["unit.billions"] = "b", ["unit.millions"] = "mm", ["unit.thous
 
 -- The dialogs that init has only a stand-in for. A change that ports one takes it out of here.
 local ABSENT = {
-	restart = "GameOverDialog",
 	discord = "DiscordDialog",
-	load = "LoadDialog",
-	paused = "PausedDialog",
-	planet = "PlanetDialog",
-	research = "ResearchDialog",
 	schematics = "SchematicsDialog",
-	campaignComplete = "CampaignCompleteDialog",
-	campaignRules = "CampaignRulesDialog",
 }
 -- The parts that aren't elements, whose class is their module.
 local PARTS = {
@@ -234,6 +227,13 @@ local function play(case: string, mobile: boolean)
 		end
 		Core.settings = settings
 		Core.camera = Camera.new()
+		-- the planets' textures, which never come
+		Core.assets = {
+			load = function(): any
+				return {}
+			end,
+			finishLoadingAsset = function() end,
+		}
 		Vars.locales = {}
 		Vars.player = Player.create()
 		Vars.world = setmetatable({ tiles = Tiles.new(20, 10) }, World)
@@ -254,7 +254,10 @@ local function play(case: string, mobile: boolean)
 		local input: any = setmetatable({}, InputHandler)
 		InputHandler.construct(input)
 		Vars.netClient = { getPing = zero }
-		Vars.control = { saves = { isSaving = no, getTotalPlaytime = zero }, input = input }
+		local function none(): any
+			return Seq.new()
+		end
+		Vars.control = { saves = { isSaving = no, getTotalPlaytime = zero, getSaveSlots = none }, input = input }
 		Vars.indexer = BlockIndexer.new()
 		Vars.renderer = { isCutscene = no, minimap = {
 			getRegion = function(): any

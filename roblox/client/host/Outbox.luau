@@ -156,10 +156,12 @@ local KINDS: { [string]: Kind } = {
 	clientSnapshot = { hidden = { snapshotID = true, unitID = true, dead = true } },
 	commandBuilding = { writes = { buildings = each(packed) } },
 	commandUnits = { hidden = { finalBatch = true }, writes = { unitIds = ids } },
+	connectConfirm = {},
 	deletePlans = { writes = { positions = each(packed) } },
 	dropItem = {},
 	menuChoose = {},
 	pingLocation = {},
+	requestBlockSnapshot = { writes = { pos = packed } },
 	requestBuildPayload = {},
 	requestDropPayload = {},
 	requestItem = {},
@@ -198,9 +200,7 @@ end
 local QUIET: { [string]: boolean } = {
 	-- The API doesn't show a player's plans to the others yet (docs/API.md, "To come").
 	clientPlanSnapshot = true,
-	connectConfirm = true,
 	ping = true,
-	requestBlockSnapshot = true,
 	requestDebugStatus = true,
 	requestWorld = true,
 }
