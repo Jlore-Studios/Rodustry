@@ -253,7 +253,7 @@ return keep({ Core, Vars }, {
 		assert.equal(why(small({}, { labels = { 1 } })), "labels[1] is a text")
 		assert.equal(why(small({}, { name = string.rep("a", 65536) })), "name is a text")
 		-- Java's strings take six bytes for what is four in a text.
-		assert.equal(why(small({}, { name = string.rep("\u{1F600}", 15000) })), "a text in it is too long")
+		assert.equal(why(small({}, { name = string.rep(utf8.char(0x1F600), 15000) })), "a text in it is too long")
 		assert.equal(Host.current(), nil)
 
 		-- The most tags and kinds of block, and one more.
@@ -266,7 +266,8 @@ return keep({ Core, Vars }, {
 		tags.more = "x"
 		assert.equal(why(small({}, { tags = tags })), "tags are up to 251")
 		local blocks: { any } = {}
-		local world = create()
+		-- A world, for its content.
+		create()
 		for _, block in Vars.content:blocks() do
 			if #blocks < 128 and block.name ~= "air" and not LegacyBlock.instanceOf(block) then
 				table.insert(blocks, { block = block.name, x = #blocks, y = 0 })
