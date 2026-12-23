@@ -5,6 +5,7 @@
 
 local replay: any = require("./defensereplay")
 local Color: any = require("../src/core/arc/graphics/Color")
+local Core: any = require("../src/core/arc/Core")
 local EventType: any = require("../src/core/game/EventType")
 local Events: any = require("../src/core/arc/Events")
 local ItemTurret: any = require("../src/core/world/blocks/defense/turrets/ItemTurret")
@@ -235,6 +236,8 @@ local function dressed(block: any): any
 	block.coolEffect = probeEffect(14)
 	block.shootSound = probeSound()
 	block.chargeSound = probeSound()
+	block.loopSound = probeSound()
+	block.loopSoundVolume = f32(0.8)
 	return block
 end
 
@@ -372,6 +375,15 @@ local TRIGGERS = { "turretCool", "flameAmmo", "resupplyTurret" }
 local function scenario(file: string, name: string, seed: number, body: () -> ())
 	local raw, present = Time.getInternalTime(), nil
 	local bullets = Groups.bullet
+	local audio = Core.audio
+	Core.audio = {
+		set = function(_: any, id: number, pan: number, volume: number)
+			call(replay.VOICE, int(id), pan, volume)
+		end,
+		stop = function(_: any, id: number)
+			call(replay.STOP, int(id))
+		end,
+	}
 	local listeners = {}
 	for _, key in TRIGGERS do
 		local trigger = EventType.Trigger[key]
@@ -398,6 +410,7 @@ local function scenario(file: string, name: string, seed: number, body: () -> ()
 	Vars.state.rules.fog = false
 	Vars.state.rules.blockDamageMultiplier = 1
 	Groups.bullet = bullets
+	Core.audio = audio
 	table.clear(foes)
 	table.clear(indexed)
 	if not ok then

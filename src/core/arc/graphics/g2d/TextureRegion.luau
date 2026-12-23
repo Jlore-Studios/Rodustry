@@ -276,8 +276,13 @@ function TextureRegion.splitTexture(texture: any, tileWidth: number, tileHeight:
 	return TextureRegion.new(texture):split(tileWidth, tileHeight)
 end
 
+local drawModule: any = nil
+
 function TextureRegion.scl(self: TextureRegion): number
-	local Draw = (require :: any)("./Draw")
+	if drawModule == nil then
+		drawModule = (require :: any)("./Draw")
+	end
+	local Draw = drawModule
 	return self.scale * Draw.sclField
 end
 

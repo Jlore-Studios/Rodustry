@@ -316,8 +316,16 @@ public class VectorsNet{
 
     static long last;
 
+    /** How far past its whole tenth of a second, counted from now, a remembered time is put. */
+    static final long LATE = 40;
+
+    /**
+     * A remembered time, moved. A step's calls take a millisecond now and then, more on a busy machine, and waits can add
+     * up to a limit exactly: then that millisecond would decide. So what is left over a tenth of a second is replaced,
+     * and a limit reached exactly is never passed, however long the call took (up to LATE).
+     */
     static long moved(long time, long by){
-        return time == 0 ? 0 : time + by;
+        return time == 0 ? 0 : last + Math.floorDiv(time + by - last, 100L) * 100 + LATE;
     }
 
     /** Makes the time since the last call ms, for all that remembers when it was, whatever Java took. */

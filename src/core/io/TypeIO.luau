@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/io/TypeIO.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but menus and units a client doesn't have; see below.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads are renamed, and a number's Java type is JavaNumber's; see below.
 
 -- Reads and writes each type that saves and packets hold. Entity I/O (data/upstream/entity-io.json) names these methods.
 --
@@ -16,21 +16,25 @@
 -- - Overloads that differ in a last argument are one method with an optional one: readMounts(read, mounts?),
 --   readAbilities(read, abilities?), readVec2(read, base?), readItems(read, stack?), readColor(read, color?) and
 --   writeStrings(write, strings, maxLen?).
--- - writeString and readString of a ByteBuffer are writeStringByteBuffer and readStringByteBuffer.
+-- - writeString and readString of a ByteBuffer (src/core/java/ByteBuffer.luau) are writeStringByteBuffer and
+--   readStringByteBuffer.
+-- - A MenuResult's values are strings, booleans and plain numbers, which are Java's Floats. Any other can't be written.
 -- - x instanceof Unit, Player, Bullet or BlockUnitc is a look at its components (docs/ENTITY_COMPONENTS.md).
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - readUnitContainer for a unit the client doesn't have (NetClient).
---   - UI builders' and menus' reading, TraceInfo, KickReason, AdminAction and LMarkerControl's; the ByteBuffer forms.
+-- readUnitContainer, for a unit the client doesn't have, needs Vars.netClient, as Java's does.
+local ByteBuffer = require("../java/ByteBuffer")
 local Class = require("../java/Class")
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
 local IntSeq = require("../arc/struct/IntSeq")
 local JavaArray = require("../java/JavaArray")
+local JavaEnum = require("../java/JavaEnum")
 local JavaNumber = require("../java/JavaNumber")
 local JavaString = require("../java/JavaString")
 local JsonIO = require("./JsonIO")
 local LAccess = require("../logic/LAccess")
+local LMarkerControl = require("../logic/LMarkerControl")
+local MenuResult = require("../ui/builder/MenuResult")
 local Obj = require("../java/Obj")
 local Point2 = require("../arc/math/geom/Point2")
 local Queue = require("../arc/struct/Queue")
@@ -77,10 +81,6 @@ local OBJECTIVE_MARKER = Class.forName("mindustry.game.MapObjectives$ObjectiveMa
 
 local MAX_ARRAY_SIZE, MAX_BYTE_ARRAY_SIZE, MAX_SYNCED_PLANS = 1000, 40000, 20
 
-local function notPorted(what: string): never
-	error(`TypeIO: not yet ported ({what})`, 3)
-end
-
 local function runtime(message: string): never
 	error(`RuntimeException: {message}`, 0)
 end
@@ -96,6 +96,10 @@ end
 
 local function building(): any
 	return (require :: any)("../entities/Building")
+end
+
+local function packets(): any
+	return (require :: any)("../net/Packets")
 end
 
 -- x instanceof class, for a class whose table is its instances' metatable, or a superclass's.
@@ -511,16 +515,85 @@ function TypeIO.writeUiBuilder(writes: any, node: any)
 	node:write(writes)
 end
 
-function TypeIO.readUiBuilder(_reads: any): any
-	return notPorted("NodeBuilder")
+function TypeIO.readUiBuilder(reads: any): any
+	return (require :: any)("../ui/builder/UiBuilder").NodeBuilder.read(reads)
 end
 
-function TypeIO.writeMenuResult(_writes: any, _result: any)
-	notPorted("MenuResult")
+function TypeIO.writeMenuResult(writes: any, result: any)
+	writes:l(result.tokenHi, result.tokenLo)
+
+	TypeIO.writeString(writes, result.result)
+
+	writes:s(math.min(MenuResult.maxTotalValues, result.values.size))
+	local i = 0
+	for _, entry in result.values do
+		i += 1
+		if i > MenuResult.maxTotalValues then
+			break
+		end
+
+		writes:str(entry.key)
+		local value = entry.value
+		if type(value) == "number" then
+			writes:b(0)
+			writes:f(value)
+		elseif type(value) == "boolean" then
+			writes:b(1)
+			writes:bool(value)
+		elseif type(value) == "string" then
+			writes:b(2)
+			writes:str(value)
+		else
+			arcRuntime(`Unknown object type: {Obj.toString(value)}`)
+		end
+	end
 end
 
-function TypeIO.readMenuResult(_read: any): any
-	return notPorted("MenuResult")
+function TypeIO.readMenuResult(read: any): any
+	local result = MenuResult.new()
+
+	result.tokenHi, result.tokenLo = read:l()
+
+	-- would be nice to count bytes but sadly that's not really viable here
+	local remainingChars = MenuResult.maxTotalStringLen
+
+	local exists = read:b()
+	if exists ~= 0 then
+		local text = read:str(MenuResult.maxResultLen)
+		result.result = text
+		remainingChars -= JavaString.length(text)
+	end -- else, no result, remains null
+
+	local entries = read:us()
+	if entries > MenuResult.maxTotalValues then
+		arcRuntime(`UI result entry count exceeds max entries: {entries}`)
+	end
+
+	for _ = 1, entries do
+		if remainingChars <= 0 then
+			arcRuntime("Too many long strings in MenuResult, reduce your amount of elements/IDs.")
+		end
+		local key = read:str(math.min(remainingChars, MenuResult.maxValueLen))
+		remainingChars -= JavaString.length(key)
+
+		local kind = read:b()
+
+		if kind == 0 then
+			result.values:put(key, read:f())
+		elseif kind == 1 then
+			result.values:put(key, read:bool())
+		elseif kind == 2 then
+			if remainingChars <= 0 then
+				arcRuntime("Too many long strings in MenuResult, reduce your amount of elements/IDs.")
+			end
+			local value = read:str(math.min(remainingChars, MenuResult.maxValueLen))
+			remainingChars -= JavaString.length(value)
+			result.values:put(key, value)
+		else
+			arcRuntime(`Unknown UI entry type: {kind}`)
+		end
+	end
+	return result
 end
 
 function TypeIO.writePayload(writes: any, payload: any)
@@ -607,7 +680,7 @@ function TypeIO.readUnitContainer(read: any): any
 	if entity == nil then
 		local netClient = (Vars :: any).netClient
 		if netClient == nil then
-			return notPorted("NetClient")
+			error("NullPointerException: netClient is null", 0)
 		end
 		entity = (require :: any)("../gen/EntityMapping").mapInt(typeID)()
 		entity.id = id
@@ -1096,16 +1169,16 @@ function TypeIO.writeKick(write: any, reason: any)
 	write:b(reason.ordinal)
 end
 
-function TypeIO.readKick(_read: any): any
-	return notPorted("KickReason")
+function TypeIO.readKick(read: any): any
+	return at(packets().KickReason.all, read:b())
 end
 
 function TypeIO.writeMarkerControl(write: any, reason: any)
 	write:b(reason.ordinal)
 end
 
-function TypeIO.readMarkerControl(_read: any): any
-	return notPorted("LMarkerControl")
+function TypeIO.readMarkerControl(read: any): any
+	return at(LMarkerControl.all, read:ub())
 end
 
 -- The JSON of what these write and read, as its length and its UTF-8 bytes.
@@ -1311,8 +1384,8 @@ function TypeIO.writeAction(write: any, reason: any)
 	write:b(reason.ordinal)
 end
 
-function TypeIO.readAction(_read: any): any
-	return notPorted("AdminAction")
+function TypeIO.readAction(read: any): any
+	return at(JavaEnum.values(packets().AdminAction), read:b())
 end
 
 function TypeIO.writeUnitType(write: any, effect: any)
@@ -1423,12 +1496,25 @@ function TypeIO.readString(read: any): string?
 	return if read:b() ~= 0 then read:str() else nil
 end
 
-function TypeIO.writeStringByteBuffer(_write: any, _string: string?)
-	notPorted("ByteBuffer")
+function TypeIO.writeStringByteBuffer(write: ByteBuffer.ByteBuffer, string: string?)
+	if string ~= nil then
+		local bytes = buffer.fromstring(JavaString.getBytes(string))
+		write:putShort(buffer.len(bytes))
+		write:put(bytes)
+	else
+		write:putShort(-1)
+	end
 end
 
-function TypeIO.readStringByteBuffer(_read: any): string?
-	return notPorted("ByteBuffer")
+function TypeIO.readStringByteBuffer(read: ByteBuffer.ByteBuffer): string?
+	local slength = read:getShort()
+	if slength ~= -1 then
+		local bytes = buffer.create(newLength(slength))
+		read:get(bytes)
+		return JavaString.fromBytes(buffer.tostring(bytes))
+	else
+		return nil
+	end
 end
 
 function TypeIO.writeBytes(write: any, bytes: buffer)
@@ -1483,8 +1569,20 @@ function TypeIO.writeTraceInfo(write: any, trace: any)
 	TypeIO.writeStrings(write, trace.names, 12)
 end
 
-function TypeIO.readTraceInfo(_read: any): any
-	return notPorted("TraceInfo")
+function TypeIO.readTraceInfo(read: any): any
+	local TraceInfo = (require :: any)("../net/Administration").TraceInfo
+	-- Luau evaluates arguments left to right, as Java does.
+	return TraceInfo.new(
+		TypeIO.readString(read),
+		TypeIO.readString(read),
+		TypeIO.readString(read),
+		read:b() == 1,
+		read:b() == 1,
+		read:i(),
+		read:i(),
+		TypeIO.readStrings(read),
+		TypeIO.readStrings(read)
+	)
 end
 
 function TypeIO.writeStrings(write: any, strings: { any }, maxLen: number?)

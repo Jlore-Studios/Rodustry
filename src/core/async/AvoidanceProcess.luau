@@ -51,8 +51,12 @@ local function fromBits(bits: number): number
 	return buffer.readf32(scratch, 0)
 end
 
+local varsModule: any = nil
 local function vars(): any
-	return (require :: any)("../Vars")
+	if varsModule == nil then
+		varsModule = (require :: any)("../Vars")
+	end
+	return varsModule
 end
 
 function AvoidanceProcess.new(): AvoidanceProcess

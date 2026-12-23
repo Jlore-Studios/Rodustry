@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/ForceFieldAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bars.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the constructors are one new.
 
 -- A polygonal shield around the unit that absorbs bullets and regenerates.
 --
@@ -10,10 +10,8 @@
 -- writes realRad, as upstream's does, and returns it.
 --
 -- A bullet's shieldDamage is the bullets lane's, and errors until it lands.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
--- displayBars (the ui lane's Bar).
 local Ability = require("./Ability")
+local Bar = require("../../ui/Bar")
 local Color = require("../../arc/graphics/Color")
 local Core = require("../../arc/Core")
 local Draw = require("../../arc/graphics/g2d/Draw")
@@ -25,6 +23,7 @@ local Layer = require("../../graphics/Layer")
 local Lines = require("../../arc/graphics/g2d/Lines")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
+local Pal = require("../../graphics/Pal")
 local Rules = require("../../game/Rules")
 local Sounds = require("../../gen/Sounds")
 local Strings = require("../../arc/util/Strings")
@@ -63,10 +62,6 @@ local function shieldConsumer(b: any)
 		paramUnit.shield = f32(paramUnit.shield - b.type:shieldDamage(b))
 		paramField.alpha = 1
 	end
-end
-
-local function notPorted(what: string): never
-	error(`ForceFieldAbility: not yet ported ({what})`, 3)
 end
 
 function ForceFieldAbility.construct(
@@ -204,8 +199,10 @@ function ForceFieldAbility.draw(self: ForceFieldAbility, unit: any)
 	end
 end
 
-function ForceFieldAbility.displayBars(_self: ForceFieldAbility, _unit: any, _bars: any)
-	notPorted("the UI bars")
+function ForceFieldAbility.displayBars(self: ForceFieldAbility, unit: any, bars: any)
+	bars:add(Bar.new("stat.shieldhealth", Pal.accent, function(): number
+		return f32(unit.shield / self:scaledMax(unit))
+	end)):row()
 end
 
 function ForceFieldAbility.created(self: ForceFieldAbility, unit: any)

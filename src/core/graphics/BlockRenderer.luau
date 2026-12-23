@@ -98,7 +98,7 @@ local function playerTeam(): any
 	if player == nil then
 		return notPorted("Vars.player")
 	end
-	return player:team()
+	return player.team
 end
 
 -- A chunk of cached blocks. By layer, from 1: caches is the step that draws the layer's list, or false.
