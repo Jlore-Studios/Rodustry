@@ -38,6 +38,8 @@ local Vars: any = require("../src/core/Vars")
 local WallCrafter = require("../src/core/world/blocks/production/WallCrafter")
 local World = require("../src/core/core/World")
 local Writes = require("../src/core/arc/util/io/Writes")
+local fs = require("@lune/fs")
+local json = require("../tools/json")
 local longhex = require("./longhex")
 
 local f32 = Num.f32
@@ -79,7 +81,7 @@ local WATCHED: { { class: any, fields: { { string } } } } = {
 	},
 	{
 		class = (GenericCrafter :: any).GenericCrafterBuild,
-		fields = { { "totalProgressField" }, { "outputAccumulator" } },
+		fields = { { "totalProgressField" }, { "outputAccumulator", "floats" } },
 	},
 	{ class = (AttributeCrafter :: any).AttributeCrafterBuild, fields = { { "attrsum" } } },
 	{ class = (HeatCrafter :: any).HeatCrafterBuild, fields = { { "sideHeatField", "floats" }, { "heat" } } },
@@ -126,6 +128,9 @@ local function logged(b: any, field: { string }): any
 	elseif kind == "content" then
 		return if value == nil then "null" else value.name
 	end
+	if value == nil then
+		return "null"
+	end
 	local out = {}
 	if kind == "floats" then
 		for i, item in value do
@@ -144,18 +149,25 @@ local function logged(b: any, field: { string }): any
 	return out
 end
 
--- A value as text that says what it is, the same from the log and from the port.
+-- A value as text that says what it is, the same from the log and from the port. The JSON reader leaves a null out of
+-- its array, so a hole is a null, and the nulls at an array's end are cut from both sides.
 local function show(value: any): string
 	if type(value) == "table" then
+		local last = 0
+		for i in value do
+			last = math.max(last, i)
+		end
 		local parts = {}
-		for _, item in value do
-			table.insert(parts, show(item))
+		for i = 1, last do
+			parts[i] = show(value[i])
+		end
+		while parts[#parts] == "null" do
+			table.remove(parts)
 		end
 		return `[{table.concat(parts, ", ")}]`
 	elseif type(value) == "string" then
 		return if value == "null" then "null" else `"{value}"`
 	end
-	-- JSON's null comes as something of the reader's own
 	return if type(value) == "number" or type(value) == "boolean" then tostring(value) else "null"
 end
 
@@ -430,7 +442,8 @@ local function sample(tick: number, expected: any)
 				end
 			end
 		end
-		same(`{at}: watched fields`, index, #java[3])
+		-- not #java[3]: JSON's null leaves a hole
+		same(`{at}: watched fields past the last`, java[3][index + 1], nil)
 		same(`{at}: bytes`, hexOf(b), java[2])
 	end
 	same(`tick {tick}: effects and sounds`, made, expected.made)
@@ -475,11 +488,11 @@ local function answers(b: any): { any }
 			put(b:canDump(b, i))
 		end
 	end
-	if Building.instanceOf(b, require("../src/core/world/blocks/heat/HeatBlock")) then
+	if b[require("../src/core/world/blocks/heat/HeatBlock")] == true then
 		put(toBits(b:heat()))
 		put(toBits(b:heatFrac()))
 	end
-	if Building.instanceOf(b, require("../src/core/world/blocks/heat/HeatConsumer")) then
+	if b[require("../src/core/world/blocks/heat/HeatConsumer")] == true then
 		local sides = {}
 		for i, value in b:sideHeat() do
 			sides[i] = toBits(value)
@@ -733,6 +746,40 @@ replay.STATIC =
 
 -- Runs a scenario from the log, and errors at the first thing that differs from Java's. With static, only the
 -- operations that need no running building run, on tiles set in place.
+-- Java ran the scenarios in one go, and nothing it calls between them resets the raw time Time.update adds to: each
+-- starts at the sum of the ones before it.
+local startTime: { [string]: number }? = nil
+
+local function setRawTime(name: string)
+	local starts = startTime
+	if starts == nil then
+		starts = {}
+		local vectors: any = json.decode(fs.readFile("data/upstream/vectors/productionworld.json"))
+		local total = 0
+		for _, scenario in vectors.scenarios do
+			(starts :: any)[scenario.name] = total
+			for _, op in scenario.ops do
+				if op.op == "step" then
+					for _ = 1, op.n do
+						total += toFloat(op.delta)
+					end
+				end
+			end
+		end
+		startTime = starts
+	end
+	-- An infinite time is reset to 0.
+	for _, delta in { math.huge, (starts :: any)[name] } do
+		Time.setDeltaProvider(function(): number
+			return delta
+		end)
+		Time.update()
+	end
+	Time.setDeltaProvider(function(): number
+		return 1
+	end)
+end
+
 function replay.run(scenario: Scenario, static: boolean?)
 	replay.launch()
 	local headless = Vars.headless
@@ -740,8 +787,10 @@ function replay.run(scenario: Scenario, static: boolean?)
 	Vars.state.rules.teams:get(Team.sharded).cheat = false
 	Vars.state.envAttrs = Attributes.new()
 	Time.clear()
+	setRawTime(scenario.name)
 	Time.time = 0
 	Time.delta = 1
+	Vars.state.tick = 0
 	Mathf.rand:setSeed(20261223)
 	table.clear(made)
 	local world = World.new()

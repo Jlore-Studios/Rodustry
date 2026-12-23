@@ -1,0 +1,230 @@
+{"scenario": "shockwave-tower", "samples": [
+{"tick": 0, "builds": [
+  {"at": "10,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "liquids": {}},
+  {"at": "10,10", "block": "shockwave-tower", "team": "sharded", "rotation": 0, "health": 915.0, "efficiency": 0.0, "liquids": {}, "power": 0.0, "reloadCounter": 16.427292, "heat": 0.0},
+  {"at": "14,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "bulletList": [], "rand": "86ddaac99f8eb3ae,a0febf5b80a36680"},
+{"tick": 15, "builds": [
+  {"at": "10,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.975}},
+  {"at": "10,10", "block": "shockwave-tower", "team": "sharded", "rotation": 0, "health": 915.0, "efficiency": 1.0, "liquids": {"cyanogen": 15.0}, "power": 1.0, "reloadCounter": 30.427292, "heat": 0.0},
+  {"at": "14,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1280.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 128.04135, "y": 82.31707, "rotation": 182.75764, "time": 15.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 127.99156, "y": 86.818855, "rotation": 187.76726, "time": 15.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 141.09393, "y": 99.82779, "rotation": 202.00558, "time": 10.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 160.38948, "y": 73.96088, "rotation": 175.52847, "time": 2.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 160.84189, "y": 82.72716, "rotation": 181.90063, "time": 2.0, "damage": 9.0}], "rand": "8ffdae260f289eb0,f2449c108f1b4afc"},
+{"tick": 30, "builds": [
+  {"at": "10,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.975}},
+  {"at": "10,10", "block": "shockwave-tower", "team": "sharded", "rotation": 0, "health": 915.0, "efficiency": 1.0, "liquids": {"cyanogen": 15.0}, "power": 1.0, "reloadCounter": 45.42729, "heat": 0.0},
+  {"at": "14,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1235.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 130.68289, "y": 92.69271, "rotation": 192.75516, "time": 14.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 163.83804, "y": 91.933876, "rotation": 188.09685, "time": 1.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 137.68675, "y": 94.44304, "rotation": 194.07355, "time": 12.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 157.73306, "y": 90.13261, "rotation": 187.43768, "time": 3.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 158.11264, "y": 81.631454, "rotation": 181.19743, "time": 3.0, "damage": 9.0}], "rand": "e2535d5c28598a77,e096a496c0e954b8"},
+{"tick": 45, "builds": [
+  {"at": "10,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.975}},
+  {"at": "10,10", "block": "shockwave-tower", "team": "sharded", "rotation": 0, "health": 915.0, "efficiency": 1.0, "liquids": {"cyanogen": 15.0}, "power": 1.0, "reloadCounter": 60.42729, "heat": 0.0},
+  {"at": "14,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1199.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 133.75127, "y": 98.86543, "rotation": 199.32501, "time": 13.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 126.711815, "y": 86.652084, "rotation": 188.09685, "time": 16.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 159.90837, "y": 99.20754, "rotation": 193.52423, "time": 2.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 153.34781, "y": 82.470894, "rotation": 181.92259, "time": 5.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 152.9206, "y": 74.49182, "rotation": 175.6823, "time": 5.0, "damage": 9.0}], "rand": "d73c6577d5731033,cca5a2c61b481a39"},
+{"tick": 60, "builds": [
+  {"at": "10,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.975}},
+  {"at": "10,10", "block": "shockwave-tower", "team": "sharded", "rotation": 0, "health": 915.0, "efficiency": 1.0, "liquids": {"cyanogen": 15.0}, "power": 1.0, "reloadCounter": 75.42729, "heat": 0.0},
+  {"at": "14,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1154.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 156.4128, "y": 90.87752, "rotation": 188.09685, "time": 4.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 130.40846, "y": 92.63324, "rotation": 194.05159, "time": 15.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 162.06102, "y": 108.79323, "rotation": 199.32501, "time": 1.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 150.29619, "y": 89.161736, "rotation": 187.43768, "time": 6.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 150.61429, "y": 81.47472, "rotation": 181.19743, "time": 6.0, "damage": 9.0}], "rand": "996102f7234dcaa6,129ca13a6c8ee4ff"},
+{"tick": 75, "builds": [
+  {"at": "10,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.975}},
+  {"at": "10,10", "block": "shockwave-tower", "team": "sharded", "rotation": 0, "health": 915.0, "efficiency": 1.0, "liquids": {"cyanogen": 15.0}, "power": 1.0, "reloadCounter": 10.0, "heat": 0.86250013},
+  {"at": "14,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1145.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 145.44188, "y": 75.05647, "rotation": 175.6823, "time": 8.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 145.85202, "y": 82.21926, "rotation": 181.92259, "time": 8.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 152.61633, "y": 97.45362, "rotation": 193.52423, "time": 5.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 159.51088, "y": 99.91708, "rotation": 194.05159, "time": 3.0, "damage": 9.0}], "rand": "aae1962718a1a038,64f7cae90b34b703"},
+{"tick": 90, "builds": [
+  {"at": "10,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.975}},
+  {"at": "10,10", "block": "shockwave-tower", "team": "sharded", "rotation": 0, "health": 915.0, "efficiency": 1.0, "liquids": {"cyanogen": 15.0}, "power": 1.0, "reloadCounter": 25.0, "heat": 0.6750003},
+  {"at": "14,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1109.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 148.98755, "y": 89.82116, "rotation": 188.09685, "time": 7.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 142.85931, "y": 88.190865, "rotation": 187.43768, "time": 9.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 154.98358, "y": 106.31128, "rotation": 199.32501, "time": 4.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 143.11594, "y": 81.31798, "rotation": 181.19743, "time": 9.0, "damage": 9.0}], "rand": "59a32c8a1de247fc,457a511b3926e8eb"},
+{"tick": 105, "builds": [
+  {"at": "10,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.975}},
+  {"at": "10,10", "block": "shockwave-tower", "team": "sharded", "rotation": 0, "health": 915.0, "efficiency": 1.0, "liquids": {"cyanogen": 15.0}, "power": 1.0, "reloadCounter": 40.0, "heat": 0.4875005},
+  {"at": "14,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1082.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 152.23528, "y": 98.09612, "rotation": 194.05159, "time": 6.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 145.3243, "y": 95.6997, "rotation": 193.52423, "time": 8.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 119.59639, "y": 93.901535, "rotation": 199.32501, "time": 19.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 138.35623, "y": 81.96763, "rotation": 181.92259, "time": 11.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 137.96317, "y": 75.621124, "rotation": 175.6823, "time": 11.0, "damage": 9.0}], "rand": "ee22d39e3a6e7e03,51e412538f5c4ef7"},
+{"tick": 120, "builds": [
+  {"at": "10,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.975}},
+  {"at": "10,10", "block": "shockwave-tower", "team": "sharded", "rotation": 0, "health": 915.0, "efficiency": 1.0, "liquids": {"cyanogen": 15.0}, "power": 1.0, "reloadCounter": 55.0, "heat": 0.30000067},
+  {"at": "14,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1037.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 135.61758, "y": 81.16124, "rotation": 181.19743, "time": 12.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 147.90614, "y": 103.82933, "rotation": 199.32501, "time": 7.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 141.5623, "y": 88.7648, "rotation": 188.09685, "time": 10.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 135.42244, "y": 87.21999, "rotation": 187.43768, "time": 12.0, "damage": 9.0}], "rand": "a619c893909951a8,37d8afd5d88b3f93"},
+{"tick": 135, "builds": [
+  {"at": "10,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.975}},
+  {"at": "10,10", "block": "shockwave-tower", "team": "sharded", "rotation": 0, "health": 915.0, "efficiency": 1.0, "liquids": {"cyanogen": 15.0}, "power": 1.0, "reloadCounter": 70.0, "heat": 0.11250068},
+  {"at": "14,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 1001.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 138.03226, "y": 93.94578, "rotation": 193.52423, "time": 11.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 130.48445, "y": 76.185776, "rotation": 175.6823, "time": 14.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 144.95967, "y": 96.27516, "rotation": 194.05159, "time": 9.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 130.86044, "y": 81.715996, "rotation": 181.92259, "time": 14.0, "damage": 9.0}], "rand": "245e6c8c5bc1766f,f7e7c7cf1af6d15a"},
+{"tick": 150, "builds": [
+  {"at": "10,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.975}},
+  {"at": "10,10", "block": "shockwave-tower", "team": "sharded", "rotation": 0, "health": 915.0, "efficiency": 1.0, "liquids": {"cyanogen": 15.0}, "power": 1.0, "reloadCounter": 5.0, "heat": 0.9250001},
+  {"at": "14,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 965.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 160.3993, "y": 73.92717, "rotation": 175.6823, "time": 2.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 160.8436, "y": 82.72253, "rotation": 181.92259, "time": 2.0, "damage": 9.0}], "rand": "8aea9791ad31b14a,e54ae888359ea37e"},
+{"tick": 165, "builds": [
+  {"at": "10,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.975}},
+  {"at": "10,10", "block": "shockwave-tower", "team": "sharded", "rotation": 0, "health": 915.0, "efficiency": 1.0, "liquids": {"cyanogen": 15.0}, "power": 1.0, "reloadCounter": 20.0, "heat": 0.73750025},
+  {"at": "14,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 947.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 163.83804, "y": 91.933876, "rotation": 188.09685, "time": 1.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 157.73306, "y": 90.13261, "rotation": 187.43768, "time": 3.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 130.74022, "y": 92.19186, "rotation": 193.52423, "time": 14.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 137.68407, "y": 94.4542, "rotation": 194.05159, "time": 12.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 158.11264, "y": 81.631454, "rotation": 181.19743, "time": 3.0, "damage": 9.0}], "rand": "da474be40572554d,d473a974f43acd74"},
+{"tick": 180, "builds": [
+  {"at": "10,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.975}},
+  {"at": "10,10", "block": "shockwave-tower", "team": "sharded", "rotation": 0, "health": 915.0, "efficiency": 1.0, "liquids": {"cyanogen": 15.0}, "power": 1.0, "reloadCounter": 35.0, "heat": 0.5500004},
+  {"at": "14,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 911.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 126.711815, "y": 86.652084, "rotation": 188.09685, "time": 16.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 159.90837, "y": 99.20754, "rotation": 193.52423, "time": 2.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 133.75127, "y": 98.86543, "rotation": 199.32501, "time": 13.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 153.34781, "y": 82.470894, "rotation": 181.92259, "time": 5.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 152.9206, "y": 74.49182, "rotation": 175.6823, "time": 5.0, "damage": 9.0}], "rand": "178d9c5862c7401e,9d731486e42df644"},
+{"tick": 195, "builds": [
+  {"at": "10,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.975}},
+  {"at": "10,10", "block": "shockwave-tower", "team": "sharded", "rotation": 0, "health": 915.0, "efficiency": 1.0, "liquids": {"cyanogen": 15.0}, "power": 1.0, "reloadCounter": 50.0, "heat": 0.3625006},
+  {"at": "14,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 866.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 130.40846, "y": 92.63324, "rotation": 194.05159, "time": 15.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 162.06102, "y": 108.79323, "rotation": 199.32501, "time": 1.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 156.4128, "y": 90.87752, "rotation": 188.09685, "time": 4.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 150.29619, "y": 89.161736, "rotation": 187.43768, "time": 6.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 150.61429, "y": 81.47472, "rotation": 181.19743, "time": 6.0, "damage": 9.0}], "rand": "27ff2d99710b09af,27c317d93fe9da5c"},
+{"tick": 210, "builds": [
+  {"at": "10,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.975}},
+  {"at": "10,10", "block": "shockwave-tower", "team": "sharded", "rotation": 0, "health": 915.0, "efficiency": 1.0, "liquids": {"cyanogen": 15.0}, "power": 1.0, "reloadCounter": 65.0, "heat": 0.1750007},
+  {"at": "14,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 830.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 152.61633, "y": 97.45362, "rotation": 193.52423, "time": 5.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 126.67383, "y": 96.383484, "rotation": 199.32501, "time": 16.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 159.51088, "y": 99.91708, "rotation": 194.05159, "time": 3.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 145.85202, "y": 82.21926, "rotation": 181.92259, "time": 8.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 145.44188, "y": 75.05647, "rotation": 175.6823, "time": 8.0, "damage": 9.0}], "rand": "0e65699099591a33,28afd019cbbd163a"},
+{"tick": 225, "builds": [
+  {"at": "10,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.975}},
+  {"at": "10,10", "block": "shockwave-tower", "team": "sharded", "rotation": 0, "health": 915.0, "efficiency": 1.0, "liquids": {"cyanogen": 15.0}, "power": 1.0, "reloadCounter": 0.0, "heat": 0.9875},
+  {"at": "14,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 794.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "bulletList": [], "rand": "5352f31857ce2229,e592f48ce90329a8"},
+{"tick": 240, "builds": [
+  {"at": "10,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.975}},
+  {"at": "10,10", "block": "shockwave-tower", "team": "sharded", "rotation": 0, "health": 915.0, "efficiency": 1.0, "liquids": {"cyanogen": 15.0}, "power": 1.0, "reloadCounter": 15.0, "heat": 0.8000002},
+  {"at": "14,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 794.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 137.96317, "y": 75.621124, "rotation": 175.6823, "time": 11.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 138.35623, "y": 81.96763, "rotation": 181.92259, "time": 11.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 145.3243, "y": 95.6997, "rotation": 193.52423, "time": 8.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 152.23528, "y": 98.09612, "rotation": 194.05159, "time": 6.0, "damage": 9.0}], "rand": "cfa7a4e707df1b01,bddfea2026f73176"},
+{"tick": 255, "builds": [
+  {"at": "10,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.975}},
+  {"at": "10,10", "block": "shockwave-tower", "team": "sharded", "rotation": 0, "health": 915.0, "efficiency": 1.0, "liquids": {"cyanogen": 15.0}, "power": 1.0, "reloadCounter": 30.0, "heat": 0.61250037},
+  {"at": "14,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 758.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 141.5623, "y": 88.7648, "rotation": 188.09685, "time": 10.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 135.42244, "y": 87.21999, "rotation": 187.43768, "time": 12.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 147.90614, "y": 103.82933, "rotation": 199.32501, "time": 7.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 135.61758, "y": 81.16124, "rotation": 181.19743, "time": 12.0, "damage": 9.0}], "rand": "07a5a748a12a32ed,fd39d6dfb203da38"},
+{"tick": 270, "builds": [
+  {"at": "10,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.975}},
+  {"at": "10,10", "block": "shockwave-tower", "team": "sharded", "rotation": 0, "health": 915.0, "efficiency": 1.0, "liquids": {"cyanogen": 15.0}, "power": 1.0, "reloadCounter": 45.0, "heat": 0.42500055},
+  {"at": "14,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 722.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 144.95967, "y": 96.27516, "rotation": 194.05159, "time": 9.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 138.03226, "y": 93.94578, "rotation": 193.52423, "time": 11.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 130.48445, "y": 76.185776, "rotation": 175.6823, "time": 14.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 130.86044, "y": 81.715996, "rotation": 181.92259, "time": 14.0, "damage": 9.0}], "rand": "140ae2c43fd5e54e,4d62ff0bc89f4d30"},
+{"tick": 285, "builds": [
+  {"at": "10,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.975}},
+  {"at": "10,10", "block": "shockwave-tower", "team": "sharded", "rotation": 0, "health": 915.0, "efficiency": 1.0, "liquids": {"cyanogen": 15.0}, "power": 1.0, "reloadCounter": 60.0, "heat": 0.23750071},
+  {"at": "14,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 686.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 128.11923, "y": 81.0045, "rotation": 181.19743, "time": 15.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 140.8287, "y": 101.34738, "rotation": 199.32501, "time": 10.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 134.13705, "y": 87.70844, "rotation": 188.09685, "time": 13.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 127.98556, "y": 86.24912, "rotation": 187.43768, "time": 15.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 160.3993, "y": 73.92717, "rotation": 175.6823, "time": 2.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 160.8436, "y": 82.72253, "rotation": 181.92259, "time": 2.0, "damage": 9.0}], "rand": "aa225f3e56160034,b8f914d2b1a5b95c"},
+{"tick": 300, "builds": [
+  {"at": "10,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.975}},
+  {"at": "10,10", "block": "shockwave-tower", "team": "sharded", "rotation": 0, "health": 915.0, "efficiency": 1.0, "liquids": {"cyanogen": 15.0}, "power": 1.0, "reloadCounter": 75.0, "heat": 0.05000067},
+  {"at": "14,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 632.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 130.74022, "y": 92.19186, "rotation": 193.52423, "time": 14.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 163.83804, "y": 91.933876, "rotation": 188.09685, "time": 1.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 137.68407, "y": 94.4542, "rotation": 194.05159, "time": 12.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 157.73306, "y": 90.13261, "rotation": 187.43768, "time": 3.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 158.11264, "y": 81.631454, "rotation": 181.19743, "time": 3.0, "damage": 9.0}], "rand": "0c453ab45357f0c7,aabc478b52cb89ee"},
+{"tick": 315, "builds": [
+  {"at": "10,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.975}},
+  {"at": "10,10", "block": "shockwave-tower", "team": "sharded", "rotation": 0, "health": 915.0, "efficiency": 1.0, "liquids": {"cyanogen": 15.0}, "power": 1.0, "reloadCounter": 10.0, "heat": 0.86250013},
+  {"at": "14,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 623.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 152.9206, "y": 74.49182, "rotation": 175.6823, "time": 5.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 153.34781, "y": 82.470894, "rotation": 181.92259, "time": 5.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 159.90837, "y": 99.20754, "rotation": 193.52423, "time": 2.0, "damage": 9.0}], "rand": "3b3f3b5a0720ac6a,a95db4ae7c7a6727"},
+{"tick": 330, "builds": [
+  {"at": "10,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.975}},
+  {"at": "10,10", "block": "shockwave-tower", "team": "sharded", "rotation": 0, "health": 915.0, "efficiency": 1.0, "liquids": {"cyanogen": 15.0}, "power": 1.0, "reloadCounter": 25.0, "heat": 0.6750003},
+  {"at": "14,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 596.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 156.4128, "y": 90.87752, "rotation": 188.09685, "time": 4.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 150.29619, "y": 89.161736, "rotation": 187.43768, "time": 6.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 162.06102, "y": 108.79323, "rotation": 199.32501, "time": 1.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 130.40846, "y": 92.63324, "rotation": 194.05159, "time": 15.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 150.61429, "y": 81.47472, "rotation": 181.19743, "time": 6.0, "damage": 9.0}], "rand": "040f716a5357e7fb,a2a0432423ac919d"},
+{"tick": 345, "builds": [
+  {"at": "10,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.975}},
+  {"at": "10,10", "block": "shockwave-tower", "team": "sharded", "rotation": 0, "health": 915.0, "efficiency": 1.0, "liquids": {"cyanogen": 15.0}, "power": 1.0, "reloadCounter": 40.0, "heat": 0.4875005},
+  {"at": "14,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 560.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 159.51088, "y": 99.91708, "rotation": 194.05159, "time": 3.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 152.61633, "y": 97.45362, "rotation": 193.52423, "time": 5.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 126.67383, "y": 96.383484, "rotation": 199.32501, "time": 16.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 145.85202, "y": 82.21926, "rotation": 181.92259, "time": 8.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 145.44188, "y": 75.05647, "rotation": 175.6823, "time": 8.0, "damage": 9.0}], "rand": "5493fa0b23934392,6d33a66f554c21a4"},
+{"tick": 360, "builds": [
+  {"at": "10,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.975}},
+  {"at": "10,10", "block": "shockwave-tower", "team": "sharded", "rotation": 0, "health": 915.0, "efficiency": 1.0, "liquids": {"cyanogen": 15.0}, "power": 1.0, "reloadCounter": 55.0, "heat": 0.30000067},
+  {"at": "14,10", "block": "copper-wall-large", "team": "sharded", "rotation": 0, "health": 515.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 143.11594, "y": 81.31798, "rotation": 181.19743, "time": 9.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 154.98358, "y": 106.31128, "rotation": 199.32501, "time": 4.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 148.98755, "y": 89.82116, "rotation": 188.09685, "time": 7.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 142.85931, "y": 88.190865, "rotation": 187.43768, "time": 9.0, "damage": 9.0}], "rand": "ae63e8bb41d698a5,2d3efe728260978a"}
+]}

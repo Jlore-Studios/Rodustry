@@ -4,17 +4,41 @@
 --
 --   lune run tests/run                 every spec
 --   lune run tests/run Purity Rand     only the specs whose name contains one of these words
+--   lune run tests/run --jobs 4        every spec, split over four processes that run at once (what CI does)
+--   lune run tests/run --part 2/4      one of those four parts, to run what a failing process ran
 --
 -- A spec is any tests/**/<Name>.spec.luau. It returns a table of named test functions, and a test fails by erroring
 -- (tests/assert.luau has the helpers). Specs are found by name, so a new one needs no line here. Exits non-zero when
 -- any test fails, which is what CI's `test` job reads.
+--
+-- Specs share the port's globals (Vars, Mathf.rand, ...) with the others in their process, so a spec sets up what it
+-- reads. One that passes only beside certain others is a broken spec, whichever way they are split.
 
 local fs = require("@lune/fs")
 local process = require("@lune/process")
+local task = require("@lune/task")
 
 local filters: { string } = {}
-for _, arg in process.args do
-	table.insert(filters, arg)
+local jobs, part, parts = 1, 1, 1
+do
+	local args = process.args
+	local i = 1
+	while i <= #args do
+		local arg = args[i]
+		if arg == "--jobs" then
+			i += 1
+			jobs = assert(tonumber(args[i]), "--jobs takes a number of processes")
+			assert(jobs >= 1 and jobs % 1 == 0, "--jobs takes a whole number from 1")
+		elseif arg == "--part" then
+			i += 1
+			local a, b = string.match(args[i] or "", "^(%d+)/(%d+)$")
+			part, parts = assert(tonumber(a), "--part takes one part of how many, like 2/4"), tonumber(b) :: number
+			assert(part >= 1 and part <= parts, "--part takes one part of how many, like 2/4")
+		else
+			table.insert(filters, arg)
+		end
+		i += 1
+	end
 end
 
 local function wanted(name: string): boolean
@@ -47,8 +71,57 @@ end
 scan("tests", "")
 table.sort(specs)
 
+-- Runs `count` parts at once, each in a process of its own, prints what they print and adds up their last lines. A
+-- part that ends without one, or parts that don't add up to every spec, is a failure.
+local function runParts(count: number)
+	local ran, passed, failed, done = 0, 0, 0, 0
+	for k = 1, count do
+		task.spawn(function()
+			local args = { "run", "tests/run", "--part", `{k}/{count}` }
+			table.move(filters, 1, #filters, #args + 1, args)
+			local result = process.exec("lune", args)
+			local n, p, f = string.match(result.stdout, "(%d+) specs: (%d+) passed, (%d+) failed%s*$")
+			print(`-- part {k}/{count}\n{result.stdout}{result.stderr}`)
+			if n then
+				ran += tonumber(n) :: number
+				passed += tonumber(p) :: number
+				failed += tonumber(f) :: number
+			end
+			if not n or (not result.ok and f == "0") then
+				failed += 1
+				print(`FAIL part {k}/{count}: ended with code {result.code}`)
+			end
+			done += 1
+		end)
+	end
+	while done < count do
+		task.wait(0.1)
+	end
+	if ran ~= #specs then
+		failed += 1
+		print(`FAIL {ran} of {#specs} specs ran`)
+	end
+	print(`{ran} specs: {passed} passed, {failed} failed`)
+	process.exit(if failed == 0 and #specs > 0 then 0 else 1)
+end
+
+if jobs > 1 then
+	assert(parts == 1, "--jobs and --part don't go together")
+	runParts(math.min(jobs, math.max(#specs, 1)))
+end
+
+if parts > 1 then
+	local mine: { string } = {}
+	for i = part, #specs, parts do
+		table.insert(mine, specs[i])
+	end
+	specs = mine
+end
+
 local passed, failed = 0, 0
+local times: { { spec: string, seconds: number } } = {}
 for _, spec in specs do
+	local started = os.clock()
 	local ok, tests = pcall(require, `./{spec}`)
 	if not ok then
 		failed += 1
@@ -69,7 +142,17 @@ for _, spec in specs do
 			print(`FAIL {spec}: {testName}\n    {err}`)
 		end
 	end
+	table.insert(times, { spec = spec, seconds = os.clock() - started })
 end
 
+-- Where the time went, so that a slow spec is seen before it holds everyone up.
+table.sort(times, function(a, b)
+	return a.seconds > b.seconds
+end)
+for i = 1, math.min(5, #times) do
+	if times[i].seconds >= 5 then
+		print(string.format("slow: %s took %.0f s", times[i].spec, times[i].seconds))
+	end
+end
 print(`{#specs} specs: {passed} passed, {failed} failed`)
 process.exit(if failed == 0 and #specs > 0 then 0 else 1)
