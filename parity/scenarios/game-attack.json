@@ -1,0 +1,25 @@
+{
+  "about": "Attack mode: the enemy has two cores. After the first falls, coreDestroyClear takes what stands near it down over time; after the second, the player's team wins.",
+  "map": {"width": 50, "height": 30, "floor": "stone"},
+  "rules": {"waves": false, "attackMode": true, "coreDestroyClear": true, "enemyCoreBuildRadius": 90, "damageExplosions": false},
+  "blocks": [
+    {"block": "core-shard", "x": 6, "y": 15},
+    {"block": "core-shard", "x": 40, "y": 8, "team": "crux"},
+    {"block": "core-shard", "x": 40, "y": 22, "team": "crux"},
+    {"block": "titanium-wall", "x": 34, "x2": 37, "y": 5, "y2": 9, "team": "crux"},
+    {"block": "titanium-wall", "x": 22, "y": 8, "team": "crux"},
+    {"block": "router", "x": 44, "y": 6, "y2": 10, "team": "crux"},
+    {"block": "copper-wall", "x": 33, "y": 7}
+  ],
+  "units": [
+    {"type": "dagger", "x": 37, "y": 12, "team": "crux", "ai": "GroundAI"},
+    {"type": "flare", "x": 8, "y": 20}
+  ],
+  "actions": [
+    {"tick": 10, "do": "kill", "x": 40, "y": 8},
+    {"tick": 400, "do": "kill", "x": 40, "y": 22}
+  ],
+  "ticks": 700,
+  "sample": 25,
+  "metrics": ["gameOver", "game", "plans", "buildings", "builds", "unitList", "rand"]
+}

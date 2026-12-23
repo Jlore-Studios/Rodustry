@@ -1,0 +1,17 @@
+{
+  "about": "The rules' weather: three kinds that come and go by their cooldowns, one of them always there, with the wind each takes and the environment's attributes on a solar panel.",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false, "weather": [
+    {"weather": "rain", "minFrequency": 60, "maxFrequency": 200, "minDuration": 100, "maxDuration": 260, "intensity": 0.7},
+    {"weather": "snowing", "minFrequency": 100, "maxFrequency": 300, "minDuration": 300, "maxDuration": 400},
+    {"weather": "sporestorm", "always": true, "intensity": 0.4}
+  ]},
+  "blocks": [
+    {"block": "core-shard", "x": 6, "y": 12},
+    {"block": "solar-panel", "x": 12, "y": 12},
+    {"block": "cultivator", "x": 16, "y": 12}
+  ],
+  "ticks": 1500,
+  "sample": 30,
+  "metrics": ["game", "weather", "builds", "rand"]
+}

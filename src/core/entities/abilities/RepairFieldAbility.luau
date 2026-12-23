@@ -1,12 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/RepairFieldAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the constructors are one new; sounds are nil until there are some.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the constructors are one new.
 
 -- Periodically heals damaged allies in range, optionally waiting until the heal is worth it (smartHeal).
 --
 -- The translation: RepairFieldAbility(), (amount, reload, range) and (amount, reload, range, healPercent)
--- are new(amount?, reload?, range?, healPercent?). sound (Sounds.healWave) isn't ported (LICENSES.md): the
--- field stays nil, which the content check skips. The protected static scratch list is the targets field.
+-- are new(amount?, reload?, range?, healPercent?). The protected static scratch
+-- list is the targets field.
 local Ability = require("./Ability")
 local Core = require("../../arc/Core")
 local Fx = require("../../content/Fx")
@@ -14,6 +14,7 @@ local Mathf = require("../../arc/math/Mathf")
 local Needs = require("../units/Needs")
 local Num = require("../../java/Num")
 local Seq = require("../../arc/struct/Seq")
+local Sounds = require("../../gen/Sounds")
 local Strings = require("../../arc/util/Strings")
 local Time = require("../../arc/util/Time")
 local Vars = require("../../Vars")
@@ -42,7 +43,7 @@ function RepairFieldAbility.construct(
 	self.healPercent = 0
 	self.healEffect = Fx.heal
 	self.activeEffect = Fx.healWaveDynamic
-	self.sound = nil
+	self.sound = Sounds.healWave
 	self.soundVolume = f32(0.5)
 	self.parentizeEffects = false
 	-- Multiplies healing to units of the same type by this amount.
@@ -206,10 +207,7 @@ function RepairFieldAbility.update(self: RepairFieldAbility, unit: any)
 			if self.hasHealed then
 				self.healTimer = 0
 				self.activeEffect:at(unit, self.range)
-				local pitch = f32(1 + Mathf.range(f32(0.1)))
-				if self.sound ~= nil then
-					self.sound:at(unit, pitch, self.soundVolume)
-				end
+				self.sound:at(unit, f32(1 + Mathf.range(f32(0.1))), self.soundVolume)
 			end
 
 			-- increase how often this checks if there are damaged units but still below the healing threshold

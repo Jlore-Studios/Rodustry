@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/StatusEffect.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but the icons.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: translated to Luau.
 
 -- A status effect a unit can have: burning, wet, the boss's. Two effects react when one is applied over the other:
 -- an opposite cuts the time of the one it meets, and an affinity runs its own reaction.
@@ -10,15 +10,15 @@
 --   - draw(unit, time) and draw(unit) are one method, draw(unit, time?), and both do nothing, as upstream's do.
 --   - opposite(StatusEffect...) takes a Luau array: opposite({ wet, freezing }).
 --   - A TransitionHandler is a function (unit, current, duration): Java's handle(unit, current, time).
---
--- Partial (port/status.json): createIcons errors "not yet ported (rendering)".
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
 local Fx = require("../content/Fx")
 local Mathf = require("../arc/math/Mathf")
+local MultiPacker = require("../graphics/MultiPacker")
 local Num = require("../java/Num")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
+local Pal = require("../graphics/Pal")
 local Stat = require("../world/meta/Stat")
 local StatUnit = require("../world/meta/StatUnit")
 local Time = require("../arc/util/Time")
@@ -35,10 +35,6 @@ export type StatusEffect = any
 -- Called when transitioning between two status effects: the unit, its entry for the current effect, and the applied
 -- effect's time.
 export type TransitionHandler = (unit: any, current: any, duration: number) -> ()
-
-local function notPorted(what: string): never
-	error(`StatusEffect: not yet ported ({what})`, 3)
-end
 
 function StatusEffect.construct(self: StatusEffect, name: string)
 	UnlockableContent.construct(self, name)
@@ -307,8 +303,12 @@ function StatusEffect.applied(self: StatusEffect, unit: any, _duration: number, 
 	end
 end
 
-function StatusEffect.createIcons(_self: StatusEffect, _packer: any)
-	notPorted("rendering")
+function StatusEffect.createIcons(self: StatusEffect, packer: any)
+	UnlockableContent.createIcons(self, packer)
+
+	if self.outline then
+		self:makeOutline(MultiPacker.PageType.ui, packer, self.uiIcon, false, Pal.gray, 3)
+	end
 end
 
 function StatusEffect.toString(self: StatusEffect): string

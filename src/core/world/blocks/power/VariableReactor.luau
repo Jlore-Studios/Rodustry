@@ -9,7 +9,7 @@
 --   - Its constructor's explodeEffect, a MultiEffect over a WrapEffect, isn't ported with
 --     Effect's subclasses, so it stays nil in a hand-made one; a content build's dumped
 --     effect replaces it. UI: setBars' bars are stored, their contents error. The regions
---     stay nil, and the sounds are nil.
+--     stay nil.
 -- explosionPuddleLiquid reads Liquids.slag as upstream's constructor does: the holder's
 -- field is nil until the liquids load, and a content build's dumped reference replaces it.
 local Blending = require("../../../arc/graphics/Blending")
@@ -24,6 +24,7 @@ local Liquids = require("../../../content/Liquids")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local PowerGenerator = require("./PowerGenerator")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local Time = require("../../../arc/util/Time")
@@ -64,7 +65,7 @@ function VariableReactor.construct(self: VariableReactor, name: string)
 	self.explosionRadius = 16
 	self.explosionDamage = 1500
 	self.explodeEffect = nil -- new MultiEffect(Fx.bigShockwave, new WrapEffect(Fx.titanSmoke, ...)) (Effect's subclasses aren't ported)
-	self.explodeSound = nil -- Sounds.explosionReactor2 (sounds aren't ported)
+	self.explodeSound = Sounds.explosionReactor2
 
 	self.explosionPuddles = 70
 	self.explosionPuddleRange = f32(Vars.tilesize * 6)

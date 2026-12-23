@@ -9,8 +9,22 @@
 local entities = require("./entities")
 local latest = require("./latest")
 local units = require("./units")
+local longhex = require("./longhex")
 local AIController = require("../src/core/entities/units/AIController")
 local Blocks = require("../src/core/content/Blocks")
+local AssemblerAI = require("../src/core/ai/types/AssemblerAI")
+local ByteArrayInputStream = require("../src/core/java/ByteArrayInputStream")
+local ByteArrayOutputStream = require("../src/core/java/ByteArrayOutputStream")
+local CommandAI = require("../src/core/ai/types/CommandAI")
+local DataInputStream = require("../src/core/java/DataInputStream")
+local DataOutputStream = require("../src/core/java/DataOutputStream")
+local EntityMapping = require("../src/core/gen/EntityMapping")
+local GroundAI = require("../src/core/ai/types/GroundAI")
+local LogicAI = require("../src/core/ai/types/LogicAI")
+local Obj = require("../src/core/java/Obj")
+local Reads = require("../src/core/arc/util/io/Reads")
+local TypeIO = require("../src/core/io/TypeIO")
+local Writes = require("../src/core/arc/util/io/Writes")
 local BuildPayload = require("../src/core/world/blocks/payloads/BuildPayload")
 local BuildPlan = require("../src/core/entities/units/BuildPlan")
 local Call = require("../src/core/gen/Call")
@@ -1200,6 +1214,368 @@ function unitruns.moments()
 				core.items:get(I.titanium),
 				core.items:get(I.thorium)
 			)
+		end
+		local _, low0 = Mathf.rand:getState(0)
+		local _, low1 = Mathf.rand:getState(1)
+		row(END, Num.int32(low0), Num.int32(low1))
+		local bad = units.endLog(want)
+		if bad ~= nil then
+			error(bad, 0)
+		end
+	end)
+end
+
+-- A list as a function draws from it.
+local function anyOf(rand: any, list: { any }): any
+	return list[rand:randomInt(#list - 1) + 1]
+end
+
+local BYTES = 10
+
+local function bytesOf(write: (any) -> ()): buffer
+	local stream = ByteArrayOutputStream.new()
+	write(Writes.new(DataOutputStream.new(stream)))
+	return stream:toByteArray()
+end
+
+local function readsOf(bytes: buffer): any
+	return Reads.new(DataInputStream.new(ByteArrayInputStream.new(bytes)))
+end
+
+-- Bytes, four to a value.
+local function logBytes(bytes: buffer)
+	local length = buffer.len(bytes)
+	local values = { BYTES, length }
+	for i = 0, length - 1, 4 do
+		local value = 0
+		for j = 0, 3 do
+			value = value * 256 + (if i + j < length then buffer.readu8(bytes, i + j) else 0)
+		end
+		table.insert(values, Num.int32(value))
+	end
+	row(table.unpack(values))
+end
+
+local function saved(of: any, method: string): buffer
+	return bytesOf(function(write)
+		of[method](of, write)
+	end)
+end
+
+local function anyTile(rand: any): any
+	local x = rand:randomInt(MAP - 1)
+	return Vars.world:tile(x, rand:randomInt(MAP - 1))
+end
+
+local function anyPlan(rand: any): any
+	local x = rand:randomInt(MAP - 1)
+	local y = rand:randomInt(MAP - 1)
+	if rand:randomInt(3) == 0 then
+		return BuildPlan.new(x, y)
+	end
+	local B = Blocks :: any
+	local block = anyOf(rand, { B.copperWall, B.conveyor, B.sorter, B.thoriumWall })
+	local config = if block == B.sorter then (Items :: any).lead else nil
+	return BuildPlan.new(x, y, rand:randomInt(3), block, config)
+end
+
+-- Gives a unit a controller with orders.
+local function order(u: any, rand: any)
+	local kind = rand:randomInt(6)
+	local crux: any = Team.crux
+	if kind == 0 then
+		local ai: any = LogicAI.new()
+		u:setController(ai)
+		if rand:randomInt(2) ~= 0 then
+			ai.controller = crux:core()
+		end
+	elseif kind == 1 then
+		u:setController(AssemblerAI.new())
+	elseif kind == 2 then
+		u:setController(GroundAI.new())
+	elseif kind > 3 then
+		local ai: any = CommandAI.new()
+		u:setController(ai)
+		if rand:randomInt(1) == 0 then
+			local x = rand:random(400)
+			ai.targetPos = Vec2.new(x, rand:random(400))
+		end
+		local target = rand:randomInt(2)
+		if target > 0 then
+			ai.attackTarget = if target == 1 then crux:core() else u
+		end
+		if rand:randomInt(3) ~= 0 then
+			ai.commandField = Vars.content:unitCommand(rand:randomInt(Vars.content:unitCommands().size - 1))
+		end
+		for _ = 1, rand:randomInt(3) do
+			local what = rand:randomInt(2)
+			if what == 2 then
+				local x = rand:random(400)
+				ai.commandQueueField:add(Vec2.new(x, rand:random(400)))
+			else
+				ai.commandQueueField:add(if what == 0 then crux:core() else u)
+			end
+		end
+		for _ = 1, rand:randomInt(2) do
+			local stances = Vars.content:unitStances()
+			ai:setStance(stances:get(rand:randomInt(stances.size - 1)))
+		end
+	end
+end
+
+local function logController(ai: any)
+	local kind = if CommandAI.instanceOf(ai)
+		then 1
+		elseif LogicAI.instanceOf(ai) then 2
+		elseif AssemblerAI.instanceOf(ai) then 3
+		elseif GroundAI.instanceOf(ai) then 4
+		elseif AIController.instanceOf(ai) then 5
+		else 0
+	row(ASK, kind)
+	if kind == 1 then
+		row(
+			ASK,
+			ai.commandQueueField.size,
+			bits(ai.attackTarget == nil),
+			bits(ai.targetPos == nil),
+			idOf(ai.commandField),
+			ai.readAttackTarget
+		)
+	elseif kind == 2 then
+		row(ASK, bits(ai.controlTimer), if ai.controller == nil then -1 else ai.controller:pos())
+	end
+end
+
+-- What a synced entity moves between.
+local function logSynced(of: any)
+	for _, name in { "x", "y", "rotation", "baseRotation" } do
+		if name ~= "baseRotation" or of.components.MechComp then
+			row(COMP, 8, bits(of[`{name}_LAST_`]), bits(of[`{name}_TARGET_`]))
+		end
+	end
+end
+
+-- A controller in any form one was ever written in.
+local function anyController(write: any, rand: any): number
+	local type = rand:randomInt(9)
+	local function float()
+		write:f(rand:random(400))
+	end
+	local crux: any = Team.crux
+	write:b(type)
+	if type == 0 or type == 1 then
+		write:i(rand:randomInt(100000, 200000))
+	elseif type == 3 then
+		write:i(if rand:randomInt(1) == 0 then (Team.sharded :: any):core():pos() else 0)
+	end
+	if type ~= 4 and type < 6 then
+		return type
+	end
+	local attack = rand:randomInt(1) == 0
+	local pos = rand:randomInt(1) == 0
+	write:bool(attack)
+	write:bool(pos)
+	if pos then
+		float()
+		float()
+	end
+	if attack then
+		local build = rand:randomInt(1) == 0
+		write:b(if build then 1 else 0)
+		write:i(if build then crux:core():pos() else rand:randomInt(5000, 5030))
+	end
+	if type >= 6 then
+		write:b(rand:randomInt(-1, Vars.content:unitCommands().size - 1))
+	end
+	if type >= 7 then
+		local count = rand:randomInt(4)
+		write:b(count)
+		for _ = 1, count do
+			local kind = rand:randomInt(3)
+			write:b(kind)
+			if kind == 0 then
+				write:i(if rand:randomInt(1) == 0 then crux:core():pos() else anyTile(rand):pos())
+			elseif kind == 1 then
+				write:i(rand:randomInt(5000, 5030))
+			elseif kind == 2 then
+				float()
+				float()
+			end
+		end
+	end
+	if type >= 8 then
+		local count = if type == 8 then 1 else rand:randomInt(3)
+		if type == 9 then
+			write:b(count)
+		end
+		for _ = 1, count do
+			write:b(if rand:randomInt(5) == 0 then 255 else rand:randomInt(Vars.content:unitStances().size - 1))
+		end
+	end
+	return type
+end
+
+-- One unit, written and read as a save and as a snapshot have it.
+local function savedUnit(type_: any, rand: any)
+	row(OP, type_.id)
+	Tmp.v1:setZero()
+	local team = Team.get(rand:randomInt(1, 2))
+	local x = rand:random(400)
+	local u = make(type_, team, x, rand:random(400), rand)
+	for _ = 1, 6 do
+		local op = rand:randomInt(30)
+		row(OP, op)
+		acts[op](u, rand)
+	end
+	if u.components.PayloadComp then
+		for _ = 1, rand:randomInt(2) do
+			u:addPayload(
+				if rand:randomInt(1) == 0
+					then BuildPayload.new((Blocks :: any).copperWall, u.team)
+					else UnitPayload.new((UnitTypes :: any).flare:create(u.team))
+			)
+		end
+	end
+	u.flag = rand:random(100)
+	u.mineTile = if rand:randomInt(1) == 0 then nil else anyTile(rand)
+	u.isShooting = rand:randomInt(1) == 0
+	u.spawnedByCore = rand:randomInt(1) == 0
+	u.updateBuilding = rand:randomInt(1) == 0
+	u.aimX = rand:random(400)
+	u.aimY = rand:random(400)
+	local vx = rand:range(4)
+	u.vel:set(vx, rand:range(4))
+	-- Java can't read past a plan that is off the map: it leaves the rest of the plan in the stream
+	u.plans:clear()
+	for _ = 1, rand:randomInt(3) do
+		u.plans:addLast(anyPlan(rand))
+	end
+	for _, m in u.mounts do
+		m.shoot = rand:randomInt(1) == 0
+		m.rotate = rand:randomInt(1) == 0
+		m.aimX = rand:random(400)
+		m.aimY = rand:random(400)
+	end
+	for _, a in u.abilities do
+		a.data = rand:random(100)
+	end
+	order(u, rand)
+
+	local bytes = saved(u, "write")
+	logBytes(bytes)
+	local class = EntityMapping.mapInt(u:classId()) :: () -> any
+	local back = class()
+	back:read(readsOf(bytes))
+	back:afterReadAll()
+	logUnit(back)
+	logController(back.controller)
+	logBytes(saved(back, "write"))
+
+	u:beforeWrite()
+	local synced = saved(u, "writeSync")
+	logBytes(synced)
+	local seen = class()
+	seen.x = 10
+	seen.rotation = 20
+	seen:readSync(readsOf(synced))
+	logSynced(seen)
+	logController(seen.controller)
+	row(ASK, bits(seen.aimX), bits(seen.aimY), #seen.mounts, #seen.abilities)
+	seen:snapSync()
+	logUnit(seen)
+	logSynced(seen)
+	logBytes(saved(seen, "writeSync"))
+
+	-- a snapshot of a unit that is there
+	local sent = bytesOf(function(write)
+		TypeIO.writeUnitContainer(write, { unit = u })
+	end)
+	logBytes(sent)
+	if Groups.unit:getByID(u.id) == u then
+		u:set(5, 6)
+		TypeIO.readUnitContainer(readsOf(sent))
+		logSynced(u)
+		logUnit(u)
+	end
+	if rand:randomInt(1) == 0 then
+		u:remove()
+	end
+end
+
+-- Units written and read, every form of a controller, and every revision of every entity's saves, as
+-- VectorsEntities.io does. The bytes of the old saves are Java's.
+function unitruns.saves()
+	local vector = entities.vectors("io")
+	local want = vector.log
+	play(function()
+		local rand = Rand.new(SEED + 8000)
+		makeMap(rand)
+		Mathf.rand:setSeed(SEED + 8001)
+		units.startLog(want)
+		Time.clear()
+		Time.time = 0
+		Time.setDeltaProvider(function(): number
+			return 1
+		end)
+		Groups.unit:each(function(u: any)
+			u:remove()
+		end)
+		Groups.unit:clear()
+		startIds()
+		local rules = Rules.new()
+		Vars.state.rules = rules
+		rules.unitCap = 1000
+		for _ = 1, 3 do
+			for _, type_ in Vars.content:units() do
+				if not type_.constructor().components.BlockUnitComp then
+					savedUnit(type_, rand)
+				end
+			end
+		end
+
+		for _ = 1, 400 do
+			local first = 0
+			local made = bytesOf(function(write)
+				first = anyController(write, rand)
+			end)
+			local kind = rand:randomInt(4)
+			local prev: any = if kind == 0
+				then LogicAI.new()
+				elseif kind == 1 then CommandAI.new()
+				elseif kind == 2 then GroundAI.new()
+				elseif kind == 3 then AssemblerAI.new()
+				else nil
+			row(OP, first, kind)
+			local out = TypeIO.readController(readsOf(made), prev)
+			row(ASK, bits(rawequal(out, prev)))
+			logController(out)
+			logBytes(bytesOf(function(write)
+				TypeIO.writeController(write, out)
+			end))
+		end
+
+		for _, case in vector.saves do
+			local id, version = case[1], case[2]
+			row(OP, id, version)
+			startIds()
+			Mathf.rand:setSeed(SEED + version)
+			local entity = (EntityMapping.mapInt(id) :: () -> any)()
+			local input = ByteArrayInputStream.new(longhex.hexToBytes(case[3]))
+			local ok, err = pcall(entity.read, entity, Reads.new(DataInputStream.new(input)))
+			if not ok then
+				local message = string.match(tostring(err), "^IllegalArgumentException: (.*)$")
+				if message == nil then
+					error(`entity {id}, revision {version}: {err}`, 0)
+				end
+				row(ASK, 0, Obj.hashCode(message))
+				continue
+			end
+			row(ASK, 1, input:available())
+			if entity.components.UnitComp then
+				logUnit(entity)
+				logController(entity.controller)
+			end
+			logBytes(saved(entity, "write"))
 		end
 		local _, low0 = Mathf.rand:getState(0)
 		local _, low1 = Mathf.rand:getState(1)

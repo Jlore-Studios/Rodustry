@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/BulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but sounds and bullets that are units; create's overloads are one method.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but bullets that are units; create's overloads are one method.
 --
 -- A bullet type: what a turret or a unit shoots. It is content, but unnamed: the dump names it bullet#id, and the
 -- content check compares it by id.
@@ -15,12 +15,10 @@
 --     names its removal hook the same).
 --   - Java's (int) cast of a float is Num.toInt, Math.max of floats Num.max, and every float step of calculateRange
 --     and init Num.f32.
---   - Sounds (Sounds.none, blockHeal, explosion, ...) aren't ported (LICENSES.md): the fields stay nil, which the
---     content check skips. unitSort is a function, which the dump only marks as one: titan's bullets get theirs in
---     Blocks.sorts.
+--   - unitSort is a function, which the dump only marks as one: titan's bullets get theirs in Blocks.sorts.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": a client's sounds, a bullet that is a unit
--- (spawnUnit, which needs MissileAI), and what heals or burns the buildings around a hit, until Vars has the block indexer.
+-- Partial (port/status.json), each missing path erroring "not yet ported": a bullet that is a unit (spawnUnit, which
+-- needs MissileAI), and what heals or burns the buildings around a hit, until Vars has the block indexer.
 local Angles = require("../../arc/math/Angles")
 local Color = require("../../arc/graphics/Color")
 local Content = require("../../ctype/Content")
@@ -45,6 +43,7 @@ local Pal = require("../../graphics/Pal")
 local Puddles = require("../Puddles")
 local Rules = require("../../game/Rules")
 local Seq = require("../../arc/struct/Seq")
+local Sounds = require("../../gen/Sounds")
 local StatusEffects = require("../../content/StatusEffects")
 local Time = require("../../arc/util/Time")
 local Tmp = require("../../arc/util/Tmp")
@@ -85,14 +84,6 @@ end
 
 local function indexer(): any
 	return Vars.indexer or notPorted("the block indexer")
-end
-
--- sound.at(...): the sounds aren't ported, so on a headless server, which plays none, this only takes the pitch, which
--- drew on Mathf.rand.
-local function sound(_pitch: number)
-	if not Vars.headless then
-		notPorted("sounds")
-	end
 end
 
 local function damaged(build: any): boolean
@@ -161,11 +152,11 @@ function BulletType.construct(self: BulletType, speed: number?, damage: number?)
 	-- Extra smoke effect created when shooting.
 	self.smokeEffect = Fx.shootSmallSmoke
 	-- Overrides the shoot sound in turrets if set. Does nothing in units, as they can't have multiple ammo types.
-	self.shootSound = nil
+	self.shootSound = Sounds.none
 	-- Sound made when hitting something or getting removed.
-	self.hitSound = nil
+	self.hitSound = Sounds.none
 	-- Sound made when hitting something or getting removed.
-	self.despawnSound = nil
+	self.despawnSound = Sounds.none
 	-- Pitch of the sound made when hitting something
 	self.hitSoundPitch = 1
 	self.hitSoundPitchRange = f32(0.1)
@@ -254,7 +245,7 @@ function BulletType.construct(self: BulletType, speed: number?, damage: number?)
 	-- flat amount of block health healed
 	self.healAmount = 0
 	-- sound played when a block is healed
-	self.healSound = nil
+	self.healSound = Sounds.blockHeal
 	-- volume of heal sound
 	self.healSoundVolume = f32(0.9)
 	-- Fraction of bullet damage that heals that shooter.
@@ -585,7 +576,7 @@ function BulletType.hitTile(
 	if self:heals() and build.team == b.team and not constructBlock().instanceOf(build.block) then
 		self.healEffect:at(build.x, build.y, 0, self.healColor, build.block)
 		build:heal(f32(f32(f32(self.healPercent / 100) * build.maxHealth) + self.healAmount))
-		sound(Mathf.range(f32(0.1)))
+		self.healSound:at(build, f32(1 + Mathf.range(f32(0.1))), self.healSoundVolume)
 
 		self:hit(b)
 	elseif build.team ~= b.team and direct then
@@ -679,7 +670,7 @@ function BulletType.hit(self: BulletType, b: any, bx: number?, by: number?, frag
 	local x: number, y: number = if bx == nil then b.x else bx, if by == nil then b.y else by
 
 	self.hitEffect:at(x, y, b:rotation(), self.hitColor)
-	sound(Mathf.range(self.hitSoundPitchRange))
+	self.hitSound:at(x, y, f32(self.hitSoundPitch + Mathf.range(self.hitSoundPitchRange)), self.hitSoundVolume)
 
 	Effect.shake(self.hitShake, self.hitShake, b)
 
@@ -835,7 +826,7 @@ function BulletType.despawned(self: BulletType, b: any)
 	end
 
 	self.despawnEffect:at(b.x, b.y, b:rotation(), self.hitColor)
-	sound(Mathf.range(self.hitSoundPitchRange))
+	self.despawnSound:at(b, f32(1 + Mathf.range(self.hitSoundPitchRange)))
 
 	Effect.shake(self.despawnShake, self.despawnShake, b)
 end

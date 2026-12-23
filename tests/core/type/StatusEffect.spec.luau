@@ -335,9 +335,6 @@ return {
 	["what isn't ported errors, and what upstream leaves empty is empty"] = function()
 		Vars.init()
 		local effect = StatusEffect.new("probe")
-		assert.errors(function()
-			effect:createIcons(nil)
-		end, "not yet ported (rendering)")
 		-- With Fx.none, a client shows nothing either.
 		effect:update({}, StatusEntry.new())
 		effect:applied({ x = 0, y = 0 }, 60, false)
