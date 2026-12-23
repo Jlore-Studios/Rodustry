@@ -113,10 +113,11 @@ See [LANES.md](../LANES.md).
 `arc/graphics`, `graphics/` but for the classes below, `content/Fx`, `entities/effect`, `entities/part`, `world/draw` and
 `audio/` are done. Left:
 
-1. `Effect.decal`, `scorch` and `rubble` with a renderer, once `lane/entities-06-player` is in a train: its `Decal` has all
-   they need (`Effect.java`, lines 234 to 247). That branch makes `player.unit` and `player.team` fields, which
-   `InputHandler`, `GameService` and `CoreItemsDisplay` still call as methods.
-2. `MinimapRenderer` is the `pathfinding` lane's next, and `Renderer.draw()` the `liquids` lane's.
+1. What waited for drawing in other folders and still stops: the units' dust, trails and shadows (`MechComp`, `TankComp`,
+   `WaterMoveComp`, `UnderwaterMoveComp`), a builder's drawing (`BuilderComp`), a player's name (`PlayerComp`), the texts of
+   the logic and message blocks, `TechTree`'s and `SectorPreset`'s icons, a schematic's picture. Look at each owner's
+   newest branch first: some are done there.
+2. `MinimapRenderer` is on `lane/pathfinding-10-minimap`, and `Renderer.draw()` is the `liquids` lane's.
 
 ## For the renderers
 
@@ -134,7 +135,7 @@ See [LANES.md](../LANES.md).
 
 ## Needs
 
-- `entities`: `Decal`, for `Effect.decal` with a renderer.
+- Nothing.
 
 ## Open problems
 
