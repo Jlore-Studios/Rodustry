@@ -8,7 +8,8 @@
 -- Http.transport fetches the community's list. Vars.steam is always false here, so its texts and its lobbies' bans aren't.
 -- Java also keeps the fonts' textures from being uploaded for a while (FreeTypeFontData.ignoreDirty). There are none here.
 --
--- The fields add and style are addField and styleField: Group has a method add, and Dialog a style of its own.
+-- The fields add and style are addField and styleField: Group has a method add, and Dialog a style of its own. columns()
+-- is columnCount(), as Table has a field of that name.
 local BaseDialog = require("./BaseDialog")
 local Class = require("../../java/Class")
 local Collapser = require("../../arc/scene/ui/layout/Collapser")
@@ -363,12 +364,12 @@ function JoinDialog.construct(self: any)
 		--this means that refreshes on resize will only happen for small phones that need the list to fit in portrait mode
 		--also resize if number of cols changes
 		local least = math.min(Core.graphics:getWidth(), Core.graphics:getHeight())
-		if f32(f32(least / Scl.scl()) * f32(0.9)) < 500 or self.lastColumns ~= self:columns() then
+		if f32(f32(least / Scl.scl()) * f32(0.9)) < 500 or self.lastColumns ~= self:columnCount() then
 			self:setup()
 			self:refreshAll()
 		end
 
-		self.lastColumns = self:columns()
+		self.lastColumns = self:columnCount()
 	end)
 end
 
@@ -407,7 +408,7 @@ function JoinDialog.setupRemote(self: any)
 			:pad(4)
 			:get()
 
-		if remote:getChildren().size % self:columns() == 0 then
+		if remote:getChildren().size % self:columnCount() == 0 then
 			remote:row()
 		end
 
@@ -661,7 +662,7 @@ function JoinDialog.setup(self: any)
 		:height(70)
 		:pad(4)
 	cont:row()
-	cont:add(pane):width(f32(f32(f32(w + 5) * self:columns()) + 33)):pad(0)
+	cont:add(pane):width(f32(f32(f32(w + 5) * self:columnCount()) + 33)):pad(0)
 	cont:row()
 end
 
@@ -720,7 +721,7 @@ function JoinDialog.section(self: any, label: string, servers: any, eye: boolean
 	hosts:row()
 	hosts:image():growX():pad(5):padLeft(10):padRight(10):height(3):color(Pal.accent)
 	hosts:row()
-	local width = f32(f32(self:targetWidth() + 5) * self:columns())
+	local width = f32(f32(self:targetWidth() + 5) * self:columnCount())
 	if eye then
 		hosts
 			:tableCons(function(t: any)
@@ -966,14 +967,14 @@ function JoinDialog.addHeader(
 				end)
 			end))
 		end)
-		:width(f32(self:targetWidth() * self:columns()))
+		:width(f32(self:targetWidth() * self:columnCount()))
 		:padBottom(-2)
 		:row()
 
 	groupTable[2] = outer:row():table():top():left():grow():get()
 end
 
-function JoinDialog.columns(self: any): number
+function JoinDialog.columnCount(self: any): number
 	local width = f32(f32(Core.graphics:getWidth() / Scl.scl()) * f32(0.9))
 	return Mathf.clampInt(Num.toInt(f32(width / self:targetWidth())), 1, 4)
 end
@@ -1043,7 +1044,7 @@ function JoinDialog.addCommunityHost(self: any, host: any, container: any)
 
 	self:buildServer(host, button:tableCons(function() end):grow():get(), false, false)
 
-	if container:getChildren().size % self:columns() == 0 then
+	if container:getChildren().size % self:columnCount() == 0 then
 		container:row()
 	end
 end
@@ -1075,7 +1076,7 @@ function JoinDialog.addLocalHost(self: any, host: any)
 	self.totalHosts += 1
 	local w = self:targetWidth()
 
-	if list:getChildren().size % self:columns() == 0 then
+	if list:getChildren().size % self:columnCount() == 0 then
 		list:row()
 	end
 

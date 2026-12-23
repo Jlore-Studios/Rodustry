@@ -11,7 +11,7 @@
 -- get(url) and get(url, callback, error?) are one, as are post(url, content?) and post(url, callback). content(InputStream)
 -- is contentFrom. A request's method, url, timeout, headers and content are fields with a method's name: methodField,
 -- urlField, timeoutField and contentField. Upstream answers on a thread of its own, so a callback that changes the game
--- posts to Core.app; submit and block differ only in who waits.
+-- posts to Core.app; submit and block differ only in whose what the handlers throw is.
 local ByteArrayInputStream = require("../../java/ByteArrayInputStream")
 local JavaEnum = require("../../java/JavaEnum")
 local Log = require("./Log")
@@ -298,19 +298,15 @@ function HttpRequest.contentFrom(self: HttpRequest, contentStream: any): HttpReq
 	return self
 end
 
--- Submits this request asynchronously.
-function HttpRequest.submit(self: HttpRequest, success: (HttpResponse) -> ())
-	self:block(success)
-end
-
 -- Without a transport, what Java throws where there is no network.
 local function unknown(request: HttpRequest, _respond: any, fail: (any) -> ())
 	local url = request.urlField :: string
 	fail(Throwable.new("java.net.UnknownHostException", string.match(url, "^%w+://([^/:?]*)") or url))
 end
 
--- Sends the request, and gives what comes to success or the error handler.
-function HttpRequest.block(self: HttpRequest, success: (HttpResponse) -> ())
+-- Sends the request, and gives what comes to success or the error handler. What the handler throws of its own error is
+-- lost with the thread that submit runs on, and block's to throw.
+local function send(self: HttpRequest, success: (HttpResponse) -> (), blocks: boolean)
 	local url = self.urlField
 	if url == nil then
 		self.errorHandler(Throwable.new("arc.util.ArcRuntimeException", "can't process a HTTP request without URL set"))
@@ -321,9 +317,12 @@ function HttpRequest.block(self: HttpRequest, success: (HttpResponse) -> ())
 	local answered = false
 	local function fail(thrown: any)
 		answered = true
-		local ok, again = pcall(self.errorHandler, Throwable.of(thrown))
+		local ok, again: any = (pcall :: any)(self.errorHandler, Throwable.of(thrown))
 		if not ok then
-			self.errorHandler(Throwable.of(again))
+			local told, lost: any = (pcall :: any)(self.errorHandler, Throwable.of(again))
+			if not told and blocks then
+				error(lost, 0)
+			end
 		end
 	end
 
@@ -333,28 +332,33 @@ function HttpRequest.block(self: HttpRequest, success: (HttpResponse) -> ())
 	end
 
 	local transport: any = Http.transport or unknown
-	local ok, thrown: any = (pcall :: any)(transport, request, function(code: number, body: buffer, headers: { { string } }?)
-		answered = true
-		local response = newResponse(code, body, headers)
-		local handled, failure = pcall(function()
-			--4xx or 5xx error
-			if code >= 400 then
-				local is = response.status
-				self.errorHandler(
-					HttpStatusException.new(
-						`HTTP request failed with error: {code} ({is.name}, URL = {request.urlField})`,
-						is,
-						response
+	local ok, thrown: any = (pcall :: any)(
+		transport,
+		request,
+		function(code: number, body: buffer, headers: { { string } }?)
+			answered = true
+			local response = newResponse(code, body, headers)
+			local handled, failure = pcall(function()
+				--4xx or 5xx error
+				if code >= 400 then
+					local is = response.status
+					self.errorHandler(
+						HttpStatusException.new(
+							`HTTP request failed with error: {code} ({is.name}, URL = {request.urlField})`,
+							is,
+							response
+						)
 					)
-				)
-			else
-				success(response)
+				else
+					success(response)
+				end
+			end)
+			if not handled then
+				fail(failure)
 			end
-		end)
-		if not handled then
-			fail(failure)
-		end
-	end, fail)
+		end,
+		fail
+	)
 	if not ok then
 		if answered then
 			-- the handlers' own
@@ -362,6 +366,16 @@ function HttpRequest.block(self: HttpRequest, success: (HttpResponse) -> ())
 		end
 		fail(thrown)
 	end
+end
+
+-- Submits this request asynchronously.
+function HttpRequest.submit(self: HttpRequest, success: (HttpResponse) -> ())
+	send(self, success, false)
+end
+
+-- Blocks until this request is done.
+function HttpRequest.block(self: HttpRequest, success: (HttpResponse) -> ())
+	send(self, success, true)
 end
 
 local function checked(url: string?): string

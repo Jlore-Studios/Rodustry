@@ -44,6 +44,11 @@ function dialogs.tell(what: string)
 	table.insert(told, what .. " ")
 end
 
+-- The same, without the space.
+function dialogs.tellOn(what: string)
+	table.insert(told, what)
+end
+
 -- The case's dialogs, from 1. Its build sets them.
 dialogs.all = {} :: { any }
 
