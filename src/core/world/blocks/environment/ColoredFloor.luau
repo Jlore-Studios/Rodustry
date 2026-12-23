@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/ColoredFloor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but the UI.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: none.
 
 -- A floor whose color each tile holds (in its extra data), set in the editor.
 --
@@ -8,15 +8,14 @@
 --
 -- drawBase's blended corners are the floor renderer's vertices, five numbers each with no mix color, so only its
 -- batch can take them (Draw.vert), as upstream.
---
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": the editor's color picker
--- (buildEditorConfig, showColorEdit).
 local Color = require("../../../arc/graphics/Color")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Floor = require("./Floor")
 local Geometry = require("../../../arc/math/geom/Geometry")
 local Integer = require("../../../java/Integer")
 local Num = require("../../../java/Num")
+local Styles = require("../../../ui/Styles")
+local Tex = require("../../../gen/Tex")
 local TileBitmask = require("../TileBitmask")
 local Tmp = require("../../../arc/util/Tmp")
 local Vars: any = require("../../../Vars")
@@ -29,8 +28,8 @@ ColoredFloor.__index = ColoredFloor
 
 export type ColoredFloor = any
 
-local function notPorted(what: string): never
-	error(`ColoredFloor: not yet ported ({what})`, 3)
+local function isInteger(config: any): boolean
+	return type(config) == "number" and config % 1 == 0
 end
 
 -- If the alpha value of the color is set to this value, different colors are ignored and no border is drawn.
@@ -61,12 +60,47 @@ function ColoredFloor.init(self: ColoredFloor)
 	self.lastConfig = self.defaultColorRgba
 end
 
-function ColoredFloor.buildEditorConfig(_self: ColoredFloor, _table: any)
-	notPorted("UI")
+function ColoredFloor.buildEditorConfig(self: ColoredFloor, table_: any)
+	ColoredFloor.showColorEdit(table_, self)
 end
 
-function ColoredFloor.showColorEdit(_t: any, _block: any)
-	notPorted("UI")
+function ColoredFloor.showColorEdit(t: any, block: any)
+	t:buttonCons(
+		function(b: any)
+			b:margin(4)
+			b:left()
+			b:table(Tex.pane, function(inner: any)
+				inner
+					:image(Tex.whiteui)
+					:update(function(i: any)
+						local col = block.lastConfig
+						if isInteger(col) then
+							i.color:setInt(Integer.bor(col, 0xff))
+						end
+					end)
+					:grow()
+			end)
+				:margin(4)
+				:size(50)
+				:padRight(10)
+			b:add("@color")
+		end,
+		Styles.cleart,
+		function()
+			local config = block.lastConfig
+			Vars.ui.picker:showColor(
+				if isInteger(config) then Color.new():setInt(Integer.bor(config, 0xff)) else Color.new(Color.white),
+				false,
+				function(col: any)
+					block.lastConfig = col:rgba8888()
+				end
+			)
+		end
+	)
+		:left()
+		:width(250)
+		:pad(3)
+		:row()
 end
 
 function ColoredFloor.getConfig(_self: ColoredFloor, tile: any): any

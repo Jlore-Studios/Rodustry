@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/AttributeCrafter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bars' contents.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- A crafter that gains efficiency from the attribute of the floors under it: its building
 -- crafts (and, with outputScale, yields) at baseEfficiency plus the floors' summed
@@ -8,14 +8,13 @@
 --
 -- The translation: a Tile is read through its ported methods, as Pump's are, and a floor's
 -- attributes are its Attributes.
---
--- Partial (port/status.json), each missing path erroring "not yet ported": the efficiency and yield bars' contents,
--- since Bar is the UI's.
 local Attribute = require("../../meta/Attribute")
+local Bar = require("../../../ui/Bar")
 local Block = require("../../Block")
 local Core = require("../../../arc/Core")
 local GenericCrafter = require("./GenericCrafter")
 local Num = require("../../../java/Num")
+local Pal = require("../../../graphics/Pal")
 local Seq = require("../../../arc/struct/Seq")
 local Stat = require("../../meta/Stat")
 
@@ -25,10 +24,6 @@ local AttributeCrafter = setmetatable({}, GenericCrafter)
 AttributeCrafter.__index = AttributeCrafter
 
 export type AttributeCrafter = any
-
-local function notPorted(what: string): never
-	error(`AttributeCrafter: not yet ported ({what})`, 3)
-end
 
 function AttributeCrafter.construct(self: AttributeCrafter, name: string)
 	GenericCrafter.construct(self, name)
@@ -98,13 +93,25 @@ function AttributeCrafter.setBars(self: AttributeCrafter)
 	end
 
 	if self.displayEfficiency and self.boostScale > 0 then
-		self:addBar("efficiency", function(_entity: any): any
-			return notPorted("UI")
+		self:addBar("efficiency", function(entity: any): any
+			return Bar.new(function(): string
+				return Core.bundle:format("bar.efficiency", { Num.toInt(f32(entity:efficiencyMultiplier() * 100)) })
+			end, function(): any
+				return Pal.lightOrange
+			end, function(): number
+				return entity:efficiencyMultiplier()
+			end)
 		end)
 	end
 	if self.displayScaledOutput and self.outputScale > 0 then
-		self:addBar("yield", function(_entity: any): any
-			return notPorted("UI")
+		self:addBar("yield", function(entity: any): any
+			return Bar.new(function(): string
+				return Core.bundle:format("bar.yield", { Num.toInt(f32(entity:outputMultiplier() * 100)) })
+			end, function(): any
+				return Pal.lightOrange
+			end, function(): number
+				return entity:outputMultiplier()
+			end)
 		end)
 	end
 end

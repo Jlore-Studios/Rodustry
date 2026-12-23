@@ -295,7 +295,6 @@ end
 -- line here can go whenever a lane sees it.
 local WAITS: { { string } } = {
 	-- production
-	{ "block", "Separator: not yet ported (UI)" },
 }
 
 local function waits(kind: string, what: string): boolean
@@ -395,7 +394,7 @@ return keep({ Core, Vars }, {
 				Vars.headless = true
 				Vars.ui = {
 					picker = {
-						show = function(_self: any, color: any, alpha: boolean, cons: (any) -> ())
+						showColor = function(_self: any, color: any, alpha: boolean, cons: (any) -> ())
 							shown = { color:toString(), alpha }
 							cons(Color.new():setInt(case[2]))
 						end,
