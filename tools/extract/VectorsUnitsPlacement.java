@@ -49,7 +49,7 @@ import static rodustry.VectorsUiStyles.*;
 import static rodustry.VectorsUnitsFragments.*;
 
 public class VectorsUnitsPlacement{
-    static boolean hudShown, chatShown, consoleShown, shift;
+    static boolean hudShown, chatShown, consoleShown, shift, control;
     static float mouseX, mouseY;
     static int tapped;
     static KeyBind[] keys;
@@ -65,7 +65,7 @@ public class VectorsUnitsPlacement{
         @Override public int mouseX(){ return (int)mouseX; }
         @Override public int mouseY(){ return (int)mouseY; }
         @Override public boolean keyTap(KeyBind key){ return tapped >= 0 && keys[tapped] == key; }
-        @Override public boolean keyDown(KeyCode key){ return shift && key == KeyCode.shiftLeft; }
+        @Override public boolean keyDown(KeyCode key){ return shift && key == KeyCode.shiftLeft || control && key == KeyCode.controlLeft; }
     }
 
     // made without its constructor: it has the queue of the application it's for
@@ -117,7 +117,7 @@ public class VectorsUnitsPlacement{
     static void set(PlacementFragment f, String name, Object value) throws Exception{ field(PlacementFragment.class, f, name, value); }
 
     static String name(Object of){
-        return of == null ? "null" : of instanceof UnlockableContent c ? c.name : of instanceof Built b ? b.name : of instanceof Current ? "current" : of instanceof Flier ? "flier" : of instanceof Tile t ? "tile " + t.x : of.toString();
+        return of == null ? "null" : of instanceof UnlockableContent c ? c.name : of instanceof Built b ? b.name : of instanceof Current ? "current" : of instanceof Flier ? "flier" : of instanceof Unit u ? u.type.name : of instanceof Tile t ? "tile " + t.x : of.toString();
     }
 
     interface Op{ void run(float v) throws Exception; }
@@ -138,7 +138,7 @@ public class VectorsUnitsPlacement{
         Case c = fragment();
         java.util.Random rand = new java.util.Random(seed);
         hudShown = true;
-        chatShown = consoleShown = shift = Vars.mobile = false;
+        chatShown = consoleShown = shift = control = Vars.mobile = false;
         mouseX = 142;
         mouseY = 379;
         tapped = -1;
@@ -150,7 +150,7 @@ public class VectorsUnitsPlacement{
 
         GameState state = Vars.state = new GameState();
         state.set(State.playing);
-        state.rules.sector = seed == 0 ? null : SectorPresets.groundZero.sector;
+        state.rules.sector = seed == 0 || seed == 5 ? null : SectorPresets.groundZero.sector;
         state.rules.planet = Planets.serpulo;
         for(int i = 0; i < 5; i++) state.rules.researched.add(UNLOCKS[i]);
         Tiles tiles = Vars.world.tiles = new Tiles(20, 20);
@@ -159,6 +159,8 @@ public class VectorsUnitsPlacement{
         field(Tile.class, tiles.get(1, 14), "overlay", Blocks.oreCopper);
         field(Tile.class, tiles.get(2, 14), "block", Blocks.sandWall);
         field(Tile.class, tiles.get(3, 14), "floor", Blocks.water);
+        field(Tile.class, tiles.get(4, 14), "overlay", Blocks.characterOverlayWhite);
+        tiles.get(4, 14).overlayData = (byte)(3 << 6 | 5);
 
         Unit[] units = {UnitTypes.alpha.create(Team.sharded), UnitTypes.dagger.create(Team.sharded)};
         for(Unit unit : units) unit.spawnedByCore = true;
@@ -198,9 +200,12 @@ public class VectorsUnitsPlacement{
         flier.setType(UnitTypes.flare);
         flier.team = Team.sharded;
         flier.set(8f, 40f);
+        // only what is in the world can be hovered over
+        VectorsUnits.field(flier, "added").set(flier, true);
+        VectorsUnits.field(units[0], "added").set(units[0], true);
 
         // the units to command
-        UnitType[] types = {UnitTypes.dagger, UnitTypes.dagger, UnitTypes.nova, UnitTypes.mono, UnitTypes.poly, UnitTypes.mega, UnitTypes.flare, UnitTypes.crawler, UnitTypes.fortress, UnitTypes.horizon};
+        UnitType[] types = {UnitTypes.dagger, UnitTypes.dagger, UnitTypes.nova, UnitTypes.mono, UnitTypes.poly, UnitTypes.mega, UnitTypes.flare, UnitTypes.crawler, UnitTypes.fortress, UnitTypes.horizon, UnitTypes.renale, Vars.content.unit("dummy"), Vars.content.unit("scathe-missile")};
         Unit[] army = new Unit[types.length];
         for(int i = 0; i < types.length; i++){
             army[i] = types[i].create(Team.sharded);
@@ -236,6 +241,7 @@ public class VectorsUnitsPlacement{
         InputHandler input = Vars.control.input = blank(Input3.class);
         input.selectedUnits = new Seq<>();
         Events.on(BlockInfoEvent.class, e -> tell("blockInfoEvent"));
+        Events.run(Trigger.unitCommandChange, () -> tell("changed"));
 
         keys = new KeyBind[]{Binding.blockSelect01, Binding.blockSelect02, Binding.blockSelect03, Binding.blockSelect04, Binding.blockSelect05, Binding.blockSelect06, Binding.blockSelect07, Binding.blockSelect08, Binding.blockSelect09, Binding.blockSelect10,
             Binding.blockSelectLeft, Binding.blockSelectRight, Binding.blockSelectUp, Binding.blockSelectDown, Binding.categoryPrev, Binding.categoryNext, Binding.blockInfo, Binding.pick,
@@ -343,7 +349,25 @@ public class VectorsUnitsPlacement{
             tell(f.currentCategory.name(), name(input.block), input.block == null ? "none" : name(input.block.lastConfig), name(get(f, "menuHoverBlock")), name(f.hover()), get(f, "blockSelectSeq"), get(f, "blockSelectEnd"), ((ObjectFloatMap<Category>)get(f, "scrollPositions")).get(f.currentCategory, -1f),
                 name(get(f, "lastFlowBuild")), name(get(f, "nextFlowBuild")), ((Element)get(f, "toggler")).getZIndex(), selected, ids);
         });
-        Object[] steps = seed == 0 ? written() : random(rand);
+        op(c, "control", v -> control = v > 0);
+        op(c, "close", v -> {
+            for(Block block : UNLOCKS) field(UnlockableContent.class, block, "unlocked", false);
+            state.rules.researched.clear();
+        });
+        op(c, "turned", v -> tell(input.rotation));
+        op(c, "self", v -> { units[0].set(8f, 40f); Team.sharded.data().tree().clear(); if(v > 0) Team.sharded.data().tree().insert(units[0]); });
+        op(c, "hoverable", v -> flier.type.hoverable = v > 0);
+        op(c, "away", v -> flier.set(8f + v, 40f));
+        op(c, "name", v -> {
+            UNLOCKS[0].localizedName = v > 0 ? "abc cab abc cab abc cab abc cab abc" : "conveyor";
+            Items.copper.localizedName = v > 0 ? "abc cab abc cab abc cab abc cab abc" : "copper";
+        });
+        // a finger that comes to one of the units or the buttons
+        op(c, "hold", v -> { Element e = stackAt(f, (int)v); if(e != null) touched(e); });
+        op(c, "holdCommand", v -> { Element e = commandAt(f, (int)v); if(e != null) touched(e); });
+        op(c, "wheel", v -> Core.scene.setScrollFocus((Element)get(f, "blockPane")));
+        op(c, "wheeled", v -> tell(Core.scene.getScrollFocus() == get(f, "blockPane")));
+        Object[] steps = seed == 0 ? written() : seed == 5 ? more() : random(rand);
         Seq<Object> all = new Seq<>();
         for(int i = 0; i < steps.length; i += 2){
             if(steps[i].equals("act")) all.add("frame", 0);
@@ -363,6 +387,19 @@ public class VectorsUnitsPlacement{
         return n < stacks.size ? stacks.get(n) : null;
     }
 
+    static Element commandAt(PlacementFragment f, int n) throws Exception{
+        Seq<Element> buttons = new Seq<>();
+        ((Table)get(f, "commandTable")).forEach(e -> { if(e instanceof ImageButton) buttons.add(e); });
+        return n < buttons.size && buttons.get(n).getScene() != null ? buttons.get(n) : null;
+    }
+
+    static void touched(Element e){
+        InputEvent event = new InputEvent();
+        event.type = InputEvent.InputEventType.enter;
+        event.pointer = 0;
+        e.fire(event);
+    }
+
     static void stack(PlacementFragment f, int n, KeyCode key) throws Exception{
         Element e = stackAt(f, n);
         if(e == null) return;
@@ -370,7 +407,8 @@ public class VectorsUnitsPlacement{
             InputEvent event = new InputEvent();
             event.type = type;
             event.keyCode = key;
-            Vec2 at = e.localToStageCoordinates(new Vec2(2f, 3f));
+            // over its icon: what isn't touchable isn't clicked
+            Vec2 at = e.localToStageCoordinates(new Vec2(e.getWidth() / 2f, e.getHeight() / 2f));
             event.stageX = at.x;
             event.stageY = at.y;
             e.fire(event);
@@ -407,6 +445,44 @@ public class VectorsUnitsPlacement{
             // commanding
             "client", 1, "rebuild", 0, "act", 0.1, "research", 6, "rebuild", 0, "act", 0.1, "unlock", 5, "act", 0.1, "commanding", 1, "act", 0.1, "act", 0.1, "draw", 0, "tap", 15, "act", 0.1, "army", 1, "act", 0.1, "act", 0.1, "army", 3, "act", 0.1, "act", 0.1, "draw", 0, "command", 0, "command", 1, "command", 2, "stance", 1, "act", 0.1, "command", 2, "act", 0.1, "stance", 1, "act", 0.1, "army", 1023, "act", 0.1, "act", 0.1, "draw", 0, "command", 0, "command", 1, "command", 2, "command", 3, "command", 4, "command", 5, "command", 6, "command", 7, "command", 8, "command", 9, "command", 10, "order", 1, "order", 31, "order", 41, "act", 0.1, "act", 0.1, "ai", 0, "act", 0.1, "draw", 0,
             "tap", 18, "act", 0.1, "tap", 19, "act", 0.1, "tap", 20, "act", 0.1, "tap", 21, "act", 0.1, "point", 2, "act", 0.1, "act", 0.1, "pick", 2, "act", 0.1, "act", 0.1, "army", 63, "change", 0, "act", 0.1, "drop", 1, "act", 0.1, "act", 0.1, "army", 56, "act", 0.1, "act", 0.1, "tap", 21, "act", 0.1, "army", 0, "act", 0.1, "act", 0.1, "commanding", 0, "act", 0.1, "act", 0.1, "draw", 0, "commanding", 1, "rebuild", 0, "act", 0.1, "act", 0.1, "commanding", 0, "act", 0.1, "rebuild", 0, "act", 0.1, "act", 0.1, "draw", 0};
+    }
+
+    /** What the first case leaves: every block of the planet's, long combos, what is picked with its config, and units with few orders. */
+    static Object[] more(){
+        return new Object[]{
+            // a category by its number, then blocks by one or two, up to the last there is and past it
+            "act", 0.1, "late", 1, "tap", 2, "act", 0.1, "late", 0, "tap", 0, "act", 0.1, "act", 0.1, "tap", 9, "act", 0.1, "act", 0.1, "draw", 0,
+            "late", 1, "tap", 2, "act", 0.1, "late", 0, "tap", 0, "act", 0.1, "tap", 0, "act", 0.1, "act", 0.1, "late", 1, "tap", 2, "act", 0.1, "late", 0, "tap", 0, "act", 0.1, "tap", 3, "act", 0.1, "act", 0.1, "late", 1, "tap", 2, "act", 0.1, "late", 0, "tap", 0, "act", 0.1, "tap", 4, "act", 0.1, "act", 0.1, "late", 1, "tap", 2, "act", 0.1, "late", 0, "tap", 0, "act", 0.1, "tap", 5, "act", 0.1, "act", 0.1,
+            "late", 1, "tap", 2, "act", 0.1, "late", 0, "tap", 1, "act", 0.1, "tap", 0, "act", 0.1, "late", 1, "tap", 0, "act", 0.1, "late", 0, "tap", 1, "act", 0.1, "tap", 8, "act", 0.1, "act", 0.1, "late", 1, "tap", 2, "act", 0.1, "late", 0, "tap", 0, "act", 0.1, "tap", 8, "act", 0.1, "act", 0.1, "draw", 0, "late", 1, "tap", 2, "act", 0.1, "late", 0, "tap", 1, "act", 0.1, "tap", 9, "act", 0.1, "act", 0.1, "draw", 0, "late", 1, "tap", 2, "act", 0.1, "late", 0, "tap", 8, "act", 0.1, "act", 0.1, "tap", 0, "act", 0.1,
+            // the walls of a sandbox, past the twentieth, and Erekir's
+            "infinite", 1, "late", 1, "tap", 5, "act", 0.1, "late", 0, "tap", 0, "act", 0.1, "tap", 8, "act", 0.1, "act", 0.1, "draw", 0, "late", 1, "tap", 5, "act", 0.1, "late", 0, "tap", 1, "act", 0.1, "tap", 9, "act", 0.1, "act", 0.1, "draw", 0, "infinite", 0,
+            "erekir", 1, "rebuild", 0, "late", 1, "tap", 2, "act", 0.1, "act", 0.1, "draw", 0, "erekir", 0, "rebuild", 0, "act", 0.1,
+            // why one can't be placed
+            "ban", 2, "block", 2, "act", 0.1, "act", 0.1, "draw", 0, "ban", 2, "act", 0.1,
+            // from each of a row, up and down
+            "block", 0, "late", 1, "tap", 2, "act", 0.1, "late", 0, "tap", 4, "act", 0.1, "tap", 12, "act", 0.1, "tap", 12, "act", 0.1, "tap", 12, "act", 0.1, "tap", 11, "act", 0.1, "tap", 12, "act", 0.1, "tap", 12, "act", 0.1, "tap", 12, "act", 0.1, "tap", 13, "act", 0.1, "tap", 13, "act", 0.1, "tap", 13, "act", 0.1, "tap", 11, "act", 0.1, "tap", 11, "act", 0.1, "tap", 13, "act", 0.1, "tap", 13, "act", 0.1, "tap", 13, "act", 0.1, "tap", 13, "act", 0.1, "tap", 10, "act", 0.1, "tap", 10, "act", 0.1, "act", 0.1,
+            // a long name, over and picked
+            "name", 1, "block", -1, "act", 0.1, "block", 0, "act", 0.1, "act", 0.1, "draw", 0, "name", 0, "block", -1, "act", 0.1,
+            // the glyph a block has, if it has one, by either key
+            "shift", 1, "button", 0, "act", 0.1, "button", 2, "act", 0.1, "shift", 0, "control", 1, "button", 0, "act", 0.1, "button", 2, "act", 0.1, "control", 0, "block", -1, "act", 0.1,
+            // where the list was, and the wheel's focus
+            "scroll", 40, "act", 0.1, "act", 0.1, "tap", 15, "act", 0.1, "act", 0.1, "tap", 14, "act", 0.1, "act", 0.1, "tell", 0, "wheel", 0, "wheeled", 0, "act", 0.1, "wheeled", 0, "mouse", 600100, "act", 0.1, "act", 0.1, "wheel", 0, "act", 0.1, "wheeled", 0, "mouse", 700040, "act", 0.1, "act", 0.1, "wheel", 0, "act", 0.1, "wheeled", 0, "mouse", 142379, "act", 0.1,
+            "margin", 1, "act", 0.1, "draw", 0, "margin", 0, "act", 0.1,
+            // who hovers: near or not, the player's own, and one that can't be hovered over
+            "block", -1, "mouse", 110219, "fly", 1, "act", 0.1, "act", 0.1, "tap", 16, "act", 0.1, "act", 0.1, "hoverable", 0, "act", 0.1, "act", 0.1, "hoverable", 1, "act", 0.1, "fly", 0, "self", 1, "act", 0.1, "act", 0.1, "unit", 1, "act", 0.1, "unit", 0, "self", 0, "act", 0.1,
+            "away", 9, "fly", 1, "act", 0.1, "act", 0.1, "away", 10, "fly", 1, "act", 0.1, "act", 0.1, "away", 11, "fly", 1, "act", 0.1, "act", 0.1, "away", 12, "fly", 1, "act", 0.1, "act", 0.1, "away", 13, "fly", 1, "act", 0.1, "act", 0.1, "away", 14, "fly", 1, "act", 0.1, "act", 0.1, "away", 15, "fly", 1, "act", 0.1, "act", 0.1, "away", 0, "fly", 0,
+            "mouse", 40300, "act", 0.1, "act", 0.1,
+            // an overlay's letter
+            "editor", 1, "mouse", 206507, "tap", 17, "act", 0.1, "turned", 0, "mouse", 238507, "tap", 17, "act", 0.1, "turned", 0, "act", 0.1, "editor", 0, "block", -1, "act", 0.1,
+            // no category has a block
+            "tap", 15, "act", 0.1, "campaign", 1, "close", 0, "rebuild", 0, "act", 0.1, "tap", 15, "act", 0.1, "act", 0.1, "tap", 15, "act", 0.1, "tap", 14, "act", 0.1, "act", 0.1, "campaign", 0, "rebuild", 0, "act", 0.1,
+            // what a finger and a mouse show of them, and clicks on them.
+            "client", 1, "commanding", 1, "rebuild", 0, "army", 1023, "act", 0.1, "act", 0.1, "draw", 0, "hold", 0, "act", 0.1, "act", 0.1, "hold", 3, "act", 0.1, "act", 0.1, "holdCommand", 0, "act", 0.1, "act", 0.1, "holdCommand", 6, "act", 0.1, "act", 0.1, "holdCommand", 9, "act", 0.1, "act", 0.1, "holdCommand", 11, "act", 0.1, "act", 0.1, 
+            "pick", 1, "tell", 0, "act", 0.1, "act", 0.1, "army", 7, "act", 0.1, "draw", 0, "act", 0.1, "pick", 0, "tell", 0, "act", 0.1, "act", 0.1, "army", 7, "act", 0.1, "draw", 0, "act", 0.1, "drop", 0, "tell", 0, "act", 0.1, "act", 0.1, "army", 7, "act", 0.1, "draw", 0, "act", 0.1, "drop", 1, "tell", 0, "act", 0.1, "act", 0.1, "army", 1023, "act", 0.1, "draw", 0, "act", 0.1, "drop", 2, "tell", 0, "act", 0.1, "act", 0.1, "army", 1023, "act", 0.1, "draw", 0, "act", 0.1, "point", 1, "tell", 0, "act", 0.1, "act", 0.1, "drop", 1, "act", 0.1, "act", 0.1,
+            // units of one order and of few stances, and others of the same orders. The types there were
+            // are kept in one word of bits: with one past it chosen, the table is made anew each frame, and nothing there can be clicked
+            "army", 1024, "act", 0.1, "act", 0.1, "draw", 0, "army", 2048, "act", 0.1, "act", 0.1, "draw", 0, "army", 4096, "act", 0.1, "act", 0.1, "draw", 0, "army", 6144, "act", 0.1, "act", 0.1, "army", 7168, "act", 0.1, "act", 0.1,
+            "army", 1, "act", 0.1, "act", 0.1, "army", 257, "act", 0.1, "act", 0.1, "army", 256, "act", 0.1, "act", 0.1, "army", 1, "act", 0.1, "act", 0.1, "army", 3, "act", 0.1, "stance", 1, "act", 0.1, "act", 0.1, "army", 2, "act", 0.1, "act", 0.1, "command", 0, "command", 1, "army", 1, "act", 0.1, "act", 0.1, "command", 1, "stance", 2, "stance", 3, "stance", 4, "act", 0.1, "draw", 0, "ai", 0, "act", 0.1, "draw", 0, "act", 0.1, "army", 0, "act", 0.1, "act", 0.1, "tap", 18, "act", 0.1};
     }
 
     static Object[] random(java.util.Random rand){
@@ -448,7 +524,7 @@ public class VectorsUnitsPlacement{
             StringJoiner bundle = new StringJoiner(",\n", "{\n", "\n}");
             for(String key : texts.keys().toSeq().sort()) bundle.add(str(key) + ": " + str(texts.get(key)));
             out.add("\"bundle\": " + bundle);
-            for(int i = 0; i < 5; i++) out.add("\"placement" + i + "\": " + shorter(play(placement(i))));
+            for(int i = 0; i < 6; i++) out.add("\"placement" + i + "\": " + shorter(play(placement(i))));
         });
     }
 }

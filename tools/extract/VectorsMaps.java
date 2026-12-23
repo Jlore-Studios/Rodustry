@@ -1070,7 +1070,11 @@ public class VectorsMaps{
     static String named() throws Exception{
         StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
         String[][] asked = {{"groundZero", "groundZero", ""}, {"groundZero", "default/maze", ""}, {"groundZero", "onset", ""}, {"onset", "onset", ""}, {"onset", "serpulo/hidden/76", ""},
-            {"groundZero", "tele-frozenForest", "tele"}, {"groundZero", "tele-default/triad", "tele"}, {"groundZero", "frozenForest", "tele"}, {"onset", "ab-nowhere", "ab"}, {"onset", "ab-lake", "ab"}};
+            {"groundZero", "tele-frozenForest", "tele"}, {"groundZero", "tele-default/triad", "tele"}, {"groundZero", "frozenForest", "tele"}, {"onset", "ab-nowhere", "ab"}, {"onset", "ab-lake", "ab"},
+            {"groundZero", "both", ""}, {"onset", "both", ""}, {"onset", "ab-both", "ab"}};
+        // Files in both places, as a mod or a data pack adds them.
+        Vars.tree.addFile("maps/both.msav", Vars.tree.get("maps/default/triad.msav"));
+        Vars.tree.addFile("maps/serpulo/both.msav", Vars.tree.get("maps/default/maze.msav"));
         for(String[] ask : asked){
             SectorPreset preset = Vars.content.sector(ask[0]);
             if(!ask[2].isEmpty()){
@@ -1130,7 +1134,8 @@ public class VectorsMaps{
             out.add("{\"preset\": " + quote(name) + ", \"w\": " + tiles.width + ", \"h\": " + tiles.height + ", \"filters\": " + ((mindustry.maps.generators.FileMapGenerator)preset.generator).map.filters().size
                 + ", \"loads\": " + loads[0] + ", \"generating\": " + generating + ", \"next\": " + Mathf.rand.nextInt(1000000)
                 + ", \"rules\": [" + rules.winWave + ", " + rules.waves + ", " + bits(rules.waveSpacing) + ", " + rules.spawns.size + ", " + rules.attackMode + ", " + (rules.sector == preset.sector) + ", "
-                + (Vars.state.map == ((mindustry.maps.generators.FileMapGenerator)preset.generator).map) + "]"
+                + (Vars.state.map == ((mindustry.maps.generators.FileMapGenerator)preset.generator).map) + ", "
+                + quote(rules.planet.name) + ", " + rules.env + ", " + rules.coreIncinerates + ", " + rules.fog + ", " + rules.showOtherTeamPings + "]"
                 + ", \"cores\": " + cores() + ", \"rows\": " + rows(tiles) + ",\n\"builds\": " + buildings(tiles) + "}");
         }
         Vars.universe = universe;
@@ -1319,6 +1324,8 @@ public class VectorsMaps{
         };
         StringJoiner sectors = new StringJoiner(",\n", "[\n", "\n]");
         for(int id : new int[]{3, 27, 60, 91, 134, 170, 218, 240}) sectors.add(sector(Planets.serpulo, id, 110 + id % 9, 0));
+        // flooded, so with water paths
+        for(int id : new int[]{112, 256}) sectors.add(sector(Planets.serpulo, id, 112 + id % 9, 0));
         sectors.add(sector(Planets.serpulo, 45, 150, 3));
         mindustry.maps.planet.SerpuloPlanetGenerator.indirectPaths = true;
         sectors.add(sector(Planets.serpulo, 60, 120, 0));

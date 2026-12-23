@@ -18,6 +18,7 @@ local Gamemode = require("../core/game/Gamemode")
 local GlobalVars: any = require("../core/logic/GlobalVars")
 local Groups: any = require("../core/gen/Groups")
 local Color = require("../core/arc/graphics/Color")
+local Connections = require("./Connections")
 local Host = require("./Host")
 local Intents = require("./Intents")
 local Mathf = require("../core/arc/math/Mathf")
@@ -102,7 +103,12 @@ export type JoinOptions = {
 	mobile: boolean?,
 	-- "en" if nil
 	locale: string?,
+	-- Whether they have a client that runs the port: the server's packets for them are kept for packets(), and they play
+	-- once it has said connectConfirm. If not, they play at once.
+	client: boolean?,
 }
+
+export type Sent = Connections.Sent
 
 export type Player = {
 	id: string,
@@ -463,9 +469,15 @@ local function start(world: Game, options: Options)
 	-- How many may play, and what is told of them, is the host's to say.
 	server.admins:setPlayerLimit(0)
 	Administration.Config.showConnectMessages:set(false)
-	-- The world itself, which upstream streams to a player who joins or says /sync, is the API's to give.
-	server.sendWorldAndAssets = function() end
-	server.sendWorldData = function() end
+	-- The world itself, which upstream streams to a player who joins or says /sync, is for those with a client.
+	for _, name in { "sendWorldAndAssets", "sendWorldData" } do
+		local send = server[name]
+		server[name] = function(self: any, player: any)
+			if player.con.sent ~= nil then
+				send(self, player)
+			end
+		end
+	end
 	local assign = server.assigner
 	server.assigner = function(player: any, players: any): any
 		-- Where no team can take a player, they watch.
@@ -516,7 +528,8 @@ function World.step(self: World, ticks: number?)
 	end
 end
 
-local JOIN = { id = true, name = true, team = true, color = true, admin = true, mobile = true, locale = true }
+local JOIN =
+	{ id = true, name = true, team = true, color = true, admin = true, mobile = true, locale = true, client = true }
 
 -- Lets a player in. Returns whether the server took them, and if not why: upstream's KickReason ("nameInUse"), or a text.
 function World.join(self: World, options: JoinOptions): (boolean, string?)
@@ -539,6 +552,9 @@ function World.join(self: World, options: JoinOptions): (boolean, string?)
 	end
 	local con = running.host.connections:connect(id)
 	con.team = team
+	if options.client then
+		running.host.connections:serve(con, id)
+	end
 	local connect = Packets.Connect.new()
 	connect.addressTCP = id
 	Vars.net:handleServerReceived(con, connect)
@@ -552,8 +568,16 @@ function World.join(self: World, options: JoinOptions): (boolean, string?)
 		running.host.connections:remove(con)
 		return false, con.refusal or "refused"
 	end
-	Remote.handleServer({ call = "connectConfirm" }, con)
+	if not options.client then
+		Remote.handleServer({ call = "connectConfirm" }, con)
+	end
 	return true
+end
+
+-- What the server has sent this player since the last call, as bytes, in order: nothing for one without a client. A
+-- player who was kicked has their last ones.
+function World.packets(self: World, player: string): { Sent }
+	return table.freeze(open(self).host.connections:take(player))
 end
 
 -- Takes a player out, if they are there.
@@ -569,7 +593,7 @@ function World.players(self: World): { Player }
 	local out: { Player } = {}
 	for _, con in open(self).host.connections:getConnections() do
 		local player = con.player
-		if player ~= nil then
+		if player ~= nil and con.hasConnected then
 			table.insert(
 				out,
 				table.freeze({

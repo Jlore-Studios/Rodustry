@@ -103,7 +103,8 @@ return keep({ Core, Vars }, {
 		assert.equal(Item.new("other"):isUnlocked(), false)
 	end),
 
-	["without settings, an unlock errors and changes nothing"] = function()
+	-- As Java's does (ContentMethods.spec): the field is set before the settings are asked to save it.
+	["without settings, an unlock errors where it would save"] = function()
 		Vars.init()
 		local before = Core.settings
 		Core.settings = nil
@@ -111,7 +112,7 @@ return keep({ Core, Vars }, {
 		local ok, err = pcall(item.unlock, item)
 		Core.settings = before
 		assert.equal(ok, false)
-		assert.truthy(string.find(tostring(err), "not yet ported (settings)", 1, true) ~= nil)
-		assert.equal(item:isUnlocked(), false)
+		assert.truthy(string.find(tostring(err), "attempt to index nil", 1, true) ~= nil)
+		assert.equal(item:isUnlocked(), true)
 	end,
 })

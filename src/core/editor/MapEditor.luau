@@ -1,10 +1,7 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/editor/MapEditor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no map files or images.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a module per Java class; the overloads are one method each.
 -- The map editor's state, and what its tools do to the world.
---
--- Partial (port/status.json): beginEdit(map) and createMap need MapIO and Map (maps, saves), and beginEdit(pixmap)
--- Pixmap (view). They error until then.
 --
 -- The translation:
 --   - A tile operation is a long: addTileOp(hi, lo).
@@ -18,6 +15,7 @@ local EditorTile = require("./EditorTile")
 local Geometry = require("../arc/math/geom/Geometry")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
+local Obj = require("../java/Obj")
 local OperationStack = require("./OperationStack")
 local Seq = require("../arc/struct/Seq")
 local StringMap = require("../arc/struct/StringMap")
@@ -35,10 +33,6 @@ MapEditor.__index = MapEditor
 MapEditor.brushSizes = table.freeze({ 1, 1.5, 2, 3, 4, 5, 9, 15, 20 })
 
 export type MapEditor = any
-
-local function notPorted(what: string): never
-	error(`MapEditor: not yet ported ({what})`, 3)
-end
 
 -- A block by its field's name in Blocks, or by its own where the holder isn't wired.
 local function block(name: string): any
@@ -119,10 +113,43 @@ local function createTiles(_self: MapEditor, width: number, height: number)
 	end
 end
 
--- beginEdit(width, height): a new map of stone. beginEdit(map) and beginEdit(pixmap) aren't ported.
+local function beginEditMap(self: MapEditor, map: any)
+	local MapIO = (require :: any)("../io/MapIO")
+	reset(self)
+
+	self.loading = true
+	self.tags:putAll(map.tags)
+	if map.file:parent():parent():name() == "1127400" and Vars.steam then
+		self.tags:put("steamid", map.file:parent():name())
+	end
+	self:load(function()
+		MapIO.loadMap(map, self.context)
+	end)
+	if not Vars.headless then
+		self.renderer:resize(self:width(), self:height())
+	end
+	self.loading = false
+end
+
+local function beginEditPixmap(self: MapEditor, pixmap: any)
+	local MapIO = (require :: any)("../io/MapIO")
+	reset(self)
+
+	createTiles(self, pixmap.width, pixmap.height)
+	self:load(function()
+		MapIO.readImage(pixmap, self:tiles())
+	end)
+	if not Vars.headless then
+		self.renderer:resize(self:width(), self:height())
+	end
+end
+
+-- beginEdit(width, height): a new map of stone. beginEdit(map), a Map; and beginEdit(pixmap), a Pixmap: a map's picture.
 function MapEditor.beginEdit(self: MapEditor, width: any, height: number?)
-	if height == nil then
-		notPorted("MapIO")
+	if Obj.instanceOf(width, (require :: any)("../maps/Map")) then
+		return beginEditMap(self, width)
+	elseif height == nil then
+		return beginEditPixmap(self, width)
 	end
 	reset(self)
 
@@ -165,8 +192,8 @@ function MapEditor.load(self: MapEditor, r: () -> ())
 	self.loading = false
 end
 
-function MapEditor.createMap(_self: MapEditor, _file: any): any
-	return notPorted("Map")
+function MapEditor.createMap(self: MapEditor, file: any): any
+	return (require :: any)("../maps/Map").new(file, self:width(), self:height(), StringMap.new(self.tags), true)
 end
 
 function MapEditor.tiles(_self: MapEditor): any

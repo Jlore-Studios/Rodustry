@@ -31,6 +31,7 @@ local IntMap = require("../arc/struct/IntMap")
 local Interp = require("../arc/math/Interp")
 local JavaString = require("../java/JavaString")
 local KeyCode = require("../arc/input/KeyCode")
+local Loadable = require("../arc/assets/Loadable")
 local Log = require("../arc/util/Log")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
@@ -103,6 +104,9 @@ function UI.new(): UI
 	Fonts.loadFonts()
 	return self
 end
+
+UI.getName = Loadable.getName
+UI.getDependencies = Loadable.getDependencies
 
 function UI.loadColors()
 	Colors.put("accent", Pal.accent)

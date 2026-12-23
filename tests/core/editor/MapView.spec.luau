@@ -301,7 +301,7 @@ for m, case in vectors.views do
 					assert.equal(editor:canUndo(), state[5], `{label}: canUndo`)
 					assert.equal(ui.resets, state[6], `{label}: resetSaved`)
 				end
-			end)
+			end, true)
 		end)
 	end
 end

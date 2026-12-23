@@ -1,20 +1,20 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/HeatCrafter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bar's contents.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- A crafter that requires contact from heater blocks to craft: its building's efficiency
 -- follows the heat it takes in, up to maxEfficiency past the requirement.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": the heat bar's contents,
--- since Bar is the UI's.
---
 -- heatRequirement() is the building's method; this block's field of the name is only the data.
+local Bar = require("../../../ui/Bar")
 local BlockStatus = require("../../meta/BlockStatus")
+local Core = require("../../../arc/Core")
 local GenericCrafter = require("./GenericCrafter")
 local HeatConsumer = require("../heat/HeatConsumer")
 local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Pal = require("../../../graphics/Pal")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 
@@ -24,10 +24,6 @@ local HeatCrafter = setmetatable({}, GenericCrafter)
 HeatCrafter.__index = HeatCrafter
 
 export type HeatCrafter = any
-
-local function notPorted(what: string): never
-	error(`HeatCrafter: not yet ported ({what})`, 3)
-end
 
 function HeatCrafter.construct(self: HeatCrafter, name: string)
 	GenericCrafter.construct(self, name)
@@ -48,8 +44,17 @@ end
 function HeatCrafter.setBars(self: HeatCrafter)
 	GenericCrafter.setBars(self)
 
-	self:addBar("heat", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("heat", function(entity: any): any
+		return Bar.new(function(): string
+			return Core.bundle:format("bar.heatpercent", {
+				Num.toInt(f32(entity.heat + f32(0.01))),
+				Num.toInt(f32(f32(entity:efficiencyScale() * 100) + f32(0.01))),
+			})
+		end, function(): any
+			return Pal.lightOrange
+		end, function(): number
+			return f32(entity.heat / self.heatRequirement)
+		end)
 	end)
 end
 

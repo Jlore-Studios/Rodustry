@@ -238,7 +238,7 @@
 ["mapExtension","value","msav"],
 ["saveExtension","value","msav"],
 ["schematicExtension","value","msch"],
-["locales","object","Locale[]"],
+["locales","value",["id_ID","ca","da","de","et","en","es","eu","fil","fr","it","lt","hu","nl","nl_BE","pl","pt_BR","pt_PT","ro","fi","sv","vi","tk","tr","cs","be","bg","ru","sr","uk_UA","th","ja","zh_TW","zh_CN","ko","router"]],
 ["mainExecutor","object","ExecutorService"],
 ["tree","object","FileTree"],
 ["net","object","Net"],
@@ -273,4 +273,5 @@
 ["netServer","object","NetServer"],
 ["netClient","null","NetClient"],
 ["player","null","Player"]
-]}
+],
+"localeFile":["en","be","bg","ca","cs","da","de","es","et","eu","fi","fil","fr","hu","id_ID","it","ja","ko","lt","nl","nl_BE","pl","pt_BR","pt_PT","ro","ru","sr","sv","th","tk","tr","uk_UA","vi","zh_CN","zh_TW"]}

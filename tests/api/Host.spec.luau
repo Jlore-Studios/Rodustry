@@ -140,6 +140,20 @@ return keep({ Core, Vars }, {
 		assert.equal(run(), first)
 	end),
 
+	["a reset forgets who was kicked, what was set, and how long the universe has lasted"] = hosted(function(host)
+		host:reset(1)
+		Vars.netServer.admins:handleKicked("someone", "someone", 1e9)
+		Core.settings:put("set", 5)
+		Vars.universe.secondsField, Vars.universe.turnField = 70, 3
+		assert.truthy(Vars.netServer.admins:getKickTime("someone", "someone") > Time.millis())
+		local millis = Time.millis()
+		host:reset(1)
+		assert.equal(Vars.netServer.admins:getKickTime("someone", "someone"), 0)
+		assert.equal(Core.settings:getInt("set", 0), 0)
+		assert.equal({ Vars.universe:seconds(), Vars.universe.turnField }, { 0, 0 })
+		assert.truthy(Time.timeSinceMillis(millis) >= 60000)
+	end),
+
 	["a host whose content was replaced says so"] = function()
 		local host = Host.launch()
 		assert.truthy(not host:isStale())
