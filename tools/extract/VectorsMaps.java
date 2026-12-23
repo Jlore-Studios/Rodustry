@@ -25,7 +25,9 @@ import org.junit.jupiter.api.*;
 
 import java.lang.reflect.*;
 import java.nio.charset.*;
-import java.nio.file.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.*;
 
 public class VectorsMaps{
@@ -127,7 +129,7 @@ public class VectorsMaps{
     static final String[] walls = {"stone-wall", "sand-wall", "boulder", "copper-wall", "spore-pine"};
 
     /** A patchy map: 3x3 patches of one floor, overlay and wall, a fifth of the tiles redrawn on their own. */
-    static Tiles patchy(int width, int height, long seed){
+    static Tiles patchy(int width, int height, long seed, boolean data){
         Rand rand = new Rand(seed);
         String[][] patches = new String[(width / 3 + 1) * (height / 3 + 1)][];
         for(int i = 0; i < patches.length; i++) patches[i] = draw(rand);
@@ -136,7 +138,7 @@ public class VectorsMaps{
             int x = i % width, y = i / width;
             String[] at = rand.chance(0.2) ? draw(rand) : patches[(x / 3) + (y / 3) * (width / 3 + 1)];
             Tile tile = new Tile(x, y, blockNamed(at[0]), blockNamed(at[1]), blockNamed(at[2]));
-            tile.setPackedData(rand.nextLong());
+            if(data) tile.setPackedData(rand.nextLong());
             tiles.set(x, y, tile);
         }
         return tiles;
@@ -183,9 +185,9 @@ public class VectorsMaps{
         return f.get(o);
     }
 
-    static String filterCase(Palette p, GenerateFilter f, int w, int h, long mapSeed) throws Exception{
+    static String filterCase(Palette p, GenerateFilter f, int w, int h, long mapSeed, boolean withData) throws Exception{
         Vars.world.setGenerating(true);
-        Tiles tiles = patchy(w, h, mapSeed);
+        Tiles tiles = patchy(w, h, mapSeed, withData);
         String before = layers(p, tiles), data = packed(tiles);
         GenerateInput in = new GenerateInput();
         // the grid as it was, as World.loadMap and the editor's preview give their filters
@@ -194,7 +196,7 @@ public class VectorsMaps{
         String after = "{" + layers(p, tiles) + "}", dataAfter = packed(tiles);
         Vars.world.setGenerating(false);
         return "{\"filter\": " + quote(f.getClass().getSimpleName()) + ", \"fields\": " + fields(f) + ", \"w\": " + w
-            + ", \"h\": " + h + ", " + before + ", \"data\": " + data + ", \"after\": " + after
+            + ", \"h\": " + h + ", " + before + (withData ? ", \"data\": " + data : "") + ", \"after\": " + after
             + (data.equals(dataAfter) ? "" : ", \"dataAfter\": " + dataAfter) + "}";
     }
 
@@ -264,8 +266,10 @@ public class VectorsMaps{
         };
         int n = 0;
         for(GenerateFilter f : list){
-            cases.add(filterCase(p, f, 24, 24, 100 + n));
-            cases.add(filterCase(p, f, 27, 17, 500 + n));
+            // tile data takes the most room, and only MirrorFilter moves it
+            boolean data = f instanceof MirrorFilter || n % 11 == 0;
+            cases.add(filterCase(p, f, 24, 24, 100 + n, data));
+            cases.add(filterCase(p, f, 27, 17, 500 + n, data));
             n++;
         }
 
@@ -414,4 +418,5 @@ public class VectorsMaps{
         Vars.state = new GameState();
         return out.toString();
     }
+
 }

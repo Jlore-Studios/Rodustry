@@ -105,7 +105,9 @@ local function makeTiles(case: any): any
 		tile.floorField = decodeLayer(case.floor, i)
 		tile.overlayField = decodeLayer(case.overlay, i)
 		tile.blockField = decodeLayer(case.block, i)
-		tile:setPackedData(Long.fromHex(case.data[i + 1]))
+		if case.data ~= nil then
+			tile:setPackedData(Long.fromHex(case.data[i + 1]))
+		end
 		tiles:seti(i, tile)
 	end
 	return tiles
@@ -173,7 +175,10 @@ spec["each filter leaves a map as Java's does"] = function()
 		local wrong = 0
 		for i = 0, case.w * case.h - 1 do
 			local tile = tiles:geti(i)
-			local hi, lo = Long.fromHex(data[i + 1])
+			local hi, lo = 0, 0
+			if data ~= nil then
+				hi, lo = Long.fromHex(data[i + 1])
+			end
 			local gotHi, gotLo = tile:getPackedData()
 			if
 				tile:floor() ~= decodeLayer(want.floor, i)
