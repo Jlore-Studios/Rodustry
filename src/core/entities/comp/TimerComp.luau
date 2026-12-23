@@ -5,7 +5,8 @@
 -- An entity's timers (docs/ENTITY_COMPONENTS.md): one Interval with the timer method. Upstream's time parameter is
 -- ticks (the purity scan bans time); Float.isInfinite(time) is time == math.huge or time == -math.huge.
 --
--- timer is per-instance: Java's new Interval(6) runs per instance, so an entity's constructor assigns
+-- The field shares its name with the method, so it takes a Field suffix (CLAUDE.md, rule 3).
+-- timerField is per-instance: Java's new Interval(6) runs per instance, so an entity's constructor assigns
 -- Interval.new(6) itself; no shared Interval here could serve as its default. fields stays empty.
 local TimerComp = {}
 
@@ -17,7 +18,7 @@ function TimerComp.timer(entity: any, index: number, ticks: number): boolean
 	if ticks == math.huge or ticks == -math.huge then
 		return false
 	end
-	return entity.timer:get(index, ticks)
+	return entity.timerField:get(index, ticks)
 end
 
 return TimerComp
