@@ -20,7 +20,6 @@
 --     PlanetGenerator's empty default (no planet generator overrides it, and the generators themselves are
 --     marker tables until the maps land), and updateBaseCoverage computes each sector's threat.
 --   - getData reads no files: with loadPlanetData and no data it errors, and otherwise returns the data.
---   - applyRules waits for the campaign rules: it errors without applying anything.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - Settings (Core.settings): saveRules, loadRules, loadStats, saveStats, clearStats, getLastSector and
@@ -29,7 +28,6 @@
 --     drawBorders, fill, drawSelection, renderSectors, drawArc, drawArcLine, setPlane, project and lookAt (meshes,
 --     shaders, the camera, the atlas), and the mesh/grid-mesh loaders.
 --   - Sound and music: launchMusic, ambientMusic and darkMusic stay nil (LICENSES.md).
---   - Campaign: applyRules, applyDefaultRules' JsonIO (done by hand above), stats() and CampaignStats.
 --   - Rays and matrices: getSector(ray) and getTransform (Intersector3D, Mat3D).
 --   - Blocks as floors: preset (it sets a floor), timeDestroy's replacements.
 local Angles = require("../arc/math/Angles")
@@ -305,7 +303,7 @@ function Planet.construct(self: Planet, name: string, parent: Planet?, radius: n
 	self.data = nil
 
 	-- Statistics of this planet campaign.
-	self.campaignStats = nil
+	self.campaignStats = (require :: any)("../game/CampaignStats").new()
 
 	-- The constructor's bodies. For ContentData, parent and radius are nil and 0, and the dump fills them.
 	self.radius = if radius ~= nil then radius else 0
@@ -379,7 +377,7 @@ end
 -- stats() shares its name with the stats field, so it is getStats (CLAUDE.md, rule 3).
 function Planet.getStats(self: Planet): any
 	if self.statParent ~= nil then
-		return self.statParent:getStats()
+		return self.statParent.campaignStats
 	end
 	return self.campaignStats
 end
@@ -403,8 +401,17 @@ function Planet.getStartSector(self: Planet): any?
 	return self.sectors:get(self.startSector)
 end
 
-function Planet.applyRules(_self: Planet, _rules: any, _customGame: boolean?)
-	notPorted("CampaignRules")
+function Planet.applyRules(self: Planet, rules: any, customGame: boolean?)
+	self.ruleSetter(rules)
+
+	rules.attributes:clear()
+	rules.attributes:add(self.defaultAttributes)
+	rules.env = self.defaultEnv
+	rules.planet = self
+
+	if not customGame then
+		self.campaignRules:apply(self, rules)
+	end
 end
 
 -- Copies the defaults over the rules, as JsonIO would: the values are plain data (bools and an enum marker), so a
@@ -526,6 +533,9 @@ function Planet.reloadMesh(_self: Planet)
 end
 
 function Planet.reloadMeshAsync(_self: Planet)
+	if Vars.headless then
+		return
+	end
 	notPorted("rendering")
 end
 

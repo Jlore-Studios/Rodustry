@@ -25,6 +25,7 @@ local PowerNode = require("../../src/core/world/blocks/power/PowerNode")
 local Pools = require("../../src/core/arc/util/pooling/Pools")
 local Rules = require("../../src/core/game/Rules")
 local MockApplication = require("../../src/core/arc/mock/MockApplication")
+local MockSettings = require("../../src/core/arc/mock/MockSettings")
 local TaskQueue = require("../../src/core/arc/util/TaskQueue")
 local Team = require("../../src/core/game/Team")
 local Time = require("../../src/core/arc/util/Time")
@@ -43,6 +44,7 @@ export type Scenario = {
 	pending: string?,
 	map: { width: number, height: number, floor: string, tiles: { Object }? },
 	rules: Object?,
+	sector: Object?,
 	seed: number?,
 	blocks: { Object }?,
 	cores: { Object }?,
@@ -66,6 +68,7 @@ local KEYS = {
 	pending = true,
 	map = true,
 	rules = true,
+	sector = true,
 	seed = true,
 	blocks = true,
 	cores = true,
@@ -128,6 +131,8 @@ function App.post(_self: any, runnable: () -> ())
 	posted:post(runnable)
 end
 
+local ownSettings = MockSettings.new()
+
 local logic: Logic.Logic? = nil
 -- The content the last launch made: another user of the port in this process may have replaced it since, in Vars or in
 -- the static fields (Blocks.air).
@@ -146,7 +151,11 @@ local function launch(): Logic.Logic
 		Vars.content:createBaseContent()
 		Vars.content:init()
 		local _, registered = listeners.capture(function()
+			-- The universe is made where there are settings to keep its time in.
+			local settings = Core.settings
+			Core.settings = ownSettings
 			Vars.initWorld()
+			Core.settings = settings
 			logic = Logic.new()
 			Events.on(EventType.GameOverEvent, function(e: any)
 				table.insert(digest.overs, `{e.winner.name} at {Vars.state.updateId}`)
@@ -191,6 +200,9 @@ function lib.validate(name: string, scenario: Scenario)
 				error(`{name}: unknown key "{key}" in {what}`, 0)
 			end
 		end
+	end
+	if scenario.sector then
+		check("sector", scenario.sector, allow("planet id difficulty rules info"))
 	end
 	for _, tile in scenario.map.tiles or {} do
 		check("a tile", tile, RECORD_KEYS.tiles)
@@ -339,6 +351,10 @@ local function setFields(target: any, what: string, values: Object?, skip: strin
 	for key, v in values or {} do
 		if key == skip then
 			continue
+		end
+		-- The port's name for a field that shares its own with a method, or that hides its parent's.
+		if target[key .. "Field"] ~= nil then
+			key ..= "Field"
 		end
 		-- An object's field may be null, which Luau can't tell from one the port lacks. A plain one never is.
 		if type(v) ~= "table" and target[key] == nil then
@@ -678,6 +694,28 @@ local function landed(path: string): any
 	return if fs.isFile(`src/core/{path}.luau`) then (require :: any)(`../../src/core/{path}`) else nil
 end
 
+-- Makes the game a sector's, in a campaign that begins with it.
+local function setSector(rules: any, values: Object)
+	local SectorInfo = require("../../src/core/game/SectorInfo")
+	local planet: any = named(ContentType.planet, "planet", values.planet)
+	local sector = planet.sectors:get(values.id or 0)
+	for _, other in planet.sectors do
+		other.info = SectorInfo.new()
+	end
+	planet.campaignStats = require("../../src/core/game/CampaignStats").new()
+	planet.campaignRules = require("../../src/core/game/CampaignRules").new()
+	planet:applyDefaultRules(planet.campaignRules)
+	if values.difficulty then
+		planet.campaignRules.difficulty = (require("../../src/core/game/Difficulty") :: any)[values.difficulty]
+	end
+	setFields(planet.campaignRules, "CampaignRules field", values.rules)
+	setFields(sector.info, "SectorInfo field", values.info)
+	local universe: any = Vars.universe
+	universe.secondsField, universe.turnField, universe.secondCounter, universe.turnCounter = 0, 0, 0, 0
+	rules.sector = sector
+	planet:applyRules(rules)
+end
+
 -- ParityRun.runScenario(), step for step, in Vars.world.
 local function play(current: any, name: string, scenario: Scenario): Digest
 	current:reset()
@@ -714,6 +752,9 @@ local function play(current: any, name: string, scenario: Scenario): Digest
 	local rules = Rules.new()
 	setRules(rules, scenario.rules)
 	Vars.state.rules = rules
+	if scenario.sector then
+		setSector(rules, scenario.sector)
+	end
 
 	if needsWorld(scenario) then
 		loadMap(scenario)
@@ -778,8 +819,8 @@ function lib.run(name: string, scenario: Scenario): Digest
 	lib.validate(name, scenario)
 	local current = launch()
 	local headless, steps, maxRange = Vars.headless, PathClock.maxSteps, PowerNode.maxRange
-	local app = Core.app
-	Core.app = App
+	local app, settings = Core.app, Core.settings
+	Core.app, Core.settings = App, ownSettings
 	local before: { [string]: any } = {}
 	for _, field in WORLD_FIELDS do
 		before[field], (Vars :: any)[field] = (Vars :: any)[field], own[field]
@@ -790,7 +831,7 @@ function lib.run(name: string, scenario: Scenario): Digest
 	local ok, result = pcall(play, current, name, scenario)
 	listeners.remove(ownListeners)
 	Vars.headless, PathClock.maxSteps, PowerNode.maxRange = headless, steps, maxRange
-	Core.app = app
+	Core.app, Core.settings = app, settings
 	posted:clear()
 	for _, field in WORLD_FIELDS do
 		(Vars :: any)[field] = before[field]

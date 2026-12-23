@@ -241,11 +241,11 @@ end
 -- Each game over of the scenario: the winning team and the update it came in. The harness fills it.
 digest.overs = {} :: { string }
 
-local function counts(map: any): { [string]: number }
+local function counts(map: any, of: any?): { [string]: number }
 	local out = {}
-	for _, block in Vars.content:blocks() do
-		if map:get(block) ~= 0 then
-			out[block.name] = map:get(block)
+	for _, content in of or Vars.content:blocks() do
+		if map:get(content) ~= 0 then
+			out[content.name] = map:get(content)
 		end
 	end
 	return out
@@ -425,6 +425,57 @@ digest.METRICS = {
 			placedBlockCount = counts(state.stats.placedBlockCount),
 			destroyedBlockCount = counts(state.stats.destroyedBlockCount),
 			weatherCooldowns = cooldowns,
+		}
+	end,
+	campaign = function()
+		local state = Vars.state
+		local rules, info = state.rules, state.rules.sector.info
+		local stats = state:getPlanet():getStats()
+		local enemy = rules.teams:get(rules.waveTeam)
+		local floors: { [string]: number } = {}
+		for _, tile in Vars.world.tiles :: any do
+			local name = tile:floor().name
+			floors[name] = (floors[name] or 0) + 1
+		end
+		return {
+			captured = info.wasCaptured,
+			infoWinWave = info.winWave,
+			seconds = Vars.universe:seconds(),
+			enemyUnitsDestroyed = counts(stats.enemyUnitsDestroyed, Vars.content:units()),
+			unitsDestroyed = counts(stats.unitsDestroyed, Vars.content:units()),
+			unitsProduced = counts(stats.unitsProduced, Vars.content:units()),
+			enemyBuildingsDestroyed = counts(stats.enemyBuildingsDestroyed),
+			buildingsDestroyed = counts(stats.buildingsDestroyed),
+			buildingsBuilt = counts(stats.buildingsBuilt),
+			buildingsDeconstructed = counts(stats.buildingsDeconstructed),
+			sectorsLost = stats.sectorsLost,
+			sectorsCaptured = stats.sectorsCaptured,
+			wavesLasted = stats.wavesLasted,
+			winWave = rules.winWave,
+			coreIncinerates = rules.coreIncinerates,
+			canGameOver = rules.canGameOver,
+			infiniteResources = rules.infiniteResources,
+			allowEditRules = rules.allowEditRules,
+			allowEditWorldProcessors = rules.allowEditWorldProcessors,
+			worldProcessorPlayerLink = rules.worldProcessorPlayerLink,
+			disableWorldProcessors = rules.disableWorldProcessors,
+			fog = rules.fog,
+			lighting = rules.lighting,
+			ambientLight = rules.ambientLight.a,
+			objectiveTimerMultiplier = rules.objectiveTimerMultiplier,
+			enemy = {
+				enemy.infiniteResources,
+				enemy.fillItems,
+				enemy.rtsAi,
+				enemy.rtsMaxSquad,
+				enemy.buildSpeedMultiplier,
+				enemy.unitFactoryActivationDelay,
+				enemy.blockHealthMultiplier,
+				enemy.unitHealthMultiplier,
+				enemy.unitCostMultiplier,
+				enemy.unitBuildSpeedMultiplier,
+			} :: { any },
+			floors = floors,
 		}
 	end,
 	plans = function()
