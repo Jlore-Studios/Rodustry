@@ -38,7 +38,6 @@
 --     drillables filter runs only inside that display, so both error there, as a drill's do; its
 --     Payloadc line reads the example unit (sample), which waits for M9, as the payload queries do.
 --   - UI: display. Logic: sense of payloadCapacity, which reads the example unit (sample).
---   - Pathfinding (Pathfinder, ControlPathfinder): initPathType and afterPatch's half of it.
 --   - Settings (Core.settings): beforeParse's data-patch half is here; the settings-backed halves wait.
 local Color = require("../arc/graphics/Color")
 local ContentData = require("../content/ContentData")
@@ -822,8 +821,30 @@ function UnitType.checkEntityMapping(_self: UnitType, _example: any)
 	notPorted("units (M9)")
 end
 
-function UnitType.initPathType(_self: UnitType)
-	notPorted("pathfinders")
+function UnitType.initPathType(self: UnitType)
+	local Pathfinder = (require :: any)("../ai/Pathfinder")
+	if self.flowfieldPathType == -1 then
+		self.flowfieldPathType = if self.naval
+			then Pathfinder.costNaval
+			elseif self.allowLegStep then Pathfinder.costLegs
+			elseif self.flying then Pathfinder.costNone
+			elseif self.hovering then Pathfinder.costHover
+			else Pathfinder.costGround
+	end
+
+	local ControlPathfinder = (require :: any)("../ai/ControlPathfinder")
+	if self.pathCost == nil then
+		self.pathCost = if self.naval
+			then ControlPathfinder.costNaval
+			elseif self.allowLegStep then ControlPathfinder.costLegs
+			elseif self.hovering then ControlPathfinder.costHover
+			else ControlPathfinder.costGround
+	end
+
+	self.pathCostId = ControlPathfinder.costTypes:indexOf(self.pathCost)
+	if self.pathCostId == -1 then
+		self.pathCostId = 0
+	end
 end
 
 -- ContentData holds a dumped weapon as a plain table with its Java class in "$class" (an anonymous one's
