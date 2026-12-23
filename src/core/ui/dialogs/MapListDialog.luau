@@ -7,7 +7,7 @@
 --
 -- The translation:
 -- - Upstream reads the view's settings, which every map dialog shares, as the class loads, and so after Core.settings
---   has loaded. They are MapListDialog.shared.view here, read as the first dialog is made.
+--   has loaded. They are MapListDialog.statics.view here, read as the first dialog is made.
 -- - MapPriority's constants carry their comparator, as Java's do.
 local BaseDialog = require("./BaseDialog")
 local BorderImage = require("../BorderImage")
@@ -134,16 +134,16 @@ Class.define(MapViewSettings, {
 	},
 })
 
--- shared across map dialogs
-local shared: { view: any } = { view = nil }
-MapListDialog.shared = shared
+-- One for all the map dialogs.
+local statics: { view: any } = { view = nil }
+MapListDialog.statics = statics
 
 -- MapListDialog --------------------------------------------------------------------------------------------------------
 
 function MapListDialog.construct(self: any, title: string, displayType: boolean)
 	BaseDialog.construct(self, title)
-	if shared.view == nil then
-		shared.view = Core.settings:getJson("editormapviewsettings", MapViewSettings, MapViewSettings.new)
+	if statics.view == nil then
+		statics.view = Core.settings:getJson("editormapviewsettings", MapViewSettings, MapViewSettings.new)
 	end
 
 	self.activeDialog = nil
@@ -238,7 +238,7 @@ end
 
 -- Whether what's searched for is in the map's name, or in what else the settings say to look in.
 local function found(searchString: string, map: any): boolean
-	local view = shared.view
+	local view = statics.view
 	local function has(text: string): boolean
 		return string.find(toLowerCase(text), searchString, 1, true) ~= nil
 	end
@@ -260,7 +260,7 @@ function MapListDialog.rebuildMaps(self: MapListDialog)
 
 	local i = 0
 
-	local view = shared.view
+	local view = statics.view
 	local maps = Vars.maps
 	local mapList: any = Seq.new()
 	local activePlanetFilters = view.planets:select(function(p: string): boolean
@@ -377,7 +377,7 @@ end
 
 -- The dialog that asks which planets' maps to show.
 local function showPlanets(self: any)
-	local view = shared.view
+	local view = statics.view
 	local dialog: any = BaseDialog.new("@editor.filters.planetselect")
 	dialog.cont:paneCons(function(t: any)
 		t:table(Tex.button, function(t2: any)
@@ -411,7 +411,7 @@ local function showPlanets(self: any)
 end
 
 function MapListDialog.showMapFilters(self: MapListDialog)
-	local view = shared.view
+	local view = statics.view
 	local function available(p: string): boolean
 		return self.availablePlanets:contains(p)
 	end

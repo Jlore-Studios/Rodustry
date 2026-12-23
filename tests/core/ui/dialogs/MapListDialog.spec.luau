@@ -67,8 +67,8 @@ return keep({}, {
 		local system = FileSystem.current
 		FileSystem.current = FileSystem.memory()
 		local names = {}
-		local shared = MapListDialog.shared
-		local view = shared.view
+		local statics = MapListDialog.statics
+		local view = statics.view
 		local asked: any = nil
 
 		local root = Fi.new("/tmp/abcMaps")
@@ -103,7 +103,7 @@ return keep({}, {
 		end
 
 		local function build()
-			shared.view = nil
+			statics.view = nil
 			Vars.ui = dialogs.asking()
 			local maps = newMaps()
 			Vars.maps = maps
@@ -188,7 +188,7 @@ return keep({}, {
 
 		local ok, e = pcall(dialogs.playMaps, "maps", build, {
 			view = function()
-				local had = shared.view
+				local had = statics.view
 				tell(
 					`{had.showBuiltIn} {had.showCustom} {had.showModded} {had.searchAuthor} {had.searchDescription} `
 						.. `{had.searchModname} {had.priority.name} {had.planets:toString()}`
@@ -196,7 +196,7 @@ return keep({}, {
 			end,
 			reread = function()
 				-- the next dialog made reads them again
-				shared.view = nil
+				statics.view = nil
 				CustomGameDialog.new()
 			end,
 			right = function(v: number)
@@ -238,7 +238,7 @@ return keep({}, {
 		for planet, name in names do
 			planet.localizedName = name
 		end
-		shared.view = view
+		statics.view = view
 		FileSystem.current = system
 		if not ok then
 			error(e, 0)

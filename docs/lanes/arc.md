@@ -44,7 +44,7 @@ images, `VectorsArcSigma.java` for the case of a sigma, `VectorsArcReaders.java`
   Java's bytes, for the export of a player's data. `FileChooser`'s own chooser is `FileChooserDialog`.
 - **arc-15, the maps' and the rules' dialogs.** `MapListDialog`, `CustomGameDialog`, `EditorMapsDialog`, `MapPlayDialog`,
   `CustomRulesDialog` and `LoadoutDialog`. Java's overloads of `show` are `showMap`, `showRules` and `showStacks`. The maps'
-  list keeps its filters in `MapListDialog.shared.view`, Java's static `settings`.
+  list keeps its filters in `MapListDialog.statics.view`, Java's static `settings`.
   - Their harness is `dialogs.playMaps(case, build, ops)`, with a button pressed by its text (`press`), the player's answers
     (`yes`, `input`) and what no size shows (`facts`).
   - `Seq.distinct` leaves what an order has as equal in the order of identity hashes, in Java too: a case's maps need names
