@@ -25,10 +25,12 @@
 --     dump carries the effect as its own entry and the reference to it
 --     replaces the nil, where making one in construct would register a
 --     second, orphan effect in that build (HANDOFF.md, Open problems).
---     Its renderer is drawing besides.
+--     Its renderer is in PayloadMassDriver.renderers, where ContentData
+--     finds it.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Fx = require("../../../content/Fx")
+local Interp = require("../../../arc/math/Interp")
 local JavaEnum = require("../../../java/JavaEnum")
 local Num = require("../../../java/Num")
 local PayloadBlock = require("./PayloadBlock")
@@ -36,6 +38,7 @@ local Point2 = require("../../../arc/math/geom/Point2")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
+local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -92,7 +95,7 @@ function PayloadMassDriver.construct(self: PayloadMassDriver, name: string)
 	self.shootSoundVolume = f32(0.7)
 	self.shake = 3
 
-	self.transferEffect = nil -- new Effect(...) (the header says why it waits)
+	self.transferEffect = nil -- new Effect(...) (the header)
 
 	self.baseRegion = nil
 	self.capRegion = nil
@@ -163,6 +166,22 @@ end
 function PayloadMassDriver.getRegionsToOutline(self: PayloadMassDriver, out: any)
 	out:add(self.leftRegion, self.rightRegion, self.capRegion)
 end
+
+-- transferEffect's renderer: the payload on its way, from one driver to the other. Each of the two blocks makes its own
+-- effect, so it is here twice, by the lambda's class in the dump and then in order.
+local function drawTransfer(e: any)
+	local data = e.data
+	if type(data) ~= "table" or getmetatable(data) ~= PayloadMassDriverData then
+		return
+	end
+	Tmp.v1:set(data.x, data.y):lerp(data.ox, data.oy, Interp.sineIn(e:fin()))
+	data.payload:set(Tmp.v1.x, Tmp.v1.y, e.rotation)
+	data.payload:draw()
+end
+
+PayloadMassDriver.renderers = {
+	["mindustry.world.blocks.payloads.PayloadMassDriver"] = { drawTransfer, drawTransfer },
+}
 
 -- Whether x is a PayloadMassDriver: its class, or a superclass of its class, is PayloadMassDriver.
 function PayloadMassDriver.instanceOf(x: any): boolean
