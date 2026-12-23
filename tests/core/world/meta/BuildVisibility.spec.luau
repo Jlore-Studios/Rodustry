@@ -5,6 +5,7 @@
 -- tools/extract/VectorsPower.java writes from Java.
 
 local assert = require("../../../assert")
+local keep = require("../../../keep")
 local BlockIndexer = require("../../../../src/core/ai/BlockIndexer")
 local BuildVisibility = require("../../../../src/core/world/meta/BuildVisibility")
 local Blocks = require("../../../../src/core/content/Blocks")
@@ -26,7 +27,7 @@ local function withState(fn: (any) -> ())
 	end
 end
 
-return {
+return keep({}, {
 	["hidden and debugOnly never build, shown always does"] = function()
 		assert.equal(BuildVisibility.hidden:visible(), false)
 		assert.equal(BuildVisibility.debugOnly:visible(), false)
@@ -161,4 +162,4 @@ return {
 			assert.equal(BuildVisibility.lightingOnly:visible(), true)
 		end)
 	end,
-}
+})

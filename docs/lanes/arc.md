@@ -1,6 +1,7 @@
 # Lane: arc
 
-See [LANES.md](../LANES.md). The vectors' Java is `VectorsArc.java`, and `VectorsArcScene.java` for `scene`.
+See [LANES.md](../LANES.md). The vectors' Java is `VectorsArc.java`, `VectorsArcScene.java` for `scene`,
+`VectorsArcLayout.java` for its tables and `VectorsArcFont.java` for fonts.
 
 ## Done
 
@@ -17,7 +18,10 @@ See [LANES.md](../LANES.md). The vectors' Java is `VectorsArc.java`, and `Vector
 - **arc-04, audio and assets.** All of `arc/audio`, `MockAudio`; `assets`, with the loaders of sounds, music and bundles.
 - **arc-06, the scene graph's core.** `util/viewport`; `scene`: `Scene`, `Group`, `Element`, `Action`, the events and
   listeners, `Style`, `Drawable`, `Scl`, `Cullable`, `Disableable`.
-- **arc-07, actions and drawables.** All of `scene/actions`, and `scene/style`. Without tables or widgets yet.
+- **arc-07, actions and drawables.** All of `scene/actions`, and `scene/style`.
+- **arc-08, layout.** All of `scene/ui/layout`, `Group.fill` and `Scene.table`. `Table`'s methods that make a widget
+  (`label`, `button`, `image`, `pane`, `field`), and `Cell`'s for one, error until it's ported.
+- **arc-09, fonts.** `Font`, `FontCache` and `GlyphLayout`. A `Font` that loads its own image errors until `Texture` can.
 
 Decisions other lanes meet:
 
@@ -63,27 +67,39 @@ Decisions other lanes meet:
   - A class that extends `Element` has it as its metatable, copies its `__newindex`, and calls `construct(self)`.
   - Actions: `Actions.sequence(...)` and `parallel(...)` take any number, `repeat` is `repeatInt`, and a
     `TemporalAction`'s `end()` is `end_`. An action or drawable a lane adds calls `Class.define`, if its `toString` matters.
+  - `Table`: `table(cons)` is `tableCons(cons)`, `add(Element...)` is `addElements({...})`, `stack({...})`, and
+    `labelWrap(String)` is `labelWrapString`. `fill`, `table(background, cons)` and `margin` keep their names. A `Cell`'s
+    `visible(Boolp)` is `visibleBoolp`, `disabled(Boolf)` is `disabledBoolf`, `fill(boolean)` is `fillBool`. Each module's
+    header lists its own.
+  - Widgets: the module's `construct` calls its parent's, and `Table` is required by `require("./layout/Table")`. `Table`
+    must require a widget inside the method that makes it, since the widget extends `Table`.
   - A style is kept by its class table: `Core.scene:getStyle(Label.LabelStyle)`.
   - A touch's y goes up from the bottom of the screen, as everywhere in Arc.
+- **Fonts.** `Font.new(data, regions, integer)` or `Font.new(fontFile, region, flip)`, with `Font.FontData.new(fontFile, flip)`
+  read from a BMFont text file. A char is its number, `data:getGlyph(string.byte("x"))`, and a text's indices count UTF-16
+  units. `GlyphLayout.new(font, text)` measures with no screen. `Font.draw`, `FontCache.addText` and `GlyphLayout.setText`
+  are each one method for all of Java's overloads. A font whose `FontData` a host fills itself (from Roblox's own fonts,
+  say) needs `setGlyph`, the fields `lineHeight`, `capHeight`, `ascent`, `descent` and `down`, and one region.
 - **HashMap** is for the few of upstream's whose order shows. Everything else keeps a table or an `ObjectMap`.
 - **OS** is a Linux server with one core until a host calls `OS.setProps`.
 
 ## Next
 
-1. arc-08, `scene/ui/layout`: `Cell`, `Table`, `Stack`, `WidgetGroup` and the rest, then `Group.fill` and `Scene.table`.
-   From here the other lanes can port what builds a table.
-2. arc-09 on, `scene/ui`: `Image`, `Button` and the others without text first. `Label`, `TextField` and what holds them
-   need view's `Font` and `GlyphLayout`. Then `utils/Elem` and `Selection`.
-3. Leftovers: `Strings`' capital sigma, an exact `parseFloat` for
-   `Jval`, a `Reader` or a `Fi` as `Json`'s and `Jval`'s input.
+1. When view-07 lands (`lane/view-07-pixmaps` has `Pixmap`, `PixmapIO`, `Pixmaps`, `PixmapPacker`, `PixmapRegion` and a
+   `Texture` with pixels): `Font`'s images from files, `FontLoader`, `PixmapLoader`, `TextureAtlasLoader`, `AssetManager`'s
+   default loaders, `Graphics.newCursor`, and `PixmapTest`.
+2. The ui lane has `scene/ui`'s widgets, `utils/Elem` and `Selection`. As each lands, it fills in what `Table` and `Cell`
+   call not yet ported.
+3. Leftovers: `Strings`' capital sigma, an exact `parseFloat` for `Jval`, a `Reader` or a `Fi` as `Json`'s and `Jval`'s input.
 
 ## Needs
 
-- `Pixmap` (view), for `Graphics.newCursor` and `PixmapLoader`, and `PixmapIO`, for `Fi.writePng`.
-- `TextureAtlasData` and `Font` (view), for `TextureAtlasLoader` and `FontLoader`. Until then a host sets its own loaders.
+- `lane/view-07-pixmaps` (view) in main, for everything in Next 1.
 
 ## Open problems
 
+- git ignores what `.git/info/exclude` lists: a line `upstream` there hides `data/upstream/` too, and new vectors stay
+  uncommitted. Check `git ls-files data/upstream/vectors` for them before a push.
 - `ConstructBlock` (blocks) still errors on `Time.millis`, which there now is. `Host.frame` (api) can run
   `Core.app`'s posted tasks, which it calls not yet ported.
 - These can now use `Core.graphics`, which they call not yet ported: `EntityGroup.fixedUpdate` and `Logic`'s `state.tick`.

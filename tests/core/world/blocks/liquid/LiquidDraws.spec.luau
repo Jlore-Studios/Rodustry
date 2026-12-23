@@ -7,6 +7,7 @@
 
 local fs = require("@lune/fs")
 local assert = require("../../../../assert")
+local keep = require("../../../../keep")
 local json = require("../../../../../tools/json")
 local Attribute = require("../../../../../src/core/world/meta/Attribute")
 local Blocks: any = require("../../../../../src/core/content/Blocks")
@@ -103,7 +104,7 @@ local function planText(p: any): string
 	return `{p.x} {p.y} {p.rotation} {p.block.name}{config}`
 end
 
-return {
+return keep({}, {
 	["every liquid block's building draws what Java's does"] = function()
 		withRenderer(function(list)
 			local base = LiquidBlock.new("rodustry-liquid")
@@ -280,4 +281,4 @@ return {
 			end
 		end)
 	end,
-}
+})

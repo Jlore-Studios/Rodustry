@@ -8,6 +8,7 @@ local fs = require("@lune/fs")
 local json = require("../../../../tools/json")
 local Blocks = require("../../../../src/core/content/Blocks")
 local BuildPlan = require("../../../../src/core/entities/units/BuildPlan")
+local JavaArray = require("../../../../src/core/java/JavaArray")
 local Point2 = require("../../../../src/core/arc/math/geom/Point2")
 local Rect = require("../../../../src/core/arc/math/geom/Rect")
 local Team = require("../../../../src/core/game/Team")
@@ -190,6 +191,11 @@ return {
 			assert.equal(#result, 2)
 			assert.equal(result[2].x, -6)
 			assert.equal(points[2].x, -3)
+			-- One that says its type, as a save's does, and an empty one: what comes back says it too.
+			result = BuildPlan.pointConfig(nil, JavaArray.of("Point2", points), double)
+			assert.equal(result[2].x, -6)
+			assert.equal(JavaArray.kind(result), "Point2")
+			assert.equal(JavaArray.kind(BuildPlan.pointConfig(nil, {}, double)), "Point2")
 
 			local block = {
 				pointConfig = function(_self: any, config: any, cons: any): any

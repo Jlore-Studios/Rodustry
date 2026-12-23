@@ -6,5 +6,6 @@
 -- the bit (tests/distributionreplay.luau).
 
 local replay = require("../../../../distributionreplay")
+local keep = require("../../../../keep")
 
-return replay.spec("distributionstorage")
+return keep({}, replay.spec("distributionstorage"))

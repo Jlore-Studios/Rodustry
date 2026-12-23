@@ -6,5 +6,7 @@
 local blockdraws = require("../../../../blockdraws")
 local fs = require("@lune/fs")
 local json = require("../../../../../tools/json")
+local Core = require("../../../../../src/core/arc/Core")
+local keep = require("../../../../keep")
 
-return blockdraws.tests(json.decode(fs.readFile("data/upstream/vectors/payloaddraws.json")))
+return keep({ Core }, blockdraws.tests(json.decode(fs.readFile("data/upstream/vectors/payloaddraws.json"))))

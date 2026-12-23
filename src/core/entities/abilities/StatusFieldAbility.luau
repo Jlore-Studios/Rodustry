@@ -1,22 +1,21 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/StatusFieldAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the constructors are one new.
 
 -- Periodically applies a status effect to allies in range.
 --
 -- The translation: StatusFieldAbility(effect, duration, reload, range) and the package-private
 -- StatusFieldAbility() are new(effect?, duration?, reload?, range?).
---
--- Units is another lane's, and errors until it lands (entities/units/Needs).
---
--- Partial (port/status.json), each missing path erroring "not yet ported": addStats (Ability's, which errors the same way).
 local Ability = require("./Ability")
 local Angles = require("../../arc/math/Angles")
+local Core = require("../../arc/Core")
 local Fx = require("../../content/Fx")
 local Needs = require("../units/Needs")
 local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
+local Strings = require("../../arc/util/Strings")
 local Time = require("../../arc/util/Time")
+local Vars = require("../../Vars")
 
 local f32 = Num.f32
 
@@ -61,6 +60,15 @@ function StatusFieldAbility.new(effect: any?, duration: number?, reload: number?
 	local self = setmetatable({}, StatusFieldAbility)
 	StatusFieldAbility.construct(self, effect, duration, reload, range)
 	return self
+end
+
+function StatusFieldAbility.addStats(self: StatusFieldAbility, t: any)
+	Ability.addStats(self, t)
+	t:add(Core.bundle:format("bullet.range", { Strings.autoFixed(f32(self.range / Vars.tilesize), 2) }))
+	t:row()
+	t:add(self:abilityStat("firingrate", { Strings.autoFixed(f32(60 / self.reload), 2) }))
+	t:row()
+	t:add((if self.effect:hasEmoji() then self.effect:emoji() else "") .. "[stat]" .. self.effect.localizedName)
 end
 
 function StatusFieldAbility.update(self: StatusFieldAbility, unit: any)

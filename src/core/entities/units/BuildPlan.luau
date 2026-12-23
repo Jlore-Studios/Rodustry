@@ -9,6 +9,7 @@
 --     is the one in the world) and new() for an empty one.
 --   - pointConfig(block, config, cons), Java's static, and plan:pointConfig(cons) are one function, told apart by how
 --     many arguments it gets. A Point2[] is a Luau array of Point2s; a transformed one is a new array, as Java's is.
+local JavaArray = require("../../java/JavaArray")
 local Num = require("../../java/Num")
 local Obj = require("../../java/Obj")
 local Point2 = require("../../arc/math/geom/Point2")
@@ -122,13 +123,16 @@ function BuildPlan.pointConfig(a: any, b: any, c: ((any) -> ())?): any
 	if isPoint(config) then
 		config = config:cpy()
 		cons(config)
-	elseif type(config) == "table" and getmetatable(config) == nil and (next(config) == nil or isPoint(config[1])) then
+	elseif
+		type(config) == "table"
+		and ((getmetatable(config) == nil and next(config) == nil) or JavaArray.kind(config) == "Point2")
+	then
 		local result = table.create(#config)
 		for i, p in ipairs(config) do
 			result[i] = p:cpy()
 			cons(result[i])
 		end
-		config = result
+		config = JavaArray.of("Point2", result)
 	elseif block ~= nil then
 		config = block:pointConfig(config, cons)
 	end

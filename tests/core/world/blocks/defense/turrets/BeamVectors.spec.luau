@@ -6,6 +6,7 @@
 -- BuildTurret has its unit build.
 
 local assert = require("../../../../../assert")
+local keep = require("../../../../../keep")
 local replay: any = require("../../../../../defensereplay")
 local Angles: any = require("../../../../../../src/core/arc/math/Angles")
 local Blocks: any = require("../../../../../../src/core/content/Blocks")
@@ -974,4 +975,4 @@ end
 
 --#endregion
 
-return tests
+return keep({}, tests)

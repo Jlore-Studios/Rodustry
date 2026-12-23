@@ -9,6 +9,7 @@
 -- the real one, and its bullets are of a type that logs them, as Java's are there.
 
 local assert = require("../../../assert")
+local keep = require("../../../keep")
 local units = require("../../../units")
 local Blocks = require("../../../../src/core/content/Blocks")
 local Bullets = require("../../../../src/core/content/Bullets")
@@ -670,7 +671,7 @@ local KINDS = {
 	"ArmorPlate",
 }
 
-return {
+return keep({}, {
 	["abilities of every kind, made from random fields and every unit type's own, do what Java's do"] = function()
 		withGame(function()
 			local data = units.read("abilities")
@@ -710,4 +711,4 @@ return {
 			assert.equal(own, expected, "every unit type's own abilities")
 		end)
 	end,
-}
+})

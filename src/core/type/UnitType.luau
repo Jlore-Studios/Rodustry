@@ -27,8 +27,7 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - createIcons, which packs the atlas's images, and the count drawItems writes for the local player (Fonts).
---   - Stats: setStats' leg-splash value formats its text through the bundle inside its display, and its
---     drillables filter runs only inside that display, so both error there, as a drill's do.
+--   - Stats: setStats' drillables filter runs only inside its display, so it errors there, as a drill's does.
 --   - UI: display.
 local Angles = require("../arc/math/Angles")
 local Color = require("../arc/graphics/Color")
@@ -908,8 +907,12 @@ function UnitType.setStats(self: UnitType)
 
 	if self.legSplashDamage > 0 and self.legSplashRange > 0 then
 		-- The splash text is formatted through the bundle inside this value's display, as Junction's is.
-		self.stats:add(Stat.legSplashDamage, function(_table: any)
-			notPorted("UI")
+		self.stats:add(Stat.legSplashDamage, function(table_: any)
+			local text = Core.bundle:format("bullet.splashdamage", {
+				Strings.autoFixed(self.legSplashDamage, 2),
+				Strings.autoFixed(f32(self.legSplashRange / Vars.tilesize), 2),
+			})
+			table_:add(string.gsub(text, "%[stat%]", "[white]") .. " " .. StatUnit.perLeg:localized())
 		end)
 	end
 

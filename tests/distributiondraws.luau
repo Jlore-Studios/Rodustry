@@ -4,7 +4,11 @@
 -- saw upstream's buildings draw, and what placing one of the blocks shows. Draws the same on the port's buildings and
 -- compares the lists (tests/drawn.luau).
 local Block: any = require("../src/core/world/Block")
+local Blocks: any = require("../src/core/content/Blocks")
 local BuildPlan: any = require("../src/core/entities/units/BuildPlan")
+local Camera: any = require("../src/core/arc/graphics/Camera")
+local check = require("./assert")
+local Color = require("../src/core/arc/graphics/Color")
 local Core = require("../src/core/arc/Core")
 local Draw = require("../src/core/arc/graphics/g2d/Draw")
 local drawn = require("./drawn")
@@ -19,6 +23,8 @@ local Rect: any = require("../src/core/arc/math/geom/Rect")
 local Seq: any = require("../src/core/arc/struct/Seq")
 local Sprites = require("../src/view/Sprites")
 local Team = require("../src/core/game/Team")
+local Texture: any = require("../src/core/arc/graphics/Texture")
+local Time = require("../src/core/arc/util/Time")
 local UnlockableContent: any = require("../src/core/ctype/UnlockableContent")
 local Vars: any = require("../src/core/Vars")
 
@@ -203,6 +209,69 @@ function distributiondraws.run(op: any)
 			end)
 		end
 	end)
+end
+
+-- What a core draws as it launches and lands, where the camera goes, and when it throws up dust (Scenario.launch).
+function distributiondraws.launch(op: any, core: any, float: (number) -> number, look: (() -> ()) -> ())
+	local camera, assets, delta = Core.camera, Core.assets, Time.delta
+	local floor: any = Blocks.stone.mapColor
+	local floorWas = Color.new(floor)
+	local cloudColor = (Vars.state.rules :: any).cloudColor
+	local ok, err = pcall(viewed, function(list: any)
+		local renderer: any = Vars.renderer
+		local launching, time, display = false, 0, 1
+		-- The Renderer's own.
+		function renderer.isLaunching(_self: any): boolean
+			return launching
+		end
+		function renderer.getDisplayScale(_self: any): number
+			return display
+		end
+		function renderer.getLandTimeIn(_self: any): number
+			local fin = Num.f32(time / core:launchDuration())
+			return if launching then fin else Num.f32(1 - fin)
+		end
+		Core.camera = Camera.new()
+		Core.camera.width, Core.camera.height = 480, 270
+		Core.assets = {
+			get = function(_self: any, name: string): any
+				return Texture.new(name, 256, 256)
+			end,
+		}
+		for i, show in op.shows do
+			launching, time, display = show[1], float(show[2]), float(show[3])
+			core.cloudSeed = float(show[4])
+			cloudColor:set(Color.new():rgba8888(show[5]))
+			Core.camera.position:set(op.x * 8 - 5, op.y * 8 + 11)
+			compare(list, `launch {i}`, show[9], function()
+				core:drawLaunch()
+			end)
+			local zoom, position = core:zoomLaunch(), Core.camera.position
+			check.equal(
+				{ zoom, position.x, position.y },
+				{ float(show[6]), float(show[7]), float(show[8]) },
+				`zoom {i}`
+			)
+		end
+		launching = false
+		Time.delta = Num.f32(1.3)
+		-- The dust has the floor's color.
+		floor:set(Color.new():rgba8888(0x4a5a6cff))
+		time = core:launchDuration()
+		for i, timer in op.timers do
+			look(function()
+				core:updateLaunch()
+			end)
+			check.equal(core.landParticleTimer, float(timer), `dust {i}`)
+			time -= 4
+		end
+	end)
+	Core.camera, Core.assets, Time.delta = camera, assets, delta
+	cloudColor:set(0, 0, 0, 0)
+	floor:set(floorWas)
+	if not ok then
+		error(err, 0)
+	end
 end
 
 -- InputHandler's QueryEachable: a tree of the plans, which finds by place, or a list, which looks at them all.

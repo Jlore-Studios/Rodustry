@@ -5,6 +5,7 @@
 -- every puddle and fire compared to the bit after each step.
 
 local assert = require("../../assert")
+local keep = require("../../keep")
 local bullets = require("../../bullets")
 local Attribute = require("../../../src/core/world/meta/Attribute")
 local Bullets = require("../../../src/core/content/Bullets")
@@ -141,7 +142,7 @@ local function step(op: any): number
 	return 0
 end
 
-return {
+return keep({}, {
 	["liquids poured and fires lit do what Java's do, step by step"] = bullets.headless(function()
 		for _, trigger in { Trigger.fireCreate, Trigger.fireExtinguish, Trigger.neoplasmReact } do
 			bullets.listen(trigger, function()
@@ -505,4 +506,4 @@ return {
 		fire:update()
 		assert.equal(fire.damageTimer, 1)
 	end),
-}
+})

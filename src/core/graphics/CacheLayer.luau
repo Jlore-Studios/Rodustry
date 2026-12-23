@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/graphics/CacheLayer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no drawing; init() starts all over.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: init() starts all over.
 
 -- The layers static blocks are cached and drawn on, each a shared instance with an id: CacheLayer.all holds them by id,
 -- from 1. Vars.init() calls init(), which makes the default ones (CacheLayer.normal, CacheLayer.walls, ...).
@@ -11,9 +11,7 @@
 -- - end() is end_ (a Luau keyword).
 -- - init() empties all before it adds the default layers. Java's would add a second set after the first, which a game
 --   never sees (Vars.init runs once); here a process can set up a game more than once (each spec does).
---
--- Partial (port/status.json): a ShaderLayer's begin and end_, which draw through the renderer, error "not yet ported".
--- CacheLayer's own are empty, as upstream's are.
+local Color = require("../arc/graphics/Color")
 local Mathf = require("../arc/math/Mathf")
 local Shaders = require("./Shaders")
 
@@ -131,12 +129,35 @@ function ShaderLayer.new(shader: any?, liquid: boolean?): CacheLayer
 	return self
 end
 
-function ShaderLayer.begin(_self: CacheLayer)
-	error("CacheLayer: not yet ported (rendering)", 2)
+-- Vars holds the renderer: it is required on first use (CLAUDE.md, rule 3).
+local vars: any
+
+local function renderer(): any
+	if vars == nil then
+		vars = (require :: any)("../Vars")
+	end
+	return vars.renderer
 end
 
-function ShaderLayer.end_(_self: CacheLayer)
-	error("CacheLayer: not yet ported (rendering)", 2)
+function ShaderLayer.begin(_self: CacheLayer)
+	local r = renderer()
+	if not r.animateWater then
+		return
+	end
+
+	r.effectBuffer:begin(Color.clear)
+	r.blocks.floor:beginDraw()
+end
+
+function ShaderLayer.end_(self: CacheLayer)
+	local r = renderer()
+	if not r.animateWater then
+		return
+	end
+
+	r.effectBuffer:end_()
+	r.effectBuffer:blit(self.shader)
+	r.blocks.floor:beginDraw()
 end
 
 makeDefaults()
