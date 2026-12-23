@@ -474,8 +474,15 @@ public class ParityRun{
         }
         if(b.get("ammo") != null){
             // As a conveyor or a unit would hand it over, one item at a time.
-            for(var e : b.get("ammo").asObject()){
-                for(int i = 0; i < e.value.asInt(); i++) build.handleItem(build, named(ContentType.item, e.key));
+            if(b.get("ammo").isArray()){
+                // [item, amount] each, where the order matters.
+                for(var e : b.get("ammo").asArray()){
+                    for(int i = 0; i < e.asArray().get(1).asInt(); i++) build.handleItem(build, named(ContentType.item, e.asArray().get(0).asString()));
+                }
+            }else{
+                for(var e : b.get("ammo").asObject()){
+                    for(int i = 0; i < e.value.asInt(); i++) build.handleItem(build, named(ContentType.item, e.key));
+                }
             }
         }
         if(b.get("power") != null) build.power.status = b.get("power").asFloat();
