@@ -135,4 +135,82 @@ function JavaString.length(s: string): number
 	return count
 end
 
+-- Java's s.getBytes(UTF_8), as a Luau string of the bytes: the string's UTF-8, with '?' for a surrogate that isn't half
+-- of a pair.
+function JavaString.getBytes(s: string): string
+	if utf8.len(s) then
+		return s
+	end
+	local units, count = JavaString.toChars(s)
+	local i = 0
+	while i < count do
+		local unit = readu16(units, 2 * i)
+		if unit >= 0xd800 and unit < 0xe000 then
+			local low = if unit < 0xdc00 and i + 1 < count then readu16(units, 2 * i + 2) else 0
+			if low >= 0xdc00 and low < 0xe000 then
+				i += 1
+			else
+				writeu16(units, 2 * i, 0x3f)
+			end
+		end
+		i += 1
+	end
+	return JavaString.fromChars(units, 0, count)
+end
+
+local REPLACEMENT_CHAR = utf8.char(0xfffd)
+
+-- Java's new String(bytes, UTF_8): each malformed sequence as U+FFFD. One is a byte that can't start a sequence, the
+-- longest start of one that stops short, or a whole three bytes that would be a surrogate (Java reads 0xED's second
+-- byte as any other's, and finds the surrogate after).
+function JavaString.fromBytes(raw: string): string
+	if utf8.len(raw) then
+		return raw
+	end
+	local parts = {}
+	local i, n = 1, #raw
+	while i <= n do
+		local b = string.byte(raw, i)
+		-- How many bytes the sequence b starts takes, and the range its second byte must be in.
+		local size, low, high = 0, 0x80, 0xbf
+		if b < 0x80 then
+			size = 1
+		elseif b >= 0xc2 and b <= 0xdf then
+			size = 2
+		elseif b >= 0xe0 and b <= 0xef then
+			size = 3
+			if b == 0xe0 then
+				low = 0xa0
+			end
+		elseif b >= 0xf0 and b <= 0xf4 then
+			size = 4
+			if b == 0xf0 then
+				low = 0x90
+			elseif b == 0xf4 then
+				high = 0x8f
+			end
+		end
+		-- How many of them are there: the lead, then a second in low..high, then the rest in 0x80..0xbf.
+		local good = 1
+		local second = string.byte(raw, i + 1)
+		if size > 1 and second ~= nil and second >= low and second <= high then
+			good = 2
+			while good < size do
+				local c = string.byte(raw, i + good)
+				if c == nil or c < 0x80 or c > 0xbf then
+					break
+				end
+				good += 1
+			end
+		end
+		local surrogate = b == 0xed and good == 3 and (second :: number) >= 0xa0
+		table.insert(
+			parts,
+			if good == size and not surrogate then string.sub(raw, i, i + size - 1) else REPLACEMENT_CHAR
+		)
+		i += good
+	end
+	return table.concat(parts)
+end
+
 return table.freeze(JavaString)

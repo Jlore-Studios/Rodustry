@@ -1,0 +1,26 @@
+{
+  "about": "Water extractors on ice and on stone, and an oil extractor on shale that uses its sand up.",
+  "pending": "the world's tiles and buildings (world), pumps (liquids), power (power)",
+  "map": {"width": 24, "height": 24, "floor": "stone", "tiles": [
+    {"x": 4, "x2": 5, "y": 4, "y2": 5, "floor": "ice"},
+    {"x": 5, "x2": 6, "y": 10, "y2": 12, "floor": "shale"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "water-extractor", "x": 4, "y": 4},
+    {"block": "power-source", "x": 4, "y": 3},
+    {"block": "water-extractor", "x": 9, "y": 4},
+    {"block": "power-source", "x": 9, "y": 3},
+    {"block": "oil-extractor", "x": 6, "y": 11, "items": {"sand": 3}},
+    {"block": "power-source", "x": 6, "y": 9},
+    {"block": "liquid-source", "x": 6, "y": 13, "config": {"liquid": "water"}},
+    {"block": "liquid-router", "x": 11, "y": 4}
+  ],
+  "ticks": 400,
+  "sample": 40,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "water-extractor": ["warmup", "pumpTime", "boost", "validTiles", "lastPump"],
+    "oil-extractor": ["warmup", "pumpTime", "boost", "validTiles", "lastPump", "accumulator"]
+  }
+}

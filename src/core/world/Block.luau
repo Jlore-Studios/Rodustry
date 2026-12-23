@@ -169,6 +169,10 @@ local function asConsumer(object: any): any
 	then
 		class.installFilter(object)
 	end
+	-- So is its multiplier, for one that keeps Consume's own.
+	if type(object.multiplier) == "table" and object.multiplier["$lambda"] == "mindustry.world.consumers.Consume" then
+		object.multiplier = Consume.one
+	end
 	return object
 end
 

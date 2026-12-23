@@ -1,0 +1,405 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- The draw list: what a frame draws, in order, as data. It is the Batch the ported drawing code draws into (Core.batch),
+-- in the place of upstream's SpriteBatch (tracker reason gl-rendering), and it behaves as that one does: with sorting
+-- on, draws wait until a flush, which puts them in order of their layer, keeping the order of draws on one layer, and
+-- runs the runnables among them where they fall.
+--
+-- A frame: list:begin(), draw, list:finish(). Then the commands are 0 to list.count - 1, first drawn first:
+--
+--   for i = 0, list.count - 1 do
+--     local kind = list:kind(i)
+--     if kind == DrawList.SPRITE then
+--       local x, y, width, height, rotation = list:rect(i) -- the center, in world units; degrees, counterclockwise
+--       local region = list:source(i)                      -- a TextureRegion: its texture's name is the sprite's id
+--     elseif kind == DrawList.QUAD then                    -- four corners, each with its own color
+--     ...
+--
+-- The kinds:
+--   SPRITE   a region: rect(i) places it, color(i) and mixColor(i) tint it. source(i) is the TextureRegion.
+--   QUAD     four corners of a texture: corner(i, n) gives each one's place, color and texture coordinates. source(i) is
+--            the Texture.
+--   The rest are steps between draws, with source(i) what they are about:
+--   PROJECTION and TRANSFORM   the matrix (a copy) from here on.
+--   STENCIL  "begin", "contents" or "end": what is drawn after "begin" masks what is drawn after "contents".
+--   BLIT     a shader over the whole screen: source(i) is { texture = Texture or nil, shader = the shader }.
+--   CALL     a step the drawing code gives a renderer (list:call): { name = string, ... }.
+--
+-- A sprite's colors are ABGR ints, as upstream's vertices hold them (alpha's lowest bit is always 0). The pixel is
+-- color * mix(texture, mixColor.rgb, mixColor.a), alpha from the texture. A width or height below 0 flips the sprite.
+--
+-- Everything a draw needs is in one buffer, so drawing a sprite makes no table. The list keeps its memory between
+-- frames.
+local Batch = require("../core/arc/graphics/g2d/Batch")
+local Mat = require("../core/arc/math/Mat")
+local Mathf = require("../core/arc/math/Mathf")
+local Num = require("../core/java/Num")
+
+local f32 = Num.f32
+local readf32, writef32 = buffer.readf32, buffer.writef32
+local readu32 = buffer.readu32
+local readu8, writeu8 = buffer.readu8, buffer.writeu8
+
+local DrawList = setmetatable({}, Batch)
+DrawList.__index = DrawList
+
+export type DrawList = any
+
+DrawList.SPRITE = 1
+DrawList.QUAD = 2
+DrawList.PROJECTION = 3
+DrawList.TRANSFORM = 4
+DrawList.STENCIL = 5
+DrawList.BLIT = 6
+DrawList.CALL = 7
+
+local SPRITE, QUAD = 1, 2
+
+-- A record's bytes: kind (u8) at 0, the layer (f32) at 4, the mix color (u32) at 8, then
+--   for a sprite, its color (u32) at 12 and x, y, originX, originY, width, height, rotation (f32) from 16;
+--   for a quad, x, y, color, u, v for each corner, 20 bytes each, from 12.
+local STRIDE = 92
+
+function DrawList.new(): DrawList
+	local self: any = setmetatable({}, DrawList)
+	Batch.construct(self)
+	self.data = buffer.create(STRIDE * 256)
+	-- How many records data holds, drawn or waiting.
+	self.records = 0
+	-- By record, from 1: what it draws, its Blending, and the shader set when it was drawn, or false.
+	self.sources = {} :: { any }
+	self.blendings = {} :: { any }
+	self.shaders = {} :: { any }
+	-- The records drawn, in order, from 1.
+	self.order = {} :: { number }
+	self.count = 0
+
+	self.sort = false
+	self.flushing = false
+	self.intZ = Num.floatToRawIntBits(16)
+	-- The draws that wait for a flush, from 1: a record's number or a runnable, with its sorting key and blending.
+	self.requests = {} :: { any }
+	self.requestZ = {} :: { number }
+	self.requestBlending = {} :: { any }
+	self.numRequests = 0
+	return self
+end
+
+-- Starts a frame: an empty list. The state (color, matrices, sorting) stays as it was, as a SpriteBatch's does.
+function DrawList.begin(self: DrawList)
+	self.numRequests = 0
+	self.records = 0
+	self.count = 0
+	table.clear(self.requests)
+	table.clear(self.sources)
+end
+
+-- Ends a frame: what still waits is drawn.
+function DrawList.finish(self: DrawList)
+	self:flush()
+end
+
+-- The number of a new record of the given kind, from 0.
+local function record(self: DrawList, kind: number, source: any): number
+	local r = self.records
+	local at = r * STRIDE
+	local data = self.data
+	if at + STRIDE > buffer.len(data) then
+		local grown = buffer.create(buffer.len(data) * 2)
+		buffer.copy(grown, 0, data, 0, at)
+		self.data = grown
+		data = grown
+	end
+	self.records = r + 1
+	writeu8(data, at, kind)
+	writef32(data, at + 4, self.zField)
+	self.sources[r + 1] = source
+	self.blendings[r + 1] = self.blending
+	return r
+end
+
+-- Puts a record on the list.
+local function emit(self: DrawList, r: number)
+	local count = self.count + 1
+	self.count = count
+	self.order[count] = r
+	self.shaders[r + 1] = self.customShader or false
+end
+
+-- Draws a record now, or has it wait for the flush.
+local function submit(self: DrawList, what: any)
+	local n = self.numRequests + 1
+	self.numRequests = n
+	self.requests[n] = what
+	self.requestZ[n] = self.intZ
+	self.requestBlending[n] = self.blending
+end
+
+-- A step between draws: never sorted, since what changes state flushes first.
+local function step(self: DrawList, kind: number, source: any)
+	emit(self, record(self, kind, source))
+end
+
+function DrawList.setSort(self: DrawList, sort: boolean)
+	if self.sort ~= sort then
+		self:flush()
+	end
+	self.sort = sort
+end
+
+function DrawList.setShader(self: DrawList, shader: any?, apply: boolean?)
+	if not self.flushing and self.sort then
+		error(
+			"IllegalArgumentException: Shaders cannot be set while sorting is enabled. Set shaders inside Draw.run(...).",
+			2
+		)
+	end
+	Batch.setShader(self, shader, apply)
+end
+
+function DrawList.setBlending(self: DrawList, blending: any)
+	self.blending = blending
+end
+
+function DrawList.z(self: DrawList, z: number)
+	if z == self.zField then
+		return
+	end
+	self.zField = z
+	self.intZ = Num.floatToRawIntBits(f32(f32(z) + 16))
+end
+
+function DrawList.discard(_self: DrawList)
+	-- Upstream's drops what isn't on the GPU yet but keeps the requests that wait. Nothing here is on a GPU: what is on
+	-- the list stays.
+end
+
+function DrawList.draw(
+	self: DrawList,
+	region: any,
+	x: number,
+	y: number,
+	originX: number,
+	originY: number,
+	width: number,
+	height: number,
+	rotation: number
+)
+	local r = record(self, SPRITE, region)
+	local data, at = self.data, r * STRIDE
+	writef32(data, at + 8, self.mixColorPacked)
+	writef32(data, at + 12, self.colorPacked)
+	writef32(data, at + 16, x)
+	writef32(data, at + 20, y)
+	writef32(data, at + 24, originX)
+	writef32(data, at + 28, originY)
+	writef32(data, at + 32, width)
+	writef32(data, at + 36, height)
+	writef32(data, at + 40, rotation)
+	if self.sort and not self.flushing then
+		submit(self, r)
+	else
+		emit(self, r)
+	end
+end
+
+function DrawList.drawVertices(self: DrawList, texture: any, vertices: { number }, offset: number, count: number)
+	for first = offset, offset + count - 1, 24 do
+		local r = record(self, QUAD, texture)
+		local data, at = self.data, r * STRIDE
+		writef32(data, at + 8, vertices[first + 6])
+		for corner = 0, 3 do
+			local from, to = first + corner * 6, at + 12 + corner * 20
+			writef32(data, to, vertices[from + 1])
+			writef32(data, to + 4, vertices[from + 2])
+			writef32(data, to + 8, vertices[from + 3])
+			writef32(data, to + 12, vertices[from + 4])
+			writef32(data, to + 16, vertices[from + 5])
+		end
+		if self.sort and not self.flushing then
+			submit(self, r)
+		else
+			emit(self, r)
+		end
+	end
+end
+
+function DrawList.drawRunnable(self: DrawList, request: () -> ())
+	if self.sort and not self.flushing then
+		submit(self, request)
+	else
+		request()
+	end
+end
+
+-- Reused by each flush: the requests on each layer, by its key, and the keys.
+local layers: { [number]: { number } } = {}
+local keys: { number } = {}
+
+function DrawList.flush(self: DrawList)
+	if self.flushing or self.numRequests == 0 then
+		return
+	end
+	self.flushing = true
+	local num = self.numRequests
+	local requests, requestZ, requestBlending = self.requests, self.requestZ, self.requestBlending
+
+	table.clear(keys)
+	for i = 1, num do
+		local z = requestZ[i]
+		local layer = layers[z]
+		if layer == nil then
+			layer = {}
+			layers[z] = layer
+		end
+		if #layer == 0 then
+			table.insert(keys, z)
+		end
+		table.insert(layer, i)
+	end
+	table.sort(keys)
+
+	local preColor, preMixColor = self.colorPacked, self.mixColorPacked
+	local preBlending = self.blending
+
+	for _, z in keys do
+		for _, i in layers[z] do
+			self.blending = requestBlending[i]
+			local request = requests[i]
+			if type(request) == "function" then
+				request()
+			else
+				emit(self, request)
+			end
+		end
+	end
+
+	self.colorPacked = preColor
+	self.mixColorPacked = preMixColor
+	self.blending = preBlending
+
+	for _, z in keys do
+		table.clear(layers[z])
+	end
+	table.clear(requests)
+	self.numRequests = 0
+	self.flushing = false
+end
+
+function DrawList.setProjection(self: DrawList, projection: any)
+	Batch.setProjection(self, projection)
+	step(self, DrawList.PROJECTION, Mat.new(projection))
+end
+
+function DrawList.setTransform(self: DrawList, transform: any)
+	Batch.setTransform(self, transform)
+	step(self, DrawList.TRANSFORM, Mat.new(transform))
+end
+
+function DrawList.blit(self: DrawList, texture: any?, shader: any)
+	step(self, DrawList.BLIT, { texture = texture, shader = shader })
+end
+
+function DrawList.stencil(self: DrawList, what: string)
+	step(self, DrawList.STENCIL, what)
+end
+
+-- A step for the renderer that upstream makes on Gl: { name = "...", ... }. It flushes first, as those do.
+function DrawList.call(self: DrawList, what: any)
+	self:flush()
+	step(self, DrawList.CALL, what)
+end
+
+-- Reading a finished list. i is a command's number, from 0.
+
+function DrawList.kind(self: DrawList, i: number): number
+	return readu8(self.data, self.order[i + 1] * STRIDE)
+end
+
+function DrawList.source(self: DrawList, i: number): any
+	return self.sources[self.order[i + 1] + 1]
+end
+
+function DrawList.blend(self: DrawList, i: number): any
+	return self.blendings[self.order[i + 1] + 1]
+end
+
+-- The shader a command draws with, or nil for the plain one.
+function DrawList.shader(self: DrawList, i: number): any?
+	return self.shaders[self.order[i + 1] + 1] or nil
+end
+
+function DrawList.layer(self: DrawList, i: number): number
+	return readf32(self.data, self.order[i + 1] * STRIDE + 4)
+end
+
+-- The color to mix into the texture's, as an ABGR int.
+function DrawList.mixColor(self: DrawList, i: number): number
+	return readu32(self.data, self.order[i + 1] * STRIDE + 8)
+end
+
+-- A sprite's color, as an ABGR int.
+function DrawList.color(self: DrawList, i: number): number
+	return readu32(self.data, self.order[i + 1] * STRIDE + 12)
+end
+
+-- A sprite as Batch.draw got it: x and y (the bottom left), originX, originY, width, height, rotation.
+function DrawList.sprite(self: DrawList, i: number): (number, number, number, number, number, number, number)
+	local data, at = self.data, self.order[i + 1] * STRIDE
+	return readf32(data, at + 16),
+		readf32(data, at + 20),
+		readf32(data, at + 24),
+		readf32(data, at + 28),
+		readf32(data, at + 32),
+		readf32(data, at + 36),
+		readf32(data, at + 40)
+end
+
+-- A sprite's center, width, height and rotation in degrees, whatever origin it turned around.
+function DrawList.rect(self: DrawList, i: number): (number, number, number, number, number)
+	local x, y, originX, originY, width, height, rotation = self:sprite(i)
+	if Mathf.zero(rotation) then
+		return x + width / 2, y + height / 2, width, height, 0
+	end
+	local dx, dy = width / 2 - originX, height / 2 - originY
+	local cos, sin = Mathf.cosDeg(rotation), Mathf.sinDeg(rotation)
+	return x + originX + cos * dx - sin * dy, y + originY + sin * dx + cos * dy, width, height, rotation
+end
+
+-- A quad's corner n, from 0: its x, y, color (an ABGR int), u and v. A sprite's are the corners upstream's
+-- SpriteBatch.constructVertices gives it: bottom left, top left, top right, bottom right.
+function DrawList.corner(self: DrawList, i: number, n: number): (number, number, number, number, number)
+	local data, at = self.data, self.order[i + 1] * STRIDE
+	if readu8(data, at) == QUAD then
+		at += 12 + n * 20
+		return readf32(data, at),
+			readf32(data, at + 4),
+			readu32(data, at + 8),
+			readf32(data, at + 12),
+			readf32(data, at + 16)
+	end
+	local region = self:source(i)
+	local color = readu32(data, at + 12)
+	local x, y, originX, originY, width, height, rotation = self:sprite(i)
+	local right, top = n >= 2, n == 1 or n == 2
+	local u, v = if right then region.u2 else region.u, if top then region.v else region.v2
+	local fx, fy = if right then width else 0, if top then height else 0
+	if Mathf.zero(rotation) then
+		return x + fx, y + fy, color, u, v
+	end
+	fx -= originX
+	fy -= originY
+	local cos, sin = Mathf.cosDeg(rotation), Mathf.sinDeg(rotation)
+	return cos * fx - sin * fy + x + originX, sin * fx + cos * fy + y + originY, color, u, v
+end
+
+-- An ABGR int's red, green, blue and alpha, from 0 to 255. Alpha is stretched from the 0 to 254 a packed color can hold, as upstream's shader does.
+function DrawList.components(abgr: number): (number, number, number, number)
+	local alpha = bit32.rshift(abgr, 24) * (255 / 254)
+	return bit32.band(abgr, 0xff),
+		bit32.band(bit32.rshift(abgr, 8), 0xff),
+		bit32.band(bit32.rshift(abgr, 16), 0xff),
+		alpha
+end
+
+return DrawList

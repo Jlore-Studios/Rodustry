@@ -4,6 +4,7 @@
 
 -- An entity's team (docs/ENTITY_COMPONENTS.md): the team field, defaulting to derelict as upstream's does, with its
 -- readers. inFogTo() reads Vars.fogControl, which isn't ported yet, and errors past its same-team term.
+local PosComp = require("./PosComp")
 local Team = require("../../game/Team")
 
 -- Vars, on first use: requiring it at load would run before the game state exists.
@@ -20,6 +21,11 @@ export type Fields = {
 TeamComp.fields = {
 	team = Team.derelict,
 } :: Fields
+
+TeamComp.component = {
+	name = "TeamComp",
+	depends = { PosComp } :: { any },
+}
 
 local function notPorted(what: string): never
 	error(`TeamComp: not yet ported ({what})`, 3)
