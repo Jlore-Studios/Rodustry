@@ -44,13 +44,16 @@ the text of a shock mine's damage, and a second proof of what the lane's other b
 `lane/defense-06-cursor`: a door's cursor. The blocks no longer guard against a world without `Vars.indexer` or
 `Vars.fogControl`, since `Vars.initWorld` makes both.
 
+`lane/defense-07-sounds`: every turret's looping sound and a tractor beam's sound on a client, held to Java. The turrets
+in `VectorsDefenseTurrets` and `VectorsDefenseBeams` have a looping sound that logs what's asked of it now.
+
 ## Conventions and decisions
 
 - Sounds are nil in the content, so a sound that a building plays is skipped when nil, but the random pitch upstream
   draws for it is still drawn.
 - `RegenProjector` keeps the last update's id as two halves, since upstream's is a `long`.
 - A block is `tested` with its sounds nil, since its code plays one that is there. What still errors is said in the header:
-  bars and tables (UI), looping sounds, and the target dummy's text (fonts).
+  bars and tables (UI), and the target dummy's text (fonts).
 - Drawing is in doubles, but for a layer, which is rounded at each step (`Draw`'s header).
 - `PayloadAmmoTurret` fires its payloads in the order of a Java map keyed by address, so a run's order is its own. The
   vectors set the order on both sides.
@@ -72,7 +75,6 @@ of the same are in, so it's superseded and has no pull request.
   `OverdriveProjector` and `TargetDummy`, and `Styles` and the scene's fields, for `ForceProjector`'s coolant table and
   `TargetDummy`'s settings.
 - view: `Fonts`, for `Drawf.text`.
-- systems: `SoundLoop`, for the sounds of `Turret` and `TractorBeamTurret` (`lane/systems-05-sounds` puts them in).
 
 ## Open problems
 
