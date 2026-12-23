@@ -18,13 +18,20 @@ local hostcampaign = {}
 
 local open: { any } = {}
 
+-- What was read, and false for what isn't there. The files don't change, and Lune yields for each time it reads one.
+local files: { [string]: buffer | false } = {}
+
 -- The game's files, as useFiles takes them.
 function hostcampaign.read(path: string): buffer?
-	local source = `upstream/mindustry/core/assets/{path}`
-	if string.sub(path, 1, 5) == "maps/" and fs.isFile(source) then
-		return buffer.fromstring(fs.readFile(source))
+	local known = files[path]
+	if known == nil then
+		local source = `upstream/mindustry/core/assets/{path}`
+		known = if string.sub(path, 1, 5) == "maps/" and fs.isFile(source)
+			then buffer.fromstring(fs.readFile(source))
+			else baseparts.read(path) or false
+		files[path] = known
 	end
-	return baseparts.read(path)
+	return known or nil
 end
 
 function hostcampaign.create(options: any?): any

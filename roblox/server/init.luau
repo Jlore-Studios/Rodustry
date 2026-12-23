@@ -274,6 +274,19 @@ local function start(options: Options): Server
 		local made, name = (rounds :: any)(1)
 		first = { options = made, name = name, world = nil }
 	end
+	-- Whatever the place does as it closes, the players' files are saved, and the campaign.
+	local running: Server? = nil
+	local function closing()
+		if running ~= nil then
+			keep(running)
+		elseif campaign ~= nil then
+			campaign:close()
+		end
+	end
+	if campaign ~= nil then
+		-- Already now: a server can close while its first world is still being made, and has the campaign by then.
+		game:BindToClose(closing)
+	end
 	-- Before anything that a client can find: if this can't be, the place may start with something else.
 	first.world = if campaign ~= nil then campaign:begin(Game.make) else Game.make(first.options)
 
@@ -373,10 +386,10 @@ local function start(options: Options): Server
 			kept:leave(player)
 		end)
 	)
-	-- Whatever the place does as it closes, the players' files are saved, and the campaign.
-	game:BindToClose(function()
-		keep(self)
-	end)
+	running = self
+	if campaign == nil then
+		game:BindToClose(closing)
+	end
 	runner:start()
 	task.spawn(function()
 		while not self.stopped do

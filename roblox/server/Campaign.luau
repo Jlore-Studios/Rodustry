@@ -4,12 +4,13 @@
 -- world is made of, whenever that begins, and its saves, in a store and for the next world here.
 --
 --   local campaign = Campaign.new(options, { clock = os.clock, wait = task.wait, spawn = task.spawn, notKept = ... })
---   campaign:begin(Game.make)     loads it and makes its first world; yields if the store does
+--   campaign:begin(Game.make)     loads it and makes its first world; yields if either does
 --   campaign.made                 what createWorld takes to go on with it. The same table all along, with the newest state.
 --   campaign:hear(event)          each event of its world
 --   campaign:take(world)          has the newest state be what this world is now
 --   campaign:update(world)        every few seconds: saves it if it is time. No world: there is none, or it isn't a campaign.
---   campaign:close(world)         the last save, for which it yields, and lets go of it. Whoever calls it again waits too.
+--   campaign:close(world)         the last save, for which it yields, and lets go of it. Whoever calls it again waits too. It
+--                                 may come while begin still loads: then no world begins.
 --
 -- To write a campaign takes as long as to save its sector's map, in one piece. So it is done as a sector begins, is captured
 -- or lost, and every two minutes, as upstream's own autosave.
@@ -116,30 +117,35 @@ function Campaign.new(options: Options, host: Host): Campaign
 	}, Campaign)
 end
 
--- Loads the campaign and makes its first world. Errors if either can't be: then this server has let go of it.
+local CLOSED = "Rodustry: the server closed while the campaign was loading"
+
+-- Loads the campaign and makes its first world. Errors if either can't be, or if it was closed in the meantime: then this
+-- server has let go of it.
 function Campaign.begin(self: Campaign, make: (made: any) -> any): any
 	local store = self.options.store
 	if store ~= nil then
+		-- close waits for the answer: until it is there, nobody knows whether this server holds the campaign.
+		self.busy = true
 		local ok, state: any = pcall(function(): any
 			return store:load()
 		end)
+		self.held, self.busy = ok, false
 		if not ok then
 			error(`Rodustry: the campaign can't be loaded: {state}`, 0)
-		end
-		self.held = true
-		if state ~= nil then
+		elseif state ~= nil then
 			self.made.campaign = { state = state }
 		end
 	end
+	if self.closed then
+		error(CLOSED, 0)
+	end
 	local ok, world: any = pcall(make, self.made)
 	if not ok then
-		if store ~= nil then
-			self.held = false
-			pcall(function()
-				store:save(nil, true)
-			end)
-		end
+		self:close()
 		error(world, 0)
+	elseif self.closed then
+		world:close()
+		error(CLOSED, 0)
 	end
 	-- From here on it is where it was last.
 	self.made.campaign.sector = nil

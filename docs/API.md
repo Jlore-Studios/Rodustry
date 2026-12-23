@@ -795,7 +795,7 @@ local server = Server.start({
 - **The whole campaign is one round.** Going to another sector ends none: whoever is there comes along, and `onEvent` hears
   `world` and `sectorStarted`. The world stands still while nobody is in it, and so does the rest of the planet.
 - **It is saved** as a sector begins, is captured or lost, half a minute apart at least, every two minutes, and as the server
-  stops or closes, whatever your script does. That takes the server about as long as a save of the sector's map.
+  stops or closes, whatever your script does. One that closes while the campaign still loads lets go of it, and `start` errors. That takes the server about as long as a save of the sector's map.
 - **One server at a time plays a campaign.** `Server.campaignStore(id, name?)` is a data store, `"RodustryCampaigns"` if it has no
   name, and `id` the campaign's own, up to 30 letters. While another server has it, `start` waits ten seconds for it, and then it is
   an error, `"another server plays this campaign"`: bring the player there, or start something else. A server that crashed has it for

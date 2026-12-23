@@ -9,10 +9,12 @@ local Call = require("../../src/core/gen/Call") :: any
 local ContentType = require("../../src/core/ctype/ContentType") :: any
 local Core = require("../../src/core/arc/Core") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
+local Host = require("../../src/api/Host")
 local hostcampaign = require("../hostcampaign")
 local hosted = require("./hosted")
 local keep = require("../keep")
 local place = require("./place")
+local Threads = require("../../src/core/arc/util/Threads") :: any
 local Vars = require("../../src/core/Vars") :: any
 
 local function isAna(player: any): boolean
@@ -72,6 +74,25 @@ local function pass(it: any, seconds: number)
 	end
 end
 
+-- What a machine's client got of one call, or of one kind of stream, since the last time: the texts of messages, and true for
+-- the rest.
+local function told(machine: place.Machine, call: string): { any }
+	local out = {}
+	for _, data in machine.packets do
+		local packet = machine.read(data)
+		if packet == nil then
+			continue
+		elseif packet.call == call and call == "sendMessage" then
+			packet:handled()
+			table.insert(out, packet.message)
+		elseif packet.call == call or (packet.kind ~= nil and packet.kind.name == call) then
+			table.insert(out, true)
+		end
+	end
+	table.clear(machine.packets)
+	return out
+end
+
 local function kept(it: any): any
 	return it.data.campaign_ana
 end
@@ -94,6 +115,13 @@ return keep({ Core, Vars, FileSystem }, {
 			local ana, bo = it.enter("ana"), it.enter("bo")
 			it.beat(2)
 			assert.equal(sector(it), "groundZero")
+			-- A sector has its own objectives. What there is to do in a round of survival isn't what they are told.
+			assert.equal(
+				told(ana, "sendMessage"),
+				{ "[accent]ana[accent] has connected.", "[accent]bo[accent] has connected." }
+			)
+			-- What the owner writes goes through the filter, and is there on the next server too.
+			ana.link:send({ type = "renameSector", sector = "groundZero", name = "a bad home" })
 			capture()
 			it.beat(1)
 			-- Only the owner decides.
@@ -103,8 +131,16 @@ return keep({ Core, Vars, FileSystem }, {
 			assert.truthy(table.find(it.server:campaignStatus().researched, "conveyor") ~= nil)
 			bo.link:send({ type = "playSector", sector = "frozenForest" })
 			assert.equal(sector(it), "groundZero")
+			table.clear(ana.packets)
+			table.clear(bo.packets)
+			local tick = it.server:status().tick
 			ana.link:send({ type = "playSector", sector = "frozenForest" })
 			assert.equal(sector(it), "frozenForest")
+			-- Everyone who looks at the list of servers sees where they are now.
+			assert.truthy(string.find(buffer.tostring(bo.link:about()), "frozenForest", 1, true) ~= nil)
+			it.beat(1)
+			assert.equal(it.server:status().tick, tick + 1)
+			assert.equal({ #told(ana, "WorldStream"), #told(bo, "WorldStream") }, { 1, 1 })
 			ana.link:send({ type = "connectConfirm" })
 			bo.link:send({ type = "connectConfirm" })
 			it.beat(2)
@@ -128,7 +164,11 @@ return keep({ Core, Vars, FileSystem }, {
 			-- They are for a campaign that the store doesn't have yet.
 			it.start(campaign(it, { sector = "groundZero", state = buffer.create(3) }))
 			assert.equal(sector(it), "frozenForest")
-			assert.equal(#it.server:campaignStatus().sectors, 2)
+			local names = {}
+			for _, one in it.server:campaignStatus().sectors do
+				names[one.preset] = one.name
+			end
+			assert.equal(names, { frozenForest = "frozenForest", groundZero = "a ### home" })
 			assert.truthy(table.find(it.server:campaignStatus().researched, "conveyor") ~= nil)
 			-- Without a stop too.
 			it.enter("ana")
@@ -368,15 +408,136 @@ return keep({ Core, Vars, FileSystem }, {
 			bo.link:send({ type = "pingLocation", x = 1, y = 2, text = "here" })
 		end)
 		assert.truthy(coroutine.resume(thread))
+		assert.truthy(coroutine.resume(waiting :: thread))
+		assert.equal(pinged, 1)
+		it.place.now += 100
+		waiting = nil
+		thread = coroutine.create(function()
+			bo.link:send({ type = "pingLocation", x = 1, y = 2, text = "over there" })
+		end)
+		assert.truthy(coroutine.resume(thread))
 		assert.truthy(waiting ~= nil)
+		-- And a program of theirs waits for its minute.
+		local texts = it.server.game.options.texts
+		local later: any = { writer = texts.writers[bo.player] }
+		table.insert(texts.later, later)
 		ana.link:send({ type = "playSector", sector = "frozenForest" })
 		assert.equal(sector(it), "frozenForest")
+		assert.equal(texts.later, {})
 		ana.link:send({ type = "connectConfirm" })
 		bo.link:send({ type = "connectConfirm" })
 		assert.truthy(coroutine.resume(waiting :: thread))
-		assert.equal(pinged, 0)
+		assert.equal(pinged, 1)
 		it.server.game.world = world
 	end),
+
+	["who is the owner is waited for, and without isOwner nobody is"] = function()
+		setup(function(it)
+			local answer: thread? = nil
+			it.start(campaign(it, {
+				store = nil,
+				isOwner = function(player: any): boolean
+					if player.Name ~= "ana" then
+						return false
+					end
+					answer = coroutine.running()
+					return coroutine.yield()
+				end,
+			}))
+			local ana, bo = it.enter("ana"), it.enter("bo")
+			it.beat(1)
+			assert.equal({ #ana.packets, #it.server:players() }, { 0, 1 })
+			bo.link:send({ type = "renameSector", sector = "groundZero", name = "Bo's" })
+			assert.truthy(it.server:campaignStatus().sector.name ~= "Bo's")
+			assert.truthy(coroutine.resume(answer :: thread, true))
+			ana.link:send({ type = "connectConfirm" })
+			it.beat(1)
+			ana.link:send({ type = "renameSector", sector = "groundZero", name = "Ana's" })
+			assert.equal(it.server:campaignStatus().sector.name, "Ana's")
+		end)()
+		setup(function(it)
+			local options = campaign(it, { store = nil })
+			options.campaign.isOwner = nil
+			it.start(options)
+			local ana = it.enter("ana")
+			it.beat(1)
+			assert.equal(#it.server:players(), 1)
+			ana.link:send({ type = "renameSector", sector = "groundZero", name = "Mine" })
+			assert.truthy(it.server:campaignStatus().sector.name ~= "Mine")
+		end)()
+	end,
+
+	["a server that closes while the campaign loads lets go of it"] = function()
+		-- Lune's require yields as a module is loaded, so all of them are first: the pauses below are the only ones.
+		setup(function(it)
+			it.start(campaign(it, { store = nil }))
+			it.server:stop()
+		end)()
+		setup(function(it)
+			-- What a pause in the middle of making the world is: the host's own way to rest.
+			local paused: thread? = nil
+			local problem: any = nil
+			local function begin()
+				local thread = coroutine.create(function()
+					local _, why = pcall(it.start, campaign(it))
+					problem = why
+				end)
+				assert.truthy(coroutine.resume(thread))
+			end
+			local function close(): thread
+				local thread = coroutine.create(it.closing[#it.closing])
+				assert.truthy(coroutine.resume(thread))
+				return thread
+			end
+			local CLOSED = "Rodustry: the server closed while the campaign was loading"
+			Threads.setRest(function()
+				if coroutine.isyieldable() then
+					Threads.setRest(nil)
+					paused = coroutine.running()
+					coroutine.yield()
+				end
+			end)
+			begin()
+			assert.truthy(paused ~= nil)
+			assert.equal({ kept(it).holder, problem }, { "this server" } :: { any })
+			-- The hold is gone at once, not only when the world is there.
+			assert.equal(coroutine.status(close()), "dead")
+			assert.equal(kept(it).holder, nil)
+			assert.truthy(coroutine.resume(paused :: thread))
+			assert.equal(problem, CLOSED)
+			assert.equal({ Host.current(), kept(it).holder, kept(it).state } :: { any }, {})
+
+			-- And while the store has yet to answer: another server has it, and lets go just then.
+			kept(it).holder, kept(it).at = "another server", math.floor(1000000 + it.place.now)
+			problem = nil
+			begin()
+			local closing = close()
+			assert.equal(coroutine.status(closing), "suspended")
+			kept(it).holder = nil
+			pass(it, 5)
+			assert.equal(problem, CLOSED)
+			assert.equal({ coroutine.status(closing), kept(it).holder }, { "dead" } :: { any })
+			assert.equal(it.warnings, {})
+
+			-- One that isn't closed goes on after its pause.
+			local rested = false
+			Threads.setRest(function()
+				if not rested then
+					rested, paused = true, coroutine.running()
+					coroutine.yield()
+				end
+			end)
+			begin()
+			Threads.setRest(nil)
+			assert.truthy(coroutine.resume(paused :: thread))
+			assert.equal(sector(it), "groundZero")
+			it.enter("ana")
+			it.beat(1)
+			it.server:stop()
+			assert.equal(kept(it).holder, nil)
+			assert.truthy(kept(it).state ~= nil)
+		end)()
+	end,
 
 	["the demo place is a campaign's server if its attributes say so"] = setup(function(it)
 		local storage = it.place.server.services.ServerStorage

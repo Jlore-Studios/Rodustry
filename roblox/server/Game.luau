@@ -579,6 +579,11 @@ local function hear(self: Game)
 				)
 			end
 			self.first = false
+			-- The programs that wait for their minute were for the blocks of the one before.
+			for _, seat in self.seats do
+				self.options.texts:leave(seat.player)
+			end
+			tell(self)
 		else
 			announce(self, event)
 		end
@@ -820,6 +825,10 @@ function Game.take(self: Game, player: Player, data: buffer)
 	self.options.texts:pass(player, intent, function(clean: any, waited: boolean)
 		if here() then
 			self.world:apply(seat.id, if waited then relinked(clean) else clean)
+			if not rawequal(Vars.state, state) then
+				-- Their campaign goes on in another sector. Before anyone writes there.
+				hear(self)
+			end
 		end
 	end, {
 		build = function(): any
