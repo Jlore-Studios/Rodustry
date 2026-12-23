@@ -4,6 +4,8 @@
 -- logs). An accelerator with a battery at its right launches a core, as a client that sees all of it does: every sound,
 -- effect, bullet and shake of each tick, where the camera is, the image that fades in, and what the launch leaves.
 local assert = require("./assert")
+local Blocks = require("../src/core/content/Blocks")
+local Color = require("../src/core/arc/graphics/Color")
 local Camera = require("../src/core/arc/graphics/Camera")
 local ContentType = require("../src/core/ctype/ContentType")
 local Core = require("../src/core/arc/Core")
@@ -252,7 +254,7 @@ local function play(op: any, b: any, clock: any)
 	local gone = image.parent == nil
 	state:set(GameState.State.playing)
 	b:endLaunch()
-	assert.equal({ landing, shown, under, gone }, op.after, "after")
+	assert.equal({ landing, shown, under, gone, b.launching }, op.after, "after")
 	Time.clear()
 	Events.remove(EventType.Trigger.acceleratorUse, use)
 	for _, e in Groups.effect:copy(Seq.new()) do
@@ -265,6 +267,10 @@ return function(op: any, b: any, clock: any)
 	local vars: any = Vars
 	local core = table.clone(Core)
 	local renderer, control, ui, universe = Vars.renderer, vars.control, Vars.ui, Vars.universe
+	-- Dust has its floor's color, brightened.
+	local floor = (Blocks.stone :: any).mapColor
+	local map = floor:cpy()
+	floor:set(Color.new():rgba8888(0x61473dff))
 	local requirement, runTask, sounds = kind.powerBufferRequirement, Time.runTask, {}
 	for _, name in SOUNDS do
 		sounds[name] = kind[name]
@@ -298,6 +304,7 @@ return function(op: any, b: any, clock: any)
 	end, op, b, clock)
 
 	Vars.headless = true
+	floor:set(map)
 	kind.powerBufferRequirement, Time.runTask = requirement, runTask
 	for _, name in SOUNDS do
 		kind[name] = sounds[name]
