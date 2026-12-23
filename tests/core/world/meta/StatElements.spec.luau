@@ -22,6 +22,7 @@ local Seq = require("../../../../src/core/arc/struct/Seq")
 local Stat = require("../../../../src/core/world/meta/Stat")
 local StatValues = require("../../../../src/core/world/meta/StatValues")
 local Stats = require("../../../../src/core/world/meta/Stats")
+local Table = require("../../../../src/core/arc/scene/ui/layout/Table")
 local Vars = require("../../../../src/core/Vars")
 
 local f32 = Num.f32
@@ -382,6 +383,38 @@ return keep({ Core, Vars }, {
 				end
 			end
 			assert.none(wrong, "calls that don't show Java's elements")
+		end)
+	end,
+
+	["a value fills a table of no cells, and of one, as Java's does"] = function()
+		stattrees.with(java, function()
+			local ammo = ObjectMap.new()
+			ammo:put(named("copper"), CLASSES.BulletType().new(1, 9))
+			local values: { [string]: any } = {
+				blocks = StatValues.blocks(Attribute.heat, false, 0.5, 1, ItemStack.list(named("sand"), 3), 60, true),
+				drillables = VALUES.drillables(600, 50, 4, false),
+				boosters = VALUES.boosters(60, f32(0.2), 1.5, true),
+				ammo = StatValues.ammo(ammo),
+				itemEffMultiplier = VALUES.itemEffMultiplier(60, false),
+				liquidEffMultiplier = VALUES.liquidEffMultiplier(f32(0.1)),
+				speedBoosters = VALUES.speedBoosters("", f32(0.1), 1.5, true),
+				itemBoosters = StatValues.itemBoosters("", 60, 1.5, 8, { ItemStack.new(named("silicon"), 1) }),
+			}
+			local wrong: { string } = {}
+			for _, case in java.bare do
+				for cells = 0, 1 do
+					local t = Table.new()
+					if cells == 1 then
+						t:add("name")
+					end
+					values[case[1]](t)
+					local got = tree(t)
+					if got ~= case[2 + cells] then
+						table.insert(wrong, `{case[1]}, {cells} cells, {parts(got, case[2 + cells])}`)
+					end
+				end
+			end
+			assert.none(wrong, "values that don't show Java's elements")
 		end)
 	end,
 
