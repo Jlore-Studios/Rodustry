@@ -1,7 +1,8 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- BaseBuilderAI (src/core/ai/BaseBuilderAI.luau) against Java's: hundreds of ticks in three worlds, the way it finds from
--- the spawn to the enemy's core and every part it plans, with every other part built (pathbases.json).
+-- the spawn to the enemy's core and every part it plans, with every other part built, then
+-- the units its cores make (pathbases.json).
 
 local assert = require("../../assert")
 local baseparts = require("../../baseparts")
@@ -12,6 +13,7 @@ local Fx: any = require("../../../src/core/content/Fx")
 local GameState = require("../../../src/core/core/GameState")
 local Mathf = require("../../../src/core/arc/math/Mathf")
 local PathClock = require("../../../src/core/ai/PathClock")
+local Num = require("../../../src/core/java/Num")
 local Pathfinder = require("../../../src/core/ai/Pathfinder")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local SpawnGroup = require("../../../src/core/game/SpawnGroup")
@@ -42,6 +44,57 @@ end
 
 local function name(config: any): any
 	return if config == nil then "" else config.name
+end
+
+-- The units its cores make. A unit here is a stand-in, for UnitType.create isn't ported: it
+-- draws as many random numbers as Java's does.
+local function runUnits(w: any, ai: any, data: any)
+	Vars.state.rules.teams:get(team).aiCoreSpawn = true
+	local got: { any } = {}
+	local shown, made = 0, 0
+	local spawn = Fx.spawn
+	local type_ = if data:hasCore() then data:core().block.unitType else UnitTypes.alpha
+	local create = rawget(type_, "create")
+	type_.create = function(_self: any, unitTeam: any): any
+		assert.equal(unitTeam, team)
+		for _ = 1, w.draws do
+			Mathf.rand:nextLong()
+		end
+		return {
+			set = function(self: any, at: any)
+				self.x, self.y = at.x, at.y
+			end,
+			add = function(self: any)
+				made += 1
+				data:updateCount(type_, 1)
+				table.insert(got, { type_.name, Num.floatToIntBits(self.x), Num.floatToIntBits(self.y) })
+			end,
+		}
+	end
+	Fx.spawn = {
+		at = function(_self: any, unit: any)
+			assert.truthy(unit.x)
+			shown += 1
+		end,
+	}
+	Mathf.rand:setSeed(59 + (table.find(worlds, w) :: number))
+	for _ = 1, w.draws do
+		Mathf.rand:nextLong()
+	end
+	local ok, err = pcall(function()
+		while #got < #w.units do
+			Time.update()
+			ai:update()
+			data.plans:clear()
+			table.insert(got, data:countType(UnitTypes.alpha))
+		end
+	end)
+	type_.create, Fx.spawn = create, spawn
+	if not ok then
+		error(err, 0)
+	end
+	assert.equal(got, w.units, `{w.name}: the units made`)
+	assert.equal(shown, made)
 end
 
 local function run(w: any)
@@ -100,6 +153,8 @@ local function run(w: any)
 	end
 	assert.equal(found, #w.finds)
 	assert.equal(Mathf.rand:nextInt(), w.rand, `{w.name}: the random numbers drawn`)
+	Time.delta = 1
+	runUnits(w, ai, data)
 end
 
 -- Runs body with the registry loaded, leaving the clock as it was.
@@ -134,52 +189,6 @@ return pathworlds.tests({
 	["a way that isn't there is given up, and looked for again"] = function()
 		withBases(function()
 			run(worlds[3])
-		end)
-	end,
-
-	["its cores make their units, two for each core"] = function()
-		withBases(function()
-			local ai, data = load(worlds[3])
-			local type_ = data:core().block.unitType
-			local rules = Vars.state.rules.teams:get(team)
-			rules.aiCoreSpawn = true
-			local made, shown = {}, 0
-			local create, spawn = rawget(type_, "create"), Fx.spawn
-			type_.create = function(_self: any, unitTeam: any): any
-				return {
-					set = function(self: any, at: any)
-						self.at = at
-					end,
-					add = function(self: any)
-						table.insert(made, { unitTeam, self.at })
-						data:updateCount(type_, 1)
-					end,
-				}
-			end
-			Fx.spawn = {
-				at = function()
-					shown += 1
-				end,
-			}
-			local ok, err = pcall(function()
-				for tick = 1, 2000 do
-					Time.delta = 1
-					Time.update()
-					ai:update()
-					data.plans:clear()
-					-- Every 6 seconds, to two units.
-					if tick == 500 then
-						assert.equal(#made, 1)
-					end
-				end
-			end)
-			type_.create, Fx.spawn = create, spawn
-			if not ok then
-				error(err, 0)
-			end
-			assert.equal({ #made, shown }, { 2, 2 })
-			assert.equal(made[1][1], team)
-			assert.equal(made[1][2] == data:core(), true)
 		end)
 	end,
 })

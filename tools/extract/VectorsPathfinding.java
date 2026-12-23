@@ -1276,7 +1276,7 @@ public class VectorsPathfinding{
             parts.add("{\"name\":" + quote(names[i]) + ",\"w\":" + schem.width + ",\"h\":" + schem.height + ",\"same\":" + index.get(signature) + ",\"tiles\":" + tiles + "}");
         }
         bases.load();
-        StringJoiner blocks = new StringJoiner(",", "[", "]"), required = new StringJoiner(",\n", "[\n", "\n]"), ores = new StringJoiner(",", "[", "]"), floors = new StringJoiner(",", "[", "]");
+        StringJoiner blocks = new StringJoiner(",", "[", "]"), required = new StringJoiner(",\n", "[\n", "\n]"), ores = new StringJoiner(",", "[", "]"), floors = new StringJoiner(",", "[", "]"), again = new StringJoiner(",", "[", "]");
         for(Block b : palette) blocks.add(quote(b.name));
         for(Item item : content.items()){
             required.add("[" + quote(item.name) + "," + order(bases.forResource(item), index) + "]");
@@ -1284,8 +1284,11 @@ public class VectorsPathfinding{
             if(bases.oreFloors.containsKey(item)) floors.add("[" + quote(item.name) + "," + quote(bases.oreFloors.get(item).name) + "]");
         }
         for(Liquid liquid : content.liquids()) required.add("[" + quote(liquid.name) + "," + order(bases.forResource(liquid), index) + "]");
+        // Loading again finds the ores taken, so it takes them for floors.
+        bases.load();
+        for(Item item : content.items()) if(bases.oreFloors.containsKey(item)) again.add("[" + quote(item.name) + "," + quote(bases.oreFloors.get(item).name) + "]");
         return "{\"blocks\":" + blocks + ",\"files\":" + parts + ",\"cores\":" + order(bases.cores, index) + ",\"parts\":" + order(bases.parts, index)
-            + ",\"required\":" + required + ",\"ores\":" + ores + ",\"oreFloors\":" + floors + ",\"worlds\":" + builders() + "}\n";
+            + ",\"required\":" + required + ",\"ores\":" + ores + ",\"oreFloors\":" + floors + ",\"again\":" + again + ",\"worlds\":" + builders() + "}\n";
     }
 
     static String builders() throws Exception{
@@ -1295,7 +1298,7 @@ public class VectorsPathfinding{
             W w = n == 0 ? new W("base", 130, 110, "stone", "sand-floor", "deep-water").noise(31, 60, 25).ores(5, 260, ores).spawn(8, 100).build("core-shard", 12, 10, 1).build("core-foundation", 100, 70, 2)
                     .build("core-shard", 60, 90, 2)
                 // The wave team has no core, so it builds about its spawns.
-                : n == 1 ? new W("spawns", 190, 130, "stone", "sand-floor").noise(32, 60, 30).ores(6, 500, ores).spawn(5, 5).spawn(184, 6).build("core-shard", 95, 122, 1)
+                : n == 1 ? new W("spawns", 140, 100, "stone", "sand-floor").noise(32, 60, 30).ores(6, 330, ores).spawn(5, 5).spawn(134, 6).build("core-shard", 70, 92, 1)
                 // No way from the spawn to the player's core.
                 : new W("sealed", 60, 50, "stone").ores(7, 60, ores).spawn(6, 6).build("core-shard", 50, 8, 1).build("core-shard", 48, 42, 2);
             if(n == 2) for(int x = 0; x < w.w; x++) w.wall[x + 25 * w.w] = w.wall[x + 26 * w.w] = 1;
@@ -1342,8 +1345,32 @@ public class VectorsPathfinding{
                 }
             }
             Time.delta = 1f;
+            int rand = Mathf.rand.nextInt();
+            // The units its cores make: when, and where. Making one draws random numbers before its core is picked.
+            Block madeAt = data.hasCore() ? data.core().block : Blocks.coreShard;
+            Mathf.rand.setSeed(60 + n);
+            ((mindustry.world.blocks.storage.CoreBlock)madeAt).unitType.create(team);
+            Rand after = new Rand(60 + n);
+            int draws = 0;
+            while(after.getState(0) != Mathf.rand.getState(0) || after.getState(1) != Mathf.rand.getState(1)){
+                after.nextLong();
+                if(++draws > 1000) throw new IllegalStateException("too many draws");
+            }
+            StringJoiner units = new StringJoiner(",", "[", "]");
+            state.rules.teams.get(team).aiCoreSpawn = true;
+            for(int tick = 0; tick < new int[]{1460, 20, 740}[n]; tick++){
+                Time.update();
+                ai.update();
+                data.plans.clear();
+                Groups.unit.each(u -> u.team == team, u -> {
+                    units.add("[" + quote(u.type.name) + "," + bits(u.x) + "," + bits(u.y) + "]");
+                    // Counted, but out of the way.
+                    Groups.unit.remove(u);
+                });
+                units.add("" + data.countType(UnitTypes.alpha));
+            }
             state.set(GameState.State.menu);
-            out.add("{" + w.json() + ",\"tier\":" + state.rules.teams.get(team).buildAiTier + ",\"core\":" + core + ",\"ticks\":" + ticks + ",\"finds\":" + finds + ",\"rand\":" + Mathf.rand.nextInt() + "}");
+            out.add("{" + w.json() + ",\"tier\":" + state.rules.teams.get(team).buildAiTier + ",\"core\":" + core + ",\"ticks\":" + ticks + ",\"finds\":" + finds + ",\"rand\":" + rand + ",\"draws\":" + draws + ",\"units\":" + units + "}");
         }
         return out.toString();
     }

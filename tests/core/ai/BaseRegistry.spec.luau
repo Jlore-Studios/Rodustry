@@ -56,7 +56,7 @@ return pathworlds.tests({
 	["every part is where Java has it, twice over"] = function()
 		baseparts.use(function()
 			local registry = BaseRegistry.new()
-			for _ = 1, 2 do
+			for _, oreFloors in { vectors.oreFloors, vectors.again } do
 				registry:load()
 				check(registry.cores, vectors.cores, "the cores")
 				check(registry.parts, vectors.parts, "the parts that need nothing")
@@ -65,7 +65,7 @@ return pathworlds.tests({
 					check(registry:forResource(content), entry[2], `the parts for {entry[1]}`)
 				end
 				assert.equal(names(registry.ores), vectors.ores)
-				assert.equal(names(registry.oreFloors), vectors.oreFloors)
+				assert.equal(names(registry.oreFloors), oreFloors)
 			end
 		end)
 	end,
