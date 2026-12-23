@@ -285,6 +285,21 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.entities.pattern.ShootSummon"] = function()
 		return (require :: any)("../entities/pattern/ShootSummon")
 	end,
+	["mindustry.game.Objectives$OnPlanet"] = function()
+		return (require :: any)("../game/Objectives").OnPlanet
+	end,
+	["mindustry.game.Objectives$OnSector"] = function()
+		return (require :: any)("../game/Objectives").OnSector
+	end,
+	["mindustry.game.Objectives$Produce"] = function()
+		return (require :: any)("../game/Objectives").Produce
+	end,
+	["mindustry.game.Objectives$Research"] = function()
+		return (require :: any)("../game/Objectives").Research
+	end,
+	["mindustry.game.Objectives$SectorComplete"] = function()
+		return (require :: any)("../game/Objectives").SectorComplete
+	end,
 	["mindustry.game.SectorInfo"] = function()
 		return (require :: any)("../game/SectorInfo")
 	end,

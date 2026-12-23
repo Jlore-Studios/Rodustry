@@ -17,7 +17,8 @@
 --     references, and allObjectiveTypes, allMarkerTypes and markerNameToType hold classes: Type.new() makes one. A class
 --     has its Java name in simpleName. JsonIO's class tags are kept in classTags, a Seq of { tag, class }, for JsonIO to
 --     add to its Json.
---   - Call.completeObjective is its server half here, NetClient.completeObjective. The api lane's events tell clients.
+--   - Call.completeObjective runs NetClient.completeObjective here, as Java's does in a game with no connection. The
+--     net layer tells clients.
 --   - A LMarkerControl is told by its name, so this module doesn't require logic/.
 --   - Vars, the content holders, Core and the drawing modules are required on first use: Rules holds a MapObjectives,
 --     and Vars makes a Rules as it loads.
@@ -100,7 +101,7 @@ end
 local function mapLocales(): any
 	local locales = vars().state.mapLocales
 	if locales == nil then
-		return notPorted("MapLocales")
+		notPorted("MapLocales")
 	end
 	return locales
 end
@@ -119,7 +120,7 @@ local function extend(name: string, parent: Class): Class
 	return class
 end
 
--- ${count} for a number of the bundle's, as Java's Object... boxes an int.
+-- Core.bundle.format.
 local function format(key: string, ...: any): string
 	return core().bundle:format(key, ...)
 end
@@ -188,10 +189,9 @@ end
 -- Updates all objectives this executor contains.
 function MapObjectives.update(self: MapObjectives)
 	self:eachRunning(function(obj: MapObjective)
-		-- Upstream also needs !net.client(), since objectives can't be completed there: the core only runs on the
-		-- server.
-		if obj:update() then
-			-- NetClient.completeObjective, on the server.
+		-- objectives cannot get completed on the client, but they do try to update for timers and such
+		if obj:update() and not vars().net:client() then
+			-- Call.completeObjective, which is NetClient's.
 			local completed = self:get(self.all:indexOf(obj))
 			if completed ~= nil then
 				completed:done()
@@ -218,7 +218,7 @@ function MapObjectives.clear(self: MapObjectives)
 end
 
 -- Iterates over all qualified in-map objectives: eachRunning(cons), or eachRunning(pred, cons) with a filter.
-function MapObjectives.eachRunning(self: MapObjectives, a: (MapObjective) -> any, cons: ((MapObjective) -> ())?)
+function MapObjectives.eachRunning(self: MapObjectives, a: (MapObjective) -> ...any, cons: ((MapObjective) -> ())?)
 	if cons == nil then
 		self.all:each(qualified, a :: any)
 	else
@@ -907,8 +907,13 @@ end
 -- The lists' indices were booleans once.
 local function updateField(value: any)
 	local JsonValue = require("../arc/util/serialization/JsonValue")
-	if value ~= nil and value:type() ~= JsonValue.ValueType.longValue then
-		value:setLong(if value:asBoolean() then 1 else -1, nil)
+	if value ~= nil and value.valueType ~= JsonValue.ValueType.longValue then
+		-- The longs 1 and -1.
+		if value:asBoolean() then
+			value:setLong(0, 1)
+		else
+			value:setLong(0xffffffff, 0xffffffff)
+		end
 	end
 end
 
@@ -1061,7 +1066,7 @@ function ShapeTextMarker.draw(self: ObjectiveMarker, scaleFactor: number)
 	)
 end
 
--- What the two markers with a text do for the fields they share. Returns false if type is none of them.
+-- What the two markers with a text do for the fields they share.
 local function controlText(self: ObjectiveMarker, name: string, p1: number)
 	if name == "fontSize" then
 		self.fontSize = f32(p1)
@@ -1393,8 +1398,20 @@ function TextureHolder.new(): any
 	return setmetatable({ value = "white" :: any }, TextureHolder)
 end
 
+-- x instanceof a class: the class or one of its parents is x's metatable.
+local function isA(x: any, class: Class): boolean
+	local parent = if type(x) == "table" then getmetatable(x) else nil
+	while type(parent) == "table" do
+		if parent == class then
+			return true
+		end
+		parent = getmetatable(parent :: any)
+	end
+	return false
+end
+
 local function isContent(x: any): boolean
-	return (require :: any)("../ctype/UnlockableContent").instanceOf(x)
+	return isA(x, (require :: any)("../ctype/UnlockableContent"))
 end
 
 local function isBuilding(x: any): boolean
@@ -1426,15 +1443,11 @@ end
 
 -- Errors for a building with a picture of its own: a logic display or a canvas.
 local function checkPicture(texture: any)
-	if isBuilding(texture) and texture.block ~= nil then
-		local name = getmetatable(texture.block)
+	if isBuilding(texture) then
 		local LogicDisplay = (require :: any)("../world/blocks/logic/LogicDisplay")
 		local CanvasBlock = (require :: any)("../world/blocks/logic/CanvasBlock")
-		while name ~= nil do
-			if name == LogicDisplay or name == CanvasBlock then
-				notPorted("a logic display's or a canvas's texture")
-			end
-			name = getmetatable(name)
+		if LogicDisplay.instanceOf(texture.block) or CanvasBlock.instanceOf(texture.block) then
+			notPorted("a logic display's or a canvas's texture")
 		end
 	end
 end
@@ -1451,7 +1464,7 @@ local function lookupRegion(texture: any, out: any)
 			out:set(Core.atlas:find("error"))
 		end
 	elseif isContent(texture) then
-		out:set(texture.fullIcon)
+		out:set(texture.fullIcon or notPorted("UnlockableContent.fullIcon"))
 	else
 		checkPicture(texture)
 		out:set(Core.atlas:find("error"))

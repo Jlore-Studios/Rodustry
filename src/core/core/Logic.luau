@@ -122,7 +122,9 @@ function Logic.update(self: Logic)
 				notPorted("the campaign")
 			end
 
-			-- Not yet ported: state.rules.objectives.update(). There are no map objectives yet.
+			if not state:isEditor() then
+				state.rules.objectives:update()
+			end
 
 			if state.rules.waves and state.rules.waveTimer and not state.gameOver then
 				if not self:isWaitingWave() then

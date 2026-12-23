@@ -98,9 +98,6 @@ local function differences(
 	return wrong
 end
 
--- Rules' fields that aren't ported (its header lists them).
-local PENDING = { objectives = true }
-
 -- Runs fn in a game with the items and planets made, then puts the old state back.
 local function withContent(fn: () -> ())
 	local state, content = Vars.state, Vars.content
@@ -123,7 +120,7 @@ end
 return {
 	["every field of Rules starts at Java's default"] = function()
 		withContent(function()
-			assert.none(differences(vectors.rules, Rules.new(), nil, PENDING), "Rules' fields")
+			assert.none(differences(vectors.rules, Rules.new(), nil), "Rules' fields")
 			assert.equal(#vectors.rules, 118, "how many fields Java's has")
 		end)
 	end,
@@ -235,7 +232,7 @@ return {
 				local rules = Rules.new()
 				Vars.state.rules = rules
 				assert.truthy(rawequal(mode:apply(rules), rules), "apply returns the rules")
-				assert.none(differences(vectors.rules, rules, want.changed, PENDING), `{want.name}'s rules`)
+				assert.none(differences(vectors.rules, rules, want.changed), `{want.name}'s rules`)
 				assert.none(
 					differences(vectors.teamRule, rules.teams:get(rules.waveTeam), want.waveTeam),
 					`{want.name}'s wave team`
@@ -291,7 +288,7 @@ return {
 				if waveTeam.rtsMaxSquad == nil then
 					waveTeam.rtsMaxSquad = 50
 				end
-				assert.none(differences(vectors.rules, rules, changed, PENDING), `case {i}'s rules`)
+				assert.none(differences(vectors.rules, rules, changed), `case {i}'s rules`)
 				assert.none(
 					differences(vectors.teamRule, rules.teams:get(rules.waveTeam), waveTeam),
 					`case {i}'s wave team`
