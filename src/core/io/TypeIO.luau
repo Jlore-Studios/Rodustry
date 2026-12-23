@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/io/TypeIO.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but objectives, menus, sounds, AIs and entity lookups; see below.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but menus, sounds and units a client doesn't have; see below.
 
 -- Reads and writes each type that saves and packets hold. Entity I/O (data/upstream/entity-io.json) names these methods.
 --
@@ -20,9 +20,7 @@
 -- - x instanceof Unit, Player, Bullet or BlockUnitc is a look at its components (docs/ENTITY_COMPONENTS.md).
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Looking an entity up by its id (Groups), so reading a unit, a player or an entity; readUnitContainer.
---   - The unit controllers but a player (LogicAI, CommandAI, AssemblerAI, GroundAI).
---   - Objectives and markers, which need MapObjectives. Sounds (LICENSES.md).
+--   - readUnitContainer for a unit the client doesn't have (NetClient). Sounds (LICENSES.md).
 --   - UI builders' and menus' reading, TraceInfo, KickReason, AdminAction and LMarkerControl's; the ByteBuffer forms.
 local Class = require("../java/Class")
 local Color = require("../arc/graphics/Color")
@@ -39,6 +37,7 @@ local Queue = require("../arc/struct/Queue")
 local Seq = require("../arc/struct/Seq")
 local Team = require("../game/Team")
 local Vars = require("../Vars")
+local lazy = require("../java/lazy")
 local Vec2 = require("../arc/math/geom/Vec2")
 
 type ContentMapper = (type: any, id: number) -> any
@@ -142,9 +141,25 @@ local function readTyped(read: any): any
 end
 
 -- Groups.unit.getByID(id) and its kin.
-local function unitByID(_id: number): any
-	return notPorted("Groups.unit")
+local groups = lazy(function(): any
+	return (require :: any)("../gen/Groups")
+end)
+
+local function unitByID(id: number): any
+	return groups().unit:getByID(id)
 end
+
+-- The unit controllers, which load units.
+local controllers = lazy(function(): any
+	return {
+		AIController = (require :: any)("../entities/units/AIController"),
+		AssemblerAI = (require :: any)("../ai/types/AssemblerAI"),
+		CommandAI = (require :: any)("../ai/types/CommandAI"),
+		GroundAI = (require :: any)("../ai/types/GroundAI"),
+		LogicAI = (require :: any)("../ai/types/LogicAI"),
+		UnitCommand = (require :: any)("../ai/UnitCommand"),
+	}
+end)
 
 -- Represents a building that has not been resolved yet.
 local BuildingBox = {}
@@ -582,8 +597,39 @@ function TypeIO.writeUnitContainer(write: any, cont: any)
 	cont.unit:writeSync(write)
 end
 
-function TypeIO.readUnitContainer(_read: any): any
-	return notPorted("EntityMapping and NetClient")
+function TypeIO.readUnitContainer(read: any): any
+	local id = read:i()
+	local typeID = read:ub()
+
+	local entity = unitByID(id)
+	local add, created = false, false
+	if entity == nil then
+		local netClient = (Vars :: any).netClient
+		if netClient == nil then
+			return notPorted("NetClient")
+		end
+		entity = (require :: any)("../gen/EntityMapping").mapInt(typeID)()
+		entity.id = id
+		if not netClient:isEntityUsed(id) then
+			add = true
+		end
+		created = true
+	end
+
+	-- read the entity
+	entity:readSync(read)
+
+	if created then
+		-- snap initial starting position
+		entity:snapSync()
+	end
+
+	if add then
+		entity:add();
+		(Vars :: any).netClient:addRemovedEntity(entity.id)
+	end
+
+	return nil --no need to actually return anything
 end
 
 function TypeIO.writeUnit(write: any, unit: any)
@@ -640,16 +686,16 @@ function TypeIO.writePosEntity(write: any, entity: any)
 	write:i(if entity == nil then -1 else entity.id)
 end
 
-function TypeIO.readPosEntity(_read: any): any
-	return notPorted("Groups.sync")
+function TypeIO.readPosEntity(read: any): any
+	return groups().sync:getByID(read:i())
 end
 
 function TypeIO.writeEntity(write: any, entity: any)
 	write:i(if entity == nil then -1 else entity.id)
 end
 
-function TypeIO.readEntity(_read: any): any
-	return notPorted("Groups.sync")
+function TypeIO.readEntity(read: any): any
+	return groups().sync:getByID(read:i())
 end
 
 function TypeIO.writeBuilding(write: any, tile: any)
@@ -875,20 +921,174 @@ function TypeIO.writeController(write: any, control: any)
 	if is(control, "PlayerComp") then
 		write:b(0)
 		write:i(control.id)
-	else
-		notPorted("LogicAI, CommandAI and AssemblerAI")
+		return
 	end
+	local ais = controllers()
+	if ais.LogicAI.instanceOf(control) and control.controller ~= nil then
+		write:b(3)
+		write:i(control.controller:pos())
+	elseif ais.CommandAI.instanceOf(control) then
+		local target, targetPos = control.attackTarget, control.targetPos
+		write:b(9)
+		write:bool(target ~= nil)
+		write:bool(targetPos ~= nil)
+
+		if targetPos ~= nil then
+			write:f(targetPos.x)
+			write:f(targetPos.y)
+		end
+		if target ~= nil then
+			if building().instanceOf(target) then
+				write:b(1)
+				write:i(target:pos())
+			else
+				write:b(0)
+				write:i(target.id)
+			end
+		end
+		write:b(if control.commandField == nil then -1 else control.commandField.id)
+
+		write:b(control.commandQueueField.size)
+		for _, pos in control.commandQueueField do
+			if building().instanceOf(pos) then
+				write:b(0)
+				write:i(pos:pos())
+			elseif is(pos, "UnitComp") then
+				write:b(1)
+				write:i(pos.id)
+			elseif getmetatable(pos) == Vec2 then
+				write:b(2)
+				write:f(pos.x)
+				write:f(pos.y)
+			else
+				-- who put garbage in the command queue??
+				write:b(3)
+			end
+		end
+
+		local held = {}
+		for _, stance in Vars.content:unitStances() do
+			if control:hasStance(stance) then
+				table.insert(held, stance)
+			end
+		end
+		write:b(#held)
+		for _, stance in held do
+			TypeIO.writeStance(write, stance)
+		end
+	elseif ais.AssemblerAI.instanceOf(control) then --hate
+		write:b(5)
+	else
+		write:b(2)
+	end
+end
+
+-- Types 4 and 6 to 9: 4 is the old CommandAI with no commandIndex, 6 has the index as a single byte, 7 the command queue, 8
+-- adds a stance and 9 several.
+local function readCommandAI(read: any, prev: any, type: number): any
+	local ais = controllers()
+	local ai: any = if ais.CommandAI.instanceOf(prev) then prev else ais.CommandAI.new()
+
+	local hasAttack = read:bool()
+	local hasPos = read:bool()
+	if hasPos then
+		if ai.targetPos == nil then
+			ai.targetPos = Vec2.new()
+		end
+		local x = read:f()
+		ai.targetPos:set(x, read:f())
+	else
+		ai.targetPos = nil
+	end
+	ai:setupLastPos()
+	ai.readAttackTarget = -1
+
+	if hasAttack then
+		local entityType = read:b()
+		if entityType == 1 then
+			ai.attackTarget = Vars.world:build(read:i())
+		else
+			ai.readAttackTarget = read:i()
+			ai.attackTarget = unitByID(ai.readAttackTarget)
+		end
+	else
+		ai.attackTarget = nil
+	end
+
+	if type >= 6 then
+		local id = read:b()
+		ai.commandField = if id < 0 then nil else Vars.content:unitCommand(id)
+		if ai.commandField == nil then
+			ai.commandField = ais.UnitCommand.moveCommand
+		end
+	end
+
+	-- command queue only in type 7/8
+	if type >= 7 then
+		ai.commandQueueField:clear()
+		for _ = 1, read:ub() do
+			local commandType = read:b()
+			local entry: any = nil
+			if commandType == 0 then
+				entry = Vars.world:build(read:i())
+			elseif commandType == 1 then
+				entry = unitByID(read:i())
+			elseif commandType == 2 then
+				local x = read:f()
+				entry = Vec2.new(x, read:f())
+			end
+			-- otherwise disregard
+			if entry ~= nil then
+				ai.commandQueueField:add(entry)
+			end
+		end
+	end
+
+	if type == 8 then
+		ai:setStance(TypeIO.readStance(read))
+	elseif type == 9 then
+		for _ = 1, read:ub() do
+			ai:setStance(TypeIO.readStance(read))
+		end
+	end
+
+	return ai
 end
 
 function TypeIO.readController(read: any, prev: any): any
 	local type = read:b()
 	if type == 0 then --is player
-		return notPorted("Groups.player")
+		-- make sure player exists
+		local player = groups().player:getByID(read:i())
+		return if player == nil then prev else player
 	elseif type == 1 then --formation controller (ignored)
 		read:i()
 		return prev
 	end
-	return notPorted("LogicAI, CommandAI, AssemblerAI and GroundAI")
+	local ais = controllers()
+	if type == 3 then
+		local pos = read:i()
+		if ais.LogicAI.instanceOf(prev) then
+			prev.controller = Vars.world:build(pos)
+			return prev
+		end
+		-- create new AI for assignment
+		local out: any = ais.LogicAI.new()
+		-- instantly time out when updated.
+		out.controlTimer = ais.LogicAI.logicControlTimeout
+		out.controller = Vars.world:build(pos)
+		return out
+	elseif type == 4 or (type >= 6 and type <= 9) then
+		return readCommandAI(read, prev, type)
+	elseif type == 5 then
+		-- augh
+		return if ais.AssemblerAI.instanceOf(prev) then prev else ais.AssemblerAI.new()
+	end
+	-- there are two cases here:
+	-- 1: prev controller was not a player, carry on
+	-- 2: prev controller was a player, so replace this controller with *anything else*
+	-- ...since AI doesn't update clientside it doesn't matter
+	return if not ais.AIController.instanceOf(prev) or ais.LogicAI.instanceOf(prev) then ais.GroundAI.new() else prev
 end
 
 function TypeIO.writeKick(write: any, reason: any)
