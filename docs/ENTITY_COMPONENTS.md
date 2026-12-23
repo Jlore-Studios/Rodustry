@@ -159,10 +159,9 @@ if the block has them; otherwise they are nil.
   `sense(LAccess)` and `senseContent(content)`; `control` and `controlObject`; `setProp`, `setPropObject` and
   `setPropContent`. `relativeTo` takes a tile, a building or `x, y`, and `nearby` a rotation or `dx, dy`.
 
-**What is there today:** `Building`'s fields, `create`, `init`, `add`, `remove`, the save methods, `timer`, `delta`,
-`edelta`, `allowUpdate`, `getPowerProduction`, `getPayloads` and the power-graph methods. The other methods named here
-are fixed names whose bodies land in the world lane's next slice. Until then, calling one fails as a missing method, and
-`update()` runs none of the above.
+**What is there today:** all of `BuildingComp.java` but its drawing, UI, sounds, puddles, explosions and unit payloads.
+Each of those errors "not yet ported". `onDestroyed` is one of them: a building that dies in the port errors there, after
+it is marked dead, until `Damage.dynamicExplosion` is ported.
 
 ## Headers and the tracker
 

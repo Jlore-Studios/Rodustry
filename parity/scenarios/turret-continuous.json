@@ -1,0 +1,25 @@
+{
+  "about": "A lustre whose beam grows with its warmup and stays on the target, until its nitrogen goes.",
+  "pending": "the world's tiles and buildings (world), turrets (defense), damage and bullets (bullets), units (units, ai), power (power), liquids (liquids)",
+  "map": {"width": 48, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "lustre", "x": 8, "y": 10},
+    {"block": "power-source", "x": 8, "y": 13},
+    {"block": "liquid-source", "x": 8, "y": 8, "config": {"liquid": "nitrogen"}}
+  ],
+  "units": [
+    {"type": "fortress", "x": 30, "y": 10, "team": "crux", "rotation": 180, "health": 9000}
+  ],
+  "actions": [
+    {"tick": 200, "do": "remove", "x": 8, "y": 8},
+    {"tick": 60, "do": "unit", "unit": 0, "moveTo": [28, 20]}
+  ],
+  "ticks": 360,
+  "sample": 25,
+  "metrics": ["builds", "unitList", "bulletList", "rand"],
+  "probe": {
+    "lustre": ["totalAmmo", "rotation", "reloadCounter", "heat", "curRecoil", "shootWarmup", "totalShots", "barrelCounter", "target", "lastLength", "bullets.size"],
+    "bullet": ["lifetime", "time", "rotation()"]
+  }
+}

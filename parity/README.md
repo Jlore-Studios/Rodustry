@@ -14,48 +14,117 @@ parity/
 ## Running
 
 ```sh
-lune run tests/run Parity          # the port against the committed Java digests (CI: test)
-lune run tools/parity check        # the same, scenario by scenario, with each difference listed
-lune run tools/parity luau <name>  # the port's digest of one scenario
-sh tools/parity/run.sh             # regenerate expected/ in real Mindustry, then check (CI: parity)
+lune run tests/run Parity             # every scenario against the committed Java digests (CI: test)
+lune run tools/parity check [name]    # the same, scenario by scenario, with each difference listed ("turret-*" works)
+lune run tools/parity settle          # check, and take "pending" off each scenario that agrees now
+lune run tools/parity coverage        # the block classes and AI types with a scenario, and those without
+lune run tools/parity luau <name>     # the port's digest of one scenario
+sh tools/parity/run.sh [name ...]     # write expected/ in real Mindustry, for all or for some, then check (CI: parity)
 ```
 
-`run.sh` needs `upstream/` (`sh tools/fetch-upstream.sh`) and JDK 21. CI's `parity` job runs it and fails if
-`expected/` changed, so a committed digest can't go stale.
+`run.sh` needs `upstream/` (`sh tools/fetch-upstream.sh`) and JDK 21. CI's `parity` job runs it whole and fails if
+`expected/` changed, so a committed digest can't go stale. Never edit a digest, or a scenario to fit the port.
+
+**When a scenario fails**, the first sample that differs says where to look. If only `rand` differs, the two sides drew
+different random numbers: `RODUSTRY_TRACE=1 sh tools/parity/run.sh <name>` writes `build/parity/<name>.rand.txt`, every
+number Java drew from `Mathf.rand`, tick by tick, with the code that drew it.
+
+## Pending scenarios
+
+A scenario whose part of the port isn't there yet has a line `"pending": "<what it waits for> (<lane>)"`. It must still
+fail: one that agrees with Java is an error until the line is gone. So when your slice makes one pass, run
+`lune run tools/parity settle` and commit what it changes. Taking the line off is how a lane shows its slice works.
+Never add one to a scenario that passes on `main`.
 
 ## A scenario
 
 ```json
 {
   "about": "What it shows, in a sentence or two.",
-  "map": {"width": 32, "height": 32, "floor": "stone"},
-  "rules": {"waves": true, "waveSpacing": 120, "canGameOver": false},
-  "ticks": 600,
-  "sample": 30,
-  "metrics": ["wave", "wavetime", "updateId"],
-  "tolerances": {"wavetime": {"abs": 0.01}}
+  "pending": "the world's tiles and buildings (world), then conveyors (distribution)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"waves": false, "canGameOver": false},
+  "blocks": [
+    {"block": "item-source", "x": 5, "y": 5, "config": {"item": "copper"}},
+    {"block": "conveyor", "x": 6, "x2": 14, "y": 5, "rotation": 0}
+  ],
+  "ticks": 300,
+  "sample": 60,
+  "metrics": ["builds", "rand"],
+  "probe": {"conveyor": ["ids", "ys", "len"]}
 }
 ```
 
-- `map`: a generated map, every tile the named floor. Later milestones add blocks, units and the built-in maps.
-- `rules`: fields of `Rules`, booleans and numbers. Unset fields keep upstream's defaults.
-- `ticks`: how many updates to run. Each update is one `logic.update()` with `Time.delta` fixed at 1, starting from
-  game time 0.
-- `sample`: a digest every this many ticks, plus one at tick 0, right after `logic.play()`.
-- `metrics`: what each digest holds. `wave`, `wavetime`, `enemies`, `updateId`, `gameOver` and `time` (game time).
-  The Java side also has `units`, `buildings` and `bullets`, which the port gains with its entity groups.
-- `tolerances` (optional): per-metric overrides of `tolerances.json`.
+Positions are tiles, from 0. A team is `sharded` unless `team` names another.
+
+- `map`: every tile gets the named `floor`. `tiles` changes some: `{"x", "y", "floor", "overlay", "block"}`, for ores, a
+  spawn, walls, vents.
+- `x2` and `y2`, on a tile, a block or a `place` action, fill the rectangle from `x`,`y`, a block's size apart.
+- `rules`: fields of `Rules`. `teams` holds team rules by team, `spawns` a list of `SpawnGroup` fields with the unit's
+  `type`, and `loadout` items by name.
+- `blocks`: placed while the map loads. Then, once every one is there, each gets its `config`, `items`, `liquids`, `ammo`
+  (items by name, handed over one by one), `power` (its status, 0 to 1), `health`, and `set`, fields of the building.
+- `cores`: `{"team", "items"}`, what a team's core holds after `logic.play()`, in place of the loadout.
+- `units`: `{"type", "x", "y", "rotation"}`, and what each is given or told: `items`, `health`, `shield`, `status` (an
+  effect and its duration), `payload`, `plans` (build plans, with `"breaking": true` to take down), `mine`, `ai` (a class
+  in `ai/types`), `command`, `stance`, `moveTo`, `attack`, `set`.
+- `actions`: `{"tick", "do", ...}`, each before its tick's update. `place`, `remove`, `tile`
+  (as in `tiles`), `config`, `build` (contents
+  and fields, as in `blocks`), `damage`, `kill`, `rotate`, `spawn`, `unit` (orders, as in `units`), `damageUnit`,
+  `killUnit`, `rules`, `runWave`, `bullet`, `areaDamage`, `lightning`, `explosion`, `fire`, `puddle`, `weather`. `unit` is
+  the place in the scenario's own units, from 0.
+- A config or a field's value is a plain JSON one, or says what it is: `{"item": "copper"}`, and so `liquid`, `block`,
+  `unit`, `command`, `team`, `planet`; `{"point": [2, 0]}`, `{"points": [[2, 0]]}`, `{"pos": [5, 5]}` (packed),
+  `{"ints": [1]}`, `{"bytes": [-1]}`, `{"float": 1}`, `{"build": [5, 5]}`, and `{"code": "end"}`, a processor's code as its
+  config takes it (link it with a `pos` for each block).
+- A unit whose team has no core goes over its cap and dies on the first tick: give its team a core.
+- `ticks`: how many updates to run. `sample`: a digest every this many, and one at tick 0, after `logic.play()`.
+- `metrics`: what each digest holds.
+  - Numbers: `wave`, `wavetime`, `enemies`, `updateId`, `gameOver`, `time`, `units`, `buildings`, `bullets`.
+  - `rand`: the state of `Mathf.rand`. It agrees only when both sides drew the same numbers in the same order, so it
+    finds a slip long before anything else shows it. Give it to every scenario.
+  - `cores`: each team's core items.
+  - `builds`: every building, by position: team, rotation, health, efficiency, items, liquids, power status.
+  - `unitList` and `bulletList`: each unit's and each bullet's place and state, in their group's order. A unit's `ai` is
+    the class that drives it, and the one its command gave it: `CommandAI/MinerAI`.
+  - `fires`, `puddles`, `weather`, and `blocks` (every tile with a block but no building).
+- `probe`: what the records add, by block name, unit type name, or `bullet`, `fire`, `puddle`. Each is a path of
+  upstream's fields, private ones too, and of methods without parameters: `progress`, `warmup()`,
+  `power.graph.getSatisfaction()`.
+- `seed` (optional, 1): `Mathf.rand`'s.
+- `tolerances` (optional): overrides of `tolerances.json`.
+
+## What a run holds still
+
+Mindustry isn't deterministic as it stands. Both sides run a scenario this way, and so does the API's `World`
+(`src/api/Host.luau`):
+
+- Each frame is upstream's dedicated server's: posted tasks, `Time.updateGlobal()`, `asyncCore.begin()`,
+  `logic.update()`, `asyncCore.end()`. The delta is 1 tick.
+- The clock moves a sixtieth of a second a frame and stands still within one. The port's is `Time.millis()`.
+- Upstream's threads run between frames, to completion: the pathfinder's loop once a frame, the control pathfinder's
+  every second frame, the fog's when it has work. In the port the pathfinders do this themselves at the end of the
+  game's update (`PathClock`), and `Host.frame` calls `FogControl.run()`, one turn of the fog's threads.
+- A scenario starts at game time 0, with `Mathf.rand` and `GlobalVars.rand` seeded, `Lightning.lastSeed` and entity ids
+  from 0, and the entity pools empty.
+- `Building.updateProximity` and `Tile.changeBuild` collect the buildings around in a set that Java iterates by identity
+  hash, so in upstream the order of a building's `proximity` is arbitrary, and with it who gets its items first. Here
+  they are in the order they were added, that of `Edges.getEdges`. The port must do the same: an `OrderedSet` there.
+
+`sh tools/parity/steady.sh` runs the scenarios again in reverse order and with other identity hashes. The digests must not
+change. Run it after adding scenarios.
 
 ## Tolerances
 
-A metric passes when `|luau - java| <= abs + rel * |java|`. A metric that `tolerances.json` doesn't list must match
-exactly, so counts match exactly unless a scenario says otherwise. Java's floats are 32-bit and Luau's numbers are
-doubles. The port rounds to 32 bits where upstream's float arithmetic shows (`src/core/java/Num.luau`), and the
-tolerances absorb the rest.
+A number passes when `|luau - java| <= abs + rel * |java|`. `tolerances.json` names metrics and paths under them:
+`builds` covers every number in a building's record but `builds.items`, which has its own. One nothing names must match
+exactly. Java's floats are 32-bit and Luau's numbers are doubles. The port rounds to 32 bits where upstream's float
+arithmetic shows (`src/core/java/Num.luau`), and the tolerances absorb the rest.
 
 ## Adding one
 
-1. Write `scenarios/<name>.json`.
-2. `sh tools/parity/run.sh` writes `expected/<name>.json` from Java and checks the port against it.
-3. If the port can't run it yet, `lib.run` names what's missing (a metric, a rule, a map feature) instead of
-   passing. Port that first, or leave the scenario for the milestone that does.
+1. Write `scenarios/<name>.json`. Name it for its family: `turret-duo`, `conveyor-junction`, `ai-miner`.
+2. `sh tools/parity/run.sh <name>` writes `expected/<name>.json` from Java and checks the port against it. Read the
+   digest: a scenario where nothing happens proves nothing. With `waves` off, no team is an AI team, so a unit gets
+   `CommandAI` and stands still unless its `ai` says otherwise.
+3. If the port can't run it yet, say what it waits for in `pending`.

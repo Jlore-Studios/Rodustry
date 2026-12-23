@@ -50,13 +50,18 @@ local PowerDiode = require("../../../../../src/core/world/blocks/power/PowerDiod
 local PowerDistributor = require("../../../../../src/core/world/blocks/power/PowerDistributor")
 local PowerGenerator = require("../../../../../src/core/world/blocks/power/PowerGenerator")
 local PowerNode = require("../../../../../src/core/world/blocks/power/PowerNode")
+local Point2 = require("../../../../../src/core/arc/math/geom/Point2")
+local PowerModule = require("../../../../../src/core/world/modules/PowerModule")
 local SolarGenerator = require("../../../../../src/core/world/blocks/power/SolarGenerator")
 local Stat = require("../../../../../src/core/world/meta/Stat")
 local Stats = require("../../../../../src/core/world/meta/Stats")
 local TargetPriority = require("../../../../../src/core/entities/TargetPriority")
+local Team = require("../../../../../src/core/game/Team")
 local ThermalGenerator = require("../../../../../src/core/world/blocks/power/ThermalGenerator")
+local Tile = require("../../../../../src/core/world/Tile")
 local VariableReactor = require("../../../../../src/core/world/blocks/power/VariableReactor")
 local Vars = require("../../../../../src/core/Vars")
+local World = require("../../../../../src/core/core/World")
 local fs = require("@lune/fs")
 local json = require("../../../../../tools/json")
 local lib = require("../../../../../tools/content/lib")
@@ -239,9 +244,18 @@ return {
 		gen.powerProduction = 9
 		gen.displayEfficiencyScale = 4
 		assert.equal(gen:getDisplayedPowerProduction(), f32(2.25))
-		assert.errors(function()
-			gen:canPlaceOn({}, nil, 0)
-		end, "not yet ported (World)")
+		local function ground(floor: string): any
+			local tile: any = Tile.new(0, 0)
+			tile.floorField = content:block(floor)
+			return tile
+		end
+		-- only where the ground gives more than minEfficiency
+		assert.equal(gen:canPlaceOn(ground("stone"), nil, 0), false)
+		assert.equal(gen:canPlaceOn(ground("hotrock"), nil, 0), true)
+		gen.minEfficiency = content:block("hotrock").attributes:get(Attribute.heat)
+		assert.equal(gen:canPlaceOn(ground("hotrock"), nil, 0), false)
+		assert.equal(gen:canPlaceOn(ground("magmarock"), nil, 0), true)
+		gen.minEfficiency = 0
 
 		gen.outputLiquid = LiquidStack.new(content:liquid("water"), f32(0.1))
 		gen.size = 2
@@ -446,17 +460,11 @@ return {
 		assert.equal(node.configurations.size, 2)
 		assert.truthy(node.configurations:containsKey(Block.INTEGER))
 		assert.truthy(node.configurations:containsKey(Block.POINT2_ARRAY))
-		assert.errors(function()
-			node.configurations:get(Block.INTEGER)({}, 0)
-		end, "not yet ported (buildings)")
 		assert.equal(PowerNode.returnInt, 0)
 		assert.equal(PowerNode.maxRange, 0)
 		assert.truthy(PowerNode.graphs ~= nil)
 		-- size 1: twice the laser range in world units, plus the block
 		assert.equal(node:planConfigClipSize(), 104)
-		assert.errors(function()
-			node:linkValid({}, {})
-		end, "not yet ported (World)")
 		node:setStats()
 		assert.equal(node.stats.useCategories, true, "setStats runs")
 
@@ -468,6 +476,81 @@ return {
 		assert.errors(function()
 			node.barMap:get("power")({})
 		end, "not yet ported (UI)")
+	end,
+
+	["PowerNode's configs link and unlink buildings in range, and merge and split their graphs"] = function()
+		build()
+		Vars.world = World.new()
+		Vars.world:resize(20, 20)
+		Vars.world.tiles:fill()
+		local node = PowerNode.new("nodish")
+		node:init()
+		local other = PowerNode.new("nodish2")
+		other.laserRange = 9
+		other.maxNodes = 1
+		other:init()
+
+		local function place(block: any, x: number, y: number, team: any): any
+			local tile = Vars.world:tile(x, y)
+			local made: any = block:newBuilding()
+			made.block = block
+			made.tile = tile
+			made.team = team
+			made.x, made.y = x * Vars.tilesize, y * Vars.tilesize
+			made.power = PowerModule.new()
+			made.power.graph:add(made)
+			tile.blockField = block
+			tile.build = made
+			return made
+		end
+
+		local a = place(node, 2, 2, Team.sharded)
+		local b = place(node, 8, 2, Team.sharded)
+		local far = place(node, 2, 11, Team.sharded)
+		local wide = place(other, 11, 2, Team.sharded)
+		local enemy = place(node, 3, 3, Team.crux)
+
+		assert.equal(node:linkValid(a, a), false, "itself")
+		assert.equal(node:linkValid(a, nil), false, "nothing")
+		assert.equal(node:linkValid(a, enemy), false, "another team")
+		assert.equal(node:linkValid(a, b), true)
+		assert.equal(node:linkValid(a, far), false, "9 tiles off, past a range of 6")
+		assert.equal(node:linkValid(a, wide), true, "in the other node's range, if not in this one's")
+		node.sameBlockConnection = true
+		assert.equal(node:linkValid(a, wide), false, "another block")
+		node.sameBlockConnection = false
+
+		local link = node.configurations:get(Block.INTEGER)
+		link(a, wide:pos())
+		assert.truthy(a:linked(wide) and wide:linked(a), "both ends hold the link")
+		assert.truthy(rawequal(a.power.graph, wide.power.graph))
+		assert.equal(node:linkValid(b, wide), false, "it is full")
+		assert.equal(node:linkValid(b, wide, false), true, "unless fullness is not asked about")
+		assert.equal(node:linkValid(a, wide), true, "a full node's own link stays valid")
+		link(b, wide:pos())
+		assert.equal(b.power.links.size, 0)
+		link(a, far:pos())
+		assert.equal(a.power.links.size, 1, "out of range")
+
+		local config = a:config()
+		assert.equal(#config, 1)
+		assert.equal(config[1].x, 9)
+		assert.equal(config[1].y, 0)
+
+		link(a, wide:pos())
+		assert.equal(a.power.links.size, 0, "the same config unlinks")
+		assert.equal(wide.power.links.size, 0)
+		assert.equal(rawequal(a.power.graph, wide.power.graph), false)
+		assert.equal(a.power.graph.all.size, 1)
+		assert.equal(wide.power.graph.all.size, 1)
+
+		-- a point list replaces what was linked
+		link(a, wide:pos())
+		node.configurations:get(Block.POINT2_ARRAY)(a, { Point2.new(6, 0) })
+		assert.equal(a.power.links.size, 1)
+		assert.truthy(a:linked(b) and b:linked(a))
+		assert.equal(wide.power.links.size, 0)
+		assert.truthy(rawequal(a.power.graph, b.power.graph))
 	end,
 
 	["LongPowerNode glows and draws no range"] = function()
@@ -654,6 +737,8 @@ return {
 			rawequal(combustion.filterItem.itemDurationMultipliers, combustion.itemDurationMultipliers),
 			"and shares the block's multipliers"
 		)
+		assert.equal(combustion.itemDurationMultipliers:get(content:item("pyratite"), 1), 3, "the dump's multipliers")
+		assert.equal(combustion.itemDurationMultipliers:get(content:item("coal"), 1), 1)
 		local impact = content:block("impact-reactor") :: any
 		assert.equal(impact.stats.timePeriod, impact.itemDuration, "setBars ran in its init")
 		local battery = content:block("battery") :: any

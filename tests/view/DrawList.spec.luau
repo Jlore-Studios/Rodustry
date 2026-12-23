@@ -1,0 +1,222 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- The draw list (src/view/DrawList) against upstream's SpriteBatch: scripts of draws on random layers, with runnables
+-- among them, come out as the vertices upstream's sorting sent to its mesh (drawlist.json, from
+-- tools/extract/VectorsView.java).
+local assert = require("../assert")
+local Blending = require("../../src/core/arc/graphics/Blending")
+local Color = require("../../src/core/arc/graphics/Color")
+local Core = require("../../src/core/arc/Core")
+local Draw = require("../../src/core/arc/graphics/g2d/Draw")
+local DrawList = require("../../src/view/DrawList")
+local drawn = require("../drawn")
+local Fill = require("../../src/core/arc/graphics/g2d/Fill")
+local json = require("../../tools/json")
+local Lines = require("../../src/core/arc/graphics/g2d/Lines")
+local Num = require("../../src/core/java/Num")
+local TextureRegion = require("../../src/core/arc/graphics/g2d/TextureRegion")
+
+local f32 = Num.f32
+
+local vectors = json.decode(require("@lune/fs").readFile("data/upstream/vectors/drawlist.json"))
+
+local function color(v: { number }): Color.Color
+	return Color.new():set(f32(v[1]), f32(v[2]), f32(v[3]), f32(v[4]))
+end
+
+local function run(script: { any })
+	for _, step in script do
+		local kind, a, b, c, d, e, f = table.unpack(step)
+		if kind == "z" then
+			Draw.z(a)
+		elseif kind == "color" then
+			Draw.color(color(a))
+		elseif kind == "mixcol" then
+			Draw.mixcol(color(a), f32(a[4]))
+		elseif kind == "blend" then
+			Draw.blend(drawn.blendings[a])
+		elseif kind == "rect" then
+			Draw.rect(Core.atlas:find(a), b, c, d, e, f)
+		elseif kind == "line" then
+			Lines.line(a, b, c, d)
+		elseif kind == "flush" then
+			Draw.flush()
+		else
+			assert.equal(kind, "draw")
+			Draw.draw(a, function()
+				run(b)
+			end)
+		end
+	end
+end
+
+local function bits(packed: number): number
+	return bit32.band(Num.floatToRawIntBits(packed), 0xffffffff)
+end
+
+-- The list's commands as vertices, sprites too.
+local function vertices(list: any): { { any } }
+	local out = {}
+	for i = 0, list.count - 1 do
+		local texture = list:source(i)
+		local command: { any } = { "q", texture.name, 0, drawn.blendName(list:blend(i)), list:mixColor(i) }
+		for n = 0, 3 do
+			for _, value in { list:corner(i, n) } do
+				table.insert(command, value)
+			end
+		end
+		out[i + 1] = command
+	end
+	return out
+end
+
+return {
+	["a sprite keeps the part of the texture it was drawn with"] = function()
+		local list = drawn.setup()
+		Draw.reset()
+		local wide = Core.atlas:find("wide")
+		local scratch = TextureRegion.new(wide)
+		list:begin()
+		Draw.sort(true)
+		scratch:set(0.25, 0, 0.5, 1)
+		Draw.rect(scratch, 0, 0, 8, 8)
+		-- Upstream cuts its scratch regions again for the next draw.
+		scratch:set(Core.atlas:find("plain"))
+		scratch:set(0, 0.5, 1, 0.75)
+		Draw.rect(scratch, 0, 0, 8, 8)
+		Draw.sort(false)
+		list:finish()
+		assert.equal(list:source(0).name, "wide")
+		assert.equal({ list:uv(0) }, { 0.25, 0, 0.5, 1 })
+		local _, _, _, u, v = list:corner(0, 2)
+		assert.equal({ u, v }, { 0.5, 0 })
+		assert.equal(list:source(1).name, "plain")
+		assert.equal({ list:uv(1) }, { 0, 0.5, 1, 0.75 })
+	end,
+
+	["draws sort by layer as upstream's SpriteBatch sorts them"] = function()
+		local list = drawn.setup()
+		local failures = {}
+		local sprites = 0
+		for i, case in vectors do
+			list:begin()
+			Draw.z(0)
+			Draw.reset()
+			Draw.blend()
+			Draw.sort(case.sort)
+			run(case.script)
+			Draw.flush()
+			Draw.sort(false)
+			local got = vertices(list)
+			for k = 1, math.max(#got, #case.drawn) do
+				local mine, java = got[k], case.drawn[k]
+				if mine == nil or java == nil then
+					table.insert(failures, `script {i}: {#got} draws, Java {#case.drawn}`)
+					break
+				end
+				sprites += 1
+				for n, value in java do
+					local place = n >= 6 and (n - 6) % 5 ~= 2
+					if if place then not drawn.near(mine[n], value) else mine[n] ~= value then
+						table.insert(failures, `script {i}, draw {k}, entry {n}: {mine[n]}, Java {value}`)
+						break
+					end
+				end
+			end
+			assert.equal(
+				{ bits(Draw.getColorPacked()), bits(Draw.getMixColorPacked()), drawn.blendName(Draw.getBlend()) } :: any,
+				case.after,
+				`the state script {i} left`
+			)
+		end
+		assert.none(failures, "differ from Java")
+		assert.truthy(sprites > 200, "the scripts draw")
+	end,
+
+	["a sprite reads back as its center, size and turn"] = function()
+		local list = drawn.setup()
+		Draw.reset()
+		Draw.z(30)
+		Draw.color(1, 0.5, 0, 0.5)
+		Draw.blend(Blending.additive)
+		Draw.rect("wide", 10, 20, 90)
+		-- Around its left end, a quarter turn: the center goes from the right of (10, 20) to above it.
+		Draw.rect(Core.atlas:find("wide"), 10, 20, 64, 16, 0, 8, 90)
+		assert.equal(list.count, 2)
+		assert.equal(list:kind(0), DrawList.SPRITE)
+		assert.equal(list:source(0).name, "wide")
+		assert.equal({ list:uv(0) }, { 0, 0, 1, 1 })
+		assert.equal(list:layer(0), 30)
+		assert.truthy(list:blend(0) == Blending.additive)
+		assert.equal({ list:rect(0) }, { 10, 20, 64, 16, 90 })
+		local x, y, _, _, rotation = list:rect(1)
+		assert.near(x, 10 - 32, 1e-4)
+		assert.near(y, 20 + 32, 1e-4)
+		assert.equal(rotation, 90)
+		local r, g, b, a = DrawList.components(list:color(0))
+		assert.equal({ r, g, b }, { 255, 127, 0 })
+		assert.near(a, 127, 1)
+		assert.equal({ DrawList.components(list:mixColor(0)) }, { 0, 0, 0, 0 })
+		assert.equal({ DrawList.components(bits(Color.whiteFloatBits)) }, { 255, 255, 255, 255 })
+	end,
+
+	["rect gives the middle of the corners, whatever the origin"] = function()
+		local list = drawn.setup()
+		Draw.reset()
+		for i, rotation in { 0, 37, -210, 90 } do
+			Draw.rect(Core.atlas:find("plain"), 5, -8, 30, 12, i * 3, 7 - i, rotation)
+			local x, y, width, height = list:rect(i - 1)
+			local x1, y1 = list:corner(i - 1, 0)
+			local x2, y2 = list:corner(i - 1, 2)
+			assert.near(x, (x1 + x2) / 2, 1e-4)
+			assert.near(y, (y1 + y2) / 2, 1e-4)
+			assert.equal({ width, height }, { 30, 12 })
+		end
+	end,
+
+	["shaders can't change while draws are sorted, except in a runnable"] = function()
+		local list = drawn.setup()
+		Draw.reset()
+		Draw.sort(true)
+		assert.errors(function()
+			Draw.shader({})
+		end, "Shaders cannot be set while sorting is enabled")
+		local shader = { name = "s" }
+		Draw.draw(1, function()
+			Draw.shader(shader)
+			Fill.rect(0, 0, 1, 1)
+			Draw.shader()
+		end)
+		Draw.z(0)
+		Fill.rect(0, 0, 1, 1)
+		Draw.z(2)
+		Fill.rect(0, 0, 1, 1)
+		Draw.sort(false)
+		assert.equal({ list:shader(0) or 0, list:shader(1), list:shader(2) or 0 }, { 0, shader, 0 } :: { any })
+	end,
+
+	["a list starts empty each frame, grows, and holds a renderer's steps in order"] = function()
+		local list = drawn.setup()
+		Draw.reset()
+		for frame = 1, 2 do
+			list:begin()
+			assert.equal(list.count, 0)
+			for i = 1, 1000 do
+				Fill.rect(i, frame, 1, 1)
+			end
+			list:call({ name = "bloom" })
+			list:finish()
+			assert.equal(list.count, 1001)
+			assert.equal({ list:rect(999) }, { 1000, frame, 1, 1, 0 })
+			assert.equal(list:kind(1000), DrawList.CALL)
+			assert.equal(list:source(1000), { name = "bloom" })
+		end
+		-- A frame left unfinished leaves nothing behind.
+		Draw.sort(true)
+		Fill.rect(0, 0, 1, 1)
+		list:begin()
+		list:finish()
+		Draw.sort(false)
+		assert.equal(list.count, 0)
+	end,
+}
