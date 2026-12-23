@@ -1,26 +1,26 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/planet/AsteroidGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but the rules at the end.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: its own rand and seed are named apart from its superclasses'.
 
 -- A field of asteroids in empty space, for the planets that are asteroids.
 --
 -- The translation: Java's class declares a rand and a seed of its own, which hide the ones its superclasses use. A Luau
 -- object has one of each name, so this class's are asteroidRand and asteroidSeed. What the superclasses' passes draw
 -- (decoration) comes from their rand still, as in Java.
---
--- Partial (port/status.json): generate_ errors "not yet ported" after the core, where the rules' background needs
--- PlanetParams (graphics/g3d).
 local BlankPlanetGenerator = require("../generators/BlankPlanetGenerator")
 local Blocks = require("../../content/Blocks")
 local Geometry = require("../../arc/math/geom/Geometry")
 local Loadouts = require("../../content/Loadouts")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
+local PlanetParams = require("../../graphics/g3d/PlanetParams")
 local Rand = require("../../arc/math/Rand")
 local Ridged = require("../../arc/util/noise/Ridged")
 local Schematics: any = require("../../game/Schematics")
 local Simplex = require("../../arc/util/noise/Simplex")
 local Vars = require("../../Vars")
+local Vec3 = require("../../arc/math/geom/Vec3")
+local Waves: any = require("../../game/Waves")
 
 local f32, toInt = Num.f32, Num.toInt
 
@@ -28,10 +28,6 @@ local AsteroidGenerator = setmetatable({}, BlankPlanetGenerator)
 AsteroidGenerator.__index = AsteroidGenerator
 
 export type AsteroidGenerator = any
-
-local function notPorted(what: string)
-	error(`AsteroidGenerator: not yet ported ({what})`, 2)
-end
 
 function AsteroidGenerator.construct(self: any)
 	BlankPlanetGenerator.construct(self)
@@ -205,7 +201,21 @@ function AsteroidGenerator.generate_(self: any)
 
 	Schematics.placeLaunchLoadout(sx, sy)
 
-	notPorted("PlanetParams")
+	local rules: any = Vars.state.rules
+	local params = PlanetParams.new()
+	params.planet = self.sector.planet
+	params.zoom = 1
+	params.camPos = Vec3.new(1.2388899, 1.6047299, 2.4758825)
+	rules.planetBackground = params
+
+	rules.dragMultiplier = f32(0.7) -- yes, space actually has 0 drag but true 0% drag is very annoying
+	rules.borderDarkness = false
+	rules.waves = true
+
+	-- TODO maybe make this off by default everywhere
+	rules.hideSpawns = false
+	-- TODO better wavegen, do it by hand even
+	rules.spawns = Waves.generate(0.5, rand, false, true, false)
 end
 
 function AsteroidGenerator.getSectorSize(_self: any, _sector: any): number
