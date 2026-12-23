@@ -11,6 +11,7 @@ local GameState = require("../src/core/core/GameState")
 local Tile = require("../src/core/world/Tile")
 local Tiles = require("../src/core/world/Tiles")
 local Vars = require("../src/core/Vars")
+local globals = require("./globals")
 local latest = require("./latest")
 
 local maptiles = {}
@@ -29,14 +30,17 @@ function maptiles.withContent()
 	Vars.state = GameState.new()
 end
 
--- The spec's tests, each putting back the world and the state it found: other specs count on the ones they made, or none.
+-- The spec's tests, each putting back the world and the state it found, and taking away the listeners it added (a World
+-- adds three): other specs count on the ones they made, or none. The content stays, since building it is slow.
 function maptiles.spec(tests: { [string]: () -> () }): { [string]: () -> () }
 	local vars = Vars :: any
 	for name, test in table.clone(tests) do
 		tests[name] = function()
+			local hidden = globals.snapshot()
 			local world, state = vars.world, vars.state
 			local ok, message = pcall(test)
 			vars.world, vars.state = world, state
+			globals.restoreHidden(hidden)
 			if not ok then
 				error(message, 0)
 			end
