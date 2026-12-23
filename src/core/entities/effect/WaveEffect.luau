@@ -25,7 +25,7 @@ function WaveEffect.new(): WaveEffect
 	self.sizeFrom = 0
 	self.sizeTo = 100
 	self.lightScl = 3
-	self.lightOpacity = 0.8
+	self.lightOpacity = Num.f32(0.8)
 	self.sides = -1
 	self.rotation = 0
 	self.strokeFrom = 2

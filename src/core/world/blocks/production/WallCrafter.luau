@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/WallCrafter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bar's contents, the booster stats and the drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bar's contents, the booster stats and the loading of its regions.
 
 -- A block that grinds its output out of the walls ahead of it: its building produces one
 -- output every drillTime ticks at the facing walls' summed attribute, faster with a
@@ -12,11 +12,10 @@
 -- crafter made before the content loads holds nil, as LiquidStack's default does.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: WallCrafterBuild is whole but for its drawing.
---     It runs on Building's behavior, which the world lane is porting: until that lands
---     an update errors, and tests/productionreplay.luau holds only the rest to Java.
---   - Rendering: drawPlanRegion and drawPlace, and the regions stay nil; icons hands them
---     back unset.
+--   - The building: WallCrafterBuild is whole.
+--     tests/productionreplay.luau holds it to Java, update by update.
+--   - Rendering: the @Load regions are Block.load's to fill, which isn't ported. What is drawn with
+--     them is whole, and tests/productiondraws.luau holds it to Java.
 --   - Stats: setStats' booster lines read the bundle text, as Drill's do. UI: setBars' drill-speed bar is stored under its name, its
 --     contents error, as every bar's do.
 local Attribute = require("../../meta/Attribute")
@@ -25,11 +24,14 @@ local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")
 local ConsumeItems = require("../../consumers/ConsumeItems")
 local ConsumeLiquidBase = require("../../consumers/ConsumeLiquidBase")
+local Core = require("../../../arc/Core")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
 local Fx = require("../../../content/Fx")
 local Geometry = require("../../../arc/math/geom/Geometry")
 local Items = require("../../../content/Items")
+local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
@@ -174,12 +176,15 @@ function WallCrafter.icons(self: WallCrafter): { any }
 	return { self.region, self.topRegion }
 end
 
-function WallCrafter.drawPlanRegion(_self: WallCrafter, _plan: any, _list: any)
-	notPorted("rendering")
+function WallCrafter.drawPlanRegion(self: WallCrafter, plan: any, _list: any)
+	Draw.rect(self.region, plan:drawx(), plan:drawy())
+	Draw.rect(self.topRegion, plan:drawx(), plan:drawy(), plan.rotation * 90)
 end
 
-function WallCrafter.drawPlace(_self: WallCrafter, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+function WallCrafter.drawPlace(self: WallCrafter, x: number, y: number, rotation: number, valid: boolean)
+	local eff = self:getEfficiency(x, y, rotation, nil, nil)
+
+	self:drawPlaceText(Core.bundle:formatFloat("bar.drillspeed", f32(f32(60 / self.drillTime) * eff), 2), x, y, valid)
 end
 
 function WallCrafter.canPlaceOn(self: WallCrafter, tile: any, _team: any, rotation: number): boolean
@@ -305,8 +310,25 @@ function WallCrafterBuild.shouldConsume(self: any): boolean
 	return self.items:get(self.block.output) < self.block.itemCapacity
 end
 
-function WallCrafterBuild.draw(_self: any)
-	notPorted("rendering")
+function WallCrafterBuild.draw(self: any)
+	local block = self.block
+	local tilesize = Vars.tilesize
+	--TODO draw spinner drill thingies
+	Draw.rect(block.region, self.x, self.y)
+	Draw.rect(block.topRegion, self.x, self.y, self:rotdeg())
+	local ds = f32(0.6)
+	local dx, dy = Geometry.d4x(self.rotation) * ds, Geometry.d4y(self.rotation) * ds
+
+	local bs = if self.rotation == 0 or self.rotation == 3 then 1 else -1
+	local idx = 0
+	block:getEfficiency(self.tile.x, self.tile.y, self.rotation, nil, function(cx: number, cy: number)
+		local sign = if idx >= Num.idiv(block.size, 2) and Num.imod(block.size, 2) == 0 then -1 else 1
+		idx += 1
+		local vx, vy = (cx - dx) * tilesize, (cy - dy) * tilesize
+		Draw.z(Layer.blockOver)
+		Draw.rect(block.rotatorBottomRegion, vx, vy, f32(self.totalTime * block.rotateSpeed) * sign * bs)
+		Draw.rect(block.rotatorRegion, vx, vy)
+	end)
 end
 
 -- Whether x is a WallCrafter: its class, or a superclass of its class, is WallCrafter.

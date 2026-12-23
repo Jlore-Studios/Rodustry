@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/SolidPump.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, canPump, canPlaceOn, setStats and the bar slots; no building or drawer.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, canPump, canPlaceOn, setStats, the bar slots and the building; no drawing.
 
 -- A pump that makes its result liquid from solid ground, faster where the ground carries
 -- its attribute: its building adds result at a rate over the valid tiles under it.
@@ -11,7 +11,6 @@
 -- default does.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: SolidPumpBuild, upstream's inner class, comes with the buildings.
 --   - Rendering: the rotator region stays nil, drawPlace draws (and reads the world
 --     through sumAttribute and percentSolid), and icons hands the regions back unset.
 --   - UI: setBars' efficiency bar is stored under its name, its contents
@@ -19,10 +18,13 @@
 local Block = require("../../Block")
 local Env = require("../../meta/Env")
 local Fx = require("../../../content/Fx")
+local LAccess = require("../../../logic/LAccess")
 local Liquids = require("../../../content/Liquids")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pump = require("./Pump")
 local Stat = require("../../meta/Stat")
+local Time = require("../../../arc/util/Time")
 
 local f32 = Num.f32
 
@@ -111,6 +113,103 @@ end
 
 function SolidPump.icons(self: SolidPump): { any }
 	return { self.region, self.rotatorRegion, self.topRegion }
+end
+
+-- Java's SolidPump.SolidPumpBuild.
+--
+-- It declares a warmup field of its own, which hides PumpBuild's: this one moves, and the warmup() and totalProgress()
+-- it inherits read PumpBuild's, which stay 0. This one is warmupField, as a class's own warmup field is everywhere, and
+-- PumpBuild's is pumpWarmup, which warmup() is overridden to read.
+local PumpBuild: any = Pump.PumpBuild
+local SolidPumpBuild: any = setmetatable({}, PumpBuild)
+SolidPumpBuild.__index = SolidPumpBuild
+SolidPump.SolidPumpBuild = SolidPumpBuild
+SolidPump.buildClass = SolidPumpBuild
+
+function SolidPumpBuild.construct(self: any, block: any)
+	PumpBuild.construct(self, block)
+	self.pumpWarmup = 0
+	self.warmupField = 0
+	self.pumpTime = 0
+	self.boost = 0
+	self.validTiles = 0
+	self.lastPump = 0
+end
+
+function SolidPumpBuild.drawCracks(_self: any) end
+
+function SolidPumpBuild.pickedUp(self: any)
+	self.boost = 0
+	self.validTiles = 0
+end
+
+function SolidPumpBuild.draw(_self: any)
+	notPorted("rendering")
+end
+
+function SolidPumpBuild.shouldConsume(self: any): boolean
+	return self.liquids:get(self.block.result) < f32(self.block.liquidCapacity - f32(0.01))
+end
+
+function SolidPumpBuild.updateTile(self: any)
+	local block = self.block
+	local result, attribute = block.result, block.attribute
+	self.liquidDrop = result
+	local fraction =
+		Num.max(f32(f32(self.validTiles + self.boost) + (if attribute == nil then 0 else attribute:env())), 0)
+
+	if self.efficiency > 0 and self:typeLiquid() < f32(block.liquidCapacity - f32(0.001)) then
+		local maxPump = Num.min(
+			f32(block.liquidCapacity - self:typeLiquid()),
+			f32(f32(f32(block.pumpAmount * self:delta()) * fraction) * self.efficiency)
+		)
+		self.liquids:add(result, maxPump)
+		self.lastPump = f32(maxPump / Time.delta)
+		self.warmupField = Mathf.lerpDelta(self.warmupField, 1, f32(0.02))
+		if Mathf.chance(f32(self:delta() * block.updateEffectChance)) then
+			block.updateEffect:at(
+				f32(self.x + Mathf.range(f32(block.size * 2))),
+				f32(self.y + Mathf.range(f32(block.size * 2)))
+			)
+		end
+	else
+		self.warmupField = Mathf.lerpDelta(self.warmupField, 0, f32(0.02))
+		self.lastPump = 0
+	end
+
+	self.pumpTime = f32(self.pumpTime + f32(self.warmupField * self:edelta()))
+
+	self:dumpLiquid(result)
+end
+
+function SolidPumpBuild.sense(self: any, sensor: any): any
+	if sensor == LAccess.efficiency then
+		return f32(f32(self.validTiles + self.boost) * self.efficiency)
+	end
+	return PumpBuild.sense(self, sensor)
+end
+
+function SolidPumpBuild.onProximityUpdate(self: any)
+	-- upstream's super.onProximityAdded(), not onProximityUpdate()
+	PumpBuild.onProximityAdded(self)
+
+	local block, tile = self.block, self.tile
+	self.boost = f32(f32(block:sumAttribute(block.attribute, tile.x, tile.y) / block.size) / block.size)
+	self.validTiles = 0
+	for _, other in tile:getLinkedTiles(Block.tempTiles) do
+		if block:canPump(other) then
+			self.validTiles = f32(self.validTiles + f32(block.baseEfficiency / (block.size * block.size)))
+		end
+	end
+end
+
+-- Not in upstream: PumpBuild's own warmup() reads the field this class hides.
+function SolidPumpBuild.warmup(self: any): number
+	return self.pumpWarmup
+end
+
+function SolidPumpBuild.typeLiquid(self: any): number
+	return self.liquids:get(self.block.result)
 end
 
 -- Whether x is a SolidPump: its class, or a superclass of its class, is SolidPump.

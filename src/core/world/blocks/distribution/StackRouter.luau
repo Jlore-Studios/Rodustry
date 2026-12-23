@@ -1,15 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/StackRouter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data; no building or glow drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the block and its building; no glow drawing.
 
 -- A duct router that waits for a full stack: it holds up to ten of one item, then
 -- unloads them after its offload time, glowing while powered.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: StackRouterBuild, upstream's inner class, comes with the
---     buildings, and with it the stacking, the offload and the glow. The glow
---     region stays nil, as every block's regions do.
+--   - Rendering: the glow, whose region stays nil, as every block's regions do.
 local DuctRouter = require("./DuctRouter")
+local Edges = require("../../Edges")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
 
@@ -19,6 +18,10 @@ local StackRouter = setmetatable({}, DuctRouter)
 StackRouter.__index = StackRouter
 
 export type StackRouter = any
+
+local function notPorted(what: string): never
+	error(`StackRouter: not yet ported ({what})`, 3)
+end
 
 function StackRouter.construct(self: StackRouter, name: string)
 	DuctRouter.construct(self, name)
@@ -36,6 +39,77 @@ function StackRouter.new(name: string): StackRouter
 	local self = setmetatable({}, StackRouter)
 	StackRouter.construct(self, name)
 	return self
+end
+
+-- Java's StackRouter.StackRouterBuild.
+local StackRouterBuild = setmetatable({}, DuctRouter.DuctRouterBuild)
+StackRouterBuild.__index = StackRouterBuild
+StackRouter.StackRouterBuild = StackRouterBuild
+StackRouter.buildClass = StackRouterBuild
+
+function StackRouterBuild.construct(self: any, block: any)
+	DuctRouter.DuctRouterBuild.construct(self, block)
+	self.unloading = false
+end
+
+function StackRouterBuild.updateTile(self: any)
+	local items = self.items
+	local eff = if self.enabled then f32(self.efficiency + self.block.baseEfficiency) else 0
+	local cap = self.block.speed
+
+	if not self.unloading and self.current ~= nil and items:total() >= self.block.itemCapacity then
+		if self.progressField < cap then
+			--when items are full, begin offload timer
+			self.progressField = f32(self.progressField + eff)
+		end
+
+		if self.progressField >= cap then
+			self.unloading = true
+			self.progressField = math.fmod(self.progressField, cap)
+		end
+	end
+
+	--unload as many as possible when in unloading state
+	if self.unloading and self.current ~= nil then
+		--unload when possible
+		local target = self:target()
+		while target ~= nil and items:get(self.current) > 0 do
+			target:handleItem(self, self.current)
+			items:remove(self.current, 1)
+
+			target = self:target()
+		end
+
+		--if out of items, unloading is over
+		if items:get(self.current) == 0 then
+			self.current = nil
+			self.unloading = false
+		end
+	end
+
+	if (self.current == nil or items:get(self.current) == 0) and items:total() > 0 then
+		self.current = items:first()
+	end
+
+	if items:isEmpty() then
+		self.unloading = false
+		self.current = nil
+	end
+end
+
+function StackRouterBuild.drawCached(self: any)
+	DuctRouter.DuctRouterBuild.draw(self)
+end
+
+function StackRouterBuild.draw(_self: any)
+	notPorted("rendering")
+end
+
+function StackRouterBuild.acceptItem(self: any, source: any, item: any): boolean
+	return not self.unloading
+		and (self.current == nil or item == self.current)
+		and self.items:total() < self.block.itemCapacity
+		and Edges.getFacingEdge(source.tile, self.tile):relativeTo(self.tile) == self.rotation
 end
 
 -- Whether x is a StackRouter: its class, or a superclass of its class, is StackRouter.

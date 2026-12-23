@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/Constructor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, the live config, the producible read and setStats; no building.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the UI; the building's field recipe is recipeField.
 
 -- Configurable BlockProducer variant: the player picks a block between
 -- minBlockSize and maxBlockSize (and in filter, when it has one), and it
@@ -10,11 +10,12 @@
 -- handler writes the building's recipe and progress as upstream's does (the
 -- clear handler is installed twice upstream, and twice here).
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: ConstructorBuild, upstream's inner class, comes with
---     the buildings.
+-- Not yet ported, each path erroring so (port/status.json):
+--   - UI: buildConfiguration.
 local Block = require("../../Block")
 local BlockProducer = require("./BlockProducer")
+local Color = require("../../../arc/graphics/Color")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Rules = require("../../../game/Rules")
 local Seq = require("../../../arc/struct/Seq")
 local Stat = require("../../meta/Stat")
@@ -24,6 +25,10 @@ local Constructor = setmetatable({}, BlockProducer)
 Constructor.__index = Constructor
 
 export type Constructor = any
+
+local function notPorted(what: string): never
+	error(`Constructor: not yet ported ({what})`, 3)
+end
 
 function Constructor.construct(self: Constructor, name: string)
 	BlockProducer.construct(self, name)
@@ -37,18 +42,18 @@ function Constructor.construct(self: Constructor, name: string)
 	self.clearOnDoubleTap = true
 
 	self:configClear(function(tile: any)
-		tile.recipe = nil
+		tile.recipeField = nil
 	end)
 	self:config(Block, function(tile: any, block: any)
-		if tile.recipe ~= block then
-			tile.progress = 0
+		if tile.recipeField ~= block then
+			tile.progressField = 0
 		end
 		if self:canProduce(block) then
-			tile.recipe = block
+			tile.recipeField = block
 		end
 	end)
 	self:configClear(function(tile: any)
-		tile.recipe = nil
+		tile.recipeField = nil
 	end)
 end
 
@@ -84,6 +89,56 @@ function Constructor.canProduce(self: Constructor, b: any): boolean
 		and not Rules.isBanned(Vars.state.rules, b)
 		and b:environmentBuildable()
 		and (self.filter:isEmpty() or self.filter:contains(b))
+end
+
+-- ConstructorBuild: its recipe is a field and a method upstream, so the field is recipeField.
+local BlockProducerBuild = BlockProducer.BlockProducerBuild
+local ConstructorBuild = setmetatable({}, BlockProducerBuild)
+ConstructorBuild.__index = ConstructorBuild
+Constructor.ConstructorBuild = ConstructorBuild
+Constructor.buildClass = ConstructorBuild
+
+export type ConstructorBuild = any
+
+function ConstructorBuild.construct(self: ConstructorBuild, block: any)
+	BlockProducerBuild.construct(self, block)
+	self.recipeField = nil
+end
+
+function ConstructorBuild.recipe(self: ConstructorBuild): any?
+	return self.recipeField
+end
+
+function ConstructorBuild.buildConfiguration(_self: ConstructorBuild, _table: any)
+	notPorted("UI")
+end
+
+function ConstructorBuild.config(self: ConstructorBuild): any?
+	return self.recipeField
+end
+
+function ConstructorBuild.drawSelect(self: ConstructorBuild)
+	local recipe = self.recipeField
+	if recipe ~= nil then
+		local size = self.block.size
+		local dx, dy = self.x - size * Vars.tilesize / 2, self.y + size * Vars.tilesize / 2
+		local icon = recipe.uiIcon
+		Draw.mixcol(Color.darkGray, 1)
+		--Fixes size because modded content icons are not scaled
+		Draw.rect(icon, dx - 0.7, dy - 1, Draw.sclField * Draw.xscl * 24, Draw.sclField * Draw.yscl * 24)
+		Draw.reset()
+		Draw.rect(icon, dx, dy, Draw.sclField * Draw.xscl * 24, Draw.sclField * Draw.yscl * 24)
+	end
+end
+
+function ConstructorBuild.write(self: ConstructorBuild, write: any)
+	BlockProducerBuild.write(self, write)
+	write:s(if self.recipeField == nil then -1 else self.recipeField.id)
+end
+
+function ConstructorBuild.read(self: ConstructorBuild, read: any, revision: number)
+	BlockProducerBuild.read(self, read, revision)
+	self.recipeField = Vars.content:block(read:s())
 end
 
 -- Whether x is a Constructor: its class, or a superclass of its class, is Constructor.

@@ -1,0 +1,1467 @@
+// Rodustry: original file (GPL-3.0).
+// Test vectors for the distribution lane: what upstream's transport, sandbox and storage blocks do in a small headless
+// world, written to RODUSTRY_OUT/vectors: distributionitems.json (conveyors, junctions, routers, sorters, gates, ducts
+// and stack conveyors), distributionbridges.json (bridges and mass drivers) and distributionstorage.json (unloaders,
+// containers and cores). tests/distributionreplay.luau replays each scenario in the port, bit for bit.
+//
+//   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsDistribution.java
+//
+// The log is VectorsPayloads.java's, whose Scenario this file repeats, since each class runs on its own: a scenario is a
+// list of ops, run here as they are listed (Scenario's methods) and again by the replay. "step" runs n ticks of a fixed
+// delta and samples every so many. Each sample is every building, those that update first in Groups.build's order and
+// then the rest by tile, as [x, y, block, bytes, watched], where bytes are what writeAll writes and watched are the
+// values of the fields the scenario names for that block, which a save doesn't hold. A float is its bits as an unsigned
+// int, a Building or a Tile its [tile x, tile y], content its name, an enum its name.
+//
+// Java keeps a building's neighbors in the order an ObjectSet of them iterates, which is their identity hashes'. That
+// differs from one machine to the next, and a port has no such hashes. So after every op that changes neighbors, here
+// and in the replay ("settle"), settle() puts each building's in the order of their tiles and tells it that they
+// changed. A sleeping building joins Groups.build again when a neighbor changes, in that same order, and an unloader's
+// stats come from a pool that keeps what they last held. So settle() empties that pool too, and wake() wakes every
+// building in the order of the tiles before the op.
+package rodustry;
+
+import arc.*;
+import arc.backend.headless.*;
+import arc.files.*;
+import arc.math.*;
+import arc.math.geom.*;
+import arc.struct.*;
+import arc.util.*;
+import arc.util.io.*;
+import arc.util.pooling.*;
+import mindustry.*;
+import mindustry.core.*;
+import mindustry.ctype.*;
+import mindustry.entities.*;
+import mindustry.game.*;
+import mindustry.gen.*;
+import mindustry.logic.*;
+import mindustry.net.Net;
+import mindustry.type.*;
+import mindustry.world.*;
+import mindustry.world.blocks.distribution.*;
+import mindustry.world.blocks.storage.*;
+import org.junit.jupiter.api.*;
+
+import java.io.*;
+import java.lang.reflect.*;
+import java.nio.charset.*;
+import java.nio.file.*;
+import java.util.*;
+
+import static mindustry.Vars.*;
+
+public class VectorsDistribution{
+    @Test
+    public void write() throws Throwable{
+        String out = System.getenv("RODUSTRY_OUT");
+        if(out == null) throw new IllegalStateException("set RODUSTRY_OUT to the output folder");
+        java.nio.file.Path dir = Paths.get(out, "vectors");
+        java.nio.file.Files.createDirectories(dir);
+        launch();
+        save(dir, "distributionitems.json", items());
+        save(dir, "distributionbridges.json", bridges());
+        save(dir, "distributionstorage.json", storage());
+    }
+
+    static void save(java.nio.file.Path dir, String name, List<String> scenarios) throws IOException{
+        String text = "{\"scenarios\": [\n" + String.join(",\n", scenarios) + "\n]}\n";
+        java.nio.file.Files.write(dir.resolve(name), text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Starts Mindustry headless, as ParityRun does, then stops its loop so this thread steps it. */
+    static void launch() throws Throwable{
+        boolean[] begins = {false};
+        Throwable[] error = {null};
+
+        ApplicationCore core = new ApplicationCore(){
+            @Override
+            public void setup(){
+                try{
+                    Core.settings.setDataDirectory(new Fi(java.nio.file.Files.createTempDirectory("rodustry-vectors").toFile()));
+                }catch(Exception e){
+                    throw new RuntimeException(e);
+                }
+                headless = true;
+                net = new Net(null);
+                tree = new FileTree();
+                Vars.init();
+                world = new World();
+                content.createBaseContent();
+                // No upstream block is a DuctJunction, so the harness and the replay each make one.
+                new DuctJunction("duct-junction");
+                add(logic = new Logic());
+                add(netServer = new NetServer());
+                content.init();
+            }
+
+            @Override
+            public void init(){
+                super.init();
+                begins[0] = true;
+                Thread.currentThread().interrupt();
+            }
+        };
+
+        new HeadlessApplication(core, t -> {
+            if(!begins[0]) error[0] = t;
+        });
+
+        while(!begins[0]){
+            if(error[0] != null) throw error[0];
+            Thread.sleep(10);
+        }
+        Thread.sleep(100);
+    }
+
+    static String quote(String s){
+        return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+    }
+
+    static String bits(float f){
+        return Long.toString(Float.floatToIntBits(f) & 0xffffffffL);
+    }
+
+    static Block block(String name){
+        Block found = content.block(name);
+        if(found == null || !found.name.equals(name)) throw new IllegalArgumentException("no block " + name);
+        return found;
+    }
+
+    static UnlockableContent named(ContentType type, String name){
+        UnlockableContent found = content.getByName(type, name);
+        if(found == null) throw new IllegalArgumentException("no " + type + " " + name);
+        return found;
+    }
+
+    static class Scenario{
+        final StringBuilder json = new StringBuilder();
+        final Map<String, String[]> watch = new LinkedHashMap<>();
+        boolean first = true;
+        int tick = 0;
+        static int count = 0;
+
+        Scenario(String name, int w, int h){
+            logic.reset();
+            Groups.clear();
+            Time.setInternalTime(0);
+            Time.time = 0f;
+            Time.delta = 1f;
+            Mathf.rand.setSeed(20261223L);
+            int id = ++count * 1000000;
+            EntityGroup.checkNextId(id - 1);
+            Tiles tiles = world.resize(w, h);
+            world.beginMapLoad();
+            tiles.fill();
+            for(Tile tile : tiles) tile.setFloor(block("stone").asFloor());
+            world.endMapLoad();
+            state.set(GameState.State.playing);
+            for(Block b : content.blocks()) if(b instanceof ItemBridge bridge) bridge.lastBuild = null;
+            json.append("{\"name\": ").append(quote(name)).append(", \"w\": ").append(w).append(", \"h\": ").append(h)
+                .append(", \"id\": ").append(id).append(", \"settle\": true, \"ops\": [\n");
+        }
+
+        /** The fields of a block's buildings that each sample holds beside their save bytes. */
+        Scenario watch(String block, String... fields){
+            watch.put(block, fields);
+            StringJoiner names = new StringJoiner(", ", "[", "]");
+            for(String f : fields) names.add(quote(f));
+            op("watch", "\"block\": " + quote(block) + ", \"fields\": " + names);
+            return this;
+        }
+
+        void op(String name, String args){
+            if(!first) json.append(",\n");
+            first = false;
+            json.append("{\"op\": ").append(quote(name)).append(args.isEmpty() ? "" : ", " + args).append("}");
+        }
+
+        static String at(int x, int y){
+            return "\"x\": " + x + ", \"y\": " + y;
+        }
+
+        static Building build(int x, int y){
+            Building b = world.build(x, y);
+            if(b == null) throw new IllegalArgumentException("no building at " + x + ", " + y);
+            return b;
+        }
+
+        /** Wakes every building, in the order of its tiles. */
+        void wake(){
+            for(Tile tile : world.tiles) if(tile.build != null && tile.isCenter()) tile.build.noSleep();
+        }
+
+        /** Puts every building's proximity in the order of its tiles, then has it look at them again. */
+        void settle(){
+            for(Tile tile : world.tiles) if(tile.build != null && tile.isCenter()) tile.build.proximity.sort(Structs.comparingInt(b -> b.tile.array()));
+            for(Tile tile : world.tiles) if(tile.build instanceof Unloader.UnloaderBuild u && tile.isCenter()) u.possibleBlocks.clear();
+            Pools.get(Unloader.ContainerStat.class, Unloader.ContainerStat::new).clear();
+            for(Tile tile : world.tiles) if(tile.build != null && tile.isCenter()) tile.build.onProximityUpdate();
+        }
+
+        /** A rule, by its field's name. */
+        void rule(String name, Object value) throws Exception{
+            Rules.class.getField(name).set(state.rules, value);
+            op("rule", "\"name\": " + quote(name) + ", \"value\": " + (value instanceof Float f ? "{\"f\": " + bits(f) + "}" : value));
+        }
+
+        /** Everything consumed is free for this team, so its blocks run at full efficiency. */
+        void cheat(Team team){
+            state.rules.teams.get(team).cheat = true;
+            op("cheat", "\"team\": " + team.id);
+        }
+
+        void place(String name, int x, int y, int rotation, Team team){
+            wake();
+            world.tile(x, y).setBlock(block(name), team, rotation);
+            settle();
+            op("place", "\"block\": " + quote(name) + ", " + at(x, y) + ", \"rot\": " + rotation + ", \"team\": " + team.id);
+        }
+
+        void place(String name, int x, int y, int rotation){
+            place(name, x, y, rotation, Team.sharded);
+        }
+
+        void remove(int x, int y){
+            wake();
+            world.tile(x, y).remove();
+            settle();
+            op("remove", at(x, y));
+        }
+
+        void config(int x, int y, Object value){
+            build(x, y).configured(null, value);
+            String text;
+            if(value == null) text = "null";
+            else if(value instanceof Block b) text = "{\"block\": " + quote(b.name) + "}";
+            else if(value instanceof UnitType u) text = "{\"unit\": " + quote(u.name) + "}";
+            else if(value instanceof Item i) text = "{\"item\": " + quote(i.name) + "}";
+            else if(value instanceof Liquid l) text = "{\"liquid\": " + quote(l.name) + "}";
+            else if(value instanceof Point2 p) text = "{\"point\": [" + p.x + ", " + p.y + "]}";
+            else if(value instanceof Integer i) text = "{\"int\": " + i + "}";
+            else throw new IllegalArgumentException("config " + value);
+            op("config", at(x, y) + ", \"value\": " + text);
+        }
+
+        void enabled(int x, int y, boolean on){
+            build(x, y).enabled = on;
+            op("enabled", at(x, y) + ", \"value\": " + on);
+        }
+
+        /** What a logic processor's control instruction does. */
+        void control(int x, int y, LAccess type, double p1){
+            build(x, y).control(type, p1, 0, 0, 0);
+            op("control", at(x, y) + ", \"type\": " + quote(type.name()) + ", \"p1\": " + p1);
+        }
+
+        void items(int x, int y, String item, int amount){
+            build(x, y).items.add((Item)named(ContentType.item, item), amount);
+            op("items", at(x, y) + ", \"item\": " + quote(item) + ", \"amount\": " + amount);
+        }
+
+        void liquid(int x, int y, String liquid, float amount){
+            build(x, y).liquids.add((Liquid)named(ContentType.liquid, liquid), amount);
+            op("liquid", at(x, y) + ", \"liquid\": " + quote(liquid) + ", \"amount\": " + bits(amount));
+        }
+
+        /** Whether a building takes an item or a liquid from itself, which neither side changes. */
+        void accepts(int x, int y, String kind, String name){
+            Building b = build(x, y);
+            boolean result = switch(kind){
+                case "item" -> b.acceptItem(b, (Item)named(ContentType.item, name));
+                case "liquid" -> b.acceptLiquid(b, (Liquid)named(ContentType.liquid, name));
+                default -> throw new IllegalArgumentException(kind);
+            };
+            op("accepts", at(x, y) + ", \"kind\": " + quote(kind) + ", \"name\": " + quote(name) + ", \"out\": " + result);
+        }
+
+        /** Offers one item from a building to another as a conveyor does: if it accepts it, it handles it. */
+        void offer(int sx, int sy, int x, int y, String item, int times){
+            Building from = build(sx, sy), to = build(x, y);
+            Item i = (Item)named(ContentType.item, item);
+            StringJoiner results = new StringJoiner(", ", "[", "]");
+            for(int n = 0; n < times; n++){
+                boolean accepted = to.acceptItem(from, i);
+                if(accepted) to.handleItem(from, i);
+                results.add(accepted + "");
+            }
+            op("offer", "\"sx\": " + sx + ", \"sy\": " + sy + ", " + at(x, y) + ", \"item\": " + quote(item) + ", \"out\": " + results);
+        }
+
+        /** What a unit drops into a building: as much of a stack as it takes. */
+        void stack(int x, int y, String item, int amount){
+            Building b = build(x, y);
+            Item i = (Item)named(ContentType.item, item);
+            int accepted = b.acceptStack(i, amount, null);
+            if(accepted > 0) b.handleStack(i, accepted, null);
+            op("stack", at(x, y) + ", \"item\": " + quote(item) + ", \"amount\": " + amount + ", \"out\": " + accepted);
+        }
+
+        /** What logic's setprop does with an item. */
+        void set(int x, int y, String item, double amount){
+            build(x, y).setProp(named(ContentType.item, item), amount);
+            op("set", at(x, y) + ", \"item\": " + quote(item) + ", \"amount\": " + amount);
+        }
+
+        /** What a conduit does: hands a building liquid, if it takes it. */
+        void pour(int sx, int sy, int x, int y, String liquid, float amount){
+            Building from = build(sx, sy), to = build(x, y);
+            Liquid l = (Liquid)named(ContentType.liquid, liquid);
+            boolean accepted = to.acceptLiquid(from, l);
+            if(accepted) to.handleLiquid(from, l, amount);
+            op("pour", "\"sx\": " + sx + ", \"sy\": " + sy + ", " + at(x, y) + ", \"liquid\": " + quote(liquid) + ", \"amount\": " + bits(amount) + ", \"out\": " + accepted);
+        }
+
+        /** What a building does as an unloader takes one of its items. */
+        void taken(int x, int y, String item){
+            build(x, y).itemTaken((Item)named(ContentType.item, item));
+            op("taken", at(x, y) + ", \"item\": " + quote(item));
+        }
+
+        /** A player with a building's configuration open taps another. */
+        void tap(int x, int y, int ox, int oy){
+            boolean result = build(x, y).onConfigureBuildTapped(build(ox, oy));
+            op("tap", at(x, y) + ", \"ox\": " + ox + ", \"oy\": " + oy + ", \"out\": " + result);
+        }
+
+        /** What a building does once a player placed it. */
+        void placed(int x, int y){
+            build(x, y).playerPlaced(null);
+            op("placed", at(x, y));
+        }
+
+        void command(int x, int y, float tx, float ty){
+            build(x, y).onCommand(new Vec2(tx, ty));
+            op("command", at(x, y) + ", \"tx\": " + bits(tx) + ", \"ty\": " + bits(ty));
+        }
+
+        /** A mass driver's bolt lands: how many of each item, by id, and what it couldn't take. */
+        void receive(int x, int y, int... amounts){
+            MassDriver.DriverBulletData data = new MassDriver.DriverBulletData();
+            System.arraycopy(amounts, 0, data.items, 0, amounts.length);
+            ((MassDriver.MassDriverBuild)build(x, y)).handlePayload(Bullet.create(), data);
+            op("receive", at(x, y) + ", \"items\": " + Arrays.toString(amounts) + ", \"out\": " + Arrays.toString(Arrays.copyOf(data.items, amounts.length)));
+        }
+
+        /** Plays in a sector, whose info counts what the cores take and give. */
+        void campaign(int sector){
+            Sector current = mindustry.content.Planets.serpulo.sectors.get(sector);
+            current.info = new SectorInfo();
+            state.rules.sector = current;
+            op("campaign", "\"sector\": " + sector);
+        }
+
+        /** What the sector's cores took less what they gave, by item id. */
+        void coreDeltas() throws Exception{
+            op("coreDeltas", "\"out\": " + Arrays.toString((int[])field(state.rules.sector.info, "coreDeltas")));
+        }
+
+        /** What a building answers about itself, and its config. */
+        void ask(int x, int y) throws Exception{
+            Building b = build(x, y);
+            Object config = b.config();
+            String text = config instanceof Point2 p ? "[" + p.x + ", " + p.y + "]" : config == null ? quote("null") : value(config);
+            op("ask", at(x, y) + ", \"out\": [" + b.allowDeposit() + ", " + b.canPickup() + ", " + b.canUnload() + ", " + b.isCommandable() + ", "
+                + b.shouldConsume() + ", " + b.explosionItemCap() + ", " + text + "]");
+        }
+
+        /** A new building over old ones: it hears which ones it replaced. */
+        void overwrote(int x, int y, int... others){
+            Seq<Building> previous = new Seq<>();
+            for(int i = 0; i < others.length; i += 2) previous.add(build(others[i], others[i + 1]));
+            build(x, y).overwrote(previous);
+            op("overwrote", at(x, y) + ", \"others\": " + Arrays.toString(others));
+        }
+
+        /** What a unit takes out of a building. */
+        void unstack(int x, int y, String item, int amount){
+            int removed = build(x, y).removeStack((Item)named(ContentType.item, item), amount);
+            op("unstack", at(x, y) + ", \"item\": " + quote(item) + ", \"amount\": " + amount + ", \"out\": " + removed);
+        }
+
+        /** What an overdrive projector does. */
+        void boost(int x, int y, float intensity, float duration){
+            build(x, y).applyBoost(intensity, duration);
+            op("boost", at(x, y) + ", \"intensity\": " + bits(intensity) + ", \"duration\": " + bits(duration));
+        }
+
+        void team(int x, int y, Team team){
+            wake();
+            build(x, y).changeTeam(team);
+            settle();
+            op("team", at(x, y) + ", \"team\": " + team.id);
+        }
+
+        /** What logic reads of a building; a double is its bits. */
+        void sense(int x, int y, LAccess... sensors){
+            StringJoiner names = new StringJoiner(", ", "[", "]"), values = new StringJoiner(", ", "[", "]");
+            for(LAccess sensor : sensors){
+                names.add(quote(sensor.name()));
+                values.add(quote(String.format("%016x", Double.doubleToLongBits(build(x, y).sense(sensor)))));
+            }
+            op("sense", at(x, y) + ", \"sensors\": " + names + ", \"out\": " + values);
+        }
+
+        /** Logic.updateEntities: the order the game updates its groups in, which isn't Groups.update()'s. */
+        static void updateEntities(){
+            Groups.updatePooling();
+            Groups.bullet.updatePhysics();
+            Groups.unit.updatePhysics();
+            Groups.player.update();
+            Groups.effect.update();
+            Groups.all.update();
+            Groups.unit.update();
+            Groups.powerGraph.update();
+            Groups.build.update();
+            Groups.bullet.update();
+            Groups.bullet.collide();
+        }
+
+        /** Runs n ticks of the given delta, sampling every so many (and at the last). */
+        void step(int n, int every, float delta) throws Exception{
+            Time.setDeltaProvider(() -> delta);
+            StringJoiner samples = new StringJoiner(",\n", "[\n", "\n]");
+            for(int i = 1; i <= n; i++){
+                tick++;
+                state.tick += delta;
+                state.updateId++;
+                Time.update();
+                updateEntities();
+                if(i % every == 0 || i == n) samples.add("{\"tick\": " + tick + ", \"builds\": " + sample() + "}");
+            }
+            op("step", "\"n\": " + n + ", \"every\": " + every + ", \"delta\": " + bits(delta) + ", \"samples\": " + samples);
+        }
+
+        /** The buildings that update, in Groups.build's order, then the rest (a container, a sorter, a sleeping belt) by tile. */
+        static Seq<Building> all(){
+            Seq<Building> out = new Seq<>();
+            for(Building b : Groups.build) out.add(b);
+            for(Tile tile : world.tiles) if(tile.build != null && tile.isCenter() && !tile.build.isAdded()) out.add(tile.build);
+            return out;
+        }
+
+        String sample() throws Exception{
+            StringJoiner builds = new StringJoiner(", ", "[", "]");
+            for(Building b : all()){
+                StringJoiner watched = new StringJoiner(", ", "[", "]");
+                for(String f : watch.getOrDefault(b.block.name, new String[0])) watched.add(value(field(b, f)));
+                builds.add("[" + b.tile.x + ", " + b.tile.y + ", " + quote(b.block.name) + ", " + quote(bytes(b)) + ", " + watched + "]");
+            }
+            return builds.toString();
+        }
+
+        static String bytes(Building b){
+            ByteArrayOutputStream stream = new ByteArrayOutputStream();
+            b.writeAll(new Writes(new DataOutputStream(stream)));
+            StringBuilder hex = new StringBuilder();
+            for(byte v : stream.toByteArray()) hex.append(Character.forDigit((v >> 4) & 15, 16)).append(Character.forDigit(v & 15, 16));
+            return hex.toString();
+        }
+
+        static Object field(Object of, String name) throws Exception{
+            for(Class<?> c = of.getClass(); c != null; c = c.getSuperclass()){
+                try{
+                    Field f = c.getDeclaredField(name);
+                    f.setAccessible(true);
+                    return f.get(of);
+                }catch(NoSuchFieldException ignored){
+                }
+            }
+            throw new NoSuchFieldException(of.getClass() + "." + name);
+        }
+
+        static String value(Object v) throws Exception{
+            if(v == null) return "null";
+            if(v instanceof Float f) return bits(f);
+            if(v instanceof Boolean || v instanceof Integer) return v.toString();
+            if(v instanceof Building b) return "[" + b.tile.x + ", " + b.tile.y + "]";
+            if(v instanceof Tile t) return "[" + t.x + ", " + t.y + "]";
+            if(v instanceof UnlockableContent c) return quote(c.name);
+            if(v instanceof Enum<?> e) return quote(e.name());
+            if(v instanceof Vec2 vec) return "[" + bits(vec.x) + ", " + bits(vec.y) + "]";
+            if(v instanceof float[] a){
+                StringJoiner out = new StringJoiner(", ", "[", "]");
+                for(float x : a) out.add(bits(x));
+                return out.toString();
+            }
+            if(v instanceof IntSeq a){
+                StringJoiner out = new StringJoiner(", ", "[", "]");
+                for(int i = 0; i < a.size; i++) out.add(a.get(i) + "");
+                return out.toString();
+            }
+            if(v instanceof Building[] a){
+                StringJoiner out = new StringJoiner(", ", "[", "]");
+                for(Building x : a) out.add(value(x));
+                return out.toString();
+            }
+            // An unloader's possibleBlocks and a mass driver's waitingShooters.
+            if(v instanceof Iterable<?> a){
+                StringJoiner out = new StringJoiner(", ", "[", "]");
+                for(Object x : a){
+                    out.add(x instanceof Building ? value(x) : "[" + value(field(x, "building")) + ", " + value(field(x, "loadFactor")) + ", "
+                        + value(field(x, "canLoad")) + ", " + value(field(x, "canUnload")) + ", " + value(field(x, "lastUsed")) + "]");
+                }
+                return out.toString();
+            }
+            throw new IllegalArgumentException("can't write a " + v.getClass());
+        }
+
+        /** Each building's bytes read into a new building of its block and written again. */
+        void reread(){
+            StringJoiner builds = new StringJoiner(", ", "[", "]");
+            for(Building b : all()){
+                ByteArrayOutputStream stream = new ByteArrayOutputStream();
+                b.writeAll(new Writes(new DataOutputStream(stream)));
+                Building other = b.block.newBuilding().create(b.block, b.team);
+                other.tile = b.tile;
+                other.readAll(new Reads(new DataInputStream(new ByteArrayInputStream(stream.toByteArray()))), b.version());
+                builds.add("[" + b.version() + ", " + quote(bytes(other)) + "]");
+            }
+            op("reread", "\"out\": " + builds);
+        }
+
+        /** The scenario's JSON, with where its random numbers ended. */
+        String end(){
+            return json + "\n], \"rand\": [\"" + Long.toHexString(Mathf.rand.getState(0)) + "\", \""
+                + Long.toHexString(Mathf.rand.getState(1)) + "\"]}";
+        }
+    }
+
+    /** The fields each block's samples watch. */
+    static Scenario start(String name, int w, int h){
+        Scenario s = new Scenario(name, w, h);
+        for(String b : new String[]{"conveyor", "titanium-conveyor", "armored-conveyor"}){
+            s.watch(b, "xs", "ys", "len", "next", "aligned", "lastInserted", "mid", "minitem", "blendbits", "blending", "blendsclx", "blendscly", "clogHeat");
+        }
+        String[] itemBridge = {"time", "timeSpeed", "wasMoved", "moved", "hadValidLink", "transportCounter", "efficiency", "incoming", "cdump", "warmup"};
+        s.watch("bridge-conveyor", itemBridge).watch("phase-conveyor", itemBridge);
+        s.watch("duct-bridge", "progress", "lastLink", "occupied").watch("reinforced-bridge-conduit", "lastLink", "occupied");
+        String[] core = {"storageCapacity", "noEffect", "iframes", "thrusterTime"};
+        for(String b : new String[]{"core-shard", "core-foundation", "core-bastion"}) s.watch(b, core);
+        s.watch("unloader", "unloadTimer", "rotations", "possibleBlocks").watch("duct-unloader", "unloadTimer");
+        for(String b : new String[]{"container", "vault", "reinforced-container"}) s.watch(b, "linkedCore");
+        for(String b : new String[]{"router", "distributor"}) s.watch(b, "lastItem", "lastInput", "time", "cdump");
+        for(String b : new String[]{"duct", "armored-duct"}){
+            s.watch(b, "progress", "current", "blendbits", "xscl", "yscl", "blending", "next", "prev", "nextc", "capped", "backCapped");
+        }
+        for(String b : new String[]{"duct-router", "overflow-duct", "underflow-duct"}) s.watch(b, "progress", "current", "cdump");
+        for(String b : new String[]{"plastanium-conveyor", "surge-conveyor"}) s.watch(b, "state", "blendprox", "lastItem", "efficiency", "cdump");
+        s.watch("duct-junction", "times");
+        s.watch("surge-router", "progress", "current", "unloading", "cdump", "efficiency");
+        s.watch("item-source", "counter", "cdump");
+        return s;
+    }
+
+    static final String[] mixed = {"copper", "lead", "graphite", "sand", "titanium", "scrap"};
+
+    static List<String> items() throws Exception{
+        List<String> out = new ArrayList<>();
+        Scenario s;
+
+        // A belt with a side feed, a corner, a clog and a break.
+        s = start("belts", 24, 12);
+        s.place("item-source", 2, 4, 0);
+        s.config(2, 4, content.item("copper"));
+        for(int x = 3; x <= 9; x++) s.place("conveyor", x, 4, 0);
+        s.place("conveyor", 10, 4, 1);
+        for(int y = 5; y <= 7; y++) s.place("titanium-conveyor", 10, y, 1);
+        s.place("titanium-conveyor", 10, 8, 0);
+        s.place("armored-conveyor", 11, 8, 0);
+        s.place("armored-conveyor", 12, 8, 0);
+        s.place("item-void", 13, 8, 0);
+        s.place("item-source", 6, 2, 0);
+        s.config(6, 2, content.item("lead"));
+        s.place("conveyor", 6, 3, 1);
+        s.place("item-source", 12, 9, 0);
+        s.config(12, 9, content.item("sand"));
+        s.step(240, 8, 1f);
+        s.sense(6, 4, LAccess.totalItems, LAccess.itemCapacity, LAccess.enabled, LAccess.x, LAccess.rotation);
+        s.unstack(8, 4, "copper", 2);
+        s.stack(10, 6, "titanium", 5);
+        s.stack(9, 4, "graphite", 1);
+        s.enabled(7, 4, false);
+        s.step(40, 8, 1f);
+        s.enabled(7, 4, true);
+        s.remove(13, 8);
+        s.step(90, 15, 1.5f);
+        s.boost(5, 4, 2.5f, 60f);
+        s.place("conveyor", 13, 8, 3);
+        s.place("conveyor", 13, 7, 3);
+        s.step(120, 15, 0.7f);
+        s.place("conveyor", 8, 4, 2);
+        s.step(60, 15, 3.3f);
+        s.reread();
+        out.add(s.end());
+
+        // Items offered from each side of a belt, and to a full one.
+        s = start("offers", 12, 12);
+        s.place("conveyor", 5, 5, 0);
+        s.place("conveyor", 6, 5, 0);
+        s.place("router", 5, 6, 0);
+        s.place("router", 5, 4, 0);
+        s.place("router", 4, 5, 0);
+        s.place("duct", 5, 8, 1);
+        s.place("duct", 4, 8, 0);
+        s.place("router", 6, 8, 0);
+        s.place("overflow-duct", 8, 5, 1);
+        s.place("duct", 8, 4, 1);
+        s.offer(5, 6, 5, 5, "copper", 2);
+        s.offer(5, 4, 5, 5, "lead", 2);
+        s.step(3, 1, 1f);
+        s.offer(4, 5, 5, 5, "sand", 2);
+        s.offer(6, 5, 5, 5, "scrap", 1);
+        s.offer(4, 8, 5, 8, "copper", 2);
+        s.offer(6, 8, 5, 8, "lead", 1);
+        s.offer(8, 4, 8, 5, "sand", 2);
+        s.step(12, 1, 1f);
+        s.offer(5, 6, 5, 5, "titanium", 3);
+        s.offer(4, 5, 5, 5, "graphite", 3);
+        s.step(40, 2, 1f);
+        s.reread();
+        out.add(s.end());
+
+        // Two belts through a junction, a router tree, sorters both ways and the gates.
+        s = start("junctions, routers and gates", 30, 20);
+        s.place("item-source", 2, 5, 0);
+        s.config(2, 5, content.item("copper"));
+        s.place("item-source", 5, 2, 0);
+        s.config(5, 2, content.item("lead"));
+        for(int x = 3; x <= 4; x++) s.place("conveyor", x, 5, 0);
+        for(int y = 3; y <= 4; y++) s.place("titanium-conveyor", 5, y, 1);
+        s.place("junction", 5, 5, 0);
+        s.place("junction", 6, 5, 0);
+        s.place("conveyor", 7, 5, 0);
+        s.place("router", 8, 5, 0);
+        s.place("sorter", 9, 5, 0);
+        s.config(9, 5, content.item("copper"));
+        s.place("conveyor", 10, 5, 0);
+        s.place("item-void", 11, 5, 0);
+        s.place("conveyor", 5, 6, 1);
+        s.place("distributor", 5, 7, 0);
+        s.place("conveyor", 7, 7, 0);
+        s.place("inverted-sorter", 8, 7, 0);
+        s.config(8, 7, content.item("copper"));
+        s.place("conveyor", 9, 7, 0);
+        s.place("overflow-gate", 10, 7, 0);
+        s.place("conveyor", 11, 7, 0);
+        s.place("conveyor", 10, 8, 1);
+        s.place("underflow-gate", 10, 9, 0);
+        s.place("conveyor", 11, 9, 0);
+        s.place("conveyor", 9, 9, 2);
+        s.place("conveyor", 10, 10, 1);
+        s.place("item-void", 10, 11, 0);
+        s.place("conveyor", 8, 8, 1);
+        s.place("router", 8, 9, 0);
+        s.step(200, 10, 1f);
+        s.config(9, 5, content.item("lead"));
+        s.config(8, 7, null);
+        s.accepts(5, 5, "item", "copper");
+        s.accepts(9, 5, "item", "copper");
+        s.stack(6, 5, "sand", 3);
+        s.unstack(5, 5, "lead", 4);
+        s.sense(5, 5, LAccess.totalItems, LAccess.itemCapacity);
+        s.step(150, 25, 1.7f);
+        s.remove(10, 11);
+        s.place("item-void", 12, 7, 0);
+        s.boost(8, 5, 1.5f, 40f);
+        s.step(200, 25, 0.6f);
+        s.reread();
+        out.add(s.end());
+
+        // Ducts, their router both ways, and the overflow and underflow ducts.
+        s = start("ducts", 26, 20);
+        s.place("item-source", 2, 8, 0);
+        s.config(2, 8, content.item("beryllium"));
+        s.place("duct", 3, 8, 0);
+        s.place("duct", 4, 8, 0);
+        s.place("item-source", 4, 6, 0);
+        s.config(4, 6, content.item("tungsten"));
+        s.place("duct", 4, 7, 1);
+        s.place("duct-router", 5, 8, 0);
+        s.place("duct", 6, 8, 0);
+        s.place("overflow-duct", 7, 8, 0);
+        s.place("armored-duct", 8, 8, 0);
+        s.place("duct", 8, 9, 3);
+        s.place("item-source", 8, 10, 0);
+        s.config(8, 10, content.item("sand"));
+        s.place("duct", 7, 9, 1);
+        s.place("duct", 7, 7, 3);
+        s.place("item-void", 7, 10, 0);
+        s.place("duct", 5, 9, 1);
+        s.place("underflow-duct", 5, 10, 1);
+        s.place("duct", 4, 10, 2);
+        s.place("duct", 6, 10, 0);
+        s.place("duct", 5, 11, 1);
+        s.place("item-void", 5, 12, 0);
+        s.place("item-void", 3, 10, 0);
+        s.step(160, 4, 1f);
+        s.config(5, 8, content.item("beryllium"));
+        s.step(80, 8, 1f);
+        s.sense(4, 8, LAccess.progress, LAccess.totalItems);
+        s.unstack(6, 8, "beryllium", 1);
+        s.unstack(3, 8, "beryllium", 1);
+        s.unstack(4, 8, "tungsten", 1);
+        s.unstack(5, 8, "tungsten", 1);
+        s.unstack(5, 8, "beryllium", 1);
+        s.stack(6, 8, "tungsten", 3);
+        s.unstack(7, 8, "tungsten", 1);
+        s.stack(5, 8, "sand", 1);
+        s.place("item-void", 9, 8, 0);
+        s.boost(5, 8, 2f, 50f);
+        s.step(100, 10, 2.3f);
+        s.remove(3, 10);
+        s.config(5, 8, null);
+        s.step(100, 10, 0.4f);
+        s.reread();
+        out.add(s.end());
+
+        // Stack conveyors: load, move and unload, with the unloading end's router off, and ends that change.
+        s = start("stack conveyors", 30, 20);
+        s.cheat(Team.sharded);
+        for(String b : new String[]{"plastanium-conveyor", "surge-conveyor"}){
+            int y = b.startsWith("p") ? 5 : 12;
+            s.place("item-source", 3, y, 0);
+            s.config(3, y, content.item("copper"));
+            for(int x = 4; x <= 9; x++) s.place(b, x, y, 0);
+            s.place("conveyor", 10, y, 0);
+            s.place("conveyor", 11, y, 0);
+            s.place("item-void", 12, y, 0);
+            s.place("conveyor", 9, y + 1, 1);
+        }
+        s.step(200, 10, 1f);
+        s.stack(6, 5, "copper", 4);
+        s.stack(6, 12, "lead", 4);
+        s.stack(4, 12, "copper", 3);
+        s.unstack(4, 5, "copper", 20);
+        s.place("plastanium-conveyor", 9, 5, 1);
+        s.place("plastanium-conveyor", 9, 6, 1);
+        s.place("surge-router", 10, 12, 0);
+        s.place("conveyor", 11, 12, 0);
+        s.place("conveyor", 10, 13, 1);
+        s.step(150, 15, 1f);
+        s.config(3, 5, content.item("lead"));
+        s.enabled(6, 5, false);
+        s.step(40, 10, 1f);
+        s.enabled(6, 5, true);
+        s.config(10, 12, content.item("copper"));
+        s.boost(7, 12, 2f, 30f);
+        s.step(150, 15, 1.9f);
+        s.remove(4, 12);
+        s.step(60, 15, 0.8f);
+        s.reread();
+        out.add(s.end());
+
+        String[] belts = {"conveyor", "conveyor", "titanium-conveyor", "armored-conveyor", "junction", "router", "sorter", "inverted-sorter",
+            "overflow-gate", "underflow-gate", "item-source", "item-void", "plastanium-conveyor"};
+        String[] ducts = {"duct", "duct", "duct", "armored-duct", "duct-router", "overflow-duct", "underflow-duct", "duct-junction", "item-source", "item-void", "surge-conveyor",
+            "surge-router", "router", "conveyor"};
+        for(int seed = 1; seed <= 4; seed++) out.add(random("random belts " + seed, seed, 8, belts));
+        for(int seed = 1; seed <= 4; seed++) out.add(random("random ducts " + seed, 100 + seed, 8, ducts));
+        String[] splits = {"duct", "duct", "overflow-duct", "overflow-duct", "underflow-duct", "underflow-duct", "duct-router", "duct-router", "item-source", "item-void", "item-void"};
+        for(int seed = 1; seed <= 2; seed++) out.add(random("random splits " + seed, 700 + seed, 7, splits));
+        String[] sorts = {"conveyor", "conveyor", "sorter", "sorter", "inverted-sorter", "overflow-gate", "underflow-gate", "item-source", "item-source", "item-void"};
+        for(int seed = 1; seed <= 2; seed++) out.add(random("random sorts " + seed, 720 + seed, 7, sorts));
+        String[] stacks = {"plastanium-conveyor", "plastanium-conveyor", "surge-conveyor", "surge-conveyor", "surge-router", "item-source", "duct", "item-void"};
+        for(int seed = 1; seed <= 2; seed++) out.add(random("random stacks " + seed, 740 + seed, 7, stacks));
+
+        // Overflow and underflow ducts, sorters and gates with every way out open, then one closed after another.
+        s = start("ways out", 40, 30);
+        String[] splitters = {"overflow-duct", "underflow-duct", "sorter", "inverted-sorter", "overflow-gate", "underflow-gate", "duct-router"};
+        for(int i = 0; i < splitters.length; i++){
+            int x = 4 + i * 5, y = 6;
+            boolean ducts2 = splitters[i].contains("duct");
+            for(int d = 0; d < 3; d++) s.place(ducts2 ? "duct" : "conveyor", x + Geometry.d4x(d), y + Geometry.d4y(d), d);
+            s.place(splitters[i], x, y, 1);
+            s.place("item-source", x, y - 1, 0);
+            s.config(x, y - 1, content.item("copper"));
+            for(int d = 0; d < 3; d++) s.place("item-void", x + Geometry.d4x(d) * 2, y + Geometry.d4y(d) * 2, 0);
+            if(splitters[i].contains("sorter")) s.config(x, y, content.item(i == 2 ? "lead" : "copper"));
+        }
+        s.step(60, 3, 1f);
+        for(int gone = 0; gone < 3; gone++){
+            for(int i = 0; i < splitters.length; i++){
+                int x = 4 + i * 5;
+                s.unstack(x, 6, "lead", 1);
+                s.unstack(x, 6, "copper", 1);
+                int d = (gone + 1) % 3; // ahead, then left, then right
+                s.remove(x + Geometry.d4x(d), 6 + Geometry.d4y(d));
+                s.offer(x, 5, x, 6, "copper", 2);
+            }
+            s.step(40, 4, 1.4f);
+        }
+        // With nowhere to go each holds what it has, until that is taken.
+        for(int i = 0; i < splitters.length; i++) s.unstack(4 + i * 5, 6, "copper", 1);
+        s.step(8, 1, 1f);
+        s.place("duct", 35, 6, 0);
+        s.unstack(34, 6, "copper", 1);
+        s.step(8, 1, 1f);
+        // Logic empties a conveyor of one item and leaves the other.
+        s.place("conveyor", 6, 20, 0);
+        s.stack(6, 20, "lead", 1);
+        s.stack(6, 20, "copper", 2);
+        s.set(6, 20, "copper", 0);
+        s.set(6, 20, "titanium", -1);
+        s.step(4, 2, 1f);
+        s.reread();
+        out.add(s.end());
+
+        // Stack conveyors joined, cut and turned, which changes what each end does, and handed items by themselves.
+        s = start("stack conveyors joined", 30, 24);
+        for(String name : new String[]{"plastanium-conveyor", "surge-conveyor"}){
+            int y = name.startsWith("p") ? 5 : 15;
+            s.place("item-source", 3, y, 0);
+            s.config(3, y, content.item("copper"));
+            for(int x = 4; x < 9; x++) s.place(name, x, y, 0);
+            for(int x = 10; x < 14; x++) s.place(name, x, y, 0);
+            s.step(20, 4, 1f);
+            s.place(name, 9, y, 0);
+            s.step(40, 4, 1f);
+            s.place(name, 14, y, 1);
+            s.place(name, 14, y + 1, 1);
+            s.place("item-void", 14, y + 2, 0);
+            s.step(60, 6, 1f);
+            s.offer(6, y, 6, y, "copper", 3);
+            s.offer(6, y, 6, y, "lead", 2);
+            s.offer(14, y + 1, 14, y + 1, "lead", 12);
+            s.remove(7, y);
+            s.step(20, 4, 1f);
+            s.place(name, 7, y, 2);
+            s.step(20, 4, 1f);
+            s.place(name, 7, y, 0);
+            s.place(name, 7, y + 1, 3);
+            s.step(40, 4, 1.5f);
+        }
+        s.reread();
+        out.add(s.end());
+        return out;
+    }
+
+    /** A field of random blocks that random edits keep changing. */
+    static String random(String name, long seed, int size, String... blocks) throws Exception{
+        java.util.Random rand = new java.util.Random(seed);
+        Scenario s = start(name, size + 2, size + 2);
+        s.cheat(Team.sharded);
+        for(int x = 1; x <= size; x++){
+            for(int y = 1; y <= size; y++) if(rand.nextInt(10) < 8) one(s, rand, x, y, blocks);
+        }
+        for(int round = 0; round < 5; round++){
+            s.step(60, 20, round % 2 == 0 ? 1f : 0.5f + rand.nextInt(30) / 10f);
+            for(int i = 0; i < 24; i++){
+                int x = 1 + rand.nextInt(size), y = 1 + rand.nextInt(size);
+                if(world.build(x, y) != null){
+                    poke(s, rand, x, y);
+                    s.ask(x, y);
+                }
+                if(i % 8 == 7) s.step(3, 3, 1f);
+            }
+            for(int i = 0; i < 6; i++){
+                int x = 1 + rand.nextInt(size), y = 1 + rand.nextInt(size);
+                if(world.build(x, y) != null && rand.nextInt(4) == 0){
+                    s.remove(x, y);
+                }else{
+                    one(s, rand, x, y, blocks);
+                }
+            }
+        }
+        s.step(60, 20, 1f);
+        s.reread();
+        return s.end();
+    }
+
+    /** Something a unit, a neighbor, an overdrive projector or logic does to a building. */
+    static void poke(Scenario s, java.util.Random rand, int x, int y){
+        Building b = world.build(x, y);
+        String item = mixed[rand.nextInt(mixed.length)];
+        // Half the time an item it already holds.
+        if(b.items != null && b.items.any() && rand.nextBoolean()) item = b.items.first().name;
+        int amount = 1 + rand.nextInt(12);
+        if(b instanceof StorageBlock.StorageBuild) amount *= 40;
+        switch(rand.nextInt(b instanceof ItemBridge.ItemBridgeBuild ? 12 : 9)){
+            case 0, 1 -> s.stack(x, y, item, amount);
+            case 2 -> s.unstack(x, y, item, amount);
+            case 3 -> s.enabled(x, y, rand.nextInt(3) != 0);
+            case 4 -> s.boost(x, y, 1f + rand.nextInt(4) / 2f, 5f + rand.nextInt(40));
+            case 5 -> {
+                if(b.items != null) s.set(x, y, item, rand.nextInt(6));
+            }
+            case 8 -> {
+                if(rand.nextInt(4) == 0) s.team(b.tile.x, b.tile.y, b.team == Team.sharded ? Team.crux : Team.sharded);
+                Building from = world.build(x, y) == null ? null : world.build(x, y).nearby(rand.nextInt(4));
+                if(from != null && world.build(x, y).liquids != null){
+                    s.pour(from.tileX(), from.tileY(), x, y, rand.nextInt(3) == 0 ? "cryofluid" : "water", rand.nextInt(30) / 10f);
+                }
+            }
+            case 9, 10 -> {
+                int d = rand.nextInt(4), reach = 1 + rand.nextInt(4);
+                Building other = world.build(x + Geometry.d4x(d) * reach, y + Geometry.d4y(d) * reach);
+                if(other != null) s.tap(x, y, other.tileX(), other.tileY());
+            }
+            case 11 -> s.placed(x, y);
+            default -> {
+                Building from = b.nearby(rand.nextInt(4));
+                if(from != null) s.offer(from.tileX(), from.tileY(), x, y, item, 1 + rand.nextInt(3));
+            }
+        }
+    }
+
+    static void one(Scenario s, java.util.Random rand, int x, int y, String... blocks){
+        String b = blocks[rand.nextInt(blocks.length)];
+        s.place(b, x, y, block(b).rotate ? rand.nextInt(4) : 0);
+        if(block(b) instanceof ItemBridge){
+            int d = rand.nextInt(4), reach = 1 + rand.nextInt(4);
+            s.config(x, y, rand.nextBoolean() ? new Point2(Geometry.d4x(d) * reach, Geometry.d4y(d) * reach) : Point2.pack(x + Geometry.d4x(d) * reach, y + Geometry.d4y(d) * reach));
+            if(rand.nextBoolean()) s.placed(x, y);
+            return;
+        }
+        if(b.equals("liquid-source")){
+            s.config(x, y, rand.nextInt(6) == 0 ? null : content.liquid(rand.nextInt(3) == 0 ? "cryofluid" : "water"));
+            return;
+        }
+        if(b.equals("item-source") || (block(b).configurable && rand.nextBoolean())){
+            s.config(x, y, content.item(mixed[rand.nextInt(mixed.length)]));
+        }
+    }
+
+    static List<String> bridges() throws Exception{
+        List<String> out = new ArrayList<>();
+        Scenario s;
+        // Buffered and phase bridges in chains, with a side input, relinked, and cut.
+        s = start("item bridges", 40, 20);
+        s.cheat(Team.sharded);
+        for(String b : new String[]{"bridge-conveyor", "phase-conveyor"}){
+            int y = b.startsWith("b") ? 4 : 12, reach = b.startsWith("b") ? 3 : 10;
+            s.place("item-source", 2, y, 0);
+            s.config(2, y, content.item("copper"));
+            s.place("conveyor", 3, y, 0);
+            s.place(b, 4, y, 0);
+            s.place(b, 4 + reach, y, 0);
+            s.place(b, 4 + reach, y + 3, 0);
+            s.config(4, y, new Point2(reach, 0));
+            s.config(4 + reach, y, Point2.pack(4 + reach, y + 3));
+            s.place("conveyor", 5 + reach, y + 3, 0);
+            s.place("conveyor", 4 + reach, y + 4, 1);
+            s.place("conveyor", 3 + reach, y, 0);
+            s.place("item-source", 2 + reach, y, 0);
+            s.config(2 + reach, y, content.item("lead"));
+        }
+        s.step(260, 10, 1f);
+        s.boost(4, 4, 2f, 60f);
+        s.boost(14, 12, 2f, 60f);
+        s.step(100, 20, 1.6f);
+        s.config(7, 4, -1);
+        s.config(14, 12, -1);
+        s.step(100, 20, 1f);
+        s.remove(7, 4);
+        s.remove(14, 15);
+        s.enabled(4, 12, false);
+        s.step(80, 20, 0.7f);
+        s.reread();
+        out.add(s.end());
+
+        // Duct bridges: chained, crossing, fed from the side and overfull; and the liquid ones.
+        s = start("direction bridges", 30, 20);
+        s.place("item-source", 2, 5, 0);
+        s.config(2, 5, content.item("beryllium"));
+        s.place("duct", 3, 5, 0);
+        s.place("duct-bridge", 4, 5, 0);
+        s.place("duct-bridge", 7, 5, 0);
+        s.place("duct-bridge", 10, 5, 1);
+        s.place("duct-bridge", 10, 8, 1);
+        s.place("duct", 10, 9, 1);
+        s.place("item-void", 10, 10, 0);
+        s.place("item-source", 7, 3, 0);
+        s.config(7, 3, content.item("tungsten"));
+        s.place("duct", 7, 4, 1);
+        s.place("liquid-source", 2, 14, 0);
+        s.config(2, 14, content.liquid("water"));
+        s.place("reinforced-bridge-conduit", 3, 14, 0);
+        s.place("reinforced-bridge-conduit", 6, 14, 0);
+        s.place("reinforced-bridge-conduit", 9, 14, 3);
+        s.place("reinforced-bridge-conduit", 9, 11, 3);
+        s.place("liquid-void", 9, 10, 0);
+        s.step(150, 5, 1f);
+        s.remove(10, 10);
+        s.place("duct-bridge", 7, 5, 3);
+        s.place("reinforced-bridge-conduit", 6, 14, 1);
+        s.accepts(6, 14, "liquid", "water");
+        s.accepts(4, 5, "item", "copper");
+        s.step(120, 10, 1.4f);
+        s.remove(10, 5);
+        s.config(2, 14, content.liquid("cryofluid"));
+        s.step(100, 10, 0.8f);
+        s.reread();
+        out.add(s.end());
+
+        // Mass drivers: two shooters into one, which shoots on, then a cut link and lost power.
+        s = start("mass drivers", 90, 40);
+        s.watch("mass-driver", "rotation", "reloadCounter", "state", "waitingShooters", "efficiency", "cdump");
+        s.cheat(Team.sharded);
+        s.place("mass-driver", 10, 10, 0);
+        s.place("mass-driver", 10, 30, 0);
+        s.place("mass-driver", 45, 20, 0);
+        s.place("mass-driver", 80, 22, 0);
+        s.items(10, 10, "copper", 100);
+        s.items(10, 30, "lead", 60);
+        s.items(10, 30, "sand", 30);
+        s.config(10, 10, new Point2(35, 10));
+        s.config(10, 30, Point2.pack(45, 20));
+        s.config(45, 20, new Point2(35, 2));
+        s.place("conveyor", 82, 22, 0);
+        s.step(400, 10, 1f);
+        s.sense(10, 10, LAccess.progress);
+        s.items(10, 10, "titanium", 50);
+        s.accepts(10, 10, "item", "copper");
+        s.accepts(80, 22, "item", "copper");
+        s.config(45, 20, -1);
+        s.step(300, 20, 1.5f);
+        s.remove(45, 20);
+        s.step(60, 20, 1f);
+        s.reread();
+        out.add(s.end());
+
+        // Mass drivers that aim but never shoot, since their target is off: turning, waiting, relinking and unlinking.
+        s = start("mass drivers aiming", 90, 40);
+        s.watch("mass-driver", "rotation", "reloadCounter", "state", "waitingShooters", "efficiency", "cdump");
+        s.cheat(Team.sharded);
+        s.place("mass-driver", 10, 10, 0);
+        s.place("mass-driver", 10, 30, 0);
+        s.place("mass-driver", 45, 20, 0);
+        s.place("conveyor", 47, 20, 0);
+        s.enabled(45, 20, false);
+        s.items(10, 10, "copper", 100);
+        s.items(10, 30, "lead", 9);
+        s.items(45, 20, "sand", 30);
+        s.config(10, 10, new Point2(35, 10));
+        s.config(10, 30, Point2.pack(45, 20));
+        s.step(30, 2, 1f);
+        s.accepts(10, 10, "item", "copper");
+        s.accepts(45, 20, "item", "copper");
+        s.items(10, 30, "lead", 40);
+        s.step(30, 2, 0.6f);
+        s.sense(10, 30, LAccess.progress);
+        s.config(10, 10, new Point2(80, 0));
+        s.step(20, 5, 1f);
+        s.config(10, 10, Point2.pack(10, 30));
+        s.config(10, 30, -1);
+        s.enabled(10, 30, false);
+        s.step(40, 4, 1.7f);
+        s.enabled(45, 20, true);
+        s.step(60, 10, 1f);
+        s.remove(10, 30);
+        s.step(30, 5, 1f);
+        s.reread();
+        out.add(s.end());
+        // Loads that land in a mass driver, up to and past the most it holds, and links at and past its range.
+        s = start("mass driver loads and range", 90, 40);
+        s.watch("mass-driver", "rotation", "reloadCounter", "state", "waitingShooters", "efficiency", "cdump");
+        s.cheat(Team.sharded);
+        s.place("mass-driver", 10, 10, 0);
+        s.place("mass-driver", 65, 10, 0);
+        s.place("mass-driver", 66, 20, 0);
+        s.place("mass-driver", 30, 20, 0, Team.crux);
+        s.config(10, 10, new Point2(55, 0));
+        s.accepts(10, 10, "item", "copper");
+        s.config(10, 10, new Point2(56, 10));
+        s.accepts(10, 10, "item", "copper");
+        s.config(10, 10, new Point2(20, 10));
+        s.accepts(10, 10, "item", "copper");
+        s.tap(10, 10, 66, 20);
+        s.tap(10, 10, 30, 20);
+        s.tap(10, 10, 65, 10);
+        s.step(5, 1, 1f);
+        s.tap(10, 10, 65, 10);
+        s.tap(10, 10, 65, 10);
+        s.tap(10, 10, 10, 10);
+        s.receive(65, 10, 40, 0, 30, 50);
+        s.step(20, 5, 1f);
+        s.receive(65, 10, 0, 60, 100, 7, 9);
+        s.step(20, 5, 1.3f);
+        s.receive(65, 10, 1, 2, 3);
+        s.boost(65, 10, 2f, 100f);
+        s.step(250, 25, 1f);
+        // A driver with exactly the least it shoots, one below and one above, into one that is off, then on and nearly full.
+        for(int i = 0; i < 3; i++){
+            s.place("mass-driver", 20 + i * 8, 34, 0);
+            s.items(20 + i * 8, 34, "copper", 9 + i);
+            s.config(20 + i * 8, 34, Point2.pack(65, 10));
+        }
+        s.enabled(65, 10, false);
+        s.unstack(65, 10, "copper", 1000);
+        s.unstack(65, 10, "lead", 1000);
+        s.unstack(65, 10, "graphite", 1000);
+        s.step(10, 1, 1f);
+        for(int i = 0; i < 3; i++) s.enabled(20 + i * 8, 34, false);
+        s.enabled(65, 10, true);
+        s.step(8, 1, 1f);
+        s.set(65, 10, "sand", 110);
+        s.step(4, 1, 1f);
+        s.stack(65, 10, "sand", 1);
+        s.step(4, 1, 1f);
+        s.reread();
+        out.add(s.end());
+
+        // Drivers that wait on each other: each shooter has just been hit by a load, so it reloads and never shoots here.
+        // The target has more than room for the least load, just that, one less, then links on itself.
+        s = start("mass drivers waiting", 90, 40);
+        s.watch("mass-driver", "rotation", "reloadCounter", "state", "waitingShooters", "efficiency", "cdump");
+        s.cheat(Team.sharded);
+        s.place("mass-driver", 10, 10, 0);
+        s.place("mass-driver", 40, 12, 0);
+        s.place("mass-driver", 60, 30, 0);
+        s.place("mass-driver", 12, 30, 0);
+        s.receive(10, 10, 40);
+        s.receive(12, 30, 0, 60, 60);
+        s.receive(40, 12, 100);
+        s.config(10, 10, Point2.pack(40, 12));
+        s.config(12, 30, Point2.pack(40, 12));
+        s.step(20, 2, 1f);
+        s.set(40, 12, "copper", 110);
+        s.step(8, 1, 1f);
+        s.set(40, 12, "copper", 111);
+        s.step(8, 1, 1f);
+        s.accepts(40, 12, "item", "copper");
+        s.config(40, 12, Point2.pack(60, 30));
+        s.accepts(40, 12, "item", "copper");
+        s.step(8, 1, 1f);
+        s.set(40, 12, "copper", 120);
+        s.accepts(40, 12, "item", "copper");
+        s.set(40, 12, "copper", 119);
+        s.accepts(40, 12, "item", "copper");
+        s.set(40, 12, "copper", 110);
+        s.step(8, 1, 1f);
+        s.set(60, 30, "lead", 111);
+        s.step(8, 1, 1f);
+        s.set(60, 30, "lead", 110);
+        s.step(8, 1, 1f);
+        s.remove(10, 10);
+        s.step(8, 1, 1f);
+        s.enabled(12, 30, false);
+        s.step(8, 1, 1f);
+        // One whose target has just enough room from the start, and then too little as it gets a target of its own.
+        s.place("mass-driver", 70, 10, 0);
+        s.place("mass-driver", 80, 30, 0);
+        s.receive(70, 10, 0, 50);
+        s.items(80, 30, "sand", 110);
+        s.config(70, 10, Point2.pack(80, 30));
+        s.step(4, 1, 1f);
+        s.items(80, 30, "sand", 5);
+        s.step(4, 1, 1f);
+        s.config(80, 30, Point2.pack(60, 30));
+        s.step(4, 1, 1f);
+        s.reread();
+        out.add(s.end());
+
+        // Bridges a player places side by side and apart, and duct bridges that run full or end on a duct.
+        s = start("bridges side by side", 30, 24);
+        int[][] placed = {{4, 4}, {5, 4}, {8, 4}, {8, 5}, {8, 8}, {9, 8}, {12, 8}, {12, 9}, {12, 12}};
+        for(int[] at : placed){
+            s.place("bridge-conveyor", at[0], at[1], 0);
+            s.placed(at[0], at[1]);
+        }
+        s.items(4, 4, "copper", 8);
+        s.items(8, 8, "lead", 8);
+        s.step(30, 3, 1f);
+        s.place("duct-bridge", 4, 16, 0);
+        s.place("duct-bridge", 7, 16, 0);
+        s.place("duct", 8, 16, 0);
+        s.place("item-void", 9, 16, 0);
+        s.items(4, 16, "tungsten", 4);
+        s.items(7, 16, "beryllium", 3);
+        s.step(12, 1, 1f);
+        s.items(4, 16, "tungsten", 4);
+        s.items(7, 16, "beryllium", 3);
+        s.boost(4, 16, 12f, 60f);
+        s.step(30, 1, 1f);
+        s.items(4, 16, "tungsten", 4);
+        s.step(20, 2, 4f);
+        s.reread();
+        out.add(s.end());
+
+        String[] net = {"bridge-conveyor", "bridge-conveyor", "bridge-conveyor", "phase-conveyor", "phase-conveyor", "conveyor", "router", "item-source", "item-void"};
+        String[] dirs = {"duct-bridge", "duct-bridge", "duct-bridge", "duct", "duct", "duct-router", "item-source", "item-void"};
+        String[] liquids = {"reinforced-bridge-conduit", "reinforced-bridge-conduit", "reinforced-bridge-conduit", "liquid-source", "liquid-void"};
+        for(int seed = 1; seed <= 4; seed++) out.add(random("random bridges " + seed, 300 + seed, 8, net));
+        for(int seed = 1; seed <= 3; seed++) out.add(random("random duct bridges " + seed, 400 + seed, 8, dirs));
+        for(int seed = 1; seed <= 2; seed++) out.add(random("random liquid bridges " + seed, 500 + seed, 7, liquids));
+        return out;
+    }
+
+    static List<String> storage() throws Exception{
+        List<String> out = new ArrayList<>();
+        Scenario s;
+
+        // Unloaders between containers and belts, set to an item and not, and the ducts' own.
+        s = start("unloaders", 30, 24);
+        s.place("container", 5, 5, 0);
+        s.items(5, 5, "copper", 120);
+        s.items(5, 5, "lead", 40);
+        s.items(5, 5, "sand", 7);
+        s.place("unloader", 7, 5, 0);
+        s.place("container", 8, 5, 0);
+        s.place("unloader", 5, 7, 0);
+        s.config(5, 7, content.item("lead"));
+        s.place("conveyor", 5, 8, 1);
+        s.place("conveyor", 4, 7, 2);
+        s.place("unloader", 7, 6, 0);
+        s.place("conveyor", 7, 7, 0);
+        s.place("container", 5, 15, 0);
+        s.items(5, 15, "tungsten", 50);
+        s.items(5, 15, "beryllium", 30);
+        s.place("duct-unloader", 7, 15, 0);
+        s.place("duct", 8, 15, 0);
+        s.place("item-void", 9, 15, 0);
+        s.place("duct-unloader", 5, 17, 1);
+        s.config(5, 17, content.item("beryllium"));
+        s.place("duct", 5, 18, 1);
+        s.step(120, 5, 1f);
+        s.config(5, 7, null);
+        s.items(8, 5, "titanium", 90);
+        s.boost(7, 5, 2f, 60f);
+        s.step(120, 10, 1.3f);
+        s.unstack(8, 5, "copper", 50);
+        s.stack(8, 5, "copper", 1000);
+        s.sense(8, 5, LAccess.itemCapacity, LAccess.totalItems);
+        s.remove(5, 5);
+        s.step(60, 10, 1f);
+        s.reread();
+        out.add(s.end());
+
+        // An unloader between two buildings that both give and take, which it evens out: mass drivers whose target is off.
+        s = start("unloaders between drivers", 60, 30);
+        s.watch("mass-driver", "rotation", "reloadCounter", "state", "waitingShooters", "efficiency", "cdump");
+        s.cheat(Team.sharded);
+        s.place("mass-driver", 10, 10, 0);
+        s.place("mass-driver", 14, 10, 0);
+        s.place("mass-driver", 40, 10, 0);
+        s.enabled(40, 10, false);
+        s.config(10, 10, new Point2(30, 0));
+        s.config(14, 10, new Point2(26, 0));
+        s.place("unloader", 12, 10, 0);
+        s.items(10, 10, "copper", 60);
+        s.items(14, 10, "copper", 21);
+        s.items(14, 10, "lead", 9);
+        s.step(120, 6, 1f);
+        s.place("conveyor", 12, 11, 1);
+        s.place("container", 12, 8, 0);
+        s.items(12, 8, "sand", 30);
+        s.step(120, 6, 1.3f);
+        s.config(12, 10, content.item("lead"));
+        s.step(90, 6, 0.7f);
+        s.reread();
+        out.add(s.end());
+
+        // A core with vaults and unloaders, a second core sharing them, incineration, and a core that changes team.
+        s = start("cores", 50, 40);
+        s.place("core-shard", 10, 10, 0);
+        s.items(10, 10, "copper", 3000);
+        s.items(10, 10, "lead", 500);
+        s.place("container", 12, 10, 0);
+        s.place("vault", 10, 13, 0);
+        s.place("unloader", 8, 10, 0);
+        s.config(8, 10, content.item("copper"));
+        s.place("conveyor", 7, 10, 2);
+        s.place("item-source", 10, 7, 0);
+        s.config(10, 7, content.item("sand"));
+        s.place("conveyor", 10, 8, 1);
+        s.place("duct-unloader", 14, 10, 0);
+        s.place("duct", 15, 10, 0);
+        s.step(120, 20, 1f);
+        s.place("core-foundation", 30, 20, 0);
+        s.place("container", 33, 20, 0);
+        s.step(60, 20, 1f);
+        s.sense(10, 10, LAccess.itemCapacity, LAccess.totalItems);
+        s.sense(12, 10, LAccess.itemCapacity);
+        s.rule("allowCoreUnloaders", false);
+        s.step(40, 20, 1f);
+        s.rule("allowCoreUnloaders", true);
+        s.stack(10, 10, "copper", 20000);
+        s.unstack(30, 20, "lead", 100);
+        s.step(60, 20, 1.5f);
+        s.team(30, 20, Team.crux);
+        s.step(40, 20, 1f);
+        s.remove(12, 10);
+        s.remove(10, 10);
+        s.step(40, 20, 1f);
+        s.reread();
+        out.add(s.end());
+
+        String[] stores = {"conveyor", "conveyor", "titanium-conveyor", "router", "unloader", "unloader", "sorter", "item-source", "item-void", "duct-unloader",
+            "duct", "bridge-conveyor", "duct-bridge", "container"};
+        for(int seed = 1; seed <= 4; seed++) out.add(random("random stores " + seed, 200 + seed, 9, stores));
+        // The same with cores, which share what the storage by them holds, and burn what they can't.
+        String[] cored = {"conveyor", "conveyor", "router", "unloader", "unloader", "unloader", "item-source", "duct-unloader", "container", "container",
+            "vault", "core-shard", "reinforced-container"};
+        for(int seed = 1; seed <= 3; seed++) out.add(random("random cores " + seed, 600 + seed, 11, cored));
+
+        // Cores with room and without, burning and not, on the wave team's side and with what can't be built with.
+        s = start("full cores", 40, 30);
+        s.place("core-shard", 8, 8, 0);
+        s.place("core-bastion", 24, 8, 0);
+        s.place("core-shard", 8, 20, 0, Team.crux);
+        s.place("router", 10, 8, 0);
+        s.place("router", 6, 8, 0);
+        s.place("router", 8, 22, 0, Team.crux);
+        s.place("container", 8, 10, 0);
+        s.place("container", 24, 12, 0);
+        s.command(8, 8, 120f, 33.5f);
+        s.rule("coreIncinerates", false);
+        s.items(8, 8, "copper", 4290);
+        for(int i = 0; i < 2; i++){
+            s.offer(10, 8, 8, 8, "copper", 15);
+            s.offer(10, 8, 8, 8, "spore-pod", 3);
+            s.offer(8, 22, 8, 20, "lead", 3);
+            s.offer(10, 8, 24, 8, "spore-pod", 3);
+            s.offer(10, 8, 24, 8, "beryllium", 3);
+            s.offer(8, 8, 8, 10, "copper", 2);
+            s.stack(8, 8, "copper", 5000);
+            s.stack(8, 8, "coal", 5000);
+            s.stack(24, 8, "coal", 50);
+            s.stack(8, 10, "lead", 5000);
+            s.stack(8, 20, "titanium", 5000);
+            s.step(10, 5, 1f);
+            s.rule("coreIncinerates", true);
+        }
+        s.rule("onlyDepositCore", true);
+        for(int[] at : new int[][]{{8, 8}, {8, 10}, {24, 8}, {24, 12}, {8, 20}, {10, 8}}) s.ask(at[0], at[1]);
+        s.rule("onlyDepositCore", false);
+        s.rule("allowCoreUnloaders", false);
+        s.ask(8, 8);
+        s.rule("allowCoreUnloaders", true);
+        s.place("container", 32, 20, 0);
+        s.place("container", 34, 20, 0);
+        s.place("vault", 33, 24, 0);
+        s.items(32, 20, "copper", 200);
+        s.items(34, 20, "copper", 150);
+        s.items(34, 20, "lead", 299);
+        s.items(33, 24, "lead", 3);
+        s.overwrote(32, 20, 34, 20, 8, 10, 10, 8, 32, 20);
+        s.overwrote(33, 24, 34, 20, 32, 20);
+        s.overwrote(8, 10, 34, 20);
+        s.set(8, 8, "copper", 20);
+        s.set(8, 10, "graphite", 77);
+        s.sense(8, 8, LAccess.itemCapacity, LAccess.totalItems);
+        s.place("vault", 11, 8, 0);
+        s.place("core-foundation", 8, 8, 0);
+        s.step(30, 10, 1f);
+        s.team(8, 20, Team.sharded);
+        s.remove(24, 8);
+        s.step(20, 10, 1f);
+        s.team(8, 20, Team.crux);
+        s.remove(8, 8);
+        s.remove(8, 20);
+        s.step(20, 10, 1f);
+        s.reread();
+        out.add(s.end());
+        // Cores placed by storage that holds items already, filled to the last item, commanded, and given to other teams.
+        s = start("cores by full storage", 40, 30);
+        s.rule("coreIncinerates", false);
+        s.place("container", 8, 10, 0);
+        s.items(8, 10, "copper", 299);
+        s.items(8, 10, "lead", 20);
+        s.place("vault", 11, 8, 0);
+        s.items(11, 8, "copper", 40);
+        s.place("container", 11, 13, 0);
+        s.items(11, 13, "sand", 5);
+        s.place("core-shard", 8, 8, 0);
+        s.place("router", 6, 8, 0);
+        s.stack(8, 8, "copper", 4957);
+        s.offer(6, 8, 8, 8, "copper", 8);
+        s.offer(6, 8, 8, 8, "lead", 2);
+        s.step(4, 2, 1f);
+        s.place("container", 8, 5, 0);
+        s.items(8, 5, "titanium", 33);
+        s.place("core-foundation", 24, 20, 0);
+        s.items(24, 20, "coal", 9);
+        s.command(8, 8, 120f, 33.5f);
+        s.command(24, 20, -4f, 0f);
+        s.reread();
+        s.config(24, 20, Team.crux.id);
+        s.rule("coreBuildAndConfig", true);
+        s.config(24, 20, null);
+        s.step(4, 2, 1f);
+        s.config(24, 20, Team.crux.id);
+        s.step(4, 2, 1f);
+        s.remove(8, 8);
+        s.step(4, 2, 1f);
+        s.reread();
+        out.add(s.end());
+
+        // What a sector counts of its cores' items: handled, stacked, taken out by unloaders and units, and burnt.
+        s = start("campaign cores", 40, 30);
+        s.campaign(10);
+        s.place("core-shard", 8, 8, 0);
+        s.place("container", 8, 10, 0);
+        s.place("core-bastion", 24, 8, 0);
+        s.place("core-shard", 8, 20, 0, Team.crux);
+        s.place("core-shard", 24, 20, 0, Team.crux);
+        s.place("router", 10, 8, 0);
+        s.place("router", 10, 20, 0, Team.crux);
+        s.place("router", 27, 8, 0);
+        s.offer(10, 8, 8, 8, "copper", 5);
+        s.offer(10, 20, 8, 20, "titanium", 5);
+        s.offer(27, 8, 24, 8, "spore-pod", 3);
+        s.offer(27, 8, 24, 8, "beryllium", 2);
+        s.stack(8, 8, "lead", 100);
+        s.stack(24, 8, "coal", 30);
+        s.stack(8, 20, "scrap", 70);
+        s.coreDeltas();
+        s.unstack(8, 8, "lead", 13);
+        s.unstack(8, 10, "lead", 9);
+        s.unstack(8, 20, "scrap", 3);
+        s.stack(8, 8, "copper", 100000);
+        s.stack(8, 10, "graphite", 40);
+        s.coreDeltas();
+        s.place("unloader", 6, 8, 0);
+        s.place("conveyor", 5, 8, 2);
+        s.place("unloader", 6, 20, 0, Team.crux);
+        s.place("conveyor", 5, 20, 2, Team.crux);
+        s.place("duct-unloader", 8, 6, 3);
+        s.place("duct", 8, 5, 3);
+        s.place("duct-unloader", 8, 18, 3, Team.crux);
+        s.place("duct", 8, 17, 3, Team.crux);
+        s.taken(8, 8, "copper");
+        s.taken(8, 10, "graphite");
+        s.taken(8, 20, "titanium");
+        s.step(40, 10, 1f);
+        s.coreDeltas();
+        s.reread();
+        out.add(s.end());
+
+        // A power source feeds what it links to until it's turned off; a derelict one may never update, so it gives nothing.
+        s = start("power sources", 40, 24);
+        s.watch("power-source", "enabled");
+        s.watch("mass-driver", "efficiency", "enabled");
+        s.watch("power-node", "enabled");
+        s.place("power-source", 6, 6, 0);
+        s.place("mass-driver", 10, 6, 0);
+        s.place("battery", 6, 9, 0);
+        s.place("battery", 14, 14, 0);
+        s.place("power-node", 12, 10, 0);
+        s.place("power-source", 24, 6, 0, Team.derelict);
+        s.place("mass-driver", 28, 6, 0, Team.derelict);
+        s.place("power-source", 24, 16, 0);
+        s.place("mass-driver", 28, 16, 0);
+        s.place("power-void", 24, 13, 0);
+        s.step(3, 1, 1f);
+        s.config(6, 6, Point2.pack(10, 6));
+        s.config(6, 6, Point2.pack(12, 10));
+        s.config(24, 16, Point2.pack(28, 16));
+        s.step(3, 1, 1f);
+        s.config(12, 10, Point2.pack(14, 14));
+        s.config(6, 6, Point2.pack(6, 9));
+        s.step(4, 2, 1f);
+        s.enabled(6, 6, false);
+        s.step(40, 10, 1f);
+        s.config(24, 16, Point2.pack(24, 13));
+        s.step(4, 2, 1f);
+        s.enabled(6, 6, true);
+        s.remove(12, 10);
+        s.step(4, 2, 1f);
+        s.team(24, 16, Team.derelict);
+        s.reread();
+        s.step(4, 2, 1f);
+        out.add(s.end());
+        return out;
+    }
+}

@@ -1,16 +1,15 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/liquid/LiquidBridge.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data; no building or liquid flow.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: a constructor function and instanceOf.
 
 -- The item bridge turned to liquid: what it holds crosses the gap to the linked
 -- bridge, in any environment.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: LiquidBridgeBuild, upstream's inner class, comes with the
---     buildings, and with it the transport (ItemBridge's header).
 local BlockGroup = require("../../meta/BlockGroup")
 local Env = require("../../meta/Env")
 local ItemBridge = require("../distribution/ItemBridge")
+local Num = require("../../../java/Num")
+
+local f32 = Num.f32
 
 local LiquidBridge = setmetatable({}, ItemBridge)
 LiquidBridge.__index = LiquidBridge
@@ -31,6 +30,24 @@ function LiquidBridge.new(name: string): LiquidBridge
 	local self = setmetatable({}, LiquidBridge)
 	LiquidBridge.construct(self, name)
 	return self
+end
+
+-- Java's LiquidBridge.LiquidBridgeBuild.
+local LiquidBridgeBuild: any = setmetatable({}, ItemBridge.ItemBridgeBuild)
+LiquidBridgeBuild.__index = LiquidBridgeBuild
+LiquidBridge.LiquidBridgeBuild = LiquidBridgeBuild
+LiquidBridge.buildClass = LiquidBridgeBuild
+
+function LiquidBridgeBuild.updateTransport(self: any, other: any)
+	if self.warmupField >= 0.25 then
+		-- moved |= : the liquid moves whether or not something already had
+		local flowed = self:moveLiquid(other, self.liquids:current()) > f32(0.05)
+		self.moved = self.moved or flowed
+	end
+end
+
+function LiquidBridgeBuild.doDump(self: any)
+	self:dumpLiquid(self.liquids:current(), 1)
 end
 
 -- Whether x is a LiquidBridge: its class, or a superclass of its class, is LiquidBridge.

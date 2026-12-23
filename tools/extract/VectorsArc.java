@@ -9,6 +9,9 @@
 package rodustry;
 
 import arc.*;
+import arc.assets.*;
+import arc.assets.loaders.*;
+import arc.audio.*;
 import arc.files.*;
 import arc.input.*;
 import arc.math.*;
@@ -25,6 +28,8 @@ import java.nio.charset.*;
 import java.nio.file.*;
 import java.text.*;
 import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.*;
 import java.util.zip.*;
 import java.util.List;
 import arc.util.Timer; // not java.util.Timer
@@ -51,6 +56,8 @@ public class VectorsArc{
         save("zips", zips());
         save("settings", settings());
         save("input", input());
+        save("assets", assets());
+        save("audio", audio());
     }
 
     static void save(String name, String json) throws Exception{
@@ -1580,5 +1587,666 @@ public class VectorsArc{
         }
         Log.logger = log;
         return "{\"saves\": " + saves + ",\n\"loads\": " + loads + ",\n\"bad\": " + bad + "}";
+    }
+
+    // arc.assets
+
+    static StringBuilder assetLog = new StringBuilder();
+
+    static void logAsset(String text){
+        assetLog.append(text).append(";");
+    }
+
+    static class Asset{
+        final String name;
+        Asset(String name){ this.name = name; }
+        @Override public String toString(){ return name; }
+    }
+
+    static class AssetA extends Asset implements Disposable{
+        AssetA(String name){ super(name); }
+        @Override public void dispose(){ logAsset("dispose " + name); }
+    }
+
+    static class AssetB extends Asset implements Disposable{
+        AssetB(String name){ super(name); }
+        @Override public void dispose(){ logAsset("dispose " + name); }
+    }
+
+    /** Not disposable. */
+    static class AssetC extends Asset{
+        AssetC(String name){ super(name); }
+    }
+
+    /** No loader. */
+    static class AssetD extends Asset{
+        AssetD(String name){ super(name); }
+    }
+
+    static class AssetR{
+    }
+
+    static class AssetL implements Loadable{
+        AssetScript script;
+        @Override public void loadAsync(){ logAsset("loadable async"); script.fail("AssetL", 1); }
+        @Override public void loadSync(){ logAsset("loadable sync"); script.fail("AssetL", 2); }
+        @Override public Seq<AssetDescriptor> getDependencies(){ return script.dependencies("AssetL"); }
+        @Override public String toString(){ return "loadable"; }
+    }
+
+    static final Class<?>[] assetTypes = {AssetA.class, AssetB.class, AssetC.class, AssetD.class, AssetR.class, AssetL.class};
+    static final String[] assetNames = {"a", "b.x", "c", "d\\e", "f.x", "g.y.x", "h", "i"};
+
+    /** What a script's loaders do: the dependencies of each name, and the names that fail, at which step. */
+    static class AssetScript{
+        final Map<String, String[][]> deps = new TreeMap<>();
+        final Map<String, Integer> fails = new TreeMap<>();
+        final AssetManager manager = new AssetManager(name -> {
+            logAsset("resolve " + name);
+            return new Fi(name);
+        }, false);
+
+        void fail(String name, int step){
+            if(fails.getOrDefault(name, -1) == step) throw new ArcRuntimeException("fail " + step + " " + name);
+        }
+
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        Seq<AssetDescriptor> dependencies(String name){
+            logAsset("deps " + name);
+            fail(name, 0);
+            String[][] list = deps.get(name);
+            if(list == null) return null;
+            Seq<AssetDescriptor> out = new Seq<>(list.length % 2 == 0, 2);
+            for(String[] dep : list) out.add(new AssetDescriptor(dep[0], assetTypes[Integer.parseInt(dep[1])]));
+            return out;
+        }
+
+        static Asset make(int type, String name){
+            return type == 0 ? new AssetA(name) : type == 1 ? new AssetB(name) : new AssetC(name);
+        }
+
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        AssetLoader sync(int type, String tag){
+            return new SynchronousAssetLoader(manager.getFileHandleResolver()){
+                @Override public Object load(AssetManager m, String fileName, Fi file, AssetLoaderParameters parameter){
+                    logAsset(tag + " load " + fileName + " " + file.path());
+                    fail(fileName, 1);
+                    return make(type, fileName);
+                }
+                @Override public Seq<AssetDescriptor> getDependencies(String fileName, Fi file, AssetLoaderParameters parameter){
+                    return dependencies(fileName);
+                }
+            };
+        }
+
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        AssetLoader async(int type, String tag){
+            return new AsynchronousAssetLoader(manager.getFileHandleResolver()){
+                @Override public void loadAsync(AssetManager m, String fileName, Fi file, AssetLoaderParameters parameter){
+                    logAsset(tag + " async " + fileName + " " + file.path());
+                    fail(fileName, 1);
+                }
+                @Override public Object loadSync(AssetManager m, String fileName, Fi file, AssetLoaderParameters parameter){
+                    logAsset(tag + " sync " + fileName);
+                    fail(fileName, 2);
+                    return make(type, fileName);
+                }
+                @Override public Seq<AssetDescriptor> getDependencies(String fileName, Fi file, AssetLoaderParameters parameter){
+                    return dependencies(fileName);
+                }
+            };
+        }
+
+        /** The port's executors run a task where it's submitted. */
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        AssetScript() throws Exception{
+            Field f = field(AssetManager.class, "executor");
+            ((ExecutorService)f.get(manager)).shutdown();
+            f.set(manager, new AbstractExecutorService(){
+                boolean down;
+                @Override public void execute(Runnable r){ r.run(); }
+                @Override public void shutdown(){ down = true; }
+                @Override public List<Runnable> shutdownNow(){ down = true; return new ArrayList<>(); }
+                @Override public boolean isShutdown(){ return down; }
+                @Override public boolean isTerminated(){ return down; }
+                @Override public boolean awaitTermination(long time, TimeUnit unit){ return down; }
+            });
+            manager.setLoader((Class)AssetA.class, sync(0, "A"));
+            manager.setLoader((Class)AssetB.class, async(1, "B"));
+            manager.setLoader((Class)AssetC.class, ".x", async(2, "Cx"));
+            manager.setLoader((Class)AssetC.class, sync(2, "C"));
+            manager.setLoader((Class)AssetC.class, ".y.x", sync(2, "Cyx"));
+        }
+    }
+
+    /** An exception and its causes. Java's text for a null pointer isn't Luau's. */
+    static String causes(Throwable t){
+        StringBuilder b = new StringBuilder();
+        for(Throwable at = t; at != null; at = at.getCause()){
+            if(b.length() > 0) b.append(" < ");
+            b.append(at.toString().replaceAll("java\\.lang\\.NullPointerException.*", "NPE"));
+        }
+        return b.toString();
+    }
+
+    static AssetDescriptor<?> hook(AssetDescriptor<?> desc, boolean errored){
+        desc.loaded = t -> logAsset("loaded " + (t instanceof CustomLoader ? "loader" : t));
+        if(errored) desc.errored = t -> logAsset("errored " + causes(t));
+        return desc;
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    static Object assetOp(AssetScript s, AssetL loadable, String op, String name, int type, int n) throws Exception{
+        AssetManager m = s.manager;
+        Class t = assetTypes[type];
+        switch(op){
+            case "load": return hook(m.load(name, t), n == 1).toString();
+            case "loadParams": return hook(m.load(name, t, new AssetLoaderParameters((am, file, c) -> logAsset("callback " + file + " " + c.getSimpleName() + " " + (am == m)))), n == 1).toString();
+            case "loadDesc": return hook(m.load(new AssetDescriptor(new Fi(name), t)), n == 1).toString();
+            case "loadable": return hook(m.load(loadable), n == 1).toString();
+            case "loadRun": return hook(m.loadRun(name, AssetR.class, () -> logAsset("run async"), () -> logAsset("run sync")), n == 1).toString().replaceAll("Asset[RL]@.*", "");
+            case "update": return m.update();
+            case "finish": m.finishLoading(); return null;
+            case "finishAsset": m.finishLoadingAsset(name); return null;
+            case "unload": m.unload(name); return null;
+            case "contains": return m.contains(name);
+            case "containsType": return m.contains(name, t);
+            case "isLoaded": return m.isLoaded(name);
+            case "isLoadedType": return m.isLoaded(name, t);
+            case "get": return m.get(name).toString().replaceAll(".*CustomLoader.*|.*AssetManager.*", "loader");
+            case "getType": return m.get(name, t).toString().replaceAll(".*AssetManager.*", "loader");
+            case "getOrNull": return String.valueOf(m.getOrNull(name, t)).replaceAll(".*AssetManager.*", "loader");
+            case "getAll": return m.getAll(t, new Seq<>()).toString().replaceAll("[^\\[ ]*AssetManager[^\\], ]*", "loader");
+            case "entries": return m.getAllEntries(t, new Seq<>()).toString().replaceAll("[^=]*AssetManager[^\\], ]*", "loader");
+            case "fileNameOf":{
+                Object asset = m.getOrNull(name, t);
+                return asset == null ? null : m.getAssetFileName(asset) + " " + m.containsAsset(asset);
+            }
+            case "getLoader": return m.getLoader(t, name) == null ? "none" : m.getLoader(t) == m.getLoader(t, name) ? "default" : "suffix";
+            case "refs": return m.getReferenceCount(name);
+            case "setRefs": m.setReferenceCount(name, n); return null;
+            case "dependencies": return String.valueOf(m.getDependencies(name));
+            case "assetType": return m.getAssetType(name) == null ? null : m.getAssetType(name).getSimpleName();
+            case "add": m.addAsset(name, t, AssetScript.make(type, "added " + name)); return null;
+            case "listener": m.setErrorListener(n == 1 ? (d, e) -> logAsset("listener " + d + " " + causes(e)) : null); return null;
+            case "clear": m.clear(); return null;
+            case "dispose": m.dispose(); return null;
+            default: throw new IllegalStateException(op);
+        }
+    }
+
+    static String assets() throws Exception{
+        arc.Files before = Core.files;
+        Core.files = new MockFiles();
+        java.util.Random r = new java.util.Random(81);
+        String[] reads = {"contains", "containsType", "isLoaded", "isLoadedType", "get", "getType", "getOrNull", "getAll", "entries", "fileNameOf", "getLoader", "refs", "dependencies", "assetType"};
+        StringJoiner scripts = list();
+        for(int i = 0; i < 100; i++){
+            AssetScript s = new AssetScript();
+            AssetL loadable = new AssetL();
+            loadable.script = s;
+            // A name depends on later ones only, so nothing depends on itself.
+            StringJoiner deps = inline(), fails = inline(), ops = list();
+            for(int j = -1; j < assetNames.length; j++){
+                String name = j < 0 ? "AssetL" : assetNames[j].replace('\\', '/');
+                if(r.nextInt(3) != 0 && j + 1 < assetNames.length){
+                    String[][] to = new String[r.nextInt(4)][];
+                    StringJoiner out = inline();
+                    for(int k = 0; k < to.length; k++){
+                        int at = j + 1 + r.nextInt(assetNames.length - j - 1);
+                        to[k] = new String[]{assetNames[at], (r.nextInt(12) == 0 ? r.nextInt(4) : at % 3) + ""};
+                        out.add("[" + str(to[k][0]) + ", " + to[k][1] + "]");
+                    }
+                    s.deps.put(name, to);
+                    deps.add("[" + str(name) + ", " + out + "]");
+                }
+                if(i % 2 == 1 && r.nextInt(5) == 0){
+                    int step = r.nextInt(3);
+                    s.fails.put(name, step);
+                    fails.add("[" + str(name) + ", " + step + "]");
+                }
+            }
+            for(int j = 0; j < 45; j++){
+                int at = r.nextInt(assetNames.length), type = r.nextInt(14) == 0 ? r.nextInt(6) : at % 3, n = r.nextInt(2);
+                String name = assetNames[at], op;
+                int pick = r.nextInt(40);
+                if(pick < 8) op = pick < 5 ? "load" : pick < 7 ? "loadParams" : "loadDesc";
+                else if(pick < 20) op = "update";
+                else if(pick < 22) op = "finish";
+                else if(pick < 25) op = "unload";
+                else if(pick < 35) op = reads[r.nextInt(reads.length)];
+                else if(pick == 35) op = r.nextBoolean() ? "loadable" : "loadRun";
+                else if(pick == 36) op = r.nextInt(3) == 0 ? "clear" : "listener";
+                else if(pick == 37){
+                    op = "setRefs";
+                    n = 1 + r.nextInt(3);
+                }else if(pick == 38) op = "add";
+                else op = "finishAsset";
+                if(j == 44 && i % 8 == 0) op = "dispose";
+                if(op.equals("add") && type > 2) type = at % 3;
+                if(r.nextInt(3) == 0 && type < 3) name = name.replace('\\', '/');
+                if(op.equals("finishAsset")){
+                    // Java waits forever for an asset that never loads
+                    Seq<?> tasks = (Seq<?>)field(AssetManager.class, "tasks").get(s.manager);
+                    boolean cancelled = tasks.size > 0 && (boolean)field(Class.forName("arc.assets.AssetLoadingTask"), "cancel").get(tasks.first());
+                    if(cancelled || !s.fails.isEmpty() || name.indexOf('\\') != -1 || !s.manager.contains(name)) op = "update";
+                }
+                assetLog.setLength(0);
+                String out, of = op, called = name;
+                int withType = type, withN = n;
+                try{
+                    Object v = assetOp(s, loadable, of, called, withType, withN);
+                    out = v == null ? "null" : v instanceof String ? str((String)v) : v.toString();
+                }catch(Throwable t){
+                    out = "{\"error\": " + str(causes(t)) + "}";
+                }
+                AssetManager m = s.manager;
+                AssetDescriptor<?> current = m.getCurrentLoading();
+                ops.add("[" + str(op) + ", " + str(name) + ", " + type + ", " + n + ", " + out + ", " + str(assetLog.toString()) + ", "
+                    + str(m.getDiagnostics() + m.getAssetNames()) + ", " + m.getLoadedAssets() + ", " + m.getQueuedAssets() + ", " + bits(m.getProgress()) + ", "
+                    + m.isFinished() + ", " + str(current == null ? null : current.toString()) + "]");
+            }
+            scripts.add("{\"deps\": " + deps + ", \"fails\": " + fails + ", \"ops\": " + ops + "}");
+        }
+        Core.files = before;
+        return "{\"names\": " + str(String.join("|", assetNames)) + ",\n\"scripts\": " + scripts + "}";
+    }
+
+    // arc.audio
+
+    /**
+     * Upstream's audio classes call Soloud's native methods, which need a sound engine. So they're loaded again, with all of
+     * arc.* and AudioScripts, by a class loader that gives them a Soloud whose methods call a function instead.
+     */
+    static String audio() throws Exception{
+        java.nio.file.Path work = java.nio.file.Files.createTempDirectory("arcaudio");
+        StringBuilder b = new StringBuilder("package arc.audio;\npublic class Soloud{\npublic static java.util.function.Function<Object[], Object> engine;\n");
+        for(Method m : Class.forName("arc.audio.Soloud", false, VectorsArc.class.getClassLoader()).getDeclaredMethods()){
+            if(!Modifier.isNative(m.getModifiers())) continue;
+            StringJoiner params = new StringJoiner(", ", "(", ")"), args = new StringJoiner(", ", "new Object[]{", "}");
+            args.add("\"" + m.getName() + "\"");
+            for(int i = 0; i < m.getParameterCount(); i++){
+                params.add(m.getParameterTypes()[i].getSimpleName() + " p" + i);
+                args.add("p" + i);
+            }
+            Class<?> type = m.getReturnType();
+            b.append("static ").append(type.getSimpleName()).append(" ").append(m.getName()).append(params).append("{ ")
+                .append(type == void.class ? "" : "return (" + type.getSimpleName() + ")").append("engine.apply(").append(args).append("); }\n");
+        }
+        java.nio.file.Path source = work.resolve("Soloud.java");
+        java.nio.file.Files.write(source, b.append("}\n").toString().getBytes(StandardCharsets.UTF_8));
+        int result = javax.tools.ToolProvider.getSystemJavaCompiler().run(null, null, null, "-d", work.toString(), source.toString());
+        if(result != 0) throw new IllegalStateException("Soloud's stand-in doesn't compile");
+        byte[] soloud = java.nio.file.Files.readAllBytes(work.resolve("arc/audio/Soloud.class"));
+        new Fi(work.toFile()).deleteDirectory();
+
+        ClassLoader loader = new ClassLoader(VectorsArc.class.getClassLoader()){
+            @Override protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException{
+                if(!name.startsWith("arc.") && !name.startsWith("rodustry.")) return super.loadClass(name, resolve);
+                synchronized(getClassLoadingLock(name)){
+                    Class<?> c = findLoadedClass(name);
+                    if(c != null) return c;
+                    try(InputStream in = getParent().getResourceAsStream(name.replace('.', '/') + ".class")){
+                        if(in == null) throw new ClassNotFoundException(name);
+                        byte[] data = name.equals("arc.audio.Soloud") ? soloud : in.readAllBytes();
+                        return defineClass(name, data, 0, data.length);
+                    }catch(IOException e){
+                        throw new ClassNotFoundException(name, e);
+                    }
+                }
+            }
+        };
+        Method run = Class.forName("rodustry.VectorsArc$AudioScripts", true, loader).getDeclaredMethod("run");
+        run.setAccessible(true);
+        try{
+            return (String)run.invoke(null);
+        }catch(InvocationTargetException e){
+            throw new RuntimeException(e.getCause());
+        }
+    }
+
+    static class AudioScripts{
+        /** Which NaN arithmetic makes is the processor's choice, so every NaN is Java's own here. */
+        static String bits(float f){
+            return Long.toString(Float.floatToIntBits(f) & 0xffffffffL);
+        }
+
+        static StringJoiner calls;
+        static int handles, voices;
+        static Set<Integer> valid = new HashSet<>(), paused = new HashSet<>();
+        static boolean initFails;
+        static final List<Runnable> submitted = new ArrayList<>();
+        static String folder = "\u0000";
+
+        /** The engine: it notes each call, and its handles and voices count up. A sound without bytes, and a path with "bad" in it, don't load. */
+        static Object engine(Object[] call){
+            String name = (String)call[0];
+            StringJoiner args = inline();
+            args.add(str(name));
+            for(int i = 1; i < call.length; i++){
+                Object a = call[i];
+                args.add(a instanceof Float ? bits((Float)a) : a instanceof byte[] ? ((byte[])a).length + "" : a instanceof String ? str(((String)a).replace(folder, "$")) : a.toString());
+            }
+            calls.add(args.toString());
+            if(name.equals("init") && initFails) throw new RuntimeException("no engine");
+            if(name.endsWith("LoadBytes") && ((byte[])call[1]).length == 0) throw new RuntimeException("no bytes");
+            if(name.endsWith("LoadFile") && ((String)call[1]).contains("bad")) throw new RuntimeException("bad file");
+            if(name.equals("backendString")) return "engine";
+            if(name.equals("sourcePlay") || name.equals("sourcePlayBus")){
+                valid.add(++voices);
+                return voices;
+            }
+            if(name.equals("idValid")) return valid.contains(call[1]);
+            if(name.equals("idGetPause")) return paused.contains(call[1]);
+            if(name.equals("idStop")) valid.remove(call[1]);
+            if(name.equals("idPause")){
+                if((boolean)call[2]) paused.add((Integer)call[1]);
+                else paused.remove(call[1]);
+            }
+            if(name.equals("idPosition")) return (int)call[1] * 0.3f;
+            if(name.equals("streamLength") || name.equals("wavLength")) return (long)call[1] / 3d;
+            if(name.equals("sourceCount")) return (int)(long)call[1] + 5;
+            if(name.startsWith("backend") || name.equals("version") || name.equals("activeVoiceCount")) return name.length();
+            if(name.equals("busNew") || name.contains("Load") || (name.startsWith("filter") && !name.equals("filterFade") && !name.equals("filterSet"))) return (long)++handles;
+            return null;
+        }
+
+        static class App extends MockApplication{
+            ApplicationType type = ApplicationType.desktop;
+            final Seq<ApplicationListener> listeners = new Seq<>();
+            @Override public ApplicationType getType(){ return type; }
+            @Override public Seq<ApplicationListener> getListeners(){ return listeners; }
+        }
+
+        static class Memory extends Fi{
+            final int size;
+            Memory(String name, int size){
+                super(name);
+                this.size = size;
+            }
+            @Override public byte[] readBytes(){ return new byte[size]; }
+        }
+
+        static float f(java.util.Random r, float scale){
+            switch(r.nextInt(16)){
+                case 0: return Float.NaN;
+                case 1: return Float.POSITIVE_INFINITY;
+                case 2: return Float.NEGATIVE_INFINITY;
+                case 3: return 0f;
+                default: return (r.nextFloat() * 1.4f - 0.3f) * scale;
+            }
+        }
+
+        static final String[] ops = {
+            "play", "playVolume", "playPan", "playLoop", "playCheck", "playBus", "playAll", "playAll", "loop", "loopVolume", "loopPan", "at", "at", "atPitch", "atVolume", "atVolume", "atCheck", "atBus",
+            "atPos", "atPosPitch", "atPosVolume", "calc", "calc", "calc", "setBus", "interval", "falloffOffset", "length", "toString", "isLazy", "check",
+            "load", "loadStream", "loadLazy", "newSound", "priority", "maxConcurrent", "group", "interrupt", "interruptFraction", "single", "sourceFilter", "sourceFilterOff", "count", "valid", "stop", "dispose", "after",
+            "audioPlay", "audioStop", "audioStopId", "audioPlaying", "audioProtect", "audioPaused", "audioLooping", "audioPitch", "audioVolume", "audioSet", "audioFade", "audioParam", "audioFilter", "audioFilterOff", "audioCount", "audioTotal",
+            "globals", "camera", "update", "pauseApp", "resumeApp", "app", "valid1",
+            "musicPlay", "musicPlay", "musicPause", "musicStop", "musicPlaying", "musicLooping", "musicVolume", "musicSet", "musicPosition", "musicSeek", "musicLength", "musicLoad", "musicState", "newMusic",
+            "busPlay", "busStop", "busPlaying", "busVolume", "busFade", "busParam", "busNew", "filterSet",
+        };
+
+        static Audio audio;
+        static Sound[] sounds;
+        static Music[] musics;
+        static AudioBus[] buses;
+        static AudioFilter[] filters;
+        static Object op(String op, int i, int n, float a, float b, float c, boolean x, boolean y) throws Exception{
+            Sound s = sounds[i % sounds.length];
+            Music m = musics[i % musics.length];
+            AudioBus bus = buses[n % buses.length];
+            AudioSource source = i % 3 == 0 ? m : i % 3 == 1 ? s : bus;
+            AudioFilter filter = filters[n % filters.length];
+            switch(op){
+                case "play": return s.play();
+                case "playVolume": return s.play(a);
+                case "playPan": return s.play(a, b, c);
+                case "playLoop": return s.play(a, b, c, x);
+                case "playCheck": return s.play(a, b, c, x, y);
+                case "playBus": return s.play(bus);
+                case "playAll": return s.play(a, b, c, x, y, n == 7 ? null : bus);
+                case "loop": return s.loop();
+                case "loopVolume": return s.loop(a);
+                case "loopPan": return s.loop(a, b, c);
+                case "at": return s.at(a * 500, b * 500);
+                case "atPitch": return s.at(a * 500, b * 500, c);
+                case "atVolume": return s.at(a * 500, b * 500, c, n / 4f);
+                case "atCheck": return s.at(a * 500, b * 500, c, n / 4f, x);
+                case "atBus": return s.at(a * 500, b * 500, c, n / 4f, bus);
+                case "atPos": return s.at(new Vec2(a * 500, b * 500));
+                case "atPosPitch": return s.at(new Vec2(a * 500, b * 500), c);
+                case "atPosVolume": return s.at(new Vec2(a * 500, b * 500), c, n / 4f);
+                case "calc": return bits(s.calcPan(a * 500, b * 500)) + " " + bits(s.calcVolume(a * 500, b * 500)) + " " + bits(s.calcFalloff(a * 500, b * 500));
+                case "setBus": s.setBus(n == 7 ? null : bus); return null;
+                // never within the interval, or always: what the clock says between isn't the same twice
+                case "interval": s.setMinInterval(x ? -1 : 1000000000000000L); return null;
+                case "falloffOffset": s.setFalloffOffset(a * 100); return null;
+                case "length": return s.getLength();
+                case "toString": return s + " " + m;
+                case "isLazy": return s.isLazy() + " " + bus.isLazy();
+                case "check": s.checkLazyLoad(() -> calls.add("[\"complete\"]")); return null;
+                case "load": s.load(new Memory("sound" + n, n)); return null;
+                case "loadStream": s.load(new byte[n], x); return null;
+                case "loadLazy": s.loadLazy(new Memory("lazy" + n, n)); return null;
+                case "newSound": sounds[i % 3] = x ? audio.newSound(new Memory("new" + n, n)) : y ? Sound.createLazy(new Memory("lazy" + n, n)) : Sound.createStream(new Memory(n < 3 ? "bad" : "stream" + n, n)); sounds[i % 3].setMinInterval(-1); return null;
+                case "priority": source.setPriority(a); return null;
+                case "maxConcurrent": source.setMaxConcurrent(n); return null;
+                case "group": source.setConcurrentGroup(n); return null;
+                case "interrupt": source.setMinConcurrentInterrupt(a); return null;
+                case "interruptFraction": source.setMinConcurrentInterruptFraction(a, b); return null;
+                case "single": source.setSingleInstance(x); return null;
+                case "sourceFilter": source.setFilter(n, filter); return null;
+                case "sourceFilterOff": source.setFilter(null); return null;
+                case "count": return source.countPlaying();
+                case "valid": return source.valid();
+                case "stop": source.stop(); return null;
+                case "dispose": source.dispose(); return null;
+                case "after":{
+                    Method after = AudioSource.class.getDeclaredMethod("setParamsAfterLoad");
+                    after.setAccessible(true);
+                    after.invoke(source);
+                    return null;
+                }
+                case "audioPlay": return audio.play(source, a, b, c, x);
+                case "audioStop": audio.stop(source); return null;
+                case "audioStopId": audio.stop(n); return null;
+                case "audioPlaying": return audio.isPlaying(n);
+                case "audioProtect": audio.protect(n, x); return null;
+                case "audioPaused": audio.setPaused(n, x); return null;
+                case "audioLooping": audio.setLooping(n, x); return null;
+                case "audioPitch": audio.setPitch(n, a); return null;
+                case "audioVolume": audio.setVolume(n, a); return null;
+                case "audioSet": audio.set(n, a, b); return null;
+                case "audioFade": audio.fadeFilterParam(n, i, 1, a, b); return null;
+                case "audioParam": audio.setFilterParam(n, i, 1, a); return null;
+                case "audioFilter": audio.setFilter(i, filter); return null;
+                case "audioFilterOff": audio.setFilter(i, null); return null;
+                case "audioCount": return audio.countPlaying(source);
+                case "audioTotal": return audio.countTotalPlaying();
+                case "globals": audio.globalPitch = n / 4f; audio.falloff = 1000 + n * 5000; audio.defaultSoundMaxConcurrent = i; return null;
+                case "camera": Core.camera.position.set(n * 13.7f, i * -7.3f); Core.camera.width = 100 + n * 90; return null;
+                case "update": Core.settings.put("sfxvol", n * 14); for(ApplicationListener l : ((App)Core.app).getListeners()) l.update(); return null;
+                case "pauseApp": for(ApplicationListener l : ((App)Core.app).getListeners()) l.pause(); return null;
+                case "resumeApp": for(ApplicationListener l : ((App)Core.app).getListeners()) l.resume(); return null;
+                case "app": ((App)Core.app).type = n < 2 ? Application.ApplicationType.headless : n < 4 ? Application.ApplicationType.android : Application.ApplicationType.desktop; return null;
+                case "valid1": if(x) valid.add(n); else valid.remove(n); return null;
+                case "musicPlay": m.play(); return null;
+                case "musicPause": m.pause(x); return null;
+                case "musicStop": m.stop(); return null;
+                case "musicPlaying": return m.isPlaying();
+                case "musicLooping": m.setLooping(x); return m.isLooping();
+                case "musicVolume": m.setVolume(a); return m.getVolume();
+                case "musicSet": m.set(a, b); return null;
+                case "musicPosition": return m.getPosition();
+                case "musicSeek": m.setPosition(a); return null;
+                case "musicLength": return m.getLength();
+                case "musicLoad": m.load(new byte[n]); return null;
+                case "musicState": return m.isPlaying() + " " + m.isLooping() + " " + bits(m.getVolume());
+                case "newMusic": musics[i % musics.length] = Music.create(new Fi(n < 3 ? "bad" : "music" + n)); return null;
+                case "busPlay": bus.play(); return null;
+                case "busStop": bus.stop(); return null;
+                case "busPlaying": return bus.playing();
+                case "busVolume": bus.setVolume(a); return null;
+                case "busFade": bus.fadeFilterParam(n, i, a, b); return null;
+                case "busParam": bus.setFilterParam(n, i, a); return null;
+                case "busNew": buses[2] = new AudioBus(); return bus.getLength();
+                case "filterSet":
+                    switch(n % filters.length){
+                        case 0: ((Filters.BiquadFilter)filter).set(n, a, b); break;
+                        case 1: ((Filters.EchoFilter)filter).set(a, b, c); break;
+                        case 2: ((Filters.LofiFilter)filter).set(a, b); break;
+                        case 3: ((Filters.FlangerFilter)filter).set(a, b); break;
+                        case 4: ((Filters.WaveShaperFilter)filter).set(a); break;
+                        case 5: ((Filters.BassBoostFilter)filter).set(a); break;
+                        case 6: ((Filters.RobotizeFilter)filter).set(a, n); break;
+                        case 7: ((Filters.FreeverbFilter)filter).set(a, b, c, n); break;
+                    }
+                    return null;
+                default: throw new IllegalStateException(op);
+            }
+        }
+
+        static String text(Throwable t){
+            return t instanceof InvocationTargetException ? text(t.getCause()) : t.toString().replaceAll("java\\.lang\\.NullPointerException.*", "NPE");
+        }
+
+        static void start(boolean fails, boolean mock) throws Exception{
+            calls = inline();
+            handles = voices = 0;
+            valid.clear();
+            paused.clear();
+            initFails = fails;
+            Core.app = new App();
+            Core.audio = null;
+            Core.settings = new MockSettings();
+            Core.camera = new arc.graphics.Camera();
+            Core.camera.width = 400;
+            // a lazy sound loads just after the call that asks for it, as a thread would
+            Core.executor = new AbstractExecutorService(){
+                @Override public void execute(Runnable r){ submitted.add(r); }
+                @Override public void shutdown(){}
+                @Override public List<Runnable> shutdownNow(){ return new ArrayList<>(); }
+                @Override public boolean isShutdown(){ return false; }
+                @Override public boolean isTerminated(){ return false; }
+                @Override public boolean awaitTermination(long time, TimeUnit unit){ return false; }
+            };
+            Core.audio = audio = mock ? new MockAudio() : new Audio();
+        }
+
+        static String run() throws Exception{
+            Class.forName("arc.audio.Soloud").getField("engine").set(null, (Function<Object[], Object>)AudioScripts::engine);
+            StringBuilder logged = new StringBuilder();
+            Log.logger = (level, text) -> logged.append(level).append(" ").append(text.split("\n")[0]).append(";");
+            Log.useColors = false;
+            java.util.Random r = new java.util.Random(82);
+            StringJoiner scripts = list();
+            for(int i = 0; i < 60; i++){
+                boolean fails = i % 20 == 7, mock = i % 10 == 3;
+                logged.setLength(0);
+                start(fails, mock);
+                Mathf.rand.setSeed(i);
+                sounds = new Sound[]{new Sound(), new Sound(), new Sound(), null, new RandomSound()};
+                // the default interval would ask the clock
+                for(int j = 0; j < 3; j++) sounds[j].setMinInterval(-1);
+                sounds[3] = new RandomSound(sounds[0], sounds[1], sounds[2]);
+                musics = new Music[]{new Music(), new Music()};
+                buses = new AudioBus[]{audio.soundBus, audio.musicBus, new AudioBus()};
+                filters = new AudioFilter[]{new Filters.BiquadFilter(), new Filters.EchoFilter(), new Filters.LofiFilter(), new Filters.FlangerFilter(), new Filters.WaveShaperFilter(),
+                    new Filters.BassBoostFilter(), new Filters.RobotizeFilter(), new Filters.FreeverbFilter()};
+                String made = calls + ", " + str(logged.toString()) + ", " + audio.initialized();
+                StringJoiner out = list();
+                for(int j = 0; j < 150; j++){
+                    String op = j < 5 ? new String[]{"load", "load", "musicLoad", "update", "interval"}[j] : ops[r.nextInt(ops.length)];
+                    int at = j < 3 ? j : r.nextInt(6), n = j < 5 ? 3 + r.nextInt(5) : r.nextInt(8);
+                    float a = f(r, 1), b = f(r, 1), c = f(r, 1);
+                    boolean x = r.nextInt(3) != 0, y = r.nextBoolean();
+                    calls = inline();
+                    logged.setLength(0);
+                    String result;
+                    try{
+                        Object v = op(op, at, n, a, b, c, x, y);
+                        result = v == null ? "null" : v instanceof String ? str((String)v) : v instanceof Float ? bits((Float)v) : v.toString();
+                    }catch(Throwable t){
+                        result = "{\"error\": " + str(text(t)) + "}";
+                    }
+                    for(Runnable task : submitted) task.run();
+                    submitted.clear();
+                    out.add("[" + str(op) + ", " + at + ", " + n + ", " + bits(a) + ", " + bits(b) + ", " + bits(c) + ", " + x + ", " + y + ", " + result + ", " + calls + ", " + str(logged.toString()) + "]");
+                }
+                calls = inline();
+                audio.dispose();
+                scripts.add("{\"fails\": " + fails + ", \"mock\": " + mock + ", \"seed\": " + i + ", \"made\": [" + made + "], \"ops\": " + out + ", \"dispose\": " + calls + ", \"after\": " + audio.initialized() + "}");
+            }
+            return "{\"scripts\": " + scripts + ",\n\"files\": " + musicFiles(logged) + ",\n\"loaders\": " + loaders(logged) + "}";
+        }
+
+        /** Music from a file: which copies are made, and which one the engine is given. */
+        static String musicFiles(StringBuilder logged) throws Exception{
+            StringJoiner out = list();
+            Fi root = Fi.tempDirectory("arcmusic");
+            folder = root.file().getCanonicalPath();
+            for(String[] c : new String[][]{{"song.ogg", "", "desktop"}, {"song.ogg", "copy", "desktop"}, {"song.ogg", "old", "desktop"}, {"song.ogg", "", "android"}, {"a.b.mp3", "", "desktop"}, {"bad.ogg", "", "desktop"}, {"bad.ogg", "", "android"}}){
+                start(false, false);
+                ((App)Core.app).type = Application.ApplicationType.valueOf(c[2]);
+                Fi data = root.child("data"), file = root.child("in").child(c[0]);
+                Core.files = new MockFiles(){
+                    @Override public Fi cache(String path){ return root.child("cache").child(path); }
+                    @Override public Fi absolute(String path){ return path.equals(System.getProperty("java.io.tmpdir")) ? root.child("tmp") : super.absolute(path); }
+                };
+                Core.settings.setDataDirectory(data);
+                file.writeString("music of " + c[0]);
+                String copied = file.nameWithoutExtension() + "__" + file.length() + "." + file.extension();
+                if(c[1].equals("copy")) data.child("cache").child(copied).writeString("MUSIC OF " + c[0]);
+                if(c[1].equals("old")) data.child("cache").child(copied).writeString("another length");
+                calls = inline();
+                logged.setLength(0);
+                Music music = new Music();
+                String result;
+                try{
+                    music.load(file);
+                    result = music.valid() + "";
+                }catch(Throwable t){
+                    result = str(text(t).replace(folder, "$"));
+                }
+                Music made = audio.newMusic(file);
+                StringJoiner found = inline();
+                root.walk(f -> found.add(str(f.file().getAbsolutePath().replace(root.file().getAbsolutePath(), "$") + " " + f.readString())));
+                List<String> names = new ArrayList<>(Arrays.asList(found.toString().substring(1, found.length() - 1).split(", ")));
+                Collections.sort(names);
+                out.add("[" + str(c[0]) + ", " + str(c[1]) + ", " + str(c[2]) + ", " + result + ", " + made.valid() + ", " + calls + ", " + str(logged.toString().replace(folder, "$")) + ", " + names + "]");
+                root.emptyDirectory();
+            }
+            root.deleteDirectory();
+            folder = "\u0000";
+            return out.toString();
+        }
+
+        /** Sounds and music through an AssetManager with its default loaders. Its thread is real, so only the end is told. */
+        static String loaders(StringBuilder logged) throws Exception{
+            start(false, false);
+            Core.files = new MockFiles();
+            StringJoiner out = inline();
+            AssetManager m = new AssetManager(name -> new Memory(name, name.length() - 1));
+            logged.setLength(0);
+            calls = inline();
+            Sound into = new Sound();
+            m.load("ab", Sound.class);
+            m.load("abc", Sound.class, new SoundLoader.SoundParameter(into));
+            m.load("abcd", Sound.class, new SoundLoader.SoundParameter((am, file, type) -> logged.append("callback ").append(file).append(";")));
+            m.finishLoading();
+            m.load("x", Sound.class); // no bytes: a dummy sound
+            m.finishLoading();
+            m.load("y", Sound.class, new SoundLoader.SoundParameter(new Sound())); // no bytes, and an error
+            try{
+                m.finishLoading();
+                out.add("null");
+            }catch(Throwable t){
+                out.add(str(causes(t)));
+            }
+            out.add((m.get("abc", Sound.class) == into) + "").add(m.get("ab", Sound.class) + "").add(m.get("x", Sound.class).valid() + "").add(m.isLoaded("y") + "");
+            out.add(str(logged.toString())).add(calls.toString());
+            return out.toString().replace("Sound: ab", "\"Sound: ab\"");
+        }
     }
 }

@@ -11,8 +11,7 @@
 --   - opposite(StatusEffect...) takes a Luau array: opposite({ wet, freezing }).
 --   - A TransitionHandler is a function (unit, current, duration): Java's handle(unit, current, time).
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": createIcons (rendering). Stats: setStats' reaction and
--- transition-damage lines format Stat.damage's bundle text, so they error there, as a drill's booster line does.
+-- Partial (port/status.json): createIcons errors "not yet ported (rendering)".
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
 local Fx = require("../content/Fx")

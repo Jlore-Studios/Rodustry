@@ -1,17 +1,23 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/BaseShield.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and init; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering.
 
 -- A campaign base's shield dome: it absorbs enemy bullets inside its radius and pushes enemy
 -- units out, killing any stuck deep inside.
 --
 -- The translation: the protected statics paramBuild, bulletConsumer and unitConsumer are module
 -- fields, as statics are.
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: BaseShieldBuild comes with the buildings. The two static consumers run over
---     its bullets and units, so each errors until then, and paramBuild stays unset.
---   - Rendering: drawPlace.
+-- Partial (port/status.json), each missing path erroring "not yet ported": rendering (drawPlace and the
+-- building's draws).
 local Block = require("../../Block")
+local Building: any = require("../../../entities/Building")
+local Fx = require("../../../content/Fx")
+local Mathf = require("../../../arc/math/Mathf")
+local Num = require("../../../java/Num")
+local Time = require("../../../arc/util/Time")
+local Tmp = require("../../../arc/util/Tmp")
+
+local f32 = Num.f32
 
 local BaseShield = setmetatable({}, Block)
 BaseShield.__index = BaseShield
@@ -22,14 +28,51 @@ local function notPorted(what: string): never
 	error(`BaseShield: not yet ported ({what})`, 3)
 end
 
---protected static BaseShieldBuild paramBuild (nil until a building's update sets it)
---protected static Effect paramEffect
-BaseShield.bulletConsumer = function(_bullet: any)
-	notPorted("buildings")
+-- The entity groups, required on first use.
+local function groups(): any
+	return (require :: any)("../../../gen/Groups")
 end
 
-BaseShield.unitConsumer = function(_unit: any)
-	notPorted("buildings")
+-- Units is the bullets lane's, and required on first use.
+local function units(): any
+	return (require :: any)("../../../entities/Units")
+end
+
+-- The building whose update runs the consumers.
+BaseShield.paramBuild = nil :: any
+--protected static Effect paramEffect
+BaseShield.bulletConsumer = function(bullet: any)
+	local paramBuild = BaseShield.paramBuild
+	if bullet.team ~= paramBuild.team and bullet.type.absorbable and bullet:within(paramBuild, paramBuild:radius()) then
+		bullet:absorb()
+		--paramEffect.at(bullet);
+
+		--TODO effect, shield health go down?
+		--paramBuild.hit = 1f;
+		--paramBuild.buildup += bullet.damage;
+	end
+end
+
+BaseShield.unitConsumer = function(unit: any)
+	local paramBuild = BaseShield.paramBuild
+	--if this is positive, repel the unit; if it exceeds the unit radius * 2, it's inside the forcefield and must be killed
+	local overlapDst = f32(f32(f32(unit.hitSize / 2) + paramBuild:radius()) - unit:dst(paramBuild))
+
+	if overlapDst > 0 then
+		if overlapDst > f32(unit.hitSize * 1.5) then
+			--instakill units that are stuck inside the shield (TODO or maybe damage them instead?)
+			unit:kill()
+		else
+			--stop
+			unit.vel:setZero()
+			--get out
+			unit:move(Tmp.v1:set(unit):sub(paramBuild):setLength(f32(overlapDst + f32(0.01))))
+
+			if Mathf.chanceDelta(f32(f32(0.12) * Time.delta)) then
+				(Fx :: any).circleColorSpark:at(unit.x, unit.y, paramBuild.team.color)
+			end
+		end
+	end
 end
 
 function BaseShield.construct(self: BaseShield, name: string)
@@ -61,6 +104,80 @@ end
 
 function BaseShield.drawPlace(_self: BaseShield, _x: number, _y: number, _rotation: number, _valid: boolean)
 	notPorted("rendering")
+end
+
+-- Upstream's inner class BaseShieldBuild. radius() is the method, and the block's radius the field.
+local BaseShieldBuild: any = setmetatable({}, Building)
+BaseShieldBuild.__index = BaseShieldBuild
+BaseShield.BaseShieldBuild = BaseShieldBuild
+BaseShield.buildClass = BaseShieldBuild
+
+function BaseShieldBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+	self.broken = false
+	self.hit = 0
+	self.smoothRadius = 0
+end
+
+function BaseShieldBuild.updateTile(self: any)
+	self.smoothRadius = Mathf.lerpDelta(self.smoothRadius, f32(self.block.radius * self.efficiency), f32(0.05))
+
+	local rad = self:radius()
+
+	if rad > 1 then
+		BaseShield.paramBuild = self
+		--paramEffect = absorbEffect;
+		groups().bullet:intersect(
+			f32(self.x - rad),
+			f32(self.y - rad),
+			f32(rad * 2),
+			f32(rad * 2),
+			BaseShield.bulletConsumer
+		)
+		units().nearbyEnemies(self.team, self.x, self.y, f32(rad + 10), BaseShield.unitConsumer)
+	end
+end
+
+function BaseShieldBuild.radius(self: any): number
+	return self.smoothRadius
+end
+
+function BaseShieldBuild.drawSelect(_self: any)
+	notPorted("rendering")
+end
+
+function BaseShieldBuild.draw(_self: any)
+	notPorted("rendering")
+end
+
+--always visible due to their shield nature
+function BaseShieldBuild.inFogTo(_self: any, _viewer: any): boolean
+	return false
+end
+
+function BaseShieldBuild.drawShield(_self: any)
+	notPorted("rendering")
+end
+
+function BaseShieldBuild.version(_self: any): number
+	return 1
+end
+
+function BaseShieldBuild.write(self: any, write: any)
+	Building.write(self, write)
+
+	write:f(self.smoothRadius)
+	write:bool(self.broken)
+end
+
+-- Upstream calls super.read(read), whose revision is 0.
+function BaseShieldBuild.read(self: any, read: any, revision: number)
+	Building.read(self, read, 0)
+
+	if revision >= 1 then
+		self.smoothRadius = read:f()
+		self.broken = read:bool()
+	end
 end
 
 -- Whether x is a BaseShield: its class, or a superclass of its class, is BaseShield.

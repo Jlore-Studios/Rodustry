@@ -6,6 +6,9 @@
     "ReplicatedStorage": {
       "Rodustry": {
         "$path": "src"
+      },
+      "RodustryShared": {
+        "$path": "roblox/shared"
       }
     },
     "ServerScriptService": {
