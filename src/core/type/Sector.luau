@@ -237,7 +237,8 @@ function Sector.iconChar(self: Sector): string?
 		return self.info.contentIcon:emoji()
 	end
 	if self.info.icon ~= nil then
-		return utf8.char(Iconc.codes[self.info.icon])
+		-- An icon that isn't known is Java's char 0, as an ObjectIntMap's get gives 0.
+		return utf8.char(Iconc.codes[self.info.icon] or 0)
 	end
 	return nil
 end
