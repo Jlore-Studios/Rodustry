@@ -8,6 +8,7 @@ local assert = require("../../../assert")
 local Blending = require("../../../../src/core/arc/graphics/Blending")
 local Camera3D = require("../../../../src/core/arc/graphics/g3d/Camera3D")
 local Color = require("../../../../src/core/arc/graphics/Color")
+local ContentParser = require("../../../../src/core/mod/ContentParser") :: any
 local Core: any = require("../../../../src/core/arc/Core")
 local Draw: any = require("../../../../src/core/arc/graphics/g2d/Draw")
 local DrawList = require("../../../../src/view/DrawList")
@@ -17,10 +18,13 @@ local Fill = require("../../../../src/core/arc/graphics/g2d/Fill")
 local Gl = require("../../../../src/core/arc/graphics/Gl")
 local HexMesher = require("../../../../src/core/graphics/g3d/HexMesher")
 local json = require("../../../../tools/json")
+local JsonReader = require("../../../../src/core/arc/util/serialization/JsonReader") :: any
 local keep = require("../../../keep")
 local maptiles = require("../../../maptiles")
 local Mat3D: any = require("../../../../src/core/arc/math/geom/Mat3D")
+local MatMesh = require("../../../../src/core/graphics/g3d/MatMesh")
 local MeshBuilder = require("../../../../src/core/graphics/g3d/MeshBuilder")
+local MultiMesh = require("../../../../src/core/graphics/g3d/MultiMesh")
 local NoiseMesh = require("../../../../src/core/graphics/g3d/NoiseMesh")
 local PlanetGrid = require("../../../../src/core/graphics/g3d/PlanetGrid")
 local PlanetParams = require("../../../../src/core/graphics/g3d/PlanetParams")
@@ -30,8 +34,10 @@ local Ray = require("../../../../src/core/arc/math/geom/Ray")
 local Rules = require("../../../../src/core/game/Rules")
 local Settings = require("../../../../src/core/arc/Settings")
 local Shaders = require("../../../../src/core/graphics/Shaders")
+local Strings = require("../../../../src/core/arc/util/Strings") :: any
 local Texture = require("../../../../src/core/arc/graphics/Texture")
 local TextureAtlas = require("../../../../src/core/arc/graphics/g2d/TextureAtlas")
+local Throwable = require("../../../../src/core/java/Throwable") :: any
 local Time: any = require("../../../../src/core/arc/util/Time")
 local Universe = require("../../../../src/core/game/Universe")
 local Vars: any = require("../../../../src/core/Vars")
@@ -368,8 +374,7 @@ local function interface(renderer: any, scene: any): any
 	}
 end
 
-local function mesh(got: any, name: string)
-	local want = vectors.meshes[name]
+local function sameMesh(got: any, want: any, name: string)
 	local attributes = {}
 	for _, a in got.attributes do
 		table.insert(attributes, { a.alias, a.components, a.type, a.normalized, a.size } :: { any })
@@ -382,6 +387,32 @@ local function mesh(got: any, name: string)
 	)
 	sameBuffer(got:getVerticesBuffer().data, got:getVerticesBuffer():limit(), 4, want.vertices, `{name}, vertices`)
 	sameBuffer(got:getIndicesBuffer().data, got:getNumIndices(), 2, want.indices, `{name}, indices`)
+end
+
+local function mesh(got: any, name: string)
+	sameMesh(got, vectors.meshes[name], name)
+end
+
+-- What VectorsMapsDraw.describe says of a planet's mesh.
+local function described(got: any, want: any, what: string)
+	if want.mat ~= nil then
+		assert.equal(getmetatable(got), MatMesh, what)
+		same(got.mat.val, want.mat, `{what}: its matrix`)
+		described(got.mesh, want.of, `{what}, in it`)
+	elseif want.all ~= nil then
+		assert.equal(getmetatable(got), MultiMesh, what)
+		assert.equal(#got.meshes, #want.all, `{what}: how many`)
+		for i, one in want.all do
+			described(got.meshes[i], one, `{what}, {i - 1}`)
+		end
+	else
+		assert.equal(got.planet, Planets.gier, `{what}: its planet`)
+		assert.equal(got.shader.name, want.shader, `{what}: its shader`)
+		if want.speed ~= nil then
+			same({ got.speed }, { want.speed }, `{what}: its speed`)
+		end
+		sameMesh(got.mesh, want.mesh, what)
+	end
 end
 
 -- VectorsMapsDraw.Bumps.
@@ -484,6 +515,25 @@ return keep({ Core, Vars, Time }, {
 			mesh(MeshBuilder.buildHex(bumps(false), 7, float(bits(1.7)), float(bits(0.3))), "bumps 7")
 			mesh(MeshBuilder.buildHex(bumps(true), 7, float(bits(1.7)), float(bits(0.3))), "glow 7")
 			mesh(NoiseMesh.new(Planets.gier, 5, 2, tint, float(bits(0.4)), 3, 0.5, float(bits(0.45)), 3).mesh, "noise")
+		end)
+	end,
+
+	["a mod's meshes are what Java's parser makes of them"] = function()
+		setup(function()
+			for _, case in vectors.modMeshes do
+				local text, want = case[1], case[2]
+				local ok, got = pcall(function()
+					return ContentParser.new():parseMesh(Planets.gier, JsonReader.new():parse(text))
+				end)
+				if want.error ~= nil then
+					assert.equal(ok, false, `{text}: an error`)
+					assert.equal(Strings.getFinalCause(Throwable.of(got)):getMessage(), want.error, text)
+				elseif not ok then
+					error(`{text}: {Throwable.of(got):printStackTrace()}`)
+				else
+					described(got, want, text)
+				end
+			end
 		end)
 	end,
 

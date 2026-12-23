@@ -28,6 +28,7 @@ local Json = require("../arc/util/serialization/Json")
 local JsonValue = require("../arc/util/serialization/JsonValue")
 local Jval = require("../arc/util/serialization/Jval")
 local Log = require("../arc/util/Log")
+local Mat3D = require("../arc/math/geom/Mat3D")
 local Num = require("../java/Num")
 local Obj = require("../java/Obj")
 local ObjectMap = require("../arc/struct/ObjectMap")
@@ -356,7 +357,6 @@ put(Class.forName("arc.math.geom.Vec3"), function(_self, _type, data)
 	end
 	return Vec3.new(data:getFloat("x", 0), data:getFloat("y", 0), data:getFloat("z", 0))
 end)
--- Mat3D, a mesh's placement, is the one class of these ClassData has none of yet: only MatMesh reads it (parseMesh).
 put(SOUND, function(self, type, data)
 	if data:isArray() then
 		-- A RandomSound of them, each read for its mistakes.
@@ -1200,6 +1200,52 @@ function ContentParser.locateAny(self: ContentParser, name: string): any
 	return nil
 end
 
+-- The class parser of Mat3D, a mesh's placement. ClassData has no Mat3D, and only MatMesh reads one, so it is called
+-- from there.
+local function parseMat3D(self: ContentParser, data: JsonData?): any
+	if data == nil then
+		-- Json.readValue gets to it before the parser does.
+		return raise(
+			"java.lang.NullPointerException",
+			'Cannot invoke "arc.util.serialization.JsonValue.isObject()" because "jsonData" is null'
+		)
+	end
+	local mat = (Mat3D :: any).new()
+
+	-- transform x y z format
+	if data:has("x") and data:has("y") and data:has("z") then
+		return mat:translate(data:getFloat("x", 0), data:getFloat("y", 0), data:getFloat("z", 0))
+	end
+
+	-- transform array format
+	if data:isArray() and data.size == 3 then
+		return mat:setToTranslation(Vec3.new(data:asFloatArray() :: any))
+	end
+
+	-- Each reads the matrix's own object, not its value: upstream's do.
+	local function vec(): any
+		return self.parser:readValue(Class.forName("arc.math.geom.Vec3"), data)
+	end
+	for val in each(data) do
+		local name = val.nameField
+		if name == nil then
+			raise("java.lang.NullPointerException", 'Cannot invoke "String.hashCode()" because "<local6>" is null')
+		elseif name == "translate" or name == "trans" then
+			mat:translate(vec())
+		elseif name == "scale" or name == "scl" then
+			mat:scale(vec())
+		elseif name == "rotate" or name == "rot" then
+			mat:rotate(vec(), data:getFloat("degrees", 0))
+		elseif name == "multiply" or name == "mul" then
+			mat:mul(parseMat3D(self, data))
+		elseif name ~= "x" and name ~= "y" and name ~= "z" then
+			runtime(`Unknown matrix transformation: '{name}'`)
+		end
+	end
+
+	return mat
+end
+
 function ContentParser.parseMeshes(self: ContentParser, planet: any, array: JsonData): { any }
 	local res = {}
 	for data in each(array) do
@@ -1267,7 +1313,10 @@ function ContentParser.parseMesh(self: ContentParser, planet: any, data: JsonDat
 	elseif tname == "MultiMesh" then
 		return port("graphics.g3d.MultiMesh").new(self:parseMeshes(planet, data:get("meshes")))
 	elseif tname == "MatMesh" then
-		return notPorted("Mat3D")
+		return port("graphics.g3d.MatMesh").new(
+			self:parseMesh(planet, data:get("mesh")),
+			parseMat3D(self, data:get("mat"))
+		)
 	end
 	return runtime(`Unknown mesh type: {tname}`)
 end

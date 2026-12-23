@@ -8,7 +8,7 @@
 //   ["clear", mask]
 //   ["bloom", threshold, passes, blending]   the scene's glow is put on the screen
 //   {"shader", "mode", "count", "vertices", "indices", "uniforms", "state", "texture"}   a mesh is drawn
-// "rules" are what the planets' ruleSetters make, and "meshes", "queries" and "cameras" the rest's answers.
+// "rules" are what the planets' ruleSetters make, and "meshes", "modMeshes", "queries" and "cameras" the rest's answers.
 // vertices and indices are [how many numbers, a digest of all, the first few]: the bits of floats, which the mesh's
 // attributes say how to read. uniforms are all that the shader has by then. Floats are their bits, as unsigned ints.
 package rodustry;
@@ -320,10 +320,10 @@ public class VectorsMapsDraw{
 
         Blending.normal.apply();
         // Before the scenes: drawing a selection scales its sector's corners up and down again, which moves them a little.
-        String meshes = meshes(), queries = queries(), cameras = cameras();
+        String meshes = meshes(), modMeshes = modMeshes(), queries = queries(), cameras = cameras();
         StringJoiner scenes = new StringJoiner(",\n", "[\n", "\n]");
         for(int i = 0; i < 40; i++) scenes.add(scene(i));
-        return "{\"rules\": " + rules() + ",\n\"scenes\": " + scenes + ",\n\"meshes\": " + meshes + ",\n\"queries\": " + queries + ",\n\"cameras\": " + cameras + "}\n";
+        return "{\"rules\": " + rules() + ",\n\"scenes\": " + scenes + ",\n\"meshes\": " + meshes + ",\n\"modMeshes\": " + modMeshes + ",\n\"queries\": " + queries + ",\n\"cameras\": " + cameras + "}\n";
     }
 
     static float threshold(){
@@ -562,6 +562,59 @@ public class VectorsMapsDraw{
         j.add("\"glow 7\": " + mesh(MeshBuilder.buildHex(new Bumps(true), 7, 1.7f, 0.3f)));
         j.add("\"noise\": " + mesh((Mesh)readMesh(new NoiseMesh(Planets.gier, 5, 2, new Color(0.2f, 0.4f, 0.6f, 0.8f), 0.4f, 3, 0.5f, 0.45f, 3f))));
         return j.toString();
+    }
+
+    /** Planets' meshes as a mod's files give them. */
+    static final String[] modMeshes = {
+        "{}",
+        "{type: NoiseMesh, seed: 3, divisions: 2, radius: 0.7, octaves: 2, persistence: 0.6, scale: 2, mag: 0.8, color1: ff8040, color2: 204060, colorOct: 2, colorPersistence: 0.4, colorScale: 3, colorThreshold: 0.45}",
+        "{type: noiseMesh, divisions: 1, color: 80ff20}",
+        "{type: SunMesh, divisions: 2, octaves: 3, persistence: 0.3, scl: 1.7, pow: 1.2, mag: 1.5, colorScale: 0.9, colors: [ff0000, 00ff00, 0000ff]}",
+        "{type: SunMesh, colors: [ff0000, 00ff00]}",
+        "{type: HexSkyMesh, seed: 4, speed: 0.6, radius: 0.2, divisions: 2, color: 40ff8080, octaves: 2, persistence: 0.4, scale: 0.9, thresh: 0.6}",
+        "{type: HexSkyMesh}",
+        "{type: MultiMesh, meshes: [{divisions: 0}, {type: HexSkyMesh, divisions: 1}]}",
+        "[{divisions: 0, color: ff0000}, {divisions: 1, seed: 2}]",
+        "{type: MatMesh, mesh: {divisions: 0}, mat: {x: 1, y: 2.5, z: -3}}",
+        "{type: MatMesh, mesh: {divisions: 0}, mat: [0.5, 1.5, 2]}",
+        "{type: MatMesh, mesh: {divisions: 0}}",
+        "{type: MatMesh, mesh: {divisions: 0}, mat: {}}",
+        // The vectors of these are read from the matrix's own object.
+        "{type: MatMesh, mesh: {divisions: 0}, mat: {translate: true, x: 2, y: 3}}",
+        "{type: MatMesh, mesh: {divisions: 0}, mat: {scl: true, x: 2, z: 3}}",
+        "{type: MatMesh, mesh: {divisions: 0}, mat: {trans: 1, rot: 1, y: 1, degrees: 40}}",
+        "{type: MatMesh, mesh: {divisions: 0}, mat: {rotate: 1, x: 1, y: 1}}",
+        "{type: MatMesh, mesh: {divisions: 0}, mat: {turn: 1}}",
+        "{type: MatMesh, mesh: {divisions: 0}, mat: [1, 2]}",
+        "{type: CubeMesh}",
+    };
+
+    static String modMeshes() throws Exception{
+        Method parse = mindustry.mod.ContentParser.class.getDeclaredMethod("parseMesh", Planet.class, arc.util.serialization.JsonValue.class);
+        parse.setAccessible(true);
+        StringJoiner j = new StringJoiner(",\n", "[\n", "\n]");
+        for(String text : modMeshes){
+            String made;
+            try{
+                made = describe((GenericMesh)parse.invoke(new mindustry.mod.ContentParser(), Planets.gier, new arc.util.serialization.JsonReader().parse(text)));
+            }catch(InvocationTargetException e){
+                made = "{\"error\": \"" + arc.util.Strings.getFinalCause(e).getMessage().replace("\"", "\\\"") + "\"}";
+            }
+            j.add("[\"" + text + "\", " + made + "]");
+        }
+        return j.toString();
+    }
+
+    static String describe(GenericMesh mesh) throws Exception{
+        if(mesh instanceof MatMesh) return "{\"mat\": " + bits(((Mat3D)read(mesh, MatMesh.class, "mat")).val, 0, 16) + ", \"of\": " + describe((GenericMesh)read(mesh, MatMesh.class, "mesh")) + "}";
+        if(mesh instanceof MultiMesh){
+            StringJoiner j = new StringJoiner(", ", "{\"all\": [", "]}");
+            for(GenericMesh m : (GenericMesh[])read(mesh, MultiMesh.class, "meshes")) j.add(describe(m));
+            return j.toString();
+        }
+        Shader shader = (Shader)read(mesh, PlanetMesh.class, "shader");
+        String name = shader == Shaders.planet ? "planet" : shader == Shaders.clouds ? "clouds" : shader == Shaders.unlit ? "unlit" : "?";
+        return "{\"shader\": \"" + name + "\"" + (mesh instanceof HexSkyMesh sky ? ", \"speed\": " + bits(sky.speed) : "") + ", \"mesh\": " + mesh((Mesh)readMesh((PlanetMesh)mesh)) + "}";
     }
 
     static Object readMesh(PlanetMesh mesh){

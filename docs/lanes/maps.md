@@ -25,7 +25,7 @@ lane has the tech trees, `SectorPresets`, and `Planet`'s and `Sector`'s settings
   `CubemapMesh`, `Planet`'s drawing, loaders, rays and planes, the planets' `ruleSetter`s, the planets' `Shaders`, and
   from Arc `Mesh`, `VertexAttribute`, `Camera3D`, `VertexBatch3D` and `PlaneBatch3D`. Upstream's renderer draws 40
   scenes on an OpenGL that takes notes, and the port's list has the same meshes, uniforms and state in the same order,
-  to the bit. The dump's planets have real generators now (`ContentData`), so `planet.generator` can be used as Java's.
+  to the bit. `ContentParser.parseMesh`, whose `MatMesh` waited for `Mat3D`, makes Java's meshes too. The dump's planets have real generators now (`ContentData`), so `planet.generator` can be used as Java's.
 
 ## Next
 
