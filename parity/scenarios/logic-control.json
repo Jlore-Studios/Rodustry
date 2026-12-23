@@ -1,6 +1,6 @@
 {
   "about": "A processor that reads sensors and drives blocks: it turns a conveyor off, aims a duo and opens a door.",
-  "pending": "the world's tiles and buildings (world), logic (logic), turrets (defense), conveyors (distribution)",
+  "pending": "Units.nearby in the instructions (systems)",
   "map": {"width": 32, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

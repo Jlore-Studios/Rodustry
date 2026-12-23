@@ -1,6 +1,6 @@
 {
   "about": "A world processor that sets blocks, spawns a unit, gives it a status, and changes a rule.",
-  "pending": "the world's tiles and buildings (world), logic (logic), units (units, ai)",
+  "pending": "UnitType.spawn in the instructions (systems)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false, "allowEditWorldProcessors": true},
   "blocks": [

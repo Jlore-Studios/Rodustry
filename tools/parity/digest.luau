@@ -99,7 +99,8 @@ function plain(v: any): any
 	elseif v.type ~= nil and hasMethod(v, "isPlayer") then
 		return v.type.name
 	elseif type(v.items) == "table" and type(v.size) == "number" then
-		return list(v.items, v.size)
+		-- an ordered set's items are a Seq
+		return if type(v.items.size) == "number" then plain(v.items) else list(v.items, v.size)
 	elseif hasMethod(v, "getX") and hasMethod(v, "getY") then
 		return { plain(v:getX()), plain(v:getY()) }
 	end

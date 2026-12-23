@@ -123,7 +123,7 @@ local launched: any = nil
 -- The harness's own world and what goes with it, by their names in Vars. They are there only while a scenario runs:
 -- other users of the port in this process, the specs, start without a world.
 local WORLD_FIELDS = { "world", "universe", "spawner", "indexer", "pathfinder", "controlPath", "fogControl" }
-local own: { [string]: any } = {}
+local worldFields: { [string]: any } = {}
 -- What those and the logic listen to, only while a scenario runs.
 local ownListeners: listeners.Listeners = {}
 
@@ -138,7 +138,7 @@ local function launch(): Logic.Logic
 			logic = Logic.new()
 		end)
 		for _, field in WORLD_FIELDS do
-			own[field], (Vars :: any)[field] = (Vars :: any)[field], nil
+			worldFields[field], (Vars :: any)[field] = (Vars :: any)[field], nil
 		end
 		ownListeners = registered
 		launched = Vars.content
@@ -154,11 +154,11 @@ end
 
 -- Checks a scenario's shape; errors naming the first thing wrong.
 -- The keys of each object of the scenarios that lib.read read, in their files' order.
-local keys: { [any]: { string } } = setmetatable({}, { __mode = "k" }) :: any
+local keysOf: { [any]: { string } } = setmetatable({}, { __mode = "k" }) :: any
 
 -- A scenario from its file's text.
 function lib.read(text: string): Scenario
-	return json.decode(text, { null = digest.NULL, order = keys })
+	return json.decode(text, { null = digest.NULL, order = keysOf })
 end
 
 function lib.validate(name: string, scenario: Scenario)
@@ -412,7 +412,7 @@ local function contents(build: any, b: Object)
 	end
 	if b.ammo then
 		-- In the file's order: a turret fires the kind it was given last.
-		local names = keys[b.ammo]
+		local names = keysOf[b.ammo]
 		if names == nil then
 			local only = next(b.ammo)
 			assert(
@@ -421,9 +421,9 @@ local function contents(build: any, b: Object)
 			)
 			names = { only }
 		end
-		for _, item in names do
-			for _ = 1, b.ammo[item] do
-				build:handleItem(build, named(ContentType.item, "item", item))
+		for _, ammo in names do
+			for _ = 1, b.ammo[ammo] do
+				build:handleItem(build, item(ammo))
 			end
 		end
 	end
@@ -771,7 +771,7 @@ function lib.run(name: string, scenario: Scenario): Digest
 	local headless, steps, maxRange = Vars.headless, PathClock.maxSteps, PowerNode.maxRange
 	local before: { [string]: any } = {}
 	for _, field in WORLD_FIELDS do
-		before[field], (Vars :: any)[field] = (Vars :: any)[field], own[field]
+		before[field], (Vars :: any)[field] = (Vars :: any)[field], worldFields[field]
 	end
 	-- ParityRun runs headless.
 	Vars.headless = true

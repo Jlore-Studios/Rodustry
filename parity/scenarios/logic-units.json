@@ -1,6 +1,6 @@
 {
   "about": "Processors that bind units and drive them: one flies a circle, one mines and hands over, one builds.",
-  "pending": "the world's tiles and buildings (world), logic (logic), units (units, ai)",
+  "pending": "LogicAI in the instructions (systems)",
   "map": {"width": 36, "height": 32, "floor": "stone", "tiles": [
     {"x": 20, "x2": 21, "y": 6, "y2": 7, "overlay": "ore-copper"}
   ]},
