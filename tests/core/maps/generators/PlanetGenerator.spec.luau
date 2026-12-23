@@ -226,7 +226,7 @@ spec["generateTilesSector fills the tiles row by row, then generates"] = functio
 		assert.equal(self.rand:nextInt(1000), Rand.new(20 + 3 + 5):nextInt(1000), "seeded by the sector")
 	end
 
-	-- Tile's constructor reports its change to the world, which isn't ported: here it stays quiet.
+	-- Tile's constructor reports its change to the world, which isn't there: here it stays quiet.
 	local changed = (Tile :: any).changed;
 	(Tile :: any).changed = function() end
 	local ok, message = pcall(function()

@@ -401,6 +401,7 @@ public class VectorsGamePlanets{
             Vars.player.team(Team.sharded);
             Time.clear();
             timer.clear();
+            Time.delta = 1.5f;
             Time.time = 20f;
             Time.globalTime = 30f;
             for(Seq<Content> kind : Vars.content.getContentMap()) for(Content content : kind) if(content instanceof UnlockableContent u){
@@ -440,7 +441,11 @@ public class VectorsGamePlanets{
         c.ops.put("map", v -> map = v > 0);
         c.ops.put("debug", v -> PlanetDialog.debugSelect = v > 0);
         c.ops.put("numbers", v -> PlanetDialog.debugShowNumbers = v > 0);
-        c.ops.put("edit", v -> PlanetDialog.debugSectorAttackEdit = v > 0);
+        // what the dialog saves goes to a folder of the case's own: the game's is upstream's checkout
+        c.ops.put("edit", v -> {
+            PlanetDialog.debugSectorAttackEdit = v > 0;
+            if(!(Core.files instanceof OwnFiles)) Core.files = new OwnFiles(Core.files);
+        });
         c.ops.put("links", v -> Vars.showSectorSubmissions = v > 0);
         c.ops.put("launching", v -> d[0].launching = v > 0);
         c.ops.put("submitted", v -> { d[0].selected = serpulo.sectors.get((int)v); d[0].selected.generateEnemyBase = true; d[0].selectSector(d[0].selected); });
@@ -471,12 +476,19 @@ public class VectorsGamePlanets{
         c.ops.put("confirm", v -> SomeLoadouts.confirm.run());
         c.ops.put("resources", v -> { ItemSeq seq = new ItemSeq(); seq.add(Items.copper, (int)v); Vars.universe.updateLaunchResources(seq); });
         c.ops.put("later", v -> timer.pass((long)v));
+        // how many ticks a frame is
+        c.ops.put("delta", v -> Time.delta = v);
         c.ops.put("clock", v -> { Vars.universe.setSeconds(v); });
         // where a sector is on the screen, or a corner of it
         c.ops.put("mouse", v -> {
             Vec3 at = v < 0 ? new Vec3(-v, 100, 0) : all[(int)v].planet.project(all[(int)v], d[0].planets.cam, new Vec3());
             mouseX = (int)at.x;
             mouseY = (int)at.y;
+        });
+        // turns the camera so that a planet is behind this one's edge
+        c.ops.put("toward", v -> {
+            Vec3 other = (v == 1 ? erekir : v == 2 ? serpulo : Planets.sun).position;
+            d[0].state.camPos.set(d[0].state.planet.position).sub(other).rotate(Vec3.Y, 20f);
         });
         // over a planet itself
         c.ops.put("planet", v -> {
@@ -488,7 +500,15 @@ public class VectorsGamePlanets{
         c.ops.put("down", v -> { touches++; Core.scene.touchDown(mouseX, mouseY, (int)v % 10, v >= 10 ? KeyCode.mouseRight : KeyCode.mouseLeft); });
         c.ops.put("drag", v -> Core.scene.touchDragged(mouseX, mouseY, (int)v));
         c.ops.put("up", v -> { touches--; Core.scene.touchUp(mouseX, mouseY, (int)v % 10, v >= 10 ? KeyCode.mouseRight : KeyCode.mouseLeft); });
-        c.ops.put("wait", v -> now += (long)(v * 1000000000L));
+        // the next tap on the map is a first one, and those after it follow at once: Java's detector goes by the real clock
+        c.ops.put("wait", v -> {
+            for(EventListener l : ((Element)Reflect.get(PlanetDialog.class, d[0], "mainView")).getListeners()) if(l instanceof ElementGestureListener g) try{
+                put(g.getGestureDetector(), arc.input.GestureDetector.class, "lastTapButton", null);
+                g.getGestureDetector().setTapCountInterval(1000000f);
+            }catch(Exception e){
+                throw new RuntimeException(e);
+            }
+        });
         c.ops.put("scroll", v -> told.append(Core.scene.getScrollFocus() == d[0]).append(' ').append(Core.scene.scrolled(0f, v)).append(' '));
         c.ops.put("key", v -> {
             KeyCode key = v == 0 ? KeyCode.escape : v == 1 ? mindustry.input.Binding.planetMap.value.key : KeyCode.z;
@@ -510,9 +530,12 @@ public class VectorsGamePlanets{
         c.ops.put("saved", v -> {
             Fi file = Core.files.local("planets/" + serpulo.name + ".json");
             told.append(file.exists() ? file.readString() : "none").append(' ');
-            file.parent().deleteDirectory();
         });
         c.after = () -> {
+            if(Core.files instanceof OwnFiles own){
+                own.folder.deleteDirectory();
+                Core.files = own.real;
+            }
             SomeNet.on = Vars.mobile = map = shift = ctrl = Vars.hadSerpuloRemaps = Vars.showSectorSubmissions = false;
             PlanetDialog.debugSelect = PlanetDialog.debugShowNumbers = PlanetDialog.debugSectorAttackEdit = false;
             held = null;
@@ -521,6 +544,24 @@ public class VectorsGamePlanets{
         };
         c.steps = steps;
         return c;
+    }
+
+    /** The game's files, but for the local ones, which are in a temporary folder. */
+    static class OwnFiles implements Files{
+        final Files real;
+        final Fi folder = Fi.tempDirectory("rodustry-planets");
+
+        OwnFiles(Files real){
+            this.real = real;
+        }
+
+        @Override public Fi get(String path, FileType type){
+            return type == FileType.local ? folder.child(path) : real.get(path, type);
+        }
+        @Override public String getExternalStoragePath(){ return real.getExternalStoragePath(); }
+        @Override public boolean isExternalStorageAvailable(){ return real.isExternalStorageAvailable(); }
+        @Override public String getLocalStoragePath(){ return folder.absolutePath() + "/"; }
+        @Override public boolean isLocalStorageAvailable(){ return true; }
     }
 
     @Test
@@ -563,12 +604,28 @@ public class VectorsGamePlanets{
             "launchto", 200, "act", 0.5, "draw", 0, "tell", 0, "view", 11, "act", 0.5, "draw", 0, "sector", 10, "act", 0.1, "draw", 0, "tell", 0, "launchto", 0, "act", 0.5, "tell", 0));
         // looking at another
         out.put("views", () -> planets(NONE, "campaign", 1, "based", 9, "show", 0, "act", 0.5, "draw", 0, "view", 0, "view", 1, "act", 0.5, "draw", 0, "tell", 0, "view", 0, "view", 11, "act", 0.1, "tell", 0, "debug", 1, "view", 2, "act", 0.1, "tell", 0, "show", 0, "act", 0.1, "draw", 0, "press", 1, "press", 4, "tell", 0, "overview", 0, "act", 0.1, "draw", 0));
-        // the pointer over the map
-        out.put("pointer", () -> planets(NONE, "campaign", 1, "show", 0, "act", 0.5, "act", 0.1, "map", 1, "look", 0, "mouse", 0, "act", 0.1, "act", 0.1, "draw", 0, "tell", 0));
-        // new sectors, shown one by one
-        out.put("news", () -> planets(NONE, "campaign", 1, "game", 0, "show", 0, "act", 0.1, "tell", 0));
-        out.put("edit", () -> planets(NONE, "campaign", 1, "edit", 1, "numbers", 1, "show", 0, "act", 0.1, "map", 1, "draw", 0, "tell", 0));
-        out.put("tall", () -> planets(NONE, "campaign", 1, "mobile", 1, "show", 0, "act", 0.5, "tall", 1000, "act", 0.1, "draw", 0, "tell", 0));
+        // the pointer over the map: over a sector, picking it, and playing it with a second tap
+        out.put("pointer", () -> planets(NONE, "campaign", 1, "game", 1, "show", 0, "act", 0.5, "look", 0, "act", 0.1, "draw", 0, "mouse", 0, "act", 0.1, "act", 0.1, "down", 0, "up", 0, "act", 0.1, "tell", 0, "key", 0, "delta", 200, "act", 0.1, "delta", 1.5, "tell", 0, "map", 1, "look", 0, "act", 0.1, "draw", 0, "mouse", 0, "act", 0.1, "act", 0.1, "tell", 0,
+            "wait", 2, "down", 0, "up", 0, "act", 0.1, "draw", 0, "tell", 0, "down", 0, "up", 0, "tell", 0, "act", 0.5, "act", 0.1, "act", 0.1, "tell", 0,
+            "show", 0, "act", 0.1, "look", 3, "act", 0.1, "draw", 0, "mouse", 3, "act", 0.1, "act", 0.1, "draw", 0, "tell", 0, "wait", 2, "down", 0, "up", 0, "act", 0.1, "tell", 0, "look", 7, "act", 0.1, "draw", 0, "mouse", 7, "act", 0.1, "act", 0.1, "draw", 0, "wait", 2, "down", 0, "up", 0, "act", 0.1, "tell", 0, "debug", 1, "wait", 2, "down", 0, "up", 0, "act", 0.1, "draw", 0, "tell", 0, "down", 0, "up", 0, "act", 0.1, "tell", 0,
+            "look", 6, "act", 0.1, "draw", 0, "mouse", 6, "act", 0.1, "act", 0.1, "wait", 2, "down", 10, "up", 10, "act", 0.1, "tell", 0, "wait", 2, "down", 0, "up", 0, "act", 0.1, "tell", 0, "key", 0, "tell", 0, "key", 2, "look", 2, "act", 0.1, "draw", 0, "mouse", 2, "act", 0.1, "act", 0.1, "draw", 0, "look", 1, "act", 0.1, "draw", 0, "mouse", 1, "act", 0.1, "act", 0.1, "draw", 0, "tell", 0));
+        // one that can't be played, tapped twice, and what a picker's and a launch's pointer is over
+        out.put("over", () -> planets(NONE, "campaign", 1, "show", 0, "key", 0, "delta", 200, "act", 0.1, "delta", 1.5, "map", 1, "look", 5, "act", 0.1, "draw", 0, "mouse", 5, "act", 0.1, "act", 0.1, "draw", 0, "wait", 2, "down", 0, "up", 0, "act", 0.1, "draw", 0, "tell", 0, "sector", 3, "look", 3, "act", 0.1, "draw", 0, "mouse", 3, "act", 0.1, "act", 0.1, "wait", 0, "down", 0, "up", 0, "down", 0, "up", 0, "act", 0.1, "tell", 0,
+            "back", 0, "act", 0.5, "act", 0.1, "act", 0.1, "select", 0, "act", 0.1, "look", 4, "act", 0.1, "draw", 0, "mouse", 4, "act", 0.1, "act", 0.1, "draw", 0, "look", 1, "act", 0.1, "draw", 0, "mouse", 1, "act", 0.1, "act", 0.1, "draw", 0, "wait", 2, "down", 0, "up", 0, "act", 0.1, "tell", 0, "launchto", 300, "act", 0.1, "view", 0, "act", 0.1, "act", 0.1, "draw", 0, "look", 0, "act", 0.1, "draw", 0, "mouse", 0, "act", 0.1, "act", 0.1, "draw", 0, "look", 3, "act", 0.1, "draw", 0, "mouse", 3, "act", 0.1, "act", 0.1, "draw", 0, "wait", 2, "down", 0, "up", 0, "act", 0.1, "tell", 0));
+        // dragging the planet, and zooming with the wheel or two fingers
+        out.put("drag", () -> planets(NONE, "campaign", 1, "show", 0, "act", 0.5, "key", 1, "tell", 0, "delta", 200, "act", 0.1, "delta", 1.5, "look", 0, "act", 0.1, "draw", 0, "act", 0.1, "mouse", -300, "down", 0, "slide", 40, "drag", 0, "tell", 0, "slide", -90, "drag", 0, "up", 0, "act", 0.1, "tell", 0,
+            "down", 0, "slide", 700, "drag", 0, "slide", 700, "drag", 0, "slide", 700, "drag", 0, "up", 0, "act", 0.1, "tell", 0, "scroll", 1, "act", 0.1, "tell", 0, "scroll", 20, "act", 0.1, "act", 0.5, "act", 0.5, "act", 0.5, "map", 1, "draw", 0, "tell", 0, "scroll", -50, "act", 0.1, "tell", 0,
+            "mouse", -300, "down", 0, "slide", 100, "down", 1, "slide", 60, "drag", 1, "tell", 0, "slide", -60, "drag", 1, "tell", 0, "up", 1, "up", 0, "act", 0.1, "tell", 0, "down", 0, "down", 1, "slide", 30, "drag", 1, "tell", 0, "up", 1, "up", 0, "key", 1, "act", 0.5, "act", 0.1, "act", 0.1, "tell", 0));
+        // a tap on another planet, seen from this one
+        out.put("tap", () -> planets(NONE, "campaign", 1, "based", 9, "show", 0, "key", 0, "delta", 200, "act", 0.1, "delta", 1.5, "scroll", 50, "act", 0.5, "act", 0.5, "act", 0.5, "toward", 1, "draw", 0, "planet", 1, "wait", 2, "down", 0, "up", 0, "act", 0.1, "tell", 0, "act", 0.1, "draw", 0, "planet", 1, "wait", 2, "down", 0, "up", 0, "act", 0.1, "tell", 0, "toward", 2, "draw", 0, "planet", 2, "wait", 2, "down", 0, "up", 0, "act", 0.1, "tell", 0));
+        // new sectors, shown one by one, and what stops that
+        out.put("news", () -> planets(NONE, "campaign", 1, "game", 0, "show", 0, "tell", 0, "act", 0.1, "tell", 0, "delta", 18, "act", 0.1, "tell", 0, "delta", 1.5, "act", 0.1, "tell", 0, "delta", 122.5, "act", 0.1, "tell", 0, "delta", 1.5, "act", 0.1, "tell", 0, "mouse", -300, "down", 0, "slide", 50, "drag", 0, "up", 0, "tell", 0,
+            "delta", 25, "act", 0.1, "tell", 0, "key", 0, "tell", 0, "mouse", -300, "down", 0, "slide", 50, "drag", 0, "up", 0, "tell", 0, "delta", 1.5, "act", 0.1, "tell", 0, "show", 0, "tell", 0, "launchto", 100, "act", 0.1, "act", 0.1, "tell", 0));
+        // invasions, a sector's links, and the numbers of the sectors
+        out.put("invaded", () -> planets(NONE, "campaign", 1, "invasion", 1, "links", 1, "show", 0, "act", 0.5, "key", 0, "delta", 200, "act", 0.1, "delta", 1.5, "map", 1, "sector", 0, "act", 0.1, "draw", 0, "tell", 0, "sector", 1, "act", 0.1, "draw", 0, "sector", 8, "act", 0.1, "submitted", 86, "act", 0.1, "tell", 0));
+        out.put("edit", () -> planets(NONE, "campaign", 1, "edit", 1, "numbers", 1, "show", 0, "act", 0.1, "map", 1, "draw", 0, "key", 0, "delta", 200, "act", 0.1, "delta", 1.5, "clock", 100, "held", 3, "act", 0.1, "tell", 0, "held", 4, "act", 0.1, "act", 0.1, "tell", 0, "held", 0, "look", 7, "act", 0.1, "draw", 0, "mouse", 7, "act", 0.1, "act", 0.1, "tell", 0,
+            "held", 1, "wait", 2, "down", 10, "up", 10, "tell", 0, "act", 0.1, "draw", 0, "wait", 2, "down", 10, "up", 10, "tell", 0, "held", 0, "wait", 2, "down", 0, "up", 0, "act", 0.1, "tell", 0, "held", 2, "act", 0.1, "saved", 0, "held", 0, "wait", 2, "down", 10, "up", 10, "act", 0.5, "draw", 0));
+        out.put("tall", () -> planets(NONE, "campaign", 1, "mobile", 1, "show", 0, "act", 0.5, "tall", 1000, "act", 0.1, "draw", 0, "tell", 0, "mobile", 0, "act", 0.1, "draw", 0, "sector", 1, "act", 0.1, "tall", 600, "act", 0.1, "draw", 0));
         out.put("client", () -> planets(NONE, "client", 1, "show", 0, "act", 0.1, "tell", 0));
         return out;
     }

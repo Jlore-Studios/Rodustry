@@ -1,0 +1,8 @@
+{
+  "about": "One of Mindustry's own maps, from its file, in survival: its rules, its filters' ores and scrap, and its waves' first units on their way.",
+  "map": {"file": "default/triad", "mode": "survival"},
+  "rules": {"initialWaveSpacing": 60, "waveSpacing": 300},
+  "ticks": 900,
+  "sample": 100,
+  "metrics": ["wave", "wavetime", "enemies", "game", "cores", "unitList", "builds", "rand"]
+}

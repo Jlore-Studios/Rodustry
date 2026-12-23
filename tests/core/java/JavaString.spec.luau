@@ -8,6 +8,7 @@
 local fs = require("@lune/fs")
 local assert = require("../../assert")
 local json = require("../../../tools/json")
+local Character = require("../../../src/core/java/Character")
 local Obj = require("../../../src/core/java/Obj")
 local JavaString = require("../../../src/core/java/JavaString")
 
@@ -151,5 +152,25 @@ return {
 		for _, case in vectors.orders do
 			assert.equal(JavaString.compareToIgnoreCase(case[1], case[2]), case[3], `{case[1]} and {case[2]}`)
 		end
+	end,
+
+	["toUpperCase makes several of some, as Java does"] = function()
+		local vectors = json.decode(fs.readFile("data/upstream/vectors/flabel.json"))
+		assert.equal(#vectors.upper, 102)
+		local many: { [number]: string } = {}
+		for _, case in vectors.upper do
+			many[case[1]] = case[2]
+		end
+		for ch = 0, 0x10ffff do
+			if ch < 0xd800 or ch > 0xdfff then
+				local got, want =
+					JavaString.toUpperCase(utf8.char(ch)), many[ch] or utf8.char(Character.toUpperCase(ch))
+				if got ~= want then
+					error(`U+{string.format("%X", ch)} is {got}, Java's is {want}`)
+				end
+			end
+		end
+		assert.equal(JavaString.toUpperCase("aé1ßz"), "AÉ1SSZ")
+		assert.equal(JavaString.toUpperCase("a" .. string.char(0xff)), "A" .. string.char(0xff), "not UTF-8")
 	end,
 }

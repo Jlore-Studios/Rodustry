@@ -54,8 +54,21 @@ export type Store = typeof(setmetatable(
 
 -- server is this server's own name, one that no other has: game.JobId.
 function Store.new(server: string, wait: (seconds: number) -> (), name: string?): Store
+	-- A place that was never published has no data stores, and says so here already. It plays all the same: each load and
+	-- save fails with what Roblox said, and players are told that nothing is kept.
+	local ok, data: any = pcall(function(): any
+		return DataStoreService:GetDataStore(name or Store.NAME)
+	end)
+	if not ok then
+		local problem = tostring(data)
+		data = {
+			UpdateAsync = function(): never
+				error(problem, 0)
+			end,
+		}
+	end
 	return setmetatable({
-		data = DataStoreService:GetDataStore(name or Store.NAME) :: any,
+		data = data,
 		server = server,
 		wait = wait,
 		texts = setmetatable({}, { __mode = "k" }) :: any,

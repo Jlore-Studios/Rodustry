@@ -11,7 +11,6 @@
 -- - An entry's value is a string, a number (Java's Float, rounded to one), a boolean or another NodeBuilder. prop's three
 --   overloads are one method, which tells them apart by the value's type; so are color's (a Color or its hex).
 -- - str(key), num(key) and bool(key) take an optional default, as Java's two-argument forms do. bool's is false.
--- - Arc's Scaling isn't ported, so scaling takes any enum constant and keeps its name.
 local ArcRuntimeException = require("../../arc/util/ArcRuntimeException")
 local JavaEnum = require("../../java/JavaEnum")
 local Num = require("../../java/Num")

@@ -27,6 +27,7 @@ import arc.math.geom.*;
 import arc.mock.*;
 import arc.struct.*;
 import arc.util.*;
+import arc.util.io.FastDeflaterOutputStream;
 import arc.util.pooling.*;
 import arc.util.serialization.*;
 import mindustry.*;
@@ -42,18 +43,22 @@ import mindustry.game.*;
 import mindustry.game.EventType.*;
 import mindustry.game.Teams.*;
 import mindustry.gen.*;
+import mindustry.io.*;
 import mindustry.net.*;
 import mindustry.type.*;
 import mindustry.world.*;
 import mindustry.world.blocks.environment.*;
 import org.junit.jupiter.api.*;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.lang.reflect.*;
 import java.nio.charset.*;
 import java.nio.file.*;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.function.*;
+import java.util.zip.InflaterInputStream;
 
 import static mindustry.Vars.*;
 
@@ -297,7 +302,11 @@ public class ParityRun{
         state.rules = rules;
         if(scenario.get("sector") != null) setSector(rules, scenario.get("sector"));
 
-        loadMap(name, scenario, map);
+        if(map.get("file") != null){
+            loadFile(scenario, map);
+        }else{
+            loadMap(name, scenario, map);
+        }
         stopThreads();
 
         // Configs and contents, now that every building is there to be linked to.
@@ -453,6 +462,27 @@ public class ParityRun{
         world.endMapLoad();
     }
 
+    /** One of Mindustry's own maps, as the server's "host" command loads it. The scenario's rules go over the map's. */
+    static void loadFile(Jval scenario, Jval map) throws Exception{
+        Fi file = Core.files.internal("maps/" + map.getString("file") + ".msav");
+        mindustry.maps.Map loaded = MapIO.createMap(file, false);
+        Gamemode mode = Gamemode.valueOf(map.getString("mode", "survival"));
+        world.loadMap(loaded, loaded.applyRules(mode));
+        state.rules = loaded.applyRules(mode);
+        setRules(state.rules, scenario.get("rules"));
+        Events.fire(new RulesLoadEvent(state.rules));
+    }
+
+    /** Saves the game and loads the save, as the server's "save" and "load" commands do, and goes on. */
+    static void reload() throws Exception{
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        SaveIO.write(new FastDeflaterOutputStream(bytes), new SaveOptions());
+        SaveIO.load(new InflaterInputStream(new ByteArrayInputStream(bytes.toByteArray())), world.context);
+        state.rules.sector = null;
+        state.set(GameState.State.playing);
+        stopThreads();
+    }
+
     /** A tile's floor, overlay and block, of no team. */
     static void setTile(Jval t) throws Exception{
         eachPlace(t, (x, y) -> {
@@ -598,6 +628,7 @@ public class ParityRun{
             case "puddle" -> Puddles.deposit(tile(a.getInt("x", 0), a.getInt("y", 0)), named(ContentType.liquid, a.getString("liquid")), a.getFloat("amount", 0));
             case "weather" -> ParityRun.<Weather>named(ContentType.weather, a.getString("weather"))
                 .create(a.getFloat("intensity", 1), a.getFloat("duration", 600));
+            case "reload" -> reload();
             default -> throw new IllegalArgumentException("unknown action \"" + kind + "\"");
         }
     }

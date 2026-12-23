@@ -2,23 +2,15 @@
 -- Rodustry: original file (GPL-3.0).
 -- The small worlds of tools/extract/VectorsPathfinding.java, for the specs of src/core/ai: load(w) builds one from its
 -- JSON in Vars.world, on the real content, and put(edit) places a block, both through the port's own World and Tile.
---
--- The buildings are the blocks' own where their class is ported. Where it isn't yet, a block takes a plain Building with
--- the one thing the lane's classes ask of it: a core that registers with its team, a door that is solid while it is
--- closed (as these all are), a turret with a range. Each goes away by itself once its block names a buildClass.
 local BlockIndexer = require("../src/core/ai/BlockIndexer")
-local Building: any = require("../src/core/entities/Building")
 local CacheLayer = require("../src/core/graphics/CacheLayer")
 local ControlPathfinder = require("../src/core/ai/ControlPathfinder")
-local CoreBlock = require("../src/core/world/blocks/storage/CoreBlock")
 local Events = require("../src/core/arc/Events")
 local GameState = require("../src/core/core/GameState")
 local Groups: any = require("../src/core/gen/Groups")
 local Num = require("../src/core/java/Num")
 local PowerNode: any = require("../src/core/world/blocks/power/PowerNode")
 local Team = require("../src/core/game/Team")
-local Turret = require("../src/core/world/blocks/defense/turrets/Turret")
-local UnitTypes: any = require("../src/core/content/UnitTypes")
 local Vars = require("../src/core/Vars")
 local WaveSpawner = require("../src/core/ai/WaveSpawner")
 local World = require("../src/core/core/World")
@@ -28,60 +20,6 @@ local latest = require("./latest")
 local pathworlds = {}
 
 local content: any = nil
-
-local function class(): any
-	local made: any = setmetatable({}, Building)
-	made.__index = made
-	-- These worlds only look at the world a building leaves, not at how it goes.
-	function made.onDestroyed(_self: any) end
-	return made
-end
-
-local StandIn = class()
-
--- CoreBuild's, as far as the team's list of cores goes.
-local StandInCore = class()
-function StandInCore.onProximityUpdate(self: any)
-	Building.onProximityUpdate(self)
-	Vars.state.teams:registerCore(self)
-end
-function StandInCore.getMaximumAccepted(self: any, _item: any): number
-	return if Vars.state.rules.coreIncinerates then 1073741823 else self.block.itemCapacity
-end
-function StandInCore.onRemoved(self: any)
-	Building.onRemoved(self)
-	Vars.state.teams:unregisterCore(self)
-end
-
--- DoorBuild's and AutoDoorBuild's: a door is solid while it is closed.
-local StandInDoor = class()
-function StandInDoor.checkSolid(_self: any): boolean
-	return true
-end
-
--- Turret.TurretBuild.range() without ammo.
-local StandInTurret = class()
-function StandInTurret.range(self: any): number
-	return self.block.range
-end
-
-local doors = { ["door"] = true, ["door-large"] = true, ["blast-door"] = true }
-
--- Gives each block whose own building class isn't ported a stand-in.
-local function standIns()
-	-- A turret's own building makes itself a unit, which the units lane brings.
-	local units = pcall(UnitTypes.block.create, UnitTypes.block, Team.derelict)
-	for _, block in content:blocks() do
-		local missing = Turret.instanceOf(block) and not units
-		if block:hasBuilding() and (missing or not pcall(block.newBuilding, block)) then
-			block.buildClass = if CoreBlock.instanceOf(block)
-				then StandInCore
-				elseif doors[block.name] then StandInDoor
-				elseif block.attacks then StandInTurret
-				else StandIn
-		end
-	end
-end
 
 function pathworlds.put(edit: any)
 	Vars.world:tile(edit[2], edit[3]):setBlock(content:block(edit[1]), Team.get(edit[4]))
@@ -137,7 +75,6 @@ local function loadContent()
 		Vars.content:init()
 		content = Vars.content
 		layers = table.clone(CacheLayer)
-		standIns()
 	end
 end
 

@@ -8,8 +8,8 @@
 -- - The overloads that differ in arity are one method each: eachGroundSpawn(cons), with cons(tileX, tileY), and
 --   upstream's private eachGroundSpawn(filterPos, cons), with cons(x, y, shockwave) in world units. spawnEffect(unit)
 --   is the server's side, and spawnEffect(x, y, rotation, type) the static one a client runs.
--- - spawnEffect(unit) calls the static one itself, where upstream's Call.spawnEffect does on a server without clients.
 local Angles = require("../arc/math/Angles")
+local Call = require("../gen/Call")
 local Damage = require("../entities/Damage")
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
@@ -318,7 +318,7 @@ end
 
 -- spawnEffect(unit): applies the standard wave spawn effects to a unit - invincibility, unmoving.
 -- spawnEffect(x, y, rotation, type): shows them.
-function WaveSpawner.spawnEffect(self: WaveSpawner, a: any, y: number?, rotation: number?, u: any?)
+function WaveSpawner.spawnEffect(_self: WaveSpawner, a: any, y: number?, rotation: number?, u: any?)
 	if y == nil then
 		local unit = a
 		unit:apply(StatusEffects.unmoving, 30)
@@ -326,7 +326,7 @@ function WaveSpawner.spawnEffect(self: WaveSpawner, a: any, y: number?, rotation
 		unit:unloaded()
 
 		Events.fire(EventType.UnitSpawnEvent.new(unit))
-		self:spawnEffect(unit.x, unit.y, unit.rotation, unit.type)
+		Call.spawnEffect(unit.x, unit.y, unit.rotation, unit.type)
 		return
 	end
 

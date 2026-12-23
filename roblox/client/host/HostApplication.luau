@@ -16,13 +16,16 @@ local Assets = require("../render/Assets")
 local HostFiles = require("./HostFiles")
 local HostGraphics = require("./HostGraphics")
 local HostInput = require("./HostInput")
+local Speakers = require("../audio/Speakers")
 local TextPrompt = require("./TextPrompt")
 
 local arc = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core"):WaitForChild("arc")
-local mock, util = arc:WaitForChild("mock"), arc:WaitForChild("util")
+local util = arc:WaitForChild("util")
+local SoundEngine =
+	require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("view"):WaitForChild("SoundEngine")) :: any
 local Application = require(arc:WaitForChild("Application")) :: any
 local Core = require(arc:WaitForChild("Core")) :: any
-local MockAudio = require(mock:WaitForChild("MockAudio")) :: any
+local Audio = require(arc:WaitForChild("audio"):WaitForChild("Audio")) :: any
 local Fi = require(arc:WaitForChild("files"):WaitForChild("Fi")) :: any
 local Settings = require(arc:WaitForChild("Settings")) :: any
 local Seq = require(arc:WaitForChild("struct"):WaitForChild("Seq")) :: any
@@ -37,7 +40,7 @@ HostApplication.KEEP_SECONDS = 10
 
 export type HostApplication = any
 
--- files are the player's from their last visit, none without them. Nothing sounds yet.
+-- files are the player's from their last visit, none without them. What sounds there are, they say too (SoundPack).
 function HostApplication.new(
 	parent: Instance,
 	camera: Camera,
@@ -67,7 +70,12 @@ function HostApplication.new(
 	self.files:use()
 	Core.settings = Settings.new()
 	Core.settings:setDataDirectory(Fi.new(HostFiles.DIRECTORY))
-	Core.audio = MockAudio.new()
+	self.sounds = SoundEngine.new(Speakers.new(), function(path: string): buffer?
+		local system = self.files.system
+		return if system.stat(path) == "file" then system.read(path) else system.resource(path)
+	end)
+	self.sounds:install()
+	Core.audio = Audio.new()
 	self.graphics = HostGraphics.new(camera, assets)
 	Core.graphics = self.graphics
 	local input = HostInput.new(parent)
@@ -144,6 +152,7 @@ function HostApplication.frame(self: HostApplication, seconds: number)
 	listen(self, "update")
 	self.runnables:run()
 	input:postUpdate()
+	self.sounds:update(seconds)
 	self.unkept += seconds
 	if self.unkept >= HostApplication.KEEP_SECONDS then
 		self:keepNow()

@@ -17,6 +17,7 @@ local Mat = require("../../src/core/arc/math/Mat") :: any
 local Pixmap = require("../../src/core/arc/graphics/Pixmap") :: any
 local Rand = require("../../src/core/arc/math/Rand") :: any
 local Texture = require("../../src/core/arc/graphics/Texture") :: any
+local TextureRegion = require("../../src/core/arc/graphics/g2d/TextureRegion") :: any
 
 type Setup = {
 	images: any,
@@ -379,6 +380,157 @@ local tests = {
 		assert.near(triangles[1][6], 0, 0.01)
 	end,
 
+	["an image goes into a buffer with each corner where the draw list has it"] = function()
+		local rand = Rand.new(3)
+		local set = setup()
+		local assets = require("../../roblox/client/render/Assets").new()
+		assets:add({ plain = { image = "rbxassetid://1", width = 32, height = 32 } })
+		set.images.sources = set.world.load("roblox/client/render/Sources").new(assets)
+		-- A pixel of its own in each corner, from the top left by rows.
+		local create = set.service.CreateEditableImageAsync
+		set.service.CreateEditableImageAsync = function(self: any, content: any): any
+			local image = create(self, content)
+			for i, at in { 0, 31, 31 * 32, 32 * 32 - 1 } do
+				buffer.writeu8(image.data, at * 4, i)
+			end
+			return image
+		end
+		local texture = Texture.new("plain", 32, 32)
+		for case = 1, 40 do
+			local target = FrameBuffer.new(64, 48)
+			local region = TextureRegion.new(texture)
+			region:flip(rand:chance(0.5), rand:chance(0.5))
+			local list = set.frame(function()
+				Draw.proj(0, 0, 64, 48)
+				target:begin()
+				if rand:chance(0.5) then
+					local mat = Mat.new()
+					mat:translate(rand:random(20), rand:random(20))
+					mat:rotate(rand:random(360))
+					mat:scale(if rand:chance(0.5) then -1.5 else 1.5, 1.5)
+					Core.batch:setTransform(mat)
+				end
+				local w, h = rand:random(4, 30), rand:random(4, 30)
+				Draw.rect(
+					region,
+					rand:random(64),
+					rand:random(48),
+					if rand:chance(0.3) then -w else w,
+					h,
+					rand:random(360)
+				)
+				Core.batch:setTransform(Mat.new())
+				target:end_()
+			end)
+			assert.equal(#list, 1)
+			local shape = set.images:find(target:getTexture()).drawn
+			local drawing = shape[#shape]
+			assert.equal(drawing[1], "image")
+			local at, scale, turn, source = drawing[2], drawing[3], math.rad(drawing[4]), drawing[5]
+			assert.truthy(scale.X > 0 and scale.Y > 0)
+			local m, i = Mat.new().val, 0
+			while Core.batch:kind(i) ~= Core.batch.SPRITE do
+				if Core.batch:kind(i) == Core.batch.TRANSFORM then
+					m = Core.batch:source(i).val
+				end
+				i += 1
+			end
+			for n = 0, 3 do
+				local x, y, _, u, v = Core.batch:corner(i, n)
+				x, y = m[1] * x + m[4] * y + m[7], m[2] * x + m[5] * y + m[8]
+				-- Which of the image's corners the list has there, and where that one is in what was drawn.
+				local mark = 1 + u + v * 2
+				local found = 0
+				for c, corner in { { 0, 0 }, { 31, 0 }, { 0, 31 }, { 31, 31 } } do
+					if pixels.at(source, corner[1], corner[2]) == mark then
+						found += 1
+						local dx, dy = ((c - 1) % 2 - 0.5) * 32 * scale.X, ((c - 1) // 2 - 0.5) * 32 * scale.Y
+						local px = at.X + dx * math.cos(turn) - dy * math.sin(turn)
+						local py = at.Y + dx * math.sin(turn) + dy * math.cos(turn)
+						assert.near(px, x, 0.01, `case {case}, corner {n}`)
+						assert.near(py, 48 - y, 0.01, `case {case}, corner {n}`)
+					end
+				end
+				assert.equal(found, 1)
+			end
+		end
+	end,
+
+	["an image that comes late is drawn when it does, unless its buffer is gone"] = function()
+		local set = setup()
+		local waiting: { (any) -> () } = {}
+		set.images.sources = {
+			ask = function(
+				_self: any,
+				_name: string,
+				_u: number,
+				_v: number,
+				_u2: number,
+				_v2: number,
+				done: (any) -> ()
+			)
+				table.insert(waiting, done)
+			end,
+		}
+		local target = FrameBuffer.new(20, 10)
+		local function draw()
+			set.frame(function()
+				Draw.proj(0, 0, 20, 10)
+				target:begin()
+				Draw.rect("plain", 10, 5, 4, 4)
+				target:end_()
+			end)
+		end
+		draw()
+		draw()
+		local image = set.images:find(target:getTexture())
+		assert.equal(#image.drawn, 0)
+		local source = set.service:CreateEditableImage({ Size = roblox.Vector2.new(8, 8) })
+		waiting[1](nil)
+		assert.equal(#image.drawn, 0)
+		waiting[1](source)
+		assert.equal(#image.drawn, 1)
+		assert.equal(image.drawn[1][3].X, 0.5)
+		target:resize(30, 10)
+		draw()
+		-- The image it was for is destroyed, which drawing into it would tell.
+		waiting[2](source)
+		assert.equal(#set.images:find(target:getTexture()).drawn, 0)
+	end,
+
+	["a buffer shows in another, the right way up, and mirrored if it is"] = function()
+		local set = setup()
+		local one, two = FrameBuffer.new(8, 8), FrameBuffer.new(20, 10)
+		for _, mirrored in { false, true } do
+			set.frame(function()
+				Draw.proj(0, 0, 8, 8)
+				one:begin(Color.black)
+				Draw.color(1, 0, 0, 1)
+				Fill.crect(0, 0, 4, 2)
+				one:end_()
+				Draw.proj(0, 0, 20, 10)
+				two:begin()
+				local region = TextureRegion.new()
+				local texture = one:getTexture()
+				region:set(texture, 0, texture.height, texture.width, -texture.height)
+				region:flip(mirrored, false)
+				Draw.color()
+				Draw.rect(region, 10, 5, 8, 8)
+				two:end_()
+			end)
+			local drawings = set.images:find(two:getTexture()).drawn
+			local drawing = drawings[#drawings]
+			assert.equal(drawing[1], "image")
+			local source = drawing[5]
+			assert.equal(source ~= set.images:find(one:getTexture()), mirrored)
+			-- Red is at the bottom left, or the bottom right.
+			assert.equal((pixels.at(source, 0, 7)), if mirrored then 0 else 255)
+			assert.equal((pixels.at(source, 7, 7)), if mirrored then 255 else 0)
+			assert.equal((pixels.at(source, 0, 0)), 0)
+		end
+		assert.equal(set.service.count(), 2, "the mirrored one is let go")
+	end,
+
 	["a texture's pixels are an image until it has others, and go with it"] = function()
 		local set = setup()
 		local texture = Texture.new("made", 4, 2)
@@ -418,6 +570,58 @@ local tests = {
 			set.frame(draw)
 		end
 		assert.equal(set.service.count(), 1)
+	end,
+
+	["a buffer's pixels are read bottom row first, and what is outside of it is 0"] = function()
+		local s = setup()
+		local buffer_ = FrameBuffer.new(6, 4)
+		s.frame(function()
+			buffer_:begin(Color.clear)
+			Draw.proj(0, 0, 6, 4)
+			-- Red from (1, 0) to (3, 1), and green from (4, 2) to (6, 4).
+			Draw.color(Color.new(1, 0, 0, 1))
+			Fill.crect(1, 0, 2, 1)
+			Draw.color(Color.new(0, 1, 0, 1))
+			Fill.crect(4, 2, 2, 2)
+			buffer_:end_()
+		end)
+		local function rows(x: number, y: number, width: number, height: number): { string }
+			local data = s.images:read(buffer_, x, y, width, height)
+			assert.equal(buffer.len(data), width * height * 4)
+			local out = {}
+			for row = 0, height - 1 do
+				local text = ""
+				for column = 0, width - 1 do
+					local at = (row * width + column) * 4
+					local r, g, a = buffer.readu8(data, at), buffer.readu8(data, at + 1), buffer.readu8(data, at + 3)
+					text ..= if a == 0 then "." elseif r == 255 and g == 0 then "r" elseif g == 255 then "g" else "?"
+				end
+				out[row + 1] = text
+			end
+			return out
+		end
+		assert.equal(rows(0, 0, 6, 4), { ".rr...", "......", "....gg", "....gg" })
+		assert.equal(rows(2, 0, 3, 3), { "r..", "...", "..g" })
+		assert.equal(rows(-2, -1, 5, 3), { ".....", "...rr", "....." })
+		assert.equal(rows(5, 3, 3, 2), { "g..", "..." })
+		assert.equal(rows(6, 0, 2, 1), { ".." })
+
+		-- What there are no pixels of.
+		assert.errors(function()
+			s.images:read(nil, 0, 0, 1, 1)
+		end, "the screen's pixels")
+		assert.errors(function()
+			s.images:read(FrameBuffer.new(8, 8), 0, 0, 1, 1)
+		end, "no pixels of a buffer of 8 by 8")
+		local mask = FrameBuffer.new(5, 5)
+		s.masks[mask] = { black = false, every = 0 }
+		s.frame(function()
+			mask:begin(Color.white)
+			mask:end_()
+		end)
+		assert.errors(function()
+			s.images:read(mask, 0, 0, 1, 1)
+		end, "no pixels of a buffer of 5 by 5")
 	end,
 }
 

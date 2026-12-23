@@ -1,0 +1,526 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- The planets on Roblox (roblox/client/render/Scene): the port's own PlanetRenderer draws the solar system, and meshes.luau
+-- holds the meshes made of it. Serpulo and Erekir have small meshes here, as their own take a second to make.
+local assert = require("../assert")
+local Assets = require("../../roblox/client/render/Assets")
+local backend = require("./backend")
+local Camera3D: any = require("../../src/core/arc/graphics/g3d/Camera3D")
+local Color = require("../../src/core/arc/graphics/Color") :: any
+local Core: any = require("../../src/core/arc/Core")
+local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
+local DrawList = require("../../src/view/DrawList")
+local Eye = require("../../roblox/client/render/Eye")
+local FrameBuffer = require("../../src/core/arc/graphics/gl/FrameBuffer")
+local Gl = require("../../src/core/arc/graphics/Gl")
+local HexMesh = require("../../src/core/graphics/g3d/HexMesh") :: any
+local host = require("./host")
+local keep = require("../keep")
+local maptiles = require("../maptiles")
+local MeshBuilder = require("../../src/core/graphics/g3d/MeshBuilder")
+local meshes = require("./meshes")
+local PlanetGrid = require("../../src/core/graphics/g3d/PlanetGrid")
+local PlanetParams = require("../../src/core/graphics/g3d/PlanetParams") :: any
+local PlanetRenderer = require("../../src/core/graphics/g3d/PlanetRenderer") :: any
+local Planets: any = require("../../src/core/content/Planets")
+local roblox: any = require("@lune/roblox")
+local Settings = require("../../src/core/arc/Settings") :: any
+local Shaders = require("../../src/core/graphics/Shaders") :: any
+local Sprites = require("../../src/view/Sprites")
+local Time: any = require("../../src/core/arc/util/Time")
+local Universe: any = require("../../src/core/game/Universe")
+local Vars: any = require("../../src/core/Vars")
+local Vec3: any = require("../../src/core/arc/math/geom/Vec3")
+
+local WIDTH, HEIGHT = 1280, 720
+local STUDS = 4
+
+type Setup = {
+	scene: any,
+	service: any,
+	world: any,
+	assets: any,
+	list: any,
+	params: any,
+	-- How many times the scene let a frame go by.
+	paused: number,
+	-- Draws a frame, and gives it to the scene: what it shows.
+	frame: () -> any,
+}
+
+-- Runs a test with the planets loaded, which it puts back.
+local function planets(test: (set: any) -> ()): () -> ()
+	return function()
+		maptiles.withContent()
+		Core.settings = Settings.new()
+		Core.settings:put("atmosphere", true)
+		Core.atlas = Sprites.atlas()
+		Vars.universe = Universe.new()
+		local shaders = table.clone(Shaders)
+		Shaders.init()
+		Core.graphics = {
+			getWidth = function(): number
+				return WIDTH
+			end,
+			getHeight = function(): number
+				return HEIGHT
+			end,
+		}
+		Core.input = {
+			mouseX = function(): number
+				return WIDTH / 2
+			end,
+			mouseY = function(): number
+				return HEIGHT / 2
+			end,
+		}
+		local list = DrawList.new()
+		Core.batch = list
+		local before: { [any]: { fields: any, position: any } } = {}
+		for _, planet in Vars.content:planets() do
+			before[planet] = { fields = table.clone(planet), position = planet.position:cpy() }
+		end
+		Vars.headless = false
+		for _, planet in Vars.content:planets() do
+			if planet == Planets.serpulo or planet == Planets.erekir then
+				planet.meshLoader = function(): any
+					return HexMesh.new(planet, 4)
+				end
+			end
+			planet:load()
+			planet:getWorldPosition(planet.position)
+		end
+		local world = host.new()
+		local service = meshes.service(world.contents)
+		world.services.AssetService = service
+		local assets = Assets.new()
+		local params = PlanetParams.new()
+		params.planet, params.drawUi, params.drawSkybox = Planets.serpulo, true, true
+		local renderer = PlanetRenderer.new()
+		Vars.renderer = { planets = renderer }
+		local set: any = { service = service, world = world, assets = assets, list = list, params = params, paused = 0 }
+		set.scene = world.load("roblox/client/render/Scene").new(assets, function()
+			set.paused += 1
+		end)
+		function set.frame(): any
+			list:begin()
+			renderer:render(params)
+			list:finish()
+			local shown = nil
+			for i = 0, list.count - 1 do
+				if list:kind(i) == list.CALL then
+					shown = set.scene:step(list:source(i), 0, 0, WIDTH, HEIGHT) or shown
+				end
+			end
+			return shown
+		end
+		local ok, err = pcall(test, set)
+		for name, shader in shaders do
+			Shaders[name] = shader
+		end
+		for planet, was in before do
+			for field in table.clone(planet) do
+				planet[field] = was.fields[field]
+			end
+			planet.position:set(was.position)
+		end
+		if not ok then
+			error(err, 0)
+		end
+	end
+end
+
+-- The parts of the bodies that show, and the mesh of each.
+local function bodies(set: any): { { part: any, mesh: any } }
+	local out = {}
+	for _, part in set.scene.frame:GetChildren() do
+		local mesh = set.service.meshOf[part]
+		if mesh ~= nil then
+			table.insert(out, { part = part, mesh = mesh })
+		end
+	end
+	return out
+end
+
+local function at(part: any): any
+	return part.CFrame.Position / STUDS
+end
+
+-- The meshes that show where a planet is.
+local function of(set: any, planet: any): { any }
+	local out, p = {}, planet.position
+	for _, body in bodies(set) do
+		if (at(body.part) - roblox.Vector3.new(p.x, p.y, p.z)).Magnitude < 1e-3 then
+			table.insert(out, body.mesh)
+		end
+	end
+	return out
+end
+
+local function count(t: any): number
+	local n = 0
+	for _ in t do
+		n += 1
+	end
+	return n
+end
+
+return keep({ Core, Vars, Time }, {
+	["each planet is a mesh where it is, and the camera sees it as upstream's does"] = planets(function(set)
+		local shown = set.frame()
+		assert.equal(shown.frame, set.scene.frame)
+		assert.truthy(#of(set, Planets.serpulo) >= 1)
+		for _, body in bodies(set) do
+			assert.truthy(body.part.Anchored and not body.part.CanCollide and not body.part.CanQuery)
+		end
+		-- Where a corner of a mesh is on the screen, by the ViewportFrame's camera and by upstream's.
+		local cam = Camera3D.new()
+		cam.fov, cam.far = 60, 150
+		cam:resize(WIDTH, HEIGHT)
+		cam.up:set(0, 1, 0)
+		cam.position:set(Planets.serpulo.position):add(set.params.camPos)
+		cam:lookAt(Planets.serpulo.position)
+		cam:update()
+		local camera, seen = set.scene.camera, 0
+		local tall = math.tan(math.rad(camera.FieldOfView) / 2)
+		for _, body in bodies(set) do
+			for i = 1, #body.mesh.vertices, 5 do
+				local point = body.part.CFrame * body.mesh.vertices[i]
+				local inside = camera.CFrame:PointToObjectSpace(point)
+				local x, y, w = Eye.project(cam.combined.val, point.X / STUDS, point.Y / STUDS, point.Z / STUDS)
+				assert.near(w * STUDS, -inside.Z, 0.01)
+				if w > 0.5 then
+					seen += 1
+					assert.near(inside.X / -inside.Z / tall * HEIGHT / WIDTH, x, 0.002)
+					assert.near(inside.Y / -inside.Z / tall, y, 0.002)
+				end
+			end
+		end
+		assert.truthy(seen > 50)
+	end),
+
+	["a mesh faces out, and has its two specks that keep it around its middle"] = planets(function(set)
+		set.frame()
+		local mesh = of(set, Planets.serpulo)[1]
+		local least, most = roblox.Vector3.one * math.huge, roblox.Vector3.one * -math.huge
+		local clear = 0
+		for face, corners in mesh.faces do
+			local a, b, c = mesh.vertices[corners[1]], mesh.vertices[corners[2]], mesh.vertices[corners[3]]
+			for _, v in { a, b, c } do
+				least, most = least:Min(v), most:Max(v)
+			end
+			if mesh.alphas[mesh.of[face][1]] == 0 then
+				clear += 1
+			else
+				local out = (b - a):Cross(c - a)
+				assert.truthy(out:Dot(a + b + c) > -1e-3, `face {face} is turned in`)
+			end
+		end
+		assert.equal(clear, 2)
+		assert.truthy((least + most).Magnitude < 1e-3)
+	end),
+
+	["a body shows once all of its mesh is there, and it is made while frames go by"] = planets(function(set)
+		local waiting: { thread } = {}
+		set.scene.pause = function()
+			table.insert(waiting, coroutine.running())
+			coroutine.yield()
+		end
+		set.frame()
+		local first = #bodies(set)
+		assert.truthy(#waiting > 0)
+		local rounds = 0
+		while #waiting > 0 do
+			rounds += 1
+			local now = waiting
+			waiting = {}
+			for _, thread in now do
+				assert.truthy(coroutine.resume(thread))
+			end
+			set.frame()
+		end
+		assert.truthy(rounds > 1 and #bodies(set) > first, `{rounds} rounds, {first} bodies, then {#bodies(set)}`)
+		-- Then nothing is made again.
+		local made = count(set.service.meshes)
+		set.frame()
+		assert.equal(count(set.service.meshes), made)
+	end),
+
+	["a mesh there is no memory for is told, and the rest shows"] = planets(function(set)
+		set.service.room = 1
+		set.frame()
+		assert.truthy(#set.world.warnings > 0)
+		assert.truthy(string.find(set.world.warnings[1], "no memory for a mesh", 1, true) ~= nil)
+		assert.truthy(#bodies(set) <= 1)
+		local told = #set.world.warnings
+		assert.truthy(set.frame() ~= nil)
+		assert.equal(#set.world.warnings, told)
+	end),
+
+	["the light follows, some tiles a frame, and rests when nothing moves"] = planets(function(set)
+		local function lit(): number
+			local n = 0
+			for mesh in set.service.meshes do
+				n += mesh.set
+			end
+			return n
+		end
+		for _ = 1, 40 do
+			set.frame()
+		end
+		local rest = lit()
+		set.frame()
+		assert.equal(lit(), rest)
+		-- The sun is another color.
+		Planets.sun.lightColor = Color.new(0.7, 0.8, 0.9, 1)
+		local most, last = 0, rest
+		for _ = 1, 40 do
+			set.frame()
+			most, last = math.max(most, lit() - last), lit()
+		end
+		assert.truthy(last - rest > 1500, `{last - rest} tiles were lit anew`)
+		assert.truthy(most <= 1500, `{most} tiles in a frame`)
+		set.frame()
+		assert.equal(lit(), last)
+	end),
+
+	["an atmosphere is an image around its planet, drawn anew only when it changes"] = planets(function(set)
+		local shown
+		for _ = 1, 40 do
+			shown = set.frame()
+		end
+		assert.truthy(#shown.airs >= 1)
+		local air = shown.airs[1]
+		-- Serpulo is in the middle of the screen.
+		assert.near(air.x, WIDTH / 2, 1)
+		assert.near(air.y, HEIGHT / 2, 1)
+		assert.near(air.width, air.height, 1)
+		assert.truthy(air.width > 100)
+		local writes = air.image.writes
+		assert.equal(set.frame().airs[1].image, air.image)
+		assert.equal(air.image.writes, writes)
+		Core.settings:put("atmosphere", false)
+		assert.equal(#set.frame().airs, 0)
+	end),
+
+	["the sky is around the camera, as each side's image says"] = planets(function(set)
+		local function sides(): { any }
+			local out = {}
+			for _, part in set.scene.frame:GetChildren() do
+				if part.ClassName == "Part" then
+					table.insert(out, part)
+				end
+			end
+			return out
+		end
+		set.frame()
+		assert.equal(#sides(), 0)
+		assert.equal(set.scene.frame.BackgroundTransparency, 0)
+		local pack: any = {}
+		for i, side in { "right", "left", "top", "bottom", "front", "back" } do
+			pack[`cubemaps/stars/{side}.png`] = { image = `rbxassetid://{i}`, width = 1024, height = 1024 }
+		end
+		set.assets:add(pack)
+		set.frame()
+		local all = sides()
+		assert.equal(#all, 6)
+		local camera = set.scene.camera.CFrame.Position
+		for _, part in all do
+			local decal = part:FindFirstChildOfClass("Decal")
+			assert.equal(decal.Face, roblox.Enum.NormalId.Front)
+			-- Its front looks at the camera, from within the camera's reach of the largest part.
+			local to = camera - part.CFrame.Position
+			assert.near(to.Unit:Dot(part.CFrame.LookVector), 1, 1e-4)
+			assert.near(to.Magnitude * 2, part.Size.X, 0.01)
+		end
+		set.params.drawSkybox = false
+		set.frame()
+		assert.equal(#sides(), 0)
+		assert.equal(set.scene.frame.BackgroundTransparency, 1)
+	end),
+
+	["what isn't drawn goes, and its mesh with the game's"] = planets(function(set)
+		set.frame()
+		local mesh = of(set, Planets.serpulo)[1]
+		-- Its mesh stays for when it is seen again.
+		local visible = Planets.serpulo.visible
+		Planets.serpulo.visible = false
+		set.frame()
+		assert.equal(#of(set, Planets.serpulo), 0)
+		assert.equal(set.service.meshes[mesh], true)
+		Planets.serpulo.visible = visible
+		set.frame()
+		assert.equal(of(set, Planets.serpulo)[1], mesh)
+		-- The game makes another, and lets go of the old one.
+		Planets.serpulo.mesh:dispose()
+		Planets.serpulo.mesh = HexMesh.new(Planets.serpulo, 2)
+		set.frame()
+		assert.equal(set.service.meshes[mesh], nil)
+		assert.truthy(#of(set, Planets.serpulo) >= 1 and of(set, Planets.serpulo)[1] ~= mesh)
+		set.scene:destroy()
+		assert.equal(count(set.service.meshes), 0)
+		assert.equal(set.service.count(), 0)
+	end),
+
+	["the screen shows them over what was drawn before, and what comes later over them"] = planets(function(set)
+		local shownBy = backend()
+		local sprites = set.world.load("roblox/client/render/SpriteFrame").new(shownBy, { scenes = set.scene })
+		local renderer = Vars.renderer.planets
+		local list = set.list
+		for _ = 1, 3 do
+			list:begin()
+			Draw.proj(0, 0, WIDTH, HEIGHT)
+			Draw.rect(Core.atlas:find("router"), 100, 100, 32, 32)
+			renderer:render(set.params)
+			Draw.rect(Core.atlas:find("duo"), 640, 360, 32, 32)
+			list:finish()
+			sprites:show(list, 0, 0, WIDTH, HEIGHT)
+		end
+		local below, frame, airs, flat, above = nil, nil, 0, 0, nil
+		for _, sprite in shownBy.visible() do
+			if sprite.look.scene ~= nil then
+				assert.equal(frame, nil)
+				frame = sprite
+			elseif sprite.look.object ~= nil then
+				airs += 1
+			elseif sprite.look.image == "router" then
+				below = sprite
+			elseif sprite.look.image == "duo" then
+				above = sprite
+			else
+				flat += 1
+				assert.truthy(sprite.level > frame.level)
+				assert.truthy(sprite.level < math.huge)
+			end
+		end
+		assert.equal(frame.look.scene, set.scene.frame)
+		assert.equal({ frame.x, frame.y, frame.width, frame.height }, { WIDTH / 2, HEIGHT / 2, WIDTH, HEIGHT })
+		assert.truthy(airs >= 1 and flat > 50, `{airs} airs, {flat} lines`)
+		assert.truthy(below.level < frame.level and above.level > frame.level)
+	end),
+
+	["the loading screen's planet is lines in its viewport"] = planets(function(set)
+		local mesh = MeshBuilder.buildPlanetGrid(PlanetGrid.create(2), Color.scarlet, 1)
+		local shownBy = backend()
+		local sprites = set.world.load("roblox/client/render/SpriteFrame").new(shownBy, { scenes = set.scene })
+		-- LoadRenderer's drawPlanet.
+		local cam = Camera3D.new()
+		cam.position:set(2, 0, 2)
+		cam:resize(300, 300)
+		cam:lookAt(Vec3.new(0, 0, 0))
+		cam.fov = 42
+		cam:update()
+		local list = set.list
+		list:begin()
+		Draw.proj(0, 0, WIDTH, HEIGHT)
+		Gl.viewport(100, 200, 300, 300)
+		Shaders.mesh:bind()
+		Shaders.mesh:setUniformMatrix4("u_proj", cam.combined.val)
+		mesh:render(Shaders.mesh, Gl.lines)
+		Gl.viewport(0, 0, WIDTH, HEIGHT)
+		list:finish()
+		sprites:show(list, 0, 0, WIDTH, HEIGHT)
+		local all = shownBy.visible()
+		assert.equal(#all, mesh:getNumVertices() / 2)
+		-- As large as a ball of 1 is from there: its edge is at the sine, not the tangent.
+		local reach = 150 * math.tan(math.asin(1 / math.sqrt(8))) / math.tan(math.rad(21))
+		local farthest = 0
+		for _, line in all do
+			local x, y = line.x - 250, line.y - 350
+			farthest = math.max(farthest, math.sqrt(x * x + y * y))
+			assert.near(math.min(line.width, line.height), 1, 1e-3)
+		end
+		assert.truthy(farthest < reach + 1 and farthest > reach * 0.93, `{farthest} of {reach}`)
+	end),
+
+	["a planet behind a map stands where its buffer's picture is, and comes along by itself"] = planets(function(set)
+		local renderer = Vars.renderer.planets
+		local own: any = nil
+		local waiting: { thread } = {}
+		local background = set.world.load("roblox/client/render/Background").new(set.assets, function(): any
+			return own
+		end, function()
+			table.insert(waiting, coroutine.running())
+			coroutine.yield()
+		end)
+		local shownBy = backend()
+		local sprites = set.world.load("roblox/client/render/SpriteFrame").new(shownBy, {
+			images = set.world.load("roblox/client/render/Images").new(function(): any
+				return nil
+			end, function(): (number, number)
+				return WIDTH, HEIGHT
+			end),
+			background = background,
+		})
+		set.params.viewW, set.params.viewH, set.params.drawUi = WIDTH, WIDTH, false
+		-- Another planet with an atmosphere, over it.
+		Planets.erekir.position:set(Planets.serpulo.position):add(0, 2, 0)
+		local list = set.list
+		-- Renderer.drawBackground's: the planet is drawn into it once.
+		local function frame(): any
+			list:begin()
+			Draw.proj(0, 0, 400, 200)
+			if own == nil then
+				own = FrameBuffer.new(WIDTH, WIDTH)
+				own:begin(Color.clear)
+				renderer:render(set.params)
+				own:end_()
+			end
+			Draw.proj(0, 0, 400, 200)
+			Draw.rect(Draw.wrap(own:getTexture()), 200, 100, 400, -400)
+			list:finish()
+			sprites:show(list, 0, 0, 400, 200)
+			local visible = shownBy.visible()
+			assert.equal(#visible, 1)
+			return visible[1]
+		end
+		local sprite = frame()
+		assert.equal(sprite.look.scene, background.holder)
+		assert.equal({ sprite.x, sprite.y, sprite.width, sprite.height }, { 200, 100, 400, 400 })
+		local function count_(): number
+			local n = 0
+			for _, child in background.scene.frame:GetChildren() do
+				n += if set.service.meshOf[child] ~= nil then 1 else 0
+			end
+			return n
+		end
+		local first, frames = count_(), 0
+		while #waiting > 0 or not background.scene:settled() do
+			local now = waiting
+			waiting = {}
+			for _, thread in now do
+				assert.truthy(coroutine.resume(thread))
+			end
+			frame()
+			frames += 1
+			assert.truthy(frames < 200, "it never ends")
+		end
+		assert.truthy(count_() > first, `{first} meshes, then {count_()}`)
+		-- The planet is in the middle, and so is its air.
+		local labels = {}
+		for _, child in background.holder:GetChildren() do
+			if child:IsA("ImageLabel") then
+				table.insert(labels, child)
+			end
+		end
+		table.sort(labels, function(a, b): boolean
+			return a.Position.Y.Scale > b.Position.Y.Scale
+		end)
+		assert.equal(#labels, 2)
+		assert.truthy(labels[2].Position.Y.Scale + labels[2].Size.Y.Scale / 2 < 0.4)
+		local label = labels[1]
+		assert.near(label.Position.X.Scale + label.Size.X.Scale / 2, 0.5, 1e-3)
+		assert.near(label.Position.Y.Scale + label.Size.Y.Scale / 2, 0.5, 1e-3)
+		assert.near(label.Size.X.Scale, label.Size.Y.Scale, 1e-3)
+		-- Then it rests.
+		local steps = background.scene.count
+		frame()
+		assert.equal(background.scene.count, steps)
+		-- New images of the sky wake it.
+		set.assets:add({ ["cubemaps/stars/top.png"] = { image = "rbxassetid://1", width = 1024, height = 1024 } })
+		frame()
+		assert.equal(background.scene.count, steps + 1)
+		frame()
+		assert.equal(background.scene.count, steps + 1)
+	end),
+})

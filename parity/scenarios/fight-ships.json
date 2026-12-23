@@ -1,0 +1,38 @@
+{
+  "about": "A bryde, a sei and an omura shell a base on the shore from the water, and a minke comes close.",
+  "map": {
+    "width": 84,
+    "height": 48,
+    "floor": "deep-water",
+    "tiles": [
+      {"x": 0, "x2": 20, "y": 0, "y2": 47, "floor": "stone"},
+      {"x": 74, "x2": 83, "y": 18, "y2": 30, "floor": "stone"}
+    ]
+  },
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 6, "y": 24},
+    {"block": "duo", "x": 14, "y": 18, "ammo": {"graphite": 14}},
+    {"block": "hail", "x": 14, "y": 30, "ammo": {"graphite": 10}},
+    {"block": "titanium-wall-large", "x": 18, "y": 20, "y2": 28},
+    {"block": "mender", "x": 11, "y": 27},
+    {"block": "combustion-generator", "x": 10, "y": 16},
+    {"block": "core-shard", "x": 78, "y": 24, "team": "crux"}
+  ],
+  "units": [
+    {"type": "minke", "x": 28, "y": 18, "team": "crux", "rotation": 180, "ai": "GroundAI"},
+    {"type": "bryde", "x": 44, "y": 34, "team": "crux", "rotation": 180, "ai": "GroundAI"},
+    {"type": "sei", "x": 40, "y": 24, "team": "crux", "rotation": 180, "ai": "GroundAI"},
+    {"type": "omura", "x": 62, "y": 24, "team": "crux", "rotation": 180, "ai": "GroundAI"},
+    {"type": "risso", "x": 24, "y": 30, "rotation": 0, "ai": "GroundAI"}
+  ],
+  "ticks": 540,
+  "sample": 30,
+  "metrics": ["builds", "unitList", "bulletList", "fires", "puddles", "rand"],
+  "probe": {
+    "minke": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "bryde": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "sei": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "omura": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"]
+  }
+}

@@ -6,6 +6,14 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local shared = ReplicatedStorage:WaitForChild("RodustryShared")
+local Base64Coder = require(
+	ReplicatedStorage:WaitForChild("Rodustry")
+		:WaitForChild("core")
+		:WaitForChild("arc")
+		:WaitForChild("util")
+		:WaitForChild("serialization")
+		:WaitForChild("Base64Coder")
+) :: any
 local Frames = require(shared:WaitForChild("Frames")) :: any
 local RateLimit = require(shared:WaitForChild("RateLimit")) :: any
 local Remotes = require(shared:WaitForChild("Remotes")) :: any
@@ -68,6 +76,11 @@ function Link.send(self: Link, player: Player, session: number, sent: { { data: 
 	for _, bundle in Frames.bundle(may) do
 		self.remotes.Snapshots:FireClient(player, session, bundle)
 	end
+end
+
+-- Tells every client what the server says of itself. Roblox sends a value only when it is another one.
+function Link.about(self: Link, data: buffer)
+	self.remotes.About.Value = Base64Coder.encode(data)
 end
 
 -- Sends a player something that must arrive.

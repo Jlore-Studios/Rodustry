@@ -83,6 +83,42 @@ CI plays some of them each time. `RODUSTRY_MAPS=all lune run tests/run BundledMa
 minutes in one process, so run the parts side by side. Every file passed on 2026-12-23. Run it so after a change to the
 save format, the world's loading or `NetworkIO`.
 
+`lane/production-09-ends` (contains slice 8 and `lane/ai-09-mobile`): the ends that were left. `Logic`, `Universe`,
+`Schematics`, `ScreenUtils`, `ItemSeq`, `Control`, `Renderer` and `ServerLauncher` are `tested`.
+
+- `Logic` and `SectorInfo.prepare` call a planet's generator always, as Java does, now that all four are ported.
+- `Logic.gameOver(winner)` shows `Vars.ui.restart` after three seconds and quiets `Vars.netClient`.
+- **A host reads pixels in `Core.graphics:readPixels(framebuffer, x, y, width, height)`** (`Graphics.luau` says how; a mock's
+  are 0). `ScreenUtils` is over it, and `Schematics.savePreview` over that. The PNGs are Java's byte for byte
+  (`liquids-previews.json`'s "saved" and "screens"). So does `Renderer.takeMapScreenshot` ("pictures").
+- `Control.createPlayer` makes the ported `DesktopInput` or `MobileInput`. A host may still put its own class in
+  `Control.DesktopInput` or `Control.MobileInput`; the Roblox client's plain `InputHandler` for fingers can go (`ui`).
+- **`ServerLauncher` starts as Java's does**: the data directory (`config`), the settings, the colors' and icons' names, a
+  mod's content and patches, and the parts of enemy bases. `Host` puts the names back as it leaves. The parts come from
+  the host's files (`basepartnames`, `baseparts/`), which a Roblox server has by `Files.serve`. A host without them, as
+  the specs and the parity harness are, has no parts, and then upstream makes no enemy base.
+- **An array with nulls in it has its length as `n`**, content's too: `targetFlags` is `{ n = 1 }` for Java's `{null}`. Loop from
+  1 to `array.n or #array`, never `for _, x in array`, which gives `n` too. The content check compares the lengths. A patch
+  can put a null in an array or add one, and `FlyingAI` takes a null as "the closest target" in its place, where before
+  it always came last.
+
+`lane/production-10-api-worlds` (contains slice 9 and `train/1223-1700`): **a world's saves and Mindustry's map files on
+`src/api`** (docs/API.md, "Maps and saves"). It was the first line of `api`'s list; the rest of that list is still theirs.
+
+- `createWorld({ map = <buffer> })`, `loadWorld(data, { seed })`, `world:save()` and `readMap(data)`. The work is in
+  `src/api/Files.luau`; `World.luau` calls it in `start`, `resume` and `save`. `make` is what `create` and `load` share, and
+  `serve` opens the server for players.
+- A file is untrusted. Its size is checked where the tiles are made (`Vars.world.resize`, for that one load), since its tags
+  can say anything. Whatever is wrong is an error of the API's, with nothing left behind.
+- The rule `teams` sets a team's own rules. A map whose team has `buildAi` is refused where the host has no base parts:
+  Java's `BaseBuilderAI` throws in the middle of the game there.
+- `Host.leave` unloads the data patches of the game it leaves, which would change the content for the next.
+- `ServerLauncher` sets `Vars.logic`, which `SaveIO.load` resets. Upstream's does too.
+- Parity has a map from a file (`"map": {"file", "mode"}`) and the action `reload`, both through `Files`: `map-file`,
+  `map-file-attack` (an enemy base of 752 buildings, saved and loaded in the middle of an attack) and `save-reload` agree with
+  Java, the random state included.
+- `status().buildings` can be higher after a load: a belt that stands still is out of `Groups.build` until then, in Java too.
+
 ## Conventions and decisions
 
 - The building classes follow "A block's building class" in [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md).
@@ -102,34 +138,14 @@ save format, the world's loading or `NetworkIO`.
 
 ## Next
 
-Taken from other lanes on 2026-12-23, as the coordinator asked:
+Nothing is left in the lane's row. `lane/production-10-api-worlds` is the last slice, in review.
 
-- **From `api`: loading and saving a world, and maps from Mindustry's files, on `src/api`** (docs/API.md, "To come", its
-  first line). `api` keeps `requestAssets` and `requestWorld`, the packets, snapshots and the rest of that list.
-- What is left in `core/Logic` and `game/Universe`, `Schematics.savePreview`, and `DataPatcher`'s null in an array.
-
-In this order: `lane/production-09-ends`, then `lane/production-10-api-worlds`.
-
-Every parity scenario of the lane agrees with Java. What is left of the lane's files waits on others:
-
-1. The bars' contents (`Drill`, `BeamDrill`, `WallCrafter`, `AttributeCrafter`, `HeatCrafter`, `HeatConductor`,
-   `HeatProducer`): `Bar`.
-2. The editor's fields (`ColoredFloor`, `ColoredWall`, `RuneOverlay`, `CharacterOverlay`) and `Separator`'s output stat:
-   the UI's `Table`.
-3. The sounds: `Drill`, `BeamDrill`, `BurstDrill`, `GenericCrafter`, `Prop`, `WobbleProp`, and `Floor`'s steps.
-4. `createIcons` (`Floor`, `OreBlock`, `ShallowLiquid`): `Pixmap` and `MultiPacker`.
-5. The rest of `STANDINS`.
-
-`Pump`, `SolidPump` and `Fracker` are the liquids lane's.
-
-## Needs
-
-- **ui**: `Bar`, `Table`, and fonts for `drawPlaceText`.
-- **view**: `Pixmap`, `MultiPacker`, `Sounds`, and a floor renderer whose batch takes `ColoredFloor`'s vertices of five
-  numbers.
-- **payloads**: `BlockProducerBuild.draw` with a recipe.
-- **power**: `drawPotentialLinks`, for a power block being placed.
+Every parity scenario of the lane agrees with Java, and nothing in its folders waits on another lane any more.
+`tests/productiondraws.luau` still has stand-ins for `drawPlaceText`, whose texts it compares as they are asked for, and for
+`drawPotentialLinks`.
 
 ## Open problems
 
-None.
+- `tools/extract/run.sh` can fail with "two runs wrote different dumps" in `editor-screen.json` (`defense`):
+  `MapGenerateDialog` makes its preview on `Vars.mainExecutor`, whose thread is done sooner or later.
+  `VectorsEditorGenerate`'s `Direct` executor is what `VectorsEditorScreen` lacks.
