@@ -741,8 +741,10 @@ public class ParityRun{
     /** Every building, by the position of its center tile: its state, then the scenario's probes of its block. */
     static Object builds(){
         List<Building> builds = new ArrayList<>();
-        Groups.build.each(builds::add);
-        builds.sort(Comparator.<Building>comparingInt(b -> b.tile.y).thenComparingInt(b -> b.tile.x));
+        // From the tiles, row by row: Groups.build leaves out the blocks that don't update (a wall, a sorter).
+        for(Tile tile : world.tiles){
+            if(tile.build != null && tile.build.tile == tile) builds.add(tile.build);
+        }
         List<Object> out = new ArrayList<>();
         for(Building build : builds){
             Map<String, Object> r = new LinkedHashMap<>();
@@ -780,11 +782,27 @@ public class ParityRun{
             r.put("health", unit.health);
             r.put("shield", unit.shield);
             r.put("elevation", unit.elevation);
+            r.put("ai", ai(unit));
             if(unit.stack.amount > 0) r.put("stack", Map.of(unit.stack.item.name, unit.stack.amount));
             probe(r, unit.type.name, unit);
             out.add(r);
         }
         return out;
+    }
+
+    /** The class that drives the unit, and the one a command gave it: "CommandAI/MinerAI". */
+    static String ai(Unit unit){
+        UnitController controller = unit.controller();
+        String name = controller.getClass().getSimpleName();
+        if(controller instanceof CommandAI){
+            try{
+                Object commanded = field(CommandAI.class, "commandController").get(controller);
+                if(commanded != null) name += "/" + commanded.getClass().getSimpleName();
+            }catch(IllegalAccessException e){
+                throw new RuntimeException(e);
+            }
+        }
+        return name;
     }
 
     /** Every bullet, in the bullet group's order. */
