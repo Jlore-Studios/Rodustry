@@ -303,9 +303,19 @@ function ConstructBuild.getCursor(_self: any): any
 	return notPorted("Vars.player")
 end
 
-function ConstructBuild.tapped(_self: any)
+function ConstructBuild.tapped(self: any)
+	local player = Vars.player
 	-- if the target is constructable, begin constructing
-	notPorted("Vars.player")
+	if self.current:isPlaceable() and player:isBuilder() then
+		local input = Vars.control.input
+		if input.buildWasAutoPaused and not input.isBuilding then
+			input.isBuilding = true
+		end
+		local BuildPlan = (require :: any)("../../entities/units/BuildPlan")
+		player
+			:unit()
+			:addBuild(BuildPlan.new(self.tile.x, self.tile.y, self.rotation, self.current, self.lastConfig), false)
+	end
 end
 
 function ConstructBuild.sense(self: any, sensor: any): number

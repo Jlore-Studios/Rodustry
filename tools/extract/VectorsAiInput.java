@@ -1,0 +1,809 @@
+// Rodustry: original file (GPL-3.0).
+// The ai lane's test vectors for a player's input (docs/LANES.md): what upstream's InputHandler does with the plans, the
+// buildings and the units of real worlds, written to RODUSTRY_OUT/vectors/ai-input.json. Run it as Vectors.java is run:
+//   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsAiInput.java
+//
+// A case is one world: random ground, ores, buildings of three teams and units. Its operations and their arguments are
+// drawn from a seeded Rand (tests/core/input/InputHandler.spec.luau draws the same), and after each one the handler's
+// plans, selections and fields are logged. The world, the units and the handler are upstream's. The player, the pointer,
+// the renderer's cutscene and the three fragments are probes.
+//
+// Floats are written as their bits, so the spec compares them exactly.
+package rodustry;
+
+import arc.*;
+import arc.backend.headless.*;
+import arc.files.*;
+import arc.func.*;
+import arc.graphics.*;
+import arc.input.*;
+import arc.input.KeyBind;
+import arc.math.*;
+import arc.math.geom.*;
+import arc.mock.*;
+import arc.scene.*;
+import arc.struct.*;
+import arc.util.*;
+import mindustry.*;
+import mindustry.ai.types.*;
+import mindustry.audio.*;
+import mindustry.content.*;
+import mindustry.core.*;
+import mindustry.core.GameState.*;
+import mindustry.ctype.*;
+import mindustry.entities.*;
+import mindustry.entities.units.*;
+import mindustry.game.*;
+import mindustry.game.EventType.*;
+import mindustry.game.Teams.*;
+import mindustry.gen.*;
+import mindustry.input.*;
+import mindustry.net.*;
+import mindustry.net.Net;
+import mindustry.type.*;
+import mindustry.ui.fragments.*;
+import mindustry.world.*;
+import mindustry.world.blocks.ConstructBlock.*;
+import mindustry.world.blocks.payloads.*;
+import mindustry.world.blocks.storage.CoreBlock.*;
+import org.junit.jupiter.api.*;
+
+import java.lang.reflect.*;
+import java.nio.charset.*;
+import java.nio.file.*;
+import java.util.*;
+
+public class VectorsAiInput{
+    static final int seed = 20261223, W = 26, H = 20, CASES = 120, OPS = 70, FIRST = 10000000;
+
+    @Test
+    public void write() throws Throwable{
+        String out = System.getenv("RODUSTRY_OUT");
+        if(out == null) throw new IllegalStateException("set RODUSTRY_OUT to the output folder");
+        java.nio.file.Path dir = Paths.get(out, "vectors");
+        java.nio.file.Files.createDirectories(dir);
+        boolean[] done = {false};
+        Throwable[] error = {null};
+
+        ApplicationCore core = new ApplicationCore(){
+            @Override
+            public void setup(){
+                try{
+                    Core.settings.setDataDirectory(new Fi(java.nio.file.Files.createTempDirectory("rodustry-input").toFile()));
+                    Vars.headless = true;
+                    Vars.net = new Quiet();
+                    Vars.tree = new FileTree();
+                    Vars.init();
+                    Vars.world = new World();
+                    Vars.content.createBaseContent();
+                    add(Vars.logic = new Logic());
+                    add(Vars.netServer = new NetServer());
+                    Vars.content.init();
+                    java.nio.file.Files.write(dir.resolve("ai-input.json"), input().getBytes(StandardCharsets.UTF_8));
+                }catch(Throwable t){
+                    error[0] = t;
+                }
+                done[0] = true;
+            }
+        };
+        new HeadlessApplication(core, t -> error[0] = t);
+        while(!done[0] && error[0] == null) Thread.sleep(10);
+        if(error[0] != null) throw error[0];
+    }
+
+    static int bits(Object v){
+        if(v instanceof Float f) return Float.floatToIntBits(f);
+        if(v instanceof Boolean b) return b ? 1 : 0;
+        return ((Number)v).intValue();
+    }
+
+    /** A log of ints. Every value goes into an FNV-1a hash; the first rows, one in STEP and the last are kept to read. */
+    static class Log{
+        static final int KEEP = 4, STEP = 48;
+        int hash = 0x811c9dc5, rows = 0;
+        List<String> kept = new ArrayList<>();
+
+        void row(Object... values){
+            StringJoiner join = new StringJoiner(",", "[", "]");
+            for(Object v : values){
+                int b = bits(v);
+                for(int i = 0; i < 4; i++) hash = (hash ^ ((b >>> (i * 8)) & 255)) * 0x01000193;
+                join.add(Integer.toString(b));
+            }
+            // [its index, the hash after it, its values]
+            if(rows < KEEP || rows % STEP == 0 || Integer.valueOf(LAST).equals(values[0])) kept.add("[" + rows + "," + hash + "," + join + "]");
+            rows++;
+        }
+
+        String json(){
+            return "{\"rows\": " + rows + ", \"hash\": " + hash + ", \"kept\": [" + String.join(",", kept) + "]}";
+        }
+    }
+
+    // What a row is: its first value.
+    static final int OP = 1, RESULT = 2, STATE = 3, PLANS = 4, CALLED = 5, PLAYER = 6, LINE = 7, EVENT = 8, LAST = 9, FOUND = 10;
+
+    static Log log;
+
+    static Field field(Class<?> type, String name){
+        for(Class<?> c = type; c != null; c = c.getSuperclass()){
+            try{
+                Field f = c.getDeclaredField(name);
+                f.setAccessible(true);
+                return f;
+            }catch(NoSuchFieldException e){
+                // the parent's, then
+            }
+        }
+        throw new IllegalArgumentException(type + " has no " + name);
+    }
+
+    static Object get(Object on, String name){
+        try{
+            return field(on.getClass(), name).get(on);
+        }catch(IllegalAccessException e){
+            throw new RuntimeException(e);
+        }
+    }
+
+    static void set(Object on, String name, Object value){
+        try{
+            field(on.getClass(), name).set(on, value);
+        }catch(IllegalAccessException e){
+            throw new RuntimeException(e);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    static <T> T allocate(Class<T> type) throws Exception{
+        Field unsafe = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+        unsafe.setAccessible(true);
+        return (T)((sun.misc.Unsafe)unsafe.get(null)).allocateInstance(type);
+    }
+
+    /** Calls a method of InputHandler that only its package sees, by its name and how many arguments it takes. */
+    static Object call(String name, Object... args){
+        for(Method m : InputHandler.class.getDeclaredMethods()){
+            if(!m.getName().equals(name) || m.getParameterCount() != args.length) continue;
+            m.setAccessible(true);
+            try{
+                return m.invoke(handler, args);
+            }catch(InvocationTargetException e){
+                if(e.getCause() instanceof RuntimeException r) throw r;
+                throw new RuntimeException(e.getCause());
+            }catch(IllegalAccessException e){
+                throw new RuntimeException(e);
+            }
+        }
+        throw new IllegalArgumentException(name);
+    }
+
+    /** A network that says it is a host's, when a case says so, and sends nothing. */
+    static class Quiet extends Net{
+        boolean host;
+        Quiet(){ super(null); }
+        @Override public boolean server(){ return host; }
+        @Override public boolean active(){ return host; }
+        @Override public boolean client(){ return false; }
+        @Override public void send(Object object, boolean reliable){}
+        @Override public void send(Object object, Iterable<NetConnection> connections, boolean reliable){}
+        @Override public void sendExcept(NetConnection except, Object object, boolean reliable){}
+    }
+
+    static class PlayerProbe extends Player{
+        Unit of;
+        boolean gone;
+        @Override public Unit unit(){ return of; }
+        @Override public boolean dead(){ return gone; }
+        @Override public boolean isBuilder(){ return !gone && of.canBuild(); }
+        @Override public boolean isLocal(){ return true; }
+        @Override public void unit(Unit unit){ if(of == unit) return; log.row(CALLED, 1, code(unit)); of = unit; }
+        @Override public void clearUnit(){ log.row(CALLED, 2); }
+        @Override public void checkSpawn(){ log.row(CALLED, 3); }
+        @Override public CoreBuild bestCore(){ return team().core(); }
+        @Override public String coloredName(){ return "player"; }
+    }
+
+    static class Pointer extends MockInput{
+        int x, y;
+        boolean diagonal, rebuild;
+        @Override public int mouseX(){ return x; }
+        @Override public int mouseY(){ return y; }
+        @Override public int mouseX(int pointer){ return x; }
+        @Override public int mouseY(int pointer){ return y; }
+        @Override public boolean keyDown(KeyBind key){ return key == Binding.diagonalPlacement ? diagonal : key == Binding.rebuildSelect && rebuild; }
+    }
+
+    static class SceneProbe extends Scene{
+        boolean over;
+        @Override public boolean hasMouse(){ return over; }
+    }
+
+    static class RendererProbe extends Renderer{
+        boolean cutscene;
+        @Override public boolean isCutscene(){ return cutscene; }
+    }
+
+    static class ChatProbe extends ChatFragment{
+        boolean open;
+        @Override public boolean shown(){ return open; }
+    }
+
+    static class Inventory extends BlockInventoryFragment{
+        @Override public void showFor(Building b){ log.row(CALLED, 10, code(b)); }
+        @Override public void hide(){ if(log != null) log.row(CALLED, 11); }
+    }
+
+    static class Config extends BlockConfigFragment{
+        boolean shown, mouse;
+        Building on;
+        @Override public void forceHide(){ log.row(CALLED, 12); shown = false; on = null; }
+        @Override public boolean isShown(){ return shown; }
+        @Override public Building getSelected(){ return on; }
+        @Override public void showConfig(Building b){ log.row(CALLED, 13, code(b)); shown = true; on = b; }
+        @Override public boolean hasConfigMouse(){ return mouse; }
+        @Override public void hideConfig(){ log.row(CALLED, 14); shown = false; }
+    }
+
+    static class PlanConfig extends PlanConfigFragment{
+        @Override public void hide(){ log.row(CALLED, 15); }
+    }
+
+    static class Handler extends InputHandler{
+        boolean multi;
+        @Override public void useSchematic(Schematic schem, boolean checkHidden){}
+        @Override public boolean multiUnitSelect(){ return multi; }
+
+        void updateLines(int x, int y, int x2, int y2){ updateLine(x, y, x2, y2); }
+        void updateLines(int x, int y){ updateLine(x, y); }
+        void flush(int how, Seq<BuildPlan> plans){
+            if(how == 0) flushPlans(plans);
+            else if(how == 1) flushPlansReverse(plans);
+            else flushSelectPlans(plans);
+        }
+        void unselect(int x, int y, int x2, int y2){ removeSelection(x, y, x2, y2); }
+        void unselect(int x, int y, int x2, int y2, int max){ removeSelection(x, y, x2, y2, max); }
+        void unselect(int x, int y, int x2, int y2, boolean flush){ removeSelection(x, y, x2, y2, flush); }
+        void unselect(int x, int y, int x2, int y2, boolean flush, int max){ removeSelection(x, y, x2, y2, flush, max); }
+        BuildPlan planAt(int x, int y){ return getPlan(x, y); }
+        BuildPlan planAt(int x, int y, int size, BuildPlan skip){ return getPlan(x, y, size, skip); }
+    }
+
+    static final Quiet[] quiet = {null};
+    static Handler handler;
+    static PlayerProbe player;
+    static Pointer pointer;
+    static RendererProbe renderer;
+    static SceneProbe scene;
+    static ChatProbe chat;
+    static Config config;
+    static Unit[] units;
+    static Seq<Building> builds;
+
+    static int code(Object v){
+        if(v == null) return -1;
+        if(v instanceof Unit u) return id(u);
+        if(v instanceof Building b) return b.pos();
+        if(v instanceof Tile t) return t.pos();
+        return 1;
+    }
+
+    /** The units a case makes have ids of its own. One the game makes, a turret's or a core's, goes by its type. */
+    static int id(Unit u){ return u.id >= FIRST ? u.id : -10 - u.type.id; }
+
+    static int id(UnlockableContent c){ return c == null ? -1 : c.id; }
+
+    static int setting(Object v){
+        if(v == null) return -1;
+        if(v instanceof Point2 p) return p.pack() ^ 0x5000000;
+        if(v instanceof Point2[] all){
+            int hash = 7;
+            for(Point2 p : all) hash = hash * 31 + p.pack();
+            return hash;
+        }
+        if(v instanceof Integer i) return i;
+        if(v instanceof Boolean b) return b ? -3 : -2;
+        if(v instanceof UnlockableContent c) return 100000 * (c.getContentType().ordinal() + 1) + c.id;
+        return 7777;
+    }
+
+    static final String[] ground = {"stone", "stone", "stone", "stone", "stone", "stone", "sand-floor", "darksand", "shallow-water", "deep-water"};
+    static final String[] ores = {"ore-copper", "ore-lead", "ore-coal", "ore-titanium", "ore-scrap"};
+    static final String[] built = {
+        "conveyor", "conveyor", "titanium-conveyor", "junction", "router", "sorter", "bridge-conveyor", "conduit", "copper-wall", "copper-wall-large", "duo", "hail", "mender", "container",
+        "ground-factory", "silicon-smelter", "door", "power-node", "battery", "liquid-router", "mechanical-drill", "unloader", "illuminator", "additive-reconstructor", "payload-router"
+    };
+    static final String[] placed = {
+        "conveyor", "conveyor", "titanium-conveyor", "junction", "router", "sorter", "bridge-conveyor", "conduit", "pulse-conduit", "copper-wall", "copper-wall-large", "thorium-wall-large", "duo", "mender",
+        "power-node", "power-node-large", "duct", "duct-bridge", "plastanium-conveyor", "bridge-conduit", "phase-conveyor", "container", "ground-factory", "mechanical-drill", "illuminator", "item-source",
+        "beam-node", "surge-tower", "payload-conveyor", "armored-conveyor"
+    };
+    static final String[] unitTypes = {"dagger", "nova", "mega", "quad", "flare", "poly", "alpha", "horizon", "mace"};
+    static final String[] playerTypes = {"alpha", "poly", "mega", "nova", "quad", "dagger", "beta", "gamma"};
+    static final float[] deltas = {1f, 1f, 0.5f, 1.75f, 3f, 5f, 40f};
+
+    static <T> T pick(Rand rand, T[] from){ return from[rand.random(from.length - 1)]; }
+    static boolean one(Rand rand, int odds){ return rand.random(odds) == 0; }
+
+    static Block block(Rand rand, String[] from){
+        String name = pick(rand, from);
+        Block block = Vars.content.block(name);
+        if(block == null) throw new IllegalArgumentException(name);
+        return block;
+    }
+
+    static Team team(Rand rand){ int n = rand.random(5); return n < 4 ? Team.sharded : n == 4 ? Team.crux : Team.derelict; }
+
+    /** Whether a block fits on open ground here. */
+    static boolean fits(Block block, int x, int y){
+        int off = block.sizeOffset;
+        for(int dx = 0; dx < block.size; dx++){
+            for(int dy = 0; dy < block.size; dy++){
+                Tile tile = Vars.world.tile(x + dx + off, y + dy + off);
+                if(tile == null || tile.build != null) return false;
+            }
+        }
+        return true;
+    }
+
+    static Object plannedConfig(Rand rand, Block block){
+        return switch(rand.random(5)){
+            case 0 -> new Point2(rand.random(-4, 4), rand.random(-4, 4));
+            case 1 -> new Point2[]{new Point2(rand.random(-4, 4), rand.random(-4, 4)), new Point2(rand.random(-4, 4), rand.random(-4, 4))};
+            case 2 -> Vars.content.item(rand.random(5));
+            default -> null;
+        };
+    }
+
+    static void makeCase(Rand rand){
+        Groups.clear();
+        Vars.state.teams = new Teams();
+        Vars.state.rules = new Rules();
+        Vars.state.rules.placeRangeCheck = one(rand, 4);
+        Vars.state.rules.itemDepositCooldown = rand.random(2f);
+        Vars.state.rules.derelictRepair = !one(rand, 5);
+        Vars.state.rules.editor = one(rand, 12);
+        Vars.state.rules.possessionAllowed = !one(rand, 5);
+        Vars.world.loadGenerator(W, H, tiles -> {
+            for(int y = 0; y < H; y++){
+                for(int x = 0; x < W; x++){
+                    Block floor = block(rand, ground);
+                    Block ore = one(rand, 5) ? block(rand, ores) : Blocks.air;
+                    tiles.set(x, y, new Tile(x, y, floor, ore, one(rand, 14) ? Blocks.stoneWall : Blocks.air));
+                }
+            }
+        });
+        for(int i = 0; i < 30; i++){
+            Block block = i < 2 ? Blocks.coreShard : block(rand, built);
+            Team team = i == 0 ? Team.sharded : i == 1 ? Team.crux : team(rand);
+            int x = rand.random(W - 1), y = rand.random(H - 1), rotation = rand.random(3);
+            if(i < 2) x = 4 + i * 16;
+            if(i < 2) y = 4 + i * 10;
+            if(!fits(block, x, y)) continue;
+            if(i >= 26){
+                // a site, not yet built
+                if(Build.validPlace(block, team, x, y, rotation)) Build.beginPlace(null, block, team, x, y, rotation, null);
+                continue;
+            }
+            Vars.world.tile(x, y).setBlock(block, team, rotation);
+            Building b = Vars.world.build(x, y);
+            if(b.items != null && one(rand, 1)) b.items.set(Vars.content.item(rand.random(5)), rand.random(1, 20));
+        }
+        builds = new Seq<>();
+        for(Tile tile : Vars.world.tiles) if(tile.build != null && tile.build.tile == tile) builds.add(tile.build);
+
+        units = new Unit[9];
+        for(int i = 0; i < units.length; i++){
+            UnitType type = Vars.content.unit(pick(rand, i == 0 ? playerTypes : unitTypes));
+            Unit unit = type.create(i == 0 ? Team.sharded : i < 6 ? Team.sharded : Team.crux);
+            unit.id = FIRST + i;
+            unit.set(rand.random(W * 8f), rand.random(H * 8f));
+            unit.rotation = rand.random(360f);
+            if(type.canBoost) unit.elevation = rand.random(1);
+            unit.add();
+            units[i] = unit;
+        }
+        player.team(Team.sharded);
+        player.of = units[0];
+        player.gone = false;
+        player.set(units[0].x, units[0].y);
+        units[0].controller(player);
+        updateTeams();
+    }
+
+    static void updateTeams(){
+        Vars.state.teams.updateTeamStats();
+        Groups.unit.updatePhysics();
+    }
+
+    static void clearHandler(Rand rand){
+        handler.reset();
+        handler.block = null;
+        handler.overrideLineRotation = false;
+        handler.rotation = rand.random(3);
+        handler.droppingItem = false;
+        handler.isBuilding = true;
+        handler.controlledType = null;
+        handler.recentRespawnTimer = 0f;
+        handler.controlInterval.clear();
+        handler.spectating = null;
+        handler.commandMode = handler.commandRect = handler.tappedOne = false;
+        handler.linePlans.clear();
+        handler.selectPlans.clear();
+        handler.updateSelectQuadtree();
+        config.shown = config.mouse = false;
+        config.on = null;
+        handler.wasShooting = false;
+        set(get(handler, "line"), "rotation", 0);
+        handler.logicCutsceneZoom = -1f;
+        player.justSwitchFrom = null;
+        player.typing = false;
+        player.selectedBlock = null;
+        player.selectedRotation = 0;
+        renderer.cutscene = scene.over = chat.open = handler.multi = false;
+        quiet[0].host = false;
+        for(Block block : Vars.content.blocks()) block.lastConfig = null;
+        Vars.state.set(State.playing);
+    }
+
+    /** Puts the mouse on something, or anywhere. */
+    static void aim(Rand rand){
+        pointer.x = rand.random(800);
+        pointer.y = rand.random(600);
+        float x = rand.random(W * 8f), y = rand.random(H * 8f);
+        int at = rand.random(4);
+        if(at <= 2){
+            pointer.x = 400;
+            pointer.y = 300;
+            Position on = at == 0 ? units[rand.random(units.length - 1)] : builds.get(rand.random(builds.size - 1));
+            x = on.getX() + rand.range(5f);
+            y = on.getY() + rand.range(5f);
+        }
+        Core.camera.position.set(x, y);
+        Core.camera.update();
+    }
+
+    static void plans(int which, Iterable<BuildPlan> plans){
+        for(BuildPlan p : plans) log.row(PLANS, which, p.x, p.y, p.rotation, id(p.block), p.breaking, setting(p.config), p.animScale);
+    }
+
+    static void state(){
+        log.row(STATE, id(handler.block), handler.rotation, handler.overrideLineRotation, handler.droppingItem, handler.itemDepositCooldown, handler.commandMode, handler.commandRect, id(handler.controlledType),
+            handler.recentRespawnTimer, handler.logicCutscene, handler.logicCutsceneZoom, handler.wasShooting, handler.isBuilding, code(handler.lastUnit), code(handler.spectating), handler.isUsingSchematic(),
+            Core.camera.position.x, Core.camera.position.y);
+        plans(1, handler.linePlans);
+        plans(2, handler.selectPlans);
+        plans(3, player.of.plans);
+        plans(4, handler.lastPlans);
+        for(Unit u : handler.selectedUnits) log.row(FOUND, 1, id(u));
+        for(Building b : handler.commandBuildings) log.row(FOUND, 2, b.pos());
+        log.row(PLAYER, player.gone, code(player.of), code(player.of.mineTile), player.of.stack.amount, player.of.updateBuilding, player.typing, id(player.selectedBlock), player.selectedRotation, player.shooting,
+            Vars.state.teams.get(Team.sharded).plans.size);
+    }
+
+    static int x(Rand rand){ return rand.random(-1, W); }
+    static int y(Rand rand){ return rand.random(-1, H); }
+
+    static void operate(Rand rand, int op){
+        switch(op){
+            case 0 -> {
+                handler.block = one(rand, 4) ? null : block(rand, placed);
+                handler.overrideLineRotation = one(rand, 3);
+                handler.rotation = rand.random(3);
+                pointer.diagonal = one(rand, 1);
+                Core.settings.put("blockreplace", !one(rand, 3));
+                Core.settings.put("conveyorpathfinding", !one(rand, 3));
+                Core.settings.put("swapdiagonal", one(rand, 1));
+                Core.settings.put("doubletapmine", one(rand, 1));
+            }
+            case 1, 2, 3, 4 -> {
+                if(handler.block == null) handler.block = block(rand, placed);
+                if(op == 4){
+                    int x = x(rand), y = y(rand);
+                    handler.updateLines(x, y);
+                }else{
+                    int x = x(rand), y = y(rand), span = op == 1 ? 4 : 14, x2 = x + rand.random(-span, span), y2 = one(rand, 2) ? y : y + rand.random(-span, span);
+                    handler.updateLines(x, y, x2, y2);
+                }
+                int how = rand.random(4);
+                if(how < 3) handler.flush(how, handler.linePlans);
+            }
+            case 5 -> {
+                int x = x(rand), y = y(rand), x2 = x + rand.random(-8, 8), y2 = y + rand.random(-8, 8), max = rand.random(6);
+                boolean flush = one(rand, 1);
+                quiet[0].host = one(rand, 2);
+                switch(rand.random(3)){
+                    case 0 -> handler.unselect(x, y, x2, y2);
+                    case 1 -> handler.unselect(x, y, x2, y2, max);
+                    case 2 -> handler.unselect(x, y, x2, y2, flush);
+                    default -> handler.unselect(x, y, x2, y2, flush, max);
+                }
+                quiet[0].host = false;
+            }
+            case 6, 7 -> {
+                for(int i = rand.random(3); i >= 0; i--){
+                    Block block = block(rand, placed);
+                    int x = x(rand), y = y(rand), rotation = rand.random(3);
+                    handler.selectPlans.add(new BuildPlan(x, y, rotation, block, plannedConfig(rand, block)));
+                }
+                if(one(rand, 1)) handler.rotatePlans(handler.selectPlans, one(rand, 1) ? 1 : -1);
+                else handler.flipPlans(handler.selectPlans, one(rand, 1));
+                if(one(rand, 1)) handler.updateSelectQuadtree();
+            }
+            case 8 -> {
+                for(int i = 0; i < 6; i++){
+                    int x = x(rand), y = y(rand), size = rand.random(1, 4);
+                    BuildPlan found = handler.planAt(x, y);
+                    log.row(FOUND, 3, found == null ? -1 : found.x, found == null ? -1 : found.y);
+                    BuildPlan other = handler.planAt(x, y, size, found);
+                    log.row(FOUND, 4, other == null ? -1 : other.x, other == null ? -1 : other.y);
+                    Block want = block(rand, placed);
+                    BuildPlan next = ((InputHandler.QueryEachable)handler.allPlans()).find(x, y, size, p -> p.block != want);
+                    log.row(FOUND, 5, next == null ? -1 : next.x, next == null ? -1 : next.y);
+                    next = ((InputHandler.QueryEachable)handler.allPlans()).find(x, y, p -> p.block != want);
+                    log.row(FOUND, 6, next == null ? -1 : next.x, next == null ? -1 : next.y);
+                }
+                Seq<BuildPlan> out = new Seq<>();
+                handler.getSyncedPlans(out);
+                log.row(RESULT, out.size);
+            }
+            case 9 -> {
+                for(int i = 0; i < 12; i++){
+                    int x = x(rand), y = y(rand), rotation = rand.random(3);
+                    Block block = block(rand, placed);
+                    BuildPlan ignore = player.of.plans.size > 0 && one(rand, 1) ? player.of.plans.get(rand.random(player.of.plans.size - 1)) : null;
+                    if(ignore != null && one(rand, 1)){
+                        x = ignore.x;
+                        y = ignore.y;
+                    }else if(one(rand, 3)){
+                        Building on = builds.get(rand.random(builds.size - 1));
+                        x = on.tile.x;
+                        y = on.tile.y;
+                        block = on instanceof ConstructBuild c ? c.current : on.block;
+                    }
+                    log.row(RESULT, handler.validPlace(x, y, block, rotation), handler.validPlace(x, y, block, rotation, ignore), handler.validPlace(x, y, block, rotation, ignore, true),
+                        handler.planMatches(new BuildPlan(x, y, rotation, block)));
+                }
+            }
+            case 10 -> {
+                for(int i = 0; i < 4; i++){
+                    int x = x(rand), y = y(rand);
+                    log.row(RESULT, handler.validBreak(x, y));
+                    handler.tryBreakBlock(x, y);
+                }
+            }
+            case 11, 12 -> {
+                config.mouse = one(rand, 3);
+                handler.buildWasAutoPaused = one(rand, 1);
+                for(int i = 0; i < 3; i++){
+                    Building build = one(rand, 6) ? null : builds.get(rand.random(builds.size - 1));
+                    if(build != null && !build.isValid()) build = null;
+                    log.row(RESULT, (Boolean)call("tileTapped", build));
+                }
+                log.row(RESULT, config.on != null && (Boolean)call("checkConfigTap"));
+            }
+            case 13, 14, 15, 16 -> {
+                delta(rand);
+                renderer.cutscene = one(rand, 6);
+                handler.logicCutscene = one(rand, 5);
+                handler.logicCamPan.set(rand.random(100f), rand.random(100f));
+                chat.open = one(rand, 3);
+                player.shooting = one(rand, 1);
+                handler.isBuilding = !one(rand, 3);
+                player.justSwitchFrom = one(rand, 5) ? player.of : null;
+                log.row(RESULT, handler.locked());
+                handler.update();
+            }
+            case 17 -> {
+                scene.over = one(rand, 5);
+                for(int i = 0; i < 8; i++){
+                    // near the player's unit, so that it reaches some
+                    Tile tile = Vars.world.tileWorld(player.of.x + rand.range(60f), player.of.y + rand.range(60f));
+                    if(tile == null) continue;
+                    log.row(RESULT, (Boolean)call("canMine", tile), (Boolean)call("tryBeginMine", tile), code(player.of.mineTile));
+                    if(one(rand, 1)) log.row(RESULT, stopMine(one(rand, 1) ? tile : null));
+                    else if(one(rand, 1)) log.row(RESULT, (Boolean)call("tryStopMine"));
+                }
+            }
+            case 18 -> {
+                for(int i = 0; i < 6; i++){
+                    Building build = builds.get(rand.random(builds.size - 1));
+                    Tile tile = build.tile;
+                    log.row(RESULT, (Boolean)call("canRepairDerelict", tile), one(rand, 1) && (Boolean)call("tryRepairDerelict", tile));
+                }
+                log.row(RESULT, (Boolean)call("canRepairDerelict", (Object)null));
+            }
+            case 19 -> {
+                int x = x(rand), y = y(rand);
+                handler.rebuildArea(x, y, x + rand.random(-12, 12), y + rand.random(-12, 12));
+            }
+            case 20, 21 -> {
+                player.of.stack.set(Vars.content.item(rand.random(5)), rand.random(12));
+                float x = player.x + rand.range(30f), y = player.y + rand.range(30f);
+                log.row(RESULT, (Boolean)call("canTapPlayer", x, y), (Boolean)call("tryTapPlayer", x, y), handler.canDropItem(), handler.isDroppingItem());
+                handler.droppingItem = !one(rand, 4);
+                if(one(rand, 5)) Vars.state.set(State.paused);
+                if(one(rand, 1)) handler.itemDepositCooldown = rand.range(2f);
+                Building build = one(rand, 4) ? null : builds.get(rand.random(builds.size - 1));
+                float depositCooldown = 0f;
+                if(build != null){
+                    if(one(rand, 1)) build = player.team().core();
+                    log.row(RESULT, handler.canDepositItem(build));
+                    depositCooldown = build.block.depositCooldown;
+                    build.block.depositCooldown = one(rand, 2) ? rand.random(2f) : -1f;
+                    log.row(RESULT, handler.canDepositItem(build));
+                }
+                handler.tryDropItems(build, x, y);
+                if(build != null) build.block.depositCooldown = depositCooldown;
+                Vars.state.set(State.playing);
+            }
+            case 22, 23, 24 -> {
+                handler.commandMode = !one(rand, 5);
+                handler.commandRect = !one(rand, 5);
+                handler.tappedOne = one(rand, 5);
+                handler.multi = one(rand, 3);
+                handler.commandRectX = rand.random(W * 8f);
+                handler.commandRectY = rand.random(H * 8f);
+                if(op == 22) handler.selectUnitsRect();
+                else if(op == 23) handler.tapCommandUnit();
+                else handler.selectTypedUnits();
+            }
+            case 25 -> {
+                handler.commandMode = !one(rand, 5);
+                if(one(rand, 3)) for(int i = rand.random(190, 410); i >= 0; i--) handler.selectedUnits.add(units[i % 6]);
+                float x = rand.random(800f), y = rand.random(600f);
+                if(one(rand, 1)){
+                    x = 400f;
+                    y = 300f;
+                }
+                if(one(rand, 1)) handler.commandTap(x, y);
+                else handler.commandTap(x, y, one(rand, 1));
+                if(handler.selectedUnits.size > 20) handler.selectedUnits.clear();
+                for(Unit u : units){
+                    if(u.controller() instanceof CommandAI ai) log.row(FOUND, 7, id(u), ai.targetPos == null ? (Object)(-1) : ai.targetPos.x, code(ai.attackTarget), ai.commandQueue.size);
+                }
+            }
+            case 26 -> {
+                log.row(RESULT, code(handler.selectedUnit()), code(handler.selectedControlBuild()), handler.mouseAngle(player.x, player.y), handler.canShoot(), handler.isPlacing(), handler.selectedBlock(),
+                    handler.isBreaking(), handler.onConfigurable(), handler.getMouseX(), handler.getMouseY());
+                pointer.rebuild = one(rand, 1);
+                log.row(RESULT, handler.isRebuildSelecting(), code(call("tileAt", rand.random(800f), rand.random(600f))), (Integer)call("rawTileX"), (Integer)call("rawTileY"));
+                float x = Core.input.mouseWorldX(), y = Core.input.mouseWorldY();
+                log.row(RESULT, code(handler.selectedCommandUnit(x, y)), code(handler.selectedEnemyUnit(x, y)));
+                for(Unit u : handler.selectedCommandUnits(x, y, rand.range(100f), rand.range(100f))) log.row(FOUND, 8, id(u));
+                for(Building b : handler.selectedCommandBuildings(x, y, rand.range(100f), rand.range(100f))) log.row(FOUND, 9, b.pos());
+            }
+            case 27, 28 -> {
+                if(player.of instanceof Payloadc pay){
+                    Building near = builds.get(rand.random(builds.size - 1));
+                    if(near.isValid() && one(rand, 1)) player.of.set(near.x, near.y);
+                    if(one(rand, 2)) player.of.set(units[rand.random(1, 5)].x + 2f, units[1].y);
+                    updateTeams();
+                    if(op == 27) handler.tryPickupPayload();
+                    log.row(RESULT, pay.payloads().size);
+                    if(op == 28) handler.tryDropPayload();
+                    log.row(RESULT, pay.payloads().size);
+                }else{
+                    handler.tryPickupPayload();
+                    handler.tryDropPayload();
+                }
+                // what it took is gone from the world
+                builds.removeAll(b -> b.tile.build != b);
+            }
+            case 29 -> {
+                handler.controlledType = one(rand, 4) ? null : one(rand, 3) ? UnitTypes.block : Vars.content.unit(pick(rand, unitTypes));
+                Building on = builds.get(rand.random(builds.size - 1));
+                player.set(on.x, on.y);
+                handler.checkUnit();
+            }
+            case 30 -> {
+                if(one(rand, 1)) Vars.state.set(State.menu);
+                handler.updateState();
+                Vars.state.set(State.playing);
+                handler.spectate(one(rand, 1) ? units[rand.random(units.length - 1)] : null == handler.spectating ? units[3] : handler.spectating);
+                log.row(RESULT, Core.camera.position.x);
+                handler.logicCutscene = one(rand, 1);
+                handler.panCamera(Tmp.v6.set(rand.random(200f), rand.random(200f)));
+                handler.logicCutscene = false;
+                if(one(rand, 5)) handler.reset();
+            }
+            case 31, 32 -> {
+                // what the world does: blocks to rebuild, a plan from elsewhere, a player who dies or comes back
+                for(int i = rand.random(3); i >= 0; i--){
+                    Block block = block(rand, placed);
+                    int x = rand.random(W - 1), y = rand.random(H - 1), rotation = rand.random(3);
+                    Vars.state.teams.get(Team.sharded).plans.addLast(new BlockPlan(x, y, (short)rotation, block, plannedConfig(rand, block)));
+                }
+                if(one(rand, 2)) player.of.addBuild(new BuildPlan(rand.random(W - 1), rand.random(H - 1)));
+                player.gone = one(rand, 3);
+                if(one(rand, 1)) player.set(player.of.x, player.of.y);
+                if(one(rand, 5)) player.of = units[rand.random(5)];
+            }
+            default -> throw new IllegalArgumentException();
+        }
+    }
+
+    static boolean stopMine(Tile tile){
+        try{
+            Method m = InputHandler.class.getDeclaredMethod("tryStopMine", Tile.class);
+            m.setAccessible(true);
+            return (Boolean)m.invoke(handler, tile);
+        }catch(ReflectiveOperationException e){
+            throw new RuntimeException(e);
+        }
+    }
+
+    static void delta(Rand rand){
+        float delta = deltas[rand.random(deltas.length - 1)];
+        Time.setDeltaProvider(() -> delta);
+        Time.update();
+    }
+
+    static String input() throws Exception{
+        quiet[0] = (Quiet)Vars.net;
+        Core.graphics = new MockGraphics(){
+            @Override public int getWidth(){ return 800; }
+            @Override public int getHeight(){ return 600; }
+        };
+        Core.input = pointer = new Pointer();
+        Core.scene = scene = allocate(SceneProbe.class);
+        Core.camera = new Camera();
+        Core.camera.width = 160f;
+        Core.camera.height = 120f;
+        Vars.renderer = renderer = allocate(RendererProbe.class);
+        Vars.ui = allocate(UI.class);
+        Vars.ui.chatfrag = chat = allocate(ChatProbe.class);
+        Vars.player = player = new PlayerProbe();
+        player.id = 300;
+        Vars.control = allocate(Control.class);
+        Vars.control.sound = allocate(SoundControl.class);
+        Vars.netServer.admins.actionFilters.clear();
+        Vars.netServer.admins.addActionFilter(a -> {
+            log.row(EVENT, 1, a.type.ordinal(), a.plans == null ? -1 : Arrays.hashCode(a.plans));
+            return true;
+        });
+        // a formation is done when it is asked for
+        Vars.mainExecutor = new java.util.concurrent.AbstractExecutorService(){
+            @Override public void execute(Runnable r){ r.run(); }
+            @Override public void shutdown(){}
+            @Override public List<Runnable> shutdownNow(){ return List.of(); }
+            @Override public boolean isShutdown(){ return false; }
+            @Override public boolean isTerminated(){ return false; }
+            @Override public boolean awaitTermination(long time, java.util.concurrent.TimeUnit unit){ return true; }
+        };
+        Vars.control.input = handler = new Handler();
+        config = new Config();
+        set(handler, "inv", new Inventory());
+        set(handler, "config", config);
+        set(handler, "planConfig", new PlanConfig());
+        Events.run(Trigger.unitCommandChange, () -> log.row(EVENT, 2));
+        Events.on(UnitControlEvent.class, e -> log.row(EVENT, 3, code(e.unit)));
+
+        List<String> cases = new ArrayList<>();
+        for(int number = 0; number < CASES; number++){
+            int caseSeed = seed + number;
+            Rand rand = new Rand(caseSeed);
+            log = new Log();
+            Time.clear();
+            Time.setInternalTime(1000);
+            Time.time = 1000f;
+            Mathf.rand.setSeed(caseSeed + 2);
+            makeCase(rand);
+            clearHandler(rand);
+            log = new Log(); // what the fragments did as the world loaded isn't the handler's
+            Mathf.rand.setSeed(caseSeed + 1);
+            for(int i = 0; i < OPS; i++){
+                aim(rand);
+                int op = i == 0 ? 0 : rand.random(32);
+                log.row(OP, i, op);
+                operate(rand, op);
+                updateTeams();
+                state();
+            }
+            log.row(LAST, Mathf.rand.nextInt(), rand.nextInt());
+            Time.clear();
+            cases.add("{\"seed\": " + caseSeed + ", \"log\": " + log.json() + "}");
+        }
+        return "{\"w\": " + W + ", \"h\": " + H + ", \"ops\": " + OPS + ", \"cases\": [\n" + String.join(",\n", cases) + "\n]}\n";
+    }
+}
