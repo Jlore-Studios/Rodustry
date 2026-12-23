@@ -135,7 +135,7 @@ public class VectorsEditorProcessors{
 
     static Case processors(){
         MapProcessorsDialog[] d = {null};
-        Case c = acted("", "ab", "MAC", "x");
+        Case c = acted("", "ab", "MAC", "x", "a.");
         c.build = root -> {
             shown = false;
             world(0);
@@ -158,7 +158,7 @@ public class VectorsEditorProcessors{
         s.addAll("world", 3, "show", 0, "act", 0.5, "choice", 1, "tell", 0, "choice", 1).addAll(closed);
         s.addAll("world", 4, "show", 0, "act", 0.5, "icon", 2, "act", 0.1, "tell", 0, "back", 0).addAll(closed);
         // a few, some of which are found
-        s.addAll("world", 1, "show", 0, "act", 0.5, "draw", 0, "write", 1, "act", 0.1, "draw", 0, "write", 2, "act", 0.1, "write", 3, "act", 0.1, "write", 0, "act", 0.1);
+        s.addAll("world", 1, "show", 0, "act", 0.5, "draw", 0, "write", 1, "act", 0.1, "draw", 0, "write", 2, "act", 0.1, "write", 3, "act", 0.1, "write", 4, "act", 0.1, "write", 0, "act", 0.1);
         // one's code, its name and its icon
         s.addAll("choice", 1, "act", 0.1, "tell", 0, "icon", 4, "act", 0.1, "tell", 0, "icon", 1, "act", 0.1, "tell", 0, "icon", 0, "act", 0.5, "draw", 0, "icon", 1).addAll(closed).addAll("tell", 0, "draw", 0);
         // on a phone, and in the game, where one can be gone to

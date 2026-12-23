@@ -85,7 +85,7 @@ return {
 		local walls = { Blocks.darksand.wall, Blocks.deepwater.wall }
 		local shown = false
 		local dialog: any
-		local ok, e = pcall(dialogs.acting, vectors, "processors", { "", "ab", "MAC", "x" }, function()
+		local ok, e = pcall(dialogs.acting, vectors, "processors", { "", "ab", "MAC", "x", "a." }, function()
 			local ui = Vars.ui
 			function ui.showConfirm(_self: any, text: string, confirmed: () -> ())
 				tell("confirm", text)
