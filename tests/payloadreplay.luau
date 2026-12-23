@@ -85,7 +85,7 @@ local launched: { content: any, world: any } = { content = nil, world = nil }
 -- where a spec before this one in its process made Vars anew.
 local function launch()
 	Vars.headless = true
-	if logic == nil or Vars.content ~= launched.content or Vars.world ~= launched.world then
+	if logic == nil or Vars.content ~= launched.content then
 		Vars.init()
 		Vars.world = World.new()
 		Vars.content:createBaseContent()
@@ -93,6 +93,21 @@ local function launch()
 		Vars.content:init()
 		launched.content, launched.world = Vars.content, Vars.world
 	end
+	Vars.world = launched.world
+end
+
+-- Runs a test in the launched game and leaves none of it to the next spec in its process but the content.
+local function launchedFor<T...>(test: () -> T...): T...
+	local headless, world, settings = Vars.headless, Vars.world, Core.settings
+	launch()
+	Core.settings = Settings.new()
+	local results = table.pack(pcall(test :: any))
+	Vars.headless, Vars.world, Core.settings = headless, world, settings
+	Groups.clear()
+	if not results[1] then
+		error(results[2], 0)
+	end
+	return table.unpack(results, 2, results.n) :: any
 end
 
 local function block(name: string): any
@@ -441,7 +456,6 @@ end
 
 -- Runs a scenario from the log, and errors at the first thing that differs from Java's.
 local function run(scenario: Scenario)
-	launch()
 	logic:reset()
 	Groups.clear()
 	Time.setInternalTime(0)
@@ -479,18 +493,13 @@ end
 
 -- Runs a scenario, with settings of its own, as the Java harness has: what a campaign unlocks is saved there.
 function replay.run(scenario: Scenario)
-	launch()
-	local settings = Core.settings
-	Core.settings = Settings.new()
-	local ok, err = pcall(run, scenario)
-	Core.settings = settings
+	launchedFor(function()
+		run(scenario)
+	end)
 	for _, list in { Vars.content:items(), Vars.content:liquids() } do
 		for _, content in list do
 			content.unlocked = false
 		end
-	end
-	if not ok then
-		error(err, 0)
 	end
 end
 
@@ -509,8 +518,7 @@ end
 -- world, so it holds the save format on its own. A block in holdsUnits saves its units' ids, which it looks up once it
 -- updates: until then it writes none, in Java too, so only Java's own reread (the "reread" op) says what it writes.
 -- Returns how many states it held.
-function replay.saves(scenario: Scenario, holdsUnits: { [string]: boolean }?): number
-	launch()
+local function saves(scenario: Scenario, holdsUnits: { [string]: boolean }?): number
 	local seen, held = {}, 0
 	local last: any = nil
 
@@ -541,6 +549,12 @@ function replay.saves(scenario: Scenario, holdsUnits: { [string]: boolean }?): n
 		end
 	end
 	return held
+end
+
+function replay.saves(scenario: Scenario, holdsUnits: { [string]: boolean }?): number
+	return launchedFor(function()
+		return saves(scenario, holdsUnits)
+	end)
 end
 
 -- A test that waits for a part of the port, which its errors name ("not yet ported (what)"), as a parity scenario's

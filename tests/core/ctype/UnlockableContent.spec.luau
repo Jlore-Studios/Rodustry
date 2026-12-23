@@ -18,11 +18,12 @@ local function withSettings(test: (told: { string }) -> ()): () -> ()
 		local before = Core.settings
 		Core.settings = Settings.new()
 		local told = {}
-		Events.on(EventType.UnlockEvent, function(e: any)
+		local function listener(e: any)
 			table.insert(told, e.content.name)
-		end)
+		end
+		Events.on(EventType.UnlockEvent, listener)
 		local ok, err = pcall(test, told)
-		Events.clear()
+		Events.remove(EventType.UnlockEvent, listener)
 		Core.settings = before
 		if not ok then
 			error(err, 0)
