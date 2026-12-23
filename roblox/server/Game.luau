@@ -127,9 +127,8 @@ local function join(self: Game, seat: Seat)
 		else player.Name
 	local ok, why = try(shown)
 	if not ok and why == "nameInUse" then
-		-- Two players can be shown by the same name, but no two have the same user name. The world has written the first
-		-- answer for them already.
-		self.world:packets(seat.id)
+		-- Two players can be shown by the same name, but no two have the same user name. This way the client never hears
+		-- of the first try: what the world wrote for it is dropped as the second begins.
 		ok = try(`@{player.Name}`)
 	end
 	seat.inside = ok

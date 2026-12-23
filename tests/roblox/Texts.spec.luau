@@ -145,6 +145,29 @@ return {
 		assert.equal(#it.place.asked, 3)
 	end,
 
+	["what is kept of a player's texts has an end"] = function()
+		local it = setup()
+		local function size(of: { [string]: any }): number
+			local n = 0
+			for _ in of do
+				n += 1
+			end
+			return n
+		end
+		local most, writer = it.Texts.MOST_KEPT, nil :: any
+		for i = 1, most do
+			it.send(config(code(`set word{i} 1`)))
+			it.place.now += it.Texts.SECONDS
+		end
+		writer = it.texts.writers[it.player]
+		assert.equal({ size(writer.filtered), writer.kept }, { most, most })
+		assert.equal({ size(writer.configs), writer.read }, { most, most })
+		it.send(config(code("set word 1")))
+		assert.equal({ size(writer.filtered), writer.kept }, { 1, 1 })
+		assert.equal({ size(writer.configs), writer.read }, { 1, 1 })
+		assert.equal(#it.through, most + 1)
+	end,
+
 	["a text the filter can't be asked about isn't taken"] = function()
 		local broken = true
 		local it = setup(function(text: string): string?
@@ -189,10 +212,13 @@ return {
 				['print "a \\"b\\" \\\\ c\\nd"'] = 'print\na "b" \\ c\nd',
 				['print "never closed\nset q 1'] = "print\nnever closed\nset\nq",
 				["set @unit $x\r\rend"] = "set\n@unit\n$x\nend",
-				['"\\ud800x"'] = "?x",
+				['"\\ud800x\\udfffy"'] = "?x?y",
+				['"" x'] = "x",
+				['"\\\\"x'] = "\\\nx",
 				['"\\'] = "\\",
 				["#"] = "",
 				["#one\n#one"] = "one",
+				["1 x"] = "x",
 			}
 		do
 			assert.equal(Code.words(text), words, text)
@@ -215,6 +241,18 @@ return {
 		assert.equal(it.refused, { "tileConfig: code" })
 		assert.equal({ Code.of(bomb(200000, 102401)) }, { nil, true, 200000 } :: any)
 		assert.equal((Code.of(bomb(200000, 102400))), string.rep("\0", 102400))
+		-- Nothing but the code, and less than it says, which the game passes over.
+		local function cutTo(size: number): buffer
+			local bytes = buffer.create(size)
+			buffer.writeu8(bytes, 0, 1)
+			buffer.writeu32(bytes, 1, bit32.byteswap(3))
+			buffer.fill(bytes, 5, string.byte("x"))
+			return Zlib.deflate(bytes)
+		end
+		assert.equal({ Code.of(cutTo(8)) }, { "xxx", false, 8 } :: any)
+		assert.equal({ Code.of(cutTo(7)) }, { nil, false, 7 } :: any)
+		assert.equal({ Code.of(Zlib.deflate(buffer.create(4))) }, { nil, false, 4 } :: any)
+		assert.equal({ Code.of(Zlib.deflate(buffer.create(5))) }, { "", false, 5 } :: any)
 		-- Damaged after the code, which LogicBuild takes too.
 		local whole = LogicBlock.compress(string.rep('print "bad"\n', 50), Seq.new())
 		local cut = buffer.create(buffer.len(whole) - 6)
@@ -276,7 +314,10 @@ return {
 			assert.truthy(coroutine.resume(waiting :: thread))
 		end
 		assert.equal(coroutine.status(thread :: thread), "dead")
+		-- Whose code it is counts for what it prints.
+		assert.equal(it.texts.coder, nil)
 		it.send(all)
+		assert.equal(it.texts.coder, 7)
 		assert.equal(
 			it.through[4],
 			snapshot({
@@ -293,13 +334,21 @@ return {
 		assert.equal(it.through[5], snapshot({ wall }))
 		it.place.now = 60
 		it.send(new)
+		-- However long the filter takes, it is asked once.
+		it.place.now = 180
+		assert.equal(it.send(new), nil)
 		coroutine.resume(waiting :: thread)
+		table.remove(it.through)
 		it.send(new)
 		assert.equal(it.through[7], new)
 		-- More plans than the world takes are its to refuse, and none that isn't a table is looked into.
 		local many = snapshot(table.create(21, sign))
 		it.send(many)
 		assert.truthy(rawequal(it.through[8], many))
+		it.send(snapshot(table.create(20, sign)))
+		assert.equal(#it.through[9].plans, 20)
+		assert.equal(it.through[9].plans[1].config, "### sign")
+		table.remove(it.through)
 		it.send(snapshot({ 5 :: any, "x" }))
 		assert.equal(it.through[9], snapshot({ 5 :: any, "x" }))
 	end,
@@ -363,13 +412,22 @@ return {
 		-- It is taken for the text of whoever last wrote code.
 		assert.equal(remote.OnServerInvoke({ UserId = 9 }, "a bad print"), "a ### print for 9")
 		assert.equal(it.place.asked, { "7 PublicChat: a bad print" })
+		assert.truthy(remote.Parent ~= nil)
 		assert.equal(remote.OnServerInvoke({ UserId = 9 }, 5), nil)
+		local longest = string.rep("a", it.Texts.MOST_PRINTED)
+		assert.equal(remote.OnServerInvoke({ UserId = 9 }, longest), longest .. " for 9")
 		assert.equal(remote.OnServerInvoke({ UserId = 9 }, string.rep("a", it.Texts.MOST_PRINTED + 1)), nil)
 		local answers = 0
 		for _ = 1, it.Texts.PRINTS + 5 do
 			answers += if remote.OnServerInvoke({ UserId = 10 }, "text") ~= nil then 1 else 0
 		end
 		assert.equal(answers, it.Texts.PRINTS)
+		-- Four more in a second.
+		it.place.now += 1
+		for _ = 1, 10 do
+			answers += if remote.OnServerInvoke({ UserId = 10 }, "text") ~= nil then 1 else 0
+		end
+		assert.equal(answers, it.Texts.PRINTS + 4)
 
 		local world = host.new()
 		local asked: { string }, later: { () -> () } = {}, {}
@@ -380,7 +438,7 @@ return {
 				return reply
 			end,
 		}
-		local now = 0
+		local now = 100
 		local Printed = world.load("roblox/client/Printed")
 		local printed = Printed.new(function()
 			return now
@@ -395,13 +453,17 @@ return {
 		-- Numbers show at once, unless they could be someone's telephone.
 		assert.equal(printed:get("12.5% 3/4"), "12.5% 3/4")
 		assert.equal(printed:get(""), "")
+		assert.equal(printed:get("123 456"), "123 456")
+		assert.equal(printed:get("1234567"), "")
+		table.remove(later, 1)()
+		assert.equal(printed:get("1234567"), "shown")
 		assert.equal(printed:get("555 123 4567"), "")
 		reply = nil
 		table.remove(later, 1)()
-		assert.equal(asked, { "wave 5", "555 123 4567" })
+		assert.equal(asked, { "wave 5", "1234567", "555 123 4567" })
 		assert.equal(printed:get("555 123 4567"), "")
 		assert.equal(#later, 0)
-		now = Printed.AGAIN
+		now += Printed.AGAIN
 		printed:get("555 123 4567")
 		assert.equal(#later, 1)
 		table.remove(later, 1)()

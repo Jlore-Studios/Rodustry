@@ -25,11 +25,11 @@ local function texts(packets: { buffer }): { string }
 	return out
 end
 
--- A list of a list of a list, so many deep.
-local function deep(depth: number): any
+-- A list of a list of a list, or a record of a record of a record, so many deep.
+local function deep(depth: number, record: boolean?): any
 	local value: any = 1
 	for _ = 1, depth do
-		value = { value }
+		value = if record then { a = value } else { value }
 	end
 	return value
 end
@@ -56,6 +56,7 @@ return {
 				{ 0.5, 1, true, 2.5, "x" },
 				{ type = "tileConfig", build = { x = 1, y = 2 }, value = { points = { { x = -1, y = 0 } } } },
 				deep(Plain.MOST_DEPTH),
+				deep(Plain.MOST_DEPTH, true),
 			} :: { any }
 		do
 			assert.equal(Plain.decode(Plain.encode(value)), value)
@@ -122,6 +123,7 @@ return {
 		buffer.copy(longer, 0, good)
 		assert.equal(Plain.decode(longer), nil)
 		assert.equal(Plain.decode(Plain.encode(deep(Plain.MOST_DEPTH + 1))), nil)
+		assert.equal(Plain.decode(Plain.encode(deep(Plain.MOST_DEPTH + 1, true))), nil)
 		-- Counts far past what is there take no memory.
 		for tag = 4, 6 do
 			local lie = buffer.create(5)
@@ -164,6 +166,11 @@ return {
 			end
 		end
 		assert.equal(texts(got), texts(packets))
+		-- Up to a chunk's length it is one.
+		for over, count in { [-1] = 1, [0] = 1, [1] = 2 } do
+			assert.equal(#Frames.stream({ buffer.create(Frames.CHUNK - 4 + over) }), count)
+		end
+		assert.equal(#Frames.stream({ buffer.create(2 * Frames.CHUNK - 4) }), 2)
 		-- One reader reads one stream after another, and a byte at a time too.
 		got = {}
 		for _, chunk in Frames.stream({ bytes(3, 1), bytes(0, 1), bytes(7, 2) }) do
