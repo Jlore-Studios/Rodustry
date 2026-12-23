@@ -90,11 +90,32 @@ function Action.setPool(self: Action, pool: any)
 	self.pool = pool
 end
 
+-- Not upstream's: runs run(self, ...) with no pool set, so that the action can't be returned to one inside, then sets the
+-- pool again. It's the try and finally in upstream's TemporalAction, ParallelAction and the others.
+function Action.unpooled(self: Action, run: (...any) -> any, ...: any): any
+	local pool = self:getPool()
+	self:setPool(nil)
+	local ok, result = pcall(run, self, ...)
+	self:setPool(pool)
+	if not ok then
+		error(result, 0)
+	end
+	return result
+end
+
 -- The class's name, without "Action" at its end. Of a class upstream doesn't have, it's the one it extends.
 function Action.toString(self: Action): string
 	local class = Class.of(self)
 	local name = if class ~= nil then string.match(class:getName(), "[^.]*$") :: string else "Action"
 	return (string.gsub(name, "Action$", ""))
 end
+
+Class.define(Action, {
+	name = "arc.scene.Action",
+	kind = "abstract",
+	interfaces = { "arc.util.pooling.Pool$Poolable" },
+	make = "0",
+	opaque = true,
+})
 
 return table.freeze(Action) :: any

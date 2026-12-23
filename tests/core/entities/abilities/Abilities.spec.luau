@@ -9,9 +9,9 @@ local assert = require("../../../assert")
 local keep = require("../../../keep")
 local Ability = require("../../../../src/core/entities/abilities/Ability")
 local ArmorPlateAbility = require("../../../../src/core/entities/abilities/ArmorPlateAbility")
-local BulletType = require("../../../../src/core/entities/bullet/BulletType")
 local Color = require("../../../../src/core/arc/graphics/Color")
 local EmptyDataAbility = require("../../../../src/core/entities/abilities/EmptyDataAbility")
+local BulletType = require("../../../../src/core/entities/bullet/BulletType")
 local EnergyFieldAbility = require("../../../../src/core/entities/abilities/EnergyFieldAbility")
 local ForceFieldAbility = require("../../../../src/core/entities/abilities/ForceFieldAbility")
 local Fx = require("../../../../src/core/content/Fx")
@@ -72,15 +72,11 @@ return keep({ Vars }, {
 		assert.equal(copy.data, 7, "the fields are copied")
 		copy.data = 8
 		assert.equal(ability.data, 7, "shallow, under the same class")
-		assert.errors(function()
-			ability:addStats(nil)
-		end, "not yet ported (stats)")
+		-- What it tells a table is UnitStats.spec's.
+		assert.equal(ability:getBundle(), "ability.")
 		assert.errors(function()
 			ability:displayTable(nil)
-		end, "not yet ported (stats)")
-		assert.errors(function()
-			ability:localized()
-		end, "not yet ported (the bundle)")
+		end, "not yet ported (Styles)")
 	end,
 
 	["EmptyDataAbility is an ability with nothing of its own"] = function()
@@ -348,19 +344,15 @@ return keep({ Vars }, {
 		bullet.length = 0
 		bullet.shootEffect = lightning.shootEffect
 		bullet.bullet = BulletType.new(1, 1)
-		local cases: { { any } } = {
-			{ lightning, "Lightning.create" },
-		}
-		for _, case in cases do
-			assert.errors(function()
-				case[1]:update(unit)
-			end, `not yet ported ({case[2]})`)
-		end
-		Time.delta = delta
-		-- the bullets lane's: the ability shoots its bullet
+		-- the bullets lane's: the ability shoots its bullet, or its lightning's, one for each two of its length
 		Groups.clear()
 		bullet:update(unit)
 		assert.equal(Groups.bullet:size(), 1)
+		Groups.clear()
+		lightning.length = 7
+		lightning:update(unit)
+		assert.equal(Groups.bullet:size(), 3)
+		Time.delta = delta
 		Groups.clear()
 		Vars.world = world
 		assert.errors(function()

@@ -5,9 +5,8 @@
 -- told (tests/drawn.luau). A building answers blends
 -- from the case, as Java's subclass does.
 local assert = require("./assert")
+local AssemblerAI = require("../src/core/ai/types/AssemblerAI")
 local Block: any = require("../src/core/world/Block")
-local Building: any = require("../src/core/entities/Building")
-local BuildingComp: any = require("../src/core/entities/comp/BuildingComp")
 local BuildPayload = require("../src/core/world/blocks/payloads/BuildPayload")
 local BuildPlan = require("../src/core/entities/units/BuildPlan")
 local Color = require("../src/core/arc/graphics/Color")
@@ -15,12 +14,14 @@ local ContentType = require("../src/core/ctype/ContentType")
 local Core = require("../src/core/arc/Core")
 local Draw = require("../src/core/arc/graphics/g2d/Draw")
 local drawn = require("./drawn")
+local DrawList: any = require("../src/view/DrawList")
 local Items = require("../src/core/content/Items")
 local LaunchPad = require("../src/core/world/blocks/campaign/LaunchPad")
 local Layer = require("../src/core/graphics/Layer")
 local Num = require("../src/core/java/Num")
 local PosComp = require("../src/core/entities/comp/PosComp")
 local RepairTurret = require("../src/core/world/blocks/units/RepairTurret")
+local Shaders = require("../src/core/graphics/Shaders")
 local Seq = require("../src/core/arc/struct/Seq")
 local Team = require("../src/core/game/Team")
 local Texture = require("../src/core/arc/graphics/Texture")
@@ -28,6 +29,7 @@ local TextureAtlas = require("../src/core/arc/graphics/g2d/TextureAtlas")
 local Tile = require("../src/core/world/Tile")
 local Time = require("../src/core/arc/util/Time")
 local UnitPayload = require("../src/core/world/blocks/payloads/UnitPayload")
+local UnitTypes: any = require("../src/core/content/UnitTypes")
 local Vars = require("../src/core/Vars")
 local Tiles = require("../src/core/world/Tiles")
 local Rect = require("../src/core/arc/math/geom/Rect")
@@ -63,6 +65,7 @@ local function setup(regions: { any }): any
 				or Vars.content:getByName(ContentType.item, owner)
 			if not put[content] then
 				put[content] = true
+				content.generatedIcons = nil
 				content.teamRegion = atlas:find("none")
 				content.overRegion = atlas:find("none")
 			end
@@ -70,6 +73,60 @@ local function setup(regions: { any }): any
 		end
 	end
 	return list
+end
+
+-- The renderer draws all of Layer.blockBuilding with Shaders.blockbuild, which a block only gives its parameters. So
+-- the shader that each draw of a list has, as the Java Recorder's shade() writes it: [index, name, parameters...].
+local function watchShaders(list: any): () -> { any }
+	Shaders.build.color = Color.new()
+	local blockbuild = Shaders.blockbuild
+	blockbuild.region = Core.atlas:find("probe")
+	blockbuild.progress, blockbuild.time, blockbuild.alpha = 0, 0, 1
+	local shaded: { any } = {}
+	local seen = 0
+	local function shade()
+		for i = seen, list.count - 1 do
+			local shader = list:shader(i)
+			if shader ~= nil and shader.name == "unitbuild" then
+				local c = shader.color
+				local row: { any } =
+					{ i, "build", shader.region.name, shader.progress, shader.time, c.r, c.g, c.b, c.a }
+				table.insert(shaded, row)
+			elseif list:layer(i) == Num.f32(Layer.blockBuilding) then
+				local b = blockbuild
+				table.insert(shaded, { i, "blockbuild", b.region.name, b.progress, b.time, b.alpha } :: { any })
+			end
+		end
+		seen = list.count
+	end
+	for _, name in { "draw", "drawVertices" } do
+		list[name] = function(self: any, ...: any)
+			DrawList[name](self, ...)
+			shade()
+		end
+	end
+	return function(): { any }
+		list.draw, list.drawVertices = nil, nil
+		if #shaded > 0 then
+			table.insert(shaded, { -1, "after", "alpha", blockbuild.alpha } :: { any })
+		end
+		return shaded
+	end
+end
+
+local function sameShaders(got: { any }, want: { any }): string?
+	if #got ~= #want then
+		return `{#got} draws under construction's shaders, Java {#want}`
+	end
+	for i, expected in want do
+		for k = 1, #expected do
+			local value = got[i][k]
+			if not (if k > 3 then drawn.near(value, expected[k]) else value == expected[k]) then
+				return `shaded draw {i}, entry {k}: got {value}, Java {expected[k]}`
+			end
+		end
+	end
+	return nil
 end
 
 -- After each call: a sprite and a line, which show the color, layer, scale and stroke that the call left.
@@ -89,7 +146,7 @@ local function building(name: string, x: number, y: number, id: number): any
 	return build
 end
 
--- A payload of a unit type that only draws one region: its size is the unit's elevation, which the payload draws as 0,
+-- A payload of a unit type that only draws one region, turned as the unit is: its size is the unit's elevation, which the payload draws as 0,
 -- and the scale.
 local function blank(): any
 	local unit: any = {
@@ -99,7 +156,7 @@ local function blank(): any
 		rotation = 0,
 		type = {
 			draw = function(_type: any, u: any)
-				Draw.rect("warned", u.x, u.y, u.elevation * 10 + 1, Draw.xscl)
+				Draw.rect("warned", u.x, u.y, u.elevation * 10 + 1, Draw.xscl, u.rotation)
 			end,
 		},
 	}
@@ -122,6 +179,24 @@ local function value(v: any): any
 		return building(v.building[1], v.building[2], v.building[3], v.building[4])
 	elseif v.blank then
 		return blank()
+	elseif v.carried ~= nil then
+		local unit = Vars.content:getByName(ContentType.unit, v.carried[1]):create(Team.sharded)
+		unit.rotation = fromBits(v.carried[2])
+		return UnitPayload.new(unit)
+	elseif v.drones ~= nil then
+		-- An assembler's drones, each at a place and sent to another.
+		local drones = {}
+		for i, at in v.drones do
+			local unit = UnitTypes.assemblyDrone:create(Team.sharded)
+			unit:set(fromBits(at[1]), fromBits(at[2]))
+			unit.rotation = fromBits(at[3])
+			local ai = AssemblerAI.new()
+			unit:setController(ai)
+			ai.targetPos:set(fromBits(at[4]), fromBits(at[5]))
+			ai.targetAngle = fromBits(at[6])
+			drones[i] = unit
+		end
+		return drones
 	elseif v.unit ~= nil then
 		-- All that drawing asks of a unit: its place, its size and that it is a Rotc.
 		local unit = {}
@@ -167,6 +242,9 @@ local function run(file: any, case: any, before: ((case: any) -> ())?)
 		return selected
 	end
 	Vars.control = { input = { config = config } }
+	if case.animated ~= nil then
+		Vars.renderer = { animateShields = case.animated }
+	end
 	Time.time = fromBits(case.time)
 	if before ~= nil then
 		before(case)
@@ -191,6 +269,11 @@ local function run(file: any, case: any, before: ((case: any) -> ())?)
 			elseif name == "rotation" then
 				-- A repair turret's own rotation, which hides Building's.
 				build.rotationField = value(v)
+			elseif name == "units" then
+				build.units:clear()
+				for _, unit in value(v) do
+					build.units:add(unit)
+				end
 			elseif name == "waitingShooters" or name == "modules" or name == "targets" then
 				build[name]:clear()
 				build[name]:add(value(v))
@@ -204,6 +287,7 @@ local function run(file: any, case: any, before: ((case: any) -> ())?)
 		Draw.scl()
 		Draw.z(Layer.block)
 		list:begin()
+		local shaders = watchShaders(list)
 		if call == "placeNear" then
 			kind:drawPlace(case.x, case.y, case.rot, true)
 		elseif call == "place" or call == "placeInvalid" then
@@ -214,7 +298,7 @@ local function run(file: any, case: any, before: ((case: any) -> ())?)
 			build[call](build)
 		end
 		probe()
-		local difference = drawn.difference(list, want)
+		local difference = drawn.difference(list, want) or sameShaders(shaders(), draws[3] or {})
 		if difference ~= nil then
 			error(`{case.block}, rotation {case.rot}, {call}: {difference}`, 0)
 		end
@@ -316,61 +400,19 @@ local function beam(file: any)
 	assert.equal(last.y, fromBits(case["end"].v[2]))
 end
 
--- What Java's Building draws, for these blocks (none has variants or a cached layer), until BuildingComp has it: each
--- stands in only while BuildingComp lists its name as a client's, so porting one takes it off.
-local STANDINS: { [string]: (...any) -> () } = {
-	draw = function(self: any)
-		Draw.rect(self.block.region, self.x, self.y, self:drawrot())
-		self:drawTeamTop()
-	end,
-	drawTeamTop = function(self: any)
-		assert.truthy(not self.block.teamRegion:found(), "no block here has a team region")
-	end,
-	payloadDraw = function(self: any)
-		-- Setting the layer it is on already puts it through a payload's shift.
-		Draw.z(Draw.z())
-		self:draw()
-	end,
-	drawSelect = function(self: any)
-		self.block:drawOverlay(self.x, self.y, self.rotation)
-	end,
-	-- 24 is Vars.iconSmall.
-	drawItemSelection = function(self: any, selection: any)
-		if selection ~= nil then
-			local half = self.block.size * Vars.tilesize / 2
-			local dx, dy, h = self.x - half, self.y + half, 24 / 4
-			local s = h * selection.fullIcon:ratio()
-			Draw.mixcol(Color.darkGray, 1)
-			Draw.rect(selection.fullIcon, dx, dy - 1, s, h)
-			Draw.reset()
-			Draw.rect(selection.fullIcon, dx, dy, s, h)
-		end
-	end,
-}
-
 -- Runs a test in the replay's game, which it leaves as it was.
 local function scoped(test: (...any) -> ()): (...any) -> ()
 	return function(...: any)
 		local args = table.pack(...)
-		local put: { [string]: any } = {}
-		for _, name in BuildingComp.clientOnly do
-			if STANDINS[name] ~= nil then
-				put[name] = Building[name]
-				Building[name] = STANDINS[name]
-			end
-		end
 		-- The lasers from the power nodes in reach, which no case has.
 		local drawPotentialLinks = Block.drawPotentialLinks
 		Block.drawPotentialLinks = function() end
-		local control = Vars.control
+		local control, renderer = Vars.control, Vars.renderer
 		local ok, err = pcall(payloadreplay.launchedFor, function()
 			test(table.unpack(args, 1, args.n))
 		end)
-		Vars.control = control
+		Vars.control, Vars.renderer = control, renderer
 		Block.drawPotentialLinks = drawPotentialLinks
-		for name, method in put do
-			Building[name] = method
-		end
 		if not ok then
 			error(err, 0)
 		end

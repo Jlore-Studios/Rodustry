@@ -71,6 +71,12 @@ function UnitTypes.load()
 	UnitTypes.dummy.controller = function(_u: any): any
 		return (require :: any)("../ai/types/NoAI").new()
 	end
+	-- And the one method it overrides, drawBody.
+	UnitTypes.dummy.drawUnitBody = function(self: any, unit: any)
+		self:applyColor(unit)
+		Drawf.spinSprite(self.region, unit.x, unit.y, f32(unit.rotation - 90))
+		Draw.reset()
+	end
 end
 
 -- The functions upstream's load() writes in place for what a unit draws, by the lambda's class in the dump

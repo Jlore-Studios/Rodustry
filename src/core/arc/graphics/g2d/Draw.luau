@@ -369,8 +369,8 @@ function Draw.proj(a: any, y: number?, w: number?, h: number?): any
 	if a == nil then
 		return Core.batch:getProjection()
 	elseif type(a) == "number" then
-		Draw.flush()
-		Core.batch:getProjection():setOrtho(a, y :: number, w :: number, h :: number)
+		-- Through setProjection, so that a draw list hears of it. Upstream's batch reads its own matrix as it draws.
+		Core.batch:setProjection(Core.batch:getProjection():setOrtho(a, y :: number, w :: number, h :: number))
 	elseif a.mat ~= nil then
 		Core.batch:setProjection(a.mat)
 	else

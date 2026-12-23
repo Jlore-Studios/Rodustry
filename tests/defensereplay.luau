@@ -6,6 +6,7 @@
 
 local assert = require("./assert")
 local entities = require("./entities")
+local latest = require("./latest")
 local fs = require("@lune/fs")
 local json = require("../tools/json")
 local parity: any = require("../tools/content/parity")
@@ -360,7 +361,7 @@ local bullets = group({})
 -- The port's content, made again if need be: another spec may have taken its own away again, or made it without its init,
 -- until when this health is -1.
 local function content()
-	if Vars.content == nil or Blocks.forceProjector == nil or Blocks.forceProjector.health < 0 then
+	if not latest(Vars.content) or Blocks.forceProjector.health < 0 then
 		parity.build()
 	end
 end

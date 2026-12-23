@@ -168,7 +168,7 @@ function UnitPayload.drawShadow(self: UnitPayload, alpha: number)
 		return
 	end
 
-	self.unit.type:drawSoftShadow(self.unit, alpha)
+	self.unit.type:drawUnitSoftShadow(self.unit, alpha)
 end
 
 function UnitPayload.draw(self: UnitPayload)

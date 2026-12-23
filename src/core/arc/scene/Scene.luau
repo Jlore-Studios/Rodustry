@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/scene/Scene.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: table(...) waits for Table, and what asks for a TextField or a Dialog answers for a scene without any.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: what asks for a TextField or a Dialog answers for a scene without any.
 
 -- The root of a scene graph: it passes input to its elements, keeps the keyboard, scroll and touch focus, and acts and
 -- draws them. Upstream's comments call it the stage.
@@ -53,10 +53,6 @@ local Scene: any = setmetatable({}, InputProcessor :: any)
 Scene.__index = Scene
 
 export type Scene = any
-
-local function notPorted(what: string): never
-	error(`Scene: not yet ported ({what})`, 3)
-end
 
 local function obtainEvent(kind: any): any
 	local event = Pools.obtain(InputEvent, InputEvent.new)
@@ -277,8 +273,19 @@ function Scene.findBoolf(self: Scene, pred: (any) -> boolean): any
 end
 
 -- table(), table(cons) and table(style, cons): adds and returns a table. This table will fill the whole scene.
-function Scene.table(_self: Scene, _a: any, _cons: ((any) -> ())?): any
-	return notPorted("table, which needs Table")
+function Scene.table(self: Scene, a: any, cons: ((any) -> ())?): any
+	local style: any = a
+	if cons == nil then
+		style, cons = nil, a
+	end
+	-- Required here, since Table's module needs the scene's to be there first.
+	local filling = (require :: any)("./ui/layout/Table").new(style)
+	filling:setFillParent(true)
+	self:add(filling)
+	if cons ~= nil then
+		cons(filling)
+	end
+	return filling
 end
 
 function Scene.fireEnterAndExit(self: Scene, overLast: any, screenX: number, screenY: number, pointer: number): any

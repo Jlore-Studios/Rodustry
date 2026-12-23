@@ -5,6 +5,7 @@
 -- What a turret's own drawer draws is the view lane's DrawerDraws.spec.
 
 local assert = require("../../../../assert")
+local keep = require("../../../../keep")
 local blockdraws = require("../../../../blockdraws")
 local drawn = require("../../../../drawn")
 local fs = require("@lune/fs")
@@ -349,4 +350,4 @@ tests["a build tower draws what its unit builds, while it has power"] = scoped(f
 	end)
 end)
 
-return tests
+return keep({ Vars }, tests)

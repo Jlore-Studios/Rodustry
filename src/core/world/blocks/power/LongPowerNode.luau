@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/LongPowerNode.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: translated to Luau.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- A power node with a far longer reach, drawn with its own beam and a glow that breathes
 -- while it holds a link; it draws no range ring.
@@ -38,9 +38,8 @@ end
 function LongPowerNode.load(self: LongPowerNode)
 	PowerNode.load(self)
 
-	local atlas = Core.atlas
-	self.laser = atlas:find(self.name .. "-beam", atlas:find("power-beam"))
-	self.laserEnd = atlas:find(self.name .. "-beam-end", atlas:find("power-beam-end"))
+	self.laser = Core.atlas:find(self.name .. "-beam", Core.atlas:find("power-beam"))
+	self.laserEnd = Core.atlas:find(self.name .. "-beam-end", Core.atlas:find("power-beam-end"))
 end
 
 -- Upstream's inner class LongPowerNodeBuild. Its field warmup shares its name with the method
