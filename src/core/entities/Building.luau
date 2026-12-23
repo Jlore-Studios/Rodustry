@@ -305,6 +305,7 @@ Building.playDestroySound = BuildingComp.playDestroySound
 Building.getDisplayName = BuildingComp.getDisplayName
 Building.getDisplayIcon = BuildingComp.getDisplayIcon
 Building.flowItems = BuildingComp.flowItems
+Building.displayBars = BuildingComp.displayBars
 Building.buildConfiguration = BuildingComp.buildConfiguration
 Building.onConfigureBuildTapped = BuildingComp.onConfigureBuildTapped
 Building.onConfigureTapped = BuildingComp.onConfigureTapped

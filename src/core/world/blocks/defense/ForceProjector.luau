@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/ForceProjector.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the shield bar's contents and the coolant booster's table.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the coolant booster's table.
 
 -- Projects a hexagonal shield that absorbs enemy bullets and explosions until its health runs
 -- out; coolant speeds its regrowth, and an item booster widens it and deepens its health.
@@ -11,9 +11,10 @@
 --     Block.consumeCoolant(self, ...) for that. The constructor's own coolant consumer is made
 --     with consume(...):boost():updateBool(false).
 --   - The protected statics paramBlock, paramEntity and shieldConsumer are module fields.
--- Partial (port/status.json), each missing path erroring "not yet ported": UI: the contents
--- of the shield bar, which setBars stores under its name, and setStats' table of the coolants that boost it.
+-- Partial (port/status.json), each missing path erroring "not yet ported": UI:
+-- setStats' table of the coolants that boost it (StatValues.withTooltip).
 local Blending = require("../../../arc/graphics/Blending")
+local Bar = require("../../../ui/Bar")
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")
@@ -149,8 +150,11 @@ end
 
 function ForceProjector.setBars(self: ForceProjector)
 	Block.setBars(self)
-	self:addBar("shield", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("shield", function(entity: any): any
+		return Bar.new("stat.shieldhealth", Pal.accent, function(): number
+			local health = f32(self.shieldHealth + f32(self.phaseShieldBoost * entity.phaseHeat))
+			return if entity.broken then 0 else f32(1 - f32(entity.buildup / health))
+		end):blink(Color.white)
 	end)
 end
 
