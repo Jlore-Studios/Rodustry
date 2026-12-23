@@ -24,6 +24,7 @@ local Intents = require("./Intents")
 local Mathf = require("../core/arc/math/Mathf")
 local Packets = require("../core/net/Packets")
 local Remote = require("../core/gen/Remote")
+local Rounds = require("./Rounds")
 local Rules = require("../core/game/Rules")
 local Seq = require("../core/arc/struct/Seq")
 local Team = require("../core/game/Team")
@@ -35,8 +36,7 @@ local Writes = require("../core/arc/util/io/Writes")
 local World = {}
 World.__index = World
 
--- The longest side of a map in upstream's editor: MapResizeDialog.maxSize.
-local MAX_SIZE = 800
+local MAX_SIZE = Rounds.MAX_SIZE
 
 -- A block to put on the map. x and y are its origin tile, from 0; rotation is 0 to 3, from the right, counterclockwise.
 export type Placed = { block: string, x: number, y: number, rotation: number?, team: string? }
@@ -54,9 +54,16 @@ export type MapOptions = {
 }
 
 export type Options = {
-	map: MapOptions,
-	-- a preset: upstream's Gamemode ("survival", "sandbox", "attack", "pvp"), "survival" if nil
+	-- nil for "hexPvp" and "towerDefense", which bring their own
+	map: MapOptions?,
+	-- a preset: upstream's Gamemode ("survival", "sandbox", "attack", "pvp"), "survival" if nil, or one of Rodustry's own,
+	-- "hexPvp" and "towerDefense", which play in rounds
 	mode: string?,
+	-- for Rodustry's own modes: changes to the mode's numbers (HexConfig, TowerConfig), the maps that "towerDefense"
+	-- plays in turn (TowerMaps' if nil), and what the first round is, as startRound takes it
+	config: { [string]: any }?,
+	maps: { any }?,
+	round: (number | string)?,
 	-- fields of upstream's Rules, set after the preset: numbers, booleans and strings, defaultTeam and waveTeam by
 	-- name, and loadout by item name
 	rules: { [string]: any }?,
@@ -73,6 +80,7 @@ export type Event =
 	| { type: "left", tick: number, player: string, reason: string }
 	| { type: "chat", tick: number, player: string, text: string }
 	| { type: "roundOver", tick: number, wave: number, winner: string, placements: { { string } } }
+	| Rounds.Event
 
 export type Status = {
 	-- updates since the start
@@ -88,7 +96,12 @@ export type Status = {
 	buildings: number,
 	-- the teams with a core, by id
 	teams: { string },
+	-- how the round stands, in a mode that plays in rounds
+	round: Rounds.Status?,
 }
+
+export type Hex = Rounds.Hex
+export type RoundStatus = Rounds.Status
 
 export type JoinOptions = {
 	-- who it is, by a name of the host's that never changes, such as a user id
@@ -133,6 +146,8 @@ type Game = {
 	-- those that lost their last one, each with the tick
 	out: { { team: any, tick: number } },
 	over: boolean,
+	-- the mode, if it is one of Rodustry's own
+	round: Rounds.Round?,
 	drop: () -> (),
 }
 
@@ -185,7 +200,16 @@ local function known(what: string, options: any, keys: { [string]: boolean })
 	end
 end
 
-local OPTIONS = { map = true, mode = true, rules = true, planets = true, seed = true }
+local OPTIONS = {
+	map = true,
+	mode = true,
+	rules = true,
+	planets = true,
+	seed = true,
+	config = true,
+	maps = true,
+	round = true,
+}
 local MAP = { width = true, height = true, floor = true, ground = true, blocks = true }
 local PLACED = { block = true, x = true, y = true, rotation = true, team = true }
 local GROUND = { x = true, y = true, x2 = true, y2 = true, floor = true, overlay = true }
@@ -411,6 +435,13 @@ local function listen(world: Game)
 	Events.on(EventType.WaveEvent, function()
 		push(world, { type = "wave", tick = Vars.state.updateId, wave = Vars.state.wave })
 	end)
+	if world.round ~= nil then
+		-- The mode says when a round is over.
+		Rounds.listen(world.round, function(event: any)
+			push(world, event)
+		end)
+		return
+	end
 	Events.on(EventType.GameOverEvent, function(e: any)
 		if world.over then
 			return
@@ -427,10 +458,30 @@ local function listen(world: Game)
 	end)
 end
 
-local function start(world: Game, options: Options)
-	local host = world.host
-	host:reset(whole("the seed", options.seed or 1, 0, 4294967295))
+-- A game of one of Rodustry's own modes, which makes its maps and rules.
+local function startRounds(world: Game, options: Options)
+	for _, name in { "map", "planets" } do
+		if (options :: any)[name] ~= nil then
+			fail(`"{options.mode}" has no {name} option: see config`)
+		end
+	end
+	local round = Rounds.new(options, function(rules: any)
+		setRules(rules, options.rules or {})
+	end)
+	world.round = round
+	world.drop = Events.collect(function()
+		listen(world)
+	end)
+	Rounds.start(round, options.round)
+end
 
+-- A game on a map of the options'.
+local function startMap(world: Game, options: Options)
+	for _, name in { "config", "maps", "round" } do
+		if (options :: any)[name] ~= nil then
+			fail(`{name} is for "hexPvp" and "towerDefense"`)
+		end
+	end
 	local rules = Rules.new()
 	local mode = options.mode or "survival"
 	local preset = (Gamemode :: any)[mode]
@@ -446,7 +497,7 @@ local function start(world: Game, options: Options)
 	end
 	Vars.state.rules = rules
 
-	local map = options.map
+	local map: MapOptions = options.map :: any
 	known("map", map, MAP)
 	local width, height = whole("width", map.width, 1, MAX_SIZE), whole("height", map.height, 1, MAX_SIZE)
 	Vars.world:loadGenerator(width, height, function(tiles: any)
@@ -462,8 +513,17 @@ local function start(world: Game, options: Options)
 	world.drop = Events.collect(function()
 		listen(world)
 	end)
-	host.logic:play()
+	world.host.logic:play()
 	world.seen = teamsWithCores()
+end
+
+local function start(world: Game, options: Options)
+	world.host:reset(whole("the seed", options.seed or 1, 0, 4294967295))
+	if Rounds.isPreset(options.mode) then
+		startRounds(world, options)
+	else
+		startMap(world, options)
+	end
 
 	local server = Vars.netServer
 	-- How many may play, and what is told of them, is the host's to say.
@@ -524,7 +584,9 @@ function World.step(self: World, ticks: number?)
 	local running = open(self)
 	for _ = 1, whole("the number of ticks", ticks or 1, 0, 2147483647) do
 		running.host:frame()
-		watchTeams(running)
+		if running.round == nil then
+			watchTeams(running)
+		end
 	end
 end
 
@@ -546,6 +608,9 @@ function World.join(self: World, options: JoinOptions): (boolean, string?)
 		fail(`a player's color is "rrggbb", not {color}`)
 	end
 	local team = if options.team == nil then nil else teamOf(options.team)
+	if team ~= nil and running.round ~= nil then
+		fail(`"{running.round.name}" gives out the teams`)
+	end
 
 	if options.admin then
 		Vars.netServer.admins:adminPlayer(id, id)
@@ -593,7 +658,7 @@ function World.players(self: World): { Player }
 	local out: { Player } = {}
 	for _, con in open(self).host.connections:getConnections() do
 		local player = con.player
-		if player ~= nil and con.hasConnected then
+		if player ~= nil and con.hasConnected and player:isAdded() then
 			table.insert(
 				out,
 				table.freeze({
@@ -613,15 +678,16 @@ end
 
 -- Does what a player asks, now (docs/API.md lists the intents). Returns whether the server took it, and if not, why.
 function World.apply(self: World, player: string, intent: Intent): (boolean, string?)
-	local con = open(self).host.connections:find(player)
+	local running = open(self)
+	local con = running.host.connections:find(player)
 	if con == nil then
 		return false, "no such player"
 	end
-	return Intents.apply(con, intent)
+	return Intents.apply(con, intent, running.round)
 end
 
 function World.status(self: World): Status
-	open(self)
+	local running = open(self)
 	local state = Vars.state
 	local teams: { string } = {}
 	for i, team in teamsWithCores() do
@@ -637,7 +703,42 @@ function World.status(self: World): Status
 		units = Groups.unit:size(),
 		buildings = Groups.build:size(),
 		teams = table.freeze(teams),
+		round = if running.round == nil then nil else Rounds.status(running.round),
 	})
+end
+
+-- Starts the next round, in a mode that plays in them, with everyone who is here. `which` is the round's seed in "hexPvp",
+-- drawn from the world's if nil, and the map's name in "towerDefense", the next one if nil. Whoever has a client is sent
+-- the new world, and is back once it has loaded.
+function World.startRound(self: World, which: (number | string)?)
+	local running = open(self)
+	local round = running.round
+	if round == nil then
+		fail("this world's mode has no rounds")
+	end
+	assert(round ~= nil, "a round")
+	-- Those who are still loading the world that ends here. WorldReloader passes over them.
+	local loading: { any } = {}
+	for _, con in running.host.connections:getConnections() do
+		if con.player ~= nil and not con.player:isAdded() then
+			table.insert(loading, con.player)
+		end
+	end
+	Rounds.start(round, which)
+	for _, player in loading do
+		Vars.netServer:sendWorldAndAssets(player)
+	end
+	for _, con in running.host.connections:getConnections() do
+		if con.sent == nil and con.player ~= nil then
+			Remote.handleServer({ call = "connectConfirm" }, con)
+		end
+	end
+end
+
+-- The hexes of a "hexPvp" world, and who holds each: hex 0 of the events is the first. Other worlds have none.
+function World.hexes(self: World): { Hex }
+	local round = open(self).round
+	return if round == nil then table.freeze({}) else Rounds.hexes(round)
 end
 
 -- What has happened since the last call, in order.
@@ -651,7 +752,7 @@ end
 -- A hash of the game's whole state: the ground, every building and entity as a save writes them, the wave, the rules'
 -- timers and the random state. Two worlds with the same one are the same game, and stay so if they are stepped alike.
 function World.hash(self: World): string
-	open(self)
+	local running = open(self)
 	local state = Vars.state
 	local bytes = ByteArrayOutputStream.new(4096)
 	local out = Writes.new(DataOutputStream.new(bytes))
@@ -730,6 +831,9 @@ function World.hash(self: World): string
 			end
 		end
 	end
+	if running.round ~= nil then
+		Rounds.write(running.round, out)
+	end
 	return string.format("%08x-%x", CRC32.of(bytes:toByteArray()), bytes:size())
 end
 
@@ -745,6 +849,9 @@ function World.close(self: World)
 	end
 	games[self] = nil
 	running.drop()
+	if running.round ~= nil then
+		Rounds.stop(running.round)
+	end
 	if Host.current() == running.host then
 		Vars.net:closeServer()
 		running.host:leave()

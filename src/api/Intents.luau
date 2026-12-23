@@ -21,6 +21,7 @@ local Num = require("../core/java/Num")
 local Point2 = require("../core/arc/math/geom/Point2")
 local Queue = require("../core/arc/struct/Queue")
 local Remote = require("../core/gen/Remote")
+local Rounds = require("./Rounds")
 local Time = require("../core/arc/util/Time")
 local Vars: any = require("../core/Vars")
 local Vec2 = require("../core/arc/math/geom/Vec2")
@@ -314,7 +315,8 @@ local KINDS: { [string]: Kind } = {
 	},
 	connectConfirm = {
 		fill = function(_fields: any, _player: any, con: any)
-			if con.hasConnected then
+			-- Once for each world they are sent: a new round's too.
+			if con.player:isAdded() then
 				refuse("the player is in the game already")
 			end
 		end,
@@ -409,15 +411,41 @@ local function packetOf(intent: any, con: any): (any, Kind)
 	return packet, spec.kind
 end
 
+local VOTE, CAST = { type = true, tile = true }, { type = true, yes = true }
+
+-- The two intents that are no call of upstream's: Tower Defense's votes to let anyone take a building down.
+local function vote(con: any, intent: any, round: any)
+	if round == nil or round.mode.guard == nil then
+		refuse("this world has no votes")
+	end
+	local problem: string?
+	if intent.type == "breakVote" then
+		local at = tile("tile", table_(intent.type, intent, VOTE).tile)
+		problem = Rounds.callVote(round, con.uuid, at.x, at.y)
+	else
+		problem = Rounds.castVote(round, con.uuid, boolean("yes", table_(intent.type, intent, CAST).yes))
+	end
+	if problem ~= nil then
+		refuse(problem)
+	end
+end
+
 -- Does what a player asks, now. Returns whether the server took it, and if not, why.
-function Intents.apply(con: any, intent: any): (boolean, string?)
+function Intents.apply(con: any, intent: any, round: any?): (boolean, string?)
 	if con.kicked then
 		return false, `kicked: {con.refusal}`
 	end
 	local ok, thrown: any = pcall(function()
 		-- Net.handleServerReceived drops it.
-		if not con.hasConnected and (type(intent) ~= "table" or intent.type ~= "connectConfirm") then
+		if
+			(not con.hasConnected or not con.player:isAdded())
+			and (type(intent) ~= "table" or intent.type ~= "connectConfirm")
+		then
 			refuse("the player's client is still loading the world")
+		end
+		if type(intent) == "table" and (intent.type == "breakVote" or intent.type == "castBreakVote") then
+			vote(con, intent, round)
+			return
 		end
 		local packet, kind = packetOf(intent, con)
 		-- What the server sends on as it came doesn't count.

@@ -18,6 +18,8 @@ export type JoinOptions = World.JoinOptions
 export type Player = World.Player
 export type Intent = World.Intent
 export type Sent = World.Sent
+export type Hex = World.Hex
+export type RoundStatus = World.RoundStatus
 
 -- What a server's packet is, for the client's Net.handleClientReceived; nil if it is none.
 local function readPacket(data: buffer): any
