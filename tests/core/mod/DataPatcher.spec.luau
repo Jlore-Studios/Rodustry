@@ -26,6 +26,10 @@ local function refOf(content: any): string
 end
 
 local function find(ref: string): any
+	local id = string.match(ref, "^bullet#(%d+)$")
+	if id ~= nil then
+		return Vars.content:getByID(ContentType.bullet, tonumber(id) :: number)
+	end
 	local at = string.split(ref, "/")
 	return Vars.content:getByName(ContentType[at[1]], at[2])
 end
@@ -60,6 +64,19 @@ local function plainAll(warnings: any): { string }
 	local out = {}
 	for _, text in warnings do
 		table.insert(out, plain(text))
+	end
+	return out
+end
+
+-- The logic variables named for the content.
+local function varsOf(all: any): { string }
+	local out = {}
+	for _, content in all do
+		for _, name in { "@" .. content.name, "@status-" .. content.name } do
+			if Vars.logicVars:get(name) ~= nil then
+				table.insert(out, name)
+			end
+		end
 	end
 	return out
 end
@@ -169,6 +186,8 @@ local function run(case: any, decoded: any, problems: { string })
 
 	local patcher = DataPatcher.new()
 	local ok, thrown = pcall(patcher.apply, patcher, patchList, contentList)
+	local made = patcher:getAddedContent():copy()
+	same((DataPatcher.parser :: any).listeners.size, 0, "the parser's listeners")
 	if ok then
 		for i, input in case.assets do
 			local asset = assets[i]
@@ -201,7 +220,18 @@ local function run(case: any, decoded: any, problems: { string })
 		same(added, case.added, "the content added")
 		same(grown, case.sizes, "how much content there is")
 		same(names, case.attributes, "the attributes added")
+		same(varsOf(made), case.vars, "the logic variables")
+		local errored = {}
+		for _, content in DataPatcher.dpMod.erroredContent do
+			table.insert(errored, refOf(content))
+		end
+		table.sort(errored)
+		same(errored, case.errored, "the content that failed")
 		for _, ref in case.watch do
+			watched[ref] = watched[ref] or find(ref)
+		end
+		-- The bullets a patch made.
+		for ref in case.changed do
 			watched[ref] = watched[ref] or find(ref)
 		end
 		check(case.changed, decoded.changed, "applied")
@@ -209,6 +239,7 @@ local function run(case: any, decoded: any, problems: { string })
 		table.insert(problems, `apply: {tostring(thrown)}`)
 	end
 	patcher:unapply()
+	same(varsOf(made), case.varsAfter, "the logic variables left")
 	for ref in watched do
 		if before[ref] == nil then
 			watched[ref] = nil

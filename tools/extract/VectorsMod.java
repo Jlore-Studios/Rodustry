@@ -41,7 +41,9 @@
 //   and whether it failed (a failed assignment's text is its first line: the rest is the stack trace), "log": the
 //   warnings logged, "left": the names of the patches still in the list, "added": what the patcher says it added,
 //   "sizes": how many more of each type of content there are, "attributes": the attributes added,
-//   "changed": the fields of each watched content that differ from before, "after": those that still do when unapplied.
+//   "vars": the logic variables of the added content, "varsAfter": those left when unapplied, "errored": the content that
+//   failed once it was made,
+//   "changed": the fields of each watched content that differ from before (of a new bullet, from a new one's), "after": those that still do when unapplied.
 //
 // mod-manager.json is a DataManager through a run of steps, for tests/core/mod/DataManager.spec.luau: after each, every
 // asset's path in order, the external ones, the missing ones, copper's hardness, and whether copper is patched.
@@ -624,7 +626,7 @@ public class VectorsMod{
         {"closed", "block/duo", "patch", "block.duo.size: 3\nblock.duo.name: other\nblock.duo.id: 4\nblock.duo.minfo: null\nblock.duo.minfo.mod: null\nunit.dagger.weapons.0.nonsense: 1"},
         {"nulls", "block/duo item/copper block/grass", "patch", "block.duo.researchCost: null\nblock.duo.description: null\nblock.duo.shoot: null\nblock.duo.requirements: null\nblock.duo.requirements.0: {item: null}\nblock.grass.itemDrop: null"},
         {"weapons", "unit/dagger unit/flare", "patch", "unit.dagger.weapons.+: {name: 'extra', x: 3, reload: 9, bullet: {damage: 4}}\nunit.dagger.weapons.0.reload: 99\nunit.dagger.weapons.0.bullet: {speed: 8, damage: 1}\nunit.flare.weapons.+: [{name: 'one'}, {name: 'two', mirror: false}]"},
-        {"indices", "unit/dagger block/duo", "patch", "unit.dagger.weapons.7.reload: 1\nunit.dagger.weapons.x.reload: 1\nunit.dagger.weapons.7: {reload: 1}\nunit.dagger.weapons.x: {reload: 1}\nblock.duo.requirements.4: lead/3\nblock.duo.requirements.q: lead/3\nblock.duo.requirements.q.amount: 3\nblock.duo.requirements.-1.amount: 3\nunit.dagger.weapons.-1: null"},
+        {"indices", "unit/dagger block/duo", "patch", "unit.dagger.weapons.7.reload: 1\nunit.dagger.weapons.2.reload: 1\nunit.dagger.weapons.2: {reload: 1}\nblock.duo.requirements.1.amount: 1\nblock.duo.requirements.1: lead/3\nunit.dagger.weapons.x.reload: 1\nunit.dagger.weapons.7: {reload: 1}\nunit.dagger.weapons.x: {reload: 1}\nblock.duo.requirements.4: lead/3\nblock.duo.requirements.q: lead/3\nblock.duo.requirements.q.amount: 3\nblock.duo.requirements.-1.amount: 3\nunit.dagger.weapons.-1: null"},
         {"arrays", "block/duo block/router block/scatter", "patch", "block.duo.requirements.+: lead/5\nblock.router.requirements.+: [lead/6, titanium/7]\nblock.scatter.requirements.0: titanium/2\nblock.scatter.requirements.1.amount: 44"},
         {"array objects", "block/duo block/router", "patch", "block.duo.requirements: {0: lead/3}\nblock.router.requirements: {0: {amount: 9}, '+': titanium/2}\nblock.router.requirements: {nothing: titanium/2}"},
         {"replaced", "block/duo unit/dagger", "patch", "block.duo.requirements: [titanium/1]\nunit.dagger.weapons: []\nunit.dagger.targetFlags: [generator]"},
@@ -645,11 +647,13 @@ public class VectorsMod{
         {"crafter", "block/graphite-press block/kiln", "patch", "block.graphite-press: {craftTime: 5, outputItem: 'copper/3', outputItems: ['lead/1', 'copper/2']}\nblock.kiln.outputItem: {amount: 7}"},
         {"status", "status/burning status/wet", "patch", "status.burning: {damage: 3, speedMultiplier: 0.5, color: '00ff00'}\nstatus.wet.healthMultiplier: 2"},
         {"liquid", "liquid/water", "patch", "liquid.water: {temperature: 0.9, viscosity: 0.1, color: 'aabbcc'}"},
-        {"no planet", "item/copper", "patch", "{requiredPlanets: ['nothing'], 'item.copper.hardness': 3}", "patch", "{requiredPlanets: 'erekir', 'item.copper.hardness': 4}", "patch", "{requiredPlanets: ['serpulo', 'erekir'], 'item.copper.hardness': 5}"},
+        {"no planet", "item/copper", "patch", "{name: 'kept', 'item.copper.cost': 9}", "patch", "{requiredPlanets: ['nothing'], 'item.copper.hardness': 3}", "patch", "{requiredPlanets: 'erekir', 'item.copper.hardness': 4}", "patch", "{requiredPlanets: ['serpulo', 'erekir'], 'item.copper.hardness': 5}"},
         {"an item", "item/dp-tin item/copper", "item", "tin", "{name: 'Tin', hardness: 3, color: 'aabbcc', cost: 1.5}", "patch", "item.dp-tin.hardness: 8\nitem.copper.hardness: 2"},
         {"a block", "block/dp-tin-wall item/dp-tin block/duo", "block", "tin-wall", "{type: 'Wall', health: 300, requirements: ['tin/6', 'lead/2'], size: 2}", "item", "tin", "{hardness: 3}", "patch", "block.dp-tin-wall.health: 5\nblock.duo.requirements.+: dp-tin/3\nblock.duo.requirements.+: tin/3"},
         {"content", "liquid/dp-goo status/dp-gooey block/dp-goo-maker", "liquid", "goo", "{viscosity: 0.8, effect: 'gooey'}", "status", "gooey", "{speedMultiplier: 0.3}", "block", "goo-maker", "{type: 'GenericCrafter', craftTime: 30, consumes: {items: ['copper/1'], power: 0.5}, outputLiquid: 'goo/0.2', requirements: ['copper/10']}"},
         {"bad content", "", "item", "worse", "{color: {", "block", "typeless", "{health: 3}", "block", "untrue", "{type: 'Nonsense'}", "unit", "gone", "{type: 'nonsense'}", "sector", "place", "{}", "item", "odd", "{nonsense: 3}", "item", "fine", "{hardness: 1}"},
+        {"content that fails once it is made", "item/dp-half block/dp-half-wall", "item", "half", "{hardness: [1, 2]}", "block", "half-wall", "{type: 'Wall', size: {a: 1}, requirements: ['copper/3']}", "status", "whole", "{damage: 1}", "patch", "item.dp-half.hardness: 3"},
+        {"power taken", "block/silicon-smelter block/duo", "patch", "block.silicon-smelter.consumes: {remove: 'power'}\nblock.duo.consumes: {power: 2}"},
         {"content twice", "item/dp-tin", "item", "tin", "{hardness: 1}", "item", "tin", "{hardness: 2}"},
         {"content that needs bad content", "block/dp-user", "block", "user", "{type: 'Wall', requirements: ['bad/3', 'copper/1']}", "item", "bad", "{color: [}"},
     };
@@ -675,6 +679,16 @@ public class VectorsMod{
             Arrays.sort(entries);
             return "{" + String.join(", ", entries) + "}";
         }));
+    }
+
+    /** The logic variables named for the content. */
+    static List<String> vars(Seq<Content> all){
+        List<String> found = new ArrayList<>();
+        for(Content c : all){
+            if(!(c instanceof MappableContent m)) continue;
+            for(String name : new String[]{"@" + m.name, "@status-" + m.name}) if(Vars.logicVars.get(name) != null) found.add(quote(name));
+        }
+        return found;
     }
 
     static String changes(LinkedHashMap<Content, TreeMap<String, String>> before) throws Exception{
@@ -739,10 +753,16 @@ public class VectorsMod{
                 Content made = at.length < 2 ? null : Vars.content.getByName(ContentType.valueOf(at[0]), at[1]);
                 if(made != null && !before.containsKey(made)) watched.put(made, fresh(made));
             }
+            Seq<Content> bullets = Vars.content.getBy(ContentType.bullet);
+            for(int i = sizes[ContentType.bullet.ordinal()]; i < bullets.size; i++) watched.put(bullets.get(i), fresh(bullets.get(i)));
             String changed = changes(watched);
+            Seq<Content> made = patcher.getAddedContent().copy();
+            List<String> vars = vars(made), errored = new ArrayList<>();
+            for(Content c : DataPatcher.dpMod.erroredContent) errored.add(quote(ContentDump.ref(c)));
+            Collections.sort(errored);
             patcher.unapply();
             cases.add("{\"name\": " + quote(one[0]) + ", \"watch\": " + list(watch) + ",\n  \"assets\": [" + String.join(",\n    ", assets) + "],\n  \"log\": " + list(log) + ",\n  \"left\": " + list(left)
-                + ", \"added\": " + list(added) + ", \"sizes\": {" + String.join(", ", grown) + "}, \"attributes\": " + list(names) + ",\n  \"changed\": " + changed + ",\n  \"after\": " + changes(before) + "}");
+                + ", \"added\": " + list(added) + ", \"sizes\": {" + String.join(", ", grown) + "}, \"attributes\": " + list(names) + ", \"vars\": " + list(vars) + ", \"varsAfter\": " + list(vars(made)) + ", \"errored\": " + list(errored) + ",\n  \"changed\": " + changed + ",\n  \"after\": " + changes(before) + "}");
         }
         Log.logger = logger;
         Log.useColors = colors;
