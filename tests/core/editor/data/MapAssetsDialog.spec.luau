@@ -49,6 +49,7 @@ local Strings = require("../../../../src/core/arc/util/Strings")
 local TextButton = require("../../../../src/core/arc/scene/ui/TextButton")
 local TextField = require("../../../../src/core/arc/scene/ui/TextField")
 local Throwable = require("../../../../src/core/java/Throwable")
+local Time = require("../../../../src/core/arc/util/Time")
 local Tooltip = require("../../../../src/core/arc/scene/ui/Tooltip")
 local Vars = require("../../../../src/core/Vars") :: any
 local ZipOutputStream = require("../../../../src/core/java/ZipOutputStream")
@@ -520,6 +521,9 @@ local function sound(name: string, class: any, valid: boolean, lazy: boolean)
 	Core.assets:addAsset("dp-" .. name, if class == Beep then Sound else Music, source)
 end
 
+-- 1980-01-01 in Java's milliseconds: the recorder writes every zip's times as that.
+local ZIP_TIME = 315532800000
+
 -- Plays a case in a headless game with the base content, in files of its own, then puts back what that set.
 local function case(name: string, build: () -> any, before: (() -> ())?): () -> ()
 	return function()
@@ -533,6 +537,8 @@ local function case(name: string, build: () -> any, before: (() -> ())?): () -> 
 		end
 		FileSystem.current = FileSystem.memory()
 		local restore = patches.launch()
+		local millis = Time.millis()
+		Time.setMillis(ZIP_TIME)
 		local ok, thrown = xpcall(function()
 			Vars.content:init()
 			for file, hex in vectors.files do
@@ -597,6 +603,7 @@ local function case(name: string, build: () -> any, before: (() -> ())?): () -> 
 		end)
 		Vars.state.data:unload()
 		restore()
+		Time.setMillis(millis)
 		FileSystem.current, Core.files, Core.assets = system, files, assets
 		OS.isAndroid = false
 		FileChooserDialog.homeDirectory, FileChooserDialog.lastDirectory = nil, nil
@@ -664,14 +671,17 @@ return {
 		local file = Fi.new("open.zip")
 		local system = FileSystem.current
 		FileSystem.current = FileSystem.memory()
+		local millis = Time.millis()
+		Time.setMillis(ZIP_TIME)
 		local zos = ZipOutputStream.new(file:write(false))
 		for _, name in { "a.txt", "b/c.txt" } do
-			zos:putNextEntry(name)
+			zos:putNextEntry(ZipOutputStream.ZipEntry.new(name))
 			zos:write(buffer.fromstring("a note"))
 		end
 		zos:close()
 		local hex = bufferToHex(file:readBytes())
 		FileSystem.current = system
+		Time.setMillis(millis)
 		assert.equal(hex, load().files["open.zip"])
 	end,
 

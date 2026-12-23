@@ -202,7 +202,7 @@ local function exportZip(file: any)
 				continue
 			end
 
-			zos:putNextEntry(image.path .. ".png")
+			zos:putNextEntry(ZipOutputStream.ZipEntry.new(image.path .. ".png"))
 			zos:write(cacheFile:readBytes())
 			zos:closeEntry()
 		end

@@ -276,7 +276,7 @@ local function exportZip(file: any)
 		for _, asset in Vars.state.data:getAllAssets() do
 			local path = asset:getFullPath()
 			if asset:isAlwaysEmbedded() then
-				zos:putNextEntry(path)
+				zos:putNextEntry(ZipOutputStream.ZipEntry.new(path))
 				zos:write(asset:getData())
 				zos:closeEntry()
 			else
@@ -285,7 +285,7 @@ local function exportZip(file: any)
 					continue
 				end
 
-				zos:putNextEntry(path)
+				zos:putNextEntry(ZipOutputStream.ZipEntry.new(path))
 				zos:write(cacheFile:readBytes())
 				zos:closeEntry()
 			end
