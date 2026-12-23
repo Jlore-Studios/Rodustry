@@ -52,6 +52,7 @@ local function run(mode: string, least: number): any
 		end
 		assert.truthy(crowd.peak > 5000 and crowd.peak < 45000, tostring(crowd.peak))
 		assert.truthy(crowd.refused > 0)
+		assert.equal(crowd.unread, 0)
 		closed = true
 		crowd:close()
 		assert.truthy(crowd.closed)

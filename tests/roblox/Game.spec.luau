@@ -23,6 +23,7 @@ local place = require("./place")
 local Player = require("../../src/core/entities/Player") :: any
 local savefiles = require("../savefiles")
 local Team = require("../../src/core/game/Team") :: any
+local UnitTypes = require("../../src/core/content/UnitTypes") :: any
 local Universe = require("../../src/core/game/Universe") :: any
 local Vars = require("../../src/core/Vars") :: any
 
@@ -278,6 +279,27 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["those who come while the game stands still wait no longer than a second for each other"] = function()
+		setup(function(it)
+			local got = {}
+			for i = 1, 7 do
+				local machine = it.machine(`p{i}`)
+				machine.link:enter({})
+				got[i] = #machine.packets
+			end
+			assert.equal(got, { 1, 1, 1, 1, 1, 0, 0 })
+			it.place.now += 1
+			local late = it.machine("late")
+			late.link:enter({})
+			assert.equal(#late.packets, 1)
+			it.tick(2)
+			assert.equal(#it.game.world:players(), 0)
+			for _, seat in it.game.seats do
+				assert.equal({ seat.inside, seat.waiting }, { true, false })
+			end
+		end)
+	end,
+
 	["what makes no sense does nothing"] = function()
 		setup(function(it)
 			local ana = it.enter("ana")
@@ -307,6 +329,77 @@ return keep({ Core, Vars }, {
 			it.game:take(bo.player, Plain.encode({ type = "enter", session = 0, color = "red", mobile = 5 }))
 			assert.equal(it.game.seats[2].inside, true)
 			assert.equal(it.place.server.warnings, {})
+		end)
+	end,
+
+	["one machine fills nobody else's connection, and holds nobody up"] = function()
+		setup(function(it)
+			it.options.map.blocks = {
+				{ block = "core-shard", x = 10, y = 10 },
+				{ block = "sorter", x = 14, y = 10 },
+				{ block = "micro-processor", x = 16, y = 10 },
+			}
+			it.game:begin()
+			local ana, bo = it.enter("ana"), it.enter("bo")
+			it.tick(1)
+			local ids = {}
+			for i = 1, 1000 do
+				ids[i] = UnitTypes.dagger:spawn(Team.sharded, 200 + i % 10, 200).id
+			end
+			it.tick(1)
+			it.heard(bo)
+			-- How many bytes that must arrive another player gets, while this one sends all that the link takes.
+			local function heard(seconds: number, intent: any): number
+				local bytes = 0
+				for _ = 1, seconds * 60 do
+					for _ = 1, 4 do
+						ana.link:send(intent)
+					end
+					it.tick(1)
+					for _, data in bo.packets do
+						local id = buffer.readu8(data, 0)
+						local packet = PacketCodec.read(data, true)
+						bytes += if packet.call == "entitySnapshot" or id == 255 then 0 else buffer.len(data)
+					end
+					table.clear(bo.packets)
+				end
+				return bytes
+			end
+			local Game = it.Game
+			for _, intent in
+				{
+					{ type = "commandUnits", unitIds = ids, posTarget = { x = 100, y = 100 } },
+					{ type = "setUnitStance", unitIds = ids, stance = "holdfire" },
+					{ type = "pingLocation", x = 100, y = 100, text = string.rep("x", 30000) },
+				} :: { any }
+			do
+				it.place.now += 60
+				local most = Game.ACT_BYTES + 4 * Game.ACT_BYTES_PER_SECOND
+				local got = heard(4, intent)
+				-- State snapshots and the like are besides.
+				assert.truthy(got < most + 4000, `{intent.type}: {got} bytes`)
+			end
+
+			-- What they do besides goes on, and their movement isn't counted.
+			assert.equal(names(it), { "ana", "bo" })
+			ana.link:send({ type = "clientSnapshot", pointerX = 33 })
+			assert.equal(Groups.player:index(0).mouseX, 33)
+
+			-- A client that shows a building as set hears that it isn't.
+			-- The link's own count of intents is used up by now, and full again after a second.
+			it.place.now += 1
+			it.game.acts:drain(ana.player.UserId, 100000, it.place.now)
+			ana.link:send({ type = "clientSnapshot", pointerX = 44 })
+			ana.link:send({ type = "clientPlanSnapshot", groupId = 7, plans = { { x = 20, y = 20, block = "duo" } } })
+			assert.equal({ Groups.player:index(0).mouseX, Groups.player:index(0).lastPreviewPlanGroup }, { 44, 7 })
+			it.heard(ana)
+			ana.link:send({ type = "tileConfig", build = { x = 14, y = 10 }, value = { item = "copper" } })
+			it.tick(1)
+			assert.truthy(count(it.heard(ana), "blockSnapshot") >= 1)
+			assert.equal(Vars.world:build(14, 10).sortItem, nil)
+			it.place.now += 60
+			ana.link:send({ type = "tileConfig", build = { x = 14, y = 10 }, value = { item = "copper" } })
+			assert.equal(Vars.world:build(14, 10).sortItem.name, "copper")
 		end)
 	end,
 

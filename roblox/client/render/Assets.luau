@@ -43,6 +43,16 @@ function Assets.add(self: Assets, pack: { [string]: Asset })
 	self.version += 1
 end
 
+-- Takes a pack out again, but for the names that another has taken since.
+function Assets.remove(self: Assets, pack: { [string]: Asset })
+	for name, asset in pack do
+		if self.assets[name] == asset then
+			self.assets[name] = nil
+		end
+	end
+	self.version += 1
+end
+
 -- A pack from what tools/upload writes, a line to a sprite: its name, the asset's id, its width and height, and its left
 -- and top if it is on a page.
 function Assets.parse(text: string): { [string]: Asset }

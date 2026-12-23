@@ -11,6 +11,7 @@ local BuildPlan = require("../../src/core/entities/units/BuildPlan") :: any
 local Call = require("../../src/core/gen/Call") :: any
 local CallData = require("../../src/core/gen/CallData") :: any
 local Core = require("../../src/core/arc/Core") :: any
+local EntityDeltas = require("../../src/net/EntityDeltas") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
 local JavaArray = require("../../src/core/java/JavaArray") :: any
 local Log = require("../../src/core/arc/util/Log") :: any
@@ -498,6 +499,132 @@ return keep({ Core, Vars }, {
 			assert.equal({ it.world:apply("a", it.sent[1]) }, { true })
 			assert.equal(conveyor.rotation, 1)
 			assert.truthy(sorter:isValid())
+		end)
+	end,
+
+	["it says which snapshots came, so that the next ones are only what has changed"] = function()
+		setup(function(it)
+			local world = it.world
+			world:join({ id = "b", name = "Bo", client = true, deltas = true })
+			world:packets("b")
+			world:apply("b", { type = "connectConfirm" })
+			local server, app = Vars.net, Core.app
+			local posted: { () -> () }, handled, problems = {}, {}, {}
+			local function frame()
+				local runs = table.clone(posted)
+				table.clear(posted)
+				for _, run in runs do
+					run()
+				end
+			end
+			-- The snapshots of so many ticks, as the client gets them, but for those that are lost. Returns their bytes.
+			local late: { buffer } = {}
+			local function play(ticks: number, lost: boolean?): number
+				Vars.net, Core.app = server, app
+				local bytes = 0
+				local packets = {}
+				for _ = 1, ticks do
+					world:step(1)
+					for _, one in world:packets("b") do
+						if not one.reliable and buffer.readu8(one.data, 0) == EntityDeltas.PACKET then
+							table.insert(packets, one.data)
+							bytes += buffer.len(one.data)
+						end
+					end
+				end
+				Vars.net = {
+					handleClientReceived = function(_net: any, packet: any)
+						table.insert(handled, packet)
+					end,
+					showError = function(_net: any, problem: any)
+						table.insert(problems, problem:getMessage())
+					end,
+				}
+				Core.app = {
+					post = function(_app: any, run: () -> ())
+						table.insert(posted, run)
+					end,
+				}
+				for _, data in packets do
+					if lost then
+						table.insert(late, data)
+					else
+						it.client:receive(data)
+					end
+				end
+				return bytes
+			end
+			local ok, err = pcall(function()
+				Core.app = { post = function() end }
+				it.client:connectClient("here", 1, function() end)
+				local whole = play(13)
+				assert.truthy(whole > 0)
+				frame()
+				assert.equal(#handled, 1)
+				assert.equal(it.sent, {})
+				frame()
+				assert.equal(#it.sent, 1)
+				assert.equal(it.sent[1].type, "packetsReceived")
+				assert.equal(it.sent[1].ranges, { it.sent[1].ranges[1], it.sent[1].ranges[1] })
+				-- Said once.
+				frame()
+				frame()
+				assert.equal({ #it.sent, #posted }, { 1, 0 })
+
+				-- The server is told, and the next one is a part of that.
+				Vars.net, Core.app = server, app
+				assert.equal({ world:apply("b", it.sent[1]) }, { true })
+				local less = play(12)
+				assert.truthy(less > 0 and less < whole / 2, `{less} of {whole}`)
+				frame()
+				frame()
+				assert.equal({ #handled, #it.sent }, { 2, 2 })
+
+				-- One that comes after many newer ones is of no use, and no fault.
+				play(12, true)
+				for _ = 1, 40 do
+					play(12)
+					frame()
+					frame()
+					Vars.net, Core.app = server, app
+					world:apply("b", it.sent[#it.sent])
+				end
+				local count = #handled
+				play(0)
+				it.client:receive(late[1])
+				frame()
+				assert.equal(#handled, count)
+				assert.equal(problems, {})
+				-- One that is cut off is, and so is one of nothing.
+				it.client:receive(buffer.fromstring("\255\0"))
+				it.client:receive(buffer.create(0))
+				frame()
+				assert.equal(problems, { "mismatch", "mismatch" })
+				frame()
+
+				-- Those that come together are told of together, and what is no snapshot of changes isn't told of.
+				local told = #it.sent
+				play(36)
+				assert.equal(#posted, 4)
+				frame()
+				frame()
+				assert.equal(#it.sent, told + 1)
+				it.client:receive(PacketCodec.write({ call = "worldDataBegin" }))
+				assert.equal(#posted, 1)
+				frame()
+				-- A new connection has a reader of its own, and says what comes even if the last one was about to.
+				play(12)
+				assert.equal(#posted, 2)
+				it.client:disconnectClient()
+				it.client:connectClient("here", 1, function() end)
+				table.clear(posted)
+				play(12)
+				assert.equal(#posted, 2)
+			end)
+			Vars.net, Core.app = server, app
+			if not ok then
+				error(err, 0)
+			end
 		end)
 	end,
 

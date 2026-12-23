@@ -217,9 +217,11 @@ local function start(options: Options): Server
 		end
 	)
 	texts:serve()
+	-- The players who have left the place. What of theirs is still on its way is for nobody, and would seat them for good.
+	local gone: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 	local link = Link.new(
 		function(player: Player, intent: buffer)
-			if current ~= nil then
+			if current ~= nil and not gone[player] then
 				current:take(player, intent)
 			end
 		end,
@@ -241,6 +243,7 @@ local function start(options: Options): Server
 		end,
 		name = options.name or "Rodustry",
 		most = options.most or Players.MaxPlayers,
+		deltas = true,
 		isAdmin = options.isAdmin,
 		mayEnter = options.mayEnter,
 		onLeave = options.onLeave,
@@ -249,9 +252,16 @@ local function start(options: Options): Server
 	current = playing
 	-- With a world the content is there, and from here on nothing changes a class.
 	Api.settleClasses()
-	Packs.new(options.packs or {}, function(_player: Player): { string }?
-		return playing:planets()
-	end, os.clock):serve()
+	Packs.new(
+		options.packs or {},
+		function(_player: Player): { string }?
+			return playing:planets()
+		end,
+		os.clock,
+		function(): any
+			return { key = tostring(playing.round), packs = playing.world:packs() }
+		end
+	):serve()
 	local kept = Kept.new({
 		store = options.store,
 		clock = os.clock,
@@ -278,8 +288,9 @@ local function start(options: Options): Server
 	table.insert(
 		self.connections,
 		Players.PlayerRemoving:Connect(function(player: Player)
+			gone[player] = true
 			playing:remove(player)
-			kept:remove(player)
+			kept:leave(player)
 		end)
 	)
 	-- Whatever the place does as it closes, the players' files are saved.
