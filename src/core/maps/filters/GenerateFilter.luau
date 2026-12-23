@@ -166,7 +166,7 @@ function GenerateFilter.apply(self: any, tiles: any, input: any)
 			end
 		end
 	else
-		local world = Vars.world
+		local world: any = Vars.world
 		if world ~= nil and world.tiles == tiles and world:isGenerating() then
 			applyMaking(self, tiles, input)
 			return

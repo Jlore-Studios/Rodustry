@@ -659,6 +659,7 @@ function Control.playSectorReloader(self: Control, origin: any?, sector: any, re
 		if self.saves:getCurrent() ~= nil and Vars.state:isGame() then
 			self.saves:getCurrent():save()
 			self.saves:resetSave()
+			Threads.rest()
 		end
 
 		if sector.preset ~= nil then
@@ -771,6 +772,7 @@ function Control.playNewSector(
 	beforePlay: (() -> ())?
 )
 	reloader:begin()
+	Threads.rest()
 	Vars.world:loadSector(sector, params or WorldParams.new())
 	-- a reset, and a preset's map, make a new state
 	Vars.state.rules.sector = sector
@@ -786,6 +788,7 @@ function Control.playNewSector(
 	Vars.logic:play()
 	Threads.rest()
 	self.saves:saveSector(sector)
+	Threads.rest()
 	Events.fire(EventType.SectorLaunchEvent.new(sector))
 	Events.fire(Trigger.newGame)
 	reloader:end_()

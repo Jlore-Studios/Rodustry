@@ -1,11 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/net/WorldReloader.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a player's fields are set as this port's Player has them.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a player's fields are set as this port's Player has them; a host may rest before each player's world.
 
 -- Handles player state for sending to every connected player
 local Call = require("../gen/Call") :: any
 local Groups = require("../gen/Groups")
 local Seq = require("../arc/struct/Seq")
+local Threads = require("../arc/util/Threads")
 local Vars = require("../Vars")
 
 local WorldReloader = {}
@@ -59,6 +60,7 @@ end
 function WorldReloader.end_(self: WorldReloader)
 	if self.wasServer then
 		for _, p in self.players do
+			Threads.rest()
 			if p.con ~= nil then
 				local wasAdmin = p.admin
 				p:reset()
