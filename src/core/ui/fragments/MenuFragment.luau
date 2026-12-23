@@ -67,6 +67,9 @@ function MenuButton.ofSubmenu(text: string, icon: any, submenu: { MenuButton }):
 	return MenuButton.new(text, icon, function() end, submenu)
 end
 
+-- What Rodustry has of upstream's logo: room for its own name.
+local NAMEPLATE = table.freeze({ width = 400, height = 72, scale = 1 })
+
 local MenuFragment = {}
 MenuFragment.__index = MenuFragment
 MenuFragment.MenuButton = MenuButton
@@ -222,7 +225,9 @@ function MenuFragment.build(self: MenuFragment, parent: any)
 	local versionText = (if Version.build == -1 then "[#fc8140aa]" else "[#ffffffba]") .. Version.combined()
 	parent:fillDrawRect(function()
 		local graphics = Core.graphics
-		local logo = Core.atlas:find("logo")
+		-- Upstream's logo isn't Rodustry's to use (LICENSES.md), so a host's atlas has none, and the name stands in its place.
+		local named = Core.atlas.has ~= nil and not Core.atlas:has("logo")
+		local logo = if named then NAMEPLATE else Core.atlas:find("logo")
 		local width, height = graphics:getWidth(), f32(graphics:getHeight() - Core.scene.marginTop)
 		local logoscl = f32(Scl.scl(1) * logo.scale)
 		local logow = Num.min(f32(logo.width * logoscl), f32(graphics:getWidth() - Scl.scl(20)))
@@ -238,7 +243,16 @@ function MenuFragment.build(self: MenuFragment, parent: any)
 		end
 
 		Draw.color()
-		Draw.rect(logo, fx, fy, logow, logoh)
+		if named then
+			local font = Fonts.outline
+			local scaleX, scaleY = font:getScaleX(), font:getScaleY()
+			font:getData():setScale(f32(logoh / font:getCapHeight() * scaleY * 0.6))
+			font:setColor(Pal.accent)
+			font:draw("Rodustry", fx, f32(fy + f32(font:getCapHeight() / 2)), Align.center)
+			font:getData():setScale(scaleX, scaleY)
+		else
+			Draw.rect(logo, fx, fy, logow, logoh)
+		end
 
 		Fonts.outline:setColor(Color.white)
 		Fonts.outline:draw(versionText, fx, f32(f32(fy - f32(logoh / 2)) - Scl.scl(2)), Align.center)

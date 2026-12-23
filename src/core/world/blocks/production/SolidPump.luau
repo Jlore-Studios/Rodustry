@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/SolidPump.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: everything but the efficiency bar's contents.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a building's warmup is warmupField.
 
 -- A pump that makes its result liquid from solid ground, faster where the ground carries
 -- its attribute: its building adds result at a rate over the valid tiles under it.
@@ -9,10 +9,7 @@
 -- attributes are its Attributes (Attributes.get). result reads Liquids.water when the
 -- constructor runs, so a pump made before the content loads holds nil, as LiquidStack's
 -- default does.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - UI: setBars' efficiency bar is stored under its name, its contents
---     error, as every bar's do.
+local Bar = require("../../../ui/Bar") :: any
 local Block = require("../../Block")
 local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
@@ -24,6 +21,7 @@ local Layer = require("../../../graphics/Layer")
 local Liquids = require("../../../content/Liquids")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Pal = require("../../../graphics/Pal") :: any
 local Pump = require("./Pump")
 local Stat = require("../../meta/Stat")
 local Time = require("../../../arc/util/Time")
@@ -34,10 +32,6 @@ local SolidPump = setmetatable({}, Pump)
 SolidPump.__index = SolidPump
 
 export type SolidPump = any
-
-local function notPorted(what: string): never
-	error(`SolidPump: not yet ported ({what})`, 3)
-end
 
 function SolidPump.construct(self: SolidPump, name: string)
 	Pump.construct(self, name)
@@ -74,8 +68,14 @@ end
 
 function SolidPump.setBars(self: SolidPump)
 	Pump.setBars(self)
-	self:addBar("efficiency", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("efficiency", function(entity: any): any
+		return Bar.new(function(): string
+			return Core.bundle:formatFloat("bar.pumpspeed", f32(entity.lastPump * 60), 1)
+		end, function(): any
+			return Pal.ammo
+		end, function(): number
+			return f32(entity.warmupField * entity.efficiency)
+		end)
 	end)
 end
 

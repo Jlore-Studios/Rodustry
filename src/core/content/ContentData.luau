@@ -397,6 +397,9 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.type.Planet"] = function()
 		return (require :: any)("../type/Planet")
 	end,
+	["mindustry.type.Planet$PlanetData"] = function()
+		return (require :: any)("../type/Planet").PlanetData
+	end,
 	["mindustry.type.Sector"] = function()
 		return (require :: any)("../type/Sector")
 	end,
@@ -1670,12 +1673,14 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 		end
 		-- A drawn part and what it holds: its class, which init gives nothing else a unit, a weapon or a bullet holds.
 		-- A tech node's objectives have only their class to say what they ask.
+		-- A planet's data is its class's, whose presets SectorPreset asks.
 		local name = if value["$anon"] and #value["$overrides"] == 0 then value["$extends"] else value["$class"]
 		-- A planet's generator is made by its own constructor, as Planets does.
 		if
 			string.find(name, "^mindustry%.entities%.part%.")
 			or string.find(name, "^mindustry%.game%.Objectives%$")
 			or string.find(name, "^mindustry%.maps%.planet%.")
+			or name == "mindustry.type.Planet$PlanetData"
 		then
 			local class = ContentData.module(name)
 			if class ~= nil then
@@ -1702,10 +1707,14 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 		end
 		return current
 	end
-	local out = table.create(#value)
+	local out: any = table.create(#value)
 	seen[path] = out
 	for i, item in value do
 		out[i] = decode(item, nil, `{path}[{i - 1}]`, seen)
+		if out[i] == nil then
+			-- A Java array with a null in it: n tells how long it is, as table.pack's does.
+			out.n = #value
+		end
 	end
 	return out
 end

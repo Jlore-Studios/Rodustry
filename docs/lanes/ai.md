@@ -51,8 +51,13 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
      every command's name and colors.
    - The same file has the handler's place in the scene: `add` and `remove` with and without a scene, with a second
      handler, and what reaches the handler from presses, drags and two fingers.
-   - Not ported, and an error by name: `drawSelection`'s text (`Fonts`), the icons of a looping payload order (`Icon`), and
-     `showSchematicSave`.
+7. **What waited for the ui's `Fonts` and `Icon`** (`lane/ai-07-text`): `drawSelection`'s text, the icons of a looping
+   payload order, `showSchematicSave`, and `getIcon` of `UnitCommand` and `UnitStance`, which are whole now. Their keybinds
+   are `Binding`'s, set in `loadAll`. In `InputHandler` only the three fragments it makes are missing.
+8. **`DesktopInput`** (`lane/ai-08-desktop`), whole. `VectorsAiInput.desktop()` gives a handler 50 updates in each of 40
+   worlds, by seeded keys, axes and flags of the scene, the interface and the game. `VectorsAiDesktop.java` has what it
+   builds: the hints, the schematic's controls and the buttons over the blocks. `tests/inputs.luau` holds the world, the
+   stand-ins and the log that the specs of the input share.
 
 ## Decisions
 
@@ -80,22 +85,26 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
   `canDropPayload` reads before anything sets it) and the handler's own fields.
 - **`texts()` runs last in `VectorsAi`.** It makes a `UnitCommand`, which joins the content that other cases draw from.
 
+- **`DesktopInput` and the clock.** Java's `Time.millis` can't be set, so a time is either far ahead of it or 0, and the
+  log only says whether an update changed it. The spec's clock stands still.
+- **What the net can be** in those worlds: a host or a client, never both, and a client is active. Upstream's `Call` runs
+  the method on neither side of a state that can't be.
+
 ## Next
 
 The coordinator gave this lane all of `mindustry/input` but `Placement` and `PlaceMode`, which ui ported.
 
-7. `showSchematicSave`, once the ui lane has its dialog.
-8. `DesktopInput` and `MobileInput`, as far as they can be tested without a screen.
-9. `UnitCommand.getIcon` and `UnitStance.getIcon`, once `Icon` lands. The ui lane has it, held to Java, with `Fonts`
-   (`lane/ui-10-styles`), so this lane writes none. `lane/view-08-fonts` has a second `Icon` and `Fonts`.
+9. `MobileInput` (`lane/ai-09-mobile`), the same way.
 
-When entities' real `Player` lands (`lane/entities-06-player`, #175), `player.unit` is a field and there is no
-`player:unit()`. `InputHandler` and both specs' players have to follow, in whichever of the two merges second.
+`lane/units-14-hud` sets `InputHandler`'s three fragments, so this lane leaves them alone. `Control.input` is still a
+stand-in: `Control` can make a `DesktopInput` now.
 
 ## Needs
 
-- **ui:** `Fonts`, for the sizes `drawSelection` writes.
-- **ui:** the three block fragments (`BlockInventoryFragment`, `BlockConfigFragment`, `PlanConfigFragment`).
+- **world:** `Block.drawPlaceText`, the label over another player's plan, still errors. `Fonts` is there for it now.
+- **net:** `Vars.netClient` set, which a client's `unitEnteredPayload` calls.
+- **units:** the three block fragments in `InputHandler` (done on `lane/units-14-hud`).
+- **Whoever has `Control`:** `Control.input`, from `DesktopInput` or `MobileInput`.
 - **world:** `ConstructBuild.tapped` is ported here, since a tap on a site reaches it. `getCursor` is still that lane's.
 - **pathfinding:** `Vars.init` making `Vars.pathfinder`, `Vars.controlPath`, `Vars.spawner` and `Vars.indexer`.
 - **world, distribution, payloads, defense:** `ConstructBlock.ConstructBuild`, `CoreBlock.CoreBuild`,

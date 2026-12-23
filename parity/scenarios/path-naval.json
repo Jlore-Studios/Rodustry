@@ -1,0 +1,36 @@
+{
+  "about": "Ships sent through a strait and around an island: small ones, and one that fills most of the strait. A wall closes the strait on their way and is taken down, and one is sent onto land.",
+  "map": {"width": 60, "height": 40, "floor": "deep-water", "tiles": [
+    {"x": 24, "x2": 25, "y": 0, "y2": 17, "floor": "stone"},
+    {"x": 24, "x2": 25, "y": 25, "y2": 39, "floor": "stone"},
+    {"x": 38, "x2": 39, "y": 6, "y2": 34, "floor": "sand-floor", "block": "sand-wall"},
+    {"x": 30, "x2": 33, "y": 12, "y2": 16, "floor": "sand-water"},
+    {"x": 0, "x2": 8, "y": 0, "y2": 8, "floor": "stone"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false, "unitCap": 50},
+  "blocks": [
+    {"block": "core-shard", "x": 4, "y": 4}
+  ],
+  "units": [
+    {"type": "risso", "x": 10, "y": 14, "moveTo": [52, 20]},
+    {"type": "retusa", "x": 14, "y": 30, "moveTo": [50, 30]},
+    {"type": "bryde", "x": 8, "y": 24, "moveTo": [48, 16]},
+    {"type": "oxynoe", "x": 14, "y": 12, "moveTo": [31, 14]},
+    {"type": "risso", "x": 18, "y": 34, "moveTo": [31, 34]}
+  ],
+  "actions": [
+    {"tick": 90, "do": "place", "block": "copper-wall", "x": 24, "y": 18, "y2": 24},
+    {"tick": 300, "do": "place", "block": "air", "x": 24, "y": 18, "y2": 24},
+    {"tick": 800, "do": "unit", "unit": 0, "moveTo": [12, 34]},
+    {"tick": 900, "do": "unit", "unit": 1, "moveTo": [4, 6]}
+  ],
+  "ticks": 1300,
+  "sample": 60,
+  "metrics": ["unitList", "rand"],
+  "probe": {
+    "risso": ["vel.x", "vel.y", "controller().targetPos"],
+    "retusa": ["vel.x", "vel.y", "controller().targetPos"],
+    "bryde": ["vel.x", "vel.y", "controller().targetPos"],
+    "oxynoe": ["vel.x", "vel.y", "controller().targetPos"]
+  }
+}

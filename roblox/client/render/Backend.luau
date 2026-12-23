@@ -1,23 +1,27 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- What a renderer's backend does: it makes sprites and changes them, and knows nothing of the game. SpriteFrame keeps
--- the sprites and tells it only what changed. PartBackend is the one there is; another (one of ImageLabels, say) can
--- take its place.
+-- the sprites and tells it only what changed. PartBackend shows them in the world, ScreenBackend on the screen.
 --
 -- Positions are world units, with y up, and a level says what is in front: a higher one covers a lower one. Rotation is
 -- in degrees, counterclockwise. Colors are 0 to 1.
 local Backend = {}
 
 -- What a sprite shows: an image, or the part of one between texture coordinates (from the top left, 0 to 1), a plain
--- rectangle, or a plain right triangle (Shapes.RightTriangle).
+-- rectangle, a plain right triangle (Shapes.RightTriangle), or a character of a font.
 export type Look = {
-	kind: "image" | "rect" | "triangle",
+	kind: "image" | "rect" | "triangle" | "glyph",
 	-- The sprite's name in the manifest, for an image.
 	image: string?,
+	-- Or an image made as the game runs (Images): Roblox's EditableImage.
+	object: any?,
 	u: number,
 	v: number,
 	u2: number,
 	v2: number,
+	-- A glyph's: its character, and what its font's page notes (HostFonts): the face the host gave and how it's drawn.
+	code: number?,
+	font: any?,
 }
 
 -- A backend's own handle for a sprite.
@@ -34,6 +38,11 @@ export type Backend = {
 	-- Takes a sprite off the screen. Moving it brings it back.
 	hide: (self: any, sprite: Sprite) -> (),
 	destroy: (self: any, sprite: Sprite) -> (),
+	-- How much of a sprite that isn't turned is cut off at its left, bottom, right and top, each from 0 to 1. A backend
+	-- without this shows a sprite at a scissor's edge whole, if its middle is inside.
+	setCut: ((self: any, sprite: Sprite, left: number, bottom: number, right: number, top: number) -> ())?,
+	-- The frame has been told.
+	finish: ((self: any) -> ())?,
 }
 
 return table.freeze(Backend)

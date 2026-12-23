@@ -1,13 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/generators/FileMapGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but loading the map's file.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the constructors are one new; find is apart from it.
 
 -- A sector preset's map, read from its file, with the launch loadout on the core it lands on.
 --
 -- The translation: the three constructors are new(map, preset), where map is a file's name or a Map, and new(preset).
---
--- Partial (port/status.json): FileMapGenerator.load errors "not yet ported" until SaveIO and World's FilterContext land,
--- and so do a map's name once there is a Vars.maps, and new(preset), which needs Vars.emptyMap.
+-- Which file a name is, find says, since SectorPreset asks for a dumped map's too.
 local Blocks = require("../../content/Blocks")
 local CoreBlock = require("../../world/blocks/storage/CoreBlock")
 local Geometry = require("../../arc/math/geom/Geometry")
@@ -20,39 +18,49 @@ FileMapGenerator.__index = FileMapGenerator
 
 export type FileMapGenerator = any
 
-FileMapGenerator.postGenerate = WorldGenerator.postGenerate
-
-local function notPorted(what: string): never
-	error(`FileMapGenerator: not yet ported ({what})`, 3)
+-- On first use: saves have content in them, which has this in it.
+local saveIO: any = nil
+local function SaveIO(): any
+	if saveIO == nil then
+		saveIO = (require :: any)("../../io/SaveIO")
+	end
+	return saveIO
 end
 
--- The map of a preset's file: <planet>/<name>, or <name> in the maps folder itself, each without a mod's prefix too.
-local function named(_mapName: string, _preset: any): any?
-	-- if you're loading maps, Vars.maps is there; without it the generator has none, as upstream's
-	if (Vars :: any).maps == nil then
-		return nil
+FileMapGenerator.postGenerate = WorldGenerator.postGenerate
+
+-- The name of a preset's map in the maps folder: the first whose file is there, or else the first of them all.
+function FileMapGenerator.find(mapName: string, preset: any): string
+	-- <planetname>/<mapname>.msav, then <mapname>.msav (directly in maps folder)
+	local candidates = { preset.planet.name .. "/" .. mapName, mapName }
+
+	-- for modded maps, try loading without the mod prefix
+	if preset.minfo.mod ~= nil then
+		local baseName = string.sub(mapName, 2 + #preset.minfo.mod.name)
+
+		table.insert(candidates, preset.planet.name .. "/" .. baseName)
+		table.insert(candidates, baseName)
 	end
-	return notPorted("Maps.loadInternalMap")
+
+	-- find the first matching candidate to load
+	for _, name in candidates do
+		if Vars.tree:get("maps/" .. name .. "." .. Vars.mapExtension):exists() then
+			return name
+		end
+	end
+	return candidates[1]
 end
 
 -- With a preset alone, make sure to override generate!
 function FileMapGenerator.new(mapOr: any, presetOr: any?): FileMapGenerator
 	local map, preset = mapOr, presetOr
 	if type(mapOr) == "string" then
-		map = named(mapOr, preset)
+		local maps = Vars.maps
+		map = if maps == nil then nil else maps:loadInternalMap(FileMapGenerator.find(mapOr, preset))
 	elseif preset == nil then
-		map, preset = (Vars :: any).emptyMap, mapOr
-		if map == nil then
-			return notPorted("Vars.emptyMap")
-		end
+		map, preset = Vars.emptyMap, mapOr
 	end
 	return setmetatable({ map = map, preset = preset }, FileMapGenerator) :: any
-end
-
--- SaveIO.load(map.file, a FilterContext whose sector is this one, and whose end applies the map's filters and doesn't
--- fire the world's load event a second time).
-function FileMapGenerator.load(_map: any, _sector: any?)
-	notPorted("SaveIO")
 end
 
 function FileMapGenerator.generate(self: FileMapGenerator, _tiles: any, params: any)
@@ -62,12 +70,20 @@ function FileMapGenerator.generate(self: FileMapGenerator, _tiles: any, params: 
 	end
 
 	local world: any = Vars.world
-	local state = Vars.state
-	local sector = state.rules.sector
+	local sector = Vars.state.rules.sector
 
 	world:setGenerating(false)
-	FileMapGenerator.load(map, sector)
+	local context = world:filterContext(map)
+	function context.getSector(): any
+		return sector
+	end
+	-- no super.end(), don't call world load event twice
+	context.finish = context.applyFilters
+	SaveIO().load(map.file, context)
 	world:setGenerating(true)
+
+	-- loading made a new state
+	local state = Vars.state
 
 	-- make sure sector is maintained - don't reset it after map load.
 	if sector ~= nil then

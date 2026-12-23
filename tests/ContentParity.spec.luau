@@ -220,6 +220,11 @@ return {
 		assert.truthy(parity.compare({ 1, lib.NULL, lib.NULL }, {}) ~= nil)
 		assert.truthy(parity.compare({ 1, lib.NULL, 2 }, { 1 }) ~= nil)
 		assert.truthy(parity.compare({ lib.NULL, 2 }, { 2 }) ~= nil, "a null before a value still has to be null")
+		-- an array that says how long it is compares whole
+		assert.equal(parity.compare({ 1, lib.NULL }, { [1] = 1, n = 2 }), nil)
+		assert.equal(parity.compare({ lib.NULL, 2, lib.NULL }, { [2] = 2, n = 3 }), nil)
+		assert.truthy(parity.compare({ 1, lib.NULL }, { [1] = 1, n = 3 }) ~= nil)
+		assert.truthy(parity.compare({ lib.NULL, lib.NULL }, { n = 1 }) ~= nil)
 	end,
 
 	["it compares content by reference and colors by their text"] = function()
