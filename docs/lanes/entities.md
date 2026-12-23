@@ -144,6 +144,9 @@ Things to know:
 
 ## Open problems
 
+- `content` can be red on one machine and green on another when a vector depends on an order that Java leaves open. In
+  `mod-defaults.json` it was `getDeclaredConstructors()` (fixed by the mod lane in `VectorsMod.maker`). To look for one,
+  run its extractor with `JAVA_TOOL_OPTIONS="-XX:+UnlockExperimentalVMOptions -XX:hashCode=0"`, and with 3 and 5.
 - For `liquids`: `ConsumeItems.spec`'s ConsumeItemExplode test fails after some other specs when only part of the suite
   runs (`main` does it too), because a spec before it leaves state behind. In CI's order it passes.
 - `UnitComp.clipSize` counts a type without a region as 0 wide while it builds. Java's server throws there.
