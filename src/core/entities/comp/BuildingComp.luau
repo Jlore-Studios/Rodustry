@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/BuildingComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the renames listed below.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the renames listed below; repeatProximity is added.
 
 -- A building's data and behavior (docs/ENTITY_COMPONENTS.md): the mixin every Building assembles. It holds the comp's
 -- fields as a fields table of defaults and its methods as functions taking the entity first. A method calls the
@@ -317,16 +317,21 @@ end
 
 --region io
 
+-- The five bytes that writeBase writes at once.
+local headBytes = buffer.create(5)
+
 function BuildingComp.writeBase(entity: any, write: any)
 	local writeVisibility = rules().fog and (entity.visibleFlagsHi ~= 0 or entity.visibleFlagsLo ~= 0)
 
 	write:f(entity.health)
-	write:b(Integer.bor(entity.rotation, 0x80))
-	write:b(entity.team.id)
-	write:b(if writeVisibility then 4 else 3) -- version
-	write:b(if entity.enabled then 1 else 0)
+	local head = headBytes
+	buffer.writeu8(head, 0, Integer.bor(entity.rotation, 0x80))
+	buffer.writeu8(head, 1, entity.team.id)
+	buffer.writeu8(head, 2, if writeVisibility then 4 else 3) -- version
+	buffer.writeu8(head, 3, if entity.enabled then 1 else 0)
 	-- write presence of items/power/liquids/cons, so removing/adding them does not corrupt future saves.
-	write:b(entity:moduleBitmask())
+	buffer.writeu8(head, 4, entity:moduleBitmask())
+	write:b(head, 0, 5)
 	if entity.items ~= nil then
 		entity.items:write(write)
 	end
@@ -2084,40 +2089,64 @@ function BuildingComp.removeFromProximity(entity: any)
 	entity.proximity:clear()
 end
 
-function BuildingComp.updateProximity(entity: any)
-	tmpTiles:clear()
-	local proximity = entity.proximity
-	proximity:clear()
-
-	local tile = entity.tile
-	for _, point in Edges().getEdges(entity.block.size) do
-		local other = world():build(tile.x + point.x, tile.y + point.y)
-
-		if other == nil or other.team ~= entity.team then
-			continue
-		end
-
-		other.proximity:addUnique(entity)
-
-		tmpTiles:add(other)
-	end
-
-	-- using a set to prevent duplicates
-	for _, other in tmpTiles.items do
-		proximity:add(other)
-	end
-
+-- What updateProximity does once it knows the neighbors.
+local function proximityUpdated(entity: any)
 	entity:onProximityAdded()
 	entity:onProximityUpdate()
 
-	for _, other in tmpTiles.items do
-		other:onProximityUpdate()
+	local proximity = entity.proximity
+	local items, size = proximity.items, proximity.size
+	for i = 1, size do
+		local other = items[i]
+		-- The update that most have does nothing for a building that is awake.
+		if
+			other.onProximityUpdate == BuildingComp.onProximityUpdate
+			and other.noSleep == BuildingComp.noSleep
+			and not other.sleeping
+			and other.sleepTime == 0
+		then
+			continue
+		end
+		-- a list of its own, since what a neighbor does could change the building's
+		for _, rest in table.move(items, i, size, 1, {}) do
+			rest:onProximityUpdate()
+		end
+		break
 	end
 
 	if not vars().headless and entity.block.drawCached then
 		entity:recache()
 	end
 end
+
+-- Upstream gathers the neighbors in a set, to prevent duplicates. A building has few: a look through the list is quicker.
+function BuildingComp.updateProximity(entity: any)
+	local proximity = entity.proximity
+	proximity:clear()
+
+	local tile, team = entity.tile, entity.team
+	local tiles = world().tiles
+	local last: any = nil
+	for _, point in Edges().getEdges(entity.block.size) do
+		local at = tiles:get(tile.x + point.x, tile.y + point.y)
+		local other = if at == nil then nil else at.build
+
+		if other == nil or other == last or other.team ~= team then
+			continue
+		end
+		last = other
+		if table.find(proximity.items, other) == nil then
+			other.proximity:addUnique(entity)
+			proximity:add(other)
+		end
+	end
+
+	proximityUpdated(entity)
+end
+
+-- updateProximity again for a building whose neighbors are all as they were at the last one: they are the same, in the
+-- same order. A world that was just loaded does it for each of a building's tiles (World.endMapLoad).
+BuildingComp.repeatProximity = proximityUpdated
 
 function BuildingComp.onNearbyBuildAdded(_entity: any, _other: any) end
 

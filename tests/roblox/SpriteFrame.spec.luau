@@ -910,6 +910,66 @@ return {
 		cleanup()
 	end,
 
+	["a ring that is still a dot is one circle, and any other keeps its sides"] = function()
+		local list, sprites, backend = setup()
+		local circle = TextureRegion.new(Texture.new("circle", 64, 64))
+		local known = SpriteFrame.new(backend, {
+			circle = function(): any
+				return circle
+			end,
+		})
+		-- What a ring shows: how many images and other parts, and the last image.
+		local function ring(on: any, radius: number, stroke: number, alpha: number): (number, number, any)
+			frame(list, on, function()
+				Draw.color(1, 0, 0, alpha)
+				Lines.stroke(stroke)
+				Lines.circle(30, 40, radius)
+				Lines.line(0, 0, 0, 10, false)
+			end)
+			local images, others, last = 0, 0, nil :: any
+			for _, sprite in backend.visible() do
+				if sprite.look.kind == "image" then
+					images, last = images + 1, sprite
+				else
+					others += 1
+				end
+			end
+			on:hide()
+			return images, others, last
+		end
+		-- The line after it shows in each.
+		for _, radius in { 0, 0.2, 0.7 } do
+			local images, others, dot = ring(known, radius, 1.5, 1)
+			assert.equal({ images, others }, { 1, 1 }, `radius {radius}`)
+			assert.near(dot.x, 30, 1e-4)
+			assert.near(dot.y, 40, 1e-4)
+			-- Its line's outer edge, between the polygon's corners and its sides.
+			assert.near(dot.width, 2 * (radius + 0.75), 0.05 * (radius + 0.75))
+			assert.equal(dot.width, dot.height)
+			assert.equal({ dot.r, dot.g, dot.b }, { 1, 0, 0 })
+		end
+		-- One with a hole, one that is a little clear, and one where no circle is known.
+		assert.equal({ ring(known, 3, 1.5, 1) }, { 0, 13 } :: { any })
+		for _, case in { { known, 0.2, 0.5 }, { sprites, 0.2, 1 } } :: { any } do
+			local images, others = ring(case[1], case[2], 1.5, case[3])
+			assert.equal(images, 0)
+			assert.truthy(others > 12, `{others}`)
+		end
+		-- Two of them, and sides that don't go all of the way around.
+		frame(list, known, function()
+			Lines.stroke(2)
+			Lines.circle(0, 0, 0.1)
+			Lines.circle(9, 0, 0.1)
+		end)
+		assert.equal(#backend.visible(), 2)
+		frame(list, known, function()
+			Lines.stroke(2)
+			Lines.poly(0, 0, 12, 0.1, 0, 300)
+		end)
+		assert.truthy(#backend.visible() > 12)
+		cleanup()
+	end,
+
 	["a scissor cuts a shape that isn't a rectangle"] = function()
 		local list, sprites, backend = setup()
 		local function area(draw: () -> ()): number

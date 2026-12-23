@@ -117,19 +117,24 @@ function Autotiler.buildBlending(self: any, tile: any, rotation: number, directi
 	blendresult[2] = 1
 	blendresult[3] = 1
 
+	-- Upstream asks up to three times for a direction, and all of them at least once. The answers only read the world.
+	local ahead = self:blendsBuildPlan(tile, rotation, directional, 0, world)
+	local right = self:blendsBuildPlan(tile, rotation, directional, 1, world)
+	local behind = self:blendsBuildPlan(tile, rotation, directional, 2, world)
+	local left = self:blendsBuildPlan(tile, rotation, directional, 3, world)
 	local function blends(direction: number): boolean
-		return self:blendsBuildPlan(tile, rotation, directional, direction, world)
+		return if direction == 0 then ahead elseif direction == 1 then right elseif direction == 2 then behind else left
 	end
 
-	local num = if blends(2)
-			and blends(1)
-			and blends(3)
+	local num = if behind
+			and right
+			and left
 		then 0
-		elseif blends(1) and blends(3) then 1
-		elseif blends(1) and blends(2) then 2
-		elseif blends(3) and blends(2) then 3
-		elseif blends(1) then 4
-		elseif blends(3) then 5
+		elseif right and left then 1
+		elseif right and behind then 2
+		elseif left and behind then 3
+		elseif right then 4
+		elseif left then 5
 		else -1
 	self:transformCase(num, blendresult)
 
@@ -148,9 +153,8 @@ function Autotiler.buildBlending(self: any, tile: any, rotation: number, directi
 	blendresult[5] = 0
 
 	for i = 0, 3 do
-		local realDir = Mathf.modInt(rotation - i, 4)
 		if blends(i) and tile ~= nil then
-			local near = tile:nearbyBuild(realDir)
+			local near = tile:nearbyBuild(Mathf.modInt(rotation - i, 4))
 			if near ~= nil and not near.block.squareSprite then
 				blendresult[5] = Integer.bor(blendresult[5], Integer.shl(1, i))
 			end

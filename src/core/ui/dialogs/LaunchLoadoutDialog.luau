@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/LaunchLoadoutDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: show(core, ...) is showCoreBlock.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: show(core, ...) is showCoreBlock; whose campaign a server plays is offered only what it accepts (OwnedCampaign).
 
 -- Dialog for selecting loadout at sector launch.
 local Align = require("../../arc/util/Align")
@@ -14,6 +14,7 @@ local ItemSeq = require("../../type/ItemSeq")
 local LoadoutDialog = require("./LoadoutDialog")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
+local OwnedCampaign = require("../../net/OwnedCampaign")
 local PlanetDialog = require("./PlanetDialog")
 local SchematicImage = (require("./SchematicsDialog") :: any).SchematicImage
 local Scl = require("../../arc/scene/ui/layout/Scl")
@@ -68,6 +69,11 @@ function LaunchLoadoutDialog.showCoreBlock(
 	self:addCloseListener()
 
 	local sitems = sector:items()
+	-- A server decides, and refuses the whole launch for one thing in it.
+	local asks = OwnedCampaign.ask ~= nil
+	local function accepts(schem: any): boolean
+		return not asks or OwnedCampaign.loadoutProblem(schematics, schem, core, sector) == nil
+	end
 
 	-- hide nonsensical items
 	local launch = universe:getLaunchResources()
@@ -108,6 +114,14 @@ function LaunchLoadoutDialog.showCoreBlock(
 			end
 		end
 
+		if asks and destination:allowLaunchLoadout() then
+			for _, item in content:items() do
+				if not OwnedCampaign.takesItem(sector, item) then
+					resources:set(item, 0)
+				end
+			end
+		end
+
 		universe:updateLaunchResources(resources)
 
 		total:clear()
@@ -117,7 +131,7 @@ function LaunchLoadoutDialog.showCoreBlock(
 		universe:getLaunchResources():each(function(item: any, amount: number)
 			total:add(item, amount)
 		end)
-		self.valid = sitems:has(total) or PlanetDialog.debugSelect
+		self.valid = (sitems:has(total) or PlanetDialog.debugSelect) and accepts(self.selected)
 	end
 
 	local function rebuild(table: any)
@@ -223,6 +237,10 @@ function LaunchLoadoutDialog.showCoreBlock(
 	if self.selected == nil then
 		self.selected = schematics:getLoadouts():get((Blocks :: any).coreShard):first()
 	end
+	if asks and not (destination:allowLaunchSchematics() and accepts(self.selected)) then
+		-- what the server launches if it isn't told
+		self.selected = schematics:getDefaultLoadout(core) or self.selected
+	end
 
 	cont:add(Core.bundle:format("launch.from", { sector:name() })):row()
 
@@ -236,7 +254,7 @@ function LaunchLoadoutDialog.showCoreBlock(
 						return not tile.block:supportsEnv(sector.planet.defaultEnv)
 							-- make sure block can be built here.
 							or not tile.block:isOnPlanet(sector.planet)
-					end)
+					end) or not accepts(s)
 				then
 					return
 				end

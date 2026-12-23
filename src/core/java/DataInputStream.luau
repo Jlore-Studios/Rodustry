@@ -10,6 +10,8 @@
 --   readUnsignedByte and readBoolean come from in_:read(). A stream that counts what it hands out (Arc's
 --   CounterInputStream) counts the same. The end of the input, part-way through a value too, errors
 --   "EOFException" once the bytes that were there are consumed.
+-- - From a ByteArrayInputStream that reads as that class does, the shorts, ints and floats are read where they lie. That is
+--   the same but for the calls, which nobody sees: a snapshot has thousands of them. (tools/frame)
 -- - readLong returns a long as hi, lo (Long.luau). readFloat returns the float's value as a number; a NaN's payload
 --   doesn't survive Luau's number, as nothing the port does tells NaNs apart.
 -- - readUTF reads Java's modified UTF-8 (an unsigned short length, then that many bytes) and errors
@@ -17,6 +19,7 @@
 --   JavaString says (a lone surrogate is its 3-byte sequence, a pair is its code point). readUTF(input) is also the
 --   static DataInputStream.readUTF(DataInput), for any object with readUnsignedShort and readFully.
 -- - readLine isn't here: it is deprecated, and nothing the port runs calls it.
+local ByteArrayInputStream = require("./ByteArrayInputStream")
 local FilterInputStream = require("./FilterInputStream")
 local InputStream = require("./InputStream")
 local JavaString = require("./JavaString")
@@ -32,6 +35,34 @@ local readu8, readu32, writeu16 = buffer.readu8, buffer.readu32, buffer.writeu16
 local byteswap = bit32.byteswap
 
 local scratch = buffer.create(8)
+
+local bytesRead = ByteArrayInputStream.read
+
+-- readFully of the first bytes of a buffer that has room for them. Most streams give them all at once.
+local function fill(self: any, b: buffer, size: number)
+	local count = self.in_:read(b, 0, size)
+	if count ~= size then
+		if count < 0 then
+			error("EOFException", 0)
+		end
+		self:readFully(b, count, size - count)
+	end
+end
+
+-- The buffer to read the next size bytes from, and where in it.
+local function take(self: any, size: number): (buffer, number)
+	local input = self.in_
+	if input.read == bytesRead then
+		local pos = input.pos
+		if pos + size <= input.count then
+			input.pos = pos + size
+			return input.buf, pos
+		end
+	end
+	local b = self.readBuffer
+	fill(self, b, size)
+	return b, 0
+end
 
 function DataInputStream.new(input: any): DataInputStream
 	local self: any = setmetatable({}, DataInputStream)
@@ -103,9 +134,8 @@ function DataInputStream.readShort(self: DataInputStream): number
 end
 
 function DataInputStream.readUnsignedShort(self: DataInputStream): number
-	local b = self.readBuffer
-	self:readFully(b, 0, 2)
-	return readu8(b, 0) * 256 + readu8(b, 1)
+	local b, at = take(self, 2)
+	return readu8(b, at) * 256 + readu8(b, at + 1)
 end
 
 -- A char as its UTF-16 code unit, 0 to 65535.
@@ -114,28 +144,26 @@ function DataInputStream.readChar(self: DataInputStream): number
 end
 
 function DataInputStream.readInt(self: DataInputStream): number
-	local b = self.readBuffer
-	self:readFully(b, 0, 4)
-	return Num.int32(byteswap(readu32(b, 0)))
+	local b, at = take(self, 4)
+	return Num.int32(byteswap(readu32(b, at)))
 end
 
 -- A long, as hi, lo.
 function DataInputStream.readLong(self: DataInputStream): (number, number)
 	local b = self.readBuffer
-	self:readFully(b, 0, 8)
+	fill(self, b, 8)
 	return byteswap(readu32(b, 0)), byteswap(readu32(b, 4))
 end
 
 function DataInputStream.readFloat(self: DataInputStream): number
-	local b = self.readBuffer
-	self:readFully(b, 0, 4)
-	buffer.writeu32(scratch, 0, byteswap(readu32(b, 0)))
+	local b, at = take(self, 4)
+	buffer.writeu32(scratch, 0, byteswap(readu32(b, at)))
 	return buffer.readf32(scratch, 0)
 end
 
 function DataInputStream.readDouble(self: DataInputStream): number
 	local b = self.readBuffer
-	self:readFully(b, 0, 8)
+	fill(self, b, 8)
 	buffer.writeu32(scratch, 0, byteswap(readu32(b, 4)))
 	buffer.writeu32(scratch, 4, byteswap(readu32(b, 0)))
 	return buffer.readf64(scratch, 0)

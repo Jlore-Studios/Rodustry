@@ -178,6 +178,69 @@ function Tile.new(x: number, y: number, floor: any?, overlay: any?, wall: any?):
 	return self
 end
 
+-- Makes `count` tiles alike in a map's array, from an index on, as Tile.new does one by one. Returns false, having done
+-- nothing, if any of it takes more than that: a block with a building, one that is drawn with the walls, or a world that
+-- isn't being made.
+function Tile.newRun(
+	array: { any },
+	width: number,
+	from: number,
+	count: number,
+	floor: any,
+	overlay: any,
+	wall: any
+): boolean
+	local floorField, overlayField, blockField = floorOf(floor), floorOf(overlay), resolve(wall)
+	if
+		floorField == nil
+		or overlayField == nil
+		or blockField == nil
+		or blockField:hasBuilding()
+		or blockField:isStatic()
+		or not world():isGenerating()
+		or width > 32767
+		or (from + count) // width > 32767
+	then
+		return false
+	end
+	for i = from, from + count - 1 do
+		array[i + 1] = setmetatable(
+			{
+				data = 0,
+				floorData = 0,
+				overlayData = 0,
+				extraData = 0,
+				build = nil,
+				x = i % width,
+				y = i // width,
+				blockField = blockField,
+				floorField = floorField,
+				overlayField = overlayField,
+				changing = false,
+			} :: Fields,
+			Tile
+		)
+	end
+	return true
+end
+
+-- Sets the block of `count` tiles of a map's array, from an index on, as setBlock does one by one.
+function Tile.setRun(array: { any }, from: number, count: number, block: any)
+	-- setBlock's shortcut, for a block that isn't told either.
+	local quiet = world():isGenerating()
+		and not block:hasBuilding()
+		and not block:isMultiblock()
+		and block.blockChanged == (require :: any)("./Block").blockChanged
+	for i = from + 1, from + count do
+		local tile = array[i]
+		if quiet and tile.build == nil and getmetatable(tile) == Tile then
+			tile.blockField = block
+		else
+			tile:setBlock(block)
+		end
+	end
+end
+
 -- The constructor, for a subclass (EditorTile) to run on its own instance: it calls the subclass's changeBuild.
 function Tile.construct(self: Tile, x: number, y: number, floor: any?, overlay: any?, wall: any?)
 	self.data = 0
@@ -753,8 +816,9 @@ function Tile.nearbyBuild(self: Tile, rotation: number): any
 	if rotation < 0 or rotation > 3 then
 		return nil
 	end
-	local d = Geometry.d4(rotation)
-	return world():build(self.x + d.x, self.y + d.y)
+	local d = Geometry.d4Field[rotation + 1]
+	local tile = world().tiles:get(self.x + d.x, self.y + d.y)
+	return if tile == nil then nil else tile.build
 end
 
 function Tile.interactable(self: Tile, team: any): boolean

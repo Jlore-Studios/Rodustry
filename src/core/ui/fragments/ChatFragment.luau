@@ -1,6 +1,9 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/fragments/ChatFragment.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the fields shown and layout take a Field suffix.
+--
+-- draw lays each message out twice in each frame in Java, once for its height and once to draw it. Here a line keeps what
+-- it laid out until its text, its place, its width or the font is another. (tools/frame)
 
 local Align = require("../../arc/util/Align")
 local Call = require("../../gen/Call")
@@ -78,6 +81,8 @@ function ChatFragment.new(): ChatFragment
 	self.historyPos = 0
 	self.scrollPos = 0
 	self.lastFrameHadFocus = false
+	-- The port's: what each line drew last, from the bottom.
+	self.lines = {}
 
 	self:setFillParent(true)
 	self.font = Fonts.def
@@ -208,10 +213,70 @@ local function rect(x: number, y: number, w: number, h: number)
 	Draw.rect("whiteui", x + w / 2, y + h / 2, w, h)
 end
 
+-- What a line of the chat drew last: the message, all that its layout depends on, and the layout's height. The cache has its
+-- glyphs at x, y with alpha, or none yet if x isn't a number.
+type Line = {
+	font: any,
+	cache: any,
+	message: string,
+	width: number,
+	scaleX: number,
+	scaleY: number,
+	markup: boolean,
+	integer: boolean,
+	height: number,
+	x: number,
+	y: number,
+	alpha: number,
+}
+
+-- The line at index, from the bottom, with a message laid out in a width.
+local function lineOf(self: any, index: number, message: string, width: number): Line
+	local font = self.font
+	local data = font:getData()
+	local scaleX, scaleY = data.scaleX, data.scaleY
+	local markup, integer = data.markupEnabled, font.integer
+	local line: Line? = self.lines[index]
+	if
+		line ~= nil
+		and line.message == message
+		and line.width == width
+		and line.font == font
+		and line.scaleX == scaleX
+		and line.scaleY == scaleY
+		and line.markup == markup
+		and line.integer == integer
+	then
+		return line
+	end
+	local layout = self.layoutField
+	layout:setText(font, message, Color.white, width, Align.bottomLeft, true)
+	local made: Line = {
+		font = font,
+		cache = if line ~= nil
+				and line.font == font
+				and line.integer == integer
+			then line.cache
+			else font:newFontCache(),
+		message = message,
+		width = width,
+		scaleX = scaleX,
+		scaleY = scaleY,
+		markup = markup,
+		integer = integer,
+		height = layout.height,
+		x = 0 / 0,
+		y = 0,
+		alpha = 1,
+	}
+	self.lines[index] = made
+	return made
+end
+
 function ChatFragment.draw(self: ChatFragment)
 	local scene = Core.scene
 	local shown, chatfield, shadowColor = self.shownField, self.chatfield, self.shadowColor
-	local offsetx, offsety, font, layout = self.offsetx, self.offsety, self.font, self.layoutField
+	local offsetx, offsety = self.offsetx, self.offsety
 	local opacity = f32(Core.settings:getInt("chatopacity") / 100)
 	local textWidth = Num.min(f32(Core.graphics:getWidth() / 1.5), Scl.scl(700))
 
@@ -233,31 +298,39 @@ function ChatFragment.draw(self: ChatFragment)
 
 	local messages, scrollPos, fadetime = self.messages, self.scrollPos, self.fadetime
 	local theight = f32(f32(f32(offsety + spacing) + self:getMarginBottom()) + scene.marginBottom)
-	local cache = font:getCache()
 	local i = scrollPos
 	while i < messages.size and i < messagesShown + scrollPos and (i < fadetime or shown) do
 		local message = messages:get(i)
 
-		layout:setText(font, message, Color.white, textWidth, Align.bottomLeft, true)
-		theight = f32(theight + f32(layout.height + self.textspacing))
+		local line = lineOf(self, i - scrollPos, message, textWidth)
+		local cache, height = line.cache, line.height
+		theight = f32(theight + f32(height + self.textspacing))
 		if i - scrollPos == 0 then
 			theight = f32(theight - f32(self.textspacing + 1))
 		end
 
-		cache:clear()
-		cache:setColor(Color.white)
 		local x, y = f32(self.fontoffsetx + offsetx), f32(offsety + theight)
-		cache:addText(message, x, y, textWidth, Align.bottomLeft, true)
+		local alphas = line.alpha
+		if line.x ~= x or line.y ~= y then
+			cache:clear()
+			cache:setColor(Color.white)
+			cache:addText(message, x, y, textWidth, Align.bottomLeft, true)
+			line.x, line.y = x, y
+			alphas = -1
+		end
 
 		local left = f32(fadetime - i)
 		if not shown and left < 1 and left >= 0 then
-			cache:setAlphas(f32(left * opacity))
+			line.alpha = f32(left * opacity)
 			Draw.color(0, 0, 0, f32(f32(shadowColor.a * left) * opacity))
 		else
-			cache:setAlphas(opacity)
+			line.alpha = opacity
+		end
+		if line.alpha ~= alphas then
+			cache:setAlphas(line.alpha)
 		end
 
-		rect(offsetx, theight - layout.height - 2, textWidth + Scl.scl(4), layout.height + self.textspacing)
+		rect(offsetx, theight - height - 2, textWidth + Scl.scl(4), height + self.textspacing)
 		Draw.color(shadowColor)
 		Draw.alpha(f32(opacity * shadowColor.a))
 

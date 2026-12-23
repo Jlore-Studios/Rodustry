@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/Pathfinder.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the thread's loop runs in the game update, on PathClock's ticks and steps.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the thread's loop runs in the game update, on PathClock's ticks and steps; a preloaded field is searched cheapest tile first.
 
 -- The flow fields that wave units follow: for a team, a way of moving (a cost type) and a kind of target, the cost of
 -- getting from each tile to the nearest target.
@@ -683,10 +683,107 @@ local function registerPath(self: Pathfinder, path: Flowfield)
 	end
 end
 
+-- Runs a path's search to its end, for the same weights as updateFrontier's. That one takes the tiles in the order they
+-- were found, and each again whenever a cheaper way to it turns up, which on a large map is many times for most. Once
+-- nothing is left to take, a tile's weight is that of its cheapest way whatever the order was. So this takes the cheapest
+-- first, and each tile once.
+--
+-- The targets come first, as upstream takes them: one is given a weight of its own when a neighbor reaches it, so what
+-- a target passes on depends on whether another beside it was taken before.
+local function finishSearch(self: Pathfinder, path: Flowfield)
+	local frontier = path.frontier
+	updateFrontier(self, path, frontier.size)
+
+	local tiles, weights, searches = self.tiles, path.weights, path.searches
+	local cost, team, search = path.cost, path.team.id, path.search
+	local w = path.width
+	local count = w * path.height
+	local costs: { [number]: number } = {}
+
+	-- The tiles to take, by their weight.
+	local found: { [number]: { number } } = {}
+	local left = 0
+	local function add(tile: number, weight: number)
+		local same = found[weight]
+		if same == nil then
+			found[weight] = { tile }
+		else
+			table.insert(same, tile)
+		end
+		left += 1
+	end
+	while frontier.size > 0 do
+		local tile = frontier:removeLast()
+		add(tile, readi32(weights, tile * 4))
+	end
+
+	local steps = 0
+	local weight = 0
+	while left > 0 do
+		local same = found[weight]
+		if same == nil then
+			weight += 1
+			continue
+		end
+		found[weight] = nil
+		left -= #same
+		for _, tile in same do
+			steps += 1
+			if steps % REST == 0 then
+				Threads.rest()
+			end
+			-- A cheaper way was found since.
+			if readi32(weights, tile * 4) ~= weight then
+				continue
+			end
+			local x = tile % w
+			for i = 0, 3 do
+				local newPos: number
+				if i == 0 then
+					newPos = if x + 1 < w then tile + 1 else -1
+				elseif i == 1 then
+					newPos = if tile + w < count then tile + w else -1
+				elseif i == 2 then
+					newPos = if x > 0 then tile - 1 else -1
+				else
+					newPos = tile - w
+				end
+				if newPos < 0 then
+					continue
+				end
+
+				local reached = readi16(searches, newPos * 2) >= search
+				if reached and readi32(weights, newPos * 4) <= weight then
+					continue
+				end
+				local other = readi32(tiles, newPos * 4)
+				local otherCost = costs[other]
+				if otherCost == nil then
+					otherCost = cost(team, other)
+					costs[other] = otherCost
+				end
+				if otherCost ~= impassable then
+					local newCost = weight + otherCost
+					if not reached or readi32(weights, newPos * 4) > newCost then
+						writei32(weights, newPos * 4, newCost)
+						writei16(searches, newPos * 2, search)
+						add(newPos, newCost)
+					end
+				end
+			end
+		end
+	end
+
+	buffer.copy(path.completeWeights, 0, weights)
+	path.hasComplete = true
+end
+
 local function preloadPath(self: Pathfinder, path: Flowfield)
 	(path :: any):updateTargetPositions()
 	registerPath(self, path)
-	updateFrontier(self, path, -1)
+	if path.frontier.size > 0 then
+		finishSearch(self, path)
+	end
 end
 
 function Pathfinder.new(): Pathfinder
@@ -917,6 +1014,10 @@ end
 
 -- What packTile asks of a tile's neighbors, as bits.
 local SOLID, DEEP, LEG_SOLID, LIQUID, PASSABLE = 1, 2, 4, 8, 16
+-- And of the tile itself.
+local OPEN_LIQUID, DAMAGES = 32, 64
+-- For a neighbor outside of the map.
+local NO_TILE = 128
 
 -- Not upstream's: packTile of every tile, for the loop of WorldLoadEvent. packTile asks each tile the same questions for
 -- each of its neighbors. This asks each tile once, which takes a third of the time: a big map's load was half that loop.
@@ -926,26 +1027,42 @@ function Pathfinder.packTiles(self: Pathfinder, tiles: any)
 	local height = Pathfinder.wheight
 	local out = self.tiles
 	local facts = buffer.create(count)
+	-- The facts of a tile without a building, by its floor and its block, and by whether its data makes it solid for legs.
+	local ofKind: { [number]: number } = {}
 	for i = 0, count - 1 do
 		if i % width == 0 then
 			Threads.rest()
 		end
 		local tile = tiles:geti(i)
-		buffer.writeu8(
-			facts,
-			i,
-			(if tile:solid() then SOLID else 0)
-				+ (if tile:isDeep() then DEEP else 0)
-				+ (if tile:legSolid() then LEG_SOLID else 0)
-				+ (if tile:floor().isLiquid then LIQUID else 0)
-				+ (if tile:block().teamPassable then PASSABLE else 0)
-		)
+		local floor, block = tile:floor(), tile:block()
+		local kind = -1
+		if tile.build == nil then
+			kind = (floor.id * 65536 + block.id) * 2 + (if tile.data >= 2 then 1 else 0)
+			local known = ofKind[kind]
+			if known ~= nil then
+				buffer.writeu8(facts, i, known)
+				continue
+			end
+		end
+		local fact = (if tile:solid() then SOLID else 0)
+			+ (if tile:isDeep() then DEEP else 0)
+			+ (if tile:legSolid() then LEG_SOLID else 0)
+			+ (if floor.isLiquid then LIQUID else 0)
+			+ (if block.teamPassable then PASSABLE else 0)
+			+ (if floor.isLiquid and not block.solid then OPEN_LIQUID else 0)
+			+ (if floor:damages() then DAMAGES else 0)
+		buffer.writeu8(facts, i, fact)
+		if kind ~= -1 then
+			ofKind[kind] = fact
+		end
 	end
 
 	CoreBlock = CoreBlock or (require :: any)("../world/blocks/storage/CoreBlock")
 	local coreCapture = vars().state.rules.coreCapture
 	-- PathTile.get's answers for tiles without health, by its other parameters: a map has few different ones.
 	local packed: { [number]: number } = {}
+	-- And for tiles without a building, by its facts and its four neighbors'.
+	local around: { [number]: number } = {}
 	for i = 0, count - 1 do
 		if i % width == 0 then
 			Threads.rest()
@@ -954,6 +1071,21 @@ function Pathfinder.packTiles(self: Pathfinder, tiles: any)
 		local x = i % width
 		local y = i // width
 		local fact = buffer.readu8(facts, i)
+
+		-- A deep tile's answer can depend on the four beyond as well.
+		local sides = -1
+		if tile.build == nil and band(fact, DEEP) == 0 then
+			sides = fact
+				+ (if x + 1 < width then buffer.readu8(facts, i + 1) else NO_TILE) * 256
+				+ (if y + 1 < height then buffer.readu8(facts, i + width) else NO_TILE) * 65536
+				+ (if x > 0 then buffer.readu8(facts, i - 1) else NO_TILE) * 16777216
+				+ (if y > 0 then buffer.readu8(facts, i - width) else NO_TILE) * 4294967296
+			local known = around[sides]
+			if known ~= nil then
+				writei32(out, i * 4, known)
+				continue
+			end
+		end
 		local isSolid, isDeep = band(fact, SOLID) ~= 0, band(fact, DEEP) ~= 0
 		local isNearLiquid, isNearSolid, isNearLegSolid, isNearGround = false, false, false, false
 		local allDeep, nearDeep = isDeep, isDeep
@@ -1006,7 +1138,7 @@ function Pathfinder.packTiles(self: Pathfinder, tiles: any)
 			end
 		end
 
-		local tid, build, block, floor = tile:getTeamID(), tile.build, tile:block(), tile:floor()
+		local tid, build, block = tile:getTeamID(), tile.build, tile:block()
 		local life = if build == nil
 				or not isSolid
 				or CoreBlock.instanceOf(block)
@@ -1015,11 +1147,8 @@ function Pathfinder.packTiles(self: Pathfinder, tiles: any)
 		if tid == 0 and build ~= nil and coreCapture then
 			tid = 255
 		end
-		local isLiquid = floor.isLiquid and not block.solid
-		local hurts = floor:damages()
-		local key = tid * 32 + fact
-		key = key * 2 + (if isLiquid then 1 else 0)
-		key = key * 2 + (if hurts then 1 else 0)
+		local isLiquid, hurts = band(fact, OPEN_LIQUID) ~= 0, band(fact, DAMAGES) ~= 0
+		local key = tid * 128 + fact
 		key = key * 2 + (if isNearLiquid then 1 else 0)
 		key = key * 2 + (if isNearGround then 1 else 0)
 		key = key * 2 + (if isNearSolid then 1 else 0)
@@ -1048,6 +1177,9 @@ function Pathfinder.packTiles(self: Pathfinder, tiles: any)
 				packed[key] = made
 			end
 			value = made
+		end
+		if sides ~= -1 then
+			around[sides] = value :: number
 		end
 		writei32(out, i * 4, value :: number)
 	end
