@@ -1,11 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/PayloadComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no table of its payloads.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: a payload dropped on a client asks no netClient.
 
 -- A unit that carries units and buildings.
 --
 --   - canPickup and pickup take a unit or a building, and tell them apart as they run.
---   - Partial (port/status.json): contentInfo, a UI table, is not yet ported.
+--   - Partial (port/status.json): what a client's netClient is told of a payload it drops is not yet ported.
 local Build = require("../../world/Build")
 local BuildPayload = require("../../world/blocks/payloads/BuildPayload")
 local EntityGroup = require("../EntityGroup")
@@ -339,8 +339,19 @@ function PayloadComp.playPayloadDropSound(entity: any, payload: any)
 	dropSound:at(entity, Mathf.random(f32(0.9), f32(1.1)))
 end
 
-function PayloadComp.contentInfo(_entity: any, _table: any, _itemSize: number, _width: number)
-	error("PayloadComp: not yet ported (UI)", 2)
+function PayloadComp.contentInfo(entity: any, table_: any, itemSize: number, width: number)
+	table_:clear()
+	table_:top():left()
+
+	local pad = 0
+	local items = entity.payloads.size
+	if f32(f32(itemSize * items) + f32(pad * items)) > width then
+		pad = f32(f32(width - f32(itemSize * items)) / items)
+	end
+
+	for _, p in entity.payloads do
+		table_:image(p:icon()):size(itemSize):padRight(pad)
+	end
 end
 
 return PayloadComp

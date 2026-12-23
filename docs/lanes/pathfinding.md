@@ -29,12 +29,17 @@ renderers' from `tools/extract/VectorsRenderers.java`.
 - Slice 8 (`lane/pathfinding-08-fog`, on slice 7): `FogRenderer`, `EnvRenderers`, `ParticleRenderer` and
   `OverlayRenderer`, each held to Java's step by step. `tests/frames.luau` is the comparison all the renderers' specs
   share.
+- Slice 9 (`lane/pathfinding-09-menus`, on slice 8 and merge train 1223-0730): `MenuRenderer`, held to Java's tile by
+  tile over ten seeds, with its lists and frames, and `DebugCollisionRenderer`.
 
 ## Next
 
-1. The rest of the renderers, a slice or two: `MinimapRenderer`, `MenuRenderer`, `LoadRenderer`,
-   `core/Renderer`.
-2. A parity scenario with a wave walking to a core.
+1. `MinimapRenderer`. It needs `MapIO.colorFor` (`lane/production-06-saves`), and `Fonts.outline` and `Icon`
+   (`lane/view-08-fonts`).
+2. `LoadRenderer`. It needs `Camera3D` and `MeshBuilder` (`lane/maps-05-planet-drawing`) and the fonts.
+3. What is partial in `entities/bullet`'s and `world/consumers`' drawing and display, with the bullets lane's branches
+   in: the coordinator gave it to this lane. `core/Renderer` is the liquids lane's.
+4. A parity scenario with a wave walking to a core.
 
 ## Decisions
 
@@ -50,6 +55,10 @@ renderers' from `tools/extract/VectorsRenderers.java`.
   and `OverlayRenderer` read them so. Much of the older code here still calls `player:team()`.
 - **What `OverlayRenderer` asks for and doesn't have yet:** the input handler's and the HUD's methods it calls (ui),
   `Block.drawPlaceText` (fonts), and `drawDisabled` (the interface's icons). The last two error "not yet ported".
+- **`MenuRenderer.spec`'s player** has a `team` that is a field and can be called, since `UnitType.draw` still calls it.
+  Once the entities lane's `Player` is in `main` (#175), a plain field does.
+- **A menu belongs where no game runs.** `MenuRenderer.new()` puts its world in `Vars.world` and draws from
+  `Mathf.rand`, as upstream's does. Once it is made, drawing it asks for no random number.
 - **Particles are never culled.** `ParticleRenderer.add` means to leave out what is off the screen, but upstream centers
   the box it asks on the particle. The port keeps that.
 - **What the renderers' mutation check leaves.** Checks that save work and change nothing (clearing `dirtyChunks`, which
