@@ -1,6 +1,7 @@
 # Lane: saves
 
-See [LANES.md](../LANES.md).
+See [LANES.md](../LANES.md). The production lane's session took this lane over on 2026-12-23, from
+`lane/production-06-saves` on.
 
 ## Done
 
@@ -17,34 +18,49 @@ See [LANES.md](../LANES.md).
   - `src/core/java/JavaArray.luau`: an array's element type, and its length if it holds nulls. A byte[] is a `buffer`.
 
 - `JsonIO`, and what reads and writes through it: `Rules.copy`, `TeamRules`, `SpawnGroup.read`, `Attributes`,
-  `MapMarkers.read` and `write`, `TypeIO`'s rules, objectives and markers, and `Maps`' filters and waves (`Maps` is
-  partial: no list of maps). `save-json.json` holds Java's answers. For other lanes:
+  `MapMarkers.read` and `write`, `TypeIO`'s rules, objectives and markers, and `Maps`' filters and waves. `save-json.json` holds Java's answers. For other lanes:
   - `JsonIO.write(object, class?)` takes the class of an array, which Luau can't tell.
   - Tags and serializers take a `Class.forName(...)` while a module loads. A class table makes `Class` load every ported
     module, which hangs if one of them is still loading.
   - A number read with no type to say what it is (a tag `c:3`) is a boxed Float, as Java's is.
 - `ContentLoader.setTemporaryMapper` takes, by type, `{ n = length, [id + 1] = content }`.
+- The save format: `SaveVersion`, `Save1` to `Save13` and the legacy readers, `SaveIO`, `SaveMeta`, `MapIO`, `Map`, `Maps`
+  and the preview loaders. `tests/savefiles.luau` has what their specs share, a headless game with the content loaded
+  and files of its own first of all. What proves them, each made by a method of `VectorsSaves.java`:
+
+  | Vectors | Spec | What |
+  | --- | --- | --- |
+  | `save-files.json` | `BundledMaps1` to `8` (`tests/bundledmaps.luau`) | all 120 of upstream's maps and old saves: every region written after a load, after a second one, and once played |
+  | `save-scenes.json`, `save-broken.json` | `SaveVersion` | 24 built worlds, and 160 damaged saves |
+  | `save-versions.json` | `SaveVersions` | versions 3, 6 and 12, which no file is left of, and each reader on the others' files |
+  | `save-steps.json` | `SaveIO` | saving and loading by file: backups, broken and missing files, playing a map |
+  | `save-maps.json` | `Map` | what a map says of itself, and the order maps sort in |
+  | `save-list.json` | `Maps` | the list of maps, the next one to play, imports and previews |
+  | `save-previews.json` | `MapIO` | maps' pictures |
+
+  Some checks take seconds a file, so the specs take a sample: a second load and a play of every eighth file
+  (`AGAIN`, `PLAYED`), and the pictures of every seventh (`EVERY`). Set those to 1 to check every file, as was done when
+  they were written.
+- In saves, the port differs from Java in this only: a patch from before patches had names is named by its text and not
+  at random, and `Reads` raises an `IOException` without a `RuntimeException` around it (`savefiles.plainCauses`).
+  Content-keyed sets have another order in every run of Java, so the comparison sorts them.
 
 ## Next
 
-1. `SaveVersion` and every version, then `SaveIO` and `MapIO`, with `SaveMeta` and `Map`. `world`'s
-   `lane/world-02-building-behavior` has Tile's writes and World's map load.
-2. `Schematic` and `Schematics`, `Maps`, `game/Saves`.
-3. With `world`: every built-in map loads, and a save round-trips byte for byte.
-4. `TypeIO`'s missing paths, as the lanes below land.
+1. `game/Saves` (save slots, autosaving, sectors' saves). `SavePreviewLoader` is ported, and gets its test with it.
+2. `World.loadSector`, with the `world` lane. `MapIO`, `SaveIO` and `Maps` are ready for it.
+3. `TypeIO`'s missing paths, as the lanes below land. `LegacyIO.readServers` waits for `JoinDialog.Server`.
 
 ## Needs
 
-- `entities`: `Groups` and `EntityMapping`, for `TypeIO` to find a unit, a player or an entity by its id. `EntityIO` can
-  call `TypeIO` now. It tells units, players and bullets by `components` (`UnitComp`, `PlayerComp`, `BulletComp`,
-  `BlockUnitComp`).
+- A host: `Vars.init()` makes `Vars.maps` but doesn't load it, as it can't know whether there are files. Upstream's
+  calls `maps.load()` last. A host calls `Vars.maps:load()` once `Core.files` finds `maps/default/`.
 - `world`, `power`, `systems` and any lane whose buildings have a config:
   - `config()` returns arrays through `JavaArray.of("Point2", ...)`: an empty one has no type otherwise, and
     `writeObject` errors on it.
   - A config or a value read from a save can be a boxed `JavaNumber`. Read it with `JavaNumber.toDouble`, and ask
     `JavaNumber.instanceOf` where Java asks `instanceof Number`.
   - Where Java calls `TypeIO.writeObject` with a `double` (`LogicBlock`), call `TypeIO.writeObjectDouble`.
-- `view`: `PlanetParams` (`Rules.planetBackground`) and `SoundControl.findMusic` (`MusicContainer.get`).
 - `ai`: `LogicAI`, `CommandAI`, `AssemblerAI` and `GroundAI`. `systems`: `LMarkerControl`. Both for `TypeIO`.
 
 ## Open problems

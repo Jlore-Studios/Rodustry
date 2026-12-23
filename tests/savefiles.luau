@@ -123,12 +123,12 @@ local ORDERLESS = {
 	"coreItemCount",
 }
 
-function savefiles.ordered(json: string): string
+function savefiles.ordered(text: string): string
 	for _, name in ORDERLESS do
 		-- A set is {values:[...]}, a map {...}.
 		for _, open in { "{values:%[", "{" } do
-			json = string.gsub(
-				json,
+			text = string.gsub(
+				text,
 				`({name}:{open})([^%[%]\{\}]*)([%]\}])`,
 				function(before: any, items: any, close: any)
 					local list = string.split(items, ",")
@@ -138,7 +138,7 @@ function savefiles.ordered(json: string): string
 			)
 		end
 	end
-	return json
+	return text
 end
 
 -- What the game writes now, inflated.

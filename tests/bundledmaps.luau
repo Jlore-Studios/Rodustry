@@ -18,7 +18,7 @@ local Vars = require("../src/core/Vars") :: any
 
 -- Every how many files that write the same twice are written twice, and are played. Files that Java writes another way
 -- the second time are all written twice.
-local AGAIN, PLAYED = 4, 4
+local AGAIN, PLAYED = 8, 8
 
 local function check(row: any, seed: number)
 	local file = Fi.new("map.msav")

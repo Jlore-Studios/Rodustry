@@ -8,6 +8,8 @@ local savefiles = require("../../savefiles")
 local AssetManager = require("../../../src/core/arc/assets/AssetManager")
 local Content = require("../../../src/core/ctype/Content")
 local Core = require("../../../src/core/arc/Core")
+local Events = require("../../../src/core/arc/Events")
+local EventType = require("../../../src/core/game/EventType")
 local Fi = require("../../../src/core/arc/files/Fi")
 local Gamemode = require("../../../src/core/game/Gamemode")
 local MapPreviewLoader = require("../../../src/core/maps/MapPreviewLoader")
@@ -253,5 +255,54 @@ return savefiles.inGame({
 		end)
 		maps:tryCatchMapError(function() end)
 		assert.equal(shown, { "@editor.errornot", "@editor.errorheader", "@editor.errorload java.io.IOException: no" })
+	end,
+
+	["a client can't turn its server's fog off, or schematics on"] = function()
+		MapPreviewLoader.setupLoaders()
+		local client = true
+		Vars.net = {
+			client = function(): boolean
+				return client
+			end,
+		} :: any
+		local function rules(fog: boolean, staticFog: boolean, schematics: boolean)
+			local r = Vars.state.rules
+			r.fog, r.staticFog, r.schematicsAllowed = fog, staticFog, schematics
+		end
+		local function now(): { boolean }
+			local r = Vars.state.rules
+			return { r.fog, r.staticFog, r.schematicsAllowed }
+		end
+
+		rules(true, true, false)
+		Events.fire(EventType.WorldLoadEvent)
+		rules(false, false, true)
+		Events.fire(EventType.Trigger.update)
+		assert.equal(now(), { true, true, false }, "held")
+		rules(false, false, true)
+		MapPreviewLoader.checkPreviews()
+		assert.equal(now(), { true, true, false }, "held by a check")
+
+		-- What the server allows stays the client's.
+		rules(false, false, true)
+		Events.fire(EventType.WorldLoadEvent)
+		rules(true, true, false)
+		Events.fire(EventType.Trigger.update)
+		assert.equal(now(), { true, true, false }, "its own")
+
+		rules(true, true, false)
+		client = false
+		Events.fire(EventType.WorldLoadEvent)
+		rules(false, false, true)
+		Events.fire(EventType.Trigger.update)
+		assert.equal(now(), { false, false, true }, "not a client")
+
+		client = true
+		rules(true, true, false)
+		Events.fire(EventType.WorldLoadEvent)
+		Events.fire(EventType.ResetEvent)
+		rules(false, false, true)
+		MapPreviewLoader.checkPreviews()
+		assert.equal(now(), { false, false, true }, "reset")
 	end,
 })
