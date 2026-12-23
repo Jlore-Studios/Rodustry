@@ -7,6 +7,9 @@
 -- A chunk that can't be baked, for lack of memory or of the right to read an image, is left to SpriteFrame, which shows
 -- its sprites one by one. For lack of memory it is tried again now and then. What upstream draws between two layers of liquid (drawUnderwater's) shows over all of the
 -- chunk's floor.
+--
+-- All the images of a frame's floor lie at one level, its lowest layer's, whether a chunk has that layer or not. The camera
+-- sees neighbors at two levels a little from the side, and through the gap between them, a black line now and then.
 local ChunkGrid = require("./ChunkGrid")
 
 -- How many frames a chunk that there was no memory for waits until it is tried again.
@@ -67,6 +70,9 @@ export type Floors = typeof(setmetatable(
 		high: number,
 		records: { [ChunkGrid.Chunk]: Record },
 		frame: number,
+		-- The level of the lowest layer of floor in a frame, and which frame's.
+		lowest: number,
+		lowestAt: number,
 		-- Whether a chunk is being baked, which can take frames.
 		busy: boolean,
 	},
@@ -83,6 +89,8 @@ function Floors.new(ground: Baker, walls: Baker, options: Options): Floors
 		high = 0,
 		records = {},
 		frame = 0,
+		lowest = 0,
+		lowestAt = -1,
 		busy = false,
 	}, Floors)
 end
@@ -144,10 +152,13 @@ function Floors.see(self: Floors, step: any, level: number, sharp: number?): boo
 		record.walls = level
 		self.walls:place(chunk, level)
 	elseif record.seen ~= self.frame then
-		-- The lowest of its layers says where the image lies.
+		-- The layers come from the lowest up, each with all of its chunks.
+		if self.lowestAt ~= self.frame then
+			self.lowestAt, self.lowest = self.frame, level
+		end
 		record.seen = self.frame
-		record.ground = level
-		self.ground:place(chunk, level)
+		record.ground = self.lowest
+		self.ground:place(chunk, self.lowest)
 	end
 	return not record.failed
 end
