@@ -56,10 +56,10 @@ Vars.steam = false
 -- content-init event, at Short.MAX_VALUE - 20 in both axes; BuildPayload makes it on first use here.
 Vars.emptyTile = nil :: any
 
--- The fog-of-war controller. Upstream's launcher makes it in Vars.init(); nil until a game with a world makes one.
+-- The fog-of-war controller, which initWorld() makes; nil in a game without a world.
 Vars.fogControl = nil :: any
 
--- The campaign's universe. Upstream's launcher makes it in Vars.init(); nil until a host that has settings makes one.
+-- The campaign's universe, which initWorld() makes where the host has made Core.settings; nil without them.
 Vars.universe = nil :: any
 
 -- Duration of one turn in ticks. Java's 2 * Time.toMinutes.
@@ -153,16 +153,21 @@ end
 
 -- The rest of upstream's Vars.init(): the world and what listens for its events, made in upstream's order. It is apart
 -- since most users of the content alone need no world. The last call's objects stop listening.
--- Not yet ported: the unit pathfinder and the fog.
+-- The universe reads its time from the settings, so it is made only where the host has made those.
+-- Not yet ported: the unit pathfinder.
 function Vars.initWorld()
 	if dropWorld ~= nil then
 		dropWorld()
 	end
 	dropWorld = (require :: any)("./arc/Events").collect(function()
 		Vars.world = (require :: any)("./core/World").new()
+		Vars.universe = if (require :: any)("./arc/Core").settings ~= nil
+			then (require :: any)("./game/Universe").new()
+			else nil
 		Vars.spawner = (require :: any)("./ai/WaveSpawner").new()
 		Vars.indexer = (require :: any)("./ai/BlockIndexer").new()
 		Vars.pathfinder = (require :: any)("./ai/Pathfinder").new()
+		Vars.fogControl = (require :: any)("./game/FogControl").new()
 	end)
 end
 

@@ -1,23 +1,25 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- SectorInfo (src/core/game/SectorInfo.luau): the defaults, the item stat handlers, the mean refreshers and the
--- import walks; write, prepare and update error (the live game). The defaults of every base-game sector's info
--- are also held to Java's by the content check (tools/content/parity.luau).
+-- import walks, and what write and update do without a world. TeamWorlds.spec holds write, prepare and update to Java's
+-- in worlds, and the content check (tools/content/parity.luau) the defaults of every base-game sector's info.
 
 local assert = require("../../assert")
+local keep = require("../../keep")
 local Blocks = require("../../../src/core/content/Blocks")
 local Item = require("../../../src/core/type/Item")
 local ItemStack = require("../../../src/core/type/ItemStack")
 local Planet = require("../../../src/core/type/Planet")
 local SectorInfo = require("../../../src/core/game/SectorInfo")
-local Vars = require("../../../src/core/Vars")
+local Time = require("../../../src/core/arc/util/Time") :: any
+local Vars = require("../../../src/core/Vars") :: any
 
 local function items(): (any, any)
 	Vars.init()
 	return Item.new("copper"), Item.new("lead")
 end
 
-return {
+return keep({ Vars, Time }, {
 	["new defaults the fields as Java's initializers do"] = function()
 		Vars.init()
 		local info = SectorInfo.new()
@@ -134,17 +136,53 @@ return {
 		assert.equal(info:sectorDataMatches(sector), false)
 	end,
 
-	["write, prepare and update error"] = function()
+	["write picks the waves, and takes a preset's where the planet has none"] = function()
 		Vars.init()
+		local planet = { allowWaves = true }
+		local sector: any = { planet = planet }
+		Vars.state.rules.sector = sector
 		local info = SectorInfo.new()
-		assert.errors(function()
-			info:write()
-		end, "live game")
-		assert.errors(function()
-			info:prepare(nil)
-		end, "live game")
-		assert.errors(function()
-			info:update()
-		end, "live game")
+		info.winWave = 0
+		info:write()
+		assert.equal({ info.winWave, Vars.state.rules.winWave }, { 30, 30 })
+		planet.allowWaves = false
+		info.winWave = 0
+		info:write()
+		assert.equal(info.winWave, 0)
+		sector.preset = { captureWave = 12 }
+		info:write()
+		assert.equal({ info.winWave, Vars.state.rules.winWave }, { 12, 12 })
+		planet.allowWaves = true
+		info.winWave = 7
+		info:write()
+		assert.equal(info.winWave, 7)
 	end,
-}
+
+	["update does nothing for a client, and waits a second between refreshes"] = function()
+		local copper = items()
+		local client = true
+		Vars.net = {
+			client = function(): boolean
+				return client
+			end,
+		}
+		Time.time = 1000
+		local info = SectorInfo.new()
+		info:handleCoreItem(copper, 60)
+		info:handleProduction(copper, 60)
+		info:update()
+		assert.equal(info.production.size, 0)
+		client = false
+		info:update()
+		assert.equal(info.production:get(copper).mean, 1)
+		assert.equal(info.coreDeltas[copper.id + 1], 0)
+		info:handleCoreItem(copper, 60)
+		info:handleProduction(copper, 60)
+		Time.time = 1059
+		info:update()
+		assert.equal(info.production:get(copper).mean, 1)
+		Time.time = 1060
+		info:update()
+		assert.equal(info.production:get(copper).mean, 2)
+	end,
+})

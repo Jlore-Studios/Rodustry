@@ -31,6 +31,15 @@ function Call.setOverlay(tile: any, overlay: any)
 	(require :: any)("../world/Tile").setOverlay(tile, overlay)
 end
 
+function Call.setTeams(positions: { number }, team: any)
+	(require :: any)("../world/Tile").setTeams(positions, team)
+end
+
+-- Teams'
+function Call.destroyPayload(build: any)
+	(require :: any)("../game/Teams").destroyPayload(build)
+end
+
 -- ConstructBlock's
 function Call.deconstructFinish(tile: any, block: any, builder: any)
 	(require :: any)("../world/blocks/ConstructBlock").deconstructFinish(tile, block, builder)

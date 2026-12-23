@@ -1,7 +1,9 @@
 // Rodustry: original file (GPL-3.0).
 // Test vectors for the game lane (docs/LANES.md) that need a running headless game: what upstream's FogControl shows on
 // small worlds, and what its Universe does to the campaign's sectors, written to RODUSTRY_OUT/vectors/game-fog.json and
-// game-universe.json. tests/core/game/FogControl.spec.luau and Universe.spec.luau check the port against them. Run it with VectorsPathfinding.java, whose worlds it uses:
+// game-universe.json, and what Teams and SectorInfo make of worlds with buildings and units, into game-teams.json.
+// tests/core/game/{FogControl,Universe,TeamWorlds}.spec.luau check the port against them. Run it with
+// VectorsPathfinding.java, whose worlds it uses:
 // RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsGameWorld.java tools/extract/VectorsPathfinding.java
 //
 // FogControl's threads never start here: their work is done on this thread as update() wakes them, since a thread's
@@ -17,6 +19,8 @@ import mindustry.game.EventType.*;
 import mindustry.game.*;
 import mindustry.gen.*;
 import mindustry.type.*;
+import mindustry.world.*;
+import mindustry.world.blocks.storage.CoreBlock.*;
 import org.junit.jupiter.api.*;
 
 import java.io.*;
@@ -41,6 +45,7 @@ public class VectorsGameWorld{
         Core.settings.setJson(mindustry.io.JsonIO.json);
         java.nio.file.Files.write(dir.resolve("game-universe.json"),
             ("{\n\"clock\": " + clock() + ",\n\"light\": " + light() + ",\n\"turns\": " + turns() + "\n}\n").getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("game-teams.json"), ("[\n" + teams() + "\n]\n").getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("game-fog.json"),
             ("{\n\"events\": " + events() + ",\n\"circles\": " + circles() + ",\n\"worlds\": " + worlds() + "\n}\n").getBytes(StandardCharsets.UTF_8));
     }
@@ -381,6 +386,227 @@ public class VectorsGameWorld{
             rules.sectorInvasion = invasion;
         }
         logic.reset();
+        return out.toString();
+    }
+
+    // Teams and SectorInfo.
+
+    static final String[] builds = {"sorter", "graphite-press", "router", "container", "illuminator", "battery", "conveyor", "world-processor", "launch-pad", "junction", "core-shard", "core-foundation"};
+    static final Team[] sides = {Team.sharded, Team.crux, Team.malis, Team.derelict};
+
+    static boolean fits(Block block, int x, int y, int width, int height){
+        int offset = (block.size - 1) / 2;
+        for(int dx = 0; dx < block.size; dx++){
+            for(int dy = 0; dy < block.size; dy++){
+                int wx = x + dx - offset, wy = y + dy - offset;
+                if(wx < 0 || wy < 0 || wx >= width || wy >= height || world.build(wx, wy) != null) return false;
+            }
+        }
+        return true;
+    }
+
+    /** Every building: where it is, its team and its health. */
+    static String standing(){
+        StringJoiner out = new StringJoiner(",", "[", "]");
+        for(Tile tile : world.tiles) if(tile.build != null && tile.build.tile == tile) out.add("[" + tile.pos() + "," + tile.build.team.id + "," + bits(tile.build.health) + "]");
+        return out.toString();
+    }
+
+    static String floors(){
+        StringJoiner out = new StringJoiner(",", "[", "]");
+        for(Tile tile : world.tiles) out.add("" + tile.floor().id);
+        return out.toString();
+    }
+
+    static String stats() throws Exception{
+        StringJoiner present = new StringJoiner(",", "[", "]"), bosses = new StringJoiner(",", "[", "]"), teams = new StringJoiner(",", "[", "]");
+        for(Teams.TeamData data : state.teams.present) present.add("" + data.team.id);
+        for(Unit unit : state.teams.bosses) bosses.add("" + units.indexOf(unit));
+        for(Team team : sides){
+            Teams.TeamData data = team.data();
+            StringJoiner in = new StringJoiner(",", "[", "]"), counts = new StringJoiner(",", "[", "]"), types = new StringJoiner(",", "[", "]"), near = new StringJoiner(",", "[", "]");
+            for(Unit unit : data.units) in.add("" + units.indexOf(unit));
+            if(data.typeCounts != null) for(int i = 0; i < data.typeCounts.length; i++) if(data.typeCounts[i] != 0) counts.add("[" + i + "," + data.typeCounts[i] + "]");
+            if(data.unitsByType != null) for(int i = 0; i < data.unitsByType.length; i++){
+                if(data.unitsByType[i] == null) continue;
+                StringJoiner of = new StringJoiner(",", "[", "]");
+                for(Unit unit : data.unitsByType[i]) of.add("" + units.indexOf(unit));
+                types.add("[" + i + "," + of + "]");
+            }
+            Seq<Unit> found = new Seq<>();
+            data.tree().intersect(300f, 0f, 100f, 100f, found);
+            for(Unit unit : found) near.add("" + units.indexOf(unit));
+            teams.add("{\"team\":" + team.id + ",\"units\":" + in + ",\"count\":" + data.unitCount + ",\"counts\":" + counts + ",\"types\":" + types + ",\"near\":" + near
+                + ",\"lastCore\":" + (data.lastCore == null ? -1 : data.lastCore.pos()) + ",\"buildings\":" + data.buildings.size + "}");
+        }
+        return "{\"present\":" + present + ",\"bosses\":" + bosses + ",\"teams\":" + teams + "}";
+    }
+
+    static String plans(){
+        StringJoiner out = new StringJoiner(",", "[", "]");
+        for(Team team : sides) for(Teams.BlockPlan plan : team.data().plans) out.add("[" + team.id + "," + plan.x + "," + plan.y + "," + plan.rotation + "," + plan.block.id + "]");
+        return out.toString();
+    }
+
+    static final Seq<Unit> units = new Seq<>();
+
+    static String teams() throws Exception{
+        StringJoiner out = new StringJoiner(",\n");
+        int width = 60, height = 26;
+        Field unsafe = field(Class.forName("sun.misc.Unsafe"), "theUnsafe");
+        Saves.SaveSlot save = (Saves.SaveSlot)((sun.misc.Unsafe)unsafe.get(null)).allocateInstance(Saves.SaveSlot.class);
+        for(int c = 0; c < 12; c++){
+            Rand rand = new Rand(700 + c);
+            logic.reset();
+            Groups.clear();
+            units.clear();
+            Time.clear();
+            Time.delta = 1f;
+            // Serpulo has floors that change when a sector is captured.
+            Planet planet = c % 4 == 2 ? Planets.erekir : Planets.serpulo;
+            Sector sector = planet.sectors.get(new int[]{40, 15, 40, 0}[c % 4]);
+            state.rules = new Rules();
+            state.rules.sector = sector;
+            state.rules.waves = c % 3 == 0;
+            state.rules.attackMode = c % 5 == 1;
+            // So that nothing falls or is planned but what Teams picks: with ghost blocks, Logic plans what is destroyed.
+            state.rules.damageExplosions = false;
+            state.rules.ghostBlocks = false;
+            state.rules.waveSpacing = 1000f + c;
+            state.rules.winWave = c * 4;
+            state.wave = 5 + c;
+            Seq<Block> kinds = Seq.with(Blocks.stone, Blocks.sand);
+            for(var entry : Planets.serpulo.sectorCaptureReplacements) if(c != 4) kinds.add(entry.key);
+            world.loadGenerator(width, height, tiles -> {
+                tiles.fill();
+                for(Tile tile : tiles) tile.setFloor(kinds.random(rand).asFloor());
+            });
+            // The generator's end removes nothing it finds, so what is there is what was drawn.
+            String floors = floors();
+            StringJoiner placed = new StringJoiner(",", "[", "]");
+            int cores = c % 5 == 0 ? 3 : c % 5 % 3;
+            for(int i = 0; i < 90; i++){
+                int kind = i < cores ? 10 + i % 2 : rand.random(0, builds.length - 3);
+                Block block = content.block(builds[kind]);
+                int x = rand.random(0, 34), y = rand.random(0, height - 1), rotation = rand.random(0, 3);
+                Team team = i < cores ? sides[(i + c) % 3] : rand.chance(0.6) ? Team.sharded : sides[rand.random(0, c % 4 == 3 ? 1 : 3)];
+                if(!fits(block, x, y, 36, height)) continue;
+                world.tile(x, y).setBlock(block, team, rotation);
+                placed.add("[" + block.id + "," + x + "," + y + "," + team.id + "," + rotation + "]");
+            }
+            StringJoiner made = new StringJoiner(",", "[", "]");
+            UnitType[] types = {UnitTypes.dagger, UnitTypes.flare, UnitTypes.mega, UnitTypes.nova, UnitTypes.quad};
+            for(int i = 0; i < 14; i++){
+                UnitType type = types[rand.random(types.length - 1)];
+                Team team = sides[rand.random(0, c % 4 == 3 ? 1 : 2)];
+                Unit unit = type.create(team);
+                unit.set((40 + i % 4 * 5) * tilesize, (2 + i / 4 * 6) * tilesize);
+                boolean boss = rand.chance(0.3);
+                if(boss) unit.apply(StatusEffects.boss, 99999f);
+                StringJoiner cargo = new StringJoiner(",", "[", "]");
+                if(unit instanceof Payloadc payloads){
+                    for(int k = rand.random(0, 2); k > 0; k--){
+                        UnitType in = types[rand.random(types.length - 1)];
+                        Unit carried = in.create(team);
+                        payloads.addPayload(new mindustry.world.blocks.payloads.UnitPayload(carried));
+                        int inner = -1;
+                        if(carried instanceof Payloadc deep && rand.chance(0.6)){
+                            deep.addPayload(new mindustry.world.blocks.payloads.UnitPayload(UnitTypes.dagger.create(team)));
+                            inner = UnitTypes.dagger.id;
+                        }
+                        cargo.add("[" + in.id + "," + inner + "]");
+                    }
+                    if(rand.chance(0.5)){
+                        payloads.addPayload(new mindustry.world.blocks.payloads.BuildPayload(Blocks.router, team));
+                        cargo.add("[-1,-1]");
+                    }
+                }
+                unit.add();
+                units.add(unit);
+                made.add("[" + type.id + "," + team.id + "," + bits(unit.x) + "," + bits(unit.y) + "," + bits(unit.hitSize) + "," + boss + "," + cargo + "]");
+            }
+            state.teams.updateTeamStats();
+            String stats = stats();
+
+            // The sector's info, over frames of trade with a sector that exports to it.
+            SectorInfo info = sector.info = new SectorInfo();
+            Sector from = sector.near().first();
+            from.save = save;
+            from.info = new SectorInfo();
+            from.info.destination = sector;
+            fill(rand, from.info.export, 0f, 3f);
+            info.winWave = c - 3;
+            StringJoiner trade = new StringJoiner(",", "[", "]"), means = new StringJoiner(",\n", "[", "]");
+            fill(rand, info.export, 0f, 3f);
+            String began = stats(info.export);
+            for(int f = 0; f < 400; f++){
+                Time.update();
+                if(rand.chance(0.4)){
+                    int what = rand.random(0, 3), item = rand.random(0, 9), amount = rand.random(what == 2 ? -300 : 1, 600);
+                    if(what == 0) info.handleItemExport(content.item(item), amount);
+                    if(what == 1) info.handleItemImport(content.item(item), amount);
+                    if(what == 2) info.handleCoreItem(content.item(item), amount);
+                    if(what == 3) info.handleProduction(content.item(item), amount);
+                    trade.add("[" + f + "," + what + "," + item + "," + amount + "]");
+                }
+                info.update();
+                if(f % 57 == 56) means.add("{\"production\":" + stats(info.production) + ",\"raw\":" + stats(info.rawProduction) + ",\"export\":" + stats(info.export) + ",\"imports\":" + stats(info.imports) + "}");
+            }
+            String partner = stats(from.info.export);
+            from.save = null;
+            from.info = new SectorInfo();
+
+            // Written to the rules, then read back from the world.
+            info.wave = 30 + c;
+            info.waves = c % 2 == 1;
+            info.attack = c % 4 == 2;
+            info.waveSpacing = 555f + c;
+            StringJoiner held = new StringJoiner(",", "[", "]");
+            for(int k = 0; k < 5; k++) info.items.set(content.item(rand.random(0, 9)), rand.random(1, 9000));
+            held.add(items(info.items));
+            info.write();
+            CoreBuild core = state.rules.defaultTeam.core();
+            StringJoiner inside = new StringJoiner(",", "[", "]");
+            if(core != null) for(Item item : content.items()) if(core.items.get(item) != 0) inside.add("[" + item.id + "," + core.items.get(item) + "]");
+            String wrote = "{\"wave\":" + state.wave + ",\"waves\":" + state.rules.waves + ",\"spacing\":" + bits(state.rules.waveSpacing) + ",\"winWave\":" + state.rules.winWave + ",\"attack\":" + state.rules.attackMode + ",\"core\":" + inside + "}";
+            for(Building build : Team.sharded.data().buildings) build.efficiency = c % 3 == 1 ? 0f : rand.random(1f);
+            StringJoiner powers = new StringJoiner(",", "[", "]");
+            for(Building build : Team.sharded.data().buildings) powers.add("[" + build.pos() + "," + bits(build.efficiency) + "]");
+            if(c % 4 == 3) info.spawnPosition = 77;
+            info.prepare(sector);
+            String read = "{\"info\":" + info(sector) + ",\"spacing\":" + bits(info.waveSpacing) + ",\"core\":" + info.bestCoreType.id + ",\"preset\":" + (info.lastPresetName == null ? "null" : quote(info.lastPresetName))
+                + ",\"size\":[" + info.lastWidth + "," + info.lastHeight + "],\"light\":" + bits(info.lightCoverage) + ",\"spawn\":" + info.spawnPosition + "}";
+            sector.info = new SectorInfo();
+
+            // What falls when a team does.
+            Time.clear();
+            Mathf.rand.setSeed(c);
+            // Java's unit cap has killed some already.
+            Seq<Unit> lost = units.select(u -> u.dead);
+            StringJoiner dead = new StringJoiner(",", "[", "]");
+            for(Unit unit : lost) dead.add("" + units.indexOf(unit));
+            float x = rand.random(0f, 270f), y = rand.random(0f, 200f), range = rand.random(40f, 160f);
+            boolean all = c % 3 == 2;
+            Teams.TeamData data = (c % 4 == 1 ? Team.crux : Team.sharded).data();
+            if(all) data.destroyToDerelict(); else data.timeDestroy(x, y, range);
+            float next = Mathf.rand.nextFloat();
+            String after = "{\"standing\":" + standing() + ",\"floors\":" + floors() + ",\"plans\":" + plans() + ",\"next\":" + bits(next) + "}";
+            StringJoiner fell = new StringJoiner(",", "[", "]");
+            Seq<Building> alive = new Seq<>();
+            Seq<Unit> living = units.select(u -> !lost.contains(u));
+            for(Tile tile : world.tiles) if(tile.build != null && tile.build.tile == tile) alive.add(tile.build);
+            for(int f = 0; f < 370; f++){
+                Time.update();
+                for(Building build : alive.copy()) if(build.dead){ alive.remove(build); fell.add("[" + f + ",0," + build.pos() + "]"); }
+                for(Unit unit : living.copy()) if(unit.dead){ living.remove(unit); fell.add("[" + f + ",1," + units.indexOf(unit) + "]"); }
+            }
+            out.add("{\"planet\":" + quote(planet.name) + ",\"sector\":" + sector.id + ",\"from\":" + from.id + ",\"floors\":" + floors + ",\"placed\":" + placed + ",\"units\":" + made + ",\n\"stats\":" + stats
+                + ",\n\"partner\":" + partner + ",\"began\":" + began + ",\"trade\":" + trade + ",\n\"means\":" + means + ",\n\"held\":" + held + ",\"wrote\":" + wrote + ",\"powers\":" + powers + ",\"read\":" + read
+                + ",\n\"team\":" + data.team.id + ",\"all\":" + all + ",\"at\":[" + bits(x) + "," + bits(y) + "," + bits(range) + "],\"after\":" + after + ",\"dead\":" + dead + ",\"fell\":" + fell + ",\"ends\":" + standing() + "}");
+        }
+        logic.reset();
+        Groups.clear();
+        Time.clear();
         return out.toString();
     }
 }

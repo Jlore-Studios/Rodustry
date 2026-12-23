@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- Teams and TeamData (src/core/game/Teams.luau): teams, team data and the data-only queries, the enemy-core
--- queries over stub cores included; every path that needs the units, the world, net, AI or the groups errors.
+-- queries over stub cores included. TeamWorlds.spec has what needs a world, held to Java's.
 
 local assert = require("../../assert")
 local IntIntMap = require("../../../src/core/arc/struct/IntIntMap")
@@ -266,24 +266,22 @@ return {
 		assert.equal(teams:anyEnemyCoresWithinBuildRadius(Team.sharded, 30, 400), false, "nor in the build radius")
 	end,
 
-	["the units, world, net and groups paths error"] = function()
+	["a team with nothing falls quietly, and stats of nothing are the teams with cores or waves"] = function()
 		loadBase()
-		local teams: any = Teams.new()
-		assert.errors(function()
-			teams:updateTeamStats()
-		end, "Groups")
-		assert.errors(function()
-			teams:count({})
-		end, "Groups")
-		assert.errors(function()
-			teams:get(Team.sharded):destroyToDerelict()
-		end, "the world")
-		assert.errors(function()
-			teams:get(Team.sharded):timeDestroy(0, 0, 10)
-		end, "the world")
-		assert.errors(function()
-			Teams.destroyPayload({})
-		end, "net")
+		Vars.world = World.new()
+		local teams: any = Vars.state.teams
+		local data = teams:get(Team.sharded)
+		data.plans:add({} :: any)
+		data:timeDestroy(0, 0, 10)
+		assert.equal(data.plans.size, 1)
+		data:destroyToDerelict()
+		assert.equal(data.plans.size, 0)
+		teams:updateTeamStats()
+		assert.equal(teams.present.size, 0)
+		Vars.state.rules.waves = true
+		teams:updateTeamStats()
+		assert.equal(teams.present.size, 1)
+		assert.truthy(teams.present:first().team == Vars.state.rules.waveTeam)
 	end,
 
 	["a team's units have a tree of the world's size, made on first use"] = function()
