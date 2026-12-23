@@ -1,22 +1,21 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/ShieldRegenFieldAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but sounds and stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the constructors are one new; sounds are nil until there are some.
 
 -- Periodically adds shield to allies in range, up to a cap.
 --
 -- The translation: ShieldRegenFieldAbility(amount, max, reload, range) and the package-private
 -- ShieldRegenFieldAbility() are new(amount?, max?, reload?, range?). sound (Sounds.shieldWave) isn't
 -- ported (LICENSES.md): the field stays nil, which the content check skips.
---
--- Units is another lane's, and errors until it lands (entities/units/Needs).
---
--- Partial (port/status.json), each missing path erroring "not yet ported": addStats (Ability's, which errors the same way).
 local Ability = require("./Ability")
+local Core = require("../../arc/Core")
 local Fx = require("../../content/Fx")
 local Mathf = require("../../arc/math/Mathf")
 local Needs = require("../units/Needs")
 local Num = require("../../java/Num")
+local Strings = require("../../arc/util/Strings")
 local Time = require("../../arc/util/Time")
+local Vars = require("../../Vars")
 
 local f32 = Num.f32
 
@@ -64,6 +63,21 @@ function ShieldRegenFieldAbility.new(
 	local self = setmetatable({}, ShieldRegenFieldAbility)
 	ShieldRegenFieldAbility.construct(self, amount, max, reload, range)
 	return self
+end
+
+function ShieldRegenFieldAbility.addStats(self: ShieldRegenFieldAbility, t: any)
+	Ability.addStats(self, t)
+	t:add(Core.bundle:format("bullet.range", { Strings.autoFixed(f32(self.range / Vars.tilesize), 2) }))
+	t:row()
+	t:add(self:abilityStat("firingrate", { Strings.autoFixed(f32(60 / self.reload), 2) }))
+	t:row()
+	t:add(
+		self:abilityStat("pulseregen", { Strings.autoFixed(self.amount, 2) })
+			.. "[lightgray] ~ []"
+			.. self:abilityStat("regen", { Strings.autoFixed(f32(f32(self.amount * 60) / self.reload), 2) })
+	)
+	t:row()
+	t:add(self:abilityStat("shield", { Strings.autoFixed(self.max, 2) }))
 end
 
 function ShieldRegenFieldAbility.update(self: ShieldRegenFieldAbility, unit: any)

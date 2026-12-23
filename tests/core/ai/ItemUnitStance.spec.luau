@@ -4,10 +4,16 @@
 -- the dump, and forgotten when a new game's content is built.
 
 local assert = require("../../assert")
+local fs = require("@lune/fs")
+local json = require("../../../tools/json")
 local ContentType = require("../../../src/core/ctype/ContentType")
+local Core: any = require("../../../src/core/arc/Core")
+local I18NBundle = require("../../../src/core/arc/util/I18NBundle")
 local Item = require("../../../src/core/type/Item")
 local ItemUnitStance = require("../../../src/core/ai/ItemUnitStance")
 local Items = require("../../../src/core/content/Items")
+local TextureRegion = require("../../../src/core/arc/graphics/g2d/TextureRegion")
+local TextureRegionDrawable = require("../../../src/core/arc/scene/style/TextureRegionDrawable")
 local UnitStance = require("../../../src/core/ai/UnitStance")
 local Vars = require("../../../src/core/Vars")
 
@@ -81,14 +87,34 @@ return {
 		end, "no item for the stance 'copper'")
 	end,
 
-	["its text and icon aren't ported"] = function()
+	["its text is the bundle's, about its item, as Java's"] = function()
 		build()
-		local stance = ItemUnitStance.getByItem(Items.copper)
-		assert.errors(function()
-			stance:localized()
-		end, "not yet ported (the bundle)")
-		assert.errors(function()
-			stance:getIcon()
-		end, "not yet ported (icons)")
+		local java: any = json.decode(fs.readFile("data/upstream/vectors/pathbases.json")).stances
+		local bundle = Core.bundle
+		Core.bundle = I18NBundle.createEmptyBundle()
+		Core.bundle:getProperties():put("stance.mine", java[1])
+		local ok, err = pcall(function()
+			assert.equal((#java - 1) / 3, ItemUnitStance.all().size)
+			for i = 2, #java, 3 do
+				local item = Vars.content:item(java[i])
+				local name = item.localizedName
+				item.localizedName = java[i + 1]
+				local text = ItemUnitStance.getByItem(item):localized()
+				item.localizedName = name
+				assert.equal(text, java[i + 2])
+			end
+		end)
+		Core.bundle = bundle
+		if not ok then
+			error(err, 0)
+		end
+	end,
+
+	["its icon is its item's"] = function()
+		build()
+		Items.copper.uiIcon = TextureRegion.new()
+		local icon = ItemUnitStance.getByItem(Items.copper):getIcon()
+		assert.equal(getmetatable(icon), TextureRegionDrawable :: any)
+		assert.equal(icon:getRegion(), Items.copper.uiIcon)
 	end,
 }

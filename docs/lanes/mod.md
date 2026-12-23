@@ -43,17 +43,35 @@ See [LANES.md](../LANES.md).
   and the connect packets' fields), `ValidateException`, and `java/Pattern`, which is java.util.regex for name bans.
   - `tools/extract/VectorsNet.java` runs a random script of 3,200 operations on Java's `Administration` under four
     configs; `Administration.spec` replays it. `tests/players.luau` has the stand-in players and connections.
-  - A packet is a table, `{ call = "sendMessage", ... }`, that `gen/Call.luau` gives a connection's `send`. A host turns
-    it into a remote. Bytes, sockets, streams and server lists are skipped as `net-transport`.
+  - Bytes, sockets, streams and server lists are skipped as `net-transport`.
   - `Pattern` errors as not yet ported on `\p` with Unicode properties, `\X`, `\N`, `\G` and the flags `u`, `U`, `x`.
+
+- **Slice 6, the server** (`lane/mod-06-server`): remote calls, `Net`'s rules, `NetServer`, the chat of `NetClient`,
+  `NetworkIO`'s assets, `Version`:
+  - `net-calls.json` is what upstream's annotation processor made of every `@Remote` method: who may call it, whether it
+    runs here too, to whom it goes. `lune run tools/calls generate` turns it into `src/core/gen/CallData.luau`, which is
+    never edited by hand.
+  - `src/core/gen/Remote.luau` does what the generated `Call` and packets do, from that data. `Call.luau` ends in
+    `Remote.wrap(Call)`: a call that has no function of its own there runs its class's method, found by path, and one
+    whose class isn't ported errors. A lane that ports a `@Remote` method needs to add nothing to `Call.luau`. A spec
+    that wants to see a call instead replaces it in `Remote.runs`.
+  - A packet is a table, `{ call = "sendMessage", message = ... }`, with the fields of Java's. Of a call with overloads, an
+    overload after the first says `overload = 2`. A host's connection gets it in `send(packet, reliable)` and turns it
+    into a remote; what arrives goes to `Net.handleServerReceived` or `handleClientReceived`, which check it as Java does.
+    A stream arrives whole, as bytes, in `sendStream(kind, bytes)`.
+  - `net-server.json` is eight random scripts on Java's own `NetServer`, some 6,800 steps: clients connect, join, chat,
+    vote, ask for admin actions and leave. `NetServer.spec` replays them and compares every packet, event and log line.
+    To add a case, add to `SAID`, `VOTES` or the operations in `VectorsNet.java`, and look at how often it occurs.
+  - After a change to `VectorsNet.java`, compare its output under other hashes too, as for `VectorsMod.java`.
+  - `NetServer.Player` is `gen/Player` once that is ported; a spec puts its stand-in there.
 
 ## Next
 
 1. A dump of what each class's constructor sets, from Java, to hold the port's `new()` to: a pack's new content starts
    from those, and the content dump only shows upstream's own content. Known gaps: a turret's `drawer`, `MassDriver`'s
    bolt.
-2. `NetServer`'s rules (connecting, commands, votes, snapshots, admin requests), then `WorldReloader`, `NetworkIO`,
-   `service/`, and the `core/` files no other lane owns.
+2. `NetServer.clientSnapshot`, with vectors, once units and `InputHandler` are on main.
+3. The rest of `NetClient`, `WorldReloader`, `service/`, and the `core/` files no other lane owns.
 
 ## Needs
 
@@ -69,7 +87,12 @@ See [LANES.md](../LANES.md).
   (maps), `SpawnGroup.read` with legacy unit names (game, saves), `Loadouts` and `Schematics`, the AI types (ai), the
   entity classes that a unit's `type` names (entities). Each is found by its module's path, so nothing here changes.
 
-- For `net/`, from the entities lane: `Player`. Until it lands, the specs use `tests/players.luau`'s.
+- For the server, from the entities lane: `Player`. Until it lands, the specs use `tests/players.luau`'s, and a client who
+  joins a game errors. From the saves lane: `SaveIO`, for `NetworkIO.writeWorld` and `loadWorld`. From the game lane:
+  `Vars.universe`, for the state snapshot's time.
+
+- For a host (api lane): it makes `Vars.net` with a provider, `Vars.netServer` and `Vars.logic`, sets `Version`, and gives
+  the settings upstream's defaults (`Vars.loadSettings`: `blocksync` is true), or no block snapshots go out.
 
 ## Open problems
 

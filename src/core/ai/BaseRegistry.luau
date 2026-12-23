@@ -1,12 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/BaseRegistry.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: load() waits for Schematics.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: module form.
 
 -- The parts that enemy bases are built from: schematics that come with the game, sorted by what they cost, and the ores
 -- of each item. Vars.bases.
 --
--- Partial (port/status.json): load() errors "not yet ported" until the port has game/Schematics, whose read() turns a
--- part's file into its schematic. Until then a test can put its own in BaseRegistry.schematics.
+-- load() reads the parts from Core.files: "basepartnames", a name to a line, and "baseparts/", upstream's own files, which
+-- a host has to have among its assets.
 local CoreBlock = require("../world/blocks/storage/CoreBlock")
 local BuildVisibility = require("../world/meta/BuildVisibility")
 local Core = require("../arc/Core")
@@ -19,6 +19,7 @@ local Obj = require("../java/Obj")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local OreBlock = require("../world/blocks/environment/OreBlock")
 local Pump = require("../world/blocks/production/Pump")
+local Schematics = require("../game/Schematics")
 local Seq = require("../arc/struct/Seq")
 local Tmp = require("../arc/util/Tmp")
 local Vars = require("../Vars")
@@ -29,9 +30,6 @@ local tilesize = Vars.tilesize
 
 local BaseRegistry = {}
 BaseRegistry.__index = BaseRegistry
-
--- What stands in for game/Schematics until it is ported: its read(file) and rotate(schematic, times).
-BaseRegistry.schematics = nil :: any
 
 -- One schematic, and what it is for.
 local BasePart = {}
@@ -121,7 +119,6 @@ function BaseRegistry.load(self: BaseRegistry)
 		end
 	end
 
-	local Schematics = BaseRegistry.schematics or error("BaseRegistry: not yet ported (Schematics)", 2)
 	local names = string.split(Core.files:internal("basepartnames"):readString(), "\n")
 
 	for _, name in names do

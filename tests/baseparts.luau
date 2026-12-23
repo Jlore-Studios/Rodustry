@@ -1,108 +1,64 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- The game's base parts for the specs of src/core/ai, from data/upstream/vectors/pathbases.json, which holds what Java's
--- Schematics read of each file. use() has BaseRegistry read them through a stand-in for game/Schematics and Core.files,
--- until the port has the first and the files.
-local BaseRegistry: any = require("../src/core/ai/BaseRegistry")
+-- The game's base parts for the specs of src/core/ai, from data/upstream/vectors/pathbases.json, which holds each file's
+-- bytes and what Java read in it. use() puts the files among the game's assets.
 local Core = require("../src/core/arc/Core")
-local Num = require("../src/core/java/Num")
-local Seq = require("../src/core/arc/struct/Seq")
-local Vars: any = require("../src/core/Vars")
-local World = require("../src/core/core/World")
+local FileSystem = require("../src/core/java/FileSystem")
+local MockFiles = require("../src/core/arc/mock/MockFiles")
+local Point2 = require("../src/core/arc/math/geom/Point2")
+local base64 = require("./base64")
 local fs = require("@lune/fs")
 local json = require("../tools/json")
-
-local f32, idiv, int16 = Num.f32, Num.idiv, Num.int16
 
 local baseparts = {}
 
 baseparts.vectors = json.decode(fs.readFile("data/upstream/vectors/pathbases.json")) :: any
 
-local files: { [string]: any } = {}
+local assets: { [string]: buffer } = {}
 local names = {}
 for _, file in baseparts.vectors.files do
-	files["baseparts/" .. file.name] = file
+	assets["baseparts/" .. file.name] = base64(file.data)
 	table.insert(names, file.name)
 end
+assets.basepartnames = buffer.fromstring(table.concat(names, "\n"))
 
--- What a config is in the vectors: content by its name, "" for none, or false for what isn't content.
-local function config(name: any): any
-	if name and name ~= "" then
-		local content = Vars.content
-		return content:item(name)
-			or content:liquid(name)
-			or content:unit(name)
-			or content:block(name)
-			or error(`no content {name}`)
-	end
-	return nil
+local function point(p: any): string
+	return `{p.x},{p.y}`
 end
 
-local Schematics = {}
-
-function Schematics.read(fi: any): any
-	local file = files[fi.path]
-	local tiles = Seq.new()
-	for i = 1, #file.tiles, 5 do
-		tiles:add({
-			block = Vars.content:block(baseparts.vectors.blocks[file.tiles[i] + 1]),
-			x = file.tiles[i + 1],
-			y = file.tiles[i + 2],
-			rotation = file.tiles[i + 3],
-			config = config(file.tiles[i + 4]),
-		})
-	end
-	return { name = file.name, width = file.w, height = file.h, tiles = tiles }
-end
-
--- A schematic a quarter turned, as Schematics.rotated does, but for the configs that are points.
-local function rotated(input: any, direction: number): any
-	local ox, oy = idiv(input.width, 2), idiv(input.height, 2)
-	local tiles = Seq.new()
-	for _, tile in input.tiles do
-		local offset = tile.block.offset
-		local wx = f32((tile.x - ox) * 8 + offset)
-		local wy = f32((tile.y - oy) * 8 + offset)
-		if direction >= 0 then
-			wx, wy = -wy, wx
-		else
-			wx, wy = wy, -wx
+-- What a config is, as VectorsPathfinding.configName writes it.
+function baseparts.config(config: any): string
+	if config == nil then
+		return ""
+	elseif getmetatable(config) == Point2 :: any then
+		return "@point " .. point(config)
+	elseif type(config) == "boolean" or type(config) == "number" then
+		return `@value {config}`
+	elseif type(config) == "buffer" then
+		return "@bytes " .. buffer.tostring(config)
+	elseif config[1] ~= nil or next(config) == nil then
+		local points = {}
+		for i, p in config do
+			points[i] = point(p)
 		end
-		tiles:add({
-			block = tile.block,
-			x = int16(World.toTile(f32(wx - offset)) + ox),
-			y = int16(World.toTile(f32(wy - offset)) + oy),
-			rotation = (tile.rotation + direction) % 4,
-			config = tile.config,
-		})
+		return "@points " .. table.concat(points, ";")
 	end
-	return { name = input.name, width = input.height, height = input.width, tiles = tiles }
+	return config.name
 end
 
-function Schematics.rotate(input: any, times: number): any
-	for _ = 1, math.abs(times) do
-		input = rotated(input, if times > 0 then 1 else -1)
-	end
-	return input
+-- What Java wrote for a config, with its bytes as they are.
+function baseparts.want(config: string): string
+	local bytes = string.match(config, "^@bytes (.*)$")
+	return if bytes == nil then config else "@bytes " .. buffer.tostring(base64(bytes))
 end
 
 -- Runs body with the parts in place, and takes them out again.
 function baseparts.use(body: () -> ())
-	local filesBefore, schematicsBefore = Core.files, BaseRegistry.schematics
-	Core.files = {
-		internal = function(_self: any, path: string): any
-			return {
-				path = path,
-				readString = function(): string
-					assert(path == "basepartnames", path)
-					return table.concat(names, "\n")
-				end,
-			}
-		end,
-	}
-	BaseRegistry.schematics = Schematics
+	local filesBefore, systemBefore = Core.files, FileSystem.current
+	Core.files = MockFiles.new()
+	FileSystem.current = FileSystem.memory(nil, assets)
 	local ok, err = pcall(body)
-	Core.files, BaseRegistry.schematics = filesBefore, schematicsBefore
+	Core.files, FileSystem.current = filesBefore, systemBefore
 	if not ok then
 		error(err, 0)
 	end
