@@ -366,9 +366,6 @@ return keep({ Vars }, {
 			Needs.Call.unitSafeDeath(unit)
 		end, "not yet ported (Call.unitSafeDeath)")
 		assert.errors(function()
-			ShieldArcAbility.new():draw(nil)
-		end, "not yet ported (rendering)")
-		assert.errors(function()
 			ForceFieldAbility.new():displayBars(nil, nil)
 		end, "not yet ported (the UI bars)")
 		Vars.world = world
