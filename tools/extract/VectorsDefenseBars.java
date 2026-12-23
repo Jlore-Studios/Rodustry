@@ -8,7 +8,6 @@
 package rodustry;
 
 import arc.*;
-import arc.files.*;
 import arc.func.*;
 import arc.graphics.*;
 import arc.graphics.g2d.*;
@@ -28,7 +27,6 @@ import mindustry.world.blocks.defense.turrets.*;
 import mindustry.world.meta.*;
 import org.junit.jupiter.api.*;
 
-import java.nio.charset.*;
 import java.util.*;
 
 import static rodustry.VectorsUiScreens.*;
@@ -202,51 +200,22 @@ public class VectorsDefenseBars{
 
     @Test
     public void write() throws Exception{
-        String out = System.getenv("RODUSTRY_OUT");
-        if(out == null) throw new IllegalStateException("set RODUSTRY_OUT to the output folder");
-        java.nio.file.Path dir = java.nio.file.Paths.get(out, "vectors");
-        java.nio.file.Files.createDirectories(dir);
-        Throwable[] error = {null};
-        boolean[] done = {false};
-        new arc.backend.headless.HeadlessApplication(new ApplicationCore(){
-            @Override public void setup(){
-                try{
-                    Core.settings.setDataDirectory(new Fi(java.nio.file.Files.createTempDirectory("rodustry-bars").toFile()));
-                    Vars.headless = true;
-                    Vars.net = new mindustry.net.Net(null);
-                    Vars.tree = new FileTree();
-                    Vars.init();
-                    Vars.world = new World();
-                    Vars.content.createBaseContent();
-                    java.nio.file.Files.write(dir.resolve("defense-bars.json"), bars().getBytes(StandardCharsets.UTF_8));
-                }catch(Throwable e){
-                    error[0] = e;
-                }
-                done[0] = true;
-            }
-        }, e -> error[0] = e);
-        while(!done[0] && error[0] == null) Thread.sleep(10);
-        if(error[0] != null) throw new RuntimeException(error[0]);
+        ObjectMap<String, String> bundle = new ObjectMap<>();
+        for(int i = 0; i < texts.length; i += 2) bundle.put(texts[i], texts[i + 1]);
+        record("defense-bars", bundle, VectorsDefenseBars::cases);
     }
 
-    static String bars() throws Exception{
-        String host = VectorsUiScreens.json(); // sets the fonts, the atlas and the styles, and ends in them
-        String fonts = host.substring(host.lastIndexOf("\"small\": "), host.lastIndexOf("\"regions\": "));
-        StringJoiner words = new StringJoiner(", ", "{", "}");
-        ObjectMap<String, String> has = new ObjectMap<>();
-        for(int i = 0; i < texts.length; i += 2){
-            has.put(texts[i], texts[i + 1]);
-            words.add(str(texts[i]) + ": " + str(texts[i + 1]));
-        }
-        Core.bundle.setProperties(has);
+    static void cases(StringJoiner out) throws Exception{
         // the fonts are the harness's, which have no digits: a field drops what its font can't show
         for(Font font : new Font[]{Fonts.def, Fonts.outline}) for(char ch : "0123456789.-e".toCharArray()) font.getData().setGlyph(ch, font.getData().getGlyph(ch % 2 == 0 ? 'b' : 'a'));
         Vars.state = new GameState();
+        StringJoiner words = new StringJoiner(", ", "{", "}");
+        for(int i = 0; i < texts.length; i += 2) words.add(str(texts[i]) + ": " + str(texts[i + 1]));
         StringJoiner cases = new StringJoiner(",\n", "{\n", "\n}");
         cases.add("\"turrets\": " + play(turrets()));
         cases.add("\"projectors\": " + play(projectors()));
         cases.add("\"coolants\": " + play(coolants()));
         cases.add("\"dummy\": " + play(dummy()));
-        return "{\n\"cases\": " + cases + ",\n\"texts\": " + words + ",\n" + fonts + "\"regions\": " + ((Atlas)Core.atlas).regions() + "\n}\n";
+        out.add("\"cases\": " + cases).add("\"texts\": " + words);
     }
 }

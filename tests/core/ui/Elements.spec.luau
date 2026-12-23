@@ -20,6 +20,7 @@ local I18NBundle = require("../../../src/core/arc/util/I18NBundle")
 local IntFormat = require("../../../src/core/ui/IntFormat")
 local MultiReqImage = require("../../../src/core/ui/MultiReqImage")
 local Num = require("../../../src/core/java/Num")
+local Obj = require("../../../src/core/java/Obj")
 local ReqImage = require("../../../src/core/ui/ReqImage")
 local Scaling = require("../../../src/core/arc/util/Scaling")
 local Scl = require("../../../src/core/arc/scene/ui/layout/Scl")
@@ -193,10 +194,21 @@ tests["the elements draw what Java's do"] = function()
 			e:act(f32(0.1))
 			list:begin()
 			e:draw()
+			if Obj.instanceOf(e, BorderImage) then
+				e:draw()
+			end
 			assert.equal(table.concat(given, ";"), table.concat(filters, ";"), `{label}: filters`)
 			assert.equal(drawn.difference(list, want), nil, label)
 		end
 	end)
+end
+
+tests["a border starts as Java's"] = function()
+	local border: any = BorderImage.new(TextureRegionDrawable.new(TextureRegion.new()))
+	assert.equal(border.thickness, 4)
+	assert.equal(border.pad, 0)
+	assert.equal(border.forceNearest, false)
+	assert.equal(border.drawAlpha, false)
 end
 
 tests["several displays take their turns as Java's do"] = function()
