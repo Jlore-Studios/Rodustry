@@ -10,7 +10,6 @@ local json = require("../../../tools/json")
 local Achievement = require("../../../src/core/service/Achievement") :: any
 local Blocks = require("../../../src/core/content/Blocks") :: any
 local Bullets = require("../../../src/core/content/Bullets") :: any
-local Category = require("../../../src/core/type/Category") :: any
 local ContentType = require("../../../src/core/ctype/ContentType") :: any
 local Core = require("../../../src/core/arc/Core") :: any
 local EntityGroup = require("../../../src/core/entities/EntityGroup") :: any
@@ -678,6 +677,36 @@ return keep({ Core, Vars }, {
 		end
 		start(EMPTY)
 		assert.equal(happened, { "+installMod", "+routerLanguage" })
+		Vars.mods.list = function(): any
+			return Seq.new()
+		end
+		Core.bundle.get = nil
+		start(EMPTY)
+		assert.equal(happened, {})
+	end),
+
+	["a conveyor that points off the map, or at no conveyor, goes in no circle"] = test(function()
+		start(EMPTY)
+		ops.state({ { "serpulo", 20 }, true, false, 12, true, false, false, 0, 0, 1, 2 })
+		for _, at in { { 0, 5, 2 }, { 5, 0, 3 }, { 5, 5, 0 } } do
+			local tile = Vars.world:tile(at[1], at[2])
+			tile:setBlock(Blocks.conveyor, Team.sharded, at[3])
+			built(tile, unit({ "alpha", 1, 1, false, 0, 0, 0, -1 }), false)
+			tile:setBlock(Blocks.air)
+		end
+		assert.equal(happened, {})
+	end),
+
+	["a new game with 10,000 items in the core is earned, and with one less isn't"] = test(function()
+		for _, amount in { 9999, 10000 } do
+			start(EMPTY)
+			ops.state({ { "serpulo", 20 }, true, false, 12, true, false, false, 0, 0, 1, 2 })
+			Team.sharded:core().items:set(Items.copper, amount)
+			ops.trigger({ "newGame", 0 })
+			assert.equal(happened, {})
+			posts()
+			assert.equal(happened, if amount == 10000 then { "+drop10kitems" } else {})
+		end
 	end),
 
 	["nothing but the console's own is earned with the console shown"] = test(function()

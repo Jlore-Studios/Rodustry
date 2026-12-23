@@ -6,7 +6,6 @@ local keep = require("../../keep")
 local players = require("../../players")
 local Groups = require("../../../src/core/gen/Groups") :: any
 local Net = require("../../../src/core/net/Net") :: any
-local Seq = require("../../../src/core/arc/struct/Seq") :: any
 local Team = require("../../../src/core/game/Team") :: any
 local Vars = require("../../../src/core/Vars") :: any
 local WorldReloader = require("../../../src/core/net/WorldReloader")

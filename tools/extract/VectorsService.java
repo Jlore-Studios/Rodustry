@@ -264,7 +264,7 @@ public class VectorsService{
     static void aScene(){
         Object[] mine = row("dagger", 1, 0, false, 0, 0, 0, -1);
         Object at = chance(5) ? null : aSector();
-        switch(random.nextInt(11)){
+        switch(random.nextInt(14)){
             case 0 -> scene.addAll(List.of(on(chance(4) ? at : row("serpulo", SectorPresets.groundZero.sector.id)), row("place", "core-nucleus", 16, 36, 0, 1, mine, false)));
             case 1 -> scene.addAll(List.of(on(at), row("player", 1, null), row("core", pick(new Integer[]{11, 13, 14}), random.nextInt(4)), row("check"), row("trigger", "newGame", 0), row("posts")));
             case 2 -> scene.addAll(List.of(on(at), row("Unit", "UnitDestroyEvent", row("reign", pick(new Integer[]{1, 2}), 0, !chance(3), 0, 0, 0, -1)), row("check")));
@@ -275,6 +275,9 @@ public class VectorsService{
             case 7 -> scene.addAll(List.of(on(at), row("player", chance(4) ? 2 : 1, null), row("Build", "BlockDestroyEvent", 0), row("check")));
             case 8 -> scene.addAll(List.of(on(row("erekir", 12)), row("place", "vent-condenser", 24, 36, 0, 1, mine, false), row("place", "router", 24, 36, 0, 1, mine, false)));
             case 9 -> scene.addAll(List.of(row("state", chance(2) ? null : row("serpulo", 20), true, chance(5), pick(new Integer[]{4, 5, 6}), true, !chance(3), true, 0, random.nextInt(2), 1, 2), row("Sector", "SectorCaptureEvent", row("serpulo", 20)), row("Plain", "WinEvent", 1), row("check")));
+            case 10 -> scene.addAll(List.of(row("state", at, true, false, chance(3) ? 99 : 100, true, false, false, random.nextInt(2), 0, 1, 2), row("Plain", "WaveEvent", 1)));
+            case 11 -> scene.addAll(List.of(on(at), row("place", pick(new String[]{"cultivator", "water-extractor"}), pick(new Integer[]{8, 16, 24}), pick(new Integer[]{27, 36}), 0, 1, mine, false)));
+            case 12 -> scene.addAll(List.of(row("unlock", pick(new String[]{"thorium", "titanium"})), row("place", pick(new String[]{"boulder", "sand-boulder", "white-tree"}), 16, 36, 0, 1, row("alpha", 1, 1, false, 0, 0, 0, -1), true), row("check")));
             default -> scene.addAll(List.of(on(at), row("Drop", row("mega", chance(4) ? 2 : 1, 0, false, 0, 0, 0, -1), row("dagger", 1, 0, false, pick(new Integer[]{0, 340, 390, 450, 600, 690, 700, 1200}), 100, 0, -1))));
         }
     }
@@ -304,7 +307,9 @@ public class VectorsService{
             case 10 -> {
                 // four conveyors around, some of them turned the wrong way
                 List<Object> turns = new ArrayList<>();
-                for(int i = 0; i < 4; i++) turns.add(chance(12) ? random.nextInt(4) : i);
+                // or two that face each other, which lead back too
+                boolean two = chance(4);
+                for(int i = 0; i < 4; i++) turns.add(chance(12) ? random.nextInt(4) : two ? i * 2 % 4 : i);
                 return row("circle", pick(new String[]{"conveyor", "titanium-conveyor", "plastanium-conveyor"}), turns, chance(6), random.nextInt(4), aUnit(false));
             }
             case 11 -> {
