@@ -40,6 +40,7 @@ See [LANES.md](../LANES.md). The rules for a block's building class are in
   assemblers, cargo loaders, fireballs and logic's world instructions go through `Call`, so a server's clients hear of
   them. `world-calls.json` (`VectorsWorldCalls.java`) holds each alone, as a server and as a client, with every packet.
   The specs lost their stand-ins and waits for classes that are here.
+- Slice 11 (`lane/world-11-reading`): the second reading of `editor/` and `graphics/`, below.
 
 ## A second reading of editor/ and graphics/ (slice 11)
 
