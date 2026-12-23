@@ -8,6 +8,8 @@
 -- that they stop at the missing module instead. Once they are, the probes below take their functions' place.
 
 local assert = require("../../../../assert")
+local keep = require("../../../../keep")
+local latest = require("../../../../latest")
 local entities = require("../../../../entities")
 local fs = require("@lune/fs")
 local json = require("../../../../../tools/json")
@@ -357,7 +359,7 @@ local bullets = group({})
 
 -- Runs one scenario of Java's, in a world of its own, and puts back what it changed.
 local function scenario(name: string, seed: number, body: () -> ())
-	if Blocks.copperWall == nil or Blocks.copperWall.health < 0 then
+	if not latest(Vars.content) or Blocks.copperWall.health < 0 then
 		parity.build()
 	end
 	if vectors == nil then
@@ -1530,4 +1532,4 @@ tests["TargetDummy pulls its unit back and counts the damage"] = function()
 	end)
 end
 
-return tests
+return keep({}, tests)
