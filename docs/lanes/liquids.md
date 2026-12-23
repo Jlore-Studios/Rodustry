@@ -57,7 +57,8 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
     waits for `TextureRegionDrawable` (`lane/arc-07-actions`).
 - Slice 6 (`lane/liquids-05-schematics`): `Schematic`, `Schematics` and `Loadouts`, on `lane/saves-04-jsonio`'s `JsonIO`.
   - `Schematics.spec` replays `liquids-schematics.json`: 60 schematics written to Java's exact text and read back, 150
-    turns, 90 lists of plans, 40 old or broken files, 30 worlds taken from, 60 placed in, and 50 steps of a folder's life.
+    turns, 90 lists of plans, 42 old or broken files, 30 worlds taken from, 60 placed in, and 62 steps of a folder's life.
+    Mutants that survive are equivalent: buffer sizes, roundings of whole numbers, and `>= 0` of a direction of 1 or -1.
   - Two bugs outside the lane showed up. `BuildPlan.pointConfig` passed over an array of points that says its type, as
     one read from a save does, and a power node with no links had a config that couldn't be written.
   - A game's host sets `Vars.schematicDirectory`, `Vars.tmpDirectory` and `Vars.schematics`, then calls its `load()`.
