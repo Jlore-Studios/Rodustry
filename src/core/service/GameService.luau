@@ -308,8 +308,8 @@ function GameService.registerEvents(self: GameService)
 			campaign()
 			and player ~= nil
 			and not player:dead()
-			and player:unit().type.canBoost
-			and player:unit().elevation >= 0.25
+			and player.unit.type.canBoost
+			and player.unit.elevation >= 0.25
 		then
 			a.boostUnit:complete()
 		end

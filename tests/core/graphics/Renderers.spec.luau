@@ -134,36 +134,6 @@ local function events(scene: Scene): ({ any }, { [string]: any })
 	return out, lists
 end
 
--- What a chunk's list holds, against Java's mesh of it: every sprite's name, and the corners of some.
-local function contents(list: any, want: any): string?
-	local names = want.names
-	if list.count ~= #names then
-		return `{list.count} sprites, Java {#names}`
-	end
-	for i = 0, list.count - 1 do
-		local name = vectors.names[names[i + 1] + 1]
-		if list:source(i).name ~= name then
-			return `sprite {i} is {list:source(i).name}, Java {name}`
-		end
-	end
-	local some, at = want.some, 0
-	for i = 0, list.count - 1, want.every do
-		for n = 0, 3 do
-			local x, y, color, u, v = list:corner(i, n)
-			local a, b, c, d, e = table.unpack(some, at + 1, at + 5)
-			at += 5
-			local near = math.abs(x - a) < 0.012 and math.abs(y - b) < 0.012
-			-- The page is 8192 pixels, and a texture coordinate on it 16 bits.
-			if not near or color ~= c or math.abs(u - d) > 0.01 or math.abs(v - e) > 0.01 then
-				local name = list:source(i).name
-				return `sprite {i} ({name}), corner {n}: {x} {y} {color} {u} {v}, Java {a} {b} {c} {d} {e}`
-			end
-		end
-	end
-	assert.equal(at, #some)
-	return nil
-end
-
 local function run(blocks: any, world: any, worldName: string): { string }
 	local list = drawn.setupRenderer()
 	atlas = atlas or Sprites.atlas()
@@ -309,7 +279,7 @@ local function run(blocks: any, world: any, worldName: string): { string }
 				table.insert(failures, `{where}: Java didn't draw the list {key}`)
 			elseif scene.checked[step] ~= entry then
 				scene.checked[step] = entry
-				local why = contents(step.list, entry)
+				local why = frames.contents(vectors.names, step.list, entry)
 				if why ~= nil then
 					table.insert(failures, `{where}, the list {key}: {why}`)
 				end
