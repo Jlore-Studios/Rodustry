@@ -188,6 +188,19 @@ return {
 		lit.lightRadius = 30
 		lit:init()
 		assert.equal(lit.lightRadius, 30)
+
+		-- the least of each: one pierced, one bolt, a splash under a unit wide, and a light no smaller than 18
+		local least = BasicBulletType.new(3, 1)
+		least.pierceCap, least.lightning, least.hitSize, least.trailLength = 1, 1, 1, 10
+		least:init()
+		assert.equal(least.pierce, true)
+		assert.truthy(least.status == StatusEffects.shocked)
+		assert.equal(least.lightRadius, 18)
+		assert.equal(least.drawSize, 60)
+		local small = BasicBulletType.new(1, 1)
+		small.splashDamageRadius = 0.5
+		small:init()
+		assert.equal(small.despawnHit, true)
 	end,
 
 	["what isn't ported says so"] = function()
@@ -510,6 +523,55 @@ return {
 		assert.equal(#none.bullets, 0)
 		assert.equal(none:estimateDPS(), 0)
 		assert.equal(none:calculateRange(), 0)
+	end,
+
+	["each kind knows its own, and what extends it"] = function()
+		-- a kind, and the one upstream's extends
+		local PARENTS = {
+			ArtilleryBulletType = "BasicBulletType",
+			BasicBulletType = "BulletType",
+			BombBulletType = "BasicBulletType",
+			ContinuousBulletType = "BulletType",
+			ContinuousFlameBulletType = "ContinuousBulletType",
+			ContinuousLaserBulletType = "ContinuousBulletType",
+			EmpBulletType = "BasicBulletType",
+			EmptyBulletType = "BulletType",
+			ExplosionBulletType = "BulletType",
+			FireBulletType = "BulletType",
+			FlakBulletType = "BasicBulletType",
+			InterceptorBulletType = "BasicBulletType",
+			LaserBoltBulletType = "BasicBulletType",
+			LaserBulletType = "BulletType",
+			LightningBulletType = "BulletType",
+			LiquidBulletType = "BulletType",
+			MassDriverBolt = "BasicBulletType",
+			MissileBulletType = "BasicBulletType",
+			MultiBulletType = "BulletType",
+			PointBulletType = "BulletType",
+			PointLaserBulletType = "BulletType",
+			RailBulletType = "BulletType",
+			SapBulletType = "BulletType",
+			ShrapnelBulletType = "BulletType",
+			SpaceLiquidBulletType = "BulletType",
+		}
+		local classes: { [string]: any } = { BulletType = BulletType }
+		for name in PARENTS do
+			classes[name] = (require :: any)(`../../../../src/core/entities/bullet/{name}`)
+		end
+		for name, class in classes do
+			-- an instance is a table whose metatable is its class
+			local instance = setmetatable({}, class)
+			local above: { [string]: boolean } = {}
+			local at: string? = name
+			while at ~= nil do
+				above[at] = true
+				at = (PARENTS :: any)[at]
+			end
+			for other, otherClass in classes do
+				assert.equal(otherClass.instanceOf(instance), above[other] == true, `a {name} is a {other}`)
+			end
+			assert.equal(class.instanceOf({}), false, name)
+		end
 	end,
 
 	["heals reads the heal fields, and Bullets.load names the six"] = function()

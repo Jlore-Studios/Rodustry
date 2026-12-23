@@ -484,6 +484,56 @@ return {
 		end
 	end),
 
+	["a strike on a shielded unit, and what a type says it does, are Java's"] = bullets.headless(function()
+		listen()
+		for c, case in bullets.vectors("strikes") do
+			local where = `case {c}`
+			bullets.emptyWorld(16, 16)
+			local with, dagger = case.with, Vars.content:unit("dagger")
+			local unit = bullets.addUnit(dagger, Team.crux, 64, 64, 0, 8, float(with[3]))
+			local owner = bullets.addUnit(dagger, Team.sharded, 20, 20, 0, 8, 1000)
+			unit.health, unit.shield, unit.armor = float(with[4]), float(with[5]), float(with[6])
+			owner.health = 100
+			local type_: any = BulletType.new()
+			if with[1] == 1 then
+				type_.fragBullet = BulletType.new(2, f32(7.3))
+			end
+			if with[2] == 1 then
+				type_.spawnBullets:add(BulletType.new(2, f32(5.1)))
+				type_.spawnBullets:add(BulletType.new(2, f32(3.7)))
+			end
+			makeType(case.type, type_)
+			assert.equal(
+				{ bits(type_:estimateDPS()), bits(type_:estimateDPS()), bits(type_.range) },
+				case.says,
+				`{where}: what it says`
+			)
+			local b = Bullet.create()
+			b.type, b.team, b.owner, b.damage = type_, Team.sharded, owner, float(with[7])
+			b:set(float(with[9]), float(with[10]))
+			b:initVel(float(with[8]), 2)
+			Mathf.rand:setSeed(c - 1)
+			bullets.takeLog()
+			type_:hitEntity(b, unit, unit.health)
+			assert.equal(
+				{
+					bits(b.damage),
+					bit(b:isAdded()),
+					bit(b.hit),
+					bits(unit.health),
+					bits(unit.shield),
+					bits(unit.vel.x),
+					bits(unit.vel.y),
+					bit(unit.dead),
+					bits(owner.health),
+					bullets.takeLog(),
+				} :: { any },
+				case.does,
+				where
+			)
+		end
+	end),
+
 	["each kind's constructor sets what Java's does"] = bullets.headless(function()
 		for _, kind in bullets.vectors("kinds")[1].constructed do
 			local made: any = class(kind[1]).new()
@@ -503,6 +553,16 @@ return {
 					assert.equal(has.name, value, where)
 				elseif what == "c" then
 					assert.equal(Num.int32(has:rgba()), value, where)
+				elseif what == "liquid" then
+					assert.equal(has.name, value, where)
+				elseif what == "interp" then
+					assert.equal({ bits(has(f32(0.15))), bits(has(f32(0.4))), bits(has(f32(0.85))) }, value, where)
+				elseif what == "colors" then
+					local colors: { number } = {}
+					for i, color in has do
+						colors[i] = Num.int32(color:rgba())
+					end
+					assert.equal(colors, value, where)
 				else
 					assert.equal(has, value, where)
 				end
@@ -800,6 +860,13 @@ return {
 		local child = type_:create(type_:create(unit, unit, Team.malis, 8, 8, 0, 5, 1, 1, nil, nil, 3, 3), 9, 9, 45)
 		assert.truthy(rawequal(child.owner, unit) and rawequal(child.shooter, unit))
 		assert.equal({ child.team, child.damage, child.aimX }, { Team.malis, 30, -1 } :: { any })
+		-- a point aimed at with one coordinate of -1 is still a point: only -1, -1 is none
+		local function aimed(x: number, y: number): any
+			return type_:create(nil, Team.crux, 8, 8, 0, 5, 1, 1, nil, nil, x, y).aimTile
+		end
+		assert.truthy(rawequal(aimed(-1, 16), Vars.world:tile(0, 2)))
+		assert.truthy(rawequal(aimed(16, -1), Vars.world:tile(2, 0)))
+		assert.equal(aimed(-1, -1), nil)
 	end),
 
 	["a client's sounds, and the drawing, wait"] = bullets.headless(function()
@@ -942,6 +1009,45 @@ return {
 		for i = 9, 11 do
 			assert.truthy(lines:get(i).y > 30, `step {i}`)
 		end
+	end),
+
+	["a speed or a life with one end of its range set is random"] = bullets.headless(function()
+		bullets.emptyWorld(8, 8)
+		for _, field in { "velocityScaleRandMin", "velocityScaleRandMax", "lifeScaleRandMin", "lifeScaleRandMax" } do
+			local type_: any = BulletType.new(4, 10)
+			type_.lifetime = 40
+			local low = string.find(field, "Min") ~= nil
+			type_[field] = if low then 0.5 else 1.5
+			type_:init()
+			local b = type_:create(nil, Team.crux, 8, 8, 0)
+			local got = if string.find(field, "velocity") then b.vel:len() / 4 else b.lifetime / 40
+			assert.truthy(if low then got > 0.5 and got < 1 else got > 1 and got < 1.5, `{field}: {got}`)
+		end
+	end),
+
+	["frags wait for the next update only if they and the bullet both say so"] = bullets.headless(function()
+		bullets.emptyWorld(16, 16)
+		local function frags(delay: boolean, fragDelays: boolean?): { number }
+			local type_: any = BulletType.new(2, 10)
+			type_.fragBullets, type_.delayFrags = 3, delay
+			if fragDelays ~= nil then
+				type_.fragBullet = BulletType.new(1, 1)
+				type_.fragBullet.delayFrags = fragDelays
+			end
+			type_:init()
+			local b = type_:create(nil, Team.sharded, 64, 64, 0)
+			type_:hit(b)
+			local now = Groups.bullet:size() - 1
+			Time.update()
+			local after = Groups.bullet:size() - 1
+			Groups.clear()
+			return { now, after }
+		end
+		assert.equal(frags(false, false), { 3, 3 })
+		assert.equal(frags(true, false), { 3, 3 })
+		assert.equal(frags(false, true), { 3, 3 })
+		assert.equal(frags(true, true), { 0, 3 })
+		assert.equal(frags(true, nil), { 0, 0 })
 	end),
 
 	["it is pooled"] = bullets.headless(function()

@@ -19,6 +19,7 @@ headless and writes `data/upstream/vectors/bullets-<name>.json`.
 - **Slice 4, `lane/bullets-04-kinds`** (contains slice 3): what each kind of bullet does. 17 kinds are shot at random
   worlds with random fields, and the effects they ask for are logged on both sides, so where and in what order each one
   shows is compared too (`bullets-kinds`). Its first row holds what every kind's constructor sets.
+  `bullets-strikes` has one bullet on one shielded unit, and the damage and range a type says it has.
 
 ## Next
 
@@ -51,9 +52,9 @@ headless and writes `data/upstream/vectors/bullets-<name>.json`.
   passes a trailing nil where Java's passes a null. The longest is `createFull`, which is what `MultiBulletType` overrides.
 - `init()` and `init(bullet)`, `hit(b)` and `hit(b, x, y, frags)` are one method each. An override takes the optional
   arguments too. Upstream's `removed(bullet)` is `onRemoved`.
+- `Lightning.lastSeed` is a field of the module, so a parity run or a spec can start its lightning where Java's did.
 - A `MassDriverBolt` with frags or a splash never ends in upstream: `hit` calls `despawned`, which hits again. No bolt has
   either, and the port keeps it so.
-- `Lightning.lastSeed` is a field of the module, so a parity run or a spec can start its lightning where Java's did.
 - What the base game has no liquid, block or unit for (a liquid with particles) is tested on a changed one, put back after.
 
 ## Mutants that change nothing
