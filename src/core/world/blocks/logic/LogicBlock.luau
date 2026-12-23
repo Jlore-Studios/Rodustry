@@ -21,10 +21,11 @@
 -- LogicBlock.LogicLink, upstream's nested class, and Tmp.p1, the
 -- transformed point, is a Point2 this module keeps. LogicBuild's
 -- read(LVar, LVar) and write(LVar, LVar) are readLVar and writeLVar,
--- and executor.links is a Luau array of the valid links' buildings.
+-- and executor.links is a Luau array of the valid links' buildings,
+-- with false for one that is gone since its link was last checked (null
+-- upstream), so the rest keep their places.
 -- What Java catches and ignores stays ignored, but not a path the port
--- lacks: that error goes on. GameState has no
--- playtestingMap yet, so accessible reads it as the field it will be.
+-- lacks: that error goes on.
 local Block = require("../../Block")
 local Bits = require("../../../arc/struct/Bits")
 local Align = require("../../../arc/util/Align")
@@ -48,6 +49,7 @@ local InflaterInputStream = require("../../../java/InflaterInputStream")
 local FloatSeq = require("../../../arc/struct/FloatSeq")
 local Graphics = require("../../../arc/Graphics")
 local Groups: any = require("../../../gen/Groups")
+local Icon: any = require("../../../gen/Icon")
 local Integer = require("../../../java/Integer")
 local IntSeq = require("../../../arc/struct/IntSeq")
 local IntSet = require("../../../arc/struct/IntSet")
@@ -65,6 +67,7 @@ local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local Strings = require("../../../arc/util/Strings")
 local Structs = require("../../../arc/util/Structs")
+local Styles: any = require("../../../ui/Styles")
 local TypeIO: any = require("../../../io/TypeIO")
 local Vars = require("../../../Vars")
 local lazy = require("../../../java/lazy")
@@ -303,6 +306,12 @@ function LogicBlock.drawPlace(self: LogicBlock, x: number, y: number, _rotation:
 	Drawf.circles(f32(x * Vars.tilesize + self.offset), f32(y * Vars.tilesize + self.offset), self.range)
 end
 
+-- Whether an error is a java.io.IOException: what a stream that is cut short or malformed throws.
+local function isIOException(err: any): boolean
+	local name = string.match(tostring(err), "^(%a+Exception)")
+	return name == "EOFException" or name == "IOException" or name == "UTFDataFormatException" or name == "ZipException"
+end
+
 function LogicBlock.pointConfig(_self: LogicBlock, config: any, transformer: (any) -> ()): any
 	if type(config) == "buffer" and buffer.len(config) <= maxCompressedLen then
 		local ok, result = pcall(function(): buffer
@@ -336,7 +345,7 @@ function LogicBlock.pointConfig(_self: LogicBlock, config: any, transformer: (an
 		end)
 		if ok then
 			return result
-		elseif string.find(tostring(result), "Logic data too long", 1, true) ~= nil then
+		elseif not isIOException(result) then
 			error(result, 0)
 		end
 		--error should not be logged
@@ -453,7 +462,7 @@ function LogicBuild.readCompressed(self: any, data: buffer, relative: boolean)
 			end
 		end
 
-		self:updateCode(buffer.tostring(bytes))
+		self:updateCode(JavaString.fromBytes(buffer.tostring(bytes)))
 	end)
 end
 
@@ -561,8 +570,10 @@ function LogicBuild.storeLinks(self: any)
 	for _, link in self.links do
 		if link.valid then
 			local build = (Vars.world :: any):build(link.x, link.y)
-			table.insert(links, build)
-			executor.linkIds:add(build.id)
+			table.insert(links, build or false)
+			if build ~= nil then
+				executor.linkIds:add(build.id)
+			end
 		end
 	end
 	executor.links = links
@@ -739,7 +750,7 @@ function LogicBuild.readLVar(self: any, position: any, output: any)
 		output:set(ret)
 	else
 		-- An index off either end is nil, as upstream's bounds check makes it.
-		output:setobj(self.executor.links[position:numi() + 1])
+		output:setobj(self.executor.links[position:numi() + 1] or nil)
 	end
 end
 
@@ -901,7 +912,7 @@ end
 
 function LogicBuild.buildConfiguration(self: any, table: any)
 	table
-		:imageButton("pencil", "cleari", nil, function()
+		:button(Icon.pencil, Styles.cleari, function()
 			self:showEditDialog()
 		end)
 		:size(40)

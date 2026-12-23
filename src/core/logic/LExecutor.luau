@@ -820,7 +820,8 @@ local GetLinkI = instruction("GetLinkI", { "output", "index" })
 
 function GetLinkI.run(self: any, exec: LExecutor)
 	-- An index off either end is nil here, as upstream's bounds check makes it.
-	self.output:setobj(exec.links[getInt(self.index) + 1])
+	-- A link whose building is gone is false there, for upstream's null.
+	self.output:setobj(exec.links[getInt(self.index) + 1] or nil)
 end
 
 local ReadI = instruction("ReadI", { "target", "position", "output" })

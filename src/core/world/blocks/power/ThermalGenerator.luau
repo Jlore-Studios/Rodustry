@@ -80,7 +80,7 @@ function ThermalGenerator.setStats(self: ThermalGenerator)
 	self.stats:remove(self.generationType)
 	self.stats:add(
 		self.generationType,
-		f32(self.powerProduction * 60 / self.displayEfficiencyScale),
+		f32(f32(self.powerProduction * 60) / self.displayEfficiencyScale),
 		StatUnit.powerSecond
 	)
 
@@ -89,7 +89,7 @@ function ThermalGenerator.setStats(self: ThermalGenerator)
 			Stat.output,
 			StatValues.liquid(
 				self.outputLiquid.liquid,
-				f32(self.outputLiquid.amount * self.size * self.size * 60),
+				f32(f32(f32(self.outputLiquid.amount * self.size) * self.size) * 60),
 				true
 			)
 		)

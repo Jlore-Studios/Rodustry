@@ -901,8 +901,8 @@ return {
 		assert.equal(drawer:icons({}), {}, "no preview falls back to DrawBlock's icons")
 		drawer:drawPlanBlock({}, {}, {})
 		drawer.preview = newRegion("p")
-		assert.equal(drawn.regionNames(drawer:icons({})), { "p" })
 		drawn.withAtlas({}, function(list)
+			assert.equal(drawn.regionNames(drawer:icons({})), { "p" })
 			assert.equal(
 				draws(list, function()
 					drawer:drawPlanBlock({}, plan, {})

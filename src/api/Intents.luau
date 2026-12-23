@@ -16,6 +16,7 @@ local CallData = require("../core/gen/CallData")
 local ContentType = require("../core/ctype/ContentType")
 local EntityProcess = require("../core/entities/EntityProcess")
 local Groups: any = require("../core/gen/Groups")
+local JavaArray = require("../core/java/JavaArray")
 local Log = require("../core/arc/util/Log")
 local Num = require("../core/java/Num")
 local Point2 = require("../core/arc/math/geom/Point2")
@@ -152,7 +153,8 @@ local CONFIGS: { [string]: Read } = {
 	liquid = content(ContentType.liquid, "a liquid"),
 	point = point,
 	points = function(what: string, value: any): any
-		return list(what, value, MAX_ARRAY, point)
+		-- typed, since there may be none
+		return JavaArray.of("Point2", list(what, value, MAX_ARRAY, point))
 	end,
 	unit = content(ContentType.unit, "a unit type"),
 }
