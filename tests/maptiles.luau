@@ -11,6 +11,7 @@ local GameState = require("../src/core/core/GameState")
 local Tile = require("../src/core/world/Tile")
 local Tiles = require("../src/core/world/Tiles")
 local Vars = require("../src/core/Vars")
+local latest = require("./latest")
 
 local maptiles = {}
 
@@ -19,7 +20,7 @@ local built: any = nil
 -- A new game, with the base game's content. That is built once, and again if another spec has loaded its own since:
 -- Blocks, CacheLayer and the rest hold the last one built.
 function maptiles.withContent()
-	if built == nil or Vars.content ~= built then
+	if Vars.content ~= built or not latest(built) then
 		Vars.init()
 		Vars.content:createBaseContent()
 		Vars.content:init()

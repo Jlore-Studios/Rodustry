@@ -164,9 +164,6 @@ return {
 		local icons = radar:icons()
 		assert.equal(icons[1], "base")
 		assert.equal(icons[2], "dish")
-		assert.errors(function()
-			radar:drawPlace(0, 0, 0, true)
-		end, "not yet ported")
 	end,
 
 	["ShockMine waits armed but not solid, with no bullet"] = function()

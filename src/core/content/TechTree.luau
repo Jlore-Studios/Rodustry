@@ -1,10 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/content/TechTree.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: the tree builders and the node data; no settings, bundle, icons or saves.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: no icon made from content's.
 
 -- The research trees: serpulo's, erekir's. ContentData builds the base game's nodes from the dump
--- (src/core/content/data/techtree.luau) as TechNodes; the tree loaders (SerpuloTechTree, ErekirTechTree) build them
--- with nodeRoot and node when they land.
+-- (src/core/content/data/techtree.luau) as TechNodes, for SerpuloTechTree and ErekirTechTree. nodeRoot and node build
+-- a mod's.
 --
 -- The translation:
 --   - context is a module-local, read by TechTree.context().
@@ -21,17 +21,13 @@
 --     through ContentData, as Block's researchRequirements does.
 --   - The children run under pcall so a throwing child restores the context: upstream leaves it set, which only
 --     matters if loading continued after an error, which it never does.
---   - setupRequirements reads no settings (there are none yet): finished requirements start at 0, as they do with
---     fresh settings, which is what the dump holds.
+--   - save and reset need Core.settings, which a host makes, and error without one.
 --   - The node's icon() shares its name with the icon field, so it is getIcon (CLAUDE.md, rule 3).
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Settings (Core.settings): save and reset, and setupRequirements' finished amounts once settings land.
---   - The bundle: localizedName. Icons: getIcon.
---   - Objectives: node() under a SectorPreset context inserts a SectorComplete, nodeProduce adds a Produce, and the
---     constructor wires a Research per dependency.
---   - The tree loaders (SerpuloTechTree, ErekirTechTree), which call the builders.
+-- Partial (port/status.json), erroring "not yet ported": getIcon for a node with no icon of its own, which upstream
+-- makes from its content's (TextureRegionDrawable).
 local ContentData = require("./ContentData")
+local Core = require("../arc/Core")
 local ItemStack = require("../type/ItemStack")
 local Num = require("../java/Num")
 local ObjectFloatMap = require("../arc/struct/ObjectFloatMap")
@@ -116,7 +112,8 @@ function TechNode.new(parent: any?, content: any?, requirements: { any }?): any
 	if self.researchCostMultipliers.size > 0 then
 		want = ItemStack.copyArray(want)
 		for _, requirement in want do
-			requirement.amount = Num.toInt(requirement.amount * self.researchCostMultipliers:get(requirement.item, 1))
+			requirement.amount =
+				Num.toInt(Num.f32(requirement.amount * self.researchCostMultipliers:get(requirement.item, 1)))
 		end
 	end
 
@@ -168,12 +165,17 @@ function TechNode.addPlanet(self: any, planet: any)
 	end)
 end
 
-function TechNode.getIcon(_self: any): any
-	return notPorted("rendering")
+function TechNode.getIcon(self: any): any
+	return if self.icon == nil then notPorted("rendering: TextureRegionDrawable") else self.icon
 end
 
-function TechNode.localizedName(_self: any): string
-	return notPorted("the bundle")
+function TechNode.localizedName(self: any): string
+	return Core.bundle:get("techtree." .. tostring(self.name), self.name)
+end
+
+-- The setting that holds how much of an item has been paid for a node's content.
+local function requirementKey(self: any, item: any): string
+	return "req-" .. self.content.name .. "-" .. item.name
 end
 
 function TechNode.setupRequirements(self: any, requirements: { any })
@@ -182,7 +184,9 @@ function TechNode.setupRequirements(self: any, requirements: { any })
 
 	-- load up the requirements that have been finished if settings are available
 	for i = 0, #requirements - 1 do
-		self.finishedRequirements[i + 1] = ItemStack.new(requirements[i + 1].item, 0)
+		local item = requirements[i + 1].item
+		self.finishedRequirements[i + 1] =
+			ItemStack.new(item, if Core.settings == nil then 0 else Core.settings:getInt(requirementKey(self, item)))
 	end
 end
 
@@ -203,8 +207,18 @@ function TechNode.remove(self: any)
 end
 
 -- Flushes research progress to settings.
-function TechNode.save(_self: any)
-	notPorted("settings")
+function TechNode.save(self: any)
+	if Core.settings == nil then
+		error("TechTree: no Core.settings to save to", 2)
+	end
+	-- save finished requirements by item type
+	for _, stack in self.finishedRequirements do
+		local key = requirementKey(self, stack.item)
+		-- don't write a bunch of zeroes to the settings
+		if Core.settings:getInt(key, 0) ~= stack.amount then
+			Core.settings:put(key, stack.amount)
+		end
+	end
 end
 
 function TechTree.nodeRoot(name: string, content: any, requireUnlock: any?, children: any?): any

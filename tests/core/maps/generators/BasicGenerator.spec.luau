@@ -6,6 +6,7 @@
 
 local fs = require("@lune/fs")
 local assert = require("../../../assert")
+local keep = require("../../../keep")
 local json = require("../../../../tools/json")
 local maptiles = require("../../../maptiles")
 local BasicGenerator = require("../../../../src/core/maps/generators/BasicGenerator")
@@ -244,4 +245,4 @@ spec["pathfind says it isn't ported"] = function()
 	end, "not yet ported")
 end
 
-return maptiles.spec(spec)
+return keep({}, maptiles.spec(spec))

@@ -4,6 +4,7 @@
 -- with targets that stand still, that sit on the source and that move as fast as the bullet.
 
 local assert = require("../../assert")
+local keep = require("../../keep")
 local bullets = require("../../bullets")
 local Predict = require("../../../src/core/entities/Predict")
 local Team = require("../../../src/core/game/Team")
@@ -11,7 +12,7 @@ local Time = require("../../../src/core/arc/util/Time")
 local Vars = require("../../../src/core/Vars")
 local Vec2 = require("../../../src/core/arc/math/geom/Vec2")
 
-return {
+return keep({}, {
 	["intercept is Java's, however it is called"] = bullets.headless(function()
 		local dagger = Vars.content:unit("dagger")
 		for i, row in bullets.vectors("predict") do
@@ -58,4 +59,4 @@ return {
 			end
 		end
 	end),
-}
+})

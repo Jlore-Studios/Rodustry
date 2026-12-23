@@ -6,6 +6,7 @@
 local assert = require("./assert")
 local parity = require("../tools/content/parity")
 local lib = require("../tools/content/lib")
+local Blocks = require("../src/core/content/Blocks")
 local Bits = require("../src/core/arc/struct/Bits")
 local Color = require("../src/core/arc/graphics/Color")
 local ContentData = require("../src/core/content/ContentData")
@@ -13,6 +14,7 @@ local ObjectSet = require("../src/core/arc/struct/ObjectSet")
 local Seq = require("../src/core/arc/struct/Seq")
 local Items = require("../src/core/content/Items")
 local Liquids = require("../src/core/content/Liquids")
+local Vars = require("../src/core/Vars")
 
 local function without(list: { string }, key: string): { string }
 	local out = {}
@@ -49,9 +51,35 @@ local function check(pending: { string }?): parity.Result
 	return result
 end
 
+-- Runs a test with mismatches in the content, since the port's has none: every unit type's allowLegStep is the other
+-- way around, and build-tower has no unit type.
+local function broken(test: () -> ()): () -> ()
+	return function()
+		check()
+		local units, tower = Vars.content:units(), Blocks.buildTower
+		local unitType = tower.unitType
+		local function flip()
+			for _, unit in units do
+				unit.allowLegStep = not unit.allowLegStep
+			end
+		end
+		flip()
+		tower.unitType = nil
+		local ok, err = pcall(test)
+		flip()
+		tower.unitType = unitType
+		if not ok then
+			error(err, 0)
+		end
+	end
+end
+
+local UNIT, TOWER = "unit", "block/build-tower"
+
 return {
 	["the content after init is upstream's, but for what is pending"] = function()
 		local result = check()
+		assert.equal(parity.readPending(), {}, "nothing is pending")
 		assert.truthy(
 			#result.failures == 0 and #result.stale == 0,
 			"run lune run tools/content parity:\n" .. report(result)
@@ -59,8 +87,8 @@ return {
 		assert.truthy(result.compared > 0, "it compares something")
 	end,
 
-	["a mismatch nothing pending covers fails"] = function()
-		local result = check(without(parity.readPending(), "unit"))
+	["a mismatch nothing pending covers fails"] = broken(function()
+		local result = check({ TOWER })
 		assert.truthy(#result.failures > 0)
 		local found = nil
 		for _, m in result.failures do
@@ -70,15 +98,14 @@ return {
 		end
 		assert.truthy(found ~= nil, "corvus's allowLegStep mismatches")
 		assert.equal(#result.stale, 0)
-	end,
+	end),
 
-	["no entry is a stand-in now, so block is compared and its mismatches are fields"] = function()
+	["no entry is a stand-in now, so block is compared and its mismatches are fields"] = broken(function()
 		-- build1, a ConstructBlock, used to be the stand-in here: its mismatch was itself
 		-- ("... isn't ported (a stand-in)"). ConstructBlock was the last unported content
 		-- class, so no entry of any type is a stand-in, block is compared instead of skipped
-		-- whole, and what surfaces without "block" pending is field mismatches. A battery's
-		-- drawer was the example until world/draw landed; build-tower's unitType is it now.
-		local result = check(without(parity.readPending(), "block"))
+		-- whole, and what surfaces without "block" pending is field mismatches.
+		local result = check({ UNIT })
 		assert.truthy(#result.failures > 0)
 		local found = nil
 		for _, m in result.failures do
@@ -87,8 +114,8 @@ return {
 				found = m
 			end
 		end
-		assert.truthy(found ~= nil, "build-tower's unitType mismatches until its turret unit lands")
-	end,
+		assert.truthy(found ~= nil, "build-tower's unitType mismatches")
+	end),
 
 	["a pending string that covers no mismatch is stale"] = function()
 		local result = check(with(parity.readPending(), "item.hardness"))
@@ -98,10 +125,9 @@ return {
 		assert.equal(table.concat(result.stale, ","), "item/copper.hardness")
 	end,
 
-	["a pending entry covers its fields, and a field of a type covers it in every entry"] = function()
-		-- corvus's allowLegStep (UnitType.init's example unit, which waits for the units) is the
-		-- entry-field mismatch these forms have to cover.
-		local pending = without(parity.readPending(), "unit")
+	["a pending entry covers its fields, and a field of a type covers it in every entry"] = broken(function()
+		-- corvus's allowLegStep is the entry-field mismatch these forms have to cover.
+		local pending = { TOWER }
 		local result = check(pending)
 		local failing = #result.failures
 		local corvus, legStep = 0, 0
@@ -120,59 +146,62 @@ return {
 		assert.equal(#result.failures, failing - 1)
 		result = check(with(pending, "unit.allowLegStep"))
 		assert.equal(#result.failures, failing - legStep)
-	end,
+	end),
 
 	["unit targetFlags match, Java's trailing nulls dropped"] = function()
-		local result = check(without(parity.readPending(), "unit"))
-		assert.truthy(#result.failures > 0, "units still mismatch elsewhere until their init lands")
+		local result = check()
 		for _, m in result.failures do
 			assert.truthy(m.field ~= "targetFlags", `{m.ref}: {m.why}`)
 		end
 	end,
 
-	["a class pending covers its entries, an anonymous class that only sets fields counting as its superclass"] = function()
-		check()
-		local classes: { [string]: boolean } = {}
-		for _, entry in ContentData.entries("unit") do
-			local class = if entry["$anon"] and #entry["$overrides"] == 0 then entry["$extends"] else entry["$class"]
-			classes[`unit:{class}`] = true
+	["a class pending covers its entries, an anonymous class that only sets fields counting as its superclass"] = broken(
+		function()
+			check()
+			local classes: { [string]: boolean } = {}
+			for _, entry in ContentData.entries("unit") do
+				local class = if entry["$anon"] and #entry["$overrides"] == 0
+					then entry["$extends"]
+					else entry["$class"]
+				classes[`unit:{class}`] = true
+			end
+			local pending = { TOWER }
+			local names = {}
+			for key in classes do
+				table.insert(names, key)
+			end
+			table.sort(names)
+			for _, key in names do
+				table.insert(pending, key)
+			end
+			local result = check(pending)
+			assert.equal(#result.failures, 0, report(result))
+			assert.equal(#result.stale, 0, report(result))
+			result = check(without(pending, "unit:mindustry.type.UnitType"))
+			assert.truthy(#result.failures > 0)
+			assert.equal(result.failures[1].class, "mindustry.type.UnitType")
+			-- A type pending whole that is compared (unit, and block since ConstructBlock: neither
+			-- has a stand-in left) can take narrower strings; only one skipped whole refuses them,
+			-- and no type is skipped whole now.
+			result = check({ TOWER, UNIT, "unit:mindustry.type.UnitType" })
+			assert.equal(table.concat(result.stale, ","), "")
+			result = check({ UNIT, "block:mindustry.world.blocks.defense.BuildTurret" })
+			assert.equal(table.concat(result.stale, ","), "", "build-tower's unitType gives the class string work")
+			result = check({ UNIT, TOWER, "block:mindustry.world.Block" })
+			assert.equal(
+				table.concat(result.stale, ","),
+				"block:mindustry.world.Block",
+				"stale in the plain way: plain Blocks match, so it covers nothing"
+			)
 		end
-		local pending = without(parity.readPending(), "unit")
-		local names = {}
-		for key in classes do
-			table.insert(names, key)
-		end
-		table.sort(names)
-		for _, key in names do
-			table.insert(pending, key)
-		end
-		local result = check(pending)
-		assert.equal(#result.failures, 0, report(result))
-		assert.equal(#result.stale, 0, report(result))
-		result = check(without(pending, "unit:mindustry.type.UnitType"))
-		assert.truthy(#result.failures > 0)
-		assert.equal(result.failures[1].class, "mindustry.type.UnitType")
-		-- A type pending whole that is compared (unit, and block since ConstructBlock: neither
-		-- has a stand-in left) can take narrower strings; only one skipped whole refuses them,
-		-- and no type is skipped whole now.
-		result = check(with(parity.readPending(), "unit:mindustry.type.UnitType"))
-		assert.equal(table.concat(result.stale, ","), "")
-		result = check(with(parity.readPending(), "block:mindustry.world.blocks.defense.BuildTurret"))
-		assert.equal(table.concat(result.stale, ","), "", "build-tower's unitType gives the class string work")
-		result = check(with(parity.readPending(), "block:mindustry.world.Block"))
-		assert.equal(
-			table.concat(result.stale, ","),
-			"block:mindustry.world.Block",
-			"stale in the plain way: plain Blocks match, so it covers nothing"
-		)
-	end,
+	),
 
-	["a narrower string under a compared type is stale only if it covers nothing"] = function()
-		local result = check(with(parity.readPending(), "block/build-tower"))
+	["a narrower string under a compared type is stale only if it covers nothing"] = broken(function()
+		local result = check({ UNIT, "block/build-tower" })
 		assert.equal(table.concat(result.stale, ","), "", "build-tower's unitType gives the entry string work")
-		result = check(with(parity.readPending(), "block/duo"))
+		result = check({ UNIT, TOWER, "block/duo" })
 		assert.equal(table.concat(result.stale, ","), "block/duo", "duo matches whole, so its string covers nothing")
-	end,
+	end),
 
 	["it compares numbers to the bit, and null to nil"] = function()
 		check()

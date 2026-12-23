@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/SectorInfo.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: data, the stat handlers and the import/export rate walks; no live game (write, prepare, update).
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the private interval is renamed for the purity scan.
 
 -- A sector's stored state: its items, its production, import and export statistics, and how its last game went.
 --
@@ -11,13 +11,12 @@
 --     and nothing outside this module reads it. The private statics (valueWindow, refreshPeriod, returnf) are
 --     module locals.
 --   - Java's Math.min and Math.max of floats are Num.min and Num.max.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The live game: write and prepare (Vars.state's teams and cores, the world, the indexer, the spawner, the
---     planet generator's save hook) and update (Vars.net and the state it refreshes from).
+--   - prepare ends with Sector.saveInfo, which errors in Sector until JsonIO can write a sector's info.
 local Blocks = require("../content/Blocks")
+local BlockFlag = require("../world/meta/BlockFlag")
 local Interval = require("../arc/util/Interval")
 local ItemSeq = require("../type/ItemSeq")
+local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local ObjectFloatMap = require("../arc/struct/ObjectFloatMap")
 local ObjectMap = require("../arc/struct/ObjectMap")
@@ -27,17 +26,17 @@ local Time = require("../arc/util/Time")
 local Vars = require("../Vars")
 local WindowedMean = require("../arc/math/WindowedMean")
 
+local f32 = Num.f32
+
 local SectorInfo = {}
 SectorInfo.__index = SectorInfo
 
 export type SectorInfo = any
 
-local function notPorted(what: string): never
-	error(`SectorInfo: not yet ported ({what})`, 3)
-end
-
 -- average window size in samples
 local valueWindow = 60
+-- refresh period of export in ticks
+local refreshPeriod = 60
 local returnf = 0
 
 local ExportStat = {}
@@ -176,12 +175,14 @@ function SectorInfo.handleItemExport(self: SectorInfo, stack: any, amount: numbe
 		self:handleItemExport(stack.item, stack.amount)
 		return
 	end
-	self.export:getProv(stack, ExportStat.new).counter += amount
+	local stat = self.export:getProv(stack, ExportStat.new)
+	stat.counter = f32(stat.counter + amount)
 end
 
 -- Updates import statistics.
 function SectorInfo.handleItemImport(self: SectorInfo, item: any, amount: number)
-	self.imports:getProv(item, ExportStat.new).counter += amount
+	local stat = self.imports:getProv(item, ExportStat.new)
+	stat.counter = f32(stat.counter + amount)
 end
 
 function SectorInfo.getExport(self: SectorInfo, item: any): number
@@ -204,7 +205,7 @@ function SectorInfo.refreshImportRates(self: SectorInfo, planet: any)
 	end
 	self:eachImport(planet, function(sector: any)
 		sector.info.export:each(function(item: any, stat: any)
-			self.importRateCache[item.id + 1] += stat.mean
+			self.importRateCache[item.id + 1] = f32(self.importRateCache[item.id + 1] + stat.mean)
 		end)
 	end)
 end
@@ -222,19 +223,167 @@ function SectorInfo.getImportRate(self: SectorInfo, planet: any, item: any): num
 	return self:getImportRates(planet)[item.id + 1]
 end
 
--- Write contents of meta into main storage: the live game's state, teams and cores.
-function SectorInfo.write(_self: SectorInfo)
-	notPorted("the live game")
+-- Write contents of meta into main storage.
+function SectorInfo.write(self: SectorInfo)
+	local state = Vars.state
+
+	-- enable attack mode when there's a core.
+	if state.rules.waveTeam:core() ~= nil then
+		self.attack = true
+		if not state.rules.sector.planet.allowWaves then
+			self.winWave = 0
+		end
+	end
+
+	-- if there are infinite waves and no win wave, add a win wave.
+	if self.winWave <= 0 and not self.attack and state.rules.sector.planet.allowWaves then
+		self.winWave = 30
+	end
+
+	if
+		state.rules.sector ~= nil
+		and state.rules.sector.preset ~= nil
+		and state.rules.sector.preset.captureWave > 0
+		and not state.rules.sector.planet.allowWaves
+	then
+		self.winWave = state.rules.sector.preset.captureWave
+	end
+
+	state.wave = self.wave
+	state.rules.waves = self.waves
+	state.rules.waveSpacing = self.waveSpacing
+	state.rules.winWave = self.winWave
+	state.rules.attackMode = self.attack
+
+	local entity = state.rules.defaultTeam:core()
+	if entity ~= nil then
+		entity.items:clear()
+		entity.items:add(self.items)
+		-- ensure capacity.
+		entity.items:each(function(i: any, a: number)
+			entity.items:set(i, Mathf.clampInt(a, 0, entity.storageCapacity))
+		end)
+	end
 end
 
--- Prepare data for writing to a save: the live game again.
-function SectorInfo.prepare(_self: SectorInfo, _sector: any)
-	notPorted("the live game")
+-- Prepare data for writing to a save.
+function SectorInfo.prepare(self: SectorInfo, sector: any)
+	local state = Vars.state
+
+	-- update core items
+	self.items:clear()
+
+	local entity = state.rules.defaultTeam:core()
+
+	if entity ~= nil then
+		local items = entity.items
+		for i = 0, items:length() - 1 do
+			self.items:set(Vars.content:item(i), items:get(i))
+		end
+
+		-- don't change the spawn position after the sector spawn is set by the generator once
+		if self.spawnPosition == 0 then
+			self.spawnPosition = entity:pos()
+		end
+	end
+
+	self.waveSpacing = state.rules.waveSpacing
+	self.wave = state.wave
+	self.winWave = state.rules.winWave
+	self.waves = state.rules.waves
+	self.attack = state.rules.attackMode
+	self.hasCore = entity ~= nil
+	self.bestCoreType = if not self.hasCore
+		then Blocks.air
+		else state.rules.defaultTeam:cores():maxFloatf(function(e: any): number
+			return e.block.size
+		end).block
+	self.storageCapacity = if entity ~= nil then entity.storageCapacity else 0
+	self.hasSpawns = Vars.spawner:countSpawns() > 0
+	self.lastPresetName = if sector.preset == nil then nil else sector.preset.name
+	self.lastWidth = Vars.world:width()
+	self.lastHeight = Vars.world:height()
+
+	self.lightCoverage = 0
+	for _, build in state.rules.defaultTeam:data().buildings do
+		if build.block.emitLight then
+			self.lightCoverage = f32(self.lightCoverage + f32(build.block.lightRadius * build.efficiency))
+		end
+	end
+
+	self.lightCoverage = f32(self.lightCoverage + state.rules.defaultTeam:data().units:sumf(function(u: any): number
+		return f32(u.type.lightRadius / 2)
+	end))
+
+	-- cap production at raw production.
+	self.production:each(function(item: any, stat: any)
+		stat.mean = Num.min(stat.mean, self.rawProduction:getProv(item, ExportStat.new).mean)
+	end)
+
+	local pads = Vars.indexer:getFlagged(state.rules.defaultTeam, BlockFlag.launchPad)
+
+	-- disable export when launch pads are disabled, or there aren't any active ones
+	if pads.size == 0 or not pads:containsBoolf(function(t: any): boolean
+		return t.efficiency > 0
+	end) then
+		self.export:clear()
+	end
+
+	sector:saveInfo()
+
+	if sector.planet.generator ~= nil then
+		sector.planet.generator:beforeSaveWrite(sector)
+	end
 end
 
--- Update averages of various stats, updates some special sector logic. Called every frame, on the net's say-so.
-function SectorInfo.update(_self: SectorInfo)
-	notPorted("the live game")
+-- Update averages of various stats, updates some special sector logic. Called every frame.
+function SectorInfo.update(self: SectorInfo)
+	-- updating in multiplayer as a client doesn't make sense
+	if Vars.net:client() then
+		return
+	end
+
+	-- refresh throughput
+	if self.timeField:get(refreshPeriod) then
+		self:updateStats(self.export)
+		self:updateStats(self.imports)
+
+		local size = Vars.content:items().size
+		if self.coreDeltas == nil then
+			self.coreDeltas = table.create(size, 0)
+		end
+		if self.productionDeltas == nil then
+			self.productionDeltas = table.create(size, 0)
+		end
+
+		-- refresh core items
+		for _, item in Vars.content:items() do
+			self:updateDelta(item, self.production, self.coreDeltas)
+			self:updateDelta(item, self.rawProduction, self.productionDeltas)
+
+			-- cap production/export by production
+			local production, raw = self.production:get(item), self.rawProduction:get(item)
+			production.mean = Num.min(production.mean, raw.mean)
+
+			local export = self.export:get(item)
+			if export ~= nil then
+				-- export can, at most, be the raw items being produced from factories + the items being taken from the
+				-- core
+				export.mean = Num.min(export.mean, f32(raw.mean + Num.max(-production.mean, 0)))
+			end
+
+			local import = self.imports:get(item)
+			if import ~= nil then
+				-- import can't exceed max import rate
+				import.mean = Num.min(import.mean, self:getImportRate(Vars.state:getPlanet(), item))
+			end
+		end
+
+		for i = 1, size do
+			self.coreDeltas[i] = 0
+			self.productionDeltas[i] = 0
+		end
+	end
 end
 
 function SectorInfo.updateStats(_self: SectorInfo, map: any)
@@ -277,9 +426,9 @@ function SectorInfo.anyExports(self: SectorInfo): boolean
 	end
 	returnf = 0
 	self.export:each(function(_i: any, e: any)
-		returnf += e.mean
+		returnf = f32(returnf + e.mean)
 	end)
-	return returnf >= Num.f32(0.01)
+	return returnf >= f32(0.01)
 end
 
 -- a newly allocated map with import statistics. Use sparingly.
@@ -287,7 +436,8 @@ function SectorInfo.importStats(self: SectorInfo, planet: any): any
 	local imports = ObjectMap.new()
 	self:eachImport(planet, function(sector: any)
 		sector.info.export:each(function(item: any, stat: any)
-			imports:getProv(item, ExportStat.new).mean += stat.mean
+			local total = imports:getProv(item, ExportStat.new)
+			total.mean = f32(total.mean + stat.mean)
 		end)
 	end)
 	return imports

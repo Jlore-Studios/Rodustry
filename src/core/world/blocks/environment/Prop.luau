@@ -4,7 +4,7 @@
 
 -- A prop: a boulder, a bush, anything units break as they pass.
 --
--- Partial (port/status.json): the break sound, Sounds.rockBreak, is nil: sounds aren't ported.
+-- Partial (port/status.json): the break sound, Sounds.rockBreak, is nil until Sounds is ported.
 local Block = require("../../Block")
 local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")

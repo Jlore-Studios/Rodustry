@@ -113,7 +113,7 @@ function RtsAI.assignSquads(self: RtsAI)
 		if not used:add(unit.id) then
 			continue
 		end
-		local cai = unit:controller()
+		local cai = unit.controller
 		if CommandAI.instanceOf(cai) and not cai:hasCommand() and not cai:isAttacking() then
 			squad:clear()
 			squad:add(unit)
@@ -127,7 +127,7 @@ function RtsAI.assignSquads(self: RtsAI)
 				local next = stack:pop()
 
 				data:tree():intersect(f32(next.x - rad / 2), f32(next.y - rad / 2), rad, rad, function(u: any)
-					local ai = u:controller()
+					local ai = u.controller
 					if
 						CommandAI.instanceOf(ai)
 						and not ai:hasCommand()
@@ -248,7 +248,7 @@ function RtsAI.handleSquad(self: RtsAI, units: any, _noDefenders: boolean): bool
 	invalidTarget:clear()
 
 	for _, unit in squad do
-		local ai = unit:controller()
+		local ai = unit.controller
 		if CommandAI.instanceOf(ai) then
 			invalidTarget:addAll(ai.unreachableBuildings)
 		end

@@ -7,9 +7,8 @@
 -- createBaseContent builds the base game's content from the data modules (src/core/content/ContentData.luau), in
 -- upstream's order, rather than from upstream's content classes (Items.java, Blocks.java), which set the same values.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": load() and loadColors (rendering), and the
--- temporary id mapper of a save whose content ids differ (setTemporaryMapper). There are no mods to load (Vars.mods is
--- nil), but content may belong to one, as a data patch's does.
+-- Partial (port/status.json), each missing path erroring "not yet ported": load() and loadColors (rendering). There are
+-- no mods to load (Vars.mods is nil), but content may belong to one, as a data patch's does.
 local ContentType = require("../ctype/ContentType")
 local Fi = require("../arc/files/Fi")
 local Log = require("../arc/util/Log")
@@ -31,6 +30,7 @@ export type ContentLoader = typeof(setmetatable(
 		currentMod: any?,
 		lastAdded: any?,
 		initialization: any,
+		temporaryMapper: any?,
 	},
 	ContentLoader
 ))
@@ -53,6 +53,7 @@ function ContentLoader.new(): ContentLoader
 		currentMod = nil,
 		lastAdded = nil,
 		initialization = ObjectSet.new(),
+		temporaryMapper = nil :: any?,
 	}, ContentLoader)
 	for _, type in ContentType.all do
 		self.contentMap[type.ordinal + 1] = Seq.new()
@@ -66,6 +67,7 @@ function ContentLoader.copy(self: ContentLoader): ContentLoader
 	result.initialization:addAll(self.initialization)
 	result.lastAdded = self.lastAdded
 	result.currentMod = self.currentMod
+	result.temporaryMapper = self.temporaryMapper
 	result.nameMap:putAll(self.nameMap)
 	for i = 1, #self.contentMap do
 		result.contentMap[i]:addAll(self.contentMap[i])
@@ -74,17 +76,21 @@ function ContentLoader.copy(self: ContentLoader): ContentLoader
 	return result
 end
 
--- Creates all base types. Each holder's load(), or ContentData.load for a type with no holder module yet, constructs its
--- type's content from the dump in upstream's order, which gives each its id; ContentData.finish then sets every value.
+-- Creates all base types. Each holder's load() constructs its type's content from the dump in upstream's order, which
+-- gives each its id; ContentData.finish then sets every value.
 -- (Required here, on first use: the content classes require Vars, which holds this loader.)
 function ContentLoader.createBaseContent(_self: ContentLoader)
 	local Blocks = (require :: any)("../content/Blocks")
 	local Bullets = (require :: any)("../content/Bullets")
 	local ContentData = (require :: any)("../content/ContentData")
+	local ErekirTechTree = (require :: any)("../content/ErekirTechTree")
 	local Fx = (require :: any)("../content/Fx")
 	local Items = (require :: any)("../content/Items")
 	local Liquids = (require :: any)("../content/Liquids")
+	local Loadouts = (require :: any)("../content/Loadouts")
 	local Planets = (require :: any)("../content/Planets")
+	local SectorPresets = (require :: any)("../content/SectorPresets")
+	local SerpuloTechTree = (require :: any)("../content/SerpuloTechTree")
 	local StatusEffects = (require :: any)("../content/StatusEffects")
 	local TeamEntries = (require :: any)("../content/TeamEntries")
 	local UnitCommand = (require :: any)("../ai/UnitCommand")
@@ -106,11 +112,12 @@ function ContentLoader.createBaseContent(_self: ContentLoader)
 	Bullets.load()
 	UnitTypes.load()
 	Blocks.load()
-	-- Loadouts.load() makes schematics, not content: it comes with schematics.
+	Loadouts.load()
 	Weathers.load()
 	Planets.load()
-	ContentData.load("sector") -- SectorPresets.load()
-	ContentData.load("techtree") -- SerpuloTechTree.load() and ErekirTechTree.load()
+	SectorPresets.load()
+	SerpuloTechTree.load()
+	ErekirTechTree.load()
 	ContentData.finish()
 	Blocks.sorts()
 end
@@ -258,8 +265,10 @@ function ContentLoader.handleMappableContent(self: ContentLoader, content: any)
 	self.nameMap:put(content.name, content)
 end
 
-function ContentLoader.setTemporaryMapper(_self: ContentLoader, _temporaryMapper: any)
-	notPorted("save id mapping")
+-- The content a save's ids stand for while it is read, by type's ordinal from 1, or nil for none. Each type's is
+-- Java's array: its length n, and its content by id from 1, nil where the game no longer has it.
+function ContentLoader.setTemporaryMapper(self: ContentLoader, temporaryMapper: any?)
+	self.temporaryMapper = temporaryMapper
 end
 
 -- The last registered content with the specified name. Note that the content loader makes no attempt to resolve name
@@ -292,6 +301,18 @@ end
 
 function ContentLoader.getByID(self: ContentLoader, type: any, id: number): any?
 	local list = self.contentMap[type.ordinal + 1]
+	local mapped = if self.temporaryMapper ~= nil then self.temporaryMapper[type.ordinal + 1] else nil
+	if mapped ~= nil and mapped.n ~= 0 then
+		-- -1 = invalid content
+		if id < 0 then
+			return nil
+		end
+		if mapped.n <= id or mapped[id + 1] == nil then
+			return list:get(0) -- default value is always ID 0
+		end
+		return mapped[id + 1]
+	end
+
 	if id >= list.size or id < 0 then
 		return nil
 	end

@@ -7,7 +7,4 @@
 
 local replay = require("../../../../distributionreplay")
 
-return replay.spec("distributionbridges", {
-	-- The bolt it fires: MassDriverBolt.update (bullets).
-	["mass drivers"] = "MassDriverBolt: not yet ported",
-})
+return replay.spec("distributionbridges")

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/Sorter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the block and its building; no drawing or configuration table.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the configuration table.
 
 -- The conveyors' sorter: the configured item passes straight instantly, anything
 -- else goes to the sides; inverted, the configured item is the side one.
@@ -10,13 +10,14 @@
 -- sortItem, live on anything holding that field, as DuctRouter's are.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: drawPlanConfig, icons (the atlas's source-bottom) and the
---     building's drawing. The cross region stays nil, as every block's regions do.
 --   - UI: buildConfiguration (ItemSelection).
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
+local Core = require("../../../arc/Core")
 local DirectionalItemBuffer = require("../../DirectionalItemBuffer")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Fill = require("../../../arc/graphics/g2d/Fill")
 local Integer = require("../../../java/Integer")
 local Item = require("../../../type/Item")
 local Mathf = require("../../../arc/math/Mathf")
@@ -62,8 +63,8 @@ function Sorter.new(name: string): Sorter
 	return self
 end
 
-function Sorter.drawPlanConfig(_self: Sorter, _plan: any, _list: any)
-	notPorted("rendering")
+function Sorter.drawPlanConfig(self: Sorter, plan: any, _list: any)
+	self:drawPlanConfigCenter(plan, plan.config, "center", true)
 end
 
 function Sorter.outputsItems(_self: Sorter): boolean
@@ -75,8 +76,8 @@ function Sorter.minimapColor(_self: Sorter, tile: any): number
 	return if build == nil or build.sortItem == nil then 0 else build.sortItem.color:rgba()
 end
 
-function Sorter.icons(_self: Sorter): { any }
-	return notPorted("rendering")
+function Sorter.icons(self: Sorter): { any }
+	return { Core.atlas:find("source-bottom"), self.region }
 end
 
 -- Java's Sorter.SorterBuild.
@@ -99,12 +100,22 @@ function SorterBuild.configured(self: any, player: any, value: any)
 	end
 end
 
-function SorterBuild.draw(_self: any)
-	notPorted("rendering")
+function SorterBuild.draw(self: any)
+	local x, y = self.x, self.y
+	if self.sortItem == nil then
+		Draw.rect(self.block.cross, x, y)
+	else
+		Draw.color(self.sortItem.color)
+		Fill.square(x, y, Vars.tilesize / 2 - 0.00001)
+		Draw.color()
+	end
+
+	Building.draw(self)
 end
 
-function SorterBuild.drawSelect(_self: any)
-	notPorted("rendering")
+function SorterBuild.drawSelect(self: any)
+	Building.drawSelect(self)
+	self:drawItemSelection(self.sortItem)
 end
 
 function SorterBuild.acceptItem(self: any, source: any, item: any): boolean
