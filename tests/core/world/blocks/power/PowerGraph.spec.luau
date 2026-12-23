@@ -342,6 +342,40 @@ return {
 		end)
 	end,
 
+	["clear empties every list and retires the updater, and removeList takes one building out of each"] = function()
+		atDelta(function()
+			local function filled(): (any, { any })
+				local graph = PowerGraph.new()
+				local builds = { fakeBuild(producerBlock()), fakeBuild(consumerBlock(1)), fakeBuild(batteryBlock(10)) }
+				for _, build in builds do
+					graph:add(build)
+				end
+				graph:checkAdd()
+				assert.equal(graph.all.size, 3)
+				assert.equal(graph.producers.size, 1)
+				assert.equal(graph.consumers.size, 1)
+				assert.equal(graph.batteries.size, 1)
+				return graph, builds
+			end
+
+			local graph = filled()
+			graph:clear()
+			for _, name in { "all", "producers", "consumers", "batteries" } do
+				assert.equal(graph[name].size, 0, name)
+			end
+			assert.equal(graph.entity.added, false, "the updater is removed")
+
+			local other, builds = filled()
+			for i, name in { "producers", "consumers", "batteries" } do
+				other:removeList(builds[i])
+				assert.equal(other[name].size, 0, name)
+				assert.equal(other.all.size, 3 - i)
+				assert.equal(other.all:contains(builds[i]), false)
+			end
+			assert.equal(other.entity.added, true, "removeList leaves the updater")
+		end)
+	end,
+
 	["the updater entity ticks its graph"] = function()
 		atDelta(function()
 			local graph = PowerGraph.new()

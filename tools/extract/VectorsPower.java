@@ -980,6 +980,20 @@ public class VectorsPower{
         s.move(3, 3, 3, 8);
         s.move(9, 3, 9, 8);
         s.step(2, 1, 1f);
+        // a buffer filled from less than it asks for
+        s.put("test-generator", 14, 2);
+        s.put("test-buffer", 15, 2);
+        s.put("test-consumer", 16, 2);
+        s.set(14, 2, "productionEfficiency", 0.4f);
+        s.step(12, 3, 1f);
+        s.set(14, 2, "productionEfficiency", 1f);
+        s.step(40, 8, 1.5f);
+        // an empty battery takes all there is, and a consumer that asks for nothing still counts as powered
+        s.put("test-generator", 2, 6);
+        s.put("battery", 3, 6);
+        s.put("test-picky", 4, 6);
+        s.set(2, 6, "productionEfficiency", 0.1f);
+        s.step(2, 1, 1f);
         out.add(s.end());
 
         // Light alone: the rules' multiplier, the ambient light and the map's attribute.
@@ -1232,6 +1246,11 @@ public class VectorsPower{
         s.potentials("test-consumer", 51, 40, 54, 41);
         s.potentials("test-picky", 65, 38, 68, 40);
         s.ask();
+        // over and under a consumer, where an even-sized node touches it on one side only, and at the edge of its range
+        s.potentials("power-node-large", 25, 24, 27, 29);
+        s.potentials("power-node-large", 26, 10, 26, 13);
+        s.potentials("power-node-large", 26, 40, 26, 43);
+        s.potentials("test-picky", 59, 37, 61, 42);
         out.add(s.end());
 
         // Full nodes, and the graphs a new link would double.
@@ -1273,6 +1292,19 @@ public class VectorsPower{
         s.potential("power-node", 31, 24, Team.sharded);
         s.move(28, 14, 27, 20);
         s.step(2, 1, 1f);
+        // more in reach than a node can link
+        for(int i = 0; i < 16; i++) s.put("test-consumer", 13 + i % 4 * 2, 21 + i / 4 * 2);
+        s.potential("power-node", 14, 24, Team.sharded);
+        s.place("power-node", 16, 24);
+        s.step(2, 1, 1f);
+        s.tap(16, 24, 16, 24);
+        s.tap(16, 24, 16, 24);
+        s.step(2, 1, 1f);
+        // beside a building with no power
+        s.put("test-insulator", 5, 20);
+        s.put("test-consumer", 5, 23);
+        s.potential("power-node", 6, 20, Team.sharded);
+        s.potential("test-consumer", 6, 20, Team.sharded);
         out.add(s.end());
 
         // Beam reach: blocks of every size at the edge of a beam node's and a tower's range, and what stops a beam.
@@ -1303,6 +1335,11 @@ public class VectorsPower{
         s.step(3, 1, 1f);
         s.potentials("test-consumer", 30, 36, 30, 38);
         s.potentials("test-consumer", 21, 30, 23, 30);
+        // short of power with nothing stored
+        s.put("beam-node", 5, 50);
+        s.put("test-consumer", 5, 53);
+        s.step(6, 2, 1f);
+        s.ask();
         out.add(s.end());
 
         // Lights: their color from a config and from logic, and their brightness catching up with their time scale.
