@@ -13,6 +13,7 @@ local Assets = require("./render/Assets")
 local CameraRig = require("./render/CameraRig")
 local PartBackend = require("./render/PartBackend")
 local SpriteFrame = require("./render/SpriteFrame")
+local Detail = require("./Detail")
 local Turns = require("./Turns")
 local WorldView = require("./render/WorldView")
 
@@ -202,6 +203,7 @@ function Stage.game(self: Stage)
 		self.view = view
 	end
 	assert(view, "Stage: no view")
+	Detail.frame(Core.graphics:getDeltaTime())
 	local list = self.list
 	Core.batch = list
 	-- A game makes its client anew when it starts.

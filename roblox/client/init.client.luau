@@ -11,6 +11,7 @@ local StarterGui = game:GetService("StarterGui")
 local TextChatService = game:GetService("TextChatService")
 
 local Assets = require("@self/render/Assets")
+local Detail = require("@self/Detail")
 local Files = require("@self/Files")
 local HostApplication = require("@self/host/HostApplication")
 local HostFiles = require("@self/host/HostFiles")
@@ -34,9 +35,13 @@ local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
 local BlockRenderer = require(core:WaitForChild("graphics"):WaitForChild("BlockRenderer")) :: any
 local Events = require(core:WaitForChild("arc"):WaitForChild("Events")) :: any
 local EventType = require(core:WaitForChild("game"):WaitForChild("EventType")) :: any
+local Effect = require(core:WaitForChild("entities"):WaitForChild("Effect")) :: any
 local Logic = require(core:WaitForChild("core"):WaitForChild("Logic")) :: any
 local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
+local view = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("view")
+local DrawList = require(view:WaitForChild("DrawList")) :: any
+local Reach = require(view:WaitForChild("Reach")) :: any
 
 print(`Rodustry demo client: porting Mindustry {Rodustry.upstream.MINDUSTRY_TAG}`)
 
@@ -100,6 +105,9 @@ end
 local screen = Screen.new(stage.assets, playerGui, stage.images)
 Interface.prepare()
 BlockRenderer.joins = true
+DrawList.sees = Reach.sees
+Detail.reset()
+Effect.spares = Detail.spares
 Logic.updateUnits, Logic.updateTeamStats = Turns.updateUnits, Turns.updateTeamStats
 -- What a processor prints is only shown once Roblox's filter has seen it.
 local printed = Printed.new(os.clock, task.spawn)
