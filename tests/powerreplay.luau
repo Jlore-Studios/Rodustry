@@ -37,6 +37,7 @@ local NuclearReactor = require("../src/core/world/blocks/power/NuclearReactor")
 local Num = require("../src/core/java/Num")
 local Point2 = require("../src/core/arc/math/geom/Point2")
 local PowerGenerator = require("../src/core/world/blocks/power/PowerGenerator")
+local Pools = require("../src/core/arc/util/pooling/Pools")
 local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local Puddles = require("../src/core/entities/Puddles")
 local Reads = require("../src/core/arc/util/io/Reads")
@@ -440,6 +441,9 @@ local restore: { { any } } = {}
 local function reset(scenario: any)
 	fired[1], fired[2] = 0, 0
 	Groups.clear()
+	-- A new fire or puddle asks for random numbers that one from its pool doesn't, so the pools start empty, as Java's do.
+	Groups.updatePooling()
+	Pools.clear()
 	Time.clear()
 	Time.setInternalTime(0)
 	Time.time = 0

@@ -27,6 +27,7 @@ import arc.math.geom.*;
 import arc.struct.*;
 import arc.util.*;
 import arc.util.io.*;
+import arc.util.pooling.*;
 import mindustry.*;
 import mindustry.content.*;
 import mindustry.core.*;
@@ -473,6 +474,14 @@ public class VectorsPower{
             logic.reset();
             Arrays.fill(fired, 0);
             Groups.clear();
+            // A new fire or puddle asks for random numbers that one from its pool doesn't, so the pools start empty.
+            Groups.updatePooling();
+            Fire.create();
+            Pools.get(Fire.class, null).clear();
+            Puddle.create();
+            Pools.get(Puddle.class, null).clear();
+            Bullet.create();
+            Pools.get(Bullet.class, null).clear();
             Time.clear();
             Time.setInternalTime(0);
             Time.time = 0f;
