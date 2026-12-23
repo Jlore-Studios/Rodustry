@@ -166,6 +166,58 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["an answer that comes meanwhile lets the player into the next world, once"] = function()
+		setup(function(it)
+			local with, asked, waiting = options(), 0, nil :: thread?
+			with.mayEnter = function(): boolean
+				asked += 1
+				waiting = coroutine.running()
+				coroutine.yield()
+				return true
+			end
+			it.start(with)
+			local ana = it.enter("ana")
+			it.beat(2)
+			for round = 2, 3 do
+				it.look = 0.03
+				local done = aside(function(): any
+					return it.server:nextRound()
+				end)
+				assert.equal(done(), false)
+				if round == 2 then
+					coroutine.resume(waiting :: thread)
+					assert.equal(it.server.game.loading, true)
+				end
+				count(it, done)
+				it.look = 0
+				it.beat(2)
+				ana.link:send({ type = "connectConfirm" })
+				it.beat(2)
+				assert.equal(names(it.server), { "ana" })
+				assert.equal(asked, 1)
+			end
+			it.look = 0.03
+			local bo = it.enter("bo")
+			local done = aside(function(): any
+				return it.server:nextRound()
+			end)
+			bo.link:enter({})
+			count(it, done)
+			it.look = 0
+			it.beat(2)
+			-- Once as they came, and once more as they asked again. No round after it does it anew.
+			assert.equal(asked, 3)
+			count(
+				it,
+				aside(function(): any
+					return it.server:nextRound()
+				end)
+			)
+			assert.equal(asked, 3)
+			assert.equal(it.warnings, {})
+		end)
+	end,
+
 	["a round that is over by itself has the next one made between the ticks"] = function()
 		setup(function(it)
 			local with = options()
