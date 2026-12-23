@@ -39,6 +39,7 @@ the scene. Any script of `tools/play` can call `measure(name, frames)`.
 - **Interpreted.** Roblox runs native code on servers and on Android only, and `lune run` compiles everything to native. So
   `tools/frame/client.luau` loads the client with the bench's loader, at optimization level 2 without native code. `KIND=server` is
   a phone with Android: native where a file says `--!native`.
+- `FPS=15` gives the client that many frames a second as it is measured, in place of 60. What stands every other frame depends on it.
 - `BY=function` puts a clock around every function, and takes off what the clocks cost, as well as that can be told. It says where
   to look. Whether something is faster is for the stages to say, which the plain run prints. `BY=memory` counts kB made instead,
   and `ROWS=100` prints more of them.
@@ -101,14 +102,16 @@ another part of their image and 121 sized and placed.
    - Pictures before and after differ in 160 of 379,000 pixels at most, all single pixels at edges.
 3. `lane/speed-03-interface`: the interface costs 0.44 of what it did. `Screen.frame` over `Logic.update` went from 0.81 to 0.38:
    some 8 ms a frame to 3.5.
-   - **In a game, the interface has 30 frames a second** (`Screen.turn`). Between them it stands, and its sprites stay. It has one
-     at once when a key, a button, a finger or the wheel changes, and every frame while a finger holds something in it, a field is
-     written in, a dialog is up or the menu is. `Time.delta` and the frame's length are then those of all the frames since its
-     last, so what fades or slides takes as long as it did. At 30 frames a second and below, it has every one.
+   - **In a game, the interface has every other frame, and 30 a second at most** (`Screen.turn`). Between them it stands, and its
+     sprites stay. With fewer than 14 frames a second it has each, so that it gets some 7 a second at least. It has one at once
+     when a key, a button, a finger or the wheel changes. It has every one while the mouse moves over it, a finger holds something
+     in it and for a second after, an element has an action (it fades or slides), a field is written in, or a dialog or the menu
+     is up. `Time.delta` and the frame's length are then those of all the frames since its last, so what goes on in it takes as
+     long as it did.
    - `ScreenBackend` tells a label its place, size, turn, ZIndex and part of its image only when they change: 230 properties set a
      frame in place of 1,100.
    - A letter seen before takes its pool from its texture coordinates (`SpriteFrame.quad`'s Printed), and makes no table.
-   - Pictures: the same to the byte with the interface drawn each frame. With 30 a second, 31 pixels of 379,000 at most differ, by
+   - Pictures: the same to the byte with the interface drawn each frame. With every other frame, 31 pixels of 379,000 at most differ, by
      1 of 255.
 
 ## What is there to gain
