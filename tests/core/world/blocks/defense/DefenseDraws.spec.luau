@@ -143,10 +143,10 @@ do
 		elseif case.block == "shield-projector" and case.fields.health ~= nil then
 			-- The case of a shield in its team's color.
 			set(Blocks.shieldProjector, "shieldColor", nil)
-		elseif case.block == "duo" and case.x == 33 then
-			-- The one seen from less far than it reaches, in fog.
-			set(Blocks.duo, "fogRadiusMultiplier", f32(0.4))
-			set(Vars.state.rules, "fog", true)
+		elseif case.block == "duo" and case.x >= 33 then
+			-- Seen from less far than it reaches in fog, from as far in fog, and without fog.
+			set(Blocks.duo, "fogRadiusMultiplier", if case.x == 34 then 1 else f32(0.4))
+			set(Vars.state.rules, "fog", case.x ~= 35)
 		end
 	end
 	for name, test in blockdraws.tests(file[setting], before) do

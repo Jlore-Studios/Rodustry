@@ -229,19 +229,16 @@ public class VectorsDefenseDraws{
             d.regions(turret, "region");
             d.add(made(name, 10, 9), 10, 9, 0, 0f, none, new Object[0], "drawSelect", "place", "placeNear");
         }
-        // Seen from less far than it reaches, in fog.
-        Vars.state.rules.fog = true;
+        // The spec tells these by their place: seen from less far than it reaches in fog, from as far in fog, and without fog.
         BaseTurret duo = (BaseTurret)Blocks.duo;
         float before = duo.fogRadiusMultiplier;
-        duo.fogRadiusMultiplier = 0.4f;
-        out(d);
+        for(int x = 33; x <= 35; x++){
+            Vars.state.rules.fog = x != 35;
+            duo.fogRadiusMultiplier = x == 34 ? 1f : 0.4f;
+            d.add(made("duo", x, 9), x, 9, 0, 0f, none, new Object[0], "place", "drawSelect");
+        }
         duo.fogRadiusMultiplier = before;
         Vars.state.rules.fog = false;
-    }
-
-    /** The turret in fog, which the spec tells by its place. */
-    static void out(VectorsPayloads.Draws d) throws Exception{
-        d.add(made("duo", 33, 9), 33, 9, 0, 0f, none, new Object[0], "place", "drawSelect");
     }
 
     static String flashes() throws Exception{
