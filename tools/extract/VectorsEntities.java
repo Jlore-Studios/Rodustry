@@ -59,6 +59,8 @@ public class VectorsEntities{
         launch();
         try{
             save(dir, "units", units());
+            save(dir, "mapping", mapping());
+            save(dir, "blockunit", blockUnit());
         }finally{
             Time.setDeltaProvider(() -> Math.min(Core.graphics.getDeltaTime() * 60f, 3f));
         }
@@ -988,5 +990,55 @@ public class VectorsEntities{
         }
         log = null;
         return "[\n" + String.join(",\n", cases) + "\n]\n";
+    }
+
+    /** Which class each entity id and name makes. */
+    static String mapping(){
+        List<String> ids = new ArrayList<>(), names = new ArrayList<>();
+        for(int i = 0; i < EntityMapping.idMap.length; i++){
+            if(EntityMapping.idMap[i] != null) ids.add("[" + i + ",\"" + EntityMapping.idMap[i].get().getClass().getSimpleName() + "\"]");
+        }
+        for(String name : EntityMapping.nameMap.keys().toSeq().sort()){
+            names.add("[\"" + name + "\",\"" + EntityMapping.nameMap.get(name).get().getClass().getSimpleName() + "\"]");
+        }
+        return "{\"ids\": [" + String.join(",", ids) + "],\n\"names\": [" + String.join(",\n", names) + "]}\n";
+    }
+
+    /** The unit a block lends its controller: it stands where its building does, and is hurt, killed and turned with it. */
+    static String blockUnit() throws Exception{
+        makeMap(new Rand(seed + 5000));
+        Vars.state.rules = new Rules();
+        Mathf.rand.setSeed(seed);
+        Rand rand = new Rand(seed + 5001);
+        log = new Log(5);
+        Building build = Vars.world.tile(37, 36).build;
+        for(int i = 0; i < 40; i++){
+            BlockUnitUnit u = (BlockUnitUnit)UnitTypes.block.create(Team.derelict);
+            log.row(ASK, u.dead(), u.isValid(), u.isAdded(), u.x, u.y);
+            Block block = i % 3 == 0 ? Blocks.thoriumWall : i % 3 == 1 ? Blocks.copperWallLarge : Blocks.titaniumWall;
+            Tile tile = Vars.world.tile(rand.random(1, MAP - 3), rand.random(1, MAP - 3));
+            tile.setBlock(block, Team.crux, 0);
+            build = tile.build;
+            build.health = rand.random(1f, build.maxHealth);
+            u.tile(build);
+            log.row(UNIT, u.x, u.y, u.health, u.maxHealth, u.hitSize, u.team.id, u.dead(), u.isValid(), u.isAdded(), u.tile() == build);
+            for(int j = 0; j < 6; j++){
+                int op = rand.random(5);
+                log.row(OP, op);
+                switch(op){
+                    case 0 -> u.damage(rand.random(30f), rand.random(1) == 0);
+                    case 1 -> u.team(Team.get(rand.random(1, 2)));
+                    case 2 -> u.update();
+                    case 3 -> { u.ammo(rand.random(9f)); u.rotation(rand.random(360f)); }
+                    case 4 -> { if(rand.random(3) == 0) u.killed(); }
+                    default -> build.damage(rand.random(50f));
+                }
+                log.row(UNIT, u.x, u.y, u.rotation, u.health, u.team.id, u.dead(), u.dead, u.isValid(), u.isAdded(), u.ammof(), build.health, build.team.id, build.dead);
+            }
+        }
+        log.row(END, (int)Mathf.rand.getState(0), (int)Mathf.rand.getState(1));
+        String out = log.json();
+        log = null;
+        return out + "\n";
     }
 }

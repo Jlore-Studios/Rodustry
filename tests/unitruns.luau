@@ -722,8 +722,9 @@ local function unitCase(case: any): string?
 end
 
 -- Runs the cases from..to of one map: maps change as the cases go, so a map's ten cases go together.
+-- Runs a test as a headless server with its own game, whose events are logged, and puts back what it changed.
 local content: any = nil
-local function runMap(map: number)
+local function play(test: () -> ())
 	local headless = Vars.headless
 	Vars.headless = true
 	local played = ConstructBlock.lastPlayed
@@ -756,18 +757,7 @@ local function runMap(map: number)
 			row(EVENT, 5, e.tile:pos(), bits(e.breaking))
 		end)
 	end)
-	local wrong = {}
-	local ok, err = pcall(function()
-		makeMap(Rand.new(SEED + 1000 + map))
-		for i = map * 10 + 1, math.min(map * 10 + 10, #vectors) do
-			local case = vectors[i]
-			local fine, bad = pcall(unitCase, case)
-			if not fine or bad ~= nil then
-				table.insert(wrong, `{case.unit} ({case.class}), job {case.job}: {bad}`)
-				break
-			end
-		end
-	end)
+	local ok, err = pcall(test)
 	drop()
 	Time.setDeltaProvider(function(): number
 		return 1
@@ -781,16 +771,109 @@ local function runMap(map: number)
 	if not ok then
 		error(err, 0)
 	end
-	if #wrong > 0 then
-		error(table.concat(wrong, "\n    "), 0)
-	end
+end
+
+local function runMap(map: number)
+	play(function()
+		makeMap(Rand.new(SEED + 1000 + map))
+		for i = map * 10 + 1, math.min(map * 10 + 10, #vectors) do
+			local case = vectors[i]
+			local fine, bad = pcall(unitCase, case)
+			if not fine or bad ~= nil then
+				error(`{case.unit} ({case.class}), job {case.job}: {bad}`, 0)
+			end
+		end
+	end)
+end
+
+local unitruns = {}
+
+-- The unit a block lends its controller, as VectorsEntities.blockUnit does.
+function unitruns.blockUnit()
+	local want = entities.vectors("blockunit")
+	local b = bits
+	local walls = { "thoriumWall", "copperWallLarge", "titaniumWall" }
+	play(function()
+		makeMap(Rand.new(SEED + 5000))
+		Vars.state.rules = Rules.new()
+		Mathf.rand:setSeed(SEED)
+		local rand = Rand.new(SEED + 5001)
+		units.startLog(want)
+		for i = 0, 39 do
+			local u = (UnitTypes :: any).block:create(Team.derelict)
+			row(ASK, b(u:isDead()), b(u:isValid()), b(u:isAdded()), b(u.x), b(u.y))
+			local x = rand:randomInt(1, MAP - 3)
+			local tile = Vars.world:tile(x, rand:randomInt(1, MAP - 3))
+			tile:setBlock((Blocks :: any)[walls[i % 3 + 1]], Team.crux, 0)
+			local build = tile.build
+			build.health = rand:random(1, build.maxHealth)
+			u:setTile(build)
+			row(
+				UNIT,
+				b(u.x),
+				b(u.y),
+				b(u.health),
+				b(u.maxHealth),
+				b(u.hitSize),
+				u.team.id,
+				b(u:isDead()),
+				b(u:isValid()),
+				b(u:isAdded()),
+				b(u.tile == build)
+			)
+			for _ = 1, 6 do
+				local op = rand:randomInt(5)
+				row(OP, op)
+				if op == 0 then
+					local amount = rand:random(30)
+					u:damage(amount, rand:randomInt(1) == 0)
+				elseif op == 1 then
+					u:setTeam(Team.get(rand:randomInt(1, 2)))
+				elseif op == 2 then
+					u:update()
+				elseif op == 3 then
+					u.ammo = rand:random(9)
+					u.rotation = rand:random(360)
+				elseif op == 4 then
+					if rand:randomInt(3) == 0 then
+						u:killed()
+					end
+				else
+					build:damage(rand:random(50))
+				end
+				row(
+					UNIT,
+					b(u.x),
+					b(u.y),
+					b(u.rotation),
+					b(u.health),
+					u.team.id,
+					b(u:isDead()),
+					b(u.dead),
+					b(u:isValid()),
+					b(u:isAdded()),
+					b(u:ammof()),
+					b(build.health),
+					build.team.id,
+					b(build.dead)
+				)
+			end
+		end
+		local _, low0 = Mathf.rand:getState(0)
+		local _, low1 = Mathf.rand:getState(1)
+		row(END, Num.int32(low0), Num.int32(low1))
+		local bad = units.endLog(want)
+		if bad ~= nil then
+			error(bad, 0)
+		end
+	end)
 end
 
 local WORK = { "move, fight and die", "build", "mine", "carry" }
 
 -- The tests of the maps from..to, from 0: a map and its ten units are one test. Three specs share the maps out, so that
 -- they run at once.
-return function(from: number, to: number): { [string]: () -> () }
+function unitruns.maps(from: number, to: number): { [string]: () -> () }
 	local tests: { [string]: () -> () } = {}
 	for map = from, math.min(to, (#vectors - 1) // 10) do
 		local first, last = vectors[map * 10 + 1], vectors[math.min(map * 10 + 10, #vectors)]
@@ -803,3 +886,5 @@ return function(from: number, to: number): { [string]: () -> () }
 	end
 	return tests
 end
+
+return unitruns

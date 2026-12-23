@@ -3,4 +3,4 @@
 -- Whole units in a world, held to Java's: the other unit types (tests/unitruns.luau).
 local unitruns = require("../../unitruns")
 
-return unitruns(4, 6)
+return unitruns.maps(4, 6)
