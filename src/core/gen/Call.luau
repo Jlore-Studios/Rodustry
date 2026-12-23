@@ -31,6 +31,24 @@ function Call.setOverlay(tile: any, overlay: any)
 	(require :: any)("../world/Tile").setOverlay(tile, overlay)
 end
 
+-- ConstructBlock's
+function Call.deconstructFinish(tile: any, block: any, builder: any)
+	(require :: any)("../world/blocks/ConstructBlock").deconstructFinish(tile, block, builder)
+end
+
+function Call.constructFinish(tile: any, block: any, builder: any, rotation: number, team: any, config: any)
+	(require :: any)("../world/blocks/ConstructBlock").constructFinish(tile, block, builder, rotation, team, config)
+end
+
+-- Build's
+function Call.beginBreak(unit: any, team: any, x: number, y: number)
+	(require :: any)("../world/Build").beginBreak(unit, team, x, y)
+end
+
+function Call.beginPlace(unit: any, result: any, team: any, x: number, y: number, rotation: number, placeConfig: any?)
+	(require :: any)("../world/Build").beginPlace(unit, result, team, x, y, rotation, placeConfig)
+end
+
 -- InputHandler.tileConfig, here until InputHandler is ported: what it does past the server's checks of a remote player
 -- (Units.canInteract, the netServer action filter), which only a hosted game makes.
 function Call.tileConfig(player: any?, build: any, value: any)
