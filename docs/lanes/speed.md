@@ -99,6 +99,17 @@ another part of their image and 121 sized and placed.
    - A sprite may stay an eighth of a pixel off its place, its size or its turn (`WorldView`'s STILL): 54 fewer moves a frame, and
      more when things move slowly. The error doesn't add up, since it is measured from what Roblox was told last.
    - Pictures before and after differ in 160 of 379,000 pixels at most, all single pixels at edges.
+3. `lane/speed-03-interface`: the interface costs 0.44 of what it did. `Screen.frame` over `Logic.update` went from 0.81 to 0.38:
+   some 8 ms a frame to 3.5.
+   - **In a game, the interface has 30 frames a second** (`Screen.turn`). Between them it stands, and its sprites stay. It has one
+     at once when a key, a button, a finger or the wheel changes, and every frame while a finger holds something in it, a field is
+     written in, a dialog is up or the menu is. `Time.delta` and the frame's length are then those of all the frames since its
+     last, so what fades or slides takes as long as it did. At 30 frames a second and below, it has every one.
+   - `ScreenBackend` tells a label its place, size, turn, ZIndex and part of its image only when they change: 230 properties set a
+     frame in place of 1,100.
+   - A letter seen before takes its pool from its texture coordinates (`SpriteFrame.quad`'s Printed), and makes no table.
+   - Pictures: the same to the byte with the interface drawn each frame. With 30 a second, 31 pixels of 379,000 at most differ, by
+     1 of 255.
 
 ## What is there to gain
 

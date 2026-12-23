@@ -814,6 +814,84 @@ local tests = {
 			assert.equal(#kept, 2)
 		end)
 	end,
+
+	["in a game, the interface has thirty frames a second, and one for each touch"] = function()
+		local player = setup()
+		player.camera.ViewportSize = Vector2.new(800, 600)
+		run(player, function(app)
+			player.world.load("roblox/client/Interface").load()
+			local screen = player.world.load("roblox/client/Screen").new(player.assets, player.parent)
+			local menu = false
+			Vars.state = {
+				isMenu = function(): boolean
+					return menu
+				end,
+			}
+			local drawn: { { seconds: number, ticks: number } } = {}
+			app:addListener({
+				update = function()
+					-- The game's clock, as Time.update has it.
+					Time.delta = Core.graphics:getDeltaTime() * 60
+					local ticks = Time.delta
+					screen:turn(function()
+						table.insert(drawn, { seconds = Core.graphics:getDeltaTime(), ticks = Time.delta })
+					end)
+					assert.equal(Time.delta, ticks, "the game's frame is as long as it was")
+				end,
+			})
+			local function frames(count: number, seconds: number): number
+				table.clear(drawn)
+				for _ = 1, count do
+					app:frame(seconds)
+				end
+				return #drawn
+			end
+			-- Every other one at 60 a second, which hears of both.
+			frames(1, 1 / 30)
+			assert.equal(frames(60, 1 / 60), 30)
+			for _, one in drawn do
+				assert.near(one.seconds, 1 / 30, 1e-9)
+				assert.near(one.ticks, 2, 1e-9)
+			end
+			-- Each at 45 and at 30, and one in four at 120.
+			assert.equal(frames(45, 1 / 45), 45)
+			assert.equal(frames(30, 1 / 30), 30)
+			assert.equal(frames(120, 1 / 120), 30)
+			-- Each while the menu is up.
+			menu = true
+			assert.equal(frames(60, 1 / 60), 60)
+			menu = false
+
+			-- A key, a click and a wheel are heard in the frame they come in.
+			local function heard(what: string, fire: () -> ())
+				frames(1, 1 / 30)
+				fire()
+				assert.equal(frames(1, 1 / 60), 1, what)
+			end
+			heard("a key", function()
+				player.uis.InputBegan:fire(event("Keyboard", "F7"), false)
+			end)
+			heard("its end", function()
+				player.uis.InputEnded:fire(event("Keyboard", "F7"), false)
+			end)
+			heard("a click", function()
+				player.uis.InputBegan:fire(event("MouseButton1"), false)
+			end)
+			player.uis.InputEnded:fire(event("MouseButton1"), false)
+			frames(1, 1 / 30)
+
+			-- And each frame while something in it has the finger, or is written in.
+			Core.scene.touchFocuses.size = 1
+			assert.equal(frames(10, 1 / 60), 10)
+			Core.scene.touchFocuses.size = 0
+			local field = Element.new()
+			Core.scene:add(field)
+			Core.scene:setKeyboardFocus(field)
+			assert.equal(frames(10, 1 / 60), 10)
+			Core.scene:setKeyboardFocus(nil)
+			assert.equal(frames(10, 1 / 60), 5)
+		end)
+	end,
 }
 
 return keep({ Core, Vars, FileSystem, Soloud }, tests)

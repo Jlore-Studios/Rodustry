@@ -212,6 +212,16 @@ type Quick = {
 	next: Quick?,
 }
 
+-- The same of a quad of a texture, by the texture coordinates of its first corner and the third.
+type Printed = {
+	u: number,
+	v: number,
+	u2: number,
+	v2: number,
+	pool: Pool,
+	image: boolean,
+}
+
 -- A list that is kept: the step it was last shown for, and where.
 type Kept = {
 	frame: any,
@@ -267,6 +277,7 @@ export type SpriteFrame = typeof(setmetatable(
 		-- What each texture showed.
 		shown: { [any]: { [number]: Shown } },
 		quick: { [any]: Quick },
+		printed: { [any]: { [number]: Printed } },
 		-- The pool of plain rectangles.
 		rects: Pool?,
 		-- Differences smaller than these aren't told: of a place or a size, in the list's units, and of a turn, in degrees
@@ -348,6 +359,7 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		options = given,
 		shown = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: { [number]: Shown } },
 		quick = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: Quick },
+		printed = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: { [number]: Printed } },
 		rects = nil :: Pool?,
 		still = STILL,
 		stillTurn = 0,
@@ -2022,7 +2034,41 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 		return
 	end
 	local look = if list.looked then list:look(i) else nil
-	local texture = dressed(self, look, list:source(i))
+	local texture = list.sources[r + 1]
+	local key = u1 * 65536 + v1 * 256 + u3 * 16 + v3
+	if look == nil and texture ~= nil then
+		-- A letter, as nearly all of the interface's are, or an image, that was seen before.
+		local all = self.printed[texture]
+		local known = if all ~= nil then all[key] else nil
+		if known ~= nil and known.u == u1 and known.v == v1 and known.u2 == u3 and known.v2 == v3 then
+			local x, y, width, height, rotation, flipped = Shapes.box(x1, y1, x2, y2, x3, y3, x4, y4)
+			if x ~= nil then
+				rotation %= 360
+				local flipX, flipY = false, false
+				if known.image then
+					-- As below.
+					flipX, flipY = u3 < u1, flipped ~= (v1 < v3)
+				end
+				local level: number
+				if self.scissored then
+					local left: boolean, inX: number, inY: number
+					left, inX, inY, width, height = clipped(self, known.pool.look.kind, x, y, width, height, rotation)
+					if not left then
+						return
+					end
+					level = self.levels:place(inX, inY, width, height, rotation)
+					show(self, known.pool, inX, inY, level, rotation, width, height, flipX, flipY, color, alpha)
+				else
+					local cut = self.cut
+					cut[1], cut[2], cut[3], cut[4] = 0, 0, 0, 0
+					level = self.levels:put(centerX, centerY, (maxX - minX) / 2, (maxY - minY) / 2)
+					show(self, known.pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
+				end
+				return
+			end
+		end
+	end
+	texture = dressed(self, look, texture)
 	local rect = Shapes.rect(x1, y1, x2, y2, x3, y3, x4, y4)
 	if rect ~= nil and texture ~= nil and repeated(texture, u1, v1, u3, v3) then
 		-- The first corner is the bottom left, where v is the larger of the two.
@@ -2051,6 +2097,14 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 	if rect ~= nil then
 		if pool == nil then
 			return
+		end
+		if look == nil and texture ~= nil and texture.name ~= "framebuffer" then
+			local all = self.printed[texture]
+			if all == nil then
+				all = {}
+				self.printed[texture] = all
+			end
+			all[key] = { u = u1, v = v1, u2 = u3, v2 = v3, pool = pool, image = pool.look.kind == "image" }
 		end
 		local flipX, flipY = false, false
 		if pool.look.kind == "image" then
@@ -2150,6 +2204,7 @@ function SpriteFrame.destroy(self: SpriteFrame)
 	table.clear(self.order)
 	table.clear(self.shown)
 	table.clear(self.quick)
+	table.clear(self.printed)
 	self.rects = nil
 	for _, kept in self.kept do
 		kept.frame:destroy()
