@@ -4,6 +4,9 @@
 -- worlds, a handler has 40 updates each, with keys, axes, a mouse, a scene, an interface and a game that are what the
 -- same draws make them in Java. After every update its fields, its plans, its unit's aim and speed and the calls it made
 -- match, floats to the bit, and so does what it then draws.
+--
+-- What it builds, the hints, the schematic's controls and the buttons over the blocks, is ai-desktop.json's
+-- (tools/extract/VectorsAiDesktop.java), step by step.
 
 local Core: any = require("../../../src/core/arc/Core")
 local DesktopInput: any = require("../../../src/core/input/DesktopInput")
@@ -24,12 +27,15 @@ local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
 local GameState = require("../../../src/core/core/GameState")
 local MockInput = require("../../../src/core/arc/mock/MockInput")
 local Binding: any = require("../../../src/core/input/Binding")
+local Queue = require("../../../src/core/arc/struct/Queue")
 local Rand = require("../../../src/core/arc/math/Rand")
 local Schematic: any = require("../../../src/core/game/Schematic")
 local Schematics: any = require("../../../src/core/game/Schematics")
 local Seq = require("../../../src/core/arc/struct/Seq")
+local Settings: any = require("../../../src/core/arc/Settings")
 local StringMap: any = require("../../../src/core/arc/struct/StringMap")
 local Time: any = require("../../../src/core/arc/util/Time")
+local Tooltip: any = require("../../../src/core/arc/scene/ui/Tooltip")
 local ValidateException: any = require("../../../src/core/net/ValidateException")
 local Vars: any = require("../../../src/core/Vars")
 local Vec2 = require("../../../src/core/arc/math/geom/Vec2")
@@ -40,6 +46,7 @@ local fs = require("@lune/fs")
 local inputs = require("../../inputs")
 local json = require("../../../tools/json")
 local keep = require("../../keep")
+local screens = require("../../screens")
 
 local OP, RESULT, STATE, CALLED = inputs.OP, inputs.RESULT, inputs.STATE, inputs.CALLED
 local PLAYER, EVENT, LAST, FOUND = inputs.PLAYER, inputs.EVENT, inputs.LAST, inputs.FOUND
@@ -638,5 +645,121 @@ return keep({ Core, Fonts, Icon, Time, Vars }, {
 				`{#wrong} of {#data.cases} cases: ` .. table.concat(wrong, "\n    ", 1, math.min(#wrong, 25))
 			)
 		end)
+	end,
+
+	["the hints and the schematic's controls are Java's, step by step"] = function()
+		local data = json.decode(fs.readFile("data/upstream/vectors/ai-desktop.json"))
+		screens.hosted(data, function()
+			local told: { string } = {}
+			Core.settings = Settings.new()
+			local input = DesktopInput.new()
+			function input.showSchematicSave()
+				table.insert(told, "save;")
+			end
+			local hud, gone = false, false
+			Vars.ui = {
+				hudfrag = {
+					shown = function(): boolean
+						return hud
+					end,
+				},
+			}
+			local unit = { plans = Queue.new(), spawnedByCore = false }
+			function unit.isBuilding(_self: any): boolean
+				return not unit.plans:isEmpty()
+			end
+			Vars.player = {
+				unit = unit,
+				dead = function(): boolean
+					return gone
+				end,
+			}
+			local function setting_(name: string): (number) -> ()
+				return function(v)
+					Core.settings:put(name, v > 0)
+				end
+			end
+			local function plan(): any
+				return BuildPlan.new(1, 2, 0, Vars.content:block("router"))
+			end
+			screens.play(data.cases.hints, function(root)
+				input:buildUI(root)
+			end, {
+				hud = function(v)
+					hud = v > 0
+				end,
+				hints = setting_("hints"),
+				autopause = setting_("buildautopause"),
+				building = function(v)
+					input.isBuilding = v > 0
+				end,
+				planning = function(v)
+					unit.plans:clear()
+					if v > 0 then
+						unit.plans:addLast(plan())
+					end
+				end,
+				gone = function(v)
+					gone = v > 0
+				end,
+				core = function(v)
+					unit.spawnedByCore = v > 0
+				end,
+				select = function(v)
+					input.selectPlans:clear()
+					if v > 0 then
+						input.selectPlans:add(plan())
+					end
+				end,
+				last = function(v)
+					input.lastSchematic = if v == 0 then nil else Schematic.new(Seq.new(), StringMap.new(), 1, 1)
+					if v == 2 then
+						input.lastSchematic.file = {}
+					end
+				end,
+			}, told, true)
+		end, data.bundle)
+	end,
+
+	["the buttons over the blocks are Java's, and show the dialogs that they name"] = function()
+		local data = json.decode(fs.readFile("data/upstream/vectors/ai-desktop.json"))
+		screens.hosted(data, function()
+			local told: { string } = {}
+			Core.settings = Settings.new()
+			local input = DesktopInput.new()
+			local campaign = false
+			Vars.ui = {}
+			for _, name in { "schematics", "database", "research", "planet" } do
+				Vars.ui[name] = {
+					show = function()
+						table.insert(told, name .. ";")
+					end,
+				}
+			end
+			Vars.state = {
+				isCampaign = function(): boolean
+					return campaign
+				end,
+			}
+			screens.play(data.cases.placement, function(root)
+				root:tableCons(function(t: any)
+					input:buildPlacementUI(t)
+				end):size(400, 100)
+			end, {
+				campaign = function(v)
+					campaign = v > 0
+				end,
+				-- a tooltip shows by the clock, so this is what each says
+				tip = function(v)
+					for _, listener in screens.element(v):getListeners() do
+						if getmetatable(listener) == Tooltip then
+							for _, e in listener:getContainer():getChildren() do
+								table.insert(told, `{e:getText()};`)
+							end
+						end
+					end
+				end,
+			}, told, true)
+		end, data.bundle)
 	end,
 })

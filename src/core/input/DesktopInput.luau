@@ -140,19 +140,19 @@ function DesktopInput.buildUI(self: any, group: any)
 				local bundle, player = Core.bundle, Vars.player
 				local unit = player.unit
 				if not self.isBuilding and not Core.settings:getBool("buildautopause") and not unit:isBuilding() then
-					str ..= bundle:format("enablebuilding", Binding.pauseBuilding.value.key:toString())
+					str ..= bundle:format("enablebuilding", { Binding.pauseBuilding.value.key:toString() })
 				elseif unit:isBuilding() then
 					str ..= bundle:format(
 						if self.isBuilding then "pausebuilding" else "resumebuilding",
-						Binding.pauseBuilding.value.key:toString()
+						{ Binding.pauseBuilding.value.key:toString() }
 					)
-					str ..= "\n" .. bundle:format("cancelbuilding", Binding.clearBuilding.value.key:toString())
-					str ..= "\n" .. bundle:format("selectschematic", Binding.schematicSelect.value.key:toString())
+					str ..= "\n" .. bundle:format("cancelbuilding", { Binding.clearBuilding.value.key:toString() })
+					str ..= "\n" .. bundle:format("selectschematic", { Binding.schematicSelect.value.key:toString() })
 				end
 				if not player:dead() and not unit.spawnedByCore then
 					str ..= (if str ~= "" then "\n" else "") .. bundle:format(
 						"respawn",
-						Binding.respawn.value.key:toString()
+						{ Binding.respawn.value.key:toString() }
 					)
 				end
 				return str
@@ -171,8 +171,7 @@ function DesktopInput.buildUI(self: any, group: any)
 			b:label(function(): string
 				return Core.bundle:format(
 					"schematic.flip",
-					Binding.schematicFlipX.value.key:toString(),
-					Binding.schematicFlipY.value.key:toString()
+					{ Binding.schematicFlipX.value.key:toString(), Binding.schematicFlipY.value.key:toString() }
 				)
 			end)
 				:style(Styles.outlineLabel)
