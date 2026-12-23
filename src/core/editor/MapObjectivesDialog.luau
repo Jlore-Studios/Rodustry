@@ -1184,6 +1184,9 @@ local function doInput(self: any)
 		-- in case serialization fails
 		local ok, e = pcall(function()
 			local obj = JsonIO.read(MAP_OBJECTIVE, text)
+			if obj ~= nil and not Obj.instanceOf(obj, MapObjectives.MapObjective) then
+				error("ClassCastException: not a MapObjective", 0)
+			end
 			local tx, ty = mouseTile(self)
 			if obj ~= nil and canvas.tilemap:validPlace(tx, ty, nil) then
 				obj.editorX = tx
