@@ -47,9 +47,9 @@ local function world(): any
 	return varsModule.world
 end
 
--- Float.compare of two ranks of which neither is less: equal ones, or with a NaN.
+-- Float.compare of two ranks of which neither is less: equal ones, or with a NaN. None is -0, since the start's cost is 0.
 local function compareOdd(a: number, b: number): number
-	return if a == b and a ~= 0 then 0 else Obj.compareTo(a, b)
+	return if a == b then 0 else Obj.compareTo(a, b)
 end
 
 local function search(

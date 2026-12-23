@@ -629,7 +629,12 @@ function BasicGenerator.blend(self: any, floor: any, around: any, radius: number
 end
 
 function BasicGenerator.brush(self: any, path: any, rad: number)
+	local count = 0
 	path:each(function(tile: any)
+		if count % 32 == 0 then
+			Threads.rest()
+		end
+		count += 1
 		self:erase(tile.x, tile.y, rad)
 	end)
 end

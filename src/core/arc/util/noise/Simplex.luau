@@ -154,6 +154,9 @@ end
 -- What perm gives for a seed, for x from 0 to 511, from 1 here. The corners of a cell ask for it a dozen times, mostly for
 -- one of a few seeds.
 local tables: { [number]: { number } } = {}
+-- What an octave of noise3d looks up, for a seed: perm(x) + 1, and the gradient of perm(x).
+local cornersOf: { [number]: { number } } = {}
+local gradientsOf: { [number]: { { number } } } = {}
 local tableCount = 0
 local MOST_TABLES = 64
 
@@ -164,6 +167,8 @@ local function permTable(seed: number): { number }
 	end
 	if tableCount >= MOST_TABLES then
 		table.clear(tables)
+		table.clear(cornersOf)
+		table.clear(gradientsOf)
 		tableCount = 0
 	end
 	local new = table.create(512, 0)
@@ -225,21 +230,12 @@ function Simplex.noise2d(
 	return f32(total / maxAmplitude)
 end
 
--- For a seed, what raw3d looks up: perm(x) + 1 for x from 0 to 511, and the gradient of perm(x), both from 1 here.
-local cornersOf: { [number]: { number } } = {}
-local gradientsOf: { [number]: { { number } } } = {}
-
 local function cornerTables(seed: number): ({ number }, { { number } })
-	local perm = permTable(seed)
 	local corners = cornersOf[seed]
 	if corners ~= nil then
 		return corners, gradientsOf[seed]
 	end
-	if next(cornersOf) ~= nil and tableCount <= 1 then
-		-- permTable has just begun anew.
-		table.clear(cornersOf)
-		table.clear(gradientsOf)
-	end
+	local perm = permTable(seed)
 	corners = table.create(512, 0)
 	local gradients: { { number } } = table.create(512)
 	for x, value in perm do
