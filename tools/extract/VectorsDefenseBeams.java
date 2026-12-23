@@ -287,6 +287,10 @@ public class VectorsDefenseBeams{
         block.rotateSpeed = 12f;
         block.maxAmmo = 4;
         block.init();
+        // The map hands its keys back by their address, so a run's order is its own.
+        var keys = PayloadAmmoTurret.class.getDeclaredField("ammoKeys");
+        keys.setAccessible(true);
+        keys.set(block, new mindustry.ctype.UnlockableContent[]{Blocks.copperWall, Blocks.titaniumWall});
         scenario("payload", 205, () -> {
             PayloadProbe b = ready(new PayloadProbe(block), block, 1205);
             foe(UnitTypes.dagger, true, false);
@@ -314,9 +318,10 @@ public class VectorsDefenseBeams{
             b.payloads.clear();
             row(STATE, b.useAmmo() == null, b.peekAmmo() == null, b.getAmmoContent() == null);
             b.payloads.add(Blocks.titaniumWall, 2);
+            // One kind, since the order of more is again the map's.
+            saved(b);
             b.payloads.add(Blocks.copperWall, 1);
             b.payloads.add(Blocks.thoriumWall, 1);
-            saved(b);
             var bytes = new ByteArrayOutputStream();
             b.write(new Writes(new DataOutputStream(bytes)));
             PayloadProbe other = quiet(() -> new PayloadProbe(block));
