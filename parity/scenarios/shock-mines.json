@@ -1,6 +1,5 @@
 {
   "about": "Shock mines under a line of units, which strike once a while and wear out.",
-  "pending": "the world's tiles and buildings (world), blocks (defense), damage and bullets (bullets), units (units, ai)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

@@ -1,6 +1,5 @@
 {
   "about": "A scorch and a fuse at arm's length: fire that pierces, and a burst of three.",
-  "pending": "the world's tiles and buildings (world), turrets (defense), damage and bullets (bullets), units (units, ai)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/SectorPreset.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data, initialize, init and the data-only methods; no icons.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data, initialize, init, createIcons and the data-only methods; no loadIcon.
 
 -- A preset campaign sector: groundZero, saltFlats. The planet's grid owns the Sector (the tile, its save); the
 -- preset is the content that names it, sets its rules and unlocks it in the tech tree.
@@ -14,10 +14,12 @@
 --   - Java's % on the sector index is Num.imod: a -1 (unassigned) must stay -1, where Luau's % would wrap it.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Icons: createIcons and loadIcon (rendering; the atlas).
+--   - loadIcon, which waits for gen/Icon.
 local ContentType = require("../ctype/ContentType")
+local Core = require("../arc/Core")
 local FileMapGenerator = require("../maps/generators/FileMapGenerator")
 local Log = require("../arc/util/Log")
+local MultiPacker = require("../graphics/MultiPacker")
 local Num = require("../java/Num")
 local Pal = require("../graphics/Pal")
 local Seq = require("../arc/struct/Seq")
@@ -162,8 +164,20 @@ function SectorPreset.init(self: SectorPreset)
 	end
 end
 
-function SectorPreset.createIcons(_self: SectorPreset, _packer: any)
-	notPorted("rendering")
+function SectorPreset.createIcons(self: SectorPreset, packer: any)
+	UnlockableContent.createIcons(self, packer)
+
+	if self.outline and Core.atlas:has("sector-" .. self.name) then
+		self:makeOutline(
+			MultiPacker.PageType.ui,
+			packer,
+			Core.atlas:find("sector-" .. self.name),
+			false,
+			self.outlineColor,
+			self.outlineRadius,
+			self.outlineRadius
+		)
+	end
 end
 
 function SectorPreset.loadIcon(_self: SectorPreset)

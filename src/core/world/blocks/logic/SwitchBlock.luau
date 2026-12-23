@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/logic/SwitchBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, the boolean config, accessible, canBreak and SwitchBuild; no drawing or click sound.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, the boolean config, accessible, canBreak and SwitchBuild; no drawing.
 
 -- A switch logic can read and a player can flip: its building's enabled
 -- state is the switch, its config sets that state, and tapping it flips
@@ -12,12 +12,12 @@
 -- building's enabled, live on anything holding that field, as Door's is.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - SwitchBuild's draw. The click sound is nil, as every block's sounds
---     are, so a tap makes none, and the on region stays nil.
+--   - SwitchBuild's draw. The on region stays nil.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
 local Env = require("../../meta/Env")
+local Sounds = require("../../../gen/Sounds")
 local Vars = require("../../../Vars")
 
 local SwitchBlock = setmetatable({}, Block)
@@ -27,7 +27,7 @@ export type SwitchBlock = any
 
 function SwitchBlock.construct(self: SwitchBlock, name: string)
 	Block.construct(self, name)
-	self.clickSound = nil -- Sounds.click (sounds aren't ported)
+	self.clickSound = Sounds.click
 
 	self.onRegion = nil
 
@@ -35,7 +35,7 @@ function SwitchBlock.construct(self: SwitchBlock, name: string)
 	self.update = true
 	self.drawDisabled = false
 	self.autoResetEnabled = false
-	self.configureSound = nil -- Sounds.none (sounds aren't ported)
+	self.configureSound = Sounds.none
 	self.group = BlockGroup.logic
 	self.envEnabled = Env.any
 
@@ -80,8 +80,8 @@ function SwitchBuild.collide(self: any, _other: any): boolean
 end
 
 function SwitchBuild.configTapped(self: any): boolean
-	self:configure(not self.enabled)
-	-- clickSound.at(this)
+	self:configure(not self.enabled);
+	(self.block :: any).clickSound:at(self)
 	return false
 end
 

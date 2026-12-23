@@ -1,6 +1,5 @@
 {
   "about": "A hail on graphite and a ripple on plastanium, whose shells go to where the target will be: one stands, one walks.",
-  "pending": "the world's tiles and buildings (world), turrets (defense), damage and bullets (bullets), units (units, ai), coolant (liquids)",
   "map": {"width": 48, "height": 28, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [
