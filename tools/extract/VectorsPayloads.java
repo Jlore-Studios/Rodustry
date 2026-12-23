@@ -454,6 +454,187 @@ public class VectorsPayloads{
             return stat == null ? "null" : bits((Float)field(stat, "counter"));
         }
 
+        static class NoLoad extends mindustry.ui.fragments.LoadingFragment{}
+
+        /** Notes which sectors it is asked for, and answers with one. */
+        static class Pick extends mindustry.ui.dialogs.PlanetDialog{
+            static StringJoiner calls;
+            static Cons<Sector> listener;
+
+            @Override
+            public void showPlanetLaunch(Sector sector, Seq<Planet> candidates, Cons<Sector> cons){
+                calls.add("[\"showPlanetLaunch\", " + sector.id + ", " + quote(sector.planet.name) + ", " + candidates.size + "]");
+                listener = cons;
+            }
+        }
+
+        static class Show extends Renderer{
+            @Override
+            public void showLaunch(mindustry.world.blocks.LaunchAnimator animator){
+                Pick.calls.add("[\"showLaunch\"]");
+                try{
+                    set(this, "launchAnimator", animator);
+                    set(this, "launching", true);
+                    set(this, "landTime", animator.launchDuration());
+                }catch(Exception e){
+                    throw new RuntimeException(e);
+                }
+                animator.beginLaunch(true);
+            }
+        }
+
+        static class Play extends Control{
+            @Override
+            public void playSector(Sector sector){
+                StringJoiner items = new StringJoiner(", ", "[", "]");
+                for(ItemStack stack : universe.getLaunchResources()) items.add("[" + quote(stack.item.name) + ", " + stack.amount + "]");
+                mindustry.game.Schematic loadout = universe.getLastLoadout();
+                Pick.calls.add("[\"playSector\", " + sector.id + ", " + quote(sector.planet.name) + ", " + items + ", " + quote(loadout.tiles.first().block.name)
+                    + ", " + loadout.tiles.size + ", " + loadout.width + ", " + loadout.height + ", " + block("core-bastion").unlocked() + "]");
+            }
+        }
+
+        static void set(Object of, String name, Object value) throws Exception{
+            Draws.field(of.getClass(), name).set(of, value);
+        }
+
+        /**
+         * The launch of an accelerator with a battery at its right, as a client that sees all of it does: its settings opened when it can't launch and when it
+         * can, the sector picked, each tick of the cutscene, and what the launch leaves. "ticks" are [what happened,
+         * launchTime, the zoom, the camera's x and y, the fading image's alpha or null once it is gone, launching].
+         */
+        void launch(int x, int y, float delta) throws Exception{
+            var b = (mindustry.world.blocks.campaign.Accelerator.AcceleratorBuild)build(x, y);
+            var kind = (mindustry.world.blocks.campaign.Accelerator)b.block;
+            Object[] was = {Core.camera, Core.atlas, Core.scene, renderer, control, ui, kind.powerBufferRequirement, kind.chargeSound, kind.constructSound, kind.launchSound, kind.lightningSound, universe};
+            StringJoiner ticks = new StringJoiner(",\n", "[\n", "\n]");
+            Pick.calls = new StringJoiner(", ", "[", "]");
+            Pick.listener = null;
+            Seq<String> heard = new Seq<>();
+            String[] names = {"chargeSound", "constructSound", "launchSound", "lightningSound"};
+            for(String name : names){
+                set(kind, name, new arc.audio.Sound(){
+                    @Override
+                    public int at(float x, float y, float pitch, float volume){
+                        heard.add("[" + quote(name) + ", " + bits(x) + ", " + bits(y) + ", " + bits(pitch) + ", " + bits(volume) + "]");
+                        return 0;
+                    }
+                });
+            }
+            Map<Effect, String> effects = new IdentityHashMap<>();
+            for(Field f : mindustry.content.Fx.class.getFields()) if(f.get(null) instanceof Effect e) effects.put(e, f.getName());
+            Core.camera = new Camera();
+            Core.camera.width = Core.camera.height = 10000f;
+            Core.atlas = new TextureAtlas();
+            Core.atlas.addRegion("white", new Tex("white", 1, 1), 0, 0, 1, 1);
+            GL20 gl = Core.gl, gl20 = Core.gl20;
+            Core.gl = Core.gl20 = new arc.mock.MockGL20();
+            Core.scene = new arc.scene.Scene();
+            renderer = (Show)unmade(Show.class);
+            renderer.enableEffects = true;
+            universe = new Universe();
+            ui = (UI)unmade(UI.class);
+            ui.planet = (Pick)unmade(Pick.class);
+            ui.loadfrag = (NoLoad)unmade(NoLoad.class);
+            arc.scene.ui.layout.Table over = new arc.scene.ui.layout.Table();
+            set(ui.loadfrag, "table", over);
+            Core.scene.add(over);
+            Draws.select(null);
+            Object input = control.input;
+            control = (Play)unmade(Play.class);
+            control.input = (mindustry.input.InputHandler)input;
+            kind.powerBufferRequirement = 800f;
+            Time.setDeltaProvider(() -> delta);
+            boolean[] used = {false};
+            Events.run(EventType.Trigger.acceleratorUse, () -> used[0] = true);
+            headless = false;
+
+            // Not built, no power, and then both.
+            StringJoiner opened = new StringJoiner(", ", "[", "]");
+            Building battery = build(x + 4, y);
+            for(float[] state : new float[][]{{0.99f, 1f}, {1f, 0.5f}, {1f, 0.9f}}){
+                b.progress = state[0];
+                battery.power.status = state[1];
+                used[0] = false;
+                b.buildConfiguration(null);
+                opened.add("[" + bits(state[0]) + ", " + bits(state[1]) + ", " + b.canLaunch() + ", " + used[0] + ", " + (Pick.listener != null) + "]");
+            }
+            // A launch that can't happen any more, then one that does.
+            Sector target = Planets.erekir.sectors.get(10);
+            b.progress = 0.5f;
+            Pick.listener.get(target);
+            b.progress = 1f;
+            int carried = b.items.total();
+            Pick.listener.get(target);
+            String begun = "[" + carried + ", " + b.items.total() + ", " + bits(b.progress) + ", " + bits(battery.power.status) + ", " + b.launching + ", " + bits((Float)field(b, "cloudSeed")) + "]";
+            arc.scene.Element image = Core.scene.root.getChildren().peek();
+
+            float time = b.launchDuration();
+            while(true){
+                tick++;
+                Time.update();
+                set(renderer, "landTime", time);
+                b.updateLaunch();
+                float zoom = b.zoomLaunch(), cx = Core.camera.position.x, cy = Core.camera.position.y;
+                Core.camera.position.setZero();
+                Core.scene.act(delta / 60f);
+                StringJoiner now = new StringJoiner(", ", "[", "]");
+                for(String sound : heard) now.add(sound);
+                heard.clear();
+                for(EffectState e : Groups.effect.copy(new Seq<>())){
+                    StringJoiner points = new StringJoiner(", ", "[", "]");
+                    if(e.data instanceof Seq<?> line) for(Object at : line) points.add(bits(((Vec2)at).x)).add(bits(((Vec2)at).y));
+                    now.add("[" + quote(effects.get(e.effect)) + ", " + bits(e.x) + ", " + bits(e.y) + ", " + bits(e.rotation) + ", " + (e.color.rgba() & 0xffffffffL) + ", " + points + "]");
+                    e.remove();
+                }
+                for(Bullet shot : Groups.bullet.copy(new Seq<>())){
+                    now.add("[\"bullet\", " + bits(shot.x) + ", " + bits(shot.y) + ", " + bits(shot.rotation()) + ", " + bits(shot.damage) + ", " + shot.team.id + "]");
+                    shot.remove();
+                }
+                float shook = (Float)field(renderer, "shakeIntensity");
+                if(shook != 0f) now.add("[\"shake\", " + bits(shook) + ", " + bits((Float)field(renderer, "shakeTime")) + "]");
+                set(renderer, "shakeIntensity", 0f);
+                set(renderer, "shakeTime", 0f);
+                ticks.add("[" + now + ", " + bits(b.launchTime) + ", " + bits(zoom) + ", " + bits(cx) + ", " + bits(cy) + ", "
+                    + (image.parent == null ? "null" : bits(image.color.a)) + ", " + b.launching + "]");
+                time -= delta;
+                if(time <= 0f) break;
+            }
+            b.endLaunch();
+            String ended = "[" + b.launching + ", " + bits(b.launchTime) + "]";
+
+            // One that lands does nothing, and the menu takes the image away.
+            b.beginLaunch(false);
+            boolean landing = b.launching;
+            b.beginLaunch(true);
+            image = Core.scene.root.getChildren().peek();
+            Core.scene.act(0.1f);
+            boolean shown = image.parent != null, over0 = image.getZIndex() < over.getZIndex();
+            state.set(GameState.State.menu);
+            Core.scene.act(0.1f);
+            boolean gone = image.parent == null;
+            state.set(GameState.State.playing);
+            b.endLaunch();
+            Time.clear();
+
+            headless = true;
+            for(EffectState e : Groups.effect.copy(new Seq<>())) e.remove();
+            Planets.erekir.unlockedOnLand.each(c -> c.clearUnlock());
+            Core.camera = (Camera)was[0];
+            Core.atlas = (TextureAtlas)was[1];
+            Core.scene = (arc.scene.Scene)was[2];
+            Core.gl = gl;
+            Core.gl20 = gl20;
+            renderer = (Renderer)was[3];
+            control = (Control)was[4];
+            ui = (UI)was[5];
+            kind.powerBufferRequirement = (Float)was[6];
+            for(int i = 0; i < 4; i++) set(kind, names[i], was[7 + i]);
+            universe = (Universe)was[11];
+            op("launch", at(x, y) + ", \"delta\": " + bits(delta) + ", \"opened\": " + opened + ", \"begun\": " + begun + ", \"ticks\": " + ticks
+                + ", \"calls\": " + Pick.calls + ", \"ended\": " + ended + ", \"after\": [" + landing + ", " + shown + ", " + over0 + ", " + gone + "]");
+        }
+
         /** Logic.updateEntities: the order the game updates its groups in, which isn't Groups.update()'s. */
         static void updateEntities(){
             Groups.updatePooling();
@@ -1309,6 +1490,20 @@ public class VectorsPayloads{
         s.reread();
         out.add(s.end());
 
+        // An accelerator launches a core at another planet.
+        for(float delta : new float[]{1f, 1.7f}){
+            s = new Scenario("accelerator launch " + delta, 50, 40);
+            s.campaign(15, 20, "copper", 90f);
+            s.cheat(Team.sharded);
+            s.place("interplanetary-accelerator", 20, 20, 0);
+            s.place("battery", 24, 20, 0);
+            s.items(20, 20, "copper", 60);
+            s.items(20, 20, "silicon", 25);
+            s.step(2, 1, 1f);
+            s.launch(20, 20, delta);
+            out.add(s.end());
+        }
+
         return out.toString();
     }
 
@@ -1917,7 +2112,72 @@ public class VectorsPayloads{
                 d.add(made(pad.newBuilding(), pad), 6, 8, 0, 0f, sides(0), new Object[]{"copper", pad.itemCapacity, "launchCounter", 130.5f}, "draw");
             }
             d.pods();
+            d.launches((mindustry.world.blocks.campaign.Accelerator)accelerator);
             return d.end();
+        }
+
+        /**
+         * What an accelerator draws of its launch: [launching, landTime, the display's scale, cloudSeed, the clouds' color,
+         * whether the team has a region of its own, drawLaunch, drawLaunchGlobalZ].
+         */
+        void launches(mindustry.world.blocks.campaign.Accelerator kind) throws Exception{
+            mindustry.world.blocks.storage.CoreBlock core = (mindustry.world.blocks.storage.CoreBlock)kind.launchBlock;
+            region(kind.name + ".selectArrowRegion", 36, 33);
+            region(core.name + ".thruster1", 40, 37);
+            region(core.name + ".thruster2", 42, 38);
+            region("own-team", 90, 70);
+            kind.selectArrowRegion = Core.atlas.find(kind.name + ".selectArrowRegion");
+            core.thruster1 = Core.atlas.find(core.name + ".thruster1");
+            core.thruster2 = Core.atlas.find(core.name + ".thruster2");
+            Object assets = Core.assets, was = core.teamRegions;
+            var b = made((mindustry.world.blocks.campaign.Accelerator.AcceleratorBuild)kind.newBuilding(), kind);
+            b.set(113.5f, 87.25f);
+            Core.assets = new arc.assets.AssetManager(){
+                @Override
+                @SuppressWarnings("unchecked")
+                public synchronized <T> T get(String name, Class<T> type){
+                    return (T)new Tex(name, 256, 256);
+                }
+            };
+            renderer = (mindustry.core.Renderer)unmade(mindustry.core.Renderer.class);
+            field(mindustry.core.Renderer.class, "launchAnimator").set(renderer, b);
+            Core.camera.width = 480f;
+            Core.camera.height = 270f;
+            int[] colors = {0, 0xffffff80, 0x4a6b8cff};
+            StringJoiner out = new StringJoiner(",\n ", "[", "]");
+            float[] left = {1f, 0.95f, 0.85f, 0.7f, 0.61f, 0.6f, 0.52f, 0.4f, 0.25f, 0.13f, 0.04f, 0.005f};
+            for(int i = 0; i < left.length * 2; i++){
+                boolean launching = i % 2 == 0, own = i % 3 == 1;
+                float time = left[i / 2] * b.launchDuration(), display = 1.5f + i % 3 * 1.25f, seed = i * 0.0625f;
+                Time.time = 17.25f * i;
+                field(mindustry.core.Renderer.class, "launching").set(renderer, launching);
+                field(mindustry.core.Renderer.class, "landTime").set(renderer, time);
+                field(mindustry.core.Renderer.class, "camerascale").set(renderer, display);
+                field(b.getClass(), "cloudSeed").set(b, seed);
+                state.rules.cloudColor.set(colors[i / 2 % 3]);
+                core.teamRegions = new TextureRegion[256];
+                Arrays.fill(core.teamRegions, core.teamRegion);
+                if(own) core.teamRegions[Team.sharded.id] = Core.atlas.find("own-team");
+                Core.camera.position.set(100f, 80f);
+                StringJoiner draws = new StringJoiner(", ");
+                for(int half = 0; half < 2; half++){
+                    Draw.reset();
+                    Draw.scl();
+                    Draw.z(Layer.block);
+                    take();
+                    if(half == 0) b.drawLaunch();
+                    else b.drawLaunchGlobalZ();
+                    probe();
+                    draws.add(take());
+                }
+                out.add("[" + launching + ", " + bits(time) + ", " + bits(display) + ", " + bits(seed) + ", " + (colors[i / 2 % 3] & 0xffffffffL) + ", " + own
+                    + ", " + bits(Time.time) + ", " + draws + "]");
+            }
+            state.rules.cloudColor.set(0);
+            core.teamRegions = (TextureRegion[])was;
+            Core.assets = (arc.assets.AssetManager)assets;
+            renderer = null;
+            extra += ", \"launches\": " + out;
         }
 
         static Building driverAt(Block driver, int x, int y, int id) throws Exception{
