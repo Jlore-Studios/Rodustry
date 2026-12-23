@@ -38,6 +38,7 @@ local Obj = require("../src/core/java/Obj")
 local Player = require("../src/core/entities/Player") :: any
 local Seq = require("../src/core/arc/struct/Seq")
 local Sounds = require("../src/core/gen/Sounds") :: any
+local TextField = require("../src/core/arc/scene/ui/TextField")
 local Throwable = require("../src/core/java/Throwable")
 local Time = require("../src/core/arc/util/Time") :: any
 local Tooltip = require("../src/core/arc/scene/ui/Tooltip")
@@ -306,6 +307,9 @@ local ops: { [string]: (string) -> () } = {
 	end,
 	write = function(v)
 		dialogs.type(tonumber(string.sub(v, 1, 1)), string.sub(v, 3))
+	end,
+	focus = function(v)
+		Core.scene:setKeyboardFocus(if v == "" then nil else dialogs.nth(TextField, tonumber(v) :: number))
 	end,
 	near = function(v)
 		nearby(host(v))

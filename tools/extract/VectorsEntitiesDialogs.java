@@ -68,6 +68,8 @@ public class VectorsEntitiesDialogs{
         hosts.put(key, new Host(ping, name, address, port, map, 3, players, version, type, mode, limit, description, modeName));
     }
     static{
+        host("lone", 1, "full of one", "10.0.0.11", 6567, "Alone", 1, 146, "official", Gamemode.survival, 1, "", null);
+        host("many", 2, "one of two", "10.0.0.12", 6567, "Pair", 1, 146, "official", Gamemode.survival, 2, "", null);
         host("same", 40, "a server", "10.0.0.1", 6567, "Glacier", 0, 146, "official", Gamemode.survival, 0, "", null);
         host("one", 0, "one\nplayer", "10.0.0.2", 7000, "a\nmap", 1, 146, "official", Gamemode.pvp, 0, "abc\ncab\nbca\nabc cab bca abc cab bca abc cab bca abc cab bca abc cab bca abc cab bca", null);
         host("full", 999, "a [red]long[] name that goes on and on and on and on and on and on and on and on and on", "b.c", 6567, "a map with a name as long as that, which goes on and on and on and on and on", 1, 146, "bleeding-edge", Gamemode.survival, 30, "[accent]cab", "[red]Hex\nmode");
@@ -251,6 +253,8 @@ public class VectorsEntitiesDialogs{
     static{
         // the k-th button with this icon or text, or "any" button. A server's has buttons of its own in it, all icons
         named.put("press", v -> VectorsSavesEditor.<Element>find(v, (e, n) -> n.equals("any") ? e instanceof Button : (e instanceof ImageButton || !n.startsWith("Icon.")) && VectorsSavesEditor.isButton(e, n)).fireClick());
+        // the nth text field has the keyboard, or none has
+        named.put("focus", v -> Core.scene.setKeyboardFocus(v.isEmpty() ? null : VectorsArcDialogs.nth(TextField.class, Integer.parseInt(v))));
         // until a dialog has come or gone
         named.put("settle", v -> { for(int i = 0; i < 5; i++) Core.scene.act(0.5f); });
         // the nth text field, and what it is to have
@@ -503,7 +507,8 @@ public class VectorsEntitiesDialogs{
             "press server add; settle; write 2 [::1]:7000; press ok; settle; servers; press server add; settle; write 2 ::1; press ok; settle; press server add; settle; write 2 a:x; press ok; settle; press server add; settle; write 2 a.b:; press ok; settle; press server add; settle; write 2 [::1]:; press ok; settle; press server add; settle; write 2 a.b:6567; press cancel; settle; press server add; settle; write 2 c.d:123; press ok; settle; servers; waiting; " + FRAME,
             "pong ::1 7000=six; pong c.d 123=full; lost ::1 6567; " + FRAME,
             // up and down, and past the ends
-            "press Icon.upOpen#1; servers; act 0.1; press Icon.downOpen#1; act 0.1; press Icon.downOpen#2; act 0.1; servers; waiting; press Icon.upOpen#2; servers; act 0.1; press Icon.downOpen#6; servers; act 0.1",
+            "press Icon.upOpen#1; servers; act 0.05; draw; act 0.1; press Icon.downOpen#1; act 0.1; press Icon.downOpen#2; act 0.1; servers; waiting; press Icon.upOpen#2; servers; act 0.1; press Icon.downOpen#6; servers; act 0.1",
+            "press Icon.upOpen#4; act 0.1; servers; press Icon.upOpen#3; act 0.1; servers; press Icon.downOpen#0; act 0.1; servers; press Icon.downOpen#5; act 0.1; servers; press Icon.downOpen#4; act 0.1; servers; clock 45; act 0.1; clock 34; " + FRAME,
             // edits one, deletes one, and joins one that answered and one that hasn't
             "press Icon.pencil#1; settle; draw; write 2 z.y:9; press ok; settle; servers; press Icon.trash#0; servers; yes; servers; act 0.1; draw; called abc; press [accent]#0; timer; pong z.y 9=same; press [accent]#0; timer; press [accent]#0; timer; connected; settle",
             // and they are there the next time
@@ -515,7 +520,7 @@ public class VectorsEntitiesDialogs{
             // a favorite, by players
             "press Icon.star#0; act 0.1; press Icon.star#1; act 0.1; press Icon.star#1; act 0.1; draw; fetched; press Icon.chartBar#0; act 0.1; draw; kept; waiting; forget; key f5; act 0.1; pong a.b 6567=same; pong b.c 6567=one; act 0.1; pong c.d 80=hub; pong f.g -2147483648=busy; act 0.1; pong a.b 7000=full; pong e.f 6567=new; act 0.1; pong d.e 6567=busy; act 0.1; draw; tips",
             // searches
-            "forget; write 1   THIRD   one ; press Icon.zoom; pong a.b 6567=same; pong c.d 80=busy; act 0.1; forget; write 1 cab; press Icon.zoom; pong a.b 6567=one; pong a.b 7000=full; pong b.c 6567=same; act 0.1; forget; write 1 glacier; press Icon.zoom; pong a.b 6567=one; pong a.b 7000=same; pong b.c 6567=busy; act 0.1; forget; write 1 tow; press Icon.zoom; pong a.b 6567=one; pong a.b 7000=busy; act 0.1; forget; write 1 hub; press Icon.zoom; pong a.b 6567=hub; act 0.1; write 1 ; press Icon.zoom; act 0.1; pong a.b 6567=one; act 0.1",
+            "forget; write 1   THIRD   one ; press Icon.zoom; pong a.b 6567=same; pong c.d 80=busy; act 0.1; forget; write 1 cab; focus 1; key enter; focus ; pong a.b 6567=one; pong a.b 7000=full; pong b.c 6567=same; act 0.1; forget; write 1 glacier; press Icon.zoom; pong a.b 6567=one; pong a.b 7000=same; pong b.c 6567=busy; act 0.1; forget; write 1 tow; press Icon.zoom; pong a.b 6567=one; pong a.b 7000=busy; act 0.1; forget; write 1 hub; press Icon.zoom; pong a.b 6567=hub; act 0.1; write 1 ; press Icon.zoom; act 0.1; pong a.b 6567=one; act 0.1",
             // one that was asked for before is not listened to
             "key f5; pong a.b 7000=same; act 0.1; draw",
             // one without a name is kept by its address
@@ -527,7 +532,7 @@ public class VectorsEntitiesDialogs{
         c.put("sections", play(() -> {},
             made + "reply 200 list; " + OPEN + "; nearby; press Icon.upOpen#0; act 0.1; draw; press Icon.downOpen#0; act 0.1; act 0.1; draw; kept; press Icon.upOpen#1; act 0.2; act 0.1; kept; width 2400; act 0.1; draw; pong a.b 6567=same; act 0.1; forget; key f5; act 0.1; pong a.b 6567=same; pong a.b 7000=one; pong b.c 6567=busy; pong c.d 80=hub; pong d.e 6567=old; pong e.f 6567=new; act 0.1; draw; near same; near one; near busy; near old; near new; act 0.1; draw",
             "width 2390; act 0.1; width 500; act 0.1; act 0.1; draw; height 700; act 0.1; width 1300; act 0.1; height 1300; act 0.1; width 556; act 0.1; width 555; act 0.1; width 1310; act 0.1; write 0 cab; player; kept",
-            "press any#0; act 0.1"));
+            "write 0 abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz; player; press any#0; settle; press any#3; settle; player; kept; near lone; near many; " + FRAME));
         c.put("alone", play(() -> {},
             // no community servers, and on a phone
             "mobile true; set communityservers=false; set joininfo=true; " + made + "waiting; " + OPEN + "; waiting; key f5; act 0.1; mobile false; make; set communityservers=true; set sort-servers-ping=false; act 0.1; make; waiting"));
