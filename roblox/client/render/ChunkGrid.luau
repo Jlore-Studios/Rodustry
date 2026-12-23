@@ -48,7 +48,8 @@ function ChunkGrid.new(tilesWide: number, tilesHigh: number, limit: number): Chu
 	}, ChunkGrid)
 end
 
-local function chunkAt(self: ChunkGrid, x: number, y: number): Chunk
+-- The chunk at x, y, in chunks from 0.
+function ChunkGrid.at(self: ChunkGrid, x: number, y: number): Chunk
 	local key = y * self.width + x
 	local chunk = self.chunks[key]
 	if chunk == nil then
@@ -56,6 +57,11 @@ local function chunkAt(self: ChunkGrid, x: number, y: number): Chunk
 		self.chunks[key] = chunk
 	end
 	return chunk
+end
+
+-- Marks a chunk whose image is out of date.
+function ChunkGrid.mark(self: ChunkGrid, x: number, y: number)
+	self:at(x, y).dirty = true
 end
 
 -- Marks the chunks whose image shows a tile: its own, and a neighbor when the tile is on the edge between them, since
@@ -96,7 +102,7 @@ function ChunkGrid.update(
 	local y2 = math.min(self.height - 1, (top + TILE / 2) // SIZE)
 	for y = y1, y2 do
 		for x = x1, x2 do
-			local chunk = chunkAt(self, x, y)
+			local chunk = self:at(x, y)
 			chunk.seen = frame
 			if chunk.dirty then
 				table.insert(wanted, chunk)

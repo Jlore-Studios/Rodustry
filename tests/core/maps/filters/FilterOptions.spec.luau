@@ -21,7 +21,7 @@ local Table = require("../../../../src/core/arc/scene/ui/layout/Table")
 local Vars = require("../../../../src/core/Vars")
 local Vec2 = require("../../../../src/core/arc/math/geom/Vec2")
 
-local FILE = "filteroptions"
+local vectors = dialogs.vectors("filteroptions")
 local Type = InputEvent.InputEventType
 local tell = dialogs.tell
 
@@ -98,7 +98,7 @@ local function sliders()
 		Vars.updateEditorOnChange = true
 		options[3]:build(made)
 		Vars.updateEditorOnChange = false
-	end, ops, FILE)
+	end, ops, vectors)
 end
 
 local function toggles()
@@ -119,7 +119,7 @@ local function toggles()
 		touch = function(v)
 			touch(nth(CheckBox, v), KeyCode.mouseLeft, 0.5)
 		end,
-	}, FILE)
+	}, vectors)
 end
 
 local CLIPS = { "no such block", "cliff", "copper-wall", "air", "deep-water" }
@@ -191,7 +191,7 @@ local function blocks(case: string, many: number)
 		off = function(v: number)
 			screens.pointer(picked(v), Type.exit)
 		end,
-	}, FILE)
+	}, vectors)
 	Vars.ui = ui
 	for block, icon in icons do
 		block.uiIcon = icon[1]
@@ -223,7 +223,7 @@ local function logic()
 			touch(nth(Button, v), KeyCode.mouseLeft, 0.5)
 			tell(`{filter.code}{filter.loop}`)
 		end,
-	}, FILE)
+	}, vectors)
 	Vars.ui = ui
 	if not ok then
 		error(why, 0)
@@ -247,7 +247,7 @@ local function offered()
 		block.fullIcon = if block.id % 4 == 3 then "error" else "white"
 	end
 	local kinds = 0
-	for name, digits in dialogs.vectors(FILE).offered do
+	for name, digits in vectors.offered do
 		kinds += 1
 		assert.equal(#digits, Vars.content:blocks().size, name)
 		for _, block in Vars.content:blocks() do
