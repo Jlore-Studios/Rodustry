@@ -122,6 +122,19 @@ hashes. By `lune run bench compare`, `hex` takes 0.93 of the time, `serpulo` and
 - `updateTeamStats` goes over all 256 teams twice. It reads each one's data once and clears only what holds something.
 - `BlockIndexer.spec` counts the walks, and compares each search with one without reaches.
 
+`lane/defense-17-play`: the defense played in the demo place, with `tools/play`, and its pictures looked at.
+
+- Played: the turrets of Serpulo and Erekir at enemies, most of them with every ammo; ranges, bars, menders, overdrive,
+  force projectors hit and broken, the walls and doors, shields of units, fires, mines, rubble, rebuilding by hand and by a
+  poly, a wave with a guardian, the core lost, the game over and the next round, a phone, and a map in the dark.
+- Fixed: shields had no edge, and were darker where two overlap. Upstream draws them into a buffer and its shader takes
+  that as one shape. `roblox/client/render/Shields.luau` does it with quads: what later ones cover is cut from each, and
+  a line goes around them all. `SpriteFrame` uses it for a buffer whose shader is in `edges` (`WorldView`: the shield's).
+- `tools/play`: `photo(name)` takes a picture as the script plays, `keyDown` and `keyUp` are a key's two halves, `Groups` is
+  at hand, `WORK` lets two run at once, a script that fails keeps its pictures, and wedges are drawn the right way around.
+- To play an effect far from the interface, hide it with `Vars.ui.hudfrag:toggleMenus()` and place blocks with the
+  server's `/eval`. A ship moved there goes back (the speed check), so a cutscene's camera looks at other places.
+
 ## Conventions and decisions
 
 - Sounds are nil in the content, so a sound that a building plays is skipped when nil, but the random pitch upstream
@@ -153,6 +166,9 @@ Nothing.
 
 ## Open problems
 
-None known. Mutating the building code leaves survivors only where the change can't show (`>` for `>=` on a random
+The shield's shader also moves faint stripes over a shield and makes its outline waver. The client draws neither, since
+Roblox has no shaders. For many shields in one heap the cutting takes time: 1 ms in Lune for ten, 3 ms for twenty.
+
+Mutating the building code leaves survivors only where the change can't show (`>` for `>=` on a random
 float, a parent constructor that does nothing yet), in how often some effects show, and in what only a client does.
 In the drawing: a color set again to what it is, and an alpha past 1, which `Draw` clamps.

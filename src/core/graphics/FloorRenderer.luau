@@ -34,8 +34,8 @@ local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local Rect = require("../arc/math/geom/Rect")
 local Seq = require("../arc/struct/Seq")
-local Time = require("../arc/util/Time")
 local Threads = require("../arc/util/Threads")
+local Time = require("../arc/util/Time")
 local Tmp = require("../arc/util/Tmp")
 
 local f32, idiv, toInt = Num.f32, Num.idiv, Num.toInt
