@@ -132,7 +132,7 @@ function BuildingComp.create(entity: any, block: any, team: Team.Team): any
 
 	entity.health = block.health
 	entity.maxHealth = block.health
-	entity.timer = Interval.new(block.timers)
+	entity.timerField = Interval.new(block.timers)
 
 	if block.hasItems then
 		entity.items = ItemModule.new()
@@ -153,7 +153,7 @@ end
 -- Sets this tile entity data to this and adds it if necessary.
 function BuildingComp.init(entity: any, tile: any, team: Team.Team, shouldAdd: boolean, rotation: number): any
 	if not entity.initialized then
-		BuildingComp.create(entity, tile:block(), team)
+		entity:create(tile:block(), team)
 	else
 		if entity.block.hasPower then
 			entity.power.init = false
@@ -237,7 +237,7 @@ function BuildingComp.writeBase(entity: any, write: any)
 	write:b(entity.team.id)
 	write:b(if writeVisibility then 4 else 3) -- version
 	write:b(if entity.enabled then 1 else 0)
-	write:b(BuildingComp.moduleBitmask(entity))
+	write:b(entity:moduleBitmask())
 	if entity.items ~= nil then
 		entity.items:write(write)
 	end
@@ -276,7 +276,7 @@ function BuildingComp.readBase(entity: any, read: any)
 
 	entity.rotation = Integer.band(rot, 0x7F)
 
-	local moduleBits = BuildingComp.moduleBitmask(entity)
+	local moduleBits = entity:moduleBitmask()
 	local legacy = true
 	local version = 0
 
@@ -402,7 +402,7 @@ end
 
 -- Efficiency * delta.
 function BuildingComp.edelta(entity: any): number
-	return Num.f32(entity.efficiency * BuildingComp.delta(entity))
+	return Num.f32(entity.efficiency * entity:delta())
 end
 
 -- The payload counts this building holds, which the payload consumers read: none here, the blocks that hold
@@ -414,19 +414,19 @@ end
 -- Called shortly before this building is removed.
 function BuildingComp.onProximityRemoved(entity: any)
 	if entity.power ~= nil then
-		BuildingComp.powerGraphRemoved(entity)
+		entity:powerGraphRemoved()
 	end
 end
 
 -- Called after this building is created in the world. May be called multiple times, or when adjacent buildings change.
 function BuildingComp.onProximityAdded(entity: any)
 	if entity.power ~= nil then
-		BuildingComp.updatePowerGraph(entity)
+		entity:updatePowerGraph()
 	end
 end
 
 function BuildingComp.updatePowerGraph(entity: any)
-	for _, other in BuildingComp.getPowerConnections(entity, tempBuilds) do
+	for _, other in entity:getPowerConnections(tempBuilds) do
 		if other.power ~= nil then
 			other.power.graph:addGraph(entity.power.graph)
 		end
