@@ -260,13 +260,13 @@ local tests = {
 						end
 						expect(value, corners)
 					elseif what == 3 then
-						local corners = { x, y, x - 3.3, y + h, x + w, y + h + 4.1, x + w + 2.7, y - 1.9 }
+						local corners = { x, y, x - 3.33, y + h, x + w, y + h + 4.13, x + w + 2.71, y - 1.87 }
 						Fill.quad(table.unpack(corners))
 						expect(value, corners)
 					elseif what == 4 then
 						local mat = Mat.new()
 						mat:translate(rand:random(-6, 6) // 1, rand:random(-6, 6) // 1)
-						mat:rotate(rand:random(0, 3.99) // 1 * 90 + rand:random(0, 1.99) // 1 * 17)
+						mat:rotate(rand:random(0, 3.99) // 1 * 90 + rand:random(0, 1.99) // 1 * 17.3)
 						mat:scale(1.5, 0.5)
 						moved = table.clone(mat.val)
 						Core.batch:setTransform(mat)
