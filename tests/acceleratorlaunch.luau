@@ -207,20 +207,16 @@ local function play(op: any, b: any, clock: any)
 			assert.equal(what, tick[1][k], `tick {i}, {k}`)
 		end
 		local alpha: any = if image.parent == nil then "null" else bits(image.color.a)
-		assert.equal(
-			{
-				bits(b.launchTime),
-				bits(zoom),
-				bits(cx),
-				bits(cy),
-				alpha,
-				b.launching,
-				image:getZIndex(),
-				ui.over:getZIndex(),
-			},
-			{ tick[2], tick[3], tick[4], tick[5], tick[6], tick[7], tick[8], tick[9] },
-			`tick {i}`
-		)
+		assert.equal({
+			bits(b.launchTime),
+			bits(zoom),
+			bits(cx),
+			bits(cy),
+			alpha,
+			b.launching,
+			image:getZIndex(),
+			ui.over:getZIndex(),
+		}, { tick[2], tick[3], tick[4], tick[5], tick[6], tick[7], tick[8], tick[9] }, `tick {i}`)
 		time = Num.f32(time - delta)
 	end
 	assert.equal(calls, op.calls, "whom it called")
