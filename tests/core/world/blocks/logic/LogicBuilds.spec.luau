@@ -168,19 +168,6 @@ local function stateOf(b: any): string
 	return table.concat(out)
 end
 
--- The block's building, or a bare one if its class isn't ported (the router's): here it is only something to link to.
-local function newBuilding(block: any): any
-	local ok, b = pcall(block.newBuilding, block)
-	if not ok then
-		if string.find(tostring(b), "not yet ported", 1, true) == nil then
-			error(b, 0)
-		end
-		b = setmetatable({}, Building)
-		Building.construct(b, block)
-	end
-	return b
-end
-
 -- Runs fn as a server does: on a client, a tile that changes is the renderer's to draw again.
 local function asServer(fn: () -> ())
 	local headless = Vars.headless
@@ -197,7 +184,7 @@ local function place(block: any, x: number, y: number, team: any): any
 	local tile = Vars.world:tile(x, y)
 	asServer(function()
 		tile:setBlock(block, team, 0, function()
-			return newBuilding(block)
+			return block:newBuilding()
 		end)
 	end)
 	tile.build.efficiency = 1
@@ -351,7 +338,7 @@ cases["what hits, shows and lifts a logic building"] = function()
 	}
 	local ok, err = pcall(function()
 		for name, want in expected do
-			local b = newBuilding(built:block(name)):create(built:block(name), Team.sharded)
+			local b = built:block(name):newBuilding():create(built:block(name), Team.sharded)
 			local got = {}
 			for _, method in { "collide", "displayable", "canPickup" } do
 				-- A method only Building has is the world lane's.
@@ -377,7 +364,7 @@ cases["a tap closes, links or toggles"] = function()
 	built = Vars.content
 	local done: { string } = {}
 	local function make(name: string): any
-		local b: any = newBuilding(built:block(name)):create(built:block(name), Team.sharded)
+		local b: any = built:block(name):newBuilding():create(built:block(name), Team.sharded)
 		function b.deselect(_self: any)
 			table.insert(done, "deselect")
 		end
