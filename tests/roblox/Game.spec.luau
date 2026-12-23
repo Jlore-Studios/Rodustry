@@ -532,6 +532,63 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["in a large battle the snapshots come less often, and a player gets no more bytes than Roblox carries"] = function()
+		setup(function(it)
+			local ana = it.enter("ana")
+			-- The snapshots that came in five seconds, and the bytes of all that may be lost.
+			local function five(): (number, number)
+				it.heard(ana)
+				table.clear(it.place.loose)
+				it.tick(60 * 5)
+				local bytes = 0
+				for _, bundle in it.place.loose do
+					bytes += buffer.len(bundle)
+				end
+				return count(it.heard(ana), "stateSnapshot"), bytes / 5
+			end
+			local usual, few = five()
+			assert.truthy(usual >= 24 and usual <= 26, tostring(usual))
+			assert.truthy(few < 5000, tostring(few))
+
+			local units = {}
+			local function spawn(more: number)
+				Vars.state.rules.disableUnitCap = true
+				for _ = 1, more do
+					local x, y = 100 + #units % 20 * 10, 150 + #units // 20 * 8
+					local unit = Vars.content:unit("dagger"):create(Team.sharded)
+					unit:set(x, y)
+					unit:add()
+					table.insert(units, unit)
+				end
+			end
+			spawn(150)
+			five()
+			local slower, many = five()
+			assert.truthy(slower >= 10 and slower <= 15, tostring(slower))
+			assert.truthy(many > 30000 and many < 42000, tostring(many))
+
+			-- Once a second at least.
+			spawn(400)
+			five()
+			local slowest = five()
+			assert.truthy(slowest >= 4 and slowest <= 5, tostring(slowest))
+
+			-- It is over at once.
+			for _, unit in units do
+				unit:remove()
+			end
+			it.tick(60 * 2)
+			assert.equal(five(), usual)
+
+			-- Another round begins as the first did.
+			spawn(400)
+			five()
+			it.game:begin()
+			ana.link:send({ type = "connectConfirm" })
+			assert.equal(five(), usual)
+		end)
+	end,
+
 	["the winner of a pvp round is told"] = function()
 		setup(function(it)
 			it.options.mode = "pvp"

@@ -39,7 +39,8 @@ local function resolve(path: string): (string, string)
 		-- An init.luau's "./" is its folder's parent.
 		return `{path}/init.luau`, string.match(path, "^(.*)/[^/]+$") or ""
 	end
-	error(`no module {path}`, 0)
+	-- As Lune and Roblox say it: Class asks for modules that may not be there, and reads why they can't be had.
+	error(`error requiring module "{path}": could not resolve it`, 0)
 end
 
 -- Whether the --! directives at the top of a file have --!native among them.

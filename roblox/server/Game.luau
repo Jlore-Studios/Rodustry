@@ -41,6 +41,11 @@ Game.ENTERS, Game.ENTERS_PER_SECOND = 3, 0.1
 Game.MOST_FAILURES, Game.FAILED_EARLY = 3, 60 * 60
 -- How often the clients are told anew what the server says of itself, in ticks.
 Game.ABOUT_TICKS = 60
+-- The bytes a second of snapshots that a player may get. Roblox gives no figure, but drops an unreliable event that waits
+-- too long to be sent, and what players have measured is some 50 KB for a client and second, with all else that is sent.
+-- In a large battle the snapshots come at a longer interval, and clients take longer from one to the next. This is the
+-- longest, in milliseconds.
+Game.SNAPSHOT_BYTES, Game.LONGEST_INTERVAL = 40000, 1000
 
 type Seat = {
 	player: Player,
@@ -82,6 +87,8 @@ export type Game = typeof(setmetatable(
 		failures: number,
 		-- Ticks since the clients were told what the server says of itself.
 		told: number,
+		-- When the world last wrote its snapshots.
+		synced: number,
 		enters: any,
 		-- In the order they came.
 		seats: { Seat },
@@ -99,6 +106,7 @@ function Game.new(options: Options): Game
 		left = nil :: number?,
 		failures = 0,
 		told = 0,
+		synced = 0,
 		enters = RateLimit.new(Game.ENTERS, Game.ENTERS_PER_SECOND),
 		seats = {},
 	}, Game)
@@ -119,11 +127,17 @@ local function send(self: Game, seat: Seat, call: any)
 	self.options.link:send(seat.player, seat.session, { { data = PacketCodec.write(call, true), reliable = true } })
 end
 
-local function flush(self: Game, seat: Seat)
+-- Returns how many bytes went that may be lost.
+local function flush(self: Game, seat: Seat): number
 	local sent = self.world:packets(seat.id)
-	if #sent > 0 then
-		self.options.link:send(seat.player, seat.session, sent)
-	end
+	return if #sent > 0 then self.options.link:send(seat.player, seat.session, sent) else 0
+end
+
+-- Has the next snapshots wait as long as these, of so many bytes to one player, take of a second's.
+local function pace(bytes: number)
+	local config = Config.snapshotInterval
+	local interval = math.ceil(bytes / Game.SNAPSHOT_BYTES * 1000)
+	config:set(math.clamp(interval, config.defaultValue, Game.LONGEST_INTERVAL))
 end
 
 -- Lets a player into the world, whose client waits for it.
@@ -329,8 +343,13 @@ end
 
 local function update(self: Game)
 	self.world:step(1)
+	local most = 0
 	for _, seat in self.seats do
-		flush(self, seat)
+		most = math.max(most, flush(self, seat))
+	end
+	if Vars.netServer.snapshotSyncTime ~= self.synced then
+		self.synced = Vars.netServer.snapshotSyncTime
+		pace(most)
 	end
 	hear(self)
 end
