@@ -5,8 +5,8 @@
 -- Content that the tech tree can unlock and the core database shows.
 --
 -- What differs without a host:
---   - Settings: with no Core.settings, which a host makes, unlock, quietUnlock and clearUnlock error where they would
---     save what is unlocked, and unlocked starts false, as in Java.
+--   - Settings: with no Core.settings, which a host makes, unlock, quietUnlock and clearUnlock change the content and
+--     error where they would save that, and unlocked starts false, as in Java.
 --   - Emoji: Fonts' maps hold nothing until a host loads them (Fonts.loadContentIcons, or loadContentIconsHeadless for a
 --     server), so before that emoji() is "", hasEmoji() false and emojiChar() 0, as Java's empty maps answer.
 local Core = require("../arc/Core")
@@ -24,10 +24,6 @@ local UnlockableContent = setmetatable({}, MappableContent)
 UnlockableContent.__index = UnlockableContent
 
 export type UnlockableContent = any
-
-local function notPorted(what: string): never
-	error(`UnlockableContent: not yet ported ({what})`, 3)
-end
 
 function UnlockableContent.construct(self: UnlockableContent, name: string)
 	MappableContent.construct(self, name)
@@ -133,11 +129,12 @@ function UnlockableContent.hasEmoji(self: UnlockableContent): boolean
 	return Fonts.hasUnicodeStr(self.name)
 end
 
-function UnlockableContent.displayDescription(self: UnlockableContent): string
+-- Nil where description is. With a mod's name after it, a nil description is "null", as Java's string has it.
+function UnlockableContent.displayDescription(self: UnlockableContent): string?
 	local mod = self.minfo.mod
 	return if mod == nil or self:isPatchContent()
 		then self.description
-		else `{self.description}\n{Core.bundle:format("mod.display", { mod.meta.displayName })}`
+		else `{self.description or "null"}\n{Core.bundle:format("mod.display", { mod.meta.displayName })}`
 end
 
 function UnlockableContent.afterPatch(self: UnlockableContent)
@@ -234,11 +231,8 @@ function UnlockableContent.logicVisible(self: UnlockableContent): boolean
 	return not self:isHidden()
 end
 
--- Saves whether this is unlocked. Without Core.settings, which a host makes, it errors.
+-- Sets whether this is unlocked, and saves it.
 local function save(self: UnlockableContent, unlocked: boolean)
-	if Core.settings == nil then
-		notPorted("settings")
-	end
 	self.unlocked = unlocked
 	Core.settings:put(self.name .. "-unlocked", unlocked)
 end

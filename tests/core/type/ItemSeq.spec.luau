@@ -194,10 +194,7 @@ return {
 		assert.equal(#seq.values, Vars.content:items().size)
 	end,
 
-	["toString waits for JsonIO"] = function()
-		local seq = stocked()
-		assert.errors(function()
-			seq:toString()
-		end, "not yet ported")
+	["toString is its Json, printed"] = function()
+		assert.equal(stocked():toString(), "{\ncopper: 10\nlead: 5\n}")
 	end,
 }
