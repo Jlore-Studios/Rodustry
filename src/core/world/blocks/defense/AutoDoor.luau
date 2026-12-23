@@ -6,7 +6,6 @@
 --
 -- The translation: the statics rect (upstream's, unused in the class), units and groundCheck are
 -- module fields, as statics are.
--- The sound is nil, as every sound is.
 local Building: any = require("../../../entities/Building")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Fx = require("../../../content/Fx")
@@ -15,6 +14,7 @@ local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Rect = require("../../../arc/math/geom/Rect")
 local Seq = require("../../../arc/struct/Seq")
+local Sounds = require("../../../gen/Sounds")
 local Vars = require("../../../Vars")
 local Wall = require("./Wall")
 
@@ -45,7 +45,7 @@ function AutoDoor.construct(self: AutoDoor, name: string)
 	self.checkInterval = 20
 	self.openfx = Fx.dooropen
 	self.closefx = Fx.doorclose
-	self.doorSound = nil -- Sounds.door (sounds aren't ported)
+	self.doorSound = Sounds.door
 	self.openRegion = nil
 	self.triggerMargin = 12
 
@@ -113,9 +113,7 @@ function AutoDoorBuild.setOpen(self: any, open: boolean)
 	if self.wasVisible then
 		local fx = if not open then block.closefx else block.openfx
 		fx:at(self, block.size)
-		if block.doorSound ~= nil then
-			block.doorSound:at(self)
-		end
+		block.doorSound:at(self)
 	end
 	self:recache()
 end

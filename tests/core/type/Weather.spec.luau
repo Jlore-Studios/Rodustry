@@ -11,6 +11,8 @@ local Liquids = require("../../../src/core/content/Liquids")
 local Mathf = require("../../../src/core/arc/math/Mathf")
 local Num = require("../../../src/core/java/Num")
 local Rand = require("../../../src/core/arc/math/Rand")
+local Sounds = require("../../../src/core/gen/Sounds")
+local sounds = require("../../sounds")
 local StatusEffects = require("../../../src/core/content/StatusEffects")
 local Time = require("../../../src/core/arc/util/Time")
 local Vars = require("../../../src/core/Vars")
@@ -52,7 +54,7 @@ return {
 			assert.equal(value, 0)
 		end
 		assert.truthy(weather.attrs ~= Weather.new("other").attrs, "its own")
-		assert.equal(weather.sound, nil, "Sounds.none")
+		assert.equal(sounds.name(weather.sound), "none")
 		assert.equal(weather.id, Weathers.suspendParticles.id + 1, "the next weather id")
 		assert.equal(Vars.content:getByName(ContentType.weather, "probe"), weather)
 	end,
@@ -165,21 +167,22 @@ return {
 		Time.delta = delta
 	end,
 
-	["what isn't ported errors, and what upstream leaves empty is empty"] = function()
+	["a client loops its sound, and what upstream leaves empty is empty"] = function()
 		Vars.init()
 		local weather = Weather.new("thing")
 		-- a client loops the sound, and a server has none to loop
 		local headless = Vars.headless
-		weather.sound = {}
-		Vars.headless = true
-		weather:updateEffect({ effectTimer = 0 })
-		Vars.headless = false
-		assert.errors(function()
-			weather:updateEffect({ effectTimer = 0 })
-		end, "not yet ported (sounds)")
-		weather.sound = nil
-		weather:updateEffect({ effectTimer = 0 })
+		local heard = sounds.heard(function()
+			weather:updateEffect({ effectTimer = 0, opacity = 1 })
+			weather.sound, weather.soundVol, weather.soundVolMin = Sounds.rain, 0.5, 0.25
+			Vars.headless = true
+			weather:updateEffect({ effectTimer = 0, opacity = 1 })
+			Vars.headless = false
+			weather:updateEffect({ effectTimer = 0, opacity = 0.75 })
+			weather:updateEffect({ effectTimer = 0, opacity = 0.25 })
+		end)
 		Vars.headless = headless
+		assert.equal(heard, { { "rain", "loop", 0.375 }, { "rain", "loop", 0.25 } } :: { sounds.Heard })
 		weather:update({})
 		weather:drawOver({})
 		weather:drawUnder({})

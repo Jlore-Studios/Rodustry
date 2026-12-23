@@ -33,6 +33,7 @@ local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Rules = require("../../../game/Rules")
 local Seq = require("../../../arc/struct/Seq")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local Structs = require("../../../arc/util/Structs")
 local TypeIO = require("../../../io/TypeIO")
@@ -80,7 +81,7 @@ function UnitFactory.construct(self: UnitFactory, name: string)
 	UnitBlock.construct(self, name)
 	self.capacities = {}
 	self.plans = Seq.new(4)
-	self.createSound = nil -- Sounds.unitCreate (sounds aren't ported)
+	self.createSound = Sounds.unitCreate
 	self.createSoundVolume = 1
 
 	self.update = true
@@ -93,7 +94,7 @@ function UnitFactory.construct(self: UnitFactory, name: string)
 	self.rotate = true
 	self.regionRotated1 = 1
 	self.commandable = true
-	self.ambientSound = nil -- Sounds.loopUnitBuilding (sounds aren't ported)
+	self.ambientSound = Sounds.loopUnitBuilding
 	self.ambientSoundVolume = f32(0.09)
 
 	self:config(Block.INTEGER, function(build: any, i: number)
@@ -398,8 +399,7 @@ function UnitFactoryBuild.updateTile(self: UnitFactoryBuild)
 				)
 			end
 
-			-- createSound.at(...): sounds aren't ported, but its pitch is drawn from the game's random numbers.
-			Mathf.range(f32(0.06))
+			block.createSound:at(self, f32(1 + Mathf.range(f32(0.06))), block.createSoundVolume)
 			self.payload = UnitPayload.new(unit)
 			self.payVector:setZero()
 			self:consume()

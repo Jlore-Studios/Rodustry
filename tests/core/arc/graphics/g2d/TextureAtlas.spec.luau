@@ -31,6 +31,9 @@ local function fi(name: string, hex: string?): any
 	function file.parent(_self: any): any
 		return fi("parent")
 	end
+	function file.toString(_self: any): string
+		return name
+	end
 	function file.reads(_self: any): any
 		local bytes = string.gsub(hex :: string, "..", function(pair)
 			return string.char(tonumber(pair, 16) :: number)
@@ -140,7 +143,7 @@ return {
 	["a file that isn't a pack file is refused"] = function()
 		assert.errors(function()
 			TextureAtlas.new(fi("x", "4141544c5400"))
-		end, "Invalid binary header. Have you re-packed sprites?")
+		end, "ArcRuntimeException: Error reading pack file: x")
 	end,
 
 	["find gives a region, the default, the error region, or throws"] = function()
