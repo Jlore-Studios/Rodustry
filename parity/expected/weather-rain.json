@@ -1,0 +1,40 @@
+{"scenario": "weather-rain", "samples": [
+{"tick": 0, "weather": [], "unitList": [
+  {"type": "flare", "team": "sharded", "x": 96.0, "y": 96.0, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 64.0, "y": 64.0, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "fires": [], "rand": "c80f009cd532dbfd,0b86d4640c4c5ec2"},
+{"tick": 60, "weather": [
+  {"weather": "rain", "intensity": 0.8, "opacity": 0.21375063, "life": 340.0, "effectTimer": 56.0, "windX": -0.8116909, "windY": -0.58408725},
+  {"weather": "sandstorm", "intensity": 1.0, "opacity": 0.11683981, "life": 269.0, "effectTimer": 0.0, "windX": -0.055769667, "windY": 0.99844366}], "unitList": [
+  {"type": "flare", "team": "sharded", "x": 98.30326, "y": 95.83483, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 63.997368, "y": 64.047455, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "fires": [], "rand": "8de30ea50ab309e5,b463e00d661948c3"},
+{"tick": 120, "weather": [
+  {"weather": "rain", "intensity": 0.8, "opacity": 0.38181198, "life": 280.0, "effectTimer": 112.0, "windX": -0.8116909, "windY": -0.58408725},
+  {"weather": "sandstorm", "intensity": 1.0, "opacity": 0.21689562, "life": 209.0, "effectTimer": 0.0, "windX": -0.055769667, "windY": 0.99844366}], "unitList": [
+  {"type": "flare", "team": "sharded", "x": 96.367004, "y": 95.0232, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 63.991875, "y": 64.14679, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "fires": [], "rand": "8de30ea50ab309e5,b463e00d661948c3"},
+{"tick": 180, "weather": [
+  {"weather": "rain", "intensity": 0.8, "opacity": 0.4754904, "life": 220.0, "effectTimer": 52.0, "windX": -0.8116909, "windY": -0.58408725},
+  {"weather": "sandstorm", "intensity": 1.0, "opacity": 0.21689562, "life": 149.0, "effectTimer": 0.0, "windX": -0.055769667, "windY": 0.99844366}], "unitList": [
+  {"type": "flare", "team": "sharded", "x": 96.83568, "y": 97.88221, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 63.98638, "y": 64.246124, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "fires": [], "rand": "8de30ea50ab309e5,b463e00d661948c3"},
+{"tick": 240, "weather": [
+  {"weather": "rain", "intensity": 0.8, "opacity": 0.4754904, "life": 160.0, "effectTimer": 108.0, "windX": -0.8116909, "windY": -0.58408725},
+  {"weather": "sandstorm", "intensity": 1.0, "opacity": 0.21689562, "life": 89.0, "effectTimer": 0.0, "windX": -0.055769667, "windY": 0.99844366}], "unitList": [
+  {"type": "flare", "team": "sharded", "x": 97.97022, "y": 96.45357, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 63.98089, "y": 64.34546, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "fires": [], "rand": "8de30ea50ab309e5,b463e00d661948c3"},
+{"tick": 300, "weather": [
+  {"weather": "rain", "intensity": 0.8, "opacity": 0.42083332, "life": 100.0, "effectTimer": 48.0, "windX": -0.8116909, "windY": -0.58408725},
+  {"weather": "sandstorm", "intensity": 1.0, "opacity": 0.125, "life": 29.0, "effectTimer": 0.0, "windX": -0.055769667, "windY": 0.99844366}], "unitList": [
+  {"type": "flare", "team": "sharded", "x": 95.71417, "y": 97.74074, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 63.975395, "y": 64.44479, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "fires": [], "rand": "8de30ea50ab309e5,b463e00d661948c3"},
+{"tick": 360, "weather": [
+  {"weather": "rain", "intensity": 0.8, "opacity": 0.17083333, "life": 40.0, "effectTimer": 104.0, "windX": -0.8116909, "windY": -0.58408725}], "unitList": [
+  {"type": "flare", "team": "sharded", "x": 97.7995, "y": 99.18789, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 63.97245, "y": 64.498, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "fires": [], "rand": "8de30ea50ab309e5,b463e00d661948c3"},
+{"tick": 420, "weather": [], "unitList": [
+  {"type": "flare", "team": "sharded", "x": 96.90569, "y": 97.0976, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 63.97245, "y": 64.498, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "fires": [], "rand": "8de30ea50ab309e5,b463e00d661948c3"},
+{"tick": 480, "weather": [], "unitList": [
+  {"type": "flare", "team": "sharded", "x": 96.107346, "y": 99.29239, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 63.97245, "y": 64.498, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "fires": [], "rand": "8de30ea50ab309e5,b463e00d661948c3"}
+]}

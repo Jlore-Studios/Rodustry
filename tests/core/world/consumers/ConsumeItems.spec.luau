@@ -255,13 +255,15 @@ return {
 		assert.equal(damage, 0, "nothing explosive held")
 
 		fake.items:set(Items.blastCompound, 1)
-		consumer.baseChance = 1
+		-- The roll is baseChance times explosiveness past the threshold, 0.7 here: twice that is certain, whatever
+		-- the shared generator has drawn before.
+		consumer.baseChance = 2
 		Vars.state.rules.reactorExplosions = false
 		consumer:updateBuilding(fake)
 		assert.equal(damage, 0, "the rule keeps it quiet however the roll lands")
 		Vars.state.rules.reactorExplosions = true
 		consumer:updateBuilding(fake)
-		assert.equal(damage, 4, "chance clamped to 1 always lands")
+		assert.equal(damage, 4, "a chance past 1 always lands")
 		assert.equal(sparks, 1)
 		assert.equal(blasts, 1)
 		assert.equal(fake.items:get(Items.blastCompound), 1, "the item stays: nothing is consumed")

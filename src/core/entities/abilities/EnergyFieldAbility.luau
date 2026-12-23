@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/EnergyFieldAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and the constructors; no units, drawing, sounds or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but drawing, sounds and stats.
 
 -- Periodically zaps or heals everything in range with chain lightning.
 --
@@ -9,17 +9,25 @@
 -- field stays nil, which the content check skips. status (StatusEffects.electrified) and the Fx effects are
 -- the holders' fields, nil until the content build sets them, as BulletType's status is.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Units (M9): update (Units, Damage, the entity groups).
---   - Rendering: draw.
---   - Stats: addStats (Ability's, which errors the same way).
+-- A building's damage(Team, float) is damageTeam. Units and Damage are other lanes', and error until they land
+-- (entities/units/Needs).
+--
+-- Partial (port/status.json), each missing path erroring "not yet ported": draw (rendering)
+-- and addStats (Ability's, which errors the same way).
 local Ability = require("./Ability")
 local Fx = require("../../content/Fx")
 local Layer = require("../../graphics/Layer")
+local Mathf = require("../../arc/math/Mathf")
+local Needs = require("../units/Needs")
 local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
+local Rules = require("../../game/Rules")
 local Seq = require("../../arc/struct/Seq")
 local StatusEffects = require("../../content/StatusEffects")
+local Team = require("../../game/Team")
+local Time = require("../../arc/util/Time")
+local Tmp = require("../../arc/util/Tmp")
+local Vars = require("../../Vars")
 
 local f32 = Num.f32
 
@@ -90,8 +98,98 @@ function EnergyFieldAbility.draw(_self: EnergyFieldAbility, _unit: any)
 	notPorted("rendering")
 end
 
-function EnergyFieldAbility.update(_self: EnergyFieldAbility, _unit: any)
-	notPorted("units (M9)")
+function EnergyFieldAbility.update(self: EnergyFieldAbility, unit: any)
+	self.curStroke = Mathf.lerpDelta(self.curStroke, if self.anyNearby then 1 else 0, f32(0.09))
+
+	self.timer = f32(self.timer + Time.delta)
+	if self.timer >= self.reload then
+		Tmp.v1:trns(f32(unit.rotation - 90), self.x, self.y):add(unit.x, unit.y)
+		local rx, ry = Tmp.v1.x, Tmp.v1.y
+		self.anyNearby = false
+		local rules = Vars.state.rules
+		local all = EnergyFieldAbility.all
+
+		all:clear()
+
+		if self.hitUnits then
+			Needs.Units.nearby(nil, rx, ry, self.range, function(other: any)
+				if
+					other ~= unit
+					and other:checkTarget(self.targetAir, self.targetGround)
+					and other:targetable(unit.team)
+					and (other.team ~= unit.team or other:damaged())
+				then
+					all:add(other)
+				end
+			end)
+		end
+
+		if self.hitBuildings and self.targetGround then
+			Needs.Units.nearbyBuildings(rx, ry, self.range, function(b: any)
+				if
+					(b.team ~= Team.derelict or rules.coreCapture)
+					and ((b.team ~= unit.team and b.block.targetable) or b:damaged())
+					and not b.block.privileged
+				then
+					all:add(b)
+				end
+			end)
+		end
+
+		all:sortFloatf(function(h: any): number
+			return h:dst2(rx, ry)
+		end)
+		local len = math.min(all.size, self.maxTargets)
+		local scaledDamage = f32(f32(self.damage * Rules.unitDamage(rules, unit.team)) * unit.damageMultiplier)
+
+		for i = 0, len - 1 do
+			local other = all:get(i)
+
+			-- lightning gets absorbed by plastanium
+			local absorber = Needs.Damage.findAbsorber(unit.team, rx, ry, other:getX(), other:getY())
+			if absorber ~= nil then
+				other = absorber
+			end
+			local is = other.components
+
+			if other.team == unit.team then
+				if other:damaged() then
+					self.anyNearby = true
+					local healMult = if is.UnitComp and other.type == unit.type then self.sameTypeHealMult else 1
+					other:heal(f32(f32(f32(self.healPercent / 100) * other.maxHealth) * healMult))
+					self.healEffect:at(other)
+					self.damageEffect:at(rx, ry, 0, self.color, other)
+					self.hitEffect:at(rx, ry, unit:angleTo(other), self.color)
+
+					if is.BuildingComp then
+						Fx.healBlockFull:at(other.x, other.y, 0, self.color, other.block)
+					end
+				end
+			else
+				self.anyNearby = true
+				if is.BuildingComp then
+					other:damageTeam(unit.team, scaledDamage)
+				else
+					other:damage(scaledDamage)
+				end
+				if is.StatusComp then
+					other:apply(self.status, self.statusDuration)
+				end
+				self.hitEffect:at(other.x, other.y, unit:angleTo(other), self.color)
+				self.damageEffect:at(rx, ry, 0, self.color, other)
+				self.hitEffect:at(rx, ry, unit:angleTo(other), self.color)
+			end
+		end
+
+		if self.anyNearby then
+			local pitch = f32(1 + Mathf.range(f32(0.1)))
+			if self.shootSound ~= nil then
+				self.shootSound:at(unit, pitch, 1)
+			end
+		end
+
+		self.timer = 0
+	end
 end
 
 function EnergyFieldAbility.instanceOf(x: any): boolean

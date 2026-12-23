@@ -1,0 +1,112 @@
+{"scenario": "payload-exit", "samples": [
+{"tick": 0, "builds": [
+  {"at": "5,6", "block": "payload-source", "team": "sharded", "rotation": 0, "health": 1000.0, "efficiency": 0.0, "payload": null, "scl": 0.0, "payVector.x": 0.0, "payVector.y": 0.0},
+  {"at": "9,6", "block": "payload-conveyor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "progress": 0.0, "itemRotation": 0.0, "curInterp": 0.0, "blocked": false, "step": -1, "stepAccepted": -1, "item": null, "next": null},
+  {"at": "5,16", "block": "payload-source", "team": "sharded", "rotation": 0, "health": 1000.0, "efficiency": 0.0, "payload": null, "scl": 0.0, "payVector.x": 0.0, "payVector.y": 0.0},
+  {"at": "9,16", "block": "payload-conveyor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 0.0, "progress": 0.0, "itemRotation": 0.0, "curInterp": 0.0, "blocked": true, "step": -1, "stepAccepted": -1, "item": null, "next": null},
+  {"at": "11,16", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "26,18", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 0.0, "items": {"copper": 100}}], "unitList": [], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 20, "builds": [
+  {"at": "5,6", "block": "payload-source", "team": "sharded", "rotation": 0, "health": 1000.0, "efficiency": 1.0, "payload": [53.299995, 48.0], "scl": 0.87842333, "payVector.x": 13.999997, "payVector.y": 0.0},
+  {"at": "9,6", "block": "payload-conveyor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 1.0, "progress": 20.0, "itemRotation": 0.0, "curInterp": 0.21469674, "blocked": false, "step": 0, "stepAccepted": -1, "item": null, "next": null},
+  {"at": "5,16", "block": "payload-source", "team": "sharded", "rotation": 0, "health": 1000.0, "efficiency": 1.0, "payload": [53.299995, 128.0], "scl": 0.87842333, "payVector.x": 13.999997, "payVector.y": 0.0},
+  {"at": "9,16", "block": "payload-conveyor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 1.0, "progress": 20.0, "itemRotation": 0.0, "curInterp": 0.21469674, "blocked": true, "step": 0, "stepAccepted": -1, "item": null, "next": null},
+  {"at": "11,16", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "26,18", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [], "rand": "ab89235541870f7d,2d25c9924d25b67b"},
+{"tick": 40, "builds": [
+  {"at": "5,6", "block": "payload-source", "team": "sharded", "rotation": 0, "health": 1000.0, "efficiency": 1.0, "payload": [60.0, 48.0], "scl": 0.9852191, "payVector.x": 20.0, "payVector.y": 0.0},
+  {"at": "9,6", "block": "payload-conveyor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 1.0, "progress": 40.0, "itemRotation": 0.0, "curInterp": 0.99932575, "blocked": false, "step": 0, "stepAccepted": -1, "item": null, "next": null},
+  {"at": "5,16", "block": "payload-source", "team": "sharded", "rotation": 0, "health": 1000.0, "efficiency": 1.0, "payload": [60.0, 128.0], "scl": 0.9852191, "payVector.x": 20.0, "payVector.y": 0.0},
+  {"at": "9,16", "block": "payload-conveyor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 1.0, "progress": 40.0, "itemRotation": 0.0, "curInterp": 0.99932575, "blocked": true, "step": 0, "stepAccepted": -1, "item": null, "next": null},
+  {"at": "11,16", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "26,18", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [], "rand": "ab89235541870f7d,2d25c9924d25b67b"},
+{"tick": 60, "builds": [
+  {"at": "5,6", "block": "payload-source", "team": "sharded", "rotation": 0, "health": 1000.0, "efficiency": 1.0, "payload": [49.1, 48.0], "scl": 0.77123207, "payVector.x": 9.799998, "payVector.y": 0.0},
+  {"at": "9,6", "block": "payload-conveyor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 1.0, "progress": 15.0, "itemRotation": 9.530565E-5, "curInterp": 0.046633463, "blocked": false, "step": 1, "stepAccepted": 1, "item": [61.580246, 48.0], "next": null},
+  {"at": "5,16", "block": "payload-source", "team": "sharded", "rotation": 0, "health": 1000.0, "efficiency": 1.0, "payload": [49.1, 128.0], "scl": 0.77123207, "payVector.x": 9.799998, "payVector.y": 0.0},
+  {"at": "9,16", "block": "payload-conveyor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 1.0, "progress": 15.0, "itemRotation": 9.530565E-5, "curInterp": 0.046633463, "blocked": true, "step": 1, "stepAccepted": 1, "item": [61.580246, 128.0], "next": null},
+  {"at": "11,16", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "26,18", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [], "rand": "c80f009cd532dbfd,0b86d4640c4c5ec2"},
+{"tick": 80, "builds": [
+  {"at": "5,6", "block": "payload-source", "team": "sharded", "rotation": 0, "health": 1000.0, "efficiency": 1.0, "payload": [60.0, 48.0], "scl": 0.9721872, "payVector.x": 20.0, "payVector.y": 0.0},
+  {"at": "9,6", "block": "payload-conveyor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 1.0, "progress": 35.0, "itemRotation": 9.530565E-5, "curInterp": 0.98603565, "blocked": false, "step": 1, "stepAccepted": 1, "item": [83.7919, 48.0], "next": null},
+  {"at": "5,16", "block": "payload-source", "team": "sharded", "rotation": 0, "health": 1000.0, "efficiency": 1.0, "payload": [60.0, 128.0], "scl": 0.9721872, "payVector.x": 20.0, "payVector.y": 0.0},
+  {"at": "9,16", "block": "payload-conveyor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 1.0, "progress": 35.0, "itemRotation": 9.530565E-5, "curInterp": 0.98603565, "blocked": true, "step": 1, "stepAccepted": 1, "item": [83.7919, 128.0], "next": null},
+  {"at": "11,16", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "26,18", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [], "rand": "c80f009cd532dbfd,0b86d4640c4c5ec2"},
+{"tick": 100, "builds": [
+  {"at": "5,6", "block": "payload-source", "team": "sharded", "rotation": 0, "health": 1000.0, "efficiency": 1.0, "payload": [45.6, 48.0], "scl": 0.6125795, "payVector.x": 6.299999, "payVector.y": 0.0},
+  {"at": "9,6", "block": "payload-conveyor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 1.0, "progress": 10.0, "itemRotation": 9.530565E-5, "curInterp": 0.0051200003, "blocked": false, "step": 2, "stepAccepted": 2, "item": [60.2081, 48.0], "next": null},
+  {"at": "5,16", "block": "payload-source", "team": "sharded", "rotation": 0, "health": 1000.0, "efficiency": 1.0, "payload": [60.0, 128.0], "scl": 0.9966186, "payVector.x": 20.0, "payVector.y": 0.0},
+  {"at": "9,16", "block": "payload-conveyor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 1.0, "progress": 10.0, "itemRotation": 9.530565E-5, "curInterp": 0.0051200003, "blocked": true, "step": 2, "stepAccepted": 1, "item": [80.00325, 128.0], "next": null},
+  {"at": "11,16", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "26,18", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "dagger", "team": "sharded", "x": 83.66967, "y": 47.219017, "rotation": 359.99997, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "d9d56d691df959c2,eb860d9b4a1672c2"},
+{"tick": 120, "builds": [
+  {"at": "5,6", "block": "payload-source", "team": "sharded", "rotation": 0, "health": 1000.0, "efficiency": 1.0, "payload": [59.6, 48.0], "scl": 0.9528987, "payVector.x": 20.0, "payVector.y": 0.0},
+  {"at": "9,6", "block": "payload-conveyor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 1.0, "progress": 30.0, "itemRotation": 9.530565E-5, "curInterp": 0.90908045, "blocked": false, "step": 2, "stepAccepted": 2, "item": [82.419754, 48.0], "next": null},
+  {"at": "5,16", "block": "payload-source", "team": "sharded", "rotation": 0, "health": 1000.0, "efficiency": 1.0, "payload": [60.0, 128.0], "scl": 0.99958885, "payVector.x": 20.0, "payVector.y": 0.0},
+  {"at": "9,16", "block": "payload-conveyor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 1.0, "progress": 30.0, "itemRotation": 9.530565E-5, "curInterp": 0.90908045, "blocked": true, "step": 2, "stepAccepted": 1, "item": [82.419754, 128.0], "next": null},
+  {"at": "11,16", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "26,18", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "dagger", "team": "sharded", "x": 85.109344, "y": 46.97093, "rotation": 359.99997, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "d9d56d691df959c2,eb860d9b4a1672c2"},
+{"tick": 140, "builds": [
+  {"at": "5,6", "block": "payload-source", "team": "sharded", "rotation": 0, "health": 1000.0, "efficiency": 1.0, "payload": [42.1, 48.0], "scl": 0.3439, "payVector.x": 2.8, "payVector.y": 0.0},
+  {"at": "9,6", "block": "payload-conveyor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 1.0, "progress": 5.0, "itemRotation": 9.530565E-5, "curInterp": 8.878864E-5, "blocked": false, "step": 3, "stepAccepted": 3, "item": [60.006504, 48.0], "next": null},
+  {"at": "5,16", "block": "payload-source", "team": "sharded", "rotation": 0, "health": 1000.0, "efficiency": 1.0, "payload": [60.0, 128.0], "scl": 0.99995, "payVector.x": 20.0, "payVector.y": 0.0},
+  {"at": "9,16", "block": "payload-conveyor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 1.0, "progress": 5.0, "itemRotation": 9.530565E-5, "curInterp": 8.878864E-5, "blocked": true, "step": 3, "stepAccepted": 1, "item": [81.010315, 128.0], "next": null},
+  {"at": "11,16", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "26,18", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "dagger", "team": "sharded", "x": 94.39067, "y": 42.781525, "rotation": 359.99997, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 82.32568, "y": 49.08237, "rotation": 359.99997, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "f85e16a13f919df7,716ac3655911f28a"},
+{"tick": 160, "builds": [
+  {"at": "5,6", "block": "payload-source", "team": "sharded", "rotation": 0, "health": 1000.0, "efficiency": 1.0, "payload": [56.1, 48.0], "scl": 0.92023355, "payVector.x": 16.799997, "payVector.y": 0.0},
+  {"at": "9,6", "block": "payload-conveyor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 1.0, "progress": 25.0, "itemRotation": 9.530565E-5, "curInterp": 0.6458773, "blocked": false, "step": 3, "stepAccepted": 3, "item": [77.34085, 48.0], "next": null},
+  {"at": "5,16", "block": "payload-source", "team": "sharded", "rotation": 0, "health": 1000.0, "efficiency": 1.0, "payload": [60.0, 128.0], "scl": 0.9999939, "payVector.x": 20.0, "payVector.y": 0.0},
+  {"at": "9,16", "block": "payload-conveyor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 1.0, "progress": 25.0, "itemRotation": 9.530565E-5, "curInterp": 0.6458773, "blocked": true, "step": 3, "stepAccepted": 1, "item": [79.270164, 128.0], "next": null},
+  {"at": "11,16", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "26,18", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "dagger", "team": "sharded", "x": 94.415764, "y": 42.7694, "rotation": 359.99997, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 84.31393, "y": 49.30079, "rotation": 359.99997, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "f85e16a13f919df7,716ac3655911f28a"},
+{"tick": 180, "builds": [
+  {"at": "5,6", "block": "payload-source", "team": "sharded", "rotation": 0, "health": 1000.0, "efficiency": 1.0, "payload": [60.0, 48.0], "scl": 0.99030226, "payVector.x": 20.0, "payVector.y": 0.0},
+  {"at": "9,6", "block": "payload-conveyor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 1.0, "progress": 0.0, "itemRotation": 9.530565E-5, "curInterp": 0.99999994, "blocked": false, "step": 4, "stepAccepted": 3, "item": null, "next": null},
+  {"at": "5,16", "block": "payload-source", "team": "sharded", "rotation": 0, "health": 1000.0, "efficiency": 1.0, "payload": [60.0, 128.0], "scl": 0.9999992, "payVector.x": 20.0, "payVector.y": 0.0},
+  {"at": "9,16", "block": "payload-conveyor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 1.0, "progress": 0.0, "itemRotation": 9.530565E-5, "curInterp": 0.99999994, "blocked": true, "step": 4, "stepAccepted": 1, "item": [83.28, 128.0], "next": null},
+  {"at": "11,16", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "26,18", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "dagger", "team": "sharded", "x": 94.415764, "y": 42.7694, "rotation": 359.99997, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 92.967804, "y": 54.800564, "rotation": 359.99997, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 83.28, "y": 48.0, "rotation": 359.99997, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "1a6d633f7b8af52b,78d258ba5cbb7255"},
+{"tick": 200, "builds": [
+  {"at": "5,6", "block": "payload-source", "team": "sharded", "rotation": 0, "health": 1000.0, "efficiency": 1.0, "payload": [52.6, 48.0], "scl": 0.86491483, "payVector.x": 13.299997, "payVector.y": 0.0},
+  {"at": "9,6", "block": "payload-conveyor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 1.0, "progress": 20.0, "itemRotation": 9.530565E-5, "curInterp": 0.21469674, "blocked": false, "step": 4, "stepAccepted": 4, "item": [66.65915, 48.0], "next": null},
+  {"at": "5,16", "block": "payload-source", "team": "sharded", "rotation": 0, "health": 1000.0, "efficiency": 1.0, "payload": [60.0, 128.0], "scl": 0.99999976, "payVector.x": 20.0, "payVector.y": 0.0},
+  {"at": "9,16", "block": "payload-conveyor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 1.0, "progress": 20.0, "itemRotation": 9.530565E-5, "curInterp": 0.21469674, "blocked": true, "step": 4, "stepAccepted": 1, "item": [79.35814, 128.0], "next": null},
+  {"at": "11,16", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "26,18", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "dagger", "team": "sharded", "x": 94.415764, "y": 42.7694, "rotation": 359.99997, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 93.0778, "y": 54.879696, "rotation": 359.99997, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 84.79046, "y": 48.250443, "rotation": 359.99997, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "d8feabcbe11095d1,2116e9af62ec6847"},
+{"tick": 220, "builds": [
+  {"at": "5,6", "block": "payload-source", "team": "sharded", "rotation": 0, "health": 1000.0, "efficiency": 1.0, "payload": [60.0, 48.0], "scl": 0.98357683, "payVector.x": 20.0, "payVector.y": 0.0},
+  {"at": "9,6", "block": "payload-conveyor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 1.0, "progress": 40.0, "itemRotation": 9.530565E-5, "curInterp": 0.99932575, "blocked": false, "step": 4, "stepAccepted": 4, "item": [83.9935, 48.0], "next": null},
+  {"at": "5,16", "block": "payload-source", "team": "sharded", "rotation": 0, "health": 1000.0, "efficiency": 1.0, "payload": [60.0, 128.0], "scl": 0.99999976, "payVector.x": 20.0, "payVector.y": 0.0},
+  {"at": "9,16", "block": "payload-conveyor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 1.0, "progress": 40.0, "itemRotation": 9.530565E-5, "curInterp": 0.99932575, "blocked": true, "step": 4, "stepAccepted": 1, "item": [83.9935, 128.0], "next": null},
+  {"at": "11,16", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "26,18", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "dagger", "team": "sharded", "x": 96.06565, "y": 40.782986, "rotation": 359.99997, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 94.69501, "y": 57.4098, "rotation": 359.99997, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 93.06849, "y": 48.756294, "rotation": 359.99997, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "1c18d4a13f061286,eabf306eb792f238"},
+{"tick": 240, "builds": [
+  {"at": "5,6", "block": "payload-source", "team": "sharded", "rotation": 0, "health": 1000.0, "efficiency": 1.0, "payload": [49.1, 48.0], "scl": 0.77123207, "payVector.x": 9.799998, "payVector.y": 0.0},
+  {"at": "9,6", "block": "payload-conveyor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 1.0, "progress": 15.0, "itemRotation": 9.530565E-5, "curInterp": 0.046633463, "blocked": false, "step": 5, "stepAccepted": 5, "item": [61.580246, 48.0], "next": null},
+  {"at": "5,16", "block": "payload-source", "team": "sharded", "rotation": 0, "health": 1000.0, "efficiency": 1.0, "payload": [60.0, 128.0], "scl": 0.99999976, "payVector.x": 20.0, "payVector.y": 0.0},
+  {"at": "9,16", "block": "payload-conveyor", "team": "sharded", "rotation": 0, "health": 360.0, "efficiency": 1.0, "progress": 15.0, "itemRotation": 9.530565E-5, "curInterp": 0.046633463, "blocked": true, "step": 5, "stepAccepted": 1, "item": [79.556404, 128.0], "next": null},
+  {"at": "11,16", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "26,18", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "dagger", "team": "sharded", "x": 96.493126, "y": 39.682777, "rotation": 359.99997, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 94.92776, "y": 58.47627, "rotation": 359.99997, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 93.91702, "y": 48.930016, "rotation": 359.99997, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 84.01747, "y": 46.782917, "rotation": 359.99997, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "4014d8e1b0d62208,ede50a6d028057ec"}
+]}

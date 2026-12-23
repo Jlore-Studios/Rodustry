@@ -1,0 +1,33 @@
+{
+  "about": "Large nodes and surge towers that are tied, cut and lost: how graphs split and join, and who gets power when it is short.",
+  "pending": "the world's tiles and buildings (world), power (power), crafters (production)",
+  "map": {"width": 36, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "solar-panel-large", "x": 4, "y": 4},
+    {"block": "power-node-large", "x": 4, "y": 7, "config": {"points": [[0, 8]]}},
+    {"block": "power-node-large", "x": 14, "y": 7, "config": {"points": [[-10, 0], [3, -3]]}},
+    {"block": "battery", "x": 4, "y": 15, "power": 0.5},
+    {"block": "electric-heater", "x": 17, "y": 4},
+    {"block": "surge-tower", "x": 14, "y": 16, "config": {"points": [[0, -9]]}},
+    {"block": "surge-tower", "x": 28, "y": 16, "config": {"points": [[-14, 0], [0, -4]]}},
+    {"block": "battery-large", "x": 28, "y": 12}
+  ],
+  "actions": [
+    {"tick": 60, "do": "config", "x": 4, "y": 7, "config": {"pos": [14, 7]}},
+    {"tick": 120, "do": "config", "x": 4, "y": 7, "config": {"pos": [14, 7]}},
+    {"tick": 180, "do": "config", "x": 28, "y": 16, "config": {"pos": [28, 12]}},
+    {"tick": 240, "do": "kill", "x": 14, "y": 7}
+  ],
+  "ticks": 300,
+  "sample": 20,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "power-node-large": ["power.links", "power.graph.getSatisfaction()", "power.graph.getBatteryStored()"],
+    "surge-tower": ["power.links", "power.graph.getSatisfaction()", "power.graph.getBatteryStored()", "power.graph.getPowerProduced()", "power.graph.getPowerNeeded()"],
+    "battery": ["power.graph.getSatisfaction()", "power.graph.getBatteryStored()"],
+    "battery-large": ["power.graph.getSatisfaction()", "power.graph.getBatteryStored()"],
+    "electric-heater": ["warmup"],
+    "solar-panel-large": ["productionEfficiency", "generateTime"]
+  }
+}

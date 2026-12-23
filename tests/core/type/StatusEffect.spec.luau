@@ -331,19 +331,31 @@ return {
 		Vars.init()
 		local effect = StatusEffect.new("probe")
 		assert.errors(function()
-			effect:update({}, StatusEntry.new())
-		end, "not yet ported (Vars.headless, the player and Effect)")
-		assert.errors(function()
 			effect:createIcons(nil)
 		end, "not yet ported (rendering)")
+		-- With Fx.none, a client shows nothing either.
+		effect:update({}, StatusEntry.new())
+		effect:applied({ x = 0, y = 0 }, 60, false)
+
+		effect.effect = Fx.burning
+		effect.applyEffect = Fx.burning
 		assert.errors(function()
-			effect:applied({}, 60, false)
-		end, "not yet ported (Effect)")
+			effect:update({}, StatusEntry.new())
+		end, "not yet ported (a client's status effects)")
+		assert.errors(function()
+			effect:applied({ x = 0, y = 0 }, 60, false)
+		end, "not yet ported (EffectState")
 		effect:applied({}, 60, true) -- extending an effect shows nothing
 		effect.applyExtend = true
 		assert.errors(function()
-			effect:applied({}, 60, true)
-		end, "not yet ported (Effect)")
+			effect:applied({ x = 0, y = 0 }, 60, true)
+		end, "not yet ported (EffectState")
+
+		-- A headless server never shows any.
+		Vars.headless = true
+		effect:update({}, StatusEntry.new())
+		effect:applied({ x = 0, y = 0 }, 60, false)
+		Vars.headless = false
 		effect:onRemoved({})
 		effect:draw({})
 		effect:draw({}, 60)
@@ -402,19 +414,23 @@ return {
 		assert.equal(entry.time, 310.75)
 	end,
 
-	["burning's and melting's reactions with tarred deal their damage, then need Effect for Fx.burning"] = function()
+	["burning's and melting's reactions with tarred deal their damage and add up the times, within a cap"] = function()
 		build()
+		Vars.headless = true
 		local unit = dummyUnit()
-		local entry = StatusEntry.new():set(StatusEffects.burning, 100)
-		assert.errors(function()
-			StatusEffects.burning:applyTransition(unit, StatusEffects.tarred, entry, 60)
-		end, "not yet ported (Effect)")
+		local entry = StatusEntry.new():set(StatusEffects.tarred, 100)
+		StatusEffects.burning:applyTransition(unit, StatusEffects.tarred, entry, 60)
 		assert.equal(table.concat(unit.hits, ","), "pierce 8", "burning's transition damage")
-		assert.errors(function()
-			StatusEffects.melting:applyTransition(unit, StatusEffects.tarred, entry, 60)
-		end, "not yet ported (Effect)")
-		assert.equal(table.concat(unit.hits, ","), "pierce 8,pierce 8", "melting's own 8")
+		assert.equal(entry.effect, StatusEffects.burning)
+		assert.equal(entry.time, 160)
+		StatusEffects.burning:applyTransition(unit, StatusEffects.tarred, entry, 200)
+		assert.equal(entry.time, 300)
+		StatusEffects.melting:applyTransition(unit, StatusEffects.tarred, entry, 60)
+		assert.equal(table.concat(unit.hits, ","), "pierce 8,pierce 8,pierce 8", "melting's own 8")
 		assert.equal(StatusEffects.melting.transitionDamage, 0)
+		assert.equal(entry.effect, StatusEffects.melting)
+		assert.equal(entry.time, 200)
+		Vars.headless = false
 	end,
 
 	["freezing's reaction with blasted and wet's with shocked deal their damage, and fire their trigger on the wave team"] = function()

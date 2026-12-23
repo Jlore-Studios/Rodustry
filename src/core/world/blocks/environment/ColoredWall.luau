@@ -1,13 +1,15 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/ColoredWall.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no drawing, Tile or UI.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but the drawing and the UI.
 
 -- A static wall whose color each tile holds (in its extra data), set in the editor.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawing (drawBase,
--- drawPlanRegion), the editor's color picker (buildEditorConfig), and what reads or sets a Tile's data (getConfig,
--- blockChanged, placeEnded, editorPicked, checkAutotileSame, isDarkened, minimapColor).
+-- The translation: a config that is an Integer in Java is a whole number here.
+--
+-- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawing
+-- (drawBase, drawPlanRegion) and the editor's color picker (buildEditorConfig).
 local Color = require("../../../arc/graphics/Color")
+local Integer = require("../../../java/Integer")
 local StaticWall = require("./StaticWall")
 
 local ColoredWall = setmetatable({}, StaticWall)
@@ -46,8 +48,8 @@ function ColoredWall.init(self: ColoredWall)
 	self.lastConfig = self.defaultColorRgba
 end
 
-function ColoredWall.getConfig(_self: ColoredWall, _tile: any): any
-	return notPorted("Tile")
+function ColoredWall.getConfig(_self: ColoredWall, tile: any): any
+	return tile.extraData
 end
 
 function ColoredWall.buildEditorConfig(_self: ColoredWall, _table: any)
@@ -58,34 +60,40 @@ function ColoredWall.drawBase(_self: ColoredWall, _tile: any)
 	notPorted("rendering")
 end
 
-function ColoredWall.blockChanged(_self: ColoredWall, _tile: any)
+function ColoredWall.blockChanged(self: ColoredWall, tile: any)
 	-- reset to white on first placement
-	notPorted("Tile")
+	if tile.extraData == 0 then
+		tile.extraData = self.defaultColorRgba
+	end
 end
 
-function ColoredWall.placeEnded(_self: ColoredWall, _tile: any, _builder: any, _rotation: number, _config: any)
+function ColoredWall.placeEnded(_self: ColoredWall, tile: any, _builder: any, _rotation: number, config: any)
 	-- config is assumed to be an integer RGBA color
-	notPorted("Tile")
+	if type(config) == "number" and config % 1 == 0 then
+		tile.extraData = config
+	end
 end
 
-function ColoredWall.editorPicked(_self: ColoredWall, _tile: any)
-	notPorted("Tile")
+function ColoredWall.editorPicked(self: ColoredWall, tile: any)
+	self.lastConfig = tile.extraData
 end
 
 function ColoredWall.drawPlanRegion(_self: ColoredWall, _plan: any, _list: any)
 	notPorted("rendering")
 end
 
-function ColoredWall.checkAutotileSame(_self: ColoredWall, _tile: any, _other: any): boolean
-	return notPorted("Tile")
+function ColoredWall.checkAutotileSame(self: ColoredWall, tile: any, other: any): boolean
+	return other ~= nil
+		and other:block() == self
+		and (tile.extraData == ColoredWall.flagIgnoreDifferentColor or tile.extraData == other.extraData)
 end
 
-function ColoredWall.isDarkened(_self: ColoredWall, _tile: any): boolean
-	return notPorted("Tile")
+function ColoredWall.isDarkened(_self: ColoredWall, tile: any): boolean
+	return tile.extraData == ColoredWall.flagApplyDarkness
 end
 
-function ColoredWall.minimapColor(_self: ColoredWall, _tile: any): number
-	return notPorted("Tile")
+function ColoredWall.minimapColor(_self: ColoredWall, tile: any): number
+	return Integer.bor(tile.extraData, 0xff)
 end
 
 return ColoredWall

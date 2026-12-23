@@ -6,7 +6,7 @@
 --
 -- Zlib deflates a whole buffer at once, so this keeps what is written and deflates it in finish() (which close() calls),
 -- writing the zlib stream to the wrapped stream in one write. Java's writes it in pieces as it goes; either way the
--- wrapped stream holds a whole zlib stream once this is finished, though its bytes are Zlib's, not Java's Deflater's.
+-- wrapped stream holds the same zlib stream once this is finished (Zlib's header has the one case where it might not).
 -- flush() only flushes the wrapped stream, as Java's does when it isn't syncFlush. A write after finish() errors
 -- "IOException: write beyond end of stream", as Java's does. The constructors that take a Deflater, a buffer size or
 -- syncFlush aren't here: Mindustry doesn't call them.

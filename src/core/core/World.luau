@@ -1,16 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/World.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: the grid queries, resize, darkness and raycasts.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: no sectors, maps or filters.
 
 -- The world grid and the queries over it.
 --
--- Partial (port/status.json). What the port has: the constructor, the tile and building lookups that only read
--- the grid, the coordinate conversions, resizing, the darkness computation, and the raycasts. Everything through
--- the content (floors for floor()), Vars.world-adjacent state (Events for begin/endMapLoad, Groups and LegacyBlock
--- for endMapLoad, the sector, planet, map and filter systems for loadSector, loadMap and filterContext, SaveIO,
--- the fog, pathfinder and indexer systems, CampaignRules, the UI, and net Call) and the Building and unit entities
--- errors "not yet ported". The constructor does not subscribe to the tile-change events yet: EventType has no tile
--- events, so tileChanges and floorChanges only move where the ported paths move them.
+-- Partial (port/status.json), each missing path erroring "not yet ported": the sector, planet, map and filter systems
+-- (loadSector, loadMap, filterContext), SaveIO, and the fog, pathfinder, indexer, campaign rules and UI they reach.
 --
 -- Where the port differs from Java:
 -- - A Java byte[] is a buffer: addDarkness works over two Luau buffers, read and written a byte at a time.
@@ -18,7 +13,10 @@
 -- - The inner Context is the context field's table of closures over the world; FilterContext waits for Map.
 local Num = require("../java/Num")
 local Angles = require("../arc/math/Angles")
+local Events = require("../arc/Events")
+local EventType = require("../game/EventType")
 local Geometry = require("../arc/math/geom/Geometry")
+local Groups = require("../gen/Groups")
 local Intersector = require("../arc/math/geom/Intersector")
 local Mathf = require("../arc/math/Mathf")
 local Noise = require("../arc/util/noise/Noise")
@@ -110,10 +108,10 @@ local function makeContext(world: World, sector: any): any
 			return world:isGenerating()
 		end,
 		begin = function()
-			return notPorted("EventType.WorldLoadBeginEvent")
+			world:beginMapLoad()
 		end,
 		finish = function()
-			return notPorted("EventType.WorldLoadEndEvent")
+			world:endMapLoad()
 		end,
 		getSector = function(): any
 			return sector
@@ -139,6 +137,23 @@ function World.new(): World
 	)
 
 	self.context = makeContext(self, nil)
+
+	Events.on(EventType.TileChangeEvent, function()
+		self.tileChanges += 1
+	end)
+	Events.on(EventType.TileFloorChangeEvent, function()
+		self.floorChanges += 1
+	end)
+
+	Events.on(EventType.WorldLoadEvent, function()
+		self.tileChanges = -1
+		self.floorChanges = -1
+
+		-- make each building check if it can update in the given map area
+		for _, build in Groups.build do
+			build:checkAllowUpdate()
+		end
+	end)
 	return self
 end
 
@@ -282,8 +297,8 @@ end
 
 function World.clearBuildings(self: World): ()
 	for _, tile in self.tiles do
-		if tile.build ~= nil then
-			return notPorted("Building")
+		if tile ~= nil and tile.build ~= nil then
+			tile.build:remove()
 		end
 	end
 end
@@ -300,18 +315,46 @@ function World.resize(self: World, width: number, height: number): any
 end
 
 -- Call to signify the beginning of map loading. TileEvents will not be fired until endMapLoad().
-function World.beginMapLoad(_self: World)
-	return notPorted("EventType.WorldLoadBeginEvent")
+function World.beginMapLoad(self: World)
+	self.generating = true
+	Events.fire(EventType.WorldLoadBeginEvent.new())
 end
 
 -- Call to signify the end of map loading. Updates tile proximities and sets up physics for the world. A
 -- WorldLoadEvent will be fired.
-function World.endMapLoad(_self: World)
-	return notPorted("Groups")
+function World.endMapLoad(self: World)
+	Events.fire(EventType.WorldLoadEndEvent.new())
+
+	local LegacyBlock = (require :: any)("../world/blocks/legacy/LegacyBlock")
+	for _, tile in self.tiles do
+		-- remove legacy blocks; they need to stop existing
+		if LegacyBlock.instanceOf(tile:block()) then
+			tile:block():removeSelf(tile)
+			continue
+		end
+
+		if tile.build ~= nil then
+			tile.build:updateProximity()
+		end
+	end
+
+	self:addDarkness(self.tiles)
+
+	local bounds = vars().finalWorldBounds
+	Groups.resize(
+		-bounds,
+		-bounds,
+		self.tiles.width * tilesize() + bounds * 2,
+		self.tiles.height * tilesize() + bounds * 2
+	)
+
+	self.generating = false
+	Events.fire(EventType.WorldLoadEvent.new())
 end
 
-function World.getQuadBounds(_self: World, _input: any): any
-	return notPorted("Vars.finalWorldBounds")
+function World.getQuadBounds(self: World, input: any): any
+	local bounds = vars().finalWorldBounds
+	return input:set(-bounds, -bounds, self:width() * tilesize() + bounds * 2, self:height() * tilesize() + bounds * 2)
 end
 
 function World.setGenerating(self: World, gen: boolean)
@@ -322,8 +365,13 @@ function World.isGenerating(self: World): boolean
 	return self.generating
 end
 
-function World.loadGenerator(_self: World, _width: number, _height: number, _generator: (any) -> ())
-	return notPorted("Groups")
+function World.loadGenerator(self: World, width: number, height: number, generator: (any) -> ())
+	self:beginMapLoad()
+
+	self:resize(width, height)
+	generator(self.tiles)
+
+	self:endMapLoad()
 end
 
 function World.loadSector(_self: World, _sector: any, _params: any?)

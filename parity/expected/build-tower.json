@@ -1,0 +1,114 @@
+{"scenario": "build-tower", "samples": [
+{"tick": 0, "cores": {"sharded": {"copper": 1000, "lead": 1000, "metaglass": 500, "graphite": 500, "titanium": 500, "thorium": 500, "silicon": 500}}, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 0.0, "items": {"copper": 1000, "lead": 1000, "metaglass": 500, "graphite": 500, "titanium": 500, "thorium": 500, "silicon": 500}},
+  {"at": "12,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "liquids": {}},
+  {"at": "12,12", "block": "build-tower", "team": "sharded", "rotation": 90.0, "health": 610.0, "efficiency": 0.0, "liquids": {}, "power": 0.0, "warmup": 0.0, "following": null, "unit().plans().size": 0},
+  {"at": "18,12", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0},
+  {"at": "12,14", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,14", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": 128.0, "y": 160.0, "rotation": 0.0, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI"}], "rand": "c80f009cd532dbfd,0b86d4640c4c5ec2"},
+{"tick": 40, "cores": {"sharded": {"copper": 1000, "lead": 1000, "metaglass": 500, "graphite": 500, "titanium": 495, "thorium": 500, "silicon": 500}}, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1000, "lead": 1000, "metaglass": 500, "graphite": 500, "titanium": 495, "thorium": 500, "silicon": 500}},
+  {"at": "12,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 9999.95}},
+  {"at": "12,12", "block": "build-tower", "team": "sharded", "rotation": 9.530565E-5, "health": 610.0, "efficiency": 1.0, "liquids": {"nitrogen": 30.0}, "power": 1.0, "warmup": 0.6513216, "following": null, "unit().plans().size": 1},
+  {"at": "18,12", "block": "build1", "team": "sharded", "rotation": 0, "health": 10.0, "efficiency": 1.0},
+  {"at": "12,14", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,14", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": 126.36797, "y": 160.7438, "rotation": 0.0, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI"}], "rand": "8de30ea50ab309e5,b463e00d661948c3"},
+{"tick": 80, "cores": {"sharded": {"copper": 1000, "lead": 1000, "metaglass": 500, "graphite": 500, "titanium": 494, "thorium": 500, "silicon": 500}}, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1000, "lead": 1000, "metaglass": 500, "graphite": 500, "titanium": 494, "thorium": 500, "silicon": 500}},
+  {"at": "12,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 10000.0}},
+  {"at": "12,12", "block": "build-tower", "team": "sharded", "rotation": 9.530565E-5, "health": 610.0, "efficiency": 0.0, "liquids": {"nitrogen": 30.0}, "power": 1.0, "warmup": 0.019877775, "following": null, "unit().plans().size": 0},
+  {"at": "18,12", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0},
+  {"at": "12,14", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,14", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": 127.159065, "y": 162.35341, "rotation": 0.0, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI"}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 120, "cores": {"sharded": {"copper": 1000, "lead": 1000, "metaglass": 500, "graphite": 500, "titanium": 494, "thorium": 500, "silicon": 500}}, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1000, "lead": 1000, "metaglass": 500, "graphite": 500, "titanium": 494, "thorium": 500, "silicon": 500}},
+  {"at": "12,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 10000.0}},
+  {"at": "12,12", "block": "build-tower", "team": "sharded", "rotation": 9.530565E-5, "health": 610.0, "efficiency": 0.0, "liquids": {"nitrogen": 30.0}, "power": 1.0, "warmup": 2.9381103E-4, "following": null, "unit().plans().size": 0},
+  {"at": "18,12", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0},
+  {"at": "12,14", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,14", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": 128.74484, "y": 161.51562, "rotation": 0.0, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI"}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 160, "cores": {"sharded": {"copper": 1000, "lead": 1000, "metaglass": 500, "graphite": 500, "titanium": 494, "thorium": 500, "silicon": 500}}, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1000, "lead": 1000, "metaglass": 500, "graphite": 500, "titanium": 494, "thorium": 500, "silicon": 500}},
+  {"at": "12,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 10000.0}},
+  {"at": "12,12", "block": "build-tower", "team": "sharded", "rotation": 9.530565E-5, "health": 610.0, "efficiency": 0.0, "liquids": {"nitrogen": 30.0}, "power": 1.0, "warmup": 4.3427876E-6, "following": null, "unit().plans().size": 0},
+  {"at": "18,12", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0},
+  {"at": "12,14", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,14", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": 127.86118, "y": 159.95491, "rotation": 0.0, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI"}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 200, "cores": {"sharded": {"copper": 1000, "lead": 999, "metaglass": 500, "graphite": 500, "titanium": 494, "thorium": 500, "silicon": 499}}, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1000, "lead": 999, "metaglass": 500, "graphite": 500, "titanium": 494, "thorium": 500, "silicon": 499}},
+  {"at": "12,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 10000.0}},
+  {"at": "12,12", "block": "build-tower", "team": "sharded", "rotation": 9.530565E-5, "health": 610.0, "efficiency": 0.0, "liquids": {"nitrogen": 30.0}, "power": 1.0, "warmup": 6.4190246E-8, "following": null, "unit().plans().size": 0},
+  {"at": "18,12", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0},
+  {"at": "12,14", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,14", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0},
+  {"at": "22,19", "block": "build3", "team": "sharded", "rotation": 0, "health": 10.0, "efficiency": 1.0, "progress": 0.0052631586, "buildCost": 760.0}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": 126.32698, "y": 160.8838, "rotation": 349.86017, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI"}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 240, "cores": {"sharded": {"copper": 1000, "lead": 970, "metaglass": 495, "graphite": 485, "titanium": 494, "thorium": 485, "silicon": 480}}, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1000, "lead": 970, "metaglass": 495, "graphite": 485, "titanium": 494, "thorium": 485, "silicon": 480}},
+  {"at": "12,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 9999.95}},
+  {"at": "12,12", "block": "build-tower", "team": "sharded", "rotation": 34.992077, "health": 610.0, "efficiency": 1.0, "liquids": {"nitrogen": 30.0}, "power": 1.0, "warmup": 0.9476652, "following": "poly", "unit().plans().size": 1},
+  {"at": "18,12", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0},
+  {"at": "12,14", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,14", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0},
+  {"at": "22,19", "block": "build3", "team": "sharded", "rotation": 0, "health": 10.0, "efficiency": 1.0, "progress": 0.101315774, "buildCost": 760.0}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": 39.223053, "y": 179.46295, "rotation": 348.6468, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI"}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 280, "cores": {"sharded": {"copper": 1000, "lead": 940, "metaglass": 490, "graphite": 470, "titanium": 494, "thorium": 470, "silicon": 460}}, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1000, "lead": 940, "metaglass": 490, "graphite": 470, "titanium": 494, "thorium": 470, "silicon": 460}},
+  {"at": "12,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 9999.95}},
+  {"at": "12,12", "block": "build-tower", "team": "sharded", "rotation": 34.992077, "health": 610.0, "efficiency": 1.0, "liquids": {"nitrogen": 30.0}, "power": 1.0, "warmup": 0.99922645, "following": "poly", "unit().plans().size": 1},
+  {"at": "18,12", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0},
+  {"at": "12,14", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,14", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0},
+  {"at": "22,19", "block": "build3", "team": "sharded", "rotation": 0, "health": 10.0, "efficiency": 1.0, "progress": 0.20131569, "buildCost": 760.0}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": -4.6281614, "y": 181.55531, "rotation": 350.7074, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI"}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 320, "cores": {"sharded": {"copper": 1000, "lead": 910, "metaglass": 485, "graphite": 455, "titanium": 494, "thorium": 455, "silicon": 440}}, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1000, "lead": 910, "metaglass": 485, "graphite": 455, "titanium": 494, "thorium": 455, "silicon": 440}},
+  {"at": "12,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 9999.95}},
+  {"at": "12,12", "block": "build-tower", "team": "sharded", "rotation": 34.992077, "health": 610.0, "efficiency": 1.0, "liquids": {"nitrogen": 30.0}, "power": 1.0, "warmup": 0.99998856, "following": "poly", "unit().plans().size": 1},
+  {"at": "18,12", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0},
+  {"at": "12,14", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,14", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0},
+  {"at": "22,19", "block": "build3", "team": "sharded", "rotation": 0, "health": 10.0, "efficiency": 1.0, "progress": 0.30131558, "buildCost": 760.0}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": -2.7617452, "y": 184.44337, "rotation": 349.71347, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI"}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 360, "cores": {"sharded": {"copper": 1000, "lead": 880, "metaglass": 480, "graphite": 440, "titanium": 494, "thorium": 440, "silicon": 420}}, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1000, "lead": 880, "metaglass": 480, "graphite": 440, "titanium": 494, "thorium": 440, "silicon": 420}},
+  {"at": "12,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 9999.95}},
+  {"at": "12,12", "block": "build-tower", "team": "sharded", "rotation": 34.992077, "health": 610.0, "efficiency": 1.0, "liquids": {"nitrogen": 30.0}, "power": 1.0, "warmup": 0.99999976, "following": "poly", "unit().plans().size": 1},
+  {"at": "18,12", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0},
+  {"at": "12,14", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,14", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0},
+  {"at": "22,19", "block": "build3", "team": "sharded", "rotation": 0, "health": 10.0, "efficiency": 1.0, "progress": 0.40131548, "buildCost": 760.0}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": -1.6119485, "y": 184.39828, "rotation": 349.66238, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI"}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 400, "cores": {"sharded": {"copper": 1000, "lead": 850, "metaglass": 475, "graphite": 425, "titanium": 494, "thorium": 425, "silicon": 400}}, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1000, "lead": 850, "metaglass": 475, "graphite": 425, "titanium": 494, "thorium": 425, "silicon": 400}},
+  {"at": "12,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 9999.95}},
+  {"at": "12,12", "block": "build-tower", "team": "sharded", "rotation": 34.992077, "health": 610.0, "efficiency": 1.0, "liquids": {"nitrogen": 30.0}, "power": 1.0, "warmup": 0.99999976, "following": "poly", "unit().plans().size": 1},
+  {"at": "18,12", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0},
+  {"at": "12,14", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,14", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0},
+  {"at": "22,19", "block": "build3", "team": "sharded", "rotation": 0, "health": 10.0, "efficiency": 1.0, "progress": 0.50131536, "buildCost": 760.0}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": -1.9588858, "y": 184.37561, "rotation": 349.68915, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI"}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 440, "cores": {"sharded": {"copper": 1000, "lead": 820, "metaglass": 470, "graphite": 410, "titanium": 494, "thorium": 410, "silicon": 380}}, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1000, "lead": 820, "metaglass": 470, "graphite": 410, "titanium": 494, "thorium": 410, "silicon": 380}},
+  {"at": "12,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 9999.95}},
+  {"at": "12,12", "block": "build-tower", "team": "sharded", "rotation": 34.992077, "health": 610.0, "efficiency": 1.0, "liquids": {"nitrogen": 30.0}, "power": 1.0, "warmup": 0.99999976, "following": "poly", "unit().plans().size": 1},
+  {"at": "18,12", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0},
+  {"at": "12,14", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,14", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0},
+  {"at": "22,19", "block": "build3", "team": "sharded", "rotation": 0, "health": 10.0, "efficiency": 1.0, "progress": 0.60131526, "buildCost": 760.0}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": -2.1198108, "y": 184.27022, "rotation": 349.7311, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI"}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 480, "cores": {"sharded": {"copper": 1000, "lead": 790, "metaglass": 465, "graphite": 395, "titanium": 494, "thorium": 395, "silicon": 360}}, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1000, "lead": 790, "metaglass": 465, "graphite": 395, "titanium": 494, "thorium": 395, "silicon": 360}},
+  {"at": "12,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 9999.95}},
+  {"at": "12,12", "block": "build-tower", "team": "sharded", "rotation": 34.992077, "health": 610.0, "efficiency": 1.0, "liquids": {"nitrogen": 30.0}, "power": 1.0, "warmup": 0.99999976, "following": "poly", "unit().plans().size": 1},
+  {"at": "18,12", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0},
+  {"at": "12,14", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "18,14", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0},
+  {"at": "22,19", "block": "build3", "team": "sharded", "rotation": 0, "health": 10.0, "efficiency": 1.0, "progress": 0.70131516, "buildCost": 760.0}], "unitList": [
+  {"type": "poly", "team": "sharded", "x": -2.1123922, "y": 184.37152, "rotation": 349.69913, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI"}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"}
+]}
