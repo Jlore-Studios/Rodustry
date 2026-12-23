@@ -1,12 +1,17 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- Planet (src/core/type/Planet.luau): the data, the constructor's orbit math and grid, init's clip radius,
--- tech-tree wiring and base coverage, and the data-only methods; settings, rendering, sound and campaign error.
+-- tech-tree wiring and base coverage, the data-only methods, the rules it sets, and which mesh is loaded when. What it
+-- draws, and how it answers a ray, is in tests/core/graphics/g3d/PlanetRenderer.spec.luau.
 
 local assert = require("../../assert")
+local Core = require("../../../src/core/arc/Core")
 local ContentType = require("../../../src/core/ctype/ContentType")
+local f32 = require("../../../src/core/java/Num").f32
+local json = require("../../../tools/json")
 local Mathf = require("../../../src/core/arc/math/Mathf")
 local Planet = require("../../../src/core/type/Planet")
+local Ray = require("../../../src/core/arc/math/geom/Ray")
 local TechTree = require("../../../src/core/content/TechTree")
 local CampaignRules = require("../../../src/core/game/CampaignRules")
 local Attribute: any = require("../../../src/core/world/meta/Attribute")
@@ -62,6 +67,39 @@ return {
 		assert.equal(p.orbitOffset, Mathf.randomSeed(p.id + 1, 360))
 	end,
 
+	["a new planet's fields are Java's"] = function()
+		Vars.init()
+		local vectors: any = json.decode(require("@lune/fs").readFile("data/upstream/vectors/planetdraws.json"))
+		local lone = Planet.new("fresh-lone", nil, f32(1.3))
+		local made: { [string]: any } = {
+			["fresh-lone"] = lone,
+			["fresh-child"] = Planet.new("fresh-child", lone, f32(0.7), 2),
+			["fresh-second"] = Planet.new("fresh-second", lone, f32(0.45), 1),
+		}
+		local word = buffer.create(4)
+		local function bits(x: number): number
+			buffer.writef32(word, 0, x)
+			assert.equal(buffer.readf32(word, 0), x, "a float")
+			return buffer.readu32(word, 0)
+		end
+		for name, fields in vectors.fresh do
+			for field, want in fields do
+				local got, what = made[name][field], `{name}.{field}`
+				if type(want) ~= "table" then
+					assert.equal(got, want, what)
+				elseif want.float ~= nil then
+					assert.equal(bits(got), want.float, what)
+				elseif want.color ~= nil then
+					assert.equal({ bits(got.r), bits(got.g), bits(got.b), bits(got.a) }, want.color, what)
+				elseif want.planet ~= nil then
+					assert.equal(got.name, want.planet, what)
+				else
+					assert.equal(got.size, want.size, what)
+				end
+			end
+		end
+	end,
+
 	["a child extends its parent's radius and joins its children"] = function()
 		Vars.init()
 		local sun = Planet.new("sun", nil, 4)
@@ -113,9 +151,8 @@ return {
 		assert.equal(p:isLandable(), true)
 		assert.equal(p:getStartSector(), "S")
 		assert.equal(p:getSector({ id = 0, tiles = {} }), "S")
-		assert.errors(function()
-			p:getSector({})
-		end, "rendering")
+		-- A ray past the planet hits no sector.
+		assert.equal(p:getSector(Ray.new(Vec3.new(0, 9, 0), Vec3.new(1, 0, 0))), nil)
 	end,
 
 	["preset, updateTotalRadius and removeContent"] = function()
@@ -225,16 +262,84 @@ return {
 		Vars.universe = nil
 	end,
 
-	["rendering errors, and a planet without sectors has no last one"] = function()
+	["a planet without sectors has no last one"] = function()
+		Vars.init()
+		assert.equal(Planet.new("sun", nil, 4):getLastSector(), nil)
+	end,
+
+	["draw gives the mesh its arguments, drawClouds only if there are any, and the default loaders make meshes"] = function()
 		Vars.init()
 		local p = Planet.new("sun", nil, 4)
-		assert.equal(p:getLastSector(), nil)
-		assert.errors(function()
-			p:draw(nil, nil, nil)
-		end, "rendering")
-		assert.errors(function()
-			p.meshLoader()
-		end, "rendering")
+		local got: { any } = {}
+		local mesh = {
+			render = function(_: any, ...: any)
+				table.insert(got, { ... })
+			end,
+		}
+		p.mesh = mesh
+		p:draw("params", "projection", "transform")
+		assert.equal(got, { { "params", "projection", "transform" } })
+		p:drawClouds("params", "projection", "transform")
+		assert.equal(#got, 1)
+		p.cloudMesh = mesh
+		p:drawClouds("p", "q", "r")
+		assert.equal(got[2], { "p", "q", "r" })
+
+		local sphere = p.meshLoader()
+		assert.equal(sphere.planet, p)
+		assert.equal(sphere.shader.name, "unlitwhite")
+		assert.equal(p.cloudMeshLoader(), nil)
+	end,
+
+	["a headless game loads and reloads no mesh, another does, and drops the one before"] = function()
+		Vars.init()
+		local headless, app, executor, atlas = Vars.headless, Core.app, Core.executor, Core.atlas
+		local p = Planet.new("sun", nil, 4)
+		local made, dropped, posted = 0, {}, {} :: { any }
+		p.meshLoader = function()
+			made += 1
+			local id = made
+			return {
+				id = id,
+				dispose = function()
+					table.insert(dropped, id)
+				end,
+			}
+		end
+		local ok, message = pcall(function()
+			Vars.headless = true
+			p:load()
+			p:reloadMesh()
+			p:reloadMeshAsync()
+			assert.equal(made, 0)
+
+			Vars.headless = false
+			Core.executor = {
+				submit = function(_: any, run: () -> any)
+					run()
+				end,
+			} :: any
+			Core.app = {
+				post = function(_: any, run: () -> ())
+					table.insert(posted, run)
+				end,
+			} :: any
+			p:reloadMesh()
+			assert.equal({ p.mesh.id, #dropped }, { 1, 0 })
+			p:reloadMesh()
+			assert.equal(p.mesh.id, 2)
+			assert.equal(dropped, { 1 })
+			-- The new one waits for the main thread.
+			p:reloadMeshAsync()
+			assert.equal({ made, p.mesh.id }, { 3, 2 })
+			posted[1]()
+			assert.equal(p.mesh.id, 3)
+			assert.equal(dropped, { 1, 2 })
+		end)
+		Vars.headless, Core.app, Core.executor, Core.atlas = headless, app, executor, atlas
+		if not ok then
+			error(message, 0)
+		end
 	end,
 
 	["the rules a planet sets, with and without its campaign's"] = function()

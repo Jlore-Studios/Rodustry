@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Planet.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data, init's clip radius, sector loop and tech-tree wiring, and the data-only methods; no map generation, rendering or rays.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data, init's clip radius, sector loop and tech-tree wiring, the data-only methods and the drawing.
 --
 -- A planet: serpulo, erekir. ContentData builds the base game's from the dump
 -- (src/core/content/data/planet.luau); init gives the dump's nested sectors their Sector class and the planet
@@ -16,32 +16,39 @@
 --     and rtsAI coming from its defaults).
 --   - init's sector loop runs on the grid ensureSectors builds (its size is the one whose tile count is the
 --     dump's sector count; a lone sector takes Ptile.empty, as Planets' asteroids do): generateSector is
---     PlanetGenerator's empty default (no planet generator overrides it, and the generators themselves are
---     marker tables until the maps land), and updateBaseCoverage computes each sector's threat.
+--     PlanetGenerator's empty default (no planet generator overrides it), and updateBaseCoverage computes each sector's threat.
+--   - drawArc, drawArcLine and the rest draw as upstream's do, on batches whose flushes are steps of the draw list
+--     (arc/graphics/Mesh). getSector(ray, radius?) and getSector(tile) are one method.
+--   - reloadMeshAsync's task runs on Core.executor, as UnitGroup's does (its header).
 --   - getData reads no files: with loadPlanetData and no data it errors, and otherwise returns the data.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering and the launch UI: load, reloadMesh, reloadMeshAsync, draw, drawAtmosphere, drawClouds,
---     drawBorders, fill, drawSelection, renderSectors, drawArc, drawArcLine, setPlane, project and lookAt (meshes,
---     shaders, the camera, the atlas), and the mesh/grid-mesh loaders.
---   - Rays and matrices: getSector(ray) and getTransform (Intersector3D, Mat3D).
 --   - Blocks as floors: preset (it sets a floor), timeDestroy's replacements.
 local Angles = require("../arc/math/Angles")
 local Attributes = require("../world/blocks/Attributes")
+local Blending = require("../arc/graphics/Blending")
 local Blocks = require("../content/Blocks")
 local CampaignStats = require("../game/CampaignStats")
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
 local Core = require("../arc/Core")
 local Env = require("../world/meta/Env")
+local Gl = require("../arc/graphics/Gl")
+local Intersector3D = require("../arc/math/geom/Intersector3D")
+local Mat3D = require("../arc/math/geom/Mat3D")
 local Mathf = require("../arc/math/Mathf")
+local MeshBuilder = require("../graphics/g3d/MeshBuilder")
 local Musics = require("../gen/Musics")
 local Num = require("../java/Num")
 local ObjectIntMap = require("../arc/struct/ObjectIntMap")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local PlanetGrid = require("../graphics/g3d/PlanetGrid")
+local Ray = require("../arc/math/geom/Ray")
 local Seq = require("../arc/struct/Seq")
+local Shaders = require("../graphics/Shaders")
+local ShaderSphereMesh = require("../graphics/g3d/ShaderSphereMesh")
+local Time = require("../arc/util/Time")
 local Tmp = require("../arc/util/Tmp")
 local UnlockableContent = require("../ctype/UnlockableContent")
 local Vec3 = require("../arc/math/geom/Vec3")
@@ -55,6 +62,27 @@ export type Planet = any
 
 local function notPorted(what: string): never
 	error(`Planet: not yet ported ({what})`, 3)
+end
+
+-- intersect() temp var.
+local intersectResult = Vec3.new()
+-- drawSectors() temp matrix.
+local mat = (Mat3D :: any).new()
+-- drawArc() temp curve points.
+local points = Seq.new()
+local tmpNormal = Vec3.new()
+
+-- PlanetRenderer, whose events and shaders reach Vars: required on first use, as Sector below is.
+local rendererClass: any = nil
+local function planetRenderer(): any
+	if rendererClass == nil then
+		rendererClass = (require :: any)("../graphics/g3d/PlanetRenderer")
+	end
+	return rendererClass
+end
+
+local function outlineRad(): number
+	return planetRenderer().outlineRad
 end
 
 -- Sector reads Vars, whose loader reaches this module through ContentData: require it on first use, not at load.
@@ -268,16 +296,16 @@ function Planet.construct(self: Planet, name: string, parent: Planet?, radius: n
 	self.autoAssignPlanet = true
 	-- Content (usually planet-specific) that is unlocked upon landing here.
 	self.unlockedOnLand = Seq.new()
-	-- Loads the mesh. Clientside only.
+	-- Loads the mesh. Clientside only. Defaults to a boring sphere mesh.
 	self.meshLoader = function(): any
-		return notPorted("rendering")
+		return ShaderSphereMesh.new(self, Shaders.unlitWhite, 2)
 	end
 	self.cloudMeshLoader = function(): any
-		return notPorted("rendering")
+		return nil
 	end
 	-- Loads the planet grid outline mesh. Clientside only.
 	self.gridMeshLoader = function(): any
-		return notPorted("rendering")
+		return MeshBuilder.buildPlanetGrid(self.grid, planetRenderer().outlineColor, f32(outlineRad() * self.radius))
 	end
 
 	-- If set, this planet will have the same stats as its parent. Use for shared campaigns.
@@ -313,7 +341,9 @@ function Planet.construct(self: Planet, name: string, parent: Planet?, radius: n
 	self.totalRadius = self.radius
 
 	-- get orbit radius by extending past the parent's total radius
-	self.orbitRadius = if parent == nil then 0 else parent.totalRadius + parent.orbitSpacing + self.totalRadius
+	self.orbitRadius = if parent == nil
+		then 0
+		else f32(f32(parent.totalRadius + parent.orbitSpacing) + self.totalRadius)
 
 	-- orbit time is based on radius [kepler's third law]
 	self.orbitTime = f32(Mathf.pow(self.orbitRadius, 1.5) * 1000)
@@ -546,24 +576,50 @@ function Planet.updateBaseCoverage(self: Planet)
 end
 
 -- @return the supplied matrix with transformation applied.
-function Planet.getTransform(_self: Planet, _mat: any): any
-	return notPorted("rendering")
+function Planet.getTransform(self: Planet, input: any): any
+	return input:setToTranslation(self.position):rotate(Vec3.Y, self:getRotation())
 end
 
 -- Regenerates the planet mesh.
-function Planet.reloadMesh(_self: Planet)
-	notPorted("rendering")
-end
-
-function Planet.reloadMeshAsync(_self: Planet)
+function Planet.reloadMesh(self: Planet)
 	if (require :: any)("../Vars").headless then
 		return
 	end
-	notPorted("rendering")
+
+	if self.mesh ~= nil then
+		self.mesh:dispose()
+	end
+	self.mesh = self.meshLoader()
 end
 
-function Planet.load(_self: Planet)
-	notPorted("rendering")
+function Planet.reloadMeshAsync(self: Planet)
+	if (require :: any)("../Vars").headless then
+		return
+	end
+
+	Core.executor:submit(function()
+		local newMesh = self.meshLoader()
+
+		Core.app:post(function()
+			if self.mesh ~= nil then
+				self.mesh:dispose()
+			end
+			self.mesh = newMesh
+		end)
+		return nil
+	end)
+end
+
+function Planet.load(self: Planet)
+	UnlockableContent.load(self)
+
+	if not (require :: any)("../Vars").headless then
+		self.mesh = self.meshLoader()
+		self.cloudMesh = self.cloudMeshLoader()
+		if self.grid ~= nil then
+			self.gridMesh = self.gridMeshLoader()
+		end
+	end
 end
 
 function Planet.init(self: Planet)
@@ -595,8 +651,8 @@ function Planet.init(self: Planet)
 	end
 
 	if self.generator ~= nil then
-		-- generateSector is PlanetGenerator's empty default, and no planet generator overrides it: a generator
-		-- with the method runs it, a dumped marker table has none to run.
+		-- generateSector is PlanetGenerator's empty default, and no planet generator overrides it. A generator that isn't
+		-- one of the game's (a test's, or a mod's before its class is known) has none to run.
 		if type((self.generator :: any).generateSector) == "function" then
 			for _, sector in self.sectors do
 				self.generator:generateSector(sector)
@@ -617,18 +673,30 @@ function Planet.getData(self: Planet): any?
 	return self.data
 end
 
--- getSector(tile): the sector at a tile position. getSector(ray) and getSector(ray, radius): the sector a ray
--- hits, which needs the 3D intersection and errors.
+-- getSector(tile): the sector at a tile position. getSector(ray) and getSector(ray, radius): the sector that is hit by
+-- this ray, or null if nothing intersects it.
 function Planet.getSector(self: Planet, target: any, radius: number?): any?
-	if radius == nil and type(target) == "table" and target.tiles ~= nil then
+	if getmetatable(target) ~= Ray then
 		return self.sectors:get(target.id)
 	end
-	return notPorted("rendering")
+	local length = if radius == nil then self.radius else radius
+	local vec = self:intersect(target, length)
+	if vec == nil then
+		return nil
+	end
+	vec:sub(self.position):rotate(Vec3.Y, self:getRotation())
+	return self.sectors:minFloatf(function(t: any): number
+		return Tmp.v31:set(t.tile.v):setLength(length):dst2(vec)
+	end)
 end
 
 -- @return the sector that is hit by this ray, or null if nothing intersects it.
-function Planet.intersect(_self: Planet, _ray: any, _radius: number): any?
-	return notPorted("rendering")
+function Planet.intersect(self: Planet, ray: any, radius: number): any?
+	local found = Intersector3D.intersectRaySphere(ray, self.position, radius, intersectResult)
+	if not found then
+		return nil
+	end
+	return intersectResult
 end
 
 -- Planets cannot be viewed in the database dialog.
@@ -644,79 +712,232 @@ function Planet.isVisible(self: Planet): boolean
 	return self.visible
 end
 
-function Planet.draw(_self: Planet, _params: any, _projection: any, _transform: any)
-	notPorted("rendering")
+function Planet.draw(self: Planet, params: any, projection: any, transform: any)
+	self.mesh:render(params, projection, transform)
 end
 
-function Planet.drawAtmosphere(_self: Planet, _atmosphere: any, _cam: any)
-	notPorted("rendering")
+function Planet.drawAtmosphere(self: Planet, atmosphere: any, cam: any)
+	-- atmosphere does not contribute to depth buffer
+	Gl.depthMask(false)
+
+	Blending.additive:apply()
+
+	Shaders.atmosphere.camera = cam
+	Shaders.atmosphere.planet = self
+	Shaders.atmosphere:bind()
+	Shaders.atmosphere:apply()
+
+	atmosphere:render(Shaders.atmosphere, Gl.triangles)
+
+	Blending.normal:apply()
+
+	Gl.depthMask(true)
 end
 
-function Planet.drawClouds(_self: Planet, _params: any, _projection: any, _transform: any)
-	notPorted("rendering")
+function Planet.drawClouds(self: Planet, params: any, projection: any, transform: any)
+	if self.cloudMesh ~= nil then
+		self.cloudMesh:render(params, projection, transform)
+	end
 end
 
 -- Draws sector borders. Supply the batch with triangle vertices.
-function Planet.drawBorders(_self: Planet, _batch: any, _sector: any, _base: any, _alpha: number)
-	notPorted("rendering")
+function Planet.drawBorders(self: Planet, batch: any, sector: any, base: any, alpha: number)
+	local color =
+		Tmp.c1:set(base):aFloat(f32(f32(f32(base.a + f32(0.3)) + Mathf.absin(Time.globalTime, 5, f32(0.3))) * alpha))
+
+	local r1 = self.radius
+	local r2 = f32(f32(outlineRad() * self.radius) + f32(0.001))
+
+	local corners = sector.tile.corners
+	for i = 1, #corners do
+		local c, next = corners[i], corners[i % #corners + 1]
+
+		Tmp.v31:set(c.v):setLength(r2)
+		Tmp.v32:set(next.v):setLength(r2)
+		Tmp.v33:set(c.v):setLength(r1)
+
+		batch:tri2(Tmp.v31, Tmp.v32, Tmp.v33, color)
+
+		Tmp.v31:set(next.v):setLength(r2)
+		Tmp.v32:set(next.v):setLength(r1)
+		Tmp.v33:set(c.v):setLength(r1)
+
+		batch:tri2(Tmp.v31, Tmp.v32, Tmp.v33, color)
+	end
 end
 
 -- Draws sector plane. Supply the batch with triangle vertices.
-function Planet.fill(_self: Planet, _batch: any, _sector: any, _color: any, _offset: number)
-	notPorted("rendering")
+function Planet.fill(self: Planet, batch: any, sector: any, color: any, offset: number)
+	local rr = f32(f32(outlineRad() * self.radius) + offset)
+	local corners = sector.tile.corners
+	for i = 1, #corners do
+		local c, next = corners[i], corners[i % #corners + 1]
+		batch:tri(
+			Tmp.v31:set(c.v):setLength(rr),
+			Tmp.v32:set(next.v):setLength(rr),
+			Tmp.v33:set(sector.tile.v):setLength(rr),
+			color
+		)
+	end
 end
 
 -- Draws sector when selected. Supply the batch with triangle vertices.
-function Planet.drawSelection(_self: Planet, _batch: any, _sector: any, _color: any, _stroke: number, _length: number)
-	notPorted("rendering")
+function Planet.drawSelection(self: Planet, batch: any, sector: any, color: any, stroke: number, length: number)
+	local arad = f32(f32(outlineRad() + length) * self.radius)
+
+	local corners, v = sector.tile.corners, sector.tile.v
+	for i = 1, #corners do
+		local next = corners[i % #corners + 1]
+		local curr = corners[i]
+
+		next.v:scl(arad)
+		curr.v:scl(arad)
+		v:scl(arad)
+
+		Tmp.v31:set(curr.v):sub(v):setLength(f32(curr.v:dst(v) - stroke)):add(v)
+		Tmp.v32:set(next.v):sub(v):setLength(f32(next.v:dst(v) - stroke)):add(v)
+
+		batch:quad(curr.v, next.v, Tmp.v32, Tmp.v31, color)
+
+		v:scl(f32(1 / arad))
+		next.v:scl(f32(1 / arad))
+		curr.v:scl(f32(1 / arad))
+	end
 end
 
 -- Renders sector outlines.
-function Planet.renderSectors(_self: Planet, _batch: any, _cam: any, _params: any)
-	notPorted("rendering")
+function Planet.renderSectors(self: Planet, batch: any, cam: any, params: any)
+	-- apply transformed position
+	batch:proj():mul(self:getTransform(mat))
+
+	if params.renderer ~= nil then
+		params.renderer:renderSectors(self)
+	end
+
+	-- render sector grid
+	local scaledOutlineRad = f32(outlineRad() * self.radius)
+	local mesh = self.gridMesh
+	local shader = Shaders.planetGrid
+	local tile = self:intersect(cam:getMouseRay(), scaledOutlineRad)
+	shader.mouse:lerp(
+		if tile == nil then Vec3.Zero else tile:sub(self.position):rotate(Vec3.Y, self:getRotation()),
+		f32(0.2)
+	)
+
+	shader:bind()
+	shader:setUniformMatrix4("u_proj", cam.combined.val)
+	shader:setUniformMatrix4("u_trans", self:getTransform(mat).val)
+	shader:apply()
+	mesh:render(shader, Gl.lines)
+end
+
+-- The curve of an arc over the planet, in Tmp.bz3 and points.
+local function setCurve(self: Planet, a: any, b: any, length: number)
+	-- increase curve height when on opposite side of planet, so it doesn't tunnel through
+	local scaledOutlineRad = f32(outlineRad() * self.radius)
+	local dot = f32(1 - f32(f32(Tmp.v32:set(a):nor():dot(Tmp.v33:set(b):nor()) + 1) / 2))
+
+	local avg = Tmp.v31:set(b):add(a):scl(0.5)
+	avg:setLength(f32(f32(self.radius * f32(1 + length)) + f32(dot * f32(1.35))))
+
+	points:clear()
+	points:addAll({
+		Tmp.v33:set(b):setLength(scaledOutlineRad),
+		Tmp.v31,
+		Tmp.v34:set(a):setLength(scaledOutlineRad),
+	})
+	Tmp.bz3:set(points)
 end
 
 -- Draws an arc from one point to another on the planet.
 function Planet.drawArc(
-	_self: Planet,
-	_batch: any,
-	_a: any,
-	_b: any,
-	_from: any,
-	_to: any,
-	_length: number,
-	_timeScale: number,
-	_pointCount: number
+	self: Planet,
+	batch: any,
+	a: any,
+	b: any,
+	from: any,
+	to: any,
+	length: number,
+	timeScale: number,
+	pointCount: number
 )
-	notPorted("rendering")
+	setCurve(self, a, b, length)
+
+	for i = 0, pointCount do
+		local f = f32(i / pointCount)
+		Tmp.c1:set(from):lerp(to, math.fmod(f32(f + f32(Time.globalTime / timeScale)), 1))
+		batch:color(Tmp.c1)
+		batch:vertex(Tmp.bz3:valueAt(Tmp.v32, f))
+	end
+	batch:flush(Gl.lineStrip)
 end
 
 -- Draws an arc from one point to another on the planet. Has thickness.
 function Planet.drawArcLine(
-	_self: Planet,
-	_batch: any,
-	_a: any,
-	_b: any,
-	_from: any,
-	_to: any,
-	_length: number,
-	_timeScale: number,
-	_pointCount: number,
-	_stroke: number
+	self: Planet,
+	batch: any,
+	a: any,
+	b: any,
+	from: any,
+	to: any,
+	length: number,
+	timeScale: number,
+	pointCount: number,
+	stroke: number
 )
-	notPorted("rendering")
+	setCurve(self, a, b, length)
+
+	local normal = tmpNormal
+	local point1, point2, point3 = points:get(0), points:get(1), points:get(2)
+	normal
+		:set(point1)
+		:sub(point2)
+		:crs(f32(point2.x - point3.x), f32(point2.y - point3.y), f32(point2.z - point3.z))
+		:nor()
+
+	for i = 0, pointCount do
+		local f = f32(i / pointCount)
+		Tmp.c1:set(from):lerp(to, math.fmod(f32(f + f32(Time.globalTime / timeScale)), 1))
+		batch:color(Tmp.c1)
+		batch:vertex(Tmp.bz3:valueAt(Tmp.v32, f):add(normal, stroke))
+		batch:color(Tmp.c1)
+		batch:vertex(Tmp.bz3:valueAt(Tmp.v32, f):add(normal, -stroke))
+	end
+	Gl.disable(Gl.cullFaceCap)
+	batch:flush(Gl.triangleStrip)
+	Gl.enable(Gl.cullFaceCap)
 end
 
-function Planet.lookAt(_self: Planet, _sector: any, _out: any): any
-	return notPorted("rendering")
+function Planet.lookAt(self: Planet, sector: any, out: any): any
+	return out:set(sector.tile.v):rotate(Vec3.Y, -self:getRotation())
 end
 
-function Planet.project(_self: Planet, _sector: any, _cam: any, _out: any): any
-	return notPorted("rendering")
+function Planet.project(self: Planet, sector: any, cam: any, out: any): any
+	return cam:project(
+		out:set(sector.tile.v)
+			:setLength(f32(outlineRad() * self.radius))
+			:rotate(Vec3.Y, -self:getRotation())
+			:add(self.position)
+	)
 end
 
-function Planet.setPlane(_self: Planet, _sector: any, _projector: any)
-	notPorted("rendering")
+function Planet.setPlane(self: Planet, sector: any, projector: any)
+	local rotation = -self:getRotation()
+	local length = f32(0.01)
+	local v = sector.tile.v
+
+	projector:setPlane(
+		-- origin on sector position
+		Tmp.v33
+			:set(v)
+			:setLength(f32(f32(outlineRad() + length) * self.radius))
+			:rotate(Vec3.Y, rotation)
+			:add(self.position),
+		-- face up
+		sector.plane:project(Tmp.v32:set(v):add(Vec3.Y)):sub(v, self.radius):rotate(Vec3.Y, rotation):nor(),
+		-- right vector
+		Tmp.v31:set(Tmp.v32):rotate(Vec3.Y, -rotation):add(v):rotate(v, 90):sub(v):rotate(Vec3.Y, rotation):nor()
+	)
 end
 
 function Planet.instanceOf(x: any): boolean
