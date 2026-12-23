@@ -13,6 +13,7 @@
 -- - The field layout is layoutField, as layout() has its name.
 -- - setText(Prov) is setTextProv, and setEllipsis(boolean) setEllipsisBool.
 local Align = require("../../util/Align")
+local Class = require("../../../java/Class")
 local Color = require("../../graphics/Color")
 local Core = require("../../Core")
 local Draw = require("../../graphics/g2d/Draw")
@@ -63,6 +64,13 @@ function LabelStyle.new(a: any, fontColor: any): any
 	end
 	return self
 end
+Class.define(LabelStyle, {
+	name = "arc.scene.ui.Label$LabelStyle",
+	kind = "class",
+	super = "arc.scene.style.Style",
+	make = "0",
+	opaque = true,
+})
 table.freeze(LabelStyle)
 
 -- (self, text), in the scene's style, and (self, text, style): text may be nil, or a function, which gives the text at every
