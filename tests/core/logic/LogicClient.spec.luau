@@ -89,9 +89,7 @@ return keep({ Core, Vars }, {
 		-- Players come with the entities lane: this is what fetch reads of one.
 		local players = Vars.state.teams:get(Team.sharded).players
 		for _, unit in { flare, false, block } :: { any } do
-			players:add({
-				unit = if unit == false then nil else unit,
-			})
+			players:add({ unit = if unit == false then nil else unit })
 		end
 		for _, want in vectors.players do
 			local exec = run(`fetch player p @sharded {want[1]}\nfetch playerCount c @sharded 0`)

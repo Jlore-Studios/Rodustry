@@ -17,6 +17,8 @@ local Element = require("../../../src/core/arc/scene/Element")
 local EventType = require("../../../src/core/game/EventType")
 local Events = require("../../../src/core/arc/Events")
 local FadeInFragment = require("../../../src/core/ui/fragments/FadeInFragment")
+local Fonts = require("../../../src/core/ui/Fonts") :: any
+local Groups = require("../../../src/core/gen/Groups") :: any
 local JavaArray = require("../../../src/core/java/JavaArray")
 local KeyCode = require("../../../src/core/arc/input/KeyCode")
 local LoadingFragment = require("../../../src/core/ui/fragments/LoadingFragment")
@@ -29,9 +31,11 @@ local Table = require("../../../src/core/arc/scene/ui/layout/Table")
 local TextField = require("../../../src/core/arc/scene/ui/TextField")
 local Throwable = require("../../../src/core/java/Throwable")
 local Tooltip = require("../../../src/core/arc/scene/ui/Tooltip")
+local UI = require("../../../src/core/core/UI")
 local UiDslParser = require("../../../src/core/ui/builder/UiDslParser")
 local UiTreeBuilder = require("../../../src/core/ui/builder/UiTreeBuilder")
 local Vars = require("../../../src/core/Vars") :: any
+local WorldLabel = require("../../../src/core/entities/WorldLabel")
 
 type Ops = { [string]: (number) -> () }
 
@@ -436,6 +440,52 @@ tests["the loading screen is Java's"] = function()
 			end
 		end,
 	})
+end
+
+tests["the labels in the world are Java's"] = function()
+	local MAX = 3.4028234663852886e38
+	local LABELS: { { any } } = {
+		{ "abc", -1, 0.05, 1.5, 2, 3 },
+		{ "a", 5, 0.05, 3, -4, 0 },
+		{ "b", 5, 0.1, 7, 8, 255 },
+		{ "c", 6, MAX, 0, 1, 132 },
+		{ "ab", 6, 0.05, 0, 1, 127 },
+		{ nil, 5, 1, 0, 0, 0 } :: { any },
+		{ nil, 6, 1, 0, 0, 0 } :: { any },
+		{ "cab", -1, -1, 0, 1, 300 },
+		{ "", 0, 0, 0, 1, 8 },
+		{},
+		{},
+		{ "bc", 5, MAX, 7, 8, 16 },
+	}
+	stage(vectors.cases.labels, function()
+		local loadFonts = Fonts.loadFonts
+		Fonts.loadFonts = function() end
+		Vars.ui = UI.new()
+		Vars.netClient = {
+			addRemovedEntity = function(_: any, id: number)
+				tell("removed", id)
+			end,
+		}
+		Fonts.loadFonts = loadFonts
+		Groups.clear()
+	end, function(n)
+		if n == 9 then
+			Groups.all:update()
+		elseif n == 10 then
+			Events.fire(EventType.ResetEvent.new())
+		else
+			local text, id, duration, x, y, flags = table.unpack(LABELS[n + 1], 1, 6)
+			Vars.ui:showLabel(text, id, f32(duration), x, y, flags)
+		end
+		for _, w in Groups.all do
+			if Obj.instanceOf(w, WorldLabel) then
+				tell("[", w.id, bits(w.x), bits(w.y), w.text, w.flags, bits(w.duration), bits(w.fontSize), bits(w.z))
+				tell(w:isAdded(), w.expired ~= nil, "]")
+			end
+		end
+	end)
+	Groups.clear()
 end
 
 tests["the black that a game fades in from is Java's"] = function()

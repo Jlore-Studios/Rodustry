@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Weapon.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the ammo in addStats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: bullet() and shoot() are bulletUnit and shootUnit.
 
 -- A unit's weapon: what it shoots, how fast, and from where on the body. Its state on a unit is a WeaponMount.
 --
@@ -14,9 +14,6 @@
 --   - A bullet's rotation(float) and rotation() are setRotation and getRotation: they share their name with its field.
 --   - The fields bullet and shoot keep their names, which the content dump uses, so the protected methods
 --     bullet(Unit, ...) and shoot(Unit, ...) that share them are bulletUnit and shootUnit (CLAUDE.md, rule 3).
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Stats: addStats' last line, the ammo, errors until StatValues has it.
 local Angles = require("../arc/math/Angles")
 local Blending = require("../arc/graphics/Blending")
 local Bullets = require("../content/Bullets")

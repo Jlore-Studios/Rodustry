@@ -9,7 +9,7 @@
 --   overloads differ in that.
 -- - Upstream's fields are there once init makes them, so a host or a test can set hudfrag, loadfrag and the rest itself.
 -- - loadUnits is the part of init that formatAmount needs.
--- - Not yet ported: init, which waits for the fragments and dialogs, and showLabel with a text (WorldLabel). PerfCounter's
+-- - Not yet ported: init, which waits for the fragments and dialogs. PerfCounter's
 --   timing of update is left out with the rest of its (Logic's header).
 local Actions = require("../arc/scene/actions/Actions")
 local Align = require("../arc/util/Align")
@@ -56,6 +56,9 @@ local UI = {}
 UI.__index = UI
 
 export type UI = any
+
+-- Float.MAX_VALUE
+local FLOAT_MAX = 3.4028234663852886e38
 
 local function notPorted(what: string): never
 	return error(`UI: not yet ported ({what})`, 0)
@@ -136,7 +139,7 @@ function UI.loadSync(self: UI)
 	end
 
 	core.settings:setErrorHandler(function(e: any)
-		Log.err(e)
+		Log.errThrowable(e)
 		core.app:post(function()
 			self:showErrorMessage("Failed to access local storage.\nSettings will not be saved.")
 		end)
@@ -446,10 +449,10 @@ function UI.showLabel(
 	self: UI,
 	info: string?,
 	id: number,
-	_duration: number,
-	_worldx: number,
-	_worldy: number,
-	_flags: number
+	duration: number,
+	worldx: number,
+	worldy: number,
+	flags: number
 )
 	if info == nil then -- null info allows deletion of old labels provided they have ids
 		local label = self.labels:remove(id)
@@ -458,7 +461,25 @@ function UI.showLabel(
 		end
 		return
 	end
-	notPorted("showLabel, which needs WorldLabel")
+
+	-- It requires the Vars this module is still loading for.
+	local WorldLabel = (require :: any)("../entities/WorldLabel")
+	local label = if id == -1 then WorldLabel.create() else self.labels:getProv(id, WorldLabel.create)
+	label.id = -2147483648 --arbitrary value that won't be synced to, it's fine if IDs conflict
+	label.x = worldx
+	label.y = worldy
+	label.text = info
+	-- (byte)flags
+	label.flags = (flags + 128) % 256 - 128
+	-- prefer -1 to Float.MAX_VALUE so that the update() function isn't called every tick
+	label.duration = if duration == FLOAT_MAX then -1 else duration
+	if id ~= -1 and label.duration >= 0 and label.expired == nil then
+		-- only set once to prevent extra garbage for updated labels
+		label.expired = function()
+			self.labels:remove(id)
+		end
+	end
+	label:add()
 end
 
 -- A dialog with a text and an ok button, which showInfo and the like add to.

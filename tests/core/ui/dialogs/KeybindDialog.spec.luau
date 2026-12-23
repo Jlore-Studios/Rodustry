@@ -17,7 +17,7 @@ return {
 		for i, bind in all do
 			values[i] = bind.value
 		end
-		local texts = { "", "M", "ab b", "xx", "c" }
+		local texts = { "", "M", "ab b", "xx", "c", "." }
 		local ok, e = pcall(dialogs.play, "keys", function()
 			KeyBind.all:clear()
 			for _, name in { "moveX", "boost", "rotate", "menu", "chat", "select" } do

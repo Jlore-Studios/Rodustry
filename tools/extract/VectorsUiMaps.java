@@ -1,5 +1,5 @@
 // Rodustry: original file (GPL-3.0).
-// The ui lane's vectors for mindustry.ui.Minimap and mindustry.editor.WaveGraph. Written to
+// The ui lane's vectors for mindustry.ui.Minimap, mindustry.editor.WaveGraph and what UI.loadSync sets up. Written to
 // RODUSTRY_OUT/vectors/uimaps.json for tests/core/ui/Maps.spec.luau, in the format of VectorsUiScreens.java:
 //
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsUiStyles.java tools/extract/VectorsUiScreens.java \
@@ -7,7 +7,7 @@
 //
 // The steps are VectorsUiFragments.java's, and: "down", "drag" and "up" are the first finger's or the mouse's left button,
 // "right" and "unright" its right one, and "down2", "drag2" and "up2" a second finger's, each at what "mouse" says.
-// "move" moves the mouse there, and says it's over what it's over, which a scene does on a desktop alone. "wheel" turns the wheel where the scene listens for it. A graph's units keep their order, which upstream's hash table
+// "move" moves the mouse there, and says it's over what it's over, which a scene does on a desktop alone. "hold" says whether the left button is down, which a drag asks. "wheel" turns the wheel where the scene listens for it. A graph's units keep their order, which upstream's hash table
 // loses when one is hidden.
 package rodustry;
 
@@ -73,6 +73,11 @@ public class VectorsUiMaps{
         c.ops.put("down2", n -> tell(Core.scene.touchDown((int)mouseX, (int)mouseY, 1, KeyCode.mouseLeft)));
         c.ops.put("drag2", n -> tell(Core.scene.touchDragged((int)mouseX, (int)mouseY, 1)));
         c.ops.put("up2", n -> tell(Core.scene.touchUp((int)mouseX, (int)mouseY, 1, KeyCode.mouseLeft)));
+        c.ops.put("hold", n -> {
+            if(n > 0) Core.input.getKeyboard().keyDown(KeyCode.mouseLeft);
+            else Core.input.getKeyboard().keyUp(KeyCode.mouseLeft);
+            Core.input.getKeyboard().postUpdate();
+        });
         c.ops.put("right", n -> tell(Core.scene.touchDown((int)mouseX, (int)mouseY, 0, KeyCode.mouseRight)));
         c.ops.put("unright", n -> tell(Core.scene.touchUp((int)mouseX, (int)mouseY, 0, KeyCode.mouseRight)));
         c.ops.put("wheel", n -> tell(Core.scene.scrolled(0f, n)));
@@ -86,6 +91,7 @@ public class VectorsUiMaps{
             // the big one, and what isn't a click
             "down", 0, "up", 0, "down", 0, "mouse", 64078, "drag", 0, "up", 0, "down", 0, "mouse", 130150, "drag", 0, "mouse", 64078, "drag", 0, "up", 0, "down", 0, "mouse", 78078, "drag", 0, "up", 0,
             "mouse", 64078, "down", 0, "mouse", 700500, "drag", 0, "up", 0, "mouse", 64078, "down", 0, "up", 0,
+            "hold", 1, "mouse", 60070, "down", 0, "mouse", 64078, "drag", 0, "up", 0, "mouse", 60070, "down", 0, "mouse", 60084, "drag", 0, "mouse", 60070, "drag", 0, "up", 0, "mouse", 60070, "down", 0, "mouse", 60083, "drag", 0, "up", 0, "hold", 0,
             // where the right button looks
             "right", 0, "unright", 0, "mouse", 20030, "right", 0, "unright", 0, "mouse", 170160, "right", 0, "unright", 0, "do", 0, "right", 0, "unright", 0, "draw", 0, "do", 1, "do", 5, "mouse", 100090, "right", 0, "unright", 0, "down", 0, "mouse", 100190, "drag", 0, "up", 0,
             "act", 0.1, "draw", 0};
@@ -190,6 +196,76 @@ public class VectorsUiMaps{
         return c;
     }
 
+    /** What UI.loadSync sets up, and what it makes of dialogs, tooltips, clicks and settings that can't be saved. */
+    static Case load(boolean mobile){
+        Case c = scene(root -> {
+            Vars.mobile = mobile;
+            Fonts.def.getData().markupEnabled = Fonts.outline.getData().markupEnabled = false;
+            Fonts.def.setOwnsTexture(true);
+            Fonts.def.setUseIntegerPositions(false);
+            Fonts.outline.setUseIntegerPositions(false);
+            Core.assets = new arc.assets.AssetManager(){
+                @Override public synchronized <T> Seq<T> getAll(Class<T> type, Seq<T> out){
+                    tell("all", type.getSimpleName());
+                    out.add((T)Fonts.def);
+                    return out;
+                }
+            };
+            Core.graphics = new arc.mock.MockGraphics(){
+                @Override public int getWidth(){ return 700; }
+                @Override public int getHeight(){ return 500; }
+                @Override public int[] getSafeInsets(){ return new int[]{1, 2, 3, 4}; }
+                @Override public Cursor newCursor(String name, int scale){
+                    tell("cursor", name, scale);
+                    return null;
+                }
+            };
+        }, n -> {
+            var tips = arc.scene.ui.Tooltip.Tooltips.getInstance();
+            switch((int)n){
+                case 0 -> {
+                    float before = tips.offsetY;
+                    int processors = Core.input.getInputProcessors().size;
+                    Vars.ui.loadSync();
+                    tell(Fonts.def.getData().markupEnabled, Fonts.outline.getData().markupEnabled, Fonts.def.ownsTexture(), Fonts.def.usesIntegerPositions(), Fonts.outline.usesIntegerPositions());
+                    tell(bits(tips.offsetY - before), tips.animations, Core.input.getInputProcessors().size - processors, Core.input.getInputProcessors().peek() == Core.scene);
+                    tell(bits(Core.scene.getWidth(), Core.scene.getHeight(), Core.scene.marginLeft, Core.scene.marginRight, Core.scene.marginTop, Core.scene.marginBottom));
+                }
+                case 1 -> new arc.scene.ui.Dialog("abc").show();
+                case 2 -> Core.scene.getDialog().hide();
+                case 3 -> {
+                    arc.scene.ui.layout.Table shown = tips.create("ab").getContainer();
+                    shown.pack();
+                    tell(shown.getBackground() == Styles.black8, bits(shown.getWidth(), shown.getHeight()), ((arc.scene.ui.Label)shown.getChildren().first()).getText());
+                }
+                case 4 -> {
+                    try{
+                        Field handler = Settings.class.getDeclaredField("errorHandler");
+                        handler.setAccessible(true);
+                        ((arc.func.Cons<Throwable>)handler.get(Core.settings)).get(new RuntimeException("a"));
+                    }catch(ReflectiveOperationException e){
+                        throw new RuntimeException(e);
+                    }
+                }
+                case 5 -> {
+                    Sounds.uiButton = new arc.audio.Sound(){
+                        @Override public int play(){
+                            tell("click");
+                            return 0;
+                        }
+                    };
+                    arc.scene.event.ClickListener.clicked.run();
+                }
+            }
+            for(var e : Core.scene.root.getChildren()) tell(e instanceof arc.scene.ui.Dialog, bits(e.color.a, e.x, e.y, e.getWidth(), e.getHeight()));
+        }, "do", 0, "do", 1, "act", 0.05, "do", 9, "act", 0.04, "do", 9, "act", 0.02, "do", 9, "do", 2, "act", 0.05, "do", 9, "act", 0.06, "act", 0.01, "do", 9, "do", 3, "do", 4, "do", 9, "act", 0.1, "act", 0.1, "do", 9, "do", 5);
+        c.after = () -> {
+            arc.scene.event.ClickListener.clicked = () -> {};
+            Core.settings.setErrorHandler(null);
+        };
+        return c;
+    }
+
     @Test
     void vectors() throws Exception{
         record("uimaps", ObjectMap.of("waves.units.hide", "ab", "waves.units.show", "ba c", "wavemode.counts", "a", "wavemode.totals", "bb", "wavemode.health", "cab"), out -> {
@@ -199,6 +275,9 @@ public class VectorsUiMaps{
             cases.add("\"graph empty\": " + play(graph(0)));
             cases.add("\"graph\": " + play(graph(1)));
             cases.add("\"graph large\": " + play(graph(2)));
+            // they load the interface again, so they come last
+            cases.add("\"load\": " + play(load(false)));
+            cases.add("\"load mobile\": " + play(load(true)));
             out.add("\"cases\": " + cases);
         });
     }
