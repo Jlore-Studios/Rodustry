@@ -106,9 +106,25 @@ for n, case in vectors.wholes do
 				bits(rules.enemyCoreBuildRadius),
 				rules.hideSpawns,
 				rules.placeRangeCheck,
+				bits(rules.dragMultiplier),
+				rules.borderDarkness,
 			} :: { any },
 			case.rules,
 			"rules"
+		)
+		local background: any = rules.planetBackground
+		assert.equal(
+			if background == nil
+				then {}
+				else {
+					background.planet.name,
+					bits(background.zoom),
+					bits(background.camPos.x),
+					bits(background.camPos.y),
+					bits(background.camPos.z),
+				},
+			case.background,
+			"background"
 		)
 		for i, want in case.spawns do
 			local g = rules.spawns:get(i - 1)

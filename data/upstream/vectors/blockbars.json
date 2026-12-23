@@ -1,5 +1,5 @@
 {"scenarios": [
-{"name": "payload bars", "w": 50, "h": 40, "id": 33000000, "ops": [
+{"name": "payload bars", "w": 50, "h": 40, "id": 34000000, "ops": [
 {"op": "planet", "name": "erekir"},
 {"op": "place", "block": "constructor", "x": 8, "y": 8, "rot": 0, "team": 1},
 {"op": "place", "block": "small-deconstructor", "x": 18, "y": 8, "rot": 0, "team": 1},
@@ -34,7 +34,7 @@
 {"op": "bars", "x": 8, "y": 20, "out": ["health", "power", "liquid", ["progress", 1053609165, "loading 0", 782718719, 782718719, 1053609165]]},
 {"op": "bars", "x": 18, "y": 20, "out": ["health", "power", "liquid", ["progress", 1043785173, "loading 0", 782718719, 782718719, 1043785173]]}
 ], "rand": ["a42e83d38ffdd3d1", "be69ad6ac249c76f"]},
-{"name": "unit bars", "w": 60, "h": 60, "id": 34000000, "ops": [
+{"name": "unit bars", "w": 60, "h": 60, "id": 35000000, "ops": [
 {"op": "place", "block": "ground-factory", "x": 8, "y": 8, "rot": 0, "team": 1},
 {"op": "place", "block": "additive-reconstructor", "x": 18, "y": 8, "rot": 0, "team": 1},
 {"op": "place", "block": "tank-assembler", "x": 12, "y": 24, "rot": 0, "team": 1},
@@ -114,7 +114,7 @@
 {"op": "pointer", "x": 18, "y": 8, "team": 2, "out": "arrow"},
 {"op": "pointer", "x": 40, "y": 8, "team": 1, "out": "hand"}
 ], "rand": ["161253d90d1bdfec", "a8d00cb71248a572"]},
-{"name": "campaign bars", "w": 60, "h": 40, "id": 35000000, "ops": [
+{"name": "campaign bars", "w": 60, "h": 40, "id": 36000000, "ops": [
 {"op": "campaign", "sector": 15, "destination": 20, "item": "copper", "rate": 1119092736},
 {"op": "place", "block": "interplanetary-accelerator", "x": 12, "y": 12, "rot": 0, "team": 1},
 {"op": "place", "block": "battery-large", "x": 17, "y": 12, "rot": 0, "team": 1},
@@ -172,7 +172,7 @@
 {"op": "pointer", "x": 40, "y": 10, "team": 2, "out": "arrow"},
 {"op": "pointer", "x": 50, "y": 10, "team": 2, "out": "arrow"}
 ], "rand": ["be69ad6ac249c76f", "f380f68b81c27db0"]},
-{"name": "pads' cursors out of a campaign", "w": 50, "h": 30, "id": 36000000, "ops": [
+{"name": "pads' cursors out of a campaign", "w": 50, "h": 30, "id": 37000000, "ops": [
 {"op": "place", "block": "landing-pad", "x": 30, "y": 10, "rot": 0, "team": 1},
 {"op": "place", "block": "launch-pad", "x": 40, "y": 10, "rot": 0, "team": 1},
 {"op": "pointer", "x": 30, "y": 10, "team": 1, "out": "arrow"},
