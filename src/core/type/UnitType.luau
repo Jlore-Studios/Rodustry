@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/UnitType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: everything but drawing, icons, sounds and the UI's display.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: everything but icons, the item count's font, sounds and the UI's display.
 --
 -- A unit type: dagger, flare, scepter: what its units are made from, and what they ask of it (docs/ENTITY_COMPONENTS.md:
 -- a type holds data and doesn't implement components).
@@ -17,17 +17,16 @@
 --   - getRequirements(prevReturn, timeReturn) returns what upstream puts in the two arrays: the requirements, then
 --     the previous unit and the time.
 --   - targetable, killable and hittable share their names with fields, so they take is (CLAUDE.md, rule 3),
---     as does the drawBody and drawCell hooks' rename to drawUnitBody and drawUnitCell.
+--     as do the drawBody, drawCell, drawItems and drawSoftShadow methods: drawUnitBody, drawUnitCell, drawUnitItems and
+--     drawUnitSoftShadow, whose (Unit), (Unit, alpha) and (x, y, rotation, alpha) are told apart by the first argument.
 --   - Sounds (deathSound, wreckSound, loopSound, stepSound, tankMoveSound, moveSound, mineSound) aren't ported
 --     (LICENSES.md): the fields stay nil, which the content check skips. buildRange reads Vars, which doesn't have
 --     it yet: it stays nil, which the dump fills.
---   - update, updatePayload, killed and landed are empty, as upstream's are. drawBody is here, as written: it
---     errors with the rest of drawing, so dummy, the one unit that overrides it, is built as a UnitType
---     (ContentData's note); its own spinning drawBody comes with drawing.
+--   - update, updatePayload, killed and landed are empty, as upstream's are. dummy, the one unit that overrides
+--     drawBody, is built as a UnitType (ContentData's note), and content/UnitTypes gives it its own.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering and the atlas: load, getRegionsToOutline, createIcons and every draw method but
---     the mining beam, applyColor, applyOutlineColor and cellColor (regions stay nil).
+--   - createIcons, which packs the atlas's images, and the count drawItems writes for the local player (Fonts).
 --   - Stats: setStats' leg-splash value formats its text through the bundle inside its display, and its
 --     drillables filter runs only inside that display, so both error there, as a drill's do.
 --   - UI: display.
@@ -35,9 +34,11 @@ local Angles = require("../arc/math/Angles")
 local Color = require("../arc/graphics/Color")
 local ContentData = require("../content/ContentData")
 local ContentType = require("../ctype/ContentType")
+local Core = require("../arc/Core")
 local Draw = require("../arc/graphics/g2d/Draw")
-local EntityProcess = require("../entities/EntityProcess")
 local Drawf = require("../graphics/Drawf")
+local DrawPart = require("../entities/part/DrawPart")
+local EntityProcess = require("../entities/EntityProcess")
 local Env = require("../world/meta/Env")
 local Fill = require("../arc/graphics/g2d/Fill")
 local Fx = require("../content/Fx")
@@ -61,13 +62,19 @@ local Structs = require("../arc/util/Structs")
 local Team = require("../game/Team")
 local Time = require("../arc/util/Time")
 local Tmp = require("../arc/util/Tmp")
+local Trail = require("../graphics/Trail")
 local UI = require("../core/UI")
 local UnlockableContent = require("../ctype/UnlockableContent")
 local Vars = require("../Vars")
+local Vec2 = require("../arc/math/geom/Vec2")
 local World = require("../core/World")
 
 local f32 = Num.f32
 local is = EntityProcess.is
+-- Java's static legOffset, which draw and the legs share.
+local legOffset = Vec2.new()
+-- Vars.itemSize
+local itemSize = 5
 -- Vars.tilePayload
 local tilePayload = 8 * 8
 
@@ -77,6 +84,10 @@ local UnitType = setmetatable({}, UnlockableContent)
 UnitType.__index = UnitType
 
 export type UnitType = any
+
+-- How far a unit's shadow is from it, for each unit of elevation.
+UnitType.shadowTX = -12
+UnitType.shadowTY = -13
 
 local function notPorted(what: string): never
 	error(`UnitType: not yet ported ({what})`, 3)
@@ -1118,6 +1129,13 @@ function UnitType.init(self: UnitType)
 	-- Upstream's weapons and abilities are born instances: here each gets its class first (asClass). Everything else is
 	-- upstream's, line by line.
 	convertWeapons(self)
+	for i = 1, self.engines.size do
+		-- A dumped engine is a plain table, whose class is given here.
+		local engine = self.engines.items[i]
+		if getmetatable(engine) == nil then
+			self.engines.items[i] = UnitType.UnitEngine.copy(engine)
+		end
+	end
 	convertAbilities(self)
 
 	local example: any = self.constructor()
@@ -1382,12 +1400,83 @@ function UnitType.estimateDps(self: UnitType): number
 	return self.dpsEstimate
 end
 
-function UnitType.load(_self: UnitType)
-	notPorted("rendering")
+function UnitType.load(self: UnitType)
+	UnlockableContent.load(self)
+
+	local atlas = Core.atlas
+	local name = self.name
+	for i = 0, self.parts.size - 1 do
+		-- The content dump's parts come as plain tables, whose classes are given here.
+		local part = DrawPart.adopt(self.parts:get(i))
+		self.parts:set(i, part)
+		part:load(name)
+	end
+	for i = 0, self.weapons.size - 1 do
+		self.weapons:get(i):load()
+	end
+	self.region = atlas:find(name)
+	self.previewRegion = atlas:find(name .. "-preview", name)
+	self.legRegion = atlas:find(name .. "-leg")
+	self.jointRegion = atlas:find(name .. "-joint")
+	self.baseJointRegion = atlas:find(name .. "-joint-base")
+	self.footRegion = atlas:find(name .. "-foot")
+	self.treadRegion = atlas:find(name .. "-treads")
+	self.itemCircleRegion = atlas:find("ring-item")
+
+	if self.treadRegion:found() then
+		self.treadRegions = {}
+		for r = 0, #self.treadRects - 1 do
+			local frames = {}
+			for i = 0, self.treadFrames - 1 do
+				frames[i + 1] = atlas:find(`{name}-treads{r}-{i}`)
+			end
+			self.treadRegions[r + 1] = frames
+		end
+	end
+	self.legBaseRegion = atlas:find(name .. "-leg-base", name .. "-leg")
+	self.baseRegion = atlas:find(name .. "-base")
+	self.cellRegion = atlas:find(name .. "-cell", atlas:find("power-cell"))
+
+	self.mineLaserRegion = atlas:find("minelaser")
+	self.mineLaserEndRegion = atlas:find("minelaser-end")
+	-- when linear filtering is on, it's acceptable to use the relatively low-res 'particle' region
+	self.softShadowRegion = if self.squareShape
+		then atlas:find("square-shadow")
+		elseif self.hitSize <= 10 or Core.settings == nil or Core.settings:getBool("linear", true) then atlas:find(
+			"particle"
+		)
+		else atlas:find("circle-shadow")
+
+	self.outlineRegion = atlas:find(name .. "-outline")
+	self.shadowRegion = self.fullIcon
+
+	self.wreckRegions = {}
+	for i = 0, 2 do
+		self.wreckRegions[i + 1] = atlas:find(name .. "-wreck" .. i)
+	end
+
+	self.segmentRegions = {}
+	self.segmentOutlineRegions = {}
+	self.segmentCellRegions = {}
+	for i = 0, self.segments - 1 do
+		self.segmentRegions[i + 1] = atlas:find(name .. "-segment" .. i)
+		self.segmentOutlineRegions[i + 1] = atlas:find(name .. "-segment-outline" .. i)
+		self.segmentCellRegions[i + 1] = atlas:find(name .. "-segment-cell" .. i)
+	end
+
+	self.clipSize = Num.max(self.region.width * 2, self.clipSize)
 end
 
-function UnitType.getRegionsToOutline(_self: UnitType, _out: any)
-	notPorted("rendering")
+function UnitType.getRegionsToOutline(self: UnitType, out: any)
+	for i = 0, self.weapons.size - 1 do
+		local parts = self.weapons:get(i).parts
+		for k = 0, parts.size - 1 do
+			parts:get(k):getOutlines(out)
+		end
+	end
+	for i = 0, self.parts.size - 1 do
+		self.parts:get(i):getOutlines(out)
+	end
 end
 
 function UnitType.needsBodyOutline(self: UnitType): boolean
@@ -1591,8 +1680,164 @@ function UnitType.setEnginesMirror(self: UnitType, array: { any })
 	end
 end
 
-function UnitType.draw(_self: UnitType, _unit: any)
-	notPorted("rendering")
+function UnitType.draw(self: UnitType, unit: any)
+	local scl = Draw.xscl
+	if unit:inFogTo(Vars.player:team()) then
+		return
+	end
+
+	local isPayload = not unit:isAdded()
+
+	if self.buildSpeed > 0 and not isPayload then
+		unit:drawBuilding()
+	end
+
+	if unit:mining() and not isPayload then
+		self:drawMining(unit)
+	end
+
+	local mech = if is(unit, "MechComp") then unit else nil
+	local z
+	if isPayload then
+		z = Draw.z()
+	elseif unit.elevation > 0.5 or (self.flying and unit.dead) then
+		-- dead flying units are assumed to be falling, and to prevent weird clipping issue with the dark "fog", they
+		-- always draw above it
+		z = self.flyingLayer
+	elseif is(unit, "SegmentComp") then
+		local order = self.segmentLayerOrder
+		z = f32(self.groundLayer + f32(f32(unit.segmentIndex / 4000) * (if order then 1 else -1)))
+		z = f32(z + (if not order then f32(0.01) else 0))
+	else
+		z = f32(self.groundLayer + Mathf.clamp(f32(self.hitSize / 4000), 0, f32(0.01)))
+	end
+
+	if not isPayload and (unit:isFlying() or self.shadowElevation > 0) then
+		Draw.z(Num.min(Layer.darkness, f32(z - 1)))
+		self:drawShadow(unit)
+	end
+
+	Draw.z(f32(z - f32(0.02)))
+
+	if mech ~= nil then
+		self:drawMech(mech)
+
+		-- side
+		local side = f32(Mathf.sin(mech:walkExtend(true), f32(2 / Mathf.PI), 1) * self.mechSideSway)
+		legOffset:trns(mech.baseRotation, 0, Mathf.lerp(side, 0, unit.elevation))
+
+		-- front
+		local front = f32(Mathf.sin(mech:walkExtend(true), f32(1 / Mathf.PI), 1) * self.mechFrontSway)
+		legOffset:add(Tmp.v1:trns(f32(mech.baseRotation + 90), 0, Mathf.lerp(front, 0, unit.elevation)))
+
+		unit:trns(legOffset.x, legOffset.y)
+	end
+
+	if is(unit, "TankComp") then
+		self:drawTank(unit)
+	end
+
+	if is(unit, "LegsComp") and not isPayload then
+		self:drawLegs(unit)
+	end
+
+	Draw.z(Num.min(f32(z - f32(0.01)), Layer.bullet - 1))
+
+	if is(unit, "PayloadComp") then
+		self:drawPayload(unit)
+	end
+
+	if self.drawSoftShadow then
+		self:drawUnitSoftShadow(unit)
+	end
+
+	Draw.z(z)
+
+	if is(unit, "CrawlComp") then
+		if isPayload then
+			unit.segmentRot = unit.rotation
+		end
+		self:drawCrawl(unit)
+	end
+
+	if self.drawBody then
+		self:drawOutline(unit)
+	end
+	self:drawWeaponOutlines(unit)
+	if self.engineLayer > 0 then
+		Draw.z(self.engineLayer)
+	end
+	if self.trailLength > 0 and not self.naval and (unit:isFlying() or not self.useEngineElevation) then
+		self:drawTrail(unit)
+	end
+	if self.engines.size > 0 then
+		self:drawEngines(unit)
+	end
+	Draw.z(z)
+	if self.drawBody then
+		self:drawUnitBody(unit)
+	end
+	if self.drawCell and not is(unit, "CrawlComp") then
+		self:drawUnitCell(unit)
+	end
+	Draw.scl(scl) --TODO this is a hack for neoplasm turrets
+	self:drawWeapons(unit)
+	if self.drawItems then
+		self:drawUnitItems(unit)
+	end
+	if not isPayload then
+		self:drawLight(unit)
+	end
+
+	if unit.shieldAlpha > 0 and self.drawShields then
+		self:drawShield(unit)
+	end
+
+	--TODO how/where do I draw under?
+	if self.parts.size > 0 then
+		local params = DrawPart.params
+		for i = 0, self.parts.size - 1 do
+			local part = self.parts:get(i)
+
+			local mount = unit.mounts[part.weaponIndex + 1]
+			if mount ~= nil then
+				params:set(
+					mount.warmup,
+					mount.reload / mount.weapon.reload,
+					mount.smoothReload,
+					mount.heat,
+					mount.recoil,
+					mount.charge,
+					unit.x,
+					unit.y,
+					unit.rotation
+				)
+			else
+				params:set(0, 0, 0, 0, 0, 0, unit.x, unit.y, unit.rotation)
+			end
+
+			-- Scaled, which of the units only a missile is
+			if is(unit, "TimedKillComp") then
+				params.life = unit:fin()
+			end
+
+			self:applyColor(unit)
+			part:draw(params)
+		end
+	end
+
+	if not isPayload then
+		for _, a in unit.abilities do
+			Draw.reset()
+			a:draw(unit)
+		end
+	end
+
+	if mech ~= nil then
+		unit:trns(-legOffset.x, -legOffset.y)
+	end
+
+	Draw.reset()
 end
 
 -- Java's static Renderer.unitLaserOpacity, which the renderer reads from the settings: 1 until it has.
@@ -1637,52 +1882,174 @@ function UnitType.drawMiningBeam(self: UnitType, unit: any, px: number, py: numb
 	Draw.color()
 end
 
-function UnitType.drawPayload(_self: UnitType, _unit: any)
-	notPorted("rendering")
+function UnitType.drawPayload(_self: UnitType, unit: any)
+	if unit:hasPayload() then
+		local prev = Draw.z()
+		Draw.z(f32(prev - f32(0.02)))
+		local pay = unit.payloads:first()
+		pay:set(unit.x, unit.y, unit.rotation)
+		pay:draw()
+		Draw.z(prev)
+	end
 end
 
-function UnitType.drawShield(_self: UnitType, _unit: any)
-	notPorted("rendering")
+function UnitType.drawShield(_self: UnitType, unit: any)
+	local alpha = unit.shieldAlpha
+	local radius = f32(unit.hitSize * f32(1.3))
+	Fill.light(
+		unit.x,
+		unit.y,
+		Lines.circleVertices(radius),
+		radius,
+		Color.clear,
+		Tmp.c2
+			:set(unit.type:getShieldColor(unit))
+			:lerp(Color.white, Mathf.clamp(f32(unit.hitTime / 2)))
+			:aFloat(f32(f32(0.7) * alpha))
+	)
 end
 
-function UnitType.drawShadow(_self: UnitType, _unit: any)
-	notPorted("rendering")
+function UnitType.drawShadow(self: UnitType, unit: any)
+	local e = f32(
+		f32(Mathf.clamp(unit.elevation, self.shadowElevation, 1) * self.shadowElevationScl) * f32(1 - unit.drownTime)
+	)
+	local x, y = f32(unit.x + f32(UnitType.shadowTX * e)), f32(unit.y + f32(UnitType.shadowTY * e))
+	local floor = Vars.world:floorWorld(x, y)
+
+	local dest = if floor.canShadow then 1 else 0
+	-- yes, this updates state in draw()... which isn't a problem, because I don't want it to be obvious anyway
+	unit.shadowAlpha = if unit.shadowAlpha < 0 then dest else Mathf.approachDelta(unit.shadowAlpha, dest, f32(0.11))
+	Draw.color(Pal.shadow, f32(Pal.shadow.a * unit.shadowAlpha))
+
+	Draw.rect(self.shadowRegion, x, y, f32(unit.rotation - 90))
+	Draw.color()
 end
 
-function UnitType.drawSoftShadow(_self: UnitType, _unit: any, _alpha: number?)
-	notPorted("rendering")
+function UnitType.drawUnitSoftShadow(self: UnitType, a: any, b: number?, rotation: number?, alpha: number?)
+	if type(a) == "table" then
+		return self:drawUnitSoftShadow(a.x, a.y, a.rotation, if b == nil then 1 else b)
+	end
+	local region = self.region
+	Draw.color(0, 0, 0, f32(f32(0.4) * (alpha :: number)))
+	local rad = f32(1.6)
+	local size = f32(f32(math.max(region.width, region.height) * region:scl()) * self.softShadowScl)
+	Draw.rect(
+		self.softShadowRegion,
+		a,
+		b,
+		f32(f32(size * rad) * Draw.xscl),
+		f32(f32(size * rad) * Draw.yscl),
+		f32((rotation :: number) - 90)
+	)
+	return Draw.color()
 end
 
-function UnitType.drawItems(_self: UnitType, _unit: any)
-	notPorted("rendering")
+function UnitType.drawUnitItems(self: UnitType, unit: any)
+	self:applyColor(unit)
+
+	-- draw back items
+	if unit:item() ~= nil and unit.itemTime > f32(0.01) then
+		local sin = Mathf.absin(Time.time, 5, 1)
+		local size = f32(f32(itemSize + sin) * unit.itemTime)
+		local x = f32(unit.x + Angles.trnsx(f32(unit.rotation + 180), self.itemOffsetY))
+		local y = f32(unit.y + Angles.trnsy(f32(unit.rotation + 180), self.itemOffsetY))
+
+		Draw.mixcol(Pal.accent, f32(sin * f32(0.1)))
+		Draw.rect(unit:item().fullIcon, x, y, size, size, unit.rotation)
+		Draw.mixcol()
+
+		size = f32(f32(f32(f32(3 + sin) * unit.itemTime) + 0.5) * 2)
+		Draw.color(Pal.accent)
+		Draw.rect(self.itemCircleRegion, x, y, size, size)
+
+		if unit:isLocal() and not Vars.renderer.pixelate then
+			notPorted("Fonts.outline")
+		end
+
+		Draw.reset()
+	end
 end
 
-function UnitType.drawTrail(_self: UnitType, _unit: any)
-	notPorted("rendering")
+function UnitType.drawTrail(self: UnitType, unit: any)
+	if unit.trail == nil then
+		unit.trail = Trail.new(self.trailLength)
+	end
+	local pulse = Mathf.absin(Time.time, 2, f32(self.engineSize / 4))
+	local width = f32(self.engineSize + f32(pulse * (if self.useEngineElevation then unit.elevation else 1)))
+	unit.trail:draw(if self.trailColor == nil then unit.team.color else self.trailColor, f32(width * self.trailScl))
 end
 
-function UnitType.drawEngines(_self: UnitType, _unit: any)
-	notPorted("rendering")
+function UnitType.drawEngines(self: UnitType, unit: any)
+	if (if self.useEngineElevation then unit.elevation else 1) <= f32(0.0001) then
+		return
+	end
+
+	for i = 0, self.engines.size - 1 do
+		self.engines:get(i):draw(unit)
+	end
+
+	Draw.color()
 end
 
-function UnitType.drawWeapons(_self: UnitType, _unit: any)
-	notPorted("rendering")
+function UnitType.drawWeapons(self: UnitType, unit: any)
+	self:applyColor(unit)
+
+	for _, mount in unit.mounts do
+		mount.weapon:draw(unit, mount)
+	end
+
+	Draw.reset()
 end
 
-function UnitType.drawWeaponOutlines(_self: UnitType, _unit: any)
-	notPorted("rendering")
+function UnitType.drawWeaponOutlines(self: UnitType, unit: any)
+	self:applyColor(unit)
+	self:applyOutlineColor(unit)
+
+	for _, mount in unit.mounts do
+		if not mount.weapon.top then
+			-- apply layer offset, roll it back at the end
+			local z = Draw.z()
+			Draw.z(f32(z + mount.weapon.layerOffset))
+
+			mount.weapon:drawOutline(unit, mount)
+
+			Draw.z(z)
+		end
+	end
+
+	Draw.reset()
 end
 
-function UnitType.drawOutline(_self: UnitType, _unit: any)
-	notPorted("rendering")
+function UnitType.drawOutline(self: UnitType, unit: any)
+	Draw.reset()
+
+	if Core.atlas:isFound(self.outlineRegion) then
+		self:applyColor(unit)
+		self:applyOutlineColor(unit)
+		Draw.rect(self.outlineRegion, unit.x, unit.y, f32(unit.rotation - 90))
+		Draw.reset()
+	end
 end
 
-function UnitType.drawUnitBody(_self: UnitType, _unit: any)
-	notPorted("rendering")
+function UnitType.drawUnitBody(self: UnitType, unit: any)
+	self:applyColor(unit)
+
+	if is(unit, "UnderwaterMoveComp") then
+		Draw.alpha(1)
+		Draw.mixcol(Tmp.c1:set(unit:floorOn().mapColor):mul(f32(0.9)), 1)
+	end
+
+	Draw.rect(self.region, unit.x, unit.y, f32(unit.rotation - 90))
+
+	Draw.reset()
 end
 
-function UnitType.drawUnitCell(_self: UnitType, _unit: any)
-	notPorted("rendering")
+function UnitType.drawUnitCell(self: UnitType, unit: any)
+	self:applyColor(unit)
+
+	Draw.color(self:cellColor(unit))
+	Draw.rect(self.cellRegion, unit.x, unit.y, f32(unit.rotation - 90))
+	Draw.reset()
 end
 
 function UnitType.cellColor(_self: UnitType, unit: any): any
@@ -1692,24 +2059,202 @@ function UnitType.cellColor(_self: UnitType, unit: any): any
 		:lerp(unit.team.color, f32(f + Mathf.absin(Time.time, Num.max(f32(f * 5), 1), f32(1 - f))))
 end
 
-function UnitType.drawLight(_self: UnitType, _unit: any)
-	notPorted("rendering")
+function UnitType.drawLight(self: UnitType, unit: any)
+	if self.lightRadius > 0 and Vars.state.rules.unitLight then
+		Drawf.light(unit.x, unit.y, self.lightRadius, self.lightColor, self.lightOpacity)
+	end
 end
 
-function UnitType.drawTank(_self: UnitType, _unit: any)
-	notPorted("rendering")
+function UnitType.drawTank(self: UnitType, unit: any)
+	self:applyColor(unit)
+	local rotation = f32(unit.rotation - 90)
+	Draw.rect(self.treadRegion, unit.x, unit.y, rotation)
+
+	if self.treadRegion:found() then
+		local frame = Num.imod(Num.toInt(unit.treadTime), self.treadFrames)
+		for i, treadRect in self.treadRects do
+			local region = self.treadRegions[i][frame + 1]
+			local xOffset = -f32(treadRect.x + f32(treadRect.width / 2))
+			local yOffset = -f32(treadRect.y + f32(treadRect.height / 2))
+
+			for _, side in Mathf.signs do
+				Tmp.v1:set(f32(xOffset * side), yOffset):rotate(rotation)
+				Draw.rect(
+					region,
+					f32(unit.x + f32(Tmp.v1.x / 4)),
+					f32(unit.y + f32(Tmp.v1.y / 4)),
+					f32(treadRect.width / 4),
+					f32(f32(region.height * region.scale) / 4),
+					rotation
+				)
+			end
+		end
+	end
 end
 
-function UnitType.drawLegs(_self: UnitType, _unit: any)
-	notPorted("rendering")
+function UnitType.drawLegs(self: UnitType, unit: any)
+	self:applyColor(unit)
+	Tmp.c3:set(Draw.getMixColor())
+
+	local legs = unit.legs
+	local length = #legs
+	local footRegion, legRegion, legBaseRegion = self.footRegion, self.legRegion, self.legBaseRegion
+
+	local ssize = f32(f32(footRegion.width * footRegion:scl()) * 1.5)
+	local rotation = unit.baseRotation
+	local invDrown = f32(1 - unit.drownTime)
+
+	if footRegion:found() then
+		for _, leg in legs do
+			Drawf.shadow(leg.base.x, leg.base.y, ssize, invDrown)
+		end
+	end
+
+	-- legs are drawn front first
+	for j = length - 1, 0, -1 do
+		local i = if j % 2 == 0 then j // 2 else length - 1 - j // 2
+		local leg = legs[i + 1]
+		local flips = if i >= length / 2 then 1 else -1
+
+		local position = unit:legOffset(legOffset, i):add(unit)
+
+		Tmp.v1:set(leg.base):sub(leg.joint):inv():setLength(self.legExtension)
+
+		if footRegion:found() and leg.moving and self.shadowElevation > 0 then
+			local scl = f32(self.shadowElevation * invDrown)
+			local elev = f32(Mathf.slope(f32(1 - leg.stage)) * scl)
+			Draw.color(Pal.shadow)
+			Draw.rect(
+				footRegion,
+				f32(leg.base.x + f32(UnitType.shadowTX * elev)),
+				f32(leg.base.y + f32(UnitType.shadowTY * elev)),
+				position:angleTo(leg.base)
+			)
+			Draw.color()
+		end
+
+		Draw.mixcol(Tmp.c3, Tmp.c3.a)
+
+		if footRegion:found() then
+			Draw.rect(footRegion, leg.base.x, leg.base.y, position:angleTo(leg.base))
+		end
+
+		local jointX, jointY = f32(leg.joint.x + Tmp.v1.x), f32(leg.joint.y + Tmp.v1.y)
+		if self.legBaseUnder then
+			Lines.stroke(f32(f32(legBaseRegion.height * legRegion:scl()) * flips))
+			Lines.line(legBaseRegion, jointX, jointY, leg.base.x, leg.base.y, false)
+
+			Lines.stroke(f32(f32(legRegion.height * legRegion:scl()) * flips))
+			Lines.line(legRegion, position.x, position.y, leg.joint.x, leg.joint.y, false)
+		else
+			Lines.stroke(f32(f32(legRegion.height * legRegion:scl()) * flips))
+			Lines.line(legRegion, position.x, position.y, leg.joint.x, leg.joint.y, false)
+
+			Lines.stroke(f32(f32(legBaseRegion.height * legRegion:scl()) * flips))
+			Lines.line(legBaseRegion, jointX, jointY, leg.base.x, leg.base.y, false)
+		end
+
+		if self.jointRegion:found() then
+			Draw.rect(self.jointRegion, leg.joint.x, leg.joint.y)
+		end
+	end
+
+	-- base joints are drawn after everything else
+	if self.baseJointRegion:found() then
+		for j = length - 1, 0, -1 do
+			--TODO does the index / draw order really matter?
+			local i = if j % 2 == 0 then j // 2 else length - 1 - j // 2
+			local position = unit:legOffset(legOffset, i):add(unit)
+			Draw.rect(self.baseJointRegion, position.x, position.y, rotation)
+		end
+	end
+
+	if self.baseRegion:found() then
+		Draw.rect(self.baseRegion, unit.x, unit.y, f32(rotation - 90))
+	end
+
+	Draw.reset()
 end
 
-function UnitType.drawCrawl(_self: UnitType, _crawl: any)
-	notPorted("rendering")
+function UnitType.drawCrawl(self: UnitType, crawl: any)
+	local unit = crawl
+	self:applyColor(unit)
+
+	local segments, phase = self.segments, self.segmentPhase
+	local crawlTime = crawl.crawlTime
+	if is(crawl, "SegmentComp") and is(crawl.headSegment, "CrawlComp") then
+		crawlTime = f32(crawl.headSegment.crawlTime + f32(f32(crawl.segmentIndex * phase) * segments))
+	end
+
+	for p = 0, 1 do
+		local regions = if p == 0 then self.segmentOutlineRegions else self.segmentRegions
+
+		for i = 0, segments - 1 do
+			local trns = Mathf.sin(f32(crawlTime + f32(i * phase)), self.segmentScl, self.segmentMag)
+
+			-- at segment 0, rotation = segmentRot, but at the last segment it is rotation
+			local rot = Mathf.slerp(crawl.segmentRot, unit.rotation, f32(i / (segments - 1)))
+			local tx, ty = Angles.trnsx(rot, trns), Angles.trnsy(rot, trns)
+
+			--TODO merge outlines?
+			Draw.rect(regions[i + 1], f32(unit.x + tx), f32(unit.y + ty), f32(rot - 90))
+
+			-- Draws the cells
+			if self.drawCell and p ~= 0 and self.segmentCellRegions[i + 1]:found() then
+				Draw.color(self:cellColor(unit))
+				Draw.rect(self.segmentCellRegions[i + 1], f32(unit.x + tx), f32(unit.y + ty), f32(rot - 90))
+				Draw.reset()
+			end
+		end
+	end
 end
 
-function UnitType.drawMech(_self: UnitType, _mech: any)
-	notPorted("rendering")
+function UnitType.drawMech(self: UnitType, mech: any)
+	local unit = mech
+
+	Draw.reset()
+
+	local e = unit.elevation
+
+	local sin = Mathf.lerp(Mathf.sin(mech:walkExtend(true), f32(2 / Mathf.PI), 1), 0, e)
+	local extension = Mathf.lerp(mech:walkExtend(false), 0, e)
+	local boostTrns = f32(e * 2)
+
+	local floor = if unit:isFlying() then (require :: any)("../content/Blocks").air else unit:floorOn()
+
+	if floor.isLiquid then
+		Draw.color(Color.white, floor.mapColor, 0.5)
+	end
+
+	local legRegion = self.legRegion
+	for _, i in Mathf.signs do
+		Draw.mixcol(
+			Tmp.c1:set(self.mechLegColor):lerp(Color.white, Mathf.clamp(unit.hitTime)),
+			Num.max(Num.max(0, f32(f32(i * extension) / self.mechStride)), unit.hitTime)
+		)
+
+		local along, across = f32(f32(extension * i) - boostTrns), f32(-boostTrns * i)
+		Draw.rect(
+			legRegion,
+			f32(unit.x + Angles.trnsx(mech.baseRotation, along, across)),
+			f32(unit.y + Angles.trnsy(mech.baseRotation, along, across)),
+			f32(f32(legRegion.width * legRegion:scl()) * i),
+			f32(f32(legRegion.height * legRegion:scl()) * f32(1 - f32(Num.max(f32(-sin * i), 0) * 0.5))),
+			f32(f32(mech.baseRotation - 90) + f32(35 * i * e))
+		)
+	end
+
+	Draw.mixcol(Color.white, unit.hitTime)
+
+	if unit.lastDrownFloor ~= nil then
+		Draw.color(Color.white, Tmp.c1:set(unit.lastDrownFloor.mapColor):mul(f32(0.83)), f32(unit.drownTime * f32(0.9)))
+	else
+		Draw.color(Color.white)
+	end
+
+	Draw.rect(self.baseRegion, unit, f32(mech.baseRotation - 90))
+
+	Draw.mixcol()
 end
 
 function UnitType.applyOutlineColor(_self: UnitType, unit: any)
@@ -1786,8 +2331,33 @@ function UnitEngine.copy(self: UnitEngine): UnitEngine
 	)
 end
 
-function UnitEngine.draw(_self: UnitEngine, _unit: any)
-	notPorted("rendering")
+function UnitEngine.draw(self: UnitEngine, unit: any)
+	local type_ = unit.type
+	local scale = if type_.useEngineElevation then unit.elevation else 1
+
+	if scale <= f32(0.0001) then
+		return
+	end
+
+	local rot = f32(unit.rotation - 90)
+	local color: any = self.color
+	if color == nil then
+		color = if type_.engineColor == nil then unit.team.color else type_.engineColor
+	end
+
+	Tmp.v1:set(self.x, self.y):rotate(rot)
+	local ex, ey = Tmp.v1.x, Tmp.v1.y
+	local rad = f32(f32(self.radius + Mathf.absin(Time.time, 2, f32(self.radius / 4))) * scale)
+
+	Draw.color(color)
+	Fill.circle(f32(unit.x + ex), f32(unit.y + ey), rad)
+	Draw.color(type_.engineColorInner)
+	local angle = f32(rot + self.rotation)
+	Fill.circle(
+		f32(f32(unit.x + ex) - Angles.trnsx(angle, f32(rad / 4))),
+		f32(f32(unit.y + ey) - Angles.trnsy(angle, f32(rad / 4))),
+		f32(rad / 2)
+	)
 end
 
 return UnitType

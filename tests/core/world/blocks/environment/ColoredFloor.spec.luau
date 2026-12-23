@@ -5,6 +5,7 @@
 -- draws is held to Java's (tests/productiondraws.luau). UI paths error "not yet ported".
 
 local assert = require("../../../../assert")
+local keep = require("../../../../keep")
 local draws = require("../../../../productiondraws")
 local CharacterOverlay = require("../../../../../src/core/world/blocks/environment/CharacterOverlay")
 local Color = require("../../../../../src/core/arc/graphics/Color")
@@ -18,7 +19,7 @@ local function setup()
 	Vars.init()
 end
 
-return {
+return keep({}, {
 	["a colored floor saves its color, defaulting to white"] = function()
 		setup()
 		local floor = ColoredFloor.new("colored-floor")
@@ -102,4 +103,4 @@ return {
 		draws.of("test-tiles")
 		draws.of("test-tiled-wall")
 	end,
-}
+})

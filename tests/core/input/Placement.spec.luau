@@ -5,6 +5,7 @@
 
 local fs = require("@lune/fs")
 local assert = require("../../assert")
+local keep = require("../../keep")
 local json = require("../../../tools/json")
 local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
 local ChainedBuilding = require("../../../src/core/world/blocks/distribution/ChainedBuilding")
@@ -166,7 +167,7 @@ local function wantedPlans(rows: any): string
 	return table.concat(out, ",")
 end
 
-return {
+return keep({}, {
 	["lines, rectangles and areas match Java's for random corners"] = function()
 		withContent()
 		assert.equal(#vectors.lines, 60)
@@ -328,4 +329,4 @@ return {
 			assert.equal(planText(diagonal), before)
 		end)
 	end,
-}
+})

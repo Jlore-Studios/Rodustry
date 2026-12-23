@@ -6,6 +6,7 @@
 
 local fs = require("@lune/fs")
 local assert = require("../../assert")
+local keep = require("../../keep")
 local editing = require("../../editing")
 local json = require("../../../tools/json")
 local EditorTool = require("../../../src/core/editor/EditorTool")
@@ -207,4 +208,4 @@ for m, map in vectors.maps do
 	end
 end
 
-return tests
+return keep({}, tests)
