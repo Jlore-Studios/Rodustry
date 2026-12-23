@@ -40,6 +40,8 @@ local Fonts: any = require("../../../src/core/ui/Fonts")
 local Font: any = require("../../../src/core/arc/graphics/g2d/Font")
 local BuildPayload: any = require("../../../src/core/world/blocks/payloads/BuildPayload")
 local EntityProcess: any = require("../../../src/core/entities/EntityProcess")
+local StringMap: any = require("../../../src/core/arc/struct/StringMap")
+local Schematic: any = require("../../../src/core/game/Schematic")
 local Build = require("../../../src/core/world/Build")
 local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
 local Camera = require("../../../src/core/arc/graphics/Camera")
@@ -1409,6 +1411,41 @@ local function hashOf(list: any): number
 	return int32(hash)
 end
 
+-- How the places and sizes of all commands, added up, differ from Java's: x and y, then width and height. want holds them
+-- from 4.
+local function sumsDiffer(list: any, want: any): string?
+	local sums = { 0, 0, 0, 0 }
+	for i = 0, list.count - 1 do
+		if list:kind(i) == DrawList.SPRITE then
+			local x, y, _, _, w, h = list:sprite(i)
+			sums[1] += x
+			sums[2] += y
+			sums[3] += w
+			sums[4] += h
+		else
+			for n = 0, 3 do
+				local x, y = list:corner(i, n)
+				sums[1] += x
+				sums[2] += y
+			end
+		end
+	end
+	for i, sum in sums do
+		-- a command's float is off by less than a thousandth, and Java's sums are written as floats
+		if sum ~= sum and want[i + 3] == "NaN" then
+			-- Upstream draws some things nowhere: an arrow from a place to itself.
+			continue
+		end
+		if
+			want[i + 3] == "NaN"
+			or not (math.abs(sum - want[i + 3]) <= 0.01 + list.count * 0.001 + math.abs(sum) * 1e-6)
+		then
+			return `the places add up to {table.concat(sums, " ")}, Java's to {table.concat(want, " ", 4)}`
+		end
+	end
+	return nil
+end
+
 local function drawOne(rand: any, kind: number)
 	if one(rand, 2) then
 		-- after something that left its colors and stroke
@@ -1559,9 +1596,21 @@ local function drawCase(case: any, steps: number, list: any): string?
 		if why == nil and hashOf(list) ~= want[3] then
 			why = "a name or a color differs in what Java's file leaves out"
 		end
+		if why == nil then
+			why = sumsDiffer(list, want)
+		end
 		if why ~= nil then
 			return `step {i}, operation {op}, drawing {kind}: {why}`
 		end
+		local font = Fonts.outline
+		row(
+			RESULT,
+			8,
+			bits(font:usesIntegerPositions()),
+			bits(font:getData().scaleX),
+			bits(font:getData().scaleY),
+			bits(font:getColor():toFloatBits())
+		)
 		Time.delta = 1
 		Time.time = 1000
 		state()
@@ -1999,7 +2048,114 @@ return keep({ Core, Fonts, Icon, Vars }, {
 		end)
 	end,
 
-	["what a handler can't do yet errors, by name"] = function()
+	["saving a schematic asks what Java's does, in its order"] = function()
+		withGame(function()
+			local want = json.decode(fs.readFile("data/upstream/vectors/ai-input-draws.json")).saved
+			local asked: { string } = {}
+			local typed: any, confirmed: any = nil, nil
+			local function shown(s: any): string
+				return `{s.width} {s.tags:get("name", "-")} {s.tags:get("description", "-")}`
+			end
+			local function schematic(width: number, name: string?): any
+				local tags = StringMap.new()
+				if name ~= nil then
+					tags:put("name", name)
+				end
+				return Schematic.new(Seq.new(), tags, width, 1)
+			end
+			Vars.ui = {
+				showTextInput = function(_: any, title: string, text: string, length: number, def: string, fn: any)
+					table.insert(asked, `text {title} {text} {length} <{def}>`)
+					typed = fn
+				end,
+				showConfirm = function(_: any, title: string, text: string, fn: any)
+					table.insert(asked, `confirm {title} {text}`)
+					confirmed = fn
+				end,
+				showInfoFade = function(_: any, info: string)
+					table.insert(asked, `fade {info}`)
+				end,
+				schematics = {
+					showInfo = function(_: any, s: any)
+						table.insert(asked, `info {shown(s)}`)
+					end,
+				},
+			}
+			local list = Seq.new()
+			for i, name in { "one", "two", "two" } do
+				list:add(schematic(i, name))
+			end
+			Vars.schematics = {
+				all = function(): any
+					return list
+				end,
+				add = function(_: any, s: any)
+					table.insert(asked, `add {shown(s)}`)
+					list:add(s)
+				end,
+				overwrite = function(_: any, target: any, with: any)
+					table.insert(asked, `overwrite {shown(target)} with {shown(with)}`)
+				end,
+			}
+			Events.on(EventType.SchematicCreateEvent, function(e: any)
+				table.insert(asked, `event {shown(e.schematic)}`)
+			end)
+			local first = told()
+			-- nothing to save
+			first.lastSchematic = nil
+			first:showSchematicSave()
+			table.insert(asked, "then")
+			-- a new name, no name, a name that two have, and again
+			for i, name in { "new", "", "two", "new", "one" } do
+				first.lastSchematic = schematic(9 + i, nil)
+				confirmed = nil
+				first:showSchematicSave()
+				-- what is saved is what was there as the question came up
+				first.lastSchematic = schematic(99, "later")
+				typed(name)
+				table.insert(asked, "then")
+				if confirmed ~= nil and name ~= "one" then
+					confirmed()
+				end
+			end
+			assert.equal(table.concat(asked, "\n"), table.concat(want, "\n"))
+		end)
+	end,
+
+	["a client forgets that a unit was removed as it goes into a building"] = function()
+		withGame(function()
+			local heard: { any } = {}
+			local unit: any = { id = 77, team = Team.sharded, controller = {} }
+			function unit.remove(_: any)
+				table.insert(heard, "remove")
+			end
+			local build = {
+				team = Team.sharded,
+				acceptPayload = function(): boolean
+					table.insert(heard, "accept")
+					return false
+				end,
+			}
+			Vars.net = {
+				client = function(): boolean
+					return true
+				end,
+			}
+			assert.errors(function()
+				InputHandler.unitEnteredPayload(unit, build)
+			end, "InputHandler: not yet ported (Vars.netClient)")
+			table.clear(heard)
+			Vars.netClient = {
+				clearRemovedEntity = function(_: any, id_: number)
+					table.insert(heard, id_)
+				end,
+			}
+			InputHandler.unitEnteredPayload(unit, build)
+			assert.equal(table.concat(heard, " "), "remove 77 accept")
+		end)
+	end,
+
+	["a selection's own colors, and what a handler can't do yet, which errors by name"] = function()
 		withGame(function()
 			Core.batch = DrawList.new()
 			Core.atlas = drawAtlas()
@@ -2013,9 +2169,6 @@ return keep({ Core, Fonts, Icon, Vars }, {
 				local want = if i < 4 then Pal.accentBack else Pal.accent
 				assert.equal(int32(list:color(i)), bits(want:toFloatBits()))
 			end
-			assert.errors(function()
-				handler:showSchematicSave()
-			end, "InputHandler: not yet ported (showSchematicSave)")
 			assert.errors(function()
 				InputHandler.useSchematic(handler, nil)
 			end, "useSchematic is abstract")

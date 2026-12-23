@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/input/InputHandler.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but saving a schematic.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the three fragments it makes.
 
 -- A player's input: what they place, configure and command. The remote methods are what a player, a processor or the AI
 -- asks of the game; gen/Call runs them.
@@ -23,8 +23,8 @@
 --
 -- - Drawing works in doubles, as Draw's header says, but for what a rectangle's test decides.
 --
--- Not yet ported: showSchematicSave; and what a client does as a unit goes into a building. inv, config and planConfig are the ui's fragments, which aren't
--- ported: until one is set, using it errors.
+-- Not yet ported: the ui's fragments, inv, config and planConfig. Until one is set, using it errors. What a client does as a
+-- unit goes into a building needs Vars.netClient, and errors without it.
 local Administration = require("../net/Administration")
 local Call = require("../gen/Call")
 local Color = require("../arc/graphics/Color")
@@ -885,7 +885,11 @@ function InputHandler.unitEnteredPayload(unit: any?, build: any?)
 
 	--clear removed state of unit so it can be synced
 	if Vars.net:client() then
-		notPorted("netClient")
+		local netClient = (Vars :: any).netClient
+		if netClient == nil then
+			notPorted("Vars.netClient")
+		end
+		netClient:clearRemovedEntity(unit.id)
 	end
 
 	local unitPay = UnitPayload.new(unit)
@@ -3085,8 +3089,33 @@ for _, defaults in { InputProcessor, GestureDetector.GestureListener } do
 end
 InputHandler.touchDownGesture = GestureDetector.GestureListener.touchDown
 
-function InputHandler.showSchematicSave()
-	notPorted("showSchematicSave")
+function InputHandler.showSchematicSave(self: any)
+	if self.lastSchematic == nil then
+		return
+	end
+
+	local last = self.lastSchematic
+	local ui, schematics = Vars.ui, Vars.schematics
+
+	ui:showTextInput("@schematic.add", "@name", 1000, "", function(text: string)
+		local replacement = schematics:all():find(function(s: any): boolean
+			return s:name() == text
+		end)
+		if replacement ~= nil then
+			ui:showConfirm("@confirm", "@schematic.replace", function()
+				schematics:overwrite(replacement, last)
+				ui:showInfoFade("@schematic.saved")
+				ui.schematics:showInfo(replacement)
+			end)
+		else
+			last.tags:put("name", text)
+			last.tags:put("description", "")
+			schematics:add(last)
+			ui:showInfoFade("@schematic.saved")
+			ui.schematics:showInfo(last)
+			Events.fire(EventType.SchematicCreateEvent.new(last))
+		end
+	end)
 end
 
 -- In the interest of preserving compatibility, this implementation replaces Eachable with its own methods, and requires

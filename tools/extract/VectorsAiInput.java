@@ -170,6 +170,12 @@ public class VectorsAiInput{
         return (T)((sun.misc.Unsafe)unsafe.get(null)).allocateInstance(type);
     }
 
+    static void callOn(InputHandler on, String name) throws Exception{
+        Method m = InputHandler.class.getDeclaredMethod(name);
+        m.setAccessible(true);
+        m.invoke(on);
+    }
+
     /** Calls a method of InputHandler that only its package sees, by its name and how many arguments it takes. */
     static Object call(String name, Object... args){
         for(Method m : InputHandler.class.getDeclaredMethods()){
@@ -916,6 +922,8 @@ public class VectorsAiInput{
         final Seq<String> out = new Seq<>();
         /** Of what matches exactly, the names and the colors: a place matches within a tolerance. */
         int hash = 0x811c9dc5;
+        /** Of every command, its place and size, added up: x and y, then width and height. A quad has only corners. */
+        final double[] sums = new double[4];
 
         void note(String name, float... colors){
             for(char c : name.toCharArray()) hash = (hash ^ c) * 0x01000193;
@@ -934,6 +942,10 @@ public class VectorsAiInput{
                         .append(", ").append(f(v[c + 3])).append(", ").append(f(v[c + 4]));
                 }
                 out.add(s.append("]").toString());
+                for(int c = i; c < i + 24; c += 6){
+                    sums[0] += v[c];
+                    sums[1] += v[c + 1];
+                }
                 note(texture.toString(), v[i + 5], v[i + 2], v[i + 8], v[i + 14], v[i + 20]);
             }
         }
@@ -941,6 +953,10 @@ public class VectorsAiInput{
         @Override
         protected void draw(TextureRegion region, float x, float y, float ox, float oy, float w, float h, float rot){
             String name = region instanceof TextureAtlas.AtlasRegion a ? a.name : region.texture.toString();
+            sums[0] += x;
+            sums[1] += y;
+            sums[2] += w;
+            sums[3] += h;
             note(name, colorPacked, mixColorPacked);
             out.add("[\"r\", \"" + name + "\", " + f(x) + ", " + f(y) + ", " + f(ox) + ", " + f(oy) + ", " + f(w) + ", " + f(h)
                 + ", " + f(rot) + ", " + packed(colorPacked) + ", " + packed(mixColorPacked) + ", " + z + ", " + blend(blending)
@@ -1004,6 +1020,8 @@ public class VectorsAiInput{
             text = "{\"count\": " + out.size + ", \"every\": " + every + ", \"some\": " + some + "}";
         }
         text += ", " + recorder.hash;
+        for(int i = 0; i < 4; i++) text += ", " + f((float)recorder.sums[i]);
+        Arrays.fill(recorder.sums, 0);
         recorder.hash = 0x811c9dc5;
         out.clear();
         Draw.reset();
@@ -1343,6 +1361,74 @@ public class VectorsAiInput{
         return text;
     }
 
+    // Saving a schematic: what is asked of the interface and of the list, in order.
+    static final List<String> asked = new ArrayList<>();
+    static Cons<String> typed;
+    static Runnable confirmed;
+
+    static String named(Schematic s){
+        return s.width + " " + s.tags.get("name", "-") + " " + s.tags.get("description", "-");
+    }
+
+    static class UiProbe extends UI{
+        @Override public void showTextInput(String title, String text, int length, String def, Cons<String> then){
+            asked.add("text " + title + " " + text + " " + length + " <" + def + ">");
+            typed = then;
+        }
+        @Override public void showConfirm(String title, String text, Runnable then){
+            asked.add("confirm " + title + " " + text);
+            confirmed = then;
+        }
+        @Override public void showInfoFade(String info){ asked.add("fade " + info); }
+    }
+    static class ShownProbe extends mindustry.ui.dialogs.SchematicsDialog{
+        @Override public void showInfo(Schematic s){ asked.add("info " + named(s)); }
+    }
+    static class ListProbe extends Schematics{
+        Seq<Schematic> list;
+        @Override public Seq<Schematic> all(){ return list; }
+        @Override public void add(Schematic s){ asked.add("add " + named(s)); list.add(s); }
+        @Override public void overwrite(Schematic target, Schematic with){ asked.add("overwrite " + named(target) + " with " + named(with)); }
+    }
+
+    static Schematic schematic(int width, String name){
+        return new Schematic(new Seq<>(), name == null ? new StringMap() : StringMap.of("name", name), width, 1);
+    }
+
+    static String saved() throws Exception{
+        UI uiWas = Vars.ui;
+        Schematics was = Vars.schematics;
+        Vars.ui = allocate(UiProbe.class);
+        Vars.ui.schematics = allocate(ShownProbe.class);
+        ListProbe list = allocate(ListProbe.class);
+        list.list = new Seq<>();
+        Vars.schematics = list;
+        list.list.add(schematic(1, "one"), schematic(2, "two"), schematic(3, "two"));
+        Events.on(SchematicCreateEvent.class, e -> asked.add("event " + named(e.schematic)));
+        Told told = new Told();
+        // nothing to save
+        told.lastSchematic = null;
+        callOn(told, "showSchematicSave");
+        asked.add("then");
+        // a new name, no name, a name that two have, and again
+        int width = 10;
+        for(String name : new String[]{"new", "", "two", "new", "one"}){
+            told.lastSchematic = schematic(width++, null);
+            confirmed = null;
+            callOn(told, "showSchematicSave");
+            // what is saved is what was there as the question came up
+            told.lastSchematic = schematic(99, "later");
+            typed.get(name);
+            asked.add("then");
+            if(confirmed != null && !name.equals("one")) confirmed.run();
+        }
+        Vars.ui = uiWas;
+        Vars.schematics = was;
+        StringJoiner text = new StringJoiner("\", \"", "[\"", "\"]");
+        for(String s : asked) text.add(s);
+        return text.toString();
+    }
+
     static String draws() throws Exception{
         Core.batch = new Recorder();
         Core.atlas = new Atlas();
@@ -1414,6 +1500,8 @@ public class VectorsAiInput{
                 Groups.player.remove(player);
                 for(PlayerProbe other : others) Groups.player.remove(other);
                 drawn.add("[" + kind + ", " + take() + "]");
+                Font font = Fonts.outline;
+                log.row(RESULT, 8, font.usesIntegerPositions(), font.getData().scaleX, font.getData().scaleY, font.getColor().toFloatBits());
                 Time.delta = 1f;
                 Time.time = 1000f;
                 state();
@@ -1422,6 +1510,6 @@ public class VectorsAiInput{
             Time.clear();
             cases.add("{\"seed\": " + caseSeed + ", \"log\": " + log.json() + ", \"drawn\": " + drawn + "}");
         }
-        return "{\"steps\": " + STEPS + ", \"font\": \"" + FONT.replace("\"", "\\\"").replace("\n", "\\n") + "\", \"scene\": " + placed() + ", \"cases\": [\n" + String.join(",\n", cases) + "\n]}\n";
+        return "{\"steps\": " + STEPS + ", \"font\": \"" + FONT.replace("\"", "\\\"").replace("\n", "\\n") + "\", \"scene\": " + placed() + ", \"saved\": " + saved() + ", \"cases\": [\n" + String.join(",\n", cases) + "\n]}\n";
     }
 }
