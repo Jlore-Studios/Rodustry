@@ -469,7 +469,7 @@ public class VectorsSystemsDialogs{
         "open", 0, "show", 0, "act", 0.5, "press", 202, "release", 202, "width", 700, "act", 0.6, "act", 0.1, "open", 0, "show", 0, "act", 0.5, "image", 4, "press", 505, "drag", 911, "release", 911, "pixels", 0, "gone", 1, "act", 0.1, "act", 0.6, "act", 0.1, "gone", 0, "open", 0, "show", 0, "act", 0.5, "key", KeyCode.escape.ordinal(), "act", 0.6, "act", 0.1};
     static final Object[] LARGE = {"show", 0, "act", 0.5, "act", 0.1, "draw", 0,
         // a fill at a row's end, with its color at the start of the next rows, which it doesn't reach
-        "image", 2, "press", 2306, "release", 2306, "press", 2304, "release", 2304, "press", 5, "release", 5, "press", 4, "release", 4, "press", 3, "release", 3, "image", 3, "image", 7, "press", 2306, "release", 2306, "pixels", 0,
+        "image", 2, "press", 2306, "release", 2306, "press", 2308, "release", 2308, "press", 7, "release", 7, "press", 8, "release", 8, "press", 9, "release", 9, "image", 3, "image", 17, "press", 2306, "release", 2306, "pixels", 0, "image", 17, "image", 7,
         "press", 303, "drag", 2120, "release", 2120, "pixels", 0, "point", 1207, "draw", 0, "text", 1, "choose", 0, "text", 1, "choose", 1, "pixels", 0, "text", 1, "choose", 2, "pixels", 0, "text", 0, "act", 0.6, "act", 0.1};
     static final Object[] MOBILE = {"show", 0, "act", 0.5, "act", 0.1, "point", 505, "draw", 0, "press", 303, "release", 303, "pixels", 0, "text", 0, "act", 0.6, "act", 0.1, "height", 300, "open", 0, "show", 0, "act", 0.1, "draw", 0, "hide", 0, "act", 0.6, "act", 0.1, "width", 400, "height", 900, "open", 0, "show", 0, "act", 0.1, "hide", 0, "act", 0.6, "act", 0.1};
 

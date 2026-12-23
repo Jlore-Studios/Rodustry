@@ -72,8 +72,8 @@ Decisions, each also in its module's header:
 
 ## Needs
 
-- Nothing blocks this lane. `Vars.ui`'s `content`, `database` and `effects` are the ui lane's `UI` to make, now that the
-  dialogs are here: `ContentInfoDialog.new()`, `DatabaseDialog.new()`, `EffectsDialog.new()`.
+- Nothing blocks this lane. `UI.init` (the ui lane, `lane/ui-18-init`) makes `content`, `database` and `effects` as absent. The
+  dialogs are here now: `ContentInfoDialog.new()`, `DatabaseDialog.new()`, `EffectsDialog.new()`.
 
 ## Open problems
 
