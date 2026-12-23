@@ -104,11 +104,10 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
 - **ui**: `Label` and `Styles.load` and `Icon.load`, before a stat shows in a game; `Bar`, for the blocks' bars.
 - Tables other lanes' stats build, which can be ported now (`StatElements.spec`'s `WAITS`; its vectors have Java's trees):
   **defense**, `ForceProjector`; **payloads**, `UnitFactory`, `Reconstructor` and `UnitAssembler`; **production**,
-  `Separator`; **units**, `Weapon.addStats` and its kinds, `Ability.display` and `addStats`, and the ores a unit mines.
+  `Separator`; **units**, `Ability.display`'s panel (`Styles.grayPanel` is here now), and the ores a unit mines.
   A core's list of units needs `TextButton`.
 - Stat text any lane can port now, in its own files (`StatTexts.spec`'s `WAITS`): **world**, `Block.setStats`' "none"
-  line; **distribution**, `Junction`'s capacity and `MassDriver`'s reload; **defense**, `ShockMine`'s damage; **units**,
-  `UnitType`'s leg splash.
+  line; **distribution**, `Junction`'s capacity and `MassDriver`'s reload; **defense**, `ShockMine`'s damage.
 - **production**: `Pump.setStats` rounds `60 * pumpAmount * size * size` once, and Java rounds each step: an impulse pump
   shows 118.8 where Java shows 118.799.
 - **view**: fonts, for `Block.drawPlaceText`, which shows a thermal generator's efficiency. `powerdraws.luau` answers it

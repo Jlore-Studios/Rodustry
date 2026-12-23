@@ -301,9 +301,7 @@ local WAITS: { { string } } = {
 	{ "block", "UnitAssembler: not yet ported (UI)" },
 	-- production
 	{ "block", "Separator: not yet ported (UI)" },
-	-- units: what a weapon and an ability say, and the ores a unit mines.
-	{ "unit", "Weapon: not yet ported (UI)" },
-	{ "unit", "PointDefenseWeapon: not yet ported (Core.bundle)" },
+	-- units: the panel an ability's text is in, and the ores a unit mines.
 	{ "unit", "Ability: not yet ported" },
 	{ "unit", "UnitType: not yet ported (UI)" },
 }
