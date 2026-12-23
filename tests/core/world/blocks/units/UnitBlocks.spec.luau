@@ -524,6 +524,7 @@ return {
 		assert.equal(assembler.itemCapacity, 40)
 		assert.equal(assembler.liquidFilter[Liquids.water.id + 1], true, "the plan's liquid passes the filter")
 
+		assembler.hasLiquids, assembler.liquidCapacity = true, 10
 		assembler:setBars()
 		assert.equal(assembler.barMap:containsKey("liquid"), false, "per-liquid bars replace the one")
 		assert.equal(assembler.barMap:containsKey(`liquid-{Liquids.water.name}`), true)
@@ -533,6 +534,14 @@ return {
 		local dry = UnitAssembler.new("dryassemblerish")
 		dry:setBars()
 		assert.equal(dry.barMap:containsKey("progress"), true, "no liquids to name, the rest holds")
+
+		local unnamed = UnitAssembler.new("unnamedassemblerish")
+		unnamed.hasLiquids, unnamed.liquidCapacity = true, 10
+		local none = UnitAssembler.AssemblerUnitPlan.new(UnitTypes.vanquish, 3000, Seq.new())
+		none.liquidReq = {}
+		unnamed.plans:add(none)
+		unnamed:setBars()
+		assert.equal(unnamed.barMap:containsKey("liquid"), true, "a plan without liquids leaves the one")
 	end,
 
 	["UnitAssemblerModule has upstream's data and tier"] = function()
