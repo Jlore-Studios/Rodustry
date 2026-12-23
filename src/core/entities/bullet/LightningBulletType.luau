@@ -1,11 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/LightningBulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data, calculateRange and estimateDPS; no entities.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: init(bullet) is init with an argument.
 
 -- A lightning strike in a bullet's clothing.
---
--- Partial (port/status.json): init(bullet), which makes the lightning, errors "not yet ported (entities (M9))".
 local Fx = require("../../content/Fx")
+local Lightning = require("../Lightning")
+local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
 local StatusEffects = require("../../content/StatusEffects")
@@ -15,10 +15,6 @@ local LightningBulletType = setmetatable({}, BulletType)
 LightningBulletType.__index = LightningBulletType
 
 export type LightningBulletType = any
-
-local function notPorted(what: string): never
-	error(`LightningBulletType: not yet ported ({what})`, 3)
-end
 
 function LightningBulletType.construct(self: LightningBulletType)
 	BulletType.construct(self, nil, nil)
@@ -52,10 +48,18 @@ end
 
 -- init() is BulletType's; init(bullet) needs the entity and errors.
 function LightningBulletType.init(self: LightningBulletType, b: any?)
+	BulletType.init(self, b)
 	if b ~= nil then
-		return notPorted("entities (M9)")
+		Lightning.create(
+			b,
+			self.lightningColor,
+			self.damage,
+			b.x,
+			b.y,
+			b:rotation(),
+			self.lightningLength + Mathf.randomInt(self.lightningLengthRand)
+		)
 	end
-	BulletType.init(self)
 end
 
 function LightningBulletType.instanceOf(x: any): boolean
