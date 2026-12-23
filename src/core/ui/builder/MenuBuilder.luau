@@ -1,0 +1,111 @@
+--!strict
+-- Rodustry: derived from Mindustry core/src/mindustry/ui/builder/MenuBuilder.java at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: the builder; show, showAll and update error, as Call isn't ported.
+
+-- Builder for presenting a complex menu to the player.
+--
+-- Partial (port/status.json): show, showAll and update send the menu to players through Call (Menus' remote calls),
+-- and error "not yet ported" until it exists.
+--
+-- The translation: Java's setters share their fields' names, so the fields take a Field suffix (titleField), and the
+-- long token is tokenHi and tokenLo, set by token(hi, lo). MenuBuilder.of takes a NodeBuilder or DSL text.
+local UiDslParser = require("./UiDslParser")
+
+local MenuBuilder = {}
+MenuBuilder.__index = MenuBuilder
+
+export type MenuBuilder = typeof(setmetatable(
+	{} :: {
+		-- Title string; if null, no title is shown at all (the orange bar is removed too)
+		titleField: string?,
+		-- If false, the dialog will not immediately be hidden when a button with a click listener is clicked. keep in
+		-- mind that users will be able to spam buttons.
+		hideOnClickField: boolean,
+		-- If true (default), existing menus with this ID are hidden.
+		hideExistingField: boolean,
+		-- If true (default), the dialog fills the screen. If you're showing something small, make it false. For large
+		-- complex menus, this has to be true in order to work properly.
+		fillScreenField: boolean,
+		-- Unique value that is passed to the result after menu is closed.
+		tokenHi: number,
+		tokenLo: number,
+		-- ID for menu callback; you can reuse this as long as you have unique keys for button results.
+		idField: number,
+		-- contents of the dialog, must not be null
+		ui: any,
+	},
+	MenuBuilder
+))
+
+local function notPorted(what: string): never
+	error(`MenuBuilder: not yet ported ({what})`, 2)
+end
+
+function MenuBuilder.new(): MenuBuilder
+	return setmetatable({
+		titleField = nil :: string?,
+		hideOnClickField = true,
+		hideExistingField = true,
+		fillScreenField = true,
+		tokenHi = 0,
+		tokenLo = 0,
+		idField = 0,
+		ui = nil :: any,
+	}, MenuBuilder)
+end
+
+-- Returns a menu constructed from a builder, or from a DSL string (see UI DSL docs).
+function MenuBuilder.of(ui: any): MenuBuilder
+	local builder = MenuBuilder.new()
+	builder.ui = if type(ui) == "string" then UiDslParser.parse(ui) else ui
+	return builder
+end
+
+-- Submits this menu to the relevant player.
+function MenuBuilder.show(_self: MenuBuilder, _player: any)
+	notPorted("Call.menuBuilder")
+end
+
+-- Submits this menu to all players.
+function MenuBuilder.showAll(_self: MenuBuilder)
+	notPorted("Call.menuBuilder")
+end
+
+-- Rebuilds a specific Table with the specified elementId. This can be used for updating dialog content based on user
+-- interaction.
+function MenuBuilder.update(_self: MenuBuilder, _player: any, _elementId: string)
+	notPorted("Call.menuBuilderUpdate")
+end
+
+function MenuBuilder.hideExisting(self: MenuBuilder, hideExisting: boolean): MenuBuilder
+	self.hideExistingField = hideExisting
+	return self
+end
+
+function MenuBuilder.token(self: MenuBuilder, hi: number, lo: number): MenuBuilder
+	self.tokenHi = hi
+	self.tokenLo = lo
+	return self
+end
+
+function MenuBuilder.title(self: MenuBuilder, title: string?): MenuBuilder
+	self.titleField = title
+	return self
+end
+
+function MenuBuilder.hideOnClick(self: MenuBuilder, hideOnClick: boolean): MenuBuilder
+	self.hideOnClickField = hideOnClick
+	return self
+end
+
+function MenuBuilder.fillScreen(self: MenuBuilder, fillScreen: boolean): MenuBuilder
+	self.fillScreenField = fillScreen
+	return self
+end
+
+function MenuBuilder.id(self: MenuBuilder, id: number): MenuBuilder
+	self.idField = id
+	return self
+end
+
+return MenuBuilder

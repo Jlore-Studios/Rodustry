@@ -1,20 +1,119 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- zlib (src/core/java/Zlib.luau): it inflates what java.util.zip's Deflater wrote at levels 0, 1, 6 and 9
--- (data/upstream/vectors/zlib.json, from tools/extract/Vectors.java), and what it deflates inflates back, both by
--- itself and by Lune's own zlib, an independent implementation.
+-- (data/upstream/vectors/zlib.json, from tools/extract/Vectors.java) and writes the same bytes itself at levels 1 to 9,
+-- those samples and save-deflate.json's (tools/extract/VectorsSaves.java, which keeps a recipe for each input and the
+-- size and SHA-256 of what Java wrote). What it deflates inflates back, both by itself and by Lune's own zlib, an
+-- independent implementation.
 
 local fs = require("@lune/fs")
 local serde = require("@lune/serde")
 local assert = require("../../assert")
 local base64 = require("../../base64")
 local json = require("../../../tools/json")
+local Rand = require("../../../src/core/arc/math/Rand")
 local Zlib = require("../../../src/core/java/Zlib")
 
 local vectors = json.decode(fs.readFile("data/upstream/vectors/zlib.json"))
 
 local function same(a: buffer, b: buffer): boolean
 	return buffer.len(a) == buffer.len(b) and buffer.tostring(a) == buffer.tostring(b)
+end
+
+-- The inputs save-deflate.json's recipes make, as VectorsSaves.java's recipe makes them.
+local RECIPES: { [string]: (r: any, b: buffer, length: number, param: number) -> () } = {
+	noise = function(r, b, length)
+		for i = 0, length - 1 do
+			buffer.writeu8(b, i, r:nextInt(256))
+		end
+	end,
+	skew = function(r, b, length, param)
+		for i = 0, length - 1 do
+			local v = 0
+			while v < 255 and r:nextInt(param) ~= 0 do
+				v += 1
+			end
+			buffer.writeu8(b, i, v)
+		end
+	end,
+	words = function(r, b, length, param)
+		local words = {}
+		for w = 1, param do
+			local word = table.create(13, 0)
+			local size = 2 + r:nextInt(12)
+			for k = 1, size do
+				word[k] = 97 + r:nextInt(26)
+			end
+			words[w] = { word = word, size = size }
+		end
+		local i = 0
+		while i < length do
+			local word = words[r:nextInt(1 + r:nextInt(param)) + 1]
+			for k = 1, word.size do
+				if i < length then
+					buffer.writeu8(b, i, word.word[k])
+					i += 1
+				end
+			end
+			if i < length then
+				buffer.writeu8(b, i, 32)
+				i += 1
+			end
+		end
+	end,
+	far = function(r, b, length, param)
+		local i = 0
+		while i < length do
+			local n = 3 + r:nextInt(40)
+			local copy = i >= param and r:nextInt(3) ~= 0
+			for _ = 1, math.min(n, length - i) do
+				buffer.writeu8(b, i, if copy then buffer.readu8(b, i - param) else r:nextInt(256))
+				i += 1
+			end
+		end
+	end,
+	runs = function(r, b, length, param)
+		local i = 0
+		while i < length do
+			local n = 1 + r:nextInt(param)
+			local v = r:nextInt(12)
+			for _ = 1, math.min(n, length - i) do
+				buffer.writeu8(b, i, v)
+				i += 1
+			end
+		end
+	end,
+	fib = function(r, b, length, param)
+		for i = 0, length - 1 do
+			local v = 0
+			while v < param - 1 and r:nextInt(1000) >= 382 do
+				v += 1
+			end
+			buffer.writeu8(b, i, v * 7)
+		end
+	end,
+	mixed = function(r, b, length, param)
+		local i = 0
+		while i < length do
+			local n, what = 1000 + r:nextInt(30000), r:nextInt(3)
+			local v = r:nextInt(256)
+			for _ = 1, math.min(n, length - i) do
+				if what == 1 and r:nextInt(param) == 0 then
+					v = r:nextInt(256)
+				end
+				buffer.writeu8(
+					b,
+					i,
+					if what == 0 then r:nextInt(256) elseif what == 1 then v else r:nextInt(16) * r:nextInt(16)
+				)
+				i += 1
+			end
+		end
+	end,
+}
+
+local function sha256(b: buffer): string
+	return serde.hash("sha256", buffer.tostring(b))
 end
 
 return {
@@ -25,6 +124,44 @@ return {
 				local got = Zlib.inflate(base64(deflated))
 				assert.truthy(same(got, data), `{sample.name} at level {level}: {buffer.len(got)} bytes`)
 			end
+		end
+	end,
+
+	["it writes the bytes Java's Deflater does"] = function()
+		local count = 0
+		for _, sample in vectors.samples do
+			for _, level in { 1, 6, 9 } do
+				local got = Zlib.deflate(base64(sample.data), level)
+				local want = base64(sample.deflated[tostring(level)])
+				assert.truthy(same(got, want), `{sample.name} at level {level}: {buffer.len(got)} bytes`)
+				count += 1
+			end
+		end
+		assert.equal(count, 18)
+	end,
+
+	["it writes the bytes Java's Deflater does at every level, past one block and one window"] = function()
+		local cases = json.decode(fs.readFile("data/upstream/vectors/save-deflate.json"))
+		assert.truthy(#cases >= 25, `{#cases} cases`)
+		for _, case in cases do
+			local label = `{case.kind} {case.length} {case.param}`
+			local data = buffer.create(case.length)
+			RECIPES[case.kind](Rand.new(case.seed), data, case.length, case.param)
+			assert.equal(sha256(data), case.sha256, `{label}: the input`)
+			assert.equal(#case.levels, 9)
+			for level, want in case.levels do
+				local got = Zlib.deflate(data, level)
+				assert.equal(buffer.len(got), want[1], `{label} at level {level}: size`)
+				assert.equal(sha256(got), want[2], `{label} at level {level}`)
+			end
+		end
+	end,
+
+	["it takes levels 0 to 9"] = function()
+		for _, level in { -1, 10, 1.5 } do
+			assert.errors(function()
+				Zlib.deflate(buffer.create(1), level)
+			end, "level")
 		end
 	end,
 
@@ -50,12 +187,13 @@ return {
 		end
 	end,
 
-	["what doesn't compress is stored, never grown"] = function()
+	["what doesn't compress is stored, in the blocks Java stores it in"] = function()
 		for _, sample in vectors.samples do
 			if sample.name == "noise" then
 				local data = base64(sample.data)
 				local size = buffer.len(Zlib.deflate(data))
-				assert.truthy(size <= buffer.len(data) + 11, `noise: {size} of {buffer.len(data)} bytes`)
+				-- zlib ends a block every 16383 symbols, and a stored one costs 5 bytes; 6 more are the zlib wrapper.
+				assert.equal(size, buffer.len(data) + 6 + 5 * 4, `noise: {size} of {buffer.len(data)} bytes`)
 			end
 		end
 	end,

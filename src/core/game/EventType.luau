@@ -71,6 +71,16 @@ function ResetEvent.new(): ResetEvent
 end
 EventType.ResetEvent = ResetEvent
 
+-- Called when a game begins and the world tiles are loaded, just set `generating = false`. Entities are not yet loaded
+-- at this stage.
+local WorldLoadEvent = {}
+WorldLoadEvent.__index = WorldLoadEvent
+export type WorldLoadEvent = typeof(setmetatable({}, WorldLoadEvent))
+function WorldLoadEvent.new(): WorldLoadEvent
+	return table.freeze(setmetatable({}, WorldLoadEvent))
+end
+EventType.WorldLoadEvent = WorldLoadEvent
+
 local WaveEvent = {}
 WaveEvent.__index = WaveEvent
 export type WaveEvent = typeof(setmetatable({}, WaveEvent))

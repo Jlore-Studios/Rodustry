@@ -20,8 +20,6 @@
 -- LogicBlock.LogicLink, upstream's nested class, and Tmp.p1, the
 -- transformed point, is a Point2 this module keeps. GameState has no
 -- playtestingMap yet, so accessible reads it as the field it will be.
--- What Zlib deflates differs byte for byte from Java's Deflater, as
--- Strings' deflate does: valid zlib that inflates back.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: LogicBuild, upstream's inner class, comes with the
