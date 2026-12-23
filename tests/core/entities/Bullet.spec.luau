@@ -5,6 +5,9 @@
 -- After each step every bullet, unit and building is compared to the bit, and so is the random source.
 
 local assert = require("../../assert")
+local Angles = require("../../../src/core/arc/math/Angles")
+local Attribute = require("../../../src/core/world/meta/Attribute")
+local keep = require("../../keep")
 local bullets = require("../../bullets")
 local Bullet: any = require("../../../src/core/entities/Bullet")
 local BulletType = require("../../../src/core/entities/bullet/BulletType")
@@ -18,9 +21,11 @@ local Groups = require("../../../src/core/gen/Groups")
 local LAccess: any = require("../../../src/core/logic/LAccess")
 local Lightning = require("../../../src/core/entities/Lightning")
 local Mathf = require("../../../src/core/arc/math/Mathf")
+local MassDriver: any = require("../../../src/core/world/blocks/distribution/MassDriver")
 local MultiBulletType = require("../../../src/core/entities/bullet/MultiBulletType")
 local Num = require("../../../src/core/java/Num")
 local Pal = require("../../../src/core/graphics/Pal")
+local Position = require("../../../src/core/arc/math/geom/Position")
 local Pools = require("../../../src/core/arc/util/pooling/Pools")
 local Puddle: any = require("../../../src/core/entities/Puddle")
 local Puddles = require("../../../src/core/entities/Puddles")
@@ -92,8 +97,8 @@ local SET = {
 }
 
 -- The type a case describes: [kind, name, value] for each field it sets.
-local function makeType(rows: { any }): any
-	local type_: any = BulletType.new()
+local function makeType(rows: { any }, on: any?): any
+	local type_: any = if on == nil then BulletType.new() else on
 	for _, row in rows do
 		local kind, name, value = row[1], row[2], row[3]
 		if kind == "f" then
@@ -108,6 +113,8 @@ local function makeType(rows: { any }): any
 			type_[name] = Vars.content:liquid(value)
 		elseif kind == "bullet" then
 			type_[name] = makeType(value)
+		elseif kind == "effect" then
+			type_[name] = bullets.loggedEffect(value)
 		elseif kind == "spawn" then
 			type_[name]:add(makeType(value))
 		end
@@ -167,6 +174,8 @@ local function ready(c: number)
 		Pools.get(class, class.create):clear()
 	end
 	firstId = c * 100000
+	EntityGroup.checkNextId(2 ^ 31 - 2) -- past the last, so the next starts over
+	EntityGroup.nextId()
 	EntityGroup.checkNextId(firstId - 1)
 	Mathf.rand:setSeed(c - 1)
 end
@@ -316,7 +325,56 @@ local function act(row: any, b: any)
 	end
 end
 
-return {
+-- The class of a kind of bullet.
+local function class(name: string): any
+	return (require :: any)(`../../../src/core/entities/bullet/{name}`)
+end
+
+-- A bullet that comes at this one, or one that is gone.
+local function intercepted(plain: any, b: any, row: any): any
+	local ahead = float(row[2])
+	local x, y = f32(b.x + Angles.trnsx(b:rotation(), ahead)), f32(b.y + Angles.trnsy(b:rotation(), ahead))
+	local other = plain:create(nil, Team.malis, x, y, f32(b:rotation() + 180))
+	other.damage = float(row[3])
+	if row[4] == 1 then
+		other:remove()
+	end
+	return other
+end
+
+local Driver: any = table.clone(Position :: any)
+Driver.__index = Driver
+
+function Driver.getX(self: any): number
+	return self.x
+end
+
+function Driver.getY(self: any): number
+	return self.y
+end
+
+function Driver.handlePayload(_: any, b: any, _data: any)
+	bullets.log("payload", b.id - firstId, bits(b.x), bits(b.y))
+	b:remove()
+end
+
+-- What a mass driver's bolt carries, from where it is to a driver ahead.
+local function carried(b: any, row: any): any
+	local data = MassDriver.DriverBulletData.new()
+	-- Java's two drivers are entities, which take an id each
+	EntityGroup.nextId()
+	EntityGroup.nextId()
+	local ahead, angle = float(row[2]), f32(b:rotation() + float(row[3]))
+	data.from = setmetatable({ x = b.x, y = b.y, dead = false }, Driver)
+	local x, y = f32(b.x + Angles.trnsx(angle, ahead)), f32(b.y + Angles.trnsy(angle, ahead))
+	data.to = setmetatable({ x = x, y = y, dead = row[4] == 1 }, Driver)
+	for _, item in row[5] do
+		data.items[item[1] + 1] = item[2]
+	end
+	return data
+end
+
+return keep({}, {
 	["bullets fly, hit and burst as Java's do, step by step"] = bullets.headless(function()
 		listen()
 		bulletsShown = 6
@@ -425,6 +483,178 @@ return {
 				assert.equal(bits(result), op[9], `{where}: the length`)
 				assert.equal(bits(if b == nil then 0 else b.fdata), op[10], `{where}: fdata`)
 				compare(where, op, 12)
+			end
+		end
+	end),
+
+	["a strike on a shielded unit, and what a type says it does, are Java's"] = bullets.headless(function()
+		listen()
+		for c, case in bullets.vectors("strikes") do
+			local where = `case {c}`
+			bullets.emptyWorld(16, 16)
+			local with, dagger = case.with, Vars.content:unit("dagger")
+			local unit = bullets.addUnit(dagger, Team.crux, 64, 64, 0, 8, float(with[3]))
+			local owner = bullets.addUnit(dagger, Team.sharded, 20, 20, 0, 8, 1000)
+			unit.health, unit.shield, unit.armor = float(with[4]), float(with[5]), float(with[6])
+			owner.health = 100
+			local type_: any = BulletType.new()
+			if with[1] == 1 then
+				type_.fragBullet = BulletType.new(2, f32(7.3))
+			end
+			if with[2] == 1 then
+				type_.spawnBullets:add(BulletType.new(2, f32(5.1)))
+				type_.spawnBullets:add(BulletType.new(2, f32(3.7)))
+			end
+			makeType(case.type, type_)
+			assert.equal(
+				{ bits(type_:estimateDPS()), bits(type_:estimateDPS()), bits(type_.range) },
+				case.says,
+				`{where}: what it says`
+			)
+			local b = Bullet.create()
+			b.type, b.team, b.owner, b.damage = type_, Team.sharded, owner, float(with[7])
+			b:set(float(with[9]), float(with[10]))
+			b:initVel(float(with[8]), 2)
+			Mathf.rand:setSeed(c - 1)
+			bullets.takeLog()
+			type_:hitEntity(b, unit, unit.health)
+			assert.equal(
+				{
+					bits(b.damage),
+					bit(b:isAdded()),
+					bit(b.hit),
+					bits(unit.health),
+					bits(unit.shield),
+					bits(unit.vel.x),
+					bits(unit.vel.y),
+					bit(unit.dead),
+					bits(owner.health),
+					bullets.takeLog(),
+				} :: { any },
+				case.does,
+				where
+			)
+		end
+	end),
+
+	["each kind's constructor sets what Java's does"] = bullets.headless(function()
+		for _, kind in bullets.vectors("kinds")[1].constructed do
+			local made: any = class(kind[1]).new()
+			for _, row in kind[2] do
+				local what, name, value = row[1], row[2], row[3]
+				local where = `{kind[1]}.{name}`
+				local has = made[name]
+				if has == nil then
+					assert.equal(what, "null", where)
+				elseif what == "f" then
+					assert.equal(bits(has), value, where)
+				elseif what == "b" then
+					assert.equal(has, value == 1, where)
+				elseif what == "e" then
+					assert.equal(has.id, value, where)
+				elseif what == "status" or what == "liquid" then
+					assert.equal(has.name, value, where)
+				elseif what == "c" then
+					assert.equal(Num.int32(has:rgba()), value, where)
+				elseif what == "interp" then
+					assert.equal({ bits(has(f32(0.15))), bits(has(f32(0.4))), bits(has(f32(0.85))) }, value, where)
+				elseif what == "colors" then
+					local colors: { number } = {}
+					for i, color in has do
+						colors[i] = Num.int32(color:rgba())
+					end
+					assert.equal(colors, value, where)
+				else
+					assert.equal(has, value, where)
+				end
+			end
+		end
+	end),
+
+	["each kind estimates its damage and its range as Java's does"] = bullets.headless(function()
+		for i, row in bullets.vectors("kinds")[1].says do
+			local type_ = makeType(row[2], class(row[1]).new())
+			assert.equal({
+				bits(type_:estimateDPS()),
+				bits(type_:continuousDamage()),
+				bits(type_.range),
+				bits(type_.drawSize),
+				bits(type_.lightRadius),
+				bit(type_.pierce),
+				bit(type_.despawnHit),
+			}, { table.unpack(row, 3) }, `{i}: {row[1]}`)
+		end
+	end),
+
+	["each kind of bullet does what Java's does"] = bullets.headless(function()
+		listen()
+		bulletsShown = 6
+		for c, case in bullets.vectors("kinds") do
+			if c == 1 then -- the constructors
+				continue
+			end
+			furnish(case.start)
+			for _, unit in bullets.units do
+				unit.hitSize = f32(unit.hitSize * float(case.big))
+			end
+			Vars.state.envAttrs:set(Attribute.heat, float(case.heat))
+			for i, row in case.power do
+				local build = bullets.builds[i]
+				build.timeScale, build.health = float(row[2]), float(row[3])
+				if case.kind == "EmpBulletType" and row[1] >= 0 then
+					build.block = Vars.content:block(if row[1] == 1 then "battery" else "laser-drill")
+					build.power = {
+						graph = {
+							getLastPowerProduced = function(): number
+								return row[1]
+							end,
+						},
+					}
+				end
+			end
+			local kind = class(case.kind)
+			local type_ = kind.new(if case.kind == "LiquidBulletType" then Vars.content:liquid(case.liquid) else nil)
+			makeType(case.type, type_)
+			assert.equal({ bits(type_.range), bits(type_.drawSize) }, case.range, `case {c}: its range`)
+			local plain: any = BulletType.new(2, 9)
+			plain.lifetime = 60
+			plain:init()
+			ready(c + 1999)
+			for i, op in case.ops do
+				local where = `case {c} ({case.kind}), step {i}`
+				Time.delta = float(op[1])
+				local b: any = nil
+				for _, row in op[2] do
+					if row[1] == "fire" then
+						Fires.create(Vars.world:tile(row[2], row[3]))
+					elseif row[1] == "shoot" then
+						b = shoot(type_, row)
+						assert.equal(bit(b ~= nil), row[14], `{where}: whether one was made`)
+					elseif row[1] == "aim" then
+						b.aimX, b.aimY = float(row[2]), float(row[3])
+					elseif row[1] == "intercept" then
+						b.data = intercepted(plain, b, row)
+					elseif row[1] == "carry" then
+						b.data = carried(b, row)
+					end
+				end
+				for _, unit in bullets.units do
+					unit:set(f32(unit.x + f32(unit.vel.x * Time.delta)), f32(unit.y + f32(unit.vel.y * Time.delta)))
+					unit.rotation = f32(unit.rotation + 2)
+				end
+				Groups.updatePooling()
+				Groups.bullet:updatePhysics()
+				Groups.unit:updatePhysics()
+				bullets.updateTeams()
+				Groups.bullet:update()
+				Groups.bullet:collide()
+				Time.update()
+				compare(where, op, 3)
+				local sum = 0
+				for _, other in Groups.bullet do
+					sum = f32(sum + other.fdata)
+				end
+				assert.equal(bits(sum), op[8], `{where}: fdata`)
 			end
 		end
 	end),
@@ -548,6 +778,89 @@ return {
 		Vars.indexer = nil
 	end),
 
+	["the kinds show what Java's do"] = bullets.headless(function()
+		bullets.emptyWorld(16, 16)
+		Vars.indexer = bullets.plainIndexer
+		local function made(name: string, ...: any): (any, any)
+			local type_: any = class(name).new(...)
+			type_:init()
+			return type_, type_:create(nil, Team.sharded, 40, 48, 0)
+		end
+
+		-- a damaged building an EMP heals: a tenth of its health and 5 more
+		local emp, b = made("EmpBulletType")
+		emp.healPercent, emp.healAmount, emp.timeIncrease = 10, 5, 1
+		local ally = bullets.addBuild(Vars.content:block("battery"), Team.sharded, 6, 6, 100)
+		ally.health = 50
+		local shown = bullets.shown({ "healBlockFull", "heal", "chainEmp" }, function()
+			emp:hit(b, 40, 48)
+		end)
+		assert.equal(ally.health, 65)
+		assert.equal({ #shown, shown[1][1] }, { 3, "shake" } :: { any }) -- the hit's own
+		assert.equal(
+			{ shown[2][1], shown[2][2], shown[2][3], shown[2][4], shown[2][5] },
+			{ "healBlockFull", 48, 48, 1, emp.hitColor } :: { any }
+		)
+		assert.truthy(rawequal(shown[2][6], ally.block))
+		assert.truthy(shown[3][1] == "heal" and rawequal(shown[3][2], ally) and shown[3][3] == 7)
+		-- one that was absorbed does nothing more
+		ally.health, b.absorbed = 50, true
+		emp:hit(b, 40, 48)
+		assert.equal(ally.health, 50)
+		Vars.indexer = nil
+
+		-- a liquid boils off in the heat, at a time its id gives
+		Vars.state.envAttrs:set(Attribute.heat, 1)
+		local water = Vars.content:liquid("water")
+		local drop
+		drop, b = made("LiquidBulletType", water)
+		local boils = Mathf.randomSeed(b.id, 5)
+		b.time = f32(boils - f32(0.01))
+		shown = bullets.shown({ "vaporSmall" }, function()
+			drop:update(b)
+			assert.equal(b:isAdded(), true)
+			b.time = boils
+			drop:update(b)
+		end)
+		assert.equal(shown[1], { "vaporSmall", 40, 48, water.gasColor } :: { any })
+		assert.equal({ #shown, shown[2][1] }, { 2, "shake" } :: { any }) -- as it goes
+		assert.equal(b:isAdded(), false)
+
+		-- a bolt drops some of what it carries
+		local bolt
+		bolt, b = made("MassDriverBolt")
+		b.data = MassDriver.DriverBulletData.new()
+		b.data.items[3] = 1000
+		Mathf.rand:setSeed(8)
+		shown = bullets.shown({ "dropItem" }, function()
+			bolt:despawned(b)
+		end)
+		assert.equal({ #shown, shown[1][1] }, { 2, "shake" } :: { any })
+		assert.equal({ shown[2][1], shown[2][2], shown[2][3] }, { "dropItem", 40, 48 } :: { any })
+		assert.truthy(math.abs(shown[2][4]) <= 100)
+		assert.truthy(rawequal(shown[2][6], Vars.content:item(2)))
+
+		-- the beams that shake
+		for _, name in { "ContinuousBulletType", "PointLaserBulletType" } do
+			local beam
+			beam, b = made(name)
+			beam.shake = 2
+			b.aimX, b.aimY = 8, 8
+			shown = bullets.shown({}, function()
+				beam:update(b)
+			end)
+			assert.equal({ #shown, shown[1][2], shown[1][3] }, { 1, 2, 2 })
+			assert.truthy(rawequal(shown[1][4], b))
+			beam.shake = 0
+			assert.equal(
+				bullets.shown({}, function()
+					beam:update(b)
+				end),
+				{}
+			)
+		end
+	end),
+
 	["a unit's bullet does as much as its unit, and a building's as its team"] = bullets.headless(function()
 		bullets.emptyWorld(8, 8)
 		Vars.state.rules.unitDamageMultiplier, Vars.state.rules.blockDamageMultiplier = 2, 3
@@ -563,6 +876,13 @@ return {
 		local child = type_:create(type_:create(unit, unit, Team.malis, 8, 8, 0, 5, 1, 1, nil, nil, 3, 3), 9, 9, 45)
 		assert.truthy(rawequal(child.owner, unit) and rawequal(child.shooter, unit))
 		assert.equal({ child.team, child.damage, child.aimX }, { Team.malis, 30, -1 } :: { any })
+		-- a point aimed at with one coordinate of -1 is still a point: only -1, -1 is none
+		local function aimed(x: number, y: number): any
+			return type_:create(nil, Team.crux, 8, 8, 0, 5, 1, 1, nil, nil, x, y).aimTile
+		end
+		assert.truthy(rawequal(aimed(-1, 16), Vars.world:tile(0, 2)))
+		assert.truthy(rawequal(aimed(16, -1), Vars.world:tile(2, 0)))
+		assert.equal(aimed(-1, -1), nil)
 	end),
 
 	["a hit and a despawn sound, and the drawing waits"] = bullets.headless(function()
@@ -711,6 +1031,99 @@ return {
 		end
 	end),
 
+	["a speed or a life with one end of its range set is random"] = bullets.headless(function()
+		bullets.emptyWorld(8, 8)
+		for _, field in { "velocityScaleRandMin", "velocityScaleRandMax", "lifeScaleRandMin", "lifeScaleRandMax" } do
+			local type_: any = BulletType.new(4, 10)
+			type_.lifetime = 40
+			local low = string.find(field, "Min") ~= nil
+			type_[field] = if low then 0.5 else 1.5
+			type_:init()
+			local b = type_:create(nil, Team.crux, 8, 8, 0)
+			local got = if string.find(field, "velocity") then b.vel:len() / 4 else b.lifetime / 40
+			assert.truthy(if low then got > 0.5 and got < 1 else got > 1 and got < 1.5, `{field}: {got}`)
+		end
+	end),
+
+	["frags wait for the next update only if they and the bullet both say so"] = bullets.headless(function()
+		bullets.emptyWorld(16, 16)
+		local function frags(delay: boolean, fragDelays: boolean?): { number }
+			local type_: any = BulletType.new(2, 10)
+			type_.fragBullets, type_.delayFrags = 3, delay
+			if fragDelays ~= nil then
+				type_.fragBullet = BulletType.new(1, 1)
+				type_.fragBullet.delayFrags = fragDelays
+			end
+			type_:init()
+			local b = type_:create(nil, Team.sharded, 64, 64, 0)
+			type_:hit(b)
+			local now = Groups.bullet:size() - 1
+			Time.update()
+			local after = Groups.bullet:size() - 1
+			Groups.clear()
+			return { now, after }
+		end
+		assert.equal(frags(false, false), { 3, 3 })
+		assert.equal(frags(true, false), { 3, 3 })
+		assert.equal(frags(false, true), { 3, 3 })
+		assert.equal(frags(true, true), { 0, 3 })
+		assert.equal(frags(true, nil), { 0, 0 })
+	end),
+
+	["flak bursts by a unit's edge, once"] = bullets.headless(function()
+		bullets.emptyWorld(32, 16)
+		local flak: any = class("FlakBulletType").new(0, 1)
+		flak.explodeRange, flak.explodeDelay, flak.flakDelay, flak.flakInterval, flak.collidesGround = 20, 3, 0, 1, true
+		flak.lifetime = 100
+		flak:init()
+		Time.time = 10
+		-- a unit 10 wide is reached from 25 away, and not from 26
+		local unit = bullets.addUnit(Vars.content:unit("dagger"), Team.crux, 100, 64, 0, 10, 100)
+		Groups.unit:updatePhysics()
+		bullets.updateTeams()
+		local function after(distance: number): number
+			local b = flak:create(nil, Team.sharded, unit.x - distance, unit.y, 0)
+			b.time = 5
+			flak:update(b)
+			Time.clear()
+			return b.fdata
+		end
+		assert.equal({ after(24.5), after(26) }, { -1, 0 })
+
+		-- the bullet goes when its delay is up, unless it was used again since
+		for _, again in { false, true } do
+			local b = flak:create(nil, Team.sharded, unit.x - 10, unit.y, 0)
+			b.time = 5
+			flak:update(b)
+			if again then
+				b.fdata = 0
+			end
+			for _ = 1, 4 do
+				Time.update()
+			end
+			assert.equal(b.time, if again then 5 else b.lifetime)
+		end
+	end),
+
+	["an interceptor takes a bullet no stronger than it, and weakens a stronger one"] = bullets.headless(function()
+		bullets.emptyWorld(16, 16)
+		local interceptor: any = class("InterceptorBulletType").new(1, 10)
+		interceptor:init()
+		local plain: any = BulletType.new(1, 10)
+		plain:init()
+		local function meet(damage: number): { any }
+			local other = plain:create(nil, Team.crux, 70, 70, 180)
+			other.damage, other.deltaX, other.deltaY = damage, -4, -4
+			local b = interceptor:create(nil, Team.sharded, 64, 64, 0)
+			b.data, b.deltaX, b.deltaY = other, 4, 4
+			interceptor:update(b)
+			return { b:isAdded(), other:isAdded(), other.damage }
+		end
+		assert.equal(meet(9), { false, false, 9 } :: { any })
+		assert.equal(meet(10), { false, false, 10 } :: { any })
+		assert.equal(meet(15), { false, true, 5 } :: { any })
+	end),
+
 	["it is pooled"] = bullets.headless(function()
 		local first = Bullet.create()
 		first.frags, first.hit = 3, true
@@ -718,4 +1131,4 @@ return {
 		assert.equal({ first.frags, first.justSpawned }, { 0, true } :: { any })
 		assert.equal(first.hit, false)
 	end),
-}
+})

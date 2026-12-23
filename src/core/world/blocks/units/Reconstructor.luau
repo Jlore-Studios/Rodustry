@@ -14,10 +14,8 @@
 -- (Block.convertConsumers), as PayloadLoader's init does; upstream's are
 -- born instances.
 --
--- Not yet ported, each path erroring so (port/status.json):
---   - The unit it makes is UnitType.create's (units' lane).
---   - Rendering: draw while it upgrades (Drawf.construct, view's lane). UI: the bars' and the output value's
---     contents, getCursor, buildConfiguration.
+-- Not yet ported, each path erroring so (port/status.json), all ui's: the bars' and the output value's contents,
+-- getCursor, buildConfiguration.
 local BlockStatus = require("../../meta/BlockStatus")
 local ConsumeItems = require("../../consumers/ConsumeItems")
 local Draw = require("../../../arc/graphics/g2d/Draw")
@@ -40,9 +38,6 @@ local UnitBlock = require("./UnitBlock")
 local UnitCommand = require("../../../ai/UnitCommand")
 local UnitPayload = require("../payloads/UnitPayload")
 local Vars = require("../../../Vars")
-
--- Its forms that draw a block or a unit under construction take more arguments than the one the view lane has so far.
-local drawConstruct: any = Drawf.construct
 
 local f32 = Num.f32
 
@@ -266,7 +261,7 @@ end
 
 function ReconstructorBuild.overwrote(self: ReconstructorBuild, builds: any)
 	if builds:first().block == self.block then
-		self.items:addModule(builds:first().items)
+		self.items:add(builds:first().items)
 	end
 end
 
@@ -295,7 +290,7 @@ function ReconstructorBuild.draw(self: ReconstructorBuild)
 			Draw.alpha(f32(1 - done))
 			Draw.rect(payload.unit.type.fullIcon, self.x, self.y, payload:rotation() - 90)
 			Draw.reset()
-			drawConstruct(
+			Drawf.construct(
 				self,
 				self:upgrade(payload.unit.type),
 				payload:rotation() - 90,

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/Rules.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: every field and method but copy and the Json reading and writing.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: two fields start from content through Rules.holders; see below.
 
 -- Defines current rules on how the game should function. Does not store game state, just configuration.
 --
@@ -13,13 +13,12 @@
 --     table in Rules.holders in its load() instead, and Vars.init(), which starts a game over, takes them out. Before the
 --     content is made both fields are nil, as Java's statics are.
 --   - PlanetParams and Sector fields are typed any until their modules are ported. All are nil here.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - copy (JsonIO), and TeamRules' write and read (Json's fields).
 local Attributes = require("../world/blocks/Attributes")
 local Color = require("../arc/graphics/Color")
 local Env = require("../world/meta/Env")
+local Integer = require("../java/Integer")
 local ItemStack = require("../type/ItemStack")
+local Json = require("../arc/util/serialization/Json")
 local MapObjectives = require("./MapObjectives")
 local Num = require("../java/Num")
 local ObjectIntMap = require("../arc/struct/ObjectIntMap")
@@ -48,13 +47,10 @@ local TeamRule = {}
 TeamRule.__index = TeamRule
 local TeamRules = {}
 TeamRules.__index = TeamRules
+TeamRules[Json.JsonSerializable :: any] = true
 
 Rules.TeamRule = TeamRule
 Rules.TeamRules = TeamRules
-
-local function notPorted(what: string): never
-	error(`Rules: not yet ported ({what})`, 3)
-end
 
 -- Vars.defaultEnv.
 local defaultEnv = bit32.bor(Env.terrestrial, Env.spores, Env.groundOil, Env.groundWater, Env.oxygen)
@@ -496,8 +492,8 @@ function Rules.new(): Rules
 end
 
 -- Copies this ruleset exactly. Not efficient at all, do not use often.
-function Rules.copy(_self: Rules): Rules
-	return notPorted("JsonIO")
+function Rules.copy(self: Rules): Rules
+	return (require :: any)("../io/JsonIO").copy(self)
 end
 
 -- When a map is played, it uses rules from the rules dialog, which cannot contain patched content, since it doesn't
@@ -664,12 +660,25 @@ function TeamRules.get(self: TeamRules, team: Team.Team): TeamRule
 	return made
 end
 
-function TeamRules.write(_self: TeamRules, _json: any)
-	notPorted("Json's fields")
+function TeamRules.write(self: TeamRules, json: any)
+	for _, team in Team.all do
+		if self.values[team.id + 1] ~= nil then
+			json:writeValueNamed(tostring(team.id), self.values[team.id + 1], TeamRule)
+		end
+	end
 end
 
-function TeamRules.read(_self: TeamRules, _json: any, _jsonData: any)
-	notPorted("Json's fields")
+function TeamRules.read(self: TeamRules, json: any, jsonData: any)
+	local value = jsonData:child()
+	while value ~= nil do
+		local id = Integer.parseInt(value:name())
+		local rule = json:readValue(TeamRule, value)
+		if id < 0 or id >= #Team.all then
+			error(`ArrayIndexOutOfBoundsException: Index {id} out of bounds for length {#Team.all}`, 0)
+		end
+		self.values[id + 1] = rule
+		value = value:next()
+	end
 end
 
 return table.freeze(Rules)

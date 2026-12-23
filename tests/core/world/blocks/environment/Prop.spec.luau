@@ -4,6 +4,7 @@
 -- timing, StaticProp's cached drawing, and WobbleProp's sway. Drawing errors "not yet ported".
 
 local assert = require("../../../../assert")
+local keep = require("../../../../keep")
 local draws = require("../../../../productiondraws")
 local Num = require("../../../../../src/core/java/Num")
 local Prop = require("../../../../../src/core/world/blocks/environment/Prop")
@@ -18,7 +19,7 @@ local function setup()
 	Vars.init()
 end
 
-return {
+return keep({}, {
 	["a prop breaks as units pass, with its sound"] = function()
 		setup()
 		local rock = Prop.new("rock")
@@ -62,4 +63,4 @@ return {
 		assert.equal(sounds.name(prop.breakSound), "plantBreak")
 		draws.of("test-wobble")
 	end,
-}
+})

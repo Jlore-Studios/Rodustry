@@ -1,16 +1,15 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/weapons/PointDefenseWeapon.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but findTarget, addStats and drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: translated to Luau.
 
 -- Zaps enemy bullets out of the air with a beam. Requires a bullet with positive maxRange and damage, and
 -- rotation.
 --
 -- shoot(Unit, ...) is shootUnit, as in Weapon.
---
--- Partial (port/status.json), each missing path erroring "not yet ported": addStats (its first line formats
--- bundle text into the UI table, before Weapon's rows) and findTarget (the bullet group: Groups, the entities lane).
 local Color = require("../../arc/graphics/Color")
+local Core = require("../../arc/Core")
 local Fx = require("../../content/Fx")
+local Groups = require("../../gen/Groups")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Rules = require("../../game/Rules")
@@ -24,10 +23,6 @@ local PointDefenseWeapon = setmetatable({}, Weapon)
 PointDefenseWeapon.__index = PointDefenseWeapon
 
 export type PointDefenseWeapon = any
-
-local function notPorted(what: string): never
-	error(`PointDefenseWeapon: not yet ported ({what})`, 3)
-end
 
 -- `x instanceof Bullet`: an entity class lists its components (docs/ENTITY_COMPONENTS.md).
 local function isBullet(x: any): boolean
@@ -55,21 +50,27 @@ function PointDefenseWeapon.new(name: string?): PointDefenseWeapon
 	return self
 end
 
-function PointDefenseWeapon.addStats(_self: PointDefenseWeapon, _u: any, _t: any)
-	-- The table's first line is the bundle's point-defense text; Weapon's rows follow it.
-	notPorted("Core.bundle")
+function PointDefenseWeapon.addStats(self: PointDefenseWeapon, u: any, t: any)
+	t:add(Core.bundle:format("weapon.pointdefense", {}))
+	Weapon.addStats(self, u, t)
 end
 
 function PointDefenseWeapon.findTarget(
 	_self: PointDefenseWeapon,
-	_unit: any,
-	_x: number,
-	_y: number,
-	_range: number,
+	unit: any,
+	x: number,
+	y: number,
+	range: number,
 	_air: boolean,
 	_ground: boolean
 ): any
-	return notPorted("Groups")
+	local size = f32(range * 2)
+	local bullets = Groups.bullet:intersect(f32(x - range), f32(y - range), size, size)
+	return bullets:minFloatf(function(b: any): boolean
+		return b.team ~= unit.team and b.type.hittable
+	end, function(b: any): number
+		return b:dst2(x, y)
+	end)
 end
 
 function PointDefenseWeapon.checkTarget(

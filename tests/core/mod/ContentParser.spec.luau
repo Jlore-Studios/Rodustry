@@ -34,8 +34,6 @@ local PROGRESS_PATH = "data/upstream/vectors/mod-progress.json"
 local PENDING: { [string]: { string } } = {
 	-- MassDriver makes no bolt yet (its header says why), so the ids after it are one less.
 	driver = { "block/pack-thrower.bullet", "bullet#203 is made" },
-	-- SpawnGroup.read (the game and saves lanes).
-	["unit waves"] = { "SpawnGroup: not yet ported (LegacyIO)" },
 	-- FileMapGenerator and AsteroidGenerator (the maps lane).
 	sector = { "SectorPreset: not yet ported (map generators)" },
 	generator = { "not yet ported (mindustry.maps.planet.AsteroidGenerator)" },

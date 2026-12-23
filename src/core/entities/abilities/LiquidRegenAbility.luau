@@ -1,17 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/LiquidRegenAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: translated to Luau.
 
 -- Heals the unit by slurping its liquid from the puddles under it.
---
--- Puddles is another lane's, and errors until it lands (entities/units/Needs).
---
--- Partial (port/status.json), each missing path erroring "not yet ported": addStats (Ability's, which errors the same way).
 local Ability = require("./Ability")
 local Fx = require("../../content/Fx")
 local Mathf = require("../../arc/math/Mathf")
 local Needs = require("../units/Needs")
 local Num = require("../../java/Num")
+local Strings = require("../../arc/util/Strings")
 local Time = require("../../arc/util/Time")
 local Tmp = require("../../arc/util/Tmp")
 local Vars = require("../../Vars")
@@ -36,6 +33,13 @@ function LiquidRegenAbility.new(): LiquidRegenAbility
 	local self = setmetatable({}, LiquidRegenAbility)
 	LiquidRegenAbility.construct(self)
 	return self
+end
+
+function LiquidRegenAbility.addStats(self: LiquidRegenAbility, t: any)
+	Ability.addStats(self, t)
+	t:add((if self.liquid:hasEmoji() then self.liquid:emoji() else "") .. "[stat]" .. self.liquid.localizedName)
+	t:row()
+	t:add(self:abilityStat("slurpheal", { Strings.autoFixed(self.regenPerSlurp, 2) }))
 end
 
 function LiquidRegenAbility.update(self: LiquidRegenAbility, unit: any)

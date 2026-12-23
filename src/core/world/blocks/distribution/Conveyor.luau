@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/Conveyor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the block and its building; no drawing or placement line.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- The belt everything rides: items move along it to the block it faces, at most
 -- capacity of them held itemSpace apart.
@@ -8,17 +8,13 @@
 -- The translation: Conveyor implements Autotiler, so it copies its defaults below and
 -- defines blends (Autotiler's header); the private statics itemSpace and capacity are
 -- module fields, as statics are.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: drawPlanRegion, icons and the building's drawing read the regions,
---     which stay nil.
---   - Placement: handlePlacementLine is Placement's.
 local Autotiler = require("../Autotiler")
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Blocks = require("../../../content/Blocks")
 local Building: any = require("../../../entities/Building")
 local ChainedBuilding = require("./ChainedBuilding")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local DuctBridge = require("./DuctBridge")
 local Edges = require("../../Edges")
 local Geometry = require("../../../arc/math/geom/Geometry")
@@ -27,12 +23,16 @@ local Item = require("../../../type/Item")
 local ItemBridge = require("./ItemBridge")
 local Junction = require("./Junction")
 local LAccess = require("../../../logic/LAccess")
+local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Placement = require("../../../input/Placement")
 local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local TargetPriority = require("../../../entities/TargetPriority")
+local Time = require("../../../arc/util/Time")
+local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -48,10 +48,7 @@ Conveyor.capacity = 3
 local itemSpace = Conveyor.itemSpace
 local capacity = Conveyor.capacity
 local tilesize = Vars.tilesize
-
-local function notPorted(what: string): never
-	error(`Conveyor: not yet ported ({what})`, 3)
-end
+local SliceMode = Autotiler.SliceMode
 
 function Conveyor.construct(self: Conveyor, name: string)
 	Block.construct(self, name)
@@ -106,8 +103,22 @@ function Conveyor.init(self: Conveyor)
 	end
 end
 
-function Conveyor.drawPlanRegion(_self: Conveyor, _plan: any, _list: any)
-	notPorted("rendering")
+function Conveyor.drawPlanRegion(self: Conveyor, plan: any, list: any)
+	local bits = self:getTiling(plan, list)
+
+	if bits == nil then
+		return
+	end
+
+	local region = self.regions[bits[1] + 1][1]
+	Draw.rect(
+		region,
+		plan:drawx(),
+		plan:drawy(),
+		region.width * bits[2] * region:scl(),
+		region.height * bits[3] * region:scl(),
+		plan.rotation * 90
+	)
 end
 
 function Conveyor.blends(
@@ -131,15 +142,27 @@ function Conveyor.canReplace(self: Conveyor, other: any): boolean
 	return Block.canReplace(self, other) and not StackConveyor.instanceOf(other)
 end
 
-function Conveyor.handlePlacementLine(self: Conveyor, _plans: any)
+function Conveyor.handlePlacementLine(self: Conveyor, plans: any)
 	if self.bridgeReplacement == nil then
 		return
 	end
-	notPorted("Placement")
+	local hasJuntionReplacement = self.junctionReplacement ~= nil
+	local bridge = self.bridgeReplacement
+	if DuctBridge.instanceOf(bridge) then
+		local Duct = (require :: any)("./Duct")
+		Placement.calculateBridges(plans, bridge, hasJuntionReplacement, function(b: any): boolean
+			return Duct.instanceOf(b) or Conveyor.instanceOf(b)
+		end)
+	end
+	if ItemBridge.instanceOf(bridge) then
+		Placement.calculateBridges(plans, bridge, hasJuntionReplacement, function(b: any): boolean
+			return Conveyor.instanceOf(b)
+		end)
+	end
 end
 
-function Conveyor.icons(_self: Conveyor): { any }
-	return notPorted("rendering")
+function Conveyor.icons(self: Conveyor): { any }
+	return { self.regions[1][1] }
 end
 
 function Conveyor.isAccessible(_self: Conveyor): boolean
@@ -217,16 +240,66 @@ function ConveyorBuild.construct(self: any, block: any)
 	self.clogHeat = 0
 end
 
-function ConveyorBuild.draw(_self: any)
-	notPorted("rendering")
+function ConveyorBuild.draw(self: any)
+	local block, x, y, rotation = self.block, self.x, self.y, self.rotation
+	local frame = if self.enabled
+			and self.clogHeat <= 0.5
+			and not Vars.state.rules.editor
+		then Num.toInt(math.fmod(f32(f32(f32(f32(Time.time * block.speed) * 8) * self.timeScale) * self.efficiency), 4))
+		else 0
+
+	--draw extra conveyors facing this one for non-square tiling purposes
+	Draw.z(Layer.blockUnder)
+	for i = 0, 3 do
+		if bit32.band(self.blending, bit32.lshift(1, i)) ~= 0 then
+			local dir = rotation - i
+			local rot = if i == 0 then rotation * 90 else dir * 90
+
+			Draw.rect(
+				block:sliced(block.regions[1][frame + 1], if i ~= 0 then SliceMode.bottom else SliceMode.top),
+				x + Geometry.d4x(dir) * tilesize * 0.75,
+				y + Geometry.d4y(dir) * tilesize * 0.75,
+				rot
+			)
+		end
+	end
+
+	Draw.z(Layer.block - 0.2)
+
+	Draw.rect(
+		block.regions[self.blendbits + 1][frame + 1],
+		x,
+		y,
+		tilesize * self.blendsclx,
+		tilesize * self.blendscly,
+		rotation * 90
+	)
+
+	Draw.z(Layer.block - 0.1)
+	local layer = f32(Layer.block - f32(0.1))
+	local wwidth, wheight, scaling = Vars.world:unitWidth(), Vars.world:unitHeight(), f32(0.01)
+
+	for i = 1, self.len do
+		local item = self.ids[i]
+		Tmp.v1:trns(rotation * 90, tilesize, 0)
+		Tmp.v2:trns(rotation * 90, -tilesize / 2, f32(f32(self.xs[i] * tilesize) / 2))
+
+		local ix = f32(f32(x + f32(Tmp.v1.x * self.ys[i])) + Tmp.v2.x)
+		local iy = f32(f32(y + f32(Tmp.v1.y * self.ys[i])) + Tmp.v2.y)
+
+		--keep draw position deterministic.
+		Draw.z(f32(layer + f32(f32(f32(ix / wwidth) + f32(iy / wheight)) * scaling)))
+		Draw.rect(item.fullIcon, ix, iy, Vars.itemSize, Vars.itemSize)
+	end
 end
 
-function ConveyorBuild.payloadDraw(_self: any)
-	notPorted("rendering")
+function ConveyorBuild.payloadDraw(self: any)
+	Draw.rect(self.block.fullIcon, self.x, self.y)
 end
 
-function ConveyorBuild.drawCracks(_self: any)
-	notPorted("rendering")
+function ConveyorBuild.drawCracks(self: any)
+	Draw.z(Layer.block - 0.15)
+	Building.drawCracks(self)
 end
 
 function ConveyorBuild.overwrote(self: any, builds: any)

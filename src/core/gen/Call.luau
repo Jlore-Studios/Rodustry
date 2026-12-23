@@ -1,11 +1,10 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- The remote calls: mindustry.gen.Call, which upstream's annotation processor generates from every @Remote method.
--- Java's Call.x(...) runs x here and sends it to whoever else is in the game. The core sends nothing (the host's
--- remotes do that, docs/PLAN.md M16), so a call only runs its method. A lane that ports a @Remote method adds its
--- call here, under the method's name, requiring the method's module on first use.
-local Events = require("../arc/Events")
-local EventType = require("../game/EventType")
+-- Java's Call.x(...) runs x here and sends it to whoever else is in the game, by the rules Remote.luau has for each.
+-- Every call is there: one whose method isn't ported errors where it would run it. The functions here are the methods
+-- themselves, for those that their class's module doesn't have under the same name.
+local Remote = require("./Remote")
 
 local Call: { [string]: any } = {}
 
@@ -49,48 +48,4 @@ function Call.beginPlace(unit: any, result: any, team: any, x: number, y: number
 	(require :: any)("../world/Build").beginPlace(unit, result, team, x, y, rotation, placeConfig)
 end
 
--- InputHandler.tileConfig, here until InputHandler is ported: what it does past the server's checks of a remote player
--- (Units.canInteract, the netServer action filter), which only a hosted game makes.
-function Call.tileConfig(player: any?, build: any, value: any)
-	if build == nil then
-		return
-	end
-	if (require :: any)("../Vars").net:server() then
-		error("Call: not yet ported (InputHandler.tileConfig on a server)", 2)
-	end
-	local unit = nil
-	if player ~= nil and not player:dead() then
-		unit = player:unit()
-	end
-	build:configured(unit, value)
-	Events.fire(EventType.ConfigEvent.new(build, player, value))
-end
-
--- InputHandler's, on items, liquids and payloads
-for _, name in
-	{
-		"transferItemEffect",
-		"takeItems",
-		"transferItemToUnit",
-		"setItem",
-		"setItems",
-		"setTileItems",
-		"clearItems",
-		"setLiquid",
-		"setLiquids",
-		"setTileLiquids",
-		"clearLiquids",
-		"transferItemTo",
-		"pickedUnitPayload",
-		"pickedBuildPayload",
-		"payloadDropped",
-		"unitEnteredPayload",
-		"unitBuildingControlSelect",
-	}
-do
-	Call[name] = function(...: any)
-		(require :: any)("../input/InputHandler")[name](...)
-	end
-end
-
-return Call
+return Remote.wrap(Call)

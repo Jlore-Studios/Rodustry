@@ -1,12 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/MendProjector.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the booster stat's bundle text.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the booster stat's bundle text.
 
 -- Heals every damaged allied block in range by a percent of its health, on a reload cycle, with an
 -- optional item booster that widens the range and deepens the heal.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": rendering (drawPlace, and
--- the building's draws; the top region stays nil) and stats (setStats' booster line reads StatUnit.timesSpeed's bundle
+-- Partial (port/status.json), each missing path erroring "not yet ported": stats (setStats' booster line reads StatUnit.timesSpeed's bundle
 -- text beside an item consumer). The private any flag is updateTile's scratch.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
@@ -14,16 +13,22 @@ local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
 local ConsumeItems = require("../../consumers/ConsumeItems")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
 local Fx = require("../../../content/Fx")
 local LAccess = require("../../../logic/LAccess")
+local Lines = require("../../../arc/graphics/g2d/Lines")
+local Lod = require("../../../graphics/Lod")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
+local Time = require("../../../arc/util/Time")
+local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -116,8 +121,19 @@ function MendProjector.setStats(self: MendProjector)
 	end
 end
 
-function MendProjector.drawPlace(_self: MendProjector, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+local function always(): boolean
+	return true
+end
+
+function MendProjector.drawPlace(self: MendProjector, x: number, y: number, rotation: number, valid: boolean)
+	Block.drawPlace(self, x, y, rotation, valid)
+
+	local cx, cy = x * Vars.tilesize + self.offset, y * Vars.tilesize + self.offset
+	Drawf.dashCircle(cx, cy, self.range, self.baseColor)
+
+	indexer():eachBlock(Vars.player:team(), cx, cy, self.range, always, function(other: any)
+		Drawf.selected(other, Tmp.c1:set(self.baseColor):aFloat(Mathf.absin(4, 1)))
+	end)
 end
 
 -- Upstream's inner class MendBuild (Ranged).
@@ -181,20 +197,49 @@ function MendBuild.sense(self: any, sensor: any): any
 	return Building.sense(self, sensor)
 end
 
-function MendBuild.drawSelect(_self: any)
-	notPorted("rendering")
+function MendBuild.drawSelect(self: any)
+	local block = self.block
+	local realRange = f32(block.range + f32(self.phaseHeat * block.phaseRangeBoost))
+
+	indexer():eachBlock(self, realRange, always, function(other: any)
+		Drawf.selected(other, Tmp.c1:set(block.baseColor):aFloat(Mathf.absin(4, 1)))
+	end)
+
+	Drawf.dashCircle(self.x, self.y, realRange, block.baseColor)
 end
 
-function MendBuild.drawCached(_self: any)
-	notPorted("rendering")
+function MendBuild.drawCached(self: any)
+	Building.draw(self)
 end
 
-function MendBuild.draw(_self: any)
-	notPorted("rendering")
+function MendBuild.draw(self: any)
+	local block = self.block
+	local f = f32(1 - f32(math.fmod(f32(Time.time / 100), 1)))
+
+	if not Lod.l2 then
+		return
+	end
+
+	Draw.color(block.baseColor, block.phaseColor, self.phaseHeat)
+	Draw.alpha(f32(f32(f32(self.heat * Mathf.absin(Time.time, f32(50 / Mathf.PI2), 1)) * 0.5) * Lod.alpha2))
+	Draw.rect(block.topRegion, self.x, self.y)
+	Draw.alpha(Lod.alpha2)
+	Lines.stroke((2 * f + 0.2) * self.heat)
+	local half = block.size * Vars.tilesize / 2
+	Lines.square(self.x, self.y, math.min(1 + (1 - f) * half, half))
+
+	Draw.reset()
 end
 
-function MendBuild.drawLight(_self: any)
-	notPorted("rendering")
+function MendBuild.drawLight(self: any)
+	local block = self.block
+	Drawf.light(
+		self.x,
+		self.y,
+		block.lightRadius * self.smoothEfficiency,
+		block.baseColor,
+		f32(f32(0.7) * self.smoothEfficiency)
+	)
 end
 
 function MendBuild.write(self: any, write: any)

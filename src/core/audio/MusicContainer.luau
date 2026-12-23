@@ -34,4 +34,6 @@ function MusicContainer.toString(self: MusicContainer): string
 	return self.name
 end
 
+MusicContainer.__tostring = MusicContainer.toString
+
 return MusicContainer

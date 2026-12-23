@@ -1,6 +1,5 @@
 {
   "about": "Two monos that mine copper and lead for the core on their own.",
-  "pending": "units (units, ai), the world's tiles and buildings (world)",
   "map": {"width": 24, "height": 24, "floor": "stone", "tiles": [
     {"x": 4, "x2": 6, "y": 4, "y2": 6, "overlay": "ore-copper"},
     {"x": 18, "x2": 20, "y": 4, "y2": 6, "overlay": "ore-lead"}

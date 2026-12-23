@@ -4,6 +4,7 @@
 -- condition on every kind of value, whole programs run a step at a time, the text every statement reads and writes, the
 -- global variables, and what each content answers to a sensor.
 local assert = require("../../assert")
+local keep = require("../../keep")
 local json = require("../../../tools/json")
 local Groups = require("../../../src/core/gen/Groups")
 local Mathf = require("../../../src/core/arc/math/Mathf")
@@ -45,9 +46,6 @@ local LIBRARY = {
 -- Programs that reach what other lanes have still to port, by their first line, and the error each must stop at. When one
 -- lands, its program stops erroring, and the test asks for the line's removal here.
 local WAITS: { [string]: string } = {}
-
--- The unit types upstream makes while loading that the port doesn't yet: a build tower's own unit.
-local MISSING_UNIT = "turret-unit-build-tower"
 
 local scratch = buffer.create(8)
 
@@ -297,7 +295,7 @@ local function restoring(fn: () -> ())
 	end
 end
 
-return {
+return keep({}, {
 	["every operation and condition gives Java's result on every kind of value"] = function()
 		withContent()
 		GlobalVars.rand:setSeed(1234)
@@ -438,10 +436,6 @@ return {
 				table.insert(back, tostring(Vars.logicVars:lookupLogicId(content)))
 			end
 			local want = split(case[3])
-			if type == ContentType.unit then
-				assert.equal(Vars.content:getByName(type, MISSING_UNIT), nil, "now ported: drop MISSING_UNIT")
-				assert.equal(table.remove(want), "0", "Java's last unit type is the build tower's, with no logic id")
-			end
 			assert.equal(back, want)
 		end
 	end,
@@ -452,9 +446,6 @@ return {
 			local types = { block = ContentType.block, unit = ContentType.unit, item = ContentType.item }
 			local wrong: { string } = {}
 			for _, case in vectors.sense do
-				if case[2] == MISSING_UNIT then
-					continue
-				end
 				local content = named((types :: any)[case[1]] or ContentType.liquid, case[2])
 				local want: { [string]: string } = {}
 				local parts = split(case[3])
@@ -574,4 +565,4 @@ return {
 			error(err, 0)
 		end
 	end,
-}
+})

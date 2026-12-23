@@ -1,23 +1,25 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/VariableReactor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats, the bar slots and VariableReactorBuild; no rendering or bar contents.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats, the bar slots and VariableReactorBuild; no bar contents.
 
 -- A reactor fed by heat from its neighbours, cooled in proportion: starved of coolant it
 -- grows unstable, and at full instability it goes off.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: the building's draw.
 --   - Its constructor's explodeEffect, a MultiEffect over a WrapEffect, isn't ported with
 --     Effect's subclasses, so it stays nil in a hand-made one; a content build's dumped
 --     effect replaces it. UI: setBars' bars are stored, their contents error. The regions
 --     stay nil.
 -- explosionPuddleLiquid reads Liquids.slag as upstream's constructor does: the holder's
 -- field is nil until the liquids load, and a content build's dumped reference replaces it.
+local Blending = require("../../../arc/graphics/Blending")
 local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Fx = require("../../../content/Fx")
 local HeatConsumer = require("../heat/HeatConsumer")
 local LAccess = require("../../../logic/LAccess")
+local Layer = require("../../../graphics/Layer")
 local Liquids = require("../../../content/Liquids")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
@@ -138,8 +140,22 @@ function VariableReactorBuild.shouldExplode(self: any): boolean
 	return self.heat > 0
 end
 
-function VariableReactorBuild.draw(_self: any)
-	notPorted("rendering")
+function VariableReactorBuild.draw(self: any)
+	PowerGenerator.GeneratorBuild.draw(self)
+
+	local block, instability = self.block, self.instability
+	if instability > block.flashThreshold then
+		local over = f32(f32(instability - block.flashThreshold) / f32(1 - block.flashThreshold))
+		if not Vars.state:isPaused() then
+			self.flash = f32(self.flash + f32(f32(1 + f32(over * block.flashSpeed)) * Time.delta))
+		end
+		Draw.z(Layer.blockAdditive)
+		Draw.blend(Blending.additive)
+		Draw.color(block.flashColor1, block.flashColor2, Mathf.absin(self.flash, 8, 1))
+		Draw.alpha(f32(block.flashAlpha * Mathf.clamp(f32(over * 4))))
+		Draw.rect(block.lightsRegion, self.x, self.y)
+		Draw.blend()
+	end
 end
 
 function VariableReactorBuild.totalProgress(self: any): number

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/Drill.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bar's contents, the booster stat and the loading of its regions.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bar's contents.
 
 -- A block that mines the ore under it: countOre picks the dominant mineable item under a
 -- tile, and its building produces it every getDrillTime ticks, faster with a liquid boost.
@@ -13,14 +13,8 @@
 --   - A Tile is read through its ported methods (drop, block, getLinkedTilesAs), so canMine
 --     and countOre are whole over a tile that has them; the Tiles come with the world.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: DrillBuild is whole.
---     tests/productionreplay.luau holds it to Java, update by update.
---   - Rendering: the @Load regions are Block.load's to fill, which isn't ported. What is drawn with
---     them is whole, and tests/productiondraws.luau holds it to Java.
---   - Stats: setStats' booster line reads StatUnit.timesSpeed's bundle text.
---     UI: setBars' drill-speed bar is stored under its name, its contents
---     error, as every bar's do.
+-- Partial (port/status.json), each missing path erroring "not yet ported": the drill-speed bar's contents,
+-- since Bar is the UI's.
 local Blending = require("../../../arc/graphics/Blending")
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")

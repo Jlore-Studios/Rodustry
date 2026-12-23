@@ -19,6 +19,7 @@ local UnitTetherBlock = require("../../../../src/core/world/blocks/UnitTetherBlo
 local Time = require("../../../../src/core/arc/util/Time")
 local Vars = require("../../../../src/core/Vars")
 local assert = require("../../../assert")
+local keep = require("../../../keep")
 local draws = require("../../../productiondraws")
 local fs = require("@lune/fs")
 local json = require("../../../../tools/json")
@@ -43,7 +44,7 @@ local function initializedBlock(name: string): { [string]: any }
 	error(`no block {name} in the initialized dump`, 2)
 end
 
-return {
+return keep({}, {
 	["ConstructBlock has upstream's defaults and size registry"] = function()
 		build()
 		assert.equal(Vars.maxBlockSize, 16)
@@ -238,4 +239,4 @@ return {
 		assert.equal((content:block("build1") :: any).health, initializedBlock("build1").health)
 		assert.equal((content:block("build16") :: any).sync, true)
 	end,
-}
+})

@@ -81,7 +81,7 @@ stands: read it first, and keep it current.
 ```sh
 sh tools/install-tools.sh && . tools/env.sh     # the pinned toolchain (rokit.toml) on PATH
 sh tools/fetch-upstream.sh                       # Mindustry v160.8 and Arc into upstream/
-lune run tests/run [Name ...] [--jobs 4]         # the tests, --jobs in that many processes (CI: test)
+lune run tests/run [Name ...] [--jobs 4]         # the tests, --jobs that many processes at once (CI: test)
 stylua --check src roblox tests tools            # CI: format
 selene src tests tools && (cd roblox && selene .)   # CI: lint
 luau-lsp analyze --platform standard src         # CI: types, for the pure layers

@@ -4,7 +4,9 @@
 -- programs that find and command units, move items and payloads, plan buildings, damage, spawn, shoot, start waves and
 -- draw markers, each with every unit, building, bullet and marker it left, and the random numbers it drew.
 local assert = require("../../assert")
+local keep = require("../../keep")
 local Call = require("../../../src/core/gen/Call")
+local ControlPathfinder: any = require("../../../src/core/ai/ControlPathfinder")
 local EntityProcess = require("../../../src/core/entities/EntityProcess")
 local EventType = require("../../../src/core/game/EventType")
 local Events = require("../../../src/core/arc/Events")
@@ -18,6 +20,7 @@ local LExecutor = require("../../../src/core/logic/LExecutor")
 local LogicAI: any = require("../../../src/core/ai/types/LogicAI")
 local LogicFx: any = require("../../../src/core/logic/LogicFx")
 local LVar = require("../../../src/core/logic/LVar")
+local Lightning = require("../../../src/core/entities/Lightning")
 local Mathf = require("../../../src/core/arc/math/Mathf")
 local Point2 = require("../../../src/core/arc/math/geom/Point2")
 local Rand = require("../../../src/core/arc/math/Rand")
@@ -505,34 +508,21 @@ local function runSite(site: any)
 	end
 end
 
--- What other lanes haven't landed yet. A world that needs one of these stops there, by its own error, and is compared up
--- to that step; once they land the errors are gone, and so is the wait. Any other error fails.
-local WAITS = {
-	"UnitType: not yet ported (units (M9))",
-	"BulletType: not yet ported (entities (M9))",
-	"ContinuousBulletType: not yet ported (entities (M9))",
-}
-
-local function waits(err: string): boolean
-	for _, wait in WAITS do
-		if string.sub(err, -#wait) == wait then
-			return true
-		end
-	end
-	return false
-end
-
 local cases: { [string]: () -> () } = {}
 for _, site in vectors.sites do
 	cases[site.name] = function()
 		local vars, delta, rand = table.clone(Vars), Time.delta, Mathf.rand
 		Mathf.rand = Rand.new(1)
+		-- Java's static, which each lightning raises: its branches follow from it.
+		Lightning.lastSeed = 0
 		Time.setDeltaProvider(function()
 			return 1
 		end)
 		local ok, err = pcall(runSite, site)
 		Groups.clear()
 		Events.fire(EventType.ResetEvent.new())
+		-- Its listeners are static, and keep takes them off.
+		ControlPathfinder.initialized = false
 		for key in table.clone(Vars) do
 			Vars[key] = vars[key]
 		end
@@ -542,10 +532,10 @@ for _, site in vectors.sites do
 		Mathf.rand = rand
 		Time.clear()
 		Time.delta = delta
-		if not ok and not waits(tostring(err)) then
+		if not ok then
 			error(err, 0)
 		end
 	end
 end
 
-return cases
+return keep({}, cases)

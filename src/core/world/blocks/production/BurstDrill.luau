@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/BurstDrill.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the booster stat and the loading of its regions.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: translated to Luau.
 
 -- A drill that charges along speedCurve and bursts its whole dominant count at once, with
 -- a shake and a flash: no hardness scaling, so getDrillTime is drillTime over the item's
@@ -10,11 +10,6 @@
 -- build's dumped PowIn replaces it with the dump's table, which the content check reads.
 -- glowColor copies arrowColor as its initializer runs, after Drill's constructor.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: BurstDrillBuild is whole.
---     tests/productionreplay.luau holds it to Java, update by update.
---   - Rendering: the @Load regions are Block.load's to fill, as Drill's are.
---   - Stats: setStats' booster line reads the bundle text, as Drill's does.
 local Blending = require("../../../arc/graphics/Blending")
 local Color = require("../../../arc/graphics/Color")
 local ConsumeLiquidBase = require("../../consumers/ConsumeLiquidBase")

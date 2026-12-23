@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/types/PrebuildAI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: whole, but for calls to Call, not yet ported.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: translated to Luau.
 
 -- A builder that mines the items a team's planned base needs, and builds it. Upstream says it isn't functional yet.
 local AIController = require("../../entities/units/AIController")
@@ -10,12 +10,11 @@ local Category = require("../../type/Category")
 local ConstructBlock = require("../../world/blocks/ConstructBlock")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
-local Pending = require("../Pending")
 local Seq = require("../../arc/struct/Seq")
 local Structs = require("../../arc/util/Structs")
 local Vars = require("../../Vars")
 
-local Call = Pending.module("Call")
+local Call = require("../../gen/Call")
 
 local f32 = Num.f32
 local timerTarget, timerTarget3 = AIController.timerTarget, AIController.timerTarget3

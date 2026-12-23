@@ -10,25 +10,30 @@ local BlockIndexer = require("../src/core/ai/BlockIndexer")
 local BuildPayload = require("../src/core/world/blocks/payloads/BuildPayload")
 local ByteArrayInputStream = require("../src/core/java/ByteArrayInputStream")
 local ByteArrayOutputStream = require("../src/core/java/ByteArrayOutputStream")
+local ControlPathfinder = require("../src/core/ai/ControlPathfinder")
 local Core = require("../src/core/arc/Core")
+local CommandAI = require("../src/core/ai/types/CommandAI")
 local ContentType = require("../src/core/ctype/ContentType")
 local DataInputStream = require("../src/core/java/DataInputStream")
 local DataOutputStream = require("../src/core/java/DataOutputStream")
+local Events = require("../src/core/arc/Events")
+local EventType = require("../src/core/game/EventType")
 local EntityGroup = require("../src/core/entities/EntityGroup")
 local EntityProcess = require("../src/core/entities/EntityProcess")
-local Events = require("../src/core/arc/Events") :: any
 local GameState = require("../src/core/core/GameState")
 local Groups = require("../src/core/gen/Groups")
 local LAccess = require("../src/core/logic/LAccess")
 local Logic = require("../src/core/core/Logic")
 local Mathf = require("../src/core/arc/math/Mathf")
+local Pathfinder = require("../src/core/ai/Pathfinder")
+local Pools = require("../src/core/arc/util/pooling/Pools")
 local Planets = require("../src/core/content/Planets")
 local Point2 = require("../src/core/arc/math/geom/Point2")
+local PayloadSeq = require("../src/core/type/PayloadSeq")
 local PowerNode = require("../src/core/world/blocks/power/PowerNode")
-local QuadTree = require("../src/core/arc/math/geom/QuadTree")
 local Reads = require("../src/core/arc/util/io/Reads")
-local Rect = require("../src/core/arc/math/geom/Rect")
 local SectorInfo = require("../src/core/game/SectorInfo")
+local Senseable = require("../src/core/logic/Senseable")
 local Seq = require("../src/core/arc/struct/Seq")
 local Settings = require("../src/core/arc/Settings")
 local Team = require("../src/core/game/Team")
@@ -38,6 +43,7 @@ local Vars = require("../src/core/Vars")
 local Vec2 = require("../src/core/arc/math/geom/Vec2")
 local World = require("../src/core/core/World")
 local Writes = require("../src/core/arc/util/io/Writes")
+local listeners = require("../tools/listeners")
 local longhex = require("./longhex")
 
 local replay = {}
@@ -63,6 +69,7 @@ local INTS: { [string]: boolean } = {
 	recDir = true,
 	currentPlan = true,
 	currentTier = true,
+	config = true,
 	lastTier = true,
 	lastChange = true,
 	readUnitId = true,
@@ -82,44 +89,60 @@ local function toBits(value: number): number
 end
 
 local logic: any = nil
-local launched: { content: any, world: any } = { content = nil, world = nil }
+-- Its listeners are the world's, which hear events only while a test runs: the world of a launch before
+-- it would count each tile's change again.
+local launched: { content: any, world: any, listeners: listeners.Listeners } =
+	{ content = nil, world = nil, listeners = {} }
 
 -- The launch: the content and one Logic, as the Java harness's setup makes them. Once for a spec's scenarios, and again
--- where a spec before this one in its process made Vars anew.
+-- where a spec before this one in its process loaded content: its Vars.content can be this launch's again, and
+-- Planets', and with it every other class of static content, still the later load's.
 local function launch()
 	Vars.headless = true
-	if logic == nil or Vars.content ~= launched.content then
+	if
+		logic == nil
+		or Vars.content ~= launched.content
+		or not rawequal(Planets.serpulo, launched.content:planet("serpulo"))
+	then
 		Vars.init()
-		Vars.world = World.new()
+		launched.world, launched.listeners = listeners.capture(World.new)
+		Vars.world = launched.world
 		Vars.content:createBaseContent()
 		logic = Logic.new()
 		Vars.content:init()
-		launched.content, launched.world = Vars.content, Vars.world
+		launched.content = Vars.content
 	end
 	Vars.world = launched.world
 end
 
+-- The UnitCreateEvents fired since the log last asked.
+local created: { any } = {}
+
 -- Runs a test in the launched game and leaves none of it to the next spec in its process but the content.
 local function launchedFor<T...>(test: () -> T...): T...
 	local headless, world, settings, indexer = Vars.headless, Vars.world, Core.settings, Vars.indexer
+	local pathfinder, controlPath, emptyTile = Vars.pathfinder, Vars.controlPath, Vars.emptyTile
 	-- Java's static, which a placed node raises.
 	local maxRange = PowerNode.maxRange
 	launch()
 	Core.settings = Settings.new()
-	-- The indexer listens for good, as nothing in Java makes a second one: what it adds here is taken away after.
-	local listening: { { any } } = {}
-	local on = Events.on
-	Events.on = function(class: any, listener: any)
-		table.insert(listening, { class, listener })
-		on(class, listener)
-	end
-	Vars.indexer = BlockIndexer.new()
-	Events.on = on
+	-- These listen for good, as nothing in Java makes a second one: what they add here is taken away after.
+	local _, listening = listeners.capture(function()
+		Vars.indexer = BlockIndexer.new()
+		Vars.pathfinder = Pathfinder.new()
+		Vars.controlPath = ControlPathfinder.new()
+		Events.on(EventType.UnitCreateEvent, function(event: any)
+			table.insert(created, event)
+		end)
+	end)
+	listeners.add(launched.listeners)
+	listeners.add(listening)
 	local results = table.pack(pcall(test :: any))
-	for _, added in listening do
-		Events.remove(added[1], added[2])
-	end
+	listeners.remove(listening)
+	listeners.remove(launched.listeners)
+	ControlPathfinder.initialized = false
 	Vars.headless, Vars.world, Core.settings, Vars.indexer = headless, world, settings, indexer
+	Vars.pathfinder, Vars.controlPath, Vars.emptyTile = pathfinder, controlPath, emptyTile
 	PowerNode.maxRange = maxRange
 	Groups.clear()
 	if not results[1] then
@@ -140,10 +163,46 @@ local function named(kind: any, name: string): any
 	return assert(Vars.content:getByName(kind, name), `no {kind.name} {name}`)
 end
 
-local function hexOf(build: any): string
+local function bytesFrom(of: any, method: string): string
 	local stream = ByteArrayOutputStream.new()
-	build:writeAll(Writes.new(DataOutputStream.new(stream)))
+	of[method](of, Writes.new(DataOutputStream.new(stream)))
 	return longhex.bytesToHex(stream:toByteArray())
+end
+
+-- A building's save bytes, with what an assembler was given sorted, as the log has it: Java writes it in the order of a
+-- map whose keys have Object's hash code (VectorsPayloads' bytes).
+local function hexOf(build: any): string
+	local hex = bytesFrom(build, "writeAll")
+	if PayloadSeq.instanceOf(build.blocks) then
+		local blocks = bytesFrom(build.blocks, "write")
+		local entries = {}
+		for i = 5, #blocks, 14 do
+			table.insert(entries, string.sub(blocks, i, i + 13))
+		end
+		table.sort(entries)
+		-- The last place they are at, as Java's lastIndexOf finds it.
+		local at = #hex - #blocks + 1
+		while string.sub(hex, at, at + #blocks - 1) ~= blocks do
+			at -= 1
+		end
+		hex = string.sub(hex, 1, at - 1)
+			.. string.sub(blocks, 1, 4)
+			.. table.concat(entries)
+			.. string.sub(hex, at + #blocks)
+	end
+	return hex
+end
+
+-- A building's bytes, or nil, which the clock counts, when it holds a unit: EntityIO can't write one yet.
+local function bytesOf(build: any, clock: { unwritten: number }): string?
+	local ok, hex = pcall(hexOf, build)
+	if ok then
+		return hex
+	elseif string.find(tostring(hex), "EntityIO: not yet ported (TypeIO)", 1, true) == nil then
+		error(hex, 0)
+	end
+	clock.unwritten += 1
+	return nil
 end
 
 -- Long.toHexString of a long's halves.
@@ -216,98 +275,9 @@ local function buildAt(x: number, y: number): any
 	return assert(Vars.world:build(x, y), `no building at {x}, {y}`)
 end
 
--- Logic.updateEntities: the order the game updates its groups in, which isn't Groups.update()'s.
-local function updateEntities()
-	Groups.updatePooling()
-	Groups.bullet:updatePhysics()
-	Groups.unit:updatePhysics()
-	Groups.player:update()
-	Groups.effect:update()
-	Groups.all:update()
-	Groups.unit:update()
-	Groups.powerGraph:update()
-	Groups.build:update()
-	Groups.bullet:update()
-	Groups.bullet:collide()
-end
-
 local function counter(stats: any, item: any): any
 	local stat = stats:get(item)
 	return if stat == nil then "null" else toBits(stat.counter)
-end
-
--- Teams.updateTeamStats, line by line, until the game lane's port of it lands.
-local function updateTeamStats()
-	local teams, rules = Vars.state.teams, Vars.state.rules
-	teams.present:clear()
-	teams.bosses:clear()
-
-	-- The teams' data by Teams.get: Team.data and TeamData.active look the game up for each of 256 teams.
-	for _, team in Team.all do
-		local data = teams:get(team)
-		data.presentFlag = data.buildings.size > 0
-		data.unitCount = 0
-		data.units:clear()
-		data.players:clear()
-		if data.cores.size > 0 then
-			data.lastCore = data.cores:first()
-		end
-		if data.unitTree ~= nil then
-			data.unitTree:clear()
-		end
-		if data.typeCounts ~= nil then
-			for i = 1, #data.typeCounts do
-				data.typeCounts[i] = 0
-			end
-		end
-		if data.unitsByType ~= nil then
-			for _, units in data.unitsByType do
-				units:clear()
-			end
-		end
-	end
-
-	local function count(unit: any)
-		unit.team:data():updateCount(unit.type, 1)
-		if EntityProcess.is(unit, "PayloadComp") then
-			for _, payload in unit:getPayloads() do
-				if UnitPayload.instanceOf(payload) then
-					count(payload.unit)
-				end
-			end
-		end
-	end
-
-	for _, unit in Groups.unit do
-		if unit.type ~= nil then
-			local data = unit.team:data()
-			if data.unitTree == nil then
-				data.unitTree = QuadTree.new(Vars.world:getQuadBounds(Rect.new()))
-			end
-			data.unitTree:insert(unit)
-			data.units:add(unit)
-			data.presentFlag = true
-			if unit.team == Vars.state.rules.waveTeam and unit:isBoss() then
-				teams.bosses:add(unit)
-			end
-			if data.unitsByType == nil then
-				-- As long as the unit types are, as Java's array is.
-				data.unitsByType = {}
-				for i = 1, Vars.content:getBy(ContentType.unit).size do
-					data.unitsByType[i] = Seq.new()
-				end
-			end
-			data.unitsByType[unit.type.id + 1]:add(unit)
-			count(unit)
-		end
-	end
-
-	for _, team in Team.all do
-		local data = teams:get(team)
-		if data.presentFlag or (rules.waves and team == rules.waveTeam) or data.cores.size > 0 then
-			teams.present:add(data)
-		end
-	end
 end
 
 -- One operation. watch holds each block's watched fields, and tick the scenario's count.
@@ -418,9 +388,9 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 			clock.tick += 1
 			Vars.state.tick += delta
 			Vars.state.updateId += 1
-			updateTeamStats()
+			Vars.state.teams:updateTeamStats()
 			Time.update()
-			updateEntities()
+			logic:updateEntities()
 			if i % op.every == 0 or i == op.n then
 				local expected = op.samples[nextSample]
 				nextSample += 1
@@ -440,7 +410,10 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 							same(`{at}: {name}`, logged(name, b[RENAMED[name] or name]), java[5][f])
 						end
 					end
-					same(`{at}: bytes`, hexOf(b), java[4])
+					local hex = bytesOf(b, clock)
+					if hex ~= nil then
+						same(`{at}: bytes`, hex, java[4])
+					end
 				end
 				same(`tick {clock.tick}: buildings`, index, #expected.builds)
 				if clock.units then
@@ -456,15 +429,88 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 				end
 			end
 		end
+	elseif kind == "ask" then
+		local b = buildAt(op.x, op.y)
+		-- A field that shares a method's name leaves the method a "get" (CLAUDE.md, rule 3).
+		local method = b[op.method]
+		if type(method) ~= "function" then
+			method = b[`get{string.upper(string.sub(op.method, 1, 1))}{string.sub(op.method, 2)}`]
+		end
+		same(`{op.method}()`, logged(op.method, method(b)), op.out)
+	elseif kind == "senseObject" then
+		local sensed = buildAt(op.x, op.y):senseObject((LAccess :: any)[op.type])
+		same(`senses {op.type}`, if sensed == Senseable.noSensed then "noSensed" else logged("", sensed), op.out)
+	elseif kind == "set" then
+		local b = buildAt(op.x, op.y)
+		assert(type(b[op.name]) == "number", op.name)
+		b[op.name] = op.value
+	elseif kind == "flag" then
+		local of = block(op.block)
+		assert(type(of[op.name]) == "boolean", op.name)
+		of[op.name] = op.value
+	elseif kind == "commands" then
+		local told = {}
+		for _, unit in Groups.unit do
+			local ai = unit.controller
+			if not CommandAI.instanceOf(ai) then
+				table.insert(told, { unit.id })
+				continue
+			end
+			local at = ai.targetPos
+			table.insert(
+				told,
+				{
+					unit.id,
+					if ai.commandField == nil then "null" else ai.commandField.name,
+					if at == nil then "null" else { toBits(at.x), toBits(at.y) },
+				} :: { any }
+			)
+		end
+		same("commands", told, op.out)
+	elseif kind == "created" then
+		local made = {}
+		for _, event in created do
+			local tile = event.spawner.tile
+			table.insert(made, { event.unit.id, event.unit.type.name, tile.x, tile.y } :: { any })
+		end
+		table.clear(created)
+		same("created", made, op.out)
+	elseif kind == "ban" then
+		Vars.state.rules.bannedUnits:add(named(ContentType.unit, op.type))
+	elseif kind == "killUnit" then
+		Groups.unit:index(op.index):kill()
+	elseif kind == "overwrote" then
+		buildAt(op.x, op.y):overwrote(Seq.with(buildAt(op.ox, op.oy)))
+	elseif kind == "load" then
+		local b = buildAt(op.x, op.y)
+		local input = DataInputStream.new(ByteArrayInputStream.new(longhex.hexToBytes(hexOf(b))))
+		b:readAll(Reads.new(input), b:version())
+	elseif kind == "places" then
+		local tiles = Vars.world.tiles
+		for rotation = 0, 3 do
+			local can = {}
+			for i = 0, tiles.width * tiles.height - 1 do
+				local fits = block(op.block):canPlaceOn(tiles:geti(i), Team.get(op.team), rotation)
+				can[i + 1] = if fits then "1" else "0"
+			end
+			same(`{op.block} at rotation {rotation}`, table.concat(can), op.out[rotation + 1])
+		end
 	elseif kind == "reread" then
 		local index = 0
 		for _, b in Groups.build :: any do
 			index += 1
 			local other = b.block:newBuilding():create(b.block, b.team)
 			other.tile = b.tile
-			local input = DataInputStream.new(ByteArrayInputStream.new(longhex.hexToBytes(hexOf(b))))
-			other:readAll(Reads.new(input), b:version())
-			same(`{b.block.name} at {b.tile.x}, {b.tile.y} read again`, hexOf(other), op.out[index])
+			local hex = bytesOf(b, clock)
+			if hex ~= nil then
+				local input = DataInputStream.new(ByteArrayInputStream.new(longhex.hexToBytes(hex)))
+				other:readAll(Reads.new(input), b:version())
+				same(`{b.block.name} at {b.tile.x}, {b.tile.y} read again`, hexOf(other), op.out[index])
+			else
+				-- Java's read makes a unit and its controller, whose timers are random.
+				local unit = b.payload.unit.type.constructor()
+				unit:setType(b.payload.unit.type)
+			end
 		end
 		same("buildings read again", index, #op.out)
 	else
@@ -473,15 +519,20 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 end
 
 -- Runs a scenario from the log, and errors at the first thing that differs from Java's.
-local function run(scenario: Scenario)
+local function run(scenario: Scenario): number
 	logic:reset()
 	Groups.clear()
 	-- An earlier spec's entities may still wait to be pooled, and a fire draws new timers as it is.
 	Groups.updatePooling()
+	-- A new entity takes an id and one from a pool doesn't, so the pools start empty, as Java's did.
+	Pools.clear()
 	Time.setInternalTime(0)
 	Time.time = 0
 	Time.delta = 1
 	Mathf.rand:setSeed(20261223)
+	-- The next id only goes up, but past the last int it starts at 0 again.
+	EntityGroup.checkNextId(2147483647)
+	EntityGroup.nextId()
 	EntityGroup.checkNextId(scenario.id - 1)
 	local tiles = Vars.world:resize(scenario.w, scenario.h)
 	Vars.world:beginMapLoad()
@@ -492,7 +543,8 @@ local function run(scenario: Scenario)
 	Vars.world:endMapLoad()
 	Vars.state:set(GameState.State.playing)
 
-	local watch, clock = {}, { tick = 0, units = false }
+	table.clear(created)
+	local watch, clock = {}, { tick = 0, units = false, unwritten = 0 }
 	for i, op in scenario.ops do
 		local ok, err = xpcall(perform, function(message: any): string
 			return if type(message) == "string" and string.find(message, "^%S+:%d+: ") == nil
@@ -509,18 +561,21 @@ local function run(scenario: Scenario)
 			error(`{scenario.name}: the random numbers' state {half} is {text}, not {scenario.rand[half + 1]}`, 0)
 		end
 	end
+	return clock.unwritten
 end
 
 -- Runs a scenario, with settings of its own, as the Java harness has: what a campaign unlocks is saved there.
-function replay.run(scenario: Scenario)
-	launchedFor(function()
-		run(scenario)
+-- Returns how many samples of a building with a unit in it had no bytes to compare: EntityIO can't write a unit yet.
+function replay.run(scenario: Scenario): number
+	local unwritten = launchedFor(function()
+		return run(scenario)
 	end)
 	for _, list in { Vars.content:items(), Vars.content:liquids() } do
 		for _, content in list do
 			content.unlocked = false
 		end
 	end
+	return unwritten
 end
 
 -- A building's bytes read into a new building of its block and written again.

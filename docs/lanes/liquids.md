@@ -35,6 +35,35 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
   the api lane's too. `moveLiquidForward` leaks into `Puddles`.
   One leak mutant survives: `deposit`'s `initial`, which only decides whether a ripple effect shows.
 
+- Slice 4 (`lane/liquids-04-drawing`): what every liquid block, pump and extractor draws (`draw`, `drawCached`,
+  `drawPlace`, `drawPlanRegion`, `load`, `icons`), and `Conduit.handlePlacementLine`.
+  - `LiquidDraws.spec` replays `liquids-draws.json`: 610 buildings with the game's sprites, 160 plans, 80 searches of
+    `QueryEachable`, 96 lines of conduits and 240 placed pumps. Each drawing ends with a sprite that shows the color,
+    scale and layer it left.
+  - Mutants that survive: roundings of a color that packs to 8 bits anyway or of text shown whole, a side of a loop or an
+    offset that a `% 4` brings back, and `>` as `>=` or a double beside `0.001f`, which no amount falls between.
+  - `tools/extract/VectorsLiquidsDraws.java` writes it, on `VectorsView`'s batch and renderer. It is a class of its own
+    because Gradle gives each class a process, and the game `VectorsLiquids` starts goes on moving `Time.time` in its own.
+  - It took what these blocks stop at elsewhere: `Autotiler`'s slices, `BuildingComp.drawCracks`, `Block.findPlan` with
+    `InputHandler.QueryEachable`, and `Vars.iconSmall`.
+
+- Slice 5 (`lane/liquids-04-techtree`): `SerpuloTechTree`, `ErekirTechTree`, `SectorPresets` and `SectorSubmissions`, which
+  no lane had. The dump holds their 375 nodes and 95 presets, so each `load()` has `ContentData` build its own part.
+  - `TechTrees.spec` builds both trees again with `TechTree`'s builders, given only what upstream's code gives them. That
+    showed a cost multiplier that wasn't rounded as a float.
+  - A node's objectives are `Objectives` now and its cost multipliers an `ObjectFloatMap`, shared by its tree. Both were
+    plain tables that the content check couldn't tell apart. The check compares `shownPlanets` with the dump itself.
+  - `TechNode` saves and reads what has been paid, and finds its name in the bundle. `getIcon` without an icon of its own
+    waits for `TextureRegionDrawable` (`lane/arc-07-actions`).
+- Slice 6 (`lane/liquids-05-schematics`): `Schematic`, `Schematics` and `Loadouts`, on `lane/saves-04-jsonio`'s `JsonIO`.
+  - `Schematics.spec` replays `liquids-schematics.json`: 60 schematics written to Java's exact text and read back, 150
+    turns, 90 lists of plans, 42 old or broken files, 30 worlds taken from, 60 placed in, and 62 steps of a folder's life.
+    Mutants that survive are equivalent: buffer sizes, roundings of whole numbers, and `>= 0` of a direction of 1 or -1.
+  - Two bugs outside the lane showed up. `BuildPlan.pointConfig` passed over an array of points that says its type, as
+    one read from a save does, and a power node with no links had a config that couldn't be written.
+  - A game's host sets `Vars.schematicDirectory`, `Vars.tmpDirectory` and `Vars.schematics`, then calls its `load()`.
+  - The worlds hold no turret: one makes its `BlockUnit` as it is built, which waits for the units lane.
+
 ## Decisions
 
 - `SolidPumpBuild` has two warmups, as in Java: its own field hides `PumpBuild`'s. Its own is `warmupField`, as in every
@@ -46,18 +75,17 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
 
 ## Next
 
-1. When `WallBuild` lands (defense): run `conduit-kinds` and `liquid-mixing`, then `lune run tools/parity settle`. Both agreed
-   with a stand-in wall in a local merge.
-2. `liquid-reactions`, once a building's end is ported (`onDestroyed`, `splashLiquid`: world) and fireballs fly (bullets).
-3. Drawing, on the view lane's `Draw` and `Drawf`.
-4. The consumers' `build(Building, Table)`, on the ui lane's tables.
-5. The liquid bars' contents, on `Core.bundle` and the ui lane's `Bar`.
+1. `Schematics`' previews (`savePreview`, `getPreview`, `getBuffer`), once there is a `FrameBuffer`, and a real
+   `Universe` (`lane/game-03-universe`) in `Vars.universe` for `placeLaunchLoadout`.
+2. `liquid-reactions`, the last liquids world pending: see its `pending`.
+3. The consumers' `build(Building, Table)`, on the ui lane's tables.
+4. The liquid bars' contents, on `Core.bundle` and the ui lane's `Bar`.
 
 ## Needs
 
-- **defense**: `WallBuild`.
-- **world**, **bullets**: `Building.onDestroyed`, `splashLiquid` and `onDeconstructed`'s spill, and `Bullets.fireball` in flight.
-- **view**: `Effect.at`, `Draw` and `Drawf`.
+- **bullets**: `Bullets.fireball` in flight, for `liquid-reactions`.
+- **view**, **power**: fonts for `Block.drawPlaceText` and the nodes' lasers for `Block.drawPotentialLinks`. A pump's
+  `drawPlace` reaches both, and they error until then. `BuildingComp.drawLight`, for a pump's own light.
 - **ui**: tables and `Bar`.
 
 ## Open problems

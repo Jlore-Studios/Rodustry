@@ -1,23 +1,23 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/RepairFieldAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the constructors are one new.
 
 -- Periodically heals damaged allies in range, optionally waiting until the heal is worth it (smartHeal).
 --
 -- The translation: RepairFieldAbility(), (amount, reload, range) and (amount, reload, range, healPercent)
--- are new(amount?, reload?, range?, healPercent?). The protected static scratch list is the targets field.
---
--- Units is another lane's, and errors until it lands (entities/units/Needs).
---
--- Partial (port/status.json), each missing path erroring "not yet ported": addStats (Ability's, which errors the same way).
+-- are new(amount?, reload?, range?, healPercent?). The protected static scratch
+-- list is the targets field.
 local Ability = require("./Ability")
+local Core = require("../../arc/Core")
 local Fx = require("../../content/Fx")
 local Mathf = require("../../arc/math/Mathf")
 local Needs = require("../units/Needs")
 local Num = require("../../java/Num")
 local Seq = require("../../arc/struct/Seq")
 local Sounds = require("../../gen/Sounds")
+local Strings = require("../../arc/util/Strings")
 local Time = require("../../arc/util/Time")
+local Vars = require("../../Vars")
 
 local f32 = Num.f32
 
@@ -93,6 +93,44 @@ function RepairFieldAbility.new(
 	local self = setmetatable({}, RepairFieldAbility)
 	RepairFieldAbility.construct(self, amount, reload, range, healPercent)
 	return self
+end
+
+function RepairFieldAbility.addStats(self: RepairFieldAbility, t: any)
+	Ability.addStats(self, t)
+	t:add(Core.bundle:format("bullet.range", { Strings.autoFixed(f32(self.range / Vars.tilesize), 2) }))
+	t:row()
+	t:add(self:abilityStat("firingrate", { Strings.autoFixed(f32(60 / self.reload), 2) }))
+	t:row()
+	if self.amount > 0 then
+		t:add(
+			Core.bundle:format("bullet.healamount", { Strings.autoFixed(self.amount, 2) })
+				.. "[lightgray] ~ []"
+				.. self:abilityStat("repairspeed", { Strings.autoFixed(f32(f32(self.amount * 60) / self.reload), 2) })
+		)
+		t:row()
+	end
+	if self.healPercent > 0 then
+		t:row()
+		t:add(
+			Core.bundle:format("bullet.healpercent", { Strings.autoFixed(self.healPercent, 2) })
+				.. "[lightgray] ~ []"
+				.. self:abilityStat(
+					"repairspeed",
+					{ Strings.autoFixed(f32(f32(self.healPercent * 60) / self.reload), 2) .. "%" }
+				)
+		)
+	end
+	if self.sameTypeHealMult ~= 1 then
+		t:row()
+		t:add(self:abilityStat("sametypehealmultiplier", {
+			(if self.sameTypeHealMult < 1 then "[negstat]" else "")
+				.. Strings.autoFixed(f32(self.sameTypeHealMult * 100), 2),
+		}))
+	end
+	if self.maxTargets > 0 then
+		t:row()
+		t:add(self:abilityStat("maxtargets", { self.maxTargets }))
+	end
 end
 
 function RepairFieldAbility.update(self: RepairFieldAbility, unit: any)

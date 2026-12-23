@@ -1,14 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/RepairTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but a stat's text; the turret's rotation, which hides Building's, is rotationField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the turret's rotation, which hides Building's, is rotationField.
 
 -- A turret that heals one damaged allied unit at a time with a beam,
 -- drawing power only while it has a target. With acceptCoolant it also
 -- drinks coolant, healing faster by the coolant's heat capacity.
---
--- Not yet ported, each path erroring so (port/status.json):
---   - Stats: setStats' coolant booster line reads Core.bundle's "bar.strength" text, so it errors there while
---     coolant is accepted.
 local Angles = require("../../../arc/math/Angles")
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
@@ -17,6 +13,7 @@ local BlockStatus = require("../../meta/BlockStatus")
 local Building = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
 local ConsumeCoolant = require("../../consumers/ConsumeCoolant")
+local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
 local EntityProcess = require("../../../entities/EntityProcess")
@@ -50,10 +47,6 @@ local RepairTurret = setmetatable({}, Block)
 RepairTurret.__index = RepairTurret
 
 export type RepairTurret = any
-
-local function notPorted(what: string): never
-	error(`RepairTurret: not yet ported ({what})`, 3)
-end
 
 function RepairTurret.construct(self: RepairTurret, name: string)
 	Block.construct(self, name)
@@ -112,12 +105,10 @@ function RepairTurret.setStats(self: RepairTurret)
 
 	if self.acceptCoolant then
 		self.stats:remove(Stat.booster)
-		-- Core.bundle.get("bar.strength") needs the bundle, which errors there.
-		local strength: string = notPorted("Core.bundle")
 		self.stats:add(
 			Stat.booster,
 			StatValues.speedBoosters(
-				strength,
+				Core.bundle:get("bar.strength"),
 				self.coolantUse,
 				self.coolantMultiplier,
 				true,

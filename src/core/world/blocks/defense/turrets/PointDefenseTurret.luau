@@ -1,24 +1,36 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/PointDefenseTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats and icons; no building.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but drawing.
 
 -- A fast-turning turret that shoots incoming enemy bullets down with a small beam
 -- instead of aiming at units: each hit shaves bulletDamage off its target bullet.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: PointDefenseBuild, upstream's inner class, comes with the buildings,
---     and with it the bullet hunting.
---   - Rendering: baseRegion stays nil, as every region does, and icons
+--   - Rendering: the building's draw. baseRegion stays nil, as every region does, and icons
 --     hands it back with the block's region as upstream's does (Radar's pattern).
+local Angles = require("../../../../arc/math/Angles")
 local Color = require("../../../../arc/graphics/Color")
 local Fx = require("../../../../content/Fx")
+local Mathf = require("../../../../arc/math/Mathf")
 local Num = require("../../../../java/Num")
 local ReloadTurret = require("./ReloadTurret")
 local Sounds = require("../../../../gen/Sounds")
 local Stat = require("../../../meta/Stat")
 local StatUnit = require("../../../meta/StatUnit")
+local Tmp = require("../../../../arc/util/Tmp")
+local Vars = require("../../../../Vars")
+local Vec2 = require("../../../../arc/math/geom/Vec2")
 
 local f32 = Num.f32
+
+local function notPorted(what: string): never
+	error(`PointDefenseTurret: not yet ported ({what})`, 3)
+end
+
+-- Required on first use: the entity groups hold bullets, whose modules reach the blocks.
+local function groups(): any
+	return (require :: any)("../../../../gen/Groups")
+end
 
 local PointDefenseTurret = setmetatable({}, ReloadTurret)
 PointDefenseTurret.__index = PointDefenseTurret
@@ -65,6 +77,96 @@ function PointDefenseTurret.setStats(self: PointDefenseTurret)
 
 	self.stats:add(Stat.reload, f32(60 / self.reload), StatUnit.perSecond)
 	self.stats:add(Stat.damage, self.bulletDamage, StatUnit.none)
+end
+
+-- Upstream's inner class PointDefenseBuild.
+local ReloadTurretBuild: any = ReloadTurret.ReloadTurretBuild
+local PointDefenseBuild: any = setmetatable({}, ReloadTurretBuild)
+PointDefenseBuild.__index = PointDefenseBuild
+PointDefenseTurret.PointDefenseBuild = PointDefenseBuild
+PointDefenseTurret.buildClass = PointDefenseBuild
+
+function PointDefenseBuild.construct(self: any, block: any)
+	ReloadTurretBuild.construct(self, block)
+	self.target = nil
+end
+
+function PointDefenseBuild.updateTile(self: any)
+	local block = self.block
+	local range = block.range
+	--retarget
+	if self:timer(block.timerTarget, block.retargetTime) then
+		self.target = groups().bullet
+			:intersect(f32(self.x - range), f32(self.y - range), f32(range * 2), f32(range * 2))
+			:minFloatf(function(b: any): boolean
+				return b.team ~= self.team and b.type.hittable
+			end, function(b: any): number
+				return b:dst2(self)
+			end)
+	end
+
+	--pooled bullets
+	if self.target ~= nil and not self.target:isAdded() then
+		self.target = nil
+	end
+
+	if block.coolant ~= nil and self.reloadCounter < block.reload then
+		self:updateCooling()
+	end
+
+	--look at target
+	local target = self.target
+	if
+		target ~= nil
+		and target:within(self, range)
+		and target.team ~= self.team
+		and target.type ~= nil
+		and target.type.hittable
+	then
+		local dest = self:angleTo(target)
+		self.rotationField = Angles.moveToward(self.rotationField, dest, f32(block.rotateSpeed * self:edelta()))
+		self.reloadCounter = f32(self.reloadCounter + self:edelta())
+
+		--shoot when possible
+		if Angles.within(self.rotationField, dest, block.shootCone) and self.reloadCounter >= block.reload then
+			local realDamage = f32(block.bulletDamage * (Vars :: any).state.rules:blockDamage(self.team))
+			if target.damage > realDamage then
+				target.damage = f32(target.damage - realDamage)
+			else
+				target:remove()
+			end
+
+			local v1 = Tmp.v1:trns(self.rotationField, block.shootLength)
+			local shootX, shootY = f32(self.x + v1.x), f32(self.y + v1.y)
+
+			block.beamEffect:at(shootX, shootY, self.rotationField, block.color, Vec2.new():set(target))
+			block.shootEffect:at(shootX, shootY, self.rotationField, block.color)
+			block.hitEffect:at(target.x, target.y, block.color)
+			local pitch = Mathf.random(f32(0.9), f32(1.1))
+			block.shootSound:at(shootX, shootY, pitch)
+			self.reloadCounter = 0
+		end
+	end
+end
+
+function PointDefenseBuild.shouldConsume(self: any): boolean
+	return ReloadTurretBuild.shouldConsume(self) and self.target ~= nil
+end
+
+function PointDefenseBuild.draw(_self: any)
+	notPorted("rendering")
+end
+
+function PointDefenseBuild.write(self: any, write: any)
+	ReloadTurretBuild.write(self, write)
+
+	write:f(self.rotationField)
+end
+
+function PointDefenseBuild.read(self: any, read: any, revision: number)
+	ReloadTurretBuild.read(self, read, revision)
+
+	self.rotationField = read:f()
 end
 
 -- Whether x is a PointDefenseTurret: its class, or a superclass of its class, is
