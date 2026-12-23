@@ -689,15 +689,26 @@ function ops.reread(o, _, where)
 	end
 end
 
--- Runs one scenario. Errors at the first difference.
+-- Runs one scenario, headless as the harness is. Errors at the first difference.
 function powerreplay.run(scenario: any)
-	reset(scenario)
-	for i, o in scenario.ops do
-		local where = `{scenario.name}, op {i} ({o.op})`
-		local op = ops[o.op] or error(`{where}: no such op`, 0)
-		op(o, scenario, where)
+	local headless = Vars.headless
+	Vars.headless = true
+	local ok, err = pcall(function()
+		reset(scenario)
+		for i, o in scenario.ops do
+			local where = `{scenario.name}, op {i} ({o.op})`
+			local op = ops[o.op] or error(`{where}: no such op`, 0)
+			op(o, scenario, where)
+		end
+		checkRand(scenario.rand, `{scenario.name}, end`)
+	end)
+	Vars.headless = headless
+	Time.setDeltaProvider(function(): number
+		return 1
+	end)
+	if not ok then
+		error(err, 0)
 	end
-	checkRand(scenario.rand, `{scenario.name}, end`)
 end
 
 return powerreplay

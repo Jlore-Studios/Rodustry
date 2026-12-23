@@ -35,6 +35,7 @@ local Fixture = {}
 local made: any = nil
 
 function Fixture.initializeDependencies()
+	Vars.headless = true
 	Groups.init()
 	if made == nil or Vars.content ~= made then
 		Vars.init()
@@ -48,10 +49,14 @@ function Fixture.initializeDependencies()
 	end)
 end
 
--- Runs fn at the fixture's delta of 0.5, then puts a provider of 1 back.
+-- Runs fn at the fixture's delta of 0.5, then puts a provider of 1 back, and headless as it was.
 function Fixture.atDelta(fn: () -> ())
-	Fixture.initializeDependencies()
-	local ok, err = pcall(fn)
+	local headless = Vars.headless
+	local ok, err = pcall(function()
+		Fixture.initializeDependencies()
+		fn()
+	end)
+	Vars.headless = headless
 	Time.setDeltaProvider(function(): number
 		return 1
 	end)
