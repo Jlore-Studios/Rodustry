@@ -3,11 +3,12 @@
 -- Java's Object methods on Luau values (src/core/java/Obj.luau), against values JDK 21 gives.
 
 local assert = require("../../assert")
+local keep = require("../../keep")
 local Obj = require("../../../src/core/java/Obj")
 
 local NAN = 0 / 0
 
-return {
+return keep({}, {
 	["stringHashCode is String.hashCode over UTF-16 code units"] = function()
 		local cases: { { any } } = {
 			{ "", 0 },
@@ -110,4 +111,4 @@ return {
 			Obj.compareTo({}, {})
 		end, "is not Comparable")
 	end,
-}
+})

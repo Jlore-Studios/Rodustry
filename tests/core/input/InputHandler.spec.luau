@@ -47,6 +47,7 @@ local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
 local Camera = require("../../../src/core/arc/graphics/Camera")
 local CommandAI = require("../../../src/core/ai/types/CommandAI")
 local Core: any = require("../../../src/core/arc/Core")
+local EntityGroup = require("../../../src/core/entities/EntityGroup")
 local EventType = require("../../../src/core/game/EventType")
 local Events = require("../../../src/core/arc/Events")
 local GameState = require("../../../src/core/core/GameState")
@@ -1824,6 +1825,8 @@ end
 -- Runs fn with a game that has a player, a pointer and a handler, and puts everything back.
 local function withGame(fn: () -> ())
 	local realNet = Vars.net
+	-- The game's entities have ids from 0, below FIRST, whatever ran before: past the last int, the next starts over.
+	EntityGroup.checkNextId(2147483647)
 	Vars.headless = true
 	Core.settings = Settings.new()
 	Vars.init()
