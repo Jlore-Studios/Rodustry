@@ -43,8 +43,8 @@ end
 
 -- setScale(x, y), and setScale(scale), which is both.
 function ScaleToAction.setScale(self: ScaleToAction, x: number, y: number?)
-	self.endX = x
-	self.endY = y or x
+	self.endX = f32(x)
+	self.endY = f32(y or x)
 end
 
 function ScaleToAction.getX(self: ScaleToAction): number

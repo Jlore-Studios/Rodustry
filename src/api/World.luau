@@ -136,6 +136,8 @@ export type JoinOptions = {
 	-- Whether they have a client that runs the port: the server's packets for them are kept for packets(), and they play
 	-- once it has said connectConfirm. If not, they play at once.
 	client: boolean?,
+	-- Whether that client reads with packetReader() and says what came, so that its snapshots can be deltas.
+	deltas: boolean?,
 }
 
 export type Sent = Connections.Sent
@@ -529,6 +531,7 @@ local function serve()
 			end
 		end
 	end
+	Vars.net.provider:watch(server)
 	local assign = server.assigner
 	server.assigner = function(player: any, players: any): any
 		-- Where no team can take a player, they watch.
@@ -773,8 +776,17 @@ function World.step(self: World, ticks: number?)
 	end
 end
 
-local JOIN =
-	{ id = true, name = true, team = true, color = true, admin = true, mobile = true, locale = true, client = true }
+local JOIN = {
+	id = true,
+	name = true,
+	team = true,
+	color = true,
+	admin = true,
+	mobile = true,
+	locale = true,
+	client = true,
+	deltas = true,
+}
 
 -- Lets a player in. Returns whether the server took them, and if not why: upstream's KickReason ("nameInUse"), or a text.
 function World.join(self: World, options: JoinOptions): (boolean, string?)
@@ -790,6 +802,9 @@ function World.join(self: World, options: JoinOptions): (boolean, string?)
 	if type(color) ~= "string" or string.match(color, "^%x%x%x%x%x%x$") == nil then
 		fail(`a player's color is "rrggbb", not {color}`)
 	end
+	if options.deltas and not options.client then
+		fail("deltas are for a player with a client")
+	end
 	local team = if options.team == nil then nil else teamOf(options.team)
 	if team ~= nil and running.round ~= nil then
 		fail(`"{running.round.name}" gives out the teams`)
@@ -801,7 +816,7 @@ function World.join(self: World, options: JoinOptions): (boolean, string?)
 	local con = running.host.connections:connect(id)
 	con.team = team
 	if options.client then
-		running.host.connections:serve(con, id)
+		running.host.connections:serve(con, id, options.deltas)
 	end
 	local connect = Packets.Connect.new()
 	connect.addressTCP = id

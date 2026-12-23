@@ -171,6 +171,63 @@ return {
 		assert.truthy(found > 1000 and edges > 1000)
 	end,
 
+	["a tree with a tileSize finds what each building's own hitbox gives, where the building is now"] = function()
+		local rand = Rand.new(21)
+		local bounds = Rect.new(0, 0, 800, 800)
+		local tree, plain = QuadTree.new(bounds), QuadTree.new(bounds)
+		tree.tileSize = 8
+		local list = {}
+		for i = 1, 300 do
+			local build: any = { id = i, block = { size = rand:randomInt(4) + 1 } }
+			-- on the grid, as buildings are, and a few between
+			local off = if i % 5 == 0 then f32(rand:random(8) / 3) else 0
+			build.x, build.y = f32(rand:randomInt(99) * 4 + off), f32(rand:randomInt(99) * 4 + off)
+			function build.hitbox(self: any, out: Rect.Rect)
+				out:setCentered(self.x, self.y, self.block.size * 8, self.block.size * 8)
+			end
+			list[i] = build
+			tree:insert(build)
+			plain:insert(build)
+		end
+		assert.equal(shape(tree), shape(plain))
+		local wrong, found = {}, 0
+		for i = 1, 400 do
+			if i == 200 then
+				-- the map editor moves buildings that are in the tree
+				for k = 1, 300, 7 do
+					list[k].x = f32(list[k].x + 4)
+				end
+			end
+			local x, y = rand:randomInt(200) * 4, rand:randomInt(200) * 4
+			local w, h = rand:randomInt(40) * 4, rand:randomInt(40) * 4
+			if i % 2 == 0 then
+				-- one that ends or begins on a building's edge
+				local near, half = list[rand:randomInt(299) + 1], 0
+				half = near.block.size * 4
+				if i % 4 == 0 then
+					x, y = f32(f32(near.x - half) + half * 2), f32(f32(near.y - half) + half * 2 - 1)
+				else
+					w, h = f32(f32(near.x - half) - x), f32(f32(near.y - half) - y)
+				end
+			end
+			local got, want = Seq.new(), {}
+			tree:intersect(x, y, w, h, got)
+			plainIntersect(plain, x, y, w, h, function(build: any)
+				table.insert(want, build.id)
+			end)
+			local ids = {}
+			for k = 0, got.size - 1 do
+				table.insert(ids, got:get(k).id)
+			end
+			if table.concat(ids, ",") ~= table.concat(want, ",") then
+				table.insert(wrong, `query {i}`)
+			end
+			found += #want
+		end
+		assert.none(wrong, "queries that differ")
+		assert.truthy(found > 1000)
+	end,
+
 	["a query sees what its Cons removes and adds as it goes"] = function()
 		local tree = QuadTree.new(Rect.new(0, 0, 100, 100))
 		local objects = {}

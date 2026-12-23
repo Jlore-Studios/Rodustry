@@ -24,6 +24,11 @@ local function toLong(x: number): number
 	return if x ~= x then 0 elseif x < 0 then math.ceil(x) else math.floor(x)
 end
 
+-- The frame's number. A host without Core.graphics, which Java always has, stays at 0.
+local function frameId(): number
+	return if Core.graphics ~= nil then Core.graphics:getFrameId() else 0
+end
+
 local meanWindow = 120
 local refreshTimeMillis = 100
 
@@ -68,11 +73,11 @@ end
 
 function Methods.add(self: PerfCounter, nanos: number)
 	self.mean:add(f32(nanos))
-	self.lastUpdateFrame = Core.graphics:getFrameId()
+	self.lastUpdateFrame = frameId()
 end
 
 function Methods.begin(self: PerfCounter)
-	self.lastUpdateFrame = Core.graphics:getFrameId()
+	self.lastUpdateFrame = frameId()
 	self.began = true
 	self.beginTime = PerfCounter.nanos()
 end
@@ -81,13 +86,13 @@ function Methods.end_(self: PerfCounter, subtract: number?)
 	if not self.began then
 		return
 	end
-	self.lastUpdateFrame = Core.graphics:getFrameId()
+	self.lastUpdateFrame = frameId()
 	self.began = false
 	self.mean:add(f32(PerfCounter.nanos() - self.beginTime - (subtract or 0)))
 end
 
 function Methods.checkUpdate(self: PerfCounter)
-	if self.lastUpdateFrame < Core.graphics:getFrameId() then
+	if self.lastUpdateFrame < frameId() then
 		self.mean:add(0)
 	end
 end
@@ -106,7 +111,7 @@ function Methods.endPart(self: PerfCounter)
 end
 
 function Methods.finishParts(self: PerfCounter)
-	self.lastUpdateFrame = Core.graphics:getFrameId()
+	self.lastUpdateFrame = frameId()
 	self.mean:add(f32(self.partValue))
 	self.partValue = 0
 end

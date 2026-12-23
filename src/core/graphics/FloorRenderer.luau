@@ -29,11 +29,13 @@ local EventType = require("../game/EventType")
 local Events = require("../arc/Events")
 local IntSeq = require("../arc/struct/IntSeq")
 local IntSet = require("../arc/struct/IntSet")
+local Log = require("../arc/util/Log")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local Rect = require("../arc/math/geom/Rect")
 local Seq = require("../arc/struct/Seq")
 local Threads = require("../arc/util/Threads")
+local Time = require("../arc/util/Time")
 local Tmp = require("../arc/util/Tmp")
 
 local f32, idiv, toInt = Num.f32, Num.idiv, Num.toInt
@@ -204,14 +206,20 @@ function FloorRenderer.recacheTile(self: FloorRenderer, a: any, b: number?)
 	end
 end
 
+-- Where an edge of the screen is, in chunks: a float, rounded at each step as Java's is, since a cast follows.
+local function edge(center: number, half: number, margin: number): number
+	return f32(f32(f32(center + half) + margin) / chunkunits)
+end
+
 -- The chunks on screen, from 0: minx, miny, maxx, maxy. The last ones may be past the end of the cache.
 local function range(self: FloorRenderer): (number, number, number, number)
 	local camera, cache = Core.camera, self.cache :: any
-	local x, y, width, height = camera.position.x, camera.position.y, camera.width, camera.height
-	return math.max(toInt((x - width / 2 - pad) / chunkunits), 0),
-		math.max(toInt((y - height / 2 - pad) / chunkunits), 0),
-		math.min(Mathf.ceil((x + width / 2 + pad) / chunkunits), #cache),
-		math.min(Mathf.ceil((y + height / 2 + pad) / chunkunits), #cache[1])
+	local x, y = camera.position.x, camera.position.y
+	local width, height = f32(camera.width / 2), f32(camera.height / 2)
+	return math.max(toInt(edge(x, -width, -pad)), 0),
+		math.max(toInt(edge(y, -height, -pad)), 0),
+		math.min(Mathf.ceil(edge(x, width, pad)), #cache),
+		math.min(Mathf.ceil(edge(y, height, pad)), #cache[1])
 end
 
 local function inBounds(x: number, y: number, cache: any): boolean
@@ -464,12 +472,16 @@ function FloorRenderer.reload(self: FloorRenderer, ignoreWalls: boolean?)
 
 	-- pre-cache chunks
 	if not dynamic then
+		Time.mark()
+
 		for x = 0, chunksx - 1 do
 			for y = 0, chunksy - 1 do
 				Threads.rest()
 				cacheChunk(self, x, y, ignoreWalls == true)
 			end
 		end
+
+		Log.debug("Generated world mesh: @ms", { Time.elapsed() })
 	end
 end
 

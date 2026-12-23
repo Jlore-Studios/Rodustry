@@ -101,6 +101,10 @@ return games({
 			getDeltaTime = function()
 				return seconds
 			end,
+			-- As every Graphics of Java's has: what times a frame asks for its number.
+			getFrameId = function(): number
+				return 1
+			end,
 		} :: any
 		logic:update()
 		assert.equal(Vars.state.tick, 30)

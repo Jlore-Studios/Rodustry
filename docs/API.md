@@ -30,6 +30,7 @@ world:close()
 |---|---|
 | `upstream` | The pinned upstream versions (`src/core/Upstream.luau`): `MINDUSTRY_TAG`, `MINDUSTRY_COMMIT`, `ARC_COMMIT` and their repos. |
 | `readPacket(data)` | On a client: what a server's buffer says ("Clients", below). |
+| `packetReader()` | On a client: the same, for one that is sent deltas ("Clients", below). |
 | `createWorld(options)` | Makes a world and starts its game. An option that can't be is an error that says which and why, and leaves nothing behind. |
 | `loadWorld(data, options?)` | Makes a world that goes on where a save left off ("Maps and saves", below). `options` is `{ seed? }`. |
 | `readMap(data)` | What a map's file or a save says of itself, or `nil` and what is wrong with it. |
@@ -272,6 +273,7 @@ the same names. A tile is `{ x, y }`, a building any tile it is on, a unit its i
 | `requestDropPayload` | `x`, `y` |
 | `deletePlans` | `positions` (tiles) |
 | `connectConfirm` | The player's client has loaded the world (`client = true`). |
+| `packetsReceived` | `ranges`: what a client with `deltas` got, as `packetReader():received()` makes it. Taken while they load, too. |
 | `requestBlockSnapshot` | `pos` (a tile): sends the client this building's state |
 | `menuChoose` | `menuId`, `option` |
 | `textInputResult` | `textInputId`, `text?` (left out: they closed it) |
@@ -324,6 +326,9 @@ On the server:
   `data` is a buffer, one packet. Send the reliable ones in order over a `RemoteEvent`. The others may be lost or come
   late, and go over an `UnreliableRemoteEvent` if they fit. Call it for every player with a client after `step`, also
   after they were kicked, whose reason is among the last. What isn't taken piles up.
+- `world:join({ ..., client = true, deltas = true })`: entity snapshots, nearly all of the traffic, are only what has changed
+  since what this client says it has. In a full place of 30 players that is 13 KB a second to each instead of 32. The client
+  has to read with `packetReader()` and send what its `received()` returns. Until it does, it is sent everything whole.
 - What a player's client asks for comes as intents, as above: `roblox/client/host/Outbox` makes them of the client's calls.
 
 On the client:
@@ -332,12 +337,17 @@ On the client:
   between two frames, in the order they came, as `roblox/client/host/HostNet`'s `receive` does. In this repository,
   `src/net/PacketCodec`'s `read(data, true)` is the same. Its arguments are read as it is handled, so bytes that are
   wrong raise their error there. Upstream then shows it and closes the connection.
+- `Rodustry.packetReader()`: for a player who joined with `deltas`, a new one each time they join. Its `read(data)` takes every
+  packet, as `readPacket` does, and returns `nil` too for a snapshot that came so late that newer ones have replaced it. Its
+  `received()` is the intent `packetsReceived`, for what came since the last call, or `nil`. Send it once for each batch of
+  packets, some five times a second, over the `RemoteEvent`. Snapshots that are lost, late or doubled do no harm: nothing is
+  sent against one that the client hasn't confirmed. One whose confirmation is lost is written whole after 30 snapshots at most.
 - The client's own `connectConfirm`, which `NetClient` calls once the world is loaded, has to reach the server.
 
 What to count on:
 
-- A buffer is opaque. Its first byte is upstream's packet id and the rest is upstream's bytes, but deltas against what a
-  client already has may change that without changing the calls above.
+- A buffer is opaque. Its first byte is upstream's packet id and the rest is upstream's bytes, but for a delta, whose first
+  byte is 255 (`src/net/EntityDeltas.luau`).
 - A snapshot packet holds 800 bytes (upstream's `maxSnapshotSize`) and what goes over with its last entity. Send one that
   the unreliable event can't carry over the reliable one. The world is one buffer, as large as a save: split it if the
   transport has a limit.
@@ -346,5 +356,4 @@ What to count on:
 ## To come
 
 - A player's plans shown to their team (`clientPlanSnapshot`), and menus built by a server (`menuBuilderChoose`).
-- Deltas inside the snapshots' buffers.
 - Appearance: a skin id and a name-style id per unit, building and player, which the renderer reads.

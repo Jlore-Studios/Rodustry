@@ -14,6 +14,7 @@
 -- as      native (the default) compiles every module to native code, which takes the least time to run through. "server"
 --         compiles as a Roblox server does (bench/loader.luau): only then do the milliseconds say something of one.
 -- players, seed, minutes, rounds
+-- mode    what the place plays: survival, hexPvp, towerDefense (roblox/server/Playlist)
 -- arrive  over how many minutes the players come (3)
 -- army    how many units their team has besides their own (20)
 -- look=1  counts what the entity snapshots are made of too, by the class of the entity. The milliseconds are too many then.
@@ -28,6 +29,7 @@ local given: { [string]: string } = {
 	seed = "1",
 	minutes = "60",
 	rounds = "4",
+	mode = "survival",
 	arrive = "3",
 	army = "20",
 	look = "0",
@@ -52,6 +54,8 @@ local crowd = Crowd.new({
 	arrive = number("arrive") * 3600,
 	army = number("army"),
 	troll = 6,
+	mode = given.mode,
+	settle = true,
 	look = number("look") == 1,
 	strangers = number("strangers") == 1,
 })
@@ -59,7 +63,7 @@ local crowd = Crowd.new({
 local ticks = number("minutes") * 3600
 local rounds = number("rounds")
 local began = os.clock()
-print(`{given.players} players, {given.minutes} minutes, {given.rounds} rounds, compiled as {given.as}`)
+print(`{given.players} players, {given.minutes} minutes, {given.rounds} rounds, {given.mode}, compiled as {given.as}`)
 print("round  minutes  players  server ms  intents ms  sync ms  send ms  worst  begin  KB/s each  peak KB/s  memory MB")
 
 local last = { ticks = 0, server = 0, intents = 0, sync = 0, send = 0, seconds = 0, bytes = 0 }

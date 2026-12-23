@@ -5,7 +5,7 @@
 -- A turret fed items, each accepted item firing its own bullet type. init adds the item
 -- filter consumer that takes them: upstream's anonymous ConsumeItemFilter subclass, here
 -- one instance carrying its overrides (an efficiency that reads the building's held ammo,
--- an empty display, and a build that waits for the UI tables like the base class's).
+-- an empty display, and a build that marks the ammo it fires next).
 --
 -- The translation:
 --   - ammo takes its item, bullet pairs as one Luau array, as a Java varargs parameter
@@ -21,10 +21,13 @@ local Building: any = require("../../../../entities/Building")
 local ConsumeItemFilter = require("../../../consumers/ConsumeItemFilter")
 local EventType = require("../../../../game/EventType")
 local Events = require("../../../../arc/Events")
+local Image = require("../../../../arc/scene/ui/Image") :: any
 local Items: any = require("../../../../content/Items")
 local LAccess = require("../../../../logic/LAccess")
+local MultiReqImage = require("../../../../ui/MultiReqImage") :: any
 local Num = require("../../../../java/Num")
 local OrderedMap = require("../../../../arc/struct/OrderedMap")
+local ReqImage = require("../../../../ui/ReqImage") :: any
 local Stat = require("../../../meta/Stat")
 local StatUnit = require("../../../meta/StatUnit")
 local StatValues = require("../../../meta/StatValues")
@@ -100,8 +103,22 @@ function ItemTurret.init(self: ItemTurret)
 	local consumer = ConsumeItemFilter.new(function(i: any): boolean
 		return self.ammoTypes:containsKey(i)
 	end)
-	-- Upstream's anonymous subclass: valid while the turret can shoot, and nothing shown
-	-- in the stats. Its build waits for the UI tables, as the base class's does.
+	-- Upstream's anonymous subclass.
+	consumer.build = function(_consumer: any, build: any, table_: any)
+		local image = MultiReqImage.new()
+		Vars.content:items():each(function(i: any): boolean
+			return consumer.filter(i) and i:unlockedNow()
+		end, function(item: any)
+			image:add(ReqImage.new(Image.new(item.uiIcon), function(): boolean
+				return Building.instanceOf(build, ItemTurret.ItemTurretBuild)
+					and not build.ammo:isEmpty()
+					and build.ammo:peek().item == item
+			end))
+		end)
+
+		table_:add(image):size(8 * 4)
+	end
+	--valid when it can shoot
 	consumer.efficiency = function(_consumer: any, build: any): number
 		return if Building.instanceOf(build, ItemTurret.ItemTurretBuild)
 				and build.ammo.size > 0
@@ -109,6 +126,7 @@ function ItemTurret.init(self: ItemTurret)
 			then 1
 			else 0
 	end
+	--don't display
 	consumer.display = function(_consumer: any, _stats: any) end
 	self:consume(consumer)
 

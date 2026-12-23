@@ -73,8 +73,8 @@ waves among them. Two things are the host's to connect:
 The waves' numbers are a first guess: nobody has played them. An undefended core falls in the ninth wave.
 
 **Slice 9, the campaign's dialogs** (`lane/game-09-campaign-dialogs`): `LoadoutDialog`, `CampaignRulesDialog`,
-`CampaignCompleteDialog`, `SectorSelectDialog` and `ResearchDialog` are whole. `LaunchLoadoutDialog` is whole but for
-picking a schematic, which errors: its picture is `SchematicsDialog.SchematicImage`.
+`CampaignCompleteDialog`, `SectorSelectDialog` and `ResearchDialog` are whole. `LaunchLoadoutDialog` was whole but for
+picking a schematic (slice 12).
 
 - `tools/extract/VectorsGameScreens.java` (`campaign-dialogs.json`) and `VectorsGameResearch.java`
   (`research-dialog.json`) play each dialog step by step on the ui and defense lanes' harness (`VectorsUiScreens`,
@@ -99,10 +99,6 @@ How it works, where it isn't Java's shape:
   `game-universe.json` and `game-teams.json`. It runs with `VectorsPathfinding.java`, whose worlds it uses.
 - **FogControl's threads** are `run()`, one turn of each, which comes at the end of every game update
   (`Trigger.afterGameUpdate`), as the pathfinders' passes do.
-- **A planet's generator** is still the content dump's table, which only names its class, until the maps lane's generators
-  are in. Logic's `tellGenerator` calls `onSectorCaptured` and `onSectorLost` where there is one. All any of them does
-  there is redraw the planet, so a headless game misses nothing, and a client errors. When the generators land, call
-  them straight and drop `tellGenerator`.
 - **In a campaign a unit builds only what is unlocked** (`BuilderComp`), in Java too: a scenario's `plans` for anything
   else do nothing.
 
@@ -159,8 +155,26 @@ nothing a round shows: where a clock starts, or `<` against `<=` on a distance.
 `LoadoutDialog` and `LaunchLoadoutDialog` taken out in turn: 129 of 751 change nothing the specs see. Those were read
 one by one: a start that `show` replaces, an alignment inside a cell that is filled, `Class.define`'s fields, a guard
 whose case comes out the same without it, the sorting of the tree's lines, which the specs don't record, and the
-schematic picker, which isn't ported. A straight line between two nodes is read against Java, not seen: no tree in the
-specs has one. `ResearchDialog` had no one-token mutants.
+schematic picker, which wasn't ported then. A straight line between two nodes is read against Java, not seen: no tree in the
+specs has one.
+
+**Slice 13, second checks** (`lane/game-13-second-checks`): in both modes a client that reads the world the server sends
+knows what the server knew: each tile, the cores, the rules, and where each team may build (`ModeServer.spec`). Nothing of
+a mode runs on a client. `tools/parity/steady.sh` writes the same digests for every scenario, the campaigns too.
+`PlanetDialog`'s vectors have a submission's link, bases left, sectors that can't be played, two stars and moved presets.
+Taking out each of its 374 statements left 157 that no case of slice 11 saw; the later cases catch 42 of those.
+Of 400 one-token mutants of it 87 survived, and of `ResearchDialog`'s 379, 117. Each was read next to the Java: roundings
+too small to show, starts that `show` replaces, alignment in cells that are filled, `showOverview`, whose dialog upstream
+never shows, and guards that come out the same.
+
+**Slice 12, the schematics to launch with** (`lane/game-12-loadout`): `LaunchLoadoutDialog` is whole, with `arc`'s
+`SchematicImage`. The `picks` case of `campaign-dialogs.json` has a saved schematic of each kind (one with a block of the
+other planet, one with a block for space, one of a bigger core), picks them, and launches. A recorder there must give
+the core's loadouts in an ordered map (blocks hash by identity), say that its pictures aren't disposed, and count a `text`
+or `press` step over every dialog in the scene, the one underneath too. 139 deletions and 58 one-token mutants of the
+file: what survives is the starts that `show` replaces, `Class.define`'s fields, the default loadout, which upstream's own
+condition never reaches, a second `row()`, the guard for an item of no amount, which `ItemSeq` never yields, a column's
+exact width, and the last counts of a row (`i`), whose sign doesn't matter to `%`.
 
 A mutation script must count a timed-out run apart from a failed one, and check that the unchanged specs pass first.
 This lane's first run of slice 2 did neither, and took timeouts for caught mutants.
@@ -186,25 +200,11 @@ local files are upstream's checkout.
 
 ## Next
 
-1. `LaunchLoadoutDialog`'s schematics, on `lane/arc-17-schematics`, which has `SchematicsDialog.SchematicImage`. Then give
-   `VectorsGameResearch.java` a real planets' dialog: its own is a stand-in.
-2. What Needs lists, as each lands. WorldLabel has: hold where a marker's label goes, and its size, to Java.
-
-## Needs
-
-- `saves`: Map (`GameState.map` and `playtestingMap`; `lane/production-06-saves` has it) and SaveVersion (FogControl's
-  chunk of a save); `Saves.saveSector` (`Logic.sectorCapture` on a client).
-- `maps`: the planets' generators (`tellGenerator`, above), and `Sector.saveInfo` and `loadInfo`, which
-  `SectorInfo.prepare` and `Universe.runTurn` call.
-- `ui`: the game over screen (`Logic.gameOver`).
-- `view` and `ui`: `Vars.renderer.lights` (a marker's light). `systems`: a logic display's or a
-  canvas's texture (a TextureMarker).
+Nothing is `todo` or `partial`, and nothing here waits on another lane. What nobody has checked yet: how hard Tower Defense's waves are
+for people.
 
 ## Open problems
 
-- On `train/1223-1900` (7c5e0bfd), without this lane's work, three tests fail, alone too: two of `core/entities/Damage`
-  (fires are counted at `createNet`, and none come) and one of `core/type/WeaponVectors` (`Weapon.luau:502` calls a bullet's
-  `rotation`, which is a number there).
 - A vector must not walk an `ObjectMap` or a set of content in its own order: blocks and items hash by identity, so CI's
   whole run (`sh tools/extract/run.sh`) and a class run alone can write different files. Sort by id first, and run the
   whole of it before a slice's last push.

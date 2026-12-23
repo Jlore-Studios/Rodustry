@@ -5,7 +5,9 @@
 local fs = require("@lune/fs")
 local assert = require("../../assert")
 local json = require("../../../tools/json")
-local UI = require("../../../src/core/core/UI")
+local Class = require("../../../src/core/java/Class")
+local Control = require("../../../src/core/core/Control")
+local UI = require("../../../src/core/core/UI") :: any
 
 return {
 	["roundAmount rounds down to the step Java's uses"] = function()
@@ -50,5 +52,22 @@ return {
 		UI.billions, UI.millions, UI.thousands = names[1], names[2], names[3]
 		assert.none(wrong, "amounts that aren't Java's")
 		assert.truthy(#java.amounts > 70)
+	end,
+
+	["it is loaded after the control, its fonts and the mods"] = function()
+		-- As the client's Launcher does: Class has its own names only for what content is made of.
+		if Class.ofModule(Control) == nil then
+			Class.define(Control, { name = "mindustry.core.Control", kind = "class", opaque = true })
+		end
+		local wanted = {}
+		for _, descriptor in UI:getDependencies() do
+			table.insert(wanted, descriptor:toString())
+		end
+		assert.equal(wanted, {
+			"Control, mindustry.core.Control",
+			"outline, arc.graphics.g2d.Font",
+			"default, arc.graphics.g2d.Font",
+			"Mods, mindustry.mod.Mods",
+		})
 	end,
 }

@@ -23,6 +23,7 @@ local MirrorFilter = require("../../../../src/core/maps/filters/MirrorFilter")
 local Num = require("../../../../src/core/java/Num")
 local Rect = require("../../../../src/core/arc/math/geom/Rect")
 local Team = require("../../../../src/core/game/Team")
+local Threads = require("../../../../src/core/arc/util/Threads")
 local Tiles = require("../../../../src/core/world/Tiles")
 local Vars = require("../../../../src/core/Vars")
 local World = require("../../../../src/core/core/World")
@@ -172,6 +173,31 @@ spec["each filter leaves a map as Java's does"] = function()
 	do
 		assert.truthy(changed[name], `{name} changes a map`)
 	end
+end
+
+-- A large map's filters take seconds, and Roblox stops a script that never pauses.
+spec["a filter lets the host rest at each row"] = function()
+	withContent()
+	local rests = 0
+	Threads.setRest(function()
+		rests += 1
+	end)
+	local case = vectors.cases[1]
+	local seen: { [string]: number } = {}
+	for _, name in { "NoiseFilter", "MedianFilter" } do
+		local tiles, filter = makeTiles(case), classes[name].new()
+		local input = GenerateFilter.GenerateInput.new()
+		input:begin(case.w, case.h, function(x: number, y: number): any
+			return tiles:getn(x, y)
+		end)
+		rests = 0
+		filter:apply(tiles, input)
+		seen[name] = rests
+	end
+	Threads.setRest(nil)
+	-- One with a buffer goes over the map twice.
+	assert.equal({ classes.NoiseFilter.new():isBuffered(), classes.MedianFilter.new():isBuffered() }, { false, true })
+	assert.equal(seen, { NoiseFilter = case.h, MedianFilter = 2 * case.h })
 end
 
 spec["each filter has Java's fields, flags and options"] = function()

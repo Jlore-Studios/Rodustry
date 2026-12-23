@@ -160,7 +160,11 @@ function VertexBatch3D.vertex(self: VertexBatch3D, a: any, b: any?, c: number?, 
 			vertices[idx + self.colorOffset + 1] = d
 		end
 	elseif getmetatable(a) == nil then
+		-- numSetTexCoords stays, as upstream's does here alone.
 		table.move(a, 1, self.vertexSize, idx + 1, vertices)
+		self.vertexIdx = idx + self.vertexSize
+		self.numVertices += 1
+		return
 	else
 		if b ~= nil then
 			self:color(b)

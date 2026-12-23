@@ -13,6 +13,7 @@ local EventType = require("../../../src/core/game/EventType") :: any
 local Events = require("../../../src/core/arc/Events") :: any
 local GameState = require("../../../src/core/core/GameState") :: any
 local Lod = require("../../../src/core/graphics/Lod")
+local PerfCounter: any = require("../../../src/core/core/PerfCounter")
 local Mathf = require("../../../src/core/arc/math/Mathf") :: any
 local Num = require("../../../src/core/java/Num")
 local Renderer = require("../../../src/core/core/Renderer") :: any
@@ -42,6 +43,10 @@ local function renderer(): any
 	Core.graphics = {
 		width = 800,
 		height = 600,
+		-- As every Graphics of Java's has: what times a frame asks for its number.
+		getFrameId = function(): number
+			return 1
+		end,
 		getWidth = function(self: any): number
 			return self.width
 		end,
@@ -228,6 +233,14 @@ return keep({ Core, Vars, Renderer, Lod }, {
 		local now = { white.r, white.g, white.b, white.a }
 		white:set(1, 1, 1, 1)
 		assert.equal(now, { 1, 1, 1, 1 })
+	end,
+
+	["it times its update as Java does"] = function()
+		local r = renderer()
+		local count = PerfCounter.render.mean:getCount()
+		r:update()
+		r:update()
+		assert.equal(PerfCounter.render.mean:getCount(), count + 2)
 	end,
 
 	["it keeps what is added to it, and passes on what its parts do"] = function()

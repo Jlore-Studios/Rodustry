@@ -125,10 +125,35 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
   at, which are doubles on purpose (`Draw`'s header), and `VelComp.velAddNet(v)`, which would differ only if `v` were the
   entity's own `vel`.
 - For the owners of `content/Fx` and `entities/effect`: their lights pass an opacity worked out in doubles in the same
-  way (`Fx`'s `0.6 * e:fout()`, `TriangleEffect`, `ParticleEffect`). Read, not proven to show.
+  way (`Fx`'s `0.6 * e:fout()`, `TriangleEffect`, `ParticleEffect`). `lane/power-11-entities` has the effect classes.
 - `WeaponVectors.spec` failed in train/1223-1900: `lane/entities-10-fights` made `Weapon` turn a bullet by `rotation()`,
   as Java does, and the spec's stand-in bullet still had `setRotation`. The stand-in has `rotation()` now. That train's
   other failure, `Damage.spec`, is fixed by `lane/world-10-sweep`, which this branch contains.
+
+`lane/power-11-entities`, the second reading of `src/core/entities` with its bullets, effects, parts, patterns and units:
+
+- Read whole, next to the Java. In `entities`: `Damage`, `Effect`, `EntityCollisions`, `EntityGroup`, `EntityIndexer`,
+  `Fires`, `GroupDefs`, `Leg`, `LegDestroyData`, `Lightning`, `Mover`, `Predict`, `Puddles`, `Sized`, `TargetPriority`,
+  `Units` and `UnitSorts`; `EntityIO` and the pool reset of `EntityProcess` next to the annotation processor's; and every
+  one-definition assembly, its components, flags and class ID next to `@EntityDef` and `classids.properties`. In
+  `bullet`, all 26 types. In `effect`, all 10 classes. In `part`, all 7. In `pattern`, all 8. In `units`: `AIController`,
+  `BuildPlan`, `StatusEntry`, `UnitController` and `WeaponMount`. Not read: `abilities`, which the units lane has done.
+- Fixed in `EntityGroup`: `clear` kept the runs an entity had scheduled inside `fixedUpdate`, so they ran after a reset;
+  `update(filter)` updated the entity it had given the filter, where Java reads the array again after it; and
+  `checkNextId` of the largest int went past it, where Java's sum wraps and leaves the last ID alone.
+  `api/Host`, `payloadreplay` and `inputs` started the IDs over with that call, which in Java does nothing. They pass
+  one less now, the largest ID that works in both, and the next ID is 0 as before.
+- Fixed in `ParticleEffect`, `TriangleEffect` and `WaveEffect`: a light's opacity wasn't rounded to a float before it
+  became a byte of the color, so it came out one step too bright or too dark at some opacities.
+- Fixed in `EffectSpawnerPart`: an effect's rotation was rounded once where Java rounds each sum, so an effect could turn
+  by a last place of a float.
+- `SecondReading.spec` holds them to `entityreading.json` (`tools/extract/VectorsPowerEntities.java`). It also holds
+  where the rays of `Damage.tileDamage` end, for 1,200 radii: each is a cosine cut to an int, which a last place could
+  move by a tile, and none differs.
+- Left as they are: the places, sizes and angles the parts and bullets draw at, which are doubles on purpose (`Draw`'s
+  header). `RegionPart`'s heat light multiplies in doubles too, but `Draw.alpha` rounds that one product.
+- For the owner of `content/Fx`: its lights still pass `0.6 * e:fout()` and the like in doubles, the same difference as
+  the three effect classes had. Read, not proven to show.
 
 ## Conventions and decisions
 
