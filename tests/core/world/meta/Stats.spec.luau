@@ -122,14 +122,11 @@ return {
 		StatCat.all:pop()
 	end,
 
-	["a StatValue's display errors on the UI, and localized on the bundle"] = function()
-		local value = StatValues.number(1, StatUnit.none)
+	["a StatValue with an image in it errors on the UI"] = function()
+		local value = StatValues.items(true, {})
 		assert.errors(function()
 			value({})
 		end, "not yet ported", "display")
-		assert.errors(function()
-			Stat.health:localized()
-		end, "Core.bundle", "localized")
 		assert.errors(function()
 			StatValues.displayItem({})
 		end, "not yet ported", "displayItem")

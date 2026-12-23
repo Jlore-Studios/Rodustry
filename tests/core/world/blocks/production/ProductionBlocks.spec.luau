@@ -717,20 +717,26 @@ return {
 			outputValues:get(0)({})
 		end, "not yet ported (UI)", "the separator's output value")
 
-		-- A boosting liquid consumer takes a drill's booster line to the bundle text, and an
-		-- item consumer takes a wall crafter's there (its period is set on the way).
+		-- A boosting liquid consumer gives a drill its booster line, and an item consumer gives
+		-- a wall crafter its own (its period is set on the way).
 		local boosted = statBlock(Drill.new("statshape-drill-boosted"))
 		local coolant = ConsumeLiquid.new(Liquids.water, f32(0.25))
 		coolant:boost()
 		boosted.consumers = { coolant }
-		assert.errors(function()
-			boosted:setStats()
-		end, "not yet ported (Core.bundle)", "a boosted drill's booster line")
+		boosted:setStats()
+		assert.equal(
+			statshape.shape(boosted.stats),
+			statshape.shape(byName.drill.stats) .. ";optional>booster:1",
+			"a boosted drill's booster line"
+		)
 		local walled = statBlock(WallCrafter.new("statshape-wall-boosted"))
 		walled.itemConsumer = ConsumeItems.new(itemStacks)
-		assert.errors(function()
-			walled:setStats()
-		end, "not yet ported (Core.bundle)", "a boosted wall crafter's booster line")
+		walled:setStats()
+		assert.equal(
+			statshape.shape(walled.stats),
+			statshape.shape(byName.wallCrafter.stats) .. ";optional>booster:1",
+			"a boosted wall crafter's booster line"
+		)
 		assert.equal(walled.stats.timePeriod, f32(120), "the item boost time is the stats' period")
 	end,
 }

@@ -1,9 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/meta/Stat.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: localized() needs Core.bundle.
+-- Translated to Luau by Jlore Studios, 2026-12-20. Changes: the statics are the module's fields.
 
 -- Describes one type of stat for content. Each one registers itself in `all` (a Seq) at construction, which gives
 -- it its id; the statics below are in upstream's order, so the ids match.
+local Core = require("../../arc/Core")
 local Seq = require("../../arc/struct/Seq")
 local StatCat = require("./StatCat")
 
@@ -20,8 +21,8 @@ function Stat.new(name: string, category: any?): Stat
 	return self
 end
 
-function Stat.localized(_self: Stat): string
-	error("Stat: not yet ported (Core.bundle)", 2)
+function Stat.localized(self: Stat): string
+	return Core.bundle:get("stat." .. string.lower(self.name))
 end
 
 function Stat.toString(self: Stat): string
