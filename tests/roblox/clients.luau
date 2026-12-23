@@ -93,6 +93,7 @@ local FILES = {
 	locales = "en",
 	["bundles/bundle.properties"] = [[
 play = Play
+menu = Menu
 settings = Settings
 editor = Editor
 campaign = Campaign

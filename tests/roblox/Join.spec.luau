@@ -12,6 +12,7 @@ local Frames = require("../../roblox/shared/Frames")
 local Groups = require("../../src/core/gen/Groups") :: any
 local keep = require("../keep")
 local KeptFiles = require("../../roblox/shared/KeptFiles")
+local PacketCodec = require("../../src/net/PacketCodec") :: any
 local rounds = require("../../roblox/server/Rounds")
 local serving = require("./serving")
 local Team = require("../../src/core/game/Team") :: any
@@ -192,6 +193,47 @@ tests["from the menu into the server's world, and out again"] = function()
 		shown.frame(5)
 		assert.equal(Vars.state:isMenu(), true)
 		assert.equal(sent("leave"), 2)
+	end)()
+end
+
+tests["what the server had to say of one world isn't over the next one"] = function()
+	local by = serve(2)
+	clients.playing(false, function(shown: clients.Shown)
+		local function fire(all: { Fired })
+			serving.fire(shown.player, all)
+		end
+		local function notice(message: string)
+			for _, chunk in Frames.stream({ PacketCodec.write({ call = "infoMessage", message = message }, true) }) do
+				shown.player.remotes.Packets:fire(1, chunk)
+			end
+			shown.frame(30)
+			assert.truthy(shown.reads(message))
+		end
+		shown.load()
+		shown.frame(30)
+		Vars.ui.join:connect("roblox", Vars.port)
+		shown.frame(5)
+		fire(by[1])
+		shown.frame(30)
+		assert.equal(Vars.state:isGame(), true)
+
+		-- One that they have read, and one that is open as the next world comes, beside a dialog of their own.
+		notice("welcome")
+		shown.click("OK")
+		shown.frame(60)
+		assert.equal(shown.reads("welcome"), false)
+		Vars.ui.settings:show()
+		shown.frame(30)
+		notice("gameover")
+		fire(by[1])
+		shown.frame(60)
+		assert.equal(Vars.state:isGame(), true)
+		assert.equal(shown.reads("gameover"), false)
+		assert.equal(Vars.ui.settings:isShown(), true)
+		-- What comes after the world is of it.
+		notice("begun")
+		shown.frame(60)
+		assert.truthy(shown.reads("begun"))
 	end)()
 end
 
