@@ -13,7 +13,8 @@
 --   PathClock says how time and the time limit work. start() and stop() turn the passes on and off, and run() is one
 --   pass. What the loop posts to the main thread runs at once. An error in a pass is raised, not logged.
 -- - An int[] of a field's weights is a buffer of i32, 4 bytes a tile. innerCosts is a buffer of f32, a tile of the
---   cluster each, in place of an IntFloatMap by tile: innerAstar never leaves its cluster.
+--   cluster each, in place of an IntFloatMap by tile: innerAstar never leaves its cluster. It takes no team or cost:
+--   loadCluster reads what the cluster's tiles cost before the first of its searches. Its heap is PathfindQueue's too.
 -- - clusterAstar numbers a node by its place, in a slot (NODE_SLOTS), and keeps what it knows of each in buffers of the
 --   pathfinder's: upstream's maps and queue of a request, costs, cameFrom and frontier. Its heap takes PathfindQueue's
 --   steps, so ties go the same way.
@@ -46,7 +47,6 @@ local Num = require("../java/Num")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local PathClock = require("./PathClock")
-local PathfindQueue = require("./PathfindQueue")
 local Pathfinder = require("./Pathfinder")
 local Point2 = require("../arc/math/geom/Point2")
 local Rect = require("../arc/math/geom/Rect")
@@ -62,6 +62,9 @@ local readf32, writef32 = buffer.readf32, buffer.writef32
 local band, bor, lshift, rshift = bit32.band, bit32.bor, bit32.lshift, bit32.rshift
 local f32, idiv, imod, int32 = Num.f32, Num.idiv, Num.imod, Num.int32
 local pack, unpackX, unpackY = Point2.pack, Point2.x, Point2.y
+
+-- For rounding to a float in place: a call of Num.f32 costs more than the rest of a step.
+local scratch = buffer.create(4)
 
 local tilesize = 8
 local wallImpassableCap = 1000000
@@ -253,6 +256,12 @@ end
 local NODE_PORTALS = 8
 local NODE_SLOTS = 4 * NODE_PORTALS
 
+-- A cluster's tiles as innerAstar numbers them: row by row, with impassable ones round them, so that a step off the
+-- cluster needs no check. Two rows more on either side, for a search that starts on the edge round it.
+local GRID_WIDTH = clusterSize + 2
+local GRID_FIRST = GRID_WIDTH * 2 + 1
+local GRID_SIZE = GRID_WIDTH * (clusterSize + 4)
+
 -- One unit's request for a path.
 local PathRequest = {}
 PathRequest.__index = PathRequest
@@ -376,8 +385,12 @@ type Fields = {
 	fields: LongMap.LongMap,
 	fieldList: Seq.Seq,
 	-- these are for inner edge A* (temporary!)
+	-- innerAstar's, by tile of a grid (GRID_WIDTH): what entering it costs, and what the way to it has.
+	innerTiles: buffer,
 	innerCosts: buffer,
-	innerFrontier: PathfindQueue.PathfindQueue,
+	-- Its frontier, a heap: the tiles, and their weights.
+	innerQueue: buffer,
+	innerWeights: buffer,
 	-- clusterAstar's, by slot: the number of the last search that reached the node, its cost, and the slot it came from.
 	nodeSearch: buffer,
 	nodeCosts: buffer,
@@ -813,8 +826,10 @@ function ControlPathfinder.new(): ControlPathfinder
 			threadPathRequests = Seq.new(false),
 			fields = LongMap.new(),
 			fieldList = Seq.new(false),
-			innerCosts = buffer.create(clusterSize * clusterSize * 4),
-			innerFrontier = PathfindQueue.new(),
+			innerTiles = buffer.create(GRID_SIZE * 4),
+			innerCosts = buffer.create(GRID_SIZE * 4),
+			innerQueue = buffer.create(256 * 4),
+			innerWeights = buffer.create(256 * 4),
 			nodeSearch = buffer.create(slots * 4),
 			nodeCosts = buffer.create(slots * 4),
 			nodeFrom = buffer.create(slots * 4),
@@ -1079,6 +1094,37 @@ local function connect(cluster: Cluster, direction: number, portal: number, hi: 
 	(connections[portal + 1] :: LongSeq.LongSeq):add(hi, lo)
 end
 
+-- Reads what a cluster's tiles cost, for innerAstar.
+local function loadCluster(
+	self: ControlPathfinder,
+	team: number,
+	cost: PathCost,
+	minX: number,
+	minY: number,
+	maxX: number,
+	maxY: number
+)
+	local grid = self.innerTiles
+	local wwidth = Pathfinder.wwidth
+	local tiles = vars().pathfinder.tiles
+	local limited = vars().state.rules.limitMapArea
+
+	for i = 0, GRID_SIZE - 1 do
+		writef32(grid, i * 4, impassable)
+	end
+	for y = minY, maxY do
+		local row = GRID_FIRST + (y - minY) * GRID_WIDTH
+		for x = minX, maxX do
+			local pos = x + y * wwidth
+			writef32(
+				grid,
+				(row + x - minX) * 4,
+				if limited then costOf(team, cost, pos) else cost(team, readi32(tiles, pos * 4))
+			)
+		end
+	end
+end
+
 function ControlPathfinder.updateInnerEdges(
 	self: ControlPathfinder,
 	team: number,
@@ -1098,6 +1144,8 @@ function ControlPathfinder.updateInnerEdges(
 
 	-- clear all connections, since portals changed, they need to be recomputed.
 	cluster.portalConnections = {}
+
+	loadCluster(self, team, cost, minX, minY, maxX, maxY)
 
 	for direction = 0, 3 do
 		local portals = cluster.portals[direction + 1]
@@ -1141,12 +1189,8 @@ function ControlPathfinder.updateInnerEdges(
 					end
 
 					local connectionCost = self:innerAstar(
-						team,
-						cost,
 						minX,
 						minY,
-						maxX,
-						maxY,
 						x + y * wwidth,
 						otherX + otherY * wwidth,
 						moveX * otherFrom + ox,
@@ -1170,12 +1214,8 @@ end
 -- the goal.
 function ControlPathfinder.innerAstar(
 	self: ControlPathfinder,
-	team: number,
-	cost: PathCost,
 	minX: number,
 	minY: number,
-	maxX: number,
-	maxY: number,
 	startPos: number,
 	goalPos: number,
 	goalX1: number,
@@ -1183,25 +1223,13 @@ function ControlPathfinder.innerAstar(
 	goalX2: number,
 	goalY2: number
 ): number
-	local frontier, costs = self.innerFrontier, self.innerCosts
 	local wwidth = Pathfinder.wwidth
-	local tiles = vars().pathfinder.tiles
-	local limited = vars().state.rules.limitMapArea
-	local goalX, goalY = imod(goalPos, wwidth), idiv(goalPos, wwidth)
-
-	frontier:clear()
-	for i = 0, clusterSize * clusterSize - 1 do
-		writef32(costs, i * 4, math.huge)
+	local startX, startY = imod(startPos, wwidth) - minX, idiv(startPos, wwidth) - minY
+	-- A unit off the map starts outside the cluster: beside it at the least, or no tile of it is a step away.
+	if startX < -1 or startY < -1 or startX > clusterSize or startY > clusterSize then
+		return -1
 	end
-
-	do
-		-- A unit off the map's edge starts outside the cluster, where costs has no room: its cost is 0 below.
-		local x, y = imod(startPos, wwidth), idiv(startPos, wwidth)
-		if x >= minX and y >= minY and x <= maxX and y <= maxY then
-			writef32(costs, (x - minX + (y - minY) * clusterSize) * 4, 0)
-		end
-	end
-	frontier:add(startPos, 0)
+	local goalX, goalY = imod(goalPos, wwidth) - minX, idiv(goalPos, wwidth) - minY
 
 	if goalX2 < goalX1 then
 		goalX1, goalX2 = goalX2, goalX1
@@ -1210,43 +1238,104 @@ function ControlPathfinder.innerAstar(
 	if goalY2 < goalY1 then
 		goalY1, goalY2 = goalY2, goalY1
 	end
+	goalX1 -= minX
+	goalX2 -= minX
+	goalY1 -= minY
+	goalY2 -= minY
 
-	while frontier.size > 0 do
-		local current = frontier:poll()
+	local grid, costs = self.innerTiles, self.innerCosts
+	local queue: buffer, weights: buffer = self.innerQueue, self.innerWeights
+	local capacity = buffer.len(queue) // 4
 
-		local cx, cy = imod(current, wwidth), idiv(current, wwidth)
-		local currentCost = if cx >= minX
-				and cy >= minY
-				and cx <= maxX
-				and cy <= maxY
-			then readf32(costs, (cx - minX + (cy - minY) * clusterSize) * 4)
-			else 0
+	-- More than any way costs.
+	buffer.fill(costs, 0, 0x7F)
 
-		-- found the goal (it's in the portal rectangle)
-		if (cx >= goalX1 and cy >= goalY1 and cx <= goalX2 and cy <= goalY2) or current == goalPos then
+	local first = GRID_FIRST + startX + startY * GRID_WIDTH
+	writef32(costs, first * 4, 0)
+	writei32(queue, 0, first)
+	writef32(weights, 0, 0)
+	local size = 1
+
+	while size > 0 do
+		-- frontier.poll()
+		local current = readi32(queue, 0)
+		size -= 1
+		if size ~= 0 then
+			local x, weight = readi32(queue, size * 4), readf32(weights, size * 4)
+			local k = 0
+			local half = size // 2 -- loop while a non-leaf
+			while k < half do
+				local child = k * 2 + 1 -- assume left child is least
+				local childWeight = readf32(weights, child * 4)
+				local right = child + 1
+				if right < size then
+					local rightWeight = readf32(weights, right * 4)
+					if childWeight > rightWeight then
+						child = right
+						childWeight = rightWeight
+					end
+				end
+				if weight <= childWeight then
+					break
+				end
+				writei32(queue, k * 4, readi32(queue, child * 4))
+				writef32(weights, k * 4, childWeight)
+				k = child
+			end
+			writei32(queue, k * 4, x)
+			writef32(weights, k * 4, weight)
+		end
+
+		local cx, cy = current % GRID_WIDTH - 1, current // GRID_WIDTH - 2
+		local currentCost = readf32(costs, current * 4)
+
+		-- found the goal (it's in the portal rectangle, and so is goalPos)
+		if cx >= goalX1 and cy >= goalY1 and cx <= goalX2 and cy <= goalY2 then
 			return currentCost
 		end
 
 		for d = 1, 7, 2 do
-			local newx, newy = cx + nextOffsets[d], cy + nextOffsets[d + 1]
-			if newx > maxX or newy > maxY or newx < minX or newy < minY then
-				continue
-			end
-			local next_ = newx + wwidth * newy
+			local stepX, stepY = nextOffsets[d], nextOffsets[d + 1]
+			local next_ = current + stepX + stepY * GRID_WIDTH
 
 			-- currently flat cost
-			local add = if limited then costOf(team, cost, next_) else cost(team, readi32(tiles, next_ * 4))
+			local add = readf32(grid, next_ * 4)
 			if add < 0 then
 				continue
 			end
 
-			local newCost = f32(currentCost + add)
-			local at = (newx - minX + (newy - minY) * clusterSize) * 4
+			writef32(scratch, 0, currentCost + add)
+			local newCost = readf32(scratch, 0)
 
-			if newCost < readf32(costs, at) then
-				writef32(costs, at, newCost)
+			if newCost < readf32(costs, next_ * 4) then
+				writef32(costs, next_ * 4, newCost)
 				-- distance heuristic: manhattan
-				frontier:add(next_, f32(newCost + (math.abs(newx - goalX) + math.abs(newy - goalY))))
+				writef32(scratch, 0, newCost + (math.abs(cx + stepX - goalX) + math.abs(cy + stepY - goalY)))
+				local weight = readf32(scratch, 0)
+
+				-- frontier.add()
+				if size >= capacity then
+					local moreQueue, moreWeights = buffer.create(capacity * 8), buffer.create(capacity * 8)
+					buffer.copy(moreQueue, 0, queue)
+					buffer.copy(moreWeights, 0, weights)
+					queue, weights = moreQueue, moreWeights
+					self.innerQueue, self.innerWeights = queue, weights
+					capacity *= 2
+				end
+				local k = size
+				size += 1
+				while k > 0 do
+					local parent = (k - 1) // 2
+					local parentWeight = readf32(weights, parent * 4)
+					if weight >= parentWeight then
+						break
+					end
+					writei32(queue, k * 4, readi32(queue, parent * 4))
+					writef32(weights, k * 4, parentWeight)
+					k = parent
+				end
+				writei32(queue, k * 4, next_)
+				writef32(weights, k * 4, weight)
 			end
 		end
 	end
@@ -1305,6 +1394,8 @@ local function findClosestNode(
 	local bestPortalPair = INT_MAX
 	local bestCost = FLOAT_MAX
 
+	loadCluster(self, team, cost, minX, minY, maxX, maxY)
+
 	-- A* to every node, find the best one (I know there's a better algorithm for this, probably dijkstra)
 	for dir = 0, 3 do
 		local portals = cluster.portals[dir + 1]
@@ -1323,12 +1414,8 @@ local function findClosestNode(
 			local otherX, otherY = moveX * otherAverage + ox, moveY * otherAverage + oy
 
 			local connectionCost = self:innerAstar(
-				team,
-				cost,
 				minX,
 				minY,
-				maxX,
-				maxY,
 				tileX + tileY * wwidth,
 				otherX + otherY * wwidth,
 				moveX * otherFrom + ox,
@@ -1374,8 +1461,6 @@ local function nodePosition(
 			+ offsets[d + 2] * (clusterSize - 1)
 			+ nextOffsets[d + 2] / 2
 end
-
-local scratch = buffer.create(4)
 
 -- The nodes from one to another, in request.resultPath, or nil if there is no way.
 function ControlPathfinder.clusterAstar(
