@@ -9,7 +9,6 @@ local keep = require("../../keep")
 local bullets = require("../../bullets")
 local Attribute = require("../../../src/core/world/meta/Attribute")
 local Bullets = require("../../../src/core/content/Bullets")
-local Events = require("../../../src/core/arc/Events")
 local EventType = require("../../../src/core/game/EventType")
 local Fire = require("../../../src/core/entities/Fire")
 local Fires = require("../../../src/core/entities/Fires")
@@ -143,17 +142,12 @@ local function step(op: any): number
 	return 0
 end
 
-local listening = false
-
 return keep({}, {
 	["liquids poured and fires lit do what Java's do, step by step"] = bullets.headless(function()
-		if not listening then
-			listening = true
-			for _, trigger in { Trigger.fireCreate, Trigger.fireExtinguish, Trigger.neoplasmReact } do
-				Events.run(trigger, function()
-					bullets.log("trigger", trigger.ordinal)
-				end)
-			end
+		for _, trigger in { Trigger.fireCreate, Trigger.fireExtinguish, Trigger.neoplasmReact } do
+			bullets.listen(trigger, function()
+				bullets.log("trigger", trigger.ordinal)
+			end)
 		end
 		function Bullets.fireball.createNet(_: any, team: any, ...: number)
 			local row: { any } = { "fireball", team.id }

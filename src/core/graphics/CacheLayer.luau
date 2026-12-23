@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/graphics/CacheLayer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no shaders or drawing; init() starts all over.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no drawing; init() starts all over.
 
 -- The layers static blocks are cached and drawn on, each a shared instance with an id: CacheLayer.all holds them by id,
 -- from 1. Vars.init() calls init(), which makes the default ones (CacheLayer.normal, CacheLayer.walls, ...).
@@ -12,9 +12,10 @@
 -- - init() empties all before it adds the default layers. Java's would add a second set after the first, which a game
 --   never sees (Vars.init runs once); here a process can set up a game more than once (each spec does).
 --
--- Partial (port/status.json): Shaders aren't ported, so each ShaderLayer's shader is nil, and a ShaderLayer's begin
--- and end_, which draw through the renderer, error "not yet ported". CacheLayer's own are empty, as upstream's are.
+-- Partial (port/status.json): a ShaderLayer's begin and end_, which draw through the renderer, error "not yet ported".
+-- CacheLayer's own are empty, as upstream's are.
 local Mathf = require("../arc/math/Mathf")
+local Shaders = require("./Shaders")
 
 local CacheLayer = {}
 CacheLayer.__index = CacheLayer
@@ -78,13 +79,13 @@ end
 -- Makes the default layers, as Java's static initializers do: content loading reads them off the module.
 local function makeDefaults()
 	local ShaderLayer = CacheLayer.ShaderLayer
-	CacheLayer.water = ShaderLayer.new(nil)
-	CacheLayer.mud = ShaderLayer.new(nil)
-	CacheLayer.tar = ShaderLayer.new(nil)
-	CacheLayer.slag = ShaderLayer.new(nil)
-	CacheLayer.arkycite = ShaderLayer.new(nil)
-	CacheLayer.cryofluid = ShaderLayer.new(nil)
-	CacheLayer.space = ShaderLayer.new(nil, false)
+	CacheLayer.water = ShaderLayer.new(Shaders.water)
+	CacheLayer.mud = ShaderLayer.new(Shaders.mud)
+	CacheLayer.tar = ShaderLayer.new(Shaders.tar)
+	CacheLayer.slag = ShaderLayer.new(Shaders.slag)
+	CacheLayer.arkycite = ShaderLayer.new(Shaders.arkycite)
+	CacheLayer.cryofluid = ShaderLayer.new(Shaders.cryofluid)
+	CacheLayer.space = ShaderLayer.new(Shaders.space, false)
 	CacheLayer.normal = CacheLayer.new()
 	CacheLayer.walls = CacheLayer.new()
 	CacheLayer.addLast({
@@ -117,8 +118,7 @@ local ShaderLayer = setmetatable({}, CacheLayer)
 ShaderLayer.__index = ShaderLayer
 CacheLayer.ShaderLayer = ShaderLayer
 
--- ShaderLayer(shader) and ShaderLayer(shader, liquid), liquid defaulting to true. The shader is nil until Shaders are
--- ported.
+-- ShaderLayer(shader) and ShaderLayer(shader, liquid), liquid defaulting to true.
 function ShaderLayer.construct(self: CacheLayer, shader: any?, liquid: boolean?)
 	CacheLayer.construct(self)
 	self.shader = shader

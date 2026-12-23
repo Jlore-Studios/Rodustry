@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/WaveSpawner.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but the damage of a ground spawn's shockwave (Damage).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none but the overloads below.
 
 -- Where waves come from: the map's spawn tiles and, in attack maps, the wave team's cores. Spawns each wave's units.
 --
@@ -9,9 +9,8 @@
 --   upstream's private eachGroundSpawn(filterPos, cons), with cons(x, y, shockwave) in world units. spawnEffect(unit)
 --   is the server's side, and spawnEffect(x, y, rotation, type) the static one a client runs.
 -- - spawnEffect(unit) calls the static one itself, where upstream's Call.spawnEffect does on a server without clients.
---
--- Partial (port/status.json), erroring "not yet ported": doShockwave, once its effect shows, for Damage.damage.
 local Angles = require("../arc/math/Angles")
+local Damage = require("../entities/Damage")
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
 local Fx = require("../content/Fx")
@@ -174,8 +173,10 @@ function WaveSpawner.spawnUnit(self: WaveSpawner, group: any, x: number, y: numb
 end
 
 function WaveSpawner.doShockwave(_self: WaveSpawner, x: number, y: number)
-	Fx.spawnShockwave:at(x, y, Vars.state.rules.dropZoneRadius)
-	error("WaveSpawner: not yet ported (Damage.damage)", 2)
+	local rules = Vars.state.rules
+	Fx.spawnShockwave:at(x, y, rules.dropZoneRadius)
+	-- 99999999f
+	Damage.damage(rules.waveTeam, x, y, rules.dropZoneRadius, 100000000, true)
 end
 
 -- eachGroundSpawn(cons): calls cons(tileX, tileY) for each place ground units come from. eachGroundSpawn(filterPos,

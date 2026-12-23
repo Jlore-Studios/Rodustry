@@ -13,8 +13,9 @@
 --
 -- Specs share the port's globals (Vars, Mathf.rand, ...) with the others in their process, so a spec sets up what it
 -- reads. One that passes only beside certain others is a broken spec, whichever way they are split. So a spec that
--- leaves a field of Vars or Core, a listener of Events or the length of a frame changed fails here, by name, and the
--- change is undone for the specs after it. tests/keep.luau puts such things back; tests/globals.luau says what may stay.
+-- leaves a field of Vars or Core, a listener of Events, an entity or the length of a frame changed fails here, by name,
+-- and the change is undone for the specs after it. tests/keep.luau puts such things back; tests/globals.luau has the
+-- whole list, and says what may stay.
 
 -- What a spec makes (above all the game's content) stays in memory until its process ends, so --jobs starts more
 -- processes than it runs at once, each with a part small enough. With as many parts as jobs, the four that CI runs

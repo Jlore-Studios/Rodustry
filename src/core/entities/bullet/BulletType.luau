@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/BulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data, init, estimateDPS, calculateRange and the data-only methods; no bullet entities, drawing, sounds or net.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but drawing, sounds and bullets that are units; create's overloads are one method.
 --
 -- A bullet type: what a turret or a unit shoots. It is content, but unnamed: the dump names it bullet#id, and the
 -- content check compares it by id.
@@ -8,39 +8,51 @@
 -- The translation:
 --   - BulletType(speed, damage) and BulletType() are new(speed?, damage?).
 --   - init() and init(Bullet) are one init(self, b?): without a bullet, the content init the loader runs; with one,
---     the entity init, which errors.
---   - The thirteen create(...) overloads are one create(...), createNet one, and the static createBullet one: every
---     one makes a bullet entity and errors. hit(x, y) and hit(x, y, createFrags) are one hit(self, b, x?, y?,
---     createFrags?), erroring.
+--     the entity init.
+--   - The create(...) overloads are one method, whose comment tells how it tells them apart. hit(b), hit(b, x, y) and
+--     hit(b, x, y, createFrags) are one hit too.
+--   - removed(bullet) is onRemoved: removed is Content's field, which the dump uses (CLAUDE.md, rule 3; StatusEffect
+--     names its removal hook the same).
 --   - Java's (int) cast of a float is Num.toInt, Math.max of floats Num.max, and every float step of calculateRange
 --     and init Num.f32.
 --   - Sounds (Sounds.none, blockHeal, explosion, ...) aren't ported (LICENSES.md): the fields stay nil, which the
---     content check skips. unitSort (UnitSorts.closest) and shootPattern aren't ported either: the fields stay nil,
---     which the dump reads back as a lambda marker.
+--     content check skips. unitSort is a function, which the dump only marks as one: titan's bullets get theirs in
+--     Blocks.sorts.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The bullet entity (M9): create, createNet, createBullet, init(bullet), update and its kin, hit and its kin,
---     despawned, onRemoved, draw and its kin, testCollision, damageMultiplier, buildingDamage and shieldDamage.
---   - removed(bullet) is onRemoved: removed is Content's field, which the dump uses (CLAUDE.md, rule 3; StatusEffect
---     names its removal hook the same).
---   - Rendering: load (DrawPart) and every draw method.
---   - Net: createNet and createBullet (Call).
---   - Units (M9): spawnUnit and despawnUnit estimateDps, and createUnits.
+-- Partial (port/status.json), each missing path erroring "not yet ported": load, every draw method and a client's trail
+-- (rendering), a client's sounds, a bullet that is a unit (spawnUnit, which needs MissileAI), and what heals or burns the
+-- buildings around a hit, until Vars has the block indexer.
+local Angles = require("../../arc/math/Angles")
 local Color = require("../../arc/graphics/Color")
 local Content = require("../../ctype/Content")
 local ContentType = require("../../ctype/ContentType")
+local Damage = require("../Damage")
+local Effect = require("../Effect")
+local EntityProcess = require("../EntityProcess")
+local Events = require("../../arc/Events")
+local EventType = require("../../game/EventType")
+local Fires = require("../Fires")
 local Fx = require("../../content/Fx")
 local Interp = require("../../arc/math/Interp")
 local Layer = require("../../graphics/Layer")
+local Lightning = require("../Lightning")
 local Liquids = require("../../content/Liquids")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
+local Puddles = require("../Puddles")
+local Rules = require("../../game/Rules")
 local Seq = require("../../arc/struct/Seq")
 local StatusEffects = require("../../content/StatusEffects")
+local Time = require("../../arc/util/Time")
+local Tmp = require("../../arc/util/Tmp")
+local Units = require("../Units")
+local UnitSorts = require("../UnitSorts")
 local Vars = require("../../Vars")
+local Vec2 = require("../../arc/math/geom/Vec2")
 
 local f32 = Num.f32
+local is = EntityProcess.is
 
 local BulletType = setmetatable({}, Content)
 BulletType.__index = BulletType
@@ -50,6 +62,42 @@ export type BulletType = any
 local function notPorted(what: string): never
 	error(`BulletType: not yet ported ({what})`, 3)
 end
+
+-- What needs this module to load, required on first use.
+local bulletClassModule: any = nil
+local function bulletClass(): any
+	if bulletClassModule == nil then
+		bulletClassModule = (require :: any)("../Bullet")
+	end
+	return bulletClassModule
+end
+
+local constructBlockModule: any = nil
+local function constructBlock(): any
+	if constructBlockModule == nil then
+		constructBlockModule = (require :: any)("../../world/blocks/ConstructBlock")
+	end
+	return constructBlockModule
+end
+
+local function indexer(): any
+	return Vars.indexer or notPorted("the block indexer")
+end
+
+-- sound.at(...): the sounds aren't ported, so on a headless server, which plays none, this only takes the pitch, which
+-- drew on Mathf.rand.
+local function sound(_pitch: number)
+	if not Vars.headless then
+		notPorted("sounds")
+	end
+end
+
+local function damaged(build: any): boolean
+	return build:damaged()
+end
+
+local bulletDamageEvent = (EventType :: any).UnitDamageEvent.new()
+local bulletCreateEvent = (EventType :: any).BulletCreateEvent.new()
 
 -- BulletType(speed, damage), and BulletType().
 function BulletType.construct(self: BulletType, speed: number?, damage: number?)
@@ -149,7 +197,7 @@ function BulletType.construct(self: BulletType, speed: number?, damage: number?)
 	-- Intensity of applied status effect in terms of duration.
 	self.statusDuration = 480
 	-- Turret only. Function for choosing which unit to target. Overrides turret sorting
-	self.unitSort = nil
+	self.unitSort = UnitSorts.closest
 	-- Chance for this bullet to apply a status effect
 	self.statusChance = 1
 	-- Turret only. If false, blocks will not be targeted.
@@ -510,98 +558,340 @@ function BulletType.heals(self: BulletType): boolean
 	return self.healPercent > 0 or self.healAmount > 0
 end
 
-function BulletType.testCollision(_self: BulletType, _bullet: any, _tile: any): boolean
-	return notPorted("entities (M9)")
+function BulletType.testCollision(self: BulletType, bullet: any, tile: any): boolean
+	return not self:heals() or tile.team ~= bullet.team or tile:healthf() < 1
 end
 
 -- If direct is false, this is an indirect hit and the tile was already damaged. TODO this is a mess.
 function BulletType.hitTile(
-	_self: BulletType,
-	_b: any,
-	_build: any,
-	_x: number,
-	_y: number,
-	_initialHealth: number,
-	_direct: boolean
+	self: BulletType,
+	b: any,
+	build: any,
+	x: number,
+	y: number,
+	initialHealth: number,
+	direct: boolean
 )
-	notPorted("entities (M9)")
+	if self.makeFire and build.team ~= b.team then
+		Fires.create(build.tile)
+	end
+
+	if self:heals() and build.team == b.team and not constructBlock().instanceOf(build.block) then
+		self.healEffect:at(build.x, build.y, 0, self.healColor, build.block)
+		build:heal(f32(f32(f32(self.healPercent / 100) * build.maxHealth) + self.healAmount))
+		sound(Mathf.range(f32(0.1)))
+
+		self:hit(b)
+	elseif build.team ~= b.team and direct then
+		self:hit(b)
+
+		if self.lifesteal > 0 and is(b.owner, "HealthComp") then
+			local result = Num.max(Num.min(build.health, self.damage), 0)
+			b.owner:heal(f32(result * self.lifesteal))
+		end
+	end
+
+	self:handlePierce(b, initialHealth, x, y)
 end
 
-function BulletType.hitEntity(_self: BulletType, _b: any, _entity: any, _health: number)
-	notPorted("entities (M9)")
+function BulletType.hitEntity(self: BulletType, b: any, entity: any, health: number)
+	local unit = is(entity, "UnitComp")
+	local wasDead = unit and entity.dead
+
+	if is(entity, "HealthComp") then
+		local damage = b.damage
+		local shield = if is(entity, "ShieldComp") then Num.max(entity.shield, 0) else 0
+		if self.maxDamageFraction > 0 then
+			local cap = f32(f32(entity.maxHealth * self.maxDamageFraction) + shield)
+			damage = Num.min(damage, cap)
+			--cap health to effective health for handlePierce to handle it properly
+			health = Num.min(health, cap)
+		else
+			health = f32(health + shield)
+		end
+		if self.lifesteal > 0 and is(b.owner, "HealthComp") then
+			local result = Num.max(Num.min(entity.health, damage), 0)
+			b.owner:heal(f32(result * self.lifesteal))
+		end
+		if self.pierceArmor then
+			entity:damagePierce(damage)
+		elseif self.armorMultiplier ~= 1 then
+			entity:damageArmorMult(damage, self.armorMultiplier)
+		else
+			entity:damage(damage)
+		end
+	end
+
+	if unit then
+		if entity.type.knockbackMultiplier > 0 then
+			Tmp.v3:set(entity):sub(b):nor():scl(f32(f32(self.knockback * 80) * entity.type.knockbackMultiplier))
+			if self.impact then
+				Tmp.v3:setAngle(f32(b:rotation() + (if self.knockback < 0 then 180 else 0)))
+			end
+			entity:impulse(Tmp.v3)
+		end
+
+		if Mathf.chance(self.statusChance) then
+			entity:apply(self.status, self.statusDuration)
+		end
+
+		Events.fire(bulletDamageEvent:set(entity, b))
+	end
+
+	if not wasDead and unit and entity.dead then
+		Events.fire(EventType.UnitBulletDestroyEvent.new(entity, b))
+	end
+
+	self:handlePierce(b, health, entity.x, entity.y)
 end
 
-function BulletType.handlePierce(_self: BulletType, _b: any, _initialHealth: number, _x: number, _y: number)
-	notPorted("entities (M9)")
+function BulletType.handlePierce(self: BulletType, b: any, initialHealth: number, _x: number, _y: number)
+	local sub = if Mathf.zero(self.pierceDamageFactor)
+		then 0
+		else Num.max(f32(initialHealth * self.pierceDamageFactor), 0)
+	--subtract health from each consecutive pierce
+	b.damage = f32(b.damage - (if sub ~= sub then b.damage else Num.min(b.damage, sub)))
+
+	if self.removeAfterPierce and b.damage <= 0 then
+		b.hit = true
+		b:remove()
+	end
 end
 
-function BulletType.damageMultiplier(_self: BulletType, _b: any): number
-	return notPorted("entities (M9)")
+function BulletType.damageMultiplier(_self: BulletType, b: any): number
+	if is(b.owner, "UnitComp") then
+		return f32(b.owner.damageMultiplier * Rules.unitDamage(Vars.state.rules, b.team))
+	end
+	if is(b.owner, "BuildingComp") then
+		return Rules.blockDamage(Vars.state.rules, b.team)
+	end
+
+	return 1
 end
 
-function BulletType.hit(_self: BulletType, _b: any, _x: number?, _y: number?, _createFrags: boolean?)
-	notPorted("entities (M9)")
+function BulletType.hit(self: BulletType, b: any, bx: number?, by: number?, frags: boolean?)
+	local x: number, y: number = if bx == nil then b.x else bx, if by == nil then b.y else by
+
+	self.hitEffect:at(x, y, b:rotation(), self.hitColor)
+	sound(Mathf.range(self.hitSoundPitchRange))
+
+	Effect.shake(self.hitShake, self.hitShake, b)
+
+	if frags ~= false and self.fragOnHit then
+		if self.delayFrags and self.fragBullet ~= nil and self.fragBullet.delayFrags then
+			Time.run(0, function()
+				self:createFrags(b, x, y)
+			end)
+		else
+			self:createFrags(b, x, y)
+		end
+	end
+	self:createPuddles(b, x, y)
+	self:createIncend(b, x, y)
+	self:createUnits(b, x, y)
+
+	if self.suppressionRange > 0 then
+		--bullets are pooled, require separate Vec2 instance
+		Damage.applySuppression(
+			b.team,
+			b.x,
+			b.y,
+			self.suppressionRange,
+			self.suppressionDuration,
+			0,
+			self.suppressionEffectChance,
+			Vec2.new(b.x, b.y),
+			self.suppressColor
+		)
+	end
+
+	self:createSplashDamage(b, x, y)
+
+	for _ = 1, self.lightning do
+		local angle = f32(f32(b:rotation() + Mathf.range(f32(self.lightningCone / 2))) + self.lightningAngle)
+		Lightning.create(
+			b,
+			self.lightningColor,
+			if self.lightningDamage < 0 then self.damage else self.lightningDamage,
+			b.x,
+			b.y,
+			angle,
+			self.lightningLength + Mathf.randomInt(self.lightningLengthRand)
+		)
+	end
 end
 
-function BulletType.createIncend(_self: BulletType, _b: any, _x: number, _y: number)
-	notPorted("entities (M9)")
+function BulletType.createIncend(self: BulletType, _b: any, x: number, y: number)
+	if self.incendChance > 0 and Mathf.chance(self.incendChance) then
+		Damage.createIncend(x, y, self.incendSpread, self.incendAmount)
+	end
 end
 
-function BulletType.createPuddles(_self: BulletType, _b: any, _x: number, _y: number)
-	notPorted("entities (M9)")
+function BulletType.createPuddles(self: BulletType, _b: any, x: number, y: number)
+	if self.puddleLiquid ~= nil and self.puddles > 0 then
+		for _ = 1, self.puddles do
+			local px = f32(x + Mathf.range(self.puddleRange))
+			local tile = Vars.world:tileWorld(px, f32(y + Mathf.range(self.puddleRange)))
+			Puddles.deposit(tile, self.puddleLiquid, self.puddleAmount)
+		end
+	end
 end
 
-function BulletType.createSplashDamage(_self: BulletType, _b: any, _x: number, _y: number)
-	notPorted("entities (M9)")
+function BulletType.createSplashDamage(self: BulletType, b: any, x: number, y: number)
+	if self.splashDamageRadius > 0 and not b.absorbed then
+		Damage.damage(
+			b.team,
+			x,
+			y,
+			self.splashDamageRadius,
+			f32(self.splashDamage * b:damageMultiplier()),
+			self.splashDamagePierce,
+			self.collidesAir,
+			self.collidesGround,
+			self.scaledSplashDamage,
+			b,
+			self.armorMultiplier
+		)
+
+		if self.status ~= StatusEffects.none then
+			Damage.status(
+				b.team,
+				x,
+				y,
+				self.splashDamageRadius,
+				self.status,
+				self.statusDuration,
+				self.collidesAir,
+				self.collidesGround,
+				self.statusChance
+			)
+		end
+
+		if self:heals() then
+			indexer():eachBlock(b.team, x, y, self.splashDamageRadius, damaged, function(other: any)
+				self.healEffect:at(other.x, other.y, 0, self.healColor, other.block)
+				other:heal(f32(f32(f32(self.healPercent / 100) * other.maxHealth) + self.healAmount))
+			end)
+		end
+
+		if self.makeFire then
+			indexer():eachBlock(nil, x, y, self.splashDamageRadius, function(other: any): boolean
+				return other.team ~= b.team
+			end, function(other: any)
+				Fires.create(other.tile)
+			end)
+		end
+	end
 end
 
-function BulletType.createFrags(_self: BulletType, _b: any, _x: number, _y: number)
-	notPorted("entities (M9)")
+function BulletType.createFrags(self: BulletType, b: any, x: number, y: number)
+	if
+		self.fragBullet ~= nil
+		and (self.fragOnAbsorb or not b.absorbed)
+		and (self.pierceFragCap < 0 or b.frags < self.pierceFragCap)
+	then
+		for i = 0, self.fragBullets - 1 do
+			local len = Mathf.random(self.fragOffsetMin, self.fragOffsetMax)
+			local a = f32(b:rotation() + Mathf.range(f32(self.fragRandomSpread / 2)))
+			a = f32(f32(a + self.fragAngle) + f32(self.fragSpread * i))
+			a = f32(a - f32(f32((self.fragBullets - 1) * self.fragSpread) / 2))
+			local velocity = Mathf.random(self.fragVelocityMin, self.fragVelocityMax)
+			self.fragBullet:create(
+				b,
+				f32(x + Angles.trnsx(a, len)),
+				f32(y + Angles.trnsy(a, len)),
+				a,
+				velocity,
+				Mathf.random(self.fragLifeMin, self.fragLifeMax)
+			)
+		end
+		b.frags += 1
+	end
 end
 
-function BulletType.createUnits(_self: BulletType, _b: any, _x: number, _y: number)
-	notPorted("entities (M9)")
+function BulletType.createUnits(self: BulletType, b: any, x: number, y: number)
+	if not Vars.net:client() and self.despawnUnit ~= nil and Mathf.chance(self.despawnUnitChance) then
+		for _ = 1, self.despawnUnitCount do
+			Tmp.v1:rnd(Mathf.random(self.despawnUnitRadius))
+			local u = self.despawnUnit:spawn(b.team, f32(x + Tmp.v1.x), f32(y + Tmp.v1.y))
+			u.rotation = if self.faceOutwards then Tmp.v1:angle() else b:rotation()
+			Units.notifyUnitSpawn(u)
+		end
+	end
 end
 
 -- Called when the bullet reaches the end of its lifetime or is destroyed by something external.
-function BulletType.despawned(_self: BulletType, _b: any)
-	notPorted("entities (M9)")
+function BulletType.despawned(self: BulletType, b: any)
+	if self.despawnHit then
+		self:hit(b, b.x, b.y, false)
+	else
+		self:createUnits(b, b.x, b.y)
+	end
+
+	self.despawnEffect:at(b.x, b.y, b:rotation(), self.hitColor)
+	sound(Mathf.range(self.hitSoundPitchRange))
+
+	Effect.shake(self.despawnShake, self.despawnShake, b)
 end
 
 -- Called when the bullet is removed for any reason. onRemoved, as StatusEffect's hook: removed is Content's
 -- field (CLAUDE.md, rule 3).
-function BulletType.onRemoved(_self: BulletType, _b: any)
-	notPorted("entities (M9)")
+function BulletType.onRemoved(self: BulletType, b: any)
+	if self.trailLength > 0 and b.trail ~= nil and b.trail:size() > 0 then
+		Fx.trailFade:at(b.x, b.y, self.trailWidth, self.trailColor, b.trail:copy())
+	end
+
+	if b.frags == 0 and self.fragOnDespawn and self.fragBullet ~= nil then
+		self:createFrags(b, b.x, b.y)
+	end
 end
 
-function BulletType.buildingDamage(_self: BulletType, _b: any): number
-	return notPorted("entities (M9)")
+function BulletType.buildingDamage(_self: BulletType, b: any): number
+	return f32(b.damage * b.buildingDamageMultiplier)
 end
 
-function BulletType.shieldDamage(_self: BulletType, _b: any): number
-	return notPorted("entities (M9)")
+function BulletType.shieldDamage(self: BulletType, b: any): number
+	return f32(b.damage * self.shieldDamageMultiplier)
 end
 
 function BulletType.draw(_self: BulletType, _b: any)
-	notPorted("entities (M9)")
+	notPorted("rendering")
 end
 
 function BulletType.drawTrail(_self: BulletType, _b: any)
-	notPorted("entities (M9)")
+	notPorted("rendering")
 end
 
 function BulletType.drawParts(_self: BulletType, _b: any)
-	notPorted("entities (M9)")
+	notPorted("rendering")
 end
 
 function BulletType.drawLight(_self: BulletType, _b: any)
-	notPorted("entities (M9)")
+	notPorted("rendering")
+end
+
+-- init(bullet).
+local function initBullet(self: BulletType, b: any)
+	if self.killShooter and is(b.owner, "HealthComp") and not b.owner.dead then
+		b.owner:kill()
+	end
+
+	if self.instantDisappear then
+		b.time = f32(self.lifetime + 1)
+	end
+
+	if self.spawnBullets.size > 0 then
+		for _, bullet in self.spawnBullets do
+			bullet:create(b, b.x, b.y, f32(b:rotation() + Mathf.range(self.spawnBulletRandomSpread)))
+		end
+	end
 end
 
 -- init(), the content init the loader runs, and init(bullet), the entity init: one method told apart by arity.
 function BulletType.init(self: BulletType, b: any?)
 	if b ~= nil then
-		return notPorted("entities (M9)")
+		initBullet(self, b)
+		return
 	end
 
 	if self.pierceCap >= 1 then
@@ -643,65 +933,301 @@ function BulletType.init(self: BulletType, b: any?)
 	self.range = self:calculateRange()
 end
 
--- update(bullet), updateBulletInterval, updateHoming, updateWeaving, updateTrailEffects and updateTrail: the
--- entity's per-tick updates, erroring.
-function BulletType.update(_self: BulletType, _b: any)
-	notPorted("entities (M9)")
+function BulletType.update(self: BulletType, b: any)
+	self:updateTrail(b)
+	self:updateHoming(b)
+	self:updateWeaving(b)
+	self:updateTrailEffects(b)
+	self:updateBulletInterval(b)
 end
 
-function BulletType.updateBulletInterval(_self: BulletType, _b: any)
-	notPorted("entities (M9)")
+function BulletType.updateBulletInterval(self: BulletType, b: any)
+	if self.intervalBullet ~= nil and b.time >= self.intervalDelay and b.timerField:get(2, self.bulletInterval) then
+		local ang = b:rotation()
+		for i = 0, self.intervalBullets - 1 do
+			local a = f32(f32(ang + Mathf.range(self.intervalRandomSpread)) + self.intervalAngle)
+			local offset = f32(i - f32(f32(self.intervalBullets - 1) / 2))
+			self.intervalBullet:create(b, b.x, b.y, f32(a + f32(offset * self.intervalSpread)))
+		end
+	end
 end
 
-function BulletType.updateHoming(_self: BulletType, _b: any)
-	notPorted("entities (M9)")
+function BulletType.updateHoming(self: BulletType, b: any)
+	if self.homingPower > f32(0.0001) and b.time >= self.homingDelay then
+		local realAimX = if b.aimX < 0 then b.x else b.aimX
+		local realAimY = if b.aimY < 0 then b.y else b.aimY
+
+		local target: any
+		local aimed = if b.aimTile == nil then nil else b.aimTile.build
+
+		--home in on what the unit is aiming at
+		if aimed ~= nil and aimed.team ~= b.team and self.collidesGround and not b:hasCollided(aimed.id) then
+			target = aimed
+		elseif self:heals() then
+			--home in on allies if possible
+			target = Units.closestTarget(nil, realAimX, realAimY, self.homingRange, b.team, function(e: any): boolean
+				return e:checkTarget(self.collidesAir, self.collidesGround)
+					and e.team ~= b.team
+					and not b:hasCollided(e.id)
+			end, function(t: any): boolean
+				return self.collidesGround and (t.team ~= b.team or t:damaged()) and not b:hasCollided(t.id)
+			end)
+		else
+			target = Units.closestTarget(b.team, realAimX, realAimY, self.homingRange, function(e: any): boolean
+				return e ~= nil and e:checkTarget(self.collidesAir, self.collidesGround) and not b:hasCollided(e.id)
+			end, function(t: any): boolean
+				return t ~= nil and self.collidesGround and not b:hasCollided(t.id)
+			end)
+		end
+
+		if target ~= nil then
+			b.vel:setAngle(
+				Angles.moveToward(b:rotation(), b:angleTo(target), f32(f32(self.homingPower * Time.delta) * 50))
+			)
+		end
+	end
+
+	if self.followAimSpeed > 0 and is(b.shooter, "UnitComp") then
+		local angle = b:angleTo(b.shooter.aimX, b.shooter.aimY)
+		b.vel:setAngle(Angles.moveToward(b.vel:angle(), angle, f32(self.followAimSpeed * Time.delta)))
+	end
 end
 
-function BulletType.updateWeaving(_self: BulletType, _b: any)
-	notPorted("entities (M9)")
+function BulletType.updateWeaving(self: BulletType, b: any)
+	if self.weaveMag ~= 0 then
+		local weave = f32(math.sin((b.time + math.pi * self.weaveScale / 2) / self.weaveScale))
+		local side = if self.weaveRandom and Mathf.randomSeedInt(b.id, 0, 1) == 1 then -1 else 1
+		b.vel:rotateRadExact(f32(f32(f32(f32(weave * self.weaveMag) * side) * Time.delta) * Mathf.degRad))
+	end
+
+	if self.rotateSpeed ~= 0 then
+		b.vel:rotate(f32(self.rotateSpeed * Time.delta))
+	end
+
+	if self.circleShooter and is(b.owner, "HealthComp") and b.owner:isValid() then
+		local toward = Tmp.v1:set(b.owner):sub(b)
+		local outside = f32(f32(toward:len() - self.circleShooterRadius) / self.circleShooterRadiusSmooth)
+		toward:rotate(f32(90 * Mathf.lerp(0, 1, f32(1 - Mathf.clamp(outside)))))
+		b.vel:add(toward:limit(f32(f32(self.speed * self.circleShooterRotateSpeed) * Time.delta))):limit(self.speed)
+	end
 end
 
-function BulletType.updateTrailEffects(_self: BulletType, _b: any)
-	notPorted("entities (M9)")
+local function trailEffect(self: BulletType, b: any)
+	if self.trailSpread > 0 then
+		Tmp.v1:rnd(Mathf.random(self.trailSpread))
+	else
+		Tmp.v1:setZero()
+	end
+	self.trailEffect:at(
+		f32(b.x + Tmp.v1.x),
+		f32(b.y + Tmp.v1.y),
+		if self.trailRotation then b:rotation() else self.trailParam,
+		self.trailColor
+	)
 end
 
-function BulletType.updateTrail(_self: BulletType, _b: any)
-	notPorted("entities (M9)")
+function BulletType.updateTrailEffects(self: BulletType, b: any)
+	local canSpawn = self.trailMinVelocity <= 0 or b.vel:len2() >= f32(self.trailMinVelocity * self.trailMinVelocity)
+
+	if self.trailChance > 0 and canSpawn then
+		if Mathf.chanceDelta(self.trailChance) then
+			trailEffect(self, b)
+		end
+	end
+
+	if self.trailInterval > 0 and canSpawn then
+		if b:timer(0, self.trailInterval) then
+			trailEffect(self, b)
+		end
+	end
+end
+
+function BulletType.updateTrail(self: BulletType, _b: any)
+	if not Vars.headless and self.trailLength > 0 then
+		notPorted("Trail")
+	end
 end
 
 function BulletType.getContentType(_self: BulletType): any
 	return ContentType.bullet
 end
 
--- Every upstream create(...) form, erroring: each makes a bullet entity.
-function BulletType.create(_self: BulletType)
-	notPorted("entities (M9)")
+-- Every upstream create(...) form. They are told apart by how many arguments a call passes and by whether the second or
+-- third is a team, so a call passes what Java's does, a trailing nil included:
+--   (owner, x, y, angle)
+--   (owner, team, x, y, angle, velocityScl?, lifetimeScl?, mover?)
+--   (parent, x, y, angle, velocityScl?, lifeScale?), where parent is a bullet
+--   (owner, team, x, y, angle, damage, velocityScl, lifetimeScl, data, mover?, and aimX, aimY)
+--   (owner, shooter, team, x, y, angle, damage, velocityScl, lifetimeScl, data, mover, aimX, aimY, target?)
+-- Each ends in the last form, createFull, which is the one a subclass overrides. It may return nil.
+function BulletType.create(self: BulletType, ...: any): any?
+	local count = select("#", ...)
+	if count >= 13 then
+		return self:createFull(...)
+	end
+	local owner, a, b, c, d, e, f, g, h, mover, aimX, aimY = ...
+	if type(a) == "number" then
+		if is(owner, "BulletComp") then
+			local scl, life = if d == nil then 1 else d, if e == nil then 1 else e
+			return self:createFull(
+				owner.owner,
+				owner.shooter,
+				owner.team,
+				a,
+				b,
+				c,
+				-1,
+				scl,
+				life,
+				nil,
+				nil,
+				-1,
+				-1,
+				nil
+			)
+		end
+		return self:createFull(owner, owner, owner.team, a, b, c, -1, 1, 1, nil, nil, -1, -1, nil)
+	elseif count >= 9 then
+		if count < 12 then
+			aimX, aimY = -1, -1
+		end
+		return self:createFull(owner, owner, a, b, c, d, e, f, g, h, mover, aimX, aimY, nil)
+	end
+	-- here e is velocityScl, f lifetimeScl and g the mover
+	local scl, life = if e == nil then 1 else e, if f == nil then 1 else f
+	return self:createFull(owner, owner, a, b, c, d, -1, scl, life, nil, g, -1, -1, nil)
 end
 
+function BulletType.createFull(
+	self: BulletType,
+	owner: any?,
+	shooter: any?,
+	team: any,
+	x: number,
+	y: number,
+	angle: number,
+	damage: number,
+	velocityScl: number,
+	lifetimeScl: number,
+	data: any?,
+	mover: any?,
+	aimX: number,
+	aimY: number,
+	target: any?
+): any?
+	angle = f32(angle + f32(self.angleOffset + Mathf.range(self.randomAngleOffset)))
+
+	if not Mathf.chance(self.createChance) then
+		return nil
+	end
+	if self.ignoreSpawnAngle then
+		angle = 0
+	end
+	if self.spawnUnit ~= nil then
+		--don't spawn units clientside!
+		if not Vars.net:client() then
+			return notPorted("a bullet that is a unit")
+		end
+		--Since bullet init is never called, handle killing shooter here
+		if self.killShooter and is(owner, "HealthComp") and not (owner :: any).dead then
+			(owner :: any):kill()
+		end
+
+		--no bullet returned
+		return nil
+	end
+
+	local bullet: any = bulletClass().create()
+	bullet.type = self
+	bullet.owner = owner
+	bullet.shooter = if shooter == nil then owner else shooter
+	bullet.team = team
+	bullet.time = 0
+	bullet.originX = x
+	bullet.originY = y
+	if not (aimX == -1 and aimY == -1) then
+		bullet.aimTile = if is(target, "BuildingComp") then (target :: any).tile else Vars.world:tileWorld(aimX, aimY)
+	end
+	bullet.aimX = aimX
+	bullet.aimY = aimY
+
+	bullet:initVel(
+		angle,
+		f32(
+			f32(self.speed * velocityScl)
+				* (
+					if self.velocityScaleRandMin ~= 1 or self.velocityScaleRandMax ~= 1
+						then Mathf.random(self.velocityScaleRandMin, self.velocityScaleRandMax)
+						else 1
+				)
+		)
+	)
+	bullet:set(x, y)
+	bullet.lastX = x
+	bullet.lastY = y
+	bullet.lifetime = f32(
+		f32(self.lifetime * lifetimeScl)
+			* (
+				if self.lifeScaleRandMin ~= 1 or self.lifeScaleRandMax ~= 1
+					then Mathf.random(self.lifeScaleRandMin, self.lifeScaleRandMax)
+					else 1
+			)
+	)
+	bullet.data = data
+	bullet.hitSize = self.hitSize
+	bullet.mover = mover
+	bullet.damage = f32((if damage < 0 then self.damage else damage) * bullet:damageMultiplier())
+	bullet.buildingDamageMultiplier = self.buildingDamageMultiplier
+	--reset trail
+	if bullet.trail ~= nil then
+		bullet.trail:clear()
+	end
+	bullet:add()
+
+	if self.keepVelocity and is(owner, "VelComp") then
+		local len = bullet.vel:len()
+		bullet.vel:add((owner :: any).vel)
+
+		if self.scaleKeepVelocity then
+			local newLen = bullet.vel:len()
+			--only reduce lifetime, never add
+			if newLen > 0 then
+				bullet.lifetime = f32(bullet.lifetime * Num.min(1, f32(len / newLen)))
+			end
+		end
+	end
+	return bullet
+end
+
+-- Call.createBullet(this, ...): the server runs createBullet itself. Sending it is transport.
 function BulletType.createNet(
-	_self: BulletType,
-	_team: any,
-	_x: number,
-	_y: number,
-	_angle: number,
-	_damage: number,
-	_velocityScl: number,
-	_lifetimeScl: number
+	self: BulletType,
+	team: any,
+	x: number,
+	y: number,
+	angle: number,
+	damage: number,
+	velocityScl: number,
+	lifetimeScl: number
 )
-	notPorted("entities (M9)")
+	BulletType.createBullet(self, team, x, y, angle, damage, velocityScl, lifetimeScl)
 end
 
 function BulletType.createBullet(
-	_type: any,
-	_team: any,
-	_x: number,
-	_y: number,
-	_angle: number,
-	_damage: number,
-	_velocityScl: number,
-	_lifetimeScl: number
+	type_: any,
+	team: any,
+	x: number,
+	y: number,
+	angle: number,
+	damage: number,
+	velocityScl: number,
+	lifetimeScl: number
 )
-	notPorted("entities (M9)")
+	if type_ == nil then
+		return
+	end
+	local bullet = type_:create(nil, team, x, y, angle, damage, velocityScl, lifetimeScl, nil)
+	Events.fire(bulletCreateEvent:set(bullet))
 end
 
 function BulletType.instanceOf(x: any): boolean

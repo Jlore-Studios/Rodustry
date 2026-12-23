@@ -1,10 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/draw/DrawBlurSpin.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data and icons; draw and load need rendering and the atlas.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: the two constructors are one.
 
--- A spinning region that swaps to its blurred twin past a warmup threshold. DrawBlock's header covers
--- what is partial.
+-- A spinning region that swaps to its blurred twin past a warmup threshold.
+local Core = require("../../arc/Core")
 local DrawBlock = require("./DrawBlock")
+local Drawf = require("../../graphics/Drawf")
 local Num = require("../../java/Num")
 
 local f32 = Num.f32
@@ -13,10 +14,6 @@ local DrawBlurSpin = setmetatable({}, DrawBlock)
 DrawBlurSpin.__index = DrawBlurSpin
 
 export type DrawBlurSpin = any
-
-local function notPorted(what: string): never
-	error(`DrawBlurSpin: not yet ported ({what})`, 3)
-end
 
 function DrawBlurSpin.construct(self: DrawBlurSpin, suffix: string?, speed: number?)
 	DrawBlock.construct(self)
@@ -40,16 +37,22 @@ function DrawBlurSpin.new(suffix: string?, speed: number?): DrawBlurSpin
 	return self
 end
 
-function DrawBlurSpin.draw(_self: DrawBlurSpin, _build: any)
-	return notPorted("rendering")
+function DrawBlurSpin.draw(self: DrawBlurSpin, build: any)
+	Drawf.spinSprite(
+		if build:warmup() > self.blurThresh then self.blurRegion else self.region,
+		build.x + self.x,
+		build.y + self.y,
+		f32(build:totalProgress() * self.rotateSpeed)
+	)
 end
 
 function DrawBlurSpin.icons(self: DrawBlurSpin, _block: any): { any }
 	return { self.region }
 end
 
-function DrawBlurSpin.load(_self: DrawBlurSpin, _block: any)
-	return notPorted("Core.atlas")
+function DrawBlurSpin.load(self: DrawBlurSpin, block: any)
+	self.region = Core.atlas:find(block.name .. self.suffix)
+	self.blurRegion = Core.atlas:find(block.name .. self.suffix .. "-blur")
 end
 
 -- Whether x is a DrawBlurSpin: its class, or a superclass of its class, is DrawBlurSpin.

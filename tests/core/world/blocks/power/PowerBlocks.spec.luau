@@ -16,6 +16,7 @@
 -- whose dumped filters are $lambda markers their apply would call as tables.
 
 local assert = require("../../../../assert")
+local drawn = require("../../../../drawn")
 local keep = require("../../../../keep")
 local Attribute = require("../../../../../src/core/world/meta/Attribute")
 local Battery = require("../../../../../src/core/world/blocks/power/Battery")
@@ -140,9 +141,10 @@ return keep({ Vars }, {
 		assert.equal(gen:outputsItems(), false)
 		gen:setStats()
 		assert.equal(gen.stats.useCategories, true, "setStats runs")
-		assert.errors(function()
-			gen:icons()
-		end, "not yet ported (Core.atlas)")
+		drawn.withAtlas({ gen.name }, function()
+			gen:load()
+			assert.equal(drawn.regionNames(gen:icons()), { gen.name })
+		end)
 
 		gen:init()
 		assert.truthy(gen.barMap:containsKey("power"))
@@ -420,16 +422,16 @@ return keep({ Vars }, {
 		assert.truthy(rawequal(bat.drawer.drawers[2].fullLightColor, bat.fullLightColor))
 		assert.truthy(DrawRegion.instanceOf(bat.drawer.drawers[3]))
 		assert.equal(bat.drawer.drawers[3].suffix, "-top")
-		assert.errors(function()
-			bat:icons()
-		end, "not yet ported (Core.atlas)")
-		assert.errors(function()
+		drawn.withAtlas({ bat.name, bat.name .. "-top" }, function()
 			bat:load()
-		end, "not yet ported (rendering)")
+			assert.equal(drawn.regionNames(bat:icons()), { bat.name, bat.name .. "-top" }, "each drawer's icons")
+		end)
 	end,
 
 	["PowerNode links by config, clips to its laser range, and stores its bars"] = function()
 		build()
+		-- Initializing the game's nodes, which earlier specs do, raises it. Making one doesn't.
+		PowerNode.maxRange = 0
 		local node = PowerNode.new("nodish")
 		assert.truthy(PowerNode.instanceOf(node))
 		assert.truthy(PowerBlock.instanceOf(node))
@@ -564,9 +566,6 @@ return keep({ Vars }, {
 		assert.equal(node.glowScl, 16)
 		assert.equal(node.glowMag, f32(0.6))
 		assert.equal(node.drawRange, false)
-		assert.errors(function()
-			node:load()
-		end, "not yet ported (rendering)")
 	end,
 
 	["BeamNode passes under bullets and clips a tile past its range"] = function()
@@ -633,9 +632,6 @@ return keep({ Vars }, {
 		diode:init()
 		assert.truthy(diode.barMap:containsKey("back"))
 		assert.truthy(diode.barMap:containsKey("front"))
-		assert.errors(function()
-			diode:drawPlanRegion({}, nil)
-		end, "not yet ported (rendering)")
 	end,
 
 	["LightBlock lights by its radius, and its color config and minimap color are live"] = function()
@@ -660,9 +656,6 @@ return keep({ Vars }, {
 		assert.equal(light.lightRadius, 500, "the radius times 2.5")
 		assert.equal(light.lightClipSize, 1500)
 		assert.equal(light.emitLight, true)
-		assert.errors(function()
-			light:drawPlace(0, 0, 0, true)
-		end, "not yet ported (rendering)")
 	end,
 
 	["every power block is upstream's after a content build"] = function()

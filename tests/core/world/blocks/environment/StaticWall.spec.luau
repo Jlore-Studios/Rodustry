@@ -5,6 +5,8 @@
 -- the content check holds the base game's walls after init.
 
 local assert = require("../../../../assert")
+local keep = require("../../../../keep")
+local draws = require("../../../../productiondraws")
 local Color = require("../../../../../src/core/arc/graphics/Color")
 local ColoredWall = require("../../../../../src/core/world/blocks/environment/ColoredWall")
 local Mathf = require("../../../../../src/core/arc/math/Mathf")
@@ -19,7 +21,7 @@ local function setup()
 	Vars.init()
 end
 
-return {
+return keep({}, {
 	["a static wall is solid, cached and replaceable only by static walls"] = function()
 		setup()
 		local wall = StaticWall.new("sand-wall")
@@ -60,15 +62,17 @@ return {
 		end
 	end,
 
-	["drawing and loading error not yet ported"] = function()
+	["a wall loads its large sprite in quarters, and draws as Java's does"] = function()
 		setup()
 		local wall = StaticWall.new("sand-wall")
-		assert.errors(function()
-			wall:drawBase(nil)
-		end, "StaticWall: not yet ported (rendering)")
-		assert.errors(function()
-			wall:load()
-		end, "StaticWall: not yet ported (rendering)")
+		draws.with(function()
+			wall = draws.block("sand-wall") :: any
+			assert.equal(#wall.split, 2)
+			assert.equal(#wall.split[1], 2)
+			assert.equal(wall.split[2][1].width, 32)
+			assert.equal(wall.split[2][1].u, 0.5)
+		end)
+		draws.of("sand-wall")
 	end,
 
 	["a static tree is a static wall without variants"] = function()
@@ -76,9 +80,7 @@ return {
 		local tree = StaticTree.new("pine")
 		assert.equal(tree.variants, 0)
 		assert.equal(tree.solid, true)
-		assert.errors(function()
-			tree:drawBase(nil)
-		end, "StaticTree: not yet ported (rendering)")
+		draws.of("pine")
 	end,
 
 	["a colored wall saves its color, defaulting to white"] = function()
@@ -104,9 +106,6 @@ return {
 		assert.equal(tree.customShadow, true)
 		assert.equal(tree.shadowOffset, -4)
 		tree:drawShadow(nil)
-		assert.errors(function()
-			tree:drawBase(nil)
-		end, "TreeBlock: not yet ported (rendering)")
 
 		local tall = TallBlock.new("crystal")
 		assert.equal(tall.solid, true)
@@ -116,11 +115,7 @@ return {
 		tall:init()
 		assert.equal(tall.hasShadow, true)
 		tall:drawShadow(nil)
-		assert.errors(function()
-			tall:drawBase(nil)
-		end, "TallBlock: not yet ported (rendering)")
-		assert.errors(function()
-			tall:icons()
-		end, "TallBlock: not yet ported (rendering)")
+		draws.of("white-tree")
+		draws.of("crystal-cluster")
 	end,
-}
+})

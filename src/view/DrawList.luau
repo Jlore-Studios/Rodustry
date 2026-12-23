@@ -125,7 +125,9 @@ local function emit(self: DrawList, r: number)
 	local count = self.count + 1
 	self.count = count
 	self.order[count] = r
-	self.shaders[r + 1] = self.customShader or false
+	local shader = self.customShader
+	-- One whose parameters change from draw to draw gives a copy of them (Shaders.capture).
+	self.shaders[r + 1] = if shader == nil then false elseif shader.capture then shader:capture() else shader
 end
 
 -- Draws a record now, or has it wait for the flush.
@@ -209,13 +211,15 @@ function DrawList.draw(
 	end
 end
 
+-- Quads of 24 numbers, 6 a corner, or one of 20: 5 a corner, with no mix color, as the floor's batch takes them.
 function DrawList.drawVertices(self: DrawList, texture: any, vertices: { number }, offset: number, count: number)
-	for first = offset, offset + count - 1, 24 do
+	local size = if count == 20 then 5 else 6
+	for first = offset, offset + count - 1, size * 4 do
 		local r = record(self, QUAD, texture)
 		local data, at = self.data, r * STRIDE
-		writef32(data, at + 8, vertices[first + 6])
+		writef32(data, at + 8, if size == 5 then 0 else vertices[first + 6])
 		for corner = 0, 3 do
-			local from, to = first + corner * 6, at + 12 + corner * 20
+			local from, to = first + corner * size, at + 12 + corner * 20
 			writef32(data, to, vertices[from + 1])
 			writef32(data, to + 4, vertices[from + 2])
 			writef32(data, to + 8, vertices[from + 3])
@@ -303,7 +307,7 @@ function DrawList.setTransform(self: DrawList, transform: any)
 end
 
 function DrawList.blit(self: DrawList, texture: any?, shader: any)
-	step(self, DrawList.BLIT, { texture = texture, shader = shader })
+	step(self, DrawList.BLIT, { texture = texture, shader = if shader.capture then shader:capture() else shader })
 end
 
 function DrawList.stencil(self: DrawList, what: string)
