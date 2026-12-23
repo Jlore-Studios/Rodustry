@@ -5,6 +5,7 @@
 -- groups of entities that hit each other, in order. Then the solidity checks against a world.
 
 local assert = require("../../assert")
+local keep = require("../../keep")
 local entities = require("../../entities")
 local Blocks = require("../../../src/core/content/Blocks")
 local EntityCollisions = require("../../../src/core/entities/EntityCollisions")
@@ -19,7 +20,7 @@ local vectors = entities.vectors("collisions")
 
 local Box = EntityProcess.define({ name = "Box", value = { HitboxComp }, excludeGroups = { "all" } })
 
-return {
+return keep({}, {
 	["collide(boxes) is Java's"] = function()
 		for i, row in vectors.collide do
 			local a = { entities.floats({ table.unpack(row, 1, 12) }) }
@@ -128,4 +129,4 @@ return {
 			assert.near(box.x, 4 - 8 * 0.66 / 2, 1e-5)
 		end)
 	end,
-}
+})

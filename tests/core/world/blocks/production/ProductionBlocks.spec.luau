@@ -50,6 +50,7 @@ local ConsumeItems = require("../../../../../src/core/world/consumers/ConsumeIte
 local ConsumeLiquid = require("../../../../../src/core/world/consumers/ConsumeLiquid")
 local World = require("../../../../../src/core/core/World")
 local assert = require("../../../../assert")
+local keep = require("../../../../keep")
 local draws = require("../../../../productiondraws")
 local drawn = require("../../../../drawn")
 local json = require("../../../../../tools/json")
@@ -113,7 +114,7 @@ local function fakeItem(hardness: number, lowPriority: boolean): any
 	return { id = itemCount, hardness = hardness, lowPriority = lowPriority }
 end
 
-return {
+return keep({}, {
 	["GenericCrafter has upstream's defaults, and init wires its outputs both ways"] = function()
 		build()
 		local crafter = GenericCrafter.new("craftish")
@@ -753,4 +754,4 @@ return {
 		)
 		assert.equal(walled.stats.timePeriod, f32(120), "the item boost time is the stats' period")
 	end,
-}
+})

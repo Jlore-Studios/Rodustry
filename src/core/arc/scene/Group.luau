@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/scene/Group.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: the fill that makes a Table waits for it.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads that take a function are renamed.
 
 -- 2D scene graph node that may contain other actors.
 --
@@ -292,8 +292,17 @@ function Group.fillDrawRect(self: Group, rect: (number, number, number, number) 
 end
 
 -- fill(cons), and fill(background, cons): adds a table. This table will fill the whole scene.
-function Group.fill(_self: Group, _a: any, _cons: ((any) -> ())?)
-	error("Group: not yet ported (fill, which needs Table)", 2)
+function Group.fill(self: Group, a: any, cons: ((any) -> ())?): any
+	local background: any = a
+	if cons == nil then
+		background, cons = nil, a
+	end
+	-- Required here, since Table's module needs this one's to be there first.
+	local filling = (require :: any)("./ui/layout/Table").new(background)
+	filling:setFillParent(true)
+	self:addChild(filling);
+	(cons :: any)(filling)
+	return nil
 end
 
 -- Takes the actor from its previous parent. False if that's this group.
