@@ -82,7 +82,7 @@ local KEYS = {
 	KeyCode.i,
 }
 
-local TYPED = { "", "abc", "conv", "  ore   COP ", "zzz", "30", "9999", "x", "0", "60" }
+local TYPED = { "", "abc", "conv", "  ore   COP ", "zzz", "30", "9999", "x", "0", "60", "600", "599" }
 
 -- What's written in a map's information.
 local WRITTEN = {
@@ -191,6 +191,17 @@ local function works()
 	graph:checkAdd()
 	world:tile(7, 4):setBlock(Blocks.coreShard, sharded)
 	world:tile(8, 1):setBlock(Blocks.copperWall, sharded)
+	-- a shield that cools, which is on nine tiles, and a team without a core
+	world:tile(3, 3):setBlock(Blocks.forceProjector, sharded)
+	world:tile(3, 3).build.buildup = 5000
+	world:tile(8, 6):setBlock(Blocks.copperWall, Team.crux)
+	local rules = Vars.state.rules
+	rules.teams:get(Team.crux).fillItems = true
+	Vars.state.teams:updateActive(Team.crux)
+	rules.disableUnitCap = true
+	rules.planet = Planets.serpulo
+	Items.beryllium.shownPlanets:add(Planets.erekir)
+	Time.time = 0
 	Vars.state.teams:registerCore(world:tile(7, 4).build)
 	Vars.state.rules.teams:get(sharded).fillItems = true
 	Time.run(5, function()
@@ -208,6 +219,7 @@ local function worked()
 	local items = world:tile(7, 4).build.items
 	tell(items:get(Items.lead), items:get(Items.beryllium), bits(world:tile(1, 5).build.power.status))
 	tell(Groups.unit:size(), Groups.bullet:size(), bits(Time.delta))
+	tell(bits(world:tile(3, 3).build.buildup, Time.time))
 end
 
 local TAGS: { (tags: any) -> () } = {
@@ -380,6 +392,19 @@ local function screenSteps(): { [string]: (number) -> () }
 			Vars.steam = v > 0
 		end,
 		works = works,
+		-- not filled any more
+		empty = function()
+			Vars.state.rules.teams:get(Team.sharded).fillItems = false
+			Vars.world:tile(7, 4).build.items:clear()
+		end,
+		player = function(v)
+			local player = Vars.player
+			if v == 0 then
+				player.typing, player.admin = true, true
+				player.team = Team.crux
+			end
+			tell(flags(player.typing, player.admin), player.team:toString())
+		end,
 		worked = worked,
 		scroll = function(v)
 			Core.scene:setScrollFocus(if v == 0 then screen.paneField else screen:getView())
@@ -616,6 +641,10 @@ local function play(name: string, before: (() -> ())?, after: (() -> ())?)
 	for _, key in VARS do
 		vars[key] = Vars[key]
 	end
+	-- Its consumers have their classes once it's inited, and nothing to consume here.
+	local force = Blocks.forceProjector
+	local phase, coolant = force.itemConsumer, force.coolantConsumer
+	force.itemConsumer, force.coolantConsumer = nil, nil
 	local settings, camera, logger, hasProp = Core.settings, Core.camera, Log.logger, OS.hasProp
 	local time, delta = Time.time, Time.delta
 	local seed0, seed1 = { Mathf.rand:getState(0) }, { Mathf.rand:getState(1) }
@@ -666,6 +695,8 @@ local function play(name: string, before: (() -> ())?, after: (() -> ())?)
 	Groups.clear()
 	Time.clear()
 	erekir.sectors, erekir.generator = sectors, generator
+	Items.beryllium.shownPlanets:remove(erekir)
+	force.itemConsumer, force.coolantConsumer = phase, coolant
 	for block, was in had do
 		block.mapColor, block.decoration = was[1], was[2]
 	end

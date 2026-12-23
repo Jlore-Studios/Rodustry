@@ -41,6 +41,7 @@ import mindustry.ui.dialogs.*;
 import mindustry.ui.*;
 import mindustry.ui.FileChooser.*;
 import mindustry.world.*;
+import mindustry.world.blocks.defense.*;
 import mindustry.world.meta.*;
 import org.junit.jupiter.api.*;
 
@@ -220,7 +221,7 @@ public class VectorsEditorScreen{
         Vars.player = Player.create();
     }
 
-    static final String[] TYPED = {"", "abc", "conv", "  ore   COP ", "zzz", "30", "9999", "x", "0", "60"};
+    static final String[] TYPED = {"", "abc", "conv", "  ore   COP ", "zzz", "30", "9999", "x", "0", "60", "600", "599"};
 
     static Case screened(Object... steps){
         Case c = acted(TYPED);
@@ -314,6 +315,18 @@ public class VectorsEditorScreen{
         c.ops.put("team", v -> Vars.editor.drawTeam = Team.get((int)v));
         c.ops.put("steam", v -> Vars.steam = v > 0);
         c.ops.put("works", v -> works());
+        // not filled any more
+        c.ops.put("empty", v -> {
+            Vars.state.rules.teams.get(Team.sharded).fillItems = false;
+            Vars.world.tile(7, 4).build.items.clear();
+        });
+        c.ops.put("player", v -> {
+            if(v == 0){
+                Vars.player.typing = Vars.player.admin = true;
+                Vars.player.team(Team.crux);
+            }
+            told.append(Vars.player.typing).append(Vars.player.admin).append(' ').append(Vars.player.team()).append(' ');
+        });
         c.ops.put("worked", v -> worked());
         c.steps = flat(steps);
         return c;
@@ -334,6 +347,16 @@ public class VectorsEditorScreen{
         world.tile(0, 5).build.power.graph.checkAdd();
         world.tile(7, 4).setBlock(Blocks.coreShard, Team.sharded);
         world.tile(8, 1).setBlock(Blocks.copperWall, Team.sharded);
+        // a shield that cools, which is on nine tiles, and a team without a core
+        world.tile(3, 3).setBlock(Blocks.forceProjector, Team.sharded);
+        ((ForceProjector.ForceBuild)world.tile(3, 3).build).buildup = 5000f;
+        world.tile(8, 6).setBlock(Blocks.copperWall, Team.crux);
+        Vars.state.rules.teams.get(Team.crux).fillItems = true;
+        Vars.state.teams.updateActive(Team.crux);
+        Vars.state.rules.disableUnitCap = true;
+        Vars.state.rules.planet = Planets.serpulo;
+        Items.beryllium.shownPlanets.add(Planets.erekir);
+        Time.time = 0f;
         Vars.state.teams.registerCore((mindustry.world.blocks.storage.CoreBlock.CoreBuild)world.tile(7, 4).build);
         Vars.state.rules.teams.get(Team.sharded).fillItems = true;
         Time.run(5f, () -> told.append("ran "));
@@ -345,6 +368,7 @@ public class VectorsEditorScreen{
         World world = Vars.world;
         for(int x = 1; x < 5; x++) told.append(world.tile(x, 0).build.items.get(Items.copper)).append(' ');
         told.append(world.tile(7, 4).build.items.get(Items.lead)).append(' ').append(world.tile(7, 4).build.items.get(Items.beryllium)).append(' ').append(bits(world.tile(1, 5).build.power.status)).append(' ').append(Groups.unit.size()).append(' ').append(Groups.bullet.size()).append(' ').append(bits(Time.delta)).append(' ');
+        told.append(bits(((ForceProjector.ForceBuild)world.tile(3, 3).build).buildup, Time.time)).append(' ');
     }
 
     static Object[] flat(Object... steps){
@@ -435,7 +459,7 @@ public class VectorsEditorScreen{
 
     /** In the game, and back in the editor. */
     static Case ingame(){
-        return screened("show", 0, "act", 0.5, "small", 0, "team", 2, "unit", 0, "unit", 3, "weather", 0, "units", 0, "icon", 0, "act", 0.5, "choice", 6, "state", 0, "units", 0, CLOSED, "resume", 0, "few", 0, "state", 0, "act", 0.5, "state", 0, "units", 0,
+        return screened("show", 0, "act", 0.5, "small", 0, "team", 2, "unit", 0, "unit", 3, "weather", 0, "units", 0, "player", 0, "icon", 0, "act", 0.5, "choice", 6, "state", 0, "units", 0, "player", 1, CLOSED, "resume", 0, "few", 0, "state", 0, "act", 0.5, "state", 0, "units", 0,
             "small", 0, "core", 0, "team", 1, "icon", 0, "act", 0.5, "choice", 6, "state", 0, "units", 0, CLOSED, "resume", 0, "few", 0, "act", 0.1, "small", 0, "env", 0, "icon", 0, "act", 0.5, "choice", 6, "units", 0, CLOSED, "resume", 0, "few", 0, "act", 0.1, "resume", 0, "few", 0, "state", 0);
     }
 
@@ -468,7 +492,7 @@ public class VectorsEditorScreen{
 
     /** The button to simulate, which only shows where a property is set. */
     static Case simulate(){
-        Case c = screened("show", 0, "act", 0.5, "small", 0, "works", 0, "icon", 0, "act", 0.5, "draw", 0, "choice", 9, "act", 0.5, "draw", 0, "write", 6, "write", 1, "write", 8, "write", 5, "choice", 1, "worked", 0, CLOSED, "icon", 0, "act", 0.5, "choice", 9, "act", 0.5, "write", 1, "choice", 1, "worked", 0);
+        Case c = screened("show", 0, "act", 0.5, "small", 0, "works", 0, "icon", 0, "act", 0.5, "draw", 0, "choice", 9, "act", 0.5, "draw", 0, "write", 6, "write", 1, "write", 8, "write", 5, "choice", 1, "worked", 0, CLOSED, "icon", 0, "act", 0.5, "choice", 9, "act", 0.5, "write", 1, "choice", 1, "worked", 0, CLOSED, "empty", 0, "icon", 0, "act", 0.5, "choice", 9, "act", 0.5, "write", 10, "write", 11, "write", 1, "choice", 1, "worked", 0, CLOSED, "icon", 0, "act", 0.5, "choice", 9, "act", 0.5, "choice", 1, "worked", 0);
         Cons<arc.scene.ui.layout.Table> build = c.build;
         c.build = root -> {
             System.setProperty("mindustry.editor.simulate.button", "true");
@@ -535,6 +559,7 @@ public class VectorsEditorScreen{
         Control control = Vars.control;
         Player player = Vars.player;
         Renderer renderer = Vars.renderer;
+        float time = Time.time;
         Runnable undressed = VectorsEditorGenerate.dressed();
         dir = Fi.tempDirectory("rodustry");
         dir.child("c.msav").writeString("abc");
@@ -572,6 +597,8 @@ public class VectorsEditorScreen{
         });
         Groups.clear();
         undressed.run();
+        Time.time = time;
+        Items.beryllium.shownPlanets.remove(Planets.erekir);
         Vars.world = world;
         Vars.maps = maps;
         Vars.editor = editor;
