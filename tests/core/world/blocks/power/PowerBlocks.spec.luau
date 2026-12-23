@@ -737,6 +737,8 @@ return {
 			rawequal(combustion.filterItem.itemDurationMultipliers, combustion.itemDurationMultipliers),
 			"and shares the block's multipliers"
 		)
+		assert.equal(combustion.itemDurationMultipliers:get(content:item("pyratite"), 1), 3, "the dump's multipliers")
+		assert.equal(combustion.itemDurationMultipliers:get(content:item("coal"), 1), 1)
 		local impact = content:block("impact-reactor") :: any
 		assert.equal(impact.stats.timePeriod, impact.itemDuration, "setBars ran in its init")
 		local battery = content:block("battery") :: any

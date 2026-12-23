@@ -214,6 +214,7 @@ public class VectorsPower{
             logic.reset();
             Groups.clear();
             Time.clear();
+            Time.setInternalTime(0);
             Time.time = 0f;
             Time.delta = 1f;
             findField(PowerNode.class, "maxRange").setFloat(null, 0f);

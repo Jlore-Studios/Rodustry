@@ -11,7 +11,7 @@
 --     as every bar's do.
 -- init reads its consumers (the item and liquid filters) before Block's init runs, so it first
 -- puts each dumped consumer back in its class (Block.convertConsumers), as BaseTurret's init
--- does for its coolant lookup.
+-- does for its coolant lookup, and the dumped multipliers back in their map, as Drill's does.
 local Block = require("../../Block")
 local ConsumeItemEfficiency = require("../../consumers/ConsumeItemEfficiency")
 local ConsumeItemFilter = require("../../consumers/ConsumeItemFilter")
@@ -34,6 +34,18 @@ local ConsumeGenerator = setmetatable({}, PowerGenerator)
 ConsumeGenerator.__index = ConsumeGenerator
 
 export type ConsumeGenerator = any
+
+-- The multipliers ContentData decoded as a plain table of pairs, back in an ObjectFloatMap.
+local function adoptMultipliers(self: ConsumeGenerator)
+	local multipliers = self.itemDurationMultipliers
+	if getmetatable(multipliers) == nil and multipliers["$map"] ~= nil then
+		local map = ObjectFloatMap.new()
+		for _, pair in multipliers["$map"] do
+			map:put(pair[1], pair[2])
+		end
+		self.itemDurationMultipliers = map
+	end
+end
 
 function ConsumeGenerator.construct(self: ConsumeGenerator, name: string)
 	PowerGenerator.construct(self, name)
@@ -73,6 +85,7 @@ end
 
 function ConsumeGenerator.init(self: ConsumeGenerator)
 	self:convertConsumers()
+	adoptMultipliers(self)
 	self.filterItem = self:findConsumer(function(c: any): boolean
 		return ConsumeItemFilter.instanceOf(c)
 	end)
