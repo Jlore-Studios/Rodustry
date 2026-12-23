@@ -78,9 +78,10 @@ local function sourceOf(self: FloorBaker, name: string, u: number, v: number, u2
 		return nil
 	end
 	local paged = asset.left ~= nil
-	local whole: EditableImage? = nil
-	if self.page ~= nil and self.page.image == asset.image then
-		whole = self.page.pixels
+	local page = self.page
+	local whole: EditableImage
+	if page ~= nil and page.image == asset.image then
+		whole = page.pixels
 	else
 		local ok, read = pcall(function()
 			return AssetService:CreateEditableImageAsync(Content.fromUri(asset.image))
@@ -98,7 +99,6 @@ local function sourceOf(self: FloorBaker, name: string, u: number, v: number, u2
 			self.page = { image = asset.image, pixels = read }
 		end
 	end
-	assert(whole ~= nil)
 	local image: EditableImage = whole
 	local size = if paged then Vector2.new(asset.width, asset.height) else whole.Size
 	local from = Vector2.new(asset.left or 0, asset.top or 0)
