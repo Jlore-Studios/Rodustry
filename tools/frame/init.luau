@@ -35,6 +35,9 @@ local backend: any = {
 	setFlip = function()
 		tell("flips", 1)
 	end,
+	setPart = function()
+		tell("parts", 1)
+	end,
 	setColor = function()
 		tell("colors", 1)
 	end,
@@ -146,7 +149,7 @@ local function row(name: string, frames: number, run: (i: number) -> (number, nu
 		worst = math.max(worst, a + b)
 	end
 	local parts = {}
-	for _, key in { "created", "destroyed", "moves", "hidden", "sizes", "flips", "colors", "baked" } do
+	for _, key in { "created", "destroyed", "moves", "hidden", "sizes", "flips", "parts", "colors", "baked" } do
 		table.insert(parts, `{key} {string.format("%.1f", (told[key] or 0) / frames)}`)
 	end
 	print(
