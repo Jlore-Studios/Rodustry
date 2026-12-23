@@ -59,7 +59,9 @@ stands: read it first, and keep it current.
    - A functional interface (`Cons`, `Floatc2`) is a Luau function. An interface's default methods live in its module,
      and a class that implements it copies the ones it doesn't define (`Vec2.angleTo = Position.angleTo`).
    - Java has no trouble with classes that use each other. A Luau module can't require one that is still loading, so
-     the one that needs the other only inside a method requires it there, on first use (Vec2's `Angles`).
+     the one that needs the other only inside a method requires it there, on first use (Vec2's `Angles`). A method that
+     runs often keeps the module in a local (`Planet`'s `Sector()`): in Lune each `require` takes 15 µs or more, even of
+     a module that is loaded.
    - An enum is a frozen table of `JavaEnum.value(name, ordinal)` constants. Never iterate it with `pairs()`: use
      `JavaEnum.values`.
    - A class is a table that is its instances' metatable (`Foo.new`, `Foo.method(self: Foo)`). An event class is

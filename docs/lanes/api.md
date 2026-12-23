@@ -58,6 +58,38 @@ CI splits the specs over four processes, and the split moves as specs are added,
 6. `lane/api-07-runner-memory`: `tests/run --jobs 4` splits the specs into 16 parts and runs four at a time. A process
    keeps the content its specs make until it ends, so four long ones reached 14.5 GB; these stay near 4 GB. Raise
    `PARTS_PER_JOB` in `tests/run.luau` when the suite outgrows that.
+7. `lane/api-09-faster-ci`: the `test` and `content` jobs do the same checks in about half the time or less.
+   - Tests: making the content went from 0.32 s to 0.13 s (the suite does it about 500 times), a content dump is parsed
+     once per process, and the content check no longer writes out classes for messages nobody reads. The largest single
+     cost was `require` on first use: 8.4 million calls, 30% of the suite's time. `ContentData.module` and some 35 more
+     hot places now keep the module (CLAUDE.md, rule 3). The other 780 or so are left as they were: together they cost a few seconds a suite.
+   - To find the next one, time it: a copy of the tree where every `require` inside a function is counted and timed by
+     file and line showed this in one run, where reading the code pointed at the wrong lines twice.
+   - Java: `tools/upstream-test.gradle` runs the vector classes in as many JVMs at once as there are cores, and the
+     second run, for comparing, in the same build. `lib.decode` freezes what it returns, since specs share it.
+   - A vector must not depend on how long a call takes: the classes now share the machine. `net-admin.json` did.
+
+## For CI: changes to `.github` I'd make
+
+`.github/` isn't this lane's to change, so these are for the coordinator. In a run, `test`, `content` and `parity` do the
+work. The other five take 10 to 16 s each, of which 4 to 6 s is the checkout and most of the rest setup.
+
+1. **One job for the five short ones** (format, lint, types, build, tracker), as steps that each run even if another
+   failed (`if: success() || failure()`). A run then takes 4 runners instead of 8, so twice as many runs fit at once, and
+   one checkout and setup replaces five (the five jobs add up to about 60 s; I expect one to take about half that). `main`'s branch protection names the jobs, so its list of
+   required checks changes with it: a person has to do that.
+2. **Don't run Java again on inputs it has already passed.** What `content` writes depends only on `tools/extract/**`,
+   `tools/upstream*`, `data/upstream/sprites.json` and upstream's pin, and what it checks is `data/upstream/**`. Save an
+   empty marker with `actions/cache/save` under a key that hashes all of those, only as the job's last step, after the
+   comparison passed. At the start, `actions/cache/restore` with that exact key (no `restore-keys`): a hit proves this
+   very combination passed before, so the Java steps can be skipped with `if: steps.passed.outputs.cache-hit != 'true'`.
+   The job still runs and reports. Hash with `hashFiles`, and add the workflow file itself and the JDK's version to the
+   key. A lane that changes only Luau would skip about 80 s or more. `parity` can do the same for its Java half
+   (`tools/parity/ParityRun.java`, `tools/parity/run.sh`, `tools/upstream*`, `parity/**`), but must still run
+   `lune run tools/parity check`. A branch sees the caches of its own ref and of main, so main's runs fill them for all.
+3. **Look at the `upstream-test:` lines in the logs of `content` and `parity`.** They say whether Mindustry was compiled
+   or came from Gradle's build cache, which saves about 20 s here. If it says it compiled, the saved Gradle cache lacks
+   it, and a new key for that cache (a `-v2` in it) makes the next run on main save one that has it.
 
 ## Next
 

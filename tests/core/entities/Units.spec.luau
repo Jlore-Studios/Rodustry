@@ -6,6 +6,7 @@
 local assert = require("../../assert")
 local keep = require("../../keep")
 local bullets = require("../../bullets")
+local BulletType: any = require("../../../src/core/entities/bullet/BulletType")
 local Core = require("../../../src/core/arc/Core")
 local Fx = require("../../../src/core/content/Fx")
 local Groups = require("../../../src/core/gen/Groups")
@@ -269,13 +270,17 @@ return keep({}, {
 
 	["a server tells of units that spawn and of bullets, and a local game sends nothing"] = bullets.headless(function()
 		bullets.emptyWorld(3, 3)
+		Vars.state.rules.disableUnitCap = true -- adding a unit over the cap kills it
 		local sent: { any } = {}
 		local provider: any = setmetatable({}, Net.NetProvider)
 		function provider.sendAllServer(_: any, packet: any, _reliable: boolean)
 			table.insert(sent, packet)
 		end
 		local was = Vars.net
-		local unit, type_ = {}, (require :: any)("../../../src/core/entities/bullet/BulletType").new(1, 5)
+		local unit, type_ = {}, BulletType.new(1, 5)
+		-- a bullet that is a unit, and one that leaves a unit behind
+		local launches, leaves = BulletType.new(1, 5), BulletType.new(1, 5)
+		launches.spawnUnit, leaves.despawnUnit = Vars.content:unit("flare"), Vars.content:unit("dagger")
 		local ok, err = pcall(function()
 			for _, serves in { false, true } do
 				Vars.net = Net.new(provider)
@@ -283,13 +288,23 @@ return keep({}, {
 				Vars.net.activeField = serves
 				Units.notifyUnitSpawn(unit)
 				type_:createNet(Team.crux, 8, 9, 10, 11, 1, 1)
+				launches:create(nil, Team.crux, 8, 9, 0)
+				leaves:createUnits(Groups.bullet:index(0), 8, 9)
 			end
 		end)
 		Vars.net = was
 		assert.truthy(ok, tostring(err))
 		-- each made its bullet here
 		assert.equal(Groups.bullet:size(), 2)
-		assert.equal({ #sent, sent[1].call, sent[2].call }, { 2, "unitSpawn", "createBullet" } :: { any })
+		local calls = {}
+		for i, packet in sent do
+			calls[i] = packet.call
+		end
+		assert.equal(calls, { "unitSpawn", "createBullet", "unitSpawn", "unitSpawn" })
+		assert.equal(
+			{ sent[3].container.unit.type.name, sent[4].container.unit.type.name, Groups.unit:size() } :: { any },
+			{ "flare", "dagger", 4 } :: { any }
+		)
 		assert.truthy(rawequal(sent[1].container.unit, unit))
 		assert.truthy(rawequal(sent[2].type, type_))
 		assert.equal({ sent[2].x, sent[2].y, sent[2].angle, sent[2].damage }, { 8, 9, 10, 11 })

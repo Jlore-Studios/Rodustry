@@ -54,7 +54,7 @@ local function refOf(x: any): string?
 	return `{contentType.name}#{x.id}`
 end
 
-local function show(v: any): string
+local function written(v: any): string
 	if v == NULL then
 		return "null"
 	elseif type(v) == "table" then
@@ -63,6 +63,15 @@ local function show(v: any): string
 		return if #shown > 80 then string.sub(shown, 1, 77) .. "..." else shown
 	end
 	return tostring(v)
+end
+
+-- Set while a comparison only asks whether two values match: the words of its answer are thrown away, and showing a
+-- class writes the whole of it out.
+local quiet = false
+
+-- A value, for a mismatch's words.
+local function show(v: any): string
+	return if quiet then "" else written(v)
 end
 
 local function isNaN(x: any): boolean
@@ -77,11 +86,25 @@ local function expectedKey(v: any): string
 	if type(v) == "table" and v["$ref"] ~= nil then
 		return v["$ref"]
 	end
-	return show(v)
+	return written(v)
 end
 
 local function actualKey(v: any): string
-	return refOf(v) or show(v)
+	return refOf(v) or written(v)
+end
+
+-- A map's key, as a path names it: a class's (a config's) is written out once.
+local keyNames: { [any]: string } = {}
+local function keyName(v: any): string
+	if type(v) ~= "table" then
+		return actualKey(v)
+	end
+	local name = refOf(v) or keyNames[v]
+	if name == nil then
+		name = written(v)
+		keyNames[v] = name
+	end
+	return name
 end
 
 -- Whether a Luau value is a Seq, an ObjectSet or one of their kin: a collection with a size and items.
@@ -106,16 +129,31 @@ local RENAMED: { [string]: { [string]: string } } = {
 
 local compare: (expected: any, actual: any, path: string, seen: { [string]: any }) -> string?
 
--- An object's fields, sorted, without the markers.
+-- An object's fields, sorted, without the markers. The dump doesn't change (lib.decode freezes it), so they are found
+-- once.
+local namesOf: { [any]: { string } } = {}
 local function fieldNames(value: { [string]: any }): { string }
-	local names = {}
+	local names = namesOf[value]
+	if names ~= nil then
+		return names
+	end
+	names = {}
 	for key in value do
 		if string.sub(key, 1, 1) ~= "$" then
 			table.insert(names, key)
 		end
 	end
 	table.sort(names)
+	if table.isfrozen(value) then
+		namesOf[value] = names
+	end
 	return names
+end
+
+-- Whether a plain value of the dump's is what the port has, to know without a path that nothing differs. compare
+-- settles the rest.
+local function same(expected: any, actual: any): boolean
+	return expected == actual and type(expected) ~= "table"
 end
 
 local function compareObject(expected: { [string]: any }, actual: any, path: string, seen: { [string]: any }): string?
@@ -142,9 +180,12 @@ local function compareObject(expected: { [string]: any }, actual: any, path: str
 	local renamed = RENAMED[expected["$class"]] or RENAMED[expected["$extends"]]
 	for _, key in fieldNames(expected) do
 		local held = if renamed ~= nil and renamed[key] ~= nil then renamed[key] else key
-		local why = compare(expected[key], (actual :: any)[held], `{path}.{key}`, seen)
-		if why then
-			return why
+		local want, got = expected[key], (actual :: any)[held]
+		if not same(want, got) then
+			local why = compare(want, got, `{path}.{key}`, seen)
+			if why then
+				return why
+			end
 		end
 	end
 	return nil
@@ -217,9 +258,11 @@ local function compareArray(expected: { any }, actual: any, path: string, seen: 
 			return `{path}: expected {#expected} items, got {n}`
 		end
 		for i, item in expected do
-			local why = compare(item, list[i], `{path}[{i - 1}]`, seen)
-			if why then
-				return why
+			if not same(item, list[i]) then
+				local why = compare(item, list[i], `{path}[{i - 1}]`, seen)
+				if why then
+					return why
+				end
 			end
 		end
 		return nil
@@ -284,17 +327,22 @@ local function compareMap(expected: { any }, actual: any, path: string, seen: { 
 			end
 			return compare(wantKey, actualKeyValue, path, seen) == nil
 		end
+		local function matches(pass: number, wantKey: any, actualKeyValue: any): boolean
+			local before = quiet
+			quiet = true
+			local match = if pass == 1
+				then strong(wantKey, actualKeyValue)
+				else compare(wantKey, actualKeyValue, `{path}\{}`, seen) == nil
+			quiet = before
+			return match
+		end
 		local used: { [number]: boolean } = {}
 		local wantOf: { [number]: any } = {}
 		for pass = 1, 2 do
 			for entryIndex, entry in entries do
 				if wantOf[entryIndex] == nil then
-					local at = `{path}\{{actualKey(entry.key)}}`
 					for i, pair in expected do
-						local matches = if pass == 1
-							then strong(pair[1], entry.key)
-							else compare(pair[1], entry.key, at, seen) == nil
-						if not used[i] and matches then
+						if not used[i] and matches(pass, pair[1], entry.key) then
 							used[i] = true
 							wantOf[entryIndex] = pair[2]
 							break
@@ -304,7 +352,7 @@ local function compareMap(expected: { any }, actual: any, path: string, seen: { 
 			end
 		end
 		for entryIndex, entry in entries do
-			local key = actualKey(entry.key)
+			local key = keyName(entry.key)
 			local at = `{path}\{{key}}`
 			if wantOf[entryIndex] == nil then
 				return `{path}: has the key {key}, which upstream's doesn't`
@@ -546,7 +594,8 @@ function parity.mismatches(skip: { [string]: boolean }): ({ Mismatch }, number)
 					local renamed = RENAMED[entry["$class"]] or RENAMED[entry["$extends"]]
 					for _, key in fieldNames(entry) do
 						local held = if renamed ~= nil and renamed[key] ~= nil then renamed[key] else key
-						local why = compare(entry[key], actual[held], `.{key}`, seen)
+						local want, got = entry[key], actual[held]
+						local why = if same(want, got) then nil else compare(want, got, `.{key}`, seen)
 						if why then
 							table.insert(out, { type = typeName, ref = ref, class = class, field = key, why = why })
 						end

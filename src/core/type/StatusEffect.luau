@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/StatusEffect.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: translated to Luau.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: none.
 
 -- A status effect a unit can have: burning, wet, the boss's. Two effects react when one is applied over the other:
 -- an opposite cuts the time of the one it meets, and an affinity runs its own reaction.
