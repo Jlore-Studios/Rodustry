@@ -3,6 +3,7 @@
 -- For the interface's specs: upstream's styles, icons and fonts as tools/extract/VectorsUiStyles.java makes them, and the
 -- replay of what tools/extract/VectorsUiScreens.java's cases build, step by step.
 local assert = require("./assert")
+local entities = require("./entities")
 local scenes = require("./scenes")
 local Application = require("../src/core/arc/Application")
 local Button = require("../src/core/arc/scene/ui/Button")
@@ -14,6 +15,7 @@ local Draw = require("../src/core/arc/graphics/g2d/Draw")
 local Font = require("../src/core/arc/graphics/g2d/Font")
 local Fonts = require("../src/core/ui/Fonts")
 local Group = require("../src/core/arc/scene/Group")
+local I18NBundle = require("../src/core/arc/util/I18NBundle")
 local Icon = require("../src/core/gen/Icon")
 local Image = require("../src/core/arc/scene/ui/Image")
 local InputEvent = require("../src/core/arc/scene/event/InputEvent")
@@ -21,6 +23,7 @@ local Label = require("../src/core/arc/scene/ui/Label")
 local Log = require("../src/core/arc/util/Log")
 local Num = require("../src/core/java/Num")
 local Obj = require("../src/core/java/Obj")
+local ObjectMap = require("../src/core/arc/struct/ObjectMap")
 local Scene = require("../src/core/arc/scene/Scene")
 local Scl = require("../src/core/arc/scene/ui/layout/Scl")
 local ScrollPane = require("../src/core/arc/scene/ui/ScrollPane")
@@ -35,6 +38,9 @@ local TextureAtlas = require("../src/core/arc/graphics/g2d/TextureAtlas")
 local TextureRegion = require("../src/core/arc/graphics/g2d/TextureRegion")
 local TextureRegionDrawable = require("../src/core/arc/scene/style/TextureRegionDrawable")
 local Time = require("../src/core/arc/util/Time")
+local Tooltip = require("../src/core/arc/scene/ui/Tooltip")
+local UI = require("../src/core/core/UI")
+local Vars = require("../src/core/Vars")
 
 local f32 = Num.f32
 
@@ -258,6 +264,16 @@ local function tree(names: any, e: any, want: any, where: string)
 	if Obj.instanceOf(e, Collapser) then
 		assert.equal(e:isCollapsed(), want.collapsed, `{where}: collapsed`)
 	end
+	for _, listener in e:getListeners() do
+		if Obj.instanceOf(listener, Tooltip) then
+			local shown = listener:getContainer()
+			shown:pack()
+			shown:act(0)
+			local before = count
+			tree(names, shown, want.tooltip, `{where}: tooltip`)
+			count = before
+		end
+	end
 	if want.children ~= nil then
 		local children = e:getChildren()
 		assert.equal(children.size, #want.children, `{where}: children`)
@@ -324,8 +340,18 @@ local function pointer(e: any, kind: any)
 end
 screens.pointer = pointer
 
+-- What was posted to the application, which runs it before it updates.
+local posted: { () -> () } = {}
+
 -- A case's steps. build(root) builds it, and ops are its own steps, each given a number. told: what its listeners told.
-function screens.play(steps: { any }, build: (any) -> (), ops: { [string]: (number) -> () }, told: { string }?)
+-- whole: whether its trees are the whole scene's, dialogs and all, as its Case's whole says.
+function screens.play(
+	steps: { any },
+	build: (any) -> (),
+	ops: { [string]: (number) -> () },
+	told: { string }?,
+	whole: boolean?
+)
 	local core = Core :: any
 	local names = screens.names()
 	core.scene = Scene.new()
@@ -335,9 +361,10 @@ function screens.play(steps: { any }, build: (any) -> (), ops: { [string]: (numb
 	root:setFillParent(true)
 	core.scene:add(root)
 	build(root)
+	local top = if whole then core.scene.root else root
 	table.clear(order)
 	count = 0
-	follow(root)
+	follow(top)
 	for i, step in steps do
 		local name, n = step[1], Num.intBitsToFloat(Num.int32(tonumber(step[2]) :: number))
 		local where = `step {i - 1}, {name} {n}`
@@ -346,6 +373,11 @@ function screens.play(steps: { any }, build: (any) -> (), ops: { [string]: (numb
 			table.clear(told)
 		end
 		if name == "act" then
+			local now = table.clone(posted)
+			table.clear(posted)
+			for _, run in now do
+				run()
+			end
 			core.scene:act(n)
 		elseif name == "draw" then
 			core.scene:draw()
@@ -360,23 +392,52 @@ function screens.play(steps: { any }, build: (any) -> (), ops: { [string]: (numb
 		end
 		if step[3] ~= nil and type(step[3]) == "table" and step[3].class ~= nil then
 			count = 0
-			tree(names, root, step[3], where)
+			tree(names, top, step[3], where)
 		end
 		screens.same(table.concat(drawn, ";"), step[4], `{where}: drawn`)
 		assert.equal(table.concat(told or {}), step[5], `{where}: told`)
 	end
 end
 
--- Runs as VectorsUiScreens' cases do.
-function screens.hosted(vectors: any, run: () -> ())
-	local delta = Time.delta
+-- Runs as VectorsUiScreens' cases do, then puts back what that set. texts: the bundle's, as record() is given. Without
+-- them the bundle, the units' letters and the items' icons and names are the caller's to set.
+function screens.hosted(vectors: any, run: () -> (), texts: { [string]: string }?)
+	local core = Core :: any
+	local bundle, player, delta = core.bundle, Vars.player, Time.delta
+	local billions, millions, thousands = UI.billions, UI.millions, UI.thousands
+	entities.content()
+	local items = {}
+	for _, item in Vars.content:items() do
+		items[item] = { item.uiIcon, item.localizedName }
+	end
+	table.clear(posted)
 	local ok, e = pcall(screens.loaded, vectors, screens.record, function()
 		Time.delta = 1.5
-		-- As the recorder's: no pointer is over anything.
+		-- As the recorder's: no pointer is over anything, and what's posted waits.
 		scenes.app.type = Application.ApplicationType.headless
+		function scenes.app.post(_self: any, runnable: () -> ())
+			table.insert(posted, runnable)
+		end
+		if texts ~= nil then
+			core.bundle = I18NBundle.createEmptyBundle()
+			local map = ObjectMap.new()
+			for key, text in texts do
+				map:put(key, text)
+			end
+			core.bundle:setProperties(map)
+			UI.loadUnits()
+			for item in items do
+				item.uiIcon = core.atlas:find("item-" .. item.name)
+				item.localizedName = item.name
+			end
+		end
 		run()
 	end)
-	Time.delta = delta
+	for item, had in items do
+		item.uiIcon, item.localizedName = had[1], had[2]
+	end
+	core.bundle, Vars.player, Time.delta = bundle, player, delta
+	UI.billions, UI.millions, UI.thousands = billions, millions, thousands
 	if not ok then
 		error(e, 0)
 	end
