@@ -182,7 +182,9 @@ for n, case in vectors.maps.cases do
 end
 
 spec["the file that a name finds, for a mod's preset too"] = function()
-	inGame(function(_vars)
+	inGame(function(vars)
+		vars.tree:addFile("maps/both.msav", vars.tree:get("maps/default/triad.msav"))
+		vars.tree:addFile("maps/serpulo/both.msav", vars.tree:get("maps/default/maze.msav"))
 		for _, row in vectors.named do
 			local preset = Vars.content:getByName(ContentType.sector, row[1])
 			local kept = preset.minfo.mod
@@ -241,6 +243,11 @@ for _, case in vectors.real do
 					rules.attackMode,
 					rules.sector == preset.sector,
 					vars.state.map == generator.map,
+					rules.planet.name,
+					rules.env,
+					rules.coreIncinerates,
+					rules.fog,
+					rules.showOtherTeamPings,
 				} :: { any },
 				case.rules,
 				"rules"

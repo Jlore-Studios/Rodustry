@@ -1,14 +1,13 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- Loads what the game's interface is made of, as upstream's ClientLauncher does before anything else: the settings, the
--- texts in the player's language, the atlas, the fonts, the styles and an empty scene. Core.app is there first (HostApplication).
+-- texts in the player's language, the atlas, the fonts and the styles. Core.app is there first (HostApplication).
 --
---   Interface.load()          Vars.ui, with nothing in its scene
+--   Interface.prepare()       the settings, the texts and the atlas, and Core.assets for the Launcher, which loads the rest
+--
+--   Interface.load()          all of it, with nothing in Vars.ui's scene and no game: for a scene alone (DemoScreen)
 --   Interface.resize(w, h)    the window's new size
 --   Interface.update()        acts and draws the scene: what Screen.frame shows
---
--- Upstream's launcher then loads the content and starts every module. That needs UI.init, whose fragments and dialogs
--- aren't all ported yet.
 local LocalizationService = game:GetService("LocalizationService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -61,7 +60,8 @@ local function loadSettings()
 	Vars.loadSettings()
 end
 
-function Interface.load()
+-- What comes before the fonts, and all that asks the server for a file. Core.assets is empty.
+function Interface.prepare()
 	-- A frame's length in ticks, as upstream's client has it.
 	Time.setDeltaProvider(function(): number
 		return math.clamp(Core.graphics:getDeltaTime() * 60, 0.0001, Vars.maxDeltaClient)
@@ -72,6 +72,10 @@ function Interface.load()
 	Core.atlas = Sprites.atlas()
 	Core.assets = AssetManager.new()
 	Fonts.generator = HostFonts.generator(Faces.all(Iconc.codeToName))
+end
+
+function Interface.load()
+	Interface.prepare()
 	Fonts.loadDefaultFont()
 	Fonts.loadFonts()
 	-- There is no thread to load in, so it all happens at once.
