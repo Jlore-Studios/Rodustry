@@ -429,13 +429,11 @@ local tests = {
 					core.items:set(item, case.amount)
 				end
 				Vars.player = {
-					team = function(): any
-						return {
-							core = function(): any
-								return if case.core then core else nil
-							end,
-						}
-					end,
+					team = {
+						core = function(): any
+							return if case.core then core else nil
+						end,
+					},
 				}
 				rules.infiniteResources, rules.buildCostMultiplier = case.infinite, case.cost
 				list:begin()
