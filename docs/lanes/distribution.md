@@ -98,8 +98,6 @@ See [LANES.md](../LANES.md). It owns `world/blocks/distribution`, `world/blocks/
 
 ## Needs
 
-- `saves`: `SaveIO.load` and `MapIO.createMap`, for a preset's map.
-- `ui`: `gen/Icon`, for `SectorPreset.loadIcon`, and the filters' option widgets (`FilterOption.build`).
 - `view`: the Renderer's landing time and display scale, `Core.assets`, and sounds (a core's game over).
 
 ## Open problems

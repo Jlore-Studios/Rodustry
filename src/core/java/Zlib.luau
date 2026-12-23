@@ -175,7 +175,7 @@ end
 
 -- Inflates a bare deflate stream, without zlib's header and checksum, as a zip file holds them. Returns the bytes, the
 -- offset after the stream, and nil; or for a stream that is cut short or malformed, the bytes before that, where it
--- stopped, and what's wrong.
+-- stopped, and what's wrong, in zlib's words, which Java's exceptions pass on.
 function Zlib.inflateRaw(data: buffer, offset: number, length: number): (buffer, number, string?)
 	local pos = offset
 	local limit = pos + length
@@ -210,7 +210,8 @@ function Zlib.inflateRaw(data: buffer, offset: number, length: number): (buffer,
 		return v
 	end
 
-	local function decode(h: Huffman): number
+	-- unused: what's wrong with bits that are no code's.
+	local function decode(h: Huffman, unused: string): number
 		local code, first, index = 0, 0, 0
 		local counts, symbols = h.counts, h.symbols
 		for len = 1, h.longest do
@@ -223,12 +224,12 @@ function Zlib.inflateRaw(data: buffer, offset: number, length: number): (buffer,
 			first = (first + count) * 2
 			code *= 2
 		end
-		error("zlib: bad Huffman code", 0)
+		error("zlib: " .. unused, 0)
 	end
 
 	local function codes(lit: Huffman, dist: Huffman)
 		while true do
-			local sym = decode(lit)
+			local sym = decode(lit, "invalid literal/length code")
 			if sym < 256 then
 				ensure(1)
 				buffer.writeu8(out, outLen, sym)
@@ -238,16 +239,16 @@ function Zlib.inflateRaw(data: buffer, offset: number, length: number): (buffer,
 			else
 				sym -= 257
 				if sym >= 29 then
-					error("zlib: bad length code", 0)
+					error("zlib: invalid literal/length code", 0)
 				end
 				local len = LENGTH_BASE[sym + 1] + bits(LENGTH_EXTRA[sym + 1])
-				local dsym = decode(dist)
+				local dsym = decode(dist, "invalid distance code")
 				if dsym >= 30 then
-					error("zlib: bad distance code", 0)
+					error("zlib: invalid distance code", 0)
 				end
 				local d = DIST_BASE[dsym + 1] + bits(DIST_EXTRA[dsym + 1])
 				if d > outLen then
-					error("zlib: distance too far back", 0)
+					error("zlib: invalid distance too far back", 0)
 				end
 				ensure(len)
 				local from = outLen - d
@@ -276,7 +277,7 @@ function Zlib.inflateRaw(data: buffer, offset: number, length: number): (buffer,
 				local len = buffer.readu16(data, pos)
 				local nlen = buffer.readu16(data, pos + 2)
 				if band(len, 0xffff) ~= band(bit32.bnot(nlen), 0xffff) then
-					error("zlib: stored block length mismatch", 0)
+					error("zlib: invalid stored block lengths", 0)
 				end
 				pos += 4
 				local have = math.min(len, limit - pos)
@@ -298,11 +299,11 @@ function Zlib.inflateRaw(data: buffer, offset: number, length: number): (buffer,
 				for i = 1, ncode do
 					lengths[CLEN_ORDER[i] + 1] = bits(3)
 				end
-				local lencode = huffman(lengths, 19, false, "bad code lengths set")
+				local lencode = huffman(lengths, 19, false, "invalid code lengths set")
 				table.clear(lengths)
 				local index = 0
 				while index < nlen + ndist do
-					local sym = decode(lencode)
+					local sym = decode(lencode, "invalid code lengths set")
 					if sym < 16 then
 						index += 1
 						lengths[index] = sym
@@ -311,7 +312,7 @@ function Zlib.inflateRaw(data: buffer, offset: number, length: number): (buffer,
 						if sym == 16 then
 							rep = 3 + bits(2)
 							if index == 0 then
-								error("zlib: repeat with no previous length", 0)
+								error("zlib: invalid bit length repeat", 0)
 							end
 							len = lengths[index]
 						elseif sym == 17 then
@@ -320,7 +321,7 @@ function Zlib.inflateRaw(data: buffer, offset: number, length: number): (buffer,
 							rep = 11 + bits(7)
 						end
 						if index + rep > nlen + ndist then
-							error("zlib: too many lengths", 0)
+							error("zlib: invalid bit length repeat", 0)
 						end
 						for _ = 1, rep do
 							index += 1
@@ -329,7 +330,7 @@ function Zlib.inflateRaw(data: buffer, offset: number, length: number): (buffer,
 					end
 				end
 				if lengths[257] == 0 then
-					error("zlib: no end-of-block code", 0)
+					error("zlib: invalid code -- missing end-of-block", 0)
 				end
 				local litLengths = table.create(nlen, 0)
 				for i = 1, nlen do
@@ -340,11 +341,11 @@ function Zlib.inflateRaw(data: buffer, offset: number, length: number): (buffer,
 					distLengths[i] = lengths[nlen + i]
 				end
 				codes(
-					huffman(litLengths, nlen, true, "bad literal and length lengths set"),
-					huffman(distLengths, ndist, true, "bad distances set")
+					huffman(litLengths, nlen, true, "invalid literal/lengths set"),
+					huffman(distLengths, ndist, true, "invalid distances set")
 				)
 			else
-				error("zlib: bad block type", 0)
+				error("zlib: invalid block type", 0)
 			end
 		end
 	end
@@ -372,8 +373,12 @@ function Zlib.inflatePrefix(data: buffer, offset: number?, length: number?): (bu
 		return buffer.create(0), "unexpected end of stream"
 	end
 	local cmf, flg = buffer.readu8(data, pos), buffer.readu8(data, pos + 1)
-	if band(cmf, 0x0f) ~= 8 or (cmf * 256 + flg) % 31 ~= 0 then
-		return buffer.create(0), "bad header"
+	if (cmf * 256 + flg) % 31 ~= 0 then
+		return buffer.create(0), "incorrect header check"
+	elseif band(cmf, 0x0f) ~= 8 then
+		return buffer.create(0), "unknown compression method"
+	elseif cmf >= 0x80 then
+		return buffer.create(0), "invalid window size"
 	end
 	if band(flg, 0x20) ~= 0 then
 		return buffer.create(0), "preset dictionaries are not supported"
@@ -393,7 +398,7 @@ function Zlib.inflatePrefix(data: buffer, offset: number?, length: number?): (bu
 		+ buffer.readu8(data, stop + 2) * 256
 		+ buffer.readu8(data, stop + 3)
 	if Zlib.adler32(result) ~= expected then
-		return result, "checksum mismatch"
+		return result, "incorrect data check"
 	end
 	return result, nil
 end
