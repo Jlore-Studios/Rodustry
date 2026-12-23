@@ -976,7 +976,8 @@ public class VectorsPayloads{
     }
     static String sprite(TextureRegion region, float x, float y, float ox, float oy, float w, float h, float rot, float color, float mix, float z, Blending blending){
         return "[\"r\", \"" + name(region) + "\", " + f(x) + ", " + f(y) + ", " + f(ox) + ", " + f(oy) + ", " + f(w) + ", " + f(h)
-            + ", " + f(rot) + ", " + bits(color) + ", " + bits(mix) + ", " + f(z) + ", " + blend(blending) + "]";
+            + ", " + f(rot) + ", " + bits(color) + ", " + bits(mix) + ", " + f(z) + ", " + blend(blending)
+            + (region.u == 0f && region.v == 0f && region.u2 == 1f && region.v2 == 1f ? "" : ", " + f(region.u) + ", " + f(region.v) + ", " + f(region.u2) + ", " + f(region.v2)) + "]";
     }
     static void quads(Seq<String> out, Texture texture, float[] v, int offset, int count, float z, Blending blending){
         for(int i = offset; i < offset + count; i += 24){
@@ -988,7 +989,6 @@ public class VectorsPayloads{
             out.add(s.append("]").toString());
         }
     }
-    /** A batch that writes down what it is told to draw. */
     static final class Recorder extends Batch{
         final Seq<String> out = new Seq<>();
 
@@ -1059,6 +1059,7 @@ public class VectorsPayloads{
             if(v instanceof Vec2 p) return "{\"v\": [" + bits(p.x) + ", " + bits(p.y) + "]}";
             if(v instanceof Integer i) return "{\"i\": " + i + "}";
             if(v instanceof Boolean b) return "{\"b\": " + b + "}";
+            if(v instanceof UnitPayload) return "{\"blank\": true}";
             if(v instanceof BuildPayload p) return "{\"payload\": " + quote(p.block().name) + "}";
             if(v instanceof Building b) return "{\"building\": [" + quote(b.block.name) + ", " + b.tile.x + ", " + b.tile.y + ", " + b.id + "]}";
             if(v instanceof Unit u) return "{\"unit\": [" + bits(u.x) + ", " + bits(u.y) + ", " + bits(u.rotation) + ", " + bits(u.hitSize) + ", " + u.id + "]}";
@@ -1079,6 +1080,32 @@ public class VectorsPayloads{
         }
 
         String[] clear = {};
+        /** The case's other buildings: each stands on a map of 60 by 60. */
+        Building[] near = {};
+        /** The building selected as a block is placed, or null. */
+        Building selected;
+
+        /** After each call: a sprite and a line, which show the color, layer, scale and stroke that the call left. */
+        void probe(){
+            Draw.rect("probe", 1f, 2f);
+            Lines.line(3f, 4f, 5f, 6f);
+        }
+
+        /** Shows b's settings, as a player who tapped it sees them. Null shows nothing. */
+        static void select(Building b) throws Exception{
+            Field unsafeField = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe");
+            unsafeField.setAccessible(true);
+            Object unsafe = unsafeField.get(null);
+            java.lang.reflect.Method make = unsafe.getClass().getMethod("allocateInstance", Class.class);
+            control = (mindustry.core.Control)make.invoke(unsafe, mindustry.core.Control.class);
+            control.input = (mindustry.input.InputHandler)make.invoke(unsafe, mindustry.input.DesktopInput.class);
+            Object config = make.invoke(unsafe, mindustry.ui.fragments.BlockConfigFragment.class);
+            Object table = make.invoke(unsafe, arc.scene.ui.layout.Table.class);
+            field(table.getClass(), "visible").set(table, true);
+            field(config.getClass(), "table").set(config, table);
+            field(config.getClass(), "selected").set(config, b);
+            field(mindustry.input.InputHandler.class, "config").set(control.input, config);
+        }
 
         void add(Building b, int x, int y, int rot, float time, boolean[] blends, Object[] fields, String... calls) throws Exception{
             Block block = b.block;
@@ -1090,6 +1117,16 @@ public class VectorsPayloads{
                 field(block.getClass(), name).set(block, name.endsWith("Region") ? Core.atlas.find("none") : null);
                 cleared.add(quote(name));
             }
+            mindustry.world.Tiles map = world.tiles;
+            world.tiles = new mindustry.world.Tiles(60, 60);
+            world.tiles.fill();
+            StringJoiner others = new StringJoiner(", ", "[", "]");
+            for(Building other : near){
+                field(Tile.class, "block").set(world.tile(other.tile.x, other.tile.y), other.block);
+                world.tile(other.tile.x, other.tile.y).build = other;
+                others.add("[" + quote(other.block.name) + ", " + other.tile.x + ", " + other.tile.y + ", " + other.rotation + "]");
+            }
+            select(selected);
             StringJoiner sets = new StringJoiner(", ", "{", "}"), draws = new StringJoiner(",\n  ", "[", "]");
             for(int i = 0; i < fields.length; i += 2) sets.add(quote((String)fields[i]) + ": " + value(fields[i + 1]));
             for(String call : calls){
@@ -1106,13 +1143,25 @@ public class VectorsPayloads{
                         continue;
                     }
                     Field f = field(b.getClass(), (String)fields[i]);
+                    // Another building goes into the queue or the list.
+                    if(f.get(b) instanceof arc.struct.Queue<?> || f.get(b) instanceof Seq<?>){
+                        for(java.lang.reflect.Method m : f.get(b).getClass().getMethods()){
+                            if(m.getName().equals("clear") && m.getParameterCount() == 0) m.invoke(f.get(b));
+                        }
+                        if(f.get(b) instanceof arc.struct.Queue q) q.add(fields[i + 1]);
+                        if(f.get(b) instanceof Seq q) q.add(fields[i + 1]);
+                        continue;
+                    }
                     if(fields[i + 1] instanceof Vec2 v) ((Vec2)f.get(b)).set(v);
                     else f.set(b, fields[i + 1]);
                 }
                 Draw.reset();
+                Draw.scl();
                 Draw.z(Layer.block);
                 take();
-                if(call.startsWith("place")){
+                if(call.equals("placeNear")){
+                    block.drawPlace(x, y, rot, true);
+                }else if(call.startsWith("place")){
                     // Off the world, where no power node is near.
                     block.drawPlace(x + 1000, y, rot, call.equals("place"));
                 }else if(call.equals("plan")){
@@ -1120,18 +1169,26 @@ public class VectorsPayloads{
                 }else{
                     b.getClass().getMethod(call).invoke(b);
                 }
+                probe();
                 draws.add("[" + quote(call) + ", " + take() + "]");
             }
+            world.tiles = map;
+            control = null;
             json.append(first ? "" : ",\n").append("{\"block\": ").append(quote(block.name)).append(", \"x\": ").append(x).append(", \"y\": ").append(y)
                 .append(", \"rot\": ").append(rot).append(", \"time\": ").append(bits(time)).append(", \"blends\": ").append(Arrays.toString(blends))
-                .append(", \"clear\": ").append(cleared).append(", \"fields\": ").append(sets).append(",\n \"draws\": ").append(draws).append("}");
+                .append(", \"near\": ").append(others)
+                .append(selected == null ? "" : ", \"selected\": " + value(selected)).append(", \"clear\": ").append(cleared).append(", \"fields\": ").append(sets).append(",\n \"draws\": ").append(draws).append("}");
             first = false;
         }
 
         /** A unit payload's warning over a unit type that draws nothing: [overlayTime, Time.delta, what it drew, overlayTime after]. */
-        void warnings() throws Exception{
-            region("warned", 50, 34);
-            UnitType blank = new UnitType("rodustry-blank"){
+        /** Content can't be made twice. */
+        static UnitType blank;
+
+        /** A payload of a unit type that only draws one region: its size is the unit's elevation, and the scale. */
+        UnitPayload blank() throws Exception{
+            if(!Core.atlas.has("warned")) region("warned", 50, 34);
+            if(blank == null) blank = new UnitType("rodustry-blank"){
                 @Override public void draw(Unit unit){
                     Draw.rect("warned", unit.x, unit.y, unit.elevation * 10f + 1f, Draw.xscl);
                 }
@@ -1140,7 +1197,13 @@ public class VectorsPayloads{
             unit.type = blank;
             unit.elevation = 0.75f;
             unit.set(41.5f, -3f);
-            UnitPayload pay = new UnitPayload(unit);
+            return new UnitPayload(unit);
+        }
+
+        /** A unit payload's warning: [overlayTime, delta, what it draws, overlayTime after, the unit's elevation, the layer]. */
+        void warnings() throws Exception{
+            UnitPayload pay = blank();
+            Unit unit = pay.unit;
             pay.overlayRegion = Core.atlas.find("warned");
             StringJoiner out = new StringJoiner(",\n ", "[", "]");
             for(float[] at : new float[][]{{0f, 1f}, {1f, 1f}, {0.6f, 0.5f}, {0.35f, 1.7f}, {0.02f, 3f}}){
@@ -1151,7 +1214,9 @@ public class VectorsPayloads{
                 Draw.z(Layer.blockOver);
                 take();
                 pay.draw();
-                out.add("[" + bits(at[0]) + ", " + bits(at[1]) + ", " + take() + ", " + bits(pay.overlayTime) + ", " + bits(unit.elevation) + ", " + bits(Draw.z()) + "]");
+                float layer = Draw.z();
+                probe();
+                out.add("[" + bits(at[0]) + ", " + bits(at[1]) + ", " + take() + ", " + bits(pay.overlayTime) + ", " + bits(unit.elevation) + ", " + bits(layer) + "]");
             }
             Time.delta = 1f;
             Draw.scl();
@@ -1175,7 +1240,7 @@ public class VectorsPayloads{
             Draws d = new Draws();
             d.region("error", 32, 32);
             Core.atlas.setErrorRegion("error");
-            for(String s : new String[]{"white", "circle", "circle-shadow", "square-shadow", "block-select"}) d.region(s, s.equals("white") ? 1 : 60, s.equals("white") ? 1 : 60);
+            for(String s : new String[]{"white", "circle", "circle-shadow", "square-shadow", "block-select", "probe"}) d.region(s, s.equals("white") ? 1 : 60, s.equals("white") ? 1 : 60);
             return d;
         }
 
@@ -1205,6 +1270,10 @@ public class VectorsPayloads{
                     d.add(made(maker.new ReconstructorBuild(){
                         @Override public boolean blends(int i){ return on[i]; }
                     }, maker), 9, 9, n++ % 4, 0f, on, new Object[0], "draw", "plan");
+                    // A unit it can't upgrade passes through.
+                    if(sides == 4) d.add(made(maker.new ReconstructorBuild(){
+                        @Override public boolean blends(int i){ return on[i]; }
+                    }, maker), 9, 9, 1, 0f, on, new Object[]{"payload", d.blank(), "payVector", new Vec2(4f, -2.5f), "payRotation", 45f}, "draw");
                 }
             }
 
@@ -1212,6 +1281,7 @@ public class VectorsPayloads{
             d.regions(tower, "region", "glow");
             d.add(made(tower.newBuilding(), tower), 12, 11, 0, 5f, sides(0), new Object[]{"warmup", 0.001f, "totalProgress", 3f}, "draw", "drawSelect", "place");
             d.add(made(tower.newBuilding(), tower), 12, 11, 0, 133.5f, sides(0), new Object[]{"warmup", 0.7f, "totalProgress", 12.34f}, "draw");
+            d.add(made(tower.newBuilding(), tower), 12, 11, 0, 7f, sides(0), new Object[]{"warmup", 0.25f, "totalProgress", 5.5f}, "draw");
             d.add(made(tower.newBuilding(), tower), 12, 11, 0, 20000.25f, sides(0), new Object[]{"warmup", 1f, "totalProgress", 0.9f}, "draw");
 
             Unit walker = UnitTypes.dagger.create(Team.sharded);
@@ -1230,6 +1300,11 @@ public class VectorsPayloads{
                     new Object[]{"id", 51, "rotation", 201.5f, "strength", 0.8f, "lastEnd", new Vec2(90f, 80f)}, "draw");
                 d.add(made(turret.newBuilding(), turret), 15, 13, 0, 912.7f, sides(0),
                     new Object[]{"id", 52, "rotation", 118f, "strength", 0.35f, "target", runner}, "draw", "draw");
+                // One right at the turret's muzzle, which its beam is no shorter for.
+                Unit close = UnitTypes.dagger.create(Team.sharded);
+                close.set(15 * tilesize + turret.offset + Angles.trnsx(60f, ((RepairTurret)turret).length) + 0.5f, 13 * tilesize + turret.offset + Angles.trnsy(60f, ((RepairTurret)turret).length) - 0.25f);
+                close.id = 77;
+                d.add(made(turret.newBuilding(), turret), 15, 13, 0, 44.5f, sides(0), new Object[]{"id", 54, "rotation", 60f, "strength", 1f, "target", close}, "draw");
                 d.add(made(turret.newBuilding(), turret), 15, 13, 0, 100001.5f, sides(0),
                     new Object[]{"id", 53, "rotation", -12.5f, "strength", 1f, "target", walker}, "draw");
             }
@@ -1256,7 +1331,7 @@ public class VectorsPayloads{
                     d.add(made(maker.new UnitAssemblerBuild(){
                         @Override public boolean blends(int i){ return on[i]; }
                     }, maker), 21, 22, rot, 0f, on, held, "draw");
-                    d.add(made(maker.newBuilding(), maker), 21, 22, rot, 0f, on, new Object[]{"invalidWarmup", rot * 0.3f}, "drawSelect", "plan", "place", "placeInvalid");
+                    d.add(made(maker.newBuilding(), maker), 21, 22, rot, 0f, on, rot == 0 ? new Object[]{"modules", building("basic-assembler-module", 30, 20 + rot, 902)} : new Object[]{"invalidWarmup", rot * 0.3f}, "drawSelect", "plan", "place", "placeInvalid");
                 }
             }
 
@@ -1342,6 +1417,34 @@ public class VectorsPayloads{
             return d.end();
         }
 
+        static Building driverAt(Block driver, int x, int y, int id) throws Exception{
+            return building(driver.name, x, y, id);
+        }
+
+        /** A belt's clipRegion: [bounds, sprite, a region's u, v, u2 and v2, its texture's side, the region out, its width and height]. */
+        void clips() throws Exception{
+            Rand rand = new Rand(42);
+            PayloadConveyor belt = (PayloadConveyor)block("payload-conveyor");
+            Object build = belt.newBuilding();
+            java.lang.reflect.Method clip = PayloadConveyor.PayloadConveyorBuild.class.getDeclaredMethod("clipRegion", Rect.class, Rect.class, TextureRegion.class);
+            clip.setAccessible(true);
+            StringJoiner out = new StringJoiner(",\n ", "[", "]");
+            for(int i = 0; i < 24; i++){
+                Rect bounds = new Rect(rand.random(-20f, 20f), rand.random(-20f, 20f), rand.random(5f, 24f), rand.random(5f, 24f));
+                Rect sprite = new Rect(rand.random(-20f, 20f), rand.random(-20f, 20f), rand.random(5f, 24f), rand.random(5f, 24f));
+                TextureRegion region = new TextureRegion(new Tex("clip", 256, 200));
+                region.set(rand.random(0f, 0.4f), rand.random(0f, 0.4f), rand.random(0.5f, 1f), rand.random(0.5f, 1f));
+                region.scale = i % 3 == 0 ? 0.5f : 1f;
+                TextureRegion got = (TextureRegion)clip.invoke(build, bounds, sprite, region);
+                float[] v = {bounds.x, bounds.y, bounds.width, bounds.height, sprite.x, sprite.y, sprite.width, sprite.height, region.u, region.v, region.u2, region.v2,
+                    region.scale, got.u, got.v, got.u2, got.v2, got.scale};
+                StringJoiner line = new StringJoiner(", ", "[", "]");
+                for(float f : v) line.add(bits(f));
+                out.add(line.add("" + got.width).add("" + got.height).toString());
+            }
+            extra += ", \"clips\": " + out;
+        }
+
         static String payloads() throws Exception{
             Draws d = start();
             String cargo = "payload-conveyor", big = "reinforced-payload-conveyor";
@@ -1409,11 +1512,36 @@ public class VectorsPayloads{
                     Building b = made(driver.new PayloadDriverBuild(){
                         @Override public boolean blends(int side){ return on[side]; }
                     }, driver);
-                    d.add(b, 10, 9, new int[]{0, 3, 1, 1}[i], new float[]{17f, 23.5f, 140.25f, 0f}[i], on, fields[i], i == 0 ? new String[]{"draw", "drawConfigure", "plan"} : new String[]{"draw"});
+                    if(i == 0) d.selected = driverAt(driver, 1015, 14, 5);
+                    d.add(b, 10, 9, new int[]{0, 3, 1, 1}[i], new float[]{17f, 23.5f, 140.25f, 0f}[i], on, fields[i], i == 0 ? new String[]{"draw", "drawConfigure", "plan", "place"} : new String[]{"draw"});
+                    d.selected = null;
                 }
+                // One that shoots at another, which another shoots at.
+                d.near = new Building[]{driverAt(driver, 26, 17, 6), driverAt(driver, 5, 30, 7)};
+                for(float charge : new float[]{0f, 21.5f, driver.chargeTime}){
+                    d.add(made(driver.newBuilding(), driver), 10, 9, 2, 77.25f + charge, sides(0), new Object[]{"link", d.near[0].pos(), "charge", charge, "curSize", 29f,
+                        "turretRotation", 26.5f, "waitingShooters", d.near[1]}, "draw", "drawConfigure");
+                }
+                d.near = new Building[0];
+                d.selected = driverAt(block(name.startsWith("large") ? "payload-mass-driver" : "large-payload-mass-driver"), 1015, 14, 8);
+                d.add(made(driver.newBuilding(), driver), 10, 9, 0, 3f, sides(0), new Object[]{"charge", 9f}, "draw", "plan", "place");
+                d.selected = null;
             }
 
             d.warnings();
+            d.clips();
+
+            // Placing a belt shows the belts it would feed or be fed by.
+            Block belts = block(cargo);
+            Building[] around = {building(cargo, 24, 20, 1), building("payload-router", 20, 23, 2), building(cargo, 17, 20, 3), building("payload-loader", 20, 17, 4),
+                building(cargo, 23, 20, 5), building("payload-void", 17, 20, 6), building(big, 20, 23, 7)};
+            int[] facing = {0, 1, 0, 3, 2, 0, 1};
+            for(int i = 0; i < around.length; i++) around[i].rotation = facing[i];
+            for(int rot = 0; rot < 4; rot++){
+                d.near = new Building[][]{{around[1], around[2], around[3], around[4]}, {around[0], around[5], around[6]}, {around[4], around[2], around[3]}, {around[1], around[5]}}[rot];
+                d.add(made(belts.newBuilding(), belts), 20, 20, rot, 0f, sides(0), new Object[]{"progress", 0f}, "placeNear", "drawBottom");
+            }
+            d.near = new Building[0];
 
             // Belts: a router is one, and so are its rotations.
             for(String name : new String[]{cargo, big, "payload-router", "reinforced-payload-router"}){
