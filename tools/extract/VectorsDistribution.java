@@ -758,6 +758,82 @@ public class VectorsDistribution{
             "surge-router", "router", "conveyor"};
         for(int seed = 1; seed <= 4; seed++) out.add(random("random belts " + seed, seed, 8, belts));
         for(int seed = 1; seed <= 4; seed++) out.add(random("random ducts " + seed, 100 + seed, 8, ducts));
+        String[] splits = {"duct", "duct", "overflow-duct", "overflow-duct", "underflow-duct", "underflow-duct", "duct-router", "duct-router", "item-source", "item-void", "item-void"};
+        for(int seed = 1; seed <= 2; seed++) out.add(random("random splits " + seed, 700 + seed, 7, splits));
+        String[] sorts = {"conveyor", "conveyor", "sorter", "sorter", "inverted-sorter", "overflow-gate", "underflow-gate", "item-source", "item-source", "item-void"};
+        for(int seed = 1; seed <= 2; seed++) out.add(random("random sorts " + seed, 720 + seed, 7, sorts));
+        String[] stacks = {"plastanium-conveyor", "plastanium-conveyor", "surge-conveyor", "surge-conveyor", "surge-router", "item-source", "duct", "item-void"};
+        for(int seed = 1; seed <= 2; seed++) out.add(random("random stacks " + seed, 740 + seed, 7, stacks));
+
+        // Overflow and underflow ducts, sorters and gates with every way out open, then one closed after another.
+        s = start("ways out", 40, 30);
+        String[] splitters = {"overflow-duct", "underflow-duct", "sorter", "inverted-sorter", "overflow-gate", "underflow-gate", "duct-router"};
+        for(int i = 0; i < splitters.length; i++){
+            int x = 4 + i * 5, y = 6;
+            boolean ducts2 = splitters[i].contains("duct");
+            for(int d = 0; d < 3; d++) s.place(ducts2 ? "duct" : "conveyor", x + Geometry.d4x(d), y + Geometry.d4y(d), d);
+            s.place(splitters[i], x, y, 1);
+            s.place("item-source", x, y - 1, 0);
+            s.config(x, y - 1, content.item("copper"));
+            for(int d = 0; d < 3; d++) s.place("item-void", x + Geometry.d4x(d) * 2, y + Geometry.d4y(d) * 2, 0);
+            if(splitters[i].contains("sorter")) s.config(x, y, content.item(i == 2 ? "lead" : "copper"));
+        }
+        s.step(60, 3, 1f);
+        for(int gone = 0; gone < 3; gone++){
+            for(int i = 0; i < splitters.length; i++){
+                int x = 4 + i * 5;
+                s.unstack(x, 6, "lead", 1);
+                s.unstack(x, 6, "copper", 1);
+                int d = (gone + 1) % 3; // ahead, then left, then right
+                s.remove(x + Geometry.d4x(d), 6 + Geometry.d4y(d));
+                s.offer(x, 5, x, 6, "copper", 2);
+            }
+            s.step(40, 4, 1.4f);
+        }
+        // With nowhere to go each holds what it has, until that is taken.
+        for(int i = 0; i < splitters.length; i++) s.unstack(4 + i * 5, 6, "copper", 1);
+        s.step(8, 1, 1f);
+        s.place("duct", 35, 6, 0);
+        s.unstack(34, 6, "copper", 1);
+        s.step(8, 1, 1f);
+        // Logic empties a conveyor of one item and leaves the other.
+        s.place("conveyor", 6, 20, 0);
+        s.stack(6, 20, "lead", 1);
+        s.stack(6, 20, "copper", 2);
+        s.set(6, 20, "copper", 0);
+        s.set(6, 20, "titanium", -1);
+        s.step(4, 2, 1f);
+        s.reread();
+        out.add(s.end());
+
+        // Stack conveyors joined, cut and turned, which changes what each end does, and handed items by themselves.
+        s = start("stack conveyors joined", 30, 24);
+        for(String name : new String[]{"plastanium-conveyor", "surge-conveyor"}){
+            int y = name.startsWith("p") ? 5 : 15;
+            s.place("item-source", 3, y, 0);
+            s.config(3, y, content.item("copper"));
+            for(int x = 4; x < 9; x++) s.place(name, x, y, 0);
+            for(int x = 10; x < 14; x++) s.place(name, x, y, 0);
+            s.step(20, 4, 1f);
+            s.place(name, 9, y, 0);
+            s.step(40, 4, 1f);
+            s.place(name, 14, y, 1);
+            s.place(name, 14, y + 1, 1);
+            s.place("item-void", 14, y + 2, 0);
+            s.step(60, 6, 1f);
+            s.offer(6, y, 6, y, "copper", 3);
+            s.offer(6, y, 6, y, "lead", 2);
+            s.offer(14, y + 1, 14, y + 1, "lead", 12);
+            s.remove(7, y);
+            s.step(20, 4, 1f);
+            s.place(name, 7, y, 2);
+            s.step(20, 4, 1f);
+            s.place(name, 7, y, 0);
+            s.place(name, 7, y + 1, 3);
+            s.step(40, 4, 1.5f);
+        }
+        s.reread();
+        out.add(s.end());
         return out;
     }
 
@@ -1022,6 +1098,83 @@ public class VectorsDistribution{
         s.step(4, 1, 1f);
         s.stack(65, 10, "sand", 1);
         s.step(4, 1, 1f);
+        s.reread();
+        out.add(s.end());
+
+        // Drivers that wait on each other: each shooter has just been hit by a load, so it reloads and never shoots here.
+        // The target has more than room for the least load, just that, one less, then links on itself.
+        s = start("mass drivers waiting", 90, 40);
+        s.watch("mass-driver", "rotation", "reloadCounter", "state", "waitingShooters", "efficiency", "cdump");
+        s.cheat(Team.sharded);
+        s.place("mass-driver", 10, 10, 0);
+        s.place("mass-driver", 40, 12, 0);
+        s.place("mass-driver", 60, 30, 0);
+        s.place("mass-driver", 12, 30, 0);
+        s.receive(10, 10, 40);
+        s.receive(12, 30, 0, 60, 60);
+        s.receive(40, 12, 100);
+        s.config(10, 10, Point2.pack(40, 12));
+        s.config(12, 30, Point2.pack(40, 12));
+        s.step(20, 2, 1f);
+        s.set(40, 12, "copper", 110);
+        s.step(8, 1, 1f);
+        s.set(40, 12, "copper", 111);
+        s.step(8, 1, 1f);
+        s.accepts(40, 12, "item", "copper");
+        s.config(40, 12, Point2.pack(60, 30));
+        s.accepts(40, 12, "item", "copper");
+        s.step(8, 1, 1f);
+        s.set(40, 12, "copper", 120);
+        s.accepts(40, 12, "item", "copper");
+        s.set(40, 12, "copper", 119);
+        s.accepts(40, 12, "item", "copper");
+        s.set(40, 12, "copper", 110);
+        s.step(8, 1, 1f);
+        s.set(60, 30, "lead", 111);
+        s.step(8, 1, 1f);
+        s.set(60, 30, "lead", 110);
+        s.step(8, 1, 1f);
+        s.remove(10, 10);
+        s.step(8, 1, 1f);
+        s.enabled(12, 30, false);
+        s.step(8, 1, 1f);
+        // One whose target has just enough room from the start, and then too little as it gets a target of its own.
+        s.place("mass-driver", 70, 10, 0);
+        s.place("mass-driver", 80, 30, 0);
+        s.receive(70, 10, 0, 50);
+        s.items(80, 30, "sand", 110);
+        s.config(70, 10, Point2.pack(80, 30));
+        s.step(4, 1, 1f);
+        s.items(80, 30, "sand", 5);
+        s.step(4, 1, 1f);
+        s.config(80, 30, Point2.pack(60, 30));
+        s.step(4, 1, 1f);
+        s.reread();
+        out.add(s.end());
+
+        // Bridges a player places side by side and apart, and duct bridges that run full or end on a duct.
+        s = start("bridges side by side", 30, 24);
+        int[][] placed = {{4, 4}, {5, 4}, {8, 4}, {8, 5}, {8, 8}, {9, 8}, {12, 8}, {12, 9}, {12, 12}};
+        for(int[] at : placed){
+            s.place("bridge-conveyor", at[0], at[1], 0);
+            s.placed(at[0], at[1]);
+        }
+        s.items(4, 4, "copper", 8);
+        s.items(8, 8, "lead", 8);
+        s.step(30, 3, 1f);
+        s.place("duct-bridge", 4, 16, 0);
+        s.place("duct-bridge", 7, 16, 0);
+        s.place("duct", 8, 16, 0);
+        s.place("item-void", 9, 16, 0);
+        s.items(4, 16, "tungsten", 4);
+        s.items(7, 16, "beryllium", 3);
+        s.step(12, 1, 1f);
+        s.items(4, 16, "tungsten", 4);
+        s.items(7, 16, "beryllium", 3);
+        s.boost(4, 16, 12f, 60f);
+        s.step(30, 1, 1f);
+        s.items(4, 16, "tungsten", 4);
+        s.step(20, 2, 4f);
         s.reread();
         out.add(s.end());
 
