@@ -2,11 +2,12 @@
 -- Rodustry: original file (GPL-3.0).
 -- The Luau side of the parity harness (docs/PLAN.md, M2; parity/README.md): runs a scenario in the port and compares
 -- its digest with the one real Mindustry wrote (tools/parity/ParityRun.java, whose steps this follows one for one).
--- Pure, so a spec can run it.
+-- It reads no file but to see whether a module another lane is porting is there, so a spec can run it.
 --
 -- A scenario that needs something the port doesn't have yet errors, and never passes silently. One another lane is
 -- still porting says so ("pending" in its file), and judge() holds it to that: it must still fail, so a pending mark
 -- can't outlive its reason.
+local fs = require("@lune/fs")
 local BlockIndexer = require("../../src/core/ai/BlockIndexer")
 local ContentType = require("../../src/core/ctype/ContentType")
 local Host = require("../../src/api/Host")
@@ -113,20 +114,21 @@ local ACTION_KEYS: { [string]: { [string]: boolean } } = {
 local logic: Logic.Logic? = nil
 -- The content the last launch made: another user of the port in this process may have replaced it since.
 local launched: any = nil
+-- The harness's own world. It is Vars.world only while a scenario runs: other users of the port in this process, the
+-- specs, start without one.
+local ownWorld: any = nil
+-- Its block indexer, the same way. Not yet ported: Vars.init() making it.
+local ownIndexer: any = nil
 
 -- ParityRun.launch(): Mindustry's own start, once per process.
 local function launch(): Logic.Logic
-	Vars.headless = true
 	if logic == nil or Vars.content ~= launched then
 		Vars.init()
-		if Vars.indexer == nil then
-			Vars.indexer = BlockIndexer.new()
-		end
 		Vars.content:createBaseContent()
 		Vars.content:init()
-		if Vars.world == nil then
-			Vars.world = World.new()
-		end
+		ownWorld = World.new()
+		-- One for good: each one made listens to the events from then on.
+		ownIndexer = ownIndexer or BlockIndexer.new()
 		launched = Vars.content
 		logic = Logic.new()
 	end
@@ -252,6 +254,13 @@ local VALUES: { [string]: (any) -> any } = {
 	command = function(v)
 		return named(ContentType.unitCommand, "unit command", v)
 	end,
+	planet = function(v)
+		return named(ContentType.planet, "planet", v)
+	end,
+	code = function(v)
+		local Seq = require("../../src/core/arc/struct/Seq")
+		return (require :: any)("../../src/core/world/blocks/logic/LogicBlock").compress(v, Seq.new())
+	end,
 	build = function(v)
 		return tileAt(v[1], v[2]).build
 	end,
@@ -263,6 +272,14 @@ local VALUES: { [string]: (any) -> any } = {
 	end,
 	ints = function(v)
 		return table.clone(v)
+	end,
+	-- The port's byte[] is a buffer (Block.BYTE_ARRAY).
+	bytes = function(v)
+		local bytes = buffer.create(#v)
+		for i, byte in v do
+			buffer.writei8(bytes, i - 1, byte)
+		end
+		return bytes
 	end,
 	points = function(v)
 		local points = {}
@@ -620,11 +637,13 @@ local function short(text: string): string
 	return (string.gsub(string.split(text, "\n")[1], "^.-/?(src/[%w_/]+%.?%w*:%d+)", "%1"))
 end
 
--- Runs `scenario` in the port and returns its digest. ParityRun.runScenario(), step for step.
-function lib.run(name: string, scenario: Scenario): Digest
-	lib.validate(name, scenario)
-	local current = launch()
+-- A module of src/core, or nil until its lane's pull request is in.
+local function landed(path: string): any
+	return if fs.isFile(`src/core/{path}.luau`) then (require :: any)(`../../src/core/{path}`) else nil
+end
 
+-- ParityRun.runScenario(), step for step, in Vars.world.
+local function play(current: any, name: string, scenario: Scenario): Digest
 	current:reset()
 	-- Not yet ported: Groups.updatePooling() here, and entity ids from 0 (EntityGroup's lastId), with the entity groups.
 	Pools.clear()
@@ -638,6 +657,20 @@ function lib.run(name: string, scenario: Scenario): Digest
 		return 1
 	end)
 	Mathf.rand:setSeed(scenario.seed or 1)
+	-- Java's clock stands still while a pathfinder works, so its time limit never ends a pass.
+	local PathClock = landed("ai/PathClock")
+	if PathClock then
+		PathClock.maxSteps = -1
+	end
+	local Lightning = landed("entities/Lightning")
+	if Lightning then
+		assert(type(Lightning.lastSeed) == "number", "Lightning.lastSeed is a field of the module, for this to reset")
+		Lightning.lastSeed = 0
+	end
+	local GlobalVars = landed("logic/GlobalVars")
+	if GlobalVars then
+		GlobalVars.rand:setSeed(scenario.seed or 1)
+	end
 	table.clear(placed)
 
 	local rules = Rules.new()
@@ -647,7 +680,6 @@ function lib.run(name: string, scenario: Scenario): Digest
 	if needsWorld(scenario) then
 		loadMap(scenario)
 	end
-	Host.loaded()
 
 	for _, b in scenario.blocks or {} do
 		eachPlace(b, function(x, y)
@@ -700,6 +732,21 @@ function lib.run(name: string, scenario: Scenario): Digest
 		end
 	end
 	return { scenario = name, samples = samples }
+end
+
+-- Runs `scenario` in the port and returns its digest.
+function lib.run(name: string, scenario: Scenario): Digest
+	lib.validate(name, scenario)
+	local current = launch()
+	local headless, before, indexer = Vars.headless, Vars.world, Vars.indexer
+	-- ParityRun runs headless.
+	Vars.headless, Vars.world, Vars.indexer = true, ownWorld, ownIndexer
+	local ok, result = pcall(play, current, name, scenario)
+	Vars.headless, Vars.world, Vars.indexer = headless, before, indexer
+	if not ok then
+		error(result, 0)
+	end
+	return result :: any
 end
 
 --#region comparing

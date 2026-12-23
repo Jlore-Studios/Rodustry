@@ -1,0 +1,144 @@
+{"scenario": "ai-flying", "samples": [
+{"tick": 0, "builds": [
+  {"at": "12,8", "block": "combustion-generator", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "9,12", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "18,14", "block": "silicon-smelter", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "6,16", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 0.0, "items": {"copper": 100}},
+  {"at": "12,22", "block": "graphite-press", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}}], "unitList": [
+  {"type": "flare", "team": "crux", "x": 240.0, "y": 64.0, "rotation": 180.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": null, "vel.x": 0.0, "vel.y": 0.0},
+  {"type": "horizon", "team": "crux", "x": 272.0, "y": 112.0, "rotation": 180.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": null, "vel.x": 0.0, "vel.y": 0.0},
+  {"type": "zenith", "team": "crux", "x": 272.0, "y": 176.0, "rotation": 180.0, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": null, "vel.x": 0.0, "vel.y": 0.0}], "bulletList": [], "rand": "716ac3655911f28a,d9ab497628875423"},
+{"tick": 30, "builds": [
+  {"at": "12,8", "block": "combustion-generator", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "9,12", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "18,14", "block": "silicon-smelter", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "6,16", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,22", "block": "graphite-press", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}}], "unitList": [
+  {"type": "flare", "team": "crux", "x": 222.57706, "y": 68.066505, "rotation": 161.05225, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": "core-shard@6,16", "vel.x": -2.2134843, "vel.y": 0.74932617},
+  {"type": "horizon", "team": "crux", "x": 267.14398, "y": 112.407684, "rotation": 178.27303, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": "silicon-smelter@18,14", "vel.x": -0.9510626, "vel.y": 0.028069241},
+  {"type": "zenith", "team": "crux", "x": 272.4866, "y": 176.9855, "rotation": 206.09996, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": "silicon-smelter@18,14", "vel.x": -0.108799815, "vel.y": -0.053303488}], "bulletList": [
+  {"type": 32, "team": "crux", "x": 253.18933, "y": 174.19212, "rotation": 208.4086, "time": 7.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 255.70197, "y": 175.63129, "rotation": 208.43057, "time": 7.0, "damage": 14.0}], "rand": "db64a2cb11021c34,3111d29951bca151"},
+{"tick": 60, "builds": [
+  {"at": "12,8", "block": "combustion-generator", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "9,12", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "18,14", "block": "silicon-smelter", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "6,16", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,22", "block": "graphite-press", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}}], "unitList": [
+  {"type": "flare", "team": "crux", "x": 145.78976, "y": 95.130066, "rotation": 161.42096, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": "core-shard@6,16", "vel.x": -2.5589776, "vel.y": 0.86118317},
+  {"type": "horizon", "team": "crux", "x": 220.31516, "y": 114.91838, "rotation": 179.14317, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": "silicon-smelter@18,14", "vel.x": -1.6498009, "vel.y": 0.025625866},
+  {"type": "zenith", "team": "crux", "x": 266.0854, "y": 172.85579, "rotation": 205.70981, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": "silicon-smelter@18,14", "vel.x": -0.2919436, "vel.y": -0.1405651}], "bulletList": [
+  {"type": 32, "team": "crux", "x": 169.3194, "y": 127.76627, "rotation": 207.94478, "time": 37.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 185.23581, "y": 136.51045, "rotation": 207.87886, "time": 37.0, "damage": 14.0},
+  {"type": 113, "team": "sharded", "x": 106.823654, "y": 111.3983, "rotation": 21.324451, "time": 15.0, "damage": 9.0}], "rand": "961a8f8aa73a3524,bcf7172fc9f03980"},
+{"tick": 90, "builds": [
+  {"at": "12,8", "block": "combustion-generator", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "9,12", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "18,14", "block": "silicon-smelter", "team": "sharded", "rotation": 0, "health": 94.5, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "6,16", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1073.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,22", "block": "graphite-press", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}}], "unitList": [
+  {"type": "flare", "team": "crux", "x": 69.541985, "y": 121.39233, "rotation": 162.94731, "health": 61.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": "core-shard@6,16", "vel.x": -2.5799525, "vel.y": 0.79614526},
+  {"type": "horizon", "team": "crux", "x": 172.04625, "y": 115.96486, "rotation": 179.9162, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": "silicon-smelter@18,14", "vel.x": -1.6499985, "vel.y": 0.0022146446},
+  {"type": "zenith", "team": "crux", "x": 259.37042, "y": 168.18056, "rotation": 205.10449, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": "silicon-smelter@18,14", "vel.x": -0.16915864, "vel.y": -0.079256155}], "bulletList": [
+  {"type": 32, "team": "crux", "x": 185.79471, "y": 132.0539, "rotation": 202.64627, "time": 27.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 192.28505, "y": 134.73703, "rotation": 202.55838, "time": 27.0, "damage": 14.0},
+  {"type": 113, "team": "sharded", "x": 176.68892, "y": 138.672, "rotation": 21.324451, "time": 45.0, "damage": 9.0},
+  {"type": 113, "team": "sharded", "x": 72.659195, "y": 109.12364, "rotation": 79.70588, "time": 5.0, "damage": 9.0}], "rand": "d684bfe4590f004b,50dbfb4cc9687b84"},
+{"tick": 120, "builds": [
+  {"at": "12,8", "block": "combustion-generator", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "9,12", "block": "duo", "team": "sharded", "rotation": 2, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "18,14", "block": "silicon-smelter", "team": "sharded", "rotation": 0, "health": 29.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "6,16", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1073.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,22", "block": "graphite-press", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}}], "unitList": [
+  {"type": "flare", "team": "crux", "x": -6.468453, "y": 142.33638, "rotation": 154.9939, "health": 61.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": "core-shard@6,16", "vel.x": -1.3296279, "vel.y": 0.6844636},
+  {"type": "horizon", "team": "crux", "x": 123.75508, "y": 117.44585, "rotation": 172.06873, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": "core-shard@6,16", "vel.x": -1.6343439, "vel.y": 0.22675964},
+  {"type": "zenith", "team": "crux", "x": 254.3901, "y": 165.76913, "rotation": 205.07004, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": "silicon-smelter@18,14", "vel.x": -0.08400785, "vel.y": -0.03929875}], "bulletList": [
+  {"type": 31, "team": "crux", "x": 156.09059, "y": 115.08651, "rotation": 201.96164, "time": 27.0, "damage": 13.5},
+  {"type": 113, "team": "sharded", "x": 86.06183, "y": 182.91646, "rotation": 79.70588, "time": 35.0, "damage": 9.0},
+  {"type": 113, "team": "sharded", "x": 43.727135, "y": 121.38688, "rotation": 140.83366, "time": 15.0, "damage": 9.0},
+  {"type": 32, "team": "crux", "x": 210.15053, "y": 149.64519, "rotation": 209.22272, "time": 16.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 215.09734, "y": 152.0201, "rotation": 207.42264, "time": 16.0, "damage": 14.0},
+  {"type": 31, "team": "crux", "x": 141.24748, "y": 107.79618, "rotation": 226.61496, "time": 15.0, "damage": 13.5}], "rand": "7fe472c6ee3f03aa,d4b20422af48d3b3"},
+{"tick": 150, "builds": [
+  {"at": "12,8", "block": "combustion-generator", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "9,12", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "6,16", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1073.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,22", "block": "graphite-press", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}}], "unitList": [
+  {"type": "flare", "team": "crux", "x": 17.785965, "y": 190.76495, "rotation": 47.288788, "health": 61.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": "core-shard@6,16", "vel.x": 1.4754884, "vel.y": 2.159848},
+  {"type": "horizon", "team": "crux", "x": 74.3752, "y": 123.50175, "rotation": 170.32149, "health": 334.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": "core-shard@6,16", "vel.x": -1.6269363, "vel.y": 0.27491447},
+  {"type": "zenith", "team": "crux", "x": 251.35251, "y": 165.76608, "rotation": 205.11176, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": null, "vel.x": -0.05039975, "vel.y": -0.023621682}], "bulletList": [
+  {"type": 32, "team": "crux", "x": 136.16733, "y": 114.432304, "rotation": 212.7823, "time": 46.0, "damage": 14.0},
+  {"type": 113, "team": "sharded", "x": 99.46446, "y": 256.70932, "rotation": 79.70588, "time": 65.0, "damage": 9.0},
+  {"type": 113, "team": "sharded", "x": -14.421624, "y": 168.75488, "rotation": 140.83366, "time": 45.0, "damage": 9.0},
+  {"type": 32, "team": "crux", "x": 125.32241, "y": 98.34871, "rotation": 203.84122, "time": 46.0, "damage": 14.0},
+  {"type": 113, "team": "sharded", "x": 69.593895, "y": 103.85207, "rotation": 118.86102, "time": 3.0, "damage": 9.0}], "rand": "a1202c4ca6088ed7,11319c8495db096d"},
+{"tick": 180, "builds": [
+  {"at": "12,8", "block": "combustion-generator", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "9,12", "block": "duo", "team": "sharded", "rotation": 2, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "6,16", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1073.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,22", "block": "graphite-press", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}}], "unitList": [
+  {"type": "flare", "team": "crux", "x": 72.09371, "y": 180.5659, "rotation": 257.28882, "health": 61.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": "core-shard@6,16", "vel.x": 0.18713489, "vel.y": -2.33711},
+  {"type": "horizon", "team": "crux", "x": 24.449076, "y": 133.18929, "rotation": 168.10182, "health": 328.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": "core-shard@6,16", "vel.x": -1.6077312, "vel.y": 0.37108},
+  {"type": "zenith", "team": "crux", "x": 247.69629, "y": 166.89146, "rotation": 174.92805, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": "graphite-press@12,22", "vel.x": -0.39670777, "vel.y": 0.029601097}], "bulletList": [
+  {"type": 113, "team": "sharded", "x": 41.76512, "y": 109.25056, "rotation": 153.18246, "time": 13.0, "damage": 9.0},
+  {"type": 31, "team": "crux", "x": 59.40345, "y": 126.76825, "rotation": 182.38408, "time": 28.0, "damage": 13.5},
+  {"type": 31, "team": "crux", "x": 46.890625, "y": 132.07056, "rotation": 103.63409, "time": 16.0, "damage": 13.5},
+  {"type": 32, "team": "crux", "x": 209.756, "y": 165.35321, "rotation": 173.20964, "time": 16.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 205.536, "y": 165.52899, "rotation": 171.38768, "time": 16.0, "damage": 14.0},
+  {"type": 31, "team": "crux", "x": 27.11421, "y": 135.88254, "rotation": 157.73076, "time": 3.0, "damage": 13.5}], "rand": "a60da70a0f8a6009,aa4119dee1d15064"},
+{"tick": 210, "builds": [
+  {"at": "12,8", "block": "combustion-generator", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "9,12", "block": "duo", "team": "sharded", "rotation": 2, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "6,16", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 978.5, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,22", "block": "graphite-press", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}}], "unitList": [
+  {"type": "flare", "team": "crux", "x": 39.311245, "y": 110.87105, "rotation": 245.29184, "health": 61.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": "core-shard@6,16", "vel.x": -1.2236518, "vel.y": -2.406798},
+  {"type": "horizon", "team": "crux", "x": 3.2989235, "y": 157.69481, "rotation": 72.503174, "health": 328.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": "core-shard@6,16", "vel.x": 0.4703252, "vel.y": 1.3721312},
+  {"type": "zenith", "team": "crux", "x": 235.00578, "y": 168.14468, "rotation": 174.98148, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": "graphite-press@12,22", "vel.x": -0.39839724, "vel.y": 0.034984615}], "bulletList": [
+  {"type": 113, "team": "sharded", "x": -25.1684, "y": 143.08707, "rotation": 153.18246, "time": 43.0, "damage": 9.0},
+  {"type": 32, "team": "crux", "x": 222.36218, "y": 175.40114, "rotation": 178.64363, "time": 5.0, "damage": 14.0},
+  {"type": 113, "team": "sharded", "x": 18.640839, "y": 118.88301, "rotation": 158.45581, "time": 23.0, "damage": 9.0},
+  {"type": 32, "team": "crux", "x": 123.36444, "y": 177.10484, "rotation": 172.58923, "time": 46.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 110.204575, "y": 178.40924, "rotation": 171.48077, "time": 46.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 220.59271, "y": 175.86876, "rotation": 177.2475, "time": 5.0, "damage": 14.0},
+  {"type": 113, "team": "sharded", "x": 64.336754, "y": 98.78403, "rotation": 146.94212, "time": 3.0, "damage": 9.0}], "rand": "cc2c2b1ec4436b39,373999b6ec35fa1e"},
+{"tick": 240, "builds": [
+  {"at": "12,8", "block": "combustion-generator", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "9,12", "block": "duo", "team": "sharded", "rotation": 2, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "6,16", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 978.5, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,22", "block": "graphite-press", "team": "sharded", "rotation": 0, "health": 100.13, "efficiency": 0.0, "items": {}}], "unitList": [
+  {"type": "flare", "team": "crux", "x": -6.3556466, "y": 53.29008, "rotation": 168.05066, "health": 61.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": "core-shard@6,16", "vel.x": -1.0442102, "vel.y": -0.28779045},
+  {"type": "horizon", "team": "crux", "x": 41.579235, "y": 167.9179, "rotation": 297.50317, "health": 328.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": "core-shard@6,16", "vel.x": 0.92941004, "vel.y": -1.3086964},
+  {"type": "zenith", "team": "crux", "x": 225.94807, "y": 167.72678, "rotation": 174.43427, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": "graphite-press@12,22", "vel.x": -0.2460935, "vel.y": 0.023981}], "bulletList": [
+  {"type": 113, "team": "sharded", "x": 42.175056, "y": 81.853775, "rotation": 208.53142, "time": 13.0, "damage": 9.0},
+  {"type": 32, "team": "crux", "x": 129.8049, "y": 179.0063, "rotation": 178.91534, "time": 35.0, "damage": 14.0},
+  {"type": 113, "team": "sharded", "x": -51.119255, "y": 146.42436, "rotation": 158.45581, "time": 53.0, "damage": 9.0},
+  {"type": 32, "team": "crux", "x": 113.93349, "y": 179.48264, "rotation": 177.06367, "time": 35.0, "damage": 14.0},
+  {"type": 113, "team": "sharded", "x": 1.4777045, "y": 139.69545, "rotation": 146.94212, "time": 33.0, "damage": 9.0}], "rand": "234d3a632cf191c5,aa225f3e56160034"},
+{"tick": 270, "builds": [
+  {"at": "12,8", "block": "combustion-generator", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "9,12", "block": "duo", "team": "sharded", "rotation": 2, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "6,16", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 978.5, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,22", "block": "graphite-press", "team": "sharded", "rotation": 0, "health": 34.629997, "efficiency": 0.0, "items": {}}], "unitList": [
+  {"type": "flare", "team": "crux", "x": 19.14445, "y": 86.060974, "rotation": 55.47058, "health": 52.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": "core-shard@6,16", "vel.x": 1.5330209, "vel.y": 2.2225769},
+  {"type": "horizon", "team": "crux", "x": 47.86399, "y": 119.19354, "rotation": 266.09976, "health": 322.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": "core-shard@6,16", "vel.x": -0.026258215, "vel.y": -1.649791},
+  {"type": "zenith", "team": "crux", "x": 219.26744, "y": 167.317, "rotation": 173.92993, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": "graphite-press@12,22", "vel.x": -0.13422158, "vel.y": 0.014273235}], "bulletList": [
+  {"type": 31, "team": "crux", "x": 50.40744, "y": 141.13232, "rotation": 273.72446, "time": 19.0, "damage": 13.5},
+  {"type": 32, "team": "crux", "x": 155.2415, "y": 171.627, "rotation": 170.72218, "time": 25.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 155.96832, "y": 171.02158, "rotation": 171.54608, "time": 25.0, "damage": 14.0},
+  {"type": 113, "team": "sharded", "x": -61.381344, "y": 180.6067, "rotation": 146.94212, "time": 63.0, "damage": 9.0},
+  {"type": 31, "team": "crux", "x": 42.022, "y": 128.42543, "rotation": 166.29999, "time": 6.0, "damage": 13.5},
+  {"type": 30, "team": "crux", "x": 25.208382, "y": 95.50788, "rotation": 56.461895, "time": 4.0, "damage": 9.0},
+  {"type": 113, "team": "sharded", "x": 65.1309, "y": 100.425514, "rotation": 159.92795, "time": 3.0, "damage": 9.0},
+  {"type": 30, "team": "crux", "x": 19.835796, "y": 87.15638, "rotation": 56.24742, "time": 1.0, "damage": 9.0}], "rand": "23374c368e0dce9c,b395d6dd60208e69"},
+{"tick": 300, "builds": [
+  {"at": "12,8", "block": "combustion-generator", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "9,12", "block": "duo", "team": "sharded", "rotation": 3, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "6,16", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 845.39, "efficiency": 1.0, "items": {"copper": 100}}], "unitList": [
+  {"type": "flare", "team": "crux", "x": 63.34474, "y": 153.02094, "rotation": 60.018364, "health": 52.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": "core-shard@6,16", "vel.x": 1.4133055, "vel.y": 2.300558},
+  {"type": "horizon", "team": "crux", "x": 38.95661, "y": 70.66436, "rotation": 212.09973, "health": 316.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": "core-shard@6,16", "vel.x": -1.2847964, "vel.y": -1.005511},
+  {"type": "zenith", "team": "crux", "x": 215.0487, "y": 168.21011, "rotation": 173.95395, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "controller().target": null, "vel.x": -0.07134623, "vel.y": 0.007556773}], "bulletList": [
+  {"type": 113, "team": "sharded", "x": 55.539265, "y": 67.33173, "rotation": 237.1399, "time": 13.0, "damage": 9.0},
+  {"type": 32, "team": "crux", "x": 174.01488, "y": 173.17844, "rotation": 182.52618, "time": 14.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 176.07912, "y": 179.75839, "rotation": 172.17853, "time": 14.0, "damage": 14.0},
+  {"type": 31, "team": "crux", "x": 53.16197, "y": 97.94743, "rotation": 285.52377, "time": 24.0, "damage": 13.5}], "rand": "a4e33f51182d46de,616a8a282e2b8e58"}
+]}
