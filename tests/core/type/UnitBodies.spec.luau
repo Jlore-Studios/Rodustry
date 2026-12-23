@@ -17,6 +17,7 @@ local ItemStack = require("../../../src/core/type/ItemStack")
 local Leg = require("../../../src/core/entities/Leg")
 local Num = require("../../../src/core/java/Num")
 local Seq = require("../../../src/core/arc/struct/Seq")
+local DrawPart = require("../../../src/core/entities/part/DrawPart")
 local Team = require("../../../src/core/game/Team")
 local Time = require("../../../src/core/arc/util/Time")
 local Trail = require("../../../src/core/graphics/Trail")
@@ -369,6 +370,36 @@ return keep({ Core, Vars }, {
 		square.squareShape = true
 		square:load()
 		assert.equal(square.softShadowRegion, Core.atlas:find("square-shadow"))
+	end),
+
+	["a part without a mount is drawn at rest"] = withBodies(function()
+		local type_ = byName(ContentType.unit, "dagger")
+		-- Upstream: params.set(0f, 0f, 0f, 0f, 0f, 0f, unit.x, unit.y, unit.rotation).
+		local u = type_:create(Team.sharded)
+		u.x, u.y, u.rotation, u.mounts = 100, 120, 35, {}
+		u.drawBuilding = function() end
+		local seen: { { number } } = {}
+		local parts = type_.parts
+		type_.parts = Seq.with({
+			weaponIndex = 0,
+			draw = function(_self: any, params: any)
+				table.insert(seen, {
+					params.warmup,
+					params.reload,
+					params.smoothReload,
+					params.heat,
+					params.recoil,
+					params.charge,
+					params.x,
+					params.y,
+					params.rotation,
+				})
+			end,
+		})
+		DrawPart.params:set(1, 2, 3, 4, 5, 6, 7, 8, 9)
+		type_:draw(u)
+		type_.parts = parts
+		assert.equal(seen, { { 0, 0, 0, 0, 0, 0, 100, 120, 35 } })
 	end),
 
 	["the count of items a local player's unit carries waits for a font"] = withBodies(function()
