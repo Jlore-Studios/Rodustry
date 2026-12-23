@@ -615,6 +615,10 @@ local function draw(rand: any, list: any)
 	Time.globalTime = rand:random(200)
 	Time.time = rand:random(200)
 	Vars.renderer.camerascale = if one(rand, 1) then 1 else rand:random(1.5, 6)
+	-- at 2/3 a crosshair has no size, and which way it points is all rounding
+	if math.abs(Mathf.lerpDelta(on.crosshairScale, 1, f32(0.2)) - 2 / 3) < 0.01 then
+		on.crosshairScale = f32(0.9)
+	end
 	Core.camera:update()
 	list:begin()
 	if one(rand, 2) then

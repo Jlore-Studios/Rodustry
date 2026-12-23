@@ -400,7 +400,7 @@ function Lines.dashCircle(x: number, y: number, radius: number)
 end
 
 function Lines.spikes(x: number, y: number, radius: number, length: number, spikes: number, rot: number?)
-	local r = if rot == nil then 0 else f32(rot)
+	local r = if rot == nil then 0 else rot
 	vector:set(0, 1)
 	local step = f32(360 / spikes)
 

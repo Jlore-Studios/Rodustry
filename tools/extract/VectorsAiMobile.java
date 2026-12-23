@@ -430,6 +430,8 @@ public class VectorsAiMobile{
                 Time.globalTime = rand.random(200f);
                 Time.time = rand.random(200f);
                 VectorsAiInput.set(renderer, "camerascale", one(rand, 1) ? 1f : rand.random(1.5f, 6f));
+                // at 2/3 a crosshair has no size, and which way it points is all rounding
+                if(Math.abs(Mathf.lerpDelta(on.crosshairScale, 1f, 0.2f) - 2f / 3f) < 0.01f) on.crosshairScale = 0.9f;
                 Core.camera.update();
                 if(one(rand, 2)) Draw.mixcol(mindustry.graphics.Pal.sap, 0.5f);
                 Lines.stroke(3f);
