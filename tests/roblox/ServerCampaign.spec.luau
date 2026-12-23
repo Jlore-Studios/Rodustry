@@ -384,7 +384,7 @@ return keep({ Core, Vars, FileSystem }, {
 		for name, value in
 			{
 				RodustryMode = "campaign",
-				RodustryMaps = "erekir, serpulo",
+				RodustryMaps = " serpulo, ",
 				RodustryOwners = "7",
 				RodustryCampaign = "demo",
 			}
@@ -393,13 +393,15 @@ return keep({ Core, Vars, FileSystem }, {
 		end
 		it.place.server.load("roblox/demo/server.server")
 		assert.equal(it.data.campaign_demo.holder, "this server")
-		assert.equal(Vars.state:getSector().planet.name, "erekir")
+		assert.equal(Vars.state:getSector().planet.name, "serpulo")
 		local ana = it.place.machine("ana", nil, 7)
 		ana.link:enter({})
 		ana.link:send({ type = "connectConfirm" })
 		it.beat(1)
-		ana.link:send({ type = "playSector", sector = "groundZero" })
-		assert.equal(Vars.state:getSector().preset.name, "groundZero")
+		ana.link:send({ type = "campaignRules", planet = "erekir", difficulty = "hard" })
+		ana.link:send({ type = "campaignRules", planet = "serpulo", fog = true })
+		assert.equal(Vars.content:planet("erekir").campaignRules.difficulty.name, "normal")
+		assert.equal(Vars.state.rules.fog, true)
 	end),
 
 	["options of a campaign that can't be are errors"] = setup(function(it)

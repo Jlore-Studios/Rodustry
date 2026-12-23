@@ -125,10 +125,7 @@ tests["a guest sees the sector, its objectives and the owner's research, and kee
 		Vars.ui.join:connect("roblox", Vars.port)
 		shown.frame(5)
 		local function during(name: string)
-			for _, fired in moments[name] do
-				serving.fire(player, fired)
-				shown.frame(1)
-			end
+			serving.show(player, shown.frame, moments[name])
 		end
 		local function openObjectives(): number
 			local count = 0
@@ -182,7 +179,7 @@ tests["a guest sees the sector, its objectives and the owner's research, and kee
 		during("lost")
 		assert.equal(Vars.state.gameOver, true)
 		-- It is said after three seconds.
-		shown.frame(60 * 4)
+		shown.frame(60 * 3)
 		assert.truthy(shown.reads("SectorGroundZerolost!"))
 		assert.truthy(shown.reads("Waitingfornextmap..."))
 
@@ -194,6 +191,8 @@ tests["a guest sees the sector, its objectives and the owner's research, and kee
 		assert.equal(placeable("duo"), true)
 
 		during("captured")
+		-- It slides in.
+		shown.frame(20)
 		assert.equal(Vars.state.rules.waves, false)
 		assert.truthy(shown.reads("SectorGroundZero") and shown.reads("Captured!"), "the capture is told")
 

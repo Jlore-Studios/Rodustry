@@ -101,4 +101,15 @@ function serving.fire(player: any, all: { Fired }, session: number?)
 	end
 end
 
+-- Hands a client what was fired tick by tick, and has it show a frame for every two, as a machine does that shows 30 a
+-- second.
+function serving.show(player: any, frame: (count: number) -> (), ticks: { { Fired } }, session: number?)
+	for i, all in ticks do
+		serving.fire(player, all, session)
+		if i % 2 == 0 or i == #ticks then
+			frame(1)
+		end
+	end
+end
+
 return serving
