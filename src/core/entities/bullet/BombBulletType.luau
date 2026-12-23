@@ -8,6 +8,7 @@
 -- BombBulletType() (1, 1, "shell") are new(damage?, radius?, sprite?).
 local Num = require("../../java/Num")
 local BasicBulletType = require("./BasicBulletType")
+local Sounds = require("../../gen/Sounds")
 
 local f32 = Num.f32
 
@@ -31,7 +32,7 @@ function BombBulletType.construct(self: BombBulletType, damage: number?, radius:
 	self.drag = f32(0.05)
 	self.keepVelocity = false
 	self.collidesAir = false
-	self.hitSound = nil
+	self.hitSound = Sounds.explosion
 end
 
 function BombBulletType.new(damage: number?, radius: number?, sprite: string?): BombBulletType

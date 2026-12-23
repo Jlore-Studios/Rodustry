@@ -1,11 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/SpaceLiquidBulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- A drifting space droplet. This should probably be an effect?
 --
--- Partial (port/status.json): draw errors "not yet ported (rendering)".
+local Draw = require("../../arc/graphics/g2d/Draw")
+local Fill = require("../../arc/graphics/g2d/Fill")
 local Fx = require("../../content/Fx")
+local Interp = require("../../arc/math/Interp")
+local Liquid = require("../../type/Liquid")
 local Num = require("../../java/Num")
 local BulletType = require("./BulletType")
 
@@ -15,10 +18,6 @@ local SpaceLiquidBulletType = setmetatable({}, BulletType)
 SpaceLiquidBulletType.__index = SpaceLiquidBulletType
 
 export type SpaceLiquidBulletType = any
-
-local function notPorted(what: string): never
-	error(`SpaceLiquidBulletType: not yet ported ({what})`, 3)
-end
 
 function SpaceLiquidBulletType.construct(self: SpaceLiquidBulletType)
 	BulletType.construct(self, 3.5, 0)
@@ -41,8 +40,18 @@ function SpaceLiquidBulletType.new(): SpaceLiquidBulletType
 	return self
 end
 
-function SpaceLiquidBulletType.draw(_self: SpaceLiquidBulletType, _b: any)
-	notPorted("rendering")
+function SpaceLiquidBulletType.draw(self: SpaceLiquidBulletType, b: any)
+	BulletType.draw(self, b)
+
+	local liquid = b.data
+	if not Liquid.instanceOf(liquid) then
+		return
+	end
+
+	Draw.color(liquid.color)
+	Fill.circle(b.x, b.y, Interp.pow3Out(b:fslope()) * self.orbSize)
+
+	Draw.reset()
 end
 
 function SpaceLiquidBulletType.instanceOf(x: any): boolean

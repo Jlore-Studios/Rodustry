@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/ConstructBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: no input, sounds or display name.
+-- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: no input or display name.
 
 -- A block in the process of construction: one per size ("build1" to "build16"), standing in a
 -- tile while its real block is built up or torn down. Its building holds the block being
@@ -28,7 +28,7 @@
 --     Vars.fogControl is asked only for one that has.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported": the building's cursor, tap and
--- display name, the sounds, and what only the local player's own builds do.
+-- display name, and what only the local player's own builds do.
 local Block = require("../Block")
 local Building: any = require("../../entities/Building")
 local Call = require("../../gen/Call")
@@ -41,6 +41,7 @@ local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
 local Shaders = require("../../graphics/Shaders")
+local Sounds = require("../../gen/Sounds")
 local Time = require("../../arc/util/Time")
 local Vars = require("../../Vars")
 
@@ -121,13 +122,10 @@ function ConstructBlock.get(size: number): ConstructBlock
 	return consBlocks[size]
 end
 
--- Plays a build sound, for whoever can hear one. Upstream asks shouldPlay and the pitch on a server too.
-local function play(changesPitch: boolean, up: boolean)
+-- Plays a block's build sound.
+local function play(sound: any, tile: any, changesPitch: boolean, up: boolean)
 	if ConstructBlock.shouldPlay() then
-		local _pitch = if changesPitch then ConstructBlock.calcPitch(up) else 1
-		if not Vars.headless then
-			notPorted("Sounds")
-		end
+		sound:at(tile, if changesPitch then ConstructBlock.calcPitch(up) else 1)
 	end
 end
 
@@ -144,7 +142,7 @@ function ConstructBlock.deconstructFinish(tile: any, block: any, builder: any)
 		end
 		if isVisibleTile(Vars.player:team(), tile.x, tile.y) then
 			block.breakEffect:at(tile:drawx(), tile:drawy(), block.size, block.mapColor)
-			play(block.breakPitchChange, false)
+			play(block:getBreakSound(), tile, block.breakPitchChange, false)
 		end
 	end
 	Events.fire(EventType.BlockBuildEndEvent.new(tile, builder, team, true, nil))
@@ -205,7 +203,7 @@ function ConstructBlock.constructFinish(tile: any, block: any, builder: any, rot
 
 	if isVisibleTile(team, tile.x, tile.y) then
 		block.placeEffect:at(tile:drawx(), tile:drawy(), block.size)
-		play(block.placePitchChange, true)
+		play(block.placeSound, tile, block.placePitchChange, true)
 	end
 
 	block:placeEnded(tile, builder, rotation, config)
@@ -240,7 +238,7 @@ end
 -- The repair sound at a tile, for whoever can see it.
 function ConstructBlock.playRepairSound(team: any, tile: any)
 	if not Vars.headless and ConstructBlock.shouldPlay() and isVisibleTile(team, tile.x, tile.y) then
-		notPorted("Sounds")
+		Sounds.blockRepair:at(tile, ConstructBlock.calcPitch(true))
 	end
 end
 
@@ -303,9 +301,19 @@ function ConstructBuild.getCursor(_self: any): any
 	return notPorted("Vars.player")
 end
 
-function ConstructBuild.tapped(_self: any)
+function ConstructBuild.tapped(self: any)
+	local player = Vars.player
 	-- if the target is constructable, begin constructing
-	notPorted("Vars.player")
+	if self.current:isPlaceable() and player:isBuilder() then
+		local input = Vars.control.input
+		if input.buildWasAutoPaused and not input.isBuilding then
+			input.isBuilding = true
+		end
+		local BuildPlan = (require :: any)("../../entities/units/BuildPlan")
+		player
+			:unit()
+			:addBuild(BuildPlan.new(self.tile.x, self.tile.y, self.rotation, self.current, self.lastConfig), false)
+	end
 end
 
 function ConstructBuild.sense(self: any, sensor: any): number

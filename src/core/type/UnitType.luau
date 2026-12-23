@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/UnitType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: everything but icons, the item count's font, sounds and the UI's display.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: everything but icons, the item count's font and the UI's display.
 --
 -- A unit type: dagger, flare, scepter: what its units are made from, and what they ask of it (docs/ENTITY_COMPONENTS.md:
 -- a type holds data and doesn't implement components).
@@ -19,8 +19,7 @@
 --   - targetable, killable and hittable share their names with fields, so they take is (CLAUDE.md, rule 3),
 --     as do the drawBody, drawCell, drawItems and drawSoftShadow methods: drawUnitBody, drawUnitCell, drawUnitItems and
 --     drawUnitSoftShadow, whose (Unit), (Unit, alpha) and (x, y, rotation, alpha) are told apart by the first argument.
---   - Sounds (deathSound, wreckSound, loopSound, stepSound, tankMoveSound, moveSound, mineSound) aren't ported
---     (LICENSES.md): the fields stay nil, which the content check skips. buildRange reads Vars, which doesn't have
+--   - buildRange reads Vars, which doesn't have
 --     it yet: it stays nil, which the dump fills.
 --   - update, updatePayload, killed and landed are empty, as upstream's are. dummy, the one unit that overrides
 --     drawBody, is built as a UnitType (ContentData's note), and content/UnitTypes gives it its own.
@@ -53,6 +52,7 @@ local ObjectSet = require("../arc/struct/ObjectSet")
 local Pal = require("../graphics/Pal")
 local Senseable = require("../logic/Senseable")
 local Seq = require("../arc/struct/Seq")
+local Sounds = require("../gen/Sounds")
 local Stat = require("../world/meta/Stat")
 local StatUnit = require("../world/meta/StatUnit")
 local StatValues = require("../world/meta/StatValues")
@@ -122,13 +122,23 @@ local AI: { [string]: () -> any } = {
 	end,
 }
 
+local aiModules: { [string]: any } = {}
 local function ai(name: string): any
-	return AI[name]()
+	local module = aiModules[name]
+	if module == nil then
+		module = AI[name]()
+		aiModules[name] = module
+	end
+	return module
 end
 
+local entityMappingModule: any = nil
 -- mindustry.gen.EntityMapping, required on first use: the unit classes it loads use this module.
 local function entityMapping(): any
-	return (require :: any)("../gen/EntityMapping")
+	if entityMappingModule == nil then
+		entityMappingModule = (require :: any)("../gen/EntityMapping")
+	end
+	return entityMappingModule
 end
 
 -- The constructor EntityMapping has for a unit type's name, or else the one of the class named fallback.
@@ -414,28 +424,28 @@ function UnitType.construct(self: UnitType, name: string)
 	-- override for unit shield colour.
 	self.shieldColor = nil
 	-- sound played when this unit explodes (*not* when it is shot down)
-	self.deathSound = nil
+	self.deathSound = Sounds.unset
 	-- volume of death sound
 	self.deathSoundVolume = 1
 	-- sound played when the unit wreck is shot down
-	self.wreckSound = nil
+	self.wreckSound = Sounds.unset
 	-- volume of wreck falling sound
 	self.wreckSoundVolume = 1
 	-- sound played on loop when this unit is around.
-	self.loopSound = nil
+	self.loopSound = Sounds.none
 	-- volume of loop sound
 	self.loopSoundVolume = f32(0.5)
 	-- sound played when this mech/insect unit does a step
-	self.stepSound = nil
+	self.stepSound = Sounds.mechStepSmall
 	-- volume of step sound
 	self.stepSoundVolume = f32(0.5)
 	-- base pitch of step sound
 	self.stepSoundPitch = 1
 	self.stepSoundPitchRange = f32(0.1)
 	-- sound looped when tank moves
-	self.tankMoveSound = nil
+	self.tankMoveSound = Sounds.tankMove
 	-- sound looped when the unit moves; volume depends on velocity
-	self.moveSound = nil
+	self.moveSound = Sounds.none
 	-- volume of movement sound
 	self.moveSoundVolume = 1
 	-- pitch of movement sound based on velocity
@@ -514,7 +524,7 @@ function UnitType.construct(self: UnitType, name: string)
 	-- if true, harder materials will take longer to mine
 	self.mineHardnessScaling = true
 	-- continuous sound emitted when mining.
-	self.mineSound = nil
+	self.mineSound = Sounds.loopMineBeam
 	-- volume of mining sound.
 	self.mineSoundVolume = f32(0.6)
 	-- Target items to mine. Used in MinerAI
@@ -1022,8 +1032,13 @@ Invalid class ID for `@` detected (found: @). Potential fixes:
 	end
 end
 
+local pathfinderModule: any, controlPathfinderModule: any = nil, nil
+
 function UnitType.initPathType(self: UnitType)
-	local Pathfinder = (require :: any)("../ai/Pathfinder")
+	if pathfinderModule == nil then
+		pathfinderModule = (require :: any)("../ai/Pathfinder")
+	end
+	local Pathfinder = pathfinderModule
 	if self.flowfieldPathType == -1 then
 		self.flowfieldPathType = if self.naval
 			then Pathfinder.costNaval
@@ -1033,7 +1048,10 @@ function UnitType.initPathType(self: UnitType)
 			else Pathfinder.costGround
 	end
 
-	local ControlPathfinder = (require :: any)("../ai/ControlPathfinder")
+	if controlPathfinderModule == nil then
+		controlPathfinderModule = (require :: any)("../ai/ControlPathfinder")
+	end
+	local ControlPathfinder = controlPathfinderModule
 	if self.pathCost == nil then
 		self.pathCost = if self.naval
 			then ControlPathfinder.costNaval
@@ -1166,7 +1184,16 @@ function UnitType.init(self: UnitType)
 		self.envEnabled = Num.int32(bit32.bor(self.envEnabled, Env.space))
 	end
 
-	-- deathSound and wreckSound stay nil: sounds aren't ported (the header's note).
+	if self.deathSound == Sounds.unset then
+		self.deathSound = if self.hitSize < 12
+			then Sounds.unitExplode1
+			elseif self.hitSize < 22 then Sounds.unitExplode2
+			else Sounds.unitExplode3
+	end
+
+	if self.wreckSound == Sounds.unset then
+		self.wreckSound = if self.hitSize >= 22 then Sounds.wreckFallBig else Sounds.wreckFall
+	end
 
 	if self.lightRadius == -1 then
 		self.lightRadius = Num.max(60, f32(self.hitSize * f32(2.3)))

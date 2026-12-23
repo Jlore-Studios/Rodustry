@@ -69,6 +69,7 @@ local json = require("../../../../../tools/json")
 local lib = require("../../../../../tools/content/lib")
 local statshape = require("../../../../statshape")
 local parity = require("../../../../../tools/content/parity")
+local sounds = require("../../../../sounds")
 
 local f32 = Num.f32
 
@@ -117,7 +118,7 @@ return keep({ Vars }, {
 		assert.equal(gen.explosionRadius, 12)
 		assert.equal(gen.explosionDamage, 0)
 		assert.truthy(rawequal(gen.explodeEffect, Fx.none))
-		assert.equal(gen.explodeSound, nil)
+		assert.equal(sounds.name(gen.explodeSound), "none")
 		assert.equal(gen.explosionPuddles, 10)
 		assert.equal(gen.explosionPuddleRange, 16, "two tiles")
 		assert.equal(gen.explosionPuddleAmount, 100)
@@ -301,7 +302,7 @@ return keep({ Vars }, {
 		assert.equal(gen.explosionDamage, 7600)
 		assert.equal(gen.explosionMinWarmup, f32(0.3))
 		assert.truthy(rawequal(gen.explodeEffect, Fx.impactReactorExplosion))
-		assert.equal(gen.explodeSound, nil)
+		assert.equal(sounds.name(gen.explodeSound), "explosionReactor2")
 
 		-- JDK 21: -(float)Math.log(progress) / 0.001f / 60f, by float bits.
 		assert.equal(Num.floatToIntBits(gen:statWarmup(1)), -2147483648, "log(1) negated is -0")
@@ -881,13 +882,9 @@ return keep({ Vars }, {
 			{ "115.12 ???unit.seconds??? ~ 11.5 ???unit.seconds??? ???unit.powerequilibrium???" },
 		})
 
-		-- NuclearReactor's heat line sits behind its UI guard: with a UI present it errors
-		-- there (the planet read isn't ported), and no heat output never reaches it.
+		-- NuclearReactor's heat line sits behind its UI guard, and no heat output never reaches it. StatElements.spec
+		-- holds the line itself to Java's.
 		Vars.ui = {}
-		local guarded = statBlock(NuclearReactor.new("statshape-nuclear-guarded"))
-		assert.errors(function()
-			guarded:setStats()
-		end, "not yet ported (UI)", "past the UI guard, the heat line errors")
 		local cold = statBlock(NuclearReactor.new("statshape-nuclear-cold"))
 		cold.heatOutput = 0
 		cold:setStats()

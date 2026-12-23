@@ -1,18 +1,22 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/util/serialization/UBJsonReader.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial (streams only; see below).
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: a byte[] is a buffer; overloads get names.
 --
 -- Lightweight UBJSON parser. The default behavior parses the stream into JsonValues; a subclass overrides the
 -- parse methods for event-driven parsing, as Java's does. A Java byte[] is a buffer here.
 --
 -- The translation:
 -- - parse(din) closes the stream, as Java's does; parseWihoutClosing (Java's typo kept) does not. Both take a
---   DataInputStream (src/core/java/DataInputStream.luau), which is what saves read through. Reading from an
---   InputStream or a Fi waits for those ports.
+--   DataInputStream (src/core/java/DataInputStream.luau), which is what saves read through, and parse any other
+--   InputStream or a Fi too, told apart as it runs.
 -- - A string decodes as Java's UTF-8 decoder does, one U+FFFD per malformed byte, as Base64Coder decodes it.
 local DataInputStream = require("../../../java/DataInputStream")
+local Fi = require("../../files/Fi")
+local InputStream = require("../../../java/InputStream")
+local SerializationException = require("./SerializationException")
 local Streams = require("../io/Streams")
 local JsonValue = require("./JsonValue")
+local Throwable = require("../../../java/Throwable")
 
 local ValueType = JsonValue.ValueType
 
@@ -69,8 +73,27 @@ function UBJsonReader.new(): UBJsonReader
 	return setmetatable({}, UBJsonReader)
 end
 
--- Java's parse(DataInputStream), which closes the stream.
-function UBJsonReader.parse(self: UBJsonReader, din: DataInputStream.DataInputStream): JsonValue.JsonValue?
+-- Java's parse(DataInputStream), parse(InputStream) and parse(Fi), which close the stream.
+function UBJsonReader.parse(self: UBJsonReader, input: any): JsonValue.JsonValue?
+	if Fi.instanceOf(input) then
+		local ok, result = pcall(function()
+			return self:parse(input:read(8192))
+		end)
+		if not ok then
+			error(SerializationException.new(`Error parsing file: {input:toString()}`, Throwable.of(result)), 0)
+		end
+		return result
+	elseif InputStream.instanceOf(input) and not InputStream.instanceOf(input, DataInputStream) then
+		local ok, result = pcall(self.parse, self, DataInputStream.new(input))
+		if not ok then
+			error(
+				if Throwable.isIOException(result) then SerializationException.new(Throwable.of(result)) else result,
+				0
+			)
+		end
+		return result
+	end
+	local din = input
 	local ok, result = pcall(function()
 		return self:parseTyped(din, din:readByte())
 	end)

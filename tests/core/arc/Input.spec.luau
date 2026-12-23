@@ -664,11 +664,6 @@ return {
 		SystemCursor.crosshair:set(nil)
 		assert.equal(#JavaEnum.values(SystemCursor), 6)
 		assert.equal(graphics:newCursor(nil, 0, 0), nil)
-		for _, name in { "newCursorString", "newCursorColor" } do
-			assert.errors(function()
-				graphics[name](graphics, "cursor", 2)
-			end, "Not yet ported: Graphics." .. name)
-		end
 	end,
 
 	["the headless graphics count frames by the simulation's clock"] = function()

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/io/TypeIO.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but menus, sounds and units a client doesn't have; see below.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but menus and units a client doesn't have; see below.
 
 -- Reads and writes each type that saves and packets hold. Entity I/O (data/upstream/entity-io.json) names these methods.
 --
@@ -20,7 +20,7 @@
 -- - x instanceof Unit, Player, Bullet or BlockUnitc is a look at its components (docs/ENTITY_COMPONENTS.md).
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - readUnitContainer for a unit the client doesn't have (NetClient). Sounds (LICENSES.md).
+--   - readUnitContainer for a unit the client doesn't have (NetClient).
 --   - UI builders' and menus' reading, TraceInfo, KickReason, AdminAction and LMarkerControl's; the ByteBuffer forms.
 local Class = require("../java/Class")
 local Color = require("../arc/graphics/Color")
@@ -35,6 +35,7 @@ local Obj = require("../java/Obj")
 local Point2 = require("../arc/math/geom/Point2")
 local Queue = require("../arc/struct/Queue")
 local Seq = require("../arc/struct/Seq")
+local Sounds = require("../gen/Sounds")
 local Team = require("../game/Team")
 local Vars = require("../Vars")
 local lazy = require("../java/lazy")
@@ -1392,12 +1393,12 @@ function TypeIO.readItem(read: any): any
 	return if id == -1 then nil else Vars.content:item(id)
 end
 
-function TypeIO.writeSound(_write: any, _sound: any)
-	notPorted("Sounds")
+function TypeIO.writeSound(write: any, sound: any)
+	write:s(Sounds.getSoundId(sound))
 end
 
-function TypeIO.readSound(_read: any): any
-	return notPorted("Sounds")
+function TypeIO.readSound(read: any): any
+	return Sounds.getSound(read:s())
 end
 
 function TypeIO.writeWeather(write: any, item: any)

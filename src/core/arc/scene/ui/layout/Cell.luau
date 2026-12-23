@@ -40,6 +40,15 @@ local function notPorted(what: string): never
 	error(`Cell: not yet ported ({what})`, 3)
 end
 
+-- A widget's module, and whether an element is one. It's required where it's used, since it needs this one to be there
+-- first.
+local function widget(name: string): any
+	return (require :: any)(`../{name}`)
+end
+local function isA(element: any, name: string): boolean
+	return element ~= nil and Obj.instanceOf(element, widget(name))
+end
+
 -- element instanceof Table.
 local function isTable(element: any): boolean
 	-- Required here, since Table's module needs this one's to be there first.
@@ -200,12 +209,15 @@ function Cell.disabled(self: Cell, disabled: boolean): Cell
 	return self
 end
 
--- Not yet ported: a Button keeps the function itself.
 function Cell.disabledBoolf(self: Cell, vis: (any) -> boolean): Cell
-	if Disableable.instanceOf(self.element) then
-		local t = self:get()
-		self.element:update(function()
-			self.element:setDisabled(vis(t))
+	local element = self.element
+	if isA(element, "Button") then
+		element:setDisabledBoolp(function(): boolean
+			return vis(element)
+		end)
+	elseif Disableable.instanceOf(element) then
+		element:update(function()
+			self.element:setDisabled(vis(element))
 		end)
 	end
 	return self
@@ -236,25 +248,42 @@ function Cell.color(self: Cell, color: any): Cell
 	return self
 end
 
--- Not yet ported: these wait for the widgets they are about.
-function Cell.tooltip(_self: Cell, _text: string, _mobile: boolean?): Cell
-	return notPorted("tooltip, which needs Tooltip")
+-- Not yet ported: valid, maxTextLength, wrap, ellipsis, labelAlign, wrapLabel and fontScale wait for text.
+-- tooltip(text), and tooltip(text, mobile).
+function Cell.tooltip(self: Cell, text: string, mobile: boolean?): Cell
+	self.element:addListener(widget("Tooltip").Tooltips.getInstance():create(text, mobile == true))
+	return self
 end
 
-function Cell.tooltipCons(_self: Cell, _a: any, _builder: ((any) -> ())?): Cell
-	return notPorted("tooltipCons, which needs Tooltip")
+-- tooltipCons(builder), and tooltipCons(mobile, builder).
+function Cell.tooltipCons(self: Cell, a: any, builder: ((any) -> ())?): Cell
+	local tooltip = widget("Tooltip").new(builder or a)
+	if builder ~= nil then
+		tooltip.allowMobile = a
+	end
+	self.element:addListener(tooltip)
+	return self
 end
 
-function Cell.scrollX(_self: Cell, _allowScrollX: boolean): Cell
-	return notPorted("scrollX, which needs ScrollPane")
+function Cell.scrollX(self: Cell, allowScrollX: boolean): Cell
+	if isA(self.element, "ScrollPane") then
+		self.element:setScrollingDisabledX(not allowScrollX)
+	end
+	return self
 end
 
-function Cell.scrollY(_self: Cell, _allowScrollY: boolean): Cell
-	return notPorted("scrollY, which needs ScrollPane")
+function Cell.scrollY(self: Cell, allowScrollY: boolean): Cell
+	if isA(self.element, "ScrollPane") then
+		self.element:setScrollingDisabledY(not allowScrollY)
+	end
+	return self
 end
 
-function Cell.scaling(_self: Cell, _scaling: any): Cell
-	return notPorted("scaling, which needs Image")
+function Cell.scaling(self: Cell, scaling: any): Cell
+	if isA(self.element, "Image") then
+		self.element:setScaling(scaling)
+	end
+	return self
 end
 
 function Cell.valid(_self: Cell, _val: any): Cell
@@ -277,20 +306,32 @@ function Cell.labelAlign(_self: Cell, _label: number, _line: number?): Cell
 	return notPorted("labelAlign, which needs Label")
 end
 
-function Cell.group(_self: Cell, _group: any): Cell
-	return notPorted("group, which needs Button")
+function Cell.group(self: Cell, group: any): Cell
+	if isA(self:get(), "Button") then
+		group:add(self:get())
+	end
+	return self
 end
 
 function Cell.wrapLabel(_self: Cell, _toggle: boolean): Cell
 	return notPorted("wrapLabel, which needs TextButton")
 end
 
-function Cell.checked(_self: Cell, _toggle: boolean): Cell
-	return notPorted("checked, which needs Button")
+function Cell.checked(self: Cell, toggle: boolean): Cell
+	if isA(self:get(), "Button") then
+		self:get():setChecked(toggle)
+	end
+	return self
 end
 
-function Cell.checkedBoolf(_self: Cell, _toggle: (any) -> boolean): Cell
-	return notPorted("checkedBoolf, which needs Button")
+function Cell.checkedBoolf(self: Cell, toggle: (any) -> boolean): Cell
+	local t = self:get()
+	if isA(t, "Button") then
+		t:update(function()
+			t:setChecked(toggle(t))
+		end)
+	end
+	return self
 end
 
 function Cell.fontScale(_self: Cell, _scale: number): Cell
@@ -302,7 +343,14 @@ function Cell.style(self: Cell, style: any): Cell
 	if style == nil then
 		return self
 	end
-	return notPorted("style, which needs Label, Button and ScrollPane")
+	-- Copy styles to prevent extra mutation. No Label is ported yet, so none is here.
+	local element = self.element
+	if isA(element, "Button") then
+		element:setStyle(widget("Button").ButtonStyle.new(style))
+	elseif isA(element, "ScrollPane") then
+		element:setStyle(widget("ScrollPane").ScrollPaneStyle.new(style))
+	end
+	return self
 end
 
 function Cell.margin(self: Cell, margin: number): Cell

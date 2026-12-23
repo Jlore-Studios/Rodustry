@@ -9,7 +9,6 @@
 --   variant(x, y) and variant(x, y, max) are one variant, max optional.
 -- - The methods edges(x, y) and edge(x, y, rx, ry) share their names with the fields edges and edge: they are
 --   getEdgesAt (Block has a getEdges of its own) and getEdge.
--- - The walk sound is nil (sounds aren't ported), so init's choice of the water step sound does nothing.
 -- - getDisplayName for a floor that drops nothing is Block's. The texture fields stay nil until load, as a headless
 --   game's do.
 local Bits = require("../../../arc/struct/Bits")
@@ -28,6 +27,7 @@ local Num = require("../../../java/Num")
 local Pixmap = require("../../../arc/graphics/Pixmap")
 local Point2 = require("../../../arc/math/geom/Point2")
 local Seq = require("../../../arc/struct/Seq")
+local Sounds = require("../../../gen/Sounds")
 local StatusEffects = require("../../../content/StatusEffects")
 local TileBitmask = require("../TileBitmask")
 local Vars = require("../../../Vars")
@@ -54,7 +54,7 @@ function Floor.construct(self: Floor, name: string, variants: number?)
 	-- Effect when walking on this floor.
 	self.walkEffect = Fx.none
 	-- Sound made when walking.
-	self.walkSound = nil -- Sounds.none (sounds aren't ported)
+	self.walkSound = Sounds.none
 	-- Volume of sound made when walking.
 	self.walkSoundVolume = f32(0.1)
 	self.walkSoundPitchMin = f32(0.8)
@@ -241,7 +241,9 @@ function Floor.init(self: Floor)
 		self.walkEffect = Fx.ripple
 	end
 
-	-- A liquid's walk sound, when it has none, is Sounds.stepWater here: sounds aren't ported.
+	if self.isLiquid and self.walkSound == Sounds.none then
+		self.walkSound = Sounds.stepWater
+	end
 end
 
 function Floor.getDisplayIcon(self: Floor, tile: any): any

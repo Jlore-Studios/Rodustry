@@ -31,6 +31,8 @@ local Puddle: any = require("../../../src/core/entities/Puddle")
 local Puddles = require("../../../src/core/entities/Puddles")
 local QuadTree = require("../../../src/core/arc/math/geom/QuadTree")
 local Rect = require("../../../src/core/arc/math/geom/Rect")
+local Sounds = require("../../../src/core/gen/Sounds")
+local sounds = require("../../sounds")
 local StatusEffects = require("../../../src/core/content/StatusEffects")
 local Team = require("../../../src/core/game/Team")
 local Time = require("../../../src/core/arc/util/Time")
@@ -535,6 +537,146 @@ return keep({}, {
 		end
 	end),
 
+	["what points at a spot takes the nearest there, rails stop, and liquids put out fires"] = bullets.headless(
+		function()
+			listen()
+			local KINDS = { "PointBulletType", "RailBulletType", "LiquidBulletType" }
+			for c, case in bullets.vectors("aimed") do
+				bullets.emptyWorld(16, 16)
+				local fires: { any } = {}
+				for _, row in case.start do
+					if row[1] == "unit" then
+						local flies = row[2] == 1
+						local unit = bullets.addUnit(
+							Vars.content:unit(if flies then "flare" else "dagger"),
+							Team.get(row[3]),
+							float(row[4]),
+							float(row[5]),
+							if flies then 1 else 0,
+							float(row[6]),
+							float(row[7])
+						)
+						unit.dead = row[8] == 1
+					elseif row[1] == "build" then
+						bullets.addBuild(Vars.content:block("copper-wall"), Team.get(row[2]), 8, 8, 200)
+					elseif row[1] == "wall" then
+						bullets.addBuild(Vars.content:block("copper-wall"), Team.crux, row[2], row[3], 60)
+					end
+				end
+				local type_: any = class(KINDS[case.kind + 1]).new()
+				if case.kind == 2 then
+					type_ = class("LiquidBulletType").new(Vars.content:liquid(case.liquid))
+				end
+				makeType(case.type, type_)
+				ready(c)
+				for _, row in case.start do
+					if row[1] == "fire" then
+						local tile = Vars.world:tile(row[2], row[3])
+						Fires.create(tile)
+						table.insert(fires, Fires.get(tile))
+					end
+				end
+				bullets.takeLog()
+				local shot = case.shot
+				local b = type_:create(
+					nil,
+					nil,
+					Team.sharded,
+					float(shot[1]),
+					float(shot[2]),
+					float(shot[3]),
+					type_.damage,
+					1,
+					1,
+					nil,
+					nil,
+					float(shot[4]),
+					float(shot[5]),
+					nil
+				)
+				local far = b.fdata
+				if case.kind == 2 then
+					type_:hit(b, b.x, b.y)
+				end
+				local did, burned = bullets.takeLog(), {}
+				for i, fire in fires do
+					burned[i] = { bits(fire.time), bits(fire.lifetime) }
+				end
+				assert.equal(
+					{
+						bits(b.x),
+						bits(b.y),
+						bits(b.vel.x),
+						bits(b.vel.y),
+						Groups.bullet:size(),
+						bit(b:isAdded()),
+						bit(b.hit),
+						bits(b.damage),
+						bits(far),
+						bullets.state(),
+						burned,
+						did,
+						randomState(),
+					} :: { any },
+					case.does,
+					`case {c}: {KINDS[case.kind + 1]}`
+				)
+			end
+		end
+	),
+
+	["a mass driver's bolt arrives, or bursts with what it carries, as Java's does"] = bullets.headless(function()
+		local rules = Vars.state.rules
+		for c, case in bullets.vectors("bolts") do
+			local where = `case {c}`
+			bullets.emptyWorld(16, 16)
+			Vars.state.rules.damageExplosions = case.rules[1] == 1
+			for _, unit in case.units do
+				bullets.addUnit(Vars.content:unit("dagger"), Team.crux, float(unit[1]), float(unit[2]), 0, 8, 500)
+			end
+			Time.delta = float(case.delta)
+			ready(c)
+			local type_: any = Vars.content:block("mass-driver").bullet
+			local angle, fromX, fromY, toX, toY, dead = table.unpack(case.drivers)
+			local b = type_:create(nil, Team.sharded, 64, 64, float(angle))
+			local data = MassDriver.DriverBulletData.new()
+			data.from = setmetatable({ x = float(fromX), y = float(fromY), dead = false }, Driver)
+			data.to = setmetatable({ x = float(toX), y = float(toY), dead = dead == 1 }, Driver)
+			-- Java's two drivers are entities, which take an id each
+			EntityGroup.nextId()
+			EntityGroup.nextId()
+			for _, item in case.items do
+				data.items[item[1] + 1] = item[2]
+			end
+			b.data = data
+			bullets.takeLog()
+			type_:update(b)
+			assert.equal({ bits(b.x), bits(b.y), bullets.takeLog() } :: { any }, case.does, `{where}: arrives`)
+			local dropped = bullets.shown({ "dropItem" }, function()
+				type_:hit(b, b.x, b.y, true)
+			end)
+			for _, drop in dropped do
+				if drop[1] == "dropItem" then
+					assert.truthy(math.abs(drop[4] - b:rotation()) <= 100, `{where}: a drop flies ahead`)
+				end
+			end
+			for t, after in case.after do
+				if t > 1 then
+					Time.update()
+				end
+				assert.equal(
+					{ randomState(), bullets.state(), Groups.bullet:size() } :: { any },
+					after,
+					`{where}: tick {t - 1} after it bursts`
+				)
+			end
+			bullets.takeLog()
+			Time.clear()
+			Time.delta = 1
+		end
+		rules.damageExplosions = true
+	end),
+
 	["each kind's constructor sets what Java's does"] = bullets.headless(function()
 		for _, kind in bullets.vectors("kinds")[1].constructed do
 			local made: any = class(kind[1]).new()
@@ -883,23 +1025,24 @@ return keep({}, {
 		assert.equal(aimed(-1, -1), nil)
 	end),
 
-	["a client's sounds, and the drawing, wait"] = bullets.headless(function()
+	["a hit and a despawn sound"] = bullets.headless(function()
 		bullets.emptyWorld(8, 8)
 		local type_: any = BulletType.new(2, 10)
 		type_.hitEffect = Fx.none
 		type_:init()
 		local b = type_:create(nil, Team.crux, 8, 8, 0)
-		assert.errors(function()
-			b:draw()
-		end, "not yet ported (rendering)")
 		type_.makeFire, type_.splashDamageRadius = true, 8
 		assert.errors(function()
 			type_:createSplashDamage(b, 8, 8)
 		end, "not yet ported (the block indexer)")
-		Vars.headless = false
-		assert.errors(function()
-			type_:hit(b)
-		end, "not yet ported (sounds)")
+		type_.makeFire = false
+		type_.hitSound, type_.hitSoundPitch, type_.hitSoundPitchRange, type_.hitSoundVolume =
+			Sounds.explosion, 2, 0, 0.5
+		type_.despawnHit, type_.despawnSound = true, Sounds.shootDuo
+		local heard = sounds.heard(function()
+			type_:despawned(b)
+		end)
+		assert.equal(heard, { { "explosion", 8, 8, 2, 0.5 }, { "shootDuo", 8, 8, 1, 1 } } :: { sounds.Heard })
 	end),
 
 	["what lies low is hit only by what was aimed at it, or not aimed"] = bullets.headless(function()

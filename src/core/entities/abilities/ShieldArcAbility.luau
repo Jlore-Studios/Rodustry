@@ -5,10 +5,6 @@
 -- An arc shield in front of the unit that absorbs or deflects bullets and pushes enemy units out. The
 -- shield's remaining health is the synced data float.
 --
--- The translation: deflectSound, breakSound and hitSound aren't ported (LICENSES.md): the fields stay nil,
--- which the content check skips, and play nothing. The random pitch Java draws for each is
--- drawn all the same, so Mathf.rand stays in step.
---
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 -- displayBars (the ui lane's Bar).
 local Ability = require("./Ability")
@@ -23,6 +19,7 @@ local Mathf = require("../../arc/math/Mathf")
 local Needs = require("../units/Needs")
 local Num = require("../../java/Num")
 local Rules = require("../../game/Rules")
+local Sounds = require("../../gen/Sounds")
 local Strings = require("../../arc/util/Strings")
 local Time = require("../../arc/util/Time")
 local Tmp = require("../../arc/util/Tmp")
@@ -69,10 +66,7 @@ local function shieldConsumer(b: any)
 			and Mathf.chance(paramField.chanceDeflect)
 		then
 			-- make sound
-			local pitch = Mathf.random(f32(0.9), f32(1.1))
-			if paramField.deflectSound ~= nil then
-				paramField.deflectSound:at(paramPos, pitch)
-			end
+			paramField.deflectSound:at(paramPos, Mathf.random(f32(0.9), f32(1.1)))
 
 			-- translate bullet back to where it was upon collision
 			b:trns(-b.vel.x, -b.vel.y)
@@ -106,10 +100,7 @@ local function shieldConsumer(b: any)
 			b:absorb()
 			Fx.absorb:at(b)
 
-			local pitch = f32(1 + Mathf.range(f32(0.1)))
-			if paramField.hitSound ~= nil then
-				paramField.hitSound:at(b.x, b.y, pitch, paramField.hitSoundVolume)
-			end
+			paramField.hitSound:at(b.x, b.y, f32(1 + Mathf.range(f32(0.1))), paramField.hitSoundVolume)
 		end
 
 		-- break shield
@@ -119,9 +110,7 @@ local function shieldConsumer(b: any)
 			local color = if paramField.color == nil then paramUnit.type:getShieldColor(paramUnit) else paramField.color
 			Fx.arcShieldBreak:at(paramPos.x, paramPos.y, 0, color, paramUnit)
 
-			if paramField.breakSound ~= nil then
-				paramField.breakSound:at(paramPos.x, paramPos.y)
-			end
+			paramField.breakSound:at(paramPos.x, paramPos.y)
 		end
 
 		-- shieldDamage for consistency
@@ -196,9 +185,9 @@ function ShieldArcAbility.construct(self: ShieldArcAbility)
 	-- Time multiplier for reflected bullets.
 	self.reflectTime = f32(0.5)
 	-- Deflection sound.
-	self.deflectSound = nil
-	self.breakSound = nil
-	self.hitSound = nil
+	self.deflectSound = Sounds.none
+	self.breakSound = Sounds.shieldBreakSmall
+	self.hitSound = Sounds.shieldHit
 	self.hitSoundVolume = f32(0.12)
 	-- Multiplier for shield damage taken from missile units.
 	self.missileUnitMultiplier = 2

@@ -144,7 +144,18 @@ Vars.logic = nil :: any
 -- The local player, which only a client has: nil here, as it is on upstream's server.
 Vars.player = nil :: any
 
--- The client's input, saves and sound (upstream's Control). Upstream's launcher makes it on a client; nil until then.
+-- What achievements and stats a player has earned. Upstream makes a GameService that keeps nothing with the class, and a
+-- launcher replaces it. Here nil stands for that one, which GameService.current() gives, since it requires this module.
+Vars.service = nil :: any
+
+-- Handles files in a modded context (FileTree). Upstream's launcher makes it; nil until a host does.
+Vars.tree = nil :: any
+
+-- Whether a client has finished loading.
+Vars.clientLoaded = false
+
+-- The client's input, saves and sound (upstream's Control). Upstream's launcher makes it on a client; nil until then, and
+-- no sound loops while it is.
 Vars.control = nil :: any
 
 -- The client's user interface. Upstream's launcher fills it in on a client; it stays nil here (the pure core

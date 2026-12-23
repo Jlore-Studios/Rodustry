@@ -171,6 +171,10 @@ function MinerComp.update(entity: any)
 				entity.mineTimer = 0
 			end
 		end
+
+		if not Vars.headless and Vars.control ~= nil then
+			Vars.control.sound:loop(type.mineSound, entity, type.mineSoundVolume)
+		end
 	end
 end
 
