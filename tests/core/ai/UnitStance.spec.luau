@@ -11,6 +11,7 @@ local Icon = require("../../../src/core/gen/Icon") :: any
 local Item = require("../../../src/core/type/Item")
 local ItemUnitStance = require("../../../src/core/ai/ItemUnitStance")
 local Items = require("../../../src/core/content/Items")
+local KeyCode = require("../../../src/core/arc/input/KeyCode")
 local ObjectMap = require("../../../src/core/arc/struct/ObjectMap")
 local UnitCommand = require("../../../src/core/ai/UnitCommand")
 local UnitStance = require("../../../src/core/ai/UnitStance")
@@ -176,6 +177,11 @@ return {
 		for _, pair in bound do
 			local keybind = (UnitStance :: any)[pair[1]].keybind
 			assert.equal(keybind, (Binding :: any)[pair[2]], pair[1])
+			assert.equal(
+				keybind.defaultValue,
+				KeyCode.unset,
+				`{pair[1]}'s default, which the dump's copy must not replace`
+			)
 			local dumped
 			for _, entry in (stances :: any).entries do
 				if entry.keybind ~= nil and entry.keybind.name == keybind.name then

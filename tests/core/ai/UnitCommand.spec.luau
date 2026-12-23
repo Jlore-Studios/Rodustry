@@ -10,6 +10,7 @@ local BuilderAI = require("../../../src/core/ai/types/BuilderAI")
 local ContentType = require("../../../src/core/ctype/ContentType")
 local Icon = require("../../../src/core/gen/Icon") :: any
 local MinerAI = require("../../../src/core/ai/types/MinerAI")
+local KeyCode = require("../../../src/core/arc/input/KeyCode")
 local ObjectMap = require("../../../src/core/arc/struct/ObjectMap")
 local RepairAI = require("../../../src/core/ai/types/RepairAI")
 local UnitCommand = require("../../../src/core/ai/UnitCommand")
@@ -174,6 +175,11 @@ return {
 		for _, pair in bound do
 			local keybind = (UnitCommand :: any)[pair[1]].keybind
 			assert.equal(keybind, (Binding :: any)[pair[2]], pair[1])
+			assert.equal(
+				keybind.defaultValue,
+				KeyCode.unset,
+				`{pair[1]}'s default, which the dump's copy must not replace`
+			)
 			local dumped
 			for _, entry in (commands :: any).entries do
 				if entry.keybind ~= nil and entry.keybind.name == keybind.name then

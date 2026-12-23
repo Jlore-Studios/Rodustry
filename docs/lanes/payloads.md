@@ -50,7 +50,8 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
   agree. Of 416 mutations of the launch, 19 survive, each equivalent or a guard, but for the call of
   `deselect`, which slice 8 tests.
 
-- Slice 8, `lane/payloads-08-menus` (contains slice 7 and `lane/ui-10-styles`): the menus. `ItemSelection` whole, every
+- Slice 8, `lane/payloads-08-menus` (contains slice 7, `train/1223-0930` and
+  `lane/ui-10-styles`): the menus. `ItemSelection` whole, every
   `buildConfiguration` and what each kind's `display` adds. `VectorsPayloads.java`'s `MenuScenario` opens them on real
   buildings, clicks, searches, scrolls and leaves, and writes every element and where it is (`blockmenus.json`);
   `tests/blockmenus.luau` does the same to the port's, for `ItemSelection.spec`. Also `BuildingComp.deselect`, the icons
@@ -95,6 +96,9 @@ Other lanes' blocks that wait for `ItemSelection` (sorters, unloaders, the sandb
 - A planet's `unlockedOnLand` holds a core, which is always unlocked, so the recorded launch adds a turret to see that
   what's on it is unlocked.
 
+- `ContentData` leaves a `KeyBind` as it is. `UnitCommand` and `UnitStance` hold `Binding`'s own objects, and filling them
+  from the dump would replace their keys with the dump's plain tables.
+
 ## Mutation checks
 
 Saves: 126 changes, none survives (`PayloadRevisions.spec` caught the last 30). Drawing: 634 changes. What survives draws
@@ -104,6 +108,11 @@ survives (a rounding too small to see, a flush the draw list has no use for).
 
 The launch: 416 changes. What survives draws the same (a color set again by the next call, a bound the values never sit on,
 the length of a vector set right after) or is the port's own guard.
+
+The menus: 228 changes, of which 16 survived the first cases. Four needed more of Java's (every overload of `buildTable`,
+a sector of another planet, a unit whose command can't be changed, an import under one a tick). The 12 left change nothing: a group
+that is cleared before its buttons are, a row ended twice, a check that `isFake` makes again, a step of two that ends the
+same rows of five.
 
 ## Open problems
 
