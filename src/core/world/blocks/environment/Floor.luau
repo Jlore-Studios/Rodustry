@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/Floor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but createIcons.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: overloads and methods that share a name with a field renamed.
 
 -- A floor: the ground a tile has under its block, and what units walk or swim on.
 --
@@ -9,14 +9,12 @@
 --   variant(x, y) and variant(x, y, max) are one variant, max optional.
 -- - The methods edges(x, y) and edge(x, y, rx, ry) share their names with the fields edges and edge: they are
 --   getEdgesAt (Block has a getEdges of its own) and getEdge.
--- - The walk sound is nil (sounds aren't ported), so init's choice of the water step sound does nothing.
---
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": createIcons, which paints the
--- edge sprites into the packer. getDisplayName for a floor that drops nothing is Block's. The texture fields stay nil
--- until load, as a headless game's do.
+-- - getDisplayName for a floor that drops nothing is Block's. The texture fields stay nil until load, as a headless
+--   game's do.
 local Bits = require("../../../arc/struct/Bits")
 local Block = require("../../Block")
 local Blocks = require("../../../content/Blocks")
+local Color = require("../../../arc/graphics/Color")
 local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Fx = require("../../../content/Fx")
@@ -24,9 +22,12 @@ local Geometry = require("../../../arc/math/geom/Geometry")
 local Integer = require("../../../java/Integer")
 local Log = require("../../../arc/util/Log")
 local Mathf = require("../../../arc/math/Mathf")
+local MultiPacker = require("../../../graphics/MultiPacker")
 local Num = require("../../../java/Num")
+local Pixmap = require("../../../arc/graphics/Pixmap")
 local Point2 = require("../../../arc/math/geom/Point2")
 local Seq = require("../../../arc/struct/Seq")
+local Sounds = require("../../../gen/Sounds")
 local StatusEffects = require("../../../content/StatusEffects")
 local TileBitmask = require("../TileBitmask")
 local Vars = require("../../../Vars")
@@ -37,10 +38,6 @@ local Floor = setmetatable({}, Block)
 Floor.__index = Floor
 
 export type Floor = any
-
-local function notPorted(what: string): never
-	error(`Floor: not yet ported ({what})`, 3)
-end
 
 function Floor.construct(self: Floor, name: string, variants: number?)
 	Block.construct(self, name)
@@ -57,7 +54,7 @@ function Floor.construct(self: Floor, name: string, variants: number?)
 	-- Effect when walking on this floor.
 	self.walkEffect = Fx.none
 	-- Sound made when walking.
-	self.walkSound = nil -- Sounds.none (sounds aren't ported)
+	self.walkSound = Sounds.none
 	-- Volume of sound made when walking.
 	self.walkSoundVolume = f32(0.1)
 	self.walkSoundPitchMin = f32(0.8)
@@ -244,7 +241,9 @@ function Floor.init(self: Floor)
 		self.walkEffect = Fx.ripple
 	end
 
-	-- A liquid's walk sound, when it has none, is Sounds.stepWater here: sounds aren't ported.
+	if self.isLiquid and self.walkSound == Sounds.none then
+		self.walkSound = Sounds.stepWater
+	end
 end
 
 function Floor.getDisplayIcon(self: Floor, tile: any): any
@@ -258,8 +257,29 @@ function Floor.getDisplayName(self: Floor, tile: any): string
 	return self.liquidDrop.localizedName
 end
 
-function Floor.createIcons(_self: Floor, _packer: any)
-	notPorted("rendering")
+function Floor.createIcons(self: Floor, packer: any)
+	Block.createIcons(self, packer)
+
+	if self.blendGroup ~= self then
+		return
+	end
+
+	if Core.atlas:has(self.name .. "-edge") then
+		return
+	end
+
+	local image = packer:get(self:icons()[1])
+	local edge = packer:get(Core.atlas:find(self.name .. "-edge-stencil", "edge-stencil"))
+	local result = Pixmap.new(edge.width, edge.height)
+
+	for x = 0, edge.width - 1 do
+		for y = 0, edge.height - 1 do
+			result:set(x, y, Color.muliInt(edge:get(x, y), image:get(x % image.width, y % image.height)))
+		end
+	end
+
+	packer:add(MultiPacker.PageType.environment, self.name .. "-edge", result)
+	result:dispose()
 end
 
 function Floor.drawBase(self: Floor, tile: any)

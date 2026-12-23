@@ -1,6 +1,5 @@
 {
   "about": "A lustre whose beam grows with its warmup and stays on the target, until its nitrogen goes.",
-  "pending": "the world's tiles and buildings (world), turrets (defense), damage and bullets (bullets), units (units, ai), power (power), liquids (liquids)",
   "map": {"width": 48, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

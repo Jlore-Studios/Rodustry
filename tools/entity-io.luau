@@ -2,8 +2,9 @@
 -- Rodustry: original file (GPL-3.0).
 -- The entity-IO extraction (docs/ENTITY_COMPONENTS.md), run from the repository root:
 --
---   lune run tools/entity-io extract   write data/upstream/entity-io.json from upstream's revision files
---   lune run tools/entity-io check      fail if the extraction isn't what extract writes (a stale one fails)
+--   lune run tools/entity-io extract   write data/upstream/entity-io.json from upstream's revision files, and what the
+--                                      core reads of it, src/core/gen/EntityRevisions.luau
+--   lune run tools/entity-io check      fail if either isn't what extract writes (a stale one fails)
 --
 -- Upstream's annotation processor records every entity's serialized fields in
 -- upstream/mindustry/annotations/src/main/resources/revisions/<Entity>/<n>.json (field name, Java type, and, in the
@@ -19,6 +20,7 @@ local Jval = require("../src/core/arc/util/serialization/Jval")
 local REVISIONS = "upstream/mindustry/annotations/src/main/resources/revisions"
 local CLASSIDS = "upstream/mindustry/annotations/src/main/resources/classids.properties"
 local TARGET = "data/upstream/entity-io.json"
+local MODULE = "src/core/gen/EntityRevisions.luau"
 
 type Field = { name: string, size: number?, type: string }
 type Revision = { version: number, fields: { Field } }
@@ -136,16 +138,70 @@ local function build(): string
 	return '{"classIds":{' .. table.concat(idParts, ",") .. '},"entities":{' .. table.concat(entityParts, ",") .. "}}\n"
 end
 
+-- A Java type without its packages, which no two of the types here share a name without.
+local function short(type_: string): string
+	return (string.gsub(type_, "[%l%d_]+%.", ""))
+end
+
+-- The entities that have a save ID, as a Luau module: the core can't read a file.
+local function module(): string
+	local ids = classIds()
+	local names = {}
+	for _, entry in fs.readDir(REVISIONS) do
+		if fs.isDir(`{REVISIONS}/{entry}`) then
+			table.insert(names, entry)
+		end
+	end
+	local rows: { { id: number, text: string } } = {}
+	for _, name in names do
+		local id = ids[name] or ids[`mindustry.entities.comp.{name}`]
+		if id == nil then
+			continue
+		end
+		local lines = {}
+		for i, revision in revisionsOf(name) do
+			assert(revision.version == i - 1, `entity-io: {name}'s revisions skip {i - 1}`)
+			local fields = {}
+			for _, field in revision.fields do
+				table.insert(fields, `{field.name}:{short(field.type)}`)
+			end
+			table.insert(lines, `			"{table.concat(fields, " ")}",\n`)
+		end
+		table.insert(rows, {
+			id = id,
+			text = `	[{id}] = \{\n		name = "{name}",\n		revisions = \{\n{table.concat(lines)}		},\n	},\n`,
+		})
+	end
+	table.sort(rows, function(a, b)
+		return a.id < b.id
+	end)
+	local text = {}
+	for _, row in rows do
+		table.insert(text, row.text)
+	end
+	return `--!strict\n-- Rodustry: original file (GPL-3.0).\n`
+		.. "-- Written by tools/entity-io.luau from upstream's revision files\n"
+		.. "-- (annotations/src/main/resources/revisions): what each entity's saved state holds, by its save id. A revision\n"
+		.. "-- is its fields in the order they are written, each with its Java type; the oldest, 0, is first.\n"
+		.. "-- stylua: ignore\n"
+		.. "local revisions: { [number]: { name: string, revisions: { string } } } = {\n"
+		.. table.concat(text)
+		.. "}\n\nreturn revisions\n"
+end
+
 local command = process.args[1]
 if command == "extract" then
 	fs.writeFile(TARGET, build())
-	print(`entity-io: wrote {TARGET}`)
+	fs.writeFile(MODULE, module())
+	print(`entity-io: wrote {TARGET} and {MODULE}`)
 elseif command == "check" then
 	local want, stale = build(), nil :: string?
 	if not fs.isFile(TARGET) then
 		stale = `{TARGET} is missing: run lune run tools/entity-io extract`
 	elseif fs.readFile(TARGET) ~= want then
 		stale = `{TARGET} is stale: run lune run tools/entity-io extract`
+	elseif not fs.isFile(MODULE) or fs.readFile(MODULE) ~= module() then
+		stale = `{MODULE} is stale: run lune run tools/entity-io extract`
 	end
 	if stale ~= nil then
 		print(`entity-io: {stale}`)

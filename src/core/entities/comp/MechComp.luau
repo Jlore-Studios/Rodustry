@@ -4,7 +4,7 @@
 
 -- A unit on two legs: its base turns apart from its body, and large ones wade.
 --
--- Partial (port/status.json): the shake, dust and sound of a step, which only a client's player sees, are not yet
+-- Partial (port/status.json): the shake, dust and sound (type.stepSound) of a step, which only a client's player sees, are not yet
 -- ported. A server (Vars.headless) has none.
 local Angles = require("../../arc/math/Angles")
 local ElevationMoveComp = require("./ElevationMoveComp")
@@ -42,6 +42,7 @@ MechComp.component = {
 	name = "MechComp",
 	depends = { PosComp, HitboxComp, UnitComp, ElevationMoveComp } :: { any },
 	sync = { baseRotation = "slerp" },
+	syncLocal = { baseRotation = true },
 	replace = { drownFloor = true, rotateMove = true },
 }
 

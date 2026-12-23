@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/Drill.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bar's contents and the ambient sound.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bar's contents.
 
 -- A block that mines the ore under it: countOre picks the dominant mineable item under a
 -- tile, and its building produces it every getDrillTime ticks, faster with a liquid boost.
@@ -14,7 +14,7 @@
 --     and countOre are whole over a tile that has them; the Tiles come with the world.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported": the drill-speed bar's contents,
--- since Bar is the UI's. ambientSound is nil, as every block's sounds are until Sounds is ported.
+-- since Bar is the UI's.
 local Blending = require("../../../arc/graphics/Blending")
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
@@ -36,6 +36,7 @@ local Num = require("../../../java/Num")
 local ObjectFloatMap = require("../../../arc/struct/ObjectFloatMap")
 local ObjectIntMap = require("../../../arc/struct/ObjectIntMap")
 local Seq = require("../../../arc/struct/Seq")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
@@ -132,7 +133,7 @@ function Drill.construct(self: Drill, name: string)
 	self.group = BlockGroup.drills
 	self.hasLiquids = true
 	self.hasItems = true
-	self.ambientSound = nil -- Sounds.loopDrill (sounds aren't ported)
+	self.ambientSound = Sounds.loopDrill
 	self.ambientSoundVolume = f32(0.019)
 	--drills work in space I guess
 	self.envEnabled = Num.int32(bit32.bor(self.envEnabled, Env.space))

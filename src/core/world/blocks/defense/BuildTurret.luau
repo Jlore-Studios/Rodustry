@@ -1,19 +1,20 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/BuildTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: the data, setStats, init and its unit type, and the building; no drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- A turret that builds: its building holds a fake unit doing the building, and its init makes that unit's type.
 --
 -- The translation: heatColor's a(0.9) is Color's aFloat beside its a field. In the building, the fields that share a
 -- method's name are unitField and warmupField, and the float rotation is BaseTurretBuild's rotationField.
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: icons, the building's draw, and the two regions (they stay nil, as every block's do).
 local BaseTurret = require("./turrets/BaseTurret")
 local BlockGroup = require("../../meta/BlockGroup")
 local Build = require("../../Build")
 local BuildPlan = require("../../../entities/units/BuildPlan")
 local ControlBlock = require("../ControlBlock")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local LAccess = require("../../../logic/LAccess")
+local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
@@ -26,10 +27,6 @@ local BuildTurret = setmetatable({}, BaseTurret)
 BuildTurret.__index = BuildTurret
 
 export type BuildTurret = any
-
-local function notPorted(what: string): never
-	error(`BuildTurret: not yet ported ({what})`, 3)
-end
 
 -- Required on first use: TypeIO's modules reach the blocks.
 local function typeIO(): any
@@ -44,7 +41,7 @@ function BuildTurret.construct(self: BuildTurret, name: string)
 	self.timers += 1
 	self.targetInterval = 15
 
-	-- TextureRegions load finds: rendering.
+	-- TextureRegions that load finds.
 	self.baseRegion = nil
 	self.glowRegion = nil
 	self.buildSpeed = 1
@@ -105,8 +102,8 @@ function BuildTurret.setStats(self: BuildTurret)
 	self.stats:addPercent(Stat.buildSpeed, self.buildSpeed)
 end
 
-function BuildTurret.icons(_self: BuildTurret): { any }
-	return notPorted("rendering")
+function BuildTurret.icons(self: BuildTurret): { any }
+	return { self.baseRegion, self.region }
 end
 
 -- Upstream's inner class BuildTurretBuild (ControlBlock, RotBlock).
@@ -298,8 +295,24 @@ function BuildTurretBuild.shouldConsume(self: any): boolean
 	return self.unitField.plans.size > 0 and not self:isHealSuppressed()
 end
 
-function BuildTurretBuild.draw(_self: any)
-	notPorted("rendering")
+function BuildTurretBuild.draw(self: any)
+	local block, x, y = self.block, self.x, self.y
+	local angle = self.rotationField - 90
+	Draw.rect(block.baseRegion, x, y)
+	Draw.color()
+
+	Draw.z(Layer.turret)
+
+	Drawf.shadow(block.region, x - block.elevation, y - block.elevation, angle)
+	Draw.rect(block.region, x, y, angle)
+
+	if block.glowRegion:found() then
+		Drawf.additive(block.glowRegion, block.heatColor, self.warmupField, x, y, angle, Layer.turretHeat)
+	end
+
+	if self.efficiency > 0 then
+		self.unitField:drawBuilding()
+	end
 end
 
 function BuildTurretBuild.warmup(self: any): number
