@@ -1,14 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/FogControl.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no save chunk yet; what Java's threads do is done as they are woken.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no save chunk yet; what Java's threads do is run(), once a frame.
 
 -- What each team sees through the fog of war: the tiles it has discovered (static fog) and those in its sight now
 -- (dynamic fog).
 --
 -- The translation:
---   - Java draws the circles in two threads, which update() wakes. The port has one thread, so waking one is doing its
---     work then and there: a circle is in place when the update() that found it returns, where Java's may be some
---     frames late. An error in it reaches the caller, where Java's threads drop it.
+--   - Java draws the circles in two threads, which update() wakes. The port has one thread: run() is a turn of each,
+--     and whoever steps the game calls it at the end of a frame (src/api/Host.luau), where Java's come whenever they
+--     get to it. An error in it reaches the caller, where Java's threads drop it.
 --   - A FogEvent (upstream's @Struct FogEventStruct) is a long, two halves hi, lo, laid out as Java's: x and y in lo,
 --     the radius and the team in hi. FogControl.FogEvent packs and reads it.
 --   - fog is an array by team id + 1, with nil for a team that has none. It is fogField, and nil until it's needed.
@@ -412,15 +412,24 @@ function FogControl.update(self: FogControl)
 		self.dynamicEvents:addAll(self.dynamicEventQueue)
 		self.dynamicEventQueue:clear()
 
-		-- Java draws once here if the world was just loaded, so visibility doesn't have a pop-in, and wakes the dynamic
-		-- thread, which then finds no events. Here waking it is drawing.
-		self.justLoaded = false
-		self:updateDynamic(Bits.new(256))
+		-- force update so visibility doesn't have a pop-in
+		if self.justLoaded then
+			self:updateDynamic(Bits.new(256))
+			self.justLoaded = false
+		end
 	end
+end
 
-	-- wake up, it's time to draw some circles
+-- A turn of each of Java's threads, if update() has events for it. Not upstream's.
+function FogControl.run(self: FogControl)
+	if self.fogField == nil then
+		return
+	end
 	if Vars.state.rules.staticFog and self.staticEvents.size > 0 then
 		self:updateStatic()
+	end
+	if self.dynamicEvents.size > 0 then
+		self:updateDynamic(Bits.new(256))
 	end
 end
 

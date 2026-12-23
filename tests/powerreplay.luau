@@ -21,6 +21,7 @@ local DataInputStream = require("../src/core/java/DataInputStream")
 local DataOutputStream = require("../src/core/java/DataOutputStream")
 local Events = require("../src/core/arc/Events")
 local EventType = require("../src/core/game/EventType")
+local Fires = require("../src/core/entities/Fires")
 local GameState = require("../src/core/core/GameState")
 local Groups = require("../src/core/gen/Groups")
 local HeatBlock = require("../src/core/world/blocks/heat/HeatBlock")
@@ -36,7 +37,9 @@ local NuclearReactor = require("../src/core/world/blocks/power/NuclearReactor")
 local Num = require("../src/core/java/Num")
 local Point2 = require("../src/core/arc/math/geom/Point2")
 local PowerGenerator = require("../src/core/world/blocks/power/PowerGenerator")
+local Pools = require("../src/core/arc/util/pooling/Pools")
 local PowerNode = require("../src/core/world/blocks/power/PowerNode")
+local Puddles = require("../src/core/entities/Puddles")
 local Reads = require("../src/core/arc/util/io/Reads")
 local Seq = require("../src/core/arc/struct/Seq")
 local Team = require("../src/core/game/Team")
@@ -349,6 +352,32 @@ local GRAPH_NUMBERS = {
 	"getTotalBatteryCapacity",
 }
 
+-- The bullets there are, if Java had any: fireballs, and the lightning of a battery that dies charged.
+local function checkBullets(want: { { any } }?, where: string)
+	local wanted = want or {}
+	check(Groups.bullet:size(), #wanted, `{where}, bullets`)
+	for i, one in wanted do
+		local bullet = Groups.bullet:index(i - 1)
+		local label = `{where}, bullet {i}`
+		check(bullet.type.id, one[1], `{label}, type`)
+		check(bullet.team.id, one[2], `{label}, team`)
+		for k, value in
+			{
+				bullet.x,
+				bullet.y,
+				bullet.vel.x,
+				bullet.vel.y,
+				bullet:rotation(),
+				bullet.damage,
+				bullet.time,
+				bullet.lifetime,
+			}
+		do
+			checkFloat(value, one[k + 2], `{label}, {k}`)
+		end
+	end
+end
+
 local function checkSample(sample: any, balance: boolean, where: string)
 	sortAll()
 	local at = `{where}, tick {sample.tick}`
@@ -391,6 +420,7 @@ local function checkSample(sample: any, balance: boolean, where: string)
 	end
 	check(Groups.powerGraph:size(), sample.updaters, `{at}, graph updaters`)
 	checkRand(sample.rand, at)
+	checkBullets(sample.bullets, at)
 end
 
 local SENSES = {
@@ -405,9 +435,15 @@ local SENSES = {
 	"totalPower",
 }
 
+-- What a scenario set of the blocks' own fields: { block, field, value before }.
+local restore: { { any } } = {}
+
 local function reset(scenario: any)
 	fired[1], fired[2] = 0, 0
 	Groups.clear()
+	-- A new fire or puddle asks for random numbers that one from its pool doesn't, so the pools start empty, as Java's do.
+	Groups.updatePooling()
+	Pools.clear()
 	Time.clear()
 	Time.setInternalTime(0)
 	Time.time = 0
@@ -529,6 +565,68 @@ function ops.set(o)
 	b[if type(b[o.field]) == "number" then o.field else `{o.field}Field`] = float(o.value)
 end
 
+-- Sets a number or a boolean of a block's class until the scenario ends.
+function ops.blockField(o)
+	local of = block(o.block)
+	table.insert(restore, { of, o.field, of[o.field] })
+	of[o.field] = if type(of[o.field]) == "boolean" then float(o.value) ~= 0 else float(o.value)
+end
+
+function ops.props(o)
+	for y = o.y, o.y2, o.every do
+		for x = o.x, o.x2, o.every do
+			local tile = Vars.world:tile(x, y)
+			if tile.build == nil then
+				tile:setBlock(block(o.block))
+			end
+		end
+	end
+end
+
+-- A generator's own explosion, without its building being destroyed.
+function ops.explode(o)
+	sortAll()
+	buildAt(o.x, o.y):onExplosion()
+end
+
+function ops.kill(o)
+	sortAll()
+	buildAt(o.x, o.y):kill()
+end
+
+-- What an explosion leaves: its fires, puddles, and the blocks with no building.
+function ops.left(o, _, where)
+	local fires, puddles, props = {}, {}, {}
+	Vars.world.tiles:eachTile(function(tile: any)
+		local fire, puddle = Fires.get(tile), Puddles.get(tile)
+		if fire ~= nil then
+			table.insert(fires, { tile:pos(), Num.floatToIntBits(fire.lifetime) % 0x100000000 } :: { any })
+		end
+		if puddle ~= nil then
+			table.insert(
+				puddles,
+				{
+					tile:pos(),
+					puddle.liquid.name,
+					Num.floatToIntBits(puddle.amount) % 0x100000000,
+					Num.floatToIntBits(puddle.accepting) % 0x100000000,
+				} :: { any }
+			)
+		end
+		if tile.build == nil and tile:block() ~= Blocks.air then
+			table.insert(props, { tile:pos(), tile:block().name } :: { any })
+		end
+	end)
+	for name, both in { fires = { fires, o.fires }, puddles = { puddles, o.puddles }, props = { props, o.props } } do
+		check(#both[1], #both[2], `{where}, {name}`)
+		for i, one in both[1] do
+			checkList(one, both[2][i], `{where}, {name} {i}`)
+		end
+	end
+	checkRand(o.rand, where)
+	checkBullets(o.bullets, where)
+end
+
 function ops.items(o)
 	buildAt(o.x, o.y).items:add(Vars.content:item(o.item), o.amount)
 end
@@ -625,6 +723,7 @@ function ops.step(o, scenario, where)
 		Time.update()
 		Groups.powerGraph:update()
 		Groups.build:update()
+		Groups.bullet:update()
 		if i % o.every == 0 or i == o.n then
 			sampled += 1
 			check(scenario.tick, o.samples[sampled].tick, `{where}, tick`)
@@ -706,6 +805,7 @@ end
 -- Runs one scenario, headless as the harness is. Errors at the first difference.
 function powerreplay.run(scenario: any)
 	local headless, world, wasIndexer = Vars.headless, Vars.world, Vars.indexer
+	local maxRange = PowerNode.maxRange
 	Vars.headless = true
 	Vars.indexer = indexer
 	listeners.add(listening)
@@ -719,9 +819,15 @@ function powerreplay.run(scenario: any)
 		checkRand(scenario.rand, `{scenario.name}, end`)
 	end)
 	Groups.clear()
+	for i = #restore, 1, -1 do
+		local of, field, before = table.unpack(restore[i])
+		of[field] = before
+	end
+	table.clear(restore)
 	listeners.remove(listening)
 	listeners.remove(worldListening)
 	Vars.headless, Vars.world, Vars.indexer = headless, world, wasIndexer
+	PowerNode.maxRange = maxRange
 	Time.setDeltaProvider(function(): number
 		return 1
 	end)

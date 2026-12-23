@@ -404,6 +404,7 @@ function Logic.reset(_self: Logic)
 		Vars.world.tiles = Tiles.new(0, 0)
 	end
 
+	Vars.state.data:unload()
 	local prev = Vars.state:getState()
 	-- recreate gamestate - sets state to menu
 	Vars.state = GameState.new()

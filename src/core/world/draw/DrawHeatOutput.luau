@@ -1,23 +1,27 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/draw/DrawHeatOutput.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data; draw and load need rendering and the atlas.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: the two constructors are one.
 
--- A heat producer's top and glow, by its heat fraction. DrawBlock's header covers what is partial.
--- Upstream has no icons here (its note says rotation concerns), so DrawBlock's empty icons stand.
+-- A heat producer's top and glow, by its heat fraction. Upstream has no icons here (its note says rotation concerns),
+-- so DrawBlock's empty icons stand.
+local Blending = require("../../arc/graphics/Blending")
 local Color = require("../../arc/graphics/Color")
+local Core = require("../../arc/Core")
+local Draw = require("../../arc/graphics/g2d/Draw")
 local DrawBlock = require("./DrawBlock")
+local HeatBlock = require("../blocks/heat/HeatBlock")
+local Layer = require("../../graphics/Layer")
+local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 
 local f32 = Num.f32
+
+local found = DrawBlock.found
 
 local DrawHeatOutput = setmetatable({}, DrawBlock)
 DrawHeatOutput.__index = DrawHeatOutput
 
 export type DrawHeatOutput = any
-
-local function notPorted(what: string): never
-	error(`DrawHeatOutput: not yet ported ({what})`, 3)
-end
 
 function DrawHeatOutput.construct(self: DrawHeatOutput, rotOffset: number?, drawGlow: boolean?)
 	DrawBlock.construct(self)
@@ -46,16 +50,49 @@ function DrawHeatOutput.new(rotOffset: number?, drawGlow: boolean?): DrawHeatOut
 	return self
 end
 
-function DrawHeatOutput.draw(_self: DrawHeatOutput, _build: any)
-	return notPorted("rendering")
+function DrawHeatOutput.draw(self: DrawHeatOutput, build: any)
+	local rotdeg = (build.rotation + self.rotOffset) * 90
+	Draw.rect(
+		if Mathf.modInt(build.rotation + self.rotOffset, 4) > 1 then self.top2 else self.top1,
+		build.x,
+		build.y,
+		rotdeg
+	)
+	if build[HeatBlock] == true and build:heat() > 0 then
+		local heater = build
+		Draw.z(Layer.blockAdditive)
+		Draw.blend(Blending.additive)
+		Draw.color(
+			self.heatColor,
+			heater:heatFrac()
+				* (self.heatColor.a * (1 - self.heatPulse + Mathf.absin(self.heatPulseScl, self.heatPulse)))
+		)
+		if found(self.heat) then
+			Draw.rect(self.heat, build.x, build.y, rotdeg)
+		end
+		Draw.color(Draw.getColor():mul(self.glowMult))
+		if self.drawGlow and found(self.glow) then
+			Draw.rect(self.glow, build.x, build.y)
+		end
+		Draw.blend()
+		Draw.color()
+	end
 end
 
-function DrawHeatOutput.drawPlanBlock(_self: DrawHeatOutput, _block: any, _plan: any, _list: any)
-	return notPorted("rendering")
+function DrawHeatOutput.drawPlanBlock(self: DrawHeatOutput, _block: any, plan: any, _list: any)
+	Draw.rect(
+		if Mathf.modInt(plan.rotation + self.rotOffset, 4) > 1 then self.top2 else self.top1,
+		plan:drawx(),
+		plan:drawy(),
+		(plan.rotation + self.rotOffset) * 90
+	)
 end
 
-function DrawHeatOutput.load(_self: DrawHeatOutput, _block: any)
-	return notPorted("Core.atlas")
+function DrawHeatOutput.load(self: DrawHeatOutput, block: any)
+	self.heat = Core.atlas:find(block.name .. "-heat")
+	self.glow = Core.atlas:find(block.name .. "-glow")
+	self.top1 = Core.atlas:find(block.name .. "-top1")
+	self.top2 = Core.atlas:find(block.name .. "-top2")
 end
 
 -- Whether x is a DrawHeatOutput: its class, or a superclass of its class, is DrawHeatOutput.

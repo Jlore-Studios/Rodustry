@@ -16,6 +16,7 @@ local PathClock = require("../../src/core/ai/PathClock")
 local Mathf = require("../../src/core/arc/math/Mathf")
 local Num = require("../../src/core/java/Num")
 local Point2 = require("../../src/core/arc/math/geom/Point2")
+local PowerNode = require("../../src/core/world/blocks/power/PowerNode")
 local Pools = require("../../src/core/arc/util/pooling/Pools")
 local Rules = require("../../src/core/game/Rules")
 local Team = require("../../src/core/game/Team")
@@ -118,7 +119,7 @@ local logic: Logic.Logic? = nil
 local launched: any = nil
 -- The harness's own world and what goes with it, by their names in Vars. They are there only while a scenario runs:
 -- other users of the port in this process, the specs, start without a world.
-local WORLD_FIELDS = { "world", "universe", "spawner", "indexer", "pathfinder", "fogControl" }
+local WORLD_FIELDS = { "world", "universe", "spawner", "indexer", "pathfinder", "controlPath", "fogControl" }
 local own: { [string]: any } = {}
 -- What those and the logic listen to, only while a scenario runs.
 local ownListeners: listeners.Listeners = {}
@@ -742,7 +743,7 @@ end
 function lib.run(name: string, scenario: Scenario): Digest
 	lib.validate(name, scenario)
 	local current = launch()
-	local headless, steps = Vars.headless, PathClock.maxSteps
+	local headless, steps, maxRange = Vars.headless, PathClock.maxSteps, PowerNode.maxRange
 	local before: { [string]: any } = {}
 	for _, field in WORLD_FIELDS do
 		before[field], (Vars :: any)[field] = (Vars :: any)[field], own[field]
@@ -752,7 +753,7 @@ function lib.run(name: string, scenario: Scenario): Digest
 	listeners.add(ownListeners)
 	local ok, result = pcall(play, current, name, scenario)
 	listeners.remove(ownListeners)
-	Vars.headless, PathClock.maxSteps = headless, steps
+	Vars.headless, PathClock.maxSteps, PowerNode.maxRange = headless, steps, maxRange
 	for _, field in WORLD_FIELDS do
 		(Vars :: any)[field] = before[field]
 	end

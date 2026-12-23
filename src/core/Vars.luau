@@ -24,6 +24,11 @@ Vars.tilesize = 8
 
 -- The largest a block can be, in tiles: the construct blocks run from 1 to this. Java's constant 16.
 Vars.maxBlockSize = 16
+-- icon sizes for UI
+Vars.iconXLarge = 8 * 6
+Vars.iconLarge = 8 * 5
+Vars.iconMed = 8 * 4
+Vars.iconSmall = 8 * 3
 
 -- The world the game runs in. Null in upstream until the game loads a map, and the same here.
 Vars.world = (nil :: any) :: World.World
@@ -74,11 +79,13 @@ Vars.invasionGracePeriod = 20
 -- The block indexer, which initWorld() makes; nil in a game without a world.
 Vars.indexer = nil :: any
 
--- The wave spawner and the flow-field pathfinder, which initWorld() makes, and the unit pathfinder, nil until it is
--- ported.
+-- The wave spawner, the flow-field pathfinder and the unit pathfinder, which initWorld() makes.
 Vars.spawner = nil :: any
 Vars.pathfinder = nil :: any
 Vars.controlPath = nil :: any
+
+-- The parts enemy bases are built from. Null in upstream until init() runs, and the same here.
+Vars.bases = nil :: any
 
 -- A client's map editor: nil until a client makes it.
 Vars.editor = nil :: any
@@ -117,7 +124,7 @@ Vars.content = (nil :: any) :: ContentLoader.ContentLoader
 Vars.logicVars = nil :: any
 
 -- Where data packs' assets are kept, and the cache that finds them there. Null in upstream until init() runs, and the
--- same here. A host may set a directory of its own with MemoryFi's methods (src/core/mod/data).
+-- same here. They are on the host's files, or in memory without any (src/core/java/FileSystem.luau).
 Vars.assetCacheDirectory = nil :: any
 Vars.assetCache = nil :: any
 
@@ -133,7 +140,8 @@ function Vars.init()
 	if dropWorld ~= nil then
 		dropWorld()
 		dropWorld = nil
-		Vars.world, Vars.spawner, Vars.indexer, Vars.pathfinder = nil :: any, nil, nil, nil
+		Vars.world, Vars.spawner, Vars.indexer = nil :: any, nil, nil
+		Vars.pathfinder, Vars.controlPath = nil, nil
 		Vars.fogControl, Vars.universe = nil :: any, nil
 	end
 	Rules.clearHolders()
@@ -143,9 +151,10 @@ function Vars.init()
 	-- The default cache layers, which content loading reads off the module.
 	local CacheLayer = (require :: any)("./graphics/CacheLayer")
 	CacheLayer.init()
+	Vars.bases = (require :: any)("./ai/BaseRegistry").new()
 	Vars.logicVars = (require :: any)("./logic/GlobalVars").new()
 	if Vars.assetCacheDirectory == nil then
-		Vars.assetCacheDirectory = (require :: any)("./mod/data/MemoryFi").new("assetCache")
+		Vars.assetCacheDirectory = (require :: any)("./arc/files/Fi").new("assetCache")
 	end
 	Vars.assetCache = (require :: any)("./mod/DataAssetCache").new()
 	Vars.assetCache:load()
@@ -155,7 +164,6 @@ end
 -- The rest of upstream's Vars.init(): the world and what listens for its events, made in upstream's order. It is apart
 -- since most users of the content alone need no world. The last call's objects stop listening.
 -- The universe reads its time from the settings, so it is made only where the host has made those.
--- Not yet ported: the unit pathfinder.
 function Vars.initWorld()
 	if dropWorld ~= nil then
 		dropWorld()
@@ -168,6 +176,10 @@ function Vars.initWorld()
 		Vars.spawner = (require :: any)("./ai/WaveSpawner").new()
 		Vars.indexer = (require :: any)("./ai/BlockIndexer").new()
 		Vars.pathfinder = (require :: any)("./ai/Pathfinder").new()
+		local ControlPathfinder = (require :: any)("./ai/ControlPathfinder")
+		-- Its listeners are static, and went with the last world's.
+		ControlPathfinder.initialized = false
+		Vars.controlPath = ControlPathfinder.new()
 		Vars.fogControl = (require :: any)("./game/FogControl").new()
 	end)
 end
