@@ -45,6 +45,11 @@ function dialogs.tell(what: string)
 	table.insert(told, what .. " ")
 end
 
+-- What was told since the step began, or since the case did.
+function dialogs.heard(): string
+	return table.concat(told)
+end
+
 -- The case's dialogs, from 1. Its build sets them.
 dialogs.all = {} :: { any }
 
@@ -219,7 +224,30 @@ local function contents(set: (any, string, any) -> ())
 	end
 end
 
-local FIELDS = { "ui", "player", "state", "net", "locales", "ios", "steam", "defaultContentIcons" }
+local FIELDS = {
+	"ui",
+	"player",
+	"state",
+	"net",
+	"locales",
+	"ios",
+	"steam",
+	"mobile",
+	"headless",
+	"defaultContentIcons",
+	"control",
+	"renderer",
+	"universe",
+	"platform",
+	"dataDirectory",
+	"customMapDirectory",
+	"saveDirectory",
+	"modDirectory",
+	"schematicDirectory",
+	"assetCacheDirectory",
+	"tmpDirectory",
+	"mapPreviewDirectory",
+}
 
 -- Plays a case of dialogs.json, as its recorder does, or of another recorder's: its file's name, or its vectors, decoded.
 -- build makes the case's dialogs and sets dialogs.all, and ops are its own steps. Puts back what it set.
@@ -260,6 +288,23 @@ function dialogs.play(case: string, build: () -> (), ops: Ops?, others: any?)
 		end
 		function scenes.app.setClipboardText(_: any, text: string)
 			dialogs.tell("copies " .. text)
+		end
+		function scenes.app.openFolder(_: any, file: string): boolean
+			dialogs.tell("folder " .. file)
+			return true
+		end
+		function scenes.app.exit(_: any)
+			dialogs.tell("exits")
+		end
+		function scenes.screen.setVSync(_: any, on: boolean)
+			dialogs.tell(`vsync {on}`)
+		end
+		function scenes.screen.setFullscreen(_: any, on: boolean): boolean
+			dialogs.tell(`fullscreen {on}`)
+			return true
+		end
+		function scenes.screen.setPreferredFPS(_: any, fps: number)
+			dialogs.tell(`fps {fps}`)
 		end
 		function scenes.pointer.isShowingTextInput(_: any): boolean
 			return typing

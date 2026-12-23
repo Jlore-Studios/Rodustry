@@ -49,6 +49,7 @@ local Strings = require("../../../../src/core/arc/util/Strings")
 local TextButton = require("../../../../src/core/arc/scene/ui/TextButton")
 local TextField = require("../../../../src/core/arc/scene/ui/TextField")
 local Throwable = require("../../../../src/core/java/Throwable")
+local Time = require("../../../../src/core/arc/util/Time")
 local Tooltip = require("../../../../src/core/arc/scene/ui/Tooltip")
 local Vars = require("../../../../src/core/Vars") :: any
 local ZipOutputStream = require("../../../../src/core/java/ZipOutputStream")
@@ -197,6 +198,9 @@ function Beep.checkLazyLoad(self: any, complete: () -> ())
 	end)
 end
 
+-- 1980-01-01, the first time a zip can hold, which the recorder gives every entry of Java's.
+local ZIP_START = 315532800000
+
 local Tune: any = setmetatable({}, Music :: any)
 Tune.__index = Tune
 Tune.valid = Beep.valid
@@ -329,6 +333,7 @@ local ops: { [string]: (string) -> () } = {
 		for name in string.gmatch(v, "[^,]+") do
 			table.insert(files, dir:child(name))
 		end
+		Time.setMillis(ZIP_START)
 		asked:handleChooseResult(files)
 	end,
 	yes = function()
@@ -525,6 +530,7 @@ local function case(name: string, build: () -> any, before: (() -> ())?): () -> 
 	return function()
 		load()
 		local system, files, assets = FileSystem.current, Core.files, Core.assets
+		local millis = Time.millis()
 		local fields =
 			{ "ui", "control", "platform", "tmpDirectory", "mobile", "ios", "assetCache", "assetCacheDirectory" }
 		local kept = {}
@@ -599,6 +605,7 @@ local function case(name: string, build: () -> any, before: (() -> ())?): () -> 
 		restore()
 		FileSystem.current, Core.files, Core.assets = system, files, assets
 		OS.isAndroid = false
+		Time.setMillis(millis)
 		FileChooserDialog.homeDirectory, FileChooserDialog.lastDirectory = nil, nil
 		for _, field in fields do
 			Vars[field] = kept[field]
@@ -664,12 +671,15 @@ return {
 		local file = Fi.new("open.zip")
 		local system = FileSystem.current
 		FileSystem.current = FileSystem.memory()
+		local millis = Time.millis()
+		Time.setMillis(ZIP_START)
 		local zos = ZipOutputStream.new(file:write(false))
 		for _, name in { "a.txt", "b/c.txt" } do
-			zos:putNextEntry(name)
+			zos:putNextEntry(ZipOutputStream.ZipEntry.new(name))
 			zos:write(buffer.fromstring("a note"))
 		end
 		zos:close()
+		Time.setMillis(millis)
 		local hex = bufferToHex(file:readBytes())
 		FileSystem.current = system
 		assert.equal(hex, load().files["open.zip"])
