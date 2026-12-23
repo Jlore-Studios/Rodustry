@@ -11,10 +11,9 @@
 -- glowColor copies arrowColor as its initializer runs, after Drill's constructor.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: BurstDrillBuild is whole but for its drawing, and its shake errors
---     until Effect.shake is ported.
---     It runs on Building's behavior, which the world lane is porting: until that lands
---     an update errors, and tests/productionreplay.luau holds only the rest to Java.
+--   - The building: BurstDrillBuild is whole but for its drawing. Its shake errors
+--     where there is a renderer, until Effect.shake is whole.
+--     tests/productionreplay.luau holds it to Java, update by update.
 --   - Rendering: the regions stay nil; icons hands them back unset, as Drill's does.
 --   - Stats: setStats' booster line reads the bundle text, as Drill's does. The sounds
 --     are nil, as every block's are.

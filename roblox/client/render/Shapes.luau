@@ -1,0 +1,119 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- A draw list's quads as shapes flat parts can take: a rectangle when the corners make one (a line does), and right
+-- triangles, each one wedge, when they don't.
+local Shapes = {}
+
+-- A rectangle's center, width, height and rotation in degrees, and whether it is mirrored.
+export type Rect = { x: number, y: number, width: number, height: number, rotation: number, flipped: boolean }
+
+-- A right triangle: half of a rectangle that is centered at x, y and turned by rotation, the half below the diagonal,
+-- with the right angle at its right end. Flipped, it is the half above, with the right angle at the top right.
+export type RightTriangle = { x: number, y: number, width: number, height: number, rotation: number, flipped: boolean }
+
+-- Lengths below this, in world units, are nothing.
+local TINY = 1e-4
+-- How far corners may be off a rectangle's, relative to its size.
+local SLACK = 1e-3
+
+-- The rectangle whose corners, in order around it, are the four points, or nil. The width runs from the first to the
+-- last, the height from the first to the second: the order of a sprite's corners (bottom left, top left, top right,
+-- bottom right).
+function Shapes.rect(
+	x1: number,
+	y1: number,
+	x2: number,
+	y2: number,
+	x3: number,
+	y3: number,
+	x4: number,
+	y4: number
+): Rect?
+	local wx, wy, hx, hy = x4 - x1, y4 - y1, x2 - x1, y2 - y1
+	local width, height = math.sqrt(wx * wx + wy * wy), math.sqrt(hx * hx + hy * hy)
+	if width < TINY or height < TINY then
+		return nil
+	end
+	local slack = SLACK * math.max(width, height)
+	if math.abs(x1 + x3 - x2 - x4) > slack or math.abs(y1 + y3 - y2 - y4) > slack then
+		return nil
+	end
+	if math.abs(wx * hx + wy * hy) > SLACK * width * height then
+		return nil
+	end
+	return {
+		x = (x1 + x3) / 2,
+		y = (y1 + y3) / 2,
+		width = width,
+		height = height,
+		rotation = math.deg(math.atan2(wy, wx)),
+		flipped = wx * hy - wy * hx < 0,
+	}
+end
+
+local function rightTriangle(
+	out: { RightTriangle },
+	-- The base's far end, the right angle, and the top.
+	ax: number,
+	ay: number,
+	rx: number,
+	ry: number,
+	tx: number,
+	ty: number
+)
+	local bx, by, ux, uy = rx - ax, ry - ay, tx - rx, ty - ry
+	local width, height = math.sqrt(bx * bx + by * by), math.sqrt(ux * ux + uy * uy)
+	if width < TINY or height < TINY then
+		return
+	end
+	table.insert(out, {
+		x = (ax + tx) / 2,
+		y = (ay + ty) / 2,
+		width = width,
+		height = height,
+		rotation = math.deg(math.atan2(by, bx)),
+		-- The top is on the base's right hand, so the right angle is at the top.
+		flipped = bx * uy - by * ux < 0,
+	})
+end
+
+-- Adds a triangle's one or two right triangles to out.
+function Shapes.triangle(out: { RightTriangle }, x1: number, y1: number, x2: number, y2: number, x3: number, y3: number)
+	-- The longest side is the base: the altitude onto it falls inside.
+	local d12 = (x2 - x1) ^ 2 + (y2 - y1) ^ 2
+	local d23 = (x3 - x2) ^ 2 + (y3 - y2) ^ 2
+	local d31 = (x1 - x3) ^ 2 + (y1 - y3) ^ 2
+	if d23 >= d12 and d23 >= d31 then
+		x1, y1, x2, y2, x3, y3 = x2, y2, x3, y3, x1, y1
+	elseif d31 >= d12 and d31 >= d23 then
+		x1, y1, x2, y2, x3, y3 = x3, y3, x1, y1, x2, y2
+	end
+	local bx, by = x2 - x1, y2 - y1
+	local long = bx * bx + by * by
+	if long < TINY * TINY then
+		return
+	end
+	local t = ((x3 - x1) * bx + (y3 - y1) * by) / long
+	local fx, fy = x1 + bx * t, y1 + by * t
+	rightTriangle(out, x1, y1, fx, fy, x3, y3)
+	rightTriangle(out, x2, y2, fx, fy, x3, y3)
+end
+
+-- A quad that isn't a rectangle, as right triangles.
+function Shapes.quad(
+	out: { RightTriangle },
+	x1: number,
+	y1: number,
+	x2: number,
+	y2: number,
+	x3: number,
+	y3: number,
+	x4: number,
+	y4: number
+)
+	-- Corners that meet make a triangle.
+	Shapes.triangle(out, x1, y1, x2, y2, x3, y3)
+	Shapes.triangle(out, x1, y1, x3, y3, x4, y4)
+end
+
+return Shapes

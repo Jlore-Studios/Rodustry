@@ -171,6 +171,11 @@ end
 -- others.
 local POINTS: { any } = { 0, 0.1, 0.25, 0.4, 0.5, 0.65, 0.8, 1 }
 local PARAMS: { any }? = nil
+-- An Interp is held at more fractions, 0 to 1 by sixteenths.
+local FRACTIONS: { any } = table.create(17)
+for i = 0, 16 do
+	FRACTIONS[i + 1] = i / 16
+end
 
 local function params(): { any }
 	if PARAMS == nil then
@@ -396,14 +401,19 @@ compare = function(expected: any, actual: any, path: string, seen: { [string]: a
 		return if name == expected["$enum"] then nil else `{path}: expected {expected["$enum"]}, got {show(actual)}`
 	elseif expected["$fn"] ~= nil then
 		local isInterp = expected["$lambda"] == "arc.math.Interp"
-		return sameFunction(ContentData.func(expected, path, seen), actual, if isInterp then POINTS else params(), path)
+		return sameFunction(
+			ContentData.func(expected, path, seen),
+			actual,
+			if isInterp then FRACTIONS else params(),
+			path
+		)
 	elseif expected["$class"] ~= nil and ContentData.interp(expected) ~= nil then
 		seen[path] = actual
-		return sameFunction(ContentData.interp(expected) :: any, actual, POINTS, path)
+		return sameFunction(ContentData.interp(expected) :: any, actual, FRACTIONS, path)
 	elseif expected["$lambda"] ~= nil and ContentData.ownLambda(expected) ~= nil then
 		-- Upstream's own is a trail's Interp or a part's progress.
 		local isTrail = string.match(path, "Interp$") ~= nil
-		return sameFunction(ContentData.ownLambda(expected), actual, if isTrail then POINTS else params(), path)
+		return sameFunction(ContentData.ownLambda(expected), actual, if isTrail then FRACTIONS else params(), path)
 	elseif expected["$lambda"] ~= nil then
 		local ok = type(actual) == "function" or (type(actual) == "table" and actual["$lambda"] == expected["$lambda"])
 		return if ok then nil else `{path}: expected a lambda, got {show(actual)}`

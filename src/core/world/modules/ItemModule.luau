@@ -440,8 +440,14 @@ function ItemModule.toString(self: ItemModule): string
 	return table.concat(parts)
 end
 
--- The empty item module: no items, as new makes with no content. Set here, not by new, which reads the content.
-ItemModule.empty = setmetatable({ items = {}, totalField = 0, takeRotation = 0, flow = nil }, ItemModule)
+-- The empty item module: no items, as new makes with no content. Set here, not by new, which reads the content. Every
+-- item's amount reads as 0: Java makes this one after the content, with a place for each item.
+local none = (setmetatable({}, {
+	__index = function(): number
+		return 0
+	end,
+}) :: any) :: { number }
+ItemModule.empty = setmetatable({ items = none, totalField = 0, takeRotation = 0, flow = nil }, ItemModule)
 
 function ItemModule.instanceOf(x: any): boolean
 	local mt = getmetatable(x)

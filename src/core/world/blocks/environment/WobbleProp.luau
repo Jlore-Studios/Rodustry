@@ -6,6 +6,7 @@
 --
 -- Partial (port/status.json): drawBase (rendering) errors "not yet ported". The break sound, Sounds.plantBreak,
 -- is nil: sounds aren't ported.
+local Num = require("../../../java/Num")
 local Prop = require("./Prop")
 
 local WobbleProp = setmetatable({}, Prop)
@@ -16,7 +17,7 @@ export type WobbleProp = any
 function WobbleProp.construct(self: WobbleProp, name: string)
 	Prop.construct(self, name)
 	self.wscl = 25
-	self.wmag = 0.4
+	self.wmag = Num.f32(0.4)
 	self.wtscl = 1
 	self.wmag2 = 1
 

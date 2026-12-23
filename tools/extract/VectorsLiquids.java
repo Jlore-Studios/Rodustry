@@ -1,6 +1,6 @@
 // Rodustry: original file (GPL-3.0).
-// The liquids lane's test vectors (docs/LANES.md): what upstream's consumers do to a building for generated inputs,
-// written to RODUSTRY_OUT/vectors/liquids-<name>.json. Run it as Vectors.java is run:
+// The liquids lane's test vectors (docs/LANES.md): what upstream's consumers do to a building for generated inputs, and
+// what each method of the liquid and pump buildings does with what it calls given, written to RODUSTRY_OUT/vectors/liquids-<name>.json. Run it as Vectors.java is run:
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsLiquids.java
 //
 // Floats are written as their bits (Float.floatToRawIntBits), so the specs compare them exactly. Content is written as
@@ -16,10 +16,14 @@ import mindustry.*;
 import mindustry.content.*;
 import mindustry.ctype.*;
 import mindustry.entities.*;
+import mindustry.game.*;
 import mindustry.game.EventType.*;
 import mindustry.gen.*;
 import mindustry.type.*;
 import mindustry.world.*;
+import mindustry.world.blocks.distribution.*;
+import mindustry.world.blocks.liquid.*;
+import mindustry.world.blocks.production.*;
 import mindustry.world.consumers.*;
 import mindustry.world.meta.*;
 import mindustry.world.modules.*;
@@ -40,6 +44,7 @@ public class VectorsLiquids{
         java.nio.file.Files.createDirectories(dir);
         headless(() -> {
             save(dir, "consumers", consumers());
+            save(dir, "buildings", buildings());
         });
     }
 
@@ -434,6 +439,399 @@ public class VectorsLiquids{
                     "applied", applied, "ignore", consume.ignore(), "booster", consume.booster, "display", shown.log.toString(), "consumes", consumed, "steps", steps.toString(),
                     "log", p.log.toString()));
             }
+        }
+        return rows(cases);
+    }
+
+    // ---- the buildings of world/blocks/liquid, Pump, SolidPump and Fracker ----
+
+    /** What a building under test is given for the methods it calls, and what it called. */
+    static class Given{
+        float edelta, delta;
+        boolean timer;
+        List<String> log = new ArrayList<>();
+
+        void step(Rand rand){
+            delta = rand.chance(0.3) ? 1f : rand.random(0.05f, 6f);
+            edelta = rand.chance(0.1) ? 0f : rand.chance(0.3) ? delta : rand.random(0.01f, 6f);
+            timer = rand.chance(0.7);
+            Time.delta = rand.chance(0.4) ? 1f : rand.random(0.1f, 5f);
+        }
+
+        String take(){
+            String all = "[" + String.join(", ", log) + "]";
+            log.clear();
+            return all;
+        }
+    }
+
+    static String liquidId(Liquid liquid){
+        return liquid == null ? "-1" : Integer.toString(liquid.id);
+    }
+
+    static float held(Rand rand, float capacity){
+        return switch(rand.random(11)){
+            case 0 -> 0f;
+            case 1 -> capacity;
+            case 2 -> capacity - rand.random(0f, 0.02f);
+            case 3 -> rand.random(0f, 0.0002f);
+            case 4 -> rand.random(0.19f, 0.21f);
+            case 5 -> 0.2f;
+            // on a threshold, or the next float to it
+            case 6 -> beside(rand, 0.0001f);
+            case 7 -> beside(rand, capacity - 0.01f);
+            case 8 -> beside(rand, capacity - 0.001f);
+            default -> rand.random(capacity);
+        };
+    }
+
+    static float beside(Rand rand, float value){
+        int to = rand.random(2);
+        return to == 0 ? value : to == 1 ? Math.nextUp(value) : Math.nextDown(value);
+    }
+
+    static float efficiency(Rand rand){
+        return rand.chance(0.25) ? 0f : rand.chance(0.4) ? 1f : rand.random(0.01f, 2.5f);
+    }
+
+    static String buildings(){
+        Rand rand = new Rand(seed + 1);
+        Seq<Liquid> liquids = Vars.content.liquids();
+        Conduit conduit = new Conduit("rodustry-conduit");
+        LiquidRouter router = new LiquidRouter("rodustry-router");
+        Pump pump = new Pump("rodustry-pump");
+        SolidPump solid = new SolidPump("rodustry-solid");
+        Fracker fracker = new Fracker("rodustry-fracker");
+        ArmoredConduit armored = new ArmoredConduit("rodustry-armored");
+        LiquidJunction junction = new LiquidJunction("rodustry-junction");
+        List<String> cases = new ArrayList<>();
+
+        for(int n = 0; n < 80; n++){
+            Given given = new Given();
+            Conduit.ConduitBuild b = conduit.new ConduitBuild(){
+                @Override public boolean timer(int index, float ticks){
+                    given.log.add(row("timer", index == conduit.timerFlow, ticks));
+                    return given.timer;
+                }
+                @Override public float moveLiquidForward(boolean leaks, Liquid liquid){
+                    given.log.add(row("moveLiquidForward", leaks, (int)liquid.id));
+                    return 0f;
+                }
+                @Override public void noSleep(){ given.log.add(row("noSleep")); }
+                @Override public void sleep(){ given.log.add(row("sleep")); }
+            };
+            conduit.liquidCapacity = rand.random(5f, 60f);
+            conduit.leaks = rand.chance(0.5);
+            b.liquids = new LiquidModule();
+            b.smoothLiquid = rand.random(1f);
+            float smooth = b.smoothLiquid;
+            List<String> steps = new ArrayList<>();
+            for(int i = 0; i < 4; i++){
+                given.step(rand);
+                Liquid liquid = liquids.random(rand);
+                float amount = held(rand, conduit.liquidCapacity);
+                b.liquids.reset(liquid, amount);
+                b.updateTile();
+                steps.add(row(Time.delta, given.timer, (int)liquid.id, amount, b.smoothLiquid, given.take()));
+            }
+            cases.add(object("kind", "conduit", "capacity", conduit.liquidCapacity, "leaks", conduit.leaks, "smooth", smooth,
+                "steps", steps.toString()));
+        }
+
+        for(int n = 0; n < 6; n++){
+            Given given = new Given();
+            LiquidRouter.LiquidRouterBuild b = router.new LiquidRouterBuild(){
+                @Override public void dumpLiquid(Liquid liquid){ given.log.add(row("dumpLiquid", (int)liquid.id)); }
+            };
+            b.liquids = new LiquidModule();
+            Liquid liquid = liquids.random(rand);
+            b.liquids.add(liquid, 3f);
+            b.updateTile();
+            cases.add(object("kind", "router", "liquid", (int)liquid.id, "log", given.take()));
+        }
+
+        for(int n = 0; n < 160; n++){
+            Given given = new Given();
+            Liquid drop = rand.chance(0.12) ? null : liquids.random(rand);
+            pump.liquidCapacity = rand.random(5f, 200f);
+            pump.pumpAmount = rand.random(0.05f, 1.5f);
+            pump.consumeTime = rand.chance(0.4) ? rand.random(1, 3) : rand.random(1f, 20f);
+            pump.warmupSpeed = rand.random(0.005f, 0.3f);
+            Pump.PumpBuild b = pump.new PumpBuild(){
+                @Override public void dumpLiquid(Liquid liquid){ given.log.add(row("dumpLiquid", (int)liquid.id)); }
+                @Override public void consume(){ given.log.add(row("consume")); }
+                @Override public float delta(){ return given.delta; }
+                @Override public float edelta(){ return given.edelta; }
+            };
+            b.liquids = new LiquidModule();
+            b.liquidDrop = drop;
+            b.amount = rand.chance(0.1) ? 0f : rand.random(1, 9) * (rand.chance(0.5) ? 1f : rand.random(0.5f, 1.5f));
+            float amount = b.amount;
+            List<String> steps = new ArrayList<>();
+            for(int i = 0; i < 6; i++){
+                given.step(rand);
+                b.efficiency = efficiency(rand);
+                b.enabled = rand.chance(0.8);
+                float set = rand.chance(0.4) && drop != null ? held(rand, pump.liquidCapacity) : -1f;
+                if(set >= 0f) b.liquids.set(drop, set);
+                b.updateTile();
+                steps.add(row(Time.delta, given.delta, given.edelta, b.efficiency, b.enabled, set, b.warmup, b.totalProgress,
+                    b.consTimer, drop == null ? 0f : b.liquids.get(drop), b.warmup(), b.progress(), b.totalProgress(),
+                    b.shouldConsume(), (float)b.sense(mindustry.logic.LAccess.efficiency),
+                    (float)b.sense(mindustry.logic.LAccess.totalLiquids), given.take()));
+            }
+            b.pickedUp();
+            cases.add(object("kind", "pump", "drop", liquidId(drop), "capacity", pump.liquidCapacity, "pumpAmount", pump.pumpAmount,
+                "consumeTime", pump.consumeTime, "warmupSpeed", pump.warmupSpeed, "amount", amount, "steps", steps.toString(),
+                "picked", b.amount));
+        }
+
+        for(int n = 0; n < 240; n++){
+            boolean fracks = n % 2 == 1;
+            Given given = new Given();
+            SolidPump block = fracks ? fracker : solid;
+            // the environment's value of an attribute, which env() reads
+            Attribute attribute = rand.chance(0.3) ? null : Attribute.water;
+            float env = attribute == null ? 0f : rand.chance(0.3) ? 0f : rand.range(1.5f);
+            Vars.state.envAttrs.set(Attribute.water, env);
+            block.size = rand.random(1, 5);
+            block.attribute = attribute;
+            block.result = liquids.random(rand);
+            block.liquidCapacity = rand.random(5f, 100f);
+            block.pumpAmount = rand.random(0.05f, 1.5f);
+            block.updateEffectChance = rand.chance(0.3) ? 0f : rand.random(0.02f, 0.6f);
+            block.updateEffect = new Effect(){
+                @Override public void at(float x, float y){ given.log.add(row("effect", x, y)); }
+            };
+            fracker.itemUseTime = rand.chance(0.4) ? rand.random(1, 3) : rand.random(1f, 12f);
+            SolidPump.SolidPumpBuild b;
+            if(fracks){
+                b = fracker.new FrackerBuild(){
+                    @Override public void dumpLiquid(Liquid liquid){ given.log.add(row("dumpLiquid", (int)liquid.id)); }
+                    @Override public void consume(){ given.log.add(row("consume")); }
+                    @Override public float delta(){ return given.delta; }
+                    @Override public float edelta(){ return given.edelta; }
+                };
+            }else{
+                b = solid.new SolidPumpBuild(){
+                    @Override public void dumpLiquid(Liquid liquid){ given.log.add(row("dumpLiquid", (int)liquid.id)); }
+                    @Override public float delta(){ return given.delta; }
+                    @Override public float edelta(){ return given.edelta; }
+                };
+            }
+            b.liquids = new LiquidModule();
+            b.x = rand.range(2000f);
+            b.y = rand.range(2000f);
+            b.boost = rand.range(2f);
+            b.validTiles = rand.random(1.2f);
+            float boost = b.boost, valid = b.validTiles;
+            int randSeed = rand.random(1, 1000000);
+            Mathf.rand.setSeed(randSeed);
+            List<String> steps = new ArrayList<>();
+            for(int i = 0; i < 8; i++){
+                given.step(rand);
+                b.efficiency = efficiency(rand);
+                float set = rand.chance(0.3) ? held(rand, block.liquidCapacity) : -1f;
+                if(set >= 0f) b.liquids.set(block.result, set);
+                b.updateTile();
+                steps.add(row(Time.delta, given.delta, given.edelta, b.efficiency, set, b.warmup, b.pumpTime, b.lastPump,
+                    b.typeLiquid(), liquidId(b.liquidDrop), b.warmup(), b.totalProgress(), b.shouldConsume(),
+                    (float)b.sense(mindustry.logic.LAccess.efficiency), (float)b.sense(mindustry.logic.LAccess.totalLiquids),
+                    b instanceof Fracker.FrackerBuild f ? f.accumulator : 0f, given.take()));
+            }
+            b.pickedUp();
+            cases.add(object("kind", fracks ? "fracker" : "solidPump", "size", block.size, "hasAttribute", attribute != null, "env", env,
+                "result", (int)block.result.id, "capacity", block.liquidCapacity, "pumpAmount", block.pumpAmount,
+                "chance", block.updateEffectChance, "itemUseTime", fracker.itemUseTime, "x", b.x, "y", b.y, "boost", boost,
+                "validTiles", valid, "seed", randSeed, "steps", steps.toString(), "picked", row(b.boost, b.validTiles)));
+        }
+        Vars.state.envAttrs.clear();
+        Time.delta = 1f;
+
+        // who may pour into a building: the source's block, its place around the building, and its proximity
+        Block[] sources = {Blocks.conduit, Blocks.platedConduit, Blocks.reinforcedBridgeConduit, Blocks.liquidJunction,
+            Blocks.liquidRouter, Blocks.bridgeConduit, Blocks.mechanicalPump};
+        for(int n = 0; n < 600; n++){
+            Given given = new Given();
+            String kind = new String[]{"conduit", "armored", "router"}[n % 3];
+            Building b = switch(kind){
+                case "conduit" -> conduit.new ConduitBuild(){
+                    @Override public void noSleep(){ given.log.add(row("noSleep")); }
+                };
+                case "armored" -> armored.new ArmoredConduitBuild(){
+                    @Override public void noSleep(){ given.log.add(row("noSleep")); }
+                };
+                default -> router.new LiquidRouterBuild();
+            };
+            b.block = switch(kind){ case "conduit" -> conduit; case "armored" -> armored; default -> router; };
+            b.tile = rand.chance(0.06) ? null : new Tile(20, 20);
+            b.rotation = rand.random(3);
+            b.liquids = new LiquidModule();
+            Liquid has = liquids.random(rand), asks = rand.chance(0.6) ? has : liquids.random(rand);
+            float amount = held(rand, 20f);
+            b.liquids.reset(has, amount);
+            Building source = Building.create();
+            source.block = sources[rand.random(sources.length - 1)];
+            // beside it, or somewhere a bridge or a junction could send from
+            int dir = rand.random(3), length = rand.chance(0.8) ? 1 : rand.random(2, 4), across = rand.chance(0.85) ? 0 : 1;
+            source.tile = new Tile(20 + arc.math.geom.Geometry.d4x(dir) * length + across, 20 + arc.math.geom.Geometry.d4y(dir) * length);
+            boolean near = rand.chance(0.6), itself = rand.chance(0.05);
+            if(near) source.proximity.add(b);
+            boolean accepts = b.acceptLiquid(itself ? b : source, asks);
+            cases.add(object("kind", "accept", "block", kind, "placed", b.tile != null, "rotation", b.rotation, "has", (int)has.id,
+                "asks", (int)asks.id, "amount", amount, "source", source.block.name, "sourceX", (int)source.tile.x,
+                "sourceY", (int)source.tile.y, "near", near, "itself", itself, "accepts", accepts, "log", given.take()));
+        }
+
+        // where a junction sends what comes in
+        for(int n = 0; n < 60; n++){
+            Given given = new Given();
+            boolean exists = rand.chance(0.85), accepts = rand.chance(0.5), isJunction = rand.chance(0.4);
+            Building next = new Building(){
+                @Override public boolean acceptLiquid(Building source, Liquid liquid){ return accepts; }
+                @Override public Building getLiquidDestination(Building from, Liquid liquid){
+                    given.log.add(row("destination", from.block == junction, (int)liquid.id));
+                    return this;
+                }
+            };
+            next.block = isJunction ? Blocks.reinforcedLiquidJunction : Blocks.liquidRouter;
+            LiquidJunction.LiquidJunctionBuild b = junction.new LiquidJunctionBuild(){
+                @Override public Building nearby(int rotation){
+                    given.log.add(row("nearby", rotation));
+                    return exists ? next : null;
+                }
+            };
+            b.block = junction;
+            b.tile = new Tile(20, 20);
+            b.enabled = rand.chance(0.85);
+            Building source = Building.create();
+            int dir = rand.random(3);
+            source.tile = new Tile(20 + arc.math.geom.Geometry.d4x(dir), 20 + arc.math.geom.Geometry.d4y(dir) + (rand.chance(0.1) ? 5 : 0));
+            Liquid liquid = liquids.random(rand);
+            Building to = b.getLiquidDestination(source, liquid);
+            cases.add(object("kind", "junction", "exists", exists, "accepts", accepts, "isJunction", isJunction, "enabled", b.enabled,
+                "sourceX", (int)source.tile.x, "sourceY", (int)source.tile.y, "liquid", (int)liquid.id, "passes", to == next,
+                "log", given.take()));
+        }
+
+        // what a dragged conduit becomes where it crosses another
+        Block[] planned = {Blocks.conduit, Blocks.reinforcedConduit, Blocks.liquidJunction, Blocks.liquidRouter};
+        Block[] standing = {Blocks.conduit, Blocks.platedConduit, Blocks.liquidRouter, Blocks.air};
+        for(int n = 0; n < 160; n++){
+            Conduit asked = (Conduit)(rand.chance(0.7) ? Blocks.conduit : Blocks.reinforcedConduit);
+            Block on = standing[rand.chance(0.7) ? 0 : rand.random(standing.length - 1)];
+            Building there = Building.create();
+            there.rotation = rand.random(3);
+            Tile tile = rand.chance(0.05) ? null : new Tile(10, 10){
+                @Override public Block block(){ return on; }
+            };
+            mindustry.entities.units.BuildPlan plan = new mindustry.entities.units.BuildPlan(10, 10, rand.random(-1, 4),
+                planned[rand.chance(0.7) ? 0 : rand.random(planned.length - 1)]){
+                @Override public Tile tile(){ return tile; }
+                @Override public Building build(){ return there; }
+            };
+            Seq<mindustry.entities.units.BuildPlan> plans = new Seq<>();
+            List<String> around = new ArrayList<>();
+            for(int dir = 0; dir < 4; dir++){
+                if(rand.chance(0.2)) continue;
+                var point = arc.math.geom.Geometry.d4(dir);
+                Block block = planned[rand.random(planned.length - 1)];
+                plans.add(new mindustry.entities.units.BuildPlan(10 + point.x, 10 + point.y, 0, block));
+                around.add(row(10 + point.x, 10 + point.y, block.name));
+            }
+            Block becomes = asked.getReplacement(plan, plans);
+            cases.add(object("kind", "replacement", "asked", asked.name, "plan", plan.block.name, "rotation", plan.rotation,
+                "exists", tile != null, "on", on.name, "onRotation", there.rotation, "plans", around.toString(),
+                "becomes", becomes.name));
+        }
+
+        // what a building finds when what is around it changes
+        Seq<mindustry.world.blocks.environment.Floor> floors = Vars.content.blocks().select(f ->
+            f instanceof mindustry.world.blocks.environment.Floor && (f.asFloor().liquidDrop != null || f.asFloor().isLiquid)).as();
+        for(int n = 0; n < 60; n++){
+            boolean isSolid = n % 2 == 1;
+            Given given = new Given();
+            float sum = rand.chance(0.2) ? 0f : rand.range(9f);
+            Attribute attribute = rand.chance(0.3) ? null : Attribute.oil;
+            int size = rand.random(1, 5);
+            List<String> under = new ArrayList<>();
+            Seq<Tile> linked = new Seq<>();
+            for(int i = 0; i < size * size; i++){
+                var ground = rand.chance(0.4) ? Blocks.stone.asFloor() : floors.random(rand);
+                under.add(row(ground.name));
+                linked.add(new Tile(i, 0){
+                    @Override public mindustry.world.blocks.environment.Floor floor(){ return ground; }
+                });
+            }
+            Tile tile = new Tile(20, 30){
+                @Override public Seq<Tile> getLinkedTiles(Seq<Tile> out){ return linked; }
+            };
+            if(isSolid){
+                SolidPump block = new SolidPump("rodustry-proximity" + n){
+                    @Override public float sumAttribute(Attribute attr, int x, int y){
+                        given.log.add(row("sumAttribute", attr == attribute, x, y));
+                        return sum;
+                    }
+                };
+                block.size = size;
+                block.attribute = attribute;
+                block.baseEfficiency = rand.chance(0.5) ? 1f : rand.random(0.1f, 2f);
+                SolidPump.SolidPumpBuild b = block.new SolidPumpBuild(){
+                    @Override public void noSleep(){ given.log.add(row("noSleep")); }
+                };
+                b.tile = tile;
+                String made = row(b.warmup, b.pumpTime, b.boost, b.validTiles, b.lastPump, b.amount, liquidId(b.liquidDrop));
+                b.validTiles = 5f;
+                b.onProximityUpdate();
+                cases.add(object("kind", "solidProximity", "size", size, "hasAttribute", attribute != null, "sum", sum,
+                    "baseEfficiency", block.baseEfficiency, "under", under.toString(), "made", made,
+                    "found", row(b.boost, b.validTiles, b.amount, liquidId(b.liquidDrop)), "log", given.take()));
+            }else{
+                pump.size = size;
+                Pump.PumpBuild b = pump.new PumpBuild(){
+                    @Override public void noSleep(){ given.log.add(row("noSleep")); }
+                };
+                b.tile = tile;
+                String made = row(b.warmup, b.totalProgress, b.consTimer, b.amount, liquidId(b.liquidDrop));
+                b.amount = 7f;
+                b.liquidDrop = Liquids.arkycite;
+                b.onProximityUpdate();
+                cases.add(object("kind", "pumpProximity", "size", size, "under", under.toString(), "made", made,
+                    "found", row(b.amount, liquidId(b.liquidDrop)), "log", given.take()));
+            }
+        }
+
+        Building[] beside = {null, Building.create(), Building.create(), Building.create()};
+        String[] besides = {"none", "ours", "theirs", "dry"};
+        for(int i = 1; i < 4; i++){
+            beside[i].team = i == 2 ? Team.crux : Team.sharded;
+            beside[i].block = i == 3 ? Blocks.router : Blocks.liquidRouter;
+        }
+        for(int n = 0; n < 60; n++){
+            Given given = new Given();
+            int[] blend = {rand.random(4), rand.chance(0.5) ? 1 : -1, rand.chance(0.5) ? 1 : -1, rand.random(15), rand.random(15)};
+            int front = rand.random(3), back = rand.random(3);
+            Tile tile = new Tile(20, 20);
+            Conduit block = new Conduit("rodustry-blend" + n){
+                @Override public int[] buildBlending(Tile on, int rotation, mindustry.entities.units.BuildPlan[] directional, boolean world){
+                    given.log.add(row("buildBlending", on == tile, rotation, directional == null, world));
+                    return blend;
+                }
+            };
+            Conduit.ConduitBuild b = block.new ConduitBuild(){
+                @Override public void noSleep(){ given.log.add(row("noSleep")); }
+                @Override public void recache(){ given.log.add(row("recache")); }
+                @Override public Building front(){ return beside[front]; }
+                @Override public Building back(){ return beside[back]; }
+            };
+            b.tile = tile;
+            b.team = Team.sharded;
+            b.rotation = rand.random(3);
+            String made = row(b.smoothLiquid, b.blendbits, b.xscl, b.yscl, b.blending, b.capped, b.backCapped);
+            b.onProximityUpdate();
+            cases.add(object("kind", "conduitProximity", "blend", blend, "front", besides[front], "back", besides[back],
+                "rotation", b.rotation, "made", made,
+                "found", row(b.blendbits, b.xscl, b.yscl, b.blending, b.capped, b.backCapped), "log", given.take()));
         }
         return rows(cases);
     }

@@ -8,6 +8,7 @@
 -- Sounds.none, the default, which plays nothing.
 local Effect = require("../Effect")
 local Time = require("../../arc/util/Time")
+local Num = require("../../java/Num")
 
 local SoundEffect = setmetatable({}, Effect)
 SoundEffect.__index = SoundEffect
@@ -18,8 +19,8 @@ export type SoundEffect = any
 function SoundEffect.new(sound: any?, effect: any?): SoundEffect
 	local self: any = setmetatable(Effect.new() :: any, SoundEffect)
 	self.sound = sound
-	self.minPitch = 0.8
-	self.maxPitch = 1.2
+	self.minPitch = Num.f32(0.8)
+	self.maxPitch = Num.f32(1.2)
 	self.minVolume = 1
 	self.maxVolume = 1
 	self.effect = effect
