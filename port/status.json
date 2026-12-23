@@ -247,7 +247,7 @@
     {"upstream": "Mindustry", "path": "core/src/mindustry/game/CampaignStats.java", "status": "tested", "luau": "src/core/game/CampaignStats.luau", "tests": ["tests/core/game/Rules.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/game/Difficulty.java", "status": "tested", "luau": "src/core/game/Difficulty.luau", "tests": ["tests/core/game/Rules.spec.luau", "tests/core/game/Texts.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/game/EventType.java", "status": "tested", "luau": "src/core/game/EventType.luau", "tests": ["tests/core/game/EventType.spec.luau"]},
-    {"upstream": "Mindustry", "path": "core/src/mindustry/game/FogControl.java", "status": "todo"},
+    {"upstream": "Mindustry", "path": "core/src/mindustry/game/FogControl.java", "status": "partial", "luau": "src/core/game/FogControl.luau", "tests": ["tests/core/game/FogControl.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/game/GameStats.java", "status": "tested", "luau": "src/core/game/GameStats.luau", "tests": ["tests/core/game/Rules.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/game/Gamemode.java", "status": "tested", "luau": "src/core/game/Gamemode.luau", "tests": ["tests/core/game/Rules.spec.luau", "tests/core/game/Texts.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/game/MapMarkers.java", "status": "partial", "luau": "src/core/game/MapMarkers.luau", "tests": ["tests/core/game/Markers.spec.luau"]},
