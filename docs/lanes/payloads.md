@@ -57,8 +57,8 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
   `tests/blockmenus.luau` does the same to the port's, for `ItemSelection.spec`. Also `BuildingComp.deselect`, the icons
   and key bindings of `UnitCommand` and `UnitStance`, and `TextureAtlas`, whose two halves met.
 
-  Checked: the full run gave 3420 passed and 0 failed, content parity has no mismatch, and 130 of 132 parity scenarios
-  agree.
+  Checked with `train/1223-1030`: the full run gave 3477 passed and 2 failed, the two launches, whose lightning is
+  since seeded. All 137 parity scenarios agree, and content parity has no mismatch.
 
 ## Next
 
@@ -66,7 +66,6 @@ What is left in the files that are `partial`, each named in its header, as its l
 
 ## Needs
 
-- `bullets`: a bullet that is a unit, for the two parity scenarios still pending, `ai-follow` and `turret-scathe`.
 - `ui`: `Bar`, for every `setBars`; fonts, for `Block.drawPlaceText`.
 - `entities`: `BuildingComp`'s `getCursor` and `display`, which are stand-ins.
 - `liquids`: `Control`, for the line a payload mass driver draws where it's placed.
@@ -83,6 +82,8 @@ Other lanes' blocks that wait for `ItemSelection` (sorters, unloaders, the sandb
   the replay's first tick, would draw its new timers from them.
 - The worlds of orders command flying units only: a ground unit's asks `ControlPathfinder`, whose thread runs by the wall
   clock in Java.
+- Each recorded world starts with `Lightning.lastSeed` at 0: it counts up all game, so other specs' lightning moved a
+  replay's.
 - Each recorded world starts with Java's pools empty. A bullet left in one from an earlier world would shift the ids.
 - An assembler writes its payloads in the order of a hash map keyed by identity, which no two Java runs share. Both
   sides sort those entries before they're compared.
