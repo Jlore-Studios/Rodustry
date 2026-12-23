@@ -539,7 +539,9 @@ tests["PowerTurret fires while it has power"] = function()
 		end
 		local other = ready(cold, 1109)
 		asked(other)
-		row(S, other.power ~= nil, other:useAmmo() == ammo)
+		row(S, other.power ~= nil, other:useAmmo() == ammo, b:useAmmo() == ammo)
+		b.power = nil
+		asked(b)
 	end)
 end
 
@@ -557,7 +559,8 @@ tests["LiquidTurret spends its liquid, and puts out the nearest fire first"] = f
 		local b = ready(block, 1110)
 		foe(UnitTypes.dagger, true, false)
 		put(Blocks.copperWall, Team.crux, 176, 160)
-		local fed = { Liquids.water, Liquids.slag, Liquids.oil, Liquids.water }
+		put(Blocks.copperWall, Team.sharded, 168, 184)
+		local fed = { Liquids.water, Liquids.water, Liquids.slag, Liquids.water }
 		local burning: { any } = {}
 		for _, at in { { 16, 18 }, { 24, 23 }, { 22, 20 }, { 20, 20 }, { 21, 23 } } do
 			local fire = replay.unitOf(UnitTypes.dagger, nil)
@@ -578,7 +581,7 @@ tests["LiquidTurret spends its liquid, and puts out the nearest fire first"] = f
 			if i >= 40 and i % 15 == 0 and (i - 40) // 15 < #burning then
 				Fires.register(burning[(i - 40) // 15 + 1])
 			end
-			if i == 150 then
+			if i == 118 then
 				burning[5].time = 200
 			elseif i == 180 then
 				for _, fire in burning do
@@ -592,6 +595,15 @@ tests["LiquidTurret spends its liquid, and puts out the nearest fire first"] = f
 			if i % 4 == 0 and b:acceptLiquid(nil, liquid) then
 				b:handleLiquid(nil, liquid, 4)
 			end
+			-- A shot's worth more or less, now and then.
+			if i % 11 == 5 then
+				b.liquids:set(b.liquids:current(), inp:random(4))
+			end
+			if i == 200 then
+				b.liquids:clear()
+				b.liquids:add(Liquids.oil, 1)
+			end
+			block.extinguish = i < 122 or i > 126
 			given.cheats = i % 90 > 80
 			b:updateTile()
 			state(b)
@@ -602,7 +614,8 @@ tests["LiquidTurret spends its liquid, and puts out the nearest fire first"] = f
 				b:getAmmoFraction(),
 				b:senseObject(LAccess.currentAmmoType) == Liquids.slag,
 				b:getAmmoContent() == nil,
-				b:acceptItem(nil, Items.copper)
+				b:acceptItem(nil, Items.copper),
+				b:hasAmmo()
 			)
 		end
 	end)

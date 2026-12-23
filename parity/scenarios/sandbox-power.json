@@ -1,6 +1,5 @@
 {
   "about": "A battery charged by a power source and drained by a power void, linked and cut by configs.",
-  "pending": "the world's tiles and buildings (world), sources and voids (distribution), power (power)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/types/CommandAI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: whole, but for calls to Call, ControlPathfinder and Units, not yet ported; overloads are optional arguments; command's and commandQueue's fields take Field.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: whole, but for calls to Call and ControlPathfinder, not yet ported; overloads are optional arguments; command's and commandQueue's fields take Field.
 
 -- A unit that takes orders, a player's or RtsAI's: where to go, what to attack, the command that says how it behaves
 -- (UnitCommand, which can bring a controller of its own) and its stances.
@@ -36,7 +36,7 @@ local World = require("../../core/World")
 
 local Call = Pending.module("Call")
 local ControlPathfinder = Pending.module("ControlPathfinder")
-local Units = Pending.module("Units")
+local Units = require("../../entities/Units")
 
 local f32 = Num.f32
 local is = EntityProcess.is

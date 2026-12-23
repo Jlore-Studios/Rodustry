@@ -1,16 +1,15 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/types/MissileAI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: whole, but for calls to Units, not yet ported.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: translated to Luau.
 
 -- A missile unit: it flies forward forever, turns to where its shooter aims, and dies on the first enemy building.
 local AIController = require("../../entities/units/AIController")
 local EntityProcess = require("../../entities/EntityProcess")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
-local Pending = require("../Pending")
 local Vars = require("../../Vars")
 
-local Units = Pending.module("Units")
+local Units = require("../../entities/Units")
 
 local f32 = Num.f32
 local vec = AIController.vec

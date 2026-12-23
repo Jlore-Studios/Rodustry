@@ -1,6 +1,5 @@
 {
   "about": "A mender and a mend projector, with and without what they can use, that heal damaged walls in their reach.",
-  "pending": "the world's tiles and buildings (world), blocks (defense), power (power)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

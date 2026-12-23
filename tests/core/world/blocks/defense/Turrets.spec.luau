@@ -13,6 +13,7 @@
 -- skip.
 
 local assert = require("../../../../assert")
+local drawn = require("../../../../drawn")
 local Blocks = require("../../../../../src/core/content/Blocks")
 local Building: any = require("../../../../../src/core/entities/Building")
 local Bullets = require("../../../../../src/core/content/Bullets")
@@ -148,9 +149,11 @@ return {
 		assert.equal(turret.trackingRange, 80, "raised to the range after Block's init")
 		turret:setStats()
 		assert.equal(turret.stats.useCategories, true, "setStats runs")
-		assert.errors(function()
-			turret:icons()
-		end, "not yet ported (Core.atlas)", "no regions loaded, so finalIcons reaches for the atlas")
+		drawn.withAtlas({ turret.name, "block-3" }, function()
+			assert.equal(drawn.regionNames(turret:icons()), { "error" }, "no regions loaded")
+			turret:load()
+			assert.equal(drawn.regionNames(turret:icons()), { "block-3", turret.name }, "its base, then its preview")
+		end)
 		-- Placed facing up, the turret's own building starts turned up. Any other is left as it is.
 		local placed: any = setmetatable({ rotation = 1, rotationField = 0 }, Turret.TurretBuild)
 		turret:placeEnded({ build = placed }, nil, 1, nil)
@@ -596,13 +599,12 @@ return {
 		sprayer:setStats()
 		assert.equal(bullet.statLiquidConsumed, f32(1 / 60), "the bullet carries the turret's liquid use")
 
-		-- A tractor beam's status line formats its text through the bundle, but only beside
-		-- a real status with a chance: no chance leaves the line out entirely.
+		-- A tractor beam's status line is there only beside a real status with a chance: no
+		-- chance leaves the line out entirely.
 		local beamer = statBlock(TractorBeamTurret.new("statshape-beamer"))
 		beamer.status = StatusEffects.burning
-		assert.errors(function()
-			beamer:setStats()
-		end, "not yet ported (Core.bundle)", "a status line reads the bundle")
+		beamer:setStats()
+		assert.equal(statshape.texts(beamer.stats, "abilities"), nil)
 		local harmless = statBlock(TractorBeamTurret.new("statshape-harmless"))
 		harmless.status = StatusEffects.burning
 		harmless.statusChance = 0

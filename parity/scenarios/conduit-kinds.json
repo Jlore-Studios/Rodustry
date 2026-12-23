@@ -1,6 +1,5 @@
 {
   "about": "Water, oil and hydrogen down conduits of every kind: a corner, a side branch, a dead end, a changed source, one that reaches an armored conduit from its side.",
-  "pending": "the world's tiles and buildings (world), liquids through blocks (liquids)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "actions": [

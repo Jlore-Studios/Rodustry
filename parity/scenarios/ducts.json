@@ -1,6 +1,5 @@
 {
   "about": "Plain and armored ducts around a corner, with sources at their sides, blocked and opened again.",
-  "pending": "the world's tiles and buildings (world), items through blocks (distribution)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

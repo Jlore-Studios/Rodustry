@@ -1,6 +1,5 @@
 {
   "about": "An item source, set, changed and cleared, that hands items to a void, a container and a belt.",
-  "pending": "the world's tiles and buildings (world), sources and voids (distribution)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [
