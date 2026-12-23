@@ -124,7 +124,25 @@ if out ~= nil then
 end
 
 -- The images made as the game runs hold their pixels, but no other image that is drawn into them.
-world.services.AssetService = pixels.service()
+local service = pixels.service()
+world.services.AssetService = service
+-- What an object shows: an image's uri, which for one made as the game runs is the one its content was given. Content that
+-- can't be edited stays as its image was.
+local contents: { [string]: any } = {}
+local makeContent = service.CreateDataModelContentAsync
+function service.CreateDataModelContentAsync(self: any, content: any): (any, any)
+	local result, made = makeContent(self, content)
+	for image, of in world.contents do
+		if of == content and made ~= nil then
+			local data = if image.painted == nil then buffer.create(buffer.len(image.data)) else nil
+			if data ~= nil then
+				buffer.copy(data, 0, image.data)
+			end
+			contents[made.Uri] = { Size = image.Size, painted = image.painted, data = data }
+		end
+	end
+	return result, made
+end
 local folder = clients.scenery(player, function() end)
 player.camera.ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT)
 world.workspace.CurrentCamera = player.camera
@@ -382,8 +400,6 @@ end
 local function color(of: any): { number }
 	return { math.round(of.R * 255), math.round(of.G * 255), math.round(of.B * 255) }
 end
--- What an object shows: an image's uri, which for one made as the game runs is the one its content was given.
-local contents: { [string]: any } = {}
 for image, content in world.contents do
 	contents[content.Uri] = image
 end

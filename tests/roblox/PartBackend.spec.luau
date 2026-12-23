@@ -5,6 +5,7 @@
 
 local assert = require("../assert")
 local host = require("./host")
+local pixels = require("./pixels")
 local roblox: any = require("@lune/roblox")
 local Assets = require("../../roblox/client/render/Assets")
 local Space = require("../../roblox/shared/Space")
@@ -509,5 +510,116 @@ return {
 		assert.equal(parts[4].source.data, { p = roblox.Vector2.new(116, 248), s = roblox.Vector2.new(16, 16) })
 		assert.equal(parts[6].source.data, { p = roblox.Vector2.new(0, 0), s = roblox.Vector2.new(32, 32) })
 		assert.equal({ pages["rbxassetid://20"].destroyed, pages["rbxassetid://21"].destroyed }, { true, false })
+	end,
+
+	["chunks share a few canvases: each shows what stays as soon as that is made"] = function()
+		local world = host.new()
+		local service = pixels.service()
+		world.services.AssetService = service
+		-- What waits for a frame, or for what stays.
+		local waiting: { thread } = {}
+		local function wait()
+			table.insert(waiting, coroutine.running())
+			coroutine.yield()
+		end
+		local function frames(count: number)
+			for _ = 1, count do
+				local now = waiting
+				waiting = {}
+				for _, thread in now do
+					assert.truthy(coroutine.resume(thread))
+				end
+			end
+		end
+		world.task.wait, service.slow = wait, wait
+		local list: any = { count = 0 }
+		local FloorBaker = world.load("roblox/client/render/FloorBaker")
+		local parent = roblox.Instance.new("Folder")
+		local ground = FloorBaker.new(Assets.new(), parent)
+		local walls = FloorBaker.new(Assets.new(), parent, nil, ground.canvases)
+		local function shown(floor: any): { string }
+			local out = {}
+			for _, decal in floor.part:GetChildren() do
+				table.insert(out, string.match(decal.TextureContent.Uri, "^%a+") :: string)
+			end
+			table.sort(out)
+			return out
+		end
+
+		-- Its canvas at once, what stays over that, and then only what stays.
+		local first = { x = 0, y = 0 }
+		assert.equal(ground:bake(first, { list }), true)
+		local floor = ground.floors[first]
+		local canvas = floor.image
+		assert.equal(shown(floor), { "object" })
+		frames(1)
+		assert.equal(shown(floor), { "object", "opaque" })
+		frames(9)
+		assert.equal({ shown(floor), ground.canvases.free }, { { "object", "opaque" }, {} })
+		frames(1)
+		assert.equal(shown(floor), { "opaque" })
+		assert.equal(ground.canvases.free, { canvas })
+
+		-- A map of them, floor and walls, takes no more than six canvases: the next ones wait for one.
+		local baked = 0
+		local chunks = {}
+		for i = 1, 20 do
+			chunks[i] = { x = i, y = 0 }
+		end
+		local baking = coroutine.create(function()
+			for _, chunk in chunks do
+				assert.equal(ground:bake(chunk, { list }, wait), true)
+				assert.equal(walls:bake(chunk, { list }, wait), true)
+				baked += 1
+			end
+		end)
+		assert.truthy(coroutine.resume(baking))
+		assert.equal({ baked, service.count() }, { 3, 6 })
+		local most = 0
+		for _ = 1, 200 do
+			frames(1)
+			most = math.max(most, service.count())
+		end
+		assert.equal({ baked, most, #ground.canvases.free }, { 20, 6, 6 })
+		for _, chunk in chunks do
+			assert.equal({ shown(ground.floors[chunk]), shown(walls.floors[chunk]) }, { { "opaque" }, { "opaque" } })
+		end
+
+		-- Baked again while the last is still on its way: that one doesn't come.
+		assert.equal(ground:bake(first, { list }), true)
+		assert.equal(ground:bake(first, { list }), true)
+		assert.equal(#floor.part:GetChildren(), 1)
+		local content = floor.decal.TextureContent
+		frames(1)
+		assert.equal(service.opaques, 43)
+		assert.equal({ content == world.contents[floor.image], shown(floor) }, { true, { "object", "opaque" } })
+		frames(20)
+		assert.equal({ shown(floor), service.count(), #ground.canvases.free }, { { "opaque" }, 6, 6 })
+
+		-- One that goes meanwhile takes its canvas along, and so do the others that no chunk shows, when asked.
+		assert.equal(ground:bake(first, { list }), true)
+		ground:drop(first)
+		assert.equal(service.count(), 6)
+		frames(20)
+		assert.equal(service.count(), 5)
+		walls:rest()
+		assert.equal({ service.count(), ground.canvases.count, #ground.canvases.free }, { 0, 0, 0 })
+
+		-- Where nothing that stays can be made, each chunk keeps its canvas, as many as there is memory for.
+		service.stays = false
+		for i = 1, 8 do
+			assert.equal(ground:bake(chunks[i], { list }), true)
+			frames(20)
+			assert.equal(shown(ground.floors[chunks[i]])[1], "object")
+		end
+		assert.equal(service.count(), 8)
+		assert.equal(ground:bake(chunks[1], { list }), true)
+		frames(20)
+		assert.equal({ service.count(), #ground.canvases.free }, { 9, 1 })
+		for i = 1, 8 do
+			ground:drop(chunks[i])
+		end
+		ground:rest()
+		assert.equal(service.count(), 0)
 	end,
 }

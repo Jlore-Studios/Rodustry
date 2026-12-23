@@ -237,6 +237,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 			Version[name] = value
 		end
 		Threads.setRest(nil)
+		Threads.setBeside(nil)
 		NetClient.randomBytes, Links.links, UI.printed = bytes, links, nil
 		Control.DesktopInput, Control.MobileInput = desktop, mobile
 		-- what a sprite's pixel is in the world, which the atlas tells the game as it loads

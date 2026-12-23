@@ -17,11 +17,13 @@ local SpriteFrame = require("../../roblox/client/render/SpriteFrame")
 local FLOOR, DEEP, WALLS = { id = 0 }, { id = 1 }, { id = 2 }
 
 -- The tiles are drawn where Core.atlas has "wide", of which there is an image, and "half", which can't be read.
-local function setup(): any
+local function setup(pause: (() -> ())?): any
 	drawn.setup()
 	local world = host.new()
 	local service = pixels.service()
 	world.services.AssetService = service
+	-- Each chunk shows its image, but where a case says otherwise.
+	service.stays = false
 	local assets = world.load("roblox/client/render/Assets").new()
 	local texture = Core.atlas:find("wide").texture.name
 	assets:add({ [texture] = { image = "rbxassetid://7", width = 64, height = 64 } })
@@ -32,7 +34,7 @@ local function setup(): any
 		return set.walls
 	end, function(): (number, number)
 		return set.size[1], set.size[2]
-	end)
+	end, pause)
 	return set
 end
 
@@ -85,7 +87,8 @@ local tests = {
 		assert.equal(images[1].Size, roblox.Vector2.new(480, 480))
 		-- Both layers of floor are on the first, at two pixels to a unit from its top left (-4, 236).
 		local on = {}
-		for _, draw in images[1].drawn do
+		assert.equal(images[1].content, set.world.contents[images[1].image])
+		for _, draw in images[1].image.drawn do
 			if draw[1] == "image" then
 				table.insert(on, `{draw[2].X} {draw[2].Y}`)
 			end
@@ -127,9 +130,9 @@ local tests = {
 		set.walls = WALLS
 		local charts, live = set.charts, set.service.images
 		local function see(chunk: any): any
-			local _, image = charts:see(chunk[1], zoom(1), BOX)
+			local _, shown = charts:see(chunk[1], zoom(1), BOX)
 			charts:finish()
-			return image
+			return if shown ~= nil then shown.image else nil
 		end
 		local chunk = newChunk(0, 0, { FLOOR })
 		see(chunk)
@@ -182,6 +185,95 @@ local tests = {
 		assert.equal(see(28, 5), 16)
 	end,
 
+	["an image gives way to content that can't be edited, which lies over it at first"] = function()
+		local waiting: { thread } = {}
+		local function wait()
+			table.insert(waiting, coroutine.running())
+			coroutine.yield()
+		end
+		local function frames(count: number)
+			for _ = 1, count do
+				local now = waiting
+				waiting = {}
+				for _, thread in now do
+					assert.truthy(coroutine.resume(thread))
+				end
+			end
+		end
+		local set = setup(wait)
+		local charts, service = set.charts, set.service
+		set.walls, set.size = WALLS, { 300, 60 }
+		set.world.task.wait, service.slow, service.stays = wait, wait, true
+		local function images(): number
+			local count = 0
+			for image in service.images do
+				count += if image.Size.X >= 120 then 1 else 0
+			end
+			return count
+		end
+		local function see(chunk: any, by: number?): (any, any)
+			local _, shown, _, _, _, _, under = charts:see(chunk[1], zoom(by or 1), BOX)
+			charts:finish()
+			return shown, under
+		end
+		local chunk = newChunk(0, 0, { FLOOR })
+		see(chunk)
+		local first, under = see(chunk)
+		assert.equal({ first.content.Uri, under, images() }, { "object:1", nil, 1 } :: { any })
+		frames(1)
+		local second
+		second, under = see(chunk)
+		assert.equal({ second.content.Uri, second.Size }, { "opaque:1", roblox.Vector2.new(240, 240) } :: { any })
+		assert.equal(under, first)
+		frames(9)
+		_, under = see(chunk)
+		assert.equal({ under == first, images() }, { true, 1 } :: { any })
+		frames(1)
+		local last
+		last, under = see(chunk)
+		assert.equal({ last == second, under == nil, images() }, { true, true, 0 })
+
+		-- One baked again while its content is on the way never shows that.
+		chunk = newChunk(0, 0, { FLOOR })
+		see(chunk)
+		chunk = newChunk(0, 0, { FLOOR })
+		see(chunk)
+		assert.equal(images(), 2)
+		frames(1)
+		assert.equal({ (see(chunk)).content.Uri, service.opaques }, { "opaque:3", 3 } :: { any })
+		assert.equal(images(), 1)
+		-- One that goes meanwhile takes its image along.
+		charts.floors:forget()
+		charts:finish()
+		assert.equal(images(), 1)
+		frames(10)
+		charts:finish()
+		assert.equal(images(), 0)
+
+		-- At their sharpest, five images are what there is room for: the next ones wait.
+		local chunks = {}
+		for i = 0, 9 do
+			chunks[i + 1] = newChunk(i, 0, { FLOOR })
+		end
+		local most = 0
+		for _ = 1, 60 do
+			for _, one in chunks do
+				charts:see(one[1], zoom(4), { 0, 0, 9600, 960 })
+			end
+			charts:finish()
+			most = math.max(most, images())
+			frames(1)
+		end
+		assert.equal(most, 5)
+		for _, one in chunks do
+			local _, shown = charts:see(one[1], zoom(4), { 0, 0, 9600, 960 })
+			assert.equal(shown.image, nil)
+			assert.equal(string.match(shown.content.Uri, "^%a+"), "opaque")
+		end
+		charts:finish()
+		assert.equal(images(), 0)
+	end,
+
 	["what can't be an image is left to its sprites"] = function()
 		local set = setup()
 		set.walls = WALLS
@@ -225,7 +317,7 @@ local tests = {
 			charts = {
 				see = function(_self: any, step: any, transform: { number }, box: { number }): ...any
 					table.insert(calls, { step.layer, transform[1], table.concat(box, " ") })
-					return table.unpack(answers[step.layer], 1, 6)
+					return table.unpack(answers[step.layer], 1, 7)
 				end,
 			} :: any,
 		})
@@ -259,6 +351,23 @@ local tests = {
 		assert.equal(shown[1].cut, { 0.5, 0, 0, 0 })
 		assert.equal(calls[1][3], "50 0 150 100")
 		assert.equal(#frame({ name = "scissor", x = 80, y = 0, width = 100, height = 100 }), 0)
+
+		-- While one gives way to another, that lies under it.
+		local next_ = { Size = 3 }
+		answers[FLOOR] = { true, next_, 50, 50, 40, 40, ground }
+		shown = frame()
+		assert.equal(#shown, 3)
+		assert.equal({ shown[1].level == shown[2].level, shown[2].level < shown[3].level }, { true, true })
+		-- After a while nothing is left of the one that is gone.
+		answers[FLOOR] = { true, next_, 50, 50, 40, 40 }
+		local before = #sprites.order
+		for _ = 1, sprites.keep + 1 do
+			frame()
+		end
+		assert.equal({ #sprites.order, sprites.pages[ground] }, { before - 1, nil } :: { any })
+		assert.equal(#frame(), 2)
+		answers[FLOOR] = { true, ground, 50, 50, 40, 40 }
+		assert.equal(#frame(), 2)
 
 		-- One without an image: its sprites, as any list that is kept.
 		answers[FLOOR] = { false, nil, 0, 0, 0, 0 }

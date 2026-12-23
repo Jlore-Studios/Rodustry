@@ -527,8 +527,82 @@ local tests = {
 		assert.equal({ steps, coroutine.status(frame) }, { 6, "dead" })
 
 		Threads.setRest(nil)
+		Threads.setBeside(nil)
 		Threads.rest()
 		assert.equal(breaks, 3)
+	end,
+
+	["what Java gives another thread runs beside the frames, a bit in each"] = function()
+		local player = setup()
+		local world = player.world
+		local app = started(player)
+		local Breaks = world.load("roblox/client/Breaks")
+		-- Roblox's next frame goes on with what waits.
+		local waiting: { thread } = {}
+		world.task.wait = function()
+			table.insert(waiting, coroutine.running())
+			coroutine.yield()
+		end
+		world.task.spawn = function(what: () -> ())
+			assert.truthy(coroutine.resume(coroutine.create(what)))
+		end
+		local function frame()
+			app:step(1 / 60, true)
+			local now = waiting
+			waiting = {}
+			for _, thread in now do
+				assert.truthy(coroutine.resume(thread))
+			end
+		end
+		local log: { string } = {}
+		local function work(name: string, pieces: number): () -> ()
+			return function()
+				for i = 1, pieces do
+					table.insert(log, name .. i)
+					Threads.rest()
+				end
+			end
+		end
+
+		-- Each piece is a frame's share. The game's own frames have no breaks here, however slow the machine is.
+		Breaks.SHARE, Breaks.LONGEST = -1, math.huge
+		app:post(function()
+			Threads.beside(work("a", 3))
+			Threads.beside(function()
+				error("no planet")
+			end)
+			Threads.beside(work("b", 1))
+			table.insert(log, "asked")
+		end)
+		app:step(1 / 60, true)
+		assert.equal(log, { "asked" }, "not in the frame that asks for it")
+		frame()
+		assert.equal(log, { "asked", "a1" })
+		frame()
+		assert.equal(log, { "asked", "a1", "a2" })
+		-- The game's own rest isn't one of these.
+		app:post(work("game", 2))
+		frame()
+		assert.equal(log, { "asked", "a1", "a2", "game1", "game2", "a3" })
+		for _ = 1, 4 do
+			frame()
+		end
+		assert.equal(log, { "asked", "a1", "a2", "game1", "game2", "a3", "b1" }, "one after another")
+		assert.equal(#world.warnings, 1)
+		assert.truthy(string.find(world.warnings[1], "no planet", 1, true) ~= nil)
+		assert.equal(#waiting, 0)
+
+		-- With time for more than a piece in a frame, all goes in one. And the next work begins anew.
+		Breaks.SHARE = 10
+		Threads.beside(work("c", 5))
+		frame()
+		assert.equal(log[#log], "c5")
+
+		-- Without a host it is done at once.
+		Threads.setRest(nil)
+		Threads.setBeside(nil)
+		Threads.beside(work("d", 2))
+		assert.equal(log[#log], "d2")
 	end,
 
 	["the screen's insets and cursors are Roblox's"] = function()

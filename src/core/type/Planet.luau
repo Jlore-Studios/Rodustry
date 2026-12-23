@@ -19,7 +19,7 @@
 --     PlanetGenerator's empty default (no planet generator overrides it), and updateBaseCoverage computes each sector's threat.
 --   - drawArc, drawArcLine and the rest draw as upstream's do, on batches whose flushes are steps of the draw list
 --     (arc/graphics/Mesh). getSector(ray, radius?) and getSector(tile) are one method.
---   - reloadMeshAsync's task runs on Core.executor, as UnitGroup's does (its header).
+--   - reloadMeshAsync's task is Threads.beside's: a planet takes seconds, and a campaign's every save makes one.
 local Angles = require("../arc/math/Angles")
 local Attributes = require("../world/blocks/Attributes")
 local Blending = require("../arc/graphics/Blending")
@@ -45,6 +45,7 @@ local Ray = require("../arc/math/geom/Ray")
 local Seq = require("../arc/struct/Seq")
 local Shaders = require("../graphics/Shaders")
 local ShaderSphereMesh = require("../graphics/g3d/ShaderSphereMesh")
+local Threads = require("../arc/util/Threads")
 local Time = require("../arc/util/Time")
 local Tmp = require("../arc/util/Tmp")
 local UnlockableContent = require("../ctype/UnlockableContent")
@@ -585,7 +586,7 @@ function Planet.reloadMeshAsync(self: Planet)
 		return
 	end
 
-	Core.executor:submit(function()
+	Threads.beside(function()
 		local newMesh = self.meshLoader()
 
 		Core.app:post(function()
@@ -594,7 +595,6 @@ function Planet.reloadMeshAsync(self: Planet)
 			end
 			self.mesh = newMesh
 		end)
-		return nil
 	end)
 end
 

@@ -20,6 +20,7 @@ local Log = require("./Log")
 local Threads = {}
 
 local resting: (() -> ())? = nil
+local besides: ((() -> ()) -> ())? = nil
 
 local ThreadLocal = {}
 ThreadLocal.__index = ThreadLocal
@@ -100,6 +101,22 @@ end
 -- What rest() does: a host's to say, or nil. Not upstream's.
 function Threads.setRest(run: (() -> ())?)
 	resting = run
+end
+
+-- Not upstream's: a task that Java gives another thread, and whose result the game takes whenever it comes. A host can run
+-- it beside its frames, a bit in each, where it rests. Without such a host it is Core.executor's, which runs it here.
+function Threads.beside(run: () -> ())
+	if besides ~= nil then
+		besides(run)
+		return
+	end
+	Core = Core or (require :: any)("../Core")
+	Core.executor:submit(run)
+end
+
+-- What beside(run) does: a host's to say, or nil. Not upstream's.
+function Threads.setBeside(run: ((() -> ()) -> ())?)
+	besides = run
 end
 
 -- Throws an exception in the main game thread.

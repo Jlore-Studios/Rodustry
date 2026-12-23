@@ -122,7 +122,7 @@ export type Charts = {
 		step: any,
 		transform: { number },
 		box: { number }
-	) -> (boolean, any?, number, number, number, number),
+	) -> (boolean, any?, number, number, number, number, any?),
 }
 
 -- Floors.luau's side of this.
@@ -169,7 +169,15 @@ type Kept = {
 type Mode = "screen" | "draw" | "skip" | "light" | "background" | "mask"
 
 -- The sprites of one look: the first `used` show this frame, and `last` did in the frame before.
-type Pool = { look: Backend.Look, slots: { Slot }, used: number, last: number, idle: number }
+type Pool = {
+	look: Backend.Look,
+	slots: { Slot },
+	used: number,
+	last: number,
+	idle: number,
+	-- Its key, if it is of an image made as the game runs.
+	object: string?,
+}
 
 export type SpriteFrame = typeof(setmetatable(
 	{} :: {
@@ -289,6 +297,7 @@ local function poolOf(
 			used = 0,
 			last = 0,
 			idle = 0,
+			object = nil,
 		}
 		self.pools[key] = pool
 		table.insert(self.order, pool)
@@ -396,7 +405,7 @@ local function objectPool(self: SpriteFrame, object: any, u: number, v: number, 
 	local pool = self.pools[key]
 	if pool == nil then
 		pool = poolOf(self, key, "image", nil, u, v, u2, v2)
-		pool.look.object = object
+		pool.look.object, pool.object = object, key
 	end
 	return pool
 end
@@ -625,10 +634,14 @@ local function keep(self: SpriteFrame, given: any)
 	end
 	local charts, transform = self.options.charts, self.transform
 	if charts ~= nil and given.chunk ~= nil and transform ~= nil then
-		local seen, image, x, y, width, height =
+		local seen, image, x, y, width, height, under =
 			charts:see(given, transform, if self.scissored then self.clip else self.box)
 		if seen then
 			if image ~= nil and clipped(self, "image", x, y, width, height, 0) then
+				if under ~= nil then
+					local pool = objectPool(self, under, 0, 0, 1, 1)
+					show(self, pool, x, y, base, 0, width, height, false, false, 0xffffff, 1)
+				end
 				show(self, objectPool(self, image, 0, 0, 1, 1), x, y, base, 0, width, height, false, false, 0xffffff, 1)
 				levels:reach(base)
 			end
@@ -1133,7 +1146,7 @@ function SpriteFrame.draw(
 	end
 
 	-- What the last frame showed and this one doesn't.
-	local backend = self.backend
+	local backend, gone = self.backend, false
 	for _, pool in self.order do
 		hideFrom(self, pool, pool.used + 1, pool.last)
 		if #pool.slots > pool.used then
@@ -1144,9 +1157,21 @@ function SpriteFrame.draw(
 					backend:destroy(pool.slots[n].sprite)
 					pool.slots[n] = nil
 				end
+				gone = gone or pool.used == 0 and pool.object ~= nil
 			end
 		else
 			pool.idle = 0
+		end
+	end
+	if gone then
+		-- An image made as the game runs doesn't come back once another took its place.
+		for n = #self.order, 1, -1 do
+			local pool = self.order[n]
+			if pool.object ~= nil and #pool.slots == 0 then
+				table.remove(self.order, n)
+				self.pools[pool.object] = nil
+				self.pages[pool.look.object] = nil
+			end
 		end
 	end
 

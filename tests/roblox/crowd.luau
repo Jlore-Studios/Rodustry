@@ -158,8 +158,8 @@ local function furnish(self: Crowd)
 		wait = function(seconds: number?)
 			self:wait(seconds)
 		end,
-		spawn = function(run: () -> ())
-			self:spawn(run)
+		spawn = function(run: (...any) -> (), ...: any)
+			self:spawn(run, ...)
 		end,
 	}
 	self.heartbeat = host.signal()

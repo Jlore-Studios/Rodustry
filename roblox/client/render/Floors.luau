@@ -5,9 +5,12 @@
 -- one of its layers was drawn anew, one chunk a frame, the ones nearest the camera first (ChunkGrid).
 --
 -- A chunk that can't be baked, for lack of memory or of the right to read an image, is left to SpriteFrame, which shows
--- its sprites one by one. What upstream draws between two layers of liquid (drawUnderwater's) shows over all of the
+-- its sprites one by one. For lack of memory it is tried again now and then. What upstream draws between two layers of liquid (drawUnderwater's) shows over all of the
 -- chunk's floor.
 local ChunkGrid = require("./ChunkGrid")
+
+-- How many frames a chunk that there was no memory for waits until it is tried again.
+local AGAIN = 300
 
 local Floors = {}
 Floors.__index = Floors
@@ -24,14 +27,16 @@ export type Baker = {
 	) -> (boolean, boolean),
 	place: (self: any, chunk: ChunkGrid.Chunk, level: number) -> (),
 	drop: (self: any, chunk: ChunkGrid.Chunk) -> (),
+	rest: (self: any) -> (),
 }
 
 type Record = {
 	-- The chunk's steps by their layer's id from 1, or false, and what they were when it was baked.
 	steps: { any },
 	baked: { any },
-	-- Whether it can't be baked.
+	-- Whether it can't be baked, and the frame to try again, if that may help.
 	failed: boolean,
+	again: number?,
 	-- How sharp it is to be, and how sharp it was when it was baked.
 	sharp: number?,
 	bakedSharp: number?,
@@ -105,6 +110,8 @@ function Floors.forget(self: Floors)
 	for chunk in old do
 		drop(self, chunk)
 	end
+	self.ground:rest()
+	self.walls:rest()
 	self.grid = ChunkGrid.new(self.wide, self.high, self.options.limit)
 end
 
@@ -119,6 +126,7 @@ function Floors.see(self: Floors, step: any, level: number, sharp: number?): boo
 			steps = step.chunk,
 			baked = {},
 			failed = false,
+			again = nil,
 			sharp = sharp,
 			bakedSharp = sharp,
 			ground = level,
@@ -128,7 +136,8 @@ function Floors.see(self: Floors, step: any, level: number, sharp: number?): boo
 		self.records[chunk] = record
 	end
 	record.steps, record.sharp = step.chunk, sharp
-	if record.baked[step.layer.id + 1] ~= step or record.bakedSharp ~= sharp then
+	local again = record.again ~= nil and self.frame >= record.again
+	if record.baked[step.layer.id + 1] ~= step or record.bakedSharp ~= sharp or again then
 		self.grid:mark(step.x, step.y)
 	end
 	if step.layer == self.options.walls then
@@ -176,6 +185,7 @@ local function bake(self: Floors, chunk: ChunkGrid.Chunk, record: Record)
 		return
 	end
 	record.failed = not ok or lost
+	record.again = if ok then nil else self.frame + AGAIN
 	if record.failed then
 		self.ground:drop(chunk)
 		self.walls:drop(chunk)

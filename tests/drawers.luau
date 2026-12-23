@@ -19,6 +19,7 @@ local Num = require("../src/core/java/Num")
 local Pump: any = require("../src/core/world/blocks/production/Pump")
 local Seq = require("../src/core/arc/struct/Seq")
 local Time = require("../src/core/arc/util/Time")
+local Turret: any = require("../src/core/world/blocks/defense/turrets/Turret")
 local Vars = require("../src/core/Vars")
 local Vec2 = require("../src/core/arc/math/geom/Vec2")
 
@@ -105,6 +106,11 @@ function drawers.building(block: any, case: any): any
 		id = case.id,
 		rotation = f32(case.rotation),
 	}, class)
+	if Turret.instanceOf(block) then
+		-- Java's case has the turret's own rotation, which hides Building's. Here that is rotationField. The other is a
+		-- direction, and nothing that is drawn goes by it.
+		b.rotation, b.rotationField = 2, f32(case.rotation)
+	end
 	for _, name in { "warmup", "progress", "totalProgress", "drawrot", "rotdeg", "pos", "heatFrac", "heatRequirement" } do
 		b[name] = if case[name] ~= nil then returns(f32(case[name])) else nil
 	end

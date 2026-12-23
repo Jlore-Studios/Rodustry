@@ -39,7 +39,8 @@ WorldView.__index = WorldView
 
 -- A tile's sprites start half a tile before it, so cells that do too are fewer to a sprite (Levels.new).
 local HALF_TILE = 4
--- How many chunks keep their images when some are off the screen. One takes 3.7 MB, and one with walls twice that.
+-- How many chunks keep their images when some are off the screen. One takes 3.5 MB of the graphics memory, and one with
+-- walls twice that.
 local CHUNKS = 24
 -- How many frames go by between two drawings of what the team's units see through the fog, which starts over each time.
 local FOG_EVERY = 6
@@ -88,13 +89,16 @@ local function maskOf(buffer: any): Images.Mask?
 	return nil
 end
 
--- The part of a sprite's image that its region is: upstream's packer cuts off what is clear around it.
-local function cropped(texture: any): (number?, number?, number?, number?)
-	local region = Core.atlas:find(texture.name)
-	if region.texture ~= texture or region.splits ~= nil then
-		return nil
+-- The part of a sprite's image that its region is: upstream's packer cuts off what is clear around it. On a page with
+-- others, other sprites are around it.
+function WorldView.cropped(assets: Assets.Assets): (texture: any) -> (number?, number?, number?, number?)
+	return function(texture: any): (number?, number?, number?, number?)
+		local region, asset = Core.atlas:find(texture.name), assets:get(texture.name)
+		if region.texture ~= texture or region.splits ~= nil or (asset ~= nil and asset.left ~= nil) then
+			return nil
+		end
+		return region.u, region.v, region.u2, region.v2
 	end
-	return region.u, region.v, region.u2, region.v2
 end
 
 -- The images of what is drawn into buffers.
@@ -117,15 +121,15 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		hidden = false,
 		fades = {},
 	}
-	self.floors =
-		Floors.new(FloorBaker.new(assets, parent, sources) :: any, FloorBaker.new(assets, parent, sources) :: any, {
-			walls = CacheLayer.walls,
-			size = function(): (number, number)
-				return Vars.world:width(), Vars.world:height()
-			end,
-			limit = CHUNKS,
-			pause = pause,
-		})
+	local ground = FloorBaker.new(assets, parent, sources)
+	self.floors = Floors.new(ground :: any, FloorBaker.new(assets, parent, sources, ground.canvases) :: any, {
+		walls = CacheLayer.walls,
+		size = function(): (number, number)
+			return Vars.world:width(), Vars.world:height()
+		end,
+		limit = CHUNKS,
+		pause = pause,
+	})
 	self.lights = Lights.new(LIGHTS_EVERY)
 	self.background = Background.new(assets, function(): any
 		return if Vars.renderer ~= nil then Vars.renderer.backgroundBuffer else nil
@@ -133,7 +137,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 	self.sprites = SpriteFrame.new(self.backend, {
 		find = HostFonts.find,
 		shift = HALF_TILE,
-		cropped = cropped,
+		cropped = WorldView.cropped(assets),
 		images = self.images,
 		floors = self.floors,
 		lights = self.lights :: any,
@@ -198,6 +202,7 @@ function WorldView.show(self: WorldView, list: any, width: number): Box?
 	local right, top = left + seen.width, bottom + seen.height
 	self.sprites:show(list, left, bottom, right, top, width / seen.width)
 	self.floors:finish(left, bottom, right, top)
+	self.background:next()
 	return seen
 end
 
@@ -206,6 +211,7 @@ end
 function WorldView.hide(self: WorldView, list: any)
 	self.images:next()
 	self.sprites:buffers(list)
+	self.background:next()
 	if not self.hidden then
 		self.hidden = true
 		self.sprites:destroy()
