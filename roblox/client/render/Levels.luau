@@ -4,7 +4,8 @@
 -- sprites on top of each other. A sprite goes one level above the highest it may touch, so what is drawn on one side of
 -- the screen doesn't move what stands still on the other.
 --
--- Whether two sprites touch is asked of a grid: each covers the cells its bounds do.
+-- Whether two sprites touch is asked of a grid: each covers the cells its bounds do. A large one covers blocks of cells
+-- instead, of which it takes fewer, so what is in a block counts as touching it.
 --
 -- What covers everything (over(): a map's shadow, a chunk of the floor or of kept blocks) goes above all that came
 -- before it, and all that comes after goes above that. So as not to move it, and all that is on it, each time something
@@ -14,8 +15,9 @@ Levels.__index = Levels
 
 -- A cell's size, without another: a tile, in world units.
 local CELL = 8
--- A sprite over more cells than this is over everything.
-local MOST_CELLS = 1024
+-- A sprite over more cells than the first takes blocks, of so many cells a side. One over more than the second is over
+-- everything.
+local FEW_CELLS, BLOCK, MOST_CELLS = 64, 8, 1024
 -- Cells are keyed by x and y in one number. This is more cells than any map has across.
 local ACROSS = 65536
 -- How many levels to leave free under what had to move up, and how many may be free before it comes down.
@@ -24,7 +26,11 @@ local ROOM, MOST_ROOM = 8, 32
 export type Levels = typeof(setmetatable(
 	{} :: {
 		cell: number,
+		shift: number,
+		-- The highest level of the small sprites in each cell and in each block, and of the large ones in each block.
 		cells: { [number]: number },
+		small: { [number]: number },
+		large: { [number]: number },
 		-- What everything is above, and the highest level so far.
 		base: number,
 		top: number,
@@ -35,14 +41,30 @@ export type Levels = typeof(setmetatable(
 	Levels
 ))
 
--- cell: how wide the cells are, in the units of the sprites.
-function Levels.new(cell: number?): Levels
-	return setmetatable({ cell = cell or CELL, cells = {}, base = 0, top = 0, held = {}, covers = 0 }, Levels)
+-- cell: how wide the cells are, in the units of the sprites. shift: how far before 0 one of them starts. A tile's sprites
+-- start half a tile before it, so with that shift a block touches no more cells than it has tiles.
+function Levels.new(cell: number?, shift: number?): Levels
+	return setmetatable(
+		{
+			cell = cell or CELL,
+			shift = shift or 0,
+			cells = {},
+			small = {},
+			large = {},
+			base = 0,
+			top = 0,
+			held = {},
+			covers = 0,
+		},
+		Levels
+	)
 end
 
 -- Starts a frame. Its levels are above base, or from 1.
 function Levels.clear(self: Levels, base: number?)
 	table.clear(self.cells)
+	table.clear(self.small)
+	table.clear(self.large)
 	self.base = base or 0
 	self.top = self.base
 	self.covers = 0
@@ -79,29 +101,68 @@ function Levels.place(self: Levels, x: number, y: number, width: number, height:
 		halfX, halfY = cos * halfX + sin * halfY, sin * halfX + cos * halfY
 	end
 	local cell = self.cell
+	x += self.shift
+	y += self.shift
 	-- A sprite that ends on a cell's edge doesn't touch the next cell.
 	local left, bottom = (x - halfX) // cell, (y - halfY) // cell
 	local right = math.max(left, math.ceil((x + halfX) / cell) - 1)
 	local up = math.max(bottom, math.ceil((y + halfY) / cell) - 1)
 
-	if (right - left + 1) * (up - bottom + 1) > MOST_CELLS then
+	local count = (right - left + 1) * (up - bottom + 1)
+	if count > MOST_CELLS then
 		return self:over()
 	end
 
-	local cells = self.cells
+	local small, large = self.small, self.large
+	local blockLeft, blockBottom, blockRight, blockUp = left // BLOCK, bottom // BLOCK, right // BLOCK, up // BLOCK
 	local level = self.base
-	for cy = bottom, up do
-		for cx = left, right do
-			local under = cells[cy * ACROSS + cx]
+	for cy = blockBottom, blockUp do
+		for cx = blockLeft, blockRight do
+			local under = large[cy * ACROSS + cx]
 			if under ~= nil and under > level then
 				level = under
 			end
 		end
 	end
-	level += 1
-	for cy = bottom, up do
-		for cx = left, right do
-			cells[cy * ACROSS + cx] = level
+	if count > FEW_CELLS then
+		for cy = blockBottom, blockUp do
+			for cx = blockLeft, blockRight do
+				local under = small[cy * ACROSS + cx]
+				if under ~= nil and under > level then
+					level = under
+				end
+			end
+		end
+		level += 1
+		for cy = blockBottom, blockUp do
+			for cx = blockLeft, blockRight do
+				large[cy * ACROSS + cx] = level
+			end
+		end
+	else
+		local cells = self.cells
+		for cy = bottom, up do
+			for cx = left, right do
+				local under = cells[cy * ACROSS + cx]
+				if under ~= nil and under > level then
+					level = under
+				end
+			end
+		end
+		level += 1
+		for cy = bottom, up do
+			for cx = left, right do
+				cells[cy * ACROSS + cx] = level
+			end
+		end
+		for cy = blockBottom, blockUp do
+			for cx = blockLeft, blockRight do
+				local key = cy * ACROSS + cx
+				local highest = small[key]
+				if highest == nil or highest < level then
+					small[key] = level
+				end
+			end
 		end
 	end
 	if level > self.top then

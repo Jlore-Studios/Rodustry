@@ -115,21 +115,26 @@ function busyworld.new(count: number, width: number, height: number, rules: { [s
 		headless = Vars.headless,
 		renderer = Vars.renderer,
 		player = Vars.player,
+		control = Vars.control,
 	}
 	Core.atlas = Sprites.atlas()
 	local list = DrawList.new()
 	Core.batch = list
-	Core.graphics = {
+	-- The rest of it is the server's: how long a frame is.
+	Core.graphics = setmetatable({
 		getWidth = function(): number
 			return width
 		end,
 		getHeight = function(): number
 			return height
 		end,
+		getDensity = function(): number
+			return 1
+		end,
 		getFrameId = function(): number
 			return 1
 		end,
-	}
+	}, { __index = before.graphics })
 	Vars.headless = false
 	Shaders.init()
 	Vars.content:load()
@@ -141,8 +146,22 @@ function busyworld.new(count: number, width: number, height: number, rules: { [s
 	renderer.effectBuffer = FrameBuffer.new()
 	renderer.animateShields, renderer.animateWater, renderer.drawStatus = true, true, true
 	Vars.renderer = renderer
-	Vars.player = { team = Team.sharded, unit = nil, x = 0, y = 0 }
+	renderer.enableEffects = true
+	local function no(): boolean
+		return false
+	end
+	Vars.control = {
+		-- Silent: any call does nothing.
+		sound = setmetatable({}, {
+			__index = function(): any
+				return function() end
+			end,
+		}),
+		input = { isPlacing = no, isBreaking = no, isRebuildSelecting = no },
+	}
+	Vars.player = { team = Team.sharded, unit = nil, x = 0, y = 0, name = "one", locale = "en" }
 	list:begin()
+	Events.fire(EventType.ClientLoadEvent.new())
 	Events.fire(EventType.WorldLoadEvent.new())
 
 	local types = { "dagger", "mace", "flare", "crawler", "horizon", "nova" }
@@ -159,9 +178,15 @@ function busyworld.new(count: number, width: number, height: number, rules: { [s
 			Core.batch, Core.atlas, Core.camera, Core.graphics =
 				before.batch, before.atlas, before.camera, before.graphics
 			Vars.headless, Vars.renderer, Vars.player = before.headless, before.renderer, before.player
+			Vars.control = before.control
 			world:close()
 		end,
 	}
+end
+
+-- Runs the game for a tick, as a client's, with its effects.
+function busyworld.step(busy: Busy)
+	busy.world:step(1)
 end
 
 -- Draws a frame, seen from x, y in world units, at so many pixels to one. The list is finished: begin() the next one

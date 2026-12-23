@@ -7,8 +7,11 @@
 local process = require("@lune/process")
 
 local busyworld = require("../tests/roblox/busyworld")
+local CacheLayer = require("../src/core/graphics/CacheLayer")
+local Floors = require("../roblox/client/render/Floors")
 local Shaders: any = require("../src/core/graphics/Shaders")
 local SpriteFrame = require("../roblox/client/render/SpriteFrame")
+local Vars: any = require("../src/core/Vars")
 
 local FRAMES = 60
 
@@ -58,7 +61,39 @@ local backend: any = {
 
 local WIDTH, HEIGHT, SCALE = 1920, 1080, 4
 local busy = busyworld.new(count, WIDTH, HEIGHT)
+-- Chunks are images, each on one part.
+local function baker(): any
+	local baked = {}
+	return {
+		bake = function(_: any, chunk: any): (boolean, boolean)
+			if not baked[chunk] then
+				baked[chunk] = true
+				shown += 1
+				alive += 1
+			end
+			tell("baked", 1)
+			return true, false
+		end,
+		place = function() end,
+		drop = function(_: any, chunk: any)
+			if baked[chunk] then
+				baked[chunk] = nil
+				shown -= 1
+				alive -= 1
+			end
+		end,
+	}
+end
+local floors = Floors.new(baker(), baker(), {
+	walls = CacheLayer.walls,
+	size = function(): (number, number)
+		return Vars.world:width(), Vars.world:height()
+	end,
+	limit = 24,
+})
 local sprites = SpriteFrame.new(backend, {
+	floors = floors,
+	shift = 4,
 	images = {
 		begin = function(_: any, buffer: any): any
 			return if buffer:getWidth() == WIDTH then "screen" else "skip"
@@ -76,6 +111,7 @@ local function frame(x: number, y: number): (number, number, number)
 	local drawn = os.clock()
 	local commands = busy.list.count
 	sprites:show(busy.list, x - WIDTH / SCALE / 2, y - HEIGHT / SCALE / 2, x + WIDTH / SCALE / 2, y + HEIGHT / SCALE / 2, SCALE)
+	floors:finish(x - WIDTH / SCALE / 2, y - HEIGHT / SCALE / 2, x + WIDTH / SCALE / 2, y + HEIGHT / SCALE / 2)
 	local finish = os.clock()
 	busy.list:begin()
 	return drawn - start, finish - drawn, commands
@@ -92,7 +128,7 @@ local function row(name: string, frames: number, run: (i: number) -> (number, nu
 		worst = math.max(worst, a + b)
 	end
 	local parts = {}
-	for _, key in { "created", "destroyed", "moves", "hidden", "sizes", "flips", "colors" } do
+	for _, key in { "created", "destroyed", "moves", "hidden", "sizes", "flips", "colors", "baked" } do
 		table.insert(parts, `{key} {string.format("%.1f", (told[key] or 0) / frames)}`)
 	end
 	print(string.format(
@@ -109,7 +145,9 @@ local function row(name: string, frames: number, run: (i: number) -> (number, nu
 end
 
 local X, Y = 60 * 8, 36 * 8
-busy.world:step(60)
+for _ = 1, 60 do
+	busyworld.step(busy)
+end
 row("the first", 1, function()
 	return frame(X, Y)
 end)
@@ -117,11 +155,26 @@ row("standing still", FRAMES, function()
 	return frame(X, Y)
 end)
 row("the game runs", FRAMES, function()
-	busy.world:step(1)
+	busyworld.step(busy)
 	return frame(X, Y)
 end)
 row("the camera moves too", FRAMES, function(i)
-	busy.world:step(1)
+	busyworld.step(busy)
 	return frame(X - i * 4, Y)
 end)
+if process.args[2] == "looks" then
+	local function looks(name: string, of: any)
+		local lines = {}
+		for _, pool in of.order do
+			if #pool.slots > 50 then
+				table.insert(lines, `{pool.look.image or pool.look.kind} {pool.used}/{#pool.slots}`)
+			end
+		end
+		print(name, table.concat(lines, ", "))
+	end
+	looks("frame", sprites)
+	for _, key in sprites.keptOrder do
+		looks(tostring(key), sprites.kept[key].frame)
+	end
+end
 busy.close()

@@ -51,6 +51,8 @@ export type Options = {
 	find: Find?,
 	-- The width of the levels' cells, in the list's units.
 	cell: number?,
+	-- How far before 0 a cell starts (Levels.new).
+	shift: number?,
 	-- The part of a texture that has something on it, if a packer cut the rest off: left, top, right and bottom, as
 	-- texture coordinates. A sprite of just that part shows the whole image, which is cheaper than a part of one.
 	cropped: ((texture: any) -> (number?, number?, number?, number?))?,
@@ -169,7 +171,7 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 	local given: Options = options or {}
 	return setmetatable({
 		backend = backend,
-		levels = Levels.new(given.cell),
+		levels = Levels.new(given.cell, given.shift),
 		pools = {},
 		order = {},
 		moved = {},
@@ -556,6 +558,7 @@ local function keep(self: SpriteFrame, given: any)
 			frame = SpriteFrame.new(self.backend, {
 				find = self.find,
 				cell = self.levels.cell,
+				shift = self.levels.shift,
 				cropped = self.options.cropped,
 				images = self.options.images,
 			}),
@@ -991,11 +994,15 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 		return
 	end
 
+	local plain = u1 == u3 or v1 == v3
 	local rect = Shapes.rect(x1, y1, x2, y2, x3, y3, x4, y4)
+	if rect == nil and plain then
+		rect = Shapes.strip(x1, y1, x2, y2, x3, y3, x4, y4)
+	end
 	if rect ~= nil then
 		-- Texture coordinates that span nothing show one color: the texture isn't seen.
 		local pool: Pool? = nil
-		if u1 == u3 or v1 == v3 then
+		if plain then
 			pool = imagePool(self, "white", 0, 0, 1, 1)
 		else
 			local shown = shownOf(self, list:source(i), u1, v1, u3, v3)
