@@ -286,7 +286,7 @@ function tests.writeStringTest()
 		"a",
 		"asd asd asd asd asdagagasasjakbgeah;jwrej 23424234",
 		"这个服务器可以用自己的语言说话",
-		"\u{1F6A3}",
+		"🚣",
 	} :: { any }
 	for _, one in strings do
 		local string_: string? = if one == false then nil else one
@@ -715,8 +715,10 @@ function tests.arrayIterators()
 	local arr = Seq.with("a", "b", "c", "d", "e", "f")
 	local results = Seq.new()
 
+	-- selene: allow(empty_loop)
 	for _ in arr do
 	end
+	-- selene: allow(empty_loop)
 	for _ in results do
 	end
 
