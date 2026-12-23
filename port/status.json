@@ -444,7 +444,7 @@
     {"upstream": "Mindustry", "path": "core/src/mindustry/net/ServerGroup.java", "status": "tested", "luau": "src/core/net/ServerGroup.luau", "tests": ["tests/core/ui/dialogs/JoinDialog.spec.luau"], "note": "a list of server addresses"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/net/SteamAdmin.java", "status": "skip", "reason": "platform"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/net/Streamable.java", "status": "skip", "reason": "net-transport", "note": "splits a packet into chunks"},
-    {"upstream": "Mindustry", "path": "core/src/mindustry/net/ValidateException.java", "status": "ported", "luau": "src/core/net/ValidateException.luau"},
+    {"upstream": "Mindustry", "path": "core/src/mindustry/net/ValidateException.java", "status": "tested", "luau": "src/core/net/ValidateException.luau", "tests": ["tests/core/net/ValidateException.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/net/WorldReloader.java", "status": "tested", "luau": "src/core/net/WorldReloader.luau", "tests": ["tests/core/net/WorldReloader.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/service/Achievement.java", "status": "tested", "luau": "src/core/service/Achievement.luau", "tests": ["tests/core/service/GameService.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/service/GameService.java", "status": "tested", "luau": "src/core/service/GameService.luau", "tests": ["tests/core/service/GameService.spec.luau"]},

@@ -1175,7 +1175,7 @@ tests["a server opens on its port, or says why not"] = function()
 	server:openServer()
 	assert.equal(happened, { "info: Opened a server on port 1234." })
 	assert.equal(Vars.state:getState(), GameState.State.playing)
-	for _, class in { "java.net.BindException", "java.io.IOException" } do
+	for _, class in { "java.net.BindException", "java.io.IOException", "java.net.SocketException" } do
 		table.clear(happened)
 		thrown = Throwable.new(class, "no")
 		Vars.state:set(GameState.State.playing)
@@ -1184,7 +1184,7 @@ tests["a server opens on its port, or says why not"] = function()
 		assert.equal(#happened, 1)
 		local expected = if class == "java.net.BindException"
 			then "err: Unable to host: Port 1234 already"
-			else "err: java.io"
+			else `err: {class}`
 		assert.equal(string.sub(happened[1], 1, #expected), expected)
 	end
 	thrown = Throwable.new("java.lang.IllegalStateException", "no")

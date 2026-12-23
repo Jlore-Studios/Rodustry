@@ -103,7 +103,7 @@ Mods.ModState = ModState
 
 -- Java's name.toLowerCase(Locale.ROOT).replace(" ", "-").
 local function internal(name: string): string
-	return (string.gsub(string.lower(name), " ", "-"))
+	return (string.gsub(JavaString.toLowerCase(name), " ", "-"))
 end
 
 -- A mod's metadata: what its mod.json says.
