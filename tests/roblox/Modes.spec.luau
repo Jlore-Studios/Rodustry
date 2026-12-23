@@ -169,7 +169,7 @@ return {
 		end)
 	end,
 
-	["Hex PvP: who has no hex begins where someone has one, and not in the map's empty corner"] = function()
+	["Hex PvP: who enters looks at their hex, or without one at another's, and not at the map's empty corner"] = function()
 		setup(function(it)
 			play(it, { mode = "hexPvp", config = { rings = 1 } })
 			local function looks(machine: place.Machine): { { number } }
@@ -187,7 +187,10 @@ return {
 			local ana, bo = it.enter("ana"), it.enter("bo")
 			local cy = it.enter("cy")
 			it.tick(5)
-			assert.equal({ looks(ana), looks(bo), looks(cy) }, { {}, {}, {} } :: { any })
+			for _, machine in { ana, bo, cy } do
+				local hex = it.game.world:hexes()[hexOf(it, playerOf(machine).team.name)]
+				assert.equal(looks(machine), { { hex.x * 8, hex.y * 8 } })
+			end
 			-- Bo takes Cy's hex, and has the most. Cy leaves and is back.
 			local core = playerOf(cy).team:core()
 			core.lastDamage = playerOf(bo).team
@@ -200,6 +203,11 @@ return {
 			it.tick(5)
 			local own = it.game.world:hexes()[hexOf(it, playerOf(bo).team.name)]
 			assert.equal(looks(cy), { { own.x * 8, own.y * 8 } })
+			-- Elsewhere their client knows.
+			play(it, { mode = "towerDefense" })
+			local dan = it.enter("dan")
+			it.tick(5)
+			assert.equal(looks(dan), {})
 		end)
 	end,
 

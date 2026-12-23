@@ -153,11 +153,19 @@ function Modes.standing(world: any, players: { any }): { [string]: string }?
 	return out
 end
 
--- Where in the world this player looks first, if they have no core to begin at, or nil. Their client would be in the
--- corner of the map, where Hex PvP has nothing. It is the first hex of whoever has the most, or else the middle.
+-- Where in the world this player looks first, or nil if their client knows. It begins at their core, if their team has one
+-- as the world loads, or else in the corner of the map, where Hex PvP has nothing. That mode gives them their team later,
+-- and a phone's camera doesn't follow their unit. Without a core it is the first hex of whoever has the most, or the middle.
 function Modes.view(world: any, id: string): (number?, number?)
 	local player = byId(id)
-	if player == nil or player.team:core() ~= nil then
+	if player == nil then
+		return nil, nil
+	end
+	local core = player.team:core()
+	if core ~= nil then
+		if #world:hexes() > 0 then
+			return core.x, core.y
+		end
 		return nil, nil
 	end
 	local played: { [string]: boolean } = {}
