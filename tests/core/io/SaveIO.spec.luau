@@ -3,7 +3,6 @@
 -- SaveIO and MapIO by file, and World.loadMap: the names of saves, their backups, and what a broken or a missing file
 -- does. The steps are VectorsSaves.steps()'s, and Java's answers are data/upstream/vectors/save-steps.json.
 
-local assert = require("../../assert")
 local savefiles = require("../../savefiles")
 local Fi = require("../../../src/core/arc/files/Fi")
 local Map = require("../../../src/core/maps/Map")
@@ -12,36 +11,10 @@ local SaveIO = require("../../../src/core/io/SaveIO")
 local StringMap = require("../../../src/core/arc/struct/StringMap")
 local Vars = require("../../../src/core/Vars") :: any
 
--- The names of a folder's files, in order.
-local function names(folder: any): string
-	local list = {}
-	for _, file in folder:list() do
-		table.insert(list, file:name())
-	end
-	table.sort(list)
-	return table.concat(list, ",")
-end
-
 return savefiles.inGame({
 	["saves by file do what Java's do, step by step"] = function()
 		Vars.saveDirectory = Fi.new("data"):child("saves")
-		local rows = savefiles.vectors("steps")
-		local at = 0
-		local function step(name: string, body: () -> any)
-			at += 1
-			assert.equal(name, rows[at][1], `step {at}`)
-			local ok, result = pcall(body)
-			if not ok then
-				result = savefiles.causes(result)
-			end
-			-- Java names the system's exception for a missing file as the cause. Fi's error here has none.
-			local want = string.gsub(rows[at][2], " < java%.io%.FileNotFoundException.*$", "")
-			-- What is wrong with bytes that aren't deflated is in Zlib's own words (InflaterInputStream's header).
-			local function plain(text: string): string
-				return (string.gsub(text, "ZipException: [%a ]+", "ZipException"))
-			end
-			assert.equal(plain(tostring(result)), plain(want), name)
-		end
+		local step, finish = savefiles.steps("steps")
 
 		local folder = Vars.saveDirectory
 
@@ -60,7 +33,7 @@ return savefiles.inGame({
 		Vars.state.wave = 11
 		step("saved", function()
 			SaveIO.save(file, options)
-			return names(folder)
+			return savefiles.names(folder)
 		end)
 		step("valid", function()
 			return SaveIO.isSaveValid(file)
@@ -68,7 +41,7 @@ return savefiles.inGame({
 		Vars.state.wave = 12
 		step("saved again", function()
 			SaveIO.save(file)
-			return names(folder)
+			return savefiles.names(folder)
 		end)
 		step("metas", function()
 			return `{SaveIO.getMeta(file).wave} {SaveIO.getMeta(SaveIO.backupFileFor(file)).wave}`
@@ -139,6 +112,6 @@ return savefiles.inGame({
 		step("broken map read", function()
 			return MapIO.createMap(mapFile, true):name()
 		end)
-		assert.equal(at, #rows, "steps")
+		finish()
 	end,
 })

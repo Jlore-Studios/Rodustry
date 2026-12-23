@@ -16,6 +16,8 @@ local drawcases = require("../../../drawcases")
 local Drawf = require("../../../../src/core/graphics/Drawf")
 local drawn = require("../../../drawn")
 local json = require("../../../../tools/json")
+local I18NBundle = require("../../../../src/core/arc/util/I18NBundle")
+local UI = require("../../../../src/core/core/UI") :: any
 local keep = require("../../../keep")
 local LiquidModule = require("../../../../src/core/world/modules/LiquidModule")
 local Lod = require("../../../../src/core/graphics/Lod")
@@ -272,9 +274,7 @@ return keep({ Core, Vars, Lod, Time }, {
 		for _, id in { 1, 33, 70 } do
 			table.clear(told)
 			Vars.player = {
-				team = function()
-					return Team.get(id)
-				end,
+				team = Team.get(id),
 			}
 			local b = Building.new()
 			b.block, b.tile, b.team = block, { build = b }, Team.get(id)
@@ -302,7 +302,7 @@ return keep({ Core, Vars, Lod, Time }, {
 		assert.equal({ hidden.wasVisible, #told } :: { any }, { false, 0 } :: { any })
 	end,
 
-	["a building selected draws its block's overlay, and nothing else"] = function()
+	["a building selected draws its block's overlay, and an inactive unit factory's says how long it waits"] = function()
 		Vars.init()
 		local got: { any } = {}
 		local b = Building.new()
@@ -317,5 +317,26 @@ return keep({ Core, Vars, Lod, Time }, {
 		end
 		b:drawSelect()
 		assert.equal(got, { 3, 4, 2 })
+		b.status = function()
+			return BlockStatus.inactiveUnitFactory
+		end
+		local texts: { any } = {}
+		b.block.drawPlaceText = function(_self: any, text: string, x: number, y: number, valid: boolean)
+			table.insert(texts, { text, x, y, valid })
+		end
+		b.tile = { x = 6, y = 7 }
+		b.team = Team.crux
+		Core.bundle = I18NBundle.createEmptyBundle()
+		Core.bundle:getProperties():put("rules.unitfactoryactivation.objective", "in {0}")
+		local rules = Vars.state.rules :: any
+		rules.unitFactoryActivationDelay = 60 * 60 * 2
+		rules.teams:get(Team.crux).unitFactoryActivationDelay = 60 * 5
+		Vars.state.tick = 60 * 3
+		b:drawSelect()
+		-- 2 minutes and 5 seconds, 3 of them gone.
+		assert.equal(texts[1], { "in " .. UI.formatTime(60 * 122), 6, 7, false })
+		Vars.state.tick = 60 * 1000
+		b:drawSelect()
+		assert.equal(texts[2], { "in " .. UI.formatTime(0), 6, 7, false })
 	end,
 })

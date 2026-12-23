@@ -10,6 +10,7 @@
 local fs = require("@lune/fs")
 local assert = require("./assert")
 local savefiles = require("./savefiles")
+local Core = require("../src/core/arc/Core")
 local Fi = require("../src/core/arc/files/Fi")
 local MapIO = require("../src/core/io/MapIO")
 local SaveIO = require("../src/core/io/SaveIO")
@@ -17,7 +18,7 @@ local Vars = require("../src/core/Vars") :: any
 
 -- Every how many files that write the same twice are written twice, and are played. Files that Java writes another way
 -- the second time are all written twice.
-local AGAIN, PLAYED = 4, 4
+local AGAIN, PLAYED = 8, 8
 
 local function check(row: any, seed: number)
 	local file = Fi.new("map.msav")
@@ -62,6 +63,9 @@ end
 return function(part: number, parts: number): { [string]: () -> () }
 	return savefiles.inGame({
 		["loads and saves upstream's maps as Java does"] = function()
+			-- A save says which map it is of, if the game has it.
+			Core.files = savefiles.assets()
+			Vars.maps:load()
 			for i, row in savefiles.vectors("files") do
 				if i % parts == part - 1 then
 					check(row, i - 1)

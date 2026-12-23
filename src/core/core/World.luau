@@ -4,14 +4,14 @@
 
 -- The world grid and the queries over it.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": the sector and planet systems (loadSector),
--- and the campaign rules they reach.
+-- Partial (port/status.json), each missing path erroring "not yet ported": loadSector, and the campaign rules it reaches.
 --
 -- Where the port differs from Java:
 -- - A Java byte[] is a buffer: addDarkness works over two Luau buffers, read and written a byte at a time.
 -- - Java's Math.round(float) in toTile rounds half up; a local rounds as Java's does.
--- - The inner Context is the context field's table of closures over the world, and so is a FilterContext, which
---   filterContext(map) makes. What extends it (FileMapGenerator) sets functions of its own on it.
+-- - The inner Context is the context field's table of closures over the world, whose end() is finish(), and so is a
+--   FilterContext, which filterContext(map) makes, with applyFilters() too. What extends it (FileMapGenerator) sets
+--   functions of its own on it.
 local Num = require("../java/Num")
 local Angles = require("../arc/math/Angles")
 local Events = require("../arc/Events")
@@ -66,19 +66,11 @@ local function vars(): any
 end
 
 local function tilesize(): number
-	local found = vars().tilesize
-	if found == nil then
-		return notPorted("Vars.tilesize")
-	end
-	return found
+	return vars().tilesize
 end
 
 local function darkRadius(): number
-	local found = vars().darkRadius
-	if found == nil then
-		return notPorted("Vars.darkRadius")
-	end
-	return found
+	return vars().darkRadius
 end
 
 -- Java's Math.round(float): the closest int, ties rounding up. Used for world-to-tile coordinates.
@@ -681,9 +673,6 @@ end
 -- Whether the coordinates are inside the map's defined limit rect.
 function World.isInMapArea(self: World, x: number, y: number): boolean
 	local rules = vars().state.rules
-	if rules.limitMapArea == nil then
-		return notPorted("Rules.limitMapArea")
-	end
 	return self.tiles:inInt(x, y)
 		and (
 			not rules.limitMapArea

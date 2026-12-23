@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- The last blocks at world/blocks' root (src/core/world/blocks: ConstructBlock,
--- TileBitmask, ItemSelection, UnitTetherBlock and ExplosionShield): the construct
+-- TileBitmask, UnitTetherBlock and ExplosionShield): the construct
 -- blocks' defaults, their size registry and its bounds, the remotes' nil guards and
 -- the paths that error, TileBitmask's table held to Java's vector
 -- (data/upstream/vectors/tilebitmask.json), and every construct block in a content
@@ -12,7 +12,6 @@ local Block = require("../../../../src/core/world/Block")
 local ConstructBlock = require("../../../../src/core/world/blocks/ConstructBlock")
 local ContentData = require("../../../../src/core/content/ContentData")
 local ExplosionShield = require("../../../../src/core/world/blocks/ExplosionShield")
-local ItemSelection = require("../../../../src/core/world/blocks/ItemSelection")
 local Core: any = require("../../../../src/core/arc/Core")
 local TileBitmask = require("../../../../src/core/world/blocks/TileBitmask")
 local UnitTetherBlock = require("../../../../src/core/world/blocks/UnitTetherBlock")
@@ -156,13 +155,7 @@ return keep({}, {
 		end)
 	end,
 
-	["ItemSelection's table waits for the scene, and the interfaces are types"] = function()
-		assert.errors(function()
-			ItemSelection.buildTable({}, nil, nil, nil)
-		end, "not yet ported (scene tables)")
-		assert.errors(function()
-			ItemSelection.buildTable(nil, {}, nil, nil, nil, true, 5, 4)
-		end, "not yet ported (scene tables)", "the full form too")
+	["the interfaces are types"] = function()
 		assert.equal(next(UnitTetherBlock), nil, "no defaults: the module is its type")
 		assert.equal(next(ExplosionShield), nil, "no defaults either")
 

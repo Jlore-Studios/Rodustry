@@ -209,6 +209,10 @@ local function play(run: (control: any, script: { [string]: any }) -> ())
 		local files: { [string]: any } =
 			{ ["music/game4.ogg"] = Musics.game4, ["land.mp3"] = Musics.land, fine = Musics.fine }
 		Core.assets = {
+			-- No content is loaded through it.
+			getLoader = function(): any
+				return nil
+			end,
 			getAll = function(_: any, _type: any, out: any)
 				for _, data in SoundData.sounds do
 					out:add(Sounds[data.name])
@@ -252,6 +256,20 @@ local function play(run: (control: any, script: { [string]: any }) -> ())
 		dropListeners = Events.collect(function()
 			Vars.control = { sound = SoundControl.new() }
 		end)
+		-- The loops by their sounds' names, as VectorsAudio.ByName takes them: a map's own order is by identity hash.
+		local loops: any = Vars.control.sound.sounds
+		loops.each = function(self: any, cons: (any, any) -> ())
+			local sounds = {}
+			for _, sound in self:keys() do
+				table.insert(sounds, sound)
+			end
+			table.sort(sounds, function(x, y)
+				return name(x) < name(y)
+			end)
+			for _, sound in sounds do
+				cons(sound, self:get(sound))
+			end
+		end
 		run(Vars.control.sound, script)
 	end)
 

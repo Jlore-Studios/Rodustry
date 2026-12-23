@@ -429,13 +429,11 @@ local tests = {
 					core.items:set(item, case.amount)
 				end
 				Vars.player = {
-					team = function(): any
-						return {
-							core = function(): any
-								return if case.core then core else nil
-							end,
-						}
-					end,
+					team = {
+						core = function(): any
+							return if case.core then core else nil
+						end,
+					},
 				}
 				rules.infiniteResources, rules.buildCostMultiplier = case.infinite, case.cost
 				list:begin()
@@ -610,6 +608,11 @@ local tests = {
 		assert.equal(data:getGlyph(65), a)
 		-- What the host lacks is its box for that.
 		assert.equal(data:getGlyph(0xE801), data.missingGlyph)
+		assert.equal(data.missingGlyph.id, 0)
+		-- A font has no such box unless its characters ask for one.
+		local plain = table.clone(parameter)
+		plain.characters = "AB"
+		assert.equal(HostFonts.new("plain", face(), plain):getData().missingGlyph, nil)
 		local other = HostFonts.new("other", face(), parameter)
 		other:getData():setGlyph(0xE801, a)
 		font:getData():addFallback(font:getData())

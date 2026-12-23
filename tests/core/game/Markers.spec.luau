@@ -11,6 +11,7 @@ local Draw = require("../../../src/core/arc/graphics/g2d/Draw") :: any
 local Class = require("../../../src/core/java/Class")
 local Color = require("../../../src/core/arc/graphics/Color")
 local Core = require("../../../src/core/arc/Core")
+local Iconc = require("../../../src/core/gen/Iconc") :: any
 local JavaEnum = require("../../../src/core/java/JavaEnum")
 local Json = require("../../../src/core/arc/util/serialization/Json")
 local MapMarkers = require("../../../src/core/game/MapMarkers")
@@ -348,6 +349,8 @@ return {
 			local fetchText = MapObjectives.ObjectiveMarker.fetchText
 			assert.equal(fetchText(nil), "")
 			assert.equal(fetchText("words"), "words")
+			assert.equal(fetchText("a :players: b"), "a " .. utf8.char(Iconc.codes.players) .. " b")
+			assert.equal(fetchText("one: two"), "one: two")
 			assert.equal(fetchText("an icon, :lock:"), `an icon, {utf8.char(0xE88D)}`)
 			assert.equal(fetchText("@key"), "???key???")
 			Vars.state.mapLocales = {

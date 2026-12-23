@@ -1,23 +1,23 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/LightBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, the color config, minimapColor and LightBuild; no UI.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: Integer.class, the config key, is Block.INTEGER.
 
 -- A lamp: it burns power to throw light in a color the player (or a processor) picks, held
 -- as the building's int config.
 --
 -- The translation: Integer.class, the config key, is Block.INTEGER (Block's header), and
 -- the handler is upstream's assignment, live on anything holding a color field.
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - UI: the building's color picker (buildConfiguration).
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
 local Env = require("../../meta/Env")
+local Icon = require("../../../gen/Icon")
 local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
+local Styles = require("../../../ui/Styles")
 local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
 
@@ -27,10 +27,6 @@ local LightBlock = setmetatable({}, Block)
 LightBlock.__index = LightBlock
 
 export type LightBlock = any
-
-local function notPorted(what: string): never
-	error(`LightBlock: not yet ported ({what})`, 3)
-end
 
 function LightBlock.construct(self: LightBlock, name: string)
 	Block.construct(self, name)
@@ -142,8 +138,15 @@ function LightBuild.updateTile(self: any)
 	self.smoothTime = Mathf.lerpDelta(self.smoothTime, self.timeScale, f32(0.1))
 end
 
-function LightBuild.buildConfiguration(_self: any, _table: any)
-	notPorted("UI")
+function LightBuild.buildConfiguration(self: any, table_: any)
+	table_
+		:button(Icon.pencil, Styles.cleari, function()
+			Vars.ui.picker:show(Tmp.c1:setInt(self.color):aFloat(0.5), false, function(res: any)
+				self:configure(res:rgba())
+			end)
+			self:deselect()
+		end)
+		:size(40)
 end
 
 function LightBuild.onConfigureBuildTapped(self: any, other: any): boolean

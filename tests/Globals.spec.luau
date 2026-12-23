@@ -92,6 +92,20 @@ return keep({ Vars, Core }, {
 		assert.equal(globals.changes(before), {})
 	end,
 
+	["what the watched modules listen for as they load is put back too"] = function()
+		local before = globals.snapshot()
+		globals.restore(before)
+		local found = false
+		for _, entry in globals.snapshot().entries do
+			if
+				rawequal(entry.class, EventType.ContentInitEvent) and string.find(entry.from, "src/core/Vars:", 1, true)
+			then
+				found = entry.stays
+			end
+		end
+		assert.truthy(found, "the listener that makes Vars.emptyTile")
+	end,
+
 	["a world left behind is named by its constructor's listeners, and collect's are taken back"] = function()
 		local before = globals.snapshot()
 		local drop = Events.collect(function()
@@ -123,6 +137,18 @@ return keep({ Vars, Core }, {
 		assert.equal(globals.changes(before), {})
 		Time.updateGlobal()
 		assert.equal(Time.delta, 1)
+	end,
+
+	["the date is watched, and goes on from where it was"] = function()
+		local before = globals.snapshot()
+		local millis = Time.millis()
+		Time.setMillis(millis + 5000)
+		Time.updateGlobal()
+		assert.equal(globals.changes(before), { "Time's date is moved by 5000 ms (Time.setMillis)" })
+		local passed = Time.timeSinceMillis(millis + 5000)
+		globals.restore(before)
+		assert.equal(globals.changes(before), {})
+		assert.equal(Time.millis(), millis + passed)
 	end,
 
 	["entities left in Groups and the statics that leak are named, and put back"] = function()

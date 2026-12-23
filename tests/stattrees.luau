@@ -1,33 +1,34 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- For StatElements.spec: what tools/extract/VectorsPower.java's Trees sets up, and its text for a tree of elements.
---
--- A Label waits for fonts, so while with() runs a table takes text into a stand-in, which keeps its text and style. When
--- Label is there, labels() can go, and tree() can read the real one.
+local Button = require("../src/core/arc/scene/ui/Button")
 local Cell = require("../src/core/arc/scene/ui/layout/Cell")
 local ClickListener = require("../src/core/arc/scene/event/ClickListener")
 local Collapser = require("../src/core/arc/scene/ui/layout/Collapser")
 local Color = require("../src/core/arc/graphics/Color")
 local Core = require("../src/core/arc/Core")
-local Element = require("../src/core/arc/scene/Element")
+local Font = require("../src/core/arc/graphics/g2d/Font")
 local GameState = require("../src/core/core/GameState")
 local HandCursorListener = require("../src/core/arc/scene/event/HandCursorListener")
 local I18NBundle = require("../src/core/arc/util/I18NBundle")
 local Icon = require("../src/core/gen/Icon")
 local Image = require("../src/core/arc/scene/ui/Image")
 local ImageButton = require("../src/core/arc/scene/ui/ImageButton")
+local Label = require("../src/core/arc/scene/ui/Label")
 local Locale = require("../src/core/java/Locale")
 local MockApplication = require("../src/core/arc/mock/MockApplication")
 local MockGraphics = require("../src/core/arc/mock/MockGraphics")
 local Num = require("../src/core/java/Num")
 local Obj = require("../src/core/java/Obj")
-local Pool = require("../src/core/arc/util/pooling/Pool")
+local Scene = require("../src/core/arc/scene/Scene")
+local Settings = require("../src/core/arc/Settings")
 local Stack = require("../src/core/arc/scene/ui/layout/Stack")
 local Styles = require("../src/core/ui/Styles")
 local Table = require("../src/core/arc/scene/ui/layout/Table")
 local TextFormatter = require("../src/core/arc/util/TextFormatter")
 local Texture = require("../src/core/arc/graphics/Texture")
 local TextureAtlas = require("../src/core/arc/graphics/g2d/TextureAtlas")
+local TextureRegion = require("../src/core/arc/graphics/g2d/TextureRegion")
 local TextureRegionDrawable = require("../src/core/arc/scene/style/TextureRegionDrawable")
 local Tooltip = require("../src/core/arc/scene/ui/Tooltip")
 local UI = require("../src/core/core/UI")
@@ -36,7 +37,6 @@ local Vars = require("../src/core/Vars")
 
 local stattrees = {}
 
-local OUTLINE = {}
 -- A cell's fields, in the vectors' order.
 local CELL = {
 	"minWidth",
@@ -61,50 +61,6 @@ local CELL = {
 -- What clicks have asked the content dialog to show.
 local shows: { string } = {}
 
--- The text a Label shows: a key of the bundle after an @, if it has it.
-local function labelText(text: string): string
-	local first = string.sub(text, 1, 1)
-	if first == "@" or first == "$" then
-		return Core.bundle:get(string.sub(text, 2), text)
-	end
-	return text
-end
-
--- Runs body while tables take text.
-local function labels(body: () -> ())
-	local pool: any = Table.cellPool
-
-	local function add(self: any, element: any): any
-		if type(element) ~= "string" then
-			return Table.add(self, element)
-		end
-		local label = Element.new()
-		label.text = labelText(element)
-		local cell = Table.add(self, label)
-		cell.style = function(it: any, style: any): any
-			label.labelStyle = style
-			return it
-		end
-		return cell
-	end
-	-- Every table gets a cell for its defaults before anything is put in it.
-	pool.obtain = function(self: any): any
-		local cell = Pool.obtain(self)
-		rawset(cell, "style", nil)
-		cell.setLayout = function(it: any, layout: any)
-			Cell.setLayout(it, layout)
-			layout.add = add
-		end
-		return cell
-	end
-	local ok, err = pcall(body)
-	pool.obtain = nil
-	pool:clear()
-	if not ok then
-		error(err, 0)
-	end
-end
-
 function stattrees.region(name: string): any
 	return Core.atlas:addRegion(name, Texture.new(name, 32, 32), 0, 0, 32, 32)
 end
@@ -123,6 +79,7 @@ function stattrees.with(java: any, body: () -> ())
 	-- A tooltip has a timer.
 	Core.app = MockApplication.new()
 	Core.graphics = MockGraphics.new()
+	Core.settings = Settings.new()
 	Core.atlas = TextureAtlas.new()
 	local region = stattrees.region
 	region("error")
@@ -152,7 +109,14 @@ function stattrees.with(java: any, body: () -> ())
 	end
 
 	local styles, icons, units = table.clone(Styles :: any), table.clone(Icon :: any), table.clone(UI :: any)
-	Styles.outlineLabel = OUTLINE
+	-- A font without glyphs: no text has a width.
+	local data = Font.FontData.new()
+	data.capHeight = 13
+	local font = Font.new(data, TextureRegion.new(Texture.new("font", 32, 32)), false)
+	Core.scene = Scene.new()
+	Core.scene:addStyle(Label.LabelStyle, Label.LabelStyle.new(font, Color.white))
+	Core.scene:addStyle(Button.ButtonStyle, Button.ButtonStyle.new())
+	Styles.outlineLabel = Label.LabelStyle.new(font, Color.red)
 	Styles.grayPanel = drawable("panel")
 	Styles.emptyi = ImageButton.ImageButtonStyle.new()
 	Styles.emptyi.imageDown = drawable("empty-down")
@@ -179,7 +143,7 @@ function stattrees.with(java: any, body: () -> ())
 			return false
 		end,
 	} :: any
-	local ok, err = pcall(labels, body)
+	local ok, err = pcall(body)
 	Vars.headless = headless
 	for module, was in { [Styles :: any] = styles, [Icon :: any] = icons, [UI :: any] = units } do
 		for name in table.clone(module) do
@@ -253,8 +217,8 @@ local function tree(e: any): string
 		put("]")
 	elseif Obj.instanceOf(e, Image) then
 		put("I ", icon(e:getDrawable()), " ", e.scaling.name)
-	elseif e.text ~= nil then
-		put(if e.labelStyle == OUTLINE then "Lo" else "L", " '", e.text, "'")
+	elseif Obj.instanceOf(e, Label) then
+		put(if e:getStyle().fontColor:equals(Color.red) then "Lo" else "L", " '", e:getText(), "'")
 	else
 		error("an element Trees doesn't know")
 	end

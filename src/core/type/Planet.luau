@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Planet.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data, init's clip radius, sector loop and tech-tree wiring, and the data-only methods; no settings or campaign.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: no planet data files; init's sector loop as its notes say.
 --
 -- A planet: serpulo, erekir. ContentData builds the base game's from the dump
 -- (src/core/content/data/planet.luau); init gives the dump's nested sectors their Sector class and the planet
@@ -11,28 +11,24 @@
 --     sectorSize?): ContentData makes each with its name and fills the rest. Java's (int) casts of floats are
 --     Num.toInt, and its Math.max of floats Num.max.
 --   - visible() shares its name with the visible field, so it is isVisible (CLAUDE.md, rule 3).
---   - init's settings reads are what they are with fresh settings, which is what the dump holds: loadRules and
---     loadStats change nothing, and are skipped; applyDefaultRules copies the defaults over the rules, as JsonIO
---     would (the dump shows erekir's fog and rtsAI coming from its defaults).
+--   - init reads the rules, stats and sectors' info kept in Core.settings, which the host makes; without settings it
+--     reads none. applyDefaultRules copies the defaults over the rules, as JsonIO would (the dump shows erekir's fog
+--     and rtsAI coming from its defaults).
 --   - init's sector loop runs on the grid ensureSectors builds (its size is the one whose tile count is the
---     dump's sector count; a lone sector takes Ptile.empty, as Planets' asteroids do): loadInfo is skipped with
---     fresh settings (it changes nothing the dump holds, its resources starting empty), generateSector is
---     PlanetGenerator's empty default (no planet generator overrides it), and updateBaseCoverage computes each sector's threat.
+--     dump's sector count; a lone sector takes Ptile.empty, as Planets' asteroids do): generateSector is
+--     PlanetGenerator's empty default (no planet generator overrides it), and updateBaseCoverage computes each sector's
+--     threat.
 --   - drawArc, drawArcLine and the rest draw as upstream's do, on batches whose flushes are steps of the draw list
 --     (arc/graphics/Mesh). getSector(ray, radius?) and getSector(tile) are one method.
 --   - reloadMeshAsync's task runs on Core.executor, as UnitGroup's does (its header).
---   - getData reads no files: with loadPlanetData and no data it errors, and otherwise returns the data.
---   - applyRules waits for the campaign rules: it errors without applying anything.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Settings (Core.settings): saveRules, loadRules, loadStats, saveStats, clearStats, getLastSector and
---     setLastSector.
---   - Campaign: applyRules, applyDefaultRules' JsonIO (done by hand above), stats() and CampaignStats.
---   - Blocks as floors: preset (it sets a floor), timeDestroy's replacements.
+--   - Planet data files: getData.
 local Angles = require("../arc/math/Angles")
 local Attributes = require("../world/blocks/Attributes")
 local Blending = require("../arc/graphics/Blending")
 local Blocks = require("../content/Blocks")
+local CampaignStats = require("../game/CampaignStats")
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
 local Core = require("../arc/Core")
@@ -333,8 +329,8 @@ function Planet.construct(self: Planet, name: string, parent: Planet?, radius: n
 	-- Data indicating attack sector positions and sector mappings.
 	self.data = nil
 
-	-- Statistics of this planet campaign.
-	self.campaignStats = nil
+	-- Statistics of this planet campaign. If statParent is not nil, this planet shares the same stats as the parent.
+	self.campaignStats = CampaignStats.new()
 
 	-- The constructor's bodies. For ContentData, parent and radius are nil and 0, and the dump fills them.
 	self.radius = if radius ~= nil then radius else 0
@@ -397,32 +393,51 @@ function Planet.removeContent(self: Planet)
 	end
 end
 
-function Planet.saveRules(_self: Planet)
-	notPorted("settings")
+function Planet.saveRules(self: Planet)
+	Core.settings:putJson(self.name .. "-campaign-rules", self.campaignRules)
 end
 
-function Planet.loadRules(_self: Planet)
-	notPorted("settings")
+function Planet.loadRules(self: Planet)
+	self.campaignRules = Core.settings:getJson(
+		self.name .. "-campaign-rules",
+		(require :: any)("../game/CampaignRules"),
+		function(): any
+			return self.campaignRules
+		end
+	)
 end
 
 -- stats() shares its name with the stats field, so it is getStats (CLAUDE.md, rule 3).
 function Planet.getStats(self: Planet): any
 	if self.statParent ~= nil then
-		return self.statParent:getStats()
+		return self.statParent.campaignStats
 	end
 	return self.campaignStats
 end
 
-function Planet.loadStats(_self: Planet)
-	notPorted("settings")
+function Planet.loadStats(self: Planet)
+	-- there is no need to load stats if the parent's ones are used
+	if self.statParent == nil then
+		self.campaignStats =
+			Core.settings:getJson(self.name .. "-campaign-stats", CampaignStats :: any, CampaignStats.new)
+	end
 end
 
-function Planet.saveStats(_self: Planet)
-	notPorted("settings")
+function Planet.saveStats(self: Planet)
+	if self.statParent ~= nil and self.statParent ~= self then
+		self.statParent:saveStats()
+	else
+		Core.settings:putJson(self.name .. "-campaign-stats", self.campaignStats)
+	end
 end
 
-function Planet.clearStats(_self: Planet)
-	notPorted("settings")
+function Planet.clearStats(self: Planet)
+	if self.statParent ~= nil and self.statParent ~= self then
+		self.statParent:clearStats()
+	else
+		self.campaignStats = CampaignStats.new()
+		self:saveStats()
+	end
 end
 
 function Planet.getStartSector(self: Planet): any?
@@ -432,8 +447,17 @@ function Planet.getStartSector(self: Planet): any?
 	return self.sectors:get(self.startSector)
 end
 
-function Planet.applyRules(_self: Planet, _rules: any, _customGame: boolean?)
-	notPorted("CampaignRules")
+function Planet.applyRules(self: Planet, rules: any, customGame: boolean?)
+	self.ruleSetter(rules)
+
+	rules.attributes:clear()
+	rules.attributes:add(self.defaultAttributes)
+	rules.env = self.defaultEnv
+	rules.planet = self
+
+	if not customGame then
+		self.campaignRules:apply(self, rules)
+	end
 end
 
 -- Copies the defaults over the rules, as JsonIO would: the values are plain data (bools and an enum marker), so a
@@ -446,12 +470,17 @@ function Planet.applyDefaultRules(self: Planet, rules: any)
 	end
 end
 
-function Planet.getLastSector(_self: Planet): any?
-	return notPorted("settings")
+function Planet.getLastSector(self: Planet): any?
+	if self.sectors:isEmpty() then
+		return nil
+	end
+	return self.sectors:get(
+		math.min(Core.settings:getInt(self.name .. "-last-sector", self.startSector), self.sectors.size - 1)
+	)
 end
 
-function Planet.setLastSector(_self: Planet, _sector: any)
-	notPorted("settings")
+function Planet.setLastSector(self: Planet, sector: any)
+	Core.settings:put(self.name .. "-last-sector", sector.id)
 end
 
 function Planet.preset(self: Planet, index: number, preset: any)
@@ -594,6 +623,10 @@ end
 function Planet.init(self: Planet)
 	UnlockableContent.init(self)
 	Planet.applyDefaultRules(self, self.campaignRules)
+	if Core.settings ~= nil then
+		self:loadRules()
+		self:loadStats()
+	end
 
 	if self.techTree == nil then
 		local TechTree = (require :: any)("../content/TechTree")
@@ -609,7 +642,11 @@ function Planet.init(self: Planet)
 
 	ensureSectors(self)
 
-	-- Upstream's loadInfo loop runs here: skipped with the settings reads (see the header).
+	if Core.settings ~= nil then
+		for _, sector in self.sectors do
+			sector:loadInfo()
+		end
+	end
 
 	if self.generator ~= nil then
 		-- generateSector is PlanetGenerator's empty default, and no planet generator overrides it. A generator that isn't

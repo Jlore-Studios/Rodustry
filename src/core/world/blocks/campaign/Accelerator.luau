@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/campaign/Accelerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the launch cutscene and the UI; the field progress is progressField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the bar's contents; the field progress is progressField.
 
 -- The interplanetary accelerator: fed one core's worth of items and a
 -- battery buffer of power, it builds that core and launches it to a
@@ -12,34 +12,48 @@
 -- and its length is the item count, as Block's filters' do. The zoom
 -- interps are Interp's pow4In function, one function in both fields, as
 -- upstream's one instance is. lightningLaunchChance is a double upstream.
--- Not yet ported, each path erroring so (port/status.json):
---   - The launch: buildConfiguration past its guard (the planet dialog picks the sector), and the cutscene the
---     renderer runs (beginLaunch, updateLaunch, zoomLaunch).
---   - Rendering: drawLaunch, the renderer's. UI: the bar's contents, getCursor.
+-- beginLaunch and updateLaunch both strike lightning from the edge, one method here (strike); the fins that three
+-- methods work out from the launch's time are liftFin and chargingFin.
+-- Not yet ported, each path erroring so (port/status.json): the progress bar's contents (ui's lane).
+local Actions = require("../../../arc/scene/actions/Actions")
 local Angles = require("../../../arc/math/Angles")
 local Blending = require("../../../arc/graphics/Blending")
 local Block = require("../../Block")
 local Blocks = require("../../../content/Blocks")
 local Building = require("../../../entities/Building")
+local Color = require("../../../arc/graphics/Color")
 local Core = require("../../../arc/Core")
+local CoreBlock = require("../storage/CoreBlock")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
+local Effect = require("../../../entities/Effect")
+local Events = require("../../../arc/Events")
+local EventType = require("../../../game/EventType")
 local Fill = require("../../../arc/graphics/g2d/Fill")
+local Fx = require("../../../content/Fx")
+local Graphics = require("../../../arc/Graphics")
+local Image = require("../../../arc/scene/ui/Image")
 local Interp = require("../../../arc/math/Interp")
+local ItemSeq = require("../../../type/ItemSeq")
 local LaunchAnimator = require("../LaunchAnimator")
 local Layer = require("../../../graphics/Layer")
+local Lightning = require("../../../entities/Lightning")
 local Lines = require("../../../arc/graphics/g2d/Lines")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
 local RandomSound = require("../../../arc/audio/RandomSound")
+local Scl = require("../../../arc/scene/ui/layout/Scl")
 local Shaders = require("../../../graphics/Shaders")
 local Sounds = require("../../../gen/Sounds")
+local Texture = require("../../../arc/graphics/Texture")
 local Time = require("../../../arc/util/Time")
 local Tmp = require("../../../arc/util/Tmp")
+local Touchable = require("../../../arc/scene/event/Touchable")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
+local SystemCursor = Graphics.Cursor.SystemCursor
 
 local Accelerator = setmetatable({}, Block)
 Accelerator.__index = Accelerator
@@ -306,8 +320,8 @@ function AcceleratorBuild.canLaunch(self: AcceleratorBuild): boolean
 		and not self.launching
 end
 
-function AcceleratorBuild.getCursor(_self: AcceleratorBuild): any
-	return notPorted("UI")
+function AcceleratorBuild.getCursor(self: AcceleratorBuild): any
+	return if self:canLaunch() then SystemCursor.hand else (Building :: any).getCursor(self)
 end
 
 function AcceleratorBuild.drawSelect(self: AcceleratorBuild)
@@ -318,7 +332,7 @@ function AcceleratorBuild.drawSelect(self: AcceleratorBuild)
 	end
 end
 
--- Past its guard, the planet dialog picks the sector, and the launch it starts runs from there.
+-- The planet dialog picks the sector, and the launch it starts runs from there.
 function AcceleratorBuild.buildConfiguration(self: AcceleratorBuild, _table: any)
 	self:deselect()
 
@@ -326,7 +340,45 @@ function AcceleratorBuild.buildConfiguration(self: AcceleratorBuild, _table: any
 		return
 	end
 
-	notPorted("UI")
+	local ui, state, block = Vars.ui :: any, Vars.state, self.block
+	if ui == nil or ui.planet == nil then
+		notPorted("UI")
+	end
+
+	local from: any = state.rules.sector
+	local candidates = if block.launchCandidates == nil then from.planet.launchCandidates else block.launchCandidates
+	ui.planet:showPlanetLaunch(from, candidates, function(sector: any)
+		if self:canLaunch() then
+			self:consume()
+			local resources = ItemSeq.new()
+			resources:add(self.items)
+			self.items:clear()
+
+			self.power.graph:useBatteries(block.powerBufferRequirement)
+			self.progressField = 0
+
+			local renderer: any = Vars.renderer
+			renderer:showLaunch(self)
+
+			Time.runTask(f32(self:launchDuration() - 6), function()
+				--unlock right before launch
+				self.launching = false
+				sector.planet.unlockedOnLand:each(function(content: any)
+					content:unlock()
+				end)
+
+				local universe: any = Vars.universe
+				universe:clearLoadoutInfo()
+				universe:updateLaunchResources(resources)
+				universe:updateLoadout(block.launchBlock)
+
+				local control: any = (Vars :: any).control
+				control:playSector(sector)
+			end)
+		end
+	end)
+
+	Events.fire(EventType.Trigger.acceleratorUse)
 end
 
 function AcceleratorBuild.getMaximumAccepted(self: AcceleratorBuild, item: any): number
@@ -355,9 +407,6 @@ function AcceleratorBuild.read(self: AcceleratorBuild, read: any, revision: numb
 end
 
 --launch animator stuff:
-AcceleratorBuild.drawLaunchGlobalZ = function(_self: AcceleratorBuild)
-	notPorted("rendering")
-end
 
 function AcceleratorBuild.launchDuration(self: AcceleratorBuild): number
 	return f32(self.block.launchDuration + self.block.chargeDuration)
@@ -367,13 +416,87 @@ function AcceleratorBuild.landMusic(_self: AcceleratorBuild): any
 	return nil
 end
 
--- The renderer calls this, zoomLaunch and updateLaunch while its launch cutscene runs, on a client.
-function AcceleratorBuild.beginLaunch(_self: AcceleratorBuild, launching: boolean)
+function AcceleratorBuild.beginLaunch(self: AcceleratorBuild, launching: boolean)
 	if not launching then
 		return
 	end
 
-	notPorted("rendering")
+	local block = self.block
+	self.launching = true
+	Fx.coreLaunchConstruct:at(self.x, self.y, block.launchBlock.size)
+
+	self.cloudSeed = Mathf.random(1)
+	local margin = 30
+
+	local image = Image.new()
+	image.color.a = 0
+	image.touchableField = Touchable.disabled
+	image:setFillParent(true)
+	image:actions({
+		Actions.delay(f32(f32(self:launchDuration() - margin) / 60)),
+		Actions.fadeIn(f32(margin / 60), Interp.pow2In),
+		Actions.delay(f32(6 / 60)),
+		Actions.remove(),
+	})
+	image:update(function()
+		local ui: any = Vars.ui
+		image:toFront()
+		ui.loadfrag:toFront()
+		if Vars.state:isMenu() then
+			image:remove()
+		end
+	end)
+	Core.scene:add(image)
+	block.chargeSound:at(self)
+	block.constructSound:at(self)
+
+	Time.run(block.chargeDuration, function()
+		Fx.coreLaunchConstruct:at(self.x, self.y, block.launchBlock.size)
+		Fx.launchAccelerator:at(self.x, self.y)
+		Effect.shake(10, 14, self)
+		block.launchSound:at(self)
+
+		for _ = 1, block.launchLightning do
+			self:strike(Mathf.random(360))
+		end
+
+		local spacing = 12
+		for fi = 0, 12 do
+			Time.run(fi * 2, function()
+				local radius = f32(f32(block.size / 2) + 1 + spacing * fi)
+				local rays = Mathf.ceil(f32(f32(f32(radius * Mathf.PI) * 2) / 6))
+				for r = 0, rays - 1 do
+					if Mathf.chance(f32(f32(0.7) - f32(fi * f32(0.02)))) then
+						local angle = f32(r * 360 / rays)
+						local ox, oy = Angles.trnsx(angle, radius), Angles.trnsy(angle, radius)
+						local t: any = Vars.world:tileWorld(f32(self.x + ox), f32(self.y + oy))
+						if t ~= nil then
+							Fx.coreLandDust:at(
+								t:worldx(),
+								t:worldy(),
+								f32(angle + Mathf.range(30)),
+								Tmp.c1:set(t:floor().mapColor):mul(f32(f32(1.7) + Mathf.range(f32(0.15))))
+							)
+						end
+					end
+				end
+			end)
+		end
+	end)
+end
+
+-- Lightning from the edge at an angle, which beginLaunch and updateLaunch each write out in Java.
+function AcceleratorBuild.strike(self: AcceleratorBuild, a: number)
+	local block = self.block
+	Lightning.create(
+		self.team,
+		block.lightningColor,
+		block.lightningDamage,
+		f32(self.x + Angles.trnsx(a, block.lightningOffset)),
+		f32(self.y + Angles.trnsy(a, block.lightningOffset)),
+		a,
+		Mathf.randomInt(block.lightningLengthMin, block.lightningLengthMax)
+	)
 end
 
 function AcceleratorBuild.endLaunch(self: AcceleratorBuild)
@@ -381,16 +504,293 @@ function AcceleratorBuild.endLaunch(self: AcceleratorBuild)
 	self.launchTime = 0
 end
 
-function AcceleratorBuild.zoomLaunch(_self: AcceleratorBuild): number
-	return notPorted("rendering")
+-- How much of the launch is the charge, before the core lifts off.
+local function chargePart(block: any): number
+	return f32(block.chargeDuration / f32(block.launchDuration + block.chargeDuration))
 end
 
-function AcceleratorBuild.updateLaunch(_self: AcceleratorBuild)
-	notPorted("rendering")
+-- fin once the core lifts off: 1 to 0. It is 1 while the accelerator charges.
+local function liftFin(block: any, rawFin: number): number
+	local part = chargePart(block)
+	return f32(1 - f32(Mathf.clamp(f32(f32(1 - rawFin) - part)) / f32(1 - part)))
 end
 
-function AcceleratorBuild.drawLaunch(_self: AcceleratorBuild)
-	notPorted("rendering")
+-- chargeFin: 1 to 0 as the accelerator charges.
+local function chargingFin(block: any, rawFin: number): number
+	return f32(1 - Mathf.clamp(f32(f32(1 - rawFin) / chargePart(block))))
+end
+
+function AcceleratorBuild.zoomLaunch(self: AcceleratorBuild): number
+	local renderer: any, block = Vars.renderer, self.block
+	local rawTime = f32(self:launchDuration() - renderer:getLandTime())
+	local shake = if rawTime < block.chargeDuration
+		then Interp.pow10In(Mathf.clamp(f32(rawTime / block.chargeDuration)))
+		else 0
+
+	Core.camera.position:set(self.x, self.y):add(Tmp.v1:setToRandomDirection():scl(f32(shake * 2)))
+
+	if rawTime < block.chargeDuration then
+		local fin = f32(rawTime / block.chargeDuration)
+
+		return Interp.apply(block.chargeZoomInterp, Scl.scl(block.landZoomTo), Scl.scl(block.chargeZoomTo), fin)
+	else
+		local fin = liftFin(block, renderer:getLandTimeIn())
+
+		return Interp.apply(block.landZoomInterp, Scl.scl(block.landZoomFrom), Scl.scl(block.landZoomTo), fin)
+	end
+end
+
+function AcceleratorBuild.updateLaunch(self: AcceleratorBuild)
+	local renderer: any, block = Vars.renderer, self.block
+	local in_ = f32(renderer:getLandTimeIn() * self:launchDuration())
+	self.launchTime = f32(self:launchDuration() - in_)
+
+	local chargeFout = f32(1 - chargingFin(block, renderer:getLandTimeIn()))
+
+	if in_ > block.launchDuration then
+		if Mathf.chanceDelta(block.lightningLaunchChance * Interp.pow3In(chargeFout)) then
+			local a = Mathf.random(360)
+			block.lightningSound:at(self, f32(1 + Mathf.range(f32(0.1))), block.lightningSoundVolume)
+			self:strike(a)
+		end
+	end
+end
+
+function AcceleratorBuild.drawLaunch(self: AcceleratorBuild)
+	local renderer: any, rules: any = Vars.renderer, Vars.state.rules
+	local block, x, y = self.block, self.x, self.y
+	local clouds = Core.assets:get("sprites/clouds.png", Texture)
+
+	local rawTime = f32(self:launchDuration() - renderer:getLandTime())
+	local fin = liftFin(block, renderer:getLandTimeIn())
+
+	local cameraScl = renderer:getDisplayScale()
+
+	local fout = f32(1 - fin)
+	local scl = f32(Scl.scl(4) / cameraScl)
+	local pfin, pf = Interp.pow3Out(fin), Interp.pow2In(fout)
+
+	--draw particles
+	Draw.color(Pal.lightTrail)
+	Angles.randLenVectorsParticle(
+		1,
+		pfin,
+		100,
+		f32(f32(800 * scl) * pfin),
+		function(ax: number, ay: number, ffin: number, _ffout: number)
+			Lines.stroke(f32(f32(f32(scl * ffin) * pf) * 3))
+			Lines.lineAngle(x + ax, y + ay, Mathf.angle(ax, ay), f32(f32(f32(ffin * 20) + 1) * scl))
+		end
+	)
+	Draw.color()
+
+	if rawTime >= block.chargeDuration then
+		self:drawLanding(fin, x, y)
+	end
+
+	Draw.color()
+	Draw.mixcol(Color.white, Interp.pow5In(fout))
+
+	--accent tint indicating that the core was just constructed
+	if renderer:isLaunching() then
+		local f = Mathf.clamp(f32(1 - f32(fout * 12)))
+		if f > f32(0.001) then
+			Draw.mixcol(Pal.accent, f)
+		end
+	end
+
+	--draw clouds
+	if rules.cloudColor.a > f32(0.0001) then
+		local camera = Core.camera
+		local position, width, height = camera.position, camera.width, camera.height
+		local scaling = CoreBlock.cloudScaling
+		local sscl =
+			f32(math.max(f32(1 + f32(Mathf.clamp(f32(fin + CoreBlock.cfinOffset)) * CoreBlock.cfinScl)), 0) * cameraScl)
+
+		Tmp.tr1:set(clouds)
+		Tmp.tr1:set(
+			f32(f32(position.x - f32(f32(width / 2) * sscl)) / scaling),
+			f32(f32(position.y - f32(f32(height / 2) * sscl)) / scaling),
+			f32(f32(position.x + f32(f32(width / 2) * sscl)) / scaling),
+			f32(f32(position.y + f32(f32(height / 2) * sscl)) / scaling)
+		)
+
+		Tmp.tr1:scroll(f32(10 * self.cloudSeed), f32(10 * self.cloudSeed))
+
+		Draw.alpha(
+			f32(Mathf.sample(CoreBlock.cloudAlphas, f32(fin + CoreBlock.calphaFinOffset)) * CoreBlock.cloudAlpha)
+		)
+		Draw.mixcol(rules.cloudColor, rules.cloudColor.a)
+		Draw.rect(Tmp.tr1, position.x, position.y, width, height)
+		Draw.reset()
+	end
+end
+
+AcceleratorBuild.drawLaunchGlobalZ = function(self: AcceleratorBuild)
+	local renderer: any, block = Vars.renderer, self.block
+	local rawFin = renderer:getLandTimeIn()
+
+	local fout = f32(1 - liftFin(block, rawFin))
+	local chargeFout = f32(1 - chargingFin(block, rawFin))
+
+	--fade out rings during launch.
+	chargeFout = Mathf.clamp(f32(chargeFout - f32(fout * 2)))
+
+	local spacing = f32(1 / f32(block.chargeRings + block.chargeRingMerge))
+
+	for i = 0, block.chargeRings - 1 do
+		local cfin = Mathf.clamp(
+			f32(
+				f32(f32(chargeFout * block.ringSpeedup) - f32(spacing * i))
+					/ f32(spacing * f32(1 + block.chargeRingMerge))
+			)
+		)
+		if cfin > 0 then
+			self:drawRing(f32(block.ringRadBase + f32(block.ringRadSpacing * Mathf.pow(i, block.ringRadPow))), cfin)
+		end
+	end
+end
+
+function AcceleratorBuild.drawRing(self: AcceleratorBuild, radius: number, fin: number)
+	local block, x, y = self.block, self.x, self.y
+	Draw.z(Layer.effect)
+
+	local fout = f32(1 - fin)
+	local rotate = f32(Interp.pow4In(fout) * 90)
+	local rad = f32(radius + f32(20 * Interp.pow4In(fout)))
+
+	Lines.stroke(f32(block.ringStroke * fin), block.ringColor)
+
+	Draw.color(Pal.command, block.ringColor, fin)
+
+	--handles
+	for i = 0, 3 do
+		local angle = f32(i * 90 + 45 + rotate)
+		local len, tilted = block.ringHandleLen, f32(rad * block.ringHandleTilt)
+		Lines.beginLine()
+		Lines.linePoint(Tmp.v1:trns(f32(angle - len), tilted):add(x, y))
+		Lines.linePoint(Tmp.v2:trns(angle, rad):add(x, y))
+		Lines.linePoint(Tmp.v3:trns(f32(angle + len), tilted):add(x, y))
+		Lines.endLine(false)
+	end
+
+	Draw.scl(fin)
+
+	--selection triangles
+	for i = 0, 3 do
+		local angle = f32(i * 90 + rotate)
+
+		Draw.rect(
+			block.selectArrowRegion,
+			x + Angles.trnsx(angle, rad),
+			y + Angles.trnsy(angle, rad),
+			f32(angle + 180 + 45)
+		)
+
+		--shape variant:
+		--Lines.poly(x + Angles.trnsx(angle, rad), y + Angles.trnsy(angle, rad), 3, ringArrowRad * fin, angle + 180f);
+	end
+
+	Draw.scl()
+end
+
+function AcceleratorBuild.drawLanding(self: AcceleratorBuild, fin: number, x: number, y: number)
+	local renderer: any, block = Vars.renderer, self.block
+	local launchBlock, team = block.launchBlock, self.team
+	local size = launchBlock.size
+	local rawTime = f32(self:launchDuration() - renderer:getLandTime())
+	local fout = f32(1 - fin)
+
+	local scl = if rawTime < block.chargeDuration then 1 else f32(Scl.scl(4) / renderer:getDisplayScale())
+	local shake = 0
+	local s = launchBlock.region.width * launchBlock.region:scl() * scl * 3.6 * Interp.pow2Out(fout)
+	local rotation = f32(Interp.pow2In(fout) * 135)
+	x += Mathf.range(shake)
+	y += Mathf.range(shake)
+	local thrustOpen = 0.25
+	local thrusterFrame = if fin >= thrustOpen then 1 else f32(fin / thrustOpen)
+	local thrusterSize = Mathf.sample(CoreBlock.thrusterSizes, fin)
+
+	--when launching, thrusters stay out the entire time.
+	if renderer:isLaunching() then
+		local i = Interp.pow2Out
+		thrusterFrame = i(Mathf.clamp(f32(fout * 13)))
+		thrusterSize = i(Mathf.clamp(f32(fout * 9)))
+	end
+
+	Draw.color(Pal.lightTrail)
+	--TODO spikier heat
+	Draw.rect("circle-shadow", x, y, s, s)
+
+	Draw.scl(scl)
+
+	--draw thruster flame
+	local strength = (1 + (size - 3) / 2.5) * scl * thrusterSize * (0.95 + Mathf.absin(2, 0.1))
+	local offset = (size - 3) * 3 * scl
+
+	for i = 0, 3 do
+		Tmp.v1:trns(f32(i * 90 + rotation), 1)
+
+		Tmp.v1:setLength((size * Vars.tilesize / 2 + 1) * scl + strength * 2 + offset)
+		Draw.color(team.color)
+		Fill.circle(Tmp.v1.x + x, Tmp.v1.y + y, 6 * strength)
+
+		Tmp.v1:setLength((size * Vars.tilesize / 2 + 1) * scl + strength * 0.5 + offset)
+		Draw.color(Color.white)
+		Fill.circle(Tmp.v1.x + x, Tmp.v1.y + y, 3.5 * strength)
+	end
+
+	self:drawLandingThrusters(x, y, rotation, thrusterFrame)
+
+	Drawf.spinSprite(launchBlock.region, x, y, rotation)
+
+	Draw.alpha(Interp.pow4In(thrusterFrame))
+	self:drawLandingThrusters(x, y, rotation, thrusterFrame)
+	Draw.alpha(1)
+
+	local teamRegion = launchBlock.teamRegions[team.id + 1]
+	if teamRegion == launchBlock.teamRegion then
+		Draw.color(team.color)
+	end
+
+	Drawf.spinSprite(teamRegion, x, y, rotation)
+
+	Draw.color()
+	Draw.scl()
+	Draw.reset()
+end
+
+function AcceleratorBuild.drawLandingThrusters(
+	self: AcceleratorBuild,
+	x: number,
+	y: number,
+	rotation: number,
+	frame: number
+)
+	local core = self.block.launchBlock
+	local length = core.thrusterLength * (frame - 1) - 1 / 4
+	local alpha = Draw.getColorAlpha()
+
+	--two passes for consistent lighting
+	for j = 0, 1 do
+		for i = 0, 3 do
+			local reg = if i >= 2 then core.thruster2 else core.thruster1
+			local rot = f32(i * 90 + math.fmod(rotation, 90))
+			Tmp.v1:trns(rot, f32(length * Draw.xscl))
+
+			--second pass applies extra layer of shading
+			if j == 1 then
+				Tmp.v1:rotate(-90)
+				Draw.alpha(f32(f32(math.fmod(rotation, 90) / 90) * alpha))
+				rot -= 90
+				Draw.rect(reg, x + Tmp.v1.x, y + Tmp.v1.y, rot)
+			else
+				Draw.alpha(alpha)
+				Draw.rect(reg, x + Tmp.v1.x, y + Tmp.v1.y, rot)
+			end
+		end
+	end
+	Draw.alpha(1)
 end
 
 -- Whether x is an Accelerator: its class, or a superclass of its class, is Accelerator.

@@ -224,9 +224,7 @@ local function run(scenario: any)
 	Vars.state.rules.lighting = true
 	Vars.state.rules.fog = false
 	Vars.player = {
-		team = function()
-			return Team.get(scenario.team)
-		end,
+		team = Team.get(scenario.team),
 	}
 	local world: any
 	local _, registered = listeners.capture(function()

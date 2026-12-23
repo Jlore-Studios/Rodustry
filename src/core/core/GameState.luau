@@ -2,13 +2,14 @@
 -- Rodustry: derived from Mindustry core/src/mindustry/core/GameState.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-10. Changes: a new state's map is GameState.emptyMap, which Vars.init sets.
 
--- DataManager and MapLocales are required on first use: they require Vars, which holds this state. Java's new state reads
--- Vars.emptyMap, which is null until Vars.init(); emptyMap here is the same map, and nil until then.
+-- DataManager is required on first use: it requires Vars, which holds this state. Java's new state reads Vars.emptyMap,
+-- which is null until Vars.init(); emptyMap here is the same map, and nil until then.
 local Attributes = require("../world/blocks/Attributes")
 local Events = require("../arc/Events")
 local JavaEnum = require("../java/JavaEnum")
 local EventType = require("../game/EventType")
 local GameStats = require("../game/GameStats")
+local MapLocales = require("../type/MapLocales")
 local MapMarkers = require("../game/MapMarkers")
 local Rules = require("../game/Rules")
 local Teams = require("../game/Teams")
@@ -45,12 +46,12 @@ type Fields = {
 	map: any,
 	-- Map being playtested (not edited!)
 	playtestingMap: any,
-	-- Locale-specific string bundles of current map (type/MapLocales).
-	mapLocales: any,
 	-- Current game rules.
 	rules: Rules.Rules,
 	-- Markers not linked to objectives. Controlled by world processors.
 	markers: MapMarkers.MapMarkers,
+	-- Locale-specific string bundles of current map
+	mapLocales: MapLocales.MapLocales,
 	-- Statistics for this save/game. Displayed after game over.
 	stats: GameStats.GameStats,
 	-- Global attributes of the environment, calculated by weather.
@@ -80,9 +81,9 @@ function GameState.new(): GameState
 			serverTps = -1,
 			map = GameState.emptyMap,
 			playtestingMap = nil,
-			mapLocales = (require :: any)("../type/MapLocales").new(),
 			rules = Rules.new(),
 			markers = MapMarkers.new(),
+			mapLocales = MapLocales.new(),
 			stats = GameStats.new(),
 			envAttrs = Attributes.new(),
 			teams = Teams.new(),
