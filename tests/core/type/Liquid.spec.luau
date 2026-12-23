@@ -7,6 +7,7 @@
 local LAccess = require("../../../src/core/logic/LAccess")
 local Senseable = require("../../../src/core/logic/Senseable")
 local assert = require("../../assert")
+local Attribute = require("../../../src/core/world/meta/Attribute")
 local Color = require("../../../src/core/arc/graphics/Color")
 local ContentType = require("../../../src/core/ctype/ContentType")
 local Fx = require("../../../src/core/content/Fx")
@@ -151,9 +152,11 @@ return {
 	["what isn't ported errors, and what upstream leaves empty is empty"] = function()
 		Vars.init()
 		local liquid = Liquid.new("thing")
-		assert.errors(function()
-			liquid:willBoil()
-		end, "not yet ported (Attribute)")
+		-- it boils once the environment's heat reaches its boiling point
+		liquid.boilPoint = 0.5
+		assert.equal(liquid:willBoil(), false)
+		Vars.state.envAttrs:set(Attribute.heat, 0.5)
+		assert.equal(liquid:willBoil(), true)
 		assert.errors(function()
 			liquid:drawPuddle(nil)
 		end, "not yet ported (rendering)")
