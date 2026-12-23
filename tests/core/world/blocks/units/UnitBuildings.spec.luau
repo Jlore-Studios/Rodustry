@@ -4,6 +4,7 @@
 -- data/upstream/vectors/unitblocks.json (tools/extract/VectorsPayloads.java) runs again in the port, and every
 -- building's saved bytes and working fields must match at every sampled tick.
 
+local assert = require("../../../../assert")
 local fs = require("@lune/fs")
 local json = require("../../../../../tools/json")
 local payloadreplay = require("../../../../payloadreplay")
@@ -11,26 +12,18 @@ local payloadreplay = require("../../../../payloadreplay")
 local scenarios: { any } =
 	json.decode(fs.readFile("data/upstream/vectors/unitblocks.json"), { null = "null" }).scenarios
 
--- What a scenario still waits for, by the name in the error it stops at (docs/lanes/payloads.md, Needs).
-local WAITING: { [string]: string } = {
-	assembler = "WallBuild",
-	["cargo loader"] = "units (M9)",
-	factories = "units (M9)",
-	reconstructors = "units (M9)",
-	repair = "units (M9)",
+-- The scenarios whose buildings hold a unit when sampled. EntityIO can't write one yet (docs/lanes/payloads.md, Needs), so
+-- those samples' bytes aren't compared; all else is, the random numbers too.
+local UNWRITTEN: { [string]: boolean } = {
+	factories = true,
+	reconstructors = true,
 }
 
 local tests: { [string]: () -> () } = {}
 for _, scenario in scenarios do
-	local waits = WAITING[scenario.name]
-	tests[if waits == nil then scenario.name else `{scenario.name} (waits for {waits})`] = function()
-		if waits == nil then
-			payloadreplay.run(scenario)
-		else
-			payloadreplay.waiting(waits, function()
-				payloadreplay.run(scenario)
-			end)
-		end
+	tests[scenario.name] = function()
+		local unwritten = payloadreplay.run(scenario)
+		assert.equal(unwritten > 0, UNWRITTEN[scenario.name] == true, `{unwritten} samples without their bytes`)
 	end
 end
 return tests
