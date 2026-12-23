@@ -133,6 +133,11 @@ See [LANES.md](../LANES.md).
     `requiredPlanets` lacks the rules' planet. For that the option `planets` now sets `rules.planet`: the one planet, or
     the sun for several, as upstream's rules dialog does for all of them.
 
+- **Slice 13, faster specs** (`lane/mod-13-specs`): `ModsDialog.spec` made the game's content for each of its 67 cases, which
+  took most of its time. `tests/modsdialogs.luau` makes it once and gives each case a copy, and there are two specs, one
+  per dialog. A spec that needs the content in many tests does well to keep what `Vars.init()` and `createBaseContent()`
+  made, as `savefiles.inGame` does: `Vars.init()` again would forget the stances.
+
 ## Next
 
 1. A dump of what each class's constructor sets, from Java, to hold the port's `new()` to: a pack's new content starts
