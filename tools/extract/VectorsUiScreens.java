@@ -5,8 +5,9 @@
 //
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsUiStyles.java tools/extract/VectorsUiScreens.java
 //
-// A step is [name, number, tree, drawn]. The steps every case has: act, by so many seconds, with Time.delta 1.5; draw;
-// click, hover and leave, of the element with that number, counted as the tree is written. The rest are the case's own.
+// A step is [name, number, tree, drawn, told]. The steps every case has: act, by so many seconds, with Time.delta 1.5, after
+// what was posted to the application; draw; click, hover and leave, of the element with that number, counted as the tree
+// is written. The rest are the case's own.
 package rodustry;
 
 import arc.*;
@@ -108,6 +109,15 @@ public class VectorsUiScreens{
         if(e instanceof TextField) s.add("\"text\": " + str(((TextField)e).getText())).add("\"style\": " + style(((TextField)e).getStyle())).add("\"message\": " + (((TextField)e).getMessageText() == null ? "null" : str(((TextField)e).getMessageText())));
         if(e instanceof Slider) s.add("\"value\": " + str(bits(((Slider)e).getValue())));
         if(e instanceof Collapser) s.add("\"collapsed\": " + ((Collapser)e).isCollapsed());
+        // what a tooltip shows isn't in the scene, so no step can name an element of it
+        for(arc.scene.event.EventListener l : e.getListeners()) if(l instanceof Tooltip){
+            Table shown = ((Tooltip)l).getContainer();
+            shown.pack();
+            shown.act(0f);
+            int before = count;
+            s.add("\"tooltip\": " + tree(shown));
+            count = before;
+        }
         if(e instanceof Group){
             StringJoiner kids = new StringJoiner(",\n", "[", "]");
             for(Element child : ((Group)e).getChildren()) kids.add(tree(child));
@@ -122,6 +132,8 @@ public class VectorsUiScreens{
         final StringBuilder told = new StringBuilder();
         Cons<Table> build;
         Object[] steps;
+        /** Whether the tree is the whole scene's, dialogs and all, and not the table's alone. */
+        boolean whole;
     }
 
     static void pointer(Element e, InputEvent.InputEventType type){
@@ -129,6 +141,13 @@ public class VectorsUiScreens{
         event.type = type;
         event.pointer = -1;
         e.fire(event);
+    }
+
+    /** What was posted to the application, which runs it before it updates. */
+    static TaskQueue posted() throws Exception{
+        Field queue = arc.backend.headless.HeadlessApplication.class.getDeclaredField("runnables");
+        queue.setAccessible(true);
+        return (TaskQueue)queue.get(Core.app);
     }
 
     static String play(Case c) throws Exception{
@@ -139,16 +158,17 @@ public class VectorsUiScreens{
         root.setFillParent(true);
         Core.scene.add(root);
         c.build.get(root);
+        Element top = c.whole ? Core.scene.root : root;
         StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
         count = 0;
-        tree(root);
+        tree(top);
         for(int i = 0; i < c.steps.length; i += 2){
             String name = (String)c.steps[i];
             float n = ((Number)c.steps[i + 1]).floatValue();
             drawn = new StringJoiner(";");
             c.told.setLength(0);
             switch(name){
-                case "act" -> Core.scene.act(n);
+                case "act" -> { posted().run(); Core.scene.act(n); }
                 case "draw" -> Core.scene.draw();
                 case "click" -> order[(int)n].fireClick();
                 case "hover" -> pointer(order[(int)n], InputEvent.InputEventType.enter);
@@ -157,7 +177,7 @@ public class VectorsUiScreens{
             }
             count = 0;
             // the scene's whole tree, but for a draw, which changes none of it
-            String now = name.equals("draw") ? "null" : tree(root);
+            String now = name.equals("draw") ? "null" : tree(top);
             out.add("[" + str(name) + ", " + str(bits(n)) + ", " + now + ", " + str(drawn.toString()) + ", " + str(c.told.toString()) + "]");
         }
         return out.toString();
@@ -257,8 +277,20 @@ public class VectorsUiScreens{
         return c;
     }
 
+    interface Cases{
+        void add(StringJoiner out) throws Exception;
+    }
+
     @Test
     public void write() throws Exception{
+        record("screens", ObjectMap.of("bar.key", "a bar", "globalitems", "bacab", "unit.billions", "b", "unit.millions", "m", "unit.thousands", "k", "link.wiki.title", "A wiki", "link.f-droid.description", "abc"), VectorsUiScreens::cases);
+    }
+
+    /**
+     * Writes vectors/(file).json: what cases adds, each a "name: json", with the fonts and the regions that tests/screens.luau
+     * needs. For a recorder of another class too, which needs this file and VectorsUiStyles.java beside it. bundle: the texts.
+     */
+    static void record(String file, ObjectMap<String, String> bundle, Cases cases) throws Exception{
         String out = System.getenv("RODUSTRY_OUT");
         if(out == null) throw new IllegalStateException("set RODUSTRY_OUT to the output folder");
         java.nio.file.Path dir = java.nio.file.Paths.get(out, "vectors");
@@ -275,7 +307,7 @@ public class VectorsUiScreens{
                     Vars.init();
                     Vars.world = new World();
                     Vars.content.createBaseContent();
-                    java.nio.file.Files.write(dir.resolve("screens.json"), json().getBytes(StandardCharsets.UTF_8));
+                    java.nio.file.Files.write(dir.resolve(file + ".json"), json(bundle, cases).getBytes(StandardCharsets.UTF_8));
                 }catch(Throwable e){
                     error[0] = e;
                 }
@@ -286,7 +318,7 @@ public class VectorsUiScreens{
         if(error[0] != null) throw new RuntimeException(error[0]);
     }
 
-    static String json() throws Exception{
+    static String json(ObjectMap<String, String> bundle, Cases cases) throws Exception{
         r = new java.util.Random(52);
         names.clear();
         Core.graphics = new MockGraphics(){
@@ -300,7 +332,7 @@ public class VectorsUiScreens{
         Core.batch = new Recorder();
         Core.camera = new Camera();
         Core.bundle = I18NBundle.createEmptyBundle();
-        Core.bundle.setProperties(ObjectMap.of("bar.key", "a bar", "globalitems", "bacab", "unit.billions", "b", "unit.millions", "m", "unit.thousands", "k", "link.wiki.title", "A wiki", "link.f-droid.description", "abc"));
+        Core.bundle.setProperties(bundle);
         Scl.setProduct(1.25f);
         Time.delta = 1.5f;
         Atlas atlas = new Atlas();
@@ -327,6 +359,12 @@ public class VectorsUiScreens{
         UI.thousands = Core.bundle.get("unit.thousands");
 
         StringJoiner out = new StringJoiner(",\n", "{\n", "\n}\n");
+        cases.add(out);
+        out.add("\"small\": " + str(small)).add("\"large\": " + str(large)).add("\"regions\": " + atlas.made);
+        return out.toString();
+    }
+
+    static void cases(StringJoiner out) throws Exception{
         StringJoiner cases = new StringJoiner(",\n", "{\n", "\n}");
         cases.add("\"bars\": " + play(bars()));
         cases.add("\"items\": " + play(items()));
@@ -344,8 +382,5 @@ public class VectorsUiScreens{
         StringJoiner times = new StringJoiner(",\n", "[\n", "\n]");
         for(float t : new float[]{0, 59, 60, 599.9f, 600, 3599, 3600, 3660, 36000, 215999, 216000, 219660, 1296000 * 10f, 1e9f, -300, -36000}) times.add("[" + str(bits(t)) + ", " + str(UI.formatTime(t)) + "]");
         out.add("\"times\": " + times);
-
-        out.add("\"small\": " + str(small)).add("\"large\": " + str(large)).add("\"regions\": " + atlas.regions());
-        return out.toString();
     }
 }

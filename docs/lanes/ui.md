@@ -142,8 +142,19 @@ See [LANES.md](../LANES.md).
   - A host calls `UI.loadUnits()` once `Core.bundle` is there, for the letters `formatAmount` writes.
   - **The harness for every screen from here on:** `VectorsUiScreens.java` builds a table, takes steps with it (act, draw,
     click, hover, leave, and the case's own) and writes down the whole tree and the drawing after each. `tests/screens.luau`
-    replays that, and `Screens.spec.luau` has the cases. A new screen is one `Case` in each. The two recorders run
-    together: `sh tools/upstream-test.sh tools/extract/VectorsUiStyles.java tools/extract/VectorsUiScreens.java`.
+    replays that, and `Screens.spec.luau` has the cases. The recorders run together:
+    `sh tools/upstream-test.sh tools/extract/VectorsUiStyles.java tools/extract/VectorsUiScreens.java`.
+  - **Another lane's screens** go in a recorder of its own, `Vectors<Lane>Screens.java`, run with those two. Its test calls
+    `VectorsUiScreens.record("<file>", <the bundle's texts>, out -> out.add("\"cases\": ...play(...)))`, and its spec
+    `screens.hosted(vectors, run, <the same texts>)` with `screens.play` inside. For a dialog, set the `Case`'s `whole`,
+    and pass `true` last to `screens.play`: the tree is then the whole scene's, and starts at its root.
+  - `act` first runs what was posted to `Core.app`, as a frame does (`closeOnBack` posts its `hide`).
+  - The tree has what an element's tooltip shows, under `tooltip`. What moves only while the mouse is still or a `Timer`
+    runs isn't stepped.
+  - A recorder's random regions are made of their names alone. Upstream's build writes `Tex` in the order the disk lists
+    the sprites, so whatever depends on the order of the lookups differs between two machines.
+  - Mutants that survive change nothing that shows: first values set again before they're read, `f32` of a float,
+    `Table.left` of a table with nothing left over, a background that `Button.draw` sets each frame, and `opaque`.
 
 ## Next
 
