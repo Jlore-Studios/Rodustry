@@ -105,6 +105,9 @@ local function air(): any
 	return content:block("air")
 end
 
+-- The tag of Rules.tags that names a floor nothing may be built on.
+Build.closedFloorTag = "rodustry-closed-floor"
+
 local tmp = IntSet.new()
 
 function Build.beginBreak(unit: any, team: any, x: number, y: number)
@@ -400,6 +403,9 @@ function Build.validPlaceIgnoreUnits(
 
 	local offsetx = Num.idiv(-(blockType.size - 1), 2)
 	local offsety = Num.idiv(-(blockType.size - 1), 2)
+	-- Rodustry's own: a mode can name a floor that nothing may stand on (Tower Defense's path). The rules' tags are saved
+	-- and sent with them, so every side agrees.
+	local closedFloor = rules.tags:get(Build.closedFloorTag)
 	local Liquids = liquids()
 	local ConstructBlock = constructBlock()
 
@@ -429,6 +435,7 @@ function Build.validPlaceIgnoreUnits(
 					and not (blockType == check.blockField and team ~= Team.derelict and check:team() == Team.derelict)
 				) -- same block, same rotation
 				or not check:interactable(team) -- cannot interact
+				or (closedFloor ~= nil and check:floor().name == closedFloor)
 				or (not check:floor().placeableOn and not blockType.ignoreBuildDarkness) -- solid floor
 				-- when you have a payload, you cannot place blocks on things, even if normal placement rules allow
 				-- it. this is a hack that assumes checkVisible = true means it's coming from a payload
