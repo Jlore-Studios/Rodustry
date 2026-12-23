@@ -11,8 +11,11 @@
 --
 -- A subclass runs Action.construct in its new, and its className is its Java class's simple name, which toString gives
 -- without the "Action".
+local Pool = require("../util/pooling/Pool")
+
 local Action = {}
 Action.__index = Action
+Action[Pool.Poolable] = true
 
 export type Action = any
 

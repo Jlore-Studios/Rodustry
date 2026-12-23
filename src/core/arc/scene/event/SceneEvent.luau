@@ -14,8 +14,11 @@
 -- A cancelled event will be stopped and handled. Additionally, many actors will undo the side-effects of a canceled
 -- event.
 -- @author Nathan Sweet
+local Pool = require("../../util/pooling/Pool")
+
 local SceneEvent = {}
 SceneEvent.__index = SceneEvent
+SceneEvent[Pool.Poolable] = true
 
 export type SceneEvent = any
 

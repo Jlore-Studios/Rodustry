@@ -54,6 +54,7 @@ public class VectorsUi{
             java.nio.file.Files.write(dir.resolve("placement.json"), placement().getBytes(StandardCharsets.UTF_8));
             java.nio.file.Files.write(dir.resolve("editor.json"), editor().getBytes(StandardCharsets.UTF_8));
             java.nio.file.Files.write(dir.resolve("mapview.json"), mapView().getBytes(StandardCharsets.UTF_8));
+            java.nio.file.Files.write(dir.resolve("scene.json"), sceneTree().getBytes(StandardCharsets.UTF_8));
         });
     }
 
@@ -1439,5 +1440,863 @@ public class VectorsUi{
         Core.gl = gl;
         scl.set(null, 1f);
         return "{\"scales\": " + scales + ",\n\"bindings\": " + bindings + ",\n\"tools\": " + tools + ",\n\"brushes\": " + brushes + ",\n\"views\": " + views + "}\n";
+    }
+
+    // arc.scene: Scene, Element, Group, the listeners, the actions, the viewports and the drawables.
+
+    static final String[] sceneKeys = {"mouseLeft", "mouseRight", "a", "enter"};
+    static final String[] interps = {null, "linear", "smooth", "smooth2", "pow2", "pow3In", "pow3Out", "slope"};
+    static final int[] aligns = {Align.center, Align.left, Align.right, Align.top, Align.bottom, Align.topLeft, Align.topRight, Align.bottomLeft, Align.bottomRight};
+
+    static float floatField(Object object, Class<?> type, String name) throws Exception{
+        return ((Number)field(object, type, name)).floatValue();
+    }
+
+    /** Drawn, with a region's corners left out when it is a whole texture, as tests/drawn.luau writes them. */
+    static class SceneDrawn extends Drawn{
+        @Override
+        protected void draw(arc.graphics.g2d.TextureRegion region, float x, float y, float originX, float originY, float width, float height, float rotation){
+            boolean whole = region.u == 0 && region.v == 0 && region.u2 == 1 && region.v2 == 1;
+            out[0].add("[\"r\", \"white\", " + x + ", " + y + ", " + originX + ", " + originY + ", " + width + ", " + height + ", " + rotation + ", "
+                + bits(colorPacked) + ", " + bits(mixColorPacked) + ", " + z + ", \"" + (blending == Blending.normal ? "normal" : "other") + "\""
+                + (whole ? "" : ", " + region.u + ", " + region.v + ", " + region.u2 + ", " + region.v2) + "]");
+        }
+    }
+
+    static class SceneGraphics extends arc.mock.MockGraphics{
+        int width, height, requests;
+        String cursor = "none";
+
+        @Override public int getWidth(){ return width; }
+        @Override public int getHeight(){ return height; }
+        @Override public int getBackBufferWidth(){ return width; }
+        @Override public int getBackBufferHeight(){ return height; }
+        @Override public void requestRendering(){ requests++; }
+        @Override public void setSystemCursor(arc.Graphics.Cursor.SystemCursor cursor){ this.cursor = cursor.name(); }
+    }
+
+    /** One scene, given random steps. Each is written with what it returned, what was told on the way and what changed. */
+    static class SceneRun{
+        final Random rand;
+        final int index;
+        final arc.scene.Scene scene;
+        final SceneGraphics graphics = new SceneGraphics();
+        final SceneDrawn drawn = new SceneDrawn();
+        final List<arc.scene.Element> elements = new ArrayList<>();
+        final List<String> kinds = new ArrayList<>(), last = new ArrayList<>();
+        final List<arc.scene.event.EventListener> listeners = new ArrayList<>();
+        final StringJoiner steps = lines();
+        StringJoiner told = list();
+        String lastScene = "";
+        int counter;
+        boolean cancels;
+        /** Whether the tree mostly stays as it is, for the input to find. */
+        final boolean calm;
+
+        SceneRun(int index) throws Exception{
+            this.index = index;
+            calm = index >= 4;
+            rand = new Random(4000 + index);
+            // An event keeps what reset() leaves, so each run starts with new ones.
+            Field pools = arc.util.pooling.Pools.class.getDeclaredField("typePools");
+            pools.setAccessible(true);
+            ((ObjectMap<?, ?>)pools.get(null)).clear();
+            graphics.width = 300 + index * 20;
+            graphics.height = 240 + index * 10;
+            Core.graphics = graphics;
+            Core.input = new arc.mock.MockInput();
+            Core.app = new arc.mock.MockApplication(){
+                @Override public ApplicationType getType(){ return index % 4 == 3 ? ApplicationType.android : index % 4 == 2 ? ApplicationType.web : ApplicationType.desktop; }
+            };
+            Core.batch = drawn;
+            Core.scene = scene = new arc.scene.Scene();
+            if(index % 3 == 1){
+                scene.marginLeft = 8;
+                scene.marginRight = 3;
+                scene.marginTop = 5;
+                scene.marginBottom = 11;
+            }
+            elements.add(scene.root);
+            kinds.add("root");
+            for(int i = 1; i < 15; i++){
+                String kind = i < 5 ? "group" : i == 5 ? "clipper" : i % 2 == 0 ? "toggle" : "box";
+                int id = i;
+                kinds.add(kind);
+                elements.add(kind.equals("group") ? new arc.scene.Group(){
+                    @Override public void layout(){ tell("layout", id); }
+                    @Override public void childrenChanged(){ tell("childrenChanged", id); }
+                } : kind.equals("clipper") ? new Clipper(id) : kind.equals("toggle") ? new Toggle(id) : new Box(id));
+            }
+            for(int i = 0; i < elements.size(); i++) last.add("");
+        }
+
+        int id(Object element){
+            for(int i = 0; i < elements.size(); i++) if(elements.get(i) == element) return i;
+            return -1;
+        }
+
+        void tell(Object... parts){
+            StringJoiner s = list();
+            for(Object part : parts) s.add(json(part));
+            told.add(s.toString());
+        }
+
+        /** A value: an element is ["e", its index], a float ["f", its bits], a point ["v", x, y], a key ["k", name]. */
+        String json(Object value){
+            if(value == null) return "null";
+            if(value instanceof Float f) return "[\"f\", " + bits(f) + "]";
+            if(value instanceof arc.scene.Element e) return "[\"e\", " + id(e) + "]";
+            if(value instanceof Vec2 v) return "[\"v\", " + bits(v.x) + ", " + bits(v.y) + "]";
+            if(value instanceof arc.input.KeyCode k) return "[\"k\", " + string(k.name()) + "]";
+            if(value instanceof Enum<?> e) return string(e.name());
+            if(value instanceof String s) return string(s);
+            if(value instanceof Character c) return (int)c + "";
+            if(value instanceof Raw r) return r.text;
+            if(value instanceof Integer || value instanceof Boolean) return value.toString();
+            throw new IllegalArgumentException(value.getClass() + "");
+        }
+
+        record Raw(String text){}
+
+        class Box extends arc.scene.Element{
+            final int id;
+
+            Box(int id){ this.id = id; }
+
+            @Override public void layout(){ SceneRun.this.tell("layout", id); }
+            @Override public float getPrefWidth(){ return 10 + id; }
+            @Override public float getPrefHeight(){ return 20 - id; }
+            @Override public void rotationChanged(){ SceneRun.this.tell("rotationChanged", id); }
+
+            @Override
+            public void draw(){
+                super.draw();
+                arc.math.Mat t = arc.graphics.g2d.Draw.trans();
+                SceneRun.this.tell("draw", id, x, y, width, height, parentAlpha, t.val[0], t.val[1], t.val[3], t.val[4], t.val[6], t.val[7]);
+            }
+        }
+
+        class Toggle extends Box implements arc.scene.utils.Disableable{
+            boolean disabled;
+
+            Toggle(int id){ super(id); }
+
+            @Override public boolean isDisabled(){ return disabled; }
+            @Override public void setDisabled(boolean disabled){ this.disabled = disabled; }
+        }
+
+        class Clipper extends arc.scene.Group{
+            final int id;
+
+            Clipper(int id){ this.id = id; }
+
+            @Override
+            public void draw(){
+                boolean clipped = clipBegin();
+                SceneRun.this.tell("clip", id, clipped);
+                if(!clipped) return;
+                Rect r = arc.graphics.g2d.ScissorStack.peek();
+                SceneRun.this.tell("scissor", r.x, r.y, r.width, r.height);
+                super.draw();
+                clipEnd();
+            }
+        }
+
+        // The listeners.
+
+        Object[] of(int id, String name, arc.scene.event.InputEvent e, Object... more){
+            List<Object> parts = new ArrayList<>(List.of(name, id));
+            for(Object part : more) parts.add(part);
+            for(Object part : new Object[]{e.type, e.targetActor, e.listenerActor, e.relatedActor, e.stageX, e.stageY, e.pointer, e.keyCode, e.scrollAmountX, e.scrollAmountY, e.character, e.capture, e.handled, e.isTouchFocusCancel()}) parts.add(part);
+            return parts.toArray();
+        }
+
+        class Note extends arc.scene.event.InputListener{
+            final int id, answers;
+            final String trick, on;
+
+            Note(int id, int answers, String trick, String on){
+                this.id = id;
+                this.answers = answers;
+                this.trick = trick;
+                this.on = on;
+            }
+
+            boolean told(int bit, String name, arc.scene.event.InputEvent e, Object... more){
+                SceneRun.this.tell(of(id, name, e, more));
+                if(on.equals(e.type.name())){
+                    switch(trick){
+                        case "stop" -> e.stop();
+                        case "cancel" -> e.cancel();
+                        case "handle" -> e.handle();
+                        case "remove" -> e.targetActor.remove();
+                        case "focus" -> e.listenerActor.requestKeyboard();
+                        case "scroll" -> e.listenerActor.requestScroll();
+                        case "cancelTouch" -> scene.cancelTouchFocus();
+                        case "drop" -> e.listenerActor.removeListener(this);
+                        case "except" -> scene.cancelTouchFocusExcept(this, e.listenerActor);
+                    }
+                }
+                return (answers & 1 << bit) != 0;
+            }
+
+            @Override public boolean touchDown(arc.scene.event.InputEvent e, float x, float y, int pointer, arc.input.KeyCode button){ return told(0, "touchDown", e, x, y, pointer, button); }
+            @Override public void touchUp(arc.scene.event.InputEvent e, float x, float y, int pointer, arc.input.KeyCode button){ told(0, "touchUp", e, x, y, pointer, button); }
+            @Override public void touchDragged(arc.scene.event.InputEvent e, float x, float y, int pointer){ told(0, "touchDragged", e, x, y, pointer); }
+            @Override public boolean mouseMoved(arc.scene.event.InputEvent e, float x, float y){ return told(1, "mouseMoved", e, x, y); }
+            @Override public void enter(arc.scene.event.InputEvent e, float x, float y, int pointer, arc.scene.Element from){ told(0, "enter", e, x, y, pointer, from); }
+            @Override public void exit(arc.scene.event.InputEvent e, float x, float y, int pointer, arc.scene.Element to){ told(0, "exit", e, x, y, pointer, to); }
+            @Override public boolean scrolled(arc.scene.event.InputEvent e, float x, float y, float amountX, float amountY){ return told(2, "scrolled", e, x, y, amountX, amountY); }
+            @Override public boolean keyDown(arc.scene.event.InputEvent e, arc.input.KeyCode key){ return told(3, "keyDown", e, key); }
+            @Override public boolean keyUp(arc.scene.event.InputEvent e, arc.input.KeyCode key){ return told(4, "keyUp", e, key); }
+            @Override public boolean keyTyped(arc.scene.event.InputEvent e, char character){ return told(5, "keyTyped", e, character); }
+        }
+
+        class Gesture extends arc.scene.event.ElementGestureListener{
+            final int id;
+
+            Gesture(int id, float square){
+                super(square, 1e6f, 1e6f, 0f);
+                this.id = id;
+            }
+
+            @Override public void touchDown(arc.scene.event.InputEvent e, float x, float y, int pointer, arc.input.KeyCode button){ SceneRun.this.tell(of(id, "touchDown", e, x, y, pointer, button, getTouchDownTarget())); }
+            @Override public void touchUp(arc.scene.event.InputEvent e, float x, float y, int pointer, arc.input.KeyCode button){ SceneRun.this.tell(of(id, "touchUp", e, x, y, pointer, button)); }
+            @Override public void tap(arc.scene.event.InputEvent e, float x, float y, int count, arc.input.KeyCode button){ SceneRun.this.tell(of(id, "tap", e, x, y, count, button)); }
+            @Override public void pan(arc.scene.event.InputEvent e, float x, float y, float dx, float dy){ SceneRun.this.tell(of(id, "pan", e, x, y, dx, dy)); }
+            @Override public void fling(arc.scene.event.InputEvent e, float x, float y, arc.input.KeyCode button){ SceneRun.this.tell(of(id, "fling", e, x, y, button)); }
+            @Override public void zoom(arc.scene.event.InputEvent e, float from, float to){ SceneRun.this.tell(of(id, "zoom", e, from, to)); }
+            @Override public void pinch(arc.scene.event.InputEvent e, Vec2 a, Vec2 b, Vec2 c, Vec2 d){ SceneRun.this.tell(of(id, "pinch", e, a, b, c, d)); }
+        }
+
+        /** What a click listener's own numbers are. */
+        void tellClick(int id, arc.scene.event.ClickListener l){
+            tell("click", id, l.isPressed(), l.isOver(), l.getTapCount(), l.inTapSquare(), l.getTouchDownX(), l.getTouchDownY(), l.getPressedPointer(), l.getPressedButton());
+        }
+
+        String addListener() throws Exception{
+            int id = listeners.size(), target = rand.nextInt(elements.size());
+            boolean capture = rand.nextInt(5) == 0;
+            int choice = rand.nextInt(13);
+            String text;
+            arc.scene.event.EventListener listener;
+            if(choice < 5){
+                String[] tricks = {"none", "stop", "cancel", "handle", "remove", "focus", "scroll", "cancelTouch", "drop", "except"};
+                String[] types = {"touchDown", "touchUp", "touchDragged", "mouseMoved", "enter", "exit", "scrolled", "keyDown", "keyUp", "keyTyped"};
+                String trick = tricks[rand.nextInt(tricks.length)], on = types[rand.nextInt(types.length)];
+                // Upstream adds the touch focus to the element's scene, so what leaves it then would throw.
+                if(trick.equals("remove") && on.equals("touchDown")) trick = "none";
+                int answers = rand.nextInt(64) | (rand.nextInt(3) != 0 ? 1 : 0);
+                listener = new Note(id, answers, trick, on);
+                text = "\"note\", " + answers + ", " + string(trick) + ", " + string(on);
+            }else if(choice < 8){
+                String[] types = {"plain", "hand", "ibeam"};
+                String type = types[rand.nextInt(3)];
+                boolean enabled = rand.nextInt(4) != 0, check = rand.nextBoolean();
+                String key = rand.nextInt(4) == 0 ? null : sceneKeys[rand.nextInt(2)];
+                float interval = rand.nextInt(4) == 0 ? 0 : 1e8f, square = rand.nextInt(30);
+                boolean stop = rand.nextInt(4) == 0;
+                arc.scene.event.ClickListener click;
+                if(type.equals("hand")){
+                    click = new arc.scene.event.HandCursorListener(() -> enabled, check){
+                        @Override public void clicked(arc.scene.event.InputEvent e, float x, float y){ SceneRun.this.tell("clicked", id, x, y); }
+                    };
+                }else if(type.equals("ibeam")){
+                    click = new arc.scene.event.IbeamCursorListener(){
+                        @Override public void clicked(arc.scene.event.InputEvent e, float x, float y){ SceneRun.this.tell("clicked", id, x, y); }
+                    };
+                }else{
+                    click = new arc.scene.event.ClickListener(){
+                        @Override public void clicked(arc.scene.event.InputEvent e, float x, float y){ SceneRun.this.tell("clicked", id, x, y); }
+                    };
+                }
+                click.setButton(key == null ? null : arc.input.KeyCode.valueOf(key));
+                click.setTapCountInterval(interval);
+                click.setTapSquareSize(square);
+                Field stops = arc.scene.event.ClickListener.class.getDeclaredField("stop");
+                stops.setAccessible(true);
+                stops.set(click, stop);
+                listener = click;
+                text = "\"click\", " + string(type) + ", " + enabled + ", " + check + ", " + string(key) + ", " + (interval == 0 ? 0 : 1) + ", " + (int)square + ", " + stop;
+            }else if(choice < 10){
+                int square = 1 + rand.nextInt(30);
+                listener = new Gesture(id, square);
+                text = "\"gesture\", " + square;
+            }else if(choice == 10){
+                // At most one cancels gaining the focus: two would hand it to and fro for ever, upstream too.
+                String refuses = !cancels && rand.nextBoolean() ? "gain" : "none";
+                if(refuses.equals("gain")) cancels = true;
+                listener = new arc.scene.event.FocusListener(){
+                    @Override public void keyboardFocusChanged(FocusEvent e, arc.scene.Element element, boolean focused){ note("keyboard", e, element, focused); }
+                    @Override public void scrollFocusChanged(FocusEvent e, arc.scene.Element element, boolean focused){ note("scroll", e, element, focused); }
+
+                    void note(String kind, FocusEvent e, arc.scene.Element element, boolean focused){
+                        SceneRun.this.tell("focus", id, kind, element, focused, e.type, e.relatedActor, e.listenerActor);
+                        if(focused && refuses.equals("gain")) e.cancel();
+                    }
+                };
+                text = "\"focus\", " + string(refuses);
+            }else if(choice == 11){
+                listener = new arc.scene.event.ChangeListener(){
+                    @Override public void changed(ChangeEvent e, arc.scene.Element actor){ SceneRun.this.tell("changed", id, actor, e.listenerActor); }
+                };
+                text = "\"change\"";
+            }else{
+                boolean answer = rand.nextBoolean(), resize = rand.nextBoolean();
+                if(resize){
+                    listener = new arc.scene.event.ResizeListener(){
+                        @Override public void resized(){ SceneRun.this.tell("resized", id); }
+                    };
+                    text = "\"resize\"";
+                }else{
+                    listener = new arc.scene.event.VisibilityListener(){
+                        @Override public boolean shown(){ SceneRun.this.tell("shown", id); return answer; }
+                        @Override public boolean hidden(){ SceneRun.this.tell("hidden", id); return answer; }
+                    };
+                    text = "\"visibility\", " + answer;
+                }
+            }
+            listeners.add(listener);
+            boolean added = capture ? elements.get(target).addCaptureListener(listener) : elements.get(target).addListener(listener);
+            return "[\"listen\", " + target + ", " + capture + ", " + text + "], " + added;
+        }
+
+        /** The listeners an element's own methods make. */
+        String easy(){
+            int id = listeners.size(), target = rand.nextInt(elements.size());
+            arc.scene.Element e = elements.get(target);
+            String[] names = {"dragged", "scrolled", "clicked", "clickedKey", "clickedTweak", "tapped", "hovered", "exited", "released", "changed", "keyDown", "keyDownKey"};
+            String name = names[rand.nextInt(names.length)];
+            switch(name){
+                case "dragged" -> e.dragged((x, y) -> tell("easy", id, x, y));
+                case "scrolled" -> e.scrolled(x -> tell("easy", id, x));
+                case "clicked" -> e.clicked(() -> tell("easy", id));
+                case "clickedKey" -> e.clicked(arc.input.KeyCode.mouseRight, () -> tell("easy", id));
+                case "clickedTweak" -> e.clicked(l -> l.setTapSquareSize(3), l -> tell("easy", id, l.getTapSquareSize()));
+                case "tapped" -> e.tapped(() -> tell("easy", id));
+                case "hovered" -> e.hovered(() -> tell("easy", id));
+                case "exited" -> e.exited(() -> tell("easy", id));
+                case "released" -> e.released(() -> tell("easy", id));
+                case "changed" -> e.changed(() -> tell("easy", id));
+                case "keyDown" -> e.keyDown(k -> tell("easy", id, k));
+                case "keyDownKey" -> e.keyDown(arc.input.KeyCode.a, () -> tell("easy", id));
+            }
+            // Not by the clock.
+            if(e.getListeners().peek() instanceof arc.scene.event.ClickListener click) click.setTapCountInterval(1e8f);
+            listeners.add(e.getListeners().peek());
+            return "[\"easy\", " + target + ", " + string(name) + "], null";
+        }
+
+        // Calls by name.
+
+        final String[] elementCalls = {
+            "setPosition XX", "setPosition XXA", "moveBy XX", "setWidth S", "setHeight S", "setSize SS", "setSize S", "sizeBy XX", "sizeBy X", "setBounds PPSS", "setBounds PPSS", "setBounds PPSS",
+            "setOrigin XX", "setOrigin A", "setOrigin A", "setScale CC", "setScale C", "scaleBy UU", "scaleBy U", "setRotation D", "setRotationOrigin DA", "rotateBy D", "setColor UUUU", "setTranslation XX",
+            "toFront ", "toBack ", "getZIndex ", "setZIndex N", "getX A", "getY A", "getTop ", "getRight ", "getWidth ", "getHeight ", "getRotation ", "requestKeyboard ", "requestScroll ", "hasKeyboard ", "hasScroll ", "hasMouse ",
+            "isDescendantOf E", "isAscendantOf E", "hasParent ", "isTouchable ", "screenToLocalCoordinates V", "stageToLocalCoordinates V", "localToStageCoordinates V", "localToParentCoordinates V",
+            "localToAscendantCoordinates EV", "parentToLocalCoordinates V", "invalidate ", "invalidateHierarchy ", "validate ", "needsLayout ", "pack ", "setFillParent Z", "setLayoutEnabled Z", "keepInStage ", "keepInStage ",
+            "getMinWidth ", "getMinHeight ", "getPrefWidth ", "getMaxWidth ", "getMaxHeight ", "hasActions ", "clearActions ", "fireClick ", "change ", "toString ", "remove ", "clearListeners ", "setBounds PPSS",
+        };
+        final String[] groupCalls = {
+            "addChild G", "addChild G", "addChild G", "addChild G", "addChildAt NG", "addChildBefore HG", "addChildAfter HG", "removeChild E", "removeChild EZ", "removeChild H", "swapActorInt=swapActor NN", "swapActor EE", "swapActor HH", "hasChildren ",
+            "setTransform Z", "isTransform ", "localToDescendantCoordinates KV", "find T", "findVisible T", "toString ", "clearChildren ", "clear ",
+        };
+        final String[] sceneCalls = {
+            "act ", "act U", "cancelTouchFocus ", "cancelTouchFocus E", "unfocus E", "unfocusAll ", "setKeyboardFocus E", "setKeyboardFocus E", "setKeyboardFocus O", "setScrollFocus E", "setScrollFocus O", "getKeyboardFocus ", "getScrollFocus ", "hit XXZ", "hit XXZ", "hit PPZ",
+            "screenToStageCoordinates V", "stageToScreenCoordinates V", "hasMouse ", "hasMouse PP", "hasKeyboard ", "hasScroll ", "getHoverElement ", "find T", "findVisible T", "getWidth ", "getHeight ", "resize WW", "hasField ", "hasDialog ",
+            "setActionsRequestRendering Z", "getActionsRequestRendering ",
+        };
+
+        Object[] arg(char letter, arc.scene.Element on){
+            switch(letter){
+                case 'X': return new Object[]{float.class, rand.nextInt(4) == 0 ? 0f : rand.nextFloat() * 200 - 100};
+                case 'P': return new Object[]{float.class, rand.nextInt(600) / 4f};
+                case 'S': return new Object[]{float.class, rand.nextInt(480) / 4f + 20};
+                case 'C': return new Object[]{float.class, rand.nextInt(3) == 0 ? 1f : 0.5f + rand.nextFloat() * 1.5f};
+                case 'U': return new Object[]{float.class, rand.nextFloat() / 2};
+                case 'D': return new Object[]{float.class, rand.nextInt(3) == 0 ? 0f : rand.nextInt(3) == 0 ? rand.nextInt(4) * 90f : rand.nextFloat() * 720 - 360};
+                case 'A': return new Object[]{int.class, aligns[rand.nextInt(aligns.length)]};
+                case 'N': return new Object[]{int.class, rand.nextInt(6)};
+                case 'W': return new Object[]{int.class, 150 + rand.nextInt(300)};
+                case 'Z': return new Object[]{boolean.class, rand.nextBoolean()};
+                case 'T': return new Object[]{String.class, "n" + rand.nextInt(5)};
+                case 'V': return new Object[]{Vec2.class, new Vec2(rand.nextFloat() * 400 - 50, rand.nextFloat() * 400 - 50)};
+                case 'O': return new Object[]{arc.scene.Element.class, null};
+                case 'E': return new Object[]{arc.scene.Element.class, elements.get(rand.nextInt(elements.size()))};
+                // One that can be put in the group.
+                case 'G':{
+                    arc.scene.Element e = elements.get(1 + rand.nextInt(elements.size() - 1));
+                    return e.isAscendantOf(on) ? null : new Object[]{arc.scene.Element.class, e};
+                }
+                // A child of the group, and a descendant.
+                case 'H':{
+                    var children = ((arc.scene.Group)on).getChildren();
+                    return children.isEmpty() ? null : new Object[]{arc.scene.Element.class, children.get(rand.nextInt(children.size))};
+                }
+                case 'K':{
+                    arc.scene.Element e = elements.get(1 + rand.nextInt(elements.size() - 1));
+                    return e == on || !e.isDescendantOf(on) ? null : new Object[]{arc.scene.Element.class, e};
+                }
+            }
+            throw new IllegalArgumentException(letter + "");
+        }
+
+        /** Null when there are no arguments for it now. */
+        String call(String where, Object target, String call) throws Exception{
+            String signature = call.substring(call.indexOf(' ') + 1), name = call.substring(0, call.indexOf(' '));
+            String java = name.contains("=") ? name.substring(name.indexOf('=') + 1) : name;
+            if(name.contains("=")) name = name.substring(0, name.indexOf('='));
+            Class<?>[] types = new Class<?>[signature.length()];
+            Object[] args = new Object[types.length];
+            StringJoiner text = list();
+            text.add("\"call\"").add(where).add(string(name));
+            for(int i = 0; i < types.length; i++){
+                Object[] arg = arg(signature.charAt(i), target instanceof arc.scene.Element e ? e : null);
+                if(arg == null) return null;
+                types[i] = (Class<?>)arg[0];
+                args[i] = arg[1];
+                text.add(json(arg[1]));
+            }
+            // An element and the one before it, the other way round: it can't go before one that leaves with it.
+            if(name.startsWith("addChild") && args.length == 2 && args[0] == args[1]) return null;
+            Class<?> type = target instanceof arc.scene.Scene ? arc.scene.Scene.class : target instanceof arc.scene.Group ? arc.scene.Group.class : arc.scene.Element.class;
+            Object result;
+            try{
+                result = type.getMethod(java, types).invoke(target, args);
+            }catch(InvocationTargetException e){
+                throw new RuntimeException("scene " + index + ": " + text, e.getCause());
+            }
+            // The elements here are subclasses, which the port has no classes for.
+            if(java.equals("toString")) result = ((String)result).replaceAll("VectorsUi\\$SceneRun\\$(Toggle|Box)", "Element").replaceAll("VectorsUi\\$SceneRun\\$(\\d+|Clipper)|Scene\\$\\d+", "Group");
+            return text + ", " + json(result);
+        }
+
+        // Actions.
+
+        String action(arc.scene.Action[] out, int depth){
+            StringJoiner text = list();
+            int choice = rand.nextInt(depth > 2 ? 22 : 34);
+            float duration = rand.nextInt(4) == 0 ? 0f : rand.nextInt(20) / 16f;
+            String way = interps[rand.nextInt(interps.length)];
+            arc.math.Interp interp = null;
+            try{
+                if(way != null) interp = (arc.math.Interp)arc.math.Interp.class.getField(way).get(null);
+            }catch(ReflectiveOperationException e){
+                throw new RuntimeException(e);
+            }
+            float a = rand.nextFloat() * 120 - 40, b = rand.nextFloat() * 120 - 40;
+            int align = aligns[rand.nextInt(aligns.length)], other = rand.nextInt(elements.size());
+            String end = ", " + json(duration) + ", [\"i\", " + string(way) + "]", ab = json(a) + ", " + json(b);
+            arc.scene.Action made;
+            switch(choice){
+                case 0 -> { made = arc.scene.actions.Actions.moveTo(a, b, duration, interp); text.add("\"moveTo\", " + ab + end); }
+                case 1 -> { made = arc.scene.actions.Actions.moveToAligned(a, b, align, duration, interp); text.add("\"moveToAligned\", " + ab + ", " + align + end); }
+                case 2 -> { made = arc.scene.actions.Actions.moveBy(a, b, duration, interp); text.add("\"moveBy\", " + ab + end); }
+                case 3 -> { made = arc.scene.actions.Actions.translateTo(a, b); text.add("\"translateTo\", " + ab); }
+                case 4 -> { made = arc.scene.actions.Actions.translateBy(a, b, duration, interp); text.add("\"translateBy\", " + ab + end); }
+                case 5 -> { made = arc.scene.actions.Actions.sizeTo(a + 60, b + 60, duration, interp); text.add("\"sizeTo\", " + json(a + 60) + ", " + json(b + 60) + end); }
+                case 6 -> { made = arc.scene.actions.Actions.sizeBy(a, b, duration, interp); text.add("\"sizeBy\", " + ab + end); }
+                case 7 -> { made = arc.scene.actions.Actions.scaleTo(a / 80 + 1, b / 80 + 1, duration, interp); text.add("\"scaleTo\", " + json(a / 80 + 1) + ", " + json(b / 80 + 1) + end); }
+                case 8 -> { made = arc.scene.actions.Actions.scaleBy(a / 300, b / 300, duration, interp); text.add("\"scaleBy\", " + json(a / 300) + ", " + json(b / 300) + end); }
+                case 9 -> {
+                    var rotate = arc.scene.actions.Actions.rotateTo(a * 3, duration, interp);
+                    boolean shortest = rand.nextBoolean();
+                    rotate.setUseShortestDirection(shortest);
+                    made = rotate;
+                    text.add("\"rotateTo\", " + json(a * 3) + end + ", " + shortest);
+                }
+                case 10 -> { made = arc.scene.actions.Actions.rotateBy(a, duration, interp); text.add("\"rotateBy\", " + json(a) + end); }
+                case 11 -> {
+                    Color color = new Color(rand.nextFloat(), rand.nextFloat(), rand.nextFloat(), rand.nextFloat());
+                    var act = arc.scene.actions.Actions.color(color, duration, interp);
+                    boolean reverse = rand.nextBoolean();
+                    act.setReverse(reverse);
+                    made = act;
+                    text.add("\"color\", [\"c\", " + bits(color.r) + ", " + bits(color.g) + ", " + bits(color.b) + ", " + bits(color.a) + "]" + end + ", " + reverse);
+                }
+                case 12 -> { made = arc.scene.actions.Actions.alpha(a / 120 + 0.4f, duration, interp); text.add("\"alpha\", " + json(a / 120 + 0.4f) + end); }
+                case 13 -> { made = arc.scene.actions.Actions.fadeOut(duration, interp); text.add("\"fadeOut\"" + end); }
+                case 14 -> { made = arc.scene.actions.Actions.fadeIn(duration, interp); text.add("\"fadeIn\"" + end); }
+                case 15 -> { boolean on = rand.nextInt(3) != 0; made = on ? arc.scene.actions.Actions.show() : arc.scene.actions.Actions.hide(); text.add(on ? "\"show\"" : "\"hide\""); }
+                case 16 -> {
+                    var touch = arc.scene.event.Touchable.values()[rand.nextInt(3)];
+                    made = arc.scene.actions.Actions.touchable(touch);
+                    text.add("\"touchable\", [\"t\", " + string(touch.name()) + "]");
+                }
+                case 17 -> {
+                    boolean named = rand.nextBoolean();
+                    if(rand.nextInt(3) != 0){
+                        made = arc.scene.actions.Actions.originCenter();
+                        text.add("\"originCenter\"");
+                    }else{
+                        made = named ? arc.scene.actions.Actions.remove(elements.get(other)) : arc.scene.actions.Actions.remove();
+                        text.add("\"remove\"" + (named ? ", " + json(elements.get(other)) : ""));
+                    }
+                }
+                case 18 -> { made = arc.scene.actions.Actions.delay(duration); text.add("\"delay\", " + json(duration)); }
+                case 19 -> { int n = counter++; made = arc.scene.actions.Actions.run(() -> tell("run", n)); text.add("\"run\", [\"r\", " + n + "]"); }
+                case 20 -> { boolean on = rand.nextBoolean(); made = arc.scene.actions.Actions.layout(on); text.add("\"layout\", " + on); }
+                case 21 -> {
+                    if(listeners.isEmpty()){
+                        made = arc.scene.actions.Actions.show();
+                        text.add("\"show\"");
+                    }else{
+                        int l = rand.nextInt(listeners.size());
+                        boolean capture = rand.nextInt(4) == 0, add = rand.nextBoolean(), named = rand.nextBoolean();
+                        var it = listeners.get(l);
+                        made = add ? named ? arc.scene.actions.Actions.addListener(it, capture, elements.get(other)) : arc.scene.actions.Actions.addListener(it, capture)
+                            : named ? arc.scene.actions.Actions.removeListener(it, capture, elements.get(other)) : arc.scene.actions.Actions.removeListener(it, capture);
+                        text.add((add ? "\"addListener\"" : "\"removeListener\"") + ", [\"l\", " + l + "], " + capture + (named ? ", " + json(elements.get(other)) : ""));
+                    }
+                }
+                default -> {
+                    int count = choice < 24 ? 1 : choice < 31 ? 2 + rand.nextInt(4) : 1;
+                    arc.scene.Action[] inner = new arc.scene.Action[count], one = new arc.scene.Action[1];
+                    StringJoiner parts = new StringJoiner(", ");
+                    for(int i = 0; i < count; i++){
+                        parts.add("[\"a\", " + action(one, depth + 1) + "]");
+                        inner[i] = one[0];
+                    }
+                    if(choice == 22){
+                        made = arc.scene.actions.Actions.delay(duration, inner[0]);
+                        text.add("\"delay\", " + json(duration) + ", " + parts);
+                    }else if(choice == 23){
+                        float scale = rand.nextFloat() * 3;
+                        made = arc.scene.actions.Actions.timeScale(scale, inner[0]);
+                        text.add("\"timeScale\", " + json(scale) + ", " + parts);
+                    }else if(choice < 31){
+                        boolean sequence = choice < 28;
+                        made = sequence ? arc.scene.actions.Actions.sequence(inner) : arc.scene.actions.Actions.parallel(inner);
+                        text.add((sequence ? "\"sequence\", " : "\"parallel\", ") + parts);
+                    }else if(choice == 31){
+                        int times = rand.nextInt(5) - 1;
+                        made = times < 0 ? arc.scene.actions.Actions.forever(inner[0]) : arc.scene.actions.Actions.repeat(times, inner[0]);
+                        text.add(times < 0 ? "\"forever\", " + parts : "\"repeatInt\", " + times + ", " + parts);
+                    }else if(choice == 32){
+                        made = arc.scene.actions.Actions.after(inner[0]);
+                        text.add("\"after\", " + parts);
+                    }else{
+                        boolean named = rand.nextBoolean();
+                        made = named ? arc.scene.actions.Actions.addAction(inner[0], elements.get(other)) : arc.scene.actions.Actions.addAction(inner[0]);
+                        text.add("\"addAction\", " + parts + (named ? ", " + json(elements.get(other)) : ""));
+                    }
+                }
+            }
+            out[0] = made;
+            return text.toString();
+        }
+
+        // Fields.
+
+        String set(){
+            int target = rand.nextInt(elements.size());
+            arc.scene.Element e = elements.get(target);
+            String name, value;
+            switch(rand.nextInt(11)){
+                case 0, 1 -> { e.visible = rand.nextInt(calm ? 9 : 3) != 0; name = "visible"; value = e.visible + ""; }
+                case 2, 3 -> { e.touchable = calm && rand.nextInt(3) != 0 ? arc.scene.event.Touchable.enabled : arc.scene.event.Touchable.values()[rand.nextInt(3)]; name = "touchable"; value = string(e.touchable.name()); }
+                case 4 -> { e.cullable = rand.nextBoolean(); name = "cullable"; value = e.cullable + ""; }
+                case 5 -> { e.name = rand.nextInt(5) == 0 ? null : "n" + rand.nextInt(5); name = "name"; value = string(e.name); }
+                case 6 -> {
+                    name = "culling";
+                    value = "null";
+                    if(!(e instanceof arc.scene.Group g)) break;
+                    if(rand.nextInt(3) == 0){
+                        g.setCullingArea(null);
+                    }else{
+                        Rect r = new Rect(rand.nextInt(100), rand.nextInt(100), 20 + rand.nextInt(150), 20 + rand.nextInt(150));
+                        g.setCullingArea(r);
+                        value = "[" + (int)r.x + ", " + (int)r.y + ", " + (int)r.width + ", " + (int)r.height + "]";
+                    }
+                }
+                case 7 -> {
+                    name = "disabled";
+                    value = "null";
+                    if(e instanceof Toggle t) value = (t.disabled = rand.nextBoolean()) + "";
+                }
+                // Functions: one that moves it, and ones that take turns.
+                case 8 -> {
+                    boolean on = rand.nextInt(3) != 0;
+                    e.update(on ? () -> e.moveBy(0.25f, -0.5f) : null);
+                    name = "update";
+                    value = on + "";
+                }
+                case 9 -> {
+                    boolean on = rand.nextInt(3) != 0;
+                    e.visible(on ? () -> counter++ % 4 != 0 : null);
+                    name = "visibility";
+                    value = on + "";
+                }
+                default -> {
+                    boolean on = rand.nextInt(3) != 0;
+                    e.touchable(on ? () -> counter++ % 5 != 0 ? arc.scene.event.Touchable.enabled : arc.scene.event.Touchable.childrenOnly : null);
+                    name = "touchability";
+                    value = on + "";
+                }
+            }
+            return "[\"set\", " + target + ", " + string(name) + ", " + value + "], null";
+        }
+
+        // Input.
+
+        String input(){
+            int x = rand.nextInt(graphics.width + 20) - 10, y = rand.nextInt(graphics.height + 20) - 10, pointer = rand.nextInt(4) == 0 ? 1 : 0;
+            if(rand.nextInt(3) == 0){
+                x = scene.getWidth() > 0 ? (int)(lastX + rand.nextInt(21) - 10) : x;
+                y = (int)(lastY + rand.nextInt(21) - 10);
+            }
+            // Mostly on an element, where there is one.
+            arc.scene.Element aim = elements.get(1 + rand.nextInt(elements.size() - 1));
+            if(calm && rand.nextInt(4) != 0 && aim.getScene() != null){
+                Vec2 at = scene.stageToScreenCoordinates(aim.localToStageCoordinates(new Vec2(aim.getWidth() * rand.nextFloat(), aim.getHeight() * rand.nextFloat())));
+                if(at.x > 0 && at.y > 0 && at.x < graphics.width && at.y < graphics.height){
+                    x = (int)at.x;
+                    y = (int)(graphics.height - at.y);
+                }
+            }
+            lastX = x;
+            lastY = y;
+            var button = arc.input.KeyCode.valueOf(sceneKeys[rand.nextInt(4) == 0 ? 1 : 0]);
+            var key = arc.input.KeyCode.valueOf(sceneKeys[2 + rand.nextInt(2)]);
+            String at = x + ", " + y;
+            switch(rand.nextInt(14)){
+                case 0, 1, 2, 3 -> { return "[\"input\", \"touchDown\", " + at + ", " + pointer + ", " + json(button) + "], " + scene.touchDown(x, y, pointer, button); }
+                case 4, 5, 6 -> { return "[\"input\", \"touchDragged\", " + at + ", " + pointer + "], " + scene.touchDragged(x, y, pointer); }
+                case 7, 8 -> { return "[\"input\", \"touchUp\", " + at + ", " + pointer + ", " + json(button) + "], " + scene.touchUp(x, y, pointer, button); }
+                case 9, 10 -> {
+                    return "[\"input\", \"mouseMoved\", " + at + "], " + scene.mouseMoved(x, y);
+                }
+                case 11 -> {
+                    float a = rand.nextInt(5) - 2, b = rand.nextInt(5) - 2;
+                    return "[\"input\", \"scrolled\", " + json(a) + ", " + json(b) + "], " + scene.scrolled(a, b);
+                }
+                case 12 -> {
+                    boolean down = rand.nextBoolean();
+                    return "[\"input\", " + (down ? "\"keyDown\", " : "\"keyUp\", ") + json(key) + "], " + (down ? scene.keyDown(key) : scene.keyUp(key));
+                }
+                default -> {
+                    char c = (char)(97 + rand.nextInt(26));
+                    return "[\"input\", \"keyTyped\", " + (int)c + "], " + scene.keyTyped(c);
+                }
+            }
+        }
+
+        int lastX, lastY;
+
+        // The state.
+
+        String state(int i) throws Exception{
+            arc.scene.Element e = elements.get(i);
+            Class<?> type = arc.scene.Element.class;
+            StringJoiner s = list();
+            for(float f : new float[]{e.x, e.y, i == 0 ? floatField(e, type, "width") : e.getWidth(), i == 0 ? floatField(e, type, "height") : e.getHeight(), e.originX, e.originY, e.scaleX, e.scaleY, e.rotation,
+                e.translation.x, e.translation.y, e.color.r, e.color.g, e.color.b, e.color.a, floatField(e, type, "parentAlpha")}) s.add(bits(f));
+            s.add(e.visible + "").add(string(e.touchable.name())).add(e.needsLayout() + "").add((e.getScene() != null) + "").add((e.parent == null ? -1 : id(e.parent)) + "");
+            s.add(e.getActions().size + "").add(e.getListeners().size + "").add(e.getCaptureListeners().size + "");
+            StringJoiner children = list();
+            if(e instanceof arc.scene.Group g) for(var child : g.getChildren()) children.add(id(child) + "");
+            return s.add(children.toString()).toString();
+        }
+
+        String sceneState() throws Exception{
+            Object over = field(scene, arc.scene.Scene.class, "mouseOverElement"), focuses = field(scene, arc.scene.Scene.class, "touchFocuses");
+            return "[" + json(scene.getKeyboardFocus()) + ", " + json(scene.getScrollFocus()) + ", " + json(over) + ", " + ((Seq<?>)focuses).size + ", " + graphics.requests + ", " + string(graphics.cursor) + "]";
+        }
+
+        String run(int count) throws Exception{
+            StringJoiner setup = list();
+            for(String kind : kinds) setup.add(string(kind));
+            for(int i = 0; i < count; i++){
+                told = list();
+                String did = null;
+                int choice = i < 60 ? (i % 2 == 0 ? 0 : 20) : rand.nextInt(100);
+                // The calm ones start with some listeners, and then mostly take input.
+                if(calm && i >= 28) choice = i < 60 ? (i % 4 == 0 ? 20 : 82) : choice < 8 ? 0 : choice < 14 ? 34 : choice < 68 ? 42 : choice < 80 ? 66 : choice < 83 ? 78 : choice < 90 ? 82 : choice < 94 ? 88 : choice;
+                while(did == null){
+                    if(choice < 20){
+                        // The first few steps place each element, and fill the tree.
+                        int on = i < 28 ? 1 + i / 2 : rand.nextInt(elements.size());
+                        did = call(on + "", elements.get(on), i < 28 ? "setBounds PPSS" : elementCalls[rand.nextInt(calm ? elementCalls.length - 3 : elementCalls.length)]);
+                    }else if(choice < 34){
+                        int on = rand.nextInt(6);
+                        did = call(on + "", elements.get(on), i < 60 ? "addChild G" : groupCalls[rand.nextInt(rand.nextInt(4) == 0 ? groupCalls.length : groupCalls.length - 2)]);
+                    }else if(choice < 42){
+                        did = call("\"scene\"", scene, sceneCalls[rand.nextInt(sceneCalls.length)]);
+                    }else if(choice < 66){
+                        did = input();
+                    }else if(choice < 78){
+                        float delta = rand.nextInt(8) / 16f;
+                        scene.act(delta);
+                        did = "[\"act\", " + bits(delta) + "], null";
+                    }else if(choice < 82){
+                        scene.draw();
+                        did = "[\"draw\"], null";
+                    }else if(choice < 88){
+                        did = rand.nextInt(3) == 0 ? easy() : addListener();
+                    }else if(choice < 93){
+                        int on = rand.nextInt(elements.size());
+                        arc.scene.Action[] made = {null};
+                        String text = action(made, 0);
+                        elements.get(on).addAction(made[0]);
+                        did = "[\"action\", " + on + ", " + text + "], " + string(made[0].toString());
+                    }else if(choice < 98){
+                        did = set();
+                    }else if(choice == 98){
+                        int on = rand.nextInt(elements.size());
+                        String[] events = {"show", "hide", "resize"};
+                        String event = events[rand.nextInt(3)];
+                        boolean cancelled = elements.get(on).fire(event.equals("resize") ? new arc.scene.event.SceneResizeEvent() : new arc.scene.event.VisibilityEvent(event.equals("hide")));
+                        did = "[\"fire\", " + on + ", " + string(event) + "], " + cancelled;
+                    }else{
+                        int on = rand.nextInt(elements.size());
+                        var actions = elements.get(on).getActions();
+                        if(actions.size > 0) elements.get(on).removeAction(actions.first());
+                        did = "[\"removeFirst\", " + on + "], null";
+                    }
+                }
+                for(int l = 0; l < listeners.size(); l++) if(listeners.get(l) instanceof arc.scene.event.ClickListener c && c.isPressed()) tellClick(l, c);
+                StringJoiner changed = list();
+                for(int e = 0; e < elements.size(); e++){
+                    String state = state(e);
+                    if(!state.equals(last.get(e))) changed.add("[" + e + ", " + state + "]");
+                    last.set(e, state);
+                }
+                String now = sceneState();
+                steps.add("[" + did + ", " + told + ", " + changed + (now.equals(lastScene) ? "" : ", " + now) + "]");
+                lastScene = now;
+            }
+            return "{\"width\": " + graphics.width + ", \"height\": " + graphics.height + ", \"type\": " + string(Core.app.getType().name()) + ", \"margins\": [" + (int)scene.marginLeft + ", " + (int)scene.marginRight + ", " + (int)scene.marginTop + ", " + (int)scene.marginBottom
+                + "], \"kinds\": " + setup + ", \"steps\": " + steps + "}";
+        }
+    }
+
+    static String viewports(Random rand) throws Exception{
+        StringJoiner out = lines();
+        for(int i = 0; i < 60; i++){
+            var graphics = new SceneGraphics();
+            graphics.width = 100 + rand.nextInt(1500);
+            graphics.height = 100 + rand.nextInt(900);
+            Core.graphics = graphics;
+            var view = new arc.util.viewport.ScreenViewport();
+            float units = rand.nextBoolean() ? 1f : 0.25f + rand.nextFloat() * 2;
+            view.setUnitsPerPixel(units);
+            boolean center = rand.nextInt(3) != 0;
+            view.update(graphics.width, graphics.height, center);
+            float cx = rand.nextFloat() * 300 - 150, cy = rand.nextFloat() * 300 - 150;
+            if(!center){
+                view.getCamera().position.set(cx, cy);
+                view.apply();
+            }
+            int[] bounds = {rand.nextInt(50), rand.nextInt(50), 50 + rand.nextInt(500), 50 + rand.nextInt(500)};
+            boolean bounded = rand.nextInt(3) == 0;
+            if(bounded) view.setScreenBounds(bounds[0], bounds[1], bounds[2], bounds[3]);
+            arc.math.Mat m = new arc.math.Mat();
+            float[] t = {rand.nextInt(100) - 50, rand.nextInt(100) - 50, 0.5f + rand.nextFloat(), 0.5f + rand.nextFloat()};
+            m.translate(t[0], t[1]).scale(t[2], t[3]);
+            float x = rand.nextFloat() * 800 - 100, y = rand.nextFloat() * 800 - 100;
+            Vec2 a = view.unproject(new Vec2(x, y)), b = view.project(new Vec2(x, y)), c = view.toScreenCoordinates(new Vec2(x, y), m);
+            float[] area = {rand.nextInt(200) - 100, rand.nextInt(200) - 100, rand.nextInt(400), rand.nextInt(400)};
+            Rect scissor = new Rect();
+            view.calculateScissors(m, new Rect(area[0], area[1], area[2], area[3]), scissor);
+            StringJoiner floats = list(), results = list(), args = list();
+            for(float f : new float[]{units, cx, cy, t[0], t[1], t[2], t[3], x, y, area[0], area[1], area[2], area[3]}) args.add(bits(f));
+            for(float f : new float[]{a.x, a.y, b.x, b.y, c.x, c.y, scissor.x, scissor.y, scissor.width, scissor.height, view.getWorldWidth(), view.getWorldHeight(), view.getUnitsPerPixel(), view.getCamera().width, view.getCamera().height, view.getCamera().position.x, view.getCamera().position.y}) results.add(bits(f));
+            for(int n : new int[]{view.getScreenX(), view.getScreenY(), view.getScreenWidth(), view.getScreenHeight(), view.getLeftGutterWidth(), view.getRightGutterX(), view.getRightGutterWidth(), view.getBottomGutterHeight(), view.getTopGutterY(), view.getTopGutterHeight()}) floats.add(n + "");
+            out.add("[" + graphics.width + ", " + graphics.height + ", " + center + ", " + (bounded ? Arrays.toString(bounds) : "null") + ", " + args + ", " + results + ", " + floats + "]");
+        }
+        return out.toString();
+    }
+
+    static String sizes(arc.scene.style.Drawable d){
+        StringJoiner s = list();
+        for(float f : new float[]{d.getLeftWidth(), d.getRightWidth(), d.getTopHeight(), d.getBottomHeight(), d.getMinWidth(), d.getMinHeight()}) s.add(bits(f));
+        return s.toString();
+    }
+
+    static String drawables(Random rand) throws Exception{
+        Field scl = arc.scene.ui.layout.Scl.class.getDeclaredField("scl");
+        scl.setAccessible(true);
+        var texture = new Sheet();
+        texture.width = 40;
+        texture.height = 30;
+        StringJoiner out = lines();
+        for(int i = 0; i < 160; i++){
+            float scale = i % 3 == 0 ? 1.5f : i % 3 == 1 ? 1f : 0.75f, own = 0.5f + rand.nextInt(4) / 2f;
+            scl.set(null, scale);
+            var batch = new SceneDrawn();
+            Core.batch = batch;
+            int[] cut = {rand.nextInt(20), rand.nextInt(15), 5 + rand.nextInt(20), 5 + rand.nextInt(15)};
+            int[] nine = {rand.nextInt(5), rand.nextInt(5), rand.nextInt(5), rand.nextInt(5)}, pads = {rand.nextInt(9) - 1, rand.nextInt(9) - 1, rand.nextInt(9) - 1, rand.nextInt(9) - 1};
+            int[] sizes = new int[6];
+            for(int k = 0; k < 6; k++) sizes[k] = rand.nextInt(4) == 0 ? -1 : rand.nextInt(30);
+            Color color = new Color(rand.nextFloat(), rand.nextFloat(), rand.nextFloat(), rand.nextFloat()), tint = new Color(rand.nextFloat(), rand.nextFloat(), rand.nextFloat(), rand.nextFloat());
+            var region = new arc.graphics.g2d.TextureRegion(texture, cut[0], cut[1], cut[2], cut[3]);
+            var patch = new arc.graphics.g2d.NinePatch(region, nine[0], nine[1], nine[2], nine[3]);
+            patch.setPadding(pads[0], pads[1], pads[2], pads[3]);
+            String[] kinds = {"base", "region", "scaledRegion", "nine", "scaledNine", "multipliedNine"}, tweaks = {"none", "copy", "tint", "tint4", "set", "baseCopy"};
+            String kind = kinds[rand.nextInt(6)], tweak = tweaks[rand.nextInt(6)];
+            if(kind.equals("base") && !tweak.equals("copy")) tweak = "none";
+            arc.scene.style.BaseDrawable d = switch(kind){
+                case "base" -> new arc.scene.style.BaseDrawable();
+                case "region" -> new arc.scene.style.TextureRegionDrawable(region);
+                case "scaledRegion" -> new arc.scene.style.TextureRegionDrawable(region, own);
+                case "nine" -> new arc.scene.style.NinePatchDrawable(patch);
+                case "scaledNine" -> new arc.scene.style.ScaledNinePatchDrawable(patch);
+                default -> new arc.scene.style.ScaledNinePatchDrawable(patch, own);
+            };
+            String before = sizes(d);
+            String unnamed = d.toString();
+            if(i % 2 == 0) d.setName("d" + i);
+            if(sizes[0] >= 0) d.setLeftWidth(sizes[0]);
+            if(sizes[1] >= 0) d.setRightWidth(sizes[1]);
+            if(sizes[2] >= 0) d.setTopHeight(sizes[2]);
+            if(sizes[3] >= 0) d.setBottomHeight(sizes[3]);
+            if(sizes[4] >= 0) d.setMinWidth(sizes[4]);
+            if(sizes[5] >= 0) d.setMinHeight(sizes[5]);
+            switch(tweak){
+                case "copy" -> d = d instanceof arc.scene.style.ScaledNinePatchDrawable s ? new arc.scene.style.ScaledNinePatchDrawable(s) : d instanceof arc.scene.style.NinePatchDrawable n ? new arc.scene.style.NinePatchDrawable(n) : d instanceof arc.scene.style.TextureRegionDrawable t ? new arc.scene.style.TextureRegionDrawable(t) : new arc.scene.style.BaseDrawable(d);
+                case "baseCopy" -> d = new arc.scene.style.BaseDrawable(d);
+                case "tint", "tint4" -> d = (arc.scene.style.BaseDrawable)(d instanceof arc.scene.style.NinePatchDrawable n ? n.tint(tint) : tweak.equals("tint") ? ((arc.scene.style.TextureRegionDrawable)d).tint(tint) : ((arc.scene.style.TextureRegionDrawable)d).tint(tint.r, tint.g, tint.b, tint.a));
+                case "set" -> {
+                    if(d instanceof arc.scene.style.NinePatchDrawable n) n.setPatch(new arc.graphics.g2d.NinePatch(patch, tint));
+                    else ((arc.scene.style.TextureRegionDrawable)d).set(new arc.graphics.g2d.TextureRegion(texture, 0, 0, 7, 9));
+                }
+            }
+            float[] at = new float[9];
+            for(int k = 0; k < 9; k++) at[k] = k < 2 ? rand.nextInt(200) / 2f : k < 4 ? rand.nextInt(20) : k < 6 ? 30 + rand.nextInt(200) / 2f : k < 8 ? 0.5f + rand.nextInt(6) / 4f : rand.nextInt(8) * 45;
+            arc.graphics.g2d.Draw.color(color);
+            d.draw(at[0], at[1], at[4], at[5]);
+            boolean transforms = d instanceof arc.scene.style.TransformDrawable;
+            if(transforms) ((arc.scene.style.TransformDrawable)d).draw(at[0], at[1], at[2], at[3], at[4], at[5], at[6], at[7], at[8]);
+            StringJoiner place = list(), colors = list();
+            for(float f : at) place.add(bits(f));
+            for(Color c : new Color[]{color, tint}) for(float f : new float[]{c.r, c.g, c.b, c.a}) colors.add(bits(f));
+            out.add("{\"kind\": " + string(kind) + ", \"tweak\": " + string(tweak) + ", \"scale\": " + bits(scale) + ", \"own\": " + bits(own) + ", \"cut\": " + Arrays.toString(cut) + ", \"nine\": " + Arrays.toString(nine) + ", \"pads\": " + Arrays.toString(pads)
+                + ", \"sizes\": " + Arrays.toString(sizes) + ", \"colors\": " + colors + ", \"at\": " + place + ", \"before\": " + before + ", \"after\": " + sizes(d) + ", \"unnamed\": " + string(unnamed) + ", \"name\": " + string(d.toString())
+                + ", \"imageSize\": " + bits(d.imageSize()) + ", \"transforms\": " + transforms + ", \"drawn\": " + batch.take() + "}");
+        }
+        scl.set(null, 1f);
+        return out.toString();
+    }
+
+    static String sceneTree() throws Exception{
+        var app = Core.app;
+        var graphics = Core.graphics;
+        var input = Core.input;
+        var batch = Core.batch;
+        var scene = Core.scene;
+        var gl = Core.gl;
+        Core.gl = Core.gl20 = new arc.mock.MockGL20();
+        StringJoiner runs = lines();
+        for(int m = 0; m < 14; m++) runs.add(new SceneRun(m).run(m < 4 ? 300 : 420));
+        Random rand = new Random(77);
+        String out = "{\"runs\": " + runs + ",\n\"viewports\": " + viewports(rand) + ",\n\"drawables\": " + drawables(rand) + "}\n";
+        Core.app = app;
+        Core.graphics = graphics;
+        Core.input = input;
+        Core.batch = batch;
+        Core.scene = scene;
+        Core.gl = gl;
+        return out;
     }
 }

@@ -24,6 +24,7 @@ local InputProcessor = require("../input/InputProcessor")
 local KeyCode = require("../input/KeyCode")
 local Num = require("../../java/Num")
 local ObjectMap = require("../struct/ObjectMap")
+local Pool = require("../util/pooling/Pool")
 local Pools = require("../util/pooling/Pools")
 local ScreenViewport = require("../util/viewport/ScreenViewport")
 local SnapshotSeq = require("../struct/SnapshotSeq")
@@ -47,6 +48,7 @@ local POINTERS = 20
 -- @author Nathan Sweet
 local TouchFocus = {}
 TouchFocus.__index = TouchFocus
+TouchFocus[Pool.Poolable] = true
 
 function TouchFocus.new(): any
 	return setmetatable({
