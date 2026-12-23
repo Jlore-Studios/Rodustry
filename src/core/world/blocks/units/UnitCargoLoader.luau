@@ -81,7 +81,7 @@ end
 function UnitCargoLoader.drawPlace(self: UnitCargoLoader, x: number, y: number, rotation: number, valid: boolean)
 	Block.drawPlace(self, x, y, rotation, valid)
 
-	if not Units.canCreate(Vars.player:team(), self.unitType) then
+	if not Units.canCreate(Vars.player.team, self.unitType) then
 		self:drawPlaceText(Core.bundle:get("bar.cargounitcap"), x, y, valid)
 	end
 end

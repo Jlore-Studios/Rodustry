@@ -6,6 +6,7 @@
 local assert = require("../../assert")
 local keep = require("../../keep")
 local bullets = require("../../bullets")
+local Call = require("../../../src/core/gen/Call")
 local Core = require("../../../src/core/arc/Core")
 local Fx = require("../../../src/core/content/Fx")
 local Groups = require("../../../src/core/gen/Groups")
@@ -274,7 +275,23 @@ return keep({}, {
 		end
 		Core.app = app
 		-- a local game sends nothing
+		local sent: { any } = {}
+		local net, unitSpawn = Vars.net, (Call :: any).unitSpawn;
+		(Call :: any).unitSpawn = function(container: any)
+			table.insert(sent, container.unit)
+		end
 		Units.notifyUnitSpawn(b)
+		assert.equal(#sent, 0)
+		-- a server sends the unit
+		Vars.net = {
+			server = function(): boolean
+				return true
+			end,
+		} :: any
+		local ok, err = pcall(Units.notifyUnitSpawn, b)
+		Vars.net, (Call :: any).unitSpawn = net, unitSpawn
+		assert.truthy(ok, err)
+		assert.truthy(#sent == 1 and rawequal(sent[1], b))
 		assert.equal(Units.UnitSyncContainer.new(b).unit, b)
 	end),
 

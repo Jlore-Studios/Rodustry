@@ -721,7 +721,7 @@ function Block.drawPotentialLinks(self: Block, x: number, y: number)
 			local BeamNode = (require :: any)("./blocks/power/BeamNode")
 			local px, py = f32(x * tilesize() + self.offset), f32(y * tilesize() + self.offset)
 
-			PowerNode.getNodeLinks(tile, self, Vars.player:team(), function(other: any)
+			PowerNode.getNodeLinks(tile, self, Vars.player.team, function(other: any)
 				local node = other.block
 				Draw.color(node.laserColor1, f32(Renderer.laserOpacity * 0.5))
 				node:drawLaser(px, py, other.x, other.y, self.size, other.block.size)
@@ -729,7 +729,7 @@ function Block.drawPotentialLinks(self: Block, x: number, y: number)
 				Drawf.square(other.x, other.y, other.block.size * tilesize() / 2 + 2, Pal.place)
 			end)
 
-			BeamNode.getNodeLinks(tile, self, Vars.player:team(), function(other: any)
+			BeamNode.getNodeLinks(tile, self, Vars.player.team, function(other: any)
 				local node = other.block
 				Draw.color(node.laserColor1, f32(Renderer.laserOpacity * 0.5))
 				node:drawLaser(other.x, other.y, px, py, self.size, other.block.size)
@@ -1084,9 +1084,9 @@ function Block.drawDefaultPlanRegion(self: Block, plan: any, list: any)
 
 	local player = Vars.player
 	if plan.worldContext and player ~= nil and self.teamRegion ~= nil and self.teamRegion:found() then
-		local region = self.teamRegions[player:team().id + 1]
+		local region = self.teamRegions[player.team.id + 1]
 		if region == self.teamRegion then
-			Draw.color(player:team().color, a)
+			Draw.color(player.team.color, a)
 		end
 		Draw.rect(region, plan:drawx(), plan:drawy())
 		Draw.color(1, 1, 1, a)
