@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: original file (GPL-3.0).
 -- A Tower Defense map's path: straight runs from corner to corner. How far along it a point is, what is at a distance
 -- along it, and which tiles it covers. Distances are world units but where they say tiles.
