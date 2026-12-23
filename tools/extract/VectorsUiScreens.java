@@ -140,6 +140,8 @@ public class VectorsUiScreens{
         Object[] steps;
         /** Whether the tree is the whole scene's, dialogs and all, and not the table's alone. */
         boolean whole;
+        /** What puts back what the case set, or null. */
+        Runnable after;
     }
 
     static void pointer(Element e, InputEvent.InputEventType type){
@@ -196,6 +198,7 @@ public class VectorsUiScreens{
             }
             out.add("[" + str(name) + ", " + str(bits(n)) + ", " + now + ", " + str(drawn.toString()) + ", " + str(c.told.toString()) + "]");
         }
+        if(c.after != null) c.after.run();
         return out.toString();
     }
 

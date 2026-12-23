@@ -221,19 +221,19 @@ end
 
 local FIELDS = { "ui", "player", "state", "net", "locales", "ios", "steam", "defaultContentIcons" }
 
--- Plays a case of dialogs.json, as its recorder does. build makes the case's dialogs and sets dialogs.all, and ops are its
--- own steps. file: another recorder's, whose cases go through the same steps. Puts back what it set.
-function dialogs.play(case: string, build: () -> (), ops: Ops?, file: string?)
-	local vectors = dialogs.vectors(file)
+-- Plays a case of dialogs.json, as its recorder does, or of another recorder's vectors, decoded. build makes the case's
+-- dialogs and sets dialogs.all, and ops are its own steps. Puts back what it set.
+function dialogs.play(case: string, build: () -> (), ops: Ops?, others: any?)
+	local from = others or dialogs.vectors()
 	entities.content()
 	local core = Core :: any
 	local undo: { () -> () } = {}
-	local function set(from: any, field: string, value: any)
-		local was = from[field]
+	local function set(object: any, field: string, value: any)
+		local was = object[field]
 		table.insert(undo, function()
-			from[field] = was
+			object[field] = was
 		end)
-		from[field] = value
+		object[field] = value
 	end
 	for _, field in FIELDS do
 		set(Vars, field, (Vars :: any)[field])
@@ -243,10 +243,10 @@ function dialogs.play(case: string, build: () -> (), ops: Ops?, file: string?)
 	set(core, "files", core.files)
 	local runs, locale = Time.getRuns(), Locale.getDefault()
 	local hidden = globals.snapshot()
-	local ok, e = pcall(screens.hosted, vectors, function()
+	local ok, e = pcall(screens.hosted, from, function()
 		core.bundle = I18NBundle.createEmptyBundle()
 		local map = ObjectMap.new()
-		for key, text in vectors.bundle do
+		for key, text in from.bundle do
 			map:put(key, text)
 		end
 		core.bundle:setProperties(map)
@@ -304,7 +304,7 @@ function dialogs.play(case: string, build: () -> (), ops: Ops?, file: string?)
 				return -1
 			end,
 		})
-		local played, raised = pcall(play, vectors.cases[case], build, ops or {})
+		local played, raised = pcall(play, from.cases[case], build, ops or {})
 		Timer.instance():clear()
 		if not played then
 			error(raised, 0)

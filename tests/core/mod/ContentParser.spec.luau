@@ -34,8 +34,6 @@ local PROGRESS_PATH = "data/upstream/vectors/mod-progress.json"
 -- The mismatches that wait for something another lane hasn't ported yet: by pack, a text in each. Every one must still be
 -- there, and nothing else, so when it is ported this fails: take it out.
 local PENDING: { [string]: { string } } = {
-	-- MassDriver makes no bolt yet (its header says why), so the ids after it are one less.
-	driver = { "block/pack-thrower.bullet", "bullet#203 is made" },
 	-- A preset's map, which Java looks for and doesn't find (Maps.loadInternalMap, the saves lane).
 	sector = { "FileMapGenerator: not yet ported (Maps.loadInternalMap)" },
 }
