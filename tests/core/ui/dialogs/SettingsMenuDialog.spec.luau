@@ -7,6 +7,7 @@ local keep = require("../../../keep")
 local Blocks = require("../../../../src/core/content/Blocks") :: any
 local Button = require("../../../../src/core/arc/scene/ui/Button")
 local Core = require("../../../../src/core/arc/Core")
+local DesktopInput = require("../../../../src/core/input/DesktopInput") :: any
 local EventType = require("../../../../src/core/game/EventType")
 local Events = require("../../../../src/core/arc/Events")
 local Fi = require("../../../../src/core/arc/files/Fi")
@@ -14,12 +15,16 @@ local FileSystem = require("../../../../src/core/java/FileSystem")
 local Icon = require("../../../../src/core/gen/Icon")
 local Items = require("../../../../src/core/content/Items") :: any
 local Log = require("../../../../src/core/arc/util/Log")
+local Mathf = require("../../../../src/core/arc/math/Mathf") :: any
+local MobileInput = require("../../../../src/core/input/MobileInput") :: any
 local MockFiles = require("../../../../src/core/arc/mock/MockFiles")
 local OS = require("../../../../src/core/arc/util/OS") :: any
 local Obj = require("../../../../src/core/java/Obj")
 local Planets = require("../../../../src/core/content/Planets") :: any
+local Rand = require("../../../../src/core/arc/math/Rand")
 local Sector = require("../../../../src/core/type/Sector")
 local Seq = require("../../../../src/core/arc/struct/Seq")
+local ServerGroup = require("../../../../src/core/net/ServerGroup")
 local Settings = require("../../../../src/core/arc/Settings")
 local SettingsMenuDialog = require("../../../../src/core/ui/dialogs/SettingsMenuDialog")
 local Slider = require("../../../../src/core/arc/scene/ui/Slider")
@@ -29,8 +34,6 @@ local Texture = require("../../../../src/core/arc/graphics/Texture")
 local Throwable = require("../../../../src/core/java/Throwable")
 local UI = require("../../../../src/core/core/UI")
 local Vars = require("../../../../src/core/Vars") :: any
-local DesktopInput = require("../../../../src/core/input/DesktopInput") :: any
-local MobileInput = require("../../../../src/core/input/MobileInput") :: any
 local ZipFile = require("../../../../src/core/java/ZipFile")
 local ZipOutputStream = require("../../../../src/core/java/ZipOutputStream")
 local screens = require("../../../screens")
@@ -269,7 +272,7 @@ local function communityServers(page: any)
 	end
 end
 
-return keep({}, {
+return keep({ Mathf, Vars }, {
 	["every page of it, and what clears, exports and imports a player's data"] = function()
 		withFiles(function(root)
 			local asked: { any } = {}
@@ -321,7 +324,13 @@ return keep({}, {
 						tell(`bloom {on}`)
 					end,
 				}
-				Vars.control = { saves = saves }
+				Vars.control = {
+					saves = saves,
+					setInput = function(_: any, on: any)
+						tell(`input {if getmetatable(on) == DesktopInput then "DesktopInput" else "MobileInput"}`)
+						assert.equal(getmetatable(on) == DesktopInput or getmetatable(on) == MobileInput, true)
+					end,
+				}
 				Vars.universe = {
 					clearLoadoutInfo = function()
 						tell("loadout")
@@ -429,6 +438,35 @@ return keep({}, {
 				end,
 				ios = function(v)
 					Vars.ios = v > 0
+				end,
+				typed = function()
+					tell(tostring(core.input:useKeyboard()))
+				end,
+				serve = function()
+					-- nothing to ask: the game's own list of places isn't changed
+					Vars.serverJsonURLs = {}
+					Mathf.rand = Rand.new(7) -- it shuffles them
+					Vars.serverCacheFile = root:child("server_list.json")
+					Vars.serverCacheFile:writeString(
+						'[{"name": "abc", "address": ["a", "b"]}, {"name": "ca", "address": "c"}]'
+					)
+					Vars.defaultServers:add(ServerGroup.new("bca", { "a" }))
+				end,
+				servers = function()
+					tell(tostring(Vars.loadedServerCache))
+					for _, list in { Vars.defaultServers, Vars.cachedServers } do
+						for _, group in list do
+							tell(`{group.name} {table.concat(group.addresses, ",")}`)
+						end
+					end
+				end,
+				unserve = function()
+					Vars.defaultServers:clear()
+					Vars.cachedServers:clear()
+					Vars.loadedServerCache = false
+				end,
+				phone = function()
+					dialogs.all[2] = SettingsMenuDialog.new()
 				end,
 				filters = function()
 					for _, tex in core.atlas:getTextures() do
