@@ -421,7 +421,8 @@ end
 
 Events.on(EventType.ClientLoadEvent, function()
 	local mods = Vars.mods
-	if mods ~= nil then
+	-- A spec may have a stand-in there.
+	if Obj.instanceOf(mods, Mods) then
 		Core.app:post(function()
 			mods:checkWarnings()
 		end)
