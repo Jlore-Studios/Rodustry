@@ -12,6 +12,9 @@
 # are kept when the script fails. Several can play at once. What a run writes is gone after it, but in a folder that
 # WORK names. With "-" for the script, the scripts' names come line by line, and the game goes on between them.
 #
+# MODE and MAPS say what the place plays, as in Studio (MODE=hexPvp), and ADMINS=Ana,Bo who may use the game's admin
+# tools. More players come with friend() in a script, each a client of its own.
+#
 # Needs upstream/ (sh tools/fetch-upstream.sh), its packed sprites (sh tools/sprites/run.sh) and the toolchain on PATH
 # (. tools/env.sh). A picture needs Node with Playwright and its Chromium too.
 set -eu
@@ -21,7 +24,7 @@ picture=${2:+$(realpath -m "$2")}
 cd "$(dirname "$0")/../.."
 work=${WORK:-build/play/$$}
 mkdir -p "$work"
-rm -f "$work"/shown* "$work"/shots.json
+rm -f "$work"/shown* "$work"/shots.json "$work"/*/shots.json
 port=$((20000 + $$ % 20000))
 : >"$work/server.txt"
 lune run tools/play/server "$port" >"$work/server.txt" 2>&1 &
@@ -38,9 +41,11 @@ if [ -n "$picture" ]; then
 	node tools/play/picture.js widths "$work"
 	failed=0
 	lune run tools/play/client "$port" "$script" "$work" "$picture" || failed=$?
-	if [ -f "$work/shots.json" ]; then
-		node tools/play/picture.js draw "$work"
-	fi
+	# What the server said, if that is why.
+	[ "$failed" = 0 ] || sed 's/^/server: /' "$work/server.txt" >&2
+	for shots in "$work"/shots.json "$work"/*/shots.json; do
+		[ ! -f "$shots" ] || node tools/play/picture.js draw "$(dirname "$shots")"
+	done
 	exit "$failed"
 else
 	lune run tools/play/client "$port" "$script"

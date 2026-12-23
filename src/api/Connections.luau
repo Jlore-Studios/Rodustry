@@ -10,6 +10,7 @@ local NetConnection = require("../core/net/NetConnection")
 local EntityDeltas = require("../net/EntityDeltas")
 local PacketCodec = require("../net/PacketCodec")
 local Packets = require("../core/net/Packets")
+local Time = require("../core/arc/util/Time")
 local Vars: any = require("../core/Vars")
 
 local Connection: { [string]: any } = setmetatable({}, { __index = NetConnection }) :: any
@@ -21,6 +22,33 @@ export type Connection = any
 -- A packet for a client, and whether it has to arrive, in order after the others that do.
 export type Sent = { data: buffer, reliable: boolean }
 
+-- How long until a client is told again of a teammate's plans that haven't changed, in milliseconds. It may not have known
+-- the teammate the first time.
+local REPEAT_PLANS = 5000
+
+-- Whether this client has yet to hear of these plans. Upstream's server sends everyone's to each of their team twice a
+-- second, whatever they are: a packet may be lost there. In a full place that is 60 a second to each player, for plans that
+-- change now and then. So here one goes as a packet that arrives, once the plans are others.
+local function newPlans(self: Connection, packet: any): boolean
+	local player, group = packet.player, packet.groupId
+	local told = self.plans[player.id]
+	if told ~= nil and told.group == group then
+		-- the rest of what is being told
+		return true
+	elseif player.receivingNewPlanGroup then
+		-- They are on their way, and these are the old ones.
+		return false
+	end
+	local from, now = player.lastPreviewPlanGroup, Time.millis()
+	if from == (if told ~= nil then told.from else -1) then
+		if packet.plans == nil or now - (if told ~= nil then told.at else now) < REPEAT_PLANS then
+			return false
+		end
+	end
+	self.plans[player.id] = { from = from, group = group, at = now }
+	return true
+end
+
 function Connection.send(self: Connection, packet: any, reliable: boolean)
 	if packet.call == "kick" then
 		self.refusal = if type(packet.reason) == "string" then packet.reason else packet.reason.name
@@ -30,6 +58,10 @@ function Connection.send(self: Connection, packet: any, reliable: boolean)
 	elseif self.deltas ~= nil and packet.call == "entitySnapshot" then
 		for _, data in self.deltas:write(self.provider:source(packet)) do
 			table.insert(self.sent, table.freeze({ data = data, reliable = reliable }))
+		end
+	elseif packet.call == "clientPlanSnapshotReceived" then
+		if newPlans(self, packet) then
+			table.insert(self.sent, table.freeze({ data = self.provider:encode(packet), reliable = true }))
 		end
 	else
 		table.insert(self.sent, table.freeze({ data = self.provider:encode(packet), reliable = reliable }))
@@ -132,6 +164,8 @@ end
 -- From here on, what the server sends this connection is kept for the host. With deltas, its client says what came.
 function Provider.serve(self: Provider, con: Connection, id: string, deltas: boolean?)
 	con.sent = {}
+	-- what this client was last told of each teammate's plans, by the player's id
+	con.plans = {}
 	con.deltas = if deltas then EntityDeltas.writer() else nil
 	self.waiting[id] = con.sent
 end

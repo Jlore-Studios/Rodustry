@@ -189,6 +189,25 @@ tests["from the menu into the server's world, and out again"] = function()
 		player.remotes.Events:fire("textRefused", "soon")
 		assert.equal(Core.app:getClipboardText(), "")
 
+		-- A program that waits on the server is kept for when it is refused later, whatever was written since.
+		local one, other = { x = 1, y = 2 }, { x = 3, y = 4 }
+		shown.frame(60 * 5)
+		edit("end\n", "set one 1\n")
+		player.remotes.Events:fire("textWaits", one)
+		shown.frame(5)
+		assert.truthy(shown.reads("Saved.Withnewwordsinit,itstartsinaminuteorso."))
+		edit("end\n", "set two 1\n")
+		player.remotes.Events:fire("textWaits", other)
+		edit("end\n", "set three 1\n")
+		player.remotes.Events:fire("textRefused", { why = "code", build = one })
+		assert.equal(Core.app:getClipboardText(), "set one 1\n")
+		player.remotes.Events:fire("textRefused", { why = "filter", build = other })
+		assert.equal(Core.app:getClipboardText(), "set two 1\n")
+		player.remotes.Events:fire("textRefused", { why = "filter", build = other })
+		assert.equal(Core.app:getClipboardText(), "set two 1\n")
+		player.remotes.Events:fire("textRefused", "often")
+		assert.equal(Core.app:getClipboardText(), "set three 1\n")
+
 		-- What a processor prints on a message is there once the server says what Ana may see of it.
 		local asked: { string } = {}
 		player.world.replicated.RodustryPrinted = {

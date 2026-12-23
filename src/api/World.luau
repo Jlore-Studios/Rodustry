@@ -790,6 +790,19 @@ function World.readMap(data: buffer): (MapInfo?, string?)
 	return nil, (string.gsub(tostring(info), "^World: ", ""))
 end
 
+-- Whether a map's file is one for this mode ("attack"), as upstream's own list of maps has it (Gamemode.valid): attack and
+-- pvp want cores of two teams, and survival a place where waves begin. Errors for a file that is no map.
+function World.mapSuits(data: buffer, mode: string): boolean
+	return World.inGame(function(): boolean
+		for _, one in Gamemode.all do
+			if one.name == mode and not one.hidden then
+				return Files.suits(data, one)
+			end
+		end
+		return fail(`no mode "{mode}": it is one of upstream's`)
+	end)()
+end
+
 local function open(world: World): Game
 	return games[world] or error("World: this world is closed", 3)
 end

@@ -10,6 +10,14 @@ local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild
 local Version = require(
 	ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core"):WaitForChild("core"):WaitForChild("Version")
 ) :: any
+local Time = require(
+	ReplicatedStorage:WaitForChild("Rodustry")
+		:WaitForChild("core")
+		:WaitForChild("arc")
+		:WaitForChild("util")
+		:WaitForChild("Time")
+) :: any
+local Admins = require("@self/Admins")
 local Files = require("@self/Files")
 local Game = require("@self/Game")
 local Kept = require("@self/Kept")
@@ -30,12 +38,18 @@ print(`Rodustry demo server: porting Mindustry {Rodustry.upstream.MINDUSTRY_TAG}
 Version.init(Version.RODUSTRY)
 -- Players are units of the simulation, not Roblox characters.
 Players.CharacterAutoLoads = false
+-- The world has no clock of its own to know the date by.
+Time.setMillis(DateTime.now().UnixTimestampMillis)
 Files.serve(os.clock)
 
 local current: Game.Game
-local texts = Texts.new(TextFilter.new(), os.clock, function(player: Player, why: Texts.Refusal, intent: any)
-	current:refuse(player, why, intent)
-end)
+local texts = Texts.new(
+	TextFilter.new(),
+	os.clock,
+	function(player: Player, why: Texts.Refusal, intent: any, waited: boolean)
+		current:refuse(player, why, intent, waited)
+	end
+)
 texts:serve()
 -- This script doesn't yield before the world is there, so no intent comes too early.
 local link = Link.new(function(player: Player, intent: buffer)
@@ -53,6 +67,7 @@ current = Game.new({
 	}),
 	name = "Rodustry",
 	most = Players.MaxPlayers,
+	isAdmin = Admins.of(ServerStorage:GetAttribute(Admins.ADMINS)),
 })
 -- With a world the content is there, and from here on nothing changes a class.
 Rodustry.settleClasses()

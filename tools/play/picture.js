@@ -206,7 +206,10 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
 
 // The file of an image: the client's own pictures by their numbers.
 function data(folder, name) {
-  const file = path.join(folder, `${/^rbxassetid:\/\/(\d+)$/.exec(name)[1]}.png`);
+  const picture = `${/^rbxassetid:\/\/(\d+)$/.exec(name)[1]}.png`;
+  // A friend's folder is in the first player's, which has them.
+  const own = path.join(folder, picture);
+  const file = fs.existsSync(own) ? own : path.join(folder, '..', picture);
   return `data:image/png;base64,${fs.readFileSync(file).toString('base64')}`;
 }
 

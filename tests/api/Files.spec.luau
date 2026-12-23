@@ -270,6 +270,33 @@ return keep({ Core, Vars }, {
 		end, "the map has no cores")
 	end),
 
+	["a map suits the modes that upstream offers it for"] = closing(function()
+		local modes = { "survival", "attack", "sandbox", "pvp" }
+		-- glacier has no place for waves, and fortress no second team.
+		for name, want in { glacier = { "attack", "sandbox", "pvp" }, fortress = { "survival", "sandbox" } } do
+			local data, suits = bundled(`default/{name}`), {}
+			for _, mode in modes do
+				if Api.mapSuits(data, mode) then
+					table.insert(suits, mode)
+				end
+			end
+			assert.equal(suits, want)
+		end
+		-- With a world open too, which stays as it is.
+		local world = create({ map = { width = 5, height = 5 }, rules = { canGameOver = false } })
+		local tiles = Vars.world.tiles
+		assert.equal(Api.mapSuits(bundled("default/glacier"), "attack"), true)
+		assert.truthy(Vars.world.tiles == tiles and not Vars.world:isGenerating())
+		world:step()
+		world:close()
+		refuses(function()
+			Api.mapSuits(bundled("default/glacier"), "editor")
+		end, 'no mode "editor"')
+		refuses(function()
+			Api.mapSuits(buffer.fromstring("nothing"), "attack")
+		end, "the map can't be read")
+	end),
+
 	["a team that builds its own bases needs the game's base parts"] = closing(function()
 		local data = bundled("default/veins")
 		refuses(function()

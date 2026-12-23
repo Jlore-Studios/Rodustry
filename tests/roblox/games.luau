@@ -4,6 +4,7 @@
 
 local PacketCodec = require("../../src/net/PacketCodec") :: any
 local place = require("./place")
+local Time = require("../../src/core/arc/util/Time") :: any
 
 local games = {}
 
@@ -74,6 +75,12 @@ function games.setup(body: (it: Setup) -> ())
 			it.game:tick()
 		end
 	end
+	-- The game sets the date, which is every world's.
+	local setMillis, moved = Time.setMillis, 0
+	function Time.setMillis(millis: number)
+		moved += millis - Time.millis()
+		setMillis(millis)
+	end
 	local ok, err = xpcall(function()
 		it.game = it.Game.new({
 			link = it.link,
@@ -96,6 +103,10 @@ function games.setup(body: (it: Setup) -> ())
 	end, debug.traceback)
 	if it.game ~= nil then
 		it.game.world:close()
+	end
+	Time.setMillis = setMillis
+	if moved ~= 0 then
+		setMillis(Time.millis() - moved)
 	end
 	if not ok then
 		error(err, 0)
