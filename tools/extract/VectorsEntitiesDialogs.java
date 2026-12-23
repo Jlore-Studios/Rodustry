@@ -507,7 +507,7 @@ public class VectorsEntitiesDialogs{
             "press server add; settle; write 2 [::1]:7000; press ok; settle; servers; press server add; settle; write 2 ::1; press ok; settle; press server add; settle; write 2 a:x; press ok; settle; press server add; settle; write 2 a.b:; press ok; settle; press server add; settle; write 2 [::1]:; press ok; settle; press server add; settle; write 2 a.b:6567; press cancel; settle; press server add; settle; write 2 c.d:123; press ok; settle; servers; waiting; " + FRAME,
             "pong ::1 7000=six; pong c.d 123=full; lost ::1 6567; " + FRAME,
             // up and down, and past the ends
-            "press Icon.upOpen#1; servers; act 0.05; draw; act 0.1; press Icon.downOpen#1; act 0.1; press Icon.downOpen#2; act 0.1; servers; waiting; press Icon.upOpen#2; servers; act 0.1; press Icon.downOpen#6; servers; act 0.1",
+            "press Icon.upOpen#1; servers; act 0.05; draw; act 0.1; press Icon.downOpen#1; act 0.1; press Icon.downOpen#2; act 0.1; servers; waiting; press Icon.upOpen#2; servers; act 0.1; press Icon.downOpen#6; servers; act 0.1; press Icon.downOpen#7; servers; act 0.1",
             "press Icon.upOpen#4; act 0.1; servers; press Icon.upOpen#3; act 0.1; servers; press Icon.downOpen#0; act 0.1; servers; press Icon.downOpen#5; act 0.1; servers; press Icon.downOpen#4; act 0.1; servers; clock 45; act 0.1; clock 34; " + FRAME,
             // edits one, deletes one, and joins one that answered and one that hasn't
             "press Icon.pencil#1; settle; draw; write 2 z.y:9; press ok; settle; servers; press Icon.trash#0; servers; yes; servers; act 0.1; draw; called abc; press [accent]#0; timer; pong z.y 9=same; press [accent]#0; timer; press [accent]#0; timer; connected; settle",

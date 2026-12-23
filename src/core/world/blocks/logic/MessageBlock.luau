@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/logic/MessageBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, the text config, accessible, canBreak and MessageBuild; no drawing or edit dialog.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: read(LVar, LVar) is readLVar, and String.class is Block.STRING.
 
 -- A sign: its building holds a short text players can edit and logic can
 -- print to. The config trims the text and keeps only the first
@@ -12,11 +12,22 @@
 -- (Block's header), and the building's message is a StringBuilder, whose
 -- lengths and indices are UTF-16 chars, as Java's are. print(StringBuilder)
 -- takes the executor's.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The text that MessageBuild's drawSelect shows (fonts), its edit dialog and the
---     table's place (UI).
 local Block = require("../../Block")
+local Align = require("../../../arc/util/Align")
+local BaseDialog = require("../../../ui/dialogs/BaseDialog")
+local Color = require("../../../arc/graphics/Color")
+local Core = require("../../../arc/Core")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Fill = require("../../../arc/graphics/g2d/Fill")
+local Fonts = require("../../../ui/Fonts")
+local GlyphLayout = require("../../../arc/graphics/g2d/GlyphLayout")
+local Icon: any = require("../../../gen/Icon")
+local Input = require("../../../arc/Input")
+local Num = require("../../../java/Num")
+local Pools = require("../../../arc/util/pooling/Pools")
+local Scl = require("../../../arc/scene/ui/layout/Scl")
+local Styles: any = require("../../../ui/Styles")
+local TextArea = require("../../../arc/scene/ui/TextArea")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
 local Env = require("../../meta/Env")
@@ -27,16 +38,19 @@ local Obj = require("../../../java/Obj")
 local StringBuilder = require("../../../java/StringBuilder")
 local Vars = require("../../../Vars")
 
+local f32 = Num.f32
+
 local MessageBlock = setmetatable({}, Block)
 MessageBlock.__index = MessageBlock
 
 export type MessageBlock = any
 
-local function notPorted(what: string): never
-	error(`MessageBlock: not yet ported ({what})`, 3)
-end
-
 local NEWLINE = 10
+
+-- UI requires the blocks, so it loads on first use.
+local function UI(): any
+	return (require :: any)("../../../core/UI")
+end
 
 -- Java's String.trim: every leading and trailing character at or below a space goes.
 local function trim(text: string): string
@@ -113,20 +127,108 @@ function MessageBuild.construct(self: any, block: any)
 	self.message = StringBuilder.new()
 end
 
-function MessageBuild.drawSelect(_self: any)
+function MessageBuild.drawSelect(self: any)
 	if (Vars :: any).renderer.pixelate then
 		return
 	end
 
-	notPorted("fonts")
+	local font = Fonts.outline
+	local l = Pools.obtain(GlyphLayout, GlyphLayout.new :: any)
+	local ints = font:usesIntegerPositions()
+	font:getData():setScale(f32(0.25 / Scl.scl(1)))
+	font:setUseIntegerPositions(false)
+
+	local empty = self.message:length() == 0
+	local text = if empty then "[lightgray]" .. Core.bundle:get("empty") else UI().formatIcons(self.message:toString())
+
+	l:setText(font, text, Color.white, 90, Align.left, true)
+	local offset = 1
+	local top = f32(self.y - Vars.tilesize / 2)
+
+	Draw.color(0, 0, 0, f32(0.2))
+	Fill.rect(self.x, f32(f32(top - f32(l.height / 2)) - offset), f32(l.width + offset * 2), f32(l.height + offset * 2))
+	Draw.color()
+	font:setColor(if empty then Color.lightGray else Color.white)
+	font:draw(text, f32(self.x - f32(l.width / 2)), f32(top - offset), 90, Align.left, true)
+	font:setUseIntegerPositions(ints)
+
+	font:getData():setScale(1)
+
+	Pools.free(l)
 end
 
 function MessageBuild.shouldShowConfigure(self: any, _player: any): boolean
 	return self.block:accessible()
 end
 
-function MessageBuild.buildConfiguration(_self: any, _table: any)
-	notPorted("UI")
+-- How many new lines a text has.
+local function newlines(text: string): number
+	local _, count = string.gsub(text, "\n", "")
+	return count
+end
+
+-- Where a phone's own keyboard types the text.
+local function askText(self: any)
+	local contents = self.message
+	local input = Input.TextInput.new()
+	input.text = contents:toString()
+	input.multiline = true
+	input.maxLength = self.block.maxTextLength
+	function input.accepted(str: string)
+		if str ~= contents:toString() then
+			self:configure(str)
+		end
+	end
+	Core.input:getTextInput(input)
+end
+
+local function editDialog(self: any)
+	local block = self.block
+	local dialog: any = BaseDialog.new("@editmessage")
+	dialog:setFillParent(false)
+	local a: any =
+		dialog.cont:add(TextArea.new((string.gsub(self.message:toString(), "\r", "\n")))):size(380, 160):get()
+	a:setFilter(function(textField: any, c: number): boolean
+		if c == NEWLINE then
+			return newlines(textField:getText()) < block.maxNewlines
+		end
+		return true
+	end)
+	a:setMaxLength(block.maxTextLength)
+	dialog.cont:row()
+	dialog.cont
+		:label(function(): string
+			return `{JavaString.length(a:getText())} / {block.maxTextLength}`
+		end)
+		:color(Color.lightGray)
+	dialog.buttons
+		:button("@ok", function()
+			if a:getText() ~= self.message:toString() then
+				self:configure(a:getText())
+			end
+			dialog:hide()
+		end)
+		:size(130, 60)
+	dialog:update(function()
+		if self.tile.build ~= self then
+			dialog:hide()
+		end
+	end)
+	dialog:closeOnBack()
+	dialog:show()
+end
+
+function MessageBuild.buildConfiguration(self: any, table_: any)
+	table_
+		:button(Icon.pencil, Styles.cleari, function()
+			if Vars.mobile then
+				askText(self)
+			else
+				editDialog(self)
+			end
+			self:deselect()
+		end)
+		:size(40)
 end
 
 function MessageBuild.onConfigureBuildTapped(self: any, other: any): boolean
@@ -187,8 +289,9 @@ function MessageBuild.handleString(self: any, value: any)
 	self.message:append(Obj.toString(value))
 end
 
-function MessageBuild.updateTableAlign(_self: any, _table: any)
-	notPorted("UI")
+function MessageBuild.updateTableAlign(self: any, table_: any)
+	local pos = Core.input:mouseScreen(self.x, f32(f32(self.y + f32(self.block.size * Vars.tilesize / 2)) + 1))
+	table_:setPosition(f32(pos.x - Core.scene.marginLeft), f32(pos.y - Core.scene.marginBottom), Align.bottom)
 end
 
 function MessageBuild.config(self: any): string

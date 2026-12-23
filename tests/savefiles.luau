@@ -29,6 +29,7 @@ local MockFiles = require("../src/core/arc/mock/MockFiles")
 local Num = require("../src/core/java/Num")
 local Planets = require("../src/core/content/Planets")
 local Point2 = require("../src/core/arc/math/geom/Point2")
+local Pools = require("../src/core/arc/util/pooling/Pools")
 local Puddles = require("../src/core/entities/Puddles")
 local Rand = require("../src/core/arc/math/Rand")
 local SaveIO = require("../src/core/io/SaveIO")
@@ -75,6 +76,8 @@ function savefiles.inGame(tests: { [string]: () -> () }): { [string]: () -> () }
 			Vars.customMapDirectory = Fi.new("data/maps")
 			Vars.initWorld()
 			Vars.logic = Logic.new()
+			-- A pooled fire or puddle keeps the ID it had, and another spec's would come first.
+			Pools.clear()
 			-- Upstream's tests run from a build that isn't a release.
 			Version.build = -1
 			local ok, err = pcall(test)
