@@ -907,7 +907,7 @@ tests["BuildTurret rebuilds what was destroyed, and follows units that build"] =
 					elseif i == 880 then
 						data.players:clear()
 					end
-					if i % 80 == 20 then
+					if i % 80 == 40 then
 						data.plans:clear()
 						for _, k in { 7, 3, 8, 1 } do
 							data.plans:addLast(all[k])
@@ -921,6 +921,10 @@ tests["BuildTurret rebuilds what was destroyed, and follows units that build"] =
 								elseif i % 80 == 20 then BuildPlan.new(23, 18, 0, Blocks.titaniumWall)
 								else BuildPlan.new(22, if i % 80 == 40 then 20 else 24, 0, Blocks.copperWall)
 						)
+					end
+					if i % 160 < 120 and unit.plans.size > 0 then
+						someone.builder, breaker.active = true, true
+						breaker.plan = BuildPlan.new(unit.plans:first().x, unit.plans:first().y)
 					end
 					friendly.valid, other.valid, friendly.able, other.able = false, false, false, false
 				end

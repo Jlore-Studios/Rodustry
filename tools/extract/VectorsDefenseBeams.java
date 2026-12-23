@@ -620,7 +620,7 @@ public class VectorsDefenseBeams{
                         data.players.add(someone);
                     }
                     if(i == 880) data.players.clear();
-                    if(i % 80 == 20){
+                    if(i % 80 == 40){
                         data.plans.clear();
                         for(int k : new int[]{6, 2, 7, 0}) data.plans.addLast(all.get(k));
                     }
@@ -628,6 +628,10 @@ public class VectorsDefenseBeams{
                         unit.plans.clear();
                         unit.plans.add(i % 80 == 0 ? new BuildPlan(23, 18, 0, Blocks.copperWall) : i % 80 == 20 ? new BuildPlan(23, 18, 0, Blocks.titaniumWall) :
                             new BuildPlan(22, i % 80 == 40 ? 20 : 24, 0, Blocks.copperWall));
+                    }
+                    if(i % 160 < 120 && unit.plans.size > 0){
+                        someone.builder = breaker.active = true;
+                        breaker.plan = new BuildPlan(unit.plans.first().x, unit.plans.first().y);
                     }
                     friend.valid = other.valid = friend.able = other.able = false;
                 }
