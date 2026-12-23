@@ -22,6 +22,7 @@ local Num = require("../../../../src/core/java/Num")
 local Team = require("../../../../src/core/game/Team")
 local Tiles = require("../../../../src/core/world/Tiles")
 local Vars = require("../../../../src/core/Vars")
+local World = require("../../../../src/core/core/World")
 local Vec2 = require("../../../../src/core/arc/math/geom/Vec2")
 
 local classes: { [string]: any } = {
@@ -338,6 +339,36 @@ spec["the spawn and item filters draw as Java's do"] = function()
 	end
 end
 
+spec["SpawnPathFilter carves Java's paths, from every core but the wave team's"] = function()
+	withContent()
+	for n, case in vectors.paths do
+		local tiles = makeTiles(case)
+		Vars.world = World.new() :: any
+		Vars.world.tiles = tiles
+		for _, core in case.cores do
+			local x, y = core[1], core[2]
+			local build = {
+				team = Team.all[core[3] + 1],
+				tile = tiles:getn(x, y),
+				checkSolid = function(): boolean
+					return false
+				end,
+			}
+			for dx = -1, 1 do
+				for dy = -1, 1 do
+					tiles:getn(x + dx, y + dy).build = build
+				end
+			end
+		end
+		local filter = classes.SpawnPathFilter.new()
+		filter.radius = case.radius
+		filter.block = Vars.content:block(case.wall)
+		filter:apply(tiles, GenerateFilter.GenerateInput.new())
+		local wrong, first = maptiles.differences(vectors.palette, tiles, case.after)
+		assert.equal(wrong, 0, `map {n}: {first}`)
+	end
+end
+
 spec["a filter copies, and draws a new seed"] = function()
 	withContent()
 	local filter = classes.NoiseFilter.new()
@@ -364,7 +395,6 @@ spec["what the filters can't do yet says so"] = function()
 		end, message, `{name}.{method}`)
 	end
 	refuses("LogicFilter", "apply", "not yet ported (LExecutor)")
-	refuses("SpawnPathFilter", "apply", "not yet ported (Astar)")
 	refuses("MirrorFilter", "draw", "not yet ported (rendering)")
 	refuses("OreFilter", "name", "not yet ported (the bundle)")
 	assert.errors(function()

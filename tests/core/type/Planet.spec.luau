@@ -1,12 +1,15 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- Planet (src/core/type/Planet.luau): the data, the constructor's orbit math and grid, init's clip radius,
--- tech-tree wiring and base coverage, and the data-only methods; settings, rendering, sound and campaign error.
+-- tech-tree wiring and base coverage, and the data-only methods, and which mesh is loaded when; settings, sound and
+-- campaign error. What it draws, and how it answers a ray, is in tests/core/graphics/g3d/PlanetRenderer.spec.luau.
 
 local assert = require("../../assert")
+local Core = require("../../../src/core/arc/Core")
 local ContentType = require("../../../src/core/ctype/ContentType")
 local Mathf = require("../../../src/core/arc/math/Mathf")
 local Planet = require("../../../src/core/type/Planet")
+local Ray = require("../../../src/core/arc/math/geom/Ray")
 local TechTree = require("../../../src/core/content/TechTree")
 local CampaignRules = require("../../../src/core/game/CampaignRules")
 local Item = require("../../../src/core/type/Item")
@@ -109,9 +112,8 @@ return {
 		assert.equal(p:isLandable(), true)
 		assert.equal(p:getStartSector(), "S")
 		assert.equal(p:getSector({ id = 0, tiles = {} }), "S")
-		assert.errors(function()
-			p:getSector({})
-		end, "rendering")
+		-- A ray past the planet hits no sector.
+		assert.equal(p:getSector(Ray.new(Vec3.new(0, 9, 0), Vec3.new(1, 0, 0))), nil)
 	end,
 
 	["preset, updateTotalRadius and removeContent"] = function()
@@ -221,7 +223,7 @@ return {
 		Vars.universe = nil
 	end,
 
-	["settings, campaign and rendering error"] = function()
+	["settings and campaign error"] = function()
 		Vars.init()
 		local p = Planet.new("sun", nil, 4)
 		assert.errors(function()
@@ -236,12 +238,81 @@ return {
 		assert.errors(function()
 			p:applyRules({})
 		end, "CampaignRules")
-		assert.errors(function()
-			p:draw(nil, nil, nil)
-		end, "rendering")
-		assert.errors(function()
-			p.meshLoader()
-		end, "rendering")
+	end,
+
+	["draw gives the mesh its arguments, drawClouds only if there are any, and the default loaders make meshes"] = function()
+		Vars.init()
+		local p = Planet.new("sun", nil, 4)
+		local got: { any } = {}
+		local mesh = {
+			render = function(_: any, ...: any)
+				table.insert(got, { ... })
+			end,
+		}
+		p.mesh = mesh
+		p:draw("params", "projection", "transform")
+		assert.equal(got, { { "params", "projection", "transform" } })
+		p:drawClouds("params", "projection", "transform")
+		assert.equal(#got, 1)
+		p.cloudMesh = mesh
+		p:drawClouds("p", "q", "r")
+		assert.equal(got[2], { "p", "q", "r" })
+
+		local sphere = p.meshLoader()
+		assert.equal(sphere.planet, p)
+		assert.equal(sphere.shader.name, "unlitwhite")
+		assert.equal(p.cloudMeshLoader(), nil)
+	end,
+
+	["a headless game loads and reloads no mesh, another does, and drops the one before"] = function()
+		Vars.init()
+		local headless, app, executor, atlas = Vars.headless, Core.app, Core.executor, Core.atlas
+		local p = Planet.new("sun", nil, 4)
+		local made, dropped, posted = 0, {}, {} :: { any }
+		p.meshLoader = function()
+			made += 1
+			local id = made
+			return {
+				id = id,
+				dispose = function()
+					table.insert(dropped, id)
+				end,
+			}
+		end
+		local ok, message = pcall(function()
+			Vars.headless = true
+			p:load()
+			p:reloadMesh()
+			p:reloadMeshAsync()
+			assert.equal(made, 0)
+
+			Vars.headless = false
+			Core.executor = {
+				submit = function(_: any, run: () -> any)
+					run()
+				end,
+			} :: any
+			Core.app = {
+				post = function(_: any, run: () -> ())
+					table.insert(posted, run)
+				end,
+			} :: any
+			p:reloadMesh()
+			assert.equal({ p.mesh.id, #dropped }, { 1, 0 })
+			p:reloadMesh()
+			assert.equal(p.mesh.id, 2)
+			assert.equal(dropped, { 1 })
+			-- The new one waits for the main thread.
+			p:reloadMeshAsync()
+			assert.equal({ made, p.mesh.id }, { 3, 2 })
+			posted[1]()
+			assert.equal(p.mesh.id, 3)
+			assert.equal(dropped, { 1, 2 })
+		end)
+		Vars.headless, Core.app, Core.executor, Core.atlas = headless, app, executor, atlas
+		if not ok then
+			error(message, 0)
+		end
 	end,
 
 	["PlanetData defaults to empty presets and sectors"] = function()
