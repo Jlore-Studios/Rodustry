@@ -37,6 +37,7 @@ FireComp.duration = duration
 local spreadDelay, fireballDelay = 22, 40
 -- The atlas's, found on first use.
 local regions: { any } = {}
+FireComp.regions = regions
 local warmupDuration = 20
 local ticksPerFrame = f32(duration / frames)
 local damageDelay = 40

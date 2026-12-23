@@ -17,7 +17,7 @@
 --   nothing.
 -- - sync's 50 ms are 3 ticks, as the core has no clock.
 -- - What message and cutscene ask of a client, they call on Vars.ui (hudfrag, announce), Vars.control.input's
---   logicCutscene and its kin, and Vars.renderer. Icon.info is "info", the name of the field.
+--   logicCutscene and its kin, and Vars.renderer.
 local Align = require("../arc/util/Align")
 local BuildVisibility = require("../world/meta/BuildVisibility")
 local Call = require("../gen/Call")
@@ -36,6 +36,7 @@ local DisplayCmd = require("./DisplayCmd")
 local EventType = require("../game/EventType")
 local Events = require("../arc/Events")
 local FetchType = require("./FetchType")
+local Icon = require("../gen/Icon") :: any
 local IntFloatMap = require("../arc/struct/IntFloatMap")
 local IntSet = require("../arc/struct/IntSet")
 local Interval = require("../arc/util/Interval")
@@ -1866,7 +1867,7 @@ function FlushMessageI.run(self: any, exec: LExecutor)
 	end
 
 	if type == MessageType.notify then
-		ui.hudfrag:showToast("info", text)
+		ui.hudfrag:showToast(Icon.info, text)
 	elseif type == MessageType.announce then
 		ui:announce(text, self.duration:numf())
 	elseif type == MessageType.toast then

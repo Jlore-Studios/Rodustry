@@ -1,0 +1,252 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- What the game's client tells its server, as intents (docs/API.md): the other way round from src/api/Intents.luau, which
+-- reads them. A packet is gen/Remote's: the call's name and its arguments, which are the game's own objects. An intent
+-- has them as plain data, so that a remote can carry it.
+--
+--   local outbox = Outbox.new(send)
+--   outbox:put(packet)                send(intent), unless the packet has nothing for the world
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
+local arc = core:WaitForChild("arc")
+local CallData = require(core:WaitForChild("gen"):WaitForChild("CallData")) :: any
+local Log = require(arc:WaitForChild("util"):WaitForChild("Log")) :: any
+local Point2 = require(arc:WaitForChild("math"):WaitForChild("geom"):WaitForChild("Point2")) :: any
+local TypeIO = require(core:WaitForChild("io"):WaitForChild("TypeIO")) :: any
+local Vars = require(core:WaitForChild("Vars")) :: any
+
+local Outbox = {}
+Outbox.__index = Outbox
+
+export type Intent = { type: string, [string]: any }
+
+export type Outbox = typeof(setmetatable(
+	{} :: {
+		send: (intent: Intent) -> (),
+		-- The units of the command whose last batch hasn't come yet.
+		commanded: { number },
+		told: { [string]: boolean },
+	},
+	Outbox
+))
+
+-- The most units an intent may name.
+local MAX_UNITS = 1000
+
+function Outbox.new(send: (intent: Intent) -> ()): Outbox
+	return setmetatable({ send = send, commanded = {}, told = {} }, Outbox)
+end
+
+type Write = (value: any) -> any
+
+local function point(at: any): any
+	return { x = at.x, y = at.y }
+end
+
+local function packed(position: number): any
+	return { x = Point2.x(position), y = Point2.y(position) }
+end
+
+local function same(value: any): any
+	return value
+end
+
+local function named(content: any): any
+	return content.name
+end
+
+local function each(write: Write): Write
+	return function(values: { any }): any
+		local out = table.create(#values)
+		for i, value in values do
+			out[i] = write(value)
+		end
+		return out
+	end
+end
+
+-- What a config of each kind of content is called.
+local CONTENTS: { [string]: string } =
+	{ block = "block", item = "item", liquid = "liquid", unit = "unit", unitCommand = "command" }
+
+local function isPoint(value: any): boolean
+	return type(value) == "table" and getmetatable(value) == Point2
+end
+
+-- A config that an intent has no word for is an error: no block of upstream's is set to one by its player.
+local function config(value: any): any
+	local kind = type(value)
+	if kind == "nil" or kind == "boolean" or kind == "string" or (kind == "number" and value % 1 == 0) then
+		return value
+	elseif kind == "buffer" then
+		return { bytes = value }
+	elseif isPoint(value) then
+		return { point = point(value) }
+	elseif kind == "table" and getmetatable(value) == nil and (#value == 0 or isPoint(value[1])) then
+		return { points = each(point)(value) }
+	elseif kind == "table" and value.getContentType ~= nil then
+		local called = CONTENTS[value:getContentType().name]
+		if called ~= nil then
+			return { [called] = value.name }
+		end
+	end
+	return error(`no intent has a config such as {value}`, 0)
+end
+
+local function plan(one: any): any
+	if one.breaking then
+		return { x = one.x, y = one.y, breaking = true }
+	end
+	return {
+		x = one.x,
+		y = one.y,
+		block = one.block.name,
+		rotation = one.rotation % 4,
+		config = config(one.config),
+	}
+end
+
+-- As TypeIO writes them, no more than so many. A server refuses one that is off the map.
+local function plans(queue: any): any
+	local out = {}
+	for i = 0, TypeIO.getMaxPlans(queue) - 1 do
+		local one = queue:get(i)
+		if Vars.world:tile(one.x, one.y) ~= nil then
+			table.insert(out, plan(one))
+		end
+	end
+	return out
+end
+
+-- How each Java type is told.
+local WRITES: { [string]: Write } = {
+	Block = named,
+	Building = function(build: any): any
+		return point(build.tile)
+	end,
+	Item = named,
+	Object = config,
+	["Queue<BuildPlan>"] = plans,
+	String = same,
+	Tile = point,
+	Unit = function(unit: any): any
+		return unit.id
+	end,
+	UnitCommand = named,
+	UnitStance = named,
+	Vec2 = point,
+	boolean = same,
+	float = same,
+	int = same,
+}
+
+type Kind = {
+	-- parameters that the server fills in itself
+	hidden: { [string]: boolean }?,
+	-- parameters told another way than their type's
+	writes: { [string]: Write }?,
+}
+
+local ids: Write = each(same)
+
+-- The calls that are intents.
+local KINDS: { [string]: Kind } = {
+	buildingControlSelect = {},
+	clientSnapshot = { hidden = { snapshotID = true, unitID = true, dead = true } },
+	commandBuilding = { writes = { buildings = each(packed) } },
+	commandUnits = { hidden = { finalBatch = true }, writes = { unitIds = ids } },
+	deletePlans = { writes = { positions = each(packed) } },
+	dropItem = {},
+	menuChoose = {},
+	pingLocation = {},
+	requestBuildPayload = {},
+	requestDropPayload = {},
+	requestItem = {},
+	requestUnitPayload = {},
+	rotateBlock = {},
+	sendChatMessage = {},
+	setUnitCommand = { writes = { unitIds = ids } },
+	setUnitStance = { writes = { unitIds = ids } },
+	textInputResult = {},
+	tileConfig = {},
+	tileTap = {},
+	transferInventory = {},
+	unitClear = {},
+	unitControl = {},
+}
+
+type Param = { name: string, write: Write }
+
+local SPECS: { [string]: { Param } } = {}
+for name, kind in KINDS do
+	local params: { Param } = {}
+	for _, param in CallData[name][1].params do
+		local java, field = string.match(param, "^(%S+) (%S+)$")
+		assert(java ~= nil and field ~= nil, param)
+		if java == "Player" or (kind.hidden ~= nil and kind.hidden[field]) then
+			continue
+		end
+		local write = (if kind.writes ~= nil then kind.writes[field] else nil) or WRITES[java]
+		assert(write ~= nil, `Outbox: {name}'s {param} has no writing`)
+		table.insert(params, { name = field, write = write })
+	end
+	SPECS[name] = params
+end
+
+-- What the server has no use for: Roblox lets players in and says who they are, and the state comes without being asked for.
+local QUIET: { [string]: boolean } = {
+	-- The API doesn't show a player's plans to the others yet (docs/API.md, "To come").
+	clientPlanSnapshot = true,
+	connectConfirm = true,
+	ping = true,
+	requestBlockSnapshot = true,
+	requestDebugStatus = true,
+	requestWorld = true,
+}
+
+-- An intent of a command to so many units, for each MAX_UNITS of them.
+local function command(self: Outbox, intent: Intent, last: boolean)
+	for _, id in intent.unitIds do
+		table.insert(self.commanded, id)
+	end
+	if not last then
+		return
+	end
+	local all = self.commanded
+	self.commanded = {}
+	for from = 1, math.max(#all, 1), MAX_UNITS do
+		local part = table.clone(intent)
+		part.unitIds = table.move(all, from, math.min(from + MAX_UNITS - 1, #all), 1, {})
+		self.send(part)
+	end
+end
+
+function Outbox.put(self: Outbox, packet: any)
+	local name = packet.call
+	if name == nil or QUIET[name] then
+		return
+	end
+	local params = SPECS[name]
+	if params == nil then
+		if not self.told[name] then
+			self.told[name] = true
+			Log.warn("The server can't be asked: @", { name })
+		end
+		return
+	end
+	local intent: Intent = { type = name }
+	for _, param in params do
+		local value = packet[param.name]
+		if value ~= nil then
+			intent[param.name] = param.write(value)
+		end
+	end
+	if name == "commandUnits" then
+		command(self, intent, packet.finalBatch)
+	else
+		self.send(intent)
+	end
+end
+
+return Outbox

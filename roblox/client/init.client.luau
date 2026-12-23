@@ -1,25 +1,48 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- The demo place's client entry (demo.project.json): the camera and the renderer, on a scene of shapes until the port
--- draws a world of its own.
+-- The demo place's client entry (demo.project.json): the game, from its loading screen to its main menu, on Roblox's
+-- camera, screen, keyboard and mouse. There is no world to join yet, so nothing goes to the server.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
 
-local DemoScene = require("@self/DemoScene")
+local Files = require("@self/Files")
+local HostApplication = require("@self/host/HostApplication")
+local HostFiles = require("@self/host/HostFiles")
+local Interface = require("@self/Interface")
+local Launcher = require("@self/Launcher")
 local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("api")) :: any
+local Screen = require("@self/Screen")
 local Stage = require("@self/Stage")
-
-local TICKS_PER_SECOND = 60
 
 print(`Rodustry demo client: porting Mindustry {Rodustry.upstream.MINDUSTRY_TAG}`)
 
+-- The game has its own list of players (Tab), and no characters, tools or emotes.
+for _, part in
+	{
+		Enum.CoreGuiType.PlayerList,
+		Enum.CoreGuiType.Backpack,
+		Enum.CoreGuiType.EmotesMenu,
+		Enum.CoreGuiType.Health,
+	}
+do
+	StarterGui:SetCoreGuiEnabled(part, false)
+end
+
 local camera = workspace.CurrentCamera or workspace:WaitForChild("Camera") :: Camera
+local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 local stage = Stage.new(camera, workspace)
-local ticks = 0
+local files = Files.new()
+local app = HostApplication.new(playerGui, camera, stage.assets, HostFiles.new(nil, files.resource))
+local screen = Screen.new(stage.assets, playerGui)
+Interface.prepare()
+files.close()
+app:addListener(Launcher.new(stage, screen, function(intent: any)
+	error(`There is no world to send "{intent.type}" to yet`, 0)
+end))
+app:init()
 RunService.RenderStepped:Connect(function(seconds: number)
-	ticks += seconds * TICKS_PER_SECOND
-	stage:frame(0, 0, function()
-		DemoScene.draw(ticks)
-	end)
+	app:frame(seconds)
 end)

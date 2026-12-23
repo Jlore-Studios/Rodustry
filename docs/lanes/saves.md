@@ -40,10 +40,15 @@ See [LANES.md](../LANES.md). The production lane's session took this lane over o
   | `save-maps.json` | `Map` | what a map says of itself, and the order maps sort in |
   | `save-list.json` | `Maps` | the list of maps, the next one to play, imports and previews |
   | `save-previews.json` | `MapIO` | maps' pictures |
+  | `save-slots.json` | `Saves` | a client's saves: slots, playtime, autosaving, pictures, importing, what a client keeps of itself, and which save is which sector's |
 
   Some checks take seconds a file, so the specs take a sample: a second load and a play of every eighth file
   (`AGAIN`, `PLAYED`), and the pictures of every seventh (`EVERY`). Set those to 1 to check every file, as was done when
   they were written.
+- `game/Saves`. `Control` makes one, saves the game that is played as it closes, and saves a new one under its map's name
+  and the date; `Logic.sectorCapture` saves the sector on a client. A host that knows the device's language and time zone
+  sets `Saves.dateFormat` and `Saves.nameFormat`, which are English and UTC without one.
+- An array with nulls in it has its length as `n` (`Json`), and `InputHandler.controlGroups` is one.
 - In saves, the port differs from Java in this only: a patch from before patches had names is named by its text and not
   at random, and `Reads` raises an `IOException` without a `RuntimeException` around it (`savefiles.plainCauses`).
   Content-keyed sets have another order in every run of Java, so the comparison sorts them.
@@ -65,16 +70,28 @@ See [LANES.md](../LANES.md). The production lane's session took this lane over o
   - An image shows as one that couldn't be packed until the mod lane's `DataImagePacker` gives it a region
     (`dp-<name>`). `MapImagesView` keeps that prefix itself till then.
 
+- `NetworkIO`, whole, with `Host`: the world a server sends and a client loads, and what a server says of itself.
+  `VectorsSavesWorlds.java` writes `save-worlds.json`: 24 worlds sent, loaded, saved and sent again; 40 cut short; 40
+  servers and 160 damaged answers. For other lanes:
+  - `NetworkIO.writeServerData()` returns a `ByteBuffer` for a host's own server list, and `readServerData(ping, address,
+    buffer)` a `Host`, for `ui`'s `JoinDialog`. What carries the bytes is the host's.
+  - A spec that saves a sector's world needs `Core.settings`, with `settings:setJson(JsonIO.json)`, as `Vars` does.
+- `MapEditor`, whole: `beginEdit(map)`, `beginEdit(pixmap)` and `createMap` (`MapEditorFiles.spec`).
+- `EditorRenderer` and `EditorSpriteCache`, whole. `VectorsSavesRender.java` plays two maps on the view lane's OpenGL that
+  only notes what it is told (`VectorsRenderers`), and `EditorRenderer.spec` compares each step, each kept list and the
+  projection it is seen through. `draw(x, y, width, height)` leaves the camera's size and matrix changed, as upstream's does.
+  `editing.within(fn, true)` is for a spec that has its own `Core.atlas` and `Core.batch`.
+
 ## Next
 
 `SaveVersion` and every version, `SaveIO`, `MapIO`, `SaveMeta`, `Map`, `Maps` and `game/Saves` are the `production`
-lane's now, on `lane/production-06-saves`. `Schematic` and `Schematics` went to `liquids`. The editor's dialogs and
-`MapObjectivesCanvas` are the `defense` lane's.
+lane's. `Schematic` and `Schematics` went to `liquids`. The editor's dialogs and `MapObjectivesCanvas` are the `defense`
+lane's.
 
-1. `lane/saves-07-worlds`, on top of `lane/production-06-saves`: what `MapEditor` lacks (`beginEdit(map)`,
-   `beginEdit(pixmap)`, `createMap`), `NetworkIO`'s worlds and `EditorRenderer.draw`.
-2. Once that is in `main`, M4's last check with `production`: every built-in map loads, and a save round-trips byte for
-   byte.
+1. M4's last check with `production`, once its save format is in `main`: every built-in map loads, and a save round-trips
+   byte for byte. `BundledMaps1` to `8` hold all 120 files to Java already; what is left is to run them with `AGAIN` and
+   `PLAYED` at 1.
+2. `LegacyIO.readServers`, once `ui` has `JoinDialog.Server`.
 
 ## Needs
 

@@ -10,7 +10,8 @@
 -- A frame draws a cached list with the step { name = "list", list, bounds } (DrawList.CALL): its sprites, in world
 -- units, go where the step is. The step is the ChunkMesh itself, the same table each frame until its tiles change, so a
 -- host can bake one the first time it sees it and keep the result by the table. disposed says that no later frame draws
--- it: the one it happens in still may, before its tiles are cached anew.
+-- it: the one it happens in still may, before its tiles are cached anew. Its spot, chunk and layer (DrawList) say which
+-- one it takes the place of.
 --
 -- The translation:
 --   - What only Gl needs is left out: the shader, vertex packing and with it the size of a chunk's buffer, and
@@ -62,10 +63,25 @@ FloorRenderer.growSprites = true
 local ChunkMesh = {}
 ChunkMesh.__index = ChunkMesh
 
-function ChunkMesh.new(list: any, minX: number, minY: number, maxX: number, maxY: number): any
+function ChunkMesh.new(
+	list: any,
+	chunk: any,
+	cx: number,
+	cy: number,
+	layer: any,
+	minX: number,
+	minY: number,
+	maxX: number,
+	maxY: number
+): any
 	return setmetatable({
 		name = "list",
 		list = list,
+		spot = `floor {layer.id} {cx} {cy}`,
+		chunk = chunk,
+		x = cx,
+		y = cy,
+		layer = layer,
 		bounds = Rect.new(minX, minY, maxX - minX, maxY - minY),
 		disposed = false,
 	}, ChunkMesh)
@@ -252,6 +268,10 @@ local function cacheChunkLayer(self: FloorRenderer, cx: number, cy: number, laye
 
 	return ChunkMesh.new(
 		list,
+		(self.cache :: any)[cx + 1][cy + 1],
+		cx,
+		cy,
+		layer,
 		cx * tilesize * chunksize - tilesize / 2,
 		cy * tilesize * chunksize - tilesize / 2,
 		(cx + 1) * tilesize * chunksize + tilesize / 2,

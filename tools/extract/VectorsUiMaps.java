@@ -7,7 +7,7 @@
 //
 // The steps are VectorsUiFragments.java's, and: "down", "drag" and "up" are the first finger's or the mouse's left button,
 // "right" and "unright" its right one, and "down2", "drag2" and "up2" a second finger's, each at what "mouse" says.
-// "move" moves the mouse there, and says it's over what it's over, which a scene does on a desktop alone. "hold" says whether the left button is down, which a drag asks. "wheel" turns the wheel where the scene listens for it. A graph's units keep their order, which upstream's hash table
+// "move" moves the mouse there, and says it's over what it's over, which a scene does on a desktop alone. "hold" says whether the left button is down, which a drag asks. "wheel" turns the wheel where the scene listens for it. "clip" says what part of the screen is drawn on. A graph's units keep their order, which upstream's hash table
 // loses when one is hidden.
 package rodustry;
 
@@ -49,7 +49,7 @@ public class VectorsUiMaps{
         @Override public void zoomBy(float amount){ tell("zoomBy", bits(amount)); }
         @Override public void setZoom(float amount){ tell("setZoom", bits(amount)); }
         @Override public void drawEntities(float x, float y, float w, float h, boolean fullView){
-            tell("drawEntities", bits(x, y, w, h), fullView);
+            tell("drawEntities", bits(x, y, w, h), fullView, bits(Draw.getColor().a), clip());
             Draw.rect("whiteui", x, y, 5f, 6f);
         }
     }
@@ -60,7 +60,14 @@ public class VectorsUiMaps{
         @Override public void panCamera(Vec2 position){ tell("panCamera", bits(position.x, position.y)); }
     }
 
+    /** Where what is drawn now shows. */
+    static String clip(){
+        Rect view = ScissorStack.getViewport();
+        return bits(view.x, view.y, view.width, view.height);
+    }
+
     static void pointers(Case c){
+        c.ops.put("clip", n -> tell("clip", clip()));
         c.ops.put("move", n -> {
             Core.scene.mouseMoved((int)mouseX, (int)mouseY);
             var hit = Core.scene.hit(mouseX, mouseY, true);
@@ -85,7 +92,7 @@ public class VectorsUiMaps{
 
     static Case minimap(boolean mobile){
         Object[] steps = {
-            "act", 0.1, "draw", 0, "do", 1, "draw", 0, "do", 2, "draw", 0, "do", 3, "act", 0.1, "draw", 0, "do", 4, "act", 0.1,
+            "act", 0.1, "draw", 0, "do", 1, "draw", 0, "do", 2, "draw", 0, "do", 3, "act", 0.1, "draw", 0, "clip", 0, "do", 4, "act", 0.1,
             // over it the wheel zooms, and past it it doesn't
             "mouse", 60070, "move", 0, "wheel", 1.5, "mouse", 700500, "move", 0, "move", 0, "wheel", 1, "mouse", 60070, "move", 0, "wheel", -2,
             // the big one, and what isn't a click
@@ -135,9 +142,10 @@ public class VectorsUiMaps{
     static Case graph(int kind){
         UnitType[] types = {UnitTypes.dagger, UnitTypes.flare, UnitTypes.mace, UnitTypes.zenith, UnitTypes.dagger};
         WaveGraph[] graph = {null};
-        ArrayList<Object> steps = new ArrayList<>(List.of("act", 0.1, "draw", 0, "act", 0.1, "draw", 0, "act", 0.1));
+        ArrayList<Object> steps = new ArrayList<>(List.of("act", 0.1, "draw", 0, "clip", 0, "act", 0.1, "draw", 0, "act", 0.1));
         for(int mode = 0; mode < 3; mode++) Collections.addAll(steps, "mode", mode, "mouse", 300300, "act", 0.1, "draw", 0, "mouse", 612250, "draw", 0);
         Collections.addAll(steps, "mode", 0);
+        if(kind == 0) for(double max : new double[]{-1, 0, 0.5, 1, 1.5, 2, 3, 4.9, 5, 5.5, 6, 9, 10, 11, 20, 49, 50, 55, 99, 100, 101, 500, 12345, 5e6}) Collections.addAll(steps, "step", max);
         // the edges, and the wave before the first
         for(int at : new int[]{40300, 10300, 60300, 80300, 100300, 740300, 780300, 400040, 400180, 400580, 400595}) Collections.addAll(steps, "mouse", at, "draw", 0);
         // the wheel, once the mouse is over it
@@ -180,6 +188,16 @@ public class VectorsUiMaps{
             if(n == 1) graph[0].rebuild();
         }, steps.toArray());
         pointers(c);
+        // the axis' top for a most of so many
+        c.ops.put("step", n -> {
+            try{
+                Method nextStep = WaveGraph.class.getDeclaredMethod("nextStep", float.class);
+                nextStep.setAccessible(true);
+                tell("step", nextStep.invoke(graph[0], n));
+            }catch(ReflectiveOperationException e){
+                throw new RuntimeException(e);
+            }
+        });
         c.ops.put("mode", n -> ((arc.scene.ui.Button)((arc.scene.Group)graph[0].getChildren().peek()).getChildren().get((int)n)).fireClick());
         var nth = c.ops.get("nth");
         c.ops.put("nth", n -> {

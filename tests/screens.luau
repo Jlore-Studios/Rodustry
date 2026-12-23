@@ -88,6 +88,8 @@ function screens.loaded(vectors: any, record: (any) -> (), run: () -> ())
 	for _, module in { Fonts, Icon, Links, Styles, Tex } :: { any } do
 		statics[module] = table.clone(module)
 	end
+	-- Icon.load fills the map there is, so it gets one of its own.
+	Icon.icons = ObjectMap.new()
 	local emojis = {}
 	for i, team in Team.baseTeams do
 		emojis[i] = team.emoji
@@ -125,6 +127,7 @@ function screens.loaded(vectors: any, record: (any) -> (), run: () -> ())
 	end)
 	Scl.setProduct(1)
 	Fonts.clearIcons()
+	Icon.unload()
 	core.atlas, Log.logger = atlasBefore, logger
 	for module, fields in statics do
 		table.clear(module)
@@ -293,10 +296,12 @@ local function tree(names: any, e: any, want: any, where: string)
 	assert.equal(tooltips > 0, want.tooltip ~= nil, `{where}: a tooltip`)
 	if want.children ~= nil then
 		local children = e:getChildren()
-		assert.equal(children.size, #want.children, `{where}: children`)
 		for i, child in want.children do
+			assert.truthy(i <= children.size, `{where}: {children.size} children, Java {#want.children}`)
 			tree(names, children:get(i - 1), child, `{where}[{i - 1}]`)
 		end
+		-- Counted last, as the recorder's loop ends: the act above can take a tooltip that has faded out of the scene.
+		assert.equal(children.size, #want.children, `{where}: children`)
 	end
 end
 

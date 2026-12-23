@@ -1,0 +1,114 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Loads the port's modules as a Roblox server runs them, so that a bench under Lune says something about one.
+--
+-- `lune run` compiles every module to native code, and one with --!native at optimization level 2 on top. A Roblox server
+-- compiles all of them at level 2, and only one that says --!native to native code: the rest is interpreted. So this
+-- has a require of its own, which reads a module's file, compiles it at level 2 and asks for native code where the file
+-- does. `kind` says otherwise: "native" compiles every module so, and "none" no module.
+--
+-- A module gets its require as the chunk's argument, on the first line, so that line numbers stay the file's own.
+local fs = require("@lune/fs")
+local luau = require("@lune/luau")
+
+export type Kind = "server" | "native" | "none"
+
+local loader = {}
+
+-- "a/b/../c" as "a/c". Paths are from the repository's root.
+local function tidy(path: string): string
+	local parts: { string } = {}
+	for _, part in string.split(path, "/") do
+		if part == ".." then
+			if #parts == 0 then
+				error(`{path} leaves the repository`, 0)
+			end
+			table.remove(parts)
+		elseif part ~= "." and part ~= "" then
+			table.insert(parts, part)
+		end
+	end
+	return table.concat(parts, "/")
+end
+
+-- The file of a module, "x.luau" or "x/init.luau", and the folder its "./" means.
+local function resolve(path: string): (string, string)
+	if fs.isFile(`{path}.luau`) then
+		return `{path}.luau`, string.match(path, "^(.*)/[^/]+$") or ""
+	elseif fs.isFile(`{path}/init.luau`) then
+		-- An init.luau's "./" is its folder's parent.
+		return `{path}/init.luau`, string.match(path, "^(.*)/[^/]+$") or ""
+	end
+	error(`no module {path}`, 0)
+end
+
+-- Whether the --! directives at the top of a file have --!native among them.
+local function asksForNative(text: string): boolean
+	for _, line in string.split(text, "\n") do
+		if string.sub(line, 1, 3) ~= "--!" then
+			return false
+		elseif string.match(line, "^%-%-!native%s*$") then
+			return true
+		end
+	end
+	return false
+end
+
+-- A require for modules by their path from the root: loader.new("server")("bench/scenarios/hex"). `watch` sees each
+-- module's value before anything else does (Profiler).
+function loader.new(kind: Kind, watch: ((file: string, value: any) -> ())?): (path: string) -> any
+	local loaded: { [string]: { value: any } } = {}
+	local loading: { [string]: boolean } = {}
+
+	local function load(path: string): any
+		local file, folder = resolve(path)
+		local before = loaded[file]
+		if before ~= nil then
+			return before.value
+		elseif loading[file] then
+			error(`{file} requires itself, through others`, 0)
+		end
+		loading[file] = true
+
+		local text = fs.readFile(file)
+		local native = kind == "native" or (kind == "server" and asksForNative(text))
+		-- Lune finds modules anew at each call, in 15 us or more, where Roblox's require looks up an Instance. This keeps
+		-- what each module asked for by its string, which is nearer to Roblox's.
+		local known: { [string]: { value: any } } = {}
+		local function requireFrom(name: string): any
+			local found = known[name]
+			if found == nil then
+				local value
+				if string.sub(name, 1, 6) == "@lune/" then
+					value = (require :: any)(name)
+				elseif string.sub(name, 1, 6) == "@self/" then
+					value = load(tidy(`{string.match(file, "^(.*)/")}/{string.sub(name, 7)}`))
+				else
+					value = load(tidy(`{folder}/{name}`))
+				end
+				found = { value = value }
+				known[name] = found
+			end
+			return found.value
+		end
+
+		local bytecode = luau.compile(
+			`{if native then "--!native\n" else "--!strict\n"}local require = ...; {text}`,
+			{ optimizationLevel = 2, debugLevel = 1 }
+		)
+		local chunk: any = luau.load(bytecode, { debugName = file, codegenEnabled = native })
+		local value = chunk(requireFrom)
+		if watch ~= nil then
+			watch(file, value)
+		end
+		loading[file] = nil
+		loaded[file] = { value = value }
+		return value
+	end
+
+	return function(path: string): any
+		return load(tidy(path))
+	end
+end
+
+return loader

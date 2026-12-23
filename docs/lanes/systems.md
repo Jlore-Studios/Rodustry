@@ -52,30 +52,28 @@ Decisions, each also in its module's header:
   - Java orders a building's neighbors by identity hash, and puts one in a tiled screen's layer. The recorder sorts the
     neighbors as the port does, and writes such a layer as -1.
 
+- **Slice 8, the dialogs of logic and content** (`lane/systems-08-dialogs`): ContentInfoDialog, DatabaseDialog,
+  EffectsDialog and CanvasEditDialog. `tools/extract/VectorsSystemsDialogs.java` clicks, types and draws through upstream's
+  own, into `logicdialogs.json`, and a spec for each in `tests/core/ui/dialogs/` replays it by `tests/logicdialogs.luau`,
+  which is on `tests/dialogs.luau`. EffectsDialog's sizes of all of Fx's effects are Java's too. Decisions:
+  - EffectsDialog's `show(Cons)` is `showCons`, and CanvasEditDialog's field `fill` is `fillField`.
+  - An effect that throws while EffectsDialog measures it leaves the batch that measures as Core.batch, as in Java. One
+    that isn't ported yet errors.
+  - Java orders the database's tabs that have the same id by identity hash. Upstream has none, and neither has the case.
+  - The recorder acts each tooltip by 0 as it writes the tree (VectorsUiScreens), so a case has to let a tooltip leave
+    within a step ("acts"), not between two.
+
 ## Next
 
-1. The dialogs of `ui/dialogs` that belong to logic and content (ContentInfoDialog, DatabaseDialog, EffectsDialog,
-   CanvasEditDialog), once arc's labels, fields and dialogs land (the ui lane's `lane/ui-09-text`).
-2. Text: `draw print` and a display's characters (Fonts.logic), a processor's tag and icon, the links' names and a
-   message (Fonts.outline), once `ui/Fonts` is ported.
-3. The rest of what `lane/view-07-pixmaps` leaves of CanvasBlock: its edit dialog, with 1.
-4. RouterBuild in LogicBuilds.spec, in place of the bare `Building` it links to.
+1. What is left of `world/blocks/logic`: CanvasBlock's edit button, a processor's tag and icon (Fonts.outline,
+   Fonts.getLargeIcon), `draw print`'s characters (Fonts.logic), a tiled display's label, and a message's text and edit
+   dialog. Fonts, icons, styles, BaseDialog and TextArea are all in.
+2. RouterBuild in LogicBuilds.spec, in place of the bare `Building` it links to.
 
 ## Needs
 
-- `ui`: `Label`, `TextButton`, `TextField`, `Dialog` and `ui/{Styles,Fonts,Bar}`, `ui/dialogs/BaseDialog` for the dialogs above.
-- Any lane whose building has a `getCursor` of its own: `Building.getCursor` works now, for `super.getCursor()`.
-- `entities`: the client's steps and tread dust (`LegsComp`, `MechComp`, `TankComp`) still error as not yet ported; their
-  sounds are inside them: `type.stepSound`, `floor.walkSound`, and `control.sound:loop(type.tankMoveSound, ...)`.
-- `Vars.player`'s team is the field `team` (ENTITY_COMPONENTS.md), and about 25 places in the blocks, `UnitType` and
-  `Placement` call `Vars.player:team()`, which a real Player won't have.
-- `game`: Control.update calls `control.sound:update()`. `campaign`: Accelerator's charge, construct and launch sounds, and
-  CoreBuild.beginLaunch's, wait for the paths they are in.
-- `mod`: FileTree, for a mod's own sound and music files (`SoundControl.findMusic`, ContentParser).
-- `ui`: `Fonts.logic`'s metrics for `draw print`. `UI.hasAnnouncement`, `announce`, `showInfoToast` and
-  `HudFragment.hasToast`, `showToast`, which `message` calls on `Vars.ui`. Icon.info is passed as `"info"`.
-- `ai`: `InputHandler.logicCutscene`, `logicHideHud`, `logicCamPan`, `logicCamSpeed` and `logicCutsceneZoom`, which
-  `cutscene` sets on `Vars.control.input`.
+- Nothing blocks this lane. `UI.init` (the ui lane, `lane/ui-18-init`) makes `content`, `database` and `effects` as absent. The
+  dialogs are here now: `ContentInfoDialog.new()`, `DatabaseDialog.new()`, `EffectsDialog.new()`.
 
 ## Open problems
 

@@ -157,8 +157,8 @@ function DuctRouterBuild.configured(self: any, player: any, value: any)
 	Building.configured(self, player, value)
 
 	if not Vars.headless then
-		local renderer = (Vars :: any).renderer
 		self:recache()
+		local renderer: any = Vars.renderer
 		renderer.minimap:update(self.tile)
 	end
 end

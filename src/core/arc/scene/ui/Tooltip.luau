@@ -250,6 +250,12 @@ function Tooltips.getInstance(): Tooltips
 	return instance
 end
 
+-- Not upstream's: the next getInstance() makes another, for a game that starts after another one's application is gone.
+-- The tasks of an instance belong to the application it was made in.
+function Tooltips.forgetInstance()
+	instance = nil
+end
+
 -- mobile: whether it's allowed on mobile. Its own setting if it's left out.
 function Tooltips.create(self: Tooltips, text: string, mobile: boolean?): Tooltip
 	local result = self.textProvider(text)

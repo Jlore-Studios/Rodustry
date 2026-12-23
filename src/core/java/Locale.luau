@@ -2,10 +2,13 @@
 -- Rodustry: original file (GPL-3.0).
 -- java.util.Locale, for what upstream does with one: new Locale(language, country, variant), whose codes come out as
 -- Java 17 and later write them (the language in lower case, the country in upper case, and the languages ISO renamed by
--- their new names, "id" for "in"), getLanguage, getCountry, getVariant, equals, toString, and the default locale.
+-- their new names, "id" for "in"), getLanguage, getCountry, getVariant, equals, toString, getDisplayName among the game's
+-- languages (LocaleNames), and the default locale.
 --
 -- Java's default is the system's. Here it is English until a host sets the player's with setDefault. A locale has no
 -- hashCode: Java's isn't ported, and a map of locales would iterate in another order, so hashing one errors.
+local LocaleNames = require("./LocaleNames")
+
 local Locale = {}
 Locale.__index = Locale
 
@@ -58,6 +61,29 @@ function Locale.toString(self: Locale): string
 		result ..= "_" .. self.variant
 	end
 	return result
+end
+
+-- The names in a language, by the code of each, once they've been asked for.
+local namesIn: { [string]: { [string]: string } } = {}
+
+-- What the locale is called in another's language. A language that Java has no names in has English's, and here so has the
+-- root, where Java has the names in its default. Both must be the game's: any other's name isn't ported.
+function Locale.getDisplayName(self: Locale, inLocale: Locale): string
+	local shown, code = inLocale:toString(), self:toString()
+	local names = namesIn[shown]
+	if names == nil then
+		local row = LocaleNames.NAMES[shown]
+		if row == nil then
+			error(`Not yet ported: Locale.getDisplayName in {shown}`, 2)
+		end
+		names = {}
+		local called = string.split(row, "|")
+		for i, locale in string.split(LocaleNames.LOCALES, "|") do
+			names[locale] = called[i]
+		end
+		namesIn[shown] = names
+	end
+	return names[code] or error(`Not yet ported: Locale.getDisplayName of {code}`, 2)
 end
 
 Locale.__tostring = Locale.toString
