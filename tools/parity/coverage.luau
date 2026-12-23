@@ -18,6 +18,10 @@ local BLOCKS = "data/upstream/content/initialized/block.json"
 coverage.EXEMPT = {
 	ConstructBlock = "covered as build1 to build16, by unit-builder",
 	LightBlock = "only light, which the rules never read",
+	LegacyCommandCenter = "removed as a save loads, and does nothing before",
+	LegacyMechPad = "removed as a save loads, and does nothing before",
+	LegacyUnitFactory = "removed as a save loads, and does nothing before",
+	NoAI = "does nothing; target-dummy has a unit it drives",
 } :: { [string]: string }
 
 export type Digests = { [string]: { scenario: any, java: any } }
@@ -80,7 +84,9 @@ function coverage.report(digests: Digests, classes: { [string]: string }): Repor
 		end
 	end
 	for _, name in digest.AI_TYPES do
-		report.ai[name] = {}
+		if not coverage.EXEMPT[name] then
+			report.ai[name] = {}
+		end
 	end
 	local names = {}
 	for name in digests do
@@ -101,6 +107,18 @@ function coverage.report(digests: Digests, classes: { [string]: string }): Repor
 		end
 	end
 	return report
+end
+
+-- The classes of one of a report's lists that no scenario covers, sorted.
+function coverage.missing(list: { [string]: { string } }): { string }
+	local out = {}
+	for class, by in list do
+		if #by == 0 then
+			table.insert(out, class)
+		end
+	end
+	table.sort(out)
+	return out
 end
 
 return coverage

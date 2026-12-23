@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/Block.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: block data, init and the data-only methods, and the power, liquid and item consumers; no world, drawing, sounds, UI or payload consumers.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: block data, init and the data-only methods, and the power, liquid and item consumers; no shadows, power node lasers, placement text, icon making, sounds, UI or payload consumers.
 
 -- The base of every block: a floor, a wall, a conveyor, a turret. A block is content; what is placed in the world is
 -- a Tile holding it, and a Building for a block that has one.
@@ -17,7 +17,7 @@
 --   setRequirementsBool.
 -- - Overloads by arity are optional arguments: rotatedOutput(x, y, destination?), placeBegan(tile, previous,
 --   builder?), changePlacementPath(points, rotation, diagonalOn?), consumeItem(item, amount?), consumeCoolant(amount,
---   allowLiquid?, allowGas?). addLiquidBar(Func) is addLiquidBarFunc. sense(LAccess) and sense(Content) are one sense.
+--   allowLiquid?, allowGas?). addLiquidBar(Func) is addLiquidBarFunc. sense(Content) is senseContent.
 -- - Java's ItemStack[], boolean[] and Consume[] fields are Luau arrays; a Class key (configurations) is the class's
 --   module, void.class, the key a null config is handled under, is Block.VOID, Boolean.class is Block.BOOLEAN,
 --   int[].class is Block.INT_ARRAY, Integer.class is Block.INTEGER, and Point2[].class is Block.POINT2_ARRAY.
@@ -39,7 +39,6 @@
 --     init first puts each dumped consumer back in its class
 --     (convertConsumers, as UnitType's init does its weapons), and a block whose consumers aren't all ported
 --     errors rather than guessing at them.
---   - Logic: sense and senseObject.
 local BlockFlag = require("./meta/BlockFlag")
 local BlockGroup = require("./meta/BlockGroup")
 local BuildingCacheLayer = require("../graphics/BuildingCacheLayer")
@@ -66,7 +65,9 @@ local EnumSet = require("../arc/struct/EnumSet")
 local Env = require("./meta/Env")
 local Fx = require("../content/Fx")
 local Geometry = require("../arc/math/geom/Geometry")
+local Item = require("../type/Item")
 local ItemStack = require("../type/ItemStack")
+local LAccess = require("../logic/LAccess")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local ObjectFloatMap = require("../arc/struct/ObjectFloatMap")
@@ -75,6 +76,7 @@ local OrderedMap = require("../arc/struct/OrderedMap")
 local Pal = require("../graphics/Pal")
 local Rules = require("../game/Rules")
 local Seq = require("../arc/struct/Seq")
+local Senseable = require("../logic/Senseable")
 local Sort = require("../arc/struct/Sort")
 local Stat = require("./meta/Stat")
 local StatUnit = require("./meta/StatUnit")
@@ -98,6 +100,14 @@ export type Block = any
 
 local function notPorted(what: string): never
 	error(`Block: not yet ported ({what})`, 3)
+end
+
+local function world(): any
+	local found: any = Vars.world
+	if found == nil then
+		return notPorted("World")
+	end
+	return found
 end
 
 -- Vars.tilesize, once Vars' next fields land (Java's constant 8): until then the geometry errors.
@@ -656,8 +666,15 @@ function Block.drawShadow(_self: Block, _tile: any)
 	notPorted("BlockRenderer.shadowColor")
 end
 
-function Block.percentSolid(_self: Block, _x: number, _y: number): number
-	return notPorted("World")
+function Block.percentSolid(self: Block, x: number, y: number): number
+	local tile = world():tile(x, y)
+	if tile == nil then
+		return 0
+	end
+	local sum = tile:getLinkedTilesAs(self, Block.tempTiles):sumf(function(other: any): number
+		return if not other:floor().isLiquid then 1 else 0
+	end)
+	return f32(f32(sum / self.size) / self.size)
 end
 
 function Block.drawEnvironmentLight(self: Block, tile: any)
@@ -703,11 +720,21 @@ function Block.displayShadow(self: Block, _tile: any): boolean
 	return self.hasShadow
 end
 
-function Block.sumAttribute(_self: Block, attr: any, _x: number, _y: number): number
+function Block.sumAttribute(self: Block, attr: any, x: number, y: number): number
 	if attr == nil then
 		return 0
 	end
-	return notPorted("World")
+	local tile = world():tile(x, y)
+	if tile == nil then
+		return 0
+	end
+	return tile:getLinkedTilesAs(self, Block.tempTiles):sumf(function(other: any): number
+		return if not self.floating
+				and not self.placeableLiquid
+				and other:floor():isDeep()
+			then 0
+			else other:floor().attributes:get(attr)
+	end)
 end
 
 function Block.getDisplayIcon(_self: Block, _tile: any): any
@@ -960,7 +987,6 @@ function Block.changePlacementPath(_self: Block, _points: any, _rotation: number
 function Block.handlePlacementLine(_self: Block, _plans: any) end
 
 function Block.configSenseable(self: Block): boolean
-	local Item = (require :: any)("../type/Item")
 	local Liquid = (require :: any)("../type/Liquid")
 	-- UnitType's module, once it is ported: until then no configuration can be keyed by it.
 	local UnitType = (require :: any)("../content/ContentData").module("mindustry.type.UnitType")
@@ -1049,7 +1075,6 @@ function Block.drawPlanConfigCenter(_self: Block, plan: any, content: any, regio
 		end
 		return
 	end
-	local Item = (require :: any)("../type/Item")
 	local Liquid = (require :: any)("../type/Liquid")
 	local color = if isA(content, Item) or isA(content, Liquid) then content.color else nil
 	if color == nil then
@@ -1437,7 +1462,8 @@ local function findBuildClass(subclass: any): any
 end
 
 -- Java's initBuilding(): the block's class, and the supplier of its buildings. The building class is found on first
--- use, since a block can be made while the modules that declare it still load.
+-- use, since a block can be made while the modules that declare it still load. A block's own buildClass field comes
+-- first, as an anonymous subclass's building would in Java.
 function Block.initBuilding(self: Block)
 	-- attempt to find the first declared class and use it as the entity type
 	self.subclass = getmetatable(self)
@@ -1446,7 +1472,7 @@ function Block.initBuilding(self: Block)
 		local class: any = nil
 		self.buildType = function(): any
 			if class == nil then
-				class = findBuildClass(self.subclass)
+				class = rawget(self :: any, "buildClass") or findBuildClass(self.subclass)
 			end
 			local build = setmetatable({}, class)
 			class.construct(build, self)
@@ -1804,13 +1830,52 @@ function Block.getPlanConfigs(self: Block, options: any)
 	end
 end
 
--- sense(LAccess) and sense(Content).
-function Block.sense(_self: Block, _x: any): number
-	return notPorted("logic")
+function Block.sense(self: Block, sensor: any): number
+	if sensor == LAccess.color then
+		return self.mapColor:toDoubleBits()
+	elseif sensor == LAccess.health or sensor == LAccess.maxHealth then
+		return self.health
+	elseif sensor == LAccess.armor then
+		return self.armor
+	elseif sensor == LAccess.solid then
+		return if self.solid then 1 else 0
+	elseif sensor == LAccess.size then
+		return self.size
+	elseif sensor == LAccess.itemCapacity then
+		return self.itemCapacity
+	elseif sensor == LAccess.liquidCapacity then
+		return self.liquidCapacity
+	elseif sensor == LAccess.powerCapacity then
+		return if self.consPower ~= nil and self.consPower.buffered then self.consPower.capacity else 0
+	elseif sensor == LAccess.id then
+		return self:getLogicId()
+	end
+	return 0 / 0
 end
 
-function Block.senseObject(_self: Block, _sensor: any): any
-	return notPorted("logic")
+-- Java's sense(Content): how much of an item the block costs.
+function Block.senseContent(self: Block, content: any): number
+	if Item.instanceOf(content) then
+		if Vars.state.rules.infiniteResources then
+			return 0
+		end
+
+		for _, r in self.requirements do
+			if r.item == content then
+				-- Math.round of a float
+				return math.floor(Num.f32(r.amount * Vars.state.rules.buildCostMultiplier) + 0.5)
+			end
+		end
+		return 0
+	end
+	return 0 / 0
+end
+
+function Block.senseObject(self: Block, sensor: any): any
+	if sensor == LAccess.name then
+		return self.name
+	end
+	return Senseable.noSensed
 end
 
 -- Whether x is a Block: its class, or a superclass of its class, is Block.

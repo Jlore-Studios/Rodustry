@@ -1,0 +1,30 @@
+{
+  "about": "A mega on repair that heals walls, runs home from an enemy when all is whole, and holds when told to.",
+  "pending": "the world's tiles and buildings (world), units (units, ai), damage and bullets (bullets)",
+  "map": {"width": 40, "height": 30, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 5, "y": 5},
+    {"block": "titanium-wall-large", "x": 20, "y": 8},
+    {"block": "titanium-wall", "x": 12, "y": 20}
+  ],
+  "units": [
+    {"type": "mega", "x": 14, "y": 14, "command": "repair"},
+    {"type": "poly", "x": 20, "y": 20, "command": "repair"},
+    {"type": "dagger", "x": 36, "y": 24, "team": "crux", "rotation": 180}
+  ],
+  "actions": [
+    {"tick": 1, "do": "damage", "x": 20, "y": 8, "amount": 900},
+    {"tick": 1, "do": "damage", "x": 12, "y": 20, "amount": 300},
+    {"tick": 420, "do": "unit", "unit": 1, "stance": ["holdposition"]},
+    {"tick": 430, "do": "unit", "unit": 2, "moveTo": [24, 22]},
+    {"tick": 500, "do": "damage", "x": 12, "y": 20, "amount": 300}
+  ],
+  "ticks": 720,
+  "sample": 60,
+  "metrics": ["builds", "unitList", "bulletList", "rand"],
+  "probe": {
+    "mega": ["controller().commandController.target", "controller().commandController.avoid", "controller().commandController.retreatTimer"],
+    "poly": ["controller().commandController.target", "controller().commandController.avoid", "controller().commandController.retreatTimer"]
+  }
+}

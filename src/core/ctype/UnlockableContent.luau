@@ -110,8 +110,8 @@ function UnlockableContent.loadIcon(self: UnlockableContent)
 	self.uiIcon = atlas:find(typed .. "-ui", self.fullIcon)
 end
 
-function UnlockableContent.getLogicId(_self: UnlockableContent): number
-	return notPorted("logic ids")
+function UnlockableContent.getLogicId(self: UnlockableContent): number
+	return Vars.logicVars:lookupLogicId(self)
 end
 
 -- Fonts' icon maps hold nothing in the pure core (the header's note), as Java's do headless.

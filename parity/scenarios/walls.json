@@ -1,0 +1,36 @@
+{
+  "about": "Walls of every kind under fire: a phase wall that deflects, a surge wall that strikes back, a plastanium wall, and scrap.",
+  "pending": "the world's tiles and buildings (world), blocks (defense), damage and bullets (bullets), units (units, ai)",
+  "map": {"width": 24, "height": 32, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "phase-wall", "x": 10, "y": 6, "y2": 8},
+    {"block": "surge-wall", "x": 10, "y": 10, "y2": 12},
+    {"block": "reinforced-surge-wall", "x": 10, "y": 14, "y2": 15},
+    {"block": "plastanium-wall-large", "x": 10, "y": 18},
+    {"block": "scrap-wall-huge", "x": 10, "y": 26},
+    {"block": "thruster", "x": 9, "y": 22}
+  ],
+  "units": [
+    {"type": "dagger", "x": 16, "y": 6, "team": "crux", "rotation": 180},
+    {"type": "dagger", "x": 17, "y": 11, "team": "crux", "rotation": 180},
+    {"type": "mace", "x": 12, "y": 15, "team": "crux", "rotation": 180},
+    {"type": "dagger", "x": 17, "y": 19, "team": "crux", "rotation": 180},
+    {"type": "dagger", "x": 16, "y": 27, "team": "crux", "rotation": 180}
+  ],
+  "actions": [
+    {"tick": 40, "do": "lightning", "team": "crux", "x": 16, "y": 22, "amount": 30, "length": 12, "rotation": 180},
+    {"tick": 80, "do": "damage", "x": 9, "y": 22, "amount": 50}
+  ],
+  "ticks": 240,
+  "sample": 20,
+  "metrics": ["builds", "unitList", "bulletList", "rand"],
+  "probe": {
+    "phase-wall": ["hit"],
+    "surge-wall": ["hit"],
+    "reinforced-surge-wall": ["hit"],
+    "plastanium-wall-large": ["hit"],
+    "scrap-wall-huge": ["hit"],
+    "thruster": ["hit"]
+  }
+}

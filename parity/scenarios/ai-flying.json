@@ -1,0 +1,26 @@
+{
+  "about": "Flares, horizons and a zenith that pick their targets by what each is for: they circle, bomb and hover.",
+  "pending": "the world's tiles and buildings (world), units (units, ai), damage and bullets (bullets), turrets (defense)",
+  "map": {"width": 44, "height": 32, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 6, "y": 16},
+    {"block": "combustion-generator", "x": 12, "y": 8},
+    {"block": "graphite-press", "x": 12, "y": 22},
+    {"block": "duo", "x": 9, "y": 12, "ammo": {"copper": 10}},
+    {"block": "silicon-smelter", "x": 18, "y": 14}
+  ],
+  "units": [
+    {"type": "flare", "x": 30, "y": 8, "team": "crux", "rotation": 180, "ai": "FlyingAI"},
+    {"type": "horizon", "x": 34, "y": 14, "team": "crux", "rotation": 180, "ai": "FlyingAI"},
+    {"type": "zenith", "x": 34, "y": 22, "team": "crux", "rotation": 180, "ai": "FlyingAI"}
+  ],
+  "ticks": 300,
+  "sample": 30,
+  "metrics": ["builds", "unitList", "bulletList", "rand"],
+  "probe": {
+    "flare": ["controller().target", "vel.x", "vel.y"],
+    "horizon": ["controller().target", "vel.x", "vel.y"],
+    "zenith": ["controller().target", "vel.x", "vel.y"]
+  }
+}

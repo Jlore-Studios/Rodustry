@@ -1,0 +1,26 @@
+{
+  "about": "A titan that needs hydrogen, a disperse for the air, and a smite.",
+  "pending": "the world's tiles and buildings (world), turrets (defense), damage and bullets (bullets), units (units, ai)",
+  "map": {"width": 56, "height": 40, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "titan", "x": 7, "y": 8, "ammo": {"thorium": 4}},
+    {"block": "liquid-source", "x": 7, "y": 11, "config": {"liquid": "hydrogen"}},
+    {"block": "disperse", "x": 7, "y": 18, "ammo": {"tungsten": 6}},
+    {"block": "smite", "x": 8, "y": 28, "ammo": {"surge-alloy": 3}}
+  ],
+  "units": [
+    {"type": "locus", "x": 36, "y": 8, "team": "crux", "rotation": 180},
+    {"type": "avert", "x": 30, "y": 18, "team": "crux", "rotation": 180, "health": 3000},
+    {"type": "locus", "x": 34, "y": 28, "team": "crux", "rotation": 180}
+  ],
+  "ticks": 400,
+  "sample": 40,
+  "metrics": ["builds", "unitList", "bulletList", "rand"],
+  "probe": {
+    "titan": ["totalAmmo", "rotation", "reloadCounter", "heat", "curRecoil", "shootWarmup", "totalShots", "barrelCounter", "target"],
+    "disperse": ["totalAmmo", "rotation", "reloadCounter", "heat", "curRecoil", "shootWarmup", "totalShots", "barrelCounter", "target"],
+    "smite": ["totalAmmo", "rotation", "reloadCounter", "heat", "curRecoil", "shootWarmup", "totalShots", "barrelCounter", "target"],
+    "bullet": ["vel.x", "vel.y", "lifetime", "time"]
+  }
+}

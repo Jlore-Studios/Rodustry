@@ -10,6 +10,8 @@ package rodustry;
 
 import arc.*;
 import arc.files.*;
+import arc.input.*;
+import arc.math.*;
 import arc.math.geom.*;
 import arc.mock.*;
 import arc.struct.*;
@@ -23,6 +25,7 @@ import java.nio.charset.*;
 import java.nio.file.*;
 import java.text.*;
 import java.util.*;
+import java.util.zip.*;
 import java.util.List;
 import arc.util.Timer; // not java.util.Timer
 
@@ -42,6 +45,12 @@ public class VectorsArc{
         save("scaling", scaling());
         save("commandhandler", commandHandler());
         save("timer", timer());
+        save("hashmap", hashMap());
+        save("inflater", inflater());
+        save("files", files());
+        save("zips", zips());
+        save("settings", settings());
+        save("input", input());
     }
 
     static void save(String name, String json) throws Exception{
@@ -342,6 +351,411 @@ public class VectorsArc{
 
     // arc.util.Scaling
 
+    // arc.input, arc.Input, arc.Graphics
+
+    static String ordinals(KeyCode... codes){
+        StringJoiner out = inline();
+        for(KeyCode code : codes) out.add(code == null ? "null" : code.ordinal() + "");
+        return out.toString();
+    }
+
+    static String code(KeyBind.Axis a){
+        return ordinals(a.key, a.min, a.max);
+    }
+
+    /** A pointer of the script's. */
+    static class ScriptInput extends MockInput{
+        int x, y;
+        long time;
+        boolean[] touched = new boolean[12];
+
+        @Override
+        public int mouseX(){
+            return x;
+        }
+
+        @Override
+        public int mouseY(){
+            return y;
+        }
+
+        @Override
+        public boolean isTouched(int pointer){
+            return touched[pointer];
+        }
+
+        @Override
+        public long getCurrentEventTime(){
+            return time;
+        }
+    }
+
+    static final KeyCode[] someKeys = {KeyCode.a, KeyCode.shiftLeft, KeyCode.shiftRight, KeyCode.controlLeft, KeyCode.controlRight, KeyCode.altLeft, KeyCode.altRight,
+        KeyCode.sym, KeyCode.mouseLeft, KeyCode.mouseRight, KeyCode.scroll, KeyCode.anyKey};
+
+    static String input() throws Exception{
+        Settings settingsBefore = Core.settings;
+        Input inputBefore = Core.input;
+        Graphics graphicsBefore = Core.graphics;
+        arc.graphics.Camera cameraBefore = Core.camera;
+        Application appBefore = Core.app;
+        arc.Files filesBefore = Core.files;
+        Core.files = new MockFiles();
+        Core.app = new MockApplication();
+        try{
+            return "{\"codes\": " + keyCodes() + ",\n\"keyboard\": " + keyboard() + ",\n\"binds\": " + keyBinds() + ",\n\"multiplexer\": " + multiplexer()
+                + ",\n\"gestures\": " + gestures() + ",\n\"mouse\": " + mouse() + "}";
+        }finally{
+            Core.settings = settingsBefore;
+            Core.input = inputBefore;
+            Core.graphics = graphicsBefore;
+            Core.camera = cameraBefore;
+            Core.app = appBefore;
+            Core.files = filesBefore;
+        }
+    }
+
+    static String keyCodes(){
+        Core.input = null;
+        StringJoiner out = list();
+        for(KeyCode code : KeyCode.all)
+            out.add("[" + str(code.name()) + ", " + str(code.type.name()) + ", " + str(code.value) + ", " + code.axis + ", " + str(code.toString()) + "]");
+        return "{\"all\": " + out + ", \"numbers\": " + ordinals(KeyCode.numbers) + "}";
+    }
+
+    /** [event..., what it returned, the keys down, tapped and released, the scroll axis, touches, [shift, ctrl, alt], each bind's [down, tap, release, axis, axisTap]] */
+    static String keyboard(){
+        Core.settings = null;
+        java.util.Random r = new java.util.Random(31);
+        KeyBind[] binds = {KeyBind.add("v1", KeyCode.a), KeyBind.add("v2", new KeyBind.Axis(KeyCode.shiftLeft, KeyCode.controlLeft)), KeyBind.add("v3", new KeyBind.Axis(KeyCode.scroll)),
+            KeyBind.add("v4", new KeyBind.Axis(KeyCode.mouseLeft, KeyCode.a)), KeyBind.add("v5", KeyCode.anyKey)};
+        StringJoiner out = list();
+        for(int script = 0; script < 14; script++){
+            ScriptInput in = new ScriptInput();
+            StringJoiner steps = inline();
+            for(int i = 0; i < 40; i++){
+                KeyCode key = someKeys[r.nextInt(someKeys.length)];
+                int kind = r.nextInt(7), pointer = r.nextInt(3) / 2;
+                float amount = (r.nextInt(9) - 4) / 3f;
+                boolean result = false;
+                String event;
+                if(kind <= 1){
+                    result = in.getInputMultiplexer().keyDown(key);
+                    event = "\"keyDown\", " + key.ordinal() + ", 0";
+                }else if(kind == 2){
+                    result = in.getInputMultiplexer().keyUp(key);
+                    event = "\"keyUp\", " + key.ordinal() + ", 0";
+                }else if(kind == 3){
+                    in.touched[pointer] = true;
+                    result = in.getInputMultiplexer().touchDown(1, 2, pointer, key);
+                    event = "\"touchDown\", " + key.ordinal() + ", " + pointer;
+                }else if(kind == 4){
+                    in.touched[pointer] = false;
+                    result = in.getInputMultiplexer().touchUp(1, 2, pointer, key);
+                    event = "\"touchUp\", " + key.ordinal() + ", " + pointer;
+                }else if(kind == 5){
+                    result = in.getInputMultiplexer().scrolled(1f, amount);
+                    event = "\"scrolled\", " + bits(amount) + ", 0";
+                }else{
+                    in.getKeyboard().postUpdate();
+                    event = "\"postUpdate\", 0, 0";
+                }
+                StringJoiner down = inline(), tap = inline(), release = inline(), bind = inline();
+                for(KeyCode k : someKeys){
+                    down.add(in.keyDown(k) + "");
+                    tap.add(in.keyTap(k) + "");
+                    release.add(in.keyRelease(k) + "");
+                }
+                for(KeyBind b : binds) bind.add("[" + in.keyDown(b) + ", " + in.keyTap(b) + ", " + in.keyRelease(b) + ", " + bits(in.axis(b)) + ", " + bits(in.axisTap(b)) + "]");
+                steps.add("[" + event + ", " + result + ", " + down + ", " + tap + ", " + release + ", " + bits(in.axis(KeyCode.scroll)) + ", " + in.getTouches()
+                    + ", [" + in.shift() + ", " + in.ctrl() + ", " + in.alt() + "], " + bind + "]");
+            }
+            out.add(steps.toString());
+        }
+        for(KeyBind b : binds) KeyBind.all.remove(b);
+        return "{\"keys\": " + ordinals(someKeys) + ", \"scripts\": " + out + "}";
+    }
+
+    /** [op, arguments..., the bind's value, isDefault, isUnset, the settings' four values] */
+    static String keyBinds(){
+        java.util.Random r = new java.util.Random(32);
+        KeyBind.KeybindValue[] defaults = {KeyCode.q, new KeyBind.Axis(KeyCode.scroll), new KeyBind.Axis(KeyCode.left, KeyCode.right), KeyCode.unset};
+        KeyCode[] keys = {KeyCode.q, KeyCode.scroll, KeyCode.left, KeyCode.right, KeyCode.unset, KeyCode.controllerA};
+        StringJoiner out = list();
+        for(int script = 0; script < 24; script++){
+            Core.settings = new Settings();
+            KeyBind bind = KeyBind.add("bind", defaults[script % 4], script % 2 == 0 ? null : "some");
+            StringJoiner steps = inline();
+            for(int i = 0; i < 25; i++){
+                KeyCode a = keys[r.nextInt(keys.length)], b = keys[r.nextInt(keys.length)];
+                String op;
+                switch(r.nextInt(8)){
+                    case 0: op = "\"key\", " + ordinals(a); bind.value = new KeyBind.Axis(a); break;
+                    case 1: op = "\"axis\", " + ordinals(a, b); bind.value = new KeyBind.Axis(a, b); break;
+                    case 2: case 3: op = "\"save\", []"; bind.save(); break;
+                    case 4: case 5: op = "\"load\", []"; bind.load(); break;
+                    case 6: op = "\"unset\", []"; bind.unset(); break;
+                    default: op = "\"resetAll\", []"; KeyBind.resetAll();
+                }
+                StringJoiner saved = inline();
+                for(String key : new String[]{"-single", "-key", "-min", "-max"}) saved.add(Core.settings.get("keybind-default-keyboard-bind" + key, null) + "");
+                steps.add("[" + op + ", " + code(bind.value) + ", " + bind.isDefault() + ", " + bind.isUnset() + ", " + saved + "]");
+            }
+            KeyBind.all.remove(bind);
+            out.add("[" + (script % 4) + ", " + steps + "]");
+        }
+        return out.toString();
+    }
+
+    /** Processors 0 to 5, whose answers and what they do to the multiplexer as they're called are the script's. */
+    static String multiplexer(){
+        java.util.Random r = new java.util.Random(33);
+        String[] events = {"keyDown", "keyUp", "keyTyped", "touchDown", "touchUp", "touchDragged", "mouseMoved", "scrolled"};
+        StringJoiner out = list();
+        for(int script = 0; script < 30; script++){
+            InputMultiplexer m = new InputMultiplexer();
+            StringJoiner calls[] = {null};
+            boolean[] answers = new boolean[6];
+            int[] acts = new int[6];
+            InputProcessor[] all = new InputProcessor[6];
+            for(int i = 0; i < 6; i++){
+                int id = i;
+                all[i] = new InputProcessor(){
+                    boolean called(String args){
+                        calls[0].add("[" + id + ", " + args + "]");
+                        if(acts[id] == 1) m.removeProcessor(this);
+                        if(acts[id] == 2) m.addProcessor(0, all[(id + 1) % 6]);
+                        if(acts[id] == 3) m.clear();
+                        if(acts[id] == 4) throw new RuntimeException("called");
+                        return answers[id];
+                    }
+                    @Override public boolean keyDown(KeyCode k){ return called(k.ordinal() + ""); }
+                    @Override public boolean keyUp(KeyCode k){ return called(k.ordinal() + ""); }
+                    @Override public boolean keyTyped(char c){ return called((int)c + ""); }
+                    @Override public boolean touchDown(int x, int y, int pointer, KeyCode k){ return called(x + ", " + y + ", " + pointer + ", " + k.ordinal()); }
+                    @Override public boolean touchUp(int x, int y, int pointer, KeyCode k){ return called(x + ", " + y + ", " + pointer + ", " + k.ordinal()); }
+                    @Override public boolean touchDragged(int x, int y, int pointer){ return called(x + ", " + y + ", " + pointer); }
+                    @Override public boolean mouseMoved(int x, int y){ return called(x + ", " + y); }
+                    @Override public boolean scrolled(float x, float y){ return called((int)x + ", " + (int)y); }
+                };
+            }
+            StringJoiner steps = inline();
+            for(int i = 0; i < 40; i++){
+                int id = r.nextInt(6), index = r.nextInt(3), kind = r.nextInt(12);
+                String op, result;
+                calls[0] = inline();
+                if(kind < 3){
+                    op = "\"add\", " + id;
+                    m.addProcessor(all[id]);
+                    result = "null";
+                }else if(kind == 3){
+                    op = "\"insert\", [" + index + ", " + id + "]";
+                    result = attempted(() -> { m.addProcessor(index, all[id]); return "null"; });
+                }else if(kind == 4){
+                    op = "\"removeInt\", " + index;
+                    result = attempted(() -> { m.removeProcessor(index); return "null"; });
+                }else if(kind == 5){
+                    op = "\"remove\", " + id;
+                    m.removeProcessor(all[id]);
+                    result = "null";
+                }else if(kind == 6){
+                    op = "\"set\", [" + id + ", " + index + "]";
+                    if(i % 2 == 0) m.setProcessors(all[id], all[index]);
+                    else m.setProcessors(Seq.with(all[id], all[index]));
+                    result = "null";
+                }else{
+                    StringJoiner does = inline();
+                    for(int j = 0; j < 6; j++){
+                        answers[j] = r.nextInt(4) == 0;
+                        acts[j] = r.nextInt(3) == 0 ? 1 + r.nextInt(4) : 0;
+                        does.add("[" + answers[j] + ", " + acts[j] + "]");
+                    }
+                    int event = r.nextInt(events.length);
+                    op = str(events[event]) + ", " + does;
+                    result = attempted(() -> {
+                        switch(event){
+                            case 0: return m.keyDown(KeyCode.a) + "";
+                            case 1: return m.keyUp(KeyCode.b) + "";
+                            case 2: return m.keyTyped('c') + "";
+                            case 3: return m.touchDown(1, 2, 3, KeyCode.mouseLeft) + "";
+                            case 4: return m.touchUp(4, 5, 6, KeyCode.mouseRight) + "";
+                            case 5: return m.touchDragged(7, 8, 9) + "";
+                            case 6: return m.mouseMoved(10, 11) + "";
+                            default: return m.scrolled(12, 13) + "";
+                        }
+                    });
+                }
+                StringJoiner order = inline();
+                for(int j = 0; j < m.size(); j++) order.add(Arrays.asList(all).indexOf(m.getProcessors().get(j)) + "");
+                steps.add("[" + op + ", " + result + ", " + calls[0] + ", " + order + "]");
+            }
+            out.add(steps.toString());
+        }
+        return out.toString();
+    }
+
+    /** What f returns, or its exception's name. */
+    static String attempted(Attempt f){
+        try{
+            return f.get();
+        }catch(Throwable t){
+            return str(t.getClass().getSimpleName());
+        }
+    }
+
+    /** Touches at made-up times: [op, arguments, what it returned, what the listener was told, isPanning, whether a long press is scheduled]. */
+    static String gestures() throws Exception{
+        java.util.Random r = new java.util.Random(34);
+        java.lang.reflect.Field taskField = GestureDetector.class.getDeclaredField("longPressTask");
+        taskField.setAccessible(true);
+        KeyCode[] buttons = {KeyCode.mouseLeft, KeyCode.mouseRight};
+        StringJoiner out = list();
+        for(int script = 0; script < 54; script++){
+            ScriptInput in = new ScriptInput();
+            Core.input = in;
+            in.time = 1000000000L;
+            StringJoiner[] told = {null};
+            boolean[] answers = new boolean[8];
+            StringJoiner given = inline();
+            for(int i = 0; i < 8; i++){
+                answers[i] = r.nextInt(3) == 0;
+                given.add(answers[i] + "");
+            }
+            GestureDetector.GestureListener listener = new GestureDetector.GestureListener(){
+                boolean tell(int answer, String name, KeyCode button, float... values){
+                    StringJoiner s = inline();
+                    for(float f : values) s.add(bits(f));
+                    told[0].add("[" + str(name) + ", " + (button == null ? "null" : button.ordinal() + "") + ", " + s + "]");
+                    return answers[answer];
+                }
+                @Override public boolean touchDown(float x, float y, int pointer, KeyCode b){ return tell(0, "touchDown", b, x, y, pointer); }
+                @Override public boolean tap(float x, float y, int count, KeyCode b){ return tell(1, "tap", b, x, y, count); }
+                @Override public boolean longPress(float x, float y){ return tell(2, "longPress", null, x, y); }
+                @Override public boolean fling(float x, float y, KeyCode b){ return tell(3, "fling", b, x, y); }
+                @Override public boolean pan(float x, float y, float dx, float dy){ return tell(4, "pan", null, x, y, dx, dy); }
+                @Override public boolean panStop(float x, float y, int pointer, KeyCode b){ return tell(5, "panStop", b, x, y, pointer); }
+                @Override public boolean zoom(float a, float b){ return tell(6, "zoom", null, a, b); }
+                @Override public boolean pinch(Vec2 a, Vec2 b, Vec2 c, Vec2 d){ return tell(7, "pinch", null, a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y); }
+                @Override public void pinchStop(){ tell(0, "pinchStop", null); }
+            };
+            // the clock is real: an interval no wait reaches, or one every wait passes, and a long press that never comes
+            GestureDetector d = script % 3 == 0 ? new GestureDetector(8, 1000000f, 1000000f, 0.15f, listener) : new GestureDetector(12.5f, 7.25f, 1000000f, 1000000f, 0.3f, listener);
+            Timer.Task longPress = (Timer.Task)taskField.get(d);
+            float x = 100, y = 100;
+            StringJoiner steps = inline();
+            for(int i = 0; i < 60; i++){
+                // mostly what a finger can do next, sometimes anything
+                // a third of the scripts drag long and far, half of those with the clock stopped
+                boolean drag = script % 3 == 2;
+                int kind = drag && r.nextInt(16) != 0 ? 4 : r.nextInt(20), pointer = r.nextInt(30) == 0 ? 2 : script % 3 == 1 ? r.nextInt(5) / 4 : 0;
+                KeyCode button = buttons[r.nextInt(8) / 7];
+                boolean far = r.nextInt(3) == 0, whole = r.nextInt(3) == 0;
+                x += (r.nextFloat() - 0.5f) * (far ? drag ? 3000 : 60 : 4);
+                y += (r.nextFloat() - 0.5f) * (far ? drag ? 3000 : 60 : 4);
+                if(whole){
+                    x = (int)x;
+                    y = (int)y;
+                }
+                if(script % 6 != 5) in.time += r.nextInt(6) == 0 ? r.nextInt(600000000) : r.nextInt(30000000);
+                String op, args = "[" + bits(x) + ", " + bits(y) + ", " + pointer + ", " + button.ordinal() + ", " + in.time + "]", result;
+                told[0] = inline();
+                if(kind < 14 && !in.touched[pointer]) kind = 0;
+                if(kind < 4){
+                    op = "touchDown";
+                    in.touched[pointer] = true;
+                    result = (whole ? d.touchDown((int)x, (int)y, pointer, button) : d.touchDown(x, y, pointer, button)) + "";
+                }else if(kind < 11){
+                    op = "touchDragged";
+                    result = (whole ? d.touchDragged((int)x, (int)y, pointer) : d.touchDragged(x, y, pointer)) + "";
+                }else if(kind < 15){
+                    op = "touchUp";
+                    in.touched[pointer] = false;
+                    result = (whole ? d.touchUp((int)x, (int)y, pointer, button) : d.touchUp(x, y, pointer, button)) + "";
+                }else if(kind == 15){
+                    op = "longPress";
+                    result = longPress.isScheduled() + "";
+                    if(longPress.isScheduled()){
+                        longPress.cancel();
+                        longPress.run();
+                    }
+                }else if(kind == 16){
+                    int which = r.nextInt(5);
+                    op = new String[]{"cancel", "reset", "invalidateTapSquare", "reset", "invalidateTapSquare"}[which];
+                    if(which == 0) d.cancel();
+                    else if(which % 2 == 1) d.reset();
+                    else d.invalidateTapSquare();
+                    result = "null";
+                }else if(kind == 17){
+                    op = "setTapCountInterval";
+                    float interval = r.nextBoolean() ? 1000000f : -1000000f;
+                    args = "[" + bits(interval) + "]";
+                    d.setTapCountInterval(interval);
+                    result = "null";
+                }else if(kind == 18){
+                    op = "setTapRectangleSize";
+                    float w = 5 + r.nextInt(20), h = 5 + r.nextInt(20);
+                    args = "[" + bits(w) + ", " + bits(h) + "]";
+                    if(w == h) d.setTapSquareSize(w);
+                    else d.setTapRectangleSize(w, h);
+                    result = "null";
+                }else{
+                    op = "setMaxFlingDelay";
+                    int delay = r.nextInt(500000000);
+                    args = "[" + delay + "]";
+                    d.setMaxFlingDelay(delay);
+                    result = "null";
+                }
+                steps.add("[" + str(op) + ", " + args + ", " + result + ", " + told[0] + ", " + d.isPanning() + ", " + longPress.isScheduled()
+                    + ", " + d.isLongPressed(1e9f) + ", " + d.isLongPressed(-1e9f) + "]");
+            }
+            longPress.cancel();
+            out.add("[" + (script % 3 == 0) + ", " + given + ", " + steps + "]");
+        }
+        return out.toString();
+    }
+
+    /** [camera x, y, width, height, the screen's width and height, mouse x and y, then mouseWorld, mouseScreen, mouseAngle, aspect, portrait, hidden] */
+    static String mouse(){
+        java.util.Random r = new java.util.Random(35);
+        StringJoiner out = list();
+        for(int i = 0; i < 60; i++){
+            int w = i < 6 ? i % 3 : 1 + r.nextInt(2000), h = i < 6 ? 1 + i / 3 : 1 + r.nextInt(2000);
+            Core.graphics = new MockGraphics(){
+                @Override
+                public int getWidth(){
+                    return w;
+                }
+
+                @Override
+                public int getHeight(){
+                    return h;
+                }
+            };
+            ScriptInput in = new ScriptInput();
+            Core.input = in;
+            in.x = r.nextInt(w + 1);
+            in.y = r.nextInt(h + 1);
+            Core.camera = new arc.graphics.Camera();
+            Core.camera.position.set(r.nextFloat() * 4000, r.nextFloat() * 4000);
+            Core.camera.width = 10 + r.nextFloat() * 900;
+            Core.camera.height = 10 + r.nextFloat() * 900;
+            Core.camera.update();
+            float x = r.nextFloat() * 4000, y = r.nextFloat() * 4000;
+            StringJoiner row = inline();
+            for(float f : new float[]{Core.camera.position.x, Core.camera.position.y, Core.camera.width, Core.camera.height}) row.add(bits(f));
+            row.add(w + "").add(h + "").add(in.x + "").add(in.y + "").add(bits(x)).add(bits(y));
+            Vec2 at = in.mouseWorld();
+            row.add(bits(at.x)).add(bits(at.y)).add(bits(in.mouseWorldX())).add(bits(in.mouseWorldY()));
+            at = in.mouseWorld(x, y);
+            row.add(bits(at.x)).add(bits(at.y));
+            at = in.mouseScreen(x, y);
+            row.add(bits(at.x)).add(bits(at.y));
+            row.add(bits(Angles.mouseAngle(x, y))).add(bits(Core.graphics.getAspect())).add(Core.graphics.isPortrait() + "").add(Core.graphics.isHidden() + "");
+            out.add(row.toString());
+        }
+        return out.toString();
+    }
+
     static String scaling(){
         StringJoiner out = list();
         java.util.Random r = new java.util.Random(3);
@@ -490,5 +904,657 @@ public class VectorsArc{
         }
         Core.files = filesBefore; // ends the timer's thread, which needs the app to do it
         return scripts.toString();
+    }
+
+    static String bytes(byte[] b){
+        StringBuilder out = new StringBuilder("\"");
+        for(byte x : b) out.append(String.format("%02x", x & 0xff));
+        return out.append('"').toString();
+    }
+
+    // java.util.HashMap
+
+    /** Scripts of puts, removes and clears, and the order the keys iterate in after some of them. */
+    static String hashMap(){
+        StringJoiner out = list();
+        java.util.Random r = new java.util.Random(11);
+        for(int script = 0; script < 30; script++){
+            HashMap<String, Integer> map = new HashMap<>();
+            StringJoiner ops = inline();
+            int kinds = 5 + r.nextInt(script < 20 ? 60 : 900), steps = script < 20 ? 60 : 600;
+            for(int i = 0; i < steps; i++){
+                int kind = r.nextInt(100);
+                // "Aa" and "BB" have one hash, so these fill buckets
+                int k = r.nextInt(kinds);
+                String key = script % 3 == 0 ? "setting-" + k : script % 3 == 1 ? (k % 2 == 0 ? "Aa" : "BB") + (k % 4 < 2 ? "Aa" : "BB") + "k" + k / 4 * 97 : "\u00e9\ud83d\ude00" + k * 31;
+                String result;
+                if(kind < 75){
+                    result = "[\"put\", " + str(key) + ", " + i + ", " + map.put(key, i);
+                }else if(kind < 95){
+                    result = "[\"remove\", " + str(key) + ", 0, " + map.remove(key);
+                }else if(kind < 96){
+                    map.clear();
+                    result = "[\"clear\", \"\", 0, null";
+                }else{
+                    result = "[\"get\", " + str(key) + ", 0, " + map.get(key);
+                }
+                if(i % 20 == 19){
+                    StringJoiner keys = inline();
+                    for(String s : map.keySet()) keys.add(str(s));
+                    result += ", " + keys;
+                }
+                ops.add(result + "]");
+            }
+            out.add(ops.toString());
+        }
+        // ten keys of one hash among a few others: the ninth and the tenth in a bucket each double the table
+        for(int script = 0; script < 6; script++){
+            List<String> keys = new ArrayList<>(Arrays.asList("one", "setting-17"));
+            for(int k = 0; k < 10; k++) keys.add((k % 2 == 0 ? "Aa" : "BB") + (k / 2 % 2 == 0 ? "Aa" : "BB") + (k / 4 % 2 == 0 ? "Aa" : "BB") + (k / 8 == 0 ? "Aa" : "BB"));
+            Collections.shuffle(keys, r);
+            HashMap<String, Integer> map = new HashMap<>();
+            StringJoiner ops = inline();
+            for(int i = 0; i < keys.size(); i++){
+                map.put(keys.get(i), i);
+                StringJoiner order = inline();
+                for(String s : map.keySet()) order.add(str(s));
+                ops.add("[\"put\", " + str(keys.get(i)) + ", " + i + ", null, " + order + "]");
+            }
+            out.add(ops.toString());
+        }
+        return out.toString();
+    }
+
+    // java.util.zip.InflaterInputStream
+
+    /** Writes bits, lowest first, as deflate does. */
+    static class Bits{
+        final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        int hold, count;
+
+        void put(int value, int bits){
+            for(int i = 0; i < bits; i++){
+                hold |= (value >> i & 1) << count++;
+                if(count == 8){
+                    out.write(hold);
+                    hold = count = 0;
+                }
+            }
+        }
+    }
+
+    /** Code lengths for some of n symbols: a whole code, or one with a length changed, taken out or put in. */
+    static int[] codeLengths(java.util.Random r, int n, int codes, boolean change){
+        int[] out = new int[n];
+        List<Integer> lengths = new ArrayList<>();
+        if(codes == 1) lengths.add(1 + (change ? r.nextInt(3) : 0));
+        else if(codes > 1){
+            lengths.add(1);
+            lengths.add(1);
+            while(lengths.size() < codes){
+                int at = r.nextInt(lengths.size()), length = lengths.get(at);
+                if(length == 15) continue;
+                lengths.set(at, length + 1);
+                lengths.add(length + 1);
+            }
+            if(change){
+                int at = r.nextInt(lengths.size());
+                lengths.set(at, Math.max(0, Math.min(15, lengths.get(at) + r.nextInt(3) - 1)));
+            }
+        }
+        for(int length : lengths){
+            int symbol;
+            do symbol = r.nextInt(n); while(out[symbol] != 0);
+            out[symbol] = length;
+        }
+        return out;
+    }
+
+    /** Dynamic blocks with every sort of code, good and bad, then noise: the bytes before the error, and the error. */
+    static String codes(){
+        StringJoiner out = list();
+        java.util.Random r = new java.util.Random(23);
+        for(int i = 0; i < 400; i++){
+            Bits b = new Bits();
+            b.put(0x78, 8);
+            b.put(0x01, 8);
+            b.put(1, 1);
+            b.put(2, 2);
+            int literals = i % 20 == 0 ? 287 + r.nextInt(2) : 257 + r.nextInt(30), distances = i % 20 == 1 ? 31 + r.nextInt(2) : 1 + r.nextInt(30);
+            b.put(literals - 257, 5);
+            b.put(distances - 1, 5);
+            b.put(15, 4);
+            // each length 0 to 15 as a code of four bits, and none of the repeats
+            int[] order = {16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15};
+            for(int symbol : order) b.put(symbol < 16 ? i % 20 == 2 && symbol == 3 ? 5 : i % 20 == 3 && symbol == 3 ? 3 : 4 : 0, 3);
+            int[] lit = codeLengths(r, literals, i % 7 == 0 ? r.nextInt(3) : 2 + r.nextInt(20), i % 4 == 0);
+            if(i % 9 != 0 && lit[256] == 0){
+                // the end of the block takes some symbol's place
+                int from;
+                do from = r.nextInt(literals); while(lit[from] == 0 && i % 7 != 0);
+                lit[256] = lit[from];
+                if(from != 256) lit[from] = 0;
+            }
+            int[] dist = codeLengths(r, distances, Math.min(distances, i % 3 == 0 ? r.nextInt(3) : 2 + r.nextInt(10)), i % 4 == 1);
+            for(int length : lit) b.put(Integer.reverse(length) >>> 28, 4);
+            for(int length : dist) b.put(Integer.reverse(length) >>> 28, 4);
+            for(int j = r.nextInt(12); j > 0; j--) b.put(r.nextInt(), 8);
+            b.put(0, 7);
+            byte[] data = b.out.toByteArray();
+            InflaterInputStream in = new InflaterInputStream(new ByteArrayInputStream(data));
+            int count = 0, sum = 0;
+            String end = "end";
+            try{
+                for(int c; (c = in.read()) != -1; count++) sum = sum * 31 + c;
+            }catch(IOException e){
+                end = e.getClass().getSimpleName();
+            }
+            out.add("[" + bytes(data) + ", " + count + ", " + sum + ", " + str(end) + "]");
+        }
+        return out.toString();
+    }
+
+    /** Zlib streams, whole, cut short and with a byte changed: how many bytes each read gives, its sum, and the error. */
+    static String inflater() throws Exception{
+        StringJoiner out = list();
+        java.util.Random r = new java.util.Random(17);
+        for(int i = 0; i < 260; i++){
+            byte[] raw = new byte[i % 5 == 4 ? 700 + r.nextInt(900) : r.nextInt(60)];
+            int kinds = 1 + r.nextInt(i % 3 == 0 ? 256 : 6);
+            for(int j = 0; j < raw.length; j++) raw[j] = (byte)(97 + r.nextInt(kinds));
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            Deflater deflater = new Deflater(r.nextInt(10));
+            try(DeflaterOutputStream zlib = new DeflaterOutputStream(bytes, deflater)){
+                zlib.write(raw);
+            }
+            byte[] data = bytes.toByteArray();
+            if(i >= 20){
+                if(i % 2 == 0) data = Arrays.copyOf(data, i % 4 == 0 ? data.length - 1 - r.nextInt(5) : r.nextInt(data.length));
+                else data[i % 4 == 1 ? r.nextInt(data.length) : data.length - 1 - r.nextInt(Math.min(data.length, 9))] ^= (byte)(1 << r.nextInt(8));
+            }
+            InflaterInputStream in = new InflaterInputStream(new ByteArrayInputStream(data));
+            StringJoiner reads = inline();
+            int size = 1 + r.nextInt(i % 5 == 4 ? 300 : 12);
+            boolean skips = r.nextInt(6) == 0;
+            for(int n = 0; n < 2000; n++){
+                int ask = r.nextInt(4) == 0 ? 1 + r.nextInt(size) : size;
+                int got;
+                int sum = 0;
+                try{
+                    if(skips && data.length <= 512 && n % 2 == 1){
+                        got = (int)in.skip(ask);
+                        reads.add("[\"skip\", " + ask + ", " + got + ", 0, " + in.available() + "]");
+                        continue;
+                    }
+                    byte[] b = new byte[ask];
+                    // it inflates 512 bytes at a time, so one read of a longer stream can give less
+                    got = data.length > 512 ? in.readNBytes(b, 0, ask) : in.read(b, 0, ask);
+                    if(got == 0) got = -1;
+                    for(int j = 0; j < got; j++) sum = sum * 31 + (b[j] & 0xff);
+                    reads.add("[\"read\", " + ask + ", " + got + ", " + sum + ", " + in.available() + "]");
+                    if(got == -1) break;
+                }catch(IOException e){
+                    reads.add("[\"" + (skips && data.length <= 512 && n % 2 == 1 ? "skip" : "read") + "\", " + ask + ", " + str(e.getClass().getSimpleName()) + "]");
+                    break;
+                }
+            }
+            out.add("{\"data\": " + bytes(data) + ", \"reads\": " + reads + "}");
+        }
+        return "{\"streams\": " + out + ",\n\"codes\": " + codes() + "}";
+    }
+
+    // java.io.File and arc.files.Fi
+
+    static final String[] PATHS = {"", "/", "//", "///a", "a", "a/", "a//b///c/", "/a", "/a/b.txt", "a.b.c", ".hidden", "a.", ".", "..", "/..", "/../..", "./a", "../a/./b/../c",
+        "/a/./b/../../c", "a b", "a\\b\\c.d", "a.b/c", "/a.b/c", "/x/y/z.TAR.gz", "\u00e9t\u00e9/\ud83d\ude00.png", "~/a", "C:/a", "/a/b/", "x.PNG", "x.\u0130", "x.\u00df"};
+
+    static String filePaths(){
+        StringJoiner out = list();
+        for(String p : PATHS){
+            File f = new File(p);
+            StringJoiner row = inline();
+            row.add(str(p)).add(str(f.getPath())).add(str(f.getName())).add(str(f.getParent())).add(String.valueOf(f.isAbsolute()));
+            row.add(f.isAbsolute() ? str(f.getAbsolutePath()) : "null").add(f.isAbsolute() ? attemptBare(() -> str(f.getCanonicalPath())) : "null");
+            row.add(Integer.toString(f.hashCode()));
+            StringJoiner compare = inline(), children = inline(), fiChildren = inline();
+            for(String q : PATHS){
+                compare.add(Integer.toString(Integer.signum(f.compareTo(new File(q)))));
+                children.add("[" + str(new File(p, q).getPath()) + ", " + str(new File(f, q).getPath()) + "]");
+                Fi fi = new Fi(p);
+                fiChildren.add("[" + str(fi.child(q).toString()) + ", " + attemptBare(() -> str(fi.sibling(q).toString())) + "]");
+            }
+            row.add(compare.toString()).add(children.toString()).add(fiChildren.toString());
+            Fi fi = new Fi(p), internal = new Fi(p, arc.Files.FileType.internal);
+            StringJoiner named = inline();
+            for(String s : new String[]{fi.path(), fi.name(), fi.extension(), fi.nameWithoutExtension(), fi.pathWithoutExtension(), fi.parent().toString(), internal.parent().toString(), fi.toString()}) named.add(str(s));
+            for(String ext : new String[]{"txt", "PNG", "png", "", "i\u0307", "i", "\u00df", "SS", "gZ"}) named.add(String.valueOf(fi.extEquals(ext)));
+            named.add(String.valueOf(fi.equals(new Fi(p + "/")))).add(String.valueOf(fi.equals(internal)));
+            out.add(row.add(named.toString()).toString());
+        }
+        return out.toString();
+    }
+
+    static String attemptBare(Attempt f){
+        try{
+            return f.get();
+        }catch(Throwable t){
+            return str("!" + t);
+        }
+    }
+
+    static File root;
+
+    static String clean(String s){
+        return s == null ? null : s.replace(root.getPath(), "$");
+    }
+
+    static Fi fi(String type, String path){
+        return new Fi(path.startsWith("$") ? root.getPath() + path.substring(1) : path, arc.Files.FileType.valueOf(type));
+    }
+
+    static String names(Fi[] list){
+        StringJoiner out = new StringJoiner(" ");
+        String[] names = new String[list.length];
+        for(int i = 0; i < names.length; i++) names[i] = clean(list[i].toString()) + ":" + list[i].type();
+        Arrays.sort(names);
+        for(String name : names) out.add(name);
+        return out.toString();
+    }
+
+    /** One call on a file: op, its type, its path, and arguments. What it returned, as text. */
+    static String fileOp(String[] op) throws Exception{
+        Fi f = fi(op[1], op[2]);
+        String a = op.length > 3 ? op[3] : null, b = op.length > 4 ? op[4] : null;
+        switch(op[0]){
+            case "exists": return f.exists() + " " + f.isDirectory();
+            case "length": return f.isDirectory() ? "directory" : Long.toString(f.length());
+            case "lastModified": return Boolean.toString(f.lastModified() == 0);
+            case "list": return names(f.list());
+            case "listSuffix": return names(f.list(a));
+            case "listFiles": return names(f.list(file -> file.isFile()));
+            case "listNames": return names(f.list((folder, name) -> name.length() == 1 && folder.isDirectory()));
+            case "seq": return Integer.toString(f.seq().size);
+            case "findAll": return names(f.findAll().toArray(Fi.class));
+            case "findSuffix": return names(f.findAll(file -> file.extEquals(a)).toArray(Fi.class));
+            case "mkdirs": return Boolean.toString(f.mkdirs());
+            case "fileMkdir": return Boolean.toString(f.file().mkdir());
+            case "delete": return Boolean.toString(f.delete());
+            case "deleteDirectory": return Boolean.toString(f.deleteDirectory());
+            case "empty": f.emptyDirectory(); return null;
+            case "emptyKeeping": f.emptyDirectory(true); return null;
+            case "write": f.writeString(a); return null;
+            case "append": f.writeString(a, true); return null;
+            case "writeCharset": f.writeString(a, false, b); return null;
+            case "writeBytes": f.writeBytes(a.getBytes(StandardCharsets.UTF_8)); return null;
+            case "appendBytes": f.writeBytes(a.getBytes(StandardCharsets.UTF_8), true); return null;
+            case "writePart": f.writeBytes(a.getBytes(StandardCharsets.UTF_8), 1, Integer.parseInt(b), true); return null;
+            case "writeStream": f.write(new ByteArrayInputStream(a.getBytes(StandardCharsets.UTF_8)), b != null); return null;
+            case "read": return f.readString();
+            case "readCharset": return f.readString(a);
+            case "readBytes": return new String(f.readBytes(), StandardCharsets.ISO_8859_1);
+            case "readPart":{
+                byte[] into = new byte[12];
+                int n = f.readBytes(into, Integer.parseInt(a), Integer.parseInt(b));
+                return n + ":" + new String(into, StandardCharsets.ISO_8859_1);
+            }
+            case "readLine": return f.reader(16).readLine();
+            case "copyTo": f.copyTo(fi(a, b)); return null;
+            case "copyFilesTo": f.copyFilesTo(fi(a, b)); return null;
+            case "moveTo": f.moveTo(fi(a, b)); return null;
+            case "rename": return Boolean.toString(f.file().renameTo(fi(a, b).file()));
+            case "deflate":{
+                try(Writes w = f.writesDeflate()){
+                    w.str(a);
+                    w.i(7);
+                }
+                try(Reads r = f.readsDeflate()){
+                    return r.str() + r.i() + " " + f.length();
+                }
+            }
+            case "writes":{
+                try(Writes w = f.writes()){
+                    w.i(3);
+                }
+                try(Writes w = f.writes(true)){
+                    w.s(4);
+                }
+                try(Reads r = f.reads()){
+                    return r.i() + " " + r.s() + " " + f.length();
+                }
+            }
+            case "sha256": return f.sha256().length + ":" + (f.sha256()[0] & 0xff);
+            default: throw new IllegalStateException(op[0]);
+        }
+    }
+
+    static String fileScript(List<String[]> ops) throws Exception{
+        root = java.nio.file.Files.createTempDirectory("arcfiles").toFile();
+        StringJoiner out = list();
+        for(String[] op : ops){
+            String result;
+            try{
+                result = str(clean(fileOp(op)));
+            }catch(Throwable t){
+                result = str("!" + clean(t.toString()));
+            }
+            StringJoiner row = inline();
+            for(String s : op) row.add(str(s));
+            out.add("[" + row + ", " + result + "]");
+        }
+        out.add("[[\"findAll\", \"absolute\", \"$\"], " + str(names(new Fi(root).findAll().toArray(Fi.class))) + "]");
+        new Fi(root).deleteDirectory();
+        return out.toString();
+    }
+
+    static List<String[]> ops(String... lines){
+        List<String[]> out = new ArrayList<>();
+        for(String line : lines) out.add(line.split("\\|", -1));
+        return out;
+    }
+
+    static String files() throws Exception{
+        StringJoiner scripts = list();
+        arc.Files before = Core.files;
+        Core.files = new MockFiles(){
+            @Override
+            public String getExternalStoragePath(){
+                return root.getPath() + "/external/";
+            }
+        };
+        scripts.add(fileScript(ops(
+            "exists|absolute|$/none", "length|absolute|$/none", "lastModified|absolute|$/none", "list|absolute|$/none", "read|absolute|$/none", "delete|absolute|$/none", "deleteDirectory|absolute|$/none",
+            "write|absolute|$/a/b/c.txt|h\u00e9llo \ud83d\ude00\nline", "read|absolute|$/a/b/c.txt", "length|absolute|$/a/b/c.txt", "append|absolute|$/a/b/c.txt|!", "readBytes|absolute|$/a/b/c.txt",
+            "readLine|absolute|$/a/b/c.txt", "readPart|absolute|$/a/b/c.txt|0|12", "readPart|absolute|$/a/b/c.txt|2|10", "readPart|absolute|$/a/b/c.txt|3|4", "readPart|absolute|$/a/b/c.txt|11|9",
+            "lastModified|absolute|$/a/b/c.txt", "write|absolute|$/a/b/c.txt|short", "read|absolute|$/a/b/c.txt", "sha256|absolute|$/a/b/c.txt",
+            "write|absolute|$/a/b|x", "append|absolute|$/a/b|x", "read|absolute|$/a/b", "write|absolute|$/a/b/c.txt/d|x", "read|absolute|$/a/b/c.txt/d", "mkdirs|absolute|$/a/b/c.txt/d", "exists|absolute|$/a/b/c.txt/d", "read|absolute|$/a/b/x/d", "writeBytes|absolute|$/a/b|x",
+            "delete|absolute|$/a", "delete|absolute|$/a/b", "exists|absolute|$/a/b/../b/./c.txt", "mkdirs|absolute|$/d/e", "mkdirs|absolute|$/d/e", "fileMkdir|absolute|$/f/g", "fileMkdir|absolute|$/f", "mkdirs|absolute|$/h/../i/j", "exists|absolute|$/h",
+            "listSuffix|absolute|$/a/b|.txt", "listSuffix|absolute|$/a/b|", "listSuffix|absolute|$/a/b|.png", "list|absolute|$", "listFiles|absolute|$/a/b", "listNames|absolute|$/a", "seq|absolute|$", "findAll|absolute|$", "findSuffix|absolute|$|TXT", "findAll|absolute|$/a/b/c.txt", "findAll|absolute|$/none",
+            "deleteDirectory|absolute|$/a", "exists|absolute|$/a", "exists|absolute|")));
+        scripts.add(fileScript(ops(
+            // copies and moves of each kind of thing onto each other
+            "write|absolute|$/f|file", "write|absolute|$/g|other", "write|absolute|$/d/x|dx", "write|absolute|$/d/s/y|dsy", "mkdirs|absolute|$/e", "mkdirs|absolute|$/d/empty",
+            "copyTo|absolute|$/f|absolute|$/g", "read|absolute|$/g", "copyTo|absolute|$/f|absolute|$/e", "copyTo|absolute|$/f|absolute|$/n/m/f2", "copyTo|absolute|$/d|absolute|$/f", "copyTo|absolute|$/d|absolute|$/e", "copyTo|absolute|$/d|absolute|$/new/d2", "copyTo|absolute|$/none|absolute|$/g", "read|absolute|$/g", "copyTo|absolute|$/f|absolute|$/f", "read|absolute|$/f",
+            "write|absolute|$/f|again", "copyFilesTo|absolute|$/d|absolute|$/c", "copyFilesTo|absolute|$/f|absolute|$/c", "copyFilesTo|absolute|$/d|absolute|$/f", "copyFilesTo|absolute|$/d|absolute|$/c", "copyTo|absolute|$/d|absolute|$/f/x",
+            "findAll|absolute|$", "moveTo|absolute|$/f|absolute|$/m1", "moveTo|absolute|$/m1|absolute|$/e", "moveTo|absolute|$/d|absolute|$/d9", "moveTo|absolute|$/d9|absolute|$/e", "exists|absolute|$/d9", "moveTo|absolute|$/none|absolute|$/zz", "moveTo|absolute|$/g|absolute|$/q/r/s", "exists|absolute|$/g",
+            "mkdirs|absolute|$/k", "rename|absolute|$/k|absolute|$/e", "rename|absolute|$/k|absolute|$/l", "rename|absolute|$/l|absolute|$/l", "rename|absolute|$/l|absolute|$/l/in", "rename|absolute|$/c|absolute|$/l", "rename|absolute|$/e/m1|absolute|$/l", "rename|absolute|$/l|absolute|$/e/m1", "rename|absolute|$/l|absolute|$/nope/x", "rename|absolute|$/nope|absolute|$/x", "findAll|absolute|$",
+            "emptyKeeping|absolute|$/e", "findAll|absolute|$/e", "exists|absolute|$/e/d9/s", "exists|absolute|$/e/d/s", "empty|absolute|$/e", "list|absolute|$/e", "empty|absolute|$/none", "empty|absolute|$/l/x", "deleteDirectory|absolute|$/l")));
+        scripts.add(fileScript(ops(
+            // the other types
+            "write|external|a/b|ext", "read|external|a/b", "exists|external|a", "list|external|a", "read|absolute|$/external/a/b", "moveTo|external|a/b|external|c", "list|external|", "copyTo|external|c|absolute|$/abs", "read|absolute|$/abs", "delete|external|c", "length|external|none", "read|external|none",
+            "write|local|$/loc|local", "read|local|$/loc", "exists|local|$/loc", "read|local|$/none", "exists|local|$/none", "moveTo|local|$/loc|local|$/loc2", "exists|local|$/loc", "mkdirs|local|$/ld", "moveTo|local|$/ld|absolute|$/ld2", "exists|local|$/ld", "delete|local|$/loc2",
+            "read|internal|$/abs", "length|internal|$/abs", "exists|internal|$/abs", "exists|internal|$/none", "read|internal|$/none", "length|internal|$/none", "list|internal|$", "list|internal|$/abs", "write|internal|$/abs|x", "writeBytes|internal|$/abs|x", "mkdirs|internal|$/x", "delete|internal|$/abs", "deleteDirectory|internal|$/abs", "empty|internal|$/abs", "emptyKeeping|internal|$/abs", "moveTo|internal|$/abs|absolute|$/x", "copyTo|internal|$/abs|absolute|$/x", "copyTo|absolute|$/abs|internal|$/x", "writeStream|internal|$/x|x",
+            "exists|classpath|arc/Core.class", "exists|classpath|arc/none", "read|classpath|arc/none", "length|classpath|arc/none", "list|classpath|arc", "listSuffix|classpath|arc|x", "write|classpath|x|x", "mkdirs|classpath|x", "delete|classpath|x", "deleteDirectory|classpath|x", "empty|classpath|x", "moveTo|classpath|x|absolute|$/x", "lastModified|classpath|arc/none", "exists|internal|arc/Core.class", "copyTo|classpath|arc/none|absolute|$/x", "exists|absolute|$/x", "exists|local|arc/Core.class",
+            // bytes and charsets
+            "writeCharset|absolute|$/t|\u00e9\u4e2d\ud83d\ude00x|ISO-8859-1", "readBytes|absolute|$/t", "readCharset|absolute|$/t|ISO-8859-1", "read|absolute|$/t", "writeCharset|absolute|$/t|\u00e9\u4e2d\ud83d\ude00x|US-ASCII", "readBytes|absolute|$/t", "writeCharset|absolute|$/t|\u00e9\u4e2d\ud83d\ude00x|UTF-8", "readBytes|absolute|$/t",
+            "writeCharset|absolute|$/t|a\ud83dz\ude00|UTF-8", "readBytes|absolute|$/t", "writeCharset|absolute|$/t|z\ud83d|UTF-8", "readBytes|absolute|$/t", "writeCharset|absolute|$/t|z\ud83d|latin1", "readBytes|absolute|$/t", "writeCharset|absolute|$/t|~\u007f\u0080\u00ff\u0100|latin1", "readBytes|absolute|$/t", "writeCharset|absolute|$/t|~\u007f\u0080\u00ff\u0100|ascii", "readBytes|absolute|$/t", "writeCharset|absolute|$/t|z|nope", "exists|absolute|$/t", "length|absolute|$/t", "readCharset|absolute|$/t|nope",
+            "writePart|absolute|$/p|abcdef|3", "writePart|absolute|$/p|abcdef|9", "read|absolute|$/p", "appendBytes|absolute|$/p|zz", "writeStream|absolute|$/p|stream", "read|absolute|$/p", "writeStream|absolute|$/p|more|append", "read|absolute|$/p", "writeStream|absolute|$|x", "deflate|absolute|$/z|text", "writes|absolute|$/w")));
+        // random scripts over few names, so they meet
+        java.util.Random r = new java.util.Random(5);
+        String[] names = {"a", "b", "a/b", "a/c", "b/a", "b/b/c", "c", "a/b/c", "c/a.txt", "b/a.txt"};
+        String[] calls = {"exists", "length", "list", "findAll", "mkdirs", "fileMkdir", "delete", "deleteDirectory", "empty", "emptyKeeping", "write", "write", "write", "append", "read", "copyTo", "copyTo", "copyFilesTo", "moveTo", "moveTo", "rename", "listNames"};
+        for(int script = 0; script < 60; script++){
+            List<String[]> ops = new ArrayList<>();
+            for(int i = 0; i < 40; i++){
+                String call = calls[r.nextInt(calls.length)], path = "$/" + names[r.nextInt(names.length)], type = r.nextInt(5) == 0 ? "local" : "absolute";
+                switch(call){
+                    case "write": case "append": ops.add(new String[]{call, type, path, "t" + i}); break;
+                    case "copyTo": case "copyFilesTo": case "moveTo": case "rename":
+                        String to;
+                        // into itself, Java copies until its stack ends
+                        do to = "$/" + names[r.nextInt(names.length)]; while(to.startsWith(path) || path.startsWith(to));
+                        ops.add(new String[]{call, type, path, "absolute", to});
+                        break;
+                    default: ops.add(new String[]{call, type, path});
+                }
+            }
+            scripts.add(fileScript(ops));
+        }
+        Core.files = before;
+        return "{\"paths\": " + filePaths() + ",\n\"scripts\": " + scripts + "}";
+    }
+
+    // arc.files.ZipFi
+
+    static byte[] zip(java.util.Random r, String... names) throws Exception{
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        ZipOutputStream zip = new ZipOutputStream(bytes);
+        for(String name : names){
+            byte[] content = new byte[name.endsWith("/") ? 0 : r.nextInt(3) == 0 ? 0 : r.nextInt(400)];
+            for(int i = 0; i < content.length; i++) content[i] = (byte)(97 + r.nextInt(3));
+            ZipEntry e = new ZipEntry(name);
+            e.setTime(1000000000000L);
+            if(r.nextInt(3) == 0){
+                e.setMethod(ZipEntry.STORED);
+                e.setSize(content.length);
+                CRC32 crc = new CRC32();
+                crc.update(content);
+                e.setCrc(crc.getValue());
+            }
+            if(r.nextInt(4) == 0) e.setComment("comment");
+            zip.putNextEntry(e);
+            zip.write(content);
+            zip.closeEntry();
+        }
+        if(r.nextInt(2) == 0) zip.setComment("a zip");
+        zip.close();
+        return bytes.toByteArray();
+    }
+
+    static String zipDump(byte[] data) throws Exception{
+        Fi file = Fi.tempFile("arczip");
+        file.writeBytes(data);
+        root = file.file();
+        try{
+            ZipFi zip = new ZipFi(file);
+            StringJoiner all = inline();
+            Seq<Fi> todo = Seq.with((Fi)zip);
+            int guard = 0;
+            for(int i = 0; i < todo.size && guard++ < 200; i++){
+                Fi f = todo.get(i);
+                StringJoiner children = inline();
+                for(Fi child : f.list()){
+                    children.add(str(child.path()));
+                    if(!todo.contains(child, true)) todo.add(child);
+                }
+                Fi parent = f.parent();
+                all.add("[" + str(f.path()) + ", " + str(f.name()) + ", " + str(f.toString()) + ", " + str(f.extension()) + ", " + f.isDirectory() + ", " + f.length() + ", " + (parent == null ? "null" : str(parent.path())) + ", "
+                    + children + ", " + attemptBare(() -> str(f.readString())) + "]");
+            }
+            Fi found = zip.child("a.txt"), none = zip.child("nothing");
+            String rest = str(found.path()) + ", " + found.exists() + ", " + str(none.path()) + ", " + none.exists() + ", " + zip.findAll().size + ", " + zip.delete();
+            return "\"files\": " + all + ", \"rest\": [" + rest + "]";
+        }catch(Throwable t){
+            return "\"error\": " + str(t.toString().replace(root.getPath(), "$"));
+        }finally{
+            file.delete();
+        }
+    }
+
+    static String zips() throws Exception{
+        java.util.Random r = new java.util.Random(3);
+        StringJoiner out = list();
+        List<byte[]> datas = new ArrayList<>(Arrays.asList(
+            zip(r, "a.txt"), zip(r, "a.txt", "d/", "d/b.txt", "d/e/f/g.png", "h/i"), zip(r, "x/a.txt", "x/y/b", "x/y/c", "z"),
+            zip(r, "/", "/a.txt", "/d/b"), zip(r, "\u00e9/\ud83d\ude00.txt", "\u00e9/n"), zip(r, "ab/c", "a/b", "abc", "a/bc/d", "a/b/"), zip(r, "d\\w\\a.txt", "d/w/b"), zip(r, "p//q.txt", "p/r", "/", "//s"), zip(r)));
+        for(int i = 0; i < 25; i++){
+            Set<String> names = new LinkedHashSet<>();
+            int count = 1 + r.nextInt(14);
+            for(int j = 0; j < count; j++){
+                StringBuilder name = new StringBuilder();
+                for(int depth = r.nextInt(4); depth > 0; depth--) name.append("pqr".charAt(r.nextInt(3))).append('/');
+                if(name.length() == 0 || r.nextInt(5) != 0) name.append("file").append(r.nextInt(6)).append(r.nextBoolean() ? ".txt" : "");
+                names.add(name.toString());
+            }
+            datas.add(zip(r, names.toArray(new String[0])));
+        }
+        byte[] good = datas.get(1);
+        // something before the zip, cut short, and a byte changed here and there
+        byte[] shifted = new byte[good.length + 9];
+        System.arraycopy(good, 0, shifted, 9, good.length);
+        datas.add(shifted);
+        datas.add(new byte[0]);
+        datas.add(new byte[]{1, 2, 3});
+        datas.add(Arrays.copyOf(good, good.length - 1));
+        datas.add(Arrays.copyOfRange(good, 4, good.length));
+        int end = good.length - 22;
+        while(!(good[end] == 'P' && good[end + 1] == 'K' && good[end + 2] == 5 && good[end + 3] == 6)) end--;
+        int cen = (good[end + 16] & 0xff) | (good[end + 17] & 0xff) << 8;
+        int[][] changes = {{end + 12, 1}, {end + 12, 200}, {end + 14, 9}, {end + 16, 255}, {end + 18, 9}, {cen, 0}, {cen + 8, 9}, {cen + 10, 5}, {cen + 28, 255}, {cen + 29, 9}, {0, 0}, {cen + 30, 1}, {cen + 42, 1}};
+        // the directory has five bytes too many
+        byte[] longer = new byte[good.length + 5];
+        System.arraycopy(good, 0, longer, 0, end);
+        System.arraycopy(good, end, longer, end + 5, good.length - end);
+        longer[end + 5 + 12] += 5;
+        datas.add(longer);
+        // a comment that looks like the end record
+        byte[] comment = {'P', 'K', 5, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3};
+        byte[] commented = Arrays.copyOf(good, end + 22 + comment.length);
+        System.arraycopy(comment, 0, commented, end + 22, comment.length);
+        commented[end + 20] = (byte)comment.length;
+        commented[end + 21] = 0;
+        datas.add(commented);
+        for(int[] change : changes){
+            byte[] bad = good.clone();
+            bad[change[0]] = (byte)change[1];
+            datas.add(bad);
+        }
+        for(byte[] data : datas) out.add("{\"zip\": " + bytes(data) + ", " + zipDump(data) + "}");
+        return out.toString();
+    }
+
+    // arc.Settings
+
+    static String value(Object v){
+        if(v == null) return "null";
+        if(v instanceof String) return "[\"String\", " + str((String)v) + "]";
+        if(v instanceof byte[]) return "[\"byte[]\", " + bytes((byte[])v) + "]";
+        if(v instanceof Float) return "[\"Float\", " + bits((Float)v) + "]";
+        if(v instanceof Long) return "[\"Long\", " + str(String.format("%016x", (Long)v)) + "]";
+        return "[" + str(v.getClass().getSimpleName()) + ", " + v + "]";
+    }
+
+    static String settingsDump(Settings s){
+        StringJoiner out = inline();
+        for(String key : s.keys()) out.add("[" + str(key) + ", " + value(s.get(key, null)) + "]");
+        return out.toString();
+    }
+
+    /** What loading `base`, and a backup if there is one, leaves: the values, the errors handled and the files. */
+    static String settingsLoad(byte[] base, byte[] backup, byte[] older) throws Exception{
+        Fi folder = Fi.tempDirectory("arcsettings");
+        root = folder.file();
+        Settings s = new Settings();
+        s.setDataDirectory(folder);
+        if(base != null) s.getSettingsFile().writeBytes(base);
+        if(older != null){
+            s.getBackupFolder().child("1.bin").writeBytes(older);
+            s.getBackupFolder().child("1.bin").file().setLastModified(1000000000000L);
+        }
+        if(backup != null){
+            s.getBackupSettingsFile().writeBytes(backup);
+            s.getBackupSettingsFile().file().setLastModified(1100000000000L);
+        }
+        StringJoiner errors = inline();
+        s.setErrorHandler(e -> errors.add(str(clean(e.toString()))));
+        s.load();
+        String after = settingsDump(s);
+        String base2 = s.getSettingsFile().exists() ? bytes(s.getSettingsFile().readBytes()) : "null";
+        String result = "{\"base\": " + (base == null ? "null" : bytes(base)) + ", \"backup\": " + (backup == null ? "null" : bytes(backup)) + ", \"older\": " + (older == null ? "null" : bytes(older))
+            + ", \"values\": " + after + ", \"errors\": " + errors + ", \"after\": " + base2 + ", \"backed\": " + s.getBackupSettingsFile().exists() + "}";
+        folder.deleteDirectory();
+        return result;
+    }
+
+    static byte[] single(String s, Settings t) throws Exception{
+        Fi folder = Fi.tempDirectory("arcsettings");
+        t.setDataDirectory(folder);
+        t.load();
+        t.put(s, s);
+        t.forceSave();
+        byte[] out = t.getSettingsFile().readBytes();
+        folder.deleteDirectory();
+        return out;
+    }
+
+    static String settings() throws Exception{
+        arc.util.Log.LogHandler log = Log.logger;
+        Log.logger = (level, text) -> {};
+        StringJoiner saves = list(), loads = list();
+        java.util.Random r = new java.util.Random(21);
+        List<byte[]> saved = new ArrayList<>();
+        for(int i = 0; i < 24; i++){
+            Fi folder = Fi.tempDirectory("arcsettings");
+            Settings s = new Settings();
+            s.setDataDirectory(folder);
+            s.setCompressed(i % 4 == 3);
+            s.load();
+            StringJoiner puts = inline();
+            int count = i == 0 ? 0 : 1 + r.nextInt(i * 5);
+            for(int j = 0; j < count; j++){
+                String key = (r.nextBoolean() ? "keybind-" : "s\u00e9t.") + r.nextInt(80);
+                Object v;
+                switch(r.nextInt(7)){
+                    case 0: v = r.nextBoolean(); break;
+                    case 1: v = r.nextInt(); break;
+                    case 2: v = r.nextInt(10); break;
+                    case 3: v = r.nextLong() >> r.nextInt(60); break;
+                    case 4: v = r.nextBoolean() ? (float)r.nextInt(5) : r.nextFloat() * 1000; break;
+                    case 5: v = "text \ud83d\ude00\u0000" + r.nextInt(); break;
+                    default:{
+                        byte[] b = new byte[r.nextInt(6)];
+                        r.nextBytes(b);
+                        v = b;
+                    }
+                }
+                if(r.nextInt(8) == 0){
+                    s.remove(key);
+                    puts.add("[" + str(key) + ", null]");
+                }else{
+                    s.put(key, v);
+                    puts.add("[" + str(key) + ", " + value(v) + "]");
+                }
+            }
+            s.forceSave();
+            byte[] data = s.getSettingsFile().readBytes();
+            saved.add(data);
+            saves.add("{\"compressed\": " + (i % 4 == 3) + ", \"puts\": " + puts + ", \"keys\": " + settingsDump(s) + ", \"data\": " + bytes(data) + "}");
+            folder.deleteDirectory();
+        }
+        byte[] good = saved.get(6), packed = saved.get(7), other = single("other", new Settings()), third = single("third", new Settings());
+        loads.add(settingsLoad(null, null, null));
+        loads.add(settingsLoad(good, null, null));
+        loads.add(settingsLoad(packed, null, null));
+        loads.add(settingsLoad(good, other, third));
+        loads.add(settingsLoad(null, other, null));
+        loads.add(settingsLoad(null, null, third));
+        loads.add(settingsLoad(new byte[0], other, third));
+        loads.add(settingsLoad(new byte[0], new byte[]{0, 0, 0, 0}, third));
+        loads.add(settingsLoad(new byte[0], new byte[]{0}, null));
+        loads.add(settingsLoad(new byte[]{0, 0, 0, 0, 0, 0, 0}, null, null));
+        loads.add(settingsLoad(Arrays.copyOf(other, other.length - 2), third, null));
+        loads.add(settingsLoad(Arrays.copyOf(good, good.length + 1), third, null));
+        loads.add(settingsLoad(Arrays.copyOf(good, good.length - 1), third, null));
+        loads.add(settingsLoad(Arrays.copyOf(packed, packed.length / 2), third, null));
+        // each bad file by itself, for its error
+        StringJoiner bad = list();
+        List<byte[]> bads = new ArrayList<>(Arrays.asList(new byte[0], new byte[]{0}, new byte[]{0x78, (byte)0x9c}, new byte[]{0x78, 0x01, 1, 2, 3}, new byte[]{0, 0, 0, 0}, new byte[]{-1, -1, -1, -1},
+            new byte[]{0, 0, 0, 1}, new byte[]{0, 0, 0, 1, 0, 1, 'a'}, new byte[]{0, 0, 0, 1, 0, 1, 'a', 9}, new byte[]{0, 0, 0, 1, 0, 1, 'a', 5, -1, -1, -1, -1}, new byte[]{0, 0, 0, 1, 0, 1, 'a', 5, 0, 0, 0, 3, 1},
+            new byte[]{0, 0, 0, 1, 0, 1, 'a', 0, 1, 7}, new byte[]{0, 0, 0, 1, 0, 1, 'a', 0, 2}, new byte[]{0, 0, 0, 1, 0, 1, (byte)0xff, 0, 2}, Arrays.copyOf(packed, packed.length - 1), Arrays.copyOf(packed, packed.length - 5)));
+        for(byte[] data : bads){
+            Fi file = Fi.tempFile("arcsettings");
+            file.writeBytes(data);
+            Settings s = new Settings();
+            String error;
+            try{
+                s.loadValues(file);
+                error = "null";
+            }catch(Throwable t){
+                error = str(t.toString());
+            }
+            bad.add("[" + bytes(data) + ", " + error + ", " + settingsDump(s) + "]");
+            file.delete();
+        }
+        Log.logger = log;
+        return "{\"saves\": " + saves + ",\n\"loads\": " + loads + ",\n\"bad\": " + bad + "}";
     }
 }

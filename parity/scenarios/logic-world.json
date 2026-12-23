@@ -1,0 +1,20 @@
+{
+  "about": "A world processor that sets blocks, spawns a unit, gives it a status, and changes a rule.",
+  "pending": "the world's tiles and buildings (world), logic (logic), units (units, ai)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false, "allowEditWorldProcessors": true},
+  "blocks": [
+    {"block": "core-shard", "x": 20, "y": 20},
+    {"block": "world-processor", "x": 5, "y": 5, "config": {"code": "setblock floor @sand-floor 10 10 @derelict 0\nsetblock block @copper-wall 12 10 @sharded 0\ngetblock building w 12 10\nspawn @dagger 14 10 90 @sharded d\nstatus false burning d 5\nsetrule unitHealth 2 0 0 0\nsetrate 20\neffect warn 10 10 2 %ffaaff\nexplosion @crux 14 12 3 40 true true false\nfetch unitCount n @sharded 0 @dagger\nsetflag \"done\" true\nstop"}},
+    {"block": "world-cell", "x": 7, "y": 5},
+    {"block": "world-message", "x": 5, "y": 7},
+    {"block": "world-switch", "x": 7, "y": 7}
+  ],
+  "ticks": 120,
+  "sample": 10,
+  "metrics": ["builds", "unitList", "rand"],
+  "probe": {
+    "world-processor": ["accumulator", "ipt", "links.size", "executor.counter.numval"],
+    "world-cell": ["numberMemory"]
+  }
+}

@@ -37,7 +37,7 @@
 --   - Stats: setStats' leg-splash value formats its text through the bundle inside its display, and its
 --     drillables filter runs only inside that display, so both error there, as a drill's do; its
 --     Payloadc line reads the example unit (sample), which waits for M9, as the payload queries do.
---   - UI: display. Logic: sense and senseObject (LAccess, logic ids).
+--   - UI: display. Logic: sense of payloadCapacity, which reads the example unit (sample).
 --   - Pathfinding (Pathfinder, ControlPathfinder): initPathType and afterPatch's half of it.
 --   - Settings (Core.settings): beforeParse's data-patch half is here; the settings-backed halves wait.
 local Color = require("../arc/graphics/Color")
@@ -50,11 +50,13 @@ local Fx = require("../content/Fx")
 local Items = require("../content/Items")
 local ItemStack = require("./ItemStack")
 local Layer = require("../graphics/Layer")
+local LAccess = require("../logic/LAccess")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Pal = require("../graphics/Pal")
 local Rules = require("../game/Rules")
+local Senseable = require("../logic/Senseable")
 local Seq = require("../arc/struct/Seq")
 local Stat = require("../world/meta/Stat")
 local StatUnit = require("../world/meta/StatUnit")
@@ -65,6 +67,7 @@ local Tmp = require("../arc/util/Tmp")
 local UI = require("../core/UI")
 local UnlockableContent = require("../ctype/UnlockableContent")
 local Vars = require("../Vars")
+local World = require("../core/World")
 
 local f32 = Num.f32
 
@@ -1254,13 +1257,38 @@ function UnitType.researchRequirements(self: UnitType): { any }
 	return UnlockableContent.researchRequirements(self)
 end
 
-function UnitType.sense(_self: UnitType, _sensor: any): number
-	return notPorted("logic")
+-- Java divides by tilesize as a float, so each float quotient rounds.
+function UnitType.sense(self: UnitType, sensor: any): number
+	if sensor == LAccess.health or sensor == LAccess.maxHealth then
+		return self.health
+	elseif sensor == LAccess.armor then
+		return self.armor
+	elseif sensor == LAccess.range then
+		return World.conv(self.maxRange)
+	elseif sensor == LAccess.size then
+		return Num.f32(self.hitSize / Vars.tilesize)
+	elseif sensor == LAccess.flying then
+		return if self.flying then 1 else 0
+	elseif sensor == LAccess.itemCapacity then
+		return self.itemCapacity
+	elseif sensor == LAccess.speed then
+		return Num.f32(Num.f32(self.speed * 60) / Vars.tilesize)
+	elseif sensor == LAccess.payloadCapacity then
+		return notPorted("sample, M9")
+	elseif sensor == LAccess.id then
+		return self:getLogicId()
+	end
+	return 0 / 0
 end
 
-function UnitType.senseObject(_self: UnitType, _sensor: any): any
-	return notPorted("logic")
+function UnitType.senseObject(self: UnitType, sensor: any): any
+	if sensor == LAccess.name then
+		return self.name
+	end
+	return Senseable.noSensed
 end
+
+UnitType.senseContent = Senseable.senseContent
 
 function UnitType.getContentType(_self: UnitType): any
 	return ContentType.unit

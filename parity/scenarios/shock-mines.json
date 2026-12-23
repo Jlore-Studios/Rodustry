@@ -1,0 +1,21 @@
+{
+  "about": "Shock mines under a line of units, which strike once a while and wear out.",
+  "pending": "the world's tiles and buildings (world), blocks (defense), damage and bullets (bullets), units (units, ai)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "shock-mine", "x": 10, "x2": 13, "y": 8}
+  ],
+  "units": [
+    {"type": "dagger", "x": 17, "y": 8, "team": "crux", "rotation": 180, "ai": "GroundAI"},
+    {"type": "crawler", "x": 19, "y": 8, "team": "crux", "rotation": 180}
+  ],
+  "actions": [
+    {"tick": 1, "do": "unit", "unit": 1, "moveTo": [4, 8]},
+    {"tick": 2, "do": "unit", "unit": 0, "moveTo": [4, 8], "ai": "CommandAI"}
+  ],
+  "ticks": 240,
+  "sample": 15,
+  "metrics": ["builds", "unitList", "bulletList", "rand"],
+  "probe": {"shock-mine": ["enabled"]}
+}
