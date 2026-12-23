@@ -69,6 +69,9 @@ return {
 			last = function()
 				dialogs.tell(FileChooserDialog.getLastDirectory():toString())
 			end,
+			["else"] = function()
+				FileChooserDialog.setLastDirectory(root:child("a"))
+			end,
 			gone = function()
 				FileChooserDialog.setLastDirectory(root:child("none"))
 			end,
