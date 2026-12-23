@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/util/io/Streams.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: all but the ByteBuffer copies and copyString.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: streams are java/'s; the ByteBuffer copies are left out.
 --
 -- Provides utility methods to copy streams.
 --
@@ -11,9 +11,9 @@
 -- - copyProgress's totalLength, a long, is a number; progress is a function (Arc's Floatc).
 -- - sha256 is SHA-256 (FIPS 180-4) in Luau, as Java's MessageDigest gives it.
 -- - OptimizedByteArrayOutputStream is Streams.OptimizedByteArrayOutputStream, a subclass of ByteArrayOutputStream.
--- Not yet ported: the copies into a java.nio.ByteBuffer (the port has none), and copyString, which needs a charset
--- decoder (Java's InputStreamReader). Calling one errors.
+-- Left out: the copies into a java.nio.ByteBuffer, which nothing upstream calls and the port has none of. They error.
 local ByteArrayOutputStream = require("../../../java/ByteArrayOutputStream")
+local InputStreamReader = require("../../../java/InputStreamReader")
 local Num = require("../../../java/Num")
 local OutputStream = require("../../../java/OutputStream")
 
@@ -103,8 +103,9 @@ function Streams.copyBytes(input: any, estimatedSize: number?): buffer
 	return baos:toByteArray()
 end
 
-function Streams.copyString(_input: any, _estimatedSize: number?, _charset: string?): string
-	return notPorted("copyString")
+-- Copy the data from an InputStream to a string using the specified charset, UTF-8 by default.
+function Streams.copyString(input: any, _estimatedSize: number?, charset: string?): string
+	return InputStreamReader.new(input, charset):readAll()
 end
 
 -- Close and ignore all errors.
