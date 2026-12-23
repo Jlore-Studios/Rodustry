@@ -8,13 +8,18 @@ local DataPatcher = require("../src/core/mod/DataPatcher")
 local Groups = require("../src/core/gen/Groups")
 local I18NBundle = require("../src/core/arc/util/I18NBundle")
 local Log = require("../src/core/arc/util/Log")
+local Events = require("../src/core/arc/Events")
 local Logic = require("../src/core/core/Logic")
 local TechTree = require("../src/core/content/TechTree") :: any
 local Vars = require("../src/core/Vars") :: any
 
 local patches = {}
 
-local logic = Logic.new()
+local logic: any = nil
+-- What a Logic listens for stops at once: only its own methods are wanted, and its listeners would outlive the spec.
+Events.collect(function()
+	logic = Logic.new()
+end)()
 
 -- Vars.logic.reset().
 function patches.reset()

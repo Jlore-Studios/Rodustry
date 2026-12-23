@@ -1,6 +1,5 @@
 {
   "about": "A lancer that charges its shot and an arc whose lightning branches, one of them short of power.",
-  "pending": "the world's tiles and buildings (world), turrets (defense), damage and bullets (bullets), units (units, ai), power (power)",
   "map": {"width": 36, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

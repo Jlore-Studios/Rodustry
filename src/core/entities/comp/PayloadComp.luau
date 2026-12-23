@@ -5,7 +5,6 @@
 -- A unit that carries units and buildings.
 --
 --   - canPickup and pickup take a unit or a building, and tell them apart as they run.
---   - Sounds are nil and play nothing, but the pitch Java draws for one is drawn (UnitComp's header).
 --   - Partial (port/status.json): contentInfo, a UI table, is not yet ported.
 local Build = require("../../world/Build")
 local BuildPayload = require("../../world/blocks/payloads/BuildPayload")
@@ -20,6 +19,7 @@ local Num = require("../../java/Num")
 local PosComp = require("./PosComp")
 local RotComp = require("./RotComp")
 local Seq = require("../../arc/struct/Seq")
+local Sounds = require("../../gen/Sounds")
 local Tmp = require("../../arc/util/Tmp")
 local UnitComp = require("./UnitComp")
 local UnitPayload = require("../../world/blocks/payloads/UnitPayload")
@@ -174,8 +174,7 @@ function PayloadComp.pickup(entity: any, other: any)
 		entity:addPayload(UnitPayload.new(other))
 		Fx.unitPickup:at(other)
 		clearRemoved(other)
-		-- Sounds.payloadPickup's pitch
-		Mathf.random(f32(0.9), f32(1.1))
+		Sounds.payloadPickup:at(entity, Mathf.random(f32(0.9), f32(1.1)))
 		Events.fire(EventType.PickupEvent.new(entity, other))
 	else
 		other:pickedUp()
@@ -183,6 +182,7 @@ function PayloadComp.pickup(entity: any, other: any)
 		other:afterPickedUp()
 		entity:addPayload(BuildPayload.new(other))
 		Fx.unitPickup:at(other)
+		Sounds.payloadPickup:at(entity)
 		Events.fire((EventType.PickupEvent :: any).newBuilding(entity, other))
 	end
 end
@@ -323,15 +323,20 @@ function PayloadComp.dropBlock(entity: any, payload: any): boolean
 
 		Fx.unitDrop:at(build)
 		on:block().placeEffect:at(on:drawx(), on:drawy(), on:block().size)
+		on:block().placeSound:at(build)
 		return true
 	end
 
 	return false
 end
 
-function PayloadComp.playPayloadDropSound(_entity: any, _payload: any)
-	-- the pitch of the sound its size picks
-	Mathf.random(f32(0.9), f32(1.1))
+function PayloadComp.playPayloadDropSound(entity: any, payload: any)
+	local size = payload:size()
+	local dropSound = if size <= 12
+		then Sounds.payloadDrop1
+		elseif size <= 20 then Sounds.payloadDrop2
+		else Sounds.payloadDrop3
+	dropSound:at(entity, Mathf.random(f32(0.9), f32(1.1)))
 end
 
 function PayloadComp.contentInfo(_entity: any, _table: any, _itemSize: number, _width: number)
