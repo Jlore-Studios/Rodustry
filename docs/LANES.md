@@ -31,7 +31,7 @@ Paths are under `core/src/mindustry` upstream and `src/core` here. "blocks" is `
 | `view` | `src/view`, `graphics/`, `content/Fx`, `entities/effect`, `entities/part`, `world/draw`, `audio/`, Arc's `graphics/`, `tools/sprites` | The per-frame draw list, effects and sounds as events, the sprite manifest (LICENSES.md decides what may be used). `gl-rendering` files are skipped with that reason. M14. |
 | `arc` | Every Arc file no other lane owns: root, `util`, `files`, `assets`, `audio`, `input`, `mock`, `scene` | Go through each one: port what Mindustry's logic uses, and mark the rest `skip` or `replaced` with a reason docs/PLAN.md (M2) allows. In doubt, leave it todo and list it. |
 | `mod` | `mod/`, `mod/data`, `net/`, `service/`, `type/MapLocales`, `ErrorContent`, `TeamEntry`, `Publishable`, `core/` files no other lane owns, upstream's PatcherTests and DataAssetTests | Data-only content packs and patches. Then sort out `net/` and `service/`: port the rules (such as admin and vote logic), skip transport and platform code. |
-| `ui` | The logic editor: `LogicDialog`, `LCanvas` and `GlobalVarsDialog` as real dialogs and tables |
+| `ui` | `ui/`, `editor/`, `input/`, `roblox/`, `demo.project.json` | Pure view-models for each screen, the editor's tools and placement logic, then the Roblox layer: camera, renderer, remotes, input and screens. Players' text goes through the filter hook. M16. |
 | `api` | `src/api`, `docs/API.md`, `parity/`, `tools/parity`, `bench/` | The public API: intents with validation, snapshots with deltas, events, content filters, frozen tables (M15). Until worlds run, build the parity harness and write scenarios for the block lanes, one per block class and AI type. Then M17's benchmarks. |
 
 ## Who has what now (2026-12-23)
@@ -41,17 +41,14 @@ Where this list differs from the table above, this list wins. Every file is port
 
 | Lane | Now |
 |---|---|
-| `production` | Plays Erekir; the longest stretch without a pause while a sector loads |
 | `entities` | How units, their weapons, abilities, deaths and effects look |
-| `power` | Plays with power, light and research, and the Serpulo campaign |
 | `maps` | Plays custom games: every map, the rules, Map Info in the editor |
 | `bullets` | Several players in one place, in every mode; a team's plans |
-| `view` | The editor's buildings and the menu as images; seams between sectors |
 | `ui` | The logic editor: `LogicDialog`, `LCanvas` and `GlobalVarsDialog` as real dialogs and tables |
 | `arc` | A second reading, next to the Java, of `arc/{struct,math,util,files}` |
 | `bench` | M17: the server's tick, and what clients cost |
 | `pathfinding` | Mutation checks of `ai` |
-| `game`, `units`, `systems`, `saves`, `payloads`, `mod`, `ai`, `api`, `defense`, `liquids`, `world` | Done; bugs that others find in their folders |
+| `game`, `units`, `systems`, `saves`, `payloads`, `mod`, `ai`, `api`, `defense`, `liquids`, `power`, `production`, `view`, `world` | Done; bugs that others find in their folders |
 | `distribution` | Closed: its work is on `main` |
 
 - **A pull request that is joined on a train is done:** leave it. Merging `main` or the train into it, or pushing to it

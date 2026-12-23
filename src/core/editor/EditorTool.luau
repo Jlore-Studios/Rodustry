@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/editor/EditorTool.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the constants are plain tables, in all.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the constants are plain tables, in all, and a host may rest while it fills (Threads.rest).
 
 -- The map editor's tools. The enum's constants hold state (mode), so they aren't frozen as JavaEnum's are; all has them
 -- in upstream's order. A mode is an index into altModes, from 0, or -1 for the tool's usual way.
@@ -15,6 +15,7 @@ local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local Point2 = require("../arc/math/geom/Point2")
 local Structs = require("../arc/util/Structs")
+local Threads = require("../arc/util/Threads")
 local TileOp = require("../gen/TileOp")
 local TileOpData = require("../gen/TileOpData")
 local Vars = require("../Vars")
@@ -60,8 +61,14 @@ local function block(name: string): any
 	return (Blocks :: any)[name] or Vars.content:block(name)
 end
 
+local environmentModules: { [string]: any } = {}
 local function environment(name: string): any
-	return (require :: any)(`../world/blocks/environment/{name}`)
+	local module = environmentModules[name]
+	if module == nil then
+		module = (require :: any)(`../world/blocks/environment/{name}`)
+		environmentModules[name] = module
+	end
+	return module
 end
 
 -- drawBlock instanceof Floor f && f.isLiquid == liquid
@@ -168,6 +175,7 @@ local function flood(
 	if replace then
 		--just do it on everything
 		for cx = 0, width - 1 do
+			Threads.rest()
 			for cy = 0, height - 1 do
 				local tile = editor:tile(cx, cy)
 				if baseTester(tile) then
@@ -197,6 +205,7 @@ local function flood(
 	stack:add(Point2.pack(startX, startY))
 
 	while stack.size > 0 and stack.size < width * height do
+		Threads.rest()
 		local popped = stack:pop()
 		local x, y = Point2.x(popped), Point2.y(popped)
 

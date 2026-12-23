@@ -6,12 +6,10 @@
 --
 -- An image is as sharp as the zoom has use for: from half a pixel to a unit up to upstream's four, 32 to a tile. So all
 -- of a large map has no more pixels than a small part of it.
-local AssetService = game:GetService("AssetService")
-
 local Assets = require("./Assets")
 local ChunkGrid = require("./ChunkGrid")
-local FloorBaker = require("./FloorBaker")
 local Floors = require("./Floors")
+local Prints = require("./Prints")
 local Sources = require("./Sources")
 
 local Charts = {}
@@ -27,71 +25,17 @@ local BUDGET = 0.01
 -- How many frames after the floor was last seen its images go.
 local KEEP = 120
 
--- How many pixels the images can have, at most, that can still be edited. A client has 80 MB for all it can edit, and
--- these take 20 of them.
-local PIXELS = 5000000
--- How many frames an image stays under the content that takes its place, which Roblox may need some to load.
-local OVERLAP = 10
-
--- What a chunk shows (Backend's object): an image, and then content made of it that can't be edited, which is free. under
--- is what that covers at first.
-type Picture = { Size: Vector2, content: Content, image: EditableImage?, under: Picture? }
-
--- What the images of the floor and the walls have together: their pixels, and how many are about to go.
-type Room = { pixels: number, settling: number }
-
--- Holds the images of the floor or of the walls, and notes which one a step is to show.
+-- Holds the images of the floor or of the walls (Floors.Baker), and notes which one a step is to show.
 local Baker = {}
 Baker.__index = Baker
 
-type Baker = typeof(setmetatable(
-	{} :: {
-		assets: Assets.Assets,
-		sources: Sources.Sources,
-		room: Room,
-		wait: (() -> ())?,
-		pictures: { [ChunkGrid.Chunk]: Picture },
-		-- Images that another took the place of, which may still be on the screen until the next frame.
-		old: { EditableImage },
-		placed: Picture?,
-	},
-	Baker
-))
+type Baker = typeof(setmetatable({} :: { prints: Prints.Prints, placed: Prints.Picture? }, Baker))
 
-local function newBaker(assets: Assets.Assets, sources: Sources.Sources, room: Room, wait: (() -> ())?): Baker
+local function newBaker(assets: Assets.Assets, sources: Sources.Sources, room: Prints.Room, wait: (() -> ())?): Baker
 	return setmetatable({
-		assets = assets,
-		sources = sources,
-		room = room,
-		wait = wait,
-		pictures = {},
-		old = {},
-		placed = nil :: Picture?,
+		prints = Prints.new(assets, sources, room, wait),
+		placed = nil :: Prints.Picture?,
 	}, Baker)
-end
-
--- Puts content that can't be edited in the place of a chunk's image. Takes some frames, in which the chunk can be baked
--- again, or go. The image is this one's to free, then.
-local function settle(self: Baker, chunk: ChunkGrid.Chunk, picture: Picture, image: EditableImage)
-	local ok, result, content = pcall(function(): (any, any)
-		return AssetService:CreateDataModelContentAsync(picture.content)
-	end)
-	local made = ok and result == Enum.CreateContentResult.Success
-	if made and self.pictures[chunk] == picture then
-		local fixed: Picture = { Size = picture.Size, content = content, image = nil, under = picture }
-		self.pictures[chunk] = fixed
-		for _ = 1, OVERLAP do
-			task.wait()
-		end
-		fixed.under = nil
-	end
-	self.room.settling -= 1
-	if self.pictures[chunk] == picture then
-		-- Where nothing else can be, the chunk keeps its image.
-		picture.image = image
-	else
-		table.insert(self.old, image)
-	end
 end
 
 function Baker.bake(
@@ -101,51 +45,20 @@ function Baker.bake(
 	pause: (() -> ())?,
 	sharp: number?
 ): (boolean, boolean)
-	local fine = sharp or SHARPEST
-	local side, room = UNITS * fine, self.room
-	while self.wait ~= nil and room.settling > 0 and room.pixels + side * side > PIXELS do
-		self.wait()
-	end
-	local image = FloorBaker.newImage(side, side)
-	if image == nil then
-		return false, false
-	end
-	room.pixels += side * side
 	local x, y = ChunkGrid.center(chunk)
-	local lost = FloorBaker.paint(image, lists, x - UNITS / 2, y + UNITS / 2, fine, self.assets, self.sources, pause)
-	self:drop(chunk)
-	local picture: Picture =
-		{ Size = Vector2.new(side, side), content = Content.fromObject(image), image = nil, under = nil }
-	self.pictures[chunk] = picture
-	room.settling += 1
-	task.spawn(settle :: any, self, chunk, picture, image)
-	return true, lost
+	return self.prints:bake(chunk, lists, x - UNITS / 2, y + UNITS / 2, UNITS, sharp or SHARPEST, pause)
 end
 
 function Baker.place(self: Baker, chunk: ChunkGrid.Chunk, _level: number)
-	self.placed = self.pictures[chunk]
+	self.placed = self.prints:get(chunk)
 end
 
 function Baker.drop(self: Baker, chunk: ChunkGrid.Chunk)
-	local picture: Picture? = self.pictures[chunk]
-	if picture ~= nil then
-		self.pictures[chunk] = nil
-		if picture.image ~= nil then
-			table.insert(self.old, picture.image)
-		end
-	end
+	self.prints:drop(chunk)
 end
 
 -- Floors' word for having no chunks left: there is nothing here to keep for the next.
 function Baker.rest(_self: Baker) end
-
-function Baker.sweep(self: Baker)
-	for _, image in self.old do
-		self.room.pixels -= image.Size.X * image.Size.Y
-		image:Destroy()
-	end
-	table.clear(self.old)
-end
 
 export type Charts = typeof(setmetatable(
 	{} :: {
@@ -169,15 +82,16 @@ export type Charts = typeof(setmetatable(
 ))
 
 -- walls: the layer of the walls (CacheLayer.walls), which the game makes as it loads. size: the map's, in tiles. pause
--- lets a frame go by (task.wait).
+-- lets a frame go by (task.wait). shared: another's room, to share it.
 function Charts.new(
 	assets: Assets.Assets,
 	sources: Sources.Sources,
 	walls: () -> any,
 	size: () -> (number, number),
-	pause: (() -> ())?
+	pause: (() -> ())?,
+	shared: Prints.Room?
 ): Charts
-	local room: Room = { pixels = 0, settling = 0 }
+	local room = shared or Prints.room()
 	local ground, wall = newBaker(assets, sources, room, pause), newBaker(assets, sources, room, pause)
 	local self: any
 	self = {
@@ -245,10 +159,15 @@ function Charts.see(
 		if placed ~= nil then placed.under else nil
 end
 
+-- Whether an image is being made.
+function Charts.busy(self: Charts): boolean
+	return self.floors ~= nil and self.floors.busy
+end
+
 -- Ends a frame of the screen's.
 function Charts.finish(self: Charts)
-	self.ground:sweep()
-	self.walls:sweep()
+	self.ground.prints:sweep()
+	self.walls.prints:sweep()
 	local floors = self.floors
 	if floors == nil then
 		return

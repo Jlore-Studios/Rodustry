@@ -14,6 +14,7 @@ local Core = require("../../src/core/arc/Core") :: any
 local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
 local Fill = require("../../src/core/arc/graphics/g2d/Fill") :: any
 local FrameBuffer = require("../../src/core/arc/graphics/gl/FrameBuffer")
+local Lines = require("../../src/core/arc/graphics/g2d/Lines") :: any
 local Mat = require("../../src/core/arc/math/Mat") :: any
 local Pixmap = require("../../src/core/arc/graphics/Pixmap") :: any
 local Rand = require("../../src/core/arc/math/Rand") :: any
@@ -605,6 +606,51 @@ local tests = {
 		assert.equal(b, 0)
 		assert.equal({ pixels.at(drawings[2][5], 3, 3) }, { 200, 200, 200, 200 })
 		assert.equal(set.service.count(), 2, "the copy is let go")
+	end,
+
+	["a line of an image and a tinted sprite have its pixels, in their colors"] = function()
+		local set = setup()
+		local assets = require("../../roblox/client/render/Assets").new()
+		assets:add({ plain = { image = "rbxassetid://1", width = 32, height = 32 } })
+		set.images.sources = set.world.load("roblox/client/render/Sources").new(assets)
+		local create = set.service.CreateEditableImageAsync
+		set.service.CreateEditableImageAsync = function(self: any, content: any): any
+			local image = create(self, content)
+			buffer.fill(image.data, 0, 200)
+			return image
+		end
+		local target = FrameBuffer.new(64, 48)
+		set.frame(function()
+			Draw.proj(0, 0, 64, 48)
+			target:begin()
+			Draw.color(1, 0.5, 0, 1)
+			-- As Drawf.laser draws one between two nodes of a schematic.
+			Lines.stroke(8)
+			Lines.line(Core.atlas:find("plain"), 10, 10, 40, 34, false)
+			Draw.color(0, 1, 0, 1)
+			Draw.rect("plain", 50, 10, 16, 16)
+			-- Too far from a rectangle to show an image.
+			Fill.quad(Core.atlas:find("plain"), 0, 0, 0, 40, 10, 10, 10, 0)
+			target:end_()
+		end)
+		local images, triangles = {}, 0
+		for _, shape in set.images:find(target:getTexture()).drawn do
+			if shape[1] == "image" then
+				table.insert(images, shape)
+			elseif shape[1] == "triangle" then
+				triangles += 1
+			end
+		end
+		assert.equal(#images, 2)
+		assert.equal(triangles, 2)
+		local line = images[1]
+		assert.near(line[2].X, 25, 1e-3)
+		assert.near(line[2].Y, 48 - 22, 1e-3)
+		assert.near(line[3].X * 32, math.sqrt(30 ^ 2 + 24 ^ 2), 1e-3)
+		assert.near(line[3].Y * 32, 8, 1e-3)
+		assert.near(math.tan(math.rad(line[4])), -24 / 30, 1e-3)
+		assert.equal({ pixels.at(line[5], 3, 3) }, { 200, 100, 0, 200 })
+		assert.equal({ pixels.at(images[2][5], 3, 3) }, { 0, 200, 0, 200 })
 	end,
 
 	["a texture's pixels are an image until it has others, and go with it"] = function()
