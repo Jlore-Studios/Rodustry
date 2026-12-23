@@ -211,20 +211,17 @@ local function newPlayer(): any
 		self.team = team
 	end
 	player.dead = answer("playerDead")
-	function player.unit(): any
-		say("player unit")
-		return {
-			kill = function()
-				if now.client then
-					return
-				end
-				say("kill")
-				if now.server then
-					say("send", "UnitDeathCallPacket", true)
-				end
-			end,
-		}
-	end
+	local unit = {
+		kill = function()
+			if now.client then
+				return
+			end
+			say("kill")
+			if now.server then
+				say("send", "UnitDeathCallPacket", true)
+			end
+		end,
+	}
 	function player.set(self: any, x: any, y: any?)
 		if type(x) == "table" then
 			x, y = x:getX(), x:getY()
@@ -237,7 +234,16 @@ local function newPlayer(): any
 	function player.getY(self: any): number
 		return self.y
 	end
-	return player
+	-- A player's unit is a field, and reading it is written down, as Java's unit() is.
+	return setmetatable(player, {
+		__index = function(_: any, field: string): any
+			if field ~= "unit" then
+				return nil
+			end
+			say("player unit")
+			return unit
+		end,
+	})
 end
 
 local function newSlot(): any
