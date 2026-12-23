@@ -10,17 +10,20 @@
 --     which takes a row of them at once, and only the rows that changed are uploaded.
 --   - One as large as the screen. What is drawn into it shows as it is drawn (SpriteFrame).
 --   - Any other, a logic display's: shapes and images are drawn into it one by one. An image that has to be read first is
---     drawn when it has been, over what came after it. A tint doesn't color it.
+--     drawn when it has been, over what came after it. A mix color doesn't color it.
 --
 -- An image has at most 1024 pixels to a side, so a map with more tiles than that has no shadows, darkness or fog.
 local AssetService = game:GetService("AssetService")
 
+local Shapes = require("./Shapes")
 local Sources = require("./Sources")
 
 local Images = {}
 Images.__index = Images
 
 local LARGEST = 1024
+-- A color of four bytes that changes nothing.
+local WHITE = 0xffffffff
 -- How many frames go by between two looks for textures that were disposed of.
 local SWEEP = 120
 
@@ -304,19 +307,23 @@ local function maskQuad(
 	target.last = math.max(target.last, bottom - 1)
 end
 
--- Draws a sprite of an image into the buffer, whose corners are at these pixels: its bottom left, its top left and its
+-- Draws a part of an image into the buffer, whose corners are at these pixels: its bottom left, its top left and its
 -- top right.
 local function drawImage(
 	self: Images,
 	target: Target,
-	list: any,
-	i: number,
+	texture: any,
+	u: number,
+	v: number,
+	u2: number,
+	v2: number,
 	x1: number,
 	y1: number,
 	x2: number,
 	y2: number,
 	x3: number,
-	y3: number
+	y3: number,
+	color: number
 )
 	if target.mask ~= nil or (x1 + y1 + x2 + y2 + x3 + y3) * 0 ~= 0 then
 		return
@@ -327,7 +334,6 @@ local function drawImage(
 		return
 	end
 	local rotation = math.deg(math.atan2(y3 - y2, x3 - x2))
-	local u, v, u2, v2 = list:uv(i)
 	-- Its up is a quarter to the left of its right, in rows that go down, unless it is mirrored.
 	if (x3 - x2) * (y1 - y2) - (y3 - y2) * (x1 - x2) < 0 then
 		v, v2 = v2, v
@@ -341,26 +347,36 @@ local function drawImage(
 			{ CombineType = Enum.ImageCombineType.BlendSourceOver }
 		)
 	end
-	local texture = list:source(i)
+	local function drawCopy(copy: EditableImage?)
+		if copy ~= nil then
+			draw(copy)
+			copy:Destroy()
+		end
+	end
 	local other = self.targets[texture]
 	if other ~= nil then
-		-- Another buffer, all of it. Its own coordinates go up.
+		-- Another buffer, or a part of it. Its own coordinates go up.
 		if other == target or other.mask ~= nil then
 			return
 		end
-		if u <= u2 and v2 <= v then
+		local all = other.image.Size
+		local corner = Vector2.new(math.round(math.min(u, u2) * all.X), all.Y - math.round(math.max(v, v2) * all.Y))
+			:Max(Vector2.zero)
+		local size = Vector2.new(math.round(math.abs(u2 - u) * all.X), math.round(math.abs(v2 - v) * all.Y))
+			:Min(all - corner)
+		if u <= u2 and v2 <= v and size == all and color == WHITE then
 			draw(other.image)
-			return
-		end
-		local mirrored = Sources.copy(other.image, Vector2.zero, other.image.Size, u2 < u, v < v2)
-		if mirrored ~= nil then
-			draw(mirrored)
-			mirrored:Destroy()
+		elseif size.X > 0 and size.Y > 0 then
+			drawCopy(Sources.copy(other.image, corner, size, u2 < u, v < v2, color))
 		end
 	elseif self.sources ~= nil and texture.name ~= "framebuffer" then
 		(self.sources :: Sources.Sources):ask(texture.name, u, v, u2, v2, function(pixels: EditableImage?)
-			if pixels ~= nil and self.targets[target.texture] == target then
+			if pixels == nil or self.targets[target.texture] ~= target then
+				return
+			elseif color == WHITE then
 				draw(pixels)
+			else
+				drawCopy(Sources.copy(pixels, Vector2.zero, pixels.Size, false, false, color))
 			end
 		end)
 	end
@@ -413,10 +429,12 @@ function Images.draw(self: Images, list: any, i: number)
 	end
 	local x1: number, y1: number, x2: number, y2: number, x3: number, y3: number, x4: number, y4: number
 	local packed: number
+	local texture = list:source(i)
+	local whole = false
+	local u: number, v: number, u2: number, v2: number
 	if kind == list.SPRITE then
-		local u, v, u2, v2 = list:uv(i)
-		local texture = list:source(i)
-		local whole = texture ~= nil and texture.name ~= "white" and u ~= u2 and v ~= v2
+		u, v, u2, v2 = list:uv(i)
+		whole = true
 		local x, y, w, h, rotation = list:rect(i)
 		local cos, sin = math.cos(math.rad(rotation)), math.sin(math.rad(rotation))
 		if rotation == 0 then
@@ -428,23 +446,28 @@ function Images.draw(self: Images, list: any, i: number)
 		x3, y3 = place(x + ax + bx, y + ay + by)
 		x4, y4 = place(x + ax - bx, y + ay - by)
 		packed = list:color(i)
-		if whole then
-			flush(self)
-			drawImage(self, target, list, i, x1, y1, x2, y2, x3, y3)
-			return
-		end
 	else
-		local a, b, c = list:corner(i, 0)
+		local a: number, b: number, c: number, _: number
+		a, b, c, u, v2 = list:corner(i, 0)
 		x1, y1 = place(a, b)
 		packed = c
 		a, b = list:corner(i, 1)
 		x2, y2 = place(a, b)
-		a, b = list:corner(i, 2)
+		a, b, _, u2, v = list:corner(i, 2)
 		x3, y3 = place(a, b)
 		a, b = list:corner(i, 3)
 		x4, y4 = place(a, b)
 	end
 	local r, g, b, a = list.components(packed)
+	if texture ~= nil and texture.name ~= "white" and u ~= u2 and v ~= v2 then
+		-- A quad that is far from a rectangle is a plain one, and so is one in a mask.
+		if whole or target.mask == nil and Shapes.near(x1, y1, x2, y2, x3, y3, x4, y4) ~= nil then
+			flush(self)
+			local colored = r + g * 256 + b * 65536 + math.round(a) * 16777216
+			drawImage(self, target, texture, u, v, u2, v2, x1, y1, x2, y2, x3, y3, colored)
+			return
+		end
+	end
 	local color, alpha = r + g * 256 + b * 65536, a / 255
 	if alpha <= 0 or (x1 + y1 + x2 + y2 + x3 + y3 + x4 + y4) * 0 ~= 0 then
 		return
