@@ -17,6 +17,8 @@
 -- getPowerConnections, updatePowerGraph, powerGraphRemoved, onProximityAdded/Removed), cheating, and Team.get
 -- resolving saved team ids (the content filter saves use).
 local EntityComp = require("./comp/EntityComp")
+local EntityGroup = require("./EntityGroup")
+local Groups = require("../gen/Groups")
 local PosComp = require("./comp/PosComp")
 local TeamComp = require("./comp/TeamComp")
 local HealthComp = require("./comp/HealthComp")
@@ -27,6 +29,16 @@ local Seq = require("../arc/struct/Seq")
 
 local Building = {}
 Building.__index = Building
+
+-- The components an instance has, as EntityProcess gives a class it assembles: what Java's instanceof Teamc asks.
+Building.components = table.freeze({
+	EntityComp = true,
+	PosComp = true,
+	TeamComp = true,
+	HealthComp = true,
+	TimerComp = true,
+	BuildingComp = true,
+})
 
 export type Fields =
 	EntityComp.Fields
@@ -39,6 +51,8 @@ export type Fields =
 		-- Fresh per instance (Java's field initializers run per instance): proximity is Seq.new(true, 6) and timerField
 		-- is Interval.new(6), assigned by construct().
 		proximity: Seq.Seq,
+		-- Its place in Groups.build.
+		index__build: number,
 		timerField: Interval.Interval,
 	}
 
@@ -48,6 +62,8 @@ export type Building = typeof(setmetatable({} :: Fields, Building))
 -- then sets its own. block is the block it is made for, Java's outer instance; create sets the field.
 function Building.construct(self: any, _block: any?)
 	self.added = EntityComp.fields.added
+	self.id = EntityGroup.nextId()
+	self.index__build = -1
 	self.x = PosComp.fields.x
 	self.y = PosComp.fields.y
 	self.team = TeamComp.fields.team
@@ -116,7 +132,6 @@ end
 Building.create = BuildingComp.create
 Building.init = BuildingComp.init
 Building.created = BuildingComp.created
-Building.remove = EntityComp.remove
 Building.isAdded = EntityComp.isAdded
 Building.moduleBitmask = BuildingComp.moduleBitmask
 Building.version = BuildingComp.version
@@ -142,10 +157,24 @@ Building.onProximityAdded = BuildingComp.onProximityAdded
 Building.onProximityRemoved = BuildingComp.onProximityRemoved
 
 -- Merged add: several void implementations, no @Replace, so all run, in @MethodPriority order then comp-name order:
--- BuildingComp.add (the power-graph bit) runs, then EntityComp.add (added = true). No groups: excludeGroups "all".
+-- BuildingComp.add (the power-graph bit) runs, then EntityComp.add (added = true). The generated add and remove also
+-- keep its place in Groups.build, its only group (excludeGroups "all").
 function Building.add(entity: Building)
+	if entity.added then
+		return
+	end
+	entity.index__build = Groups.build:addIndex(entity)
 	BuildingComp.add(entity)
 	EntityComp.add(entity)
+end
+
+function Building.remove(entity: Building)
+	if not entity.added then
+		return
+	end
+	Groups.build:removeIndex(entity, entity.index__build)
+	entity.index__build = -1
+	EntityComp.remove(entity)
 end
 
 -- Merged update: several void implementations, no @Replace. EntityComp.update (empty) runs, then HealthComp.update

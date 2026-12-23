@@ -158,7 +158,7 @@ return {
 			local ok, thrown = pcall(PropertiesUtils.load, into, StringReader.new(text))
 			if type(expected) == "string" then
 				assert.equal(ok, false, text)
-				assert.equal(Throwable.of(thrown):toString(), expected, text)
+				assert.equal(Throwable.ofQualified(thrown):toString(), expected, text)
 				continue
 			end
 			assert.truthy(ok, `{text}: {thrown}`)

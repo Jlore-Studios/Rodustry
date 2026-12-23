@@ -1,25 +1,28 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/weapons/RepairBeamWeapon.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the weapon data, dps, init and addStats' row; no units, mounts or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but findTarget, addStats' row and drawing.
 
 -- Repairs allies with a beam. Requires a bullet with a positive maxRange; rotation must be set to true. Fixed
 -- repair points are not supported.
 --
--- The translation: RepairBeamWeapon(name) and RepairBeamWeapon() are new(name?). HealBeamMount, the mount
--- upstream's mountType makes, extends WeaponMount (M9): until it lands, mountType errors as Weapon's does, and
--- there is no HealBeamMount. activeSound (Sounds.beamHeal) stays nil, as Weapon's sounds do.
+-- The translation: RepairBeamWeapon(name) and RepairBeamWeapon() are new(name?). activeSound (Sounds.beamHeal) stays
+-- nil, as Weapon's sounds do.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Units (M9): update (which does the repairing), findTarget and checkTarget (Units), and HealBeamMount.
---     shootUnit, upstream's shoot, does nothing, as upstream's does. Weapon's findTarget and checkTarget error,
---     so those overrides aren't restated.
---   - Rendering: draw and load (RepairTurret's beam, the atlas). Weapon's draw errors the same way.
+--   - findTarget searches with Units (the bullets lane).
+--   - Rendering: draw and load (RepairTurret's beam, the atlas).
 --   - Stats: addStats starts a row of the UI table, then its repair-speed line in bundle text.
+local Angles = require("../../arc/math/Angles")
 local Color = require("../../arc/graphics/Color")
 local Fx = require("../../content/Fx")
+local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
+local Time = require("../../arc/util/Time")
+local Vars = require("../../Vars")
+local Vec2 = require("../../arc/math/geom/Vec2")
 local Weapon = require("../Weapon")
+local WeaponMount = require("../../entities/units/WeaponMount")
 
 local f32 = Num.f32
 
@@ -31,6 +34,27 @@ export type RepairBeamWeapon = any
 local function notPorted(what: string): never
 	error(`RepairBeamWeapon: not yet ported ({what})`, 3)
 end
+
+-- `x instanceof` a component's interface: an entity class lists its components (docs/ENTITY_COMPONENTS.md).
+local function has(x: any, component: string): boolean
+	return x ~= nil and x.components ~= nil and x.components[component] == true
+end
+
+-- The mount of a repair beam: where the beam ends and how strong it is.
+local HealBeamMount = setmetatable({}, WeaponMount)
+HealBeamMount.__index = HealBeamMount
+RepairBeamWeapon.HealBeamMount = HealBeamMount
+
+function HealBeamMount.new(weapon: any): any
+	local self: any = setmetatable({}, HealBeamMount)
+	WeaponMount.construct(self, weapon)
+	self.offset = Vec2.new()
+	self.lastEnd = Vec2.new()
+	self.strength = 0
+	self.effectTimer = 0
+	return self
+end
+RepairBeamWeapon.newMount = HealBeamMount.new
 
 -- RepairBeamWeapon(name) and RepairBeamWeapon(): upstream's instance initializer runs after Weapon's
 -- constructor.
@@ -65,8 +89,7 @@ function RepairBeamWeapon.construct(self: RepairBeamWeapon, name: string?)
 	self.autoTarget = true
 	self.controllable = false
 	self.rotate = true
-	-- HealBeamMount::new (WeaponMount, M9): Weapon's mountType errors until mounts land.
-	self.mountType = Weapon.newMount
+	self.mountType = RepairBeamWeapon.newMount
 	self.recoil = 0
 	self.noAttack = true
 	self.useAttackRange = false
@@ -103,8 +126,97 @@ function RepairBeamWeapon.shootUnit(
 )
 end
 
-function RepairBeamWeapon.update(_self: RepairBeamWeapon, _unit: any, _mount: any)
-	notPorted("units (M9)")
+function RepairBeamWeapon.findTarget(
+	_self: RepairBeamWeapon,
+	_unit: any,
+	_x: number,
+	_y: number,
+	_range: number,
+	_air: boolean,
+	_ground: boolean
+): any
+	return notPorted("Units")
+end
+
+function RepairBeamWeapon.checkTarget(
+	_self: RepairBeamWeapon,
+	unit: any,
+	target: any,
+	_x: number,
+	_y: number,
+	range: number
+): boolean
+	return not (
+		target:within(unit, f32(range + f32(unit.hitSize / 2)))
+		and target.team == unit.team
+		and has(target, "HealthComp")
+		and target:damaged()
+		and target:isValid()
+	)
+end
+
+function RepairBeamWeapon.update(self: RepairBeamWeapon, unit: any, mount: any)
+	Weapon.update(self, unit, mount)
+
+	local weaponRotation = f32(unit.rotation - 90)
+	local wx = f32(unit.x + Angles.trnsx(weaponRotation, self.x, self.y))
+	local wy = f32(unit.y + Angles.trnsy(weaponRotation, self.x, self.y))
+
+	local heal = mount
+	local canShoot = mount.shoot
+
+	if not self.autoTarget then
+		heal.target = nil
+		if canShoot then
+			heal.lastEnd:set(heal.aimX, heal.aimY)
+
+			if
+				not self.rotate
+				and not Angles.within(Angles.angle(wx, wy, heal.aimX, heal.aimY), unit.rotation, self.shootCone)
+			then
+				canShoot = false
+			end
+		end
+
+		-- limit range
+		heal.lastEnd:sub(wx, wy):limit(self:range()):add(wx, wy)
+
+		if self.targetBuildings then
+			-- snap to closest building
+			local World = (require :: any)("../../core/World")
+			World.raycastEachWorld(wx, wy, heal.lastEnd.x, heal.lastEnd.y, function(x: number, y: number)
+				local build = Vars.world:build(x, y) :: any
+				if build ~= nil and build.team == unit.team and build:damaged() then
+					heal.target = build
+					heal.lastEnd:set(x * Vars.tilesize, y * Vars.tilesize)
+					return true
+				end
+				return false
+			end)
+		end
+		-- upstream doesn't support healing units manually yet either
+	end
+
+	heal.strength =
+		Mathf.lerpDelta(heal.strength, Mathf.num(if self.autoTarget then mount.target ~= nil else canShoot), f32(0.2))
+
+	local target = mount.target
+	-- create heal effect periodically
+	if canShoot and has(target, "BuildingComp") and target:damaged() then
+		heal.effectTimer = f32(heal.effectTimer + Time.delta)
+		if heal.effectTimer >= self.reload then
+			self.healEffect:at(target.x, target.y, 0, self.healColor, target.block)
+			heal.effectTimer = 0
+		end
+	end
+
+	if canShoot and has(target, "HealthComp") then
+		local flat = f32(f32(self.repairSpeed * heal.strength) * Time.delta)
+		local fraction = f32(f32(self.fractionRepairSpeed * heal.strength) * Time.delta)
+		local baseAmount = f32(flat + f32(f32(fraction * target.maxHealth) / 100))
+		local recent = has(target, "BuildingComp") and target:wasRecentlyDamaged()
+		target:heal(f32((if recent then self.recentDamageMultiplier else 1) * baseAmount))
+	end
 end
 
 function RepairBeamWeapon.draw(_self: RepairBeamWeapon, _unit: any, _mount: any)

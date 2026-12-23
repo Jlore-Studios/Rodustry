@@ -1,27 +1,35 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Weapon.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the weapon data, dps, flip, copy, init and addStats' gates; no units, mounts, drawing or sounds.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but drawing, sounds, addStats' rows and findTarget's search.
 
--- A unit's weapon: what it shoots, how fast, and from where on the body. The units that carry one come with M9.
+-- A unit's weapon: what it shoots, how fast, and from where on the body. Its state on a unit is a WeaponMount.
 --
 -- The translation:
 --   - Weapon(name) and Weapon() are new(name?): the name defaults to "".
 --   - copy() is Java's clone: a shallow copy of the fields under the same class, as BulletType.copy does it.
 --   - Sounds (activeSound, shootSound, initialShootSound, chargeSound) aren't ported (LICENSES.md): the fields
---     stay nil, which the content check skips. mountType (WeaponMount::new) makes a mount (M9), so it is a
---     function that errors until WeaponMount lands. The regions stay nil for the renderer.
+--     stay nil, which the content check skips, and playing one does nothing. The random pitch Java draws for each
+--     sound is drawn here too, since it moves Mathf.rand along. The regions stay nil for the renderer.
+--   - Java works in floats: each step rounds with Num.f32, and update and bullet match Java to the bit
+--     (data/upstream/vectors/units-weapon.json).
+--   - A mount's recoils is a Luau array from 1, and otherSide is Java's index into unit.mounts, from 0.
+--   - A bullet's rotation(float) and rotation() are setRotation and getRotation: they share their name with its field.
 --   - The fields bullet and shoot keep their names, which the content dump uses, so the protected methods
 --     bullet(Unit, ...) and shoot(Unit, ...) that share them are bulletUnit and shootUnit (CLAUDE.md, rule 3).
 --   - toString is __tostring, as Obj gives it (CLAUDE.md, rule 3).
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Units (M9): update, shoot, bullet, handleBullet, bulletRotation, findTarget and checkTarget, which read a
---     unit, its mount and the entity groups; mountType's mounts.
+--   - findTarget and checkTarget search with Units, and predictTarget aims with Predict (the bullets lane).
+--   - A missile's bullets take its shooter from MissileAI (the ai lane); until it is ported no unit has one.
+--   - Sounds: a weapon given an active or a continuous shoot sound errors on a client.
 --   - Rendering: draw, drawOutline and load (Draw, the atlas, DrawPart).
 --   - Stats: addStats writes its inaccuracy and reload rows to a UI table with bundle text, so each
 --     errors at its row, in upstream's order; past both, the ammo display errors the same way.
+local Angles = require("../arc/math/Angles")
 local Bullets = require("../content/Bullets")
+local Effect = require("../entities/Effect")
 local Fx = require("../content/Fx")
+local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local Pal = require("../graphics/Pal")
@@ -29,6 +37,10 @@ local Seq = require("../arc/struct/Seq")
 local ShootPattern = require("../entities/pattern/ShootPattern")
 local StatValues = require("../world/meta/StatValues")
 local StatusEffects = require("../content/StatusEffects")
+local Time = require("../arc/util/Time")
+local Tmp = require("../arc/util/Tmp")
+local Vars = require("../Vars")
+local WeaponMount = require("../entities/units/WeaponMount")
 
 local f32 = Num.f32
 
@@ -41,11 +53,25 @@ local function notPorted(what: string): never
 	error(`Weapon: not yet ported ({what})`, 3)
 end
 
--- WeaponMount::new, until WeaponMount is ported (M9).
-local function newMount(_weapon: Weapon): any
-	return notPorted("WeaponMount (M9)")
+-- What a new weapon's mountType is: a class of weapons with its own mount has its own newMount. UnitType.init gives it to
+-- a dumped weapon, whose lambda the dump can't hold.
+Weapon.newMount = WeaponMount.new
+
+-- Sound.at(x, y, pitch, volume). Sounds.none is nil here.
+local function soundAt(sound: any, x: number, y: number, pitch: number, volume: number?)
+	if sound ~= nil then
+		sound:at(x, y, pitch, volume)
+	end
 end
-Weapon.newMount = newMount
+
+-- `x instanceof Sized s ? s.hitSize() : 0`: a unit's or a bullet's hitSize is a field, a building's a method.
+local function sizeOf(x: any): number
+	local size = x.hitSize
+	if type(size) == "function" then
+		return size(x)
+	end
+	return if size ~= nil then size else 0
+end
 
 -- Weapon(name) and Weapon().
 function Weapon.construct(self: Weapon, name: string?)
@@ -184,7 +210,7 @@ function Weapon.construct(self: Weapon, name: string?)
 	-- status effect applied when shooting
 	self.shootStatus = StatusEffects.none
 	-- type of weapon mount to be used
-	self.mountType = newMount
+	self.mountType = Weapon.newMount
 	-- status effect duration when shot
 	self.shootStatusDuration = f32(60 * 5)
 	-- whether this weapon should fire when its owner dies
@@ -240,8 +266,205 @@ function Weapon.range(self: Weapon): number
 	return self.bullet.range
 end
 
-function Weapon.update(_self: Weapon, _unit: any, _mount: any)
-	notPorted("units (M9)")
+-- The mount's place in the world: the unit's, plus the weapon's offset turned with the unit.
+local function mountPos(self: Weapon, unit: any): (number, number)
+	local rotation = f32(unit.rotation - 90)
+	return f32(unit.x + Angles.trnsx(rotation, self.x, self.y)), f32(unit.y + Angles.trnsy(rotation, self.x, self.y))
+end
+
+-- unit.rotation - 90 + (rotate ? mount.rotation : baseRotation)
+local function weaponRotationOf(self: Weapon, unit: any, mount: any): number
+	return f32(f32(unit.rotation - 90) + (if self.rotate then mount.rotation else self.baseRotation))
+end
+
+function Weapon.update(self: Weapon, unit: any, mount: any)
+	local bullet = self.bullet
+	local can = unit:canShoot()
+	local lastReload = mount.reload
+	mount.reload = Num.max(f32(mount.reload - f32(Time.delta * unit.reloadMultiplier)), 0)
+	mount.recoil = Mathf.approachDelta(mount.recoil, 0, f32(unit.reloadMultiplier / self.recoilTime))
+	if self.recoils > 0 then
+		if mount.recoils == nil then
+			mount.recoils = table.create(self.recoils, 0)
+		end
+		for i = 1, self.recoils do
+			mount.recoils[i] = Mathf.approachDelta(mount.recoils[i], 0, f32(unit.reloadMultiplier / self.recoilTime))
+		end
+	end
+	mount.smoothReload = Mathf.lerpDelta(mount.smoothReload, f32(mount.reload / self.reload), self.smoothReloadSpeed)
+	mount.charge = if mount.charging and self.shoot.firstShotDelay > 0
+		then Mathf.approachDelta(mount.charge, 1, f32(1 / self.shoot.firstShotDelay))
+		else 0
+
+	local warmupTarget = if (can and mount.shoot)
+			or (self.continuous and mount.bullet ~= nil)
+			or mount.charging
+		then 1
+		else 0
+	if self.linearWarmup then
+		mount.warmup = Mathf.approachDelta(mount.warmup, warmupTarget, self.shootWarmupSpeed)
+	else
+		mount.warmup = Mathf.lerpDelta(mount.warmup, warmupTarget, self.shootWarmupSpeed)
+	end
+
+	local mountX, mountY = mountPos(self, unit)
+
+	-- find a new target
+	if not self.controllable and self.autoTarget then
+		mount.retarget = f32(mount.retarget - Time.delta)
+		if mount.retarget <= 0 then
+			mount.target =
+				self:findTarget(unit, mountX, mountY, bullet.range, bullet.collidesAir, bullet.collidesGround)
+			mount.retarget = if mount.target == nil then self.targetInterval else self.targetSwitchInterval
+		end
+
+		if mount.target ~= nil and self:checkTarget(unit, mount.target, mountX, mountY, bullet.range) then
+			mount.target = nil
+		end
+
+		local shoot = false
+
+		local target = mount.target
+		if target ~= nil then
+			shoot = target:within(
+				mountX,
+				mountY,
+				f32(f32(bullet.range + math.abs(self.shootY)) + f32(sizeOf(target) / 2))
+			) and can
+
+			if self.predictTarget then
+				notPorted("Predict")
+			else
+				mount.aimX = target.x
+				mount.aimY = target.y
+			end
+		end
+
+		mount.shoot = shoot
+		mount.rotate = shoot
+
+		-- note that shooting state is not affected, as these cannot be controlled
+		-- logic will return shooting as false even if these return true, which is fine
+	end
+
+	-- rotate if applicable
+	if self.rotate and (mount.rotate or mount.shoot) and can then
+		mount.targetRotation = f32(Angles.angle(mountX, mountY, mount.aimX, mount.aimY) - unit.rotation)
+		mount.rotation = Angles.moveToward(mount.rotation, mount.targetRotation, f32(self.rotateSpeed * Time.delta))
+		if self.rotationLimit < 360 then
+			local dst = Angles.angleDist(mount.rotation, self.baseRotation)
+			local limit = f32(self.rotationLimit / 2)
+			if dst > limit then
+				mount.rotation = Angles.moveToward(mount.rotation, self.baseRotation, f32(dst - limit))
+			end
+		end
+	elseif not self.rotate then
+		mount.rotation = self.baseRotation
+		mount.targetRotation = unit:angleTo(mount.aimX, mount.aimY)
+	end
+
+	local weaponRotation = weaponRotationOf(self, unit, mount)
+	local bulletX = f32(mountX + Angles.trnsx(weaponRotation, self.shootX, self.shootY))
+	local bulletY = f32(mountY + Angles.trnsy(weaponRotation, self.shootX, self.shootY))
+	local shootAngle = self:bulletRotation(unit, mount, bulletX, bulletY)
+
+	if self.alwaysShooting then
+		mount.shoot = true
+	end
+
+	-- update continuous state
+	if self.continuous and mount.bullet ~= nil then
+		local current = mount.bullet
+		if not current:isAdded() or current.time >= current.lifetime or current.type ~= bullet then
+			mount.bullet = nil
+		else
+			current:setRotation(f32(weaponRotation + 90))
+			current:set(bulletX, bulletY)
+			mount.reload = self.reload
+			mount.recoil = 1
+			unit.vel:add(Tmp.v1:trns(f32(current:getRotation() + 180), f32(current.type.recoil * Time.delta)))
+			if self.shootSound ~= nil and not Vars.headless then
+				notPorted("SoundLoop")
+			end
+
+			-- target length of laser
+			local shootLength = Num.min(Mathf.dst(bulletX, bulletY, mount.aimX, mount.aimY), self:range())
+			-- current length of laser
+			local curLength = Mathf.dst(bulletX, bulletY, current.aimX, current.aimY)
+			-- resulting length of the bullet (smoothed)
+			local resultLength = Mathf.approachDelta(curLength, shootLength, self.aimChangeSpeed)
+			-- actual aim end point based on length
+			mount.lastLength = resultLength
+			Tmp.v1:trns(shootAngle, resultLength):add(bulletX, bulletY)
+
+			current.aimX = Tmp.v1.x
+			current.aimY = Tmp.v1.y
+
+			if self.alwaysContinuous and mount.shoot then
+				current.time = f32(f32(current.lifetime * current.type.optimalLifeFract) * mount.warmup)
+				current.keepAlive = true
+
+				unit:apply(self.shootStatus, self.shootStatusDuration)
+			end
+		end
+	else
+		-- heat decreases when not firing
+		mount.heat = Num.max(f32(mount.heat - f32(f32(Time.delta * unit.reloadMultiplier) / self.cooldownTime)), 0)
+
+		if mount.sound ~= nil then
+			mount.sound:update(bulletX, bulletY, false)
+		end
+	end
+
+	-- flip weapon shoot side for alternating weapons
+	local wasFlipped = mount.side
+	local half = f32(self.reload / 2)
+	if
+		self.otherSide >= 0
+		and self.alternate
+		and mount.side == self.flipSprite
+		and self.otherSide < #unit.mounts
+		and mount.reload <= half
+		and lastReload > half
+	then
+		local other = unit.mounts[self.otherSide + 1]
+		other.side = not other.side
+		mount.side = not mount.side
+	end
+
+	if not Vars.headless and self.activeSound ~= nil and mount.shoot and can and mount.warmup >= self.minWarmup then
+		notPorted("Vars.control.sound")
+	end
+
+	local velLen = if unit:isRemote() then unit.vel:len() else f32(unit:deltaLen() / Time.delta)
+
+	-- shoot if applicable
+	if
+		mount.shoot -- must be shooting
+		and can -- must be able to shoot
+		-- if the bullet kills the shooter, you should only ever be able to shoot once
+		and not (bullet.killShooter and mount.totalShots > 0)
+		and (not self.alternate or wasFlipped == self.flipSprite)
+		and mount.warmup >= self.minWarmup -- must be warmed up
+		-- check velocity requirements
+		and velLen >= self.minShootVelocity
+		and (self.maxShootVelocity == -1 or velLen <= self.maxShootVelocity)
+		-- reload has to be 0, or it has to be an always-continuous weapon
+		and (mount.reload <= f32(0.0001) or (self.alwaysContinuous and mount.bullet == nil))
+		-- has to be within the cone
+		and (
+			self.alwaysShooting
+			or Angles.within(
+				if self.rotate then mount.rotation else f32(unit.rotation + self.baseRotation),
+				mount.targetRotation,
+				self.shootCone
+			)
+		)
+	then
+		self:shootUnit(unit, mount, bulletX, bulletY, shootAngle)
+
+		mount.reload = self.reload
+	end
 end
 
 function Weapon.findTarget(
@@ -253,36 +476,154 @@ function Weapon.findTarget(
 	_air: boolean,
 	_ground: boolean
 ): any
-	return notPorted("units (M9)")
+	return notPorted("Units")
 end
 
 function Weapon.checkTarget(_self: Weapon, _unit: any, _target: any, _x: number, _y: number, _range: number): boolean
-	return notPorted("units (M9)")
+	return notPorted("Units")
 end
 
-function Weapon.bulletRotation(_self: Weapon, _unit: any, _mount: any, _bulletX: number, _bulletY: number): number
-	return notPorted("units (M9)")
+function Weapon.bulletRotation(self: Weapon, unit: any, mount: any, bulletX: number, bulletY: number): number
+	if self.rotate then
+		return f32(unit.rotation + mount.rotation)
+	end
+	return f32(
+		f32(
+			Angles.angle(bulletX, bulletY, mount.aimX, mount.aimY)
+				+ f32(unit.rotation - unit:angleTo(mount.aimX, mount.aimY))
+		) + self.baseRotation
+	)
 end
 
-function Weapon.shootUnit(_self: Weapon, _unit: any, _mount: any, _shootX: number, _shootY: number, _rotation: number)
-	notPorted("units (M9)")
+-- upstream's shoot
+function Weapon.shootUnit(self: Weapon, unit: any, mount: any, shootX: number, shootY: number, rotation: number)
+	unit:apply(self.shootStatus, self.shootStatusDuration)
+
+	local bullet = self.bullet
+	if self.shoot.firstShotDelay > 0 then
+		mount.charging = true
+		soundAt(self.chargeSound, shootX, shootY, Mathf.random(self.soundPitchMin, self.soundPitchMax))
+		bullet.chargeEffect:at(
+			shootX,
+			shootY,
+			rotation,
+			if bullet.keepVelocity or self.parentizeEffects then unit else nil
+		)
+	end
+
+	self.shoot:shoot(
+		mount.barrelCounter,
+		function(xOffset: number, yOffset: number, angle: number, delayTicks: number, mover: any)
+			-- this is incremented immediately, as it is used for total bullet creation amount detection
+			mount.totalShots += 1
+			local barrel = mount.barrelCounter
+
+			if delayTicks > 0 then
+				Time.run(delayTicks, function()
+					-- hack: make sure the barrel is the same as what it was when the bullet was queued to fire
+					local prev = mount.barrelCounter
+					mount.barrelCounter = barrel
+					self:bulletUnit(unit, mount, xOffset, yOffset, angle, mover)
+					mount.barrelCounter = prev
+				end)
+			else
+				self:bulletUnit(unit, mount, xOffset, yOffset, angle, mover)
+			end
+		end,
+		function()
+			mount.barrelCounter += 1
+		end
+	)
 end
 
+-- upstream's bullet
 function Weapon.bulletUnit(
-	_self: Weapon,
-	_unit: any,
-	_mount: any,
-	_xOffset: number,
-	_yOffset: number,
-	_angleOffset: number,
-	_mover: any
+	self: Weapon,
+	unit: any,
+	mount: any,
+	xOffset: number,
+	yOffset: number,
+	angleOffset: number,
+	mover: any
 )
-	notPorted("units (M9)")
+	if not unit:isAdded() then
+		return
+	end
+
+	mount.charging = false
+	local bullet = self.bullet
+	local xSpread = Mathf.range(self.xRand)
+	local ySpread = Mathf.range(self.yRand)
+	local weaponRotation = weaponRotationOf(self, unit, mount)
+	local mountX, mountY = mountPos(self, unit)
+	local offsetX = f32(f32(self.shootX + xOffset) + xSpread)
+	local offsetY = f32(f32(self.shootY + yOffset) + ySpread)
+	local bulletX = f32(mountX + Angles.trnsx(weaponRotation, offsetX, offsetY))
+	local bulletY = f32(mountY + Angles.trnsy(weaponRotation, offsetX, offsetY))
+	local shootAngle = f32(self:bulletRotation(unit, mount, bulletX, bulletY) + angleOffset)
+	local baseLife = f32(f32(f32(1 - self.lifeRnd) + Mathf.random(self.lifeRnd)) + self.extraLife)
+	local lifeScl = if bullet.scaleLife
+		then f32(baseLife * Mathf.clamp(f32(Mathf.dst(bulletX, bulletY, mount.aimX, mount.aimY) / bullet.range)))
+		else baseLife
+	local angle = f32(shootAngle + Mathf.range(f32(self.inaccuracy + bullet.inaccuracy)))
+
+	-- A missile passes its shooter down to its bullets, once MissileAI is ported.
+	local shooter = unit
+	mount.bullet = bullet:create(
+		unit,
+		shooter,
+		unit.team,
+		bulletX,
+		bulletY,
+		angle,
+		-1,
+		f32(f32(f32(1 - self.velocityRnd) + Mathf.random(self.velocityRnd)) + self.extraVelocity),
+		lifeScl,
+		nil,
+		mover,
+		mount.aimX,
+		mount.aimY,
+		mount.target
+	)
+	self:handleBullet(unit, mount, mount.bullet)
+
+	soundAt(
+		if not self.continuous then self.shootSound else self.initialShootSound,
+		bulletX,
+		bulletY,
+		Mathf.random(self.soundPitchMin, self.soundPitchMax),
+		self.shootSoundVolume
+	)
+
+	if mount.allowShootEffects then
+		self.ejectEffect:at(mountX, mountY, f32(angle * Mathf.sign(self.x)))
+		bullet.shootEffect:at(bulletX, bulletY, angle, bullet.hitColor, unit)
+		bullet.smokeEffect:at(bulletX, bulletY, angle, bullet.hitColor, unit)
+	end
+
+	unit.vel:add(Tmp.v1:trns(f32(shootAngle + 180), bullet.recoil));
+	(Effect :: any).shake(self.shake, self.shake, bulletX, bulletY)
+	mount.recoil = 1
+	if self.recoils > 0 then
+		mount.recoils[Num.imod(mount.barrelCounter, self.recoils) + 1] = 1
+	end
+	mount.heat = 1
 end
 
 -- override to do special things to a bullet after spawning
-function Weapon.handleBullet(_self: Weapon, _unit: any, _mount: any, _bullet: any)
-	notPorted("units (M9)")
+function Weapon.handleBullet(self: Weapon, unit: any, mount: any, bullet: any)
+	if self.continuous then
+		local weaponRotation = weaponRotationOf(self, unit, mount)
+		local mountX, mountY = mountPos(self, unit)
+		local bulletX = f32(mountX + Angles.trnsx(weaponRotation, self.shootX, self.shootY))
+		local bulletY = f32(mountY + Angles.trnsy(weaponRotation, self.shootX, self.shootY))
+		-- make sure the length updates to the last set value
+		Tmp.v1
+			:trns(self:bulletRotation(unit, mount, bulletX, bulletY), f32(self.shootY + mount.lastLength))
+			:add(bulletX, bulletY)
+		bullet.aimX = Tmp.v1.x
+		bullet.aimY = Tmp.v1.y
+	end
 end
 
 function Weapon.flip(self: Weapon)

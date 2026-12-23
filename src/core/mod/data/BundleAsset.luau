@@ -32,7 +32,7 @@ function BundleAsset.tryLoadCache(self: BundleAsset)
 		end
 	end)
 	if not ok then
-		Log.errThrowable(Throwable.of(thrown))
+		Log.errThrowable(Throwable.ofQualified(thrown))
 	end
 end
 
