@@ -519,20 +519,18 @@ return {
 		assert.equal(DisplayCmd.p4(hi, lo), 512)
 	end,
 
-	["what reaches a live unit, wave or marker errors not yet ported"] = function()
+	["a print drawn on a display errors not yet ported"] = function()
 		restoring(function()
 			makeWorld()
-			for _, code in { "spawnwave 10 10 true", "draw print 0 0 @center 0 0 0" } do
-				local exec: any = LExecutor.new()
-				exec.privileged = true
-				exec:load(LAssembler.assemble('print "x"\n' .. code, true))
+			local exec: any = LExecutor.new()
+			exec.privileged = true
+			exec:load(LAssembler.assemble('print "x"\ndraw print 0 0 @center 0 0 0', true))
+			exec:runOnce()
+			vars.headless = false
+			assert.errors(function()
 				exec:runOnce()
-				vars.headless = false
-				assert.errors(function()
-					exec:runOnce()
-				end, "not yet ported")
-				vars.headless = true
-			end
+			end, "not yet ported")
+			vars.headless = true
 		end)
 	end,
 

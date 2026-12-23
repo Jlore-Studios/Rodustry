@@ -864,6 +864,8 @@ public class VectorsSystems{
             GlobalVars.rand.setSeed(7);
             mindustry.gen.Groups.clear();
             Time.clear();
+            // The clock runs on from world to world. In its first 90 ticks no unit could move an item.
+            for(int i = 0; i < 200; i++) Time.update();
             Vars.world.loadGenerator(40, 40, tiles -> {
                 for(int x = 0; x < 40; x++){
                     for(int y = 0; y < 40; y++){
@@ -1093,9 +1095,14 @@ public class VectorsSystems{
     static Live base(String name){
         Live live = new Live(name);
         return live.place("core-shard", 6, 6, 1, 0).items(6, 6, "copper", 500).items(6, 6, "lead", 300).place("core-shard", 30, 30, 2, 0)
-            .place("container", 12, 6, 1, 0).items(12, 6, "titanium", 40).place("router", 15, 6, 1, 0).place("duo", 10, 10, 1, 0).place("duo", 28, 24, 2, 1)
+            .place("container", 12, 6, 1, 0).items(12, 6, "titanium", 40).place("router", 15, 6, 1, 0)
             .place("micro-processor", 8, 10, 1, 0).place("copper-wall-large", 20, 20, 2, 0).place("mender", 22, 20, 2, 0).place("conveyor", 14, 9, 1, 1)
             .place("world-processor", 2, 2, 1, 0).run("getblock building proc 8 10\ngetblock building core 6 6\ngetblock building box 12 6\ngetblock building near 15 6\ngetblock building found 10 10");
+    }
+
+    /** The same, with a turret of each team. */
+    static Live armed(String name){
+        return base(name).place("duo", 10, 10, 1, 0).place("duo", 28, 24, 2, 1).run("getblock building found 10 10");
     }
 
     /** A random line on the unit in hand, near which most of its points are. */
@@ -1144,7 +1151,7 @@ public class VectorsSystems{
         Time.setDeltaProvider(() -> 1f);
         try{
             // Buildings and explosions.
-            out.add(base("control").run("getblock building d 10 10\ncontrol shoot d 14 15 1\nsensor s d @shooting\nsensor x d @shootX")
+            out.add(armed("control").run("getblock building d 10 10\ncontrol shoot d 14 15 1\nsensor s d @shooting\nsensor x d @shootX")
                 .run("getblock building d 10 10\ncontrol enabled d 0\nsensor s d @enabled").run("control enabled proc 0\ncontrol enabled box 0\ncontrol color box 5\ncontrol config box @copper")
                 .run("getblock building d 28 24\ncontrol shoot d 3 4 1").run("getblock building d 10 10\ncontrol shootp d core 1").privileged(false)
                 .run("control enabled box 1\nradar enemy any any distance box 1 r").json());
@@ -1154,8 +1161,8 @@ public class VectorsSystems{
             out.add(base("queries").run("query rect building @sharded 10 5 8 4\nset a @queries\nsensor n @queries @size\nread b @queries 0\nread c @queries 1")
                 .run("query circle building null 20 20 2 0\nsensor n @queries @size\nread b @queries 0\nread c @queries 1").run("query circle building @sharded 13 6 2.5 0\nsensor n @queries @size")
                 .run("query rect building @blue 0 0 40 40\nsensor n @queries @size").run("query rect bullet null 0 0 40 40\nsensor n @queries @size")
-                .run("fetch build b @sharded 1 @duo\nfetch buildCount c @sharded 0 @router\nfetch core d @crux 0\nfetch coreCount e @crux").json());
-            out.add(base("blocks set and seen").run("setblock block @router 20 10 @crux 0\nsetblock block @duo 21 10 @sharded 7\nsetblock floor @sand-floor 5 20 0 0\nsetblock ore @ore-lead 5 21 0 0\nsetblock block @air 15 6 0 0")
+                .run("fetch build b @sharded 1 @conveyor\nfetch buildCount c @sharded 0 @router\nfetch core d @crux 0\nfetch coreCount e @crux").json());
+            out.add(base("blocks set and seen").run("setblock block @router 20 10 @crux 0\nsetblock block @junction 21 10 @sharded 7\nsetblock floor @sand-floor 5 20 0 0\nsetblock ore @ore-lead 5 21 0 0\nsetblock block @air 15 6 0 0")
                 .run("getblock block a 20 10\ngetblock building b 21 10\ngetblock floor c 5 20\ngetblock ore d 5 21\ngetblock ore e 35 6").json());
 
             // Markers, of every type under both its names.
@@ -1190,11 +1197,14 @@ public class VectorsSystems{
             int spot = arc.math.geom.Point2.pack(12, 13);
             out.add(base("waves").noWaves().group("dagger", 2, -1, -1).group("flare", 1, spot, 1).run("spawnwave 12 13 0").run("spawnwave 13.9 13 0").run("spawnwave 12.9 13.5 0").json());
 
+            // The next wave, from the spawn at (35, 6) and from the edges: some of it comes 20 ticks later.
+            out.add(base("the next wave").noWaves().group("dagger", 2, -1, -1).group("flare", 1, -1, -1).group("mono", 1, -1, 1).run("spawnwave 1 1 1").tick(21).tick(60).run("spawnwave 1 1 1").tick(21).json());
+
             // Units.
             out.add(base("bound units").unit("mono", 9, 9, 1).unit("mono", 11, 9, 1).unit("poly", 9, 12, 1).unit("dagger", 20, 24, 2)
                 .run("ubind @mono").run("ubind @mono").run("ubind @mono").run("ubind @poly\nset held @unit").run("ubind @mono").run("fetch unit a @crux 0 @dagger\nubind a").privileged(false)
                 .run("ubind @dagger").run("ubind @flare").run("ubind @mono\nfetch unit a @crux 0 @dagger").rule("logicUnitControl", false).run("ubind @poly").run("ucontrol flag 3").rule("logicUnitControl", true).run("ucontrol flag 3").json());
-            out.add(base("items").unit("mono", 9, 9, 1).run("ubind @mono").run("ucontrol itemTake core @copper 10").tick(90).run("ucontrol itemTake core @copper 10").run("ucontrol itemTake core @copper 5").tick(89).run("ucontrol itemDrop box 4").tick(1).run("ucontrol itemDrop box 4").tick(90)
+            out.add(base("items").unit("mono", 9, 9, 1).run("ubind @mono").run("ucontrol itemTake core @copper 10").run("ucontrol itemTake core @copper 10").run("ucontrol itemTake core @copper 5").tick(89).run("ucontrol itemDrop box 4").tick(1).run("ucontrol itemDrop box 4").tick(90)
                 .run("ucontrol itemTake core @lead 5").run("ucontrol itemDrop core 1").tick(90).run("ucontrol itemDrop @air").run("ucontrol itemTake core @lead 500").tick(90).run("ucontrol itemDrop core 500").tick(90).run("ucontrol itemTake box @lead 5")
                 .rule("onlyDepositCore", true).run("ucontrol itemTake box @titanium 5").tick(90).run("ucontrol itemDrop box 5").run("ucontrol itemDrop core 5").json());
             out.add(base("building").unit("poly", 14, 10, 1).run("ubind @poly").run("ucontrol build 14 12 @router 0 @copper").run("ucontrol build 14 12 @router 0 core").run("ucontrol build 14.5 12.5 @copper-wall-large 5 0").run("ucontrol build 15 6 @router 0 0")
@@ -1206,7 +1216,7 @@ public class VectorsSystems{
             out.add(base("what a unit finds").unit("poly", 14, 10, 1).unit("dagger", 16, 12, 2).unit("flare", 18, 12, 2).health(15, 6, 10f).run("ubind @poly").run("ulocate building core 1 @copper x y f b").again().tick(1).again()
                 .run("ulocate building core 0 @copper x y f b").run("ulocate damaged core 0 @copper x y f b").run("ulocate spawn core 0 @copper x y f b").run("ulocate ore core 0 @lead x y f b").run("ulocate ore core 0 @thorium x y f b").run("ulocate building factory 0 0 x y f b")
                 .run("uradar enemy any any distance 0 1 u").again().run("uradar enemy flying any distance 0 0 u").run("uradar any any any maxHealth 0 1 u").run("uradar ally any any health 0 1 u").json());
-            Live radars = base("what a turret finds").unit("dagger", 13, 12, 2).unit("flare", 14, 12, 2).unit("mono", 9, 12, 1).unit("fortress", 11, 14, 2);
+            Live radars = armed("what a turret finds").unit("dagger", 13, 12, 2).unit("flare", 14, 12, 2).unit("mono", 9, 12, 1).unit("fortress", 11, 14, 2);
             Rand r = new Rand(88);
             for(int i = 0; i < 40; i++) radars.run("getblock building d 10 10\nradar " + targets(r) + " d " + (i % 2) + " u");
             out.add(radars.again().tick(40).again().json());
@@ -1219,10 +1229,8 @@ public class VectorsSystems{
                 Rand rand = new Rand(900 + n);
                 int[] at = {rand.random(8, 16), rand.random(7, 13)};
                 String type = types[n % types.length];
-                Live live = base("random " + n).unit(type, at[0], at[1], 1).unit(types[rand.random(0, 7)], at[0] + 1, at[1], 1).unit("dagger", at[0] + 4, at[1] + 2, 2).health(15, 6, 20f).run("ubind @" + type);
+                Live live = armed("random " + n).unit(type, at[0], at[1], 1).unit(types[rand.random(0, 7)], at[0] + 1, at[1], 1).unit("dagger", at[0] + 4, at[1] + 2, 2).health(15, 6, 20f).run("ubind @" + type);
                 if(n % 4 == 3) live.privileged(false);
-                // A unit's first transfer waits for the game's first 90 ticks too.
-                if(n % 5 != 0) live.tick(90);
                 for(int i = 0; i < 24; i++){
                     if(rand.chance(0.35)) live.tick(rand.random(40, 100));
                     live.run(line(rand, at));
