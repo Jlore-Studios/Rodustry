@@ -276,7 +276,7 @@
     {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/InverseKinematics.java", "status": "tested", "luau": "src/core/graphics/InverseKinematics.luau", "tests": ["tests/core/graphics/InverseKinematics.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/Layer.java", "status": "tested", "luau": "src/core/graphics/Layer.luau", "tests": ["tests/core/graphics/Layer.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/LightRenderer.java", "status": "tested", "luau": "src/core/graphics/LightRenderer.luau", "tests": ["tests/core/graphics/LightRenderer.spec.luau", "tests/core/graphics/Drawf.spec.luau"]},
-    {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/LoadRenderer.java", "status": "todo"},
+    {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/LoadRenderer.java", "status": "tested", "luau": "src/core/graphics/LoadRenderer.luau", "tests": ["tests/core/graphics/LoadRenderer.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/Lod.java", "status": "tested", "luau": "src/core/graphics/Lod.luau", "tests": ["tests/core/graphics/Lod.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/MenuRenderer.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/MinimapRenderer.java", "status": "todo"},

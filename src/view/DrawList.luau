@@ -37,7 +37,8 @@
 --     "points"       ParticleRenderer's dots, whose header says what is in vertices.
 --     "lightBegin", "lightEnd"  LightRenderer's.
 --     "mesh"         a mesh in 3D space (src/core/arc/graphics/Mesh says what it holds): the planets are drawn with these.
---     "gl"           what OpenGL does for the meshes from here on: depth, blending, a texture (src/core/arc/graphics/Gl).
+--     "gl"           what OpenGL does from here on: a viewport, and for meshes depth, blending and a texture
+--                    (src/core/arc/graphics/Gl).
 --     "bloomBegin", "bloomPause", "bloomEnd"  the scene between them glows (src/core/arc/graphics/g2d/Bloom).
 --
 -- A buffer keeps what is in it from frame to frame, and some are drawn into as a world loads, between two frames. So
