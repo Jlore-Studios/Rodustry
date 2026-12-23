@@ -1148,8 +1148,32 @@ public class VectorsArc{
         return s == null ? null : s.replace(root.getPath(), "$");
     }
 
+    /**
+     * A file whose folder lists its children by name. Java leaves the order to the disk's, and a copy or a move of a folder
+     * that fails partway shows it: in which file its error names, and which copies it leaves. The port's in-memory files list
+     * by name.
+     */
+    static class ByName extends Fi{
+        ByName(File file, arc.Files.FileType type){
+            super(file, type);
+        }
+
+        @Override
+        public Fi child(String name){
+            Fi child = super.child(name);
+            return new ByName(new File(child.path()), child.type());
+        }
+
+        @Override
+        public Fi[] list(){
+            Fi[] list = super.list();
+            Arrays.sort(list, Comparator.comparing(Fi::name));
+            return list;
+        }
+    }
+
     static Fi fi(String type, String path){
-        return new Fi(path.startsWith("$") ? root.getPath() + path.substring(1) : path, arc.Files.FileType.valueOf(type));
+        return new ByName(new File(path.startsWith("$") ? root.getPath() + path.substring(1) : path), arc.Files.FileType.valueOf(type));
     }
 
     static String names(Fi[] list){
