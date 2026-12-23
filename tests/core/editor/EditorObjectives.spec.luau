@@ -49,6 +49,7 @@ local function play(name: string, lists: (number) -> any, typed: { string }, mob
 		(Vars :: any).mobile = mobile == true
 		dialog = MapObjectivesDialog.new()
 	end, {
+		held = function() end,
 		over = function(v)
 			screens.pointer(dialogs.nth(Connector, v), EventType.enter)
 		end,

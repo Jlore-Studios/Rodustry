@@ -14,6 +14,7 @@ import arc.func.*;
 import arc.math.geom.*;
 import arc.struct.*;
 import mindustry.*;
+import mindustry.ai.*;
 import mindustry.content.*;
 import mindustry.core.*;
 import mindustry.core.GameState.*;
@@ -23,6 +24,7 @@ import mindustry.gen.*;
 import mindustry.graphics.*;
 import mindustry.input.*;
 import mindustry.logic.*;
+import mindustry.ui.*;
 import mindustry.ui.fragments.*;
 import mindustry.world.*;
 import mindustry.world.blocks.logic.LogicBlock.*;
@@ -81,6 +83,17 @@ public class VectorsEditorProcessors{
         f.set(on, value);
     }
 
+    /** One of the fonts' maps. */
+    static <T> T of(String map, Class<T> type) throws Exception{
+        Field f = Fonts.class.getDeclaredField(map);
+        f.setAccessible(true);
+        return type.cast(f.get(null));
+    }
+
+    static ObjectMap<?, ?> largeIcons() throws Exception{
+        return of("largeIcons", ObjectMap.class);
+    }
+
     static LogicBuild processor(int x, int y, String tag, char icon){
         Tile tile = Vars.world.tile(x, y);
         tile.setBlock(Blocks.worldProcessor, Team.sharded, 0);
@@ -100,7 +113,7 @@ public class VectorsEditorProcessors{
             processor(1, 2, "Mac", Iconc.blockDuo);
             processor(3, 3, "", (char)0);
             processor(4, 0, "x", (char)0);
-            for(int[] at : new int[][]{{1, 0}, {0, 1}, {4, 1}}) tiles.get(at[0], at[1]).setBlock(Blocks.stoneWall);
+            for(int[] at : new int[][]{{1, 0}, {0, 1}, {4, 1}, {2, 1}}) tiles.get(at[0], at[1]).setBlock(Blocks.stoneWall);
             tiles.get(2, 3).setBlock(Blocks.router, Team.sharded, 0);
         }else if(n == 2){
             for(Tile tile : tiles) tile.setBlock(Blocks.copperWall, Team.sharded, 0);
@@ -157,16 +170,26 @@ public class VectorsEditorProcessors{
         record("editor-processors", new ObjectMap<>(), VectorsEditorProcessors::cases);
     }
 
+    @SuppressWarnings("unchecked")
     static void cases(StringJoiner out) throws Exception{
         World world = Vars.world;
         Control control = Vars.control;
         Renderer renderer = Vars.renderer;
+        Block[] walls = {Blocks.darksand.asFloor().wall, Blocks.deepwater.asFloor().wall};
+        Blocks.darksand.asFloor().wall = Blocks.duneWall;
+        Blocks.deepwater.asFloor().wall = Blocks.air;
         acting(() -> {
             SomeProcessorsUI ui = unmade(SomeProcessorsUI.class);
             ui.logic = unmade(SomeCodeDialog.class);
             ui.editor = unmade(SomeEditorDialog.class);
             Vars.ui = ui;
+            // as the game has it once its fonts know the content's icons
+            largeIcons().clear();
+            Fonts.registerIcon("duo", "block-duo", Iconc.blockDuo, Core.atlas.find("block-duo"));
             Vars.world = new World();
+            // as it is once a world has loaded, one of this size
+            for(String ores : new String[]{"ores", "wallOres"}) set(BlockIndexer.class, Vars.indexer, ores, new IntSeq[Vars.content.items().size][][]);
+            for(String size : new String[]{"quadWidth", "quadHeight"}) set(BlockIndexer.class, Vars.indexer, size, 1);
             Vars.renderer = unmade(Renderer.class);
             BlockRenderer blocks = unmade(BlockRenderer.class);
             set(BlockRenderer.class, blocks, "floor", unmade(SomeFloor.class));
@@ -180,5 +203,12 @@ public class VectorsEditorProcessors{
         Vars.world = world;
         Vars.control = control;
         Vars.renderer = renderer;
+        Blocks.darksand.asFloor().wall = walls[0];
+        Blocks.deepwater.asFloor().wall = walls[1];
+        // the next recorder's fonts are others
+        largeIcons().clear();
+        of("unicodeIcons", ObjectIntMap.class).remove("duo");
+        of("stringIcons", ObjectMap.class).remove("duo");
+        of("unicodeToName", IntMap.class).remove(Iconc.blockDuo);
     }
 }

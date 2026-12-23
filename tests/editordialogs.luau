@@ -340,12 +340,14 @@ function dialogs.acting(
 		for step, act in own do
 			ops[step] = act
 		end
-		local millis = Time.millis()
+		local millis, duration = Time.millis(), ClickListener.visualPressedDuration
+		ClickListener.visualPressedDuration = 0
 		local ok, e = pcall(dialogs.play, vectors.cases[name], typed, build, ops)
 		for u, was in had do
 			u.uiIcon, u.localizedName = was[1], was[2]
 		end
 		Time.setMillis(millis)
+		ClickListener.visualPressedDuration = duration
 		Time.time, vars.mobile, vars.indexer = time, mobile, indexer
 		if not ok then
 			error(e, 0)

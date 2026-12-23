@@ -4,10 +4,14 @@
 -- (tools/extract/VectorsEditorProcessors.java): the scene's whole tree and drawing after every step, and the world's blocks.
 local fs = require("@lune/fs")
 local dialogs = require("../../editordialogs")
+local entities = require("../../entities")
 local json = require("../../../tools/json")
 local Blocks = require("../../../src/core/content/Blocks") :: any
+local Core = require("../../../src/core/arc/Core")
 local EditorRenderer = require("../../../src/core/editor/EditorRenderer") :: any
+local Fonts = require("../../../src/core/ui/Fonts") :: any
 local GameState = require("../../../src/core/core/GameState") :: any
+local Groups = require("../../../src/core/gen/Groups") :: any
 local Iconc = require("../../../src/core/gen/Iconc") :: any
 local LogicBlock = require("../../../src/core/world/blocks/logic/LogicBlock") :: any
 local MapProcessorsDialog = require("../../../src/core/editor/MapProcessorsDialog")
@@ -45,7 +49,7 @@ local function world(n: number)
 		processor(1, 2, "Mac", Iconc.blockDuo)
 		processor(3, 3, "", 0)
 		processor(4, 0, "x", 0)
-		for _, at in { { 1, 0 }, { 0, 1 }, { 4, 1 } } do
+		for _, at in { { 1, 0 }, { 0, 1 }, { 4, 1 }, { 2, 1 } } do
 			tiles:get(at[1], at[2]):setBlock(Blocks.stoneWall)
 		end
 		tiles:get(2, 3):setBlock(Blocks.router, Team.sharded, 0)
@@ -71,7 +75,9 @@ end
 
 return {
 	["world processors are found, added, named, given icons and deleted as in Java"] = function()
-		local control, renderer = Vars.control, Vars.renderer
+		entities.content()
+		local control, renderer, headless = Vars.control, Vars.renderer, Vars.headless
+		local walls = { Blocks.darksand.wall, Blocks.deepwater.wall }
 		local shown = false
 		local dialog: any
 		local ok, e = pcall(dialogs.acting, vectors, "processors", { "", "ab", "MAC", "x" }, function()
@@ -102,6 +108,8 @@ return {
 					return shown
 				end,
 			}
+			-- as Java's run is
+			Vars.headless = true
 			Vars.editor = { renderer = EditorRenderer.new() }
 			Vars.renderer = {
 				blocks = {
@@ -124,6 +132,8 @@ return {
 					end,
 				},
 			}
+			Fonts.registerIcon("duo", "block-duo", Iconc.blockDuo, (Core.atlas :: any):find("block-duo"))
+			Blocks.darksand.wall, Blocks.deepwater.wall = Blocks.duneWall, Blocks.air
 			Vars.world = World.new()
 			world(0)
 			dialog = MapProcessorsDialog.new()
@@ -141,7 +151,9 @@ return {
 			end,
 			tell = blocks,
 		})
-		Vars.control, Vars.renderer = control, renderer
+		Groups.clear()
+		Vars.control, Vars.renderer, Vars.headless = control, renderer, headless
+		Blocks.darksand.wall, Blocks.deepwater.wall = walls[1], walls[2]
 		if not ok then
 			error(e, 0)
 		end
