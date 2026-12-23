@@ -8,6 +8,7 @@
 -- that a player can take it over.
 
 local assert = require("../../../../../assert")
+local keep = require("../../../../../keep")
 local replay: any = require("../../../../../defensereplay")
 local Blocks: any = require("../../../../../../src/core/content/Blocks")
 local ByteArrayInputStream = require("../../../../../../src/core/java/ByteArrayInputStream")
@@ -621,4 +622,4 @@ tests["LiquidTurret spends its liquid, and puts out the nearest fire first"] = f
 	end)
 end
 
-return tests
+return keep({}, tests)

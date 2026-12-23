@@ -7,6 +7,7 @@
 local assert = require("../../assert")
 local Angles = require("../../../src/core/arc/math/Angles")
 local Attribute = require("../../../src/core/world/meta/Attribute")
+local keep = require("../../keep")
 local bullets = require("../../bullets")
 local Bullet: any = require("../../../src/core/entities/Bullet")
 local BulletType = require("../../../src/core/entities/bullet/BulletType")
@@ -372,7 +373,7 @@ local function carried(b: any, row: any): any
 	return data
 end
 
-return {
+return keep({}, {
 	["bullets fly, hit and burst as Java's do, step by step"] = bullets.headless(function()
 		listen()
 		bulletsShown = 6
@@ -1362,4 +1363,4 @@ return {
 		assert.equal({ first.frags, first.justSpawned }, { 0, true } :: { any })
 		assert.equal(first.hit, false)
 	end),
-}
+})

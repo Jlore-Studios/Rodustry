@@ -1,6 +1,7 @@
 # Lane: arc
 
-See [LANES.md](../LANES.md). The vectors' Java is `VectorsArc.java`, and `VectorsArcScene.java` for `scene`.
+See [LANES.md](../LANES.md). The vectors' Java is `VectorsArc.java`, and `VectorsArcScene.java` for `scene` and
+`VectorsArcLayout.java` for its tables.
 
 ## Done
 
@@ -16,7 +17,10 @@ See [LANES.md](../LANES.md). The vectors' Java is `VectorsArc.java`, and `Vector
   `Graphics` but for the cursors made from a `Pixmap`.
 - **arc-04, audio and assets.** All of `arc/audio`, `MockAudio`; `assets`, with the loaders of sounds, music and bundles.
 - **arc-06, the scene graph's core.** `util/viewport`; `scene`: `Scene`, `Group`, `Element`, `Action`, the events and
-  listeners, `Style`, `Drawable`, `Scl`, `Cullable`, `Disableable`. Without widgets, tables or actions yet.
+  listeners, `Style`, `Drawable`, `Scl`, `Cullable`, `Disableable`.
+- **arc-07, actions and drawables.** All of `scene/actions`, and `scene/style`.
+- **arc-08, layout.** All of `scene/ui/layout`, `Group.fill` and `Scene.table`. `Table`'s methods that make a widget
+  (`label`, `button`, `image`, `pane`, `field`), and `Cell`'s for one, error until it's ported.
 
 Decisions other lanes meet:
 
@@ -60,6 +64,14 @@ Decisions other lanes meet:
   - A field with a method's name has the suffix `Field`: `visibleField`, `touchableField`, `updateField`. Writing
     `element.visible = false` is an error that says so.
   - A class that extends `Element` has it as its metatable, copies its `__newindex`, and calls `construct(self)`.
+  - Actions: `Actions.sequence(...)` and `parallel(...)` take any number, `repeat` is `repeatInt`, and a
+    `TemporalAction`'s `end()` is `end_`. An action or drawable a lane adds calls `Class.define`, if its `toString` matters.
+  - `Table`: `table(cons)` is `tableCons(cons)`, `add(Element...)` is `addElements({...})`, `stack({...})`, and
+    `labelWrap(String)` is `labelWrapString`. `fill`, `table(background, cons)` and `margin` keep their names. A `Cell`'s
+    `visible(Boolp)` is `visibleBoolp`, `disabled(Boolf)` is `disabledBoolf`, `fill(boolean)` is `fillBool`. Each module's
+    header lists its own.
+  - Widgets: the module's `construct` calls its parent's, and `Table` is required by `require("./layout/Table")`. `Table`
+    must require a widget inside the method that makes it, since the widget extends `Table`.
   - A style is kept by its class table: `Core.scene:getStyle(Label.LabelStyle)`.
   - A touch's y goes up from the bottom of the screen, as everywhere in Arc.
 - **HashMap** is for the few of upstream's whose order shows. Everything else keeps a table or an `ObjectMap`.
@@ -67,12 +79,11 @@ Decisions other lanes meet:
 
 ## Next
 
-1. arc-07, `scene/actions`, then `Element.actions`; and `scene/style`'s drawables.
-2. arc-08, `scene/ui/layout`: `Cell`, `Table`, `Stack`, `WidgetGroup` and the rest, then `Group.fill` and `Scene.table`.
-   From here the other lanes can port what builds a table.
-3. arc-09 on, `scene/ui`: `Image`, `Button` and the others without text first. `Label`, `TextField` and what holds them
-   need view's `Font` and `GlyphLayout`. Then `utils/Elem` and `Selection`.
-4. Leftovers: `Strings`' capital sigma, an exact `parseFloat` for
+1. `arc/graphics`' `Pixmap`, `PixmapIO`, `PixmapPacker`, `Font`, `FontCache` and `GlyphLayout`, which view left to this
+   lane (nobody had started them). Then the loaders that wait for them, and `PixmapTest`.
+2. The ui lane has `scene/ui`'s widgets, `utils/Elem` and `Selection`. As each lands, it fills in what `Table` and `Cell`
+   call not yet ported.
+3. Leftovers: `Strings`' capital sigma, an exact `parseFloat` for
    `Jval`, a `Reader` or a `Fi` as `Json`'s and `Jval`'s input.
 
 ## Needs
@@ -82,6 +93,8 @@ Decisions other lanes meet:
 
 ## Open problems
 
+- git ignores what `.git/info/exclude` lists: a line `upstream` there hides `data/upstream/` too, and new vectors stay
+  uncommitted. Check `git ls-files data/upstream/vectors` for them before a push.
 - `ConstructBlock` (blocks) still errors on `Time.millis`, which there now is. `Host.frame` (api) can run
   `Core.app`'s posted tasks, which it calls not yet ported.
 - These can now use `Core.graphics`, which they call not yet ported: `EntityGroup.fixedUpdate` and `Logic`'s `state.tick`.

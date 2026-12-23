@@ -5,6 +5,7 @@
 -- readBase is the content filter saves use: a saved team id resolves through the ported Team.
 
 local assert = require("../../assert")
+local keep = require("../../keep")
 local ByteArrayInputStream = require("../../../src/core/java/ByteArrayInputStream")
 local ByteArrayOutputStream = require("../../../src/core/java/ByteArrayOutputStream")
 local DataInputStream = require("../../../src/core/java/DataInputStream")
@@ -95,7 +96,7 @@ local function byteBuffer(...: number): buffer
 	return buf
 end
 
-return {
+return keep({}, {
 	["new holds every mixin's defaults"] = function()
 		local entity = Building.new()
 		assert.truthy(not entity.added)
@@ -520,4 +521,4 @@ return {
 			error(err, 0)
 		end
 	end,
-}
+})
