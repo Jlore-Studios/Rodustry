@@ -351,6 +351,32 @@ local GRAPH_NUMBERS = {
 	"getTotalBatteryCapacity",
 }
 
+-- The bullets there are, if Java had any: fireballs, and the lightning of a battery that dies charged.
+local function checkBullets(want: { { any } }?, where: string)
+	local wanted = want or {}
+	check(Groups.bullet:size(), #wanted, `{where}, bullets`)
+	for i, one in wanted do
+		local bullet = Groups.bullet:index(i - 1)
+		local label = `{where}, bullet {i}`
+		check(bullet.type.id, one[1], `{label}, type`)
+		check(bullet.team.id, one[2], `{label}, team`)
+		for k, value in
+			{
+				bullet.x,
+				bullet.y,
+				bullet.vel.x,
+				bullet.vel.y,
+				bullet:rotation(),
+				bullet.damage,
+				bullet.time,
+				bullet.lifetime,
+			}
+		do
+			checkFloat(value, one[k + 2], `{label}, {k}`)
+		end
+	end
+end
+
 local function checkSample(sample: any, balance: boolean, where: string)
 	sortAll()
 	local at = `{where}, tick {sample.tick}`
@@ -393,6 +419,7 @@ local function checkSample(sample: any, balance: boolean, where: string)
 	end
 	check(Groups.powerGraph:size(), sample.updaters, `{at}, graph updaters`)
 	checkRand(sample.rand, at)
+	checkBullets(sample.bullets, at)
 end
 
 local SENSES = {
@@ -593,6 +620,7 @@ function ops.left(o, _, where)
 		end
 	end
 	checkRand(o.rand, where)
+	checkBullets(o.bullets, where)
 end
 
 function ops.items(o)
@@ -691,6 +719,7 @@ function ops.step(o, scenario, where)
 		Time.update()
 		Groups.powerGraph:update()
 		Groups.build:update()
+		Groups.bullet:update()
 		if i % o.every == 0 or i == o.n then
 			sampled += 1
 			check(scenario.tick, o.samples[sampled].tick, `{where}, tick`)

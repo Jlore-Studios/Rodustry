@@ -743,7 +743,7 @@ public class VectorsPower{
                 if(puddle != null) puddles.add("[" + tile.pos() + ", " + quote(puddle.liquid.name) + ", " + bits(puddle.amount) + ", " + bits(puddle.accepting) + "]");
                 if(tile.build == null && tile.block() != Blocks.air) props.add("[" + tile.pos() + ", " + quote(tile.block().name) + "]");
             }
-            op("left", "\"fires\": " + fires + ", \"puddles\": " + puddles + ", \"props\": " + props + ", \"rand\": " + rand());
+            op("left", "\"fires\": " + fires + ", \"puddles\": " + puddles + ", \"props\": " + props + ", \"rand\": " + rand() + bullets());
         }
 
         /** Whether one node could link to a building. */
@@ -821,9 +821,22 @@ public class VectorsPower{
                 Time.update();
                 Groups.powerGraph.update();
                 Groups.build.update();
+                Groups.bullet.update();
                 if(i % every == 0 || i == n) samples.add(sample());
             }
             op("step", "\"n\": " + n + ", \"every\": " + every + ", \"delta\": " + bits(delta) + ", \"samples\": " + samples);
+        }
+
+        /** The bullets there are, if any: fireballs, and the lightning of a battery that dies charged. */
+        String bullets(){
+            if(Groups.bullet.isEmpty()) return "";
+            StringJoiner out = new StringJoiner(", ", ", \"bullets\": [", "]");
+            for(Bullet b : Groups.bullet){
+                StringJoiner one = new StringJoiner(", ", "[", "]").add(b.type.id + "").add(b.team.id + "");
+                for(float f : new float[]{b.x, b.y, b.vel.x, b.vel.y, b.rotation(), b.damage, b.time, b.lifetime}) one.add(bits(f));
+                out.add(one.toString());
+            }
+            return out.toString();
         }
 
         String sample() throws Exception{
@@ -854,7 +867,7 @@ public class VectorsPower{
                 listed += g.all.size;
             }
             return "{\"tick\": " + tick + ", \"builds\": " + builds + ", \"graphs\": " + graphs + ", \"updaters\": " + Groups.powerGraph.size()
-                + ", \"rand\": " + rand() + "}";
+                + ", \"rand\": " + rand() + bullets() + "}";
         }
 
         static String rand(){
@@ -1644,7 +1657,6 @@ public class VectorsPower{
         // fires as they spread, puddles and broken boulders.
         for(String name : new String[]{"thorium-reactor", "flux-reactor", "neoplasia-reactor", "impact-reactor"}){
             s = new Scenario("explosion, " + name, 60, 60);
-            s.blockField(name, "explosionFireballs", 0);
             s.blockField(name, "explosionDamage", 41);
             s.floor("deep-water", 0, 0, 59, 22);
             s.floor("sand-floor", 0, 40, 59, 59);
@@ -1709,11 +1721,8 @@ public class VectorsPower{
         s.left();
         out.add(s.end());
 
-        // A thorium reactor with no coolant melts down, between walls of batteries, boulders and another reactor. Its
-        // fireballs are left out: they are bullets.
+        // A thorium reactor with no coolant melts down, between walls of batteries, boulders and another reactor.
         s = new Scenario("meltdown", 70, 60);
-        s.blockField("thorium-reactor", "explosionFireballs", 0);
-        s.blockField("combustion-generator", "explosionFireballs", 0);
         s.floor("sand-floor", 0, 0, 69, 20);
         s.props("boulder", 2, 2, 66, 56, 3);
         s.put("thorium-reactor", 30, 30);
@@ -1735,7 +1744,6 @@ public class VectorsPower{
         // The rules an explosion reads: no reactor explosions, no fire, no damage from explosions.
         for(int i = 0; i < 3; i++){
             s = new Scenario("meltdown, rule " + i, 50, 50);
-            s.blockField("thorium-reactor", "explosionFireballs", 0);
             s.rule(new String[]{"reactorExplosions", "fire", "damageExplosions"}[i], false);
             s.props("boulder", 5, 5, 45, 45, 4);
             s.put("thorium-reactor", 25, 25);
@@ -1751,7 +1759,6 @@ public class VectorsPower{
 
         // The fields only a mod's generator sets together: an even chance of fire, no broken boulders, puddles of oil.
         s = new Scenario("odd explosion", 50, 50);
-        s.blockField("thorium-reactor", "explosionFireballs", 0);
         s.blockField("thorium-reactor", "explosionIgnitionChance", 0.3f);
         s.blockField("thorium-reactor", "explosionDamage", 0f);
         s.blockField("thorium-reactor", "explosionSpeed", 0.07f);
