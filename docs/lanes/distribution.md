@@ -88,11 +88,12 @@ See [LANES.md](../LANES.md). It owns `world/blocks/distribution`, `world/blocks/
 
 None.
 
-**Mutation check:** random samples: 373 of the 1,494 one-token mutants of slice 3, and 130 of the drawing's 772 for slice
-4 (two earlier runs were stopped part way). What they found missing has a world now. By reading them, the survivors that are left change nothing a server or
-the draw list shows (equal angles, factors of 1, alphas over 1, sentinels, effects), or wait for units or bullets. The
-other mutants weren't run. Slice 5's 160 in CoreBlock all were: what survived is a threshold met exactly, a color set
-again before it is used, and an alpha over 1.
+**Mutation check:** the samples were random: 373 of the 1,494 one-token mutants of slice 3, 130 of the drawing's 772 for
+slice 4, and all 160 of slice 5's in CoreBlock. For slice 6 the 271 that had survived a wider run of the three folders ran
+again, and what still survived was read one by one. Each real gap has a world now. The rest change nothing a server or the
+draw list shows (angles a whole turn apart, factors of 1, alphas over 1, thresholds met exactly, guards against repeated
+work), or are in what a player does to a router or a core, which waits for `Player`. 533 of that run's mutants haven't
+been tried.
 
 **Memory:** the suite needs about 4 GB for each of `--jobs 4`'s parts, so a 16 GB machine can kill one. `--part k/12`,
 three at a time, stays under 7 GB.

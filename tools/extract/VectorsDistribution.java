@@ -1052,6 +1052,15 @@ public class VectorsDistribution{
             op("sense", at(x, y) + ", \"sensors\": " + names + ", \"out\": " + values);
         }
 
+        /** The bolts in flight. */
+        void bolts(){
+            StringJoiner out = new StringJoiner(", ", "[", "]");
+            for(Bullet b : Groups.bullet){
+                out.add("[" + bits(b.x) + ", " + bits(b.y) + ", " + bits(b.vel.x) + ", " + bits(b.vel.y) + ", " + bits(b.rotation()) + ", " + bits(b.lifetime) + ", " + bits(b.time) + ", " + bits(b.damage) + ", " + b.team.id + "]");
+            }
+            op("bolts", "\"out\": " + out);
+        }
+
         /** What logic reads of a building that isn't a number: content, or nothing. */
         void senseObject(int x, int y, LAccess... sensors){
             StringJoiner names = new StringJoiner(", ", "[", "]"), values = new StringJoiner(", ", "[", "]");
@@ -2192,10 +2201,61 @@ public class VectorsDistribution{
             s.sense(5 + i * 3, 28, LAccess.progress, LAccess.totalItems, LAccess.itemCapacity);
             s.senseObject(5 + i * 3, 28, LAccess.firstItem, LAccess.config, LAccess.type);
         }
+        // A bolt's start, which isn't in line with either axis, from a driver that is sped up.
+        s.place("mass-driver", 5, 36, 0);
+        s.place("mass-driver", 20, 46, 0);
+        s.items(5, 36, "sand", 60);
+        s.boost(5, 36, 2f, 400f);
+        s.config(5, 36, Point2.pack(20, 46));
+        s.step(20, 20, 1f);
+        for(int i = 0; i < 12; i++){
+            s.step(5, 5, 1f);
+            s.bolts();
+        }
+        // Junctions that are sped up, sorters in a row, and a store that is a core's.
+        for(int i = 0; i < 3; i++){
+            s.place("conveyor", 50, 40 + i * 2, 0);
+            s.place("junction", 51, 40 + i * 2, 0);
+            s.place("item-void", 52, 40 + i * 2, 0);
+            if(i > 0) s.boost(51, 40 + i * 2, 1f + i, 300f);
+            s.offer(50, 40 + i * 2, 51, 40 + i * 2, "copper", 3);
+        }
+        for(int i = 0; i < 12; i++) s.step(2, 2, 1f);
+        String[] row = {"conveyor", "sorter", "inverted-sorter", "sorter", "overflow-gate", "sorter", "container"};
+        for(int i = 0; i < row.length; i++) s.place(row[i], 60 + i, 40, 0);
+        for(int i = 0; i < row.length - 1; i++) for(String item : new String[]{"copper", "lead"}) s.offer(60 + i, 40, 61 + i, 40, item, 1);
+        for(int i = 1; i < 4; i++) s.config(60 + i, 40, content.item("lead"));
+        for(int i = 0; i < row.length - 1; i++) for(String item : new String[]{"copper", "lead"}) s.offer(60 + i, 40, 61 + i, 40, item, 1);
+        String[] two = {"conveyor", "sorter", "sorter", "container"};
+        for(int i = 0; i < two.length; i++) s.place(two[i], 60 + i, 44, 0);
+        for(int i = 0; i < 4; i++){
+            if(i > 0) s.config(60 + (i + 1) / 2, 44, i == 2 ? null : content.item("lead"));
+            for(int j = 0; j < 3; j++) for(String item : new String[]{"copper", "lead"}) s.offer(60 + j, 44, 61 + j, 44, item, 1);
+        }
+        // Three sorters in a row that would all let it straight on, which no item may do, and two, which it may.
+        for(int n = 2; n < 4; n++){
+            s.place("conveyor", 70, 40 + n * 2, 0);
+            for(int i = 0; i < n; i++){
+                s.place("sorter", 71 + i, 40 + n * 2, 0);
+                s.config(71 + i, 40 + n * 2, content.item("lead"));
+            }
+            s.place("container", 71 + n, 40 + n * 2, 0);
+            for(int i = 0; i <= n; i++) s.offer(70 + i, 40 + n * 2, 71 + i, 40 + n * 2, "lead", 1);
+        }
+        s.place("core-shard", 60, 50, 0);
+        s.place("container", 62, 50, 0);
+        s.items(60, 50, "copper", 500);
+        s.unstack(62, 50, "copper", 40);
+        s.stack(62, 50, "lead", 70);
         // Units on belts that are clogged, moving, empty and off.
         String[] belts = {"conveyor", "titanium-conveyor", "armored-conveyor"};
         for(int i = 0; i < 3; i++) for(int j = 0; j < 4; j++) s.place(belts[i], 50 + j * 3, 5 + i * 3, j);
         for(int i = 0; i < 3; i++) for(int j = 0; j < 3; j++) s.stack(50 + j * 3, 5 + i * 3, "copper", 4 - j);
+        for(int i = 0; i < 3; i++) s.set(56, 5 + i * 3, "copper", 3 - i);
+        for(int i = 0; i < 3; i++){
+            s.stack(59, 5 + i * 3, "lead", 1);
+            s.set(59, 5 + i * 3, "lead", 2);
+        }
         for(int round = 0; round < 4; round++){
             for(int i = 0; i < 3; i++) for(int j = 0; j < 4; j++){
                 s.ride(50 + j * 3, 5 + i * 3, "dagger", 0f, 0f, 1f, 2f, -2f, -1f);

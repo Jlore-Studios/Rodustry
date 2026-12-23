@@ -769,17 +769,33 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 			table.insert(out, string.format("%08x%08x", buffer.readu32(bits, 4), buffer.readu32(bits, 0)))
 		end
 		same(`senses {table.concat(op.sensors, ", ")}`, out, op.out)
+	elseif kind == "bolts" then
+		local out = {}
+		for _, b: any in Groups.bullet :: any do
+			table.insert(out, {
+				toBits(b.x),
+				toBits(b.y),
+				toBits(b.vel.x),
+				toBits(b.vel.y),
+				toBits(b:rotation()),
+				toBits(b.lifetime),
+				toBits(b.time),
+				toBits(b.damage),
+				b.team.id,
+			})
+		end
+		same("bolts", out, op.out)
 	elseif kind == "senseObject" then
 		local out = {}
 		for _, sensor in op.sensors do
 			local read: any = buildAt(op.x, op.y):senseObject((LAccess :: any)[sensor])
-			local named = type(read) == "table" and type(read.name) == "string"
+			local isNamed = type(read) == "table" and type(read.name) == "string"
 			table.insert(
 				out,
 				if read == Senseable.noSensed
 					then "none"
 					elseif read == nil then "null"
-					elseif named then read.name
+					elseif isNamed then read.name
 					else tostring(read)
 			)
 		end
