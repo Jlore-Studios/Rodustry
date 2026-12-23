@@ -218,7 +218,7 @@ return pathworlds.tests({
 		function builds.size(_self: any): number
 			return size
 		end
-		function builds.index(self: any, i: number): any
+		function builds.index(_self: any, i: number): any
 			return {
 				updateFogVisibility = function()
 					table.insert(looked, i)

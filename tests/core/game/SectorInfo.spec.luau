@@ -6,11 +6,14 @@
 
 local assert = require("../../assert")
 local keep = require("../../keep")
+local BlockFlag = require("../../../src/core/world/meta/BlockFlag")
 local Blocks = require("../../../src/core/content/Blocks")
 local Item = require("../../../src/core/type/Item")
 local ItemStack = require("../../../src/core/type/ItemStack")
+local ItemModule = require("../../../src/core/world/modules/ItemModule")
 local Planet = require("../../../src/core/type/Planet")
 local SectorInfo = require("../../../src/core/game/SectorInfo")
+local Seq = require("../../../src/core/arc/struct/Seq")
 local Time = require("../../../src/core/arc/util/Time") :: any
 local Vars = require("../../../src/core/Vars") :: any
 
@@ -94,6 +97,8 @@ return keep({ Vars, Time }, {
 		assert.equal(rates:get(copper, 0), 2)
 		assert.equal(info:anyExports(), true)
 		assert.equal(SectorInfo.new():anyExports(), false)
+		info.export:get(copper).mean = 0
+		assert.equal(info:anyExports(), false)
 	end,
 
 	["eachImport walks a planet's exporters into this sector"] = function()
@@ -152,10 +157,71 @@ return keep({ Vars, Time }, {
 		sector.preset = { captureWave = 12 }
 		info:write()
 		assert.equal({ info.winWave, Vars.state.rules.winWave }, { 12, 12 })
+		sector.preset.captureWave = 1
+		info:write()
+		assert.equal(info.winWave, 1)
+		sector.preset.captureWave = 0
+		info.winWave = 5
+		info:write()
+		assert.equal(info.winWave, 5)
 		planet.allowWaves = true
+		info.winWave = 1
+		info:write()
+		assert.equal(info.winWave, 1)
 		info.winWave = 7
 		info:write()
 		assert.equal(info.winWave, 7)
+	end,
+
+	["prepare reads every item, a single spawn and a single launch pad"] = function()
+		local _, lead = items()
+		local rules = Vars.state.rules
+		local spawns = 1
+		local pad = { efficiency = 1 }
+		local pads = Seq.with(pad)
+		Vars.spawner = {
+			countSpawns = function(): number
+				return spawns
+			end,
+		}
+		Vars.world = {
+			width = function(): number
+				return 3
+			end,
+			height = function(): number
+				return 4
+			end,
+		}
+		Vars.indexer = {
+			getFlagged = function(_self: any, team: any, flag: any): any
+				assert.truthy(team == rules.defaultTeam and flag == BlockFlag.launchPad)
+				return pads
+			end,
+		}
+		local held = ItemModule.new()
+		held:set(lead, 9)
+		rules.defaultTeam:data().cores:add({
+			items = held,
+			storageCapacity = 50,
+			block = { size = 3 },
+			pos = function(): number
+				return 12
+			end,
+		})
+		local sector: any = { planet = {}, saveInfo = function() end }
+		local info = SectorInfo.new()
+		info.export:getProv(lead, SectorInfo.ExportStat.new).mean = 2
+		info:prepare(sector)
+		assert.equal({ info.items:get(lead), info.hasSpawns, info.export.size }, { 9, true, 1 })
+		assert.equal({ info.spawnPosition, info.lastWidth, info.lastHeight }, { 12, 3, 4 })
+		spawns = 0
+		pad.efficiency = 0
+		info:prepare(sector)
+		assert.equal({ info.hasSpawns, info.export.size }, { false, 0 })
+		info.export:getProv(lead, SectorInfo.ExportStat.new).mean = 2
+		pads = Seq.new()
+		info:prepare(sector)
+		assert.equal(info.export.size, 0)
 	end,
 
 	["update does nothing for a client, and waits a second between refreshes"] = function()

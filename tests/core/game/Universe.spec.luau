@@ -259,7 +259,7 @@ return pathworlds.tests({
 						end
 					end
 					universe:runTurn()
-					for i, want in turn.after do
+					for _, want in turn.after do
 						check(planet.sectors:get(want.id), want, `{where}, sector {want.id}`)
 					end
 					assert.equal(invaded, turn.invaded, `{where}: invaded`)
