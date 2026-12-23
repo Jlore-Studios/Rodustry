@@ -111,7 +111,10 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
 ## Next
 
 No file of the lane is `partial` or `todo`. The lane's functions are no longer among the ones that take most of a tick, but
-for `TurretBuild.updateTile`, most of whose time is in what it calls.
+for `TurretBuild.updateTile`, most of whose time is in what it calls. Among the 50 hottest functions of each world on
+`train/1223-1900`, by their own time under the profiler, the lane's take 4.2 of 35.2 ms in serpulo, 2.3 of 26.9 in hex and
+1.0 of 4.4 in tower. It is spread over many small calls, so trimming more would gain less than `bench compare` can tell
+from noise, and would move the turrets away from upstream's code.
 
 ## Needs
 
