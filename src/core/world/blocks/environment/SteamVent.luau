@@ -5,8 +5,7 @@
 -- A vent: a 3x3 patch of floor that steams from its centre, which units and vent condensers use.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawMain and
--- renderUpdate (rendering). isCenterVent and shouldIndex read Tile.nearby, which is the world lane's and errors until
--- it lands.
+-- renderUpdate (rendering).
 local BlockFlag = require("../../meta/BlockFlag")
 local Blocks = require("../../../content/Blocks")
 local EnumSet = require("../../../arc/struct/EnumSet")

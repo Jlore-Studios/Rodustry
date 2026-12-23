@@ -1,10 +1,8 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/Team.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but localized(); Mathf.rand is restored.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: Mathf.rand is restored.
 
 -- One of the 256 teams.
---
--- Partial (port/status.json). localized() needs Core.bundle and errors "not yet ported".
 --
 -- Where the port differs from Java:
 -- - Team(id, name, color) and Team(id, name, color, pal1, pal2, pal3) are new(id, name, color, pal1?, pal2?, pal3?),
@@ -15,6 +13,7 @@
 --   leaves the shared generator where it found it.
 -- - sense(Content) is Senseable's senseContent.
 local Color = require("../arc/graphics/Color")
+local Core = require("../arc/Core")
 local LAccess = require("../logic/LAccess")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
@@ -38,10 +37,6 @@ type Fields = {
 }
 export type Team = typeof(setmetatable({} :: Fields, Team))
 
-local function notPorted(what: string): never
-	error(`Team: not yet ported ({what})`, 3)
-end
-
 -- Vars, on first use: Vars requires Rules, which requires this module.
 local varsModule: any = nil
 local function state(): any
@@ -51,13 +46,8 @@ local function state(): any
 	return varsModule.state
 end
 
--- state.teams, which GameState doesn't have until Teams is ported.
 local function teams(): any
-	local found = state().teams
-	if found == nil then
-		return notPorted("Teams")
-	end
-	return found
+	return state().teams
 end
 
 -- All 256 registered teams, by id + 1.
@@ -166,8 +156,8 @@ function Team.cores(self: Team): any
 	return teams():cores(self)
 end
 
-function Team.localized(_self: Team): string
-	return notPorted("Core.bundle")
+function Team.localized(self: Team): string
+	return Core.bundle:get("team." .. self.name .. ".name", self.name)
 end
 
 function Team.coloredName(self: Team): string

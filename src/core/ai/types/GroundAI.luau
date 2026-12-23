@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/types/GroundAI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: whole, but for calls to Units, not yet ported.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: translated to Luau.
 
 -- A ground unit: it follows the flow field to the enemy core, shoots what it meets, and asks for a way around when
 -- others keep it from moving.
@@ -8,11 +8,10 @@ local AIController = require("../../entities/units/AIController")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Pathfinder = require("../Pathfinder")
-local Pending = require("../Pending")
 local Time = require("../../arc/util/Time")
 local Vars = require("../../Vars")
 
-local Units = Pending.module("Units")
+local Units = require("../../entities/Units")
 
 local f32 = Num.f32
 

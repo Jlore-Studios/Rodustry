@@ -1810,13 +1810,6 @@ function BuildingComp.updateProximity(entity: any)
 	end
 end
 
--- Upstream's checks headless itself, since blocks call it from onProximityUpdate on a server too.
-function BuildingComp.recache(_entity: any)
-	if not vars().headless then
-		notPorted("renderer")
-	end
-end
-
 function BuildingComp.onNearbyBuildAdded(_entity: any, _other: any) end
 
 function BuildingComp.consume(entity: any)
@@ -2290,6 +2283,17 @@ end
 function BuildingComp.hitbox(entity: any, out: any)
 	local size = entity.block.size * vars().tilesize
 	out:setCentered(entity.x, entity.y, size, size)
+end
+
+-- Tells the renderer to draw this building anew. Without a Vars.renderer it errors, unless the game is headless.
+function BuildingComp.recache(entity: any)
+	if not vars().headless then
+		local renderer = vars().renderer
+		if renderer == nil then
+			notPorted("recache, a client's")
+		end
+		renderer.blocks:recacheBuilding(entity.block.buildingCacheLayer, entity.tile)
+	end
 end
 
 function BuildingComp.toString(entity: any): string

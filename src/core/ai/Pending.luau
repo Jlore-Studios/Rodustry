@@ -6,9 +6,6 @@
 local Pending = {}
 
 local names = {
-	-- entities/Units, entities/Predict: the bullets lane
-	Units = true,
-	Predict = true,
 	-- ai/ControlPathfinder: the pathfinding lane
 	ControlPathfinder = true,
 	-- mindustry.gen.Call, which runs InputHandler's remote methods: the ui and mod lanes

@@ -5,6 +5,7 @@
 -- stand in for content where the query only reads their fields; one group uses the real air, stone and copper-wall.
 
 local assert = require("../../assert")
+local keep = require("../../keep")
 local Block = require("../../../src/core/world/Block")
 local Floor = require("../../../src/core/world/blocks/environment/Floor")
 local Point2 = require("../../../src/core/arc/math/geom/Point2")
@@ -78,7 +79,7 @@ local function tileWith(floor: any, overlay: any, wall: any, x: number?, y: numb
 	return tile
 end
 
-return {
+return keep({ Vars }, {
 	["new keeps its coordinates as shorts and defaults to air"] = function()
 		withContent()
 		local tile = Tile.new(300, -5)
@@ -380,6 +381,8 @@ return {
 
 	["without a world, and what only a client draws, errors, naming its cause"] = function()
 		withContent()
+		local varsAny = Vars :: any
+		varsAny.world = nil
 		local tile = Tile.new(2, 2)
 		local floor = fakeFloor()
 		local wall = fakeWall()
@@ -434,4 +437,4 @@ return {
 		assert.truthy(string.find(err :: any, "Tile: not yet ported (renderer)", 1, true) ~= nil, err :: any)
 		assert.equal(tile:interactable(Team.sharded), true, "a derelict tile is interactable")
 	end,
-}
+})

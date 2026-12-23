@@ -1,0 +1,30 @@
+{
+  "about": "Conduits that end over open floor, over a floor of liquid and at the edge of the map, and one whose next conduit goes.",
+  "pending": "the world's tiles and buildings (world), liquids through blocks (liquids), puddles (entities)",
+  "map": {"width": 24, "height": 24, "floor": "stone", "tiles": [
+    {"x": 8, "x2": 10, "y": 8, "y2": 9, "floor": "deep-water"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false},
+  "actions": [
+    {"tick": 1, "do": "place", "block": "liquid-source", "x": 2, "y": 3, "config": {"liquid": "water"}},
+    {"tick": 1, "do": "place", "block": "conduit", "x": 3, "y": 3, "x2": 6, "rotation": 0},
+    {"tick": 1, "do": "place", "block": "liquid-source", "x": 2, "y": 8, "config": {"liquid": "oil"}},
+    {"tick": 1, "do": "place", "block": "conduit", "x": 3, "y": 8, "x2": 7, "rotation": 0},
+    {"tick": 1, "do": "place", "block": "liquid-source", "x": 18, "y": 12, "config": {"liquid": "water"}},
+    {"tick": 1, "do": "place", "block": "pulse-conduit", "x": 19, "y": 12, "x2": 23, "rotation": 0},
+    {"tick": 1, "do": "place", "block": "liquid-source", "x": 2, "y": 14, "config": {"liquid": "cryofluid"}},
+    {"tick": 1, "do": "place", "block": "reinforced-conduit", "x": 3, "y": 14, "x2": 5, "rotation": 0},
+    {"tick": 1, "do": "place", "block": "liquid-void", "x": 6, "y": 14},
+    {"tick": 1, "do": "place", "block": "liquid-source", "x": 2, "y": 18, "config": {"liquid": "slag"}},
+    {"tick": 1, "do": "place", "block": "plated-conduit", "x": 3, "y": 18, "x2": 5, "rotation": 0},
+    {"tick": 100, "do": "remove", "x": 6, "y": 14}
+  ],
+  "ticks": 240,
+  "sample": 20,
+  "metrics": ["builds", "puddles", "fires", "rand"],
+  "probe": {
+    "conduit": ["smoothLiquid", "capped"],
+    "reinforced-conduit": ["capped"],
+    "plated-conduit": ["capped"]
+  }
+}

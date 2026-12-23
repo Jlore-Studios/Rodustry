@@ -21,8 +21,8 @@ headless and writes `data/upstream/vectors/bullets-<name>.json`.
 ## Needs
 
 - `entities`: UnitComp and the unit assemblies. Until then the specs put the comps on a small test unit.
-- `view`: what a client's effects and sounds do.
-- `pathfinding`: `Vars.indexer`. `Units` and `Damage` ask it for `findEnemyTile(team, x, y, range, pred)` or `(team, x, y,
+- `view`: sounds, and a client's trails.
+- `pathfinding`: `BlockIndexer` is in, but nothing sets `Vars.indexer` yet. `Units` and `Damage` ask it for `findEnemyTile(team, x, y, range, pred)` or `(team, x, y,
   range, priority, pred, source?)`, `getEnemy(team, flag)`, `getFlagged(team, flag)` and `eachBlock(team?, x, y, range,
   pred, cons)`, and error as not yet ported while it is nil.
 - `world`: a building's `damageTeam`, `damageBullet`, `puddleOn`, `applyHealSuppression`, `wasRecentlyHealed`; and a tile's
@@ -33,8 +33,8 @@ headless and writes `data/upstream/vectors/bullets-<name>.json`.
 ## Decisions
 
 - `Vars.headless` stays false by default, as upstream's. The simulation is a server's, so whatever runs a world sets it.
-  On a headless server `Effect.at`, `create` and `shake` do nothing. On a client they error until `view` ports them. Their
-  arguments are evaluated either way, since some draw random numbers.
+  The `view` lane's `Effect` also makes nothing while `Vars.renderer` is nil. An effect's arguments are evaluated either
+  way, since some draw random numbers.
 - A pooled `StatusEntry` keeps its multipliers when it is freed: upstream's isn't Poolable, so nothing resets it.
 - `ShieldComp.damage(amount, withEffect)` goes to HealthComp's, since upstream's replaces only `damage(amount)`.
 - A module that can only be required on first use is kept in a local after it. Under Lune a `require` of a loaded module

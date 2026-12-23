@@ -154,9 +154,7 @@ return {
 		end)
 		assert.equal(crafter:rotatedOutput(0, 0), false)
 		assert.equal(crafter:rotatedOutput(0, 0, {}), false, "nothing built there")
-		assert.errors(function()
-			crafter:rotatedOutput(0, 0, { build = {} })
-		end, "not yet ported (ConduitBuild)")
+		assert.equal(crafter:rotatedOutput(0, 0, { build = {} }), false, "what's built there is no conduit")
 		crafter:drawOverlay(0, 0, 0) -- no liquid outputs: upstream draws nothing
 
 		crafter.outputItem = ItemStack.new(Items.copper, 2)

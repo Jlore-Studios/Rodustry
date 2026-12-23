@@ -1281,12 +1281,19 @@ function Block.beforePlaceBegan(_self: Block, _tile: any, _previous: Block) end
 -- Called when pick blocked in the editor.
 function Block.editorPicked(_self: Block, _tile: any) end
 
--- An environment class, once it is ported (another slice owns it): until then the blocks it tells apart error.
+-- An environment class, once it is ported (another slice owns it): until then the blocks it tells apart error. Finding
+-- one is slow, and a map's generator asks for every tile, so a found class is kept.
+local envClasses: { [string]: any } = {}
 local function envClass(name: string): any
+	local known = envClasses[name]
+	if known ~= nil then
+		return known
+	end
 	local class = (require :: any)("../content/ContentData").module("mindustry.world.blocks.environment." .. name)
 	if class == nil then
 		return notPorted(name)
 	end
+	envClasses[name] = class
 	return class
 end
 
@@ -1488,6 +1495,8 @@ function Block.researchRequirements(self: Block): { any }
 	if self.researchCostMultiplier <= 0 then
 		return ItemStack.empty
 	end
+	-- a mod asks before init, which is what makes it a map
+	self.researchCostMultipliers = adoptMap(self.researchCostMultipliers, ObjectFloatMap)
 	local multiplier = self.researchCostMultiplier
 	local out = table.create(#self.requirements)
 	for i, stack in self.requirements do
