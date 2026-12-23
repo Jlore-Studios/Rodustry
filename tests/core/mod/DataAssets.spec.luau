@@ -2,7 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- Data packs' assets (src/core/mod/data, DataAssetCache, ClassMap) and the properties files bundles come in
 -- (src/core/arc/util/io/PropertiesUtils.luau), against Java's (data/upstream/vectors/mod-assets.json, from
--- tools/extract/VectorsMod.java), and the files in memory that stand in for a disk (MemoryFi).
+-- tools/extract/VectorsMod.java).
 
 local fs = require("@lune/fs")
 
@@ -25,7 +25,8 @@ local ImageAsset = require("../../../src/core/mod/data/ImageAsset")
 local JavaString = require("../../../src/core/java/JavaString")
 local JsonReader = require("../../../src/core/arc/util/serialization/JsonReader")
 local Log = require("../../../src/core/arc/util/Log")
-local MemoryFi = require("../../../src/core/mod/data/MemoryFi")
+local Fi = require("../../../src/core/arc/files/Fi")
+local FileSystem = require("../../../src/core/java/FileSystem")
 local MusicAsset = require("../../../src/core/mod/data/MusicAsset")
 local ObjectMap = require("../../../src/core/arc/struct/ObjectMap")
 local PatchAsset = require("../../../src/core/mod/data/PatchAsset")
@@ -58,14 +59,22 @@ local function hex(bytes: buffer): string
 	return table.concat(out)
 end
 
--- Runs a test with a cache of its own.
+-- A file with this text.
+local function fileWith(path: string, text: string): any
+	local file = Fi.new(path)
+	file:writeString(text)
+	return file
+end
+
+-- Runs a test with files and a cache of its own.
 local function withCache(test: () -> ()): () -> ()
 	return function()
-		local directory, cache = Vars.assetCacheDirectory, Vars.assetCache
-		Vars.assetCacheDirectory = MemoryFi.new("cache")
+		local directory, cache, files = Vars.assetCacheDirectory, Vars.assetCache, FileSystem.current
+		FileSystem.current = FileSystem.memory()
+		Vars.assetCacheDirectory = Fi.new("cache")
 		Vars.assetCache = DataAssetCache.new()
 		local ok, thrown = pcall(test)
-		Vars.assetCacheDirectory, Vars.assetCache = directory, cache
+		Vars.assetCacheDirectory, Vars.assetCache, FileSystem.current = directory, cache, files
 		if not ok then
 			error(thrown, 0)
 		end
@@ -249,7 +258,7 @@ return {
 	["the cache holds equal contents once and finds them again"] = withCache(function()
 		local all = made()
 		assert.equal(all[2]:getCacheFile(), all[3]:getCacheFile())
-		assert.equal(Vars.assetCacheDirectory:list().size, 3)
+		assert.equal(Vars.assetCacheDirectory:seq().size, 3)
 		local again = DataAssetCache.new()
 		assert.equal(again:has(all[1].stringHash), false)
 		again:load()
@@ -258,19 +267,19 @@ return {
 	end),
 
 	["a server's override reads from its own file"] = withCache(function()
-		local file = MemoryFi.of("server/assets/a.png", "bytes")
+		local file = fileWith("server/assets/a.png", "bytes")
 		local image = ImageAsset.new()
 		image:readOverride("a.png", file)
 		assert.equal(image:getCacheFile(), file)
 		assert.equal(image.stringHash, DataAssetCache.encodeHash(hash("bytes")))
 		assert.equal(Vars.assetCache:get(image.stringHash), file)
-		assert.equal(Vars.assetCacheDirectory:list().size, 0)
+		assert.equal(Vars.assetCacheDirectory:seq().size, 0)
 
 		local patch = PatchAsset.new("")
-		patch:readOverride("p.hjson", MemoryFi.of("p.hjson", "a: b"))
+		patch:readOverride("p.hjson", fileWith("p.hjson", "a: b"))
 		assert.equal(patch.patch, '{"a":"b"}')
 		local content = ContentAsset.new()
-		content:readOverride("i.json", MemoryFi.of("i.json", "x"), ContentType.item)
+		content:readOverride("i.json", fileWith("i.json", "x"), ContentType.item)
 		assert.equal(content.data .. content.type.name, "xitem")
 	end),
 
@@ -285,21 +294,5 @@ return {
 		assert.equal(#DataAssetType.all, 6)
 		assert.equal(DataAssetType.image.folder, "sprites")
 		assert.equal(DataAssetType.patch.extensions:toString(), "[json, hjson, json5]")
-	end,
-
-	["files in memory share a tree"] = function()
-		local root = MemoryFi.new("")
-		local file = root:child("a"):child("b.tar.gz")
-		assert.equal(file:exists(), false)
-		file:writeString("x")
-		assert.equal(root:child("a"):exists(), true)
-		assert.equal(file:extension() .. file:name() .. file:nameWithoutExtension(), "gzb.tar.gzb.tar")
-		assert.equal(file:parent():path(), "a")
-		assert.equal(root:list():toString(), "[a]")
-		assert.equal(file:length(), 1)
-		assert.equal(file:delete(), true)
-		assert.errors(function()
-			file:readBytes()
-		end, "ArcRuntimeException: File not found: a/b.tar.gz")
 	end,
 }

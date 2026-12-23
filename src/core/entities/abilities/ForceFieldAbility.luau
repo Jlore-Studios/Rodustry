@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/ForceFieldAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but drawing, sounds, the bars and stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but sounds, the bars and stats.
 
 -- A polygonal shield around the unit that absorbs bullets and regenerates.
 --
@@ -12,12 +12,17 @@
 --
 -- A bullet's shieldDamage is the bullets lane's, and errors until it lands.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": draw (rendering),
+-- Partial (port/status.json), each missing path erroring "not yet ported":
 -- displayBars (the UI bars) and addStats (Ability's, which errors the same way).
 local Ability = require("./Ability")
+local Color = require("../../arc/graphics/Color")
+local Draw = require("../../arc/graphics/g2d/Draw")
+local Fill = require("../../arc/graphics/g2d/Fill")
 local Fx = require("../../content/Fx")
 local Groups = require("../../gen/Groups")
 local Intersector = require("../../arc/math/geom/Intersector")
+local Layer = require("../../graphics/Layer")
+local Lines = require("../../arc/graphics/g2d/Lines")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Rules = require("../../game/Rules")
@@ -173,8 +178,24 @@ function ForceFieldAbility.death(self: ForceFieldAbility, unit: any)
 	end
 end
 
-function ForceFieldAbility.draw(_self: ForceFieldAbility, _unit: any)
-	notPorted("rendering")
+function ForceFieldAbility.draw(self: ForceFieldAbility, unit: any)
+	self:checkRadius(unit)
+
+	if unit.shield > 0 then
+		Draw.color(unit.type:getShieldColor(unit), Color.white, Mathf.clamp(self.alpha))
+
+		if Vars.renderer.animateShields then
+			Draw.z(f32(Layer.shields + f32(f32(0.001) * self.alpha)))
+			Fill.poly(unit.x, unit.y, self.sides, realRad, self.rotation)
+		else
+			Draw.z(Layer.shields)
+			Lines.stroke(1.5)
+			Draw.alpha(f32(0.09))
+			Fill.poly(unit.x, unit.y, self.sides, self.radius, self.rotation)
+			Draw.alpha(1)
+			Lines.poly(unit.x, unit.y, self.sides, self.radius, self.rotation)
+		end
+	end
 end
 
 function ForceFieldAbility.displayBars(_self: ForceFieldAbility, _unit: any, _bars: any)
