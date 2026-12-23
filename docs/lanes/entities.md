@@ -13,32 +13,65 @@ See [LANES.md](../LANES.md) and [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md),
 - **Slice 2, `lane/entities-02-async`:** `async/` whole. Processes run in `AsyncCore.begin()`, without threads.
   `getAvoidance()` is a buffer of i32. Physics' random directions are seeded by the layer's number.
 
+- **Slices 3 and 4, `lane/entities-04-unitcomp`** (it holds the frozen `lane/entities-03-unitcomp`): every unit comp
+  (Unit, Builder, Miner, Mech, Legs, Tank, Crawl, Segment, Payload, BlockUnit, TargetDummy, the movement and tether
+  comps), `Leg`, all 25 unit classes and `EntityMapping`. `InputHandler` is the ai lane's
+  (`lane/ai-04-input`, merged here).
+  - The proof is `tests/unitruns.luau`, over Java's `units()` in `VectorsEntities.java`. Every type that can join a game
+    is moved, hurt, healed, drowned, boosted, loaded and killed at random for 260 ticks, then every builder, miner and
+    carrier works. Each tick's state is held to Java's bit for bit.
+  - `waves()` there has what wave groups make, with effects, items, shields and payloads, under unit caps and in
+    environments that kill (`Units.unitCapDeath`, `unitEnvDeath`): the application's posted work runs after each tick.
+    `mapping()` has which class each id and name makes.
+  - Each spec has its share of the maps (`UnitRuns`, `UnitRunsMore`, `UnitJobs`), so that `--jobs` runs them at
+    once.
+
 ## Next
 
-1. The unit comps this lane owns (Unit, Builder, Miner, Mech, Legs, Tank, Crawl, Segment, Payload, BlockUnit, the
-   movement and tether comps), then the unit assemblies and `EntityMapping`.
-2. PlayerComp, DecalComp, WorldLabelComp, LaunchCoreComp and their classes.
+1. A unit's bytes: `UnitComp`'s `read` and `write` through TypeIO, `EntityIO`'s four methods, `UnitPayload.read`.
+2. PlayerComp, DecalComp, WorldLabelComp, LaunchCoreComp and their classes. `EntityMapping` errors for them, and for
+   `LaunchPayload` (`payloads`). `EntityMapping.spec`'s `MISSING` lists them.
+3. More runs: units with their own AI, and with weapons that shoot, now that `Bullet` is in. Units in segments
+   have no run: only `UnitTypeVectors.spec` uses `SegmentComp`. No class upstream has WaterCrawl, UnderwaterMove or
+   UnitTether, so nothing drives those comps.
 
-Things to know when writing them:
+Things to know:
 
 - The generated update order for units is velocity first, then comps by name. `data/entities/classes.json` has it for
-  every class. A unit's class needs ShieldComp and StatusComp (`bullets`) and WeaponsComp (`units`).
-- `UnitComp.set(UnitType, ...)` shares its name with PosComp's `set`, so it needs its own (`setUnitType`). `heal(amount)`
-  in UnitComp replaces nothing: it runs after HealthComp's, and must ignore a `heal()` without an amount.
-- Bullet's `reset` leaves `team`, since its initializer is an object. Fire's draws its random fields in name order.
+  every class.
+- A class makes its fields in name order. This shows where two draw random numbers: a crawl unit draws `crawlTime`
+  before `resupplyTime`. `EntityProcess` sorts them.
+- A method that shares a field's name is renamed: `setController`, `setUnitType` (`set(UnitType, ...)`), `setTile`,
+  `setTeam`, `isDead`. Overloads by type: `senseContent`, `setPropObject`, `setPropContent`. `EntityComps.spec`'s
+  `RENAMED` and `OVERLOADS` list them.
+- `controller` is a field of a unit, as it is upstream: `unit.controller`, never `unit:controller()`. Specs whose
+  stand-in units had the method hid this in the ai lane's files.
+- The whole suite takes about 3.5 GB for each quarter of it, so three quarters or more at once can run a container out of
+  memory. Run two.
+- Sounds are nil, but the random pitch Java draws for one is drawn, so that `Mathf.rand` stays in step.
+- `require` costs about 14 microseconds a call in Lune, however often a module was required. A module that can only be
+  required on first use goes through `java/lazy.luau`, which keeps it. This took `Teams.updateTeamStats` from 4 ms to
+  well under one. Other lanes' files still have `local function vars() return require(...) end`.
+- In a run against Java, silence three things that Java doesn't repeat: `PhysicsWorld.rand` (unseeded there; the port
+  seeds it by layer), `ConstructBlock.lastPlayed` (the real clock) and what `Tmp.v1` holds from the run before
+  (`PayloadComp.canDropPayload` reads it).
+- A pooled puddle or fire takes its next ID as it is freed. A spec that compares IDs with Java's empties those pools
+  first, or it depends on which specs ran before it. A `BlockIndexer` made by hand goes in `Events.collect`, and is
+  dropped after: a second one counts every building twice.
+- To find where a run parts from Java's, log every row (`new Log(1)`) and every unit in every tick on both sides.
+- If Maven Central answers 404 for jars that exist, fetch them with curl into a local Maven repository, and name that in
+  `~/.gradle/init.d`.
 
 ## Needs
 
-- `saves`: TypeIO, for `read`, `write`, `readSync` and `writeSync` in `EntityIO`.
-- `world`: `Tile.setBlock`, `setFloor` and `changed`, so specs can build a world through them (`tests/entities.luau`
-  sets the fields meanwhile), and the Building methods that comps call.
-- `view`: `EntityGroup.draw` and `fixedUpdate` need a camera and frames.
+- `view`: `EntityGroup.draw` and `fixedUpdate` need a camera and frames. The steps, treads and leg explosions that only
+  a client shows error too.
 - `mod`: `Vars.netClient`, for what a client does when a synced entity is removed.
 
 ## Open problems
 
 - For `liquids`: `ConsumeItems.spec`'s ConsumeItemExplode test fails after some other specs when only part of the suite
   runs (`main` does it too), because a spec before it leaves state behind. In CI's order it passes.
-- The 70th unit, BuildTurret's, is made with the units: `ContentLoader.spec`'s unit count settles with it.
+- `UnitComp.clipSize` counts a type without a region as 0 wide while it builds. Java's server throws there.
 - `Vars.headless` is false, though the port's simulation is a server's. Whoever ports `Effect.create` and `at`
   decides it with `view`.

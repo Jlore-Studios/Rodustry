@@ -1,13 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/ShockwaveTower.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the shoot sound is nil.
 
 -- Emits a damaging shockwave at enemy bullets in range: each bullet loses wave damage, split past
 -- falloffCount bullets, and dies if that covers its own.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": rendering (drawPlace, and the
--- building's draws; the heat region stays nil). The shoot sound is nil, as every sound is, but its random pitch is still
--- drawn from the game's random numbers.
+-- The shoot sound is nil, as every sound is, but its random pitch is still drawn from the game's random numbers.
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")

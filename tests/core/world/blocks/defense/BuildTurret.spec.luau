@@ -19,6 +19,7 @@ local Fx = require("../../../../../src/core/content/Fx")
 local Num = require("../../../../../src/core/java/Num")
 local Pal = require("../../../../../src/core/graphics/Pal")
 local TargetPriority = require("../../../../../src/core/entities/TargetPriority")
+local Team = require("../../../../../src/core/game/Team")
 local UnitType = require("../../../../../src/core/type/UnitType")
 local Vars = require("../../../../../src/core/Vars")
 local fs = require("@lune/fs")
@@ -105,7 +106,7 @@ return {
 		assert.equal(blind.coolant, nil)
 	end,
 
-	["build-tower after a content build is Java's but for its unit type, which waits for the units"] = function()
+	["build-tower after a content build is Java's, with its unit type"] = function()
 		build()
 		local tower = Blocks.buildTower
 		assert.truthy(BuildTurret.instanceOf(tower))
@@ -115,17 +116,24 @@ return {
 		assert.equal(parity.compare(dump.placeOverlapRange, tower.placeOverlapRange), nil)
 		assert.equal(parity.compare(dump.fogRadius, tower.fogRadius), nil)
 
-		-- The unit type upstream's init makes (turret-unit-build-tower, id 69) is not yet ported: init
-		-- errored there and the content build passed over it, so no 70th unit was registered.
-		assert.equal(tower.unitType, nil)
-		assert.equal(Vars.content:units().size, 69)
-		assert.equal(Vars.content:getByID(ContentType.unit, 69), nil)
-		assert.errors(function()
-			BuildTurret.new("tower-again"):init()
-		end, "not yet ported (units)")
-		assert.errors(function()
-			tower:afterPatch()
-		end, "not yet ported (units)")
+		-- The unit type upstream's init makes: turret-unit-build-tower, id 69.
+		local unitType = tower.unitType
+		assert.equal(Vars.content:units().size, 70)
+		assert.equal(Vars.content:getByID(ContentType.unit, 69), unitType)
+		assert.equal(unitType.name, "turret-unit-build-tower")
+		assert.equal(unitType.hidden and unitType.internal, true)
+		assert.equal(unitType:create(Team.sharded).className, "BlockUnitUnit")
+
+		-- a patch of the block reaches its unit type
+		local before = { tower.rotateSpeed, tower.buildBeamOffset, tower.range, tower.buildSpeed }
+		tower.rotateSpeed, tower.buildBeamOffset, tower.range, tower.buildSpeed = 1, 2, 3, 4
+		tower:afterPatch()
+		assert.equal(
+			{ unitType.rotateSpeed, unitType.buildBeamOffset, unitType.buildRange, unitType.buildSpeed },
+			{ 1, 2, 3, 4 }
+		)
+		tower.rotateSpeed, tower.buildBeamOffset, tower.range, tower.buildSpeed = table.unpack(before)
+		tower:afterPatch()
 
 		local dummy = Vars.content:getByName(ContentType.unit, "dummy")
 		assert.truthy(UnitType.instanceOf(dummy))
@@ -135,7 +143,7 @@ return {
 			nil,
 			"dummy's tread effect took Java's slot"
 		)
-		assert.equal(#ContentData.effects(), 427, "Fx's 358 and a tread for each of the 69 dumped unit types")
+		assert.equal(#ContentData.effects(), 428, "Fx's 358 and a tread for each of the 70 unit types")
 		for _, unit in Vars.content:units() do
 			assert.equal(ContentData.isStandIn(unit), false, unit.name)
 		end

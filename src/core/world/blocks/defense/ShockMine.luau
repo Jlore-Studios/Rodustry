@@ -1,12 +1,9 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/ShockMine.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the damage stat's contents.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- A mine an enemy unit sets off by stepping on it: lightning tendrils in every direction, and a
 -- ring of bullets if it has a bullet type. It damages itself as it fires.
---
--- Partial (port/status.json), each missing path erroring "not yet ported": rendering (the building's
--- draw; the team region stays nil) and stats (setStats' damage value formats its bundle text into the table).
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
 local Bullets = require("../../../content/Bullets")

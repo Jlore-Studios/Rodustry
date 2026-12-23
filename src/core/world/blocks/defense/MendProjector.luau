@@ -1,14 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/MendProjector.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the booster stat's bundle text.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the mend sound is nil.
 
 -- Heals every damaged allied block in range by a percent of its health, on a reload cycle, with an
 -- optional item booster that widens the range and deepens the heal.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": rendering (drawPlace, and
--- the building's draws; the top region stays nil) and stats (setStats' booster line reads StatUnit.timesSpeed's bundle
--- text beside an item consumer). The private any flag is updateTile's scratch. The sound is nil, as every sound is, but
--- its random pitch is still drawn from the game's random numbers.
+-- The private any flag is updateTile's scratch. The sound is nil, as every sound is, but its random pitch is still drawn
+-- from the game's random numbers.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")
@@ -50,11 +48,6 @@ local function indexer(): any
 		return notPorted("Vars.indexer")
 	end
 	return found
-end
-
--- Marks a block the MendProjector reaches.
-local function drawSelected(self: MendProjector, other: any)
-	Drawf.selected(other, Tmp.c1:set(self.baseColor):aFloat(Mathf.absin(4, 1)))
 end
 
 function MendProjector.construct(self: MendProjector, name: string)
@@ -127,16 +120,18 @@ function MendProjector.setStats(self: MendProjector)
 	end
 end
 
+local function always(): boolean
+	return true
+end
+
 function MendProjector.drawPlace(self: MendProjector, x: number, y: number, rotation: number, valid: boolean)
 	Block.drawPlace(self, x, y, rotation, valid)
 
-	local centerX, centerY = x * Vars.tilesize + self.offset, y * Vars.tilesize + self.offset
-	Drawf.dashCircle(centerX, centerY, self.range, self.baseColor)
+	local cx, cy = x * Vars.tilesize + self.offset, y * Vars.tilesize + self.offset
+	Drawf.dashCircle(cx, cy, self.range, self.baseColor)
 
-	indexer():eachBlock((Vars :: any).player:team(), centerX, centerY, self.range, function(_other: any): boolean
-		return true
-	end, function(other: any)
-		drawSelected(self, other)
+	indexer():eachBlock(Vars.player:team(), cx, cy, self.range, always, function(other: any)
+		Drawf.selected(other, Tmp.c1:set(self.baseColor):aFloat(Mathf.absin(4, 1)))
 	end)
 end
 
@@ -209,10 +204,8 @@ function MendBuild.drawSelect(self: any)
 	local block = self.block
 	local realRange = f32(block.range + f32(self.phaseHeat * block.phaseRangeBoost))
 
-	indexer():eachBlock(self, realRange, function(_other: any): boolean
-		return true
-	end, function(other: any)
-		drawSelected(block, other)
+	indexer():eachBlock(self, realRange, always, function(other: any)
+		Drawf.selected(other, Tmp.c1:set(block.baseColor):aFloat(Mathf.absin(4, 1)))
 	end)
 
 	Drawf.dashCircle(self.x, self.y, realRange, block.baseColor)
@@ -224,14 +217,14 @@ end
 
 function MendBuild.draw(self: any)
 	local block = self.block
-	local f = 1 - (Time.time / 100) % 1
+	local f = f32(1 - f32(math.fmod(f32(Time.time / 100), 1)))
 
 	if not Lod.l2 then
 		return
 	end
 
 	Draw.color(block.baseColor, block.phaseColor, self.phaseHeat)
-	Draw.alpha(self.heat * Mathf.absin(Time.time, 50 / Mathf.PI2, 1) * 0.5 * Lod.alpha2)
+	Draw.alpha(f32(f32(f32(self.heat * Mathf.absin(Time.time, f32(50 / Mathf.PI2), 1)) * 0.5) * Lod.alpha2))
 	Draw.rect(block.topRegion, self.x, self.y)
 	Draw.alpha(Lod.alpha2)
 	Lines.stroke((2 * f + 0.2) * self.heat)
@@ -243,7 +236,13 @@ end
 
 function MendBuild.drawLight(self: any)
 	local block = self.block
-	Drawf.light(self.x, self.y, block.lightRadius * self.smoothEfficiency, block.baseColor, 0.7 * self.smoothEfficiency)
+	Drawf.light(
+		self.x,
+		self.y,
+		block.lightRadius * self.smoothEfficiency,
+		block.baseColor,
+		f32(f32(0.7) * self.smoothEfficiency)
+	)
 end
 
 function MendBuild.write(self: any, write: any)

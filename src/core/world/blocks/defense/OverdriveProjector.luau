@@ -1,13 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/OverdriveProjector.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the boost bar's contents.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the boost bar's contents.
 
 -- Speeds up every overdriveable allied block in range, on a reload cycle, with an optional item
 -- booster that widens the range and strengthens the boost.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": rendering (drawPlace, and
--- the building's draws; the top region stays nil) and UI (setBars stores the boost bar under its name, and the bar
--- itself errors, as every bar does). The ambient sound is nil, as every sound is.
+-- Partial (port/status.json), each missing path erroring "not yet ported": UI: the contents
+-- of the boost bar, which setBars stores under its name. The ambient sound is nil, as every sound is.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
@@ -48,11 +47,6 @@ local function indexer(): any
 	return found
 end
 
--- Marks a block the OverdriveProjector reaches.
-local function drawSelected(self: OverdriveProjector, other: any)
-	Drawf.selected(other, Tmp.c1:set(self.baseColor):aFloat(Mathf.absin(4, 1)))
-end
-
 function OverdriveProjector.construct(self: OverdriveProjector, name: string)
 	Block.construct(self, name)
 	self.topRegion = nil
@@ -89,16 +83,18 @@ function OverdriveProjector.outputsItems(_self: OverdriveProjector): boolean
 	return false
 end
 
+local function boostable(other: any): boolean
+	return other.block.canOverdrive
+end
+
 function OverdriveProjector.drawPlace(self: OverdriveProjector, x: number, y: number, rotation: number, valid: boolean)
 	Block.drawPlace(self, x, y, rotation, valid)
 
-	local centerX, centerY = x * Vars.tilesize + self.offset, y * Vars.tilesize + self.offset
-	Drawf.dashCircle(centerX, centerY, self.range, self.baseColor)
+	local cx, cy = x * Vars.tilesize + self.offset, y * Vars.tilesize + self.offset
+	Drawf.dashCircle(cx, cy, self.range, self.baseColor)
 
-	indexer():eachBlock((Vars :: any).player:team(), centerX, centerY, self.range, function(other: any): boolean
-		return other.block.canOverdrive
-	end, function(other: any)
-		drawSelected(self, other)
+	indexer():eachBlock(Vars.player:team(), cx, cy, self.range, boostable, function(other: any)
+		Drawf.selected(other, Tmp.c1:set(self.baseColor):aFloat(Mathf.absin(4, 1)))
 	end)
 end
 
@@ -158,7 +154,13 @@ end
 
 function OverdriveBuild.drawLight(self: any)
 	local block = self.block
-	Drawf.light(self.x, self.y, block.lightRadius * self.smoothEfficiency, block.baseColor, 0.7 * self.smoothEfficiency)
+	Drawf.light(
+		self.x,
+		self.y,
+		block.lightRadius * self.smoothEfficiency,
+		block.baseColor,
+		f32(f32(0.7) * self.smoothEfficiency)
+	)
 end
 
 function OverdriveBuild.updateTile(self: any)
@@ -201,10 +203,8 @@ function OverdriveBuild.drawSelect(self: any)
 	local block = self.block
 	local realRange = f32(block.range + f32(self.phaseHeat * block.phaseRangeBoost))
 
-	indexer():eachBlock(self, realRange, function(other: any): boolean
-		return other.block.canOverdrive
-	end, function(other: any)
-		drawSelected(block, other)
+	indexer():eachBlock(self, realRange, boostable, function(other: any)
+		Drawf.selected(other, Tmp.c1:set(block.baseColor):aFloat(Mathf.absin(4, 1)))
 	end)
 
 	Drawf.dashCircle(self.x, self.y, realRange, block.baseColor)
@@ -217,23 +217,24 @@ function OverdriveBuild.draw(self: any)
 		return
 	end
 
-	local block, x, y = self.block, self.x, self.y
-	local f = 1 - (Time.time / 100) % 1
+	local block = self.block
+	local f = f32(1 - f32(math.fmod(f32(Time.time / 100), 1)))
 
 	Draw.color(block.baseColor, block.phaseColor, self.phaseHeat)
-	Draw.alpha(self.heat * Mathf.absin(Time.time, 50 / Mathf.PI2, 1) * 0.5 * Lod.alpha2)
-	Draw.rect(block.topRegion, x, y)
+	Draw.alpha(f32(f32(f32(self.heat * Mathf.absin(Time.time, f32(50 / Mathf.PI2), 1)) * 0.5) * Lod.alpha2))
+	Draw.rect(block.topRegion, self.x, self.y)
 	Draw.alpha(Lod.alpha2)
 	Lines.stroke((2 * f + 0.1) * self.heat)
 
-	local r = math.max(0, Mathf.clamp(2 - f * 2) * block.size * Vars.tilesize / 2 - f - 0.2)
-	local w = Mathf.clamp(0.5 - f) * block.size * Vars.tilesize
+	local across = block.size * Vars.tilesize
+	local r = math.max(0, Mathf.clamp(2 - f * 2) * across / 2 - f - 0.2)
+	local w = Mathf.clamp(0.5 - f) * across
 	Lines.beginLine()
 	for i = 0, 3 do
-		local p = Geometry.d4(i)
-		Lines.linePoint(x + p.x * r + p.y * w, y + p.y * r - p.x * w)
+		local d = Geometry.d4(i)
+		Lines.linePoint(self.x + d.x * r + d.y * w, self.y + d.y * r - d.x * w)
 		if f < 0.5 then
-			Lines.linePoint(x + p.x * r - p.y * w, y + p.y * r + p.x * w)
+			Lines.linePoint(self.x + d.x * r - d.y * w, self.y + d.y * r + d.x * w)
 		end
 	end
 	Lines.endLine(true)

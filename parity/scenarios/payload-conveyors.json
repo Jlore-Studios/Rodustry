@@ -1,6 +1,5 @@
 {
   "about": "Payload conveyors that step a wall along and round a corner, a router that sorts, and voids that take what comes.",
-  "pending": "the world's tiles and buildings (world), payloads (payloads)",
   "map": {"width": 32, "height": 32, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

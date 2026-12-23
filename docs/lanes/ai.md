@@ -6,7 +6,7 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 ## Done
 
 1. **`lane/ai-01-controllers`: every controller.** `AIController`, the 17 AI types and `RtsAI`, whole. `UnitCommand` gives
-   each command its AI. What calls `ControlPathfinder` or `Call` stays partial until those land.
+   each command its AI. What calls `Call` stays partial until it lands.
    - Proof: `ControllerVectors.spec`. 418 controllers, of every type but `NoAI`, on unit types, weapons and rules drawn at
      random, run for 90 ticks on a small map whose units and buildings change each tick. 40 `RtsAI` teams give orders the
      same way. Every call on the unit, every field and every draw from `Mathf.rand` is held to Java's to the bit.
@@ -23,6 +23,9 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
    - Proof: the same 458 cases, and `ai-text.json` for the text. 20 of 21 new mutants failed; the last one showed that no
      test filled `CommandAI`'s queue, and `Controllers.spec` does now.
 
+3. **`lane/ai-03-paths`, on slice 2 and `lane/pathfinding-03-control`: in progress, no pull request yet.** `CommandAI` calls
+   the real `ControlPathfinder`, held to Java by the same cases. It waits for `Call` (Next), to save a CI run.
+
 ## Decisions
 
 - **What other lanes haven't ported** is called through `src/core/ai/Pending.luau`: `module(name)` errors "not yet ported"
@@ -38,16 +41,17 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 
 ## Next
 
-3. Wire `ControlPathfinder` and `Call` when they land, and drop the spec's own. That settles the last four AI types.
+3. Wire `Call` when it has the six methods below, and drop the spec's own. That settles the last four AI types: `CargoAI`,
+   `CommandAI`, `MinerAI` and `PrebuildAI`. Then open slice 3's pull request.
 4. `UnitCommand.getIcon` and `UnitStance.getIcon`, when something gives the generated `Icon`'s drawables.
 
 ## Needs
 
 - **ui:** `InputHandler`'s remote methods, which no branch has: `transferItemTo`, `takeItems`, `pickedUnitPayload`,
-  `pickedBuildPayload`, `payloadDropped` and `unitEnteredPayload`. `gen/Call` itself is on
-  `lane/world-02-building-behavior` (and another on `lane/entities-03-unitcomp`): one of the two has to win.
+  `pickedBuildPayload`, `payloadDropped` and `unitEnteredPayload`. `gen/Call` is
+  in main without them. `lane/entities-04-unitcomp` sends `transferItemTo` to an `InputHandler` module that isn't there.
 - **ui or view:** the generated `Icon`.
-- **pathfinding:** `ControlPathfinder`, and `Vars.pathfinder`, `Vars.controlPath`, `Vars.spawner` and `Vars.indexer`.
+- **pathfinding:** `Vars.init` making `Vars.pathfinder`, `Vars.controlPath`, `Vars.spawner` and `Vars.indexer`.
 - **entities, units:** a real unit from `UnitType.create`, and what `UnitType.init` reads off its class.
 - **world, distribution, payloads, defense:** `ConstructBlock.ConstructBuild`, `CoreBlock.CoreBuild`,
   `UnitCargoUnloadPoint`'s building and `BaseTurret.BaseTurretBuild`, by those names. `Tile.solid` and `getLinkedTilesAs`
@@ -58,5 +62,3 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 
 - `FlyingAI` reads the end of `targetFlags` as Java's trailing null. A content pack whose list has no null can't say so
   (for the mod lane).
-- `tests/core/entities/abilities/Abilities.spec.luau` (units) leaves `Vars.world` set. The whole suite passes, but
-  `Edges.spec` fails if it runs right after, as in a sharded run.

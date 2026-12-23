@@ -122,7 +122,7 @@ local launched: any = nil
 -- The harness's own world. It is Vars.world only while a scenario runs: other users of the port in this process, the
 -- specs, start without one.
 local ownWorld: any = nil
--- Its block indexer, the same way. Not yet ported: Vars.init() making it.
+-- Its block indexer, the same way.
 local ownIndexer: any = nil
 -- What those and the logic listen to, only while a scenario runs.
 local ownListeners: listeners.Listeners = {}
@@ -506,10 +506,10 @@ local function order(unit: any, u: Object)
 		unit.mineTile = tileAt(u.mine[1], u.mine[2])
 	end
 	if u.ai then
-		unit:controller((require :: any)(`../../src/core/ai/types/{u.ai}`).new())
+		unit:setController((require :: any)(`../../src/core/ai/types/{u.ai}`).new())
 	end
 	if u.command or u.stance or u.moveTo or u.attack then
-		local ai = unit:controller()
+		local ai = unit.controller
 		if u.command then
 			ai:command(named(ContentType.unitCommand, "unit command", u.command))
 		end

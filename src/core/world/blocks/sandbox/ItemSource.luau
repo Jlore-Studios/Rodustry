@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/sandbox/ItemSource.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the block and its building; no drawing or configuration table.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: all but the configuration table.
 
 -- The sandbox item source: it makes its configured item from nothing,
 -- itemsPerSecond of them, and pushes them out. A removed item configures
@@ -11,13 +11,14 @@
 -- outputItem, live on anything holding that field, as Sorter's are.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: drawPlanConfig, icons (the atlas's source-bottom) and the building's
---     drawing.
 --   - UI: buildConfiguration (ItemSelection). setBars still takes the items bar away.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
+local Core = require("../../../arc/Core")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Env = require("../../meta/Env")
+local Fill = require("../../../arc/graphics/g2d/Fill")
 local Item = require("../../../type/Item")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
@@ -76,12 +77,12 @@ function ItemSource.setStats(self: ItemSource)
 	self.stats:add(Stat.output, self.itemsPerSecond, StatUnit.itemsSecond)
 end
 
-function ItemSource.icons(_self: ItemSource): { any }
-	return notPorted("rendering")
+function ItemSource.icons(self: ItemSource): { any }
+	return { Core.atlas:find("source-bottom"), self.region }
 end
 
-function ItemSource.drawPlanConfig(_self: ItemSource, _plan: any, _list: any)
-	notPorted("rendering")
+function ItemSource.drawPlanConfig(self: ItemSource, plan: any, _list: any)
+	self:drawPlanConfigCenter(plan, plan.config, "center", true)
 end
 
 function ItemSource.outputsItems(_self: ItemSource): boolean
@@ -100,12 +101,22 @@ function ItemSourceBuild.construct(self: any, block: any)
 	self.outputItem = nil
 end
 
-function ItemSourceBuild.draw(_self: any)
-	notPorted("rendering")
+function ItemSourceBuild.draw(self: any)
+	local x, y = self.x, self.y
+	if self.outputItem == nil then
+		Draw.rect("cross-full", x, y)
+	else
+		Draw.color(self.outputItem.color)
+		Fill.square(x, y, Vars.tilesize / 2 - 0.00001)
+		Draw.color()
+	end
+
+	Building.draw(self)
 end
 
-function ItemSourceBuild.drawSelect(_self: any)
-	notPorted("rendering")
+function ItemSourceBuild.drawSelect(self: any)
+	Building.drawSelect(self)
+	self:drawItemSelection(self.outputItem)
 end
 
 function ItemSourceBuild.updateTile(self: any)

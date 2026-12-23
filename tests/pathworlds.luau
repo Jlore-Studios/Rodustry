@@ -16,6 +16,7 @@ local Events = require("../src/core/arc/Events")
 local GameState = require("../src/core/core/GameState")
 local Groups: any = require("../src/core/gen/Groups")
 local Num = require("../src/core/java/Num")
+local PowerNode: any = require("../src/core/world/blocks/power/PowerNode")
 local Team = require("../src/core/game/Team")
 local Turret = require("../src/core/world/blocks/defense/turrets/Turret")
 local UnitTypes: any = require("../src/core/content/UnitTypes")
@@ -42,6 +43,9 @@ local StandInCore = class()
 function StandInCore.onProximityUpdate(self: any)
 	Building.onProximityUpdate(self)
 	Vars.state.teams:registerCore(self)
+end
+function StandInCore.getMaximumAccepted(self: any, _item: any): number
+	return if Vars.state.rules.coreIncinerates then 1073741823 else self.block.itemCapacity
 end
 function StandInCore.onRemoved(self: any)
 	Building.onRemoved(self)
@@ -145,8 +149,11 @@ function pathworlds.tests(tests: { [string]: () -> () }): { [string]: () -> () }
 		wrapped[name] = function()
 			local before = table.clone(vars)
 			local layersBefore = table.clone(CacheLayer)
+			-- Each power node that joins a world raises maxRange.
+			local maxRange = PowerNode.maxRange
 			loadContent()
 			assign(CacheLayer, layers)
+			vars.content = content
 			local on, run = events.on, events.run
 			events.on = function(event: any, listener: any)
 				table.insert(listening, { event, listener })
@@ -166,6 +173,7 @@ function pathworlds.tests(tests: { [string]: () -> () }): { [string]: () -> () }
 			end
 			assign(vars, before)
 			assign(CacheLayer, layersBefore)
+			PowerNode.maxRange = maxRange
 			if not ok then
 				error(err, 0)
 			end

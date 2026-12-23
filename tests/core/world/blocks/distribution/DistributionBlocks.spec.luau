@@ -36,6 +36,7 @@ local DuctJunction = require("../../../../../src/core/world/blocks/distribution/
 local DuctRouter = require("../../../../../src/core/world/blocks/distribution/DuctRouter")
 local Env = require("../../../../../src/core/world/meta/Env")
 local Fx = require("../../../../../src/core/content/Fx")
+local InputHandler = require("../../../../../src/core/input/InputHandler")
 local Item = require("../../../../../src/core/type/Item")
 local ItemBridge = require("../../../../../src/core/world/blocks/distribution/ItemBridge")
 local Junction = require("../../../../../src/core/world/blocks/distribution/Junction")
@@ -45,6 +46,7 @@ local Num = require("../../../../../src/core/java/Num")
 local OverflowDuct = require("../../../../../src/core/world/blocks/distribution/OverflowDuct")
 local OverflowGate = require("../../../../../src/core/world/blocks/distribution/OverflowGate")
 local Pal = require("../../../../../src/core/graphics/Pal")
+local Placement = require("../../../../../src/core/input/Placement")
 local Point2 = require("../../../../../src/core/arc/math/geom/Point2")
 local Pool = require("../../../../../src/core/arc/util/pooling/Pool")
 local Router = require("../../../../../src/core/world/blocks/distribution/Router")
@@ -54,7 +56,10 @@ local StackConveyor = require("../../../../../src/core/world/blocks/distribution
 local StackRouter = require("../../../../../src/core/world/blocks/distribution/StackRouter")
 local TargetPriority = require("../../../../../src/core/entities/TargetPriority")
 local Tile = require("../../../../../src/core/world/Tile")
+local Texture = require("../../../../../src/core/arc/graphics/Texture")
+local TextureRegion = require("../../../../../src/core/arc/graphics/g2d/TextureRegion")
 local Vars = require("../../../../../src/core/Vars")
+local drawn = require("../../../../drawn")
 local fs = require("@lune/fs")
 local lib = require("../../../../../tools/content/lib")
 local parity = require("../../../../../tools/content/parity")
@@ -104,6 +109,26 @@ local function grantWorld(coords: { { number } }): () -> ()
 	return function()
 		varsAny.world = saved
 	end
+end
+
+-- What a belt's handlePlacementLine hands Placement.calculateBridges: the plans, the bridge, whether there is a junction,
+-- and which of the other blocks the bridge avoids.
+local function placementCall(belt: any, plans: any, others: { any }): { any }
+	local placement: any = Placement
+	local original = placement.calculateBridges
+	local calls: { any } = {}
+	placement.calculateBridges = function(got: any, bridge: any, hasJunction: boolean, avoid: (any) -> boolean)
+		local avoids = {}
+		for i, other in others do
+			avoids[i] = avoid(other)
+		end
+		table.insert(calls, { got, bridge, hasJunction, avoids })
+	end
+	local ok, err = pcall(belt.handlePlacementLine, belt, plans)
+	placement.calculateBridges = original
+	assert.truthy(ok, tostring(err))
+	assert.equal(#calls, 1, "one kind of bridge")
+	return calls[1]
 end
 
 return {
@@ -164,9 +189,27 @@ return {
 			"looking at the other's facing edge"
 		)
 		restoreWorld()
-		assert.errors(function()
-			Autotiler.sliced(nil, nil, Autotiler.SliceMode.top)
-		end, "not yet ported (rendering)")
+		-- LiquidDraws.spec holds what the slices draw to Java's.
+		local whole = TextureRegion.newInt(Texture.new("whole", 64, 32), 8, 0, 32, 32)
+		local function slice(mode: any): string
+			local region = Autotiler.sliced(Autotiler, whole, mode)
+			return `{region:getX()} {region.width}`
+		end
+		assert.equal(slice(Autotiler.SliceMode.none), "8 32")
+		assert.equal(slice(Autotiler.SliceMode.top), "8 16", "the first half")
+		assert.equal(slice(Autotiler.SliceMode.bottom), "40 16", "Java's: from a whole width on, back to the middle")
+		-- Halves by the pixel, of a region 32 wide in a texture of its own.
+		local sheet = TextureRegion.new(Texture.new("whole", 32, 16))
+		assert.truthy(rawequal(Autotiler.sliced(Autotiler, sheet, Autotiler.SliceMode.none), sheet))
+		local top = Autotiler.sliced(Autotiler, sheet, Autotiler.SliceMode.top)
+		assert.equal({ top.u, top.u2, top.width, top.height }, { 0, 0.5, 16, 16 }, "the top half")
+		local bottom = Autotiler.sliced(Autotiler, sheet, Autotiler.SliceMode.bottom)
+		assert.equal(
+			{ bottom.u, bottom.u2, bottom.width, bottom.height },
+			{ 1, 0.5, 16, 16 },
+			"the bottom half, mirrored"
+		)
+		assert.equal({ sheet.u, sheet.u2, sheet.width }, { 0, 1, 32 }, "the input stays sheet")
 
 		-- A conveyor facing +x at the origin, with a conveyor below it (rotation - 1, so direction 1) facing up into it.
 		local belt = Conveyor.new("tiledish")
@@ -210,9 +253,20 @@ return {
 		local list = Seq.with(plan, behindPlan)
 		assert.equal(belt:getTiling(plan, list), nil, "off the map")
 		tileOfPlan = spot
-		assert.errors(function()
-			belt:getTiling(plan, list)
-		end, "not yet ported (InputHandler)")
+		assert.equal(
+			table.concat(belt:getTiling(plan, list), " "),
+			"0 1 1 0 0",
+			"a list that isn't the input handler's"
+		)
+		local plans = InputHandler.QueryEachable.new(nil, { list })
+		assert.equal(table.concat(belt:getTiling(plan, plans), " "), "0 1 1 4 0", "fed from the plan behind")
+		local query: any = setmetatable({}, InputHandler.QueryEachable)
+		function query.find(_self: any, x: number, y: number, size: number, check: (any) -> boolean): any
+			assert.equal({ x, y, size }, { 0, 0, 3 }, "a tile around it")
+			assert.equal({ check(plan), check(behindPlan) }, { false, false }, "it looks at every plan")
+			return nil
+		end
+		assert.equal(table.concat(belt:getTiling(plan, query), " "), "0 1 1 4 0", "with the plan behind")
 		-- What getTiling passes on: the plans by direction, Java's index 2 the one behind.
 		local directional: any = { [3] = behindPlan }
 		assert.equal(table.concat(belt:buildBlending(spot, 0, directional, true), " "), "0 1 1 4 0", "fed from behind")
@@ -279,9 +333,8 @@ return {
 		assert.equal(belt:canReplace(StackConveyor.new("stackish")), false, "stack conveyors are bridged over")
 		belt:setStats()
 		assert.equal(belt.stats.useCategories, true, "setStats runs")
-		assert.errors(function()
-			belt:icons()
-		end, "not yet ported (rendering)")
+		belt.regions = { { "first" }, { "second" } }
+		assert.equal(belt:icons(), { "first" })
 
 		belt:init()
 		local content = Vars.content
@@ -306,9 +359,16 @@ return {
 		assert.truthy(rawequal(belt:getReplacement(middle, Seq.with(middle, planAt(2))), belt), "nothing behind it")
 		crossed.build.rotation = 2
 		assert.truthy(rawequal(belt:getReplacement(middle, plans), belt), "along the belt, not across it")
-		assert.errors(function()
-			belt:handlePlacementLine(nil)
-		end, "not yet ported (Placement)")
+		-- The belts a bridge avoids: conveyor, duct, stack conveyor.
+		local others = { Conveyor.new("lineconv"), Duct.new("lineduct"), StackConveyor.new("linestack") }
+		local itemBridge = belt.bridgeReplacement
+		assert.equal(placementCall(belt, plans, others), { plans, itemBridge, true, { true, false, false } })
+		belt.bridgeReplacement = DuctBridge.new("lineway")
+		belt.junctionReplacement = nil
+		assert.equal(
+			placementCall(belt, plans, others),
+			{ plans, belt.bridgeReplacement, false, { true, true, false } }
+		)
 
 		local kept = Conveyor.new("keptish")
 		local ductBridge = DuctBridge.new("bridgish")
@@ -444,16 +504,20 @@ return {
 		duct:handlePlacementLine(nil) -- no bridge replacement yet: upstream returns
 		duct:setStats()
 		assert.equal(duct.stats.useCategories, true, "setStats runs")
-		assert.errors(function()
-			duct:icons()
-		end, "not yet ported (rendering)")
+		duct.topRegions = { "top" }
+		drawn.withAtlas({ "duct-bottom" }, function()
+			local icons = duct:icons()
+			assert.equal({ icons[1].name, icons[2] }, { "duct-bottom", "top" })
+		end)
 
 		duct:init()
 		assert.truthy(rawequal(duct.bridgeReplacement, Vars.content:block("duct-bridge")))
 		assert.equal(duct.junctionReplacement, nil, "upstream's duct junction line is commented out")
-		assert.errors(function()
-			duct:handlePlacementLine(nil)
-		end, "not yet ported (Placement)")
+		local others =
+			{ Conveyor.new("dlineconv"), Duct.new("dlineduct"), StackConveyor.new("dlinestack"), Router.new("dlineno") }
+		local plans = Seq.new()
+		local every = { true, true, true, false }
+		assert.equal(placementCall(duct, plans, others), { plans, duct.bridgeReplacement, false, every })
 
 		local tile: any = { x = 0, y = 0 }
 		assert.equal(duct:blends(tile, 0, 1, 0, 0, fakeOther(true)), true)
@@ -475,9 +539,12 @@ return {
 		assert.equal(junction.hasItems, true)
 		assert.equal(junction.priority, TargetPriority.transport)
 		assert.equal(junction:outputsItems(), true)
-		assert.errors(function()
+		junction.squareSprite = false
+		drawn.withAtlas({ "crossish-bottom", "crossish-top" }, function()
 			junction:load()
-		end, "not yet ported (rendering)")
+		end)
+		assert.equal(junction.squareSprite, true, "load marks it square")
+		assert.equal({ junction.bottomRegion.name, junction.topRegion.name }, { "crossish-bottom", "crossish-top" })
 		junction:setStats()
 		assert.equal(junction.stats.useCategories, true, "setStats runs")
 		junction:init()
@@ -581,12 +648,11 @@ return {
 		assert.equal(sorter.configurable, true)
 		assert.equal(sorter.saveConfig, true)
 		assert.equal(sorter:outputsItems(), true)
-		assert.errors(function()
-			sorter:drawPlanConfig({}, nil)
-		end, "not yet ported (rendering)")
-		assert.errors(function()
-			sorter:icons()
-		end, "not yet ported (rendering)")
+		sorter.region = "sortish"
+		drawn.withAtlas({ "source-bottom" }, function()
+			local icons = sorter:icons()
+			assert.equal({ icons[1].name, icons[2] }, { "source-bottom", "sortish" })
+		end)
 
 		local coal = content:item("coal")
 		local fakeBuild: any = {}
@@ -769,9 +835,6 @@ return {
 		assert.equal(bridge:positionsValid(5, 5, 5, 9), true)
 		assert.equal(bridge:positionsValid(5, 5, 5, 10), false)
 		assert.equal(bridge:positionsValid(5, 5, 6, 6), false)
-		assert.errors(function()
-			bridge:drawBridge(0, 0, 0, 1, 1, nil)
-		end, "not yet ported (rendering)")
 		bridge:init()
 		assert.equal(bridge.clipSize, 80, "the block, plus twice (range + 0.5) tiles")
 
@@ -840,9 +903,17 @@ return {
 		assert.equal(driver.outlineIcon, true)
 		assert.equal(driver.sync, true)
 		assert.truthy(bit32.band(driver.envEnabled, Env.space) ~= 0)
-		assert.errors(function()
+		-- After its own regions, load is the bolt's.
+		local bolt = { loads = 0 }
+		function bolt.load(self: any)
+			self.loads += 1
+		end
+		driver.bullet = bolt
+		drawn.withAtlas({ "driverish-base" }, function()
 			driver:load()
-		end, "not yet ported (rendering)")
+		end)
+		driver.bullet = nil
+		assert.equal({ driver.baseRegion.name, bolt.loads }, { "driverish-base", 1 })
 		driver:setStats()
 		assert.equal(driver.stats.useCategories, true, "setStats runs")
 

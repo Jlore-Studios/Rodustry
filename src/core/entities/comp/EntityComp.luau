@@ -7,6 +7,7 @@
 -- The translation: self() and as() cast in Java, so there is nothing to call. classId() and serialize() come from the
 -- definition (EntityProcess). `player == nil` is a server's, as it is upstream: nothing is local there.
 local EntityGroup = require("../EntityGroup")
+local lazy = require("../../java/lazy")
 
 local EntityComp = {}
 
@@ -27,9 +28,9 @@ EntityComp.component = {
 }
 
 -- Vars, on first use: requiring it at load would run before the game state exists.
-local function vars(): any
+local vars = lazy(function(): any
 	return (require :: any)("../../Vars")
-end
+end)
 
 local function isUnit(entity: any): boolean
 	return entity.components ~= nil and entity.components.UnitComp == true

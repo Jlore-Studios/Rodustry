@@ -1,11 +1,8 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/Thruster.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- A rotatable wall whose top region is drawn at its rotation.
---
--- Partial (port/status.json), each missing path erroring "not yet ported": rendering (drawPlanRegion,
--- icons and the building's drawCached; the top region stays nil, as every block's regions do).
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Wall = require("./Wall")
 

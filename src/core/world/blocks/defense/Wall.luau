@@ -1,13 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/Wall.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the sounds are nil.
 
 -- A wall: a solid, destructible block that stops units and bullets. It can throw lightning back at what
 -- shoots it, deflect bullets, and flash when hit.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": rendering (load, icons, and
--- the building's draw and drawCached, whose flash also decays there). The sounds are nil, as every block's are, but
--- their random pitch is still drawn from the game's random numbers.
+-- The sounds are nil, as every sound is, but their random pitch is still drawn from the game's random numbers.
 local Blending = require("../../../arc/graphics/Blending")
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
@@ -109,7 +107,7 @@ function Wall.init(self: Wall)
 end
 
 function Wall.icons(self: Wall): { any }
-	local atlas: any = Core.atlas
+	local atlas = Core.atlas
 	return { atlas:find(if atlas:has(self.name) then self.name else self.name .. "1") }
 end
 
@@ -191,18 +189,17 @@ function WallBuild.onProximityAdded(self: any)
 end
 
 function WallBuild.drawCached(self: any)
-	local block = self.block
-	if block.autotile then
-		Draw.rect(block.autotileRegions[TileBitmask.values[self.autotileBits + 1] + 1], self.x, self.y)
+	if self.block.autotile then
+		local region = self.block.autotileRegions[TileBitmask.values[self.autotileBits + 1] + 1]
+		Draw.rect(region, self.x, self.y)
 	else
 		Building.draw(self)
 	end
 end
 
 function WallBuild.draw(self: any)
-	local block = self.block
-
 	--draw flashing white overlay if enabled
+	local block = self.block
 	if block.flashHit and self.hit >= f32(0.001) then
 		Draw.color(block.flashColor)
 		Draw.alpha(self.hit * 0.5)
@@ -211,7 +208,7 @@ function WallBuild.draw(self: any)
 		Draw.blend()
 		Draw.reset()
 
-		if not (Vars :: any).state:isPaused() then
+		if not Vars.state:isPaused() then
 			self.hit = Mathf.clamp(f32(self.hit - f32(Time.delta / 10)))
 		end
 	end

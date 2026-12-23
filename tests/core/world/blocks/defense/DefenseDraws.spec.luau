@@ -326,4 +326,27 @@ tests["a door's plan is drawn open where it will be"] = scoped(function()
 	assert.equal(seen, { "open", "shut", "shut" })
 end)
 
+tests["a build tower draws what its unit builds, while it has power"] = scoped(function()
+	withContent({ "build-tower", "circle-shadow" }, function(list: any)
+		local tower, before = Blocks.buildTower, Blocks.buildTower.unitType
+		tower.unitType = maker
+		local build = tower:newBuilding():create(tower, Team.sharded)
+		tower.unitType = before
+		local layers = {}
+		build.unitField.drawBuilding = function()
+			table.insert(layers, Draw.z())
+		end
+		local regions = { tower.baseRegion, tower.region, tower.glowRegion }
+		tower.baseRegion = Core.atlas:find("build-tower")
+		tower.region, tower.glowRegion = tower.baseRegion, Core.atlas:find("none")
+		for _, efficiency in { 0, 0.5, 1 } do
+			build.efficiency = efficiency
+			list:begin()
+			build:draw()
+		end
+		tower.baseRegion, tower.region, tower.glowRegion = regions[1], regions[2], regions[3]
+		assert.equal(#layers, 2)
+	end)
+end)
+
 return tests
