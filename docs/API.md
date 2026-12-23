@@ -127,11 +127,46 @@ the same names. A tile is `{ x, y }`, a building any tile it is on, a unit its i
 - Send a `clientSnapshot` a few times a second. How far a player may go in one depends on the time since the last, as
   upstream checks it.
 
+## Clients: what the server sends, as bytes
+
+This shape is settled and being built (`lane/api-13-snapshots`); this line goes when it is done.
+
+A player's machine runs the port itself, as upstream's client does: `NetClient`, `Control`, `Renderer` and `UI`, in a
+world that it was sent. What goes over the wire is what upstream's server sends that player: the world when they join, then
+`NetServer.sync`'s snapshots and every call, each a packet in a buffer. With fog on, a snapshot leaves out the units
+the player's team can't see, as upstream's does. No second format describes the game: a client that needs something finds it
+where upstream's has it (`Groups.unit`, `Vars.world`, `Vars.state`).
+
+On the server:
+
+- `world:join({ ..., client = true })`: this player has such a client. The world's bytes are the first thing sent, and the
+  player is in the game (`joined`) once their client has loaded it and says so. Without `client`, the player is in at once
+  and nothing is kept for them: bots, tests, and hosts that draw from `status()` and `players()`.
+- `world:sent(id)`: what the server has sent this player since the last call, in order, as a list of `{ data, reliable }`.
+  `data` is a buffer, one packet. Send the reliable ones in order over a `RemoteEvent`. The others may be lost or come
+  late, and go over an `UnreliableRemoteEvent`. Call it for every player with a client after `step`, also after
+  a kick, whose packet is the last. What isn't taken piles up.
+- `world:receive(id, data)`: what this player's client sent, untrusted. Returns `true`, or `false` and why. It never raises
+  an error. The game's own rules then apply to it, as to an intent. A player can use both.
+
+On the client:
+
+- `Rodustry.clientProvider(send)`: the `NetProvider` to give `Net.new`. It calls `send(data, reliable)` with each packet for
+  the server, and `provider:receive(data)` takes each buffer that came. `Vars.net:connect(...)` then starts the join as
+  upstream's does. The host has already named the player, so the client's `ConnectPacket` isn't sent.
+
+What to count on:
+
+- A buffer is opaque. Its first byte is upstream's packet id and the rest is upstream's bytes, but deltas against what a client
+  already has may change that without changing the calls above.
+- A snapshot packet holds about 800 bytes (upstream's `maxSnapshotSize`), or one entity if that is larger. The world is one
+  buffer, as large as a save: split it if the transport has a limit.
+- A player is sent snapshots every `Administration.Config.snapshotInterval` milliseconds, 200 unless set.
+
 ## To come
 
 - Loading and saving a world, and maps from Mindustry's files (the saves lanes' `SaveIO`).
 - Menus and text inputs that world processors open for a player, and a player's plans shown to their team.
-- Snapshots: per player, as a buffer codec with deltas, respecting fog of war.
 - Appearance: a skin id and a name-style id per unit, building and player, which the renderer reads.
 - The Hex PvP and Tower Defense presets, and the hexes each team holds in a round's result.
 - Schematics: encode and decode Mindustry schematic strings.
