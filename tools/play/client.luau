@@ -21,6 +21,7 @@
 --   say(text)                 a click, or a tap, on the button with that text
 --   pick(block)               the block to build, by name; none without one
 --   built(), "server" or not  the buildings there are, by the client or by the server
+--   parts(class)              how many objects of a class there are in the world, "Part" or "Texture", used or not
 local fs = require("@lune/fs")
 local luau = require("@lune/luau") :: any
 local net = require("@lune/net") :: any
@@ -36,6 +37,7 @@ local json = require("../json") :: any
 local lib = require("../upload/lib") :: any
 local Pictures = require("../../roblox/client/Pictures") :: any
 local pixels = require("../../tests/roblox/pixels") :: any
+local PixmapIO = require("../../src/core/arc/graphics/PixmapIO") :: any
 local players = require("../../tests/roblox/players")
 local sounds = require("../../tests/roblox/sounds") :: any
 local Vars = require("../../src/core/Vars") :: any
@@ -123,9 +125,57 @@ if out ~= nil then
 	end
 end
 
--- The images made as the game runs hold their pixels, but no other image that is drawn into them.
+-- Draws an image into another, its middle at a pixel, turned clockwise, over what is there (BlendSourceOver).
+local function stamp(into: any, at: any, scale: any, turn: number, source: any)
+	local cos, sin = math.cos(math.rad(turn)), math.sin(math.rad(turn))
+	local wide, tall = source.Size.X, source.Size.Y
+	local width, height = into.Size.X, into.Size.Y
+	local reach = math.sqrt((wide * scale.X) ^ 2 + (tall * scale.Y) ^ 2) / 2
+	for y = math.max(0, math.floor(at.Y - reach)), math.min(height - 1, math.ceil(at.Y + reach)) do
+		for x = math.max(0, math.floor(at.X - reach)), math.min(width - 1, math.ceil(at.X + reach)) do
+			local dx, dy = x + 0.5 - at.X, y + 0.5 - at.Y
+			local u = math.floor((dx * cos + dy * sin) / scale.X + wide / 2)
+			local v = math.floor((dy * cos - dx * sin) / scale.Y + tall / 2)
+			if u < 0 or v < 0 or u >= wide or v >= tall then
+				continue
+			end
+			local from, to = (v * wide + u) * 4, (y * width + x) * 4
+			local alpha = buffer.readu8(source.data, from + 3) / 255
+			local under = buffer.readu8(into.data, to + 3) / 255 * (1 - alpha)
+			if alpha > 0 then
+				for n = 0, 2 do
+					local mixed = buffer.readu8(source.data, from + n) * alpha
+						+ buffer.readu8(into.data, to + n) * under
+					buffer.writeu8(into.data, to + n, math.round(mixed / (alpha + under)))
+				end
+				buffer.writeu8(into.data, to + 3, math.round((alpha + under) * 255))
+			end
+		end
+	end
+end
+
+-- The images made as the game runs hold their pixels, and those of what is drawn into them.
 local service = pixels.service()
 world.services.AssetService = service
+local makeImage = service.CreateEditableImage
+function service.CreateEditableImage(self: any, options: any): any
+	local image = makeImage(self, options)
+	if image ~= nil then
+		image.DrawImageTransformed = function(_image: any, at: any, scale: any, turn: number, source: any, _how: any)
+			stamp(image, at, scale, turn, source)
+		end
+	end
+	return image
+end
+-- One of upload's, a page or a picture, read.
+function service.CreateEditableImageAsync(self: any, content: any): any
+	local png = images[tonumber(string.match(content.Uri, "%d+$")) :: number].png
+	local pixmap = PixmapIO.readPNG(buffer.fromstring(png))
+	local size = roblox.Vector2.new(pixmap.width, pixmap.height)
+	local image = self:CreateEditableImage({ Size = size })
+	image:WritePixelsBuffer(roblox.Vector2.zero, size, pixmap.pixels)
+	return image
+end
 -- What an object shows: an image's uri, which for one made as the game runs is the one its content was given. Content that
 -- can't be edited stays as its image was.
 local contents: { [string]: any } = {}
@@ -337,6 +387,14 @@ local function built(where: string?): string
 	return if where == "server" then server(BUILT) else luau.load(BUILT, { environment = { Vars = Vars } })()
 end
 
+local function parts(class: string): number
+	local count = 0
+	for _, object in folder:GetDescendants() do
+		count += if object.ClassName == class then 1 else 0
+	end
+	return count
+end
+
 for _ = 1, 1000 do
 	if Vars.clientLoaded or player.kicked ~= nil then
 		break
@@ -378,6 +436,7 @@ luau.load(script, {
 		say = say,
 		pick = pick,
 		built = built,
+		parts = parts,
 	},
 })()
 
@@ -439,6 +498,10 @@ local function screen(object: any): any
 		of.image, of.color, of.clear = read(object, "Image"), color(object.ImageColor3), object.ImageTransparency
 		of.from = { object.ImageRectOffset.X, object.ImageRectOffset.Y }
 		of.part = { object.ImageRectSize.X, object.ImageRectSize.Y }
+		if object.ScaleType == roblox.Enum.ScaleType.Tile then
+			local tile = object.TileSize
+			of.tile = { tile.X.Scale, tile.X.Offset, tile.Y.Scale, tile.Y.Offset }
+		end
 	elseif of.class == "TextLabel" then
 		of.text, of.color, of.clear = object.Text, color(object.TextColor3), object.TextTransparency
 		of.textSize = object.TextSize
@@ -461,7 +524,13 @@ local function part(object: any): any
 		size = if wedge then { size.Z, size.Y } else { size.X, size.Z },
 		along = { along.X, along.Z },
 	}
-	local decal, surface = object:FindFirstChildOfClass("Decal"), object:FindFirstChildOfClass("SurfaceGui")
+	local texture = object:FindFirstChildOfClass("Texture")
+	local decal, surface = texture or object:FindFirstChildOfClass("Decal"), object:FindFirstChildOfClass("SurfaceGui")
+	if texture ~= nil then
+		-- In studs: how large an image is, and how far into one the left top of the part is (PartBackend's OFFSET).
+		of.tile = { texture.StudsPerTileU, texture.StudsPerTileV }
+		of.offset = { texture.OffsetStudsU, texture.OffsetStudsV }
+	end
 	if decal ~= nil then
 		of.image, of.color, of.clear = read(decal, "Texture"), color(decal.Color3), decal.Transparency
 	elseif surface ~= nil then

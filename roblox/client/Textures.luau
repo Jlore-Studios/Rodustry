@@ -10,6 +10,8 @@ local Pictures = require("./Pictures")
 local arc = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core"):WaitForChild("arc")
 local graphics = arc:WaitForChild("graphics")
 local Texture = require(graphics:WaitForChild("Texture")) :: any
+local FileType = (require(arc:WaitForChild("Files")) :: any).FileType
+local GameFiles = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("GameFiles")) :: any
 local TextureLoader = require(arc:WaitForChild("assets"):WaitForChild("loaders"):WaitForChild("TextureLoader")) :: any
 
 local Textures = setmetatable({}, TextureLoader)
@@ -20,15 +22,20 @@ function Textures.new(resolver: (name: string) -> any): any
 	return setmetatable(TextureLoader.new(resolver), Textures)
 end
 
+-- Whether a file can be read here. One of the game's own that isn't for clients is there by name alone (Files.has).
+local function comes(fileName: string, file: any): boolean
+	return file:exists() and (file:type() ~= FileType.internal or GameFiles.forClients(fileName))
+end
+
 function Textures.loadAsync(self: any, manager: any, fileName: string, file: any, parameter: any?)
-	if Pictures[fileName] == nil or file:exists() then
+	if Pictures[fileName] == nil or comes(fileName, file) then
 		TextureLoader.loadAsync(self, manager, fileName, file, parameter)
 	end
 end
 
 function Textures.loadSync(self: any, manager: any, fileName: string, file: any, parameter: any?): any
 	local size = Pictures[fileName]
-	if size == nil or file:exists() then
+	if size == nil or comes(fileName, file) then
 		return TextureLoader.loadSync(self, manager, fileName, file, parameter)
 	end
 	-- Its name is the one tools/upload gives the image.
