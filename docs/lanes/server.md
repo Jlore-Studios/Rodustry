@@ -15,10 +15,14 @@ One world of the public API ([API.md](../API.md)) after another, a round each, o
 | `server/Texts` | Between a player's intents and the world: no text gets in before the filter has seen it. |
 | `server/Code` | The words in a processor's code, for the filter. |
 | `server/TextFilter` | The filter itself, a hook. `TextService` is the default. |
+| `server/Kept` | The files that players keep: to their machine when it asks, and their changes into the store. |
+| `server/Store` | Where those files are between visits: an interface. A `DataStoreService` one is the default. |
 | `server/Rounds` | The demo's own map, until the API loads the game's. |
 | `shared/Plain` | An intent as bytes and back. |
 | `shared/Frames` | Packets as a stream cut into chunks, or in bundles. |
+| `shared/KeptFiles` | A player's files, and what changed in them, as chunks. |
 | `client/Link` | The client's end. |
+| `client/Kept` | The client's end of the kept files. |
 | `client/Printed` | What a player may see of a text that a processor prints. |
 
 What goes over the remotes (`shared/Remotes`):
@@ -28,12 +32,16 @@ What goes over the remotes (`shared/Remotes`):
 - `Packets`, server to client, reliable: the player's session, then the next chunk of the stream of packets that must
   arrive. A packet that may be lost but is too large for an unreliable event is in it too.
 - `Snapshots`, server to client, unreliable: the session, then a bundle of packets that may be lost, 900 bytes at most.
-- `Events`, server to client: a name and its data, for what isn't the game's own. Today only `textRefused`, with why:
-  `"chat"`, `"code"`, `"filter"` or `"soon"`.
+- `Events`, server to client: a name and its data, for what isn't the game's own: `textRefused`, with why
+  (`"chat"`, `"code"`, `"filter"` or `"soon"`), and `notKept`, with the name of a file that there is no room for, or
+  with none when nothing more of this visit is kept.
+- `RodustryKept`, a `RemoteFunction`: chunk by chunk, the files that the player's last visit left.
+- `RodustryKeep`, client to server: the next chunk of what the player changed.
 
 ## Done
 
 1. `lane/server-02-game`: the game. (The payloads lane was to do this and hadn't begun, so there is no 01.)
+2. `lane/server-03-files`: the files a player keeps.
 
 ## Decisions
 
@@ -65,14 +73,20 @@ What goes over the remotes (`shared/Remotes`):
 - **A config that inflates** past what a processor holds is refused before the game sees it, and a player may have two
   megabytes inflated at once and half a megabyte a second. A few hundred bytes can hold 300,000. `Zlib.inflatePrefix` has
   a limit for this now.
+- **A player's files are one key** of the data store, `player_<user id>`, in base 64. So they are saved together, and
+  deleted together when Roblox passes on that a player wants to be forgotten. That leaves some 3 MB of files for each.
+- **One server at a time** holds a player's files. The next one waits up to ten seconds for it to let go, and then takes
+  them, since a server that broke down never does. What the first one saves after that is refused.
+- **Files that couldn't be loaded** aren't saved in that visit either, for that would write over them. The client knows
+  (`Kept.get`'s second result) and can say so.
+- **Saves** are every 30 seconds at most, less often for large files (4 MB a minute is Roblox's limit), and as the player
+  leaves or the server closes.
 - `shared/Pieces`, one large snapshot in pieces that may be lost, isn't used any more: the API's packets are small ones
   that stand alone. It is still there with its specs. Whoever agrees can take both out.
 
 ## Next
 
-1. `lane/server-03-files`: the store for the files a player keeps, behind an interface, with `DataStoreService` as its
-   default.
-2. `lane/server-04-packs`: content packs, for each player on demand, through the content filter.
+1. `lane/server-04-packs`: content packs, for each player on demand, through the content filter.
 
 ## Needs
 
@@ -86,6 +100,9 @@ What goes over the remotes (`shared/Remotes`):
   - The chat box: `TextChannel:SendAsync` for what a player says, and `TextChatService.MessageReceived` into
     `ChatFragment`. What starts with `/`, but for `/t` and `/a`, is a `sendChatMessage` intent. Until then
     Roblox's own chat window does.
+  - The kept files: `local kept, saving = Kept.get()` (`client/Kept`) before `HostFiles.new(kept, resource)`, and
+    `app.keep = Kept.keep`. When `saving` is false, tell the player that nothing they change stays. The event `notKept`
+    names a file that there was no room for, or none when nothing more is kept.
 - `view` or `ui`, whoever draws the text of a message block or of a display's `print`: draw `printed:get(text)`
   (`client/Printed`), not the text itself. Nothing draws either today.
 - `api`:
@@ -99,6 +116,8 @@ What goes over the remotes (`shared/Remotes`):
   the docs.
 - That `TextService` takes a user's texts for the author's while the author is in the server, and what it does when a
   printed text's author has left.
+- How data stores behave for real: the budget with a full place, and the 30 seconds a closing server has. A place needs
+  "Studio Access to API Services" on for them to work in Studio.
 - What a step costs on a Roblox server with a full place.
 
 ## Open problems

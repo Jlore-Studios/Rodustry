@@ -103,8 +103,8 @@ local function setup(): Roblox
 				table.insert(server.threads, thread)
 				assert.truthy(coroutine.resume(thread))
 			end,
-			refused = function(_player: any, name: string)
-				table.insert(server.refused, name)
+			refused = function(_player: any, name: string?)
+				table.insert(server.refused, name or "all")
 			end,
 		})
 		local remotes: { [string]: any } = {}
@@ -328,6 +328,39 @@ return {
 		assert.equal(roblox.data.player_7.holder, nil)
 	end,
 
+	["one who is back before their last save is done gets what it saved"] = function()
+		local roblox = setup()
+		local server = roblox.server("one")
+		local client = server.client(ANA)
+		client.get()
+		client.keep({ { name = "a", bytes = bytes(3, 1) } })
+		roblox.before = function()
+			coroutine.yield()
+		end
+		local leaving = coroutine.create(function()
+			server.kept:remove(ANA)
+		end)
+		coroutine.resume(leaving)
+		roblox.before = function() end
+		local rounds = 0
+		roblox.meanwhile = function()
+			rounds += 1
+			if rounds == 2 then
+				assert.truthy(coroutine.resume(leaving))
+			end
+		end
+		-- The same user, who is another Player to Roblox now.
+		local again = { UserId = ANA.UserId, Name = "ana" }
+		assert.equal(text((server.client(again).get())), { a = buffer.tostring(bytes(3, 1)) })
+		assert.equal(rounds, 2)
+		assert.equal(roblox.data.player_7.holder, "one")
+		server.client(again).keep({ { name = "b", bytes = bytes(3, 2) } })
+		server.kept:remove(again)
+		local files = roblox.data.player_7.files
+		assert.truthy(files.a ~= nil and files.b ~= nil)
+		assert.equal(server.world.warnings, {})
+	end,
+
 	["one who leaves while their files are loaded lets go of them"] = function()
 		local roblox = setup()
 		local server = roblox.server("one")
@@ -454,6 +487,8 @@ return {
 		client.keep({ { name = "b", bytes = bytes(3, 1) } })
 		assert.equal(kept.shelves[ANA].count, 1)
 		assert.equal(kept.shelves[ANA].held, true)
+		-- They hear of it, once.
+		assert.equal(server.refused, { "all" })
 
 		-- More than a player may send.
 		local bo = { UserId = 8, Name = "bo" }
@@ -463,6 +498,7 @@ return {
 			other.keep({ { name = "a", bytes = buffer.create(2900000) } })
 		end
 		assert.equal(kept.shelves[bo].reader.broken, true)
+		assert.equal(server.refused, { "all", "all" })
 		-- And ask for.
 		local answers = 0
 		for _ = 1, 500 do

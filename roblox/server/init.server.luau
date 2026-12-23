@@ -40,7 +40,7 @@ local kept = Kept.new({
 	clock = os.clock,
 	wait = task.wait,
 	spawn = task.spawn,
-	refused = function(player: Player, name: string)
+	refused = function(player: Player, name: string?)
 		link:event(player, "notKept", name)
 	end,
 })

@@ -10,6 +10,7 @@ local Host = require("../../src/api/Host")
 local keep = require("../keep")
 local FileSystem = require("../../src/core/java/FileSystem") :: any
 local PacketCodec = require("../../src/net/PacketCodec") :: any
+local host = require("./host")
 local place = require("./place")
 local players = require("./players")
 local roblox: any = require("@lune/roblox")
