@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/logic/LogicBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-21. Changes: the overloads that take a type of their own have its name.
 
@@ -73,7 +74,10 @@ local logicAI = lazy(function(): any
 	return (require :: any)("../../../ai/types/LogicAI")
 end)
 
-local f32 = Num.f32
+-- Num.f32, inlined here.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
 
 local LogicBlock = setmetatable({}, Block)
 LogicBlock.__index = LogicBlock
@@ -349,10 +353,20 @@ local function try(fn: () -> ()): boolean
 	return ok
 end
 
--- Java's `other instanceof ConstructBuild`.
+local constructBlock = lazy(function(): any
+	return (require :: any)("../../../world/blocks/ConstructBlock")
+end)
+
+-- Java's `other instanceof ConstructBuild`, kept by the building's class: every link asks it every tick.
+local constructClasses: { [any]: boolean } = {}
 local function isConstructBuild(other: any): boolean
-	local ConstructBlock = (require :: any)("../../../world/blocks/ConstructBlock")
-	return Building.instanceOf(other, ConstructBlock.ConstructBuild)
+	local class = getmetatable(other)
+	local known = constructClasses[class]
+	if known == nil then
+		known = Building.instanceOf(other, constructBlock().ConstructBuild)
+		constructClasses[class] = known
+	end
+	return known
 end
 
 -- Java's `x instanceof Unit`, as LExecutor tells one.
@@ -861,17 +875,24 @@ function LogicBuild.validLink(self: any, other: any): boolean
 	if other == nil or not other:isValid() then
 		return false
 	end
-	local rules, privileged = Vars.state.rules, self.block.privileged
-	return (
-		privileged
-		or (
-			not other.block.privileged
-			and other.team == self.team
-			and other:within(self, f32(self.block.range + f32(f32(other.block.size * Vars.tilesize) / 2)))
-		)
-	)
-		and not (privileged and not rules.worldProcessorPlayerLink and other.team == rules.defaultTeam)
-		and not isConstructBuild(other)
+	local block, target = self.block, other.block
+	if block.privileged then
+		local rules = Vars.state.rules
+		if not rules.worldProcessorPlayerLink and other.team == rules.defaultTeam then
+			return false
+		end
+	else
+		if target.privileged or other.team ~= self.team then
+			return false
+		end
+		-- other.within(this, range + other.block.size * tilesize / 2f), without its six calls.
+		local range = f32(block.range + f32(f32(target.size * Vars.tilesize) / 2))
+		local xd, yd = f32(self.x - other.x), f32(self.y - other.y)
+		if not (f32(f32(xd * xd) + f32(yd * yd)) < f32(range * range)) then
+			return false
+		end
+	end
+	return not isConstructBuild(other)
 end
 
 function LogicBuild.shouldShowConfigure(self: any, _player: any): boolean

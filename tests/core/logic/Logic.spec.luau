@@ -343,6 +343,71 @@ return keep({}, {
 		assert.none(wrong, "operations that differ from Java's")
 	end,
 
+	["an operation on small whole numbers gives what it gives on longs"] = function()
+		-- Both sides of every bound that the shortcuts of LogicOp have, and a fraction, -0 and what isn't finite.
+		local edges = { 0, -0, 0.5, 1, 1.9, 5, 21, 21.9, 22, 31, 32, 33, 63, 64, 65, -1, -0.5, -7, 2 ^ 31 - 1, 2 ^ 31 }
+		for _, x in
+			{ 0xdeadbeef, 2 ^ 32 - 1, 2 ^ 32 - 0.5, 2 ^ 32, 2 ^ 53 - 1, 2 ^ 63, -2 ^ 31, -2 ^ 40, 0 / 0, math.huge }
+		do
+			table.insert(edges, x)
+		end
+		local function shift(op: any): any
+			return function(ahi: number, alo: number, _bhi: number, blo: number): (number, number)
+				return op(ahi, alo, blo % 64)
+			end
+		end
+		local ops: { [string]: any } = {
+			["and"] = Long.band,
+			["or"] = Long.bor,
+			xor = Long.bxor,
+			shl = shift(Long.shl),
+			shr = shift(Long.shr),
+			ushr = shift(Long.ushr),
+		}
+		for name, op in ops do
+			for _, a in edges do
+				for _, b in edges do
+					local ahi, alo = Long.fromDouble(a)
+					local bhi, blo = Long.fromDouble(b)
+					local want = Long.toNumber(op(ahi, alo, bhi, blo))
+					assert.equal(bits(LogicOp[name].function2(a, b)), bits(want), `{a} {name} {b}`)
+				end
+			end
+		end
+	end,
+
+	["an op reads a number that isn't finite as 0, and leaves a constant as it is"] = function()
+		local a, b, dest = LVar.new("a"), LVar.new("b"), LVar.new("dest")
+		b.numval = 2
+		for _, x in { 0 / 0, math.huge, -math.huge } do
+			-- No instruction leaves one, but a field can hold it.
+			a.numval = x
+			assert.equal({ a:num(), a:numi(), a:numf() }, { 0, 0, 0 })
+			LExecutor.OpI.new(LogicOp.add, a, b, dest):run(nil)
+			assert.equal(value(dest), bits(2))
+			assert.equal(ConditionOp.lessThan:test(a, b), true)
+			assert.equal(ConditionOp.greaterThan:test(a, b), false)
+		end
+		-- And what comes out as one is null, over the number that was there.
+		LExecutor.OpI.new(LogicOp.div, b, LVar.new("zero"), dest):run(nil)
+		assert.equal({ dest.isobj, dest.objval == nil, dest.numval } :: { any }, { true, true, 2 })
+
+		local constant = LVar.new("constant", nil, true)
+		constant.numval = 5
+		LExecutor.OpI.new(LogicOp.add, b, b, constant):run(nil)
+		assert.equal(value(constant), bits(5))
+	end,
+
+	["a printed number is a long's digits"] = function()
+		for _, x in
+			{ 0, -0, 1, -1, 0.000001, 12.999999, 2 ^ 31, -2 ^ 40, 2 ^ 53 - 1, 1 - 2 ^ 53, 2 ^ 53, -2 ^ 53, 2 ^ 60 }
+		do
+			local want = Long.toDecimal(Long.fromDouble(math.round(x)))
+			assert.equal(LExecutor.PrintI.numberText(x), want)
+		end
+		assert.equal(LExecutor.PrintI.numberText(2.5), "2.5")
+	end,
+
 	["programs leave Java's variables, text, drawings, rules and errors"] = function()
 		restoring(function()
 			local wrong: { string } = {}
