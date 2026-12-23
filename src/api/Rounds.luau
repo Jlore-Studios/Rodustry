@@ -213,11 +213,8 @@ function Rounds.stop(round: Round)
 	round.server:stop()
 end
 
--- Listens for what the mode tells. Whoever calls this collects the listeners.
-function Rounds.listen(round: Round, push: Push)
-	local function now(): number
-		return Vars.state.updateId
-	end
+-- Listens for what the mode tells; now() is the world's tick. Whoever calls this collects the listeners.
+function Rounds.listen(round: Round, now: () -> number, push: Push)
 	Events.on(ModeEvents.RoundStartEvent, function(e: any)
 		push({
 			type = "roundStart",

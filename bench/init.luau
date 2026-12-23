@@ -6,7 +6,7 @@
 --   lune run bench profile <name>          where a scenario's time goes, by function (allocations <name>: its garbage)
 --   lune run bench clients [name ...]      what clients cost: a late join, and the bytes each is sent (joins <name>: a
 --                                          join's profile)
---   lune run bench steps [name ...]        what longer steps would cost: 1 to 4 ticks at once, as upstream's server takes
+--   lune run bench steps [name ...]        what longer steps cost: 1 to 4 ticks at once, as a server takes that is late
 --   lune run bench compare <folder> [name ...]   this checkout against another one, tick by tick
 -- Options: --runs <n>, how many runs to take the middle of; --as server|native|none, how modules are compiled (loader).
 -- Fails on a world that ends another way than the baseline's, and on more than twice its time. Run nothing else
@@ -61,12 +61,6 @@ local function measure(name: string, kind: loader.Kind, length: number): (stats.
 	local began = os.clock()
 	local world = scenario.start(scenario.seed)
 	settle(load)
-	if length ~= 1 then
-		-- The API's steps are a tick each. Upstream's server sets a provider like this one (ServerControl).
-		load("src/core/arc/util/Time").setDeltaProvider(function(): number
-			return length
-		end)
-	end
 	local start = os.clock() - began
 
 	local times: { number } = table.create(scenario.ticks)
@@ -78,7 +72,12 @@ local function measure(name: string, kind: loader.Kind, length: number): (stats.
 		for i = tick - length + 1, tick do
 			scenario.act(world, i)
 		end
-		world:step()
+		if length == 1 then
+			-- Also a checkout to compare with that has no longer steps.
+			world:step()
+		else
+			world:step(length, length)
+		end
 		local took = (os.clock() - started) * 1000
 		table.insert(every, took)
 		if tick <= scenario.warm then

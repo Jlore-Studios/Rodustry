@@ -1,0 +1,68 @@
+{"scenario": "step-2-waves-ground", "samples": [
+{"tick": 0, "wave": 1, "wavetime": 60.0, "enemies": 0, "unitList": [], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 30, "wave": 2, "wavetime": 300.0, "enemies": 0, "unitList": [
+  {"type": "dagger", "team": "crux", "x": 244.42978, "y": 63.374557, "rotation": 141.24226, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "baseRotation()": 0.0}], "rand": "2d25c9924d25b67b,2c0c29df0b39a216"},
+{"tick": 60, "wave": 2, "wavetime": 240.0, "enemies": 1, "unitList": [
+  {"type": "dagger", "team": "crux", "x": 233.28532, "y": 74.120544, "rotation": 147.66724, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.42247814, "vel.y": 0.26741776, "baseRotation()": 137.03748}], "rand": "2c0c29df0b39a216,c80f009cd532dbfd"},
+{"tick": 90, "wave": 2, "wavetime": 180.0, "enemies": 1, "unitList": [
+  {"type": "dagger", "team": "crux", "x": 212.46083, "y": 94.27995, "rotation": 116.260956, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.20847633, "vel.y": 0.45446414, "baseRotation()": 136.26083}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 120, "wave": 2, "wavetime": 120.0, "enemies": 1, "unitList": [
+  {"type": "dagger", "team": "crux", "x": 191.84578, "y": 114.6965, "rotation": 165.79144, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.41429108, "vel.y": 0.27993372, "baseRotation()": 145.93126}], "rand": "d9ab497628875423,1a6d633f7b8af52b"},
+{"tick": 150, "wave": 2, "wavetime": 60.0, "enemies": 1, "unitList": [
+  {"type": "dagger", "team": "crux", "x": 171.77536, "y": 135.65425, "rotation": 178.24757, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.40796268, "vel.y": 0.2890786, "baseRotation()": 114.33462}], "rand": "3955830eeba8d378,21c08691e8bdb4da"},
+{"tick": 180, "wave": 3, "wavetime": 300.0, "enemies": 1, "unitList": [
+  {"type": "dagger", "team": "crux", "x": 160.27782, "y": 161.41609, "rotation": 192.25449, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.020990206, "vel.y": 0.49955922, "baseRotation()": 92.40585},
+  {"type": "dagger", "team": "crux", "x": 224.85934, "y": 42.826958, "rotation": 128.63258, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "baseRotation()": 0.0},
+  {"type": "dagger", "team": "crux", "x": 242.98593, "y": 32.281086, "rotation": 131.54187, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "baseRotation()": 0.0}], "rand": "ef1b7d219ace0b60,6a03af9cae5ab4d1"},
+{"tick": 210, "wave": 3, "wavetime": 240.0, "enemies": 3, "unitList": [
+  {"type": "dagger", "team": "crux", "x": 160.00365, "y": 191.41261, "rotation": 206.77124, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -2.876957E-4, "vel.y": 0.4999999, "baseRotation()": 90.0333},
+  {"type": "dagger", "team": "crux", "x": 213.46928, "y": 53.278023, "rotation": 128.63406, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.22711486, "vel.y": 0.44544232, "baseRotation()": 148.63417},
+  {"type": "dagger", "team": "crux", "x": 232.60732, "y": 43.600506, "rotation": 144.20282, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.44518077, "vel.y": 0.22762716, "baseRotation()": 124.203064}], "rand": "23530168419986a9,7d71818a052e178e"},
+{"tick": 240, "wave": 3, "wavetime": 180.0, "enemies": 3, "unitList": [
+  {"type": "dagger", "team": "crux", "x": 154.88747, "y": 219.81854, "rotation": 220.7185, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.28405067, "vel.y": 0.41147935, "baseRotation()": 124.61813},
+  {"type": "dagger", "team": "crux", "x": 193.10254, "y": 73.83653, "rotation": 145.8874, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.41396883, "vel.y": 0.2804101, "baseRotation()": 134.55432},
+  {"type": "dagger", "team": "crux", "x": 212.60759, "y": 64.6052, "rotation": 121.937256, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.26449516, "vel.y": 0.4243139, "baseRotation()": 121.93729}], "rand": "4029b88dcd621b92,01640aaf719b1936"},
+{"tick": 270, "wave": 3, "wavetime": 120.0, "enemies": 3, "unitList": [
+  {"type": "dagger", "team": "crux", "x": 131.78993, "y": 218.44014, "rotation": 214.01877, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.3743776, "vel.y": -0.3314233, "baseRotation()": 219.27597},
+  {"type": "dagger", "team": "crux", "x": 172.48317, "y": 94.23225, "rotation": 159.14603, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.20865056, "vel.y": 0.45438412, "baseRotation()": 135.9971},
+  {"type": "dagger", "team": "crux", "x": 191.45639, "y": 84.37061, "rotation": 144.03943, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.26984373, "vel.y": 0.42093277, "baseRotation()": 154.03952}], "rand": "29e20f5f7a11db91,d684bfe4590f004b"},
+{"tick": 300, "wave": 3, "wavetime": 60.0, "enemies": 3, "unitList": [
+  {"type": "dagger", "team": "crux", "x": 110.0801, "y": 197.90082, "rotation": 208.87915, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.14349388, "vel.y": -0.13931802, "baseRotation()": 224.13235},
+  {"type": "dagger", "team": "crux", "x": 160.3022, "y": 119.73048, "rotation": 170.973, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.018307809, "vel.y": 0.49966472, "baseRotation()": 92.09871},
+  {"type": "dagger", "team": "crux", "x": 172.02608, "y": 106.1076, "rotation": 162.62483, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.28215405, "vel.y": 0.4127822, "baseRotation()": 124.354034}], "rand": "c82167190e55452d,0dc4a592a0e1ebb9"},
+{"tick": 330, "wave": 4, "wavetime": 300.0, "enemies": 3, "unitList": [
+  {"type": "dagger", "team": "crux", "x": 109.60191, "y": 197.43654, "rotation": 211.28775, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "baseRotation()": 224.13235},
+  {"type": "dagger", "team": "crux", "x": 160.00246, "y": 149.72665, "rotation": 186.24628, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.5, "baseRotation()": 90.055145},
+  {"type": "dagger", "team": "crux", "x": 160.26465, "y": 131.94528, "rotation": 176.94968, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.03247838, "vel.y": 0.49894404, "baseRotation()": 93.72444},
+  {"type": "dagger", "team": "crux", "x": 242.3325, "y": 63.829067, "rotation": 140.8094, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "baseRotation()": 0.0},
+  {"type": "dagger", "team": "crux", "x": 229.25278, "y": 36.146843, "rotation": 128.32478, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "baseRotation()": 0.0},
+  {"type": "dagger", "team": "crux", "x": 238.331, "y": 63.912712, "rotation": 139.66856, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "baseRotation()": 0.0}], "rand": "9dd4761708e3d506,0cb5bbd93d6f8462"},
+{"tick": 360, "wave": 4, "wavetime": 240.0, "enemies": 6, "unitList": [
+  {"type": "dagger", "team": "crux", "x": 109.60191, "y": 197.43654, "rotation": 211.28775, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "baseRotation()": 224.13235},
+  {"type": "dagger", "team": "crux", "x": 160.0013, "y": 179.72665, "rotation": 201.34871, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.5, "baseRotation()": 90.0},
+  {"type": "dagger", "team": "crux", "x": 160.00217, "y": 161.94176, "rotation": 192.52856, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.5, "baseRotation()": 90.0333},
+  {"type": "dagger", "team": "crux", "x": 234.60416, "y": 75.152756, "rotation": 143.71707, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.45478338, "vel.y": 0.20777886, "baseRotation()": 123.71751},
+  {"type": "dagger", "team": "crux", "x": 219.08357, "y": 47.755077, "rotation": 134.8327, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.40120363, "vel.y": 0.2983884, "baseRotation()": 113.71902},
+  {"type": "dagger", "team": "crux", "x": 223.75381, "y": 74.26722, "rotation": 143.51431, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.40200323, "vel.y": 0.29731032, "baseRotation()": 143.51418}], "rand": "990dabe5f9987e24,23c403e38aa46b3c"},
+{"tick": 390, "wave": 4, "wavetime": 180.0, "enemies": 6, "unitList": [
+  {"type": "dagger", "team": "crux", "x": 109.60191, "y": 197.43654, "rotation": 211.28775, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "baseRotation()": 224.13235},
+  {"type": "dagger", "team": "crux", "x": 160.0013, "y": 209.72665, "rotation": 214.47298, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.5, "baseRotation()": 90.0},
+  {"type": "dagger", "team": "crux", "x": 160.001, "y": 191.94176, "rotation": 207.00648, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.5, "baseRotation()": 90.0},
+  {"type": "dagger", "team": "crux", "x": 213.84119, "y": 95.349, "rotation": 124.0247, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.27977484, "vel.y": 0.41439837, "baseRotation()": 124.02497},
+  {"type": "dagger", "team": "crux", "x": 197.46431, "y": 67.735245, "rotation": 142.02017, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.39411426, "vel.y": 0.3076913, "baseRotation()": 142.02014},
+  {"type": "dagger", "team": "crux", "x": 203.21318, "y": 94.931496, "rotation": 141.0314, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.38874593, "vel.y": 0.31444657, "baseRotation()": 123.27289}], "rand": "0eae07191b7958d5,199385b390432857"},
+{"tick": 420, "wave": 4, "wavetime": 120.0, "enemies": 6, "unitList": [
+  {"type": "dagger", "team": "crux", "x": 109.60191, "y": 197.43654, "rotation": 211.28775, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "baseRotation()": 224.13235},
+  {"type": "dagger", "team": "crux", "x": 140.84941, "y": 225.79442, "rotation": 218.29086, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.46890295, "vel.y": -0.17358015, "baseRotation()": 192.11044},
+  {"type": "dagger", "team": "crux", "x": 154.72499, "y": 220.23306, "rotation": 220.90228, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.3368437, "vel.y": 0.3695082, "baseRotation()": 125.89214},
+  {"type": "dagger", "team": "crux", "x": 193.23813, "y": 115.832146, "rotation": 155.7093, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.45573476, "vel.y": 0.20568377, "baseRotation()": 146.33142},
+  {"type": "dagger", "team": "crux", "x": 176.6437, "y": 88.601616, "rotation": 153.25853, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.37991646, "vel.y": 0.32505918, "baseRotation()": 139.44926},
+  {"type": "dagger", "team": "crux", "x": 181.59593, "y": 115.21779, "rotation": 165.76053, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.38016573, "vel.y": 0.3247677, "baseRotation()": 139.49326}], "rand": "c013207b36b6aad3,f98774be502b4d27"},
+{"tick": 450, "wave": 4, "wavetime": 60.0, "enemies": 6, "unitList": [
+  {"type": "dagger", "team": "crux", "x": 109.60191, "y": 197.43654, "rotation": 211.28775, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "baseRotation()": 224.13235},
+  {"type": "dagger", "team": "crux", "x": 119.223526, "y": 205.90973, "rotation": 211.50934, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.38693064, "vel.y": -0.3166776, "baseRotation()": 219.29836},
+  {"type": "dagger", "team": "crux", "x": 131.21594, "y": 217.83197, "rotation": 208.29436, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.3760252, "vel.y": -0.32955283, "baseRotation()": 228.39734},
+  {"type": "dagger", "team": "crux", "x": 173.17307, "y": 137.0022, "rotation": 177.44725, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.29715616, "vel.y": 0.40211713, "baseRotation()": 126.46397},
+  {"type": "dagger", "team": "crux", "x": 160.80713, "y": 112.56418, "rotation": 167.26805, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.05387216, "vel.y": 0.49708933, "baseRotation()": 96.18517},
+  {"type": "dagger", "team": "crux", "x": 162.25325, "y": 137.23991, "rotation": 178.73717, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": -0.15802383, "vel.y": 0.4743716, "baseRotation()": 108.44579}], "rand": "0c86aa3e9253bd8a,1eaac9cbbc5f3ac9"}
+]}

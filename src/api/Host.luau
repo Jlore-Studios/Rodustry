@@ -6,7 +6,7 @@
 --   local host = Host.launch()     loads the content and makes the empty game, as the server does when it starts
 --   Host.launch(Settings.new())    the same, with settings that last: they are in the files, as a campaign needs them
 --   host:reset(seed)               an empty game, the same every time for the same seed
---   host:frame()                   one frame: the posted tasks, the clock, the async processes, the logic
+--   host:frame(ticks)              one frame, a tick long if nil: the posted tasks, the clock, the async processes, the logic
 --   host:leave(), host:enter()     steps out of the port's globals, and back in
 --   host:close()                   leaves for good
 --
@@ -152,8 +152,11 @@ local function put(globals: Globals)
 	putNames(globals.names)
 end
 
-local function aTick(): number
-	return 1
+-- How long the frame that runs is, in ticks.
+local length = 1
+
+local function frameLength(): number
+	return length
 end
 
 local function checkFree(level: number)
@@ -224,6 +227,8 @@ end
 -- steps from here on give the same game. Set its rules and load a map, then call logic:play().
 function Host.reset(self: Host, seed: number)
 	checkIn(self)
+	-- Whatever the last frame's was: making a world reads it.
+	Time.delta = 1
 	self.connections:closeServer()
 	Vars.net:disconnect()
 	self.logic:reset()
@@ -240,7 +245,7 @@ function Host.reset(self: Host, seed: number)
 	-- No further, since Time.globalTime is a float, which loses parts of a tick past 2^23, some 1,500 resets away.
 	Time.setInternalTime(0)
 	Time.nextMinute()
-	Time.setDeltaProvider(aTick)
+	Time.setDeltaProvider(frameLength)
 	-- What the server and the universe know from before: who was kicked, how long it has all lasted. A campaign with
 	-- settings that last is gone too, so one that goes on isn't reset.
 	Core.settings:clear()
@@ -253,10 +258,13 @@ function Host.reset(self: Host, seed: number)
 	PowerNode.maxRange = self.maxRange
 end
 
--- One frame of the game, as long as Time's delta provider says (a tick, unless the host sets another).
-function Host.frame(self: Host)
+-- One frame of the game: a tick, or as many at once as it is told, as upstream's server takes when it is late
+-- (ServerControl). Time's delta provider says so, unless someone set another.
+function Host.frame(self: Host, ticks: number?)
 	checkIn(self)
+	length = ticks or 1
 	self.app:frame()
+	length = 1
 end
 
 -- Steps out of the port's globals.
@@ -267,11 +275,12 @@ function Host.leave(self: Host)
 	dropEffects(self)
 	Groups.clear()
 	Time.clear()
+	Time.delta = 1
 	self.drop()
 	local inside = take()
 	put(self.swapped)
 	self.swapped = inside
-	Time.setDeltaProvider(aTick)
+	Time.setDeltaProvider(frameLength)
 	current = nil
 end
 

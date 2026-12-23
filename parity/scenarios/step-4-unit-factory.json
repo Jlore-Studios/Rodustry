@@ -1,0 +1,28 @@
+{
+  "about": "As unit-factory, by a server that is late: 4 ticks at a time.",
+  "map": {"width": 36, "height": 28, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false, "unitBuildSpeedMultiplier": 6},
+  "blocks": [
+    {"block": "ground-factory", "x": 8, "y": 8, "rotation": 0, "config": 0},
+    {"block": "item-source", "x": 8, "y": 6, "config": {"item": "silicon"}},
+    {"block": "item-source", "x": 7, "y": 6, "config": {"item": "lead"}},
+    {"block": "item-source", "x": 9, "y": 6, "config": {"item": "coal"}},
+    {"block": "power-source", "x": 8, "y": 10},
+    {"block": "air-factory", "x": 8, "y": 18, "rotation": 1, "config": {"unit": "mono"}},
+    {"block": "item-source", "x": 8, "y": 16, "config": {"item": "silicon"}},
+    {"block": "power-source", "x": 6, "y": 18},
+    {"block": "core-shard", "x": 24, "y": 20}
+  ],
+  "actions": [
+    {"tick": 100, "do": "config", "x": 8, "y": 8, "config": 1},
+    {"tick": 125, "do": "place", "block": "item-source", "x": 9, "y": 16, "config": {"item": "lead"}}
+  ],
+  "step": 4,
+  "ticks": 225,
+  "sample": 15,
+  "metrics": ["builds", "unitList", "rand", "cores"],
+  "probe": {
+    "ground-factory": ["currentPlan", "progress", "time", "speedScl", "payload", "command", "fraction()"],
+    "air-factory": ["currentPlan", "progress", "time", "speedScl", "payload", "command", "fraction()"]
+  }
+}

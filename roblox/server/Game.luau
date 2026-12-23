@@ -4,7 +4,7 @@
 --
 --   local game_ = Game.new({ link = link, texts = texts, rounds = function(round) return options end })
 --   game_:take(player, intent)        what a player's client sent (Link's onIntent)
---   game_:tick()                      sixty times a second (Runner)
+--   game_:tick(ticks)                 the ticks that are due, 1 to 4 at once (Runner)
 --   game_:remove(player)              who left the place
 --   game_:about()                     what the server says of itself, which every client in the place gets
 --
@@ -541,7 +541,12 @@ function Game.remove(self: Game, player: Player)
 	-- Their enters stay counted: they could come back at once.
 end
 
-local function update(self: Game)
+-- Whether this step of so many ticks passed a whole number of `every` ticks of the round.
+local function passed(self: Game, every: number, ticks: number): boolean
+	return self.age // every ~= (self.age - ticks) // every
+end
+
+local function update(self: Game, ticks: number)
 	for _, seat in self.seats do
 		if seat.waiting then
 			seat.waiting = false
@@ -550,8 +555,9 @@ local function update(self: Game)
 		end
 	end
 	self.options.texts:update()
-	self.world:step(1)
-	if self.age % Game.STANDING_TICKS == 0 then
+	-- What is due at once, as one update.
+	self.world:step(ticks, ticks)
+	if passed(self, Game.STANDING_TICKS, ticks) then
 		local standing = Modes.standing(self.world, self.world:players())
 		for _, seat in self.seats do
 			if standing ~= nil and seat.inside and standing[seat.id] ~= nil then
@@ -570,8 +576,10 @@ local function update(self: Game)
 	hear(self)
 end
 
-function Game.tick(self: Game)
-	self.told += 1
+-- Runs the game on by so many ticks, 1 if nil, as one step.
+function Game.tick(self: Game, ticks: number?)
+	local due = ticks or 1
+	self.told += due
 	if self.told >= Game.ABOUT_TICKS then
 		tell(self)
 	end
@@ -586,15 +594,15 @@ function Game.tick(self: Game)
 		end
 		return
 	elseif self.left ~= nil then
-		self.left -= 1
+		self.left -= due
 		if self.left <= 0 then
 			self:begin()
 			return
 		end
 	end
-	self.age += 1
+	self.age += due
 	keepDate(self, 1)
-	local ok, problem = xpcall(update :: any, debug.traceback, self)
+	local ok, problem = xpcall(update :: any, debug.traceback, self, due)
 	if ok then
 		return
 	end
