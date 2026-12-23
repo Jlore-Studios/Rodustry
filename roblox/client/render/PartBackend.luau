@@ -2,7 +2,8 @@
 -- Rodustry: original file (GPL-3.0).
 -- The renderer's backend (Backend.luau) of flat parts in the world, seen from straight above. A whole image is a Decal
 -- on a clear part, a part of an image or a mirrored one an ImageLabel on it, and a plain shape is a colored part. A
--- character is a TextLabel on a clear part, and an icon an ImageLabel.
+-- character is a TextLabel on a clear part, and an icon an ImageLabel. So is an image that repeats, which sticks out of
+-- its canvas to the left and the top by what is off the first of them.
 --
 -- Only Roblox Studio can show whether these hold (docs/lanes/ui.md lists them): FACE_TURN, that an ImageLabel with an
 -- ImageRectSize below 0 is mirrored, and that Space.LEVEL_HEIGHT is enough to keep clear parts in order.
@@ -78,7 +79,7 @@ end
 -- An image on an ImageLabel: the part of it the look names, mirrored as the sprite is.
 local function place(sprite: PartSprite)
 	local label, asset, look = sprite.label, sprite.asset, sprite.look
-	if label == nil or asset == nil then
+	if label == nil or asset == nil or look.repeats then
 		return
 	end
 	local x, y = (asset.left or 0) + look.u * asset.width, (asset.top or 0) + look.v * asset.height
@@ -112,7 +113,10 @@ local function useLabel(sprite: PartSprite)
 	local label = Instance.new("ImageLabel")
 	label.BackgroundTransparency = 1
 	label.Size = UDim2.fromScale(1, 1)
-	label.ScaleType = if sprite.look.kind == "glyph" then Enum.ScaleType.Fit else Enum.ScaleType.Stretch
+	label.ScaleType = if sprite.look.kind == "glyph"
+		then Enum.ScaleType.Fit
+		elseif sprite.look.repeats then Enum.ScaleType.Tile
+		else Enum.ScaleType.Stretch
 	if sprite.look.object ~= nil then
 		label.ImageContent = Content.fromObject(sprite.look.object)
 	else
@@ -158,6 +162,7 @@ function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
 		sprite.part.Transparency = 1
 		if
 			look.kind ~= "glyph"
+			and not look.repeats
 			and asset.left == nil
 			and look.u == 0
 			and look.v == 0
@@ -212,6 +217,24 @@ function PartBackend.setFlip(_self: PartBackend, sprite: PartSprite, flipX: bool
 		useLabel(sprite)
 		place(sprite)
 	end
+end
+
+function PartBackend.setRepeat(
+	_self: PartBackend,
+	sprite: PartSprite,
+	across: number,
+	down: number,
+	left: number,
+	top: number
+)
+	local label, gui = sprite.label, sprite.gui
+	if label == nil or gui == nil then
+		return
+	end
+	gui.ClipsDescendants = true
+	label.Position = UDim2.fromScale(-left / across, -top / down)
+	label.Size = UDim2.fromScale((across + left) / across, (down + top) / down)
+	label.TileSize = UDim2.fromScale(1 / (across + left), 1 / (down + top))
 end
 
 function PartBackend.setColor(

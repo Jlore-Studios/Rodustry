@@ -294,6 +294,28 @@ return {
 		assert.equal(missing.part.Transparency, 0)
 	end,
 
+	["an image that repeats is a label of tiles, cut where its part ends"] = function()
+		local backend = setup()
+		local repeats = look("image", "duo")
+		repeats.repeats = true
+		local sprite = backend:create(repeats)
+		backend:setSize(sprite, 32, 32)
+		backend:setRepeat(sprite, 3, 1.5, 0.75, 0.5)
+		local gui = sprite.part:GetChildren()[1]
+		assert.equal(gui.ClassName, "SurfaceGui")
+		assert.equal(gui.ClipsDescendants, true)
+		local label = gui:GetChildren()[1]
+		assert.equal(label.ScaleType, roblox.Enum.ScaleType.Tile)
+		assert.equal(label.ImageRectSize, roblox.Vector2.zero)
+		-- An image is a third of the part wide and two thirds high, and the first starts three quarters of one before it.
+		for i, axis in { "X", "Y" } do
+			local one, off = ({ 1 / 3, 1 / 1.5 })[i], ({ 0.75, 0.5 })[i]
+			assert.near(label.TileSize[axis].Scale * label.Size[axis].Scale, one, 1e-6)
+			assert.near(label.Position[axis].Scale, -one * off, 1e-6)
+			assert.near(label.Position[axis].Scale + label.Size[axis].Scale, 1, 1e-6)
+		end
+	end,
+
 	["an image on a page is a label from the start"] = function()
 		local backend, _, assets = setup()
 		assets:add({ duo = { image = "rbxassetid://7", width = 32, height = 64, left = 100, top = -2 } })

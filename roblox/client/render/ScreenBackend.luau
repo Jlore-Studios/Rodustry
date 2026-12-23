@@ -32,7 +32,7 @@ type ScreenSprite = {
 	image: ImageLabel?,
 	asset: Assets.Asset?,
 	letter: Letters.Letter?,
-	-- What a cut character is in, which clips it.
+	-- What a cut character is in, or an image that repeats, which clips it.
 	window: Frame?,
 	x: number,
 	y: number,
@@ -45,6 +45,8 @@ type ScreenSprite = {
 	cutBottom: number,
 	cutRight: number,
 	cutTop: number,
+	-- How its image repeats, if it does (Backend.setRepeat): across, down, left and top.
+	tiles: { number }?,
 	-- Whether it is to be placed again when the frame ends.
 	moved: boolean,
 }
@@ -153,6 +155,7 @@ function ScreenBackend.create(self: ScreenBackend, look: Backend.Look): ScreenSp
 		cutBottom = 0,
 		cutRight = 0,
 		cutTop = 0,
+		tiles = nil,
 		moved = false,
 	}
 	if look.scene ~= nil then
@@ -177,7 +180,7 @@ function ScreenBackend.create(self: ScreenBackend, look: Backend.Look): ScreenSp
 		if asset ~= nil then
 			local image = Instance.new("ImageLabel")
 			plain(image)
-			image.ScaleType = Enum.ScaleType.Stretch
+			image.ScaleType = if look.repeats then Enum.ScaleType.Tile else Enum.ScaleType.Stretch
 			if object ~= nil then
 				local fixed = if type(object) == "table" then object.content else nil
 				image.ImageContent = fixed or Content.fromObject(object)
@@ -224,6 +227,18 @@ function ScreenBackend.setCut(
 	top: number
 )
 	sprite.cutLeft, sprite.cutBottom, sprite.cutRight, sprite.cutTop = left, bottom, right, top
+	change(self, sprite)
+end
+
+function ScreenBackend.setRepeat(
+	self: ScreenBackend,
+	sprite: ScreenSprite,
+	across: number,
+	down: number,
+	left: number,
+	top: number
+)
+	sprite.tiles = { across, down, left, top }
 	change(self, sprite)
 end
 
@@ -296,9 +311,14 @@ local function shownOf(sprite: ScreenSprite): GuiObject
 	return if window ~= nil then window :: GuiObject else sprite.object
 end
 
--- A cut character is in a frame as large as what is left of it.
+-- A cut character is in a frame as large as what is left of it, and so is an image that repeats, but for a turned one:
+-- Roblox doesn't clip that.
 local function window(self: ScreenBackend, sprite: ScreenSprite): Frame?
-	local cut = sprite.cutLeft > 0 or sprite.cutBottom > 0 or sprite.cutRight > 0 or sprite.cutTop > 0
+	local cut = sprite.tiles ~= nil and sprite.rotation == 0
+		or sprite.cutLeft > 0
+		or sprite.cutBottom > 0
+		or sprite.cutRight > 0
+		or sprite.cutTop > 0
 	local frame, object = sprite.window, sprite.object
 	if frame == nil then
 		if not cut then
@@ -338,12 +358,18 @@ local function place(self: ScreenBackend, sprite: ScreenSprite)
 		topCut = math.clamp((topCut * height - above) / width, 0, 0.999)
 		height = width
 	end
-	region(sprite, bottomCut, topCut)
+	local tiles, image = sprite.tiles, sprite.image
+	if tiles == nil then
+		region(sprite, bottomCut, topCut)
+	end
 	-- Down from the bottom edge.
 	local x, y = sprite.x, -sprite.y
 	if sprite.rotation ~= 0 then
-		if letter ~= nil then
+		if letter ~= nil or tiles ~= nil then
 			window(self, sprite)
+		end
+		if tiles ~= nil and image ~= nil then
+			image.TileSize = UDim2.fromScale(1 / tiles[1], 1 / tiles[2])
 		end
 		-- It turns around its middle, clockwise.
 		local w, h = math.max(1, math.round(width)), math.max(1, math.round(height))
@@ -359,6 +385,19 @@ local function place(self: ScreenBackend, sprite: ScreenSprite)
 	local cutTop = math.round(y - height / 2 + topCut * height)
 	local cutRight = math.round(x + width / 2 - sprite.cutRight * width)
 	local cutBottom = math.round(y + height / 2 - bottomCut * height)
+	if tiles ~= nil and image ~= nil then
+		local frame = window(self, sprite) :: Frame
+		frame.Position = UDim2.new(0, cutLeft, 1, cutTop)
+		frame.Size = UDim2.fromOffset(math.max(1, cutRight - cutLeft), math.max(1, cutBottom - cutTop))
+		-- From where the first of its images starts, and a pixel more, since that is rounded.
+		local wide, high = width / tiles[1], height / tiles[2]
+		local w, h = right - left + math.ceil(tiles[3] * wide) + 1, bottom - top + math.ceil(tiles[4] * high) + 1
+		object.Size = UDim2.fromOffset(w, h)
+		object.Position =
+			UDim2.fromOffset(left - cutLeft - math.round(tiles[3] * wide), top - cutTop - math.round(tiles[4] * high))
+		image.TileSize = UDim2.fromScale(wide / w, high / h)
+		return
+	end
 	if letter ~= nil then
 		local frame = window(self, sprite)
 		object.Size = UDim2.fromOffset(right - left, bottom - top)

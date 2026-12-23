@@ -1,7 +1,7 @@
 // Rodustry: original file (GPL-3.0).
 // The picture of what tools/play's client had on the screen (run.sh):
 //   node picture.js widths <folder>          writes widths.json: how wide each letter is, for client.luau
-//   node picture.js draw <folder> <png>      draws shown.json
+//   node picture.js draw <folder> <png>      draws shown.json, and each other one that the script took beside it
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
@@ -77,6 +77,16 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
     return canvas;
   };
 
+  // An image that repeats, tile of the whole at a time.
+  const tiled = (picture, tile, width, height) => {
+    const canvas = canvasOf(width, height);
+    const context = canvas.getContext('2d');
+    context.imageSmoothingEnabled = false;
+    const [w, h] = [tile[0] * width, tile[1] * height];
+    for (let y = 0; y < height; y += h) for (let x = 0; x < width; x += w) context.drawImage(picture, x, y, w, h);
+    return canvas;
+  };
+
   document.body.style.cssText = `margin:0;position:relative;width:${WIDTH}px;height:${HEIGHT}px;overflow:hidden`;
   const world = canvasOf(WIDTH, HEIGHT);
   world.style.cssText = 'position:absolute;left:0;top:0';
@@ -104,6 +114,15 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
         context.fillStyle = `rgb(${part.color})`;
         if (part.image) {
           const picture = tinted(images[part.image], part.from, part.part, part.color);
+          if (part.tile) {
+            const [left, top, wide, high] = part.box;
+            context.beginPath();
+            context.rect(-width / 2, -height / 2, width, height);
+            context.clip();
+            context.drawImage(tiled(picture, part.tile, wide * width, high * height),
+              (left - 0.5) * width, (top - 0.5) * height, wide * width, high * height);
+            return;
+          }
           // A mask (shadows, darkness, fog) has a pixel to a tile, and Roblox smooths it as upstream does.
           context.imageSmoothingEnabled = !!(shown.images[part.image] || {}).pixels;
           context.drawImage(picture, -width / 2, -height / 2, width, height);
@@ -138,7 +157,8 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
       `transform:rotate(${object.rotation}deg);isolation:isolate;overflow:${object.clips ? 'hidden' : 'visible'};` +
       `background:rgba(${object.back},${1 - object.backClear})`;
     if (object.image) {
-      const picture = tinted(images[object.image], object.from, object.part, object.color);
+      let picture = tinted(images[object.image], object.from, object.part, object.color);
+      if (object.tile) picture = tiled(picture, object.tile, width, height);
       picture.style.cssText = `position:absolute;width:${width}px;height:${height}px;opacity:${1 - object.clear}`;
       box.append(picture);
     }
@@ -170,8 +190,8 @@ function data(folder, name) {
 // Lune writes an empty list as an empty object.
 const list = value => (Array.isArray(value) ? value : []);
 
-function read(folder) {
-  const shown = JSON.parse(fs.readFileSync(path.join(folder, 'shown.json')));
+function read(folder, name) {
+  const shown = JSON.parse(fs.readFileSync(path.join(folder, `${name}.json`)));
   const files = {};
   const take = name => {
     if (name && !shown.images[name]) files[name] = data(folder, name);
@@ -199,8 +219,12 @@ function read(folder) {
   if (what === 'widths') {
     fs.writeFileSync(path.join(folder, 'widths.json'), JSON.stringify(await page.evaluate(measure, [FONT, LINE])));
   } else {
-    await page.evaluate(draw, read(folder));
-    await page.screenshot({ path: picture });
+    for (const file of fs.readdirSync(folder).sort((a, b) => fs.statSync(path.join(folder, a)).mtimeMs - fs.statSync(path.join(folder, b)).mtimeMs).filter(file => file.endsWith('.json') && file !== 'widths.json')) {
+      const name = path.basename(file, '.json');
+      await page.setContent('');
+      await page.evaluate(draw, read(folder, name));
+      await page.screenshot({ path: name === 'shown' ? picture : picture.replace(/(\.png)?$/, `-${name}.png`) });
+    }
   }
   await browser.close();
 })();

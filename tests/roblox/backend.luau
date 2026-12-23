@@ -26,6 +26,11 @@ return function(): any
 		count("color")
 		sprite.r, sprite.g, sprite.b, sprite.a = r, g, b, a
 	end
+	function backend.setRepeat(_self: any, sprite: any, across: number, down: number, left: number, top: number)
+		count("repeat")
+		assert.truthy(sprite.look.repeats)
+		sprite.tiles = { across, down, left, top }
+	end
 	function backend.move(_self: any, sprites: { any }, placements: { number }, n: number)
 		count("move")
 		backend.calls.moved = (backend.calls.moved or 0) + n

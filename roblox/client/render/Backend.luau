@@ -22,6 +22,8 @@ export type Look = {
 	v: number,
 	u2: number,
 	v2: number,
+	-- Whether the image repeats over the sprite, as setRepeat says.
+	repeats: boolean?,
 	-- A glyph's: its character, and what its font's page notes (HostFonts): the face the host gave and how it's drawn.
 	code: number?,
 	font: any?,
@@ -44,6 +46,9 @@ export type Backend = {
 	-- How much of a sprite that isn't turned is cut off at its left, bottom, right and top, each from 0 to 1. A backend
 	-- without this shows a sprite at a scissor's edge whole, if its middle is inside.
 	setCut: ((self: any, sprite: Sprite, left: number, bottom: number, right: number, top: number) -> ())?,
+	-- How often the image of a look that repeats does so across the sprite and down it, and how much of the first one is
+	-- off its left and its top, from 0 to 1.
+	setRepeat: ((self: any, sprite: Sprite, across: number, down: number, left: number, top: number) -> ())?,
 	-- The frame has been told.
 	finish: ((self: any) -> ())?,
 }

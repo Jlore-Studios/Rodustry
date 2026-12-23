@@ -21,6 +21,9 @@
 --   say(text)                 a click, or a tap, on the button with that text
 --   pick(block)               the block to build, by name; none without one
 --   built(), "server" or not  the buildings there are, by the client or by the server
+--   texts()                   every text on the screen, a line each
+--   module(path)              a module of the game, by its path under src/core: "content/Blocks"
+--   picture(name)             what is on the screen now, as <picture>-<name>.png beside the picture of the end
 local fs = require("@lune/fs")
 local luau = require("@lune/luau") :: any
 local net = require("@lune/net") :: any
@@ -36,6 +39,7 @@ local json = require("../json") :: any
 local lib = require("../upload/lib") :: any
 local Pictures = require("../../roblox/client/Pictures") :: any
 local pixels = require("../../tests/roblox/pixels") :: any
+local PixmapIO = require("../../src/core/arc/graphics/PixmapIO") :: any
 local players = require("../../tests/roblox/players")
 local sounds = require("../../tests/roblox/sounds") :: any
 local Vars = require("../../src/core/Vars") :: any
@@ -123,8 +127,52 @@ if out ~= nil then
 	end
 end
 
--- The images made as the game runs hold their pixels, but no other image that is drawn into them.
+-- The images made as the game runs hold their pixels, and the game's own that are drawn into them.
 local service = pixels.service()
+local makeImage = service.CreateEditableImage
+local function drawnInto(image: any): any
+	local note = image.DrawImageTransformed
+	function image.DrawImageTransformed(self: any, at: any, scale: any, turn: number, source: any, how: any)
+		note(self, at, scale, turn, source, how)
+		local width, height, wide, high = image.Size.X, image.Size.Y, source.Size.X, source.Size.Y
+		local cos, sin = math.cos(math.rad(turn)), math.sin(math.rad(turn))
+		local halfX, halfY = math.abs(scale.X * wide) / 2, math.abs(scale.Y * high) / 2
+		local reachX = math.abs(cos) * halfX + math.abs(sin) * halfY
+		local reachY = math.abs(sin) * halfX + math.abs(cos) * halfY
+		local readu8, writeu8 = buffer.readu8, buffer.writeu8
+		for y = math.max(0, math.floor(at.Y - reachY)), math.min(height - 1, math.ceil(at.Y + reachY)) do
+			for x = math.max(0, math.floor(at.X - reachX)), math.min(width - 1, math.ceil(at.X + reachX)) do
+				local dx, dy = x + 0.5 - at.X, y + 0.5 - at.Y
+				local column = math.floor((dx * cos + dy * sin) / scale.X + wide / 2)
+				local row = math.floor((dy * cos - dx * sin) / scale.Y + high / 2)
+				if column >= 0 and row >= 0 and column < wide and row < high then
+					local from, to = (row * wide + column) * 4, (y * width + x) * 4
+					local over, under = readu8(source.data, from + 3) / 255, readu8(image.data, to + 3) / 255
+					local all = over + under * (1 - over)
+					if over > 0 then
+						for n = 0, 2 do
+							local above, below = readu8(source.data, from + n), readu8(image.data, to + n)
+							writeu8(image.data, to + n, math.round((above * over + below * under * (1 - over)) / all))
+						end
+						writeu8(image.data, to + 3, math.round(all * 255))
+					end
+				end
+			end
+		end
+	end
+	return image
+end
+function service.CreateEditableImage(self: any, options: any): any
+	local image = makeImage(self, options)
+	return if image ~= nil then drawnInto(image) else nil
+end
+function service.CreateEditableImageAsync(self: any, content: any): any
+	local number = tonumber(string.match(content.Uri, "%d+$"))
+	local pixmap = PixmapIO.readPNG(buffer.fromstring(images[assert(number, content.Uri)].png))
+	local image = makeImage(self, { Size = roblox.Vector2.new(pixmap.width, pixmap.height) })
+	buffer.copy(image.data, 0, pixmap.pixels)
+	return image
+end
 world.services.AssetService = service
 -- What an object shows: an image's uri, which for one made as the game runs is the one its content was given. Content that
 -- can't be edited stays as its image was.
@@ -296,7 +344,7 @@ end
 local function buttonOf(group: any, is: (button: any) -> boolean): any
 	local last = nil
 	for _, child in group:getChildren() do
-		if child.visible ~= false then
+		if child.visibleField then
 			last = (if is(child) then child else nil)
 				or (if child.getChildren ~= nil then buttonOf(child, is) else nil)
 				or last
@@ -318,6 +366,21 @@ local function say(text: string)
 	end)
 	assert(found ~= nil, `no button says {text}`)
 	touch(found)
+end
+
+local function texts(): string
+	local all = {}
+	buttonOf(Core.scene.root, function(child: any): boolean
+		if child.getText ~= nil and child.isChecked == nil and tostring(child:getText()) ~= "" then
+			table.insert(all, tostring(child:getText()))
+		end
+		return false
+	end)
+	return table.concat(all, "\n")
+end
+
+local function module(path: string): any
+	return (require :: any)(`../../src/core/{path}`)
 end
 
 local function pick(name: string?)
@@ -352,57 +415,10 @@ if process.env.MENU == nil then
 	play(60)
 end
 
-luau.load(script, {
-	debugName = process.args[2],
-	environment = {
-		Vars = Vars,
-		Core = Core,
-		Icon = Icon,
-		Vec2 = Vec2,
-		player = player,
-		print = print,
-		play = play,
-		server = server,
-		at = at,
-		move = move,
-		click = click,
-		down = down,
-		up = up,
-		drag = drag,
-		right = right,
-		key = key,
-		hold = hold,
-		tap = tap,
-		swipe = swipe,
-		press = press,
-		say = say,
-		pick = pick,
-		built = built,
-	},
-})()
-
-print(`{ticks} ticks, {math.round(bytes / ticks * 60 / 1024 * 10) / 10} kB a second from the server`)
-for _, text in world.warnings do
-	-- What Lune can't make (the minimap's picture, the shapes of the interface, a planet) isn't the client's fault.
-	local known = false
-	for _, part_ in { "a planet has no mesh" } do
-		known = known or string.find(text, part_, 1, true) ~= nil
-	end
-	if not known then
-		print(`warned: {text}`)
-	end
-end
-
-if out == nil then
-	return
-end
-
 local function color(of: any): { number }
 	return { math.round(of.R * 255), math.round(of.G * 255), math.round(of.B * 255) }
 end
-for image, content in world.contents do
-	contents[content.Uri] = image
-end
+local shots = 0
 local pictures: { [string]: any } = {}
 local function read(object: any, property: string): string?
 	-- Lune can refuse to give the property, when what it was given last is a content.
@@ -417,12 +433,20 @@ local function read(object: any, property: string): string?
 		local picture: any = { width = image.Size.X, height = image.Size.Y, painted = image.painted or {} }
 		-- One that is painted has nothing else.
 		if image.painted == nil then
-			picture.file = `{string.gsub(uri, ":", "")}.rgba`
+			picture.file = `{string.gsub(uri, ":", "")}-{shots}.rgba`
 			fs.writeFile(`{out}/{picture.file}`, image.data)
 		end
 		pictures[uri] = picture
 	end
 	return if uri ~= "" then uri else nil
+end
+
+-- How much of itself an ImageLabel fills with its image, for one that repeats it.
+local function tile(label: any): { number }?
+	if label.ScaleType.Name ~= "Tile" then
+		return nil
+	end
+	return { label.TileSize.X.Scale, label.TileSize.Y.Scale }
 end
 
 local function screen(object: any): any
@@ -439,6 +463,7 @@ local function screen(object: any): any
 		of.image, of.color, of.clear = read(object, "Image"), color(object.ImageColor3), object.ImageTransparency
 		of.from = { object.ImageRectOffset.X, object.ImageRectOffset.Y }
 		of.part = { object.ImageRectSize.X, object.ImageRectSize.Y }
+		of.tile = tile(object)
 	elseif of.class == "TextLabel" then
 		of.text, of.color, of.clear = object.Text, color(object.TextColor3), object.TextTransparency
 		of.textSize = object.TextSize
@@ -477,20 +502,79 @@ local function part(object: any): any
 		of.image, of.color, of.clear = read(label, "Image"), color(label.ImageColor3), label.ImageTransparency
 		of.from = { label.ImageRectOffset.X, label.ImageRectOffset.Y }
 		of.part = { label.ImageRectSize.X, label.ImageRectSize.Y }
+		of.tile = tile(label)
+		of.box = { label.Position.X.Scale, label.Position.Y.Scale, label.Size.X.Scale, label.Size.Y.Scale }
 	else
 		of.color, of.clear = color(object.Color), object.Transparency
 	end
 	return of
 end
 
-local shown: any = { screen = screen(player.parent:FindFirstChild("Rodustry")), parts = {}, images = pictures }
-local camera = player.camera.CFrame
--- The menu has no world, and so no camera over it.
-shown.camera = if camera ~= nil then { camera.X, camera.Y, camera.Z } else { 0, 0, 0 }
-for _, object in folder:GetDescendants() do
-	-- What isn't used now waits far below.
-	if object:IsA("BasePart") and object.CFrame.Y > -5000 then
-		table.insert(shown.parts, part(object))
+-- What is on the screen now, for picture.js to draw. Without a folder there are no pictures.
+local function picture(name: string)
+	if out == nil then
+		return
+	end
+	shots += 1
+	pictures = {}
+	for image, content in world.contents do
+		contents[content.Uri] = image
+	end
+	local shown: any = { screen = screen(player.parent:FindFirstChild("Rodustry")), parts = {}, images = pictures }
+	local camera = player.camera.CFrame
+	-- The menu has no world, and so no camera over it.
+	shown.camera = if camera ~= nil then { camera.X, camera.Y, camera.Z } else { 0, 0, 0 }
+	for _, object in folder:GetDescendants() do
+		-- What isn't used now waits far below.
+		if object:IsA("BasePart") and object.CFrame.Y > -5000 then
+			table.insert(shown.parts, part(object))
+		end
+	end
+	fs.writeFile(`{out}/{name}.json`, serde.encode("json", shown))
+end
+
+luau.load(script, {
+	debugName = process.args[2],
+	environment = {
+		Vars = Vars,
+		Core = Core,
+		Icon = Icon,
+		Vec2 = Vec2,
+		player = player,
+		print = print,
+		play = play,
+		server = server,
+		at = at,
+		move = move,
+		click = click,
+		down = down,
+		up = up,
+		drag = drag,
+		right = right,
+		key = key,
+		hold = hold,
+		tap = tap,
+		swipe = swipe,
+		press = press,
+		say = say,
+		pick = pick,
+		built = built,
+		texts = texts,
+		module = module,
+		picture = picture,
+	},
+})()
+
+print(`{ticks} ticks, {math.round(bytes / ticks * 60 / 1024 * 10) / 10} kB a second from the server`)
+for _, text in world.warnings do
+	-- What Lune can't make (the minimap's picture, the shapes of the interface, a planet) isn't the client's fault.
+	local known = false
+	for _, part_ in { "a planet has no mesh" } do
+		known = known or string.find(text, part_, 1, true) ~= nil
+	end
+	if not known then
+		print(`warned: {text}`)
 	end
 end
-fs.writeFile(`{out}/shown.json`, serde.encode("json", shown))
+
+picture("shown")
