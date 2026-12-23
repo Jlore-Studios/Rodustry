@@ -78,7 +78,7 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
 ## Next
 
 No file of the lane is `partial` or `todo`. Once the planet dialog is in (Needs), check that the accelerator and the
-launch pad open it. The lane's sessions work on the Roblox server since: [server.md](server.md).
+launch pad open it.
 
 ## Needs
 
