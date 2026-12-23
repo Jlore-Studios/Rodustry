@@ -58,12 +58,21 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
   no power block has a size that tells the rest apart.
 - What is left of the lane's files is their bars, which need the `ui` lane's `Bar`, and `LightBlock`'s color picker.
 
-- `lane/view-06-blocks` drew the power blocks too, at the same time. This slice contains that branch, keeps this lane's
-  version of `blocks/power` (it has the placement lines too) and `view`'s of the rest, and passes both lanes' vectors:
-  `PowerDraws.spec` and `WorldDraws.spec`.
+- `lane/view-06-blocks` drew the power blocks too, at the same time. Train 12 kept this lane's version of `blocks/power`,
+  which passes both lanes' vectors: `PowerDraws.spec` and `WorldDraws.spec`.
 
-`lane/power-06-stats`: the 6 worlds with bullets run to the end, held to Java's like the
-rest, and `PowerWorld.spec` lets nothing wait. Every power and reactor parity scenario agrees.
+`lane/power-06-stats`, the stats' displays:
+
+- `StatValues` is whole, on Arc's scene elements: items, liquids, floors and blocks, drills, boosters, weapons, abilities
+  and ammo. `world/meta` has nothing left to port.
+- `StatElements.spec` holds the trees of elements to `statelements.json`: every content's stats that aren't plain text,
+  each factory with odd arguments, lists of floors as the map changes, and 200 random sets of bullets, unfolded and
+  folded. `tests/stattrees.luau` writes a tree as text the way `VectorsPower.java` (`Trees`) does. Its `WAITS` names the
+  tables other lanes' classes build themselves.
+- `Label` isn't ported yet, so a table can't take text. The spec gives it a stand-in (`stattrees.labels`).
+- `UI.formatAmount`. `Styles` and `gen/Icon` have the names the stats use, nil until the `ui` lane's `load`.
+- The 6 worlds with bullets run to the end and `PowerWorld.spec` lets nothing wait. Every power and reactor parity
+  scenario agrees.
 
 ## Conventions and decisions
 
@@ -86,13 +95,17 @@ rest, and `PowerWorld.spec` lets nothing wait. Every power and reactor parity sc
 
 ## Next
 
-1. `StatValues`' other displays (items, liquids, ammo, weapons...), once the scene's elements are there.
-2. The blocks' bars, once `ui` has `Bar`, and `LightBlock.buildConfiguration`'s color picker, once it has the dialogs.
-3. `powerdraws.luau`'s stand-in for text goes when the fonts are in (see Needs).
+1. The blocks' bars, once `ui` has `Bar`, and `LightBlock.buildConfiguration`'s color picker, once it has the dialogs.
+2. When `Label` is in, `stattrees.labels` goes and `tree` reads the real one. When the fonts are, so does
+   `powerdraws.luau`'s stand-in for text.
 
 ## Needs
 
-- **arc** and **ui**: tables, images and bars, for the stats' displays and the blocks' bars.
+- **ui**: `Label` and `Styles.load` and `Icon.load`, before a stat shows in a game; `Bar`, for the blocks' bars.
+- Tables other lanes' stats build, which can be ported now (`StatElements.spec`'s `WAITS`; its vectors have Java's trees):
+  **defense**, `ForceProjector`; **payloads**, `UnitFactory`, `Reconstructor` and `UnitAssembler`; **production**,
+  `Separator`; **units**, `Weapon.addStats` and its kinds, `Ability.display` and `addStats`, and the ores a unit mines.
+  A core's list of units needs `TextButton`.
 - Stat text any lane can port now, in its own files (`StatTexts.spec`'s `WAITS`): **world**, `Block.setStats`' "none"
   line; **distribution**, `Junction`'s capacity and `MassDriver`'s reload; **defense**, `ShockMine`'s damage; **payloads**,
   `RepairTurret`'s booster; **units**, `UnitType`'s leg splash, `getRequirements` (it returns nothing, though the unit

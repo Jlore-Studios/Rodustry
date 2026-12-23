@@ -2547,14 +2547,19 @@ public class VectorsPower{
     }
 
     /**
-     * What the StatValues put in a table, statelements.json: every element, as text (Trees.tree says how). Its "texts" and
-     * "formats" are the bundle, whose other keys are missing. "amounts" are UI.formatAmount's, [a long, text]. "content" is every
-     * content's stats that aren't plain
-     * text, nor have a widget Trees doesn't know: [type, name, [[stat, [tree or null for each value]]]]. "calls" are [name, arguments..., tree] of each factory
-     * with arguments of its own (a float is ["f", bits], a filter its name), "maps" what a list of blocks shows as the
-     * game and its map change, "bullets" [[content, bullet] of a map, the other arguments of ammo, whether
-     * headless, tree], and for some the tree once its buttons are clicked, and once half are again, where a bullet is its class, its
-     * fields and the bullets in it.
+     * What the StatValues put in a table, statelements.json: every element, as text (Trees.tree says how).
+     *
+     * - "texts" and "formats" are the bundle, whose other keys are missing.
+     * - "amounts" are UI.formatAmount's: [a long, text].
+     * - "heats" are a thorium reactor's line of heat: [has a UI, the planet its dialog shows, in a game, the game's planet, the
+     *   heat's bits, tree or null].
+     * - "content" is every content's stats that aren't plain text, nor have a widget Trees doesn't know: [type, name,
+     *   [[stat, [tree or null for each value]]]].
+     * - "calls" are [name, arguments..., tree] of each factory with arguments of its own. A float is ["f", bits].
+     * - "maps" are [attribute, the other arguments, steps] of lists of floors. A step is [playing, map, every how many blocks
+     *   are present, tree], as the game and its map change.
+     * - "bullets" are [[content, bullet] of a map, the other arguments of ammo, whether headless, tree]. Some also have the
+     *   tree once its buttons are clicked, and once half are again. A bullet is its class, its fields and the bullets in it.
      */
     static final class Trees{
         static final Seq<String> shows = new Seq<>();
@@ -2570,7 +2575,7 @@ public class VectorsPower{
             {"bullet.frags", "1"}, {"bullet.lightning", "2"}, {"bullet.lightninginterval", "2"}, {"bullet.buildingdamage", "1"},
             {"bullet.spawnBullets", "1"}, {"bullet.shielddamage", "1"}, {"bullet.knockback", "1"}, {"bullet.pierce", "1"},
             {"bullet.healpercent", "1"}, {"bullet.healamount", "1"}, {"bullet.multiplier", "1"}, {"bullet.reload", "1"},
-            {"bullet.range", "1"}};
+            {"bullet.range", "1"}, {"bar.upto", "1"}};
         static final String[] TEXTS = {"none", "bullet.homing", "block.duo.graphite.info", "block.ripple.plastanium.info",
             "block.trees.copper.info", "block.wave.water.info", "unit.dagger.weapon.0.info", "unit.trees.weapon.2.info"};
 
@@ -2580,6 +2585,54 @@ public class VectorsPower{
             public void show(UnlockableContent content){
                 shows.add(content.name);
             }
+        }
+
+        /** A planet dialog that is shown, or not. */
+        static class Planets extends mindustry.ui.dialogs.PlanetDialog{
+            boolean shown;
+
+            @Override
+            public boolean isShown(){
+                return shown;
+            }
+        }
+
+        /** What a thorium reactor says of its heat: [has a UI, the dialog's planet or "", in a game, its planet, text or null]. */
+        static String heats() throws Exception{
+            StringJoiner out = new StringJoiner(",\n", "[", "]");
+            var planets = new mindustry.type.Planet[]{null, mindustry.content.Planets.serpulo, mindustry.content.Planets.erekir};
+            for(int ui = 0; ui < 2; ui++) for(var dialog : planets) for(int game = 0; game < 2; game++) for(var planet : planets){
+                if(planet == null) continue;
+                for(float heat : new float[]{0f, 14.6f}){
+                    Planets shows = allocate(Planets.class);
+                    shows.shown = dialog != null;
+                    shows.state = allocate(mindustry.graphics.g3d.PlanetParams.class);
+                    shows.state.planet = dialog;
+                    UI made = allocate(UI.class);
+                    made.planet = shows;
+                    Vars.ui = ui == 1 ? made : null;
+                    Vars.state.set(game == 1 ? GameState.State.playing : GameState.State.menu);
+                    Vars.state.rules.planet = planet;
+                    NuclearReactor reactor = (NuclearReactor)Blocks.thoriumReactor;
+                    float had = reactor.heatOutput;
+                    Stats stats = reactor.stats;
+                    reactor.heatOutput = heat;
+                    reactor.stats = new Stats();
+                    reactor.setStats();
+                    var category = reactor.stats.toMap().get(StatCat.crafting);
+                    var values = category == null ? null : category.get(Stat.output);
+                    // The line reads the heat as it's shown.
+                    String text = values == null ? "null" : quote(tree(table(values.first())));
+                    reactor.heatOutput = had;
+                    reactor.stats = stats;
+                    Vars.ui = null;
+                    out.add("[" + (ui == 1) + ", " + quote(dialog == null ? "" : dialog.name) + ", " + (game == 1) + ", " + quote(planet.name) + ", "
+                        + bits(heat) + ", " + text + "]");
+                }
+            }
+            Vars.state.set(GameState.State.menu);
+            Vars.state.rules.planet = mindustry.content.Planets.serpulo;
+            return out.toString();
         }
 
         static class MadeAbility extends mindustry.entities.abilities.Ability{
@@ -3168,6 +3221,7 @@ public class VectorsPower{
                 for(int i = 0; i < 60; i++) longs.add((long)(Math.pow(10, rand.random(2f, 12f))) * (i % 2 == 0 ? 1 : -1));
                 for(int i = 0; i < longs.size; i++) amounts.add("[" + quote(longs.get(i) + "") + ", " + quote(UI.formatAmount(longs.get(i))) + "]");
                 out.append(",\n\"amounts\": ").append(amounts);
+                out.append(",\n\"heats\": ").append(heats());
                 out.append(",\n\"content\": ").append(contents());
                 weapons();
                 out.append(",\n\"calls\": ").append(values());

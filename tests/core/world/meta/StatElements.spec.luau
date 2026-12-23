@@ -19,6 +19,7 @@ local ObjectFloatMap = require("../../../../src/core/arc/struct/ObjectFloatMap")
 local ObjectMap = require("../../../../src/core/arc/struct/ObjectMap")
 local PayloadStack = require("../../../../src/core/type/PayloadStack")
 local Seq = require("../../../../src/core/arc/struct/Seq")
+local Stat = require("../../../../src/core/world/meta/Stat")
 local StatValues = require("../../../../src/core/world/meta/StatValues")
 local Stats = require("../../../../src/core/world/meta/Stats")
 local Vars = require("../../../../src/core/Vars")
@@ -382,6 +383,43 @@ return keep({ Core, Vars }, {
 				end
 			end
 			assert.none(wrong, "calls that don't show Java's elements")
+		end)
+	end,
+
+	["a reactor tells its heat on Erekir, of the planet shown or the game's"] = function()
+		stattrees.with(java, function()
+			local reactor: any = named("thorium-reactor")
+			local Planets = require("../../../../src/core/content/Planets")
+			local wrong: { string } = {}
+			for i, case in java.heats do
+				Vars.ui = nil
+				if case[1] then
+					Vars.ui = {
+						planet = {
+							isShown = function(): boolean
+								return case[2] ~= ""
+							end,
+							state = { planet = (Planets :: any)[case[2]] },
+						},
+					}
+				end
+				Vars.state.state = if case[3] then GameState.State.playing else GameState.State.menu
+				Vars.state.rules.planet = (Planets :: any)[case[4]]
+				reactor.heatOutput = Num.intBitsToFloat(case[5])
+				reactor.stats = Stats.new()
+				reactor:setStats()
+				Vars.ui = nil
+				local values: any
+				for _, cat in reactor.stats:toMap():entries() do
+					values = values or cat.value:get(Stat.output)
+				end
+				local got = if values == nil then "none" else tree(tableOf(values:first()))
+				local want = if case[6] == NULL then "none" else case[6]
+				if got ~= want then
+					table.insert(wrong, `case {i}, {parts(got, want)}`)
+				end
+			end
+			assert.none(wrong, "reactors that don't tell it as Java's")
 		end)
 	end,
 
