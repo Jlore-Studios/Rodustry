@@ -28,12 +28,11 @@
 --   its class with those pairs.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)":
---   - The world: anything that takes a Tile or reads Vars.world (percentSolid, sumAttribute, getDisplayName),
---     plans from the input handler (findPlan).
+--   - Plans from the input handler (findPlan).
 --   - Rendering: drawShadow (BlockRenderer), drawPotentialLinks (the nodes' lasers), drawPlaceText (fonts) and
 --     createIcons (Pixmap). The TextureRegion fields are nil until load, which a headless game never calls.
---   - UI: the bars' contents (each bar function errors when called; setBars stores them), getColor's packed
---     colors (Tmp). setStats and setBars' unit cap stat are live; their bundle text errors where it is read.
+--   - UI: the bars' contents (each bar function errors when called; setBars stores them). setStats and setBars'
+--     unit cap stat are live; their bundle text errors where it is read.
 --   - Consumers (world/consumers): the power, liquid and item consumers are ported (consumePower*,
 --     consumeLiquid(s), consumeCoolant, consumeItem(s) and consume); the payload consume* builders wait.
 --     init first puts each dumped consumer back in its class
@@ -87,6 +86,7 @@ local Team = require("../game/Team")
 local Time = require("../arc/util/Time")
 local UI = require("../core/UI")
 local UnlockableContent = require("../ctype/UnlockableContent")
+local Tmp = require("../arc/util/Tmp")
 local Vars = require("../Vars")
 local Attributes = require("./blocks/Attributes")
 
@@ -737,12 +737,12 @@ function Block.sumAttribute(self: Block, attr: any, x: number, y: number): numbe
 	end)
 end
 
-function Block.getDisplayIcon(_self: Block, _tile: any): any
-	return notPorted("rendering")
+function Block.getDisplayIcon(self: Block, tile: any): any
+	return if tile.build == nil then self.uiIcon else tile.build:getDisplayIcon()
 end
 
-function Block.getDisplayName(_self: Block, _tile: any): string
-	return notPorted("Tile")
+function Block.getDisplayName(self: Block, tile: any): string
+	return if tile.build == nil then self.localizedName else tile.build:getDisplayName()
 end
 
 -- A custom minimap color for this or 0 to use default colors.
@@ -755,7 +755,7 @@ function Block.getColor(self: Block, tile: any): any
 	if mc == 0 then
 		return self.mapColor
 	end
-	return notPorted("Tmp")
+	return Tmp.c3:setInt(mc)
 end
 
 function Block.outputsItems(self: Block): boolean
