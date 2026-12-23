@@ -79,9 +79,7 @@ return {
 		assert.truthy(BaseTurret.instanceOf(tower))
 		tower:setStats()
 		assert.equal(tower.stats.useCategories, true, "setStats runs")
-		assert.errors(function()
-			turret:drawPlace(0, 0, 0, true)
-		end, "not yet ported")
+		-- What it draws where it is placed is DefenseDraws.spec's.
 	end,
 
 	["init makes the fog and overlap radii, finds the coolant, and marks it a booster"] = function()

@@ -75,12 +75,7 @@ return {
 		assert.equal(ShieldWall.instanceOf(wall), false)
 		wall:setStats()
 		assert.equal(wall.stats.useCategories, true, "setStats runs")
-		assert.errors(function()
-			wall:load()
-		end, "not yet ported")
-		assert.errors(function()
-			wall:icons()
-		end, "not yet ported")
+		-- What load and icons find is DefenseDraws.spec's.
 	end,
 
 	["Wall's init caches the block and only draws a flashing wall dynamically"] = function()
@@ -192,12 +187,7 @@ return {
 		assert.equal(thruster.rotate, true)
 		assert.equal(thruster.quickRotate, false)
 		assert.equal(thruster.topRegion, nil)
-		assert.errors(function()
-			thruster:drawPlanRegion({}, nil)
-		end, "not yet ported")
-		assert.errors(function()
-			thruster:icons()
-		end, "not yet ported")
+		-- What its plan and icons draw is DefenseDraws.spec's.
 	end,
 
 	["isOnPlanet reads shownPlanets, with the sun and no planet open to all"] = function()

@@ -5,6 +5,10 @@
 //   animated  shields for the shader to draw
 //   faded     so far out that the second level of detail is fading
 //   hidden    and once it is gone
+// "dummy" is a target dummy: "plan" as a file of cases, and "builds", each [x, y, its unit's elevation (-1 for no
+// unit, 2 for no tether either), its state ([time, dps, total, totalDisplay, timeDisplay, hitsDisplay, dummySize]), what
+// draw drew up to its text (there are no fonts), the layer the text is on, what drawSelect drew, and what displayDPS
+// (rounded and not), displayTotal and displayHits say]. Those are bits of floats, but for what was drawn or said.
 // Beside them, "flashes" is how a wall's flash dies down ([before, Time.delta, after]).
 // Each light is written as the sprite "probe", its size the light's radius and its opacity.
 // Run it as VectorsDefense.java is run, along with it, VectorsPayloads.java and VectorsView.java.
@@ -97,6 +101,7 @@ public class VectorsDefenseDraws{
         Lod.l2 = true;
         Lod.alpha2 = 1f;
         out.add("\"flashes\": " + flashes());
+        out.add("\"dummy\": " + dummy());
         return out.toString();
     }
 
@@ -250,6 +255,68 @@ public class VectorsDefenseDraws{
             out.add("[" + VectorsPayloads.bits(at[0]) + ", " + VectorsPayloads.bits(at[1]) + ", " + VectorsPayloads.bits((float)hit.get(b)) + "]");
         }
         Time.delta = 1f;
+        return out.toString();
+    }
+
+    static String dummy() throws Exception{
+        TargetDummy block = (TargetDummy)Blocks.targetDummy;
+        VectorsPayloads.Draws d = VectorsPayloads.Draws.start();
+        d.regions(block, "region", "tether", "tetherEnd", "fullIcon");
+        d.regions(block.unitType, "fullIcon");
+        d.add(made("target-dummy", 11, 4), 11, 4, 0, 0f, none, new Object[0], "plan");
+
+        I18NBundle bundle = Core.bundle;
+        Core.bundle = I18NBundle.createEmptyBundle();
+        Core.bundle.getProperties().put("bar.dps", "{0} a second");
+        Core.bundle.getProperties().put("bar.damagetimetotal", "{0} in {1}");
+        Core.bundle.getProperties().put("bar.hits", "{0} hits");
+        TextureRegion tether = block.tether;
+        StringJoiner builds = new StringJoiner(",\n", "[\n", "\n]");
+        float[][] states = {{0f, 0f, 0f, 0f, 0f, 0f, 12f}, {1f, 0f, 55.5f, 33.4f, 0.756f, 3f, 20f}, {90.5f, 12.5f, 1234.56f, 1200.5f, 1.5f, 17f, 30f}, {7f, 0.4f, 9f, 8.49f, 0.1f, 1f, 1f}};
+        for(float[] state : states){
+            for(float elevation : new float[]{-1f, 0f, 0.5f, 0.75f, 2f}){
+                TargetDummy.TargetDummyBuild b = (TargetDummy.TargetDummyBuild)made("target-dummy", 11, 4);
+                b.team = elevation == 0f ? Team.crux : Team.sharded;
+                b.time = state[0];
+                b.dps = state[1];
+                b.total = state[2];
+                b.totalDisplay = state[3];
+                b.timeDisplay = state[4];
+                b.hitsDisplay = (int)state[5];
+                b.dummySize = state[6];
+                if(elevation >= 0f){
+                    b.unit = UnitTypes.flare.constructor.get();
+                    b.unit.type = UnitTypes.flare;
+                    b.unit.elevation = elevation;
+                    b.unit.set(130f, 71.5f);
+                }
+                block.tether = elevation == 2f ? Core.atlas.find("none") : tether;
+                Draw.reset();
+                Draw.scl();
+                Draw.z(Layer.block);
+                VectorsPayloads.take();
+                try{
+                    b.draw();
+                    throw new IllegalStateException("text with no fonts");
+                }catch(NullPointerException e){
+                    if(!e.getStackTrace()[0].getMethodName().equals("text")) throw e;
+                }
+                String drawn = VectorsPayloads.take();
+                float layer = Draw.z();
+                Draw.reset();
+                b.drawSelect();
+                builds.add("[" + VectorsPayloads.bits(b.x) + ", " + VectorsPayloads.bits(b.y) + ", " + VectorsPayloads.bits(elevation) + ", " + bitsOf(state) + ", " + drawn + ", " + VectorsPayloads.bits(layer) + ", " + VectorsPayloads.take()
+                    + ", " + VectorsPayloads.quote(b.displayDPS(true)) + ", " + VectorsPayloads.quote(b.displayDPS(false)) + ", " + VectorsPayloads.quote(b.displayTotal()) + ", " + VectorsPayloads.quote(b.displayHits()) + "]");
+            }
+        }
+        block.tether = tether;
+        Core.bundle = bundle;
+        return "{\"plan\": " + d.end() + ", \"builds\": " + builds + "}";
+    }
+
+    static String bitsOf(float[] all){
+        StringJoiner out = new StringJoiner(", ", "[", "]");
+        for(float f : all) out.add(VectorsPayloads.bits(f));
         return out.toString();
     }
 }

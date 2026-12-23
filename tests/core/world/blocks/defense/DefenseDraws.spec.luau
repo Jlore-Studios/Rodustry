@@ -12,7 +12,11 @@ local json = require("../../../../../tools/json")
 local replay: any = require("../../../../defensereplay")
 local Blocks: any = require("../../../../../src/core/content/Blocks")
 local BuildPlan: any = require("../../../../../src/core/entities/units/BuildPlan")
+local Core: any = require("../../../../../src/core/arc/Core")
 local Draw: any = require("../../../../../src/core/arc/graphics/g2d/Draw")
+local Drawf: any = require("../../../../../src/core/graphics/Drawf")
+local I18NBundle: any = require("../../../../../src/core/arc/util/I18NBundle")
+local Layer: any = require("../../../../../src/core/graphics/Layer")
 local Lod: any = require("../../../../../src/core/graphics/Lod")
 local Num = require("../../../../../src/core/java/Num")
 local Team: any = require("../../../../../src/core/game/Team")
@@ -164,6 +168,69 @@ local function withContent(regions: { string }, body: (list: any) -> ())
 	replay.content()
 	drawn.withAtlas(regions, body)
 end
+
+tests["a target dummy draws as Java's does, up to its text"] = scoped(function()
+	replay.content()
+	local dummy = file.dummy
+	local case = dummy.plan.cases[1]
+	local texts = {}
+	local text, tether, bundle = Drawf.text, nil, Core.bundle
+	-- The regions, by drawing the plan first.
+	prepare(false, true, 1)
+	blockdraws.run(dummy.plan, case)
+	local kind = Blocks.targetDummy
+	tether = kind.tether
+
+	Core.bundle = I18NBundle.createEmptyBundle()
+	local words = Core.bundle:getProperties()
+	words:put("bar.dps", "{0} a second")
+	words:put("bar.damagetimetotal", "{0} in {1}")
+	words:put("bar.hits", "{0} hits")
+	-- There are no fonts: Java's stops there, with nothing drawn.
+	Drawf.text = function(...: any)
+		table.insert(texts, { ... })
+	end
+	local ok, err = pcall(drawn.withAtlas, {}, function(list: any)
+		kind.teamRegion = Core.atlas:find("none")
+		for i, want in dummy.builds do
+			local at, state = `build {i}`, want[4]
+			local elevation = fromBits(want[3])
+			local team = if elevation == 0 then Team.crux else Team.sharded
+			local build = kind:newBuilding():create(kind, team)
+			build:set(fromBits(want[1]), fromBits(want[2]))
+			build.time, build.dps, build.total = fromBits(state[1]), fromBits(state[2]), fromBits(state[3])
+			build.totalDisplay, build.timeDisplay = fromBits(state[4]), fromBits(state[5])
+			build.hitsDisplay, build.dummySize = fromBits(state[6]), fromBits(state[7])
+			build.unit = if elevation < 0
+				then nil
+				else { elevation = elevation, type = UnitTypes.flare, x = 130, y = 71.5 }
+			kind.tether = if elevation == 2 then Core.atlas:find("none") else tether
+			Draw.reset()
+			Draw.scl()
+			Draw.z(Layer.block)
+			list:begin()
+			build:draw()
+			assert.equal(drawn.difference(list, want[5]), nil, `{at}: draw`)
+			assert.equal(Draw.z(), fromBits(want[6]), `{at}: the text's layer`)
+			local shown = `{want[8]}\n({want[10]})\n{want[11]}`
+			assert.equal(
+				texts[i],
+				{ shown, build.x, build.y + kind.size / 5, team.color, kind.size / 2.5 },
+				`{at}: the text`
+			)
+			Draw.reset()
+			list:begin()
+			build:drawSelect()
+			assert.equal(drawn.difference(list, want[7]), nil, `{at}: drawSelect`)
+			assert.equal(build:displayDPS(false), want[9], `{at}: displayDPS`)
+		end
+	end)
+	Drawf.text, Core.bundle, kind.tether = text, bundle, tether
+	if not ok then
+		error(err, 0)
+	end
+	assert.equal(#texts, 20)
+end)
 
 tests["a wall's flash dies down as Java's does, unless the game is paused"] = scoped(function()
 	withContent({ "phase-wall" }, function(list: any)

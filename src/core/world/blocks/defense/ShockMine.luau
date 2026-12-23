@@ -10,11 +10,13 @@
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
 local Bullets = require("../../../content/Bullets")
+local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
 local Stat = require("../../meta/Stat")
+local Strings = require("../../../arc/util/Strings")
 
 local f32 = Num.f32
 
@@ -22,10 +24,6 @@ local ShockMine = setmetatable({}, Block)
 ShockMine.__index = ShockMine
 
 export type ShockMine = any
-
-local function notPorted(what: string): never
-	error(`ShockMine: not yet ported ({what})`, 3)
-end
 
 -- Lightning is the bullets lane's, and required on first use.
 local function lightning(): any
@@ -63,9 +61,9 @@ end
 
 function ShockMine.setStats(self: ShockMine)
 	Block.setStats(self)
-	-- The value is a StatValue (a function); displaying it needs the UI tables, as every StatValue's does.
-	self.stats:add(Stat.damage, function(_table: any)
-		notPorted("UI")
+	self.stats:add(Stat.damage, function(table_: any)
+		local text = Core.bundle:format("bullet.lightning", { self.tendrils, Strings.autoFixed(self.damage, 2) })
+		table_:add((string.gsub(text, "%[stat%]", "[white]")))
 	end)
 end
 

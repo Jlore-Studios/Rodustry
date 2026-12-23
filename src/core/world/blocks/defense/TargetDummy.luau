@@ -241,9 +241,9 @@ function TargetDummyBuild.draw(self: any)
 	local block, unit = self.block, self.unit
 	if block.tether:found() and unit ~= nil then
 		local z = if unit.elevation > 0.5
-			then unit.type.flyingLayer - 0.01
-			else block.unitType.groundLayer + Mathf.clamp(block.unitType.hitSize / 4000, 0, 0.01)
-		Draw.z(z - 0.01)
+			then f32(unit.type.flyingLayer - f32(0.01))
+			else f32(block.unitType.groundLayer + Mathf.clamp(f32(block.unitType.hitSize / 4000), 0, f32(0.01)))
+		Draw.z(f32(z - f32(0.01)))
 		Draw.color(self.team.color)
 		Drawf.laser(block.tether, block.tetherEnd, self.x, self.y, unit.x, unit.y)
 		Draw.color()

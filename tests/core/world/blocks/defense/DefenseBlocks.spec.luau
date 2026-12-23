@@ -90,9 +90,7 @@ return {
 		assert.equal(mend:outputsItems(), false)
 		mend:setStats()
 		assert.equal(mend.stats.useCategories, true, "setStats runs")
-		assert.errors(function()
-			mend:drawPlace(0, 0, 0, true)
-		end, "not yet ported")
+		-- What it draws where it is placed is DefenseDraws.spec's.
 	end,
 
 	["OverdriveProjector boosts, and its init stores the boost bar"] = function()
@@ -164,9 +162,6 @@ return {
 		local icons = radar:icons()
 		assert.equal(icons[1], "base")
 		assert.equal(icons[2], "dish")
-		assert.errors(function()
-			radar:drawPlace(0, 0, 0, true)
-		end, "not yet ported")
 	end,
 
 	["ShockMine waits armed but not solid, with no bullet"] = function()
@@ -447,13 +442,17 @@ return {
 		assert.equal(byName.regenProjector.stats.timePeriod, 480, "a regen projector's period is its optional use time")
 		assert.equal(byName.forceProjector.stats.timePeriod, -1, "no item consumer, no period")
 
-		-- ShockMine's damage is a StatValue: calling it waits for the UI tables.
+		-- StatTexts.spec holds the text of the mine's damage to Java's.
 		for _, entry in byName.shockMine.stats:toMap():entries() do
 			for _, inner in entry.value:entries() do
 				if inner.key.name == "damage" then
-					assert.errors(function()
-						inner.value:get(0)({})
-					end, "not yet ported (UI)", "the mine's damage value")
+					local texts = {}
+					inner.value:get(0)({
+						add = function(_self: any, text: string)
+							table.insert(texts, text)
+						end,
+					})
+					assert.equal(#texts, 1, "the mine's damage value")
 				end
 			end
 		end
