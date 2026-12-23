@@ -108,6 +108,15 @@ public class VectorsUiScreens{
         if(e instanceof TextField) s.add("\"text\": " + str(((TextField)e).getText())).add("\"style\": " + style(((TextField)e).getStyle())).add("\"message\": " + (((TextField)e).getMessageText() == null ? "null" : str(((TextField)e).getMessageText())));
         if(e instanceof Slider) s.add("\"value\": " + str(bits(((Slider)e).getValue())));
         if(e instanceof Collapser) s.add("\"collapsed\": " + ((Collapser)e).isCollapsed());
+        // what a tooltip shows isn't in the scene, so no step can name an element of it
+        for(arc.scene.event.EventListener l : e.getListeners()) if(l instanceof Tooltip){
+            Table shown = ((Tooltip)l).getContainer();
+            shown.pack();
+            shown.act(0f);
+            int before = count;
+            s.add("\"tooltip\": " + tree(shown));
+            count = before;
+        }
         if(e instanceof Group){
             StringJoiner kids = new StringJoiner(",\n", "[", "]");
             for(Element child : ((Group)e).getChildren()) kids.add(tree(child));
@@ -345,7 +354,7 @@ public class VectorsUiScreens{
         for(float t : new float[]{0, 59, 60, 599.9f, 600, 3599, 3600, 3660, 36000, 215999, 216000, 219660, 1296000 * 10f, 1e9f, -300, -36000}) times.add("[" + str(bits(t)) + ", " + str(UI.formatTime(t)) + "]");
         out.add("\"times\": " + times);
 
-        out.add("\"small\": " + str(small)).add("\"large\": " + str(large)).add("\"regions\": " + atlas.made);
+        out.add("\"small\": " + str(small)).add("\"large\": " + str(large)).add("\"regions\": " + atlas.regions());
         return out.toString();
     }
 }

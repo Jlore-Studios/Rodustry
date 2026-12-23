@@ -55,9 +55,12 @@ public class VectorsUiStyles{
         @Override protected void flush(){}
     }
 
-    /** Makes each region as it's first looked for. */
+    /**
+     * Makes each region as it's first looked for, of its name alone: upstream's build writes Tex in the order that the disk
+     * lists the sprites, so the order they're looked for isn't the same everywhere.
+     */
     static class Atlas extends TextureAtlas{
-        final StringJoiner made = new StringJoiner(",\n", "[\n", "\n]");
+        private final TreeMap<String, String> made = new TreeMap<>();
         final ObjectSet<String> seen = new ObjectSet<>();
         Atlas(){
             find("error");
@@ -65,6 +68,7 @@ public class VectorsUiStyles{
         }
         void make(String name){
             if(!seen.add(name)) return;
+            java.util.Random r = new java.util.Random(name.hashCode() * 31L + 51);
             // some of the content's icons aren't there, and some are on another page
             boolean icon = name.endsWith("-ui") || name.endsWith("-icon-medium");
             if(icon && r.nextInt(9) == 0) return;
@@ -76,7 +80,10 @@ public class VectorsUiStyles{
                 region.splits = new int[]{r.nextInt(4), r.nextInt(4), r.nextInt(4), r.nextInt(4)};
                 splits = Arrays.toString(region.splits);
             }
-            made.add("[" + str(name) + ", " + page + ", " + x + ", " + y + ", " + w + ", " + h + ", " + splits + "]");
+            made.put(name, "[" + str(name) + ", " + page + ", " + x + ", " + y + ", " + w + ", " + h + ", " + splits + "]");
+        }
+        String regions(){
+            return "[\n" + String.join(",\n", made.values()) + "\n]";
         }
         @Override public boolean has(String name){
             make(name);
@@ -322,7 +329,7 @@ public class VectorsUiStyles{
             largeIcons.add(str(s) + ": " + str(((Tex2)region.texture).page + " " + bits(region.u, region.v, region.u2, region.v2) + " " + region.width + " " + region.height + " " + (region == Fonts.getLargeIcon(s))));
         }
         out.add("\"largeIcons\": " + largeIcons);
-        out.add("\"regions\": " + atlas.made);
+        out.add("\"regions\": " + atlas.regions());
         return out.toString();
     }
 }

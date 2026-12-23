@@ -35,6 +35,7 @@ local TextureAtlas = require("../src/core/arc/graphics/g2d/TextureAtlas")
 local TextureRegion = require("../src/core/arc/graphics/g2d/TextureRegion")
 local TextureRegionDrawable = require("../src/core/arc/scene/style/TextureRegionDrawable")
 local Time = require("../src/core/arc/util/Time")
+local Tooltip = require("../src/core/arc/scene/ui/Tooltip")
 
 local f32 = Num.f32
 
@@ -257,6 +258,16 @@ local function tree(names: any, e: any, want: any, where: string)
 	end
 	if Obj.instanceOf(e, Collapser) then
 		assert.equal(e:isCollapsed(), want.collapsed, `{where}: collapsed`)
+	end
+	for _, listener in e:getListeners() do
+		if Obj.instanceOf(listener, Tooltip) then
+			local shown = listener:getContainer()
+			shown:pack()
+			shown:act(0)
+			local before = count
+			tree(names, shown, want.tooltip, `{where}: tooltip`)
+			count = before
+		end
 	end
 	if want.children ~= nil then
 		local children = e:getChildren()
