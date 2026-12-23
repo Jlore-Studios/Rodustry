@@ -365,6 +365,7 @@ public class VectorsWorldCalls{
             {"status", "spawnedBefore", "status false burning u 12", "status false wet u 5", "status true burning u 0"},
             {"wave", "spawnwave 8 8 false", "spawnwave 0 0 true"},
             {"drop", "spawnedBefore", "ubind @mono", "ucontrol itemDrop @air 0 0 0 0"},
+            {"block", "setblock block @router 5 5 @sharded 0", "setblock block @router 5 5 @sharded 0", "setblock block @conveyor 5 5 @crux 7", "setblock floor @grass 5 5 @sharded 0", "setblock floor @grass 5 5 @sharded 0", "setblock ore @ore-copper 5 5 @sharded 0", "setblock block @air 5 5 @derelict 0", "setblock block @router 99 5 @sharded 0"},
             {"ban", "setrule ban @router", "setrule ban @router", "setrule ban @dagger", "setrule unban @router", "setrule unban @router", "setrule unban @dagger"},
         };
         for(String[] one : all){
@@ -417,6 +418,8 @@ public class VectorsWorldCalls{
         out.add("" + r.limitMapArea).add("" + r.limitX).add("" + r.limitY).add("" + r.limitWidth).add("" + r.limitHeight);
         out.add("" + r.objectiveFlags.contains("a")).add("" + r.bannedBlocks.contains(Blocks.router)).add("" + r.bannedUnits.contains(UnitTypes.dagger));
         out.add("" + Groups.unit.size()).add("" + Groups.weather.size()).add("" + state.wave);
+        Tile tile = world.tile(5, 5);
+        out.add(quote(tile.block() + " " + tile.floor() + " " + tile.overlay() + " " + tile.team().id + " " + (tile.build == null ? 0 : tile.build.rotation)));
         if(unit != null) out.add("" + unit.stack.amount).add("" + unit.getDuration(StatusEffects.burning)).add("" + unit.getDuration(StatusEffects.wet));
         return out.toString();
     }

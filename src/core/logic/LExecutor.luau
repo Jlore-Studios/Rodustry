@@ -1493,6 +1493,10 @@ end
 local SetBlockI = instruction("SetBlockI", { "x", "y", "block", "team", "rotation", "layer" })
 
 function SetBlockI.run(self: any, _exec: LExecutor)
+	if Vars.net:client() then
+		return
+	end
+
 	local tile: any = Vars.world:tile(self.x:numi(), self.y:numi())
 	local b, layer = self.block:obj(), self.layer
 	if tile ~= nil and isBlock(b) then

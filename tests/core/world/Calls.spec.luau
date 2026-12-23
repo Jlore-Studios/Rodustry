@@ -326,6 +326,9 @@ local function after(made: any): { any }
 		Groups.weather:size(),
 		Vars.state.wave,
 	}
+	local tile = Vars.world:tile(5, 5)
+	local rotation = if tile.build == nil then 0 else tile.build.rotation
+	table.insert(out, `{tile:block().name} {tile:floor().name} {tile:overlay().name} {tile:team().id} {rotation}`)
 	if made ~= nil then
 		table.insert(out, made.stack.amount)
 		table.insert(out, made:getDuration(StatusEffects.burning))
