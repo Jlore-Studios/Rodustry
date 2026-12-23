@@ -49,16 +49,12 @@ function Letters.new(look: Backend.Look): Letter
 	if parameter.borderWidth > 0 then
 		local border = Instance.new("UIStroke")
 		border.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
-		local color = parameter.borderColor
-		border.Color = Color3.new(color.r, color.g, color.b)
 		border.Parent = text
 		letter.border = border
 	end
 	if parameter.shadowOffsetY ~= 0 then
 		-- A child is always in front of its parent, so the shadow holds the character.
 		local shadow = newText(look)
-		local color = parameter.shadowColor
-		shadow.TextColor3 = Color3.new(color.r, color.g, color.b)
 		text.Visible = true
 		text.Parent = shadow
 		letter.shadow, letter.object = shadow, shadow
@@ -87,13 +83,20 @@ function Letters.fit(letter: Letter, look: Backend.Look, height: number): number
 	return down
 end
 
+-- What is drawn around a letter is part of its glyph upstream, so the text's color multiplies it too.
+local function tinted(around: any, color: Color3): Color3
+	return Color3.new(around.r * color.R, around.g * color.G, around.b * color.B)
+end
+
 function Letters.color(letter: Letter, look: Backend.Look, color: Color3, alpha: number)
 	letter.text.TextColor3 = color
 	letter.text.TextTransparency = 1 - alpha
 	if letter.border ~= nil then
+		letter.border.Color = tinted(look.font.parameter.borderColor, color)
 		letter.border.Transparency = 1 - alpha
 	end
 	if letter.shadow ~= nil then
+		letter.shadow.TextColor3 = tinted(look.font.parameter.shadowColor, color)
 		letter.shadow.TextTransparency = 1 - alpha * look.font.parameter.shadowColor.a
 	end
 end

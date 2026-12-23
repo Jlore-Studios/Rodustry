@@ -179,7 +179,8 @@ function ScreenBackend.create(self: ScreenBackend, look: Backend.Look): ScreenSp
 			plain(image)
 			image.ScaleType = Enum.ScaleType.Stretch
 			if object ~= nil then
-				image.ImageContent = Content.fromObject(object)
+				local fixed = if type(object) == "table" then object.content else nil
+				image.ImageContent = fixed or Content.fromObject(object)
 			else
 				image.Image = asset.image
 			end
