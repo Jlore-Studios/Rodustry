@@ -12,6 +12,7 @@ local Appearance = require("../net/Appearance")
 local Appearances = require("./Appearances")
 local ByteArrayOutputStream = require("../core/java/ByteArrayOutputStream")
 local ContentType = require("../core/ctype/ContentType")
+local Campaign = require("./Campaign")
 local CRC32 = require("../core/java/CRC32")
 local DataOutputStream = require("../core/java/DataOutputStream")
 local EventType = require("../core/game/EventType")
@@ -77,7 +78,9 @@ export type Options = {
 	-- fields of upstream's Rules, set after the preset: numbers, booleans and strings, defaultTeam and waveTeam by
 	-- name, and loadout by item name
 	rules: { [string]: any }?,
-	-- the planets whose content the world allows, by name; every planet's if nil
+	-- a campaign with this server as its host, in place of a map and a mode
+	campaign: Campaign.Options?,
+	-- the planets whose content the world allows, by name; every planet's if nil. A campaign's are where it can go.
 	planets: { string }?,
 	-- content packs, each a JSON text
 	packs: { string }?,
@@ -100,6 +103,7 @@ export type Event =
 	| { type: "chat", tick: number, player: string, text: string }
 	| { type: "roundOver", tick: number, wave: number, winner: string, placements: { { string } } }
 	| Rounds.Event
+	| Campaign.Event
 
 export type Status = {
 	-- ticks since the start, or since the round's
@@ -118,6 +122,10 @@ export type Status = {
 	-- how the round stands, in a mode that plays in rounds
 	round: Rounds.Status?,
 }
+
+export type CampaignOptions = Campaign.Options
+export type CampaignStatus = Campaign.Status
+export type SectorStatus = Campaign.SectorStatus
 
 export type Hex = Rounds.Hex
 export type RoundStatus = Rounds.Status
@@ -140,6 +148,8 @@ export type JoinOptions = {
 	client: boolean?,
 	-- Whether that client reads with packetReader() and says what came, so that its snapshots can be deltas.
 	deltas: boolean?,
+	-- Whether the campaign is theirs: they may research, launch and go to other sectors.
+	owner: boolean?,
 }
 
 export type Sent = Connections.Sent
@@ -176,6 +186,9 @@ type Game = {
 	over: boolean,
 	-- the mode, if it is one of Rodustry's own
 	round: Rounds.Round?,
+	campaign: Campaign.Campaign?,
+	-- the tick, while a world makes way for the next and its updates can't tell
+	held: number?,
 	drop: () -> (),
 	packs: { Packs.Loaded },
 	appearances: Appearances.Appearances,
@@ -240,8 +253,10 @@ local OPTIONS = {
 	config = true,
 	maps = true,
 	round = true,
+	campaign = true,
 }
 local MAP = { width = true, height = true, floor = true, ground = true, blocks = true }
+local CAMPAIGN = { state = true, sector = true }
 local PLACED = { block = true, x = true, y = true, rotation = true, team = true }
 local GROUND = { x = true, y = true, x2 = true, y2 = true, floor = true, overlay = true }
 
@@ -421,6 +436,9 @@ end
 
 -- The ticks so far, those of the update that runs included.
 local function now(world: Game): number
+	if world.held ~= nil then
+		return world.held
+	end
 	local update = Vars.state.updateId
 	-- A new round counts from 0 again.
 	return if update < world.update then update * world.length else world.ticks + (update - world.update) * world.length
@@ -521,6 +539,9 @@ local function listen(world: Game)
 			push(world, event)
 		end)
 		return
+	elseif world.campaign ~= nil then
+		-- It says what becomes of its sectors.
+		return
 	end
 	Events.on(EventType.GameOverEvent, function(e: any)
 		if world.over then
@@ -539,7 +560,7 @@ local function listen(world: Game)
 end
 
 -- Lets the server take players.
-local function serve()
+local function serve(world: Game)
 	local server = Vars.netServer
 	-- How many may play, and what is told of them, is the host's to say.
 	server.admins:setPlayerLimit(0)
@@ -549,6 +570,9 @@ local function serve()
 		local send = server[name]
 		server[name] = function(self: any, player: any)
 			if player.con.sent ~= nil then
+				if world.campaign ~= nil then
+					Campaign.filter(world.campaign)
+				end
 				send(self, player)
 			end
 		end
@@ -669,15 +693,75 @@ local function startMap(world: Game, options: Options)
 	world.seen = teamsWithCores()
 end
 
+-- Runs what makes another world of the server's, with everyone who is here: whoever has a client is sent the new one, and
+-- is back once it has loaded.
+local function travel(running: Game, go: () -> ())
+	-- Those who are still loading the world that ends here. WorldReloader passes over them.
+	local loading: { any } = {}
+	for _, con in running.host.connections:getConnections() do
+		if con.player ~= nil and not con.player:isAdded() then
+			table.insert(loading, con.player)
+		end
+	end
+	go()
+	for _, player in loading do
+		Vars.netServer:sendWorldAndAssets(player)
+	end
+	for _, con in running.host.connections:getConnections() do
+		if con.sent == nil and con.player ~= nil then
+			Remote.handleServer({ call = "connectConfirm" }, con)
+		end
+	end
+end
+
+-- A sector of a campaign, which its owner goes on from.
+local function startCampaign(world: Game, options: Options)
+	for _, name in { "map", "mode", "rules", "packs", "config", "maps", "round" } do
+		if (options :: any)[name] ~= nil then
+			fail(`a campaign has no {name}: its sectors bring what they need`)
+		end
+	end
+	local given: Campaign.Options = options.campaign :: any
+	known("campaign", given, CAMPAIGN)
+	local planets = if options.planets == nil then nil else planetsOf(options.planets)
+	local campaign: Campaign.Campaign
+	world.drop = Events.collect(function()
+		campaign = Campaign.new(planets, {
+			now = function(): number
+				return now(world)
+			end,
+			push = function(event: any)
+				push(world, event)
+			end,
+			travel = function(go: () -> ())
+				-- A campaign's ticks go on from sector to sector.
+				world.held = now(world)
+				local ok, err = (pcall :: any)(travel, world, go)
+				world.ticks, world.update, world.held = now(world), Vars.state.updateId, nil
+				if not ok then
+					error(err, 0)
+				end
+			end,
+		})
+		world.campaign = campaign
+		listen(world)
+	end)
+	Campaign.start(campaign, given)
+end
+
 local function start(world: Game, options: Options)
 	world.host:reset(whole("the seed", options.seed or 1, 0, 4294967295))
-	if Rounds.isPreset(options.mode) then
+	if options.campaign ~= nil then
+		startCampaign(world, options)
+		serve(world)
+		return
+	elseif Rounds.isPreset(options.mode) then
 		startRounds(world, options)
 	else
 		startMap(world, options)
 	end
 	world.ticks, world.update = Vars.state.updateId, Vars.state.updateId
-	serve()
+	serve(world)
 end
 
 -- Goes on with a save's game, as the server's "load" command does.
@@ -691,7 +775,7 @@ local function resume(world: Game, data: buffer, options: LoadOptions)
 	Vars.state:set(GameState.State.playing)
 	world.seen = teamsWithCores()
 	world.ticks, world.update = Vars.state.updateId, Vars.state.updateId
-	serve()
+	serve(world)
 end
 
 -- Steps into the host the worlds run on, made if there is none.
@@ -819,7 +903,9 @@ function World.step(self: World, ticks: number?, length: number?)
 		running.length = math.min(left, most)
 		left -= running.length
 		running.host:frame(running.length)
-		if running.round == nil then
+		if running.campaign ~= nil then
+			Campaign.update(running.campaign, running.host.connections:owners())
+		elseif running.round == nil then
 			watchTeams(running)
 		end
 		running.ticks, running.update = now(running), Vars.state.updateId
@@ -837,6 +923,7 @@ local JOIN = {
 	locale = true,
 	client = true,
 	deltas = true,
+	owner = true,
 }
 
 -- Lets a player in. Returns whether the server took them, and if not why: upstream's KickReason ("nameInUse"), or a text.
@@ -855,6 +942,8 @@ function World.join(self: World, options: JoinOptions): (boolean, string?)
 	end
 	if options.deltas and not options.client then
 		fail("deltas are for a player with a client")
+	elseif options.owner and running.campaign == nil then
+		fail("owner is for a campaign")
 	end
 	local team = if options.team == nil then nil else teamOf(options.team)
 	if team ~= nil and running.round ~= nil then
@@ -866,6 +955,7 @@ function World.join(self: World, options: JoinOptions): (boolean, string?)
 	end
 	local con = running.host.connections:connect(id)
 	con.team = team
+	con.owner = options.owner == true
 	if options.client then
 		running.host.connections:serve(con, id, options.deltas)
 	end
@@ -972,7 +1062,7 @@ function World.apply(self: World, player: string, intent: Intent): (boolean, str
 	if con == nil then
 		return false, "no such player"
 	end
-	return Intents.apply(con, intent, running.round)
+	return Intents.apply(con, intent, running.round, running.campaign)
 end
 
 function World.status(self: World): Status
@@ -1006,23 +1096,26 @@ function World.startRound(self: World, which: (number | string)?)
 		fail("this world's mode has no rounds")
 	end
 	assert(round ~= nil, "a round")
-	-- Those who are still loading the world that ends here. WorldReloader passes over them.
-	local loading: { any } = {}
-	for _, con in running.host.connections:getConnections() do
-		if con.player ~= nil and not con.player:isAdded() then
-			table.insert(loading, con.player)
-		end
+	travel(running, function()
+		Rounds.start(round, which)
+		running.ticks, running.update = now(running), Vars.state.updateId
+	end)
+end
+
+-- The campaign that this world is one sector of: what is researched, and every sector there is a save of. Nil in any other
+-- world.
+function World.campaign(self: World): CampaignStatus?
+	local campaign = open(self).campaign
+	return if campaign == nil then nil else Campaign.status(campaign)
+end
+
+-- The whole campaign as a buffer, for createWorld's campaign.state: the sector that is played is saved in it first.
+function World.saveCampaign(self: World): buffer
+	local campaign = open(self).campaign
+	if campaign == nil then
+		fail("this world is no campaign")
 	end
-	Rounds.start(round, which)
-	running.ticks, running.update = now(running), Vars.state.updateId
-	for _, player in loading do
-		Vars.netServer:sendWorldAndAssets(player)
-	end
-	for _, con in running.host.connections:getConnections() do
-		if con.sent == nil and con.player ~= nil then
-			Remote.handleServer({ call = "connectConfirm" }, con)
-		end
-	end
+	return Campaign.save(campaign :: Campaign.Campaign)
 end
 
 -- The hexes of a "hexPvp" world, and who holds each: hex 0 of the events is the first. Other worlds have none.
@@ -1153,6 +1246,9 @@ function World.hash(self: World): string
 	if running.round ~= nil then
 		Rounds.write(running.round, out)
 	end
+	if running.campaign ~= nil then
+		Campaign.write(running.campaign, out)
+	end
 	return string.format("%08x-%x", CRC32.of(bytes:toByteArray()), bytes:size())
 end
 
@@ -1177,6 +1273,9 @@ function World.close(self: World)
 		Rounds.stop(running.round)
 	end
 	if Host.current() == running.host then
+		if running.campaign ~= nil then
+			Campaign.close(running.campaign)
+		end
 		Vars.net:closeServer()
 		running.host:leave()
 	end

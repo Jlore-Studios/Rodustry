@@ -724,7 +724,10 @@ function Control.playSectorReloader(self: Control, origin: any?, sector: any, re
 
 					Core.app:post(function()
 						-- blocks placed after WorldLoadEvent didn't queue an update, so fix that.
-						Vars.renderer.minimap:updateAll()
+						-- A server that hosts a campaign has no view.
+						if Vars.renderer ~= nil then
+							Vars.renderer.minimap:updateAll()
+						end
 					end)
 				end
 			else

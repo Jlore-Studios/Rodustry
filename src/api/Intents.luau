@@ -11,6 +11,7 @@
 -- Not here: what a client's transport sends (ping, requestDebugStatus), the packets mods define, and setPlayerTeamEditor,
 -- which is the host's to do. Not yet: requestAssets and requestWorld, for maps with files of their own.
 local BuildPlan = require("../core/entities/units/BuildPlan")
+local Campaign = require("./Campaign")
 local CallData = require("../core/gen/CallData")
 local ControlBlock = require("../core/world/blocks/ControlBlock")
 local ContentType = require("../core/ctype/ContentType")
@@ -464,7 +465,7 @@ local function packetsReceived(con: any, intent: any)
 end
 
 -- Does what a player asks, now. Returns whether the server took it, and if not, why.
-function Intents.apply(con: any, intent: any, round: any?): (boolean, string?)
+function Intents.apply(con: any, intent: any, round: any?, campaign: Campaign.Campaign?): (boolean, string?)
 	if con.kicked then
 		return false, `kicked: {con.refusal}`
 	end
@@ -483,6 +484,13 @@ function Intents.apply(con: any, intent: any, round: any?): (boolean, string?)
 		end
 		if type(intent) == "table" and (intent.type == "breakVote" or intent.type == "castBreakVote") then
 			vote(con, intent, round)
+			return
+		end
+		if type(intent) == "table" and Campaign.takes(intent.type) then
+			if campaign == nil then
+				refuse("this world is no campaign")
+			end
+			Campaign.apply(campaign :: Campaign.Campaign, con, intent)
 			return
 		end
 		local packet, kind = packetOf(intent, con)
