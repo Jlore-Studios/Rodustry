@@ -1,12 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/SeaBush.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but the loading of its regions; rand is seeded with 0.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: rand is seeded with 0.
 
 -- An underwater bush whose lobes wave.
 --
--- Partial (port/status.json): botRegion and centerRegion are @Load fields, which Block.load fills once that is
--- ported. rand, the generator drawBase reseeds from each tile's position before it draws, is seeded with 0 here rather
--- than from the clock, as Rodustry's core never reads it (CLAUDE.md, Purity).
+-- rand, the generator drawBase reseeds from each tile's position before it draws, is seeded with 0 here rather than from
+-- the clock, as Rodustry's core never reads it (CLAUDE.md, Purity).
 local Angles = require("../../../arc/math/Angles")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Mathf = require("../../../arc/math/Mathf")

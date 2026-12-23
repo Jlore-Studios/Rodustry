@@ -19,8 +19,8 @@ local DataOutputStream = require("../src/core/java/DataOutputStream")
 local distributiondraws = require("./distributiondraws")
 local DuctJunction = require("../src/core/world/blocks/distribution/DuctJunction")
 local EntityGroup = require("../src/core/entities/EntityGroup")
-local Events = require("../src/core/arc/Events")
 local EventType: any = require("../src/core/game/EventType")
+local Events = require("../src/core/arc/Events")
 local Fx = require("../src/core/content/Fx")
 local Fire: any = require("../src/core/entities/Fire")
 local GameState = require("../src/core/core/GameState")
@@ -49,6 +49,7 @@ local Writes = require("../src/core/arc/util/io/Writes")
 local check = require("./assert")
 local fs = require("@lune/fs")
 local json = require("../tools/json")
+local latest = require("./latest")
 local listeners = require("../tools/listeners")
 local longhex = require("./longhex")
 
@@ -109,18 +110,23 @@ local listening: listeners.Listeners = {}
 
 -- The launch: the content and one Logic, as the Java harness's setup makes them.
 local function launch()
-	if logic == nil or Vars.content ~= launched then
+	if Vars.content ~= launched or not latest(launched) then
 		Vars.init()
-		ownWorld = World.new()
+		local _, worlds = listeners.capture(function()
+			ownWorld = World.new()
+		end)
 		Vars.world = ownWorld
 		Vars.content:createBaseContent()
-		logic = Logic.new()
+		-- What a Logic listens for stops at once: only its own methods are wanted, and its listeners would outlive the spec.
+		Events.collect(function()
+			logic = Logic.new()
+		end)()
 		Vars.content:init()
 		local _, registered = listeners.capture(function()
 			indexer = BlockIndexer.new()
 			spawner = WaveSpawner.new()
 		end)
-		listening = registered
+		listening = table.move(registered, 1, #registered, #worlds + 1, worlds)
 		launched = Vars.content
 		junction = nil
 		distributiondraws.load(ductJunction())
@@ -335,7 +341,7 @@ local function look(clock: any, out: { any }, body: () -> ())
 		shakeTime = math.max(shakeTime, duration)
 	end
 	local camera, wasRenderer, playDestroySound = Core.camera, Vars.renderer, Building.playDestroySound
-	-- The sounds aren't ported. Upstream's draws a pitch, too.
+	-- Notes the sound in place of playing it. Upstream's draws a pitch, too.
 	Building.playDestroySound = function(b: any)
 		local died = b.block
 		local pitch = Mathf.random(died.destroyPitchMin, died.destroyPitchMax)

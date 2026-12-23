@@ -1,21 +1,21 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/ForceFieldAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but sounds, the bars and stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bars.
 
 -- A polygonal shield around the unit that absorbs bullets and regenerates.
 --
 -- The translation: ForceFieldAbility(radius, regen, max, cooldown), the six-argument form and the
 -- package-private ForceFieldAbility() are new(radius?, regen?, max?, cooldown?, sides?, rotation?).
--- breakSound and hitSound aren't ported (LICENSES.md): the fields stay nil, which the content check skips.
 -- The private statics realRad, paramUnit, paramField and shieldConsumer are module locals; checkRadius
 -- writes realRad, as upstream's does, and returns it.
 --
 -- A bullet's shieldDamage is the bullets lane's, and errors until it lands.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
--- displayBars (the UI bars) and addStats (Ability's, which errors the same way).
+-- displayBars (the ui lane's Bar).
 local Ability = require("./Ability")
 local Color = require("../../arc/graphics/Color")
+local Core = require("../../arc/Core")
 local Draw = require("../../arc/graphics/g2d/Draw")
 local Fill = require("../../arc/graphics/g2d/Fill")
 local Fx = require("../../content/Fx")
@@ -26,6 +26,8 @@ local Lines = require("../../arc/graphics/g2d/Lines")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Rules = require("../../game/Rules")
+local Sounds = require("../../gen/Sounds")
+local Strings = require("../../arc/util/Strings")
 local Time = require("../../arc/util/Time")
 local Vars = require("../../Vars")
 
@@ -57,10 +59,7 @@ local function shieldConsumer(b: any)
 	then
 		b:absorb()
 		Fx.absorb:at(b)
-		local pitch = f32(1 + Mathf.range(f32(0.1)))
-		if paramField.hitSound ~= nil then
-			paramField.hitSound:at(b.x, b.y, pitch, paramField.hitSoundVolume)
-		end
+		paramField.hitSound:at(b.x, b.y, f32(1 + Mathf.range(f32(0.1))), paramField.hitSoundVolume)
 		paramUnit.shield = f32(paramUnit.shield - b.type:shieldDamage(b))
 		paramField.alpha = 1
 	end
@@ -93,8 +92,8 @@ function ForceFieldAbility.construct(
 	-- Rotation of shield.
 	self.rotation = 0
 
-	self.breakSound = nil
-	self.hitSound = nil
+	self.breakSound = Sounds.shieldBreakSmall
+	self.hitSound = Sounds.shieldHit
 	self.hitSoundVolume = f32(0.12)
 
 	-- State.
@@ -128,6 +127,17 @@ function ForceFieldAbility.new(
 	return self
 end
 
+function ForceFieldAbility.addStats(self: ForceFieldAbility, t: any)
+	Ability.addStats(self, t)
+	t:add(Core.bundle:format("bullet.range", { Strings.autoFixed(f32(self.radius / Vars.tilesize), 2) }))
+	t:row()
+	t:add(self:abilityStat("shield", { Strings.autoFixed(self.max, 2) }))
+	t:row()
+	t:add(self:abilityStat("repairspeed", { Strings.autoFixed(f32(self.regen * 60), 2) }))
+	t:row()
+	t:add(self:abilityStat("cooldown", { Strings.autoFixed(f32(self.cooldown / 60), 2) }))
+end
+
 function ForceFieldAbility.scaledMax(self: ForceFieldAbility, unit: any): number
 	return f32(self.max * Rules.unitHealth(Vars.state.rules, unit.team))
 end
@@ -137,9 +147,7 @@ function ForceFieldAbility.update(self: ForceFieldAbility, unit: any)
 		unit.shield = f32(unit.shield - f32(self.cooldown * self.regen))
 
 		Fx.shieldBreak:at(unit.x, unit.y, self.radius, unit.type:getShieldColor(unit), self)
-		if self.breakSound ~= nil then
-			self.breakSound:at(unit.x, unit.y)
-		end
+		self.breakSound:at(unit.x, unit.y)
 	end
 
 	if unit.shield < self:scaledMax(unit) then
@@ -172,9 +180,7 @@ function ForceFieldAbility.death(self: ForceFieldAbility, unit: any)
 	-- self-destructing units can have a shield on death
 	if unit.shield > 0 and not self.wasBroken then
 		Fx.shieldBreak:at(unit.x, unit.y, self.radius, unit.type:getShieldColor(unit), self.sides)
-		if self.breakSound ~= nil then
-			self.breakSound:at(unit.x, unit.y)
-		end
+		self.breakSound:at(unit.x, unit.y)
 	end
 end
 

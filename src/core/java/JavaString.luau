@@ -9,6 +9,7 @@
 -- Chars live in a buffer, each a u16 at byte 2 * i, so a char[] costs no table: toChars fills one, fromChars reads one.
 
 local Character = require("./Character")
+local WordBreak = require("./WordBreak")
 
 local JavaString = {}
 
@@ -235,6 +236,42 @@ function JavaString.equalsIgnoreCase(a: string, b: string): boolean
 		end
 	end
 	return true
+end
+
+-- s.trim(): without the chars up to a space at both ends.
+function JavaString.trim(s: string): string
+	local first, last = 1, #s
+	while first <= last and string.byte(s, first) <= 32 do
+		first += 1
+	end
+	while last >= first and string.byte(s, last) <= 32 do
+		last -= 1
+	end
+	return string.sub(s, first, last)
+end
+
+local CAPITAL_SIGMA, FINAL_SIGMA, SMALL_SIGMA = 0x3a3, 0x3c2, 0x3c3
+
+-- s.toLowerCase(), in a locale without Turkish or Lithuanian rules (Locale.ROOT, en).
+function JavaString.toLowerCase(s: string): string
+	if utf8.len(s) == nil then
+		return string.lower(s)
+	end
+	local chars = {}
+	for _, ch in utf8.codes(s) do
+		table.insert(chars, ch)
+	end
+	local lower = {}
+	for i, ch in chars do
+		if ch == 0x130 then
+			lower[i] = "i" .. utf8.char(0x307) -- a dot above, on its own
+		elseif ch == CAPITAL_SIGMA then
+			lower[i] = utf8.char(if WordBreak.endsWord(chars, i) then FINAL_SIGMA else SMALL_SIGMA)
+		else
+			lower[i] = utf8.char(Character.toLowerCase(ch))
+		end
+	end
+	return table.concat(lower)
 end
 
 return table.freeze(JavaString)

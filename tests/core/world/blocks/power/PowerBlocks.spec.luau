@@ -69,6 +69,7 @@ local json = require("../../../../../tools/json")
 local lib = require("../../../../../tools/content/lib")
 local statshape = require("../../../../statshape")
 local parity = require("../../../../../tools/content/parity")
+local sounds = require("../../../../sounds")
 
 local f32 = Num.f32
 
@@ -117,7 +118,7 @@ return keep({ Vars }, {
 		assert.equal(gen.explosionRadius, 12)
 		assert.equal(gen.explosionDamage, 0)
 		assert.truthy(rawequal(gen.explodeEffect, Fx.none))
-		assert.equal(gen.explodeSound, nil)
+		assert.equal(sounds.name(gen.explodeSound), "none")
 		assert.equal(gen.explosionPuddles, 10)
 		assert.equal(gen.explosionPuddleRange, 16, "two tiles")
 		assert.equal(gen.explosionPuddleAmount, 100)
@@ -301,7 +302,7 @@ return keep({ Vars }, {
 		assert.equal(gen.explosionDamage, 7600)
 		assert.equal(gen.explosionMinWarmup, f32(0.3))
 		assert.truthy(rawequal(gen.explodeEffect, Fx.impactReactorExplosion))
-		assert.equal(gen.explodeSound, nil)
+		assert.equal(sounds.name(gen.explodeSound), "explosionReactor2")
 
 		-- JDK 21: -(float)Math.log(progress) / 0.001f / 60f, by float bits.
 		assert.equal(Num.floatToIntBits(gen:statWarmup(1)), -2147483648, "log(1) negated is -0")
@@ -430,6 +431,8 @@ return keep({ Vars }, {
 
 	["PowerNode links by config, clips to its laser range, and stores its bars"] = function()
 		build()
+		-- Initializing the game's nodes, which earlier specs do, raises it. Making one doesn't.
+		PowerNode.maxRange = 0
 		local node = PowerNode.new("nodish")
 		assert.truthy(PowerNode.instanceOf(node))
 		assert.truthy(PowerBlock.instanceOf(node))
@@ -564,9 +567,16 @@ return keep({ Vars }, {
 		assert.equal(node.glowScl, 16)
 		assert.equal(node.glowMag, f32(0.6))
 		assert.equal(node.drawRange, false)
-		assert.errors(function()
+		drawn.withAtlas({ "power-beam", "power-beam-end" }, function()
 			node:load()
-		end, "not yet ported (rendering)")
+			assert.equal(node.laser.name, "power-beam", "a node without a beam of its own takes the common one")
+			assert.equal(node.laserEnd.name, "power-beam-end")
+		end)
+		drawn.withAtlas({ "beamish-beam", "beamish-beam-end", "power-beam", "power-beam-end" }, function()
+			node:load()
+			assert.equal(node.laser.name, "beamish-beam")
+			assert.equal(node.laserEnd.name, "beamish-beam-end")
+		end)
 	end,
 
 	["BeamNode passes under bullets and clips a tile past its range"] = function()
@@ -633,9 +643,6 @@ return keep({ Vars }, {
 		diode:init()
 		assert.truthy(diode.barMap:containsKey("back"))
 		assert.truthy(diode.barMap:containsKey("front"))
-		assert.errors(function()
-			diode:drawPlanRegion({}, nil)
-		end, "not yet ported (rendering)")
 	end,
 
 	["LightBlock lights by its radius, and its color config and minimap color are live"] = function()
@@ -660,9 +667,6 @@ return keep({ Vars }, {
 		assert.equal(light.lightRadius, 500, "the radius times 2.5")
 		assert.equal(light.lightClipSize, 1500)
 		assert.equal(light.emitLight, true)
-		assert.errors(function()
-			light:drawPlace(0, 0, 0, true)
-		end, "not yet ported (rendering)")
 	end,
 
 	["every power block is upstream's after a content build"] = function()

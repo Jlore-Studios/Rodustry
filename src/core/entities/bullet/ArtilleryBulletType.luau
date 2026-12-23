@@ -1,18 +1,16 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/ArtilleryBulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data and the constructors; no entities.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the constructors are one.
 
 -- Artillery shells: slow, arcing, and loud.
 --
 -- The translation: ArtilleryBulletType(speed, damage, bulletSprite), ArtilleryBulletType(speed, damage) and
 -- ArtilleryBulletType() are new(speed?, damage?, sprite?).
---
--- Partial (port/status.json): update, which times the trail off the bullet entity, errors "not yet ported
--- (entities (M9))".
 local Fx = require("../../content/Fx")
 local Interp = require("../../arc/math/Interp")
 local Num = require("../../java/Num")
 local BasicBulletType = require("./BasicBulletType")
+local Sounds = require("../../gen/Sounds")
 
 local f32 = Num.f32
 
@@ -20,10 +18,6 @@ local ArtilleryBulletType = setmetatable({}, BasicBulletType)
 ArtilleryBulletType.__index = ArtilleryBulletType
 
 export type ArtilleryBulletType = any
-
-local function notPorted(what: string): never
-	error(`ArtilleryBulletType: not yet ported ({what})`, 3)
-end
 
 -- ArtilleryBulletType(speed, damage, bulletSprite), ArtilleryBulletType(speed, damage) ("shell") and
 -- ArtilleryBulletType() (1, 1, "shell"). The commented-out trail block stays out, as upstream leaves it out.
@@ -39,7 +33,7 @@ function ArtilleryBulletType.construct(self: ArtilleryBulletType, speed: number?
 	self.collidesAir = false
 	self.scaleLife = true
 	self.hitShake = 1
-	self.hitSound = nil
+	self.hitSound = Sounds.explosionArtillery
 	self.hitEffect = Fx.flakExplosion
 	self.shootEffect = Fx.shootBig
 	self.trailEffect = Fx.artilleryTrail
@@ -56,8 +50,17 @@ function ArtilleryBulletType.new(speed: number?, damage: number?, sprite: string
 	return self
 end
 
-function ArtilleryBulletType.update(_self: ArtilleryBulletType, _b: any)
-	notPorted("entities (M9)")
+function ArtilleryBulletType.update(self: ArtilleryBulletType, b: any)
+	BasicBulletType.update(self, b)
+
+	if b:timer(0, f32(f32(3 + f32(b:fslope() * 2)) * self.trailMult)) then
+		self.trailEffect:at(
+			b.x,
+			b.y,
+			if self.trailRotation then b:rotation() else f32(b:fslope() * self.trailSize),
+			self.backColor
+		)
+	end
 end
 
 function ArtilleryBulletType.instanceOf(x: any): boolean

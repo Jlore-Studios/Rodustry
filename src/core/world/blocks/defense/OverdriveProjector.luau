@@ -1,25 +1,31 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/OverdriveProjector.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the boost bar's contents.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the boost bar's contents.
 
 -- Speeds up every overdriveable allied block in range, on a reload cycle, with an optional item
 -- booster that widens the range and strengthens the boost.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": rendering (drawPlace, and
--- the building's draws; the top region stays nil) and UI (setBars stores the boost bar under its name, and the bar
--- itself errors, as every bar does). The ambient sound is nil, as every sound is.
+-- Partial (port/status.json), each missing path erroring "not yet ported": UI: the contents
+-- of the boost bar, which setBars stores under its name.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
 local ConsumeItems = require("../../consumers/ConsumeItems")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local Env = require("../../meta/Env")
+local Geometry = require("../../../arc/math/geom/Geometry")
+local Lines = require("../../../arc/graphics/g2d/Lines")
+local Lod = require("../../../graphics/Lod")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
 local Time = require("../../../arc/util/Time")
+local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -31,15 +37,6 @@ export type OverdriveProjector = any
 
 local function notPorted(what: string): never
 	error(`OverdriveProjector: not yet ported ({what})`, 3)
-end
-
--- The block indexer, which a game with a world has.
-local function indexer(): any
-	local found: any = Vars.indexer
-	if found == nil then
-		return notPorted("Vars.indexer")
-	end
-	return found
 end
 
 function OverdriveProjector.construct(self: OverdriveProjector, name: string)
@@ -64,7 +61,7 @@ function OverdriveProjector.construct(self: OverdriveProjector, name: string)
 	self.emitLight = true
 	self.lightRadius = 50
 	self.envEnabled = Num.int32(bit32.bor(self.envEnabled, Env.space))
-	self.ambientSound = nil -- Sounds.loopCircuit (sounds aren't ported)
+	self.ambientSound = Sounds.loopCircuit
 	self.ambientSoundVolume = f32(0.13)
 end
 
@@ -78,14 +75,19 @@ function OverdriveProjector.outputsItems(_self: OverdriveProjector): boolean
 	return false
 end
 
-function OverdriveProjector.drawPlace(
-	_self: OverdriveProjector,
-	_x: number,
-	_y: number,
-	_rotation: number,
-	_valid: boolean
-)
-	notPorted("rendering")
+local function boostable(other: any): boolean
+	return other.block.canOverdrive
+end
+
+function OverdriveProjector.drawPlace(self: OverdriveProjector, x: number, y: number, rotation: number, valid: boolean)
+	Block.drawPlace(self, x, y, rotation, valid)
+
+	local cx, cy = x * Vars.tilesize + self.offset, y * Vars.tilesize + self.offset
+	Drawf.dashCircle(cx, cy, self.range, self.baseColor)
+
+	Vars.indexer:eachBlock(Vars.player:team(), cx, cy, self.range, boostable, function(other: any)
+		Drawf.selected(other, Tmp.c1:set(self.baseColor):aFloat(Mathf.absin(4, 1)))
+	end)
 end
 
 function OverdriveProjector.setStats(self: OverdriveProjector)
@@ -142,8 +144,15 @@ function OverdriveBuild.range(self: any): number
 	return self.block.range
 end
 
-function OverdriveBuild.drawLight(_self: any)
-	notPorted("rendering")
+function OverdriveBuild.drawLight(self: any)
+	local block = self.block
+	Drawf.light(
+		self.x,
+		self.y,
+		block.lightRadius * self.smoothEfficiency,
+		block.baseColor,
+		f32(f32(0.7) * self.smoothEfficiency)
+	)
 end
 
 function OverdriveBuild.updateTile(self: any)
@@ -160,7 +169,7 @@ function OverdriveBuild.updateTile(self: any)
 		local realRange = f32(block.range + f32(self.phaseHeat * block.phaseRangeBoost))
 
 		self.charge = 0
-		indexer():eachBlock(self, realRange, function(other: any): boolean
+		Vars.indexer:eachBlock(self, realRange, function(other: any): boolean
 			return other.block.canOverdrive
 		end, function(other: any)
 			other:applyBoost(self:realBoost(), f32(block.reload + 1))
@@ -182,12 +191,47 @@ function OverdriveBuild.realBoost(self: any): number
 	return f32(f32(block.speedBoost + f32(self.phaseHeat * block.speedBoostPhase)) * self.efficiency)
 end
 
-function OverdriveBuild.drawSelect(_self: any)
-	notPorted("rendering")
+function OverdriveBuild.drawSelect(self: any)
+	local block = self.block
+	local realRange = f32(block.range + f32(self.phaseHeat * block.phaseRangeBoost))
+
+	Vars.indexer:eachBlock(self, realRange, boostable, function(other: any)
+		Drawf.selected(other, Tmp.c1:set(block.baseColor):aFloat(Mathf.absin(4, 1)))
+	end)
+
+	Drawf.dashCircle(self.x, self.y, realRange, block.baseColor)
 end
 
-function OverdriveBuild.draw(_self: any)
-	notPorted("rendering")
+function OverdriveBuild.draw(self: any)
+	Building.draw(self)
+
+	if not Lod.l2 then
+		return
+	end
+
+	local block = self.block
+	local f = f32(1 - f32(math.fmod(f32(Time.time / 100), 1)))
+
+	Draw.color(block.baseColor, block.phaseColor, self.phaseHeat)
+	Draw.alpha(f32(f32(f32(self.heat * Mathf.absin(Time.time, f32(50 / Mathf.PI2), 1)) * 0.5) * Lod.alpha2))
+	Draw.rect(block.topRegion, self.x, self.y)
+	Draw.alpha(Lod.alpha2)
+	Lines.stroke((2 * f + 0.1) * self.heat)
+
+	local across = block.size * Vars.tilesize
+	local r = math.max(0, Mathf.clamp(2 - f * 2) * across / 2 - f - 0.2)
+	local w = Mathf.clamp(0.5 - f) * across
+	Lines.beginLine()
+	for i = 0, 3 do
+		local d = Geometry.d4(i)
+		Lines.linePoint(self.x + d.x * r + d.y * w, self.y + d.y * r - d.x * w)
+		if f < 0.5 then
+			Lines.linePoint(self.x + d.x * r - d.y * w, self.y + d.y * r + d.x * w)
+		end
+	end
+	Lines.endLine(true)
+
+	Draw.reset()
 end
 
 function OverdriveBuild.write(self: any, write: any)

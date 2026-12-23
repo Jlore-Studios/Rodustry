@@ -1,20 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/GenericCrafter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bars' contents and what the drawer draws.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but what its stats and bars show.
 
 -- A block that crafts items and liquids over craftTime ticks: the consumers feed it, and
 -- outputItem(s) and outputLiquid(s) are what a finished craft (and, for liquids, the
 -- crafting itself) puts out.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: GenericCrafterBuild is whole.
---     tests/productionreplay.luau holds it to Java, update by update.
---   - The drawer: load, icons, drawPlanRegion and getRegionsToOutline delegate to it and
---     error where Block's load and the atlas do (DrawBlock's header).
---   - UI: setBars' liquid bars are stored by Block's addLiquidBar, their
---     contents error, as every bar's do.
---     rotatedOutput errors over a built destination until the liquids lane's ConduitBuild.
---   - The sounds are nil, as every block's are.
+-- Partial (port/status.json): what setStats and setBars store shows itself through StatValues and Block's addLiquidBar, which error until the UI's tables and bars are.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")
@@ -26,6 +18,7 @@ local Geometry = require("../../../arc/math/geom/Geometry")
 local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
@@ -38,10 +31,6 @@ local GenericCrafter = setmetatable({}, Block)
 GenericCrafter.__index = GenericCrafter
 
 export type GenericCrafter = any
-
-local function notPorted(what: string): never
-	error(`GenericCrafter: not yet ported ({what})`, 3)
-end
 
 function GenericCrafter.construct(self: GenericCrafter, name: string)
 	Block.construct(self, name)
@@ -77,7 +66,7 @@ function GenericCrafter.construct(self: GenericCrafter, name: string)
 	self.update = true
 	self.solid = true
 	self.hasItems = true
-	self.ambientSound = nil -- Sounds.loopMachine (sounds aren't ported)
+	self.ambientSound = Sounds.loopMachine
 	self.sync = true
 	self.ambientSoundVolume = f32(0.03)
 	self.flags = EnumSet.of(BlockFlag.factory)
@@ -129,12 +118,8 @@ function GenericCrafter.rotatedOutput(self: GenericCrafter, fromX: number, fromY
 	if destination.build == nil then
 		return false
 	end
-	-- Conduit, on first use: its building is the liquids lane's.
-	local ConduitBuild = (require :: any)("../liquid/Conduit").ConduitBuild
-	if ConduitBuild == nil then
-		return notPorted("ConduitBuild")
-	end
-	if not Building.instanceOf(destination.build, ConduitBuild) then
+	-- on first use: it loads the liquid blocks
+	if not Building.instanceOf(destination.build, (require :: any)("../liquid/Conduit").ConduitBuild) then
 		return false
 	end
 

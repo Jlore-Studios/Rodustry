@@ -13,12 +13,14 @@ local Core = require("../src/core/arc/Core")
 local Draw = require("../src/core/arc/graphics/g2d/Draw")
 local drawn = require("./drawn")
 local DrawList = require("../src/view/DrawList")
+local InputHandler: any = require("../src/core/input/InputHandler")
 local Layer = require("../src/core/graphics/Layer")
 local Lines = require("../src/core/arc/graphics/g2d/Lines")
 local Liquid = require("../src/core/type/Liquid")
 local Num = require("../src/core/java/Num")
 local QuadTree: any = require("../src/core/arc/math/geom/QuadTree")
 local Rect: any = require("../src/core/arc/math/geom/Rect")
+local Seq: any = require("../src/core/arc/struct/Seq")
 local Sprites = require("../src/view/Sprites")
 local Team = require("../src/core/game/Team")
 local Texture: any = require("../src/core/arc/graphics/Texture")
@@ -277,8 +279,6 @@ end
 
 -- InputHandler's QueryEachable: a tree of the plans, which finds by place, or a list, which looks at them all.
 local function queryEachable(plans: { any }, inTree: boolean): any
-	local list = { isQueryEachable = true }
-	local tilesize = Vars.tilesize
 	local tree: any = nil
 	if inTree then
 		tree = QuadTree.new(Rect.new(0, 0, Vars.world:unitWidth(), Vars.world:unitHeight()))
@@ -286,19 +286,7 @@ local function queryEachable(plans: { any }, inTree: boolean): any
 			tree:insert(plan)
 		end
 	end
-	function list.find(_self: any, x: number, y: number, size: number, predicate: (any) -> boolean): any
-		if tree ~= nil then
-			local corner, side = tilesize / 2 * size, size * tilesize
-			return tree:find(x * tilesize - corner, y * tilesize - corner, side, side, predicate)
-		end
-		for _, plan in plans do
-			if predicate(plan) then
-				return plan
-			end
-		end
-		return nil
-	end
-	return list
+	return InputHandler.QueryEachable.new(tree, if inTree then {} else { Seq.with(table.unpack(plans)) })
 end
 
 -- What plans draw (View.plans). configValue reads a plan's configuration.

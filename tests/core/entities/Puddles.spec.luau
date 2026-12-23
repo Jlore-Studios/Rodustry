@@ -5,6 +5,7 @@
 -- every puddle and fire compared to the bit after each step.
 
 local assert = require("../../assert")
+local keep = require("../../keep")
 local bullets = require("../../bullets")
 local Attribute = require("../../../src/core/world/meta/Attribute")
 local Bullets = require("../../../src/core/content/Bullets")
@@ -20,6 +21,7 @@ local Num = require("../../../src/core/java/Num")
 local Pools = require("../../../src/core/arc/util/pooling/Pools")
 local Puddle: any = require("../../../src/core/entities/Puddle")
 local Puddles = require("../../../src/core/entities/Puddles")
+local sounds = require("../../sounds")
 local Team = require("../../../src/core/game/Team")
 local Time = require("../../../src/core/arc/util/Time")
 local Vars = require("../../../src/core/Vars")
@@ -141,7 +143,7 @@ local function step(op: any): number
 	return 0
 end
 
-return {
+return keep({}, {
 	["liquids poured and fires lit do what Java's do, step by step"] = bullets.headless(function()
 		for _, trigger in { Trigger.fireCreate, Trigger.fireExtinguish, Trigger.neoplasmReact } do
 			bullets.listen(trigger, function()
@@ -315,7 +317,7 @@ return {
 		assert.equal(puddle.updateTime, 39)
 	end),
 
-	["a client's puddle shows its particles, and its fire waits for its sound"] = bullets.headless(function()
+	["a client's puddle shows its particles, and its fire loops its sound"] = bullets.headless(function()
 		bullets.emptyWorld(4, 4)
 		local tile = Vars.world:tile(1, 1)
 		Puddles.deposit(tile, Liquids.slag, 20)
@@ -353,9 +355,10 @@ return {
 		Fires.create(tile)
 		local fire = Fires.get(tile)
 		Vars.headless = false
-		assert.errors(function()
+		local heard = sounds.heard(function()
 			fire:update()
-		end, "not yet ported (sounds)")
+		end)
+		assert.equal(heard[1], { "loopFire", "loop", fire.x, fire.y, Num.f32(0.07) } :: sounds.Heard)
 		assert.errors(function()
 			fire:draw()
 		end, "not yet ported (rendering)")
@@ -505,4 +508,4 @@ return {
 		fire:update()
 		assert.equal(fire.damageTimer, 1)
 	end),
-}
+})

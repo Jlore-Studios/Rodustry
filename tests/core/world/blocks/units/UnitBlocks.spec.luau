@@ -16,6 +16,7 @@
 local Block = require("../../../../../src/core/world/Block")
 local BlockFlag = require("../../../../../src/core/world/meta/BlockFlag")
 local BlockGroup = require("../../../../../src/core/world/meta/BlockGroup")
+local Core = require("../../../../../src/core/arc/Core")
 local ConsumeCoolant = require("../../../../../src/core/world/consumers/ConsumeCoolant")
 local ConsumeItemDynamic = require("../../../../../src/core/world/consumers/ConsumeItemDynamic")
 local ConsumeLiquid = require("../../../../../src/core/world/consumers/ConsumeLiquid")
@@ -23,6 +24,7 @@ local ConsumePowerCondition = require("../../../../../src/core/world/consumers/C
 local ContentData = require("../../../../../src/core/content/ContentData")
 local Env = require("../../../../../src/core/world/meta/Env")
 local Fx = require("../../../../../src/core/content/Fx")
+local I18NBundle = require("../../../../../src/core/arc/util/I18NBundle")
 local Item = require("../../../../../src/core/type/Item")
 local ItemStack = require("../../../../../src/core/type/ItemStack")
 local Items = require("../../../../../src/core/content/Items")
@@ -53,6 +55,7 @@ local fs = require("@lune/fs")
 local json = require("../../../../../tools/json")
 local lib = require("../../../../../tools/content/lib")
 local parity = require("../../../../../tools/content/parity")
+local sounds = require("../../../../sounds")
 local statshape = require("../../../../statshape")
 
 local f32 = Num.f32
@@ -107,7 +110,7 @@ return {
 		assert.equal(#factory.capacities, 0)
 		assert.equal(factory.plans.size, 0)
 		assert.equal(factory.plans.capacity, 4, "Seq(4)")
-		assert.equal(factory.createSound, nil, "sounds aren't ported")
+		assert.equal(sounds.name(factory.createSound), "unitCreate")
 		assert.equal(factory.createSoundVolume, 1)
 		assert.equal(factory.hasPower, true)
 		assert.equal(factory.hasItems, true)
@@ -115,7 +118,7 @@ return {
 		assert.equal(factory.clearOnDoubleTap, true)
 		assert.equal(factory.regionRotated1, 1)
 		assert.equal(factory.commandable, true)
-		assert.equal(factory.ambientSound, nil)
+		assert.equal(sounds.name(factory.ambientSound), "loopUnitBuilding")
 		assert.equal(factory.ambientSoundVolume, f32(0.09))
 		assert.equal(factory:outputsItems(), false, "outright, past Block's hasItems read")
 
@@ -234,7 +237,7 @@ return {
 		assert.equal(reconstructor.constructTime, 120)
 		assert.equal(reconstructor.upgrades.size, 0)
 		assert.equal(#reconstructor.capacities, 0)
-		assert.equal(reconstructor.createSound, nil)
+		assert.equal(sounds.name(reconstructor.createSound), "unitCreate")
 		assert.equal(reconstructor.createSoundVolume, 1)
 		assert.equal(reconstructor.showAllCommands, true)
 		assert.equal(reconstructor.regionRotated1, 1)
@@ -328,7 +331,7 @@ return {
 		assert.equal(turret.outlineIcon, true)
 		assert.truthy(rawequal(turret.group, BlockGroup.projectors))
 		assert.truthy(bit32.btest(turret.envEnabled, Env.space), "space added to Block's ground")
-		assert.equal(turret.ambientSound, nil)
+		assert.equal(sounds.name(turret.ambientSound), "beamHeal")
 		assert.equal(turret.ambientSoundVolume, 1)
 		assert.truthy(turret.flags:contains(BlockFlag.repair))
 
@@ -371,7 +374,7 @@ return {
 		assert.equal(loader.update, true)
 		assert.equal(loader.hasItems, true)
 		assert.equal(loader.itemCapacity, 200)
-		assert.equal(loader.ambientSound, nil)
+		assert.equal(sounds.name(loader.ambientSound), "loopUnitBuilding")
 		assert.equal(loader:outputsItems(), false, "outright: the drone carries them out")
 
 		loader:setBars()
@@ -457,7 +460,7 @@ return {
 		assert.equal(#assembler.capacities, 0)
 		assert.equal(assembler.plans.size, 0)
 		assert.equal(assembler.plans.capacity, 4)
-		assert.equal(assembler.createSound, nil)
+		assert.equal(sounds.name(assembler.createSound), "unitCreateBig")
 		assert.equal(assembler.createSoundVolume, 1)
 		assert.equal(assembler.consPayload, nil, "until init")
 		assert.equal(assembler.consItem, nil)
@@ -492,10 +495,6 @@ return {
 		assert.equal(icons[1], "regionish")
 		assert.equal(icons[2], "sideish")
 		assert.equal(icons[3], "topish")
-
-		assert.errors(function()
-			assembler:canPlaceOn({}, Team.sharded, 0)
-		end, "not yet ported (the world)")
 
 		-- The two remotes reach an assembler's building only.
 		local units, drones = 0, {}
@@ -558,10 +557,6 @@ return {
 		local icons = moduleBlock:icons()
 		assert.equal(icons[1], "regionish")
 		assert.equal(icons[2], "topish")
-
-		assert.errors(function()
-			moduleBlock:canPlaceOn({ x = 0, y = 0 }, Team.sharded, 0)
-		end, "not yet ported (the world)")
 	end,
 
 	["each block's setStats adds and removes Java's entries"] = function()
@@ -634,22 +629,20 @@ return {
 		end
 
 		-- A repair turret that accepts coolant drops a boosting consumer's booster entry,
-		-- then takes its own booster line to the bundle text (its range and repair speed
-		-- are already in).
+		-- then adds its own booster line.
 		local cooled = statBlock(RepairTurret.new("statshape-repair-turret-cooled"))
 		cooled.acceptCoolant = true
 		local coolant = ConsumeLiquid.new(Liquids.water, f32(0.25))
 		coolant:boost()
 		cooled.consumers = { coolant }
-		assert.errors(function()
-			cooled:setStats()
-		end, "not yet ported (Core.bundle)", "a cooled repair turret's booster line")
-		local cooledShape = statshape.shape(cooled.stats)
-		assert.truthy(string.find(cooledShape, "booster", 1, true) == nil, "the consumer's booster was removed")
-		assert.truthy(
-			string.find(cooledShape, "repairSpeed:1", 1, true) ~= nil,
-			"the repair speed landed before the booster line"
-		)
+		-- Its text comes from the bundle, which an empty one answers with the key.
+		local bundle = Core.bundle
+		Core.bundle = I18NBundle.createEmptyBundle()
+		local ok, err = pcall(cooled.setStats, cooled)
+		Core.bundle = bundle
+		assert.truthy(ok, err)
+		assert.equal(statValues(cooled, "booster").size, 1, "its own booster line, not the consumer's")
+		assert.truthy(string.find(statshape.shape(cooled.stats), "repairSpeed:1", 1, true) ~= nil, "the repair speed")
 	end,
 
 	["every unit block is upstream's after a content build"] = function()

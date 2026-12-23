@@ -1,12 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/FireComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the client's sound and drawing; the comp as a mixin.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but drawing; the comp as a mixin.
 
 -- A fire on a tile: it burns out on its own, faster on what doesn't burn, spreads and throws fireballs on what does, and
 -- hurts what it stands on.
 --
--- Partial (port/status.json), each erroring "not yet ported": draw (the presentation model, M14) and the looping sound
--- of a client.
+-- Partial (port/status.json), erroring "not yet ported": draw (the presentation model, M14).
 local Attribute = require("../../world/meta/Attribute")
 local Damage = require("../Damage")
 local DrawComp = require("./DrawComp")
@@ -17,6 +16,7 @@ local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local PosComp = require("./PosComp")
 local Puddles = require("../Puddles")
+local Sounds = require("../../gen/Sounds")
 local StatusEffects = require("../../content/StatusEffects")
 local SyncComp = require("./SyncComp")
 local Team = require("../../game/Team")
@@ -119,8 +119,8 @@ function FireComp.update(entity: any)
 	-- Java's float %, exact on doubles that hold floats; neither side is negative
 	entity.animation = entity.animation % frames
 
-	if not Vars.headless then
-		notPorted("sounds")
+	if not Vars.headless and Vars.control ~= nil then
+		Vars.control.sound:loop(Sounds.loopFire, entity, f32(0.07))
 	end
 
 	--faster updates -> disappears more quickly

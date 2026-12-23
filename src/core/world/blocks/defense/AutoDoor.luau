@@ -1,20 +1,20 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/AutoDoor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the statics are module fields.
 
 -- A wall that opens on its own when a grounded unit of its team comes near, and shuts when none is.
 --
 -- The translation: the statics rect (upstream's, unused in the class), units and groundCheck are
 -- module fields, as statics are.
--- Partial (port/status.json), each missing path erroring "not yet ported": rendering (the building's
--- draw; the open region stays nil, as every block's regions do). The sound is nil, as every sound is.
 local Building: any = require("../../../entities/Building")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Fx = require("../../../content/Fx")
 local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Rect = require("../../../arc/math/geom/Rect")
 local Seq = require("../../../arc/struct/Seq")
+local Sounds = require("../../../gen/Sounds")
 local Vars = require("../../../Vars")
 local Wall = require("./Wall")
 
@@ -31,10 +31,6 @@ AutoDoor.groundCheck = function(u: any): boolean
 	return u:isGrounded() and not u.type.allowLegStep
 end
 
-local function notPorted(what: string): never
-	error(`AutoDoor: not yet ported ({what})`, 3)
-end
-
 -- Upstream's inner class AutoDoorBuild, whose methods are below the block.
 local AutoDoorBuild: any = setmetatable({}, Building)
 AutoDoorBuild.__index = AutoDoorBuild
@@ -49,7 +45,7 @@ function AutoDoor.construct(self: AutoDoor, name: string)
 	self.checkInterval = 20
 	self.openfx = Fx.dooropen
 	self.closefx = Fx.doorclose
-	self.doorSound = nil -- Sounds.door (sounds aren't ported)
+	self.doorSound = Sounds.door
 	self.openRegion = nil
 	self.triggerMargin = 12
 
@@ -117,15 +113,13 @@ function AutoDoorBuild.setOpen(self: any, open: boolean)
 	if self.wasVisible then
 		local fx = if not open then block.closefx else block.openfx
 		fx:at(self, block.size)
-		if block.doorSound ~= nil then
-			block.doorSound:at(self)
-		end
+		block.doorSound:at(self)
 	end
 	self:recache()
 end
 
-function AutoDoorBuild.draw(_self: any)
-	notPorted("rendering")
+function AutoDoorBuild.draw(self: any)
+	Draw.rect(if self.open then self.block.openRegion else self.block.region, self.x, self.y)
 end
 
 function AutoDoorBuild.checkSolid(self: any): boolean

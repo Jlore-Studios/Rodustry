@@ -30,7 +30,9 @@ local TeamComp = require("../src/core/entities/comp/TeamComp")
 local Teams = require("../src/core/game/Teams")
 local Tile = require("../src/core/world/Tile")
 local Time = require("../src/core/arc/util/Time")
+local Lightning = require("../src/core/entities/Lightning")
 local Vars = require("../src/core/Vars")
+local Vec2: any = require("../src/core/arc/math/geom/Vec2")
 local World = require("../src/core/core/World")
 
 local bullets = {}
@@ -200,6 +202,16 @@ function LoggedBuild.applyHealSuppression(self: any, amount: number, _color: any
 	bullets.log("suppress", self.index, bits(amount))
 end
 
+function LoggedBuild.applyBoost(self: any, intensity: number, duration: number)
+	bullets.log("boost", self.index, bits(intensity), bits(duration))
+	self.timeScale = Num.max(self.timeScale, intensity)
+end
+
+function LoggedBuild.applySlowdown(self: any, intensity: number, duration: number)
+	bullets.log("slowdown", self.index, bits(intensity), bits(duration))
+	self.timeScale = Num.min(self.timeScale, intensity)
+end
+
 function LoggedBuild.wasRecentlyHealed(_self: any, _duration: number): boolean
 	return false
 end
@@ -359,6 +371,29 @@ function bullets.plainIndexer.eachBlock(
 	return any
 end
 
+function bullets.plainIndexer.allBuildings(_: any, x: number, y: number, range: number, cons: (any) -> ())
+	for _, build in bullets.builds do
+		if build:within(x, y, Num.f32(range + build:hitSize() / 2)) then
+			cons(build)
+		end
+	end
+end
+
+-- An effect that logs where it is asked for.
+function bullets.loggedEffect(name: string): any
+	local function create(_: any, x: number, y: number, rotation: number, color: any, data: any?)
+		local class = if type(data) == "table" then getmetatable(data :: any) else nil
+		local index = if class == nil or class == Vec2 then -1 else bullets.indexOf(data)
+		bullets.log("effect", name, bits(x), bits(y), bits(rotation), Num.int32(color:rgba()), index)
+		if class == Vec2 then
+			bullets.log("to", bits((data :: any).x), bits((data :: any).y))
+		elseif type(data) == "number" then
+			bullets.log("to", bits(data))
+		end
+	end
+	return setmetatable({ create = create }, Effect)
+end
+
 -- Teams.updateTeamStats' part for a world without cores or players: the units in their teams' trees, and the teams that
 -- are present. (The rest of Teams is the game lane's.)
 function bullets.updateTeams()
@@ -384,7 +419,7 @@ function bullets.updateTeams()
 end
 
 function bullets.indexOf(x: any?): number
-	if x == nil then
+	if x == nil or x.index == nil then -- a block, say
 		return -1
 	end
 	return if EntityProcess.is(x, "BuildingComp") then 1000 + x.index else x.index
@@ -455,6 +490,8 @@ function bullets.headless(run: () -> ()): () -> ()
 		-- UnitType.init reads this off an example unit, which the units lane brings
 		Vars.content:unit("atrax").allowLegStep = true
 		local world, delta, now, indexer = Vars.world, Time.delta, Time.time, Vars.indexer
+		-- every bolt moves it on, and the power worlds count from Java's
+		local lightning = Lightning.lastSeed
 		-- Without a block indexer, until a test makes one.
 		Vars.headless, Vars.indexer = true, nil
 		local ok, err = xpcall(run, function(problem: any): string
@@ -469,6 +506,7 @@ function bullets.headless(run: () -> ()): () -> ()
 		Time.clear()
 		Vars.init()
 		Vars.world, Time.delta, Time.time, Vars.indexer = world, delta, now, indexer
+		Lightning.lastSeed = lightning
 		if not ok then
 			error(err, 0)
 		end

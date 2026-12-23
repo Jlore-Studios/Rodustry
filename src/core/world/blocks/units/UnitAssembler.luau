@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/UnitAssembler.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but AssemblerAI, the build shader and the UI; progress and warmup take a Field suffix.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the UI; progress and warmup take a Field suffix.
 
 -- Assembles a big unit in the open area in front of it from payload,
 -- item and liquid inputs, its drones carrying the parts. Which plan it
@@ -11,11 +11,8 @@
 -- content build's plans, the dump's plain values, into these. YeetData, the other nested
 -- class, is the target a drone throws an input to.
 --
--- Not yet ported, each path erroring so (port/status.json):
---   - AssemblerAI (ai's lane): updateTile and shouldConsume, and the drones.
---     canPlaceOn until Vars.indexer is there (pathfinding's lane).
---   - Rendering: draw past isPayload (Shaders, view's lane). UI: the bars' and the output value's
---     contents, display.
+-- Not yet ported, each path erroring so (port/status.json), all ui's: the bars' and the output value's contents, display.
+local Angles = require("../../../arc/math/Angles")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")
 local BlockStatus = require("../../meta/BlockStatus")
@@ -30,6 +27,7 @@ local EntityProcess = require("../../../entities/EntityProcess")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
+local Fill = require("../../../arc/graphics/g2d/Fill")
 local Fx = require("../../../content/Fx")
 local Geometry = require("../../../arc/math/geom/Geometry")
 local Groups = require("../../../gen/Groups")
@@ -37,6 +35,7 @@ local IntSeq = require("../../../arc/struct/IntSeq")
 local ItemStack = require("../../../type/ItemStack")
 local LAccess = require("../../../logic/LAccess")
 local Layer = require("../../../graphics/Layer")
+local Lines = require("../../../arc/graphics/g2d/Lines")
 local LiquidStack = require("../../../type/LiquidStack")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
@@ -45,9 +44,12 @@ local PayloadBlock = require("../payloads/PayloadBlock")
 local PayloadSeq = require("../../../type/PayloadSeq")
 local Rules = require("../../../game/Rules")
 local Seq = require("../../../arc/struct/Seq")
+local Shaders = require("../../../graphics/Shaders")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local Structs = require("../../../arc/util/Structs")
 local Tile = require("../../Tile")
+local Time = require("../../../arc/util/Time")
 local Tmp = require("../../../arc/util/Tmp")
 local TypeIO = require("../../../io/TypeIO")
 local UnitAssemblerModule = require("./UnitAssemblerModule")
@@ -110,7 +112,7 @@ function UnitAssembler.construct(self: UnitAssembler, name: string)
 
 	self.plans = Seq.new(4)
 
-	self.createSound = nil -- Sounds.unitCreateBig (sounds aren't ported)
+	self.createSound = Sounds.unitCreateBig
 	self.createSoundVolume = 1
 
 	self.consPayload = nil
@@ -128,7 +130,7 @@ function UnitAssembler.construct(self: UnitAssembler, name: string)
 	self.group = BlockGroup.units
 	self.commandable = true
 	self.quickRotate = false
-	self.ambientSound = nil -- Sounds.loopUnitBuilding (sounds aren't ported)
+	self.ambientSound = Sounds.loopUnitBuilding
 	self.ambientSoundVolume = f32(0.13)
 end
 
@@ -159,9 +161,6 @@ function UnitAssembler.drawPlace(self: UnitAssembler, x: number, y: number, rota
 end
 
 function UnitAssembler.canPlaceOn(self: UnitAssembler, tile: any, team: any, rotation: number): boolean
-	if Vars.indexer == nil then
-		return notPorted("the world")
-	end
 	--overlapping construction areas not allowed unless it s being replaced; grow by a tiny amount so edges can't overlap either.
 	local rect = self:getRect(Tmp.r1, f32(tile:worldx() + self.offset), f32(tile:worldy() + self.offset), rotation)
 		:grow(f32(0.1))
@@ -474,7 +473,7 @@ function UnitAssemblerBuild.updateTile(self: UnitAssemblerBuild)
 	end
 
 	drones:removeAll(function(u: any): boolean
-		return not u:isAdded() or u.dead or not isAssemblerAI(u:controller())
+		return not u:isAdded() or u.dead or not isAssemblerAI(u.controller)
 	end)
 
 	--unsupported
@@ -504,7 +503,7 @@ function UnitAssemblerBuild.updateTile(self: UnitAssemblerBuild)
 			local unit = block.droneType:create(self.team)
 			--If a unit isn't using AssemblerAI, it's bugged, likely because of an incorrect data patch or mod.
 			--In that case, just ignore it and don't spawn anything
-			if isAssemblerAI(unit:controller()) then
+			if isAssemblerAI(unit.controller) then
 				if EntityProcess.is(unit, "BuildingTetherComp") then
 					unit.building = self
 				end
@@ -532,7 +531,7 @@ function UnitAssemblerBuild.updateTile(self: UnitAssemblerBuild)
 
 	--arrange units around perimeter
 	for i = 0, drones.size - 1 do
-		local ai = drones:get(i):controller()
+		local ai = drones:get(i).controller
 
 		ai.targetPos
 			:trns(f32(i * 90 + 45), f32(f32(f32(block.areaSize / 2) * Mathf.sqrt2) * Vars.tilesize))
@@ -543,7 +542,7 @@ function UnitAssemblerBuild.updateTile(self: UnitAssemblerBuild)
 	self.wasOccupied = self:checkSolid(spawnAt, false)
 	local visualOccupied = self:checkSolid(spawnAt, true)
 	local eff = f32(drones:count(function(u: any): boolean
-		return u:controller():inPosition()
+		return u.controller:inPosition()
 	end) / block.dronesCreated)
 
 	self.sameTypeWarmup =
@@ -597,8 +596,7 @@ function UnitAssemblerBuild.spawned(self: UnitAssemblerBuild)
 		Units.notifyUnitSpawn(unit)
 	end
 
-	-- createSound.at(...): sounds aren't ported, but its pitch is drawn from the game's random numbers.
-	Mathf.range(f32(0.06))
+	self.block.createSound:at(spawnAt.x, spawnAt.y, f32(1 + Mathf.range(f32(0.06))), self.block.createSoundVolume)
 
 	self.progressField = 0
 	Fx.unitAssemble:at(spawnAt.x, spawnAt.y, f32(self:rotdeg() - 90), plan.unit)
@@ -634,7 +632,92 @@ function UnitAssemblerBuild.draw(self: UnitAssemblerBuild)
 	end
 
 	--draw drone construction
-	notPorted("Shaders.build")
+	if self.droneWarmup > f32(0.001) then
+		Draw.draw(Layer.blockOver + 0.2, function()
+			Drawf.construct(
+				self,
+				block.droneType.fullIcon,
+				Pal.accent,
+				0,
+				self.droneProgress,
+				self.droneWarmup,
+				self.totalDroneProgress,
+				14
+			)
+		end)
+	end
+
+	local spawnAt = self:getUnitSpawn()
+	local sx, sy = spawnAt.x, spawnAt.y
+
+	local plan = self:plan()
+
+	--draw the unit construction as outline
+	Draw.draw(Layer.blockBuilding, function()
+		Draw.color(Pal.accent, self.warmupField)
+
+		local shader = Shaders.blockbuild
+		shader.region = plan.unit.fullIcon
+		shader.time = Time.time
+		shader.alpha = self.warmupField
+		--margin due to units not taking up whole region
+		shader.progress = Mathf.clamp(f32(self.progressField + f32(0.05)))
+
+		Draw.rect(plan.unit.fullIcon, sx, sy, self:rotdeg() - 90)
+		Draw.flush()
+		Draw.color()
+		shader.alpha = 1
+	end)
+
+	Draw.reset()
+
+	Draw.z(Layer.buildBeam)
+
+	--draw unit silhouette
+	Draw.mixcol(Tmp.c1:set(Pal.accent):lerp(Pal.remove, self.invalidWarmup), 1)
+	Draw.alpha(math.min(self.powerWarmup, self.sameTypeWarmup))
+	Draw.rect(plan.unit.fullIcon, sx, sy, self:rotdeg() - 90)
+
+	--build beams do not draw when invalid
+	Draw.alpha(math.min(f32(1 - self.invalidWarmup), self.warmupField))
+
+	--draw build beams
+	for _, unit in self.units do
+		if not unit.controller:inPosition() then
+			continue
+		end
+
+		local px = unit.x + Angles.trnsx(unit.rotation, unit.type.buildBeamOffset)
+		local py = unit.y + Angles.trnsy(unit.rotation, unit.type.buildBeamOffset)
+
+		Drawf.buildBeam(px, py, spawnAt.x, spawnAt.y, plan.unit.hitSize / 2)
+	end
+
+	--fill square in middle
+	Fill.square(spawnAt.x, spawnAt.y, plan.unit.hitSize / 2)
+
+	Draw.reset()
+
+	Draw.z(Layer.buildBeam)
+
+	local fulls = block.areaSize * Vars.tilesize / 2
+
+	--draw full area
+	Lines.stroke(2, Pal.accent)
+	Draw.alpha(self.powerWarmup)
+	Drawf.dashRectBasic(spawnAt.x - fulls, spawnAt.y - fulls, fulls * 2, fulls * 2)
+
+	Draw.reset()
+
+	local outSize = plan.unit.hitSize + 9
+
+	if self.invalidWarmup > 0 then
+		--draw small square for area
+		Lines.stroke(2, Tmp.c3:set(Pal.accent):lerp(Pal.remove, self.invalidWarmup):aFloat(self.invalidWarmup))
+		Drawf.dashSquareBasic(spawnAt.x, spawnAt.y, outSize)
+	end
+
+	Draw.reset()
 end
 
 function UnitAssemblerBuild.checkSolid(self: UnitAssemblerBuild, v: any, same: boolean): boolean
@@ -670,8 +753,7 @@ function UnitAssemblerBuild.yeetPayload(self: UnitAssemblerBuild, payload: any)
 	local rot = payload:angleTo(spawnAt)
 	Fx.shootPayloadDriver:at(payload:x(), payload:y(), rot)
 	Fx.payloadDeposit:at(payload:x(), payload:y(), rot, YeetData.new(spawnAt:cpy(), payload:content()))
-	-- Sounds.shootPayload.at(...): sounds aren't ported, but its pitch is drawn from the game's random numbers.
-	Mathf.range(f32(0.1))
+	Sounds.shootPayload:at(self.x, self.y, f32(1 + Mathf.range(f32(0.1))), 1)
 end
 
 function UnitAssemblerBuild.status(self: UnitAssemblerBuild): any

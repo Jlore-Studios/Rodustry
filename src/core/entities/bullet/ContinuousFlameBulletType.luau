@@ -1,13 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/ContinuousFlameBulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data and the constructors; no drawing or entities.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but drawing; the constructors are one.
 
 -- A continuous flame: the meltdown's beam.
 --
 -- The translation: ContinuousFlameBulletType(damage) and ContinuousFlameBulletType() are new(damage?).
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": draw and drawLight (rendering) and
--- currentLength (the bullet entity).
+-- Partial (port/status.json): draw, which finds the length the flame reaches, errors "not yet ported (rendering)".
 local Color = require("../../arc/graphics/Color")
 local Fx = require("../../content/Fx")
 local Interp = require("../../arc/math/Interp")
@@ -104,12 +103,12 @@ function ContinuousFlameBulletType.draw(_self: ContinuousFlameBulletType, _b: an
 	notPorted("rendering")
 end
 
-function ContinuousFlameBulletType.currentLength(_self: ContinuousFlameBulletType, _b: any): number
-	return notPorted("entities (M9)")
+function ContinuousFlameBulletType.currentLength(self: ContinuousFlameBulletType, b: any): number
+	return f32(self.length * b:finInterp(self.lengthInterp))
 end
 
 function ContinuousFlameBulletType.drawLight(_self: ContinuousFlameBulletType, _b: any)
-	notPorted("rendering")
+	--no light drawn here
 end
 
 function ContinuousFlameBulletType.instanceOf(x: any): boolean

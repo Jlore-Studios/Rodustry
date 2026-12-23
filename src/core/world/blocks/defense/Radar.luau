@@ -1,17 +1,16 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/Radar.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- A rotating dish that pushes back the fog: its reveal radius grows to fogRadius over discoveryTime
 -- once it has power.
---
--- Partial (port/status.json), each missing path erroring "not yet ported": rendering (drawPlace, and the
--- building's draw and drawSelect; the base and glow regions stay nil). icons hands back the base region and the region,
--- upstream's pair.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local EnumSet = require("../../../arc/struct/EnumSet")
+local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
@@ -23,19 +22,6 @@ local Radar = setmetatable({}, Block)
 Radar.__index = Radar
 
 export type Radar = any
-
-local function notPorted(what: string): never
-	error(`Radar: not yet ported ({what})`, 3)
-end
-
--- The fog controller, which a game with a world has.
-local function fogControl(): any
-	local found: any = Vars.fogControl
-	if found == nil then
-		return notPorted("Vars.fogControl")
-	end
-	return found
-end
 
 function Radar.construct(self: Radar, name: string)
 	Block.construct(self, name)
@@ -66,8 +52,15 @@ function Radar.icons(self: Radar): { any }
 	return { self.baseRegion, self.region }
 end
 
-function Radar.drawPlace(_self: Radar, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+function Radar.drawPlace(self: Radar, x: number, y: number, rotation: number, valid: boolean)
+	Block.drawPlace(self, x, y, rotation, valid)
+
+	Drawf.dashCircle(
+		x * Vars.tilesize + self.offset,
+		y * Vars.tilesize + self.offset,
+		self.fogRadius * Vars.tilesize,
+		Pal.accent
+	)
 end
 
 -- Upstream's inner class RadarBuild. Its field progress shares its name with the method, so it is progressField.
@@ -92,7 +85,7 @@ function RadarBuild.updateTile(self: any)
 	self.smoothEfficiency = Mathf.lerpDelta(self.smoothEfficiency, self.efficiency, f32(0.05))
 
 	if math.abs(f32(self:fogRadius() - self.lastRadius)) >= 0.5 then
-		fogControl():forceUpdate(self.team, self)
+		Vars.fogControl:forceUpdate(self.team, self)
 		self.lastRadius = self:fogRadius()
 	end
 
@@ -106,12 +99,25 @@ function RadarBuild.canPickup(_self: any): boolean
 	return false
 end
 
-function RadarBuild.drawSelect(_self: any)
-	notPorted("rendering")
+function RadarBuild.drawSelect(self: any)
+	Drawf.dashCircle(self.x, self.y, self:fogRadius() * Vars.tilesize, Pal.accent)
 end
 
-function RadarBuild.draw(_self: any)
-	notPorted("rendering")
+function RadarBuild.draw(self: any)
+	local block = self.block
+	local rotation = block.rotateSpeed * self.totalProgressField
+	Draw.rect(block.baseRegion, self.x, self.y)
+	Draw.rect(block.region, self.x, self.y, rotation)
+
+	Drawf.additive(
+		block.glowRegion,
+		block.glowColor,
+		f32(block.glowColor.a * f32(f32(1 - block.glowMag) + Mathf.absin(block.glowScl, block.glowMag))),
+		self.x,
+		self.y,
+		rotation,
+		Layer.blockAdditive
+	)
 end
 
 function RadarBuild.progress(self: any): number

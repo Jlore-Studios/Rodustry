@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/BeamDrill.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bar's contents, the booster stat and the loading of its regions.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bar's contents.
 
 -- A drill that mines walls ahead of it with beams, one per tile of its facing side, up to
 -- range tiles away: its building gathers each facing wall's drop every getDrillTime ticks.
@@ -9,14 +9,8 @@
 -- classes (port-only, as Drill's init does). rand starts where Java's new Rand(0) does
 -- (Rand's header); a content build's dump keeps the constructor's (the $rand marker).
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: BeamDrillBuild is whole.
---     tests/productionreplay.luau holds it to Java, update by update.
---   - Rendering: the @Load regions are Block.load's to fill, which isn't ported. What is drawn with
---     them is whole, and tests/productiondraws.luau holds it to Java.
---   - Stats: setStats' booster line reads the bundle text, as Drill's does.
---     UI: setBars' drill-speed bar is stored under its name, its contents
---     error, as every bar's do. The sounds are nil, as every block's are.
+-- Partial (port/status.json), each missing path erroring "not yet ported": the drill-speed bar's contents,
+-- since Bar is the UI's.
 local Angles = require("../../../arc/math/Angles")
 local Blending = require("../../../arc/graphics/Blending")
 local Block = require("../../Block")
@@ -41,6 +35,7 @@ local Pal = require("../../../graphics/Pal")
 local Point2 = require("../../../arc/math/geom/Point2")
 local Rand = require("../../../arc/math/Rand")
 local Seq = require("../../../arc/struct/Seq")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StaticWall = require("../environment/StaticWall")
 local StatUnit = require("../../meta/StatUnit")
@@ -131,7 +126,7 @@ function BeamDrill.construct(self: BeamDrill, name: string)
 	self.regionRotated1 = 1
 	self.ignoreLineRotation = true
 	self.ambientSoundVolume = f32(0.05)
-	self.ambientSound = nil -- Sounds.loopMineBeam (sounds aren't ported)
+	self.ambientSound = Sounds.loopMineBeam
 
 	self.envEnabled = Num.int32(bit32.bor(self.envEnabled, Env.space))
 	self.flags = EnumSet.of(BlockFlag.drill)

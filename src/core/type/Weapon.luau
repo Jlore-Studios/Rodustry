@@ -1,15 +1,13 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Weapon.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but sounds, addStats' rows and findTarget's search.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the ammo in addStats.
 
 -- A unit's weapon: what it shoots, how fast, and from where on the body. Its state on a unit is a WeaponMount.
 --
 -- The translation:
 --   - Weapon(name) and Weapon() are new(name?): the name defaults to "".
 --   - copy() is Java's clone: a shallow copy of the fields under the same class, as BulletType.copy does it.
---   - Sounds (activeSound, shootSound, initialShootSound, chargeSound) aren't ported (LICENSES.md): the fields
---     stay nil, which the content check skips, and playing one does nothing. The random pitch Java draws for each
---     sound is drawn here too, since it moves Mathf.rand along. The regions stay nil for the renderer.
+--   - The regions stay nil for the renderer.
 --   - Java works in floats: each step rounds with Num.f32, and update and bullet match Java to the bit
 --     (data/upstream/vectors/units-weapon.json).
 --   - A mount's recoils is a Luau array from 1, and otherSide is Java's index into unit.mounts, from 0.
@@ -18,11 +16,7 @@
 --     bullet(Unit, ...) and shoot(Unit, ...) that share them are bulletUnit and shootUnit (CLAUDE.md, rule 3).
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - findTarget and checkTarget search with Units, and predictTarget aims with Predict (the bullets lane).
---   - A missile's bullets take its shooter from MissileAI (the ai lane); until it is ported no unit has one.
---   - Sounds: a weapon given an active or a continuous shoot sound errors on a client.
---   - Stats: addStats writes its inaccuracy and reload rows to a UI table with bundle text, so each
---     errors at its row, in upstream's order; past both, the ammo display errors the same way.
+--   - Stats: addStats' last line, the ammo, errors until StatValues has it.
 local Angles = require("../arc/math/Angles")
 local Blending = require("../arc/graphics/Blending")
 local Bullets = require("../content/Bullets")
@@ -36,12 +30,19 @@ local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local Pal = require("../graphics/Pal")
+local Predict = require("../entities/Predict")
 local Seq = require("../arc/struct/Seq")
 local ShootPattern = require("../entities/pattern/ShootPattern")
+local SoundLoop = require("../audio/SoundLoop")
+local Sounds = require("../gen/Sounds")
+local Stat = require("../world/meta/Stat")
+local StatUnit = require("../world/meta/StatUnit")
 local StatusEffects = require("../content/StatusEffects")
 local StatValues = require("../world/meta/StatValues")
+local Strings = require("../arc/util/Strings")
 local Time = require("../arc/util/Time")
 local Tmp = require("../arc/util/Tmp")
+local Units = require("../entities/Units")
 local Vars = require("../Vars")
 local WeaponMount = require("../entities/units/WeaponMount")
 
@@ -52,20 +53,9 @@ Weapon.__index = Weapon
 
 export type Weapon = any
 
-local function notPorted(what: string): never
-	error(`Weapon: not yet ported ({what})`, 3)
-end
-
 -- What a new weapon's mountType is: a class of weapons with its own mount has its own newMount. UnitType.init gives it to
 -- a dumped weapon, whose lambda the dump can't hold.
 Weapon.newMount = WeaponMount.new
-
--- Sound.at(x, y, pitch, volume). Sounds.none is nil here.
-local function soundAt(sound: any, x: number, y: number, pitch: number, volume: number?)
-	if sound ~= nil then
-		sound:at(x, y, pitch, volume)
-	end
-end
 
 -- `x instanceof Sized s ? s.hitSize() : 0`: a unit's or a bullet's hitSize is a field, a building's a method.
 local function sizeOf(x: any): number
@@ -189,17 +179,17 @@ function Weapon.construct(self: Weapon, name: string?)
 	-- draw Z offset relative to the default value
 	self.layerOffset = 0
 	-- sound looped when shooting
-	self.activeSound = nil
+	self.activeSound = Sounds.none
 	-- volume of active sound
 	self.activeSoundVolume = 1
 	-- sound used for shooting
-	self.shootSound = nil
+	self.shootSound = Sounds.shoot
 	-- volume of the shoot sound
 	self.shootSoundVolume = 1
 	-- sound used when this weapon first fires; for continuous weapons only
-	self.initialShootSound = nil
+	self.initialShootSound = Sounds.none
 	-- sound used for weapons that have a delay
-	self.chargeSound = nil
+	self.chargeSound = Sounds.none
 	-- displayed region (autoloaded)
 	self.region = nil
 	-- heat region, must be same size as region (optional)
@@ -238,12 +228,17 @@ end
 
 function Weapon.addStats(self: Weapon, u: any, t: any)
 	if self.inaccuracy > 0 then
-		-- A row of the table, then the inaccuracy line in bundle text.
-		notPorted("UI")
+		t:row()
+		t:add(
+			`[lightgray]{Stat.inaccuracy:localized()}: [white]{Num.toInt(self.inaccuracy)} {StatUnit.degrees:localized()}`
+		)
 	end
 	if not self.alwaysContinuous and self.reload > 0 and not self.bullet.killShooter then
-		-- A row of the table, then the reload line in bundle text.
-		notPorted("UI")
+		t:row()
+		t:add(
+			`[lightgray]{Stat.reload:localized()}: {if self.mirror then "2x " else ""}[white]`
+				.. `{Strings.autoFixed(f32(f32(60 / self.reload) * self.shoot.shots), 2)} {StatUnit.perSecond:localized()}`
+		)
 	end
 
 	StatValues.ammo(ObjectMap.of(u, self.bullet))(t)
@@ -440,7 +435,9 @@ function Weapon.update(self: Weapon, unit: any, mount: any)
 			) and can
 
 			if self.predictTarget then
-				notPorted("Predict")
+				local to = Predict.intercept(unit, target, bullet)
+				mount.aimX = to.x
+				mount.aimY = to.y
 			else
 				mount.aimX = target.x
 				mount.aimY = target.y
@@ -490,8 +487,11 @@ function Weapon.update(self: Weapon, unit: any, mount: any)
 			mount.reload = self.reload
 			mount.recoil = 1
 			unit.vel:add(Tmp.v1:trns(f32(current:getRotation() + 180), f32(current.type.recoil * Time.delta)))
-			if self.shootSound ~= nil and not Vars.headless then
-				notPorted("SoundLoop")
+			if self.shootSound ~= Sounds.none and not Vars.headless then
+				if mount.sound == nil then
+					mount.sound = SoundLoop.new(self.shootSound, 1)
+				end
+				mount.sound:update(bulletX, bulletY, true)
 			end
 
 			-- target length of laser
@@ -539,8 +539,15 @@ function Weapon.update(self: Weapon, unit: any, mount: any)
 		mount.side = not mount.side
 	end
 
-	if not Vars.headless and self.activeSound ~= nil and mount.shoot and can and mount.warmup >= self.minWarmup then
-		notPorted("Vars.control.sound")
+	if
+		not Vars.headless
+		and (Vars :: any).control ~= nil
+		and self.activeSound ~= Sounds.none
+		and mount.shoot
+		and can
+		and mount.warmup >= self.minWarmup
+	then
+		(Vars :: any).control.sound:loop(self.activeSound, unit, self.activeSoundVolume)
 	end
 
 	local velLen = if unit:isRemote() then unit.vel:len() else f32(unit:deltaLen() / Time.delta)
@@ -575,19 +582,23 @@ function Weapon.update(self: Weapon, unit: any, mount: any)
 end
 
 function Weapon.findTarget(
-	_self: Weapon,
-	_unit: any,
-	_x: number,
-	_y: number,
-	_range: number,
-	_air: boolean,
-	_ground: boolean
+	self: Weapon,
+	unit: any,
+	x: number,
+	y: number,
+	range: number,
+	air: boolean,
+	ground: boolean
 ): any
-	return notPorted("Units")
+	return Units.closestTarget(unit.team, x, y, f32(range + math.abs(self.shootY)), function(u: any): boolean
+		return u:checkTarget(air, ground)
+	end, function(t: any): boolean
+		return ground and (unit.type.targetUnderBlocks or not t.block.underBullets)
+	end)
 end
 
-function Weapon.checkTarget(_self: Weapon, _unit: any, _target: any, _x: number, _y: number, _range: number): boolean
-	return notPorted("Units")
+function Weapon.checkTarget(self: Weapon, unit: any, target: any, x: number, y: number, range: number): boolean
+	return Units.invalidateTarget(target, unit.team, x, y, f32(range + math.abs(self.shootY)))
 end
 
 function Weapon.bulletRotation(self: Weapon, unit: any, mount: any, bulletX: number, bulletY: number): number
@@ -609,7 +620,7 @@ function Weapon.shootUnit(self: Weapon, unit: any, mount: any, shootX: number, s
 	local bullet = self.bullet
 	if self.shoot.firstShotDelay > 0 then
 		mount.charging = true
-		soundAt(self.chargeSound, shootX, shootY, Mathf.random(self.soundPitchMin, self.soundPitchMax))
+		self.chargeSound:at(shootX, shootY, Mathf.random(self.soundPitchMin, self.soundPitchMax))
 		bullet.chargeEffect:at(
 			shootX,
 			shootY,
@@ -674,8 +685,10 @@ function Weapon.bulletUnit(
 		else baseLife
 	local angle = f32(shootAngle + Mathf.range(f32(self.inaccuracy + bullet.inaccuracy)))
 
-	-- A missile passes its shooter down to its bullets, once MissileAI is ported.
-	local shooter = unit
+	-- Pass the missile's shooter down to its bullets. Its AI needs the content, which needs this module.
+	local controller = unit.controller
+	local MissileAI = (require :: any)("../ai/types/MissileAI")
+	local shooter = if MissileAI.instanceOf(controller) then controller.shooter else unit
 	mount.bullet = bullet:create(
 		unit,
 		shooter,
@@ -694,13 +707,8 @@ function Weapon.bulletUnit(
 	)
 	self:handleBullet(unit, mount, mount.bullet)
 
-	soundAt(
-		if not self.continuous then self.shootSound else self.initialShootSound,
-		bulletX,
-		bulletY,
-		Mathf.random(self.soundPitchMin, self.soundPitchMax),
-		self.shootSoundVolume
-	)
+	local shootSound = if not self.continuous then self.shootSound else self.initialShootSound
+	shootSound:at(bulletX, bulletY, Mathf.random(self.soundPitchMin, self.soundPitchMax), self.shootSoundVolume)
 
 	if mount.allowShootEffects then
 		self.ejectEffect:at(mountX, mountY, f32(angle * Mathf.sign(self.x)))

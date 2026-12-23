@@ -30,6 +30,7 @@ local ConsumePowerCondition = require("../../../src/core/world/consumers/Consume
 local ConsumePowerDynamic = require("../../../src/core/world/consumers/ConsumePowerDynamic")
 local ContentType = require("../../../src/core/ctype/ContentType")
 local Env = require("../../../src/core/world/meta/Env")
+local InputHandler = require("../../../src/core/input/InputHandler")
 local Item = require("../../../src/core/type/Item")
 local Planet = require("../../../src/core/type/Planet")
 local ItemStack = require("../../../src/core/type/ItemStack")
@@ -42,6 +43,7 @@ local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
 local Core = require("../../../src/core/arc/Core")
 local Draw = require("../../../src/core/arc/graphics/g2d/Draw")
 local Num = require("../../../src/core/java/Num")
+local sounds = require("../../sounds")
 local Tile = require("../../../src/core/world/Tile")
 local Time = require("../../../src/core/arc/util/Time")
 local Sprites = require("../../../src/view/Sprites")
@@ -168,7 +170,7 @@ return {
 			assert.equal(block.obstructsLight, true)
 			assert.equal(block.lightRadius, 60)
 			assert.equal(block.fogRadius, -1)
-			assert.equal(block.ambientSound, nil)
+			assert.equal(sounds.name(block.ambientSound), "none")
 			-- Java's 0.05f, not the double 0.05.
 			assert.equal(block.ambientSoundVolume, 0.05000000074505806)
 			assert.equal(block.albedo, 0)
@@ -881,18 +883,36 @@ return {
 			assert.equal(block:getDisplayIcon({ build = shown }), "its icon")
 			assert.equal(#block:getEdges(), 4, "a size-1 block's edges are Edges' ring")
 			assert.equal(#block:getInsideEdges(), 4)
-			-- Only InputHandler's QueryEachable finds, in a square a tile wide unless told.
+			-- Only InputHandler's QueryEachable finds, in a square a tile wide unless told. LiquidDraws.spec holds what
+			-- it finds to Java's.
 			local none: any = function(): boolean
 				return false
 			end
 			assert.equal(Block.findPlan(nil, 0, 0, none), nil, "no list")
 			assert.equal(Block.findPlan(Seq.with({ x = 0, y = 0 }), 0, 0, none), nil, "a list that can't find")
-			local query = { isQueryEachable = true }
+			local query: any = setmetatable({}, InputHandler.QueryEachable)
 			function query.find(_self: any, x: number, y: number, size: number, check: any): any
 				return { x, y, size, check }
 			end
 			assert.equal(Block.findPlan(query, 2, 3, none), { 2, 3, 1, none })
 			assert.equal(Block.findPlan(query, 2, 3, 5, none), { 2, 3, 5, none })
+			assert.equal(
+				Block.findPlan(Seq.with({}), 0, 0, function()
+					return true
+				end),
+				nil
+			)
+			local asked: any = {}
+			local tree = InputHandler.QueryEachable.new({
+				find = function(_self: any, x: number, y: number, w: number, h: number)
+					asked = { x, y, w, h }
+					return "a plan"
+				end,
+			}, {})
+			assert.equal(Block.findPlan(tree, 3, 4, function() end), "a plan")
+			assert.equal(asked, { 20, 28, 8, 8 })
+			assert.equal(Block.findPlan(tree, 3, 4, 2, function() end), "a plan")
+			assert.equal(asked, { 16, 24, 16, 16 })
 			assert.equal(block:isFloor(), false)
 			assert.equal(block:isOverlay(), false)
 			assert.equal(block:environmentBuildable(), true, "shown on every planet while the set is empty")
@@ -1012,24 +1032,14 @@ return {
 		end)
 	end,
 
-	["drawing with a font, a pixmap or the node lasers errors by name"] = function()
+	["drawing with a font errors by name"] = function()
 		withWorld(function()
 			local block = newBlock()
-			for name, what in
-				{
-					createIcons = "Pixmap",
-					drawPlaceText = "fonts",
-				}
-			do
-				assert.errors(function()
-					block[name](block, nil)
-				end, `not yet ported ({what})`, name)
-			end
-			block:drawPotentialLinks(0, 0)
-			block.hasPower = true
 			assert.errors(function()
-				block:drawPotentialLinks(0, 0)
-			end, "not yet ported (the power nodes' lasers)")
+				block:drawPlaceText(nil)
+			end, "not yet ported (fonts)")
+			-- A block without power has no links to draw. PowerDraws.spec holds one with power to Java's.
+			block:drawPotentialLinks(0, 0)
 			block:setStats()
 			assert.equal(block.stats.useCategories, true, "setStats runs")
 		end)

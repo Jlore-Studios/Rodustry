@@ -1,16 +1,16 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/ArmorPlateAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the shine's drawing and stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: translated to Luau.
 
 -- Draws an armor plate over the unit while it shoots, and raises its health multiplier as the plate warms up.
---
--- Partial (port/status.json), each missing path erroring "not yet ported": draw's shine (the armor
--- shader), after the plate is drawn, and addStats (Ability's, which errors the same way).
 local Ability = require("./Ability")
 local Core = require("../../arc/Core")
 local Draw = require("../../arc/graphics/g2d/Draw")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
+local Shaders = require("../../graphics/Shaders")
+local Strings = require("../../arc/util/Strings")
+local Time = require("../../arc/util/Time")
 
 local f32 = Num.f32
 
@@ -18,10 +18,6 @@ local ArmorPlateAbility = setmetatable({}, Ability)
 ArmorPlateAbility.__index = ArmorPlateAbility
 
 export type ArmorPlateAbility = any
-
-local function notPorted(what: string): never
-	error(`ArmorPlateAbility: not yet ported ({what})`, 3)
-end
 
 function ArmorPlateAbility.construct(self: ArmorPlateAbility)
 	Ability.construct(self)
@@ -48,6 +44,11 @@ function ArmorPlateAbility.new(): ArmorPlateAbility
 	local self = setmetatable({}, ArmorPlateAbility)
 	ArmorPlateAbility.construct(self)
 	return self
+end
+
+function ArmorPlateAbility.addStats(self: ArmorPlateAbility, t: any)
+	Ability.addStats(self, t)
+	t:add(self:abilityStat("damagereduction", { Strings.autoFixed(f32(-self.healthMultiplier * 100), 1) }))
 end
 
 function ArmorPlateAbility.update(self: ArmorPlateAbility, unit: any)
@@ -80,7 +81,19 @@ function ArmorPlateAbility.draw(self: ArmorPlateAbility, unit: any)
 		end
 
 		if self.drawShine then
-			notPorted("Shaders.armor")
+			Draw.draw(Draw.z(), function()
+				local shader = Shaders.armor
+				shader.region = self.shineRegion
+				shader.progress = self.warmup
+				shader.time = f32(f32(-Time.time / 20) * self.shineSpeed)
+
+				Draw.color(if self.color == nil then unit.team.color else self.color)
+				Draw.shader(shader)
+				Draw.rect(self.shineRegion, unit.x, unit.y, f32(unit.rotation - 90))
+				Draw.shader()
+
+				Draw.reset()
+			end)
 		end
 
 		Draw.z(pz)

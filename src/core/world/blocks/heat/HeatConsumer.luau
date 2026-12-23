@@ -5,8 +5,7 @@
 -- A building that takes heat in from its sides: BuildingComp's calculateHeat fills
 -- sideHeat (a float array of four, here a Luau array) toward heatRequirement. The
 -- translation: HeatConsumer has no default methods, so its module is its type. A
--- building that implements it (a heat crafter's, a conductor's) defines both itself;
--- the buildings come with the entities.
+-- building that implements it (a heat crafter's, a conductor's) defines both itself.
 local HeatConsumer = {}
 
 export type HeatConsumer = {

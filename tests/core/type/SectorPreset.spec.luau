@@ -75,12 +75,9 @@ return {
 		assert.equal(SectorPreset.newModded("pack-y").minfo.mod, nil)
 	end,
 
-	["the icon paths error"] = function()
+	["its icon waits for Icon"] = function()
 		Vars.init()
 		local p = SectorPreset.new("groundZero")
-		assert.errors(function()
-			p:createIcons(nil)
-		end, "rendering")
 		assert.errors(function()
 			p:loadIcon()
 		end, "rendering")

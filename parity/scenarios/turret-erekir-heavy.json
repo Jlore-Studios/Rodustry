@@ -1,6 +1,5 @@
 {
   "about": "A titan that needs hydrogen, a disperse for the air, and a smite.",
-  "pending": "the world's tiles and buildings (world), turrets (defense), damage and bullets (bullets), units (units, ai)",
   "map": {"width": 56, "height": 40, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

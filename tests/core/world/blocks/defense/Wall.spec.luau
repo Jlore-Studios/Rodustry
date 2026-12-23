@@ -16,6 +16,7 @@ local BlockGroup = require("../../../../../src/core/world/meta/BlockGroup")
 local Blocks = require("../../../../../src/core/content/Blocks")
 local Color = require("../../../../../src/core/arc/graphics/Color")
 local ContentData = require("../../../../../src/core/content/ContentData")
+local Core: any = require("../../../../../src/core/arc/Core")
 local Door = require("../../../../../src/core/world/blocks/defense/Door")
 local Env = require("../../../../../src/core/world/meta/Env")
 local Fx = require("../../../../../src/core/content/Fx")
@@ -24,9 +25,13 @@ local Pal = require("../../../../../src/core/graphics/Pal")
 local Planets = require("../../../../../src/core/content/Planets")
 local ShieldWall = require("../../../../../src/core/world/blocks/defense/ShieldWall")
 local TargetPriority = require("../../../../../src/core/entities/TargetPriority")
+local Team = require("../../../../../src/core/game/Team")
+local Texture = require("../../../../../src/core/arc/graphics/Texture")
 local Thruster = require("../../../../../src/core/world/blocks/defense/Thruster")
+local TileBitmask = require("../../../../../src/core/world/blocks/TileBitmask")
 local Vars = require("../../../../../src/core/Vars")
 local Wall = require("../../../../../src/core/world/blocks/defense/Wall")
+local drawn = require("../../../../drawn")
 local fs = require("@lune/fs")
 local json = require("../../../../../tools/json")
 local lib = require("../../../../../tools/content/lib")
@@ -75,12 +80,33 @@ return {
 		assert.equal(ShieldWall.instanceOf(wall), false)
 		wall:setStats()
 		assert.equal(wall.stats.useCategories, true, "setStats runs")
-		assert.errors(function()
-			wall:load()
-		end, "not yet ported")
-		assert.errors(function()
-			wall:icons()
-		end, "not yet ported")
+		drawn.withAtlas({ "wallish1" }, function()
+			local wallish = Wall.new("wallish")
+			wallish:load()
+			assert.equal(wallish.autotileRegions, nil)
+			assert.equal(wallish:icons()[1].name, "wallish1", "the first variant, where there is none without")
+			Core.atlas:addRegion("wallish", Texture.new("wallish", 32, 32), 0, 0, 32, 32)
+			assert.equal(wallish:icons()[1].name, "wallish")
+
+			-- None of the game's walls tile, so Java's have no case of it: a region by the walls around.
+			wallish.autotile, wallish.autotileRegions = true, {}
+			for i = 1, 47 do
+				wallish.autotileRegions[i] =
+					Core.atlas:addRegion(`tiled{i}`, Texture.new(`tiled{i}`, 32, 32), 0, 0, 32, 32)
+			end
+			local list = Core.batch
+			for _, bits in { 0, 7, 255 } do
+				local placed = wallish:newBuilding()
+				placed.block, placed.x, placed.y, placed.autotileBits = wallish, 24, 40, bits
+				list:begin()
+				placed:drawCached()
+				list:finish()
+				assert.equal(list.count, 1)
+				local got = drawn.command(list, 0)
+				assert.equal(got[2], `tiled{TileBitmask.values[bits + 1] + 1}`)
+				assert.equal({ got[3], got[4] }, { 24 - 16, 40 - 16 })
+			end
+		end)
 	end,
 
 	["Wall's init caches the block and only draws a flashing wall dynamically"] = function()
@@ -139,6 +165,26 @@ return {
 		assert.equal(Door.doorQueue.size, 0)
 	end,
 
+	["a door shows a hand to those who may open it"] = function()
+		build()
+		local door = Blocks.door
+		local player = Vars.player
+		local cursors = {}
+		for _, own in { Team.sharded, Team.derelict, Team.crux } do
+			local built = door:newBuilding():create(door, own)
+			for _, team in { Team.sharded, Team.crux, Team.derelict } do
+				Vars.player = {
+					team = function()
+						return team
+					end,
+				} :: any
+				table.insert(cursors, built:getCursor():toString())
+			end
+		end
+		Vars.player = player
+		assert.equal(cursors, { "hand", "arrow", "arrow", "hand", "hand", "hand", "arrow", "hand", "arrow" })
+	end,
+
 	["AutoDoor passes its team, checks the ground, and its remote opens only its own"] = function()
 		build()
 		local door = AutoDoor.new("auto")
@@ -192,12 +238,8 @@ return {
 		assert.equal(thruster.rotate, true)
 		assert.equal(thruster.quickRotate, false)
 		assert.equal(thruster.topRegion, nil)
-		assert.errors(function()
-			thruster:drawPlanRegion({}, nil)
-		end, "not yet ported")
-		assert.errors(function()
-			thruster:icons()
-		end, "not yet ported")
+		thruster.region, thruster.topRegion = "base", "top"
+		assert.equal(thruster:icons(), { "base", "top" })
 	end,
 
 	["isOnPlanet reads shownPlanets, with the sun and no planet open to all"] = function()

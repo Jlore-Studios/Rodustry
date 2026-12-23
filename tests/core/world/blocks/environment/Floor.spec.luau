@@ -6,6 +6,7 @@
 -- UI paths error "not yet ported"; the content check holds the base game's entries after init.
 
 local assert = require("../../../../assert")
+local keep = require("../../../../keep")
 local draws = require("../../../../productiondraws")
 local AirBlock = require("../../../../../src/core/world/blocks/environment/AirBlock")
 local Blocks = require("../../../../../src/core/content/Blocks")
@@ -18,6 +19,7 @@ local Point2 = require("../../../../../src/core/arc/math/geom/Point2")
 local RemoveOre = require("../../../../../src/core/world/blocks/environment/RemoveOre")
 local RemoveWall = require("../../../../../src/core/world/blocks/environment/RemoveWall")
 local ShallowLiquid = require("../../../../../src/core/world/blocks/environment/ShallowLiquid")
+local sounds = require("../../../../sounds")
 local SpawnBlock = require("../../../../../src/core/world/blocks/environment/SpawnBlock")
 local StaticWall = require("../../../../../src/core/world/blocks/environment/StaticWall")
 local Vars = require("../../../../../src/core/Vars")
@@ -29,7 +31,7 @@ local function setup()
 	Vars.content:createBaseContent()
 end
 
-return {
+return keep({}, {
 	["Floor(name) has upstream's defaults and variants, Floor(name, variants) keeps its count"] = function()
 		setup()
 		local floor = Floor.new("sand")
@@ -148,7 +150,7 @@ return {
 		water.isLiquid = true
 		water:init()
 		assert.equal(water.walkEffect, Fx.ripple, "a liquid's walk effect ripples")
-		assert.equal(water.walkSound, nil, "sounds aren't ported")
+		assert.equal(sounds.name(water.walkSound), "stepWater")
 
 		local sand = Floor.new("sand")
 		sand:init()
@@ -206,9 +208,6 @@ return {
 		assert.equal(shallow.floorBase, sand)
 		assert.equal(shallow.status, water.status)
 		assert.equal(shallow.liquidDrop, water.liquidDrop)
-		assert.errors(function()
-			shallow:createIcons(nil)
-		end, "ShallowLiquid: not yet ported (rendering)")
 	end,
 
 	["AirBlock is hidden and only sets its decoration, EmptyFloor is a solid edge-drawer"] = function()
@@ -236,4 +235,4 @@ return {
 		draws.of("empty")
 		draws.of("spawn")
 	end,
-}
+})

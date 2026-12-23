@@ -17,30 +17,40 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
   the 41 blocks as Java does (`payloadrevisions.json`).
 - Slice 4, `lane/payloads-04-parity` (contains slice 3 and `lane/power-03-meta`, for `Logic.updateEntities`): the parity
   scenarios that pass once those meet: `accelerator`, `landing-pad`, `launch-pads`, `payload-constructor` and 30 of other
-  lanes'. In a trial with `lane/defense-01-buildings` and `lane/liquids-02-buildings` too, `payload-loaders` and
-  `payload-mass-driver` passed as well.
+  lanes'.
+- Slice 5, `lane/payloads-05-stats` (contains slice 4, `train/1223-0535`):
+  - a repair turret's coolant stat, and an accelerator's text when it's short of power;
+  - units. The unit blocks' worlds run with real units and match Java to their end: every field, unit, id and random
+    number. `unitorders.json` and `UnitOrders.spec` add worlds of orders: plans out of range, bans, tiers, map limits, a
+    command given before and after, an assembler from its drones to the finished unit, and where one may stand.
+    `Payload.read` makes a unit, through `EntityMapping`;
+  - what is drawn under construction: a factory's, reconstructor's, cargo loader's and assembler's unit, a
+    constructor's block, an accelerator's core, what a deconstructor takes apart. The vectors also hold the shader each
+    draw is under and its parameters;
+  - `UnitAssemblerModule`, `UnitBlock` and `Payload` are whole;
+  - parity: `payload-conveyors`, `payload-deconstructor`, `payload-loaders`, `payload-mass-driver`, `reconstructors`,
+    `unit-builder` and `unit-miner`, and `reactor-neoplasia`, `reactor-thorium`, `turret-segment` and `weather-rain` of
+    others'. The harness counts entity ids from 0 in each scenario, so what ran before one can't change it.
+- Slice 6, `lane/payloads-06-worlds` (contains slice 5, `train/1223-0600`, `lane/game-04-logic` and
+  `lane/entities-05-io`): the lane's last parity scenarios, `payload-exit`, `repair-blocks`, `unit-assembler`,
+  `unit-assembler-module`, `unit-cargo` and `unit-factory`, and with the whole `Logic` 130 of all 132. A building that
+  holds a unit saves Java's bytes, and reads them back, in every world. Nothing of the unit blocks' worlds is exempt.
 
 ## Next
 
-1. When units can be created (`UnitType.create` is on `lane/units-05-unittype`, `EntityMapping` nowhere yet): take each
-   scenario out of `WAITING` in `UnitBuildings.spec` and out of `UnitSaves.spec`, and fix what then differs. The parity
-   scenarios `payload-conveyors`, `payload-deconstructor`, `payload-exit`, `unit-*`, `reconstructors` and `repair-blocks`
-   wait for the same.
-2. What is left in the files that are `partial`, each named in its header, as its lane lands it (Needs).
+1. The accelerator's launch cutscene, in `lane/payloads-07-displays` with the unit blocks' output tables.
+2. A unit taken apart by a deconstructor (`UnitPayload.drawShadow`), once `UnitType.drawSoftShadow` is ported: add its
+   case to `Draws.payloads`.
+3. What is left in the files that are `partial`, each named in its header, as its lane lands it (Needs).
 
 ## Needs
 
-- `entities` and `units`: `UnitType.create` and `gen.EntityMapping`, for the factories, reconstructors, cargo loader,
-  repair and assembler worlds, and `Payload.read` of a unit.
-- `defense`: `WallBuild` (on its branch), for the assembler world, which runs to its first drone with it, and
-  `payload-mass-driver`. `liquids`: `LiquidRouterBuild` (on its branch), for `payload-loaders`.
-- `world`: `BuildingComp.onDestroyed`, for a payload that dies.
-- `world`: `BuildingComp`'s `draw`, `drawTeamTop`, `payloadDraw`, `drawSelect` and `drawItemSelection`. `STANDINS` in
-  `tests/blockdraws.luau` takes their place, each only while `BuildingComp.clientOnly` names it.
-- `view`: `Drawf.construct` (the build shader), for a factory's, reconstructor's and cargo loader's unit in the making;
-  the renderer's launch cutscene, for the accelerator's `beginLaunch`, `zoomLaunch`, `updateLaunch` and `drawLaunch`;
-  the lasers in `Block.drawPotentialLinks`, which the draw tests skip as no case has a power node.
-- `ui`: `gen.Icon`, for the deconstructor's warning; every `buildConfiguration`, `setBars` and `display`.
+- `bullets`: a bullet that is a unit, for the two parity scenarios still pending, `ai-follow` and `turret-scathe`.
+- `units`: `UnitType.drawSoftShadow`.
+- `ui`: `gen.Icon`, for the warnings of a deconstructor and a unit payload; every `buildConfiguration`, `setBars` and
+  `display`; fonts, for `Block.drawPlaceText`.
+- `view`: the renderer's launch cutscene, for the accelerator's `beginLaunch`, `zoomLaunch`, `updateLaunch` and
+  `drawLaunch`.
 
 ## Decisions
 
@@ -50,14 +60,23 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
 - `UnlockableContent.unlock` saves to `Core.settings`, and errors without one: a host makes it.
 - A replay frees what `Groups.queueFree` still holds before it seeds the random numbers. An earlier spec's fire, freed on
   the replay's first tick, would draw its new timers from them.
-- `payloadreplay` keeps `Teams.updateTeamStats` of its own until the game lane ports it.
+- The worlds of orders command flying units only: a ground unit's asks `ControlPathfinder`, whose thread runs by the wall
+  clock in Java.
+- Each recorded world starts with Java's pools empty. A bullet left in one from an earlier world would shift the ids.
+- An assembler writes its payloads in the order of a hash map keyed by identity, which no two Java runs share. Both
+  sides sort those entries before they're compared.
+- `Shaders.blockbuild` isn't set by a block: the renderer draws all of `Layer.blockBuilding` with it, and the block only
+  gives it parameters. So the draw tests record its parameters for each draw on that layer.
+- A `UnitType`'s `drawSoftShadow` is a boolean field that hides the method of that name: `UnitPayload` calls the
+  class's, as `Fx` does.
 
 ## Mutation checks
 
 Saves: 126 changes, none survives (`PayloadRevisions.spec` caught the last 30). Drawing: 634 changes. What survives draws
 the same: a color, stroke or layer that the next call sets again, an offset that is 0 for the block's size, a half turn
-either way, a layer bound that nothing draws near. The deconstructor's warning isn't covered until `gen.Icon` is ported, nor is what follows
-`Drawf.construct`.
+either way, a layer bound that nothing draws near. The deconstructor's warning isn't covered until `gen.Icon` is
+ported. What is under construction: 387 changes to the seven `draw`s that have it, and again only what draws the same
+survives (a rounding too small to see, a flush the draw list has no use for).
 
 ## Open problems
 

@@ -5,10 +5,10 @@
 
 local fs = require("@lune/fs")
 local assert = require("../../assert")
+local keep = require("../../keep")
 local json = require("../../../tools/json")
 local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
 local ChainedBuilding = require("../../../src/core/world/blocks/distribution/ChainedBuilding")
-local Conduit = require("../../../src/core/world/blocks/liquid/Conduit")
 local Conveyor = require("../../../src/core/world/blocks/distribution/Conveyor")
 local Core = require("../../../src/core/arc/Core")
 local LightBlock = require("../../../src/core/world/blocks/power/LightBlock")
@@ -145,15 +145,9 @@ local function placeNodes(b: any, points: any, rotation: number)
 	end
 end
 
--- The bridges of a line, by the belt's handlePlacementLine. A conduit's, which isn't ported, is written out here.
+-- The bridges of a line, by the belt's own handlePlacementLine.
 local function placeLine(b: any, plans: any)
-	if Conduit.instanceOf(b) then
-		Placement.calculateBridges(plans, b.bridgeReplacement, true, function(o)
-			return Conduit.instanceOf(o)
-		end)
-	else
-		b:handlePlacementLine(plans)
-	end
+	b:handlePlacementLine(plans)
 end
 
 local function planText(plans: any): string
@@ -173,7 +167,7 @@ local function wantedPlans(rows: any): string
 	return table.concat(out, ",")
 end
 
-return {
+return keep({}, {
 	["lines, rectangles and areas match Java's for random corners"] = function()
 		withContent()
 		assert.equal(#vectors.lines, 60)
@@ -335,4 +329,4 @@ return {
 			assert.equal(planText(diagonal), before)
 		end)
 	end,
-}
+})

@@ -1,17 +1,16 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/types/MinerAI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: whole, but for calls to Call, not yet ported.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: translated to Luau.
 
 -- A unit that mines: it brings the core the item it has least of, or the one its commander's stances ask for.
 local AIController = require("../../entities/units/AIController")
 local CommandAI = require("./CommandAI")
 local ItemUnitStance = require("../ItemUnitStance")
 local Num = require("../../java/Num")
-local Pending = require("../Pending")
 local UnitStance = require("../UnitStance")
 local Vars = require("../../Vars")
 
-local Call = Pending.module("Call")
+local Call = require("../../gen/Call")
 
 local f32 = Num.f32
 local timerTarget2, timerTarget3 = AIController.timerTarget2, AIController.timerTarget3
@@ -40,7 +39,7 @@ function MinerAI.stanceChanged(self: any)
 	if self.targetItem == nil then
 		return
 	end
-	local ai = self.unit:controller()
+	local ai = self.unit.controller
 	if
 		CommandAI.instanceOf(ai)
 		and not ai:hasStance(UnitStance.mineAuto)
@@ -64,7 +63,7 @@ function MinerAI.updateMovement(self: any)
 		unit.mineTile = nil
 	end
 
-	local controller = unit:controller()
+	local controller = unit.controller
 	local ai = if CommandAI.instanceOf(controller) then controller else nil
 	local indexer = Vars.indexer
 

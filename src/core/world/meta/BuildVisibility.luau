@@ -7,7 +7,7 @@
 -- The private field visible shares its name with the method visible(), which a Luau table can't: the field is
 -- visibleField.
 --
--- Not yet ported: Vars.init() making Vars.indexer. Until a game or a spec sets it, coreZoneOnly errors.
+-- Vars.initWorld() makes Vars.indexer: in a game without a world, coreZoneOnly errors.
 local Vars = require("../../Vars")
 
 local BuildVisibility = {}

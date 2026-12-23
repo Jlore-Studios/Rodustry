@@ -36,6 +36,7 @@ local DuctJunction = require("../../../../../src/core/world/blocks/distribution/
 local DuctRouter = require("../../../../../src/core/world/blocks/distribution/DuctRouter")
 local Env = require("../../../../../src/core/world/meta/Env")
 local Fx = require("../../../../../src/core/content/Fx")
+local InputHandler = require("../../../../../src/core/input/InputHandler")
 local Item = require("../../../../../src/core/type/Item")
 local ItemBridge = require("../../../../../src/core/world/blocks/distribution/ItemBridge")
 local Junction = require("../../../../../src/core/world/blocks/distribution/Junction")
@@ -55,13 +56,14 @@ local StackConveyor = require("../../../../../src/core/world/blocks/distribution
 local StackRouter = require("../../../../../src/core/world/blocks/distribution/StackRouter")
 local TargetPriority = require("../../../../../src/core/entities/TargetPriority")
 local Tile = require("../../../../../src/core/world/Tile")
-local Vars = require("../../../../../src/core/Vars")
 local Texture = require("../../../../../src/core/arc/graphics/Texture")
 local TextureRegion = require("../../../../../src/core/arc/graphics/g2d/TextureRegion")
+local Vars = require("../../../../../src/core/Vars")
 local drawn = require("../../../../drawn")
 local fs = require("@lune/fs")
 local lib = require("../../../../../tools/content/lib")
 local parity = require("../../../../../tools/content/parity")
+local sounds = require("../../../../sounds")
 
 local f32 = Num.f32
 
@@ -188,18 +190,27 @@ return {
 			"looking at the other's facing edge"
 		)
 		restoreWorld()
+		-- LiquidDraws.spec holds what the slices draw to Java's.
+		local whole = TextureRegion.newInt(Texture.new("whole", 64, 32), 8, 0, 32, 32)
+		local function slice(mode: any): string
+			local region = Autotiler.sliced(Autotiler, whole, mode)
+			return `{region:getX()} {region.width}`
+		end
+		assert.equal(slice(Autotiler.SliceMode.none), "8 32")
+		assert.equal(slice(Autotiler.SliceMode.top), "8 16", "the first half")
+		assert.equal(slice(Autotiler.SliceMode.bottom), "40 16", "Java's: from a whole width on, back to the middle")
 		-- Halves by the pixel, of a region 32 wide in a texture of its own.
-		local whole = TextureRegion.new(Texture.new("whole", 32, 16))
-		assert.truthy(rawequal(Autotiler.sliced(Autotiler, whole, Autotiler.SliceMode.none), whole))
-		local top = Autotiler.sliced(Autotiler, whole, Autotiler.SliceMode.top)
+		local sheet = TextureRegion.new(Texture.new("whole", 32, 16))
+		assert.truthy(rawequal(Autotiler.sliced(Autotiler, sheet, Autotiler.SliceMode.none), sheet))
+		local top = Autotiler.sliced(Autotiler, sheet, Autotiler.SliceMode.top)
 		assert.equal({ top.u, top.u2, top.width, top.height }, { 0, 0.5, 16, 16 }, "the top half")
-		local bottom = Autotiler.sliced(Autotiler, whole, Autotiler.SliceMode.bottom)
+		local bottom = Autotiler.sliced(Autotiler, sheet, Autotiler.SliceMode.bottom)
 		assert.equal(
 			{ bottom.u, bottom.u2, bottom.width, bottom.height },
 			{ 1, 0.5, 16, 16 },
 			"the bottom half, mirrored"
 		)
-		assert.equal({ whole.u, whole.u2, whole.width }, { 0, 1, 32 }, "the input stays whole")
+		assert.equal({ sheet.u, sheet.u2, sheet.width }, { 0, 1, 32 }, "the input stays sheet")
 
 		-- A conveyor facing +x at the origin, with a conveyor below it (rotation - 1, so direction 1) facing up into it.
 		local belt = Conveyor.new("tiledish")
@@ -246,9 +257,11 @@ return {
 		assert.equal(
 			table.concat(belt:getTiling(plan, list), " "),
 			"0 1 1 0 0",
-			"a list that can't find: the world alone"
+			"a list that isn't the input handler's"
 		)
-		local query = { isQueryEachable = true }
+		local plans = InputHandler.QueryEachable.new(nil, { list })
+		assert.equal(table.concat(belt:getTiling(plan, plans), " "), "0 1 1 4 0", "fed from the plan behind")
+		local query: any = setmetatable({}, InputHandler.QueryEachable)
 		function query.find(_self: any, x: number, y: number, size: number, check: (any) -> boolean): any
 			assert.equal({ x, y, size }, { 0, 0, 3 }, "a tile around it")
 			assert.equal({ check(plan), check(behindPlan) }, { false, false }, "it looks at every plan")
@@ -310,7 +323,7 @@ return {
 		assert.equal(belt.priority, TargetPriority.transport)
 		assert.equal(belt.conveyorPlacement, true)
 		assert.equal(belt.underBullets, true)
-		assert.equal(belt.ambientSound, nil)
+		assert.equal(sounds.name(belt.ambientSound), "loopConveyor")
 		assert.equal(belt.ambientSoundVolume, f32(0.0022))
 		assert.equal(belt.unloadable, false)
 		assert.equal(belt.noUpdateDisabled, false)
@@ -885,7 +898,7 @@ return {
 		assert.truthy(rawequal(driver.shootEffect, Fx.shootBig2))
 		assert.truthy(rawequal(driver.smokeEffect, Fx.shootBigSmoke2))
 		assert.truthy(rawequal(driver.receiveEffect, Fx.mineBig))
-		assert.equal(driver.shootSound, nil)
+		assert.equal(sounds.name(driver.shootSound), "massdriver")
 		assert.equal(driver.shootSoundVolume, f32(0.5))
 		assert.equal(driver.shake, f32(3))
 		assert.equal(driver.outlineIcon, true)

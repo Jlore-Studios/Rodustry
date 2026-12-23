@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/ConstructBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: no drawing, input, sounds or display name.
+-- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: no input or display name.
 
 -- A block in the process of construction: one per size ("build1" to "build16"), standing in a
 -- tile while its real block is built up or torn down. Its building holds the block being
@@ -27,16 +27,21 @@
 --   - A game whose rules have no fog shows every tile to everyone (FogControl.isVisibleTile's first line), so
 --     Vars.fogControl is asked only for one that has.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": the building's drawing, cursor, tap and
--- display name, the sounds, and what only the local player's own builds do.
+-- Partial (port/status.json), each missing path erroring "not yet ported": the building's cursor, tap and
+-- display name, and what only the local player's own builds do.
 local Block = require("../Block")
 local Building: any = require("../../entities/Building")
 local Call = require("../../gen/Call")
+local Draw = require("../../arc/graphics/g2d/Draw")
 local Events = require("../../arc/Events")
 local EventType = require("../../game/EventType")
 local LAccess = require("../../logic/LAccess")
+local Layer = require("../../graphics/Layer")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
+local Pal = require("../../graphics/Pal")
+local Shaders = require("../../graphics/Shaders")
+local Sounds = require("../../gen/Sounds")
 local Time = require("../../arc/util/Time")
 local Vars = require("../../Vars")
 
@@ -117,13 +122,10 @@ function ConstructBlock.get(size: number): ConstructBlock
 	return consBlocks[size]
 end
 
--- Plays a build sound, for whoever can hear one. Upstream asks shouldPlay and the pitch on a server too.
-local function play(changesPitch: boolean, up: boolean)
+-- Plays a block's build sound.
+local function play(sound: any, tile: any, changesPitch: boolean, up: boolean)
 	if ConstructBlock.shouldPlay() then
-		local _pitch = if changesPitch then ConstructBlock.calcPitch(up) else 1
-		if not Vars.headless then
-			notPorted("Sounds")
-		end
+		sound:at(tile, if changesPitch then ConstructBlock.calcPitch(up) else 1)
 	end
 end
 
@@ -140,7 +142,7 @@ function ConstructBlock.deconstructFinish(tile: any, block: any, builder: any)
 		end
 		if isVisibleTile(Vars.player:team(), tile.x, tile.y) then
 			block.breakEffect:at(tile:drawx(), tile:drawy(), block.size, block.mapColor)
-			play(block.breakPitchChange, false)
+			play(block:getBreakSound(), tile, block.breakPitchChange, false)
 		end
 	end
 	Events.fire(EventType.BlockBuildEndEvent.new(tile, builder, team, true, nil))
@@ -201,7 +203,7 @@ function ConstructBlock.constructFinish(tile: any, block: any, builder: any, rot
 
 	if isVisibleTile(team, tile.x, tile.y) then
 		block.placeEffect:at(tile:drawx(), tile:drawy(), block.size)
-		play(block.placePitchChange, true)
+		play(block.placeSound, tile, block.placePitchChange, true)
 	end
 
 	block:placeEnded(tile, builder, rotation, config)
@@ -236,7 +238,7 @@ end
 -- The repair sound at a tile, for whoever can see it.
 function ConstructBlock.playRepairSound(team: any, tile: any)
 	if not Vars.headless and ConstructBlock.shouldPlay() and isVisibleTile(team, tile.x, tile.y) then
-		notPorted("Sounds")
+		Sounds.blockRepair:at(tile, ConstructBlock.calcPitch(true))
 	end
 end
 
@@ -340,8 +342,39 @@ function ConstructBuild.updateTile(self: any)
 	self.activeDeconstruct = false
 end
 
-function ConstructBuild.draw(_self: any)
-	notPorted("rendering")
+function ConstructBuild.draw(self: any)
+	local current, previous, air = self.current, self.previous, Vars.content:block("air")
+	--do not draw air
+	if current == air then
+		return
+	end
+
+	if previous ~= current and previous ~= air and previous.fullIcon:found() then
+		Draw.rect(previous.fullIcon, self.x, self.y, if previous.rotate then self:rotdeg() else 0)
+	end
+
+	Draw.draw(Layer.blockBuilding, function()
+		Draw.color(Pal.accent, Pal.remove, self.constructColor)
+		local noOverrides = current.regionRotated1 == -1 and current.regionRotated2 == -1
+
+		for i, region in current:getGeneratedIcons() do
+			local shader = Shaders.blockbuild
+			shader.region = region
+			shader.time = Time.time
+			shader.progress = self.progress
+
+			local rotated = noOverrides or current.regionRotated2 == i - 1 or current.regionRotated1 == i - 1
+			Draw.rect(
+				region,
+				self.x,
+				self.y,
+				if current.rotate and rotated then self:rotdeg() + current.visualRotationOffset else 0
+			)
+			Draw.flush()
+		end
+
+		Draw.color()
+	end)
 end
 
 -- Java's construct(Unit, Building, float, Object): builds by amount, a fraction of the whole, as far as the core can pay.

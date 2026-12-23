@@ -1,14 +1,13 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/WobbleProp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: the break sound is nil.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: translated to Luau.
 
 -- A prop that wobbles in the wind.
---
--- Partial (port/status.json): the break sound, Sounds.plantBreak, is nil: sounds aren't ported.
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Prop = require("./Prop")
+local Sounds = require("../../../gen/Sounds")
 local Time = require("../../../arc/util/Time")
 
 local f32 = Num.f32
@@ -25,7 +24,7 @@ function WobbleProp.construct(self: WobbleProp, name: string)
 	self.wtscl = 1
 	self.wmag2 = 1
 
-	self.breakSound = nil -- Sounds.plantBreak
+	self.breakSound = Sounds.plantBreak
 end
 
 function WobbleProp.new(name: string): WobbleProp

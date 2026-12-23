@@ -35,6 +35,7 @@ local Groups = require("../../../../../src/core/gen/Groups")
 local Interp = require("../../../../../src/core/arc/math/Interp")
 local ItemStack = require("../../../../../src/core/type/ItemStack")
 local Items = require("../../../../../src/core/content/Items")
+local EntityMapping = require("../../../../../src/core/gen/EntityMapping")
 local Num = require("../../../../../src/core/java/Num")
 local Payload = require("../../../../../src/core/world/blocks/payloads/Payload")
 local PayloadBlock = require("../../../../../src/core/world/blocks/payloads/PayloadBlock")
@@ -69,6 +70,7 @@ local fs = require("@lune/fs")
 local json = require("../../../../../tools/json")
 local lib = require("../../../../../tools/content/lib")
 local parity = require("../../../../../tools/content/parity")
+local sounds = require("../../../../sounds")
 local statshape = require("../../../../statshape")
 
 local f32 = Num.f32
@@ -188,9 +190,55 @@ return keep({ Vars }, {
 			Payload.read(readsOf(function(rw: any)
 				rw:bool(true)
 				rw:b(Payload.payloadUnit)
-				rw:b(3)
+				rw:b(100)
 			end))
-		end, "not yet ported (EntityMapping)")
+		end, "No type with ID 100 found.")
+		-- A unit payload is its class's id and what the unit saves. A unit that mines nothing asks the world for no tile.
+		Vars.world = {
+			tile = function(): any
+				return nil
+			end,
+		} :: any
+		local flown: any = UnitPayload.new(UnitTypes.flare:create(Team.sharded))
+		flown.unit.health = 17
+		local wu, bytesu = writesTo()
+		Payload.write(flown, wu)
+		local landed: any = Payload.read(readsOf(function(rw: any)
+			Payload.write(flown, rw)
+		end))
+		assert.truthy(UnitPayload.instanceOf(landed))
+		assert.truthy(rawequal(landed.unit.type, UnitTypes.flare))
+		assert.equal(landed.unit.health, 17)
+		local wv, bytesv = writesTo()
+		Payload.write(landed, wv)
+		assert.equal(bytesv(), bytesu())
+		-- The id's class is made and reads itself from what follows.
+		EntityMapping.idMap[99] = function()
+			return {
+				read = function(unit: any, read: any)
+					unit.was = read:s()
+				end,
+			}
+		end
+		local ok, err = pcall(function()
+			local carried: any = Payload.read(readsOf(function(rw: any)
+				rw:bool(true)
+				rw:b(Payload.payloadUnit)
+				rw:b(99)
+				rw:s(1234)
+			end))
+			assert.truthy(UnitPayload.instanceOf(carried), "a unit payload")
+			assert.equal(carried.unit.was, 1234)
+			assert.errors(function()
+				Payload.read(readsOf(function(rw: any)
+					rw:bool(true)
+					rw:b(Payload.payloadUnit)
+					rw:b(100)
+				end))
+			end, "No type with ID 100 found.")
+		end)
+		EntityMapping.idMap[99] = nil :: any
+		assert.truthy(ok, err)
 		-- A block payload comes back as it was written, on the empty tile.
 		local router = Vars.content:block("router") :: any
 		local kept: any = BuildPayload.new(router, Team.sharded)
@@ -486,7 +534,6 @@ return keep({ Vars }, {
 			assert.equal(#calls, before)
 		end)
 		Units.count = count
-		Events.clear()
 		if not ok then
 			error(err, 0)
 		end
@@ -860,7 +907,7 @@ return keep({ Vars }, {
 		local void = PayloadVoid.new("burnish")
 		assert.truthy(PayloadVoid.instanceOf(void))
 		assert.truthy(rawequal(void.incinerateEffect, Fx.blastExplosion))
-		assert.equal(void.incinerateSound, nil)
+		assert.equal(sounds.name(void.incinerateSound), "unitExplode1")
 		assert.equal(void.outputsPayload, false)
 		assert.equal(void.acceptsPayload, true)
 		assert.equal(void.rotate, false)
@@ -886,7 +933,7 @@ return keep({ Vars }, {
 		assert.truthy(rawequal(driver.shootEffect, Fx.shootBig2))
 		assert.truthy(rawequal(driver.smokeEffect, Fx.shootPayloadDriver))
 		assert.truthy(rawequal(driver.receiveEffect, Fx.payloadReceive))
-		assert.equal(driver.shootSound, nil)
+		assert.equal(sounds.name(driver.shootSound), "massdriver")
 		assert.equal(driver.shootSoundVolume, f32(0.7))
 		assert.equal(driver.shake, 3)
 		assert.equal(driver.transferEffect, nil, "a hand-made driver waits for the dump's effect")

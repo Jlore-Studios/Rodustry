@@ -62,11 +62,9 @@ local WAITS: { { string } } = {
 	-- distribution
 	{ "block", "junction", "itemCapacity: Junction: not yet ported (UI)" },
 	{ "block", "mass-driver", "reload: MassDriver: not yet ported (UI)" },
-	-- defense: a shock mine's damage, and the unit type a build turret makes.
-	{ "block", "shock-mine", "damage: ShockMine: not yet ported (UI)" },
+	-- defense: the unit type a build turret makes.
 	{ "unit", "turret-unit-build-tower", "missing" },
-	-- payloads: the coolant booster of a repair turret and a reconstructor's upgrades.
-	{ "block", "repair-turret", "RepairTurret: not yet ported (Core.bundle)" },
+	-- payloads: a reconstructor's upgrades.
 	{ "block", "*", "output: Reconstructor: not yet ported (UI)" },
 	-- production: Pump.setStats rounds its product once where Java rounds each step.
 	{ "block", "impulse-pump", "output shows" },

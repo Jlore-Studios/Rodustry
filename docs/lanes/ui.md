@@ -4,10 +4,25 @@ See [LANES.md](../LANES.md).
 
 ## Decisions
 
-- **View-models.** A dialog or fragment with logic of its own (what is shown, in what order, what a click does) gets
-  that logic as a pure module at upstream's path, `src/core/ui/...`, tested under Lune. The Instance code that shows it
-  goes in `roblox/`. A file that is only layout is `replaced`, by the `roblox/` module that gives the player its
-  function.
+- **Scenes, not view-models.** Upstream's screens are written against Arc's `scene` library, and so are 86 files that
+  aren't screens (stats, block settings, filter options, objectives, abilities). So the library itself is ported, to
+  `src/core/arc/scene`, and each dialog and fragment is translated line by line onto it. Java builds the same dialogs
+  headless, so whole trees are held to upstream's: every element's class, place, size, text and what a click does. The
+  Roblox layer shows the tree. `WaveGraph`, `GridImage` and `MapView` came before the library, and stand in for an
+  `Element` until they are made ones.
+- **Who has what in `scene`.** The `arc` lane ported the core, the events, the actions, the drawables and `ui/layout`
+  (`lane/arc-06` to `lane/arc-08`). This lane has `ui` itself (the widgets) and `utils/Elem` and `Selection`. Both lanes
+  had started the core; arc's went in, and `lane/ui-06-scene` is dead: don't merge it.
+- **Names in `scene`** are arc's: see its notes. A field that shares a method's name takes `Field`. A class made in place
+  (`new Element(){ ... }`) is an instance with its own functions. A `Runnable`, a `Cons` and their kind are functions.
+- **Text.** Roblox draws text with its own fonts, so a `Font` here will be widths a host measured, not a bitmap.
+- **Two halves of `scene/ui`.** The widgets without text came first (slice 6). Those with text wait for arc's `Font`,
+  `FontCache` and `GlyphLayout`.
+- **A class says who it is once.** `Class.define` describes a class that `src/core/java/ClassData.luau` doesn't have. For
+  one it has (`Button`, `ScrollPane`, `Dialog`, `Label`, ...) the call errors, but only if something asked for the class
+  first, so a spec run alone can miss it.
+- **A local ignore rule can hide vectors.** A pattern `upstream` in `.git/info/exclude` also matches `data/upstream`.
+  Write `/upstream`, and look for the vectors in `git status`.
 - **Vectors.** `tools/extract/VectorsUi.java` holds the lane's. Run it alone with
   `RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsUi.java` (about 10 seconds). `inGame` boots a
   headless game with content. Upstream's scene elements run there too, given a scene, styles and an empty font: see
@@ -47,7 +62,7 @@ See [LANES.md](../LANES.md).
 
 - Slice 4, `lane/ui-04-editor`: the map editor's core. `OperationStack`, `DrawOperation`, `EditorTile`, `EditorTool`,
   `MapEditor`, `EditorRenderer`, and the packed `TileOp` and `TileOpData` that upstream generates (`src/core/gen`).
-  - `EditorTool.key` is a KeyCode's name until `arc`'s `KeyCode` is in. `MapEditor` lacks what needs `MapIO`, `Map` and
+  - `MapEditor` lacks what needs `MapIO`, `Map` and
     pixmaps: `beginEdit(map)`, `beginEdit(pixmap)`, `createMap` and `load`'s callers.
   - `EditorRenderer` keeps a chunk as a list of sprites, which takes `EditorSpriteCache`'s place. Its `draw` waits for
     the world's renderer (`view`).
@@ -57,18 +72,45 @@ See [LANES.md](../LANES.md).
     strokes, and both hash the whole map after each.
   - `RODUSTRY_EDITOR_DUMP=<file>` makes the recorder write the maps' text, to find what a differing hash hides.
 
+- Slice 5, `lane/ui-05-mapview`: the map editor's `MapView` (clicks, drags, keys, scrolling, gestures and what it
+  draws), `GridImage`, `Binding`, and `EditorTool` on real `KeyCode`s. `WaveGraph` scales by `Scl`.
+  - `MapView` is no `Element` yet. `view.listener` is its listener, and what holds it calls `setBounds`, `act` and `draw`
+    and clips it.
+  - `Vars.mobile` and `Vars.android` are false until a host sets them, before the content loads.
+  - Mutants that survive are equivalent: an `f32` of what a caller already rounded, and first values.
+
+- Slice 6, `lane/ui-07-widgets`: Arc's widgets without text: `Image`, `ColorImage`, `Button`, `ButtonGroup`, `ImageButton`,
+  `ProgressBar`, `Slider`, `ScrollPane`, `Touchpad`, `TreeElement`, `Tooltip` and `Selection`, and what `Table` and `Cell`
+  make of them.
+  - `tools/extract/VectorsUiWidgets.java` runs random calls, touches, frames and drawing on upstream's widgets, and
+    `tests/core/arc/scene/Widgets.spec.luau` runs the same on the port's, and compares every object after each step.
+    `RODUSTRY_SCRIPTS=400` makes a longer search. Its header has the format.
+  - A tooltip is shown and forgotten through `Timer`, so a host must run `Timer`'s thread (`arc`'s notes).
+  - Quirks of upstream's that are kept: a `ScrollPaneStyle`'s copy leaves out `corner`, a `TreeStyle`'s copy has only
+    `plus`, `minus` and `selection`, and `TreeElement.findExpandedObjects` always answers false.
+  - Mutants that survive (of some 70 per file) change nothing anyone can see: an `f32` of what is a float already, or
+    before a `round`; `<` for `<=` between random floats; first values that a constructor or a first layout sets again;
+    `opaque` in a type's description; `Pools.free`; a `Seq`'s capacity; `remove(x, true)` for `false` where nothing else
+    equals `x`; `Selection.changed`, which is empty; and in `Tooltip` a `pack` of what is packed and `showTooltip = nil`
+    where the task that reads it is cancelled.
+
 ## Next
 
-- The Roblox layer: input to intents (needs `src/net`, the `api` lane), then the screens.
-- The editor's dialogs as view-models: `MapView`, `MapResizeDialog`, `MapGenerateDialog`, `WaveInfoDialog`,
-  `BannedContentDialog`, then the rest.
-- The view-models: `ResearchDialog`, `HintsFragment`, `PlacementFragment`, `ChatFragment` (needs `systems`' `Iconc`), `Menus`.
+1. The widgets with text, once arc's `Font`, `FontCache` and `GlyphLayout` are in: `Label`, `TextButton`, `CheckBox`,
+   `TextField`, `TextArea`, `Dialog` and `utils/Elem`; `ButtonGroup.setChecked`, a `TextField` in a `ScrollPane`; and what
+   `Table`, `Cell` and `Scene` still call not yet ported.
+2. `mindustry/ui`: `Bar`, `ItemsDisplay`, `Styles`, `Fonts` and the rest. `GridImage`, `MapView` and `WaveGraph` become
+   elements.
+3. Its fragments (`HintsFragment`, `PlacementFragment`, `ChatFragment`, `HudFragment`, ...).
+4. Its dialogs, and the editor's. The `systems` lane takes `ContentInfoDialog`, `DatabaseDialog`, `EffectsDialog` and
+   `CanvasEditDialog`, and the `ai` lane the rest of `mindustry/input`.
+5. The Roblox layer: showing a scene, input to intents (needs `src/net`, the `api` lane).
 
 ## Needs
 
+- `arc`: `Font`, `FontCache` and `GlyphLayout` (its Next 1), for every widget with text.
 - `saves`: `MapIO` and `Map`, for `MapEditor.beginEdit(map)` and a map's preview colors (`colorFor`).
 - `view`: the world's renderer, for `EditorRenderer.draw` and `Vars.renderer`.
-- `arc`: `KeyCode` and `KeyBind` for `Binding` and `EditorTool`, `I18NBundle` for `IntFormat` and the dialogs' text.
 
 ## Only Roblox Studio can show
 

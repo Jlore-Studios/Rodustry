@@ -9,6 +9,7 @@ local Num = require("../../java/Num")
 local PosComp = require("./PosComp")
 local Time = require("../../arc/util/Time")
 local Vec2 = require("../../arc/math/geom/Vec2")
+local lazy = require("../../java/lazy")
 
 local f32 = Num.f32
 
@@ -25,6 +26,7 @@ VelComp.fields = {
 
 VelComp.component = {
 	name = "VelComp",
+	syncLocal = { vel = true },
 	depends = { PosComp } :: { any },
 	fresh = {
 		{
@@ -38,9 +40,9 @@ VelComp.component = {
 	priority = { update = -1 },
 }
 
-local function vars(): any
+local vars = lazy(function(): any
 	return (require :: any)("../../Vars")
-end
+end)
 
 function VelComp.update(entity: any)
 	-- do not update velocity on the client at all, unless it's non-interpolated

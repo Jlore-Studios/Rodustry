@@ -5,6 +5,7 @@
 -- written again, must give Java's bytes.
 
 local assert = require("../../../../assert")
+local keep = require("../../../../keep")
 local fs = require("@lune/fs")
 local json = require("../../../../../tools/json")
 local payloadreplay = require("../../../../payloadreplay")
@@ -14,18 +15,11 @@ local scenarios: { any } =
 
 local tests: { [string]: () -> () } = {}
 for _, scenario in scenarios do
-	local function saves()
+	tests[scenario.name] = function()
 		assert.truthy(
 			payloadreplay.saves(scenario, { ["unit-cargo-loader"] = true, ["tank-assembler"] = true }) > 0,
 			"it saved something"
 		)
 	end
-	-- A payload's unit is read by its class id, which gen.EntityMapping (entities' lane) names.
-	local waits = scenario.name == "factories" or scenario.name == "reconstructors"
-	tests[if waits then `{scenario.name} (waits for EntityMapping)` else scenario.name] = if waits
-		then function()
-			payloadreplay.waiting("EntityMapping", saves)
-		end
-		else saves
 end
-return tests
+return keep({}, tests)

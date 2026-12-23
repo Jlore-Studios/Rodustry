@@ -5,13 +5,10 @@
 -- A crafter that requires contact from heater blocks to craft: its building's efficiency
 -- follows the heat it takes in, up to maxEfficiency past the requirement.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: HeatCrafterBuild is whole.
---     tests/productionreplay.luau holds it to Java, update by update.
---     Its heatRequirement() method is the building's; this block's field of the name is
---     only the data.
---   - UI: setBars' heat bar is stored under its name, its contents
---     error, as every bar's do.
+-- Partial (port/status.json), each missing path erroring "not yet ported": the heat bar's contents,
+-- since Bar is the UI's.
+--
+-- heatRequirement() is the building's method; this block's field of the name is only the data.
 local BlockStatus = require("../../meta/BlockStatus")
 local GenericCrafter = require("./GenericCrafter")
 local HeatConsumer = require("../heat/HeatConsumer")

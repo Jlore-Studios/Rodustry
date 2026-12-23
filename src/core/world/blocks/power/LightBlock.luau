@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/LightBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, the color config, minimapColor and LightBuild; no rendering or UI.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, the color config, minimapColor and LightBuild; no UI.
 
 -- A lamp: it burns power to throw light in a color the player (or a processor) picks, held
 -- as the building's int config.
@@ -9,16 +9,17 @@
 -- the handler is upstream's assignment, live on anything holding a color field.
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - UI: the building's color picker (buildConfiguration).
---   - Rendering: drawPlace and the building's draw and drawLight; changePlacementPath, which is Placement's. The top region
---     stays nil, as every block's does.
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local Env = require("../../meta/Env")
 local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
 local Tmp = require("../../../arc/util/Tmp")
+local Vars = require("../../../Vars")
 
 local f32 = Num.f32
 
@@ -63,12 +64,24 @@ function LightBlock.init(self: LightBlock)
 	Block.init(self)
 end
 
-function LightBlock.drawPlace(_self: LightBlock, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+function LightBlock.drawPlace(self: LightBlock, x: number, y: number, rotation: number, valid: boolean)
+	Block.drawPlace(self, x, y, rotation, valid)
+
+	Drawf.dashCircle(
+		x * Vars.tilesize + self.offset,
+		y * Vars.tilesize + self.offset,
+		f32(self.radius * 0.75),
+		Pal.placing
+	)
 end
 
-function LightBlock.changePlacementPath(_self: LightBlock, _points: any, _rotation: number)
-	notPorted("Placement")
+function LightBlock.changePlacementPath(self: LightBlock, points: any, rotation: number, _diagonalOn: boolean?)
+	-- On first use: Placement needs the blocks.
+	local Placement = (require :: any)("../../../input/Placement")
+	local placeRadius2 = f32(Mathf.pow(f32(f32(self.radius * f32(0.7)) / Vars.tilesize), 2) * 3)
+	Placement.calculateNodes(points, self, rotation, function(point: any, other: any): boolean
+		return point:dst2(other) <= placeRadius2
+	end)
 end
 
 function LightBlock.minimapColor(_self: LightBlock, tile: any): number
@@ -106,8 +119,11 @@ function LightBuild.sense(self: any, sensor: any): any
 	return Building.sense(self, sensor)
 end
 
-function LightBuild.draw(_self: any)
-	notPorted("rendering")
+function LightBuild.draw(self: any)
+	Building.draw(self)
+	Draw.color(Tmp.c1:setInt(self.color):aFloat(f32(0.6)))
+	Draw.rect(self.block.topRegion, self.x, self.y)
+	Draw.color()
 end
 
 function LightBuild.updateTile(self: any)
@@ -127,8 +143,15 @@ function LightBuild.onConfigureBuildTapped(self: any, other: any): boolean
 	return true
 end
 
-function LightBuild.drawLight(_self: any)
-	notPorted("rendering")
+function LightBuild.drawLight(self: any)
+	local block = self.block
+	Drawf.light(
+		self.x,
+		self.y,
+		f32(block.lightRadius * Num.min(self.smoothTime, 2)),
+		Tmp.c1:setInt(self.color),
+		f32(block.brightness * self.efficiency)
+	)
 end
 
 function LightBuild.config(self: any): any

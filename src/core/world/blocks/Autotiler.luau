@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/Autotiler.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the blends overloads have names of their own.
 
 -- How a block's sprite joins its neighbours: the blends() a block defines, and the default
 -- blending, slicing and facing reads around it.
@@ -10,11 +10,13 @@
 -- (the abstract blends(tile, rotation, otherx, othery, otherrot, otherblock) each class
 -- defines, so it isn't here), blendsBuildPlan (the BuildPlan[] one) and blendsInt (the
 -- direction one). SliceMode is the nested enum, and AutotilerHolder the nested holder.
+-- topHalf and botHalf cut Tmp.tr1, as upstream's do, so a cut region lasts until the next.
 local Edges = require("../Edges")
 local Geometry = require("../../arc/math/geom/Geometry")
 local Integer = require("../../java/Integer")
 local JavaEnum = require("../../java/JavaEnum")
 local Mathf = require("../../arc/math/Mathf")
+local Num = require("../../java/Num")
 local Point2 = require("../../arc/math/geom/Point2")
 local Tmp = require("../../arc/util/Tmp")
 
@@ -58,6 +60,7 @@ AutotilerHolder.blendFinder = function(other: any): boolean
 end
 Autotiler.AutotilerHolder = AutotilerHolder
 
+-- Slices a texture region: bottom keeps its second half, top its first.
 function Autotiler.sliced(self: any, input: any, mode: any): any
 	return if mode == Autotiler.SliceMode.none
 		then input
@@ -65,20 +68,18 @@ function Autotiler.sliced(self: any, input: any, mode: any): any
 		else self:topHalf(input)
 end
 
--- The top half of the input.
 function Autotiler.topHalf(_self: any, input: any): any
 	local region = Tmp.tr1
 	region:set(input)
-	region:setWidth(region.width // 2)
+	region:setWidth(Num.idiv(region.width, 2))
 	return region
 end
 
--- The bottom half of the input.
 function Autotiler.botHalf(_self: any, input: any): any
 	local region = Tmp.tr1
 	region:set(input)
 	local width = region.width
-	region:setWidth(width // 2)
+	region:setWidth(Num.idiv(width, 2))
 	region:setX(region:getX() + width)
 	return region
 end

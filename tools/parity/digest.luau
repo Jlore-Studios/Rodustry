@@ -98,6 +98,9 @@ function plain(v: any): any
 		return `{v.block.name}@{at(v.tile)}`
 	elseif v.type ~= nil and hasMethod(v, "isPlayer") then
 		return v.type.name
+	elseif type(v.orderedItems) == "function" then
+		-- An OrderedSet, whose items are a Seq of its own.
+		return plain(v:orderedItems())
 	elseif type(v.items) == "table" and type(v.size) == "number" then
 		return list(v.items, v.size)
 	elseif hasMethod(v, "getX") and hasMethod(v, "getY") then
@@ -145,7 +148,7 @@ end
 
 -- The class that drives a unit, and the one a command gave it: "CommandAI/MinerAI".
 local function ai(unit: any): string
-	local controller = unit:controller()
+	local controller = unit.controller
 	local name = aiName(controller)
 	if name == "CommandAI" and controller.commandController ~= nil then
 		name ..= "/" .. aiName(controller.commandController)
@@ -154,23 +157,33 @@ local function ai(unit: any): string
 end
 
 -- One part of a probe's path on `value`: "name" a field, "name()" a method. The port's own names for the two where a
--- Luau table can't hold both (CLAUDE.md, rule 3) are tried after upstream's.
+-- Luau table can't hold both (CLAUDE.md, rule 3) are tried too.
 local function step(value: any, part: string): any
 	local name = string.match(part, "^(.+)%(%)$")
-	if name then
+	if name == "controller" then
+		-- A unit's getter is its field (UnitComp).
+		return value.controller
+	elseif name then
 		local capital = string.upper(string.sub(name, 1, 1)) .. string.sub(name, 2)
 		for _, candidate in { name, "get" .. capital, "is" .. capital } do
 			if type(value[candidate]) == "function" then
 				return value[candidate](value)
 			end
 		end
+		-- an entity's getter reads a field that holds it here (docs/ENTITY_COMPONENTS.md)
+		if value[name] ~= nil and type(value[name]) ~= "function" then
+			return value[name]
+		end
 		error(`no method {name}() in the port`, 0)
 	end
-	local field = value[part]
-	if field == nil or type(field) == "function" then
-		field = value[part .. "Field"]
+	-- Its own Field name first: a part of the class under it can have the plain one (a turret's rotation is
+	-- rotationField, and every building has a rotation).
+	local field = value[part .. "Field"]
+	if field == nil then
+		field = value[part]
 	end
-	return field
+	-- A method alone means the field that shares its name is nil.
+	return if type(field) == "function" then nil else field
 end
 
 local function probe(record: { [string]: any }, probes: Probes, key: string, target: any)
@@ -225,6 +238,19 @@ local function entities(fits: (any) -> boolean, record: (any) -> { [string]: any
 			table.insert(out, record(e))
 		end
 	end)
+	return out
+end
+
+-- Each game over of the scenario: the winning team and the update it came in. The harness fills it.
+digest.overs = {} :: { string }
+
+local function counts(map: any): { [string]: number }
+	local out = {}
+	for _, block in Vars.content:blocks() do
+		if map:get(block) ~= 0 then
+			out[block.name] = map:get(block)
+		end
+	end
 	return out
 end
 
@@ -382,6 +408,41 @@ digest.METRICS = {
 			})
 		end)
 		return out
+	end,
+	game = function()
+		local state = Vars.state
+		local cooldowns = {}
+		for _, entry in state.rules.weather do
+			table.insert(cooldowns, plain(entry.cooldown))
+		end
+		return {
+			over = table.clone(digest.overs),
+			tick = state.tick,
+			waves = state.rules.waves,
+			attackMode = state.rules.attackMode,
+			enemyUnitsDestroyed = state.stats.enemyUnitsDestroyed,
+			buildingsBuilt = state.stats.buildingsBuilt,
+			buildingsDeconstructed = state.stats.buildingsDeconstructed,
+			buildingsDestroyed = state.stats.buildingsDestroyed,
+			unitsCreated = state.stats.unitsCreated,
+			placedBlockCount = counts(state.stats.placedBlockCount),
+			destroyedBlockCount = counts(state.stats.destroyedBlockCount),
+			weatherCooldowns = cooldowns,
+		}
+	end,
+	plans = function()
+		local teams = {}
+		for _, team in Team.all do
+			local data = Vars.state.teams:getOrNull(team)
+			if data ~= nil and not data.plans:isEmpty() then
+				local out = {}
+				for _, plan in data.plans do
+					table.insert(out, `{plan.block.name} {plan.x},{plan.y} {plan.rotation}`)
+				end
+				teams[team.name] = out
+			end
+		end
+		return teams
 	end,
 	blocks = function()
 		local out = {}

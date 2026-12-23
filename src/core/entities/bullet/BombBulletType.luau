@@ -6,7 +6,11 @@
 --
 -- The translation: BombBulletType(damage, radius, sprite), BombBulletType(damage, radius) ("shell") and
 -- BombBulletType() (1, 1, "shell") are new(damage?, radius?, sprite?).
+local Num = require("../../java/Num")
 local BasicBulletType = require("./BasicBulletType")
+local Sounds = require("../../gen/Sounds")
+
+local f32 = Num.f32
 
 local BombBulletType = setmetatable({}, BasicBulletType)
 BombBulletType.__index = BombBulletType
@@ -16,19 +20,19 @@ export type BombBulletType = any
 -- BombBulletType(damage, radius, sprite), BombBulletType(damage, radius) and BombBulletType().
 function BombBulletType.construct(self: BombBulletType, damage: number?, radius: number?, sprite: string?)
 	local wantSprite = if sprite ~= nil then sprite else "shell"
-	BasicBulletType.construct(self, 0.7, 0, wantSprite)
+	BasicBulletType.construct(self, f32(0.7), 0, wantSprite)
 	self.splashDamageRadius = if radius ~= nil then radius else 1
 	self.splashDamage = if damage ~= nil then damage else 1
 
 	-- The constructor's body.
 	self.collidesTiles = false
 	self.collides = false
-	self.shrinkY = 0.7
+	self.shrinkY = f32(0.7)
 	self.lifetime = 30
-	self.drag = 0.05
+	self.drag = f32(0.05)
 	self.keepVelocity = false
 	self.collidesAir = false
-	self.hitSound = nil
+	self.hitSound = Sounds.explosion
 end
 
 function BombBulletType.new(damage: number?, radius: number?, sprite: string?): BombBulletType

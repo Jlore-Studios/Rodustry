@@ -5,26 +5,21 @@
 -- unit, mount, ability, weather and clock: data/upstream/vectors/units-draws.json (tools/extract/VectorsUnitsDraw.java).
 -- Colors, layers, regions and blendings match exactly, places within tests/drawn.luau's tolerance.
 local assert = require("../../assert")
-local drawn = require("../../drawn")
 local fs = require("@lune/fs")
 local json = require("../../../tools/json")
 local keep = require("../../keep")
+local unitdraws = require("../../unitdraws")
 local ArmorPlateAbility = require("../../../src/core/entities/abilities/ArmorPlateAbility")
 local BuildWeapon = require("../../../src/core/type/weapons/BuildWeapon")
-local Camera = require("../../../src/core/arc/graphics/Camera")
 local Color = require("../../../src/core/arc/graphics/Color")
 local ContentType = require("../../../src/core/ctype/ContentType")
 local Core = require("../../../src/core/arc/Core")
 local Draw = require("../../../src/core/arc/graphics/g2d/Draw")
-local Drawf: any = require("../../../src/core/graphics/Drawf")
-local DrawList = require("../../../src/view/DrawList")
 local EnergyFieldAbility = require("../../../src/core/entities/abilities/EnergyFieldAbility")
 local ForceFieldAbility = require("../../../src/core/entities/abilities/ForceFieldAbility")
 local Lines = require("../../../src/core/arc/graphics/g2d/Lines")
-local Mathf = require("../../../src/core/arc/math/Mathf")
 local MineWeapon = require("../../../src/core/type/weapons/MineWeapon")
 local MoveLightningAbility = require("../../../src/core/entities/abilities/MoveLightningAbility")
-local Needs = require("../../../src/core/entities/units/Needs")
 local Num = require("../../../src/core/java/Num")
 local ParticleWeather = require("../../../src/core/type/weather/ParticleWeather")
 local PosComp = require("../../../src/core/entities/comp/PosComp")
@@ -34,10 +29,7 @@ local ShieldArcAbility = require("../../../src/core/entities/abilities/ShieldArc
 local SuppressionFieldAbility = require("../../../src/core/entities/abilities/SuppressionFieldAbility")
 local Team = require("../../../src/core/game/Team")
 local Texture = require("../../../src/core/arc/graphics/Texture")
-local TextureAtlas = require("../../../src/core/arc/graphics/g2d/TextureAtlas")
 local Tile = require("../../../src/core/world/Tile")
-local Time = require("../../../src/core/arc/util/Time")
-local Tmp = require("../../../src/core/arc/util/Tmp")
 local UnitSpawnAbility = require("../../../src/core/entities/abilities/UnitSpawnAbility")
 local Vars = require("../../../src/core/Vars")
 local Vec2 = require("../../../src/core/arc/math/geom/Vec2")
@@ -48,83 +40,19 @@ local WeaponMount = require("../../../src/core/entities/units/WeaponMount")
 local World = require("../../../src/core/core/World")
 
 local fromBits = Num.intBitsToFloat
+local value, put, start, check = unitdraws.value, unitdraws.put, unitdraws.start, unitdraws.check
 
 local data: any = nil
-local content: any = nil
-local list: any = nil
-local renderer: any = nil
 
 local ABILITIES: { [string]: any } = {
 	ArmorPlate = ArmorPlateAbility,
+	UnitSpawn = UnitSpawnAbility,
 	EnergyField = EnergyFieldAbility,
 	ForceField = ForceFieldAbility,
 	MoveLightning = MoveLightningAbility,
 	ShieldArc = ShieldArcAbility,
 	SuppressionField = SuppressionFieldAbility,
 }
-
--- The Java's ProbeLights: a light drawn at once.
-local function light(region: any, x: number, y: number, w: number, h: number, rotation: number, color: any, a: number)
-	local was = Draw.getColorPacked()
-	Draw.color(color, a)
-	Draw.rect(region, x, y, w, h, rotation)
-	Draw.color(was)
-end
-
-local lights = {}
-function lights.add(_self: any, x: number, y: number, a: any, b: any, c: any, d: any)
-	if type(a) == "number" then
-		light(Core.atlas:find("light"), x, y, a, a, 0, b, c)
-	else
-		light(a, x, y, 7, 9, b, c, d)
-	end
-end
-function lights.line(_self: any, x: number, y: number, x2: number, y2: number, stroke: number, tint: any, a: number)
-	light(Core.atlas:find("light"), x, y, x2, y2, stroke, tint, a)
-end
-
-local function view()
-	list = DrawList.new()
-	Core.batch = list
-	Core.camera = Camera.new()
-	local atlas = TextureAtlas.new()
-	for _, r in data.regions do
-		atlas:addRegion(r[1], Texture.new(r[1], r[2], r[3]), 0, 0, r[2], r[3])
-	end
-	atlas:setErrorRegion("error")
-	Core.atlas = atlas
-	renderer = { lights = lights, animateShields = false }
-	Vars.renderer = renderer
-	Vars.headless = true
-	Draw.reset()
-	Draw.scl()
-end
-
-local function value(v: any): any
-	if type(v) ~= "table" then
-		return nil
-	elseif v.f ~= nil then
-		return fromBits(v.f)
-	elseif v.i ~= nil then
-		return v.i
-	elseif v.b ~= nil then
-		return v.b
-	elseif v.s ~= nil then
-		return v.s
-	elseif v.c ~= nil then
-		return Color.new(fromBits(v.c[1]), fromBits(v.c[2]), fromBits(v.c[3]), fromBits(v.c[4]))
-	end
-	error("a value of no known kind")
-end
-
--- Sets a Note's fields. special has those that aren't a field's plain value.
-local function put(on: any, note: any, special: { [string]: boolean }?)
-	for name, v in note do
-		if special == nil or not special[name] then
-			on[name] = value(v)
-		end
-	end
-end
 
 local UNIT_SPECIAL =
 	{ type = true, team = true, lastDrownFloor = true, vel = true, mineTile = true, shieldColor = true }
@@ -165,54 +93,21 @@ local function unit(note: any): any
 	return u
 end
 
-local function start(case: any)
-	Time.time = fromBits(case.time)
-	Mathf.rand:setSeed(case.seed)
-	renderer.animateShields = case.animate
-	Tmp.c1:set(0.25, 0.5, 0.75, 1)
-	Draw.z(fromBits(case.z))
-end
-
--- What was drawn since the last check, with the probe that shows what the drawing left, against Java's.
-local function check(want: { any }, name: string)
-	Draw.rect("probe", 1, 2)
-	Lines.line(3, 4, 5, 6)
-	local why = drawn.difference(list, want)
-	if why ~= nil then
-		error(`{name}: {why}`, 0)
-	end
-	list = DrawList.new()
-	Core.batch = list
-	Draw.reset()
-	Draw.z(0)
-	Draw.scl()
-end
-
 local function withView(body: () -> ())
 	return function()
 		if data == nil then
 			data = json.decode(fs.readFile("data/upstream/vectors/units-draws.json"))
 		end
-		Vars.init()
-		if content == nil then
-			Vars.content:createBaseContent()
-			Vars.content:init()
-			content = Vars.content
-		end
-		Vars.content = content
-		local time = Time.time
-		view()
-		local ok, why = pcall(body)
-		Draw.reset()
-		Draw.scl()
-		Time.time = time
-		if not ok then
-			error(why, 0)
-		end
+		unitdraws.view(data.regions, body)
 	end
 end
 
-local function drawAbility(case: any, name: string)
+local function near(got: number, want: number, what: string)
+	assert.truthy(math.abs(got - want) <= 1e-5 * math.max(1, math.abs(want)), `{what}: {got}, not {want}`)
+end
+
+-- before is told the ability before it is drawn, after the list that holds it.
+local function drawAbility(case: any, name: string, before: ((any) -> ())?, after: ((any) -> ())?)
 	local ability = ABILITIES[case.kind].new()
 	put(ability, case.ability)
 	if ability.hash ~= nil then
@@ -225,10 +120,16 @@ local function drawAbility(case: any, name: string)
 	local region, shieldColor = u.type.region, u.type.shieldColor
 	u.type.region = Core.atlas:find(u.type.name)
 	u.type.shieldColor = value(case.unit.shieldColor)
+	if before ~= nil then
+		before(ability)
+	end
 	start(case)
 	local ok, why = pcall(ability.draw, ability, u)
 	u.type.region, u.type.shieldColor = region, shieldColor
 	assert.truthy(ok, tostring(why))
+	if after ~= nil then
+		after(unitdraws.list)
+	end
 	check(case.draws, name)
 end
 
@@ -283,7 +184,7 @@ local function drawWeather(weather: any, case: any, name: string)
 	state.windVector = Vec2.new(fromBits(case.state.wind[1]), fromBits(case.state.wind[2]))
 	start(case)
 	local v = case.view
-	renderer.minScale = function()
+	unitdraws.renderer.minScale = function()
 		return fromBits(v[1])
 	end
 	Core.graphics = {
@@ -296,8 +197,8 @@ local function drawWeather(weather: any, case: any, name: string)
 	}
 	Core.camera.position:set(fromBits(v[4]), fromBits(v[5]))
 	Core.camera:resize(fromBits(v[6]), fromBits(v[7]))
-	renderer.weatherAlpha = fromBits(case.alpha)
-	renderer.drawWeather = case.drawWeather
+	unitdraws.renderer.weatherAlpha = fromBits(case.alpha)
+	unitdraws.renderer.drawWeather = case.drawWeather
 	Core.settings = {
 		getBool = function(_self: any, setting: string): boolean
 			assert.equal(setting, "showweather")
@@ -396,7 +297,7 @@ return keep({ Core, Vars }, {
 			type_.mineLaserRegion = Core.atlas:find("minelaser")
 			type_.mineLaserEndRegion = Core.atlas:find("minelaser-end")
 			start(case)
-			renderer.unitLaserOpacity = fromBits(case.opacity)
+			unitdraws.renderer.unitLaserOpacity = fromBits(case.opacity)
 			type_:applyColor(u)
 			check(case.draws[1], `{i}, applyColor`)
 			Draw.color(0.5, 0.6, 0.7, 0.8)
@@ -415,7 +316,7 @@ return keep({ Core, Vars }, {
 		local case = data.types[1]
 		local u = unit(case.unit)
 		local asked = nil
-		renderer.overlays = {
+		unitdraws.renderer.overlays = {
 			checkApplySelection = function(_self: any, x: any)
 				asked = x
 			end,
@@ -426,12 +327,11 @@ return keep({ Core, Vars }, {
 		u.mines = true
 		u.type.mineLaserRegion = Core.atlas:find("minelaser")
 		u.type.mineLaserEndRegion = Core.atlas:find("minelaser-end")
-		list = DrawList.new()
-		Core.batch = list
+		unitdraws.fresh()
 		u.type:drawMiningBeam(u, 0, 0)
-		assert.truthy(list.count > 0)
+		assert.truthy(unitdraws.list.count > 0)
 		-- The packed color's alpha is its top byte, whose lowest bit a float can't hold.
-		assert.equal(bit32.rshift(list:color(0), 24), 254)
+		assert.equal(bit32.rshift(unitdraws.list:color(0), 24), 254)
 	end),
 
 	["weather draws as Java's does"] = withView(function()
@@ -517,10 +417,10 @@ return keep({ Core, Vars }, {
 		local noise = Texture.new("noise", 256, 256)
 		Core.camera:resize(100, 50)
 		Weather.drawNoiseLayers(noise, Color.white, 100, 0.5, 1, 1, 1, 0, 3, 1.5, 0.5, 1, 1)
-		assert.equal(list.count, 3)
-		assert.equal(list:source(0), noise)
-		assert.equal(bit32.rshift(list:color(0), 24), 126)
-		assert.equal(bit32.rshift(list:color(1), 24), 62)
+		assert.equal(unitdraws.list.count, 3)
+		assert.equal(unitdraws.list:source(0), noise)
+		assert.equal(bit32.rshift(unitdraws.list:color(0), 24), 126)
+		assert.equal(bit32.rshift(unitdraws.list:color(1), 24), 62)
 	end),
 
 	["a particle weather asks a client's assets for its noise, and takes it on the first draw"] = withView(function()
@@ -556,53 +456,53 @@ return keep({ Core, Vars }, {
 		assert.equal(#calls, 2)
 	end),
 
-	["an armor plate's shine waits for its shader, once the plate is drawn"] = withView(function()
-		local ability = ArmorPlateAbility.new()
-		ability.warmup = 1
-		local u = unit(data.abilities[1].unit)
-		assert.errors(function()
-			ability:draw(u)
-		end, "ArmorPlateAbility: not yet ported (Shaders.armor)")
-		assert.equal(list.count, 1)
-		ability.warmup = 0
-		ability:draw(u)
-		assert.equal(list.count, 1)
-	end),
-
-	["a unit being spawned is drawn half built, where the team can have it"] = withView(function()
-		local dagger = Vars.content:unit("dagger")
-		local ability = UnitSpawnAbility.new(dagger, 40, 3, 5)
-		ability.timer = 10
-		local u = unit(data.abilities[1].unit)
-		u.x, u.y, u.rotation = 100, 50, 90
-		local units, construct, icon = Needs.Units, Drawf.construct, dagger.fullIcon
-		local got: any = nil
-		local can = false
-		Needs.Units = {
-			canCreate = function(team: any, type_: any): boolean
-				assert.equal(team, u.team)
-				assert.equal(type_, dagger)
-				return can
-			end,
-		}
-		Drawf.construct = function(...)
-			got = { ... }
-		end
-		dagger.fullIcon = Core.atlas:find("beam")
-		local ok, why = pcall(function()
-			ability:draw(u)
-			assert.equal(got, nil)
-			can = true
-			ability:draw(u)
+	["an armor plate's shine and a unit being made are drawn as Java draws them, by the same shaders"] = function()
+		local shaders = json.decode(fs.readFile("data/upstream/vectors/units-shaders.json"))
+		unitdraws.view(shaders.regions, function()
+			local scl = Draw.sclField
+			Draw.sclField = 0.25
+			local seen = { ArmorPlate = 0, UnitSpawn = 0 }
+			local ok, why = pcall(function()
+				for i, case in shaders.cases do
+					local made = Vars.content:unit(case.made)
+					local fullIcon, useUnitCap = made.fullIcon, made.useUnitCap
+					made.fullIcon, made.useUnitCap = Core.atlas:find(made.name .. "-full"), case.capped
+					local shades = {}
+					local list: any = nil
+					drawAbility(case, `{case.kind} {i}`, function(ability)
+						if case.kind == "UnitSpawn" then
+							ability.unit = made
+						end
+					end, function(drawing)
+						list = drawing
+					end)
+					-- After the probe, which no shader draws.
+					for at = 0, list.count - 1 do
+						local shader = list:shader(at)
+						if shader ~= nil then
+							table.insert(shades, { at = at, shader = shader })
+						end
+					end
+					made.fullIcon, made.useUnitCap = fullIcon, useUnitCap
+					assert.equal(#shades, #case.shades, `{case.kind} {i}, shaders`)
+					for k, want in case.shades do
+						local at, shader = shades[k].at, shades[k].shader
+						assert.equal({ at, shader.name, shader.region.name }, { want[1], want[2], want[3] })
+						near(shader.progress, fromBits(want[4]), "progress")
+						near(shader.time, fromBits(want[5]), "time")
+						if want[6] ~= nil then
+							local color = value(want[6])
+							for _, channel in { "r", "g", "b", "a" } do
+								near(shader.color[channel], color[channel], channel)
+							end
+						end
+						seen[case.kind] += 1
+					end
+				end
+			end)
+			Draw.sclField = scl
+			assert.truthy(ok, tostring(why))
+			assert.truthy(seen.ArmorPlate > 10 and seen.UnitSpawn > 10)
 		end)
-		Needs.Units, Drawf.construct, dagger.fullIcon = units, construct, icon
-		assert.truthy(ok, tostring(why))
-		-- 5 ahead and 3 to the right of a unit that faces up.
-		assert.truthy(math.abs(got[1] - 103) < 1e-3 and math.abs(got[2] - 55) < 1e-3, `{got[1]}, {got[2]}`)
-		assert.equal(got[3].name, "beam")
-		assert.equal(got[4], 0)
-		assert.equal(got[5], 0.25)
-		assert.equal(got[6], 1)
-		assert.equal(got[7], 10)
-	end),
+	end,
 })

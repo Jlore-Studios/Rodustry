@@ -1,25 +1,26 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/ShockwaveTower.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- Emits a damaging shockwave at enemy bullets in range: each bullet loses wave damage, split past
 -- falloffCount bullets, and dies if that covers its own.
---
--- Partial (port/status.json), each missing path erroring "not yet ported": rendering (drawPlace, and the
--- building's draws; the heat region stays nil). The shoot sound is nil, as every sound is, but its random pitch is still
--- drawn from the game's random numbers.
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local Effect = require("../../../entities/Effect")
 local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
+local Fill = require("../../../arc/graphics/g2d/Fill")
 local Fx = require("../../../content/Fx")
 local LAccess = require("../../../logic/LAccess")
+local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
 local Seq = require("../../../arc/struct/Seq")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local Time = require("../../../arc/util/Time")
@@ -31,10 +32,6 @@ local ShockwaveTower = setmetatable({}, Block)
 ShockwaveTower.__index = ShockwaveTower
 
 export type ShockwaveTower = any
-
-local function notPorted(what: string): never
-	error(`ShockwaveTower: not yet ported ({what})`, 3)
-end
 
 -- The entity groups, required on first use.
 local function groups(): any
@@ -53,7 +50,7 @@ function ShockwaveTower.construct(self: ShockwaveTower, name: string)
 	self.shake = 2
 	--checking for bullets every frame is costly, so only do it at intervals even when ready.
 	self.checkInterval = 8
-	self.shootSound = nil -- Sounds.shockwaveTower (sounds aren't ported)
+	self.shootSound = Sounds.shockwaveTower
 	self.waveColor = Pal.accent
 	self.heatColor = Pal.turretHeat
 	self.shapeColor = Color.valueOf("f29c83")
@@ -86,8 +83,10 @@ function ShockwaveTower.setStats(self: ShockwaveTower)
 	self.stats:add(Stat.reload, f32(60 / self.reload), StatUnit.perSecond)
 end
 
-function ShockwaveTower.drawPlace(_self: ShockwaveTower, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+function ShockwaveTower.drawPlace(self: ShockwaveTower, x: number, y: number, rotation: number, valid: boolean)
+	Block.drawPlace(self, x, y, rotation, valid)
+
+	Drawf.dashCircle(x * Vars.tilesize + self.offset, y * Vars.tilesize + self.offset, self.range, self.waveColor)
 end
 
 -- Upstream's inner class ShockwaveTowerBuild.
@@ -129,11 +128,7 @@ function ShockwaveTowerBuild.updateTile(self: any)
 			self.heat = 1
 			self.reloadCounter = 0
 			block.waveEffect:at(self.x, self.y, range, block.waveColor)
-			-- The pitch is drawn from the game's random numbers, whether or not there is a sound to play.
-			local pitch = f32(1 + Mathf.range(f32(0.15)))
-			if block.shootSound ~= nil then
-				block.shootSound:at(self.x, self.y, pitch, 1)
-			end
+			block.shootSound:at(self.x, self.y, f32(1 + Mathf.range(f32(0.15))), 1);
 			(Effect :: any).shake(block.shake, block.shake, self)
 			local waveDamage =
 				Num.min(block.bulletDamage, f32(f32(block.bulletDamage * block.falloffCount) / targets.size))
@@ -173,12 +168,25 @@ function ShockwaveTowerBuild.shouldConsume(self: any): boolean
 	return self.reloadCounter < self.block.reload
 end
 
-function ShockwaveTowerBuild.draw(_self: any)
-	notPorted("rendering")
+function ShockwaveTowerBuild.draw(self: any)
+	Building.draw(self)
+	local block = self.block
+	Drawf.additive(block.heatRegion, block.heatColor, self.heat, self.x, self.y, 0, Layer.blockAdditive)
+
+	Draw.z(Layer.effect)
+	Draw.color(block.shapeColor, block.waveColor, Mathf.pow(self.heat, 2))
+	Fill.poly(
+		self.x,
+		self.y,
+		block.shapeSides,
+		block.shapeRadius * self.potentialEfficiency,
+		Time.time * block.shapeRotateSpeed
+	)
+	Draw.color()
 end
 
-function ShockwaveTowerBuild.drawSelect(_self: any)
-	notPorted("rendering")
+function ShockwaveTowerBuild.drawSelect(self: any)
+	Drawf.dashCircle(self.x, self.y, self.block.range, self.block.waveColor)
 end
 
 -- Whether x is a ShockwaveTower: its class, or a superclass of its class, is ShockwaveTower.

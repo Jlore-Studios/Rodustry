@@ -1,25 +1,28 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/Wall.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- A wall: a solid, destructible block that stops units and bullets. It can throw lightning back at what
 -- shoots it, deflect bullets, and flash when hit.
---
--- Partial (port/status.json), each missing path erroring "not yet ported": rendering (load, icons, and
--- the building's draw and drawCached, whose flash also decays there). The sounds are nil, as every block's are, but
--- their random pitch is still drawn from the game's random numbers.
+local Blending = require("../../../arc/graphics/Blending")
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
+local Core = require("../../../arc/Core")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Env = require("../../meta/Env")
+local Fill = require("../../../arc/graphics/g2d/Fill")
 local Geometry = require("../../../arc/math/geom/Geometry")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local TargetPriority = require("../../../entities/TargetPriority")
+local TileBitmask = require("../TileBitmask")
+local Time = require("../../../arc/util/Time")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -28,10 +31,6 @@ local Wall = setmetatable({}, Block)
 Wall.__index = Wall
 
 export type Wall = any
-
-local function notPorted(what: string): never
-	error(`Wall: not yet ported ({what})`, 3)
-end
 
 -- Lightning is the bullets lane's, and required on first use.
 local function lightning(): any
@@ -45,13 +44,13 @@ function Wall.construct(self: Wall, name: string)
 	self.lightningDamage = 20
 	self.lightningLength = 17
 	self.lightningColor = Pal.surge
-	self.lightningSound = nil -- Sounds.shootArc (sounds aren't ported)
+	self.lightningSound = Sounds.shootArc
 
 	-- Bullet deflection chance. -1 to disable
 	self.chanceDeflect = f32(-1)
 	self.flashHit = false
 	self.flashColor = Color.white
-	self.deflectSound = nil -- Sounds.none (sounds aren't ported)
+	self.deflectSound = Sounds.none
 	-- If true, this block uses autotiling; variants are not supported.
 	self.autotile = false
 
@@ -88,13 +87,18 @@ function Wall.setStats(self: Wall)
 	end
 end
 
-function Wall.load(_self: Wall)
-	notPorted("rendering")
+function Wall.load(self: Wall)
+	Block.load(self)
+
+	if self.autotile then
+		self.autotileRegions = TileBitmask.load(self.name)
+	end
 end
 
 function Wall.init(self: Wall)
-	-- Upstream: a size-2 wall with an unset destroy sound takes Sounds.blockExplodeWall; sounds aren't
-	-- ported, so there is nothing to take.
+	if self.size == 2 and self.destroySound == Sounds.unset then
+		self.destroySound = Sounds.blockExplodeWall
+	end
 	if not self.flashHit then
 		self.drawDynamic = false
 	end
@@ -102,8 +106,9 @@ function Wall.init(self: Wall)
 	Block.init(self)
 end
 
-function Wall.icons(_self: Wall): { any }
-	return notPorted("rendering")
+function Wall.icons(self: Wall): { any }
+	local atlas = Core.atlas
+	return { atlas:find(if atlas:has(self.name) then self.name else self.name .. "1") }
 end
 
 -- Upstream's inner class WallBuild.
@@ -183,12 +188,30 @@ function WallBuild.onProximityAdded(self: any)
 	end
 end
 
-function WallBuild.drawCached(_self: any)
-	notPorted("rendering")
+function WallBuild.drawCached(self: any)
+	if self.block.autotile then
+		local region = self.block.autotileRegions[TileBitmask.values[self.autotileBits + 1] + 1]
+		Draw.rect(region, self.x, self.y)
+	else
+		Building.draw(self)
+	end
 end
 
-function WallBuild.draw(_self: any)
-	notPorted("rendering")
+function WallBuild.draw(self: any)
+	--draw flashing white overlay if enabled
+	local block = self.block
+	if block.flashHit and self.hit >= f32(0.001) then
+		Draw.color(block.flashColor)
+		Draw.alpha(self.hit * 0.5)
+		Draw.blend(Blending.additive)
+		Fill.rect(self.x, self.y, Vars.tilesize * block.size, Vars.tilesize * block.size)
+		Draw.blend()
+		Draw.reset()
+
+		if not Vars.state:isPaused() then
+			self.hit = Mathf.clamp(f32(self.hit - f32(Time.delta / 10)))
+		end
+	end
 end
 
 function WallBuild.collision(self: any, bullet: any): boolean
@@ -209,11 +232,7 @@ function WallBuild.collision(self: any, bullet: any): boolean
 				f32(bullet:rotation() + 180),
 				block.lightningLength
 			)
-			-- The pitch is drawn from the game's random numbers, whether or not there is a sound to play.
-			local pitch = Mathf.random(f32(0.9), f32(1.1))
-			if block.lightningSound ~= nil then
-				block.lightningSound:at(self.tile, pitch)
-			end
+			block.lightningSound:at(self.tile, Mathf.random(f32(0.9), f32(1.1)))
 		end
 	end
 
@@ -230,10 +249,7 @@ function WallBuild.collision(self: any, bullet: any): boolean
 		end
 
 		--make sound
-		local pitch = Mathf.random(f32(0.9), f32(1.1))
-		if block.deflectSound ~= nil then
-			block.deflectSound:at(self.tile, pitch)
-		end
+		block.deflectSound:at(self.tile, Mathf.random(f32(0.9), f32(1.1)))
 
 		--translate bullet back to where it was upon collision
 		bullet:trns(-bullet.vel.x, -bullet.vel.y)

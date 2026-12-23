@@ -63,7 +63,8 @@ loads, by these rules. Nothing below changes Java's semantics; it only fixes whe
   without a screen.
 - Entity I/O reads its field list from `data/upstream/entity-io.json`, extracted from the upstream revision files
   and `classids.properties` by `tools/entity-io.luau` (a Lune script, run by hand like `tools/extract`; the
-  extracted file is committed, as the vectors are). A spec replays every upstream revision file against the
+  extracted file is committed, as the vectors are). The core can't read a file, so the script writes the same lists as
+  a module, `src/core/gen/EntityRevisions.luau`. A spec replays every upstream revision file against the
   extraction, so a stale extraction fails. `read`/`write` follow the newest revision exactly, including the short
   revision prefix and the unknown-revision error; save bytes stay identical.
 

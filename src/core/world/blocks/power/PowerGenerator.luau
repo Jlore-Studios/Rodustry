@@ -1,15 +1,13 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/PowerGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, stats, drawer and GeneratorBuild; no rendering or bars.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, stats, drawer and GeneratorBuild; no bars.
 
 -- A block that makes power: powerProduction a tick at full efficiency, and an explosion on
 -- destruction shaped by the explosion fields.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: draw and drawLight.
---   - The drawer: load, icons and drawPlanRegion delegate to it (DrawBlock's header).
 --   - UI: setBars' power bar is stored under its name, its contents error, as every bar's
---     do. The sounds are nil, as every block's are.
+--     do.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")
@@ -25,6 +23,7 @@ local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local PowerDistributor = require("./PowerDistributor")
 local Puddles = require("../../../entities/Puddles")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local Team = require("../../../game/Team")
@@ -53,7 +52,7 @@ function PowerGenerator.construct(self: PowerGenerator, name: string)
 	self.explosionRadius = 12
 	self.explosionDamage = 0
 	self.explodeEffect = Fx.none
-	self.explodeSound = nil -- Sounds.none (sounds aren't ported)
+	self.explodeSound = Sounds.none
 
 	self.explosionPuddles = 10
 	self.explosionPuddleRange = f32(Vars.tilesize * 2)
@@ -136,8 +135,8 @@ function GeneratorBuild.construct(self: any, block: any)
 	self.productionEfficiency = 0
 end
 
-function GeneratorBuild.draw(_self: any)
-	notPorted("rendering")
+function GeneratorBuild.draw(self: any)
+	self.block.drawer:draw(self)
 end
 
 function GeneratorBuild.warmup(self: any): number
@@ -213,7 +212,7 @@ function GeneratorBuild.onExplosion(self: any)
 	end
 
 	block.explodeEffect:at(self)
-	-- explodeSound.at(this): the sounds aren't ported, so every block's is nil.
+	block.explodeSound:at(self)
 
 	if block.explosionPuddleLiquid ~= nil then
 		for _ = 1, block.explosionPuddles do
@@ -233,8 +232,9 @@ function GeneratorBuild.onExplosion(self: any)
 	end
 end
 
-function GeneratorBuild.drawLight(_self: any)
-	notPorted("rendering")
+function GeneratorBuild.drawLight(self: any)
+	Building.drawLight(self)
+	self.block.drawer:drawLight(self)
 end
 
 function GeneratorBuild.ambientVolume(self: any): number

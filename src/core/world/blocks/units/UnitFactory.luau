@@ -17,10 +17,8 @@
 -- are the dump's plain values of that shape. The dynamic consumer is live
 -- over a fake building's currentPlan, clamped to the last plan.
 --
--- Not yet ported, each path erroring so (port/status.json):
---   - The unit it makes is UnitType.create's (units' lane).
---   - Rendering: draw with a plan (Drawf.construct, view's lane). UI: the bars' and the output value's contents,
---     buildConfiguration, display.
+-- Not yet ported, each path erroring so (port/status.json), all ui's: the bars' and the output value's contents,
+-- buildConfiguration, display.
 local Block = require("../../Block")
 local BlockStatus = require("../../meta/BlockStatus")
 local ConsumeItemDynamic = require("../../consumers/ConsumeItemDynamic")
@@ -35,6 +33,7 @@ local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Rules = require("../../../game/Rules")
 local Seq = require("../../../arc/struct/Seq")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local Structs = require("../../../arc/util/Structs")
 local TypeIO = require("../../../io/TypeIO")
@@ -43,9 +42,6 @@ local UnitCommand = require("../../../ai/UnitCommand")
 local UnitPayload = require("../payloads/UnitPayload")
 local UnitType = require("../../../type/UnitType")
 local Vars = require("../../../Vars")
-
--- Its forms that draw a block or a unit under construction take more arguments than the one the view lane has so far.
-local drawConstruct: any = Drawf.construct
 
 local f32 = Num.f32
 
@@ -85,7 +81,7 @@ function UnitFactory.construct(self: UnitFactory, name: string)
 	UnitBlock.construct(self, name)
 	self.capacities = {}
 	self.plans = Seq.new(4)
-	self.createSound = nil -- Sounds.unitCreate (sounds aren't ported)
+	self.createSound = Sounds.unitCreate
 	self.createSoundVolume = 1
 
 	self.update = true
@@ -98,7 +94,7 @@ function UnitFactory.construct(self: UnitFactory, name: string)
 	self.rotate = true
 	self.regionRotated1 = 1
 	self.commandable = true
-	self.ambientSound = nil -- Sounds.loopUnitBuilding (sounds aren't ported)
+	self.ambientSound = Sounds.loopUnitBuilding
 	self.ambientSoundVolume = f32(0.09)
 
 	self:config(Block.INTEGER, function(build: any, i: number)
@@ -335,7 +331,7 @@ function UnitFactoryBuild.draw(self: UnitFactoryBuild)
 	if self.currentPlan ~= -1 then
 		local plan = block.plans:get(self.currentPlan)
 		Draw.draw(Layer.blockOver, function()
-			drawConstruct(
+			Drawf.construct(
 				self,
 				plan.unit,
 				self:rotdeg() - 90,
@@ -403,8 +399,7 @@ function UnitFactoryBuild.updateTile(self: UnitFactoryBuild)
 				)
 			end
 
-			-- createSound.at(...): sounds aren't ported, but its pitch is drawn from the game's random numbers.
-			Mathf.range(f32(0.06))
+			block.createSound:at(self, f32(1 + Mathf.range(f32(0.06))), block.createSoundVolume)
 			self.payload = UnitPayload.new(unit)
 			self.payVector:setZero()
 			self:consume()

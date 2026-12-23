@@ -14,10 +14,8 @@
 -- (Block.convertConsumers), as PayloadLoader's init does; upstream's are
 -- born instances.
 --
--- Not yet ported, each path erroring so (port/status.json):
---   - The unit it makes is UnitType.create's (units' lane).
---   - Rendering: draw while it upgrades (Drawf.construct, view's lane). UI: the bars' and the output value's
---     contents, getCursor, buildConfiguration.
+-- Not yet ported, each path erroring so (port/status.json), all ui's: the bars' and the output value's contents,
+-- getCursor, buildConfiguration.
 local BlockStatus = require("../../meta/BlockStatus")
 local ConsumeItems = require("../../consumers/ConsumeItems")
 local Draw = require("../../../arc/graphics/g2d/Draw")
@@ -32,6 +30,7 @@ local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Rules = require("../../../game/Rules")
 local Seq = require("../../../arc/struct/Seq")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local TypeIO = require("../../../io/TypeIO")
@@ -39,9 +38,6 @@ local UnitBlock = require("./UnitBlock")
 local UnitCommand = require("../../../ai/UnitCommand")
 local UnitPayload = require("../payloads/UnitPayload")
 local Vars = require("../../../Vars")
-
--- Its forms that draw a block or a unit under construction take more arguments than the one the view lane has so far.
-local drawConstruct: any = Drawf.construct
 
 local f32 = Num.f32
 
@@ -60,14 +56,14 @@ function Reconstructor.construct(self: Reconstructor, name: string)
 	self.upgrades = Seq.new()
 	self.capacities = {}
 
-	self.createSound = nil -- Sounds.unitCreate (sounds aren't ported)
+	self.createSound = Sounds.unitCreate
 	self.createSoundVolume = 1
 	self.showAllCommands = true
 
 	self.regionRotated1 = 1
 	self.regionRotated2 = 2
 	self.commandable = true
-	self.ambientSound = nil -- Sounds.loopUnitBuilding (sounds aren't ported)
+	self.ambientSound = Sounds.loopUnitBuilding
 	self.configurable = true
 	self:config(UnitCommand, function(build: any, command: any)
 		build.command = command
@@ -265,7 +261,7 @@ end
 
 function ReconstructorBuild.overwrote(self: ReconstructorBuild, builds: any)
 	if builds:first().block == self.block then
-		self.items:addModule(builds:first().items)
+		self.items:add(builds:first().items)
 	end
 end
 
@@ -294,7 +290,7 @@ function ReconstructorBuild.draw(self: ReconstructorBuild)
 			Draw.alpha(f32(1 - done))
 			Draw.rect(payload.unit.type.fullIcon, self.x, self.y, payload:rotation() - 90)
 			Draw.reset()
-			drawConstruct(
+			Drawf.construct(
 				self,
 				self:upgrade(payload.unit.type),
 				payload:rotation() - 90,
@@ -356,8 +352,7 @@ function ReconstructorBuild.updateTile(self: ReconstructorBuild)
 					)
 				end
 
-				-- createSound.at(...): sounds aren't ported, but its pitch is drawn from the game's random numbers.
-				Mathf.range(f32(0.06))
+				block.createSound:at(self, f32(1 + Mathf.range(f32(0.06))), block.createSoundVolume)
 				self.progressField = math.fmod(self.progressField, 1)
 				Effect.shake(2, 3, self)
 				Fx.producesmoke:at(self)

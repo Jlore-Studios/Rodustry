@@ -1,6 +1,8 @@
 // Rodustry: original file (GPL-3.0).
 // What upstream's weapons, abilities, unit types and weather draw for fixed inputs, written to
-// RODUSTRY_OUT/vectors/units-draws.json. Run it as Vectors.java is run:
+// RODUSTRY_OUT/vectors/units-draws.json, whole units in units-bodies.json, and what is drawn
+// with a shader of its own, in units-shaders.json. units-icons.json has the images that each type's createIcons packs,
+// from sprites of their real sizes with made-up pixels (tests/images.luau has the same). Run it as Vectors.java is run:
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsUnitsDraw.java
 //
 // Core.batch writes down every call that reaches it, in the form tests/drawn.luau reads. The atlas holds no images: a
@@ -24,18 +26,21 @@ import arc.util.*;
 import mindustry.*;
 import mindustry.content.*;
 import mindustry.core.*;
+import mindustry.entities.*;
 import mindustry.entities.abilities.*;
 import mindustry.entities.part.*;
 import mindustry.entities.units.*;
 import mindustry.game.*;
 import mindustry.gen.*;
 import mindustry.graphics.*;
+import mindustry.mod.Mods;
 import mindustry.net.Net;
 import mindustry.type.*;
 import mindustry.type.weapons.*;
 import mindustry.type.weather.*;
 import mindustry.world.*;
 import mindustry.world.blocks.environment.*;
+import mindustry.world.blocks.payloads.*;
 import org.junit.jupiter.api.*;
 
 import java.lang.reflect.*;
@@ -75,6 +80,13 @@ public class VectorsUnitsDraw{
                     java.nio.file.Files.write(dir.resolve("units-draws.json"), ("{\"abilities\": [\n" + abilities + "\n],\n\"weapons\": [\n" + weapons
                         + "\n],\n\"types\": [\n" + types + "\n],\n\"floors\": " + floors + ",\n\"weather\": [\n" + weather + "\n],\n\"edges\": " + edges + ",\n\"regions\": [\n"
                         + String.join(",\n", atlas.made) + "\n]}\n").getBytes(StandardCharsets.UTF_8));
+                    String bodies = bodies();
+                    java.nio.file.Files.write(dir.resolve("units-bodies.json"), (bodies + ",\n\"regions\": [\n" + String.join(",\n", atlas.made)
+                        + "\n]}\n").getBytes(StandardCharsets.UTF_8));
+                    String shaders = shaders();
+                    java.nio.file.Files.write(dir.resolve("units-shaders.json"), ("{\"cases\": [\n" + shaders + "\n],\n\"regions\": [\n"
+                        + String.join(",\n", atlas.made) + "\n]}\n").getBytes(StandardCharsets.UTF_8));
+                    java.nio.file.Files.write(dir.resolve("units-icons.json"), ("[\n" + icons() + "\n]\n").getBytes(StandardCharsets.UTF_8));
                 }catch(Throwable t){
                     error[0] = t;
                 }
@@ -110,7 +122,7 @@ public class VectorsUnitsDraw{
 
         void ask(String name){
             if(!asked.add(name)) return;
-            if(refuse && rand.chance(name.contains("-heat") || name.contains("-cell") || name.contains("-outline") ? 0.4 : 0.1)) return;
+            if(refuse && !name.startsWith("anthicus-blade") && rand.chance(name.contains("-heat") || name.contains("-cell") || name.contains("-outline") ? 0.4 : 0.1)) return;
             // Not square, so that a width can't pass for a height.
             int w = rand.random(5, 40), h = w + rand.random(1, 9);
             addRegion(name, new Tex(name, w, h), 0, 0, w, h);
@@ -124,6 +136,20 @@ public class VectorsUnitsDraw{
 
     static final class Recorder extends Batch{
         final Seq<String> out = new Seq<>();
+        /** What the shader of a draw is told, by the draw's index: [index, name, region, progress, time, color?]. */
+        final Seq<String> shades = new Seq<>();
+
+        void shade(){
+            if(customShader == null) return;
+            if(customShader == Shaders.armor){
+                shades.add("[" + out.size + ", \"unitarmor\", " + quote(Shaders.armor.region.toString()) + ", " + bits(Shaders.armor.progress) + ", " + bits(Shaders.armor.time) + "]");
+            }else if(customShader == Shaders.build){
+                shades.add("[" + out.size + ", \"unitbuild\", " + quote(Shaders.build.region.toString()) + ", " + bits(Shaders.build.progress) + ", " + bits(Shaders.build.time)
+                    + ", " + value(Shaders.build.color) + "]");
+            }else{
+                throw new IllegalStateException("a shader no case has");
+            }
+        }
 
         @Override
         protected void draw(Texture texture, float[] v, int offset, int count){
@@ -133,6 +159,7 @@ public class VectorsUnitsDraw{
                     s.append(", ").append(f(v[c])).append(", ").append(f(v[c + 1])).append(", ").append(packed(v[c + 2]))
                         .append(", ").append(f(v[c + 3])).append(", ").append(f(v[c + 4]));
                 }
+                shade();
                 out.add(s.append("]").toString());
             }
         }
@@ -140,6 +167,7 @@ public class VectorsUnitsDraw{
         @Override
         protected void draw(TextureRegion region, float x, float y, float ox, float oy, float w, float h, float rot){
             String name = region instanceof TextureAtlas.AtlasRegion a ? a.name : region.texture.toString();
+            shade();
             out.add("[\"r\", " + quote(name) + ", " + f(x) + ", " + f(y) + ", " + f(ox) + ", " + f(oy) + ", " + f(w) + ", " + f(h)
                 + ", " + f(rot) + ", " + packed(colorPacked) + ", " + packed(mixColorPacked) + ", " + z + ", " + blend(blending)
                 + (region.u == 0f && region.v == 0f && region.u2 == 1f && region.v2 == 1f ? "" : ", " + region.u + ", " + region.v + ", " + region.u2 + ", " + region.v2) + "]");
@@ -816,5 +844,378 @@ public class VectorsUnitsDraw{
 
         return "{\"mapColors\": " + maps + ",\n\"abilities\": [\n" + String.join(",\n", abilities) + "\n],\n\"weapons\": [\n" + String.join(",\n", weapons)
             + "\n],\n\"types\": [\n" + String.join(",\n", types) + "\n],\n\"weather\": [\n" + String.join(",\n", weathers) + "\n]}";
+    }
+
+    // Whole units: every type's load, and what its own class of unit is drawn as.
+
+    static class ProbePayload implements Payload{
+        float x, y, rotation;
+
+        @Override public void set(float x, float y, float rotation){
+            this.x = x;
+            this.y = y;
+            this.rotation = rotation;
+        }
+        @Override public void draw(){ Draw.rect("beam", x, y, 9f, 11f, rotation); }
+        @Override public void drawShadow(float alpha){}
+        @Override public float x(){ return x; }
+        @Override public float y(){ return y; }
+        @Override public float rotation(){ return rotation; }
+        @Override public float size(){ return 8f; }
+        @Override public boolean contentEquals(Payload other){ return other == this; }
+        @Override public float buildTime(){ return 1f; }
+        @Override public ItemStack[] requirements(){ return ItemStack.empty; }
+        @Override public void write(arc.util.io.Writes write){}
+        @Override public TextureRegion icon(){ return null; }
+        @Override public mindustry.ctype.UnlockableContent content(){ return null; }
+    }
+
+    /** Draws where its unit is, and leaves colors behind. */
+    static class ProbeAbility extends Ability{
+        @Override public void draw(Unit unit){
+            Draw.rect("beam", unit.x, unit.y);
+            Draw.color(0.2f, 0.4f, 0.6f, 0.8f);
+            Draw.mixcol(Color.red, 0.5f);
+        }
+    }
+
+    static String name(TextureRegion region){
+        return region instanceof TextureAtlas.AtlasRegion a ? quote(a.name) : "null";
+    }
+
+    static String names(TextureRegion[] regions){
+        StringJoiner all = new StringJoiner(",", "[", "]");
+        if(regions != null) for(TextureRegion region : regions) all.add(name(region));
+        return all.toString();
+    }
+
+    static String loaded(UnitType t){
+        StringJoiner treads = new StringJoiner(",", "[", "]");
+        if(t.treadRegions != null) for(TextureRegion[] frames : t.treadRegions) treads.add(names(frames));
+        Seq<TextureRegion> outlines = new Seq<>();
+        t.getRegionsToOutline(outlines);
+        TextureRegion[] one = {t.region, t.previewRegion, t.legRegion, t.jointRegion, t.baseJointRegion, t.footRegion, t.treadRegion, t.itemCircleRegion,
+            t.legBaseRegion, t.baseRegion, t.cellRegion, t.mineLaserRegion, t.mineLaserEndRegion, t.softShadowRegion, t.outlineRegion, t.shadowRegion};
+        return "{\"regions\": " + names(one) + ", \"wrecks\": " + names(t.wreckRegions) + ", \"segments\": " + names(t.segmentRegions) + ", \"segmentOutlines\": "
+            + names(t.segmentOutlineRegions) + ", \"segmentCells\": " + names(t.segmentCellRegions) + ", \"treads\": " + treads + ", \"outlines\": "
+            + names(outlines.toArray(TextureRegion.class)) + ", \"clipSize\": " + bits(t.clipSize) + "}";
+    }
+
+    static String bodies() throws Exception{
+        Rand rand = new Rand(seed + 6);
+        // A type without an icon of its own asks for the region of no name, which the weapons of no name were given.
+        ((ObjectMap<String, ?>)field(TextureAtlas.class, "regionmap").get(atlas)).remove("");
+        atlas.made.removeIf(region -> region.startsWith("[\"\","));
+        StringJoiner maps = new StringJoiner(", ", "{", "}");
+        for(Block b : new Block[]{Blocks.water, Blocks.deepwater, Blocks.tar, Blocks.slag, Blocks.sand, Blocks.stone, Blocks.grass, Blocks.space}){
+            b.mapColor.set(rand.random(0.1f, 0.6f), rand.random(0.1f, 0.6f), rand.random(0.1f, 0.9f), 1f);
+            maps.add(quote(b.name) + ": " + value(b.mapColor));
+        }
+        Item[] items = {Items.copper, Items.lead, Items.titanium};
+        StringJoiner icons = new StringJoiner(", ", "[", "]");
+        for(Item item : items){
+            item.fullIcon = Core.atlas.find("item-" + item.name);
+            icons.add(quote(item.name));
+        }
+        Vars.player = Player.create();
+        Time.delta = 1f;
+        // As Renderer sets it from the atlas, for sprites of four pixels to a unit.
+        Draw.scl = 0.25f;
+
+        List<String> types = new ArrayList<>(), cases = new ArrayList<>();
+        for(UnitType type : Vars.content.units()){
+            atlas.refuse = true;
+            type.loadIcon();
+            type.load();
+            atlas.refuse = false;
+            types.add("{\"type\": " + quote(type.name) + ", \"loaded\": " + loaded(type) + "}");
+
+            for(int own = 0; own < 5; own++){
+                // As the type is, then with fields of its own.
+                Note tn = new Note();
+                Map<String, Object> was = new LinkedHashMap<>();
+                if(own >= 2){
+                    Object[] fields = {
+                        "drawBody", rand.random(3) != 0, "drawCell", rand.random(3) != 0, "drawItems", rand.random(3) != 0, "drawShields", rand.random(3) != 0,
+                        "drawSoftShadow", rand.random(3) != 0, "useEngineElevation", rand.random(1) == 0, "naval", rand.random(3) == 0, "flying", rand.random(1) == 0,
+                        "healFlash", rand.random(1) == 0, "legBaseUnder", rand.random(1) == 0, "segmentLayerOrder", rand.random(1) == 0,
+                        "engineLayer", rand.random(1) == 0 ? -1f : rand.random(1) == 0 ? 0.5f : rand.random(1f, 100f), "engineSize", rand.random(1f, 6f), "trailLength", rand.random(1) == 0 ? 0 : rand.random(1) * 5 + 1,
+                        "trailScl", rand.random(0.5f, 2f), "lightRadius", rand.random(1) == 0 ? -1f : rand.random(1) == 0 ? 0.75f : rand.random(10f, 90f), "lightOpacity", rand.random(1f),
+                        "lightColor", color(rand), "shadowElevation", rand.random(1) == 0 ? -1f : rand.random(1f), "shadowElevationScl", rand.random(0.5f, 2f),
+                        "softShadowScl", rand.random(0.5f, 2f), "itemOffsetY", rand.random(9f), "mechSideSway", rand.random(2f), "mechFrontSway", rand.random(2f),
+                        "mechStride", rand.random(2f, 20f), "mechLegColor", color(rand), "legExtension", rand.range(9f), "legBaseOffset", rand.random(9f),
+                        "groundLayer", rand.random(20f, 90f), "flyingLayer", rand.random(91f, 140f), "hitSize", rand.random(4f, 60f),
+                        "segmentMag", rand.random(4f), "segmentScl", rand.random(1f, 9f), "segmentPhase", rand.random(9f), "engineColorInner", color(rand)};
+                    for(int i = 0; i < fields.length; i += 2){
+                        Object old = field(type.getClass(), (String)fields[i]).get(type);
+                        was.put((String)fields[i], old instanceof Color c ? c.cpy() : old);
+                        tn.set(type, (String)fields[i], fields[i + 1]);
+                    }
+                    for(String nullable : new String[]{"engineColor", "trailColor", "shieldColor"}){
+                        was.put(nullable, field(type.getClass(), nullable).get(type));
+                        tn.set(type, nullable, rand.random(1) == 0 ? null : color(rand));
+                    }
+                }
+                cases.add("{" + body(rand, type, tn, items, cases.size()) + "}");
+                for(var entry : was.entrySet()) field(type.getClass(), entry.getKey()).set(type, entry.getValue());
+            }
+        }
+        return "{\"mapColors\": " + maps + ",\n\"floors\": " + floors + ",\n\"items\": " + icons + ",\n\"types\": [\n" + String.join(",\n", types)
+            + "\n],\n\"cases\": [\n" + String.join(",\n", cases) + "\n]";
+    }
+
+    static String body(Rand rand, UnitType type, Note tn, Item[] items, int count) throws Exception{
+        Note un = new Note();
+        Unit u = type.create(Team.baseTeams[rand.random(1, 3)]);
+        un.text.add("\"team\": " + u.team.id);
+        un.set(u, "added", rand.random(3) != 0);
+        un.set(u, "x", rand.random(-20f, WORLD * 8f + 20f));
+        un.set(u, "y", rand.random(-20f, WORLD * 8f + 20f));
+        un.set(u, "rotation", rand.random(-30f, 400f));
+        un.set(u, "elevation", rand.random(2) == 0 ? 0f : rand.random(2) == 0 ? 1f : rand.random(1f));
+        un.set(u, "dead", rand.random(5) == 0);
+        un.set(u, "health", u.maxHealth * rand.random(-0.1f, 1.2f));
+        un.set(u, "hitTime", rand.random(1) == 0 ? 0f : rand.random(1f));
+        un.set(u, "healTime", rand.random(1) == 0 ? 0f : rand.random(1.5f));
+        un.set(u, "drownTime", rand.random(2) == 0 ? rand.random(1f) : 0f);
+        un.set(u, "shieldAlpha", rand.random(1) == 0 ? 0f : rand.random(1f));
+        un.set(u, "shadowAlpha", rand.random(2) == 0 ? -1f : rand.random(1f));
+        un.set(u, "itemTime", rand.random(2) == 0 ? rand.random(0.02f) : rand.random(1f));
+        if(rand.random(1) == 0){
+            Block[] drowned = {Blocks.water, Blocks.tar, Blocks.deepwater};
+            u.lastDrownFloor = (Floor)drowned[rand.random(2)];
+            un.text.add("\"lastDrownFloor\": " + quote(u.lastDrownFloor.name));
+        }
+        Item item = items[rand.random(items.length - 1)];
+        u.stack.set(item, rand.random(3));
+        un.text.add("\"stack\": [" + quote(item.name) + "," + u.stack.amount + "]");
+        if(rand.random(2) == 0){
+            u.mineTile = Vars.world.tile(rand.random(WORLD - 1), rand.random(WORLD - 1));
+            un.text.add("\"mineTile\": [" + u.mineTile.x + "," + u.mineTile.y + "]");
+        }
+        if(u instanceof Mechc){
+            un.set(u, "baseRotation", rand.random(360f));
+            un.set(u, "walkTime", rand.random(200f));
+        }
+        if(u instanceof Tankc) un.set(u, "treadTime", rand.random(200f));
+        if(u instanceof Crawlc){
+            un.set(u, "segmentRot", rand.random(360f));
+            un.set(u, "crawlTime", rand.random(200f));
+        }
+        if(u instanceof TimedKillc){
+            un.set(u, "time", rand.random(50f));
+            un.set(u, "lifetime", rand.random(51f, 100f));
+        }
+        if(u instanceof Legsc l){
+            un.set(u, "baseRotation", rand.random(360f));
+            Leg[] legs = new Leg[type.legCount];
+            StringJoiner all = new StringJoiner(",", "[", "]");
+            for(int i = 0; i < legs.length; i++){
+                Leg leg = legs[i] = new Leg();
+                leg.joint.set(u.x + rand.range(20f), u.y + rand.range(20f));
+                leg.base.set(u.x + rand.range(40f), u.y + rand.range(40f));
+                leg.moving = rand.random(1) == 0;
+                leg.stage = rand.random(1f);
+                all.add("[" + bits(leg.joint.x) + "," + bits(leg.joint.y) + "," + bits(leg.base.x) + "," + bits(leg.base.y) + "," + leg.moving + "," + bits(leg.stage) + "]");
+            }
+            l.legs(legs);
+            un.text.add("\"legs\": " + all);
+        }
+        if(u instanceof Payloadc p && rand.random(2) != 0){
+            p.payloads().add(new ProbePayload());
+            un.text.add("\"payload\": true");
+        }
+        if(rand.random(2) != 0){
+            u.trail = new Trail(6);
+            StringJoiner all = new StringJoiner(",", "[", "]");
+            for(int i = rand.random(2, 7); i > 0; i--){
+                float x = u.x + rand.range(20f), y = u.y + rand.range(20f), w = rand.random(1f);
+                u.trail.update(x, y, w);
+                all.add("[" + bits(x) + "," + bits(y) + "," + bits(w) + "]");
+            }
+            un.text.add("\"trail\": " + all);
+        }
+        // A part whose weapon has no mount is drawn as one at rest.
+        if(!type.parts.isEmpty() && rand.random(2) == 0) u.mounts = new WeaponMount[0];
+        StringJoiner mounts = new StringJoiner(",", "[", "]");
+        for(WeaponMount m : u.mounts){
+            Note mn = new Note();
+            mn.set(m, "rotation", rand.range(180f));
+            mn.set(m, "recoil", rand.random(1f));
+            mn.set(m, "reload", rand.random(m.weapon.reload));
+            mn.set(m, "smoothReload", rand.random(1f));
+            mn.set(m, "heat", rand.random(2) == 0 ? 0f : rand.random(1f));
+            mn.set(m, "warmup", rand.random(1f));
+            mn.set(m, "charge", rand.random(1f));
+            mounts.add(mn.toString());
+        }
+        un.text.add("\"mounts\": " + mounts);
+        u.abilities = new Ability[]{new ProbeAbility(), new ProbeAbility()};
+
+        Vars.state.rules.unitLight = rand.random(3) != 0;
+        boolean light = Vars.state.rules.unitLight;
+        String head = start(rand, 9000 + count);
+        Draw.xscl = rand.random(3) == 0 ? 1.5f : 1f;
+        float xscl = Draw.xscl;
+        type.draw(u);
+        String draws = take();
+        type.drawSoftShadow(u, 0.5f);
+        type.drawSoftShadow(u.x + 1f, u.y + 2f, u.rotation + 3f, 0.25f);
+        return "\"type\": " + quote(type.name) + ", " + head + ", \"xscl\": " + bits(xscl) + ", \"light\": " + light + ", \"fields\": " + tn + ", \"unit\": " + un
+            + ", \"after\": [" + bits(u.shadowAlpha) + "," + bits(u.x) + "," + bits(u.y) + "], \"draws\": " + draws + ", \"shadows\": " + take();
+    }
+
+    // What a shader draws: an armor plate's shine, and a unit that another is making.
+
+    /** A shader without a program, which a headless game can't compile. */
+    static Object unmade(Class<?> type) throws Exception{
+        Field unsafe = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe");
+        unsafe.setAccessible(true);
+        return unsafe.get(null).getClass().getMethod("allocateInstance", Class.class).invoke(unsafe.get(null), type);
+    }
+
+    static String shaders() throws Exception{
+        Shaders.armor = (Shaders.UnitArmorShader)unmade(Shaders.UnitArmorShader.class);
+        Shaders.build = (Shaders.UnitBuildShader)unmade(Shaders.UnitBuildShader.class);
+        Shaders.build.color = new Color();
+        Draw.scl = 0.25f;
+        Rand rand = new Rand(seed + 7);
+        List<String> cases = new ArrayList<>();
+        Seq<String> shades = ((Recorder)Core.batch).shades;
+        for(int i = 0; i < 60; i++){
+            Note n = new Note();
+            Ability a;
+            UnitType made = i % 4 == 1 ? UnitTypes.dagger : UnitTypes.flare;
+            boolean capped = false;
+            if(i % 2 == 0){
+                ArmorPlateAbility plate = new ArmorPlateAbility();
+                a = plate;
+                n.set(a, "drawShine", rand.random(7) != 0);
+                n.set(a, "drawPlate", rand.random(2) != 0);
+                n.set(a, "z", rand.random(1) == 0 ? -1f : rand.random(0.2f, 150f));
+                n.set(a, "warmup", rand.random(5) == 0 ? rand.random(0.002f) : rand.random(1f));
+                n.set(a, "shineSpeed", rand.random(0.1f, 4f));
+                if(rand.random(1) == 0) n.set(a, "color", color(rand));
+                n.set(a, "plateSuffix", rand.random(1) == 0 ? "-armor" : "-plate");
+                n.set(a, "shineSuffix", rand.random(1) == 0 ? "-shine" : "-gleam");
+            }else{
+                a = new UnitSpawnAbility(made, 1f, 0f, 0f);
+                n.set(a, "spawnTime", rand.random(20f, 900f));
+                n.set(a, "spawnX", rand.range(30f));
+                n.set(a, "spawnY", rand.range(30f));
+                n.set(a, "timer", rand.random(900f));
+                capped = rand.random(4) == 0;
+                made.useUnitCap = capped;
+                made.fullIcon = Core.atlas.find(made.name + "-full");
+            }
+            shades.clear();
+            String text = ability(rand, i % 2 == 0 ? "ArmorPlate" : "UnitSpawn", a, n, i % 4 < 2 ? UnitTypes.quasar : UnitTypes.scepter, 12000 + i, -1f);
+            cases.add(text.substring(0, text.length() - 1) + ", \"made\": " + quote(made.name) + ", \"capped\": " + capped + ", \"shades\": [" + shades.toString(", ") + "]}");
+            made.useUnitCap = true;
+        }
+        return String.join(",\n", cases);
+    }
+
+    // The images a type packs.
+
+    /** VectorsView's: blocks of noise, clear or opaque. */
+    static Pixmap image(int width, int height, String name){
+        int seed = 0;
+        for(int i = 0; i < name.length(); i++) seed = (seed * 31 + name.charAt(i)) % 9973;
+        Pixmap out = new Pixmap(width, height);
+        long s = seed + 1;
+        for(int y = 0; y < height; y++){
+            for(int x = 0; x < width; x++){
+                s = s * 16807L % 2147483647L;
+                int high = (int)(s % 65536);
+                s = s * 16807L % 2147483647L;
+                int low = (int)(s % 65536);
+                out.setRaw(x, y, (x / 3 * 5 + y / 3 * 3 + seed) % 4 < 2 ? 0 : ((high << 16 | low) & 0xffffff00) | 0xff);
+            }
+        }
+        return out;
+    }
+
+    static String result(Pixmap pixmap){
+        java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+        for(int i = 0; i < pixmap.width * pixmap.height * 4; i++) crc.update(pixmap.pixels.get(i));
+        return pixmap.width + ", " + pixmap.height + ", " + crc.getValue();
+    }
+
+    /** The game's sprites. bare is without the outlines and leg bases it has already. */
+    static final class Sprites extends TextureAtlas{
+        boolean bare;
+
+        @Override public boolean has(String name){
+            return !(bare && (name.endsWith("-outline") || name.endsWith("-leg-base"))) && super.has(name);
+        }
+    }
+
+    static String icons() throws Exception{
+        java.io.File folder = new java.io.File("").getAbsoluteFile();
+        while(!new java.io.File(folder, "data/upstream/sprites.json").exists()) folder = folder.getParentFile();
+        Sprites sprites = new Sprites();
+        Core.atlas = sprites;
+        for(arc.util.serialization.JsonValue s : new arc.util.serialization.JsonReader().parse(new Fi(new java.io.File(folder, "data/upstream/sprites.json")))){
+            String name = s.getString(0);
+            int width = s.getInt(2), height = s.getInt(3);
+            arc.util.serialization.JsonValue crop = s.size > 4 ? s.get(4) : null;
+            sprites.addRegion(name, new Tex(name, width, height), crop == null ? 0 : crop.getInt(0), crop == null ? 0 : crop.getInt(1), crop == null ? width : crop.getInt(2), crop == null ? height : crop.getInt(3));
+        }
+        sprites.setErrorRegion("error");
+        ObjectMap<String, Pixmap> images = new ObjectMap<>();
+        for(TextureAtlas.AtlasRegion region : sprites.getRegions()){
+            Texture t = region.texture;
+            region.pixmapRegion = new PixmapRegion(images.get(t.toString(), () -> image(t.width, t.height, t.toString())), region.getX(), region.getY(), region.width, region.height);
+        }
+
+        Rand rand = new Rand(seed + 8);
+        List<String> cases = new ArrayList<>();
+        for(UnitType type : Vars.content.units()){
+            type.loadIcon();
+            type.load();
+            // As it is, then with fields of its own.
+            for(int own = 0; own < 3; own++){
+                Note n = new Note();
+                StringJoiner tops = new StringJoiner(", ", "[", "]");
+                String mod = null;
+                sprites.bare = own == 1;
+                if(own > 0){
+                    n.set(type, "outlines", rand.random(5) != 0);
+                    n.set(type, "alwaysCreateOutline", rand.random(1) == 0);
+                    n.set(type, "outlineColor", color(rand));
+                    n.set(type, "outlineRadius", rand.random(1, 4));
+                    n.set(type, "treadFrames", rand.random(1, 6));
+                    n.set(type, "treadPullOffset", rand.random(-60, 60));
+                    n.set(type, "segments", type.segmentRegions == null ? 0 : rand.random(0, type.segmentRegions.length));
+                    for(Weapon w : type.weapons){
+                        w.top = rand.random(1) == 0;
+                        tops.add(w.top + "");
+                    }
+                    if(rand.random(2) == 0){
+                        mod = type.weapons.any() && rand.random(3) != 0 ? type.weapons.random(rand).name : "zz";
+                        mod = mod.substring(0, Math.min(mod.length(), 5));
+                        Mods.LoadedMod loaded = (Mods.LoadedMod)unmade(Mods.LoadedMod.class);
+                        field(Mods.LoadedMod.class, "name").set(loaded, mod);
+                        type.minfo.mod = loaded;
+                    }
+                }
+                StringJoiner added = new StringJoiner(", ", "[", "]");
+                Set<String> names = new HashSet<>();
+                MultiPacker packer = new MultiPacker(false){
+                    @Override public boolean has(String name){ return names.contains(name); }
+
+                    @Override public void add(PageType page, String name, PixmapRegion region, int[] splits, int[] pads){
+                        names.add(name);
+                        added.add("[\"" + page + "\", " + quote(name) + ", " + result(region.crop()) + "]");
+                    }
+                };
+                type.createIcons(packer);
+                type.minfo.mod = null;
+                cases.add("{\"type\": " + quote(type.name) + ", \"bare\": " + sprites.bare + ", \"fields\": " + n + ", \"tops\": " + tops
+                    + ", \"mod\": " + (mod == null ? "null" : quote(mod)) + ", \"icons\": " + added + "}");
+            }
+        }
+        return String.join(",\n", cases);
     }
 }

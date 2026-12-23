@@ -44,12 +44,13 @@ local Rand = require("../../../../../src/core/arc/math/Rand")
 local Seq = require("../../../../../src/core/arc/struct/Seq")
 local Separator = require("../../../../../src/core/world/blocks/production/Separator")
 local SolidPump = require("../../../../../src/core/world/blocks/production/SolidPump")
-local Vars = require("../../../../../src/core/Vars")
+local Vars: any = require("../../../../../src/core/Vars")
 local WallCrafter = require("../../../../../src/core/world/blocks/production/WallCrafter")
 local ConsumeItems = require("../../../../../src/core/world/consumers/ConsumeItems")
 local ConsumeLiquid = require("../../../../../src/core/world/consumers/ConsumeLiquid")
 local World = require("../../../../../src/core/core/World")
 local assert = require("../../../../assert")
+local keep = require("../../../../keep")
 local draws = require("../../../../productiondraws")
 local drawn = require("../../../../drawn")
 local json = require("../../../../../tools/json")
@@ -113,7 +114,7 @@ local function fakeItem(hardness: number, lowPriority: boolean): any
 	return { id = itemCount, hardness = hardness, lowPriority = lowPriority }
 end
 
-return {
+return keep({}, {
 	["GenericCrafter has upstream's defaults, and init wires its outputs both ways"] = function()
 		build()
 		local crafter = GenericCrafter.new("craftish")
@@ -753,4 +754,4 @@ return {
 		)
 		assert.equal(walled.stats.timePeriod, f32(120), "the item boost time is the stats' period")
 	end,
-}
+})

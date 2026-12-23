@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/BurstDrill.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the booster stat and the loading of its regions.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: translated to Luau.
 
 -- A drill that charges along speedCurve and bursts its whole dominant count at once, with
 -- a shake and a flash: no hardness scaling, so getDrillTime is drillTime over the item's
@@ -10,12 +10,6 @@
 -- build's dumped PowIn replaces it with the dump's table, which the content check reads.
 -- glowColor copies arrowColor as its initializer runs, after Drill's constructor.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: BurstDrillBuild is whole.
---     tests/productionreplay.luau holds it to Java, update by update.
---   - Rendering: the @Load regions are Block.load's to fill, as Drill's are.
---   - Stats: setStats' booster line reads the bundle text, as Drill's does. The sounds
---     are nil, as every block's are.
 local Blending = require("../../../arc/graphics/Blending")
 local Color = require("../../../arc/graphics/Color")
 local ConsumeLiquidBase = require("../../consumers/ConsumeLiquidBase")
@@ -28,6 +22,7 @@ local Interp = require("../../../arc/math/Interp")
 local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
@@ -62,7 +57,7 @@ function BurstDrill.construct(self: BurstDrill, name: string)
 	self.baseArrowColor = Color.valueOf("6e7080")
 	self.glowColor = self.arrowColor:cpy()
 
-	self.drillSound = nil -- Sounds.drillImpact (sounds aren't ported)
+	self.drillSound = Sounds.drillImpact
 	self.drillSoundVolume = f32(0.6)
 	self.drillSoundPitchRand = f32(0.1)
 
@@ -72,7 +67,7 @@ function BurstDrill.construct(self: BurstDrill, name: string)
 	self.drillEffectRnd = 0
 	self.drillEffect = Fx.shockwave
 	self.ambientSoundVolume = f32(0.18)
-	self.ambientSound = nil -- Sounds.drillCharge (sounds aren't ported)
+	self.ambientSound = Sounds.drillCharge
 end
 
 function BurstDrill.new(name: string): BurstDrill
@@ -187,10 +182,7 @@ function BurstDrillBuild.updateTile(self: any)
 
 		if self.wasVisible then
 			(Effect :: any).shake(block.shake, block.shake, self)
-			local pitch = f32(1 + Mathf.range(block.drillSoundPitchRand))
-			if block.drillSound ~= nil then
-				block.drillSound:at(self.x, self.y, pitch, block.drillSoundVolume)
-			end
+			block.drillSound:at(self.x, self.y, f32(1 + Mathf.range(block.drillSoundPitchRand)), block.drillSoundVolume)
 			local ex = f32(self.x + Mathf.range(block.drillEffectRnd))
 			block.drillEffect:at(ex, f32(self.y + Mathf.range(block.drillEffectRnd)), self.dominantItem.color)
 		end
