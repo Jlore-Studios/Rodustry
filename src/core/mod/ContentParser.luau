@@ -10,7 +10,7 @@
 --   ported errors "not yet ported". That error always passes through: it is never taken for a mistake in the pack, as
 --   upstream takes what it catches (caught, below).
 -- - A pack's mod is any table with a name, and an erroredContent if markError may be called: upstream's LoadedMod. Files
---   have Fi's methods (mod/data/MemoryFi).
+--   are arc/files/Fi's.
 -- - onNewInstance, warnContext and the rest may be set on an instance, as upstream's anonymous subclasses override them.
 -- - Sounds and music aren't ported, and the port's Sounds.none is nil. Headless, upstream reads every sound as
 --   Sounds.none, so here it is nil; with a client it errors. Both may be null, as TextureRegion may.
@@ -408,7 +408,10 @@ local function internalRead(self: ContentParser, type: any, elementType: any, js
 		return Json.readValueKeyed(self.parser, type, elementType, jsonData, keyType)
 	end
 	if jsonData == nil then
-		raise("java.lang.NullPointerException", "jsonData is null")
+		raise(
+			"java.lang.NullPointerException",
+			'Cannot invoke "arc.util.serialization.JsonValue.isString()" because "jsonData" is null'
+		)
 	end
 	local parse = self.classParsers:get(type)
 	if parse ~= nil then

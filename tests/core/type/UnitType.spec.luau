@@ -4,6 +4,8 @@
 -- contentstats vectors, stats.json), and the data-only methods; every
 -- path that needs the unit entity, AI, weapons, abilities, drawing, sounds or pathfinding errors.
 
+local ControlPathfinder = require("../../../src/core/ai/ControlPathfinder") :: any
+local Pathfinder = require("../../../src/core/ai/Pathfinder") :: any
 local LAccess = require("../../../src/core/logic/LAccess")
 local assert = require("../../assert")
 local ContentType = require("../../../src/core/ctype/ContentType")
@@ -530,12 +532,6 @@ return {
 		assert.errors(function()
 			u:display({}, nil)
 		end, "UI")
-		assert.errors(function()
-			u:initPathType()
-		end, "pathfinders")
-		assert.errors(function()
-			u:afterPatch()
-		end, "pathfinders")
 	end,
 
 	["beforeParse clears the caches"] = function()
@@ -550,16 +546,45 @@ return {
 		assert.equal(u.firstRequirements, nil)
 	end,
 
-	["afterPatch clears before it errors"] = function()
+	["afterPatch clears the caches and works the path type out anew"] = function()
 		loadBase()
 		local u = UnitType.new("dagger")
 		u.totalRequirements = {}
 		u.flowfieldPathType = 5
-		assert.errors(function()
-			u:afterPatch()
-		end, "pathfinders")
+		u:afterPatch()
 		assert.equal(u.totalRequirements, nil)
-		assert.equal(u.flowfieldPathType, -1)
+		assert.equal(u.flowfieldPathType, Pathfinder.costGround)
+		assert.equal(u.pathCost, ControlPathfinder.costGround)
+		assert.equal(u.pathCostId, 0)
+	end,
+
+	["initPathType goes by how the unit moves, and keeps what is set"] = function()
+		loadBase()
+		local C, P = ControlPathfinder, Pathfinder
+		for _, case in
+			{
+				{ "naval", P.costNaval, C.costNaval },
+				{ "allowLegStep", P.costLegs, C.costLegs },
+				{ "flying", P.costNone, C.costGround },
+				{ "hovering", P.costHover, C.costHover },
+			} :: { { any } }
+		do
+			local u: any = UnitType.new("path-" .. case[1])
+			u[case[1]] = true
+			u:initPathType()
+			assert.equal(u.flowfieldPathType, case[2], case[1])
+			assert.equal(u.pathCost, case[3], case[1])
+			assert.equal(u.pathCostId, C.costTypes:indexOf(case[3]), case[1])
+			u.naval, u.allowLegStep, u.flying, u.hovering = false, false, false, false
+			u:initPathType()
+			assert.equal(u.flowfieldPathType, case[2], `{case[1]}, again`)
+		end
+		local own: any = UnitType.new("path-own")
+		own.pathCost = function()
+			return 1
+		end
+		own:initPathType()
+		assert.equal(own.pathCostId, 0, "a cost of its own has no id")
 	end,
 
 	["erekir, tank, missile and neoplasm hold their presets"] = function()
