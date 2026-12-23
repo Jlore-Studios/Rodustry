@@ -360,7 +360,7 @@ return {
 			assert.equal(hit(20, false), 20)
 			assert.equal(hit(20, false, 0.5), 25)
 			assert.equal(hit(20, false, 0), 30)
-				assert.equal(hit(0, true), 20)
+			assert.equal(hit(0, true), 20)
 		end
 	),
 
