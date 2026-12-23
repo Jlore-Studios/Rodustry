@@ -31,9 +31,9 @@ renderers' from `tools/extract/VectorsRenderers.java`.
   share.
 - Slice 9 (`lane/pathfinding-09-menus`, on slice 8 and merge train 1223-0730): `MenuRenderer`, held to Java's tile by
   tile over ten seeds, with its lists and frames, and `DebugCollisionRenderer`.
-- Slice 10 (`lane/pathfinding-10-minimap`, on merge train 1223-1030, `lane/view-09-loading`, `lane/production-06-saves`
-  and an earlier `lane/maps-05-planet-drawing`): `MinimapRenderer`, held to Java's by every pixel of its picture over three worlds as they
-  change, and by all it draws in 42 frames. A sorter, a duct router and a light have it paint them anew.
+- Slice 10 (`lane/pathfinding-10-minimap`, on slice 9, `lane/view-09-loading`, `lane/production-06-saves` and an earlier
+  `lane/maps-05-planet-drawing`): `MinimapRenderer`, held to Java's by every pixel of its picture over three worlds as
+  they change, and by all it draws in 42 frames. A sorter, a duct router and a light have it paint them anew.
   `ControlPathfinder`'s debug overlay, with which `ai/` has nothing left of this lane's.
 
 ## Next
