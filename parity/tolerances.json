@@ -8,6 +8,7 @@
     "campaign.objectiveTimerMultiplier": {"abs": 0, "rel": 0.0000001},
     "campaign.enemy": {"abs": 0, "rel": 0.0000001},
     "journey": {"abs": 0, "rel": 0.0000001},
+    "trade": {"abs": 0, "rel": 0.0000001},
     "builds": {"abs": 0.001, "rel": 0.00001},
     "builds.items": {"abs": 0, "rel": 0},
     "unitList": {"abs": 0.001, "rel": 0.00001},
