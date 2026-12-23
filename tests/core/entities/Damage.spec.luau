@@ -190,8 +190,9 @@ return keep({}, {
 			{ buildingDamageMultiplier = f32(0.3) },
 			{ __index = Vars.content:unit("dagger").weapons:first().bullet }
 		)
-		function Bullets.fireball.createNet(_: any, team: any, ...: number)
+		function Bullets.fireball.create(_: any, _owner: any, team: any, ...: any)
 			local row: { any } = { "fireball", team.id }
+			-- up to the data, which is nil
 			for _, value in { ... } do
 				table.insert(row, bullets.bits(value))
 			end
@@ -391,7 +392,7 @@ return keep({}, {
 	["an explosion has its limits"] = bullets.headless(function()
 		bullets.emptyWorld(4, 4)
 		local fires = 0
-		function Bullets.fireball.createNet()
+		function Bullets.fireball.create()
 			fires += 1
 		end
 		local function explode(flammability: number, explosiveness: number): number
