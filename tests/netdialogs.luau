@@ -529,9 +529,9 @@ local ops: { [string]: (string) -> () } = {
 		end
 		local ok, e: any = pcall(function()
 			Http.get("http://a.b")
-				:error(function(e: any)
-					tell("failed " .. e:toString())
-					local message = if e:getMessage() ~= "thrown" then "thrown" else "out"
+				:error(function(failure: any)
+					tell("failed " .. failure:toString())
+					local message = if failure:getMessage() ~= "thrown" then "thrown" else "out"
 					error(thrown("java.lang.IllegalStateException", message), 0)
 				end)
 				:block(function()

@@ -209,7 +209,7 @@ tests["servers are looked for through the provider, and without one there are no
 	local function done()
 		table.insert(got, "done")
 	end
-	local provider = Net.new(setmetatable({
+	local searched = Net.new(setmetatable({
 		discoverServers = function(_self: any, callback: any, after: () -> ())
 			callback("near")
 			after()
@@ -220,7 +220,7 @@ tests["servers are looked for through the provider, and without one there are no
 		end,
 	}, { __index = (net :: any).provider }) :: any)
 	provider:discoverServers(cons, done)
-	provider:pingHost("a.b", 7000, cons, cons)
+	searched:pingHost("a.b", 7000, cons, cons)
 	assert.equal(got, { "near", "done", "a.b 7000", "late" })
 
 	table.clear(got)

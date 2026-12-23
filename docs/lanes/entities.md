@@ -58,7 +58,7 @@ See [LANES.md](../LANES.md) and [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md),
 
 - **Slice 9, `lane/entities-09-join`:** the network's dialogs (`JoinDialog` with `JoinDialog.Server`, `HostDialog`,
   `AdminsDialog`, `BansDialog`, `TraceDialog`), Arc's `Http`, `ServerGroup`, `Net.discoverServers` and `pingHost`, the
-  server lists' fields in `Vars`, `LegacyIO.readServers`, and all of `ApplicationTests` but `testSectorValidity`.
+  server lists' fields in `Vars`, `LegacyIO.readServers`, and all of `ApplicationTests`.
   - The dialogs, `Http` and `LegacyIO` are held to Java's by `tools/extract/VectorsEntitiesDialogs.java`, whose header has
     the format, and `tests/netdialogs.luau`, which replays it. The net, the web and the interface are stand-ins there, and
     nothing answers until a step does.
@@ -67,14 +67,15 @@ See [LANES.md](../LANES.md) and [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md),
   - An upstream slip is kept: a prioritized community server that answers before the list was first drawn throws in
     `addCommunityHost`.
   - `ApplicationTests`' `conveyorBench` takes 45 s of the spec's 85: it is upstream's 300,000 updates of 129 blocks.
+    `testSectorValidity` loads every sector's map, about eight minutes in all, so it is apart:
+    `tests/sectorvalidity.luau`, which `SectorValidity1` to `8` run in parts.
 
 ## Next
 
-1. `testSectorValidity`, once the sectors' maps load (Needs).
-2. More runs: units with their own AI, and with weapons that shoot, now that `Bullet` is in. Units in segments
+1. More runs: units with their own AI, and with weapons that shoot, now that `Bullet` is in. Units in segments
    have no run: only `UnitTypeVectors.spec` uses `SegmentComp`. No class upstream has WaterCrawl, UnderwaterMove or
    UnitTether, so nothing drives those comps.
-3. `BuildingComp` is the last partial comp: its `display` and `displayConsumption` are with the payloads and systems
+2. `BuildingComp` is the last partial comp: its `display` and `displayConsumption` are with the payloads and systems
    lanes (`lane/payloads-08-menus`, `lane/systems-07-displays`).
 
 Things to know:
@@ -116,15 +117,12 @@ Things to know:
 
 ## Needs
 
-- `distribution`: `FileMapGenerator.load` and a map by its name, for `ApplicationTests.testSectorValidity`, which is
-  written and waits. Everything they call is there: `Vars.maps:loadInternalMap`, `World.filterContext` and `SaveIO.load`.
-  `generate` keeps `Vars.state` from before the load in a local, but `SaveIO.load` makes a new state, so `state` must be read
-  again after it, as Java's static is.
-- `power` (`SectorPreset`) or `distribution`: the dumped presets' maps have no file (`ContentData` leaves a marker), so a
-  preset has to look its map up by `fileName` or `name`. A numbered sector's is `hidden/<number>`.
+Nothing.
 
 ## Open problems
 
+- For `saves`: `NetworkIO.spec`'s world 0 failed once when a quarter of the suite ran before it, and passes alone and
+  after every smaller set of those specs that was tried (on main of 2026-12-23 08:30, before train/1223-1500).
 - For `liquids`: `ConsumeItems.spec`'s ConsumeItemExplode test fails after some other specs when only part of the suite
   runs (`main` does it too), because a spec before it leaves state behind. In CI's order it passes.
 - `UnitComp.clipSize` counts a type without a region as 0 wide while it builds. Java's server throws there.

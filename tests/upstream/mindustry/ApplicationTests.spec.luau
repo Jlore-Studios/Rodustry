@@ -1,12 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry tests/src/test/java/ApplicationTests.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but testSectorValidity.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: testSectorValidity is apart (tests/sectorvalidity.luau).
 
 -- Upstream's main test class. Each test keeps its Java name and has a game of its own, with its files in memory: the maps
--- and saves are read from upstream/. testSectorValidity's dynamic tests, one for each sector, are one test that names the
--- sector it fails at.
---
--- Partial (port/status.json): testSectorValidity is whole, but not yet ported is FileMapGenerator.load, which it needs.
+-- and saves are read from upstream/. testSectorValidity's dynamic tests, one for each sector, load every sector's map,
+-- which takes minutes: they are in tests/sectorvalidity.luau, which SectorValidity1 to 8 beside this file run in parts.
 --
 -- launchApplication() is tests/savefiles.luau's game, with what this class adds: a world without darkness at its borders,
 -- a net with no provider, a server and Serpulo's first map.
@@ -39,20 +37,16 @@ local Items = require("../../../src/core/content/Items") :: any
 local JsonIO = require("../../../src/core/io/JsonIO")
 local Liquids = require("../../../src/core/content/Liquids") :: any
 local Log = require("../../../src/core/arc/util/Log")
-local MapObjectives = require("../../../src/core/game/MapObjectives") :: any
 local MockSettings = require("../../../src/core/arc/mock/MockSettings")
 local Net = require("../../../src/core/net/Net")
 local NetServer = require("../../../src/core/core/NetServer")
 local Num = require("../../../src/core/java/Num")
-local ObjectSet = require("../../../src/core/arc/struct/ObjectSet")
 local Packets = require("../../../src/core/net/Packets")
-local Planets = require("../../../src/core/content/Planets") :: any
 local Point2 = require("../../../src/core/arc/math/geom/Point2")
 local Reads = require("../../../src/core/arc/util/io/Reads")
 local Rules = require("../../../src/core/game/Rules") :: any
 local SaveIO = require("../../../src/core/io/SaveIO")
 local Seq = require("../../../src/core/arc/struct/Seq")
-local StatusEffects = require("../../../src/core/content/StatusEffects") :: any
 local StorageBlock = require("../../../src/core/world/blocks/storage/StorageBlock") :: any
 local Team = require("../../../src/core/game/Team") :: any
 local Tile = require("../../../src/core/world/Tile")
@@ -60,7 +54,6 @@ local Time = require("../../../src/core/arc/util/Time")
 local TypeIO = require("../../../src/core/io/TypeIO")
 local UnitTypes = require("../../../src/core/content/UnitTypes") :: any
 local Vars = require("../../../src/core/Vars") :: any
-local WorldParams = require("../../../src/core/world/WorldParams")
 local Writes = require("../../../src/core/arc/util/io/Writes")
 
 local f32 = Num.f32
@@ -902,134 +895,6 @@ function tests.allPayloadBlockTest()
 	SaveIO.load(Vars.saveDirectory:child("payloads.msav"))
 
 	checkPayloads()
-end
-
-local function sectorValidity(sector: any)
-	local world = Vars.world
-	delta(1)
-
-	Vars.logic:reset()
-	Vars.state.rules.sector = sector.sector
-	world:loadGenerator(sector.generator.map.width, sector.generator.map.height, function(tiles)
-		sector.generator:generate(tiles, WorldParams.new())
-	end)
-	-- The game that was loaded has a state of its own.
-	local state = Vars.state
-	sector.rules(state.rules)
-	local rules = state.rules
-	local resources = ObjectSet.new()
-	local hasSpawnPoint = false
-
-	assert.truthy(
-		not (rules.infiniteResources or Team.sharded:rules().infiniteResources),
-		"must not have infinite resources."
-	)
-	assert.truthy(not rules.allowEditRules, "must not have rule editing enabled.")
-	assert.truthy(not rules.allowEditWorldProcessors, "must not have world processor editing enabled.")
-	assertSame(rules.defaultTeam, Team.sharded, "must have the Sharded player team.")
-	assertSame(
-		rules.waveTeam,
-		if state:getPlanet() == Planets.serpulo then Team.crux else Team.malis,
-		"must have the correct enemy team."
-	)
-
-	local timers = rules.objectives.all:select(function(m)
-		return getmetatable(m) == MapObjectives.TimerObjective
-			and not m.hidden
-			and m.text ~= nil
-			and m.text ~= ""
-			and string.find(m.text, "@", 1, true) == nil
-	end)
-
-	if not timers:isEmpty() then
-		error("has unlocalized objectives: " .. timers
-			:map(function(t)
-				return `'{t.text}'`
-			end)
-			:toString(", "))
-	end
-
-	-- TODO: some Erekir sectors (origin, caldera) modify the cap, why?
-	-- assertEquals(0, state.rules.unitCap, "Sector " + sector.name + " must not modify the unit cap.");
-
-	for _, tile in world.tiles do
-		if tile:drop() ~= nil then
-			resources:add(tile:drop())
-		end
-		if CoreBlock.instanceOf(tile:block()) and tile:team() == rules.defaultTeam then
-			hasSpawnPoint = true
-		end
-	end
-
-	if rules.waves then
-		local spawns = rules.spawns
-
-		local bossWave = 0
-		if rules.winWave > 0 then
-			bossWave = rules.winWave
-		else
-			for i = 1, 1000 do
-				for _, spawn in spawns do
-					if spawn.effect == StatusEffects.boss and spawn:getSpawned(i) > 0 then
-						bossWave = i
-						break
-					end
-				end
-				if bossWave ~= 0 then
-					break
-				end
-			end
-		end
-
-		if rules.attackMode then
-			bossWave = 100
-		else
-			assert.truthy(bossWave ~= 0, "doesn't have a boss/end wave.")
-		end
-
-		if rules.winWave > 0 then
-			bossWave = rules.winWave - 1
-		end
-
-		for i = 1, bossWave do
-			local total = 0
-			for _, spawn in spawns do
-				total += spawn:getSpawned(i - 1)
-			end
-
-			assert.truthy(total ~= 0, "has no spawned enemies at wave " .. i)
-		end
-	end
-
-	local indexer = Vars.indexer
-	assert.truthy(not indexer:isBlockPresent(Blocks.powerSource), "must not have power sources.")
-	assert.truthy(not indexer:isBlockPresent(Blocks.powerVoid), "must not have power voids.")
-	assert.truthy(not indexer:isBlockPresent(Blocks.itemSource), "must not have item sources.")
-	assert.truthy(not indexer:isBlockPresent(Blocks.liquidSource), "must not have liquid sources.")
-
-	assert.equal(Team.sharded:cores().size, 1, "must have one core")
-
-	assert.truthy(hasSpawnPoint, "has no spawn points.")
-	assert.truthy(
-		Vars.spawner:countSpawns() > 0 or (rules.attackMode and rules.waveTeam:data():hasCore()),
-		"has no enemy spawn points: " .. Vars.spawner:countSpawns()
-	)
-end
-
-local function testSectorValidity()
-	local sectors = Vars.content:sectors()
-	assert.truthy(sectors.size > 0)
-	for _, sector in sectors do
-		local ok, thrown = pcall(sectorValidity, sector)
-		if not ok then
-			error(`Sector {sector.name}: {thrown}`, 0)
-		end
-	end
-end
-
--- Until FileMapGenerator.load is there. Then this is tests.testSectorValidity = testSectorValidity.
-tests["testSectorValidity waits for the sectors' maps"] = function()
-	assert.errors(testSectorValidity, "FileMapGenerator: not yet ported (SaveIO)")
 end
 
 function tests.coreRemovedSingleSplitsIntoStorage()
