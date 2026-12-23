@@ -92,6 +92,7 @@ See [LANES.md](../LANES.md) and [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md),
   `map-builds-*`. Both sides of the harness load the game's base parts as they start.
   - Core units build only in attack mode with `waves` off. With waves on, the wave team's go to fight
     (`BuilderAI.useFallback`), and with neither the enemy isn't an AI team (`Team.isAI`) and they wait for commands.
+  - A core of such a team holds about 2^30 of each item, so two of them pass an `int`: the metric `bases` sums in `long`.
 
 ## Next
 
