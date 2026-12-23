@@ -55,6 +55,14 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
     plain tables that the content check couldn't tell apart. The check compares `shownPlanets` with the dump itself.
   - `TechNode` saves and reads what has been paid, and finds its name in the bundle. `getIcon` without an icon of its own
     waits for `TextureRegionDrawable` (`lane/arc-07-actions`).
+- Slice 6 (`lane/liquids-05-schematics`): `Schematic`, `Schematics` and `Loadouts`, on `lane/saves-04-jsonio`'s `JsonIO`.
+  - `Schematics.spec` replays `liquids-schematics.json`: 60 schematics written to Java's exact text and read back, 150
+    turns, 90 lists of plans, 42 old or broken files, 30 worlds taken from, 60 placed in, and 62 steps of a folder's life.
+    Mutants that survive are equivalent: buffer sizes, roundings of whole numbers, and `>= 0` of a direction of 1 or -1.
+  - Two bugs outside the lane showed up. `BuildPlan.pointConfig` passed over an array of points that says its type, as
+    one read from a save does, and a power node with no links had a config that couldn't be written.
+  - A game's host sets `Vars.schematicDirectory`, `Vars.tmpDirectory` and `Vars.schematics`, then calls its `load()`.
+  - The worlds hold no turret: one makes its `BlockUnit` as it is built, which waits for the units lane.
 
 ## Decisions
 
@@ -67,7 +75,8 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
 
 ## Next
 
-1. `game/Schematic` and `game/Schematics`, on `lane/saves-04-jsonio`'s `JsonIO`. Then `Loadouts` can read its text.
+1. `Schematics`' previews (`savePreview`, `getPreview`, `getBuffer`), once there is a `FrameBuffer`, and a real
+   `Universe` (`lane/game-03-universe`) in `Vars.universe` for `placeLaunchLoadout`.
 2. `liquid-reactions`, the last liquids world pending: see its `pending`.
 3. The consumers' `build(Building, Table)`, on the ui lane's tables.
 4. The liquid bars' contents, on `Core.bundle` and the ui lane's `Bar`.

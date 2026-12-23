@@ -155,12 +155,42 @@ local PENDING: { [string]: string } = {
 	["Fx.fireRemove"] = "Fx: not yet ported (FireComp)",
 }
 
+-- What the tests write to and other specs share: drawing raises an effect's clip, and the makers and setup() set fields
+-- of the content. Each with a copy of its fields from before.
+local shared: { [any]: any } = {}
+
+local function share(object: any)
+	shared[object] = table.clone(object)
+end
+
+local function putBack()
+	for object, before in shared do
+		for field in table.clone(object) do
+			if before[field] == nil then
+				object[field] = nil
+			end
+		end
+		for field, value in before do
+			object[field] = value
+		end
+	end
+	table.clear(shared)
+end
+
 -- Upstream's content, initialized, with the icons VectorsView.effects gives it, and a renderer. Returns the list.
 local function setup(): any
 	Vars.init()
 	Vars.content:createBaseContent()
 	Vars.content:init()
 	local list = drawn.setupRenderer()
+	for _, effect in ContentData.effects() do
+		share(effect)
+	end
+	for _, content: any in
+		{ Blocks.ripple, Blocks.duo, Blocks.forceProjector, UnitTypes.dagger, UnitTypes.block, Items.copper }
+	do
+		share(content)
+	end
 	Blocks.ripple.fullIcon = Core.atlas:find("plain")
 	Blocks.duo.fullIcon = Core.atlas:find("wide")
 	UnitTypes.dagger.fullIcon = Core.atlas:find("half")
@@ -173,6 +203,7 @@ end
 
 local function teardown(time: number, delta: number)
 	drawn.teardownRenderer()
+	putBack()
 	Time.time = time
 	Time.delta = delta
 end

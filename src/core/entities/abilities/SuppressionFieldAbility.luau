@@ -1,19 +1,15 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/SuppressionFieldAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: translated to Luau.
 
 -- Periodically suppresses enemy building repair in range, with an orbiting particle orb.
 --
 -- The translation: particleInterp is upstream's lambda as a function (CLAUDE.md, rule 3). The protected
 -- static rand (a new Rand draw reseed) is the rand field, seeded as Rand.new() seeds it here; only draw
 -- reads it.
---
--- Damage is another lane's, and errors until it lands (entities/units/Needs).
---
--- Partial (port/status.json), each missing path erroring "not yet ported": addStats
--- (Ability's, which errors the same way).
 local Ability = require("./Ability")
 local Angles = require("../../arc/math/Angles")
+local Core = require("../../arc/Core")
 local Draw = require("../../arc/graphics/g2d/Draw")
 local Fill = require("../../arc/graphics/g2d/Fill")
 local Interp = require("../../arc/math/Interp")
@@ -25,8 +21,10 @@ local Num = require("../../java/Num")
 local Obj = require("../../java/Obj")
 local Pal = require("../../graphics/Pal")
 local Rand = require("../../arc/math/Rand")
+local Strings = require("../../arc/util/Strings")
 local Time = require("../../arc/util/Time")
 local Tmp = require("../../arc/util/Tmp")
+local Vars = require("../../Vars")
 
 local f32 = Num.f32
 
@@ -73,6 +71,13 @@ function SuppressionFieldAbility.new(): SuppressionFieldAbility
 	local self = setmetatable({}, SuppressionFieldAbility)
 	SuppressionFieldAbility.construct(self)
 	return self
+end
+
+function SuppressionFieldAbility.addStats(self: SuppressionFieldAbility, t: any)
+	Ability.addStats(self, t)
+	t:add(Core.bundle:format("bullet.range", { Strings.autoFixed(f32(self.range / Vars.tilesize), 2) }))
+	t:row()
+	t:add(self:abilityStat("duration", { Strings.autoFixed(f32(self.reload / 60), 2) }))
 end
 
 function SuppressionFieldAbility.init(self: SuppressionFieldAbility, _type: any)

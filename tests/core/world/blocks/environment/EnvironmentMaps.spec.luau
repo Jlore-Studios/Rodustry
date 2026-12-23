@@ -5,6 +5,7 @@
 -- (tools/extract/VectorsView.java's environmentDraws). Its environmentBlocks are made here too, for what no block of the
 -- game uses: tiling and packed floors and walls, smooth colors, and a bush that spreads.
 local assert = require("../../../../assert")
+local keep = require("../../../../keep")
 local BuildPlan = require("../../../../../src/core/entities/units/BuildPlan")
 local CacheLayer = require("../../../../../src/core/graphics/CacheLayer")
 local ColoredFloor = require("../../../../../src/core/world/blocks/environment/ColoredFloor")
@@ -123,7 +124,7 @@ local function report(failures: { string }, count: number)
 	)
 end
 
-return {
+return keep({}, {
 	["the environment draws over a map what Java's does, and its vents steam as Java's do"] = function()
 		withEnvironment(function(list)
 			local failures, count, vents = {}, 0, 0
@@ -244,4 +245,4 @@ return {
 			assert.equal(drawn.regionNames(Vars.content:block("air"):getVariantRegions()), vectors.air)
 		end)
 	end,
-}
+})

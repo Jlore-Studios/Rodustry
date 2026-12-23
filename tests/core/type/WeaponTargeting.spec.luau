@@ -9,6 +9,7 @@
 -- The units are upstream's classes (src/core/gen/EntityMapping.luau). The buildings and bullets are probes that only the trees hold.
 
 local assert = require("../../assert")
+local keep = require("../../keep")
 local units = require("../../units")
 local BlockIndexer = require("../../../src/core/ai/BlockIndexer")
 local Blocks = require("../../../src/core/content/Blocks")
@@ -340,10 +341,13 @@ local function run(case: any, index: number)
 	unit.type.targetUnderBlocks = under
 end
 
-return {
+-- The fields of Vars the test sets.
+local KEPT = { "content", "logicVars", "indexer", "world", "state" }
+
+return keep({}, {
 	["weapons find, keep, lead and fire at Java's targets"] = function()
 		local before: { [string]: any } = {}
-		for _, name in { "content", "logicVars", "indexer", "world", "state" } do
+		for _, name in KEPT do
 			before[name] = (Vars :: any)[name]
 		end
 		local wrong: { string } = {}
@@ -369,8 +373,8 @@ return {
 		Time.setDeltaProvider(function()
 			return 1
 		end)
-		for name, value in before do
-			(Vars :: any)[name] = value
+		for _, name in KEPT do
+			(Vars :: any)[name] = before[name]
 		end
 		Vars.init()
 		if not ok then
@@ -378,4 +382,4 @@ return {
 		end
 		assert.equal(#wrong, 0, table.concat(wrong, "\n", 1, math.min(#wrong, 5)))
 	end,
-}
+})

@@ -4,7 +4,7 @@ Generated from `port/status.json` by `lune run tools/tracker report`. Don't edit
 
 Upstream: Mindustry v160.8, Arc 7445105cd2.
 
-**808 of 1245 upstream files settled (64.8%).** tested 631, ported 41, replaced 33, skipped 103, partial 215, to do 222.
+**843 of 1245 upstream files settled (67.7%).** tested 668, ported 41, replaced 34, skipped 100, partial 201, to do 201.
 
 | Package | Files | Tested | Ported | Replaced | Skipped | Partial | To do |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -13,33 +13,33 @@ Upstream: Mindustry v160.8, Arc 7445105cd2.
 | Arc audio | 9 | 9 | 0 | 0 | 0 | 0 | 0 |
 | Arc files | 2 | 1 | 0 | 0 | 0 | 1 | 0 |
 | Arc func | 27 | 0 | 0 | 27 | 0 | 0 | 0 |
-| Arc graphics | 67 | 13 | 0 | 2 | 42 | 1 | 9 |
+| Arc graphics | 67 | 17 | 0 | 3 | 39 | 2 | 6 |
 | Arc input | 7 | 6 | 0 | 0 | 1 | 0 | 0 |
 | Arc math | 49 | 25 | 0 | 0 | 17 | 0 | 7 |
 | Arc mock | 7 | 6 | 0 | 0 | 1 | 0 | 0 |
-| Arc scene | 91 | 63 | 0 | 0 | 0 | 2 | 26 |
+| Arc scene | 91 | 69 | 0 | 0 | 0 | 3 | 19 |
 | Arc struct | 34 | 34 | 0 | 0 | 0 | 0 | 0 |
 | Arc tests | 15 | 0 | 13 | 0 | 1 | 0 | 1 |
 | Arc util | 75 | 52 | 4 | 1 | 17 | 1 | 0 |
 | Mindustry (root) | 2 | 0 | 0 | 0 | 1 | 1 | 0 |
-| Mindustry ai | 30 | 24 | 0 | 0 | 0 | 6 | 0 |
+| Mindustry ai | 30 | 27 | 0 | 0 | 0 | 3 | 0 |
 | Mindustry async | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
-| Mindustry audio | 5 | 0 | 0 | 0 | 0 | 0 | 5 |
-| Mindustry content | 15 | 9 | 3 | 0 | 0 | 3 | 0 |
-| Mindustry core | 13 | 0 | 0 | 0 | 1 | 6 | 6 |
+| Mindustry audio | 5 | 0 | 0 | 0 | 0 | 1 | 4 |
+| Mindustry content | 15 | 10 | 3 | 0 | 0 | 2 | 0 |
+| Mindustry core | 13 | 1 | 0 | 0 | 1 | 8 | 3 |
 | Mindustry ctype | 4 | 3 | 0 | 0 | 0 | 1 | 0 |
 | Mindustry editor | 28 | 6 | 0 | 1 | 0 | 2 | 19 |
-| Mindustry entities | 139 | 83 | 6 | 0 | 0 | 46 | 4 |
-| Mindustry game | 21 | 11 | 0 | 0 | 0 | 7 | 3 |
-| Mindustry graphics | 40 | 10 | 0 | 0 | 4 | 3 | 23 |
+| Mindustry entities | 139 | 93 | 6 | 0 | 0 | 36 | 4 |
+| Mindustry game | 21 | 15 | 0 | 0 | 0 | 5 | 1 |
+| Mindustry graphics | 40 | 14 | 0 | 0 | 4 | 1 | 21 |
 | Mindustry input | 6 | 3 | 0 | 0 | 0 | 1 | 2 |
-| Mindustry io | 28 | 3 | 0 | 0 | 0 | 2 | 23 |
+| Mindustry io | 28 | 4 | 0 | 0 | 0 | 2 | 22 |
 | Mindustry logic | 36 | 33 | 0 | 0 | 0 | 3 | 0 |
-| Mindustry maps | 34 | 17 | 0 | 0 | 0 | 7 | 10 |
+| Mindustry maps | 34 | 17 | 0 | 0 | 0 | 8 | 9 |
 | Mindustry mod | 24 | 11 | 0 | 0 | 6 | 5 | 2 |
-| Mindustry net | 15 | 3 | 1 | 0 | 8 | 1 | 2 |
+| Mindustry net | 15 | 3 | 1 | 0 | 8 | 2 | 1 |
 | Mindustry service | 3 | 0 | 0 | 0 | 0 | 0 | 3 |
 | Mindustry tests | 10 | 0 | 7 | 0 | 0 | 1 | 2 |
-| Mindustry type | 34 | 19 | 2 | 0 | 0 | 13 | 0 |
+| Mindustry type | 34 | 21 | 2 | 0 | 0 | 11 | 0 |
 | Mindustry ui | 84 | 10 | 0 | 0 | 1 | 1 | 72 |
-| Mindustry world | 258 | 154 | 5 | 0 | 0 | 99 | 0 |
+| Mindustry world | 258 | 155 | 5 | 0 | 0 | 98 | 0 |
