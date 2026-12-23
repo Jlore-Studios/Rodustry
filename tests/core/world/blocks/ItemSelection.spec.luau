@@ -13,12 +13,16 @@ local payloadreplay = require("../../../payloadreplay")
 local Styles = require("../../../../src/core/ui/Styles")
 local Tex = require("../../../../src/core/gen/Tex")
 local UI = require("../../../../src/core/core/UI")
+local Vars = require("../../../../src/core/Vars")
 
 local tests: { [string]: () -> () } = {}
 for _, scenario in json.decode(fs.readFile("data/upstream/vectors/blockmenus.json"), { null = "null" }).scenarios do
 	tests[scenario.name] = function()
+		-- a scenario's game can be on another planet, which the next spec's isn't
+		local state = Vars.state
 		local ok, err = pcall(payloadreplay.run, scenario, blockmenus.prepare)
 		blockmenus.clear()
+		Vars.state = state
 		if not ok then
 			error(err, 0)
 		end
