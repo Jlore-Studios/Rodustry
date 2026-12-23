@@ -295,9 +295,15 @@ end
 -- Tells everyone who comes and who goes, as upstream's server does. The API doesn't, and it would once for each round.
 local function connected(self: Game, seat: Seat)
 	for _, player in self.world:players() do
-		if player.id == seat.id and seat.name == nil then
-			seat.name = player.name
-			tellAll(self, { call = "sendMessage", message = `[accent]{player.name}[accent] has connected.` })
+		if player.id == seat.id then
+			if seat.name == nil then
+				seat.name = player.name
+				tellAll(self, { call = "sendMessage", message = `[accent]{player.name}[accent] has connected.` })
+			end
+			local x, y = Modes.view(self.world, seat.id)
+			if x ~= nil then
+				send(self, seat, { call = "setCameraPosition", x = x, y = y })
+			end
 		end
 	end
 	if self.left ~= nil then
@@ -330,6 +336,10 @@ local function announce(self: Game, event: any)
 	local text = Modes.chat(event, players)
 	if text ~= nil then
 		tellAll(self, { call = "sendMessage", message = text })
+	end
+	local ping = Modes.ping(event)
+	if ping ~= nil then
+		tellAll(self, ping)
 	end
 	for _, player in players do
 		local toast = Modes.toast(event, player)

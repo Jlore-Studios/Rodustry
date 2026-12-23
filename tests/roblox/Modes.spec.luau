@@ -169,6 +169,40 @@ return {
 		end)
 	end,
 
+	["Hex PvP: who has no hex begins where someone has one, and not in the map's empty corner"] = function()
+		setup(function(it)
+			play(it, { mode = "hexPvp", config = { rings = 1 } })
+			local function looks(machine: place.Machine): { { number } }
+				local out = {}
+				for _, data in machine.packets do
+					local packet = PacketCodec.read(data, true)
+					if packet.call == "setCameraPosition" then
+						packet:handled()
+						table.insert(out, { packet.x, packet.y })
+					end
+				end
+				table.clear(machine.packets)
+				return out
+			end
+			local ana, bo = it.enter("ana"), it.enter("bo")
+			local cy = it.enter("cy")
+			it.tick(5)
+			assert.equal({ looks(ana), looks(bo), looks(cy) }, { {}, {}, {} } :: { any })
+			-- Bo takes Cy's hex, and has the most. Cy leaves and is back.
+			local core = playerOf(cy).team:core()
+			core.lastDamage = playerOf(bo).team
+			core:kill()
+			it.tick(5)
+			cy.link:leave()
+			looks(cy)
+			cy.link:enter({})
+			confirm(cy)
+			it.tick(5)
+			local own = it.game.world:hexes()[hexOf(it, playerOf(bo).team.name)]
+			assert.equal(looks(cy), { { own.x * 8, own.y * 8 } })
+		end)
+	end,
+
 	["Hex PvP: when everyone has left, a new round waits for the first to come"] = function()
 		setup(function(it)
 			play(it, { mode = "hexPvp", config = { rings = 1 } })
@@ -239,20 +273,17 @@ return {
 			end
 			local at = `{tile.x}, {tile.y}`
 
-			assert.equal(
-				say(bo, "/break y"),
-				{ "[scarlet]There is no vote: there is no vote the player can take part in." }
-			)
+			assert.equal(say(bo, "/break y"), { "[scarlet]There is no vote you can take part in." })
 			assert.equal(say(bo, "/break 5"), { "[scarlet]Vote either 'y' (yes) or 'n' (no)." })
 			point(bo, -30, 8)
-			assert.equal(say(bo, "/break"), { "[scarlet]There is no vote: tile is off the map." })
+			assert.equal(say(bo, "/break"), { "[scarlet]Tile is off the map." })
 			point(bo, 8, Vars.world:height() * 8)
-			assert.equal(say(bo, "/break"), { "[scarlet]There is no vote: tile is off the map." })
+			assert.equal(say(bo, "/break"), { "[scarlet]Tile is off the map." })
 			point(bo, tile.x * 8 + 24, tile.y * 8 + 24)
-			assert.equal(say(bo, "/break"), { "[scarlet]There is no vote: no building is there." })
+			assert.equal(say(bo, "/break"), { "[scarlet]No building is there." })
 			point(ana, tile.x * 8, tile.y * 8)
 			assert.equal(say(ana, "/break"), {
-				"[scarlet]There is no vote: the player may take it down without a vote.",
+				"[scarlet]You may take it down without a vote.",
 			})
 
 			-- Anywhere on it.
@@ -261,6 +292,16 @@ return {
 			local called = `[accent]bo[] wants to take down the building at {at}, which another player built. `
 				.. "It takes 2 votes: [accent]/break y[] or [accent]/break n[]."
 			assert.equal(say(bo, "/break"), { called })
+			-- And sees where, as the ping of who asks.
+			local pings = {}
+			for _, data in cy.packets do
+				local packet = PacketCodec.read(data, true)
+				if packet.call == "pingLocation" then
+					packet:handled()
+					table.insert(pings, { packet.player.name, packet.x, packet.y, packet.text } :: { any })
+				end
+			end
+			assert.equal(pings, { { "bo", tile.x * 8, tile.y * 8, "/break" } })
 			assert.equal(told(cy, "sendMessage"), { called })
 			assert.equal(say(ana, "/break N"), {})
 			local passed = `The vote passed: anyone may take down the building at {at}.`
