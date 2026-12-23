@@ -64,7 +64,7 @@ function Stage.frame(self: Stage, x: number, y: number, draw: () -> ())
 	draw()
 	list:setSort(false)
 	list:finish()
-	self.sprites:show(list, x - width / 2, y - height / 2, x + width / 2, y + height / 2)
+	self.sprites:show(list, x - width / 2, y - height / 2, x + width / 2, y + height / 2, self.scale)
 end
 
 return Stage

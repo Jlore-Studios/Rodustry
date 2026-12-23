@@ -9,12 +9,20 @@
 -- draw (blockbuild, build, armor and light) give it a copy: capture() is what apply() is upstream, which hands the
 -- parameters to Gl as the draw goes out.
 --
+-- The planets' (planet, clouds, planetGrid and atmosphere) are drawn with meshes, which take a copy of a shader's
+-- uniforms (arc/graphics/gl/Shader). Their apply() sets those as upstream's does.
+--
 -- The translation:
 --   - They are made as the module loads, since they need no Gl; init() makes them anew. Upstream's are null on a server.
 --   - shockwave is left out: upstream has it disabled.
 local Color = require("../arc/graphics/Color")
+local Core = require("../arc/Core")
+local Mat3D = require("../arc/math/geom/Mat3D")
 local Num = require("../java/Num")
+local Shader = require("../arc/graphics/gl/Shader")
 local TextureRegion = require("../arc/graphics/g2d/TextureRegion")
+local Time = require("../arc/util/Time")
+local Tmp = require("../arc/util/Tmp")
 local Vec3 = require("../arc/math/geom/Vec3")
 
 local f32 = Num.f32
@@ -22,14 +30,7 @@ local f32 = Num.f32
 local Shaders = {} :: { [string]: any }
 
 -- A shader named for its fragment program. Its other fields are its parameters.
-local Shader = {}
-Shader.__index = Shader
-
-local function shader(name: string, parameters: { [string]: any }?): any
-	local self: any = parameters or {}
-	self.name = name
-	return setmetatable(self, Shader)
-end
+local shader = Shader.new
 
 local Captured = setmetatable({}, Shader)
 Captured.__index = Captured
@@ -50,6 +51,60 @@ end
 -- A liquid's or space's surface, over the effect buffer. noise is the texture it moves over it (textureName()).
 local function surface(name: string, noise: string): any
 	return shader(name, { noise = noise })
+end
+
+-- The camera the planets are drawn with. Vars holds the renderer: it is required on first use (CLAUDE.md, rule 3).
+local vars: any
+local function planetCamera(): any
+	if vars == nil then
+		vars = (require :: any)("../Vars")
+	end
+	return vars.renderer.planets.cam
+end
+
+local function setAmbientColor(self: any)
+	self:setUniformf("u_ambientColor", self.ambientColor.r, self.ambientColor.g, self.ambientColor.b)
+end
+
+local function applyPlanet(self: any)
+	local cam = planetCamera()
+	self.camDir:set(cam.direction):rotate(Vec3.Y, self.planet:getRotation())
+
+	self:setUniformf("u_lightdir", self.lightDir)
+	setAmbientColor(self)
+	self:setUniformf("u_camdir", self.camDir)
+	self:setUniformf("u_campos", cam.position)
+	self:setUniformf("u_emissive", if self.emissive then 1 else 0)
+end
+
+local function applyClouds(self: any)
+	self.camDir:set(planetCamera().direction):rotate(Vec3.Y, self.planet:getRotation())
+
+	self:setUniformf("u_alpha", self.alpha)
+	self:setUniformf("u_emissive", 0)
+	self:setUniformf("u_lightdir", self.lightDir)
+	setAmbientColor(self)
+end
+
+local function applyPlanetGrid(self: any)
+	self:setUniformf("u_mouse", self.mouse)
+end
+
+local function applyAtmosphere(self: any)
+	local camera, planet = self.camera, self.planet
+	self:setUniformf("u_resolution", Core.graphics:getWidth(), Core.graphics:getHeight())
+
+	self:setUniformf("u_time", f32(Time.globalTime / 10))
+	self:setUniformf("u_campos", camera.position)
+	self:setUniformf("u_rcampos", Tmp.v31:set(camera.position):sub(planet.position))
+	self:setUniformf("u_light", planet:getLightNormal())
+	self:setUniformf("u_color", planet.atmosphereColor.r, planet.atmosphereColor.g, planet.atmosphereColor.b)
+	self:setUniformf("u_innerRadius", f32(planet.radius + planet.atmosphereRadIn))
+	self:setUniformf("u_outerRadius", f32(planet.radius + planet.atmosphereRadOut))
+
+	self:setUniformMatrix4("u_model", planet:getTransform(self.mat).val)
+	self:setUniformMatrix4("u_projection", camera.combined.val)
+	self:setUniformMatrix4("u_invproj", camera.invProjectionView.val)
 end
 
 local function lightDir(): any
@@ -82,6 +137,7 @@ function Shaders.init()
 		camPos = Vec3.new(),
 		emissive = false,
 		planet = nil,
+		apply = applyPlanet,
 	})
 	Shaders.clouds = shader("clouds", {
 		lightDir = lightDir(),
@@ -89,9 +145,15 @@ function Shaders.init()
 		camDir = Vec3.new(),
 		alpha = 1,
 		planet = nil,
+		apply = applyClouds,
 	})
-	Shaders.planetGrid = shader("planetgrid", { mouse = Vec3.new() })
-	Shaders.atmosphere = shader("atmosphere", { camera = nil, planet = nil })
+	Shaders.planetGrid = shader("planetgrid", { mouse = Vec3.new(), apply = applyPlanetGrid })
+	Shaders.atmosphere = shader("atmosphere", {
+		camera = nil,
+		planet = nil,
+		mat = (Mat3D :: any).new(),
+		apply = applyAtmosphere,
+	})
 	Shaders.unlit = shader("unlit")
 	Shaders.unlitWhite = shader("unlitwhite")
 	Shaders.screenspace = shader("screenspace")

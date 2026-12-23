@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/generators/BasicGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but pathfind.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the overloads' names below.
 
 -- The passes a map generator is made of: ores, terrain, noise, cellular caves, decoration and the rest.
 --
@@ -12,8 +12,7 @@
 --     noiseAt on its own. noise(floor, block, octaves, falloff, scl, threshold), a pass, is noiseBlock.
 --   - The ore field, which ore() shares its name with, is oreField.
 --   - Java computes these partly in floats and partly in doubles. Each float step rounds; the doubles don't.
---
--- Partial (port/status.json): pathfind errors "not yet ported" until Astar lands.
+local Astar = require("../../ai/Astar")
 local Blocks = require("../../content/Blocks")
 local Geometry = require("../../arc/math/geom/Geometry")
 local GridBits = require("../../arc/struct/GridBits")
@@ -568,17 +567,19 @@ function BasicGenerator.erase(self: any, cx: number, cy: number, rad: number)
 	end
 end
 
--- Astar.pathfind over the tiles whose darkness is at most 1.
 function BasicGenerator.pathfind(
 	_self: any,
-	_startX: number,
-	_startY: number,
-	_endX: number,
-	_endY: number,
-	_th: any,
-	_dh: any
+	startX: number,
+	startY: number,
+	endX: number,
+	endY: number,
+	th: any,
+	dh: any
 ): any
-	error("BasicGenerator: not yet ported (Astar)", 2)
+	local world: any = Vars.world
+	return Astar.pathfind(startX, startY, endX, endY, th, dh, function(tile: any): boolean
+		return world:getDarkness(tile.x, tile.y) <= 1
+	end)
 end
 
 function BasicGenerator.trimDark(self: any)
