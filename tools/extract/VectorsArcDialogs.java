@@ -404,7 +404,7 @@ public class VectorsArcDialogs{
         int enter = KeyCode.enter.ordinal();
         c.steps = new Object[]{"show", 0, "act", 0.5, "act", 0.1, "act", 0.1, "draw", 0, "file", 3, "act", 0.1, "file", 4, "kept", 0, "act", 0.1, "file", 1, "act", 0.1, "act", 0.1, "file", 1, "act", 0.1, "kept", 0,
             // up, back and forward, and somewhere else from the middle
-            "file", 0, "act", 0.1, "kept", 0, "go", 1, "act", 0.1, "go", 1, "go", 1, "go", 1, "act", 0.1, "go", 2, "act", 0.1, "go", 3, "act", 0.1, "kept", 0, "go", 2, "go", 2, "act", 0.1, "go", 0, "act", 0.1, "kept", 0, "file", 1, "act", 0.1, "go", 0, "act", 0.1, "kept", 0, "go", 1, "act", 0.1,
+            "file", 0, "act", 0.1, "kept", 0, "go", 1, "act", 0.1, "go", 1, "go", 1, "go", 1, "act", 0.1, "go", 2, "act", 0.1, "go", 3, "act", 0.1, "kept", 0, "go", 2, "go", 2, "act", 0.1, "go", 0, "act", 0.1, "kept", 0, "file", 1, "act", 0.1, "go", 0, "act", 0.1, "kept", 0, "go", 1, "go", 1, "go", 1, "act", 0.1,
             "width", 500, "act", 0.1, "act", 0.1, "file", 5, "act", 0.1, "draw", 0, "key", enter, "act", 0.6, "act", 0.1,
             "last", 0, "gone", 0, "last", 0, "show", 1, "act", 0.5, "act", 0.1, "draw", 0, "key", enter, "name", 1, "act", 0.1, "name", 2, "act", 0.1, "name", 3, "file", 5, "act", 0.1, "file", 1, "act", 0.1, "file", 1, "act", 0.1, "file", 0, "act", 0.1, "name", 4, "act", 0.1, "draw", 0, "key", enter, "act", 0.6, "act", 0.1,
             "show", 2, "act", 0.5, "name", 1, "key", enter, "act", 0.6, "act", 0.1, "show", 0, "act", 0.1, "key", KeyCode.escape.ordinal(), "act", 0.6, "act", 0.1, "done", 0};
@@ -546,7 +546,7 @@ public class VectorsArcDialogs{
             orders.add("[" + str(a) + ", " + str(b) + ", " + String.CASE_INSENSITIVE_ORDER.compare(a, b) + "]");
         }
         out.add("\"orders\": " + orders);
-        out.add("\"small\": " + str(small)).add("\"large\": " + str(large)).add("\"regions\": " + atlas.regions());
+        out.add("\"small\": " + str(small)).add("\"large\": " + str(large)).add("\"regions\": " + atlas.made);
         return out.toString();
     }
 }

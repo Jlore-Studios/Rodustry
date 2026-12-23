@@ -13,6 +13,7 @@ local Color = require("../../../src/core/arc/graphics/Color")
 local ContentType = require("../../../src/core/ctype/ContentType")
 local Core = require("../../../src/core/arc/Core")
 local Draw = require("../../../src/core/arc/graphics/g2d/Draw")
+local Fonts = require("../../../src/core/ui/Fonts") :: any
 local ItemStack = require("../../../src/core/type/ItemStack")
 local Leg = require("../../../src/core/entities/Leg")
 local Num = require("../../../src/core/java/Num")
@@ -108,9 +109,7 @@ local function withBodies(body: () -> ())
 				world:tile(at % 60, at // 60).floorField = byName(ContentType.block, data.floors.names[k + 1])
 			end
 			Vars.player = {
-				team = function()
-					return Team.derelict
-				end,
+				team = Team.derelict,
 			}
 			local delta, scl = Time.delta, Draw.sclField
 			Time.delta = 1
@@ -402,18 +401,29 @@ return keep({ Core, Vars }, {
 		assert.equal(seen, { { 0, 0, 0, 0, 0, 0, 100, 120, 35 } })
 	end),
 
-	["the count of items a local player's unit carries waits for a font"] = withBodies(function()
+	["the count of items is written for a local player's unit, but not over pixels"] = withBodies(function()
 		local type_ = byName(ContentType.unit, "mono")
 		local u = type_:create(Team.sharded)
 		u.stack = ItemStack.new(byName(ContentType.item, "copper"), 3)
 		u.itemTime = 1
+		local mine = true
 		u.isLocal = function()
-			return true
+			return mine
 		end
-		assert.errors(function()
-			type_:drawUnitItems(u)
-		end, "UnitType: not yet ported (Fonts.outline)")
+		local outline, written = Fonts.outline, {}
+		Fonts.outline = {
+			draw = function(_self: any, text: string)
+				table.insert(written, text)
+			end,
+		}
+		type_:drawUnitItems(u)
+		mine = false
+		type_:drawUnitItems(u)
+		mine = true
 		unitdraws.renderer.pixelate = true
 		type_:drawUnitItems(u)
+		Fonts.outline = outline
+		-- how and where is UnitScreens.spec's
+		assert.equal(written, { "3" })
 	end),
 })

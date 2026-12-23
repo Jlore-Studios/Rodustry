@@ -8,8 +8,6 @@
 -- The translation: a Tile is read through its ported methods (floor, getLinkedTilesAs), so
 -- canPump and canPlaceOn are whole over a tile that has them; the Tiles come with the
 -- world. setBars' addLiquidBar(a function of the building) is Block's addLiquidBarFunc.
--- drawPlace reaches Block.drawPlaceText and drawPotentialLinks, which error until fonts and the power nodes' lasers
--- are ported.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Color = require("../../../arc/graphics/Color")
