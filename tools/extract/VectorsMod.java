@@ -34,6 +34,19 @@
 //   "load": [[text, [[key, value], ...] sorted by key, or an error's toString()], ...],
 //   "store": [[comment or null, escapeUnicode, [key, value], text], ...], one pair at a time,
 //   "assets": what each kind says of itself and writes to a stream (hex), and "sorted", the order they sort in.
+//
+// mod-patches.json is DataPatcher's work, for tests/core/mod/DataPatcher.spec.luau. Each case is applied to the base
+// game, after init, and unapplied:
+//   "watch": the content whose fields are read, "assets": the packs' own content and the patches, each with its warnings
+//   and whether it failed (a failed assignment's text is its first line: the rest is the stack trace), "log": the
+//   warnings logged, "left": the names of the patches still in the list, "added": what the patcher says it added,
+//   "sizes": how many more of each type of content there are, "attributes": the attributes added,
+//   "vars": the logic variables of the added content, "varsAfter": those left when unapplied, "errored": the content that
+//   failed once it was made,
+//   "changed": the fields of each watched content that differ from before (of a new bullet, from a new one's), "after": those that still do when unapplied.
+//
+// mod-manager.json is a DataManager through a run of steps, for tests/core/mod/DataManager.spec.luau: after each, every
+// asset's path in order, the external ones, the missing ones, copper's hardness, and whether copper is patched.
 package rodustry;
 
 import arc.graphics.*;
@@ -178,7 +191,7 @@ public class VectorsMod{
             || n.startsWith("mindustry.editor.") || n.startsWith("arc.audio.") || n.startsWith("arc.assets.")
             || (n.startsWith("arc.graphics.") && c != Color.class) || n.startsWith("mindustry.graphics.")
             || n.startsWith("mindustry.input.") || n.startsWith("mindustry.net.") || n.startsWith("arc.net.")
-            || n.startsWith("arc.files.") || (n.startsWith("arc.struct.") && c != Seq.class) || Building.class.isAssignableFrom(c);
+            || n.startsWith("arc.files.") || Building.class.isAssignableFrom(c);
     }
 
     static TreeMap<String, Class<?>> allClasses() throws Exception{
@@ -249,8 +262,22 @@ public class VectorsMod{
                     Vars.content = base;
                     I18NBundle bundle = Core.bundle;
                     Core.bundle = I18NBundle.createEmptyBundle();
+                    Attribute[] attributes = Attribute.all;
+                    ObjectMap<String, Attribute> attributeMap = Attribute.map.copy();
                     save("parser", packs());
                     save("progress", progress());
+                    // The packs changed the base game.
+                    Attribute.all = attributes;
+                    Attribute.map = attributeMap;
+                    Core.bundle = I18NBundle.createEmptyBundle();
+                    TechTree.all.clear();
+                    TechTree.roots.clear();
+                    Vars.content = new mindustry.core.ContentLoader();
+                    Vars.content.createBaseContent();
+                    Vars.content.init();
+                    Vars.state.rules.planet = Planets.serpulo;
+                    save("patches", patches());
+                    save("manager", manager());
                     Core.bundle = bundle;
                 }catch(Throwable t){
                     error[0] = t;
@@ -425,7 +452,10 @@ public class VectorsMod{
         {"no research", "p", "block", "kept", "{type: 'Wall', research: 'copper-wall'}"},
     };
 
-    /** What ContentDump.Writer writes, but an effect that isn't one of Fx's is written whole, without its id, which depends on what ran before. */
+    /**
+     * What ContentDump.Writer writes, but an effect that isn't one of Fx's is written whole, without its id, which depends
+     * on what ran before, and every map is written by its keys' names, whatever its order.
+     */
     static class PackWriter extends ContentDump.Writer{
         @Override
         void value(Object v, String path, int depth){
@@ -433,6 +463,13 @@ public class VectorsMod{
                 PackWriter inner = new PackWriter();
                 inner.object(v, path, depth, false);
                 out.append(inner.out.toString().replaceAll("\"id\": -?\\d+, ", ""));
+            }else if(v instanceof OrderedMap<?, ?> m){
+                // Undoing a patch refills a map from a plain copy, so its order is that of its keys' identity hashes.
+                seen.put(v, path);
+                List<Object[]> pairs = new ArrayList<>();
+                for(ObjectMap.Entry<?, ?> e : m) pairs.add(new Object[]{e.key, e.value});
+                ContentDump.sortPairs(pairs);
+                map(pairs, path, depth);
             }else{
                 super.value(v, path, depth);
             }
@@ -582,6 +619,213 @@ public class VectorsMod{
         Log.logger = logger;
         Log.useColors = colors;
         return "[\n" + String.join(",\n", cases) + "\n]\n";
+    }
+
+    // Data patches -------------------------------------------------------------------------------------------------
+
+    /** A case's name, the content to look at, then its assets: "patch" and a text, or a content type, a name and a text. */
+    static final String[][] PATCHES = {
+        {"numbers", "item/copper block/duo unit/dagger", "patch", "item.copper: {hardness: 5, color: ff0000, flammability: 0.25, buildable: false}\nitem.copper.cost: 2.5\nblock.duo.health: 999\nunit.dagger: {speed: 3, hitSize: 11.5}\nunit.dagger.health: 77"},
+        {"twice", "item/copper", "patch", "item.copper.hardness: 5\nitem.copper.hardness: 6", "patch", "item.copper.hardness: 7"},
+        {"names", "block/duo", "patch", "{name: 'First', 'block.duo.health': 10}", "patch", "{name: 3, block: {duo: {health: 11}}}", "patch", "{name: null}"},
+        {"wrong values", "block/duo item/copper", "patch", "block.duo.health: abc\nblock.duo.reload: [1]\nblock.duo.health: {a: 1}\nitem.copper.color: zzz\nitem.copper.hardness: null\nblock.duo.solid: 3"},
+        {"enums", "block/duo", "patch", "block.duo.category: power\nblock.duo.buildVisibility: hidden", "patch", "block.duo.category: nonsense", "patch", "block.duo.group: walls\nblock.duo.priority: core"},
+        {"unknown", "block/duo", "patch", "frog.copper.hardness: 3\nblock.nothing.health: 3\nblock.nothing: {health: 3}\nblock.duo.nonsense: 3\nblock.duo.nonsense.more: 3\nblock.duo.shoot.nonsense: 1"},
+        {"paths", "block/duo", "patch", "{'block.duo.': 3}", "patch", "{'.': 3}", "patch", "{'..': {a: 1}}", "patch", "{'block..health': 3}", "patch", "{'': 3, 'block': 4, 'block.duo': 5}", "patch", "{'.block': 3}", "patch", "{block: {'': 1, duo: {'': 2}}}"},
+        {"not objects", "", "patch", "[1, 2]", "patch", "5", "patch", "", "patch", "text", "patch", "{", "patch", "null"},
+        {"closed", "block/duo", "patch", "block.duo.size: 3\nblock.duo.name: other\nblock.duo.id: 4\nblock.duo.minfo: null\nblock.duo.minfo.mod: null\nunit.dagger.weapons.0.nonsense: 1"},
+        {"nulls", "block/duo item/copper block/grass", "patch", "block.duo.researchCost: null\nblock.duo.description: null\nblock.duo.shoot: null\nblock.duo.requirements: null\nblock.duo.requirements.0: {item: null}\nblock.grass.itemDrop: null"},
+        {"weapons", "unit/dagger unit/flare", "patch", "unit.dagger.weapons.+: {name: 'extra', x: 3, reload: 9, bullet: {damage: 4}}\nunit.dagger.weapons.0.reload: 99\nunit.dagger.weapons.0.bullet: {speed: 8, damage: 1}\nunit.flare.weapons.+: [{name: 'one'}, {name: 'two', mirror: false}]"},
+        {"indices", "unit/dagger block/duo", "patch", "unit.dagger.weapons.7.reload: 1\nunit.dagger.weapons.2.reload: 1\nunit.dagger.weapons.2: {reload: 1}\nblock.duo.requirements.1.amount: 1\nblock.duo.requirements.1: lead/3\nunit.dagger.weapons.x.reload: 1\nunit.dagger.weapons.7: {reload: 1}\nunit.dagger.weapons.x: {reload: 1}\nblock.duo.requirements.4: lead/3\nblock.duo.requirements.q: lead/3\nblock.duo.requirements.q.amount: 3\nblock.duo.requirements.-1.amount: 3\nunit.dagger.weapons.-1: null"},
+        {"arrays", "block/duo block/router block/scatter", "patch", "block.duo.requirements.+: lead/5\nblock.router.requirements.+: [lead/6, titanium/7]\nblock.scatter.requirements.0: titanium/2\nblock.scatter.requirements.1.amount: 44"},
+        {"array objects", "block/duo block/router", "patch", "block.duo.requirements: {0: lead/3}\nblock.router.requirements: {0: {amount: 9}, '+': titanium/2}\nblock.router.requirements: {nothing: titanium/2}"},
+        {"replaced", "block/duo unit/dagger", "patch", "block.duo.requirements: [titanium/1]\nunit.dagger.weapons: []\nunit.dagger.targetFlags: [generator]"},
+        {"merged", "block/duo block/hail", "patch", "block.duo.shoot: {shots: 3}\nblock.hail.shoot: {type: 'ShootSpread', shots: 4, spread: 2}"},
+        {"new types", "unit/dagger unit/mace", "patch", "unit.dagger.weapons.0.bullet: {type: 'LaserBulletType', length: 100}\nunit.mace.weapons.0: {type: 'RepairBeamWeapon', name: 'beam'}\nunit.mace.abilities.+: {type: 'ForceFieldAbility', radius: 40, regen: 1, max: 100, cooldown: 60}"},
+        {"bad types", "unit/dagger", "patch", "unit.dagger.weapons.0.bullet: {type: 'Nonsense', length: 100}\nunit.dagger.abilities.+: {type: 'Nonsense'}\nunit.dagger.abilities.+: 5\nunit.dagger.weapons.+: null"},
+        {"sets", "unit/dagger unit/mace unit/fortress", "patch", "unit.dagger.immunities.+: slow\nunit.mace.immunities.+: [slow, burning, nothing]\nunit.fortress.immunities: [wet]\nunit.fortress.immunities.slow: true"},
+        {"maps", "block/duo block/fuse", "patch", "block.duo.ammoTypes.copper.damage: 50\nblock.duo.ammoTypes.graphite: '-'\nblock.duo.ammoTypes.titanium: {type: 'BasicBulletType', damage: 3}\nblock.fuse.ammoTypes: {titanium: '-', thorium: {damage: 9}}"},
+        {"map keys", "block/duo", "patch", "block.duo.ammoTypes.nothing: '-'", "patch", "block.duo.ammoTypes.nothing.damage: 3", "patch", "block.duo.ammoTypes.scrap.damage: 3\nblock.duo.ammoTypes.scrap: '-'", "patch", "block.duo.ammoTypes.graphite: null\nblock.duo.ammoTypes.graphite: 5"},
+        {"float maps", "block/mechanical-drill", "patch", "block.mechanical-drill.drillMultipliers: {titanium: 2, copper: 3}\nblock.mechanical-drill.drillMultipliers.lead: 4\nblock.mechanical-drill.drillMultipliers.copper: '-'\nblock.mechanical-drill.drillMultipliers.sand: abc\nblock.mechanical-drill.drillMultipliers.coal: null", "patch", "block.mechanical-drill.drillMultipliers.nothing: 3", "patch", "block.mechanical-drill.drillMultipliers.copper.more: 3"},
+        {"attributes", "block/grass block/stone block/sand-floor", "patch", "block.grass.attributes: {oil: 2, frogs: 10}\nblock.stone.attributes.heat: 0.5\nblock.stone.attributes.water: abc\nblock.sand-floor.attributes.nothing-yet: 1\nblock.sand-floor.attributes.oil: 0"},
+        {"consumes", "block/conveyor block/silicon-smelter block/graphite-press block/router", "patch", "block.conveyor.consumes: {power: 1}\nblock.silicon-smelter.consumes: {remove: 'items', item: 'copper'}\nblock.graphite-press.consumes: {remove: 'all', items: {items: ['lead/3'], booster: true}, liquid: 'water/0.5'}\nblock.router.consumes: {nonsense: 3}"},
+        {"consumes, badly", "block/conveyor block/silicon-smelter", "patch", "block.conveyor.consumes: {power: abc}\nblock.silicon-smelter.consumes: {remove: 'nothing'}\nblock.silicon-smelter.consumes: 5\nblock.silicon-smelter.consumes.power: 5"},
+        {"content fields", "block/grass block/sand-floor item/copper", "patch", "block.sand-floor.itemDrop: copper\nblock.grass.itemDrop: {hardness: 3}\nblock.sand-floor.itemDrop.hardness: 9"},
+        {"content by path", "block/sand-floor item/sand item/copper", "patch", "block.sand-floor.itemDrop.hardness: 9\nblock.sand-floor.itemDrop: {cost: 4}\nblock.sand-floor.itemDrop: nothing"},
+        {"controllers", "", "patch", "unit.flare.controller: 'Nonsense'\nunit.flare.aiController: 'Nonsense'", "patch", "unit.dagger.type: 'nonsense'"},
+        {"through nothing", "block/duo block/grass", "patch", "block.grass.itemDrop.hardness: 3", "patch", "block.duo.researchCost.0.amount: 3", "patch", "block.duo.health.more: 3\nblock.duo.localizedName.more: 3", "patch", "block.grass.itemDrop.a.b: 3"},
+        {"crafter", "block/graphite-press block/kiln", "patch", "block.graphite-press: {craftTime: 5, outputItem: 'copper/3', outputItems: ['lead/1', 'copper/2']}\nblock.kiln.outputItem: {amount: 7}"},
+        {"status", "status/burning status/wet", "patch", "status.burning: {damage: 3, speedMultiplier: 0.5, color: '00ff00'}\nstatus.wet.healthMultiplier: 2"},
+        {"liquid", "liquid/water", "patch", "liquid.water: {temperature: 0.9, viscosity: 0.1, color: 'aabbcc'}"},
+        {"no planet", "item/copper", "patch", "{name: 'kept', 'item.copper.cost': 9}", "patch", "{requiredPlanets: ['nothing'], 'item.copper.hardness': 3}", "patch", "{requiredPlanets: 'erekir', 'item.copper.hardness': 4}", "patch", "{requiredPlanets: ['serpulo', 'erekir'], 'item.copper.hardness': 5}"},
+        {"an item", "item/dp-tin item/copper", "item", "tin", "{name: 'Tin', hardness: 3, color: 'aabbcc', cost: 1.5}", "patch", "item.dp-tin.hardness: 8\nitem.copper.hardness: 2"},
+        {"a block", "block/dp-tin-wall item/dp-tin block/duo", "block", "tin-wall", "{type: 'Wall', health: 300, requirements: ['tin/6', 'lead/2'], size: 2}", "item", "tin", "{hardness: 3}", "patch", "block.dp-tin-wall.health: 5\nblock.duo.requirements.+: dp-tin/3\nblock.duo.requirements.+: tin/3"},
+        {"content", "liquid/dp-goo status/dp-gooey block/dp-goo-maker", "liquid", "goo", "{viscosity: 0.8, effect: 'gooey'}", "status", "gooey", "{speedMultiplier: 0.3}", "block", "goo-maker", "{type: 'GenericCrafter', craftTime: 30, consumes: {items: ['copper/1'], power: 0.5}, outputLiquid: 'goo/0.2', requirements: ['copper/10']}"},
+        {"bad content", "", "item", "worse", "{color: {", "block", "typeless", "{health: 3}", "block", "untrue", "{type: 'Nonsense'}", "unit", "gone", "{type: 'nonsense'}", "sector", "place", "{}", "item", "odd", "{nonsense: 3}", "item", "fine", "{hardness: 1}"},
+        {"content that fails once it is made", "item/dp-half block/dp-half-wall", "item", "half", "{hardness: [1, 2]}", "block", "half-wall", "{type: 'Wall', size: {a: 1}, requirements: ['copper/3']}", "status", "whole", "{damage: 1}", "patch", "item.dp-half.hardness: 3"},
+        {"power taken", "block/silicon-smelter block/duo", "patch", "block.silicon-smelter.consumes: {remove: 'power'}\nblock.duo.consumes: {power: 2}"},
+        {"content twice", "item/dp-tin", "item", "tin", "{hardness: 1}", "item", "tin", "{hardness: 2}"},
+        {"content that needs bad content", "block/dp-user", "block", "user", "{type: 'Wall', requirements: ['bad/3', 'copper/1']}", "item", "bad", "{color: [}"},
+    };
+
+    /** A patch that was never read keeps the random name it was made with. */
+    static String unnamed(String name){
+        return name.replaceAll("^patch-[0-9a-f-]{36}$", "patch-?");
+    }
+
+    static List<String> plain(Seq<String> warnings){
+        List<String> all = new ArrayList<>();
+        for(String text : warnings) all.add(plain(text));
+        return all;
+    }
+
+    static String plain(String text){
+        String line = unhashed(text);
+        if(line.startsWith("Failed to assign") || line.startsWith("[ContentPatcher] Failed to assign")) line = line.split("\n")[0];
+        // A map by content is in the order of the content's identity hashes.
+        java.util.regex.Matcher maps = java.util.regex.Pattern.compile("\\{([\\w-]+=(bullet#\\d+|[\\d.]+)(, )?)+}").matcher(line);
+        return quote(maps.replaceAll(m -> {
+            String[] entries = m.group().substring(1, m.group().length() - 1).split(", ");
+            Arrays.sort(entries);
+            return "{" + String.join(", ", entries) + "}";
+        }));
+    }
+
+    /** The logic variables named for the content. */
+    static List<String> vars(Seq<Content> all){
+        List<String> found = new ArrayList<>();
+        for(Content c : all){
+            if(!(c instanceof MappableContent m)) continue;
+            for(String name : new String[]{"@" + m.name, "@status-" + m.name}) if(Vars.logicVars.get(name) != null) found.add(quote(name));
+        }
+        return found;
+    }
+
+    static String changes(LinkedHashMap<Content, TreeMap<String, String>> before) throws Exception{
+        List<String> all = new ArrayList<>();
+        for(var entry : before.entrySet()){
+            List<String> fields = new ArrayList<>();
+            for(var e : held(entry.getKey()).entrySet()) if(!e.getValue().equals(entry.getValue().get(e.getKey()))) fields.add(quote(e.getKey()) + ": " + e.getValue());
+            if(!fields.isEmpty()) all.add(quote(ContentDump.ref(entry.getKey())) + ": {" + String.join(", ", fields) + "}");
+        }
+        return "{" + String.join(",\n    ", all) + "}";
+    }
+
+    static String patches() throws Exception{
+        Log.LogHandler logger = Log.logger;
+        boolean colors = Log.useColors;
+        List<String> log = new ArrayList<>(), cases = new ArrayList<>();
+        Log.useColors = false;
+        Log.logger = (level, text) -> {
+            if(level == Log.LogLevel.warn) log.add(plain(text));
+        };
+        for(String[] one : PATCHES){
+            log.clear();
+            LinkedHashMap<Content, TreeMap<String, String>> before = new LinkedHashMap<>();
+            List<String> watch = new ArrayList<>(), assets = new ArrayList<>();
+            for(String ref : one[1].split(" ")){
+                if(ref.isEmpty()) continue;
+                watch.add(quote(ref));
+                String[] at = ref.split("/");
+                Content held = Vars.content.getByName(ContentType.valueOf(at[0]), at[1]);
+                if(held != null) before.put(held, held(held));
+            }
+            Seq<PatchAsset> patches = new Seq<>(), all = new Seq<>();
+            Seq<ContentAsset> content = new Seq<>(), allContent = new Seq<>();
+            for(int i = 2; i < one.length; ){
+                if(one[i].equals("patch")){
+                    patches.add(new PatchAsset(one[i + 1]));
+                    i += 2;
+                }else{
+                    content.add(new ContentAsset(one[i + 1] + ".json", ContentType.valueOf(one[i]), one[i + 2]));
+                    i += 3;
+                }
+            }
+            all.addAll(patches);
+            allContent.addAll(content);
+            int[] sizes = new int[ContentType.all.length];
+            for(ContentType type : ContentType.all) sizes[type.ordinal()] = Vars.content.getBy(type).size;
+            int attributes = Attribute.all.length;
+
+            DataPatcher patcher = new DataPatcher();
+            patcher.apply(patches, content);
+
+            for(ContentAsset a : allContent) assets.add("{\"type\": " + quote(a.type.name()) + ", \"name\": " + quote(a.name) + ", \"text\": " + quote(a.data) + ", \"warnings\": " + list(plain(a.warnings)) + ", \"error\": " + a.errored + ", \"made\": " + quote(a.content == null ? null : ContentDump.ref(a.content)) + "}");
+            for(PatchAsset a : all) assets.add("{\"type\": \"patch\", \"text\": " + quote(a.patch) + ", \"warnings\": " + list(plain(a.warnings)) + ", \"error\": " + a.error + ", \"name\": " + quote(unnamed(a.name)) + "}");
+            List<String> left = new ArrayList<>(), added = new ArrayList<>(), grown = new ArrayList<>(), names = new ArrayList<>();
+            for(PatchAsset a : patches) left.add(quote(unnamed(a.name)));
+            for(Content c : patcher.getAddedContent()) added.add(quote(ContentDump.ref(c)));
+            for(ContentType type : ContentType.all) if(Vars.content.getBy(type).size != sizes[type.ordinal()]) grown.add(quote(type.name()) + ": " + (Vars.content.getBy(type).size - sizes[type.ordinal()]));
+            for(int i = attributes; i < Attribute.all.length; i++) names.add(quote(Attribute.all[i].name));
+            LinkedHashMap<Content, TreeMap<String, String>> watched = new LinkedHashMap<>(before);
+            for(String ref : one[1].split(" ")){
+                String[] at = ref.split("/");
+                Content made = at.length < 2 ? null : Vars.content.getByName(ContentType.valueOf(at[0]), at[1]);
+                if(made != null && !before.containsKey(made)) watched.put(made, fresh(made));
+            }
+            Seq<Content> bullets = Vars.content.getBy(ContentType.bullet);
+            for(int i = sizes[ContentType.bullet.ordinal()]; i < bullets.size; i++) watched.put(bullets.get(i), fresh(bullets.get(i)));
+            String changed = changes(watched);
+            Seq<Content> made = patcher.getAddedContent().copy();
+            List<String> vars = vars(made), errored = new ArrayList<>();
+            for(Content c : DataPatcher.dpMod.erroredContent) errored.add(quote(ContentDump.ref(c)));
+            Collections.sort(errored);
+            patcher.unapply();
+            cases.add("{\"name\": " + quote(one[0]) + ", \"watch\": " + list(watch) + ",\n  \"assets\": [" + String.join(",\n    ", assets) + "],\n  \"log\": " + list(log) + ",\n  \"left\": " + list(left)
+                + ", \"added\": " + list(added) + ", \"sizes\": {" + String.join(", ", grown) + "}, \"attributes\": " + list(names) + ", \"vars\": " + list(vars) + ", \"varsAfter\": " + list(vars(made)) + ", \"errored\": " + list(errored) + ",\n  \"changed\": " + changed + ",\n  \"after\": " + changes(before) + "}");
+        }
+        Log.logger = logger;
+        Log.useColors = colors;
+        return "[\n" + String.join(",\n", cases) + "\n]\n";
+    }
+
+    static void step(List<String> steps, String name, DataManager data){
+        steps.add("{\"step\": " + quote(name) + ", \"all\": " + paths(data.getAllAssets()) + ", \"external\": " + paths(data.getAllExternalAssets()) + ", \"missing\": " + paths(data.getMissingAssets())
+            + ", \"hasExternal\": " + data.hasExternalAssets() + ", \"hardness\": " + Items.copper.hardness + ", \"patched\": " + data.isPatched(Items.copper)
+            + ", \"path\": " + data.hasAssetPath(DataAssetType.image, "a/one.png") + ", \"name\": " + data.hasAssetName(DataAssetType.image, "one") + ", \"either\": " + data.hasAssetNameOrPath(DataAssetType.image, "two", "a/one.png") + "}");
+    }
+
+    static String paths(Seq<DataAsset> assets){
+        List<String> all = new ArrayList<>();
+        for(DataAsset asset : assets) all.add(quote(asset.path.replaceAll("^patch-[0-9a-f-]{36}", "patch-?")));
+        return list(all);
+    }
+
+    static ImageAsset image(String path, boolean cached){
+        ImageAsset image = new ImageAsset();
+        image.setPath(path);
+        if(cached) image.updateData(path.getBytes(StandardCharsets.UTF_8));
+        else image.setHash(new byte[32]);
+        return image;
+    }
+
+    static String manager() throws Exception{
+        List<String> steps = new ArrayList<>();
+        DataManager data = new DataManager();
+        step(steps, "new", data);
+        BundleAsset bundle = new BundleAsset();
+        bundle.setPath("bundle_fr.properties");
+        bundle.updateData("a = b".getBytes(StandardCharsets.UTF_8));
+        SoundAsset sound = new SoundAsset();
+        sound.setPath("beep.ogg");
+        sound.updateData(new byte[]{1});
+        data.load(Seq.with(bundle, new PatchAsset("item.copper.hardness: 9"), sound, image("a/one.png", true), image("generated/x/two.png", false), new ContentAsset("tin.json", ContentType.item, "{hardness: 3}")));
+        step(steps, "load", data);
+        data.reloadPatches(Seq.with(new PatchAsset("item.copper.hardness: 4"), new PatchAsset("item.dp-tin.hardness: 4")));
+        step(steps, "reloadPatches", data);
+        data.reloadContent(true);
+        step(steps, "reloadContent", data);
+        data.clearGeneratedImages();
+        step(steps, "clearGeneratedImages", data);
+        data.reloadAudio();
+        step(steps, "reloadAudio", data);
+        data.load(new Seq<>());
+        step(steps, "load nothing", data);
+        data.load(Seq.with(new PatchAsset("item.copper.hardness: 2")));
+        step(steps, "load again", data);
+        data.unload();
+        step(steps, "unload", data);
+        return "[" + String.join(",\n", steps) + "]\n";
     }
 
     // Json ---------------------------------------------------------------------------------------------------------
