@@ -1,0 +1,334 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- docs/API.md, "Places": who builds a place reads only that. So what it names is there, what is there it names, its project's
+-- folders exist, and its script runs.
+
+local assert = require("../assert")
+local Base64Coder = require("../../src/core/arc/util/serialization/Base64Coder")
+local Core = require("../../src/core/arc/Core") :: any
+local fs = require("@lune/fs")
+local hosted = require("./hosted")
+local json = require("../../tools/json")
+local keep = require("../keep")
+local luau = require("@lune/luau")
+local MenuFragment = require("../../src/core/ui/fragments/MenuFragment") :: any
+local PausedDialog = require("../../src/core/ui/dialogs/PausedDialog") :: any
+local Vars = require("../../src/core/Vars") :: any
+
+local text = fs.readFile("docs/API.md")
+text = string.sub(
+	text,
+	string.find(text, "\n## Places\n", 1, true) :: number,
+	string.find(text, "\n## To come\n", 1, true)
+)
+
+-- What stands under a heading, up to the next one of its level or a higher one.
+local function under(heading: string): string
+	local level = #(string.match(heading, "^#+") :: string)
+	local out, on, code = {}, false, false
+	for _, line in string.split(text, "\n") do
+		code = code ~= (string.sub(line, 1, 3) == "```")
+		local marks = if code then nil else string.match(line, "^(#+) ")
+		if marks ~= nil and #marks <= level then
+			on = line == heading
+		elseif on then
+			table.insert(out, line)
+		end
+	end
+	assert.truthy(#out > 0, heading)
+	return table.concat(out, "\n")
+end
+
+local function code(of: string, language: string): string
+	return string.match(of, "```" .. language .. "\n(.-)\n```") :: string
+end
+
+local function sorted(names: { [string]: any }): { string }
+	local out = {}
+	for name in names do
+		table.insert(out, name)
+	end
+	table.sort(out)
+	return out
+end
+
+-- The names that a pattern finds.
+local function found(of: string, pattern: string): { string }
+	local out: { [string]: any } = {}
+	for name in string.gmatch(of, pattern) do
+		out[name] = true
+	end
+	return sorted(out)
+end
+
+-- The names in the first column of a section's tables, each a `name` or a `name(what it takes)`.
+local function rows(of: string): { string }
+	local out: { [string]: any } = {}
+	for first in string.gmatch(of, "\n| ([^|]+) |") do
+		for name in string.gmatch(first, "`([%w:]+)[^`]*`") do
+			out[name] = true
+		end
+	end
+	return sorted(out)
+end
+
+local function setOf(names: { string }): { string }
+	local out: { [string]: any } = {}
+	for _, name in names do
+		out[name] = true
+	end
+	return sorted(out)
+end
+
+-- What a place requires.
+local function serverModule(): any
+	local Server
+	hosted.setup(function(it)
+		Server = it.Server
+	end)
+	return Server
+end
+
+return keep({ Core, Vars }, {
+	["the project's folders are there, and are what the demo has"] = function()
+		local function paths(tree: any, prefix: string, into: { [string]: any }): { [string]: any }
+			for name, child in tree do
+				if name == "$path" then
+					into[prefix] = if type(child) == "table" then child.optional else child
+				elseif type(child) == "table" and string.sub(name, 1, 1) ~= "$" then
+					paths(child, `{prefix}/{name}`, into)
+				end
+			end
+			return into
+		end
+		local given = paths((json.decode(code(under("### Your project"), "json")) :: any).tree, "", {})
+		local demo = paths((json.decode(fs.readFile("demo.project.json")) :: any).tree, "", {})
+		assert.equal(given["/ServerScriptService/MyServer"], "server.server.luau")
+		given["/ServerScriptService/MyServer"] = nil
+		-- The demo's own script, and its packs, which are no option of anyone else's.
+		demo["/ServerScriptService/RodustryDemo"], demo["/ServerStorage/RodustryPacks"] = nil, nil
+		for where, path in given do
+			local own = string.match(path, "^rodustry/(.+)$") :: string
+			assert.equal(own, demo[where], where)
+			assert.truthy(string.sub(own, 1, 6) == "build/" or fs.isDir(own), own)
+		end
+		assert.equal(sorted(given), sorted(demo))
+	end,
+
+	["every option is there, and none besides"] = function()
+		local Server = serverModule()
+		local options = rows(under("### The server"))
+		local named = rows(under("#### How players come and go"))
+		for i = #options, 1, -1 do
+			-- The functions of what start returns are in a table of the same section.
+			if string.find(options[i], "^server:") ~= nil then
+				table.remove(options, i)
+			end
+		end
+		for _, name in options do
+			-- One that is there is told what it should be, and no other.
+			local ok, why = pcall(Server.start, { [name] = coroutine.create(function() end) })
+			assert.equal(ok, false)
+			assert.truthy(string.find(why :: string, `the option "{name}" is a `, 1, true), why :: string)
+		end
+		for _, name in named do
+			assert.truthy(table.find(options, name) ~= nil, name)
+		end
+		local source = fs.readFile("roblox/server/init.luau")
+		local list = string.match(source, "\nlocal OPTIONS[^\n]*{\n(.-)\n}") :: string
+		assert.equal(options, found(list, "(%w+) = "))
+	end,
+
+	["every function is there, and none besides"] = function()
+		local Server = serverModule()
+		for _, name in found(text, "%f[%w]Server%.(%w+)") do
+			assert.truthy(Server[name] ~= nil, name)
+		end
+		local names = string.match(under("### Which names are yours to use"), "returns: (.-) of the") :: string
+		assert.equal(found(names, "`(%w+)`"), sorted(Server))
+		hosted.setup(function(it)
+			local server = it.start({ rounds = hosted.options })
+			local methods = getmetatable(server)
+			local own = {}
+			for name, method in methods do
+				if type(method) == "function" then
+					own[name] = true
+				end
+			end
+			assert.equal(found(text, "%f[%w]server:(%w+)"), sorted(own))
+			local documented = {}
+			for _, name in rows(under("### The server")) do
+				local method = string.match(name, "^server:(%w+)$")
+				if method ~= nil then
+					documented[method] = true
+				end
+			end
+			assert.equal(sorted(documented), sorted(own))
+		end)
+	end,
+
+	["the menus' entries are those that the menus have"] = function()
+		local Server = serverModule()
+		local section = under("#### How players come and go")
+		for option, all in { menu = Server.MENU, paused = Server.PAUSED } do
+			local row = string.match(section, `\n| \`{option}\` | ([^\n]+)`) :: string
+			local names = {}
+			for name in string.gmatch(string.split(row, ". ")[1], '`"(%w+)"`') do
+				table.insert(names, name)
+			end
+			assert.equal(names, all, option)
+		end
+		local menu = table.clone(Server.MENU)
+		table.insert(menu, "workshop")
+		assert.equal(setOf(menu), setOf(MenuFragment.ENTRIES))
+		assert.equal(setOf(Server.PAUSED), setOf(PausedDialog.ENTRIES))
+	end,
+
+	["the names that are taken are those the server makes"] = function()
+		local taken = string.match(under("### Which names are yours to use"), "These names are taken: (.+)$") :: string
+		hosted.setup(function(it)
+			local storage: any = it.place.server.services.ReplicatedStorage
+			local made: { [string]: any } = { RodustryRemotes = true }
+			for _, class in { "RemoteFunction", "RemoteEvent" } do
+				local maker = it.place.server.makers[class]
+				it.place.server.makers[class] = function(): any
+					local instance = maker()
+					return setmetatable({}, {
+						__index = instance,
+						__newindex = function(_self: any, field: string, value: any)
+							instance[field] = value
+							if field == "Parent" then
+								assert.equal(value, storage)
+								made[instance.Name] = true
+							end
+						end,
+					})
+				end
+			end
+			it.start({ rounds = hosted.options, store = it.Server.dataStore() })
+			local server, client = string.match(taken, "^(.-)PlayerGui(.+)$")
+			assert.equal(found(server :: string, "`(Rodustry%w+)`"), sorted(made))
+			assert.equal(found(client :: string, "`(Rodustry%w*)`"), { "Rodustry", "RodustryPacks" })
+		end)
+	end,
+
+	["the whole script runs, and does what it says"] = function()
+		local script = code(under("### A whole script"), "lua")
+		-- What the place has of its own between its servers.
+		local kept: { [string]: any } = {}
+		local function visit(play: (it: hosted.Hosted, sent: { any }, warned: { string }) -> (), broken: boolean?)
+			hosted.setup(function(it)
+				local world = it.place.server
+				local sent, warned = {}, {}
+				local files = world.services.DataStoreService
+				world.services.DataStoreService = {
+					GetDataStore = function(_self: any, name: string): any
+						if name ~= "Worlds" then
+							return files:GetDataStore(name)
+						end
+						return {
+							GetAsync = function(_store: any, key: string): any
+								if broken then
+									error("no data stores today", 0)
+								end
+								return kept[key]
+							end,
+							SetAsync = function(_store: any, key: string, value: any)
+								assert.equal(type(value), "string")
+								kept[key] = value
+							end,
+						}
+					end,
+				}
+				world.services.EncodingService = {
+					Base64Encode = function(_self: any, bytes: buffer): buffer
+						return buffer.fromstring(Base64Coder.encode(bytes))
+					end,
+					Base64Decode = function(_self: any, bytes: buffer): buffer
+						return Base64Coder.decode(buffer.tostring(bytes))
+					end,
+				}
+				world.services.TeleportService = {
+					TeleportAsync = function(_self: any, to: number, who: { any })
+						table.insert(sent, { to, who[1].Name })
+					end,
+				}
+				world.services.Players.GetPlayerByUserId = function(_self: any, id: number): any
+					return {
+						UserId = id,
+						Parent = true,
+						GetAttribute = function(_player: any, name: string): any
+							return name == "Gold"
+						end,
+					}
+				end
+				luau.load(script, {
+					debugName = "docs/API.md",
+					environment = {
+						game = world.game,
+						task = world.task,
+						require = function(what: any): any
+							return world.load(what.path)
+						end,
+						warn = function(what: string)
+							table.insert(warned, what)
+						end,
+					},
+				})()
+				play(it, sent, warned)
+				assert.equal(it.warnings, {})
+			end)
+		end
+		local function enter(it: hosted.Hosted, name: string, age: number): any
+			local machine = it.place.machine(name)
+			machine.player.AccountAge = age
+			machine.link:enter({})
+			machine.link:send({ type = "connectConfirm" })
+			return machine
+		end
+
+		visit(function(it, sent, warned)
+			assert.equal(it.place.said.straight, true)
+			local ana, new = enter(it, "ana", 5), enter(it, "new", 0)
+			it.beat(120)
+			assert.equal(Vars.state.tick > 100, true)
+			assert.truthy(#ana.packets > 10)
+			assert.equal(#new.packets, 1)
+			ana.link:send({ type = "quit" })
+			assert.equal(sent, { { 1234567, "ana" } } :: any)
+			assert.equal(kept.main, nil)
+			-- As Roblox closes the server.
+			Vars.state.wave = 7
+			for _, close in it.closing do
+				close()
+			end
+			assert.equal(type(kept.main), "string")
+			assert.equal(warned, {})
+		end)
+		local first = kept.main
+		visit(function(it, _sent, warned)
+			assert.equal(Vars.state.wave, 7)
+			-- And every five minutes.
+			enter(it, "ana", 5)
+			it.beat(5)
+			it.place.now += 300
+			it.beat(1)
+			assert.truthy(kept.main ~= first)
+			assert.equal(warned, {})
+		end)
+		-- One that can't be loaded isn't written over, and one that can't be read is.
+		first = kept.main
+		visit(function(it, _sent, warned)
+			assert.equal(Vars.state.wave, 1)
+			it.place.now += 300
+			it.beat(1)
+			assert.equal(kept.main, first)
+			assert.equal(#warned, 1)
+		end, true)
+		kept.main = Base64Coder.encode(buffer.fromstring("no save"))
+		visit(function(_it, _sent, warned)
+			assert.equal(Vars.state.wave, 1)
+			assert.equal(warned, {})
+		end)
+	end,
+})
