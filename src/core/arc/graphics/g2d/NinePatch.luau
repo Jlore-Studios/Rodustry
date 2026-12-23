@@ -440,11 +440,11 @@ function NinePatch.setMiddleHeight(self: NinePatch, middleHeight: number)
 end
 
 function NinePatch.getTotalWidth(self: NinePatch): number
-	return self.leftWidth + self.middleWidth + self.rightWidth
+	return f32(f32(self.leftWidth + self.middleWidth) + self.rightWidth)
 end
 
 function NinePatch.getTotalHeight(self: NinePatch): number
-	return self.topHeight + self.middleHeight + self.bottomHeight
+	return f32(f32(self.topHeight + self.middleHeight) + self.bottomHeight)
 end
 
 -- Set the padding for content inside this ninepatch. By default the padding is set to match the exterior of the
@@ -510,23 +510,23 @@ end
 
 -- Multiplies the top/left/bottom/right sizes and padding by the specified amount.
 function NinePatch.scale(self: NinePatch, scaleX: number, scaleY: number)
-	self.leftWidth *= scaleX
-	self.rightWidth *= scaleX
-	self.topHeight *= scaleY
-	self.bottomHeight *= scaleY
-	self.middleWidth *= scaleX
-	self.middleHeight *= scaleY
+	self.leftWidth = f32(self.leftWidth * scaleX)
+	self.rightWidth = f32(self.rightWidth * scaleX)
+	self.topHeight = f32(self.topHeight * scaleY)
+	self.bottomHeight = f32(self.bottomHeight * scaleY)
+	self.middleWidth = f32(self.middleWidth * scaleX)
+	self.middleHeight = f32(self.middleHeight * scaleY)
 	if self.padLeft ~= -1 then
-		self.padLeft *= scaleX
+		self.padLeft = f32(self.padLeft * scaleX)
 	end
 	if self.padRight ~= -1 then
-		self.padRight *= scaleX
+		self.padRight = f32(self.padRight * scaleX)
 	end
 	if self.padTop ~= -1 then
-		self.padTop *= scaleY
+		self.padTop = f32(self.padTop * scaleY)
 	end
 	if self.padBottom ~= -1 then
-		self.padBottom *= scaleY
+		self.padBottom = f32(self.padBottom * scaleY)
 	end
 end
 

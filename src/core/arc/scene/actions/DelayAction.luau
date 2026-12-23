@@ -17,7 +17,7 @@ export type DelayAction = any
 
 function DelayAction.construct(self: any, duration: number?)
 	DelegateAction.construct(self)
-	self.duration = duration or 0
+	self.duration = f32(duration or 0)
 	self.time = 0
 end
 
@@ -64,7 +64,7 @@ end
 
 -- Sets the length of the delay in seconds.
 function DelayAction.setDuration(self: DelayAction, duration: number)
-	self.duration = duration
+	self.duration = f32(duration)
 end
 
 Class.define(DelayAction, {

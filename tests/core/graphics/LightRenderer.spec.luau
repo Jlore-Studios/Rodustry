@@ -8,6 +8,7 @@ local Core = require("../../../src/core/arc/Core")
 local Draw = require("../../../src/core/arc/graphics/g2d/Draw")
 local drawn = require("../../drawn")
 local Fill = require("../../../src/core/arc/graphics/g2d/Fill")
+local Num = require("../../../src/core/java/Num")
 local Vars = require("../../../src/core/Vars")
 
 return {
@@ -37,6 +38,17 @@ return {
 		assert.equal(list:source(4).ambient.a, 0.5)
 		assert.equal(lights.lights.size, 0)
 		assert.equal(lights.circleIndex, 0)
+		drawn.teardownRenderer()
+	end,
+
+	["an opacity is a float before it is a byte of the color, as Java's parameter is"] = function()
+		drawn.setupRenderer()
+		local lights = Vars.renderer.lights
+		-- Under 16 of 255 as a double. As a float it is the one that 16 of 255 is.
+		local under = 16 / 255 - 1e-9
+		lights:add(1, 2, 30, Color.red, under)
+		assert.equal(lights.circles[1].color, Color.toFloatBits(1, 0, 0, Num.f32(under)))
+		lights.circleIndex = 0
 		drawn.teardownRenderer()
 	end,
 

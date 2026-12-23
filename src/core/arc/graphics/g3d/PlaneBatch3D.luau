@@ -75,6 +75,11 @@ function PlaneBatch3D.flush(self: PlaneBatch3D)
 	Gl.depthMask(true)
 end
 
+-- As upstream's: the vertices that wait stay in batch, and go with the next flush that has a sprite.
+function PlaneBatch3D.discard(self: PlaneBatch3D)
+	self.idx = 0
+end
+
 local function checkFlush(self: PlaneBatch3D)
 	if self.idx >= idiv(idiv(self.batch:getMaxVertices(), 6), 6) then
 		self:flush()
