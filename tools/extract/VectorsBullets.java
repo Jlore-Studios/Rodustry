@@ -1622,6 +1622,38 @@ public class VectorsBullets{
         return new Raw("[" + String.join(",\n", out) + "]");
     }
 
+    /** What each kind says of itself once random numbers are in its own fields and init has run. */
+    static Raw says() throws Exception{
+        Rand rand = new Rand(seed + 13);
+        List<String> out = new ArrayList<>();
+        for(Class<?> kind : kinds){
+            for(int i = 0; i < 6; i++){
+                BulletType type = (BulletType)kind.getConstructor().newInstance();
+                List<String> f = new ArrayList<>();
+                put(type, f, "damage", rand.random(1f, 60f));
+                if(rand.chance(0.6)) put(type, f, "speed", rand.random(8f));
+                if(rand.chance(0.6)) put(type, f, "lifetime", rand.random(5f, 120f));
+                if(rand.chance(0.3)) put(type, f, "maxRange", rand.random(300f));
+                if(rand.chance(0.3)) put(type, f, "splashDamage", rand.random(60f));
+                if(rand.chance(0.3)) put(type, f, "splashDamageRadius", rand.random(60f));
+                if(rand.chance(0.3)) put(type, f, "pierce", rand.chance(0.5));
+                if(rand.chance(0.3)) put(type, f, "hitSize", rand.random(12f));
+                if(rand.chance(0.3)) put(type, f, "trailLength", rand.random(1, 30));
+                if(rand.chance(0.4)) put(type, f, "lightningLength", rand.random(1, 40));
+                for(Field field : kind.getDeclaredFields()){
+                    // the fields that are the kind's own
+                    if(Modifier.isStatic(field.getModifiers()) || !Modifier.isPublic(field.getModifiers()) || rand.chance(0.4)) continue;
+                    if(field.getType() == float.class) put(type, f, field.getName(), rand.random(0.5f, 90f));
+                    else if(field.getType() == boolean.class) put(type, f, field.getName(), rand.chance(0.5));
+                }
+                type.init();
+                out.add(row(kind.getSimpleName(), new Raw("[" + String.join(",", f) + "]"), type.estimateDPS(), type.continuousDamage(),
+                    type.range, type.drawSize, type.lightRadius, type.pierce, type.despawnHit));
+            }
+        }
+        return new Raw("[" + String.join(",\n", out) + "]");
+    }
+
     /** Each kind of bullet, shot at random worlds, with what it carries and what it is aimed at. */
     static String kinds() throws Exception{
         Rand rand = new Rand(seed + 7);
@@ -1629,7 +1661,7 @@ public class VectorsBullets{
         BlockIndexer indexer = Vars.indexer;
         Vars.indexer = new PlainIndexer();
         Liquid[] liquids = {Liquids.water, Liquids.oil, Liquids.slag, Liquids.cryofluid, Liquids.hydrogen, Liquids.arkycite};
-        cases.add("{\"constructed\":" + constructed().text + "}");
+        cases.add("{\"constructed\":" + constructed().text + ",\"says\":" + says().text + "}");
         for(int c = 0; c < kinds.length * 7; c++){
             emptyWorld(16, 16);
             Class<?> kind = kinds[c % kinds.length];

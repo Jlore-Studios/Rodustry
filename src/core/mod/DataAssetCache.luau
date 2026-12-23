@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/mod/DataAssetCache.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: files are data/MemoryFi's; get(byte[]) is getBytes.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: get(byte[]) is getBytes.
 --
 -- The assets data packs bring, by the base32 of their contents' sha256: an asset two packs share is held once.
 --

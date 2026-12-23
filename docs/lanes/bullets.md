@@ -20,6 +20,7 @@ headless and writes `data/upstream/vectors/bullets-<name>.json`.
   worlds with random fields, and the effects they ask for are logged on both sides, so where and in what order each one
   shows is compared too (`bullets-kinds`). Its first row holds what every kind's constructor sets.
   `bullets-strikes` has one bullet on one shielded unit, and the damage and range a type says it has.
+  In whole worlds: mass drivers and `liquid-reactions`, `reactor-thorium` and `reactor-neoplasia` in `parity/` agree.
 - **Slice 5, `lane/bullets-05-drawing`** (contains slice 4): every `load`, `draw`, `drawTrail`, `drawParts` and `drawLight`
   of a bullet, a client's trails, what fires and puddles draw, and the effect a status shows. Java draws each kind at random
   ages, and `BulletDrawing.spec` holds each sprite's place, size, layer and color to it (`bullets-drawn`).
