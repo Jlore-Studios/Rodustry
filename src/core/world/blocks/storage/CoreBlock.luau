@@ -20,8 +20,8 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - Units and players: playerSpawn past its guard, onControlSelect, and the unit cap
 --     that sense reads.
---   - Damage and waves: onDestroyed's blast under coreCapture, and the spawn a campaign
---     core leaves. Net: afterDestroyed's resend of a captured core's tile.
+--   - Damage: onDestroyed's blast under coreCapture. Net: afterDestroyed's resend of a
+--     captured core's tile.
 --   - Rendering: drawPlace, the building's drawing, and the launch, whose length reads
 --     the renderer. The thruster regions stay nil. The sounds and land music are nil, as
 --     every block's are.
@@ -51,7 +51,6 @@ local Time = require("../../../arc/util/Time")
 local UnitType = require("../../../type/UnitType")
 local UnitTypes = require("../../../content/UnitTypes")
 local Vars = require("../../../Vars")
-local Vec2 = require("../../../arc/math/geom/Vec2")
 
 local f32 = Num.f32
 
@@ -62,6 +61,11 @@ export type CoreBlock = any
 
 local function notPorted(what: string): never
 	error(`CoreBlock: not yet ported ({what})`, 3)
+end
+
+-- TypeIO needs the world, which needs the blocks: it is required on first use.
+local function typeIO(): any
+	return (require :: any)("../../../io/TypeIO")
 end
 
 CoreBlock.cloudScaling = f32(1700)
@@ -501,8 +505,19 @@ function CoreBuild.onDestroyed(self: any)
 	Fx.coreExplosion:at(self.x, self.y, self.team.color)
 
 	--add a spawn to the map for future reference - waves should be disabled, so it shouldn't matter
-	if state:isCampaign() and self.team == state.rules.waveTeam and self.team:cores().size <= 1 then
-		notPorted("WaveSpawner")
+	if
+		state:isCampaign()
+		and self.team == state.rules.waveTeam
+		and self.team:cores().size <= 1
+		and Vars.spawner:getSpawns().size == 0
+		and state.rules.sector.planet.enemyCoreSpawnReplace
+	then
+		--do not recache
+		self.tile:setOverlayQuiet((require :: any)("../../../content/Blocks").spawn)
+
+		if not Vars.spawner:getSpawns():contains(self.tile) then
+			Vars.spawner:getSpawns():add(self.tile)
+		end
 	end
 
 	Events.fire(EventType.CoreChangeEvent.new(self))
@@ -733,18 +748,13 @@ end
 
 function CoreBuild.write(self: any, write: any)
 	Building.write(self, write)
-	-- TypeIO.writeVecNullable, whose module the saves lane brings.
-	local commandPos = self.commandPos
-	write:f(if commandPos == nil then 0 / 0 else commandPos.x)
-	write:f(if commandPos == nil then 0 / 0 else commandPos.y)
+	typeIO().writeVecNullable(write, self.commandPos)
 end
 
 function CoreBuild.read(self: any, read: any, revision: number)
 	Building.read(self, read, revision)
 	if revision >= 1 then
-		-- TypeIO.readVecNullable.
-		local x, y = read:f(), read:f()
-		self.commandPos = if x ~= x or y ~= y then nil else Vec2.new(x, y)
+		self.commandPos = typeIO().readVecNullable(read)
 	end
 end
 

@@ -420,7 +420,6 @@ public class VectorsDistribution{
                 tick++;
                 state.tick += delta;
                 state.updateId++;
-                state.teams.updateTeamStats();
                 Time.update();
                 updateEntities();
                 if(i % every == 0 || i == n) samples.add("{\"tick\": " + tick + ", \"builds\": " + sample() + "}");
@@ -1227,6 +1226,41 @@ public class VectorsDistribution{
         s.step(40, 10, 1f);
         s.coreDeltas();
         s.reread();
+        out.add(s.end());
+
+        // A power source feeds what it links to until it's turned off; a derelict one may never update, so it gives nothing.
+        s = start("power sources", 40, 24);
+        s.watch("power-source", "enabled");
+        s.watch("mass-driver", "efficiency", "enabled");
+        s.watch("power-node", "enabled");
+        s.place("power-source", 6, 6, 0);
+        s.place("mass-driver", 10, 6, 0);
+        s.place("battery", 6, 9, 0);
+        s.place("battery", 14, 14, 0);
+        s.place("power-node", 12, 10, 0);
+        s.place("power-source", 24, 6, 0, Team.derelict);
+        s.place("mass-driver", 28, 6, 0, Team.derelict);
+        s.place("power-source", 24, 16, 0);
+        s.place("mass-driver", 28, 16, 0);
+        s.place("power-void", 24, 13, 0);
+        s.step(3, 1, 1f);
+        s.config(6, 6, Point2.pack(10, 6));
+        s.config(6, 6, Point2.pack(12, 10));
+        s.config(24, 16, Point2.pack(28, 16));
+        s.step(3, 1, 1f);
+        s.config(12, 10, Point2.pack(14, 14));
+        s.config(6, 6, Point2.pack(6, 9));
+        s.step(4, 2, 1f);
+        s.enabled(6, 6, false);
+        s.step(40, 10, 1f);
+        s.config(24, 16, Point2.pack(24, 13));
+        s.step(4, 2, 1f);
+        s.enabled(6, 6, true);
+        s.remove(12, 10);
+        s.step(4, 2, 1f);
+        s.team(24, 16, Team.derelict);
+        s.reread();
+        s.step(4, 2, 1f);
         out.add(s.end());
         return out;
     }

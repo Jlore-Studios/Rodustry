@@ -65,23 +65,28 @@ local function toBits(value: number): number
 end
 
 local logic: any = nil
+-- The replay's own world, and the content it was launched with: another spec in the process may replace that.
+local ownWorld: any = nil
+local launched: any = nil
+local junction: any = nil
 
--- The launch, once for a process: the content and one Logic, as the Java harness's setup makes them.
+-- The launch: the content and one Logic, as the Java harness's setup makes them.
 local function launch()
-	if logic == nil then
-		Vars.headless = true
+	if logic == nil or Vars.content ~= launched then
 		Vars.init()
-		Vars.world = World.new()
+		ownWorld = World.new()
+		Vars.world = ownWorld
 		Vars.content:createBaseContent()
 		logic = Logic.new()
 		Vars.content:init()
+		launched = Vars.content
+		junction = nil
 	end
+	Vars.world = ownWorld
 end
 
 -- The duct junction: no upstream block is one, so the harness and the replay each make one. A content loader of its own
 -- keeps it out of the game's.
-local junction: any = nil
-
 local function ductJunction(): any
 	if junction == nil then
 		local content = Vars.content
@@ -408,7 +413,6 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 			clock.tick += 1
 			Vars.state.tick += delta
 			Vars.state.updateId += 1
-			Vars.state.teams:updateTeamStats()
 			Time.update()
 			updateEntities()
 			if i % op.every == 0 or i == op.n then
@@ -447,7 +451,7 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 end
 
 -- Runs a scenario from the log, and errors at the first thing that differs from Java's.
-function replay.run(scenario: Scenario)
+local function play(scenario: Scenario)
 	launch()
 	logic:reset()
 	Groups.clear()
@@ -484,6 +488,18 @@ function replay.run(scenario: Scenario)
 		if text ~= scenario.rand[half + 1] then
 			error(`{scenario.name}: the random numbers' state {half} is {text}, not {scenario.rand[half + 1]}`, 0)
 		end
+	end
+end
+
+-- Runs the scenario, and leaves the port's globals as it found them, for the next spec.
+function replay.run(scenario: Scenario)
+	local world, headless, state = Vars.world, Vars.headless, Vars.state
+	Vars.headless = true
+	local ok, err = pcall(play, scenario)
+	Groups.clear()
+	Vars.world, Vars.headless, Vars.state = world, headless, state
+	if not ok then
+		error(err, 0)
 	end
 end
 

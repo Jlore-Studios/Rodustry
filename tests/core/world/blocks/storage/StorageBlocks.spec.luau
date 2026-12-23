@@ -4,7 +4,7 @@
 -- Unloader): their defaults and constructors, the core's init radii, placement,
 -- break and replace reads and shown-planet sync, the unloader's item config, item
 -- cache, setStats (held to Java's blockstats vectors, stats.json) and bar removal,
--- and the paths that error until the buildings and the world land, and every
+-- and the paths that error until the pieces they need land, and every
 -- storage block in a content build held to Java's
 -- initialized content dump through the content check's compare
 -- (tools/content/parity.luau), which "block" pending whole would otherwise skip.
@@ -19,6 +19,7 @@ local BlockGroup = require("../../../../../src/core/world/meta/BlockGroup")
 local Building = require("../../../../../src/core/entities/Building")
 local ContentData = require("../../../../../src/core/content/ContentData")
 local CoreBlock = require("../../../../../src/core/world/blocks/storage/CoreBlock")
+local Effect = require("../../../../../src/core/entities/Effect")
 local Env = require("../../../../../src/core/world/meta/Env")
 local Fx = require("../../../../../src/core/content/Fx")
 local Interp = require("../../../../../src/core/arc/math/Interp")
@@ -425,6 +426,81 @@ return {
 		end
 		rules.editor = false
 		assert.equal(table.concat(seen, " "), "false false false true")
+	end,
+
+	["a campaign's last wave core leaves a spawn behind, where its planet says so"] = function()
+		build()
+		local base: any = Building
+		local before = rawget(base, "onDestroyed")
+		-- Building's own part needs Damage, and the dust needs its effect, both the bullets lane's: this holds the rest.
+		base.onDestroyed = function() end
+		local effect: any = Effect
+		local dust = effect.shockwaveDust
+		effect.shockwaveDust = function() end
+		local state, spawner, world, headless = Vars.state, Vars.spawner, Vars.world, Vars.headless
+		local ok, err = pcall(function()
+			Vars.headless = true
+			local spawns = Seq.new()
+			Vars.spawner = {
+				getSpawns = function()
+					return spawns
+				end,
+			} :: any
+			local cores = Seq.new()
+			local waves: any = { color = Team.crux.color }
+			function waves.cores()
+				return cores
+			end
+			local block = CoreBlock.new("spawncorish")
+			local planet, campaign = { enemyCoreSpawnReplace = true }, true
+			Vars.state = {
+				isCampaign = function()
+					return campaign
+				end,
+				rules = { waveTeam = waves, sector = { planet = planet } },
+			} :: any
+
+			local function destroy(team: any): any
+				local tile = Tile.new(3, 4)
+				local core: any = setmetatable({
+					block = block,
+					team = team,
+					tile = tile,
+					x = 24,
+					y = 32,
+				}, CoreBlock.CoreBuild)
+				core:onDestroyed()
+				return tile
+			end
+			local function left(tile: any): boolean
+				return tile:overlay().name == "spawn"
+			end
+
+			campaign = false
+			assert.equal(left(destroy(waves)), false, "outside the campaign")
+			campaign = true
+			assert.equal(left(destroy(Team.sharded)), false, "another team's core")
+			planet.enemyCoreSpawnReplace = false
+			assert.equal(left(destroy(waves)), false, "a planet that keeps no spawn")
+			planet.enemyCoreSpawnReplace = true
+			cores:add(1)
+			cores:add(2)
+			assert.equal(left(destroy(waves)), false, "the team has another core")
+			assert.equal(spawns.size, 0)
+			cores:removeInt(0)
+			local tile = destroy(waves)
+			assert.truthy(left(tile), "its last core")
+			assert.equal(spawns.size, 1)
+			assert.truthy(rawequal(spawns:first(), tile))
+			assert.equal(left(destroy(waves)), false, "the map has a spawn already")
+			assert.equal(spawns.size, 1)
+		end)
+		base.onDestroyed = before
+		effect.shockwaveDust = dust
+		Vars.state, Vars.spawner, Vars.world, Vars.headless = state, spawner, world, headless
+		if not ok then
+			error(err, 0)
+		end
 	end,
 
 	["Unloader has upstream's defaults, config, item cache and no items bar"] = function()

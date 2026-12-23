@@ -29,14 +29,9 @@ local function notPorted(what: string): never
 	error(`DuctJunction: not yet ported ({what})`, 3)
 end
 
--- TypeIO.writeItem: an item's id as a short, or -1 for null. The saves lane's TypeIO takes over once it is in main.
-local function writeItem(write: any, item: any)
-	write:s(if item == nil then -1 else item.id)
-end
-
-local function readItem(read: any): any
-	local id = read:s()
-	return if id == -1 then nil else (require :: any)("../../../Vars").content:item(id)
+-- TypeIO needs the world, which needs the blocks: it is required on first use.
+local function typeIO(): any
+	return (require :: any)("../../../io/TypeIO")
 end
 
 function DuctJunction.construct(self: DuctJunction, name: string)
@@ -170,7 +165,7 @@ function DuctJunctionBuild.write(self: any, write: any)
 	Building.write(self, write)
 	for i = 1, 4 do
 		write:f(self.times[i])
-		writeItem(write, self.itemdata[i])
+		typeIO().writeItem(write, self.itemdata[i])
 	end
 end
 
@@ -178,7 +173,7 @@ function DuctJunctionBuild.read(self: any, read: any, revision: number)
 	Building.read(self, read, revision)
 	for i = 1, 4 do
 		self.times[i] = read:f()
-		self.itemdata[i] = readItem(read)
+		self.itemdata[i] = typeIO().readItem(read)
 	end
 end
 
