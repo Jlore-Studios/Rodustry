@@ -601,6 +601,7 @@ public class VectorsUnitsFragments{
                     Vars.content.createBaseContent();
                     add(Vars.logic = new Logic());
                     Vars.content.init();
+                    app = Core.app; // whose queue VectorsUiScreens' play runs, as its own json sets it
                     java.nio.file.Files.write(dir.resolve("units-fragments.json"), json().getBytes(StandardCharsets.UTF_8));
                 }catch(Throwable e){
                     error[0] = e;
