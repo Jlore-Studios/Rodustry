@@ -1,0 +1,453 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- The renderer's backend (Backend.luau) of the interface: sprites on the screen, in pixels from its bottom left corner. An
+-- image is an ImageLabel, a plain rectangle a Frame, a triangle an ImageLabel of a white one, and a character a TextLabel,
+-- with the border and the shadow its font asks for.
+--
+-- Everything lies in one ScreenGui, side by side, placed from its bottom edge, and a ZIndex is a level. Offsets are whole pixels in Roblox, so a sprite
+-- that isn't turned has its edges rounded, each by itself: sprites that touch still do.
+--
+-- Only Roblox Studio can show whether these hold (docs/lanes/ui.md lists them): that an ImageLabel with an ImageRectSize
+-- below 0 is mirrored, and that a character stands in the middle of its line.
+local AssetService = game:GetService("AssetService")
+
+local Assets = require("./Assets")
+local Backend = require("./Backend")
+
+local ScreenBackend = {}
+ScreenBackend.__index = ScreenBackend
+
+-- The side of the triangle's image, in pixels.
+local TRIANGLE = 64
+
+-- The color of an image that isn't there, so that it is seen to be missing.
+local MISSING = Color3.new(1, 0, 1)
+-- What stands for a character the font lacks (its code is 0).
+local LACKING = "□"
+
+type ScreenSprite = {
+	look: Backend.Look,
+	-- What is moved: the image, the rectangle, or the character (its shadow, when it has one, with the character in it).
+	object: GuiObject,
+	image: ImageLabel?,
+	asset: Assets.Asset?,
+	-- The character itself, its shadow, and its border.
+	text: TextLabel?,
+	shadow: TextLabel?,
+	border: UIStroke?,
+	-- What a cut character is in, which clips it.
+	window: Frame?,
+	x: number,
+	y: number,
+	rotation: number,
+	width: number,
+	height: number,
+	flipX: boolean,
+	flipY: boolean,
+	cutLeft: number,
+	cutBottom: number,
+	cutRight: number,
+	cutTop: number,
+	-- Whether it is to be placed again when the frame ends.
+	moved: boolean,
+}
+
+export type ScreenBackend = typeof(setmetatable(
+	{} :: {
+		assets: Assets.Assets,
+		gui: ScreenGui,
+		-- The image of a right triangle, once one is asked for: nil if Roblox makes none.
+		triangle: Content?,
+		triangleMade: boolean,
+		-- The sprites to place when the frame ends.
+		changed: { ScreenSprite },
+	},
+	ScreenBackend
+))
+
+-- order: what the gui is in front of, among other ScreenGuis.
+function ScreenBackend.new(assets: Assets.Assets, parent: Instance, order: number?): ScreenBackend
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "Rodustry"
+	gui.ResetOnSpawn = false
+	-- The game's screen is all of the window: its margins keep clear of Roblox's own buttons (HostGraphics).
+	gui.ScreenInsets = Enum.ScreenInsets.None
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.DisplayOrder = order or 0
+	gui.Parent = parent
+	return setmetatable({
+		assets = assets,
+		gui = gui,
+		triangle = nil :: Content?,
+		triangleMade = false,
+		changed = {},
+	}, ScreenBackend)
+end
+
+-- A right triangle: white below its diagonal, from the bottom left to the top right, and clear above. Roblox makes images
+-- only where the game may use EditableImages. Elsewhere there is none, and a triangle isn't seen.
+local function triangle(self: ScreenBackend): Content?
+	if not self.triangleMade then
+		self.triangleMade = true
+		local pixels = buffer.create(TRIANGLE * TRIANGLE * 4)
+		for y = 0, TRIANGLE - 1 do
+			for x = 0, TRIANGLE - 1 do
+				local white = if x + y >= TRIANGLE - 1 then 0xFFFFFFFF else 0x00FFFFFF
+				buffer.writeu32(pixels, (y * TRIANGLE + x) * 4, white)
+			end
+		end
+		local ok, made = pcall(function(): Content
+			local size = Vector2.new(TRIANGLE, TRIANGLE)
+			local image = AssetService:CreateEditableImage({ Size = size })
+			image:WritePixelsBuffer(Vector2.zero, size, pixels)
+			return Content.fromObject(image)
+		end)
+		if ok then
+			self.triangle = made
+		else
+			warn(`Rodustry: no triangles in the interface: {made}`)
+		end
+	end
+	return self.triangle
+end
+
+local function plain(object: GuiObject)
+	object.BackgroundTransparency = 1
+	object.BorderSizePixel = 0
+	-- The game finds what is under the mouse by itself (HostInput).
+	object.Active = false
+	object.Visible = false
+end
+
+local function newText(look: Backend.Look): TextLabel
+	local label = Instance.new("TextLabel")
+	plain(label)
+	local code = look.code or 0
+	label.Text = if code == 0 then LACKING else utf8.char(code)
+	label.Font = look.font.face.font
+	label.TextWrapped = false
+	return label
+end
+
+local function glyph(self: ScreenBackend, sprite: ScreenSprite)
+	local look = sprite.look
+	local font = look.font
+	-- A font of images: each character is a sprite of its own.
+	local name = if font.face.images ~= nil then font.face.images(look.code) else nil
+	if name ~= nil then
+		sprite.asset = self.assets:get(name)
+		local image = Instance.new("ImageLabel")
+		plain(image)
+		image.ScaleType = Enum.ScaleType.Fit
+		if sprite.asset ~= nil then
+			image.Image = sprite.asset.image
+		else
+			image.BackgroundTransparency = 0
+			image.BackgroundColor3 = MISSING
+		end
+		sprite.image, sprite.object = image, image
+		return
+	end
+
+	local text = newText(look)
+	sprite.text, sprite.object = text, text
+	local parameter = font.parameter
+	if parameter.borderWidth > 0 then
+		local border = Instance.new("UIStroke")
+		border.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+		local color = parameter.borderColor
+		border.Color = Color3.new(color.r, color.g, color.b)
+		border.Parent = text
+		sprite.border = border
+	end
+	if parameter.shadowOffsetY ~= 0 then
+		-- A child is always in front of its parent, so the shadow holds the character.
+		local shadow = newText(look)
+		local color = parameter.shadowColor
+		shadow.TextColor3 = Color3.new(color.r, color.g, color.b)
+		text.Visible = true
+		text.Parent = shadow
+		sprite.shadow, sprite.object = shadow, shadow
+	end
+end
+
+function ScreenBackend.create(self: ScreenBackend, look: Backend.Look): ScreenSprite
+	local sprite: ScreenSprite = {
+		look = look,
+		object = nil :: any,
+		image = nil,
+		asset = nil,
+		text = nil,
+		shadow = nil,
+		border = nil,
+		window = nil,
+		x = 0,
+		y = 0,
+		rotation = 0,
+		width = 0,
+		height = 0,
+		flipX = false,
+		flipY = false,
+		cutLeft = 0,
+		cutBottom = 0,
+		cutRight = 0,
+		cutTop = 0,
+		moved = false,
+	}
+	if look.kind == "glyph" then
+		glyph(self, sprite)
+	elseif look.kind == "triangle" then
+		local image = Instance.new("ImageLabel")
+		plain(image)
+		local content = triangle(self)
+		if content ~= nil then
+			image.ImageContent = content
+			sprite.asset = { image = "", width = TRIANGLE, height = TRIANGLE }
+		end
+		sprite.image, sprite.object = image, image
+	else
+		local asset = if look.image ~= nil then self.assets:get(look.image) else nil
+		if asset ~= nil then
+			local image = Instance.new("ImageLabel")
+			plain(image)
+			image.ScaleType = Enum.ScaleType.Stretch
+			image.Image = asset.image
+			sprite.image, sprite.object, sprite.asset = image, image, asset
+		else
+			local frame = Instance.new("Frame")
+			plain(frame)
+			if look.kind == "image" then
+				frame.BackgroundColor3 = MISSING
+			end
+			sprite.object = frame
+		end
+	end
+	sprite.object.Parent = self.gui
+	return sprite
+end
+
+local function change(self: ScreenBackend, sprite: ScreenSprite)
+	if not sprite.moved then
+		sprite.moved = true
+		table.insert(self.changed, sprite)
+	end
+end
+
+function ScreenBackend.setSize(self: ScreenBackend, sprite: ScreenSprite, width: number, height: number)
+	sprite.width, sprite.height = width, height
+	change(self, sprite)
+end
+
+function ScreenBackend.setFlip(self: ScreenBackend, sprite: ScreenSprite, flipX: boolean, flipY: boolean)
+	sprite.flipX, sprite.flipY = flipX, flipY
+	change(self, sprite)
+end
+
+function ScreenBackend.setCut(
+	self: ScreenBackend,
+	sprite: ScreenSprite,
+	left: number,
+	bottom: number,
+	right: number,
+	top: number
+)
+	sprite.cutLeft, sprite.cutBottom, sprite.cutRight, sprite.cutTop = left, bottom, right, top
+	change(self, sprite)
+end
+
+function ScreenBackend.setColor(
+	_self: ScreenBackend,
+	sprite: ScreenSprite,
+	red: number,
+	green: number,
+	blue: number,
+	alpha: number
+)
+	local color, clear = Color3.new(red, green, blue), 1 - alpha
+	local text, image = sprite.text, sprite.image
+	if text ~= nil then
+		text.TextColor3 = color
+		text.TextTransparency = clear
+		if sprite.border ~= nil then
+			sprite.border.Transparency = clear
+		end
+		if sprite.shadow ~= nil then
+			sprite.shadow.TextTransparency = 1 - alpha * sprite.look.font.parameter.shadowColor.a
+		end
+	elseif image ~= nil and sprite.asset ~= nil then
+		image.ImageColor3 = color
+		image.ImageTransparency = clear
+	elseif sprite.look.kind ~= "triangle" then
+		if sprite.look.kind == "rect" then
+			sprite.object.BackgroundColor3 = color
+		end
+		sprite.object.BackgroundTransparency = clear
+	end
+end
+
+-- The part of its image a sprite shows: what its look names, less what is cut, mirrored as the sprite is.
+local function region(sprite: ScreenSprite)
+	local image, asset, look = sprite.image, sprite.asset, sprite.look
+	if image == nil or asset == nil then
+		return
+	end
+	local left, right = sprite.cutLeft, sprite.cutRight
+	local top, bottom = sprite.cutTop, sprite.cutBottom
+	if sprite.flipX then
+		left, right = right, left
+	end
+	if sprite.flipY then
+		top, bottom = bottom, top
+	end
+	local whole = look.u == 0 and look.v == 0 and look.u2 == 1 and look.v2 == 1
+	if whole and left == 0 and right == 0 and top == 0 and bottom == 0 and not sprite.flipX and not sprite.flipY then
+		image.ImageRectOffset, image.ImageRectSize = Vector2.zero, Vector2.zero
+		return
+	end
+	local wide, tall = (look.u2 - look.u) * asset.width, (look.v2 - look.v) * asset.height
+	local x, y = look.u * asset.width + left * wide, look.v * asset.height + top * tall
+	local width, height = wide * (1 - left - right), tall * (1 - top - bottom)
+	if sprite.flipX then
+		x, width = x + width, -width
+	end
+	if sprite.flipY then
+		y, height = y + height, -height
+	end
+	image.ImageRectOffset = Vector2.new(x, y)
+	image.ImageRectSize = Vector2.new(width, height)
+end
+
+-- Size of a character's letters, and of what is drawn around them, for the box it has now.
+local function letters(sprite: ScreenSprite)
+	local text = sprite.text
+	if text == nil then
+		return
+	end
+	local font = sprite.look.font
+	local parameter, face = font.parameter, font.face
+	-- How much larger the box is than the font's own.
+	local scale = sprite.height / face.boxHeight(parameter.size)
+	local size = parameter.size * face.line * scale
+	text.TextSize = size
+	if sprite.border ~= nil then
+		sprite.border.Thickness = parameter.borderWidth * scale
+	end
+	if sprite.shadow ~= nil then
+		sprite.shadow.TextSize = size
+		local down = math.max(1, math.round(parameter.shadowOffsetY * scale))
+		text.Size = UDim2.fromScale(1, 1)
+		text.Position = UDim2.fromOffset(0, -down)
+	end
+end
+
+-- The offset of a character from its box's top: its shadow is what is placed, that far below it.
+local function drop(sprite: ScreenSprite): number
+	return if sprite.shadow ~= nil and sprite.text ~= nil then -sprite.text.Position.Y.Offset else 0
+end
+
+-- What is on the screen of a sprite, as a whole.
+local function shownOf(sprite: ScreenSprite): GuiObject
+	local window = sprite.window
+	return if window ~= nil then window :: GuiObject else sprite.object
+end
+
+-- A cut character is in a frame as large as what is left of it.
+local function window(self: ScreenBackend, sprite: ScreenSprite): Frame?
+	local cut = sprite.cutLeft > 0 or sprite.cutBottom > 0 or sprite.cutRight > 0 or sprite.cutTop > 0
+	local frame, object = sprite.window, sprite.object
+	if frame == nil then
+		if not cut then
+			return nil
+		end
+		local made = Instance.new("Frame")
+		plain(made)
+		made.ClipsDescendants = true
+		made.Visible = object.Visible
+		made.ZIndex = object.ZIndex
+		made.Parent = self.gui
+		object.Visible = true
+		object.Parent = made
+		sprite.window = made
+		return made
+	elseif not cut then
+		object.Visible = frame.Visible
+		object.ZIndex = frame.ZIndex
+		object.Parent = self.gui
+		frame:Destroy()
+		sprite.window = nil
+		return nil
+	end
+	return frame
+end
+
+local function place(self: ScreenBackend, sprite: ScreenSprite)
+	region(sprite)
+	letters(sprite)
+	local object, width, height = sprite.object, sprite.width, sprite.height
+	local down = drop(sprite)
+	-- Down from the bottom edge.
+	local x, y = sprite.x, -sprite.y
+	if sprite.rotation ~= 0 then
+		if sprite.text ~= nil then
+			window(self, sprite)
+		end
+		-- It turns around its middle, clockwise.
+		local w, h = math.max(1, math.round(width)), math.max(1, math.round(height))
+		object.Size = UDim2.fromOffset(w, h)
+		object.Position = UDim2.new(0, math.round(x - w / 2), 1, math.round(y - h / 2) + down)
+		object.Rotation = -sprite.rotation
+		return
+	end
+	object.Rotation = 0
+	local left, top = math.round(x - width / 2), math.round(y - height / 2)
+	local right, bottom = math.round(x + width / 2), math.round(y + height / 2)
+	local cutLeft = math.round(x - width / 2 + sprite.cutLeft * width)
+	local cutTop = math.round(y - height / 2 + sprite.cutTop * height)
+	local cutRight = math.round(x + width / 2 - sprite.cutRight * width)
+	local cutBottom = math.round(y + height / 2 - sprite.cutBottom * height)
+	if sprite.text ~= nil then
+		local frame = window(self, sprite)
+		object.Size = UDim2.fromOffset(right - left, bottom - top)
+		if frame ~= nil then
+			frame.Position = UDim2.new(0, cutLeft, 1, cutTop)
+			frame.Size = UDim2.fromOffset(cutRight - cutLeft, cutBottom - cutTop)
+			object.Position = UDim2.fromOffset(left - cutLeft, top - cutTop + down)
+		else
+			object.Position = UDim2.new(0, left, 1, top + down)
+		end
+		return
+	end
+	-- Something thinner than a pixel is still seen.
+	object.Position = UDim2.new(0, cutLeft, 1, cutTop)
+	object.Size = UDim2.fromOffset(math.max(1, cutRight - cutLeft), math.max(1, cutBottom - cutTop))
+end
+
+function ScreenBackend.move(self: ScreenBackend, sprites: { ScreenSprite }, placements: { number }, count: number)
+	for i = 1, count do
+		local sprite, at = sprites[i], (i - 1) * 4
+		sprite.x, sprite.y = placements[at + 1], placements[at + 2]
+		sprite.rotation = placements[at + 4]
+		local shown = shownOf(sprite)
+		shown.ZIndex = placements[at + 3]
+		shown.Visible = true
+		change(self, sprite)
+	end
+end
+
+function ScreenBackend.finish(self: ScreenBackend)
+	for _, sprite in self.changed do
+		sprite.moved = false
+		place(self, sprite)
+	end
+	table.clear(self.changed)
+end
+
+function ScreenBackend.hide(_self: ScreenBackend, sprite: ScreenSprite)
+	shownOf(sprite).Visible = false
+end
+
+function ScreenBackend.destroy(_self: ScreenBackend, sprite: ScreenSprite)
+	shownOf(sprite):Destroy()
+end
+
+return ScreenBackend

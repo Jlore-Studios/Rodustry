@@ -10,6 +10,7 @@ local Color = require("../../src/core/arc/graphics/Color")
 local Draw = require("../../src/core/arc/graphics/g2d/Draw")
 local Fill = require("../../src/core/arc/graphics/g2d/Fill")
 local Levels = require("../../roblox/client/render/Levels")
+local Mat = require("../../src/core/arc/math/Mat")
 local Num = require("../../src/core/java/Num")
 local Lines = require("../../src/core/arc/graphics/g2d/Lines")
 local Rand = require("../../src/core/arc/math/Rand")
@@ -721,5 +722,195 @@ return {
 		levels:clear()
 		assert.equal(levels:place(128, 132, 256, 264, 0), 1)
 		assert.equal(levels:place(-500, 0, 8, 8, 0), 2)
+	end,
+
+	["a scissor cuts sprites, in pixels"] = function()
+		local list, sprites, backend = setup()
+		function backend.setCut(_self: any, sprite: any, left: number, bottom: number, right: number, top: number)
+			sprite.cut = { left, bottom, right, top }
+		end
+		local region = Core.atlas:find("wide")
+		list:begin()
+		Draw.reset()
+		-- Two pixels to a unit, from the list's (-10, -20): the box from (0, 0) to (20, 10).
+		list:call({ name = "scissor", x = 20, y = 40, width = 40, height = 20 })
+		Fill.rect(0, 5, 10, 4) -- half of it
+		Fill.rect(10, 5, 2, 2) -- inside
+		Fill.rect(-6, 5, 10, 4) -- left of it
+		Draw.rect(region, 18, 8, 8, 8)
+		Draw.rect(region, 30, 5, 8, 8)
+		Draw.rect(region, 19, 5, 8, 8, 45) -- turned, with its middle inside
+		Draw.rect(region, 21, 5, 8, 8, 45)
+		Fill.tri(1, 1, 5, 1, 5, 3)
+		Fill.tri(-5, 1, -1, 1, -1, 3) -- left of it
+		list:call({ name = "scissor" })
+		Fill.rect(-6, 5, 10, 4)
+		list:finish()
+		sprites:show(list, -10, -20, 100, 100, 2)
+
+		local shown, triangles = {}, 0
+		for _, s in backend.visible() do
+			local cut = if s.cut ~= nil then table.concat(s.cut, " ") else ""
+			if s.look.kind == "triangle" then
+				triangles += 1
+				assert.truthy(s.x > 0)
+			else
+				table.insert(shown, `{s.look.kind} {s.x} {s.y} {s.width} {s.height} {s.rotation} {cut}`)
+			end
+		end
+		table.sort(shown)
+		local want = {
+			"image 18 8 8 8 0 0 0 0.25 0.25",
+			"image 19 5 8 8 45 ",
+			"rect -6 5 10 4 0 ",
+			"rect 10 5 2 2 0 ",
+			"rect 2.5 5 5 4 0 ",
+		}
+		assert.equal(table.concat(shown, "\n"), table.concat(want, "\n"))
+		assert.truthy(triangles > 0)
+
+		-- The next frame has no scissor of this one's, and takes the cut back.
+		frame(list, sprites, function()
+			Draw.rect(region, 18, 8, 8, 8)
+		end)
+		assert.equal(table.concat(backend.visible()[1].cut, " "), "0 0 0 0")
+		cleanup()
+	end,
+
+	["without a cut, what a scissor's edge crosses shows whole or not at all"] = function()
+		local list, sprites, backend = setup()
+		local region = Core.atlas:find("wide")
+		frame(list, sprites, function()
+			list:call({ name = "scissor", x = 1000, y = 1000, width = 20, height = 20 })
+			Draw.rect(region, 19, 5, 8, 8)
+			Draw.rect(region, 21, 5, 8, 8)
+		end)
+		local shown = backend.visible()
+		assert.equal(#shown, 1)
+		assert.equal(shown[1].x, 19)
+		cleanup()
+	end,
+
+	["a transform moves, turns and scales what follows it"] = function()
+		local list, sprites, backend = setup()
+		local region = Core.atlas:find("wide")
+		local steps = 0
+		sprites.onStep = function()
+			steps += 1
+		end
+		local function one(draw: () -> ()): any
+			frame(list, sprites, draw)
+			local shown = backend.visible()
+			assert.equal(#shown, 1)
+			return shown[1]
+		end
+		local function is(s: any, x: number, y: number, width: number, height: number, rotation: number)
+			assert.near(s.x, x, 1e-3)
+			assert.near(s.y, y, 1e-3)
+			assert.near(s.width, width, 1e-3)
+			assert.near(s.height, height, 1e-3)
+			assert.near(s.rotation, rotation, 1e-3)
+		end
+		local mat = Mat.new():translate(100, 50):rotate(90):scale(2, 2)
+		is(
+			one(function()
+				Draw.trans(mat)
+				Draw.rect(region, 10, 1, 4, 6)
+				Draw.trans()
+			end),
+			98,
+			70,
+			8,
+			12,
+			90
+		)
+		is(
+			one(function()
+				Draw.trans(mat)
+				Fill.quad(8, -2, 8, 4, 12, 4, 12, -2)
+				Draw.trans()
+			end),
+			98,
+			70,
+			8,
+			12,
+			90
+		)
+		-- A mirror flips it.
+		local flipped = one(function()
+			Draw.trans(Mat.new():scale(1, -3))
+			Draw.rect(region, 10, 1, 4, 6)
+			Draw.trans()
+		end)
+		is(flipped, 10, -3, 4, 18, 0)
+		assert.equal(flipped.flipX, false)
+		assert.equal(flipped.flipY, true)
+		-- It ends with its frame, and with the plain one.
+		is(
+			one(function()
+				Draw.trans(mat)
+				Draw.trans(Mat.new())
+				Draw.rect(region, 10, 1, 4, 6)
+				Draw.trans(mat)
+			end),
+			10,
+			1,
+			4,
+			6,
+			0
+		)
+		is(
+			one(function()
+				Draw.rect(region, 10, 1, 4, 6)
+			end),
+			10,
+			1,
+			4,
+			6,
+			0
+		)
+		assert.equal(steps, 0)
+		cleanup()
+	end,
+
+	["a font's page shows characters and images"] = function()
+		local list = drawn.setup()
+		local backend = newBackend()
+		local region = Core.atlas:find("wide")
+		local page, other = { font = { file = "a" } }, { font = { file = "b" } }
+		local sprites = SpriteFrame.new(backend, {
+			find = function(texture: any, u: number): (number?, any)
+				if texture ~= page and texture ~= other then
+					return nil, nil
+				elseif u == 0.75 then
+					return nil, region
+				end
+				return u * 128, nil
+			end,
+		})
+		local letter = TextureRegion.new()
+		local function draw(texture: any, u: number, x: number)
+			letter.texture = texture
+			letter.u, letter.u2, letter.v, letter.v2 = u, u + 0.01, 0, 0.5
+			Draw.rect(letter, x, 0, 5, 9)
+		end
+		frame(list, sprites, function()
+			draw(page, 0.5, 0) -- @
+			draw(page, 0.25, 10) -- a space, which nobody sees
+			draw(other, 0.5, 20)
+			draw(page, 0.5, 30)
+			draw(page, 0.75, 40)
+		end)
+		local shown = backend.visible()
+		assert.equal(#shown, 4)
+		assert.equal(shown[1].look.kind, "glyph")
+		assert.equal(shown[1].look.code, 64)
+		assert.equal(shown[1].look.font.file, "a")
+		assert.equal(shown[2].look.font.file, "b")
+		assert.equal(shown[3].look, shown[1].look)
+		assert.equal(shown[4].look.kind, "image")
+		assert.equal(shown[4].look.image, "wide")
+		assert.equal(shown[4].look.u2, region.u2)
+		cleanup()
 	end,
 }
