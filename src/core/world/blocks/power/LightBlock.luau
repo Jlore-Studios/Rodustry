@@ -129,7 +129,7 @@ end
 function LightBuild.buildConfiguration(self: any, table_: any)
 	table_
 		:button(Icon.pencil, Styles.cleari, function()
-			Vars.ui.picker:show(Tmp.c1:setInt(self.color):aFloat(0.5), false, function(res: any)
+			Vars.ui.picker:showColor(Tmp.c1:setInt(self.color):aFloat(0.5), false, function(res: any)
 				self:configure(res:rgba())
 			end)
 			self:deselect()

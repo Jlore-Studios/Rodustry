@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/BeamDrill.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bar's contents.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the building's field warmup is warmupField.
 
 -- A drill that mines walls ahead of it with beams, one per tile of its facing side, up to
 -- range tiles away: its building gathers each facing wall's drop every getDrillTime ticks.
@@ -8,10 +8,8 @@
 -- The translation: init first puts a dumped drillMultipliers and blockedItems back in their
 -- classes (port-only, as Drill's init does). rand starts where Java's new Rand(0) does
 -- (Rand's header); a content build's dump keeps the constructor's (the $rand marker).
---
--- Partial (port/status.json), each missing path erroring "not yet ported": the drill-speed bar's contents,
--- since Bar is the UI's.
 local Angles = require("../../../arc/math/Angles")
+local Bar = require("../../../ui/Bar")
 local Blending = require("../../../arc/graphics/Blending")
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
@@ -40,6 +38,7 @@ local Stat = require("../../meta/Stat")
 local StaticWall = require("../environment/StaticWall")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
+local Strings = require("../../../arc/util/Strings")
 local Time = require("../../../arc/util/Time")
 local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
@@ -50,10 +49,6 @@ local BeamDrill = setmetatable({}, Block)
 BeamDrill.__index = BeamDrill
 
 export type BeamDrill = any
-
-local function notPorted(what: string): never
-	error(`BeamDrill: not yet ported ({what})`, 3)
-end
 
 -- A dumped drillMultipliers (a plain table of pairs) back in its map, and a dumped
 -- blockedItems list back in a Seq.
@@ -150,8 +145,14 @@ end
 function BeamDrill.setBars(self: BeamDrill)
 	Block.setBars(self)
 
-	self:addBar("drillspeed", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("drillspeed", function(e: any): any
+		return Bar.new(function(): string
+			return Core.bundle:format("bar.drillspeed", { Strings.fixed(f32(e.lastDrillSpeed * 60), 2) })
+		end, function(): any
+			return Pal.ammo
+		end, function(): number
+			return e.warmupField
+		end)
 	end)
 end
 

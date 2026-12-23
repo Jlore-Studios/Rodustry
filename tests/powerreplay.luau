@@ -796,7 +796,7 @@ function ops.ask(o, _, where)
 	end
 end
 
--- What each building's bars show. A bar that waits for another lane's file is told of, and skipped.
+-- What each building's bars show.
 function ops.bars(o, _, where)
 	sortAll()
 	local all = buildings()
@@ -810,11 +810,7 @@ function ops.bars(o, _, where)
 		for k, want in wants do
 			local name = names:get(k - 1)
 			check(name, want[1], `{label}, bar {k}`)
-			local ok, bar = pcall(b.block.barMap:get(name), b)
-			if not ok then
-				powerreplay.barWaits(name, bar)
-				continue
-			end
+			local bar = b.block.barMap:get(name)(b)
 			local value, last = bar.value, bar.lastValue
 			bar:act(0)
 			local at = `{label}, bar {name}`
@@ -841,11 +837,8 @@ end
 -- Runs one scenario, headless as the harness is. Errors at the first difference.
 -- For tests/powerdraws.luau, whose worlds have these ops and more.
 powerreplay.NULL = NULL
--- For ops.bars: how many were compared, and what to do with a bar's error.
+-- How many bars ops.bars compared.
 powerreplay.barsCompared = 0
-powerreplay.barWaits = function(_name: string, err: any)
-	error(err, 0)
-end
 powerreplay.ops, powerreplay.block, powerreplay.buildAt, powerreplay.buildings, powerreplay.sortAll =
 	ops, block, buildAt, buildings, sortAll
 
