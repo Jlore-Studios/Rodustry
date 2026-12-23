@@ -723,7 +723,6 @@ public class VectorsArcDialogs{
         new arc.backend.headless.HeadlessApplication(new ApplicationCore(){
             @Override public void setup(){
                 Application app = Core.app;
-                Settings settings = Core.settings;
                 try{
                     Core.settings.setDataDirectory(new Fi(java.nio.file.Files.createTempDirectory("rodustry-dialogs").toFile()));
                     Vars.headless = true;
@@ -739,8 +738,6 @@ public class VectorsArcDialogs{
                     error[0] = e;
                 }finally{
                     Core.app = app;
-                    // the application saves its settings after this: a case's own would bring back the folder it had
-                    Core.settings = settings;
                 }
                 done[0] = true;
             }
