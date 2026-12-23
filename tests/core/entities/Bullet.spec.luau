@@ -602,6 +602,9 @@ return keep({}, {
 					{
 						bits(b.x),
 						bits(b.y),
+				bits(b.vel.x),
+				bits(b.vel.y),
+				Groups.bullet:size(),
 						bit(b:isAdded()),
 						bit(b.hit),
 						bits(b.damage),
