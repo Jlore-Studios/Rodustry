@@ -32,14 +32,14 @@ See [LANES.md](../LANES.md). The rules for a block's building class are in
   and `Tile.display`, held to Java by `world-displays.json` (`VectorsWorldDisplays.java`). `Block`, `Tile`,
   `BuildingComp` and `ConstructBlock` are complete.
 
+- Slice 9 (`lane/world-09-sectors`): `World.loadSector`, on four of the game's preset maps and five generated sectors, one
+  with an enemy base, held to Java by `world-sectors.json`; `FileMapGenerator` loads its map's file; `Vars.locales`.
+  `World` and `Vars` are complete.
+
 ## Next
 
-1. `World.loadSector` and `setSectorRules`, once `Map` and `SaveIO` are in (`lane/production-06-saves`, which has
-   `loadMap` already).
-2. `ItemSelection.buildTable` is in `lane/payloads-08-menus`, and the consumers' `build`, which `displayConsumption` calls
-   and which errors until then, in `lane/liquids-09-previews`.
-3. `Vars.locales`, once the ui lane has `LanguageDialog`'s names; `emptyMap` and `becontrol`, once their classes are
-   in.
+The row is done but for what is under Needs. `ContentLoader` waits for `Mods.handleContentError`, which
+`lane/mod-10-mods` has, with the call in place.
 
 ## Decisions
 
@@ -65,12 +65,18 @@ See [LANES.md](../LANES.md). The rules for a block's building class are in
   content's.
 - `Vars.init()` finds its directories in the settings' data directory. A host without settings, or without `Core.files`,
   has only the ones made anywhere (`maps/`, `previews/`, `saves/`, `assetCache`).
+- `Vars.init()` reads `Vars.locales` where the host has the game's `locales` file, and leaves them nil without it: Java's
+  init throws there, and few hosts here have the game's files.
+- A preset from the content dump has its map's name and tags but no file. `FileMapGenerator.generate` finds the file, so
+  content can be made before there are files.
+- Loading a map makes a new `Vars.state` (`Logic.reset`). What goes on after a load reads `Vars.state` again.
 - `Vars.loadLogger` prints with Luau's `print`, as `Log`'s own handler does.
 - `Vars.player` is read as the entities lane's Player will be: `team` is its field.
 
 ## Needs
 
-- `ai`: `ConstructBuild.tapped` (`lane/ai-05-placement` has it). It is all ConstructBlock lacks.
-- `production`: `Map`, `SaveIO`. Its branch has `World.filterContext` too, with the same body; keep either one.
+- `mod`: `Mods.handleContentError` (`lane/mod-10-mods`), all `ContentLoader` lacks.
+- `liquids`: the consumers' `build` (`lane/liquids-09-previews`), which `displayConsumption` calls and which errors until
+  then.
 - Any lane with a building whose `getCursor` errors (LaunchPad, LandingPad, Accelerator, Reconstructor, LogicBlock,
   MessageBlock): `Building.getCursor` works now, so theirs can call it.

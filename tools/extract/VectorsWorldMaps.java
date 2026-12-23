@@ -110,6 +110,7 @@ public class VectorsWorldMaps{
         if(x instanceof Number || x instanceof Boolean) return x.toString();
         if(x instanceof String) return quote(x);
         if(x instanceof Color c) return quote("#" + c);
+        if(x instanceof java.util.Locale l) return quote(l.toString());
         if(x instanceof ContentType t) return quote(t.name());
         return null;
     }
@@ -235,14 +236,63 @@ public class VectorsWorldMaps{
         return out.toString();
     }
 
+    /** Sectors of a generator that lays each resource in the open, under a wall, in the dark at the edge, or beside it. */
+    static String resources(){
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        String[] floors = {"sand-floor", "darksand", "deep-water", "tar", "molten-slag", "pooled-cryofluid"};
+        String[] overlays = {"ore-copper", "ore-lead", "ore-titanium", "ore-scrap", "ore-wall-beryllium", "ore-wall-thorium"};
+        var planet = Planets.serpulo;
+        var before = planet.generator;
+        for(int seed = 1; seed <= 40; seed++){
+            Rand r = new Rand(seed);
+            planet.generator = new mindustry.maps.planet.SerpuloPlanetGenerator(){
+                @Override public int getSectorSize(mindustry.type.Sector of){ return 30; }
+                @Override public void postGenerate(Tiles tiles){}
+                @Override public void generate(Tiles tiles, mindustry.type.Sector sec, WorldParams params){
+                    for(int y = 0; y < 30; y++){
+                        for(int x = 0; x < 30; x++) tiles.set(x, y, new Tile(x, y, Blocks.stone, Blocks.air, Blocks.air));
+                    }
+                    state.rules.waves = r.random(1) == 1;
+                    if(r.random(1) == 1){
+                        state.rules.limitMapArea = true;
+                        state.rules.limitX = 20;
+                        state.rules.limitY = 20;
+                        state.rules.limitWidth = state.rules.limitHeight = 6;
+                    }
+                    for(int i = 0; i < 12; i++){
+                        int mode = r.random(5);
+                        if(mode == 0) continue;
+                        Tile tile = tiles.getn(3 + i * 2, mode == 3 ? 0 : mode == 4 ? 1 : 10);
+                        if(i < 6) tile.setFloor(content.block(floors[i]).asFloor());
+                        else tile.setOverlay(content.block(overlays[i - 6]));
+                        if(mode == 2) tile.setBlock(Blocks.stoneWall);
+                        if(mode == 5) tile.setBlock(Blocks.boulder);
+                    }
+                }
+            };
+            var sector = planet.sectors.get(3);
+            sector.info = new SectorInfo();
+            logic.reset();
+            sector.info.waves = false;
+            world.loadSector(sector, params(seed % 2 == 1, 0, 0));
+            StringJoiner found = new StringJoiner(",", "[", "]");
+            for(var c : sector.info.resources) found.add(quote(c.name));
+            out.add("[" + found + "," + state.rules.limitMapArea + "," + sector.info.spawnPosition + "," + sector.info.waves + "]");
+        }
+        planet.generator = before;
+        planet.sectors.get(3).info = new SectorInfo();
+        logic.reset();
+        return out.toString();
+    }
+
     static String sectors() throws Exception{
         // as loadSettings does
         Core.settings.setJson(JsonIO.json);
-        StringJoiner out = new StringJoiner(",\n", "{\"sectors\":[\n", "\n],\n\"names\":" + names() + "}\n");
+        StringJoiner out = new StringJoiner(",\n", "{\"sectors\":[\n", "\n],\n\"names\":" + names() + ",\n\"resources\":" + resources() + "}\n");
         out.add(sector(SectorPresets.groundZero.sector, 0, params(true, 0, 0), 1));
         out.add(sector(SectorPresets.frozenForest.sector, 0, params(false, 0, arc.math.geom.Point2.pack(60, 60)), 2));
         out.add(sector(SectorPresets.onset.sector, 0, params(true, 0, 0), 3));
-        out.add(sector(SectorPresets.saltFlats.sector, 0, params(true, 0, 0), 4));
+        out.add(sector(Planets.serpulo.sectors.get(202), 0, params(true, 0, 0), 4));
         out.add(sector(Planets.serpulo.sectors.get(3), 130, params(true, 0, 0), 5));
         out.add(sector(Planets.serpulo.sectors.get(134), 130, params(false, 7, 0), 6));
         // one with a generated base, whose parts are the game's own

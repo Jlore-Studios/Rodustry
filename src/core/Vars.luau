@@ -1,15 +1,13 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/Vars.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: no list of locales or BeControl.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: no BeControl; init() is two functions, for a host without a world.
 
 -- The game's globals. Upstream keeps them as static fields that Vars.init() and the launcher fill in; here they are
 -- this module's fields, which a host (and each test) sets up the same way.
 --
 -- tests/core/Vars.spec.luau holds the constants to Java's (world-vars.json).
 --
--- Partial (port/status.json). Not yet ported:
--- - locales, the languages a player can pick: init() sorts them by the names LanguageDialog has for them.
--- - The globals whose classes aren't: becontrol.
+-- becontrol updates the program itself, and isn't ported (port/status.json).
 -- charset, mainExecutor, javaPath, the caches of the server list and the web addresses are Java's own, or the platform's.
 local Color = require("./arc/graphics/Color")
 local ContentLoader = require("./core/ContentLoader")
@@ -48,7 +46,7 @@ Vars.minModGameVersion = 136
 Vars.minJavaModGameVersion = 154
 -- If true, a button to view sector submission threads is shown.
 Vars.showSectorSubmissions = false
--- List of all locales that can be switched to. Null in upstream until init() reads them, and the same here: a host sets it.
+-- List of all locales that can be switched to. Null until init() reads them, where the host has the game's file of them.
 Vars.locales = nil :: any
 -- Default accessible content types used for player-selectable icons.
 Vars.defaultContentIcons =
@@ -373,6 +371,31 @@ local function initDirectories()
 	Vars.modDirectory:mkdirs()
 end
 
+-- The locales the game's files list, by the names they are shown by, and the router's last.
+local function initLocales()
+	local files = (require :: any)("./arc/Core").files
+	if not Vars.loadLocales or files == nil then
+		return
+	end
+	local list = files:internal("locales")
+	if not list:exists() then
+		return
+	end
+	local JavaString = (require :: any)("./java/JavaString")
+	local Locale = (require :: any)("./java/Locale")
+	local LanguageDialog = (require :: any)("./ui/dialogs/LanguageDialog")
+	local locales = (require :: any)("./arc/struct/Seq").new()
+	for code in string.gmatch(list:readString(), "[^\n]+") do
+		local parts = string.split(code, "_")
+		locales:add(Locale.new(parts[1], parts[2]))
+	end
+	locales:sort(function(a: any, b: any): number
+		return JavaString.compareToIgnoreCase(LanguageDialog.getDisplayName(a), LanguageDialog.getDisplayName(b))
+	end)
+	locales:add(Locale.new("router"))
+	Vars.locales = locales:toArray()
+end
+
 -- Drops the listeners of the last initWorld()'s objects.
 local dropWorld: (() -> ())? = nil
 
@@ -386,6 +409,7 @@ function Vars.init()
 		Vars.pathfinder, Vars.controlPath = nil, nil
 		Vars.fogControl, Vars.universe = nil :: any, nil
 	end
+	initLocales()
 	-- Its blocks are the last content's.
 	Vars.emptyTile = nil
 	Rules.clearHolders()

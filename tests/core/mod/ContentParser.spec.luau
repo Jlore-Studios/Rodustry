@@ -22,6 +22,9 @@ local Log = require("../../../src/core/arc/util/Log")
 local Fi = require("../../../src/core/arc/files/Fi")
 local Num = require("../../../src/core/java/Num")
 local Seq = require("../../../src/core/arc/struct/Seq")
+local FileTree = require("../../../src/core/core/FileTree")
+local Maps = require("../../../src/core/maps/Maps")
+local MockFiles = require("../../../src/core/arc/mock/MockFiles")
 local Sounds = require("../../../src/core/gen/Sounds")
 local TechTree = require("../../../src/core/content/TechTree") :: any
 local Throwable = require("../../../src/core/java/Throwable")
@@ -33,10 +36,7 @@ local PROGRESS_PATH = "data/upstream/vectors/mod-progress.json"
 
 -- The mismatches that wait for something another lane hasn't ported yet: by pack, a text in each. Every one must still be
 -- there, and nothing else, so when it is ported this fails: take it out.
-local PENDING: { [string]: { string } } = {
-	-- A preset's map, which Java looks for and doesn't find (Maps.loadInternalMap, the saves lane).
-	sector = { "FileMapGenerator: not yet ported (Maps.loadInternalMap)" },
-}
+local PENDING: { [string]: { string } } = {}
 
 local function chain(thrown: any): { string }
 	local out = {}
@@ -157,10 +157,10 @@ tests["a pack's files become what Java's parser makes of them"] = function()
 	local restore = patches.launch()
 	Log.useColors = false
 	local base = Vars.content
-	-- The game has its maps when a pack loads, so a preset's generator asks them for its file.
-	local anyVars: any = Vars
-	local maps = anyVars.maps
-	anyVars.maps = {}
+	-- The game has its maps when a pack loads, so a preset's generator asks them for its file, which isn't there.
+	local anyVars, anyCore = Vars :: any, Core :: any
+	local maps, tree, files = anyVars.maps, anyVars.tree, anyCore.files
+	anyVars.maps, anyVars.tree, anyCore.files = setmetatable({}, Maps) :: any, FileTree.new(), MockFiles.new()
 	local failures = {}
 	for i, pack in packs do
 		Vars.content = base:copy()
@@ -190,7 +190,7 @@ tests["a pack's files become what Java's parser makes of them"] = function()
 		end
 	end
 	restore()
-	anyVars.maps = maps
+	anyVars.maps, anyVars.tree, anyCore.files = maps, tree, files
 	assert.equal(table.concat(failures, "\n"), "")
 end
 
