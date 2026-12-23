@@ -6,7 +6,6 @@
 -- statement and its popups, the canvas's layout and arrows, and the program it saves.
 local assert = require("../../assert")
 local json = require("../../../tools/json")
-local BlockIndexer = require("../../../src/core/ai/BlockIndexer")
 local Color = require("../../../src/core/arc/graphics/Color")
 local Core: any = require("../../../src/core/arc/Core")
 local EditorUi = require("../../../src/core/logic/EditorUi")
@@ -17,6 +16,7 @@ local I18NBundle = require("../../../src/core/arc/util/I18NBundle")
 local LAccess = require("../../../src/core/logic/LAccess")
 local LAssembler = require("../../../src/core/logic/LAssembler")
 local LCanvas = require("../../../src/core/logic/LCanvas")
+local LCategory: any = require("../../../src/core/logic/LCategory")
 local LExecutor = require("../../../src/core/logic/LExecutor")
 local LogicDialog = require("../../../src/core/logic/LogicDialog")
 local LogicFx = require("../../../src/core/logic/LogicFx")
@@ -27,6 +27,7 @@ local LStatements = require("../../../src/core/logic/LStatements")
 local LVar = require("../../../src/core/logic/LVar")
 local MockSettings: any = require("../../../src/core/arc/mock/MockSettings")
 local ObjectMap = require("../../../src/core/arc/struct/ObjectMap")
+local Rand = require("../../../src/core/arc/math/Rand")
 local StringBuilder = require("../../../src/core/java/StringBuilder")
 local Team = require("../../../src/core/game/Team")
 local Vars: any = require("../../../src/core/Vars")
@@ -97,7 +98,12 @@ local function setUp()
 	Vars.init()
 	Vars.content:createBaseContent()
 	Vars.content:init()
-	Vars.indexer = BlockIndexer.new()
+	-- A real BlockIndexer would go on listening to the world after the test. Without a world, no block is present.
+	Vars.indexer = {
+		isBlockPresent = function()
+			return false
+		end,
+	}
 	Vars.net = {
 		active = function()
 			return false
@@ -191,7 +197,7 @@ function describe(e: any): string
 	if kind == "imageButton" then
 		out = `imageButton {drawable(e.icon)} {e.style} {e.iconSize or 32}`
 	elseif kind == "textButton" then
-		out = `textButton {quote(e.text)} {e.style} {drawable(e.icon)}`
+		out = `textButton {quote(e.text)}{if e.wrap then " wrap" else ""} {e.style} {drawable(e.icon)}`
 	elseif kind == "field" or kind == "area" then
 		out = `{kind} {quote(e:getText())} {e.style}`
 	elseif kind == "label" then
@@ -365,8 +371,8 @@ local function sameEnd(got: string, want: string, where: string)
 end
 
 local function checkCanvas(canvas: any, step: any, where: string)
-	local statements = canvas.statements
-	local children = statements:getChildren()
+	local layout = canvas.statements
+	local children = layout:getChildren()
 	local i = 0
 	for _, run in string.split(step.heights, " ") do
 		local parts = string.split(run, "*")
@@ -379,10 +385,10 @@ local function checkCanvas(canvas: any, step: any, where: string)
 	end
 	assert.equal(i, children.size, where .. ", how many statements")
 	canvas:act(0)
-	statements:validate()
+	layout:validate()
 
 	same(
-		`{stamp(statements.width)} {stamp(statements.height)} {stamp(canvas.targetWidth)} {statements.insertPosition}`,
+		`{stamp(layout.width)} {stamp(layout.height)} {stamp(canvas.targetWidth)} {layout.insertPosition}`,
 		step.size,
 		where .. ", its size"
 	)
@@ -396,9 +402,15 @@ local function checkCanvas(canvas: any, step: any, where: string)
 	end
 	sameEnd(table.concat(rows, " "), step.rows, where .. ", its rows")
 
+	local place = {}
+	for k, x in { layout:getPlacement() } do
+		place[k] = stamp(x)
+	end
+	same(table.concat(place, " "), step.placement, where .. ", where the dragged one goes")
+
 	local ends = unstamps(step.ends)
 	local curves = {}
-	for _, curve in statements.jumps:getChildren() do
+	for _, curve in layout.jumps:getChildren() do
 		local points = {}
 		for k, x in curve:drawCurve(ends[1], ends[2], ends[3], ends[4]) do
 			points[k] = stamp(x)
@@ -512,7 +524,7 @@ local function replaySession(session: any, index: number)
 			dragged:touchUp()
 		elseif what == "jumpdown" then
 			touched = jump(e)
-			touched:touchDown(3, 4)
+			assert.truthy(touched:touchDown(3, 4), where)
 		elseif what == "jumpup" then
 			canvas.hovered = if did[3] == -1 then nil else children:get(did[3])
 			touched:touchUp()
@@ -559,6 +571,29 @@ return {
 			replaySession(session, index - 1)
 		end
 	end),
+
+	["what a field's text becomes"] = function()
+		for _, pair in vectors.sanitized do
+			assert.equal(LStatement.sanitize(pair[1]), pair[2], pair[1])
+		end
+	end,
+
+	["categories sort in their order"] = function()
+		assert.equal(LCategory.io:compareTo(LCategory.unit), LCategory.io.id - LCategory.unit.id)
+		assert.truthy(LCategory.io:compareTo(LCategory.unit) < 0)
+	end,
+
+	["an element that leaves a table leaves its cell empty"] = function()
+		local t = EditorUi.Table.new()
+		local a, b = EditorUi.Element.new(), EditorUi.Element.new()
+		t:add(a)
+		t:add(b)
+		assert.equal(b:remove(), true)
+		assert.equal(b:remove(), false)
+		assert.equal(#t.cells, 2)
+		assert.truthy(t.cells[1].element == a)
+		assert.equal(t.cells[2].element, nil)
+	end,
 
 	["kinds of variables"] = editor(function()
 		local function named(kind: string, name: string): any
@@ -640,6 +675,10 @@ return {
 		assert.equal(dialog.canvas:save(), "")
 		assert.equal(dialog:canEditName(), false)
 		dialog:hide()
+		dialog:show("", { build = {}, vars = {} }, false, done)
+		assert.equal(dialog:canEditName(), false)
+		dialog:editName("base")
+		dialog:hide()
 
 		local configured = {}
 		local build = {
@@ -654,6 +693,55 @@ return {
 		assert.equal(configured, { "base" })
 		assert.equal(build.tag, "base")
 		dialog:hide()
+	end),
+
+	["a processor's own dialog configures it"] = editor(function()
+		local block = Vars.content:block("micro-processor")
+		local build = block:newBuilding()
+		build.block = block
+		build:updateCode("set x 1\n")
+		local configured: { any } = {}
+		build.configure = function(_self: any, value: any)
+			table.insert(configured, { value, Vars.state.rules.editor })
+		end
+		local message: string? = nil
+		Vars.ui.showErrorMessage = function(_self: any, text: string)
+			message = text
+		end
+
+		local t = EditorUi.Table.new()
+		build:buildConfiguration(t)
+		t.cells[1].element:click()
+		local dialog = Vars.ui.logic
+		assert.truthy(dialog:isShown())
+		assert.equal(dialog.canvas:save(), "set x 1\n")
+		dialog.canvas:load("end\n")
+		dialog:hide()
+		assert.equal(#configured, 1)
+		assert.equal(configured[1][2], false)
+		build:readCompressed(configured[1][1], false)
+		assert.equal(build.code, "end\n")
+
+		build:showEditDialog(true)
+		dialog:restart()
+		assert.equal(configured[2][2], true, "as the editor, while it is configured")
+		assert.equal(Vars.state.rules.editor, false)
+
+		-- Text that doesn't compress, too long to send.
+		build:showEditDialog()
+		local rand = Rand.new(5)
+		local lines = {}
+		for i = 1, 900 do
+			local word = {}
+			for k = 1, 40 do
+				word[k] = string.char(97 + rand:randomInt(25))
+			end
+			lines[i] = "set x " .. table.concat(word)
+		end
+		dialog.canvas:load(table.concat(lines, "\n"))
+		dialog:hide()
+		assert.equal(#configured, 2)
+		assert.truthy(message)
 	end),
 
 	["a drag near the canvas's edge scrolls it"] = editor(function()

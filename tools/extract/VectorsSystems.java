@@ -39,7 +39,7 @@ public class VectorsSystems{
         boot(() -> {
             java.nio.file.Files.write(dir.resolve("logic.json"), logic().getBytes(StandardCharsets.UTF_8));
             java.nio.file.Files.write(dir.resolve("logicblocks.json"), blocks().getBytes(StandardCharsets.UTF_8));
-            java.nio.file.Files.write(dir.resolve("logiceditor.json"), editor().getBytes(StandardCharsets.UTF_8));
+            java.nio.file.Files.write(dir.resolve("logiceditor.json"), restoring(VectorsSystems::editor).getBytes(StandardCharsets.UTF_8));
             return "";
         });
     }
@@ -882,6 +882,33 @@ public class VectorsSystems{
         return (T)((sun.misc.Unsafe)unsafe.get(null)).allocateInstance(type);
     }
 
+    /** Runs the job, and puts back the statics it changes: another lane's vectors may run after it. */
+    static String restoring(Job job) throws Exception{
+        LinkedHashMap<java.lang.reflect.Field, Object> before = new LinkedHashMap<>();
+        for(Class<?> type : new Class<?>[]{Core.class, Vars.class, mindustry.gen.Icon.class, mindustry.gen.Tex.class, mindustry.ui.Styles.class, mindustry.ui.Fonts.class}){
+            for(var field : type.getDeclaredFields()){
+                int modifiers = field.getModifiers();
+                if(!java.lang.reflect.Modifier.isStatic(modifiers) || java.lang.reflect.Modifier.isFinal(modifiers)) continue;
+                field.setAccessible(true);
+                before.put(field, field.get(null));
+            }
+        }
+        Rules rules = Vars.state.rules;
+        GameState.State state = Vars.state.getState();
+        HashMap<UnlockableContent, arc.graphics.g2d.TextureRegion> icons = new HashMap<>();
+        for(var type : ContentType.all) Vars.content.getBy(type).each(c -> {
+            if(c instanceof UnlockableContent u) icons.put(u, u.uiIcon);
+        });
+        try{
+            return job.run();
+        }finally{
+            for(var entry : before.entrySet()) entry.getKey().set(null, entry.getValue());
+            Vars.state.rules = rules;
+            Vars.state.set(state);
+            icons.forEach((content, icon) -> content.uiIcon = icon);
+        }
+    }
+
     static void scene() throws Exception{
         Core.graphics = new arc.mock.MockGraphics(){
             @Override
@@ -1031,7 +1058,7 @@ public class VectorsSystems{
                 .append(number(((Float)peek(image, arc.scene.ui.layout.Cell.class, "maxWidth"))));
         }else if(e instanceof arc.scene.ui.TextButton b){
             var first = b.getCells().first().get();
-            out.append("textButton ").append(quote(b.getText().toString())).append(' ').append(drawable(b.getStyle().up)).append(' ')
+            out.append("textButton ").append(quote(b.getText().toString())).append((Boolean)peek(b.getLabel(), arc.scene.ui.Label.class, "wrap") ? " wrap " : " ").append(drawable(b.getStyle().up)).append(' ')
                 .append(first instanceof arc.scene.ui.Image i ? drawable(i.getDrawable()) : "-");
         }else if(e instanceof arc.scene.ui.TextField f){
             out.append(e instanceof arc.scene.ui.TextArea ? "area " : "field ").append(quote(f.getText())).append(' ').append(drawable(f.getStyle().background));
@@ -1121,7 +1148,7 @@ public class VectorsSystems{
         if(popup == null) Core.scene.root.clearChildren();
     }
 
-    static final String[] TYPED = {"x1", "", ";", "\"a b\"", "a b#c;d\"e", "12.5", "%ff00aa", "@copper", "\"q\\n\\z\"", "@status-burning", "@status-boss", "@bottomLeft"};
+    static final String[] TYPED = {"x1", "", ";", "\"a b\"", "a b#c;d\"e", "12.5", "%ff00aa", "@copper", "\"q\\n\\z\"", "@status-burning", "@status-boss", "@bottomLeft", "%zz", "%00ff0080"};
 
     static String after(LCanvas.StatementElem e, String did) throws Exception{
         runPosted();
@@ -1142,14 +1169,19 @@ public class VectorsSystems{
     static void choose(java.util.List<String> steps, LCanvas.StatementElem e, int at, int option, Rand r) throws Exception{
         click(all(arc.scene.ui.Button.class, body(e)).get(at));
         if(picking != null){
-            String was = shownColor.toString();
-            Color color = new Color().rand();
-            color.set(r.random(1f), r.random(1f), r.random(1f), r.chance(0.5) ? 1f : r.random(0.9f));
-            color.set(color.rgba());
-            var consumer = picking;
+            // Twice: the second time, it shows the color it has.
+            for(int i = 0; i < 2; i++){
+                String was = shownColor.toString();
+                Color color = new Color();
+                color.set(r.random(1f), r.random(1f), r.random(1f), r.chance(0.5) ? 1f : r.random(0.9f));
+                color.set(color.rgba());
+                var consumer = picking;
+                picking = null;
+                consumer.get(color);
+                steps.add(after(e, "\"color\", " + at + ", " + quote(was) + ", " + quote(color.toString())));
+                if(i == 0) click(all(arc.scene.ui.Button.class, body(e)).get(at));
+            }
             picking = null;
-            consumer.get(color);
-            steps.add(after(e, "\"color\", " + at + ", " + quote(was) + ", " + quote(color.toString())));
             return;
         }
         if(choosing != null){
@@ -1197,7 +1229,7 @@ public class VectorsSystems{
                 if(at == 0 && option == 0){
                     // How many there are to pick from.
                     click(all(arc.scene.ui.Button.class, body(e)).get(0));
-                    options = popup == null ? 3 : Math.min(all(arc.scene.ui.Button.class, popup).size(), 45);
+                    options = choosing != null ? 45 : popup == null ? 3 : Math.min(all(arc.scene.ui.Button.class, popup).size(), 45);
                     picking = null;
                     choosing = null;
                     steps.add(after(e, "\"open\", 0"));
@@ -1251,7 +1283,7 @@ public class VectorsSystems{
         StringJoiner bundle = new StringJoiner(", ", "{", "}");
         for(String key : asked.keys) bundle.add(quote(key) + ": " + quote(asked.get(key)));
         return "{\"bundle\": " + bundle + ",\n\"states\": " + list(states.keySet().stream().map(VectorsSystems::quote).toList())
-            + ",\n\"kinds\": " + kinds + ",\n\"globals\": " + rows + ",\n\"sessions\": " + list(sessions) + ",\n\"statements\": " + list(statements) + "}\n";
+            + ",\n\"sanitized\": " + sanitized() + ",\n\"kinds\": " + kinds + ",\n\"globals\": " + rows + ",\n\"sessions\": " + list(sessions) + ",\n\"statements\": " + list(statements) + "}\n";
     }
 
     // The dialog and the canvas.
@@ -1276,6 +1308,44 @@ public class VectorsSystems{
         if(in instanceof LCanvas.JumpButton b) out.add(b);
         else if(in instanceof arc.scene.Group g) for(var child : g.getChildren()) out.addAll(jumps(child));
         return out;
+    }
+
+    static class Drawn extends RuntimeException{
+    }
+
+    /** Where the canvas shows that a dragged statement will go. */
+    static String placement(LCanvas canvas) throws Exception{
+        String[] place = {""};
+        if(peek(canvas, LCanvas.class, "dragging") == null) return "";
+        mindustry.gen.Tex.pane = new Named("pane"){
+            @Override
+            public void draw(float x, float y, float width, float height){
+                place[0] = stamp(x) + " " + stamp(y) + " " + stamp(width) + " " + stamp(height);
+                throw new Drawn();
+            }
+        };
+        Core.batch = new Blank();
+        try{
+            canvas.statements.draw();
+        }catch(Drawn ignored){
+        }
+        Core.batch = null;
+        return place[0];
+    }
+
+    /** A batch that draws nothing. */
+    static class Blank extends arc.graphics.g2d.Batch{
+        @Override
+        protected void draw(Texture texture, float[] v, int offset, int count){
+        }
+
+        @Override
+        protected void draw(arc.graphics.g2d.TextureRegion region, float x, float y, float originX, float originY, float width, float height, float rotation){
+        }
+
+        @Override
+        protected void flush(){
+        }
     }
 
     /** The text, or if it is a full canvas's, its end. */
@@ -1316,19 +1386,7 @@ public class VectorsSystems{
         StringJoiner curves = new StringJoiner(" ");
         for(var child : statements.jumps.getChildren()){
             var curve = (LCanvas.JumpCurve)child;
-            Core.batch = new arc.graphics.g2d.Batch(){
-                @Override
-                protected void draw(Texture texture, float[] v, int offset, int count){
-                }
-
-                @Override
-                protected void draw(arc.graphics.g2d.TextureRegion region, float x, float y, float originX, float originY, float width, float height, float rotation){
-                }
-
-                @Override
-                protected void flush(){
-                }
-            };
+            Core.batch = new Blank();
             curve.drawCurve(ends[0], ends[1], ends[2], ends[3]);
             Core.batch = null;
             FloatSeq line = (FloatSeq)peek(null, arc.graphics.g2d.Lines.class, "floatBuilder");
@@ -1337,7 +1395,7 @@ public class VectorsSystems{
             curves.add(curve.button.elem.index + ":" + curve.predHeight + ":" + curve.jumpUIBegin + ":" + curve.jumpUIEnd + ":" + (curve.flipped ? 1 : 0)
                 + ":" + points.substring(1));
         }
-        return "{\"did\": [" + did + "], \"heights\": " + heights + ", \"ends\": \"" + stamp(ends[0]) + " " + stamp(ends[1]) + " " + stamp(ends[2]) + " " + stamp(ends[3])
+        return "{\"did\": [" + did + "], \"heights\": " + heights + ", \"placement\": " + quote(placement(canvas)) + ", \"ends\": \"" + stamp(ends[0]) + " " + stamp(ends[1]) + " " + stamp(ends[2]) + " " + stamp(ends[3])
             + "\", \"size\": \"" + stamp(statements.getWidth()) + " " + stamp(statements.getHeight()) + " " + stamp((Float)peek(canvas, LCanvas.class, "targetWidth"))
             + " " + peek(statements, LCanvas.DragLayout.class, "insertPosition") + "\", \"rows\": " + quote(end(rows.toString())) + ", \"curves\": " + quote(end(curves.toString())) + ", \"code\": " + quote(end(canvas.save())) + "}";
     }
@@ -1416,7 +1474,7 @@ public class VectorsSystems{
                 }
                 runPosted();
                 var box = top();
-                String text = pick(r, "", "", "u", "set", "SE", "radar", "zzz", "o", "unit r", "jum");
+                String text = pick(r, "", "", "u", "set", "SE", "radar", "zzz", "o", "unit r", "jum", ".", "%a");
                 var table = (arc.scene.ui.layout.Table)box.cont.getCells().first().get();
                 var field = all(arc.scene.ui.TextField.class, table.getCells().first().get()).get(0);
                 field.setProgrammaticChangeEvents(true);
@@ -1515,6 +1573,22 @@ public class VectorsSystems{
         for(String step : steps) out.add(step);
         return "{\"code\": " + quote(source) + ", \"privileged\": " + privileged + ", \"width\": " + (n % 2 == 0 ? 1300 : 800) + ", \"unitControl\": " + Vars.state.rules.logicUnitControl
             + ", \"states\": " + quote(paused) + ", \"variables\": " + variables + ", \"result\": " + (got[0] == null ? "null" : quote(got[0])) + ",\n\"steps\": " + out + "}";
+    }
+
+    /** What a field's text becomes, so that it can't break the program. */
+    static String sanitized() throws Exception{
+        StringJoiner out = new StringJoiner(", ", "[", "]");
+        java.util.List<String> texts = new ArrayList<>(List.of("", "a", "\"", ";", " ", "\n", "\t", "#", "\\", "\"\"", "a;b", "a\tb\nc", "\"a\nb\"", "\"a\"b\"", "\"\\\"", "\"\\\\\"",
+            "\"\\u00e9\"", "\"\\u00eg\"", "\"\\u00e\"", "\"x\\u00E9y\"", "\"\\n\\t\"", "\"a", "a\"", "\u00e9 \u4e00"));
+        Rand r = new Rand(7);
+        String from = "\"\\nu0aF;# x\n";
+        for(int i = 0; i < 300; i++){
+            StringBuilder text = new StringBuilder(i % 3 == 0 ? "" : "\"");
+            for(int k = r.random(12); k >= 0; k--) text.append(from.charAt(r.random(from.length() - 1)));
+            texts.add(text + (i % 3 == 0 ? "" : "\""));
+        }
+        for(String text : texts) out.add("[" + quote(text) + ", " + quote(LStatement.sanitize(text)) + "]");
+        return out.toString();
     }
 
     /** What a variable's kind is called, and its color. */
