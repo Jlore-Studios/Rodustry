@@ -69,6 +69,9 @@ See [LANES.md](../LANES.md) and [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md),
   - `ApplicationTests`' `conveyorBench` takes 45 s of the spec's 85: it is upstream's 300,000 updates of 129 blocks.
     `testSectorValidity` loads every sector's map, about eight minutes in all, so it is apart:
     `tests/sectorvalidity.luau`, which `SectorValidity1` to `8` run in parts.
+  - `Tile.setBlock` returns early where a map being made sets a block without a building over itself. A map's filters do
+    that to every tile, and this halves the time the largest sectors take to load. Only plain tiles do it: the editor's
+    count what they are told.
 
 ## Next
 
