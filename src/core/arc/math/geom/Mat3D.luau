@@ -294,7 +294,7 @@ function Mat3D.getValues(self: Mat3D): { number }
 end
 
 -- A:mul(B): postmultiplies this matrix with the given matrix, A := AB. Mat3D.mul(mata, matb): the same for float[]s.
-function Mat3D.mul(a: any, b: any): Mat3D
+function Mat3D.mul(a: any, b: any): any
 	local isMatrix = getmetatable(a) == Mat3D
 	local mata: { number } = if isMatrix then a.val else a
 	local matb: { number } = if isMatrix then b.val else b
@@ -306,7 +306,7 @@ function Mat3D.mul(a: any, b: any): Mat3D
 		tmp[M03 + row] = dot4(a0, matb[M03], a1, matb[M13], a2, matb[M23], a3, matb[M33])
 	end
 	table.move(tmp, 1, 16, 1, mata)
-	return a
+	return if isMatrix then a else nil
 end
 
 local tmpMat = Mat3D.new()

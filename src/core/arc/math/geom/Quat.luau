@@ -54,8 +54,7 @@ function Quat.new(a: any, b: number?, c: number?, d: number?): Quat
 	return self
 end
 
-local tmp1 = Quat.new(0, 0, 0, 0)
-local tmp2 = Quat.new(0, 0, 0, 0)
+local tmp1, tmp2 = Quat.new(), Quat.new()
 
 -- q:len(): the euclidean length. Quat.len(x, y, z, w): the euclidean length of the components.
 function Quat.len(a: any, y: number?, z: number?, w: number?): number
