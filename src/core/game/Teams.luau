@@ -32,8 +32,12 @@ local Time = require("../arc/util/Time")
 -- Lazy: GameState requires Teams, and Vars requires GameState, so a
 -- top-level Vars require would cycle (GameState -> Teams -> Vars -> GameState)
 -- and hang module loading. Every use below goes through this accessor.
+local varsModule: any = nil
 local function vars(): any
-	return (require :: any)("../Vars")
+	if varsModule == nil then
+		varsModule = (require :: any)("../Vars")
+	end
+	return varsModule
 end
 
 local function call(): any

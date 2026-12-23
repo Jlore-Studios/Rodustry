@@ -5,6 +5,7 @@
 -- holds the base game's vents and cliffs after init, but for block/cliff.size, which the port keeps as cliffSize.
 
 local assert = require("../../../../assert")
+local draws = require("../../../../productiondraws")
 local BlockFlag = require("../../../../../src/core/world/meta/BlockFlag")
 local Cliff = require("../../../../../src/core/world/blocks/environment/Cliff")
 local EnumSet = require("../../../../../src/core/arc/struct/EnumSet")
@@ -47,15 +48,8 @@ return {
 		assert.equal(vent.flags, EnumSet.of(BlockFlag.steamVent))
 	end,
 
-	["rendering errors not yet ported"] = function()
-		setup()
-		local vent = SteamVent.new("stone-vent")
-		assert.errors(function()
-			vent:drawMain(nil)
-		end, "SteamVent: not yet ported (rendering)")
-		assert.errors(function()
-			vent:renderUpdate(nil)
-		end, "SteamVent: not yet ported (rendering)")
+	["a vent draws the tiles of its floor under it as Java's does"] = function()
+		draws.of("stone-vent")
 	end,
 
 	["a cliff is a wall the generator places, eleven units of its own size"] = function()
@@ -68,9 +62,7 @@ return {
 		assert.equal(cliff.solid, true)
 		assert.equal(cliff.fillsTile, false)
 		assert.equal(cliff.hasShadow, false)
-		assert.errors(function()
-			cliff:drawBase(nil)
-		end, "Cliff: not yet ported (rendering)")
+		draws.of("cliff")
 	end,
 
 	["Cliff.init swaps the dump's two sizes into place"] = function()

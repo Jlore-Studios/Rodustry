@@ -1,234 +1,76 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- The small worlds of tools/extract/VectorsPathfinding.java, for the specs of src/core/ai: load(w) builds one from its
--- JSON in Vars.world, on the real content, and put(w, edit) places a block as Tile.setBlock does.
+-- JSON in Vars.world, on the real content, and put(edit) places a block, both through the port's own World and Tile.
 --
--- The port's Tile can't yet reach its neighbours, hold a building or change (its header says what is missing), so these
--- tiles are Tiles with those methods filled in here, and their buildings plain tables with the few members the
--- lane's classes read. Once Tile and Building have them, this file should go through Tile.setBlock instead: the numbers
--- the specs hold the port to are Java's either way.
+-- The buildings are the blocks' own where their class is ported. Where it isn't yet, a block takes a plain Building with
+-- the one thing the lane's classes ask of it: a core that registers with its team, a door that is solid while it is
+-- closed (as these all are), a turret with a range. Each goes away by itself once its block names a buildClass.
 local BlockIndexer = require("../src/core/ai/BlockIndexer")
-local Blocks = require("../src/core/content/Blocks")
+local Building: any = require("../src/core/entities/Building")
 local CacheLayer = require("../src/core/graphics/CacheLayer")
 local ControlPathfinder = require("../src/core/ai/ControlPathfinder")
 local CoreBlock = require("../src/core/world/blocks/storage/CoreBlock")
-local EventType = require("../src/core/game/EventType")
 local Events = require("../src/core/arc/Events")
 local GameState = require("../src/core/core/GameState")
+local Groups: any = require("../src/core/gen/Groups")
 local Num = require("../src/core/java/Num")
-local Position = require("../src/core/arc/math/geom/Position")
 local Team = require("../src/core/game/Team")
-local Tile = require("../src/core/world/Tile")
 local Vars = require("../src/core/Vars")
 local WaveSpawner = require("../src/core/ai/WaveSpawner")
 local World = require("../src/core/core/World")
+
+local latest = require("./latest")
 
 local pathworlds = {}
 
 local content: any = nil
 
-local preChange = EventType.TilePreChangeEvent.new()
-local tileChange = EventType.TileChangeEvent.new()
-local floorChange = EventType.TileFloorChangeEvent.new()
-local overlayChange = EventType.TileOverlayChangeEvent.new()
-
-local WorldTile = setmetatable({}, { __index = Tile }) :: any
-WorldTile.__index = WorldTile
-WorldTile.__tostring = Tile.toString
-
-local WorldBuild = {} :: any
-WorldBuild.__index = WorldBuild
-WorldBuild.dst = Position.dst
-WorldBuild.dst2 = Position.dst2
-WorldBuild.within = Position.within
-
-function WorldBuild.getX(self: any): number
-	return self.x
+local function class(): any
+	local made: any = setmetatable({}, Building)
+	made.__index = made
+	-- These worlds only look at the world a building leaves, not at how it goes.
+	function made.onDestroyed(_self: any) end
+	return made
 end
 
-function WorldBuild.getY(self: any): number
-	return self.y
+local StandIn = class()
+
+-- CoreBuild's, as far as the team's list of cores goes.
+local StandInCore = class()
+function StandInCore.onProximityUpdate(self: any)
+	Building.onProximityUpdate(self)
+	Vars.state.teams:registerCore(self)
+end
+function StandInCore.onRemoved(self: any)
+	Building.onRemoved(self)
+	Vars.state.teams:unregisterCore(self)
 end
 
-function WorldBuild.pos(self: any): number
-	return self.tile:pos()
-end
-
-function WorldBuild.hitSize(self: any): number
-	return self.tile:block().size * 8
-end
-
-function WorldBuild.hitbox(self: any, out: any)
-	out:setCentered(self.x, self.y, self.block.size * 8, self.block.size * 8)
-end
-
-function WorldBuild.damaged(self: any): boolean
-	return self.health < Num.f32(self.block.health - Num.f32(0.001))
-end
-
--- There is no fog in these worlds.
-function WorldBuild.isDiscovered(_self: any, _viewer: any): boolean
+-- DoorBuild's and AutoDoorBuild's: a door is solid while it is closed.
+local StandInDoor = class()
+function StandInDoor.checkSolid(_self: any): boolean
 	return true
 end
 
--- DoorBuild's and AutoDoorBuild's: a door is solid while it is closed, as these all are. No other building here is by
--- itself.
-function WorldBuild.checkSolid(self: any): boolean
-	local name = self.block.name
-	return name == "door" or name == "door-large" or name == "blast-door"
-end
-
 -- Turret.TurretBuild.range() without ammo.
-local function range(self: any): number
+local StandInTurret = class()
+function StandInTurret.range(self: any): number
 	return self.block.range
 end
 
--- Building.updateProximity, as far as CoreBuild.onProximityUpdate goes.
-local function updateProximity(build: any)
-	if CoreBlock.instanceOf(build.block) then
-		Vars.state.teams:registerCore(build)
-	end
-end
+local doors = { ["door"] = true, ["door-large"] = true, ["blast-door"] = true }
 
-function WorldTile.solid(self: any): boolean
-	local build = self.build
-	return self.blockField.solid or self.floorField.solid or (build ~= nil and build:checkSolid())
-end
-
-function WorldTile.nearby(self: any, a: any, b: number?): any
-	if type(a) == "table" then
-		return Vars.world:tile(self.x + a.x, self.y + a.y)
-	elseif b ~= nil then
-		return Vars.world:tile(self.x + a, self.y + b)
-	end
-	if a == 0 then
-		return Vars.world:tile(self.x + 1, self.y)
-	elseif a == 1 then
-		return Vars.world:tile(self.x, self.y + 1)
-	elseif a == 2 then
-		return Vars.world:tile(self.x - 1, self.y)
-	elseif a == 3 then
-		return Vars.world:tile(self.x, self.y - 1)
-	end
-	return nil
-end
-
-function WorldTile.getLinkedTiles(self: any, cons: (any) -> ())
-	local block = self.blockField
-	if not block:isMultiblock() then
-		cons(self)
-		return
-	end
-	for dx = 0, block.size - 1 do
-		for dy = 0, block.size - 1 do
-			local other = Vars.world:tile(self.x + dx + block.sizeOffset, self.y + dy + block.sizeOffset)
-			if other ~= nil then
-				cons(other)
-			end
+-- Gives each block whose own building class isn't ported a stand-in.
+local function standIns()
+	for _, block in content:blocks() do
+		if block:hasBuilding() and not pcall(block.newBuilding, block) then
+			block.buildClass = if CoreBlock.instanceOf(block)
+				then StandInCore
+				elseif doors[block.name] then StandInDoor
+				elseif block.attacks then StandInTurret
+				else StandIn
 		end
-	end
-end
-
-local function firePre(tile: any)
-	if not Vars.world:isGenerating() then
-		Events.fire(preChange:set(tile))
-	end
-end
-
-local function fireChanged(tile: any)
-	if not Vars.world:isGenerating() then
-		Vars.world.tileChanges += 1
-		Events.fire(tileChange:set(tile))
-	end
-end
-
--- Tile.setBlock, as far as the block, the building and the events go.
-function WorldTile.setBlock(self: any, block: any, team: any)
-	local world = Vars.world
-	firePre(self)
-	local old = self.build
-	if old ~= nil and CoreBlock.instanceOf(old.block) then
-		Vars.state.teams:unregisterCore(old)
-	end
-	if old ~= nil and old.block:isMultiblock() then
-		local offset = -Num.idiv(old.block.size - 1, 2)
-		for dx = 0, old.block.size - 1 do
-			for dy = 0, old.block.size - 1 do
-				local other = world:tile(old.tile.x + dx + offset, old.tile.y + dy + offset)
-				if other ~= nil and other ~= self then
-					firePre(other)
-					other.build = nil
-					other.blockField = content:block("air")
-					fireChanged(other)
-				end
-			end
-		end
-	end
-
-	self.blockField = block
-	self.build = nil
-	if block:hasBuilding() then
-		self.build = setmetatable({
-			tile = self,
-			team = team,
-			block = block,
-			health = Num.f32(block.health),
-			x = self:drawx(),
-			y = self:drawy(),
-			wasDamaged = false,
-			indexerBuildIndex = 0,
-			indexerBuildTypeIndex = 0,
-			range = if block.attacks then range else nil,
-		}, WorldBuild)
-	end
-
-	if block:isMultiblock() then
-		local entity = self.build
-		local offset = -Num.idiv(block.size - 1, 2)
-		for pass = 0, 1 do
-			for dx = 0, block.size - 1 do
-				for dy = 0, block.size - 1 do
-					local other = world:tile(self.x + dx + offset, self.y + dy + offset)
-					if other ~= nil and other ~= self then
-						if pass == 0 then
-							other:setBlock(content:block("air"), Team.derelict)
-						else
-							other.build = entity
-							other.blockField = block
-						end
-					end
-				end
-			end
-		end
-	end
-	if self.build ~= nil and not world:isGenerating() then
-		updateProximity(self.build)
-	end
-	fireChanged(self)
-end
-
-function WorldTile.setFloor(self: any, floor: any)
-	local prev = self.floorField
-	if prev == floor then
-		return
-	end
-	self.floorField = floor
-	if not Vars.world:isGenerating() then
-		if Vars.pathfinder ~= nil then
-			Vars.pathfinder:updateTile(self)
-		end
-		Events.fire(floorChange:set(self, prev, floor))
-	end
-end
-
-function WorldTile.setOverlay(self: any, overlay: any)
-	local prev = self.overlayField
-	if prev == overlay then
-		return
-	end
-	self.overlayField = overlay
-	if not Vars.world:isGenerating() then
-		Events.fire(overlayChange:set(self, prev, overlay))
 	end
 end
 
@@ -253,11 +95,7 @@ function pathworlds.apply(op: { any })
 	elseif kind == "heal" then
 		world:tile(op[2], op[3]).build.health = Num.f32(op[4])
 	elseif kind == "team" then
-		-- Building.changeTeam, as far as the indexer goes.
-		local build = world:tile(op[2], op[3]).build
-		Vars.indexer:removeIndex(build.tile)
-		build.team = Team.get(op[4])
-		Vars.indexer:addIndex(build.tile)
+		world:tile(op[2], op[3]).build:changeTeam(Team.get(op[4]))
 	else
 		error(`unknown operation {kind}`)
 	end
@@ -284,12 +122,13 @@ end
 -- own as they load, which must stay.
 local layers: any = nil
 local function loadContent()
-	if content == nil or content:block("air") ~= Blocks.air then
+	if not latest(content) then
 		Vars.init()
 		Vars.content:createBaseContent()
 		Vars.content:init()
 		content = Vars.content
 		layers = table.clone(CacheLayer)
+		standIns()
 	end
 end
 
@@ -305,9 +144,9 @@ function pathworlds.tests(tests: { [string]: () -> () }): { [string]: () -> () }
 			loadContent()
 			assign(CacheLayer, layers)
 			local on, run = events.on, events.run
-			events.on = function(class: any, listener: any)
-				table.insert(listening, { class, listener })
-				on(class, listener)
+			events.on = function(event: any, listener: any)
+				table.insert(listening, { event, listener })
+				on(event, listener)
 			end
 			events.run = function(trigger: any, listener: () -> ())
 				events.on(trigger, function(_: any)
@@ -317,6 +156,7 @@ function pathworlds.tests(tests: { [string]: () -> () }): { [string]: () -> () }
 			local ok, err = pcall(test)
 			events.on, events.run = on, run
 			dropListeners()
+			Groups.clear()
 			for key in table.clone(vars) do
 				vars[key] = before[key]
 			end
@@ -340,17 +180,19 @@ function pathworlds.load(w: any)
 	rules.coreCapture = w.coreCapture
 	rules.canGameOver = false
 
+	Groups.clear()
+	Vars.headless = true
 	local world = World.new()
 	Vars.world = world
+	world:beginMapLoad()
 	local tiles = world:resize(w.w, w.h)
-	world:setGenerating(true)
+	tiles:fill()
 	for i = 0, w.w * w.h - 1 do
-		local tile: any = setmetatable(Tile.new(i % w.w, i // w.w) :: any, WorldTile)
-		tile.floorField = content:block(w.floors[w.floor[i + 1] + 1])
+		local tile = tiles:geti(i)
+		tile:setFloor(content:block(w.floors[w.floor[i + 1] + 1]))
 		if w.overlay ~= nil then
-			tile.overlayField = content:block(w.overlays[w.overlay[i + 1] + 1])
+			tile:setOverlay(content:block(w.overlays[w.overlay[i + 1] + 1]))
 		end
-		tiles:seti(i, tile)
 	end
 	for i = 0, w.w * w.h - 1 do
 		if w.wall[i + 1] == 1 then
@@ -363,7 +205,6 @@ function pathworlds.load(w: any)
 	for _, build in w.builds do
 		pathworlds.put(build)
 	end
-	world:addDarkness(tiles)
 
 	-- In the order upstream's Vars.init makes them, before the pathfinder.
 	Vars.spawner = WaveSpawner.new()
@@ -380,14 +221,7 @@ function pathworlds.load(w: any)
 end
 
 function pathworlds.loaded()
-	-- World.endMapLoad: every building updates its proximity, in the tiles' order.
-	for _, tile in Vars.world.tiles do
-		if tile.build ~= nil and tile:isCenter() then
-			updateProximity(tile.build)
-		end
-	end
-	Vars.world:setGenerating(false)
-	Events.fire(EventType.WorldLoadEvent.new())
+	Vars.world:endMapLoad()
 end
 
 return pathworlds
