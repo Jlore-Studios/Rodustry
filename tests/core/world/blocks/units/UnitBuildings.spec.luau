@@ -13,7 +13,7 @@ local scenarios: { any } =
 
 -- What a scenario still waits for, by the name in the error it stops at (docs/lanes/payloads.md, Needs).
 local WAITING: { [string]: string } = {
-	assembler = "WallBuild",
+	assembler = "units (M9)",
 	["cargo loader"] = "units (M9)",
 	factories = "units (M9)",
 	reconstructors = "units (M9)",
