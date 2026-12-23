@@ -363,7 +363,7 @@ function UI.showInfoToast(self: UI, info: string, duration: number)
 		if Vars.state:isMenu() then
 			inner:remove()
 		end
-		return Vars.ui.hudfrag.shown
+		return Vars.ui.hudfrag.shownField
 	end)
 	inner:actions({
 		Actions.delay(f32(duration * f32(0.9))),
@@ -416,7 +416,7 @@ function UI.showInfoPopup(
 				popups:remove(id)
 			end
 		end
-		return Vars.ui.hudfrag.shown
+		return Vars.ui.hudfrag.shownField
 	end)
 	inner:actions({
 		Actions.delay(duration),
@@ -698,7 +698,7 @@ function UI.announce(self: UI, text: string, duration: number?)
 		t:setPosition(f32(Core.graphics:getWidth() / 2), f32(Core.graphics:getHeight() / 2), Align.center)
 		t:toFront()
 
-		if Vars.state:isMenu() or not Vars.ui.hudfrag.shown then
+		if Vars.state:isMenu() or not Vars.ui.hudfrag.shownField then
 			t:remove()
 		end
 	end)

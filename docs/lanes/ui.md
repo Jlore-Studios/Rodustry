@@ -165,7 +165,7 @@ See [LANES.md](../LANES.md).
   - `Call` doesn't know a nil connection for one, so `MenuBuilder.show` to a player without one does nothing unless this is
     a server, where it errors, as Java's does. **For whoever owns `gen/Remote`:** `Call.x(player.con, ...)` with a nil `con`
     errors "no overload takes these arguments" even offline, where Java's does nothing.
-  - **For the units lane:** `UI` reads `hudfrag.shown`, and `Menus` calls `hudfrag:setHudText(text)`,
+  - **For the units lane:** `UI` reads `hudfrag.shownField`, and `Menus` calls `hudfrag:setHudText(text)`,
     `hudfrag:toggleHudText(shown)` and `hudfrag:showToast(icon, text)`.
   - Upstream throws on a `space` with an id or a color, from a server's source too. So does the port.
 
