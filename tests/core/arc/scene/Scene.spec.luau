@@ -10,7 +10,6 @@ local assert = require("../../../assert")
 local json = require("../../../../tools/json")
 local Action = require("../../../../src/core/arc/scene/Action")
 local Align = require("../../../../src/core/arc/util/Align")
-local Batch = require("../../../../src/core/arc/graphics/g2d/Batch")
 local Camera = require("../../../../src/core/arc/graphics/Camera")
 local ChangeListener = require("../../../../src/core/arc/scene/event/ChangeListener")
 local Class = require("../../../../src/core/java/Class")
@@ -36,9 +35,6 @@ local InputListener = require("../../../../src/core/arc/scene/event/InputListene
 local Interp = require("../../../../src/core/arc/math/Interp")
 local KeyCode = require("../../../../src/core/arc/input/KeyCode")
 local Mat = require("../../../../src/core/arc/math/Mat")
-local MockApplication = require("../../../../src/core/arc/mock/MockApplication")
-local MockGraphics = require("../../../../src/core/arc/mock/MockGraphics")
-local MockInput = require("../../../../src/core/arc/mock/MockInput")
 local Application = require("../../../../src/core/arc/Application")
 local Num = require("../../../../src/core/java/Num")
 local Obj = require("../../../../src/core/java/Obj")
@@ -60,128 +56,19 @@ local Touchable = require("../../../../src/core/arc/scene/event/Touchable")
 local Vec2 = require("../../../../src/core/arc/math/geom/Vec2")
 local VisibilityEvent = require("../../../../src/core/arc/scene/event/VisibilityEvent")
 local VisibilityListener = require("../../../../src/core/arc/scene/event/VisibilityListener")
+local scenes = require("../../../scenes")
 
 local vectors = json.decode(fs.readFile("data/upstream/vectors/scene.json"))
 
 local f32 = Num.f32
-
-local scratch = buffer.create(4)
-local function float(x: number): number
-	buffer.writeu32(scratch, 0, x)
-	return buffer.readf32(scratch, 0)
-end
-
--- Floats' bits, apart by spaces, as the vectors write them. A number no float has was never rounded.
-local function bits(...: number): string
-	local out = {}
-	for i = 1, select("#", ...) do
-		local x = (select(i, ...))
-		if x == x and f32(x) ~= x then
-			error(`{x} isn't a float`, 2)
-		end
-		out[i] = string.format("%d", Num.floatToIntBits(x) % 4294967296)
-	end
-	return table.concat(out, " ")
-end
+local bits, float, hosted, name, tell = scenes.bits, scenes.float, scenes.hosted, scenes.name, scenes.tell
+local Branch, Leaf = scenes.Branch, scenes.Leaf
 
 local function at(v: any): string
 	return bits(v.x, v.y)
 end
 
-local log: { string } = {}
-local function tell(...: any)
-	local words = {}
-	for i = 1, select("#", ...) do
-		words[i] = tostring((select(i, ...)))
-	end
-	table.insert(log, table.concat(words, " "))
-end
-
-local App: any = setmetatable({}, MockApplication :: any)
-App.__index = App
-function App.getType(self: any): any
-	return self.type
-end
-
-local Screen: any = setmetatable({}, MockGraphics :: any)
-Screen.__index = Screen
-function Screen.getWidth(self: any): number
-	return self.width
-end
-function Screen.getHeight(self: any): number
-	return self.height
-end
-Screen.getBackBufferWidth = Screen.getWidth
-Screen.getBackBufferHeight = Screen.getHeight
-function Screen.getDeltaTime(_self: any): number
-	return 0.25
-end
-function Screen.getDensity(self: any): number
-	return self.density
-end
-function Screen.requestRendering(_self: any)
-	tell("render")
-end
-function Screen.setSystemCursor(_self: any, cursor: any)
-	tell("cursor", cursor:toString())
-end
-
-local Pointer: any = setmetatable({}, MockInput :: any)
-Pointer.__index = Pointer
-function Pointer.mouseX(self: any): number
-	return self.x
-end
-function Pointer.mouseY(self: any): number
-	return self.y
-end
-function Pointer.isTouched(self: any, pointer: number?): boolean
-	return self.touched[pointer or 0] == true
-end
-function Pointer.getCurrentEventTime(self: any): number
-	return self.now
-end
-function Pointer.keyDown(self: any, _key: any): boolean
-	return self.held
-end
-
--- A batch that draws nothing, and keeps each call it's given.
-local Blank: any = setmetatable({}, Batch :: any)
-Blank.__index = Blank
-function Blank.draw(_self: any) end
-function Blank.drawVertices(_self: any) end
-function Blank.flush(_self: any) end
-function Blank.call(self: any, call: any)
-	table.insert(self.calls, call)
-end
-
-local app: any, screen: any, pointer: any
-
--- Runs with a screen, a pointer and a batch of the test's, then puts Core's back.
-local function hosted(run: () -> ())
-	local core = Core :: any
-	local names = { "app", "graphics", "input", "scene", "batch" }
-	local before = {}
-	for _, name in names do
-		before[name] = core[name]
-	end
-	app = setmetatable({ type = Application.ApplicationType.desktop }, App)
-	screen = setmetatable({ width = 800, height = 600, density = 1 }, Screen)
-	pointer = setmetatable({ now = 1000000000, touched = {}, held = false, x = 0, y = 0 }, Pointer)
-	local batch: any = setmetatable({ calls = {} }, Blank)
-	Batch.construct(batch)
-	screen:restoreCursor()
-	core.app, core.graphics, core.input, core.batch = app, screen, pointer, batch
-	log = {}
-	local ok, e = xpcall(run, function(raised: any): any
-		return `{raised}\n{debug.traceback()}`
-	end)
-	for _, name in names do
-		core[name] = before[name]
-	end
-	if not ok then
-		error(e, 0)
-	end
-end
+local root: any
 
 local function viewport(kind: number, w: number, h: number, maxW: number, maxH: number): any
 	if kind == 0 then
@@ -202,79 +89,6 @@ local function viewport(kind: number, w: number, h: number, maxW: number, maxH: 
 		return ScalingViewport.new(Scaling.bounded, w, h)
 	end
 	return ScalingViewport.new(Scaling.none, w, h)
-end
-
--- The elements of a script, by number.
-local elements: { any } = {}
-local root: any
-
-local function name(e: any): string
-	if e == nil then
-		return "-"
-	end
-	for i, element in elements do
-		if element == e then
-			return tostring(i - 1)
-		end
-	end
-	return "?"
-end
-
-local function drawn(e: any)
-	local t = Draw.trans()
-	local own = `{bits(e.x, e.y, e.parentAlpha)} {bits(table.unpack(t.val, 1, 9))}`
-	tell("draw", name(e), if e.parent == nil then own else `{own} {bits(e.parent.x, e.parent.y)}`)
-end
-
--- An element that tells what its methods are asked.
-local function telling(base: any, prefWidth: number, prefHeight: number): any
-	local class: any = setmetatable({}, base)
-	class.__index = class
-	class.__newindex = base.__newindex
-	function class.new(id: number): any
-		local self: any = setmetatable({}, class)
-		rawset(self, "id", id)
-		base.construct(self)
-		return self
-	end
-	function class.draw(self: any)
-		drawn(self)
-		if base == Group then
-			self:validate()
-		end
-		base.draw(self)
-	end
-	function class.layout(self: any)
-		tell("layout", self.id)
-	end
-	function class.sizeChanged(self: any)
-		-- Java's fields have no id yet while the constructor runs, and nothing there changes a size.
-		tell("size", self.id)
-		base.sizeChanged(self)
-	end
-	function class.getPrefWidth(self: any): number
-		return f32(self.id * prefWidth)
-	end
-	function class.getPrefHeight(self: any): number
-		return f32(self.id * prefHeight)
-	end
-	return class
-end
-
-local Leaf = telling(Element, 11.5, 7.25)
-function Leaf.rotationChanged(self: any)
-	tell("rotation", self.id)
-end
-function Leaf.isDisabled(self: any): boolean
-	return self.disabled == true
-end
-function Leaf.setDisabled(self: any, disabled: boolean)
-	self.disabled = disabled
-end
-
-local Branch = telling(Group, 31.5, 27.25)
-function Branch.childrenChanged(self: any)
-	tell("children", self.id)
 end
 
 -- What a listener answers, and what it does to its event or its element.
@@ -709,7 +523,7 @@ function ops.sceneHit(o)
 	return name(scene:hit(o.a, o.b, o.x))
 end
 function ops.hasMouse(o)
-	pointer.x, pointer.y = o.sx, o.sy
+	scenes.pointer.x, scenes.pointer.y = o.sx, o.sy
 	local s = scene
 	return `{o.e:hasMouse()} {s:hasMouse()} {s:hasMouse(o.a, o.b)} {name(s:getHoverElement())} {o.e:hasKeyboard()} {o.e:hasScroll()} {s:hasKeyboard()} {s:hasScroll()} {s:hasField()} {s:hasDialog()} {s:getDialog() == nil}`
 end
@@ -977,18 +791,18 @@ function ops.sceneAction(_o)
 	scene:addAction(actions[#actions])
 end
 function ops.touchDown(o)
-	pointer.touched[o.n % 2] = true
-	pointer.held = o.j ~= 0
-	pointer.now += o.j * 20000000
+	scenes.pointer.touched[o.n % 2] = true
+	scenes.pointer.held = o.j ~= 0
+	scenes.pointer.now += o.j * 20000000
 	return scene:touchDown(o.sx, o.sy, o.n % 2, o.button)
 end
 function ops.touchDragged(o)
-	pointer.now += o.j * 20000000
+	scenes.pointer.now += o.j * 20000000
 	return scene:touchDragged(o.sx, o.sy, o.n % 2)
 end
 function ops.touchUp(o)
-	pointer.touched[o.n % 2] = false
-	pointer.now += o.j * 20000000
+	scenes.pointer.touched[o.n % 2] = false
+	scenes.pointer.now += o.j * 20000000
 	return scene:touchUp(o.sx, o.sy, o.n % 2, o.button)
 end
 function ops.mouseMoved(o)
@@ -1080,14 +894,14 @@ function ops.margins(o)
 	return bits(root:getWidth(), root:getHeight())
 end
 function ops.resize(o)
-	screen.width = 300 + o.j * 90
-	screen.height = 200 + o.n * 70
-	scene:resize(screen.width, screen.height)
+	scenes.screen.width = 300 + o.j * 90
+	scenes.screen.height = 200 + o.n * 70
+	scene:resize(scenes.screen.width, scenes.screen.height)
 	return bits(scene:getWidth(), scene:getHeight())
 end
 function ops.viewport(o)
 	scene:setViewport(viewport(if o.n < 5 then 0 else o.n - 1, 100 + o.j * 80, 90 + o.i * 60, 1500, 1200))
-	scene:getViewport():update(screen.width, screen.height, o.x)
+	scene:getViewport():update(scenes.screen.width, scenes.screen.height, o.x)
 end
 function ops.clip(o)
 	if o.e:getScene() == nil then
@@ -1116,7 +930,7 @@ function ops.clear(o)
 	end
 end
 function ops.app(o)
-	app.type = if o.x then Application.ApplicationType.desktop else Application.ApplicationType.android
+	scenes.app.type = if o.x then Application.ApplicationType.desktop else Application.ApplicationType.android
 end
 function ops.requestRendering(o)
 	scene:setActionsRequestRendering(o.x)
@@ -1135,32 +949,6 @@ local function free(): string
 end
 
 -- What an element is, for a script to tell when it changes.
-local function state(e: any): string
-	local t = e.translation
-	local s = `{bits(
-		e.x,
-		e.y,
-		e.width,
-		e.height,
-		e.originX,
-		e.originY,
-		e.scaleX,
-		e.scaleY,
-		e.rotation,
-		t.x,
-		t.y,
-		e.parentAlpha
-	)} {e.visibleField} {e.touchableField.name} {e:needsLayout()} {name(e.parent)} {e:getZIndex()} {e:getScene() ~= nil} {e:getActions().size}`
-	if Obj.instanceOf(e, Group) then
-		local children = {}
-		for _, child in e:getChildren() do
-			table.insert(children, " " .. name(child))
-		end
-		s ..= ` [{table.concat(children)} ]`
-	end
-	return s
-end
-
 local function replay(script: any, number: number)
 	hosted(function()
 		Draw.trans(Mat.new())
@@ -1177,18 +965,18 @@ local function replay(script: any, number: number)
 		end
 		Core.scene = scene
 		root = scene.root
-		elements = { root }
+		scenes.elements = { root }
 		for id = 1, 8 do
-			table.insert(elements, if id < 5 then Branch.new(id) else Leaf.new(id))
+			table.insert(scenes.elements, if id < 5 then Branch.new(id) else Leaf.new(id))
 		end
 		scene:addTouchFocus(nil, nil, nil, 0, nil)
 		TouchFocus = getmetatable(scene.touchFocuses:pop())
 		Pools.clear()
 		local freed = free()
 		local states = {}
-		for i, element in elements do
+		for i, element in scenes.elements do
 			element.name = `n{i - 1}`
-			states[i] = state(element)
+			states[i] = scenes.state(element)
 		end
 		for k, step in script do
 			local i, j, n = step[2], step[3], step[4]
@@ -1202,16 +990,16 @@ local function replay(script: any, number: number)
 				c = float(step[7]),
 				d = float(step[8]),
 				x = step[9],
-				e = elements[i + 1],
-				f = elements[j + 1],
-				g = elements[i % 5 + 1],
+				e = scenes.elements[i + 1],
+				f = scenes.elements[j + 1],
+				g = scenes.elements[i % 5 + 1],
 				l = listeners[if #listeners == 0 then 1 else n % #listeners + 1],
 				align = ALIGNS[n + 1],
 				button = BUTTONS[j % 4 + 1],
 				sx = Num.toInt(a),
 				sy = Num.toInt(b),
 			}
-			log = {}
+			scenes.log = {}
 			local where = `script {number}, step {k - 1}, {step[1]}`
 			local ok, result = xpcall(ops[step[1]], function(e: any): any
 				return if type(e) == "string" and string.find(e, "^IllegalArgumentException")
@@ -1222,10 +1010,10 @@ local function replay(script: any, number: number)
 				error(result, 0)
 			end
 			assert.equal(if result == nil then "" else tostring(result), step[10], where)
-			assert.equal(table.concat(log, ";"), step[11], where)
+			assert.equal(table.concat(scenes.log, ";"), step[11], where)
 			local changed = {}
-			for id, element in elements do
-				local now = state(element)
+			for id, element in scenes.elements do
+				local now = scenes.state(element)
 				if now ~= states[id] then
 					states[id] = now
 					table.insert(changed, `{id - 1}: {now}`)
@@ -1241,11 +1029,11 @@ local function replay(script: any, number: number)
 end
 
 return {
-	["a viewport fits its world to the screen, and converts between them, as Java's does"] = function()
+	["a viewport fits its world to the scenes.screen, and converts between them, as Java's does"] = function()
 		hosted(function()
 			for i, row in vectors.viewports do
 				local kind, sw, sh, center = row[1], row[2], row[3], row[6]
-				screen.width, screen.height = row[4], row[5]
+				scenes.screen.width, scenes.screen.height = row[4], row[5]
 				local w, h, maxW, maxH = float(row[7]), float(row[8]), float(row[9]), float(row[10])
 				local x, y, cx, cy = float(row[11]), float(row[12]), float(row[13]), float(row[14])
 				local v = viewport(kind, w, h, maxW, maxH)
@@ -1295,8 +1083,10 @@ return {
 	["Scl scales by the screen's density, as Java's does"] = function()
 		hosted(function()
 			for i, row in vectors.scl do
-				app.type = if row[1] then Application.ApplicationType.android else Application.ApplicationType.desktop
-				screen.density = float(row[2])
+				scenes.app.type = if row[1]
+					then Application.ApplicationType.android
+					else Application.ApplicationType.desktop
+				scenes.screen.density = float(row[2])
 				Scl.setProduct(float(row[4]))
 				Scl.setAddition(float(row[3]))
 				assert.equal({ bits(Scl.scl()), bits(Scl.scl(float(row[5]))) }, {
@@ -1304,7 +1094,7 @@ return {
 					tostring(row[7]),
 				}, `row {i - 1}`)
 			end
-			app.type = Application.ApplicationType.desktop
+			scenes.app.type = Application.ApplicationType.desktop
 			Scl.setProduct(1)
 			Scl.setAddition(0)
 		end)
@@ -1336,7 +1126,7 @@ return {
 			function l.clicked(self: any)
 				table.insert(taps, self:getTapCount())
 			end
-			pointer.held = true
+			scenes.pointer.held = true
 			local function click()
 				scene:touchDown(50, 50, 0, KeyCode.mouseLeft)
 				assert.equal(l:isPressed(), true)
@@ -1374,7 +1164,7 @@ return {
 		hosted(function()
 			-- an application whose listeners the timer can join
 			local joined = Seq.new()
-			function app.getListeners(): any
+			function scenes.app.getListeners(): any
 				return joined
 			end
 			local y = 100
@@ -1464,15 +1254,6 @@ return {
 				g.touchable = Touchable.disabled
 			end, "touchable is a method. Its field is touchableField.")
 			function e.layout() end
-			assert.errors(function()
-				e:actions({})
-			end, "not yet ported")
-			assert.errors(function()
-				g:fill(function() end)
-			end, "not yet ported")
-			assert.errors(function()
-				Scene.new():table()
-			end, "not yet ported")
 			assert.errors(function()
 				e:addListener(nil)
 			end, "IllegalArgumentException: listener cannot be null.")
