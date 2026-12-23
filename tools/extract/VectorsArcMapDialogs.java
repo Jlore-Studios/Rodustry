@@ -473,6 +473,7 @@ public class VectorsArcMapDialogs{
 
     @Test
     public void write() throws Exception{
+        texts.clear();
         VectorsArcDialogs.write("mapdialogs.json", TEXTS, cases -> {
             cases.add("\"maps\": " + play(maps()));
             cases.add("\"loadout\": " + play(loadout()));

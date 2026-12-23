@@ -260,6 +260,11 @@ local FIELDS = {
 	"mapPreviewDirectory",
 	"maps",
 	"editor",
+	"logic",
+	"netClient",
+	"mods",
+	"confirmExit",
+	"disableSave",
 }
 
 -- A step of mapdialogs.json's cases, of VectorsArcMapDialogs.newPlay: their texts are the file's, by number.
@@ -340,6 +345,11 @@ function dialogs.hex(bytes: buffer): string
 	end))
 end
 
+-- The text of a step, by its number.
+function dialogs.text(n: number): string
+	return texts[n + 1]
+end
+
 -- The interface's own, but for what it asks and tells (VectorsArcMapDialogs' Asking).
 function dialogs.asking(): any
 	local ui: any = (Vars :: any).ui
@@ -363,7 +373,9 @@ function dialogs.asking(): any
 		for i = 1, words.n - 1 do
 			words[i] = tostring(words[i])
 		end
-		dialogs.tell("input " .. table.concat(words, " ", 1, words.n - 1))
+		-- With a length and no word on numbers, Java's calls the one that takes both, with false.
+		local numbers = if words.n == 5 then " false" else ""
+		dialogs.tell("input " .. table.concat(words, " ", 1, words.n - 1) .. numbers)
 	end
 	return setmetatable(ui, UI)
 end
@@ -376,15 +388,16 @@ function dialogs.items()
 	end
 end
 
--- Plays a case of mapdialogs.json, whose steps are told apart by their texts.
-function dialogs.playMaps(case: string, build: () -> (), ops: Ops)
+-- Plays a case of mapdialogs.json, or of another recorder's with VectorsArcMapDialogs' steps.
+function dialogs.playMaps(case: string, build: () -> (), ops: Ops, others: string?)
 	local all = table.clone(LABELLED)
 	for name, op in ops do
 		all[name] = op
 	end
 	nthField, confirmed, input, clipboard = 0, nil, nil, nil
-	texts = dialogs.vectors("mapdialogs").texts
-	dialogs.play(case, build, all, "mapdialogs")
+	local file = others or "mapdialogs"
+	texts = dialogs.vectors(file).texts
+	dialogs.play(case, build, all, file)
 end
 
 -- Plays a case of dialogs.json, as its recorder does, or of another recorder's: its file's name, or its vectors, decoded.

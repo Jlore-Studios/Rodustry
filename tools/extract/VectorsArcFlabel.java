@@ -37,7 +37,7 @@ public class VectorsArcFlabel{
     static final String[] PIECES = {
         "abc", "a b c", "cab bca abc cab", "M", "0", "z", " ", ",", ".", "!", "\n", "\n\n", "\u00e9", "\\", "\\{wait}", "\\[red]", "[red]", "[#ff000080]", "[]", "[[", "[blue", "{", "}", "{}", "{=}", "{red", "[a{b]c}",
         "{wait}", "{wait=0.1}", "{wait=0.3;2}", "{wait=c}", "{WAIT}", "{speed}", "{speed=2}", "{speed=0.5;1}", "{speed=c}", "{SPEED=3}", "{slower}", "{slow}", "{normal}", "{fast}", "{faster}", "{Fast}",
-        "{color=red}", "{/color}", "{clearcolor}", "{endcolor}", "{var=ab}", "{event}", "{event=abc}", "{event=a b;c}", "{EVENT=0}", "{cab}", "{cab=bca}", "{a b=c}", "{reset}", "{skip}", "{skip=3}", "{x$a}", "{x$b}", "{x$c}", "{$}", "{$a}",
+        "{color=red}", "{/color}", "{clearcolor}", "{endcolor}", "{var=ab}", "{event}", "{event=abc}", "{event=a b;c}", "{EVENT=0}", "{cab}", "{cab=bca}", "{a b=c}", "{reset}", "{skip}", "{skip=3}", "{x$a}", "{x$b}", "{x$c}", "{$}", "{$a}", "{x$A}", "{x$B}",
     };
     static final String[] EFFECTS = {"ease", "jump", "shake", "sick", "wave", "wind", "rainbow", "gradient", "fade", "blink"};
     static final String[] PARAMS = {"", "=", "=1", "=2;0.5", "=-1.5;3;2", "=0.5;0.25;4;0.5", "=red;blue", "=red;00ff0080;0.5;3", "=blue;ff0000;0.25;0.75;0.2", "=c;c;c;c;c", "=2;2;true", "=1;0.2;TRUE", "=;;0.5;0.5", "=red"};
@@ -210,6 +210,15 @@ public class VectorsArcFlabel{
             if(v > 0) FConfig.registerEffect("cab", arc.flabel.effects.WaveEffect::new);
             else FConfig.unregisterEffect("cab");
         });
+        c.ops.put("restore", v -> {
+            try{
+                Method restore = FLabel.class.getDeclaredMethod("restoreOriginalText");
+                restore.setAccessible(true);
+                restore.invoke(labels[of]);
+            }catch(Exception e){
+                throw new RuntimeException(e);
+            }
+        });
         c.ops.put("last", v -> {
             for(FEffect e : (Seq<FEffect>)get("activeEffects")) e.duration = v;
         });
@@ -231,6 +240,8 @@ public class VectorsArcFlabel{
             "markup", 0, "restart", t("[red]a[]b"), "frame", 0.2, "paint", 0, "look", 0, "markup", 1, "restart", t("[red]a[]b"), "frame", 0.2, "paint", 0, "look", 0,
             // effects of one's own
             "restart", t("a{cab=2;3}bc{/cab}a{reset}"), "frame", 0.3, "look", 0, "effect", 1, "restart", t("a{cab=2;3}bc{/cab}a{reset}"), "frame", 0.3, "paint", 0, "frame", 0.1, "paint", 0, "look", 0, "effect", 0, "restart", t("a{cab=2;3}bc{/cab}a{reset}"), "frame", 0.3, "look", 0,
+            // a frame as long as a char takes, exactly, and variables by the names they have
+            "listener", 1, "restart", t("abc"), "frame", 0.035f, "look", 0, "frame", 0.035f, "look", 0, "listener", 0, "variable", t("[blue]"), "restart", t("a{x$A}b{x$a}"), "frame", 0.1, "look", 0, "text", t("c{wave}b"), "restore", 0, "look", 0, "frame", 0.1, "look", 0, "listener", 1,
             // no number at all before the first semicolon
             "restart", t("abc"), "text", t("a{wait=;}"), "parse", 0, "text", t("a{speed=;;}"), "parse", 0, "remove", 0, "look", 0, "remove", 0};
         return c;
@@ -296,6 +307,7 @@ public class VectorsArcFlabel{
 
     @Test
     public void write() throws Exception{
+        texts.clear();
         VectorsArcDialogs.write("flabel.json", TEXTS, cases -> {
             add(cases, "chosen", chosen());
             for(int i = 0; i < EFFECTS.length; i++) add(cases, EFFECTS[i], effects(i));

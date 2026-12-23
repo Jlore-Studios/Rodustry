@@ -10,8 +10,10 @@ local Color = require("../../../../src/core/arc/graphics/Color")
 local Core = require("../../../../src/core/arc/Core")
 local FConfig = require("../../../../src/core/arc/flabel/FConfig") :: any
 local FEffect = require("../../../../src/core/arc/flabel/FEffect") :: any
+local FGlyph = require("../../../../src/core/arc/flabel/FGlyph") :: any
 local FLabel = require("../../../../src/core/arc/flabel/FLabel") :: any
 local FListener = require("../../../../src/core/arc/flabel/FListener") :: any
+local Font = require("../../../../src/core/arc/graphics/g2d/Font")
 local Fonts = require("../../../../src/core/ui/Fonts") :: any
 local JavaRandom = require("../../../../src/core/java/JavaRandom") :: any
 local Label = require("../../../../src/core/arc/scene/ui/Label") :: any
@@ -232,6 +234,9 @@ local function play(case: string, first: { string }?)
 				FConfig.unregisterEffect("cab")
 			end
 		end,
+		restore = function()
+			label:restoreOriginalText()
+		end,
 		last = function(v)
 			for _, effect in label.activeEffects do
 				effect.duration = v
@@ -247,6 +252,33 @@ end
 local specs: { [string]: () -> () } = {
 	["it types, waits, skips, and tells its listener"] = function()
 		play("chosen")
+	end,
+	["a glyph takes everything but the page, and gives it all back"] = function()
+		local fields =
+			{ "id", "srcX", "srcY", "width", "height", "u", "v", "u2", "v2", "xoffset", "yoffset", "xadvance" }
+		local from: any = (Font :: any).Glyph.new()
+		for i, name in fields do
+			from[name] = i
+		end
+		from.kerning, from.fixedWidth, from.page = {}, true, 3
+		local glyph = FGlyph.new()
+		assert.equal(glyph.internalIndex, -1)
+		glyph.run, glyph.color, glyph.internalIndex = {}, {}, 5
+		glyph:set(from)
+		for i, name in fields do
+			assert.equal(glyph[name], i, name)
+		end
+		assert.equal(glyph.kerning, from.kerning)
+		assert.equal(glyph.fixedWidth, true)
+		assert.equal(glyph.page, 0)
+		assert.truthy(glyph.run == nil and glyph.color == nil and glyph.internalIndex == -1)
+		glyph.run, glyph.color, glyph.internalIndex = {}, {}, 5
+		glyph:reset()
+		for _, name in fields do
+			assert.equal(glyph[name], 0, name)
+		end
+		assert.truthy(glyph.kerning == nil and glyph.fixedWidth == false)
+		assert.truthy(glyph.run == nil and glyph.color == nil and glyph.internalIndex == -1)
 	end,
 	["a listener and an effect do nothing of their own"] = function()
 		FListener:event("a")

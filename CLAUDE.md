@@ -112,8 +112,9 @@ and a container's proxy certificate isn't among them. CI's runners have no such 
 
 `port/status.json` lists every in-scope upstream file with a status. In scope are Mindustry's `core/src/mindustry`, its
 tests, `tests/src/test/java`, and its dedicated server, `server/src`, and Arc's `arc-core/src/arc`, its tests,
-`arc-core/test`, its g3d extension, `extensions/g3d/src/arc` (a core dependency: `Sector`'s `Plane` lives there), and
-its headless backend, `backends/backend-headless`, which the server runs on (both go to `src/api`). The statuses:
+`arc-core/test`, its g3d extension, `extensions/g3d/src/arc` (a core dependency: `Sector`'s `Plane` lives there), its
+flabel extension, `extensions/flabel/src/arc` (`GameOverDialog`'s labels), and its headless backend,
+`backends/backend-headless`, which the server runs on (both go to `src/api`). The statuses:
 
 - `todo`
 - `partial`: started. It has a `luau`, whose header's `Changes:` says "partial: <what it has>", and the module marks
