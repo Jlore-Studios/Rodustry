@@ -273,4 +273,10 @@ return {
 			settings(""):copyFields(setmetatable({}, {}), {})
 		end, "Not yet ported")
 	end,
+
+	-- Java writes a Number whose double is its long as that long: String.valueOf(242477264), and (long)242477264f.
+	["an integral number writes every digit, whether its type is known or not"] = function()
+		assert.equal(Json.new():toJson(242477264), "242477264")
+		assert.equal(Json.new():toJson({ 242477264, 0.1 }, "array", "float"), "[242477264,0.1]")
+	end,
 }
