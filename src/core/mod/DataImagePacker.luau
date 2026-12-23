@@ -168,6 +168,7 @@ function DataImagePacker.pack(self: DataImagePacker, images: any)
 				e.className == "arc.util.ArcRuntimeException"
 				and string.find(e:getMessage() or "", "one page", 1, true) ~= nil
 			then
+				--never so upstream either: a second page takes what doesn't fit, and its images are lost
 				failedEnv = true
 			else
 				Log.errThrowable("Invalid patch image: " .. image.path, e)

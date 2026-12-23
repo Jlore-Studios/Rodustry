@@ -256,10 +256,12 @@ public class VectorsImages{
                     case "pack" -> {
                         Seq<ImageAsset> images = new Seq<>();
                         StringJoiner list = new StringJoiner(", ", "[", "]");
-                        int count = rand.chance(0.1) ? 0 : rand.random(1, 14);
+                        // Now and then more of an environment than its page holds.
+                        boolean crowded = rand.chance(0.25);
+                        int count = crowded ? 14 : rand.chance(0.1) ? 0 : rand.random(1, 14);
                         for(int i = 0; i < count; i++){
-                            String path = new String[]{"", "", "units/", "blocks/environment/", "generated/item_x/", "generated/item_x/"}[rand.random(5)]
-                                + (rand.chance(0.1) ? "y-dp-" : "") + "i" + rand.random(15) + (rand.chance(0.08) ? ".9" : "") + ".png";
+                            String path = new String[]{"", "", "units/", "blocks/environment/", "generated/item_x/", "generated/item_x/"}[crowded ? 3 : rand.random(5)]
+                                + (rand.chance(0.1) ? "y-dp-" : "") + "i" + rand.random(15) + (rand.chance(crowded ? 0.3 : 0.08) ? ".9" : "") + ".png";
                             String kind = rand.chance(0.8) ? "png" : new String[]{"short", "tiny", "flat", "text", "missing"}[rand.random(4)];
                             int big = rand.chance(0.05) ? 140 : 44, w = rand.random(1, big), h = rand.random(1, big), seed = rand.random(999);
                             images.add(asset(path, w, h, seed, kind));
@@ -271,7 +273,7 @@ public class VectorsImages{
                     case "unload" -> packer.unload();
                     case "add" -> {
                         String image = "s" + rand.random(3), kind = rand.chance(0.85) ? "png" : "text";
-                        int w = rand.chance(0.1) ? 2001 : rand.random(1, 30), h = w < 2001 && rand.chance(0.05) ? 2001 : rand.random(1, 30), seed = rand.random(999);
+                        int w = rand.chance(0.2) ? rand.random(2000, 2001) : rand.random(1, 30), h = w < 2000 && rand.chance(0.2) ? rand.random(2000, 2001) : rand.random(1, 30), seed = rand.random(999);
                         args = "[" + quote(image) + ", " + w + ", " + h + ", " + seed + ", " + quote(kind) + "]";
                         packer.addTexture(image, file(w, h, seed, kind));
                     }
