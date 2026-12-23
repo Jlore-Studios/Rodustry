@@ -4,6 +4,7 @@
 -- the header and the version, the meta's tags, and each other region's size and SHA-256. scene(seed) makes the world
 -- VectorsSaves.scene does.
 
+local fs = require("@lune/fs")
 local serde = require("@lune/serde")
 
 local Blocks = require("../src/core/content/Blocks")
@@ -38,6 +39,8 @@ local UnitTypes = require("../src/core/content/UnitTypes") :: any
 local Vars = require("../src/core/Vars") :: any
 local Version = require("../src/core/core/Version")
 local Weathers = require("../src/core/content/Weathers") :: any
+local assert = require("./assert")
+local json = require("../tools/json")
 local keep = require("./keep")
 local latest = require("./latest")
 
@@ -70,9 +73,9 @@ function savefiles.inGame(tests: { [string]: () -> () }): { [string]: () -> () }
 			Version.build = -1
 			local ok, err = pcall(test)
 			-- What is in the world leaves it while the world is still there.
-			Vars.logic:reset()
-			if not ok then
-				error(err, 0)
+			local cleared, why = pcall(Vars.logic.reset, Vars.logic)
+			if not ok or not cleared then
+				error(if ok then why else err, 0)
 			end
 		end
 	end
@@ -101,7 +104,7 @@ local ORDERLESS = {
 	"coreItemCount",
 }
 
-local function ordered(json: string): string
+function savefiles.ordered(json: string): string
 	for _, name in ORDERLESS do
 		-- A set is {values:[...]}, a map {...}.
 		for _, open in { "{values:%[", "{" } do
@@ -138,7 +141,7 @@ function savefiles.regions(save: buffer): { any }
 	local pairs_ = {}
 	for _ = 1, tags:readShort() do
 		local key = tags:readUTF()
-		local value = ordered(tags:readUTF())
+		local value = savefiles.ordered(tags:readUTF())
 		if key == "saved" then
 			value = ""
 		end
@@ -147,10 +150,30 @@ function savefiles.regions(save: buffer): { any }
 	end
 	table.insert(parts, pairs_)
 	while input:available() > 0 do
-		local bytes = region()
-		table.insert(parts, { buffer.len(bytes), sha(buffer.tostring(bytes)) } :: any)
+		local bytes = buffer.tostring(region())
+		if #parts == 3 then
+			-- A patch from before patches had names gets a random one in Java.
+			bytes = string.gsub(bytes, "patch%-" .. string.rep("[0-9a-f-]", 36), "patch-")
+		end
+		table.insert(parts, { #bytes, sha(bytes) } :: any)
 	end
 	return parts
+end
+
+savefiles.REGIONS = { "header", "version", "meta", "patches", "content", "map", "entities", "markers", "custom" }
+
+function savefiles.vectors(name: string): any
+	return json.decode(fs.readFile(`data/upstream/vectors/save-{name}.json`))
+end
+
+-- What written() gives here is what it gives in Java. The first region that isn't says so.
+function savefiles.same(ours: any, java: any, label: string)
+	if type(ours) == "table" and type(java) == "table" then
+		for i, region in savefiles.REGIONS do
+			assert.equal(ours[i], java[i], `{label}: {region}`)
+		end
+	end
+	assert.equal(ours, java, label)
 end
 
 -- An exception and its causes, as VectorsSaves.causes writes them.
@@ -158,7 +181,17 @@ function savefiles.causes(err: any): string
 	local parts = {}
 	local at: any = Throwable.of(err)
 	while at ~= nil do
-		table.insert(parts, `{at.className}: {at.message or "null"}`)
+		-- The JVM's own exceptions, without their messages, as there.
+		local name = string.match(at.className, "^java%.lang%.(%a+)$")
+		if
+			name == "ArrayIndexOutOfBoundsException"
+			or name == "NullPointerException"
+			or name == "ClassCastException"
+		then
+			table.insert(parts, at.className)
+		else
+			table.insert(parts, `{at.className}: {at.message or "null"}`)
+		end
 		at = at.cause
 	end
 	return table.concat(parts, " < ")
@@ -168,7 +201,6 @@ end
 -- puts around it (its header), and what is null in Java is nil here, with Luau's own message.
 function savefiles.plainCauses(causes: string): string
 	local plain = string.gsub(causes, "java%.lang%.RuntimeException: java%.io%.[%w: ]- < java%.io%.", "java.io.")
-	plain = string.gsub(plain, "java%.lang%.NullPointerException: .*$", "java.lang.NullPointerException")
 	plain = string.gsub(
 		plain,
 		"java%.lang%.RuntimeException: [^<]-:%d+: attempt to index nil with '[^']*'$",

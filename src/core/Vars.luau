@@ -172,7 +172,7 @@ Vars.schematicDirectory = nil :: any
 Vars.tmpDirectory = nil :: any
 
 -- Where custom maps, their previews and saves are kept. Null in upstream until init() runs, and the same here: init()
--- makes them in the settings' data directory, or beside the asset cache where the host has made no settings.
+-- makes them in the settings' data directory, or beside the asset cache where the host has made no settings or files.
 Vars.customMapDirectory = nil :: any
 Vars.mapPreviewDirectory = nil :: any
 Vars.saveDirectory = nil :: any
@@ -224,9 +224,9 @@ function Vars.init()
 	end
 	Rules.clearHolders()
 	local function directory(name: string): any
-		local settings = ((require :: any)("./arc/Core")).settings
-		if settings ~= nil then
-			return settings:getDataDirectory():child(name)
+		local Core = (require :: any)("./arc/Core")
+		if Core.settings ~= nil and Core.files ~= nil then
+			return Core.settings:getDataDirectory():child(name)
 		end
 		return (require :: any)("./arc/files/Fi").new(name)
 	end

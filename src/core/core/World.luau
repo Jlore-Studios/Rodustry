@@ -347,9 +347,17 @@ function World.endMapLoad(self: World)
 	Events.fire(EventType.WorldLoadEndEvent.new())
 
 	local LegacyBlock = (require :: any)("../world/blocks/legacy/LegacyBlock")
+	-- Which blocks are legacy ones, asked once each: most tiles are one of a few.
+	local legacy: { [any]: boolean } = {}
 	for _, tile in self.tiles do
 		-- remove legacy blocks; they need to stop existing
-		if LegacyBlock.instanceOf(tile:block()) then
+		local block = tile:block()
+		local isLegacy = legacy[block]
+		if isLegacy == nil then
+			isLegacy = LegacyBlock.instanceOf(block)
+			legacy[block] = isLegacy
+		end
+		if isLegacy then
 			tile:block():removeSelf(tile)
 			continue
 		end

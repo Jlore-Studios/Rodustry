@@ -4,25 +4,11 @@
 -- same once the save is loaded and written again, and what a save with one thing wrong does.
 -- data/upstream/vectors/save-scenes.json and save-broken.json, from tools/extract/VectorsSaves.java.
 
-local fs = require("@lune/fs")
-local assert = require("../../assert")
-local json = require("../../../tools/json")
 local savefiles = require("../../savefiles")
 
-local REGIONS = { "header", "version", "meta", "patches", "content", "map", "entities", "markers", "custom" }
+local REGIONS, same = savefiles.REGIONS, savefiles.same
 
-local function vectors(name: string): any
-	return json.decode(fs.readFile(`data/upstream/vectors/save-{name}.json`))
-end
-
-local function same(ours: any, java: any, label: string)
-	if type(ours) == "table" and type(java) == "table" then
-		for i, region in REGIONS do
-			assert.equal(ours[i], java[i], `{label}: {region}`)
-		end
-	end
-	assert.equal(ours, java, label)
-end
+local vectors = savefiles.vectors
 
 -- Where each region starts in a save: its length's place, then the next region's.
 local function regionStarts(save: buffer): { number }

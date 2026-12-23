@@ -59,6 +59,9 @@ public class VectorsSaves{
             save(dir, "json", json());
             save(dir, "files", files());
             save(dir, "scenes", scenes());
+            save(dir, "versions", versions());
+            save(dir, "maps", maps());
+            save(dir, "steps", steps());
             save(dir, "broken", broken());
         });
     }
@@ -172,9 +175,13 @@ public class VectorsSaves{
         lastId.setInt(null, 0);
     }
 
+    /** An exception and its causes. The ones the JVM makes lose their message once thrown often enough, so they have none here. */
     static String causes(Throwable t){
         StringBuilder b = new StringBuilder();
-        for(; t != null; t = t.getCause()) b.append(b.length() == 0 ? "" : " < ").append(t.getClass().getName()).append(": ").append(t.getMessage());
+        for(; t != null; t = t.getCause()){
+            b.append(b.length() == 0 ? "" : " < ").append(t.getClass().getName());
+            if(!(t instanceof NullPointerException || t instanceof IndexOutOfBoundsException || t instanceof ClassCastException)) b.append(": ").append(t.getMessage());
+        }
         return b.toString();
     }
 
@@ -206,6 +213,8 @@ public class VectorsSaves{
         while(in.available() > 0){
             byte[] region = new byte[in.readInt()];
             in.readFully(region);
+            // A patch from before patches had names gets a random one.
+            if(parts.size() == 3) region = new String(region, StandardCharsets.ISO_8859_1).replaceAll("patch-[0-9a-f-]{36}", "patch-").getBytes(StandardCharsets.ISO_8859_1);
             parts.add(digest(region));
         }
         return "[" + String.join(", ", parts) + "]";
@@ -395,6 +404,225 @@ public class VectorsSaves{
             }
             rows.add("[" + seed + ", " + cut + ", " + region + ", " + (at - from) + ", " + value + ", " + result + "]");
         }
+        return rows(rows);
+    }
+
+    static final String[] OLD_BASES = {"tests/src/test/resources/77.msav", "core/assets/maps/default/triad.msav", "core/assets/maps/default/glacier.msav",
+        "core/assets/maps/serpulo/frozenForest.msav", "core/assets/maps/serpulo/fungalPass.msav"};
+
+    /** A save's bytes with another version, and with the regions given in place of its own (null keeps one). */
+    static byte[] remade(byte[] save, int version, byte[]... regions) throws IOException{
+        DataInputStream in = new DataInputStream(new ByteArrayInputStream(save));
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream out = new DataOutputStream(bytes);
+        out.writeInt(in.readInt());
+        in.readInt();
+        out.writeInt(version);
+        for(int i = 0; in.available() > 0; i++){
+            byte[] region = new byte[in.readInt()];
+            in.readFully(region);
+            if(i < regions.length && regions[i] != null) region = regions[i];
+            out.writeInt(region.length);
+            out.write(region);
+        }
+        return bytes.toByteArray();
+    }
+
+    static String loadedAs(int seed, byte[] save) throws Exception{
+        begin(seed);
+        try{
+            SaveIO.load(new ByteArrayInputStream(save), Vars.world.context);
+        }catch(Throwable t){
+            return quote(causes(t));
+        }
+        return written();
+    }
+
+    static final String[] PATCHES = {"{\"name\":\"old\",\"block\":{\"duo\":{\"health\":777}},\"item\":{\"copper\":{\"cost\":3}}}", "{unit.dagger.speed: 2}", "{broken", "{block: {nope: {health: 1}}}"};
+
+    /**
+     * Saves of the versions no file is left of. First, some files read as if they were of every version, which some are and
+     * others fail as: [file, version, what comes of it]. Then ones with a region of the old form, made here: [file or
+     * scene, version, the region's place, its bytes, what comes of it].
+     */
+    static String versions() throws Exception{
+        List<String> rows = new ArrayList<>();
+        for(int i = 0; i < OLD_BASES.length; i++){
+            byte[] save = new InflaterInputStream(new Fi("../../" + OLD_BASES[i]).read()).readAllBytes();
+            for(int version = 1; version <= 13; version++){
+                // Read as version 12, the older ones have a size that Java's memory is too small for.
+                if(version == 12 && i < 4) continue;
+                rows.add("[" + i + ", " + version + ", " + loadedAs(version, remade(save, version)) + "]");
+            }
+        }
+
+        byte[] first = new InflaterInputStream(new Fi("../../" + OLD_BASES[0]).read()).readAllBytes();
+        byte[] entities = bytes(out -> {
+            out.writeInt(2);
+            for(int team = 1; team <= 2; team++){
+                out.writeInt(team);
+                out.writeInt(3);
+                for(int i = 0; i < 3; i++){
+                    out.writeShort(10 + i);
+                    out.writeShort(20 * team);
+                    out.writeShort(i);
+                    out.writeShort(Blocks.sorter.id - i);
+                    out.writeInt(i * 7);
+                }
+            }
+            // Two groups of old entities, skipped.
+            out.writeByte(2);
+            out.writeInt(1);
+            out.writeShort(3);
+            out.write(new byte[3]);
+            out.writeInt(0);
+        });
+        rows.add("[0, 3, 3, " + quote(hex(entities)) + ", " + loadedAs(3, remade(first, 3, null, null, null, entities)) + "]");
+        byte[] legacy = Arrays.copyOfRange(entities, entities.length - 14, entities.length);
+        rows.add("[0, 2, 3, " + quote(hex(legacy)) + ", " + loadedAs(2, remade(first, 2, null, null, null, legacy)) + "]");
+
+        for(int seed = 0; seed < 4; seed++){
+            int from = seed;
+            byte[] save = writeSave(scene(seed));
+            byte[] patches = bytes(out -> {
+                out.writeInt(1);
+                out.writeInt(from + 1);
+                for(int i = 0; i <= from; i++){
+                    out.writeInt(PATCHES[i].length());
+                    out.writeBytes(PATCHES[i]);
+                }
+                out.writeInt(from % 2);
+                if(from % 2 == 1){
+                    out.writeUTF("image.png");
+                    out.writeShort(3);
+                    out.writeShort(4);
+                    out.writeInt(5);
+                    out.write(new byte[]{1, 2, 3, 4, 5});
+                }
+            });
+            rows.add("[\"scene " + seed + "\", 12, 1, " + quote(hex(patches)) + ", " + loadedAs(seed, remade(save, 12, null, patches)) + "]");
+
+            // Version 11 had the content before the patches.
+            byte[] simple = bytes(out -> {
+                out.writeByte(from + 1);
+                for(int i = 0; i <= from; i++){
+                    out.writeInt(PATCHES[i].length());
+                    out.writeBytes(PATCHES[i]);
+                }
+            });
+            save = writeSave(scene(seed));
+            int[] starts = regionStarts(save);
+            byte[] content = Arrays.copyOfRange(save, starts[2] + 4, starts[3]);
+            rows.add("[\"scene " + seed + "\", 11, 2, " + quote(hex(simple)) + ", " + loadedAs(seed, remade(save, 11, null, content, simple)) + "]");
+        }
+        Vars.logic.reset();
+        return rows(rows);
+    }
+
+    static String shaOf(String s) throws Exception{
+        return quote(sha(ordered(s).getBytes(StandardCharsets.UTF_8)));
+    }
+
+    /** What Map says of a map: its names without colors, its rules, applied to a mode too, its filters, and its files. */
+    static String mapRow(Map map) throws Exception{
+        // The default filters have random seeds of their own: only their names.
+        String filters = map.tags.get("genfilters", "").isEmpty() ? quote(map.filters().toString(",", f -> f.simpleName())) : shaOf(JsonIO.write(map.filters()));
+        return "[" + quote(map.plainName()) + ", " + quote(map.plainAuthor()) + ", " + shaOf(map.plainDescription()) + ", " + shaOf(JsonIO.write(map.rules())) + ", "
+            + shaOf(JsonIO.write(map.applyRules(Gamemode.attack))) + ", " + filters + ", " + quote(map.extraTags().toString()) + ", "
+            + quote(map.previewFile().name()) + ", " + quote(map.cacheFile().name()) + ", " + quote(String.valueOf(map.getSteamID())) + ", " + quote(map.steamTitle()) + "]";
+    }
+
+    /** Tags of made-up maps, each a key and a value in turn. The spec has the same. */
+    static final String[][] MAP_TAGS = {
+        {}, {"name", "  "}, {"name", "[red]A[] map", "author", "[#ff0000aa]me", "description", "[[x] [nope] y"}, {"rules", "{broken"}, {"rules", "{planet:nope}"},
+        {"rules", "{env:67}"}, {"rules", "{attackMode:true,spawns:[{type:flare}]}"}, {"build", "82"}, {"build", "82", "genfilters", "[{class:scatter}]"},
+        {"build", "83", "genfilters", "[]"}, {"build", "x"}, {"steamid", "123"}, {"rules", "{teams:{1:{ai:true}},pvp:true}"},
+    };
+
+    /** Map on every bundled map and on tags of every kind, and the order its compareTo sorts them all in. */
+    static String maps() throws Exception{
+        List<String> rows = new ArrayList<>();
+        Seq<Map> all = new Seq<>();
+        for(String path : filePaths()) all.add(MapIO.createMap(new Fi("../../" + path), false));
+        for(String[] tags : MAP_TAGS) all.add(new Map(StringMap.of((Object[])tags)));
+        Rand r = new Rand(5);
+        for(Map map : all){
+            map.workshop = r.nextInt(5) == 0;
+            rows.add(mapRow(map));
+        }
+        Seq<Map> sorted = all.copy();
+        sorted.sort();
+        rows.add("[" + sorted.toString(", ", m -> Integer.toString(all.indexOf(m, true))) + "]");
+        return rows(rows);
+    }
+
+    interface Step{
+        String get() throws Exception;
+    }
+
+    static void step(List<String> rows, String name, Step step){
+        String result;
+        try{
+            result = step.get();
+        }catch(Throwable t){
+            result = causes(t);
+        }
+        rows.add("[" + quote(name) + ", " + quote(result.replace(Vars.dataDirectory.path(), "data")) + "]");
+    }
+
+    static String names(Fi folder){
+        Seq<String> names = Seq.with(folder.list()).map(f -> f.name());
+        names.sort();
+        return names.toString(",");
+    }
+
+    /** Saves by file: their names, their backups, and what a broken one and a missing one do. The spec takes the same steps. */
+    static String steps() throws Exception{
+        List<String> rows = new ArrayList<>();
+        Fi folder = Vars.saveDirectory;
+        folder.mkdirs();
+        Fi file = SaveIO.fileFor(3);
+        step(rows, "names", () -> file.name() + " " + SaveIO.backupFileFor(file).name());
+        step(rows, "missing", () -> SaveIO.isSaveValid(file) + "");
+        step(rows, "missing meta", () -> SaveIO.getMeta(file).wave + "");
+        SaveOptions options = scene(1);
+        Vars.state.wave = 11;
+        step(rows, "saved", () -> { SaveIO.save(file, options); return names(folder); });
+        step(rows, "valid", () -> SaveIO.isSaveValid(file) + "");
+        Vars.state.wave = 12;
+        step(rows, "saved again", () -> { SaveIO.save(file); return names(folder); });
+        step(rows, "metas", () -> SaveIO.getMeta(file).wave + " " + SaveIO.getMeta(SaveIO.backupFileFor(file)).wave);
+        step(rows, "loaded", () -> { SaveIO.load("3"); return Vars.state.wave + ""; });
+        file.writeString("not a save");
+        step(rows, "broken valid", () -> SaveIO.isSaveValid(file) + "");
+        step(rows, "broken meta", () -> SaveIO.getMeta(file).wave + "");
+        step(rows, "broken loaded", () -> { SaveIO.load(file); return Vars.state.wave + ""; });
+        SaveIO.backupFileFor(file).delete();
+        step(rows, "no backup valid", () -> SaveIO.isSaveValid(file) + "");
+        step(rows, "no backup loaded", () -> { SaveIO.load(file); return Vars.state.wave + ""; });
+        step(rows, "missing loaded", () -> { SaveIO.load("nope"); return Vars.state.wave + ""; });
+        step(rows, "image", () -> MapIO.isImage(file) + "");
+        file.writeBytes(new byte[]{(byte)137, 80, 78, 71, 13, 10, 26, 10, 0});
+        step(rows, "png", () -> MapIO.isImage(file) + "");
+
+        // A map of the scene, written and played.
+        Fi mapFile = folder.child("scene.msav");
+        scene(3);
+        step(rows, "map written", () -> {
+            MapIO.writeMap(mapFile, new Map(mapFile, 9, 9, StringMap.of("name", "The scene", "author", "me", "wave", "3"), true));
+            Map map = MapIO.createMap(mapFile, true);
+            return map.name() + " " + map.author() + " " + map.width + "x" + map.height + " " + map.custom + " " + map.version + " " + map.tags.get("wave") + " " + map;
+        });
+        step(rows, "map played", () -> { Vars.world.loadMap(MapIO.createMap(mapFile, true)); return Vars.state.map.name() + " " + Vars.world.isInvalidMap(); });
+        Vars.logic.reset();
+        Vars.world.loadGenerator(20, 20, tiles -> tiles.fill());
+        MapIO.writeMap(mapFile, new Map(StringMap.of("name", "Empty")));
+        step(rows, "no cores", () -> { Vars.world.loadMap(MapIO.createMap(mapFile, true)); return Vars.state.map.name(); });
+        step(rows, "no cores after", () -> Vars.state.map.name() + " " + Vars.world.isInvalidMap() + " " + Vars.world.isGenerating());
+        Map map = MapIO.createMap(mapFile, true);
+        mapFile.writeString("not a map");
+        step(rows, "broken map", () -> { Vars.world.loadMap(map); return Vars.state.map.name() + " " + Vars.world.isInvalidMap(); });
+        step(rows, "broken map read", () -> MapIO.createMap(mapFile, true).name());
         return rows(rows);
     }
 
