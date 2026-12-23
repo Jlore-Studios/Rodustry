@@ -104,6 +104,8 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
       `VectorsUnitsFragments.java` and `VectorsUnitsHints.java`: scripted steps and random ones, each with the whole tree,
       what is drawn, and what the server, the building or the camera is told. After each change to the hints' game, every
       hint tells whether it is valid, shown, complete and finished.
+    - Mutation: 420 of 451 planted bugs caught (hints 227 of 239, map 75 of 78, configuration 29 of 32, inventory 89 of 102).
+      What survives changes nothing Java shows either: a cache that is read again, a check the caller made already.
     - Found: `Sector.isBeingPlayed` left out that no sector is being played on a client. Java's launch hint showed it.
 
 ## Decisions
