@@ -3,12 +3,13 @@
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: an interface as a type, with instanceOf.
 
 -- Something a read instruction can read.
+-- read(LVar, LVar) is readLVar, since a building's read(Reads, byte) has the name.
 -- A class implements it by having its methods, so instanceOf looks for `readable`, which nothing else defines.
 local LReadable = {}
 
 export type LReadable = {
 	readable: (self: any, exec: any) -> boolean,
-	read: (self: any, position: any, output: any) -> (),
+	readLVar: (self: any, position: any, output: any) -> (),
 }
 
 -- Java's `x instanceof LReadable`.

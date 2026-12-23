@@ -119,7 +119,9 @@ export type Rules = {
 	-- If true, ghost blocks will appear upon destruction, letting builder blocks/units rebuild them.
 	ghostBlocks: boolean,
 	-- Whether world processors can be edited.
+	worldProcessorPlayerLink: boolean,
 	allowEditWorldProcessors: boolean,
+	disableWorldProcessors: boolean,
 	-- Multiplier for buildings resource cost. A float.
 	buildCostMultiplier: number,
 	-- No-build zone around enemy core radius. A float.
@@ -281,7 +283,9 @@ function Rules.new(): Rules
 		unitMineSpeedMultiplier = 1,
 		unitFactoryActivationDelay = 0,
 		ghostBlocks = true,
+		worldProcessorPlayerLink = true,
 		allowEditWorldProcessors = false,
+		disableWorldProcessors = false,
 		buildCostMultiplier = 1,
 		enemyCoreBuildRadius = Num.f32(400),
 		polygonCoreProtection = false,

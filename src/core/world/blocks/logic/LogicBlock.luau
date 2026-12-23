@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/logic/LogicBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, configs, accessibility, link names, the code compression and setStats; no building or executor.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, configs, accessibility, link names, the code compression, setStats and LogicBuild; no drawing, edit dialog or saved objects.
 
 -- A logic processor: its building holds program text and named links to
 -- nearby buildings and runs instructionsPerTick of them a tick within
@@ -18,21 +18,24 @@
 -- as a number, and compress of a string and of bytes are one function
 -- told apart by the argument, as Vec2's class overloads are. Links are
 -- LogicBlock.LogicLink, upstream's nested class, and Tmp.p1, the
--- transformed point, is a Point2 this module keeps. GameState has no
+-- transformed point, is a Point2 this module keeps. LogicBuild's
+-- read(LVar, LVar) and write(LVar, LVar) are readLVar and writeLVar,
+-- and executor.links is a Luau array of the valid links' buildings.
+-- What Java catches and ignores stays ignored, but not a path the port
+-- lacks: that error goes on. GameState has no
 -- playtestingMap yet, so accessible reads it as the field it will be.
 -- What Zlib deflates differs byte for byte from Java's Deflater, as
 -- Strings' deflate does: valid zlib that inflates back.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: LogicBuild, upstream's inner class, comes with the
---     buildings, and with it the executor and assembler (M11), the
---     link upkeep, readCompressed (the byte config calls it on the
---     holder, live on anything providing it) and its saved form. The
---     link config (Integer) reads the world, so it errors past its
---     accessibility check until the buildings land.
+--   - LogicBuild's saved variables that aren't numbers or null, which
+--     wait for TypeIO (the saves lane).
+--   - Its drawing, and the edit dialog and table (UI).
 --   - Rendering: drawPlace past its privileged return.
 local Block = require("../../Block")
+local Bits = require("../../../arc/struct/Bits")
 local BlockGroup = require("../../meta/BlockGroup")
+local Building: any = require("../../../entities/Building")
 local ByteArrayInputStream = require("../../../java/ByteArrayInputStream")
 local ByteArrayOutputStream = require("../../../java/ByteArrayOutputStream")
 local DataInputStream = require("../../../java/DataInputStream")
@@ -40,13 +43,24 @@ local DataOutputStream = require("../../../java/DataOutputStream")
 local DeflaterOutputStream = require("../../../java/DeflaterOutputStream")
 local Env = require("../../meta/Env")
 local InflaterInputStream = require("../../../java/InflaterInputStream")
+local FloatSeq = require("../../../arc/struct/FloatSeq")
+local Integer = require("../../../java/Integer")
+local IntSeq = require("../../../arc/struct/IntSeq")
+local IntSet = require("../../../arc/struct/IntSet")
+local JavaString = require("../../../java/JavaString")
+local LAssembler: any = require("../../../logic/LAssembler")
+local LExecutor: any = require("../../../logic/LExecutor")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local ObjectIntMap = require("../../../arc/struct/ObjectIntMap")
 local Point2 = require("../../../arc/math/geom/Point2")
 local Seq = require("../../../arc/struct/Seq")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local Strings = require("../../../arc/util/Strings")
+local Structs = require("../../../arc/util/Structs")
 local Vars = require("../../../Vars")
+local World = require("../../../core/World")
 
 local f32 = Num.f32
 
@@ -59,6 +73,10 @@ local maxByteLen = 1024 * 100
 local maxCompressedLen = 16000
 local maxLinks = 6000
 LogicBlock.maxNameLength = 32
+
+local usedBuildings = IntSet.new()
+local waitIndices = IntSeq.new()
+local waitValues = FloatSeq.new()
 
 local LogicLink = {}
 LogicLink.__index = LogicLink
@@ -131,7 +149,7 @@ function LogicBlock.construct(self: LogicBlock, name: string)
 			return
 		end
 
-		if data ~= nil and #data < LogicBlock.maxNameLength then
+		if data ~= nil and JavaString.length(data) < LogicBlock.maxNameLength then
 			build.tag = data
 		end
 	end)
@@ -144,12 +162,40 @@ function LogicBlock.construct(self: LogicBlock, name: string)
 		build.iconTag = data
 	end)
 
-	self:config(Block.INTEGER, function(_entity: any, _pos: number)
+	self:config(Block.INTEGER, function(entity: any, pos: number)
 		if not self:accessible() then
 			return
 		end
 
-		notPorted("buildings")
+		--if there is no valid link in the first place, nobody cares
+		local world: any = Vars.world
+		if not entity:validLink(world:build(pos)) then
+			return
+		end
+		local lbuild = world:build(pos)
+		local x, y = lbuild:tileX(), lbuild:tileY()
+		local oldSize = entity.links.size
+
+		entity.links:removeAll(function(l: any): boolean
+			local remove = world:build(l.x, l.y) == lbuild
+			if remove then
+				l:trySet(entity.executor, nil)
+			end
+			return remove
+		end)
+
+		if oldSize > entity.links.size then --check whether any were removed
+			--re-enable the target when unlinking
+			if lbuild.block.autoResetEnabled and lbuild.lastDisabler == entity then
+				lbuild.enabled = true
+			end
+		else
+			local link = LogicLink.new(x, y, entity:findLinkName(lbuild.block), true)
+			link:trySet(entity.executor, lbuild)
+			entity.links:add(link)
+		end
+
+		entity:updateLinks()
 	end)
 end
 
@@ -285,6 +331,703 @@ function LogicBlock.pointConfig(_self: LogicBlock, config: any, transformer: (an
 		--error should not be logged
 	end
 	return config
+end
+
+-- TypeIO, once the saves lane lands it.
+local function typeIO(): any
+	return error("LogicBlock: not yet ported (TypeIO)", 3)
+end
+
+-- TypeIO's types of null and of a Double.
+local NULL_TYPE, DOUBLE_TYPE = 0, 11
+
+-- Runs what Java wraps in a try that ignores the exception: whether it finished. What the port lacks isn't ignored.
+local function try(fn: () -> ()): boolean
+	local ok, err = pcall(fn :: any)
+	if not ok and string.find(tostring(err), "not yet ported", 1, true) ~= nil then
+		error(err, 0)
+	end
+	return ok
+end
+
+-- Java's `other instanceof ConstructBuild`. ConstructBlock's building isn't ported, so none is one yet.
+local function isConstructBuild(other: any): boolean
+	local ConstructBlock = (require :: any)("../../../world/blocks/ConstructBlock")
+	return ConstructBlock.ConstructBuild ~= nil and Building.instanceOf(other, ConstructBlock.ConstructBuild)
+end
+
+-- Java's `x instanceof Unit`, as LExecutor tells one.
+local function isUnit(x: any): boolean
+	return type(x) == "table" and type(x.resetController) == "function"
+end
+
+-- Java's LogicBlock.LogicBuild.
+local LogicBuild: any = setmetatable({}, Building)
+LogicBuild.__index = LogicBuild
+LogicBlock.LogicBuild = LogicBuild
+LogicBlock.buildClass = LogicBuild
+
+function LogicBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+	-- logic "source code" as list of asm statements
+	self.code = ""
+	self.executor = LExecutor.new()
+	self.accumulator = 0
+	self.links = Seq.new()
+	self.linkMap = nil
+	self.checkedDuplicates = false
+
+	self.ipt = block.instructionsPerTick
+	-- Display name, for convenience. This is currently only available for world processors.
+	self.tag = nil
+	self.iconTag = 0
+	self.linksVar = nil
+
+	-- Block of code to run after load.
+	self.loadBlock = nil
+
+	self.executor.privileged = block.privileged
+	self.executor.build = self
+end
+
+function LogicBuild.readCompressed(self: any, data: buffer, relative: boolean)
+	--invalid logic doesn't matter here
+	try(function()
+		local stream = DataInputStream.new(InflaterInputStream.new(ByteArrayInputStream.new(data)))
+		local version = stream:read()
+
+		local bytelen = stream:readInt()
+		if bytelen > maxByteLen then
+			error(`Malformed logic data! Length: {bytelen}`, 0)
+		end
+		local bytes = buffer.create(bytelen)
+		stream:readFully(bytes)
+
+		self.links:clear()
+
+		local total = math.min(stream:readInt(), maxLinks)
+
+		if version == 0 then
+			--old version just had links, ignore those
+
+			for _ = 1, total do
+				stream:readInt()
+			end
+		else
+			usedBuildings:clear()
+			for _ = 1, total do
+				local name = DataInputStream.readUTF(stream)
+				local x, y = stream:readShort(), stream:readShort()
+
+				if relative then
+					x = Num.int16(x + self:tileX())
+					y = Num.int16(y + self:tileY())
+				end
+
+				local build = (Vars.world :: any):build(x, y)
+
+				if build ~= nil then
+					if not usedBuildings:add(build.id) then
+						continue
+					end
+					local bestName = LogicBlock.getLinkName(build.block)
+					if string.sub(name, 1, #bestName) ~= bestName then
+						name = self:findLinkName(build.block)
+					end
+				end
+
+				self.links:add(LogicLink.new(x, y, name, false))
+			end
+		end
+
+		self:updateCode(buffer.tostring(bytes))
+	end)
+end
+
+function LogicBuild.findLinkName(self: any, block: any): string
+	local bname = LogicBlock.getLinkName(block)
+	local taken = Bits.new(self.links.size)
+	local max = 1
+
+	for _, others in self.links do
+		if string.sub(others.name, 1, #bname) == bname then
+			local num = string.sub(others.name, #bname + 1)
+			--ignore failed parsing, it isn't relevant
+			local ok, val = pcall(Integer.parseInt, num)
+			if ok then
+				taken:set(val)
+				max = math.max(val, max)
+			end
+		end
+	end
+
+	local outnum = 0
+
+	for i = 1, max + 1 do
+		if not taken:get(i) then
+			outnum = i
+			break
+		end
+	end
+
+	return bname .. outnum
+end
+
+function LogicBuild.updateCode(self: any, str: string?, keep: boolean?, assemble: ((any) -> ())?)
+	self.linkMap = nil
+	if str == nil then
+		return
+	end
+	self.code = str
+
+	local world: any, executor = Vars.world, self.executor
+	local ok = try(function()
+		--create assembler to store extra variables
+		local asm = LAssembler.assemble(str, self.block.privileged)
+
+		--store connections
+		for _, link in self.links do
+			link.valid = self:validLink(world:build(link.x, link.y))
+			if link.valid then
+				link.logicVar = asm:putConst(link.name, world:build(link.x, link.y))
+			end
+		end
+
+		--store link objects
+		self:storeLinks()
+
+		self.linksVar = asm:putConst("@links", #executor.links)
+		asm:putConst("@ipt", self.block.instructionsPerTick)
+
+		local oldUnit: any = nil
+
+		if keep then
+			oldUnit = executor.unit.objval
+			--store any older variables
+			for _, var in executor.vars do
+				if not var.constant then
+					local dest = asm:getVar(var.name)
+					if dest ~= nil and not dest.constant then
+						dest:set(var)
+					end
+				end
+			end
+		end
+
+		--inject any extra variables
+		if assemble ~= nil then
+			assemble(asm)
+
+			local unit = asm:getVar("@unit")
+			if oldUnit == nil and unit ~= nil and isUnit(unit.objval) then
+				oldUnit = unit.objval
+			end
+		end
+
+		asm:getVar("@this"):setconst(self)
+		asm:putConst("@thisx", World.conv(self.x))
+		asm:putConst("@thisy", World.conv(self.y))
+
+		executor:load(asm)
+		executor.unit.objval = oldUnit
+		executor.unit.isobj = true
+	end)
+	if not ok then
+		--handle malformed code and replace it with nothing
+		self.code = ""
+		executor:load(LAssembler.assemble(self.code, self.block.privileged))
+	end
+end
+
+-- The executor's links and their ids, from the valid ones here: a loop upstream writes out in updateCode and updateLinks.
+function LogicBuild.storeLinks(self: any)
+	local executor = self.executor
+	local links: { any } = {}
+	executor.linkIds:clear()
+
+	for _, link in self.links do
+		if link.valid then
+			local build = (Vars.world :: any):build(link.x, link.y)
+			table.insert(links, build)
+			executor.linkIds:add(build.id)
+		end
+	end
+	executor.links = links
+end
+
+--editor-only processors cannot be damaged or destroyed
+function LogicBuild.collide(self: any, _other: any): boolean
+	return not self.block.privileged or self.block.destructible
+end
+
+function LogicBuild.displayable(self: any): boolean
+	return self.block:accessible()
+end
+
+function LogicBuild.damage(self: any, amount: number)
+	if not self.block.privileged or self.block.destructible then
+		Building.damage(self, amount)
+	end
+end
+
+function LogicBuild.removeFromProximity(self: any)
+	Building.removeFromProximity(self)
+
+	for _, link in self.executor.links do
+		if not link.enabled and link.lastDisabler == self then
+			link.enabled = true
+		end
+	end
+end
+
+function LogicBuild.getCursor(_self: any): any
+	return notPorted("UI")
+end
+
+--logic blocks cause write problems when picked up
+function LogicBuild.canPickup(_self: any): boolean
+	return false
+end
+
+function LogicBuild.range(self: any): number
+	return self.block.range
+end
+
+function LogicBuild.updateTile(self: any)
+	self:checkReadCode()
+
+	local world: any, executor, links = Vars.world, self.executor, self.links
+	executor.team = self.team
+
+	if not self.checkedDuplicates then
+		self.checkedDuplicates = true
+		local removal = IntSet.new()
+		local removeLinks = Seq.new()
+		for _, link in links do
+			local build = world:build(link.x, link.y)
+			if build ~= nil then
+				if not removal:add(build.id) then
+					removeLinks:add(link)
+				end
+			end
+		end
+		links:removeAll(removeLinks)
+	end
+
+	--check for previously invalid links to add after configuration
+	local changed, updates = false, true
+
+	while updates do
+		updates = false
+
+		for i = 0, links.size - 1 do
+			local l = links:get(i)
+
+			local cur = world:build(l.x, l.y)
+
+			local valid = self:validLink(cur)
+			local lastBlock = if l.lastBuild == nil then nil else l.lastBuild.block
+			if l.lastBuild == nil then
+				l.lastBuild = cur
+			end
+			if valid ~= l.valid or l.lastBuild ~= cur then
+				l.lastBuild = cur
+				changed = true
+				l.valid = valid
+
+				l:trySet(executor, nil) --always clear old variable, it may get a new name
+
+				if valid then
+					local linkName = LogicBlock.getLinkName(cur.block)
+					if
+						(lastBlock ~= nil and cur.block ~= lastBlock)
+						--links don't store the type of block they used to be in saves, so when a link becomes valid, the only way to make sure the name is correct is an expensive string startsWith check
+						or (lastBlock == nil and string.sub(l.name, 1, #linkName) ~= linkName)
+					then
+						l.logicVar = nil --name was reassigned because block type changed, the old cached logic var is no longer relevant
+						l.name = ""
+						l.name = self:findLinkName(cur.block)
+					end
+
+					--remove redundant links
+					links:removeAll(function(o: any): boolean
+						local remove = world:build(o.x, o.y) == cur and o ~= l
+						if remove then
+							o:trySet(executor, nil) --clear value when removing the link
+						end
+						return remove
+					end)
+
+					--set the newly assigned building value
+					l:trySet(executor, cur)
+
+					--break to prevent concurrent modification
+					updates = true
+					break
+				end
+			end
+		end
+	end
+
+	if changed then
+		self:updateLinks()
+	end
+
+	if Vars.state.rules.disableWorldProcessors and self.block.privileged then
+		return
+	end
+
+	if self.enabled and executor:initialized() then
+		local most = self.block.maxInstructionScale * self.ipt
+		if self.accumulator > most then
+			self.accumulator = most
+		end
+
+		while self.accumulator >= 1 do
+			executor:runOnce()
+			if executor.yield then
+				executor.yield = false
+				break
+			end
+			self.accumulator = f32(self.accumulator - 1)
+		end
+
+		-- Do not move in front of the loop, otherwise the curTime accumulated in WaitI
+		-- may get out of sync with the accumulator increase.
+		self.accumulator = f32(self.accumulator + f32(self:edelta() * self.ipt))
+	end
+end
+
+function LogicBuild.updateLinks(self: any)
+	if self.linksVar == nil then
+		return
+	end
+
+	self:storeLinks()
+
+	self.linksVar.numval = #self.executor.links
+end
+
+function LogicBuild.readable(self: any, exec: any): boolean
+	return self:isValid() and (exec.privileged or (self.team == exec.team and not self.block.privileged))
+end
+
+function LogicBuild.readLVar(self: any, position: any, output: any)
+	if position.isobj and type(position.objval) == "string" then
+		local varName = position.objval
+		local ret = self.executor:optionalVar(varName)
+		if ret == nil then
+			output:setobj(self:optionalLink(varName))
+			return
+		end
+		if output.constant then
+			return
+		end
+		output:set(ret)
+	else
+		-- An index off either end is nil, as upstream's bounds check makes it.
+		output:setobj(self.executor.links[position:numi() + 1])
+	end
+end
+
+function LogicBuild.optionalLink(self: any, name: string?): any
+	if name == nil or name == "" then
+		return nil
+	end
+	-- Quick check the name can even be a link to avoid building/using the map needlessly
+	if string.match(name :: string, "%d$") == nil then
+		return nil
+	end
+
+	if self.linkMap == nil then
+		self.linkMap = ObjectIntMap.new()
+		for i = 0, self.links.size - 1 do
+			self.linkMap:put(self.links:get(i).name, i)
+		end
+	end
+	local index = self.linkMap:get(name, -1)
+	return if index >= 0
+			and index < self.links.size
+			and self.links:get(index).valid
+		then self.links:get(index).lastBuild
+		else nil
+end
+
+function LogicBuild.writable(self: any, exec: any): boolean
+	return self:readable(exec)
+end
+
+function LogicBuild.writeLVar(self: any, position: any, value: any)
+	if position.isobj and type(position.objval) == "string" then
+		local at = self.executor:optionalVar(position.objval)
+		if at == nil or at.constant then
+			return
+		end
+		at:set(value)
+	end
+end
+
+function LogicBuild.config(self: any): buffer
+	return LogicBlock.compress(self.code, self:relativeConnections())
+end
+
+function LogicBuild.relativeConnections(self: any): any
+	local copy = Seq.new(self.links.size)
+	for _, l in self.links do
+		local c = l:copy()
+		c.x -= self:tileX()
+		c.y -= self:tileY()
+		copy:add(c)
+	end
+	return copy
+end
+
+function LogicBuild.drawConfigure(_self: any)
+	notPorted("rendering")
+end
+
+function LogicBuild.drawSelect(self: any)
+	if not self.block:accessible() then
+		return
+	end
+	notPorted("rendering")
+end
+
+function LogicBuild.validLink(self: any, other: any): boolean
+	if other == nil or not other:isValid() then
+		return false
+	end
+	local rules, privileged = Vars.state.rules, self.block.privileged
+	return (
+		privileged
+		or (
+			not other.block.privileged
+			and other.team == self.team
+			and other:within(self, f32(self.block.range + f32(f32(other.block.size * Vars.tilesize) / 2)))
+		)
+	)
+		and not (privileged and not rules.worldProcessorPlayerLink and other.team == rules.defaultTeam)
+		and not isConstructBuild(other)
+end
+
+function LogicBuild.shouldShowConfigure(self: any, _player: any): boolean
+	return self.block:accessible()
+end
+
+function LogicBuild.buildConfiguration(_self: any, _table: any)
+	notPorted("UI")
+end
+
+function LogicBuild.showEditDialog(_self: any, _forceEditor: boolean?)
+	notPorted("UI")
+end
+
+function LogicBuild.onConfigureBuildTapped(self: any, other: any): boolean
+	if self == other or not self.block:accessible() then
+		self:deselect()
+		return false
+	end
+
+	if self:validLink(other) then
+		self:configure(other:pos())
+		return false
+	end
+
+	return Building.onConfigureBuildTapped(self, other)
+end
+
+function LogicBuild.version(_self: any): number
+	return 5
+end
+
+function LogicBuild.write(self: any, write: any)
+	Building.write(self, write)
+
+	local block, executor = self.block, self.executor
+	local compressed = LogicBlock.compress(self.code, self.links)
+	write:i(buffer.len(compressed))
+	write:b(compressed)
+
+	local writeUnit = executor.unit ~= nil and executor.unit.objval ~= nil
+
+	--only write non-null values; constants cannot be contained in executor.vars
+	local count = Structs.count(executor.vars, function(v: any): boolean
+		return not (v.isobj and v.objval == nil)
+	end) + (if writeUnit then 1 else 0)
+
+	write:i(count)
+
+	--the unit is technically a constant that isn't the variable pool, so write that separately
+	if writeUnit then
+		write:str("@unit")
+		typeIO().writeObject(write, executor.unit.objval)
+	end
+
+	for _, v in executor.vars do
+		--null is the default variable value, so waste no time serializing that
+		if v.isobj and v.objval == nil then
+			continue
+		end
+
+		--write the name and the object value
+		write:str(v.name)
+
+		if v.isobj then
+			typeIO().writeObject(write, v.objval)
+		else
+			-- What TypeIO.writeObject writes for a Double.
+			write:b(DOUBLE_TYPE)
+			write:d(v.numval)
+		end
+	end
+
+	--no memory
+	write:i(0)
+
+	if block.privileged then
+		write:s(math.clamp(self.ipt, 1, block.maxInstructionsPerTick))
+	else
+		write:s(
+			if self.ipt == block.instructionsPerTick then 0 else Mathf.clampInt(self.ipt, 1, block.instructionsPerTick)
+		)
+	end
+
+	-- TypeIO.writeString
+	if self.tag ~= nil then
+		write:b(1)
+		write:str(self.tag)
+	else
+		write:b(0)
+	end
+	write:s(self.iconTag)
+
+	waitIndices:clear()
+	waitValues:clear()
+	for i, instruction in executor.instructions do
+		if getmetatable(instruction) == LExecutor.WaitI then
+			waitValues:add(instruction.curTime)
+			waitIndices:add(i - 1)
+		end
+	end
+
+	write:s(waitIndices.size)
+	for i = 0, waitIndices.size - 1 do
+		write:s(waitIndices:get(i))
+		write:f(waitValues:get(i))
+	end
+
+	write:f(self.accumulator)
+end
+
+function LogicBuild.checkReadCode(self: any)
+	if self.loadBlock ~= nil then
+		self.loadBlock()
+		self.loadBlock = nil
+	end
+end
+
+function LogicBuild.afterReadAll(self: any)
+	self:checkReadCode()
+end
+
+function LogicBuild.read(self: any, read: any, revision: number)
+	Building.read(self, read, revision)
+
+	local block = self.block
+	if revision >= 1 then
+		local bytes = buffer.create(read:i())
+		read:b(bytes)
+		self:readCompressed(bytes, false)
+	else
+		self.code = read:str()
+		self.links:clear()
+		local total = read:s()
+		for _ = 1, total do
+			read:i()
+		end
+	end
+
+	local varcount = read:i()
+
+	--variables need to be temporarily stored in an array until they can be used
+	local names: { string } = {}
+	local values: { any } = {}
+
+	for i = 1, varcount do
+		names[i] = read:str()
+		local type = read:b()
+		if type == DOUBLE_TYPE then
+			values[i] = read:d()
+		elseif type ~= NULL_TYPE then
+			values[i] = typeIO().readObjectBoxed(read, true, type)
+		end
+	end
+
+	local memory = read:i()
+	--skip memory, it isn't used anymore
+	read:skip(memory * 8)
+
+	if block.privileged and revision >= 2 then
+		self.ipt = math.clamp(read:s(), 1, block.maxInstructionsPerTick)
+	end
+
+	if not block.privileged and revision >= 5 then
+		local iptR = read:s()
+		if iptR ~= 0 then
+			self.ipt = Mathf.clampInt(iptR, 1, block.instructionsPerTick)
+		end
+	end
+
+	if revision >= 3 then
+		-- TypeIO.readString
+		self.tag = if read:b() ~= 0 then read:str() else nil
+		self.iconTag = read:us()
+	end
+
+	local readIndices = IntSeq.new()
+	local readValues = FloatSeq.new()
+
+	--read wait times into list for processing once the asm is loaded
+	if revision >= 4 then
+		local waits = read:us()
+		for _ = 1, waits do
+			readIndices:add(read:us())
+			readValues:add(read:f())
+		end
+
+		self.accumulator = read:f()
+	end
+
+	self.loadBlock = function()
+		self:updateCode(self.code, false, function(asm: any)
+			--load up the variables that were stored
+			for i = 1, varcount do
+				local var = asm:getVar(names[i])
+				if var ~= nil and (not var.constant or var.name == "@unit") then
+					local value = values[i]
+					if type(value) == "table" and type(value.unbox) == "function" then -- a TypeIO.Boxed
+						value = value:unbox()
+					end
+
+					if type(value) == "number" then
+						var.numval = value
+						var.isobj = false
+					else
+						var.objval = value
+						var.isobj = true
+					end
+				end
+			end
+
+			--wait times can only be applied once the instructions are loaded and exist
+			for i = 0, readIndices.size - 1 do
+				local instruction = asm.instructions[readIndices:get(i) + 1]
+				if instruction ~= nil and getmetatable(instruction) == LExecutor.WaitI then
+					instruction.curTime = readValues:get(i)
+				end
+			end
+		end)
+	end
 end
 
 -- Whether x is a LogicBlock: its class, or a superclass of its class, is LogicBlock.

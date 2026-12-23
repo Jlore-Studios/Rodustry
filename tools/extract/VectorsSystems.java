@@ -17,6 +17,7 @@ import mindustry.content.*;
 import mindustry.core.*;
 import mindustry.ctype.*;
 import mindustry.game.*;
+import mindustry.gen.Building;
 import mindustry.logic.*;
 import mindustry.logic.LExecutor.*;
 import mindustry.type.*;
@@ -35,6 +36,7 @@ public class VectorsSystems{
         java.nio.file.Path dir = Paths.get(out, "vectors");
         java.nio.file.Files.createDirectories(dir);
         java.nio.file.Files.write(dir.resolve("logic.json"), boot(VectorsSystems::logic).getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("logicblocks.json"), boot(VectorsSystems::blocks).getBytes(StandardCharsets.UTF_8));
     }
 
     interface Job{
@@ -456,5 +458,254 @@ public class VectorsSystems{
         return "{\n\"ops\": " + ops() + ",\n\"programs\": " + list(programs) + ",\n\"parse\": " + parses()
             + ",\n\"globals\": " + globals() + ",\n\"entries\": " + entries() + ",\n\"ids\": " + ids()
             + ",\n\"sense\": " + sense + "\n}\n";
+    }
+
+    // The buildings of world/blocks/logic: worlds of them, changed a step at a time, with what each step left.
+
+    /** A world of buildings and the steps taken in it, each written with every building's state after it. */
+    static final class Site{
+        final StringJoiner steps = new StringJoiner(",\n", "[\n", "\n]");
+        final java.util.List<Building> builds = new ArrayList<>();
+        final String name;
+
+        Site(String name){
+            this.name = name;
+            Vars.state = new GameState();
+            Vars.logicVars.update();
+            GlobalVars.rand.setSeed(7);
+            Vars.world.loadGenerator(40, 40, tiles -> {
+                for(int x = 0; x < 40; x++){
+                    for(int y = 0; y < 40; y++) tiles.set(x, y, new Tile(x, y, Blocks.stone, Blocks.air, Blocks.air));
+                }
+            });
+        }
+
+        /** Writes a step: its action's JSON fields, and the state. */
+        Site step(String action){
+            StringJoiner states = new StringJoiner(", ", "[", "]");
+            for(Building b : builds) states.add(quote(state(b)));
+            steps.add("{" + action + ", \"after\": " + states + "}");
+            return this;
+        }
+
+        Building at(int x, int y){
+            return Vars.world.build(x, y);
+        }
+
+        Site place(String block, int x, int y, int team){
+            Tile tile = Vars.world.tile(x, y);
+            tile.setBlock(Vars.content.block(block), Team.all[team], 0);
+            tile.build.efficiency = 1f;
+            builds.add(tile.build);
+            return step("\"do\": \"place\", \"block\": " + quote(block) + ", \"x\": " + x + ", \"y\": " + y + ", \"team\": " + team);
+        }
+
+        Site place(String block, int x, int y){
+            return place(block, x, y, 1);
+        }
+
+        Site remove(int x, int y){
+            builds.remove(at(x, y));
+            Vars.world.tile(x, y).setAir();
+            return step("\"do\": \"remove\", \"x\": " + x + ", \"y\": " + y);
+        }
+
+        /** A config, as Block's handler for its class takes it. */
+        Site config(int x, int y, Object value){
+            Building b = at(x, y);
+            @SuppressWarnings("unchecked")
+            var handler = (arc.func.Cons2<Building, Object>)(Object)b.block.configurations.get(value.getClass());
+            handler.get(b, value);
+            String text = value instanceof byte[] bytes ? "\"hex\": " + quote(hex(bytes)) : value instanceof String str ? "\"text\": " + quote(str)
+                : value instanceof Character c ? "\"char\": " + (int)c : value instanceof Boolean bool ? "\"bool\": " + bool
+                : "\"int\": " + value;
+            return step("\"do\": \"config\", \"x\": " + x + ", \"y\": " + y + ", " + text);
+        }
+
+        /** Code and relative links, name, x and y each, as a schematic or the editor gives them. */
+        Site code(int x, int y, String code, Object... links){
+            Seq<mindustry.world.blocks.logic.LogicBlock.LogicLink> all = new Seq<>();
+            for(int i = 0; i < links.length; i += 3){
+                all.add(new mindustry.world.blocks.logic.LogicBlock.LogicLink((int)links[i + 1], (int)links[i + 2], (String)links[i], true));
+            }
+            return config(x, y, mindustry.world.blocks.logic.LogicBlock.compress(code, all));
+        }
+
+        Site link(int x, int y, int tx, int ty){
+            return config(x, y, arc.math.geom.Point2.pack(tx, ty));
+        }
+
+        Site tick(int count){
+            for(int i = 0; i < count; i++){
+                for(Building b : builds) b.updateTile();
+            }
+            return step("\"do\": \"tick\", \"count\": " + count);
+        }
+
+        Site rule(String name, boolean value) throws Exception{
+            Rules.class.getField(name).setBoolean(Vars.state.rules, value);
+            return step("\"do\": \"rule\", \"name\": " + quote(name) + ", \"value\": " + value);
+        }
+
+        Site team(int x, int y, int team){
+            at(x, y).team = Team.all[team];
+            return step("\"do\": \"team\", \"x\": " + x + ", \"y\": " + y + ", \"team\": " + team);
+        }
+
+        /** Saves a building and reads the bytes into a new one in its place. */
+        Site reload(int x, int y){
+            Building old = at(x, y);
+            var out = new java.io.ByteArrayOutputStream();
+            old.write(new arc.util.io.Writes(new java.io.DataOutputStream(out)));
+            byte[] bytes = out.toByteArray();
+            int index = builds.indexOf(old);
+            Tile tile = old.tile;
+            Team team = old.team;
+            tile.setBlock(old.block, team, 0);
+            Building fresh = tile.build;
+            fresh.efficiency = 1f;
+            fresh.read(new arc.util.io.Reads(new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes))), old.version());
+            fresh.afterReadAll();
+            builds.set(index, fresh);
+            return step("\"do\": \"reload\", \"x\": " + x + ", \"y\": " + y + ", \"hex\": " + quote(hex(bytes)));
+        }
+
+        String json(){
+            return "{\"name\": " + quote(name) + ", \"steps\": " + steps + "}";
+        }
+    }
+
+    static String hex(byte[] bytes){
+        StringBuilder out = new StringBuilder();
+        for(byte b : bytes) out.append(String.format("%02x", b));
+        return out.toString();
+    }
+
+    /** A variable's value, a building with its place. */
+    static String placed(LVar v){
+        return v.isobj && v.objval instanceof Building b ? "=" + b.block.name + "@" + b.tileX() + "," + b.tileY() : value(v);
+    }
+
+    static final LAccess[] OWN_SENSES = {LAccess.memoryCapacity, LAccess.bufferSize, LAccess.displayWidth,
+        LAccess.displayHeight, LAccess.operations};
+
+    /** All a logic building holds that a program or a save can see. */
+    static String state(Building b){
+        StringBuilder out = new StringBuilder(b.block.name + " enabled=" + b.enabled);
+        if(b instanceof mindustry.world.blocks.logic.LogicBlock.LogicBuild l){
+            out.append(" code=").append(l.code.hashCode()).append(" accumulator=").append(bits(l.accumulator)).append(" ipt=").append(l.ipt)
+                .append(" tag=").append(l.tag).append(" icon=").append((int)l.iconTag).append(" counter=").append(l.executor.counter == null ? "-" : placed(l.executor.counter));
+            for(var link : l.links){
+                out.append("\nlink ").append(link.name).append(' ').append(link.x).append(' ').append(link.y).append(' ').append(link.valid);
+            }
+            out.append("\nlinks=").append(l.executor.links.length).append(' ').append(l.linksVar == null ? "-" : value(l.linksVar));
+            for(Building link : l.executor.links) out.append(' ').append(link.tileX()).append(',').append(link.tileY());
+            java.util.List<String> vars = new ArrayList<>();
+            for(LVar v : l.executor.vars) vars.add(v.name + (v.constant ? ":" : "=") + placed(v));
+            Collections.sort(vars);
+            for(String v : vars) out.append('\n').append(v);
+            for(var i : l.executor.instructions) if(i instanceof WaitI w) out.append("\nwait ").append(bits(w.curTime));
+            out.append("\ntext=").append(l.executor.textBuffer);
+        }else if(b instanceof mindustry.world.blocks.logic.MessageBlock.MessageBuild m){
+            out.append(" message=").append(m.message);
+        }else if(b instanceof mindustry.world.blocks.logic.MemoryBlock.MemoryBuild m){
+            LVar at = new LVar("at"), to = new LVar("to");
+            for(int i = 0; i < 12; i++){
+                at.numval = i;
+                m.read(at, to);
+                out.append(' ').append(placed(to));
+            }
+        }else if(b instanceof mindustry.world.blocks.logic.LogicDisplay.LogicDisplayBuild d){
+            out.append(" index=").append(d.index).append(" operations=").append(d.operations).append(" root=").append(d.rootDisplay.tile.x).append(',').append(d.rootDisplay.tile.y);
+            for(int i = 0; i < Math.min(d.commands.size, 8); i++) out.append(' ').append(String.format("%016x", d.commands.get(i)));
+            if(d instanceof mindustry.world.blocks.logic.TileableLogicDisplay.TileableLogicDisplayBuild t){
+                out.append(" tiles=").append(t.tilesWidth).append('x').append(t.tilesHeight).append('+').append(t.originX).append(',').append(t.originY)
+                    .append(" bits=").append(t.bits).append(" rectangular=").append(t.rectangular).append(" needs=").append(t.needsUpdate).append(" near=");
+                for(Building near : t.proximity) out.append(near.tileX()).append(',').append(near.tileY()).append(';');
+            }
+        }else if(b instanceof mindustry.world.blocks.logic.CanvasBlock.CanvasBuild c){
+            out.append(" blending=").append(c.blending).append(" data=").append(hex(c.data));
+        }
+        if(b.block.getClass().getPackageName().endsWith("blocks.logic")){
+            for(LAccess access : OWN_SENSES){
+                double d = b.sense(access);
+                if(!Double.isNaN(d)) out.append(' ').append(access.name()).append('=').append(bits(d));
+            }
+        }
+        return out.toString();
+    }
+
+    static String blocks() throws Exception{
+        java.util.List<String> out = new ArrayList<>();
+
+        out.add(new Site("a counter prints to a message and a cell")
+            .place("micro-processor", 10, 10).place("message", 12, 10).place("memory-cell", 10, 12)
+            .code(10, 10, "read n cell1 0\nop add n n 1\nwrite n cell1 0\nwrite \"text\" cell1 1\nwrite @copper cell1 2\nwrite null cell1 3\nwrite processor1 cell1 4\nwrite 1.5 cell1 100\nread far cell1 100\nread neg cell1 -1\nprint \"n = \"\nprint n\nprintflush message1\nsensor cap cell1 @memoryCapacity\nsensor len message1 @bufferSize\nread c message1 0\nread d message1 99\ngetlink l 0\ngetlink m 1\ngetlink o 2",
+                "message1", 2, 0, "cell1", 0, 2)
+            .tick(1).tick(10).tick(1).tick(1).tick(1).tick(1).tick(7).tick(40)
+            .reload(12, 10).tick(3).tick(30).remove(12, 10).tick(1).tick(30).place("message", 12, 10).tick(1).tick(40).json());
+
+        out.add(new Site("links come and go")
+            .place("logic-processor", 10, 10).place("router", 14, 10).place("router", 14, 12).place("copper-wall-large", 10, 14)
+            .place("duo", 39, 39).place("router", 14, 14, 2).place("world-processor", 8, 8)
+            .code(10, 10, "set a router1\nset b router2\nset c wall1\nset n @links\nset x @thisx\nset y @thisy\nset t @this\nwait 0.5")
+            .tick(1).link(10, 10, 14, 10).link(10, 10, 14, 12).link(10, 10, 11, 15).tick(4).link(10, 10, 39, 39).link(10, 10, 14, 14).link(10, 10, 8, 8)
+            .link(10, 10, 0, 0).tick(10).link(10, 10, 14, 10).tick(20).link(10, 10, 14, 10).tick(20)
+            .remove(14, 12).tick(1).place("duo", 14, 12).tick(1).tick(20).place("message", 14, 12).tick(1).team(14, 10, 2).tick(1).tick(30).team(14, 10, 1).tick(1).tick(30)
+            .link(10, 10, 10, 14).tick(20).json());
+
+        out.add(new Site("saved links get their names back")
+            .place("micro-processor", 10, 10).place("router", 12, 10).place("container", 14, 10).place("switch", 10, 12)
+            .code(10, 10, "set a router1\nset b wrong1\nset c container1\nset d switch1",
+                "wrong1", 2, 0, "container7", 4, 0, "container1", 5, 0, "switch1", 0, 2, "gone1", 3, 3)
+            .tick(1).tick(20).reload(10, 10).tick(1).tick(9).config(10, 12, false).config(10, 12, true).config(10, 12, false).reload(10, 12).tick(1).json());
+
+        out.add(new Site("processors read and write each other")
+            .place("micro-processor", 10, 10).place("hyper-processor", 14, 10)
+            .code(10, 10, "op add i i 1\nwrite i processor1 \"shared\"\nwrite 5 processor1 \"@counter\"\nwrite 1 processor1 \"absent\"\nread back processor1 \"twice\"\nread link processor1 \"processor1\"\nread index processor1 0\nread none processor1 \"nothing\"\nread num processor1 \"none9\"", "processor1", 4, 0)
+            .code(14, 10, "op mul twice shared 2\nset s \"x\"\nwait 0.1\nset w @waveNumber", "processor1", -4, 0)
+            .tick(1).tick(1).tick(1).tick(10).tick(40).reload(14, 10).tick(1).tick(25).json());
+
+        out.add(new Site("bad code runs nothing")
+            .place("micro-processor", 10, 10)
+            .code(10, 10, "jump nowhere always").tick(2).code(10, 10, "set a 1").tick(4).config(10, 10, new byte[]{1, 2, 3}).tick(1)
+            .code(10, 10, "set a \"open").tick(2).code(10, 10, "").tick(1).config(10, 10, "tag").json());
+
+        Site drawn = new Site("displays queue what processors draw")
+            .place("micro-processor", 10, 10).place("logic-display", 14, 10).place("large-logic-display", 10, 16).place("hyper-processor", 5, 10)
+            .code(10, 10, "draw clear 1 2 3 0 0 0\ndraw line 1 2 3 4 0 0\ndrawflush display1\nsensor w display1 @displayWidth\nsensor b display1 @bufferSize\nsensor o display1 @operations\nsensor h display1 @displayHeight\ndraw image 5 5 display1 32 0 0\ndrawflush display1", "display1", 4, 0)
+            .code(5, 10, "loop:\ndraw rect i 2 3 4 0 0\nop add i i 1\njump loop lessThan i 200\nset i 0\ndrawflush display1", "display1", 9, 0);
+        Vars.headless = false;
+        try{
+            drawn.tick(1).tick(12).tick(20).tick(100).tick(200).remove(14, 10).tick(1);
+        }finally{
+            Vars.headless = true;
+        }
+        out.add(drawn.json());
+
+        out.add(new Site("tiled displays join")
+            .place("tile-logic-display", 10, 10).place("tile-logic-display", 11, 10).place("tile-logic-display", 10, 11).tick(1)
+            .place("tile-logic-display", 11, 11).tick(1).place("tile-logic-display", 9, 12).tick(1).place("tile-logic-display", 10, 12).tick(1)
+            .remove(10, 11).tick(1).place("tile-logic-display", 10, 11, 2).tick(1).json());
+
+        out.add(new Site("a canvas holds pixels")
+            .place("canvas", 10, 10).place("large-canvas", 14, 10).place("micro-processor", 10, 14)
+            .code(10, 14, "write 3 canvas1 0\nwrite 7 canvas1 1\nwrite 5 canvas1 63\nwrite 8 canvas1 2\nwrite 1 canvas1 64\nwrite 1 canvas1 -1\nwrite 2 canvas1 9\nread a canvas1 1\nread b canvas1 63\nread c canvas1 999\nsensor w canvas1 @displayWidth\nwrite 0 canvas1 1", "canvas1", 0, -4)
+            .tick(30).reload(10, 10).config(10, 10, new byte[]{1, 2, 3}).json());
+
+        out.add(new Site("messages take text")
+            .place("message", 10, 10).config(10, 10, "  h\u00e9 \u20ac\n\nthere \n ").config(10, 10, "a\n".repeat(40)).config(10, 10, "x".repeat(401)).config(10, 10, "\u20ac".repeat(400))
+            .reload(10, 10).config(10, 10, "").json());
+
+        out.add(new Site("world blocks obey the rules")
+            .place("world-processor", 10, 10).place("world-cell", 12, 10).place("world-message", 14, 10).place("world-switch", 16, 10).place("message", 20, 20).place("micro-processor", 11, 13)
+            .code(10, 10, "set a 1").config(14, 10, "no").rule("allowEditWorldProcessors", true)
+            .code(10, 10, "print \"w\"\nprintflush message1\nwrite 4 cell1 511\nread r cell1 511\nset l @links\nsetrate 25\nset i @ipt\nset p message2", "message1", 4, 0, "cell1", 2, 0, "message2", 10, 10)
+            .config(10, 10, "a tag").config(10, 10, "t".repeat(32)).config(10, 10, 'Z').config(14, 10, "yes").tick(1).tick(4)
+            .code(11, 13, "read r cell1 0\nprint \"m\"\nprintflush message1\nset n @links", "cell1", 1, -3, "message1", 3, -3).tick(6)
+            .reload(10, 10).tick(2).rule("disableWorldProcessors", true).tick(3).rule("disableWorldProcessors", false).rule("worldProcessorPlayerLink", false).tick(1).tick(2)
+            .reload(12, 10).json());
+
+        return "{\"sites\": " + list(out) + "}\n";
     }
 }
