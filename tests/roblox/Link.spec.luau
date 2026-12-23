@@ -257,7 +257,7 @@ return {
 				end,
 			}
 		end
-		remotes.About = { Value = "" }
+		remotes.About = host.about()
 		server.load("roblox/shared/Remotes").create = function(): any
 			return remotes
 		end
@@ -292,6 +292,11 @@ return {
 		-- What the server says of itself, once it has.
 		assert.equal(mine:about(), nil)
 		link:about(bytes(40, 6))
+		assert.equal(mine:making(), false)
+		link:making(true)
+		assert.equal(mine:making(), true)
+		link:making(false)
+		assert.equal(mine:making(), false)
 		assert.equal(buffer.tostring(mine:about()), buffer.tostring(bytes(40, 6)))
 
 		local function send(intent: buffer)

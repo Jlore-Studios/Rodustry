@@ -9,7 +9,7 @@
 --   Snapshots  server to client, an UnreliableRemoteEvent: the packets that may be lost, since newer ones follow. The
 --              session, then a bundle of them (Frames.luau).
 --   About      a StringValue: what the server says of itself to whoever isn't in its world (NetworkIO.writeServerData),
---              as Base64. Roblox brings it to every client.
+--              as Base64. Roblox brings it to every client. Its attribute "Making" is true while the server makes a world.
 --
 -- The folder's attributes are what the place says of the way into the world and out of it (Said). They are set before a
 -- client can find the folder, and don't change.
