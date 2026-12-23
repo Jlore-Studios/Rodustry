@@ -59,9 +59,6 @@ end
 local WAITS: { { string } } = {
 	-- world: Block.setStats' "none. unable to clog" line, for a block that holds items without a capacity.
 	{ "block", "*", "Block: not yet ported (Core.bundle)" },
-	-- distribution
-	{ "block", "junction", "itemCapacity: Junction: not yet ported (UI)" },
-	{ "block", "mass-driver", "reload: MassDriver: not yet ported (UI)" },
 	-- defense: the unit type a build turret makes.
 	{ "unit", "turret-unit-build-tower", "missing" },
 	-- payloads: a reconstructor's upgrades.
