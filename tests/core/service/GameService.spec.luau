@@ -654,7 +654,8 @@ return keep({ Core, Vars }, {
 			service:init()
 		end)
 		SStat.mapsMade:add()
-		local now = Time.millis()
+		-- The Timer's clock. Time.millis() is the date, which another spec may have set.
+		local now = Time.nanos() // Time.nanosPerMilli
 		Timer.instance():update(now + 1900, 0)
 		posts()
 		assert.equal(happened, {})
