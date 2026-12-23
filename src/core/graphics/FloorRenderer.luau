@@ -34,6 +34,7 @@ local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local Rect = require("../arc/math/geom/Rect")
 local Seq = require("../arc/struct/Seq")
+local Threads = require("../arc/util/Threads")
 local Time = require("../arc/util/Time")
 local Tmp = require("../arc/util/Tmp")
 
@@ -475,6 +476,7 @@ function FloorRenderer.reload(self: FloorRenderer, ignoreWalls: boolean?)
 
 		for x = 0, chunksx - 1 do
 			for y = 0, chunksy - 1 do
+				Threads.rest()
 				cacheChunk(self, x, y, ignoreWalls == true)
 			end
 		end
