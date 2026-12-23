@@ -24,6 +24,7 @@ import mindustry.entities.units.*;
 import mindustry.game.*;
 import mindustry.game.EventType.*;
 import mindustry.gen.*;
+import mindustry.graphics.*;
 import mindustry.logic.*;
 import mindustry.type.*;
 import mindustry.world.*;
@@ -1261,7 +1262,8 @@ public class VectorsBullets{
             LAccess.bulletTime, LAccess.color, LAccess.ammo};
         LAccess[] set = {LAccess.health, LAccess.x, LAccess.y, LAccess.velocityX, LAccess.velocityY, LAccess.rotation, LAccess.team,
             LAccess.speed, LAccess.bulletLifetime, LAccess.bulletTime, LAccess.ammo};
-        for(int c = 0; c < 220; c++){
+        Events.on(BulletCreateEvent.class, e -> log.add(row("created", e.bullet == null ? -1 : e.bullet.team.id)));
+        for(int c = 0; c < 180; c++){
             emptyWorld(16, 16);
             if(c % 4 == 1){
                 Vars.state.rules.unitDamageMultiplier = 1.3f;
@@ -1273,13 +1275,36 @@ public class VectorsBullets{
             buildingTrees();
             BulletType type = new BulletType();
             Raw fields = randomType(type, rand, 0);
+            Raw multi = new Raw("[]");
+            BulletType shot = type;
+            if(c % 9 == 5){
+                BulletType other = new BulletType();
+                Raw otherFields = randomType(other, rand, 1);
+                MultiBulletType both = new MultiBulletType(rand.random(1, 2), type, other);
+                both.angleOffset = rand.range(50f);
+                both.init();
+                multi = new Raw(row(both.repeat, both.angleOffset, otherFields));
+                shot = both;
+            }
             freshIds(c);
             List<String> ops = new ArrayList<>();
             int steps = rand.random(14, 30);
             for(int i = 0; i < steps; i++){
                 List<String> did = new ArrayList<>();
                 Time.delta = c % 3 == 0 ? rand.random(0.4f, 2.5f) : 1f;
-                if(i < 2 || rand.chance(0.12)) shoot(type, rand, did);
+                if(i < 2 || rand.chance(0.12)) shoot(shot, rand, did);
+                if(rand.chance(0.06)){
+                    int what = rand.random(3), length = rand.random(2, 16);
+                    float x = rand.random(128f), y = rand.random(128f), angle = rand.random(360f), amount = rand.random(1f, 20f);
+                    Team team = teams[rand.random(1)];
+                    switch(what){
+                        case 0 -> Lightning.create(team, Pal.power, amount, x, y, angle, length);
+                        case 1 -> Lightning.create(type, team, Pal.power, amount, x, y, angle, length);
+                        case 2 -> Damage.dynamicExplosion(x, y, 0f, 0f, amount * 400f, 10f, true, false, team);
+                        default -> type.createNet(team, x, y, angle, amount, 1.25f, 0.75f);
+                    }
+                    did.add(row("strike", what, team.id, x, y, angle, amount, length));
+                }
                 if(rand.chance(0.12) && Groups.bullet.size() > 0){
                     Bullet b = Groups.bullet.index(rand.random(Math.min(Groups.bullet.size(), 10) - 1));
                     int at = -1, n = 0;
@@ -1319,7 +1344,7 @@ public class VectorsBullets{
                 Time.update();
                 ops.add(row(Time.delta, new Raw("[" + String.join(",", did) + "]"), takeLog(), bulletState(), unitsAndBuilds(), spilled(), (int)(Mathf.rand.seed0 ^ Mathf.rand.seed1)));
             }
-            cases.add("{\"start\":[" + String.join(",", start) + "],\"type\":" + fields.text + ",\"ops\":[\n" + String.join(",\n", ops) + "]}");
+            cases.add("{\"start\":[" + String.join(",", start) + "],\"type\":" + fields.text + ",\"multi\":" + multi.text + ",\"ops\":[\n" + String.join(",\n", ops) + "]}");
         }
         Vars.indexer = indexer;
         Groups.clear();

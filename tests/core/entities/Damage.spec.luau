@@ -13,8 +13,10 @@ local EventType = require("../../../src/core/game/EventType")
 local ExplosionShield = require("../../../src/core/world/blocks/ExplosionShield")
 local Fx = require("../../../src/core/content/Fx")
 local Groups = require("../../../src/core/gen/Groups")
+local Lightning: any = require("../../../src/core/entities/Lightning")
 local Mathf = require("../../../src/core/arc/math/Mathf")
 local Num = require("../../../src/core/java/Num")
+local Pal = require("../../../src/core/graphics/Pal")
 local QuadTree = require("../../../src/core/arc/math/geom/QuadTree")
 local Rect = require("../../../src/core/arc/math/geom/Rect")
 local Seq = require("../../../src/core/arc/struct/Seq")
@@ -299,21 +301,38 @@ return {
 		end
 	end),
 
-	["what a bullet does along a line waits for the bullet, and lightning for Lightning"] = bullets.headless(function()
-		bullets.emptyWorld(4, 4)
-		for _, name in
-			{ "findLength", "findLaserLength", "findPierceLength", "collideLaser", "collideLine", "collidePoint" }
-		do
-			assert.errors(function()
-				(Damage :: any)[name]()
-			end, "not yet ported (Bullet)")
+	["an explosion with power throws lightning"] = bullets.headless(function()
+		bullets.emptyWorld(16, 16)
+		local thrown: { any } = {}
+		local create = Lightning.create
+		Lightning.create = function(...: any)
+			table.insert(thrown, { ... })
 		end
-		Damage.dynamicExplosion(8, 8, 0, 0, 1, 8, true)
-		assert.errors(function()
-			for _ = 1, 10 do
+		local ok, err = pcall(function()
+			-- one for each 700, 8 at most, the first within 4 ticks
+			Damage.dynamicExplosion(8, 9, 0, 0, 1, 8, true)
+			for _ = 1, 5 do
 				Time.update()
 			end
-		end, "not yet ported (Lightning)")
+			assert.equal(#thrown, 1)
+			local first = thrown[1]
+			assert.equal({ first[1], first[2], first[3] }, { Team.derelict, Pal.power, 4 } :: { any })
+			assert.equal({ first[4], first[5] }, { 8, 9 })
+			assert.truthy(first[7] >= 4 and first[7] <= 8, `{first[7]} long`)
+			Damage.dynamicExplosion(8, 9, 0, 0, 1401, 8, true)
+			Damage.dynamicExplosion(8, 9, 0, 0, 90000, 8, true)
+			for _ = 1, 12 do
+				Time.update()
+			end
+			assert.equal(#thrown, 12)
+			Damage.dynamicExplosion(8, 9, 0, 0, 90000, 8, false)
+			for _ = 1, 12 do
+				Time.update()
+			end
+			assert.equal(#thrown, 12)
+		end)
+		Lightning.create = create
+		assert.truthy(ok, err)
 	end),
 
 	["suppression reaches the other teams' buildings"] = bullets.headless(function()
@@ -336,7 +355,6 @@ return {
 		}
 		local ok, err = pcall(function()
 			Damage.applySuppression(Team.crux, 1, 2, 3, 40, 5, 1, nil)
-			local Pal = require("../../../src/core/graphics/Pal")
 			assert.equal(bullets.takeLog(), { { "suppressed", 41, Pal.sapBullet }, { "asked", 720 } } :: { any })
 			-- a client seeks out what it suppressed for the first time
 			local shown = 0

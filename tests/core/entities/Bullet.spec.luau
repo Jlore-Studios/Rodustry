@@ -19,7 +19,9 @@ local Groups = require("../../../src/core/gen/Groups")
 local LAccess: any = require("../../../src/core/logic/LAccess")
 local Lightning = require("../../../src/core/entities/Lightning")
 local Mathf = require("../../../src/core/arc/math/Mathf")
+local MultiBulletType = require("../../../src/core/entities/bullet/MultiBulletType")
 local Num = require("../../../src/core/java/Num")
+local Pal = require("../../../src/core/graphics/Pal")
 local Pools = require("../../../src/core/arc/util/pooling/Pools")
 local Puddle: any = require("../../../src/core/entities/Puddle")
 local Puddles = require("../../../src/core/entities/Puddles")
@@ -29,6 +31,7 @@ local StatusEffects = require("../../../src/core/content/StatusEffects")
 local Team = require("../../../src/core/game/Team")
 local Time = require("../../../src/core/arc/util/Time")
 local Vars = require("../../../src/core/Vars")
+local Vec2 = require("../../../src/core/arc/math/geom/Vec2")
 
 local float, bits, bit, indexOf = bullets.float, bullets.bits, bullets.bit, bullets.indexOf
 local f32 = Num.f32
@@ -47,6 +50,9 @@ local function listen()
 	end)
 	Events.on(EventType.UnitBulletDestroyEvent, function(e: any)
 		bullets.log("destroyed", indexOf(e.unit))
+	end)
+	Events.on(EventType.BulletCreateEvent, function(e: any)
+		bullets.log("created", if e.bullet == nil then -1 else e.bullet.team.id)
 	end)
 	local Trigger = EventType.Trigger
 	for _, trigger in { Trigger.fireCreate, Trigger.fireExtinguish, Trigger.neoplasmReact } do
@@ -281,6 +287,20 @@ local function senses(b: any): { string }
 	return out
 end
 
+local function strike(type_: any, row: any)
+	local what, team, x, y = row[2], Team.get(row[3]), float(row[4]), float(row[5])
+	local angle, amount, length = float(row[6]), float(row[7]), row[8]
+	if what == 0 then
+		Lightning.create(team, Pal.power, amount, x, y, angle, length)
+	elseif what == 1 then
+		Lightning.create(type_, team, Pal.power, amount, x, y, angle, length)
+	elseif what == 2 then
+		Damage.dynamicExplosion(x, y, 0, 0, f32(amount * 400), 10, true, false, team)
+	else
+		type_:createNet(team, x, y, angle, amount, 1.25, 0.75)
+	end
+end
+
 local function act(row: any, b: any)
 	local what, value = row[2], float(row[4])
 	if what == 0 then
@@ -308,6 +328,12 @@ return {
 				Vars.state.rules.blockDamageMultiplier = f32(0.7)
 			end
 			local type_ = makeType(case.type)
+			local shot = type_
+			if #case.multi > 0 then
+				shot = MultiBulletType.new(case.multi[1], { type_, makeType(case.multi[3]) })
+				shot.angleOffset = float(case.multi[2])
+				shot:init()
+			end
 			ready(c)
 			for i, op in case.ops do
 				local where = `case {c}, step {i}`
@@ -315,7 +341,9 @@ return {
 				local chosen: any = nil
 				for _, row in op[2] do
 					if row[1] == "shoot" then
-						assert.equal(bit(shoot(type_, row) ~= nil), row[14], `{where}: whether one was made`)
+						assert.equal(bit(shoot(shot, row) ~= nil), row[14], `{where}: whether one was made`)
+					elseif row[1] == "strike" then
+						strike(type_, row)
 					elseif row[1] == "do" or row[1] == "set" then
 						chosen = Groups.bullet:index(row[3])
 						if row[1] == "do" then
@@ -399,6 +427,161 @@ return {
 				compare(where, op, 12)
 			end
 		end
+	end),
+
+	["it shows what Java's does"] = bullets.headless(function()
+		bullets.emptyWorld(16, 16)
+		local FX = {
+			"hitBulletSmall",
+			"hitBulletBig",
+			"missileTrail",
+			"healBlockFull",
+			"trailFade",
+			"lightning",
+		}
+		Vars.indexer = bullets.plainIndexer
+		local type_: any = BulletType.new(2, 10)
+		type_.despawnEffect = Fx.hitBulletBig
+		type_.hitShake, type_.despawnShake = 3, 4
+		type_:init()
+		local b = type_:create(nil, Team.sharded, 40, 48, 90)
+		assert.equal(b:rotation(), 90)
+		local function shows(run: () -> ()): { any }
+			return bullets.shown(FX, run)
+		end
+
+		local shown = shows(function()
+			type_:hit(b, 1, 2)
+		end)
+		assert.equal(shown[1], { "hitBulletSmall", 1, 2, 90, type_.hitColor } :: { any })
+		assert.equal({ shown[2][1], shown[2][2], shown[2][3] }, { "shake", 3, 3 } :: { any })
+		assert.truthy(rawequal(shown[2][4], b))
+		assert.equal(#shown, 2)
+		-- at the end of its life only the other effect, unless it hits then
+		shown = shows(function()
+			type_:despawned(b)
+		end)
+		assert.equal(shown[1], { "hitBulletBig", 40, 48, 90, type_.hitColor } :: { any })
+		assert.equal({ shown[2][1], shown[2][2], shown[2][3] }, { "shake", 4, 4 } :: { any })
+		assert.equal(#shown, 2)
+		type_.despawnHit = true
+		shown = shows(function()
+			type_:despawned(b)
+		end)
+		assert.equal({ shown[1][1], shown[3][1], #shown }, { "hitBulletSmall", "hitBulletBig", 4 } :: { any })
+
+		-- its trail, at an interval or by chance
+		type_.trailInterval = 5
+		Time.setInternalTime(5)
+		local function trail(): { any }
+			return shows(function()
+				type_:updateTrailEffects(b)
+			end)
+		end
+		assert.equal(trail(), { { "missileTrail", 40, 48, 2, type_.trailColor } } :: { any })
+		assert.equal(trail(), {})
+		type_.trailInterval, type_.trailChance, type_.trailRotation = 0, 1, true
+		assert.equal(trail(), { { "missileTrail", 40, 48, 90, type_.trailColor } } :: { any })
+		type_.trailMinVelocity = 2
+		assert.equal(#trail(), 1)
+		type_.trailMinVelocity = 2.5
+		assert.equal(#trail(), 0)
+		type_.trailMinVelocity, type_.trailSpread = 0, 3
+		Mathf.rand:setSeed(4)
+		shown = trail()
+		Mathf.rand:setSeed(4)
+		Mathf.random(1)
+		local off = Vec2.new():rnd(Mathf.random(3))
+		assert.equal(shown[1], { "missileTrail", f32(40 + off.x), f32(48 + off.y), 90, type_.trailColor } :: { any })
+
+		-- a trail that is left fades, and one that is empty doesn't
+		local left = {
+			length = 3,
+			size = function(self: any): number
+				return self.length
+			end,
+			copy = function(): string
+				return "copy"
+			end,
+		}
+		type_.trailLength = 6
+		b.trail = left
+		local function removed(): { any }
+			return shows(function()
+				type_:onRemoved(b)
+			end)
+		end
+		assert.equal(removed(), { { "trailFade", 40, 48, 2, type_.trailColor, "copy" } } :: { any })
+		left.length = 0
+		assert.equal(removed(), {})
+		b.trail = nil
+		assert.equal(removed(), {})
+
+		-- a building it heals
+		type_.healPercent = 10
+		local wall = bullets.addBuild(Vars.content:block("copper-wall"), Team.sharded, 3, 3, 100)
+		wall.health = 50
+		shown = shows(function()
+			type_:hitTile(b, wall, 24, 24, 50, true)
+		end)
+		assert.equal(
+			{ shown[1][1], shown[1][2], shown[1][3], shown[1][4], shown[1][5] },
+			{ "healBlockFull", 24, 24, 0, type_.healColor } :: { any }
+		)
+		assert.truthy(rawequal(shown[1][6], wall.block))
+		assert.equal(wall.health, 60)
+		type_.splashDamageRadius = 60
+		shown = shows(function()
+			type_:createSplashDamage(b, 40, 48)
+		end)
+		assert.equal({ #shown, shown[1][1], shown[1][2], shown[1][3] }, { 1, "healBlockFull", 24, 24 } :: { any })
+		assert.equal(wall.health, 70)
+
+		-- lightning: the points it went through
+		shown = shows(function()
+			Lightning.create(Team.sharded, Pal.power, 5, 60, 60, 0, 9)
+		end)
+		assert.equal({ #shown, shown[1][1], shown[1][5] }, { 1, "lightning", Pal.power } :: { any })
+		assert.equal(shown[1][6].size, 4)
+		local first = shown[1][6]:first()
+		assert.truthy(math.abs(first.x - 60) <= 3 and math.abs(first.y - 60) <= 3)
+		Vars.indexer = nil
+	end),
+
+	["a unit's bullet does as much as its unit, and a building's as its team"] = bullets.headless(function()
+		bullets.emptyWorld(8, 8)
+		Vars.state.rules.unitDamageMultiplier, Vars.state.rules.blockDamageMultiplier = 2, 3
+		local unit = bullets.addUnit(Vars.content:unit("dagger"), Team.crux, 8, 8, 0, 8, 100)
+		unit.damageMultiplier = 1.5
+		local wall = bullets.addBuild(Vars.content:block("copper-wall"), Team.crux, 3, 3, 100)
+		local type_: any = BulletType.new(2, 10)
+		type_:init()
+		assert.equal(type_:create(unit, 8, 8, 0).damage, 30)
+		assert.equal(type_:create(wall, 8, 8, 0).damage, 30)
+		assert.equal(type_:create(nil, Team.crux, 8, 8, 0).damage, 10)
+		-- a bullet's own bullets are its owner's
+		local child = type_:create(type_:create(unit, unit, Team.malis, 8, 8, 0, 5, 1, 1, nil, nil, 3, 3), 9, 9, 45)
+		assert.truthy(rawequal(child.owner, unit) and rawequal(child.shooter, unit))
+		assert.equal({ child.team, child.damage, child.aimX }, { Team.malis, 30, -1 } :: { any })
+	end),
+
+	["a client's sounds, and the drawing, wait"] = bullets.headless(function()
+		bullets.emptyWorld(8, 8)
+		local type_: any = BulletType.new(2, 10)
+		type_.hitEffect = Fx.none
+		type_:init()
+		local b = type_:create(nil, Team.crux, 8, 8, 0)
+		assert.errors(function()
+			b:draw()
+		end, "not yet ported (rendering)")
+		type_.makeFire, type_.splashDamageRadius = true, 8
+		assert.errors(function()
+			type_:createSplashDamage(b, 8, 8)
+		end, "not yet ported (the block indexer)")
+		Vars.headless = false
+		assert.errors(function()
+			type_:hit(b)
+		end, "not yet ported (sounds)")
 	end),
 
 	["it is pooled"] = bullets.headless(function()

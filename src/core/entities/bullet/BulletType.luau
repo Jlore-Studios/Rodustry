@@ -1123,7 +1123,17 @@ function BulletType.createFull(
 		angle = 0
 	end
 	if self.spawnUnit ~= nil then
-		return notPorted("a bullet that is a unit")
+		--don't spawn units clientside!
+		if not Vars.net:client() then
+			return notPorted("a bullet that is a unit")
+		end
+		--Since bullet init is never called, handle killing shooter here
+		if self.killShooter and is(owner, "HealthComp") and not (owner :: any).dead then
+			(owner :: any):kill()
+		end
+
+		--no bullet returned
+		return nil
 	end
 
 	local bullet: any = bulletClass().create()
