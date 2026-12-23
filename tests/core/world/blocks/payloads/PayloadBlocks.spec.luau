@@ -55,6 +55,8 @@ local Seq = require("../../../../../src/core/arc/struct/Seq")
 local SingleBlockProducer = require("../../../../../src/core/world/blocks/production/SingleBlockProducer")
 local TargetPriority = require("../../../../../src/core/entities/TargetPriority")
 local Team = require("../../../../../src/core/game/Team")
+local Texture = require("../../../../../src/core/arc/graphics/Texture")
+local TextureAtlas = require("../../../../../src/core/arc/graphics/g2d/TextureAtlas")
 local UnitPayload = require("../../../../../src/core/world/blocks/payloads/UnitPayload")
 local Units = require("../../../../../src/core/entities/Units")
 local UnitTypes = require("../../../../../src/core/content/UnitTypes")
@@ -505,9 +507,29 @@ return {
 		assert.truthy(rawequal(base.group, BlockGroup.payloads))
 		assert.equal(base.acceptsUnitPayloads, true)
 		assert.equal(base.envEnabled, Num.int32(bit32.bor(Env.terrestrial, Env.space, Env.underwater)))
-		assert.errors(function()
-			base:load()
-		end, "not yet ported (rendering)")
+		-- Its sprites are its own, else its mod's for its size, else the game's.
+		local atlasBefore = Core.atlas
+		local atlas = TextureAtlas.new()
+		for _, name in
+			{ "error", "baseish-top", "modish-factory-out-3-dark", "factory-top-3-dark", "factory-in-3-dark" }
+		do
+			atlas:addRegion(name, Texture.new(name, 96, 96), 0, 0, 96, 96)
+		end
+		atlas:setErrorRegion("error")
+		Core.atlas = atlas
+		base.size, base.regionSuffix = 3, "-dark"
+		base:load()
+		assert.equal(base.topRegion.name, "baseish-top")
+		assert.equal(base.outRegion:found(), false)
+		assert.equal(base.inRegion.name, "factory-in-3-dark")
+		base.minfo.mod = { name = "modish" }
+		base:load()
+		assert.equal(base.topRegion.name, "baseish-top")
+		assert.equal(base.outRegion.name, "modish-factory-out-3-dark")
+		assert.equal(base.inRegion.name, "factory-in-3-dark")
+		base.minfo.mod = nil
+		base.size, base.regionSuffix = 1, ""
+		Core.atlas = atlasBefore
 
 		local mainSize = { size = 3 }
 		-- Nobody there, or a neighbour that doesn't output payloads.
@@ -710,9 +732,7 @@ return {
 		rules.bannedUnits:remove(dagger)
 		assert.equal(sorter:canSort(Vars.content:block("core-nucleus")), false, "too big, and a core besides")
 		assert.equal(sorter:canSort(Vars.content:block("router")), true, "a sortable block")
-		assert.errors(function()
-			sorter:drawPlanRegion({}, nil)
-		end, "not yet ported (rendering)")
+		-- What a router's plan draws is held to Java's in tests/core/world/BlockRegions.spec.luau.
 	end,
 
 	["the deconstructor, loader and unloader hold upstream's data; init swaps the loader's power"] = function()

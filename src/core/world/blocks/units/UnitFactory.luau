@@ -43,6 +43,9 @@ local UnitPayload = require("../payloads/UnitPayload")
 local UnitType = require("../../../type/UnitType")
 local Vars = require("../../../Vars")
 
+-- Its forms that draw a block or a unit under construction take more arguments than the one the view lane has so far.
+local drawConstruct: any = Drawf.construct
+
 local f32 = Num.f32
 
 local UnitFactory = setmetatable({}, UnitBlock)
@@ -331,7 +334,7 @@ function UnitFactoryBuild.draw(self: UnitFactoryBuild)
 	if self.currentPlan ~= -1 then
 		local plan = block.plans:get(self.currentPlan)
 		Draw.draw(Layer.blockOver, function()
-			(Drawf :: any).construct(
+			drawConstruct(
 				self,
 				plan.unit,
 				self:rotdeg() - 90,

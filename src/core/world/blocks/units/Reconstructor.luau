@@ -39,6 +39,9 @@ local UnitCommand = require("../../../ai/UnitCommand")
 local UnitPayload = require("../payloads/UnitPayload")
 local Vars = require("../../../Vars")
 
+-- Its forms that draw a block or a unit under construction take more arguments than the one the view lane has so far.
+local drawConstruct: any = Drawf.construct
+
 local f32 = Num.f32
 
 local Reconstructor = setmetatable({}, UnitBlock)
@@ -290,7 +293,7 @@ function ReconstructorBuild.draw(self: ReconstructorBuild)
 			Draw.alpha(f32(1 - done))
 			Draw.rect(payload.unit.type.fullIcon, self.x, self.y, payload:rotation() - 90)
 			Draw.reset()
-			(Drawf :: any).construct(
+			drawConstruct(
 				self,
 				self:upgrade(payload.unit.type),
 				payload:rotation() - 90,

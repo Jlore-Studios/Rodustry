@@ -17,6 +17,8 @@ local BlockGroup = require("../../../../../src/core/world/meta/BlockGroup")
 local BuildingCacheLayer = require("../../../../../src/core/graphics/BuildingCacheLayer")
 local Conduit = require("../../../../../src/core/world/blocks/liquid/Conduit")
 local ContentData = require("../../../../../src/core/content/ContentData")
+local Core = require("../../../../../src/core/arc/Core")
+local drawn = require("../../../../drawn")
 local Env = require("../../../../../src/core/world/meta/Env")
 local ItemBridge = require("../../../../../src/core/world/blocks/distribution/ItemBridge")
 local LiquidBlock = require("../../../../../src/core/world/blocks/liquid/LiquidBlock")
@@ -26,6 +28,7 @@ local LiquidRouter = require("../../../../../src/core/world/blocks/liquid/Liquid
 local Num = require("../../../../../src/core/java/Num")
 local TargetPriority = require("../../../../../src/core/entities/TargetPriority")
 local Tile = require("../../../../../src/core/world/Tile")
+local Liquid = require("../../../../../src/core/type/Liquid")
 local Vars = require("../../../../../src/core/Vars")
 local assert = require("../../../../assert")
 local json = require("../../../../../tools/json")
@@ -103,9 +106,17 @@ return {
 		local icons = base:icons()
 		assert.truthy(rawequal(icons[1], base.bottomRegion))
 		assert.truthy(rawequal(icons[2], base.topRegion))
-		assert.errors(function()
-			LiquidBlock.drawTiledFrames(1, 0, 0, 0, nil, 1)
-		end, "not yet ported (rendering)")
+		local list = drawn.setupRenderer()
+		local frames = {}
+		for i = 1, Liquid.animationFrames do
+			frames[i] = Core.atlas:find("plain")
+		end
+		Vars.renderer.fluidFrames = { frames, frames }
+		list:begin()
+		LiquidBlock.drawTiledFrames(2, 8, 8, 0, Vars.content:liquid("water"), 1)
+		list:finish()
+		assert.equal(list.count, 4, "a frame per tile. DrawerDraws.spec holds them to Java's")
+		drawn.teardownRenderer()
 	end,
 
 	["Conduit has upstream's defaults, and init wires the junction and bridge replacements"] = function()

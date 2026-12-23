@@ -16,6 +16,7 @@
 -- whose dumped filters are $lambda markers their apply would call as tables.
 
 local assert = require("../../../../assert")
+local drawn = require("../../../../drawn")
 local Attribute = require("../../../../../src/core/world/meta/Attribute")
 local Battery = require("../../../../../src/core/world/blocks/power/Battery")
 local BeamNode = require("../../../../../src/core/world/blocks/power/BeamNode")
@@ -139,9 +140,10 @@ return {
 		assert.equal(gen:outputsItems(), false)
 		gen:setStats()
 		assert.equal(gen.stats.useCategories, true, "setStats runs")
-		assert.errors(function()
-			gen:icons()
-		end, "not yet ported (Core.atlas)")
+		drawn.withAtlas({ gen.name }, function()
+			gen:load()
+			assert.equal(drawn.regionNames(gen:icons()), { gen.name })
+		end)
 
 		gen:init()
 		assert.truthy(gen.barMap:containsKey("power"))
@@ -419,12 +421,10 @@ return {
 		assert.truthy(rawequal(bat.drawer.drawers[2].fullLightColor, bat.fullLightColor))
 		assert.truthy(DrawRegion.instanceOf(bat.drawer.drawers[3]))
 		assert.equal(bat.drawer.drawers[3].suffix, "-top")
-		assert.errors(function()
-			bat:icons()
-		end, "not yet ported (Core.atlas)")
-		assert.errors(function()
+		drawn.withAtlas({ bat.name, bat.name .. "-top" }, function()
 			bat:load()
-		end, "not yet ported (rendering)")
+			assert.equal(drawn.regionNames(bat:icons()), { bat.name, bat.name .. "-top" }, "each drawer's icons")
+		end)
 	end,
 
 	["PowerNode links by config, clips to its laser range, and stores its bars"] = function()

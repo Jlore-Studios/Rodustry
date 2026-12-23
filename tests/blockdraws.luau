@@ -5,8 +5,12 @@
 -- told (tests/drawn.luau). A building answers blends
 -- from the case, as Java's subclass does.
 local assert = require("./assert")
+local Block: any = require("../src/core/world/Block")
+local Building: any = require("../src/core/entities/Building")
+local BuildingComp: any = require("../src/core/entities/comp/BuildingComp")
 local BuildPayload = require("../src/core/world/blocks/payloads/BuildPayload")
 local BuildPlan = require("../src/core/entities/units/BuildPlan")
+local Color = require("../src/core/arc/graphics/Color")
 local ContentType = require("../src/core/ctype/ContentType")
 local Core = require("../src/core/arc/Core")
 local Draw = require("../src/core/arc/graphics/g2d/Draw")
@@ -135,8 +139,7 @@ local function value(v: any): any
 end
 
 -- Runs a file's cases, and errors at the first draw that differs from Java's.
-function blockdraws.run(file: any, case: any)
-	payloadreplay.launch()
+local function run(file: any, case: any)
 	local list = setup(file.regions)
 	local kind = block(case.block)
 	local tile = Tile.new(case.x, case.y)
@@ -209,16 +212,13 @@ function blockdraws.run(file: any, case: any)
 		probe()
 		local difference = drawn.difference(list, want)
 		if difference ~= nil then
-			Vars.control = nil
 			error(`{case.block}, rotation {case.rot}, {call}: {difference}`, 0)
 		end
 	end
-	Vars.control = nil
 end
 
 -- A unit payload's warning, over a unit type that only draws one region.
-function blockdraws.warnings(file: any)
-	payloadreplay.launch()
+local function warnings(file: any)
 	local list = setup(file.regions)
 	local delta = Time.delta
 	local payload = blank()
@@ -244,8 +244,7 @@ function blockdraws.warnings(file: any)
 end
 
 -- The part of a sprite that a belt shows.
-function blockdraws.clips(file: any)
-	payloadreplay.launch()
+local function clips(file: any)
 	local belt = block("payload-conveyor")
 	local build = belt:newBuilding()
 	for i, case in file.clips do
@@ -263,8 +262,7 @@ function blockdraws.clips(file: any)
 end
 
 -- Launch pads' pods, off the world.
-function blockdraws.pods(file: any)
-	payloadreplay.launch()
+local function pods(file: any)
 	local list = setup(file.regions)
 	for i, case in file.pods do
 		local pod = LaunchPad.LaunchPayload.create()
@@ -281,8 +279,7 @@ function blockdraws.pods(file: any)
 end
 
 -- drawBeam at a building, as a unit's repair beam draws it: a building has no rotation, so the beam's end sways as it is.
-function blockdraws.beam(file: any)
-	payloadreplay.launch()
+local function beam(file: any)
 	local list = setup(file.regions)
 	local case, point = file.beam, block("repair-point")
 	local last, offset = Vec2.new(), Vec2.new()
@@ -314,6 +311,73 @@ function blockdraws.beam(file: any)
 	assert.equal(last.x, fromBits(case["end"].v[1]))
 	assert.equal(last.y, fromBits(case["end"].v[2]))
 end
+
+-- What Java's Building draws, for these blocks (none has variants or a cached layer), until BuildingComp has it: each
+-- stands in only while BuildingComp lists its name as a client's, so porting one takes it off.
+local STANDINS: { [string]: (...any) -> () } = {
+	draw = function(self: any)
+		Draw.rect(self.block.region, self.x, self.y, self:drawrot())
+		self:drawTeamTop()
+	end,
+	drawTeamTop = function(self: any)
+		assert.truthy(not self.block.teamRegion:found(), "no block here has a team region")
+	end,
+	payloadDraw = function(self: any)
+		-- Setting the layer it is on already puts it through a payload's shift.
+		Draw.z(Draw.z())
+		self:draw()
+	end,
+	drawSelect = function(self: any)
+		self.block:drawOverlay(self.x, self.y, self.rotation)
+	end,
+	-- 24 is Vars.iconSmall.
+	drawItemSelection = function(self: any, selection: any)
+		if selection ~= nil then
+			local half = self.block.size * Vars.tilesize / 2
+			local dx, dy, h = self.x - half, self.y + half, 24 / 4
+			local s = h * selection.fullIcon:ratio()
+			Draw.mixcol(Color.darkGray, 1)
+			Draw.rect(selection.fullIcon, dx, dy - 1, s, h)
+			Draw.reset()
+			Draw.rect(selection.fullIcon, dx, dy, s, h)
+		end
+	end,
+}
+
+-- Runs a test in the replay's game, which it leaves as it was.
+local function scoped(test: (...any) -> ()): (...any) -> ()
+	return function(...: any)
+		local args = table.pack(...)
+		local put: { [string]: any } = {}
+		for _, name in BuildingComp.clientOnly do
+			if STANDINS[name] ~= nil then
+				put[name] = Building[name]
+				Building[name] = STANDINS[name]
+			end
+		end
+		-- The lasers from the power nodes in reach, which no case has.
+		local drawPotentialLinks = Block.drawPotentialLinks
+		Block.drawPotentialLinks = function() end
+		local control = Vars.control
+		local ok, err = pcall(payloadreplay.launchedFor, function()
+			test(table.unpack(args, 1, args.n))
+		end)
+		Vars.control = control
+		Block.drawPotentialLinks = drawPotentialLinks
+		for name, method in put do
+			Building[name] = method
+		end
+		if not ok then
+			error(err, 0)
+		end
+	end
+end
+
+blockdraws.run = scoped(run)
+blockdraws.warnings = scoped(warnings)
+blockdraws.clips = scoped(clips)
+blockdraws.pods = scoped(pods)
+blockdraws.beam = scoped(beam)
 
 -- A spec's tests: one for each case, by its block and its place among that block's.
 function blockdraws.tests(file: any): { [string]: () -> () }

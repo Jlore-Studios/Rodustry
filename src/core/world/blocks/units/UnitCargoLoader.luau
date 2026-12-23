@@ -28,6 +28,9 @@ local UnitTetherBlock = require("../UnitTetherBlock")
 local UnitTypes = require("../../../content/UnitTypes")
 local Vars = require("../../../Vars")
 
+-- Its forms that draw a block or a unit under construction take more arguments than the one the view lane has so far.
+local drawConstruct: any = Drawf.construct
+
 local f32 = Num.f32
 
 local UnitCargoLoader = setmetatable({}, Block)
@@ -167,7 +170,7 @@ function UnitTransportSourceBuild.draw(self: UnitTransportSourceBuild)
 	if self.unit == nil then
 		Draw.draw(Layer.blockOver, function()
 			--TODO make sure it looks proper
-			(Drawf :: any).construct(
+			drawConstruct(
 				self,
 				block.unitType.fullIcon,
 				0,
