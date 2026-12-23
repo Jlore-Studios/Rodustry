@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/UnitPayload.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the warning's default icon.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: showOverlay's two forms are one method.
 
 -- A unit carried as a payload: the unit itself, out of the world, with this
 -- payload's reads (its type, hit size, cost and build time) read off it.
@@ -9,13 +9,11 @@
 -- method, told apart as it runs: a drawable has getRegion, and upstream's
 -- drawable form does nothing for a nil icon or on a headless server.
 -- Payload's defaults it doesn't define are copied in below.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The warning over a payload with no overlay region of its own: gen.Icon (ui's lane).
 local Color = require("../../../arc/graphics/Color")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
+local Icon = require("../../../gen/Icon")
 local Interp = require("../../../arc/math/Interp")
 local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
@@ -36,10 +34,6 @@ UnitPayload.__index = UnitPayload
 export type UnitPayload = any
 
 UnitPayload.overlayDuration = 40
-
-local function notPorted(what: string): never
-	error(`UnitPayload: not yet ported ({what})`, 3)
-end
 
 function UnitPayload.new(unit: any): UnitPayload
 	local self = setmetatable({}, UnitPayload)
@@ -188,7 +182,7 @@ function UnitPayload.draw(self: UnitPayload)
 	if self.overlayTime > 0 then
 		local z = Draw.z()
 		Draw.z(Layer.groundUnit + 1)
-		local region = if self.overlayRegion == nil then notPorted("Icon") else self.overlayRegion
+		local region = if self.overlayRegion == nil then Icon.warning:getRegion() else self.overlayRegion
 		Draw.color(Color.scarlet)
 		Draw.alpha(f32(f32(0.8) * Interp.exp5Out(self.overlayTime)))
 

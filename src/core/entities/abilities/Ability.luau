@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/Ability.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but display.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: its method display is displayTable, as the field keeps the name.
 
 -- A unit ability: a behavior that updates each frame, with one synced float (data).
 --
@@ -9,11 +9,9 @@
 --     it is displayTable (CLAUDE.md, rule 3, as Weapon's bulletUnit).
 --   - copy() is Java's clone: a shallow copy of the fields under the same class, as Weapon.copy does it.
 --   - abilityStat's Object... is a Luau array (CLAUDE.md, rule 3).
---
--- Partial (port/status.json): displayTable errors "not yet ported" until Styles has its panel. addStats needs only the
--- table it is given.
 local Class = require("../../java/Class")
 local Core = require("../../arc/Core")
+local Styles = require("../../ui/Styles")
 
 local Ability = {}
 Ability.__index = Ability
@@ -21,10 +19,6 @@ Ability.__index = Ability
 export type Ability = any
 
 Ability.descriptionWidth = 350
-
-local function notPorted(what: string): never
-	error(`Ability: not yet ported ({what})`, 3)
-end
 
 function Ability.construct(self: Ability)
 	-- If false, this ability does not show in unit stats.
@@ -51,8 +45,18 @@ function Ability.init(_self: Ability, _type: any) end
 
 function Ability.displayBars(_self: Ability, _unit: any, _bars: any) end
 
-function Ability.displayTable(_self: Ability, _t: any)
-	notPorted("Styles")
+function Ability.displayTable(self: Ability, t: any)
+	t:table(Styles.grayPanel, function(a: any)
+		a:add("[accent]" .. self:localized()):padBottom(4):center():top():expandX()
+		a:row()
+		a:left():top():defaults():left()
+		self:addStats(a)
+	end)
+		:pad(5)
+		:margin(10)
+		:growX()
+		:top()
+		:uniformX()
 end
 
 function Ability.addStats(self: Ability, t: any)
