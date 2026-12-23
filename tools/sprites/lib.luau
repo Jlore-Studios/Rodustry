@@ -39,7 +39,7 @@ return table.freeze({
 	filter = 0,
 	wrap = 1,
 	-- A sprite to a line: name width height, then the part to show if that isn't all, left top width height, then a nine
-	-- patch's splits, left right top bottom.
+	-- patch's splits, left right top bottom. An @ before the name says it is on the page of the environment's sprites.
 	sprites = [[
 ]==]
 local TAIL = [==[
@@ -156,7 +156,9 @@ end
 function lib.module(manifest: string): string
 	local lines = {}
 	for i, row in json.decode(manifest) do
-		local fields = { row[1], row[3], row[4] }
+		-- The packer puts a folder's images on pages of their own.
+		local environment = string.sub(row[2], 1, 19) == "blocks/environment/"
+		local fields = { (if environment then "@" else "") .. row[1], row[3], row[4] }
 		for _, list in { row[5] or {}, row[6] or {} } do
 			for _, value in list do
 				table.insert(fields, value)

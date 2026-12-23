@@ -12,16 +12,30 @@
 //   "runs": [[config changes, steps], ...], each on a new server. A step is [operation, its arguments, its result, what
 //     happened: packets, closed connections and events], and every so often the state after it (state()). Times are
 //     in tenths of a second from now, 0 for never. A step [wait, ms] stands for time that passes.
-//   "saved": what forceSave() leaves in the settings, in hex, and the state it was. ip-kicks has a java.lang.Long's class
-//     written with each time, which the port leaves out.
+//   "saved": what forceSave() leaves in the settings, in hex, and the state it was.
 //   "lower": [[text, toLowerCase(), trim()], ...].
+//
+// net-server.json is NetServer's and NetClient's work, for tests/core/core/NetServer.spec.luau:
+//   "names": [[name, fixName(name)], ...], "commands": [[text, params, description], ...],
+//   "assign": [[seed, wave team, waves, [[team, has a core, protects its cores], ...], the players' teams, the new
+//     player's team or -1, isWaitingForPlayers()], ...], each with pvp,
+//   "io": what NetworkIO writes, in hex: [the asset bytes, writeRequiredAssets, writeAssets, packTexture],
+//   "runs": [[config changes, steps], ...], each a headless server of its own that clients join, talk to and leave,
+//     without a cooldown between votes in the first four. A
+//     step is [operation, its arguments, what happened: packets, streams, closed connections, events and the log], and
+//     every so often who is there (present()). What several clients in a row were sent is one text. A client is its index in the order they connected.
+//
+// net-calls.json is what upstream's annotation processor made of every @Remote method, for tools/calls: calls() says how.
 package rodustry;
 
 import arc.*;
+import arc.func.*;
+import arc.math.*;
 import arc.struct.*;
 import arc.util.*;
 import mindustry.*;
 import mindustry.core.*;
+import mindustry.game.*;
 import mindustry.game.EventType.*;
 import mindustry.gen.*;
 import mindustry.net.*;
@@ -48,6 +62,8 @@ public class VectorsNet{
         Files.createDirectories(dir);
         save("regex", regex());
         save("admin", admin());
+        save("calls", calls());
+        save("server", serverVectors);
     }
 
     static void save(String name, String text) throws Exception{
@@ -138,6 +154,94 @@ public class VectorsNet{
         return start + "[" + String.join(", ", results) + "]]";
     }
 
+    // Call -------------------------------------------------------------------------------------------------------------
+
+    static final Pattern CALL = Pattern.compile("\n  (public )?static void (\\w+)\\(([^)]*)\\) \\{\n(.*?)\n  \\}\n", Pattern.DOTALL);
+    static final String SERVER = "mindustry.Vars.net.server()", CLIENT = "mindustry.Vars.net.client()", OFFLINE = "!mindustry.Vars.net.active()";
+
+    static List<String[]> parameters(String text){
+        List<String[]> result = new ArrayList<>();
+        for(String one : text.trim().split("\\s*,\\s*")) if(!one.isEmpty()) result.add(one.trim().split("\\s+"));
+        return result;
+    }
+
+    static String first(String regex, String text, int group){
+        Matcher m = Pattern.compile(regex).matcher(text);
+        return m.find() ? m.group(group) : null;
+    }
+
+    /**
+     * What each method of the generated Call does, read from the generated source, in its order. For each: its name; its
+     * parameters' [type, name]; the class whose method of the same name it and its packet run, when it does ("server" is a server or no net,
+     * "client" a client or no net, "always", or null for never) and with which arguments; who sends its packet ("server",
+     * "client" or "both"), the packet's class name, its fields (one only a server fills in has a "?"), to whom ("all",
+     * "one" or "except") and whether reliably; then the packet's priority, who may be sent it ("server", "client" or
+     * "both"), and how a server forwards one it is sent, null if it doesn't.
+     */
+    static String calls() throws Throwable{
+        Path root = Paths.get("").toAbsolutePath();
+        while(!Files.exists(root.resolve("core/build/generated"))) root = root.getParent();
+        String source = Files.readString(root.resolve("core/build/generated/source/kapt/main/mindustry/gen/Call.java"));
+        LinkedHashMap<String, String> forwards = new LinkedHashMap<>();
+        List<Object[]> rows = new ArrayList<>();
+        Matcher m = CALL.matcher(source);
+        while(m.find()){
+            String name = m.group(2), body = m.group(4).replaceAll("\\s+", " ");
+            if(name.equals("registerPackets")) continue;
+            String packet = first("new (\\w+)\\(\\);", body, 1), to = body.contains("playerConnection.send(") ? "one" : body.contains("net.sendExcept(") ? "except" : "all";
+            if(name.endsWith("__forward")){
+                forwards.put(packet, to);
+                continue;
+            }
+            String run = null, runs = null;
+            List<Object> arguments = new ArrayList<>();
+            Matcher call = Pattern.compile("(if\\(([^{]*)\\) \\{ )?(mindustry\\.(?!Vars)[\\w.]+)\\." + name + "\\(([^;]*)\\);").matcher(body);
+            if(call.find()){
+                String when = call.group(2);
+                run = when == null ? "always" : when.equals(SERVER + " || " + OFFLINE) ? "server" : when.equals(CLIENT + " || " + OFFLINE) ? "client" : null;
+                if(run == null) throw new IllegalStateException(name + " runs if " + when);
+                runs = call.group(3);
+                for(String argument : call.group(4).split(", ")) if(!argument.isEmpty()) arguments.add(argument.replace("mindustry.Vars.", ""));
+            }
+            String sending = body.substring(0, body.indexOf(packet + " packet"));
+            sending = sending.substring(sending.lastIndexOf("if(") + 3, sending.lastIndexOf(") {"));
+            String sends = sending.equals(SERVER) ? "server" : sending.equals(CLIENT) ? "client" : sending.equals(SERVER + " || " + CLIENT) ? "both" : null;
+            if(sends == null) throw new IllegalStateException(name + " is sent if " + sending);
+            List<Object> fields = new ArrayList<>();
+            Matcher field = Pattern.compile("(if\\(mindustry\\.Vars\\.net\\.server\\(\\)\\) \\{ )?packet\\.(\\w+) = (\\w+);").matcher(body);
+            while(field.find()){
+                if(!field.group(2).equals(field.group(3))) throw new IllegalStateException(name + ": " + field.group());
+                fields.add(field.group(2) + (field.group(1) != null ? "?" : ""));
+            }
+            // The packet runs the method with its fields: on a server, with the player who sent it first.
+            String handler = Files.readString(root.resolve("core/build/generated/source/kapt/main/mindustry/gen/" + packet + ".java")).replaceAll("\\s+", " ");
+            Matcher handles = Pattern.compile("void handle(Server\\(NetConnection con|Client\\()\\) \\{ (if[^}]*\\} mindustry.gen.Player player = con.player; )?(mindustry\\.(?!Vars|gen)[\\w.]+)\\." + name + "\\(([^;]*)\\);").matcher(handler);
+            int handlers = 0;
+            while(handles.find()){
+                handlers++;
+                if(runs == null) runs = handles.group(3);
+                List<String> given = new ArrayList<>();
+                if(handles.group(1).startsWith("Server")) given.add("player");
+                for(Object f : fields) if(given.isEmpty() || !f.equals("player?")) given.add(((String)f).replace("?", ""));
+                if(!runs.equals(handles.group(3)) || !String.join(", ", given).equals(handles.group(4))) throw new IllegalStateException(packet + ": " + handles.group());
+            }
+            Class<?> type = Class.forName("mindustry.gen." + packet);
+            Packet made = (Packet)type.getConstructor().newInstance();
+            boolean server = made.allow(true), client = made.allow(false);
+            if(handlers != (server && client ? 2 : 1)) throw new IllegalStateException(packet + " has " + handlers + " handlers");
+            List<Object> parameters = new ArrayList<>();
+            for(String[] parameter : parameters(m.group(3))) parameters.add(parameter);
+            rows.add(new Object[]{name, parameters, runs, run, arguments, sends, packet, fields, to, body.contains("(packet, true)") || body.contains(", packet, true)"), made.getPriority(), server && client ? "both" : server ? "server" : "client"});
+        }
+        List<String> out = new ArrayList<>();
+        for(Object[] r : rows){
+            List<Object> one = new ArrayList<>(Arrays.asList(r));
+            one.add(forwards.get((String)r[6]));
+            out.add(json(one));
+        }
+        return "[\n" + String.join(",\n", out) + "\n]\n";
+    }
+
     // Administration -----------------------------------------------------------------------------------------------
 
     static String json(Object value){
@@ -168,6 +272,8 @@ public class VectorsNet{
     static List<String> happened = new ArrayList<>();
 
     static class Connection extends NetConnection{
+        boolean closed;
+
         Connection(String address){
             super(address);
         }
@@ -180,7 +286,7 @@ public class VectorsNet{
                 for(Field f : object.getClass().getFields()){
                     if(Modifier.isStatic(f.getModifiers()) || f.get(object) == null) continue;
                     Object value = f.get(object);
-                    b.append(" ").append(f.getName()).append("=").append(value instanceof Enum<?> e ? e.name() : value.toString());
+                    b.append(" ").append(f.getName()).append("=").append(shown(value));
                 }
                 happened.add(b.toString());
             }catch(ReflectiveOperationException e){
@@ -189,15 +295,37 @@ public class VectorsNet{
         }
 
         @Override
+        public void sendStream(Streamable stream, java.io.ByteArrayOutputStream bytes){
+            happened.add(uuid + " gets a " + stream.getClass().getSimpleName());
+        }
+
+        @Override
         public void close(){
             happened.add(uuid + " closes");
+            closed = true;
         }
+    }
+
+    /** A value in a packet. */
+    static String shown(Object value){
+        if(value instanceof Enum<?> e) return e.name();
+        if(value instanceof Player p) return p.name;
+        if(value instanceof TraceInfo t) return "(" + String.join(", ", t.ip, t.uuid, t.locale, t.modded + "", t.mobile + "", t.timesJoined + "", t.timesKicked + "", String.join(" ", t.ips), String.join(" ", t.names)) + ")";
+        return value.toString();
     }
 
     static long last;
 
+    /** How far past its whole tenth of a second, counted from now, a remembered time is put. */
+    static final long LATE = 40;
+
+    /**
+     * A remembered time, moved. A step's calls take a millisecond now and then, more on a busy machine, and waits can add
+     * up to a limit exactly: then that millisecond would decide. So what is left over a tenth of a second is replaced,
+     * and a limit reached exactly is never passed, however long the call took (up to LATE).
+     */
     static long moved(long time, long by){
-        return time == 0 ? 0 : time + by;
+        return time == 0 ? 0 : last + Math.floorDiv(time + by - last, 100L) * 100 + LATE;
     }
 
     /** Makes the time since the last call ms, for all that remembers when it was, whatever Java took. */
@@ -213,6 +341,11 @@ public class VectorsNet{
         for(String ip : admins.kickedIPs.keys().toSeq()) admins.kickedIPs.put(ip, moved(admins.kickedIPs.get(ip), by));
         ObjectMap<String, ?> encountered = Reflect.get(Administration.class, admins, "encounteredIDsForIp");
         for(Object info : encountered.values()) Reflect.set(info, "initialTime", moved(Reflect.<Long>get(info, "initialTime"), by));
+        for(PlayerInfo info : admins.playerInfo.values()) info.lastSyncTime = moved(info.lastSyncTime, by);
+        for(NetConnection con : everyone){
+            con.connectTime = moved(con.connectTime, by);
+            con.chatRate.lastTime = moved(con.chatRate.lastTime, by);
+        }
         // or a restart would read the times as they were
         admins.save();
         Time.time += ms / 1000f * 60f;
@@ -354,6 +487,9 @@ public class VectorsNet{
 
     static final Object[][][] CONFIGS = {{}, {{"messageRateLimit", 3}, {"interactRateLimit", 3}, {"interactRateKick", 6}, {"uuidChangeLimit", 3}, {"whitelist", true}}, {{"messageRateLimit", 2}, {"messageSpamKick", 0}, {"interactRateLimit", 2}, {"interactRateWindow", 2}, {"uuidChangeLimit", 1}, {"uuidChangeTimePeriod", 1}}, {{"antiSpam", false}, {"whitelist", true}, {"uuidChangeLimit", 2}, {"uuidChangeTimePeriod", 1}}};
 
+    static final List<NetConnection> connections = new ArrayList<>(), everyone = new ArrayList<>();
+    static String serverVectors;
+
     static String admin() throws Throwable{
         String[] result = {null};
         Throwable[] error = {null};
@@ -363,7 +499,6 @@ public class VectorsNet{
                 try{
                     Core.settings.setDataDirectory(new arc.files.Fi(Files.createTempDirectory("rodustry-net").toFile()));
                     Vars.headless = true;
-                    List<NetConnection> connections = new ArrayList<>();
                     Vars.net = new Net(new Net.NetProvider(){
                         public void connectClient(String ip, int port, Runnable success){}
                         public void sendClient(Object object, boolean reliable){}
@@ -378,7 +513,9 @@ public class VectorsNet{
                     Vars.tree = new FileTree();
                     Vars.init();
                     Vars.net.host(1);
-                    result[0] = administration();
+                    String text = administration();
+                    serverVectors = server();
+                    result[0] = text;
                 }catch(Throwable t){
                     error[0] = t;
                 }
@@ -454,5 +591,303 @@ public class VectorsNet{
         last = 0;
         Object state = state();
         return "{\n\"players\": " + json(people) + ",\n\"lower\": " + json(lower) + ",\n\"configs\": " + json(configs) + ",\n\"saved\": " + json(row(keys, state)) + ",\n\"runs\": [\n" + String.join(",\n", runs.stream().map(run -> "[" + json(((Object[])run)[0]) + ", [\n" + String.join(",\n", ((List<?>)((Object[])run)[1]).stream().map(VectorsNet::json).toList()) + "\n]]").toList()) + "\n]\n}\n";
+    }
+
+    static final String[] JOINING = {"Bob", "bob", "[red]Ann", "[#00000000]Cleo", "Dora ", "Eve", "[clear]Finn", "  ", "[", "Gus\n[[x]", "a name that is far too long for what a server lets one have"};
+    static final String[] SAID = {"hi", "hello", "line\nbreak", "/help", "/help 2", "/help 0", "/help x", "/hlep", "/votekik", "/syncabc", "/nonsense", "/", "/t to my team", "/t", "/a to the admins", "/votekick", "/votekick Bob", "/votekick BOB being rude", "/votekick [red]Ann she is loud", "/votekick Eve why not", "/votekick Nobody at all", "/votekick #x y", "/vote y", "/vote y", "/vote Yes", "/vote n", "/vote NO", "/vote maybe", "/vote c", "/vote C", "/vote y y", "/vote", "/sync", "/sync", "/sync", "/sync", "/sync now", "x".repeat(150), "x".repeat(151), "\u00e9".repeat(150)};
+    static final String[] SERVER_OPS = {"connect", "connect", "connect", "join", "join", "join", "confirm", "confirm", "confirm", "say", "say", "say", "say", "say", "say", "say", "say", "say", "say", "say", "say", "say", "say", "say", "say", "votekick", "votekick", "votekick", "vote", "vote", "vote", "vote", "vote", "request", "request", "request", "disconnect", "endVote", "wait", "wait", "wait", "wait", "wait", "wait", "wait", "admin", "admin", "team", "ban"};
+    static final String[] VOTING_OPS = {"votekick", "votekick", "votekick", "vote", "vote", "vote", "vote", "vote", "vote", "vote", "vote", "vote", "endVote", "wait", "wait", "wait", "admin", "admin", "request", "team", "say", "say", "disconnect", "come", "come", "come"};
+    static final String[] VOTES = {"/vote y", "/vote y", "/vote y", "/vote Yes", "/vote yes", "/vote n", "/vote NO", "/vote maybe", "/vote c", "/vote C"};
+
+    static int addresses;
+
+    /** What happened, with what several clients in a row were sent as one: "a b gets ...". */
+    static List<String> gathered(){
+        List<String> all = new ArrayList<>();
+        String sent = null;
+        for(String text : happened){
+            int at = text.indexOf(" gets ");
+            String rest = at == -1 ? null : text.substring(at);
+            if(rest != null && rest.equals(sent)){
+                String before = all.remove(all.size() - 1);
+                all.add(before.substring(0, before.length() - rest.length()) + " " + text);
+            }else all.add(text);
+            sent = rest;
+        }
+        return all;
+    }
+
+    /** One of the clients that this is true of, but now and then any of them. */
+    static int client(Random r, List<Connection> clients, Boolf<Connection> pred){
+        List<Integer> fit = new ArrayList<>();
+        for(int i = 0; i < clients.size(); i++) if(pred.get(clients.get(i)) && connections.contains(clients.get(i))) fit.add(i);
+        return clients.isEmpty() ? 0 : fit.isEmpty() || r.nextInt(16) == 0 ? r.nextInt(clients.size()) : fit.get(r.nextInt(fit.size()));
+    }
+
+    static Object[] serverArguments(String op, Random r, List<Connection> clients){
+        Boolf<Connection> playing = c -> c.player != null && c.hasConnected;
+        int client = client(r, clients, op.equals("join") ? c -> c.player == null : op.equals("confirm") ? c -> c.player != null && !c.hasConnected : playing);
+        return switch(op){
+            case "connect" -> row("10.0.0." + r.nextInt(addresses));
+            case "join" -> {
+                int who = r.nextInt(10);
+                yield row(client, r.nextInt(16) == 0 ? 159 + 2 * r.nextInt(2) : r.nextInt(12) == 0 ? -1 : 160, r.nextInt(20) == 0 ? "" : r.nextInt(20) == 0 ? "custom" : "official", r.nextInt(6) == 0 ? pick(r, JOINING) : JOINING[who % JOINING.length], "uuid" + who, "usid" + who, r.nextInt(), r.nextBoolean(), r.nextInt(24) == 0 ? "a:1 b:2" : "", r.nextInt(8) == 0 ? "" : "fr");
+            }
+            case "say" -> row(client, pick(r, SAID));
+            case "votekick" -> row(client, client(r, clients, playing));
+            case "vote" -> row(client, pick(r, VOTES));
+            case "request" -> row(client, client(r, clients, playing), pick(r, AdminAction.values()).name(), r.nextInt(3));
+            case "disconnect" -> row(client, "left");
+            case "wait" -> row(new Object[]{101, 452, 643, 2107, 5113, 31009}[r.nextInt(6)]);
+            case "admin" -> row(client, r.nextBoolean());
+            case "team" -> row(client, 1 + r.nextInt(5) / 4);
+            case "ban" -> row("uuid" + r.nextInt(10), r.nextInt(3) == 0);
+            default -> row(client);
+        };
+    }
+
+    static void serve(String op, Object[] a, List<Connection> clients){
+        NetServer server = Vars.netServer;
+        Connection con = a.length > 0 && a[0] instanceof Integer i && i < clients.size() ? clients.get(i) : null;
+        if(con == null && !Arrays.asList("connect", "wait", "ban", "endVote").contains(op)) return;
+        switch(op){
+            case "connect" -> {
+                Connect packet = new Connect();
+                packet.addressTCP = (String)a[0];
+                con = new Connection(packet.addressTCP);
+                con.uuid = "client" + clients.size();
+                clients.add(con);
+                connections.add(con);
+                everyone.add(con);
+                Vars.net.handleServerReceived(con, packet);
+            }
+            case "join" -> {
+                ConnectPacket packet = new ConnectPacket();
+                packet.version = (Integer)a[1];
+                packet.versionType = a[2].equals("") ? null : (String)a[2];
+                packet.name = (String)a[3];
+                packet.uuid = (String)a[4];
+                packet.usid = (String)a[5];
+                packet.color = (Integer)a[6];
+                packet.mobile = (Boolean)a[7];
+                packet.mods = a[8].equals("") ? new Seq<>() : Seq.with(((String)a[8]).split(" "));
+                packet.locale = a[9].equals("") ? null : (String)a[9];
+                Vars.net.handleServerReceived(con, packet);
+            }
+            case "confirm" -> Vars.net.handleServerReceived(con, new ConnectConfirmCallPacket());
+            case "say", "vote" -> {
+                SendChatMessageCallPacket packet = new SendChatMessageCallPacket(){
+                    // its fields are set here, not read
+                    @Override
+                    public void handled(){}
+                };
+                packet.message = (String)a[1];
+                Vars.net.handleServerReceived(con, packet);
+            }
+            case "votekick" -> {
+                int target = (Integer)a[1];
+                SendChatMessageCallPacket packet = new SendChatMessageCallPacket(){
+                    // its fields are set here, not read
+                    @Override
+                    public void handled(){}
+                };
+                packet.message = "/votekick #" + (target < clients.size() && clients.get(target).player != null ? clients.get(target).player.id : 100000) + " a reason";
+                Vars.net.handleServerReceived(con, packet);
+            }
+            case "request" -> {
+                int target = (Integer)a[1];
+                AdminRequestCallPacket packet = new AdminRequestCallPacket(){
+                    // its fields are set here, not read
+                    @Override
+                    public void handled(){}
+                };
+                packet.other = target < clients.size() ? clients.get(target).player : null;
+                packet.action = AdminAction.valueOf((String)a[2]);
+                packet.params = (Integer)a[3] == 0 ? null : Team.get((Integer)a[3]);
+                Vars.net.handleServerReceived(con, packet);
+            }
+            case "disconnect" -> {
+                Disconnect packet = new Disconnect();
+                packet.reason = (String)a[1];
+                connections.remove(con);
+                Vars.net.handleServerReceived(con, packet);
+            }
+            case "endVote" -> {
+                if(server.currentlyKicking != null) Reflect.<arc.util.Timer.Task>get(server.currentlyKicking, "task").run();
+            }
+            case "admin" -> {
+                if(con.player == null) return;
+                con.player.admin = (Boolean)a[1];
+                if(con.player.admin) server.admins.adminPlayer(con.uuid, con.usid);
+                else server.admins.unAdminPlayer(con.uuid);
+            }
+            case "team" -> {
+                if(con.player != null) con.player.team(Team.get((Integer)a[1]));
+            }
+            case "ban" -> {
+                if((Boolean)a[1]) server.admins.banPlayerID((String)a[0]);
+                else server.admins.unbanPlayerID((String)a[0]);
+            }
+        }
+    }
+
+    static Object[] present(){
+        List<Object> all = new ArrayList<>();
+        for(Player p : Groups.player) all.add(row(p.id, p.name, p.uuid(), p.usid(), p.admin, p.team().id, p.locale, p.color.toString(), p.con.mobile, p.con.modclient, p.con.hasConnected, p.con.hasDisconnected, p.con.kicked, p.lastText()));
+        return row(all, Vars.netServer.currentlyKicking == null ? "no vote" : Vars.netServer.currentlyKicking.getClass().getSimpleName(), Vars.netServer.votesRequired());
+    }
+
+    static <T> void hear(Class<T> type, Func<T, Object> text){
+        Events.on(type, e -> happened.add(type.getSimpleName() + " " + text.get(e)));
+    }
+
+    static final Object[][][] SERVERS = {{}, {{"showConnectMessages", false}, {"motd", "Welcome!"}, {"playerLimit", 5}}, {{"enableVotekick", false}, {"strict", false}, {"whitelist", true}}, {{"allowCustomClients", true}, {"chatSpamLimit", 4}, {"logCommands", false}, {"uuidChangeLimit", 3}}, {}, {}, {{"enableVotekick", false}, {"motd", "off"}}, {}};
+
+    static String server() throws Exception{
+        Log.level = Log.LogLevel.debug;
+        Log.useColors = false;
+        Log.logger = (level, text) -> happened.add(level.name() + ": " + text);
+        Version.type = "official";
+        Version.build = 160;
+        hear(ConnectionEvent.class, e -> e.connection.address);
+        hear(ConnectPacketEvent.class, e -> e.packet.name);
+        hear(PlayerConnect.class, e -> e.player.name);
+        hear(PlayerConnectionConfirmed.class, e -> e.player.name);
+        hear(PlayerJoin.class, e -> e.player.name);
+        hear(PlayerLeave.class, e -> e.player.name);
+        hear(PlayerChatEvent.class, e -> e.player.name + " " + e.message);
+        hear(AdminRequestEvent.class, e -> e.player.name + " " + e.other.name + " " + e.action.name());
+        Vars.logic = new Logic(){
+            @Override
+            public void skipWave(){
+                happened.add("skipWave");
+            }
+        };
+
+        List<Object> names = new ArrayList<>(), commands = new ArrayList<>(), assign = new ArrayList<>(), runs = new ArrayList<>();
+        Core.settings.clear();
+        NetServer first = new NetServer();
+        for(var c : first.clientCommands.getCommandList()) commands.add(row(c.text, c.paramText, c.description));
+        List<String> all = new ArrayList<>(Arrays.asList(JOINING));
+        all.addAll(Arrays.asList(NAMES));
+        all.addAll(Arrays.asList("]", "[]", "[]a", "[[", "a[", "[clear]", "[clear][clear]a", "[CLEAR]a", "[Clear]a", "[#ffffff80]a[#ffffffff]b", "[#ffffff]a", "[white]a[clear]b", "[[clear]a", "[white", "[a]b]c", "[red]a]clear]", "[nothing]a", "[ff00ff00]x", "[ffff]x", "\ta\n\tb\n", "\u00e9".repeat(30), "\u20ac".repeat(20), "\ud83d\ude00".repeat(12), "a" + "\ud83d\ude00".repeat(12), "abc" + "\u20ac".repeat(20), "ab" + "\ud83d\ude00".repeat(12), "\u0131", "[cl\u0117ar]x", "x".repeat(39) + "\ud83d\ude00", "x".repeat(40) + "y",
+            // as many bytes as fit, and what is over
+            "x".repeat(38) + "\u007f\u007fyz", "x".repeat(38) + "\u0080yz", "x".repeat(38) + "\u07ffyz", "x".repeat(37) + "\u0800yz", "x".repeat(37) + "\uffffyz", "x".repeat(36) + "\ud800\udc00yz", "x".repeat(36) + "\udbff\udfffyz"));
+        Random random = new Random(7);
+        String[] parts = {"[", "[", "]", "]", "clear", "red", "#ff00ff00", "#00ff0080", "#12", "a", "\u00e9", "\u20ac", "\ud83d\ude00", " ", "\t", "scarlet", "WHITE"};
+        for(int i = 0; i < 300; i++){
+            StringBuilder b = new StringBuilder();
+            for(int k = random.nextInt(12); k >= 0; k--) b.append(pick(random, parts));
+            all.add(b.toString());
+        }
+        for(String name : all) names.add(row(name, first.fixName(name)));
+
+        Vars.state.rules.pvp = true;
+        for(int i = 0; i < 60; i++){
+            Groups.clear();
+            Vars.state.teams = new Teams();
+            Vars.state.rules.waveTeam = Team.get(random.nextInt(5));
+            Vars.state.rules.waves = random.nextBoolean();
+            Mathf.rand.setSeed(i);
+            List<Object> teams = new ArrayList<>(), on = new ArrayList<>();
+            for(int id = 0; id < 5; id++){
+                Team team = Team.get(id);
+                team.rules().protectCores = random.nextInt(6) > 0;
+                if(random.nextInt(3) == 0) continue;
+                boolean core = random.nextInt(5) > 0;
+                if(core) team.data().cores.add((mindustry.world.blocks.storage.CoreBlock.CoreBuild)null);
+                Vars.state.teams.getActive().add(team.data());
+                teams.add(row(id, core, team.rules().protectCores));
+            }
+            for(int k = random.nextInt(7); k > 0; k--){
+                Player player = Player.create();
+                player.team(Team.get(random.nextInt(5)));
+                on.add(player.team().id);
+                player.add();
+            }
+            Vars.state.set(GameState.State.playing);
+            Team team = first.assignTeam(Player.create());
+            assign.add(row(i, Vars.state.rules.waveTeam.id, Vars.state.rules.waves, teams, on, team == null ? -1 : team.id, first.isWaitingForPlayers()));
+        }
+        Vars.state = new GameState();
+
+        var bytes = new java.io.ByteArrayOutputStream();
+        HexFormat hex = HexFormat.of();
+        List<Object> io = new ArrayList<>(), contents = new ArrayList<>();
+        Seq<mindustry.mod.data.DataAsset> assets = new Seq<>();
+        for(String text : new String[]{"one", "2", "a third asset"}){
+            byte[] content = text.getBytes(StandardCharsets.UTF_8);
+            contents.add(hex.formatHex(content));
+            var asset = new mindustry.mod.data.BundleAsset();
+            asset.setHash(Vars.assetCache.add(content));
+            assets.add(asset);
+        }
+        io.add(contents);
+        NetworkIO.writeRequiredAssets(bytes, assets);
+        io.add(hex.formatHex(bytes.toByteArray()));
+        bytes.reset();
+        NetworkIO.writeAssets(bytes, assets);
+        io.add(hex.formatHex(bytes.toByteArray()));
+        bytes.reset();
+        NetworkIO.packTexture(bytes, "a \u00e9 texture", new byte[]{1, 2, -3});
+        io.add(hex.formatHex(bytes.toByteArray()));
+
+        for(int r = 0; r < SERVERS.length; r++){
+            Core.settings.clear();
+            Groups.clear();
+            connections.clear();
+            everyone.clear();
+            Vars.player = null;
+            Reflect.set(mindustry.entities.EntityGroup.class, null, "lastId", 0);
+            // the world is the saves' to write
+            Vars.netServer = new NetServer(){
+                @Override
+                public void sendWorldData(Player player){
+                    player.con.sendStream(new WorldStream(), null);
+                }
+            };
+            for(Object[] setting : SERVERS[r]) if(setting[0].equals("playerLimit")) Vars.netServer.admins.setPlayerLimit((Integer)setting[1]);
+            else Config.all.find(c -> c.name.equals(setting[0])).set(setting[1]);
+            Random rand = new Random(500 + r);
+            List<Connection> clients = new ArrayList<>();
+            List<Object> steps = new ArrayList<>();
+            last = Time.millis();
+            long waited = 0;
+            // a client who joins without trouble, in runs about votes
+            NetServer.voteCooldown = r < 4 ? 0 : 300;
+            addresses = r == 3 ? 6 : 40;
+            Deque<String> coming = new ArrayDeque<>();
+            int come = 0;
+            for(int i = 0; i < (r < 4 ? 1200 : 500); i++){
+                String op = !coming.isEmpty() ? coming.remove() : r >= 4 && i < 6 * 3 ? "come" : i < 18 ? new String[]{"connect", "join", "confirm"}[i % 3] : pick(rand, r >= 4 ? VOTING_OPS : SERVER_OPS);
+                if(op.equals("come")){
+                    op = "connect";
+                    coming.addAll(List.of("join", "confirm"));
+                    come++;
+                }
+                Object[] arguments = r < 4 || !List.of("connect", "join", "confirm").contains(op) ? serverArguments(op, rand, clients) : switch(op){
+                    case "connect" -> row("10.0.1." + come);
+                    case "join" -> row(clients.size() - 1, 160, "official", (come % 3 == 0 ? "[sky]Ed" : "Jo") + come, "uuid" + come, "usid" + come, come * 1000000, false, "", "en");
+                    default -> row(clients.size() - 1);
+                };
+                // the votes' cooldown reads a clock of its own, which must not run out here
+                if(r >= 4 && op.equals("wait") && (waited += (Integer)arguments[0]) >= 290000) arguments[0] = 0;
+                happened.clear();
+                pass(op.equals("wait") ? (Integer)arguments[0] : 0);
+                serve(op, arguments, clients);
+                // then the net says that those the server closed are gone
+                for(Connection con : clients){
+                    if(!con.closed || !connections.remove(con)) continue;
+                    Disconnect packet = new Disconnect();
+                    packet.reason = "closed";
+                    Vars.net.handleServerReceived(con, packet);
+                }
+                List<Object> step = new ArrayList<>(Arrays.asList(row(op, arguments, gathered())));
+                if(i % 20 == 19) step.add(present());
+                steps.add(step);
+            }
+            runs.add(row(SERVERS[r], steps));
+        }
+        return "{\n\"names\": " + json(names) + ",\n\"commands\": " + json(commands) + ",\n\"assign\": " + json(assign) + ",\n\"io\": " + json(io) + ",\n\"runs\": [\n" + String.join(",\n", runs.stream().map(run -> "[" + json(((Object[])run)[0]) + ", [\n" + String.join(",\n", ((List<?>)((Object[])run)[1]).stream().map(VectorsNet::json).toList()) + "\n]]").toList()) + "\n]\n}\n";
     }
 }

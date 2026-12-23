@@ -158,6 +158,8 @@ local function adoptMap(value: any, class: any): any
 	return value
 end
 
+local contentDataModule: any = nil
+
 -- One dumped consumer back in its class, in place: ContentData holds it as a plain table with its Java class
 -- in "$class" (an anonymous one's superclass in "$extends"). In place keeps the one object ($same) the dump
 -- shares between consPower and the builder. A consumer whose class isn't ported stays the plain table.
@@ -165,7 +167,10 @@ local function asConsumer(object: any): any
 	if type(object) ~= "table" or type(object["$class"]) ~= "string" or Consume.instanceOf(object) then
 		return object
 	end
-	local ContentData = (require :: any)("../content/ContentData")
+	if contentDataModule == nil then
+		contentDataModule = (require :: any)("../content/ContentData")
+	end
+	local ContentData = contentDataModule
 	local class = ContentData.module(object["$class"])
 	if class == nil and object["$anon"] and object["$overrides"] ~= nil and #object["$overrides"] == 0 then
 		class = ContentData.module(object["$extends"])

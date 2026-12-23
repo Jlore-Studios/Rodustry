@@ -143,46 +143,12 @@ return {
 		assert.equal(beam.healEffect, Fx.healBlockFull)
 	end,
 
-	["addStats errors at its rows in order, and past them at the ammo display"] = function()
+	["display is the whole of hasStats"] = function()
 		loadBase()
 		local w = Weapon.new()
 		assert.equal(w:hasStats(nil), true)
 		w.display = false
-		assert.equal(w:hasStats(nil), false, "display is the whole of hasStats")
-
-		-- No inaccuracy, a plain bullet and a reload: the reload row.
-		assert.errors(function()
-			w:addStats({}, nil)
-		end, "Weapon: not yet ported (UI)")
-		-- A shooter-killing bullet closes that row, and the ammo display is reached.
-		w.bullet = { killShooter = true }
-		assert.errors(function()
-			w:addStats({}, nil)
-		end, "StatValues: not yet ported (UI)")
-		-- Inaccuracy's row comes first, whatever the bullet does.
-		w.inaccuracy = 3
-		assert.errors(function()
-			w:addStats({}, nil)
-		end, "Weapon: not yet ported (UI)")
-		-- Continuous fire and no reload each close the reload row the same way.
-		w.inaccuracy = 0
-		w.bullet = { killShooter = false }
-		w.alwaysContinuous = true
-		assert.errors(function()
-			w:addStats({}, nil)
-		end, "StatValues: not yet ported (UI)")
-		w.alwaysContinuous = false
-		w.reload = 0
-		assert.errors(function()
-			w:addStats({}, nil)
-		end, "StatValues: not yet ported (UI)")
-
-		assert.errors(function()
-			PointDefenseWeapon.new():addStats({}, nil)
-		end, "PointDefenseWeapon: not yet ported (Core.bundle)")
-		assert.errors(function()
-			RepairBeamWeapon.new():addStats({}, nil)
-		end, "RepairBeamWeapon: not yet ported (UI)")
+		assert.equal(w:hasStats(nil), false)
 	end,
 
 	["an interceptor bullet is handed the bullet it goes for"] = function()

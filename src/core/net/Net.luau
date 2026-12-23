@@ -1,26 +1,317 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/net/Net.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: whether a game is hosted or joined; no connections.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but streams, pings, packet ids and the error dialog.
 
--- The network module's state: none (a local game), hosting (server) or joined (client). The simulation asks it on every
--- path that differs between them.
+-- The network module: whether this game is a server, a client or neither, who is sent what, and what becomes of what
+-- arrives. How packets travel is its NetProvider's, which a host makes out of Roblox's remotes (docs/PLAN.md, M16).
 --
--- Partial (port/status.json): the connections, packets and streams are transport, which Roblox's remotes replace
--- (docs/PLAN.md, M2 and M16). host() and connect(), which set the state, come with whatever replaces them, so for now
--- it is always inactive, a local game's.
+-- A packet is one of Remote.luau's (a call), or an instance of a class of Packets. handleClient and handleServer take
+-- that class, or a call's name. Java's streams cut big packets into chunks: here a host hands over the whole packet, so
+-- those, and the packet ids, pings and server lists, are transport and not here.
+--
+-- send(object, reliable) and send(object, connections, reliable) are one method, as are NetProvider.sendAllServer's.
+--
+-- Not yet ported: showError's dialog, which only a client with a UI shows, and what a client's NetClient does as it
+-- disconnects.
+local Call = require("../gen/Call")
+local Events = require("../arc/Events")
+local EventType = require("../game/EventType")
+local Log = require("../arc/util/Log")
+local ObjectMap = require("../arc/struct/ObjectMap")
+local Packets = require("./Packets")
+local Remote = require("../gen/Remote")
+local Seq = require("../arc/struct/Seq")
+local Throwable = require("../java/Throwable")
+
+-- Packet's priorities.
+local PRIORITY_LOW, PRIORITY_NORMAL, PRIORITY_HIGH = 0, 1, 2
+
+local Vars: any
+local function vars(): any
+	Vars = Vars or (require :: any)("../Vars")
+	return Vars
+end
+
+-- Networking implementation. A host's is a table whose metatable's __index is this one, and has the abstract methods.
+local NetProvider: { [string]: any } = {}
+NetProvider.__index = NetProvider
+
+export type NetProvider = any
+
+local function to(connections: any, except: any, object: any, reliable: boolean)
+	for _, con in connections do
+		if not rawequal(con, except) then
+			con:send(object, reliable)
+		end
+	end
+end
+
+-- Sends a packet to all connected clients, or with (object, connections, reliable) to these.
+function NetProvider.sendAllServer(self: NetProvider, object: any, a: any, b: boolean?)
+	if b == nil then
+		to(self:getConnections(), nil, object, a)
+	else
+		to(a, nil, object, b)
+	end
+end
+
+-- Sends a packet to all connected clients, except the specified one.
+function NetProvider.sendExceptServer(self: NetProvider, except: any, object: any, reliable: boolean)
+	to(self:getConnections(), except, object, reliable)
+end
+
+-- connectClient(ip, port, success), sendClient(object, reliable), disconnectClient(), hostServer(port),
+-- getConnections() and closeServer()
+for _, name in { "connectClient", "sendClient", "disconnectClient", "hostServer", "getConnections", "closeServer" } do
+	NetProvider[name] = function()
+		error(`NetProvider.{name} is abstract: a host's provider has it`, 2)
+	end
+end
+
+-- Close all connections.
+function NetProvider.dispose(self: NetProvider)
+	self:disconnectClient()
+	self:closeServer()
+end
+
+-- Sets a connection filter by IP address. If the filter returns false, the connection will be closed.
+function NetProvider.setConnectFilter(_self: NetProvider, _connectFilter: ((string) -> boolean)?) end
+
+function NetProvider.getConnectFilter(_self: NetProvider): ((string) -> boolean)?
+	return nil
+end
+
+-- Where no host gave one: nobody can connect.
+local nobody = setmetatable({
+	getConnections = function(): { any }
+		return {}
+	end,
+	closeServer = function() end,
+	disconnectClient = function() end,
+	sendClient = function() end,
+}, NetProvider)
+
 local Net = {}
 Net.__index = Net
+Net.NetProvider = NetProvider
 
 export type Net = typeof(setmetatable(
 	{} :: {
 		serverField: boolean,
 		activeField: boolean,
+		clientLoaded: boolean,
+		packetQueue: Seq.Seq,
+		clientListeners: ObjectMap.ObjectMap,
+		serverListeners: ObjectMap.ObjectMap,
+		provider: NetProvider,
 	},
 	Net
 ))
 
-function Net.new(): Net
-	return setmetatable({ serverField = false, activeField = false }, Net)
+function Net.new(provider: NetProvider?): Net
+	return setmetatable({
+		serverField = false,
+		activeField = false,
+		clientLoaded = false,
+		packetQueue = Seq.new(),
+		clientListeners = ObjectMap.new(),
+		serverListeners = ObjectMap.new(),
+		provider = provider or nobody,
+	}, Net)
+end
+
+local function kind(packet: any): any
+	return if Remote.is(packet) then packet.call else getmetatable(packet)
+end
+
+local function priority(packet: any): number
+	if Remote.is(packet) then
+		return Remote.priority(packet)
+	end
+	local class = getmetatable(packet)
+	return if class == Packets.Connect
+			or class == Packets.Disconnect
+			or class == Packets.ConnectPacket
+		then PRIORITY_HIGH
+		else PRIORITY_NORMAL
+end
+
+local function netClient(): any
+	return vars().netClient or error("Net: not yet ported (NetClient)", 3)
+end
+
+-- Display a network error.
+function Net.showError(_self: Net, e: any)
+	if not vars().headless then
+		error("Net: not yet ported (showError's dialog)", 2)
+	end
+	Log.errThrowable(e)
+end
+
+-- Sets the client loaded status, or whether it will receive normal packets from the server.
+function Net.setClientLoaded(self: Net, loaded: boolean)
+	self.clientLoaded = loaded
+
+	if loaded then
+		-- handle all packets that were skipped while loading
+		local i = 0
+		while i < self.packetQueue.size do
+			self:handleClientReceived(self.packetQueue:get(i))
+			i += 1
+		end
+	end
+	-- clear inbound packet queue
+	self.packetQueue:clear()
+end
+
+function Net.setClientConnected(self: Net)
+	self.activeField = true
+	self.serverField = false
+end
+
+-- Connect to an address.
+function Net.connect(self: Net, ip: string, port: number, success: () -> ())
+	local ok, thrown: any = pcall(function()
+		if self.activeField then
+			error(Throwable.new("java.io.IOException", "alreadyconnected"), 0)
+		end
+		Events.fire(EventType.ClientServerConnectEvent.new(ip, port))
+		self.provider:connectClient(ip, port, success)
+		self.activeField = true
+		self.serverField = false
+	end)
+	if not ok then
+		if type(thrown) == "table" and string.find(tostring(thrown.className), "^java%.[%w.]+Exception$") then
+			self:showError(thrown)
+		else
+			error(thrown, 0)
+		end
+	end
+end
+
+-- Host a server at an address.
+function Net.host(self: Net, port: number)
+	self.provider:hostServer(port)
+	self.activeField = true
+	self.serverField = true
+end
+
+-- Closes the server.
+function Net.closeServer(self: Net)
+	for _, con in self:getConnections() do
+		Call.kick(con, Packets.KickReason.serverClose)
+	end
+
+	self.provider:closeServer()
+	self.serverField = false
+	self.activeField = false
+end
+
+function Net.reset(self: Net)
+	self:closeServer()
+	netClient():disconnectNoReset()
+end
+
+function Net.disconnect(self: Net)
+	if self.activeField and not self.serverField then
+		Log.info("Disconnecting.")
+	end
+	self.provider:disconnectClient()
+	self.serverField = false
+	self.activeField = false
+end
+
+-- Returns a list of all connections.
+function Net.getConnections(self: Net): any
+	return self.provider:getConnections()
+end
+
+-- Send an object to all connected clients, or to the server if this is a client. With (object, connections, reliable),
+-- a server sends it to these clients.
+function Net.send(self: Net, object: any, a: any, b: boolean?)
+	if b ~= nil then
+		self.provider:sendAllServer(object, a, b)
+	elseif self.serverField then
+		self.provider:sendAllServer(object, a)
+	else
+		self.provider:sendClient(object, a)
+	end
+end
+
+-- Send an object to everyone EXCEPT a certain client. Server-side only.
+function Net.sendExcept(self: Net, except: any, object: any, reliable: boolean)
+	self.provider:sendExceptServer(except, object, reliable)
+end
+
+-- Registers a client listener for when an object is received.
+function Net.handleClient(self: Net, type_: any, listener: (any) -> ())
+	self.clientListeners:put(type_, listener)
+end
+
+-- Registers a server listener for when an object is received.
+function Net.handleServer(self: Net, type_: any, listener: (any, any) -> ())
+	self.serverListeners:put(type_, listener)
+end
+
+-- Call to handle a packet being received for the client.
+function Net.handleClientReceived(self: Net, object: any)
+	if Remote.is(object) and not Remote.allow(object, false) then
+		return
+	end
+
+	local p = priority(object)
+
+	if self.clientLoaded or p == PRIORITY_HIGH then
+		local listener = self.clientListeners:get(kind(object))
+		if listener ~= nil then
+			listener(object)
+		elseif Remote.is(object) then
+			Remote.handleClient(object)
+		end
+	elseif p ~= PRIORITY_LOW then
+		self.packetQueue:add(object)
+	end
+end
+
+-- Call to handle a packet being received for the server.
+function Net.handleServerReceived(self: Net, connection: any, object: any)
+	if Remote.is(object) and not Remote.allow(object, true) then
+		return
+	end
+
+	if not connection.hasConnected and priority(object) ~= PRIORITY_HIGH then
+		return
+	end
+
+	local ok, thrown: any = pcall(function()
+		-- handle object normally
+		local listener = self.serverListeners:get(kind(object))
+		if listener ~= nil then
+			listener(connection, object)
+		elseif Remote.is(object) then
+			Remote.handleServer(object, connection)
+		end
+	end)
+	if not ok then
+		-- ignore invalid actions, and indirect ValidateException-s
+		local e = thrown
+		if type(e) == "table" and e.className ~= "mindustry.net.ValidateException" and e.getCause ~= nil then
+			e = e:getCause()
+		end
+		if type(e) ~= "table" or e.className ~= "mindustry.net.ValidateException" then
+			error(thrown, 0)
+		end
+		Log.debug("Validation failed for '@': @", { e.player, e:getMessage() })
+	end
+end
+
+-- Sets a connection filter by IP address. If the filter returns false, the connection will be closed. Server only.
+function Net.setConnectFilter(self: Net, filter: ((string) -> boolean)?)
+	self.provider:setConnectFilter(filter)
+end
+
+function Net.getConnectFilter(self: Net): ((string) -> boolean)?
+	return self.provider:getConnectFilter()
 end
 
 -- Whether the net is active, e.g. whether this is a multiplayer game.
@@ -36,6 +327,12 @@ end
 -- Whether this is a client or not.
 function Net.client(self: Net): boolean
 	return not self.serverField and self.activeField
+end
+
+function Net.dispose(self: Net)
+	self.provider:dispose()
+	self.serverField = false
+	self.activeField = false
 end
 
 return Net

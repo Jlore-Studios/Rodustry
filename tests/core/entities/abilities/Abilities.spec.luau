@@ -72,15 +72,11 @@ return keep({ Vars }, {
 		assert.equal(copy.data, 7, "the fields are copied")
 		copy.data = 8
 		assert.equal(ability.data, 7, "shallow, under the same class")
-		assert.errors(function()
-			ability:addStats(nil)
-		end, "not yet ported (stats)")
+		-- What it tells a table is UnitStats.spec's.
+		assert.equal(ability:getBundle(), "ability.")
 		assert.errors(function()
 			ability:displayTable(nil)
-		end, "not yet ported (stats)")
-		assert.errors(function()
-			ability:localized()
-		end, "not yet ported (the bundle)")
+		end, "not yet ported (Styles)")
 	end,
 
 	["EmptyDataAbility is an ability with nothing of its own"] = function()

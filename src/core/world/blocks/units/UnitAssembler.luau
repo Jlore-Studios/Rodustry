@@ -313,9 +313,14 @@ UnitAssembler.buildClass = UnitAssemblerBuild
 
 export type UnitAssemblerBuild = any
 
+local assemblerAIModule: any = nil
+
 -- unit.controller() instanceof AssemblerAI: the drones' AI, the ai lane's.
 local function isAssemblerAI(controller: any): boolean
-	local AssemblerAI = (require :: any)("../../../ai/types/AssemblerAI")
+	if assemblerAIModule == nil then
+		assemblerAIModule = (require :: any)("../../../ai/types/AssemblerAI")
+	end
+	local AssemblerAI = assemblerAIModule
 	return Building.instanceOf(controller, AssemblerAI)
 end
 

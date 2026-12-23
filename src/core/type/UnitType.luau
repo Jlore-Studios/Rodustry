@@ -27,8 +27,7 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - createIcons, which packs the atlas's images, and the count drawItems writes for the local player (Fonts).
---   - Stats: setStats' leg-splash value formats its text through the bundle inside its display, and its
---     drillables filter runs only inside that display, so both error there, as a drill's do.
+--   - Stats: setStats' drillables filter runs only inside its display, so it errors there, as a drill's does.
 --   - UI: display.
 local Angles = require("../arc/math/Angles")
 local Color = require("../arc/graphics/Color")
@@ -122,13 +121,23 @@ local AI: { [string]: () -> any } = {
 	end,
 }
 
+local aiModules: { [string]: any } = {}
 local function ai(name: string): any
-	return AI[name]()
+	local module = aiModules[name]
+	if module == nil then
+		module = AI[name]()
+		aiModules[name] = module
+	end
+	return module
 end
 
+local entityMappingModule: any = nil
 -- mindustry.gen.EntityMapping, required on first use: the unit classes it loads use this module.
 local function entityMapping(): any
-	return (require :: any)("../gen/EntityMapping")
+	if entityMappingModule == nil then
+		entityMappingModule = (require :: any)("../gen/EntityMapping")
+	end
+	return entityMappingModule
 end
 
 -- The constructor EntityMapping has for a unit type's name, or else the one of the class named fallback.
@@ -908,8 +917,12 @@ function UnitType.setStats(self: UnitType)
 
 	if self.legSplashDamage > 0 and self.legSplashRange > 0 then
 		-- The splash text is formatted through the bundle inside this value's display, as Junction's is.
-		self.stats:add(Stat.legSplashDamage, function(_table: any)
-			notPorted("UI")
+		self.stats:add(Stat.legSplashDamage, function(table_: any)
+			local text = Core.bundle:format("bullet.splashdamage", {
+				Strings.autoFixed(self.legSplashDamage, 2),
+				Strings.autoFixed(f32(self.legSplashRange / Vars.tilesize), 2),
+			})
+			table_:add(string.gsub(text, "%[stat%]", "[white]") .. " " .. StatUnit.perLeg:localized())
 		end)
 	end
 
@@ -1018,8 +1031,13 @@ Invalid class ID for `@` detected (found: @). Potential fixes:
 	end
 end
 
+local pathfinderModule: any, controlPathfinderModule: any = nil, nil
+
 function UnitType.initPathType(self: UnitType)
-	local Pathfinder = (require :: any)("../ai/Pathfinder")
+	if pathfinderModule == nil then
+		pathfinderModule = (require :: any)("../ai/Pathfinder")
+	end
+	local Pathfinder = pathfinderModule
 	if self.flowfieldPathType == -1 then
 		self.flowfieldPathType = if self.naval
 			then Pathfinder.costNaval
@@ -1029,7 +1047,10 @@ function UnitType.initPathType(self: UnitType)
 			else Pathfinder.costGround
 	end
 
-	local ControlPathfinder = (require :: any)("../ai/ControlPathfinder")
+	if controlPathfinderModule == nil then
+		controlPathfinderModule = (require :: any)("../ai/ControlPathfinder")
+	end
+	local ControlPathfinder = controlPathfinderModule
 	if self.pathCost == nil then
 		self.pathCost = if self.naval
 			then ControlPathfinder.costNaval
