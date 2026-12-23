@@ -463,10 +463,10 @@ digest.METRICS = {
 				continue
 			end
 			local info = s.info
-			local items, made = {}, {}
+			local stored, made = {}, {}
 			info.items:each(function(item: any, amount: number)
 				if amount ~= 0 then
-					items[item.name] = amount
+					stored[item.name] = amount
 				end
 			end)
 			info.production:each(function(item: any, stat: any)
@@ -493,7 +493,7 @@ digest.METRICS = {
 				size = { info.lastWidth, info.lastHeight },
 				minutes = info.minutesCaptured,
 				capacity = info.storageCapacity,
-				items = items,
+				items = stored,
 				production = made,
 				saveWave = s.save:getWave(),
 			}
