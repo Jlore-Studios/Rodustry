@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/storage/Unloader.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: the block and its building; no drawing or configuration table.
+-- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: all but the configuration table.
 
 -- Balances one item (the configured one, or each in turn) between the blocks around
 -- it, cores and core-linked storage included unless allowCoreUnload is off, one item
@@ -13,12 +13,12 @@
 -- null is.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: drawPlanConfig and the building's drawing. The center region stays nil,
---     as every block's regions do.
 --   - UI: buildConfiguration (ItemSelection). setBars still takes the items bar away.
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
+local Color = require("../../../arc/graphics/Color")
 local CoreBlock = require("./CoreBlock")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Integer = require("../../../java/Integer")
 local Item = require("../../../type/Item")
 local Num = require("../../../java/Num")
@@ -89,8 +89,8 @@ function Unloader.setStats(self: Unloader)
 	self.stats:add(Stat.speed, f32(60 / self.speed), StatUnit.itemsSecond)
 end
 
-function Unloader.drawPlanConfig(_self: Unloader, _plan: any, _list: any)
-	notPorted("rendering")
+function Unloader.drawPlanConfig(self: Unloader, plan: any, _list: any)
+	self:drawPlanConfigCenter(plan, plan.config, "unloader-center")
 end
 
 function Unloader.setBars(self: Unloader)
@@ -341,12 +341,17 @@ function UnloaderBuild.unloadAccumulate(self: any, item: any)
 	end
 end
 
-function UnloaderBuild.draw(_self: any)
-	notPorted("rendering")
+function UnloaderBuild.draw(self: any)
+	Building.draw(self)
+
+	Draw.color(if self.sortItem == nil then Color.clear else self.sortItem.color)
+	Draw.rect(self.block.centerRegion, self.x, self.y)
+	Draw.color()
 end
 
-function UnloaderBuild.drawSelect(_self: any)
-	notPorted("rendering")
+function UnloaderBuild.drawSelect(self: any)
+	Building.drawSelect(self)
+	self:drawItemSelection(self.sortItem)
 end
 
 function UnloaderBuild.configured(self: any, builder: any, value: any)

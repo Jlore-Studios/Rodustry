@@ -545,9 +545,8 @@ function parity.mismatches(skip: { [string]: boolean }): ({ Mismatch }, number)
 					local seen = { [""] = actual }
 					local renamed = RENAMED[entry["$class"]] or RENAMED[entry["$extends"]]
 					for _, key in fieldNames(entry) do
-						local expected = entry[key]
 						local held = if renamed ~= nil and renamed[key] ~= nil then renamed[key] else key
-						local why = compare(expected, actual[held], `.{key}`, seen)
+						local why = compare(entry[key], actual[held], `.{key}`, seen)
 						if why then
 							table.insert(out, { type = typeName, ref = ref, class = class, field = key, why = why })
 						end
