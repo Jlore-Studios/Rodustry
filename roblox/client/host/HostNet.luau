@@ -9,6 +9,7 @@
 --   Vars.net = Net.new(provider)
 --   Vars.net:connect(HostNet.ADDRESS, Vars.port, function() end)
 --   provider:receive(data)                 what the server sent: the bytes of a packet of the game's
+--   provider:quit()                        the player is done with the place's server (Place)
 --   provider:lost("closed")                the server is gone
 --
 -- As upstream's, it hands what comes to the game between two frames.
@@ -177,6 +178,11 @@ function HostNet.disconnectClient(self: HostNet)
 		self.link:leave()
 		self:lost("closed")
 	end
+end
+
+-- Tells the server that the player is done with it, for the place to send them elsewhere.
+function HostNet.quit(self: HostNet)
+	self.link:send({ type = "quit" })
 end
 
 -- A player's game hosts nobody.

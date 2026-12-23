@@ -9,6 +9,7 @@
 --   link:enter({ mobile = true })     from here on packets come: first the world
 --   link:send(intent)                 a table (docs/API.md)
 --   link:leave()                      out of the world, but still in the place
+--   link:said()                       what the place says of the way in and out (Remotes.Said)
 --   link:about()                      what the server says of itself now, for NetworkIO.readServerData
 --
 -- Each enter() begins a new session, and what was still on its way in an earlier one is dropped.
@@ -80,6 +81,10 @@ end
 function Link.about(self: Link): buffer?
 	local text = self.remotes.About.Value
 	return if text == "" then nil else Base64Coder.decode(text)
+end
+
+function Link.said(_self: Link): any
+	return Remotes.said()
 end
 
 function Link.send(self: Link, intent: { [string]: any })

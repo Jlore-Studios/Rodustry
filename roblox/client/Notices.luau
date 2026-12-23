@@ -13,6 +13,7 @@
 --   Notices.noFiles()             a game can't open or save a file on the player's computer (Import, Export, Open Folder)
 --   Notices.noLinks()             nor open a web page
 --
+--   Notices.LEAVING               while the place is to send the player elsewhere
 --   Notices.scripts()             in place of Vars.mods:getScripts(), which runs what is typed into the console
 --   Notices.about(dialog)         what the game is, whose work, and where its source is, in the About dialog
 --
@@ -123,6 +124,9 @@ function Notices.refused(refusal: string | { why: string, build: { x: number, y:
 	end
 	Vars.ui:showInfoToast(text, Notices.SECONDS)
 end
+
+-- On the loading screen, once the player has left the world of a place that sends them on (Place).
+Notices.LEAVING = "Leaving..."
 
 function Notices.notKept(name: string?)
 	whenLoaded(function()

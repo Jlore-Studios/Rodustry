@@ -34,6 +34,17 @@ local function signal(): any
 	return self
 end
 
+-- What a client reads there of the way in and out.
+local function said(storage: any): any
+	local client = host.new()
+	client.services.ReplicatedStorage = {
+		WaitForChild = function(_self: any, name: string): any
+			return storage:FindFirstChild(name)
+		end,
+	}
+	return client.load("roblox/shared/Remotes").said()
+end
+
 return {
 	["a snapshot in pieces is whole again in any order"] = function()
 		local rand = Rand.new(4)
@@ -384,6 +395,24 @@ return {
 		local folder = storage:FindFirstChild("RodustryRemotes")
 		for name, remote in made do
 			assert.equal(folder:FindFirstChild(name), remote)
+		end
+		assert.equal(said(storage), { straight = false, leaves = false, menu = nil, paused = nil } :: any)
+	end,
+
+	["what a place says of the way in and out is on the folder that a client finds"] = function()
+		local roblox: any = require("@lune/roblox")
+		for _, one in
+			{
+				{ straight = true, leaves = true, menu = { "join", "settings" }, paused = { "quit" } },
+				{ straight = true, leaves = false, menu = {}, paused = nil },
+				{ straight = false, leaves = true, menu = nil, paused = {} },
+			} :: { any }
+		do
+			local world = host.new()
+			local storage = roblox.Instance.new("ReplicatedStorage")
+			world.services.ReplicatedStorage = storage
+			world.load("roblox/shared/Remotes").create(one)
+			assert.equal(said(storage), one)
 		end
 	end,
 }
