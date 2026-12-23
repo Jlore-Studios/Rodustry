@@ -157,7 +157,7 @@ local function ready(c: number)
 	end
 	Vars.indexer = bullets.plainIndexer
 	Groups.updatePooling()
-	Lightning.resetSeed()
+	Lightning.lastSeed = 0
 	-- each case its own ids, which a type can weave by, and nothing in the pools: a new fire or puddle draws on the
 	-- random source, and one used again doesn't
 	for _, class in { Bullet, Fire, Puddle } do
@@ -580,6 +580,102 @@ return {
 		assert.errors(function()
 			type_:hit(b)
 		end, "not yet ported (sounds)")
+	end),
+
+	["what lies low is hit only by what was aimed at it, or not aimed"] = bullets.headless(function()
+		bullets.emptyWorld(16, 16)
+		local type_: any = BulletType.new(2, 10)
+		type_:init()
+		local low = bullets.addBuild(Vars.content:block("conveyor"), Team.crux, 5, 5, 100)
+		local wall = bullets.addBuild(Vars.content:block("copper-wall"), Team.crux, 9, 5, 100)
+		local b = Bullet.create()
+		b.type, b.team = type_, Team.sharded
+		b.originX, b.originY = 0, 40
+		local function hits(on: any, x: number): boolean
+			return b:checkUnderBuild(on, x, 40)
+		end
+		b.aimX, b.aimY, b.aimTile = 72, 40, Vars.world:tile(9, 5)
+		assert.equal({ hits(low, 40), hits(wall, 72) }, { false, true })
+		-- aimed at nothing: both are -1, and one alone is a place
+		b.aimX, b.aimY = -1, 40
+		assert.equal(hits(low, 40), false)
+		b.aimX, b.aimY = 72, -1
+		assert.equal(hits(low, 40), false)
+		b.aimX = -1
+		assert.equal(hits(low, 40), true)
+		b.aimX = 72
+		-- aimed at it, or a type that hits all, or its own team's
+		b.aimTile = Vars.world:tile(5, 5)
+		assert.equal(hits(low, 40), true)
+		b.aimTile = nil
+		assert.equal(hits(low, 40), false)
+		type_.hitUnder = true
+		assert.equal(hits(low, 40), true)
+		type_.hitUnder = false
+		low.team = Team.sharded
+		assert.equal(hits(low, 40), true)
+		low.team = Team.crux
+		-- one that pierces, more than two past what it was aimed at
+		b.aimTile = Vars.world:tile(9, 5)
+		type_.pierce = true
+		assert.equal({ hits(low, 74), hits(low, 74.5) }, { false, true })
+	end),
+
+	["floors and walls that stop a bullet count as a hit"] = bullets.headless(function()
+		bullets.emptyWorld(8, 8)
+		local type_: any = BulletType.new(2, 10)
+		type_:init()
+		local function flies(over: string, block: string): { boolean }
+			for x = 0, 7 do
+				bullets.setTile(x, 3, over, block)
+			end
+			local b = type_:create(nil, Team.sharded, 0, 24, 0)
+			b:tileRaycast(0, 3, 5, 3)
+			local out = { b.hit, b:isAdded() }
+			Groups.clear()
+			return out
+		end
+		assert.equal(flies("stone", "stone-wall"), { false, true })
+		type_.collideFloor = true
+		assert.equal(flies("stone", "air"), { true, false })
+		assert.equal(flies("deep-water", "air"), { false, true })
+		assert.equal(flies("deep-water", "stone-wall"), { true, false })
+		type_.collideFloor, type_.collideTerrain = false, true
+		assert.equal(flies("stone", "air"), { false, true })
+		assert.equal(flies("stone", "stone-wall"), { true, false })
+		-- a laser that a wall of its own team's takes in
+		type_.collideTerrain, type_.collidesTeam = false, true
+		type_.laserBullet, type_.pierceBuilding = true, true
+		flies("stone", "air")
+		bullets.addBuild(Vars.content:block("plastanium-wall"), Team.crux, 3, 3, 1000)
+		bullets.updateTeams()
+		local b = type_:create(nil, Team.sharded, 0, 24, 0)
+		b:tileRaycast(0, 3, 5, 3)
+		assert.equal({ b.hit, b:isAdded() }, { true, false })
+	end),
+
+	["lightning stops at an insulated wall, and shows it"] = bullets.headless(function()
+		bullets.emptyWorld(16, 16)
+		for i = 0, 15 do
+			bullets.addBuild(Vars.content:block("plastanium-wall"), Team.crux, 9, i, 1e6)
+			bullets.addBuild(Vars.content:block("copper-wall"), Team.crux, 7, i, 1e6)
+		end
+		bullets.updateTeams()
+		local lines: any = nil
+		local shown = bullets.shown({ "lightning" }, function()
+			Lightning.create(Team.sharded, Pal.lancerLaser, 5, 40, 64, 0, 40)
+		end)
+		for _, row in shown do
+			if row[1] == "lightning" then
+				lines = row[6]
+			end
+		end
+		local last = lines:peek()
+		assert.equal({ last.x, last.y % 8 }, { 72, 0 })
+		for i = 0, lines.size - 2 do
+			assert.truthy(lines:get(i).x < 72)
+		end
+		assert.truthy(lines.size > 2 and lines.size < 20)
 	end),
 
 	["it is pooled"] = bullets.headless(function()

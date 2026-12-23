@@ -5,6 +5,8 @@
 
 local assert = require("../../assert")
 local bullets = require("../../bullets")
+local Bullet: any = require("../../../src/core/entities/Bullet")
+local BulletType = require("../../../src/core/entities/bullet/BulletType")
 local BlockFlag = require("../../../src/core/world/meta/BlockFlag")
 local Bullets = require("../../../src/core/content/Bullets")
 local Damage = require("../../../src/core/entities/Damage")
@@ -406,6 +408,50 @@ return {
 		assert.equal({ explode(0, 270), fires }, { 24, 0 })
 		assert.equal({ explode(0, 400), fires }, { 25, 0 })
 		assert.equal({ explode(0, 3), fires }, { 1, 0 })
+	end),
+
+	["a laser ends at the first enemy wall that takes it in"] = bullets.headless(function()
+		bullets.emptyWorld(16, 16)
+		local function wall(block: string, team: any, x: number): any
+			return bullets.addBuild(Vars.content:block(block), team, x, 5, 1000)
+		end
+		wall("copper-wall", Team.crux, 4)
+		wall("plastanium-wall", Team.sharded, 6)
+		assert.equal(Damage.findAbsorber(Team.sharded, 8, 40, 120, 40), nil)
+		local first = wall("plastanium-wall", Team.crux, 9)
+		wall("plastanium-wall", Team.crux, 11)
+		assert.truthy(rawequal(Damage.findAbsorber(Team.sharded, 8, 40, 120, 40), first))
+		assert.equal(Damage.findAbsorber(Team.sharded, 8, 48, 120, 48), nil)
+
+		local type_: any = BulletType.new(2, 10)
+		type_:init()
+		local b = Bullet.create()
+		b.type, b.team = type_, Team.sharded
+		b:set(8, 40)
+		b:initVel(0, 1)
+		bullets.updateTeams()
+		-- a cap of 0 is no cap: only a laser is cut short
+		assert.equal({ Damage.findLength(b, 100, true, 0), Damage.findLength(b, 100, false, 0) }, { 64, 100 })
+		-- the first of two pierced, then the wall that takes a laser in
+		assert.equal({ Damage.findLength(b, 100, true, 1), Damage.findLength(b, 100, true, 3) }, { 24, 64 })
+		assert.equal(Damage.findLength(b, 100, false, 3), 80)
+	end),
+
+	["a line passes over what lies low, until it is past what it was aimed at"] = bullets.headless(function()
+		bullets.emptyWorld(16, 16)
+		bullets.addBuild(Vars.content:block("conveyor"), Team.crux, 8, 5, 1000)
+		bullets.addBuild(Vars.content:block("conveyor"), Team.crux, 11, 5, 1000)
+		bullets.updateTeams()
+		local type_: any = BulletType.new(2, 10)
+		type_.pierce = true
+		type_:init()
+		local b = Bullet.create()
+		b.type, b.team = type_, Team.sharded
+		b:set(8, 40)
+		b.originX, b.originY = 8, 40
+		b:initVel(0, 1)
+		b.aimX, b.aimY, b.aimTile = 80, 40, Vars.world:tile(10, 5)
+		assert.equal({ Damage.findPierceLength(b, 1, 110), Damage.findPierceLength(b, 2, 110) }, { 80, 110 })
 	end),
 
 	["damage to tiles reaches no further than a hundred of them"] = bullets.headless(function()

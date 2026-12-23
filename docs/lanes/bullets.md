@@ -50,7 +50,7 @@ headless and writes `data/upstream/vectors/bullets-<name>.json`.
   passes a trailing nil where Java's passes a null. The longest is `createFull`, which is what `MultiBulletType` overrides.
 - `init()` and `init(bullet)`, `hit(b)` and `hit(b, x, y, frags)` are one method each. An override takes the optional
   arguments too. Upstream's `removed(bullet)` is `onRemoved`.
-- `Lightning.resetSeed()` is the port's own, so a spec can start its lightning where Java's vectors did.
+- `Lightning.lastSeed` is a field of the module, so a parity run or a spec can start its lightning where Java's did.
 - What the base game has no liquid, block or unit for (a liquid with particles) is tested on a changed one, put back after.
 
 ## Mutants that change nothing
