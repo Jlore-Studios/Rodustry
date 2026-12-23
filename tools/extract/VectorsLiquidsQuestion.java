@@ -89,7 +89,8 @@ public class VectorsLiquidsQuestion{
             Field queue = HeadlessApplication.class.getDeclaredField("runnables");
             queue.setAccessible(true);
             queue.set(staying, new TaskQueue());
-            Core.app = staying;
+            // VectorsUiScreens runs what was posted to its own app.
+            Core.app = VectorsUiScreens.app = staying;
 
             StringJoiner cases = new StringJoiner(",\n", "{\n", "\n}");
             // It comes once what was posted while posted things ran is run.
@@ -102,7 +103,7 @@ public class VectorsLiquidsQuestion{
             cases.add("\"nearly\": " + play(question(true, "init", 0, "act", 0, "delta", 219.75, "act", 0.5f, "act", 0.5f, "act", 0.5f, "act", 0.5f, "act", 0.5f)));
             cases.add("\"unchanged\": " + play(question(false, "init", 0, "act", 0.1f, "act", 0.1f, "settings", 0)));
             out.add("\"cases\": " + cases);
-            Core.app = app;
+            Core.app = VectorsUiScreens.app = app;
             Vars.platform = platform;
         });
     }

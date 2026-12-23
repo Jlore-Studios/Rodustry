@@ -74,6 +74,9 @@ local largeIcons = ObjectMap.new()
 local merged: { [any]: any } = {}
 
 local Fonts = {
+	-- Private upstream: the icon of a content or an interface sprite, as text, by its name. For the specs.
+	stringIcons = stringIcons,
+
 	def = nil :: any,
 	outline = nil :: any,
 	icon = nil :: any,
