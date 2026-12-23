@@ -51,7 +51,7 @@ function ContentInfoDialog.new(): ContentInfoDialog
 end
 
 local function showContent(self: ContentInfoDialog, content: any)
-	local settings = Core.settings
+	local options = Core.settings
 	self.cont:clear()
 
 	local t = Table.new()
@@ -66,7 +66,7 @@ local function showContent(self: ContentInfoDialog, content: any)
 		title1
 			:add(
 				`[accent]{content.localizedName}`
-					.. (if settings:getBool("console") then `\n[gray]{content.name}` else "")
+					.. (if options:getBool("console") then `\n[gray]{content.name}` else "")
 			)
 			:padLeft(5)
 	end)
@@ -158,7 +158,7 @@ local function showContent(self: ContentInfoDialog, content: any)
 		t:add(Core.bundle:format("content.createdby", { content.credit })):color(Color.gray):padTop(40):row()
 	end
 
-	if settings:getBool("console") then
+	if options:getBool("console") then
 		t:button("@viewfields", Icon.link, Styles.grayt, function()
 			local contentClass: any = Class.of(content)
 
