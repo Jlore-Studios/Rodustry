@@ -38,6 +38,7 @@ local RateLimit = require(shared:WaitForChild("RateLimit")) :: any
 local StringMap = require(core:WaitForChild("arc"):WaitForChild("struct"):WaitForChild("StringMap")) :: any
 local Team = require(core:WaitForChild("game"):WaitForChild("Team")) :: any
 local Units = require(core:WaitForChild("entities"):WaitForChild("Units")) :: any
+local Campaign = require("./Campaign")
 local Code = require("./Code")
 local Guard = require("./Guard")
 local Modes = require("./Modes")
@@ -125,6 +126,9 @@ export type Options = {
 	isAdmin: ((player: Player) -> boolean)?,
 	-- Whose a round's campaign is (docs/API.md, "The campaign"). Nobody's, if nil.
 	isOwner: ((player: Player) -> boolean)?,
+	-- Hears what each round's world is made of (Campaign): as the one before is gone, as it is there, and that it couldn't be,
+	-- so that the last one is made again.
+	campaign: Campaign.Campaign?,
 	-- Whether a player may enter, and if not, why, for them to read. Everyone may, if nil.
 	mayEnter: ((player: Player) -> (boolean, string?))?,
 	-- Hears a player whose client says that they are done here. They are out of the world then.
@@ -531,6 +535,9 @@ end
 -- Has the game go on with a world that was just made.
 local function open(self: Game, given: Given, world: any)
 	self.world, self.given = world, given
+	if self.options.campaign ~= nil then
+		self.options.campaign:begun(given.options)
+	end
 	local options, name = given.options, given.name
 	self.campaign = options.campaign ~= nil
 	self.first = self.campaign
@@ -561,12 +568,15 @@ function Game.begin(self: Game)
 	if self.closed or not ready(self) then
 		return
 	end
-	local given = self.coming :: Given
+	local given, campaign = self.coming :: Given, self.options.campaign
 	self.coming = nil
 	if self.world ~= nil and not self.world:isClosed() then
 		keepDate(self, 0)
 		rememberKicked(self)
 		self.world:close()
+	end
+	if campaign ~= nil then
+		campaign:begins(given.options)
 	end
 	self.round += 1
 	self.age, self.left, self.broken = 0, nil, false
@@ -592,6 +602,9 @@ function Game.begin(self: Game)
 			local last = self.given
 			if last == nil then
 				error(made, 0)
+			end
+			if campaign ~= nil then
+				campaign:back()
 			end
 			warn(`Rodustry: round {self.round} can't be what the place says, and is as the last one was: {made}`)
 			given, made = last, Game.make(last.options)

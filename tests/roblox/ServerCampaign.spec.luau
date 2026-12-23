@@ -101,7 +101,7 @@ return keep({ Core, Vars, FileSystem }, {
 	end,
 
 	["a world of the campaign that fails goes on from where it was last kept"] = setup(function(it)
-		it.start(campaign(it, { store = nil }))
+		it.start(campaign(it, { store = false }))
 		local ana = it.enter("ana")
 		it.beat(1)
 		capture()
@@ -120,7 +120,7 @@ return keep({ Core, Vars, FileSystem }, {
 	end),
 
 	["another world may come between, and one that can't be loses nothing"] = setup(function(it)
-		it.start(campaign(it, { store = nil }))
+		it.start(campaign(it, { store = false }))
 		local ana = it.enter("ana")
 		it.beat(2)
 		capture()
@@ -170,7 +170,7 @@ return keep({ Core, Vars, FileSystem }, {
 	end),
 
 	["what a text was for is gone with its sector, and a sector's name is filtered"] = setup(function(it)
-		it.start(campaign(it, { store = nil }))
+		it.start(campaign(it, { store = false }))
 		local ana, bo = it.enter("ana"), it.enter("bo")
 		it.beat(2)
 		capture()
@@ -279,7 +279,7 @@ return keep({ Core, Vars, FileSystem }, {
 			assert.equal(it.server:campaignStatus().sector.name, "Ana's")
 		end)()
 		setup(function(it)
-			local options = campaign(it, { store = nil })
+			local options = campaign(it, { store = false })
 			options.campaign.isOwner = nil
 			it.start(options)
 			local ana = it.enter("ana")
