@@ -6,8 +6,7 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - Settings: with no Core.settings, which a host makes, unlock, quietUnlock and clearUnlock error where they would
---     save what is unlocked, and unlocked starts false, as in Java. unlocked() reads as a server's does (Rodustry's
---     simulation never runs as a network client).
+--     save what is unlocked, and unlocked starts false, as in Java.
 --   - Logic ids: the database and logic. Stats
 --     (the Stats instance, checkStats/computeStats and afterPatch's reset) are live.
 local Core = require("../arc/Core")
@@ -263,7 +262,8 @@ end
 -- In multiplayer, whether this is unlocked for the host player, otherwise, whether it is unlocked for the local
 -- player (same as unlocked()).
 function UnlockableContent.unlockedHost(self: UnlockableContent): boolean
-	return self.unlocked or self.alwaysUnlocked
+	return self.alwaysUnlocked
+		or (if Vars.net ~= nil and Vars.net:client() then Vars.state.rules.researched:contains(self) else self.unlocked)
 end
 
 -- Whether this content is unlocked, or the player is in a custom (non-campaign) game.
@@ -273,7 +273,9 @@ end
 
 -- Java's unlocked(), renamed since the unlocked field shares its name.
 function UnlockableContent.isUnlocked(self: UnlockableContent): boolean
-	return self.unlocked or self.alwaysUnlocked
+	return self.unlocked
+		or self.alwaysUnlocked
+		or (Vars.net ~= nil and Vars.net:client() and Vars.state.rules.researched:contains(self))
 end
 
 -- Locks this content again.

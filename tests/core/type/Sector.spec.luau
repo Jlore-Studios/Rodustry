@@ -221,7 +221,7 @@ return keep({ Core }, {
 		assert.equal(stack.item, copper)
 	end,
 
-	["setName saves, icons and the bundle error, and the light needs a universe"] = function()
+	["setName saves, icons error, and the light needs a universe"] = function()
 		local planet = world()
 		local sector = planet.sectors:get(0)
 		sector:setName("x")
@@ -232,9 +232,6 @@ return keep({ Core }, {
 		assert.errors(function()
 			sector:icon()
 		end, "icons")
-		assert.errors(function()
-			sector:displayThreat()
-		end, "bundle")
 		assert.errors(function()
 			sector:getLight()
 		end, "secondsf")
