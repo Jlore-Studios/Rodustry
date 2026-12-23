@@ -82,6 +82,39 @@ differ, so take them as a guide to size, not as a promise.
      building that dumps a `sleepTime` of its own. **A 33rd field doubles such a table again**: think twice before adding one
      to `Building.construct`.
 
+8. `lane/bench-10-steps`: `lune run bench steps`, and what it found (the next part). Nothing in the port changes.
+   - Tried and left out: a conveyor of 1 KB. With nine more fields on the class it has 29 to 33 instead of 40, and `serpulo` took
+     1.00, 1.03, and the other way round 1.03, 1.00 (a gain reads above 1): what memory saves, finding the fields on the class costs.
+
+## Longer steps: what would make a slow server keep up
+
+Upstream's server has no fixed tick. A step is as long as the last one took, up to 4 ticks (`ServerControl`, `Vars.maxDeltaServer`),
+and the rules scale by `Time.delta`. The port's rules do too, but the API's host always steps 1 tick. Most of a step costs the same
+however long it is, so longer ones cost far less for each second of the game. `lune run bench steps`, the middle of three runs, on a day
+when this machine was slower than for the table above:
+
+| ms a step (and of the time it has) | 1 tick | 2 | 3 | 4 |
+|---|---|---|---|---|
+| `serpulo` | 38 (229%) | 46 (138%) | 58 (116%) | 62 (93%) |
+| `hex` | 29 (173%) | 41 (123%) | 39 (78%) | 40 (60%) |
+| `logic` | 21 (123%) | 22 (66%) | 26 (53%) | 28 (42%) |
+| `tower` | 4 (25%) | 6 (18%) | 5 (10%) | 5 (8%) |
+
+So `hex` would keep its speed with 3 ticks a step, and `serpulo` just, with 4, though one step in twenty takes longer than it has.
+Three runs are few: `hex` with 2 ticks gave 98 to 133% in single runs.
+
+**The port plays longer steps as Java does.** With 2 ticks a step in both `ParityRun.java` and the port, 171 of 171 scenarios agree. As a
+check, the port with 1 against that Java fails 167. That was tried by hand, on main at 42f327fd plus slice 9. Steps of 3 and 4 weren't.
+
+**What a slow server does today is worse than slow.** `Runner` runs up to 5 ticks in one Heartbeat and drops the rest. With 30 ms a tick
+that is 150 ms in which the server does nothing else, and the game still falls behind.
+
+What it would take, all of it other lanes':
+- `api`: a step's length, 1 to 4 whole ticks, for `World.step` or the host. Whole ticks, and kept with the intents, so that a
+  replay gives the same world: with steps of other lengths it is another one, with another hash. And some parity scenarios with 2 to 4.
+- `server`: `Runner` hands a late step its ticks at once instead of one by one. `Game.age` and what else counts steps would count ticks.
+- It is a choice about the game too: at 3 ticks a step the world moves 20 times a second, and clients have to smooth it.
+
 ## What clients cost
 
 `lune run bench clients`, four clients who join late:
