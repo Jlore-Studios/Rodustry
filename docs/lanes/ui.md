@@ -144,6 +144,12 @@ See [LANES.md](../LANES.md).
     click, hover, leave, and the case's own) and writes down the whole tree and the drawing after each. `tests/screens.luau`
     replays that, and `Screens.spec.luau` has the cases. A new screen is one `Case` in each. The two recorders run
     together: `sh tools/upstream-test.sh tools/extract/VectorsUiStyles.java tools/extract/VectorsUiScreens.java`.
+  - The tree has what an element's tooltip shows, under `tooltip`. What moves only while the mouse is still or a `Timer`
+    runs isn't stepped.
+  - A recorder's random regions are made of their names alone. Upstream's build writes `Tex` in the order the disk lists
+    the sprites, so whatever depends on the order of the lookups differs between two machines.
+  - Mutants that survive change nothing that shows: first values set again before they're read, `f32` of a float,
+    `Table.left` of a table with nothing left over, a background that `Button.draw` sets each frame, and `opaque`.
 
 ## Next
 
