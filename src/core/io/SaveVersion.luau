@@ -261,7 +261,7 @@ function SaveVersion.writeMeta(self: SaveVersion, stream: any, tags: any?)
 			"nocores",
 			state.rules.defaultTeam:cores():isEmpty(),
 			"playerteam",
-			if player == nil then state.rules.defaultTeam.id else player:team().id,
+			if player == nil then state.rules.defaultTeam.id else player.team.id,
 			"hasExternalAssets",
 			state.data:getAllExternalAssets().size > 0
 		))
@@ -294,7 +294,7 @@ function SaveVersion.readMeta(self: SaveVersion, stream: any, saveState: any)
 		control.input.controlledType = Vars.content:getByName(ContentType.unit, map:get("controlledType", "<none>"))
 		local team = Team.get(map:getInt("playerteam", state.rules.defaultTeam.id))
 		if not Vars.net:client() and team ~= Team.derelict then
-			player:team(team)
+			player:setTeam(team)
 		end
 
 		local groups = JsonIO.read(INT_SEQ_ARRAY, map:get("controlGroups", "null"))
