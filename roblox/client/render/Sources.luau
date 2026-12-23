@@ -6,6 +6,7 @@
 --   sources:get(name, u, v, u2, v2)           the pixels, or nil if they can't be had. Yields the first time.
 --                                             u2 below u gives them mirrored left to right, and v2 below v top to
 --                                             bottom: Roblox doesn't say that it draws an image by a scale below 0.
+--   sources:tinted(name, u, v, u2, v2, r, g, b, a)    the same in a color
 --   sources:ask(name, u, v, u2, v2, done)     calls done(pixels) now if they are here, or once they are. Never yields.
 --
 -- An EditableImage can only load images whose owner owns the experience too. One that can't be read is told once in the
@@ -20,6 +21,9 @@ local Assets = require("./Assets")
 local Sources = {}
 Sources.__index = Sources
 
+-- How many colored parts to keep.
+local TINTS = 256
+
 type Known = { pixels: EditableImage? }
 
 export type Sources = typeof(setmetatable(
@@ -31,6 +35,9 @@ export type Sources = typeof(setmetatable(
 		-- The last page that was read, and by image, the ones who wait for a page.
 		page: { image: string, pixels: EditableImage }?,
 		reading: { [string]: { thread } },
+		-- What tinted made.
+		tints: { [string]: EditableImage },
+		tintCount: number,
 	},
 	Sources
 ))
@@ -42,6 +49,8 @@ function Sources.new(assets: Assets.Assets): Sources
 		waiting = {},
 		page = nil :: { image: string, pixels: EditableImage }?,
 		reading = {},
+		tints = {},
+		tintCount = 0,
 	}, Sources)
 end
 
@@ -174,6 +183,53 @@ function Sources.get(self: Sources, name: string, u: number, v: number, u2: numb
 		end
 	end
 	return known.pixels
+end
+
+-- What get gives, in a color, whose parts are from 0 to 255. Yields as that does.
+function Sources.tinted(
+	self: Sources,
+	name: string,
+	u: number,
+	v: number,
+	u2: number,
+	v2: number,
+	red: number,
+	green: number,
+	blue: number,
+	alpha: number
+): EditableImage?
+	local plain = self:get(name, u, v, u2, v2)
+	if plain == nil then
+		return nil
+	end
+	local key = `{name}\0{u}\0{v}\0{u2}\0{v2}\0{red}\0{green}\0{blue}\0{alpha}`
+	local known: EditableImage? = self.tints[key]
+	if known ~= nil then
+		return known
+	end
+	if self.tintCount >= TINTS then
+		-- A map can have any number of colors. Who has one now has drawn it before this can be called again.
+		for _, image in self.tints do
+			image:Destroy()
+		end
+		table.clear(self.tints)
+		self.tintCount = 0
+	end
+	local made = Sources.copy(plain, Vector2.zero, plain.Size, false, false)
+	if made == nil then
+		return plain
+	end
+	local pixels = made:ReadPixelsBuffer(Vector2.zero, made.Size)
+	for at = 0, buffer.len(pixels) - 4, 4 do
+		buffer.writeu8(pixels, at, math.round(buffer.readu8(pixels, at) * red / 255))
+		buffer.writeu8(pixels, at + 1, math.round(buffer.readu8(pixels, at + 1) * green / 255))
+		buffer.writeu8(pixels, at + 2, math.round(buffer.readu8(pixels, at + 2) * blue / 255))
+		buffer.writeu8(pixels, at + 3, math.round(buffer.readu8(pixels, at + 3) * alpha / 255))
+	end
+	made:WritePixelsBuffer(Vector2.zero, made.Size, pixels)
+	self.tints[key] = made
+	self.tintCount += 1
+	return made
 end
 
 function Sources.ask(

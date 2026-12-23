@@ -49,6 +49,8 @@ local Tmp = require("../arc/util/Tmp")
 local f32, idiv, toInt = Num.f32, Num.idiv, Num.toInt
 
 local tilesize = 8
+-- How many shadows to draw between two calls of Threads.rest: a fill of the map editor's has one for each tile.
+local REST = 2048
 
 local BlockRenderer = {}
 BlockRenderer.__index = BlockRenderer
@@ -176,6 +178,8 @@ function BlockRenderer.new(): BlockRenderer
 	-- A tile, or false for one that isn't in the world, which upstream's holds as null.
 	self.shadowEvents = Seq.new()
 	self.darkEvents = IntSet.new()
+	-- Where recacheWall was last asked for, in which tiles, and how often the minimap had been emptied then.
+	self.wallX, self.wallY, self.wallTiles, self.wallEmptied = math.huge, math.huge, nil, nil
 	self.procLinks, self.procLights = IntSet.new(), IntSet.new()
 
 	self.blockTree = BlockQuadtree.new(Rect.new(0, 0, 1, 1))
@@ -611,17 +615,40 @@ function BlockRenderer.recordIndex(self: BlockRenderer, tile: any)
 end
 
 function BlockRenderer.recacheWall(self: BlockRenderer, tile: any)
-	local world, minimap = Vars().world, Vars().renderer.minimap
+	local tiles, minimap = Vars().world.tiles, Vars().renderer.minimap
 	local darkRadius = Vars().darkRadius
-	for cx = tile.x - darkRadius, tile.x + darkRadius do
-		for cy = tile.y - darkRadius, tile.y + darkRadius do
-			local other = world:tile(cx, cy)
+	local x, y = tile.x, tile.y
+	-- A fill comes here for each of its tiles, one beside the last, whose surroundings are nearly the same. What the last
+	-- call added is still there unless a set was emptied since, and to add it again does nothing.
+	local lastX, lastY = self.wallX, self.wallY
+	local emptied = minimap.emptied
+	if self.wallTiles ~= tiles or emptied == nil or self.wallEmptied ~= emptied or self.darkEvents:isEmpty() then
+		lastX, lastY = math.huge, math.huge
+	end
+	self.wallX, self.wallY, self.wallTiles, self.wallEmptied = x, y, tiles, emptied
+
+	local minX, maxX = math.max(x - darkRadius, 0), math.min(x + darkRadius, tiles.width - 1)
+	local minY, maxY = math.max(y - darkRadius, 0), math.min(y + darkRadius, tiles.height - 1)
+	for cx = minX, maxX do
+		local shared = math.abs(cx - lastX) <= darkRadius
+		for cy = minY, maxY do
+			if shared and math.abs(cy - lastY) <= darkRadius then
+				continue
+			end
+			local other = tiles:get(cx, cy)
 			if other ~= nil then
 				self.darkEvents:add(other:pos())
-				self.floor:recacheTile(other)
 				minimap:updatePixel(other)
 			end
 		end
+	end
+	-- The floor only notes the chunk, and a chunk is wider than this: its corners are in all there are.
+	if minX <= maxX and minY <= maxY then
+		local floor = self.floor
+		floor:recacheTile(minX, minY)
+		floor:recacheTile(maxX, minY)
+		floor:recacheTile(minX, maxY)
+		floor:recacheTile(maxX, maxY)
 	end
 end
 
@@ -713,7 +740,10 @@ function BlockRenderer.processShadows(self: BlockRenderer, ignoreBuildings: bool
 		shadows:begin()
 		Draw.proj(0, 0, shadows:getWidth(), shadows:getHeight())
 
-		for _, tile in shadowEvents do
+		for n, tile in shadowEvents do
+			if n % REST == REST - 1 then
+				Threads.rest()
+			end
 			if not tile then
 				continue
 			end

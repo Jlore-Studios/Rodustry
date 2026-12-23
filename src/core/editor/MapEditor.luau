@@ -218,6 +218,8 @@ function MapEditor.drawBlocksReplace(self: MapEditor, x: number, y: number)
 	end)
 end
 
+local OverlayFloor: any
+
 local function any(_tile: any): boolean
 	return true
 end
@@ -243,7 +245,7 @@ function MapEditor.drawBlocks(
 		return
 	end
 
-	local OverlayFloor = (require :: any)("../world/blocks/environment/OverlayFloor")
+	OverlayFloor = OverlayFloor or (require :: any)("../world/blocks/environment/OverlayFloor")
 	local isFloor = drawBlock:isFloor() and drawBlock ~= block("air")
 
 	local function drawer(tile: any)

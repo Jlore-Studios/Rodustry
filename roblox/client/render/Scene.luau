@@ -24,6 +24,7 @@ local AssetService = game:GetService("AssetService")
 local Air = require("./Air")
 local Assets = require("./Assets")
 local Eye = require("./Eye")
+local Fills = require("./Fills")
 local Flat = require("./Flat")
 local Globe = require("./Globe")
 
@@ -95,7 +96,8 @@ type Picture = {
 
 export type Shown = {
 	frame: ViewportFrame?,
-	-- The atmospheres, and their boxes in the list's units: the middle, the width and the height.
+	-- The atmospheres, and over them the sectors that are filled, each in its box in the list's units: the middle, the
+	-- width and the height.
 	airs: { { image: EditableImage, x: number, y: number, width: number, height: number } },
 	list: any,
 }
@@ -112,6 +114,7 @@ export type Scene = typeof(setmetatable(
 		pictures: { [number]: Picture },
 		sky: Sky?,
 		list: any,
+		fills: Fills.Fills,
 		lines: any,
 		count: number,
 		-- The scene that is being drawn.
@@ -158,6 +161,7 @@ function Scene.new(assets: Assets.Assets, pause: () -> ()): Scene
 		pictures = {},
 		sky = nil :: Sky?,
 		list = DrawList.new(),
+		fills = Fills.new(),
 		lines = DrawList.new(),
 		count = 0,
 		open = false,
@@ -576,6 +580,9 @@ local function finish(self: Scene, view: Flat.View): Shown
 		end
 	end
 	-- What is flat comes over them all, once every body that may hide it is known.
+	local fills = self.fills
+	fills:begin()
+	view.fills = fills :: any
 	for _, step in steps do
 		view.texture, view.culls = step.texture, step.culls
 		if step.shader.name == "planetgrid" then
@@ -585,6 +592,10 @@ local function finish(self: Scene, view: Flat.View): Shown
 		end
 	end
 	list:finish()
+	local filled = fills:finish(view.left, view.bottom, view.left + view.width, view.bottom + view.height)
+	if filled ~= nil then
+		table.insert(airs, filled)
+	end
 
 	for key, body in self.bodies do
 		if body.seen ~= self.count then
@@ -705,6 +716,7 @@ local function free(self: Scene)
 		end
 	end
 	table.clear(self.pictures)
+	self.fills:free()
 	self.whole = false
 end
 

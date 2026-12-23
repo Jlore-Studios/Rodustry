@@ -1,10 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/editor/DrawOperation.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: an operation's long is hi, lo.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: an operation's long is hi, lo, and a host may rest between them (Threads.rest).
 -- What one stroke of a tool changed, as TileOps. Undoing swaps each with what the tile has, so redoing puts it back.
 local LongSeq = require("../arc/struct/LongSeq")
 local Num = require("../java/Num")
 local Team = require("../game/Team")
+local Threads = require("../arc/util/Threads")
 local TileOp = require("../gen/TileOp")
 local TileOpData = require("../gen/TileOpData")
 local Vars = require("../Vars")
@@ -21,6 +22,9 @@ DrawOperation.opOverlay = 4
 DrawOperation.opData = 5
 --extraData
 DrawOperation.opDataExtra = 6
+
+-- How many operations to take between two calls of Threads.rest: one is there for each tile of a filled map.
+local REST = 256
 
 local opFloor, opBlock, opRotation, opTeam = 0, 1, 2, 3
 local opOverlay, opData, opDataExtra = 4, 5, 6
@@ -57,12 +61,18 @@ end
 
 function DrawOperation.undo(self: DrawOperation)
 	for i = self.array.size - 1, 0, -1 do
+		if i % REST == 0 then
+			Threads.rest()
+		end
 		updateTile(self, i)
 	end
 end
 
 function DrawOperation.redo(self: DrawOperation)
 	for i = 0, self.array.size - 1 do
+		if i % REST == 0 then
+			Threads.rest()
+		end
 		updateTile(self, i)
 	end
 end
@@ -86,8 +96,9 @@ function DrawOperation.getTile(_self: DrawOperation, tile: any, type: number): n
 	error("IllegalArgumentException: Invalid type.")
 end
 
+local Floor: any
 function DrawOperation.setTile(_self: DrawOperation, tile: any, type: number, to: number)
-	local Floor = (require :: any)("../world/blocks/environment/Floor")
+	Floor = Floor or (require :: any)("../world/blocks/environment/Floor")
 	local editor = Vars.editor
 	local function update()
 		tile:getLinkedTiles(function(t: any)

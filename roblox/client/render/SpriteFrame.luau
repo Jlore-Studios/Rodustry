@@ -67,6 +67,8 @@ export type Options = {
 	floors: Floors?,
 	-- What bakes them where a list shows the floor through a transform, as the map editor does on the screen.
 	charts: Charts?,
+	-- What bakes other lists that are kept on the screen: the editor's buildings, and the menu.
+	sheets: Sheets?,
 	-- What draws the lights in the dark.
 	lights: Lights?,
 	-- Lets a frame of Roblox's go by if this one has gone on for long (Breaks): a large map's shadows are 100,000 steps.
@@ -123,6 +125,12 @@ export type Charts = {
 		transform: { number },
 		box: { number }
 	) -> (boolean, any?, number, number, number, number, any?),
+}
+
+-- Sheets.luau's side of this: a step that has a sheet, through a transform, in a box of the list's units. False if its
+-- list is to be shown. Otherwise the images to show, side by side, each with its middle and its size after it.
+export type Sheets = {
+	see: (self: any, step: any, transform: { number }, box: { number }) -> (boolean, { any }),
 }
 
 -- Floors.luau's side of this.
@@ -620,6 +628,28 @@ local function sameBox(a: { number }?, b: { number }): boolean
 	return a ~= nil and a[1] == b[1] and a[2] == b[2] and a[3] == b[3] and a[4] == b[4]
 end
 
+local PLAIN = table.freeze({ 1, 0, 0, 0, 1, 0, 0, 0, 1 }) :: { number }
+
+-- Shows a baked image on a level, over what it takes the place of, if that is still there.
+local function baked(
+	self: SpriteFrame,
+	image: any,
+	under: any?,
+	x: number,
+	y: number,
+	level: number,
+	width: number,
+	height: number
+)
+	if clipped(self, "image", x, y, width, height, 0) then
+		if under ~= nil then
+			show(self, objectPool(self, under, 0, 0, 1, 1), x, y, level, 0, width, height, false, false, 0xffffff, 1)
+		end
+		show(self, objectPool(self, image, 0, 0, 1, 1), x, y, level, 0, width, height, false, false, 0xffffff, 1)
+		self.levels:reach(level)
+	end
+end
+
 local function keep(self: SpriteFrame, given: any)
 	local levels = self.levels
 	-- Those of one layer that follow each other lie side by side, on one level.
@@ -637,13 +667,19 @@ local function keep(self: SpriteFrame, given: any)
 		local seen, image, x, y, width, height, under =
 			charts:see(given, transform, if self.scissored then self.clip else self.box)
 		if seen then
-			if image ~= nil and clipped(self, "image", x, y, width, height, 0) then
-				if under ~= nil then
-					local pool = objectPool(self, under, 0, 0, 1, 1)
-					show(self, pool, x, y, base, 0, width, height, false, false, 0xffffff, 1)
-				end
-				show(self, objectPool(self, image, 0, 0, 1, 1), x, y, base, 0, width, height, false, false, 0xffffff, 1)
-				levels:reach(base)
+			if image ~= nil then
+				baked(self, image, under, x, y, base, width, height)
+			end
+			return
+		end
+	end
+	local sheets = self.options.sheets
+	if sheets ~= nil and given.sheet ~= nil then
+		local seen, placed = sheets:see(given, transform or PLAIN, if self.scissored then self.clip else self.box)
+		if seen then
+			for at = 1, #placed, 5 do
+				local image = placed[at]
+				baked(self, image, image.under, placed[at + 1], placed[at + 2], base, placed[at + 3], placed[at + 4])
 			end
 			return
 		end
