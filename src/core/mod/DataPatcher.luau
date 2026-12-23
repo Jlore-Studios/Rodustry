@@ -13,8 +13,7 @@
 --   the patch. What was applied before it is still undone by unapply().
 -- - The parser is made on first use: it loads the classes' data, which a game without patches has no need of.
 --
--- Not yet ported: patching a unit whose path type its example unit decides (NEEDS_SAMPLE), and putting a null in an
--- array, which a Luau array can't hold.
+-- Not yet ported: putting a null in an array, which a Luau array can't hold.
 local Attribute = require("../world/meta/Attribute")
 local Attributes = require("../world/blocks/Attributes")
 local Class = require("../java/Class")
@@ -238,19 +237,6 @@ end
 
 function PatchRecord.hashCode(self: any): number
 	return Num.int32(Num.int32(31 * Obj.hashCode(self.target)) + Obj.hashCode(self.field))
-end
-
--- The units whose path type their example unit decides (they swim, or step over walls), which UnitType.init doesn't make
--- yet: UnitType.afterPatch would give them the ground's. Once init sets their sample, they patch like the rest.
-local NEEDS_SAMPLE: { [string]: boolean } = {}
-for _, name in
-	string.split(
-		"corvus atrax spiroct arkyid toxopid risso minke bryde sei omura "
-			.. "retusa oxynoe cyerce aegires navanax cleroi anthicus tecta collaris renale latum",
-		" "
-	)
-do
-	NEEDS_SAMPLE[name] = true
 end
 
 -- DataPatcher ----------------------------------------------------------------------------------------------------------
@@ -648,9 +634,6 @@ function DataPatcher.fixContentArrays()
 end
 
 function DataPatcher.visit(self: DataPatcher, object: any)
-	if is(UNIT_TYPE, object) and object.sample == nil and NEEDS_SAMPLE[object.name] then
-		notPorted(`{object.name}'s path type, which needs UnitType's example unit`)
-	end
 	self.visitStack:add(object)
 	if is(CONTENT, object) and self.usedpatches:add(object) then
 		self:after(function()

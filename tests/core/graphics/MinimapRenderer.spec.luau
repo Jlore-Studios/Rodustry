@@ -385,11 +385,11 @@ return keep({ Core, Vars, Time, Fonts, Icon }, {
 		Vars.world:beginMapLoad()
 		Vars.world:resize(20, 20):fill()
 		Vars.world:endMapLoad()
-		local painted: { any } = {}
+		local repainted: { any } = {}
 		Vars.renderer = {
 			minimap = {
 				update = function(_self: any, tile: any)
-					table.insert(painted, { tile.x, tile.y })
+					table.insert(repainted, { tile.x, tile.y })
 				end,
 			},
 			blocks = { recacheBuilding = function() end },
@@ -399,18 +399,18 @@ return keep({ Core, Vars, Time, Fonts, Icon }, {
 			local tile = Vars.world:tile(i * 5, 5)
 			tile:setBlock(find(entry[1]), Team.sharded, 0)
 			tile.build:configured(nil, entry[2])
-			assert.equal(#painted, 0, "a server has no map")
+			assert.equal(#repainted, 0, "a server has no map")
 			Vars.headless = false
 			tile.build:configured(nil, entry[2])
-			assert.equal(painted, { { i * 5, 5 } }, entry[1])
+			assert.equal(repainted, { { i * 5, 5 } }, entry[1])
 			if i == 3 then
 				tile.build:control(LAccess.enabled, 1, 0, 0, 0)
-				assert.equal(#painted, 1, "it says nothing of the color")
+				assert.equal(#repainted, 1, "it says nothing of the color")
 				tile.build:control(LAccess.color, Color.white:toDoubleBits(), 0, 0, 0)
-				assert.equal(#painted, 2, "a processor's color")
+				assert.equal(#repainted, 2, "a processor's color")
 			end
 			Vars.headless = true
-			table.clear(painted)
+			table.clear(repainted)
 		end
 		Groups.clear()
 	end,

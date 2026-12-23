@@ -11,7 +11,6 @@
 --     is read.
 --   - loop(sound, volume), loop(sound, pos, volume) and loop(sound, pos, volume, pitch) are one method. The static one, on
 --     a SoundData, is loopData.
---   - findMusic does without Vars.mods, where Java's fails.
 local AudioBus = require("../arc/audio/AudioBus")
 local Core = require("../arc/Core")
 local Events = require("../arc/Events")
