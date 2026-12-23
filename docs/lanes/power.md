@@ -50,6 +50,8 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
 
 ## Conventions and decisions
 
+- A world replay empties the pools first, in Java and here (`Pools.clear`). A new `Fire` or `Puddle` draws random numbers
+  that one from its pool doesn't, so what an earlier spec freed would shift the random source.
 - The building classes follow "A block's building class" in [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md), from the
   world lane's `lane/world-01-building`, which this branch contains.
 - A field that shares its name with a method takes the `Field` suffix, as CLAUDE.md says: `warmupField`, `heatField`,
