@@ -168,7 +168,10 @@ end
 
 -- Rebuilds this tree from scratch using the given list of objects.
 function QuadTree.fill(self: QuadTree, list: Seq.Seq)
-	self:clear()
+	-- a parent's fill has cleared its children already
+	if not self.leaf or self.objects.size > 0 then
+		self:clear()
+	end
 	self.totalObjects = list.size
 
 	local bounds = self.bounds
@@ -232,7 +235,14 @@ function QuadTree.fill(self: QuadTree, list: Seq.Seq)
 				into = fillBR
 			end
 		end
-		into:add(obj)
+		-- add, in place while there is room
+		local n = into.size
+		if n < into.capacity then
+			into.items[n + 1] = obj
+			into.size = n + 1
+		else
+			into:add(obj)
+		end
 	end
 
 	(self.botLeft :: QuadTree):fill(fillBL);
@@ -321,17 +331,26 @@ end
 local function walk(self: QuadTree, x: number, y: number, right: number, top: number, out: any, isCons: boolean)
 	if not self.leaf then
 		local topLeft, topRight, botLeft, botRight = children(self)
-		if touches(topLeft.bounds, x, y, right, top) then
-			walk(topLeft, x, y, right, top, out, isCons)
+		-- Rect.overlaps for each child. The four share their edges (makeChildren), so each edge is compared once.
+		local near, far = botLeft.bounds, topRight.bounds
+		local width, height = near.width, near.height
+		local inLeft = near.x < right and f32(near.x + width) > x
+		local inRight = far.x < right and f32(far.x + width) > x
+		if far.y < top and f32(far.y + height) > y then
+			if inLeft then
+				walk(topLeft, x, y, right, top, out, isCons)
+			end
+			if inRight then
+				walk(topRight, x, y, right, top, out, isCons)
+			end
 		end
-		if touches(topRight.bounds, x, y, right, top) then
-			walk(topRight, x, y, right, top, out, isCons)
-		end
-		if touches(botLeft.bounds, x, y, right, top) then
-			walk(botLeft, x, y, right, top, out, isCons)
-		end
-		if touches(botRight.bounds, x, y, right, top) then
-			walk(botRight, x, y, right, top, out, isCons)
+		if near.y < top and f32(near.y + height) > y then
+			if inLeft then
+				walk(botLeft, x, y, right, top, out, isCons)
+			end
+			if inRight then
+				walk(botRight, x, y, right, top, out, isCons)
+			end
 		end
 	end
 

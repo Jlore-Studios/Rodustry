@@ -22,6 +22,7 @@ local function f32(x: number): number
 end
 
 local abs = math.abs
+local radDeg = Mathf.radDeg
 
 local Angles = {}
 
@@ -36,11 +37,7 @@ function Angles.backwardDistance(angle1: number, angle2: number): number
 	return f32(360 - abs(f32(angle1 - angle2)))
 end
 
-function Angles.within(a: number, b: number, margin: number): boolean
-	return Angles.angleDist(a, b) <= margin
-end
-
-function Angles.angleDist(a: number, b: number): number
+local function angleDist(a: number, b: number): number
 	a = Mathf.mod(a, 360)
 	b = Mathf.mod(b, 360)
 	local ab = f32(a - b)
@@ -48,23 +45,30 @@ function Angles.angleDist(a: number, b: number): number
 	return Num.min(if ab < 0 then f32(ab + 360) else ab, if ba < 0 then f32(ba + 360) else ba)
 end
 
+Angles.angleDist = angleDist
+
+function Angles.within(a: number, b: number, margin: number): boolean
+	return angleDist(a, b) <= margin
+end
+
 function Angles.near(a: number, b: number, range: number): boolean
-	return Angles.angleDist(a, b) < range
+	return angleDist(a, b) < range
 end
 
 function Angles.clampRange(angle: number, dest: number, range: number): number
-	local dst = Angles.angleDist(angle, dest)
+	local dst = angleDist(angle, dest)
 	return if dst <= range then angle else Angles.moveToward(angle, dest, f32(dst - range))
 end
 
 function Angles.moveToward(angle: number, to: number, speed: number): number
-	if abs(Angles.angleDist(angle, to)) < speed then
+	if abs(angleDist(angle, to)) < speed then
 		return to
 	end
 	angle = Mathf.mod(angle, 360)
 	to = Mathf.mod(to, 360)
 
-	if (angle > to) == (Angles.backwardDistance(angle, to) > Angles.forwardDistance(angle, to)) then
+	local forward = abs(f32(angle - to))
+	if (angle > to) == (f32(360 - forward) > forward) then
 		angle = f32(angle - speed)
 	else
 		angle = f32(angle + speed)
@@ -79,7 +83,7 @@ function Angles.angle(x: number, y: number, x2: number?, y2: number?): number
 	if x2 == nil then
 		return Angles.angle(0, 0, x, y)
 	end
-	local ang = f32(Mathf.atan2(f32(x2 - x), f32(y2 :: number - y)) * Mathf.radDeg)
+	local ang = f32(Mathf.atan2(f32(x2 - x), f32(y2 :: number - y)) * radDeg)
 	if ang < 0 then
 		ang = f32(ang + 360)
 	end

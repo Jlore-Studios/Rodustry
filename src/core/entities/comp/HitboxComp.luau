@@ -73,7 +73,13 @@ function HitboxComp.collides(_entity: any, _other: any): boolean
 end
 
 function HitboxComp.hitbox(entity: any, rect: any)
-	rect:setCentered(entity.x, entity.y, entity.hitSize, entity.hitSize)
+	-- rect.setCentered, in place: a quadtree's query asks every entity it meets
+	local size = entity.hitSize
+	local half = f32(size / 2)
+	rect.x = f32(entity.x - half)
+	rect.y = f32(entity.y - half)
+	rect.width = size
+	rect.height = size
 end
 
 function HitboxComp.hitboxTile(entity: any, rect: any)

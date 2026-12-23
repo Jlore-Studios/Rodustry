@@ -38,6 +38,9 @@ lane has the tech trees, `SectorPresets`, and `Planet`'s and `Sector`'s settings
 - **Slice 8, `lane/maps-09-units-speed`** (M17, on `lane/bench-04-native`): `Num.f32` rounds with a vector instead of a
   buffer, and the hot modules of the entities and Arc's math have an `f32` of their own. A hex round's tick went from
   42.6 ms to 31.4.
+- **Slice 9, `lane/maps-10-hot-paths`** (M17): the hash maps place an int key in a seventh of the time, a quadtree's query
+  compares its children's shared edges once, `fill` adds in place, and `Mathf`'s lerps, `Vec2.rotate`, `Angles`, `Weapon`,
+  `EntityCollisions` and `HitboxComp` do small steps in place. 10% off a tick of the large map, 7% off a hex round's, 6% off tower defense's.
 
 ## Next
 
@@ -52,7 +55,12 @@ the mutants of what changed. What helps in Luau:
 - `Num.f32` from another module is a call. A module whose hot path rounds has an `f32` of its own, which is inlined:
   13 ns become 3 in native code.
 - A chain of small methods that Java's compiler inlines (`hitbox`, `setCentered`, `set`) costs more than its work.
-- `--!native` helps where a loop stays in its module. `Seq` and `Num` as native gained less than the runs differ by.
+- The profiler's own clock hides what is slow once a function runs thousands of times a tick. To judge one function, wrap
+  only it (`Profiler.wrap` for the named ones). To judge a slice, `lune run bench compare <checkout>`.
+- In a hex round units take 8.6 ms of 31, bullets 1.9, collisions 2.5 and the trees' rebuild 1.1. Half of the units' time is
+  finding targets (`BlockIndexer`, defense's) and `CommandAI` (pathfinding's), so little is left here.
+- Tried without gain: skipping empty leaves in a query, `EntityProcess.is` inlined, native code for `IntSet`.
+- `--!native` helps where a loop stays in its module. `bench` decides which modules have it, with `compare`.
 
 What is near the lane belongs to others: `FileMapGenerator.load`, `named` and `new(preset)`, and `AsteroidGenerator`
 past its core (done on `lane/distribution-07-planets`) to distribution, `PlanetDialog` to game.
