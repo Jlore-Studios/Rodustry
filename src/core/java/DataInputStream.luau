@@ -69,7 +69,6 @@ function DataInputStream.readFully(self: DataInputStream, b: buffer, off: number
 	end
 end
 
--- Skips up to n bytes, through the wrapped stream's skip, until it skips none; returns how many it skipped.
 -- readFully of the first bytes of a buffer that has room for them. Most streams give them all at once.
 local function fill(self: DataInputStream, b: buffer, size: number)
 	local count = self.in_:read(b, 0, size)
@@ -81,6 +80,7 @@ local function fill(self: DataInputStream, b: buffer, size: number)
 	end
 end
 
+-- Skips up to n bytes, through the wrapped stream's skip, until it skips none; returns how many it skipped.
 function DataInputStream.skipBytes(self: DataInputStream, n: number): number
 	local total = 0
 	while total < n do

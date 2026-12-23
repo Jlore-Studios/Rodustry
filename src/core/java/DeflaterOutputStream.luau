@@ -74,7 +74,6 @@ function DeflaterOutputStream.write(self: DeflaterOutputStream, b: number | buff
 	self.inputSize = size
 end
 
--- Deflates what was written and writes the zlib stream to the wrapped stream, without closing it. Once only.
 -- What finish() calls between two blocks, if anything.
 local resting: (() -> ())? = nil
 
@@ -90,6 +89,7 @@ function DeflaterOutputStream.withRest(rest: () -> (), run: () -> ())
 	end
 end
 
+-- Deflates what was written and writes the zlib stream to the wrapped stream, without closing it. Once only.
 function DeflaterOutputStream.finish(self: DeflaterOutputStream)
 	if self.finished then
 		return
