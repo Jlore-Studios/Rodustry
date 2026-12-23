@@ -1,0 +1,153 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+
+-- Every upstream block class that declares its own building class, by its module's path under src/core/world/blocks.
+-- Java finds that class by reflection (Block.initBuilding). Here a module names it as buildClass, and this list is how
+-- Block tells a block class that has no building of its own, which takes its superclass's as in Java, from one whose
+-- building isn't ported yet, which must error (docs/ENTITY_COMPONENTS.md). It is a fact about upstream: porting a
+-- building doesn't change it. tests/core/world/BuildClasses.spec.luau holds it to the Java files.
+local BuildClasses = {}
+
+BuildClasses.names = table.freeze({
+	["ConstructBlock"] = "ConstructBuild",
+	["campaign/Accelerator"] = "AcceleratorBuild",
+	["campaign/LandingPad"] = "LandingPadBuild",
+	["campaign/LaunchPad"] = "LaunchPadBuild",
+	["defense/AutoDoor"] = "AutoDoorBuild",
+	["defense/BaseShield"] = "BaseShieldBuild",
+	["defense/BuildTurret"] = "BuildTurretBuild",
+	["defense/Door"] = "DoorBuild",
+	["defense/ForceProjector"] = "ForceBuild",
+	["defense/MendProjector"] = "MendBuild",
+	["defense/OverdriveProjector"] = "OverdriveBuild",
+	["defense/Radar"] = "RadarBuild",
+	["defense/RegenProjector"] = "RegenProjectorBuild",
+	["defense/ShieldWall"] = "ShieldWallBuild",
+	["defense/ShockMine"] = "ShockMineBuild",
+	["defense/ShockwaveTower"] = "ShockwaveTowerBuild",
+	["defense/TargetDummy"] = "TargetDummyBuild",
+	["defense/Thruster"] = "ThrusterBuild",
+	["defense/Wall"] = "WallBuild",
+	["defense/turrets/BaseTurret"] = "BaseTurretBuild",
+	["defense/turrets/ContinuousLiquidTurret"] = "ContinuousLiquidTurretBuild",
+	["defense/turrets/ContinuousTurret"] = "ContinuousTurretBuild",
+	["defense/turrets/ItemTurret"] = "ItemTurretBuild",
+	["defense/turrets/LaserTurret"] = "LaserTurretBuild",
+	["defense/turrets/LiquidTurret"] = "LiquidTurretBuild",
+	["defense/turrets/PayloadAmmoTurret"] = "PayloadTurretBuild",
+	["defense/turrets/PointDefenseTurret"] = "PointDefenseBuild",
+	["defense/turrets/PowerTurret"] = "PowerTurretBuild",
+	["defense/turrets/ReloadTurret"] = "ReloadTurretBuild",
+	["defense/turrets/TractorBeamTurret"] = "TractorBeamBuild",
+	["defense/turrets/Turret"] = "TurretBuild",
+	["distribution/ArmoredConveyor"] = "ArmoredConveyorBuild",
+	["distribution/BufferedItemBridge"] = "BufferedItemBridgeBuild",
+	["distribution/Conveyor"] = "ConveyorBuild",
+	["distribution/DirectionBridge"] = "DirectionBridgeBuild",
+	["distribution/DirectionLiquidBridge"] = "DuctBridgeBuild",
+	["distribution/DirectionalUnloader"] = "DirectionalUnloaderBuild",
+	["distribution/Duct"] = "DuctBuild",
+	["distribution/DuctBridge"] = "DuctBridgeBuild",
+	["distribution/DuctJunction"] = "DuctJunctionBuild",
+	["distribution/DuctRouter"] = "DuctRouterBuild",
+	["distribution/ItemBridge"] = "ItemBridgeBuild",
+	["distribution/Junction"] = "JunctionBuild",
+	["distribution/MassDriver"] = "MassDriverBuild",
+	["distribution/OverflowDuct"] = "OverflowDuctBuild",
+	["distribution/OverflowGate"] = "OverflowGateBuild",
+	["distribution/Router"] = "RouterBuild",
+	["distribution/Sorter"] = "SorterBuild",
+	["distribution/StackConveyor"] = "StackConveyorBuild",
+	["distribution/StackRouter"] = "StackRouterBuild",
+	["heat/HeatConductor"] = "HeatConductorBuild",
+	["heat/HeatProducer"] = "HeatProducerBuild",
+	["legacy/LegacyCommandCenter"] = "LegacyCommandBuild",
+	["legacy/LegacyMechPad"] = "LegacyMechPadBuild",
+	["legacy/LegacyUnitFactory"] = "LegacyUnitFactoryBuild",
+	["liquid/ArmoredConduit"] = "ArmoredConduitBuild",
+	["liquid/Conduit"] = "ConduitBuild",
+	["liquid/LiquidBlock"] = "LiquidBuild",
+	["liquid/LiquidBridge"] = "LiquidBridgeBuild",
+	["liquid/LiquidJunction"] = "LiquidJunctionBuild",
+	["liquid/LiquidRouter"] = "LiquidRouterBuild",
+	["logic/CanvasBlock"] = "CanvasBuild",
+	["logic/LogicBlock"] = "LogicBuild",
+	["logic/LogicDisplay"] = "LogicDisplayBuild",
+	["logic/MemoryBlock"] = "MemoryBuild",
+	["logic/MessageBlock"] = "MessageBuild",
+	["logic/SwitchBlock"] = "SwitchBuild",
+	["logic/TileableLogicDisplay"] = "TileableLogicDisplayBuild",
+	["payloads/BlockProducer"] = "BlockProducerBuild",
+	["payloads/Constructor"] = "ConstructorBuild",
+	["payloads/PayloadBlock"] = "PayloadBlockBuild",
+	["payloads/PayloadConveyor"] = "PayloadConveyorBuild",
+	["payloads/PayloadDeconstructor"] = "PayloadDeconstructorBuild",
+	["payloads/PayloadLoader"] = "PayloadLoaderBuild",
+	["payloads/PayloadMassDriver"] = "PayloadDriverBuild",
+	["payloads/PayloadRouter"] = "PayloadRouterBuild",
+	["payloads/PayloadSource"] = "PayloadSourceBuild",
+	["payloads/PayloadUnloader"] = "PayloadUnloaderBuild",
+	["payloads/PayloadVoid"] = "PayloadVoidBuild",
+	["power/Battery"] = "BatteryBuild",
+	["power/BeamNode"] = "BeamNodeBuild",
+	["power/ConsumeGenerator"] = "ConsumeGeneratorBuild",
+	["power/HeaterGenerator"] = "HeaterGeneratorBuild",
+	["power/ImpactReactor"] = "ImpactReactorBuild",
+	["power/LightBlock"] = "LightBuild",
+	["power/LongPowerNode"] = "LongPowerNodeBuild",
+	["power/NuclearReactor"] = "NuclearReactorBuild",
+	["power/PowerDiode"] = "PowerDiodeBuild",
+	["power/PowerGenerator"] = "GeneratorBuild",
+	["power/PowerNode"] = "PowerNodeBuild",
+	["power/SolarGenerator"] = "SolarGeneratorBuild",
+	["power/ThermalGenerator"] = "ThermalGeneratorBuild",
+	["power/VariableReactor"] = "VariableReactorBuild",
+	["production/AttributeCrafter"] = "AttributeCrafterBuild",
+	["production/BeamDrill"] = "BeamDrillBuild",
+	["production/BurstDrill"] = "BurstDrillBuild",
+	["production/Drill"] = "DrillBuild",
+	["production/Fracker"] = "FrackerBuild",
+	["production/GenericCrafter"] = "GenericCrafterBuild",
+	["production/HeatCrafter"] = "HeatCrafterBuild",
+	["production/Incinerator"] = "IncineratorBuild",
+	["production/ItemIncinerator"] = "ItemIncineratorBuild",
+	["production/Pump"] = "PumpBuild",
+	["production/Separator"] = "SeparatorBuild",
+	["production/SingleBlockProducer"] = "SingleBlockProducerBuild",
+	["production/SolidPump"] = "SolidPumpBuild",
+	["production/WallCrafter"] = "WallCrafterBuild",
+	["sandbox/ItemSource"] = "ItemSourceBuild",
+	["sandbox/ItemVoid"] = "ItemVoidBuild",
+	["sandbox/LiquidSource"] = "LiquidSourceBuild",
+	["sandbox/LiquidVoid"] = "LiquidVoidBuild",
+	["sandbox/PowerSource"] = "PowerSourceBuild",
+	["storage/CoreBlock"] = "CoreBuild",
+	["storage/StorageBlock"] = "StorageBuild",
+	["storage/Unloader"] = "UnloaderBuild",
+	["units/Reconstructor"] = "ReconstructorBuild",
+	["units/RepairTower"] = "RepairTowerBuild",
+	["units/RepairTurret"] = "RepairPointBuild",
+	["units/UnitAssembler"] = "UnitAssemblerBuild",
+	["units/UnitAssemblerModule"] = "UnitAssemblerModuleBuild",
+	["units/UnitBlock"] = "UnitBuild",
+	["units/UnitCargoLoader"] = "UnitTransportSourceBuild",
+	["units/UnitCargoUnloadPoint"] = "UnitCargoUnloadPointBuild",
+	["units/UnitFactory"] = "UnitFactoryBuild",
+} :: { [string]: string })
+
+-- Block module to building class name, made on first use: the modules require Block.
+local byModule: { [any]: string }? = nil
+
+-- The name of the building class Java's version of this block class declares, or nil if it declares none.
+function BuildClasses.of(class: any): string?
+	if byModule == nil then
+		local made: { [any]: string } = {}
+		for path, name in BuildClasses.names do
+			made[(require :: any)(`./blocks/{path}`)] = name
+		end
+		byModule = made
+	end
+	return (byModule :: any)[class]
+end
+
+return table.freeze(BuildClasses)
