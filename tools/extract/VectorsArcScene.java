@@ -215,7 +215,7 @@ public class VectorsArcScene{
     static String drawn(Element e){
         Mat t = Draw.trans();
         try{
-            return "draw " + name(e) + " " + bits(e.x, e.y, alphaField.getFloat(e)) + " " + bits(t.val);
+            return "draw " + name(e) + " " + bits(e.x, e.y, alphaField.getFloat(e)) + " " + bits(t.val) + (e.parent == null ? "" : " " + bits(e.parent.x, e.parent.y));
         }catch(Exception ex){
             throw new RuntimeException(ex);
         }
@@ -337,10 +337,10 @@ public class VectorsArcScene{
     }
 
     /** What a listener keeps, of the kinds that keep something. */
-    static String kept(EventListener l){
+    static String kept(EventListener l) throws Exception{
         if(l instanceof ClickListener){
             ClickListener c = (ClickListener)l;
-            return c.isPressed() + " " + c.isOver() + " " + c.isVisualPressed() + " " + c.inTapSquare() + " " + c.inTapSquare(3, 4) + " " + c.getTapCount() + " " + c.getPressedPointer() + " " + (c.getPressedButton() == null ? "-" : c.getPressedButton().ordinal() + "")
+            return field(ClickListener.class, "overAny").getBoolean(c) + " " + c.isPressed() + " " + c.isOver() + " " + c.isVisualPressed() + " " + c.inTapSquare() + " " + c.inTapSquare(3, 4) + " " + c.getTapCount() + " " + c.getPressedPointer() + " " + (c.getPressedButton() == null ? "-" : c.getPressedButton().ordinal() + "")
                 + " " + (c.getButton() == null ? "-" : c.getButton().ordinal() + "") + " " + bits(c.getTouchDownX(), c.getTouchDownY(), c.getTapSquareSize());
         }
         if(l instanceof DragListener){
@@ -378,7 +378,7 @@ public class VectorsArcScene{
     };
 
     static final String[] ops = {
-        "add", "add", "add", "addAt", "addBefore", "addAfter", "removeChild", "removeKeep", "remove", "clearChildren", "swapInt", "swap", "setZIndex", "toFront", "toBack",
+        "add", "add", "add", "addAt", "addBefore", "addAfter", "removeChild", "removeKeep", "remove", "clearChildren", "swapInt", "swapInt", "swapInt", "swap", "setZIndex", "toFront", "toBack",
         "setPosition", "setPosition", "setPositionAlign", "moveBy", "setWidth", "setHeight", "setSize", "setSize", "setSizeOne", "sizeBy", "sizeByOne", "setBounds", "setBounds", "setBounds", "setOrigin", "setOriginAlign", "setScale", "setScaleOne", "scaleBy", "scaleByOne",
         "setRotation", "setRotationOrigin", "rotateBy", "setColor", "setColorOf", "setTranslation", "getAligned", "sizes",
         "localToStage", "stageToLocal", "screenToLocal", "localToParent", "parentToLocal", "localToAscendant", "localToDescendant", "stageToScreen", "toScreen",
@@ -388,7 +388,7 @@ public class VectorsArcScene{
         "addListener", "addListener", "addListener", "addListener", "addCaptureListener", "removeListener", "removeCaptureListener", "clearListeners", "helper", "helper", "fireClick", "change", "fireVisibility", "fireResize", "kept", "kept", "clickCancel", "drag", "drag", "drag",
         "addAction", "addAction", "removeAction", "clearActions", "sceneAction",
         "touchDown", "touchDown", "touchDown", "touchDown", "touchDragged", "touchDragged", "touchDragged", "touchUp", "touchUp", "touchUp", "mouseMoved", "mouseMoved", "scrolled", "keyDown", "keyUp", "keyTyped",
-        "keyboardFocus", "keyboardFocus", "keyboardFocusNone", "scrollFocus", "scrollFocus", "scrollFocusNone", "request", "unfocus", "unfocusAll", "cancelTouchFocus", "cancelTouchFocusAll", "cancelTouchFocusExcept", "removeTouchFocus",
+        "keyboardFocus", "keyboardFocus", "keyboardFocusNone", "scrollFocus", "scrollFocus", "scrollFocusNone", "request", "unfocus", "unfocusAll", "cancelTouchFocus", "cancelTouchFocusAll", "cancelTouchFocusExcept", "removeTouchFocus", "removeTouchFocus", "rootTouch",
         "act", "act", "act", "act", "draw", "draw", "margins", "resize", "viewport", "clip", "clear", "app", "requestRendering",
     };
 
@@ -416,8 +416,9 @@ public class VectorsArcScene{
                 if(op.equals("add")) g.addChild(f);
                 else if(op.equals("addAt")) g.addChildAt(n, f);
                 else if(!g.hasChildren() || g.getChildren().first() == f) return "none";
-                else if(op.equals("addBefore")) g.addChildBefore(g.getChildren().first(), f);
-                else g.addChildAfter(g.getChildren().first(), f);
+                else if(g.getChildren().get(n % g.getChildren().size) == f) return "same";
+                else if(op.equals("addBefore")) g.addChildBefore(g.getChildren().get(n % g.getChildren().size), f);
+                else g.addChildAfter(g.getChildren().get(n % g.getChildren().size), f);
                 return null;
             case "removeChild": return g.removeChild(f);
             case "removeKeep": return g.removeChild(f, false);
@@ -442,8 +443,8 @@ public class VectorsArcScene{
             case "setOriginAlign": e.setOrigin(aligns[n]); return null;
             case "setScale": e.setScale(c, d); return null;
             case "setScaleOne": e.setScale(x ? 1 : c); return null;
-            case "scaleBy": e.scaleBy(c, d); return null;
-            case "scaleByOne": e.scaleBy(c); return null;
+            case "scaleBy": e.scaleBy(c / 3, d / 3); return null;
+            case "scaleByOne": e.scaleBy(c / 3); return null;
             case "setRotation": e.setRotation(x ? 0 : a); return null;
             case "setRotationOrigin": e.setRotationOrigin(x ? 0 : a, aligns[n]); return null;
             case "rotateBy": e.rotateBy(x ? 0 : b); return e.getRotation();
@@ -483,7 +484,7 @@ public class VectorsArcScene{
             case "touchableProv": e.touchable(n < 4 ? null : () -> { log.add("touchable " + i); return touchables[n % 4]; }); return null;
             case "update": return e.update(n < 4 ? null : () -> log.add("update " + i)) == e;
             case "cullable": e.cullable = x; return null;
-            case "cullingArea": g.setCullingArea(n < 5 ? null : new Rect(c * 30, d * 30, Math.abs(a), Math.abs(b))); return (g.getCullingArea() == null) + "";
+            case "cullingArea": g.setCullingArea(n < 5 ? null : new Rect(c * 40, d * 40, Math.abs(a) / 5, Math.abs(b) / 5)); return (g.getCullingArea() == null) + "";
             case "transform": g.setTransform(x); return null;
             case "disabled": if(e instanceof Leaf) ((Leaf)e).setDisabled(n < 3); return null;
             case "find": return name(scene.find("n" + n)) + " " + name(g.find("n" + j));
@@ -517,7 +518,10 @@ public class VectorsArcScene{
             case "helper":
                 switch(n){
                     case 0: e.dragged((dx, dy) -> log.add("dragged " + bits(dx, dy))); return null;
-                    case 1: e.scrolled(s -> log.add("scrolled " + bits(s))); return null;
+                    case 1:
+                        e.scrolled(s -> log.add("scrolled " + bits(s)));
+                        scene.setScrollFocus(e);
+                        return scene.scrolled(c, d);
                     case 2: e.keyDown(KeyCode.a, () -> log.add("key a")); return null;
                     case 3: e.keyDown(k -> log.add("key " + k.ordinal())); return null;
                     case 4: listeners.add(e.clicked(() -> log.add("clicked " + i))); return null;
@@ -549,11 +553,16 @@ public class VectorsArcScene{
                 event.stageX = a;
                 event.stageY = b;
                 String s = "";
-                if(n < 3) s = drag.touchDown(event, c, d, j % 2, n - 1) + "";
-                else if(n < 7) drag.touchDragged(event, c * 9, d * 9, j % 2);
-                else if(n < 8) drag.touchUp(event, c, d, j % 2, 0);
-                else drag.setButton(j - 1);
-                return s + kept(drag);
+                for(int q = 0; q < 8; q++){
+                    int m = (n + q * (j + 1)) % 9;
+                    float dx = q % 3 == 1 ? -c * 9 : c * 9, dy = q % 4 == 1 ? -d * 9 : d;
+                    if(m < 3) s += drag.touchDown(event, dx, dy, j / 6, m - 1) + " ";
+                    else if(m < 6) drag.touchDragged(event, dy, dx, j / 6);
+                    else if(m < 8) drag.touchUp(event, dx, dy, j / 6, 0);
+                    else drag.setButton(j - 1);
+                    s += kept(drag) + " ";
+                }
+                return s;
             }
             case "addAction":{
                 Count action = new Count(actions.size, n % 3, j % 5);
@@ -592,7 +601,25 @@ public class VectorsArcScene{
             case "cancelTouchFocus": scene.cancelTouchFocus(e); return null;
             case "cancelTouchFocusAll": scene.cancelTouchFocus(); return null;
             case "cancelTouchFocusExcept": scene.cancelTouchFocusExcept(l, e); return null;
-            case "removeTouchFocus": scene.removeTouchFocus(l, e, f, n % 2, buttons[j % 4]); return null;
+            case "removeTouchFocus": {
+                SnapshotSeq<?> focuses = (SnapshotSeq<?>)field(Scene.class, "touchFocuses").get(scene);
+                if(focuses.isEmpty()) return "none";
+                // one there is, or all of it but one part
+                Object focus = focuses.get(n % focuses.size);
+                EventListener listener = (EventListener)field(touchFocus, "listener").get(focus);
+                Element listenerActor = (Element)field(touchFocus, "listenerActor").get(focus), target = (Element)field(touchFocus, "target").get(focus);
+                int pointerOf = field(touchFocus, "pointer").getInt(focus);
+                KeyCode button = (KeyCode)field(touchFocus, "button").get(focus);
+                scene.removeTouchFocus(j == 1 ? null : listener, j == 2 ? null : listenerActor, j == 3 ? null : target, j == 4 ? 7 : pointerOf, j == 5 ? KeyCode.unknown : button);
+                return focuses.size;
+            }
+            case "rootTouch":{
+                Touchable before = root.touchable;
+                root.touchable = Touchable.enabled;
+                boolean handled = scene.touchDown(sx, sy, 0, buttons[j % 4]);
+                root.touchable = before;
+                return handled;
+            }
             case "act": if(x) scene.act(c); else scene.act(); return null;
             case "draw": scene.draw(); return at(new Vec2(scene.getCamera().position)) + " " + bits(Draw.proj().val);
             case "margins":
@@ -632,6 +659,22 @@ public class VectorsArcScene{
         throw new IllegalArgumentException(op);
     }
 
+    /** Scene's, which is private. */
+    static final Class<?> touchFocus = Scene.class.getDeclaredClasses()[0];
+
+    /** How many objects each pool has free. */
+    static String free() throws Exception{
+        StringJoiner s = new StringJoiner(" ");
+        ObjectMap<?, ?> pools = (ObjectMap<?, ?>)field(arc.util.pooling.Pools.class, "typePools").get(null);
+        for(Class<?> type : new Class<?>[]{InputEvent.class, FocusListener.FocusEvent.class, touchFocus}){
+            Object pool = ((ObjectMap)pools).get(type);
+            s.add((pool == null ? 0 : ((arc.util.pooling.Pool<?>)pool).getFree()) + "");
+        }
+        return s.toString();
+    }
+
+    static final String[] drawing = {"setTranslation", "setTranslation", "cullingArea", "cullingArea", "transform", "transform", "setColor", "setScale", "setRotation", "setOrigin", "setPosition", "setSize", "draw", "draw", "draw", "draw"};
+
     /** What an element is, for a script to tell when it changes. */
     static String state(Element e) throws Exception{
         String s = bits(e.x, e.y, widthField.getFloat(e), heightField.getFloat(e), e.originX, e.originY, e.scaleX, e.scaleY, e.rotation, e.translation.x, e.translation.y, alphaField.getFloat(e))
@@ -670,6 +713,8 @@ public class VectorsArcScene{
                 elements[i].name = "n" + i;
                 states[i] = state(elements[i]);
             }
+            ((ObjectMap<?, ?>)field(arc.util.pooling.Pools.class, "typePools").get(null)).clear();
+            String freed = free();
             StringJoiner steps = list();
             // a third are gentle: nothing turns, scales or hides, so that most input lands
             boolean gentle = script % 3 != 0;
@@ -695,6 +740,15 @@ public class VectorsArcScene{
                     lastX = a;
                     lastY = b;
                 }
+                // the others draw a lot, moved, turned, culled and through see-through parents
+                if(!gentle && k >= 26 && r.nextInt(3) == 0) op = drawing[r.nextInt(drawing.length)];
+                // whole numbers, so that edges meet
+                if(r.nextInt(4) == 0){
+                    a = (int)(a / 50) * 50;
+                    b = (int)(b / 50) * 50;
+                    c = Math.round(c);
+                    d = Math.round(d);
+                }
                 log = new StringJoiner(";");
                 String result;
                 try{
@@ -711,6 +765,7 @@ public class VectorsArcScene{
                         changed.add(str(at + ": " + now));
                     }
                 }
+                if(!freed.equals(free())) changed.add(str("free: " + (freed = free())));
                 steps.add("[" + str(op) + ", " + i + ", " + j + ", " + n + ", " + String.join(", ", bits(a, b, c, d).split(" ")) + ", " + x + ", " + str(result) + ", " + str(log.toString()) + ", " + changed + "]");
             }
             for(EventListener l : listeners) if(l instanceof ElementGestureListener) ((Timer.Task)task.get(((ElementGestureListener)l).getGestureDetector())).cancel();
