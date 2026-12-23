@@ -1,12 +1,12 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- The server's end of the remotes: takes intents, but only well-formed ones and no more than a player may send, and
--- sends snapshots and events. What an intent means, and whether it is allowed, is the pure layer's (src/net).
+-- sends the game's packets and events. What an intent means, and whether it is allowed, is Game's and the world's.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local shared = ReplicatedStorage:WaitForChild("RodustryShared")
-local Pieces = require(shared:WaitForChild("Pieces")) :: any
+local Frames = require(shared:WaitForChild("Frames")) :: any
 local RateLimit = require(shared:WaitForChild("RateLimit")) :: any
 local Remotes = require(shared:WaitForChild("Remotes")) :: any
 
@@ -24,8 +24,6 @@ export type Link = typeof(setmetatable(
 		remotes: any,
 		intents: any,
 		bytes: any,
-		-- The number of the last snapshot sent to each player.
-		sent: { [Player]: number },
 	},
 	Link
 ))
@@ -36,7 +34,6 @@ function Link.new(onIntent: (player: Player, intent: buffer) -> (), clock: () ->
 		remotes = Remotes.create(),
 		intents = RateLimit.new(Link.INTENTS, Link.INTENTS),
 		bytes = RateLimit.new(Link.BYTES, Link.BYTES),
-		sent = {},
 	}, Link)
 	self.remotes.Intents.OnServerEvent:Connect(function(player: Player, intent: unknown)
 		if type(intent) ~= "buffer" then
@@ -54,17 +51,22 @@ function Link.new(onIntent: (player: Player, intent: buffer) -> (), clock: () ->
 	Players.PlayerRemoving:Connect(function(player: Player)
 		self.intents:forget(player)
 		self.bytes:forget(player)
-		self.sent[player] = nil
 	end)
 	return self
 end
 
--- Sends a player the state. It may not arrive.
-function Link.snapshot(self: Link, player: Player, snapshot: buffer)
-	local number = (self.sent[player] or 0) + 1
-	self.sent[player] = number
-	for _, piece in Pieces.cut(number, snapshot) do
-		self.remotes.Snapshots:FireClient(player, piece)
+-- Sends a player what the world has for them (World.packets), in the session their client asked for. What may be lost
+-- goes unreliably where Roblox takes it: an unreliable event has room for few bytes.
+function Link.send(self: Link, player: Player, session: number, sent: { { data: buffer, reliable: boolean } })
+	local must: { buffer }, may: { buffer } = {}, {}
+	for _, one in sent do
+		table.insert(if one.reliable or not Frames.fits(one.data) then must else may, one.data)
+	end
+	for _, chunk in Frames.stream(must) do
+		self.remotes.Packets:FireClient(player, session, chunk)
+	end
+	for _, bundle in Frames.bundle(may) do
+		self.remotes.Snapshots:FireClient(player, session, bundle)
 	end
 end
 

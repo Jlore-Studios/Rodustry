@@ -9,7 +9,7 @@ local json = require("../../../tools/json")
 local Blocks = require("../../../src/core/content/Blocks") :: any
 local Button = require("../../../src/core/arc/scene/ui/Button")
 local ClickListener = require("../../../src/core/arc/scene/event/ClickListener")
-local ContentLoader = require("../../../src/core/core/ContentLoader")
+local ContentLoader = require("../../../src/core/core/ContentLoader") :: any
 local Core = require("../../../src/core/arc/Core")
 local InputEvent = require("../../../src/core/arc/scene/event/InputEvent")
 local KeyCode = require("../../../src/core/arc/input/KeyCode")
@@ -97,10 +97,6 @@ end
 
 return {
 	["a map's waves are shown, sorted, found and edited as in Java"] = function()
-		-- Java's content wasn't initialized, which makes one more unit, and the graph's colors go by how many there are. An
-		-- earlier spec can have left one that is.
-		Vars.content = ContentLoader.new()
-		Vars.content:createBaseContent()
 		local typed = {
 			"",
 			"3",
@@ -119,6 +115,10 @@ return {
 		}
 		local spawner = Vars.spawner
 		local waves: any
+		-- Its own content, since an earlier spec's may have been through init, which adds a unit: the graph's colors go by
+		-- how many there are.
+		Vars.content = ContentLoader.new()
+		Vars.content:createBaseContent()
 		local ok, e = pcall(dialogs.acting, vectors, "waves", typed, function()
 			(Core :: any).bundle:setProperties(StringMap.of("waves.none", string.rep("abc ", 20)))
 			Vars.world = World.new()
