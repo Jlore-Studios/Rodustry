@@ -34,7 +34,17 @@ local function pack(path: string)
 end
 
 for _, name in lib.FILES do
-	pack((string.gsub(name, "/$", "")))
+	local list = lib.LISTS[name]
+	if list ~= nil and not fs.isFile(`{lib.SOURCE}/{name}`) then
+		put(
+			name,
+			list(function(folder: string): { string }
+				return fs.readDir(`{lib.SOURCE}/{folder}`)
+			end)
+		)
+	else
+		pack((string.gsub(name, "/$", "")))
+	end
 end
 for _, name in lib.MADE do
 	if fs.isFile(`{lib.SOURCE}/{name}`) then

@@ -31,8 +31,8 @@ function Textures.loadSync(self: any, manager: any, fileName: string, file: any,
 	if size == nil or file:exists() then
 		return TextureLoader.loadSync(self, manager, fileName, file, parameter)
 	end
-	-- Named as a file's texture is.
-	local texture = Texture.new(file:name(), size[1], size[2])
+	-- Its name is the one tools/upload gives the image.
+	local texture = Texture.new((string.gsub(fileName, "^sprites/", "")), size[1], size[2])
 	if parameter ~= nil then
 		texture:setFilter(parameter.minFilter, parameter.magFilter)
 		texture:setWrap(parameter.wrapU, parameter.wrapV)

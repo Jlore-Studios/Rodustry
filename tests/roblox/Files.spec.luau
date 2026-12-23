@@ -7,6 +7,7 @@ local assert = require("../assert")
 local host = require("./host")
 local keep = require("../keep")
 local lib = require("../../tools/files/lib")
+local upload = require("../../tools/upload/lib")
 local roblox: any = require("@lune/roblox")
 local Core = require("../../src/core/arc/Core") :: any
 local Fi = require("../../src/core/arc/files/Fi") :: any
@@ -236,6 +237,33 @@ return keep({ Core, FileSystem }, {
 		own:put("previews/a_v2.png", buffer.fromstring("p"))
 		assert.equal(Fi.new(HostFiles.DIRECTORY):child("previews/a_v2.png"):readString(), "p")
 		assert.equal(#own:changes(), 0)
+	end,
+
+	["the lists that upstream's build makes"] = function()
+		local function files(folder: string): { string }
+			return if folder == "baseparts"
+				then { "b.msch", "notes.txt", "a 2.msch", "B.msch" }
+				else { "bundle_pt_BR.properties", "bundle.properties", "global.properties", "bundle_be.properties" }
+		end
+		assert.equal(lib.LISTS.basepartnames(files), "B.msch\na 2.msch\nb.msch")
+		assert.equal(lib.LISTS.locales(files), "en\nbe\npt_BR\n")
+	end,
+
+	["a picture has the name that tools/upload gives its image"] = function()
+		local world = host.new()
+		local Pictures = world.load("roblox/client/Pictures")
+		world.load("roblox/client/host/HostFiles").new():use()
+		local loader = world.load("roblox/client/Textures").new(function(name: string): any
+			return Core.files:internal(name)
+		end)
+		local count = 0
+		for path, size in Pictures do
+			local texture = loader:loadSync(nil, path, Core.files:internal(path), nil)
+			assert.equal(texture.name, upload.nameOf(path))
+			assert.equal({ texture.width, texture.height }, size)
+			count += 1
+		end
+		assert.truthy(count > 10)
 	end,
 
 	["what the player saves is handed out to be kept"] = function()

@@ -7,6 +7,7 @@
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local roblox: any = require("@lune/roblox")
+local Time = require("../../src/core/arc/util/Time")
 
 local host = {}
 
@@ -53,6 +54,8 @@ export type World = {
 	game: { [string]: any },
 	-- Instances that Lune lacks a part of (a TextBox has no events there): what makes the test's own, by class.
 	makers: { [string]: () -> any },
+	-- What DateTime.now() says, in milliseconds.
+	date: number?,
 	-- Roblox's task, as far as the test needs it.
 	task: any,
 	-- Lune's own, if the test doesn't put another clock in it.
@@ -118,6 +121,12 @@ function host.new(): World
 			game = world.game,
 			workspace = world.workspace,
 			task = world.task,
+			-- The date the game has, unless a test says another.
+			DateTime = {
+				now = function(): any
+					return { UnixTimestampMillis = world.date or Time.millis() }
+				end,
+			},
 			os = world.os,
 			print = function() end,
 			warn = function(...: any)

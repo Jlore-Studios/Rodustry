@@ -17,6 +17,7 @@ local ObjectMap = require("../arc/struct/ObjectMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Seq = require("../arc/struct/Seq")
 local SaveFileReader = require("../io/SaveFileReader")
+local Threads = require("../arc/util/Threads")
 local Throwable = require("../java/Throwable")
 
 local ContentLoader = {}
@@ -107,13 +108,17 @@ function ContentLoader.createBaseContent(_self: ContentLoader)
 	-- gives each its id; load() also binds Bullets' statics to the holder.
 	Bullets.load()
 	UnitTypes.load()
+	Threads.rest()
 	Blocks.load()
+	Threads.rest()
 	Loadouts.load()
 	Weathers.load()
 	Planets.load()
 	SectorPresets.load()
 	SerpuloTechTree.load()
+	Threads.rest()
 	ErekirTechTree.load()
+	Threads.rest()
 	ContentData.finish()
 	Blocks.sorts()
 end
@@ -194,6 +199,8 @@ function ContentLoader.initialize(self: ContentLoader, method: string)
 					mods:handleContentError(content, thrown)
 				end
 			end
+			-- There are a thousand of them.
+			Threads.rest()
 		end
 	end
 	self.initialization:add(method)

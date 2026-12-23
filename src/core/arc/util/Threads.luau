@@ -19,6 +19,8 @@ local Log = require("./Log")
 
 local Threads = {}
 
+local resting: (() -> ())? = nil
+
 local ThreadLocal = {}
 ThreadLocal.__index = ThreadLocal
 
@@ -85,6 +87,19 @@ end
 
 function Threads.sleep(_ms: number, _ns: number?)
 	error("Threads.sleep: the simulation can't wait", 2)
+end
+
+-- Not upstream's: work that takes long calls this where a host can stop for a moment to show something. Without such a
+-- host it goes straight on.
+function Threads.rest()
+	if resting ~= nil then
+		resting()
+	end
+end
+
+-- What rest() does: a host's to say, or nil. Not upstream's.
+function Threads.setRest(run: (() -> ())?)
+	resting = run
 end
 
 -- Throws an exception in the main game thread.

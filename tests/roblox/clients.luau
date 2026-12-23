@@ -16,6 +16,7 @@ local players = require("./players")
 local roblox: any = require("@lune/roblox")
 local Soloud = require("../../src/core/arc/audio/Soloud") :: any
 local sounds = require("./sounds")
+local Threads = require("../../src/core/arc/util/Threads")
 local UI = require("../../src/core/core/UI") :: any
 local Vars = require("../../src/core/Vars") :: any
 local Version = require("../../src/core/core/Version") :: any
@@ -235,6 +236,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		for name, value in version do
 			Version[name] = value
 		end
+		Threads.setRest(nil)
 		NetClient.randomBytes, Links.links, UI.printed = bytes, links, nil
 		Control.DesktopInput, Control.MobileInput = desktop, mobile
 		-- what a sprite's pixel is in the world, which the atlas tells the game as it loads
