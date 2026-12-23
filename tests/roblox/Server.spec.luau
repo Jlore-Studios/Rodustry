@@ -129,6 +129,14 @@ return keep({ Core, Vars }, {
 					{
 						{
 							rounds = function()
+								return { save = "a save" }
+							end,
+						},
+						"buffer",
+					},
+					{
+						{
+							rounds = function()
 								error("no maps today", 0)
 							end,
 						},
@@ -780,6 +788,85 @@ return keep({ Core, Vars }, {
 			assert.equal(it.server:status().number, 2)
 			assert.equal(names(it), { "ana", "bo" })
 			assert.truthy(it.server:save() ~= nil)
+		end)
+	end,
+
+	["who is an admin is for the place to say, and nobody is if it doesn't"] = function()
+		setup(function(it)
+			it.start({
+				rounds = noting({}),
+				most = 1,
+				mayEnter = function(player: any): boolean
+					return player.Name ~= "bo"
+				end,
+			})
+			local bo = it.enter("bo")
+			assert.equal(reasons(bo), { "You can't enter this world now." })
+			-- One who was turned away isn't there to be let out, nor told twice.
+			assert.equal(it.server:letOut(bo.player, "Again."), false)
+			assert.equal(reasons(bo), {})
+			local ana = it.enter("ana")
+			assert.equal(it.server:players()[1].admin, false)
+			assert.equal(it.server:letOut(ana.player, "Bye."), true)
+			assert.equal(it.server:letOut(ana.player, "Bye."), false)
+		end)
+	end,
+
+	["besides its world a server has its players' files, the filter and its name"] = function()
+		setup(function(it)
+			it.start({
+				rounds = function(): any
+					local made = options()
+					table.insert(made.map.blocks, { block = "message", x = 14, y = 10 })
+					return made
+				end,
+				store = it.Server.dataStore(),
+			})
+			assert.truthy(string.find(buffer.tostring(it.server.game:about()), "Rodustry", 1, true))
+			for _, name in { "RodustryFiles", "RodustryPrinted", "RodustryPacks", "RodustryKept" } do
+				assert.truthy(it.place.functions[name] ~= nil, name)
+			end
+
+			-- What a player writes too often is taken back.
+			local ana = it.enter("ana")
+			for _, text in { "a", "b" } do
+				ana.link:send({ type = "tileConfig", build = { x = 14, y = 10 }, value = text })
+			end
+			assert.equal(ana.events, { { "textRefused", "soon" } })
+			table.clear(ana.events)
+
+			-- Their files are saved now and then, whatever the place does.
+			local key = `player_{ana.player.UserId}`
+			local KeptFiles = it.place.server.load("roblox/shared/KeptFiles")
+			local function keep(name: string, size: number)
+				for _, chunk in KeptFiles.packChanges({ { name = name, bytes = buffer.create(size) } }) do
+					(it :: any).keeping:fire(ana.player, chunk)
+				end
+			end
+			it.place.functions.RodustryKept.OnServerInvoke(ana.player, 1)
+			keep("a", 3)
+			assert.equal(next(it.data[key].files), nil)
+			it.beat(40 * 60)
+			assert.equal(it.data[key].files.a, "AAAA")
+
+			-- One there is no room for is told, and it alone.
+			keep("large", 3000000)
+			assert.equal(#ana.events, 1)
+			assert.equal(ana.events[1][1], "notKept")
+			table.clear(ana.events)
+
+			-- And as they leave, or as the server closes, whichever is first.
+			local bo = it.enter("bo")
+			it.place.functions.RodustryKept.OnServerInvoke(bo.player, 1)
+			keep("b", 3)
+			it.leave(ana)
+			assert.equal({ it.data[key].files.b, it.data[key].holder }, { "AAAA", nil } :: { any })
+			local other = `player_{bo.player.UserId}`
+			assert.truthy(it.data[other].holder ~= nil)
+			assert.equal(#it.closing, 1)
+			it.closing[1]()
+			assert.equal(it.data[other].holder, nil)
+			assert.equal(it.warnings, {})
 		end)
 	end,
 
