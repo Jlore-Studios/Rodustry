@@ -1957,6 +1957,8 @@ end
 local function launch(self: any, from: any, sector: any)
 	local control, universe = Vars.control, Vars.universe
 	local loadout = universe:getLastLoadout()
+	-- throws if it has none; Java does no more with it
+	loadout:findCore()
 	from:removeItems(loadout:requirements())
 	from:removeItems(universe:getLaunchResources())
 
