@@ -8,9 +8,11 @@ local assert = require("../assert")
 local json = require("../../tools/json")
 local keep = require("../keep")
 
+local BuildPayload = require("../../src/core/world/blocks/payloads/BuildPayload") :: any
 local ByteArrayInputStream = require("../../src/core/java/ByteArrayInputStream") :: any
 local ContentLoader = require("../../src/core/core/ContentLoader")
 local Core = require("../../src/core/arc/Core") :: any
+local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
 local EntityMapping = require("../../src/core/gen/EntityMapping") :: any
 local I18NBundle = require("../../src/core/arc/util/I18NBundle") :: any
 local ItemModule = require("../../src/core/world/modules/ItemModule") :: any
@@ -189,5 +191,60 @@ return keep({ Core, Time, Vars }, {
 		Vars.content:setCurrentMod(nil)
 		assert.equal(unit.name, name)
 		assert.truthy(unit.constructor == EntityMapping.map(entity), entity)
+	end,
+
+	["a carried building's layers are rounded at each step, so they tie where Java's do"] = function()
+		local layers = {}
+		for _, z in
+			{
+				20,
+				29,
+				29.8,
+				30,
+				30.1,
+				30.5,
+				31,
+				34,
+				35,
+				35.0001,
+				35.1,
+				35.2,
+				40,
+				49.5,
+				50,
+				60,
+				85,
+				89,
+				89.5,
+				90,
+				90.9,
+				91,
+				110,
+			}
+		do
+			table.insert(layers, f32(z))
+		end
+		local beforeZ = Draw.z()
+		for i, at in layers do
+			local out = {}
+			-- Draw.z skips a batch's own layer, zField. This one has none, so it hears of every layer, as Java's does.
+			Core.batch = {
+				z = function(_: any, z: number)
+					table.insert(out, Num.floatToIntBits(z))
+				end,
+			}
+			Draw.z(at)
+			local payload = BuildPayload.new({
+				payloadDraw = function()
+					for _, z in layers do
+						Draw.z(z)
+					end
+				end,
+			})
+			payload.drawShadow = function() end
+			payload:draw()
+			assert.equal(out, vectors["payload layers"][i], `carried at layer {at}`)
+		end
+		Draw.z(beforeZ)
 	end,
 })

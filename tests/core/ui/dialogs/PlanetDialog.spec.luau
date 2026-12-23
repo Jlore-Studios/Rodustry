@@ -32,6 +32,7 @@ local PlanetDialog = require("../../../../src/core/ui/dialogs/PlanetDialog") :: 
 local PlanetGrid = require("../../../../src/core/graphics/g3d/PlanetGrid")
 local PlanetRenderer = require("../../../../src/core/graphics/g3d/PlanetRenderer")
 local Planets = require("../../../../src/core/content/Planets") :: any
+local ScrollPane = require("../../../../src/core/arc/scene/ui/ScrollPane")
 local Sector = require("../../../../src/core/type/Sector")
 local SectorInfo = require("../../../../src/core/game/SectorInfo") :: any
 local SectorPresets = require("../../../../src/core/content/SectorPresets") :: any
@@ -47,6 +48,7 @@ local UnitTypes = require("../../../../src/core/content/UnitTypes") :: any
 local Universe = require("../../../../src/core/game/Universe")
 local UnlockableContent = require("../../../../src/core/ctype/UnlockableContent")
 local Vars = require("../../../../src/core/Vars")
+local Vec2 = require("../../../../src/core/arc/math/geom/Vec2")
 local Vec3 = require("../../../../src/core/arc/math/geom/Vec3")
 
 local vectors = json.decode(fs.readFile("data/upstream/vectors/planet-dialog.json"))
@@ -603,6 +605,10 @@ local function play(name: string, typed: { string }?)
 				end,
 			}
 		end
+		function scenes.app.openURI(_: any, uri: string): boolean
+			tell("opens", uri)
+			return true
+		end
 		dialogs.play(vectors.cases[name], typed or {}, function()
 			Core.settings:clear()
 			pointer.x, pointer.y = -100, -100
@@ -790,6 +796,17 @@ local function play(name: string, typed: { string }?)
 				local to = d.planets.cam:project(Vec3.new():set(planet.position))
 				pointer.x, pointer.y = math.modf(to.x), (math.modf(to.y))
 			end,
+			list = function(v)
+				Core.scene:setScrollFocus(nil)
+				local pane: any
+				Core.scene.root:forEach(function(e: any)
+					if Obj.instanceOf(e, ScrollPane) then
+						pane = e
+					end
+				end)
+				local to = pane:localToStageCoordinates(Vec2.new(pane:getWidth() / 2, pane:getHeight() / 2))
+				Core.scene:mouseMoved(if v > 0 then 300 else to.x // 1, if v > 0 then 100 else to.y // 1)
+			end,
 			slide = function(v)
 				pointer.x += v
 				pointer.y += (math.modf(v / 2))
@@ -948,6 +965,7 @@ return keep({ Core, Vars }, {
 	["a sector's submission is linked to, and a preset moved, as Java does"] = function()
 		play("links")
 		play("presets")
+		play("asides")
 	end,
 
 	["the camera flies to another planet as Java does"] = function()
