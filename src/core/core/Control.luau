@@ -275,6 +275,10 @@ function Control.construct(self: Control)
 	self.saves = missing("Saves")
 	self.sound = missing("SoundControl")
 	self.input = missing("DesktopInput")
+	-- new WorldReloader().
+	self.newReloader = function(): any
+		return notPorted("WorldReloader")
+	end
 	-- Sounds.waveSpawn.
 	self.waveSpawnSound = missing("Sounds")
 	self.indicators = AttackIndicators.new()
@@ -512,8 +516,8 @@ function Control.playMap(_self: Control, map: any, rules: any, playtest: boolean
 end
 
 -- playSector(sector) or playSector(origin, sector).
-function Control.playSector(_self: Control, _a: any, _b: any?)
-	notPorted("WorldReloader")
+function Control.playSector(self: Control, a: any, b: any?)
+	self:playSectorReloader(a, if b ~= nil then b else a, self.newReloader())
 end
 
 local function isSaveException(e: any): boolean

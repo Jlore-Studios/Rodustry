@@ -202,6 +202,7 @@ public class VectorsLiquidsControl{
                 case "clearStats": p.clearStats(); break;
                 case "parent":{
                     p = with;
+                    s = null;
                     Planet parent = pick(null, Planets.serpulo, with);
                     arg = parent == null ? "null" : text(parent.name);
                     p.statParent = parent;
@@ -419,6 +420,7 @@ public class VectorsLiquidsControl{
         Vars.renderer = pic;
         // The fields as they are made: the constructor asks for shaders.
         for(Object[] f : new Object[][]{{"minZoom", 1.5f}, {"maxZoom", 6f}, {"minZoomInGame", 0.5f}, {"maxZoomInGame", 6f}}) Renderer.class.getField((String)f[0]).setFloat(pic, (float)f[1]);
+        for(String f : new String[]{"drawWeather", "drawDisplays", "drawLight", "showPings", "showOtherBuildPlans"}) Renderer.class.getField(f).setBoolean(pic, true);
         set(pic, Renderer.class, "targetscale", arc.scene.ui.layout.Scl.scl(4));
         set(pic, Renderer.class, "camerascale", arc.scene.ui.layout.Scl.scl(4));
         set(pic, Renderer.class, "camShakeOffset", new Vec2());
@@ -1171,7 +1173,7 @@ public class VectorsLiquidsControl{
                     case "damage":{
                         Building b = Groups.build.isEmpty() ? null : Groups.build.index(rand.random(Groups.build.size() - 1));
                         if(b == null) break;
-                        arg = row(b.tile.x, b.tile.y);
+                        arg = row(b.tile.x, b.tile.y, b.team.id);
                         Events.fire(new BuildDamageEvent().set(b, null));
                         break;
                     }
