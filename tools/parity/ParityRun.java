@@ -95,6 +95,8 @@ public class ParityRun{
 
     /** The clock, in frames. It starts well past 0, where upstream's "time of the last ..." fields do. */
     static long frame = 60L * 60 * 60 * 1000;
+    /** How many ticks each frame of the scenario is: upstream's server takes up to maxDeltaServer at once. */
+    static int step = 1;
     /** What the clock's next reading gives instead, once; see betweenFrames(). -1 for none. */
     static volatile long nextNanos = -1;
     /** The thread that nextNanos is for. Tasks on Vars.mainExecutor read the clock too, and may still be running. */
@@ -249,11 +251,11 @@ public class ParityRun{
         // Wait for the loop thread to reach its sleep and stop.
         app.getMainThread().join();
 
-        // Each frame is 1/60 s, which Logic adds to state.tick.
+        // Each frame is 1/60 s, or as many as the scenario's step, which Logic adds to state.tick.
         Core.graphics = new MockGraphics(){
             @Override
             public float getDeltaTime(){
-                return 1f / 60f;
+                return step / 60f;
             }
         };
     }
@@ -268,6 +270,8 @@ public class ParityRun{
         int sample = scenario.getInt("sample", 0);
         boolean travels = map == null && scenario.get("sector") != null;
         if(map == null && !travels || ticks <= 0 || sample <= 0) throw new IllegalArgumentException(name + ": needs map or sector, ticks and sample");
+        step = scenario.getInt("step", 1);
+        if(step < 1 || step > maxDeltaServer) throw new IllegalArgumentException(name + ": a step of " + step);
         List<String> metrics = new ArrayList<>();
         for(Jval m : scenario.get("metrics").asArray()){
             if(!METRICS.containsKey(m.asString())) throw new IllegalArgumentException(name + ": unknown metric " + m.asString());
@@ -284,7 +288,7 @@ public class ParityRun{
         // Each scenario starts at game time 0, whatever ran before it in this JVM, and an hour of clock after it, so no
         // interval upstream measures in real time carries over.
         Time.setInternalTime(0);
-        Time.setDeltaProvider(() -> 1f);
+        Time.setDeltaProvider(() -> step);
         frame += 60 * 60 * 60;
         field(EntityGroup.class, "lastId").setInt(null, 0);
         Mathf.rand.setSeed(scenario.getInt("seed", 1));
@@ -369,7 +373,7 @@ public class ParityRun{
 
     /** One frame, as the dedicated server's loop runs it (HeadlessApplication.mainLoop, ServerLauncher.init). */
     static void step() throws Exception{
-        frame++;
+        frame += step;
         runPosted();
         Time.updateGlobal();
         asyncCore.begin();

@@ -102,7 +102,7 @@ export type Event =
 	| Rounds.Event
 
 export type Status = {
-	-- updates since the start
+	-- ticks since the start, or since the round's
 	tick: number,
 	wave: number,
 	-- ticks until the next wave
@@ -166,6 +166,11 @@ type Game = {
 	pending: { Event },
 	-- the teams that had a core when the world started or since, in the order they were seen
 	seen: { any },
+	-- Upstream counts updates, and the API's ticks are sixtieths of a second. How many there had been after the update
+	-- `update`, and how many one is since.
+	ticks: number,
+	update: number,
+	length: number,
 	-- those that lost their last one, each with the tick
 	out: { { team: any, tick: number } },
 	over: boolean,
@@ -414,9 +419,16 @@ local function push(world: Game, event: any)
 	table.insert(world.pending, table.freeze(event))
 end
 
+-- The ticks so far, those of the update that runs included.
+local function now(world: Game): number
+	local update = Vars.state.updateId
+	-- A new round counts from 0 again.
+	return if update < world.update then update * world.length else world.ticks + (update - world.update) * world.length
+end
+
 -- Notes the teams that got their first core, and those that lost their last.
 local function watchTeams(world: Game)
-	local now = Vars.state.updateId
+	local tick = now(world)
 	for _, team in teamsWithCores() do
 		if table.find(world.seen, team) == nil then
 			table.insert(world.seen, team)
@@ -436,8 +448,8 @@ local function watchTeams(world: Game)
 				known_ = known_ or gone.team == team
 			end
 			if not known_ then
-				table.insert(world.out, { team = team, tick = now })
-				push(world, { type = "teamOut", tick = now, team = team.name })
+				table.insert(world.out, { team = team, tick = tick })
+				push(world, { type = "teamOut", tick = tick, team = team.name })
 			end
 		end
 	end
@@ -481,29 +493,31 @@ local function listen(world: Game)
 		local player = e.player
 		push(world, {
 			type = "joined",
-			tick = Vars.state.updateId,
+			tick = now(world),
 			player = player.con.uuid,
 			team = player.team.name,
 		})
 	end)
 	Events.on(EventType.PlayerLeave, function(e: any)
 		local con = e.player.con
-		push(world, { type = "left", tick = Vars.state.updateId, player = con.uuid, reason = con.refusal })
+		push(world, { type = "left", tick = now(world), player = con.uuid, reason = con.refusal })
 	end)
 	Events.on(EventType.PlayerChatEvent, function(e: any)
 		push(world, {
 			type = "chat",
-			tick = Vars.state.updateId,
+			tick = now(world),
 			player = e.player.con.uuid,
 			text = e.message,
 		})
 	end)
 	Events.on(EventType.WaveEvent, function()
-		push(world, { type = "wave", tick = Vars.state.updateId, wave = Vars.state.wave })
+		push(world, { type = "wave", tick = now(world), wave = Vars.state.wave })
 	end)
 	if world.round ~= nil then
 		-- The mode says when a round is over.
-		Rounds.listen(world.round, function(event: any)
+		Rounds.listen(world.round, function(): number
+			return now(world)
+		end, function(event: any)
 			push(world, event)
 		end)
 		return
@@ -516,7 +530,7 @@ local function listen(world: Game)
 		watchTeams(world)
 		push(world, {
 			type = "roundOver",
-			tick = Vars.state.updateId,
+			tick = now(world),
 			wave = Vars.state.wave,
 			winner = e.winner.name,
 			placements = placements(world, e.winner),
@@ -730,6 +744,9 @@ local function make(begin: (world: Game) -> ()): World
 		seen = {},
 		out = {},
 		over = false,
+		ticks = 0,
+		update = 0,
+		length = 1,
 		drop = function() end,
 		packs = table.freeze({}) :: any,
 	}
@@ -775,14 +792,22 @@ local function open(world: World): Game
 	return games[world] or error("World: this world is closed", 3)
 end
 
--- Runs `ticks` updates (1 if nil), sixty of which are a second.
-function World.step(self: World, ticks: number?)
+-- Runs the game on by `ticks` (1 if nil), sixty of which are a second, in updates of `length` ticks each (1 if nil, and 4 at
+-- most); the last takes what is left. A longer update costs hardly more than one of a tick, and the rules scale by its
+-- length, so it is what a server does that is late, as upstream's. But it is another game than the same ticks one by one:
+-- who keeps the intents to play a game again keeps the arguments of every step among them.
+function World.step(self: World, ticks: number?, length: number?)
 	local running = open(self)
-	for _ = 1, whole("the number of ticks", ticks or 1, 0, 2147483647) do
-		running.host:frame()
+	local left = whole("the number of ticks", ticks or 1, 0, 2147483647)
+	local most = whole("the length of an update", length or 1, 1, Vars.maxDeltaServer)
+	while left > 0 do
+		running.length = math.min(left, most)
+		left -= running.length
+		running.host:frame(running.length)
 		if running.round == nil then
 			watchTeams(running)
 		end
+		running.ticks, running.update = now(running), Vars.state.updateId
 	end
 	running.appearances:sweep()
 end
@@ -943,7 +968,7 @@ function World.status(self: World): Status
 		teams[i] = team.name
 	end
 	return table.freeze({
-		tick = state.updateId,
+		tick = now(running),
 		wave = state.wave,
 		waveCountdown = state.wavetime,
 		enemies = state.enemies,
@@ -974,6 +999,7 @@ function World.startRound(self: World, which: (number | string)?)
 		end
 	end
 	Rounds.start(round, which)
+	running.ticks, running.update = now(running), Vars.state.updateId
 	for _, player in loading do
 		Vars.netServer:sendWorldAndAssets(player)
 	end

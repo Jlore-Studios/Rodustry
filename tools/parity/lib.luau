@@ -51,6 +51,8 @@ export type Scenario = {
 	actions: { Object }?,
 	ticks: number,
 	sample: number,
+	-- how many ticks each update is, 1 if nil
+	step: number?,
 	metrics: { string },
 	probe: digest.Probes?,
 	tolerances: { [string]: Tolerance }?,
@@ -74,6 +76,7 @@ local KEYS = {
 	units = true,
 	actions = true,
 	ticks = true,
+	step = true,
 	sample = true,
 	metrics = true,
 	probe = true,
@@ -163,6 +166,10 @@ function lib.validate(name: string, scenario: Scenario)
 	end
 	if scenario.ticks <= 0 or scenario.sample <= 0 then
 		error(`{name}: ticks and sample must be positive`, 0)
+	end
+	local step = scenario.step or 1
+	if type(step) ~= "number" or step % 1 ~= 0 or step < 1 or step > Vars.maxDeltaServer then
+		error(`{name}: a step is 1 to {Vars.maxDeltaServer} ticks`, 0)
 	end
 	for key in scenario :: any do
 		if not KEYS[key] then
@@ -923,7 +930,7 @@ local function play(game: Host.Host, name: string, scenario: Scenario): Digest
 			end
 			act(a)
 		end
-		game:frame()
+		game:frame(scenario.step)
 		if tick % scenario.sample == 0 then
 			table.insert(samples, sample(tick))
 		end

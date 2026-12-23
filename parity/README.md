@@ -88,6 +88,8 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
   `{"ints": [1]}`, `{"bytes": [-1]}`, `{"float": 1}`, `{"build": [5, 5]}`, and `{"code": "end"}`, a processor's code as its
   config takes it (link it with a `pos` for each block).
 - A unit whose team has no core goes over its cap and dies on the first tick: give its team a core.
+- `step` (optional, 1): how many ticks each update is, up to upstream's `maxDeltaServer`, 4: what its server does when it is late.
+  `ticks`, `sample` and an action's `tick` still count updates.
 - `ticks`: how many updates to run. `sample`: a digest every this many, and one at tick 0, after `logic.play()`.
 - `metrics`: what each digest holds.
   - Numbers: `wave`, `wavetime`, `enemies`, `updateId`, `gameOver`, `time`, `units`, `buildings`, `bullets`.
@@ -120,10 +122,10 @@ Mindustry isn't deterministic as it stands. Both sides run a scenario this way, 
 (`src/api/Host.luau`):
 
 - Each frame is upstream's dedicated server's: posted tasks, `Time.updateGlobal()`, `asyncCore.begin()`,
-  `logic.update()`, `asyncCore.end()`. The delta is 1 tick.
-- The clock moves a sixtieth of a second a frame and stands still within one. The port's is `Time.millis()`.
+  `logic.update()`, `asyncCore.end()`. The delta is 1 tick, or the scenario's `step`.
+- The clock moves a sixtieth of a second a tick and stands still within one. The port's is `Time.millis()`.
 - Upstream's threads run between frames, to completion: the pathfinder's loop once a frame, the control pathfinder's
-  every second frame, the fog's when it has work. In the port they do this themselves at the end of the game's update
+  every second frame (each one, from 2 ticks a step on), the fog's when it has work. In the port they do this themselves at the end of the game's update
   (`PathClock`, `FogControl.run`).
 - A scenario starts at game time 0, with `Mathf.rand` and `GlobalVars.rand` seeded, `Lightning.lastSeed` and entity ids
   from 0, and the entity pools empty.

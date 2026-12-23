@@ -1,0 +1,16 @@
+{
+  "about": "As waves-ground, by a server that is late: 2 ticks at a time.",
+  "map": {"width": 36, "height": 36, "floor": "stone", "tiles": [
+    {"x": 30, "y": 6, "overlay": "spawn"},
+    {"x": 18, "y": 0, "y2": 27, "block": "stone-wall"}
+  ]},
+  "rules": {"canGameOver": false, "waves": true, "waveTimer": true, "waveSpacing": 300, "initialWaveSpacing": 60, "dropZoneRadius": 40, "spawns": [{"type": "dagger", "end": 10, "unitScaling": 1, "max": 4}]},
+  "blocks": [
+    {"block": "core-shard", "x": 6, "y": 20}
+  ],
+  "step": 2,
+  "ticks": 450,
+  "sample": 30,
+  "metrics": ["wave", "wavetime", "enemies", "unitList", "rand"],
+  "probe": {"dagger": ["vel.x", "vel.y", "baseRotation()"]}
+}

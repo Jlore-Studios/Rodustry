@@ -346,8 +346,8 @@ return {
 			},
 		}
 		local ticks = 0
-		local runner = world.load("roblox/server/Runner").new(function()
-			ticks += 1
+		local runner = world.load("roblox/server/Runner").new(function(due: number)
+			ticks += due
 			if ticks == 100 then
 				error("the hundredth")
 			end
@@ -360,12 +360,12 @@ return {
 		end
 		assert.equal(ticks, 60)
 		heartbeat(10)
-		assert.equal(ticks, 65)
+		assert.equal(ticks, 64)
 		runner:stop()
 		assert.equal(connected, 0)
 		runner:start()
 		for _ = 1, 10 do
-			heartbeat(5 / 60)
+			heartbeat(4 / 60)
 		end
 		assert.equal(ticks, 100)
 		assert.equal(connected, 0)

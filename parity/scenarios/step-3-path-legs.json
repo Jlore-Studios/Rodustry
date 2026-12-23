@@ -1,0 +1,36 @@
+{
+  "about": "As path-legs, by a server that is late: 3 ticks at a time.",
+  "map": {"width": 56, "height": 40, "floor": "stone", "tiles": [
+    {"x": 18, "x2": 22, "y": 0, "y2": 31, "floor": "deep-water"},
+    {"x": 32, "x2": 33, "y": 6, "y2": 39, "block": "stone-wall"},
+    {"x": 38, "x2": 42, "y": 14, "y2": 20, "floor": "deep-tainted-water"},
+    {"x": 8, "x2": 9, "y": 12, "y2": 20, "block": "boulder"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false, "unitCap": 50},
+  "blocks": [
+    {"block": "core-shard", "x": 5, "y": 35},
+    {"block": "titanium-wall", "x": 26, "x2": 27, "y": 4, "y2": 24}
+  ],
+  "units": [
+    {"type": "atrax", "x": 5, "y": 14, "moveTo": [48, 17]},
+    {"type": "spiroct", "x": 6, "y": 22, "moveTo": [48, 28]},
+    {"type": "arkyid", "x": 8, "y": 8, "moveTo": [46, 8]},
+    {"type": "merui", "x": 12, "y": 28, "moveTo": [40, 17]},
+    {"type": "stell", "x": 12, "y": 4, "moveTo": [48, 34]}
+  ],
+  "actions": [
+    {"tick": 167, "do": "unit", "unit": 0, "moveTo": [26, 14]},
+    {"tick": 187, "do": "unit", "unit": 3, "moveTo": [10, 10]}
+  ],
+  "step": 3,
+  "ticks": 400,
+  "sample": 20,
+  "metrics": ["unitList", "rand"],
+  "probe": {
+    "atrax": ["vel.x", "vel.y", "baseRotation()", "controller().targetPos"],
+    "spiroct": ["vel.x", "vel.y", "baseRotation()", "controller().targetPos"],
+    "arkyid": ["vel.x", "vel.y", "baseRotation()", "controller().targetPos"],
+    "merui": ["vel.x", "vel.y", "baseRotation()", "controller().targetPos"],
+    "stell": ["vel.x", "vel.y", "controller().targetPos"]
+  }
+}
