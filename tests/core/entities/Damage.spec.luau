@@ -11,6 +11,8 @@ local Damage = require("../../../src/core/entities/Damage")
 local Events = require("../../../src/core/arc/Events")
 local EventType = require("../../../src/core/game/EventType")
 local ExplosionShield = require("../../../src/core/world/blocks/ExplosionShield")
+local Fire: any = require("../../../src/core/entities/Fire")
+local Fires = require("../../../src/core/entities/Fires")
 local Fx = require("../../../src/core/content/Fx")
 local Groups = require("../../../src/core/gen/Groups")
 local Mathf = require("../../../src/core/arc/math/Mathf")
@@ -260,6 +262,155 @@ return {
 		end)
 		Vars.indexer = nil
 		assert.truthy(ok, err)
+	end),
+
+	["a client seeks out what was suppressed, now and then"] = bullets.headless(function()
+		bullets.emptyWorld(8, 8)
+		local wall = bullets.addBuild(Vars.content:block("thorium-wall-large"), Team.sharded, 3, 3, 1000)
+		function wall.applyHealSuppression() end
+		function wall.wasRecentlyHealed(): boolean
+			return true
+		end
+		local count = 1
+		Vars.indexer = {
+			eachBlock = function(_: any, _: any, _: number, _: number, _: number, _: any, cons: any)
+				for _ = 1, count do
+					cons(wall)
+				end
+			end,
+		}
+		local function suppress(chance: number): { any }
+			return bullets.shown({ "regenSuppressSeek" }, function()
+				Damage.applySuppression(Team.crux, 1, 2, 3, 40, 0, chance, wall)
+				Time.update()
+			end)
+		end
+		Vars.headless = false
+		local ok, err = pcall(function()
+			-- half the time asked for left on it, or less, counts as new
+			Time.setInternalTime(100)
+			wall.healSuppressionTime = 120
+			Mathf.rand:setSeed(5)
+			local shown = suppress(1)
+			Mathf.rand:setSeed(5)
+			Mathf.random(1) -- the delay: a chance of 1 draws nothing
+			local x = f32(wall.x + Mathf.range(8))
+			local y = f32(wall.y + Mathf.range(8))
+			local Pal = require("../../../src/core/graphics/Pal")
+			assert.equal(#shown, 1)
+			assert.truthy(rawequal(table.remove(shown[1]), wall))
+			assert.equal(shown[1], { "regenSuppressSeek", x, y, 0, Pal.sapBullet } :: { any })
+			wall.healSuppressionTime = 200
+			assert.equal(#suppress(1), 0)
+			-- the more buildings, the less of a chance each
+			wall.healSuppressionTime = 0
+			count = 4
+			local total = 0
+			for _ = 1, 200 do
+				total += #suppress(1)
+			end
+			assert.truthy(total > 150 and total < 250, `{total} of 800`)
+		end)
+		Vars.headless = true
+		Vars.indexer = nil
+		assert.truthy(ok, err)
+	end),
+
+	["incendiaries light tiles around"] = bullets.headless(function()
+		bullets.emptyWorld(16, 16)
+		Mathf.rand:setSeed(9)
+		Damage.createIncend(64, 60, 30, 6)
+		local lit = {}
+		for _, tile in Vars.world.tiles do
+			if Fires.get(tile) ~= nil then
+				lit[`{tile.x} {tile.y}`] = true
+			end
+		end
+		-- the same draws, and a new fire's own two
+		Groups.clear()
+		Mathf.rand:setSeed(9)
+		local want = {}
+		for _ = 1, 6 do
+			local x = f32(64 + Mathf.range(30))
+			local tile = Vars.world:tileWorld(x, f32(60 + Mathf.range(30)))
+			if want[`{tile.x} {tile.y}`] == nil then
+				want[`{tile.x} {tile.y}`] = true
+				Fire.create()
+			end
+		end
+		assert.equal(lit, want)
+		-- off the world there is nothing to light
+		Damage.createIncend(-900, -900, 1, 5)
+	end),
+
+	["armor takes its part of a blast, and one without a radius hits what it is on in full"] = bullets.headless(
+		function()
+			bullets.emptyWorld(8, 8)
+			local unit = bullets.addUnit(Vars.content:unit("dagger"), Team.crux, 32, 32, 1, 8, 1000)
+			unit.armor = 10
+			Groups.unit:updatePhysics()
+			bullets.updateTeams()
+			local source: any = { type = { buildingDamageMultiplier = 1 }, team = Team.sharded }
+			local function hit(radius: number, scaled: boolean, armorMult: number?): number
+				unit.health = 1000
+				Damage.damage(Team.sharded, 32, 32, radius, 30, false, true, false, scaled, source, armorMult)
+				return 1000 - unit.health
+			end
+			assert.equal(hit(20, false), 20)
+			assert.equal(hit(20, false, 0.5), 25)
+			assert.equal(hit(20, false, 0), 30)
+			assert.equal(hit(0, true), 20)
+			unit.health = 1000
+			Damage.damage(32, 32, 20, 30)
+			assert.equal(unit.health, 980)
+		end
+	),
+
+	["a player in a blast past everything triggers its achievement"] = bullets.headless(function()
+		bullets.emptyWorld(8, 8)
+		local unit = bullets.addUnit(Vars.content:unit("dagger"), Team.crux, 32, 32, 0, 8, 1000)
+		Groups.unit:updatePhysics()
+		bullets.updateTeams()
+		local deaths = 0
+		local function count()
+			deaths += 1
+		end
+		Events.run(EventType.Trigger.exclusionDeath, count)
+		local function blast(damage: number, complete: boolean): number
+			deaths = 0
+			Damage.damage(Team.sharded, 32, 32, 20, damage, complete)
+			return deaths
+		end
+		assert.equal(blast(9999999, true), 0)
+		function unit.isPlayer(): boolean
+			return true
+		end
+		assert.equal(blast(9999999, true), 1)
+		assert.equal(blast(9999998, true), 0)
+		assert.equal(blast(9999999, false), 0)
+	end),
+
+	["an explosion has its limits"] = bullets.headless(function()
+		bullets.emptyWorld(4, 4)
+		local fires = 0
+		function Bullets.fireball.createNet()
+			fires += 1
+		end
+		local function explode(flammability: number, explosiveness: number): number
+			fires = 0
+			return #bullets.shown({ "blockExplosionSmoke" }, function()
+				Damage.dynamicExplosion(8, 8, flammability, explosiveness, 0, 16, true)
+				for _ = 1, 80 do
+					Time.update()
+				end
+			end) - 1
+		end
+		assert.equal({ explode(119, 0), fires }, { 0, 30 })
+		assert.equal({ explode(400, 0), fires }, { 0, 30 })
+		assert.equal({ explode(9, 0), fires }, { 0, 3 })
+		assert.equal({ explode(0, 270), fires }, { 24, 0 })
+		assert.equal({ explode(0, 400), fires }, { 25, 0 })
+		assert.equal({ explode(0, 3), fires }, { 1, 0 })
 	end),
 
 	["an explosion shows what Java's does"] = bullets.headless(function()
