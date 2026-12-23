@@ -60,8 +60,9 @@ export type Options = {
 	clock: () -> number,
 	wait: (seconds: number) -> (),
 	spawn: (run: () -> ()) -> (),
-	-- Hears of a file that isn't kept, for the player has no room for it.
-	refused: (player: Player, name: string) -> (),
+	-- Hears of a file that isn't kept, for the player has no room for it. No name: nothing that they change is kept from
+	-- now on in this visit, for their machine sent too much or what makes no sense.
+	refused: (player: Player, name: string?) -> (),
 }
 
 export type Kept = typeof(setmetatable(
@@ -122,6 +123,15 @@ local function finish(self: Kept, player: Player, shelf: Shelf)
 	self.closing -= 1
 end
 
+local function isLeaving(self: Kept, userId: number): boolean
+	for player, shelf in self.shelves do
+		if shelf.leaving and player.UserId == userId then
+			return true
+		end
+	end
+	return false
+end
+
 local function load(self: Kept, player: Player): Shelf
 	local shelf: Shelf = {
 		files = {},
@@ -136,6 +146,10 @@ local function load(self: Kept, player: Player): Shelf
 		leaving = false,
 	}
 	self.shelves[player] = shelf
+	-- One who left this server and is back already: their last save comes first.
+	while isLeaving(self, player.UserId) do
+		self.options.wait(0.1)
+	end
 	local ok, files: any = pcall(function(): any
 		return self.options.store:load(player.UserId)
 	end)
@@ -175,11 +189,17 @@ function Kept.take(self: Kept, player: Player, chunk: any)
 	local shelf = self.shelves[player]
 	if shelf == nil or not shelf.held or shelf.leaving or type(chunk) ~= "buffer" then
 		return
-	elseif not self.bytes:take(player.UserId, buffer.len(chunk), self.options.clock()) then
+	end
+	local broken = shelf.reader.broken
+	if not self.bytes:take(player.UserId, buffer.len(chunk), self.options.clock()) then
 		-- What follows makes no sense without it.
 		shelf.reader.broken = true
 	end
-	for _, packet in shelf.reader:read(chunk) do
+	local packets = shelf.reader:read(chunk)
+	if shelf.reader.broken and not broken then
+		self.options.refused(player, nil)
+	end
+	for _, packet in packets do
 		local change = KeptFiles.change(packet)
 		if change == nil then
 			continue

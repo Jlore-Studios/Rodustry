@@ -194,6 +194,8 @@ return keep({ Core, Vars }, {
 			assert.equal(player.mouseX, 77)
 			ana.link:leave()
 			assert.equal(names(it), {})
+			-- Nothing waits for one who is gone.
+			assert.equal(it.game.world:packets(tostring(ana.player.UserId)), {})
 			it.tick(5)
 			assert.equal(it.game.world:status().tick, 60)
 			assert.equal(it.heard(ana), {})
@@ -209,11 +211,24 @@ return keep({ Core, Vars }, {
 			assert.equal(names(it), { "Ana" })
 			assert.equal(count(it.heard(ana), "WorldStream"), 2)
 
+			-- One who leaves before their client has loaded the world is out all the same.
+			ana.link:leave()
+			it.place.now += 10
+			ana.link:enter({})
+			assert.equal(it.game.seats[1].inside, true)
+			ana.link:leave()
+			assert.equal(it.game.seats[1].inside, false)
+			it.place.now += 10
+			ana.link:enter({})
+			ana.link:send({ type = "connectConfirm" })
+			assert.equal(names(it), { "Ana" })
+
 			-- And out of the place.
 			it.place.server.services.Players.PlayerRemoving:fire(ana.player)
 			it.game:remove(ana.player)
 			assert.equal(names(it), {})
 			assert.equal(#it.game.seats, 0)
+			assert.equal(it.game.options.texts.writers[ana.player], nil)
 			it.game:remove(ana.player)
 		end)
 	end,
@@ -351,19 +366,48 @@ return keep({ Core, Vars }, {
 					ana.link:send({ type = "tileConfig", build = { x = 14, y = 10 }, value = `sign {applied}` })
 				end)()
 			end
+			-- What the message says once the filter has answered, a tick after the player's client is back: without a unit
+			-- they couldn't write on it.
+			local function answered(): string
+				it.tick(2)
+				assert.equal(coroutine.resume(waiting), true)
+				return Vars.world:tile(14, 10).build.message:toString()
+			end
 			write()
 			it.game:begin()
 			ana.link:send({ type = "connectConfirm" })
-			coroutine.resume(waiting)
-			assert.equal(Vars.world:tile(14, 10).build.message:toString(), "")
+			assert.equal(answered(), "")
 			-- Nor for the player once they left and came back.
 			it.place.now += 60
 			applied += 1
 			write()
 			ana.link:enter({})
 			ana.link:send({ type = "connectConfirm" })
-			coroutine.resume(waiting)
-			assert.equal(Vars.world:tile(14, 10).build.message:toString(), "")
+			assert.equal(answered(), "")
+			-- When nothing changed meanwhile, it is taken.
+			it.place.now += 60
+			applied += 1
+			write()
+			assert.equal(answered(), "sign 2")
+			-- One who has left can't write, and hears nothing of a text that isn't taken.
+			it.place.now += 60
+			applied += 1
+			write()
+			ana.link:leave()
+			it.tick(2)
+			-- In place of the world, one that keeps what it is asked to do.
+			local did, world = {}, it.game.world
+			it.game.world = {
+				apply = function(_world: any, _id: string, intent: any)
+					table.insert(did, intent)
+				end,
+			}
+			assert.equal(coroutine.resume(waiting), true)
+			table.clear(ana.events)
+			it.game:refuse(ana.player, "chat", { type = "tileConfig", build = { x = 14, y = 10 } })
+			it.game.world = world
+			assert.equal(did, {})
+			assert.equal(ana.events, {})
 		end)
 	end,
 
@@ -470,6 +514,8 @@ return keep({ Core, Vars }, {
 			breakDown()
 			it.tick(1)
 			assert.equal(it.game.round, 5)
+			-- To the tick.
+			it.game.age = it.Game.FAILED_EARLY - 1
 			breakDown()
 			assert.errors(function()
 				it.tick(1)
