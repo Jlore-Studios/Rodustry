@@ -44,7 +44,8 @@ create the next. The first takes a second or two, for the content; the others on
     are overlays.
   - `blocks`: a list of `{ block, x, y, rotation?, team? }`, put down in order. `rotation` is 0 to 3, from the right,
     counterclockwise. `team` is `"sharded"` unless said. A block that sticks out of the map is refused.
-- `mode`: upstream's `Gamemode`, `"survival"` (the default), `"sandbox"`, `"attack"` or `"pvp"`.
+- `mode`: upstream's `Gamemode`, `"survival"` (the default), `"sandbox"`, `"attack"` or `"pvp"`, or one of Rodustry's own,
+  `"hexPvp"` or `"towerDefense"`, which take other options ("Rounds", below).
 - `rules`: fields of upstream's `Rules`, set after the mode's: numbers, booleans and strings, `defaultTeam` and `waveTeam` by
   name, and `loadout`, amounts by item. The waves are upstream's default ones.
 - `planets`: the planets whose content the world allows. Blocks and units that none of them has are banned: nobody can build
@@ -61,7 +62,8 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 | `join(options)`, `leave(id)`, `players()` | Lets a player in or out, and lists those who play. |
 | `packets(id)` | The bytes for a player's client since the last call ("Clients", below). |
 | `apply(id, intent)` | Does what a player asks, or says why not. |
-| `status()` | `tick`, `wave`, `waveCountdown` (ticks), `enemies`, `gameOver`, `paused`, `units`, `buildings`, and `teams`, those with a core. |
+| `startRound(which?)`, `hexes()` | For modes that play in rounds ("Rounds", below). |
+| `status()` | `tick`, `wave`, `waveCountdown` (ticks), `enemies`, `gameOver`, `paused`, `units`, `buildings`, `teams`, those with a core, and `round` in a mode that plays in them. |
 | `events()` | What happened since the last call, in order. |
 | `hash()` | A string that stands for the whole state. Worlds with the same one are the same game, and stay so if stepped alike. |
 | `isClosed()`, `close()` | Ends the world. Every other method errors from then on. |
@@ -76,6 +78,46 @@ Events have a `type` and the `tick` they came in:
 - `roundOver`, once a world: the `winner`, the `wave`, and `placements`, a list of places from first to last, each a list of
   teams. After the winner come the teams that still have a core, then those that are out, the last to go first. Teams that
   went in the same tick share a place. The world can still be stepped.
+
+## Rounds: Hex PvP and Tower Defense
+
+```lua
+local world = Rodustry.createWorld({ mode = "hexPvp", config = { rings = 2 }, seed = 7 })
+local world = Rodustry.createWorld({ mode = "towerDefense" })
+```
+
+These two modes make their maps themselves and play round after round in one world. Their rules are in
+[lanes/game.md](lanes/game.md). They take `seed` and `rules` (set after the mode's, in every round), and no `map` or `planets`:
+
+- `config`: changes to the mode's numbers, by the names in `src/core/modes/HexConfig.luau` and `TowerConfig.luau`.
+- `maps`, for `"towerDefense"`: the maps it plays in turn, as `TowerMaps.luau` writes them.
+- `round`: what the first round is, as `startRound` takes it.
+
+The first round is on when `createWorld` returns. When one is over the world can still be stepped, and nothing else begins
+until the host calls `world:startRound(which?)`. `which` is the round's seed in `"hexPvp"` (drawn from the world's if nil) and
+a map's name in `"towerDefense"` (the next one if nil). Everyone who is there plays in it. A round that is still on ends
+without a result. A player with a client is sent the new world, isn't in `players()` meanwhile, and is back when their
+client says `connectConfirm` again. `tick` starts over with each round.
+
+- The mode gives out the teams, so `join` takes no `team`. In `"hexPvp"` a player for whom no hex is free watches.
+- `status().round` is `{ mode, number, running, elapsed }`, with `left` (ticks) in `"hexPvp"`, and `map` and `cleared` (waves)
+  in `"towerDefense"`.
+- `world:hexes()` lists every hex as `{ x, y, team }`: its middle tile and who holds it. Hex 0 of an event is the first.
+
+Their events, besides `wave`, `joined`, `left` and `chat` (`teamOut` and `roundOver` don't come):
+
+- `roundStart`: `round` (its number), `mode`, and its `seed` or `map`.
+- `hexCaptured`: `hex` went `from` one team `to` another. A player's first hex counts.
+- `playerOut`: `player` lost their last hex, or left. `team`, and `hexes`, how many they held on leaving.
+- `hexRoundOver`: `round`, `reason` (`"timer"`, `"lastPlayer"`, or `"empty"`), `elapsed`, and `placements`, best first:
+  `{ player, name, team, place, hexes, fell? }`. Those who did as well share a `place`. `fell` is when they were out.
+- `coreReached`: an enemy got through. `unit` (its id), `unitType` and the `damage` to the core.
+- `towerRoundOver`: the core fell. `round`, `map`, `elapsed`, `waves` (how many were cleared) and `players`.
+- `breakVote`, `breakVoteOver`: a vote for the building at `x`, `y`, called by `player`: `needed` votes pass it, and it `passed`
+  or not.
+
+In `"towerDefense"` only the player who began a block takes it down, unless a vote opens it to all: the intents `breakVote`
+and `castBreakVote`.
 
 ## Players
 
@@ -124,6 +166,8 @@ the same names. A tile is `{ x, y }`, a building any tile it is on, a unit its i
 | `menuChoose` | `menuId`, `option` |
 | `textInputResult` | `textInputId`, `text?` (left out: they closed it) |
 | `pingLocation` | `x`, `y`, `text?` |
+| `breakVote` | `tile`: calls a vote to let anyone take this building down (`"towerDefense"`) |
+| `castBreakVote` | `yes` (true or false) |
 | `sendChatMessage` | `message`. One that starts with `/` is a command (`/help`). |
 
 - A plan is `{ x, y, block, rotation?, config? }` or `{ x, y, breaking = true }`, up to 20 of them. Send them again with each
@@ -176,5 +220,4 @@ What to count on:
 - A player's plans shown to their team (`clientPlanSnapshot`), and menus built by a server (`menuBuilderChoose`).
 - Deltas inside the snapshots' buffers.
 - Appearance: a skin id and a name-style id per unit, building and player, which the renderer reads.
-- The Hex PvP and Tower Defense presets, and the hexes each team holds in a round's result.
 - Schematics: encode and decode Mindustry schematic strings.

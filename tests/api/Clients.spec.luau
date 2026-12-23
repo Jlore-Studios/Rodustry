@@ -347,11 +347,14 @@ return keep({ Core, Vars }, {
 			world:join({ id = "a", name = "Ana", client = true })
 			for _ = 1, 2 do
 				world:apply("a", { type = "connectConfirm" })
-				local before = Vars.netServer.snapshotSyncTime
-				repeat
-					world:step(1)
-				until Vars.netServer.snapshotSyncTime ~= before
-				moment()
+				-- In a later round, the core makes the player's unit after a second, as after any death.
+				for _ = 1, 7 do
+					local before = Vars.netServer.snapshotSyncTime
+					repeat
+						world:step(1)
+					until Vars.netServer.snapshotSyncTime ~= before
+					moment()
+				end
 				table.insert(hexes, world:hexes())
 				world:startRound()
 			end
@@ -360,6 +363,7 @@ return keep({ Core, Vars }, {
 		play(moments, function(loads, confirmed)
 			assert.equal({ loads, confirmed }, { 2, 2 })
 			local mine = 0
+			assert.equal(#hexes[2], 7)
 			for _, hex in hexes[2] do
 				local core = Vars.world:build(hex.x, hex.y)
 				assert.equal({ core.block.name, core.team.name }, { "core-shard", hex.team })
