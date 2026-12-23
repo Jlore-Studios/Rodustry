@@ -1398,6 +1398,8 @@ function Block.researchRequirements(self: Block): { any }
 	if self.researchCostMultiplier <= 0 then
 		return ItemStack.empty
 	end
+	-- a mod asks before init, which is what makes it a map
+	self.researchCostMultipliers = adoptMap(self.researchCostMultipliers, ObjectFloatMap)
 	local multiplier = self.researchCostMultiplier
 	local out = table.create(#self.requirements)
 	for i, stack in self.requirements do

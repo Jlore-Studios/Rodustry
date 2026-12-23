@@ -8,6 +8,7 @@ local json = require("../../../tools/json")
 local parity = require("../../../tools/content/parity")
 local lib = require("../../../tools/content/lib")
 local fs = require("@lune/fs")
+local Attribute = require("../../../src/core/world/meta/Attribute")
 local Class = require("../../../src/core/java/Class")
 local ContentParser = require("../../../src/core/mod/ContentParser")
 local ContentType = require("../../../src/core/ctype/ContentType")
@@ -35,13 +36,9 @@ local PENDING: { [string]: { string } } = {
 	driver = { "block/pack-thrower.bullet", "bullet#203 is made" },
 	-- SpawnGroup.read (the game and saves lanes).
 	["unit waves"] = { "SpawnGroup: not yet ported (LegacyIO)" },
-	-- entities/effect (the view lane).
-	effects = { "not yet ported (mindustry.entities.effect.ParticleEffect)" },
 	-- FileMapGenerator and AsteroidGenerator (the maps lane).
 	sector = { "SectorPreset: not yet ported (map generators)" },
 	generator = { "not yet ported (mindustry.maps.planet.AsteroidGenerator)" },
-	-- Objectives (the game lane).
-	research = { "TechTree: not yet ported (Objectives)" },
 }
 
 local function chain(thrown: any): { string }
@@ -160,6 +157,7 @@ tests["a pack's files become what Java's parser makes of them"] = function()
 	local text = fs.readFile(PATH)
 	local packs, decoded = json.decode(text), lib.decode(text)
 	local old = { Vars.headless, Core.bundle, Log.logger, Log.useColors } :: { any }
+	local attributes = Attribute.all
 	Vars.headless = true
 	Core.bundle = I18NBundle.createEmptyBundle()
 	Log.useColors = false
@@ -195,6 +193,11 @@ tests["a pack's files become what Java's parser makes of them"] = function()
 		end
 	end
 	Vars.headless, Core.bundle, Log.logger, Log.useColors = table.unpack(old, 1, 4)
+	-- The packs added attributes of their own.
+	for i = #attributes + 1, #Attribute.all do
+		Attribute.map:remove(Attribute.all[i].name)
+	end
+	Attribute.all = attributes
 	-- The packs edited the base game's content: later specs get it new.
 	Vars.init()
 	Vars.content:createBaseContent()
