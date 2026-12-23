@@ -1,8 +1,8 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- Java's Character, for what the port needs of it: digit(ch, radix) and isDigit(ch) on a char, a UTF-16 code unit (0
--- to 0xffff), as Java reads chars out of a String (Obj.utf16 gives a string's units), and toLowerCase, toUpperCase and
--- isUpperCase on a char or any code point.
+-- to 0xffff), as Java reads chars out of a String (Obj.utf16 gives a string's units), and so isWhitespace(ch), and
+-- toLowerCase, toUpperCase and isUpperCase on a char or any code point.
 --
 -- digit accepts what Java's does: Unicode's decimal digits in every script (U+0660 to U+0669 are 0 to 9, as are the
 -- fullwidth U+FF10 to U+FF19), and Latin letters, ASCII and fullwidth, as 10 to 35. RUNS holds them as Java 21 reads
@@ -59,6 +59,20 @@ Character.RUNS = table.freeze({
 })
 
 local RUNS = Character.RUNS
+
+-- Java's Character.isWhitespace(char): the controls U+0009 to U+000D and U+001C to U+001F, and every space, line and
+-- paragraph separator but the ones that don't break (U+00A0, U+2007, U+202F).
+function Character.isWhitespace(ch: number): boolean
+	if ch < 0x1680 then
+		return ch == 32 or (ch >= 9 and ch <= 13) or (ch >= 28 and ch <= 31)
+	end
+	return ch == 0x1680
+		or (ch >= 0x2000 and ch <= 0x200a and ch ~= 0x2007)
+		or ch == 0x2028
+		or ch == 0x2029
+		or ch == 0x205f
+		or ch == 0x3000
+end
 
 -- Java's Character.digit(char, radix): the char's value in radix, or -1 if it isn't a digit there or the radix is
 -- outside 2 to 36.
