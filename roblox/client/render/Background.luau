@@ -7,6 +7,7 @@
 --   background:begin(buffer)     whether what goes into this buffer is its own: then the steps that follow go to step
 --   background:step(source)      a "gl" or "mesh" step
 --   background:find(texture)     what stands for that buffer's texture, a Frame, or nil. Once each frame that shows it
+--   background:next()            each frame of the screen ends with this
 local Assets = require("./Assets")
 local Scene = require("./Scene")
 
@@ -99,6 +100,10 @@ function Background.find(self: Background, texture: any): Frame?
 		end
 	end
 	return self.holder
+end
+
+function Background.next(self: Background)
+	self.scene:next()
 end
 
 return Background

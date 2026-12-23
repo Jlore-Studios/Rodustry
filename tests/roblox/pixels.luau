@@ -7,6 +7,9 @@
 --   service.images                  the images made that are not destroyed
 --   service.locked[uri] = true      an image that can't be read
 --   service.memory = 3              how many more images there is memory for: any number, if nil
+--   service.used()                  the megabytes that the images take, of the 80 that a client has for what it can edit
+--   service.stays                   whether content that can't be edited can be made of one, whose Uri is "opaque:<n>"
+--   service.slow = wait             what that waits for, if it doesn't come at once
 --   pixels.at(image, x, y)          a pixel's red, green, blue and alpha, from 0 to 255, from 0 at the top left
 local assert = require("../assert")
 local roblox: any = require("@lune/roblox")
@@ -103,7 +106,8 @@ local function newImage(service: any, size: any): any
 end
 
 function pixels.service(): any
-	local service: any = { images = {}, made = 0, locked = {}, memory = nil, read = {} }
+	local service: any = { images = {}, made = 0, locked = {}, memory = nil, read = {}, stays = true, slow = nil }
+	service.opaques = 0
 	function service.CreateEditableImage(_self: any, options: any): any
 		if service.memory ~= nil then
 			if service.memory == 0 then
@@ -120,6 +124,24 @@ function pixels.service(): any
 			error("no access")
 		end
 		return newImage(service, Vector2.new(32, 32))
+	end
+	function service.used(): number
+		local sum = 0
+		for image in service.images do
+			sum += image.Size.X * image.Size.Y * 4 / 1048576
+		end
+		return sum
+	end
+	-- content: what Content.fromObject gave for an image. Studio was seen to take 50 ms for one of 960 by 960.
+	function service.CreateDataModelContentAsync(_self: any, _content: any): (any, any)
+		if service.slow ~= nil then
+			service.slow()
+		end
+		if not service.stays then
+			return roblox.Enum.CreateContentResult.StorageLimitExceeded, nil
+		end
+		service.opaques += 1
+		return roblox.Enum.CreateContentResult.Success, roblox.Content.fromUri(`opaque:{service.opaques}`)
 	end
 	-- How many images there are.
 	function service.count(): number

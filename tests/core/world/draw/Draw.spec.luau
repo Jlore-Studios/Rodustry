@@ -964,7 +964,7 @@ return {
 		drawer.parts:add(part("own"))
 		drawer:setAmmoParts({ "copper", Seq.with(part("ammo")) })
 		-- Building's int rotation is 2, for left. The turret's own, which hides it in Java, is 30 degrees.
-		local built: any = setmetatable({
+		local turret: any = setmetatable({
 			block = { region = newRegion("top"), elevation = 1 },
 			x = 3,
 			y = 4,
@@ -986,7 +986,7 @@ return {
 		}, { __index = Turret.TurretBuild })
 		drawn.withAtlas({}, function(list)
 			draws(list, function()
-				drawer:draw(built)
+				drawer:draw(turret)
 			end)
 		end)
 		assert.equal(seen, { { "own", 4, 30 }, { "ammo", 4, 30 } })

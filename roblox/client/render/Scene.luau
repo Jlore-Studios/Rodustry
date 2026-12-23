@@ -10,8 +10,11 @@
 --
 --   scene:settled()    whether there is nothing left to do for the last scene
 --   scene:again()      does some more for it, and gives what to show
+--   scene:next()       each frame of the screen ends with this. After IDLE of them that didn't show the scene, it lets go
+--                      of all it has made: a client has 80 MB for all the meshes and images it can edit
 --
--- A body's mesh is made once. It takes a while, a part of it each frame, and the body shows when all of it is there. The
+-- A body's mesh is made once. It takes a while, a part of it each frame, and the body shows when all of it is there. One is
+-- made after another: while it can grow, a mesh takes 10 MB, however small it is, and then what it needs. The
 -- light is Globe's, a color to a tile: the frame itself lights nothing. Each frame works out some tiles anew, and only
 -- while the light or the camera moves. So the light may be some frames late.
 --
@@ -44,6 +47,8 @@ local TILES_AT_ONCE, LIT_AT_ONCE = 250, 1500
 local SMALL, LARGE, COARSE, AIR_AT_ONCE = 16, 128, 4, 1280
 -- How many frames a body that isn't drawn keeps its mesh.
 local KEEP = 1200
+-- How many frames all of them keep theirs when none is drawn.
+local IDLE = 120
 
 -- The sides of the sky: the image, the way to it and the way up on it. OpenGL's cube is mirrored for who is inside it. An
 -- image can't be here, so the whole sky is, from left to right.
@@ -121,6 +126,12 @@ export type Scene = typeof(setmetatable(
 		whole: boolean,
 		skyDrawn: boolean,
 		airs: number,
+		-- The bodies whose meshes are to be made, and whether they are being made.
+		queue: { Body },
+		building: boolean,
+		-- Whether it was shown in this frame of the screen, and how many it wasn't since.
+		used: boolean,
+		idle: number,
 	},
 	Scene
 ))
@@ -158,6 +169,10 @@ function Scene.new(assets: Assets.Assets, pause: () -> ()): Scene
 		whole = false,
 		skyDrawn = false,
 		airs = 0,
+		queue = {},
+		building = false,
+		used = false,
+		idle = 0,
 	}, Scene)
 end
 
@@ -251,7 +266,21 @@ local function build(self: Scene, body: Body)
 			)
 			mesh:SetFaceColors(speck, { clear, clear, clear })
 		end
-		local part = AssetService:CreateMeshPartAsync(Content.fromObject(mesh))
+		-- Each vertex came with a color of its own.
+		mesh:RemoveUnused()
+		local fixed = AssetService:CreateEditableMeshAsync(Content.fromObject(mesh), { FixedSize = true })
+		if body.gone then
+			fixed:Destroy()
+			return
+		end
+		-- What is in it has the same numbers there.
+		mesh:Destroy()
+		piece.mesh = fixed
+		-- Nothing touches it.
+		local part = AssetService:CreateMeshPartAsync(
+			Content.fromObject(fixed),
+			{ CollisionFidelity = Enum.CollisionFidelity.Box }
+		)
 		if body.gone then
 			part:Destroy()
 			return
@@ -269,6 +298,21 @@ local function build(self: Scene, body: Body)
 		end
 	end
 	body.ready = true
+end
+
+-- Makes the meshes of the bodies that wait for theirs.
+local function work(self: Scene)
+	self.building = true
+	while self.queue[1] ~= nil do
+		local body = table.remove(self.queue, 1) :: Body
+		if not body.gone then
+			local ok, err = pcall(build :: any, self, body)
+			if not ok and not body.gone then
+				warn(`Rodustry: a planet has no mesh: {err}`)
+			end
+		end
+	end
+	self.building = false
 end
 
 local function drop(self: Scene, key: buffer, body: Body)
@@ -347,12 +391,10 @@ local function bodyOf(self: Scene, step: any): Body
 	self.bodies[step.vertices] = new
 	-- All of it once, so that it never shows without its colors.
 	light(new, step.shader, new.globe.count)
-	task.spawn(function()
-		local ok, err = pcall(build :: any, self, new)
-		if not ok then
-			warn(`Rodustry: a planet has no mesh: {err}`)
-		end
-	end)
+	table.insert(self.queue, new)
+	if not self.building then
+		task.spawn(work :: any, self)
+	end
 	return new
 end
 
@@ -467,6 +509,7 @@ local BODIES = { planet = true, clouds = true, unlit = true, unlitwhite = true, 
 local function finish(self: Scene, view: Flat.View): Shown
 	local eye, steps = view.eye, self.done
 	self.count += 1
+	self.used = true
 	self.airs, self.skyDrawn, self.whole = 0, false, true
 	table.clear(view.balls)
 	local list = self.list
@@ -643,6 +686,7 @@ function Scene.step(self: Scene, source: any, left: number, bottom: number, widt
 end
 
 function Scene.settled(self: Scene): boolean
+	self.used = true
 	return self.whole and not (self.skyDrawn and self.version ~= self.assets.version)
 end
 
@@ -650,7 +694,8 @@ function Scene.again(self: Scene): Shown?
 	return if self.view ~= nil then finish(self, self.view) else nil
 end
 
-function Scene.destroy(self: Scene)
+-- Lets go of the meshes and the images.
+local function free(self: Scene)
 	for key, body in self.bodies do
 		drop(self, key, body)
 	end
@@ -660,6 +705,19 @@ function Scene.destroy(self: Scene)
 		end
 	end
 	table.clear(self.pictures)
+	self.whole = false
+end
+
+function Scene.next(self: Scene)
+	self.idle = if self.used then 0 else self.idle + 1
+	self.used = false
+	if self.idle == IDLE then
+		free(self)
+	end
+end
+
+function Scene.destroy(self: Scene)
+	free(self)
 	self.frame:Destroy()
 end
 

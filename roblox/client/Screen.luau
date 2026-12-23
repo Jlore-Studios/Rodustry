@@ -28,6 +28,7 @@ export type Screen = typeof(setmetatable(
 	{} :: {
 		list: any,
 		sprites: SpriteFrame.SpriteFrame,
+		scenes: Scene.Scene,
 		backend: ScreenBackend.ScreenBackend,
 	},
 	Screen
@@ -39,13 +40,15 @@ function Screen.new(assets: Assets.Assets, parent: Instance, images: Images.Imag
 	local backend = ScreenBackend.new(assets, parent)
 	local list = DrawList.new()
 	list:begin()
+	local scenes = Scene.new(assets, task.wait :: any)
 	return setmetatable({
 		list = list,
+		scenes = scenes,
 		sprites = SpriteFrame.new(backend :: any, {
 			find = HostFonts.find,
 			cell = CELL,
 			images = images :: any,
-			scenes = Scene.new(assets, task.wait :: any) :: any,
+			scenes = scenes :: any,
 		}),
 		backend = backend,
 	}, Screen)
@@ -72,6 +75,7 @@ function Screen.frame(self: Screen, draw: () -> ())
 		list:finish()
 	end)
 	self.sprites:show(list, 0, 0, Core.graphics:getWidth(), Core.graphics:getHeight())
+	self.scenes:next()
 	list:begin()
 end
 

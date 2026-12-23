@@ -55,7 +55,7 @@ function Breaks.beside(run: () -> ())
 			-- Not in the frame that asks for it.
 			task.wait()
 			resumed = os.clock()
-			local ok, fault = xpcall(table.remove(works, 1) :: () -> (), traced)
+			local ok, fault = xpcall(table.remove(works, 1) :: () -> any, traced)
 			if not ok then
 				warn(fault)
 			end
