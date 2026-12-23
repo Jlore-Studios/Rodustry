@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/DuctJunction.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the block and its building; no load or drawing, and its save waits for TypeIO.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the block and its building; no load or drawing.
 
 -- The ducts' crossing: an item keeps the direction it came in on, one per side,
 -- crossing in speed ticks. No base block is one; Duct's junctionReplacement is
@@ -9,7 +9,6 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - Rendering: load, which would also mark the sprite square, and the building's
 --     drawing. The regions stay nil.
---   - Saves: the building's write and read go through TypeIO.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
@@ -30,9 +29,14 @@ local function notPorted(what: string): never
 	error(`DuctJunction: not yet ported ({what})`, 3)
 end
 
--- mindustry.io.TypeIO, which the save formats bring.
-local function typeIO(): any
-	return notPorted("TypeIO")
+-- TypeIO.writeItem: an item's id as a short, or -1 for null. The saves lane's TypeIO takes over once it is in main.
+local function writeItem(write: any, item: any)
+	write:s(if item == nil then -1 else item.id)
+end
+
+local function readItem(read: any): any
+	local id = read:s()
+	return if id == -1 then nil else (require :: any)("../../../Vars").content:item(id)
 end
 
 function DuctJunction.construct(self: DuctJunction, name: string)
@@ -166,7 +170,7 @@ function DuctJunctionBuild.write(self: any, write: any)
 	Building.write(self, write)
 	for i = 1, 4 do
 		write:f(self.times[i])
-		typeIO().writeItem(write, self.itemdata[i])
+		writeItem(write, self.itemdata[i])
 	end
 end
 
@@ -174,7 +178,7 @@ function DuctJunctionBuild.read(self: any, read: any, revision: number)
 	Building.read(self, read, revision)
 	for i = 1, 4 do
 		self.times[i] = read:f()
-		self.itemdata[i] = typeIO().readItem(read)
+		self.itemdata[i] = readItem(read)
 	end
 end
 

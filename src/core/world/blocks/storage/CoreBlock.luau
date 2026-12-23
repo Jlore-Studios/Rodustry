@@ -635,15 +635,15 @@ end
 function CoreBuild.onRemoved(self: any)
 	--with other cores remaining, the network outlives this core, so detached storage takes its items out of it.
 	--otherwise, the items would be lost along with the core, so they are split among the storage
-	local shared = self:sharesItems()
+	local sharedItems = self:sharesItems()
 	self:detachStorage(
 		self.items:copy(),
-		if shared
+		if sharedItems
 			then self.storageCapacity
 			else self.proximity:sum(function(e: any): number
 				return if self:owns(e) and e.items == self.items then e.block.itemCapacity else 0
 			end),
-		shared
+		sharedItems
 	)
 	self:unregister()
 end

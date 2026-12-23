@@ -16,6 +16,7 @@
 local Block = require("../../../../../src/core/world/Block")
 local BlockFlag = require("../../../../../src/core/world/meta/BlockFlag")
 local BlockGroup = require("../../../../../src/core/world/meta/BlockGroup")
+local Building = require("../../../../../src/core/entities/Building")
 local ContentData = require("../../../../../src/core/content/ContentData")
 local CoreBlock = require("../../../../../src/core/world/blocks/storage/CoreBlock")
 local Env = require("../../../../../src/core/world/meta/Env")
@@ -385,6 +386,45 @@ return {
 		assert.equal(old:get(Items.copper), 100, "the old core's own are a copy's source, untouched")
 		assert.equal(upgraded.items:get(Items.copper), 40)
 		assert.equal(upgraded.items:get(Items.lead), 5)
+	end,
+
+	["a core remembers who hurt it, but not while it lands, and is commanded only in the editor"] = function()
+		build()
+		local damaged: { any } = {}
+		local base: any = Building
+		local before = rawget(base, "damageTeam")
+		base.damageTeam = function(_self: any, source: any, amount: number)
+			table.insert(damaged, { source, amount })
+		end
+		local core: any = setmetatable({
+			block = CoreBlock.new("hurtcorish"),
+			team = Team.sharded,
+			lastDamage = Team.derelict,
+			iframes = 1,
+		}, CoreBlock.CoreBuild)
+		core:damageTeam(Team.crux, 5)
+		assert.equal(#damaged, 0)
+		core.iframes = 0
+		core:damageTeam(Team.sharded, 5)
+		core:damageTeam(nil, 6)
+		assert.truthy(rawequal(core.lastDamage, Team.derelict), "its own team's and nobody's aren't kept")
+		core:damageTeam(Team.crux, 7)
+		assert.truthy(rawequal(core.lastDamage, Team.crux))
+		assert.equal(#damaged, 3)
+		assert.equal(damaged[3][2], 7)
+		base.damageTeam = before
+
+		local rules: any = Vars.state.rules
+		local seen = {}
+		for _, editor in { false, true } do
+			rules.editor = editor
+			for _, team in { Team.sharded, Team.crux } do
+				core.team = team
+				table.insert(seen, tostring(core:isCommandable()))
+			end
+		end
+		rules.editor = false
+		assert.equal(table.concat(seen, " "), "false false false true")
 	end,
 
 	["Unloader has upstream's defaults, config, item cache and no items bar"] = function()

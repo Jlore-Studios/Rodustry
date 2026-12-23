@@ -8,20 +8,29 @@
 local Blocks = require("../src/core/content/Blocks")
 local ByteArrayInputStream = require("../src/core/java/ByteArrayInputStream")
 local ByteArrayOutputStream = require("../src/core/java/ByteArrayOutputStream")
+local ContentLoader = require("../src/core/core/ContentLoader")
 local ContentType = require("../src/core/ctype/ContentType")
 local DataInputStream = require("../src/core/java/DataInputStream")
 local DataOutputStream = require("../src/core/java/DataOutputStream")
+local DuctJunction = require("../src/core/world/blocks/distribution/DuctJunction")
 local EntityGroup = require("../src/core/entities/EntityGroup")
 local GameState = require("../src/core/core/GameState")
 local Groups = require("../src/core/gen/Groups")
 local LAccess = require("../src/core/logic/LAccess")
 local Logic = require("../src/core/core/Logic")
+local MassDriver = require("../src/core/world/blocks/distribution/MassDriver")
 local Mathf = require("../src/core/arc/math/Mathf")
+local Planets = require("../src/core/content/Planets")
 local Point2 = require("../src/core/arc/math/geom/Point2")
+local Pools = require("../src/core/arc/util/pooling/Pools")
 local Reads = require("../src/core/arc/util/io/Reads")
+local SectorInfo = require("../src/core/game/SectorInfo")
+local Seq = require("../src/core/arc/struct/Seq")
 local Team = require("../src/core/game/Team")
 local Time = require("../src/core/arc/util/Time")
+local Unloader = require("../src/core/world/blocks/storage/Unloader")
 local Vars = require("../src/core/Vars")
+local Vec2 = require("../src/core/arc/math/geom/Vec2")
 local World = require("../src/core/core/World")
 local Writes = require("../src/core/arc/util/io/Writes")
 local longhex = require("./longhex")
@@ -69,7 +78,25 @@ local function launch()
 	end
 end
 
+-- The duct junction: no upstream block is one, so the harness and the replay each make one. A content loader of its own
+-- keeps it out of the game's.
+local junction: any = nil
+
+local function ductJunction(): any
+	if junction == nil then
+		local content = Vars.content
+		Vars.content = ContentLoader.new()
+		junction = DuctJunction.new("duct-junction")
+		Vars.content = content
+		junction:init()
+	end
+	return junction
+end
+
 local function block(name: string): any
+	if name == "duct-junction" then
+		return ductJunction()
+	end
 	local found = Vars.content:block(name)
 	if found == nil or found.name ~= name then
 		error(`no block {name}`, 0)
@@ -198,6 +225,20 @@ local function centers(): { any }
 	return builds
 end
 
+-- The buildings that update, in Groups.build's order, then the rest by tile, as the harness's all() lists them.
+local function everyBuilding(): { any }
+	local builds: { any } = {}
+	for _, b in Groups.build :: any do
+		table.insert(builds, b)
+	end
+	for _, b in centers() do
+		if not b.added then
+			table.insert(builds, b)
+		end
+	end
+	return builds
+end
+
 -- Before an op that changes neighbors: wakes every building in the order of its tiles, as the harness's wake() does.
 local function wake()
 	for _, b in centers() do
@@ -214,6 +255,12 @@ local function settle()
 			return p.tile:array() - q.tile:array()
 		end)
 	end
+	for _, b in builds do
+		if b.possibleBlocks ~= nil then
+			b.possibleBlocks:clear()
+		end
+	end
+	Pools.get(Unloader.ContainerStat, Unloader.ContainerStat.new):clear()
 	for _, b in builds do
 		b:onProximityUpdate()
 	end
@@ -282,6 +329,58 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 			b:handleStack(item, accepted, nil)
 		end
 		same(`takes a stack of {op.item}`, accepted, op.out)
+	elseif kind == "pour" then
+		local from, to, liquid = buildAt(op.sx, op.sy), buildAt(op.x, op.y), named(ContentType.liquid, op.liquid)
+		local accepted = to:acceptLiquid(from, liquid)
+		if accepted then
+			to:handleLiquid(from, liquid, toFloat(op.amount))
+		end
+		same(`takes {op.liquid}`, accepted, op.out)
+	elseif kind == "ask" then
+		local b = buildAt(op.x, op.y)
+		local config = b:config()
+		if type(config) == "table" and getmetatable(config) == Point2 :: any then
+			config = { config.x, config.y }
+		else
+			config = logged("", config, true)
+		end
+		same("says it lets, can, can, is, does, holds and is set to", {
+			b:allowDeposit(),
+			b:canPickup(),
+			b:canUnload(),
+			b:isCommandable(),
+			b:shouldConsume(),
+			b:explosionItemCap(),
+			config,
+		}, op.out)
+	elseif kind == "campaign" then
+		local sector = Planets.serpulo.sectors:get(op.sector)
+		sector.info = SectorInfo.new()
+		Vars.state.rules.sector = sector
+	elseif kind == "coreDeltas" then
+		same("the sector counted", Vars.state.rules.sector.info.coreDeltas, op.out)
+	elseif kind == "overwrote" then
+		local previous: any = Seq.new()
+		for i = 1, #op.others, 2 do
+			previous:add(buildAt(op.others[i], op.others[i + 1]))
+		end
+		buildAt(op.x, op.y):overwrote(previous)
+	elseif kind == "tap" then
+		same("taps", buildAt(op.x, op.y):onConfigureBuildTapped(buildAt(op.ox, op.oy)), op.out)
+	elseif kind == "placed" then
+		buildAt(op.x, op.y):playerPlaced(nil)
+	elseif kind == "command" then
+		buildAt(op.x, op.y):onCommand(Vec2.new(toFloat(op.tx), toFloat(op.ty)))
+	elseif kind == "receive" then
+		-- The bolt itself is only told it is gone.
+		local data = MassDriver.DriverBulletData.new()
+		for i, amount in op.items do
+			data.items[i] = amount
+		end
+		buildAt(op.x, op.y):handlePayload({ x = 0, y = 0, remove = function() end }, data)
+		same("leaves", table.move(data.items, 1, #op.items, 1, {}), op.out)
+	elseif kind == "set" then
+		buildAt(op.x, op.y):setPropContent(named(ContentType.item, op.item), op.amount)
 	elseif kind == "unstack" then
 		local removed = buildAt(op.x, op.y):removeStack(named(ContentType.item, op.item), op.amount)
 		same(`gives a stack of {op.item}`, removed, op.out)
@@ -317,7 +416,7 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 				nextSample += 1
 				same("tick", clock.tick, expected.tick)
 				local index = 0
-				for _, b in Groups.build :: any do
+				for _, b in everyBuilding() do
 					index += 1
 					local java = expected.builds[index]
 					local at = `tick {clock.tick}, {b.block.name} at {b.tile.x}, {b.tile.y}`
@@ -333,7 +432,7 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 		end
 	elseif kind == "reread" then
 		local index = 0
-		for _, b in Groups.build :: any do
+		for _, b in everyBuilding() do
 			index += 1
 			local other = b.block:newBuilding():create(b.block, b.team)
 			other.tile = b.tile
@@ -365,6 +464,9 @@ function replay.run(scenario: Scenario)
 	end
 	Vars.world:endMapLoad()
 	Vars.state:set(GameState.State.playing)
+	for _, name in { "bridge-conveyor", "phase-conveyor", "bridge-conduit", "phase-conduit" } do
+		block(name).lastBuild = nil
+	end
 
 	local watch, clock = {}, { tick = 0 }
 	for i, op in scenario.ops do
