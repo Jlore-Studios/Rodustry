@@ -256,6 +256,16 @@ function JavaString.compareToIgnoreCase(a: string, b: string): number
 	return count - other
 end
 
+-- s.substring(from, to), to its end without a to. Both count chars from 0.
+function JavaString.substring(s: string, from: number, to: number?): string
+	local units, n = JavaString.toChars(s)
+	local stop = to or n
+	if from < 0 or stop > n or from > stop then
+		error(`StringIndexOutOfBoundsException: begin {from}, end {stop}, length {n}`, 0)
+	end
+	return JavaString.fromChars(units, from, stop - from)
+end
+
 -- s.trim(): without the chars up to a space at both ends.
 function JavaString.trim(s: string): string
 	local first, last = 1, #s

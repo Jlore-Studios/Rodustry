@@ -1,23 +1,185 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/UI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: roundAmount, formatAmount, formatTime and formatIcons only.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: init makes no fragments or dialogs, and labels wait for WorldLabel.
 
--- The game's user interface. Rodustry's own UI replaces it (src/view and the Roblox layer).
+-- The game's user interface: its fragments and dialogs, and the messages anything can show.
 --
--- Partial (port/status.json): only the static helpers. The rest is the client's interface, whose dialogs and fragments the
--- ui lane is porting.
+-- The translation:
+-- - Every showTextInput is one method, told apart by how many arguments it's given, and so is every other method whose
+--   overloads differ in that.
+-- - Upstream's fields are there once init makes them, so a host or a test can set hudfrag, loadfrag and the rest itself.
+-- - loadUnits is the part of init that formatAmount needs.
+-- - Not yet ported: init, which waits for the fragments and dialogs, and showLabel with a text (WorldLabel). PerfCounter's
+--   timing of update is left out with the rest of its (Logic's header).
+local Actions = require("../arc/scene/actions/Actions")
+local Align = require("../arc/util/Align")
+local ClickListener = require("../arc/scene/event/ClickListener")
+local Collapser = require("../arc/scene/ui/layout/Collapser")
+local Color = require("../arc/graphics/Color")
+local Colors = require("../arc/graphics/Colors")
 local Core = require("../arc/Core")
+local Dialog = require("../arc/scene/ui/Dialog")
+local EventType = require("../game/EventType")
+local Events = require("../arc/Events")
+local Font = require("../arc/graphics/g2d/Font")
+local Fonts = require("../ui/Fonts")
+local Icon = require("../gen/Icon")
 local Iconc = require("../gen/Iconc")
+local IntMap = require("../arc/struct/IntMap")
+local Interp = require("../arc/math/Interp")
+local JavaString = require("../java/JavaString")
+local KeyCode = require("../arc/input/KeyCode")
+local Log = require("../arc/util/Log")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
+local Obj = require("../java/Obj")
+local ObjectMap = require("../arc/struct/ObjectMap")
+local Pal = require("../graphics/Pal")
+local PerfCounter = require("./PerfCounter") :: any
+local Scene = require("../arc/scene/Scene")
+local Scl = require("../arc/scene/ui/layout/Scl")
+local Seq = require("../arc/struct/Seq")
 local Strings = require("../arc/util/Strings")
+local Styles = require("../ui/Styles")
+local Table = require("../arc/scene/ui/layout/Table")
+local Tex = require("../gen/Tex")
+local TextField = require("../arc/scene/ui/TextField")
+local Time = require("../arc/util/Time")
+local Tooltip = require("../arc/scene/ui/Tooltip")
+local Touchable = require("../arc/scene/event/Touchable")
+local Vars = require("../Vars")
+local Vec2 = require("../arc/math/geom/Vec2")
 
 local f32 = Num.f32
 
 local UI = {}
+UI.__index = UI
+
+export type UI = any
+
+local function notPorted(what: string): never
+	return error(`UI: not yet ported ({what})`, 0)
+end
+
+-- A string of the bundle's, if it starts with "@".
+local function translated(text: string): string
+	return if string.sub(text, 1, 1) == "@" then (Core.bundle :: any):get(string.sub(text, 2)) else text
+end
 
 -- The units' letters, from the bundle: loadUnits sets them.
 UI.billions, UI.millions, UI.thousands = nil :: string?, nil :: string?, nil :: string?
+
+function UI.new(): UI
+	local self: any = setmetatable({}, UI)
+	self.lastAnnouncement = nil
+	-- Maps popups to ids so that they can be removed or updated by id.
+	self.popups = ObjectMap.new()
+	-- Maps labels to ids so that they can be removed or updated by id.
+	self.labels = IntMap.new()
+
+	Events.on(EventType.ResetEvent, function()
+		self.labels:clear()
+		self.popups:clear()
+	end)
+
+	Fonts.loadFonts()
+	return self
+end
+
+function UI.loadColors()
+	Colors.put("accent", Pal.accent)
+	Colors.put("unlaunched", Color.valueOf("8982ed"))
+	Colors.put("highlight", Pal.accent:cpy():lerp(Color.white, f32(0.3)))
+	Colors.put("stat", Pal.stat)
+	Colors.put("negstat", Pal.negativeStat)
+end
+
+function UI.loadAsync(_self: UI) end
+
+function UI.loadSync(self: UI)
+	local fonts: any = Fonts
+	fonts.outline:getData().markupEnabled = true
+	fonts.def:getData().markupEnabled = true
+	fonts.def:setOwnsTexture(false)
+
+	for _, font in (Core.assets :: any):getAll(Font, Seq.new()) do
+		font:setUseIntegerPositions(true)
+	end
+	local core: any = Core
+	core.scene = Scene.new()
+	core.input:addProcessor(core.scene)
+
+	self:updateMargins()
+
+	Tex.load()
+	Icon.load()
+	Styles.load()
+	Tex.loadStyles()
+	Fonts.loadContentIcons()
+
+	Dialog.setShowAction(function()
+		return Actions.sequence(Actions.alpha(0), Actions.fadeIn(f32(0.1)))
+	end)
+	Dialog.setHideAction(function()
+		return Actions.sequence(Actions.fadeOut(f32(0.1)))
+	end)
+
+	local tooltips = (Tooltip :: any).Tooltips.getInstance()
+	tooltips.animations = false
+	tooltips.textProvider = function(text: string): any
+		return Tooltip.new(function(t: any)
+			t:background(Styles.black8):margin(4):add(text)
+		end)
+	end
+	if Vars.mobile then
+		tooltips.offsetY = f32(tooltips.offsetY + Scl.scl(60))
+	end
+
+	core.settings:setErrorHandler(function(e: any)
+		Log.err(e)
+		core.app:post(function()
+			self:showErrorMessage("Failed to access local storage.\nSettings will not be saved.")
+		end)
+	end)
+
+	ClickListener.clickedField = function()
+		(require :: any)("../gen/Sounds").uiButton:play()
+	end
+
+	self.drillCursor = core.graphics:newCursorString("drill", Fonts.cursorScale())
+	self.unloadCursor = core.graphics:newCursorString("unload", Fonts.cursorScale())
+	self.targetCursor = core.graphics:newCursorString("target", Fonts.cursorScale())
+	self.repairCursor = core.graphics:newCursorString("repair", Fonts.cursorScale())
+end
+
+function UI.update(_self: UI)
+	local scene: any = Core.scene
+	if Vars.disableUI or scene == nil then
+		return
+	end
+
+	PerfCounter.ui:begin()
+
+	Events.fire(EventType.Trigger.uiDrawBegin)
+
+	scene:act()
+	scene:draw()
+
+	if Core.input:keyTap(KeyCode.mouseLeft) and scene:hasField() then
+		local e = scene:getHoverElement()
+		if e == nil or not Obj.instanceOf(e, TextField) then
+			scene:setKeyboardFocus(nil)
+		end
+	end
+
+	Events.fire(EventType.Trigger.uiDrawEnd)
+
+	PerfCounter.ui:end_()
+end
+
+function UI.init(_self: UI)
+	notPorted("init: the fragments and dialogs")
+end
 
 -- The part of upstream's init that formatAmount needs.
 function UI.loadUnits()
@@ -25,6 +187,540 @@ function UI.loadUnits()
 	UI.billions = bundle:get("unit.billions")
 	UI.millions = bundle:get("unit.millions")
 	UI.thousands = bundle:get("unit.thousands")
+end
+
+-- Updates scene margins based on safe insets and custom edge padding setting.
+function UI.updateMargins(_self: UI)
+	local insets = Core.graphics:getSafeInsets()
+	local customPadding = Num.toInt(Scl.scl((Core.settings :: any):getInt("uiEdgePadding", 0)))
+
+	local scene: any = Core.scene
+	scene.marginLeft = insets[1]
+	scene.marginRight = insets[2]
+	scene.marginTop = insets[3]
+	scene.marginBottom = insets[4]
+
+	if Core.graphics:getHeight() > Core.graphics:getWidth() then
+		scene.marginTop = f32(scene.marginTop + customPadding)
+		scene.marginBottom = f32(scene.marginBottom + customPadding)
+	else
+		scene.marginLeft = f32(scene.marginLeft + customPadding)
+		scene.marginRight = f32(scene.marginRight + customPadding)
+	end
+end
+
+function UI.resize(self: UI, width: number, height: number)
+	if Core.scene == nil then
+		return
+	end
+
+	self:updateMargins()
+
+	Core.scene:resize(width, height)
+	Events.fire(EventType.ResizeEvent.new())
+end
+
+-- def: the icon's name for when there's none by the first.
+function UI.getIcon(self: UI, name: string, def: string?): any
+	local icon = (Icon :: any).icons:get(name)
+	if icon ~= nil then
+		return icon
+	elseif def ~= nil then
+		return self:getIcon(def)
+	end
+	return (Core.atlas :: any):getDrawable("error")
+end
+
+-- loadAnd(call), or loadAnd(text, call).
+function UI.loadAnd(self: UI, a: any, b: (() -> ())?)
+	local text = if b == nil then "@loading" else a
+	local call = b or a
+	self.loadfrag:show(text)
+	Time.runTask(7, function()
+		call()
+		self.loadfrag:hide()
+	end)
+end
+
+-- By how many arguments it's given:
+--   (titleText, text, def, confirmed)
+--   (titleText, text, textLength, def, confirmed)
+--   (titleText, text, textLength, def, numbers, confirmed)
+--   (titleText, text, textLength, def, numbers, confirmed, closed)
+--   (titleText, text, textLength, def, numbers, allowEmpty, confirmed, closed)
+function UI.showTextInput(_self: UI, titleText: string, text: string, ...: any)
+	local textLength, def, numbers, allowEmpty = 32, "", false, false
+	local confirmed: (string) -> (), closed: () -> () = nil :: any, function() end
+	local count = select("#", ...)
+	if count == 2 then
+		def, confirmed = ...
+	elseif count == 3 then
+		textLength, def, confirmed = ...
+	elseif count == 4 then
+		textLength, def, numbers, confirmed = ...
+	elseif count == 5 then
+		textLength, def, numbers, confirmed, closed = ...
+	else
+		textLength, def, numbers, allowEmpty, confirmed, closed = ...
+	end
+
+	if Vars.mobile then
+		local input = (require :: any)("../arc/Input").TextInput.new()
+		input.title = translated(titleText)
+		input.text = def
+		input.numeric = numbers
+		input.maxLength = textLength
+		input.accepted = confirmed
+		input.canceled = closed
+		input.allowEmpty = allowEmpty
+		input.message = translated(text)
+		Core.input:getTextInput(input)
+		return
+	end
+
+	local dialog: any = Dialog.new(titleText)
+	local cont, buttons = dialog.cont, dialog.buttons
+	cont:image():width(400):pad(2):height(4):color(Pal.accent)
+	cont:row()
+	cont:add(text):row()
+	local filter = if numbers
+		then (TextField :: any).TextFieldFilter.digitsOnly
+		else function(): boolean
+			return true
+		end
+	local field = cont:field(def, function() end):size(400, 50):get()
+	field:setMaxLength(textLength)
+	field:setFilter(filter)
+	buttons:defaults():size(120, 54):pad(4)
+	buttons:button("@cancel", function()
+		closed()
+		dialog:hide()
+	end)
+	buttons
+		:button("@ok", function()
+			confirmed(field:getText())
+			dialog:hide()
+		end)
+		:disabledBoolf(function(): boolean
+			return not allowEmpty and field:getText() == ""
+		end)
+
+	dialog:keyDown(KeyCode.enter, function()
+		local typed = field:getText()
+		if allowEmpty or typed ~= "" then
+			confirmed(typed)
+			dialog:hide()
+		end
+	end)
+
+	dialog:closeOnBack(closed)
+	dialog:show()
+
+	Core.scene:setKeyboardFocus(field)
+	field:setCursorPosition(JavaString.length(def))
+end
+
+-- A table over the whole scene that nothing can touch, which makes room for the core's items.
+local function overlay(): any
+	local cinfo = (Core.scene :: any):find("coreinfo")
+	local inner: any = Table.new()
+	inner.touchableField = Touchable.disabled
+	inner:setFillParent(true)
+	if cinfo.visibleField and not Vars.state:isMenu() then
+		inner:marginTop(f32(f32(cinfo:getPrefHeight() / Scl.scl()) / 2))
+	end
+	return inner
+end
+
+function UI.showInfoFade(_self: UI, info: string, duration: number?)
+	local inner = overlay()
+	inner:actions({ Actions.fadeOut(duration or 7, Interp.fade), Actions.remove() })
+	inner:top():add(info):style(Styles.outlineLabel):padTop(10)
+	Core.scene:add(inner)
+end
+
+local tmp = Vec2.new()
+
+function UI.addDescTooltip(_self: UI, elem: any, description: string?)
+	if description == nil then
+		return
+	end
+
+	local tooltip = Tooltip.new(function(t: any)
+		t:background(Styles.black8):margin(4):add(description):color(Color.lightGray)
+	end)
+	tooltip.allowMobile = true
+	function tooltip.setContainerPosition(own: any, element: any, _x: number, _y: number)
+		own.targetActor = element
+		local pos = element:localToStageCoordinates(tmp:set(0, 0))
+		local container = own.container
+		container:pack()
+		container:setPosition(pos.x, pos.y, Align.topLeft)
+		container:setOrigin(0, element:getHeight())
+	end
+	elem:addListener(tooltip)
+end
+
+-- Shows a fading label at the top of the screen.
+function UI.showInfoToast(self: UI, info: string, duration: number)
+	local inner = overlay()
+	inner:visible(function(): boolean
+		if Vars.state:isMenu() then
+			inner:remove()
+		end
+		return Vars.ui.hudfrag.shownField
+	end)
+	inner:actions({
+		Actions.delay(f32(duration * f32(0.9))),
+		Actions.fadeOut(f32(duration * f32(0.1)), Interp.fade),
+		Actions.remove(),
+	})
+	inner
+		:top()
+		:table(Styles.black3, function(t: any)
+			t:margin(4):add(info):style(Styles.outlineLabel)
+		end)
+		:padTop(10)
+	Core.scene:add(inner)
+	self.lastAnnouncement = inner
+end
+
+-- Shows a label at some position on the screen. Does not fade.
+function UI.showInfoPopup(
+	self: UI,
+	info: string?,
+	id: string?,
+	duration: number,
+	align: number,
+	top: number,
+	left: number,
+	bottom: number,
+	right: number
+)
+	local popups = self.popups
+	if info == nil then -- null info allows deletion of old popups provided they have ids
+		local old = popups:remove(id)
+		if old ~= nil then
+			old:remove()
+		end
+		return
+	end
+	local inner: any = Table.new()
+	if id ~= nil then
+		local old = popups:put(id, inner)
+		if old ~= nil then
+			old:remove()
+		end
+	end
+	inner:setFillParent(true)
+	inner.touchableField = Touchable.disabled
+	inner:visible(function(): boolean
+		if Vars.state:isMenu() then
+			inner:remove()
+			if id ~= nil then
+				popups:remove(id)
+			end
+		end
+		return Vars.ui.hudfrag.shownField
+	end)
+	inner:actions({
+		Actions.delay(duration),
+		Actions.remove(),
+		Actions.run(function()
+			if id ~= nil then
+				popups:remove(id)
+			end
+		end),
+	})
+	inner
+		:align(align)
+		:table(Styles.black3, function(t: any)
+			t:margin(4):add(info):style(Styles.outlineLabel)
+		end)
+		:pad(top, left, bottom, right)
+	Core.scene:add(inner)
+end
+
+-- Shows a label in the world. This label is behind everything. Does not fade.
+function UI.showLabel(
+	self: UI,
+	info: string?,
+	id: number,
+	_duration: number,
+	_worldx: number,
+	_worldy: number,
+	_flags: number
+)
+	if info == nil then -- null info allows deletion of old labels provided they have ids
+		local label = self.labels:remove(id)
+		if label ~= nil then
+			label:remove()
+		end
+		return
+	end
+	notPorted("showLabel, which needs WorldLabel")
+end
+
+-- A dialog with a text and an ok button, which showInfo and the like add to.
+local function infoDialog(info: string, ...: number): any
+	local dialog: any = Dialog.new("")
+	dialog:getCell(dialog.cont):growX()
+	dialog.cont:margin(15):add(info):width(400):wrap():get():setAlignment(...)
+	dialog.buttons
+		:button("@ok", function()
+			dialog:hide()
+		end)
+		:size(110, 50)
+		:pad(4)
+	return dialog
+end
+
+function UI.showInfo(_self: UI, info: string)
+	local dialog = infoDialog(info, Align.center, Align.center)
+	dialog:keyDown(KeyCode.enter, function()
+		dialog:hide()
+	end)
+	dialog:closeOnBack()
+	dialog:show()
+end
+
+function UI.showInfoOnHidden(_self: UI, info: string, listener: () -> ())
+	local dialog = infoDialog(info, Align.center, Align.center)
+	dialog:hidden(listener)
+	dialog:closeOnBack()
+	dialog:show()
+end
+
+function UI.showStartupInfo(_self: UI, info: string)
+	local dialog = infoDialog(info, Align.left)
+	dialog:closeOnBack()
+	dialog:show()
+end
+
+function UI.showErrorMessage(_self: UI, text: string)
+	local dialog: any = Dialog.new("")
+	local cont = dialog.cont
+	dialog:setFillParent(true)
+	cont:margin(15)
+	cont:add("@error.title")
+	cont:row()
+	cont:image():width(300):pad(2):height(4):color(Color.scarlet)
+	cont:row()
+	cont:add(text):pad(2):growX():wrap():get():setAlignment(Align.center)
+	cont:row()
+	cont:button("@ok", function()
+		dialog:hide()
+	end)
+		:size(120, 50)
+		:pad(4)
+	dialog:closeOnBack()
+	dialog:show()
+end
+
+-- showException(t), or showException(text, exc).
+function UI.showException(self: UI, a: any, b: any)
+	local text, exc = "", a
+	if b ~= nil then
+		text, exc = a, b
+	end
+	if self.loadfrag == nil then
+		return
+	end
+
+	self.loadfrag:hide()
+	local dialog: any = Dialog.new("")
+	local cont = dialog.cont
+	local message = Strings.getFinalMessage(exc)
+
+	dialog:setFillParent(true)
+	cont:margin(15)
+	cont:add("@error.title"):colspan(2)
+	cont:row()
+	cont:image():width(300):pad(2):colspan(2):height(4):color(Color.scarlet)
+	cont:row()
+	cont:add(translated(text) .. (if message == nil then "" else `\n[lightgray]({message})`))
+		:colspan(2)
+		:wrap()
+		:growX()
+		:center()
+		:get()
+		:setAlignment(Align.center)
+	cont:row()
+
+	local base: any = Table.new()
+	base:paneCons(function(t: any)
+		t:margin(14):add(Strings.neatError(exc)):color(Color.lightGray):left()
+	end)
+	local col = Collapser.new(base, true)
+
+	cont:button("@details", Styles.togglet, function()
+		col:toggle()
+	end)
+		:size(180, 50)
+		:checkedBoolf(function(): boolean
+			return not col:isCollapsed()
+		end)
+		:fillX()
+		:right()
+	cont:button("@ok", function()
+		dialog:hide()
+	end)
+		:size(110, 50)
+		:fillX()
+		:left()
+	cont:row()
+	cont:add(col):colspan(2):pad(2)
+	dialog:closeOnBack()
+	dialog:show()
+end
+
+function UI.showText(_self: UI, titleText: string, text: string, align: number?)
+	local dialog: any = Dialog.new(titleText)
+	local cont, to = dialog.cont, align or Align.center
+	cont:row()
+	cont:image():width(400):pad(2):colspan(2):height(4):color(Pal.accent)
+	cont:row()
+	cont:add(text):width(400):wrap():get():setAlignment(to, to)
+	cont:row()
+	dialog.buttons
+		:button("@ok", function()
+			dialog:hide()
+		end)
+		:size(110, 50)
+		:pad(4)
+	dialog:closeOnBack()
+	dialog:show()
+end
+
+function UI.showInfoText(_self: UI, titleText: string, text: string)
+	local dialog: any = Dialog.new(titleText)
+	dialog.cont:margin(15):add(text):width(400):wrap():left():get():setAlignment(Align.left, Align.left)
+	dialog.buttons
+		:button("@ok", function()
+			dialog:hide()
+		end)
+		:size(110, 50)
+		:pad(4)
+	dialog:closeOnBack()
+	dialog:show()
+end
+
+function UI.showSmall(_self: UI, titleText: string, text: string)
+	local dialog: any = Dialog.new(titleText)
+	dialog.cont:margin(10):add(text)
+	dialog.titleTable:row()
+	dialog.titleTable:image():color(Pal.accent):height(3):growX():pad(2)
+	dialog.buttons
+		:button("@ok", function()
+			dialog:hide()
+		end)
+		:size(110, 50)
+		:pad(4)
+	dialog:closeOnBack()
+	dialog:show()
+end
+
+-- A BaseDialog with a text, which showConfirm and the like add buttons to.
+local function question(title: string, text: string, width: number): any
+	local dialog: any = (require :: any)("../ui/dialogs/BaseDialog").new(title)
+	dialog.cont:add(text):width(width):wrap():pad(4):get():setAlignment(Align.center, Align.center)
+	dialog.buttons:defaults():size(200, 54):pad(2)
+	dialog:setFillParent(false)
+	return dialog
+end
+
+-- By how many arguments it's given: (text, confirmed), (title, text, confirmed) or (title, text, hide, confirmed).
+function UI.showConfirm(_self: UI, ...: any)
+	local title, text, hide, confirmed = "@confirm", "", nil :: (() -> boolean)?, nil :: any
+	local count = select("#", ...)
+	if count == 2 then
+		text, confirmed = ...
+	elseif count == 3 then
+		title, text, confirmed = ...
+	else
+		title, text, hide, confirmed = ...
+	end
+
+	local dialog = question(title, text, if Vars.mobile then 400 else 500)
+	local function hideDialog()
+		dialog:hide()
+	end
+	local function confirm()
+		dialog:hide()
+		confirmed()
+	end
+	dialog.buttons:button("@cancel", Icon.cancel, hideDialog)
+	dialog.buttons:button("@ok", Icon.ok, confirm)
+	if hide ~= nil then
+		dialog:update(function()
+			if hide() then
+				dialog:hide()
+			end
+		end)
+	end
+	dialog:keyDown(KeyCode.enter, confirm)
+	dialog:keyDown(KeyCode.escape, hideDialog)
+	dialog:keyDown(KeyCode.back, hideDialog)
+	dialog:show()
+end
+
+function UI.showCustomConfirm(
+	_self: UI,
+	title: string,
+	text: string,
+	yes: string,
+	no: string,
+	confirmed: () -> (),
+	denied: () -> ()
+)
+	local dialog = question(title, text, if Vars.mobile then 400 else 500)
+	local function hideDialog()
+		dialog:hide()
+	end
+	dialog.buttons:button(no, function()
+		dialog:hide()
+		denied()
+	end)
+	dialog.buttons:button(yes, function()
+		dialog:hide()
+		confirmed()
+	end)
+	dialog:keyDown(KeyCode.escape, hideDialog)
+	dialog:keyDown(KeyCode.back, hideDialog)
+	dialog:show()
+end
+
+function UI.hasAnnouncement(self: UI): boolean
+	return self.lastAnnouncement ~= nil and self.lastAnnouncement.parent ~= nil
+end
+
+-- Display text in the middle of the screen, then fade out.
+function UI.announce(self: UI, text: string, duration: number?)
+	local t: any = Table.new(Styles.black3)
+	t.touchableField = Touchable.disabled
+	t:margin(8):add(text):style(Styles.outlineLabel):labelAlign(Align.center)
+	t:update(function()
+		t:setPosition(f32(Core.graphics:getWidth() / 2), f32(Core.graphics:getHeight() / 2), Align.center)
+		t:toFront()
+
+		if Vars.state:isMenu() or not Vars.ui.hudfrag.shownField then
+			t:remove()
+		end
+	end)
+	t:actions({ Actions.fadeOut(duration or 3, Interp.pow4In), Actions.remove() })
+	t:pack()
+	t:act(f32(0.1))
+	Core.scene:add(t)
+	self.lastAnnouncement = t
+end
+
+function UI.showOkText(_self: UI, title: string, text: string, confirmed: () -> ())
+	local dialog = question(title, text, 500)
+	dialog.buttons:button("@ok", function()
+		dialog:hide()
+		confirmed()
+	end)
+	dialog:show()
 end
 
 function UI.formatTime(ticks: number): string
@@ -91,8 +787,6 @@ function UI.formatIcons(s: string): string
 		return s
 	end
 
-	-- Required here, since Fonts' own requires need the content's, which need this module.
-	local Fonts = (require :: any)("../ui/Fonts")
 	local out: { string } = {}
 	local changed = false
 

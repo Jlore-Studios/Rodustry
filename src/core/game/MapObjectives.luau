@@ -43,7 +43,6 @@ local Seq = require("../arc/struct/Seq")
 local Strings = require("../arc/util/Strings")
 local Team = require("./Team")
 local Time = require("../arc/util/Time")
-local UI = require("../core/UI")
 local Vec2 = require("../arc/math/geom/Vec2")
 local WorldLabelComp = require("../entities/comp/WorldLabelComp")
 
@@ -922,7 +921,14 @@ function ObjectiveMarker.read(self: ObjectiveMarker, json: any, jsonData: any)
 	end
 end
 
-local formatIcons = UI.formatIcons
+-- UI is required on first use: it requires Vars, whose rules have these objectives.
+local loadedUI: any = nil
+local function formatIcons(text: string): string
+	if loadedUI == nil then
+		loadedUI = (require :: any)("../core/UI")
+	end
+	return loadedUI.formatIcons(text)
+end
 
 function ObjectiveMarker.fetchText(text: string?): string
 	if text == nil then
