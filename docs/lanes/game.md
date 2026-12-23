@@ -162,7 +162,7 @@ specs has one.
 knows what the server knew: each tile, the cores, the rules, and where each team may build (`ModeServer.spec`). Nothing of
 a mode runs on a client. `tools/parity/steady.sh` writes the same digests for every scenario, the campaigns too.
 `PlanetDialog`'s vectors have a submission's link, bases left, sectors that can't be played, two stars and moved presets.
-Taking out each of its 374 statements left 157 that no case of slice 11 saw; the later cases caught 42 or more of those.
+Taking out each of its 374 statements left 157 that no case of slice 11 saw; the later cases catch 42 of those.
 Of 400 one-token mutants of it 87 survived, and of `ResearchDialog`'s 379, 117. Each was read next to the Java: roundings
 too small to show, starts that `show` replaces, alignment in cells that are filled, `showOverview`, whose dialog upstream
 never shows, and guards that come out the same.
