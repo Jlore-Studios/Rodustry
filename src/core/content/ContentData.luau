@@ -1233,9 +1233,8 @@ local function setField(entry: Entry, object: any, holderName: string?, holder: 
 	end
 end
 
--- Overrides that only draw: the superclass's drawing errors "not yet ported" across the port, so an anonymous
--- class overriding nothing else (UnitTypes' dummy, the one case in the dump) behaves the same in the pure core
--- as its superclass. When drawing lands, dummy needs its drawBody for real and this fallback must go.
+-- Overrides that only draw: an anonymous class overriding nothing else (UnitTypes' dummy, the one case in the dump) is
+-- built as its superclass, and UnitTypes.load gives dummy its own drawBody.
 local DRAW_ONLY: { [string]: boolean } = { drawBody = true }
 
 local function construct(typeName: string, entry: Entry): any
