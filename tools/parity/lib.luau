@@ -8,11 +8,8 @@
 -- still porting says so ("pending" in its file), and judge() holds it to that: it must still fail, so a pending mark
 -- can't outlive its reason.
 local fs = require("@lune/fs")
-local BlockIndexer = require("../../src/core/ai/BlockIndexer")
-local Blocks = require("../../src/core/content/Blocks")
 local ContentType = require("../../src/core/ctype/ContentType")
 local Host = require("../../src/api/Host")
-local Logic = require("../../src/core/core/Logic")
 local PathClock = require("../../src/core/ai/PathClock")
 local Mathf = require("../../src/core/arc/math/Mathf")
 local Num = require("../../src/core/java/Num")
@@ -23,9 +20,7 @@ local Rules = require("../../src/core/game/Rules")
 local Team = require("../../src/core/game/Team")
 local Time = require("../../src/core/arc/util/Time")
 local Vars = require("../../src/core/Vars")
-local World = require("../../src/core/core/World")
 local digest = require("./digest")
-local listeners = require("../listeners")
 
 local lib = {}
 
@@ -115,39 +110,19 @@ local ACTION_KEYS: { [string]: { [string]: boolean } } = {
 	weather = allow("weather intensity duration"),
 }
 
-local logic: Logic.Logic? = nil
--- The content the last launch made: another user of the port in this process may have replaced it since, in Vars or in
--- the static fields (Blocks.air).
-local launched: any = nil
--- The harness's own world. It is Vars.world only while a scenario runs: other users of the port in this process, the
--- specs, start without one.
-local ownWorld: any = nil
--- Its block indexer, the same way.
-local ownIndexer: any = nil
--- What those and the logic listen to, only while a scenario runs.
-local ownListeners: listeners.Listeners = {}
+-- The game the scenarios run in. It is in the port's globals only while one runs (Host.enter): other users of the port in
+-- this process, the specs, have their own, or none.
+local host: Host.Host? = nil
 
--- ParityRun.launch(): Mindustry's own start, once per process.
-local function launch(): Logic.Logic
-	if logic == nil or Vars.content ~= launched or launched:block("air") ~= Blocks.air then
-		Vars.init()
-		Vars.content:createBaseContent()
-		Vars.content:init()
-		local _, registered = listeners.capture(function()
-			ownWorld = World.new()
-			ownIndexer = BlockIndexer.new()
-			logic = Logic.new()
-		end)
-		ownListeners = registered
-		launched = Vars.content
+-- ParityRun.launch(): Mindustry's own start, once per process, unless a spec has loaded other content since.
+local function enter(): Host.Host
+	if host ~= nil and not host:isStale() then
+		host:enter()
+		return host
 	end
-	return logic :: Logic.Logic
-end
-
--- Whether a scenario has anything for a world to hold: a plain floor has no tiles the ported loop reads yet.
--- Not yet ported: World.beginMapLoad and Tile.setFloor (M4). Every scenario loads its map once they are.
-local function needsWorld(scenario: Scenario): boolean
-	return scenario.map.tiles ~= nil or scenario.blocks ~= nil or scenario.units ~= nil or scenario.actions ~= nil
+	local launched = Host.launch()
+	host = launched
+	return launched
 end
 
 -- Checks a scenario's shape; errors naming the first thing wrong.
@@ -590,7 +565,7 @@ local ACTIONS: { [string]: (a: Object) -> () } = {
 		setRules(Vars.state.rules, a.rules)
 	end,
 	runWave = function(_)
-		(logic :: any):runWave()
+		(Host.current() :: Host.Host).logic:runWave()
 	end,
 	bullet = function(a)
 		Vars.content
@@ -652,8 +627,11 @@ local function landed(path: string): any
 end
 
 -- ParityRun.runScenario(), step for step, in Vars.world.
-local function play(current: any, name: string, scenario: Scenario): Digest
+local function play(game: Host.Host, name: string, scenario: Scenario): Digest
+	local current = game.logic
 	current:reset()
+	-- What was posted for a next frame that never came.
+	game.app.runnables:run()
 	-- Not yet ported: Groups.updatePooling() here, and entity ids from 0 (EntityGroup's lastId), with the entity groups.
 	Pools.clear()
 	-- Each scenario starts at game time 0, whatever ran before it, and an hour of clock after it.
@@ -683,9 +661,7 @@ local function play(current: any, name: string, scenario: Scenario): Digest
 	setRules(rules, scenario.rules)
 	Vars.state.rules = rules
 
-	if needsWorld(scenario) then
-		loadMap(scenario)
-	end
+	loadMap(scenario)
 
 	for _, b in scenario.blocks or {} do
 		eachPlace(b, function(x, y)
@@ -732,7 +708,7 @@ local function play(current: any, name: string, scenario: Scenario): Digest
 			end
 			act(a)
 		end
-		Host.frame(current)
+		game:frame()
 		if tick % scenario.sample == 0 then
 			table.insert(samples, sample(tick))
 		end
@@ -743,16 +719,14 @@ end
 -- Runs `scenario` in the port and returns its digest.
 function lib.run(name: string, scenario: Scenario): Digest
 	lib.validate(name, scenario)
-	local current = launch()
-	local headless, before, indexer = Vars.headless, Vars.world, Vars.indexer
 	local steps, maxRange = PathClock.maxSteps, PowerNode.maxRange
-	-- ParityRun runs headless.
-	Vars.headless, Vars.world, Vars.indexer = true, ownWorld, ownIndexer
-	listeners.add(ownListeners)
-	local ok, result = pcall(play, current, name, scenario)
-	listeners.remove(ownListeners)
-	Vars.headless, Vars.world, Vars.indexer = headless, before, indexer
+	local game = enter()
+	local ok, result = pcall(play, game, name, scenario)
+	game:leave()
 	PathClock.maxSteps, PowerNode.maxRange = steps, maxRange
+	Time.setDeltaProvider(function()
+		return 1
+	end)
 	if not ok then
 		error(result, 0)
 	end

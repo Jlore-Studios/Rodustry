@@ -1,0 +1,189 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- The host: it starts the server's game, runs it a frame at a time, and steps out of the port's globals and back in.
+
+local fs = require("@lune/fs")
+local Blocks = require("../../src/core/content/Blocks")
+local Core = require("../../src/core/arc/Core")
+local EventType = require("../../src/core/game/EventType")
+local Events = require("../../src/core/arc/Events")
+local Groups = require("../../src/core/gen/Groups")
+local Host = require("../../src/api/Host")
+local Mathf = require("../../src/core/arc/math/Mathf")
+local Team = require("../../src/core/game/Team")
+local Time = require("../../src/core/arc/util/Time")
+local Vars = require("../../src/core/Vars")
+local assert = require("../assert")
+local globals = require("../globals")
+local keep = require("../keep")
+
+-- Runs fn with a new host, and closes it however fn ends.
+local function hosted(fn: (host: Host.Host) -> ()): () -> ()
+	return function()
+		local host = Host.launch()
+		local ok, err = pcall(fn, host)
+		host:close()
+		if not ok then
+			error(err, 0)
+		end
+	end
+end
+
+-- A stone map with a conveyor line that a source feeds, playing. Returns the source's and the last conveyor's building.
+local function play(host: Host.Host): (any, any)
+	host.logic:reset()
+	Mathf.rand:setSeed(7)
+	Vars.state.rules.canGameOver = false
+	local world = Vars.world
+	world:loadGenerator(12, 12, function(tiles: any)
+		tiles:fill()
+		for _, tile in tiles do
+			tile:setFloor(Blocks.stone:asFloor())
+		end
+	end)
+	world:tile(1, 5):setBlock(Blocks.itemSource, Team.sharded, 0)
+	for x = 2, 6 do
+		world:tile(x, 5):setBlock(Blocks.conveyor, Team.sharded, 0)
+	end
+	world:build(1, 5):configureAny(Vars.content:item("copper"))
+	host.logic:play()
+	return world:build(1, 5), world:build(6, 5)
+end
+
+return keep({ Core, Vars }, {
+	["launch starts a headless server's empty game, and a second host has to wait"] = hosted(function(host)
+		assert.equal(Host.current(), host)
+		assert.truthy(Vars.headless)
+		assert.truthy(Core.app:isHeadless())
+		assert.truthy(Vars.state:isMenu())
+		assert.equal(Vars.content, host.content)
+		assert.truthy(Vars.content:blocks().size > 300)
+		-- The server's own listener, then the async processes' begin, the logic, and their end.
+		assert.equal(Core.app:getListeners().size, 4)
+		assert.errors(Host.launch, "another host is in")
+		host:frame()
+	end),
+
+	["a world runs: what is posted, the entities and the clock, a tick a frame"] = hosted(function(host)
+		local _, last = play(host)
+		local order: { string } = {}
+		Events.run(EventType.Trigger.update, function()
+			table.insert(order, "update")
+		end)
+		Core.app:post(function()
+			table.insert(order, "posted")
+		end)
+		assert.equal(order, {})
+		local time, frameId = Time.time, Core.graphics:getFrameId()
+		host:frame()
+		assert.equal(order, { "posted", "update" })
+		for _ = 2, 120 do
+			host:frame()
+		end
+		assert.equal(Time.time - time, 120)
+		assert.equal(Core.graphics:getFrameId() - frameId, 120)
+		assert.truthy(last.items:total() > 0)
+	end),
+
+	["leave gives the globals back as they were, and enter takes them again"] = function()
+		Vars.headless = false
+		local before = globals.snapshot()
+		local vars, core = table.clone(Vars) :: any, table.clone(Core) :: any
+		local host = Host.launch()
+		play(host)
+		host:frame()
+		assert.truthy(Groups.build:size() > 0)
+		host:leave()
+		assert.equal(Host.current(), nil)
+		assert.equal(globals.changes(before), {})
+		for field in table.clone(Vars) :: any do
+			assert.truthy(rawequal((Vars :: any)[field], vars[field]), field)
+		end
+		for field in table.clone(Core) :: any do
+			assert.truthy(rawequal((Core :: any)[field], core[field]), field)
+		end
+		assert.errors(function()
+			host:frame()
+		end, "enter() it first")
+
+		host:enter()
+		assert.equal(Vars.content, host.content)
+		assert.equal(Groups.build:size(), 0)
+		local _, last = play(host)
+		for _ = 1, 120 do
+			host:frame()
+		end
+		assert.truthy(last.items:total() > 0)
+		host:close()
+		assert.equal(globals.changes(before), {})
+		assert.errors(function()
+			host:enter()
+		end, "is closed")
+	end,
+
+	["the same world and seed run the same, after leaving too"] = hosted(function(host)
+		local function run(): { any }
+			local source, last = play(host)
+			local out: { any } = {}
+			for _ = 1, 100 do
+				host:frame()
+				table.insert(out, last.items:total())
+			end
+			table.insert(out, source.items:total())
+			table.insert(out, Mathf.rand:nextInt())
+			return out
+		end
+		local first = run()
+		assert.equal(run(), first)
+		host:leave()
+		host:enter()
+		assert.equal(run(), first)
+	end),
+
+	["a host whose content was replaced says so"] = function()
+		local host = Host.launch()
+		assert.truthy(not host:isStale())
+		host:leave()
+		local other = Host.launch()
+		other:close()
+		assert.truthy(host:isStale())
+		assert.errors(function()
+			host:enter()
+		end, "launch() a new host")
+	end,
+
+	["a launch that fails leaves nothing behind"] = function()
+		local before = globals.snapshot()
+		local initWorld = Vars.initWorld
+		Vars.initWorld = function()
+			error("no world today", 0)
+		end
+		local ok, err = pcall(Host.launch)
+		Vars.initWorld = initWorld
+		assert.truthy(not ok)
+		assert.equal(err, "no world today")
+		assert.equal(Host.current(), nil)
+		assert.equal(globals.changes(before), {})
+	end,
+
+	-- They would go with the first host to leave, and never come back.
+	["Host loads every module that listens as it loads"] = function()
+		local host = fs.readFile("src/api/Host.luau")
+		local missing: { string } = {}
+		local function scan(dir: string)
+			for _, entry in fs.readDir(dir) do
+				local path = `{dir}/{entry}`
+				if fs.isDir(path) then
+					scan(path)
+				elseif string.find(`\n{fs.readFile(path)}`, "\nEvents%.%a+%(") then
+					local name = string.match(path, "^src/(.*)%.luau$") :: string
+					if not string.find(host, `\nrequire("../{name}")`, 1, true) then
+						table.insert(missing, name)
+					end
+				end
+			end
+		end
+		scan("src/core")
+		assert.none(missing, "modules that listen as they load")
+	end,
+})
