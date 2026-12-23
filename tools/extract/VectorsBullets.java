@@ -1984,7 +1984,7 @@ public class VectorsBullets{
 
         @Override
         public void draw(PartParams params){
-            Fill.square(params.x + params.life, params.y + params.warmup, 1f + params.warmup + params.reload + params.heat + params.recoil + params.charge, params.rotation);
+            Fill.square(params.x + params.life, params.y + params.warmup, 1f + params.warmup + params.reload + params.smoothReload + params.heat + params.recoil + params.charge, params.rotation);
         }
 
         @Override
@@ -2056,9 +2056,12 @@ public class VectorsBullets{
 
     /** What was drawn and lit since the last call, in VectorsView's words. */
     static String seen() throws Exception{
+        // the colors and the stroke it leaves the next one with
+        String left = row(Draw.getColor().rgba8888(), Draw.getMixColor().rgba8888(), Lines.getStroke());
+        Draw.reset();
         String drawn = VectorsView.take();
         VectorsView.lights();
-        return "\"drawn\":" + drawn + ",\"lights\":" + VectorsView.take();
+        return "\"left\":" + left + ",\"drawn\":" + drawn + ",\"lights\":" + VectorsView.take();
     }
 
     static String drawn() throws Exception{
