@@ -28,6 +28,9 @@ SpriteFrame.__index = SpriteFrame
 -- How many steps to take between two calls of rest.
 local REST = 2048
 
+-- The most pieces a sprite of an image that repeats is cut into.
+local MOST_PIECES = 64
+
 -- A sprite, and what the backend was last told about it.
 type Slot = {
 	sprite: Backend.Sprite,
@@ -46,6 +49,8 @@ type Slot = {
 	cutBottom: number,
 	cutRight: number,
 	cutTop: number,
+	-- The part it was last told to show, of an image that repeats.
+	part: { number }?,
 }
 
 -- What a quad on a font's page shows, as HostFonts.find says it: a character's code, or the region of an image.
@@ -67,6 +72,9 @@ export type Options = {
 	floors: Floors?,
 	-- What bakes them where a list shows the floor through a transform, as the map editor does on the screen.
 	charts: Charts?,
+	-- Whether an image starts again past its edges. What moves over one keeps its sprites, where another would have a new
+	-- one for each part it shows. Without it, and without the backend's setPart, none does.
+	repeats: ((texture: any) -> boolean)?,
 	-- What draws the lights in the dark.
 	lights: Lights?,
 	-- Lets a frame of Roblox's go by if this one has gone on for long (Breaks): a large map's shadows are 100,000 steps.
@@ -926,6 +934,84 @@ local function transformed(
 		math.deg(math.atan2(ay, ax))
 end
 
+-- Shows a sprite of an image that starts again past its edges: a piece for each time it does, side by side on one level.
+-- False if they would be too many.
+local function repeated(
+	self: SpriteFrame,
+	texture: any,
+	u: number,
+	v: number,
+	u2: number,
+	v2: number,
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	rotation: number,
+	flipX: boolean,
+	flipY: boolean,
+	color: number,
+	alpha: number
+): boolean
+	u, u2, v, v2 = math.min(u, u2), math.max(u, u2), math.min(v, v2), math.max(v, v2)
+	width, height = math.abs(width), math.abs(height)
+	local left, top = math.floor(u), math.floor(v)
+	local across, down = math.max(1, math.ceil(u2) - left), math.max(1, math.ceil(v2) - top)
+	-- Not true either of what isn't a number.
+	if not (u2 > u and v2 > v and across * down <= MOST_PIECES) then
+		return false
+	end
+	local image = nameOf(texture)
+	local pool = poolOf(self, `\0again\0{image}`, "image", image, 0, 0, 1, 1)
+	pool.look.repeats = true
+	local level: number? = nil
+	local cos, sin = math.cos(math.rad(rotation)), math.sin(math.rad(rotation))
+	for row = top, top + down - 1 do
+		local partTop, partBottom = math.max(v, row), math.min(v2, row + 1)
+		for column = left, left + across - 1 do
+			local partLeft, partRight = math.max(u, column), math.min(u2, column + 1)
+			-- Its middle from the sprite's, in the sprite's own axes. Texture coordinates go down.
+			local offX = ((partLeft + partRight) / 2 - (u + u2) / 2) / (u2 - u) * width * (if flipX then -1 else 1)
+			local offY = ((v + v2) / 2 - (partTop + partBottom) / 2) / (v2 - v) * height * (if flipY then -1 else 1)
+			local any_, pieceX, pieceY, pieceWidth, pieceHeight = clipped(
+				self,
+				"image",
+				x + offX * cos - offY * sin,
+				y + offX * sin + offY * cos,
+				(partRight - partLeft) / (u2 - u) * width,
+				(partBottom - partTop) / (v2 - v) * height,
+				rotation
+			)
+			if any_ then
+				level = level or self.levels:place(x, y, width, height, rotation)
+				show(
+					self,
+					pool,
+					pieceX,
+					pieceY,
+					level :: number,
+					rotation,
+					pieceWidth,
+					pieceHeight,
+					flipX,
+					flipY,
+					color,
+					alpha
+				)
+				local slot = pool.slots[pool.used]
+				local part = slot.part or { -1, -1, -1, -1 }
+				slot.part = part
+				local a, b, c, d = partLeft - column, partTop - row, partRight - column, partBottom - row
+				if part[1] ~= a or part[2] ~= b or part[3] ~= c or part[4] ~= d then
+					part[1], part[2], part[3], part[4] = a, b, c, d;
+					(self.backend.setPart :: any)(self.backend, slot.sprite, a, b, c, d)
+				end
+			end
+		end
+	end
+	return true
+end
+
 -- Shows a finished draw list: what lies in the box from (left, bottom) to (right, top), in the list's units. pixels is
 -- how many of the screen's go to a unit, which scissors are in: 1 if it's left out.
 function SpriteFrame.show(
@@ -1028,6 +1114,7 @@ function SpriteFrame.draw(
 	if clip ~= nil then
 		table.move(clip, 1, 4, 1, self.clip)
 	end
+	local again = if self.backend.setPart ~= nil then self.options.repeats else nil
 	self.runLayer = nil
 	self.mode, self.fade = "screen", 1
 	table.clear(self.modes)
@@ -1106,6 +1193,11 @@ function SpriteFrame.draw(
 			if images ~= nil and texture ~= nil and (texture.name == "framebuffer" or list:image(i) ~= nil) then
 				self:object(images, list, i, x, y, width, height, rotation, flipX, flipY, color, alpha)
 				continue
+			end
+			if again ~= nil and texture ~= nil and again(texture) then
+				if repeated(self, texture, u, v, u2, v2, x, y, width, height, rotation, flipX, flipY, color, alpha) then
+					continue
+				end
 			end
 			local shown = shownOf(self, texture, u, v, u2, v2)
 			local pool = shown.pool

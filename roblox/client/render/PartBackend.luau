@@ -41,6 +41,8 @@ type PartSprite = {
 	-- A character, and what it or an icon is on.
 	letter: Letters.Letter?,
 	gui: SurfaceGui?,
+	-- The part of its image it was told to show, if that isn't its look's: u, v, u2, v2.
+	shows: { number }?,
 	flipX: boolean,
 	flipY: boolean,
 }
@@ -81,8 +83,12 @@ local function place(sprite: PartSprite)
 	if label == nil or asset == nil then
 		return
 	end
-	local x, y = (asset.left or 0) + look.u * asset.width, (asset.top or 0) + look.v * asset.height
-	local width, height = (look.u2 - look.u) * asset.width, (look.v2 - look.v) * asset.height
+	local u, v, u2, v2 = look.u, look.v, look.u2, look.v2
+	if sprite.shows ~= nil then
+		u, v, u2, v2 = table.unpack(sprite.shows)
+	end
+	local x, y = (asset.left or 0) + u * asset.width, (asset.top or 0) + v * asset.height
+	local width, height = (u2 - u) * asset.width, (v2 - v) * asset.height
 	if sprite.flipX then
 		x, width = x + width, -width
 	end
@@ -144,6 +150,7 @@ function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
 			else nil,
 		letter = nil,
 		gui = nil,
+		shows = nil,
 		flipX = false,
 		flipY = false,
 	}
@@ -158,6 +165,7 @@ function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
 		sprite.part.Transparency = 1
 		if
 			look.kind ~= "glyph"
+			and not look.repeats
 			and asset.left == nil
 			and look.u == 0
 			and look.v == 0
@@ -212,6 +220,16 @@ function PartBackend.setFlip(_self: PartBackend, sprite: PartSprite, flipX: bool
 		useLabel(sprite)
 		place(sprite)
 	end
+end
+
+function PartBackend.setPart(_self: PartBackend, sprite: PartSprite, u: number, v: number, u2: number, v2: number)
+	local shows = sprite.shows
+	if shows == nil then
+		sprite.shows = { u, v, u2, v2 }
+	else
+		shows[1], shows[2], shows[3], shows[4] = u, v, u2, v2
+	end
+	place(sprite)
 end
 
 function PartBackend.setColor(

@@ -330,6 +330,60 @@ return {
 		cleanup()
 	end,
 
+	["an image that repeats starts again past its edges, and moving over it makes no sprites"] = function()
+		local list = drawn.setup()
+		local backend = newBackend()
+		function backend.setPart(_self: any, sprite: any, u: number, v: number, u2: number, v2: number)
+			sprite.part = { u, v, u2, v2 }
+		end
+		local texture = Core.atlas:find("plain").texture
+		local sprites = SpriteFrame.new(backend, {
+			repeats = function(which: any): boolean
+				return which == texture
+			end,
+		})
+		local region = TextureRegion.new(texture)
+		-- As NoiseEffect draws: over the whole of what is seen, upside down.
+		local function noise(u: number, v: number, u2: number, v2: number)
+			region:set(u, v, u2, v2)
+			frame(list, sprites, function()
+				Draw.rect(region, 10, 20, 100, -80)
+			end)
+		end
+		local function near(sprite: any, x: number, y: number, width: number, height: number, part: { number })
+			for i, value in { x, y, width, height } do
+				assert.near(({ sprite.x, sprite.y, sprite.width, sprite.height })[i], value, 1e-4, `box {i}`)
+			end
+			for i, value in part do
+				assert.near(sprite.part[i], value, 1e-6, `part {i}`)
+			end
+			assert.equal(sprite.flipX, false)
+			assert.equal(sprite.flipY, true, "it is upside down")
+		end
+		noise(0.25, 0.25, 0.75, 0.75)
+		assert.equal(#backend.visible(), 1)
+		near(backend.visible()[1], 10, 20, 100, 80, { 0.25, 0.25, 0.75, 0.75 })
+
+		-- From -0.25 to 0.75 across, and from 1.5 to 2.25 up: upside down, its first row is the lowest.
+		noise(-0.25, 1.5, 0.75, 2.25)
+		local shown = backend.visible()
+		assert.equal(#shown, 4)
+		local third = 80 / 3
+		near(shown[1], -27.5, 20 - 40 + third, 25, 2 * third, { 0.75, 0.5, 1, 1 })
+		near(shown[2], 22.5, 20 - 40 + third, 75, 2 * third, { 0, 0.5, 0.75, 1 })
+		near(shown[3], -27.5, 60 - third / 2, 25, third, { 0.75, 0, 1, 0.25 })
+		near(shown[4], 22.5, 60 - third / 2, 75, third, { 0, 0, 0.75, 0.25 })
+		assert.equal(shown[4].level, shown[1].level, "pieces of one sprite lie side by side")
+
+		local made, pools = backend.calls.create, #sprites.order
+		for i = 1, 300 do
+			noise(i * 0.013, i * -0.007, i * 0.013 + 0.9, i * -0.007 + 0.6)
+		end
+		assert.equal(backend.calls.create, made, "sprites made while it moves")
+		assert.equal(#sprites.order, pools, "looks kept while it moves")
+		cleanup()
+	end,
+
 	["sprites that overlap keep their order, whatever their looks"] = function()
 		local list, sprites, backend = setup()
 		local rand = Rand.new(3)

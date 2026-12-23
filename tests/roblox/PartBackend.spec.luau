@@ -239,6 +239,24 @@ return {
 		end
 	end,
 
+	["a sprite of an image that repeats shows the part it is told"] = function()
+		local backend = setup()
+		local again = look("image", "duo")
+		again.repeats = true
+		local first, second = backend:create(again), backend:create(again)
+		assert.equal(first.decal, nil)
+		backend:setPart(first, 0.25, 0.5, 1, 1)
+		assert.equal(first.label.ImageRectOffset, roblox.Vector2.new(8, 32))
+		assert.equal(first.label.ImageRectSize, roblox.Vector2.new(24, 32))
+		assert.equal(second.label.ImageRectSize, roblox.Vector2.new(32, 64), "the other keeps its own")
+		backend:setFlip(first, false, true)
+		assert.equal(first.label.ImageRectOffset, roblox.Vector2.new(8, 64))
+		assert.equal(first.label.ImageRectSize, roblox.Vector2.new(24, -32))
+		backend:setPart(first, 0, 0, 0.5, 0.5)
+		assert.equal(first.label.ImageRectOffset, roblox.Vector2.new(0, 32))
+		assert.equal(first.label.ImageRectSize, roblox.Vector2.new(16, -32))
+	end,
+
 	["an image is a decal, and a label once it is mirrored or a part of one"] = function()
 		local backend = setup()
 		local whole = backend:create(look("image", "duo"))
