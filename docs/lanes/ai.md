@@ -43,8 +43,6 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 - **Names that clash with a method** (CLAUDE.md, rule 3): the fields are `targetField`, `fallbackField`, `commandField` and
   `commandQueueField`. A controller's `unit(Unit)` is `setUnit(unit)`.
 - **`instanceof` an entity interface** is `EntityProcess.is(x, "VelComp")`.
-- **The spec's types get four things from Java's vectors** that `UnitType.init` reads off the entity class, which isn't
-  ported: `allowLegStep` and its kin, `flowfieldPathType`, `pathCostId` and the payload commands.
 - **A case in `VectorsAi.java` is one stream of draws.** The spec makes the same draws in the same order. To find where
   the two part, set `STEP` to 1 in a copy of the Java file: the log then keeps every row.
 - **A pooled `PlayerAction` keeps some fields**, as upstream's `reset` leaves them, so a hosted case empties the pool first.

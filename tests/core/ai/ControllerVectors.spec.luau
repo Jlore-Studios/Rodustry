@@ -29,7 +29,6 @@ local Building = require("../../../src/core/entities/Building")
 local CargoAI = require("../../../src/core/ai/types/CargoAI")
 local CommandAI = require("../../../src/core/ai/types/CommandAI")
 local ConstructBlock = require("../../../src/core/world/blocks/ConstructBlock")
-local ControlPathfinder = require("../../../src/core/ai/ControlPathfinder")
 local CoreBlock = require("../../../src/core/world/blocks/storage/CoreBlock")
 local DefenderAI = require("../../../src/core/ai/types/DefenderAI")
 local EventType = require("../../../src/core/game/EventType")
@@ -2386,22 +2385,20 @@ local function withGame(body: () -> ())
 	end
 end
 
--- UnitType.init reads some fields off a unit's entity class, which has no Luau yet: the types get Java's.
-local function setTypes(types: { [string]: { [string]: any } })
+-- The types the cases draw from are Java's, in what UnitType.init reads off a unit's entity class.
+local function checkTypes(types: { [string]: { [string]: any } })
 	for name, fields in types do
 		local unitType = Vars.content:unit(name) :: any
 		for field, value in fields do
-			assert.truthy(unitType[field] ~= nil, field)
+			local ours = unitType[field]
 			if field == "commands" then
-				unitType.commands:clear()
-				for _, id in value do
-					unitType.commands:add(Vars.content:unitCommand(id))
+				ours = {}
+				for _, of in unitType.commands do
+					table.insert(ours, of.id)
 				end
-			else
-				unitType[field] = value
 			end
+			assert.equal(ours, value, `{name}.{field}`)
 		end
-		unitType.pathCost = ControlPathfinder.costTypes:get(unitType.pathCostId)
 	end
 end
 
@@ -2415,7 +2412,7 @@ return {
 			local data = read("controllers")
 			assert.equal(data.size, size)
 			assert.truthy(#data.cases > 200)
-			setTypes(data.types)
+			checkTypes(data.types)
 			makeWorld(data.seed)
 			local wrong = {}
 			for _, case in data.cases do
@@ -2435,7 +2432,7 @@ return {
 	["RtsAI gives a team's units the orders Java's gives"] = function()
 		withGame(function()
 			local shared = read("controllers")
-			setTypes(shared.types)
+			checkTypes(shared.types)
 			makeWorld(shared.seed)
 			local data = read("rts")
 			assert.equal(#data.cases, 40)
@@ -2447,7 +2444,7 @@ return {
 
 	["a remote call does to units, buildings and players what Java's does"] = function()
 		withGame(function()
-			setTypes(read("controllers").types)
+			checkTypes(read("controllers").types)
 			makeWorld(read("controllers").seed)
 			local data = read("remotes")
 			assert.equal(#data.cases, 112)
