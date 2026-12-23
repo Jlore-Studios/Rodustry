@@ -361,8 +361,22 @@ local function press(icon: string)
 	touch(found)
 end
 local function say(text: string)
+	-- One with that text, or else one that a label in it says so, after an icon it may have.
+	local function has(child: any): boolean
+		if child.getText ~= nil and string.sub(` {tostring(child:getText())}`, -#text - 1) == ` {text}` then
+			return true
+		end
+		for _, inner in if child.getChildren ~= nil then child:getChildren() else {} do
+			if has(inner) then
+				return true
+			end
+		end
+		return false
+	end
 	local found = buttonOf(Core.scene.root, function(child: any): boolean
 		return child.getText ~= nil and child.isChecked ~= nil and tostring(child:getText()) == text
+	end) or buttonOf(Core.scene.root, function(child: any): boolean
+		return child.isChecked ~= nil and has(child)
 	end)
 	assert(found ~= nil, `no button says {text}`)
 	touch(found)
@@ -479,9 +493,12 @@ end
 local function part(object: any): any
 	local frame, size = object.CFrame, object.Size
 	local wedge = object.ClassName == "WedgePart"
-	local along = if wedge then frame.LookVector else frame.RightVector
+	-- A wedge is as high as it gets at its back, and has its right angle at the bottom there.
+	local along = if wedge then -frame.LookVector else frame.RightVector
+	local up = frame.UpVector
 	local of: any = {
 		wedge = wedge,
+		flipped = wedge and up.Z * along.X - up.X * along.Z > 0,
 		at = { frame.X, frame.Y, frame.Z },
 		size = if wedge then { size.Z, size.Y } else { size.X, size.Z },
 		along = { along.X, along.Z },
