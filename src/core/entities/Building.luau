@@ -305,6 +305,7 @@ Building.playDestroySound = BuildingComp.playDestroySound
 Building.getDisplayName = BuildingComp.getDisplayName
 Building.getDisplayIcon = BuildingComp.getDisplayIcon
 Building.flowItems = BuildingComp.flowItems
+Building.displayBars = BuildingComp.displayBars
 Building.buildConfiguration = BuildingComp.buildConfiguration
 Building.onConfigureBuildTapped = BuildingComp.onConfigureBuildTapped
 Building.onConfigureTapped = BuildingComp.onConfigureTapped
@@ -368,6 +369,8 @@ Building.drawLight = BuildingComp.drawLight
 Building.drawLiquidLight = BuildingComp.drawLiquidLight
 Building.drawTeam = BuildingComp.drawTeam
 Building.drawConfigure = BuildingComp.drawConfigure
+Building.updateTableAlign = BuildingComp.updateTableAlign
+Building.getCursor = BuildingComp.getCursor
 Building.updateFogVisibility = BuildingComp.updateFogVisibility
 -- What only a client calls and isn't ported: each errors here.
 for _, name in BuildingComp.clientOnly do

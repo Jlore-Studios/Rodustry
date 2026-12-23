@@ -198,9 +198,6 @@ return {
 		turret.heatRequirement = 30
 		turret:init()
 		assert.truthy(turret.barMap:containsKey("heat"))
-		assert.errors(function()
-			turret.barMap:get("heat")({})
-		end, "not yet ported (UI)")
 	end,
 
 	["ItemTurret takes its ammo in pairs, and init adds the filter that reads the held ammo"] = function()
@@ -243,9 +240,6 @@ return {
 		end
 		assert.equal(consumer:efficiency(fakeBuild), 1, "cheating needs no full shot")
 		assert.truthy(turret.barMap:containsKey("ammo"))
-		assert.errors(function()
-			turret.barMap:get("ammo")({})
-		end, "not yet ported (UI)")
 		turret:limitRange()
 		-- the default margin is 9: (80 + 16 + 9 + 5 + 10) / 2
 		assert.equal(bullet.lifetime, 60)

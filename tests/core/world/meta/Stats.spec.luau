@@ -122,14 +122,11 @@ return {
 		StatCat.all:pop()
 	end,
 
-	["a StatValue with an image in it errors on the UI"] = function()
-		local value = StatValues.items(true, {})
-		assert.errors(function()
-			value({})
-		end, "not yet ported", "display")
-		assert.errors(function()
-			StatValues.displayItem({})
-		end, "not yet ported", "displayItem")
+	["a StatValue of no items leaves the table it's given as it was"] = function()
+		-- StatElements.spec holds what each puts in its table to Java's.
+		local t = {}
+		StatValues.items(true, {})(t)
+		assert.equal(next(t), nil)
 	end,
 
 	["Block.setBars adds the maxUnits stat and computeStats runs Block.setStats"] = function()

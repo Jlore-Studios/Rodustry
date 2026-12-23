@@ -160,9 +160,6 @@ return keep({ Vars }, {
 		over:init()
 		assert.truthy(over.barMap:containsKey("boost"))
 		assert.truthy(over.barMap:containsKey("health"), "Block's own bars are still there")
-		assert.errors(function()
-			over.barMap:get("boost")({})
-		end, "not yet ported (UI)")
 	end,
 
 	["RegenProjector heals per frame, with its statics empty"] = function()
@@ -313,9 +310,6 @@ return keep({ Vars }, {
 		local reach = f32(f32(force.radius + force.phaseRadiusBoost) + 3)
 		assert.equal(force.clipSize, f32(8 + f32(reach * 2)), "clipped before Block's init, and kept")
 		assert.truthy(force.barMap:containsKey("shield"))
-		assert.errors(function()
-			force.barMap:get("shield")({})
-		end, "not yet ported (UI)")
 	end,
 
 	["TargetDummy registers its int-array config and reads it"] = function()

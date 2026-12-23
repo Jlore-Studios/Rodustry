@@ -1,15 +1,18 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/ContentLoader.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: base content from data; no mods, loading or colors.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: base content from data; no mods or colors.
 
 -- Holds every piece of content by type, id and name. Vars.content is the game's.
 --
 -- createBaseContent builds the base game's content from the data modules (src/core/content/ContentData.luau), in
 -- upstream's order, rather than from upstream's content classes (Items.java, Blocks.java), which set the same values.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": load() and loadColors (rendering). There are
--- no mods to load (Vars.mods is nil), but content may belong to one, as a data patch's does.
+-- Partial (port/status.json), each missing path erroring "not yet ported": loadColors, which waits for Pixmap, and what
+-- becomes of a mod's content that doesn't load (Mods.handleContentError). There are no mods to load (Vars.mods is nil),
+-- but content may belong to one, as a data patch's does.
 local ContentType = require("../ctype/ContentType")
+local Events = require("../arc/Events")
+local EventType = require("../game/EventType")
 local Fi = require("../arc/files/Fi")
 local Log = require("../arc/util/Log")
 local Obj = require("../java/Obj")
@@ -158,9 +161,7 @@ function ContentLoader.logContent(self: ContentLoader)
 	Log.debug("-------------------")
 end
 
--- Calls init() and then postInit() on everything. Use only after all modules have been created. (Upstream then
--- fires ContentInitEvent; that comes with the events that need it.) An init
--- that isn't ported yet is passed over: the dump holds the values it would set, and postInit still runs.
+-- Calls init() and then postInit() on everything. Use only after all modules have been created.
 function ContentLoader.init(self: ContentLoader)
 	self:initialize("init")
 	self:initialize("postInit")
@@ -169,39 +170,40 @@ function ContentLoader.init(self: ContentLoader)
 	if logicVars ~= nil then
 		logicVars:init()
 	end
+	Events.fire(EventType.ContentInitEvent.new())
 end
 
--- Calls loadIcon() and load() on everything: rendering, which Rodustry's renderer does.
-function ContentLoader.load(_self: ContentLoader)
-	notPorted("rendering")
+-- Calls loadIcon() and load() on everything. Use only after all modules have been created on the client.
+function ContentLoader.load(self: ContentLoader)
+	self:initialize("loadIcon")
+	self:initialize("load")
 end
 
 -- Calls the method of the given name on every piece of content, once per name: upstream keys this by the method
--- reference (Content::init), here by its name. An init that errors "not yet ported" is passed over, as the dump
--- holds the values it would set; any other error still fails, as does a postInit, which only wires data.
+-- reference (Content::init), here by its name. Java wraps what one throws in a RuntimeException; here it goes on as it is.
 function ContentLoader.initialize(self: ContentLoader, method: string)
 	if self.initialization:contains(method) then
 		return
 	end
 	for _, type in ContentType.all do
 		for _, content in self.contentMap[type.ordinal + 1] do
-			if method == "init" then
+			if content.minfo.mod == nil then
+				content[method](content)
+			else
 				local ok, err = pcall(content[method], content)
 				if not ok then
-					if string.find(tostring(err), "not yet ported", 1, true) == nil then
-						error(err, 0)
-					end
+					Log.errThrowable(Throwable.of(err))
+					notPorted("Mods.handleContentError")
 				end
-			else
-				content[method](content)
 			end
 		end
 	end
 	self.initialization:add(method)
 end
 
+-- Loads block colors.
 function ContentLoader.loadColors(_self: ContentLoader)
-	notPorted("rendering")
+	notPorted("Pixmap")
 end
 
 -- The last piece of content created, for error-handling purposes.
