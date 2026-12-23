@@ -6,8 +6,8 @@
 -- Zlib inflates a whole stream at once, so the first read takes everything the wrapped stream has left and inflates
 -- it; later reads hand out what it inflated to. What a reader sees is what Java's gives, read for read in total, but:
 -- - A stream that ends early gives the bytes before that, then errors "EOFException: Unexpected end of ZLIB input
---   stream", as Java's does. A corrupt one errors "ZipException: <Zlib's message>" at the read that reaches the bad
---   bytes, as Java's does but for its message. A stream that asks for a preset dictionary reads as empty, as Java's does.
+--   stream", as Java's does. A corrupt one errors "ZipException: <zlib's message>" at the read that reaches the bad
+--   bytes, as Java's does. A stream that asks for a preset dictionary reads as empty, as Java's does.
 -- - Java's reads past the end of the zlib stream stay unread in the stream it wraps; here they are read and dropped.
 -- - available() is 1 until every inflated byte is read, then 0, as Java's is when its reads fill the buffers given.
 -- The constructors that take an Inflater or a buffer size aren't here: Mindustry doesn't call them.
@@ -74,7 +74,7 @@ local function ready(self: InflaterInputStream, wanted: number): number
 	end
 	-- The inflater goes on to the bad bytes in the call that gives the last good ones, which are lost; but it looks at how
 	-- far back a match is only once there's room for it.
-	if left == wanted and problem == "distance too far back" then
+	if left == wanted and problem == "invalid distance too far back" then
 		return wanted
 	end
 	error(`ZipException: {problem}`, 0)
