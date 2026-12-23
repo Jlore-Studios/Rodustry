@@ -16,12 +16,13 @@
 --   - The launch: buildConfiguration past its guard (the planet dialog picks the sector), and the cutscene the
 --     renderer runs (beginLaunch, updateLaunch, zoomLaunch). The sounds are nil, as every block's are.
 --   - Rendering: draw while it builds its launchBlock (Shaders, view's lane), and drawLaunch, the renderer's. UI: the
---     bar's contents, getCursor, drawSelect's text.
+--     bar's contents, getCursor. drawSelect's text waits in Block.drawPlaceText, for fonts.
 local Angles = require("../../../arc/math/Angles")
 local Blending = require("../../../arc/graphics/Blending")
 local Block = require("../../Block")
 local Blocks = require("../../../content/Blocks")
 local Building = require("../../../entities/Building")
+local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
 local Fill = require("../../../arc/graphics/g2d/Fill")
@@ -295,7 +296,7 @@ function AcceleratorBuild.drawSelect(self: AcceleratorBuild)
 	(Building :: any).drawSelect(self)
 
 	if self.power.graph:getBatteryStored() < self.block.powerBufferRequirement and not self.launching then
-		notPorted("UI")
+		self.block:drawPlaceText(Core.bundle:get("bar.nobatterypower"), self.tile.x, self.tile.y, false)
 	end
 end
 

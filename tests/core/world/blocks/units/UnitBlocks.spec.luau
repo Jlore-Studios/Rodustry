@@ -16,6 +16,7 @@
 local Block = require("../../../../../src/core/world/Block")
 local BlockFlag = require("../../../../../src/core/world/meta/BlockFlag")
 local BlockGroup = require("../../../../../src/core/world/meta/BlockGroup")
+local Core = require("../../../../../src/core/arc/Core")
 local ConsumeCoolant = require("../../../../../src/core/world/consumers/ConsumeCoolant")
 local ConsumeItemDynamic = require("../../../../../src/core/world/consumers/ConsumeItemDynamic")
 local ConsumeLiquid = require("../../../../../src/core/world/consumers/ConsumeLiquid")
@@ -23,6 +24,7 @@ local ConsumePowerCondition = require("../../../../../src/core/world/consumers/C
 local ContentData = require("../../../../../src/core/content/ContentData")
 local Env = require("../../../../../src/core/world/meta/Env")
 local Fx = require("../../../../../src/core/content/Fx")
+local I18NBundle = require("../../../../../src/core/arc/util/I18NBundle")
 local Item = require("../../../../../src/core/type/Item")
 local ItemStack = require("../../../../../src/core/type/ItemStack")
 local Items = require("../../../../../src/core/content/Items")
@@ -634,22 +636,20 @@ return {
 		end
 
 		-- A repair turret that accepts coolant drops a boosting consumer's booster entry,
-		-- then takes its own booster line to the bundle text (its range and repair speed
-		-- are already in).
+		-- then adds its own booster line.
 		local cooled = statBlock(RepairTurret.new("statshape-repair-turret-cooled"))
 		cooled.acceptCoolant = true
 		local coolant = ConsumeLiquid.new(Liquids.water, f32(0.25))
 		coolant:boost()
 		cooled.consumers = { coolant }
-		assert.errors(function()
-			cooled:setStats()
-		end, "not yet ported (Core.bundle)", "a cooled repair turret's booster line")
-		local cooledShape = statshape.shape(cooled.stats)
-		assert.truthy(string.find(cooledShape, "booster", 1, true) == nil, "the consumer's booster was removed")
-		assert.truthy(
-			string.find(cooledShape, "repairSpeed:1", 1, true) ~= nil,
-			"the repair speed landed before the booster line"
-		)
+		-- Its text comes from the bundle, which an empty one answers with the key.
+		local bundle = Core.bundle
+		Core.bundle = I18NBundle.createEmptyBundle()
+		local ok, err = pcall(cooled.setStats, cooled)
+		Core.bundle = bundle
+		assert.truthy(ok, err)
+		assert.equal(statValues(cooled, "booster").size, 1, "its own booster line, not the consumer's")
+		assert.truthy(string.find(statshape.shape(cooled.stats), "repairSpeed:1", 1, true) ~= nil, "the repair speed")
 	end,
 
 	["every unit block is upstream's after a content build"] = function()
