@@ -8,6 +8,8 @@
 -- its algorithm's choices (which match it takes, where a block ends, how the codes are built), so those are zlib's own
 -- deflate.c and trees.c step by step, with memLevel 8 and a 32K window as Java sets them.
 --
+-- A host may rest (Threads.rest) between two blocks, and in a long one it writes: a stream's state is its own.
+--
 -- One difference is left. zlib reads its input as it comes and slides its window when it nears the end, and it drops a
 -- match exactly as far back as the window allows (32506) once it has slid. Zlib.deflate has all its input at once, as
 -- Java does with one setInput. A stream Java wrote in small pieces can slide a few bytes sooner, which shows only if a
@@ -26,6 +28,13 @@
 --      software.
 --   3. This notice may not be removed or altered from any source distribution.
 -- This is an altered version: rewritten in Luau by Jlore Studios, 2026-12-23.
+
+local lazy = require("./lazy")
+
+-- It requires this module, by its log.
+local Threads = lazy(function(): any
+	return (require :: any)("../arc/util/Threads")
+end)
 
 local Zlib = {}
 
@@ -293,6 +302,7 @@ function Zlib.inflateRaw(data: buffer, offset: number, length: number, most: num
 	local function blocks()
 		local last = 0
 		while last == 0 do
+			Threads().rest()
 			last = bits(1)
 			local kind = bits(2)
 			if kind == 0 then
@@ -805,6 +815,8 @@ local MIN_LOOKAHEAD = MAX_MATCH + MIN_MATCH + 1
 local MAX_DIST = W_SIZE - MIN_LOOKAHEAD
 -- A match of 3 bytes further back than this costs more than its literals.
 local TOO_FAR = 4096
+-- How many bytes to look for matches in between two calls of Threads.rest.
+local REST_BYTES = 8192
 local HASH_SIZE, HASH_MASK = 32768, 32767
 -- How many symbols a block holds: zlib's lit_bufsize - 1 at the default memory level.
 local SYM_END = 16383
@@ -822,7 +834,7 @@ local CONFIG: { { good: number, lazy: number, nice: number, chain: number, slow:
 	{ good = 32, lazy = 258, nice = 258, chain = 4096, slow = true },
 }
 
-local function compress(w: Writer, input: buffer, level: number, rest: (() -> ())?)
+local function compress(w: Writer, input: buffer, level: number)
 	local n = buffer.len(input)
 	-- A match is compared past the end of the data, into zeros.
 	local data = buffer.create(n + 2 * MAX_MATCH)
@@ -928,6 +940,7 @@ local function compress(w: Writer, input: buffer, level: number, rest: (() -> ()
 
 	-- Writes the block up to `stop` the cheapest way: stored, under the fixed codes or under its own.
 	local function flushBlock(stop: number, last: number)
+		Threads().rest()
 		local cost: Cost = { opt = 0, static = 0 }
 		buildTree(lTree, cost)
 		buildTree(dTree, cost)
@@ -974,9 +987,6 @@ local function compress(w: Writer, input: buffer, level: number, rest: (() -> ()
 		lFreq[END_BLOCK + 1] = 1
 		symNext = 0
 		blockStart = stop
-		if rest ~= nil then
-			rest()
-		end
 	end
 
 	-- Hash chains: the last position each hash of three bytes was seen at, and the one before each position. -1 is
@@ -1058,6 +1068,14 @@ local function compress(w: Writer, input: buffer, level: number, rest: (() -> ()
 	end
 
 	local i = 0
+	-- Where it last let a host rest.
+	local rested = 0
+	local function rest()
+		if i - rested >= REST_BYTES then
+			rested = i
+			Threads().rest()
+		end
+	end
 	if config.slow then
 		-- Lazy matching: a match is taken only if the next position hasn't a longer one.
 		local matchLength = MIN_MATCH - 1
@@ -1066,6 +1084,7 @@ local function compress(w: Writer, input: buffer, level: number, rest: (() -> ()
 		local lastString = n - MIN_MATCH
 		local hash = if n >= 2 then bit32.bxor(lshift(buffer.readu8(data, 0), 5), buffer.readu8(data, 1)) else 0
 		while i < n do
+			rest()
 			if filled - i < MIN_LOOKAHEAD then
 				fillWindow(i)
 			end
@@ -1118,6 +1137,7 @@ local function compress(w: Writer, input: buffer, level: number, rest: (() -> ()
 		end
 	else
 		while i < n do
+			rest()
 			fillWindow(i)
 			local hashHead = -1
 			if n - i >= MIN_MATCH then
@@ -1149,9 +1169,9 @@ local function compress(w: Writer, input: buffer, level: number, rest: (() -> ()
 	flushBlock(n, 1)
 end
 
--- Deflates `data` into a zlib stream at a level from 0 to 9 (default 6). 0 stores it. `rest` is called after each block,
--- and `data` mustn't change until this returns.
-function Zlib.deflate(data: buffer, level: number?, rest: (() -> ())?): buffer
+-- Deflates `data` into a zlib stream at a level from 0 to 9 (default 6). 0 stores it. `data` mustn't
+-- change until this returns.
+function Zlib.deflate(data: buffer, level: number?): buffer
 	local n = buffer.len(data)
 	local lvl = level or 6
 	if lvl < 0 or lvl > 9 or lvl % 1 ~= 0 then
@@ -1170,7 +1190,7 @@ function Zlib.deflate(data: buffer, level: number?, rest: (() -> ())?): buffer
 			at += len
 		until at >= n
 	else
-		compress(w, data, lvl, rest)
+		compress(w, data, lvl)
 	end
 
 	flushByte(w)

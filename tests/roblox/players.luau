@@ -178,7 +178,7 @@ function players.setup(): Player
 		end,
 	}
 	-- The remotes of the game: what the client sent, and what the server's do as they fire.
-	player.sent, player.remotes, player.about = {}, {}, { Value = "" }
+	player.sent, player.remotes, player.about = {}, {}, host.about()
 	for _, name in { "Events", "Packets", "Snapshots" } do
 		player.remotes[name] = host.signal()
 	end

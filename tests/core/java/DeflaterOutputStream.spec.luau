@@ -15,6 +15,7 @@ local FastDeflaterOutputStream = require("../../../src/core/arc/util/io/FastDefl
 local InflaterInputStream = require("../../../src/core/java/InflaterInputStream")
 local OutputStream = require("../../../src/core/java/OutputStream")
 local Rand = require("../../../src/core/arc/math/Rand")
+local Threads = require("../../../src/core/arc/util/Threads")
 
 -- An OutputStream that counts its flushes and closes.
 local Counting = setmetatable({}, OutputStream)
@@ -141,15 +142,11 @@ return {
 		assert.equal(serde.decompress("zlib", buffer.tostring(out:toByteArray())), text .. text)
 	end,
 
-	["it rests between blocks only within withRest, and writes the same"] = function()
+	["a host may rest while it writes, and gets the same bytes"] = function()
 		local rand = Rand.new(3)
 		local data = buffer.create(200000)
 		for i = 0, buffer.len(data) - 1 do
 			buffer.writeu8(data, i, rand:randomInt(40))
-		end
-		local rests = 0
-		local function rest()
-			rests += 1
 		end
 		local function deflated(): string
 			local out = ByteArrayOutputStream.new()
@@ -160,21 +157,20 @@ return {
 		end
 
 		local plain = deflated()
-		assert.equal(rests, 0)
-		local rested = ""
-		DeflaterOutputStream.withRest(rest, function()
-			rested = deflated()
+		local rests, inside = 0, false
+		Threads.setRest(function()
+			rests += 1
+			if not inside then
+				-- What goes on meanwhile can write a stream of its own.
+				inside = true
+				assert.truthy(deflated() == plain, "the same bytes in a rest")
+			end
 		end)
-		assert.truthy(rests > 5, `{rests} rests`)
+		local ok, rested: any = pcall(deflated)
+		Threads.setRest(nil)
+		assert.equal(ok, true)
 		assert.truthy(rested == plain, "the same bytes")
-
-		local ok, err = pcall(DeflaterOutputStream.withRest, rest, function()
-			error("its own", 0)
-		end)
-		assert.equal(ok, false)
-		assert.equal(err, "its own")
-		rests = 0
-		deflated()
-		assert.equal(rests, 0, "and not after an error either")
+		-- one for each 8192 bytes, and that twice
+		assert.truthy(rests >= 2 * (200000 // 8192), `{rests} rests`)
 	end,
 }

@@ -8,16 +8,20 @@ local host = require("./host")
 local keep = require("../keep")
 local Api = require("../../src/api")
 local BuildPlan = require("../../src/core/entities/units/BuildPlan") :: any
+local ByteArrayOutputStream = require("../../src/core/java/ByteArrayOutputStream") :: any
 local Call = require("../../src/core/gen/Call") :: any
 local CallData = require("../../src/core/gen/CallData") :: any
 local Core = require("../../src/core/arc/Core") :: any
+local DataOutputStream = require("../../src/core/java/DataOutputStream") :: any
 local EntityDeltas = require("../../src/net/EntityDeltas") :: any
+local EntityIO = require("../../src/core/entities/EntityIO") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
 local JavaArray = require("../../src/core/java/JavaArray") :: any
 local Log = require("../../src/core/arc/util/Log") :: any
 local MenuResult = require("../../src/core/ui/builder/MenuResult") :: any
 local Net = require("../../src/core/net/Net") :: any
 local Packets = require("../../src/core/net/Packets") :: any
+local NetClient = require("../../src/core/core/NetClient") :: any
 local NetworkIO = require("../../src/core/net/NetworkIO") :: any
 local Num = require("../../src/core/java/Num")
 local PacketCodec = require("../../src/net/PacketCodec") :: any
@@ -25,13 +29,21 @@ local Point2 = require("../../src/core/arc/math/geom/Point2") :: any
 local Queue = require("../../src/core/arc/struct/Queue") :: any
 local Remote = require("../../src/core/gen/Remote") :: any
 local Team = require("../../src/core/game/Team") :: any
+local Time = require("../../src/core/arc/util/Time") :: any
 local TypeIO = require("../../src/core/io/TypeIO") :: any
 local UnitTypes = require("../../src/core/content/UnitTypes") :: any
 local Vars = require("../../src/core/Vars") :: any
 local Version = require("../../src/core/core/Version") :: any
 local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
+local Writes = require("../../src/core/arc/util/io/Writes") :: any
+
+-- Whether the server says that it is making a world.
+local making = false
 
 type Setup = { world: any, client: any, sent: { any }, unit: any, roblox: any, say: (data: buffer) -> () }
+
+-- What the server says is between two snapshots.
+local interval = 200
 
 -- A world with a player in it, "a", and the client's end, whose intents land in `sent`.
 local function setup(body: (it: Setup) -> ())
@@ -77,6 +89,12 @@ local function setup(body: (it: Setup) -> ())
 			end,
 			about = function(_self: any): buffer?
 				return about
+			end,
+			interval = function(_self: any): number
+				return interval
+			end,
+			making = function(_self: any): boolean
+				return making
 			end,
 		})
 		body({
@@ -128,7 +146,7 @@ local function planText(plan: any): string
 	return `{plan.x} {plan.y} {plan.rotation} {plan.block and plan.block.name} {plan.breaking} {config}`
 end
 
-return keep({ Core, Vars }, {
+return keep({ Core, EntityIO, Time, Vars }, {
 	["a player's own game can't be hosted"] = function()
 		setup(function(it)
 			assert.equal(Net.new(it.client):canHost(), false)
@@ -625,6 +643,114 @@ return keep({ Core, Vars }, {
 			if not ok then
 				error(err, 0)
 			end
+		end)
+	end,
+
+	["a unit goes on evenly however its snapshots come"] = function()
+		setup(function(it)
+			local flare = UnitTypes.flare:spawn(Team.sharded, 0, 100)
+			-- Three units a frame, and a snapshot every twelve frames: 200 ms.
+			local SPEED, EVERY = 3, 12
+			local function snapshot(x: number): buffer
+				flare.x = x
+				local out = ByteArrayOutputStream.new()
+				local stream = DataOutputStream.new(out)
+				stream:writeInt(flare.id)
+				stream:writeByte(flare:classId())
+				flare:beforeWrite()
+				flare:writeSync(Writes.new(stream))
+				return PacketCodec.write({ call = "entitySnapshot", amount = 1, data = out:toByteArray() })
+			end
+			-- Plays snapshots that come so many frames late, each. Returns the longest way of one frame, either way.
+			local function longest(late: { number }): (number, number)
+				local came: { [number]: { buffer } } = {}
+				for i, frames in late do
+					local at = i * EVERY + frames
+					came[at] = came[at] or {}
+					table.insert(came[at], snapshot(i * EVERY * SPEED))
+				end
+				flare.x, flare.lastUpdated, flare.updateSpacing = 0, 0, 0
+				local app = Core.app
+				local posted: { () -> () } = {}
+				Core.app = {
+					post = function(_app: any, run: () -> ())
+						table.insert(posted, run)
+					end,
+				}
+				local most, least = 0, 0
+				asClient(it, function()
+					-- Of what a client does as it connects, it needs only what reads snapshots.
+					table.clear(posted)
+					Vars.netClient = NetClient.new()
+					Vars.net:setClientLoaded(true)
+					for frame = 1, #late * EVERY do
+						Time.globalTime += 1
+						for _, data in came[frame] or {} do
+							it.client:receive(data)
+						end
+						local runs = table.clone(posted)
+						table.clear(posted)
+						for _, run in runs do
+							run()
+						end
+						local x = flare.x
+						flare:interpolate()
+						if frame > 4 * EVERY then
+							most, least = math.max(most, flare.x - x), math.min(least, flare.x - x)
+						end
+					end
+				end)
+				Core.app = app
+				return most, least
+			end
+			-- How far it goes in a frame at most where a second one comes in the same frame, a frame after it, two of them at once
+			-- after a gap, and by turns early and late. Upstream's client goes 36, 42, 69 and 8.5.
+			for _, one in
+				{
+					{ late = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, most = 3.4 },
+					{ late = { 0, 0, 0, 0, EVERY, 0, 0, 0, 0, 0 }, most = 3.4 },
+					{ late = { 0, 0, 0, 0, EVERY - 1, 0, 0, 0, 0, 0 }, most = 3.4 },
+					{ late = { 0, 0, 0, 0, 2 * EVERY, EVERY, 0, 0, 0, 0 }, most = 6 },
+					{ late = { 0, 0, 0, 0, 6, 0, 6, 0, 6, 0 }, most = 4.3 },
+				}
+			do
+				local most, least = longest(one.late)
+				assert.truthy(most > SPEED and most <= one.most, `{table.concat(one.late, " ")}: {most}`)
+				-- And never back.
+				assert.equal(least, 0)
+			end
+			-- It is what the server says that counts, which has them come less often when they are many. One that says nothing gets
+			-- upstream's way.
+			interval = 400
+			local slower = longest({ 0, 0, 0, 0, 2 * EVERY, EVERY, 0, 0, 0, 0 })
+			assert.truthy(slower <= 3.4, tostring(slower))
+			interval = 0
+			assert.near(longest({ 0, 0, 0, 0, EVERY, 0, 0, 0, 0, 0 }), 36, 0.1)
+		end)
+	end,
+
+	["a player waits as long as the server makes a world, and gives up on one that says nothing"] = function()
+		setup(function(it)
+			asClient(it, function()
+				local resets = 0
+				Vars.netClient = {
+					resetTimeout = function()
+						resets += 1
+					end,
+				}
+				it.client:update()
+				assert.equal(resets, 0)
+				making = true
+				it.client:update()
+				making = false
+				it.client:update()
+				assert.equal(resets, 1)
+				it.client:disconnectClient()
+				making = true
+				it.client:update()
+				making = false
+				assert.equal(resets, 1)
+			end)
 		end)
 	end,
 

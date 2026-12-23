@@ -639,11 +639,31 @@ local tests = {
 				scale = 3
 				assert.equal(frames(1), "1")
 				frames(1)
-				-- With few frames a second it has each.
-				seconds = 1 / 15
-				assert.equal(frames(4), if stage.rests then "1010" else "0101")
-				seconds = 1 / 10
-				assert.equal(frames(4), "1111")
+				-- So does a slow client, whose frames are as long as what it did in the last one. From a start at 12 a second,
+				-- all of them drawn, one that takes 80 ms to draw and 40 to rest has 17.
+				seconds = 1 / 12
+				-- The view that grew has its floor baked first.
+				for _ = 1, 50 do
+					frames(1)
+				end
+				if stage.rests then
+					frames(1)
+				end
+				for _, full in { 0.08, 0.4 } do
+					local time, out = 0, ""
+					for _ = 1, 20 do
+						out ..= frames(1)
+						seconds = if stage.rests then full / 2 else full
+						time += seconds
+					end
+					assert.equal(out, string.rep("01", 10))
+					assert.near(time, full * 15, 1e-9)
+					-- A frame that hangs, even for long, doesn't end that.
+					seconds = 5
+					assert.equal(frames(2), "01")
+					seconds = full
+					assert.equal(frames(6), "010101")
+				end
 			end)
 			class.draw = draw
 			renderer.update, Time.delta, Core.input, Core.graphics = nil, delta, input, graphics

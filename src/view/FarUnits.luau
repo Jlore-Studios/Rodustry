@@ -1,16 +1,18 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- The units far outside a client's view, updated less often: Logic.updateUnits on a client that is in a server's game. Such a
+-- A client's units, updated less often: Logic.updateUnits on a client that is in a server's game. Such a
 -- client takes where a unit is, and how it is turned, from the server's snapshots (SyncComp.interpolate), and runs no AI. What
 -- else a unit's update does there is for the eye and the ear: its weapons turn, its legs walk, its steps raise dust.
 --
--- So each unit is where it always was in every frame, for the minimap and all that asks for what is near. One that is far
+-- So each unit is where it always was in every frame, for the minimap and all that asks for what is near. In a frame whose
+-- caller asks for it, those in view have no more than that, and the rest in the next frame, for both. One that is far
 -- has the rest of its update once in SPAN ticks, with Time.delta and its way (deltaX, deltaY) those of all the frames since
 -- its last. That is what upstream does with fewer frames a second. One that comes near has it at once, and MARGIN before it
 -- is seen.
 --
--- Always updated: what shoots, builds, mines or falls, a player's own unit, a tank (its tracks sound), and all units of a
--- server or of a world of one's own.
+-- Always updated: what shoots, builds, mines or falls, a player's own unit, a tank (its tracks sound), all units of a server
+-- or of a world of one's own, and in view also what draws a trail or holds a beam, which would lag behind it.
+local Angles = require("../core/arc/math/Angles")
 local Core = require("../core/arc/Core") :: any
 local Groups = require("../core/gen/Groups") :: any
 local Mathf = require("../core/arc/math/Mathf")
@@ -53,6 +55,19 @@ local function near(unit: any): boolean
 		and y - half < view.y + view.height
 end
 
+-- Whether a unit in view can't wait: it draws a trail, or a weapon of its fires by itself or has a beam.
+local function eager(unit: any): boolean
+	if unit.type.trailLength > 0 then
+		return true
+	end
+	for _, mount in unit.mounts do
+		if mount.shoot or mount.bullet ~= nil then
+			return true
+		end
+	end
+	return false
+end
+
 -- The loops that UnitComp.update plays. SoundControl fades one that isn't asked for in each frame.
 local function loops(sound: any, unit: any)
 	local kind = unit.type
@@ -66,8 +81,9 @@ local function loops(sound: any, unit: any)
 	end
 end
 
--- Logic.updateUnits: Groups.unit:update(), but for the far ones on a client.
-function FarUnits.update()
+-- Logic.updateUnits: Groups.unit:update(), but for the far ones on a client. waits: whether those in view wait for the next
+-- frame too. None does twice in a row.
+function FarUnits.update(waits: boolean?)
 	local units = Groups.unit
 	if not Vars.net:client() then
 		units:update()
@@ -85,8 +101,10 @@ function FarUnits.update()
 		local owed = owes[unit]
 		-- Each at its own time, so that every frame has as many.
 		local due = (before + unit.id) // SPAN ~= (clock + unit.id) // SPAN
-		if due or near(unit) or busy(unit) then
-			if owed ~= nil and owed.ticks > 0 then
+		local indebted = owed ~= nil and owed.ticks > 0
+		local inView = near(unit)
+		if busy(unit) or (if inView then indebted or not waits or eager(unit) else due) then
+			if owed ~= nil and indebted then
 				Time.delta = delta + owed.ticks
 				unit.deltaX += owed.x
 				unit.deltaY += owed.y
@@ -105,6 +123,11 @@ function FarUnits.update()
 		owing.x += unit.deltaX
 		owing.y += unit.deltaY
 		unit:interpolate()
+		if unit.legs ~= nil and Mathf.dst(unit.deltaX, unit.deltaY) > 0.001 and inView then
+			-- LegsComp turns them by so much an update, however long that is.
+			unit.baseRotation =
+				Angles.moveToward(unit.baseRotation, Mathf.angle(unit.deltaX, unit.deltaY), unit.type.rotateSpeed)
+		end
 		if sound ~= nil then
 			loops(sound, unit)
 		end

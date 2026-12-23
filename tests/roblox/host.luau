@@ -201,4 +201,18 @@ function host.new(): World
 	return world
 end
 
+-- What the server says of itself, a StringValue with an attribute.
+function host.about(): any
+	local attributes: { [string]: any } = {}
+	return {
+		Value = "",
+		GetAttribute = function(_self: any, name: string): any
+			return attributes[name]
+		end,
+		SetAttribute = function(_self: any, name: string, value: any)
+			attributes[name] = value
+		end,
+	}
+end
+
 return host

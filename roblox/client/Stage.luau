@@ -13,6 +13,7 @@ local Assets = require("./render/Assets")
 local CameraRig = require("./render/CameraRig")
 local PartBackend = require("./render/PartBackend")
 local SpriteFrame = require("./render/SpriteFrame")
+local Detail = require("./Detail")
 local Turns = require("./Turns")
 local WorldView = require("./render/WorldView")
 
@@ -143,7 +144,6 @@ end
 -- it, sees nothing that wasn't drawn then.
 local function canRest(self: Stage, renderer: any): boolean
 	local view, list, camera, last = self.view, self.list, Core.camera, self.last
-	local seconds = Core.graphics:getDeltaTime()
 	return Stage.RESTS
 		and not self.rests
 		and view ~= nil
@@ -153,7 +153,6 @@ local function canRest(self: Stage, renderer: any): boolean
 		-- It was drawn into since then, as by a world that loads.
 		and list.records == 0
 		and list.numRequests == 0
-		and seconds * 2 <= Turns.LONGEST
 		and math.abs(camera.position.x - last.x) + (camera.width - last.width) / 2 <= last.margin
 		and math.abs(camera.position.y - last.y) + (camera.height - last.height) / 2 <= last.margin
 		and renderer.landTime <= 0
@@ -172,9 +171,10 @@ local function draw(self: Stage, renderer: any)
 		return
 	end
 	self.rests = false
-	-- As far as it will go until the next frame, and as far again.
+	-- As far as it will go until the next frame, and as far again. Drawing so much more costs less than drawing it again, up to
+	-- a quarter of the view's height.
 	local far = (math.max(math.abs(x - self.x), math.abs(y - self.y)) + math.max(0, camera.width - self.width) / 2) * 2
-	last.margin = if far > camera.height / 8 or edged(renderer) then 0 else far
+	last.margin = if far > camera.height / 4 or edged(renderer) then 0 else far
 	last.renderer, last.world = renderer, Vars.world.tiles
 	last.x, last.y, last.width, last.height = x, y, camera.width, camera.height
 	self.x, self.y, self.width = x, y, camera.width
@@ -203,6 +203,7 @@ function Stage.game(self: Stage)
 		self.view = view
 	end
 	assert(view, "Stage: no view")
+	Detail.frame(Core.graphics:getDeltaTime())
 	local list = self.list
 	Core.batch = list
 	-- A game makes its client anew when it starts.
@@ -233,10 +234,12 @@ function Stage.game(self: Stage)
 		end
 	end
 	if self.rests then
+		Turns.draws = true
 		view:glide()
 		self.rig:look(self.x, self.y, Core.camera.height)
 		return
 	end
+	Turns.draws = false
 	list:finish()
 	if Vars.state:isMenu() then
 		view:hide(list)

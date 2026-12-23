@@ -38,6 +38,8 @@ Logic.__index = Logic
 
 -- The port's: what updates the units in place of Groups.unit:update(). A client sets it (src/view/FarUnits).
 Logic.updateUnits = nil :: (() -> ())?
+-- And what runs in place of the teams' own updateTeamStats (roblox/client/Turns).
+Logic.updateTeamStats = nil :: ((teams: any) -> ())?
 
 export type Logic = typeof(setmetatable({}, Logic))
 
@@ -746,7 +748,11 @@ function Logic.update(self: Logic)
 				state.tick += f32(delta * 60)
 			end
 			state.updateId += 1
-			state.teams:updateTeamStats()
+			if Logic.updateTeamStats ~= nil then
+				Logic.updateTeamStats(state.teams)
+			else
+				state.teams:updateTeamStats()
+			end
 			checkPreviews()
 
 			if state.rules.fog then

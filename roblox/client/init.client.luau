@@ -11,6 +11,7 @@ local StarterGui = game:GetService("StarterGui")
 local TextChatService = game:GetService("TextChatService")
 
 local Assets = require("@self/render/Assets")
+local Detail = require("@self/Detail")
 local Files = require("@self/Files")
 local HostApplication = require("@self/host/HostApplication")
 local HostFiles = require("@self/host/HostFiles")
@@ -27,16 +28,20 @@ local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild
 local Screen = require("@self/Screen")
 local SoundPack = require("@self/audio/SoundPack")
 local Stage = require("@self/Stage")
+local Turns = require("@self/Turns")
+local Waiting = require("@self/Waiting")
 
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
 local BlockRenderer = require(core:WaitForChild("graphics"):WaitForChild("BlockRenderer")) :: any
 local Events = require(core:WaitForChild("arc"):WaitForChild("Events")) :: any
 local EventType = require(core:WaitForChild("game"):WaitForChild("EventType")) :: any
-local FarUnits =
-	require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("view"):WaitForChild("FarUnits")) :: any
+local Effect = require(core:WaitForChild("entities"):WaitForChild("Effect")) :: any
 local Logic = require(core:WaitForChild("core"):WaitForChild("Logic")) :: any
 local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
+local view = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("view")
+local DrawList = require(view:WaitForChild("DrawList")) :: any
+local Reach = require(view:WaitForChild("Reach")) :: any
 
 print(`Rodustry demo client: porting Mindustry {Rodustry.upstream.MINDUSTRY_TAG}`)
 
@@ -80,6 +85,7 @@ local function getPacks()
 end
 getPacks()
 
+Waiting.forServer(playerGui)
 local files = Files.new()
 -- Whoever owns the place gives it the sounds they uploaded. Without any, the game is silent.
 local sounds = SoundPack.new()
@@ -99,7 +105,10 @@ end
 local screen = Screen.new(stage.assets, playerGui, stage.images)
 Interface.prepare()
 BlockRenderer.joins = true
-Logic.updateUnits = FarUnits.update
+DrawList.sees = Reach.sees
+Detail.reset()
+Effect.spares = Detail.spares
+Logic.updateUnits, Logic.updateTeamStats = Turns.updateUnits, Turns.updateTeamStats
 -- What a processor prints is only shown once Roblox's filter has seen it.
 local printed = Printed.new(os.clock, task.spawn)
 UI.printed = function(text: string): string

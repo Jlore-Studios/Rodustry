@@ -74,21 +74,6 @@ function DeflaterOutputStream.write(self: DeflaterOutputStream, b: number | buff
 	self.inputSize = size
 end
 
--- What finish() calls between two blocks, if anything.
-local resting: (() -> ())? = nil
-
--- Not Java's: runs `run`, in which every finish() rests with `rest`. All that was written is in the stream by then, so the
--- world it came from may go on; but whoever calls this has to be fine with the rest of `run` happening later.
-function DeflaterOutputStream.withRest(rest: () -> (), run: () -> ())
-	local before = resting
-	resting = rest
-	local ok, err: any = pcall(run :: any)
-	resting = before
-	if not ok then
-		error(err, 0)
-	end
-end
-
 -- Deflates what was written and writes the zlib stream to the wrapped stream, without closing it. Once only.
 function DeflaterOutputStream.finish(self: DeflaterOutputStream)
 	if self.finished then
@@ -96,7 +81,7 @@ function DeflaterOutputStream.finish(self: DeflaterOutputStream)
 	end
 	local data = buffer.create(self.inputSize)
 	buffer.copy(data, 0, self.input, 0, self.inputSize)
-	local deflated = Zlib.deflate(data, DEFAULT_LEVEL, resting)
+	local deflated = Zlib.deflate(data, DEFAULT_LEVEL)
 	self.finished = true
 	self.input = buffer.create(0)
 	self.inputSize = 0
