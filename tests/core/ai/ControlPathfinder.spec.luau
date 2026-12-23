@@ -13,6 +13,7 @@ local EventType = require("../../../src/core/game/EventType")
 local Events = require("../../../src/core/arc/Events")
 local GameState = require("../../../src/core/core/GameState")
 local IntFloatMap = require("../../../src/core/arc/struct/IntFloatMap")
+local Intersector = require("../../../src/core/arc/math/geom/Intersector")
 local IntIntMap = require("../../../src/core/arc/struct/IntIntMap")
 local IntSeq = require("../../../src/core/arc/struct/IntSeq")
 local LongSeq = require("../../../src/core/arc/struct/LongSeq")
@@ -1083,6 +1084,130 @@ return tests({
 					`{w.name}, fast ray {i}`
 				)
 			end
+		end
+	end,
+
+	["rays ask what upstream's ask, over tiles of every kind of cost"] = function()
+		local path = load(walledWorld())
+		local tiles, w, h = Vars.pathfinder.tiles, 96, 96
+		-- What a tile holds is what it costs here: the edges of every limit there is.
+		local kinds = { -1, 0, 2, 3, 49, 50, 51, 52, 60, 61, 6999, 7000, 7001 }
+		local function cost(_team: number, tile: number): number
+			return tile
+		end
+		local rand = Rand.new(16)
+		for i = 0, w * h - 1 do
+			local kind = if rand:chance(0.85) then 1 else kinds[rand:randomInt(1, #kinds)]
+			buffer.writei32(tiles, i * 4, kind)
+		end
+		local function at(x: number, y: number): number
+			return buffer.readi32(tiles, (x + y * w) * 4)
+		end
+
+		-- Upstream's loop: blocked(x, y) of each tile on the way.
+		local function cast(
+			x1: number,
+			y1: number,
+			x2: number,
+			y2: number,
+			blocked: (number, number) -> boolean
+		): boolean
+			local x, dx, sx = x1, math.abs(x2 - x1), if x1 < x2 then 1 else -1
+			local y, dy, sy = y1, math.abs(y2 - y1), if y1 < y2 then 1 else -1
+			local err = dx - dy
+			while x >= 0 and y >= 0 and x < w and y < h do
+				if blocked(x, y) then
+					return true
+				end
+				if x == x2 and y == y2 then
+					return false
+				end
+				local e2 = 2 * err
+				if e2 > -dy then
+					err -= dy
+					x += sx
+				end
+				if e2 < dx then
+					err += dx
+					y += sy
+				end
+			end
+			return true
+		end
+
+		local thin: any = { team = Team.get(1), type = { pathCost = cost } }
+		local seen = { 0, 0, 0, 0 }
+		for i = 1, 4000 do
+			local x1, y1 = rand:randomInt(0, w - 1), rand:randomInt(0, h - 1)
+			local x2, y2 = x1 + rand:randomInt(-12, 12), y1 + rand:randomInt(-12, 12)
+			local want = cast(x1, y1, x2, y2, function(x, y)
+				return at(x, y) == -1 or at(x, y) >= 2
+			end)
+			assert.equal(ControlPathfinder.isNearObstacle(thin, x1, y1, x2, y2), want, `ray {i}`)
+			seen[if want then 1 else 2] += 1
+		end
+
+		-- The wide one, which a unit asks close to where it goes.
+		local costTypes = ControlPathfinder.costTypes
+		local ground = costTypes:get(0)
+		costTypes:set(0, cost)
+		local ok, err = pcall(function()
+			local unit = orderUnits()[1]
+			for i = 1, 6000 do
+				unit.x, unit.y = rand:random(0, (w - 1) * 8), rand:random(0, (h - 1) * 8)
+				if i % 4 == 0 then
+					-- Along the edges of the map.
+					unit.x = if rand:chance(0.5) then 0 else (w - 1) * 8
+				elseif i % 4 == 1 then
+					unit.y = if rand:chance(0.5) then 0 else (h - 1) * 8
+				end
+				unit.dest:set(
+					math.clamp(unit.x + rand:random(-13, 13), 0, (w - 1) * 8),
+					math.clamp(unit.y + rand:random(-13, 13), 0, (h - 1) * 8)
+				)
+				local tx, ty = unit:tileX(), unit:tileY()
+				local size = Num.f32(8 + unit.box)
+				local limit = math.min(math.max(50, at(tx, ty) + 1), 7000)
+				local function near(x: number, y: number): boolean
+					return at(x, y) ~= -1 and at(x, y) < limit
+				end
+				local function overlap(x: number, y: number): boolean
+					if x < 0 or y < 0 or x >= w or y >= h or near(x, y) then
+						return false
+					end
+					local half = Num.f32(size / 2)
+					local left, bottom = Num.f32(x * 8 - half), Num.f32(y * 8 - half)
+					return Intersector.intersectSegmentRectangleFast(
+						unit.x,
+						unit.y,
+						unit.dest.x,
+						unit.dest.y,
+						left,
+						bottom,
+						size,
+						size
+					)
+				end
+				local toTile = Vars.world.toTile
+				local want = cast(tx, ty, toTile(unit.dest.x), toTile(unit.dest.y), function(x, y)
+					return not near(x, y)
+						or overlap(x + 1, y)
+						or overlap(x - 1, y)
+						or overlap(x, y + 1)
+						or overlap(x, y - 1)
+				end)
+				path.unitRequests:remove(unit)
+				local result = path:getPathPosition(unit, unit.dest)
+				assert.equal(result.move and result.dest:equals(unit.dest), not want, `wide ray {i}`)
+				seen[if want then 3 else 4] += 1
+			end
+		end)
+		costTypes:set(0, ground)
+		if not ok then
+			error(err, 0)
+		end
+		for i, times in seen do
+			assert.truthy(times > 500, `{i}: {times} times`)
 		end
 	end,
 

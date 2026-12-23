@@ -314,7 +314,7 @@ See [LANES.md](../LANES.md).
   - **The world has letters.** `PartBackend` drew each character as a box. `render/Letters` makes one for both backends:
     a `TextLabel`, on the screen or on a `SurfaceGui`.
   - **Small icons, and icons in texts.** Upstream's `font.woff` has the icons too, so `Faces` gives that font them as
-    images. Each showed as a character the font lacks. They have no shadow yet, which upstream's have.
+    images. Each showed as a character the font lacks.
   - Host Multiplayer Game says that nobody can join a player's own game (`Notices.cantHost`).
   - A picture's texture has the name that `tools/upload` gives its image. The two planets of the campaign's first dialog
     had none before.
@@ -324,11 +324,14 @@ See [LANES.md](../LANES.md).
     Played so far, by mouse and by touch: joining, moving, building, mining, taking items and loading a turret, a wave,
     schematics, the pause menu, commands in the chat, losing the core, and the next round. Alone: a custom game on
     Glacier, the campaign from its first dialog to Ground Zero, saving and quitting there, and finding it again.
-- Slice 23, `lane/ui-24-editor` (on slice 22): the map editor on the screen, and every page of the menus looked at.
+- Slice 23, `lane/ui-24-editor` (on slice 22 and train 1223-1900): the map editor on the screen, and every page of the menus looked at.
   - **The editor's floor is baked images.** `render/Charts` does for the screen what `Floors` does for the world: an
     image for a chunk's floor and one for its walls, 0.5 to 4 pixels to a unit, sharper as the player zooms in. It bakes
     for up to 10 ms a frame, and shows an old image until the new one is there. After 120 frames without the editor it
-    frees them all. A map of 200 by 200 took 40,000 objects before.
+    frees them all. A map of 200 by 200 took 40,000 objects before. As in the world, an image soon gives way to content
+    that can't be edited (`CreateDataModelContentAsync`), so at most 20 of a client's 80 MB for editable images are these.
+  - `SpriteFrame` forgets an image made as the game runs 600 frames after its last use. It kept each one, so a session of
+    editing would have filled the memory.
   - A scissor cuts kept lists and masks too. Boulders and the walls' shadows drew over the editor's buttons.
   - **Opening a map has breaks.** One of 500 by 500 took 5.1 s without a frame in Lune, now 0.45. `Threads.rest()` is in
     `World`, `SaveVersion`, `ShortChunkSaveVersion`, `BlockRenderer`, `FloorRenderer`, `MinimapRenderer` and
@@ -348,6 +351,25 @@ See [LANES.md](../LANES.md).
     Game after Save & Quit, and the campaign: both planets, the tech tree, and landing on Ground Zero.
   - Files of other lanes: `Floors`, `FloorBaker`, `SpriteFrame` and `WorldView` (`view`), and the seven named under breaks.
     `lane/world-11-reading` changes `FloorRenderer` too.
+- Slice 24, `lane/ui-25-shadows` (on slice 23): a phone's size, and the shadows of icons.
+  - **A phone's interface fits its screen.** `Scl` never draws a unit smaller than a pixel. Roblox's pixel on a phone is
+    a point, and upstream's phones have 1.5 units to a point, so a dialog was half again too large: a custom game's Play
+    button was below the screen. `HostGraphics.phoneScale` is 2/3, or less where Roblox's top bar leaves under 500 units
+    of height, but at least 1/2. `Interface` multiplies the UI Scaling setting by it, so 100% is what fits.
+  - A small icon in a text has its font's shadow (`Letters.down`, `ScreenSprite.shade`), and one in the outlined font its
+    border: the icon again on eight sides (`ScreenSprite.rim`).
+  - The play tool's phone is 844 by 390 points with Roblox's top bar of 58, and its touches are from below the bar, as
+    Roblox's are thought to be. `PHONE=1` chooses it, and `answer(text)` answers a phone's prompt.
+  - A line in the console (Developer Options) raised a fault: there is no script engine. `Notices.scripts` stands in for it
+    and says so.
+  - `Demo.spec` follows a language from its button to the player's next visit.
+  - Pictures before this slice have a dark strip on the right. That is upstream's own strip for a notch
+    (`scene.marginRight`): the stand-in for `GetGuiInset` gave 3 there. With 0 there is none.
+  - `lane/ui-06-scene`'s old `Scene.spec`: all 16 cases pass on `arc`'s version with their own vectors, so `arc` has
+    nothing to fix.
+  - Played, with pictures: Erekir's The Onset, Customize Rules, and on a phone the menu, Join Game, Settings, a custom
+    game, the tech tree, landing on Ground Zero, a new map in the editor and its menu, and the map's
+    assets. Developer Options too: hitboxes, the metrics and the console.
 
 ## Trying it in Studio
 
@@ -375,11 +397,8 @@ list what only Studio can show.
 
 The coordinator shared the menus out. This lane still has:
 
-1. The shadow of small icons in texts, which upstream's have.
-2. More playing with `tools/play`: Erekir, the pages of the map's own assets (`MapAssetsDialog`), rules, a phone in the
-   campaign.
-3. The longest frames of a start and of a dialog's first opening: 0.4 s in Lune, mostly modules as they load.
-4. Whatever the first look in Studio shows, and how long the longest frame of a start is there now.
+1. The longest frames of a start and of a dialog's first opening: 0.4 s in Lune, mostly modules as they load.
+2. Whatever the first look in Studio shows, and how long the longest frame of a start is there now.
 
 `arc` has the general dialogs, `units` the HUD, hints, placement, block config, block inventory, plan config and minimap
 fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their own. A dialog or a fragment is proven as
@@ -401,13 +420,17 @@ fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their
   empty.
 - That `LEVEL_HEIGHT` keeps clear parts in order under a camera 1 degree wide.
 - That a character stands in the middle of its TextLabel's line, and `Faces.LETTERS`: how a Roblox font's line divides.
+- What `GetGuiInset` gives on a phone with a notch, and whether a phone's texts are large enough (`phoneScale`).
 - That a touch's `InputObject.Position` is from below the top bar while `GetMouseLocation` is from the window's top.
 - That Backspace and pasted text change the hidden TextBox as `Typing` expects, and that a phone's keyboard comes up for
   `TextPrompt`.
 - Whether a nine-patch shows seams: Roblox smooths an image at the edge of its `ImageRectSize`. `ResampleMode` may help.
 - What hundreds of TextLabels, one for each character, cost in a frame that changes them all.
+- Which way a `Texture`'s offset moves it (`PartBackend.OFFSET`), and what else [liquids.md](liquids.md) lists of images that
+  repeat.
 - `DrawImageTransformed` turns clockwise in degrees, about the image's middle (`FloorBaker`).
 - The unreliable event's limit (`Pieces.MOST_BYTES`).
+- That content made by `CreateDataModelContentAsync` shows in an ImageLabel within 10 frames, as in a Decal (`Charts`).
 
 ## Open problems
 

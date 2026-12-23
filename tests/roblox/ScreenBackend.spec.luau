@@ -342,6 +342,47 @@ local tests = {
 		assert.equal(text.TextSize, shadow.TextSize)
 	end,
 
+	["an icon in a font with a border has one"] = function()
+		local backend, _, gui = setup()
+		local icon = glyph(
+			1,
+			font({ borderWidth = 2, borderColor = Color.new(0.5, 0.5, 0.5, 1) }, function(): string?
+				return "icon-font/ok"
+			end)
+		)
+		local sprite = backend:create(icon)
+		backend:setSize(sprite, 20, 30)
+		backend:setColor(sprite, 1, 0, 0.5, 0.5)
+		put(backend, sprite, 10, 15, 3)
+		local frame = gui:GetChildren()[1]
+		assert.equal({ frame.ClassName, frame.BackgroundTransparency, frame.ZIndex }, { "Frame", 1, 3 } :: { any })
+		assert.equal(box(frame), "0 5 20 20")
+		-- The icon on every side in the border's color, as far as a letter's border is wide, and itself in front.
+		local function around(): (number, number)
+			local count, far = 0, 0
+			for _, image in frame:GetChildren() do
+				assert.equal({ image.Size, image.Visible }, { roblox.UDim2.fromScale(1, 1), true } :: { any })
+				assert.equal({ image.Image, image.ImageTransparency }, { "rbxassetid://8", 0.5 } :: { any })
+				if image.ZIndex == 1 then
+					count += 1
+					far = math.max(far, image.Position.X.Offset)
+					assert.equal(image.ImageColor3, roblox.Color3.new(0.5, 0, 0.25))
+				else
+					assert.equal(image.ZIndex, 2)
+					assert.equal(image.ImageColor3, roblox.Color3.new(1, 0, 0.5))
+					assert.equal(image.Position, roblox.UDim2.fromOffset(0, 0))
+				end
+			end
+			return count, far
+		end
+		assert.equal({ around() }, { 8, 4 })
+		-- Where a scissor cuts it, no border lies beyond.
+		backend:setCut(sprite, 0, 0.5, 0, 0)
+		backend:finish()
+		assert.equal(box(frame), "0 15 20 10")
+		assert.equal({ around() }, { 8, 0 })
+	end,
+
 	["a cut character is seen through a window"] = function()
 		local backend, _, gui = setup()
 		local sprite = backend:create(glyph(65, font()))
@@ -413,7 +454,7 @@ local tests = {
 		local sprite = backend:create(
 			glyph(
 				1,
-				font({ shadowOffsetY = 2, shadowColor = Color.white }, function(code: number): string?
+				font({ shadowOffsetY = 2, shadowColor = Color.new(0.5, 0.5, 0.5, 0.5) }, function(code: number): string?
 					return if code == 1 then "icon-font/ok" else nil
 				end)
 			)
@@ -422,17 +463,33 @@ local tests = {
 		put(backend, sprite, 10, 15, 1)
 		local label = gui:GetChildren()[1]
 		assert.equal(label.ClassName, "ImageLabel")
-		assert.equal(box(label), "0 5 20 20")
+		-- The shadow holds the icon, and lies as far below it as a letter's.
+		local function icon(): string
+			local inner = label:GetChildren()[1]
+			assert.equal({ inner.Size, inner.ImageRectSize }, { roblox.UDim2.fromScale(1, 1), label.ImageRectSize })
+			assert.equal({ inner.ImageRectOffset, inner.Visible }, { label.ImageRectOffset, true } :: { any })
+			local x, y, width, height = string.match(box(label), "^(%S+) (%S+) (%S+) (%S+)$")
+			return `{x} {tonumber(y) :: number - inner.Position.Y.Offset} {width} {height}`
+		end
+		assert.equal(icon(), "0 5 20 20")
+		assert.equal(box(label), "0 1 20 20")
+		backend:setColor(sprite, 1, 0, 0.5, 0.5)
+		assert.equal(label.ImageColor3, roblox.Color3.new(0.5, 0, 0.25))
+		assert.equal(label.ImageTransparency, 0.75)
+		local color = label:GetChildren()[1]
+		assert.equal({ color.ImageColor3, color.ImageTransparency }, { roblox.Color3.new(1, 0, 0.5), 0.5 } :: { any })
 		assert.equal(label.ImageRectSize, roblox.Vector2.zero)
 		-- What is cut of the line may be above the icon, or some of it too.
 		backend:setCut(sprite, 0, 0, 0, 5 / 30)
 		backend:finish()
-		assert.equal(box(label), "0 5 20 20")
+		assert.equal(icon(), "0 5 20 20")
 		backend:setCut(sprite, 0, 0, 0, 0.5)
 		backend:finish()
-		assert.equal(box(label), "0 5 20 10")
+		assert.equal(icon(), "0 5 20 10")
 		backend:setCut(sprite, 0, 0.5, 0, 0)
 		backend:finish()
+		assert.equal(icon(), "0 15 20 10")
+		-- Where a scissor cuts the icon's foot, no shadow lies beyond.
 		assert.equal(box(label), "0 15 20 10")
 	end,
 

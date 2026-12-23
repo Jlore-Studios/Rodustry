@@ -5,20 +5,21 @@
 #
 #   sh tools/play/run.sh tools/play/wave.txt [picture.png]
 #
-# client.luau says what a script has at hand, more pictures along the way among it. PHONE=1 plays with fingers, and MENU=1
-# begins in the main menu. A tick takes about 15 ms, so a minute of the game a minute. The picture is of the end, about
-# as Roblox would show it: without the interface's shapes, which Lune can't make.
+# client.luau says what a script has at hand. PHONE=1 plays with fingers, and MENU=1 begins in the main menu. A tick
+# takes about 15 ms, so a minute of the game a minute. The picture is of the end, about as Roblox would show it: without
+# the interface's shapes and the minimap, which Lune can't make. photo("name") in a script makes picture-name.png too, of
+# that moment, and those are kept when the script fails. To play two scripts at once, give each a folder of its own in
+# WORK (build/play without it).
 #
 # Needs upstream/ (sh tools/fetch-upstream.sh), its packed sprites (sh tools/sprites/run.sh) and the toolchain on PATH
-# (. tools/env.sh). A picture needs Node with Playwright and its Chromium too. WORK names the folder it works in,
-# build/play without it: two that run at once need one each.
+# (. tools/env.sh). A picture needs Node with Playwright and its Chromium too.
 set -eu
 script=$(realpath "$1")
 picture=${2:+$(realpath -m "$2")}
 cd "$(dirname "$0")/../.."
 work=${WORK:-build/play}
 mkdir -p "$work"
-rm -f "$work"/*shown.json "$work"/*.rgba
+rm -f "$work"/shown*
 port=$((20000 + $$ % 20000))
 lune run tools/play/server "$port" >"$work/server.txt" 2>&1 &
 server=$!
@@ -32,6 +33,7 @@ until grep -q ready "$work/server.txt"; do
 done
 if [ -n "$picture" ]; then
 	node tools/play/picture.js widths "$work"
+	# A script that fails leaves the pictures it took.
 	failed=0
 	lune run tools/play/client "$port" "$script" "$work" || failed=1
 	node tools/play/picture.js draw "$work" "$picture"
