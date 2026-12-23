@@ -78,6 +78,9 @@ See [LANES.md](../LANES.md). It owns `world/blocks/distribution`, `world/blocks/
   `distributionmenus.json`. `VectorsDistribution.java`'s `Menus` writes it by way of `VectorsPayloads.java`'s
   `MenuScenario`, so running it alone needs `VectorsPayloads.java`, `VectorsPower.java` and `VectorsView.java` with it.
 - A sorter and a duct router tell the minimap when they are configured, which they hadn't.
+- `MixedReplay.spec`'s "steered routers" are routers that a player steers.
+- A world's entity ids count the worlds before it, so a new world in `VectorsDistribution.java` changes the `id`s in
+  `sectordamage.json` too. Compare every file the harness writes, not only the one you meant to change.
 
 ## Conventions and decisions
 
@@ -97,16 +100,16 @@ See [LANES.md](../LANES.md). It owns `world/blocks/distribution`, `world/blocks/
 - Nothing may die for good while a world is `seen`: upstream's scorch draws from the world's random numbers, and the
   port's `Effect` keeps a client's draws apart. A captured core leaves no scorch.
 - The launch reads `renderer:getLandTimeIn()`, `getDisplayScale()` and `isLaunching()`, and `Core.assets:get(name,
-  Texture)`, upstream's names. No lane has them yet, so the replay stands in for them.
+  Texture)`. The Renderer has them now; the replay still gives its own, so that a world says how far a landing is.
 - A sound isn't played, but its random pitch is still drawn, so the random numbers stay Java's.
 
 ## Next
 
-1. The filters' option widgets: `FilterOption.build` and `LogicFilter`'s button.
+Nothing in the lane's folders waits. The filters' option widgets are in the maps lane's #228.
 
 ## Needs
 
-- `view`: the Renderer's landing time and display scale, `Core.assets`, and sounds (a core's game over).
+None.
 
 ## Open problems
 
