@@ -65,6 +65,15 @@ local function notPorted(what: string): never
 	error(`UnitFactory: not yet ported ({what})`, 3)
 end
 
+-- What a building's plan takes: Java's lambda in the constructor.
+local function requirements(self: UnitFactory): (any) -> { any }
+	return function(e: any): { any }
+		return if e.currentPlan ~= -1
+			then self.plans:get(math.min(e.currentPlan, self.plans.size - 1)).requirements
+			else ItemStack.empty
+	end
+end
+
 function UnitFactory.construct(self: UnitFactory, name: string)
 	UnitBlock.construct(self, name)
 	self.capacities = {}
@@ -125,11 +134,7 @@ function UnitFactory.construct(self: UnitFactory, name: string)
 		build.command = nil
 	end)
 
-	self:consume(ConsumeItemDynamic.new(function(e: any): { any }
-		return if e.currentPlan ~= -1
-			then self.plans:get(math.min(e.currentPlan, self.plans.size - 1)).requirements
-			else ItemStack.empty
-	end))
+	self:consume(ConsumeItemDynamic.new(requirements(self)))
 end
 
 function UnitFactory.new(name: string): UnitFactory
@@ -140,6 +145,12 @@ end
 
 function UnitFactory.init(self: UnitFactory)
 	self:initCapacities()
+	-- The content dump holds a marker for the constructor's lambda, so a loaded block's consumer gets it back.
+	self.consumeBuilder:each(function(c: any)
+		if type(c.items) == "table" and c.items["$lambda"] == "mindustry.world.blocks.units.UnitFactory" then
+			c.items = requirements(self)
+		end
+	end)
 	UnitBlock.init(self)
 end
 

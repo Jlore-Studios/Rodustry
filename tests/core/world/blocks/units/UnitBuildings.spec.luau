@@ -6,7 +6,7 @@
 
 local fs = require("@lune/fs")
 local json = require("../../../../../tools/json")
-local worldreplay = require("../../../../worldreplay")
+local payloadreplay = require("../../../../payloadreplay")
 
 local scenarios: { any } =
 	json.decode(fs.readFile("data/upstream/vectors/unitblocks.json"), { null = "null" }).scenarios
@@ -14,7 +14,7 @@ local scenarios: { any } =
 local tests: { [string]: () -> () } = {}
 for _, scenario in scenarios do
 	tests[scenario.name] = function()
-		worldreplay.run(scenario)
+		payloadreplay.run(scenario)
 	end
 end
 return tests

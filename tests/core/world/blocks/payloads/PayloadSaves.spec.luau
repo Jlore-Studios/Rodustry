@@ -7,7 +7,7 @@
 local assert = require("../../../../assert")
 local fs = require("@lune/fs")
 local json = require("../../../../../tools/json")
-local worldreplay = require("../../../../worldreplay")
+local payloadreplay = require("../../../../payloadreplay")
 
 local scenarios: { any } =
 	json.decode(fs.readFile("data/upstream/vectors/payloadblocks.json"), { null = "null" }).scenarios
@@ -15,7 +15,7 @@ local scenarios: { any } =
 local tests: { [string]: () -> () } = {}
 for _, scenario in scenarios do
 	tests[scenario.name] = function()
-		assert.truthy(worldreplay.saves(scenario) > 0, "it saved something")
+		assert.truthy(payloadreplay.saves(scenario) > 0, "it saved something")
 	end
 end
 return tests

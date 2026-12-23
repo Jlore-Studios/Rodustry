@@ -114,11 +114,16 @@ function ContentLoader.logContent(_self: ContentLoader)
 end
 
 -- Calls init() and then postInit() on everything. Use only after all modules have been created. (Upstream then
--- initializes logic ids and fires ContentInitEvent; those come with logic and the events that need them.) An init
+-- fires ContentInitEvent; that comes with the events that need it.) An init
 -- that isn't ported yet is passed over: the dump holds the values it would set, and postInit still runs.
 function ContentLoader.init(self: ContentLoader)
 	self:initialize("init")
 	self:initialize("postInit")
+	-- Vars is required here, on use: it requires this module.
+	local logicVars = (require :: any)("../Vars").logicVars
+	if logicVars ~= nil then
+		logicVars:init()
+	end
 end
 
 -- Calls loadIcon() and load() on everything: rendering, which Rodustry's renderer does.
@@ -281,6 +286,14 @@ end
 
 function ContentLoader.statusEffects(self: ContentLoader): any
 	return self:getBy(ContentType.status)
+end
+
+function ContentLoader.statusEffect(self: ContentLoader, a: number | string): any?
+	return if type(a) == "number" then self:getByID(ContentType.status, a) else self:getByName(ContentType.status, a)
+end
+
+function ContentLoader.weathers(self: ContentLoader): any
+	return self:getBy(ContentType.weather)
 end
 
 function ContentLoader.planets(self: ContentLoader): any
