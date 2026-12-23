@@ -23,6 +23,7 @@ local Mathf = require("../src/core/arc/math/Mathf")
 local Planets = require("../src/core/content/Planets")
 local Point2 = require("../src/core/arc/math/geom/Point2")
 local Pools = require("../src/core/arc/util/pooling/Pools")
+local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local Reads = require("../src/core/arc/util/io/Reads")
 local SectorInfo = require("../src/core/game/SectorInfo")
 local Seq = require("../src/core/arc/struct/Seq")
@@ -377,12 +378,14 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 	elseif kind == "command" then
 		buildAt(op.x, op.y):onCommand(Vec2.new(toFloat(op.tx), toFloat(op.ty)))
 	elseif kind == "receive" then
-		-- The bolt itself is only told it is gone.
+		-- The bolt itself is only asked where it is, for the effect there, and told it is gone.
 		local data = MassDriver.DriverBulletData.new()
 		for i, amount in op.items do
 			data.items[i] = amount
 		end
-		buildAt(op.x, op.y):handlePayload({ x = 0, y = 0, remove = function() end }, data)
+		local bolt: any = Vec2.new()
+		bolt.remove = function() end
+		buildAt(op.x, op.y):handlePayload(bolt, data)
 		same("leaves", table.move(data.items, 1, #op.items, 1, {}), op.out)
 	elseif kind == "set" then
 		buildAt(op.x, op.y):setPropContent(named(ContentType.item, op.item), op.amount)
@@ -494,10 +497,13 @@ end
 -- Runs the scenario, and leaves the port's globals as it found them, for the next spec.
 function replay.run(scenario: Scenario)
 	local world, headless, state = Vars.world, Vars.headless, Vars.state
+	-- Java's static, which a placed node raises.
+	local maxRange = PowerNode.maxRange
 	Vars.headless = true
 	local ok, err = pcall(play, scenario)
 	Groups.clear()
 	Vars.world, Vars.headless, Vars.state = world, headless, state
+	PowerNode.maxRange = maxRange
 	if not ok then
 		error(err, 0)
 	end

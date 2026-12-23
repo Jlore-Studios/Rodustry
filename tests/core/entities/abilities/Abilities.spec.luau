@@ -299,6 +299,7 @@ return {
 
 	["what other lanes own isn't ported"] = function()
 		build()
+		local world = Vars.world
 		Vars.world = World.new()
 		Vars.world:resize(4, 4)
 		for i = 0, 15 do
@@ -353,6 +354,7 @@ return {
 				case[1]:update(unit)
 			end, `not yet ported ({case[2]})`)
 		end
+		Vars.world = world
 		Time.delta = delta
 		assert.errors(function()
 			LiquidExplodeAbility.new():death(unit)

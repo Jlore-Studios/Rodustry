@@ -187,19 +187,23 @@ return {
 				rw:b(3)
 			end))
 		end, "not yet ported (EntityMapping)")
-		local held = Payload.read(readsOf(function(rw: any)
-			local made = Vars.content:block("router"):newBuilding():create(Vars.content:block("router"), Team.blue)
-			made.health = 12
-			rw:bool(true)
-			rw:b(Payload.payloadBlock)
-			rw:s(made.block.id)
-			rw:b(made:version())
-			made:writeAll(rw)
+		-- A block payload comes back as it was written, on the empty tile.
+		local router = Vars.content:block("router") :: any
+		local kept: any = BuildPayload.new(router, Team.sharded)
+		kept.build.items:add(Items.copper, 1)
+		kept.build.health = 17
+		local w3, bytes3 = writesTo()
+		Payload.write(kept, w3)
+		local loaded: any = Payload.read(readsOf(function(rw: any)
+			Payload.write(kept, rw)
 		end))
-		assert.equal(held:block().name, "router")
-		assert.equal(held.build.team, Team.blue, "the building's own bytes give its team")
-		assert.equal(held.build.health, 12)
-		assert.equal(held.build.tile, Vars.emptyTile)
+		assert.truthy(rawequal(loaded:block(), router))
+		assert.truthy(rawequal(loaded.build.team, Team.sharded), "the saved team, not derelict")
+		assert.equal(loaded.build.items:get(Items.copper), 1)
+		assert.truthy(rawequal(loaded.build.tile, Vars.emptyTile))
+		local w4, bytes4 = writesTo()
+		Payload.write(loaded, w4)
+		assert.equal(bytes4(), bytes3())
 	end,
 
 	["BuildPayload reads its building and writes its header bytes"] = function()
@@ -300,10 +304,9 @@ return {
 		assert.errors(function()
 			payload:draw()
 		end, "not yet ported (rendering)")
-		local made = BuildPayload.new(router, Team.sharded).build
-		assert.equal(made.block, router)
-		assert.equal(made.team, Team.sharded)
-		assert.equal(made.tile, Vars.emptyTile)
+		local made: any = BuildPayload.new(router, Team.sharded)
+		assert.truthy(rawequal(made:block(), router) and rawequal(made.build.team, Team.sharded))
+		assert.truthy(rawequal(made.build.tile, Vars.emptyTile))
 	end,
 
 	["UnitPayload reads its unit, flashes its overlay, and writes its header bytes"] = function()
