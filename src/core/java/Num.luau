@@ -176,14 +176,14 @@ function Num.floatToString(x: number): string
 	for n = 2, 9 do
 		local text = string.format(`%.{n - 1}e`, magnitude)
 		local mantissa, e = string.match(text, "^(%d%.?%d*)e([-+]%d+)$")
-		local closest = Num.f32(tonumber(text) :: number)
+		local closest = FloatingDecimal.parseFloat(text)
 		if closest == magnitude then
 			digits = string.gsub(mantissa :: string, "%.", "")
 			exponent = tonumber(e) :: number
 			break
 		elseif powerOfTwo and closest < magnitude then
 			local up, upExponent = nextDecimal(string.gsub(mantissa :: string, "%.", ""), tonumber(e) :: number)
-			if Num.f32(tonumber(`{string.sub(up, 1, 1)}.{string.sub(up, 2)}0e{upExponent}`) :: number) == magnitude then
+			if FloatingDecimal.parseFloat(`{string.sub(up, 1, 1)}.{string.sub(up, 2)}0e{upExponent}`) == magnitude then
 				digits, exponent = up, upExponent
 				break
 			end
@@ -229,14 +229,14 @@ function Num.doubleToString(x: number): string
 	for n = 2, 17 do
 		local text = string.format(`%.{n - 1}e`, magnitude)
 		local mantissa, e = string.match(text, "^(%d%.?%d*)e([-+]%d+)$")
-		local closest = tonumber(text) :: number
+		local closest = FloatingDecimal.parseDouble(text)
 		if closest == magnitude then
 			digits = string.gsub(mantissa :: string, "%.", "")
 			exponent = tonumber(e) :: number
 			break
 		elseif powerOfTwo and closest < magnitude then
 			local up, upExponent = nextDecimal(string.gsub(mantissa :: string, "%.", ""), tonumber(e) :: number)
-			if tonumber(`{string.sub(up, 1, 1)}.{string.sub(up, 2)}0e{upExponent}`) == magnitude then
+			if FloatingDecimal.parseDouble(`{string.sub(up, 1, 1)}.{string.sub(up, 2)}0e{upExponent}`) == magnitude then
 				digits, exponent = up, upExponent
 				break
 			end

@@ -10,6 +10,7 @@
 -- Java takes a double's digits from its old FloatingDecimal, not from Double.toString: up to 2^53 those round to three
 -- decimals as the exact value does, but past it they are neither the exact value's digits nor the shortest ones
 -- (1e23 is 99,999,999,999,999,990,000,000), so large values are written out here as FloatingDecimal does.
+local FloatingDecimal = require("./FloatingDecimal")
 local Locale = require("./Locale")
 
 local NumberFormat = {}
@@ -223,7 +224,7 @@ local function digitsOf(x: number): (string, string)
 		if x >= 2 ^ 43 then
 			for decimals = 0, 2 do
 				local shorter = string.format(`%.{decimals}f`, x)
-				if tonumber(shorter) == x then
+				if FloatingDecimal.parseDouble(shorter) == x then
 					fixed = shorter
 					break
 				end

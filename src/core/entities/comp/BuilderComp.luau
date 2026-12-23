@@ -1,20 +1,27 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/BuilderComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: addBuild's two are one method.
 
 -- An entity that builds: a queue of plans, and the work on the first one it can reach.
 --
 --   - addBuild(plan) and addBuild(plan, tail) are one method.
 --   - Vars.control's sound loop and buildAlpha's fade are a client's: a server (Vars.headless) skips them, as Java's.
---   - Partial (port/status.json): drawPlan, drawPlanTop, drawBuilding and drawBuildingBeam are not yet ported.
+local Angles = require("../../arc/math/Angles")
 local Build = require("../../world/Build")
 local BuildPlan = require("../units/BuildPlan")
 local Building = require("../Building")
 local Call = require("../../gen/Call")
+local Color = require("../../arc/graphics/Color")
+local Draw = require("../../arc/graphics/g2d/Draw")
+local Drawf = require("../../graphics/Drawf")
 local EventType = require("../../game/EventType")
 local Events = require("../../arc/Events")
+local Fill = require("../../arc/graphics/g2d/Fill")
+local Layer = require("../../graphics/Layer")
+local Lines = require("../../arc/graphics/g2d/Lines")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
+local Pal = require("../../graphics/Pal")
 local PosComp = require("./PosComp")
 local Queue = require("../../arc/struct/Queue")
 local RotComp = require("./RotComp")
@@ -35,6 +42,8 @@ end)
 
 local f32 = Num.f32
 local MAX_VALUE = 3.4028234663852886e38
+-- Vars.tilesize
+local tilesize = 8
 
 local BuilderComp = {}
 
@@ -68,10 +77,6 @@ BuilderComp.component = {
 	},
 	nulls = { "lastActive" },
 }
-
-local function notPorted(what: string): never
-	error(`BuilderComp: not yet ported ({what})`, 3)
-end
 
 local vars = lazy(function(): any
 	return (require :: any)("../../Vars")
@@ -355,12 +360,28 @@ function BuilderComp.updateBuildLogic(entity: any)
 	end
 end
 
-function BuilderComp.drawPlan(_entity: any, _plan: any, _alpha: number)
-	notPorted("drawing")
+function BuilderComp.drawPlan(entity: any, plan: any, alpha: number)
+	local input = vars().control.input
+	plan.animScale = 1
+	if plan.breaking then
+		input:drawBreaking(plan)
+	else
+		plan.block:drawPlan(
+			plan,
+			input:allPlans(),
+			Build.validPlace(plan.block, entity.team, plan.x, plan.y, plan.rotation) or input:planMatches(plan),
+			alpha
+		)
+	end
 end
 
-function BuilderComp.drawPlanTop(_entity: any, _plan: any, _alpha: number)
-	notPorted("drawing")
+function BuilderComp.drawPlanTop(entity: any, plan: any, alpha: number)
+	if not plan.breaking then
+		Draw.reset()
+		Draw.mixcol(Color.white, f32(f32(0.24) + Mathf.absin(Time.globalTime, 6, f32(0.28))))
+		Draw.alpha(alpha)
+		plan.block:drawPlanConfigTop(plan, entity.plans)
+	end
 end
 
 -- Whether this plan should be skipped, in favor of the next one.
@@ -457,12 +478,85 @@ function BuilderComp.buildPlan(entity: any): BuildPlan.BuildPlan?
 	return if entity.plans.size == 0 then nil else entity.plans:first()
 end
 
-function BuilderComp.drawBuilding(_entity: any)
-	notPorted("drawing")
+-- How far a builder reaches a plan it draws.
+local function drawRange(entity: any): number
+	return if vars().state.rules.infiniteResources then MAX_VALUE else entity.type.buildRange
 end
 
-function BuilderComp.drawBuildingBeam(_entity: any, _px: number, _py: number)
-	notPorted("drawing")
+function BuilderComp.drawBuilding(entity: any)
+	--TODO make this more generic so it works with builder "weapons"
+	local active = entity:activelyBuilding()
+	if not active and entity.lastActive == nil then
+		return
+	end
+
+	Draw.z(Layer.flyingUnit)
+
+	local plan = if active then entity:buildPlan() else entity.lastActive
+	local tile = plan:tile()
+	local core = entity.team:core()
+
+	if tile == nil or not entity:within(plan, drawRange(entity)) then
+		return
+	end
+
+	--draw remote plans.
+	if
+		core ~= nil
+		and active
+		and not entity:isLocal()
+		and not constructBlock().instanceOf(tile:block())
+		and not vars().state:isPaused()
+	then
+		Draw.z(Layer.plans - 1)
+		entity:drawPlan(plan, 0.5)
+		entity:drawPlanTop(plan, 0.5)
+		Draw.z(Layer.flyingUnit)
+	end
+
+	local type = entity.type
+	if type.drawBuildBeam then
+		local focusLen = f32(type.buildBeamOffset + Mathf.absin(Time.time, 3, f32(0.6)))
+		local px = f32(entity.x + Angles.trnsx(entity.rotation, focusLen))
+		local py = f32(entity.y + Angles.trnsy(entity.rotation, focusLen))
+
+		entity:drawBuildingBeam(px, py)
+	end
+end
+
+function BuilderComp.drawBuildingBeam(entity: any, px: number, py: number)
+	local active = entity:activelyBuilding()
+	if not active and entity.lastActive == nil then
+		return
+	end
+
+	Draw.z(Layer.flyingUnit)
+
+	local plan = if active then entity:buildPlan() else entity.lastActive
+	local tile = vars().world:tile(plan.x, plan.y)
+
+	if tile == nil or not entity:within(plan, drawRange(entity)) then
+		return
+	end
+
+	local size = if not plan.breaking then plan.block.size elseif active then tile:block().size else entity.lastSize
+	local tx, ty = plan:drawx(), plan:drawy()
+
+	Lines.stroke(1, if plan.breaking then Pal.remove else Pal.accent)
+	Draw.z(Layer.buildBeam)
+
+	Draw.alpha(entity.buildAlpha)
+
+	if not active and not isConstructBuild(tile.build) then
+		Fill.square(tx, ty, f32(size * tilesize / 2))
+	end
+
+	Drawf.buildBeam(px, py, tx, ty, f32(tilesize * size / 2))
+
+	Fill.square(px, py, f32(f32(1.8) + Mathf.absin(Time.time, f32(2.2), f32(1.1))), f32(entity.rotation + 45))
+
+	Draw.reset()
+	Draw.z(Layer.flyingUnit)
 end
 
 return BuilderComp

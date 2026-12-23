@@ -22,9 +22,9 @@ local Gamemode = require("../game/Gamemode")
 local HexConfig = require("./HexConfig")
 local HexGenerator = require("./HexGenerator")
 local HexGrid = require("./HexGrid")
-local ItemStack = require("../type/ItemStack")
 local Mathf = require("../arc/math/Mathf")
 local ModeEvents = require("./ModeEvents")
+local ModeRules = require("./ModeRules")
 local Rand = require("../arc/math/Rand")
 local Seq = require("../arc/struct/Seq")
 local Team = require("../game/Team")
@@ -121,36 +121,16 @@ end
 
 -- The rules of a round.
 function HexPvp.applyRules(self: HexPvp, rules: any)
-	local config, content = self.config, vars().content
-	local planet = content:planet(config.planet)
-	planet:applyRules(rules, true)
+	ModeRules.apply(rules, self.config.planet, self.config.loadout)
 	Gamemode.pvp:apply(rules)
 	rules.modeName = "Hex PvP"
 	rules.waves = false
 	rules.waveTimer = false
 	rules.polygonCoreProtection = true
-	-- The mode says when the round is over, and what becomes of a team without a core.
-	rules.canGameOver = false
+	-- The mode says what becomes of a team without a core.
 	rules.cleanupDeadTeams = false
 	rules.coreDestroyClear = false
 	rules.coreCapture = false
-	rules.pvpAutoPause = false
-
-	rules.loadout = Seq.new()
-	for _, stack in config.loadout do
-		rules.loadout:add(ItemStack.new(content:item(stack.item), stack.amount))
-	end
-	for _, block in content:blocks() do
-		if not block:isOnPlanet(planet) then
-			rules.bannedBlocks:add(block)
-		end
-	end
-	for _, unit in content:units() do
-		if not unit:isOnPlanet(planet) then
-			rules.bannedUnits:add(unit)
-		end
-	end
-	rules.hideBannedBlocks = true
 end
 
 -- Starts a round on a new map, with everyone who is connected. A seed makes the same map and the same draws; without

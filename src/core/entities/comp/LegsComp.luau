@@ -1,18 +1,20 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/LegsComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no steps or leg explosions on a client.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: resetLegs' two are one method.
 
 -- A unit on many legs: each foot stays where it stands while the body moves, until its group steps.
 --
 --   - resetLegs() and resetLegs(legLength) are one method. The arrays legs and Java's index i keep their meaning, i
 --     from 0: legs[i + 1] is Java's legs[i].
---   - Partial (port/status.json): the effects of a step and of a destroyed leg, which only a client's player sees, are
---     not yet ported. A server (Vars.headless) has none.
 local Angles = require("../../arc/math/Angles")
+local Color = require("../../arc/graphics/Color")
+local Effect: any = require("../Effect")
 local EntityCollisions = require("../EntityCollisions")
+local Fx: any = require("../../content/Fx")
 local HitboxComp = require("./HitboxComp")
 local InverseKinematics = require("../../graphics/InverseKinematics")
 local Leg = require("../Leg")
+local LegDestroyData = require("../LegDestroyData")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local PosComp = require("./PosComp")
@@ -26,6 +28,9 @@ local lazy = require("../../java/lazy")
 
 local damage = lazy(function(): any
 	return (require :: any)("../Damage")
+end)
+local blocks = lazy(function(): any
+	return (require :: any)("../../content/Blocks")
 end)
 local constructBlock = lazy(function(): any
 	return (require :: any)("../../world/blocks/ConstructBlock")
@@ -74,10 +79,6 @@ LegsComp.component = {
 	priority = { destroy = -1 },
 }
 
-local function notPorted(what: string): never
-	error(`LegsComp: not yet ported ({what})`, 3)
-end
-
 local vars = lazy(function(): any
 	return (require :: any)("../../Vars")
 end)
@@ -102,10 +103,44 @@ function LegsComp.unloaded(entity: any)
 end
 
 function LegsComp.destroy(entity: any)
-	if not entity:isAdded() or vars().headless then
+	local Vars = vars()
+	if not entity:isAdded() or Vars.headless then
 		return
 	end
-	notPorted("Fx.legDestroy")
+
+	local Damage = damage()
+	local type = entity.type
+	local legExplodeRad = f32(f32(type.legRegion.height / 4) / f32(1.45))
+
+	--create effects for legs being destroyed
+	for i, l in entity.legs do
+		local base = entity:legOffset(Tmp.v1, i - 1):add(entity.x, entity.y)
+
+		Tmp.v2:set(l.base):sub(l.joint):inv():setLength(type.legExtension)
+
+		for _, vec in { base, l.joint, l.base } do
+			Damage.dynamicExplosion(
+				vec.x,
+				vec.y,
+				0,
+				0,
+				0,
+				legExplodeRad,
+				Vars.state.rules.damageExplosions,
+				false,
+				entity.team,
+				type.deathExplosionEffect
+			)
+		end
+
+		Fx.legDestroy:at(base.x, base.y, 0, LegDestroyData.new(base:cpy(), l.joint, type.legRegion))
+		Fx.legDestroy:at(
+			l.joint.x,
+			l.joint.y,
+			0,
+			LegDestroyData.new(l.joint:cpy():add(Tmp.v2), l.base, type.legBaseRegion)
+		)
+	end
 end
 
 function LegsComp.resetLegs(entity: any, length: number?)
@@ -221,7 +256,25 @@ function LegsComp.update(entity: any)
 			--create effect when transitioning to a group it can't move in
 			if not move and (moving or not type.legContinuousMove) and i % div == l.group then
 				if not Vars.headless and Vars.player ~= nil and not entity:inFogTo(Vars.player.team) then
-					notPorted("steps")
+					local floor = if tile == nil then blocks().air:asFloor() else tile:floor()
+					local floorColor = if tile == nil then Color.clear else tile:getFloorColor()
+					if floor.isLiquid and tile ~= nil and tile:block() == blocks().air then
+						floor.walkEffect:at(l.base.x, l.base.y, type.rippleScale, floorColor)
+						floor.walkSound:at(entity.x, entity.y, 1, floor.walkSoundVolume)
+					else
+						Fx.unitLandSmall:at(l.base.x, l.base.y, type.rippleScale, floorColor)
+						type.stepSound:at(
+							l.base.x,
+							l.base.y,
+							f32(type.stepSoundPitch + Mathf.range(type.stepSoundPitchRange)),
+							type.stepSoundVolume
+						)
+					end
+
+					--shake when legs contact ground
+					if type.stepShake > 0 then
+						Effect.shake(type.stepShake, type.stepShake, l.base)
+					end
 				end
 
 				if type.legSplashDamage > 0 and not entity.disarmed then
