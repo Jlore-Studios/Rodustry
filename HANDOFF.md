@@ -1062,6 +1062,30 @@ Where the port stands. Every session reads this first and updates it before it s
       tile, edgeBlend, the sector step, the build-radius tile margin, the placement limit's `>=`, the
       400 radius and quickRotate's mod): thirteen fail their spec; one is equivalent (getDarkness'
       `circleDst >= 0` for `> 0`: `max(0, dark)` never moves a non-negative dark).
+    - Slice 39, the turret and particle drawers with the DrawParts (`world/draw`, 15 files, and
+      `entities/part`, 7 files), on 2026-12-21: `DrawPart` (tested whole: the fields, `PartParams`,
+      `PartMove` and `PartProgress` as Luau functions with their combinators - `addPartProgress`,
+      `mulPartProgress` and `curveInterp` beside the float forms; `sin`'s two arities are one with an
+      optional offset), its six subclasses as partial data classes (`RegionPart` with live
+      `getOutlines`, `EffectSpawnerPart` stopping at Effect past its live paused check and holding
+      `Fx.sparkShoot`), and the 15 drawers slice 37 left: `DrawTurret` (its ammo parts copied out of
+      their Seqs, outlines and icons live, `drawTurret` and `drawHeat` whole over absent regions),
+      `DrawBlockParts` (fills `DrawPart.params` and runs its parts, so each part's own draw errors),
+      and the bubble, cell, circle, frame, glow, weave, particle, piston, pulse, shape, side-region
+      and spike drawers with their warmup guards live where upstream returns. Turret holds a real
+      `DrawTurret` now and delegates load, icons, the plan and outlines to it; `DrawBlock.adopt`
+      gives a dumped drawer's parts (and their children, moves and child params) their classes
+      through `DrawPart.adopt`, so a content turret's barrels are RegionParts. `world/draw` and
+      `entities/part` have nothing todo now. Proof: `drawers.json` past slice 37's cases (81 in all
+      from Vectors.java's drawers(): the new constructors by field, a Seq by its items' classes, a
+      PartProgress by its samples on three probes - the combinators two deep, sin and absin held by
+      hand against Mathf - and a lambda Interp by its samples, its class name carrying an address;
+      an Effect field is recorded by type, Fx being unloaded in the harness, and the spec pins
+      `Fx.sparkShoot`) and the content check (unchanged, 334 mismatches pending: adoption changes
+      no field). Fourteen mutants (inv's `1 -`, getClamp's clamp, set's side reset, the blending
+      constructor's outline, the shadow layer's half step, a glow constructor's dispatch, the block
+      parts' inverted reload, the ammo pairs' step, both warmup guards' bounds, delay's divisor,
+      adoption dropped, sustain's min, the spawner's effect) all fail their spec.
 ## Next
 
 `docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
@@ -1131,13 +1155,13 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    `world` outside its packages but for Build, then the crafter and generator drawers with their
    owners wired (M4 slice 37 above), which clears both batteries' drawers, then Build with the
    rules fields, team queries, darkness and placement checks it reads (M4 slice 38 above), which
-   finishes `world` outside its packages.
+   finishes `world` outside its packages, then the turret and particle drawers with the DrawParts
+   (M4 slice 39 above), which finishes `world/draw` and `entities/part`.
    Next in this item: what keeps `block` in port/content-pending.json, now that the type is compared:
    its 5 mismatches are build-tower's unitType (BuildTurret's unmade turret unit, M9, with
    `effect#427`'s tread effect) and four shownPlanets the check's tree substitute doesn't give
    (their family specs hold them to the dump directly); `unit` is M9's entities. Then the rest of
-   the world (Tile's and World's paths through a loaded Vars.world), the remaining draw
-   files with DrawPart (DrawTurret and the part-based and particle drawers), and the save formats.
+   the world (Tile's and World's paths through a loaded Vars.world) and the save formats.
    (The families named here before slice 35 - payloads, campaign, logic, sandbox and storage's
    Unloader - are done, slice 35 above.)
 5. M3's loose ends:
@@ -1148,9 +1172,9 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-21, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,370 tests passing in
-226 specs. 255 of 1,245 upstream files are settled (tested 162, ported 39, replaced 27, skipped 27, partial 287,
-to do 703). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,387 tests passing in
+227 specs. 256 of 1,245 upstream files are settled (tested 163, ported 39, replaced 27, skipped 27, partial 309,
+to do 680). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
 
 The CI fix: `EntityIO.spec` replays upstream's revision files and `classids.properties`, but the `test` job never
 fetched `upstream/`, so both of its cases failed in CI (1,036 passed, 2 failed at 50a1b53). The job now restores

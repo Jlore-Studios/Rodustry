@@ -7860,7 +7860,7 @@ public class Vectors{
         if(value instanceof arc.graphics.Color c) return "{\"c\":" + Calls.encode('S', c.toString()) + "}";
         if(value instanceof arc.graphics.Blending bl)
             return "{\"b\":[" + bl.src + "," + bl.dst + "," + bl.srcAlpha + "," + bl.dstAlpha + "]}";
-        if(value instanceof Interp){
+        if(value instanceof Interp interp){
             Object power = null;
             for(var type = value.getClass(); type != null && power == null; type = type.getSuperclass()){
                 try{
@@ -7871,7 +7871,41 @@ public class Vectors{
                     // keep looking up the chain
                 }
             }
-            return "{\"p\":[" + Calls.encode('S', value.getClass().getSimpleName()) + "," + power + "]}";
+            if(power != null)
+                return "{\"p\":[" + Calls.encode('S', value.getClass().getSimpleName()) + "," + power + "]}";
+            // A lambda Interp (Interp.slope and kin) has no stable class name: its samples instead.
+            StringJoiner bits = new StringJoiner(",", "[", "]");
+            for(float a : new float[]{0f, 0.25f, 0.5f, 0.75f, 1f})
+                bits.add(Integer.toString(Float.floatToIntBits(interp.apply(a))));
+            return "{\"e\":" + bits + "}";
+        }
+        if(value instanceof mindustry.entities.part.DrawPart.PartProgress pp){
+            // A progress by its samples: three probes (warmup, reload, smoothReload, heat, recoil,
+            // charge, life) with a different value in every field, so each named progress and each
+            // combinator answers distinctly. Floats by their bits.
+            float[][] probes = {
+                {0.11f, 0.22f, 0.33f, 0.44f, 0.55f, 0.66f, 0.77f},
+                {0.77f, 0.66f, 0.55f, 0.33f, 0.22f, 0.11f, 0.44f},
+                {1f, 0.5f, 0.25f, 0f, 0.75f, 0.125f, 0.875f}};
+            StringJoiner bits = new StringJoiner(",", "[", "]");
+            for(float[] probe : probes){
+                var p = new mindustry.entities.part.DrawPart.PartParams();
+                p.warmup = probe[0];
+                p.reload = probe[1];
+                p.smoothReload = probe[2];
+                p.heat = probe[3];
+                p.recoil = probe[4];
+                p.charge = probe[5];
+                p.life = probe[6];
+                bits.add(Integer.toString(Float.floatToIntBits(pp.get(p))));
+            }
+            return "{\"g\":" + bits + "}";
+        }
+        if(value instanceof arc.struct.Seq<?> seq){
+            StringJoiner items = new StringJoiner(",", "[", "]");
+            for(Object item : seq)
+                items.add(item == null ? "null" : Calls.encode('S', item.getClass().getSimpleName()));
+            return "{\"q\":" + items + "}";
         }
         if(value instanceof Object[] array){
             StringJoiner items = new StringJoiner(",", "[", "]");
@@ -7888,7 +7922,12 @@ public class Vectors{
             for(var field : type.getDeclaredFields()){
                 if(java.lang.reflect.Modifier.isStatic(field.getModifiers())) continue;
                 field.setAccessible(true);
-                fields.putIfAbsent(field.getName(), drawerField(field.get(drawer)));
+                Object held = field.get(drawer);
+                // Fx isn't loaded in this harness, so an Effect a constructor took from it is still
+                // null here where the port's Fx loads on require: record the type, and the spec
+                // pins the exact effect by hand.
+                fields.putIfAbsent(field.getName(), held == null && field.getType() == mindustry.entities.Effect.class
+                    ? "{\"o\":" + Calls.encode('S', "Effect") + "}" : drawerField(held));
             }
         }
         StringJoiner out = new StringJoiner(",", "{", "}");
@@ -7938,6 +7977,79 @@ public class Vectors{
         cases.add(drawerCase("arcSmelt", new mindustry.world.draw.DrawArcSmelt()));
         cases.add(drawerCase("crucible", new mindustry.world.draw.DrawCrucibleFlame()));
         cases.add(drawerCase("cultivator", new mindustry.world.draw.DrawCultivator()));
+        var blockParts = new mindustry.world.draw.DrawBlockParts();
+        blockParts.parts.add(new mindustry.entities.part.RegionPart("-b"));
+        blockParts.parts.add(new mindustry.entities.part.ShapePart());
+        cases.add(drawerCase("blockParts0", new mindustry.world.draw.DrawBlockParts()));
+        cases.add(drawerCase("blockParts2", blockParts));
+        var turretDrawer = new mindustry.world.draw.DrawTurret("pre-");
+        turretDrawer.parts.add(new mindustry.entities.part.RegionPart("-barrel"));
+        cases.add(drawerCase("turret0", new mindustry.world.draw.DrawTurret()));
+        cases.add(drawerCase("turret1", turretDrawer));
+        cases.add(drawerCase("bubbles0", new mindustry.world.draw.DrawBubbles()));
+        cases.add(drawerCase("bubbles1", new mindustry.world.draw.DrawBubbles(arc.graphics.Color.valueOf("112233"))));
+        cases.add(drawerCase("cells", new mindustry.world.draw.DrawCells()));
+        cases.add(drawerCase("circles0", new mindustry.world.draw.DrawCircles()));
+        cases.add(drawerCase("circles1", new mindustry.world.draw.DrawCircles(arc.graphics.Color.valueOf("445566"))));
+        cases.add(drawerCase("frames", new mindustry.world.draw.DrawFrames()));
+        cases.add(drawerCase("glow0", new mindustry.world.draw.DrawGlowRegion()));
+        cases.add(drawerCase("glowLayer", new mindustry.world.draw.DrawGlowRegion(5f)));
+        cases.add(drawerCase("glowRotate", new mindustry.world.draw.DrawGlowRegion(true)));
+        cases.add(drawerCase("glowSuffix", new mindustry.world.draw.DrawGlowRegion("-g")));
+        cases.add(drawerCase("multiWeave", new mindustry.world.draw.DrawMultiWeave()));
+        cases.add(drawerCase("particles", new mindustry.world.draw.DrawParticles()));
+        cases.add(drawerCase("pistons", new mindustry.world.draw.DrawPistons()));
+        cases.add(drawerCase("pulse0", new mindustry.world.draw.DrawPulseShape()));
+        cases.add(drawerCase("pulse1", new mindustry.world.draw.DrawPulseShape(false)));
+        cases.add(drawerCase("shape", new mindustry.world.draw.DrawShape()));
+        cases.add(drawerCase("sideRegion", new mindustry.world.draw.DrawSideRegion()));
+        cases.add(drawerCase("softParticles", new mindustry.world.draw.DrawSoftParticles()));
+        cases.add(drawerCase("spikes0", new mindustry.world.draw.DrawSpikes()));
+        cases.add(drawerCase("spikes1", new mindustry.world.draw.DrawSpikes(arc.graphics.Color.valueOf("778899"))));
+        cases.add(drawerCase("regionPart0", new mindustry.entities.part.RegionPart()));
+        cases.add(drawerCase("regionPart1", new mindustry.entities.part.RegionPart("-x")));
+        cases.add(drawerCase("regionPart2", new mindustry.entities.part.RegionPart("-x",
+            arc.graphics.Blending.additive, arc.graphics.Color.valueOf("aabbcc"))));
+        cases.add(drawerCase("shapePart", new mindustry.entities.part.ShapePart()));
+        cases.add(drawerCase("haloPart", new mindustry.entities.part.HaloPart()));
+        cases.add(drawerCase("flarePart", new mindustry.entities.part.FlarePart()));
+        cases.add(drawerCase("hoverPart", new mindustry.entities.part.HoverPart()));
+        cases.add(drawerCase("spawnerPart", new mindustry.entities.part.EffectSpawnerPart()));
+        var paramsSet = new mindustry.entities.part.DrawPart.PartParams();
+        paramsSet.set(0.11f, 0.22f, 0.33f, 0.44f, 0.55f, 0.66f, 7f, -8f, 90f);
+        paramsSet.setRecoil(0.99f);
+        cases.add(drawerCase("params0", new mindustry.entities.part.DrawPart.PartParams()));
+        cases.add(drawerCase("paramsSet", paramsSet));
+        cases.add(drawerCase("move0", new mindustry.entities.part.DrawPart.PartMove()));
+        cases.add(drawerCase("moveRot", new mindustry.entities.part.DrawPart.PartMove(
+            mindustry.entities.part.DrawPart.PartProgress.heat, 1f, 2f, 3f)));
+        cases.add(drawerCase("moveFull", new mindustry.entities.part.DrawPart.PartMove(
+            mindustry.entities.part.DrawPart.PartProgress.reload, 1f, 2f, 3f, 4f, 5f)));
+        // The PartProgress combinators, two deep at a time in a part's three progress fields (sin and
+        // absin read Time.time, so the spec holds those by hand against Mathf).
+        var mixA = new mindustry.entities.part.RegionPart();
+        mixA.progress = mindustry.entities.part.DrawPart.PartProgress.warmup.inv().add(0.25f);
+        mixA.growProgress = mindustry.entities.part.DrawPart.PartProgress.heat.slope().mul(2f);
+        mixA.heatProgress = mindustry.entities.part.DrawPart.PartProgress.reload.curve(0.25f, 0.5f).clamp();
+        cases.add(drawerCase("progressMixA", mixA));
+        var mixB = new mindustry.entities.part.RegionPart();
+        mixB.progress = mindustry.entities.part.DrawPart.PartProgress.charge.delay(0.2f)
+            .add(mindustry.entities.part.DrawPart.PartProgress.life);
+        mixB.growProgress = mindustry.entities.part.DrawPart.PartProgress.recoil.shorten(0.25f)
+            .min(mindustry.entities.part.DrawPart.PartProgress.warmup);
+        mixB.heatProgress = mindustry.entities.part.DrawPart.PartProgress.life.sustain(0.1f, 0.3f, 0.4f).mod(0.6f);
+        cases.add(drawerCase("progressMixB", mixB));
+        var mixC = new mindustry.entities.part.RegionPart();
+        mixC.progress = mindustry.entities.part.DrawPart.PartProgress.warmup.compress(0.2f, 0.8f)
+            .blend(mindustry.entities.part.DrawPart.PartProgress.heat, 0.3f);
+        mixC.growProgress = mindustry.entities.part.DrawPart.PartProgress.reload.loop(0.7f)
+            .mul(mindustry.entities.part.DrawPart.PartProgress.charge);
+        mixC.heatProgress = mindustry.entities.part.DrawPart.PartProgress.constant(0.42f).curve(Interp.pow3In);
+        cases.add(drawerCase("progressMixC", mixC));
+        var mixD = new mindustry.entities.part.RegionPart();
+        mixD.progress = mindustry.entities.part.DrawPart.PartProgress.warmup
+            .apply(mindustry.entities.part.DrawPart.PartProgress.heat, (a, b) -> a * 2f - b);
+        cases.add(drawerCase("progressMixD", mixD));
         cases.add(drawerCase("blendingNormal", arc.graphics.Blending.normal));
         cases.add(drawerCase("blendingAdditive", arc.graphics.Blending.additive));
         cases.add(drawerCase("blendingDisabled", arc.graphics.Blending.disabled));

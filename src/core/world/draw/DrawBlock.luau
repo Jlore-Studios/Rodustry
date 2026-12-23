@@ -12,7 +12,8 @@
 --   - drawPlan(Block, plan, list) is drawPlanBlock here, beside the drawPlan boolean field DrawRegion and
 --     DrawPower carry (CLAUDE.md, rule 3), as Weapon's shoot is shootUnit beside its field.
 --   - adopt is port-only: it gives a content dump's plain drawer table its ported class in a new table, a
---     DrawMulti's drawers with it, as UnitType's init does its weapons; a class not ported stays the table.
+--     DrawMulti's drawers and a part-based drawer's parts with it, as UnitType's init does its weapons; a
+--     class not ported stays the table.
 --     Block's init runs it on a dumped drawer. An Interp object the dump carries (a PowIn by its power)
 --     stays that table, so the content check still compares it; a hand-made drawer holds the function.
 local Rand = require("../../arc/math/Rand")
@@ -89,6 +90,40 @@ local function isDrawerClass(class: any): boolean
 	return false
 end
 
+-- A part-based drawer's dumped parts (DrawTurret's and DrawBlockParts', ammo parts included) take
+-- their classes the same way, in a Seq or in the plain array a decode left.
+local function adoptParts(drawer: any)
+	if type(drawer.parts) ~= "table" and type(drawer.ammoParts) ~= "table" then
+		return
+	end
+	local DrawPart = (require :: any)("../../entities/part/DrawPart")
+	local Seq = (require :: any)("../../arc/struct/Seq")
+	local function each(parts: any)
+		if Seq.instanceOf(parts) then
+			for i = 0, parts.size - 1 do
+				parts:set(i, DrawPart.adopt(parts:get(i)))
+			end
+		elseif type(parts) == "table" then
+			for i, part in parts do
+				parts[i] = DrawPart.adopt(part)
+			end
+		end
+	end
+	each(drawer.parts)
+	local ammoParts = drawer.ammoParts
+	if type(ammoParts) == "table" then
+		if type(ammoParts["$map"]) == "table" then
+			for _, pair in ammoParts["$map"] do
+				each(pair[2])
+			end
+		elseif getmetatable(ammoParts) ~= nil and type(ammoParts.values) == "function" then
+			for _, ammo in ammoParts:values() do
+				each(ammo)
+			end
+		end
+	end
+end
+
 function DrawBlock.adopt(drawer: any): any
 	if type(drawer) ~= "table" or type(drawer["$class"]) ~= "string" or getmetatable(drawer) ~= nil then
 		-- Already an instance (a constructor-made drawer ContentData filled from a dump of
@@ -97,6 +132,9 @@ function DrawBlock.adopt(drawer: any): any
 			for i, inner in drawer.drawers do
 				drawer.drawers[i] = DrawBlock.adopt(inner)
 			end
+		end
+		if type(drawer) == "table" then
+			adoptParts(drawer)
 		end
 		return drawer
 	end
@@ -120,6 +158,7 @@ function DrawBlock.adopt(drawer: any): any
 			out.drawers[i] = DrawBlock.adopt(inner)
 		end
 	end
+	adoptParts(out)
 	return out
 end
 
