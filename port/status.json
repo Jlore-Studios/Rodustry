@@ -62,7 +62,7 @@
     {"upstream": "Mindustry", "path": "core/src/mindustry/core/Control.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/core/FileTree.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/core/GameState.java", "status": "partial", "luau": "src/core/core/GameState.luau", "tests": ["tests/core/game/Rules.spec.luau"]},
-    {"upstream": "Mindustry", "path": "core/src/mindustry/core/Logic.java", "status": "partial", "luau": "src/core/core/Logic.luau", "tests": ["tests/core/core/Logic.spec.luau", "parity/scenarios/wave-countdown.json"]},
+    {"upstream": "Mindustry", "path": "core/src/mindustry/core/Logic.java", "status": "partial", "luau": "src/core/core/Logic.luau", "tests": ["tests/core/core/Logic.spec.luau", "tests/upstream/mindustry/ApplicationTests.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/core/NetClient.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/core/NetServer.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/core/PerfCounter.java", "status": "todo"},

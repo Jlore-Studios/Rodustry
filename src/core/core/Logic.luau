@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/Logic.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: no builder AI, data patches or administration yet.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: no game over screen, saves on a client or administration yet.
 
 -- Logic module. Handles all logic for entities and waves. Handles game state events. Does not store any game state
 -- itself.
@@ -16,10 +16,9 @@
 --     coreDestroyClear, or under cleanupDeadTeams in PvP, needs one.
 --   - PerfCounter's timings and MapPreviewLoader.checkPreviews are left out: only a display uses them.
 --
--- Partial (port/status.json), each erroring "not yet ported": buildAi (BaseBuilderAI), gameOver's screen (UI),
--- saving a captured sector on a client (Saves), and what the listeners call in Planet and Sector for a save that loads.
--- state.data.unload() comes with DataManager, and saving the server's administration with NetServer: until then there
--- is nothing to unload or save.
+-- Partial (port/status.json), each erroring "not yet ported": gameOver's screen (UI), saving a captured sector on a
+-- client (Saves), and what the listeners call in Planet and Sector for a save that loads. Saving the server's
+-- administration comes with NetServer: until then there is none to save.
 local Core = require("../arc/Core")
 local Events = require("../arc/Events")
 local Mathf = require("../arc/math/Mathf")
@@ -635,7 +634,10 @@ local function updateTeams(state: GameState.GameState)
 		end
 		-- does not work on PvP so built-in attack maps can have it on by default without issues
 		if rules.buildAi and not state.rules.pvp then
-			notPorted("BaseBuilderAI")
+			if data.buildAi == nil then
+				data.buildAi = (require :: any)("../ai/BaseBuilderAI").new(data)
+			end
+			data.buildAi:update()
 		end
 
 		if rules.rtsAi then
