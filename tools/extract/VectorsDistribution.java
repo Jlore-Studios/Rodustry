@@ -2,7 +2,7 @@
 // Test vectors for the distribution lane: what upstream's transport, sandbox and storage blocks do in a small headless
 // world, written to RODUSTRY_OUT/vectors: distributionitems.json (conveyors, junctions, routers, sorters, gates, ducts
 // and stack conveyors), distributionbridges.json (bridges and mass drivers) and distributionstorage.json (unloaders,
-// containers and cores). tests/worldreplay.luau replays each scenario in the port, bit for bit.
+// containers and cores). tests/distributionreplay.luau replays each scenario in the port, bit for bit.
 //
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsDistribution.java
 //
@@ -12,6 +12,11 @@
 // watched], where bytes are what writeAll writes and watched are the values of the fields the scenario names for that
 // block, which a save doesn't hold. A float is its bits as an unsigned int, a Building or a Tile its [tile x, tile y],
 // content its name, an enum its name.
+//
+// Java keeps a building's neighbors in the order an ObjectSet of them iterates, which is their identity hashes'. That
+// differs from one machine to the next, and a port has no such hashes. So after every op that changes neighbors, here
+// and in the replay ("settle"), settle() puts each building's in the order of their tiles and tells it that they changed. A sleeping building joins Groups.build
+// again when a neighbor changes, in that same order, so wake() wakes every one in the order of the tiles before the op.
 package rodustry;
 
 import arc.*;
@@ -25,6 +30,7 @@ import arc.util.io.*;
 import mindustry.*;
 import mindustry.core.*;
 import mindustry.ctype.*;
+import mindustry.entities.*;
 import mindustry.game.*;
 import mindustry.gen.*;
 import mindustry.logic.*;
@@ -127,6 +133,7 @@ public class VectorsDistribution{
         final Map<String, String[]> watch = new LinkedHashMap<>();
         boolean first = true;
         int tick = 0;
+        static int count = 0;
 
         Scenario(String name, int w, int h){
             logic.reset();
@@ -135,6 +142,8 @@ public class VectorsDistribution{
             Time.time = 0f;
             Time.delta = 1f;
             Mathf.rand.setSeed(20261223L);
+            int id = ++count * 1000000;
+            EntityGroup.checkNextId(id - 1);
             Tiles tiles = world.resize(w, h);
             world.beginMapLoad();
             tiles.fill();
@@ -142,7 +151,7 @@ public class VectorsDistribution{
             world.endMapLoad();
             state.set(GameState.State.playing);
             json.append("{\"name\": ").append(quote(name)).append(", \"w\": ").append(w).append(", \"h\": ").append(h)
-                .append(", \"ops\": [\n");
+                .append(", \"id\": ").append(id).append(", \"settle\": true, \"ops\": [\n");
         }
 
         /** The fields of a block's buildings that each sample holds beside their save bytes. */
@@ -170,6 +179,17 @@ public class VectorsDistribution{
             return b;
         }
 
+        /** Wakes every building, in the order of its tiles. */
+        void wake(){
+            for(Tile tile : world.tiles) if(tile.build != null && tile.isCenter()) tile.build.noSleep();
+        }
+
+        /** Puts every building's proximity in the order of its tiles, then has it look at them again. */
+        void settle(){
+            for(Tile tile : world.tiles) if(tile.build != null && tile.isCenter()) tile.build.proximity.sort(Structs.comparingInt(b -> b.tile.array()));
+            for(Tile tile : world.tiles) if(tile.build != null && tile.isCenter()) tile.build.onProximityUpdate();
+        }
+
         /** A rule, by its field's name. */
         void rule(String name, Object value) throws Exception{
             Rules.class.getField(name).set(state.rules, value);
@@ -183,7 +203,9 @@ public class VectorsDistribution{
         }
 
         void place(String name, int x, int y, int rotation, Team team){
+            wake();
             world.tile(x, y).setBlock(block(name), team, rotation);
+            settle();
             op("place", "\"block\": " + quote(name) + ", " + at(x, y) + ", \"rot\": " + rotation + ", \"team\": " + team.id);
         }
 
@@ -192,7 +214,9 @@ public class VectorsDistribution{
         }
 
         void remove(int x, int y){
+            wake();
             world.tile(x, y).remove();
+            settle();
             op("remove", at(x, y));
         }
 
@@ -277,7 +301,9 @@ public class VectorsDistribution{
         }
 
         void team(int x, int y, Team team){
+            wake();
             build(x, y).changeTeam(team);
+            settle();
             op("team", at(x, y) + ", \"team\": " + team.id);
         }
 
@@ -291,6 +317,21 @@ public class VectorsDistribution{
             op("sense", at(x, y) + ", \"sensors\": " + names + ", \"out\": " + values);
         }
 
+        /** Logic.updateEntities: the order the game updates its groups in, which isn't Groups.update()'s. */
+        static void updateEntities(){
+            Groups.updatePooling();
+            Groups.bullet.updatePhysics();
+            Groups.unit.updatePhysics();
+            Groups.player.update();
+            Groups.effect.update();
+            Groups.all.update();
+            Groups.unit.update();
+            Groups.powerGraph.update();
+            Groups.build.update();
+            Groups.bullet.update();
+            Groups.bullet.collide();
+        }
+
         /** Runs n ticks of the given delta, sampling every so many (and at the last). */
         void step(int n, int every, float delta) throws Exception{
             Time.setDeltaProvider(() -> delta);
@@ -299,8 +340,9 @@ public class VectorsDistribution{
                 tick++;
                 state.tick += delta;
                 state.updateId++;
+                state.teams.updateTeamStats();
                 Time.update();
-                Groups.update();
+                updateEntities();
                 if(i % every == 0 || i == n) samples.add("{\"tick\": " + tick + ", \"builds\": " + sample() + "}");
             }
             op("step", "\"n\": " + n + ", \"every\": " + every + ", \"delta\": " + bits(delta) + ", \"samples\": " + samples);
@@ -748,6 +790,39 @@ public class VectorsDistribution{
         s.step(300, 20, 1.5f);
         s.remove(45, 20);
         s.step(60, 20, 1f);
+        s.reread();
+        out.add(s.end());
+
+        // Mass drivers that aim but never shoot, since their target is off: turning, waiting, relinking and unlinking.
+        s = start("mass drivers aiming", 90, 40);
+        s.watch("mass-driver", "rotation", "reloadCounter", "state", "waitingShooters", "efficiency", "cdump");
+        s.cheat(Team.sharded);
+        s.place("mass-driver", 10, 10, 0);
+        s.place("mass-driver", 10, 30, 0);
+        s.place("mass-driver", 45, 20, 0);
+        s.place("conveyor", 47, 20, 0);
+        s.enabled(45, 20, false);
+        s.items(10, 10, "copper", 100);
+        s.items(10, 30, "lead", 9);
+        s.items(45, 20, "sand", 30);
+        s.config(10, 10, new Point2(35, 10));
+        s.config(10, 30, Point2.pack(45, 20));
+        s.step(30, 2, 1f);
+        s.accepts(10, 10, "item", "copper");
+        s.accepts(45, 20, "item", "copper");
+        s.items(10, 30, "lead", 40);
+        s.step(30, 2, 0.6f);
+        s.sense(10, 30, LAccess.progress);
+        s.config(10, 10, new Point2(80, 0));
+        s.step(20, 5, 1f);
+        s.config(10, 10, Point2.pack(10, 30));
+        s.config(10, 30, -1);
+        s.enabled(10, 30, false);
+        s.step(40, 4, 1.7f);
+        s.enabled(45, 20, true);
+        s.step(60, 10, 1f);
+        s.remove(10, 30);
+        s.step(30, 5, 1f);
         s.reread();
         out.add(s.end());
         return out;
