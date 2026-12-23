@@ -2,7 +2,12 @@
 
 See [LANES.md](../LANES.md). Milestone M12. The lane's Java vectors come from `tools/extract/VectorsMaps.java`
 (`RODUSTRY_OUT=<dir> sh tools/upstream-test.sh tools/extract/VectorsMaps.java`, then copy `<dir>/vectors/*.json` into
-`data/upstream/vectors/`).
+`data/upstream/vectors/`), and what draws the planets from `VectorsMapsDraw.java`, the same way.
+
+The lane's work is split since 2026-12-23. The **distribution** lane has the planets' generators, `BaseGenerator`,
+`SectorDamage` and `FileMapGenerator` (`lane/distribution-07-planets`, which took over slices 3 and 4). The **liquids**
+lane has the tech trees, `SectorPresets`, and `Planet`'s and `Sector`'s settings and campaign rules
+(`lane/liquids-08-control`). This lane has what draws the planets.
 
 ## Done
 
@@ -13,16 +18,22 @@ See [LANES.md](../LANES.md). Milestone M12. The lane's Java vectors come from `t
   `BlankPlanetGenerator`, `Loadouts`, and `HexMesher`'s defaults. Every pass of `BasicGenerator` over patchy maps, its
   queries, sector sizes, sector noise, weather by terrain and launch candidates, as Java gives them. Partial:
   `BasicGenerator.pathfind` and `placeLoadout`, `PlanetGenerator`'s launch loadout, `Loadouts.load`.
+- **Slice 3, `lane/maps-03-planets`**, and **slice 4, `lane/maps-04-g3d`** (g3d's math, every method against Java's to
+  the bit): handed to the distribution lane. The planets' generators' mutants that survive have not been gone through,
+  nor g3d's (156 of 2152 left).
+- **Slice 5, `lane/maps-05-planet-drawing`:** `graphics/g3d` whole (`PlanetRenderer`, `MeshBuilder` and every mesh),
+  `CubemapMesh`, `Planet`'s drawing, loaders, rays and planes, the planets' `ruleSetter`s, the planets' `Shaders`, and
+  from Arc `Mesh`, `VertexAttribute`, `Camera3D`, `VertexBatch3D` and `PlaneBatch3D`. Upstream's renderer draws 40
+  scenes on an OpenGL that takes notes, and the port's list has the same meshes, uniforms and state in the same order,
+  to the bit. The two batches by themselves, with every kind of vertex and sprite, and a new planet's fields are held to
+  Java's too. `ContentParser.parseMesh`, whose `MatMesh` waited for `Mat3D`, makes Java's meshes. The dump's planets
+  have real generators now (`ContentData`), so `planet.generator` can be used as Java's.
 
 ## Next
 
-1. **Slice 3, `lane/maps-03-planets`:** the planets' generators (`maps/planet`): Tantros, Asteroid, Erekir, Serpulo;
-   and `BaseGenerator`. Written, and Java's on 23 whole sectors; only `BasicGenerator.pathfind`, over `Astar`, is left to wire in.
-2. **Slice 4, `lane/maps-04-g3d`:** g3d's math: `Intersector3D`, `Mat3D`, `Quat`, `Ray`, `Icosphere`,
-   `Frustum`, `MeshResult`.
-3. `FileMapGenerator`.
-4. `Planet`, `Sector`, `SectorPreset` finished; `SectorPresets`; the tech trees; `SectorDamage`; `SectorSubmissions`;
-   `MapPreviewLoader`; launching.
+1. `Planet.getData`'s file, for a modded planet with `loadPlanetData`: needs `FileTree` (the mod lane).
+2. `MapPreviewLoader`, once pixmaps are in `main` (the view lane).
+3. Launching: `LaunchAnimator`'s and the campaign's parts of `Control` and `Universe`, once no other lane has them.
 
 ## Needs
 
@@ -46,6 +57,17 @@ See [LANES.md](../LANES.md). Milestone M12. The lane's Java vectors come from `t
 - `BasicGenerator`'s names: Java's `generate(tiles, params)` is `generate`, and the abstract one without arguments
   `generate_`; `PlanetGenerator.generate(tiles, sector, params)` is `generateTilesSector`; the abstract `noise` of six
   numbers is `noiseAt`, and `noise` tells the others apart by how many they take. The field `ore` is `oreField`.
+- **3D drawing has no OpenGL.** What it would tell OpenGL is steps of the draw list, by `Core.batch:call`: "mesh", "gl"
+  and the "bloom" ones (`src/view/DrawList.luau` lists them; `Mesh`, `Gl` and `Bloom` in `src/core/arc/graphics` say
+  what each holds). A mesh's step has its vertices in a buffer and a copy of its shader's uniforms. `Gl`, `gl/Shader`
+  and `Bloom` are original files in the place of Arc's.
+- `Draw.batch(next, run)` sets `next.outer`, the batch it takes the place of: `PlaneBatch3D` has no list of its own, and
+  sends its meshes there.
+- `Mesh.setVertices` makes a new buffer each time, since the step before may still hold the last one.
+- Normals are three floats, as upstream's are without OpenGL 3.
+- `drawSelection` scales a sector's corners up and back, as upstream's does, so each call moves them by a rounding. A
+  spec that draws one puts the grid's points back (`PlanetRenderer.spec`).
+- A local can't be named `spawn` (`tests/Purity.spec.luau`): `spawnTile` and `spawnRoom`.
 - `tests/maptiles.luau` holds what the lane's specs share: `GenTile`, the base content, and maps read from vectors.
 
 ## Mutants that survive
@@ -63,6 +85,13 @@ A mutation run (each operator, constant and `f32` changed in turn) leaves these;
 - `PlanetGenerator.addWeather`: the items it collects, which nothing reads (upstream asks only for water), and the
   darkness cutoff between 3 and 4, since a wall with either doesn't count anyway.
 - An `f32` or a `>=` that no tile of the vectors' maps lands exactly on.
+- `graphics/g3d`, the batches and `Planet` (slice 5): an `f32` whose result goes into a buffer, a uniform or a `Vec3`,
+  which round it anyway; what a buffer or a scratch vertex holds before it is written; `isStatic`, which nothing reads;
+  an `outlineRad * radius` that divides instead, since every planet with sectors has the radius 1 (checked against the
+  Java by eye); the index limits of a mesh, which no mesh is near; a color part above 1, which `Color` clamps.
+- `Planet.updateBaseCoverage` and what turns the dump's sectors into `Sector`s: `Sector.spec` and the content check hold
+  those, which the run left out.
+- `Shaders`' parameters before a draw sets them, and `Planets`' cloud settings to the last bit of a float.
 
 ## Open problems
 

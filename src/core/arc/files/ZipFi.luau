@@ -36,7 +36,8 @@ end
 function ZipFi.new(zipFileLoc: Fi.Fi): ZipFi
 	local ok, zip = pcall(ZipFile.new, zipFileLoc:file())
 	if not ok then
-		error(`ArcRuntimeException: {Throwable.of(zip):toString()}`, 0)
+		local cause = Throwable.of(zip)
+		error(Throwable.new("arc.util.ArcRuntimeException", cause:toString(), cause), 0)
 	end
 	local self = make("", nil, zip, ArcSeq.new(), ArcSeq.new())
 
@@ -166,7 +167,7 @@ function ZipFi.read(self: ZipFi, _bufferSize: number?): any
 		error(
 			if string.find(tostring(input), "IllegalStateException", 1, true)
 				then input
-				else `RuntimeException: {Throwable.of(input):toString()}`,
+				else `RuntimeException: {input}`,
 			0
 		)
 	end

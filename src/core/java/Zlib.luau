@@ -175,7 +175,7 @@ end
 
 -- Inflates a bare deflate stream, without zlib's header and checksum, as a zip file holds them. Returns the bytes, the
 -- offset after the stream, and nil; or for a stream that is cut short or malformed, the bytes before that, where it
--- stopped, and what's wrong.
+-- stopped, and what's wrong, in zlib's words, which Java's exceptions pass on.
 function Zlib.inflateRaw(data: buffer, offset: number, length: number): (buffer, number, string?)
 	local pos = offset
 	local limit = pos + length
@@ -210,8 +210,8 @@ function Zlib.inflateRaw(data: buffer, offset: number, length: number): (buffer,
 		return v
 	end
 
-	-- bad: what a code that no symbol has is called
-	local function decode(h: Huffman, bad: string): number
+	-- unused: what's wrong with bits that are no code's.
+	local function decode(h: Huffman, unused: string): number
 		local code, first, index = 0, 0, 0
 		local counts, symbols = h.counts, h.symbols
 		for len = 1, h.longest do
@@ -224,7 +224,7 @@ function Zlib.inflateRaw(data: buffer, offset: number, length: number): (buffer,
 			first = (first + count) * 2
 			code *= 2
 		end
-		error("zlib: " .. bad, 0)
+		error("zlib: " .. unused, 0)
 	end
 
 	local function codes(lit: Huffman, dist: Huffman)
@@ -378,7 +378,7 @@ function Zlib.inflatePrefix(data: buffer, offset: number?, length: number?): (bu
 		return buffer.create(0), "incorrect header check"
 	elseif band(cmf, 0x0f) ~= 8 then
 		return buffer.create(0), "unknown compression method"
-	elseif rshift(cmf, 4) > 7 then
+	elseif cmf >= 0x80 then
 		return buffer.create(0), "invalid window size"
 	end
 	if band(flg, 0x20) ~= 0 then

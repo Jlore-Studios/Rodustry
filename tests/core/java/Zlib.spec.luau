@@ -222,4 +222,28 @@ return {
 			Zlib.inflate(buffer.create(3))
 		end, "too short")
 	end,
+
+	["it says of a damaged stream what Java's Inflater does"] = function()
+		-- [the stream, its message or null, how many bytes come out]
+		local said = 0
+		for i, row in json.decode(fs.readFile("data/upstream/vectors/save-inflate.json")) do
+			local stream = buffer.fromstring((string.gsub(row[1], "..", function(byte)
+				return string.char(tonumber(byte, 16) :: number)
+			end)))
+			local result, problem = Zlib.inflatePrefix(stream)
+			local want = row[2]
+			if want == "more" then
+				assert.truthy(problem == "unexpected end of stream" or problem == "missing checksum", `{i}: {problem}`)
+			elseif want == "a dictionary" then
+				assert.equal(problem, "preset dictionaries are not supported", `{i}`)
+			else
+				assert.equal(problem, want, `{i}`)
+			end
+			if want == nil or want == "more" then
+				assert.equal(buffer.len(result), row[3], `{i}: bytes`)
+			end
+			said += 1
+		end
+		assert.equal(said, 700)
+	end,
 }

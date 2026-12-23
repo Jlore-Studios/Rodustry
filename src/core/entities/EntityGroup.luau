@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/EntityGroup.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but fixedUpdate and draw, which read the frame clock and the camera.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads by their arguments, listed below.
 
 -- Represents a group of a certain type of entity.
 --
@@ -13,15 +13,15 @@
 --     Boolf one is intersectBoolf, as QuadTree's is.
 --   - Every loop runs on the group's own indexField, as Java's does, so removing an entity mid-loop moves it back and a
 --     loop inside another on the same group moves the outer one.
---
--- Partial (port/status.json), each erroring "not yet ported": fixedUpdate, which times itself by Core.graphics' frames
--- and which nothing upstream calls, and draw, which reads Core.camera (the presentation model, M14).
+local Core = require("../arc/Core")
 local EntityIndexer = require("./EntityIndexer")
 local IntMap = require("../arc/struct/IntMap")
 local IntSet = require("../arc/struct/IntSet")
+local Num = require("../java/Num")
 local QuadTree = require("../arc/math/geom/QuadTree")
 local Rect = require("../arc/math/geom/Rect")
 local Seq = require("../arc/struct/Seq")
+local Time = require("../arc/util/Time")
 local lazy = require("../java/lazy")
 
 local vars = lazy(function(): any
@@ -40,18 +40,20 @@ type Fields = {
 	treeField: QuadTree.QuadTree?,
 	clearing: boolean,
 	indexField: number,
+	viewport: Rect.Rect,
+	fixedCounter: number,
+	timeCounter: number,
+	lastTimeAccess: number,
+	timeRuns: any,
 }
 
 export type EntityGroup = typeof(setmetatable({} :: Fields, EntityGroup))
 
 local INT_MAX = 2147483647
+local f32 = Num.f32
 
 -- Private in Java. A field, so that a spec can start from a known ID.
 EntityGroup.lastId = 0
-
-local function notPorted(what: string): never
-	error(`EntityGroup: not yet ported ({what})`, 3)
-end
 
 function EntityGroup.nextId(): number
 	if EntityGroup.lastId >= INT_MAX - 2 then
@@ -78,6 +80,11 @@ function EntityGroup.new(spatial: boolean, mapping: boolean, indexer: EntityInde
 			treeField = if spatial then QuadTree.new(Rect.new(0, 0, 0, 0)) else nil,
 			clearing = false,
 			indexField = 0,
+			viewport = Rect.new(),
+			fixedCounter = 0,
+			timeCounter = 0,
+			lastTimeAccess = -1,
+			timeRuns = {},
 		} :: Fields,
 		EntityGroup
 	)
@@ -125,8 +132,51 @@ function EntityGroup.update(self: EntityGroup, filter: ((any) -> boolean)?)
 	end
 end
 
-function EntityGroup.fixedUpdate(_self: EntityGroup, _targetUps: number, _maxUpdatesPerFrame: number?)
-	notPorted("Core.graphics' frames")
+-- Updates this entity group at a fixed rate and delta time, regardless of framerate.
+-- If updates per frame exceed maxUpdatesPerFrame (10 if left out), they will be skipped - visually, the game will look
+-- like it is slowing down. For example, a value of 60 targetUps and 10 maxUpdatesPerFrame will mean that the game only
+-- starts slowing down below (60 / 10) = 6 FPS.
+function EntityGroup.fixedUpdate(self: EntityGroup, targetUps: number, maxUpdatesPerFrame: number?)
+	local most = maxUpdatesPerFrame or 10
+	local graphics: any = Core.graphics
+	--if fixedUpdate isn't called, e.g. when the game is paused or map is reloaded, the time counter needs to 'sync' with
+	--the actual proper time
+	if self.lastTimeAccess ~= graphics:getFrameId() then
+		self.timeCounter = Time.getInternalTime()
+	end
+
+	local targetDelta = 1 / targetUps
+	local timeDelta = f32(f32(targetDelta) * 60)
+	local prevDelta = Time.delta
+	local prevTime = Time.getInternalTime()
+	local oldRuns = Time.getRuns()
+
+	--since some logic (incorrectly!) relies on Time.time, it has to be passed like this across several variables.
+	Time.delta = timeDelta
+	Time.setInternalTime(self.timeCounter)
+	Time.setRuns(self.timeRuns)
+	local updates = 0
+
+	self.fixedCounter += graphics:getDeltaTime()
+
+	while self.fixedCounter >= targetDelta do
+		updates += 1
+		if updates > most then
+			break
+		end
+		--this executes any pending tasks (manually reassigned), and increments internal time, which is local to this group
+		Time.update()
+		self:update()
+		self.fixedCounter -= targetDelta
+	end
+
+	self.timeCounter = Time.getInternalTime()
+
+	Time.delta = prevDelta
+	Time.setInternalTime(prevTime)
+	Time.setRuns(oldRuns)
+
+	self.lastTimeAccess = graphics:getFrameId()
 end
 
 -- copy() and copy(arr).
@@ -152,8 +202,20 @@ function EntityGroup.each(self: EntityGroup, a: (any) -> ...any, b: ((any) -> ()
 	end
 end
 
-function EntityGroup.draw(_self: EntityGroup, _cons: (any) -> ())
-	notPorted("Core.camera")
+function EntityGroup.draw(self: EntityGroup, cons: (any) -> ())
+	local viewport = self.viewport
+	Core.camera:bounds(viewport)
+
+	local array = self.array
+	self.indexField = 0
+	while self.indexField < array.size do
+		local item = array.items[self.indexField + 1]
+		local clip = item:clipSize()
+		if viewport:overlaps(f32(item.x - f32(clip / 2)), f32(item.y - f32(clip / 2)), clip, clip) then
+			cons(item)
+		end
+		self.indexField += 1
+	end
 end
 
 function EntityGroup.useTree(self: EntityGroup): boolean

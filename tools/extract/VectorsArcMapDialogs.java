@@ -144,7 +144,7 @@ public class VectorsArcMapDialogs{
     static class ToldMaps extends Maps{
         @Override public Map importMap(Fi file){
             told.append("imports ").append(file.name()).append(' ');
-            Map map = new Map(file, 1, 1, StringMap.of("name", "ccc"), true);
+            Map map = new Map(file, 1, 1, StringMap.of("name", "ccc" + file.nameWithoutExtension()), true);
             map.texture = Core.atlas.find("a").texture;
             all().add(map);
             return map;

@@ -90,7 +90,7 @@ return keep({}, {
 			local maps: any = Maps.new()
 			function maps.importMap(_: any, file: any): any
 				tell("imports " .. file:name())
-				local map: any = Map.new(file, 1, 1, StringMap.of("name", "ccc"), true)
+				local map: any = Map.new(file, 1, 1, StringMap.of("name", `ccc{file:nameWithoutExtension()}`), true)
 				map.texture = Core.atlas:find("a").texture
 				maps:all():add(map)
 				return map

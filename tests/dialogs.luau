@@ -257,12 +257,6 @@ local FIELDS = {
 	"editor",
 }
 
--- Plays a case of dialogs.json, as its recorder does. build makes the case's dialogs and sets dialogs.all, and ops are its
--- own steps. Puts back what it set.
-function dialogs.play(case: string, build: () -> (), ops: Ops?)
-	dialogs.playFrom("dialogs", case, build, ops)
-end
-
 -- A step of mapdialogs.json's cases, of VectorsArcMapDialogs.newPlay: their texts are the file's, by number.
 local nthField = 0
 local confirmed: (() -> ())? = nil
@@ -368,20 +362,22 @@ function dialogs.playMaps(case: string, build: () -> (), ops: Ops)
 		all[name] = op
 	end
 	nthField, confirmed, input, clipboard = 0, nil, nil, nil
-	dialogs.playFrom("mapdialogs", case, build, all)
+	dialogs.play(case, build, all, dialogs.vectors("mapdialogs"))
 end
 
-function dialogs.playFrom(from: string, case: string, build: () -> (), ops: Ops?)
-	dialogs.vectors(from)
+-- Plays a case of dialogs.json, as its recorder does, or of another recorder's vectors, decoded. build makes the case's
+-- dialogs and sets dialogs.all, and ops are its own steps. Puts back what it set.
+function dialogs.play(case: string, build: () -> (), ops: Ops?, others: any?)
+	local from = others or dialogs.vectors()
 	entities.content()
 	local core = Core :: any
 	local undo: { () -> () } = {}
-	local function set(owner: any, field: string, value: any)
-		local was = owner[field]
+	local function set(object: any, field: string, value: any)
+		local was = object[field]
 		table.insert(undo, function()
-			owner[field] = was
+			object[field] = was
 		end)
-		owner[field] = value
+		object[field] = value
 	end
 	for _, field in FIELDS do
 		set(Vars, field, (Vars :: any)[field])
@@ -392,10 +388,10 @@ function dialogs.playFrom(from: string, case: string, build: () -> (), ops: Ops?
 	set(core, "assets", core.assets)
 	local runs, locale = Time.getRuns(), Locale.getDefault()
 	local hidden = globals.snapshot()
-	local ok, e = pcall(screens.hosted, vectors, function()
+	local ok, e = pcall(screens.hosted, from, function()
 		core.bundle = I18NBundle.createEmptyBundle()
 		local map = ObjectMap.new()
-		for key, text in vectors.bundle do
+		for key, text in from.bundle do
 			map:put(key, text)
 		end
 		core.bundle:setProperties(map)
@@ -473,7 +469,7 @@ function dialogs.playFrom(from: string, case: string, build: () -> (), ops: Ops?
 				return -1
 			end,
 		})
-		local played, raised = pcall(play, vectors.cases[case], build, ops or {})
+		local played, raised = pcall(play, from.cases[case], build, ops or {})
 		Timer.instance():clear()
 		if not played then
 			error(raised, 0)
