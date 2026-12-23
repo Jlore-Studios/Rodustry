@@ -28,6 +28,8 @@ local Needs = require("../../../../src/core/entities/units/Needs")
 local Num = require("../../../../src/core/java/Num")
 local Position = require("../../../../src/core/arc/math/geom/Position")
 local PosComp = require("../../../../src/core/entities/comp/PosComp")
+local Pools = require("../../../../src/core/arc/util/pooling/Pools")
+local Puddle = require("../../../../src/core/entities/Puddle")
 local QuadTree = require("../../../../src/core/arc/math/geom/QuadTree")
 local Rand = require("../../../../src/core/arc/math/Rand")
 local Rect = require("../../../../src/core/arc/math/geom/Rect")
@@ -581,13 +583,18 @@ local function withGame(body: () -> ())
 		row(EVENT, 0, e.unit.index, bits(e.spawner == nil), bits(e.spawnerUnit == units.owner))
 	end
 	Events.on(EventType.UnitCreateEvent, onCreate)
+	local dropIndexer: (() -> ())? = nil
+	-- A reused puddle takes its ID as it is freed, so what earlier specs freed would shift the IDs.
+	Pools.get(Puddle, Puddle.new):clear()
 	local ok, err = pcall(function()
 		Vars.init()
 		Vars.content:createBaseContent()
 		Vars.content:init()
 		local world: any = World.new()
 		Vars.world = world
-		Vars.indexer = BlockIndexer.new()
+		dropIndexer = Events.collect(function()
+			Vars.indexer = BlockIndexer.new()
+		end)
 		world:resize(WORLD, WORLD)
 		for y = 0, WORLD - 1 do
 			for x = 0, WORLD - 1 do
@@ -607,6 +614,9 @@ local function withGame(body: () -> ())
 		Groups.bullet:add(resident)
 		body()
 	end)
+	if dropIndexer ~= nil then
+		dropIndexer()
+	end
 	Groups.bullet:remove(resident)
 	-- the puddles that deposits made, whose removal needs the world
 	Groups.clear()

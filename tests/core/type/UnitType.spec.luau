@@ -8,6 +8,7 @@ local LAccess = require("../../../src/core/logic/LAccess")
 local assert = require("../../assert")
 local ContentType = require("../../../src/core/ctype/ContentType")
 local ControlPathfinder = require("../../../src/core/ai/ControlPathfinder")
+local EntityMapping = require("../../../src/core/gen/EntityMapping")
 local Env = require("../../../src/core/world/meta/Env")
 local ErekirUnitType = require("../../../src/core/type/unit/ErekirUnitType")
 local Fx = require("../../../src/core/content/Fx")
@@ -26,6 +27,7 @@ local Seq = require("../../../src/core/arc/struct/Seq")
 local StatusEffect = require("../../../src/core/type/StatusEffect")
 local StatusEffects = require("../../../src/core/content/StatusEffects")
 local TankUnitType = require("../../../src/core/type/unit/TankUnitType")
+local Team = require("../../../src/core/game/Team")
 local UnitType = require("../../../src/core/type/UnitType")
 local Vars = require("../../../src/core/Vars")
 local Weapon = require("../../../src/core/type/Weapon")
@@ -389,8 +391,7 @@ return {
 		assert.equal(u.defaultCommand, u.commands:first())
 		assert.equal(u.stances.size > 0, true)
 		assert.truthy(u.treadEffect ~= nil, "init makes a tread effect")
-		-- The example unit and its kind wait for M9.
-		assert.equal(u.sample, nil)
+		assert.equal((u.sample :: any).className, "MechUnit")
 		assert.equal(u.allowLegStep, false)
 	end,
 
@@ -485,26 +486,23 @@ return {
 		assert.equal(seen, 3, "the Java unit type cases replayed")
 	end,
 
-	["without the unit classes a type makes no units, and drawing and UI error"] = function()
+	["a type makes units of the class its name has, and drawing and UI error"] = function()
 		loadBase()
 		local u = UnitType.new("dagger")
-		for _, make in
-			{
-				function()
-					u:create({})
-				end,
-				function()
-					u:spawn({}, 0, 0)
-				end,
-				function()
-					u:checkEntityMapping({})
-				end,
-				u.constructor,
-				MissileUnitType.new("quell-missile").constructor,
-			} :: { any }
-		do
-			assert.errors(make, "not yet ported (EntityMapping)")
-		end
+		local made = u:create(Team.crux)
+		assert.equal({ made.className, made.type, made.team, made.health }, { "MechUnit", u, Team.crux, u.health })
+		assert.truthy(not made:isAdded())
+		assert.equal(MissileUnitType.new("quell-missile").constructor().className, "TimedKillUnit")
+		-- A name that isn't mapped is a plain unit's, until the check maps it.
+		local other = UnitType.new("unmapped-rodustry")
+		assert.equal(other.constructor().className, "UnitEntity")
+		other:checkEntityMapping(other.constructor())
+		assert.equal(EntityMapping.map("unmapped-rodustry"), other.constructor)
+		EntityMapping.nameMap:remove("unmapped-rodustry")
+		other.constructor = nil :: any
+		assert.errors(function()
+			other:checkEntityMapping(made)
+		end, "No constructor set up for unit 'unmapped-rodustry'")
 		assert.truthy(GroundAI.instanceOf(u.aiController()))
 		assert.errors(function()
 			u:draw({})

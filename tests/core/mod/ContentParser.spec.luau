@@ -165,6 +165,9 @@ tests["a pack's files become what Java's parser makes of them"] = function()
 	Vars.headless = true
 	Core.bundle = I18NBundle.createEmptyBundle()
 	Log.useColors = false
+	-- Java's run starts without a tech node. Another spec's would be found, and need not have a name.
+	TechTree.all:clear()
+	TechTree.roots:clear()
 	Vars.init()
 	Vars.content:createBaseContent()
 	local base = Vars.content

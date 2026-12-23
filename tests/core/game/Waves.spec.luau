@@ -257,9 +257,8 @@ return {
 		group.shieldScaling = 2
 		assert.equal(run(group), { "spawn 2 0 0 0", "apply boss 999999", "addItem copper 4", "shield 34" })
 		group.payloads = Seq.with(UnitTypes.nova)
-		assert.errors(function()
-			run(group)
-		end, "not yet ported (Payloadc)")
+		-- Only a unit that carries payloads gets them (UnitJobs.spec has the real units).
+		assert.equal(#run(group), 4)
 	end,
 
 	["write leaves out an empty stack of items"] = function()
@@ -365,13 +364,10 @@ return {
 		end
 	end,
 
-	["reading a group and making its unit error not yet ported"] = function()
+	["reading a group errors not yet ported"] = function()
 		local group = SpawnGroup.new()
 		assert.errors(function()
 			group:read(nil, nil)
-		end, "not yet ported")
-		assert.errors(function()
-			group:createUnit(Team.crux, 1)
 		end, "not yet ported")
 	end,
 }
