@@ -474,7 +474,7 @@ public class VectorsUiWidgets{
                 return (same == c) + "";
             }
             case "@tooltip":{
-                Tooltip tip = m < 3 ? new Tooltip(t -> t.add(leaf(1)), () -> log.add("showing")) : new Tooltip(t -> t.add(leaf(1)));
+                Tooltip tip = m < 3 ? new Tooltip(t -> t.add(leaf(1)), () -> log.add("showing")) : new Tooltip(t -> t.add(leaf(m == 7 ? 6 : 1)));
                 tip.allowMobile = k % 2 == 0;
                 tip.setInstant(k % 3 != 0);
                 tip.setAlways(m % 2 == 0);
@@ -799,12 +799,14 @@ public class VectorsUiWidgets{
                     if(group && step == 7) on = objects.get(1);
                     if(trees && step > 1) on = pick(o -> o instanceof TreeElement.TreeElementNode);
                     k = bars ? 5 + r.nextInt(2) : group ? 3 : trees ? 13 : step % 2 == 0 ? 12 : 4;
+                }else if(trees && kind < 12){
+                    op = "@flag";
                 }else if(bars && kind < 40){
                     op = "@draw";
                 }else if((bars || group || trees || pads) && kind > (trees ? 40 : 70)){
                     Class<?> type = bars ? ProgressBar.class : group ? ButtonGroup.class : trees ? Selection.class : r.nextBoolean() ? Touchpad.class : ImageButton.class;
                     on = group ? objects.get(1) : pick(o -> type.isInstance(o) && o != selection);
-                    String[] all = trees && r.nextInt(4) == 0 ? new String[]{"@selectionList"} : calls.get(bars && on instanceof Slider && r.nextInt(4) == 0 ? Slider.class : type);
+                    String[] all = trees && r.nextInt(4) == 0 ? new String[]{"@selectionList"} : calls.get(bars && on instanceof Slider && r.nextInt(4) == 0 ? Slider.class : pads && on instanceof ImageButton && r.nextInt(3) != 0 ? Button.class : type);
                     op = all[r.nextInt(all.length)];
                     if((op.equals("add:B") || op.equals("remove:B")) && pick(o -> o instanceof Button) == null) op = "clear:";
                     if(trees && op.equals("toString:")) op = "size:";
