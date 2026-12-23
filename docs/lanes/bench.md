@@ -77,6 +77,11 @@ differ, so take them as a guide to size, not as a promise.
      with 24 fields each. `Json` keeps the list now. The text is the same.
    - A `Seq` counts from 0 when it is iterated. Copy one with `table.insert`, not by its index.
 
+7. `lane/bench-09-drills`: a drill's and a conduit's table is half as large, and `serpulo` takes about 0.98 of the time.
+   - They had 34 fields and have 32. `dumpAccum` is on the class, and `noSleep` doesn't write a 0 over a 0, which gave every
+     building that dumps a `sleepTime` of its own. **A 33rd field doubles such a table again**: think twice before adding one
+     to `Building.construct`.
+
 ## What clients cost
 
 `lune run bench clients`, four clients who join late:
@@ -200,7 +205,7 @@ close to what a tick really spends. Whose a function is follows from its folder 
 1. The rest of a join, by `lune run bench joins serpulo`: deflate's search is near what its algorithm allows, so what is left is
    the calls for each byte through `Writes` and `DataOutputStream`.
 2. `BuildingComp` and `core/World`, as long as the lists above have them. What is left there is memory more than work: fewer
-   fields for a conveyor (42) and a drill (34), which are half of a large map's buildings.
+   fields for a conveyor (40, and it would have to be 32), half of a large map's buildings. `Conveyor` is `distribution`'s.
 
 ## For the other lanes
 
