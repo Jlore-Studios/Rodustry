@@ -989,10 +989,10 @@ function unitruns.moments()
 			Groups.unit:clear()
 		end
 		local takers = { B.payloadConveyor, B.payloadVoid, B.payloadRouter, B.additiveReconstructor, B.payloadVoid }
-		local spots = {}
+		local stands = {}
 		for i = 0, 14 do
 			local team = Team.get(rand:randomInt(1, 2))
-			table.insert(spots, put(takers[i % #takers + 1], team, rand:randomInt(3), rand))
+			table.insert(stands, put(takers[i % #takers + 1], team, rand:randomInt(3), rand))
 		end
 		local loads = {
 			B.copperWall,
@@ -1022,12 +1022,12 @@ function unitruns.moments()
 			rules.unitCap = 1000
 			rules.enemyCoreBuildRadius = 60
 			local team = Team.get(rand:randomInt(1, 2))
-			local spot = some(spots)
+			local taker = some(stands)
 			local carrier = some(carriers)
-			local cx = f32(spot.x + rand:range(14))
-			local u = make(carrier, team, cx, f32(spot.y + rand:range(14)), rand)
-			if spot.block == B.payloadVoid then
-				spot.payload = nil
+			local cx = f32(taker.x + rand:range(14))
+			local u = make(carrier, team, cx, f32(taker.y + rand:range(14)), rand)
+			if taker.block == B.payloadVoid then
+				taker.payload = nil
 			end
 			for _ = 1, rand:randomInt(1, 6) do
 				u:setPropObject(LAccess.payloadType, some(loads))
@@ -1051,7 +1051,7 @@ function unitruns.moments()
 			end
 			for _ = 1, 2 do
 				local can, dropped = u:canDropPayload(), u:dropLastPayload()
-				row(ASK, b(can), b(dropped), u.payloads.size, b(spot:getPayload() ~= nil), Groups.unit:size())
+				row(ASK, b(can), b(dropped), u.payloads.size, b(taker:getPayload() ~= nil), Groups.unit:size())
 			end
 			u:setPropObject(LAccess.payloadType, nil)
 			u:setPropObject(LAccess.team, if rand:randomInt(1) == 0 then Team.get(rand:randomInt(1, 2)) else I.copper)
