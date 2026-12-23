@@ -167,7 +167,7 @@ function UnitTransportSourceBuild.draw(self: UnitTransportSourceBuild)
 	if self.unit == nil then
 		Draw.draw(Layer.blockOver, function()
 			--TODO make sure it looks proper
-			Drawf.construct(
+			(Drawf :: any).construct(
 				self,
 				block.unitType.fullIcon,
 				0,

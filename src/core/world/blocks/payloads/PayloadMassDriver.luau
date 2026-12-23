@@ -42,6 +42,7 @@ local Pal = require("../../../graphics/Pal")
 local PayloadBlock = require("./PayloadBlock")
 local Point2 = require("../../../arc/math/geom/Point2")
 local Queue = require("../../../arc/struct/Queue")
+local RotBlock = require("../RotBlock")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
@@ -204,27 +205,12 @@ function PayloadMassDriver.getRegionsToOutline(self: PayloadMassDriver, out: any
 	out:add(self.leftRegion, self.rightRegion, self.capRegion)
 end
 
--- transferEffect's renderer: the payload on its way, from one driver to the other. Each of the two blocks makes its own
--- effect, so it is here twice, by the lambda's class in the dump and then in order.
-local function drawTransfer(e: any)
-	local data = e.data
-	if type(data) ~= "table" or getmetatable(data) ~= PayloadMassDriverData then
-		return
-	end
-	Tmp.v1:set(data.x, data.y):lerp(data.ox, data.oy, Interp.sineIn(e:fin()))
-	data.payload:set(Tmp.v1.x, Tmp.v1.y, e.rotation)
-	data.payload:draw()
-end
-
-PayloadMassDriver.renderers = {
-	["mindustry.world.blocks.payloads.PayloadMassDriver"] = { drawTransfer, drawTransfer },
-}
-
 -- PayloadDriverBuild (a RotBlock). link is the packed position it shoots at, or -1. Its reload is reloadCounter, from 1
 -- after a shot down to 0. waitingShooters are the drivers that want to shoot at this one, the first of them being served.
 local PayloadBlockBuild = PayloadBlock.PayloadBlockBuild
 local PayloadDriverBuild = setmetatable({}, PayloadBlockBuild)
 PayloadDriverBuild.__index = PayloadDriverBuild
+PayloadDriverBuild[RotBlock] = true
 PayloadMassDriver.PayloadDriverBuild = PayloadDriverBuild
 PayloadMassDriver.buildClass = PayloadDriverBuild
 
@@ -669,6 +655,22 @@ function PayloadDriverBuild.read(self: PayloadDriverBuild, read: any, revision: 
 		self.charging = read:bool()
 	end
 end
+
+-- transferEffect's renderer: the payload on its way, from one driver to the other. Each of the two blocks makes its own
+-- effect, so it is here twice, by the lambda's class in the dump and then in order.
+local function drawTransfer(e: any)
+	local data = e.data
+	if type(data) ~= "table" or getmetatable(data) ~= PayloadMassDriverData then
+		return
+	end
+	Tmp.v1:set(data.x, data.y):lerp(data.ox, data.oy, Interp.sineIn(e:fin()))
+	data.payload:set(Tmp.v1.x, Tmp.v1.y, e.rotation)
+	data.payload:draw()
+end
+
+PayloadMassDriver.renderers = {
+	["mindustry.world.blocks.payloads.PayloadMassDriver"] = { drawTransfer, drawTransfer },
+}
 
 -- Whether x is a PayloadMassDriver: its class, or a superclass of its class, is PayloadMassDriver.
 function PayloadMassDriver.instanceOf(x: any): boolean

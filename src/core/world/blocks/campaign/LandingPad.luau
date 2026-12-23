@@ -273,7 +273,7 @@ function LandingPadBuild.draw(self: LandingPadBuild)
 		)
 	end
 
-	Building.draw(self)
+	(Building :: any).draw(self)
 
 	local cooldown = self.cooldown
 	if self.arriving ~= nil then

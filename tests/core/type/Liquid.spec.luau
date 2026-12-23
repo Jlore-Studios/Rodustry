@@ -4,6 +4,8 @@
 -- Java's contentstats vectors, stats.json), and what it says of itself. Its
 -- base content's values after init are the content check's (tests/ContentParity.spec.luau).
 
+local LAccess = require("../../../src/core/logic/LAccess")
+local Senseable = require("../../../src/core/logic/Senseable")
 local assert = require("../../assert")
 local Attribute = require("../../../src/core/world/meta/Attribute")
 local Color = require("../../../src/core/arc/graphics/Color")
@@ -138,6 +140,15 @@ return {
 		assert.equal(seen, 1, "the Java liquid case replayed")
 	end,
 
+	["logic senses its color and name"] = function()
+		Vars.init()
+		local liquid = Liquid.new("thing", Color.white)
+		assert.equal(liquid:sense(LAccess.color), Color.white:toDoubleBits())
+		assert.truthy(liquid:sense(LAccess.health) ~= liquid:sense(LAccess.health), "NaN for what a liquid hasn't")
+		assert.equal(liquid:senseObject(LAccess.name), "thing")
+		assert.truthy(rawequal(liquid:senseObject(LAccess.color), Senseable.noSensed))
+	end,
+
 	["what isn't ported errors, and what upstream leaves empty is empty"] = function()
 		Vars.init()
 		local liquid = Liquid.new("thing")
@@ -149,9 +160,6 @@ return {
 		assert.errors(function()
 			liquid:drawPuddle(nil)
 		end, "not yet ported (rendering)")
-		assert.errors(function()
-			liquid:sense(nil)
-		end, "not yet ported (logic)")
 		liquid:update(nil)
 		assert.equal(liquid:react(liquid, 1, nil, 0, 0), 0)
 		assert.equal(liquid:isHidden(), false)

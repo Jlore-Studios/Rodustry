@@ -160,7 +160,7 @@ function LaunchPadBuild.draw(self: LaunchPadBuild)
 		)
 	end
 
-	Building.draw(self)
+	(Building :: any).draw(self)
 
 	if block.lightRegion:found() then
 		Draw.color(block.lightColor)

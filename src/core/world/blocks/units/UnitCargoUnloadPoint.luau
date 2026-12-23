@@ -76,7 +76,7 @@ function UnitCargoUnloadPointBuild.construct(self: UnitCargoUnloadPointBuild, bl
 end
 
 function UnitCargoUnloadPointBuild.draw(self: UnitCargoUnloadPointBuild)
-	Building.draw(self)
+	(Building :: any).draw(self)
 
 	if self.item ~= nil then
 		Draw.color(self.item.color)
@@ -86,7 +86,7 @@ function UnitCargoUnloadPointBuild.draw(self: UnitCargoUnloadPointBuild)
 end
 
 function UnitCargoUnloadPointBuild.drawSelect(self: UnitCargoUnloadPointBuild)
-	Building.drawSelect(self)
+	(Building :: any).drawSelect(self)
 	self:drawItemSelection(self.item)
 end
 

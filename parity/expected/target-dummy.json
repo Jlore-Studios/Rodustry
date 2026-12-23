@@ -1,0 +1,71 @@
+{"scenario": "target-dummy", "samples": [
+{"tick": 0, "builds": [
+  {"at": "10,10", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 20, "target": null},
+  {"at": "16,10", "block": "target-dummy", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "total": 0.0, "reset": 120.0, "time": 0.0, "dps": 0.0, "hits": 0, "hitsDisplay": 0, "totalDisplay": 0.0, "timeDisplay": 0.0, "unitArmor": 0.0}], "unitList": [], "bulletList": [], "rand": "ab89235541870f7d,2d25c9924d25b67b"},
+{"tick": 20, "builds": [
+  {"at": "10,10", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 20, "target": "dummy"},
+  {"at": "16,10", "block": "target-dummy", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "total": 0.0, "reset": 140.0, "time": 0.0, "dps": 0.0, "hits": 0, "hitsDisplay": 0, "totalDisplay": 0.0, "timeDisplay": 0.016666668, "unitArmor": 0.0}], "unitList": [
+  {"type": "dummy", "team": "crux", "x": 132.0, "y": 84.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "bulletList": [], "rand": "2d25c9924d25b67b,2c0c29df0b39a216"},
+{"tick": 40, "builds": [
+  {"at": "10,10", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 19, "target": "dummy"},
+  {"at": "16,10", "block": "target-dummy", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "total": 18.0, "reset": 0.0, "time": 0.0, "dps": 0.0, "hits": 1, "hitsDisplay": 0, "totalDisplay": 0.0, "timeDisplay": 0.016666668, "unitArmor": 0.0}], "unitList": [
+  {"type": "dummy", "team": "crux", "x": 132.0, "y": 84.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "bulletList": [], "rand": "d9d56d691df959c2,eb860d9b4a1672c2"},
+{"tick": 60, "builds": [
+  {"at": "10,10", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 18, "target": "dummy"},
+  {"at": "16,10", "block": "target-dummy", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "total": 18.0, "reset": 20.0, "time": 20.0, "dps": 54.0, "hits": 1, "hitsDisplay": 1, "totalDisplay": 18.0, "timeDisplay": 0.33333334, "unitArmor": 0.0}], "unitList": [
+  {"type": "dummy", "team": "crux", "x": 132.0, "y": 84.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 111.08653, "y": 79.96143, "rotation": 3.0213175, "time": 9.0, "damage": 18.0}], "rand": "f85e16a13f919df7,716ac3655911f28a"},
+{"tick": 80, "builds": [
+  {"at": "10,10", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 17, "target": "dummy"},
+  {"at": "16,10", "block": "target-dummy", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "total": 36.0, "reset": 16.0, "time": 40.0, "dps": 54.0, "hits": 2, "hitsDisplay": 2, "totalDisplay": 36.0, "timeDisplay": 0.6666667, "unitArmor": 0.0}], "unitList": [
+  {"type": "dummy", "team": "crux", "x": 132.0, "y": 84.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 93.32144, "y": 82.83396, "rotation": 4.6912336, "time": 4.0, "damage": 18.0}], "rand": "2116e9af62ec6847,1c18d4a13f061286"},
+{"tick": 100, "builds": [
+  {"at": "10,10", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 17, "target": "dummy"},
+  {"at": "16,10", "block": "target-dummy", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "total": 54.0, "reset": 11.0, "time": 60.0, "dps": 54.0, "hits": 3, "hitsDisplay": 3, "totalDisplay": 54.0, "timeDisplay": 1.0, "unitArmor": 0.0}], "unitList": [
+  {"type": "dummy", "team": "crux", "x": 132.0, "y": 84.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "bulletList": [], "rand": "1c18d4a13f061286,eabf306eb792f238"},
+{"tick": 120, "builds": [
+  {"at": "10,10", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 16, "target": "dummy"},
+  {"at": "16,10", "block": "target-dummy", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "total": 72.0, "reset": 6.0, "time": 80.0, "dps": 54.0, "hits": 4, "hitsDisplay": 4, "totalDisplay": 72.0, "timeDisplay": 1.3333334, "unitArmor": 0.0}], "unitList": [
+  {"type": "dummy", "team": "crux", "x": 132.0, "y": 84.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "bulletList": [], "rand": "dd29a1c096ecb4cf,064d86030d27e946"},
+{"tick": 140, "builds": [
+  {"at": "10,10", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 15, "target": "dummy"},
+  {"at": "16,10", "block": "target-dummy", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "total": 90.0, "reset": 1.0, "time": 100.0, "dps": 54.0, "hits": 5, "hitsDisplay": 5, "totalDisplay": 90.0, "timeDisplay": 1.6666666, "unitArmor": 0.0}], "unitList": [
+  {"type": "dummy", "team": "crux", "x": 132.0, "y": 84.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "bulletList": [], "rand": "8bc4f8525ff929b3,0daffad5598c98cd"},
+{"tick": 160, "builds": [
+  {"at": "10,10", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 14, "target": "dummy"},
+  {"at": "16,10", "block": "target-dummy", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "total": 90.0, "reset": 21.0, "time": 120.0, "dps": 45.0, "hits": 5, "hitsDisplay": 5, "totalDisplay": 90.0, "timeDisplay": 2.0, "unitArmor": 0.0}], "unitList": [
+  {"type": "dummy", "team": "crux", "x": 132.0, "y": 84.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 111.04759, "y": 80.57227, "rotation": 4.273769, "time": 9.0, "damage": 18.0}], "rand": "05f7d9df05b9023d,db64a2cb11021c34"},
+{"tick": 180, "builds": [
+  {"at": "10,10", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 13, "target": "dummy"},
+  {"at": "16,10", "block": "target-dummy", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "total": 108.0, "reset": 16.0, "time": 140.0, "dps": 46.285713, "hits": 6, "hitsDisplay": 6, "totalDisplay": 108.0, "timeDisplay": 2.3333333, "unitArmor": 0.0}], "unitList": [
+  {"type": "dummy", "team": "crux", "x": 132.0, "y": 84.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 93.32529, "y": 82.78578, "rotation": 4.4275727, "time": 4.0, "damage": 18.0}], "rand": "e62945fd78984d54,3955830eeba8d378"},
+{"tick": 200, "builds": [
+  {"at": "10,10", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 13, "target": "dummy"},
+  {"at": "16,10", "block": "target-dummy", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "total": 126.0, "reset": 11.0, "time": 160.0, "dps": 47.25, "hits": 7, "hitsDisplay": 7, "totalDisplay": 126.0, "timeDisplay": 2.6666667, "unitArmor": 0.0}], "unitList": [
+  {"type": "dummy", "team": "crux", "x": 132.0, "y": 84.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "bulletList": [], "rand": "3955830eeba8d378,21c08691e8bdb4da"},
+{"tick": 220, "builds": [
+  {"at": "10,10", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 12, "target": "dummy"},
+  {"at": "16,10", "block": "target-dummy", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "total": 144.0, "reset": 6.0, "time": 180.0, "dps": 48.0, "hits": 8, "hitsDisplay": 8, "totalDisplay": 144.0, "timeDisplay": 3.0, "unitArmor": 0.0}], "unitList": [
+  {"type": "dummy", "team": "crux", "x": 132.0, "y": 84.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "bulletList": [], "rand": "9327f74f297b4c68,a490fe0f1275056c"},
+{"tick": 240, "builds": [
+  {"at": "10,10", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 11, "target": "dummy"},
+  {"at": "16,10", "block": "target-dummy", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "total": 162.0, "reset": 1.0, "time": 200.0, "dps": 48.6, "hits": 9, "hitsDisplay": 9, "totalDisplay": 162.0, "timeDisplay": 3.3333333, "unitArmor": 0.0}], "unitList": [
+  {"type": "dummy", "team": "crux", "x": 132.0, "y": 84.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "bulletList": [], "rand": "d78a6f7ee3bc3e75,071e894b6626ff55"},
+{"tick": 260, "builds": [
+  {"at": "10,10", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 10, "target": "dummy"},
+  {"at": "16,10", "block": "target-dummy", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "total": 162.0, "reset": 21.0, "time": 220.0, "dps": 44.18182, "hits": 9, "hitsDisplay": 9, "totalDisplay": 162.0, "timeDisplay": 3.6666667, "unitArmor": 0.0}], "unitList": [
+  {"type": "dummy", "team": "crux", "x": 132.0, "y": 84.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 111.07762, "y": 80.12226, "rotation": 3.3509202, "time": 9.0, "damage": 18.0}], "rand": "cd2a23ccad1cade8,4ab3120e0a17dc24"},
+{"tick": 280, "builds": [
+  {"at": "10,10", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 9, "target": "dummy"},
+  {"at": "16,10", "block": "target-dummy", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "total": 180.0, "reset": 16.0, "time": 240.0, "dps": 45.0, "hits": 10, "hitsDisplay": 10, "totalDisplay": 180.0, "timeDisplay": 4.0, "unitArmor": 0.0}], "unitList": [
+  {"type": "dummy", "team": "crux", "x": 132.0, "y": 84.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 93.325905, "y": 82.77777, "rotation": 4.3836284, "time": 4.0, "damage": 18.0}], "rand": "51ac715d84e47c20,7d107ac1aa7b83f1"},
+{"tick": 300, "builds": [
+  {"at": "10,10", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 9, "target": "dummy"},
+  {"at": "16,10", "block": "target-dummy", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "total": 198.0, "reset": 11.0, "time": 260.0, "dps": 45.692307, "hits": 11, "hitsDisplay": 11, "totalDisplay": 198.0, "timeDisplay": 4.3333335, "unitArmor": 0.0}], "unitList": [
+  {"type": "dummy", "team": "crux", "x": 132.0, "y": 84.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "bulletList": [], "rand": "7d107ac1aa7b83f1,827e060a7b3085c9"}
+]}

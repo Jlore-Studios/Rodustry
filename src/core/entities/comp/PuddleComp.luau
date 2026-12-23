@@ -89,8 +89,12 @@ PuddleComp.component = {
 }
 
 -- Vars needs the content, which needs this module's users, so it is required on first use.
+local varsModule: any = nil
 local function vars(): any
-	return (require :: any)("../../Vars")
+	if varsModule == nil then
+		varsModule = (require :: any)("../../Vars")
+	end
+	return varsModule
 end
 
 function PuddleComp.getFlammability(entity: any): number

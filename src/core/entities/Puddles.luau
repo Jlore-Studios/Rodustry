@@ -23,12 +23,28 @@ Puddles.maxLiquid = maxLiquid
 
 -- Vars and Bullets need the content, which needs this module's users, so they are required on first use. So is Puddle,
 -- whose component needs this module.
-local function vars(): any
-	return (require :: any)("../Vars")
+local puddleClassModule: any = nil
+local function puddleClass(): any
+	if puddleClassModule == nil then
+		puddleClassModule = (require :: any)("./Puddle")
+	end
+	return puddleClassModule
 end
 
+local varsModule: any = nil
+local function vars(): any
+	if varsModule == nil then
+		varsModule = (require :: any)("../Vars")
+	end
+	return varsModule
+end
+
+local bulletsModule: any = nil
 local function bullets(): any
-	return (require :: any)("../content/Bullets")
+	if bulletsModule == nil then
+		bulletsModule = (require :: any)("../content/Bullets")
+	end
+	return bulletsModule
 end
 
 -- Returns whether the first liquid can 'stay' on the second one.
@@ -129,7 +145,7 @@ function Puddles.deposit(tile: any?, a: any, b: any, c: number?, d: boolean?, ca
 	if p == nil or p.liquid == nil then
 		if not Vars.net:client() then
 			--do not create puddles clientside as that destroys syncing
-			local puddle = ((require :: any)("./Puddle")).create()
+			local puddle = puddleClass().create()
 			puddle.tile = tile
 			puddle.liquid = liquid
 			puddle.amount = Num.min(amount, maxLiquid)

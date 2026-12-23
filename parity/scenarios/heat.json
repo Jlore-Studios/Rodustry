@@ -1,0 +1,31 @@
+{
+  "about": "Three heaters around a concentrator, one of them through a redirector and one that stops: how heat adds up, side by side.",
+  "pending": "the world's tiles and buildings (world), heat and crafters (production), consumers (liquids), power (power)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "liquid-source", "x": 4, "y": 6, "config": {"liquid": "slag"}},
+    {"block": "slag-heater", "x": 4, "y": 8, "rotation": 0},
+    {"block": "heat-redirector", "x": 7, "y": 8, "rotation": 0},
+    {"block": "atmospheric-concentrator", "x": 10, "y": 8, "rotation": 0},
+    {"block": "phase-heater", "x": 10, "y": 10, "rotation": 3, "items": {"phase-fabric": 3}},
+    {"block": "electric-heater", "x": 10, "y": 5, "rotation": 1},
+    {"block": "power-source", "x": 9, "y": 5},
+    {"block": "power-source", "x": 8, "y": 11},
+    {"block": "power-node", "x": 9, "y": 12, "config": {"points": [[3, -4]]}},
+    {"block": "power-source", "x": 12, "y": 8}
+  ],
+  "actions": [
+    {"tick": 240, "do": "remove", "x": 9, "y": 5}
+  ],
+  "ticks": 480,
+  "sample": 40,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "slag-heater": ["heat", "progress"],
+    "heat-redirector": ["heat", "sideHeat"],
+    "atmospheric-concentrator": ["heat", "sideHeat", "progress", "warmup"],
+    "phase-heater": ["heat", "progress"],
+    "electric-heater": ["heat"]
+  }
+}

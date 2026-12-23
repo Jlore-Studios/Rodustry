@@ -290,7 +290,7 @@ function ReconstructorBuild.draw(self: ReconstructorBuild)
 			Draw.alpha(f32(1 - done))
 			Draw.rect(payload.unit.type.fullIcon, self.x, self.y, payload:rotation() - 90)
 			Draw.reset()
-			Drawf.construct(
+			(Drawf :: any).construct(
 				self,
 				self:upgrade(payload.unit.type),
 				payload:rotation() - 90,

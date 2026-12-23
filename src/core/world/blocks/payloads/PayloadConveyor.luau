@@ -273,7 +273,7 @@ function PayloadConveyorBuild.moveFailed(_self: PayloadConveyorBuild) end
 function PayloadConveyorBuild.moved(_self: PayloadConveyorBuild) end
 
 function PayloadConveyorBuild.drawBottom(self: PayloadConveyorBuild)
-	Building.draw(self)
+	(Building :: any).draw(self)
 end
 
 function PayloadConveyorBuild.onDestroyed(self: PayloadConveyorBuild)
@@ -284,7 +284,7 @@ function PayloadConveyorBuild.onDestroyed(self: PayloadConveyorBuild)
 end
 
 function PayloadConveyorBuild.draw(self: PayloadConveyorBuild)
-	Building.draw(self)
+	(Building :: any).draw(self)
 
 	local block, tile = self.block, self.tile
 	local fract = self:fract()

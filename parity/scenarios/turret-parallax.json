@@ -1,0 +1,21 @@
+{
+  "about": "A parallax that pulls a flying unit in, and leaves one on the ground alone.",
+  "pending": "the world's tiles and buildings (world), turrets (defense), damage and bullets (bullets), units (units, ai), power (power)",
+  "map": {"width": 48, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "parallax", "x": 8, "y": 10},
+    {"block": "power-source", "x": 7, "y": 10}
+  ],
+  "units": [
+    {"type": "horizon", "x": 34, "y": 14, "team": "crux", "rotation": 180, "health": 2000},
+    {"type": "dagger", "x": 20, "y": 10, "team": "crux", "rotation": 180}
+  ],
+  "ticks": 240,
+  "sample": 20,
+  "metrics": ["builds", "unitList", "rand"],
+  "probe": {
+    "parallax": ["rotation", "target", "lastX", "lastY", "strength", "any"],
+    "horizon": ["vel.x", "vel.y"]
+  }
+}

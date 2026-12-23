@@ -31,6 +31,7 @@ local Liquids = require("../../../../../src/core/content/Liquids")
 local Num = require("../../../../../src/core/java/Num")
 local Pal = require("../../../../../src/core/graphics/Pal")
 local PayloadBlock = require("../../../../../src/core/world/blocks/payloads/PayloadBlock")
+local PayloadStack = require("../../../../../src/core/type/PayloadStack")
 local Reconstructor = require("../../../../../src/core/world/blocks/units/Reconstructor")
 local Rect = require("../../../../../src/core/arc/math/geom/Rect")
 local RepairTower = require("../../../../../src/core/world/blocks/units/RepairTower")
@@ -428,6 +429,20 @@ return {
 		assert.truthy(rawequal(fake.item, removed), "upstream assigns it as given, no removed check")
 		point.configurations:get(Block.VOID)(fake, nil)
 		assert.equal(fake.item, nil, "cleared")
+	end,
+
+	["a content build's assembler plans are AssemblerUnitPlans, with a Seq of stacks"] = function()
+		build()
+		local tank = Vars.content:block("tank-assembler") :: any
+		assert.equal(tank.plans.size, 2)
+		local plan = tank.plans:get(1)
+		assert.truthy(rawequal(getmetatable(plan), UnitAssembler.AssemblerUnitPlan))
+		assert.truthy(rawequal(plan.unit, UnitTypes.conquer))
+		assert.equal(plan.time, 10800)
+		assert.truthy(Seq.instanceOf(plan.requirements))
+		assert.equal(plan.requirements.size, 2)
+		assert.equal(plan.requirements:get(1).amount, 20)
+		assert.truthy(PayloadStack.instanceOf(plan.requirements:get(1)))
 	end,
 
 	["UnitAssembler has upstream's data, plans and area rect"] = function()

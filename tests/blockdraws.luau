@@ -30,7 +30,7 @@ local Rect = require("../src/core/arc/math/geom/Rect")
 local Lines = require("../src/core/arc/graphics/g2d/Lines")
 local TextureRegion = require("../src/core/arc/graphics/g2d/TextureRegion")
 local Vec2 = require("../src/core/arc/math/geom/Vec2")
-local worldreplay = require("./worldreplay")
+local payloadreplay = require("./payloadreplay")
 
 local blockdraws = {}
 
@@ -136,7 +136,7 @@ end
 
 -- Runs a file's cases, and errors at the first draw that differs from Java's.
 function blockdraws.run(file: any, case: any)
-	worldreplay.launch()
+	payloadreplay.launch()
 	local list = setup(file.regions)
 	local kind = block(case.block)
 	local tile = Tile.new(case.x, case.y)
@@ -190,7 +190,7 @@ function blockdraws.run(file: any, case: any)
 			elseif v.v ~= nil then
 				build[name]:set(fromBits(v.v[1]), fromBits(v.v[2]))
 			else
-				build[worldreplay.RENAMED[name] or name] = value(v)
+				build[payloadreplay.RENAMED[name] or name] = value(v)
 			end
 		end
 		Draw.reset()
@@ -218,7 +218,7 @@ end
 
 -- A unit payload's warning, over a unit type that only draws one region.
 function blockdraws.warnings(file: any)
-	worldreplay.launch()
+	payloadreplay.launch()
 	local list = setup(file.regions)
 	local delta = Time.delta
 	local payload = blank()
@@ -245,7 +245,7 @@ end
 
 -- The part of a sprite that a belt shows.
 function blockdraws.clips(file: any)
-	worldreplay.launch()
+	payloadreplay.launch()
 	local belt = block("payload-conveyor")
 	local build = belt:newBuilding()
 	for i, case in file.clips do
@@ -264,7 +264,7 @@ end
 
 -- Launch pads' pods, off the world.
 function blockdraws.pods(file: any)
-	worldreplay.launch()
+	payloadreplay.launch()
 	local list = setup(file.regions)
 	for i, case in file.pods do
 		local pod = LaunchPad.LaunchPayload.create()
@@ -282,7 +282,7 @@ end
 
 -- drawBeam at a building, as a unit's repair beam draws it: a building has no rotation, so the beam's end sways as it is.
 function blockdraws.beam(file: any)
-	worldreplay.launch()
+	payloadreplay.launch()
 	local list = setup(file.regions)
 	local case, point = file.beam, block("repair-point")
 	local last, offset = Vec2.new(), Vec2.new()

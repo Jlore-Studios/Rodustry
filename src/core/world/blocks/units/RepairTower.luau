@@ -129,7 +129,7 @@ function RepairTowerBuild.shouldConsume(self: RepairTowerBuild): boolean
 end
 
 function RepairTowerBuild.draw(self: RepairTowerBuild)
-	Building.draw(self)
+	(Building :: any).draw(self)
 
 	local block, warmup = self.block, self.warmupField
 	if warmup <= f32(0.001) then

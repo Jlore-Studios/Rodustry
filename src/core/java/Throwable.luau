@@ -10,6 +10,8 @@
 --   ("Outer$1") classes' names.
 -- - new(className, message?, cause?) is Java's Throwable(message, cause). Java's Throwable(cause) takes
 --   cause.toString() as its message: pass that.
+-- - of(thrown) makes one of what pcall caught, and an exception class with members of its own is a table whose metatable
+--   is Throwable (SerializationException).
 -- - printStackTrace() returns what Java's printStackTrace(PrintWriter) writes, each line ending "\n": toString, "\tat "
 --   and each frame, then each cause after "Caused by: ", with the frames it shares with the trace before it cut to
 --   "\t... n more", and a cause already printed marked "[CIRCULAR REFERENCE: ...]". Java's suppressed exceptions aren't
@@ -99,20 +101,41 @@ function Throwable.new(className: string, message: string?, cause: Throwable?): 
 	return setmetatable({ className = className, message = message, cause = cause, stackTrace = {} }, Throwable)
 end
 
--- A Throwable for whatever a pcall caught: the Throwable itself, or one for a string that reads as Java's toString
--- does ("EOFException", "UTFDataFormatException: malformed input ...", how the port raises Java's exceptions). Any
--- other value, a Luau error among them, is a RuntimeException with its text as the message.
-function Throwable.of(caught: any): Throwable
-	if type(caught) == "table" and getmetatable(caught) == Throwable then
-		return caught
+-- The exceptions the port raises as strings that aren't java.lang's.
+local PACKAGES: { [string]: string } = {
+	EOFException = "java.io.",
+	FileNotFoundException = "java.io.",
+	IOException = "java.io.",
+	UncheckedIOException = "java.io.",
+	UTFDataFormatException = "java.io.",
+	ConcurrentModificationException = "java.util.",
+	NoSuchElementException = "java.util.",
+	BufferOverflowException = "java.nio.",
+	BufferUnderflowException = "java.nio.",
+	ArcRuntimeException = "arc.util.",
+}
+
+-- What Java's catch(Throwable) would hold for a value pcall caught: a Throwable is itself, the port's
+-- "SomeException: message" strings are that exception (java.lang's unless its name says otherwise), and any other
+-- error, such as Luau's own, is a RuntimeException with its text.
+function Throwable.of(thrown: any): Throwable
+	if type(thrown) == "table" and thrown.className ~= nil then
+		return thrown
 	end
-	local text = tostring(caught)
-	local className, message = string.match(text, "^([%a_][%w_.$]*): (.*)$")
-	if className == nil then
-		className = string.match(text, "^[%a_][%w_.$]*$")
+	local text = tostring(thrown)
+	-- Without the "path:line: " Luau puts before a message raised at a level.
+	local raised = string.match(text, "^[^\n]-:%d+: (.*)$") or text
+	local name, message = string.match(raised, "^([%a_][%w_%.%$]*): (.*)$")
+	if name == nil then
+		name, message = string.match(raised, "^([%a_][%w_%.%$]*)$") :: any, nil
 	end
-	if className ~= nil and (string.find(className, "Exception$") or string.find(className, "Error$")) then
-		return Throwable.new(className, message)
+	if string.find(raised, "For input string: ", 1, true) == 1 then
+		-- Integer.parseInt's and JsonValue's, which name no class.
+		name, message = "NumberFormatException", raised
+	end
+	if name ~= nil and (string.find(name, "Exception$") or string.find(name, "Error$")) then
+		local package = if string.find(name, ".", 1, true) then "" else PACKAGES[name] or "java.lang."
+		return Throwable.new(package .. name, message)
 	end
 	return Throwable.new("java.lang.RuntimeException", text)
 end

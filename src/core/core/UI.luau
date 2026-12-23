@@ -1,11 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/UI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: roundAmount only.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: roundAmount and formatIcons only.
 
 -- The game's user interface. Rodustry's own UI replaces it (src/view and the Roblox layer).
 --
--- Partial (port/status.json): only the static helper the simulation uses, roundAmount (Block's research costs). The
--- rest is the client's interface, which comes with Rodustry's own.
+-- Partial (port/status.json): only the static helpers the simulation uses, roundAmount (Block's research costs) and
+-- formatIcons (a world processor's mission text). The rest is the client's interface, which comes with Rodustry's own.
+local Iconc = require("../gen/Iconc")
 local Mathf = require("../arc/math/Mathf")
 
 local UI = {}
@@ -27,6 +28,41 @@ function UI.roundAmount(number: number): number
 	else
 		return number
 	end
+end
+
+-- s with the icon font's character in place of each :name: that names one. (Upstream also looks the name up among the
+-- content's icons, which a headless game has none of.)
+function UI.formatIcons(s: string): string
+	if string.find(s, ":", 1, true) == nil then
+		return s
+	end
+
+	local out: { string } = {}
+	local changed = false
+
+	local checkIcon = false
+	-- Java's split drops the empty strings at the end.
+	local tokens = string.split(s, ":")
+	while tokens[#tokens] == "" do
+		table.remove(tokens)
+	end
+	for _, token in tokens do
+		if checkIcon then
+			local code = Iconc.codes[token]
+			if code ~= nil then
+				table.insert(out, utf8.char(code))
+				changed = true
+				checkIcon = false
+			else
+				table.insert(out, ":" .. token)
+			end
+		else
+			table.insert(out, token)
+			checkIcon = true
+		end
+	end
+
+	return if changed then table.concat(out) else s
 end
 
 return table.freeze(UI)

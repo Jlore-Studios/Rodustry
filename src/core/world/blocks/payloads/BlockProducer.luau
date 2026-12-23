@@ -32,23 +32,11 @@ local function notPorted(what: string): never
 	error(`BlockProducer: not yet ported ({what})`, 3)
 end
 
-function BlockProducer.construct(self: BlockProducer, name: string)
-	PayloadBlock.construct(self, name)
-	self.buildSpeed = f32(0.4)
-
-	self.size = 3
-	self.update = true
-	self.outputsPayload = true
-	self.hasItems = true
-	self.solid = true
-	self.hasPower = true
-	self.acceptsUnitPayloads = false
-	self.rotate = true
-	self.regionRotated1 = 1
-
+-- What a recipe takes: Java's lambda in the constructor, with its cache of each recipe's stacks.
+local function requirements(): (any) -> { any }
 	local stacks = ObjectMap.new()
 
-	self:consume(ConsumeItemDynamic.new(function(e: any): { any }
+	return function(e: any): { any }
 		local block = e:recipe()
 
 		if block ~= nil then
@@ -67,13 +55,40 @@ function BlockProducer.construct(self: BlockProducer, name: string)
 		else
 			return ItemStack.empty
 		end
-	end))
+	end
+end
+
+function BlockProducer.construct(self: BlockProducer, name: string)
+	PayloadBlock.construct(self, name)
+	self.buildSpeed = f32(0.4)
+
+	self.size = 3
+	self.update = true
+	self.outputsPayload = true
+	self.hasItems = true
+	self.solid = true
+	self.hasPower = true
+	self.acceptsUnitPayloads = false
+	self.rotate = true
+	self.regionRotated1 = 1
+
+	self:consume(ConsumeItemDynamic.new(requirements()))
 end
 
 function BlockProducer.new(name: string): BlockProducer
 	local self = setmetatable({}, BlockProducer)
 	BlockProducer.construct(self, name)
 	return self
+end
+
+function BlockProducer.init(self: BlockProducer)
+	-- The content dump holds a marker for the constructor's lambda, so a loaded block's consumer gets it back.
+	self.consumeBuilder:each(function(c: any)
+		if type(c.items) == "table" and c.items["$lambda"] == "mindustry.world.blocks.payloads.BlockProducer" then
+			c.items = requirements()
+		end
+	end)
+	PayloadBlock.init(self)
 end
 
 function BlockProducer.icons(self: BlockProducer): { any }

@@ -43,7 +43,7 @@ import java.nio.file.*;
 import java.util.*;
 
 public class VectorsView{
-    static final Rand rand = new Rand(7);
+    static Rand rand = new Rand(7);
 
     @Test
     public void write() throws Exception{
@@ -57,6 +57,14 @@ public class VectorsView{
         save(dir, "textureregion", textureRegion());
         save(dir, "camera", camera());
         save(dir, "inversekinematics", inverseKinematics());
+        // From a seed of their own, so that what follows keeps its numbers.
+        Rand shared = rand;
+        rand = new Rand(11);
+        save(dir, "atlas", atlas());
+        save(dir, "ninepatch", ninePatch());
+        save(dir, "animation", animation());
+        save(dir, "scissorstack", scissorStack());
+        rand = shared;
         withContent(() -> {
             save(dir, "trail", trail());
             save(dir, "drawf", drawf());
@@ -621,6 +629,247 @@ public class VectorsView{
                 + ", \"bounds\": " + json('B', bounds) + ", \"mat\": " + mat + ", \"inv\": " + inv + "}");
         }
         return out + "\n";
+    }
+
+    // The atlas and what cuts it up.
+
+    /** What Gl was last told, by a GL20 that does nothing else. */
+    static int[] scissor;
+    static boolean scissorTest;
+
+    static GL20 gl(){
+        return (GL20)java.lang.reflect.Proxy.newProxyInstance(VectorsView.class.getClassLoader(), new Class[]{GL20.class}, (proxy, method, args) -> {
+            switch(method.getName()){
+                case "glEnable" -> { if((int)args[0] == GL20.GL_SCISSOR_TEST) scissorTest = true; }
+                case "glDisable" -> { if((int)args[0] == GL20.GL_SCISSOR_TEST) scissorTest = false; }
+                case "glScissor" -> scissor = new int[]{(int)args[0], (int)args[1], (int)args[2], (int)args[3]};
+            }
+            Class<?> type = method.getReturnType();
+            return type == int.class ? (Object)0 : type == boolean.class ? (Object)false : type == float.class ? (Object)0f : null;
+        });
+    }
+
+    static String ints(int[] values){
+        return values == null ? "null" : Arrays.toString(values);
+    }
+
+    static final Texture.TextureFilter[] filters = Texture.TextureFilter.values();
+    static final Texture.TextureWrap[] wraps = Texture.TextureWrap.values();
+
+    /** A pack file with random pages and regions, what TextureAtlasData reads from it, and the atlas that makes. */
+    static String atlas() throws Exception{
+        Core.gl = Core.gl20 = gl();
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        java.io.DataOutputStream write = new java.io.DataOutputStream(bytes);
+        write.write(new byte[]{'A', 'A', 'T', 'L', 'S', 0});
+        for(int p = 0; p < 4; p++){
+            write.write(1);
+            write.writeUTF("page" + p + ".png");
+            int size = 256 << p;
+            write.writeShort(size);
+            write.writeShort(size / 2);
+            write.write(rand.random(filters.length - 1));
+            write.write(rand.random(filters.length - 1));
+            write.write(rand.random(wraps.length - 1));
+            write.write(rand.random(wraps.length - 1));
+            int count = 6 + p;
+            write.writeInt(count);
+            for(int i = 0; i < count; i++){
+                // Page 1 holds a second of page 0's names, and only page 2 has the error region.
+                write.writeUTF(p == 2 && i == 0 ? "error" : p == 1 && i == 1 ? "r0-2" : "r" + p + "-" + i);
+                int w = rand.random(1, 90), h = rand.random(1, 90);
+                write.writeShort(rand.random(0, size - w));
+                write.writeShort(rand.random(0, size / 2 - h));
+                write.writeShort(w);
+                write.writeShort(h);
+                for(int part = 0; part < 3; part++){
+                    boolean has = part == 2 ? (i == 4) : rand.random(1) == 0;
+                    write.writeBoolean(has);
+                    if(has) for(int n = 0; n < 4; n++) write.writeShort(rand.random(0, part == 0 ? 120 : 20));
+                }
+            }
+        }
+        StringBuilder hex = new StringBuilder();
+        for(byte b : bytes.toByteArray()) hex.append(String.format("%02x", b));
+        java.io.File file = java.io.File.createTempFile("rodustry", ".aatls");
+        java.nio.file.Files.write(file.toPath(), bytes.toByteArray());
+
+        StringJoiner atlases = new StringJoiner(",\n", "[\n", "\n]");
+        StringJoiner pages = new StringJoiner(", ", "[", "]"), patches = new StringJoiner(",\n", "[\n", "\n]");
+        for(boolean flip : new boolean[]{false, true}){
+            TextureAtlas.TextureAtlasData data = new TextureAtlas.TextureAtlasData(new Fi(file), new Fi("images"), flip);
+            for(TextureAtlas.TextureAtlasData.AtlasPage page : data.getPages()){
+                if(!flip) pages.add("[\"" + page.textureFile.name() + "\", " + page.width + ", " + page.height + ", " + page.useMipMaps + ", " + page.minFilter.ordinal() + ", "
+                    + page.magFilter.ordinal() + ", " + page.uWrap.ordinal() + ", " + page.vWrap.ordinal() + "]");
+                page.texture = new Tex(page.textureFile.name(), page.width, page.height);
+            }
+            TextureAtlas atlas = new TextureAtlas(data);
+            StringJoiner regions = new StringJoiner(",\n", "[\n", "\n]");
+            for(TextureAtlas.AtlasRegion r : atlas.getRegions()){
+                regions.add("[\"" + r.name + "\", \"" + r.texture + "\", " + region(r) + ", " + f(r.offsetX) + ", " + f(r.offsetY) + ", " + r.packedWidth + ", " + r.packedHeight + ", "
+                    + r.originalWidth + ", " + r.originalHeight + ", " + ints(r.splits) + ", " + ints(r.pads) + "]");
+                if(!flip && r.splits != null){
+                    // createPatch takes the first region of a name, so the second r0-2 may have none.
+                    String patch;
+                    try{
+                        patch = patch(atlas.createPatch(r.name));
+                    }catch(IllegalArgumentException e){
+                        patch = "null";
+                    }
+                    patches.add("[\"" + r.name + "\", " + patch + "]");
+                }
+            }
+            atlases.add("{\"flip\": " + flip + ", \"found\": \"" + atlas.find("r0-2").texture + "\", \"error\": \"" + atlas.find("nothing").name + "\", \"regions\": " + regions + "}");
+        }
+        file.delete();
+        Core.gl = Core.gl20 = null;
+        return "{\"file\": \"" + hex + "\",\n\"pages\": " + pages + ",\n\"atlases\": " + atlases + ",\n\"patches\": " + patches + "}\n";
+    }
+
+    /** A nine patch's sizes. */
+    static String patch(NinePatch p){
+        StringJoiner out = new StringJoiner(", ", "[", "]");
+        for(float v : new float[]{p.getLeftWidth(), p.getRightWidth(), p.getTopHeight(), p.getBottomHeight(), p.getMiddleWidth(), p.getMiddleHeight(), p.getTotalWidth(), p.getTotalHeight(),
+            p.getPadLeft(), p.getPadRight(), p.getPadTop(), p.getPadBottom()}) out.add(f(v));
+        return out.toString();
+    }
+
+    /** Random cuts, colors, paddings and scales, and what each draws. */
+    static String ninePatch() throws Exception{
+        Core.gl = Core.gl20 = gl();
+        float z = Draw.z();
+        Draw.z(0f);
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        for(int i = 0; i < 48; i++){
+            Tex texture = new Tex("t", rand.random(60, 300), rand.random(60, 300));
+            int min = rand.random(1), mag = rand.random(1);
+            texture.setFilter(filters[min], filters[mag]);
+            int w = rand.random(20, 60), h = rand.random(20, 60), x = rand.random(0, texture.width - w), y = rand.random(0, texture.height - h);
+            int left = rand.random(3) == 0 ? 0 : rand.random(0, w / 2), top = rand.random(3) == 0 ? 0 : rand.random(0, h / 2);
+            int right = rand.random(3) == 0 ? w - left : rand.random(0, w / 2), bottom = rand.random(3) == 0 ? h - top : rand.random(0, h / 2);
+            String kind = i % 8 == 0 ? "whole" : i % 8 == 1 ? "texture" : "cut";
+            TextureRegion region = new TextureRegion(texture, x, y, w, h);
+            Color tint = color(), draw = color();
+            NinePatch patch = kind.equals("whole") ? new NinePatch(region, tint) : kind.equals("texture") ? new NinePatch(texture, left, right, top, bottom) : new NinePatch(region, left, right, top, bottom);
+            if(!kind.equals("whole")) patch.setColor(tint);
+            String first = patch(patch);
+            float[] pads = {rand.random(0, 9), rand.random(0, 9), rand.random(0, 9), rand.random(0, 9)};
+            boolean pad = rand.random(1) == 0;
+            if(pad) patch.setPadding(pads[0], pads[1], pads[2], pads[3]);
+            float sx = rand.random(0.5f, 3f), sy = rand.random(0.5f, 3f);
+            NinePatch copy = i % 2 == 0 ? new NinePatch(patch) : new NinePatch(patch, draw);
+            patch.scale(sx, sy);
+            float[] a = new float[9];
+            for(int n = 0; n < 9; n++) a[n] = rand.random(-80f, 200f);
+            if(i % 3 == 0) a[8] = 0f;
+            if(i % 6 == 0) a[6 + i / 12 % 2] = 1f;
+            if(i % 12 == 0) a[6] = a[7] = 1f;
+            take();
+            Draw.color(draw);
+            patch.draw(a[0], a[1], a[4], a[5]);
+            String plain = take();
+            patch.draw(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8]);
+            String turned = take();
+            copy.draw(a[0], a[1], a[4], a[5]);
+            String copied = take();
+            Draw.color();
+            StringJoiner args = new StringJoiner(", ", "[", "]");
+            for(float v : a) args.add(f(v));
+            out.add("{\"kind\": \"" + kind + "\", \"texture\": [" + texture.width + ", " + texture.height + ", " + min + ", " + mag + "], \"region\": [" + x + ", " + y + ", " + w + ", " + h + "], \"cut\": ["
+                + left + ", " + right + ", " + top + ", " + bottom + "], \"tint\": " + json('C', tint) + ", \"draw\": " + json('C', draw) + ", \"pads\": " + (pad ? Arrays.toString(pads) : "null")
+                + ", \"scale\": [" + f(sx) + ", " + f(sy) + "], \"args\": " + args + ", \"first\": " + first + ", \"then\": " + patch(patch) + ", \"copy\": " + patch(copy)
+                + ",\n\"plain\": " + plain + ",\n\"turned\": " + turned + ",\n\"copied\": " + copied + "}");
+        }
+        Draw.z(z);
+        Core.gl = Core.gl20 = null;
+        return out + "\n";
+    }
+
+    /** Every play mode through a run of times, with its frames named by their index. */
+    static String animation(){
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        for(Animation.PlayMode mode : Animation.PlayMode.values()){
+            for(int length : new int[]{1, 2, 5}){
+                Integer[] frames = new Integer[length];
+                for(int i = 0; i < length; i++) frames[i] = i;
+                float duration = rand.random(0.02f, 0.7f);
+                Animation<Integer> animation = new Animation<>(duration, frames);
+                animation.setPlayMode(mode);
+                Mathf.rand.setSeed(length);
+                StringJoiner steps = new StringJoiner(", ", "[", "]");
+                float time = 0f;
+                for(int s = 0; s < 24; s++){
+                    time = s % 6 == 5 ? time : rand.random(0f, 4f);
+                    int looping = rand.random(2);
+                    int frame = looping == 2 ? animation.getKeyFrame(time) : animation.getKeyFrame(time, looping == 1);
+                    steps.add("[" + f(time) + ", " + looping + ", " + frame + ", " + animation.isAnimationFinished(time) + "]");
+                }
+                float total = animation.getAnimationDuration();
+                animation.setFrameDuration(duration * 1.7f);
+                out.add("{\"mode\": \"" + mode + "\", \"length\": " + length + ", \"frame\": " + f(duration) + ", \"total\": " + f(total) + ", \"then\": [" + f(animation.getFrameDuration()) + ", "
+                    + f(animation.getAnimationDuration()) + "], \"steps\": " + steps + "}");
+            }
+        }
+        return out + "\n";
+    }
+
+    /** Random pushes and pops, and what is clipped after each. */
+    static String scissorStack(){
+        Core.gl = Core.gl20 = gl();
+        Graphics before = Core.graphics;
+        Core.graphics = new arc.mock.MockGraphics(){
+            @Override
+            public int getWidth(){
+                return 640;
+            }
+
+            @Override
+            public int getHeight(){
+                return 360;
+            }
+
+            @Override
+            public int getBackBufferWidth(){
+                return 640;
+            }
+
+            @Override
+            public int getBackBufferHeight(){
+                return 360;
+            }
+        };
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        int depth = 0;
+        for(int i = 0; i < 160; i++){
+            int kind = depth == 0 ? rand.random(1) : rand.random(3) == 0 ? 2 : rand.random(1);
+            Rect r = new Rect(rand.random(-40f, 200f), rand.random(-40f, 150f), rand.random(-60f, 300f), rand.random(-60f, 300f));
+            if(i % 9 == 0) r.width = rand.random(-0.6f, 1.6f);
+            if(i % 11 == 0) r.height = rand.random(-0.6f, 1.6f);
+            // Sizes around the least that clips.
+            if(i % 5 == 0) r.width = rand.random(-1, 2);
+            if(i % 4 == 1) r.height = rand.random(-1, 2);
+            String rect = json('B', r), result;
+            if(kind == 2){
+                result = json('B', ScissorStack.pop());
+                depth--;
+            }else{
+                boolean pushed = kind == 0 ? ScissorStack.push(r) : ScissorStack.pushWorld(r);
+                if(pushed) depth++;
+                result = String.valueOf(pushed);
+            }
+            out.add("[" + kind + ", " + rect + ", " + result + ", " + json('B', r) + ", " + (scissorTest ? ints(scissor) : "null") + ", " + json('B', ScissorStack.getViewport()) + "]");
+        }
+        while(depth-- > 0) ScissorStack.pop();
+        StringJoiner views = new StringJoiner(",\n", "[\n", "\n]");
+        for(int i = 0; i < 12; i++){
+            Rect area = new Rect(rand.random(-40f, 200f), rand.random(-40f, 150f), rand.random(1f, 300f), rand.random(1f, 300f)), scissor = new Rect();
+            float vx = rand.random(0f, 90f), vy = rand.random(0f, 90f), vw = rand.random(90f, 900f), vh = rand.random(90f, 900f), dx = rand.random(-9f, 9f), dy = rand.random(-9f, 9f);
+            ScissorStack.calculateScissors(Core.camera, vx, vy, vw, vh, new Mat().setToTranslation(dx, dy), area, scissor);
+            views.add("[" + json('B', area) + ", [" + f(vx) + ", " + f(vy) + ", " + f(vw) + ", " + f(vh) + "], [" + f(dx) + ", " + f(dy) + "], " + json('B', scissor) + "]");
+        }
+        Core.graphics = before;
+        Core.gl = Core.gl20 = null;
+        return "{\"steps\": " + out + ",\n\"views\": " + views + "}\n";
     }
 
     // Effects and what they draw with.

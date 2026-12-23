@@ -1,0 +1,32 @@
+{
+  "about": "Duct routers, one that takes what comes and one that sorts, whose item changes on the way.",
+  "pending": "the world's tiles and buildings (world), items through blocks (distribution)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "item-source", "x": 4, "y": 8, "config": {"item": "beryllium"}},
+    {"block": "item-source", "x": 5, "y": 9, "config": {"item": "tungsten"}},
+    {"block": "duct", "x": 5, "x2": 7, "y": 8, "rotation": 0},
+    {"block": "duct-router", "x": 8, "y": 8, "rotation": 0},
+    {"block": "duct", "x": 9, "x2": 10, "y": 8, "rotation": 0},
+    {"block": "duct", "x": 8, "y": 9, "y2": 10, "rotation": 1},
+    {"block": "item-void", "x": 8, "y": 11},
+    {"block": "duct", "x": 8, "y": 7, "rotation": 3},
+    {"block": "item-void", "x": 8, "y": 6},
+    {"block": "duct-router", "x": 11, "y": 8, "rotation": 0, "config": {"item": "tungsten"}},
+    {"block": "duct", "x": 12, "y": 8, "rotation": 0},
+    {"block": "item-void", "x": 13, "y": 8},
+    {"block": "duct", "x": 11, "y": 9, "rotation": 1},
+    {"block": "item-void", "x": 11, "y": 10},
+    {"block": "duct", "x": 11, "y": 7, "rotation": 3},
+    {"block": "item-void", "x": 11, "y": 6}
+  ],
+  "actions": [
+    {"tick": 150, "do": "config", "x": 11, "y": 8, "config": {"item": "beryllium"}},
+    {"tick": 220, "do": "config", "x": 11, "y": 8, "config": null}
+  ],
+  "ticks": 300,
+  "sample": 25,
+  "metrics": ["builds", "rand"],
+  "probe": {"duct-router": ["progress", "current", "sortItem"], "duct": ["current"]}
+}

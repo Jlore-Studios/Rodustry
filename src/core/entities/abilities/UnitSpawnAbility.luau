@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/UnitSpawnAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and the constructors; no units, drawing or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but drawing and stats.
 
 -- Periodically spawns a unit of another type beside this one.
 --
@@ -8,13 +8,20 @@
 -- new(unit?, spawnTime?, spawnX?, spawnY?). localized() reads the bundle, as Ability's does, so it errors
 -- with it and isn't restated.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Units (M9): update (Units.canCreate, UnitType.create, the events).
---   - Rendering: draw (Drawf.construct).
---   - Stats: addStats (Ability's, which errors the same way).
+-- Units is another lane's, and errors until it lands (entities/units/Needs).
+--
+-- Partial (port/status.json), each missing path erroring "not yet ported": draw (Drawf.construct)
+-- and addStats (Ability's, which errors the same way).
 local Ability = require("./Ability")
+local Angles = require("../../arc/math/Angles")
+local Events = require("../../arc/Events")
+local EventType = require("../../game/EventType")
 local Fx = require("../../content/Fx")
+local Needs = require("../units/Needs")
 local Num = require("../../java/Num")
+local Rules = require("../../game/Rules")
+local Time = require("../../arc/util/Time")
+local Vars = require("../../Vars")
 
 local f32 = Num.f32
 
@@ -59,8 +66,24 @@ function UnitSpawnAbility.new(unit: any?, spawnTime: number?, spawnX: number?, s
 	return self
 end
 
-function UnitSpawnAbility.update(_self: UnitSpawnAbility, _unit: any)
-	notPorted("units (M9)")
+function UnitSpawnAbility.update(self: UnitSpawnAbility, unit: any)
+	self.timer = f32(self.timer + f32(Time.delta * Rules.unitBuildSpeed(Vars.state.rules, unit.team)))
+
+	if self.timer >= self.spawnTime and Needs.Units.canCreate(unit.team, self.unit) then
+		local x = f32(unit.x + Angles.trnsx(unit.rotation, self.spawnY, -self.spawnX))
+		local y = f32(unit.y + Angles.trnsy(unit.rotation, self.spawnY, -self.spawnX))
+		self.spawnEffect:at(x, y, 0, if self.parentizeEffects then unit else nil)
+		local u = self.unit:create(unit.team)
+		u:set(x, y)
+		u.rotation = unit.rotation
+		Events.fire(EventType.UnitCreateEvent.new(u, nil, unit))
+		if not Vars.net:client() then
+			u:add()
+			Needs.Units.notifyUnitSpawn(u)
+		end
+
+		self.timer = 0
+	end
 end
 
 function UnitSpawnAbility.draw(_self: UnitSpawnAbility, _unit: any)

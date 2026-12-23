@@ -50,12 +50,20 @@ local function notPorted(what: string): never
 end
 
 -- Vars, on first use: it loads the content, which loads this module. So for World, Fires and the bullets.
+local varsModule: any = nil
 local function vars(): any
-	return (require :: any)("../Vars")
+	if varsModule == nil then
+		varsModule = (require :: any)("../Vars")
+	end
+	return varsModule
 end
 
+local worldClassModule: any = nil
 local function worldClass(): any
-	return (require :: any)("../core/World")
+	if worldClassModule == nil then
+		worldClassModule = (require :: any)("../core/World")
+	end
+	return worldClassModule
 end
 
 local function indexer(): any
