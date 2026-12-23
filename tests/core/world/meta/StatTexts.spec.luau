@@ -267,6 +267,19 @@ return {
 				local text = StatValues.statusText(status, Num.intBitsToFloat(entry[2]), Num.intBitsToFloat(entry[3]))
 				assert.equal(text, entry[4], entry[1])
 			end
+			-- An emoji, which a headless Java has none of, comes before the name with a space.
+			local marked = setmetatable({
+				hasEmoji = function(): boolean
+					return true
+				end,
+				emoji = function(): string
+					return "E"
+				end,
+			}, { __index = Vars.content:statusEffect("wet") })
+			assert.equal(
+				StatValues.statusText(marked, 60, 1),
+				"E [stat]wet[lightgray] ~ [stat]1[lightgray] ???unit.seconds???"
+			)
 		end)
 	end,
 }

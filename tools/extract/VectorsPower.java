@@ -161,9 +161,12 @@ public class VectorsPower{
         NuclearReactor thorium = (NuclearReactor)Blocks.thoriumReactor;
         float duration = thorium.itemDuration, heating = thorium.heating, rate = thorium.heatConsumeRate;
         int capacity = thorium.itemCapacity;
-        float[][] melts = {{360, 0.02f, 30, 0.8f}, {60, 0.02f, 30, 0f}, {120, 0.013f, 7, 0.3f}, {60, 0.01f, 3, 1f}, {77, 0.1f, 11, 2.7f},
+        // The random ones reach the numbers where the order Java rounds in shows.
+        Rand rand = new Rand(20261223);
+        Seq<float[]> melts = Seq.with(new float[][]{{360, 0.02f, 30, 0.8f}, {60, 0.02f, 30, 0f}, {120, 0.013f, 7, 0.3f}, {60, 0.01f, 3, 1f}, {77, 0.1f, 11, 2.7f},
             {60, 1f / 30f, 1, 0f}, {60, 0.034f, 1, 0f}, {1000, 0.5f, 200, 0.1f}, {33, 0.0101f, 13, 0.45f},
-            {120, 0.01f, 10, 10}};
+            {120, 0.01f, 10, 10}});
+        for(int i = 0; i < 200; i++) melts.add(new float[]{rand.random(20f, 2000f), rand.random(0.001f, 1f), rand.random(1, 1000), rand.random(0f, 10f)});
         for(float[] m : melts){
             thorium.itemDuration = m[0]; thorium.heating = m[1]; thorium.itemCapacity = (int)m[2]; thorium.heatConsumeRate = m[3];
             nuclear.add("[" + bits(m[0]) + ", " + bits(m[1]) + ", " + (int)m[2] + ", " + bits(m[3]) + ", " + shown(only(thorium, Stat.meltdownTime)) + "]");
@@ -238,6 +241,11 @@ public class VectorsPower{
                 values.add("[\"percentModifier" + args + "false, " + shown(StatValues.percentModifier(value, unit, false)) + "]");
             }
         }
+        Rand rand = new Rand(20261223);
+        for(int i = 0; i < 100; i++){
+            float value = rand.random(0f, i % 2 == 0 ? 3f : 100000f);
+            values.add("[\"percentModifier\", " + bits(value) + ", null, null, " + shown(StatValues.percentModifier(value)) + "]");
+        }
         out.append(",\n\"values\": ").append(values);
 
         texts.put("stat.chance", "<{0}>");
@@ -248,6 +256,10 @@ public class VectorsPower{
                     statuses.add("[" + quote(status.name) + ", " + bits(duration) + ", " + bits(chance) + ", " + quote(StatValues.statusText(status, duration, chance)) + "]");
                 }
             }
+        }
+        for(int i = 0; i < 100; i++){
+            float duration = rand.random(0f, 100000f), chance = rand.random(1f);
+            statuses.add("[\"burning\", " + bits(duration) + ", " + bits(chance) + ", " + quote(StatValues.statusText(StatusEffects.burning, duration, chance)) + "]");
         }
         out.append(",\n\"statusText\": ").append(statuses);
         texts.clear();
