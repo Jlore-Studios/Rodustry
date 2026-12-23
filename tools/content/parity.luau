@@ -5,7 +5,7 @@
 --
 -- It builds the base content as a game does (Vars.init, createBaseContent, init) and holds every entry the dump has to
 -- the port's, field by field: a number to the bit, a reference to the same content, a color by its text (and its floats
--- where the dump has them), an Interp or a part's progress by what it gives at a few inputs, an enum constant by
+-- where the dump has them) and by which object it is, an Interp or a part's progress by what it gives at a few inputs, an enum constant by
 -- name, a static instance by identity, a list in order, a set by its members. A field the port has and the dump doesn't is the port's own business. A stand-in
 -- (ContentData) is a mismatch in itself: its class isn't ported.
 --
@@ -23,6 +23,7 @@
 local fs = require("@lune/fs")
 
 local Bits = require("../../src/core/arc/struct/Bits")
+local Color = require("../../src/core/arc/graphics/Color")
 local ContentData = require("../../src/core/content/ContentData")
 local ContentType = require("../../src/core/ctype/ContentType")
 local DrawPart = require("../../src/core/entities/part/DrawPart")
@@ -416,6 +417,37 @@ local function compareMap(expected: { any }, actual: any, path: string, seen: { 
 	return `{path}: expected a map, got {show(actual)}`
 end
 
+-- While the whole content is compared, the colors that share: the object each of the dump's numbers is, and the static
+-- field or number each object is.
+local comparingAll = false
+local sharedColors: { [number]: any } = {}
+local colorOwners: { [any]: string } = {}
+
+-- Whether a color is the object it is in Java: a static field's, the one of its number, or no other field's.
+local function compareColorObject(expected: { [string]: any }, actual: any, path: string): string?
+	local owner = expected.static
+	if owner ~= nil and actual ~= ContentData.color(owner) then
+		return `{path}: expected {owner} itself, got another color`
+	end
+	if not comparingAll then
+		return nil
+	end
+	if expected.shared ~= nil then
+		owner = `shared color {expected.shared}`
+		sharedColors[expected.shared] = sharedColors[expected.shared] or actual
+		if actual ~= sharedColors[expected.shared] then
+			return `{path}: expected the {owner}, got another color`
+		end
+	end
+	owner = owner or "color of its own"
+	local known = colorOwners[actual]
+	if expected.static == nil and known ~= nil and known ~= owner then
+		return `{path}: expected a {owner}, got a {known}`
+	end
+	colorOwners[actual] = owner :: any
+	return nil
+end
+
 compare = function(expected: any, actual: any, path: string, seen: { [string]: any }): string?
 	if expected == NULL then
 		return if actual == nil then nil else `{path}: expected null, got {show(actual)}`
@@ -449,7 +481,7 @@ compare = function(expected: any, actual: any, path: string, seen: { [string]: a
 		then
 			return `{path}: expected the color {show(rgba)}, got {actual.r}, {actual.g}, {actual.b}, {actual.a}`
 		end
-		return nil
+		return compareColorObject(expected, actual, path)
 	elseif expected["$static"] ~= nil then
 		local want = ContentData.static(expected["$static"])
 		local ok = if want ~= nil
@@ -615,6 +647,16 @@ end
 function parity.mismatches(skip: { [string]: boolean }): ({ Mismatch }, number)
 	local out: { Mismatch } = {}
 	local compared = 0
+	table.clear(sharedColors)
+	table.clear(colorOwners)
+	for _, holder in { "arc.graphics.Color", "mindustry.graphics.Pal" } do
+		for _, value in ContentData.module(holder) do
+			if type(value) == "table" and getmetatable(value) == Color then
+				colorOwners[value] = "static field's color"
+			end
+		end
+	end
+	comparingAll = true
 	for _, typeName in types() do
 		if not skip[typeName] then
 			for _, entry in entriesOf(typeName) do
@@ -645,6 +687,7 @@ function parity.mismatches(skip: { [string]: boolean }): ({ Mismatch }, number)
 			end
 		end
 	end
+	comparingAll = false
 	return out, compared
 end
 

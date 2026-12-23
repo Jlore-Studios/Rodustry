@@ -126,11 +126,18 @@ Decisions other lanes meet:
   writes nothing, as Java's: set a `UBJsonWriter` with `setWriter` instead. An IOException is an error whose text begins with
   its name, and `Throwable.isIOException` tells one.
 - **HashMap** is for the few of upstream's whose order shows. Everything else keeps a table or an `ObjectMap`.
+- **A surrogate on its own** is its 3-byte UTF-8 form in a Luau string. `JavaString.toChars` and `JavaString.codePoints` read
+  it, and `Obj`, `Integer`, `Pattern`, `Jval` and `Color` read through them. `Pattern` errors as not yet ported on a back
+  reference that would match half of a pair, which no regex of upstream's has.
+- **Shared colors.** The dump says which colors are one object: `"static"` names the field of `Color`, `Pal` or a team, and
+  `"shared"` is a number. `ContentData` gives such fields the same `Color`, since a data patch of `heatColor.r` changes it for
+  every field that has it, as in Java. So never change a content's color in place where Java makes a new one.
 - **OS** is a Linux server with one core until a host calls `OS.setProps`.
 
 ## Next
 
-Nothing: every dialog given to this lane is in. `LaunchLoadoutDialog` (`game`) can use `SchematicImage` now.
+The second reading of `src/core/arc/{struct,math,util,files}` next to the Java (docs/LANES.md). Every dialog given to this
+lane is in. `LaunchLoadoutDialog` (`game`) can use `SchematicImage` now.
 
 Not this lane's: content info, the database, effects and the canvas (`systems`), the campaign's (`game`), the network's and
 the mods' (`mod`), `mindustry/editor` (`defense`).

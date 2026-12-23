@@ -8,9 +8,10 @@
 -- predefined classes and the POSIX ones (\p{Alpha}), ^ $ \A \z \Z \b \B \R, groups (capturing, named, plain, atomic),
 -- lookahead and lookbehind, back references, greedy, lazy and possessive quantifiers, \Q..\E, and the flags i, m, s and d.
 -- Not yet ported, and an error that says so: Unicode's properties, scripts and blocks (\p{L}, \p{IsLatin}), \X, \N and \G,
--- and the flags u, U and x.
+-- the flags u, U and x, and a back reference that would match half of a surrogate pair.
 --
 -- A bad regex throws a Throwable of PatternSyntaxException, whose message is Java's.
+local JavaString = require("./JavaString")
 local Num = require("./Num")
 local Throwable = require("./Throwable")
 
@@ -74,21 +75,6 @@ export type Matcher = typeof(setmetatable(
 	{} :: { parent: Pattern, state: State, first: number, next: number, found: boolean },
 	Matcher
 ))
-
--- A string's code points. One that isn't UTF-8 reads as a char for each byte, as JavaString reads it.
-local function codePoints(text: string): { number }
-	local out = {}
-	if utf8.len(text) == nil then
-		for i = 1, #text do
-			out[i] = string.byte(text, i)
-		end
-		return out
-	end
-	for _, ch in utf8.codes(text) do
-		table.insert(out, ch)
-	end
-	return out
-end
 
 local function isTerminator(ch: number?): boolean
 	return ch == 10 or ch == 13 or ch == 0x85 or ch == 0x2028 or ch == 0x2029
@@ -486,6 +472,10 @@ local function behind(node: Node, wanted: boolean): Node
 	}
 end
 
+local function notPorted(what: string): never
+	error(`Pattern: not yet ported ({what})`, 0)
+end
+
 local function reference(group: number, ignoreCase: boolean): Node
 	return {
 		min = 0,
@@ -501,6 +491,13 @@ local function reference(group: number, ignoreCase: boolean): Node
 				for k = 1, stop - start do
 					local a, b = s.text[start + k], s.text[i + k]
 					if a ~= b and not (ignoreCase and swapCase(a) == b) then
+						-- Java compares chars, and can begin a match inside a pair: the last high half, or the first low one.
+						if
+							(k == stop - start and b >= 0x10000 and 0xd800 + (b - 0x10000) // 0x400 == a)
+							or (k == 1 and a >= 0x10000 and 0xdc00 + a % 0x400 == b)
+						then
+							notPorted("a back reference to half of a surrogate pair")
+						end
 						return false
 					end
 				end
@@ -576,10 +573,6 @@ local function fail(p: Parser, what: string): never
 		message ..= "\n" .. string.rep(" ", index) .. "^"
 	end
 	error(Throwable.new("java.util.regex.PatternSyntaxException", message), 0)
-end
-
-local function notPorted(what: string): never
-	error(`Pattern: not yet ported ({what})`, 0)
 end
 
 -- The next char as text, or "" at the end.
@@ -1162,7 +1155,7 @@ function Pattern.compile(regex: string, flags: number?): Pattern
 	end
 	local p: Parser = {
 		regex = regex,
-		chars = unquote(codePoints(regex)),
+		chars = unquote((JavaString.codePoints(regex))),
 		at = 0,
 		flags = chosen,
 		groups = 0,
@@ -1198,7 +1191,7 @@ function Pattern.toString(self: Pattern): string
 end
 
 function Pattern.matcher(self: Pattern, text: string): Matcher
-	local chars = codePoints(text)
+	local chars = JavaString.codePoints(text)
 	return setmetatable({
 		parent = self,
 		state = {
