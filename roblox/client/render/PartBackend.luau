@@ -28,6 +28,7 @@ local OFFSET = 1
 local NARROWEST = 1 / 1024
 -- Where hidden parts wait: far below, out of the camera's sight. Moving one is cheaper than taking it out of the world.
 local AWAY = CFrame.new(0, -10000, 0)
+local STUDS, LEVEL_HEIGHT = Space.STUDS_PER_UNIT, Space.LEVEL_HEIGHT
 -- The smallest side Roblox lets a part have, in studs.
 local SMALLEST = 0.001
 -- How high a character's canvas is, in its pixels: sharp enough close up, and Roblox's text has 100 at most.
@@ -51,6 +52,9 @@ type PartSprite = {
 	gui: SurfaceGui?,
 	flipX: boolean,
 	flipY: boolean,
+	-- What it is, which the calls of each frame go by, and how far it is turned for what is on it to have its top up.
+	form: number,
+	turn: number,
 }
 
 export type PartBackend = typeof(setmetatable(
@@ -59,15 +63,22 @@ export type PartBackend = typeof(setmetatable(
 		folder: Folder,
 		parts: { BasePart },
 		frames: { CFrame },
+		-- How many of them the last move had.
+		count: number,
 	},
 	PartBackend
 ))
+
+-- A part of one color, a wedge of one, a decal's, a repeating one's (Texture), a label's, and what else has a gui.
+local PLAIN, WEDGE, DECAL, TEXTURE, LABEL, GUI = 1, 2, 3, 4, 5, 6
+-- TopFace's turns, around +Y.
+local IMAGE_TURN, GUI_TURN = TopFace.IMAGE_TURN, TopFace.GUI_TURN
 
 function PartBackend.new(assets: Assets.Assets, parent: Instance): PartBackend
 	local folder = Instance.new("Folder")
 	folder.Name = "Sprites"
 	folder.Parent = parent
-	return setmetatable({ assets = assets, folder = folder, parts = {}, frames = {} }, PartBackend)
+	return setmetatable({ assets = assets, folder = folder, parts = {}, frames = {}, count = 0 }, PartBackend)
 end
 
 local function newPart(self: PartBackend, class: "Part" | "WedgePart"): BasePart
@@ -140,6 +151,7 @@ local function useLabel(sprite: PartSprite)
 	end
 	gui.Parent = sprite.part
 	sprite.label, sprite.gui = label, gui
+	sprite.form, sprite.turn = if sprite.look.kind == "glyph" then GUI else LABEL, GUI_TURN
 end
 
 function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
@@ -160,6 +172,8 @@ function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
 		gui = nil,
 		flipX = false,
 		flipY = false,
+		form = if look.kind == "triangle" then WEDGE elseif look.kind == "glyph" then GUI else PLAIN,
+		turn = 0,
 	}
 	local asset = sprite.asset
 	if look.scene ~= nil then
@@ -168,7 +182,7 @@ function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
 		gui.CanvasSize = Vector2.new(SCENE, SCENE)
 		look.scene.Parent = gui
 		gui.Parent = sprite.part
-		sprite.gui = gui
+		sprite.gui, sprite.form, sprite.turn = gui, GUI, GUI_TURN
 	elseif asset ~= nil then
 		sprite.part.Transparency = 1
 		if
@@ -189,12 +203,13 @@ function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
 			end
 			decal.Parent = sprite.part
 			sprite.decal, sprite.texture = decal, texture
+			sprite.form, sprite.turn = if texture ~= nil then TEXTURE else DECAL, IMAGE_TURN
 		else
 			useLabel(sprite)
 			place(sprite)
 		end
 	elseif image ~= nil then
-		sprite.part.Color = MISSING
+		sprite.part.Color, sprite.form = MISSING, PLAIN
 	elseif look.kind == "glyph" then
 		sprite.part.Transparency = 1
 		local gui, letter = surface(), Letters.new(look)
@@ -202,7 +217,7 @@ function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
 		letter.object.Visible = true
 		letter.object.Parent = gui
 		gui.Parent = sprite.part
-		sprite.letter, sprite.gui = letter, gui
+		sprite.letter, sprite.gui, sprite.turn = letter, gui, GUI_TURN
 	end
 	return sprite
 end
@@ -226,16 +241,22 @@ function PartBackend.setPart(_self: PartBackend, sprite: PartSprite, u: number, 
 end
 
 function PartBackend.setSize(_self: PartBackend, sprite: PartSprite, width: number, height: number)
-	local x = math.max(SMALLEST, width * Space.STUDS_PER_UNIT)
-	local z = math.max(SMALLEST, height * Space.STUDS_PER_UNIT)
-	-- A wedge's slope runs over its Y and Z: it lies on its side, its thickness along X.
-	sprite.part.Size = if sprite.look.kind == "triangle"
-		then Vector3.new(THICKNESS, z, x)
-		elseif sprite.gui ~= nil then Vector3.new(z, THICKNESS, x)
-		else Vector3.new(x, THICKNESS, z)
-	tile(sprite)
-	if sprite.look.kind == "glyph" and sprite.gui ~= nil and height > 0 then
-		sprite.gui.CanvasSize = Vector2.new(math.max(1, math.round(LINE * width / height)), LINE)
+	local x, z = width * STUDS, height * STUDS
+	x = if x < SMALLEST then SMALLEST else x
+	z = if z < SMALLEST then SMALLEST else z
+	local form = sprite.form
+	if form == WEDGE then
+		-- A wedge's slope runs over its Y and Z: it lies on its side, its thickness along X.
+		sprite.part.Size = Vector3.new(THICKNESS, z, x)
+		return
+	end
+	-- Turned a quarter, a gui's part has the picture's width along its Z.
+	sprite.part.Size = if sprite.gui ~= nil then Vector3.new(z, THICKNESS, x) else Vector3.new(x, THICKNESS, z)
+	if form == TEXTURE then
+		tile(sprite)
+	elseif form == GUI and sprite.look.kind == "glyph" and height > 0 then
+		local gui = sprite.gui :: SurfaceGui
+		gui.CanvasSize = Vector2.new(math.max(1, math.round(LINE * width / height)), LINE)
 		if sprite.letter ~= nil then
 			sprite.letter.object.Position = UDim2.fromOffset(0, Letters.fit(sprite.letter, sprite.look, LINE))
 		end
@@ -258,56 +279,52 @@ function PartBackend.setColor(
 	blue: number,
 	alpha: number
 )
-	if sprite.look.scene ~= nil then
-		return
-	end
-	local color = Color3.new(red, green, blue)
-	if sprite.decal ~= nil then
-		sprite.decal.Color3 = color
-		sprite.decal.Transparency = 1 - alpha
-	elseif sprite.letter ~= nil then
-		Letters.color(sprite.letter, sprite.look, color, alpha)
-	elseif sprite.label ~= nil then
-		sprite.label.ImageColor3 = color
-		sprite.label.ImageTransparency = 1 - alpha
-	else
+	local color, form = Color3.new(red, green, blue), sprite.form
+	if form == DECAL or form == TEXTURE then
+		local decal = sprite.decal :: Decal
+		decal.Color3 = color
+		decal.Transparency = 1 - alpha
+	elseif form == PLAIN or form == WEDGE then
 		-- One that is missing keeps its color.
 		if sprite.look.kind ~= "image" and sprite.look.kind ~= "glyph" then
 			sprite.part.Color = color
 		end
 		sprite.part.Transparency = 1 - alpha
+	elseif sprite.letter ~= nil then
+		Letters.color(sprite.letter, sprite.look, color, alpha)
+	elseif sprite.label ~= nil then
+		sprite.label.ImageColor3 = color
+		sprite.label.ImageTransparency = 1 - alpha
 	end
 end
 
--- A wedge's own axes laid flat. Its right angle is at its back (+Z), at the bottom (-Y): the back goes to the right of
--- the screen (+X) and its top up it (-Z), or down it for a flipped one.
-local WEDGE = CFrame.fromMatrix(Vector3.zero, Vector3.new(0, -1, 0), Vector3.new(0, 0, -1), Vector3.new(1, 0, 0))
-local WEDGE_FLIPPED = CFrame.fromMatrix(Vector3.zero, Vector3.new(0, 1, 0), Vector3.new(0, 0, 1), Vector3.new(1, 0, 0))
-local PLAIN = CFrame.new()
-
-local function lying(sprite: PartSprite): CFrame
-	if sprite.look.kind == "triangle" then
-		return if sprite.flipY then WEDGE_FLIPPED else WEDGE
-	elseif sprite.decal ~= nil then
-		return TopFace.IMAGE
-	end
-	return if sprite.gui ~= nil then TopFace.GUI else PLAIN
-end
-
+-- Seen from above with north up, turning counterclockwise is turning around +Y. Each frame is one call with the numbers of
+-- its matrix, by rows: it costs less than making it of three.
 function PartBackend.move(self: PartBackend, sprites: { PartSprite }, placements: { number }, count: number)
 	local parts, frames = self.parts, self.frames
-	table.clear(parts)
-	table.clear(frames)
+	local newFrame, cos, sin, rad = CFrame.new, math.cos, math.sin, math.rad
+	local at = 0
 	for i = 1, count do
 		local sprite = sprites[i]
-		local at = (i - 1) * 4
-		local x, z = Space.toStuds(placements[at + 1], placements[at + 2])
-		-- Seen from above with north up, turning counterclockwise is turning around +Y.
+		local x, y, z = placements[at + 1] * STUDS, placements[at + 3] * LEVEL_HEIGHT, -placements[at + 2] * STUDS
+		local angle = rad(placements[at + 4]) + sprite.turn
+		at += 4
+		local c, s = cos(angle), sin(angle)
 		parts[i] = sprite.part
-		frames[i] = CFrame.new(x, placements[at + 3] * Space.LEVEL_HEIGHT, z)
-			* CFrame.Angles(0, math.rad(placements[at + 4]), 0)
-			* lying(sprite)
+		if sprite.form == WEDGE then
+			-- A wedge lies on its side. Its right angle is at its back (+Z), at the bottom (-Y): the back goes to the right
+			-- of the screen (+X) and its top up it (-Z), or down it for a flipped one.
+			frames[i] = if sprite.flipY
+				then newFrame(x, y, z, 0, s, c, 1, 0, 0, 0, c, -s)
+				else newFrame(x, y, z, 0, -s, c, -1, 0, 0, 0, -c, -s)
+		else
+			frames[i] = newFrame(x, y, z, c, 0, s, 0, 1, 0, -s, 0, c)
+		end
 	end
+	for i = count + 1, self.count do
+		parts[i], frames[i] = nil, nil
+	end
+	self.count = count
 	workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
 end
 
