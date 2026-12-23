@@ -224,21 +224,28 @@ public class VectorsMod{
     /** The fields that aren't @Nullable and that a new instance has null, by class. */
     static final Map<Class<?>, String> NULLS = new HashMap<>();
 
+    /** A class's constructor of no arguments, or else of a name, or null. Java lists a class's constructors in no set order. */
+    static Constructor<?> maker(Class<?> c){
+        Constructor<?> named = null;
+        for(Constructor<?> k : c.getDeclaredConstructors()){
+            if(k.getParameterCount() == 0) return k;
+            if(k.getParameterCount() == 1 && k.getParameterTypes()[0] == String.class) named = k;
+        }
+        return named;
+    }
+
     /** A new instance of a class by its constructor of no arguments or of a name. Null if it has neither, or it throws: then no pack can make one. */
     static Object made(Class<?> c){
         if(c.isInterface() || c.isEnum() || Modifier.isAbstract(c.getModifiers()) || opaque(c) || Throwable.class.isAssignableFrom(c)) return null;
-        for(Constructor<?> k : c.getDeclaredConstructors()){
-            boolean named = k.getParameterCount() == 1 && k.getParameterTypes()[0] == String.class;
-            if(!named && k.getParameterCount() != 0) continue;
-            try{
-                k.setAccessible(true);
-                return named ? k.newInstance("made") : k.newInstance();
-            }catch(ReflectiveOperationException t){
-                System.out.println("VectorsMod: can't make " + c.getName() + ": " + t.getCause());
-                return null;
-            }
+        Constructor<?> k = maker(c);
+        if(k == null) return null;
+        try{
+            k.setAccessible(true);
+            return k.getParameterCount() == 1 ? k.newInstance("made") : k.newInstance();
+        }catch(ReflectiveOperationException t){
+            System.out.println("VectorsMod: can't make " + c.getName() + ": " + t.getCause());
+            return null;
         }
-        return null;
     }
 
     /** Finds NULLS, each instance made with a copy of the base content, then writes mod-parser.json: in a headless game with the base content made. */

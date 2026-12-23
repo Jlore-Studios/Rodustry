@@ -1,0 +1,17 @@
+{
+  "about": "Upstream's second sector: its first waves are called early, to a core with a few turrets.",
+  "map": {"file": "serpulo/frozenForest"},
+  "rules": {"initialWaveSpacing": 60, "waveSpacing": 240, "waveTimer": true},
+  "actions": [
+    {"tick": 10, "do": "place", "block": "duo", "x": 44, "y": 74, "ammo": {"graphite": 14}},
+    {"tick": 10, "do": "place", "block": "duo", "x": 36, "y": 74, "ammo": {"graphite": 14}},
+    {"tick": 10, "do": "place", "block": "hail", "x": 40, "y": 76, "ammo": {"graphite": 10}},
+    {"tick": 10, "do": "place", "block": "arc", "x": 44, "y": 66},
+    {"tick": 300, "do": "runWave"},
+    {"tick": 600, "do": "runWave"},
+    {"tick": 900, "do": "runWave"}
+  ],
+  "ticks": 1800,
+  "sample": 120,
+  "metrics": ["game", "objectives", "wave", "enemies", "updateId", "rand", "cores", "bases", "unitList", "bulletList", "fires", "puddles", "weather"]
+}
