@@ -38,6 +38,9 @@ local Effect = require(core:WaitForChild("entities"):WaitForChild("Effect")) :: 
 local Logic = require(core:WaitForChild("core"):WaitForChild("Logic")) :: any
 local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
+local view = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("view")
+local DrawList = require(view:WaitForChild("DrawList")) :: any
+local Reach = require(view:WaitForChild("Reach")) :: any
 
 print(`Rodustry demo client: porting Mindustry {Rodustry.upstream.MINDUSTRY_TAG}`)
 
@@ -100,6 +103,7 @@ end
 local screen = Screen.new(stage.assets, playerGui, stage.images)
 Interface.prepare()
 BlockRenderer.joins = true
+DrawList.sees = Reach.sees
 Detail.reset()
 Effect.spares = Detail.spares
 Logic.updateUnits, Logic.updateTeamStats = Turns.updateUnits, Turns.updateTeamStats
