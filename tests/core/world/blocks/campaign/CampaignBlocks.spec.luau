@@ -124,7 +124,7 @@ return {
 		local pod = LaunchPayload.create()
 		assert.equal(pod:classId(), generated.classId)
 		assert.equal(
-			table.concat(EntityProcess.groupsOf({ LaunchPad.LaunchPayloadComp }), " "),
+			table.concat(EntityProcess.groupsOf(EntityProcess.allComponents({ LaunchPad.LaunchPayloadComp })), " "),
 			table.concat(generated.groups, " ")
 		)
 		-- Each pod has its own items and its own timer.
