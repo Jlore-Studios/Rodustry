@@ -617,6 +617,58 @@ return {
 		end
 	),
 
+	["a mass driver's bolt arrives, or bursts with what it carries, as Java's does"] = bullets.headless(function()
+		local rules = Vars.state.rules
+		for c, case in bullets.vectors("bolts") do
+			local where = `case {c}`
+			bullets.emptyWorld(16, 16)
+			Vars.state.rules.damageExplosions = case.rules[1] == 1
+			for _, unit in case.units do
+				bullets.addUnit(Vars.content:unit("dagger"), Team.crux, float(unit[1]), float(unit[2]), 0, 8, 500)
+			end
+			Time.delta = float(case.delta)
+			ready(c)
+			local type_: any = Vars.content:block("mass-driver").bullet
+			local angle, fromX, fromY, toX, toY, dead = table.unpack(case.drivers)
+			local b = type_:create(nil, Team.sharded, 64, 64, float(angle))
+			local data = MassDriver.DriverBulletData.new()
+			data.from = setmetatable({ x = float(fromX), y = float(fromY), dead = false }, Driver)
+			data.to = setmetatable({ x = float(toX), y = float(toY), dead = dead == 1 }, Driver)
+			-- Java's two drivers are entities, which take an id each
+			EntityGroup.nextId()
+			EntityGroup.nextId()
+			for _, item in case.items do
+				data.items[item[1] + 1] = item[2]
+			end
+			b.data = data
+			bullets.takeLog()
+			type_:update(b)
+			assert.equal({ bits(b.x), bits(b.y), bullets.takeLog() } :: { any }, case.does, `{where}: arrives`)
+			local dropped = bullets.shown({ "dropItem" }, function()
+				type_:hit(b, b.x, b.y, true)
+			end)
+			for _, drop in dropped do
+				if drop[1] == "dropItem" then
+					assert.truthy(math.abs(drop[4] - b:rotation()) <= 100, `{where}: a drop flies ahead`)
+				end
+			end
+			for t, after in case.after do
+				if t > 1 then
+					Time.update()
+				end
+				assert.equal(
+					{ randomState(), bullets.state(), Groups.bullet:size() } :: { any },
+					after,
+					`{where}: tick {t - 1} after it bursts`
+				)
+			end
+			bullets.takeLog()
+			Time.clear()
+			Time.delta = 1
+		end
+		rules.damageExplosions = true
+	end),
+
 	["each kind's constructor sets what Java's does"] = bullets.headless(function()
 		for _, kind in bullets.vectors("kinds")[1].constructed do
 			local made: any = class(kind[1]).new()

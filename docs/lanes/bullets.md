@@ -24,6 +24,8 @@ headless and writes `data/upstream/vectors/bullets-<name>.json`.
 - **Slice 5, `lane/bullets-05-drawing`** (contains slice 4): every `load`, `draw`, `drawTrail`, `drawParts` and `drawLight`
   of a bullet, a client's trails, what fires and puddles draw, and the effect a status shows. Java draws each kind at random
   ages, and `BulletDrawing.spec` holds each sprite's place, size, layer and color to it (`bullets-drawn`).
+  It also adds `bullets-aimed` (a point among units, a rail through a row, liquids on fires) and `bullets-bolts` (a mass
+  driver's bolt arriving, or bursting with its load), which the kinds' mutation run asked for.
 
 ## Next
 

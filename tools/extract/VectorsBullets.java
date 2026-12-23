@@ -69,6 +69,7 @@ public class VectorsBullets{
                     save(dir, "kinds", kinds());
                     save(dir, "strikes", strikes());
                     save(dir, "aimed", aimed());
+                    save(dir, "bolts", bolts());
                     save(dir, "drawn", drawn());
                 }catch(Throwable t){
                     error[0] = t;
@@ -1902,6 +1903,64 @@ public class VectorsBullets{
                 + row(b.x, b.y, b.isAdded(), b.hit, b.damage, far, unitsAndBuilds(), new Raw(burned.toString()), did,
                     (int)(Mathf.rand.seed0 ^ Mathf.rand.seed1)) + "}");
         }
+        return rows(cases);
+    }
+
+    /** A mass driver's bolt around the edge of arriving, then one that bursts among units with what it carries. */
+    static String bolts() throws Exception{
+        Rand rand = new Rand(seed + 15);
+        List<String> cases = new ArrayList<>();
+        BulletType type = Blocks.massDriver instanceof MassDriver m ? m.bullet : null;
+        for(int c = 0; c < 240; c++){
+            emptyWorld(16, 16);
+            Vars.state.rules.damageExplosions = rand.chance(0.85);
+            boolean damages = Vars.state.rules.damageExplosions;
+            List<String> start = new ArrayList<>(), items = new ArrayList<>();
+            for(int i = 0; i < 4; i++){
+                float x = 64f + rand.range(30f), y = 64f + rand.range(30f);
+                addUnit(UnitTypes.dagger, Team.crux, x, y, 0f, 8f, 500f);
+                start.add(row(x, y));
+            }
+            Groups.unit.updatePhysics();
+            Vars.state.teams.updateTeamStats();
+            buildingTrees();
+            Time.delta = rand.random(0.5f, 2f);
+            float delta = Time.delta;
+            freshIds(c);
+            float base = rand.random(10f, 60f), angle = rand.random(360f);
+            float along = base + rand.range(14f), aside = rand.chance(0.5) ? rand.range(0.6f) : rand.range(7f);
+            boolean dead = rand.chance(0.1);
+            Bullet b = type.create(null, Team.sharded, 64f, 64f, angle);
+            MassDriver.DriverBulletData data = new MassDriver.DriverBulletData();
+            float fromX = 64f - Angles.trnsx(angle, along, aside), fromY = 64f - Angles.trnsy(angle, along, aside);
+            float toX = fromX + Angles.trnsx(angle, base), toY = fromY + Angles.trnsy(angle, base);
+            data.from = driver(fromX, fromY, false);
+            data.to = driver(toX, toY, dead);
+            // few kinds and many of each: what burns, what blasts, what carries a charge; the first and the last too
+            for(int n = 0; n < 4; n++){
+                int item = rand.chance(0.25) ? Items.blastCompound.id : rand.chance(0.2) ? Items.pyratite.id : rand.chance(0.15) ? 0 : rand.chance(0.15) ? data.items.length - 1 : rand.random(data.items.length - 1), amount = rand.random(1, 120);
+                data.items[item] = amount;
+                items.add(row(item, amount));
+            }
+            b.data = data;
+            log.clear();
+            type.update(b);
+            Raw first = takeLog();
+            float x = b.x, y = b.y;
+            type.hit(b, b.x, b.y, true);
+            List<String> after = new ArrayList<>();
+            after.add(row((int)(Mathf.rand.seed0 ^ Mathf.rand.seed1), unitsAndBuilds(), Groups.bullet.size()));
+            for(int t = 0; t < 16; t++){
+                Time.update();
+                after.add(row((int)(Mathf.rand.seed0 ^ Mathf.rand.seed1), unitsAndBuilds(), Groups.bullet.size()));
+            }
+            log.clear();
+            Time.clear();
+            Time.delta = 1f;
+            cases.add("{\"units\":[" + String.join(",", start) + "],\"delta\":" + Float.floatToRawIntBits(delta) + ",\"rules\":" + row(damages) + ",\"drivers\":" + row(angle, fromX, fromY, toX, toY, dead)
+                + ",\"items\":[" + String.join(",", items) + "],\"does\":" + row(x, y, first) + ",\"after\":[" + String.join(",", after) + "]}");
+        }
+        Vars.state.rules.damageExplosions = true;
         return rows(cases);
     }
 
