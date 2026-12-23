@@ -19,11 +19,15 @@ local scratch = buffer.create(4)
 -- The unit under test, which an effect's data may be.
 units.owner = nil :: any
 
+-- A float's bits, or a boolean as 0 or 1. The port must have rounded the float: rounding here would hide that it didn't.
 function units.bits(v: any): number
 	if type(v) == "boolean" then
 		return if v then 1 else 0
 	end
 	buffer.writef32(scratch, 0, v)
+	if buffer.readf32(scratch, 0) ~= v and v == v then
+		error(`{v} isn't a float: the port left out a rounding`, 2)
+	end
 	return buffer.readi32(scratch, 0)
 end
 
