@@ -12,6 +12,7 @@ local keep = require("../../../keep")
 local payloadreplay = require("../../../payloadreplay")
 local Styles = require("../../../../src/core/ui/Styles")
 local Tex = require("../../../../src/core/gen/Tex")
+local UI = require("../../../../src/core/core/UI")
 
 local tests: { [string]: () -> () } = {}
 for _, scenario in json.decode(fs.readFile("data/upstream/vectors/blockmenus.json"), { null = "null" }).scenarios do
@@ -23,4 +24,4 @@ for _, scenario in json.decode(fs.readFile("data/upstream/vectors/blockmenus.jso
 		end
 	end
 end
-return keep({ Core, Icon, Styles, Tex }, tests)
+return keep({ Core, Icon, Styles, Tex, UI }, tests)

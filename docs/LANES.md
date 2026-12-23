@@ -41,26 +41,27 @@ Where this list differs from the table above, this list wins.
 | Lane | Now |
 |---|---|
 | `world` | What is still partial in `core/World`, `Tile`, `Build`, `Block`, `ConstructBlock` and `world/modules` |
-| `production` | `game/Saves` and what calls it in `core/Control` and `core/Logic` |
-| `saves` | `NetworkIO`'s worlds, now that `SaveIO` is in, and M4's last check: every built-in map loads, and a save round-trips byte for byte |
+| `production` | M4's last check with `saves`' `NetworkIO`, what is left in `core/Logic`, `core/Universe` and `Schematics.savePreview`, then a world's saves and Mindustry's map files on `src/api` |
+| `saves` | `NetworkIO`'s worlds |
 | `entities` | The network's dialogs (join, host, admins, bans, trace), then `io/versions/LegacyIO` and the rest of `ApplicationTests` |
-| `distribution` | `CoreBlock`'s interface, planet generators, `FileMapGenerator`, `SectorDamage` |
-| `maps` | `graphics/g3d` and what draws the planets |
+| `distribution` | `CoreBlock`'s interface, planet generators |
+| `maps` | M17 for `src/core/entities` and the parts of `src/core/arc` under it: units, weapons, bullets, collisions, quadtrees |
 | `liquids` | `core/Control`, `core/Renderer` |
 | `mod` | The mods' own dialogs, `ModListing`, `DataPatcher`, `GenericModTest` |
-| `pathfinding` | The renderers in `mindustry/graphics` (`core/Renderer` is `liquids`') |
-| `view` | The loading screen, then the client's world on Roblox (M16): `roblox/client/render`, `tools/sprites`, sounds |
+| `pathfinding` | M17 for `src/core/ai` and the path threads |
+| `view` | The client's world on Roblox (M16): `roblox/client/render`, `tools/sprites`, lights, particles, sounds |
 | `arc` | The general dialogs, on `BaseDialog`: about, settings, keys, language, colors, palette, files, icons, long texts, saves, loads, maps, custom games and rules, pause, game over, schematics |
-| `ui` | `UI.init`, then the client's screens and input on Roblox (M16): the rest of `roblox/client` |
+| `ui` | The client's launcher, screens and input on Roblox (M16): the rest of `roblox/client` |
 | `systems` | What logic blocks draw, then the content info, database, effects and canvas dialogs |
 | `power` | Small gaps in `world/blocks/{environment,heat,production}`, then `ItemSeq`, `SectorPreset`, `UnlockableContent`, `Universe`, `Schematics` |
 | `ai` | `mindustry/input` |
 | `units` | Unit bars and displays, then the HUD, hints, placement, block config, block inventory, plan config and minimap fragments |
 | `defense` | Bars, then the editor's dialogs (`mindustry/editor`) |
 | `game` | The campaign, then its dialogs: planet, research, sectors, loadouts, campaign rules and completion |
-| `bullets` | M17: `bench/`, its three scenarios and baseline, then the hottest paths |
-| `payloads` | The server side of M16: `roblox/server`, `roblox/shared`, `demo.project.json` |
-| `api` | Snapshots, saves and maps, presets, schematics, appearance (M15) |
+| `bullets` | The server side of M16: `roblox/server`, `roblox/shared`, `demo.project.json` |
+| `payloads` | Its blocks' panels; then nothing yet |
+| `bench` | M17: `bench/` with its scenarios and baseline, then `src/core/world`, `src/core/logic` and `core/World`, and what crosses every folder, such as `--!native` |
+| `api` | Snapshots, presets, schematics, appearance (M15) |
 
 - **Your files:** the ones your row names, with their specs. If two rows seem to name a file, the more specific one wins.
 - **A file outside your lane:** change it only when your slice can't work without it, keep the change small, and name it

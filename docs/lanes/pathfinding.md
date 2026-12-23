@@ -122,3 +122,6 @@ free. `waves-ground` and `ai-prebuild` are its parity scenarios so far. None has
 
 - `tests/payloadreplay.luau` leaves `Vars.state.tick` where its last scenario ended. `tests/turretreplay.luau` starts
   from 0 now, since `BeamVectors.spec` failed after `AcceleratorLaunch.spec` in one process, in `main` too.
+- Two specs of merge train 1223-1230 fail after another in one process, on the train itself too: `ContentParser.spec`
+  after `EditorDialogs.spec`, which leaves the interface's icons loaded, and `Fragments.spec` after `PerfCounter.spec`,
+  which leaves its times.
