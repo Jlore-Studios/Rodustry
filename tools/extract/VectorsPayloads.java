@@ -1,7 +1,7 @@
 // Rodustry: original file (GPL-3.0).
 // Test vectors for the payloads lane: what upstream's payload, unit and campaign blocks do in a small headless world,
-// written to RODUSTRY_OUT/vectors/payloadblocks.json. tests/worldreplay.luau replays each scenario in the port and
-// holds it to these numbers bit for bit.
+// written to RODUSTRY_OUT/vectors/payloadblocks.json, unitblocks.json and campaignblocks.json. tests/worldreplay.luau
+// replays each scenario in the port and holds it to these numbers bit for bit.
 //
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsPayloads.java
 //
@@ -10,7 +10,8 @@
 // [x, y, block, bytes, watched], where bytes are what writeAll writes (so a carried payload's whole state is in them) and
 // watched are the values of the fields the scenario names for that block, which a save doesn't hold. A float is its bits
 // as an unsigned int, a Building its [tile x, tile y], a Payload its content's name, content its name, an enum its
-// name.
+// name, a Unit its id. A scenario that watches units also samples each unit in Groups.unit's order as [id, type, x, y,
+// rotation, health, team]. "id" is the entity id a scenario starts from, the same in the replay.
 package rodustry;
 
 import arc.*;
@@ -22,8 +23,11 @@ import arc.struct.*;
 import arc.util.*;
 import arc.util.io.*;
 import mindustry.*;
+import mindustry.ai.*;
+import mindustry.content.*;
 import mindustry.core.*;
 import mindustry.ctype.*;
+import mindustry.entities.*;
 import mindustry.game.*;
 import mindustry.gen.*;
 import mindustry.logic.*;
@@ -51,6 +55,8 @@ public class VectorsPayloads{
         java.nio.file.Files.createDirectories(dir);
         launch();
         java.nio.file.Files.write(dir.resolve("payloadblocks.json"), payloadBlocks().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("unitblocks.json"), unitBlocks().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("campaignblocks.json"), campaignBlocks().getBytes(StandardCharsets.UTF_8));
     }
 
     /** Starts Mindustry headless, as ParityRun does, then stops its loop so this thread steps it. */
@@ -121,6 +127,8 @@ public class VectorsPayloads{
         final Map<String, String[]> watch = new LinkedHashMap<>();
         boolean first = true;
         int tick = 0;
+        boolean units = false;
+        static int count = 0;
 
         Scenario(String name, int w, int h){
             logic.reset();
@@ -129,6 +137,8 @@ public class VectorsPayloads{
             Time.time = 0f;
             Time.delta = 1f;
             Mathf.rand.setSeed(20261223L);
+            int id = ++count * 1000000;
+            EntityGroup.checkNextId(id - 1);
             Tiles tiles = world.resize(w, h);
             world.beginMapLoad();
             tiles.fill();
@@ -136,6 +146,7 @@ public class VectorsPayloads{
             world.endMapLoad();
             state.set(GameState.State.playing);
             json.append("{\"name\": ").append(quote(name)).append(", \"w\": ").append(w).append(", \"h\": ").append(h)
+                .append(", \"id\": ").append(id)
                 .append(", \"ops\": [\n");
         }
 
@@ -145,6 +156,12 @@ public class VectorsPayloads{
             StringJoiner names = new StringJoiner(", ", "[", "]");
             for(String f : fields) names.add(quote(f));
             op("watch", "\"block\": " + quote(block) + ", \"fields\": " + names);
+            return this;
+        }
+
+        Scenario watchUnits(){
+            units = true;
+            op("watchUnits", "");
             return this;
         }
 
@@ -199,6 +216,7 @@ public class VectorsPayloads{
             else if(value instanceof Item i) text = "{\"item\": " + quote(i.name) + "}";
             else if(value instanceof Point2 p) text = "{\"point\": [" + p.x + ", " + p.y + "]}";
             else if(value instanceof Integer i) text = "{\"int\": " + i + "}";
+            else if(value instanceof UnitCommand c) text = "{\"command\": " + quote(c.name) + "}";
             else throw new IllegalArgumentException("config " + value);
             op("config", at(x, y) + ", \"value\": " + text);
         }
@@ -258,6 +276,83 @@ public class VectorsPayloads{
                 + ", \"fill\": " + filled + ", \"out\": " + accepted);
         }
 
+        /** Adds a unit to the world. */
+        void unit(String name, float x, float y, float rotation, float health, Team team){
+            Unit u = ((UnitType)named(ContentType.unit, name)).create(team);
+            u.set(x, y);
+            u.rotation = rotation;
+            u.health = health;
+            u.add();
+            op("unit", "\"type\": " + quote(name) + ", \"x\": " + bits(x) + ", \"y\": " + bits(y) + ", \"rot\": " + bits(rotation)
+                + ", \"health\": " + bits(health) + ", \"team\": " + team.id);
+        }
+
+        /** Removes every unit. */
+        void removeUnits(){
+            while(Groups.unit.size() > 0) Groups.unit.index(0).remove();
+            op("removeUnits", "");
+        }
+
+        /** Hands a building a new unit as a payload, from another building (or itself), if it accepts it. */
+        void unitPayload(int x, int y, int sx, int sy, String name){
+            Building to = build(x, y), from = build(sx, sy);
+            UnitPayload pay = new UnitPayload(((UnitType)named(ContentType.unit, name)).create(to.team));
+            boolean accepted = to.acceptPayload(from, pay);
+            if(accepted) to.handlePayload(from, pay);
+            op("unitPayload", at(x, y) + ", \"sx\": " + sx + ", \"sy\": " + sy + ", \"type\": " + quote(name) + ", \"out\": " + accepted);
+        }
+
+        /** Where a player tells a building's units to go. */
+        void command(int x, int y, float tx, float ty){
+            build(x, y).onCommand(new Vec2(tx, ty));
+            op("command", at(x, y) + ", \"tx\": " + bits(tx) + ", \"ty\": " + bits(ty));
+        }
+
+        /** What a logic processor reads off a building. */
+        void sense(int x, int y, LAccess type){
+            op("sense", at(x, y) + ", \"type\": " + quote(type.name()) + ", \"out\": " + quote(Long.toHexString(Double.doubleToLongBits(build(x, y).sense(type)))));
+        }
+
+        /** Makes this a sector of Serpulo's campaign that exports to another, and imports one item at a rate a second. */
+        void campaign(int sector, int destination, String item, float rate){
+            Sector current = Planets.serpulo.sectors.get(sector);
+            current.info = new SectorInfo();
+            current.info.destination = Planets.serpulo.sectors.get(destination);
+            current.info.destination.info = new SectorInfo();
+            current.info.importRateCache = new float[content.items().size];
+            current.info.importRateCache[named(ContentType.item, item).id] = rate;
+            state.rules.sector = current;
+            op("campaign", "\"sector\": " + sector + ", \"destination\": " + destination + ", \"item\": " + quote(item) + ", \"rate\": " + bits(rate));
+        }
+
+        /** The campaign's counts that the pads change: an item's cooldown timer, and what was exported and imported. */
+        void sectorInfo(String item) throws Exception{
+            SectorInfo info = state.rules.sector.info;
+            Item of = (Item)named(ContentType.item, item);
+            op("sectorInfo", "\"item\": " + quote(item) + ", \"timer\": " + bits(info.importCooldownTimers.get(of, -1f))
+                + ", \"exported\": " + counter(info.export, of) + ", \"imported\": " + counter(info.imports, of));
+        }
+
+        static String counter(ObjectMap<Item, SectorInfo.ExportStat> stats, Item item) throws Exception{
+            SectorInfo.ExportStat stat = stats.get(item);
+            return stat == null ? "null" : bits((Float)field(stat, "counter"));
+        }
+
+        /** Logic.updateEntities: the order the game updates its groups in, which isn't Groups.update()'s. */
+        static void updateEntities(){
+            Groups.updatePooling();
+            Groups.bullet.updatePhysics();
+            Groups.unit.updatePhysics();
+            Groups.player.update();
+            Groups.effect.update();
+            Groups.all.update();
+            Groups.unit.update();
+            Groups.powerGraph.update();
+            Groups.build.update();
+            Groups.bullet.update();
+            Groups.bullet.collide();
+        }
+
         /** Runs n ticks of the given delta, sampling every so many (and at the last). */
         void step(int n, int every, float delta) throws Exception{
             Time.setDeltaProvider(() -> delta);
@@ -266,9 +361,10 @@ public class VectorsPayloads{
                 tick++;
                 state.tick += delta;
                 state.updateId++;
+                state.teams.updateTeamStats();
                 Time.update();
-                Groups.update();
-                if(i % every == 0 || i == n) samples.add("{\"tick\": " + tick + ", \"builds\": " + sample() + "}");
+                updateEntities();
+                if(i % every == 0 || i == n) samples.add("{\"tick\": " + tick + ", \"builds\": " + sample() + (units ? ", \"units\": " + unitSample() : "") + "}");
             }
             op("step", "\"n\": " + n + ", \"every\": " + every + ", \"delta\": " + bits(delta) + ", \"samples\": " + samples);
         }
@@ -281,6 +377,15 @@ public class VectorsPayloads{
                 builds.add("[" + b.tile.x + ", " + b.tile.y + ", " + quote(b.block.name) + ", " + quote(bytes(b)) + ", " + watched + "]");
             }
             return builds.toString();
+        }
+
+        static String unitSample(){
+            StringJoiner out = new StringJoiner(", ", "[", "]");
+            for(Unit u : Groups.unit){
+                out.add("[" + u.id + ", " + quote(u.type.name) + ", " + bits(u.x) + ", " + bits(u.y) + ", " + bits(u.rotation) + ", "
+                    + bits(u.health) + ", " + u.team.id + "]");
+            }
+            return out.toString();
         }
 
         static String bytes(Building b){
@@ -315,6 +420,12 @@ public class VectorsPayloads{
             if(v instanceof float[] a){
                 StringJoiner out = new StringJoiner(", ", "[", "]");
                 for(float x : a) out.add(bits(x));
+                return out.toString();
+            }
+            if(v instanceof Unit u) return Integer.toString(u.id);
+            if(v instanceof Seq<?> q){
+                StringJoiner out = new StringJoiner(", ", "[", "]");
+                for(Object x : q) out.add(value(x));
                 return out.toString();
             }
             if(v instanceof arc.struct.Queue<?> q){
@@ -533,6 +644,230 @@ public class VectorsPayloads{
         s.step(200, 25, 1.4f);
         s.config(6, 6, -1);
         s.step(30, 10, 1f);
+        s.reread();
+        out.add(s.end());
+
+        return out.toString();
+    }
+
+    static final String[] factoryFields = {"rotation", "efficiency", "payload", "progress", "currentPlan", "time", "speedScl", "commandPos"};
+    static final String[] reconstructorFields = {"rotation", "efficiency", "payload", "progress", "constructing", "time", "speedScl", "commandPos"};
+    static final String[] repairFields = {"efficiency", "target", "offset", "strength", "rotation"};
+    static final String[] towerFields = {"efficiency", "refresh", "warmup", "totalProgress", "targets"};
+    static final String[] cargoFields = {"efficiency", "buildProgress", "totalProgress", "warmup", "readyness", "unit"};
+    static final String[] pointFields = {"item", "staleTimer", "stale"};
+    static final String[] assemblerFields = {"efficiency", "payload", "units", "modules", "progress", "warmup", "droneWarmup", "powerWarmup",
+        "sameTypeWarmup", "invalidWarmup", "currentTier", "lastTier", "wasOccupied", "droneProgress", "totalDroneProgress"};
+    static final String[] moduleFields = {"efficiency", "payload", "link", "lastChange"};
+
+    static String unitBlocks() throws Exception{
+        StringJoiner out = new StringJoiner(",\n", "{\"scenarios\": [\n", "\n]}\n");
+        Scenario s;
+
+        // Factories: a plan changed halfway, a unit walking out, one onto a belt, and one that nothing powers.
+        s = new Scenario("factories", 50, 40);
+        s.cheat(Team.sharded);
+        s.rule("unitCap", 20);
+        s.rule("unitBuildSpeedMultiplier", 6f);
+        s.watchUnits().watch("ground-factory", factoryFields).watch("air-factory", factoryFields).watch("payload-conveyor", conveyorFields);
+        s.place("ground-factory", 8, 8, 0);
+        s.place("air-factory", 8, 20, 1);
+        s.place("payload-conveyor", 8, 23, 1);
+        s.place("ground-factory", 30, 8, 2, Team.crux);
+        s.accepts(8, 8, "item", "silicon");
+        s.accepts(8, 8, "item", "titanium");
+        s.items(8, 8, "silicon", 20);
+        s.accepts(8, 8, "item", "silicon");
+        s.step(100, 10, 1f);
+        s.sense(8, 8, LAccess.progress);
+        s.sense(8, 8, LAccess.itemCapacity);
+        s.config(8, 8, 1);
+        s.accepts(8, 8, "item", "coal");
+        s.step(180, 9, 1f);
+        s.config(8, 20, named(ContentType.unit, "mono"));
+        s.step(200, 20, 1.5f);
+        s.config(8, 20, -1);
+        s.step(40, 20, 1f);
+        s.reread();
+        out.add(s.end());
+
+        // Reconstructors: fed by a factory, given what they take and don't, and told where units go.
+        s = new Scenario("reconstructors", 50, 40);
+        s.cheat(Team.sharded);
+        s.rule("unitCap", 20);
+        s.rule("unitBuildSpeedMultiplier", 6f);
+        s.watchUnits().watch("air-factory", factoryFields).watch("additive-reconstructor", reconstructorFields)
+            .watch("multiplicative-reconstructor", reconstructorFields);
+        s.place("air-factory", 8, 8, 0);
+        s.place("additive-reconstructor", 11, 8, 0);
+        s.place("multiplicative-reconstructor", 20, 20, 1);
+        s.accepts(11, 8, "item", "silicon");
+        s.accepts(11, 8, "item", "copper");
+        s.accepts(11, 8, "payload", "repair-point");
+        s.unitPayload(11, 8, 8, 8, "zenith");
+        s.unitPayload(20, 20, 20, 20, "horizon");
+        s.command(20, 20, 300f, 300f);
+        s.config(11, 8, UnitCommand.moveCommand);
+        s.command(11, 8, 240f, 80f);
+        s.step(260, 10, 1f);
+        s.sense(11, 8, LAccess.progress);
+        s.sense(20, 20, LAccess.itemCapacity);
+        s.step(200, 20, 1f);
+        s.enabled(11, 8, false);
+        s.step(100, 20, 1f);
+        s.reread();
+        out.add(s.end());
+
+        // Repair points, a repair turret with coolant and a tower, over damaged units in and out of reach.
+        s = new Scenario("repair", 60, 40);
+        s.cheat(Team.sharded);
+        s.rule("unitCap", 20);
+        s.watchUnits().watch("repair-point", repairFields).watch("repair-turret", repairFields).watch("unit-repair-tower", towerFields);
+        s.place("repair-point", 8, 8, 0);
+        s.place("repair-turret", 20, 20, 0);
+        s.place("unit-repair-tower", 40, 20, 0);
+        s.liquid(20, 20, "cryofluid", 10f);
+        s.unit("dagger", 100f, 70f, 0f, 50f, Team.sharded);
+        s.unit("mace", 200f, 200f, 90f, 100f, Team.sharded);
+        s.unit("dagger", 340f, 190f, 90f, 30f, Team.sharded);
+        s.unit("dagger", 320f, 100f, 90f, 30f, Team.crux);
+        s.step(200, 10, 1f);
+        s.removeUnits();
+        s.unit("fortress", 60f, 90f, 0f, 200f, Team.sharded);
+        s.step(100, 10, 1.3f);
+        s.reread();
+        out.add(s.end());
+
+        // The point cargo is taken to, dumping what it holds, and going stale once full with nowhere to dump.
+        s = new Scenario("unload points", 30, 20);
+        s.watch("unit-cargo-unload-point", pointFields);
+        s.place("unit-cargo-unload-point", 5, 5, 0);
+        s.place("container", 7, 5, 0);
+        s.place("unit-cargo-unload-point", 15, 5, 0);
+        s.config(5, 5, named(ContentType.item, "copper"));
+        s.config(15, 5, named(ContentType.item, "lead"));
+        s.items(5, 5, "copper", 60);
+        s.items(15, 5, "lead", 100);
+        s.accepts(15, 5, "item", "lead");
+        s.step(400, 25, 1f);
+        s.config(15, 5, null);
+        s.step(20, 10, 1f);
+        s.reread();
+        out.add(s.end());
+
+        // The cargo loader's drone, made and flying items to a point; then made again once it is lost.
+        s = new Scenario("cargo loader", 40, 30);
+        s.cheat(Team.sharded);
+        s.rule("unitCap", 20);
+        s.watchUnits().watch("unit-cargo-loader", cargoFields).watch("unit-cargo-unload-point", pointFields);
+        s.place("unit-cargo-loader", 6, 6, 0);
+        s.place("unit-cargo-unload-point", 24, 14, 0);
+        s.config(24, 14, named(ContentType.item, "copper"));
+        s.accepts(6, 6, "item", "copper");
+        s.items(6, 6, "copper", 200);
+        s.accepts(6, 6, "item", "copper");
+        s.step(1400, 40, 1f);
+        s.removeUnits();
+        s.step(100, 20, 1f);
+        s.reread();
+        out.add(s.end());
+
+        // An assembler and its module: drones, what it needs handed in, the unit it makes, and a gap when both go.
+        s = new Scenario("assembler", 60, 50);
+        s.cheat(Team.sharded);
+        s.rule("unitCap", 40);
+        s.rule("unitBuildSpeedMultiplier", 10f);
+        s.watchUnits().watch("tank-assembler", assemblerFields).watch("basic-assembler-module", moduleFields);
+        s.place("tank-assembler", 12, 20, 0);
+        s.place("power-source", 9, 20, 0);
+        s.accepts(12, 20, "payload", "tungsten-wall-large");
+        s.accepts(12, 20, "payload", "carbide-wall-large");
+        s.accepts(12, 20, "payload", "repair-point");
+        s.step(200, 10, 1f);
+        for(int i = 0; i < 10; i++){
+            s.payload(12, 20, 12, 20, "tungsten-wall-large");
+            s.step(40, 40, 1f);
+        }
+        for(int i = 0; i < 5; i++){
+            s.unitPayload(12, 20, 12, 20, "stell");
+            s.step(100, 50, 1f);
+        }
+        s.sense(12, 20, LAccess.progress);
+        s.command(12, 20, 400f, 350f);
+        s.step(500, 20, 1f);
+        s.place("basic-assembler-module", 21, 11, 1);
+        s.step(60, 10, 1f);
+        s.accepts(21, 11, "payload", "carbide-wall-large");
+        s.payload(21, 11, 21, 11, "carbide-wall-large");
+        s.step(60, 10, 1f);
+        s.remove(21, 11);
+        s.step(40, 10, 1f);
+        s.reread();
+        out.add(s.end());
+
+        return out.toString();
+    }
+
+    static final String[] launchFields = {"efficiency", "launchCounter"};
+    static final String[] landingFields = {"efficiency", "config", "priority", "cooldown", "landParticleTimer", "arrivingTimer", "arriving", "liquidRemoved"};
+    static final String[] acceleratorFields = {"efficiency", "heat", "statusLerp", "progress", "time", "launchHeat", "launching", "launchTime"};
+
+    static String campaignBlocks() throws Exception{
+        StringJoiner out = new StringJoiner(",\n", "{\"scenarios\": [\n", "\n]}\n");
+        Scenario s;
+
+        // Outside the campaign: a launch pad's pod carries its items nowhere, and a landing pad makes its own.
+        s = new Scenario("custom game", 50, 40);
+        s.cheat(Team.sharded);
+        s.watch("launch-pad", launchFields).watch("advanced-launch-pad", launchFields).watch("landing-pad", landingFields)
+            .watch("interplanetary-accelerator", acceleratorFields);
+        s.place("launch-pad", 6, 6, 0);
+        s.place("advanced-launch-pad", 14, 6, 0);
+        s.cheat(Team.crux);
+        s.place("landing-pad", 24, 6, 0);
+        s.place("landing-pad", 34, 6, 0, Team.crux);
+        s.place("container", 37, 6, 0, Team.crux);
+        s.place("interplanetary-accelerator", 12, 24, 0);
+        s.items(6, 6, "copper", 60);
+        s.items(6, 6, "lead", 40);
+        s.items(14, 6, "copper", 50);
+        s.accepts(6, 6, "item", "lead");
+        s.accepts(14, 6, "item", "copper");
+        s.accepts(14, 6, "item", "lead");
+        s.accepts(24, 6, "item", "lead");
+        s.accepts(12, 24, "item", "silicon");
+        s.accepts(12, 24, "item", "sand");
+        s.config(24, 6, named(ContentType.item, "lead"));
+        s.config(34, 6, named(ContentType.item, "lead"));
+        s.liquid(34, 6, "water", 3000f);
+        s.step(600, 20, 1f);
+        s.sense(6, 6, LAccess.progress);
+        s.config(34, 6, null);
+        s.step(800, 40, 1f);
+        s.reread();
+        out.add(s.end());
+
+        // In a sector: the pod's items are exported, and two landing pads take turns at what arrives.
+        s = new Scenario("campaign", 50, 40);
+        s.campaign(15, 20, "copper", 90f);
+        s.cheat(Team.sharded);
+        s.watch("launch-pad", launchFields).watch("landing-pad", landingFields);
+        s.place("launch-pad", 6, 6, 0);
+        s.place("landing-pad", 14, 6, 0);
+        s.place("landing-pad", 24, 6, 0);
+        s.place("container", 17, 6, 0);
+        s.place("container", 27, 6, 0);
+        s.items(6, 6, "lead", 100);
+        s.config(14, 6, named(ContentType.item, "copper"));
+        s.config(24, 6, named(ContentType.item, "copper"));
+        s.liquid(14, 6, "water", 3000f);
+        s.liquid(24, 6, "water", 3000f);
+        s.step(500, 20, 1f);
+        s.sectorInfo("copper");
+        s.config(24, 6, named(ContentType.item, "lead"));
+        s.step(1000, 40, 1f);
+        s.sectorInfo("copper");
+        s.sectorInfo("lead");
         s.reread();
         out.add(s.end());
 
