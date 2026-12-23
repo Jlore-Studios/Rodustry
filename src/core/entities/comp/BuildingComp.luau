@@ -38,6 +38,7 @@ local BlockStatus = require("../../world/meta/BlockStatus")
 local Category = require("../../type/Category")
 local Color = require("../../arc/graphics/Color")
 local Core = require("../../arc/Core")
+local Displayable = require("../../ui/Displayable")
 local Draw = require("../../arc/graphics/g2d/Draw")
 local Drawf = require("../../graphics/Drawf")
 local Events = require("../../arc/Events")
@@ -74,7 +75,11 @@ local Strings = require("../../arc/util/Strings")
 local Team = require("../../game/Team")
 local Time = require("../../arc/util/Time")
 
-local f32 = Num.f32
+-- Num.f32, here so that the compiler puts it in place of each call: buildings make tens of thousands a tick.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
+
 local SystemCursor = Graphics.Cursor.SystemCursor
 
 local BuildingComp = {}
@@ -1742,6 +1747,9 @@ function BuildingComp.flowItems(entity: any): any
 	return entity.items
 end
 
+-- Displayable's default.
+BuildingComp.displayable = Displayable.displayable
+
 -- A row for each content a module's flow has shown so far, with its icon and its rate, which adds rows as more flow.
 --
 -- has, rate: the module's, for one content. icon: sets an icon's cell.
@@ -2141,15 +2149,25 @@ function BuildingComp.efficiencyScale(_entity: any): number
 	return 1
 end
 
+-- Every building runs this every tick, so it takes each method from the class: a building is a large table, and looking
+-- there first for what it never holds costs more than the call.
 function BuildingComp.updateConsumption(entity: any)
 	local block = entity.block
+	local class = getmetatable(entity)
+	-- the base's multiplies by 1
+	local scales = class.updateEfficiencyMultiplier ~= BuildingComp.updateEfficiencyMultiplier
+		or class.efficiencyScale ~= BuildingComp.efficiencyScale
 	-- everything is valid when cheating
-	if not block.hasConsumers or entity:cheating() then
-		entity.potentialEfficiency = if entity.enabled and entity:productionValid() then 1 else 0
-		entity.optionalEfficiency = if entity:shouldConsume() then entity.potentialEfficiency else 0
-		entity.efficiency = entity.optionalEfficiency
+	if not block.hasConsumers or class.cheating(entity) then
+		local potential = if entity.enabled and class.productionValid(entity) then 1 else 0
+		entity.potentialEfficiency = potential
+		local optional = if class.shouldConsume(entity) then potential else 0
+		entity.optionalEfficiency = optional
+		entity.efficiency = optional
 		entity.shouldConsumePower = true
-		entity:updateEfficiencyMultiplier()
+		if scales then
+			class.updateEfficiencyMultiplier(entity)
+		end
 		return
 	end
 
@@ -2162,7 +2180,7 @@ function BuildingComp.updateConsumption(entity: any)
 		return
 	end
 
-	local update = entity:shouldConsume() and entity:productionValid()
+	local update = class.shouldConsume(entity) and class.productionValid(entity)
 
 	local minEfficiency = 1
 
@@ -2200,7 +2218,12 @@ function BuildingComp.updateConsumption(entity: any)
 		entity.optionalEfficiency = 0
 	end
 
-	entity:updateEfficiencyMultiplier()
+	if scales then
+		class.updateEfficiencyMultiplier(entity)
+	else
+		entity.efficiency = f32(entity.efficiency)
+		entity.optionalEfficiency = f32(entity.optionalEfficiency)
+	end
 
 	-- second pass: update every consumer based on efficiency
 	if update and entity.efficiency > 0 then

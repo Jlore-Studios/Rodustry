@@ -1,0 +1,214 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Shows the game's world: the draw list that a frame of upstream's renderer (Renderer.draw) leaves, on parts, with the
+-- floor baked into images (Floors), the shadows, the darkness, the fog and what else is drawn into buffers as images
+-- (Images), and the rest as sprites (SpriteFrame).
+--
+--   local view = WorldView.new(assets, parent)
+--   local seen = view:show(list, width)             the finished list, and the screen's width in pixels
+--   list:begin()                                    at once: a world that loads draws before the next frame does
+--   view:hide(list)                                 in a menu, in place of show
+--
+--   WorldView.pictures(assets)                      every buffer's image: for new, and for the interface too
+--
+-- The renderer is Vars.renderer, whichever it is. seen is the box of the world that the list's camera saw: a shake moves
+-- the camera only while the frame is drawn, so nothing else knows it.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Assets = require("./Assets")
+local Background = require("./Background")
+local FloorBaker = require("./FloorBaker")
+local Floors = require("./Floors")
+local Images = require("./Images")
+local Lights = require("./Lights")
+local PartBackend = require("./PartBackend")
+local Sources = require("./Sources")
+local SpriteFrame = require("./SpriteFrame")
+
+local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
+local core = rodustry:WaitForChild("core")
+local CacheLayer = require(core:WaitForChild("graphics"):WaitForChild("CacheLayer")) :: any
+local Core = require(core:WaitForChild("arc"):WaitForChild("Core")) :: any
+local HostFonts = require(rodustry:WaitForChild("view"):WaitForChild("HostFonts")) :: any
+local Shaders = require(core:WaitForChild("graphics"):WaitForChild("Shaders")) :: any
+local Vars = require(core:WaitForChild("Vars")) :: any
+
+local WorldView = {}
+WorldView.__index = WorldView
+
+-- A tile's sprites start half a tile before it, so cells that do too are fewer to a sprite (Levels.new).
+local HALF_TILE = 4
+-- How many chunks keep their images when some are off the screen. One takes 3.7 MB, and one with walls twice that.
+local CHUNKS = 24
+-- How many frames go by between two drawings of what the team's units see through the fog, which starts over each time.
+local FOG_EVERY = 6
+-- How many frames go by between two drawings of the lights, unless the camera leaves what they cover.
+local LIGHTS_EVERY = 2
+-- How much of its alpha a sprite keeps under a shader that shows a buffer as large as the screen. Upstream's shield.frag
+-- fills a shield with 0.18 of its color, and its buildbeam.frag draws stripes that come to this much on average.
+local SHIELD, BUILD_BEAM = 0.18, 0.43
+
+-- The box a frame sees, in world units.
+export type Box = { x: number, y: number, width: number, height: number }
+
+export type WorldView = typeof(setmetatable(
+	{} :: {
+		assets: Assets.Assets,
+		-- The count of asset packs that the sprites were made with.
+		version: number,
+		backend: any,
+		images: Images.Images,
+		sources: Sources.Sources,
+		lights: Lights.Lights,
+		background: Background.Background,
+		floors: Floors.Floors,
+		sprites: SpriteFrame.SpriteFrame,
+		hidden: boolean,
+		fades: { [any]: number },
+	},
+	WorldView
+))
+
+-- Which of the renderer's buffers are masks. Darkness.frag shows black whatever the color, and fog.frag the color.
+local function maskOf(buffer: any): Images.Mask?
+	local renderer = Vars.renderer
+	-- The loading screen comes before it.
+	if renderer == nil then
+		return nil
+	end
+	local blocks, fog = renderer.blocks, renderer.fog
+	if buffer == blocks.dark or buffer == blocks.shadows then
+		return { black = true, every = 0 }
+	elseif buffer == fog.staticFog then
+		return { black = false, every = 0 }
+	elseif buffer == fog.dynamicFog then
+		return { black = false, every = FOG_EVERY }
+	end
+	return nil
+end
+
+-- The part of a sprite's image that its region is: upstream's packer cuts off what is clear around it.
+local function cropped(texture: any): (number?, number?, number?, number?)
+	local region = Core.atlas:find(texture.name)
+	if region.texture ~= texture or region.splits ~= nil then
+		return nil
+	end
+	return region.u, region.v, region.u2, region.v2
+end
+
+-- The images of what is drawn into buffers.
+function WorldView.pictures(assets: Assets.Assets): Images.Images
+	return Images.new(maskOf, function(): (number, number)
+		return Core.graphics:getWidth(), Core.graphics:getHeight()
+	end, Sources.new(assets))
+end
+
+-- pause lets a frame go by (task.wait). images: pictures', to share them.
+function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ())?, images: Images.Images?): WorldView
+	local pictures = images or WorldView.pictures(assets)
+	local sources = pictures.sources :: Sources.Sources
+	local self: any = {
+		images = pictures,
+		assets = assets,
+		version = assets.version,
+		backend = PartBackend.new(assets, parent),
+		sources = sources,
+		hidden = false,
+		fades = {},
+	}
+	self.floors =
+		Floors.new(FloorBaker.new(assets, parent, sources) :: any, FloorBaker.new(assets, parent, sources) :: any, {
+			walls = CacheLayer.walls,
+			size = function(): (number, number)
+				return Vars.world:width(), Vars.world:height()
+			end,
+			limit = CHUNKS,
+			pause = pause,
+		})
+	self.lights = Lights.new(LIGHTS_EVERY)
+	self.background = Background.new(assets, function(): any
+		return if Vars.renderer ~= nil then Vars.renderer.backgroundBuffer else nil
+	end, pause or task.wait :: any)
+	self.sprites = SpriteFrame.new(self.backend, {
+		find = HostFonts.find,
+		shift = HALF_TILE,
+		cropped = cropped,
+		images = self.images,
+		floors = self.floors,
+		lights = self.lights :: any,
+		background = self.background :: any,
+		fades = self.fades,
+	})
+	return setmetatable(self, WorldView) :: any
+end
+
+-- The box that the list's camera sees: the projection that is set last, outside any buffer, before something is drawn.
+local function seenBy(list: any): Box?
+	local depth, val = 0, nil
+	for i = 0, list.count - 1 do
+		local kind = list:kind(i)
+		if kind == list.CALL then
+			local name = list:source(i).name
+			if name == "bufferBegin" then
+				depth += 1
+			elseif name == "bufferEnd" then
+				depth -= 1
+			elseif name == "list" and depth == 0 then
+				break
+			end
+		elseif depth > 0 then
+			continue
+		elseif kind == list.PROJECTION then
+			val = list:source(i).val
+		elseif kind == list.SPRITE or kind == list.QUAD then
+			break
+		end
+	end
+	if val == nil or val[1] == 0 or val[5] == 0 then
+		return nil
+	end
+	-- Mat.setOrtho's: 2 / width, 2 / height, and the middle in those.
+	local width, height = 2 / val[1], 2 / val[5]
+	return { x = -val[7] * width / 2, y = -val[8] * height / 2, width = width, height = height }
+end
+
+-- Shows a finished list on a screen so many pixels wide. Returns the box it sees, or nil if it has no camera.
+function WorldView.show(self: WorldView, list: any, width: number): Box?
+	if self.version ~= self.assets.version then
+		-- What was made without an image may have one now.
+		self.version = self.assets.version
+		self.sprites:destroy()
+		self.sources:retry()
+		self.floors:forget()
+	end
+	-- A mod can make other shaders, and init() makes them anew.
+	table.clear(self.fades)
+	if Shaders.shield ~= nil then
+		self.fades[Shaders.shield], self.fades[Shaders.buildBeam] = SHIELD, BUILD_BEAM
+	end
+	self.hidden = false
+	self.images:next()
+	local seen = seenBy(list)
+	if seen == nil then
+		return nil
+	end
+	local left, bottom = seen.x - seen.width / 2, seen.y - seen.height / 2
+	local right, top = left + seen.width, bottom + seen.height
+	self.sprites:show(list, left, bottom, right, top, width / seen.width)
+	self.floors:finish(left, bottom, right, top)
+	return seen
+end
+
+-- Shows nothing until the next frame: a menu is up. What a list of it draws into buffers is drawn all the same: the
+-- interface shows the menu's own picture, which was drawn when that was made, between two frames.
+function WorldView.hide(self: WorldView, list: any)
+	self.images:next()
+	self.sprites:buffers(list)
+	if not self.hidden then
+		self.hidden = true
+		self.sprites:destroy()
+		self.floors:forget()
+	end
+end
+
+return WorldView

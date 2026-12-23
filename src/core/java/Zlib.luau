@@ -124,7 +124,7 @@ end
 
 -- A canonical Huffman code, puff-style: how many codes have each length, the symbols in code order, and the longest
 -- length.
-type Huffman = { counts: { number }, symbols: { number }, longest: number }
+type Huffman = { counts: { number }, symbols: { number }, longest: number, empty: boolean }
 
 -- The code with these lengths. A set of lengths that no code has, or that leaves some codes unused, is an error, `bad`,
 -- as in zlib's inflate_table; but a set of one code of one bit is good if `one` says so, and so is an empty one.
@@ -159,7 +159,7 @@ local function huffman(lengths: { number }, n: number, one: boolean, bad: string
 			symbols[offs[len]] = sym
 		end
 	end
-	return { counts = counts, symbols = symbols, longest = math.max(1, longest) }
+	return { counts = counts, symbols = symbols, longest = math.max(1, longest), empty = longest == 0 }
 end
 
 local fixedLit: Huffman, fixedDist: Huffman
@@ -176,18 +176,25 @@ end
 -- Inflates a bare deflate stream, without zlib's header and checksum, as a zip file holds them. Returns the bytes, the
 -- offset after the stream, and nil; or for a stream that is cut short or malformed, the bytes before that, where it
 -- stopped, and what's wrong, in zlib's words, which Java's exceptions pass on.
-function Zlib.inflateRaw(data: buffer, offset: number, length: number): (buffer, number, string?)
+--
+-- Java inflates only what is read of a stream, and this the whole of it. Where the data is a stranger's, `most` stops it
+-- at so many bytes ("too large"): a stream can grow a thousandfold.
+function Zlib.inflateRaw(data: buffer, offset: number, length: number, most: number?): (buffer, number, string?)
 	local pos = offset
 	local limit = pos + length
-	local out = buffer.create(math.max(1024, (limit - pos) * 4))
+	local out = buffer.create(math.min(math.max(1024, (limit - pos) * 4), most or math.huge))
 	local outLen = 0
 	local function ensure(extra: number)
 		local need = outLen + extra
 		if need > buffer.len(out) then
+			if most ~= nil and need > most then
+				error("zlib: too large", 0)
+			end
 			local size = buffer.len(out)
 			while size < need do
-				size *= 2
+				size = math.max(1, size * 2)
 			end
+			size = math.min(size, most or math.huge)
 			local grown = buffer.create(size)
 			buffer.copy(grown, 0, out, 0, outLen)
 			out = grown
@@ -303,7 +310,8 @@ function Zlib.inflateRaw(data: buffer, offset: number, length: number): (buffer,
 				table.clear(lengths)
 				local index = 0
 				while index < nlen + ndist do
-					local sym = decode(lencode, "invalid code lengths set")
+					-- a set of no code gives lengths of 0, for a bit each, until there's no end-of-block code
+					local sym = if lencode.empty then bits(1) * 0 else decode(lencode, "invalid code lengths set")
 					if sym < 16 then
 						index += 1
 						lengths[index] = sym
@@ -365,8 +373,9 @@ function Zlib.inflateRaw(data: buffer, offset: number, length: number): (buffer,
 end
 
 -- Inflates the zlib stream in `data` (from `offset`, for `length` bytes) as far as it can be read: returns the bytes,
--- and what's wrong with the rest, or nil for a good stream with the right checksum.
-function Zlib.inflatePrefix(data: buffer, offset: number?, length: number?): (buffer, string?)
+-- and what's wrong with the rest, in zlib's words where zlib has any, or nil for a good stream with the right checksum.
+-- `most` is inflateRaw's.
+function Zlib.inflatePrefix(data: buffer, offset: number?, length: number?, most: number?): (buffer, string?)
 	local pos = offset or 0
 	local limit = pos + (length or (buffer.len(data) - pos))
 	if limit - pos < 2 then
@@ -385,7 +394,7 @@ function Zlib.inflatePrefix(data: buffer, offset: number?, length: number?): (bu
 	end
 	pos += 2
 
-	local result, stop, problem = Zlib.inflateRaw(data, pos, limit - pos)
+	local result, stop, problem = Zlib.inflateRaw(data, pos, limit - pos, most)
 	if problem ~= nil then
 		return result, problem
 	end

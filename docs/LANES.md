@@ -40,28 +40,31 @@ Where this list differs from the table above, this list wins.
 
 | Lane | Now |
 |---|---|
-| `world` | What is still partial in `core/World`, `Tile`, `Build`, `Block`, `ConstructBlock` and `world/modules` |
-| `production` | `game/Saves` and what calls it in `core/Control` and `core/Logic` |
-| `saves` | `NetworkIO`'s worlds, now that `SaveIO` is in, and M4's last check: every built-in map loads, and a save round-trips byte for byte |
-| `entities` | The network's dialogs (join, host, admins, bans, trace), then `io/versions/LegacyIO` and the rest of `ApplicationTests` |
-| `distribution` | `CoreBlock`'s interface, planet generators, `FileMapGenerator`, `SectorDamage` |
-| `maps` | `graphics/g3d` and what draws the planets |
-| `liquids` | `core/Control`, `core/Renderer` |
-| `mod` | The mods' own dialogs, `ModListing`, `DataPatcher`, `GenericModTest` |
-| `pathfinding` | The renderers in `mindustry/graphics` (`core/Renderer` is `liquids`') |
-| `view` | The loading screen, then the client's world on Roblox (M16): `roblox/client/render`, `tools/sprites`, sounds |
-| `arc` | The general dialogs, on `BaseDialog`: about, settings, keys, language, colors, palette, files, icons, long texts, saves, loads, maps, custom games and rules, pause, game over, schematics |
-| `ui` | `UI.init`, then the client's screens and input on Roblox (M16): the rest of `roblox/client` |
-| `systems` | What logic blocks draw, then the content info, database, effects and canvas dialogs |
+| `world` | `MapObjectives`, then a sweep of `src/` for what still errors as not yet ported, or stands in for a class that is ported now; then bugs that others find in its folders |
+| `production` | A world's saves and Mindustry's map files on `src/api` |
+| `saves` | Bugs in saves and the network's worlds, then M17 for `src/core/io` and `NetServer`'s snapshots |
+| `entities` | M17 for bullets, statuses and `Groups`, with `maps` |
+| `distribution` | M17 for `world/blocks/{distribution,storage,power}` once `CoreBlock` is in |
+| `maps` | M17 for `src/core/entities` and the parts of `src/core/arc` under it: units, weapons, bullets, collisions, quadtrees |
+| `liquids` | M17 for the client's frame: `src/core/graphics` and what blocks and units draw (`lune run tools/frame`); `core/Control` takes `DesktopInput` and `MobileInput` |
+| `mod` | Content packs on `src/api`, `ModListing`, `GenericModTest` |
+| `pathfinding` | M17 for `src/core/ai` and the path threads |
+| `view` | The client's world on Roblox (M16): `roblox/client/render`, `tools/sprites`, lights, particles, sounds |
+| `arc` | `SchematicsDialog`, and the save, load, pause and game over dialogs into `UI.init` |
+| `ui` | The client's launcher, screens and input on Roblox (M16): the rest of `roblox/client` |
+| `systems` | M17 for `src/core/logic` |
 | `power` | Small gaps in `world/blocks/{environment,heat,production}`, then `ItemSeq`, `SectorPreset`, `UnlockableContent`, `Universe`, `Schematics` |
-| `ai` | `mindustry/input` |
-| `units` | Unit bars and displays, then the HUD, hints, placement, block config, block inventory, plan config and minimap fragments |
-| `defense` | Bars, then the editor's dialogs (`mindustry/editor`) |
-| `game` | The campaign, then its dialogs: planet, research, sectors, loadouts, campaign rules and completion |
-| `bullets` | M17: `bench/`, its three scenarios and baseline, then the hottest paths |
-| `payloads` | The server side of M16: `roblox/server`, `roblox/shared`, `demo.project.json` |
-| `api` | Snapshots, saves and maps, presets, schematics, appearance (M15) |
+| `ai` | `InputHandler` and `SettingsMenuDialog`, the last paths that error, then M17 for `mindustry/input` |
+| `units` | `HudFragment` |
+| `defense` | `EditorWaves.spec` in a full run, mutation checks of the last three dialogs, then M17 for `BlockIndexer` and `Teams` |
+| `game` | `LaunchLoadoutDialog`, once `SchematicsDialog.SchematicImage` is there; then the campaign played through, on `src/api` |
+| `bullets` | The server side of M16: `roblox/server`, `roblox/shared`, `demo.project.json` |
+| `payloads` | M17 for `src/core/world/consumers`, `src/core/world/modules` and `world/blocks/{defense,production,liquid,units,payloads}` |
+| `bench` | M17: `bench/` with its scenarios and baseline, then `BuildingComp`, `core/World`, and what crosses every folder, such as `--!native` |
+| `api` | Snapshots, presets, schematics, appearance (M15) |
 
+- **A pull request that is joined on a train is done:** leave it. Merging `main` or the train into it, or pushing to it
+  again, only makes the checks of the train wait. What you find later goes on a new branch from the newest train.
 - **Your files:** the ones your row names, with their specs. If two rows seem to name a file, the more specific one wins.
 - **A file outside your lane:** change it only when your slice can't work without it, keep the change small, and name it
   in the pull request.

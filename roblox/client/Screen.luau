@@ -5,6 +5,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Assets = require("./render/Assets")
+local Images = require("./render/Images")
+local Scene = require("./render/Scene")
 local ScreenBackend = require("./render/ScreenBackend")
 local SpriteFrame = require("./render/SpriteFrame")
 
@@ -22,36 +24,54 @@ Screen.__index = Screen
 local CELL = 32
 
 export type Screen = typeof(setmetatable(
-	{} :: { list: any, sprites: SpriteFrame.SpriteFrame, backend: ScreenBackend.ScreenBackend },
+	{} :: {
+		list: any,
+		sprites: SpriteFrame.SpriteFrame,
+		backend: ScreenBackend.ScreenBackend,
+	},
 	Screen
 ))
 
--- parent: the player's PlayerGui.
-function Screen.new(assets: Assets.Assets, parent: Instance): Screen
+-- parent: the player's PlayerGui. images: Stage's, for what is drawn into buffers, there and here, and for pixels made as
+-- the game runs (the minimap). Without them neither shows.
+function Screen.new(assets: Assets.Assets, parent: Instance, images: Images.Images?): Screen
 	local backend = ScreenBackend.new(assets, parent)
+	local list = DrawList.new()
+	list:begin()
 	return setmetatable({
-		list = DrawList.new(),
-		sprites = SpriteFrame.new(backend :: any, { find = HostFonts.find, cell = CELL }),
+		list = list,
+		sprites = SpriteFrame.new(backend :: any, {
+			find = HostFonts.find,
+			cell = CELL,
+			images = images :: any,
+			scenes = Scene.new(assets, task.wait :: any) :: any,
+		}),
 		backend = backend,
 	}, Screen)
 end
 
--- Shows a frame of what draw draws, in pixels from the bottom left of the screen. Core.batch is the interface's as it
--- draws, and what it was afterwards.
-function Screen.frame(self: Screen, draw: () -> ())
-	local list, before = self.list, Core.batch
-	Core.batch = list
-	list:begin()
-	Draw.reset()
-	local ok, err = xpcall(draw :: () -> any, debug.traceback)
-	if ok then
-		list:finish()
-	end
+-- Runs what draws into the interface's list apart from a frame, as the menu's world does while the interface is made: it
+-- comes first in the next frame's. Core.batch is the interface's as it draws, and what it was afterwards.
+function Screen.into(self: Screen, run: () -> ())
+	local before = Core.batch
+	Core.batch = self.list
+	local ok, err = xpcall(run :: () -> any, debug.traceback)
 	Core.batch = before
 	if not ok then
 		error(err, 0)
 	end
+end
+
+-- Shows a frame of what draw draws, in pixels from the bottom left of the screen.
+function Screen.frame(self: Screen, draw: () -> ())
+	local list = self.list
+	self:into(function()
+		Draw.reset()
+		draw()
+		list:finish()
+	end)
 	self.sprites:show(list, 0, 0, Core.graphics:getWidth(), Core.graphics:getHeight())
+	list:begin()
 end
 
 return Screen

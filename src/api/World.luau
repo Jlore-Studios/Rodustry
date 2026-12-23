@@ -18,15 +18,18 @@ local Gamemode = require("../core/game/Gamemode")
 local GlobalVars: any = require("../core/logic/GlobalVars")
 local Groups: any = require("../core/gen/Groups")
 local Color = require("../core/arc/graphics/Color")
+local Connections = require("./Connections")
 local Host = require("./Host")
 local Intents = require("./Intents")
 local Mathf = require("../core/arc/math/Mathf")
 local Packets = require("../core/net/Packets")
 local Remote = require("../core/gen/Remote")
+local Packs = require("./Packs")
 local Rules = require("../core/game/Rules")
 local Seq = require("../core/arc/struct/Seq")
 local Team = require("../core/game/Team")
 local Time = require("../core/arc/util/Time")
+local Throwable = require("../core/java/Throwable")
 local Vars: any = require("../core/Vars")
 local Version: any = require("../core/core/Version")
 local Writes = require("../core/arc/util/io/Writes")
@@ -61,6 +64,8 @@ export type Options = {
 	rules: { [string]: any }?,
 	-- the planets whose content the world allows, by name; every planet's if nil
 	planets: { string }?,
+	-- content packs, each a JSON text
+	packs: { string }?,
 	-- the same seed, options and intents give the same game
 	seed: number?,
 }
@@ -102,7 +107,12 @@ export type JoinOptions = {
 	mobile: boolean?,
 	-- "en" if nil
 	locale: string?,
+	-- Whether they have a client that runs the port: the server's packets for them are kept for packets(), and they play
+	-- once it has said connectConfirm. If not, they play at once.
+	client: boolean?,
 }
+
+export type Sent = Connections.Sent
 
 export type Player = {
 	id: string,
@@ -128,6 +138,7 @@ type Game = {
 	out: { { team: any, tick: number } },
 	over: boolean,
 	drop: () -> (),
+	packs: { Packs.Loaded },
 }
 
 -- The game of each world that is open.
@@ -179,7 +190,7 @@ local function known(what: string, options: any, keys: { [string]: boolean })
 	end
 end
 
-local OPTIONS = { map = true, mode = true, rules = true, planets = true, seed = true }
+local OPTIONS = { map = true, mode = true, rules = true, planets = true, packs = true, seed = true }
 local MAP = { width = true, height = true, floor = true, ground = true, blocks = true }
 local PLACED = { block = true, x = true, y = true, rotation = true, team = true }
 local GROUND = { x = true, y = true, x2 = true, y2 = true, floor = true, overlay = true }
@@ -225,18 +236,20 @@ local function setRules(rules: any, values: { [string]: any })
 	end
 end
 
--- Bans what none of the planets has. Upstream's own switch for it is a rule too: the planet whose content the game
--- shows, and the sun for all of them mixed.
-local function allowPlanets(rules: any, names: { string })
-	local Planets = (require :: any)("../core/content/Planets")
-	if #names == 0 then
+-- The planets of these names.
+local function planetsOf(names: { string }): { any }
+	if type(names) ~= "table" or #names == 0 then
 		fail("planets names one planet or more, or is nil for all")
 	end
 	local planets = {}
 	for i, name in names do
 		planets[i] = byName(ContentType.planet, "planet", name)
 	end
-	rules.planet = if #planets == 1 then planets[1] else Planets.sun
+	return planets
+end
+
+-- Bans what none of the planets has.
+local function allowPlanets(rules: any, planets: { any })
 	local function allowed(content: any): boolean
 		for _, planet in planets do
 			if content:isOnPlanet(planet) then
@@ -256,6 +269,14 @@ local function allowPlanets(rules: any, names: { string })
 		end
 	end
 	rules.hideBannedBlocks = true
+end
+
+local function loadPacks(texts: { string }, planets: { string }?): { Packs.Loaded }
+	local ok, result = (pcall :: any)(Packs.load, texts, planets)
+	if not ok then
+		fail(Throwable.of(result):getMessage() or tostring(result))
+	end
+	return result
 end
 
 local function put(tiles: any, placed: Placed)
@@ -432,13 +453,23 @@ local function start(world: Game, options: Options)
 		fail(`no mode "{mode}"`)
 	end
 	preset:apply(rules)
+	local planets = if options.planets == nil then nil else planetsOf(options.planets)
+	if planets ~= nil then
+		-- Upstream's own switch for it is a rule too: the planet whose content the game shows, and the sun for all of
+		-- them mixed.
+		rules.planet = if #planets == 1 then planets[1] else (require :: any)("../core/content/Planets").sun
+	end
+	Vars.state.rules = rules
+	-- First of all, since the rules and the map can name what is in them. A patch's requiredPlanets asks the rules' planet.
+	if options.packs ~= nil then
+		world.packs = loadPacks(options.packs, options.planets)
+	end
 	setRules(rules, options.rules or {})
 	-- As Map.rules() does for a map that brings no waves.
 	rules.spawns = Vars.waves:get()
-	if options.planets ~= nil then
-		allowPlanets(rules, options.planets)
+	if planets ~= nil then
+		allowPlanets(rules, planets)
 	end
-	Vars.state.rules = rules
 
 	local map = options.map
 	known("map", map, MAP)
@@ -463,9 +494,15 @@ local function start(world: Game, options: Options)
 	-- How many may play, and what is told of them, is the host's to say.
 	server.admins:setPlayerLimit(0)
 	Administration.Config.showConnectMessages:set(false)
-	-- The world itself, which upstream streams to a player who joins or says /sync, is the API's to give.
-	server.sendWorldAndAssets = function() end
-	server.sendWorldData = function() end
+	-- The world itself, which upstream streams to a player who joins or says /sync, is for those with a client.
+	for _, name in { "sendWorldAndAssets", "sendWorldData" } do
+		local send = server[name]
+		server[name] = function(self: any, player: any)
+			if player.con.sent ~= nil then
+				send(self, player)
+			end
+		end
+	end
 	local assign = server.assigner
 	server.assigner = function(player: any, players: any): any
 		-- Where no team can take a player, they watch.
@@ -492,6 +529,7 @@ function World.create(options: Options): World
 		out = {},
 		over = false,
 		drop = function() end,
+		packs = table.freeze({}) :: any,
 	}
 	local world: World = table.freeze(setmetatable({}, World))
 	games[world] = running
@@ -516,7 +554,8 @@ function World.step(self: World, ticks: number?)
 	end
 end
 
-local JOIN = { id = true, name = true, team = true, color = true, admin = true, mobile = true, locale = true }
+local JOIN =
+	{ id = true, name = true, team = true, color = true, admin = true, mobile = true, locale = true, client = true }
 
 -- Lets a player in. Returns whether the server took them, and if not why: upstream's KickReason ("nameInUse"), or a text.
 function World.join(self: World, options: JoinOptions): (boolean, string?)
@@ -539,6 +578,9 @@ function World.join(self: World, options: JoinOptions): (boolean, string?)
 	end
 	local con = running.host.connections:connect(id)
 	con.team = team
+	if options.client then
+		running.host.connections:serve(con, id)
+	end
 	local connect = Packets.Connect.new()
 	connect.addressTCP = id
 	Vars.net:handleServerReceived(con, connect)
@@ -552,8 +594,16 @@ function World.join(self: World, options: JoinOptions): (boolean, string?)
 		running.host.connections:remove(con)
 		return false, con.refusal or "refused"
 	end
-	Remote.handleServer({ call = "connectConfirm" }, con)
+	if not options.client then
+		Remote.handleServer({ call = "connectConfirm" }, con)
+	end
 	return true
+end
+
+-- What the server has sent this player since the last call, as bytes, in order: nothing for one without a client. A
+-- player who was kicked has their last ones.
+function World.packets(self: World, player: string): { Sent }
+	return table.freeze(open(self).host.connections:take(player))
 end
 
 -- Takes a player out, if they are there.
@@ -569,7 +619,7 @@ function World.players(self: World): { Player }
 	local out: { Player } = {}
 	for _, con in open(self).host.connections:getConnections() do
 		local player = con.player
-		if player ~= nil then
+		if player ~= nil and con.hasConnected then
 			table.insert(
 				out,
 				table.freeze({
@@ -707,6 +757,11 @@ function World.hash(self: World): string
 		end
 	end
 	return string.format("%08x-%x", CRC32.of(bytes:toByteArray()), bytes:size())
+end
+
+-- The packs the world was made with, but for those of planets it doesn't allow.
+function World.packs(self: World): { Packs.Loaded }
+	return open(self).packs
 end
 
 function World.isClosed(self: World): boolean

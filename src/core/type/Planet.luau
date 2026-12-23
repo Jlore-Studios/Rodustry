@@ -133,8 +133,10 @@ local function ensureSectors(self: Planet)
 		sector["$overrides"] = nil
 		sector.planet = self
 		sector.tile = if grid ~= nil then grid.tiles[i + 1] else PlanetGrid.Ptile.empty
-		-- The dump's is a new one, whose maps and lists aren't the port's.
-		sector.info = SectorInfo.new()
+		-- The dump's is a plain table, and every sector's is a new one.
+		if not SectorInfo.instanceOf(sector.info) then
+			sector.info = SectorInfo.new()
+		end
 		-- Sector's constructor, minus the fields the dump holds: a fresh plane, and the rect from the tile.
 		sector.plane = Plane.new()
 		if #sector.tile.corners == 0 then

@@ -1,0 +1,489 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- What SpriteFrame does so that a busy frame is cheap, or that isn't a sprite: lists that are kept, levels that hold
+-- still, buffers, ambient light and images whose clear edges a packer cut off. Its sprites are SpriteFrame.spec's.
+local assert = require("../assert")
+local drawn = require("../drawn")
+local keep = require("../keep")
+local newBackend = require("./backend")
+local Color = require("../../src/core/arc/graphics/Color") :: any
+local Core = require("../../src/core/arc/Core") :: any
+local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
+local DrawList = require("../../src/view/DrawList")
+local Fill = require("../../src/core/arc/graphics/g2d/Fill") :: any
+local FrameBuffer = require("../../src/core/arc/graphics/gl/FrameBuffer")
+local Levels = require("../../roblox/client/render/Levels")
+local Shapes = require("../../roblox/client/render/Shapes")
+local SpriteFrame = require("../../roblox/client/render/SpriteFrame")
+
+local REACH = 1000
+
+local function setup(options: any?): (any, any, (() -> ()) -> { any })
+	local list = drawn.setup()
+	local backend = newBackend()
+	local sprites = SpriteFrame.new(backend, options)
+	return backend,
+		sprites,
+		function(draw: () -> ()): { any }
+			list:begin()
+			Draw.reset()
+			backend.calls = {}
+			draw()
+			list:finish()
+			sprites:show(list, -REACH, -REACH, REACH, REACH)
+			return backend.visible()
+		end
+end
+
+-- A list of its own with what draw draws.
+local function listOf(draw: () -> ()): any
+	local list, before = DrawList.new(), Core.batch
+	Core.batch = list
+	list:begin()
+	Draw.reset()
+	draw()
+	list:finish()
+	Core.batch = before
+	return list
+end
+
+local function square(x: number, y: number, size: number?)
+	Fill.rect(x, y, size or 4, size or 4)
+end
+
+local function step(list: any, more: { [string]: any }?)
+	local call: any = { name = "list", list = list }
+	for name, value in more or {} do
+		call[name] = value
+	end
+	Core.batch:call(call)
+end
+
+-- The sprite whose center is there.
+local function at(visible: { any }, x: number, y: number): any
+	for _, sprite in visible do
+		if math.abs(sprite.x - x) < 0.01 and math.abs(sprite.y - y) < 0.01 then
+			return sprite
+		end
+	end
+	error(`nothing shows at {x}, {y}`)
+end
+
+-- Images.luau's stand-in: mode by buffer, and what it was asked to draw.
+local function newImages(modes: { [any]: string }): any
+	local images: any = { drawn = 0, finished = 0, found = {} }
+	function images.begin(_self: any, buffer: any, clear: any, projection: any): any
+		images.clear, images.projection = clear, projection
+		return modes[buffer]
+	end
+	function images.draw(_self: any, list: any, i: number)
+		images.drawn += if list:kind(i) == list.SPRITE or list:kind(i) == list.QUAD then 1 else 0
+	end
+	function images.finish()
+		images.finished += 1
+	end
+	function images.find(_self: any, texture: any): ...any
+		local found = images.found[texture]
+		if found == nil then
+			return nil
+		end
+		return found.image, found.map, found.black
+	end
+	return images
+end
+
+local tests = {
+	["a kept list is shown once, until another takes its place or it is left out"] = function()
+		local backend, sprites, frame = setup()
+		local kept = listOf(function()
+			square(0, 0)
+			square(20, 0)
+			-- Off the screen, but the camera moves.
+			square(5000, 0)
+		end)
+		local visible = frame(function()
+			step(kept, { spot = "a" })
+		end)
+		assert.equal(#visible, 3)
+		assert.equal(backend.calls.create, 3)
+		local same = {}
+		step(kept)
+		for _ = 1, 3 do
+			frame(function()
+				local call: any = { name = "list", list = kept, spot = "a" }
+				same = call
+				Core.batch:call(call)
+			end)
+		end
+		frame(function()
+			Core.batch:call(same)
+		end)
+		assert.equal(backend.calls, {}, "the same step tells nothing")
+		-- Another list of the same spot: only what differs.
+		visible = frame(function()
+			step(
+				listOf(function()
+					square(0, 0)
+					square(24, 0)
+					square(5000, 0)
+				end),
+				{ spot = "a" }
+			)
+		end)
+		assert.equal(backend.calls, { move = 1, moved = 1 })
+		assert.truthy(at(visible, 24, 0).shown)
+		-- Left out, and back again.
+		assert.equal(#frame(function() end), 0)
+		assert.equal(backend.calls.create, nil)
+		assert.equal(#frame(function()
+			step(kept, { spot = "a" })
+		end), 3)
+		assert.equal(backend.calls.create, nil)
+		-- Left out for long, it is gone.
+		sprites.keep = 5
+		for _ = 1, 7 do
+			frame(function() end)
+		end
+		for _, sprite in backend.sprites do
+			assert.equal(sprite.alive, false)
+		end
+		sprites:destroy()
+	end,
+
+	["kept lists of a layer lie side by side, over what is before and under what is after"] = function()
+		local _, sprites, frame = setup()
+		local layer, other = {}, {}
+		local visible = frame(function()
+			square(0, 0)
+			square(0, 0, 5)
+			step(
+				listOf(function()
+					square(100, 0)
+					square(100, 0, 5)
+				end),
+				{ layer = layer }
+			)
+			step(
+				listOf(function()
+					square(200, 0)
+				end),
+				{ layer = layer }
+			)
+			step(
+				listOf(function()
+					square(300, 0)
+				end),
+				{ layer = other }
+			)
+			square(400, 0)
+		end)
+		local first, second = at(visible, 100, 0).level, at(visible, 200, 0).level
+		assert.truthy(first > 2, "over all that came before")
+		assert.equal(math.min(first, second), second)
+		assert.truthy(math.abs(first - second) <= 1)
+		assert.truthy(at(visible, 300, 0).level > first)
+		assert.truthy(at(visible, 400, 0).level > at(visible, 300, 0).level)
+		sprites:destroy()
+	end,
+
+	["a flicker under a kept list moves neither it nor what is on it"] = function()
+		local backend, sprites, frame = setup()
+		local call: any = {
+			name = "list",
+			list = listOf(function()
+				square(0, 0)
+			end),
+		}
+		local function scene(under: number): () -> ()
+			return function()
+				for i = 1, under do
+					square(0, 0, i)
+				end
+				Core.batch:call(call)
+				square(0, 0, 3)
+			end
+		end
+		frame(scene(3))
+		-- One more under it than it has room for: up once.
+		frame(scene(4))
+		assert.equal(backend.calls.moved, 3)
+		local function heights(visible: { any }): { number }
+			local levels = {}
+			for _, sprite in visible do
+				if sprite.width >= 3 then
+					table.insert(levels, sprite.level)
+				end
+			end
+			table.sort(levels)
+			-- The kept one, and the one on it.
+			return { levels[#levels - 1], levels[#levels] }
+		end
+		local before = heights(frame(scene(4)))
+		assert.truthy(before[2] > before[1])
+		for _, under in { 3, 5, 4, 6, 3 } do
+			assert.equal(heights(frame(scene(under))), before)
+		end
+		sprites:destroy()
+	end,
+
+	["levels: over() keeps its place while it is high enough and not far too high"] = function()
+		local levels = Levels.new()
+		local function covers(sprites: number): number
+			levels:clear()
+			for _ = 1, sprites do
+				levels:place(0, 0, 4, 4, 0)
+			end
+			return levels:over()
+		end
+		assert.equal(covers(2), 3)
+		assert.equal(covers(1), 3)
+		assert.equal(covers(3), 12)
+		assert.equal(covers(10), 12)
+		assert.equal(covers(11), 12)
+		assert.equal(covers(12), 21)
+		assert.equal(covers(0), 21)
+		assert.equal(covers(60), 69)
+		assert.equal(covers(36), 69)
+		assert.equal(covers(35), 44)
+		-- What comes after is over it, and over what reach() names.
+		assert.equal(levels:place(500, 0, 4, 4, 0), 45)
+		levels:reach(50)
+		assert.equal(levels:place(-500, 0, 4, 4, 0), 51)
+		levels:reach(20)
+		assert.equal(levels:place(900, 0, 4, 4, 0), 52)
+	end,
+
+	["levels: large sprites and small ones keep their order wherever they touch"] = function()
+		local rand = require("../../src/core/arc/math/Rand").new(11) :: any
+		for round = 1, 40 do
+			local levels = Levels.new(8, round % 2 * 4)
+			local boxes = {}
+			for i = 1, 60 do
+				local large = rand:chance(0.3)
+				local w = if large then rand:random(80, 200) else rand:random(2, 40)
+				local h = if large then rand:random(80, 200) else rand:random(2, 40)
+				local x, y = rand:random(-300, 300), rand:random(-300, 300)
+				local level = levels:place(x, y, w, h, 0)
+				for _, box in boxes do
+					local touch = math.abs(box.x - x) < (box.w + w) / 2 and math.abs(box.y - y) < (box.h + h) / 2
+					if touch and box.level >= level then
+						error(`sprite {i} at level {level} is under one at {box.level}`)
+					end
+				end
+				table.insert(boxes, { x = x, y = y, w = w, h = h, level = level })
+			end
+			-- They aren't simply stacked.
+			assert.truthy(levels.top < 40, tostring(levels.top))
+		end
+	end,
+
+	["what is drawn into a buffer is drawn there, shown, or skipped"] = function()
+		local drawnInto, screen, skipped = FrameBuffer.new(8, 8), FrameBuffer.new(9, 9), FrameBuffer.new(7, 7)
+		local modes: { [any]: string } = {
+			[drawnInto] = "draw",
+			[screen] = "screen",
+			[skipped] = "skip",
+		}
+		local images = newImages(modes)
+		local shader = { name = "fades" }
+		local _, sprites, frame = setup({ images = images, fades = { [shader] = 0.25 } })
+		local steps = {}
+		sprites.onStep = function(list: any, i: number)
+			table.insert(steps, list:kind(i))
+		end
+		local visible = frame(function()
+			drawnInto:begin(Color.white)
+			square(0, 0)
+			square(10, 0)
+			-- Within it, another: what is skipped is skipped whatever is in it.
+			skipped:begin()
+			square(20, 0)
+			skipped:end_()
+			square(30, 0)
+			drawnInto:end_()
+			screen:begin()
+			square(40, 0)
+			screen:end_()
+			screen:blit(shader)
+			square(50, 0)
+		end)
+		assert.equal(images.drawn, 3)
+		assert.equal(images.finished, 1)
+		assert.equal(#visible, 2)
+		assert.near(at(visible, 40, 0).a, 0.25, 0.01)
+		assert.near(at(visible, 50, 0).a, 1, 0.01)
+		assert.equal(steps, {}, "the blit is what was shown")
+		-- By a shader nothing is known of, all of it shows.
+		visible = frame(function()
+			screen:begin()
+			square(40, 0)
+			screen:end_()
+			screen:blit({ name = "other" })
+		end)
+		assert.near(at(visible, 40, 0).a, 1, 0.01)
+		assert.equal(#steps, 1)
+		sprites:destroy()
+		-- Without images, nothing of a buffer shows.
+		_, sprites, frame = setup()
+		assert.equal(#frame(function()
+			screen:begin()
+			square(40, 0)
+			screen:end_()
+			square(50, 0)
+		end), 1)
+		sprites:destroy()
+	end,
+
+	["a mask shows as all of the map, whichever part is asked for, right side up"] = function()
+		local buffer = FrameBuffer.new(10, 20)
+		local images = newImages({})
+		local image = {}
+		images.found[buffer:getTexture()] = { image = image, map = true, black = true }
+		local backend, sprites, frame = setup({ images = images })
+		-- The map is 80 by 160 from -4, -4. A window of it: 40 by 80 around x, y.
+		local function window(x: number, y: number)
+			Core.camera.position:set(x, y)
+			Core.camera:resize(40, 80)
+			Draw.color(1, 0, 0, 0.5)
+			Draw.fbo(buffer:getTexture(), 10, 20, 8, 4)
+		end
+		local visible = frame(function()
+			window(40, 80)
+		end)
+		assert.equal(#visible, 1)
+		local sprite = visible[1]
+		assert.equal(sprite.look.object, image)
+		assert.near(sprite.x, 36, 1e-3)
+		assert.near(sprite.y, 76, 1e-3)
+		assert.near(sprite.width, 80, 1e-3)
+		assert.near(sprite.height, 160, 1e-3)
+		assert.equal(sprite.flipY, false, "its image has the top first")
+		assert.near(sprite.r, 0, 1e-6)
+		assert.near(sprite.a, 1, 1e-6)
+		-- The camera moves and it doesn't.
+		frame(function()
+			window(50, 70)
+		end)
+		assert.equal(backend.calls.create, nil)
+		assert.near(sprite.x, 36, 1e-2)
+		assert.near(sprite.y, 76, 1e-2)
+		-- One in a color of its own.
+		images.found[buffer:getTexture()].black = false
+		frame(function()
+			window(40, 80)
+		end)
+		assert.near(sprite.r, 1, 0.01)
+		assert.near(sprite.a, 0.5, 0.01)
+		sprites:destroy()
+	end,
+
+	["the ambient light is one rectangle over what is seen"] = function()
+		local _, sprites, frame = setup()
+		local function lit(alpha: number): { any }
+			return frame(function()
+				square(0, 0)
+				Core.batch:call({ name = "lightBegin" })
+				square(10, 0)
+				Core.batch:call({ name = "lightEnd", ambient = Color.new(0, 0, 0.2, alpha) })
+				square(20, 0)
+			end)
+		end
+		local visible = lit(0.6)
+		assert.equal(#visible, 3)
+		local dark
+		for _, sprite in visible do
+			if sprite.width == 2 * REACH then
+				dark = sprite
+			end
+		end
+		assert.near(dark.a, 0.6, 1e-6)
+		assert.near(dark.b, 0.2, 0.01)
+		assert.equal(dark.height, 2 * REACH)
+		assert.truthy(dark.level > at(visible, 0, 0).level or at(visible, 0, 0) == dark)
+		assert.truthy(at(visible, 20, 0).level > dark.level)
+		assert.equal(#lit(0), 2)
+		sprites:destroy()
+	end,
+
+	["a sprite whose clear edges were cut shows its whole image, where the rest of it stays"] = function()
+		local _, sprites, frame = setup({
+			cropped = function(): (number, number, number, number)
+				return 0.25, 0.5, 0.75, 1
+			end,
+		})
+		local region = Core.atlas:find("plain")
+		local part = region.texture
+		local cut: any = Draw.wrap(part)
+		cut:set(0.25, 0.5, 0.75, 1)
+		-- The middle two quarters across, and the lower half: 10 by 20 of 20 by 40, whose middle is 10 higher.
+		local sprite = frame(function()
+			Draw.rect(cut, 100, 50, 10, 20)
+		end)[1]
+		assert.equal({ sprite.look.u, sprite.look.v, sprite.look.u2, sprite.look.v2 }, { 0, 0, 1, 1 })
+		assert.near(sprite.x, 100, 1e-3)
+		assert.near(sprite.y, 60, 1e-3)
+		assert.near(sprite.width, 20, 1e-3)
+		assert.near(sprite.height, 40, 1e-3)
+		-- Turned a quarter to the left, up is left.
+		sprite = frame(function()
+			Draw.rect(cut, 100, 50, 10, 20, 90)
+		end)[1]
+		assert.near(sprite.x, 90, 1e-3)
+		assert.near(sprite.y, 50, 1e-3)
+		-- Upside down.
+		sprite = frame(function()
+			Draw.rect(cut, 100, 50, 10, -20)
+		end)[1]
+		assert.near(sprite.y, 40, 1e-3)
+		assert.equal(sprite.flipY, true)
+		-- Another part of it is a part.
+		cut:set(0.25, 0.5, 0.75, 0.75)
+		sprite = frame(function()
+			Draw.rect(cut, 100, 50, 10, 20)
+		end)[1]
+		assert.near(sprite.look.v2, 0.75, 1e-6)
+		assert.near(sprite.width, 10, 1e-3)
+		sprites:destroy()
+	end,
+
+	["a ring is a rectangle to a segment, with no gaps"] = function()
+		-- A ring of 16 sides, 2 wide.
+		local inner, outer, sides = 9, 11, 16
+		local covered = {}
+		for i = 0, sides - 1 do
+			local a, b = i / sides * 2 * math.pi, (i + 1) / sides * 2 * math.pi
+			local rect = Shapes.strip(
+				math.cos(a) * inner,
+				math.sin(a) * inner,
+				math.cos(a) * outer,
+				math.sin(a) * outer,
+				math.cos(b) * outer,
+				math.sin(b) * outer,
+				math.cos(b) * inner,
+				math.sin(b) * inner
+			) :: any
+			assert.truthy(rect ~= nil, tostring(i))
+			assert.near(math.min(rect.width, rect.height), 2 * math.cos(math.pi / sides), 1e-6)
+			table.insert(covered, rect)
+		end
+		for n = 0, 719 do
+			local angle = math.rad(n / 2)
+			local x, y = math.cos(angle) * 10, math.sin(angle) * 10
+			local hit = false
+			for _, rect in covered do
+				local turn = math.rad(-rect.rotation)
+				local dx, dy = x - rect.x, y - rect.y
+				local lx, ly = dx * math.cos(turn) - dy * math.sin(turn), dx * math.sin(turn) + dy * math.cos(turn)
+				hit = hit or math.abs(lx) <= rect.width / 2 + 1e-6 and math.abs(ly) <= rect.height / 2 + 1e-6
+			end
+			assert.truthy(hit, `a gap at {n / 2} degrees`)
+		end
+		-- No ring's: a wedge, a parallelogram, one much narrower at an end, a kite.
+		assert.equal(Shapes.strip(0, 0, 5, 9, 5, 9, 10, 0), nil)
+		assert.equal(Shapes.strip(0, 0, 3, 10, 13, 10, 10, 0), nil)
+		assert.equal(Shapes.strip(0, 0, 3, 10, 7, 10, 10, 0), nil)
+		assert.equal(Shapes.strip(0, 16, -32, 46, 0, 64, 32, 46), nil)
+	end,
+}
+
+return keep({ Core }, tests)

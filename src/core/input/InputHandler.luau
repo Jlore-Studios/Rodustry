@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/input/InputHandler.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the three fragments it makes.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: what a client does as a unit goes into a building needs Vars.netClient.
 
 -- A player's input: what they place, configure and command. The remote methods are what a player, a processor or the AI
 -- asks of the game; gen/Call runs them.
@@ -23,8 +23,7 @@
 --
 -- - Drawing works in doubles, as Draw's header says, but for what a rectangle's test decides.
 --
--- Not yet ported: the ui's fragments, inv, config and planConfig. Until one is set, using it errors. What a client does as a
--- unit goes into a building needs Vars.netClient, and errors without it.
+-- What a client does as a unit goes into a building needs Vars.netClient, and errors without it.
 local Administration = require("../net/Administration")
 local Call = require("../gen/Call")
 local Color = require("../arc/graphics/Color")
@@ -95,7 +94,6 @@ local itemTransferRange, maxPingTextLength = Vars.itemTransferRange, Vars.maxPin
 -- Player.deathDelay
 local deathDelay = 60
 
-local playerSelectRange = if Vars.mobile then 17 else 11
 local unitSelectRadScl = 1
 
 local InputHandler: any = {}
@@ -138,15 +136,6 @@ QueryEachable.__index = QueryEachable
 InputHandler.QueryEachable = QueryEachable
 
 export type QueryEachable = typeof(setmetatable({} :: { tree: any, fallback: { any }, handler: any? }, QueryEachable))
-
--- A fragment of the ui's that isn't ported.
-local function missing(name: string): any
-	return setmetatable({}, {
-		__index = function(): any
-			return notPorted(name)
-		end,
-	})
-end
 
 -- Loading a key binding reads the settings, which a handler has and a server's remote methods and QueryEachable may not.
 local function binding(): any
@@ -214,9 +203,10 @@ function InputHandler.construct(self: any)
 
 	self.group = WidgetGroup.new()
 	self.group.touchableField = Touchable.childrenOnly
-	self.inv = missing("BlockInventoryFragment")
-	self.config = missing("BlockConfigFragment")
-	self.planConfig = missing("PlanConfigFragment")
+	-- the ui, which a server's remote methods do without
+	self.inv = (require("../ui/fragments/BlockInventoryFragment") :: any).new()
+	self.config = (require("../ui/fragments/BlockConfigFragment") :: any).new()
+	self.planConfig = (require("../ui/fragments/PlanConfigFragment") :: any).new()
 
 	self.overlappingPlan = nil
 	self.overlappingPlayer = nil
@@ -2480,7 +2470,8 @@ end
 
 function InputHandler.canTapPlayer(self: any, x: number, y: number): boolean
 	local player = Vars.player
-	return player:within(x, y, playerSelectRange)
+	-- playerSelectRange, which is read here: this module can load before the game knows that it is on a phone.
+	return player:within(x, y, if Vars.mobile then 17 else 11)
 		and not player:dead()
 		and player.unit.stack.amount > 0
 		and self.block == nil

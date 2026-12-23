@@ -29,7 +29,7 @@ jobs:
           path: .tools
           key: tools-${{ hashFiles('rokit.toml', 'tools/install-tools.sh') }}
       - run: sh tools/install-tools.sh && echo "$PWD/.tools/bin" >> "$GITHUB_PATH"
-      - run: stylua --check src roblox tests tools
+      - run: stylua --check src roblox tests tools bench
 
   lint:
     runs-on: ubuntu-latest
@@ -42,7 +42,7 @@ jobs:
           key: tools-${{ hashFiles('rokit.toml', 'tools/install-tools.sh') }}
       - run: sh tools/install-tools.sh && echo "$PWD/.tools/bin" >> "$GITHUB_PATH"
       # The pure layers, the tests and the tools, under plain Luau: a Roblox global here fails (CLAUDE.md, Purity).
-      - run: selene src tests tools
+      - run: selene src tests tools bench
       # The Roblox layer, under Roblox's standard library (selene downloads Roblox's API dump).
       - run: selene .
         working-directory: roblox
@@ -63,7 +63,15 @@ jobs:
       - run: rojo sourcemap demo.project.json -o sourcemap.json
       - run: luau-lsp analyze --platform roblox --definitions=@roblox=.tools/globalTypes.d.luau --sourcemap sourcemap.json roblox
 
+  # Two machines, each with half of the specs.
   test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: test, machine: 1/2 }
+          - { name: test-2, machine: 2/2 }
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -81,7 +89,7 @@ jobs:
           key: upstream-${{ hashFiles('tools/upstream.env') }}
       - run: sh tools/fetch-upstream.sh
       # The machine has four cores, and a spec runs on one.
-      - run: lune run tests/run --jobs 4
+      - run: lune run tests/run --jobs 4 --machine ${{ matrix.machine }}
 
   build:
     runs-on: ubuntu-latest
@@ -123,7 +131,14 @@ jobs:
   # The content dump (docs/PLAN.md, M2): run tools/extract inside upstream's own tests module and fail if the committed
   # data/upstream/content differs from what upstream writes. M4 adds the Luau side: content after the port's init()
   # must equal the Java dump.
+  #
+  # Two machines do it, once each. Both have to write the committed files, so the output is still the same twice.
   content:
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [content, content-again]
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -144,6 +159,8 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ hashFiles('tools/upstream.env') }}
       - run: sh tools/extract/run.sh
+        env:
+          RODUSTRY_ONCE: 1
       - name: the committed dump is current
         run: |
           git add -N data/upstream

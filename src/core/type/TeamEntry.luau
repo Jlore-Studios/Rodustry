@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/TeamEntry.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: TeamEntry(Team) is newTeam; displayExtra, which is UI, is left out.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: TeamEntry(Team) is newTeam.
 
 -- This class is only for displaying team lore in the content database.
 local ContentType = require("../ctype/ContentType")
@@ -21,6 +21,10 @@ end
 
 function TeamEntry.newTeam(team: Team.Team): TeamEntry
 	return TeamEntry.new(team.name, team)
+end
+
+function TeamEntry.displayExtra(self: TeamEntry, t: any)
+	t:add(`@team.{self.name}.log`):pad(6):padTop(20):width(400):wrap():fillX()
 end
 
 function TeamEntry.getContentType(_self: TeamEntry): ContentType.ContentType

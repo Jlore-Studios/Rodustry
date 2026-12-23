@@ -19,10 +19,12 @@
 -- turn of its two (FogControl.run). tools/parity/ParityRun.java runs Java's threads as often, so the two can be
 -- compared.
 local Blocks = require("../core/content/Blocks")
+local Colors = require("../core/arc/graphics/Colors")
 local Connections = require("./Connections")
 local Core = require("../core/arc/Core")
 local EntityGroup = require("../core/entities/EntityGroup")
 local Events = require("../core/arc/Events")
+local Fonts = require("../core/ui/Fonts")
 local GlobalVars: any = require("../core/logic/GlobalVars")
 local Groups = require("../core/gen/Groups")
 local HeadlessApplication = require("./HeadlessApplication")
@@ -30,10 +32,13 @@ local Lightning = require("../core/entities/Lightning")
 local Log = require("../core/arc/util/Log")
 local Mathf = require("../core/arc/math/Mathf")
 local NetServer = require("../core/core/NetServer")
+local OrderedMap = require("../core/arc/struct/OrderedMap")
 local PathClock = require("../core/ai/PathClock")
 local Pools = require("../core/arc/util/pooling/Pools")
 local PowerNode = require("../core/world/blocks/power/PowerNode")
+local Scl = require("../core/arc/scene/ui/layout/Scl")
 local ServerLauncher = require("./ServerLauncher")
+local Team: any = require("../core/game/Team")
 local Time = require("../core/arc/util/Time")
 local Vars = require("../core/Vars")
 
@@ -50,7 +55,17 @@ Host.__index = Host
 
 type Module = { [string]: any }
 -- The fields of Core and Vars, and the statics a game changes.
-type Globals = { core: Module, vars: Module, maxSteps: number, maxRange: number, level: Log.LogLevel }
+type Globals = {
+	core: Module,
+	vars: Module,
+	maxSteps: number,
+	maxRange: number,
+	level: Log.LogLevel,
+	scale: number,
+	names: Names,
+}
+-- What text names, which the server's start fills in: the colors, the icons, and each team's.
+type Names = { colors: any, unicode: any, strings: any, emoji: { string } }
 
 export type Host = typeof(setmetatable(
 	{} :: {
@@ -75,6 +90,29 @@ export type Host = typeof(setmetatable(
 
 local current: Host? = nil
 
+local function takeNames(): Names
+	local icons = Fonts.maps()
+	local colors, emoji = OrderedMap.new(), {}
+	colors:putAllOrderedMap(Colors.getColors())
+	for i, team in Team.baseTeams do
+		emoji[i] = team.emoji
+	end
+	return { colors = colors, unicode = icons.unicodeIcons:copy(), strings = icons.stringIcons:copy(), emoji = emoji }
+end
+
+local function putNames(names: Names)
+	local icons, colors = Fonts.maps(), Colors.getColors()
+	colors:clear()
+	colors:putAllOrderedMap(names.colors)
+	icons.unicodeIcons:clear()
+	icons.unicodeIcons:putAll(names.unicode)
+	icons.stringIcons:clear()
+	icons.stringIcons:putAll(names.strings)
+	for i, team in Team.baseTeams do
+		team.emoji = names.emoji[i]
+	end
+end
+
 local function take(): Globals
 	return {
 		core = table.clone(Core) :: any,
@@ -82,6 +120,8 @@ local function take(): Globals
 		maxSteps = PathClock.maxSteps,
 		maxRange = PowerNode.maxRange,
 		level = Log.level,
+		scale = Scl.getProduct(),
+		names = takeNames(),
 	}
 end
 
@@ -101,6 +141,8 @@ local function put(globals: Globals)
 	putBack(Vars :: any, globals.vars)
 	PathClock.maxSteps, PowerNode.maxRange = globals.maxSteps, globals.maxRange
 	Log.level = globals.level
+	Scl.setProduct(globals.scale)
+	putNames(globals.names)
 end
 
 local function aTick(): number
@@ -177,14 +219,10 @@ function Host.reset(self: Host, seed: number)
 	Pools.clear()
 	-- Entity ids from 0: past the last int, the next one starts over.
 	EntityGroup.checkNextId(2147483647)
-	-- Game time 0, and a clock an hour on, so that nothing timed before is still recent, on a whole minute, so that
-	-- milliseconds round the same way.
+	-- Game time 0, and a clock a minute on: the longest a module keeps a time is NetServer's six seconds between blocks.
+	-- No further, since Time.globalTime is a float, which loses parts of a tick past 2^23, some 1,500 resets away.
 	Time.setInternalTime(0)
-	local ticks = math.round(Time.nanos() * 60 / 1e9)
-	Time.setDeltaProvider(function()
-		return 60 * 60 * 60 + -ticks % (60 * 60)
-	end)
-	Time.updateGlobal()
+	Time.nextMinute()
 	Time.setDeltaProvider(aTick)
 	-- What the server and the universe know from before: who was kicked, how long it has all lasted.
 	Core.settings:clear()
@@ -206,6 +244,8 @@ end
 -- Steps out of the port's globals.
 function Host.leave(self: Host)
 	checkIn(self)
+	-- What a map or a pack changed of the content, which outlives the game.
+	Vars.state.data:unload()
 	Groups.clear()
 	Time.clear()
 	self.drop()

@@ -29,7 +29,10 @@ world:close()
 | Field | What it is |
 |---|---|
 | `upstream` | The pinned upstream versions (`src/core/Upstream.luau`): `MINDUSTRY_TAG`, `MINDUSTRY_COMMIT`, `ARC_COMMIT` and their repos. |
+| `readPacket(data)` | On a client: what a server's buffer says ("Clients", below). |
 | `createWorld(options)` | Makes a world and starts its game. An option that can't be is an error that says which and why, and leaves nothing behind. |
+| `settleClasses()` | Once, after a server's first `createWorld`: a tick takes up to a tenth less from then on, in this and every later world. The game plays the same. Not for a test that replaces a method of a class: the classes below it no longer see that. |
+| `readPack(text)` | What a content pack says of itself ("Packs", below), or `nil` and what is wrong with it. |
 
 A Luau VM holds one world at a time, because the port keeps its game in statics, as upstream does. Close one before you
 create the next. The first takes a second or two, for the content; the others only as long as their map (0.07 s for 100 by 100).
@@ -48,6 +51,7 @@ create the next. The first takes a second or two, for the content; the others on
   name, and `loadout`, amounts by item. The waves are upstream's default ones.
 - `planets`: the planets whose content the world allows. Blocks and units that none of them has are banned: nobody can build
   or make one. What the map itself puts down isn't checked. Every planet's content if nil.
+- `packs`: content packs, a list of JSON texts ("Packs", below).
 - `seed`: a whole number, 0 to 4294967295 (1). The same seed, options and steps give the same game.
 
 ## A world
@@ -58,9 +62,11 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 |---|---|
 | `step(ticks?)` | Runs that many updates (1). Sixty are a second. |
 | `join(options)`, `leave(id)`, `players()` | Lets a player in or out, and lists those who play. |
+| `packets(id)` | The bytes for a player's client since the last call ("Clients", below). |
 | `apply(id, intent)` | Does what a player asks, or says why not. |
 | `status()` | `tick`, `wave`, `waveCountdown` (ticks), `enemies`, `gameOver`, `paused`, `units`, `buildings`, and `teams`, those with a core. |
 | `events()` | What happened since the last call, in order. |
+| `packs()` | The content packs in it ("Packs", below). |
 | `hash()` | A string that stands for the whole state. Worlds with the same one are the same game, and stay so if stepped alike. |
 | `isClosed()`, `close()` | Ends the world. Every other method errors from then on. |
 
@@ -75,9 +81,70 @@ Events have a `type` and the `tick` they came in:
   teams. After the winner come the teams that still have a core, then those that are out, the last to go first. Teams that
   went in the same tick share a place. The world can still be stepped.
 
+## Packs
+
+A content pack is a world's own content, and its changes to the game's, as one JSON text. It is no Luau table, because the
+order of what is in it counts and a table has none. The packs of a world are there before its rules and its map, which can
+name what is in them, and gone once it is closed. They are part of the world: every client is sent them with it.
+
+```json
+{
+	"name": "tin",
+	"planets": ["serpulo"],
+	"content": [
+		{ "type": "item", "name": "tin", "data": { "color": "aabbcc", "hardness": 2 } },
+		{ "type": "block", "name": "tin-wall", "data": {
+			"type": "Wall", "health": 700, "size": 2, "category": "defense", "requirements": ["tin/6"] } }
+	],
+	"patches": [{ "block.duo.health": 321, "block.duo.requirements.+": "dp-tin/3" }],
+	"sprites": { "tin": { "image": "rbxassetid://1", "width": 32, "height": 32 } }
+}
+```
+
+- `name`: its own, for messages.
+- `planets`: a world whose option `planets` allows none of these leaves the pack out, and no client hears of it. Every
+  world has it if this is left out.
+- `content`: new content. `type` is `item`, `block`, `liquid`, `status`, `unit` or `weather`, and `data` is what the file of a
+  Mindustry JSON mod holds. In the game its name has upstream's prefix for what a map brings: `tin` is `dp-tin`. That is what
+  the rules, the map, intents, patches and other packs call it. The `data` of the same pack may say `tin`.
+- `patches`: changes to content there is, each an upstream data patch, done in order. One with `requiredPlanets` is only done
+  on those.
+- `sprites`: images for the content, by the names of upstream's sprites without the prefix. The game doesn't look at them. They
+  aren't sent with the world either, but come back from `world:packs()` for the host to send to whom it likes.
+
+`world:packs()` lists the packs that are in the world, in the order given: `{ name, planets?, content, sprites, warnings }`.
+`content` is a list of `{ type, name }` and `sprites` is by name, `{ image, width, height }`, both with the names of the game
+(`dp-tin`). `warnings` are texts of what upstream goes on after, such as a field that isn't there.
+
+`Rodustry.readPack(text)` gives the same but for the warnings, with `patches` (how many) and `bytes`, and needs no world. It
+reads the pack's form, not what its `data` and patches say. Only a world finds that out.
+
+What is wrong with a pack is an error of `createWorld` that says which pack and which part, and there is no world:
+
+- a text that is no JSON, a field that a pack doesn't have, one that is missing or no such type;
+- two packs of one name, or two pieces of content of one type and name;
+- an unknown planet;
+- content that can't be made, or that fails as it is. All of it is told, a line each. A patch that can't be read as one is
+  among these; a change in it that can't be made is a warning.
+
+| Limit | |
+|---|---|
+| Packs in a world | 16 |
+| Their texts together | 1,000,000 bytes |
+| `content` and `patches` of a pack | 1000 each |
+| A name | 50 letters, digits, `-` and `_` |
+| A sprite's sides, its `image` | 1 to 2000, 200 bytes |
+| Content of one type, the game's included | 32,767 |
+
+A pack isn't code, but it can still make a world slow or a game unfair. Take packs only from people you trust with that. Its
+texts (`localizedName`, `description`) go to every client as they are, so what a player wrote has to be filtered before.
+
+This repository's client puts the sprites it was sent in its atlas with `src/view/PackSprites`, before or after the world
+has loaded.
+
 ## Players
 
-`world:join({ id, name, team?, color?, admin?, mobile?, locale? })` returns `true`, or `false` and why. `id` is the host's
+`world:join({ id, name, team?, color?, admin?, mobile?, locale?, client? })` returns `true`, or `false` and why. `id` is the host's
 own name for the player, a user id say, and every other method takes it. `color` is `"rrggbb"`. The mode picks the team
 unless `team` does. A player on `"derelict"`, or whom no team can take, watches. The reasons are upstream's `KickReason`s
 (`"nameInUse"`, `"idInUse"`, `"recentKick"`) or a text. How many may play is the host's to say.
@@ -117,6 +184,10 @@ the same names. A tile is `{ x, y }`, a building any tile it is on, a unit its i
 | `requestUnitPayload`, `requestBuildPayload` | `target`, or `build`: picks it up |
 | `requestDropPayload` | `x`, `y` |
 | `deletePlans` | `positions` (tiles) |
+| `connectConfirm` | The player's client has loaded the world (`client = true`). |
+| `requestBlockSnapshot` | `pos` (a tile): sends the client this building's state |
+| `menuChoose` | `menuId`, `option` |
+| `textInputResult` | `textInputId`, `text?` (left out: they closed it) |
 | `pingLocation` | `x`, `y`, `text?` |
 | `sendChatMessage` | `message`. One that starts with `/` is a command (`/help`). |
 
@@ -127,11 +198,48 @@ the same names. A tile is `{ x, y }`, a building any tile it is on, a unit its i
 - Send a `clientSnapshot` a few times a second. How far a player may go in one depends on the time since the last, as
   upstream checks it.
 
+## Clients: what the server sends, as bytes
+
+A player's machine runs the port itself, as upstream's client does: `NetClient`, `Control`, `Renderer` and `UI`, in a
+world that it was sent. What goes over the wire is what upstream's server sends that player: the world when they join, then
+`NetServer.sync`'s snapshots and every call, each a packet in a buffer. With fog on, a snapshot leaves out the units
+the player's team can't see, as upstream's does. No second format describes the game: a client that needs something finds it
+where upstream's has it (`Groups.unit`, `Vars.world`, `Vars.state`).
+
+On the server:
+
+- `world:join({ ..., client = true })`: this player has such a client. The world's bytes are the first thing sent. The
+  player is in the game (`joined`, `players()`) once their client has loaded it and the intent `connectConfirm` says so,
+  and no other intent is taken before that. Without `client`, the player is in at once and nothing is kept for them:
+  bots, tests, and hosts that draw from `status()` and `players()`.
+- `world:packets(id)`: what the server has sent this player since the last call, in order, as a list of `{ data, reliable }`.
+  `data` is a buffer, one packet. Send the reliable ones in order over a `RemoteEvent`. The others may be lost or come
+  late, and go over an `UnreliableRemoteEvent` if they fit. Call it for every player with a client after `step`, also
+  after they were kicked, whose reason is among the last. What isn't taken piles up.
+- What a player's client asks for comes as intents, as above: `roblox/client/host/Outbox` makes them of the client's calls.
+
+On the client:
+
+- `Rodustry.readPacket(data)`: the packet a buffer is, or `nil` if it is none. Give it to `Vars.net:handleClientReceived`
+  between two frames, in the order they came, as `roblox/client/host/HostNet`'s `receive` does. In this repository,
+  `src/net/PacketCodec`'s `read(data, true)` is the same. Its arguments are read as it is handled, so bytes that are
+  wrong raise their error there. Upstream then shows it and closes the connection.
+- The client's own `connectConfirm`, which `NetClient` calls once the world is loaded, has to reach the server.
+
+What to count on:
+
+- A buffer is opaque. Its first byte is upstream's packet id and the rest is upstream's bytes, but deltas against what a
+  client already has may change that without changing the calls above.
+- A snapshot packet holds 800 bytes (upstream's `maxSnapshotSize`) and what goes over with its last entity. Send one that
+  the unreliable event can't carry over the reliable one. The world is one buffer, as large as a save: split it if the
+  transport has a limit.
+- A player is sent snapshots every `Administration.Config.snapshotInterval` milliseconds, 200 unless set.
+
 ## To come
 
 - Loading and saving a world, and maps from Mindustry's files (the saves lanes' `SaveIO`).
-- Menus and text inputs that world processors open for a player, and a player's plans shown to their team.
-- Snapshots: per player, as a buffer codec with deltas, respecting fog of war.
+- A player's plans shown to their team (`clientPlanSnapshot`), and menus built by a server (`menuBuilderChoose`).
+- Deltas inside the snapshots' buffers.
 - Appearance: a skin id and a name-style id per unit, building and player, which the renderer reads.
 - The Hex PvP and Tower Defense presets, and the hexes each team holds in a round's result.
 - Schematics: encode and decode Mindustry schematic strings.

@@ -22,6 +22,7 @@
 -- - The @Remote statics (setTileBlocks, fillTileFloors, buildHealthUpdate and the rest) are module functions;
 --   Call runs them. setFloor, setOverlay and setTeam each cover their static @Remote form too.
 -- - tileSet is an ordered set, as BuildingComp's tmpTiles is and for its reason: Java's order is arbitrary.
+-- - setBlock returns early where a map being made sets a block without a building over itself. It changes nothing there.
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
 local Geometry = require("../arc/math/geom/Geometry")
@@ -397,6 +398,20 @@ end
 
 -- team is derelict and rotation 0 when left out, and entityprov the block's newBuilding.
 function Tile.setBlock(self: Tile, type: any, team: any?, rotation: number?, entityprov: (() -> any)?)
+	-- A shortcut of the port's: while a map is made, a block without a building set over itself changes nothing, and only
+	-- the call below is left. A map's filters each do it to every tile. The editor's tiles count what they are told.
+	if
+		type == self.blockField
+		and self.build == nil
+		and getmetatable(self :: any) == Tile
+		and world():isGenerating()
+		and not type:hasBuilding()
+		and not type:isMultiblock()
+	then
+		type:blockChanged(self)
+		return
+	end
+
 	self.changing = true
 
 	if type:isStatic() or self.blockField:isStatic() then

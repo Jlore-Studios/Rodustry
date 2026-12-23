@@ -45,9 +45,11 @@ function patches.launch(): () -> ()
 	Core.bundle = I18NBundle.createEmptyBundle()
 	Core.atlas = nil :: any
 	Log.logger = function() end
-	-- An earlier spec's entities, and the file the patcher's parser read last.
+	-- An earlier spec's entities, the file the patcher's parser read last, and the content that failed in the last pack
+	-- that had some.
 	Groups.init()
 	DataPatcher.parser = nil
+	DataPatcher.dpMod.erroredContent:clear()
 	patches.base()
 	return function()
 		Vars.headless, Core.bundle, Log.logger, Log.useColors = headless, bundle, logger, useColors

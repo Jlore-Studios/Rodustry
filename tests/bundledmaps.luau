@@ -8,6 +8,7 @@
 -- bundledmaps(part, parts) is one part of them, as a spec's tests: a spec runs on one core.
 
 local fs = require("@lune/fs")
+local process = require("@lune/process")
 local assert = require("./assert")
 local savefiles = require("./savefiles")
 local Core = require("../src/core/arc/Core")
@@ -17,8 +18,9 @@ local SaveIO = require("../src/core/io/SaveIO")
 local Vars = require("../src/core/Vars") :: any
 
 -- Every how many files that write the same twice are written twice, and are played. Files that Java writes another way
--- the second time are all written twice.
-local AGAIN, PLAYED = 8, 8
+-- the second time are all written twice. With RODUSTRY_MAPS=all in the environment, every file is written twice and played.
+local ALL = process.env.RODUSTRY_MAPS == "all"
+local AGAIN, PLAYED = if ALL then 1 else 8, if ALL then 1 else 8
 
 local function check(row: any, seed: number)
 	local file = Fi.new("map.msav")
@@ -53,7 +55,7 @@ local function check(row: any, seed: number)
 		savefiles.load(save :: buffer)
 		savefiles.same(savefiles.written(), row.again or row.written, `{row.path}, saved and loaded`)
 	end
-	if row.played ~= nil and seed % PLAYED == 1 then
+	if row.played ~= nil and (ALL or seed % PLAYED == 1) then
 		savefiles.begin(seed)
 		Vars.world:loadMap(map)
 		savefiles.same(savefiles.written(), row.played, `{row.path}, played`)

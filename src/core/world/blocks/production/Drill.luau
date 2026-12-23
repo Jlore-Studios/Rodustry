@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/Drill.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bar's contents.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the building's field warmup is warmupField.
 
 -- A block that mines the ore under it: countOre picks the dominant mineable item under a
 -- tile, and its building produces it every getDrillTime ticks, faster with a liquid boost.
@@ -13,9 +13,7 @@
 --     ContentData fills in place (itemArray) needs none.
 --   - A Tile is read through its ported methods (drop, block, getLinkedTilesAs), so canMine
 --     and countOre are whole over a tile that has them; the Tiles come with the world.
---
--- Partial (port/status.json), each missing path erroring "not yet ported": the drill-speed bar's contents,
--- since Bar is the UI's.
+local Bar = require("../../../ui/Bar")
 local Blending = require("../../../arc/graphics/Blending")
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
@@ -36,11 +34,13 @@ local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local ObjectFloatMap = require("../../../arc/struct/ObjectFloatMap")
 local ObjectIntMap = require("../../../arc/struct/ObjectIntMap")
+local Pal = require("../../../graphics/Pal")
 local Seq = require("../../../arc/struct/Seq")
 local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
+local Strings = require("../../../arc/util/Strings")
 local Time = require("../../../arc/util/Time")
 local Vars = require("../../../Vars")
 
@@ -50,10 +50,6 @@ local Drill = setmetatable({}, Block)
 Drill.__index = Drill
 
 export type Drill = any
-
-local function notPorted(what: string): never
-	error(`Drill: not yet ported ({what})`, 3)
-end
 
 -- A dumped map (a plain table of pairs) back in its class, and a dumped list back in a Seq.
 local function adoptCollections(self: Drill)
@@ -180,8 +176,17 @@ end
 function Drill.setBars(self: Drill)
 	Block.setBars(self)
 
-	self:addBar("drillspeed", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("drillspeed", function(e: any): any
+		return Bar.new(function(): string
+			return Core.bundle:format(
+				"bar.drillspeed",
+				{ Strings.fixed(f32(f32(e.lastDrillSpeed * 60) * e.timeScale), 2) }
+			)
+		end, function(): any
+			return Pal.ammo
+		end, function(): number
+			return e.warmupField
+		end)
 	end)
 end
 
@@ -254,9 +259,10 @@ function Drill.drawPlace(self: Drill, x: number, y: number, rotation: number, va
 end
 
 function Drill.getDrillTime(self: Drill, item: any): number
-	return f32(
-		f32(self.drillTime + f32(self.hardnessDrillMultiplier * item.hardness)) / self.drillMultipliers:get(item, 1)
-	)
+	local time = f32(self.drillTime + f32(self.hardnessDrillMultiplier * item.hardness))
+	-- most drills have none
+	local multipliers = self.drillMultipliers
+	return if multipliers.size == 0 then time else f32(time / multipliers:get(item, 1))
 end
 
 function Drill.setStats(self: Drill)
@@ -280,7 +286,7 @@ function Drill.setStats(self: Drill)
 		)
 	)
 
-	self.stats:add(Stat.drillSpeed, f32(60 / self.drillTime * self.size * self.size), StatUnit.itemsSecond)
+	self.stats:add(Stat.drillSpeed, f32(f32(f32(60 / self.drillTime) * self.size) * self.size), StatUnit.itemsSecond)
 
 	if self.liquidBoostIntensity ~= 1 then
 		local consBase = self:findConsumer(function(f: any): boolean

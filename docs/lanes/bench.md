@@ -9,12 +9,13 @@ where a file says `--!native`), on a cloud container's 2.3 GHz Xeon, the middle 
 
 | Scenario | mean | p95 | worst | opening | against 16.7 ms |
 |---|---|---|---|---|---|
-| `serpulo`: 6,600 buildings, 280 units | 113.1 | 143.8 | 3,282 | 13,911 | 7 times too slow |
-| `hex`: 16 players with a base and 14 units each | 88.4 | 144.9 | 481 | 1,395 | 5 times too slow |
-| `tower`: wave 40, 44 enemies, 360 buildings | 11.0 | 16.9 | 30 | 27 | holds, with little room |
+| `serpulo`: 6,600 buildings, 280 units | 54.8 | 70.8 | 913 | 5,192 | 3.3 times too slow |
+| `hex`: 16 players with a base and 14 units each | 46.2 | 73.4 | 191 | 536 | 2.8 times too slow |
+| `tower`: wave 40, 44 enemies, 360 buildings | 5.7 | 8.4 | 13 | 16 | holds, with room |
 
 So today a server could hold a full tower defense wave, but neither a full hex round nor a large late map: those would run at
-about 11 and 9 ticks a second. `serpulo` would also stand still for 13 s as it starts, and for 3 s in the middle.
+about 22 and 18 ticks a second. `serpulo` would also stand still for 5 s as it starts, and for a second in the middle. The
+first baseline, before any of this, was 113, 88 and 11 ms.
 
 These are not Roblox's own numbers: nobody has run the port on a Roblox server yet. Its processors and its native code
 differ, so take them as a guide to size, not as a promise.
@@ -32,14 +33,19 @@ differ, so take them as a guide to size, not as a promise.
    - A mode has no place in the API yet, so `hex` and `tower` make a world and start the mode on its `Host`. Use
      `ModeServer` (`lane/game-08-players`) once it is in `main`.
 
+2. `lane/bench-04-native`: 93 more modules say `--!native`, and `lune run bench compare <folder>` judges a change.
+   - By `compare`: `serpulo` takes 0.69 of the time, `hex` 0.59, `tower` 0.64. Openings take 0.43 to 0.61. Same worlds.
+   - Everything native would give a few percent more, for 69 MB of code instead of 9. `bench/README.md` says how a module
+     joins the list, and `sh bench/native-size.sh` what it costs. No function is over a limit of the compiler's.
+   - Roblox doesn't publish its limit on the memory of native code. On the first live server, look at
+     `debug.dumpcodesize()`.
+   - The directive is one line in files of `pathfinding` and `maps` as well. The coordinator gave this lane that part.
+
 ## Who makes what faster
 
-The coordinator split the work by area, so that no two lanes change the same files:
-
-- `pathfinding`: `src/core/ai` and the path threads.
-- `maps`: `src/core/entities` (units, bullets, collisions, quadtrees, groups, abilities, weapons), and Arc's structs and math.
-- `bench`: `src/core/world`, logic, `core/World`, and what crosses all of them, such as which modules say `--!native`.
-  Also `entities/comp/BuildingComp.luau`, since buildings are this lane's.
+docs/LANES.md has the split, by files: `pathfinding` the path threads, `maps` the entities and Arc's structs and math,
+`payloads` consumers, modules and most blocks, `distribution` conveyors, storage and power, `liquids` the client's frame.
+This lane has `BuildingComp`, `core/World`, `Teams`, `BlockIndexer`, `src/core/logic`, and what crosses them all.
 
 ## The hottest functions
 
@@ -123,11 +129,18 @@ The bench rows above, a slice each, and which modules should say `--!native`.
 - `pathfinding`: upstream searches for the units' paths on a thread, and the port does every request in the tick it is made.
   Making a search faster makes the stall shorter, but a big order will always be felt in one tick. Spreading the requests
   over ticks would change when units get their paths, so it isn't this lane's to do.
-- `pathfinding`: **`lane/bench-02-paths` is yours to take, or to leave.** It has no pull request. It was written before the
+- `pathfinding`: `lane/bench-02-paths` is yours. It has no pull request. It was written before the
   areas were split, and changes `ControlPathfinder.luau` and `PathfindQueue.luau`: `--!native`, plain tables for the costs and
   the way back in place of `IntFloatMap` and `IntIntMap`, and an entry of the queue is passed over when its cluster was already
   expanded at the same cost. `serpulo`'s opening went from 13,165 to 2,929 ms and its worst tick from 2,848 to 675 ms, with the
   same world hashes, and the three path specs pass. `tools/parity check` has not been run on it.
+- `maps`, and whoever makes a hot module faster: **a tick calls `Num.f32` more than 300,000 times**, and a call into another
+  module takes 14 ns where a local function, which the compiler puts in place of the call, takes 4. So in a hot module
+  `local f32 = Num.f32` can be a local copy: `local scratch = buffer.create(4)`, and a `local function f32` with the two lines
+  of `Num.f32`. The same bits, 3 ms a tick for all of them. By module, calls a tick in `serpulo` and `hex`: `Rect` 73,000 and
+  146,000, `Mathf` 66,000 and 36,000 (with 18,000 and 8,000 each of `Num.min` and `Num.max`), `Vec2` 32,000 and 25,000,
+  `QuadTree` 20,000 and 19,000, `UnitComp` 11,000 and 8,000, `Weapon` 9,000 and 7,000, `Angles` and `PhysicsProcess` 8,000 each.
+  This lane does it in `BuildingComp`, `Conveyor` and the other blocks.
 - `api`: `Status.buildings` leaves out what doesn't update (walls) and conveyors that sleep: `serpulo` has 6,592 buildings
   and it says about 4,600. docs/API.md could say so.
 

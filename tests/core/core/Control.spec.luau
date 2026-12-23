@@ -20,8 +20,11 @@ local Events = require("../../../src/core/arc/Events") :: any
 local Fx: any = require("../../../src/core/content/Fx")
 local GameState = require("../../../src/core/core/GameState") :: any
 local Groups = require("../../../src/core/gen/Groups")
+local DesktopInput: any = require("../../../src/core/input/DesktopInput")
 local InputHandler: any = require("../../../src/core/input/InputHandler")
+local MobileInput: any = require("../../../src/core/input/MobileInput")
 local JsonIO: any = require("../../../src/core/io/JsonIO")
+local Locale = require("../../../src/core/java/Locale")
 local Log = require("../../../src/core/arc/util/Log")
 local MockAudio = require("../../../src/core/arc/mock/MockAudio") :: any
 local Musics = require("../../../src/core/gen/Musics") :: any
@@ -49,7 +52,8 @@ local Timer = require("../../../src/core/arc/util/Timer") :: any
 local Vars: any = require("../../../src/core/Vars")
 
 local NULL = "null"
-local java: any = json.decode(fs.readFile("data/upstream/vectors/liquids-control.json"), { null = NULL }).lives
+local vectors: any = json.decode(fs.readFile("data/upstream/vectors/liquids-control.json"), { null = NULL })
+local java = vectors.lives
 local float, bits = Num.intBitsToFloat, Num.floatToRawIntBits
 local State = GameState.State
 local states = { State.paused, State.playing, State.menu }
@@ -292,7 +296,7 @@ end
 local processors = Seq.new()
 
 local function newInput(desktop: boolean): any
-	local input: any = { desktop = desktop }
+	local input: any = setmetatable({}, if desktop then DesktopInput else InputHandler)
 	input.update = sayer("input update")
 	input.updateState = sayer("input state")
 	input.updateSelectQuadtree = sayer("input tree")
@@ -391,16 +395,6 @@ local function newUi(): any
 			end,
 		},
 	}
-end
-
--- Logic.gameOver, which the game lane's Logic has.
-local function gameOver(winner: any)
-	Vars.state.stats.wavesLasted = Vars.state.wave
-	Vars.state.won = Vars.player.team == winner
-	Time.run(60 * 3, function()
-		Vars.ui.restart:show(winner)
-	end)
-	Vars.netClient:setQuiet()
 end
 
 local current = {
@@ -579,7 +573,6 @@ local function game()
 	Time.setDeltaProvider(function()
 		return 1
 	end)
-	Remote.runs.gameOver = gameOver
 end
 
 local places: { any } = {}
@@ -633,13 +626,6 @@ local function start(life: number): any
 	end)
 	made.saves = newSaves()
 	made.input = newInput(life % 3 ~= 2)
-	function made.applySectorDamage(_: any, fraction: number)
-		-- What SectorDamage does without an enemy to come from anywhere: every core goes.
-		assert.equal(fraction, 1)
-		for _, c in Vars.state.rules.defaultTeam:cores():copy() do
-			c.tile:remove()
-		end
-	end
 	Blocks.coreShard.landMusic = if life % 4 == 1 then nil else newSong()
 	Vars.control = made
 	control = made
@@ -1009,28 +995,81 @@ tests["it does what Java's does as things happen in a game"] = function()
 	end)
 end
 
-tests["what isn't ported errors until a host has it"] = function()
+tests["the player is made from the settings, with an input for what they play on"] = function()
+	local default = Locale.getDefault()
+	playing(function()
+		start(0)
+		Locale.setDefault(Locale.new("fr", "CA"))
+		for i, want in vectors.players do
+			local label = `player {i - 1}`
+			Core.settings:put("name", want[1])
+			Core.settings:put("locale", want[2])
+			Core.settings:put("color-0", want[3])
+			Vars.mobile = want[4]
+			Vars.state.state = if want[5] then State.paused else State.menu
+			Groups.clear()
+			local added = {}
+			local function handler(name: string): any
+				return {
+					new = function(): any
+						return {
+							name = name,
+							add = function(self: any)
+								table.insert(added, self)
+							end,
+						}
+					end,
+				}
+			end
+			Control.DesktopInput, Control.MobileInput = handler("DesktopInput"), handler("MobileInput")
+			local made, heard = listeners.capture(function(): any
+				local own: any = setmetatable({}, Control)
+				own:loadSync()
+				return own
+			end)
+			local player = Vars.player
+			assert.equal(#added, want[11], label)
+			listeners.add(heard)
+			Events.fire(EventType.ClientLoadEvent.new())
+			listeners.remove(heard)
+			assert.equal(#added == 1 and added[1] == made.input, want[12], label)
+			assert.equal(
+				{ player.name, player.locale, Num.int32(player.color:rgba()), made.input.name, Groups.player:size() } :: { any },
+				{ want[6], want[7], want[8], want[9], want[10] } :: { any },
+				label
+			)
+		end
+	end)
+	Locale.setDefault(default)
+	Control.DesktopInput, Control.MobileInput = nil, nil
+	Vars.mobile = false
+end
+
+tests["without a host's own, the input is DesktopInput or MobileInput"] = function()
+	playing(function()
+		start(0)
+		for _, mobile in { false, true } do
+			Vars.mobile = mobile
+			local made = listeners.capture(function(): any
+				local own: any = setmetatable({}, Control)
+				own:loadSync()
+				return own
+			end)
+			local class = if mobile then MobileInput else DesktopInput
+			assert.truthy(rawequal(getmetatable(made.input), class), if mobile then "a phone" else "a computer")
+		end
+	end)
+	Vars.mobile = false
+end
+
+tests["a game that is saved on its own is saved as it ends"] = function()
 	playing(function()
 		start(0)
 		local made = listeners.capture(Control.new)
+		assert.equal(made.input, nil, "until its player is made")
 		local rules = Vars.state.rules
-		local function without(what: string, run: () -> ())
-			assert.errors(run, `not yet ported ({what})`)
-		end
 		made.saves = newSaves()
-		without("DesktopInput", function()
-			made:update()
-		end)
-		without("DesktopInput", function()
-			made:setInput(newInput(true))
-		end)
 		made.input = newInput(true)
-		without("Player", function()
-			made:loadSync()
-		end)
-		without("SectorDamage", function()
-			made:applySectorDamage(1)
-		end)
 
 		-- A game that is saved on its own is saved as it ends, but not from the menu, nor a lost one, nor a server's.
 		made.saves.now = newSlot()
@@ -1176,7 +1215,6 @@ tests["what it tells others of what happens"] = function()
 		state.wave, state.stats.wavesLasted = 17, 0
 		fire(EventType.GameOverEvent.new(Team.crux))
 		assert.equal(lasted, 17)
-		Remote.runs.gameOver = gameOver
 
 		control:loadAsync()
 		assert.equal(

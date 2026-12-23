@@ -1,31 +1,59 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- The client's end of the remotes: sends intents, and hears snapshots, put together again, and events by name.
+-- The client's end of the remotes: asks to be let into the world, sends intents, and hears the world's packets, whole and
+-- one at a time, and events by name.
+--
+--   local link = Link.new(function(packet)
+--     provider:receive(PacketCodec.read(packet, true))      provider: host/HostNet
+--   end, {})
+--   link:enter({ mobile = true })     from here on packets come: first the world
+--   link:send(intent)                 a table (docs/API.md)
+--   link:leave()                      out of the world, but still in the place
+--
+-- Each enter() begins a new session, and what was still on its way in an earlier one is dropped.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local shared = ReplicatedStorage:WaitForChild("RodustryShared")
-local Pieces = require(shared:WaitForChild("Pieces")) :: any
+local Frames = require(shared:WaitForChild("Frames")) :: any
+local Plain = require(shared:WaitForChild("Plain")) :: any
 local Remotes = require(shared:WaitForChild("Remotes")) :: any
 
 local Link = {}
 Link.__index = Link
 
 export type Link = typeof(setmetatable(
-	{} :: { remotes: any, joiner: any, handlers: { [string]: (data: any) -> () } },
+	{} :: { remotes: any, handlers: { [string]: (data: any) -> () }, session: number, reader: any },
 	Link
 ))
 
--- onSnapshot hears each snapshot that arrives whole and newer than the last. handlers holds a function for each event.
-function Link.new(onSnapshot: (snapshot: buffer) -> (), handlers: { [string]: (data: any) -> () }): Link
+-- What a client says of itself as it enters: whether it is a phone, and its player's color ("rrggbb"). The server knows
+-- the name and the language from Roblox.
+export type Enter = { mobile: boolean?, color: string? }
+
+-- onPacket hears each packet of the world. handlers holds a function for each event.
+function Link.new(onPacket: (packet: buffer) -> (), handlers: { [string]: (data: any) -> () }): Link
 	local self = setmetatable({
 		remotes = Remotes.wait(),
-		joiner = Pieces.Joiner.new(),
 		handlers = handlers,
+		session = 0,
+		reader = Frames.Reader.new(),
 	}, Link)
-	self.remotes.Snapshots.OnClientEvent:Connect(function(piece: buffer)
-		local snapshot = self.joiner:add(piece)
-		if snapshot ~= nil then
-			onSnapshot(snapshot)
+	local function all(session: number, packets: { buffer })
+		for _, packet in packets do
+			-- One of them may have had the client leave.
+			if session == self.session then
+				onPacket(packet)
+			end
+		end
+	end
+	self.remotes.Packets.OnClientEvent:Connect(function(session: number, chunk: buffer)
+		if session == self.session then
+			all(session, self.reader:read(chunk))
+		end
+	end)
+	self.remotes.Snapshots.OnClientEvent:Connect(function(session: number, bundle: buffer)
+		if session == self.session then
+			all(session, Frames.open(bundle))
 		end
 	end)
 	self.remotes.Events.OnClientEvent:Connect(function(name: string, data: any)
@@ -39,8 +67,19 @@ function Link.new(onSnapshot: (snapshot: buffer) -> (), handlers: { [string]: (d
 	return self
 end
 
-function Link.send(self: Link, intent: buffer)
-	self.remotes.Intents:FireServer(intent)
+function Link.send(self: Link, intent: { [string]: any })
+	self.remotes.Intents:FireServer(Plain.encode(intent))
+end
+
+function Link.enter(self: Link, as: Enter)
+	self.session += 1
+	self.reader = Frames.Reader.new()
+	self:send({ type = "enter", session = self.session, mobile = as.mobile, color = as.color })
+end
+
+function Link.leave(self: Link)
+	self.session += 1
+	self:send({ type = "leave" })
 end
 
 return Link

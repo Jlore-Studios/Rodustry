@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/UI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: init makes no fragments or dialogs, and labels wait for WorldLabel.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: the dialogs no lane has ported yet stand in for themselves, and labels wait for WorldLabel.
 
 -- The game's user interface: its fragments and dialogs, and the messages anything can show.
 --
@@ -9,8 +9,10 @@
 --   overloads differ in that.
 -- - Upstream's fields are there once init makes them, so a host or a test can set hudfrag, loadfrag and the rest itself.
 -- - loadUnits is the part of init that formatAmount needs.
--- - Not yet ported: init, which waits for the fragments and dialogs. PerfCounter's
---   timing of update is left out with the rest of its (Logic's header).
+-- - init requires what it makes as it makes it, since the fragments and dialogs use this module.
+-- - Not yet ported: the dialogs that init makes with absent(name). Each says it isn't shown, which it never is, and
+--   errors on anything else. The change that ports one requires it in its place. PerfCounter's timing of update is left
+--   out with the rest of its (Logic's header).
 local Actions = require("../arc/scene/actions/Actions")
 local Align = require("../arc/util/Align")
 local ClickListener = require("../arc/scene/event/ClickListener")
@@ -29,6 +31,7 @@ local IntMap = require("../arc/struct/IntMap")
 local Interp = require("../arc/math/Interp")
 local JavaString = require("../java/JavaString")
 local KeyCode = require("../arc/input/KeyCode")
+local Loadable = require("../arc/assets/Loadable")
 local Log = require("../arc/util/Log")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
@@ -49,6 +52,7 @@ local Tooltip = require("../arc/scene/ui/Tooltip")
 local Touchable = require("../arc/scene/event/Touchable")
 local Vars = require("../Vars")
 local Vec2 = require("../arc/math/geom/Vec2")
+local WidgetGroup = require("../arc/scene/ui/layout/WidgetGroup") :: any
 
 local f32 = Num.f32
 
@@ -60,8 +64,20 @@ export type UI = any
 -- Float.MAX_VALUE
 local FLOAT_MAX = 3.4028234663852886e38
 
-local function notPorted(what: string): never
-	return error(`UI: not yet ported ({what})`, 0)
+-- What stands for a dialog that isn't ported yet.
+local function absent(name: string): any
+	return setmetatable({
+		isShown = function(): boolean
+			return false
+		end,
+	}, {
+		__index = function(_, key: any): never
+			return error(`UI: not yet ported ({name}.{key})`, 0)
+		end,
+		__newindex = function(_, key: any): never
+			return error(`UI: not yet ported ({name}.{key})`, 0)
+		end,
+	})
 end
 
 -- A string of the bundle's, if it starts with "@".
@@ -88,6 +104,9 @@ function UI.new(): UI
 	Fonts.loadFonts()
 	return self
 end
+
+UI.getName = Loadable.getName
+UI.getDependencies = Loadable.getDependencies
 
 function UI.loadColors()
 	Colors.put("accent", Pal.accent)
@@ -180,8 +199,77 @@ function UI.update(_self: UI)
 	PerfCounter.ui:end_()
 end
 
-function UI.init(_self: UI)
-	notPorted("init: the fragments and dialogs")
+function UI.init(self: UI)
+	UI.loadUnits()
+
+	self.menuGroup = WidgetGroup.new()
+	self.hudGroup = WidgetGroup.new()
+
+	self.menufrag = (require :: any)("../ui/fragments/MenuFragment").new()
+	self.hudfrag = (require :: any)("../ui/fragments/HudFragment").new()
+	self.hints = (require :: any)("../ui/fragments/HintsFragment").new()
+	self.chatfrag = (require :: any)("../ui/fragments/ChatFragment").new()
+	self.minimapfrag = (require :: any)("../ui/fragments/MinimapFragment").new()
+	self.listfrag = (require :: any)("../ui/fragments/PlayerListFragment").new()
+	self.loadfrag = (require :: any)("../ui/fragments/LoadingFragment").new()
+	self.consolefrag = (require :: any)("../ui/fragments/ConsoleFragment").new()
+	self.perffrag = (require :: any)("../ui/fragments/PerformanceFragment").new()
+
+	self.picker = (require :: any)("../ui/dialogs/ColorPicker").new()
+	self.effects = (require :: any)("../ui/dialogs/EffectsDialog").new()
+	self.editor = (require :: any)("../editor/MapEditorDialog").new()
+	self.controls = (require :: any)("../ui/dialogs/KeybindDialog").new()
+	self.restart = absent("GameOverDialog")
+	self.join = (require :: any)("../ui/dialogs/JoinDialog").new()
+	self.discord = absent("DiscordDialog")
+	self.load = absent("LoadDialog")
+	self.custom = (require :: any)("../ui/dialogs/CustomGameDialog").new()
+	self.language = (require :: any)("../ui/dialogs/LanguageDialog").new()
+	self.database = (require :: any)("../ui/dialogs/DatabaseDialog").new()
+	self.settings = (require :: any)("../ui/dialogs/SettingsMenuDialog").new()
+	self.host = (require :: any)("../ui/dialogs/HostDialog").new()
+	self.paused = absent("PausedDialog")
+	self.about = (require :: any)("../ui/dialogs/AboutDialog").new()
+	self.bans = (require :: any)("../ui/dialogs/BansDialog").new()
+	self.admins = (require :: any)("../ui/dialogs/AdminsDialog").new()
+	self.traces = (require :: any)("../ui/dialogs/TraceDialog").new()
+	self.maps = (require :: any)("../ui/dialogs/EditorMapsDialog").new()
+	self.content = (require :: any)("../ui/dialogs/ContentInfoDialog").new()
+	self.planet = absent("PlanetDialog")
+	self.research = absent("ResearchDialog")
+	self.mods = (require :: any)("../ui/dialogs/ModsDialog").new()
+	self.schematics = absent("SchematicsDialog")
+	self.logic = (require :: any)("../logic/LogicDialog").new()
+	self.fullText = (require :: any)("../ui/dialogs/FullTextDialog").new()
+	self.campaignComplete = absent("CampaignCompleteDialog")
+	self.campaignRules = absent("CampaignRulesDialog")
+
+	local scene: any = Core.scene
+	local group = scene.root
+
+	self.menuGroup:setFillParent(true)
+	self.menuGroup.touchableField = Touchable.childrenOnly
+	self.menuGroup:visible(function(): boolean
+		return Vars.state:isMenu()
+	end)
+	self.hudGroup:setFillParent(true)
+	self.hudGroup.touchableField = Touchable.childrenOnly
+	self.hudGroup:visible(function(): boolean
+		return Vars.state:isGame()
+	end)
+
+	scene:add(self.menuGroup)
+	scene:add(self.hudGroup)
+
+	self.hudfrag:build(self.hudGroup)
+	self.menufrag:build(self.menuGroup)
+	self.chatfrag:build(self.hudGroup)
+	self.minimapfrag:build(self.hudGroup)
+	self.listfrag:build(self.hudGroup)
+	self.consolefrag:build(self.hudGroup)
+	self.loadfrag:build(group)
+	self.perffrag:build(group);
+	(require :: any)("../ui/fragments/FadeInFragment").new():build(group)
 end
 
 -- The part of upstream's init that formatAmount needs.

@@ -12,7 +12,8 @@ How long the port takes for a tick (docs/PLAN.md, M17), on three worlds of `src/
 lune run bench                      # each once, against bench/baseline.json
 lune run bench hex --runs 3         # one of them, the run in the middle of three
 lune run bench save                 # writes the baseline, from three runs each
-lune run bench profile hex          # where its time goes, by function
+lune run bench profile hex          # where its time goes, by function, without what the profiler itself costs
+lune run bench allocations hex      # what makes garbage, by function
 lune run bench compare ../before    # this checkout against another, such as a git worktree of the code before a change
 ```
 
@@ -35,9 +36,11 @@ meant to change the game, run `lune run bench save` and commit the baseline with
 **Run nothing else meanwhile.** On a shared machine, single runs of the same code were up to 1.5 times apart, and 1.2 times
 once scaled by the machine's speed. To judge a change, use `compare`. It runs the two checkouts in turn, three times each,
 and takes each tick's least time: a tick does the same work in every run, so what it took beyond the least was the
-machine's. That finds changes of a few percent. Its means include the opening second, all but the first tick.
+machine's. That finds changes of a tenth, and with `--runs 6` one of a few percent. Its means include the opening second, all but the first tick.
 
 ## As a Roblox server
+
+The bench calls the API's `settleClasses`, as a server should once it has a world.
 
 Lune compiles every module to native code. A Roblox server interprets each one that doesn't say `--!native`. So the
 bench has its own loader (`loader.luau`), which does as Roblox does. `--as native` shows what native code everywhere would

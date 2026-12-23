@@ -26,6 +26,7 @@ local Bits = require("../../src/core/arc/struct/Bits")
 local ContentData = require("../../src/core/content/ContentData")
 local ContentType = require("../../src/core/ctype/ContentType")
 local DrawPart = require("../../src/core/entities/part/DrawPart")
+local IntSet = require("../../src/core/arc/struct/IntSet")
 local Vars = require("../../src/core/Vars")
 local json = require("../json")
 local lib = require("./lib")
@@ -117,6 +118,7 @@ end
 -- where one Luau table holds one of them under the plain name and the other under the port's own
 -- (ConsumePowerDynamic's header: usage the number, usageFunc the function).
 local RENAMED: { [string]: { [string]: string } } = {
+	["arc.files.Fi"] = { file = "fileField", type = "typeField" },
 	-- BasicGenerator has a method ore too.
 	["mindustry.maps.planet.AsteroidGenerator"] = {
 		ore = "oreField",
@@ -203,7 +205,15 @@ local function compareObject(expected: { [string]: any }, actual: any, path: str
 end
 
 local function itemsOf(actual: any): { any }?
-	if isCollection(actual) then
+	if IntSet.instanceOf(actual) then
+		-- Its members, sorted, as the dump has them.
+		local out = {}
+		actual:each(function(member: number)
+			table.insert(out, member)
+		end)
+		table.sort(out)
+		return out
+	elseif isCollection(actual) then
 		if type(actual.items) == "table" and type(actual.get) == "function" and actual.keyTable == nil then
 			-- A Seq (or kin): its items in order.
 			local out = {}
@@ -264,7 +274,8 @@ local function compareArray(expected: { any }, actual: any, path: string, seen: 
 	local list = itemsOf(actual)
 	if list ~= nil then
 		seen[path] = actual
-		local n = if isCollection(actual) then actual.size else #list
+		-- An array with nulls in it has its length as n.
+		local n = if isCollection(actual) then actual.size else actual.n or #list
 		if n ~= #expected then
 			return `{path}: expected {#expected} items, got {n}`
 		end
@@ -381,29 +392,6 @@ end
 compare = function(expected: any, actual: any, path: string, seen: { [string]: any }): string?
 	if expected == NULL then
 		return if actual == nil then nil else `{path}: expected null, got {show(actual)}`
-	end
-	-- A Java array can end in nulls, which a Luau array drops (an all-null array, rain's splashes, decodes to
-	-- {}): compare without the trailing nulls. Every non-null entry still has to match, at its own index, so
-	-- this only gives up the length past the last value -- the part no Luau array can hold. A collection keeps
-	-- its own size, trailing nulls included, so it compares whole.
-	if
-		type(expected) == "table"
-		and #expected > 0
-		and expected["$class"] == nil
-		and expected["$map"] == nil
-		and not isCollection(actual)
-	then
-		local n = #expected
-		while n > 0 and expected[n] == NULL do
-			n -= 1
-		end
-		if n < #expected then
-			local stripped = table.create(n)
-			for i = 1, n do
-				stripped[i] = expected[i]
-			end
-			expected = stripped
-		end
 	end
 	local kind = type(expected)
 	if kind ~= "table" then

@@ -148,7 +148,7 @@ return {
 		assert.equal(#result.failures, failing - legStep)
 	end),
 
-	["unit targetFlags match, Java's trailing nulls dropped"] = function()
+	["unit targetFlags match, Java's nulls among them"] = function()
 		local result = check()
 		for _, m in result.failures do
 			assert.truthy(m.field ~= "targetFlags", `{m.ref}: {m.why}`)
@@ -213,13 +213,21 @@ return {
 		assert.equal(parity.compare({ ["$double"] = "0.8" }, 0.8), nil)
 	end,
 
-	["a Java array's trailing nulls compare dropped, its values at their own indices"] = function()
+	["a Java array's nulls count in its length, which is the array's n, and its values are at their own indices"] = function()
 		check()
-		assert.equal(parity.compare({ 1, lib.NULL, lib.NULL }, { 1 }), nil)
-		assert.equal(parity.compare({ lib.NULL, lib.NULL }, {}), nil)
-		assert.truthy(parity.compare({ 1, lib.NULL, lib.NULL }, {}) ~= nil)
-		assert.truthy(parity.compare({ 1, lib.NULL, 2 }, { 1 }) ~= nil)
+		assert.equal(parity.compare({ 1, lib.NULL, lib.NULL }, table.pack(1, nil, nil)), nil)
+		assert.equal(parity.compare({ lib.NULL, lib.NULL }, { n = 2 }), nil)
+		assert.equal(parity.compare({ lib.NULL, 2 }, table.pack(nil, 2)), nil)
+		assert.truthy(parity.compare({ 1, lib.NULL, lib.NULL }, { 1 }) ~= nil, "one of another length")
+		assert.truthy(parity.compare({ lib.NULL }, {}) ~= nil, "an empty one")
+		assert.truthy(parity.compare({ 1, lib.NULL, lib.NULL }, { n = 3 }) ~= nil)
+		assert.truthy(parity.compare({ 1, lib.NULL, 2 }, table.pack(1, nil, nil)) ~= nil)
 		assert.truthy(parity.compare({ lib.NULL, 2 }, { 2 }) ~= nil, "a null before a value still has to be null")
+		-- an array that says how long it is compares whole
+		assert.equal(parity.compare({ 1, lib.NULL }, { [1] = 1, n = 2 }), nil)
+		assert.equal(parity.compare({ lib.NULL, 2, lib.NULL }, { [2] = 2, n = 3 }), nil)
+		assert.truthy(parity.compare({ 1, lib.NULL }, { [1] = 1, n = 3 }) ~= nil)
+		assert.truthy(parity.compare({ lib.NULL, lib.NULL }, { n = 1 }) ~= nil)
 	end,
 
 	["it compares content by reference and colors by their text"] = function()

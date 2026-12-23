@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/Control.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no input or player of its own yet, which a host may give it.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the package-private playSector has a name of its own.
 
 -- Control module.
 -- Handles all input, saving and keybinds.
@@ -13,12 +13,9 @@
 -- - What it tells the screens and the platform goes to Vars.ui and Vars.platform, the host's, by upstream's names.
 -- - The package-private playSector(origin, sector, reloader) is playSectorReloader. playSector(sector) and
 --   playSector(origin, sector) are playSector(a, b?).
--- - An input handler says that it is a DesktopInput by its field desktop, until that class is ported.
+-- - input is null until createPlayer() makes it, as Java's is. A host with an input class of its own puts it in
+--   Control.MobileInput or Control.DesktopInput.
 -- - A SaveException is an error whose class, as Throwable.of() reads it, is mindustry.io.SaveIO$SaveException.
---
--- Partial (port/status.json), each erroring "not yet ported" until a host or another lane sets it:
--- - input (input/DesktopInput, MobileInput) is a field that errors when used. createPlayer() needs gen/Player, and a base
---   that was lost needs SectorDamage.
 local AttackIndicators = require("../game/AttackIndicators")
 local BaseDialog = require("../ui/dialogs/BaseDialog") :: any
 local Build = require("../world/Build") :: any
@@ -33,14 +30,18 @@ local Fx = require("../content/Fx") :: any
 local GameState = require("./GameState") :: any
 local Interval = require("../arc/util/Interval")
 local KeyCode = require("../arc/input/KeyCode") :: any
+local Loadable = require("../arc/assets/Loadable")
+local Locale = require("../java/Locale")
 local Log = require("../arc/util/Log")
 local Mathf = require("../arc/math/Mathf")
 local Music = require("../arc/audio/Music") :: any
 local Num = require("../java/Num")
 local Objectives = require("../game/Objectives") :: any
+local Player = require("../entities/Player") :: any
 local PowerGraph = require("../world/blocks/power/PowerGraph") :: any
 local SaveIO = require("../io/SaveIO")
 local Saves = require("../game/Saves") :: any
+local SectorDamage = require("../maps/SectorDamage")
 local Seq = require("../arc/struct/Seq")
 local SoundControl = require("../audio/SoundControl") :: any
 local Sounds = require("../gen/Sounds") :: any
@@ -64,17 +65,29 @@ Control.__index = Control
 
 export type Control = any
 
-local function notPorted(what: string): never
-	error(`Control: not yet ported ({what})`, 3)
+-- A host's own, for input/MobileInput and input/DesktopInput.
+Control.MobileInput = nil :: any
+Control.DesktopInput = nil :: any
+
+-- Loaded on first use: only a client has input.
+local function DesktopInput(): any
+	return Control.DesktopInput or (require :: any)("../input/DesktopInput")
 end
 
--- What stands where a module that isn't ported would: using it errors.
-local function missing(what: string): any
-	return setmetatable({}, {
-		__index = function(_, _)
-			return notPorted(what)
-		end,
-	})
+local function MobileInput(): any
+	return Control.MobileInput or (require :: any)("../input/MobileInput")
+end
+
+-- input instanceof DesktopInput.
+local function isDesktop(input: any): boolean
+	local class = getmetatable(input)
+	while type(class) == "table" do
+		if class == DesktopInput() then
+			return true
+		end
+		class = getmetatable(class)
+	end
+	return false
 end
 
 local function call(): any
@@ -279,7 +292,7 @@ end
 function Control.construct(self: Control)
 	self.saves = Saves.new()
 	self.sound = SoundControl.new()
-	self.input = missing("DesktopInput")
+	self.input = nil
 	self.indicators = AttackIndicators.new()
 	self.lastDamagedCore = nil
 
@@ -424,6 +437,9 @@ function Control.placeLandBuild(_self: Control, build: any)
 	build.block.placeEffect:at(build.x, build.y, build.block.size)
 end
 
+Control.getName = Loadable.getName
+Control.getDependencies = Loadable.getDependencies
+
 function Control.loadAsync(self: Control)
 	Draw.sclField = f32(1 / Core.atlas:find("scale_marker").width)
 
@@ -465,8 +481,32 @@ function Control.checkAutoUnlocks(_self: Control)
 	end
 end
 
-function Control.createPlayer(_self: Control)
-	notPorted("Player")
+function Control.createPlayer(self: Control)
+	local player = Player.create()
+	Vars.player = player
+	player.name = Core.settings:getString("name")
+
+	local locale = Core.settings:getString("locale")
+	if locale == "default" then
+		locale = Locale.getDefault():toString()
+	end
+	player.locale = locale
+
+	player.color:setInt(Core.settings:getInt("color-0"))
+
+	if Vars.mobile then
+		self.input = MobileInput().new()
+	else
+		self.input = DesktopInput().new()
+	end
+
+	if Vars.state:isGame() then
+		player:add()
+	end
+
+	Events.on(EventType.ClientLoadEvent, function(_: any)
+		self.input:add()
+	end)
 end
 
 function Control.setInput(self: Control, newInput: any)
@@ -651,7 +691,7 @@ function Control.playSectorReloader(self: Control, origin: any?, sector: any, re
 					spawnTile:setBlock(sector.planet.defaultCore, state.rules.defaultTeam)
 
 					-- apply damage to simulate the sector being lost
-					self:applySectorDamage(1)
+					SectorDamage.apply(1)
 
 					-- save the plans and buildings from the previous save; they will be used to re-populate the sector
 					local data = state.rules.defaultTeam:data()
@@ -700,11 +740,6 @@ function Control.playSectorReloader(self: Control, origin: any?, sector: any, re
 		end
 		Vars.ui.planet:hide()
 	end)
-end
-
--- SectorDamage.apply(fraction).
-function Control.applySectorDamage(_self: Control, _fraction: number)
-	notPorted("SectorDamage")
 end
 
 function Control.playNewSector(
@@ -898,7 +933,7 @@ local function updateGame(self: Control)
 	end
 
 	if
-		input:keyTap(if self.input.desktop then binding.menu else KeyCode.back)
+		input:keyTap(if isDesktop(self.input) then binding.menu else KeyCode.back)
 		and not ui.restart:isShown()
 		and not ui.minimapfrag:shown()
 	then

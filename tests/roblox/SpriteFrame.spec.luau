@@ -5,9 +5,11 @@
 
 local assert = require("../assert")
 local drawn = require("../drawn")
+local newBackend = require("./backend")
 local Core = require("../../src/core/arc/Core")
 local Color = require("../../src/core/arc/graphics/Color")
 local Draw = require("../../src/core/arc/graphics/g2d/Draw")
+local Gl = require("../../src/core/arc/graphics/Gl")
 local Fill = require("../../src/core/arc/graphics/g2d/Fill")
 local Levels = require("../../roblox/client/render/Levels")
 local Mat = require("../../src/core/arc/math/Mat")
@@ -17,60 +19,6 @@ local Rand = require("../../src/core/arc/math/Rand")
 local Shapes = require("../../roblox/client/render/Shapes")
 local SpriteFrame = require("../../roblox/client/render/SpriteFrame")
 local TextureRegion = require("../../src/core/arc/graphics/g2d/TextureRegion")
-
--- A backend that keeps each sprite's state and counts the calls.
-local function newBackend(): any
-	local backend: any = { sprites = {}, calls = {} }
-	local function count(name: string)
-		backend.calls[name] = (backend.calls[name] or 0) + 1
-	end
-	function backend.create(_self: any, look: any): any
-		count("create")
-		local sprite = { look = look, shown = false, alive = true, flipX = false, flipY = false }
-		table.insert(backend.sprites, sprite)
-		return sprite
-	end
-	function backend.setSize(_self: any, sprite: any, width: number, height: number)
-		count("size")
-		sprite.width, sprite.height = width, height
-	end
-	function backend.setFlip(_self: any, sprite: any, x: boolean, y: boolean)
-		count("flip")
-		sprite.flipX, sprite.flipY = x, y
-	end
-	function backend.setColor(_self: any, sprite: any, r: number, g: number, b: number, a: number)
-		count("color")
-		sprite.r, sprite.g, sprite.b, sprite.a = r, g, b, a
-	end
-	function backend.move(_self: any, sprites: { any }, placements: { number }, n: number)
-		count("move")
-		backend.calls.moved = (backend.calls.moved or 0) + n
-		for i = 1, n do
-			local s, at = sprites[i], (i - 1) * 4
-			s.shown = true
-			s.x, s.y, s.level, s.rotation = table.unpack(placements, at + 1, at + 4)
-		end
-	end
-	function backend.hide(_self: any, sprite: any)
-		count("hide")
-		sprite.shown = false
-	end
-	function backend.destroy(_self: any, sprite: any)
-		count("destroy")
-		assert.truthy(sprite.alive, "destroyed twice")
-		sprite.alive, sprite.shown = false, false
-	end
-	function backend.visible(): { any }
-		local out = {}
-		for _, sprite in backend.sprites do
-			if sprite.shown then
-				table.insert(out, sprite)
-			end
-		end
-		return out
-	end
-	return backend
-end
 
 local function frame(list: any, sprites: any, draw: () -> (), far: number?)
 	local reach = far or 1000
@@ -719,7 +667,8 @@ return {
 		assert.equal(levels:place(1128, 2128, 256, 248, 0), 1)
 		assert.equal(levels:place(-1000, -2000, 256, 256, 0), 1)
 		assert.equal(levels:place(-500, 0, 8, 8, 0), 1)
-		levels:clear()
+		-- One that starts over: what is over everything keeps its level from frame to frame.
+		levels = Levels.new()
 		assert.equal(levels:place(128, 132, 256, 264, 0), 1)
 		assert.equal(levels:place(-500, 0, 8, 8, 0), 2)
 	end,
@@ -774,6 +723,92 @@ return {
 			Draw.rect(region, 18, 8, 8, 8)
 		end)
 		assert.equal(table.concat(backend.visible()[1].cut, " "), "0 0 0 0")
+		cleanup()
+	end,
+
+	["a stencil's mask doesn't show, and cuts what follows to its box"] = function()
+		local list, sprites, backend = setup()
+		local function boxes(draw: () -> ()): string
+			frame(list, sprites, draw)
+			local out = {}
+			for _, s in backend.visible() do
+				table.insert(out, `{s.x} {s.y} {s.width} {s.height}`)
+			end
+			table.sort(out)
+			return table.concat(out, ", ")
+		end
+		local function masked()
+			Draw.beginStencil()
+			Fill.rect(10, 10, 10, 4)
+			Fill.tri(12, 0, 20, 5, 12, 10)
+			-- Turned a quarter: from 2 to 4 across, and 5 to 15 up.
+			Draw.rect(Core.atlas:find("wide"), 3, 10, 10, 2, 90)
+			Draw.beginStenciled()
+			Fill.rect(0, 0, 60, 60)
+			Draw.endStencil()
+		end
+		-- The mask is from (2, 0) to (20, 15).
+		assert.equal(
+			boxes(function()
+				Fill.rect(50, 50, 1, 1)
+				masked()
+				Fill.rect(40, 40, 2, 2)
+			end),
+			"11 7.5 18 15, 40 40 2 2, 50 50 1 1"
+		)
+		-- A scissor cuts it too, and is there again afterwards.
+		assert.equal(
+			boxes(function()
+				list:call({ name = "scissor", x = 1006, y = 1003, width = 10, height = 8 })
+				masked()
+				Fill.rect(5, 5, 60, 60)
+				list:call({ name = "scissor" })
+				Fill.rect(40, 40, 2, 2)
+			end),
+			boxes(function()
+				list:call({ name = "scissor", x = 1006, y = 1003, width = 10, height = 8 })
+				Fill.rect(11, 7.5, 18, 15)
+				Fill.rect(5, 5, 60, 60)
+				list:call({ name = "scissor" })
+				Fill.rect(40, 40, 2, 2)
+			end)
+		)
+		assert.equal(#backend.visible(), 3)
+		-- One that is moved, by a transform.
+		assert.equal(
+			boxes(function()
+				Draw.trans(Mat.new():setToTranslation(5, 1))
+				Draw.beginStencil()
+				Fill.rect(10, 10, 4, 4)
+				Draw.beginStenciled()
+				Draw.trans()
+				Fill.rect(0, 0, 60, 60)
+				Draw.endStencil()
+			end),
+			"15 11 4 4"
+		)
+		cleanup()
+	end,
+
+	["a viewport is where a projection's box goes"] = function()
+		local list, sprites, backend = setup()
+		list:begin()
+		Draw.reset()
+		Gl.viewport(20, 40, 100, 50)
+		Draw.proj(0, 0, 10, 10)
+		Fill.rect(5, 5, 2, 2)
+		Gl.viewport(0, 0, 200, 200)
+		Draw.proj(0, 0, 100, 100)
+		Fill.rect(50, 50, 10, 10)
+		list:finish()
+		-- Two pixels to a unit.
+		sprites:show(list, 0, 0, 100, 100, 2)
+		local out = {}
+		for _, s in backend.visible() do
+			table.insert(out, string.format("%.3f %.3f %.3f %.3f", s.x, s.y, s.width, s.height))
+		end
+		table.sort(out)
+		assert.equal(out, { "35.000 32.500 10.000 5.000", "50.000 50.000 10.000 10.000" })
 		cleanup()
 	end,
 

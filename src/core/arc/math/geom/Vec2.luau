@@ -312,9 +312,12 @@ local function parse(v: string): (number?, number?)
 end
 
 -- Sets this Vec2 to the value represented by the specified string according to the format of toString(). On a
--- malformed string, sets this to zero.
-function Vec2.tryFromString(self: Vec2, v: string): Vec2
-	local x, y = parse(v)
+-- malformed string, or none, sets this to zero.
+function Vec2.tryFromString(self: Vec2, v: string?): Vec2
+	local x, y
+	if v ~= nil then
+		x, y = parse(v)
+	end
 	if x ~= nil and y ~= nil then
 		return self:set(x, y)
 	end

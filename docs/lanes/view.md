@@ -69,6 +69,82 @@ See [LANES.md](../LANES.md).
    Upstream's glow there is `arc.fx`'s `BloomFilter`: here it is `Bloom` with that filter's numbers, so a host has one glow
    to do. `Gl.viewport` is new.
 
+10. `lane/view-10-world`: the client's world on Roblox. `WorldView` (`roblox/client/render`) shows what `Renderer.draw()`
+   leaves in the list, and `Stage.game()` runs the frame. See "On Roblox" below.
+11. `lane/view-11-senses`: what was missing there: lights that light, images in buffers (logic displays), sounds, and the
+   menu's background in the interface.
+12. `lane/view-12-planets`: the planets on Roblox: the planet dialog's, one behind a map (`Rules.planetBackground`), and the
+   loading screen's lines. Stencils cut, and a viewport moves what follows it.
+
+## On Roblox
+
+- **One call a frame:** `stage:game()` runs `Vars.renderer:update()`, shows its list and puts Roblox's camera where the
+  list's was, shake and all. It begins the next list at once, since a world that loads draws into its buffers between
+  frames. In a menu it shows nothing. `DemoScene` and `stage:frame()` are for a place without a renderer.
+- **What isn't built again:** a chunk of the floor, and a chunk of blocks that don't change by themselves, are lists of
+  their own that `FloorRenderer` and `BlockRenderer` keep. Their step names its place (`spot`, `chunk`, `x`, `y`, `layer`).
+  - The floor's go to `Floors`, which bakes a chunk a frame into two images, the ground and the walls, since the blocks'
+    shadow lies between. If it can't (no memory, no right to read an image), its sprites show one by one.
+  - The blocks' have a `SpriteFrame` each, told of a change only when its step is another.
+  - Everything else is matched with the frame before, sprite by sprite, so a backend hears only of what differs.
+- **Levels:** a sprite is one level over the highest it may touch. What covers the map, or is kept, has room under it, so
+  that a flicker under a chunk doesn't move the chunk (`Levels.over`).
+- **Buffers** (`Images`): the shadows, the darkness and the fog have a pixel to a tile, so they are one map-wide
+  `EditableImage` each, whose rows are written again only where they change. What the team's units see is drawn every sixth
+  frame. A buffer as large as the screen (shields, build beams, water) isn't one: what is drawn into it shows as it is
+  drawn, as faint as its shader makes it. Any other (logic displays, the menu's shadows) has its shapes and images drawn
+  one by one. An image's pixels are read once (`Sources`, which cuts a sprite out of its page and keeps the last page it
+  read), which can take a moment: one that comes late is drawn over what came after it. An image that is stretched along
+  another axis than its own can't be drawn so, and is off by the shear.
+- **Lights** (`Lights`, `LightMap`): the dark is one small image over what is seen, a pixel to a tile, with upstream's
+  blending. It is drawn every other frame, and costs up to 3 ms more with every light of `tools/frame` on. A light is a
+  round glow, by a formula within 0.04 of `circle-shadow`'s alpha, whatever region it has.
+- **The interface** (`Screen`) shares the stage's `images`, for the menu's shadows and the minimap. The menu's floor and
+  walls are kept lists without a place in the world, so they are cut to the screen and stay: 5,727 labels at 1920 by 1080,
+  made once in 21 ms (10,839 in 36 ms uncut), and then a frame of the menu takes 0.3 ms. There is no option for it: a kept
+  list's step with a `spot` is made whole, one without is cut.
+- **Planets** (`Scene`): the steps of `PlanetRenderer` become a `ViewportFrame` with a mesh for each body, under images for
+  the atmospheres (`Air`, drawn by upstream's shader's formula) and a list of flat sprites for the lines and texts over
+  them (`Flat`: `Eye` puts a point of space on the screen, and what a body hides isn't drawn).
+  - A body's `EditableMesh`es (`Globe`) are made once, 250 tiles before a frame gets to go by, so serpulo's 7,292 tiles take
+    some 40 frames to show. Upstream's light is worked out for each tile, 1,500 a frame, and only while the light or the
+    camera moves: the viewport itself lights nothing.
+  - The planet dialog on serpulo costs 1.2 to 1.6 ms a frame to draw and 2.4 to 2.8 ms to show, in Lune, once its meshes are
+    there: 8 meshes with 41,129 triangles.
+  - Behind a map (`Background`) the scene stands under the floor in place of the buffer's picture. It works until it is as
+    the buffer would have it, and then costs nothing.
+  - The sky is six images of 1024 by 1024 (`cubemaps/stars`, in `Pictures`), so `tools/upload` sends 58 images, not 52.
+- **Stencils** cut to the box around their mask, whatever its shape. The loading screen's bars have slanted ends, which come
+  out straight.
+- **Sounds:** `src/view/SoundEngine` sets the functions of `arc/audio/Soloud`: voices, buses, fades, limits and
+  priorities. `roblox/client/audio/Speakers` plays each voice on a `Sound`. `SoundPack` says which sounds there are.
+  - Upstream's may not be shipped (LICENSES.md), so the pack is empty and the game silent. Whoever owns the place uploads
+    sounds and names them in `init.client.luau`. A sound's file, as the game loads it, is a reference: the asset and its
+    length.
+  - The limits (`maxConcurrent`, groups, priorities, `minConcurrentInterrupt`) are as `AudioSource.java` words them. The
+    native code that decides them isn't in the fetched trees.
+  - The lowpass that muffles a paused game is an equalizer's three bands. An echo is an echo. The other filters aren't heard:
+    only a mod would use them.
+- **The bill,** by `lune run tools/frame 60`: 60 units a side fighting before a base of some 300 buildings, at 1920 by
+  1080, in Lune, so without native code, and without Roblox's own cost of a part:
+
+  | | `Renderer.draw` | showing it | parts on screen | moved a frame |
+  | --- | --- | --- | --- | --- |
+  | the first frame | 7.2 ms | 5.9 ms | 1,329 | 1,328 |
+  | standing still | 4.5 ms | 2.5 ms | 1,332 | 0 |
+  | the game runs | 6.2 ms | 3.7 ms | 3,438 at the end | 1,787 |
+  | the camera moves too | 7.1 ms | 4.4 ms | 1,151 at the end | 2,214 |
+
+  Without the baked floor the first frame has 7,898 parts and takes 19.7 ms to show. A baked chunk is 3.7 MB, and twice
+  that with walls: `WorldView` keeps 24. Most of a fight's parts are the segments of the effects' rings.
+- **What isn't as upstream has it:** shaders' waves and stripes, additive blending, weather's moving noise, and any glow
+  (`Bloom`). An atmosphere lies over a moon that is before it. The headers of `SpriteFrame` and `Scene` list them.
+- **Specs:** `tests/roblox/WorldView.spec` runs all of it on a game (`busyworld.luau`), with images that hold their pixels
+  (`pixels.luau`). `KeptFrames`, `Images` and `Floors` hold each piece. `Scene`, `Globe`, `Air`, `Flat` and
+  `Eye` have theirs. With `glsl.luau` they
+  say upstream's shaders again line by line, and hold the air's and the light's colors to that.
+- Not run in Roblox itself: nobody here can. The images need uploading by someone who owns the place (`Assets.add`).
+
 ## The sprites
 
 - `sh tools/sprites/run.sh` runs upstream's sprite generator and packer in `upstream/`, then writes
@@ -113,14 +189,17 @@ See [LANES.md](../LANES.md).
 `arc/graphics`, `graphics/` but for the classes below, `content/Fx`, `entities/effect`, `entities/part`, `world/draw` and
 `audio/` are done. Left:
 
-1. The client's world on Roblox (M16 of docs/PLAN.md, `roblox/client/render`): the renderer's real draw list shown by a
-   backend, the floor baked per chunk, cached blocks kept, buffers (shadows, darkness, fog), the manifest's sprites, and
-   sounds. What doesn't change from frame to frame isn't built again. `lane/view-10-world` has it, on `lane/ui-16-input`.
-2. What waited for drawing in other folders and still stops: the units' dust, trails and shadows (`MechComp`, `TankComp`,
-   `WaterMoveComp`, `UnderwaterMoveComp`), a builder's drawing (`BuilderComp`), a player's name (`PlayerComp`), the texts of
-   the logic and message blocks, `TechTree`'s and `SectorPreset`'s icons, a schematic's picture. Look at each owner's
-   newest branch first: some are done there.
-3. `MinimapRenderer` is on `lane/pathfinding-10-minimap`, and `Renderer.draw()` is the `liquids` lane's.
+1. What waited for drawing in other folders is done, or changed on a branch of its owner's: the logic and message blocks'
+   texts, `Tile`, `EditorRenderer`, a schematic's picture and `Renderer`'s minimap. All of it is in `train/1223-1700`.
+2. A frame buffer's pixels read back (`ScreenUtils`: a map's screenshot, a schematic's preview as a file).
+3. The glow (`Bloom`) of effects, planets and the loading screen: Roblox has none for a part of a frame.
+4. On Roblox, only Studio can show, since Roblox's docs don't say:
+   - that an image drawn into another turns clockwise in degrees;
+   - that a sound around a fixed listener pans, and which tones an equalizer's bands hold;
+   - that a planet's triangles face outward, that its vertex colors show unlit in a viewport, that a viewport shows in a
+     `SurfaceGui`, and which way the sky's sides turn.
+
+`ParticleRenderer`'s "points" have no host: nothing upstream uses them.
 
 ## For the renderers
 
@@ -132,13 +211,13 @@ See [LANES.md](../LANES.md).
   `Draw.proj().setOrtho(x, y, w, h)`, which changes the matrix in place.
 - A view must not move the simulation's random numbers. Upstream's drawing uses the shared `Mathf.rand` in places
   (`DrawFlame`, `EffectSpawnerPart`, the ground's dust), so the renderer should put a state of its own in it while it draws.
-- `core/Renderer.luau` holds only the lasers' and bridges' opacities, the same as in the `distribution` lane's branch.
 - To hold a renderer to Java's: put a `Recorder` in its `batch` field, as `VectorsView.renderer` makes one without its
   constructor.
 
 ## Needs
 
-- Nothing.
+- `ui`: `docs/lanes/ui.md` still names `host/Silence` and `SpriteFrame`'s `culled`. Both are gone: `HostApplication` has a
+  sound engine, the `Launcher` loads the sounds and the music where upstream does, and `SpriteFrame` cuts by itself.
 
 ## Open problems
 

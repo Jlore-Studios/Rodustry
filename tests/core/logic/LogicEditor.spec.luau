@@ -116,12 +116,12 @@ local function setUp()
 	}
 	Vars.ui = {
 		picker = {
-			show = function(_self: any, color: any, consumer: any)
+			showColor = function(_self: any, color: any, consumer: any)
 				shownColor, picking = color:cpy(), consumer
 			end,
 		},
 		effects = {
-			show = function(_self: any, listener: any)
+			showCons = function(_self: any, listener: any)
 				choosing = listener
 			end,
 		},

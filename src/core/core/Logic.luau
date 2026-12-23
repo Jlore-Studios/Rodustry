@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/Logic.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: no game over screen yet.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: timings are left out; a new Logic stops the last one's listeners.
 
 -- Logic module. Handles all logic for entities and waves. Handles game state events. Does not store any game state
 -- itself.
@@ -15,9 +15,6 @@
 --   - Core.app runs what is posted to it at the start of the next frame. Only a team or a core that dies under
 --     coreDestroyClear, or under cleanupDeadTeams in PvP, needs one.
 --   - PerfCounter's timings and MapPreviewLoader.checkPreviews are left out: only a display uses them.
---
--- Partial (port/status.json), each erroring "not yet ported": gameOver's screen (UI), and what the listeners call in
--- Planet and Sector for a save that loads.
 local Core = require("../arc/Core")
 local Events = require("../arc/Events")
 local Mathf = require("../arc/math/Mathf")
@@ -40,10 +37,6 @@ local Logic = {}
 Logic.__index = Logic
 
 export type Logic = typeof(setmetatable({}, Logic))
-
-local function notPorted(what: string): never
-	error(`Logic: not yet ported ({what})`, 2)
-end
 
 -- Modules that need Vars to be whole before they load.
 local function call(): any
@@ -89,17 +82,6 @@ local function checkOverlappingPlans(team: any, tile: any)
 		else
 			i += 1
 		end
-	end
-end
-
--- Calls a planet's generator. Until the maps lane's planet generators are in, the content has a table in each one's
--- place that only names its class: all that any of them does here is redraw the planet, which a headless game doesn't.
-local function tellGenerator(method: string, sector: any)
-	local generator = sector.planet.generator
-	if generator[method] ~= nil then
-		generator[method](generator, sector)
-	elseif not Vars.headless then
-		notPorted("the planets' generators")
 	end
 end
 
@@ -230,7 +212,7 @@ local function listen()
 		end
 
 		if not Vars.net:client() and e.sector.planet.generator ~= nil then
-			tellGenerator("onSectorCaptured", e.sector)
+			e.sector.planet.generator:onSectorCaptured(e.sector)
 		end
 
 		if checkCampaignStats() then
@@ -240,7 +222,7 @@ local function listen()
 
 	Events.on(EventType.SectorLoseEvent, function(e: any)
 		if not Vars.net:client() and e.sector.planet.generator ~= nil then
-			tellGenerator("onSectorLost", e.sector)
+			e.sector.planet.generator:onSectorLost(e.sector)
 		end
 	end)
 
@@ -573,9 +555,15 @@ function Logic.updateGameOver(winner: any)
 	end
 end
 
--- (Remote: called on both sides.) What a client shows when the game ends; a headless game has no player to show it.
-function Logic.gameOver(_winner: any)
-	notPorted("UI")
+-- (Remote: called on both sides.) What a client shows when the game ends.
+function Logic.gameOver(winner: any)
+	local state = Vars.state
+	state.stats.wavesLasted = state.wave
+	state.won = Vars.player.team == winner
+	Time.run(60 * 3, function()
+		Vars.ui.restart:show(winner)
+	end)
+	Vars.netClient:setQuiet()
 end
 
 -- Called when the remote server researches something. (Remote: called on the clients.)

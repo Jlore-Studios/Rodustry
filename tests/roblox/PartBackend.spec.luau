@@ -67,6 +67,28 @@ local function scenery(part: any)
 end
 
 return {
+	["a scene lies where the sprite is, and isn't the sprite's own"] = function()
+		local backend = setup()
+		local scene = roblox.Instance.new("Frame")
+		local what = look("rect")
+		what.scene = scene
+		local sprite = backend:create(what)
+		scenery(sprite.part)
+		assert.equal(sprite.part.Transparency, 1)
+		assert.equal(scene.Parent.ClassName, "SurfaceGui")
+		assert.equal(scene.Parent.Parent, sprite.part)
+		backend:setSize(sprite, 400, 200)
+		backend:setColor(sprite, 1, 1, 1, 1)
+		backend:setFlip(sprite, false, false)
+		backend:move({ sprite }, { 100, 50, 1, 0 }, 1)
+		pointAt(sprite.part, 1, 0, -1, 300, 150, "right top")
+		assert.equal(sprite.part.Transparency, 1)
+		backend:destroy(sprite)
+		assert.equal(scene.Parent, nil)
+		-- It can be another's.
+		scene.Parent = roblox.Instance.new("Folder")
+	end,
+
 	["a rectangle lies flat where the sprite is, turned counterclockwise, higher by its level"] = function()
 		local backend = setup()
 		local sprite = backend:create(look("rect"))
@@ -187,6 +209,19 @@ return {
 		assert.near(missing.part.Color.G, 0, 0.01)
 		assert.near(missing.part.Color.B, 1, 0.01)
 		assert.equal(missing.part.Transparency, 0)
+	end,
+
+	["an image on a page is a label from the start"] = function()
+		local backend, _, assets = setup()
+		assets:add({ duo = { image = "rbxassetid://7", width = 32, height = 64, left = 100, top = -2 } })
+		local whole = backend:create(look("image", "duo"))
+		assert.equal(whole.decal, nil)
+		assert.equal(whole.label.Image, "rbxassetid://7")
+		assert.equal(whole.label.ImageRectOffset, roblox.Vector2.new(100, -2))
+		assert.equal(whole.label.ImageRectSize, roblox.Vector2.new(32, 64))
+		backend:setFlip(whole, true, true)
+		assert.equal(whole.label.ImageRectOffset, roblox.Vector2.new(132, 62))
+		assert.equal(whole.label.ImageRectSize, roblox.Vector2.new(-32, -64))
 	end,
 
 	["the camera looks down with north up and sees the view's height"] = function()
@@ -315,7 +350,11 @@ return {
 			return SPRITE
 		end
 		function list.source(_self: any, i: number): any
-			return sprites[i + 1][1]
+			return sprites[i + 1][1].texture
+		end
+		function list.uv(_self: any, i: number): ...any
+			local shown = sprites[i + 1][1]
+			return shown.u, shown.v, shown.u2, shown.v2
 		end
 		function list.rect(_self: any, i: number): ...any
 			return table.unpack(sprites[i + 1] :: any, 2, 6)
@@ -326,9 +365,9 @@ return {
 		local baker = FloorBaker.new(assets, parent)
 		local chunk = { x = 0, y = 0, dirty = false, baked = true, seen = 1 }
 		memory = false
-		assert.equal(baker:bake(chunk, list), false)
+		assert.equal(baker:bake(chunk, { list }), false)
 		memory = true
-		assert.equal(baker:bake(chunk, list), true)
+		assert.equal(baker:bake(chunk, { list }), true)
 		local floor = baker.floors[chunk]
 		local calls = floor.image.calls
 		assert.equal(floor.image.Size, roblox.Vector2.new(960, 960))
@@ -358,12 +397,35 @@ return {
 		assert.near(floor.part.CFrame.Z, -Space.STUDS_PER_UNIT * 116, 1e-4)
 		assert.equal(floor.part:FindFirstChildOfClass("Decal").TextureContent, world.contents[floor.image])
 		-- Again, on the same part.
-		assert.equal(baker:bake(chunk, list), true)
+		assert.equal(baker:bake(chunk, { list }), true)
 		assert.equal(baker.floors[chunk], floor)
 		assert.equal(#drawnImages, 4)
 		baker:drop(chunk)
 		assert.equal(floor.image.destroyed, true)
 		assert.equal(baker.floors[chunk], nil)
 		baker:drop(chunk)
+
+		-- From pages, each read once while the sprites are on it.
+		table.clear(drawnImages)
+		local pages: { [string]: any } = {}
+		function world.services.AssetService.CreateEditableImageAsync(_self: any, content: any): any
+			table.insert(drawnImages, content.Uri)
+			pages[content.Uri] = image(roblox.Vector2.new(1024, 1024))
+			return pages[content.Uri]
+		end
+		assets:add({
+			duo = { image = "rbxassetid://20", width = 32, height = 64, left = 100, top = 200 },
+			locked = { image = "rbxassetid://21", width = 32, height = 32, left = 0, top = 0 },
+		})
+		sprites[3], sprites[5] = sprites[5], sprites[3]
+		local paged = FloorBaker.new(assets, parent)
+		assert.equal(paged:bake(chunk, { list }), true)
+		assert.equal(table.concat(drawnImages, " "), "rbxassetid://20 rbxassetid://21")
+		local parts = paged.floors[chunk].image.calls
+		assert.equal(parts[2].source.data, { p = roblox.Vector2.new(100, 200), s = roblox.Vector2.new(32, 64) })
+		assert.equal(parts[3].source.data, { p = roblox.Vector2.new(100, 200), s = roblox.Vector2.new(16, 64) })
+		assert.equal(parts[4].source.data, { p = roblox.Vector2.new(116, 248), s = roblox.Vector2.new(16, 16) })
+		assert.equal(parts[6].source.data, { p = roblox.Vector2.new(0, 0), s = roblox.Vector2.new(32, 32) })
+		assert.equal({ pages["rbxassetid://20"].destroyed, pages["rbxassetid://21"].destroyed }, { true, false })
 	end,
 }

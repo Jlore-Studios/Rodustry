@@ -4,16 +4,23 @@
 
 local fs = require("@lune/fs")
 local Blocks = require("../../src/core/content/Blocks")
+local Colors = require("../../src/core/arc/graphics/Colors")
 local Core = require("../../src/core/arc/Core")
 local EventType = require("../../src/core/game/EventType")
 local Events = require("../../src/core/arc/Events")
+local Fi = require("../../src/core/arc/files/Fi")
+local FileSystem = require("../../src/core/java/FileSystem")
+local Fonts = require("../../src/core/ui/Fonts")
 local Groups = require("../../src/core/gen/Groups")
 local Host = require("../../src/api/Host")
+local Log = require("../../src/core/arc/util/Log")
 local Mathf = require("../../src/core/arc/math/Mathf")
+local Pal = require("../../src/core/graphics/Pal")
 local Team = require("../../src/core/game/Team")
 local Time = require("../../src/core/arc/util/Time")
 local Vars = require("../../src/core/Vars")
 local assert = require("../assert")
+local baseparts = require("../baseparts")
 local globals = require("../globals")
 local keep = require("../keep")
 
@@ -27,6 +34,21 @@ local function hosted(fn: (host: Host.Host) -> ()): () -> ()
 			error(err, 0)
 		end
 	end
+end
+
+-- What fn logs, which goes nowhere else.
+local function quiet(fn: () -> ()): { string }
+	local lines: { string } = {}
+	local logger = Log.logger
+	Log.logger = function(_level: any, text: string)
+		table.insert(lines, text)
+	end
+	local ok, err = pcall(fn)
+	Log.logger = logger
+	if not ok then
+		error(err, 0)
+	end
+	return lines
 end
 
 -- A stone map with a conveyor line that a source feeds, playing. Returns the source's and the last conveyor's building.
@@ -140,6 +162,20 @@ return keep({ Core, Vars }, {
 		assert.equal(run(), first)
 	end),
 
+	["a reset forgets who was kicked, what was set, and how long the universe has lasted"] = hosted(function(host)
+		host:reset(1)
+		Vars.netServer.admins:handleKicked("someone", "someone", 1e9)
+		Core.settings:put("set", 5)
+		Vars.universe.secondsField, Vars.universe.turnField = 70, 3
+		assert.truthy(Vars.netServer.admins:getKickTime("someone", "someone") > Time.millis())
+		local millis = Time.millis()
+		host:reset(1)
+		assert.equal(Vars.netServer.admins:getKickTime("someone", "someone"), 0)
+		assert.equal(Core.settings:getInt("set", 0), 0)
+		assert.equal({ Vars.universe:seconds(), Vars.universe.turnField }, { 0, 0 })
+		assert.truthy(Time.timeSinceMillis(millis) >= 60000)
+	end),
+
 	["a host whose content was replaced says so"] = function()
 		local host = Host.launch()
 		assert.truthy(not host:isStale())
@@ -185,5 +221,82 @@ return keep({ Core, Vars }, {
 		end
 		scan("src/core")
 		assert.none(missing, "modules that listen as they load")
+	end,
+
+	["a launch names the colors and icons that text shows, until it leaves"] = function()
+		assert.equal(Colors.get("accent"), nil)
+		local host = Host.launch()
+		local ok, err = pcall(function()
+			for name, color in { accent = Pal.accent, stat = Pal.stat, negstat = Pal.negativeStat } do
+				assert.equal(Colors.get(name), color, name)
+			end
+			local copper = Fonts.getUnicodeStr("copper")
+			assert.truthy(copper ~= "")
+			assert.equal(utf8.codepoint(copper), Fonts.getUnicode("copper"))
+			assert.equal(Team.sharded.emoji, Fonts.getUnicodeStr("sharded"))
+			host:leave()
+			assert.equal({ Colors.get("accent"), Fonts.getUnicodeStr("copper"), Team.sharded.emoji }, { nil, "", "" })
+			host:enter()
+			assert.equal(Colors.get("accent"), Pal.accent)
+			assert.equal(Fonts.getUnicodeStr("copper"), copper)
+			assert.equal(Team.sharded.emoji, Fonts.getUnicodeStr("sharded"))
+		end)
+		host:close()
+		assert.truthy(ok, tostring(err))
+	end,
+
+	["enemy bases have their parts where the host has the game's files, and none without"] = function()
+		local function parts(): { number }
+			local host = Host.launch()
+			local bases = Vars.bases
+			local found = { bases.cores.size, bases.parts.size }
+			host:close()
+			return found
+		end
+		assert.equal(parts(), { 0, 0 })
+		baseparts.use(function()
+			assert.equal(parts(), { #baseparts.vectors.cores, #baseparts.vectors.parts })
+		end)
+	end,
+
+	["a host's mods: their content and patches, and one with errors stops the launch"] = function()
+		local filesBefore = FileSystem.current
+		local function launched(files: { [string]: string }, run: () -> ())
+			FileSystem.current = FileSystem.memory()
+			for path, text in files do
+				Fi.new(`/config/mods/abc/{path}`):writeString(text)
+			end
+			local ok, err = pcall(run)
+			FileSystem.current = filesBefore
+			if not ok then
+				error(err, 0)
+			end
+		end
+		local meta = '{"name": "abc", "displayName": "Abc", "minGameVersion": "146"}'
+		launched({
+			["mod.json"] = meta,
+			["content/items/tin.json"] = '{"cost": 2}',
+			["patches/a.json"] = '{"item": {"copper": {"cost": 9}}}',
+		}, function()
+			hosted(function(host)
+				assert.equal(Vars.mods:list().size, 1)
+				assert.equal(Vars.content:item("abc-tin").cost, 2)
+				assert.equal(Vars.content:item("copper").cost, 9)
+				host:frame()
+			end)()
+		end)
+		launched({ ["mod.json"] = meta, ["content/items/bad.json"] = '{"cost": "dear"}' }, function()
+			local before = globals.snapshot()
+			local lines = quiet(function()
+				local ok, err = pcall(Host.launch)
+				if ok then
+					(Host.current() :: any):close()
+				end
+				assert.equal({ ok, err } :: { any }, { false, "ServerLauncher: a mod's content has errors" })
+			end)
+			assert.truthy(string.find(table.concat(lines, "\n"), "bad.json", 1, true) ~= nil, "the file is told")
+			assert.equal(Host.current(), nil)
+			assert.equal(globals.changes(before), {})
+		end)
 	end,
 })
