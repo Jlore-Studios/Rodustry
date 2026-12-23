@@ -92,6 +92,14 @@ local function notPorted(what: string): never
 	error(`Block: not yet ported ({what})`, 3)
 end
 
+local function world(): any
+	local found: any = Vars.world
+	if found == nil then
+		return notPorted("World")
+	end
+	return found
+end
+
 -- Vars.tilesize, once Vars' next fields land (Java's constant 8): until then the geometry errors.
 local function tilesize(): number
 	local found = (Vars :: any).tilesize
@@ -625,8 +633,15 @@ function Block.drawShadow(_self: Block, _tile: any)
 	notPorted("rendering")
 end
 
-function Block.percentSolid(_self: Block, _x: number, _y: number): number
-	return notPorted("World")
+function Block.percentSolid(self: Block, x: number, y: number): number
+	local tile = world():tile(x, y)
+	if tile == nil then
+		return 0
+	end
+	local sum = tile:getLinkedTilesAs(self, Block.tempTiles):sumf(function(other: any): number
+		return if not other:floor().isLiquid then 1 else 0
+	end)
+	return f32(f32(sum / self.size) / self.size)
 end
 
 function Block.drawEnvironmentLight(_self: Block, _tile: any)
@@ -660,11 +675,21 @@ function Block.displayShadow(self: Block, _tile: any): boolean
 	return self.hasShadow
 end
 
-function Block.sumAttribute(_self: Block, attr: any, _x: number, _y: number): number
+function Block.sumAttribute(self: Block, attr: any, x: number, y: number): number
 	if attr == nil then
 		return 0
 	end
-	return notPorted("World")
+	local tile = world():tile(x, y)
+	if tile == nil then
+		return 0
+	end
+	return tile:getLinkedTilesAs(self, Block.tempTiles):sumf(function(other: any): number
+		return if not self.floating
+				and not self.placeableLiquid
+				and other:floor():isDeep()
+			then 0
+			else other:floor().attributes:get(attr)
+	end)
 end
 
 function Block.getDisplayIcon(_self: Block, _tile: any): any
@@ -1339,7 +1364,8 @@ local function findBuildClass(subclass: any): any
 end
 
 -- Java's initBuilding(): the block's class, and the supplier of its buildings. The building class is found on first
--- use, since a block can be made while the modules that declare it still load.
+-- use, since a block can be made while the modules that declare it still load. A block's own buildClass field comes
+-- first, as an anonymous subclass's building would in Java.
 function Block.initBuilding(self: Block)
 	-- attempt to find the first declared class and use it as the entity type
 	self.subclass = getmetatable(self)
@@ -1348,7 +1374,7 @@ function Block.initBuilding(self: Block)
 		local class: any = nil
 		self.buildType = function(): any
 			if class == nil then
-				class = findBuildClass(self.subclass)
+				class = rawget(self :: any, "buildClass") or findBuildClass(self.subclass)
 			end
 			local build = setmetatable({}, class)
 			class.construct(build, self)
