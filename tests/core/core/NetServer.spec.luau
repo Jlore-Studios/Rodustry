@@ -1266,20 +1266,19 @@ tests["a host plays on its own server: it chats, and neither votes nor syncs"] =
 		assert.equal({ happened, host.lastText } :: { any }, { {}, "twice" } :: { any })
 	end)
 
+	-- a host's own dialog shows what a trace found
 	host.con = nil
-	assert.errors(function()
-		NetServer.adminRequest(host, clients[1].player, Packets.AdminAction.trace, nil)
-	end, "NetServer: not yet ported (NetClient.traceInfo, a host's dialog)")
+	local traced: { any } = {}
+	Vars.ui.traces = {
+		show = function(_: any, player: any, info: any)
+			table.insert(traced, { player.name, info.uuid, info.timesJoined } :: { any })
+		end,
+	}
+	NetServer.adminRequest(host, clients[1].player, Packets.AdminAction.trace, nil)
+	assert.equal(traced, { { "Ann", "uuidAnn", 1 } :: { any } })
 end
 
 tests["what isn't ported says so"] = function()
-	local _, clients = playing()
-	clients[1].lastReceivedClientSnapshot = 5
-	NetServer.clientSnapshot(clients[1].player, 4)
-	NetServer.clientSnapshot(players.Player.create(), 9)
-	assert.errors(function()
-		NetServer.clientSnapshot(clients[1].player, 5)
-	end, "NetServer: not yet ported (clientSnapshot, units)")
 	assert.errors(function()
 		NetworkIO.loadWorld()
 	end, "NetworkIO: not yet ported (loadWorld: SaveIO)")

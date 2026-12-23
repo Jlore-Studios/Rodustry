@@ -90,7 +90,7 @@ end
 function source.playerMethods(code: string): number
 	local count = 0
 	for _, name in { "unit", "team" } do
-		local _, found = string.gsub(code, `[pP]layer:{name}%(%)`, "")
+		local _, found = string.gsub(code, `[pP]layer%s*:{name}%(%)`, "")
 		count += found
 	end
 	return count
