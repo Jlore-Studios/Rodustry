@@ -301,6 +301,15 @@ end
 local layers: { [number]: { number } } = {}
 local keys: { number } = {}
 
+-- The port's: after a frame that failed as it drew, forgets what waited and stops sorting, wherever the fault was.
+function DrawList.abandon(self: DrawList)
+	-- What was being drawn in its order is half done, and flush() would never begin again.
+	table.clear(layers)
+	self.flushing = false
+	self:begin()
+	self.sort = false
+end
+
 function DrawList.flush(self: DrawList)
 	if self.flushing or self.numRequests == 0 then
 		return

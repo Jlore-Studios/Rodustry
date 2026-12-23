@@ -284,7 +284,8 @@ limits). An intent never raises an error, whatever is in it. `true` means the se
 may not command are passed over.
 
 An intent is a table with a `type` and that type's fields. They are the calls that upstream's client sends its server, with
-the same names. A tile is `{ x, y }`, a building any tile it is on, a unit its id, and content its name. Positions such as
+the same names. A tile is `{ x, y }`, a building any tile it is on, a unit its id (the unit
+of a turret or another block that a player can control: a tile of the block), and content its name. Positions such as
 `target`, `posTarget` and `pointerX` are in world units, 8 to a tile. A field with `?` may be left out.
 
 | `type` | Fields |

@@ -15,7 +15,7 @@ local Mat = require(arc:WaitForChild("math"):WaitForChild("Mat")) :: any
 local ScissorStack = require(graphics:WaitForChild("g2d"):WaitForChild("ScissorStack")) :: any
 
 local function clean(list: any)
-	list:begin()
+	list:abandon()
 	local before = Core.batch
 	Core.batch = list
 	-- It has no size to ask for, and an empty one raises.
@@ -28,7 +28,6 @@ local function clean(list: any)
 	list:setBlending(Blending.normal)
 	Draw.reset()
 	DrawList.who = nil
-	list:setSort(false)
 	Core.batch = before
 	list:begin()
 end
