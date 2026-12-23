@@ -168,9 +168,6 @@ return {
 	["what isn't ported errors, and what upstream leaves empty is empty"] = function()
 		Vars.init()
 		local weather = Weather.new("thing")
-		assert.errors(function()
-			WeatherState.create():draw()
-		end, "not yet ported (rendering)")
 		-- a client loops the sound, and a server has none to loop
 		local headless = Vars.headless
 		weather.sound = {}
@@ -183,27 +180,6 @@ return {
 		weather.sound = nil
 		weather:updateEffect({ effectTimer = 0 })
 		Vars.headless = headless
-		for _, call in
-			{
-				function()
-					Weather.drawParticles(nil, nil, 1, 2, 3, 1, 1, 0, 0, 0, 1, 1, 2, 1, 2, false)
-				end,
-				function()
-					Weather.drawRain(1, 2, 0, 1, 3, 1, 1, nil)
-				end,
-				function()
-					Weather.drawSplashes({}, 1, 3, 1, 1, 1, 1, nil, nil)
-				end,
-				function()
-					Weather.drawNoiseLayers(nil, nil, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1)
-				end,
-				function()
-					Weather.drawNoise(nil, nil, 1, 1, 1, 1, 0, 0, 0)
-				end,
-			}
-		do
-			assert.errors(call, "not yet ported (rendering)")
-		end
 		weather:update({})
 		weather:drawOver({})
 		weather:drawUnder({})

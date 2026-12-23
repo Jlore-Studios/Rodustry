@@ -360,9 +360,6 @@ return keep({ Vars }, {
 		Groups.clear()
 		Vars.world = world
 		assert.errors(function()
-			ShieldArcAbility.new():draw(nil)
-		end, "not yet ported (rendering)")
-		assert.errors(function()
 			ForceFieldAbility.new():displayBars(nil, nil)
 		end, "not yet ported (the UI bars)")
 		Vars.world = world

@@ -185,19 +185,6 @@ return {
 		end, "RepairBeamWeapon: not yet ported (UI)")
 	end,
 
-	["what other systems own isn't ported"] = function()
-		local w = Weapon.new()
-		assert.errors(function()
-			w:draw(nil, nil)
-		end, "Weapon: not yet ported (rendering)")
-		assert.errors(function()
-			w:drawOutline(nil, nil)
-		end, "Weapon: not yet ported (rendering)")
-		assert.errors(function()
-			w:load()
-		end, "Weapon: not yet ported (rendering)")
-	end,
-
 	["an interceptor bullet is handed the bullet it goes for"] = function()
 		local w = PointDefenseBulletWeapon.new()
 		local target, fired = { components = { BulletComp = true } }, {} :: any

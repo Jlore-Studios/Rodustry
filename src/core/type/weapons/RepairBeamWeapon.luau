@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/weapons/RepairBeamWeapon.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but addStats' row and drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but addStats' row.
 
 -- Repairs allies with a beam. Requires a bullet with a positive maxRange; rotation must be set to true. Fixed
 -- repair points are not supported.
@@ -9,10 +9,11 @@
 -- nil, as Weapon's sounds do.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: draw and load (RepairTurret's beam, the atlas).
 --   - Stats: addStats starts a row of the UI table, then its repair-speed line in bundle text.
 local Angles = require("../../arc/math/Angles")
 local Color = require("../../arc/graphics/Color")
+local Core = require("../../arc/Core")
+local Draw = require("../../arc/graphics/g2d/Draw")
 local Fx = require("../../content/Fx")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
@@ -111,8 +112,13 @@ function RepairBeamWeapon.dps(_self: RepairBeamWeapon): number
 	return 0
 end
 
-function RepairBeamWeapon.load(_self: RepairBeamWeapon)
-	notPorted("rendering")
+function RepairBeamWeapon.load(self: RepairBeamWeapon)
+	Weapon.load(self)
+
+	self.laser = Core.atlas:find("laser-white")
+	self.laserEnd = Core.atlas:find("laser-white-end")
+	self.laserTop = Core.atlas:find("laser-top")
+	self.laserTopEnd = Core.atlas:find("laser-top-end")
 end
 
 -- does nothing, shooting is handled in update()
@@ -229,8 +235,38 @@ function RepairBeamWeapon.update(self: RepairBeamWeapon, unit: any, mount: any)
 	end
 end
 
-function RepairBeamWeapon.draw(_self: RepairBeamWeapon, _unit: any, _mount: any)
-	notPorted("rendering")
+function RepairBeamWeapon.draw(self: RepairBeamWeapon, unit: any, mount: any)
+	Weapon.draw(self, unit, mount)
+
+	if unit:canShoot() then
+		local weaponRotation = f32(unit.rotation - 90)
+		local wx = f32(unit.x + Angles.trnsx(weaponRotation, self.x, self.y))
+		local wy = f32(unit.y + Angles.trnsy(weaponRotation, self.x, self.y))
+		local z = Draw.z()
+		local RepairTurret = (require :: any)("../../world/blocks/units/RepairTurret")
+		RepairTurret.drawBeam(
+			wx,
+			wy,
+			f32(unit.rotation + mount.rotation),
+			self.shootY,
+			unit.id,
+			if mount.target == nil or self.controllable then nil else mount.target,
+			unit.team,
+			mount.strength,
+			self.pulseStroke,
+			self.pulseRadius,
+			f32(self.beamWidth + Mathf.absin(self.widthSinScl, self.widthSinMag)),
+			mount.lastEnd,
+			mount.offset,
+			self.laserColor,
+			self.laserTopColor,
+			self.laser,
+			self.laserEnd,
+			self.laserTop,
+			self.laserTopEnd
+		)
+		Draw.z(z)
+	end
 end
 
 function RepairBeamWeapon.init(self: RepairBeamWeapon)

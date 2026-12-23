@@ -274,7 +274,7 @@ function InputHandler.commandUnits(
 	for _, id in unitIds do
 		local unit: any = Groups.unit:getByID(id)
 		if unit ~= nil and unit.team == player.team then
-			local ai: any = unit:controller()
+			local ai: any = unit.controller
 			if CommandAI.instanceOf(ai) then
 				--implicitly order it to move
 				if ai.commandField == nil or ai.commandField.switchToMove then
@@ -320,7 +320,7 @@ function InputHandler.commandUnits(
 		local units = queuedCommands:remove(targetAsVec)
 
 		for _, unit: any in units do
-			local ai: any = unit:controller()
+			local ai: any = unit.controller
 			if CommandAI.instanceOf(ai) then
 				--only assign a group when this is not a queued command
 				if ai.commandQueueField.size == 0 and #unitIds > 1 then
@@ -368,7 +368,7 @@ function InputHandler.setUnitCommand(player: any?, unitIds: { number }?, command
 
 	for _, id in unitIds do
 		local unit: any = Groups.unit:getByID(id)
-		local ai: any = if unit ~= nil and unit.team == player.team then unit:controller() else nil
+		local ai: any = if unit ~= nil and unit.team == player.team then unit.controller else nil
 		if CommandAI.instanceOf(ai) and unit.type:allowCommand(unit, command) then
 			local reset = command.resetTarget or ai:currentCommand().resetTarget
 			ai:command(command)
@@ -414,7 +414,7 @@ function InputHandler.setUnitStance(player: any?, unitIds: { number }?, stance: 
 
 	for _, id in unitIds do
 		local unit: any = Groups.unit:getByID(id)
-		local ai: any = if unit ~= nil and unit.team == player.team then unit:controller() else nil
+		local ai: any = if unit ~= nil and unit.team == player.team then unit.controller else nil
 		if CommandAI.instanceOf(ai) then
 			if stance == UnitStance.stop then --not a real stance, just cancels orders
 				ai:clearCommands()
@@ -639,7 +639,7 @@ function InputHandler.unitEnteredPayload(unit: any?, build: any?)
 	unit:remove()
 
 	--reset the enter command
-	local ai: any = unit:controller()
+	local ai: any = unit.controller
 	if CommandAI.instanceOf(ai) and ai.commandField == UnitCommand.enterPayloadCommand then
 		ai:clearCommands()
 		ai.commandField = UnitCommand.moveCommand

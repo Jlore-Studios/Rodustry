@@ -23,11 +23,13 @@ end
 
 local BlockUnitUnit = require("../entities/BlockUnitUnit")
 local Building = require("../entities/Building")
+local Bullet = require("../entities/Bullet")
 local BuildingTetherPayloadUnit = require("../entities/BuildingTetherPayloadUnit")
 local CrawlUnit = require("../entities/CrawlUnit")
 local EffectState = require("../entities/EffectState")
 local ElevationMoveUnit = require("../entities/ElevationMoveUnit")
 local Fire = require("../entities/Fire")
+local LaunchPad = require("../world/blocks/campaign/LaunchPad")
 local LegsUnit = require("../entities/LegsUnit")
 local LegsUnitLegacyArkyid = require("../entities/LegsUnitLegacyArkyid")
 local LegsUnitLegacySpiroct = require("../entities/LegsUnitLegacySpiroct")
@@ -78,7 +80,7 @@ local entities: { { id: number, class: any, names: { string } } } = {
 		names = { "PayloadUnit", "payload-unit", "mega", "evoke", "incite", "emanate", "quell", "disrupt" },
 	},
 	{ id = 6, class = Building, names = { "Building", "building" } },
-	{ id = 7, class = notPorted("Bullet"), names = { "Bullet", "bullet" } },
+	{ id = 7, class = Bullet, names = { "Bullet", "bullet" } },
 	{ id = 8, class = notPorted("Decal"), names = { "Decal", "decal" } },
 	{ id = 9, class = EffectState, names = { "EffectState", "effect-state" } },
 	{ id = 10, class = Fire, names = { "Fire", "fire" } },
@@ -86,7 +88,7 @@ local entities: { { id: number, class: any, names: { string } } } = {
 	{ id = 12, class = notPorted("Player"), names = { "Player", "player" } },
 	{ id = 13, class = Puddle, names = { "Puddle", "puddle" } },
 	{ id = 14, class = WeatherState, names = { "WeatherState", "weather-state" } },
-	{ id = 15, class = notPorted("LaunchPayload"), names = { "LaunchPayload", "launch-payload" } },
+	{ id = 15, class = LaunchPad.LaunchPayload, names = { "LaunchPayload", "launch-payload" } },
 	{ id = 16, class = UnitEntityLegacyMono, names = { "UnitEntityLegacyMono", "unit-entity-legacy-mono", "mono" } },
 	{ id = 17, class = MechUnitLegacyNova, names = { "MechUnitLegacyNova", "mech-unit-legacy-nova", "nova" } },
 	{ id = 18, class = UnitEntityLegacyPoly, names = { "UnitEntityLegacyPoly", "unit-entity-legacy-poly", "poly" } },

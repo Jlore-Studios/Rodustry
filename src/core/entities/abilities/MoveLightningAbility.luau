@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/MoveLightningAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but drawing, sounds and stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but sounds and stats.
 
 -- Fires lightning (and optionally a bullet) from the unit's sides as it moves.
 --
@@ -11,11 +11,14 @@
 --
 -- The bullet is made with BulletType.create in its longest form, which Java's shorter ones all call.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": draw (the atlas)
--- and addStats (Ability's, which errors the same way).
+-- Partial (port/status.json), each missing path erroring "not yet ported": addStats
+-- (Ability's, which errors the same way).
 local Ability = require("./Ability")
 local Angles = require("../../arc/math/Angles")
+local Blending = require("../../arc/graphics/Blending")
 local Color = require("../../arc/graphics/Color")
+local Core = require("../../arc/Core")
+local Draw = require("../../arc/graphics/g2d/Draw")
 local Fx = require("../../content/Fx")
 local Mathf = require("../../arc/math/Mathf")
 local Needs = require("../units/Needs")
@@ -28,10 +31,6 @@ local MoveLightningAbility = setmetatable({}, Ability)
 MoveLightningAbility.__index = MoveLightningAbility
 
 export type MoveLightningAbility = any
-
-local function notPorted(what: string): never
-	error(`MoveLightningAbility: not yet ported ({what})`, 3)
-end
 
 function MoveLightningAbility.construct(
 	self: MoveLightningAbility,
@@ -141,8 +140,18 @@ function MoveLightningAbility.update(self: MoveLightningAbility, unit: any)
 	end
 end
 
-function MoveLightningAbility.draw(_self: MoveLightningAbility, _unit: any)
-	notPorted("rendering")
+function MoveLightningAbility.draw(self: MoveLightningAbility, unit: any)
+	local scl = Mathf.clamp(f32(f32(unit.vel:len() - self.minSpeed) / f32(self.maxSpeed - self.minSpeed)))
+	local region = Core.atlas:find(self.heatRegion)
+	if Core.atlas:isFound(region) and scl > f32(0.00001) then
+		Draw.color(self.color)
+		Draw.alpha(f32(scl / 2))
+		Draw.blend(Blending.additive)
+		local x = f32(unit.x + Mathf.range(f32(scl / 2)))
+		local y = f32(unit.y + Mathf.range(f32(scl / 2)))
+		Draw.rect(region, x, y, f32(unit.rotation - 90))
+		Draw.blend()
+	end
 end
 
 function MoveLightningAbility.instanceOf(x: any): boolean

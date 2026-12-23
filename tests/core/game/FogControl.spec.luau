@@ -75,7 +75,13 @@ local function check(fog: any, want: any, where: string)
 end
 
 local function groupBuildings()
-	Groups.build = Seq.new()
+	-- In the tiles' order, whatever a building does to its group as it comes and goes.
+	local group: any = Seq.new()
+	group.addIndex = function(): number
+		return -1
+	end
+	group.removeIndex = function() end
+	Groups.build = group
 	for _, tile in Vars.world.tiles do
 		if tile.build ~= nil and tile:isCenter() then
 			local class = getmetatable(tile.build)
@@ -204,6 +210,7 @@ return pathworlds.tests({
 				end,
 			}
 			Vars.renderer = {
+				blocks = { recacheBuilding = function() end },
 				fog = {
 					handleEvent = function(_self: any, hi: number, lo: number)
 						table.insert(handled, { FogControl.FogEvent.x(hi, lo), FogControl.FogEvent.y(hi, lo) })
@@ -214,7 +221,8 @@ return pathworlds.tests({
 		local fog = load(vectors.worlds[5], view)
 		assert.equal(handled, {}, "a world's first fog isn't an event")
 		local size = Groups.build.size
-		local builds = { array = Groups.build }
+		local builds: any =
+			{ array = Groups.build, addIndex = Groups.build.addIndex, removeIndex = Groups.build.removeIndex }
 		function builds.size(_self: any): number
 			return size
 		end

@@ -15,10 +15,14 @@ See [LANES.md](../LANES.md) and [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md),
 
 - **Slices 3 and 4, `lane/entities-04-unitcomp`** (it holds the frozen `lane/entities-03-unitcomp`): every unit comp
   (Unit, Builder, Miner, Mech, Legs, Tank, Crawl, Segment, Payload, BlockUnit, TargetDummy, the movement and tether
-  comps), `Leg`, all 25 unit classes, `EntityMapping`, and the calls in `input/InputHandler.java` that units make.
+  comps), `Leg`, all 25 unit classes and `EntityMapping`. `InputHandler` is the ai lane's
+  (`lane/ai-04-input`, merged here).
   - The proof is `tests/unitruns.luau`, over Java's `units()` in `VectorsEntities.java`. Every type that can join a game
     is moved, hurt, healed, drowned, boosted, loaded and killed at random for 260 ticks, then every builder, miner and
     carrier works. Each tick's state is held to Java's bit for bit.
+  - `waves()` there has what wave groups make, with effects, items, shields and payloads, under unit caps and in
+    environments that kill (`Units.unitCapDeath`, `unitEnvDeath`): the application's posted work runs after each tick.
+    `mapping()` has which class each id and name makes.
   - Each spec has its share of the maps (`UnitRuns`, `UnitRunsMore`, `UnitJobs`), so that `--jobs` runs them at
     once.
 
@@ -26,8 +30,8 @@ See [LANES.md](../LANES.md) and [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md),
 
 1. A unit's bytes: `UnitComp`'s `read` and `write` through TypeIO, `EntityIO`'s four methods, `UnitPayload.read`.
 2. PlayerComp, DecalComp, WorldLabelComp, LaunchCoreComp and their classes. `EntityMapping` errors for them, and for
-   `Bullet` (`bullets`) and `LaunchPayload` (`payloads`). `EntityMapping.spec`'s `MISSING` lists them.
-3. More runs: units with their own AI, and with weapons that shoot, once `bullets` merges `Bullet`. Units in segments
+   `LaunchPayload` (`payloads`). `EntityMapping.spec`'s `MISSING` lists them.
+3. More runs: units with their own AI, and with weapons that shoot, now that `Bullet` is in. Units in segments
    have no run: only `UnitTypeVectors.spec` uses `SegmentComp`. No class upstream has WaterCrawl, UnderwaterMove or
    UnitTether, so nothing drives those comps.
 
@@ -47,13 +51,15 @@ Things to know:
 - In a run against Java, silence three things that Java doesn't repeat: `PhysicsWorld.rand` (unseeded there; the port
   seeds it by layer), `ConstructBlock.lastPlayed` (the real clock) and what `Tmp.v1` holds from the run before
   (`PayloadComp.canDropPayload` reads it).
+- A pooled puddle or fire takes its next ID as it is freed. A spec that compares IDs with Java's empties those pools
+  first, or it depends on which specs ran before it. A `BlockIndexer` made by hand goes in `Events.collect`, and is
+  dropped after: a second one counts every building twice.
 - To find where a run parts from Java's, log every row (`new Log(1)`) and every unit in every tick on both sides.
 - If Maven Central answers 404 for jars that exist, fetch them with curl into a local Maven repository, and name that in
   `~/.gradle/init.d`.
 
 ## Needs
 
-- `bullets`: `Bullet`, so that units shoot, and a flammable cargo's fireballs. `Damage` errors for those now.
 - `view`: `EntityGroup.draw` and `fixedUpdate` need a camera and frames. The steps, treads and leg explosions that only
   a client shows error too.
 - `mod`: `Vars.netClient`, for what a client does when a synced entity is removed.
