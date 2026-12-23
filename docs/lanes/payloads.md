@@ -57,6 +57,9 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
   `tests/blockmenus.luau` does the same to the port's, for `ItemSelection.spec`. Also `BuildingComp.deselect`, the icons
   and key bindings of `UnitCommand` and `UnitStance`, and `TextureAtlas`, whose two halves met.
 
+  Checked: the full run gave 3420 passed and 0 failed, content parity has no mismatch, and 130 of 132 parity scenarios
+  agree.
+
 ## Next
 
 What is left in the files that are `partial`, each named in its header, as its lane lands it (Needs).
