@@ -5,6 +5,10 @@
 -- the screen doesn't move what stands still on the other.
 --
 -- Whether two sprites touch is asked of a grid: each covers the cells its bounds do.
+--
+-- What covers everything (over(): a map's shadow, a chunk of the floor or of kept blocks) goes above all that came
+-- before it, and all that comes after goes above that. So as not to move it, and all that is on it, each time something
+-- under it is a level higher or lower, it keeps the level it had in the last frame while that is high enough.
 local Levels = {}
 Levels.__index = Levels
 
@@ -14,6 +18,8 @@ local CELL = 8
 local MOST_CELLS = 1024
 -- Cells are keyed by x and y in one number. This is more cells than any map has across.
 local ACROSS = 65536
+-- How many levels to leave free under what had to move up, and how many may be free before it comes down.
+local ROOM, MOST_ROOM = 8, 32
 
 export type Levels = typeof(setmetatable(
 	{} :: {
@@ -22,20 +28,47 @@ export type Levels = typeof(setmetatable(
 		-- What everything is above, and the highest level so far.
 		base: number,
 		top: number,
+		-- The levels over() gave, in turn, in this frame or the last one, and how many of them in this one.
+		held: { number },
+		covers: number,
 	},
 	Levels
 ))
 
 -- cell: how wide the cells are, in the units of the sprites.
 function Levels.new(cell: number?): Levels
-	return setmetatable({ cell = cell or CELL, cells = {}, base = 0, top = 0 }, Levels)
+	return setmetatable({ cell = cell or CELL, cells = {}, base = 0, top = 0, held = {}, covers = 0 }, Levels)
 end
 
--- Starts a frame.
-function Levels.clear(self: Levels)
+-- Starts a frame. Its levels are above base, or from 1.
+function Levels.clear(self: Levels, base: number?)
 	table.clear(self.cells)
-	self.base = 0
-	self.top = 0
+	self.base = base or 0
+	self.top = self.base
+	self.covers = 0
+end
+
+-- A level over everything so far, and under everything to come.
+function Levels.over(self: Levels): number
+	local needed = self.top + 1
+	local n = self.covers + 1
+	self.covers = n
+	local level = self.held[n]
+	if level == nil then
+		level = needed
+	elseif level < needed or level > needed + MOST_ROOM then
+		level = needed + ROOM
+	end
+	self.held[n] = level
+	self.top = level
+	self.base = level
+	return level
+end
+
+-- Everything to come is over a level, which something kept reaches.
+function Levels.reach(self: Levels, level: number)
+	self.top = math.max(self.top, level)
+	self.base = self.top
 end
 
 -- The level, from 1, of the next sprite: a box centered at x, y, of width by height, turned by rotation degrees.
@@ -52,10 +85,7 @@ function Levels.place(self: Levels, x: number, y: number, width: number, height:
 	local up = math.max(bottom, math.ceil((y + halfY) / cell) - 1)
 
 	if (right - left + 1) * (up - bottom + 1) > MOST_CELLS then
-		local level = self.top + 1
-		self.top = level
-		self.base = level
-		return level
+		return self:over()
 	end
 
 	local cells = self.cells

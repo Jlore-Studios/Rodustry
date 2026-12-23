@@ -719,7 +719,8 @@ return {
 		assert.equal(levels:place(1128, 2128, 256, 248, 0), 1)
 		assert.equal(levels:place(-1000, -2000, 256, 256, 0), 1)
 		assert.equal(levels:place(-500, 0, 8, 8, 0), 1)
-		levels:clear()
+		-- One that starts over: what is over everything keeps its level from frame to frame.
+		levels = Levels.new()
 		assert.equal(levels:place(128, 132, 256, 264, 0), 1)
 		assert.equal(levels:place(-500, 0, 8, 8, 0), 2)
 	end,

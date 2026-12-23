@@ -9,8 +9,13 @@
 --   - Additive blending draws as normal blending.
 --   - A quad's four colors become their average, and a quad of a texture that isn't a rectangle shows no texture.
 --   - A turned sprite at a scissor's edge isn't cut: it shows if its middle is inside.
---   - Other steps than a transform and a scissor (projection, stencil, blit, the rest of the calls) go to onStep, which a
---     renderer may handle.
+--   - Lights don't light: what is dark is as dark everywhere (lightEnd's ambient color).
+--   - A buffer as large as the screen isn't one: what is drawn into it shows at once, as faint as the shader that would
+--     have shown it makes it (fades).
+--   - The steps it doesn't know (stencil, blit, points, meshes, bloom) go to onStep, which a renderer may handle.
+--
+-- A list that is kept (a "list" step) has a SpriteFrame of its own, which is shown once and then left alone until the
+-- step gives another table or its level changes. What isn't on the screen of it is made too: the camera moves.
 local Backend = require("./Backend")
 local Levels = require("./Levels")
 local Shapes = require("./Shapes")
@@ -46,7 +51,65 @@ export type Options = {
 	find: Find?,
 	-- The width of the levels' cells, in the list's units.
 	cell: number?,
+	-- The part of a texture that has something on it, if a packer cut the rest off: left, top, right and bottom, as
+	-- texture coordinates. A sprite of just that part shows the whole image, which is cheaper than a part of one.
+	cropped: ((texture: any) -> (number?, number?, number?, number?))?,
+	-- What frame buffers and pixels made as the game runs are drawn into. Without it, a buffer isn't drawn.
+	images: Images?,
+	-- What bakes the floor's chunks. Without it, they are kept as any list is.
+	floors: Floors?,
+	-- How much of the alpha of what is drawn into a buffer as large as the screen each shader leaves.
+	fades: { [any]: number }?,
 }
+
+-- Images.luau's side of this.
+export type Images = {
+	-- What to do with what is drawn into a buffer: "draw" it (with draw and finish), "screen", show it, or "skip" it.
+	-- projection is the one that was set before it, as Mat.val holds it.
+	begin: (self: any, buffer: any, clear: any?, projection: { number }?) -> "draw" | "screen" | "skip",
+	-- A command between them, of any kind.
+	draw: (self: any, list: any, index: number) -> (),
+	finish: (self: any, buffer: any) -> (),
+	-- The image of a texture that has one, whether it covers the map however little of it a sprite asks for, and whether
+	-- such a one is black whatever color it is drawn in.
+	find: (self: any, texture: any, pixmap: any?) -> (any?, boolean?, boolean?),
+}
+
+-- Floors.luau's side of this.
+export type Floors = {
+	-- Shows a chunk's layer at a level. False if it can't, and the list is to be kept.
+	see: (self: any, step: any, level: number) -> boolean,
+}
+
+-- What a texture shows between texture coordinates: the pool, or nothing for a space, and how the sprite grows from the
+-- part to the whole image: by how much of its size its center moves, and how many times as large it is.
+type Shown = {
+	u: number,
+	v: number,
+	u2: number,
+	v2: number,
+	pool: Pool?,
+	grown: boolean,
+	moveX: number,
+	moveY: number,
+	growX: number,
+	growY: number,
+	-- Another whose key is the same.
+	next: Shown?,
+}
+
+-- A list that is kept: the step it was last shown for, and where.
+type Kept = {
+	frame: any,
+	step: any,
+	base: number,
+	top: number,
+	transform: { number }?,
+	seen: number,
+	hidden: boolean,
+}
+
+type Mode = "screen" | "draw" | "skip"
 
 -- The sprites of one look: the first `used` show this frame, and `last` did in the frame before.
 type Pool = { look: Backend.Look, slots: { Slot }, used: number, last: number, idle: number }
@@ -69,8 +132,26 @@ export type SpriteFrame = typeof(setmetatable(
 		-- A number for each font's page seen, to name its pools by.
 		pages: { [any]: number },
 		pageCount: number,
-		-- The transform now, as Mat.val holds it, or nil for none.
+		options: Options,
+		-- What each texture showed.
+		shown: { [any]: { [number]: Shown } },
+		-- The transform now, as Mat.val holds it, or nil for none: the list's own, after the projection's.
 		transform: { number }?,
+		inner: { number }?,
+		outer: { number }?,
+		-- The projection now, as it was set.
+		projection: { number }?,
+		-- The lists that are kept, by their spot or their step, and in the order they came.
+		kept: { [any]: Kept },
+		keptOrder: { any },
+		-- The layer of the kept lists that came one after another last, and their level.
+		runLayer: any,
+		runLevel: number,
+		frame: number,
+		-- What becomes of draws now, and before each buffer that hasn't ended.
+		mode: Mode,
+		modes: { Mode },
+		fade: number,
 		-- The scissor now, in the list's units: left, bottom, right, top.
 		scissored: boolean,
 		clip: { number },
@@ -100,7 +181,20 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		find = given.find,
 		pages = {},
 		pageCount = 0,
+		options = given,
+		shown = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: { [number]: Shown } },
 		transform = nil :: { number }?,
+		inner = nil :: { number }?,
+		outer = nil :: { number }?,
+		projection = nil :: { number }?,
+		kept = {},
+		keptOrder = {},
+		runLayer = nil :: any,
+		runLevel = 0,
+		frame = 0,
+		mode = "screen" :: Mode,
+		modes = {},
+		fade = 1,
 		scissored = false,
 		clip = { 0, 0, 0, 0 },
 		cut = { 0, 0, 0, 0 },
@@ -165,20 +259,75 @@ end
 
 local SPACE = 32
 
--- The pool of what a texture shows between texture coordinates, and whether it's mirrored: nil for nothing to see.
-local function texturePool(self: SpriteFrame, texture: any, u: number, v: number, u2: number, v2: number): Pool?
-	local minU, minV, maxU, maxV = math.min(u, u2), math.min(v, v2), math.max(u, u2), math.max(v, v2)
+-- What a texture shows between texture coordinates, the first time it is asked for.
+local function newShown(self: SpriteFrame, texture: any, u: number, v: number, u2: number, v2: number): Shown
+	local shown: Shown = { u = u, v = v, u2 = u2, v2 = v2, grown = false, moveX = 0, moveY = 0, growX = 1, growY = 1 }
 	if self.find ~= nil then
-		local code, region = self.find(texture, minU, minV, maxU, maxV)
+		local code, region = self.find(texture, u, v, u2, v2)
 		if code ~= nil then
-			return if code == SPACE then nil else glyphPool(self, texture, code)
+			shown.pool = if code == SPACE then nil else glyphPool(self, texture, code)
+			return shown
 		elseif region ~= nil then
 			texture = region.texture
-			minU, minV = math.min(region.u, region.u2), math.min(region.v, region.v2)
-			maxU, maxV = math.max(region.u, region.u2), math.max(region.v, region.v2)
+			u, v = math.min(region.u, region.u2), math.min(region.v, region.v2)
+			u2, v2 = math.max(region.u, region.u2), math.max(region.v, region.v2)
 		end
 	end
-	return imagePool(self, nameOf(texture), minU, minV, maxU, maxV)
+	local cropped = self.options.cropped
+	if cropped ~= nil and texture ~= nil then
+		local left, top, right, bottom = cropped(texture)
+		if left == u and top == v and right == u2 and bottom == v2 then
+			shown.grown = true
+			shown.growX, shown.growY = 1 / (u2 - u), 1 / (v2 - v)
+			-- Texture coordinates go down, and the world's up.
+			shown.moveX = (0.5 - (u + u2) / 2) * shown.growX
+			shown.moveY = ((v + v2) / 2 - 0.5) * shown.growY
+			u, v, u2, v2 = 0, 0, 1, 1
+		end
+	end
+	shown.pool = imagePool(self, nameOf(texture), u, v, u2, v2)
+	return shown
+end
+
+local NO_TEXTURE = table.freeze({})
+
+local function shownOf(self: SpriteFrame, texture: any, u: number, v: number, u2: number, v2: number): Shown
+	local minU, minV, maxU, maxV = math.min(u, u2), math.min(v, v2), math.max(u, u2), math.max(v, v2)
+	local all = self.shown[texture or NO_TEXTURE]
+	if all == nil then
+		all = {}
+		self.shown[texture or NO_TEXTURE] = all
+	end
+	local key = minU * 65536 + minV * 256 + maxU * 16 + maxV
+	local first = all[key]
+	local shown: Shown? = first
+	while shown ~= nil do
+		if shown.u == minU and shown.v == minV and shown.u2 == maxU and shown.v2 == maxV then
+			return shown
+		end
+		shown = shown.next
+	end
+	local new = newShown(self, texture, minU, minV, maxU, maxV)
+	new.next = first
+	all[key] = new
+	return new
+end
+
+-- The pool of an image made as the game runs.
+local function objectPool(self: SpriteFrame, object: any, u: number, v: number, u2: number, v2: number): Pool
+	local number = self.pages[object]
+	if number == nil then
+		number = self.pageCount + 1
+		self.pageCount = number
+		self.pages[object] = number
+	end
+	local key = `\0object{number}\0{u}\0{v}\0{u2}\0{v2}`
+	local pool = self.pools[key]
+	if pool == nil then
+		pool = poolOf(self, key, "image", nil, u, v, u2, v2)
+		pool.look.object = object
+	end
+	return pool
 end
 
 -- Cuts a sprite to the scissor, before its level is asked for. False if nothing is left of it. Otherwise its box, smaller
@@ -321,23 +470,215 @@ local function finite(a: number, b: number, c: number, d: number, e: number): bo
 	return (a + b + c + d + e) * 0 == 0
 end
 
+-- Two affine transforms as Mat.val holds them: a after b. One that does nothing is nil.
+local function after(a: { number }?, b: { number }?): { number }?
+	if a == nil or b == nil then
+		return a or b
+	end
+	return {
+		a[1] * b[1] + a[4] * b[2],
+		a[2] * b[1] + a[5] * b[2],
+		0,
+		a[1] * b[4] + a[4] * b[5],
+		a[2] * b[4] + a[5] * b[5],
+		0,
+		a[1] * b[7] + a[4] * b[8] + a[7],
+		a[2] * b[7] + a[5] * b[8] + a[8],
+		1,
+	}
+end
+
+-- What a projection does to what is drawn, on a screen that shows the box from (left, bottom), width by height: nothing
+-- (nil) if it is the box's own, but for the rounding.
+local function projected(m: { number }, left: number, bottom: number, width: number, height: number): { number }?
+	local halfWidth, halfHeight = width / 2, height / 2
+	local out = {
+		m[1] * halfWidth,
+		m[2] * halfHeight,
+		0,
+		m[4] * halfWidth,
+		m[5] * halfHeight,
+		0,
+		(m[7] + 1) * halfWidth + left,
+		(m[8] + 1) * halfHeight + bottom,
+		1,
+	}
+	local function same(x: number, y: number): boolean
+		return math.abs(out[1] * x + out[4] * y + out[7] - x) < STILL
+			and math.abs(out[2] * x + out[5] * y + out[8] - y) < STILL
+	end
+	if same(left, bottom) and same(left + width, bottom) and same(left, bottom + height) then
+		return nil
+	end
+	return out
+end
+
+local function sameTransform(a: { number }?, b: { number }?): boolean
+	if a == nil or b == nil then
+		return a == b
+	end
+	for i = 1, 8 do
+		if math.abs(a[i] - b[i]) > 1e-6 then
+			return false
+		end
+	end
+	return true
+end
+
+local function hideFrom(self: SpriteFrame, pool: Pool, from: number, to: number)
+	for n = from, to do
+		local slot = pool.slots[n]
+		if slot.shown then
+			slot.shown = false
+			self.backend:hide(slot.sprite)
+		end
+	end
+end
+
+-- Shows a list that is kept, or leaves it as it is.
+local function keep(self: SpriteFrame, given: any)
+	local levels = self.levels
+	-- Those of one layer that follow each other lie side by side, on one level.
+	if self.runLayer == nil or self.runLayer ~= given.layer then
+		self.runLevel = levels:over()
+		self.runLayer = given.layer or given
+	end
+	local base = self.runLevel
+	local floors = self.options.floors
+	if floors ~= nil and given.chunk ~= nil and self.transform == nil and floors:see(given, base) then
+		return
+	end
+
+	local key = given.spot or given
+	local kept = self.kept[key]
+	if kept == nil then
+		kept = {
+			frame = SpriteFrame.new(self.backend, {
+				find = self.find,
+				cell = self.levels.cell,
+				cropped = self.options.cropped,
+				images = self.options.images,
+			}),
+			step = nil,
+			base = 0,
+			top = 0,
+			seen = 0,
+			hidden = true,
+		}
+		self.kept[key] = kept
+		table.insert(self.keptOrder, key)
+	end
+	kept.seen = self.frame
+	if kept.hidden or kept.step ~= given or kept.base ~= base or not sameTransform(kept.transform, self.transform) then
+		kept.hidden, kept.step, kept.base, kept.transform = false, given, base, self.transform
+		kept.top = kept.frame:showKept(given.list, base, self.transform)
+	end
+	levels:reach(kept.top)
+end
+
+-- The alpha left of what is drawn into a buffer from command i on, by the shader that shows it after.
+local function fadeOf(self: SpriteFrame, list: any, i: number, target: any): number
+	local fades = self.options.fades
+	if fades == nil then
+		return 1
+	end
+	for n = i + 1, list.count - 1 do
+		if list:kind(n) == list.BLIT and list:source(n).texture == target:getTexture() then
+			return fades[list:source(n).shader] or 1
+		end
+	end
+	return 1
+end
+
+local function ambient(self: SpriteFrame, color: any, left: number, bottom: number, right: number, top: number)
+	local packed = bit32.bor(
+		math.round(color.r * 255),
+		bit32.lshift(math.round(color.g * 255), 8),
+		bit32.lshift(math.round(color.b * 255), 16)
+	)
+	if color.a > 0 then
+		local cut = self.cut
+		cut[1], cut[2], cut[3], cut[4] = 0, 0, 0, 0
+		local pool = imagePool(self, "white", 0, 0, 1, 1)
+		local x, y = (left + right) / 2, (bottom + top) / 2
+		show(self, pool, x, y, self.levels:over(), 0, right - left, top - bottom, false, false, packed, color.a)
+	end
+end
+
 -- Heeds a step that says how what follows is drawn. Scissors are in pixels, from the bottom left of what is shown.
-local function step(self: SpriteFrame, list: any, i: number, left: number, bottom: number, pixels: number)
+local function step(
+	self: SpriteFrame,
+	list: any,
+	i: number,
+	left: number,
+	bottom: number,
+	right: number,
+	top: number,
+	pixels: number
+)
 	local kind, source = list:kind(i), list:source(i)
 	if kind == list.TRANSFORM then
 		local val = source.val
 		local plain = val[1] == 1 and val[2] == 0 and val[4] == 0 and val[5] == 1 and val[7] == 0 and val[8] == 0
-		self.transform = if plain then nil else val
-	elseif kind == list.CALL and source.name == "scissor" then
+		self.inner = if plain then nil else val
+		self.transform = after(self.outer, self.inner)
+	elseif kind == list.PROJECTION then
+		self.projection = source.val
+		self.outer = projected(source.val, left, bottom, right - left, top - bottom)
+		self.transform = after(self.outer, self.inner)
+	elseif kind ~= list.CALL then
+		-- A buffer as large as the screen was shown as it was drawn.
+		local faded = kind == list.BLIT and self.options.fades ~= nil and self.options.fades[source.shader] ~= nil
+		if not faded and self.onStep ~= nil then
+			self.onStep(list, i)
+		end
+	elseif source.name == "list" then
+		keep(self, source)
+	elseif source.name == "scissor" then
 		self.scissored = source.x ~= nil
 		if self.scissored then
 			local clip = self.clip
 			clip[1], clip[2] = left + source.x / pixels, bottom + source.y / pixels
 			clip[3], clip[4] = clip[1] + source.width / pixels, clip[2] + source.height / pixels
 		end
+	elseif source.name == "lightEnd" then
+		ambient(self, source.ambient, left, bottom, right, top)
 	elseif self.onStep ~= nil then
 		self.onStep(list, i)
 	end
+end
+
+-- Heeds a step that says what is drawn into. True if that is all there is to it.
+local function target(self: SpriteFrame, list: any, i: number): boolean
+	local source = list:source(i)
+	local name = source.name
+	if name == "bufferBegin" then
+		table.insert(self.modes, self.mode)
+		local images = self.options.images
+		if self.mode == "skip" or images == nil then
+			self.mode = "skip"
+		else
+			self.mode = images:begin(source.buffer, source.clear, self.projection)
+			if self.mode == "screen" then
+				self.fade = fadeOf(self, list, i, source.buffer)
+			end
+		end
+	elseif name == "bufferEnd" then
+		if self.mode == "draw" then
+			(self.options.images :: Images):finish(source.buffer)
+		end
+		self.fade = 1
+		self.mode = (table.remove(self.modes) or "screen") :: Mode
+	elseif name == "lightBegin" then
+		table.insert(self.modes, self.mode)
+		self.mode = "skip"
+	elseif name == "lightEnd" then
+		self.mode = (table.remove(self.modes) or "screen") :: Mode
+		return self.mode ~= "screen"
+	else
+		return false
+	end
+	return true
 end
 
 -- A sprite's box after a transform. One that skews it, which nothing upstream does, leaves it its sides' lengths.
@@ -377,9 +718,59 @@ function SpriteFrame.show(
 	top: number,
 	pixels: number?
 )
+	self.frame += 1
+	self:draw(list, left, bottom, right, top, pixels or 1, 0, nil)
+
+	-- The kept lists that weren't in it.
+	local order = self.keptOrder
+	for n = #order, 1, -1 do
+		local kept = self.kept[order[n]]
+		if kept.seen ~= self.frame and not kept.hidden then
+			kept.hidden = true
+			kept.frame:hide()
+		end
+		if self.frame - kept.seen > self.keep then
+			kept.frame:destroy()
+			self.kept[order[n]] = nil
+			table.remove(order, n)
+		end
+	end
+	local finish = self.backend.finish
+	if finish ~= nil then
+		finish(self.backend)
+	end
+end
+
+-- Shows all of a list that is kept, over a level. Returns the highest level in it.
+function SpriteFrame.showKept(self: SpriteFrame, list: any, base: number, transform: { number }?): number
+	self:draw(list, -math.huge, -math.huge, math.huge, math.huge, 1, base, transform)
+	return self.levels.top
+end
+
+-- Hides everything, for a while.
+function SpriteFrame.hide(self: SpriteFrame)
+	for _, pool in self.order do
+		hideFrom(self, pool, 1, pool.used)
+	end
+end
+
+function SpriteFrame.draw(
+	self: SpriteFrame,
+	list: any,
+	left: number,
+	bottom: number,
+	right: number,
+	top: number,
+	pixels: number,
+	base: number,
+	transform: { number }?
+)
 	local levels = self.levels
-	self.transform, self.scissored = nil, false
-	levels:clear()
+	self.outer, self.inner, self.transform, self.scissored = transform, nil, transform, false
+	self.runLayer = nil
+	self.mode, self.fade = "screen", 1
+	table.clear(self.modes)
+	levels:clear(base)
 	self.moves = 0
 	for _, pool in self.order do
 		pool.last = pool.used
@@ -392,9 +783,27 @@ function SpriteFrame.show(
 		return x + reach < left or x - reach > right or y + reach < bottom or y - reach > top
 	end
 
-	local SPRITE, QUAD = list.SPRITE, list.QUAD
+	local images = self.options.images
+	local SPRITE, QUAD, CALL = list.SPRITE, list.QUAD, list.CALL
 	for i = 0, list.count - 1 do
 		local kind = list:kind(i)
+		if kind == CALL and target(self, list, i) then
+			continue
+		elseif self.mode ~= "screen" then
+			if self.mode == "draw" then
+				(images :: Images):draw(list, i)
+			end
+			-- A projection and a transform last after the buffer's end.
+			if kind == list.PROJECTION or kind == list.TRANSFORM then
+				step(self, list, i, left, bottom, right, top, pixels)
+			end
+			continue
+		end
+		if (kind == SPRITE or kind == QUAD) and self.runLayer ~= nil then
+			-- Whatever comes after kept lists is over them, and the next ones over it.
+			self.runLayer = nil
+			levels:over()
+		end
 		if kind == SPRITE then
 			local x, y, width, height, rotation = list:rect(i)
 			if self.transform ~= nil then
@@ -409,20 +818,44 @@ function SpriteFrame.show(
 				continue
 			end
 			local color, alpha = tint(list, list:color(i), list:mixColor(i))
+			alpha *= self.fade
 			if alpha <= 0 then
 				continue
 			end
 			-- A region that runs backwards over its texture is a flipped one.
 			local u, v, u2, v2 = list:uv(i)
-			local pool = texturePool(self, list:source(i), u, v, u2, v2)
+			local texture = list:source(i)
+			local flipX, flipY = (width < 0) ~= (u2 < u), (height < 0) ~= (v2 < v)
+			rotation %= 360
+			if images ~= nil and texture ~= nil and (texture.name == "framebuffer" or list:image(i) ~= nil) then
+				self:object(images, list, i, x, y, width, height, rotation, flipX, flipY, color, alpha)
+				continue
+			end
+			local shown = shownOf(self, texture, u, v, u2, v2)
+			local pool = shown.pool
 			if pool == nil then
 				continue
 			end
-			local flipX, flipY = (width < 0) ~= (u2 < u), (height < 0) ~= (v2 < v)
+			if shown.grown and not self.scissored then
+				width, height = math.abs(width), math.abs(height)
+				local level = levels:place(x, y, width, height, rotation)
+				local moveX = shown.moveX * width * (if flipX then -1 else 1)
+				local moveY = shown.moveY * height * (if flipY then -1 else 1)
+				if rotation ~= 0 then
+					local cos, sin = math.cos(math.rad(rotation)), math.sin(math.rad(rotation))
+					moveX, moveY = moveX * cos - moveY * sin, moveX * sin + moveY * cos
+				end
+				width, height = width * shown.growX, height * shown.growY
+				show(self, pool, x + moveX, y + moveY, level, rotation, width, height, flipX, flipY, color, alpha)
+				continue
+			end
+			if shown.grown then
+				-- A scissor cuts the part, so the part it is.
+				pool = imagePool(self, nameOf(texture), shown.u, shown.v, shown.u2, shown.v2)
+			end
 			if pool.look.kind ~= "image" then
 				flipX, flipY = false, false
 			end
-			rotation %= 360
 			local any_: boolean
 			any_, x, y, width, height = clipped(self, pool.look.kind, x, y, math.abs(width), math.abs(height), rotation)
 			if any_ then
@@ -432,18 +865,14 @@ function SpriteFrame.show(
 		elseif kind == QUAD then
 			self:quad(list, i, outside)
 		else
-			step(self, list, i, left, bottom, pixels or 1)
+			step(self, list, i, left, bottom, right, top, pixels)
 		end
 	end
 
 	-- What the last frame showed and this one doesn't.
 	local backend = self.backend
 	for _, pool in self.order do
-		for n = pool.used + 1, pool.last do
-			local slot = pool.slots[n]
-			slot.shown = false
-			backend:hide(slot.sprite)
-		end
+		hideFrom(self, pool, pool.used + 1, pool.last)
 		if #pool.slots > pool.used then
 			pool.idle += 1
 			if pool.idle > self.keep then
@@ -461,9 +890,57 @@ function SpriteFrame.show(
 	if self.moves > 0 then
 		backend:move(self.moved, self.placements, self.moves)
 	end
-	local finish = backend.finish
-	if finish ~= nil then
-		finish(backend)
+end
+
+-- A sprite of an image made as the game runs.
+function SpriteFrame.object(
+	self: SpriteFrame,
+	images: Images,
+	list: any,
+	i: number,
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	rotation: number,
+	flipX: boolean,
+	flipY: boolean,
+	color: number,
+	alpha: number
+)
+	local object, map, black = images:find(list:source(i), list:image(i))
+	if object == nil then
+		return
+	end
+	local u, v, u2, v2 = list:uv(i)
+	local minU, minV, maxU, maxV = math.min(u, u2), math.min(v, v2), math.max(u, u2), math.max(v, v2)
+	if list:source(i).name == "framebuffer" then
+		-- A buffer's texture coordinates go up, from its bottom.
+		minV, maxV = 1 - maxV, 1 - minV
+		flipY = not flipY
+	end
+	width, height = math.abs(width), math.abs(height)
+	if map and maxU > minU and maxV > minV then
+		-- All of it, which stays where it is as the camera moves.
+		local growX, growY = 1 / (maxU - minU), 1 / (maxV - minV)
+		x += (0.5 - (minU + maxU) / 2) * growX * width * (if flipX then -1 else 1)
+		y += ((minV + maxV) / 2 - 0.5) * growY * height * (if flipY then -1 else 1)
+		width, height = width * growX, height * growY
+		if black then
+			color, alpha = 0, 1
+		end
+		local cut = self.cut
+		cut[1], cut[2], cut[3], cut[4] = 0, 0, 0, 0
+		local pool = objectPool(self, object, 0, 0, 1, 1)
+		show(self, pool, x, y, self.levels:over(), rotation, width, height, flipX, flipY, color, alpha)
+		return
+	end
+	local pool = objectPool(self, object, minU, minV, maxU, maxV)
+	local any_: boolean
+	any_, x, y, width, height = clipped(self, "image", x, y, width, height, rotation)
+	if any_ then
+		local level = self.levels:place(x, y, width, height, rotation)
+		show(self, pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
 	end
 end
 
@@ -509,6 +986,7 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 		end
 		alpha = sum / 4
 	end
+	alpha *= self.fade
 	if alpha <= 0 then
 		return
 	end
@@ -516,9 +994,15 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 	local rect = Shapes.rect(x1, y1, x2, y2, x3, y3, x4, y4)
 	if rect ~= nil then
 		-- Texture coordinates that span nothing show one color: the texture isn't seen.
-		local pool = if u1 == u3 or v1 == v3
-			then imagePool(self, "white", 0, 0, 1, 1)
-			else texturePool(self, list:source(i), u1, v1, u3, v3)
+		local pool: Pool? = nil
+		if u1 == u3 or v1 == v3 then
+			pool = imagePool(self, "white", 0, 0, 1, 1)
+		else
+			local shown = shownOf(self, list:source(i), u1, v1, u3, v3)
+			pool = if shown.grown
+				then imagePool(self, nameOf(list:source(i)), shown.u, shown.v, shown.u2, shown.v2)
+				else shown.pool
+		end
 		if pool == nil then
 			return
 		end
