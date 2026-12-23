@@ -6,8 +6,8 @@ const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 
-const WIDTH = 960;
-const HEIGHT = 600;
+// As client.luau has them.
+const [WIDTH, HEIGHT] = process.env.PHONE ? [844, 390] : [960, 600];
 const FONT = '"DejaVu Sans"';
 // A TextLabel's size is its line's height, and CSS has the letters'.
 const LINE = 1.2;
@@ -209,7 +209,7 @@ function read(folder) {
 (async () => {
   const [, , what, folder, picture] = process.argv;
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT } });
+  const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: process.env.PHONE ? 2 : 1 });
   if (what === 'widths') {
     fs.writeFileSync(path.join(folder, 'widths.json'), JSON.stringify(await page.evaluate(measure, [FONT, LINE])));
   } else {

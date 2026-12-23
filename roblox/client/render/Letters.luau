@@ -62,6 +62,21 @@ function Letters.new(look: Backend.Look): Letter
 	return letter
 end
 
+-- How wide a character's border is in a box that is height pixels high.
+function Letters.border(look: Backend.Look, height: number): number
+	local parameter = look.font.parameter
+	return parameter.borderWidth * height / look.font.face.boxHeight(parameter.size)
+end
+
+-- How far below a character its font has the shadow, in a box that is height pixels high. 0 without one.
+function Letters.down(look: Backend.Look, height: number): number
+	local parameter = look.font.parameter
+	if parameter.shadowOffsetY == 0 then
+		return 0
+	end
+	return math.max(1, math.round(parameter.shadowOffsetY * height / look.font.face.boxHeight(parameter.size)))
+end
+
 -- The size of the letter, and of what is drawn around it, in a box that is height pixels high. Returns how far its shadow
 -- is below it: the shadow is what is placed.
 function Letters.fit(letter: Letter, look: Backend.Look, height: number): number
@@ -71,20 +86,20 @@ function Letters.fit(letter: Letter, look: Backend.Look, height: number): number
 	local size = parameter.size * face.line * scale
 	letter.text.TextSize = size
 	if letter.border ~= nil then
-		letter.border.Thickness = parameter.borderWidth * scale
+		letter.border.Thickness = Letters.border(look, height)
 	end
 	if letter.shadow == nil then
 		return 0
 	end
 	letter.shadow.TextSize = size
-	local down = math.max(1, math.round(parameter.shadowOffsetY * scale))
+	local down = Letters.down(look, height)
 	letter.text.Size = UDim2.fromScale(1, 1)
 	letter.text.Position = UDim2.fromOffset(0, -down)
 	return down
 end
 
 -- What is drawn around a letter is part of its glyph upstream, so the text's color multiplies it too.
-local function tinted(around: any, color: Color3): Color3
+function Letters.tinted(around: any, color: Color3): Color3
 	return Color3.new(around.r * color.R, around.g * color.G, around.b * color.B)
 end
 
@@ -92,11 +107,11 @@ function Letters.color(letter: Letter, look: Backend.Look, color: Color3, alpha:
 	letter.text.TextColor3 = color
 	letter.text.TextTransparency = 1 - alpha
 	if letter.border ~= nil then
-		letter.border.Color = tinted(look.font.parameter.borderColor, color)
+		letter.border.Color = Letters.tinted(look.font.parameter.borderColor, color)
 		letter.border.Transparency = 1 - alpha
 	end
 	if letter.shadow ~= nil then
-		letter.shadow.TextColor3 = tinted(look.font.parameter.shadowColor, color)
+		letter.shadow.TextColor3 = Letters.tinted(look.font.parameter.shadowColor, color)
 		letter.shadow.TextTransparency = 1 - alpha * look.font.parameter.shadowColor.a
 	end
 end

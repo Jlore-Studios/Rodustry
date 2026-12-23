@@ -19,6 +19,7 @@
 --   swipe(x, y, x2, y2)
 --   press(icon)               a click, or a phone's tap, on the first button with that icon (Icon's name)
 --   say(text)                 a click, or a tap, on the button with that text
+--   answer(text)              what a phone's prompt asks for, and its OK. Pictures don't show the prompt.
 --   pick(block)               the block to build, by name; none without one
 --   built(), "server" or not  the buildings there are, by the client or by the server
 --   parts(class)              how many objects of a class there are in the world, "Part" or "Texture", used or not
@@ -43,7 +44,11 @@ local sounds = require("../../tests/roblox/sounds") :: any
 local Vars = require("../../src/core/Vars") :: any
 local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
 
+-- As Roblox measures a phone, in points.
 local WIDTH, HEIGHT = 960, 600
+if process.env.PHONE ~= nil then
+	WIDTH, HEIGHT = 844, 390
+end
 local ASSETS = "upstream/mindustry/core/assets/"
 
 local URL = `http://127.0.0.1:{process.args[1]}`
@@ -109,6 +114,11 @@ world.replicated.RodustryFiles.InvokeServer = function(_self: any, path: string)
 	return if fs.isFile(ASSETS .. path) then buffer.fromstring(fs.readFile(ASSETS .. path)) else nil
 end
 player.world.date = os.time() * 1000
+-- Roblox's top bar. A finger's place is from below it.
+local BAR = 58
+function player.world.services.GuiService.GetGuiInset(): (any, any)
+	return roblox.Vector2.new(0, BAR), roblox.Vector2.zero
+end
 if phone then
 	player.uis.TouchEnabled, player.uis.MouseEnabled, player.uis.KeyboardEnabled = true, false, false
 end
@@ -318,6 +328,7 @@ local function key(name: string)
 end
 
 local function swipe(x: number, y: number, x2: number, y2: number)
+	y, y2 = y - BAR, y2 - BAR
 	local finger = players.event("Touch", nil, x, y)
 	uis.InputBegan:fire(finger, false)
 	play(3)
@@ -364,10 +375,29 @@ local function press(icon: string)
 end
 local function say(text: string)
 	local found = buttonOf(Core.scene.root, function(child: any): boolean
-		return child.getText ~= nil and child.isChecked ~= nil and tostring(child:getText()) == text
+		if child.isChecked == nil then
+			return false
+		elseif child.getText ~= nil then
+			return tostring(child:getText()) == text
+		end
+		-- A phone's menu has buttons with a label in them (MobileButton).
+		for _, inner in child:getChildren() do
+			if inner.getText ~= nil and tostring(inner:getText()) == text then
+				return true
+			end
+		end
+		return false
 	end)
 	assert(found ~= nil, `no button says {text}`)
 	touch(found)
+end
+
+local function answer(text: string)
+	assert(Core.input:isShowingTextInput(), "nothing asks for a text")
+	player.boxes[#player.boxes].Text = text
+	-- The last button that was made is the prompt's OK (TextPrompt).
+	player.buttons[#player.buttons].Activated:fire()
+	play(10)
 end
 
 local function pick(name: string?)
@@ -434,6 +464,7 @@ luau.load(script, {
 		swipe = swipe,
 		press = press,
 		say = say,
+		answer = answer,
 		pick = pick,
 		built = built,
 		parts = parts,
