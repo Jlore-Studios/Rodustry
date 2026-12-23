@@ -9,14 +9,14 @@ where a file says `--!native`), on a cloud container's 2.3 GHz Xeon, the middle 
 
 | Scenario | mean | p95 | worst | opening | against 16.7 ms |
 |---|---|---|---|---|---|
-| `serpulo`: 6,600 buildings, 280 units | 36.5 | 41.9 | 75 | 598 | 2.2 times too slow |
-| `hex`: 16 players with a base and 14 units each | 31.9 | 47.6 | 82 | 163 | 1.9 times too slow |
-| `tower`: wave 40, 44 enemies, 360 buildings | 5.5 | 7.2 | 11 | 18 | holds, with room |
-| `logic`: 300 processors, 200 displays (of `systems`) | 17.0 | 20.3 | 25 | 19 | just over, with nothing else in the world |
+| `serpulo`: 6,600 buildings, 280 units | 30.7 | 37.2 | 55 | 83 | 1.8 times too slow |
+| `hex`: 16 players with a base and 14 units each | 28.8 | 44.0 | 84 | 61 | 1.7 times too slow |
+| `tower`: wave 40, 44 enemies, 360 buildings | 3.6 | 4.7 | 8 | 13 | holds, with room |
+| `logic`: 300 processors, 200 displays (of `systems`) | 14.2 | 16.6 | 21 | 20 | just holds, with nothing else in the world |
 
 So today a server could hold a full tower defense wave, but neither a full hex round nor a large late map: those would run at
-about 31 and 27 ticks a second. `serpulo` would also stand still for 0.6 s as it starts. The first baseline was 113, 88 and
-11 ms. Clients cost more on top: see "What clients cost".
+about 35 and 33 ticks a second. No tick stands still for long any more. The first baseline was 113, 88 and 11 ms. Clients cost
+more on top: see "What clients cost".
 
 These are not Roblox's own numbers: nobody has run the port on a Roblox server yet. Its processors and its native code
 differ, so take them as a guide to size, not as a promise.
@@ -96,7 +96,7 @@ This lane has `BuildingComp`, `core/World`, `Teams`, `BlockIndexer`, `src/core/l
 
 ## The hottest functions
 
-From `lune run bench profile <name>`, on `train/1223-1900` (79ab2184) with slice 6, ticks 61 to the end. A tick's milliseconds in the
+From `lune run bench profile <name>`, on `train/1223-1900` (79ab2184) with slice 6, before slice 7, ticks 61 to the end. A tick's milliseconds in the
 function itself, then with all it calls, then its calls a tick. Since slice 5 the profiler takes its own cost off, so these are
 close to what a tick really spends. Whose a function is follows from its folder (docs/LANES.md).
 
@@ -198,10 +198,7 @@ close to what a tick really spends. Whose a function is follows from its folder 
 
 ## For the other lanes
 
-- `pathfinding`: upstream searches for the units' paths on a thread, and the port does every request in the tick it is made.
-  Making a search faster makes the stall shorter, but a big order will always be felt in one tick. Spreading the requests
-  over ticks would change when units get their paths, so it isn't this lane's to do.
-- `pathfinding`: your searches (slices 12 to 14) took `serpulo`'s opening from 6 s to 0.6. `lane/bench-02-paths` isn't needed any more.
+- `pathfinding`: your searches (slices 12 to 15) took `serpulo`'s opening from 6 s to less than 0.1. `lane/bench-02-paths` isn't needed any more.
 - `bullets` (the server on Roblox): call `Rodustry.settleClasses()` once, after the first `createWorld`.
 - A building's table is large and there are thousands, so most of what a building's update costs is fetching its fields and
   its `block`'s from memory: a second call right after the first takes half as long. Read a field once into a local, and look
