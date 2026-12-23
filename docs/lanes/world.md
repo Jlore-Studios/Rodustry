@@ -58,6 +58,19 @@ What it found in `graphics` is in `SecondReadingDrawf.spec` and `SecondReadingFl
 - `FloorRenderer` and `MenuRenderer` log how long they took, at the level debug.
 - `LoadRenderer.spec` failed when it ran alone: it needed the key bindings that another spec had loaded.
 
+What it found in `editor` is in `SecondReadingEditor.spec`, held to `world-reading-editor.json`
+(`VectorsWorldReadingEditor.java`, which types and pastes what hardly anyone does into the dialogs):
+
+- Pasting a marker's JSON into the objectives added it as an objective. Java adds nothing.
+- Loading waves with a word for a number raised an error out of the click, with no message and the menu left open. Java
+  says "@waves.invalid" and closes it. The other places that log what a `pcall` caught make a `Throwable` of it first.
+- `WaveGraph` counts units in an int, which wraps, and picks its axis by a float: 100,000,001 units had an axis up to
+  200,000,000.
+
+Seen and left in `editor`: past 2,000,000,000 units, Java's `WaveGraph.nextStep` never ends, and the port's returns. Its
+bars are in the order of the units, where Java's are in an identity hash's. `MapLocalesDialog`'s search for an icon
+doesn't throw where Java's can. `MapImagesView` reads a zip's images one by one, not on threads.
+
 Seen and left in `graphics`, since nothing shows it: `dashLineDst`'s 1.6 and the shadows' 0.4 are floats now, but two
 million random cases found none that differs. A comparison with `1f/255f` or `0.0001f` gives the same answer in doubles for
 every float. `MinimapRenderer.update` draws the whole pixmap once where Java goes pixel by pixel. `CubemapMesh.dispose` has
