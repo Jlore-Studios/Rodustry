@@ -16,9 +16,12 @@ local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
 local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
+local Num = require("../../../java/Num")
 local Payload = require("./Payload")
 local Position = require("../../../arc/math/geom/Position")
 local Vars = require("../../../Vars")
+
+local f32 = Num.f32
 
 local BuildPayload = {}
 BuildPayload.__index = BuildPayload
@@ -134,13 +137,16 @@ end
 
 function BuildPayload.draw(self: BuildPayload)
 	local prevZ = Draw.z()
-	Draw.z(prevZ - 0.001)
+	Draw.z(f32(prevZ - f32(0.001)))
 	self:drawShadow(1)
 	Draw.z(prevZ)
+	-- Rounded at each step: where two of these layers tie in Java, what is drawn first stays under.
 	Draw.zTransform(function(z: number): number
-		return if z >= Layer.flyingUnitLow + 1
-			then z
-			else 0.0011 + math.min(Mathf.clamp((z - prevZ) / 100, -0.0009, 0.9) + prevZ, Layer.flyingUnitLow - 1)
+		if z >= Layer.flyingUnitLow + 1 then
+			return z
+		end
+		local near = f32(Mathf.clamp(f32(f32(z - prevZ) / 100), f32(-0.0009), f32(0.9)) + prevZ)
+		return f32(f32(0.0011) + math.min(near, Layer.flyingUnitLow - 1))
 	end)
 	self.build.tile = emptyTile()
 	self.build:payloadDraw()

@@ -1,7 +1,6 @@
 # Rodustry: original file (GPL-3.0).
 # Rodustry's checks. Each job installs the toolchain rokit.toml pins (tools/install-tools.sh, cached) and stays under
-# 15 minutes. `main`'s branch protection requires every job here by name; HANDOFF.md lists them. M17 adds bench
-# (docs/PLAN.md).
+# 15 minutes. `main`'s branch protection requires every job here by name; HANDOFF.md lists them.
 #
 # It runs on every push to any branch, so a session's branch is checked before its pull request, and the pull
 # request shows the same runs on its head commit. A pull request from a fork needs a maintainer to push its branch.
@@ -107,6 +106,20 @@ jobs:
           name: RodustryDemo
           path: build/RodustryDemo.rbxl
           retention-days: 14
+
+  # The port's speed on worlds that are the same every time (bench/README.md). It fails when one ends another way, or takes
+  # more than twice the baseline's time, by a fixed piece of work that says how fast the machine is.
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .tools
+          key: tools-${{ hashFiles('rokit.toml', 'tools/install-tools.sh') }}
+      - run: sh tools/install-tools.sh && echo "$PWD/.tools/bin" >> "$GITHUB_PATH"
+      - run: lune run bench
 
   # The port tracker against upstream's real file list (docs/PLAN.md, M2): every in-scope Mindustry and Arc file is
   # listed with a valid status, each ported file's header names it, PORT_STATUS.md is current, and LICENSES.md covers
