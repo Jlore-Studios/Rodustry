@@ -33,6 +33,9 @@ Decisions other lanes meet:
 - **Files.** `java/File` works on `FileSystem.current`, a table of eight functions, in memory until a host sets its own.
   A host's bundled assets are its `resource(path)`: what a classpath or an internal `Fi` finds. A test that writes files
   sets `FileSystem.current = FileSystem.memory()` and puts the old one back.
+  Java leaves a folder's order to the disk. In memory it's by name, so a copy or a move of a folder that fails partway
+  always stops at the same file: the error names that one, and the children before it are left copied. A host's own file
+  system should list by name too. The vectors' Java lists by name as well (`ByName` in `VectorsArc.java`).
 - **Settings.** `Core.settings` is nil until a host or a test sets `Settings.new()` or `MockSettings.new()`. A plain
   number keeps the type its setting has; a new one is an Integer, a Long if it doesn't fit, or a Float if it isn't whole.
   To pick, use `putInt`, `putFloat`, or `put` with a `JavaNumber`.
@@ -53,8 +56,8 @@ Decisions other lanes meet:
 ## Next
 
 1. arc-05, `util/viewport` and `scene`: port what logic uses, and settle the rest with the ui lane.
-2. Leftovers: `Reflect` (the mod lane's `java/Class` does its work); `Strings`' capital sigma, an exact `parseFloat` for `Jval`, a `Reader` or a `Fi` as `Json`'s and `Jval`'s
-   input.
+2. Leftovers: `Reflect` (the mod lane's `java/Class` does its work), `Strings`' capital sigma, an exact `parseFloat` for
+   `Jval`, a `Reader` or a `Fi` as `Json`'s and `Jval`'s input.
 
 ## Needs
 
@@ -69,3 +72,5 @@ Decisions other lanes meet:
 - These can now use `Core.settings`, which they call not yet ported: `TechTree`, `Logic.manualSave`, `Planet`, `Sector`,
   `UnitType` and `LegacyIO`.
 - A `HashMap` with nine keys in one bucket of a table of 64 or more errors: Java turns it into a tree there.
+- `Abilities.spec` (units) leaves `Vars.world` set, and `Tile.spec` (world) expects none, so the two fail in one process:
+  `lune run tests/run abilities/Abilities world/Tile`. CI's split keeps them apart for now.

@@ -1155,8 +1155,32 @@ public class VectorsArc{
         return s == null ? null : s.replace(root.getPath(), "$");
     }
 
+    /**
+     * A file whose folder lists its children by name. Java leaves the order to the disk's, and a copy or a move of a folder
+     * that fails partway shows it: in which file its error names, and which copies it leaves. The port's in-memory files list
+     * by name.
+     */
+    static class ByName extends Fi{
+        ByName(File file, arc.Files.FileType type){
+            super(file, type);
+        }
+
+        @Override
+        public Fi child(String name){
+            Fi child = super.child(name);
+            return new ByName(new File(child.path()), child.type());
+        }
+
+        @Override
+        public Fi[] list(){
+            Fi[] list = super.list();
+            Arrays.sort(list, Comparator.comparing(Fi::name));
+            return list;
+        }
+    }
+
     static Fi fi(String type, String path){
-        return new Fi(path.startsWith("$") ? root.getPath() + path.substring(1) : path, arc.Files.FileType.valueOf(type));
+        return new ByName(new File(path.startsWith("$") ? root.getPath() + path.substring(1) : path), arc.Files.FileType.valueOf(type));
     }
 
     static String names(Fi[] list){
@@ -1706,7 +1730,7 @@ public class VectorsArc{
     }
 
     static AssetDescriptor<?> hook(AssetDescriptor<?> desc, boolean errored){
-        desc.loaded = t -> logAsset("loaded " + t);
+        desc.loaded = t -> logAsset("loaded " + (t instanceof CustomLoader ? "loader" : t));
         if(errored) desc.errored = t -> logAsset("errored " + causes(t));
         return desc;
     }
@@ -2005,7 +2029,7 @@ public class VectorsArc{
                 case "load": s.load(new Memory("sound" + n, n)); return null;
                 case "loadStream": s.load(new byte[n], x); return null;
                 case "loadLazy": s.loadLazy(new Memory("lazy" + n, n)); return null;
-                case "newSound": sounds[i % 3] = x ? audio.newSound(new Memory("new" + n, n)) : y ? Sound.createLazy(new Memory("lazy" + n, n)) : Sound.createStream(new Memory(n < 3 ? "bad" : "stream" + n, n)); return null;
+                case "newSound": sounds[i % 3] = x ? audio.newSound(new Memory("new" + n, n)) : y ? Sound.createLazy(new Memory("lazy" + n, n)) : Sound.createStream(new Memory(n < 3 ? "bad" : "stream" + n, n)); sounds[i % 3].setMinInterval(-1); return null;
                 case "priority": source.setPriority(a); return null;
                 case "maxConcurrent": source.setMaxConcurrent(n); return null;
                 case "group": source.setConcurrentGroup(n); return null;
@@ -2123,6 +2147,8 @@ public class VectorsArc{
                 start(fails, mock);
                 Mathf.rand.setSeed(i);
                 sounds = new Sound[]{new Sound(), new Sound(), new Sound(), null, new RandomSound()};
+                // the default interval would ask the clock
+                for(int j = 0; j < 3; j++) sounds[j].setMinInterval(-1);
                 sounds[3] = new RandomSound(sounds[0], sounds[1], sounds[2]);
                 musics = new Music[]{new Music(), new Music()};
                 buses = new AudioBus[]{audio.soundBus, audio.musicBus, new AudioBus()};

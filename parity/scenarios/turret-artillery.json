@@ -1,0 +1,26 @@
+{
+  "about": "A hail on graphite and a ripple on plastanium, whose shells go to where the target will be: one stands, one walks.",
+  "pending": "the world's tiles and buildings (world), turrets (defense), damage and bullets (bullets), units (units, ai), coolant (liquids)",
+  "map": {"width": 48, "height": 28, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "hail", "x": 5, "y": 8, "ammo": {"graphite": 6}},
+    {"block": "ripple", "x": 6, "y": 16, "ammo": {"plastanium": 5}},
+    {"block": "liquid-source", "x": 6, "y": 14, "config": {"liquid": "water"}}
+  ],
+  "units": [
+    {"type": "fortress", "x": 28, "y": 8, "team": "crux", "rotation": 180},
+    {"type": "dagger", "x": 34, "y": 18, "team": "crux", "rotation": 180, "health": 2000}
+  ],
+  "actions": [
+    {"tick": 10, "do": "unit", "unit": 1, "moveTo": [34, 4]}
+  ],
+  "ticks": 240,
+  "sample": 20,
+  "metrics": ["builds", "unitList", "bulletList", "rand"],
+  "probe": {
+    "hail": ["totalAmmo", "rotation", "reloadCounter", "heat", "curRecoil", "shootWarmup", "totalShots", "barrelCounter", "target"],
+    "ripple": ["totalAmmo", "rotation", "reloadCounter", "heat", "curRecoil", "shootWarmup", "totalShots", "barrelCounter", "target"],
+    "bullet": ["vel.x", "vel.y", "lifetime", "time"]
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "about": "An overdrive projector and a dome that speed up drills and each other, and stop.",
+  "pending": "the world's tiles and buildings (world), blocks (defense), power (power), drills (production)",
+  "map": {"width": 36, "height": 24, "floor": "stone", "tiles": [
+    {"x": 11, "x2": 12, "y": 8, "y2": 9, "overlay": "ore-copper"},
+    {"x": 28, "x2": 29, "y": 8, "y2": 9, "overlay": "ore-copper"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "overdrive-projector", "x": 8, "y": 8, "items": {"phase-fabric": 1}},
+    {"block": "power-source", "x": 7, "y": 8},
+    {"block": "mechanical-drill", "x": 11, "y": 8},
+    {"block": "mechanical-drill", "x": 28, "y": 8},
+    {"block": "overdrive-dome", "x": 24, "y": 12, "items": {"phase-fabric": 2, "silicon": 2}},
+    {"block": "power-source", "x": 24, "y": 14},
+    {"block": "power-source", "x": 6, "y": 8}
+  ],
+  "actions": [
+    {"tick": 400, "do": "remove", "x": 24, "y": 14}
+  ],
+  "ticks": 600,
+  "sample": 50,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "overdrive-projector": ["heat", "charge", "phaseHeat", "useProgress", "smoothEfficiency", "timeScale"],
+    "overdrive-dome": ["heat", "charge", "phaseHeat", "useProgress", "timeScale"],
+    "mechanical-drill": ["progress", "timeScale", "timeScaleDuration"]
+  }
+}

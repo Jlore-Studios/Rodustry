@@ -1,18 +1,22 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/LiquidExplodeAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data; no units or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but stats.
 
 -- Deposits its liquid in puddles around the unit when it dies.
 --
 -- The translation: liquid (Liquids.water) is the holder's field, nil until the content build sets it, as
 -- BulletType's status is.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Units (M9): death (Puddles, the world).
---   - Stats: addStats (Ability's, which errors the same way).
+-- Puddles is another lane's, and errors until it lands (entities/units/Needs).
+--
+-- Partial (port/status.json), each missing path erroring "not yet ported": addStats (Ability's, which errors the same way).
 local Ability = require("./Ability")
 local Liquids = require("../../content/Liquids")
+local Mathf = require("../../arc/math/Mathf")
+local Needs = require("../units/Needs")
 local Num = require("../../java/Num")
+local Simplex = require("../../arc/util/noise/Simplex")
+local Vars = require("../../Vars")
 
 local f32 = Num.f32
 
@@ -20,10 +24,6 @@ local LiquidExplodeAbility = setmetatable({}, Ability)
 LiquidExplodeAbility.__index = LiquidExplodeAbility
 
 export type LiquidExplodeAbility = any
-
-local function notPorted(what: string): never
-	error(`LiquidExplodeAbility: not yet ported ({what})`, 3)
-end
 
 function LiquidExplodeAbility.construct(self: LiquidExplodeAbility)
 	Ability.construct(self)
@@ -41,8 +41,23 @@ function LiquidExplodeAbility.new(): LiquidExplodeAbility
 	return self
 end
 
-function LiquidExplodeAbility.death(_self: LiquidExplodeAbility, _unit: any)
-	notPorted("Puddles")
+function LiquidExplodeAbility.death(self: LiquidExplodeAbility, unit: any)
+	local tx, ty = unit:tileX(), unit:tileY()
+	local rad = math.max(Num.toInt(f32(f32(unit.hitSize / Vars.tilesize) * self.radScale)), 1)
+	local realNoise = f32(unit.hitSize / self.noiseMag)
+	for x = -rad, rad do
+		for y = -rad, rad do
+			local noise = Simplex.noise2d(0, 2, 0.5, f32(1 / self.noiseScl), x + tx, y + ty)
+			if x * x + y * y <= f32(rad * rad - f32(f32(noise * realNoise) * realNoise)) then
+				local scaling = f32(f32(1 - f32(Mathf.dst(x, y) / rad)) * self.radAmountScale)
+
+				local tile = Vars.world:tile(tx + x, ty + y)
+				if tile ~= nil then
+					Needs.Puddles.deposit(tile, self.liquid, f32(self.amount * scaling))
+				end
+			end
+		end
+	end
 end
 
 function LiquidExplodeAbility.instanceOf(x: any): boolean

@@ -332,6 +332,7 @@ local ops: { [string]: (v: Arg) -> any } = {
 			then audio:newSound(memory("new" .. v.n, v.n))
 			elseif v.y then Sound.createLazy(memory("lazy" .. v.n, v.n))
 			else Sound.createStream(memory(if v.n < 3 then "bad" else "stream" .. v.n, v.n))
+		sounds[v.i % 3 + 1]:setMinInterval(-1)
 	end,
 	priority = function(v)
 		return v.source:setPriority(v.a)
@@ -543,6 +544,9 @@ tests["sounds, music, buses and filters ask the engine for what Java's do"] = fu
 			start(script.fails, script.mock)
 			Mathf.rand:setSeed(script.seed)
 			local a, b, c = Sound.new(), Sound.new(), Sound.new()
+			for _, sound in { a, b, c } do
+				sound:setMinInterval(-1)
+			end
 			sounds = { a, b, c, RandomSound.new({ a, b, c }), RandomSound.new() }
 			musics = { Music.new(), Music.new() }
 			buses = { audio.soundBus, audio.musicBus, AudioBus.new() }

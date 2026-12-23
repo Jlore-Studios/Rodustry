@@ -1,0 +1,22 @@
+{
+  "about": "A nova and a pulsar that lift off and stay up; the nova is then told to walk to the far side of a wall, and one with the boost stance flies over it.",
+  "pending": "the world's tiles and buildings (world), units (units, ai), damage and bullets (bullets)",
+  "map": {"width": 32, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 4, "y": 20},
+    {"block": "titanium-wall", "x": 12, "y": 4, "y2": 20}
+  ],
+  "units": [
+    {"type": "nova", "x": 6, "y": 10, "ai": "BoostAI"},
+    {"type": "pulsar", "x": 6, "y": 14, "ai": "BoostAI"},
+    {"type": "nova", "x": 8, "y": 16, "stance": ["boost"], "moveTo": [20, 16]}
+  ],
+  "actions": [
+    {"tick": 100, "do": "unit", "unit": 0, "ai": "CommandAI", "moveTo": [20, 10]}
+  ],
+  "ticks": 480,
+  "sample": 20,
+  "metrics": ["builds", "unitList", "bulletList", "rand"],
+  "probe": {"nova": ["elevation"], "pulsar": ["elevation"]}
+}

@@ -14,9 +14,13 @@ See [LANES.md](../LANES.md).
     build on it: a Luau subclass overrides `resolveClass`, `newInstance`, `readValueKeyed` and the rest.
   - `Throwable.of(caught)` turns what `pcall` caught into the exception Java would have thrown.
 
+- **mod-02 assets.** `ClassMap`, `mod/data`'s assets and `DataAssetCache`, held to Java by
+  `mod-assets.json`. The port has no file system, so files are `mod/data/MemoryFi`'s: a tree in memory with the methods
+  of Fi that mod code calls. A host can set `Vars.assetCacheDirectory` to an object of its own with the same methods.
+
 ## Next
 
-1. `ClassMap`, `mod/data`'s assets, `DataAssetCache`, `DataBundleLoader`, Arc's `PropertiesUtils`.
+1. `DataBundleLoader`.
 2. `ContentParser`, with `ContentType.contentClass`, and a dump of each class's constructor defaults from Java to hold
    the port's `new()` to: a pack's new content starts from those, and the content dump only shows upstream's own.
 3. `DataPatcher`, `DataManager`, `ContentLoader.remove` and its mod names, `Content.isPatchContent`; then upstream's
@@ -25,6 +29,9 @@ See [LANES.md](../LANES.md).
    `Publishable`, and the `core/` files no other lane owns.
 
 ## Needs
+
+- For the arc lane: `Json`'s reading and writing of objects by their fields (its arc-03) is done, in mod-01 (#51), as is
+  what `Reflect` would need: `src/core/java/Class.luau`. When arc-02's `Fi` lands, `MemoryFi` goes in favor of it.
 
 ## Open problems
 
