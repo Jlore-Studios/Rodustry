@@ -118,15 +118,12 @@ function TemporalAction.setReverse(self: TemporalAction, reverse: boolean)
 	self.reverse = reverse
 end
 
-Class.define(
-	TemporalAction,
-	{
-		name = "arc.scene.actions.TemporalAction",
-		kind = "abstract",
-		super = "arc.scene.Action",
-		make = "0",
-		opaque = true,
-	}
-)
+Class.define(TemporalAction, {
+	name = "arc.scene.actions.TemporalAction",
+	kind = "abstract",
+	super = "arc.scene.Action",
+	make = "0",
+	opaque = true,
+})
 
 return table.freeze(TemporalAction) :: any

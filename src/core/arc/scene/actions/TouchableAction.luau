@@ -36,15 +36,12 @@ function TouchableAction.touchable(self: TouchableAction, touchable: any)
 	self.touchableField = touchable
 end
 
-Class.define(
-	TouchableAction,
-	{
-		name = "arc.scene.actions.TouchableAction",
-		kind = "class",
-		super = "arc.scene.Action",
-		make = "0",
-		opaque = true,
-	}
-)
+Class.define(TouchableAction, {
+	name = "arc.scene.actions.TouchableAction",
+	kind = "class",
+	super = "arc.scene.Action",
+	make = "0",
+	opaque = true,
+})
 
 return table.freeze(TouchableAction) :: any
