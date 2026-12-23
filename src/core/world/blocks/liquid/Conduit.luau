@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/liquid/Conduit.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: ConduitBuild's draw(boolean) is drawBool.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: ConduitBuild's draw(boolean) is drawBool.
 
 -- The pipe liquid flows along: it moves forward what it holds each flow tick, and
 -- leaks what a full pipe ahead can't take unless leaks is off.

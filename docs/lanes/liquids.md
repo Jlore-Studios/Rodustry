@@ -35,6 +35,15 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
   the api lane's too. `moveLiquidForward` leaks into `Puddles`.
   One leak mutant survives: `deposit`'s `initial`, which only decides whether a ripple effect shows.
 
+- Slice 4 (`lane/liquids-04-drawing`): what every liquid block, pump and extractor draws (`draw`, `drawCached`,
+  `drawPlace`, `drawPlanRegion`, `load`, `icons`), and `Conduit.handlePlacementLine`.
+  - `LiquidDraws.spec` replays `liquids-draws.json`: 310 buildings with the game's sprites, 160 plans, 48 lines of conduits
+    and 240 placed pumps. Each drawing ends with a sprite that shows the color, scale and layer it left.
+  - `tools/extract/VectorsLiquidsDraws.java` writes it, on `VectorsView`'s batch and renderer. It is a class of its own
+    because Gradle gives each class a process, and the game `VectorsLiquids` starts goes on moving `Time.time` in its own.
+  - It took what these blocks stop at elsewhere: `Autotiler`'s slices, `BuildingComp.drawCracks`, `Block.findPlan` with
+    `InputHandler.QueryEachable`, and `Vars.iconSmall`.
+
 ## Decisions
 
 - `SolidPumpBuild` has two warmups, as in Java: its own field hides `PumpBuild`'s. Its own is `warmupField`, as in every
@@ -46,18 +55,15 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
 
 ## Next
 
-1. When `WallBuild` lands (defense): run `conduit-kinds` and `liquid-mixing`, then `lune run tools/parity settle`. Both agreed
-   with a stand-in wall in a local merge.
-2. `liquid-reactions`, once a building's end is ported (`onDestroyed`, `splashLiquid`: world) and fireballs fly (bullets).
-3. Drawing, on the view lane's `Draw` and `Drawf`.
-4. The consumers' `build(Building, Table)`, on the ui lane's tables.
-5. The liquid bars' contents, on `Core.bundle` and the ui lane's `Bar`.
+1. `liquid-reactions`, the last liquids world pending: see its `pending`.
+2. The consumers' `build(Building, Table)`, on the ui lane's tables.
+3. The liquid bars' contents, on `Core.bundle` and the ui lane's `Bar`.
 
 ## Needs
 
-- **defense**: `WallBuild`.
-- **world**, **bullets**: `Building.onDestroyed`, `splashLiquid` and `onDeconstructed`'s spill, and `Bullets.fireball` in flight.
-- **view**: `Effect.at`, `Draw` and `Drawf`.
+- **bullets**: `Bullets.fireball` in flight, for `liquid-reactions`.
+- **view**, **power**: fonts for `Block.drawPlaceText` and the nodes' lasers for `Block.drawPotentialLinks`. A pump's
+  `drawPlace` reaches both, and they error until then. `BuildingComp.drawLight`, for a pump's own light.
 - **ui**: tables and `Bar`.
 
 ## Open problems

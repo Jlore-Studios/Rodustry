@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/Autotiler.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the blends overloads have names of their own.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the blends overloads have names of their own.
 
 -- How a block's sprite joins its neighbours: the blends() a block defines, and the default
 -- blending, slicing and facing reads around it.

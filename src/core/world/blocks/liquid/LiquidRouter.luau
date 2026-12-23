@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/liquid/LiquidRouter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none but the language's.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none but the language's.
 
 -- A solid tank that spills what it holds to every neighbour: upstream's router,
 -- container and tank are all this class at different capacities.

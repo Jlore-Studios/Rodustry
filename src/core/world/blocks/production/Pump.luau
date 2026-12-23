@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/Pump.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none but the language's.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none but the language's.
 
 -- A block that pumps the liquid floor under it: its building adds pumpAmount a tile a tick
 -- of the one liquid its tiles all drop, and dumps it on.

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/liquid/LiquidBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: drawTiledFrames' two overloads are one function.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: drawTiledFrames' two overloads are one function.
 
 -- A block that holds liquid and shows it between a bottom and a top region: upstream's
 -- base for everything in this package that isn't a bridge.

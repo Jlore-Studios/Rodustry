@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/SolidPump.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but the efficiency bar's contents.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: everything but the efficiency bar's contents.
 
 -- A pump that makes its result liquid from solid ground, faster where the ground carries
 -- its attribute: its building adds result at a rate over the valid tiles under it.
