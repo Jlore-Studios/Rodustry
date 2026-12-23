@@ -705,10 +705,10 @@ public class VectorsPower{
             op("color", at(x, y) + ", \"value\": " + quote(Long.toHexString(Double.doubleToLongBits(packed))));
         }
 
-        /** Sets a number of a block's class for the scenario. */
+        /** Sets a number of a block's class for the scenario, or a boolean, as 1 or 0. */
         void blockField(String name, String field, float value) throws Exception{
             Field f = findField(block(name).getClass(), field);
-            float before = f.getType() == int.class ? f.getInt(block(name)) : f.getFloat(block(name));
+            float before = f.getType() == boolean.class ? (f.getBoolean(block(name)) ? 1 : 0) : f.getType() == int.class ? f.getInt(block(name)) : f.getFloat(block(name));
             restore.add(() -> setNumber(f, block(name), before));
             setNumber(f, block(name), value);
             op("blockField", "\"block\": " + quote(name) + ", \"field\": " + quote(field) + ", \"value\": " + bits(value));
@@ -717,7 +717,7 @@ public class VectorsPower{
         static void setNumber(Field f, Object of, float value){
             if(f.getType() == int.class && value != (int)value) throw new IllegalArgumentException(f.getName() + " is an int");
             try{
-                if(f.getType() == int.class) f.setInt(of, (int)value); else f.setFloat(of, value);
+                if(f.getType() == boolean.class) f.setBoolean(of, value != 0); else if(f.getType() == int.class) f.setInt(of, (int)value); else f.setFloat(of, value);
             }catch(IllegalAccessException e){
                 throw new RuntimeException(e);
             }
@@ -1690,6 +1690,22 @@ public class VectorsPower{
         s.put("solar-panel", 1, 48);
         s.explode(1, 48);
         s.step(120, 120, 1f);
+        s.left();
+        out.add(s.end());
+
+        // The same chance of fire everywhere, and boulders left alone; then neither, which does nothing at all.
+        s = new Scenario("explosion, even", 50, 50);
+        s.blockField("solar-panel-large", "explosionIgnitionChance", 0.4f);
+        s.blockField("solar-panel-large", "explosionScaleIgnitionChance", 0);
+        s.blockField("solar-panel-large", "explosionBreaksProps", 0);
+        s.blockField("solar-panel", "explosionBreaksProps", 0);
+        s.props("boulder", 5, 5, 45, 45, 2);
+        s.put("solar-panel-large", 24, 24);
+        s.put("solar-panel", 34, 34);
+        s.explode(34, 34);
+        s.left();
+        s.explode(24, 24);
+        s.step(40, 40, 1f);
         s.left();
         out.add(s.end());
 

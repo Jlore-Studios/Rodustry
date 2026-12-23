@@ -534,11 +534,11 @@ function ops.set(o)
 	b[if type(b[o.field]) == "number" then o.field else `{o.field}Field`] = float(o.value)
 end
 
--- Sets a number of a block's class until the scenario ends.
+-- Sets a number or a boolean of a block's class until the scenario ends.
 function ops.blockField(o)
 	local of = block(o.block)
 	table.insert(restore, { of, o.field, of[o.field] })
-	of[o.field] = float(o.value)
+	of[o.field] = if type(of[o.field]) == "boolean" then float(o.value) ~= 0 else float(o.value)
 end
 
 function ops.props(o)

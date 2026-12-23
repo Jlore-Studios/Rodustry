@@ -40,7 +40,7 @@ for _, scenario in scenarios do
 end
 
 tests["every world Java ran is here"] = function()
-	assert.equal(#scenarios, 33)
+	assert.equal(#scenarios, 34)
 end
 
 return tests

@@ -41,7 +41,7 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
 
 `lane/power-04-explosions`, a generator's explosion (`PowerGenerator.onExplosion`) but its fireballs:
 
-- 13 more worlds in `powerworld.json`: each reactor's explosion on its own (damage, fires, puddles, boulders), then
+- 14 more worlds in `powerworld.json`: each reactor's explosion on its own (damage, fires, puddles, boulders), then
   meltdowns, a flux reactor's instability, a neoplasia reactor bursting and chains of them.
 - The 8 where something is destroyed match Java up to `Building.onDestroyed`, which waits for the world lane
   (`PowerWorld.spec`'s `waiting`). With a throwaway `onDestroyed` in a scratch copy, 6 matched to the end; the other 2
