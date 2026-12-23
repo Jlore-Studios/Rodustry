@@ -127,7 +127,7 @@ function DrawTurret.draw(self: DrawTurret, build: any)
 			tb.charge,
 			tb.x + tb.recoilOffset.x,
 			tb.y + tb.recoilOffset.y,
-			tb.rotation
+			tb.rotationField
 		)
 		for _, part in self.parts do
 			params:setRecoil(
@@ -149,7 +149,7 @@ function DrawTurret.draw(self: DrawTurret, build: any)
 			tb.charge,
 			tb.x + tb.recoilOffset.x,
 			tb.y + tb.recoilOffset.y,
-			tb.rotation
+			tb.rotationField
 		)
 		local parts = self.ammoParts:get(tb:getAmmoContent())
 		if parts ~= nil then
