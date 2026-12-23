@@ -1,12 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/EnergyFieldAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: sounds are nil until there are some.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: translated to Luau.
 
 -- Periodically zaps or heals everything in range with chain lightning.
 --
 -- The translation: EnergyFieldAbility(damage, reload, range) and the package-private EnergyFieldAbility()
--- are new(damage?, reload?, range?). shootSound (Sounds.shootEnergyField) isn't ported (LICENSES.md): the
--- field stays nil, which the content check skips. status (StatusEffects.electrified) and the Fx effects are
+-- are new(damage?, reload?, range?). status (StatusEffects.electrified) and the Fx effects are
 -- the holders' fields, nil until the content build sets them, as BulletType's status is.
 --
 -- A building's damage(Team, float) is damageTeam.
@@ -24,6 +23,7 @@ local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
 local Rules = require("../../game/Rules")
 local Seq = require("../../arc/struct/Seq")
+local Sounds = require("../../gen/Sounds")
 local StatusEffects = require("../../content/StatusEffects")
 local StatValues = require("../../world/meta/StatValues")
 local Strings = require("../../arc/util/Strings")
@@ -51,7 +51,7 @@ function EnergyFieldAbility.construct(self: EnergyFieldAbility, damage: number?,
 	self.hitEffect = Fx.hitLaserBlast
 	self.damageEffect = Fx.chainLightning
 	self.status = StatusEffects.electrified
-	self.shootSound = nil
+	self.shootSound = Sounds.shootEnergyField
 	self.statusDuration = 360
 	self.x = 0
 	self.y = 0
@@ -242,10 +242,7 @@ function EnergyFieldAbility.update(self: EnergyFieldAbility, unit: any)
 		end
 
 		if self.anyNearby then
-			local pitch = f32(1 + Mathf.range(f32(0.1)))
-			if self.shootSound ~= nil then
-				self.shootSound:at(unit, pitch, 1)
-			end
+			self.shootSound:at(unit, f32(1 + Mathf.range(f32(0.1))), 1)
 		end
 
 		self.timer = 0

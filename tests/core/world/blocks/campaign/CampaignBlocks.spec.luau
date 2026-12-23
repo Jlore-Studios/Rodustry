@@ -43,6 +43,7 @@ local fs = require("@lune/fs")
 local json = require("../../../../../tools/json")
 local lib = require("../../../../../tools/content/lib")
 local parity = require("../../../../../tools/content/parity")
+local sounds = require("../../../../sounds")
 
 local f32 = Num.f32
 
@@ -65,7 +66,7 @@ return {
 	["LaunchAnimator has upstream's two defaults"] = function()
 		local animator: any = {}
 		LaunchAnimator.drawLaunchGlobalZ(animator) -- upstream's empty default: it does nothing
-		assert.equal(LaunchAnimator.landMusic(animator), nil, "Musics.land upstream; music isn't ported")
+		assert.equal(sounds.name(LaunchAnimator.landMusic(animator)), "land")
 	end,
 
 	["LaunchPad has upstream's defaults, flag, icons and bar slots"] = function()
@@ -75,7 +76,7 @@ return {
 		assert.truthy(Block.instanceOf(pad))
 		assert.equal(pad.launchTime, 1)
 		assert.equal(pad.launchSoundPitchRand, f32(0.1))
-		assert.equal(pad.launchSound, nil)
+		assert.equal(sounds.name(pad.launchSound), "padLaunch")
 		assert.equal(pad.lightRegion, nil)
 		assert.equal(pad.podRegion, nil)
 		assert.equal(pad.previewRegion, nil)
@@ -153,7 +154,7 @@ return {
 		assert.equal(pad.liquidPad, 2)
 		assert.truthy(rawequal(pad.bottomColor, Pal.darkerMetal))
 		assert.equal(pad.landSoundVolume, f32(0.75))
-		assert.equal(pad.landSound, nil)
+		assert.equal(sounds.name(pad.landSound), "padLand")
 		assert.equal(pad.hasItems, true)
 		assert.equal(pad.hasLiquids, true)
 		assert.equal(pad.solid, true)
@@ -267,11 +268,11 @@ return {
 		assert.truthy(rawequal(accelerator.launchBlock, Blocks.coreNucleus))
 		assert.equal(accelerator.powerBufferRequirement, 0)
 		assert.equal(accelerator.launchCandidates, nil)
-		assert.equal(accelerator.lightningSound, nil)
+		assert.equal(sounds.name(accelerator.lightningSound), "acceleratorLightning1|acceleratorLightning2|shootArc")
 		assert.equal(accelerator.lightningSoundVolume, f32(0.85))
-		assert.equal(accelerator.chargeSound, nil)
-		assert.equal(accelerator.launchSound, nil)
-		assert.equal(accelerator.constructSound, nil)
+		assert.equal(sounds.name(accelerator.chargeSound), "acceleratorCharge")
+		assert.equal(sounds.name(accelerator.launchSound), "acceleratorLaunch")
+		assert.equal(sounds.name(accelerator.constructSound), "acceleratorConstruct")
 		assert.equal(accelerator.launchDuration, 120)
 		assert.equal(accelerator.chargeDuration, 220)
 		assert.equal(accelerator.buildDuration, 120)

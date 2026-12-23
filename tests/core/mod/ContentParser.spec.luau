@@ -20,6 +20,7 @@ local Log = require("../../../src/core/arc/util/Log")
 local Fi = require("../../../src/core/arc/files/Fi")
 local Num = require("../../../src/core/java/Num")
 local Seq = require("../../../src/core/arc/struct/Seq")
+local Sounds = require("../../../src/core/gen/Sounds")
 local TechTree = require("../../../src/core/content/TechTree") :: any
 local Throwable = require("../../../src/core/java/Throwable")
 local Time = require("../../../src/core/arc/util/Time")
@@ -225,7 +226,7 @@ tests["a part's progress is what Java's is, for each operation"] = function()
 	end
 end
 
-tests["with a client, a region comes from the atlas, and a sound errors until it is ported"] = function()
+tests["with a client, a region comes from the atlas"] = function()
 	local atlas, headless, logger = Core.atlas, Vars.headless, Log.logger
 	local lines = {}
 	Log.logger = function(_, text: string)
@@ -252,13 +253,10 @@ tests["with a client, a region comes from the atlas, and a sound errors until it
 		assert.errors(function()
 			reader:fromJson(region, '"icon-units"')
 		end, "not yet ported (Icon)")
-		assert.errors(function()
-			reader:fromJson(sound, '"shoot"')
-		end, "not yet ported (Sounds)")
 		Core.atlas = nil
 		assert.equal(reader:fromJson(region, '"duo"'), nil, "no atlas")
 		Vars.headless = true
-		assert.equal(reader:fromJson(sound, '"shoot"'), nil, "no sounds without a client")
+		assert.truthy(rawequal(reader:fromJson(sound, '"shoot"'), Sounds.none), "no sounds without a client")
 	end)
 	Core.atlas, Vars.headless, Log.logger = atlas, headless, logger
 	if not ok then

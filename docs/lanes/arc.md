@@ -1,7 +1,8 @@
 # Lane: arc
 
 See [LANES.md](../LANES.md). The vectors' Java is `VectorsArc.java`, `VectorsArcScene.java` for `scene`,
-`VectorsArcLayout.java` for its tables and `VectorsArcFont.java` for fonts.
+`VectorsArcLayout.java` for its tables, `VectorsArcFont.java` for fonts, `VectorsArcLoaders.java` for the assets made of
+images and `VectorsArcSigma.java` for the case of a sigma.
 
 ## Done
 
@@ -9,19 +10,20 @@ See [LANES.md](../LANES.md). The vectors' Java is `VectorsArc.java`, `VectorsArc
   `MockApplication`; `Time`'s clocks, `Timer`, `Timekeeper`, `Ratekeeper`, `TaskQueue`; `OS`, `Threads`; `I18NBundle`,
   `TextFormatter`, `PropertiesUtils`; `CommandHandler`, `Scaling`. In `src/core/java`: the readers and writers, `Locale`,
   `NumberFormat`, `MessageFormat`, `ExecutorService`.
-- **arc-02, files and settings.** `Files`, `Fi` (all but `writePng`), `ZipFi`, `MockFiles`, `Settings`, `MockSettings`,
+- **arc-02, files and settings.** `Files`, `Fi`, `ZipFi`, `MockFiles`, `Settings`, `MockSettings`,
   `Streams.copyString`. In `src/core/java`: `File`, `FileSystem`, the file streams, `OutputStreamWriter`, `ZipFile`,
   `HashMap`; `Zlib` and `InflaterInputStream` now give what comes before a damaged part, and refuse the codes zlib does.
 
-- **arc-03, input and `Graphics`.** All of `arc/input`, `Input`, `MockInput`, `MockGraphics`, `Angles.mouseAngle`, and
-  `Graphics` but for the cursors made from a `Pixmap`.
+- **arc-03, input and `Graphics`.** All of `arc/input`, `Input`, `MockInput`, `MockGraphics` and `Angles.mouseAngle`.
 - **arc-04, audio and assets.** All of `arc/audio`, `MockAudio`; `assets`, with the loaders of sounds, music and bundles.
 - **arc-06, the scene graph's core.** `util/viewport`; `scene`: `Scene`, `Group`, `Element`, `Action`, the events and
   listeners, `Style`, `Drawable`, `Scl`, `Cullable`, `Disableable`.
 - **arc-07, actions and drawables.** All of `scene/actions`, and `scene/style`.
 - **arc-08, layout.** All of `scene/ui/layout`, `Group.fill` and `Scene.table`. `Table`'s methods that make a widget
   (`label`, `button`, `image`, `pane`, `field`), and `Cell`'s for one, error until it's ported.
-- **arc-09, fonts.** `Font`, `FontCache` and `GlyphLayout`. A `Font` that loads its own image errors until `Texture` can.
+- **arc-09, fonts.** `Font`, `FontCache` and `GlyphLayout`.
+- **arc-10, what images were in the way of.** The loaders of fonts, images, textures and atlases, a `Font`'s own images,
+  `Graphics.newCursor`, and `Strings` on a capital sigma (`src/core/java/WordBreak.luau`, Java's words).
 
 Decisions other lanes meet:
 
@@ -57,6 +59,9 @@ Decisions other lanes meet:
 - **Assets.** An asset's type is its class table: `Core.assets:get("a.png", Texture)`. A resolver is a function or an
   object with `resolve` (`FileTree`). Loading happens inside `update()`, so a host that shows progress calls it once a
   frame. `update(millis)` loads everything, since the clock stands still.
+  `Font`, `Pixmap`, `Texture` and `TextureAtlas` have loaders. `Shader` and `Cubemap` have none, being GL's.
+- **Cursors.** `newCursor(String, ...)` is `newCursorString`, and the one of a Pixmap and a color is `newCursorColor`. Both
+  call the host's `newCursor(pixmap, x, y)`, and dispose of the image after, so a host keeps what it needs of it.
 - **The scene is ported, as a model.** 47 core files build a `Table` somewhere (`StatValues`, a consumer's `build`,
   `buildConfiguration`, `LStatement`, `FilterOption`), so without one they could never be more than `partial`. Arc's
   `scene` is plain logic apart from drawing: it lays out, answers input and runs its actions with no screen. A host
@@ -85,16 +90,13 @@ Decisions other lanes meet:
 
 ## Next
 
-1. When view-07 lands (`lane/view-07-pixmaps` has `Pixmap`, `PixmapIO`, `Pixmaps`, `PixmapPacker`, `PixmapRegion` and a
-   `Texture` with pixels): `Font`'s images from files, `FontLoader`, `PixmapLoader`, `TextureAtlasLoader`, `AssetManager`'s
-   default loaders, `Graphics.newCursor`, and `PixmapTest`.
-2. The ui lane has `scene/ui`'s widgets, `utils/Elem` and `Selection`. As each lands, it fills in what `Table` and `Cell`
-   call not yet ported.
-3. Leftovers: `Strings`' capital sigma, an exact `parseFloat` for `Jval`, a `Reader` or a `Fi` as `Json`'s and `Jval`'s input.
+1. arc-11: an exact `parseFloat` for `Jval`, and a `Reader` or a `Fi` as `Json`'s and `Jval`'s input.
+2. The ui lane has `scene/ui`'s widgets, `utils/Elem`, `Selection` and `TextureAtlas`'s drawables. As each lands, it fills
+   in what `Table`, `Cell` and `Scene` call not yet ported.
 
 ## Needs
 
-- `lane/view-07-pixmaps` (view) in main, for everything in Next 1.
+- `lane/view-07-pixmaps` (view), which arc-10 contains, in main.
 
 ## Open problems
 

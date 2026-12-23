@@ -1,16 +1,15 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/Prop.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: the break sound is nil.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: translated to Luau.
 
 -- A prop: a boulder, a bush, anything units break as they pass.
---
--- Partial (port/status.json): the break sound, Sounds.rockBreak, is nil until Sounds is ported.
 local Block = require("../../Block")
 local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Fx = require("../../../content/Fx")
 local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
+local Sounds = require("../../../gen/Sounds")
 
 local Prop = setmetatable({}, Block)
 Prop.__index = Prop
@@ -26,7 +25,7 @@ function Prop.construct(self: Prop, name: string)
 	self.instantDeconstruct = true
 	self.unitMoveBreakable = true
 	self.breakEffect = Fx.breakProp
-	self.breakSound = nil -- Sounds.rockBreak
+	self.breakSound = Sounds.rockBreak
 end
 
 function Prop.new(name: string): Prop

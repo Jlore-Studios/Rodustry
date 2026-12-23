@@ -6,8 +6,8 @@
 
 local fs = require("@lune/fs")
 local assert = require("../../assert")
-local keep = require("../../keep")
 local json = require("../../../tools/json")
+local listeners = require("../../../tools/listeners")
 local Base64Coder = require("../../../src/core/arc/util/serialization/Base64Coder")
 local Blocks: any = require("../../../src/core/content/Blocks")
 local ByteArrayInputStream = require("../../../src/core/java/ByteArrayInputStream")
@@ -17,6 +17,7 @@ local Core = require("../../../src/core/arc/Core")
 local Fi = require("../../../src/core/arc/files/Fi")
 local FileSystem = require("../../../src/core/java/FileSystem")
 local Groups = require("../../../src/core/gen/Groups")
+local ItemSeq = require("../../../src/core/type/ItemSeq")
 local JavaArray = require("../../../src/core/java/JavaArray")
 local JavaNumber = require("../../../src/core/java/JavaNumber")
 local Loadouts = require("../../../src/core/content/Loadouts")
@@ -32,11 +33,14 @@ local Settings = require("../../../src/core/arc/Settings")
 local StringMap = require("../../../src/core/arc/struct/StringMap")
 local Team = require("../../../src/core/game/Team")
 local Teams = require("../../../src/core/game/Teams")
+local Universe: any = require("../../../src/core/game/Universe")
 local Vars: any = require("../../../src/core/Vars")
 
 -- What null is in the vectors, so that a list with one in it has no hole.
 local NULL = "null"
 local java: any = json.decode(fs.readFile("data/upstream/vectors/liquids-schematics.json"), { null = NULL })
+
+local launches: any = json.decode(fs.readFile("data/upstream/vectors/liquids-loadouts.json"), { null = NULL })
 
 local function block(name: string): any
 	return Vars.content:block(name)
@@ -214,7 +218,7 @@ local function fill(placements: { any })
 	end
 end
 
-return keep({}, {
+return {
 	["the loadouts are upstream's, and are written as it writes them"] = function()
 		game(function()
 			local made = { Loadouts.basicShard, Loadouts.basicFoundation, Loadouts.basicNucleus, Loadouts.basicBastion }
@@ -319,6 +323,37 @@ return keep({}, {
 					same(list(Vars.schematics:toPlans(s, case[2], case[3])), case[6], "hidden blocks are checked")
 				end
 			end
+		end)
+	end,
+
+	["create leaves out what the player's team hasn't discovered, and what it no longer sees"] = function()
+		game(function()
+			world(40)
+			for x = 10, 13 do
+				Vars.world:tile(x, 10):setBlock(Blocks.router, Team.crux, 0)
+			end
+			local shown: { [number]: boolean } = { [10] = true, [11] = true, [13] = true }
+			local asked: any = nil
+			for x = 10, 13 do
+				local router = Vars.world:tile(x, 10).build
+				router.wasVisible = x ~= 11
+				router.isDiscovered = function(_: any, team: any): boolean
+					asked = team
+					return shown[x] == true
+				end
+			end
+			local before = Vars.player
+			Vars.player = { team = Team.sharded }
+			Vars.headless = false
+			local ok, s = pcall(Vars.schematics.create, Vars.schematics, 9, 9, 14, 11)
+			Vars.player = before
+			assert.truthy(ok, tostring(s))
+			assert.equal(asked, Team.sharded)
+			local at = {}
+			for _, t in s.tiles do
+				table.insert(at, t.x)
+			end
+			assert.equal({ s.width, at } :: { any }, { 4, { 0, 3 } } :: { any })
 		end)
 	end,
 
@@ -628,7 +663,103 @@ return keep({}, {
 		end)
 	end,
 
-	["previews and the launch loadout error as not yet ported"] = function()
+	["the universe remembers a loadout, and launches it, as Java's does"] = function()
+		game(function()
+			local function who(s: any): any
+				if s == nil then
+					return NULL
+				end
+				local first = s.tiles:first()
+				local file = if s.file == nil then "-" else s.file:nameWithoutExtension()
+				return `{file} {s.width}x{s.height} {s.tiles.size} {first.block.name} {first.rotation}`
+			end
+			local sectors = {
+				groundZero = SectorPresets.groundZero.sector,
+				onset = SectorPresets.onset.sector,
+			}
+			-- The planets' generators aren't ported: these are what they set.
+			SectorPresets.groundZero.sector.planet.generator = { defaultLoadout = Loadouts.basicShard }
+			SectorPresets.onset.sector.planet.generator = { defaultLoadout = Loadouts.basicBastion }
+			local before = Vars.universe
+			local universe, listening = listeners.capture(Universe.new)
+			Vars.universe = universe
+			for i, step in launches.launch do
+				if (i - 1) % 40 == 0 then
+					universe:clearLoadoutInfo()
+					Vars.schematicDirectory:deleteDirectory()
+					Vars.schematicDirectory:mkdirs()
+					Vars.schematics = Schematics.new()
+					Vars.schematics:load()
+					for n = 0, 2 do
+						local core = if n % 2 == 0 then Blocks.coreShard else Blocks.coreFoundation
+						Vars.schematics:add(
+							Schematic.new(
+								Seq.with(
+									Schematic.Stile.new(core, 2, 2, nil, n),
+									Schematic.Stile.new(Blocks.router, 5, 5, nil, 0)
+								),
+								StringMap.of("name", `mine {n}`),
+								8,
+								8
+							)
+						)
+					end
+				end
+				local op, core, arg = step[1], block(step[2]), step[5]
+				Vars.state.rules.sector = if step[3] == NULL then nil else sectors[step[3]]
+				local schematics = Vars.schematics
+				if step[4] then
+					Vars.schematics = nil
+				end
+				local result: any = NULL
+				if op == "alone" then
+					universe:updateLoadout(core)
+				elseif op == "update" then
+					local found: any = nil
+					for _, s in schematics:getLoadouts(core) do
+						if who(s) == arg then
+							found = s
+							break
+						end
+					end
+					universe:updateLoadout(core, found or error(`no {arg}`))
+				elseif op == "loadout" then
+					result = who(universe:getLoadout(core))
+				elseif op == "last" then
+					if arg == "clear" then
+						universe:clearLoadoutInfo()
+					end
+					result = who(universe:getLastLoadout())
+				elseif op == "resources" then
+					local resources = ItemSeq.new()
+					for _, item in arg do
+						resources:add(Vars.content:item(item[1]), item[2])
+					end
+					universe:updateLaunchResources(resources)
+				else
+					world(40)
+					local ok = pcall(Schematics.placeLaunchLoadout, arg[1], arg[2])
+					if ok then
+						local core_ = Vars.world:tile(arg[1], arg[2]).build
+						local held = {}
+						core_.items:each(function(item: any, amount: number)
+							table.insert(held, { item.id, amount })
+						end)
+						result = { core_.block.name, core_.team.id, held }
+					else
+						result = "NullPointerException"
+					end
+				end
+				Vars.schematics = schematics
+				same(result, step[6], `step {i}, {op}`)
+				assert.equal(Core.settings:getString("lastloadout-" .. core.name, "none"), step[7], `step {i}, {op}`)
+			end
+			Vars.universe = before
+			listeners.remove(listening)
+		end)
+	end,
+
+	["previews error as not yet ported"] = function()
 		game(function()
 			local s = Loadouts.basicShard
 			for _, run in
@@ -642,9 +773,6 @@ return keep({}, {
 					function()
 						s:createSteamPreview("1")
 					end,
-					function()
-						Schematics.placeLaunchLoadout(1, 1)
-					end,
 				}
 			do
 				assert.errors(run, "not yet ported")
@@ -652,4 +780,4 @@ return keep({}, {
 			assert.equal(Vars.schematics:hasPreview(s), false)
 		end)
 	end,
-})
+}
