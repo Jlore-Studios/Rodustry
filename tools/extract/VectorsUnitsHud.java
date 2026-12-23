@@ -33,6 +33,7 @@ import mindustry.gen.*;
 import mindustry.graphics.*;
 import mindustry.input.*;
 import mindustry.type.*;
+import mindustry.ui.*;
 import mindustry.ui.dialogs.*;
 import mindustry.ui.fragments.*;
 import mindustry.world.*;
@@ -51,8 +52,8 @@ public class VectorsUnitsHud{
     static boolean waiting, chatShown, near, spawning, saving, waitingWave, portrait, server, schematic, cancel;
     static KeyBind tapped;
 
-    static class Hints extends HintsFragment{ @Override public void build(Group parent){ tell("hints"); } }
-    static class Blocks2 extends PlacementFragment{ @Override public void build(Group parent){ tell("blocks"); } }
+    static class Hints extends HintsFragment{ @Override public void build(Group parent){ named(parent, "hints"); } }
+    static class Blocks2 extends PlacementFragment{ @Override public void build(Group parent){ named(parent, "blocks"); } }
     static class Chat2 extends ChatFragment{
         @Override public boolean shown(){ return chatShown; }
         @Override public void hide(){ tell("chat hide"); }
@@ -70,6 +71,11 @@ public class VectorsUnitsHud{
         @Override public boolean hasSchematic(){ return schematic; }
         @Override public boolean showCancel(){ return cancel; }
     }
+    /** A block with a table of its own in the editor. */
+    static class Signs extends Block{
+        Signs(){ super(null); }
+        @Override public void buildEditorConfig(Table table){ table.add("abc").left().pad(3f); }
+    }
     static class Server2 extends NetServer{ @Override public boolean isWaitingForPlayers(){ return waiting; } }
     static class Client2 extends NetClient{ @Override public int getPing(){ return 42; } }
     static class Spawner2 extends WaveSpawner{
@@ -82,9 +88,30 @@ public class VectorsUnitsHud{
     }
     static class Saves2 extends Saves{ @Override public boolean isSaving(){ return saving; } }
 
+    /** A sound that tells it was played. */
+    static class Tone extends arc.audio.Sound{
+        String name;
+        @Override public int play(){ tell(name); return 0; }
+        @Override public int play(float volume, float pitch, float pan){ tell(name, volume, pitch, pan); return 0; }
+    }
+
+    static arc.audio.Sound tone(String name) throws Exception{
+        Tone out = blank(Tone.class);
+        out.name = name;
+        return out;
+    }
+
+    /** What stands for another fragment: where it's built is told by its place. */
+    static void named(Group parent, String name){
+        Element e = new Element();
+        e.name = name;
+        parent.addChild(e);
+    }
+
     static class Keys extends MockInput{
-        @Override public int mouseX(){ return 142; }
-        @Override public int mouseY(){ return 379; }
+        static int x, y;
+        @Override public int mouseX(){ return x; }
+        @Override public int mouseY(){ return y; }
         @Override public boolean keyTap(KeyBind key){ return tapped != null && tapped == key; }
     }
 
@@ -100,8 +127,8 @@ public class VectorsUnitsHud{
         static final Seq<ApplicationListener> all = new Seq<>();
         App(){ super(null); }
         @Override public Seq<ApplicationListener> getListeners(){ return all; }
-        @Override public long getJavaHeap(){ return 123456789L; }
-        @Override public long getNativeHeap(){ return 987654321L; }
+        @Override public long getJavaHeap(){ return 123731968L; }
+        @Override public long getNativeHeap(){ return 987758592L; }
     }
 
     static Object get(HudFragment f, String name) throws Exception{ return field(HudFragment.class, f, name); }
@@ -122,7 +149,7 @@ public class VectorsUnitsHud{
     static final String[] BUTTONS = {"skip", "menu", "flip", "schematics", "pause", "chat"};
     static final String[] SETTINGS = {"minimap", "position", "mouseposition", "fps", "coreitems", "console", "editor-blocks-shown"};
     static final String[] SHOWN = {"router", "duo", "titanium-conveyor", "copper-wall", "ore-copper", "stone", "sand-water", "remove-ore", "remove-wall", "air", "spawn", "build1", "ore-titanium", "stone-wall", "beryllium-wall", "ore-beryllium", "world-processor", "boulder", "cliff", "illuminator", "bridge-conveyor"};
-    static final String[] SEARCHES = {"", "zzz", "  ROUTER ", "remove", "titanium   con", "ore"};
+    static final String[] SEARCHES = {"", "zzz", "  ROUTER ", "remove", "titanium   con", "ore", "m-c"};
 
     static void added(Unit unit) throws Exception{
         Class<?> type = unit.getClass();
@@ -136,6 +163,30 @@ public class VectorsUnitsHud{
         }
     }
 
+    /** What the settings keep of the favorites, in order. */
+    static String favorites(){
+        @SuppressWarnings("unchecked")
+        ObjectSet<String> all = Core.settings.getJson("editor-block-favorites", ObjectSet.class, String.class, ObjectSet::new);
+        return all.toSeq().sort().toString(",");
+    }
+
+    /** The pane the editor's blocks are in. */
+    static ScrollPane pane(Group root){
+        ScrollPane[] out = {null};
+        ((Group)root.find("teams")).forEach(e -> { if(e instanceof ScrollPane p) out[0] = p; });
+        return out[0];
+    }
+
+    /** What is clicked is where it's drawn: a pick comes after a draw. */
+    static Object[] drawn(Object[] steps){
+        Seq<Object> out = new Seq<>();
+        for(int i = 0; i < steps.length; i += 2){
+            if(steps[i].equals("pick") && !steps[i - 2].equals("draw") && !steps[i - 2].equals("pick")) out.addAll("draw", 0);
+            out.addAll(steps[i], steps[i + 1]);
+        }
+        return out.toArray();
+    }
+
     static final String[] CASES = {"waves", "skip", "unit", "core", "toasts", "unlocks", "editor", "phone", "phoneEditor", "random1", "random2", "phone1", "phone2", "phone3"};
 
     /** A case's HUD: a computer's, or a phone's by its name. */
@@ -146,6 +197,8 @@ public class VectorsUnitsHud{
         Vars.android = name.equals("phone");
         waiting = chatShown = near = spawning = saving = waitingWave = portrait = server = client = schematic = cancel = false;
         tapped = null;
+        Keys.x = 142;
+        Keys.y = 379;
         Time.delta = 1f;
         Time.time = 0f;
         // the fragment makes elements as it's made: play has a scene of its own
@@ -155,6 +208,7 @@ public class VectorsUnitsHud{
         for(String setting : SETTINGS) Core.settings.put(setting, false);
         Core.settings.put("macnotch", name.equals("random2"));
         Core.settings.remove("ui-hidden");
+        Core.settings.put("locale", "en");
         Core.settings.putJson("editor-block-favorites", String.class, name.equals("editor") ? ObjectSet.with("router", "gone") : new ObjectSet<String>());
 
         GameState state = Vars.state = new GameState();
@@ -218,6 +272,10 @@ public class VectorsUnitsHud{
 
         HudFragment f = ui.hudfrag = new HudFragment();
         f.blockfrag = blank(Blocks2.class);
+        Signs signs = blank(Signs.class);
+        field(MappableContent.class, signs, "name", "signs");
+        signs.uiIcon = Blocks.router.uiIcon;
+        signs.editorConfigurable = true;
         Group[] root = {null};
         TextField other = new TextField("abc");
         c.build = to -> {
@@ -244,7 +302,7 @@ public class VectorsUnitsHud{
         op(c, "saving", v -> saving = v > 0);
         op(c, "spawning", v -> spawning = v > 0);
         op(c, "waitingWave", v -> waitingWave = v > 0);
-        op(c, "state", v -> state.set(State.values()[(int)v]));
+        op(c, "state", v -> state.set(new State[]{State.menu, State.paused, State.playing}[(int)v]));
         op(c, "over", v -> state.gameOver = v > 0);
         op(c, "afterOver", v -> state.afterGameOver = v > 0);
         op(c, "campaign", v -> state.rules.sector = v > 0 ? SectorPresets.groundZero.sector : null);
@@ -321,11 +379,27 @@ public class VectorsUnitsHud{
         });
         op(c, "status", v -> { for(Unit unit : units) unit.apply(new StatusEffect[]{StatusEffects.burning, StatusEffects.boss, StatusEffects.wet}[(int)v / 1000], v % 1000f); });
         op(c, "unstatus", v -> { for(Unit unit : units) unit.clearStatuses(); });
-        op(c, "clear", v -> { if(client) ((Table)root[0].find("status")).getChildren().first().fireClick(); });
+        op(c, "clear", v -> { 
+            if(!client) return;
+            input.recentRespawnTimer = 0f;
+            input.controlledType = UnitTypes.dagger;
+            input.droppingItem = true;
+            ((Group)((Group)root[0].find("status")).getChildren().first()).getChildren().get(1).fireClick();
+            tell(input.recentRespawnTimer, input.controlledType == null, input.droppingItem);
+        });
         op(c, "cores", v -> { cores.clear(); if(v > 0) cores.add(core); });
         op(c, "attacked", v -> Events.fire(Trigger.teamCoreDamage));
         op(c, "damaged", v -> Vars.control.lastDamagedCore = v > 0 ? core : null);
-        op(c, "see", v -> root[0].forEach(e -> { if(e instanceof Label l && l.getText().toString().equals("Tap core")) l.fireClick(); }));
+        op(c, "see", v -> root[0].forEach(e -> { if(e instanceof Label l && l.getText().toString().equals("Tap core")) at(l, InputEvent.InputEventType.touchDown, KeyCode.mouseLeft); }));
+        op(c, "shown", v -> f.shown = v > 0);
+        // units of no health at all: 0 of 0, and 5 of 0
+        op(c, "broken", v -> { for(Unit unit : units){ unit.maxHealth = v == 2 ? unit.type.health : 0f; unit.health = v == 0 ? 0f : v == 1 ? 5f : unit.maxHealth; } });
+        op(c, "capacity", v -> units[1].type.payloadCapacity = v);
+        // over the nth of the status effects
+        op(c, "tip", v -> {
+            Seq<Element> icons = ((Group)((Group)root[0].find("infotable")).getChildren().get(1)).getChildren();
+            if((int)v < icons.size) pointer(icons.get((int)v), InputEvent.InputEventType.enter);
+        });
 
         // the editor
         op(c, "teams", v -> { if(root[0].find("teams") instanceof Table t && ((Table)t.getChildren().first()).getChildren().get((int)v) instanceof Button b) b.fireClick(); });
@@ -335,10 +409,14 @@ public class VectorsUnitsHud{
                 field.change();
             }
         });
-        op(c, "block", v -> input.block = v < 0 ? null : new Block[]{Blocks.router, Blocks.stone, Blocks.sandWater}[(int)v]);
+        op(c, "block", v -> input.block = v < 0 ? null : new Block[]{Blocks.router, Blocks.stone, Blocks.sandWater, signs}[(int)v]);
         op(c, "pick", v -> { Button b = block(root[0], (int)v % 100); if(b != null) for(InputEvent.InputEventType type : new InputEvent.InputEventType[]{InputEvent.InputEventType.touchDown, InputEvent.InputEventType.touchUp}) at(b, type, v >= 100 ? KeyCode.mouseRight : KeyCode.mouseLeft); });
         op(c, "planet", v -> state.rules.planet = v > 0 ? Planets.erekir : Planets.serpulo);
-        op(c, "chosen", v -> tell(input.block == null ? "none" : input.block.name, Core.settings.getBool("editor-blocks-shown"), player.team()));
+        op(c, "chosen", v -> tell(input.block == null ? "none" : input.block.name, Core.settings.getBool("editor-blocks-shown"), player.team(), favorites()));
+        op(c, "mouse", v -> { Keys.x = (int)v / 1000; Keys.y = (int)v % 1000; });
+        op(c, "wheel", v -> Core.scene.setScrollFocus(pane(root[0])));
+        op(c, "wheeled", v -> tell(Core.scene.getScrollFocus() == pane(root[0])));
+        op(c, "typed", v -> tell(((TextField)root[0].find("editor/search")).getMaxLength()));
 
         // the messages. last: when the last one came, long ago or a moment
         op(c, "last", v -> set(f, "lastToast", fresh[0] = v > 0 ? 0L : Time.millis() - 3300L));
@@ -355,7 +433,7 @@ public class VectorsUnitsHud{
         op(c, "wait", v -> Thread.sleep(400));
         op(c, "text", v -> f.setHudText(v == 0 ? "" : "Tap cab"));
         op(c, "untext", v -> f.toggleHudText(v > 0));
-        c.steps = steps(name);
+        c.steps = drawn(steps(name));
         return c;
     }
 
@@ -382,14 +460,14 @@ public class VectorsUnitsHud{
             // the settings of what shows, and what the waves say
             case "waves" -> new Object[]{"act", 0.1, "act", 0.1, "draw", 0, "delta", 3, "draw", 0, "told", 0,
                 "setting", 1, "setting", 3, "setting", 5, "setting", 7, "setting", 9, "act", 0.1, "act", 0.1, "draw", 0, "client", 1, "act", 0.1, "tps", 33, "act", 0.1, "tps", -1, "act", 0.1, "client", 0, "setting", 2, "act", 0.1, "setting", 4, "act", 0.1, "setting", 0, "setting", 6, "setting", 8, "act", 0.1,
-                "waves", 1, "act", 0.1, "wave", 7, "winWave", 1, "act", 0.1, "winWave", 7, "act", 0.1, "winWave", 6, "act", 0.1, "winWave", 30, "enemies", 1, "act", 0.1, "enemies", 2, "act", 0.1, "timer", 0, "act", 0.1, "enemies", 0, "act", 0.1, "timer", 1, "wavetime", 3599, "act", 0.1, "wavetime", 3600, "act", 0.1, "wavetime", 4305, "act", 0.1, "wavetime", 36059, "act", 0.1, "waitingWave", 1, "act", 0.1, "waitingWave", 0,
-                "factories", 7200, "act", 0.1, "tick", 3000, "act", 0.1, "tick", 7199, "act", 0.1, "tick", 7200, "act", 0.1, "factories", 0};
+                "waves", 1, "act", 0.1, "wave", 7, "winWave", 1, "act", 0.1, "wave", 1, "act", 0.1, "wave", 2, "winWave", 2, "act", 0.1, "wave", 7, "winWave", 7, "act", 0.1, "winWave", 6, "act", 0.1, "winWave", 30, "enemies", 1, "act", 0.1, "enemies", 2, "act", 0.1, "timer", 0, "act", 0.1, "enemies", 0, "act", 0.1, "timer", 1, "wavetime", 3599, "act", 0.1, "wavetime", 3600, "act", 0.1, "wavetime", 4305, "act", 0.1, "wavetime", 36059, "act", 0.1, "waitingWave", 1, "act", 0.1, "waitingWave", 0,
+                "wavetime", 4200, "act", 0.1, "wavetime", 4260, "act", 0.1, "factories", 7200, "act", 0.1, "tick", 3000, "act", 0.1, "tick", 7199, "act", 0.1, "tick", 7200, "act", 0.1, "factories", 0};
             // the button and the keys, and what overrides the waves
             case "skip" -> new Object[]{"act", 0.1, "act", 0.1, "draw", 0,
                 "waves", 1,
                 "sending", 1, "act", 0.1, "act", 0.1, "draw", 0, "button", 0, "enemies", 1, "act", 0.1, "act", 0.1, "button", 0, "enemies", 0, "spawning", 1, "act", 0.1, "spawning", 0, "act", 0.1, "client", 1, "act", 0.1, "button", 0, "admin", 1, "act", 0.1, "button", 0, "key", 2, "act", 0.1, "focus", 1, "act", 0.1, "focus", 0, "client", 0, "act", 0.1, "sending", 0, "act", 0.1, "sending", 1, "waves", 0, "act", 0.1, "waves", 1, "admin", 0, "server", 1, "act", 0.1, "server", 0, "key", 0,
                 "key", 1, "act", 0.1, "told", 0, "act", 0.1, "told", 0, "chat", 1, "act", 0.1, "told", 0, "chat", 0, "focus", 1, "act", 0.1, "told", 0, "focus", 0, "act", 0.1, "act", 0.1, "key", 0, "draw", 0, "key", 1, "act", 0.1, "key", 0, "told", 0, "hide", 1, "act", 0.1, "draw", 0, "hide", 0, "act", 0.1,
-                "waves", 0, "act", 0.1, "campaign", 1, "act", 0.1, "attack", 1, "present", 1, "act", 0.1, "present", 2, "act", 0.1, "present", 3, "act", 0.1, "attack", 0, "waves", 1, "afterOver", 1, "act", 0.1, "campaign", 0, "act", 0.1, "afterOver", 0, "mission", 1, "act", 0.1, "mission", 2, "act", 0.1, "mission", 0,
+                "shown", 1, "admin", 1, "key", 2, "act", 0.1, "client", 1, "admin", 0, "act", 0.1, "client", 0, "key", 0, "waves", 0, "act", 0.1, "campaign", 1, "act", 0.1, "attack", 1, "present", 1, "act", 0.1, "present", 2, "act", 0.1, "present", 3, "act", 0.1, "attack", 0, "waves", 1, "afterOver", 1, "act", 0.1, "campaign", 0, "act", 0.1, "afterOver", 0, "mission", 1, "act", 0.1, "mission", 2, "act", 0.1, "mission", 0,
                 "objectives", 1, "act", 0.1, "objectives", 6, "act", 0.1, "completed", 0, "act", 0.1, "completed", 3, "act", 0.1, "completed", 4, "act", 0.1, "objectives", 0};
             // a boss, the player's bars and status effects
             case "unit" -> new Object[]{"act", 0.1, "act", 0.1, "draw", 0,
@@ -397,12 +475,13 @@ public class VectorsUnitsHud{
                 "bosses", 1, "act", 0.1, "draw", 0, "bosses", 4, "act", 0.1, "draw", 0, "bosses", 6, "act", 0.1, "bosses", 7, "act", 0.1, "draw", 0, "waves", 0, "act", 0.1, "waves", 1, "bosses", 0, "act", 0.1,
                 "health", 0.5, "draw", 0, "draw", 0, "health", 0.2, "draw", 0, "draw", 0, "health", 1, "draw", 0, "draw", 0, "draw", 0, "health", 0, "draw", 0, "health", 1, "unit", 1, "act", 0.1, "draw", 0, "load", 1, "act", 0.1, "draw", 0, "act", 0.1, "load", 2, "act", 0.1, "act", 0.1, "draw", 0, "load", 0, "act", 0.1, "act", 0.1, "load", 1, "act", 0.1, "unit", 0, "act", 0.1, "act", 0.1, "unit", 1, "act", 0.1, "act", 0.1,
                 "unit", 2, "shield", 100, "act", 0.1, "draw", 0, "shield", 50, "draw", 0, "unit", 3, "act", 0.1, "draw", 0, "shield", 900, "act", 0.1, "draw", 0, "unit", 4, "ammo", 0.5, "act", 0.1, "draw", 0, "ammo", 0, "act", 0.1, "draw", 0, "unit", -1, "act", 0.1, "draw", 0, "cores", 0, "act", 0.1, "draw", 0, "cores", 1, "unit", 0,
-                "status", 100, "act", 0.1, "act", 0.1, "draw", 0, "status", 1010, "act", 0.1, "status", 2700, "act", 0.1, "act", 0.1, "unstatus", 0, "act", 0.1, "act", 0.1, "status", 300, "unit", -1, "act", 0.1, "unit", 0, "act", 0.1, "unstatus", 0, "act", 0.1};
+                "broken", 0, "draw", 0, "draw", 0, "broken", 1, "draw", 0, "draw", 0, "broken", 2, "unit", 1, "load", 1, "act", 0.1, "capacity", 0, "draw", 0, "draw", 0, "capacity", 256, "load", 1, "act", 0.1, "act", 0.1, "draw", 0, "load", 2, "act", 0.1, "act", 0.1, "draw", 0, "load", 0, "act", 0.1, "act", 0.1, "unit", 0, "act", 0.1, "act", 0.1,
+                "status", 100, "act", 0.1, "act", 0.1, "draw", 0, "tip", 0, "act", 0.1, "act", 0.1, "status", 1010, "act", 0.1, "tip", 1, "act", 0.1, "act", 0.1, "status", 2700, "act", 0.1, "act", 0.1, "tip", 0, "act", 0.1, "act", 0.1, "unstatus", 0, "act", 0.1, "act", 0.1, "status", 300, "unit", -1, "act", 0.1, "unit", 0, "act", 0.1, "unstatus", 0, "act", 0.1};
             // the core under attack, a pause, the edges and the texts
             case "core" -> new Object[]{"act", 0.1, "act", 0.1, "draw", 0,
-                "attacked", 0, "act", 0.1, "act", 0.1, "act", 0.2, "draw", 0, "time", 3, "act", 0.1, "draw", 0, "see", 0, "damaged", 1, "see", 0, "state", 1, "act", 0.1, "act", 0.4, "state", 2, "act", 0.1, "delta", 100, "act", 0.1, "act", 0.1, "act", 0.1, "act", 0.4, "delta", 1, "attacked", 0, "act", 0.1, "act", 0.4, "reset", 0, "act", 0.1, "act", 0.4, "attacked", 0, "act", 0.4, "cores", 0, "act", 0.1, "act", 0.4, "cores", 1, "act", 0.4, "attacked", 0, "act", 0.1, "hide", 1, "act", 0.4, "hide", 0, "act", 0.4,
+                "attacked", 0, "act", 0.1, "act", 0.1, "act", 0.2, "draw", 0, "time", 3, "act", 0.1, "draw", 0, "see", 0, "damaged", 1, "see", 0, "delta", 230, "act", 0.1, "act", 0.4, "delta", 1, "reset", 0, "act", 0.1, "act", 0.4, "attacked", 0, "delta", 239, "act", 0.1, "act", 0.4, "delta", 1, "act", 0.1, "act", 0.4, "attacked", 0, "delta", 240, "act", 0.1, "act", 0.4, "delta", 1, "attacked", 0, "act", 0.1, "act", 0.4, "state", 1, "act", 0.1, "act", 0.4, "state", 2, "act", 0.1, "delta", 100, "act", 0.1, "act", 0.1, "act", 0.1, "act", 0.4, "delta", 1, "attacked", 0, "act", 0.1, "act", 0.4, "reset", 0, "act", 0.1, "act", 0.4, "attacked", 0, "act", 0.4, "cores", 0, "act", 0.1, "act", 0.4, "cores", 1, "act", 0.4, "attacked", 0, "act", 0.1, "hide", 1, "act", 0.4, "hide", 0, "act", 0.4,
                 "state", 1, "act", 0.1, "draw", 0, "over", 1, "act", 0.1, "campaign", 1, "act", 0.1, "waiting", 1, "act", 0.1, "draw", 0, "state", 2, "act", 0.1, "waiting", 0, "over", 0, "campaign", 0, "act", 0.1, "act", 0.4,
-                "unpausable", 0, "act", 0.1, "draw", 0, "delta", 20, "act", 0.1, "draw", 0, "act", 0.1, "act", 0.1, "act", 0.1, "act", 0.1, "delta", 1, "margins", 37, "act", 0.1, "draw", 0, "margins", 0,
+                "unpausable", 0, "act", 0.1, "draw", 0, "over", 1, "act", 0.1, "campaign", 1, "act", 0.1, "over", 0, "act", 0.1, "campaign", 0, "delta", 20, "act", 0.1, "draw", 0, "act", 0.1, "act", 0.1, "act", 0.1, "act", 0.1, "delta", 1, "margins", 37, "act", 0.1, "draw", 0, "state", 1, "act", 0.1, "draw", 0, "state", 2, "margins", 1, "act", 0.1, "draw", 0, "margins", 0,
                 "near", 1, "act", 0.1, "act", 0.1, "draw", 0, "time", 20, "act", 0.1, "near", 0, "act", 0.1, "act", 0.1, "saving", 1, "act", 0.1, "draw", 0, "saving", 0, "act", 0.1,
                 "text", 1, "act", 0.1, "act", 0.1, "draw", 0, "delta", 30, "act", 0.1, "draw", 0, "untext", 0, "act", 0.1, "act", 0.1, "untext", 1, "act", 0.1, "reset", 0, "act", 0.1, "delta", 1};
             // the messages
@@ -412,12 +491,14 @@ public class VectorsUnitsHud{
             // what is unlocked, guardians to come and sectors
             case "unlocks" -> new Object[]{"act", 0.1, "act", 0.1, "draw", 0,
                 "last", 1, "unlocks", 0, "told", 0, "act", 0.1, "unlocks", 1, "act", 0.1, "unlocks", 2, "act", 0.1, "unlocks", 3, "act", 0.1, "unlocks", 4, "unlocks", 5, "unlocks", 6, "act", 0.1, "unlocks", 7, "act", 0.1, "draw", 0, "unlocks", 8, "act", 0.1, "unlocks", 9, "act", 0.1, "act", 4, "told", 0, "act", 4, "told", 0, "last", 1, "unlocks", 1, "state", 0, "act", 0.1, "told", 0, "state", 2,
-                "bosswave", 9, "last", 1, "warn", 0, "told", 0, "act", 0.1, "bosswave", 8, "last", 1, "warn", 0, "told", 0, "act", 4, "act", 4, "bosswave", 6, "last", 1, "warn", 0, "act", 0.1, "act", 4, "act", 4, "bosswave", 7, "last", 1, "warn", 0, "act", 0.1, "act", 4, "act", 4, "bosswave", 10, "last", 1, "warn", 0, "act", 0.1, "act", 4, "act", 4, "bosswave", 15, "last", 1, "warn", 0, "act", 0.1, "act", 4, "act", 4, "bosswave", 17, "last", 1, "warn", 0, "told", 0, "bosswave", 15, "winWave", 16, "warn", 0, "told", 0, "winWave", 17, "warn", 0, "told", 0, "winWave", 0, "last", 1, "warn", 0, "told", 0, "bosswave", -1, "last", 1, "warn", 0, "told", 0, "act", 4, "act", 4,
+                // the wave is the first, then the fifth: one, two, five and ten to go, the last wave there is, and past it
+                "wave", 1, "winWave", 0, "bosswave", 0, "last", 1, "warn", 0, "told", 0, "act", 0.1, "act", 4, "act", 4, "bosswave", 1, "last", 1, "warn", 0, "told", 0, "act", 0.1, "act", 4, "act", 4, "bosswave", 2, "last", 1, "warn", 0, "told", 0, "act", 0.1, "act", 4, "act", 4, "bosswave", 4, "last", 1, "warn", 0, "told", 0, "act", 0.1, "act", 4, "act", 4, "bosswave", 5, "last", 1, "warn", 0, "told", 0, "act", 0.1, "act", 4, "act", 4, "bosswave", 8, "last", 1, "warn", 0, "told", 0, "act", 0.1, "act", 4, "act", 4, "bosswave", 9, "last", 1, "warn", 0, "told", 0, "act", 0.1, "act", 4, "act", 4, "bosswave", 10, "last", 1, "warn", 0, "told", 0, "act", 0.1, "act", 4, "act", 4, "bosswave", 11, "last", 1, "warn", 0, "told", 0, "act", 0.1, "act", 4, "act", 4, "wave", 5, "winWave", 0, "bosswave", 3, "last", 1, "warn", 0, "told", 0, "act", 0.1, "act", 4, "act", 4, "bosswave", 4, "last", 1, "warn", 0, "told", 0, "act", 0.1, "act", 4, "act", 4, "bosswave", 5, "last", 1, "warn", 0, "told", 0, "act", 0.1, "act", 4, "act", 4, "bosswave", 8, "last", 1, "warn", 0, "told", 0, "act", 0.1, "act", 4, "act", 4, "bosswave", 13, "last", 1, "warn", 0, "told", 0, "act", 0.1, "act", 4, "act", 4, "bosswave", 14, "last", 1, "warn", 0, "told", 0, "act", 0.1, "act", 4, "act", 4, "wave", 1, "winWave", 11, "bosswave", 9, "last", 1, "warn", 0, "told", 0, "act", 0.1, "act", 4, "act", 4, "wave", 1, "winWave", 10, "bosswave", 9, "last", 1, "warn", 0, "told", 0, "act", 0.1, "act", 4, "act", 4, "wave", 1, "winWave", 1, "bosswave", 0, "last", 1, "warn", 0, "told", 0, "act", 0.1, "act", 4, "act", 4, "wave", 1, "winWave", 2, "bosswave", 0, "last", 1, "warn", 0, "told", 0, "act", 0.1, "act", 4, "act", 4, "wave", 1, "winWave", 0, "bosswave", -1, "last", 1, "warn", 0, "told", 0, "act", 0.1, "act", 4, "act", 4, "winWave", 0,
                 "last", 1, "sector", 0, "act", 0.1, "act", 4, "act", 4, "last", 1, "sector", 1, "act", 0.1, "act", 4, "act", 4, "last", 1, "sector", 2, "act", 0.1, "act", 4, "act", 4, "campaign", 1, "sector", 0, "client", 1, "last", 1, "sector", 0, "client", 0, "campaign", 0, "told", 0, "act", 4, "act", 4};
             // the editor's teams and blocks
             case "editor" -> new Object[]{"act", 0.1, "act", 0.1, "draw", 0,
                 "editor", 1, "act", 0.1, "act", 0.1, "draw", 0, "teams", 1, "chosen", 0, "act", 0.1, "client", 1, "teams", 2, "chosen", 0, "client", 0, "teams", 0, "act", 0.1, "teams", 6, "chosen", 0, "act", 0.1, "act", 0.4, "draw", 0, "block", 0, "act", 0.1, "pick", 0, "chosen", 0, "act", 0.1, "pick", 2, "chosen", 0, "act", 0.1, "pick", 103, "chosen", 0, "act", 0.1, "act", 0.1, "act", 0.3, "draw", 0, "pick", 102, "chosen", 0, "act", 0.1, "act", 0.3, "pick", 100, "chosen", 0, "act", 0.1, "act", 0.3,
-                "search", 1, "act", 0.1, "act", 0.1, "search", 2, "act", 0.1, "act", 0.1, "search", 3, "act", 0.1, "act", 0.1, "pick", 100, "search", 4, "act", 0.1, "act", 0.1, "pick", 102, "act", 0.1, "planet", 1, "act", 0.1, "act", 0.1, "search", 5, "act", 0.1, "act", 0.1, "planet", 0, "act", 0.1, "act", 0.1, "block", 2, "act", 0.1, "act", 0.3, "block", -1, "act", 0.1, "act", 0.3, "teams", 6, "act", 0.1, "act", 0.4, "chosen", 0, "editor", 0, "teams", 3, "chosen", 0, "act", 0.1};
+                "search", 1, "act", 0.1, "act", 0.1, "search", 2, "act", 0.1, "act", 0.1, "search", 3, "act", 0.1, "act", 0.1, "pick", 100, "search", 4, "act", 0.1, "act", 0.1, "pick", 102, "act", 0.1, "search", 6, "act", 0.1, "act", 0.1, "typed", 0, "planet", 1, "act", 0.1, "act", 0.1, "search", 5, "act", 0.1, "act", 0.1, "planet", 0, "act", 0.1, "act", 0.1, "block", 2, "act", 0.1, "act", 0.3, "block", 3, "act", 0.1, "act", 0.3, "act", 0.1, "draw", 0, "block", 0, "act", 0.1, "act", 0.3, "block", 3, "act", 0.1, "act", 0.3,
+                "wheel", 0, "wheeled", 0, "act", 0.1, "wheeled", 0, "mouse", 40480, "act", 0.1, "act", 0.1, "wheel", 0, "act", 0.1, "wheeled", 0, "mouse", 700100, "act", 0.1, "wheeled", 0, "block", -1, "act", 0.1, "act", 0.3, "teams", 6, "act", 0.1, "act", 0.4, "chosen", 0, "editor", 0, "teams", 3, "chosen", 0, "act", 0.1};
             // a phone's buttons, and its editor
             case "phone" -> new Object[]{"act", 0.1, "act", 0.1, "draw", 0, "setting", 7, "setting", 9, "margins", 300, "act", 0.1, "draw", 0, "margins", 0, "button", 1, "button", 2, "told", 0, "act", 0.1, "act", 0.1, "button", 2, "told", 0, "act", 0.1, "setting", 11, "button", 2, "act", 0.1, "told", 0, "key", 1, "act", 0.1, "told", 0, "key", 0, "act", 0.1, "told", 0, "setting", 10, "act", 0.1, "button", 3,
                 "button", 4, "act", 0.1, "draw", 0, "portrait", 1, "act", 0.1, "draw", 0, "over", 1, "act", 0.1, "campaign", 1, "act", 0.1, "waiting", 1, "act", 0.1, "waiting", 0, "button", 2, "act", 0.1, "button", 2, "over", 0, "button", 5, "campaign", 0, "act", 0.1, "button", 5, "button", 4, "act", 0.1, "portrait", 0, "locked", 1, "act", 0.1, "button", 4, "act", 0.1, "locked", 0, "campaign", 1, "afterOver", 1, "act", 0.1, "afterOver", 0, "act", 0.1, "campaign", 0,
@@ -464,6 +545,9 @@ public class VectorsUnitsHud{
                 block.uiIcon = Core.atlas.find("error");
             }
             for(String name : SHOWN) shown(Vars.content.block(name));
+            field(Fonts.class, null, "stringIcons", ObjectMap.of("dagger", "a", "fortress", "b"));
+            Sounds.uiFavorite = tone("favorite");
+            Sounds.uiNotify = tone("notify");
             // what a payload shows
             Blocks.router.fullIcon = Blocks.router.uiIcon;
             UnitTypes.alpha.fullIcon = UnitTypes.alpha.uiIcon;

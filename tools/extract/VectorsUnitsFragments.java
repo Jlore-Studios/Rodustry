@@ -169,6 +169,7 @@ public class VectorsUnitsFragments{
     static String shorter(String steps){
         StringBuilder out = new StringBuilder();
         String last = "";
+        Seq<String> trees = new Seq<>();
         for(String step : steps.split("(?=\\n\\[\")")){
             int from = step.indexOf(", ", step.indexOf(", ") + 2) + 2, to = step.lastIndexOf(", \"", step.lastIndexOf(", \"") - 1);
             if(!step.startsWith("\n[")){
@@ -176,8 +177,11 @@ public class VectorsUnitsFragments{
                 continue;
             }
             String tree = step.substring(from, to);
-            out.append(step, 0, from).append(tree.equals("null") ? tree : shorter(tree, last)).append(step.substring(to));
-            if(!tree.equals("null")) last = tree;
+            out.append(step, 0, from).append(tree.equals("null") || Character.isDigit(tree.charAt(0)) ? tree : shorter(tree, last)).append(step.substring(to));
+            // a number is an earlier step's, whose tree this is again
+            boolean again = Character.isDigit(tree.charAt(0));
+            if(!tree.equals("null")) last = again ? trees.get(Integer.parseInt(tree)) : tree;
+            trees.add(last);
         }
         return out.toString();
     }

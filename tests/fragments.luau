@@ -153,6 +153,8 @@ function fragments.playSteps(written: { any }, build: (any) -> (), ops: { [strin
 			last = whole(tree, last)
 			steps[i] = table.clone(step)
 			steps[i][3] = last
+		elseif type(tree) == "number" then
+			last = steps[tree + 1][3]
 		end
 	end
 	local shared: { [string]: (number) -> () } = {
