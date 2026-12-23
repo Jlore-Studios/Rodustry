@@ -44,8 +44,10 @@ type Ops = { [string]: (number) -> () }
 
 local dialogs = {} :: any
 
+-- The recorders' files read so far, by path.
 local files: { [string]: any } = {}
-local vectors: any = nil
+-- The texts of the vectors that the steps of LABELLED play.
+local texts: { string } = {}
 local told: { string } = {}
 local posted: { () -> () } = {}
 local typing, online, opens = false, false, false
@@ -211,12 +213,11 @@ local function play(steps: { any }, build: () -> (), ops: Ops)
 	end
 end
 
--- The recorder's vectors: VectorsArcDialogs', or those of the other file with this name.
-function dialogs.vectors(name: string?): any
-	local file = name or "dialogs"
-	files[file] = files[file] or json.decode(fs.readFile(`data/upstream/vectors/{file}.json`))
-	vectors = files[file]
-	return vectors
+-- The recorder's vectors, or another's.
+function dialogs.vectors(file: string?): any
+	local path = `data/upstream/vectors/{file or "dialogs"}.json`
+	files[path] = files[path] or json.decode(fs.readFile(path))
+	return files[path]
 end
 
 -- What a player picks icons from: liquids, some of which are locked, and status effects, some of which are hidden.
@@ -269,7 +270,7 @@ local clipboard: string? = nil
 
 local LABELLED: Ops = {
 	press = function(v)
-		local text = vectors.texts[v + 1]
+		local text = texts[v + 1]
 		local i = 0
 		while screens.element(i) ~= nil do
 			i += 1
@@ -290,13 +291,13 @@ local LABELLED: Ops = {
 		nthField = v
 	end,
 	write = function(v)
-		dialogs.type(nthField, vectors.texts[v + 1])
+		dialogs.type(nthField, texts[v + 1])
 	end,
 	yes = function()
 		(confirmed :: () -> ())()
 	end,
 	input = function(v)
-		(input :: (string) -> ())(vectors.texts[v + 1])
+		(input :: (string) -> ())(texts[v + 1])
 	end,
 	mobile = function(v)
 		(Vars :: any).mobile = v > 0
@@ -305,7 +306,7 @@ local LABELLED: Ops = {
 		scenes.app.type = if v > 0 then Application.ApplicationType.desktop else Application.ApplicationType.headless
 	end,
 	clipboard = function(v)
-		clipboard = if v < 0 then nil else vectors.texts[v + 1]
+		clipboard = if v < 0 then nil else texts[v + 1]
 	end,
 	facts = function()
 		for i = 0, screens.count() - 1 do
@@ -382,13 +383,14 @@ function dialogs.playMaps(case: string, build: () -> (), ops: Ops)
 		all[name] = op
 	end
 	nthField, confirmed, input, clipboard = 0, nil, nil, nil
-	dialogs.play(case, build, all, dialogs.vectors("mapdialogs"))
+	texts = dialogs.vectors("mapdialogs").texts
+	dialogs.play(case, build, all, "mapdialogs")
 end
 
--- Plays a case of dialogs.json, as its recorder does, or of another recorder's vectors, decoded. build makes the case's
--- dialogs and sets dialogs.all, and ops are its own steps. Puts back what it set.
+-- Plays a case of dialogs.json, as its recorder does, or of another recorder's: its file's name, or its vectors, decoded.
+-- build makes the case's dialogs and sets dialogs.all, and ops are its own steps. Puts back what it set.
 function dialogs.play(case: string, build: () -> (), ops: Ops?, others: any?)
-	local from = others or dialogs.vectors()
+	local from = if type(others) == "table" then others else dialogs.vectors(others)
 	entities.content()
 	local core = Core :: any
 	local undo: { () -> () } = {}

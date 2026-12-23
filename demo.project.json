@@ -11,6 +11,11 @@
         "$path": "roblox/shared"
       }
     },
+    "ServerStorage": {
+      "RodustryFiles": {
+        "$path": { "optional": "build/files" }
+      }
+    },
     "ServerScriptService": {
       "RodustryServer": {
         "$path": "roblox/server"
