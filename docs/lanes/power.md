@@ -43,9 +43,10 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
 
 - 14 more worlds in `powerworld.json`: each reactor's explosion on its own (damage, fires, puddles, boulders), then
   meltdowns, a flux reactor's instability, a neoplasia reactor bursting and chains of them.
-- The 8 where something is destroyed match Java up to `Building.onDestroyed`, which waits for the world lane
-  (`PowerWorld.spec`'s `waiting`). With a throwaway `onDestroyed` in a scratch copy, 6 matched to the end; the other 2
-  reach `Bullets.fireball`, for burning arkycite.
+- 2 of them match Java up to `Damage.dynamicExplosion`'s fireballs, for burning arkycite, which wait for the bullet
+  entity (`PowerWorld.spec`'s `waiting`).
+- With world 05, distribution 03 and defense 01 merged in, 55 more parity scenarios agree, every power one but
+  `reactor-thorium` and `reactor-neoplasia`, which wait for the same fireballs.
 
 ## Conventions and decisions
 
@@ -73,8 +74,6 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
 - **distribution**: `PowerSource`'s and `PowerVoid`'s buildings (`power-beam`, `sandbox-power`), `ItemSource`'s
   (`power-node`) and `LiquidSource`'s (`power-generators`, `reactor-flux`, `reactor-impact`, `reactor-neoplasia`).
 - **defense**: `Wall`'s building (`reactor-thorium`).
-- **world**: `Building.onDestroyed` and `splashLiquid`, now that `Damage` and `Puddles` are in (`power-links`, and every
-  world where a power block is destroyed).
 - **bullets**: the bullet entity, for `Bullets.fireball.createNet` (`explosionFireballs`).
 - **pathfinding**: `Vars.init` making `Vars.indexer`. Until then a spec or harness sets it, or nodes find no links.
 - **arc** and **ui**: tables, images and bars, for the stats' displays and the blocks' bars.

@@ -1,6 +1,5 @@
 {
   "about": "Every pump on every liquid floor, some half on land: what they draw, how fast, and what a full one, an unpowered one and one without hydrogen does.",
-  "pending": "the world's tiles and buildings (world), pumps (liquids), power (power)",
   "map": {"width": 24, "height": 24, "floor": "stone", "tiles": [
     {"x": 1, "y": 1, "floor": "deep-water"},
     {"x": 4, "y": 1, "floor": "shallow-water"},
