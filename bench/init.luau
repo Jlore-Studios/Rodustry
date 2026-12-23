@@ -350,6 +350,9 @@ elseif command == "profile" or command == "allocations" then
 	local scenario: Scenario = load(`bench/scenarios/{names[1]}`)
 	local world = scenario.start(scenario.seed)
 	settle(load)
+	-- A pass of the pathfinder's rests inside a call when its searches used up a tick. The profiler can't tell that from
+	-- work, so here a pass does all of it at once, and the world isn't quite the bench's.
+	load("src/core/ai/PathClock").maxSearch = -1
 	-- The first second apart from the rest: it has what a game does once.
 	for _, part in { { 1, scenario.warm }, { scenario.warm + 1, scenario.warm + scenario.ticks } } do
 		profiler:start()
