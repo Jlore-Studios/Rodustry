@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Planet.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data, init's clip radius, sector loop and tech-tree wiring, the data-only methods and the drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: ContentData fills the data; getTransform and the draws are on the draw list; visible() is isVisible.
 --
 -- A planet: serpulo, erekir. ContentData builds the base game's from the dump
 -- (src/core/content/data/planet.luau); init gives the dump's nested sectors their Sector class and the planet
@@ -20,9 +20,6 @@
 --   - drawArc, drawArcLine and the rest draw as upstream's do, on batches whose flushes are steps of the draw list
 --     (arc/graphics/Mesh). getSector(ray, radius?) and getSector(tile) are one method.
 --   - reloadMeshAsync's task runs on Core.executor, as UnitGroup's does (its header).
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Blocks as floors: preset (it sets a floor), timeDestroy's replacements.
 local Angles = require("../arc/math/Angles")
 local Attributes = require("../world/blocks/Attributes")
 local Blending = require("../arc/graphics/Blending")
@@ -59,10 +56,6 @@ local Planet = setmetatable({}, UnlockableContent)
 Planet.__index = Planet
 
 export type Planet = any
-
-local function notPorted(what: string): never
-	error(`Planet: not yet ported ({what})`, 3)
-end
 
 -- intersect() temp var.
 local intersectResult = Vec3.new()
