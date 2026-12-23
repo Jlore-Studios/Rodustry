@@ -1,26 +1,27 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/part/EffectSpawnerPart.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data; draw stops at its debug rect and at Effect, past the paused check.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: none past the language's.
 
--- Spawns effects in a rectangle centered on x and y, by chance or on an interval. Partial: draw's
--- debug rectangles error on rendering, and past upstream's paused check (which is live) the spawning
--- errors on Effect, whose `at` comes with the entities (M9). It has no load upstream beyond DrawPart's.
+-- Spawns effects in a rectangle centered on x and y, by chance or on an interval.
 local Color = require("../../arc/graphics/Color")
+local Draw = require("../../arc/graphics/g2d/Draw")
 local DrawPart = require("./DrawPart")
 local Fx = require("../../content/Fx")
+local Layer = require("../../graphics/Layer")
+local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
+local Time = require("../../arc/util/Time")
+local Tmp = require("../../arc/util/Tmp")
+local Vars = require("../../Vars")
 
 local f32 = Num.f32
 local PartProgress = DrawPart.PartProgress
+local v1, v2 = Tmp.v1, Tmp.v2
 
 local EffectSpawnerPart = setmetatable({}, DrawPart)
 EffectSpawnerPart.__index = EffectSpawnerPart
 
 export type EffectSpawnerPart = any
-
-local function notPorted(what: string): never
-	error(`EffectSpawnerPart: not yet ported ({what})`, 3)
-end
 
 function EffectSpawnerPart.construct(self: EffectSpawnerPart)
 	DrawPart.construct(self)
@@ -42,7 +43,7 @@ function EffectSpawnerPart.construct(self: EffectSpawnerPart)
 	-- If true, effectChance will be scaled by progress.
 	self.useProgress = true
 	self.progress = PartProgress.warmup
-	-- Shows the spawn rectangles in red.
+	-- Shows the due rectangles in red.
 	self.debugDraw = false
 	self.effectIntervalState = 0
 end
@@ -53,15 +54,57 @@ function EffectSpawnerPart.new(): EffectSpawnerPart
 	return self
 end
 
-function EffectSpawnerPart.draw(self: EffectSpawnerPart, _params: any)
+function EffectSpawnerPart.draw(self: EffectSpawnerPart, params: any)
 	if self.debugDraw then
-		return notPorted("rendering")
+		for i = 0, (if self.mirror then 2 else 1) - 1 do
+			local sign = if i == 0 then 1 else -1
+			local rot = params.rotation + (self.rotation * sign)
+			v1:set(self.x * sign, self.y):rotate(params.rotation - 90):add(params.x, params.y)
+			local z = Draw.z()
+			Draw.z(Layer.buildBeam)
+			Draw.color(Color.red)
+			Draw.rect("error", v1.x, v1.y, self.width, self.height, rot - 90)
+			Draw.color()
+			Draw.z(z)
+		end
 	end
-	local Vars = (require :: any)("../../Vars")
 	if Vars.state:isPaused() then
 		return
 	end
-	return notPorted("Effect")
+	local realInterval = if self.effectIntervalFrom > 0
+		then Mathf.lerp(self.effectIntervalFrom, self.effectInterval, PartProgress.getClamp(self.progress, params))
+		else self.effectInterval
+	for i = 0, (if self.mirror then 2 else 1) - 1 do
+		local due
+		if realInterval > 0 then
+			self.effectIntervalState = f32(self.effectIntervalState + Time.delta)
+			due = self.effectIntervalState >= realInterval
+		else
+			due = Mathf.chanceDelta(
+				f32(self.effectChance * (if self.useProgress then PartProgress.getClamp(self.progress, params) else 1))
+			)
+		end
+		if due then
+			local sign = if i == 0 then 1 else -1
+			local rot = params.rotation + (self.rotation * sign)
+			v1:set(self.x * sign, self.y):rotate(params.rotation - 90):add(params.x, params.y)
+			v1:add(
+				v2:set(
+					Mathf.random(-self.height * 0.5, self.height * 0.5),
+					Mathf.random(-self.width * 0.5, self.width * 0.5)
+				):rotate(rot)
+			)
+			self.effect:at(
+				v1.x,
+				v1.y,
+				rot + (self.effectRot * sign) + Mathf.random(-self.effectRandRot, self.effectRandRot),
+				self.effectColor
+			)
+			if realInterval > 0 then
+				self.effectIntervalState = math.fmod(self.effectIntervalState, realInterval)
+			end
+		end
+	end
 end
 
 -- Whether x is an EffectSpawnerPart: its class, or a superclass of its class, is EffectSpawnerPart.

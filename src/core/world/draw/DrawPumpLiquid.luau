@@ -1,20 +1,17 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/draw/DrawPumpLiquid.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data and the empty-draw path; load needs the atlas.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: until PumpBuild is ported (Pump), no building is one.
 
--- A pump's pumped liquid over its region. DrawBlock's header covers what is partial: draw returns for a
--- build with no liquid drop (a PumpBuild's, which comes with the buildings), as Java's instance check
--- leaves it, and errors on rendering past there.
+-- A pump's pumped liquid over its region.
+local Building = require("../../entities/Building")
+local Core = require("../../arc/Core")
 local DrawBlock = require("./DrawBlock")
+local Drawf = require("../../graphics/Drawf")
 
 local DrawPumpLiquid = setmetatable({}, DrawBlock)
 DrawPumpLiquid.__index = DrawPumpLiquid
 
 export type DrawPumpLiquid = any
-
-local function notPorted(what: string): never
-	error(`DrawPumpLiquid: not yet ported ({what})`, 3)
-end
 
 function DrawPumpLiquid.construct(self: DrawPumpLiquid)
 	DrawBlock.construct(self)
@@ -27,15 +24,23 @@ function DrawPumpLiquid.new(): DrawPumpLiquid
 	return self
 end
 
-function DrawPumpLiquid.draw(_self: DrawPumpLiquid, build: any)
-	if build.liquidDrop == nil then
+function DrawPumpLiquid.draw(self: DrawPumpLiquid, build: any)
+	local pump = build
+	local PumpBuild = (require :: any)("../blocks/production/Pump").PumpBuild
+	if PumpBuild == nil or not Building.instanceOf(pump, PumpBuild) or pump.liquidDrop == nil then
 		return
 	end
-	return notPorted("rendering")
+	Drawf.liquid(
+		self.liquid,
+		build.x,
+		build.y,
+		build.liquids:get(pump.liquidDrop) / build.block.liquidCapacity,
+		pump.liquidDrop.color
+	)
 end
 
-function DrawPumpLiquid.load(_self: DrawPumpLiquid, _block: any)
-	return notPorted("Core.atlas")
+function DrawPumpLiquid.load(self: DrawPumpLiquid, block: any)
+	self.liquid = Core.atlas:find(block.name .. "-liquid")
 end
 
 -- Whether x is a DrawPumpLiquid: its class, or a superclass of its class, is DrawPumpLiquid.
