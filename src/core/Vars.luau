@@ -12,6 +12,9 @@ local ContentLoader = require("./core/ContentLoader")
 local EntityCollisions = require("./entities/EntityCollisions")
 local GameState = require("./core/GameState")
 local Net = require("./net/Net")
+local PhysicsProcess = require("./async/PhysicsProcess")
+local Rules = require("./game/Rules")
+local Waves = require("./game/Waves")
 local World = require("./core/World")
 
 local Vars = {}
@@ -24,6 +27,9 @@ Vars.maxBlockSize = 16
 
 -- The world the game runs in. Null in upstream until the game loads a map, and the same here.
 Vars.world = (nil :: any) :: World.World
+
+-- Units are circles of this part of their hit size to each other's physics. Java's 0.6f.
+Vars.unitCollisionRadiusScale = 0.6000000238418579
 
 -- The default fog radius. Java's constant 4.
 Vars.darkRadius = 4
@@ -47,11 +53,25 @@ Vars.fogControl = nil :: any
 -- The block indexer. Upstream's launcher makes it in Vars.init(); nil until it is ported.
 Vars.indexer = nil :: any
 
+-- The wave spawner and the two pathfinders. Upstream's launcher makes them in Vars.init(); nil until a game with a world
+-- makes them.
+Vars.spawner = nil :: any
+Vars.pathfinder = nil :: any
+Vars.controlPath = nil :: any
+
 -- Current game state.
 Vars.state = GameState.new()
 
+-- Default waves, made once the unit types are.
+Vars.waves = Waves.new()
+
 -- Moves entities against tiles and finds what they hit. Java's static, made with the class.
 Vars.collisions = EntityCollisions.new()
+
+-- The work beside the main loop. init() makes it, with fresh avoidance and unit physics.
+Vars.asyncCore = nil :: any
+Vars.avoidance = nil :: any
+Vars.unitPhysics = PhysicsProcess.new()
 
 -- Whether this game is hosted, joined or neither.
 Vars.net = Net.new()
@@ -66,13 +86,33 @@ Vars.ui = nil :: any
 -- All the content: items, blocks, units and the rest. Null in upstream until init() runs, and the same here.
 Vars.content = (nil :: any) :: ContentLoader.ContentLoader
 
--- Vars.init()'s setup of what is ported so far: a fresh game state and an empty content loader.
+-- The global logic variables. Null in upstream until init() runs, and the same here. (GlobalVars requires this module.)
+Vars.logicVars = nil :: any
+
+-- Where data packs' assets are kept, and the cache that finds them there. Null in upstream until init() runs, and the
+-- same here. A host may set a directory of its own with MemoryFi's methods (src/core/mod/data).
+Vars.assetCacheDirectory = nil :: any
+Vars.assetCache = nil :: any
+
+-- Maximum amount of plans to be sent as a preview of a player's queue.
+Vars.maxPlayerPreviewPlans = 1000
+
+-- Vars.init()'s setup of what is ported so far: a fresh game state, an empty content loader and the default waves.
 function Vars.init()
+	Rules.clearHolders()
 	Vars.state = GameState.new()
 	Vars.content = ContentLoader.new()
+	Vars.waves = Waves.new()
 	-- The default cache layers, which content loading reads off the module.
 	local CacheLayer = (require :: any)("./graphics/CacheLayer")
 	CacheLayer.init()
+	Vars.logicVars = (require :: any)("./logic/GlobalVars").new()
+	if Vars.assetCacheDirectory == nil then
+		Vars.assetCacheDirectory = (require :: any)("./mod/data/MemoryFi").new("assetCache")
+	end
+	Vars.assetCache = (require :: any)("./mod/DataAssetCache").new()
+	Vars.assetCache:load()
+	Vars.asyncCore = (require :: any)("./async/AsyncCore").new()
 end
 
 return Vars

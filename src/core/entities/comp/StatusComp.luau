@@ -6,7 +6,6 @@
 --
 -- The translation:
 --   - apply(effect) and apply(effect, duration) are one method.
---   - Java's private applyStatus is applyStatus here too, for StatusComp's own use.
 --   - A status entry comes from a pool that never resets it (StatusEntry isn't Poolable upstream), so a dynamic
 --     status starts with whatever multipliers the entry held before.
 --   - draw() runs each effect's draw, which upstream leaves empty.
@@ -77,24 +76,7 @@ StatusComp.component = {
 	abstract = { isGrounded = true },
 }
 
--- apply(effect) applies a status effect for 1 tick (for permanent effects); apply(effect, duration) adds a status
--- effect to this unit.
-function StatusComp.apply(entity: any, effect: any, duration: number?)
-	entity:applyStatus(effect, if duration == nil then 1 else duration, false)
-end
-
-function StatusComp.getDuration(entity: any, effect: any): number
-	local entry = entity.statuses:find(function(e: any): boolean
-		return e.effect == effect
-	end)
-	return if entry == nil then 0 else entry.time
-end
-
-function StatusComp.setDuration(entity: any, effect: any, duration: number)
-	entity:applyStatus(effect, duration, true)
-end
-
-function StatusComp.applyStatus(entity: any, effect: any, duration: number, shorten: boolean)
+local function applyStatus(entity: any, effect: any, duration: number, shorten: boolean)
 	if effect == StatusEffects.none or effect == nil or entity:isImmune(effect) then
 		return --don't apply empty or immune effects
 	end
@@ -140,6 +122,23 @@ function StatusComp.applyStatus(entity: any, effect: any, duration: number, shor
 		statuses:add(entry)
 		effect:applied(entity, duration, false)
 	end
+end
+
+-- apply(effect) applies a status effect for 1 tick (for permanent effects); apply(effect, duration) adds a status
+-- effect to this unit.
+function StatusComp.apply(entity: any, effect: any, duration: number?)
+	applyStatus(entity, effect, if duration == nil then 1 else duration, false)
+end
+
+function StatusComp.getDuration(entity: any, effect: any): number
+	local entry = entity.statuses:find(function(e: any): boolean
+		return e.effect == effect
+	end)
+	return if entry == nil then 0 else entry.time
+end
+
+function StatusComp.setDuration(entity: any, effect: any, duration: number)
+	applyStatus(entity, effect, duration, true)
 end
 
 function StatusComp.clearStatuses(entity: any)

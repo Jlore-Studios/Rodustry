@@ -96,6 +96,17 @@ return {
 		end
 	end,
 
+	["isWhitespace is Java's for every char, by VectorsUi's list too"] = function()
+		-- tools/extract/VectorsUi.java lists the chars.
+		local spaces = {}
+		for _, ch in json.decode(fs.readFile("data/upstream/vectors/whitespace.json")) do
+			spaces[ch] = true
+		end
+		for ch = 0, 0xffff do
+			assert.equal(Character.isWhitespace(ch), spaces[ch] == true, `char {ch}`)
+		end
+	end,
+
 	["the case of letters in several scripts, and isDigit"] = function()
 		assert.equal(Character.toLowerCase(string.byte("A")), string.byte("a"))
 		assert.equal(Character.toUpperCase(0x00df), 0x00df, "sharp s has no one-char uppercase")

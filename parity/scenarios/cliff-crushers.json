@@ -1,0 +1,29 @@
+{
+  "about": "Cliff crushers at walls of sand and of stone, one with only half its face on them.",
+  "pending": "the world's tiles and buildings (world), crafters (production), consumers (liquids), power (power)",
+  "map": {"width": 24, "height": 24, "floor": "stone", "tiles": [
+    {"x": 7, "y": 5, "y2": 6, "block": "sand-wall"},
+    {"x": 12, "y": 7, "block": "dune-wall"},
+    {"x": 8, "y": 13, "y2": 15, "block": "sand-wall"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "cliff-crusher", "x": 5, "y": 5, "rotation": 0},
+    {"block": "power-source", "x": 5, "y": 4},
+    {"block": "cliff-crusher", "x": 12, "y": 5, "rotation": 1},
+    {"block": "power-source", "x": 12, "y": 4},
+    {"block": "large-cliff-crusher", "x": 6, "y": 14, "rotation": 0},
+    {"block": "power-source", "x": 6, "y": 12},
+    {"block": "liquid-source", "x": 6, "y": 16, "config": {"liquid": "hydrogen"}}
+  ],
+  "actions": [
+    {"tick": 200, "do": "build", "x": 6, "y": 14, "items": {"graphite": 3}}
+  ],
+  "ticks": 480,
+  "sample": 40,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "cliff-crusher": ["time", "warmup", "totalTime", "lastEfficiency"],
+    "large-cliff-crusher": ["time", "warmup", "totalTime", "lastEfficiency"]
+  }
+}

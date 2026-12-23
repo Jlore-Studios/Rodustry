@@ -1,0 +1,33 @@
+{
+  "about": "Crafters that the floor helps or hinders: a cultivator on moss and one on stone, a crucible on hot rock, a condenser on a vent.",
+  "pending": "the world's tiles and buildings (world), crafters (production), consumers (liquids), power (power)",
+  "map": {"width": 24, "height": 24, "floor": "stone", "tiles": [
+    {"x": 5, "x2": 6, "y": 5, "y2": 6, "floor": "moss"},
+    {"x": 5, "x2": 6, "y": 13, "y2": 15, "floor": "hotrock"},
+    {"x": 13, "x2": 15, "y": 13, "y2": 15, "floor": "stone-vent"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "liquid-source", "x": 4, "y": 5, "config": {"liquid": "water"}},
+    {"block": "cultivator", "x": 5, "y": 5},
+    {"block": "power-source", "x": 5, "y": 4},
+    {"block": "liquid-source", "x": 10, "y": 5, "config": {"liquid": "water"}},
+    {"block": "cultivator", "x": 11, "y": 5},
+    {"block": "power-source", "x": 11, "y": 4},
+    {"block": "item-source", "x": 4, "y": 13, "config": {"item": "coal"}},
+    {"block": "item-source", "x": 4, "y": 14, "config": {"item": "sand"}},
+    {"block": "item-source", "x": 4, "y": 15, "config": {"item": "pyratite"}},
+    {"block": "silicon-crucible", "x": 6, "y": 14},
+    {"block": "power-source", "x": 6, "y": 12},
+    {"block": "vent-condenser", "x": 14, "y": 14},
+    {"block": "power-source", "x": 14, "y": 12}
+  ],
+  "ticks": 400,
+  "sample": 40,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "cultivator": ["progress", "totalProgress", "warmup", "efficiencyMultiplier()"],
+    "silicon-crucible": ["progress", "totalProgress", "warmup", "efficiencyMultiplier()"],
+    "vent-condenser": ["progress", "totalProgress", "warmup", "efficiencyMultiplier()"]
+  }
+}

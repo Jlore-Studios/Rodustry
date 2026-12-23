@@ -47,6 +47,7 @@ public class VectorsBullets{
                 try{
                     boot(this);
                     save(dir, "status", status());
+                    save(dir, "armor", armor());
                 }catch(Throwable t){
                     error[0] = t;
                 }
@@ -108,6 +109,34 @@ public class VectorsBullets{
         Pools.get(StatusEntry.class, StatusEntry::new).clear();
     }
 
+    static int kills;
+
+    /** Counts what asks it to die, which upstream's own kill would look up by an id no group has. */
+    static class CountedUnit extends MechUnit{
+        @Override
+        public void kill(){
+            kills++;
+        }
+
+        /** So that update asks for no other reason: space, a floor here, is solid. */
+        @Override
+        public boolean canPassOn(){
+            return true;
+        }
+    }
+
+    /** Damage.applyArmor: damage, armor, result, then a multiplier and ShieldComp.damageArmorMult's armor with it. */
+    static String armor(){
+        Rand rand = new Rand(seed);
+        List<String> rows = new ArrayList<>();
+        for(int i = 0; i < 300; i++){
+            float damage = rand.random(60f), armor = rand.random(3) == 0 ? damage : rand.random(90f);
+            float mult = rand.random(1f);
+            rows.add(row(damage, armor, mindustry.entities.Damage.applyArmor(damage, armor), mult, mindustry.entities.Damage.applyArmor(damage, armor * mult)));
+        }
+        return rows(rows);
+    }
+
     @SuppressWarnings("unchecked")
     static String unitState(MechUnit u, int triggers) throws Exception{
         Seq<StatusEntry> statuses = (Seq<StatusEntry>)field(MechUnit.class, u, "statuses");
@@ -118,7 +147,7 @@ public class VectorsBullets{
         var color = u.statusColor();
         return row(u.health, u.shield, u.hitTime, u.shieldAlpha, u.dead, u.speedMultiplier, u.damageMultiplier,
             u.healthMultiplier, u.reloadMultiplier, u.buildSpeedMultiplier, u.dragMultiplier, u.armorOverride, u.disarmed,
-            new Raw(entries.toString()), new Raw(bits.toString()), color.r, color.g, color.b, triggers);
+            new Raw(entries.toString()), new Raw(bits.toString()), color.r, color.g, color.b, triggers, kills);
     }
 
     static String status() throws Exception{
@@ -136,8 +165,12 @@ public class VectorsBullets{
         // the effects that react, so pairs that meet come up often
         Seq<StatusEffect> reacting = effects.select(e -> e.opposites.size + e.affinities.size > 0);
 
+        var constructor = type.constructor;
+        float speed = type.speed, drag = type.drag, buildSpeed = type.buildSpeed;
+        type.constructor = CountedUnit::new;
+
         Vars.world.resize(3, 3);
-        for(int c = 0; c < 80; c++){
+        for(int c = 0; c < 120; c++){
             clearEntries();
             Time.delta = 1f;
             Vars.state.rules = new Rules();
@@ -150,6 +183,20 @@ public class VectorsBullets{
             type.hovering = c % 8 == 7;
             type.immunities.clear();
             if(c % 5 == 4) for(int i = 0; i < 4; i++) type.immunities.add(effects.random(rand));
+
+            type.speed = rand.random(0.1f, 3f);
+            type.drag = c % 9 == 2 ? 0f : rand.random(0.01f, 0.9f);
+            type.buildSpeed = rand.random(0.1f, 4f);
+            // an effect that does what few of the base ones do: damage at intervals, or healing
+            StatusEffect changed = StatusEffects.wet;
+            float[] before = {changed.damage, changed.intervalDamageTime, changed.intervalDamage};
+            boolean change = c % 3 == 1;
+            if(change){
+                changed.damage = c % 2 == 0 ? -rand.random(0.7f) : 0f;
+                changed.intervalDamageTime = c % 4 == 0 ? 3f : rand.random(0.5f, 6f);
+                changed.intervalDamage = rand.random(9f);
+                changed.intervalDamagePierce = rand.chance(0.5);
+            }
 
             MechUnit unit = (MechUnit)type.create(team);
             unit.controller(new UnitController(){
@@ -164,6 +211,7 @@ public class VectorsBullets{
             unit.health = unit.maxHealth = rand.random(20f, 900f);
             unit.armor = rand.random(3) == 0 ? 0f : rand.random(12f);
             triggers[0] = 0;
+            kills = 0;
             Mathf.rand.setSeed(c);
             Floor floor = Blocks.stone.asFloor();
             Tile tile = new Tile(1, 1, floor, Blocks.air, Blocks.air);
@@ -172,10 +220,11 @@ public class VectorsBullets{
             List<String> ops = new ArrayList<>();
             String start = row(team.id, unit.health, unit.armor, unit.elevation, type.killable, type.hovering,
                 Vars.state.rules.unitHealthMultiplier, Vars.state.rules.teams.get(team).unitHealthMultiplier,
-                new Raw(ids(type.immunities)));
+                new Raw(ids(type.immunities)), type.speed, type.drag, type.buildSpeed,
+                changed.damage, changed.intervalDamageTime, changed.intervalDamage, changed.intervalDamagePierce);
             for(int i = 0; i < 45 && unit.health > 0f; i++){
                 int pick = rand.random(23);
-                StatusEffect effect = (rand.chance(0.7) ? reacting : effects).random(rand);
+                StatusEffect effect = change && rand.chance(0.25) ? changed : (rand.chance(0.7) ? reacting : effects).random(rand);
                 float duration = rand.random(4) == 0 ? rand.random(3f) : rand.random(4f, 400f);
                 String op;
                 switch(pick){
@@ -202,7 +251,7 @@ public class VectorsBullets{
                         op = row("clear");
                     }
                     case 10, 11 -> {
-                        float value = rand.random(0.1f, 9f);
+                        float value = rand.chance(0.2) ? 1f : rand.random(0.1f, 9f);
                         int which = rand.random(6);
                         switch(which){
                             case 0 -> unit.statusSpeed(value);
@@ -221,19 +270,26 @@ public class VectorsBullets{
                     }
                     case 13, 14 -> {
                         float amount = rand.random(30f);
-                        int which = rand.random(8);
+                        int which = rand.random(9);
+                        float mult = rand.random(2f);
                         boolean effectful = rand.chance(0.5);
                         switch(which){
                             case 0, 1 -> unit.damage(amount);
                             case 2 -> unit.damage(amount, effectful);
                             case 3 -> unit.damagePierce(amount);
                             case 4 -> unit.damagePierce(amount, effectful);
-                            case 5 -> unit.damageArmorMult(amount, 0.7f, effectful);
+                            case 5 -> unit.damageArmorMult(amount, mult, effectful);
                             case 6 -> unit.damageContinuous(amount);
                             case 7 -> unit.damageContinuousPierce(amount);
-                            default -> unit.heal(amount);
+                            case 8 -> unit.heal(amount);
+                            default -> {
+                                // a broken health, once in a while
+                                if(rand.chance(0.9)) continue;
+                                unit.health = Float.NaN;
+                                unit.damagePierce(amount);
+                            }
                         }
-                        op = row("damage", which, amount, effectful);
+                        op = row("damage", which, amount, effectful, mult);
                     }
                     case 15 -> {
                         String name = floors[rand.random(floors.length - 1)];
@@ -254,7 +310,15 @@ public class VectorsBullets{
                 ops.add("[" + op + "," + unitState(unit, triggers[0]) + "]");
             }
             cases.add("{\"start\":" + start + ",\"rand\":" + Float.floatToRawIntBits(Mathf.random()) + ",\"ops\":[\n" + String.join(",\n", ops) + "]}");
+            changed.damage = before[0];
+            changed.intervalDamageTime = before[1];
+            changed.intervalDamage = before[2];
+            changed.intervalDamagePierce = false;
         }
+        type.constructor = constructor;
+        type.speed = speed;
+        type.drag = drag;
+        type.buildSpeed = buildSpeed;
         Time.delta = 1f;
         type.killable = true;
         type.hovering = false;
