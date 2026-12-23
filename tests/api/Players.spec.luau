@@ -313,6 +313,35 @@ return keep({ Core, Vars }, {
 		takes(world, { type = "deletePlans", positions = { { x = 1, y = 2 } } })
 	end),
 
+	["a player shows their team what they plan to build"] = closing(function()
+		local world = withAna()
+		local player = Groups.player:index(0)
+		local function shows(groupId: number, plans: any)
+			return { world:apply("a", { type = "clientPlanSnapshot", groupId = groupId, plans = plans }) } :: { any }
+		end
+		local router = { x = 20, y = 10, block = "router" }
+		local sorter = { x = 21, y = 10, block = "sorter", rotation = 0, config = { item = "copper" } }
+		assert.equal(shows(0, { router }), { true })
+		assert.equal(shows(0, { sorter }), { true })
+		world:step(7)
+		local plans = player:getPreviewPlans()
+		assert.equal({ plans.size, plans:get(0).block.name, plans:get(1).x }, { 2, "router", 21 } :: { any })
+		assert.truthy(rawequal(plans:get(1).config, Vars.content:item("copper")))
+		-- Nobody builds them.
+		assert.equal(player.unit.plans.size, 0)
+		assert.equal(shows(1, nil), { true })
+		world:step(7)
+		assert.equal(player:getPreviewPlans().size, 0)
+
+		local text = { x = 20, y = 10, block = "message", config = "words" }
+		assert.equal(shows(2, { text }), { false, "plans[1].config is a number, true, false or content" })
+		local code = { x = 20, y = 10, block = "micro-processor", config = { bytes = buffer.create(3) } }
+		assert.equal(shows(2, { router, code }), { false, "plans[2].config is a number, true, false or content" })
+		assert.equal(shows(2, { { x = 20, y = 10, breaking = true } }), { false, "plans[1] is no block to build" })
+		assert.truthy(not shows(2, table.create(76, router))[1])
+		assert.equal(shows(2, table.create(75, router)), { true })
+	end),
+
 	["an intent that isn't right is refused and changes nothing"] = closing(function()
 		local world, unit = withAna({ blocks = { { block = "sorter", x = 14, y = 10 } } })
 		local before = world:hash()
@@ -488,7 +517,6 @@ return keep({ Core, Vars }, {
 				"adminRequest",
 				"clientLogicDataReliable",
 				"clientLogicDataUnreliable",
-				"clientPlanSnapshot",
 				"connectConfirm",
 				"menuBuilderChoose",
 				"ping",

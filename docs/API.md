@@ -257,6 +257,7 @@ the same names. A tile is `{ x, y }`, a building any tile it is on, a unit its i
 | `type` | Fields |
 |---|---|
 | `clientSnapshot` | What the player does now, all of it: what is left out ends. `x?`, `y?`, `xVelocity?`, `yVelocity?`, `rotation?`, `baseRotation?` (where they are now if left out), `pointerX?`, `pointerY?`, `shooting?`, `boosting?`, `chatting?`, `mining?` (a tile), `plans?`, `building?` (true if there are plans), `selectedBlock?`, `selectedRotation?`, `viewX?`, `viewY?`, `viewWidth?`, `viewHeight?` |
+| `clientPlanSnapshot` | `groupId`, `plans?`: the blocks the player means to build, for their team to see. `plans` is as in `clientSnapshot`, but none is `breaking`, a `config` is a number, a boolean or content, and one intent has 75 at most. More come in more intents with the same `groupId`, one after the other. A larger `groupId` replaces what was shown before. |
 | `tileConfig` | `build`, `value?` |
 | `rotateBlock` | `build`, `direction` (true is counterclockwise) |
 | `tileTap` | `tile` |
@@ -355,5 +356,5 @@ What to count on:
 
 ## To come
 
-- A player's plans shown to their team (`clientPlanSnapshot`), and menus built by a server (`menuBuilderChoose`).
+- Menus built by a server (`menuBuilderChoose`).
 - Appearance: a skin id and a name-style id per unit, building and player, which the renderer reads.

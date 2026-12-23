@@ -94,7 +94,7 @@ local function evaluate(code: string): string
 		code,
 		{ environment = { Vars = Vars, Groups = Groups, Team = Team, Call = Call, place = it, game = game_ } }
 	)
-	return tostring(run())
+	return tostring((run()))
 end
 
 -- Ticks if every client has asked for it, and answers them.

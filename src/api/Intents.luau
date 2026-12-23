@@ -10,7 +10,7 @@
 --
 -- Not here: what a client's transport sends (ping, requestDebugStatus), the packets mods define, and adminRequest and
 -- setPlayerTeamEditor, which are the host's to do. Not yet: requestAssets and requestWorld, for maps with files of their
--- own, menuBuilderChoose, and clientPlanSnapshot, which shows a player's plans to the others.
+-- own, and menuBuilderChoose.
 local BuildPlan = require("../core/entities/units/BuildPlan")
 local CallData = require("../core/gen/CallData")
 local ContentType = require("../core/ctype/ContentType")
@@ -23,14 +23,16 @@ local Queue = require("../core/arc/struct/Queue")
 local Remote = require("../core/gen/Remote")
 local Rounds = require("./Rounds")
 local Time = require("../core/arc/util/Time")
+local TypeIO: any = require("../core/io/TypeIO")
 local Vars: any = require("../core/Vars")
 
 local Intents = {}
 
 export type Intent = { type: string, [string]: any }
 
--- TypeIO's limits: the longest array and queue of plans it reads.
-local MAX_ARRAY, MAX_PLANS = 1000, 20
+-- TypeIO's limits: the longest array and queue of plans it reads. And as many plans as NetClient shows the others in one
+-- packet.
+local MAX_ARRAY, MAX_PLANS, MAX_SHOWN = 1000, 20, 75
 
 type Read = Plain.Read
 
@@ -86,6 +88,22 @@ local function plans(what: string, value: any): any
 	return queue
 end
 
+-- Plans that the player's team sees, and nobody builds. As in TypeIO.writeClientPlans, a config that isn't a number, a
+-- boolean or content stays out: so nothing here is a text that would need a filter.
+local function shownPlans(what: string, value: any): any
+	local out = TypeIO.ClientBuildPlans.new()
+	for i, one in list(what, value, MAX_SHOWN, plan) do
+		local kind = type(one.config)
+		if one.breaking then
+			refuse(`{what}[{i}] is no block to build`)
+		elseif kind == "string" or kind == "buffer" or (kind == "table" and one.config.getContentType == nil) then
+			refuse(`{what}[{i}].config is a number, true, false or content`)
+		end
+		out:add(one)
+	end
+	return if out.size > 0 then out else nil
+end
+
 local function ints(one: Read): Read
 	return function(what: string, value: any): any
 		return list(what, value, MAX_ARRAY, one)
@@ -101,6 +119,7 @@ local READS: { [string]: Read } = {
 	["Queue<BuildPlan>"] = plans,
 	String = text,
 	Tile = tile,
+	["TypeIO.ClientBuildPlans"] = shownPlans,
 	Unit = unit,
 	UnitCommand = Plain.command,
 	UnitStance = content(ContentType.unitStance, "a unit stance"),
@@ -141,6 +160,7 @@ end
 
 local KINDS: { [string]: Kind } = {
 	buildingControlSelect = { fill = alive, otherwise = "the player can't control this building" },
+	clientPlanSnapshot = { optional = { plans = true } },
 	clientSnapshot = {
 		optional = {
 			x = true,

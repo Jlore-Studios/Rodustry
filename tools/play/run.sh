@@ -35,7 +35,9 @@ if [ -n "$picture" ]; then
 	node tools/play/picture.js widths "$work"
 	status=0
 	lune run tools/play/client "$port" "$script" "$work" || status=$?
-	node tools/play/picture.js draw "$work" "$picture"
+	if [ -f "$work/end.shown.json" ]; then
+		node tools/play/picture.js draw "$work" "$picture"
+	fi
 	exit "$status"
 else
 	lune run tools/play/client "$port" "$script"

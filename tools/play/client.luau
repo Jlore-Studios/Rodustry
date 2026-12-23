@@ -67,8 +67,8 @@ local lead = process.env.PLAYER == nil
 local out: string? = process.args[3]
 local phone = process.env.PHONE ~= nil
 
-local function ask(path: string, body: string): string
-	local answer = net.request({ url = URL .. path, method = "POST", body = body, headers = { player = name } })
+local function ask(path: string, body: string, as: string?): string
+	local answer = net.request({ url = URL .. path, method = "POST", body = body, headers = { player = as or name } })
 	if not answer.ok then
 		error(`the server: {answer.body}`, 0)
 	end
@@ -515,8 +515,13 @@ local function reads(): string
 	local rows: { number } = {}
 	for _, object in player.parent:FindFirstChild("Rodustry"):GetDescendants() do
 		local place = if object.ClassName == "TextLabel" and object.Visible then object.Position else nil
-		-- From the bottom left, down: what is off the screen isn't read.
-		if place ~= nil and place.Y.Offset < 0 and place.Y.Offset > -Core.graphics:getHeight() then
+		-- From the bottom left, down: what is off the screen isn't read, and neither is what is clear.
+		if
+			place ~= nil
+			and object.TextTransparency < 0.9
+			and place.Y.Offset < 0
+			and place.Y.Offset > -Core.graphics:getHeight()
+		then
 			local y = math.round(place.Y.Offset)
 			if lines[y] == nil then
 				lines[y] = {}
@@ -573,7 +578,14 @@ local function friend(who: string, as: { phone: boolean?, menu: boolean? }?): an
 	end
 	ask("/await", who)
 	play(1)
-	local it: any = { number = 0 }
+	-- Lune ends a process that nothing holds.
+	local it: any = { number = 0, child = child }
+	-- The server would wait for ever for one that failed.
+	task.spawn(function()
+		child:status()
+		it.gone = true
+		ask("/bye", "", who)
+	end)
 	function it.begin(code: string)
 		numbers += 1
 		it.number = numbers
@@ -581,6 +593,9 @@ local function friend(who: string, as: { phone: boolean?, menu: boolean? }?): an
 	end
 	function it.finish(): string
 		while answers[it.number] == nil do
+			if it.gone then
+				error(`{who}'s client is gone`, 0)
+			end
 			play(1)
 		end
 		local answer = answers[it.number]
@@ -605,7 +620,7 @@ end
 
 --#endregion
 
-local quitting = false
+local quitting, failed = false, false
 local environment: any = {
 	Vars = Vars,
 	Core = Core,
@@ -652,7 +667,12 @@ if process.env.MENU == nil then
 	join()
 end
 if lead then
-	luau.load(fs.readFile(process.args[2]), { debugName = process.args[2], environment = environment })()
+	local run = luau.load(fs.readFile(process.args[2]), { debugName = process.args[2], environment = environment })
+	local ok, thrown = xpcall(run, debug.traceback :: any)
+	if not ok then
+		print(thrown)
+		failed = true
+	end
 else
 	while not quitting do
 		if #runs == 0 then
@@ -685,4 +705,4 @@ if lead then
 	end
 end
 ask("/bye", "")
-process.exit(0)
+process.exit(if failed then 1 else 0)

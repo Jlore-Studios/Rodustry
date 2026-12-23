@@ -48,7 +48,7 @@ Texts.MOST_PRINTED, Texts.PRINTS = 400 * 3, 40
 Texts.REMOTE = "RodustryPrinted"
 
 -- Commands that carry what a player says to others.
-local CHAT = { t = true, a = true }
+Texts.CHAT = { t = true, a = true }
 
 -- Why a text isn't taken: "chat" is Roblox's to carry, "code" has words the filter changes or is too long, "filter"
 -- couldn't be asked, and "soon" is less than a minute after the last.
@@ -217,7 +217,7 @@ local function clean(self: Texts, writer: Writer, intent: Intent): (Intent?, Ref
 		-- NetClient.sendChatMessage takes the newlines out before it looks for a command.
 		local message = if type(intent.message) == "string" then string.gsub(intent.message, "\n", "") else ""
 		local command = string.match(message, "^/(%S*)")
-		if command == nil or CHAT[command] then
+		if command == nil or Texts.CHAT[command] then
 			return nil, "chat"
 		end
 		field = "message"

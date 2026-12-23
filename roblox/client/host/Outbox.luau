@@ -6,6 +6,9 @@
 --
 --   local outbox = Outbox.new(send)
 --   outbox:put(packet)                send(intent), unless the packet has nothing for the world
+--
+-- The client says twice a second what its player plans to build, for the others to see (clientPlanSnapshot). An intent
+-- arrives, so it goes only when the plans have changed: with the next packet, since a long list comes as several.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
@@ -28,6 +31,10 @@ export type Outbox = typeof(setmetatable(
 		-- The units of the command whose last batch hasn't come yet.
 		commanded: { number },
 		told: { [string]: boolean },
+		-- The plans the client shows, what they are as text, and what they were when they last went.
+		shown: { Intent },
+		shownText: string,
+		sentText: string,
 	},
 	Outbox
 ))
@@ -35,8 +42,19 @@ export type Outbox = typeof(setmetatable(
 -- The most units an intent may name.
 local MAX_UNITS = 1000
 
+-- How many of their plans a player shows the others. Upstream has 1000, which would be half of what the server takes
+-- from a player.
+Outbox.MOST_SHOWN = 300
+
 function Outbox.new(send: (intent: Intent) -> ()): Outbox
-	return setmetatable({ send = send, commanded = {}, told = {} }, Outbox)
+	return setmetatable({
+		send = send,
+		commanded = {},
+		told = {},
+		shown = {} :: { Intent },
+		shownText = "",
+		sentText = "",
+	}, Outbox)
 end
 
 type Write = (value: any) -> any
@@ -128,6 +146,28 @@ local function plans(queue: any): any
 	return out
 end
 
+-- The plans that the others are to see. As in TypeIO.writeClientPlans, only a config that is a number, a boolean or content
+-- goes with them.
+local function shownPlans(seq: any): any
+	local out = {}
+	for _, one in seq do
+		if Vars.world:tile(one.x, one.y) ~= nil then
+			local kind = type(one.config)
+			local goes = kind == "boolean"
+				or (kind == "number" and one.config % 1 == 0)
+				or (kind == "table" and one.config.getContentType ~= nil)
+			table.insert(out, {
+				x = one.x,
+				y = one.y,
+				block = one.block.name,
+				rotation = one.rotation % 4,
+				config = if goes then config(one.config) else nil,
+			})
+		end
+	end
+	return out
+end
+
 -- How each Java type is told.
 local WRITES: { [string]: Write } = {
 	Block = named,
@@ -139,6 +179,7 @@ local WRITES: { [string]: Write } = {
 	["Queue<BuildPlan>"] = plans,
 	String = same,
 	Tile = point,
+	["TypeIO.ClientBuildPlans"] = shownPlans,
 	Unit = function(unit: any): any
 		return unit.id
 	end,
@@ -162,6 +203,7 @@ local ids: Write = each(same)
 -- The calls that are intents.
 local KINDS: { [string]: Kind } = {
 	buildingControlSelect = {},
+	clientPlanSnapshot = {},
 	clientSnapshot = { hidden = { snapshotID = true, unitID = true, dead = true } },
 	commandBuilding = { writes = { buildings = each(packed) } },
 	commandUnits = { hidden = { finalBatch = true }, writes = { unitIds = ids } },
@@ -207,8 +249,6 @@ end
 
 -- What the server has no use for: Roblox lets players in and says who they are, and the state comes without being asked for.
 local QUIET: { [string]: boolean } = {
-	-- The API doesn't show a player's plans to the others yet (docs/API.md, "To come").
-	clientPlanSnapshot = true,
 	ping = true,
 	requestDebugStatus = true,
 	requestWorld = true,
@@ -231,8 +271,48 @@ local function command(self: Outbox, intent: Intent, last: boolean)
 	end
 end
 
+-- Sends the plans to show, if they are others than the last.
+local function show(self: Outbox)
+	local shown, text = self.shown, self.shownText
+	self.shown, self.shownText = {}, ""
+	if #shown == 0 or text == self.sentText then
+		return
+	end
+	self.sentText = text
+	for _, intent in shown do
+		self.send(intent)
+	end
+end
+
+local function toShow(self: Outbox, intent: Intent)
+	if self.shown[1] ~= nil and self.shown[1].groupId ~= intent.groupId then
+		show(self)
+	end
+	local room = Outbox.MOST_SHOWN
+	for _, one in self.shown do
+		room -= #(one.plans or {})
+	end
+	if intent.plans ~= nil then
+		intent.plans = table.move(intent.plans, 1, math.min(room, #intent.plans), 1, {})
+	end
+	local texts = { self.shownText }
+	for _, one in intent.plans or {} do
+		local value: any = if type(one.config) == "table" then select(2, next(one.config)) else one.config
+		table.insert(texts, `{one.x} {one.y} {one.block} {one.rotation} {value}`)
+	end
+	self.shownText = table.concat(texts, "\n")
+	table.insert(self.shown, intent)
+end
+
 function Outbox.put(self: Outbox, packet: any)
 	local name = packet.call
+	if name ~= "clientPlanSnapshot" then
+		show(self)
+	end
+	if name == "connectConfirm" then
+		-- A new world, whose server knows of no plans.
+		self.sentText = ""
+	end
 	if name == nil or QUIET[name] then
 		return
 	end
@@ -251,7 +331,9 @@ function Outbox.put(self: Outbox, packet: any)
 			intent[param.name] = param.write(value)
 		end
 	end
-	if name == "commandUnits" then
+	if name == "clientPlanSnapshot" then
+		toShow(self, intent)
+	elseif name == "commandUnits" then
 		command(self, intent, packet.finalBatch)
 	else
 		self.send(intent)

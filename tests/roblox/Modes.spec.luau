@@ -15,7 +15,7 @@ local Vars = require("../../src/core/Vars") :: any
 
 local setup, count, names = games.setup, games.count, games.names
 
--- What a machine was told in words since the last time: the texts of these packets, in order.
+-- What a machine was told in words since the last time: the texts of these packets, in order, but for who came and went.
 local WORDS = { infoMessage = true, infoToast = true, sendMessage = true, setHudTextReliable = true }
 
 local function told(machine: place.Machine, call: string?): { string }
@@ -24,7 +24,9 @@ local function told(machine: place.Machine, call: string?): { string }
 		local packet = PacketCodec.read(data, true)
 		if WORDS[packet.call] and (call == nil or packet.call == call) then
 			packet:handled()
-			table.insert(out, packet.message)
+			if string.match(packet.message, " has d?i?s?connected%.$") == nil then
+				table.insert(out, packet.message)
+			end
 		end
 	end
 	table.clear(machine.packets)

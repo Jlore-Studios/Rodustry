@@ -135,6 +135,62 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["everyone is told who comes and who goes, and once"] = function()
+		setup(function(it)
+			local function said(machine: any): { string }
+				local out = {}
+				for _, data in machine.packets do
+					local packet = PacketCodec.read(data, true)
+					if packet.call == "sendMessage" then
+						packet:handled()
+						table.insert(out, packet.message)
+					end
+				end
+				table.clear(machine.packets)
+				return out
+			end
+			local ana, bo = it.enter("ana", "Ana"), it.enter("bo", "Bo")
+			local cy = it.enter("cy", "Cy")
+			it.tick(1)
+			said(ana)
+			said(cy)
+			assert.equal(said(bo), {
+				"[accent]Ana[accent] has connected.",
+				"[accent]Bo[accent] has connected.",
+				"[accent]Cy[accent] has connected.",
+			})
+			bo.link:leave()
+			assert.equal(said(ana), { "[accent]Bo[accent] has disconnected." })
+			assert.equal(said(bo), {})
+			bo.link:enter({})
+			assert.equal(said(ana), {})
+			bo.link:send({ type = "connectConfirm" })
+			it.tick(1)
+			assert.equal(said(ana), { "[accent]Bo[accent] has connected." })
+			it.game:remove(bo.player)
+			assert.equal(said(ana), { "[accent]Bo[accent] has disconnected." })
+
+			-- A new round is no news of them, but who leaves in the middle of it is.
+			it.game:begin()
+			it.tick(1)
+			ana.link:send({ type = "connectConfirm" })
+			assert.equal(said(ana), {})
+			it.game:remove(cy.player)
+			assert.equal(said(ana), { "[accent]Cy[accent] has disconnected." })
+			it.tick(5)
+			assert.equal(said(ana), {})
+
+			-- What Roblox's chat is for isn't offered.
+			it.tick(60)
+			ana.link:send({ type = "sendChatMessage", message = "/help" })
+			it.tick(1)
+			local help = table.concat(said(ana), "\n")
+			assert.truthy(string.find(help, "/votekick", 1, true) ~= nil)
+			assert.equal(string.find(help, "/t", 1, true), nil)
+			assert.equal(string.find(help, "/a", 1, true), nil)
+		end)
+	end,
+
 	["who isn't in the world is told what the server is, and what goes on"] = function()
 		setup(function(it)
 			local ana, bo = it.machine("ana"), it.machine("bo")

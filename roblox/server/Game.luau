@@ -63,6 +63,8 @@ type Seat = {
 	inside: boolean,
 	-- Whether they were in the last round, and are still to be let into this one.
 	waiting: boolean,
+	-- What the others know them by, once they were told that they are here.
+	name: string?,
 }
 
 export type Options = {
@@ -218,6 +220,10 @@ function Game.begin(self: Game)
 	-- A mode of Rodustry's own says its planet in its config.
 	self.allowed = if self.world:status().round ~= nil then { Vars.state.rules.planet.name } else options.planets
 	Modes.serve(self.world)
+	-- So that /help doesn't offer what isn't taken.
+	for command in Texts.CHAT do
+		Vars.netServer.clientCommands:removeCommand(command)
+	end
 	for _, seat in self.seats do
 		if seat.inside then
 			-- As upstream's WorldReloader has the clients leave the old world, before it sends them the new one.
@@ -233,6 +239,24 @@ local function tellAll(self: Game, call: any)
 		if seat.inside then
 			send(self, seat, call)
 		end
+	end
+end
+
+-- Tells everyone who comes and who goes, as upstream's server does. The API doesn't, and it would once for each round.
+local function connected(self: Game, seat: Seat)
+	for _, player in self.world:players() do
+		if player.id == seat.id and seat.name == nil then
+			seat.name = player.name
+			tellAll(self, { call = "sendMessage", message = `[accent]{player.name}[accent] has connected.` })
+		end
+	end
+end
+
+local function disconnected(self: Game, seat: Seat)
+	local name = seat.name
+	if name ~= nil then
+		seat.name = nil
+		tellAll(self, { call = "sendMessage", message = `[accent]{name}[accent] has disconnected.` })
 	end
 end
 
@@ -282,11 +306,16 @@ end
 -- Goes over what has happened in the world.
 local function hear(self: Game)
 	for _, event in self.world:events() do
-		if event.type == "left" then
+		if event.type == "joined" or event.type == "left" then
 			for _, seat in self.seats do
-				if seat.id == event.player then
+				if seat.id ~= event.player then
+					continue
+				elseif event.type == "joined" then
+					connected(self, seat)
+				else
 					-- The world let them go.
 					seat.inside = false
+					disconnected(self, seat)
 				end
 			end
 		elseif event.type == "roundOver" then
@@ -308,6 +337,8 @@ local function leave(self: Game, seat: Seat)
 		-- Now, since they may be in again before the next tick.
 		hear(self)
 	end
+	-- One whose client was still to load the new round's world: the world had no player to let go.
+	disconnected(self, seat)
 	-- What was still for them is for nobody.
 	self.world:packets(seat.id)
 end
