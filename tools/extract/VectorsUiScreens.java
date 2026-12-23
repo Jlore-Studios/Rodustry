@@ -360,7 +360,7 @@ public class VectorsUiScreens{
 
         StringJoiner out = new StringJoiner(",\n", "{\n", "\n}\n");
         cases.add(out);
-        out.add("\"small\": " + str(small)).add("\"large\": " + str(large)).add("\"regions\": " + atlas.regions());
+        out.add("\"small\": " + str(small)).add("\"large\": " + str(large)).add("\"regions\": " + atlas.made);
         return out.toString();
     }
 
