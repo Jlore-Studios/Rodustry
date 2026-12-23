@@ -116,7 +116,7 @@ another part of their image and 121 sized and placed.
 
 4. `lane/speed-06-far`: the units far outside the view (`src/view/FarUnits.luau`). With the camera away from the fight
    (`look(20, 12)` in the script), and `FPS=15`, `Logic.update` went from 10.9 and 10.6 to 7.7 and 7.3 ms a frame. At 60 frames a
-   second it went from 9.8 to 5.7.
+   second it went from 9.8 to 6.5, in one run each.
 
 ## Where a client differs from upstream
 
