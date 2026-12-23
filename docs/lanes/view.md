@@ -31,11 +31,12 @@ See [LANES.md](../LANES.md).
 
 3. `lane/view-03-sprites`: the sprite manifest, pack files in `TextureAtlas`, `NinePatch`, `Animation`, `ScissorStack`.
 
-4. `lane/view-04-drawers`: the drawers (`world/draw`) and the parts (`entities/part`), `Block`'s own `load`, `icons` and
-   plan drawing, `UnlockableContent.loadIcon`, and `LiquidBlock.drawTiledFrames`. `src/core/gen/ContentRegions.luau` is
+4. `lane/view-04-drawers`: the drawers (`world/draw`) and the parts (`entities/part`), `Block`'s own `load`, `icons`
+   and drawing, `UnlockableContent.loadIcon`, and `LiquidBlock.drawTiledFrames`. `src/core/gen/ContentRegions.luau` is
    the `@Load` fields that upstream's annotation processor fills. The content dump now says which function each `Interp`
    and part progress is (`"$fn"`), so they draw as Java's do. `DrawerDraws.spec` holds each drawer and part, with random
-   fields and as the game's blocks have them, and `BlockRegions.spec` every block's regions, icons and plan.
+   fields and as the game's blocks have them, `BlockRegions.spec` every block's regions, icons and
+   plan, and `Block.spec` the methods that draw a block itself.
 
 ## The sprites
 
