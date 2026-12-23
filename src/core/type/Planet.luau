@@ -302,7 +302,7 @@ function Planet.construct(self: Planet, name: string, parent: Planet?, radius: n
 	self.data = nil
 
 	-- Statistics of this planet campaign. If statParent is not nil, this planet shares the same stats as the parent.
-	self.campaignStats = (require :: any)("../game/CampaignStats").new()
+	self.campaignStats = CampaignStats.new()
 
 	-- The constructor's bodies. For ContentData, parent and radius are nil and 0, and the dump fills them.
 	self.radius = if radius ~= nil then radius else 0
