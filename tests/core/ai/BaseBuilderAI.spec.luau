@@ -1,8 +1,8 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- BaseBuilderAI (src/core/ai/BaseBuilderAI.luau) against Java's: hundreds of ticks in six worlds, the way it finds from
--- the spawn to the enemy's core and every part it plans, with every other part built, then
--- the units its cores make (pathbases.json).
+-- the spawn to the enemy's core and every part it plans, with every other part built, then the units its cores make
+-- (pathbases.json).
 
 local assert = require("../../assert")
 local baseparts = require("../../baseparts")
@@ -11,6 +11,7 @@ local BaseBuilderAI: any = require("../../../src/core/ai/BaseBuilderAI")
 local BaseRegistry = require("../../../src/core/ai/BaseRegistry")
 local EventType = require("../../../src/core/game/EventType")
 local Events = require("../../../src/core/arc/Events")
+local Groups: any = require("../../../src/core/gen/Groups")
 local Fx: any = require("../../../src/core/content/Fx")
 local GameState = require("../../../src/core/core/GameState")
 local Mathf = require("../../../src/core/arc/math/Mathf")
@@ -19,6 +20,7 @@ local Num = require("../../../src/core/java/Num")
 local Pathfinder = require("../../../src/core/ai/Pathfinder")
 local Point2 = require("../../../src/core/arc/math/geom/Point2")
 local Seq = require("../../../src/core/arc/struct/Seq")
+local Rand = require("../../../src/core/arc/math/Rand")
 local SpawnGroup = require("../../../src/core/game/SpawnGroup")
 local Team = require("../../../src/core/game/Team")
 local Time = require("../../../src/core/arc/util/Time")
@@ -48,45 +50,30 @@ local function load(w: any): (any, any)
 	return BaseBuilderAI.new(data), data
 end
 
-local function name(config: any): any
-	return if config == nil then "" else config.name
-end
-
--- The units its cores make. A unit here is a stand-in, for UnitType.create isn't ported: it
--- draws as many random numbers as Java's does.
+-- The units its cores make.
 local function runUnits(w: any, ai: any, data: any)
 	local team = data.team
 	Vars.state.rules.teams:get(team).aiCoreSpawn = true
 	local got: { any } = {}
-	local shown, made, ticks = 0, 0, 0
+	local ticks = 0
 	local spawn = Fx.spawn
-	local type_ = if data:hasCore() then data:core().block.unitType else UnitTypes.alpha
-	local create = rawget(type_, "create")
-	type_.create = function(_self: any, unitTeam: any): any
-		assert.equal(unitTeam, team)
-		for _ = 1, w.draws do
-			Mathf.rand:nextLong()
-		end
-		return {
-			set = function(self: any, at: any)
-				self.x, self.y = at.x, at.y
-			end,
-			add = function(self: any)
-				made += 1
-				data:updateCount(type_, 1)
-				table.insert(got, { type_.name, Num.floatToIntBits(self.x), Num.floatToIntBits(self.y) })
-			end,
-		}
-	end
 	Fx.spawn = {
 		at = function(_self: any, unit: any)
-			assert.truthy(unit.x)
-			shown += 1
+			assert.equal(unit.team, team)
+			table.insert(got, { unit.type.name, Num.floatToIntBits(unit.x), Num.floatToIntBits(unit.y) })
 		end,
 	}
-	Mathf.rand:setSeed(59 + (table.find(worlds, w) :: number))
+	-- One that is made and no more, which leaves the random numbers where Java's does.
+	local seed = 59 + (table.find(worlds, w) :: number)
+	Mathf.rand:setSeed(seed)
+	local type_ = if data:hasCore() then data:core().block.unitType else UnitTypes.alpha
+	type_:create(team)
+	local after = Rand.new(seed)
 	for _ = 1, w.draws do
-		Mathf.rand:nextLong()
+		after:nextLong()
+	end
+	for i = 0, 1 do
+		assert.equal({ Mathf.rand:getState(i) }, { after:getState(i) }, `{w.name}: what making a unit draws`)
 	end
 	local ok, err = pcall(function()
 		while #got < #w.units do
@@ -99,12 +86,12 @@ local function runUnits(w: any, ai: any, data: any)
 			table.insert(got, data:countType(UnitTypes.alpha))
 		end
 	end)
-	type_.create, Fx.spawn = create, spawn
+	Fx.spawn = spawn
+	Groups.clear()
 	if not ok then
 		error(err, 0)
 	end
 	assert.equal(got, w.units, `{w.name}: the units made`)
-	assert.equal(shown, made)
 end
 
 -- tryPlace itself, thousands of times: every part, all over the world and about the way.
@@ -229,10 +216,7 @@ local function run(w: any)
 				{ plans[at + 1], plans[at + 2], plans[at + 3], plans[at + 4] },
 				where
 			)
-			-- false: a config that isn't content, which the parts here leave out.
-			if plans[at + 5] ~= false then
-				assert.equal(name(plan.config), plans[at + 5], where)
-			end
+			assert.equal(baseparts.config(plan.config), baseparts.want(plans[at + 5]), where)
 		end
 		if find[2] then
 			for _, plan in data.plans do
@@ -314,11 +298,5 @@ return pathworlds.tests({
 		withBases(function()
 			run(worlds[6])
 		end)
-	end,
-
-	["without Schematics, placing isn't ported yet"] = function()
-		assert.errors(function()
-			BaseBuilderAI.new(nil):tryPlace(nil, 0, 0)
-		end, "BaseBuilderAI: not yet ported (Schematics)")
 	end,
 })
