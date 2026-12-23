@@ -13,6 +13,7 @@ import arc.files.*;
 import arc.math.*;
 import arc.struct.*;
 import mindustry.*;
+import mindustry.ai.*;
 import mindustry.content.*;
 import mindustry.core.*;
 import mindustry.ctype.*;
@@ -372,7 +373,7 @@ public class VectorsMaps{
         }
 
         return "{\"cases\": " + cases + ",\n\"classes\": " + classes + ",\n\"predicates\": " + predicates
-            + ",\n\"noise\": " + noise + ",\n\"post\": " + postFilters(p) + ",\n\"palette\": " + p.json() + "}\n";
+            + ",\n\"noise\": " + noise + ",\n\"paths\": " + spawnPaths(p) + ",\n\"post\": " + postFilters(p) + ",\n\"palette\": " + p.json() + "}\n";
     }
 
     /** The filters that draw from Mathf.rand: seeded, over a map with several cores, spawns and containers. */
@@ -422,6 +423,37 @@ public class VectorsMaps{
                     + (kind == 0 ? seed % 4 : seed) + ", \"chance\": " + bits(kind == 2 ? ((RandomItemFilter)f).chance : 0f)
                     + ", \"placed\": " + placed + ", \"after\": " + after + ", \"next\": " + Mathf.rand.nextInt(1000000) + "}");
             }
+        }
+        Vars.state = new GameState();
+        return out.toString();
+    }
+
+    /** SpawnPathFilter over patchy maps with cores of three teams, the wave team's among them, and three spawns. */
+    static String spawnPaths(Palette p) throws Exception{
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        for(int n = 0; n < 10; n++){
+            Vars.state = new GameState();
+            Vars.world.setGenerating(true);
+            Tiles tiles = patchy(30, 24, 7000 + n, false);
+            // patchy's own spawns are too many
+            for(Tile tile : tiles) if(tile.overlay() == Blocks.spawn) tile.setOverlay(Blocks.air);
+            Rand rand = new Rand(n);
+            StringJoiner cores = new StringJoiner(", ", "[", "]");
+            Team[] teams = {Team.sharded, Team.crux, n % 2 == 0 ? Team.green : Team.sharded};
+            for(int i = 0; i < 3; i++){
+                int x = 3 + i * 10 + rand.random(3), y = 2 + rand.random(18);
+                tiles.getn(x, y).setBlock(Blocks.coreShard, teams[i]);
+                cores.add("[" + x + ", " + y + ", " + teams[i].id + "]");
+            }
+            for(int i = 0; i < 3; i++) tiles.getn(rand.random(29), rand.random(23)).setOverlay(Blocks.spawn);
+            String before = layers(p, tiles);
+            SpawnPathFilter f = new SpawnPathFilter();
+            if(n > 0) f.radius = n % 4;
+            if(n % 3 == 1) f.block = Blocks.stoneWall;
+            f.apply(tiles, new GenerateInput());
+            out.add("{\"w\": 30, \"h\": 24, \"radius\": " + f.radius + ", \"wall\": " + quote(f.block.name) + ", \"cores\": " + cores
+                + ", " + before + ", \"after\": {" + layers(p, tiles) + "}}");
+            Vars.world.setGenerating(false);
         }
         Vars.state = new GameState();
         return out.toString();
@@ -755,9 +787,33 @@ public class VectorsMaps{
         return out.append(",\n\"launches\": ").append(launches).append(",\n\"loadouts\": ").append(loadouts).append("}").toString();
     }
 
+    /** BasicGenerator.pathfind over patchy maps: each path's tiles, by array index. */
+    static String paths(Palette p) throws Exception{
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        for(int n = 0; n < 4; n++){
+            Vars.state = new GameState();
+            Vars.world.setGenerating(true);
+            Tiles tiles = patchy(36, 30, 8000 + n, false);
+            PassGenerator g = new PassGenerator();
+            g.start(tiles, n);
+            Rand rand = new Rand(n);
+            StringJoiner found = new StringJoiner(", ", "[", "]");
+            for(int i = 0; i < 8; i++){
+                int x1 = rand.random(35), y1 = rand.random(29), x2 = rand.random(35), y2 = rand.random(29);
+                Seq<Tile> path = g.pathfind(x1, y1, x2, y2, tile -> (tile.solid() ? 70f : 0f) + (tile.floor().isLiquid ? 3.3f : 1f), Astar.manhattan);
+                StringJoiner at = new StringJoiner(", ", "[", "]");
+                for(Tile tile : path) at.add("" + tile.array());
+                found.add("[" + x1 + ", " + y1 + ", " + x2 + ", " + y2 + ", " + at + "]");
+            }
+            out.add("{\"w\": 36, \"h\": 30, " + layers(p, tiles) + ", \"found\": " + found + "}");
+            Vars.world.setGenerating(false);
+        }
+        return out.toString();
+    }
+
     static String generators() throws Exception{
         Palette p = new Palette();
-        return "{\"passes\": " + passes(p) + ",\n\"techs\": " + techs() + ",\n\"trims\": " + trims(p) + ",\n\"queries\": " + queries(p) + ",\n\"planet\": " + planetGenerator() + ",\n\"palette\": " + p.json() + "}\n";
+        return "{\"passes\": " + passes(p) + ",\n\"techs\": " + techs() + ",\n\"trims\": " + trims(p) + ",\n\"queries\": " + queries(p) + ",\n\"paths\": " + paths(p) + ",\n\"planet\": " + planetGenerator() + ",\n\"palette\": " + p.json() + "}\n";
     }
 
     // ---- the planets' generators
@@ -864,7 +920,60 @@ public class VectorsMaps{
             + ", \"rows\": " + rows(tiles) + ", \"next\": " + randOf(planet.generator).nextInt(1000000) + "}";
     }
 
+    /** BaseGenerator's walls by difficulty, the places it finds taken, and the ores it lays. */
+    static String baseGenerator(Palette p) throws Exception{
+        Class<?> c = mindustry.maps.generators.BaseGenerator.class;
+        Method isTaken = c.getDeclaredMethod("isTaken", Block.class, int.class, int.class);
+        Method set = c.getDeclaredMethod("set", Tile.class, Item.class);
+        isTaken.setAccessible(true);
+        set.setAccessible(true);
+
+        StringJoiner walls = new StringJoiner(", ", "[", "]");
+        for(var planet : new mindustry.type.Planet[]{Planets.serpulo, Planets.erekir}){
+            Vars.state = new GameState();
+            Vars.state.rules.planet = planet;
+            for(int size = 1; size <= 2; size++){
+                for(int i = 0; i <= 24; i++){
+                    float difficulty = i / 20f;
+                    walls.add("[" + quote(planet.name) + ", " + size + ", " + bits(difficulty) + ", "
+                        + quote(mindustry.maps.generators.BaseGenerator.getDifficultyWall(size, difficulty).name) + "]");
+                }
+            }
+        }
+
+        // a player's core in the corner keeps parts 51 tiles away. Few walls, so that some places are free
+        Vars.state = new GameState();
+        Vars.world.setGenerating(true);
+        Tiles tiles = patchy(100, 60, 61, false);
+        Rand rand = new Rand(8);
+        for(Tile tile : tiles) if(rand.chance(0.95)) tile.setBlock(rand.chance(0.3) ? Blocks.boulder : Blocks.air);
+        tiles.getn(5, 7).setBlock(Blocks.coreShard, Team.sharded);
+        Vars.state.teams.registerCore((mindustry.world.blocks.storage.CoreBlock.CoreBuild)tiles.getn(5, 7).build);
+        String map = layers(p, tiles);
+        StringJoiner taken = new StringJoiner(", ", "[", "]");
+        for(Block block : new Block[]{Blocks.conveyor, Blocks.mechanicalDrill, Blocks.siliconSmelter, Blocks.laserDrill}){
+            StringBuilder row = new StringBuilder();
+            for(int i = 0; i < 6000; i++) row.append((boolean)isTaken.invoke(null, block, i % 100, i / 100) ? '1' : '0');
+            taken.add("[" + quote(block.name) + ", " + quote(row.toString()) + "]");
+        }
+
+        // what a registry finds: an ore for copper, a floor for sand, neither for scrap
+        var before = Vars.bases;
+        Vars.bases = new BaseRegistry();
+        Vars.bases.ores.put(Items.copper, (mindustry.world.blocks.environment.OreBlock)Blocks.oreCopper);
+        Vars.bases.oreFloors.put(Items.copper, Blocks.grass.asFloor());
+        Vars.bases.oreFloors.put(Items.sand, Blocks.sand.asFloor());
+        Item[] items = {Items.copper, Items.sand, Items.scrap};
+        for(int i = 0; i < 300; i++) set.invoke(null, tiles.getn(60 + i % 30, i / 30), items[i % 3]);
+        Vars.bases = before;
+        String after = "{" + layers(p, tiles) + "}";
+        Vars.world.setGenerating(false);
+        Vars.state = new GameState();
+        return "{\"walls\": " + walls + ",\n\"w\": 100, \"h\": 60, " + map + ",\n\"taken\": " + taken + ",\n\"after\": " + after + "}";
+    }
+
     static String planets() throws Exception{
+        Palette palette = new Palette();
         StringJoiner globes = new StringJoiner(",\n", "[\n", "\n]");
         for(var planet : planetList()){
             globes.add(globe(planet, 0, 90));
@@ -937,6 +1046,6 @@ public class VectorsMaps{
             setups.add(quote(planet.name) + ": " + fields);
         }
         return "{\"globes\": " + globes + ",\n\"bases\": " + bases + ",\n\"lit\": " + lit + ",\n\"asked\": " + asked + ",\n\"sectors\": " + sectors
-            + ",\n\"asteroids\": " + setups + "}\n";
+            + ",\n\"asteroids\": " + setups + ",\n\"baseGenerator\": " + baseGenerator(palette) + ",\n\"palette\": " + palette.json() + "}\n";
     }
 }

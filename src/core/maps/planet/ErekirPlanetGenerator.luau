@@ -9,7 +9,7 @@
 --   - Java's statics (arkThresh and the rest) are fields of the module.
 --
 -- Partial (port/status.json): generate_ errors "not yet ported" where Schematics places the core.
-local Astar = (require :: any)("../../ai/Astar")
+local Astar = require("../../ai/Astar")
 local Attribute = require("../../world/meta/Attribute")
 local Blocks = require("../../content/Blocks")
 local Geometry = require("../../arc/math/geom/Geometry")

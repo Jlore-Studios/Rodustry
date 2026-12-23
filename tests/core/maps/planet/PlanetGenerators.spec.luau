@@ -196,4 +196,4 @@ for n, case in vectors.sectors do
 	end
 end
 
-return spec
+return maptiles.spec(spec)

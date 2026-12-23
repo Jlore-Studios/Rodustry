@@ -12,7 +12,7 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported": Schematics places the core and the ruins'
 -- parts, Waves makes the enemies, and the locked sector's text needs the bundle.
 local Angles = require("../../arc/math/Angles")
-local Astar = (require :: any)("../../ai/Astar")
+local Astar = require("../../ai/Astar")
 local BaseGenerator = require("../generators/BaseGenerator")
 local Blocks = require("../../content/Blocks")
 local FloatSeq = require("../../arc/struct/FloatSeq")
@@ -453,7 +453,7 @@ end
 -- The ruins: base parts of nobody's, over scrap.
 function SerpuloPlanetGenerator.generateRuins(self: any, spawn: any, difficulty: number, ruinCount: number)
 	local tiles, rand, width, height = self.tiles, self.rand, self.width, self.height
-	local bases: any = Vars.bases
+	local bases: any = (Vars :: any).bases
 	local ints = IntSeq.new(idiv(width * height, 4))
 
 	local padding = 25

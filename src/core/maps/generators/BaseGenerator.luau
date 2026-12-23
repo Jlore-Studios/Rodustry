@@ -12,7 +12,7 @@
 -- Partial (port/status.json): Schematics isn't ported, so a base with parts loaded errors "not yet ported" where it
 -- would place or rotate one. With no parts loaded, generate does nothing, as upstream's.
 local Angles = require("../../arc/math/Angles")
-local Astar = (require :: any)("../../ai/Astar")
+local Astar = require("../../ai/Astar")
 local Attribute = require("../../world/meta/Attribute")
 local Battery = require("../../world/blocks/power/Battery")
 local Blocks = require("../../content/Blocks")
@@ -92,7 +92,7 @@ function BaseGenerator.generate(
 	self.tiles = tiles
 	self.cores = cores
 
-	local bases: any = Vars.bases
+	local bases: any = (Vars :: any).bases
 	-- don't generate bases when there are no loaded schematics
 	if bases.cores:isEmpty() then
 		return
@@ -364,7 +364,7 @@ function BaseGenerator.tryPlace(
 end
 
 function BaseGenerator.set(tile: any, item: any)
-	local bases: any = Vars.bases
+	local bases: any = (Vars :: any).bases
 	if bases.ores:containsKey(item) then
 		tile:setOverlay(bases.ores:get(item))
 	elseif bases.oreFloors:containsKey(item) then
