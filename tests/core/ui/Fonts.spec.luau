@@ -27,6 +27,7 @@ local LExecutor = require("../../../src/core/logic/LExecutor")
 local Locale = require("../../../src/core/java/Locale")
 local LogicDisplay = require("../../../src/core/world/blocks/logic/LogicDisplay")
 local LVar = require("../../../src/core/logic/LVar")
+local MapObjectives: any = require("../../../src/core/game/MapObjectives")
 local Num = require("../../../src/core/java/Num")
 local ObjectMap = require("../../../src/core/arc/struct/ObjectMap")
 local Scl = require("../../../src/core/arc/scene/ui/layout/Scl")
@@ -317,7 +318,7 @@ local tests = {
 	["text in the world is drawn as Java draws it"] = test(function()
 		local list = client()
 		for i, case in vectors.texts do
-			local x, y, size, rotation, layer, camera = table.unpack(case.numbers)
+			local x, y, size, rotation, layer, camera, factor = table.unpack(case.numbers)
 			local align, line, flags, tx, ty = table.unpack(case.ints)
 			local color = Color.new(table.unpack(case.color))
 			local block = Vars.content:block(case.block)
@@ -339,8 +340,16 @@ local tests = {
 				width = block:drawPlaceText(case.text, tx, ty, case.bool)
 			elseif case.kind == 4 then
 				width = block:drawPlaceText(case.text, tx, ty, color, case.bool)
-			else
+			elseif case.kind == 5 then
 				WorldLabelComp.drawAt(case.text, x, y, layer, flags, size, align, line)
+			elseif case.kind == 6 then
+				local marker = MapObjectives.TextMarker.new(case.text, x, y, size, flags)
+				marker.textAlign, marker.lineAlign = align, line
+				marker:draw(factor)
+			else
+				local marker = MapObjectives.ShapeTextMarker.new(case.text, x, y, 6, rotation, 9, align)
+				marker.fontSize, marker.flags, marker.lineAlign, marker.color = size, flags, line, color
+				marker:draw(factor)
 			end
 			list:finish()
 			assert.equal(drawn.difference(list, case.drawn), nil, `text {i}`)
@@ -404,6 +413,12 @@ local tests = {
 			)
 		)
 		local stone, air = ground()
+		-- The core's own tiles.
+		for x = 3, 5 do
+			for y = 5, 7 do
+				Vars.world.tiles:set(x, y, Tile.new(x, y, stone, air, Vars.content:block("core-shard")))
+			end
+		end
 		local rules = Vars.state.rules
 		local infinite, cost, delayed, ticks =
 			rules.infiniteResources, rules.buildCostMultiplier, rules.unitFactoryActivationDelay, Vars.state.tick

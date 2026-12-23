@@ -3158,7 +3158,7 @@ public class VectorsView{
 
         // Texts in the world.
         StringJoiner written = new StringJoiner(",\n", "[\n", "\n]");
-        for(int i = 0; i < 160; i++){
+        for(int i = 0; i < 200; i++){
             String text = texts[rand.random(texts.length - 1)];
             float scale = rand.chance(0.5) ? 1f : 1.5f;
             Scl.setProduct(scale);
@@ -3173,7 +3173,8 @@ public class VectorsView{
             boolean bool = rand.chance(0.5);
             float camera = Vars.renderer.camerascale = rand.random(1f, 12f);
             float[] width = {0f};
-            int kind = i % 6;
+            int kind = i % 8;
+            float factor = rand.random(0.5f, 2f);
             Draw.reset();
             Draw.z(5f);
             String out = drawn(() -> {
@@ -3184,9 +3185,23 @@ public class VectorsView{
                     case 3 -> width[0] = placed.drawPlaceText(text, tx, ty, bool);
                     case 4 -> width[0] = placed.drawPlaceText(text, tx, ty, color, bool);
                     case 5 -> WorldLabel.drawAt(text, x, y, layer, flags, size, align, line);
+                    case 6 -> {
+                        MapObjectives.TextMarker marker = new MapObjectives.TextMarker(text, x, y, size, (byte)flags);
+                        marker.textAlign = align;
+                        marker.lineAlign = line;
+                        marker.draw(factor);
+                    }
+                    case 7 -> {
+                        MapObjectives.ShapeTextMarker marker = new MapObjectives.ShapeTextMarker(text, x, y, 6f, rotation, 9f, align);
+                        marker.fontSize = size;
+                        marker.flags = (byte)flags;
+                        marker.lineAlign = line;
+                        marker.color = color;
+                        marker.draw(factor);
+                    }
                 }
             });
-            written.add("{\"kind\": " + kind + ", \"text\": " + quote(text) + ", \"scl\": " + f(scale) + ", \"integer\": " + mindustry.ui.Fonts.outline.usesIntegerPositions() + ", \"pixelate\": " + pixelate + ", \"numbers\": [" + f(x) + ", " + f(y) + ", " + f(size) + ", " + f(rotation) + ", " + f(layer) + ", " + f(camera)
+            written.add("{\"kind\": " + kind + ", \"text\": " + quote(text) + ", \"scl\": " + f(scale) + ", \"integer\": " + mindustry.ui.Fonts.outline.usesIntegerPositions() + ", \"pixelate\": " + pixelate + ", \"numbers\": [" + f(x) + ", " + f(y) + ", " + f(size) + ", " + f(rotation) + ", " + f(layer) + ", " + f(camera) + ", " + f(factor)
                 + "], \"color\": " + json('C', color) + ", \"ints\": [" + align + ", " + line + ", " + flags + ", " + tx + ", " + ty + "], \"block\": \"" + placed.name + "\", \"bool\": " + bool + ", \"width\": " + f(width[0]) + ", \"after\": " + f(Draw.z()) + ",\n\"drawn\": " + out + "}");
         }
         Scl.setProduct(1f);
@@ -3208,6 +3223,7 @@ public class VectorsView{
             Items.copper.fullIcon = Core.atlas.find("plain");
             mine.type.itemCircleRegion = Core.atlas.find("ring-item");
             Draw.reset();
+            Draw.z(5f);
             stacks.add("{\"type\": \"" + mine.type.name + "\", \"at\": [" + f(mine.x) + ", " + f(mine.y) + ", " + f(mine.rotation) + ", " + f(mine.itemTime) + "], \"amount\": " + mine.stack.amount + ",\n\"drawn\": " + drawn(() -> mine.type.drawItems(mine)) + "}");
         }
 

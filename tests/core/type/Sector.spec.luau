@@ -254,11 +254,8 @@ return {
 		end
 		sector.info.icon = "warning"
 		local large = Fonts.iconLarge
-		Fonts.iconLarge = gamefonts.font(
-			"iconLarge",
-			"info\ncommon lineHeight=9 base=9\npage id=0 file=x\nchar id=9888 x=0 y=0 width=9 height=8 xadvance=9\nchar id=77 x=0 y=0 width=9 height=8 xadvance=9\n"
-		)
-		assert.equal(sector:icon().width, 9)
+		Fonts.iconLarge = gamefonts.font("iconLarge", (string.gsub(gamefonts.world(), "char id=77 ", "char id=9888 ")))
+		assert.equal(sector:icon().width, Fonts.iconLarge.data:getGlyph(9888).width)
 		Fonts.iconLarge = large
 		Fonts.clearIcons()
 		assert.equal(sector:iconChar(), utf8.char(9888))
