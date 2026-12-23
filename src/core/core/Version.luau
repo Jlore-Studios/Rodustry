@@ -3,8 +3,10 @@
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: init is given the text of version.properties.
 
 -- Which version of the game this is. A host calls init with its version's properties; without that, it is "unknown".
-local PropertiesUtils = require("../arc/util/io/PropertiesUtils")
+local Integer = require("../java/Integer")
 local ObjectMap = require("../arc/struct/ObjectMap")
+local PropertiesUtils = require("../arc/util/io/PropertiesUtils")
+local StringReader = require("../java/StringReader")
 local Strings = require("../arc/util/Strings")
 
 local Version = {
@@ -34,10 +36,10 @@ function Version.init(properties: string)
 	end
 
 	local map = ObjectMap.new()
-	PropertiesUtils.load(map, properties)
+	PropertiesUtils.load(map, StringReader.new(properties))
 
 	Version.type = map:get("type")
-	Version.number = Strings.parseInt(map:get("number", "4"))
+	Version.number = Integer.parseInt(map:get("number", "4"))
 	Version.modifier = map:get("modifier")
 	Version.commitHash = map:get("commitHash", "unknown")
 	Version.buildDate = map:get("buildDate", "unknown")
@@ -45,15 +47,15 @@ function Version.init(properties: string)
 	local build: string = map:get("build")
 	if string.find(build, ".", 1, true) then
 		local split = string.split(build, ".")
-		-- Java's parseInt throws on what is no number, and then the build is custom.
-		if Strings.canParseInt(split[1]) and split[2] ~= "" and Strings.canParseInt(split[2]) then
-			Version.build = Strings.parseInt(split[1])
-			Version.revision = Strings.parseInt(split[2])
-		else
+		local read = pcall(function()
+			Version.build = Integer.parseInt(split[1])
+			Version.revision = Integer.parseInt(split[2])
+		end)
+		if not read then
 			Version.build = -1
 		end
 	else
-		Version.build = if Strings.canParseInt(build) then Strings.parseInt(build) else -1
+		Version.build = if Strings.canParseInt(build) then Integer.parseInt(build) else -1
 	end
 end
 
@@ -89,8 +91,9 @@ function Version.combined(): string
 	if Version.build == -1 then
 		return "custom build"
 	end
-	return (if Version.type == "official" then Version.modifier else Version.type)
-		.. ` build {Version.buildString()}`
+	-- A build below -1 is a number here, though buildString() calls it custom.
+	return ((if Version.type == "official" then Version.modifier else Version.type) or "null")
+		.. ` build {Version.build}{if Version.revision == 0 then "" else `.{Version.revision}`}`
 		.. (if Version.commitHash == "unknown" then "" else ` ({Version.commitHash})`)
 end
 

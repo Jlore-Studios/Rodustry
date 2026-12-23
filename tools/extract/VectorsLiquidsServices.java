@@ -776,6 +776,7 @@ public class VectorsLiquidsServices{
     /** A world whose map is loaded, so that it registers what is placed: stone, with strips of water, mud and moss from x on. */
     static void loaded(int x){
         Vars.state.rules.sector = null;
+        Vars.state.teams = new Teams();
         Vars.world.beginMapLoad();
         Tiles tiles = Vars.world.resize(size, size);
         for(int i = 0; i < size * size; i++){

@@ -4,6 +4,7 @@
 -- things happen in worlds, and what the stats count, from data/upstream/vectors/liquids-services.json
 -- (tools/extract/VectorsLiquidsServices.java says what each step is).
 local fs = require("@lune/fs")
+local serde = require("@lune/serde")
 local assert = require("../../assert")
 local json = require("../../../tools/json")
 local keep = require("../../keep")
@@ -35,9 +36,11 @@ local Schematics = require("../../../src/core/game/Schematics") :: any
 local SectorInfo = require("../../../src/core/game/SectorInfo") :: any
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Settings = require("../../../src/core/arc/Settings") :: any
+local Sounds: any = require("../../../src/core/gen/Sounds")
 local StatusEffects: any = require("../../../src/core/content/StatusEffects")
 local StringMap = require("../../../src/core/arc/struct/StringMap")
 local Team = require("../../../src/core/game/Team")
+local Teams = require("../../../src/core/game/Teams") :: any
 local TechTree: any = require("../../../src/core/content/TechTree")
 local Tile = require("../../../src/core/world/Tile") :: any
 local Timer = require("../../../src/core/arc/util/Timer")
@@ -190,9 +193,13 @@ local function newPlayer(): any
 		end
 		self.at = unit
 		if unit ~= nil then
-			self.team = unit.team
+			unit.team = self.team
 			unit.controller = self
 		end
+	end
+	function player.removed() end
+	function player.isValidController(): boolean
+		return true
 	end
 	function player.dead(self: any): boolean
 		return self.at == nil or not self.at:isValid()
@@ -208,6 +215,7 @@ local touched: { any } = {}
 local before: { [string]: (step: any) -> () } = {
 	world = function(step)
 		Vars.state.rules.sector = nil
+		Vars.state.teams = Teams.new()
 		Groups.clear()
 		Vars.world:beginMapLoad()
 		local tiles = Vars.world:resize(SIZE, SIZE)
@@ -266,6 +274,7 @@ local before: { [string]: (step: any) -> () } = {
 		unit:add()
 		if step[7] then
 			Vars.player:setUnit(unit)
+			unit.team = Team.get(step[3])
 		end
 		unit.elevation = float(step[6])
 	end,
@@ -479,6 +488,10 @@ local function game(run: () -> ())
 	Vars.init()
 	Vars.content:createBaseContent()
 	Vars.content:init()
+	-- What Prop's constructor gives them once blocks have their sounds.
+	for _, name in { "boulder", "snow-boulder", "stone-wall" } do
+		blockNamed(name).breakSound = Sounds.rockBreak
+	end
 	Core.settings = Settings.new()
 	Vars.initWorld()
 	Vars.headless = true
@@ -597,6 +610,7 @@ local function live(number: number, life: any)
 		else
 			local does = step[2]
 			Vars.net.role = ""
+			local group = Groups.player
 			local ok, err = pcall(function()
 				if does[1] == "check" then
 					check(graph)
@@ -605,7 +619,8 @@ local function live(number: number, life: any)
 					fire(list, happens[does[1]](does))
 				end
 			end)
-			local label = `life {number}, step {i}, {json.encode(does)}`
+			Groups.player = group
+			local label = `life {number}, step {i}, {serde.encode("json", does)}`
 			assert.truthy(ok, `{label}: {err}`)
 			if does[1] == "update" or does[1] == "SaveLoad" then
 				Vars.player:setUnit(nil)

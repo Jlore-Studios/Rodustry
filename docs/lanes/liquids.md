@@ -63,6 +63,16 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
     one read from a save does, and a power node with no links had a config that couldn't be written.
   - A game's host sets `Vars.schematicDirectory`, `Vars.tmpDirectory` and `Vars.schematics`, then calls its `load()`.
   - The worlds hold no turret: one makes its `BlockUnit` as it is built, which waits for the units lane.
+- Slice 7 (`lane/liquids-06-services`, on `train/1223-0535`): `mindustry/service` (`Achievement`, `GameService`, `SStat`),
+  `FileTree`, `PerfCounter`, `Version`, and `Universe`'s loadouts, so `Schematics.placeLaunchLoadout` runs.
+  - `Service.spec` replays 14 lives of a service from `liquids-services.json`: what it finds as it is made, then 130 things
+    that happen in worlds, one after another, each with the calls it makes, the stats waiting and what has been built.
+  - `Version.luau` and `Version.spec` are the mod lane's (`lane/mod-06-server`). `VersionVectors.spec` holds them to Java,
+    which took one fix: `combined()` prints a build below -1 as the number it is.
+  - `Sounds`, `SoundData` and `Musics` are copies of `lane/systems-05-sounds`' files.
+  - `PerfCounter` measures with `Time.nanos()`, which stands still within a frame. A host with a real clock gives it to
+    `setClock`.
+  - `tools/extract/VectorsLiquidsServices.java` fires events at the service's listeners alone, by swapping `Events`' map.
 
 ## Decisions
 
@@ -75,11 +85,12 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
 
 ## Next
 
-1. `Schematics`' previews (`savePreview`, `getPreview`, `getBuffer`), once there is a `FrameBuffer`, and a real
-   `Universe` (`lane/game-03-universe`) in `Vars.universe` for `placeLaunchLoadout`.
-2. `liquid-reactions`, the last liquids world pending: see its `pending`.
-3. The consumers' `build(Building, Table)`, on the ui lane's tables.
-4. The liquid bars' contents, on `Core.bundle` and the ui lane's `Bar`.
+1. `core/Control` and what is left of `core/Renderer`'s plain logic, on `lane/liquids-07-control`.
+2. `Schematics`' previews (`savePreview`, `getPreview`, `getBuffer`): `lane/pathfinding-07-schematics` has a `FrameBuffer`.
+3. `SoundControl.findMusic` and `ContentParser` call `FileTree` once `lane/systems-05-sounds` is in `main`: both error for it.
+4. `liquid-reactions`, the last liquids world pending: see its `pending`.
+5. The consumers' `build(Building, Table)`, on the ui lane's tables.
+6. The liquid bars' contents, on `Core.bundle` and the ui lane's `Bar`.
 
 ## Needs
 
@@ -87,6 +98,9 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
 - **view**, **power**: fonts for `Block.drawPlaceText` and the nodes' lasers for `Block.drawPotentialLinks`. A pump's
   `drawPlace` reaches both, and they error until then. `BuildingComp.drawLight`, for a pump's own light.
 - **ui**: tables and `Bar`.
+- **world**: planet generators. `Universe.getLastLoadout` errors for a sector until its planet has a ported one.
+- **entities**: a player's team is a field (`player.team`, docs/ENTITY_COMPONENTS.md), but about 20 places in other lanes'
+  files still call `player:team()`: `Block`, `Teams`, `FogControl`, `Placement`, `UnitType` and some drawings.
 
 ## Open problems
 

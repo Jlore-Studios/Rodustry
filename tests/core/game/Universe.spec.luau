@@ -14,6 +14,7 @@ local EventType = require("../../../src/core/game/EventType") :: any
 local Events = require("../../../src/core/arc/Events")
 local GameState = require("../../../src/core/core/GameState") :: any
 local ItemSeq = require("../../../src/core/type/ItemSeq") :: any
+local Loadouts = require("../../../src/core/content/Loadouts") :: any
 local Mathf = require("../../../src/core/arc/math/Mathf")
 local ObjectMap = require("../../../src/core/arc/struct/ObjectMap")
 local Rules = require("../../../src/core/game/Rules")
@@ -353,9 +354,12 @@ return pathworlds.tests({
 		universe:updateLoadout(core, schem)
 		assert.equal(Core.settings:getString("lastloadout-core-shard"), "mine")
 		assert.truthy(universe:getLastLoadout() == schem)
-		assert.errors(function()
-			universe:updateLoadout(core)
-		end, "Schematic")
+		-- without a schematic it is one of the core alone
+		universe:updateLoadout(core)
+		local alone = universe:getLastLoadout()
+		assert.equal(Core.settings:getString("lastloadout-core-shard"), "")
+		assert.equal({ alone.width, alone.height, alone.tiles.size }, { core.size, core.size, 1 })
+		assert.equal(alone.tiles:first().block, core)
 
 		universe:clearLoadoutInfo()
 		assert.equal(universe.lastLoadout, nil)
@@ -363,18 +367,25 @@ return pathworlds.tests({
 		assert.equal(Core.settings:has("lastloadout-core-shard"), false)
 		assert.equal(universe:getLaunchResources().total, 0)
 
-		-- a planet's generator names its default; without one it is the basic shard, whose text needs Schematics
-		assert.errors(function()
-			universe:getLastLoadout()
-		end, "Schematics")
-		assert.errors(function()
-			universe:getLoadout(core)
-		end, "Schematics")
+		-- a planet's generator names its default; without one it is the basic shard, and so it is without schematics
+		local schematics = Vars.schematics
+		Vars.schematics = nil
+		assert.equal(universe:getLastLoadout(), Loadouts.basicShard)
+		assert.equal(universe:getLoadout(core), Loadouts.basicShard)
+		assert.truthy(Loadouts.basicShard ~= nil)
+		Vars.schematics = schematics
+		universe:clearLoadoutInfo()
 		local planet = planetNamed("serpulo")
 		local generator = planet.generator
 		planet.generator = { defaultLoadout = schem }
 		Vars.state.rules.sector = planet.sectors:get(15)
 		local loadout = universe:getLastLoadout()
+		-- the dump's own, of a class not ported, is no loadout
+		planet.generator = generator
+		universe:clearLoadoutInfo()
+		assert.errors(function()
+			universe:getLastLoadout()
+		end, "SerpuloPlanetGenerator")
 		planet.generator = generator
 		assert.truthy(loadout == schem)
 	end),
