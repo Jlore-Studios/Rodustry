@@ -6,6 +6,9 @@ local Space = {}
 
 Space.STUDS_PER_UNIT = 0.5
 
+-- How far one level (Levels) is above the next, in studs.
+Space.LEVEL_HEIGHT = 0.1
+
 -- The camera looks straight down through the narrowest field of view Roblox has, from far above: as near to upstream's
 -- orthographic camera as it gets.
 Space.FIELD_OF_VIEW = 1

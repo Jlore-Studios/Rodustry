@@ -17,6 +17,8 @@ type Listener = (any) -> ()
 type Entry = { class: any, listener: Listener, stays: boolean, from: string }
 
 local entries: { Entry } = {}
+-- Those of the ones that stay which a spec's Events.clear() took. They come back after it.
+local cleared: { Entry } = {}
 local events = Events :: any
 local rawOn, rawRemove, rawClear = events.on, events.remove, events.clear
 
@@ -59,17 +61,27 @@ function events.run(trigger: any, listener: () -> ())
 	rawOn(trigger, heard)
 end
 
-function events.remove(class: any, listener: Listener): boolean
-	for i, entry in entries do
+local function forget(list: { Entry }, class: any, listener: Listener)
+	for i, entry in list do
 		if rawequal(entry.class, class) and entry.listener == listener then
-			table.remove(entries, i)
+			table.remove(list, i)
 			break
 		end
 	end
+end
+
+function events.remove(class: any, listener: Listener): boolean
+	forget(entries, class, listener)
+	forget(cleared, class, listener)
 	return rawRemove(class, listener)
 end
 
 function events.clear()
+	for _, entry in entries do
+		if entry.stays then
+			table.insert(cleared, entry)
+		end
+	end
 	table.clear(entries)
 	rawClear()
 end
@@ -78,6 +90,7 @@ local Core = require("../src/core/arc/Core")
 local EventType = require("../src/core/game/EventType")
 local GroupDefs = require("../src/core/entities/GroupDefs")
 local Groups = require("../src/core/gen/Groups")
+local Lightning = require("../src/core/entities/Lightning")
 local PathClock = require("../src/core/ai/PathClock")
 local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local Time = require("../src/core/arc/util/Time")
@@ -117,6 +130,8 @@ globals.MADE_BY_INIT = {
 }
 
 local STATICS: { { name: string, module: any, field: string } } = {
+	-- Each bolt of lightning is drawn from the next seed.
+	{ name = "Lightning.lastSeed", module = Lightning, field = "lastSeed" },
 	-- Each power node that joins a world raises it.
 	{ name = "PowerNode.maxRange", module = PowerNode, field = "maxRange" },
 	-- How many links the last count of them found.
@@ -292,11 +307,14 @@ function globals.restoreHidden(before: Snapshot)
 		had[entry] = true
 	end
 	local want = table.clone(before.entries)
-	for _, entry in entries do
-		if entry.stays and not had[entry] then
-			table.insert(want, entry)
+	for _, list in { cleared, entries } do
+		for _, entry in list do
+			if entry.stays and not had[entry] then
+				table.insert(want, entry)
+			end
 		end
 	end
+	table.clear(cleared)
 	rawClear()
 	for _, entry in want do
 		rawOn(entry.class, entry.listener)

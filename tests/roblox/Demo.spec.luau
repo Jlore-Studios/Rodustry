@@ -6,6 +6,7 @@
 local assert = require("../assert")
 local host = require("./host")
 local keep = require("../keep")
+local FileSystem = require("../../src/core/java/FileSystem") :: any
 local players = require("./players")
 local roblox: any = require("@lune/roblox")
 local Core = require("../../src/core/arc/Core") :: any
@@ -27,7 +28,12 @@ local tests = {
 		local heartbeat = signal()
 		local attributes: { [string]: any } = {}
 		world.services.RunService = { Heartbeat = heartbeat }
-		world.services.Players = { CharacterAutoLoads = true }
+		world.services.Players = { CharacterAutoLoads = true, PlayerRemoving = host.signal() }
+		world.services.ServerStorage = roblox.Instance.new("Folder")
+		local remote: any = {}
+		function world.makers.RemoteFunction(): any
+			return remote
+		end
 		world.workspace.SetAttribute = function(_self: any, name: string, value: any)
 			attributes[name] = value
 		end
@@ -35,6 +41,7 @@ local tests = {
 		heartbeat.fire(3 / 60)
 		assert.equal(attributes.RodustryTicks, 3)
 		assert.equal(world.services.Players.CharacterAutoLoads, false)
+		assert.equal(remote.OnServerInvoke({}, "locales"), nil)
 		assert.equal(#world.warnings, 0)
 	end,
 
@@ -104,4 +111,4 @@ local tests = {
 	end,
 }
 
-return keep({ Core, Vars }, tests)
+return keep({ Core, Vars, FileSystem }, tests)

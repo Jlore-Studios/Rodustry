@@ -144,7 +144,7 @@ return {
 	end,
 
 	["changes are saved, searches kept and columns made as in Java"] = function()
-		play("kept", { "", "a", "b", "abc", ".", " = abc\nq = w\n" })
+		play("kept", { "", "a", "b", "abc", ".", " = abc\nq = w\n", "de:\n = abc\nen:\n" })
 	end,
 
 	["an icon is found and put after a text as in Java"] = function()

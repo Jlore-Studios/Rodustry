@@ -10,7 +10,9 @@ local StarterGui = game:GetService("StarterGui")
 
 local DemoScene = require("@self/DemoScene")
 local DemoScreen = require("@self/DemoScreen")
+local Files = require("@self/Files")
 local HostApplication = require("@self/host/HostApplication")
+local HostFiles = require("@self/host/HostFiles")
 local Interface = require("@self/Interface")
 local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("api")) :: any
 local Screen = require("@self/Screen")
@@ -35,10 +37,12 @@ end
 local camera = workspace.CurrentCamera or workspace:WaitForChild("Camera") :: Camera
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 local stage = Stage.new(camera, workspace)
-local app = HostApplication.new(playerGui, camera, stage.assets)
+local files = Files.new()
+local app = HostApplication.new(playerGui, camera, stage.assets, HostFiles.new(nil, files.resource))
 local screen = Screen.new(stage.assets, playerGui)
 local ticks = 0
 Interface.load()
+files.close()
 app:addListener({
 	init = DemoScreen.show,
 	update = function()

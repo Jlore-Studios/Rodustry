@@ -23,6 +23,7 @@ local Interp = require("../../../src/core/arc/math/Interp")
 local KeyCode = require("../../../src/core/arc/input/KeyCode")
 local Minimap = require("../../../src/core/ui/Minimap")
 local Obj = require("../../../src/core/java/Obj")
+local ScissorStack = require("../../../src/core/arc/graphics/g2d/ScissorStack") :: any
 local Settings = require("../../../src/core/arc/Settings")
 local Sounds = require("../../../src/core/gen/Sounds") :: any
 local SpawnGroup = require("../../../src/core/game/SpawnGroup") :: any
@@ -50,10 +51,19 @@ local BUNDLE = {
 local tell, bits = stages.tell, screens.bits
 local enter = InputEvent.InputEventType.enter
 
+-- Where what is drawn now shows.
+local function clip(): any
+	local view = ScissorStack.getViewport()
+	return bits(view.x, view.y, view.width, view.height)
+end
+
 local function play(case: string, build: (any) -> (), act: (number) -> (), ops: stages.Ops?)
 	local at = scenes.pointer
 	local left, right = KeyCode.mouseLeft, KeyCode.mouseRight
 	local all: stages.Ops = {
+		clip = function()
+			tell("clip", clip())
+		end,
 		mouse = function(n)
 			at.x, at.y = n // 1000, n % 1000
 		end,
@@ -146,7 +156,7 @@ for case, mobile in { minimap = false, ["minimap mobile"] = true } do
 						tell("setZoom", bits(amount))
 					end,
 					drawEntities = function(_: any, x: number, y: number, w: number, h: number, fullView: boolean)
-						tell("drawEntities", bits(x, y, w, h), fullView)
+						tell("drawEntities", bits(x, y, w, h), fullView, bits(Draw.getColor().a), clip())
 						Draw.rect("whiteui", x, y, 5, 6)
 					end,
 				},
@@ -226,6 +236,9 @@ for kind, case in { "graph empty", "graph", "graph large" } do
 				graph.color.a = 0.5
 			end
 		end, {
+			step = function(n)
+				tell("step", WaveGraph.nextStep(n))
+			end,
 			mode = function(n)
 				graph:getChildren():peek():getChildren():get(n):fireClick()
 			end,

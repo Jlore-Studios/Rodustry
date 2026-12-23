@@ -4,6 +4,7 @@
 -- method and with what, who sends which packet to whom, and what a server and a client do with that packet.
 local assert = require("../../assert")
 local fs = require("@lune/fs")
+local HudFragment = require("../../../src/core/ui/fragments/HudFragment") :: any
 local json = require("../../../tools/json")
 local keep = require("../../keep")
 local lib = require("../../../tools/calls/lib")
@@ -206,9 +207,16 @@ tests["a call whose method isn't ported says so, and a packet nobody knows error
 	local bare = Remote.wrap({})
 	set("offline")
 	bare.announce("nothing runs offline")
-	assert.errors(function()
+	-- every method is ported: one goes missing for this
+	local run, found = HudFragment.setPlayerTeamEditor, Remote.runs.setPlayerTeamEditor
+	HudFragment.setPlayerTeamEditor, Remote.runs.setPlayerTeamEditor = nil, nil
+	local ok, e = pcall(assert.errors, function()
 		bare.setPlayerTeamEditor("me", "a team")
 	end, "not yet ported (HudFragment.setPlayerTeamEditor)")
+	HudFragment.setPlayerTeamEditor, Remote.runs.setPlayerTeamEditor = run, found
+	if not ok then
+		error(e, 0)
+	end
 	assert.errors(function()
 		Remote.priority({ call = "nothing" })
 	end, "Unknown packet type: nothing")

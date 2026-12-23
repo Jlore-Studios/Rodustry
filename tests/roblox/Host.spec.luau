@@ -10,12 +10,14 @@ local roblox: any = require("@lune/roblox")
 local Color = require("../../src/core/arc/graphics/Color") :: any
 local Core = require("../../src/core/arc/Core") :: any
 local Element = require("../../src/core/arc/scene/Element") :: any
+local FileSystem = require("../../src/core/java/FileSystem") :: any
 local Font = require("../../src/core/arc/graphics/g2d/Font") :: any
 local HostFonts = require("../../src/view/HostFonts") :: any
 local Keys = require("../../roblox/client/host/Keys")
 local Input = require("../../src/core/arc/Input") :: any
 local InputProcessor = require("../../src/core/arc/input/InputProcessor") :: any
 local KeyCode = require("../../src/core/arc/input/KeyCode") :: any
+local Locale = require("../../src/core/java/Locale") :: any
 local Scene = require("../../src/core/arc/scene/Scene") :: any
 local SystemCursor = (require("../../src/core/arc/Graphics") :: any).Cursor.SystemCursor
 local TextField = require("../../src/core/arc/scene/ui/TextField") :: any
@@ -29,7 +31,9 @@ local event, setup = players.event, players.setup
 type Player = players.Player
 
 local function started(player: Player): any
-	return player.world.load("roblox/client/host/HostApplication").new(player.parent, player.camera, player.assets)
+	local world = player.world
+	local files = world.load("roblox/client/host/HostFiles").new(nil, world.load("roblox/client/Files").new().resource)
+	return world.load("roblox/client/host/HostApplication").new(player.parent, player.camera, player.assets, files)
 end
 
 -- What the game's processors hear, as lines.
@@ -591,6 +595,53 @@ local tests = {
 			end
 		end)
 	end,
+
+	["the texts are in the player's language, and settings are kept"] = function()
+		local player = setup()
+		player.world.services.LocalizationService.RobloxLocaleId = "pt-br"
+		player.files = {
+			locales = "en\nuk_UA\npt_BR\nde\n",
+			["bundles/bundle.properties"] = "back = Back\nok = OK\nonly = English",
+			["bundles/bundle_pt_BR.properties"] = "back = Voltar\nok = Certo",
+			["bundles/global.properties"] = "discord = here",
+		}
+		run(player, function(app)
+			local Interface = player.world.load("roblox/client/Interface")
+			local default = Locale.getDefault()
+			Interface.load()
+			local bundle = Core.bundle
+			Locale.setDefault(default)
+			assert.equal(
+				{ bundle:get("back"), bundle:get("only"), bundle:get("discord") },
+				{ "Voltar", "English", "here" }
+			)
+			local names = {}
+			for _, locale in Vars.locales do
+				table.insert(names, locale:toString())
+			end
+			assert.equal(names, { "de", "en", "pt_BR", "uk_UA", "router" })
+			assert.equal(#player.world.warnings, 0)
+
+			local kept: { any } = {}
+			function app.keep(changes: { any })
+				table.insert(kept, changes)
+			end
+			app:frame(1)
+			Core.settings:put("name", "Ana")
+			app:frame(5)
+			assert.equal(#kept, 0)
+			app:frame(5)
+			assert.equal(#kept, 1)
+			assert.equal({ #kept[1], kept[1][1].name }, { 1, "settings.bin" } :: { any })
+			app:frame(11)
+			assert.equal(#kept, 1)
+			-- Leaving the window may be the last there is of them.
+			Core.settings:put("name", "Bo")
+			player.uis.WindowFocusReleased:fire()
+			app:frame(1 / 60)
+			assert.equal(#kept, 2)
+		end)
+	end,
 }
 
-return keep({ Core, Vars }, tests)
+return keep({ Core, Vars, FileSystem }, tests)
