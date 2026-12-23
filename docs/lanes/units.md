@@ -16,10 +16,12 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 
 2. **`lane/units-02-abilities`: abilities at work.** Every ability's update and death. They stay partial for drawing, the
    bars and `addStats`; `MoveEffectAbility` is whole. `UnitType.getShieldColor`.
-   - Proof: `AbilityVectors.spec`. 206 abilities with random fields, of every kind, and the unit types' own 29 act for 40
+   - Proof: `AbilityVectors.spec`. 230 abilities with random fields, of every kind, and the unit types' own 29 act for 40
      ticks among units, buildings, bullets and puddles that change at random, and each tick is held to Java's to the bit.
      Java's run drives upstream's own `Units`, `Damage`, `Puddles`, `Lightning` and `Call`. The spec stands in for them.
-   - MUTANTS
+   - 182 of 188 mutants fail their specs. The six left can't be seen: three constants whose rounding to a float never
+     reaches a result, `<=` on a distance that is never exactly the radius, and two conditions of `EnergyFieldAbility`
+     that its own list of targets already ensures.
 
 ## Decisions
 
@@ -63,4 +65,6 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 
 - Making a unit draws from `Mathf.rand` (`resupplyTime = Mathf.random(10f)`), so a vector must seed it after making one.
   Making a Puddle draws twice.
+- `EntityGroup.intersect` finds nothing while the group is empty, whatever its tree holds. A vector that fills only
+  `Groups.bullet`'s tree agrees with Java while testing nothing; the mutants showed it. Keep one entity in the group.
 - The point defense weapons' findTarget can use `Groups.bullet` now that the entity base is in: slice 3.

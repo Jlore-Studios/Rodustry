@@ -405,6 +405,102 @@ return {
 		Vars.headless, Vars.player = headless, player
 	end,
 
+	["a server's spawns are added and announced, and a client's aren't"] = function()
+		build()
+		local net, needed = Vars.net, Needs.Units
+		local delta = Time.delta
+		Time.delta = 1
+		local client, added, announced, spawnedAtDeath = false, 0, 0, 0
+		local new: any = {
+			set = function() end,
+			add = function()
+				added += 1
+			end,
+		}
+		local spawnedType: any = {
+			create = function()
+				return new
+			end,
+			spawn = function()
+				spawnedAtDeath += 1
+				return {}
+			end,
+		}
+		local unit: any = { team = Team.sharded, x = 0, y = 0, rotation = 0 }
+		local ok, err = pcall(function()
+			Vars.net = {
+				client = function()
+					return client
+				end,
+			} :: any
+			Needs.Units = {
+				canCreate = function()
+					return true
+				end,
+				notifyUnitSpawn = function(u: any)
+					assert.equal(u, new)
+					announced += 1
+				end,
+			} :: any
+			local spawn = UnitSpawnAbility.new(spawnedType, 0.5, 0, 0)
+			spawn.spawnEffect = { at = function() end }
+			local death = SpawnDeathAbility.new(spawnedType, 2, 1)
+			for _ = 1, 2 do
+				spawn.timer = 1
+				spawn:update(unit)
+				death:death(unit)
+				client = true
+			end
+		end)
+		Vars.net, Needs.Units = net, needed
+		Time.delta = delta
+		if not ok then
+			error(err, 0)
+		end
+		assert.equal(added, 1)
+		assert.equal(announced, 1)
+		assert.equal(spawnedAtDeath, 2)
+	end,
+
+	["a force field breaks at exactly no shield, and one that is broken or new doesn't break on death"] = function()
+		build()
+		local shieldBreak, delta = Fx.shieldBreak, Time.delta
+		local broke = 0
+		Fx.shieldBreak = {
+			at = function()
+				broke += 1
+			end,
+		} :: any
+		Time.delta = 1
+		local unit: any = {
+			team = Team.sharded,
+			type = { getShieldColor = UnitType.getShieldColor },
+			x = 0,
+			y = 0,
+			shield = 0,
+		}
+		local ok, err = pcall(function()
+			local field = ForceFieldAbility.new(60, 1, 500, 10)
+			field:update(unit)
+			assert.equal(broke, 0, "a new field starts broken")
+			assert.equal(unit.shield, 1)
+			unit.shield = 0
+			field:update(unit)
+			assert.equal(broke, 1)
+			assert.equal(unit.shield, -9, "the cooldown's regen, less a tick's")
+			unit.shield = 5
+			field:death(unit)
+			assert.equal(broke, 1, "still broken")
+			field:update(unit)
+			field:death(unit)
+			assert.equal(broke, 2)
+		end)
+		Fx.shieldBreak, Time.delta = shieldBreak, delta
+		if not ok then
+			error(err, 0)
+		end
+	end,
+
 	["a unit's shield has its type's color, or its team's"] = function()
 		local unitType: any = { getShieldColor = UnitType.getShieldColor }
 		assert.equal(unitType:getShieldColor({ team = Team.crux }), Team.crux.color)

@@ -635,7 +635,7 @@ public class VectorsUnits{
 
     static final String[] abilityKinds = {"ForceField", "ShieldArc", "RepairField", "EnergyField", "ShieldRegenField", "StatusField", "SuppressionField",
         "UnitSpawn", "SpawnDeath", "LiquidRegen", "LiquidExplode", "MoveEffect", "MoveLightning", "Regen", "ArmorPlate"};
-    static final int[] abilityCases = {12, 40, 40, 24, 8, 8, 8, 8, 8, 8, 10, 14, 12, 3, 3};
+    static final int[] abilityCases = {20, 40, 40, 32, 8, 8, 14, 8, 8, 8, 10, 14, 14, 3, 3};
 
     static float half(Rand rand, float usual, float from, float to){
         return rand.random(1) == 0 ? usual : rand.random(from, to);
@@ -675,7 +675,7 @@ public class VectorsUnits{
             a = new RepairFieldAbility();
             set(n, a, "amount", rand.random(1f, 30f));
             set(n, a, "reload", rand.random(1f, 12f));
-            set(n, a, "range", rand.random(30f, 160f));
+            set(n, a, "range", rand.random(3) == 0 ? rand.random(1f, 20f) : rand.random(30f, 160f));
             set(n, a, "healPercent", half(rand, 0f, 1f, 12f));
             set(n, a, "parentizeEffects", rand.random(1) == 0);
             set(n, a, "sameTypeHealMult", half(rand, 1f, 0.2f, 1.5f));
@@ -690,7 +690,7 @@ public class VectorsUnits{
             a = new EnergyFieldAbility(1f, 1f, 1f);
             set(n, a, "damage", rand.random(1f, 50f));
             set(n, a, "reload", rand.random(1f, 7f));
-            set(n, a, "range", rand.random(40f, 160f));
+            set(n, a, "range", rand.random(3) == 0 ? rand.random(1f, 20f) : rand.random(40f, 160f));
             set(n, a, "statusDuration", rand.random(1f, 400f));
             set(n, a, "x", half(rand, 0f, -12f, 12f));
             set(n, a, "y", half(rand, 0f, -12f, 12f));
@@ -723,9 +723,9 @@ public class VectorsUnits{
             a = new SuppressionFieldAbility();
             set(n, a, "reload", rand.random(1f, 90f));
             set(n, a, "maxDelay", rand.random(1f, 12f));
-            set(n, a, "range", rand.random(40f, 200f));
-            set(n, a, "x", half(rand, 0f, -12f, 12f));
-            set(n, a, "y", half(rand, 0f, -12f, 12f));
+            set(n, a, "range", rand.random(20f, 120f));
+            set(n, a, "x", half(rand, 0f, -40f, 40f));
+            set(n, a, "y", half(rand, 0f, -40f, 40f));
             set(n, a, "active", rand.random(6) != 0);
         }else if(kind.equals("UnitSpawn")){
             a = new UnitSpawnAbility();
@@ -773,7 +773,7 @@ public class VectorsUnits{
             a = new MoveLightningAbility(1f, 1, 1f, 1f, 1f, 1f, Color.valueOf("a9d8ff"));
             set(n, a, "damage", rand.random(1f, 50f));
             set(n, a, "chance", rand.random(0.1f, 1.5f));
-            set(n, a, "length", rand.random(0, 14));
+            set(n, a, "length", rand.random(1) == 0 ? rand.random(0, 2) : rand.random(3, 14));
             set(n, a, "minSpeed", rand.random(0.1f, 1f));
             set(n, a, "maxSpeed", rand.random(1.2f, 4f));
             set(n, a, "x", rand.range(12f));
@@ -804,6 +804,9 @@ public class VectorsUnits{
         setStatic(Fx.class, "lightning", new Effect(){
             @Override public void create(float x, float y, float rotation, Color color, Object data){ log.row(LIGHTNING, color.rgba8888()); }
         });
+        // a group finds nothing in its tree while it is empty, and the probes are only in the tree
+        Bullet resident = new Bullet(){};
+        Groups.bullet.add(resident);
         Bullets.damageLightning = new LightningType();
         SpawnType spawned = new SpawnType();
         Events.on(EventType.UnitCreateEvent.class, e -> log.row(EVENT, 0, ((Target)e.unit).index(), e.spawner == null, e.spawnerUnit == owner));
@@ -826,6 +829,7 @@ public class VectorsUnits{
                     + ", \"log\": " + runAbility(seed + count++, type.abilities.get(i).copy(), spawned) + "}");
             }
         }
+        Groups.bullet.remove(resident);
         return "{\"ticks\": 40, \"cases\": [\n" + String.join(",\n", cases) + "\n]}\n";
     }
 
@@ -874,7 +878,7 @@ public class VectorsUnits{
         }
         AbilityUnit unit = units[0];
         owner = unit;
-        Block[] blocks = {Blocks.duo, Blocks.router, Blocks.worldProcessor, Blocks.scrapWallLarge};
+        Block[] blocks = {Blocks.duo, Blocks.router, Blocks.worldProcessor, Blocks.scrapWallLarge, Blocks.shockMine};
         AbilityBuilding[] builds = new AbilityBuilding[BUILDS + WALLS];
         for(int i = 0; i < builds.length; i++){
             AbilityBuilding b = builds[i] = new AbilityBuilding(20 + i);

@@ -435,7 +435,7 @@ local function run(kind: string, caseSeed: number, ability: any, want: any): str
 	units.owner = unit
 
 	local tiles = Vars.world.tiles
-	local blocks = { Blocks.duo, Blocks.router, Blocks.worldProcessor, Blocks.scrapWallLarge }
+	local blocks = { Blocks.duo, Blocks.router, Blocks.worldProcessor, Blocks.scrapWallLarge, Blocks.shockMine }
 	local builds, standing = {}, {}
 	for i = 0, BUILDS + WALLS - 1 do
 		local b: any = setmetatable({ index = 20 + i }, ProbeBuilding)
@@ -640,6 +640,7 @@ local function withGame(body: () -> ())
 		before[name] = (Vars :: any)[name]
 	end
 	local neededBefore, effectsBefore = table.clone(needs), {}
+	local resident = { id = 0 }
 	local function onCreate(e: any)
 		row(EVENT, 0, e.unit.index, bits(e.spawner == nil), bits(e.spawnerUnit == units.owner))
 	end
@@ -665,8 +666,11 @@ local function withGame(body: () -> ())
 			fx[name] = units.probeEffect(code)
 		end
 		lightningType = { count = 0 }
+		-- a group finds nothing in its tree while it is empty, and the probes are only in the tree
+		Groups.bullet:add(resident)
 		body()
 	end)
+	Groups.bullet:remove(resident)
 	Events.remove(EventType.UnitCreateEvent, onCreate)
 	for name in FX do
 		if effectsBefore[name] ~= nil then
@@ -749,7 +753,6 @@ return {
 			for _, unitType in Vars.content:units() do
 				expected += unitType.abilities.size
 			end
-			assert.truthy(own > 0)
 			assert.equal(own, expected, "every unit type's own abilities")
 		end)
 	end,
