@@ -1,19 +1,22 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/StatusFieldAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and the constructors; no units or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but stats.
 
 -- Periodically applies a status effect to allies in range.
 --
 -- The translation: StatusFieldAbility(effect, duration, reload, range) and the package-private
 -- StatusFieldAbility() are new(effect?, duration?, reload?, range?).
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Units (M9): update (Units.nearby).
---   - Stats: addStats (Ability's, which errors the same way).
+-- Units is another lane's, and errors until it lands (entities/units/Needs).
+--
+-- Partial (port/status.json), each missing path erroring "not yet ported": addStats (Ability's, which errors the same way).
 local Ability = require("./Ability")
+local Angles = require("../../arc/math/Angles")
 local Fx = require("../../content/Fx")
+local Needs = require("../units/Needs")
 local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
+local Time = require("../../arc/util/Time")
 
 local f32 = Num.f32
 
@@ -21,10 +24,6 @@ local StatusFieldAbility = setmetatable({}, Ability)
 StatusFieldAbility.__index = StatusFieldAbility
 
 export type StatusFieldAbility = any
-
-local function notPorted(what: string): never
-	error(`StatusFieldAbility: not yet ported ({what})`, 3)
-end
 
 function StatusFieldAbility.construct(
 	self: StatusFieldAbility,
@@ -64,8 +63,27 @@ function StatusFieldAbility.new(effect: any?, duration: number?, reload: number?
 	return self
 end
 
-function StatusFieldAbility.update(_self: StatusFieldAbility, _unit: any)
-	notPorted("units (M9)")
+function StatusFieldAbility.update(self: StatusFieldAbility, unit: any)
+	self.timer = f32(self.timer + Time.delta)
+
+	if self.timer >= self.reload and (not self.onShoot or unit.isShooting) then
+		Needs.Units.nearby(unit.team, unit.x, unit.y, self.range, function(other: any)
+			other:apply(self.effect, self.duration)
+			self.applyEffect:at(other, self.parentizeEffects)
+		end)
+
+		local x = f32(unit.x + Angles.trnsx(unit.rotation, self.effectY, self.effectX))
+		local y = f32(unit.y + Angles.trnsy(unit.rotation, self.effectY, self.effectX))
+		self.activeEffect:at(
+			x,
+			y,
+			if self.effectSizeParam then self.range else unit.rotation,
+			self.color,
+			if self.parentizeEffects then unit else nil
+		)
+
+		self.timer = 0
+	end
 end
 
 function StatusFieldAbility.instanceOf(x: any): boolean

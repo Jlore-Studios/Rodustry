@@ -1,0 +1,112 @@
+{"scenario": "turret-laser", "samples": [
+{"tick": 0, "builds": [
+  {"at": "8,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "liquids": {}},
+  {"at": "8,10", "block": "meltdown", "team": "sharded", "rotation": 90.0, "health": 3200.0, "efficiency": 0.0, "liquids": {}, "power": 0.0, "totalAmmo": 0, "reloadCounter": 0.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 0.0, "totalShots": 0, "barrelCounter": 0, "target": null, "bullets.size": 0},
+  {"at": "8,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 208.0, "y": 80.0, "rotation": 180.0, "health": 9000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "c80f009cd532dbfd,0b86d4640c4c5ec2"},
+{"tick": 25, "builds": [
+  {"at": "8,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 10000.0}},
+  {"at": "8,10", "block": "meltdown", "team": "sharded", "rotation": 82.5, "health": 3200.0, "efficiency": 1.0, "liquids": {"cryofluid": 60.0}, "power": 1.0, "totalAmmo": 0, "reloadCounter": 0.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 0.40951002, "totalShots": 0, "barrelCounter": 0, "target": "fortress", "bullets.size": 0},
+  {"at": "8,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 208.0, "y": 80.0, "rotation": 178.36346, "health": 9000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 8, "team": "crux", "x": 156.29242, "y": 87.316345, "rotation": 182.14235, "time": 25.0, "damage": 20.0, "fdata": 0.0, "lifetime": 60.507324, "rotation()": 182.14235}], "rand": "86ddaac99f8eb3ae,a0febf5b80a36680"},
+{"tick": 50, "builds": [
+  {"at": "8,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 10000.0}},
+  {"at": "8,10", "block": "meltdown", "team": "sharded", "rotation": 45.0, "health": 3200.0, "efficiency": 1.0, "liquids": {"cryofluid": 60.0}, "power": 1.0, "totalAmmo": 0, "reloadCounter": 0.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 0.9576088, "totalShots": 0, "barrelCounter": 0, "target": "fortress", "bullets.size": 0},
+  {"at": "8,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 206.36812, "y": 88.15885, "rotation": 193.96092, "health": 9000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 8, "team": "crux", "x": 106.32743, "y": 85.447334, "rotation": 182.14235, "time": 50.0, "damage": 20.0, "fdata": 0.0, "lifetime": 60.507324, "rotation()": 182.14235}], "rand": "86ddaac99f8eb3ae,a0febf5b80a36680"},
+{"tick": 75, "builds": [
+  {"at": "8,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 10000.0}},
+  {"at": "8,10", "block": "meltdown", "team": "sharded", "rotation": 24.75, "health": 2906.1226, "efficiency": 1.0, "liquids": {"cryofluid": 60.0}, "power": 1.0, "totalAmmo": 0, "reloadCounter": 90.0, "heat": 1.0, "curRecoil": 1.0, "shootWarmup": 0.99695677, "totalShots": 1, "barrelCounter": 0, "target": "fortress", "bullets.size": 1},
+  {"at": "8,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 204.25974, "y": 98.70008, "rotation": 198.52219, "health": 9000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 8, "team": "crux", "x": 175.51079, "y": 83.079605, "rotation": 179.9283, "time": 15.0, "damage": 20.0, "fdata": 0.0, "lifetime": 59.13057, "rotation()": 179.9283},
+  {"type": 162, "team": "sharded", "x": 82.52746, "y": 90.69911, "rotation": 24.75, "time": 0.0, "damage": 78.0, "fdata": 200.0, "lifetime": 16.0, "rotation()": 24.75}], "rand": "4014d8e1b0d62208,ede50a6d028057ec"},
+{"tick": 100, "builds": [
+  {"at": "8,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 10000.0}},
+  {"at": "8,10", "block": "meltdown", "team": "sharded", "rotation": 10.40324, "health": 2906.1226, "efficiency": 1.0, "liquids": {"cryofluid": 60.0}, "power": 1.0, "totalAmmo": 0, "reloadCounter": 90.0, "heat": 1.0, "curRecoil": 1.0, "shootWarmup": 0.99978155, "totalShots": 1, "barrelCounter": 0, "target": "fortress", "bullets.size": 1},
+  {"at": "8,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 202.26952, "y": 108.65108, "rotation": 200.30614, "health": 8841.75, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 8, "team": "crux", "x": 124.5125, "y": 83.14331, "rotation": 179.9283, "time": 40.0, "damage": 20.0, "fdata": 0.0, "lifetime": 59.13057, "rotation()": 179.9283},
+  {"type": 162, "team": "sharded", "x": 83.73583, "y": 86.88942, "rotation": 10.40324, "time": 0.0, "damage": 78.0, "fdata": 200.0, "lifetime": 16.0, "rotation()": 10.40324}], "rand": "3ce45935ebe851e8,93493217b664441d"},
+{"tick": 125, "builds": [
+  {"at": "8,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 10000.0}},
+  {"at": "8,10", "block": "meltdown", "team": "sharded", "rotation": 14.011202, "health": 2746.1226, "efficiency": 1.0, "liquids": {"cryofluid": 60.0}, "power": 1.0, "totalAmmo": 0, "reloadCounter": 90.0, "heat": 1.0, "curRecoil": 1.0, "shootWarmup": 0.9999843, "totalShots": 1, "barrelCounter": 0, "target": "fortress", "bullets.size": 1},
+  {"at": "8,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 200.58304, "y": 117.08404, "rotation": 203.90399, "health": 8401.125, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 162, "team": "sharded", "x": 83.522736, "y": 87.8728, "rotation": 14.011202, "time": 0.0, "damage": 78.0, "fdata": 200.0, "lifetime": 16.0, "rotation()": 14.011202},
+  {"type": 8, "team": "crux", "x": 187.99591, "y": 120.995445, "rotation": 197.43208, "time": 4.0, "damage": 20.0, "fdata": 0.0, "lifetime": 60.31906, "rotation()": 197.43208}], "rand": "9023ae968e45447d,333a3bb3c09d3688"},
+{"tick": 150, "builds": [
+  {"at": "8,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 10000.0}},
+  {"at": "8,10", "block": "meltdown", "team": "sharded", "rotation": 17.597763, "health": 2746.1226, "efficiency": 1.0, "liquids": {"cryofluid": 60.0}, "power": 1.0, "totalAmmo": 0, "reloadCounter": 90.0, "heat": 1.0, "curRecoil": 1.0, "shootWarmup": 0.99999887, "totalShots": 1, "barrelCounter": 0, "target": "fortress", "bullets.size": 1},
+  {"at": "8,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 198.89656, "y": 125.517, "rotation": 207.44147, "health": 7955.1094, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 162, "team": "sharded", "x": 83.250114, "y": 88.83502, "rotation": 17.597763, "time": 0.0, "damage": 78.0, "fdata": 200.0, "lifetime": 16.0, "rotation()": 17.597763},
+  {"type": 8, "team": "crux", "x": 141.87012, "y": 106.512184, "rotation": 197.43208, "time": 29.0, "damage": 20.0, "fdata": 0.0, "lifetime": 60.31906, "rotation()": 197.43208}], "rand": "61cfaa38a902dec0,2c79951bce0f80c5"},
+{"tick": 175, "builds": [
+  {"at": "8,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 10000.0}},
+  {"at": "8,10", "block": "meltdown", "team": "sharded", "rotation": 21.135454, "health": 2746.1226, "efficiency": 1.0, "liquids": {"cryofluid": 60.0}, "power": 1.0, "totalAmmo": 0, "reloadCounter": 90.0, "heat": 1.0, "curRecoil": 1.0, "shootWarmup": 0.99999976, "totalShots": 1, "barrelCounter": 0, "target": "fortress", "bullets.size": 1},
+  {"at": "8,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 197.21008, "y": 133.94992, "rotation": 210.89297, "health": 7508.885, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 162, "team": "sharded", "x": 82.922356, "y": 89.76691, "rotation": 21.135454, "time": 0.0, "damage": 78.0, "fdata": 200.0, "lifetime": 16.0, "rotation()": 21.135454},
+  {"type": 8, "team": "crux", "x": 95.74432, "y": 92.02892, "rotation": 197.43208, "time": 54.0, "damage": 20.0, "fdata": 0.0, "lifetime": 60.31906, "rotation()": 197.43208}], "rand": "e2535d5c28598a77,e096a496c0e954b8"},
+{"tick": 200, "builds": [
+  {"at": "8,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 10000.0}},
+  {"at": "8,10", "block": "meltdown", "team": "sharded", "rotation": 24.599258, "health": 2586.1226, "efficiency": 1.0, "liquids": {"cryofluid": 60.0}, "power": 1.0, "totalAmmo": 0, "reloadCounter": 90.0, "heat": 1.0, "curRecoil": 1.0, "shootWarmup": 0.99999976, "totalShots": 1, "barrelCounter": 0, "target": "fortress", "bullets.size": 1},
+  {"at": "8,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 195.52354, "y": 142.38307, "rotation": 214.23602, "health": 7063.035, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 162, "team": "sharded", "x": 82.54541, "y": 90.66008, "rotation": 24.599258, "time": 0.0, "damage": 78.0, "fdata": 200.0, "lifetime": 16.0, "rotation()": 24.599258},
+  {"type": 8, "team": "crux", "x": 165.14845, "y": 115.61436, "rotation": 198.37378, "time": 19.0, "damage": 20.0, "fdata": 0.0, "lifetime": 63.031155, "rotation()": 198.37378}], "rand": "b694c95a1a0625fc,d73c6577d5731033"},
+{"tick": 225, "builds": [
+  {"at": "8,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 10000.0}},
+  {"at": "8,10", "block": "meltdown", "team": "sharded", "rotation": 27.9671, "health": 2586.1226, "efficiency": 1.0, "liquids": {"cryofluid": 60.0}, "power": 1.0, "totalAmmo": 0, "reloadCounter": 90.0, "heat": 1.0, "curRecoil": 1.0, "shootWarmup": 0.99999976, "totalShots": 1, "barrelCounter": 0, "target": "fortress", "bullets.size": 1},
+  {"at": "8,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 193.83684, "y": 150.81622, "rotation": 217.45216, "health": 6616.4355, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 162, "team": "sharded", "x": 82.12949, "y": 91.50173, "rotation": 27.9671, "time": 0.0, "damage": 78.0, "fdata": 200.0, "lifetime": 16.0, "rotation()": 27.9671},
+  {"type": 8, "team": "crux", "x": 119.3973, "y": 100.41832, "rotation": 198.37378, "time": 44.0, "damage": 20.0, "fdata": 0.0, "lifetime": 63.031155, "rotation()": 198.37378}], "rand": "70710e8900c271e9,9dcbddedf88158dd"},
+{"tick": 250, "builds": [
+  {"at": "8,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 10000.0}},
+  {"at": "8,10", "block": "meltdown", "team": "sharded", "rotation": 29.586018, "health": 2426.1226, "efficiency": 1.0, "liquids": {"cryofluid": 60.0}, "power": 1.0, "totalAmmo": 0, "reloadCounter": 90.0, "heat": 1.0, "curRecoil": 1.0, "shootWarmup": 0.99999976, "totalShots": 1, "barrelCounter": 0, "target": "fortress", "bullets.size": 1},
+  {"at": "8,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 193.00548, "y": 154.97282, "rotation": 209.6495, "health": 6170.211, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 162, "team": "sharded", "x": 81.9108, "y": 91.89971, "rotation": 29.586018, "time": 0.0, "damage": 78.0, "fdata": 200.0, "lifetime": 16.0, "rotation()": 29.586018},
+  {"type": 8, "team": "crux", "x": 173.39087, "y": 152.94499, "rotation": 213.63486, "time": 8.0, "damage": 20.0, "fdata": 0.0, "lifetime": 62.426052, "rotation()": 213.63486}], "rand": "a5de3d9eba3ec8d7,20d1c015d3f6ef35"},
+{"tick": 275, "builds": [
+  {"at": "8,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 10000.0}},
+  {"at": "8,10", "block": "meltdown", "team": "sharded", "rotation": 29.587336, "health": 2426.1226, "efficiency": 1.0, "liquids": {"cryofluid": 60.0}, "power": 1.0, "totalAmmo": 0, "reloadCounter": 90.0, "heat": 1.0, "curRecoil": 1.0, "shootWarmup": 0.99999976, "totalShots": 1, "barrelCounter": 0, "target": "fortress", "bullets.size": 1},
+  {"at": "8,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 193.00479, "y": 154.97624, "rotation": 209.58734, "health": 5723.6113, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 162, "team": "sharded", "x": 81.9108, "y": 91.89971, "rotation": 29.587336, "time": 0.0, "damage": 78.0, "fdata": 200.0, "lifetime": 16.0, "rotation()": 29.587336},
+  {"type": 8, "team": "crux", "x": 131.87209, "y": 125.323555, "rotation": 213.63486, "time": 33.0, "damage": 20.0, "fdata": 0.0, "lifetime": 62.426052, "rotation()": 213.63486}], "rand": "5177ec04cbf15518,7288e072147f793e"},
+{"tick": 300, "builds": [
+  {"at": "8,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 9999.5}},
+  {"at": "8,10", "block": "meltdown", "team": "sharded", "rotation": 29.587336, "health": 2426.1226, "efficiency": 1.0, "liquids": {"cryofluid": 60.0}, "power": 1.0, "totalAmmo": 0, "reloadCounter": 81.45006, "heat": 0.049999844, "curRecoil": 0.78888834, "shootWarmup": 0.99999976, "totalShots": 1, "barrelCounter": 0, "target": "fortress", "bullets.size": 0},
+  {"at": "8,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 193.00479, "y": 154.97624, "rotation": 209.58734, "health": 5450.2617, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 8, "team": "crux", "x": 90.35348, "y": 97.702286, "rotation": 213.63486, "time": 58.0, "damage": 20.0, "fdata": 0.0, "lifetime": 62.426052, "rotation()": 213.63486}], "rand": "e1689b1bb04fda08,88791b46750ab092"},
+{"tick": 325, "builds": [
+  {"at": "8,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 9999.5}},
+  {"at": "8,10", "block": "meltdown", "team": "sharded", "rotation": 29.587336, "health": 2266.1226, "efficiency": 1.0, "liquids": {"cryofluid": 60.0}, "power": 1.0, "totalAmmo": 0, "reloadCounter": 70.200134, "heat": 0.0, "curRecoil": 0.5111098, "shootWarmup": 0.99999976, "totalShots": 1, "barrelCounter": 0, "target": "fortress", "bullets.size": 0},
+  {"at": "8,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 193.00479, "y": 154.97624, "rotation": 209.58734, "health": 5434.912, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 8, "team": "crux", "x": 154.38765, "y": 125.95905, "rotation": 205.89468, "time": 23.0, "damage": 20.0, "fdata": 0.0, "lifetime": 62.142075, "rotation()": 205.89468}], "rand": "454ffc28f7161bef,3755a1ff89c78377"},
+{"tick": 350, "builds": [
+  {"at": "8,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 9999.5}},
+  {"at": "8,10", "block": "meltdown", "team": "sharded", "rotation": 29.587336, "health": 2266.1226, "efficiency": 1.0, "liquids": {"cryofluid": 60.0}, "power": 1.0, "totalAmmo": 0, "reloadCounter": 58.950165, "heat": 0.0, "curRecoil": 0.23333207, "shootWarmup": 0.99999976, "totalShots": 1, "barrelCounter": 0, "target": "fortress", "bullets.size": 0},
+  {"at": "8,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 193.00479, "y": 154.97624, "rotation": 209.58734, "health": 5419.5625, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 8, "team": "crux", "x": 109.40779, "y": 104.12315, "rotation": 205.89468, "time": 48.0, "damage": 20.0, "fdata": 0.0, "lifetime": 62.142075, "rotation()": 205.89468}], "rand": "484aa537877a0433,edc0465e1b3edf44"},
+{"tick": 375, "builds": [
+  {"at": "8,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 9999.5}},
+  {"at": "8,10", "block": "meltdown", "team": "sharded", "rotation": 29.587336, "health": 2106.1226, "efficiency": 1.0, "liquids": {"cryofluid": 60.0}, "power": 1.0, "totalAmmo": 0, "reloadCounter": 47.700146, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 0.99999976, "totalShots": 1, "barrelCounter": 0, "target": "fortress", "bullets.size": 0},
+  {"at": "8,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 193.00479, "y": 154.97624, "rotation": 209.58734, "health": 5404.963, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 8, "team": "crux", "x": 166.69028, "y": 148.75647, "rotation": 213.27762, "time": 12.0, "damage": 20.0, "fdata": 0.0, "lifetime": 62.14225, "rotation()": 213.27762}], "rand": "54e9328a3d9907b0,6bb72c2f8158b14a"},
+{"tick": 400, "builds": [
+  {"at": "8,8", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 9999.5}},
+  {"at": "8,10", "block": "meltdown", "team": "sharded", "rotation": 29.587336, "health": 2106.1226, "efficiency": 1.0, "liquids": {"cryofluid": 60.0}, "power": 1.0, "totalAmmo": 0, "reloadCounter": 36.450127, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 0.99999976, "totalShots": 1, "barrelCounter": 0, "target": "fortress", "bullets.size": 0},
+  {"at": "8,13", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 193.00479, "y": 154.97624, "rotation": 209.58734, "health": 5389.9883, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 8, "team": "crux", "x": 124.889206, "y": 121.3216, "rotation": 213.27762, "time": 37.0, "damage": 20.0, "fdata": 0.0, "lifetime": 62.14225, "rotation()": 213.27762}], "rand": "90e06e51c5fa0e8f,a0db85a9cf3c783e"}
+]}

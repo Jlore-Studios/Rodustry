@@ -1,0 +1,35 @@
+{
+  "about": "Processors that count into a memory cell and bank, print to a message, and read a switch; one linked past its reach.",
+  "pending": "the world's tiles and buildings (world), logic (logic)",
+  "map": {"width": 40, "height": 36, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "micro-processor", "x": 5, "y": 5, "config": {"code": "op add i i 1\nwrite i cell1 0\nread j cell1 0\nop mul k j 2\nop mod m i 64\nwrite k cell1 m\nprint \"i=\"\nprint i\nprintflush message1\nsensor e switch1 @enabled\nwrite e cell1 1"}},
+    {"block": "memory-cell", "x": 7, "y": 5},
+    {"block": "message", "x": 5, "y": 7},
+    {"block": "switch", "x": 7, "y": 7},
+    {"block": "logic-processor", "x": 12, "y": 5, "config": {"code": "set x 0\nop rand r 100 0\nwrite r bank1 x\nop add x x 1\njump 1 lessThan x 20\nop sin s 30 0\nwrite s bank1 40\nop noise n 3 4\nwrite n bank1 41\nwait 0.1"}},
+    {"block": "memory-bank", "x": 15, "y": 5},
+    {"block": "memory-cell", "x": 34, "y": 30}
+  ],
+  "actions": [
+    {"tick": 1, "do": "config", "x": 5, "y": 5, "config": {"pos": [7, 5]}},
+    {"tick": 1, "do": "config", "x": 5, "y": 5, "config": {"pos": [5, 7]}},
+    {"tick": 1, "do": "config", "x": 5, "y": 5, "config": {"pos": [7, 7]}},
+    {"tick": 1, "do": "config", "x": 5, "y": 5, "config": {"pos": [34, 30]}},
+    {"tick": 1, "do": "config", "x": 12, "y": 5, "config": {"pos": [15, 5]}},
+    {"tick": 60, "do": "config", "x": 7, "y": 7, "config": false},
+    {"tick": 90, "do": "remove", "x": 7, "y": 5}
+  ],
+  "ticks": 150,
+  "sample": 15,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "micro-processor": ["accumulator", "ipt", "links.size", "executor.counter.numval"],
+    "logic-processor": ["accumulator", "ipt", "links.size", "executor.counter.numval"],
+    "memory-cell": ["numberMemory"],
+    "memory-bank": ["numberMemory"],
+    "message": ["config()"],
+    "switch": ["enabled"]
+  }
+}

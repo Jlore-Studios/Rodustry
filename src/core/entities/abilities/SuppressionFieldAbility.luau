@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/SuppressionFieldAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init and update's timer; no units, drawing or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but drawing and stats.
 
 -- Periodically suppresses enemy building repair in range, with an orbiting particle orb.
 --
@@ -8,17 +8,19 @@
 -- static rand (a new Rand draw reseed) is the rand field, seeded as Rand.new() seeds it here; only draw
 -- reads it.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Units (M9): update past its timer (Damage.applySuppression).
---   - Rendering: draw.
---   - Stats: addStats (Ability's, which errors the same way).
+-- Damage is another lane's, and errors until it lands (entities/units/Needs).
+--
+-- Partial (port/status.json), each missing path erroring "not yet ported": draw (rendering)
+-- and addStats (Ability's, which errors the same way).
 local Ability = require("./Ability")
 local Interp = require("../../arc/math/Interp")
 local Layer = require("../../graphics/Layer")
+local Needs = require("../units/Needs")
 local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
 local Rand = require("../../arc/math/Rand")
 local Time = require("../../arc/util/Time")
+local Tmp = require("../../arc/util/Tmp")
 
 local f32 = Num.f32
 
@@ -77,14 +79,26 @@ function SuppressionFieldAbility.init(self: SuppressionFieldAbility, _type: any)
 	end
 end
 
-function SuppressionFieldAbility.update(self: SuppressionFieldAbility, _unit: any)
+function SuppressionFieldAbility.update(self: SuppressionFieldAbility, unit: any)
 	if not self.active then
 		return
 	end
 
 	self.timer = f32(self.timer + Time.delta)
 	if self.timer >= self.maxDelay then
-		notPorted("Damage")
+		Tmp.v1:set(self.x, self.y):rotate(f32(unit.rotation - 90)):add(unit)
+		Needs.Damage.applySuppression(
+			unit.team,
+			Tmp.v1.x,
+			Tmp.v1.y,
+			self.range,
+			self.reload,
+			self.maxDelay,
+			self.applyParticleChance,
+			unit,
+			self.effectColor
+		)
+		self.timer = 0
 	end
 end
 

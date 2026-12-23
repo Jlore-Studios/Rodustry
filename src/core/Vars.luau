@@ -94,6 +94,14 @@ Vars.ui = nil :: any
 -- All the content: items, blocks, units and the rest. Null in upstream until init() runs, and the same here.
 Vars.content = (nil :: any) :: ContentLoader.ContentLoader
 
+-- The global logic variables. Null in upstream until init() runs, and the same here. (GlobalVars requires this module.)
+Vars.logicVars = nil :: any
+
+-- Where data packs' assets are kept, and the cache that finds them there. Null in upstream until init() runs, and the
+-- same here. A host may set a directory of its own with MemoryFi's methods (src/core/mod/data).
+Vars.assetCacheDirectory = nil :: any
+Vars.assetCache = nil :: any
+
 -- Maximum amount of plans to be sent as a preview of a player's queue.
 Vars.maxPlayerPreviewPlans = 1000
 
@@ -106,6 +114,12 @@ function Vars.init()
 	-- The default cache layers, which content loading reads off the module.
 	local CacheLayer = (require :: any)("./graphics/CacheLayer")
 	CacheLayer.init()
+	Vars.logicVars = (require :: any)("./logic/GlobalVars").new()
+	if Vars.assetCacheDirectory == nil then
+		Vars.assetCacheDirectory = (require :: any)("./mod/data/MemoryFi").new("assetCache")
+	end
+	Vars.assetCache = (require :: any)("./mod/DataAssetCache").new()
+	Vars.assetCache:load()
 	Vars.asyncCore = (require :: any)("./async/AsyncCore").new()
 end
 

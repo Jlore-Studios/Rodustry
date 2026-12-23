@@ -1,0 +1,22 @@
+{
+  "about": "A shockwave tower that waits for enough bullets and then clears them.",
+  "pending": "the world's tiles and buildings (world), blocks (defense), power (power), damage and bullets (bullets), units (units, ai)",
+  "map": {"width": 36, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "shockwave-tower", "x": 10, "y": 10},
+    {"block": "power-source", "x": 10, "y": 12},
+    {"block": "liquid-source", "x": 10, "y": 8, "config": {"liquid": "cyanogen"}},
+    {"block": "copper-wall-large", "x": 14, "y": 10}
+  ],
+  "units": [
+    {"type": "dagger", "x": 21, "y": 10, "team": "crux", "rotation": 180},
+    {"type": "dagger", "x": 21, "y": 11, "team": "crux", "rotation": 180},
+    {"type": "dagger", "x": 21, "y": 12, "team": "crux", "rotation": 180},
+    {"type": "dagger", "x": 21, "y": 13, "team": "crux", "rotation": 180}
+  ],
+  "ticks": 360,
+  "sample": 15,
+  "metrics": ["builds", "bulletList", "rand"],
+  "probe": {"shockwave-tower": ["reloadCounter", "heat"]}
+}
