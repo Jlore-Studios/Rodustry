@@ -46,6 +46,7 @@ import mindustry.type.*;
 import mindustry.world.*;
 import mindustry.world.blocks.heat.*;
 import mindustry.world.blocks.power.*;
+import mindustry.world.draw.*;
 import mindustry.world.meta.*;
 import org.junit.jupiter.api.*;
 
@@ -1848,7 +1849,7 @@ public class VectorsPower{
     // the layer it leaves, the sprites of the lights it added].
     //
     //   look: the lasers' opacity, how far the camera is zoomed out (Lod's alphas), the clock and its delta.
-    //   paused: whether the game is.
+    //   flame: a drawer with a light of its own for a block. paused: whether the game is.
     //   seen: whether a building was seen.
     //   draw: a method of every power building, by position, while their ids count from 1. shape: the same of one, without a tile, as a payload.
     //   place: drawPlace, with the texts it shows, [text, x, y, valid]. links: drawPotentialLinks.
@@ -2040,6 +2041,22 @@ public class VectorsPower{
             Time.time = Time.globalTime = time;
             Time.delta = delta;
             op("look", "\"out\": [" + bits(laser) + ", " + bits(alpha1) + ", " + bits(alpha2) + ", " + bits(time) + ", " + bits(delta) + "]");
+        }
+
+        /** Gives a block a drawer that shines, which none of upstream's power blocks has. */
+        void flame(String name) throws Exception{
+            Block block = block(name);
+            Field drawer = findField(block.getClass(), "drawer");
+            Object before = drawer.get(block);
+            restore.add(() -> {
+                try{
+                    drawer.set(block, before);
+                }catch(IllegalAccessException e){
+                    throw new RuntimeException(e);
+                }
+            });
+            drawer.set(block, new DrawFlame());
+            op("flame", "\"block\": " + quote(name));
         }
 
         void paused(boolean on){
@@ -2276,6 +2293,14 @@ public class VectorsPower{
                 s.links(name, 26, 13);
                 s.links(name, 40, 6);
             }
+            // beside a beam node and a tower, from touching them to the end of their reach
+            for(String name : new String[]{"battery", "battery-large", "test-picky"}){
+                for(int i = 1; i <= 9; i++){
+                    s.links(name, 25 + i, 20);
+                    s.links(name, 25, 20 - i);
+                    if(i < 8) s.links(name, 34 - i, 10);
+                }
+            }
             for(String name : new String[]{"battery", "solar-panel-large", "diode", "illuminator", "flux-reactor", "combustion-generator"}){
                 s.place(name, 9, 6, 1, true);
                 s.place(name, 28, 11, 2, false);
@@ -2307,6 +2332,13 @@ public class VectorsPower{
             s.link(55, 10, 58, 10);
             s.put("beam-node", 10, 30, 0, Team.crux);
             s.put("battery", 14, 30, 0, Team.crux);
+            // each a tile further from its node or its tower than the last
+            for(int i = 0; i < 4; i++){
+                s.put("beam-node", 5 + i * 12, 45);
+                s.put("battery", 6 + i * 13, 45);
+                s.put("beam-tower", 5 + i * 14, 36);
+                s.put("battery", 7 + i * 15, 36);
+            }
             s.step(2, 2, 1f);
             s.look(0.5f, 1f, 1f, 3f, 1f);
             s.draw("draw");
@@ -2314,7 +2346,11 @@ public class VectorsPower{
             s.draw("draw");
             s.seen(16, 10, false);
             s.look(1f, 0.3f, 0.6f, 13f, 1f);
+            // a beam link glows as it warms up
+            s.set(55, 10, "warmup", 0.35f);
+            s.set(55, 40, "warmup", 0.001f);
             s.draw("draw");
+            s.set(55, 40, "warmup", 1f);
             s.set(20, 25, "productionEfficiency", 0.1f);
             s.step(30, 30, 1f);
             s.look(0.4f, 0f, 0f, 53f, 1f);
@@ -2342,9 +2378,11 @@ public class VectorsPower{
             s.put("battery", 34, 10, 0, Team.crux);
             s.put("copper-wall", 28, 10);
             s.put("test-consumer", 25, 10);
+            for(int i = 0; i < 4; i++) s.put("battery", 16 + i * 14 + i, 30);
+            s.put("battery", 35, 45);
             s.look(0.5f, 1f, 1f, 3f, 1f);
             for(String name : new String[]{"beam-node", "beam-tower"}){
-                for(int[] at : new int[][]{{15, 10}, {13, 12}, {30, 10}, {0, 0}, {-2, 10}, {69, 49}, {16, 18}}) s.place(name, at[0], at[1], 0, at[0] > 13);
+                for(int[] at : new int[][]{{15, 10}, {13, 12}, {30, 10}, {0, 0}, {-2, 10}, {69, 49}, {16, 18}, {5, 30}, {21, 30}, {34, 30}, {54, 30}, {25, 45}, {35, 34}, {40, 45}, {41, 45}}) s.place(name, at[0], at[1], 0, at[0] > 13);
             }
             out.add(s.end());
 
@@ -2412,9 +2450,15 @@ public class VectorsPower{
             s.blockField("battery", "size", 2);
             s.look(0.5f, 0.2f, 0.4f, 33f, 1f);
             s.draw("draw");
+            for(String name : new String[]{"combustion-generator", "solar-panel", "thermal-generator"}) s.put(name, name.length(), 25);
+            s.set(20, 25, "warmup", 0.8f);
+            for(String name : new String[]{"battery", "combustion-generator", "solar-panel", "thermal-generator"}) s.flame(name);
+            s.draw("drawLight");
             s.plans(plan("diode", 4, 5, 1, null), plan("battery", 7, 5, 2, null), plan("illuminator", 9, 5, 2, 0x336699ff));
             for(int i = 0; i < 4; i++) s.place("illuminator", 5 + i * 7, 20 + i, i, i % 2 == 0);
             s.place("illuminator", -4, 90, 0, false);
+            s.blockField("illuminator", "offset", 4f);
+            s.place("illuminator", 5, 7, 0, true);
             out.add(s.end());
 
             // What a thermal generator says it would make: over heat, in part over it, and over vents.
@@ -2460,7 +2504,9 @@ public class VectorsPower{
             s.put("copper-wall-large", 24, 10);
             s.put("battery", 31, 10);
             s.floor("deep-water", 40, 9, 43, 12);
-            for(String name : new String[]{"power-node", "power-node-large", "surge-tower", "beam-link", "beam-node", "beam-tower", "illuminator", "battery", "diode"}){
+            // by a game's rules, which leave out what belongs to another planet, and by the editor's
+            for(int editor = 0; editor < 2; editor++) for(String name : new String[]{"power-node", "power-node-large", "surge-tower", "beam-link", "beam-node", "beam-tower", "illuminator", "battery", "diode"}){
+                if(name.equals("power-node")) s.rule("editor", editor == 1);
                 for(boolean diagonal : new boolean[]{false, true}){
                     s.path(name, 5, 10, 1, 0, 60, 0, diagonal);
                     s.path(name, 50, 50, 0, -1, 45, 3, diagonal);

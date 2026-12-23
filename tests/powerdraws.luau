@@ -17,6 +17,7 @@ local Block: any = require("../src/core/world/Block")
 local BuildPlan: any = require("../src/core/entities/units/BuildPlan")
 local Core: any = require("../src/core/arc/Core")
 local Draw = require("../src/core/arc/graphics/g2d/Draw")
+local DrawFlame = require("../src/core/world/draw/DrawFlame")
 local DrawList = require("../src/view/DrawList")
 local GameState = require("../src/core/core/GameState")
 local I18NBundle = require("../src/core/arc/util/I18NBundle")
@@ -123,6 +124,11 @@ function ops.look(o)
 	Lod.l1, Lod.l2 = alpha1 >= Num.f32(1 / 255), alpha2 >= Num.f32(1 / 255)
 	Time.time, Time.globalTime = now, now
 	Time.delta = delta
+end
+
+function ops.flame(o)
+	local of = block(o.block)
+	of.drawer = DrawFlame.new()
 end
 
 function ops.paused(o)
@@ -317,7 +323,7 @@ function powerdraws.run(scenario: any)
 			of[field] = value
 		end
 	end
-	Vars.state.rules.lighting = false
+	Vars.state.rules.lighting, Vars.state.rules.editor = false, false
 	for i = #saved, 1, -1 do
 		local s = saved[i]
 		s[1][s[2]] = s[3]
