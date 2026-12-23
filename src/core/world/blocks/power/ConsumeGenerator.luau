@@ -243,7 +243,13 @@ function ConsumeGeneratorBuild.drawLight(self: any)
 	--???
 	self.block.drawer:drawLight(self)
 	--TODO hard coded
-	Drawf.light(self.x, self.y, (60 + Mathf.absin(10, 5)) * self.block.size, Color.orange, f32(0.5 * self.warmupField))
+	Drawf.light(
+		self.x,
+		self.y,
+		f32(f32(60 + Mathf.absin(10, 5)) * self.block.size),
+		Color.orange,
+		f32(0.5 * self.warmupField)
+	)
 end
 
 -- Whether x is a ConsumeGenerator: its class, or a superclass of its class, is ConsumeGenerator.

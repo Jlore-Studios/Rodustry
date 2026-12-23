@@ -712,24 +712,23 @@ function Block.drawPotentialLinks(self: Block, x: number, y: number)
 	if (self.consumesPower or self.outputsPower) and self.hasPower and self.connectedPower then
 		local tile = world():tile(x, y)
 		if tile ~= nil then
-			-- On first use: the nodes are blocks, which need this module.
+			-- On first use: the nodes are blocks.
 			local PowerNode = (require :: any)("./blocks/power/PowerNode")
 			local BeamNode = (require :: any)("./blocks/power/BeamNode")
-			local cx, cy = x * tilesize() + self.offset, y * tilesize() + self.offset
-			local team = (Vars :: any).player:team()
+			local px, py = f32(x * tilesize() + self.offset), f32(y * tilesize() + self.offset)
 
-			PowerNode.getNodeLinks(tile, self, team, function(other: any)
+			PowerNode.getNodeLinks(tile, self, Vars.player:team(), function(other: any)
 				local node = other.block
-				Draw.color(node.laserColor1, Renderer.laserOpacity * 0.5)
-				node:drawLaser(cx, cy, other.x, other.y, self.size, other.block.size)
+				Draw.color(node.laserColor1, f32(Renderer.laserOpacity * 0.5))
+				node:drawLaser(px, py, other.x, other.y, self.size, other.block.size)
 
 				Drawf.square(other.x, other.y, other.block.size * tilesize() / 2 + 2, Pal.place)
 			end)
 
-			BeamNode.getNodeLinks(tile, self, team, function(other: any)
+			BeamNode.getNodeLinks(tile, self, Vars.player:team(), function(other: any)
 				local node = other.block
-				Draw.color(node.laserColor1, Renderer.laserOpacity * 0.5)
-				node:drawLaser(other.x, other.y, cx, cy, self.size, other.block.size)
+				Draw.color(node.laserColor1, f32(Renderer.laserOpacity * 0.5))
+				node:drawLaser(other.x, other.y, px, py, self.size, other.block.size)
 
 				Drawf.square(other.x, other.y, other.block.size * tilesize() / 2 + 2, Pal.place)
 			end)

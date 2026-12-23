@@ -5,6 +5,7 @@
 -- are nil, as sounds aren't ported.
 
 local assert = require("../../../../assert")
+local keep = require("../../../../keep")
 local draws = require("../../../../productiondraws")
 local Num = require("../../../../../src/core/java/Num")
 local Prop = require("../../../../../src/core/world/blocks/environment/Prop")
@@ -18,7 +19,7 @@ local function setup()
 	Vars.init()
 end
 
-return {
+return keep({}, {
 	["a prop breaks as units pass, with no sound yet"] = function()
 		setup()
 		local rock = Prop.new("rock")
@@ -62,4 +63,4 @@ return {
 		assert.equal(prop.breakSound, nil, "Sounds.plantBreak isn't ported")
 		draws.of("test-wobble")
 	end,
-}
+})

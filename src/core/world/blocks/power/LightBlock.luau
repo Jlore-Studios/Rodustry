@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/LightBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, the color config, minimapColor and LightBuild; no Placement or UI.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, the color config, minimapColor and LightBuild; no UI.
 
 -- A lamp: it burns power to throw light in a color the player (or a processor) picks, held
 -- as the building's int config.
@@ -9,7 +9,6 @@
 -- the handler is upstream's assignment, live on anything holding a color field.
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - UI: the building's color picker (buildConfiguration).
---   - changePlacementPath, which is Placement's.
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
 local Draw = require("../../../arc/graphics/g2d/Draw")
@@ -68,11 +67,21 @@ end
 function LightBlock.drawPlace(self: LightBlock, x: number, y: number, rotation: number, valid: boolean)
 	Block.drawPlace(self, x, y, rotation, valid)
 
-	Drawf.dashCircle(x * Vars.tilesize + self.offset, y * Vars.tilesize + self.offset, self.radius * 0.75, Pal.placing)
+	Drawf.dashCircle(
+		x * Vars.tilesize + self.offset,
+		y * Vars.tilesize + self.offset,
+		f32(self.radius * 0.75),
+		Pal.placing
+	)
 end
 
-function LightBlock.changePlacementPath(_self: LightBlock, _points: any, _rotation: number)
-	notPorted("Placement")
+function LightBlock.changePlacementPath(self: LightBlock, points: any, rotation: number, _diagonalOn: boolean?)
+	-- On first use: Placement needs the blocks.
+	local Placement = (require :: any)("../../../input/Placement")
+	local placeRadius2 = f32(Mathf.pow(f32(f32(self.radius * f32(0.7)) / Vars.tilesize), 2) * 3)
+	Placement.calculateNodes(points, self, rotation, function(point: any, other: any): boolean
+		return point:dst2(other) <= placeRadius2
+	end)
 end
 
 function LightBlock.minimapColor(_self: LightBlock, tile: any): number
@@ -135,12 +144,13 @@ function LightBuild.onConfigureBuildTapped(self: any, other: any): boolean
 end
 
 function LightBuild.drawLight(self: any)
+	local block = self.block
 	Drawf.light(
 		self.x,
 		self.y,
-		self.block.lightRadius * math.min(self.smoothTime, 2),
+		f32(block.lightRadius * Num.min(self.smoothTime, 2)),
 		Tmp.c1:setInt(self.color),
-		f32(self.block.brightness * self.efficiency)
+		f32(block.brightness * self.efficiency)
 	)
 end
 

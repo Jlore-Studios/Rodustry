@@ -132,6 +132,9 @@ local function numberText(n: number): string
 		end
 		return string.format("%.0f", n)
 	end
+	if n == 9223372036854775808 then
+		return "9223372036854775807" -- Java's cast to a long stops at the largest, which is this double again
+	end
 	return Num.doubleToString(n)
 end
 
@@ -290,11 +293,11 @@ function JsonWriter.valueLong(self: JsonWriter, hi: number, lo: number): JsonWri
 	return self
 end
 
--- Java's value(Object) of a Float: an integral one a long holds as its long, as value does, anything else as the float's own
+-- Java's value(Object) of a Float: one a long holds as that long, as value does, anything else as the float's own
 -- (shortest) text, where value takes the number for a double.
 function JsonWriter.valueFloat(self: JsonWriter, value: number): JsonWriter
 	value = Num.f32(value)
-	if value % 1 == 0 and math.abs(value) <= 2 ^ 63 then
+	if value % 1 == 0 and math.abs(value) <= 9223372036854775808 then
 		return self:value(value)
 	end
 	requireCommaOrName(self)

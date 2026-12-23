@@ -1,14 +1,16 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/unit/NeoplasmUnitType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: data; the abilities wait for Ability.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: data.
 
 -- This is just a preset. Contains no new behavior.
---
--- Partial (port/status.json): the RegenAbility, LiquidExplodeAbility and LiquidRegenAbility the constructor gives
--- the neoplasm units error "not yet ported (abilities)": Ability isn't ported, and the dump fills the field with
--- its data once the type registers.
 local Env = require("../../world/meta/Env")
+local Fx = require("../../content/Fx") :: any
+local LiquidExplodeAbility = require("../../entities/abilities/LiquidExplodeAbility")
+local LiquidRegenAbility = require("../../entities/abilities/LiquidRegenAbility")
+local Liquids = require("../../content/Liquids") :: any
+local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
+local RegenAbility = require("../../entities/abilities/RegenAbility")
 local StatusEffects = require("../../content/StatusEffects")
 local UnitType = require("../UnitType")
 
@@ -25,7 +27,19 @@ function NeoplasmUnitType.construct(self: NeoplasmUnitType, name: string)
 	self.envDisabled = Env.none
 	self.drawCell = false
 
-	-- The abilities wait for Ability (the header).
+	local regen = RegenAbility.new()
+	-- fully regen in 70 seconds
+	regen.percentAmount = Num.f32(Num.f32(1 / (70 * 60)) * 100)
+	self.abilities:add(regen)
+
+	local explode = LiquidExplodeAbility.new()
+	explode.liquid = Liquids.neoplasm
+	self.abilities:add(explode)
+
+	local liquidRegen = LiquidRegenAbility.new()
+	liquidRegen.liquid = Liquids.neoplasm
+	liquidRegen.slurpEffect = Fx.neoplasmHeal
+	self.abilities:add(liquidRegen)
 
 	-- green flashing is unnecessary since they always regen
 	self.healFlash = true
