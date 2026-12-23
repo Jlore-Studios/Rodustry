@@ -7,6 +7,7 @@
 -- is all that upstream's do to these tiles while a headless world generates.
 
 local Blocks = require("../src/core/content/Blocks")
+local GameState = require("../src/core/core/GameState")
 local Tile = require("../src/core/world/Tile")
 local Tiles = require("../src/core/world/Tiles")
 local Vars = require("../src/core/Vars")
@@ -15,16 +16,16 @@ local maptiles = {}
 
 local built: any = nil
 
--- Vars on its defaults, with the base game's content, which is built once.
+-- A new game, with the base game's content. That is built once, and again if another spec has loaded its own since:
+-- Blocks, CacheLayer and the rest hold the last one built.
 function maptiles.withContent()
-	Vars.init()
-	if built == nil then
+	if built == nil or Vars.content ~= built then
+		Vars.init()
 		Vars.content:createBaseContent()
 		Vars.content:init()
 		built = Vars.content
-	else
-		Vars.content = built
 	end
+	Vars.state = GameState.new()
 end
 
 local GenTile = setmetatable({}, Tile) :: any
@@ -95,6 +96,30 @@ function maptiles.differences(palette: { string }, tiles: any, want: any): (numb
 		end
 	end
 	return wrong, first
+end
+
+-- Runs f with every Tile writing as these do, for a generator that makes its own tiles: Tile.new reports the change to
+-- the world, which isn't ported. Returns what pcall(f) does.
+function maptiles.quietly(f: () -> ()): (boolean, any)
+	local class = Tile :: any
+	local kept: { [string]: any } = {}
+	local quiet: { [string]: any } = {
+		changed = function() end,
+		setFloor = GenTile.setFloor,
+		setOverlay = GenTile.setOverlay,
+		clearOverlay = GenTile.clearOverlay,
+		setBlock = GenTile.setBlock,
+		remove = GenTile.remove,
+	}
+	for name, write in quiet do
+		kept[name] = class[name]
+		class[name] = write
+	end
+	local ok, message = pcall(f)
+	for name, write in kept do
+		class[name] = write
+	end
+	return ok, message
 end
 
 return maptiles
