@@ -210,6 +210,10 @@ local function play(run: (control: any, script: { [string]: any }) -> ())
 		local files: { [string]: any } =
 			{ ["music/game4.ogg"] = Musics.game4, ["land.mp3"] = Musics.land, fine = Musics.fine }
 		Core.assets = {
+			-- No content is loaded through it.
+			getLoader = function(): any
+				return nil
+			end,
 			getAll = function(_: any, _type: any, out: any)
 				for _, data in SoundData.sounds do
 					out:add(Sounds[data.name])

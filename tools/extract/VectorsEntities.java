@@ -78,6 +78,7 @@ public class VectorsEntities{
             if(wanted("players")) save(dir, "players", players());
             if(wanted("draws")) save(dir, "draws", draws());
             if(wanted("gaps")) save(dir, "gaps", gaps());
+            if(wanted("looks")) save(dir, "looks", looks());
         }finally{
             Time.setDeltaProvider(() -> Math.min(Core.graphics.getDeltaTime() * 60f, 3f));
         }
@@ -995,13 +996,17 @@ public class VectorsEntities{
             + ", \"delta\": " + Float.floatToRawIntBits(delta) + ", \"log\": " + log.json() + "}";
     }
 
-    /** Every unit type of the base game, moved, hurt, healed, drowned, loaded and killed at random, then each builder, miner and carrier at its job. */
-    static String units() throws Exception{
-        List<String> cases = new ArrayList<>();
-        // a build sound's pitch goes by the real clock: none is due before the end of time
+    /** A build sound's pitch goes by the real clock: none is due before the end of time. */
+    static void muteBuilding() throws Exception{
         var played = mindustry.world.blocks.ConstructBlock.class.getDeclaredField("lastPlayed");
         played.setAccessible(true);
         played.setLong(null, Long.MAX_VALUE);
+    }
+
+    /** Every unit type of the base game, moved, hurt, healed, drowned, loaded and killed at random, then each builder, miner and carrier at its job. */
+    static String units() throws Exception{
+        List<String> cases = new ArrayList<>();
+        muteBuilding();
         int count = 0;
         float[] deltas = {1f, 1.25f, 0.6f, 2.5f};
         for(int job = 0; job < JOBS.length; job++){
@@ -2238,6 +2243,421 @@ public class VectorsEntities{
         }
         log.row(END, (int)Mathf.rand.getState(0), (int)Mathf.rand.getState(1));
         String out = "{\"log\": " + log.json() + "}\n";
+        log = null;
+        return out;
+    }
+
+    // What only a client sees.
+
+    static <T> T unmade(Class<T> type) throws Exception{
+        var unsafe = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+        unsafe.setAccessible(true);
+        return type.cast(((sun.misc.Unsafe)unsafe.get(null)).allocateInstance(type));
+    }
+
+    static final int SEEN = 12, HEARD = 13, SHAKE = 14, LOOP = 15;
+
+    /** A sound that logs where it plays. */
+    static class Heard extends arc.audio.Sound{
+        final int id;
+
+        Heard(int id){ this.id = id; }
+
+        @Override public int at(float x, float y, float pitch, float volume){
+            log.row(HEARD, id, x, y, pitch, volume);
+            return -1;
+        }
+    }
+
+    static class Shaker extends Renderer{
+        @Override public void shake(float intensity, float duration){ log.row(SHAKE, intensity, duration); }
+        @Override public float getDisplayScale(){ return 2.5f; }
+    }
+
+    /** What is told of a changed tile, and draws none. */
+    static class NoBlocks extends mindustry.graphics.BlockRenderer{
+        @Override public void recacheWall(Tile tile){}
+        @Override public void recacheBuilding(mindustry.graphics.BuildingCacheLayer layer, Tile tile){}
+        @Override public void invalidateTile(Tile tile){}
+        @Override public void addFloorIndex(Tile tile){}
+        @Override public void removeFloorIndex(Tile tile){}
+        @Override public void addOverlayIndex(Tile tile){}
+        @Override public void removeOverlayIndex(Tile tile){}
+        @Override public void updateShadow(Building build){}
+        @Override public void updateShadowTile(Tile tile){}
+    }
+
+    static class NoFloors extends mindustry.graphics.FloorRenderer{
+        @Override public void recacheTile(Tile tile){}
+    }
+
+    static class NoMinimap extends mindustry.graphics.MinimapRenderer{
+        @Override public void update(Tile tile){}
+    }
+
+    static class Loops extends mindustry.audio.SoundControl{
+        @Override public void loop(arc.audio.Sound sound, Position pos, float volume, float pitch){
+            log.row(LOOP, sound instanceof Heard h ? h.id : -1, pos.getX(), pos.getY(), volume, pitch);
+        }
+    }
+
+    static void put(Object of, String name, Object value) throws Exception{
+        Class<?> c = of.getClass();
+        while(true){
+            try{
+                var field = c.getDeclaredField(name);
+                field.setAccessible(true);
+                field.set(of, value);
+                return;
+            }catch(NoSuchFieldException e){
+                c = c.getSuperclass();
+            }
+        }
+    }
+
+    /** With an empty array, no team has seen anything. */
+    static void darken(boolean dark) throws Exception{
+        var fog = FogControl.class.getDeclaredField("fog");
+        fog.setAccessible(true);
+        fog.set(Vars.fogControl, dark ? java.lang.reflect.Array.newInstance(fog.getType().getComponentType(), 256) : null);
+    }
+
+    static class Hand extends mindustry.input.InputHandler{
+        Seq<BuildPlan> all;
+        boolean matches;
+
+        @Override public Eachable<BuildPlan> allPlans(){ return all; }
+        @Override public boolean planMatches(BuildPlan plan){ return matches; }
+        @Override public void useSchematic(Schematic schem, boolean checkHidden){}
+        @Override public void drawBreaking(BuildPlan plan){ log.row(EVENT, 8, plan.x, plan.y, plan.animScale); }
+    }
+
+    /** Logs the effects there are, and ends them. */
+    static void logEffects(UnitType type){
+        Seq<EffectState> found = new Seq<>();
+        for(Drawc d : Groups.draw) if(d instanceof EffectState e) found.add(e);
+        for(EffectState e : found){
+            log.row(SEEN, e.effect == type.treadEffect ? -1 : e.effect.id, e.x, e.y, e.rotation, e.lifetime, e.color.r, e.color.g, e.color.b, e.color.a);
+            if(e.data instanceof LegDestroyData d) log.row(SEEN, d.a.x, d.a.y, d.b.x, d.b.y, d.region == type.legRegion, d.region == type.legBaseRegion);
+            e.remove();
+        }
+    }
+
+    static String looks() throws Exception{
+        muteBuilding();
+        // an effect takes its next ID as it goes into a pool
+        var pools = Pools.class.getDeclaredField("typePools");
+        pools.setAccessible(true);
+        ((ObjectMap<?, ?>)pools.get(null)).clear();
+        Rand rand = new Rand(seed + 13000);
+        makeMap(rand);
+        Mathf.rand.setSeed(seed + 13001);
+        Time.clear();
+        Time.setInternalTime(0);
+        Time.setDeltaProvider(() -> 1f);
+        Time.update();
+        Time.globalTime = 0f;
+        VectorsView.setup();
+        Core.camera.position.set(200f, 200f);
+        Core.camera.resize(700f, 700f);
+        var last = EntityGroup.class.getDeclaredField("lastId");
+        last.setAccessible(true);
+        last.setInt(null, 5000);
+
+        TextureRegion plain = Core.atlas.find("plain"), wide = Core.atlas.find("wide"), half = Core.atlas.find("half");
+        Shaker renderer = unmade(Shaker.class);
+        renderer.enableEffects = renderer.showPings = true;
+        NoBlocks noBlocks = unmade(NoBlocks.class);
+        put(noBlocks, "floor", unmade(NoFloors.class));
+        put(renderer, "blocks", noBlocks);
+        put(renderer, "minimap", unmade(NoMinimap.class));
+        Loops loops = unmade(Loops.class);
+        Hand hand = unmade(Hand.class);
+        Renderer oldRenderer = Vars.renderer;
+        Control oldControl = Vars.control;
+        Player oldPlayer = Vars.player;
+        Graphics oldGraphics = Core.graphics;
+        Font oldFont = mindustry.ui.Fonts.outline;
+        Rand oldRand = VectorsView.rand;
+        boolean chat = Core.settings.getBool("playerchat");
+        float opacity = Renderer.bridgeOpacity;
+
+        Seq<Runnable> undo = new Seq<>();
+        log = new Log(400);
+        List<String> wakes = new ArrayList<>(), beams = new ArrayList<>(), names = new ArrayList<>();
+        String font;
+        try{
+            Vars.headless = false;
+            Vars.renderer = renderer;
+            Vars.control = unmade(Control.class);
+            Vars.control.sound = loops;
+            Vars.control.input = hand;
+            darken(true);
+            Vars.state.rules.unitCap = 1000;
+            Player own = Player.create();
+            own.team(Team.sharded);
+            Vars.player = own;
+
+            // steps, treads, wakes, and the end of legs
+            int sounds = 0;
+            for(Block block : Vars.content.blocks()) if(block instanceof mindustry.world.blocks.environment.Floor f && f.walkSound != Sounds.none){
+                var old = f.walkSound;
+                undo.add(() -> f.walkSound = old);
+                f.walkSound = new Heard(++sounds);
+            }
+            // the port draws the look of rubble and scorches from a source of its own (Effect.luau)
+            Seq<Block> rubble = Vars.content.blocks().select(b -> b.createRubble);
+            rubble.each(b -> b.createRubble = false);
+            undo.add(() -> rubble.each(b -> b.createRubble = true));
+            // a floor's colour comes from its sprite: one in four has none here, and gives water's
+            for(Block block : Vars.content.blocks()){
+                if(block instanceof mindustry.world.blocks.environment.Floor f && f != Blocks.air && (f == Blocks.water || f.id % 4 != 0)){
+                    var old = f.mapColor;
+                    undo.add(() -> f.mapColor = old);
+                    f.mapColor = new Color(f.id * 37 % 100 / 100f, f.id * 53 % 100 / 100f, f.id * 71 % 100 / 100f);
+                }
+            }
+            UnitType[] types = {UnitTypes.dagger, UnitTypes.fortress, UnitTypes.scepter, UnitTypes.reign, UnitTypes.vela, UnitTypes.atrax, UnitTypes.spiroct, UnitTypes.arkyid, UnitTypes.toxopid,
+                UnitTypes.merui, UnitTypes.anthicus, UnitTypes.tecta, UnitTypes.stell, UnitTypes.precept, UnitTypes.conquer, UnitTypes.risso, UnitTypes.sei, UnitTypes.aegires};
+            for(UnitType type : types){
+                var step = type.stepSound;
+                var move = type.tankMoveSound;
+                boolean scorch = type.createScorch;
+                undo.add(() -> {
+                    type.stepSound = step;
+                    type.tankMoveSound = move;
+                    type.createScorch = scorch;
+                    type.legRegion = type.legBaseRegion = null;
+                });
+                type.stepSound = new Heard(++sounds);
+                type.tankMoveSound = new Heard(++sounds);
+                type.legRegion = plain;
+                type.legBaseRegion = wide;
+                type.createScorch = false;
+            }
+            for(int i = 0; i < types.length * 6; i++){
+                UnitType type = types[i % types.length];
+                clearing();
+                Vars.state.rules.fog = i % 5 == 0;
+                Team team = rand.random(2) == 0 ? Team.sharded : Team.crux;
+                Unit u = make(type, team, rand.random(60f, 340f), rand.random(60f, 340f), rand);
+                Vec2 way = new Vec2().trns(rand.random(360f), type.speed);
+                log.row(OP, i, type.id, u.id, team.id, u.x, u.y);
+                logEffects(type);
+                for(int j = 0; j < 90 && u.isAdded(); j++){
+                    if(j % 30 == 29) way.setAngle(rand.random(360f));
+                    if(rand.random(5) > 0) u.moveAt(way);
+                    if(u instanceof WaterMovec){
+                        // one that flies leaves no wake, and one that is added again starts a new one
+                        if(i / types.length % 3 == 1 && j >= 30 && j < 60) u.elevation = 1f;
+                        if(i / types.length % 3 == 2 && j == 40){
+                            u.remove();
+                            u.add();
+                        }
+                    }
+                    Time.update();
+                    u.update();
+                    if(u.isAdded() && j % 2 == 0) u.move(way.x, way.y);
+                    logEffects(type);
+                    log.row(TILE, j, (int)Mathf.rand.getState(0));
+                    if(u instanceof WaterMovec && j % 15 == 14){
+                        // in fog the type draws nothing, and the wake is there still
+                        boolean fog = Vars.state.rules.fog;
+                        float x = u.x;
+                        Vars.state.rules.fog = true;
+                        Team was = u.team;
+                        u.team = Team.crux;
+                        u.x = j % 30 == 29 ? -100f : 100f;
+                        Draw.reset();
+                        Draw.z(5f);
+                        String drew = VectorsView.drawn(u::draw);
+                        wakes.add("{\"at\": " + row(i, j, Draw.z()) + ", \"draws\": " + drew + "}");
+                        u.x = x;
+                        u.team = was;
+                        Vars.state.rules.fog = fog;
+                    }
+                }
+                log.row(OP, u.isAdded(), u.x, u.y, u.health, (int)Mathf.rand.getState(0));
+                Vars.state.rules.damageExplosions = rand.random(1) == 0;
+                if(u.isAdded()) u.destroy();
+                logEffects(type);
+                log.row(OP, u.isAdded(), Groups.all.size(), (int)Mathf.rand.getState(0));
+            }
+            Vars.state.rules.fog = false;
+            Vars.state.rules.damageExplosions = true;
+
+            // what a builder draws
+            Renderer.bridgeOpacity = 0.75f;
+            Block[] blocks = {Blocks.copperWall, Blocks.titaniumWallLarge, Blocks.itemBridge, Blocks.copperWallLarge, Blocks.thoriumWall};
+            var bridge = (mindustry.world.blocks.distribution.ItemBridge)Blocks.itemBridge;
+            undo.add(() -> {
+                for(Block block : blocks) block.fullIcon = null;
+                bridge.bridgeRegion = bridge.arrowRegion = null;
+            });
+            for(Block block : blocks) block.fullIcon = half;
+            bridge.bridgeRegion = plain;
+            bridge.arrowRegion = wide;
+            UnitType[] builders = {UnitTypes.poly, UnitTypes.alpha, UnitTypes.nova, UnitTypes.mega};
+            // the cores went with the units' ends
+            Vars.world.tile(12, 12).setBlock(Blocks.coreShard, Team.sharded, 0);
+            Vars.world.tile(37, 36).setBlock(Blocks.coreShard, Team.crux, 0);
+            for(int i = 0; i < 160; i++){
+                clearing();
+                Unit u = make(builders[i % builders.length], rand.random(3) == 0 ? Team.crux : Team.sharded, rand.random(100f, 300f), rand.random(100f, 300f), rand);
+                if(rand.random(3) == 0) u.controller(own);
+                Vars.state.rules.infiniteResources = rand.random(4) == 0;
+                Vars.state.set(rand.random(6) == 0 ? GameState.State.paused : GameState.State.playing);
+                hand.matches = rand.random(2) == 0;
+                hand.all = new Seq<>();
+                Time.time = rand.random(1000f);
+                Time.globalTime = rand.random(1000f);
+                int count = rand.random(3);
+                for(int j = 0; j < count; j++){
+                    Block block = blocks[rand.random(blocks.length - 1)];
+                    int x = u.tileX() + rand.random(-6, 6), y = u.tileY() + rand.random(-6, 6);
+                    BuildPlan plan = rand.random(3) == 0 ? new BuildPlan(x, y) : new BuildPlan(x, y, rand.random(3), block);
+                    int away = rand.random(12);
+                    if(away == 0) plan.x += 60;
+                    if(away == 1 || away == 2){
+                        // on the map, and mostly too far
+                        plan.x = u.tileX() < 25 ? 48 : 1;
+                        plan.y = u.tileY() < 25 ? 48 : 1;
+                    }
+                    u.plans.addLast(plan);
+                    if(plan.block == Blocks.itemBridge){
+                        BuildPlan other = new BuildPlan(x + 2, y, 0, Blocks.itemBridge);
+                        plan.config = new Point2(2, 0);
+                        u.plans.addLast(other);
+                    }
+                }
+                // a site that is being built, under the first plan or the last one worked on
+                BuildPlan first = u.plans.size == 0 ? null : u.plans.first();
+                boolean site = first != null && !first.breaking && rand.random(2) == 0 && Build.validPlace(first.block, u.team, first.x, first.y, first.rotation);
+                if(site) Build.beginPlace(u, first.block, u.team, first.x, first.y, first.rotation, null);
+                u.updateBuilding = rand.random(3) > 0;
+                u.buildAlpha = rand.random(1f);
+                BuildPlan done = rand.random(2) == 0 ? null : rand.random(1) == 0 && first != null ? first : new BuildPlan(u.tileX() + rand.random(-3, 3), u.tileY() + rand.random(-3, 3), 0, Blocks.copperWall);
+                if(done != null && done != first && rand.random(2) == 0) done.breaking = true;
+                put(u, "lastActive", done);
+                put(u, "lastSize", rand.random(1, 4));
+                log.row(OP, i, u.id, u.plans.size, site, u.activelyBuilding(), done == null);
+                Draw.reset();
+                Draw.z(5f);
+                String drew = VectorsView.drawn(u::drawBuilding);
+                beams.add("{\"at\": " + row(i, Draw.z(), (int)Mathf.rand.getState(0)) + ", \"draws\": " + drew + "}");
+            }
+            Vars.state.rules.infiniteResources = false;
+            Vars.state.set(GameState.State.playing);
+            clearing();
+
+            // names, chat and pings
+            VectorsView.rand = new Rand(seed + 13002);
+            font = VectorsView.fnt("", false);
+            mindustry.ui.Fonts.outline = VectorsView.font("outline", font);
+            Icon.adminSmall = new arc.scene.style.TextureRegionDrawable(half);
+            String[] texts = {"Hello, world!", "two\nlines", "a [red]marked[] word and enough others to be wrapped at a hundred", "x", ""};
+            for(int i = 0; i < 120; i++){
+                clearing();
+                Player p = Player.create();
+                p.team(rand.random(2) == 0 ? Team.crux : Team.sharded);
+                p.name = i % 20 == 19 ? null : texts[rand.random(texts.length - 1)];
+                p.color.set(rand.random(1f), rand.random(1f), rand.random(1f), 1f);
+                p.admin = rand.random(1) == 0;
+                Unit u = make(builders[i % builders.length], p.team(), rand.random(0f, 400f), rand.random(0f, 400f), rand);
+                if(rand.random(9) > 0) p.unit(u);
+                p.set(u.x + (rand.random(9) == 0 ? 1000f : rand.random(5f)), u.y);
+                p.lastText = rand.random(3) == 0 ? null : texts[rand.random(texts.length - 1)];
+                p.textFadeTime = rand.random(2) == 0 ? 0f : rand.random(1f);
+                p.typing = rand.random(1) == 0;
+                p.pingTime = rand.random(2) > 0 ? 0f : rand.random(1) == 0 ? rand.random(1f) : rand.random(0.95f, 1f);
+                p.pingX = rand.random(400f);
+                p.pingY = rand.random(400f);
+                p.pingText = rand.random(1) == 0 ? null : texts[rand.random(texts.length - 1)];
+                Vars.player = rand.random(4) == 0 ? p : own;
+                Vars.state.rules.fog = rand.random(3) == 0;
+                Vars.state.rules.showOtherTeamPings = rand.random(1) == 0;
+                Core.settings.put("playerchat", rand.random(3) > 0);
+                mindustry.ui.Fonts.outline.setUseIntegerPositions(rand.random(1) == 0);
+                float scale = rand.random(1) == 0 ? 1f : 1.5f;
+                arc.scene.ui.layout.Scl.setProduct(scale);
+                Time.time = rand.random(1000f);
+                Draw.reset();
+                Draw.z(5f);
+                String drew = VectorsView.drawn(p::draw);
+                names.add("{\"at\": " + row(i, Draw.z(), p.pingTime, mindustry.ui.Fonts.outline.usesIntegerPositions(), mindustry.ui.Fonts.outline.getData().scaleX, (int)Mathf.rand.getState(0)) + ", \"draws\": " + drew + "}");
+                Vars.player = own;
+            }
+            Vars.state.rules.fog = false;
+            Vars.state.rules.showOtherTeamPings = false;
+            clearing();
+
+            // a group that draws what the camera shows, and one that updates at its own rate
+            EntityGroup<Decal> marks = new EntityGroup<>(Decal.class, false, false);
+            for(int i = 0; i < 60; i++){
+                Decal d = Decal.create();
+                d.region = wide;
+                d.set(rand.random(-300f, 700f), rand.random(-300f, 700f));
+                marks.add(d);
+            }
+            for(int i = 0; i < 20; i++){
+                Core.camera.position.set(rand.random(400f), rand.random(400f));
+                Core.camera.resize(rand.random(500f), rand.random(500f));
+                log.row(OP, i);
+                marks.draw(d -> log.row(ASK, d.id));
+            }
+            var graphics = new arc.mock.MockGraphics(){
+                long frame = 3;
+                float took;
+                @Override public long getFrameId(){ return frame; }
+                @Override public float getDeltaTime(){ return took; }
+            };
+            Core.graphics = graphics;
+            Time.setInternalTime(0);
+            Time.update();
+            int[] fired = {0};
+            class Ticker extends Decal{
+                @Override public void update(){
+                    log.row(ASK, Time.delta, Time.time, fired[0]);
+                    if(fired[0] % 3 == 0) Time.run(4f, () -> log.row(EVENT, 9, Time.time));
+                    fired[0]++;
+                }
+            }
+            EntityGroup<Ticker> ticking = new EntityGroup<>(Ticker.class, false, false);
+            ticking.add(new Ticker());
+            Time.setDeltaProvider(() -> 1.25f);
+            for(int i = 0; i < 80; i++){
+                graphics.took = rand.random(6) == 0 ? rand.random(0.5f) : rand.random(0.04f);
+                if(rand.random(5) > 0) graphics.frame++;
+                Time.update();
+                if(rand.random(4) == 0) Time.run(3f, () -> log.row(EVENT, 10, Time.time));
+                if(i % 4 < 3) ticking.fixedUpdate(i < 40 ? 60 : 25);
+                else ticking.fixedUpdate(100, 3);
+                log.row(OP, i, Time.delta, Time.time);
+            }
+            log.row(END, (int)Mathf.rand.getState(0));
+        }finally{
+            Vars.headless = true;
+            Vars.renderer = oldRenderer;
+            Vars.control = oldControl;
+            darken(false);
+            undo.each(Runnable::run);
+            Vars.player = oldPlayer;
+            Core.graphics = oldGraphics;
+            mindustry.ui.Fonts.outline = oldFont;
+            Icon.adminSmall = null;
+            VectorsView.rand = oldRand;
+            Renderer.bridgeOpacity = opacity;
+            Core.settings.put("playerchat", chat);
+            arc.scene.ui.layout.Scl.setProduct(1f);
+            Vars.state.rules.fog = Vars.state.rules.infiniteResources = false;
+            Time.setDeltaProvider(() -> 1f);
+            Time.clear();
+            Groups.clear();
+            Core.batch = null;
+            Core.camera = null;
+            Core.atlas = null;
+        }
+        String out = "{\"log\": " + log.json() + ",\n\"wakes\": " + rows(wakes) + ",\n\"beams\": " + rows(beams) + ",\n\"names\": " + rows(names) + ",\n\"font\": " + VectorsView.quote(font) + "}\n";
         log = null;
         return out;
     }

@@ -128,6 +128,7 @@ globals.MADE_BY_INIT = {
 	"bases",
 	"content",
 	"customMapDirectory",
+	"emptyMap",
 	"logicVars",
 	"mapPreviewDirectory",
 	"maps",

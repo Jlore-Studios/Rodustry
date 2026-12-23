@@ -20,6 +20,7 @@ local Icon = require("../src/core/gen/Icon")
 local Image = require("../src/core/arc/scene/ui/Image")
 local InputEvent = require("../src/core/arc/scene/event/InputEvent")
 local Label = require("../src/core/arc/scene/ui/Label")
+local Links = require("../src/core/ui/Links")
 local Log = require("../src/core/arc/util/Log")
 local Num = require("../src/core/java/Num")
 local Obj = require("../src/core/java/Obj")
@@ -84,7 +85,7 @@ function screens.loaded(vectors: any, record: (any) -> (), run: () -> ())
 		screens.warned += 1
 	end
 	local statics = {}
-	for _, module in { Fonts, Icon, Styles, Tex } :: { any } do
+	for _, module in { Fonts, Icon, Links, Styles, Tex } :: { any } do
 		statics[module] = table.clone(module)
 	end
 	local emojis = {}
@@ -166,21 +167,41 @@ function screens.value(names: { [any]: string }, x: any): string
 	return "?"
 end
 
--- The same words, a float within a hair of Java's where it isn't Java's.
+-- The same words, a float within a hair of Java's where it isn't Java's. A color, the last word of what was drawn, has to
+-- be Java's: as a float it can be so near 0 that a hair is any other color.
 function screens.same(got: string, want: string, where: string)
 	if got == want then
 		return
 	end
-	local a, b = string.split(string.gsub(got, ";", " "), " "), string.split(string.gsub(want, ";", " "), " ")
-	assert.equal(#a, #b, `{where}: {got}`)
-	for i, word in b do
-		local x, y = tonumber(a[i]), tonumber(word)
-		if a[i] ~= word then
-			assert.equal(x ~= nil and y ~= nil, true, `{where}: {a[i]} for {word}`)
-			local p, q = Num.intBitsToFloat(Num.int32(x :: number)), Num.intBitsToFloat(Num.int32(y :: number))
-			assert.equal(math.abs(p - q) <= 1e-5 * math.max(1, math.abs(q)), true, `{where}: {p} for {q}`)
+	local parts = string.split(want, ";")
+	for n, part in string.split(got, ";") do
+		assert.truthy(parts[n], `{where}: {got}`)
+		local a, b = string.split(part, " "), string.split(parts[n], " ")
+		assert.equal(#a, #b, `{where}: {got}`)
+		local drew = b[1] == "region" or b[1] == "vertices"
+		for i, word in b do
+			local x, y = tonumber(a[i]), tonumber(word)
+			if a[i] ~= word then
+				assert.equal(x ~= nil and y ~= nil, true, `{where}: {a[i]} for {word}`)
+				if drew and i == #b then
+					assert.equal(
+						string.format("%08x", x :: number),
+						string.format("%08x", y :: number),
+						`{where}: color`
+					)
+				end
+				local p, q = Num.intBitsToFloat(Num.int32(x :: number)), Num.intBitsToFloat(Num.int32(y :: number))
+				local near = math.abs(p - q) <= 1e-5 * math.max(1, math.abs(q))
+				assert.equal(near, true, `{where}: {p} for {q} of {parts[n]}`)
+			end
 		end
 	end
+	assert.equal(#string.split(got, ";"), #parts, `{where}: {got}`)
+end
+
+-- A page's number, or the size of a texture that is none.
+local function page(texture: any): string
+	return if texture.page ~= nil then tostring(texture.page) else `{texture.width}x{texture.height}`
 end
 
 function screens.named(names: any, x: any): string?
@@ -188,7 +209,7 @@ function screens.named(names: any, x: any): string?
 		return nil
 	elseif names[x] == nil and Obj.instanceOf(x, TextureRegionDrawable) then
 		local t = x:getRegion()
-		return `region {t.texture.page} {bits(t.u, t.v, t.u2, t.v2)} {screens.value(names, x.tintField)}`
+		return `region {page(t.texture)} {bits(t.u, t.v, t.u2, t.v2)} {screens.value(names, x.tintField)}`
 	end
 	return screens.value(names, x)
 end
@@ -287,7 +308,7 @@ function screens.record(batch: any)
 	function batch.draw(_self: any, t: any, ...: number)
 		table.insert(
 			drawn,
-			`region {t.texture.page} {bits(t.u, t.v, t.u2, t.v2)} {bits(...)} {bits(Draw.getColor():toFloatBits())}`
+			`region {page(t.texture)} {bits(t.u, t.v, t.u2, t.v2)} {bits(...)} {bits(Draw.getColor():toFloatBits())}`
 		)
 	end
 	function batch.drawVertices(_self: any, texture: any, v: { number }, offset: number, amount: number)
@@ -298,7 +319,7 @@ function screens.record(batch: any)
 		end
 		table.insert(
 			drawn,
-			`vertices {texture.page} {amount}{if amount == 0 then "" else " " .. bits(x1, y1, x2, y2, v[offset + 3])}`
+			`vertices {page(texture)} {amount}{if amount == 0 then "" else " " .. bits(x1, y1, x2, y2, v[offset + 3])}`
 		)
 	end
 end

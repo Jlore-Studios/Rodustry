@@ -19,6 +19,7 @@
 -- turn of its two (FogControl.run). tools/parity/ParityRun.java runs Java's threads as often, so the two can be
 -- compared.
 local Blocks = require("../core/content/Blocks")
+local Connections = require("./Connections")
 local Core = require("../core/arc/Core")
 local EntityGroup = require("../core/entities/EntityGroup")
 local Events = require("../core/arc/Events")
@@ -26,7 +27,9 @@ local GlobalVars: any = require("../core/logic/GlobalVars")
 local Groups = require("../core/gen/Groups")
 local HeadlessApplication = require("./HeadlessApplication")
 local Lightning = require("../core/entities/Lightning")
+local Log = require("../core/arc/util/Log")
 local Mathf = require("../core/arc/math/Mathf")
+local NetServer = require("../core/core/NetServer")
 local PathClock = require("../core/ai/PathClock")
 local Pools = require("../core/arc/util/pooling/Pools")
 local PowerNode = require("../core/world/blocks/power/PowerNode")
@@ -46,7 +49,7 @@ Host.__index = Host
 
 type Module = { [string]: any }
 -- The fields of Core and Vars, and the statics a game changes.
-type Globals = { core: Module, vars: Module, maxSteps: number, maxRange: number }
+type Globals = { core: Module, vars: Module, maxSteps: number, maxRange: number, level: Log.LogLevel }
 
 export type Host = typeof(setmetatable(
 	{} :: {
@@ -54,6 +57,8 @@ export type Host = typeof(setmetatable(
 		app: any,
 		-- the game's core/Logic
 		logic: any,
+		-- the server's connections, all of them the host's own
+		connections: Connections.Provider,
 		-- the ContentLoader, which is Vars.content while the host is in
 		content: any,
 		-- the globals to put back at the next enter() or leave()
@@ -75,6 +80,7 @@ local function take(): Globals
 		vars = table.clone(Vars) :: any,
 		maxSteps = PathClock.maxSteps,
 		maxRange = PowerNode.maxRange,
+		level = Log.level,
 	}
 end
 
@@ -93,6 +99,7 @@ local function put(globals: Globals)
 	putBack(Core :: any, globals.core)
 	putBack(Vars :: any, globals.vars)
 	PathClock.maxSteps, PowerNode.maxRange = globals.maxSteps, globals.maxRange
+	Log.level = globals.level
 end
 
 local function aTick(): number
@@ -114,7 +121,10 @@ end
 function Host.launch(): Host
 	checkFree(2)
 	local outside = take()
-	local launcher = ServerLauncher.new()
+	-- Upstream's server writes who comes and what they say to its console. A host hears of that by events.
+	Log.level = Log.LogLevel.warn
+	local connections = Connections.provider()
+	local launcher = ServerLauncher.new(connections)
 	local app: any
 	local ok, drop, listen = pcall(Events.collect, function()
 		app = HeadlessApplication.new(launcher)
@@ -127,6 +137,7 @@ function Host.launch(): Host
 	local host = setmetatable({
 		app = app,
 		logic = launcher.logic,
+		connections = connections,
 		content = Vars.content,
 		swapped = outside,
 		drop = drop,
@@ -154,6 +165,8 @@ end
 -- steps from here on give the same game. Set its rules and load a map, then call logic:play().
 function Host.reset(self: Host, seed: number)
 	checkIn(self)
+	self.connections:closeServer()
+	Vars.net:disconnect()
 	self.logic:reset()
 	-- What was posted for a next frame that never came.
 	self.app.runnables:run()
@@ -173,6 +186,11 @@ function Host.reset(self: Host, seed: number)
 	end)
 	Time.updateGlobal()
 	Time.setDeltaProvider(aTick)
+	-- What the server and the universe know from before: who was kicked, how long it has all lasted.
+	Core.settings:clear()
+	Vars.netServer = NetServer.new()
+	local universe: any = Vars.universe
+	universe.secondsField, universe.secondCounter, universe.turnField, universe.turnCounter = 0, 0, 0, 0
 	Mathf.rand:setSeed(seed)
 	GlobalVars.rand:setSeed(seed)
 	Lightning.lastSeed = 0

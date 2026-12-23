@@ -172,6 +172,7 @@ public class VectorsUnitsScreens{
         {"ability.repairfield", "Repairs"}, {"ability.armorplate", "Plates"}, {"ability.armorplate.description", "ab"}};
 
     static String json() throws Exception{
+        app = Core.app; // whose queue VectorsUiScreens' play runs, as its own json sets it
         r = new java.util.Random(53);
         names.clear();
         Core.graphics = new MockGraphics(){

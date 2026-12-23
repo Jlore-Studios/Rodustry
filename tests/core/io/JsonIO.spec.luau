@@ -35,7 +35,8 @@ local function inGame()
 		content = Vars.content
 	end
 end
-local maps = Maps.new()
+-- Without new(), which listens for events: what the specs ask of it needs none of its fields.
+local maps: any = setmetatable({}, Maps)
 
 local function hex(bytes: buffer): string
 	local out = table.create(buffer.len(bytes))
