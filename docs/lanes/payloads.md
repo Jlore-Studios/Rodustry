@@ -47,21 +47,31 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
   - the warnings' icons, a unit taken apart (`UnitPayload` is whole), and the mouse cursors.
 
   Checked: the full run gave 3359 passed and 0 failed, content parity has no mismatch, and 130 of 132 parity scenarios
-  agree. Of 416 mutations of the launch, 19 survive, each equivalent or a guard no scenario can reach.
+  agree. Of 416 mutations of the launch, 19 survive, each equivalent or a guard, but for the call of
+  `deselect`, which slice 8 tests.
+
+- Slice 8, `lane/payloads-08-menus` (contains slice 7, `train/1223-0930` and
+  `lane/ui-10-styles`): the menus. `ItemSelection` whole, every
+  `buildConfiguration` and what each kind's `display` adds. `VectorsPayloads.java`'s `MenuScenario` opens them on real
+  buildings, clicks, searches, scrolls and leaves, and writes every element and where it is (`blockmenus.json`);
+  `tests/blockmenus.luau` does the same to the port's, for `ItemSelection.spec`. Also `BuildingComp.deselect`, the icons
+  and key bindings of `UnitCommand` and `UnitStance`, and `TextureAtlas`, whose two halves met.
+
+  Checked: the full run gave 3420 passed and 0 failed, content parity has no mismatch, and 130 of 132 parity scenarios
+  agree.
 
 ## Next
 
-1. The configuration menus, in `lane/payloads-08-menus` on top of `lane/ui-09-text`: `ItemSelection`, and every
-   `buildConfiguration` of the lane.
-2. What is left in the files that are `partial`, each named in its header, as its lane lands it (Needs).
+What is left in the files that are `partial`, each named in its header, as its lane lands it (Needs).
 
 ## Needs
 
 - `bullets`: a bullet that is a unit, for the two parity scenarios still pending, `ai-follow` and `turret-scathe`.
-- `ui`: `Bar`, for every `setBars`; `Styles` and `Tex`, for the menus and every `display`; fonts, for
-  `Block.drawPlaceText`.
-- `entities`: `BuildingComp`'s `getCursor`, `display` and `deselect`, which are stand-ins.
+- `ui`: `Bar`, for every `setBars`; fonts, for `Block.drawPlaceText`.
+- `entities`: `BuildingComp`'s `getCursor` and `display`, which are stand-ins.
 - `liquids`: `Control`, for the line a payload mass driver draws where it's placed.
+
+Other lanes' blocks that wait for `ItemSelection` (sorters, unloaders, the sandbox sources, duct routers) can use it.
 
 ## Decisions
 
@@ -82,8 +92,15 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
   class's, as `Fx` does.
 - `Time.runTask` runs by the wall clock on a thread of its own. The recorded launch has a `Timer` that only keeps the
   task and its delay, and both sides run it by hand once that many ticks have passed.
+- `ItemSelection.buildTable`'s eight overloads are one function, told apart by the type and number of its arguments.
+- The panel every building has is the entities lane's, so the vectors hold only the cells a kind adds after it.
+- The recorded menus have a font made up for them, whose letters' widths come from their codes, and every seventh content
+  lacks its icon.
 - A planet's `unlockedOnLand` holds a core, which is always unlocked, so the recorded launch adds a turret to see that
   what's on it is unlocked.
+
+- `ContentData` leaves a `KeyBind` as it is. `UnitCommand` and `UnitStance` hold `Binding`'s own objects, and filling them
+  from the dump would replace their keys with the dump's plain tables.
 
 ## Mutation checks
 
@@ -94,6 +111,11 @@ survives (a rounding too small to see, a flush the draw list has no use for).
 
 The launch: 416 changes. What survives draws the same (a color set again by the next call, a bound the values never sit on,
 the length of a vector set right after) or is the port's own guard.
+
+The menus: 228 changes, of which 16 survived the first cases. Four needed more of Java's (every overload of `buildTable`,
+a sector of another planet, a unit whose command can't be changed, an import under one a tick). The 12 left change nothing: a group
+that is cleared before its buttons are, a row ended twice, a check that `isFake` makes again, a step of two that ends the
+same rows of five.
 
 ## Open problems
 

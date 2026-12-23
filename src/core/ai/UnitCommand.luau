@@ -1,15 +1,16 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/UnitCommand.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: the commands are data, made by ContentData.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: the constructors are one function.
 
 -- Defines a pattern of behavior that an RTS-controlled unit should follow. Shows up in the command UI.
 --
 -- loadAll() has ContentData build the commands from the content dump (src/core/content/data/unitCommand.luau), which
 -- sets the statics below, upstream's names (UnitCommand.moveCommand), as it goes, and then gives each command upstream's
--- controller. Each static is nil until loadAll() runs. The keybinds are the dump's: Binding isn't ported.
+-- controller. Each static is nil until loadAll() runs. The keybinds are Binding's.
 --
 -- UnitCommand(name, icon, controller) and UnitCommand(name, icon, keybind, controller) are one constructor, told apart
 -- by its third argument: a function is the controller; anything else is the keybind, and the controller follows it.
+local Binding = require("../input/Binding") :: any
 local ContentData = require("../content/ContentData")
 local ContentType = require("../ctype/ContentType")
 local Core = require("../arc/Core")
@@ -109,6 +110,18 @@ end
 
 function UnitCommand.loadAll()
 	ContentData.load("unitCommand", "UnitCommand", UnitCommand :: any)
+
+	-- The dump keeps what each key binding holds: the object is Binding's.
+	UnitCommand.moveCommand.keybind = Binding.unitCommandMove
+	UnitCommand.repairCommand.keybind = Binding.unitCommandRepair
+	UnitCommand.rebuildCommand.keybind = Binding.unitCommandRebuild
+	UnitCommand.assistCommand.keybind = Binding.unitCommandAssist
+	UnitCommand.mineCommand.keybind = Binding.unitCommandMine
+	UnitCommand.enterPayloadCommand.keybind = Binding.unitCommandEnterPayload
+	UnitCommand.loadUnitsCommand.keybind = Binding.unitCommandLoadUnits
+	UnitCommand.loadBlocksCommand.keybind = Binding.unitCommandLoadBlocks
+	UnitCommand.unloadPayloadCommand.keybind = Binding.unitCommandUnloadPayload
+	UnitCommand.loopPayloadCommand.keybind = Binding.unitCommandLoopPayload
 
 	-- The controllers upstream's constructors take; the dump keeps only that each is a lambda. The rest have none.
 	-- Their modules require this one's, so each is required on first use.
