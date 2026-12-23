@@ -315,7 +315,11 @@ return {
 			return SPRITE
 		end
 		function list.source(_self: any, i: number): any
-			return sprites[i + 1][1]
+			return sprites[i + 1][1].texture
+		end
+		function list.uv(_self: any, i: number): ...any
+			local shown = sprites[i + 1][1]
+			return shown.u, shown.v, shown.u2, shown.v2
 		end
 		function list.rect(_self: any, i: number): ...any
 			return table.unpack(sprites[i + 1] :: any, 2, 6)
@@ -326,9 +330,9 @@ return {
 		local baker = FloorBaker.new(assets, parent)
 		local chunk = { x = 0, y = 0, dirty = false, baked = true, seen = 1 }
 		memory = false
-		assert.equal(baker:bake(chunk, list), false)
+		assert.equal(baker:bake(chunk, { list }), false)
 		memory = true
-		assert.equal(baker:bake(chunk, list), true)
+		assert.equal(baker:bake(chunk, { list }), true)
 		local floor = baker.floors[chunk]
 		local calls = floor.image.calls
 		assert.equal(floor.image.Size, roblox.Vector2.new(960, 960))
@@ -358,7 +362,7 @@ return {
 		assert.near(floor.part.CFrame.Z, -Space.STUDS_PER_UNIT * 116, 1e-4)
 		assert.equal(floor.part:FindFirstChildOfClass("Decal").TextureContent, world.contents[floor.image])
 		-- Again, on the same part.
-		assert.equal(baker:bake(chunk, list), true)
+		assert.equal(baker:bake(chunk, { list }), true)
 		assert.equal(baker.floors[chunk], floor)
 		assert.equal(#drawnImages, 4)
 		baker:drop(chunk)

@@ -69,6 +69,20 @@ See [LANES.md](../LANES.md). It owns `world/blocks/production` but the pumps, `w
 - A file whose class sets a `Sounds` field stays partial until `Sounds` is ported, even when that is all it lacks:
   `GenericCrafter`, `BurstDrill`, `Prop`, `WobbleProp`.
 
+`lane/production-06-saves` and `lane/production-07-savegames`: the save format, and a client's saves ([saves.md](saves.md)).
+
+`lane/production-08-worlds` (contains `lane/saves-07-worlds` and `train/1223-1330`): **M4's last check, end to end.** All 120
+map files upstream has, its own and its tests':
+
+- load, save, load again and play as Java's (`BundledMaps1` to `8`);
+- are hosted as the server's host command does, a quarter in each mode; a player joins, and the world sent is Java's byte
+  for byte, and loads on the client as Java's does (`PlayedMaps1` to `4`, against `save-played.json`, which
+  `VectorsSavesMaps.java` writes). One map of the 120 has no core, which both refuse in the same words.
+
+CI plays some of them each time. `RODUSTRY_MAPS=all lune run tests/run BundledMaps PlayedMaps` plays every one, 20 to 40
+minutes in one process, so run the parts side by side. Every file passed on 2026-12-23. Run it so after a change to the
+save format, the world's loading or `NetworkIO`.
+
 ## Conventions and decisions
 
 - The building classes follow "A block's building class" in [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md).
@@ -92,11 +106,9 @@ Taken from other lanes on 2026-12-23, as the coordinator asked:
 
 - **From `api`: loading and saving a world, and maps from Mindustry's files, on `src/api`** (docs/API.md, "To come", its
   first line). `api` keeps `requestAssets` and `requestWorld`, the packets, snapshots and the rest of that list.
-- From `saves`: the save format and `game/Saves` ([saves.md](saves.md)), and M4's last check.
 - What is left in `core/Logic` and `game/Universe`, `Schematics.savePreview`, and `DataPatcher`'s null in an array.
 
-In this order: `lane/production-08-worlds` (M4's last check: every map played on a server, sent to a player and loaded),
-`lane/production-09-ends`, then `lane/production-10-api-worlds`.
+In this order: `lane/production-09-ends`, then `lane/production-10-api-worlds`.
 
 Every parity scenario of the lane agrees with Java. What is left of the lane's files waits on others:
 
