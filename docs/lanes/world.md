@@ -146,6 +146,10 @@ What the sweep left because another lane has the file:
 - `ui`: `roblox/client/Launcher`'s warning that `MobileInput` isn't ported, which it is.
 - `power`: `BurstDrill.applyCurve` for a curve that only the dump names.
 
+A test that depends on its company: `core/logic/Logic`'s "weatherset ..." fails when `core/game/Saves` ran before it in the
+same process, on `main` too (`lune run tests/run core/game/Saves core/logic/Logic`): one random number more is taken. CI
+has the two in different parts. For `saves` or `systems`.
+
 What stays an error by design: Java's library beyond what the game uses (`src/core/java`, `Streams` into a `ByteBuffer`,
 `Json` of a type nobody knows, a shader for a `CacheBatch`), and a content pack's class that isn't there. `Net` has no
 `handleException`: only Arc's own transport calls it.
