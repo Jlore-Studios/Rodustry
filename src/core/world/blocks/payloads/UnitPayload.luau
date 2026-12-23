@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/UnitPayload.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the warning's default icon.
 
 -- A unit carried as a payload: the unit itself, out of the world, with this
 -- payload's reads (its type, hit size, cost and build time) read off it.
@@ -11,14 +11,18 @@
 -- Payload's defaults it doesn't define are copied in below.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Drawing: draw and drawShadow past their dead-type guards. Icon regions
---     stay nil, as every block's do, so the overlay only ever sets its timer.
+--   - The warning over a payload with no overlay region of its own: gen.Icon (ui's lane).
+local Color = require("../../../arc/graphics/Color")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
+local Interp = require("../../../arc/math/Interp")
+local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Payload = require("./Payload")
 local Position = require("../../../arc/math/geom/Position")
+local Time = require("../../../arc/util/Time")
 local Tmp = require("../../../arc/util/Tmp")
 local Units = require("../../../entities/Units")
 local Vars = require("../../../Vars")
@@ -158,22 +162,44 @@ function UnitPayload.dump(self: UnitPayload): boolean
 	return true
 end
 
-function UnitPayload.drawShadow(self: UnitPayload, _alpha: number)
+function UnitPayload.drawShadow(self: UnitPayload, alpha: number)
 	--TODO should not happen
 	if self.unit.type == nil then
 		return
 	end
 
-	notPorted("rendering")
+	self.unit.type:drawSoftShadow(self.unit, alpha)
 end
 
 function UnitPayload.draw(self: UnitPayload)
 	--TODO should not happen
-	if self.unit.type == nil then
+	local unit = self.unit
+	if unit.type == nil then
 		return
 	end
 
-	notPorted("rendering")
+	local e = unit.elevation
+	unit.elevation = 0
+	Draw.scl(1, 1)
+	unit.type:draw(unit)
+	unit.elevation = e
+
+	--draw warning
+	if self.overlayTime > 0 then
+		local z = Draw.z()
+		Draw.z(Layer.groundUnit + 1)
+		local region = if self.overlayRegion == nil then notPorted("Icon") else self.overlayRegion
+		Draw.color(Color.scarlet)
+		Draw.alpha(f32(f32(0.8) * Interp.exp5Out(self.overlayTime)))
+
+		local size = 8
+		Draw.rect(region, unit.x, unit.y, size, size)
+
+		Draw.reset()
+
+		self.overlayTime = Num.max(f32(self.overlayTime - f32(Time.delta / self.overlayDuration)), 0)
+		Draw.z(z)
+	end
 end
 
 function UnitPayload.icon(self: UnitPayload): any

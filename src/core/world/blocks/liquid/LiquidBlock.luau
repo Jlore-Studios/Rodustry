@@ -1,18 +1,23 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/liquid/LiquidBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, icons and building; no drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, icons, drawTiledFrames and building; no other drawing.
 
 -- A block that holds liquid and shows it between a bottom and a top region: upstream's
 -- base for everything in this package that isn't a bridge.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: drawTiledFrames reads the fluid frames, which stay unported. The
---     regions stay nil, and icons hands them back unset.
+--   - Rendering: the building's draw.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
+local Drawf = require("../../../graphics/Drawf")
 local Env = require("../../meta/Env")
 local Num = require("../../../java/Num")
+local Tmp = require("../../../arc/util/Tmp")
+local Vars = require("../../../Vars")
+
+local f32 = Num.f32
+local tilesize = Vars.tilesize
 
 local LiquidBlock = setmetatable({}, Block)
 LiquidBlock.__index = LiquidBlock
@@ -47,20 +52,59 @@ function LiquidBlock.icons(self: LiquidBlock): { any }
 	return { self.bottomRegion, self.topRegion }
 end
 
--- Upstream's two statics are one here (the short one's padding fills the four pads);
--- both read the fluid frames to draw.
+-- Upstream's two statics are one here: drawTiledFrames(size, x, y, padding, liquid, alpha) fills the four pads.
 function LiquidBlock.drawTiledFrames(
-	_size: number,
-	_x: number,
-	_y: number,
-	_padLeft: number,
-	_padRight: any,
-	_padTop: any,
-	_padBottom: number?,
-	_liquid: any?,
-	_alpha: number?
+	size: number,
+	x: number,
+	y: number,
+	padLeft: number,
+	padRight: any,
+	padTop: any,
+	padBottom: number?,
+	liquid: any,
+	alpha: number?
 )
-	notPorted("rendering")
+	if padBottom == nil then
+		LiquidBlock.drawTiledFrames(size, x, y, padLeft, padLeft, padLeft, padLeft, padRight, padTop)
+		return
+	end
+	local region = Vars.renderer.fluidFrames[if liquid.gas then 2 else 1][liquid:getAnimationFrame() + 1]
+	local toDraw = Tmp.tr1
+
+	local leftBounds = size / 2 * tilesize - padRight
+	local bottomBounds = size / 2 * tilesize - padTop
+	local color = Tmp.c1:set(liquid.color):aFloat(1)
+
+	for sx = 0, size - 1 do
+		for sy = 0, size - 1 do
+			local relx, rely = sx - (size - 1) / 2, sy - (size - 1) / 2
+
+			toDraw:set(region)
+
+			-- truncate region if at border
+			local rightBorder, topBorder = relx * tilesize + padLeft, rely * tilesize + padBottom
+			local squishX = f32(rightBorder + tilesize / 2 - leftBounds)
+			local squishY = f32(topBorder + tilesize / 2 - bottomBounds)
+			local ox, oy = 0, 0
+
+			if squishX >= 8 or squishY >= 8 then
+				continue
+			end
+
+			-- cut out the parts that don't fit inside the padding
+			if squishX > 0 then
+				toDraw:setWidth(toDraw.width - squishX * 4)
+				ox = -squishX / 2
+			end
+
+			if squishY > 0 then
+				toDraw:setY(toDraw:getY() + squishY * 4)
+				oy = -squishY / 2
+			end
+
+			Drawf.liquid(toDraw, x + rightBorder + ox, y + topBorder + oy, alpha :: number, color)
+		end
+	end
 end
 
 -- Java's LiquidBlock.LiquidBuild.

@@ -1,12 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/draw/DrawBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data and hooks; drawing and the atlas error.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: drawPlan(Block) is drawPlanBlock, and adopt is new.
 
 -- An implementation of custom rendering behavior for a crafter block. This is used mostly for mods.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": what a subclass draws (rendering)
--- and finalIcons where it reaches Core.atlas. The empty hooks, icons, expectCrafter and the constructors'
--- data are whole, held to Java's by drawers.json (tools/extract/Vectors.java).
+-- The constructors' data is held to Java's by drawers.json (tools/extract/Vectors.java), and what every drawer
+-- draws by drawerdraws.json (tools/extract/VectorsView.java).
 --
 -- Where the port differs from Java:
 --   - drawPlan(Block, plan, list) is drawPlanBlock here, beside the drawPlan boolean field DrawRegion and
@@ -14,8 +13,9 @@
 --   - adopt is port-only: it gives a content dump's plain drawer table its ported class in a new table, a
 --     DrawMulti's drawers and a part-based drawer's parts with it, as UnitType's init does its weapons; a
 --     class not ported stays the table.
---     Block's init runs it on a dumped drawer. An Interp object the dump carries (a PowIn by its power)
---     stays that table, so the content check still compares it; a hand-made drawer holds the function.
+--     Block's init runs it on a dumped drawer.
+--   - A region is nil until load runs, and found takes that for a region the atlas hasn't.
+local Core = require("../../arc/Core")
 local Rand = require("../../arc/math/Rand")
 
 local DrawBlock = {}
@@ -25,8 +25,9 @@ export type DrawBlock = any
 
 DrawBlock.rand = Rand.new()
 
-local function notPorted(what: string): never
-	error(`DrawBlock: not yet ported ({what})`, 3)
+-- Whether region was loaded and the atlas had it. A region is nil until load runs, which Java's drawing never sees.
+function DrawBlock.found(region: any): boolean
+	return region ~= nil and region:found()
 end
 
 function DrawBlock.construct(self: DrawBlock)
@@ -61,13 +62,14 @@ end
 
 function DrawBlock.finalIcons(self: DrawBlock, block: any): { any }
 	if self.iconOverride ~= nil then
-		return notPorted("Core.atlas")
+		local out = table.create(#self.iconOverride)
+		for i, suffix in self.iconOverride do
+			out[i] = Core.atlas:find(block.name .. suffix)
+		end
+		return out
 	end
 	local icons = self:icons(block)
-	if #icons == 0 then
-		return notPorted("Core.atlas")
-	end
-	return icons
+	return if #icons == 0 then { Core.atlas:find("error") } else icons
 end
 
 function DrawBlock.expectCrafter(_self: DrawBlock, block: any): any
@@ -91,30 +93,34 @@ local function isDrawerClass(class: any): boolean
 end
 
 -- A part-based drawer's dumped parts (DrawTurret's and DrawBlockParts', ammo parts included) take
--- their classes the same way, in a Seq or in the plain array a decode left.
+-- their classes the same way, and the lists and maps a decode left plain become Java's Seq and ObjectMap.
 local function adoptParts(drawer: any)
 	if type(drawer.parts) ~= "table" and type(drawer.ammoParts) ~= "table" then
 		return
 	end
 	local DrawPart = (require :: any)("../../entities/part/DrawPart")
+	local ObjectMap = (require :: any)("../../arc/struct/ObjectMap")
 	local Seq = (require :: any)("../../arc/struct/Seq")
 	local function each(parts: any)
-		if Seq.instanceOf(parts) then
-			for i = 0, parts.size - 1 do
-				parts:set(i, DrawPart.adopt(parts:get(i)))
-			end
-		elseif type(parts) == "table" then
-			for i, part in parts do
-				parts[i] = DrawPart.adopt(part)
-			end
+		for i, part in parts do
+			parts[i] = DrawPart.adopt(part)
 		end
 	end
-	each(drawer.parts)
+	if type(drawer.parts) == "table" then
+		if not Seq.instanceOf(drawer.parts) then
+			drawer.parts = Seq.new():addAll(drawer.parts)
+		end
+		for i = 0, drawer.parts.size - 1 do
+			drawer.parts:set(i, DrawPart.adopt(drawer.parts:get(i)))
+		end
+	end
 	local ammoParts = drawer.ammoParts
 	if type(ammoParts) == "table" then
 		if type(ammoParts["$map"]) == "table" then
+			drawer.ammoParts = ObjectMap.new()
 			for _, pair in ammoParts["$map"] do
 				each(pair[2])
+				drawer.ammoParts:put(pair[1], pair[2])
 			end
 		elseif getmetatable(ammoParts) ~= nil and type(ammoParts.values) == "function" then
 			for _, ammo in ammoParts:values() do

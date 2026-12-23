@@ -1,21 +1,22 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/draw/DrawPlasma.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data; load errors at the atlas past emitLight.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: none past the language's.
 
--- Layered spinning plasma regions over DrawFlame's light fields. DrawBlock's header covers what is
--- partial: load sets emitLight, then errors on Core.atlas before the regions are found, and draw and
--- drawLight error on rendering.
+-- Layered spinning plasma regions over DrawFlame's light fields.
+local Blending = require("../../arc/graphics/Blending")
 local Color = require("../../arc/graphics/Color")
+local Core = require("../../arc/Core")
+local Draw = require("../../arc/graphics/g2d/Draw")
+local Drawf = require("../../graphics/Drawf")
 local DrawFlame = require("./DrawFlame")
+local Mathf = require("../../arc/math/Mathf")
+local Time = require("../../arc/util/Time")
+local Tmp = require("../../arc/util/Tmp")
 
 local DrawPlasma = setmetatable({}, DrawFlame)
 DrawPlasma.__index = DrawPlasma
 
 export type DrawPlasma = any
-
-local function notPorted(what: string): never
-	error(`DrawPlasma: not yet ported ({what})`, 3)
-end
 
 function DrawPlasma.construct(self: DrawPlasma)
 	DrawFlame.construct(self)
@@ -35,17 +36,36 @@ function DrawPlasma.new(): DrawPlasma
 	return self
 end
 
-function DrawPlasma.load(_self: DrawPlasma, block: any)
+function DrawPlasma.load(self: DrawPlasma, block: any)
 	block.emitLight = true
-	return notPorted("Core.atlas")
+	self.regions = table.create(self.plasmas)
+	for i = 0, self.plasmas - 1 do
+		self.regions[i + 1] = Core.atlas:find(block.name .. self.suffix .. i)
+	end
 end
 
-function DrawPlasma.drawLight(_self: DrawPlasma, _build: any)
-	return notPorted("rendering")
+function DrawPlasma.drawLight(self: DrawPlasma, build: any)
+	Drawf.light(
+		build.x,
+		build.y,
+		(110 + Mathf.absin(5, 5)) * build:warmup(),
+		Tmp.c1:set(self.plasma2):lerp(self.plasma1, Mathf.absin(7, 0.2)),
+		0.8 * build:warmup()
+	)
 end
 
-function DrawPlasma.draw(_self: DrawPlasma, _build: any)
-	return notPorted("rendering")
+function DrawPlasma.draw(self: DrawPlasma, build: any)
+	Draw.blend(Blending.additive)
+	for i = 0, #self.regions - 1 do
+		local r = self.regions[i + 1].width * self.regions[i + 1]:scl()
+			- 3
+			+ Mathf.absin(Time.time, 2 + i * 1, 5 - i * 0.5)
+		Draw.color(self.plasma1, self.plasma2, i / #self.regions)
+		Draw.alpha((0.3 + Mathf.absin(Time.time, 2 + i * 2, 0.3 + i * 0.05)) * build:warmup())
+		Draw.rect(self.regions[i + 1], build.x + self.x, build.y + self.y, r, r, build:totalProgress() * (12 + i * 6))
+	end
+	Draw.color()
+	Draw.blend()
 end
 
 -- Whether x is a DrawPlasma: its class, or a superclass of its class, is DrawPlasma.

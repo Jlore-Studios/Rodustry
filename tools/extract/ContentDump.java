@@ -18,8 +18,12 @@
 //   shared instances               {"$static": "<class>.<field>"}: an object (not content, an effect, a color, an enum,
 //                                  a collection or an array) that a public static field of its own class or a
 //                                  superclass holds, by identity: BuildVisibility.shown, CacheLayer.normal
-//   textures, sounds, fonts, UI    {"$asset": "<class>"}: rendering state, not ported as data
-//   lambdas                        {"$lambda": "<class that declares it>"}: behavior, ported by hand
+//   textures, sounds, fonts, UI    {"$asset": "<class>"}: rendering state, not ported as data (a Blending is $static)
+//   lambdas                        {"$lambda": "<class that declares it>"}: behavior, ported by hand. An Interp or a
+//                                  part's PartProgress that upstream names also has "$fn", which function it is: the
+//                                  constant's name ("slope", "warmup"), or a list of the method that made it and what
+//                                  it was given: ["delay", {"$lambda": ..., "$fn": "warmup"}, 0.5]. One that upstream
+//                                  doesn't name has "$held" instead, the numbers it captured, if there are any.
 //   random generators              {"$rand": true}: arc.math.Rand seeds itself from the clock; its state is not data
 //   effects                        {"$effect": <id>}, written in full in effect.json
 //   tech tree nodes                {"$tech": <index in TechTree.all>}, written in full in techtree.json
@@ -28,7 +32,8 @@
 //   other objects                  {"$class": "<class>", "$anon": true if anonymous, <fields>}. An anonymous class
 //                                  also has "$extends", its superclass, and "$overrides", the methods it declares,
 //                                  sorted: those are ported by hand, and an empty list means it only sets fields. An object met again within the same
-//                                  entry is {"$same": "<path where it was first written>"}. A field a subclass shadows
+//                                  entry is {"$same": "<path where it was first written>"}, unless it is an Interp, which is
+//                                  as good as a value. A field a subclass shadows
 //                                  is written as "<name>@<declaring class>".
 //
 // A top-level entry also has "$field" where a static field holds it: "Blocks.scrapWall" (FIELD_HOLDERS lists the
@@ -42,6 +47,7 @@ import arc.*;
 import arc.backend.headless.*;
 import arc.files.*;
 import arc.graphics.*;
+import arc.math.*;
 import arc.struct.*;
 import mindustry.*;
 import mindustry.core.*;
@@ -49,6 +55,7 @@ import mindustry.content.*;
 import mindustry.content.TechTree.*;
 import mindustry.ctype.*;
 import mindustry.entities.*;
+import mindustry.entities.part.DrawPart.*;
 import mindustry.net.*;
 import org.junit.jupiter.api.*;
 
@@ -121,6 +128,7 @@ public class ContentDump{
     static void writeAll(Path dir) throws Exception{
         java.nio.file.Files.createDirectories(dir);
         findFields();
+        findFunctions();
         Seq<Content>[] map = content.getContentMap();
         for(ContentType type : ContentType.all){
             Seq<Content> list = map[type.ordinal()];
@@ -172,6 +180,46 @@ public class ContentDump{
         return at >= 0 ? n.substring(0, at) : n;
     }
 
+    /** The lambdas that constants of Interp and PartProgress hold, by identity, and each constant's name. */
+    static final IdentityHashMap<Object, String> CONSTANTS = new IdentityHashMap<>();
+    /** The methods that make a PartProgress, by the class of the lambda they return: each expression has a class of its own. */
+    static final Map<Class<?>, Maker> MAKERS = new HashMap<>();
+
+    /** A method that makes a lambda, and the field of the lambda that holds each of its arguments. */
+    record Maker(String name, Field[] held){}
+
+    static void findFunctions() throws ReflectiveOperationException{
+        MAKERS.clear();
+        for(Class<?> type : new Class<?>[]{Interp.class, PartProgress.class}){
+            for(Field f : type.getDeclaredFields()){
+                Object o = f.get(null);
+                if(o != null && isLambda(o.getClass())) CONSTANTS.putIfAbsent(o, f.getName());
+            }
+        }
+        List<Method> methods = new ArrayList<>(List.of(Class.forName("mindustry.entities.part.DrawPart$CompatFix").getDeclaredMethods()));
+        methods.add(PartProgress.class.getDeclaredMethod("constant", float.class));
+        for(Method m : methods){
+            if(!Modifier.isStatic(m.getModifiers()) || m.isSynthetic()) continue;
+            //arguments that differ from each other, to find each among what the lambda holds
+            Object[] args = new Object[m.getParameterCount()];
+            for(int i = 0; i < args.length; i++){
+                float value = 0.125f * (i + 1);
+                Class<?> type = m.getParameterTypes()[i];
+                args[i] = type == float.class ? (Object)value : type == PartProgress.class ? (PartProgress)(p -> value) :
+                    type == Interp.class ? (Interp)(a -> value) : (PartFunc)(a, b) -> value;
+            }
+            m.setAccessible(true);
+            Object made = m.invoke(null, args);
+            Field[] held = new Field[args.length];
+            for(Field f : made.getClass().getDeclaredFields()){
+                f.setAccessible(true);
+                for(int i = 0; i < args.length; i++) if(args[i].equals(f.get(made))) held[i] = f;
+            }
+            if(Arrays.asList(held).contains(null)) throw new IllegalStateException("an argument of " + m + " isn't held by what it makes");
+            if(MAKERS.put(made.getClass(), new Maker(m.getName(), held)) != null) throw new IllegalStateException(m + " makes another method's lambda");
+        }
+    }
+
     static String ref(Content c){
         String type = c.getContentType().name();
         if(c instanceof MappableContent m) return type + "/" + m.name;
@@ -199,7 +247,7 @@ public class ContentDump{
 
     static boolean isAsset(Class<?> c){
         String n = c.getName();
-        if(c == Color.class) return false;
+        if(c == Color.class || c == Blending.class) return false;
         return n.startsWith("arc.graphics.") || n.startsWith("arc.audio.") || n.startsWith("arc.scene.")
             || n.startsWith("arc.freetype.") || n.startsWith("arc.assets.") || n.startsWith("mindustry.graphics.g3d.");
     }
@@ -264,6 +312,53 @@ public class ContentDump{
         final StringBuilder out = new StringBuilder();
         final IdentityHashMap<Object, String> seen = new IdentityHashMap<>();
 
+        /** The numbers a lambda captured: its own, or the ones that the anonymous object it was made in did. */
+        static void numbers(Object v, List<Object> held) throws IllegalAccessException{
+            for(Field f : v.getClass().getDeclaredFields()){
+                if(!f.isSynthetic() && !v.getClass().isHidden() || Modifier.isStatic(f.getModifiers())) continue;
+                f.setAccessible(true);
+                Object o = f.get(v);
+                if(o instanceof Number) held.add(o);
+                else if(isLambda(v.getClass()) && o != null && o.getClass().isAnonymousClass()) numbers(o, held);
+            }
+        }
+
+        /** Writes which function a lambda is, if upstream names it, and if not, what a hand-written one captured. */
+        void function(Object v, String path, int depth){
+            String constant = CONSTANTS.get(v);
+            Maker maker = MAKERS.get(v.getClass());
+            if(constant != null){
+                out.append(", \"$fn\": ").append(quote(constant));
+            }else if(maker != null){
+                int n = 0;
+                out.append(", \"$fn\": [").append(quote(maker.name));
+                for(Field f : maker.held){
+                    out.append(", ");
+                    try{
+                        value(f.get(v), path + "(" + n++ + ")", depth + 1);
+                    }catch(IllegalAccessException e){
+                        throw new IllegalStateException(e);
+                    }
+                }
+                out.append(']');
+            }else if(v instanceof Interp || v instanceof PartProgress){
+                List<Object> held = new ArrayList<>();
+                try{
+                    numbers(v, held);
+                }catch(IllegalAccessException e){
+                    throw new IllegalStateException(e);
+                }
+                if(!held.isEmpty()){
+                    out.append(", \"$held\": [");
+                    for(int i = 0; i < held.size(); i++){
+                        if(i > 0) out.append(", ");
+                        value(held.get(i), path, depth + 1);
+                    }
+                    out.append(']');
+                }
+            }
+        }
+
         void value(Object v, String path, int depth){
             if(v == null){ out.append("null"); return; }
             Class<?> c = v.getClass();
@@ -295,7 +390,9 @@ public class ContentDump{
             }else if(isAsset(c)){
                 out.append("{\"$asset\": ").append(quote(c.getName())).append('}');
             }else if(isLambda(c)){
-                out.append("{\"$lambda\": ").append(quote(lambdaName(c))).append('}');
+                out.append("{\"$lambda\": ").append(quote(lambdaName(c)));
+                function(v, path, depth);
+                out.append('}');
             }else if(v instanceof arc.math.Rand){
                 out.append("{\"$rand\": true}");
             }else if(v instanceof Effect e && depth > 0){
@@ -308,7 +405,7 @@ public class ContentDump{
                 out.append("{\"$static\": ").append(quote(staticName(v))).append('}');
             }else if(depth >= MAX_DEPTH){
                 throw new IllegalStateException("nested past " + MAX_DEPTH + " levels at " + path + " (" + c.getName() + ")");
-            }else if(seen.containsKey(v)){
+            }else if(seen.containsKey(v) && !(v instanceof Interp)){
                 out.append("{\"$same\": ").append(quote(seen.get(v))).append('}');
             }else if(c.isArray()){
                 seen.put(v, path);
