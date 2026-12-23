@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- What the place plays, round after round: a mode, and its maps in turn. Two attributes of ServerStorage say it, which
--- demo.project.json sets and anyone can change in Studio:
+-- What a place plays, round after round: a mode, and its maps in turn. In the demo place two attributes of ServerStorage say
+-- it, which demo.project.json sets and anyone can change in Studio:
 --
 --   RodustryMode   "survival", "attack", "sandbox" or "pvp", upstream's modes, or "hexPvp" or "towerDefense", Rodustry's own
 --   RodustryMaps   the maps, by name, with commas between them; all that the mode has if there are none

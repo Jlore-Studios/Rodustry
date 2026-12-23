@@ -9,7 +9,8 @@ One world of the public API ([API.md](../API.md)) after another, a round each, o
 
 | Module | What it does |
 |---|---|
-| `server/init.server` | The demo place's entry: puts the ones below together. |
+| `server/init` | What a place's script calls, `Server.start` ([host.md](host.md)): puts the ones below together. |
+| `demo/server.server` | The demo place's script. |
 | `server/Game` | The rounds and the players in them: `enter`, `leave`, kicks, a round's end, a world that fails. |
 | `server/Link` | The remotes: intents that are well formed and not too many go in, a player's packets go out. |
 | `server/Texts` | Between a player's intents and the world: no text gets in before the filter has seen it. |

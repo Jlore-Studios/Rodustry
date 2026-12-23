@@ -40,7 +40,7 @@ local function node(path: string): any
 	}
 end
 
-local ROOTS = { RodustryShared = "roblox/shared", Rodustry = "src" }
+local ROOTS = { RodustryShared = "roblox/shared", Rodustry = "src", RodustryServer = "roblox/server" }
 
 -- What a test gives and sees: the services by name, workspace, what was warned, and the Content made of each object.
 export type World = {
@@ -105,6 +105,11 @@ function host.new(): World
 				return world.replicated[name]
 			end,
 		},
+		ServerScriptService = {
+			WaitForChild = function(_self: any, name: string): any
+				return node(ROOTS[name] or error(`ServerScriptService has no {name}`))
+			end,
+		},
 	}
 	function world.game.IsLoaded(): boolean
 		return true
@@ -112,7 +117,7 @@ function host.new(): World
 	function world.game.GetService(_self: any, name: string): any
 		return world.services[name] or error(`the test gives no {name}`)
 	end
-	-- Loads roblox/<...>.luau once. A module outside roblox/ is the pure port's, which Lune's own require loads.
+	-- Loads roblox/<...>.luau once, or a folder's init. A module outside roblox/ is the pure port's, which Lune's own require loads.
 	function world.load(path: string): any
 		if world.modules[path] ~= nil then
 			return world.modules[path]
@@ -121,6 +126,8 @@ function host.new(): World
 		end
 		if string.sub(path, 1, 7) ~= "roblox/" then
 			return require(`../../{path}`) :: any
+		elseif not fs.isFile(`{path}.luau`) then
+			return world.load(`{path}/init`)
 		end
 		local folder = string.match(path, "^(.*)/") :: string
 		local environment: any = {
