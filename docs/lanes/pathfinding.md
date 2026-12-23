@@ -31,17 +31,18 @@ renderers' from `tools/extract/VectorsRenderers.java`.
   share.
 - Slice 9 (`lane/pathfinding-09-menus`, on slice 8 and merge train 1223-0730): `MenuRenderer`, held to Java's tile by
   tile over ten seeds, with its lists and frames, and `DebugCollisionRenderer`.
-- Slice 10 (`lane/pathfinding-10-minimap`, on slice 9, `lane/view-08-fonts`, `lane/maps-05-planet-drawing` and
-  `lane/production-06-saves`): `MinimapRenderer`, held to Java's by every pixel of its picture over three worlds as they
+- Slice 10 (`lane/pathfinding-10-minimap`, on merge train 1223-1030, `lane/view-09-loading`, `lane/production-06-saves`
+  and an earlier `lane/maps-05-planet-drawing`): `MinimapRenderer`, held to Java's by every pixel of its picture over three worlds as they
   change, and by all it draws in 42 frames. A sorter, a duct router and a light have it paint them anew.
   `ControlPathfinder`'s debug overlay, with which `ai/` has nothing left of this lane's.
 
 ## Next
 
-1. `LoadRenderer`. What it needs (`Camera3D`, `MeshBuilder` and the fonts) is on slice 10's branch.
-2. What is partial in `entities/bullet`'s and `world/consumers`' drawing and display, with the bullets lane's branches
+The renderers in `mindustry/graphics` are done: `LoadRenderer` is the view lane's, on `lane/view-09-loading`.
+
+1. What is partial in `entities/bullet`'s and `world/consumers`' drawing and display, with the bullets lane's branches
    in: the coordinator gave it to this lane. `core/Renderer` is the liquids lane's.
-3. A parity scenario with a wave walking to a core.
+2. A parity scenario with a wave walking to a core.
 
 ## Decisions
 
@@ -108,10 +109,6 @@ renderers' from `tools/extract/VectorsRenderers.java`.
 - `units`: nothing from here is in the way of `UnitType.initPathType` now: both pathfinders and their cost functions are
   in. `pathCost` is a function of `ControlPathfinder.costTypes`, and `pathCostId` its index there.
 - `view`: the host's part of the steps `list`, `bufferBegin` and `bufferEnd`.
-- `production`: `SaveVersion.spec` and `SaveVersions.spec` fail after two other specs in the same process, on
-  `lane/production-06-saves` itself: `lune run tests/run core/entities/abilities/AbilityVectors core/gen/Groups
-  core/io/SaveVersion`. The entities region has other bytes, and as many. Neither spec does it alone, and it isn't the
-  identity hashes.
 - `production`: `TiledFloor` and `TiledWall` still error where they have the floor's renderer cache a tile anew.
   `Vars.renderer.blocks.floor:recacheTile(other)` is there now.
 - `distribution` and `defense`: `CoreBuild`, `DoorBuild` and the turrets' buildings. Until a block names its own,
@@ -121,6 +118,8 @@ renderers' from `tools/extract/VectorsRenderers.java`.
 
 ## Open problems
 
-`lane/pathfinding-10-minimap` holds three lanes' open branches, and five specs fail on it that this lane's work doesn't
-touch: `BundledMaps4`, `LogicDraws`, `EntityIO`, `Universe` and `World`. They fail the same on the merge commit before
-any of it (f08c1e88). `maps` and `production` conflict with merge train 1223-1030 too, in eight files.
+- `production` and `maps` each have a `MapPreviewLoader`, so `lane/production-06-saves` and
+  `lane/maps-05-planet-drawing` conflict, in six files. Slice 10 has production's, and none of its work depends on which
+  one stays.
+- `tests/payloadreplay.luau` leaves `Vars.state.tick` where its last scenario ended. `tests/turretreplay.luau` starts
+  from 0 now, since `BeamVectors.spec` failed after `AcceleratorLaunch.spec` in one process, in `main` too.
