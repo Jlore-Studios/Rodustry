@@ -85,20 +85,6 @@ export type Player = {
 	kicked: string?,
 }
 
--- What the server says of itself, a StringValue with an attribute.
-local function about(): any
-	local attributes: { [string]: any } = {}
-	return {
-		Value = "",
-		GetAttribute = function(_self: any, name: string): any
-			return attributes[name]
-		end,
-		SetAttribute = function(_self: any, name: string, value: any)
-			attributes[name] = value
-		end,
-	}
-end
-
 -- Roblox with a window of 200 by 100, whose top bar takes 10.
 -- Roblox's services, with what the player does in the test's hands: player.uis' events, player.mouse, player.boxes (the
 -- TextBoxes made, from the first) and player.buttons. player.files
@@ -192,7 +178,7 @@ function players.setup(): Player
 		end,
 	}
 	-- The remotes of the game: what the client sent, and what the server's do as they fire.
-	player.sent, player.remotes, player.about = {}, {}, about()
+	player.sent, player.remotes, player.about = {}, {}, host.about()
 	for _, name in { "Events", "Packets", "Snapshots" } do
 		player.remotes[name] = host.signal()
 	end

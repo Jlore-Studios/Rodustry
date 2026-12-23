@@ -716,8 +716,8 @@ return keep({ Core, EntityIO, Time, Vars }, {
 			-- It is what the server says that counts, which has them come less often when they are many. One that says nothing gets
 			-- upstream's way.
 			interval = 400
-			local slower = longest({ 0, 0, 0, 0, EVERY, 0, 0, 0, 0, 0 })
-			assert.truthy(slower < SPEED * 1.1, tostring(slower))
+			local slower = longest({ 0, 0, 0, 0, 2 * EVERY, EVERY, 0, 0, 0, 0 })
+			assert.truthy(slower <= 3.4, tostring(slower))
 			interval = 0
 			assert.near(longest({ 0, 0, 0, 0, EVERY, 0, 0, 0, 0, 0 }), 36, 0.1)
 		end)

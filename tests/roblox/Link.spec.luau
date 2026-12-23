@@ -257,7 +257,7 @@ return {
 				end,
 			}
 		end
-		remotes.About = { Value = "" }
+		remotes.About = host.about()
 		server.load("roblox/shared/Remotes").create = function(): any
 			return remotes
 		end
