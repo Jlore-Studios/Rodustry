@@ -90,6 +90,16 @@ function HostGraphics.getFramesPerSecond(self: HostGraphics): number
 	return self.fps
 end
 
+-- How large to draw the interface to a player with fingers, in pixels to one of its units. Upstream goes by the screen's
+-- density (Scl): a point of a phone, which is a pixel here, has 1.5 units. It never draws a unit smaller than a pixel, so
+-- this comes on top. Roblox's top bar takes some of the height too, so where fewer than 500 units would be left, which
+-- upstream's tallest dialogs need, they are smaller yet.
+function HostGraphics.phoneScale(self: HostGraphics): number
+	local insets = self:getSafeInsets()
+	local height = self:getHeight() - insets[3] - insets[4]
+	return math.clamp(height / 500, 0.5, 2 / 3)
+end
+
 function HostGraphics.getDensity(_self: HostGraphics): number
 	return 1
 end

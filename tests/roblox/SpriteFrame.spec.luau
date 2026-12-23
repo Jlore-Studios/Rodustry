@@ -954,7 +954,7 @@ return {
 		local list = drawn.setup()
 		local backend = newBackend()
 		local page = { font = { file = "a" } }
-		local gold = { name = "wide@gold" }
+		local gold: any = { name = "wide@gold" }
 		local sprites = SpriteFrame.new(backend, {
 			find = function(texture: any): (number?, any)
 				return if texture == page then 64 else nil, nil
@@ -1021,6 +1021,21 @@ return {
 		end)
 		assert.equal(backend.visible()[1].look.image, "wide")
 		assert.equal(#backend.visible(), 1)
+		-- One that repeats has the skin's image repeat.
+		local whole, texture = Core.atlas:find("wide"), Core.atlas:find("wide").texture
+		local wrap = texture.uWrap
+		texture.uWrap, gold.uWrap = { name = "repeat" }, { name = "repeat" } :: any
+		frame(list, sprites, function()
+			DrawList.who = { skin = "gold" }
+			local twice = TextureRegion.new(whole)
+			twice.u2 = 2
+			Draw.rect(twice, 40, 0)
+			DrawList.who = nil
+		end)
+		texture.uWrap, gold.uWrap = wrap, nil
+		assert.equal(#backend.visible(), 1)
+		assert.equal(backend.visible()[1].look.image, "wide@gold")
+		assert.truthy(backend.visible()[1].look.repeats)
 		-- As the blocks that are drawn once and kept.
 		local cache = list:newList()
 		Core.batch = cache

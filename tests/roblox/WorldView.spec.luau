@@ -26,6 +26,7 @@ local gamefonts = require("../gamefonts")
 local Groups = require("../../src/core/gen/Groups") :: any
 local NetClient = require("../../src/core/core/NetClient") :: any
 local Team = require("../../src/core/game/Team") :: any
+local Texture = require("../../src/core/arc/graphics/Texture") :: any
 local Vars = require("../../src/core/Vars") :: any
 
 local WIDTH, HEIGHT = 1280, 720
@@ -477,6 +478,9 @@ local tests = {
 				local gold = options.skinned(region.texture, "gold")
 				assert.equal(gold.name, "dagger@gold")
 				assert.equal(options.skinned(region.texture, "gold"), gold)
+				local own = Texture.new("titanium-wall", 8, 8)
+				own.uWrap = Texture.TextureWrap["repeat"]
+				assert.equal(options.skinned(own, "gold").uWrap, own.uWrap)
 				assert.truthy(region.v > 0)
 				assert.equal({ options.cropped(gold) }, { region.u, region.v, region.u2, region.v2 })
 				-- A skin that has no image here.

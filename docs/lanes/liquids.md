@@ -122,6 +122,16 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
   - A conveyor turned the same two vectors for each of its items: once is enough. `RegionPart` turns once for both sides.
   - Proof: a hash of every command that every block, unit, effect and bullet draws, in several states, before and after.
   - Tried, and no faster in Lune: `f32` inside the drawing modules, to have it inlined.
+- Slice 14 (`lane/liquids-14-repeat`): textures that repeat, on Roblox (`TextureWrap.repeat` and `mirroredRepeat`).
+  - A texture that wraps, asked for with anything but all of it, has one pool in `SpriteFrame` for its image. Each sprite
+    hears its u, v, u2 and v2 when they change (`Backend.setPart`). On a part that is a `Texture`, on the screen a frame
+    that clips with a tiled label in it. A sandstorm keeps its one part for 1,000 frames; before, it left one a frame.
+  - Who asks for it: weather's noise, the clouds of a landing and a launch, `EnvRenderers`' air, a map's background and
+    the schematics' background. `FloorBaker`, `Images` and `Flat` get regions of the atlas alone, which never repeat.
+  - Mirrored repeat shows as plain repeat. Only a map's background asks for it, and none of upstream's maps has one.
+  - Found by playing (`tools/play`): a schematic's preview had a white square in its corner. `Images` drew all of a buffer
+    where a part was asked for, and in its own colors: it cuts and colors now, a logic display's images too. And a map's
+    `backgroundTexture` never showed, since a client was told that it has no `sprites/space.png` (`Files.has`).
 - `lane/liquids-06-services` has no pull request: it is `mindustry/service`, `FileTree` and `PerfCounter`, held to Java
   (`liquids-services.json`, 14 lives of a service), which turned out to be the mod lane's. That lane may take what it wants.
 
@@ -137,6 +147,13 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
 ## Next
 
 1. The client's frame, as far as it pays (M17). `core/Control` is whole: the production lane gave it both inputs.
+
+## Only Roblox Studio can show
+
+- `PartBackend.OFFSET`: which way `OffsetStudsU` and `OffsetStudsV` move a `Texture`. A sandstorm that drifts against its
+  sand, or a map's background that runs the wrong way as the camera moves, wants it at -1.
+- That a `Texture`'s first image begins at the part's top left, and a tiled `ImageLabel`'s at the label's.
+- That `TileSize`'s scale is of the label, and that a tiled label takes an `EditableImage`.
 
 ## Needs
 
