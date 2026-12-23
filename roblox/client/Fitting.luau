@@ -81,7 +81,7 @@ local function editor(it: any, height: number)
 	if row == nil then
 		return
 	end
-	for _, column in table.clone(row:getChildren().items) do
+	for _, column: any in table.clone(row:getChildren().items) do
 		local content = if Obj.instanceOf(column, ScrollPane) then column:getWidget() else column
 		if Obj.instanceOf(content, Table) then
 			limit(row, content, math.huge, height)

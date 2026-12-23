@@ -79,6 +79,27 @@ million random cases found none that differs. A comparison with `1f/255f` or `0.
 every float. `MinimapRenderer.update` draws the whole pixmap once where Java goes pixel by pixel. `CubemapMesh.dispose` has
 no map to dispose of.
 
+## Playing on a phone (slice 12)
+
+Played by touch in the play tool at 667 by 375 (an iPhone SE's), 851 by 392 with a notch, 874 by 402 and a tablet's
+1180 by 820. What was wrong, and is now right:
+
+- The window left out what is beside a phone's notch, and touches and the view disagreed there. It is the whole screen
+  now, and what isn't free is the scene's margins (`HostGraphics.measure`).
+- The interface was a third too large. Upstream's phones have about 0.75 points to a unit: `HostGraphics.PHONE_SCALE`.
+- A prompt's buttons lay under the phone's keyboard (`TextPrompt`).
+- Dialogs taller than what Roblox's bar leaves ran over their title and buttons: the map editor and its menu, the
+  campaign's choice, a map's page, the color picker. What doesn't fit scrolls now (`roblox/client/Fitting`).
+- Nobody could control a turret, by mouse either: its unit is in no group, so the server refused its id. It is told by
+  the block's place now (`Outbox`, `Intents`, docs/API.md), as `TypeIO.writeUnit` tells it.
+- The effect of taking a turret over failed (`Fx.unitControl` called a field), and one draw that fails among sorted ones
+  ended the client, since cleaning up failed too (`DrawList.abandon`).
+- Roblox's own stick and jump button are off, and the notice about chat no longer names only a key.
+
+Open: the logic editor (`LogicDialog`, `LCanvas`, `GlobalVarsDialog`) works out what it holds, but nothing draws it, so a
+processor can't be edited on any screen. It is for the `ui` lane. As upstream's do, a block's configuration and a core's
+items can go past the edge of the screen, and the view can be dragged with them open.
+
 ## Next
 
 Every file in the row is `tested`. What the sweep left is under Needs, each with its lane. After that, the bugs that
