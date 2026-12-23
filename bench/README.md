@@ -1,18 +1,20 @@
 # Benchmarks
 
-How long the port takes for a tick (docs/PLAN.md, M17), on three worlds of `src/api` that are the same every time:
+How long the port takes for a tick (docs/PLAN.md, M17), on four worlds of `src/api` that are the same every time:
 
 | Scenario | World |
 |---|---|
 | `serpulo` | A large map late in a game: 400 by 400 tiles, 16 bases with about 6,600 buildings, 316 units, 4 players |
 | `hex` | A round of Hex PvP: 37 hexes, 16 players, each with a base and an army of 14 |
 | `tower` | Wave 40 of Tower Defense: 44 enemies against 360 buildings along the path, 4 players |
+| `logic` | 300 processors with six programs, 3,400 instructions a tick: math, memory, sensors, messages, turrets, 50 units, and 200 displays that are drawn |
 
 ```sh
 lune run bench                      # each once, against bench/baseline.json
 lune run bench hex --runs 3         # one of them, the run in the middle of three
 lune run bench save                 # writes the baseline, from three runs each
-lune run bench profile hex          # where its time goes, by function
+lune run bench profile hex          # where its time goes, by function, without what the profiler itself costs
+lune run bench allocations hex      # what makes garbage, by function
 lune run bench compare ../before    # this checkout against another, such as a git worktree of the code before a change
 ```
 
@@ -29,15 +31,19 @@ A target of 60 ticks a second leaves 16.7 ms for everything.
 
 It fails when a scenario takes more than twice the baseline's time, and when its world ends with another hash.
 
+A scenario whose work isn't all in the world adds a hash of its own: `logic`'s has what its displays drew.
+
 **Another hash** means that the game plays another way. If your change was only to make it faster, it is wrong. If it was
 meant to change the game, run `lune run bench save` and commit the baseline with it.
 
 **Run nothing else meanwhile.** On a shared machine, single runs of the same code were up to 1.5 times apart, and 1.2 times
 once scaled by the machine's speed. To judge a change, use `compare`. It runs the two checkouts in turn, three times each,
 and takes each tick's least time: a tick does the same work in every run, so what it took beyond the least was the
-machine's. That finds changes of a few percent. Its means include the opening second, all but the first tick.
+machine's. That finds changes of a tenth, and with `--runs 6` one of a few percent. Its means include the opening second, all but the first tick.
 
 ## As a Roblox server
+
+The bench calls the API's `settleClasses`, as a server should once it has a world.
 
 Lune compiles every module to native code. A Roblox server interprets each one that doesn't say `--!native`. So the
 bench has its own loader (`loader.luau`), which does as Roblox does. `--as native` shows what native code everywhere would

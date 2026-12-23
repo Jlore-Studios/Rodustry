@@ -13,6 +13,7 @@
 -- GLFrameBuffer's part that isn't Gl (begin, end, getWidth, dispose, ...) is here too. end is end_ (a Luau keyword).
 -- Depth buffers and formats are Gl's.
 local Core = require("../../Core")
+local Disposable = require("../../util/Disposable")
 local Draw = require("../g2d/Draw")
 local Texture = require("../Texture")
 
@@ -121,5 +122,7 @@ end
 function FrameBuffer.dispose(self: FrameBuffer)
 	self.texture:dispose()
 end
+
+FrameBuffer.isDisposed = Disposable.isDisposed
 
 return FrameBuffer

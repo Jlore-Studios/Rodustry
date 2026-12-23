@@ -598,8 +598,7 @@ function PowerNodeBuild.created(self: any)
 end
 
 function PowerNodeBuild.placed(self: any)
-	-- Upstream also returns on a client: the core only runs on the server (Logic.luau says the same).
-	if self.power.links.size > 0 then
+	if (Vars :: any).net:client() or self.power.links.size > 0 then
 		return
 	end
 

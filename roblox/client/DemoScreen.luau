@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- A dialog for the demo place until the game's own menus run there: one of each common element, made as the game makes its
--- own, that shows at a glance whether the interface draws, sorts, cuts and hears as it should. Remove it once UI.init runs.
+-- A dialog for the specs, which have no game: one of each common element, made as the game makes its own, that shows
+-- whether the interface draws, sorts, cuts and hears as it should.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")

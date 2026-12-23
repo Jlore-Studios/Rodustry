@@ -6,7 +6,7 @@
 --   lune run tools/parity coverage           the block classes and AI types with a scenario, and those without
 --   lune run tools/parity luau <name>        print the port's digest of one scenario
 -- A name may end in * ("turret-*"). check fails on a scenario that disagrees, and on one marked pending that doesn't.
--- tools/parity/run.sh writes parity/expected/ from real Mindustry first.
+-- The scenarios on one of Mindustry's own maps need upstream/. tools/parity/run.sh writes parity/expected/ from real Mindustry first.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local json = require("./json")
@@ -19,6 +19,10 @@ local EXPECTED = "parity/expected"
 
 local function read(path: string): any
 	return json.decode(fs.readFile(path), { null = digest.NULL })
+end
+
+lib.mapFile = function(name: string): buffer
+	return buffer.fromstring(fs.readFile(`upstream/mindustry/core/assets/maps/{name}.msav`))
 end
 
 local function names(wanted: { string }): { string }

@@ -20,6 +20,7 @@
 local Bar = require("../../../ui/Bar")
 local Block = require("../../Block")
 local Building = require("../../../entities/Building")
+local Call = require("../../../gen/Call")
 local ConsumeLiquid = require("../../consumers/ConsumeLiquid")
 local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
@@ -248,7 +249,7 @@ function LandingPadBuild.updateTimers(self: LandingPadBuild)
 				local first = pads:first()
 				local head = pads:peek()
 
-				LandingPad.landingPadLanded(first.tile)
+				Call.landingPadLanded(first.tile)
 
 				--swap priorities, moving this block to the end of the list (if there is only one block waiting, this does nothing)
 				first.priority, head.priority = head.priority, first.priority
@@ -443,7 +444,7 @@ function LandingPadBuild.updateTile(self: LandingPadBuild)
 		then
 			if self:isFake() then
 				--there is no queue for enemy team blocks, it's all fake
-				LandingPad.landingPadLanded(self.tile)
+				Call.landingPadLanded(self.tile)
 			else
 				--queue landing for next frame
 				LandingPad.waiting
@@ -625,7 +626,7 @@ function LandingPadBuild.write(self: LandingPadBuild, write: any)
 	write:f(self.liquidRemoved)
 end
 
--- Upstream's server remote (Call.landingPadLanded). Sending it is src/net's.
+-- Upstream's server remote (Call.landingPadLanded).
 function LandingPad.landingPadLanded(tile: any)
 	if tile == nil or not Building.instanceOf(tile.build, LandingPadBuild) then
 		return

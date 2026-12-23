@@ -2,7 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- StatusEffect (src/core/type/StatusEffect.luau): its defaults, init and its block, setStats (held to
 -- Java's contentstats vectors, stats.json), how opposites and affinities wire
--- their transitions, what a transition does to a unit's entry, and what isn't ported yet; and the reactions the base
+-- their transitions, what a transition does to a unit's entry, and what it shows; and the reactions the base
 -- effects' init blocks (src/core/content/StatusEffects.luau) set up. The base effects' values after init are the content
 -- check's (tests/ContentParity.spec.luau).
 
@@ -332,7 +332,7 @@ return {
 		)
 	end,
 
-	["what isn't ported errors, and what upstream leaves empty is empty"] = function()
+	["what it shows, and what upstream leaves empty is empty"] = function()
 		Vars.init()
 		local effect = StatusEffect.new("probe")
 		-- With Fx.none, a client shows nothing either.

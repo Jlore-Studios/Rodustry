@@ -290,20 +290,6 @@ local function bullet(from: any): any
 	return made
 end
 
--- What a content's own class still lacks, each in a file of the lane named: the content's type, and its error, or a name
--- whose setStats stops before the stat. Any other difference fails, and one that lands is compared from then on, so its
--- line here can go whenever a lane sees it.
-local WAITS: { { string } } = {}
-
-local function waits(kind: string, what: string): boolean
-	for _, wait in WAITS do
-		if wait[1] == kind and string.find(what, wait[2], 1, true) ~= nil then
-			return true
-		end
-	end
-	return false
-end
-
 return keep({ Core, Vars }, {
 	["every content's stats show Java's elements"] = function()
 		stattrees.with(java, function()
@@ -333,9 +319,7 @@ return keep({ Core, Vars }, {
 							return tree(tableOf(values:get(i - 1)))
 						end)
 						if not ok then
-							if not waits(kind, if values == nil then name else got) then
-								table.insert(wrong, `{kind} {name} {stat[1]}: {got}`)
-							end
+							table.insert(wrong, `{kind} {name} {stat[1]}: {got}`)
 						elseif got ~= want then
 							table.insert(wrong, `{kind} {name} {stat[1]} {parts(got, want)}`)
 						else

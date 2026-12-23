@@ -567,6 +567,7 @@ public class VectorsEditorScreen{
         Player player = Vars.player;
         Renderer renderer = Vars.renderer;
         float time = Time.time;
+        java.util.concurrent.ExecutorService executor = Vars.mainExecutor;
         Runnable undressed = VectorsEditorGenerate.dressed();
         dir = Fi.tempDirectory("rodustry");
         dir.child("c.msav").writeString("abc");
@@ -582,6 +583,8 @@ public class VectorsEditorScreen{
             Vars.ui.picker = unmade(SomePicker.class);
             Vars.ui.custom = unmade(SomeCustom.class);
             Vars.ui.consolefrag = unmade(mindustry.ui.fragments.ConsoleFragment.class);
+            // the generate dialog's picture is there when it's asked for, not when a thread is done
+            Vars.mainExecutor = new VectorsEditorGenerate.Direct();
             Core.input = new SomeKeys();
             Vars.world = new SomeEditorWorld();
             Vars.maps = unmade(SavingMaps.class);
@@ -614,6 +617,7 @@ public class VectorsEditorScreen{
         Vars.control = control;
         Vars.player = player;
         Vars.renderer = renderer;
+        Vars.mainExecutor = executor;
         Core.settings.put("locale", had);
         Vars.locales = locales;
         dir.deleteDirectory();

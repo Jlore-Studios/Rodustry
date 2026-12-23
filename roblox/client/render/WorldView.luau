@@ -5,18 +5,24 @@
 -- (Images), and the rest as sprites (SpriteFrame).
 --
 --   local view = WorldView.new(assets, parent)
---   local seen = view:show(list, width, height)     the finished list, and the screen's size in pixels
+--   local seen = view:show(list, width)             the finished list, and the screen's width in pixels
 --   list:begin()                                    at once: a world that loads draws before the next frame does
+--   view:hide(list)                                 in a menu, in place of show
+--
+--   WorldView.pictures(assets)                      every buffer's image: for new, and for the interface too
 --
 -- The renderer is Vars.renderer, whichever it is. seen is the box of the world that the list's camera saw: a shake moves
 -- the camera only while the frame is drawn, so nothing else knows it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Assets = require("./Assets")
+local Background = require("./Background")
 local FloorBaker = require("./FloorBaker")
 local Floors = require("./Floors")
 local Images = require("./Images")
+local Lights = require("./Lights")
 local PartBackend = require("./PartBackend")
+local Sources = require("./Sources")
 local SpriteFrame = require("./SpriteFrame")
 
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
@@ -36,6 +42,8 @@ local HALF_TILE = 4
 local CHUNKS = 24
 -- How many frames go by between two drawings of what the team's units see through the fog, which starts over each time.
 local FOG_EVERY = 6
+-- How many frames go by between two drawings of the lights, unless the camera leaves what they cover.
+local LIGHTS_EVERY = 2
 -- How much of its alpha a sprite keeps under a shader that shows a buffer as large as the screen. Upstream's shield.frag
 -- fills a shield with 0.18 of its color, and its buildbeam.frag draws stripes that come to this much on average.
 local SHIELD, BUILD_BEAM = 0.18, 0.43
@@ -50,11 +58,11 @@ export type WorldView = typeof(setmetatable(
 		version: number,
 		backend: any,
 		images: Images.Images,
-		sources: any,
+		sources: Sources.Sources,
+		lights: Lights.Lights,
+		background: Background.Background,
 		floors: Floors.Floors,
 		sprites: SpriteFrame.SpriteFrame,
-		width: number,
-		height: number,
 		hidden: boolean,
 		fades: { [any]: number },
 	},
@@ -64,6 +72,10 @@ export type WorldView = typeof(setmetatable(
 -- Which of the renderer's buffers are masks. Darkness.frag shows black whatever the color, and fog.frag the color.
 local function maskOf(buffer: any): Images.Mask?
 	local renderer = Vars.renderer
+	-- The loading screen comes before it.
+	if renderer == nil then
+		return nil
+	end
 	local blocks, fog = renderer.blocks, renderer.fog
 	if buffer == blocks.dark or buffer == blocks.shadows then
 		return { black = true, every = 0 }
@@ -84,22 +96,26 @@ local function cropped(texture: any): (number?, number?, number?, number?)
 	return region.u, region.v, region.u2, region.v2
 end
 
--- pause lets a frame go by (task.wait).
-function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ())?): WorldView
-	local sources = {}
+-- The images of what is drawn into buffers.
+function WorldView.pictures(assets: Assets.Assets): Images.Images
+	return Images.new(maskOf, function(): (number, number)
+		return Core.graphics:getWidth(), Core.graphics:getHeight()
+	end, Sources.new(assets))
+end
+
+-- pause lets a frame go by (task.wait). images: pictures', to share them.
+function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ())?, images: Images.Images?): WorldView
+	local pictures = images or WorldView.pictures(assets)
+	local sources = pictures.sources :: Sources.Sources
 	local self: any = {
+		images = pictures,
 		assets = assets,
 		version = assets.version,
 		backend = PartBackend.new(assets, parent),
 		sources = sources,
-		width = 0,
-		height = 0,
 		hidden = false,
 		fades = {},
 	}
-	self.images = Images.new(maskOf, function(): (number, number)
-		return self.width, self.height
-	end)
 	self.floors =
 		Floors.new(FloorBaker.new(assets, parent, sources) :: any, FloorBaker.new(assets, parent, sources) :: any, {
 			walls = CacheLayer.walls,
@@ -109,12 +125,18 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 			limit = CHUNKS,
 			pause = pause,
 		})
+	self.lights = Lights.new(LIGHTS_EVERY)
+	self.background = Background.new(assets, function(): any
+		return if Vars.renderer ~= nil then Vars.renderer.backgroundBuffer else nil
+	end, pause or task.wait :: any)
 	self.sprites = SpriteFrame.new(self.backend, {
 		find = HostFonts.find,
 		shift = HALF_TILE,
 		cropped = cropped,
 		images = self.images,
 		floors = self.floors,
+		lights = self.lights :: any,
+		background = self.background :: any,
 		fades = self.fades,
 	})
 	return setmetatable(self, WorldView) :: any
@@ -150,18 +172,13 @@ local function seenBy(list: any): Box?
 	return { x = -val[7] * width / 2, y = -val[8] * height / 2, width = width, height = height }
 end
 
--- Shows a finished list on a screen of so many pixels. Returns the box it sees, or nil if it has no camera.
-function WorldView.show(self: WorldView, list: any, width: number, height: number): Box?
-	self.width, self.height = width, height
+-- Shows a finished list on a screen so many pixels wide. Returns the box it sees, or nil if it has no camera.
+function WorldView.show(self: WorldView, list: any, width: number): Box?
 	if self.version ~= self.assets.version then
 		-- What was made without an image may have one now.
 		self.version = self.assets.version
 		self.sprites:destroy()
-		for key, source in self.sources do
-			if source == false then
-				self.sources[key] = nil
-			end
-		end
+		self.sources:retry()
 		self.floors:forget()
 	end
 	-- A mod can make other shaders, and init() makes them anew.
@@ -182,8 +199,11 @@ function WorldView.show(self: WorldView, list: any, width: number, height: numbe
 	return seen
 end
 
--- Shows nothing until the next frame: a menu is up.
-function WorldView.hide(self: WorldView)
+-- Shows nothing until the next frame: a menu is up. What a list of it draws into buffers is drawn all the same: the
+-- interface shows the menu's own picture, which was drawn when that was made, between two frames.
+function WorldView.hide(self: WorldView, list: any)
+	self.images:next()
+	self.sprites:buffers(list)
 	if not self.hidden then
 		self.hidden = true
 		self.sprites:destroy()
