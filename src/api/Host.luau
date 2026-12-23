@@ -19,10 +19,12 @@
 -- turn of its two (FogControl.run). tools/parity/ParityRun.java runs Java's threads as often, so the two can be
 -- compared.
 local Blocks = require("../core/content/Blocks")
+local Colors = require("../core/arc/graphics/Colors")
 local Connections = require("./Connections")
 local Core = require("../core/arc/Core")
 local EntityGroup = require("../core/entities/EntityGroup")
 local Events = require("../core/arc/Events")
+local Fonts = require("../core/ui/Fonts")
 local GlobalVars: any = require("../core/logic/GlobalVars")
 local Groups = require("../core/gen/Groups")
 local HeadlessApplication = require("./HeadlessApplication")
@@ -30,10 +32,13 @@ local Lightning = require("../core/entities/Lightning")
 local Log = require("../core/arc/util/Log")
 local Mathf = require("../core/arc/math/Mathf")
 local NetServer = require("../core/core/NetServer")
+local OrderedMap = require("../core/arc/struct/OrderedMap")
 local PathClock = require("../core/ai/PathClock")
 local Pools = require("../core/arc/util/pooling/Pools")
 local PowerNode = require("../core/world/blocks/power/PowerNode")
+local Scl = require("../core/arc/scene/ui/layout/Scl")
 local ServerLauncher = require("./ServerLauncher")
+local Team: any = require("../core/game/Team")
 local Time = require("../core/arc/util/Time")
 local Vars = require("../core/Vars")
 
@@ -50,7 +55,17 @@ Host.__index = Host
 
 type Module = { [string]: any }
 -- The fields of Core and Vars, and the statics a game changes.
-type Globals = { core: Module, vars: Module, maxSteps: number, maxRange: number, level: Log.LogLevel }
+type Globals = {
+	core: Module,
+	vars: Module,
+	maxSteps: number,
+	maxRange: number,
+	level: Log.LogLevel,
+	scale: number,
+	names: Names,
+}
+-- What text names, which the server's start fills in: the colors, the icons, and each team's.
+type Names = { colors: any, unicode: any, strings: any, emoji: { string } }
 
 export type Host = typeof(setmetatable(
 	{} :: {
@@ -75,6 +90,29 @@ export type Host = typeof(setmetatable(
 
 local current: Host? = nil
 
+local function takeNames(): Names
+	local icons = Fonts.maps()
+	local colors, emoji = OrderedMap.new(), {}
+	colors:putAllOrderedMap(Colors.getColors())
+	for i, team in Team.baseTeams do
+		emoji[i] = team.emoji
+	end
+	return { colors = colors, unicode = icons.unicodeIcons:copy(), strings = icons.stringIcons:copy(), emoji = emoji }
+end
+
+local function putNames(names: Names)
+	local icons, colors = Fonts.maps(), Colors.getColors()
+	colors:clear()
+	colors:putAllOrderedMap(names.colors)
+	icons.unicodeIcons:clear()
+	icons.unicodeIcons:putAll(names.unicode)
+	icons.stringIcons:clear()
+	icons.stringIcons:putAll(names.strings)
+	for i, team in Team.baseTeams do
+		team.emoji = names.emoji[i]
+	end
+end
+
 local function take(): Globals
 	return {
 		core = table.clone(Core) :: any,
@@ -82,6 +120,8 @@ local function take(): Globals
 		maxSteps = PathClock.maxSteps,
 		maxRange = PowerNode.maxRange,
 		level = Log.level,
+		scale = Scl.getProduct(),
+		names = takeNames(),
 	}
 end
 
@@ -101,6 +141,8 @@ local function put(globals: Globals)
 	putBack(Vars :: any, globals.vars)
 	PathClock.maxSteps, PowerNode.maxRange = globals.maxSteps, globals.maxRange
 	Log.level = globals.level
+	Scl.setProduct(globals.scale)
+	putNames(globals.names)
 end
 
 local function aTick(): number

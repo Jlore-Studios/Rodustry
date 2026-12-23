@@ -21,6 +21,10 @@
 --   newCursor(pixmap, xHotspot, yHotspot)        a Cursor, or nil if not supported
 --   setCursor(cursor), setSystemCursor(systemCursor)   what cursor() calls
 --   clearBuffer(r, g, b, a)                      not upstream's: what clear() does there with OpenGL
+--   readPixels(framebuffer, x, y, width, height)   not upstream's: what ScreenUtils does there with OpenGL. It returns a
+--                          buffer of width * height RGBA8888 pixels, the bottom row first, from what is drawn so far in the
+--                          FrameBuffer, or on the screen for nil. (x, y) is the area's bottom left. What lies outside is 0. A
+--                          host that has to draw first, or to wait for its pixels, does so in here: it may yield
 --
 -- OpenGL is the renderer's (docs/PLAN.md: gl-rendering), so getGL20, setGL20, getGL30, setGL30 and getGLVersion are left
 -- out, and nothing supports instancing.

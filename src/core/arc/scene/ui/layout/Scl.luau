@@ -21,6 +21,11 @@ function Scl.setProduct(value: number)
 	scl = -1
 end
 
+-- The port's: what setProduct() last set, for a host to put back.
+function Scl.getProduct(): number
+	return product
+end
+
 function Scl.setAddition(value: number)
 	addition = f32(value)
 	scl = -1
