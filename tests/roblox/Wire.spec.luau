@@ -1,0 +1,183 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- What goes over the Roblox layer's remotes: plain data as bytes (roblox/shared/Plain), and packets in a stream and in
+-- bundles (roblox/shared/Frames).
+
+local assert = require("../assert")
+local Frames = require("../../roblox/shared/Frames")
+local Plain = require("../../roblox/shared/Plain")
+local Rand = require("../../src/core/arc/math/Rand")
+
+local function bytes(size: number, seed: number): buffer
+	local rand = Rand.new(seed)
+	local out = buffer.create(size)
+	for i = 0, size - 1 do
+		buffer.writeu8(out, i, rand:randomInt(0, 255))
+	end
+	return out
+end
+
+local function texts(packets: { buffer }): { string }
+	local out = {}
+	for i, packet in packets do
+		out[i] = buffer.tostring(packet)
+	end
+	return out
+end
+
+-- A list of a list of a list, so many deep.
+local function deep(depth: number): any
+	local value: any = 1
+	for _ = 1, depth do
+		value = { value }
+	end
+	return value
+end
+
+return {
+	["plain data comes back as it was"] = function()
+		for _, value in
+			{
+				true,
+				false,
+				0,
+				-1,
+				2147483647,
+				-2147483648,
+				2147483648,
+				0.1,
+				math.huge,
+				-math.huge,
+				1e300,
+				"",
+				"héllo\0",
+				{},
+				{ 1, "two", { 3 } },
+				{ type = "tileConfig", build = { x = 1, y = 2 }, value = { points = { { x = -1, y = 0 } } } },
+				deep(Plain.MOST_DEPTH),
+			} :: { any }
+		do
+			assert.equal(Plain.decode(Plain.encode(value)), value)
+		end
+		local zero = Plain.decode(Plain.encode(-0))
+		assert.equal(1 / zero, -math.huge)
+		local nan = Plain.decode(Plain.encode(0 / 0))
+		assert.truthy(nan ~= nan)
+		local sent = bytes(300, 1)
+		local got = Plain.decode(Plain.encode({ bytes = sent }))
+		assert.equal(buffer.tostring(got.bytes), buffer.tostring(sent))
+		assert.equal(buffer.len(Plain.encode(bytes(0, 1))), 5)
+		-- The same record is the same bytes, whatever order it was made in.
+		assert.equal(
+			buffer.tostring(Plain.encode({ a = 1, b = 2, c = 3 })),
+			buffer.tostring(Plain.encode({ c = 3, b = 2, a = 1 }))
+		)
+	end,
+
+	["what isn't plain data can't be sent"] = function()
+		for _, value in
+			{
+				function() end,
+				{ a = function() end },
+				{ [2] = 1 },
+				{ [true] = 1 },
+				{ [string.rep("a", 256)] = 1 },
+			} :: { any }
+		do
+			assert.errors(function()
+				Plain.encode(value)
+			end, "Plain")
+		end
+	end,
+
+	["bytes that are no value are nothing, wherever they are cut or changed"] = function()
+		local good = Plain.encode({
+			type = "clientSnapshot",
+			x = 1.5,
+			plans = { { x = 1, y = 2, block = "router", config = { bytes = bytes(20, 3) } } },
+		})
+		for size = 0, buffer.len(good) - 1 do
+			local cut = buffer.create(size)
+			buffer.copy(cut, 0, good, 0, size)
+			assert.equal(Plain.decode(cut), nil, tostring(size))
+		end
+		local longer = buffer.create(buffer.len(good) + 1)
+		buffer.copy(longer, 0, good)
+		assert.equal(Plain.decode(longer), nil)
+		assert.equal(Plain.decode(Plain.encode(deep(Plain.MOST_DEPTH + 1))), nil)
+		-- Counts far past what is there take no memory.
+		for tag = 4, 6 do
+			local lie = buffer.create(5)
+			buffer.writeu8(lie, 0, tag)
+			buffer.writeu32(lie, 1, 4294967295)
+			assert.equal(Plain.decode(lie), nil, tostring(tag))
+		end
+		assert.equal(Plain.decode(buffer.fromstring("\8")), nil)
+		-- Noise never errors.
+		for seed = 1, 3000 do
+			local noise = bytes(1 + seed % 40, seed)
+			buffer.writeu8(noise, 0, 6 + seed % 2)
+			Plain.decode(noise)
+			local changed = buffer.create(buffer.len(good))
+			buffer.copy(changed, 0, good)
+			buffer.writeu8(changed, seed % buffer.len(good), seed % 256)
+			Plain.decode(changed)
+		end
+	end,
+
+	["packets in a stream come whole and in order, however it is cut"] = function()
+		assert.equal(Frames.stream({}), {})
+		local sizes = { 0, 1, 5, 59991, 0, 60000, 200000, 3, 0 }
+		local packets = {}
+		for i, size in sizes do
+			packets[i] = bytes(size, i)
+		end
+		local chunks = Frames.stream(packets)
+		local total = 0
+		for i, chunk in chunks do
+			total += buffer.len(chunk)
+			assert.equal(buffer.len(chunk), if i < #chunks then Frames.CHUNK else total % Frames.CHUNK)
+		end
+		assert.equal(total, 60000 * 2 + 200000 + 4 * #sizes)
+		local reader = Frames.Reader.new()
+		local got = {}
+		for _, chunk in chunks do
+			for _, packet in reader:read(chunk) do
+				table.insert(got, packet)
+			end
+		end
+		assert.equal(texts(got), texts(packets))
+		-- One reader reads one stream after another, and a byte at a time too.
+		got = {}
+		for _, chunk in Frames.stream({ bytes(3, 1), bytes(0, 1), bytes(7, 2) }) do
+			for i = 0, buffer.len(chunk) - 1 do
+				local one = buffer.create(1)
+				buffer.copy(one, 0, chunk, i, 1)
+				for _, packet in reader:read(one) do
+					table.insert(got, packet)
+				end
+			end
+		end
+		assert.equal(texts(got), texts({ bytes(3, 1), bytes(0, 1), bytes(7, 2) }))
+	end,
+
+	["packets go in as few bundles as hold them in order, none too large"] = function()
+		assert.equal(Frames.bundle({}), {})
+		assert.equal(Frames.fits(buffer.create(898)), true)
+		assert.equal(Frames.fits(buffer.create(899)), false)
+		local packets = {}
+		for i, size in { 898, 448, 448, 1, 0, 895, 896, 30 } do
+			packets[i] = bytes(size, i)
+		end
+		local bundles = Frames.bundle(packets)
+		local sizes, got = {}, {}
+		for i, bundle in bundles do
+			sizes[i] = buffer.len(bundle)
+			for _, packet in Frames.open(bundle) do
+				table.insert(got, packet)
+			end
+		end
+		assert.equal(sizes, { 900, 900, 5, 897, 898, 32 })
+		assert.equal(texts(got), texts(packets))
+	end,
+}
