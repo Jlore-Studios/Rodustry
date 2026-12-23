@@ -25,6 +25,7 @@ local Angles = require("../../arc/math/Angles")
 local Color = require("../../arc/graphics/Color")
 local Content = require("../../ctype/Content")
 local ContentType = require("../../ctype/ContentType")
+local ControlBlock: any = require("../../world/blocks/ControlBlock")
 local Damage = require("../Damage")
 local Draw = require("../../arc/graphics/g2d/Draw")
 local Drawf = require("../../graphics/Drawf")
@@ -81,6 +82,14 @@ local function constructBlock(): any
 		constructBlockModule = (require :: any)("../../world/blocks/ConstructBlock")
 	end
 	return constructBlockModule
+end
+
+local missileAIModule: any = nil
+local function missileAI(): any
+	if missileAIModule == nil then
+		missileAIModule = (require :: any)("../../ai/types/MissileAI")
+	end
+	return missileAIModule
 end
 
 local function indexer(): any
@@ -1156,7 +1165,26 @@ function BulletType.createFull(
 	if self.spawnUnit ~= nil then
 		--don't spawn units clientside!
 		if not Vars.net:client() then
-			return notPorted("a bullet that is a unit")
+			local spawned = self.spawnUnit:create(team)
+			spawned:set(x, y)
+			spawned.rotation = angle
+			--immediately spawn at top speed, since it was launched
+			if self.spawnUnit.missileAccelTime <= 0 then
+				spawned.vel:trns(angle, self.spawnUnit.speed)
+			end
+			--assign unit owner
+			local controller = spawned.controller
+			if missileAI().instanceOf(controller) then
+				if is(shooter, "UnitComp") then
+					controller.shooter = shooter
+				end
+
+				if shooter ~= nil and (shooter :: any)[ControlBlock] == true then
+					controller.shooter = (shooter :: any):unit()
+				end
+			end
+			spawned:add()
+			Units.notifyUnitSpawn(spawned)
 		end
 		--Since bullet init is never called, handle killing shooter here
 		if self.killShooter and is(owner, "HealthComp") and not (owner :: any).dead then

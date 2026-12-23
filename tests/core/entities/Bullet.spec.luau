@@ -21,6 +21,7 @@ local LAccess: any = require("../../../src/core/logic/LAccess")
 local Lightning = require("../../../src/core/entities/Lightning")
 local Mathf = require("../../../src/core/arc/math/Mathf")
 local MassDriver: any = require("../../../src/core/world/blocks/distribution/MassDriver")
+local MissileAI: any = require("../../../src/core/ai/types/MissileAI")
 local MultiBulletType = require("../../../src/core/entities/bullet/MultiBulletType")
 local Num = require("../../../src/core/java/Num")
 local Pal = require("../../../src/core/graphics/Pal")
@@ -667,6 +668,111 @@ return {
 			Time.delta = 1
 		end
 		rules.damageExplosions = true
+	end),
+
+	["bullets that are units fly, and bullets that leave units do, as Java's do"] = bullets.headless(function()
+		-- a controller that leaves its unit alone
+		local function still(): any
+			return {
+				setUnit = function() end,
+				updateUnit = function() end,
+				hit = function() end,
+				removed = function() end,
+			}
+		end
+		local function made(row: any, team: any): any
+			local unit = Vars.content:unit(row[1]):create(team)
+			unit:setController(still())
+			unit:set(float(row[2]), float(row[3]))
+			unit.aimX, unit.aimY = float(row[4]), float(row[5])
+			unit:add()
+			return unit
+		end
+		for c, case in bullets.vectors("spawns") do
+			bullets.emptyWorld(32, 32)
+			local spawn = Vars.content:unit(case.unit)
+			local type_: any = BulletType.new()
+			type_[if case.leaves then "despawnUnit" else "spawnUnit"] = spawn
+			makeType(case.type, type_)
+			ready(c)
+			local first, enemy = made(case.units[1], Team.sharded), made(case.units[2], Team.crux)
+			local duo = Vars.content:block("duo")
+			local turret = duo:newBuilding():create(duo, Team.sharded)
+			turret:set(f32(first.x + 10), first.y)
+			local block = turret:unit()
+			block.aimX, block.aimY = float(case.units[3][4]), float(case.units[3][5])
+			local by, owned, x, y, angle, estimate, shot, ends = table.unpack(case.shot)
+			assert.equal(bits(type_:estimateDPS()), estimate, `case {c}: its damage`)
+			local shooter = if by == 0 then nil elseif by == 1 then first elseif by == 2 then turret else enemy
+			local owner = if owned == 1 then first else nil
+			Vars.state.teams:updateTeamStats()
+			x, y = float(x), float(y)
+			local b = type_:create(owner, shooter, Team.sharded, x, y, float(angle), -1, 1, 1, nil, nil, -1, -1, nil)
+			assert.equal(bit(b ~= nil), shot, `case {c}: a bullet comes back`)
+			if ends == 1 then
+				type_:despawned(b)
+			elseif ends == 2 then
+				type_:hit(b, x + 5, y)
+			end
+			local flying: { any }, now: { any } = {}, {}
+			local function add(u: any)
+				local ai = u.controller
+				local shooterIs = -2
+				if MissileAI.instanceOf(ai) then
+					local by_ = ai.shooter
+					shooterIs = if by_ == nil then -1 elseif by_ == first then 0 elseif by_ == block then 1 else 2
+				end
+				table.insert(now, {
+					u.id - firstId,
+					u.type.id,
+					u.team.id,
+					bits(u.x),
+					bits(u.y),
+					bits(u.rotation),
+					bits(u.vel.x),
+					bits(u.vel.y),
+					bits(u.health),
+					bits(u.elevation),
+					bit(u.dead),
+					bit(u:isAdded()),
+					shooterIs,
+				})
+			end
+			local t = 0
+			for _, op in case.ops do
+				while t < op[1] do
+					flying = {}
+					for _, u in Groups.unit do
+						if MissileAI.instanceOf(u.controller) then
+							table.insert(flying, u)
+						end
+					end
+					Groups.unit:updatePhysics()
+					Vars.state.teams:updateTeamStats()
+					Time.update()
+					for _, u in flying do
+						u:update()
+					end
+					t += 1
+				end
+				now = {}
+				for _, u in Groups.unit do
+					add(u)
+				end
+				for _, u in flying do
+					if not u:isAdded() then
+						add(u)
+					end
+				end
+				assert.equal(
+					{ op[1], now, Groups.bullet:size(), randomState() } :: { any },
+					op,
+					`case {c} ({case.unit}), tick {t}`
+				)
+			end
+			bullets.takeLog()
+			Time.clear()
+		end
 	end),
 
 	["each kind's constructor sets what Java's does"] = bullets.headless(function()
