@@ -106,6 +106,9 @@ function place.new(): Place
 			textRefused = function(why: any)
 				table.insert(machine.events, { "textRefused", why })
 			end,
+			notKept = function(name: any)
+				table.insert(machine.events, { "notKept", name })
+			end,
 		})
 		return machine
 	end

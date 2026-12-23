@@ -55,7 +55,9 @@ end)
 Runner.new(function()
 	current:tick()
 end):start()
-while true do
-	task.wait(KEEP_SECONDS)
-	kept:update()
-end
+task.spawn(function()
+	while true do
+		task.wait(KEEP_SECONDS)
+		kept:update()
+	end
+end)
