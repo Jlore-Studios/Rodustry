@@ -757,14 +757,14 @@ end
 -- drawPlaceText(text, x, y, valid) and drawPlaceText(text, x, y, color, drawLine).
 -- Returns the text's width.
 function Block.drawPlaceText(self: Block, text: string, x: number, y: number, a: any, drawLine: boolean?): number
+	local color = a
 	if type(a) == "boolean" then
-		return self:drawPlaceText(text, x, y, if a then Pal.accent else Pal.remove, true)
+		color, drawLine = if a then Pal.accent else Pal.remove, true
 	end
 	if (Vars :: any).renderer.pixelate then
 		return 0
 	end
 
-	local color = a
 	local font = Fonts.outline
 	local layout = Pools.obtain(GlyphLayout, GlyphLayout.new :: any)
 	local ints = font:usesIntegerPositions()

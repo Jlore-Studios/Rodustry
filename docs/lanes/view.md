@@ -86,7 +86,21 @@ See [LANES.md](../LANES.md).
   `mergeFontAtlas(Core.atlas)`, `loadContentIcons` and `Icon.load`, in upstream's order. A server calls
   `loadContentIconsHeadless` instead.
 - "On the logo's page" is a texture whose `page` is "ui": the manifest marks the sprites under `ui/`.
-- `Icon.luau` replaces the stubs of it that `power` and `payloads` made.
+- **One Fonts.** The `ui` lane wrote its own at the same time (`lane/ui-10-styles` to `lane/ui-11-displays`, which this
+  slice contains). This one stays, and so does ui's list of icons, `Iconc.ICONS`, with `Iconc.NAMES` in the font's order.
+  What a caller of ui's changes:
+
+  | ui's | now |
+  | --- | --- |
+  | `Fonts.loader(name, file, parameters)`, called at once | `Fonts.generator(file, parameter)`, called as `Core.assets` loads |
+  | `loadFonts()`, then `loadDefaultFont()`, either alone | `loadDefaultFont()` first: it gives `Core.assets` the loader |
+  | the fonts are set when those return | they are set by `Core.assets:finishLoading()` or its updates |
+  | `parameters.fallback`, names of fonts | functions that return the fonts |
+  | absent parameters | every field is there, with FreeType's defaults |
+  | `Fonts.unicodeIcons`, `stringIcons`, `largeIcons`, `unicodeToNameField` | private, as upstream's: ask `getUnicode`, `getUnicodeStr`, `unicodeToName`; `Fonts.clearIcons()` empties them |
+  | `mergeFontAtlas` errors | it works, and does nothing for a font whose page can't `pack` |
+
+  `Icon` and `Styles` are used as they were. `Icon.unload()` is new, for tests.
 
 ## Next
 
