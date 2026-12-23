@@ -12,6 +12,7 @@ local Tile = require("../src/core/world/Tile")
 local Time = require("../src/core/arc/util/Time")
 local Vars = require("../src/core/Vars")
 local World = require("../src/core/core/World")
+local latest = require("./latest")
 
 local entities = {}
 
@@ -72,9 +73,9 @@ function entities.withDelta(delta: number, run: () -> ())
 	end
 end
 
--- Loads the game's content, unless a spec before this one did.
+-- Loads the game's content, unless what a spec before this one loaded is still there.
 function entities.content()
-	if Blocks.air == nil then
+	if not latest(Vars.content) then
 		Vars.content = ContentLoader.new()
 		Vars.content:createBaseContent()
 	end
