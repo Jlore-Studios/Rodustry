@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: original file (GPL-3.0).
 -- Java's number semantics on Luau's doubles (CLAUDE.md, rule 3). Luau has one number type, a 64-bit double; Java has
 -- 32-bit floats and 32- and 64-bit integers that wrap. Upstream's arithmetic is translated with these wherever the
