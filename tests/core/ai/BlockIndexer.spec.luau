@@ -347,6 +347,11 @@ return pathworlds.tests({
 		far:setBlock(Blocks.air)
 		far:setBlock(Blocks.copperWall, core.team)
 		assert.equal(searched(-500, -500, core.team), 1)
+		-- as one that it never made is
+		indexer.reaches = {}
+		far:setBlock(Blocks.air)
+		far:setBlock(Blocks.copperWall, core.team)
+		assert.equal(searched(-500, -500, core.team), 1)
 		-- and a world that's loaded begins again
 		Events.fire(EventType.WorldLoadEvent.new())
 		around(core.team)
