@@ -104,6 +104,20 @@ Vars.logic = nil :: any
 -- The local player, which only a client has: nil here, as it is on upstream's server.
 Vars.player = nil :: any
 
+-- What achievements and stats a player has earned. Upstream makes a GameService that keeps nothing with the class, and a
+-- launcher replaces it; here init() makes that one, since GameService requires this module.
+Vars.service = nil :: any
+
+-- Handles files in a modded context (FileTree). Upstream's launcher makes it; nil until a host does.
+Vars.tree = nil :: any
+
+-- Whether a client has finished loading.
+Vars.clientLoaded = false
+
+-- The mods (data packs) and the schematics, once a host makes them. Both are nil until then.
+Vars.mods = nil :: any
+Vars.schematics = nil :: any
+
 -- The client's input, saves and sound (upstream's Control). Upstream's launcher makes it on a client; nil until then.
 Vars.control = nil :: any
 
@@ -160,6 +174,9 @@ function Vars.init()
 	Vars.assetCache = (require :: any)("./mod/DataAssetCache").new()
 	Vars.assetCache:load()
 	Vars.asyncCore = (require :: any)("./async/AsyncCore").new()
+	if Vars.service == nil then
+		Vars.service = (require :: any)("./service/GameService").new()
+	end
 end
 
 -- The rest of upstream's Vars.init(): the world and what listens for its events, made in upstream's order. It is apart
