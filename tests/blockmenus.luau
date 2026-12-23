@@ -46,6 +46,7 @@ local TextureRegion = require("../src/core/arc/graphics/g2d/TextureRegion")
 local TextureRegionDrawable = require("../src/core/arc/scene/style/TextureRegionDrawable")
 local Tooltip = require("../src/core/arc/scene/ui/Tooltip")
 local UnlockableContent = require("../src/core/ctype/UnlockableContent")
+local UI: any = require("../src/core/core/UI")
 local Vars = require("../src/core/Vars")
 
 local f32 = Num.f32
@@ -118,6 +119,8 @@ function blockmenus.prepare()
 	core.scene = Scene.new()
 	core.scene:addStyle(Label.LabelStyle, Label.LabelStyle.new(font, Color.white))
 	core.scene:addStyle(Button.ButtonStyle, Button.ButtonStyle.new())
+	UI.thousands = "K"
+	Styles.outlineLabel = Label.LabelStyle.new(font, Color.white)
 	local field = TextField.TextFieldStyle.new()
 	field.font = font
 	field.fontColor = Color.white

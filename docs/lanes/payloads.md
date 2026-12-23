@@ -69,14 +69,19 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
   Checked: the full run gave 3485 passed and 0 failed, content parity has no mismatch, and all 137 parity scenarios
   agree.
 
+- Slice 10, `lane/payloads-10-panels` (contains `train/1223-1230` and `lane/liquids-09-previews`, for the consumers'
+  `build`): the whole panel a building shows, with what every building has in it, for each kind of the lane's blocks.
+  `blockmenus.json`'s `display` operations have a `panel` now, and a scenario of eleven blocks before and after they have
+  power, items and a recipe. Nothing in the lane's code had to change. Eleven changes to what the panels are made of were
+  tried: `ItemSelection.spec` catches eight, and the blocks' own specs the other three.
+
 ## Next
 
-No file of the lane is `partial` or `todo`. What is left waits for other lanes (Needs), and is theirs to land. Once each
-is in, check the lane's side of it.
+No file of the lane is `partial` or `todo`. Once the planet dialog is in (Needs), check that the accelerator and the
+launch pad open it. The lane's sessions work on the Roblox server since: [server.md](server.md).
 
 ## Needs
 
-- `world`: what `Building.display` shows of every building, above what this lane's kinds add.
 - `game`: `PlanetDialog` (`Vars.ui.planet`), which the accelerator and the launch pad open.
 
 Other lanes' blocks that wait for `ItemSelection` (sorters, unloaders, the sandbox sources, duct routers) can use it.

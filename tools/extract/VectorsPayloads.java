@@ -72,8 +72,15 @@ public class VectorsPayloads{
         java.nio.file.Files.write(dir.resolve("unitorders.json"), unitOrders().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("acceleratorlaunch.json"), acceleratorLaunch().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("unitoutputs.json"), unitOutputs().getBytes(StandardCharsets.UTF_8));
+        // The other recorders have these as they left them.
+        String thousands = UI.thousands, millions = UI.millions, billions = UI.billions;
+        var outlined = mindustry.ui.Styles.outlineLabel;
         java.nio.file.Files.write(dir.resolve("blockmenus.json"), blockMenus().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("blockbars.json"), blockBars().getBytes(StandardCharsets.UTF_8));
+        UI.thousands = thousands;
+        UI.millions = millions;
+        UI.billions = billions;
+        mindustry.ui.Styles.outlineLabel = outlined;
     }
 
     /** Starts Mindustry headless, as ParityRun does, then stops its loop so this thread steps it. */
@@ -1872,6 +1879,8 @@ public class VectorsPayloads{
             Core.scene = new arc.scene.Scene();
             Core.scene.addStyle(arc.scene.ui.Label.LabelStyle.class, new arc.scene.ui.Label.LabelStyle(font, Color.white));
             Core.scene.addStyle(arc.scene.ui.Button.ButtonStyle.class, new arc.scene.ui.Button.ButtonStyle());
+            UI.thousands = "K";
+            mindustry.ui.Styles.outlineLabel = new arc.scene.ui.Label.LabelStyle(font, Color.white);
             var field = new arc.scene.ui.TextField.TextFieldStyle();
             field.font = font;
             field.fontColor = Color.white;
