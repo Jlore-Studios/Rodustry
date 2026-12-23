@@ -11,7 +11,6 @@ local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
 local ChainedBuilding = require("../../../src/core/world/blocks/distribution/ChainedBuilding")
 local Conveyor = require("../../../src/core/world/blocks/distribution/Conveyor")
 local Core = require("../../../src/core/arc/Core")
-local LightBlock = require("../../../src/core/world/blocks/power/LightBlock")
 local Num = require("../../../src/core/java/Num")
 local Placement = require("../../../src/core/input/Placement")
 local Planets = require("../../../src/core/content/Planets")
@@ -131,16 +130,9 @@ local function pointSeq(flatPoints: { number }): any
 	return out
 end
 
--- The nodes of a path, by the block's changePlacementPath. A light's, which isn't ported, is written out here.
+-- The nodes of a path, by the block's changePlacementPath.
 local function placeNodes(b: any, points: any, rotation: number)
-	if LightBlock.instanceOf(b) then
-		local radius = Num.f32(Num.f32(Num.f32(b.radius * Num.f32(0.7)) / 8) ^ 2)
-		Placement.calculateNodes(points, b, rotation, function(p, other)
-			return p:dst2(other) <= Num.f32(radius * 3)
-		end)
-	else
-		b:changePlacementPath(points, rotation)
-	end
+	b:changePlacementPath(points, rotation)
 end
 
 -- The bridges of a line, by the belt's own handlePlacementLine.

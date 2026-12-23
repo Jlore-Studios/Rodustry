@@ -22,6 +22,7 @@
 -- - The @Remote statics (setTileBlocks, fillTileFloors, buildHealthUpdate and the rest) are module functions;
 --   Call runs them. setFloor, setOverlay and setTeam each cover their static @Remote form too.
 -- - tileSet is an ordered set, as BuildingComp's tmpTiles is and for its reason: Java's order is arbitrary.
+-- - setBlock returns early where a map being made sets a block without a building over itself. It changes nothing there.
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
 local Geometry = require("../arc/math/geom/Geometry")
@@ -71,8 +72,9 @@ type Fields = {
 
 export type Tile = typeof(setmetatable({} :: Fields, Tile))
 
-local function notPorted(what: string): never
-	error(`Tile: not yet ported ({what})`, 3)
+-- For a global of Vars that the host hasn't made.
+local function missing(what: string): never
+	error(`Tile: {what} isn't set`, 3)
 end
 
 -- Vars, on first use: requiring it at load would run before the game state exists.
@@ -101,7 +103,7 @@ end
 local function world(): any
 	local found = vars().world
 	if found == nil then
-		return notPorted("Vars.world")
+		return missing("Vars.world")
 	end
 	return found
 end
@@ -110,7 +112,7 @@ end
 local function renderer(): any
 	local found = vars().renderer
 	if found == nil then
-		return notPorted("renderer")
+		return missing("Vars.renderer")
 	end
 	return found
 end
@@ -148,7 +150,7 @@ function Tile.construct(self: Tile, x: number, y: number, floor: any?, overlay: 
 	if floor == nil then
 		local a = air()
 		if a == nil then
-			notPorted("content")
+			missing("Vars.content")
 		end
 		self.blockField = a
 		self.floorField = a
@@ -160,7 +162,7 @@ function Tile.construct(self: Tile, x: number, y: number, floor: any?, overlay: 
 	local function resolve(value: any): any
 		if type(value) == "number" then
 			if content == nil then
-				return notPorted("content")
+				return missing("Vars.content")
 			end
 			return content:block(value)
 		end
@@ -397,6 +399,20 @@ end
 
 -- team is derelict and rotation 0 when left out, and entityprov the block's newBuilding.
 function Tile.setBlock(self: Tile, type: any, team: any?, rotation: number?, entityprov: (() -> any)?)
+	-- A shortcut of the port's: while a map is made, a block without a building set over itself changes nothing, and only
+	-- the call below is left. A map's filters each do it to every tile. The editor's tiles count what they are told.
+	if
+		type == self.blockField
+		and self.build == nil
+		and getmetatable(self :: any) == Tile
+		and world():isGenerating()
+		and not type:hasBuilding()
+		and not type:isMultiblock()
+	then
+		type:blockChanged(self)
+		return
+	end
+
 	self.changing = true
 
 	if type:isStatic() or self.blockField:isStatic() then

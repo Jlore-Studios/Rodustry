@@ -38,6 +38,9 @@ What goes over the remotes (`shared/Remotes`):
 - `Events`, server to client: a name and its data, for what isn't the game's own: `textRefused`, with why
   (`"chat"`, `"code"`, `"filter"` or `"soon"`), and `notKept`, with the name of a file that there is no room for, or
   with none when nothing more of this visit is kept.
+- `About`, a `StringValue`: what the server says of itself to whoever isn't in its world, as upstream's server answers a
+  ping (`NetworkIO.writeServerData`, in Base64): its name, the map, the wave, the mode, who plays. Set as a round begins and
+  every second, and Roblox brings it to every client, so none has to ask.
 - `RodustryKept`, a `RemoteFunction`: chunk by chunk, the files that the player's last visit left.
 - `RodustryPacks`, a `RemoteFunction`: with no name, the packs there are for the player; with one, that pack. A pack's
   Instances go into a folder of the player's `PlayerGui`, `RodustryPacks`.
@@ -52,6 +55,9 @@ What goes over the remotes (`shared/Remotes`):
    first. Those that anyone could notice are tested now.
 3. `lane/server-04-packs`: content packs, through the content filter. Mutation check: 82 deliberate faults, 5 of which no
    test caught at first; two of those mattered, and are tested now.
+4. `lane/server-05-version` (#270): the server names the version that the client does.
+5. `lane/server-06-card`: what the server says of itself before a player joins, for the Join dialog's card. `Rounds` gives a
+   round's map a name.
 
 ## Decisions
 
@@ -106,11 +112,14 @@ What goes over the remotes (`shared/Remotes`):
 
 1. The game's own maps and the modes in `Rounds`, and the names of maps and schematics through `Texts`, once the API has
    them.
-2. `Version.init(Version.RODUSTRY)` in the entry, as `client/Launcher` does, so that both ends name one version.
 
 ## Needs
 
-- `ui`, to have the client play (its Next 1):
+- `ui`, for the Join dialog's card: where `HostNet`'s `here()` makes up what the server would say, `link:about()` has what
+  it says, or nil in the first moment:
+  `NetworkIO.readServerData(ping, HostNet.ADDRESS, ByteBuffer.wrap(data))`. In `tests/roblox/place.luau`, a machine's
+  `link` has it too.
+- `ui`, to have the client play. `lane/ui-21-join` has most of it:
   - `local link = Link.new(function(packet) provider:receive(PacketCodec.read(packet, true)) end, { textRefused = ... })`
     and `HostNet.new(function(intent) link:send(intent) end)`. `Outbox` makes the tables that `link:send` takes.
   - The `ConnectPacket` that `NetClient` sends is `link:enter({ mobile, color })`, and a client that disconnects calls

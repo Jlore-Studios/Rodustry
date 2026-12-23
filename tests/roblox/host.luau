@@ -65,11 +65,25 @@ function host.new(): World
 	world.workspace = {}
 	world.contents = {}
 	world.makers = {}
-	world.game = {}
-	world.task = { wait = function() end }
+	world.game = {
+		IsLoaded = function(): boolean
+			return true
+		end,
+	}
+	world.task = {
+		wait = function() end,
+		spawn = function(what: any, ...: any)
+			local thread = if type(what) == "thread" then what else coroutine.create(what)
+			local ok, err = coroutine.resume(thread, ...)
+			if not ok then
+				error(err, 0)
+			end
+		end,
+	}
 	world.replicated = {}
 	local objects = 0
 	world.services = {
+		SoundService = roblox.Instance.new("SoundService"),
 		ReplicatedStorage = {
 			WaitForChild = function(_self: any, name: string): any
 				if world.replicated[name] ~= nil then
@@ -116,6 +130,16 @@ function host.new(): World
 				-- "./" is the file's folder, and an init file's "@self/" its own: the same one here.
 				return world.load(`{folder}/{(string.gsub(what, "^[^/]+/", ""))}`)
 			end,
+			-- As random as a test wants it.
+			Random = {
+				new = function(): any
+					return {
+						NextInteger = function(_self: any, least: number, _most: number): number
+							return least
+						end,
+					}
+				end,
+			},
 			Content = {
 				fromUri = roblox.Content.fromUri,
 				-- An image that a test makes up isn't an Object, so its content is a uri of its own.

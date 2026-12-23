@@ -36,8 +36,6 @@ local Team = require("../../../src/core/game/Team") :: any
 local TechTree = require("../../../src/core/content/TechTree") :: any
 local Time = require("../../../src/core/arc/util/Time") :: any
 local Timer = require("../../../src/core/arc/util/Timer") :: any
-local Turret = require("../../../src/core/world/blocks/defense/turrets/Turret") :: any
-local UnitTypes = require("../../../src/core/content/UnitTypes") :: any
 local Vars = require("../../../src/core/Vars") :: any
 local World = require("../../../src/core/core/World") :: any
 
@@ -441,12 +439,6 @@ local function world()
 			if wet then Blocks.deepwater elseif tile.y >= 24 and tile.x < 22 then Blocks.moss else Blocks.stone
 		)
 	end
-	-- a turret asks for its unit as it is made, and making units isn't ported yet (the units lane)
-	UnitTypes.block.create = function(): any
-		return { components = BLOCK_UNIT, updateBuilding = false }
-	end
-	-- a laser turret's own building isn't on main yet (the bullets lane), and here any turret's does
-	Blocks.meltdown.buildClass = Turret.TurretBuild
 	table.clear(pool)
 	for i, p in vectors().pool do
 		local tile = Vars.world:tile(p[3], p[4])

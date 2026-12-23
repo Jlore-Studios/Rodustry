@@ -35,7 +35,8 @@ local ROCKS = {
 	{ x = 108, y = 34, x2 = 112, y2 = 58 },
 }
 
-local function rounds(round: number): any
+-- The world of a round, and its map's name.
+local function rounds(round: number): (any, string)
 	local ground: { any } = {
 		{ x = SIZE - 16, y = SIZE - 16, overlay = "spawn" },
 	}
@@ -61,7 +62,7 @@ local function rounds(round: number): any
 			end
 		end
 	end
-	return {
+	local options = {
 		map = { width = SIZE, height = SIZE, floor = "stone", ground = ground, blocks = blocks },
 		mode = "survival",
 		rules = { loadout = { copper = 500, lead = 200 } },
@@ -69,6 +70,7 @@ local function rounds(round: number): any
 		-- Each round is another game on the same map.
 		seed = round,
 	}
+	return options, "Ridges"
 end
 
 return rounds

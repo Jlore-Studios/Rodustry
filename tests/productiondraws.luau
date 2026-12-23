@@ -5,9 +5,8 @@
 -- same one, in the same order, on the same layer, in the same color to the bit, and in the same place within what
 -- drawn.near allows.
 --
--- STANDINS holds what still isn't ported, and does what the Java does for the blocks here: drawPlaceText (fonts) and
--- the power nodes' lasers. Take each off once it is ported. The rest of Block's and BuildingComp's drawing, and what
--- load finds, are the real ones.
+-- STANDINS holds what the Java replaces too: drawPlaceText, which needs a font. The rest of Block's and BuildingComp's
+-- drawing, and what load finds, are the real ones.
 
 local Block: any = require("../src/core/world/Block")
 local BuildPlan: any = require("../src/core/entities/units/BuildPlan")
@@ -80,8 +79,6 @@ local STANDINS: { [any]: { [string]: any } } = {
 			table.insert(texts, { text, x, y, valid } :: { any })
 			return 24.5
 		end,
-		-- the power nodes a block would link to: the maps have none
-		drawPotentialLinks = function() end,
 	},
 }
 
@@ -144,6 +141,8 @@ function draws.with(fn: () -> ())
 	set(Draw, "sclField", 0.25)
 	set(Vars, "headless", true)
 	set(Vars, "world", World.new())
+	-- whose power nodes a placed block would link to: the maps have none
+	set(Vars, "player", { team = Team.sharded })
 	set(Vars, "emptyTile", Vars.emptyTile or Tile.new(32767 - 20, 32767 - 20))
 	set(Time, "time", 0)
 	set(Time, "globalTime", 0)

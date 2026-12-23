@@ -3,7 +3,7 @@
 // a network that is a table of answers. Each case takes steps as VectorsUiScreens' cases do. Those with the flag "looks",
 // the random ones among them, have no trees, which would be too much: each step tells the texts that are seen, where they
 // aren't the last ones, and a sum of their places, and "look" is their act. Written to
-// RODUSTRY_OUT/vectors/mods-browser.json for tests/core/ui/dialogs/ModsDialog.spec.luau:
+// RODUSTRY_OUT/vectors/mods-browser.json for tests/modsdialogs.luau:
 //
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsUiStyles.java tools/extract/VectorsUiScreens.java \
 //     tools/extract/VectorsModBrowser.java
@@ -163,7 +163,15 @@ public class VectorsModBrowser{
         {repo: "3", name: "3", minGameVersion: "1", lastUpdated: "2022-14-31T25:61:61Z"}, {repo: "4", name: "4", minGameVersion: "1", lastUpdated: "2023-3-1T1:2:4Zabc"}, {repo: "5", name: "5", minGameVersion: "1", lastUpdated: " 2023- 3-1T1:2:3Z"},
         {repo: "6", name: "6", minGameVersion: "1", lastUpdated: "2023-00-00T00:00:00Z"}, {repo: "7", name: "7", minGameVersion: "1", lastUpdated: "2022-11-30T00:00:01Z"}, {repo: "8", name: "8", minGameVersion: "1", lastUpdated: "02023-04-01T00:00:00Z"},
         {repo: "9", name: "9", minGameVersion: "1", lastUpdated: "1969-12-31T23:59:59Z"}, {repo: "10", name: "10", minGameVersion: "1", lastUpdated: "1900-03-01T00:00:00Z"}, {repo: "11", name: "11", minGameVersion: "1", lastUpdated: "1900-02-29T00:00:01Z"},
-        {repo: "12", name: "12", minGameVersion: "1", lastUpdated: "2100-02-29T00:00:00Z"}, {repo: "13", name: "13", minGameVersion: "1", lastUpdated: "2100-02-28T00:00:00Z"}, {repo: "14", name: "14", minGameVersion: "1", lastUpdated: "%s"}
+        {repo: "12", name: "12", minGameVersion: "1", lastUpdated: "2100-02-29T00:00:00Z"}, {repo: "13", name: "13", minGameVersion: "1", lastUpdated: "2100-02-28T00:00:00Z"}, {repo: "15", name: "15", minGameVersion: "1", lastUpdated: "2024-03-01T00:00:00Z"}, {repo: "14", name: "14", minGameVersion: "1", lastUpdated: "%s"}
+        ]""";
+
+    /** One that needs just the first version for mods with classes, one a version less, and a name there is no room for. */
+    static final String EDGES = """
+        [
+        {repo: "cab/aa", name: "aa", internalName: "a", minGameVersion: "154", hasJava: true, lastUpdated: "2024-01-03T00:00:00Z"}, {repo: "cab/bb", name: "bb", internalName: "b", minGameVersion: "153.9", hasJava: true, lastUpdated: "2024-01-02T00:00:00Z"},
+        {repo: "cab/cc", name: "abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc", internalName: "c", minGameVersion: "154", lastUpdated: "2024-01-01T00:00:00Z"},
+        {repo: "cab/dd", name: "dd", internalName: "d", minGameVersion: "154", lastUpdated: "2023-01-01T00:00:00Z"}, {repo: "cab/ee", name: "ee", internalName: "e", minGameVersion: "154", lastUpdated: "2022-01-01T00:00:00Z"}
         ]""";
 
     static byte[] zip(String... files) throws Exception{
@@ -253,6 +261,7 @@ public class VectorsModBrowser{
         if(flags.contains("garbage")) all.put(RAW + "mods.json", ok("[{repo: [}"));
         if(flags.contains("empty")) all.put(RAW + "mods.json", ok("[]"));
         if(flags.contains("dates")) all.put(RAW + "mods.json", ok(DATES.formatted("abc")));
+        if(flags.contains("edges")) all.put(RAW + "mods.json", ok(EDGES));
     }
 
     static final String[] SOME = {
@@ -307,6 +316,11 @@ public class VectorsModBrowser{
         {"empty", "empty", SOME, steps("browser 0", "net 9", SHOWN, "order 0")},
         {"dates", "dates", SOME, steps("browser 0", "net 9", "act 0.1", "order 0")},
         {"dependencies", "", new String[0], steps("dependencies 0", "net 1", "act 0.1", "act 0.5", "draw 0", "net 9", "act 0.1", "net 9", "state 0", "act 0.1", "press bb 0", GONE)},
+        {"dependencies switched off", "looks off", new String[0], steps("dependencies 0", "net 1", "act 0.1", "act 0.5", "net 9", "act 0.1", "net 9", "state 0", "act 0.1", "press bb 0", GONE)},
+        {"wide", "wide", SOME, steps("browser 0", "net 1", SHOWN, "draw 0", "resize 0")},
+        {"edges", "edges wide", new String[]{"mods/a/mod.json", "name: a\ndisplayName: \"abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc\"\nminGameVersion: \"160\""},
+            steps("browser 0", "net 1", SHOWN, "draw 0", "escape 0", GONE, "mods 0", SHOWN, "draw 0")},
+        {"a bad icon", "", new String[]{"modIconCache/cab_aa_h1.png", "no image"}, steps("browser 0", "net 1", SHOWN, "state 0", "draw 0", "act 0.1", "state 0", "draw 0")},
         {"no dependency", "", new String[0], steps("dependencies 1", "net 1", "act 0.1", "act 0.5", "draw 0", "escape 0", GONE)},
         // the mods there are
         {"none", "", new String[0], steps("mods 0", SHOWN, "draw 0", "press bbb 0", "press ab ba 0", "press ba 0", GONE)},
@@ -326,6 +340,8 @@ public class VectorsModBrowser{
         // importing
         {"files", "", join(SOME, NEW), steps("mods 0", "net 1", SHOWN, "press acc 0", SHOWN, "draw 0", "press caa 0", GONE, "choose 3", "act 0.1", SHOWN, "state 0", "press ba 0", GONE, "press bb 0", GONE)},
         {"github", "", new String[0], steps("mods 0", SHOWN, "press acc 0", SHOWN, "press cbb 0", "act 0.1", SHOWN, "draw 0", "type  https://github.com/cab/a a  0", "act 0.1", "press bb 0", "act 0.1", "net 1", "act 0.1", "net 1", "act 0.1", "net 9", "state 0", GONE, "act 0.1")},
+        {"github, switched off", "looks off", new String[0], steps("mods 0", SHOWN, "press acc 0", SHOWN, "press cbb 0", "act 0.1", SHOWN, "type cab/aa 0", "act 0.1", "press bb 0", "act 0.1", "net 9", "act 0.1", "net 9", "act 0.1", "net 9", "state 0", GONE, "act 0.1")},
+        {"files that fail", "looks dex", join(SOME, NEW), steps("mods 0", "net 1", SHOWN, "press acc 0", SHOWN, "press caa 0", GONE, "choose 3", "act 0.1", SHOWN, "state 0")},
         {"github listed", "looks", new String[0], steps("mods 0", "net 1", SHOWN, "press acc 0", SHOWN, "press cbb 0", SHOWN, "type CAB/AA 0", "act 0.1", "press bb 0", "act 0.1", "net 1", "net 1", "net 1", "state 0", "act 0.1", GONE, "state 0", "press acc 0", "press cbb 0", SHOWN)},
         {"imports", "looks", new String[0], steps("mods 0", "net 1", SHOWN, "github 0", "act 0.1", "net 9", "act 0.1", SHOWN, "github 1", "net 9", "act 0.1", SHOWN, "github 2", "net 9", "act 0.1", "github 3", "net 9", "act 0.1", "github 4", "net 9", "act 0.1", SHOWN,
             "github 5", "net 9", "act 0.1", SHOWN, "github 6", "net 9", "act 0.1", "state 0", "github 7", "net 9", "act 0.1", "act 0.6", "github 8", "net 9", "act 0.1", "state 0")},
@@ -337,6 +353,14 @@ public class VectorsModBrowser{
             steps("mods 0", "net 1", SHOWN, "press a: 0", "act 0.1", "net 9", "act 0.1", GONE, "state 0", "press a: 0", "net 9", "act 0.1", "act 0.1", "state 0", "press Icon.trash 1", SHOWN, "press bb 0", GONE, "state 0")},
         {"updates stopped", "looks", new String[]{"mods/a/mod.json", mod("a", "0.9", "repo: cab/aa"), "mods/c/mod.json", mod("c", "0.2", "repo: cab/cc")},
             steps("mods 0", "net 1", SHOWN, "press aabb 0", "act 0.1", "press aabb 0", "act 0.1", "press ccc 0", "act 0.1", GONE, "net 9", "press aabb 0", "press ba 0", GONE, "net 9", "state 0")},
+        {"updates, switched off", "looks off", new String[]{"mods/a/mod.json", mod("a", "0.9", "repo: cab/aa"), "mods/c/mod.json", mod("c", "0.2", "repo: cab/cc")},
+            steps("mods 0", "net 1", SHOWN, "press a: 1", "act 0.1", "net 9", "act 0.1", "net 9", "act 0.1", "net 9", "act 0.1", GONE, "act 0.6", "state 0")},
+        {"update them all, switched off", "looks off", new String[]{"mods/a/mod.json", mod("a", "0.9", "repo: cab/aa"), "mods/c/mod.json", mod("c", "0.2", "repo: cab/cc")},
+            steps("mods 0", "net 1", SHOWN, "press aabb 0", "act 0.1", "net 9", "act 0.1", "act 0.6", "act 0.1", "net 9", "act 0.1", "state 0")},
+        {"updates, less one", "looks", new String[]{"mods/a/mod.json", mod("a", "0.9", "repo: cab/aa"), "mods/c/mod.json", mod("c", "0.2", "repo: cab/cc")},
+            steps("mods 0", "net 1", SHOWN, "press Icon.trash 0", SHOWN, "press bb 0", GONE, SHOWN, "state 0")},
+        {"updates, stopped and again", "looks", new String[]{"mods/a/mod.json", mod("a", "0.9", "repo: cab/aa"), "mods/c/mod.json", mod("c", "0.2", "repo: cab/cc")},
+            steps("mods 0", "net 1", SHOWN, "press aabb 0", "act 0.1", "press ccc 0", "act 0.1", GONE, "net 9", "act 0.1", "press aabb 0", "act 0.1", "net 9", "act 0.1", "act 0.6", "act 0.1", "net 9", "act 0.1", "state 0")},
     };
 
     /** Steps at random, told by what is seen. */
@@ -422,11 +446,19 @@ public class VectorsModBrowser{
             Core.settings.put("mod-b-enabled", false);
             Core.settings.put("mod-c-enabled", false);
         }
+        // what was switched off before it was there
+        if(flags.contains("off")) for(String mod : new String[]{"a", "b"}) Core.settings.put("mod-" + mod + "-enabled", false);
         Vars.tree = new FileTree();
         Vars.content = new ContentLoader();
         Vars.content.createBaseContent();
         Events.clear();
-        Mods mods = Vars.mods = new Mods();
+        Mods mods = Vars.mods = new Mods(){
+            // what Android says of a jar it can't load, and an error that says nothing
+            @Override public LoadedMod importMod(Fi file) throws IOException{
+                if(flags.contains("dex")) throw new IOException(file.name().equals("0") ? "ab Writable Dex ab" : file.name().equals("1") ? "writable-dex" : null);
+                return super.importMod(file);
+            }
+        };
         mods.load();
         mods.loadContent();
         for(ContentType type : ContentType.all) for(Content content : Vars.content.getBy(type)) if(content.minfo.mod != null && content instanceof UnlockableContent u) u.uiIcon = Core.atlas.find("item-copper");
@@ -532,7 +564,7 @@ public class VectorsModBrowser{
         c.ops.put("dependencies", v -> dialog[0].browser.downloadDependencies(v == 0f ? Seq.with("b", "zz", "a", "yy") : Seq.with("zz"), got -> told.append("got ").append(got).append(' ')));
         c.ops.put("state", v -> {
             told.append(mods.requiresReload()).append(' ').append(Core.settings.getString("lastmod")).append(' ');
-            for(LoadedMod m : mods.list()) told.append(m.name).append(' ').append(m.meta.version).append(' ').append(m.enabled()).append(' ').append(m.getRepo()).append(' ').append(dialog[0].hasUpdate(m)).append("; ");
+            for(LoadedMod m : mods.list()) told.append(m.name).append(' ').append(m.meta.version).append(' ').append(m.enabled()).append(' ').append(m.shouldBeEnabled()).append(' ').append(m.getRepo()).append(' ').append(dialog[0].hasUpdate(m)).append("; ");
             ArrayList<String> all = new ArrayList<>();
             for(String folder : new String[]{"tmp", "modIconCache", "mods"}) for(Fi file : Vars.dataDirectory.child(folder).list()) all.add(folder + "/" + file.name());
             for(Fi file : Core.files.cache("modIconCache").list()) all.add("cache/" + file.name());
@@ -619,7 +651,7 @@ public class VectorsModBrowser{
         Version.type = "official";
         Log.useColors = false;
         Log.level = Log.LogLevel.err;
-        Log.logger = (level, text) -> told.append("log ").append(text.split("\n")[0]).append(' ');
+        Log.logger = (level, text) -> told.append("log ").append(text.split("\n")[0].replace(Vars.dataDirectory.absolutePath() + "/", "")).append(' ');
         Vars.platform = new Platform(){
             @Override public void showFileChooser(FileChooser.FileChooserParams params){
                 chooser = params;
@@ -658,6 +690,12 @@ public class VectorsModBrowser{
                 @Override public int getHeight(){ return 600; }
                 @Override public int getBackBufferWidth(){ return 500; }
                 @Override public int getBackBufferHeight(){ return 600; }
+            };
+            if(flags.contains("wide")) Core.graphics = new MockGraphics(){
+                @Override public int getWidth(){ return 1500; }
+                @Override public int getHeight(){ return 700; }
+                @Override public int getBackBufferWidth(){ return 1500; }
+                @Override public int getBackBufferHeight(){ return 700; }
             };
             cases.add(str(name) + ": " + play(c));
             Core.graphics = wide;

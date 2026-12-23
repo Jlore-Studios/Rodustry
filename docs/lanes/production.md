@@ -102,6 +102,23 @@ save format, the world's loading or `NetworkIO`.
   can put a null in an array or add one, and `FlyingAI` takes a null as "the closest target" in its place, where before
   it always came last.
 
+`lane/production-10-api-worlds` (contains slice 9 and `train/1223-1700`): **a world's saves and Mindustry's map files on
+`src/api`** (docs/API.md, "Maps and saves"). It was the first line of `api`'s list; the rest of that list is still theirs.
+
+- `createWorld({ map = <buffer> })`, `loadWorld(data, { seed })`, `world:save()` and `readMap(data)`. The work is in
+  `src/api/Files.luau`; `World.luau` calls it in `start`, `resume` and `save`. `make` is what `create` and `load` share, and
+  `serve` opens the server for players.
+- A file is untrusted. Its size is checked where the tiles are made (`Vars.world.resize`, for that one load), since its tags
+  can say anything. Whatever is wrong is an error of the API's, with nothing left behind.
+- The rule `teams` sets a team's own rules. A map whose team has `buildAi` is refused where the host has no base parts:
+  Java's `BaseBuilderAI` throws in the middle of the game there.
+- `Host.leave` unloads the data patches of the game it leaves, which would change the content for the next.
+- `ServerLauncher` sets `Vars.logic`, which `SaveIO.load` resets. Upstream's does too.
+- Parity has a map from a file (`"map": {"file", "mode"}`) and the action `reload`, both through `Files`: `map-file`,
+  `map-file-attack` (an enemy base of 752 buildings, saved and loaded in the middle of an attack) and `save-reload` agree with
+  Java, the random state included.
+- `status().buildings` can be higher after a load: a belt that stands still is out of `Groups.build` until then, in Java too.
+
 ## Conventions and decisions
 
 - The building classes follow "A block's building class" in [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md).
@@ -121,15 +138,7 @@ save format, the world's loading or `NetworkIO`.
 
 ## Next
 
-Taken from other lanes on 2026-12-23, as the coordinator asked:
-
-- **From `api`: loading and saving a world, and maps from Mindustry's files, on `src/api`** (docs/API.md, "To come", its
-  first line). `api` keeps `requestAssets` and `requestWorld`, the packets, snapshots and the rest of that list.
-
-That is `lane/production-10-api-worlds`, built on `lane/api-13-snapshots`, which changes `src/api` too.
-
-A world made through the API with a team that builds its own base (`buildAi`) needs the parts of enemy bases, so it should
-error clearly where the host has none.
+Nothing is left in the lane's row. `lane/production-10-api-worlds` is the last slice, in review.
 
 Every parity scenario of the lane agrees with Java, and nothing in its folders waits on another lane any more.
 `tests/productiondraws.luau` still has stand-ins for `drawPlaceText`, whose texts it compares as they are asked for, and for

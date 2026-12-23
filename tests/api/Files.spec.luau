@@ -1,0 +1,313 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- The API's worlds from Mindustry's own files, and their saves: started, saved, gone on with, and refused.
+local fs = require("@lune/fs")
+local Api = require("../../src/api")
+local ByteArrayOutputStream = require("../../src/core/java/ByteArrayOutputStream")
+local Core = require("../../src/core/arc/Core")
+local FastDeflaterOutputStream = require("../../src/core/arc/util/io/FastDeflaterOutputStream")
+local Files = require("../../src/api/Files")
+local Host = require("../../src/api/Host")
+local JsonIO: any = require("../../src/core/io/JsonIO")
+local Items: any = require("../../src/core/content/Items")
+local PatchAsset: any = require("../../src/core/mod/data/PatchAsset")
+local Seq = require("../../src/core/arc/struct/Seq")
+local Vars: any = require("../../src/core/Vars")
+local assert = require("../assert")
+local keep = require("../keep")
+local savefiles = require("../savefiles")
+
+local open: { Api.World } = {}
+
+local function closing(fn: () -> ()): () -> ()
+	return function()
+		local ok, err = pcall(fn :: any)
+		for _, world in open do
+			world:close()
+		end
+		table.clear(open)
+		if not ok then
+			error(err, 0)
+		end
+	end
+end
+
+local function create(options: any): Api.World
+	local world = Api.createWorld(options)
+	table.insert(open, world)
+	return world
+end
+
+local function load(data: buffer, options: any?): Api.World
+	local world = Api.loadWorld(data, options)
+	table.insert(open, world)
+	return world
+end
+
+local function bundled(name: string): buffer
+	return buffer.fromstring(fs.readFile(`upstream/mindustry/core/assets/maps/{name}.msav`))
+end
+
+-- What each region of a file holds, but for when it was saved and how long it had been played.
+local function regionsOf(data: buffer): { any }
+	return savefiles.regions(savefiles.inflatedBytes(data))
+end
+
+local function refuses(run: () -> (), message: string)
+	assert.errors(run, message)
+	assert.equal(Host.current(), nil, "what it had begun is gone")
+end
+
+local function small(): any
+	return {
+		map = {
+			width = 70,
+			height = 20,
+			ground = {
+				{ x = 20, y = 10, x2 = 21, y2 = 11, overlay = "ore-copper" },
+				{ x = 68, y = 10, overlay = "spawn" },
+			},
+			blocks = {
+				{ block = "core-shard", x = 6, y = 6 },
+				{ block = "mechanical-drill", x = 20, y = 10 },
+				{ block = "conveyor", x = 22, y = 10 },
+				{ block = "duo", x = 23, y = 10 },
+			},
+		},
+		rules = { waveSpacing = 200, initialWaveSpacing = 30, buildSpeedMultiplier = 3 },
+	}
+end
+
+return keep({ Core, Vars }, {
+	["a world starts on Mindustry's map file, by its rules and then the options'"] = closing(function()
+		local data = bundled("default/fork")
+		local info = Api.readMap(data) :: any
+		assert.truthy(table.isfrozen(info))
+		assert.equal(Host.current(), nil, "reading one leaves no world")
+
+		local world = create({ map = data, mode = "survival", rules = { waveSpacing = 600 }, seed = 5 })
+		assert.equal({ Vars.world:width(), Vars.world:height() }, { info.width, info.height })
+		assert.equal(Vars.state.rules.waveSpacing, 600)
+		assert.equal(Vars.state.map:name(), info.name)
+		-- A world that is open can ask too.
+		assert.equal(Api.readMap(data), info)
+		assert.equal(world:status().teams, { "sharded" })
+		assert.truthy(world:join({ id = "ana", name = "Ana" }))
+		world:step(120)
+		assert.equal(world:status().tick, 120)
+		local hash = world:hash()
+		world:close()
+
+		local again = create({ map = data, mode = "survival", rules = { waveSpacing = 600 }, seed = 5 })
+		assert.truthy(again:join({ id = "ana", name = "Ana" }))
+		again:step(120)
+		assert.equal(again:hash(), hash)
+	end),
+
+	["a save changes nothing, and what it loads as is the world it was"] = closing(function()
+		local world = create(small())
+		world:step(300)
+		local before, status, hash = world:events(), world:status(), world:hash()
+		assert.truthy(#before > 0)
+		local data = world:save()
+		assert.equal(world:hash(), hash)
+		assert.equal(world:events(), {})
+		local regions = regionsOf(data)
+		local rules = string.gsub(JsonIO.write(Vars.state.rules), ",effect:none", "")
+		world:close()
+
+		local info = Api.readMap(data) :: any
+		assert.equal({ info.width, info.height, info.wave }, { 70, 20, status.wave })
+
+		local loaded = load(data, { seed = 9 })
+		local now = loaded:status()
+		-- Not "buildings": a belt that stands still is out of upstream's group of them, until it is loaded.
+		for _, field in { "wave", "waveCountdown", "units", "teams", "gameOver" } do
+			assert.equal((now :: any)[field], (status :: any)[field], field)
+		end
+		assert.equal(Vars.state.rules.waveSpacing, 200)
+		assert.equal(Vars.state.rules.buildSpeedMultiplier, 3)
+		local resaved = regionsOf(loaded:save())
+		-- A wave's effect that was null is read as "none", as in Java, so the rules' text differs in that alone.
+		for _, tags in { regions[3], resaved[3] } do
+			tags[2] = ""
+		end
+		assert.equal((string.gsub(JsonIO.write(Vars.state.rules), ",effect:none", "")), rules)
+		for i, region in regions do
+			assert.equal(resaved[i], region, `saved again, region {i} is the same`)
+		end
+		assert.truthy(loaded:join({ id = "ana", name = "Ana" }))
+		loaded:step(300)
+		assert.truthy(loaded:status().wave > status.wave, "its waves go on")
+		local ended = loaded:hash()
+		loaded:close()
+
+		local again = load(data, { seed = 9 })
+		assert.truthy(again:join({ id = "ana", name = "Ana" }))
+		again:step(300)
+		assert.equal(again:hash(), ended, "the same seed goes on the same")
+	end),
+
+	["a file that can't be a world is refused, and says why"] = closing(function()
+		local good = bundled("default/fork")
+		local cut = buffer.create(buffer.len(good) // 2)
+		buffer.copy(cut, 0, good, 0, buffer.len(cut))
+		for _, start in
+			{
+				function(data: any)
+					Api.createWorld({ map = data })
+				end,
+				function(data: any)
+					Api.loadWorld(data)
+				end,
+			}
+		do
+			for _, bad in { buffer.create(0), buffer.fromstring("not a map at all"), cut } do
+				refuses(function()
+					start(bad)
+				end, "can't be read: ")
+			end
+		end
+		refuses(function()
+			Api.loadWorld("a.msav" :: any)
+		end, "the save is a buffer of a .msav file, not a string")
+		refuses(function()
+			Api.loadWorld(good, { sede = 1 } :: any)
+		end, 'the options has no "sede"')
+		local info, why = Api.readMap(buffer.fromstring("nothing"))
+		assert.equal(info, nil)
+		assert.truthy(string.find(why :: string, "the map can't be read: ", 1, true) == 1, why)
+
+		local empty = create({ map = { width = 5, height = 5 }, rules = { canGameOver = false } })
+		local coreless = empty:save()
+		empty:close()
+		refuses(function()
+			Api.createWorld({ map = coreless })
+		end, "the map has no cores")
+	end),
+
+	["a team that builds its own bases needs the game's base parts"] = closing(function()
+		local data = bundled("default/veins")
+		refuses(function()
+			Api.createWorld({ map = data, mode = "attack" })
+		end, "the team crux builds its own bases, and there are no base parts here")
+		refuses(function()
+			Api.createWorld({ map = data, mode = "attack", rules = { teams = { crux = { buildAy = false } } } :: any })
+		end, 'no rule "buildAy" that can be set here')
+		refuses(function()
+			Api.createWorld({ map = data, mode = "attack", rules = { teams = { crux = { teams = {} } } } :: any })
+		end, 'no rule "teams" that can be set here')
+		refuses(function()
+			Api.createWorld({ map = data, mode = "attack", rules = { teams = { purple = {} } } :: any })
+		end, 'no team "purple"')
+		local world =
+			create({ map = data, mode = "attack", rules = { teams = { crux = { buildAi = false, cheat = true } } } })
+		assert.equal(Vars.state.rules.waveTeam:rules().buildAi, false)
+		assert.equal(Vars.state.rules.waveTeam:rules().cheat, true)
+		assert.equal(world:status().teams, { "sharded", "crux" })
+		-- The rule goes on in its save.
+		local saved = world:save()
+		world:close()
+		load(saved):step(60)
+	end),
+
+	["a map whose tiles are more than its tags say is refused before they are made"] = closing(function()
+		local world = create(small())
+		-- A save whose map region names a size of its own.
+		local SaveIO: any = require("../../src/core/io/SaveIO")
+		local ver = SaveIO.getVersion()
+		ver.writeMap = function(_: any, stream: any)
+			stream:writeShort(30000)
+			stream:writeShort(30000)
+		end
+		local bytes = ByteArrayOutputStream.new(1024)
+		local ok, err = pcall(SaveIO.write, FastDeflaterOutputStream.new(bytes))
+		ver.writeMap = nil
+		assert.truthy(ok, tostring(err))
+		world:close()
+		local data = bytes:toByteArray()
+		assert.equal((Api.readMap(data) :: any).width, 70, "what the tags say")
+		for _, start in
+			{
+				function()
+					Api.createWorld({ map = data })
+				end,
+				function()
+					Api.loadWorld(data)
+				end,
+			}
+		do
+			refuses(start, `it is 30000 by 30000, and a map's sides are 1 to {Files.MAX_SIZE}`)
+		end
+		create(small())
+		assert.equal(Vars.world:width(), 70, "the next world is as ever")
+	end),
+
+	["packs join what a map's file brings, before its tiles are read"] = closing(function()
+		local tin = '{"name": "tin", "content": [{"type": "item", "name": "tin", "data": {"cost": 0.5}}, '
+			.. '{"type": "block", "name": "tin-wall", "data": {"type": "Wall", "health": 700, "requirements": ["tin/6"]}}], '
+			.. '"patches": [{"block.duo.health": 321}]}'
+		local lead = '{"name": "lead", "planets": ["erekir"], "patches": [{"item.lead.cost": 5}]}'
+		-- A map from before files had assets.
+		local old = create({ map = bundled("default/fork"), packs = { tin }, rules = { loadout = { ["dp-tin"] = 9 } } })
+		assert.equal(#old:packs(), 1)
+		assert.equal(Vars.state.rules.loadout:first().item, Vars.content:item("dp-tin"))
+		old:step(5)
+		old:close()
+
+		-- A save of a world with content of its own, on a map that uses it.
+		local options = small()
+		table.insert(options.map.blocks, { block = "dp-tin-wall", x = 30, y = 5 })
+		options.packs = { tin }
+		local world = create(options)
+		world:step(10)
+		local saved = world:save()
+		world:close()
+		local loaded = load(saved)
+		assert.equal(Vars.world:build(30, 5).block.name, "dp-tin-wall")
+		assert.equal(Vars.world:build(30, 5).health, 700)
+		assert.equal(Vars.content:block("duo").health, 321)
+		assert.equal(loaded:packs(), {}, "the file doesn't say what were packs")
+		loaded:step(10)
+		loaded:close()
+
+		-- More on top of what the file has, in this order, and only for the planets that are allowed.
+		local more = '{"name": "more", "content": [{"type": "block", "name": "zinc-wall", "data": {"type": "Wall", "health": 50, '
+			.. '"requirements": ["copper/1"]}}], "patches": [{"block.duo.health": 400}]}'
+		local both = create({ map = saved, packs = { lead, more }, planets = { "serpulo" } })
+		assert.equal(Vars.world:build(30, 5).block.name, "dp-tin-wall")
+		assert.truthy(Vars.content:block("dp-zinc-wall") ~= nil)
+		assert.equal(Vars.content:block("duo").health, 400)
+		assert.equal(Vars.state.rules.planet.name, "serpulo")
+		assert.equal(#both:packs(), 1)
+		both:step(10)
+		both:close()
+
+		refuses(function()
+			Api.createWorld({ map = saved, packs = { tin } })
+		end, 'the map and the pack "tin" both have content of one type and name')
+		refuses(function()
+			Api.createWorld({ map = buffer.fromstring("no map"), packs = { tin } })
+		end, "World: the map can't be read: ")
+		create(small())
+		assert.equal(Vars.content:item("dp-tin"), nil, "gone with its world")
+		assert.equal(Vars.content:block("duo").health, 250)
+	end),
+
+	["what a map's patches change of the content goes with its world"] = closing(function()
+		local world = create(small())
+		local cost = Items.copper.cost
+		Vars.state.data:load(Seq.with(PatchAsset.new('{"item": {"copper": {"cost": 9}}}')))
+		assert.equal(Items.copper.cost, 9)
+		local data = world:save()
+		world:close()
+		assert.equal(Items.copper.cost, cost)
+
+		local patched = load(data)
+		assert.equal(Items.copper.cost, 9)
+		patched:close()
+		assert.equal(Items.copper.cost, cost)
+		create(small())
+		assert.equal(Items.copper.cost, cost)
+	end),
+})
