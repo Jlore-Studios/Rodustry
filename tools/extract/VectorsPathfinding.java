@@ -31,6 +31,7 @@ import mindustry.world.meta.*;
 import org.junit.jupiter.api.*;
 
 import java.lang.reflect.*;
+import java.lang.reflect.Array;
 import java.nio.charset.*;
 import java.nio.file.*;
 import java.util.*;
@@ -51,6 +52,8 @@ public class VectorsPathfinding{
         write(dir, "pathfinder", pathfinder());
         write(dir, "pathindexer", indexer());
         write(dir, "pathspawner", spawner());
+        write(dir, "pathcontrol", control());
+        write(dir, "pathgroups", groups());
     }
 
     static void write(java.nio.file.Path dir, String name, String text) throws Exception{
@@ -814,5 +817,321 @@ public class VectorsPathfinding{
             out.add("{" + w.json() + ",\"cases\":" + cases + ",\"waves\":" + waves + ",\"command\":" + command + ",\"overlayOps\":" + overlays + "}");
         }
         return out.toString();
+    }
+
+    // ControlPathfinder: its clusters, its raycasts, and units that follow it over a world that changes.
+
+    static Object at(Object array, int i){
+        return array == null ? null : Array.get(array, i);
+    }
+
+    /** Every cluster there is: the portals of each side, and what each connects to as [side, portal, cost]. */
+    static String clusters() throws Exception{
+        StringJoiner out = new StringJoiner(",\n", "[", "]");
+        Object all = get(controlPath, "clusters");
+        for(int team = 0; team < 256; team++){
+            Object dim1 = at(all, team);
+            if(dim1 == null) continue;
+            for(int cost = 0; cost < 4; cost++){
+                Object dim2 = at(dim1, cost);
+                if(dim2 == null) continue;
+                for(int i = 0; i < Array.getLength(dim2); i++){
+                    Object cluster = at(dim2, i);
+                    if(cluster == null) continue;
+                    StringJoiner sides = new StringJoiner(",", "[", "]"), edges = new StringJoiner(",", "[", "]");
+                    IntSeq[] portals = (IntSeq[])get(cluster, "portals");
+                    LongSeq[][] connections = (LongSeq[][])get(cluster, "portalConnections");
+                    for(int d = 0; d < 4; d++){
+                        sides.add(portals[d] == null ? "-1" : ints(portals[d].items, portals[d].size));
+                        if(connections[d] == null) continue;
+                        for(int j = 0; j < connections[d].length; j++){
+                            LongSeq list = connections[d][j];
+                            if(list == null) continue;
+                            StringJoiner to = new StringJoiner(",", "[", "]");
+                            for(int k = 0; k < list.size; k++){
+                                to.add(IntraEdge.dir(list.items[k]) + "," + IntraEdge.portal(list.items[k]) + "," + (long)IntraEdge.cost(list.items[k]));
+                            }
+                            edges.add("[" + d + "," + j + "," + to + "]");
+                        }
+                    }
+                    out.add("[" + team + "," + cost + "," + i + "," + sides + "," + edges + "]");
+                }
+            }
+        }
+        return out.toString();
+    }
+
+    static boolean settled() throws Exception{
+        if(((TaskQueue)get(controlPath, "queue")).size() > 0) return false;
+        for(LongMap.Entry<?> field : (LongMap<?>)get(controlPath, "fields")){
+            if(!((IntQueue)get(field.value, "frontier")).isEmpty()) return false;
+        }
+        return true;
+    }
+
+    /** One pass of upstream's own loop: its sleep ends at once, and the loop with it. Again if a field hit the time limit. */
+    static void controlPass() throws Exception{
+        int tries = 0;
+        do{
+            Thread.currentThread().interrupt();
+            controlPath.run();
+            if(Thread.interrupted()) throw new IllegalStateException("the pass didn't reach its end");
+            if(tries++ > 1000) throw new IllegalStateException("a field never finishes");
+        }while(!settled());
+        runPosted();
+    }
+
+    /** Upstream's loop on a thread of its own until it has looked for invalid paths and calculated them again. */
+    static void controlCheck() throws Exception{
+        long start = System.nanoTime();
+        Thread thread = new Thread(controlPath);
+        thread.setDaemon(true);
+        thread.start();
+        // The first look comes 2 seconds in.
+        do{
+            Thread.sleep(100);
+        }while(System.nanoTime() - start < 2_400_000_000L);
+        thread.interrupt();
+        thread.join();
+        controlPass();
+        if(((ObjectSet<?>)get(controlPath, "invalidRequests")).size > 0) throw new IllegalStateException("invalid paths are left");
+    }
+
+    static final class Walker{
+        final Unit unit;
+        final String type;
+        final int team;
+        final float speed;
+        final float startX, startY;
+        final Vec2 dest = new Vec2(), main = new Vec2();
+        boolean active = true;
+
+        Walker(UnitType type, int team, float speed, int x, int y, float destX, float destY, float mainX, float mainY){
+            this.type = type.name;
+            this.team = team;
+            this.speed = speed;
+            unit = type.create(Team.get(team));
+            unit.set(startX = x * 8, startY = y * 8);
+            unit.add();
+            dest.set(destX, destY);
+            main.set(mainX, mainY);
+        }
+
+        String json(){
+            unit.hitboxTile(Tmp.r1);
+            return "{\"type\":" + quote(type) + ",\"team\":" + team + ",\"speed\":" + bits(speed) + ",\"x\":" + bits(startX) + ",\"y\":" + bits(startY)
+                + ",\"dest\":[" + bits(dest.x) + "," + bits(dest.y) + "," + bits(main.x) + "," + bits(main.y) + "],\"hitSize\":" + bits(unit.hitSize)
+                + ",\"box\":" + bits(Tmp.r1.height) + ",\"cost\":" + unit.type.pathCostId + ",\"canDrown\":" + unit.type.canDrown + "}";
+        }
+    }
+
+    /** The requests of the walkers, and every field with its clusters' weights. */
+    static String paths(java.util.List<Walker> walkers) throws Exception{
+        StringJoiner requests = new StringJoiner(",", "[", "]"), fields = new StringJoiner(",\n", "[", "]");
+        ObjectMap<?, ?> map = (ObjectMap<?, ?>)get(controlPath, "unitRequests");
+        for(Walker w : walkers){
+            Object request = ((ObjectMap)map).get(w.unit);
+            if(request == null){
+                requests.add("-1");
+                continue;
+            }
+            IntSeq path = (IntSeq)get(request, "resultPath");
+            requests.add("[" + get(request, "destination") + "," + get(request, "notFound") + "," + (get(request, "oldCache") != null) + ","
+                + ints(path.items, path.size) + "]");
+        }
+        TreeMap<Long, String> sorted = new TreeMap<>();
+        for(LongMap.Entry<?> entry : (LongMap<?>)get(controlPath, "fields")){
+            TreeMap<Integer, String> parts = new TreeMap<>();
+            for(IntMap.Entry<?> part : (IntMap<?>)get(entry.value, "fields")) parts.put(part.key, "[" + part.key + "," + ints((int[])part.value) + "]");
+            sorted.put(entry.key, "[" + FieldIndex.pos(entry.key) + "," + FieldIndex.costId(entry.key) + "," + FieldIndex.team(entry.key) + ",["
+                + String.join(",", parts.values()) + "]]");
+        }
+        sorted.values().forEach(fields::add);
+        return "{\"requests\":" + requests + ",\"fields\":" + fields + ",\"list\":" + ((Seq<?>)get(controlPath, "fieldList")).size
+            + ",\"threadRequests\":" + ((Seq<?>)get(controlPath, "threadPathRequests")).size + "}";
+    }
+
+    static String control() throws Exception{
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]\n");
+        for(int n = 0; n < 3; n++){
+            W w = n == 0 ? new W("ground", 65, 51, "stone", "deep-water", "shallow-water", "magmarock", "slag", "tar").noise(19, 14, 30)
+                    .build("core-shard", 5, 5, 1).build("copper-wall", 14, 20, 1).build("titanium-wall-large", 20, 21, 1).build("door-large", 30, 10, 1)
+                    .build("thorium-wall-large", 36, 24, 2).build("scrap-wall-huge", 42, 12, 0).build("core-foundation", 55, 42, 2)
+                : n == 1 ? new W("water", 50, 44, "deep-water", "stone", "shallow-water", "sand-water", "tar").noise(41, 26, 9)
+                    .build("core-shard", 6, 36, 1).build("core-shard", 42, 6, 2)
+                : new W("limited", 40, 36, "stone", "deep-water").noise(8, 3, 12).build("core-shard", 8, 8, 1).build("core-shard", 30, 28, 2);
+            if(n == 0){
+                // A line of the enemy's walls to break through, and a yard nothing can enter.
+                for(int y = 0; y < 51; y++) if(y % 17 != 9) w.build("copper-wall", 47, y, 2);
+                for(int i = 0; i < 7; i++) for(int[] p : new int[][]{{54 + i, 4}, {54 + i, 10}, {54, 4 + i}, {60, 4 + i}}) w.wall[p[0] + p[1] * w.w] = 1;
+            }
+            // Where the walkers start and go is clear.
+            for(int x = 0; x < w.w; x++) for(int y = 0; y < w.h; y++){
+                if((x < 12 && y < 12) || (n == 1 && x > 36 && y > 30)) w.floor[x + y * w.w] = w.wall[x + y * w.w] = 0;
+            }
+            w.load();
+            field(ControlPathfinder.class, "invalidated").setBoolean(controlPath, false);
+            state.set(GameState.State.playing);
+            if(n == 2){
+                state.rules.limitMapArea = true;
+                state.rules.limitX = 3;
+                state.rules.limitY = 2;
+                state.rules.limitWidth = 30;
+                state.rules.limitHeight = 31;
+            }
+            Method create = ControlPathfinder.class.getDeclaredMethod("getCreateCluster", int.class, int.class, int.class);
+            create.setAccessible(true);
+            int count = Mathf.ceil(w.w / 12f) * Mathf.ceil(w.h / 12f);
+            for(int cost = 0; cost < 4; cost++) for(int team = 1; team <= 2; team++) for(int i = 0; i < count; i++) create.invoke(controlPath, team, cost, i);
+            String clusters = clusters();
+
+            Rand rand = new Rand(5 + n);
+            StringJoiner rays = new StringJoiner(",", "[", "]");
+            Unit[] eyes = {UnitTypes.dagger.create(Team.sharded), UnitTypes.elude.create(Team.crux), UnitTypes.atrax.create(Team.sharded), UnitTypes.risso.create(Team.crux)};
+            for(int i = 0; i < 160; i++){
+                Unit eye = eyes[i % 4];
+                int x1 = rand.random(-1, w.w), y1 = rand.random(-1, w.h), x2 = x1 + rand.random(-9, 9), y2 = y1 + rand.random(-9, 9);
+                rays.add("[" + eye.team.id + "," + eye.type.pathCostId + "," + x1 + "," + y1 + "," + x2 + "," + y2 + ","
+                    + ControlPathfinder.isNearObstacle(eye, x1, y1, x2, y2) + "," + ControlPathfinder.raycastFastAvoid(eye.team.id, eye.type.pathCost, x1, y1, x2, y2) + "]");
+            }
+
+            java.util.List<Walker> walkers = new ArrayList<>();
+            if(n == 0){
+                for(int i = 0; i < 4; i++) walkers.add(new Walker(UnitTypes.dagger, 1, 3.7f, 8 + i, 9, 440 + i * 9, 350 - i * 7, 440, 350));
+                walkers.add(new Walker(UnitTypes.fortress, 1, 2.6f, 9, 10, 300, 330, 300, 330));
+                walkers.add(new Walker(UnitTypes.scepter, 2, 2.9f, 55, 37, 60, 60, 60, 60));
+                walkers.add(new Walker(UnitTypes.atrax, 1, 4.1f, 2, 10, 500, 60, 500, 60));
+                walkers.add(new Walker(UnitTypes.elude, 1, 5.3f, 10, 2, 250, 390, 250, 390));
+                walkers.add(new Walker(UnitTypes.dagger, 1, 3f, 10, 10, 57 * 8, 7 * 8, 57 * 8, 7 * 8));
+                walkers.add(new Walker(UnitTypes.dagger, 2, 3f, 52, 38, 900, 70, 900, 70));
+                walkers.add(new Walker(UnitTypes.mace, 2, 4.4f, 52, 40, 70, 380, 70, 380));
+            }else if(n == 1){
+                walkers.add(new Walker(UnitTypes.risso, 1, 5.1f, 8, 8, 44 * 8, 38 * 8, 44 * 8, 38 * 8));
+                walkers.add(new Walker(UnitTypes.bryde, 1, 3.3f, 4, 6, 43 * 8, 36 * 8, 44 * 8, 38 * 8));
+                walkers.add(new Walker(UnitTypes.risso, 2, 4.7f, 40, 40, 5 * 8 + 3, 5 * 8 - 2, 5 * 8 + 3, 5 * 8 - 2));
+                walkers.add(new Walker(UnitTypes.dagger, 1, 3.9f, 6, 32, 41 * 8, 9 * 8, 41 * 8, 9 * 8));
+                walkers.add(new Walker(UnitTypes.elude, 2, 5.9f, 41, 10, 6 * 8, 32 * 8, 6 * 8, 32 * 8));
+            }else{
+                walkers.add(new Walker(UnitTypes.dagger, 1, 3.9f, 6, 11, 30 * 8, 24 * 8, 30 * 8, 24 * 8));
+                walkers.add(new Walker(UnitTypes.dagger, 2, 3.9f, 28, 24, 1 * 8, 9 * 8, 1 * 8, 9 * 8));
+                walkers.add(new Walker(UnitTypes.dagger, 1, 3.9f, 8, 5, 37 * 8, 24 * 8, 37 * 8, 24 * 8));
+                walkers.add(new Walker(UnitTypes.atrax, 1, 3.9f, 1, 1, 28 * 8, 8 * 8, 28 * 8, 8 * 8));
+            }
+            StringJoiner units = new StringJoiner(",\n", "[\n", "\n]");
+            for(Walker walker : walkers) units.add(walker.json());
+
+            // What happens before a tick: blocks, a new destination (walker, dest, main), a walker that stops asking, one
+            // that dies, or the look for invalid paths.
+            Object[][] events = n == 0 ? new Object[][]{
+                {20, "dest", 0, 443f, 344f, 443f, 344f}, {24, "dest", 4, 420f, 250f, 420f, 250f}, {30, "block", "copper-wall", 26, 25, 1},
+                {31, "block", "thorium-wall-large", 23, 23, 1}, {32, "block", "air", 47, 9, 0}, {34, "block", "scrap-wall-huge", 33, 30, 0},
+                {35, "block", "air", 57, 4, 0}, {40, "check"}, {44, "stop", 3}, {46, "die", 6}, {60, "dest", 7, 90f, 300f, 90f, 300f},
+                {90, "dest", 1, 446f, 343f, 446f, 343f}, {96, "block", "copper-wall", 47, 9, 2}, {98, "block", "titanium-wall", 47, 26, 2}, {100, "check"}}
+                : n == 1 ? new Object[][]{{16, "block", "copper-wall", 22, 20, 1}, {18, "block", "thorium-wall-large", 30, 26, 1}, {20, "check"}, {60, "stop", 2}}
+                : new Object[][]{{12, "block", "scrap-wall-huge", 20, 18, 0}, {14, "check"}, {30, "dest", 0, 5 * 8f, 30 * 8f, 5 * 8f, 30 * 8f}};
+            StringJoiner eventJson = new StringJoiner(",", "[", "]");
+            StringJoiner ticks = new StringJoiner(",\n", "[\n", "\n]"), snaps = new StringJoiner(",\n", "[\n", "\n]");
+            IdentityHashMap<Object, Integer> made = new IdentityHashMap<>();
+            state.updateId = 100;
+            int total = n == 0 ? 170 : 110;
+            for(int tick = 0; tick < total; tick++){
+                boolean checked = false;
+                for(Object[] event : events){
+                    if((int)event[0] != tick) continue;
+                    StringJoiner json = new StringJoiner(",", "[", "]");
+                    for(Object o : event) json.add(o instanceof String str ? quote(str) : o instanceof Float f ? "" + bits(f) : "" + o);
+                    eventJson.add(json.toString());
+                    switch((String)event[1]){
+                        case "block" -> apply(Arrays.copyOfRange(event, 1, event.length));
+                        case "dest" -> {
+                            walkers.get((int)event[2]).dest.set((float)event[3], (float)event[4]);
+                            walkers.get((int)event[2]).main.set((float)event[5], (float)event[6]);
+                        }
+                        case "stop" -> walkers.get((int)event[2]).active = false;
+                        case "die" -> {
+                            walkers.get((int)event[2]).active = false;
+                            walkers.get((int)event[2]).unit.remove();
+                        }
+                        case "check" -> {
+                            controlCheck();
+                            checked = true;
+                        }
+                    }
+                }
+                if(checked) snaps.add(paths(walkers));
+                state.updateId++;
+                Events.fire(Trigger.update);
+                Time.update();
+                ObjectMap<?, ?> requests = (ObjectMap<?, ?>)get(controlPath, "unitRequests");
+                StringJoiner results = new StringJoiner(",", "[", "]");
+                for(Walker walker : walkers){
+                    if(!walker.active) continue;
+                    // The clock runs with the ticks.
+                    Object request = ((ObjectMap)requests).get(walker.unit);
+                    if(request != null) field(request.getClass(), "lastRecomputeTime").setLong(request, Time.millis() - (tick - made.get(request)) * 1000L / 60);
+                    ControlPathfinder.PathfindResult r = walker.dest.equals(walker.main) ? controlPath.getPathPosition(walker.unit, walker.dest)
+                        : controlPath.getPathPosition(walker.unit, walker.dest, walker.main);
+                    results.add((r.move ? 1 : r.unreachable ? 2 : 0) + "," + bits(r.dest.x) + "," + bits(r.dest.y) + "," + tile(r.next));
+                    if(r.move){
+                        Tmp.v5.set(r.dest).sub(walker.unit.x, walker.unit.y).limit(walker.speed);
+                        walker.unit.set(walker.unit.x + Tmp.v5.x, walker.unit.y + Tmp.v5.y);
+                    }
+                    request = ((ObjectMap)requests).get(walker.unit);
+                    if(request != null && !made.containsKey(request)) made.put(request, tick);
+                }
+                ticks.add(results.toString());
+                if(tick % 2 == 0) controlPass();
+                if(tick == 10 || tick == 58 || tick == total - 1) snaps.add(paths(walkers));
+            }
+            for(Walker walker : walkers) if(walker.unit.isAdded()) walker.unit.remove();
+            state.set(GameState.State.menu);
+            out.add("{" + w.json() + ",\"limited\":" + (n == 2) + ",\"clusters\":" + clusters + ",\"rays\":" + rays + ",\"units\":" + units
+                + ",\"events\":" + eventJson + ",\"ticks\":" + ticks + ",\"snapshots\":" + snaps + ",\"clustersAfter\":" + clusters() + "}");
+        }
+        return out.toString();
+    }
+
+    // UnitGroup: the formation of groups of units about a destination.
+
+    static String floats(float[] a){
+        StringJoiner out = new StringJoiner(",", "[", "]");
+        for(float f : a) out.add("" + bits(f));
+        return out.toString();
+    }
+
+    static String groups() throws Exception{
+        W w = new W("groups", 60, 50, "stone", "deep-water").noise(3, 5, 20).build("core-shard", 5, 5, 1).build("core-shard", 50, 40, 2);
+        w.load();
+        Rand rand = new Rand(12);
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        UnitType[] types = {UnitTypes.dagger, UnitTypes.fortress, UnitTypes.mace, UnitTypes.scepter, UnitTypes.crawler};
+        int[] sizes = {1, 2, 5, 12, 30, 70, 9, 130};
+        for(int i = 0; i < sizes.length; i++){
+            UnitGroup group = new UnitGroup();
+            int layer = i == 6 ? mindustry.async.PhysicsProcess.layerFlying : mindustry.async.PhysicsProcess.layerGround;
+            StringJoiner units = new StringJoiner(",", "[", "]");
+            for(int j = 0; j < sizes[i]; j++){
+                UnitType type = types[i == 5 ? 0 : rand.random(types.length - 1)];
+                Unit unit = type.create(Team.sharded);
+                // Some on the same spot.
+                if(j > 0 && rand.chance(0.05)) unit.set(group.units.peek());
+                else unit.set(rand.random(20f, 20f + sizes[i] * 6f), rand.random(30f, 60f + sizes[i] * 2f));
+                unit.controller(new mindustry.ai.types.CommandAI());
+                group.units.add(unit);
+                units.add("[" + quote(type.name) + "," + bits(unit.x) + "," + bits(unit.y) + "," + bits(unit.hitSize) + "," + type.pathCostId + "]");
+            }
+            Vec2 dest = new Vec2(rand.random(60f, 400f), rand.random(60f, 330f));
+            group.calculateFormation(dest, layer);
+            while(!group.valid) Thread.sleep(1);
+            StringJoiner index = new StringJoiner(",", "[", "]");
+            for(Unit unit : group.units) index.add("" + unit.command().groupIndex);
+            String positions = floats(group.positions);
+            Vec2 other = new Vec2(rand.random(60f, 400f), rand.random(60f, 330f));
+            for(int j = 0; j < sizes[i]; j++) group.updateRaycast(j, other);
+            out.add("{\"layer\":" + layer + ",\"dest\":[" + bits(dest.x) + "," + bits(dest.y) + "],\"units\":" + units + ",\"index\":" + index
+                + ",\"original\":" + floats(group.originalPositions) + ",\"positions\":" + positions + ",\"other\":[" + bits(other.x) + "," + bits(other.y)
+                + "],\"again\":" + floats(group.positions) + "}");
+        }
+        return "{" + w.json() + ",\"groups\":" + out + "}\n";
     }
 }
