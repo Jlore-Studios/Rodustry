@@ -1,7 +1,8 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- The game loop (src/core/core/Logic.luau), on what parity/scenarios doesn't cover: the wave timer's pauses, what a
--- second Logic does to the first, and the partial port refusing what it can't do yet.
+-- loaded sector and a captured one set off, what a second Logic does to the first, and the partial port refusing what it
+-- can't do yet.
 
 local assert = require("../../assert")
 local Blocks: any = require("../../../src/core/content/Blocks")
@@ -16,6 +17,7 @@ local Items: any = require("../../../src/core/content/Items")
 local Logic = require("../../../src/core/core/Logic")
 local MapObjectives: any = require("../../../src/core/game/MapObjectives")
 local MockSettings: any = require("../../../src/core/arc/mock/MockSettings")
+local SectorInfo = require("../../../src/core/game/SectorInfo")
 local Seq: any = require("../../../src/core/arc/struct/Seq")
 local Team = require("../../../src/core/game/Team")
 local Teams: any = require("../../../src/core/game/Teams")
@@ -333,6 +335,110 @@ return games({
 		objectives.all:add(MapObjectives.TimerObjective.new("wait", 60))
 		Call.clearObjectives()
 		assert.equal(objectives.all.size, 0)
+	end,
+
+	["a sector's world load gives the wave team its planet's factory delay, unless it has one"] = function(logic)
+		local serpulo = Vars.content:planet("serpulo")
+		local usual = serpulo.enemyFactoryActivationDelay
+		assert.equal(usual, 7200)
+		local function delayOf(planetDelay: number, own: number): number
+			logic:reset()
+			local rules: any = Vars.state.rules
+			rules.sector = serpulo.sectors:get(15)
+			serpulo.enemyFactoryActivationDelay = planetDelay
+			rules.waveTeam:rules().unitFactoryActivationDelay = own
+			Events.fire(EventType.WorldLoadEvent.new())
+			serpulo.enemyFactoryActivationDelay = usual
+			return rules.waveTeam:rules().unitFactoryActivationDelay
+		end
+		assert.equal(delayOf(usual, 0), 7200)
+		assert.equal(delayOf(usual, 60), 60)
+		assert.equal(delayOf(1, 0), 1)
+		assert.equal(delayOf(-5, 0), 0)
+	end,
+
+	["a loaded sector takes its info and its planet's rules; a fresh map only the campaign's"] = function(logic)
+		local serpulo = Vars.content:planet("serpulo")
+		local sector = serpulo.sectors:get(15)
+		local info, saved = sector.info, 0
+		sector.info = SectorInfo.new()
+		sector.saveInfo = function()
+			saved += 1
+		end
+		local ok, err = pcall(function()
+			local function load(isMap: boolean): any
+				logic:reset()
+				local rules: any = Vars.state.rules
+				rules.sector = sector
+				rules.waveTeam = Team.malis
+				rules.coreIncinerates, rules.canGameOver, rules.allowEditRules = false, false, true
+				sector.info.hasCore = false
+				sector.info.winWave = 12
+				Events.fire(EventType.SaveLoadEvent.new(isMap))
+				return rules
+			end
+			local rules = load(true)
+			assert.equal({ rules.coreIncinerates, rules.canGameOver, rules.allowEditRules }, { true, true, false })
+			assert.equal(rules.waveTeam, Team.malis)
+			assert.equal({ sector.info.hasCore, saved }, { false, 0 } :: { any })
+			rules = load(false)
+			assert.equal({ rules.coreIncinerates, rules.canGameOver, rules.allowEditRules }, { true, true, false })
+			assert.equal(rules.waveTeam, Team.crux, "the planet's")
+			assert.equal(rules.winWave, 12, "the info's")
+			assert.equal({ sector.info.hasCore, saved }, { true, 1 } :: { any })
+		end)
+		sector.info, sector.saveInfo = info, nil
+		if not ok then
+			error(err, 0)
+		end
+	end,
+
+	["a planet's generator hears of its sectors, but not on a client"] = function(logic)
+		local serpulo = Vars.content:planet("serpulo")
+		local sector = serpulo.sectors:get(15)
+		local generator = serpulo.generator
+		local heard: { any } = {}
+		serpulo.generator = {
+			onSectorCaptured = function(_self: any, it: any)
+				table.insert(heard, { "captured", it.id })
+			end,
+			onSectorLost = function(_self: any, it: any)
+				table.insert(heard, { "lost", it.id })
+			end,
+		}
+		local ok, err = pcall(function()
+			start(logic, { waves = false, canGameOver = false })
+			Vars.world:tile(3, 3):setBlock(Blocks.router, Vars.state.rules.waveTeam)
+			Events.fire(EventType.SectorCaptureEvent.new(sector, false))
+			assert.equal(Vars.world:build(3, 3).team, Vars.state.rules.waveTeam, "another sector's capture")
+			Events.fire(EventType.SectorLoseEvent.new(sector))
+			assert.equal(heard, { { "captured", 15 }, { "lost", 15 } })
+			serpulo.generator = nil
+			Events.fire(EventType.SectorCaptureEvent.new(sector, false))
+			Events.fire(EventType.SectorLoseEvent.new(sector))
+		end)
+		serpulo.generator = generator
+		if not ok then
+			error(err, 0)
+		end
+	end,
+
+	["the first wave can win the game, and a win wave of 0 never does"] = function(logic)
+		start(logic, { waves = true, canGameOver = false, winWave = 1, waveSpacing = 100 })
+		assert.equal(Vars.state.wave, 1)
+		assert.truthy(logic:isWaitingWave() == false)
+		local over = 0
+		Events.on(EventType.GameOverEvent, function(_)
+			over += 1
+		end)
+		Vars.state.rules.canGameOver = true
+		Vars.world:tile(10, 10):setBlock(Blocks.coreShard, Vars.state.rules.defaultTeam)
+		logic:checkGameState()
+		assert.equal(over, 1)
+		Vars.state.gameOver = false
+		Vars.state.rules.winWave = 0
+		logic:checkGameState()
+		assert.equal(over, 1)
 	end,
 
 	["a loadout stops at what the core can store"] = function(logic)

@@ -79,10 +79,10 @@ changes no value the vectors reach, a wider search whose results are filtered ag
 limit before the last of FogControl's. What survived in Logic was its campaign side (slice 5 below), the parts of a
 client, and roundings that change no value the scenarios reach.
 
-**Mutation check (slice 5):** 207 one-token mutants of Logic, each against its spec and fourteen scenarios: 40 survived.
-Three tests and `campaign-no-spawns` were then written for the ones a game can show; the 40 were not all run again. The
-rest are the parts of a client, `f32` around a value that is a float already, and `<` against `<=` where the two meet
-only at a value no scenario lands on.
+**Mutation check (slice 5):** 207 one-token mutants of Logic, against its spec and fourteen scenarios: 40 survived. Seven
+tests and `campaign-no-spawns` were written for them, and 22 of the 40 still survive. Most are `f32` around a value the
+tests reach without rounding, or the paths of a client. A few could be caught and aren't yet: a block that can't be
+rebuilt under `ghostBlocks`, weather that is `always` on, and the updates an editor skips.
 
 A mutation script must count a timed-out run apart from a failed one, and check that the unchanged specs pass first.
 This lane's first run of slice 2 did neither, and took timeouts for caught mutants.
