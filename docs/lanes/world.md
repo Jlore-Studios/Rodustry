@@ -73,5 +73,4 @@ find here, or a new row.
 
 ## Needs
 
-- `ui`: `tests/core/ui/Maps.spec.luau` fails when a spec that has run `content:init()` ran before it in the same process,
-  since init adds a 70th unit and the graph's colors count them. It should make its own content, as `UIInit.spec` does.
+Nothing.
