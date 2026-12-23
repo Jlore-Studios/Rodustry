@@ -329,6 +329,14 @@ function Json.newInstance(self: Json, type: any): any
 	return err(`Error constructing instance of class: {class.name}`, Throwable.of(result))
 end
 
+-- Calls the writer's f, and turns an IOException into the SerializationException Java's Json catches it into.
+local function attempt(f: (...any) -> any, ...: any)
+	local ok, thrown = pcall(f, ...)
+	if not ok then
+		error(if Throwable.isIOException(thrown) then SerializationException.new(Throwable.of(thrown)) else thrown, 0)
+	end
+end
+
 -- toJson(Object, Class, Class, Writer), with the types that were given: a writeValue without one takes the object's own.
 local function writeTo(self: Json, writer: any, object: any, ...: any)
 	self:setWriter(JsonWriter.new(writer))
@@ -388,17 +396,17 @@ local function writeType(self: Json, type: any)
 		return
 	end
 	local class = classOf(self, type)
-	self.writer:set(self.typeName, self.classToTag[class] or class.name)
+	attempt(self.writer.set, self.writer, self.typeName, self.classToTag[class] or class.name)
 end
 
 -- Java's writeObjectStart() and its named and typed forms: a name writes first, then the object, with the
 -- actual type named when it differs from the known one.
 function Json.writeObjectStart(self: Json, nameOrActual: string?, actualType: any?, knownType: any?)
 	if luaType(nameOrActual) == "string" then
-		self.writer:name(nameOrActual)
+		attempt(self.writer.name, self.writer, nameOrActual)
 		nameOrActual, actualType = actualType, knownType
 	end
-	self.writer:object()
+	attempt(self.writer.object, self.writer)
 	local actual, known = classOf(self, nameOrActual), classOf(self, actualType)
 	if actual ~= nil and (known == nil or known ~= actual) then
 		writeType(self, actual)
@@ -406,18 +414,18 @@ function Json.writeObjectStart(self: Json, nameOrActual: string?, actualType: an
 end
 
 function Json.writeObjectEnd(self: Json)
-	self.writer:pop()
+	attempt(self.writer.pop, self.writer)
 end
 
 function Json.writeArrayStart(self: Json, name: string?)
 	if name ~= nil then
-		self.writer:name(name)
+		attempt(self.writer.name, self.writer, name)
 	end
-	self.writer:array()
+	attempt(self.writer.array, self.writer)
 end
 
 function Json.writeArrayEnd(self: Json)
-	self.writer:pop()
+	attempt(self.writer.pop, self.writer)
 end
 
 function Json.writeType(self: Json, type: any)
@@ -490,7 +498,7 @@ function Json.writeFields(self: Json, object: any)
 			end
 		end
 		local ok, thrown = pcall(function()
-			self.writer:name(field.name)
+			attempt(self.writer.name, self.writer, field.name)
 			self:writeValue(value, field.type, metadata.elementType)
 		end)
 		if not ok then
@@ -514,7 +522,7 @@ function Json.writeField(self: Json, object: any, fieldName: string, jsonName: s
 	end
 	local field = metadata.field
 	local ok, thrown = pcall(function()
-		self.writer:name(jsonName or fieldName)
+		attempt(self.writer.name, self.writer, jsonName or fieldName)
 		self:writeValue(field:get(object), field.type, classOf(self, elementType) or metadata.elementType)
 	end)
 	if not ok then
@@ -570,7 +578,7 @@ end
 function Json.writeValue(self: Json, value: any, ...: any)
 	local writer = self.writer
 	if value == nil then
-		writer:value(nil)
+		attempt(writer.value, writer, nil)
 		return
 	end
 	local knownType, elementType = ...
@@ -586,9 +594,9 @@ function Json.writeValue(self: Json, value: any, ...: any)
 			if valueType == "number" and not told and Num.f32(value) ~= value and value % 1 == 0 then
 				writeBoxed(self, value)
 			elseif valueType == "number" then
-				writeNumber(writer, value, known)
+				attempt(writeNumber, writer, value, known)
 			else
-				writer:value(value)
+				attempt(writer.value, writer, value)
 			end
 			return
 		end
@@ -644,7 +652,7 @@ function Json.writeValue(self: Json, value: any, ...: any)
 			actualType,
 			known or Class.forName(if ints then "arc.struct.IntSet" else "arc.struct.ObjectSet")
 		)
-		writer:name("values")
+		attempt(writer.name, writer, "values")
 		self:writeArrayStart()
 		if ints then
 			local iter = value:iterator()
@@ -709,7 +717,7 @@ function Json.writeValue(self: Json, value: any, ...: any)
 	if is("arc.struct.ObjectMap") then
 		self:writeObjectStart(actualType, known or Class.forName("arc.struct.ObjectMap"))
 		for _, entry in value:entries() do
-			writer:name(self:convertToString(entry.key))
+			attempt(writer.name, writer, self:convertToString(entry.key))
 			self:writeValue(entry.value, elementType, nil)
 		end
 		self:writeObjectEnd()
@@ -720,8 +728,8 @@ function Json.writeValue(self: Json, value: any, ...: any)
 		local map = if ints then "arc.struct.ObjectIntMap" else "arc.struct.ObjectFloatMap"
 		self:writeObjectStart(actualType, known or Class.forName(map))
 		for _, entry in value:entries() do
-			writer:name(self:convertToString(entry.key))
-			writeNumber(writer, entry.value, if ints then INT else FLOAT)
+			attempt(writer.name, writer, self:convertToString(entry.key))
+			attempt(writeNumber, writer, entry.value, if ints then INT else FLOAT)
 		end
 		self:writeObjectEnd()
 		return
@@ -729,7 +737,7 @@ function Json.writeValue(self: Json, value: any, ...: any)
 	if is("arc.struct.IntMap") then
 		self:writeObjectStart(actualType, known or Class.forName("arc.struct.IntMap"))
 		for _, entry in value:entries() do
-			writer:name(string.format("%d", entry.key))
+			attempt(writer.name, writer, string.format("%d", entry.key))
 			self:writeValue(entry.value, elementType, nil)
 		end
 		self:writeObjectEnd()
@@ -738,7 +746,7 @@ function Json.writeValue(self: Json, value: any, ...: any)
 	if is("arc.struct.ArrayMap") then
 		self:writeObjectStart(actualType, known or Class.forName("arc.struct.ArrayMap"))
 		for i = 0, value.size - 1 do
-			writer:name(self:convertToString(value:getKeyAt(i)))
+			attempt(writer.name, writer, self:convertToString(value:getKeyAt(i)))
 			self:writeValue(value:getValueAt(i), elementType, nil)
 		end
 		self:writeObjectEnd()
@@ -749,11 +757,11 @@ function Json.writeValue(self: Json, value: any, ...: any)
 	if actualType:isEnum() then
 		if self.typeName ~= nil and (known == nil or known ~= actualType) then
 			self:writeObjectStart(actualType, nil)
-			writer:name("value")
-			writer:value(self:convertToString(value))
+			attempt(writer.name, writer, "value")
+			attempt(writer.value, writer, self:convertToString(value))
 			self:writeObjectEnd()
 		else
-			writer:value(self:convertToString(value))
+			attempt(writer.value, writer, self:convertToString(value))
 		end
 		return
 	end
@@ -782,7 +790,7 @@ function Json.isJsonSerializableType(self: Json, type: any): boolean
 end
 
 function Json.writeValueNamed(self: Json, name: string, value: any, ...: any)
-	self.writer:name(name)
+	attempt(self.writer.name, self.writer, name)
 	self:writeValue(value, ...)
 end
 

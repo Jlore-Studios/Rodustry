@@ -268,9 +268,9 @@ function JsonWriter.object(self: JsonWriter, name: string?): JsonWriter
 	end
 	requireCommaOrName(self)
 	local current: JsonObject = { array = false, needsComma = false }
+	self.sink("{")
 	self.stack:add(current)
 	self.current = current
-	self.sink("{")
 	return self
 end
 
@@ -280,9 +280,9 @@ function JsonWriter.array(self: JsonWriter, name: string?): JsonWriter
 	end
 	requireCommaOrName(self)
 	local current: JsonObject = { array = true, needsComma = false }
+	self.sink("[")
 	self.stack:add(current)
 	self.current = current
-	self.sink("[")
 	return self
 end
 

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/util/serialization/JsonValue.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial (single numbers stand in for Java's ints, floats, doubles and bytes; see below).
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: single numbers stand in for Java's ints, floats, doubles and bytes.
 --
 -- A container for a JSON object, array, string, double, long, boolean or null. Children are a linked list, as in
 -- Java: get walks it, and iteration goes child by child.
