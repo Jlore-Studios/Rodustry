@@ -347,7 +347,7 @@ return keep({ Core, Vars, Time }, {
 	end),
 
 	["sectors side by side that are darkened are one image without a gap"] = planets(function(set)
-		local renderer, serpulo = Vars.renderer.planets, Planets.serpulo
+		local renderer = Vars.renderer.planets
 		local dark = Color.new(0, 0, 0, 0.7)
 		local hovered = false
 		set.params.renderer = {

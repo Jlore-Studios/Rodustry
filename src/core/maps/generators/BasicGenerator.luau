@@ -407,11 +407,12 @@ function BasicGenerator.cells(
 
 	local tiles = self.tiles
 	local width, height = tiles.width, tiles.height
-	local write = GridBits.new(width, height)
-	local read = GridBits.new(width, height)
+	-- Upstream's are GridBits: a byte to a cell here, which is read 28 times for each.
+	local write = buffer.create(width * height)
+	local read = buffer.create(width * height)
 
 	tiles:each(function(x: number, y: number)
-		read:set(x, y, not tiles:get(x, y):block():isAir())
+		buffer.writeu8(read, x + y * width, if tiles:get(x, y):block():isAir() then 0 else 1)
 	end)
 
 	-- The cells around one, which upstream finds anew for each.
@@ -432,26 +433,32 @@ function BasicGenerator.cells(
 			end
 			local alive = 0
 
-			for i, cx in aroundX do
-				local ox, oy = x + cx, y + aroundY[i]
-				if not Structs.inBounds(ox, oy, width, height) or read:get(ox, oy) then
-					alive += 1
+			local at = x + y * width
+			if x >= cradius and y >= cradius and x < width - cradius and y < height - cradius then
+				for i, cx in aroundX do
+					alive += buffer.readu8(read, at + cx + aroundY[i] * width)
+				end
+			else
+				for i, cx in aroundX do
+					local ox, oy = x + cx, y + aroundY[i]
+					if not Structs.inBounds(ox, oy, width, height) then
+						alive += 1
+					else
+						alive += buffer.readu8(read, ox + oy * width)
+					end
 				end
 			end
 
-			if read:get(x, y) then
-				write:set(x, y, alive >= deathLimit)
-			else
-				write:set(x, y, alive > birthLimit)
-			end
+			local lives = if buffer.readu8(read, at) ~= 0 then alive >= deathLimit else alive > birthLimit
+			buffer.writeu8(write, at, if lives then 1 else 0)
 		end)
 
 		-- flush results
-		read:setGridBits(write)
+		buffer.copy(read, 0, write)
 	end
 
 	for _, t in tiles do
-		t:setBlock(if not read:get(t.x, t.y) then Blocks.air else t:floor().wall)
+		t:setBlock(if buffer.readu8(read, t.x + t.y * width) == 0 then Blocks.air else t:floor().wall)
 	end
 end
 

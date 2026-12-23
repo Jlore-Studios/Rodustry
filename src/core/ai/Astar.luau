@@ -16,6 +16,7 @@
 local Geometry = require("../arc/math/geom/Geometry")
 local GridBits = require("../arc/struct/GridBits")
 local Num = require("../java/Num")
+local Obj = require("../java/Obj")
 local PQueue = require("../arc/struct/PQueue")
 local Seq = require("../arc/struct/Seq")
 local Structs = require("../arc/util/Structs")
@@ -40,6 +41,7 @@ local queue = PQueue.new(200 * 200 // 4, function(_a: any, _b: any): number
 end)
 local costs: buffer? = nil
 local rotations: buffer? = nil
+local rank: buffer? = nil
 
 -- Vars, on first use: requiring it at load would run before the game state exists.
 local varsModule: any = nil
@@ -76,10 +78,24 @@ local function search(
 	buffer.fill(costOf, 0, 0)
 
 	queue:clear()
-	queue.comparator = Structs.comparingFloat(function(a: any): number
-		return f32(buffer.readf32(costOf, a:array() * 4) + f32(dh(a.x, a.y, finish.x, finish.y)))
-	end)
-	queue:add(start)
+	-- What upstream's comparator works out for both tiles each time, noted once: a tile's cost is set before it is added.
+	local ranks = rank
+	if ranks == nil or buffer.len(ranks) ~= width * height * 4 then
+		ranks = buffer.create(width * height * 4)
+		rank = ranks
+	end
+	local rankOf = ranks :: buffer
+	local function add(tile: any, index: number)
+		local cost_ = buffer.readf32(costOf, index * 4)
+		buffer.writef32(rankOf, index * 4, f32(cost_ + f32(dh(tile.x, tile.y, finish.x, finish.y))))
+		queue:add(tile)
+	end
+	queue.comparator = function(a: any, b: any): number
+		local first = buffer.readf32(rankOf, (a.x + a.y * width) * 4)
+		local second = buffer.readf32(rankOf, (b.x + b.y * width) * 4)
+		return if first < second then -1 elseif first > second then 1 else Obj.compareTo(first, second)
+	end
+	add(start, start:array())
 	local rotation = rotations
 	if rotation == nil or buffer.len(rotation) ~= width * height then
 		rotation = buffer.create(width * height)
@@ -111,7 +127,7 @@ local function search(
 					local index = child:array()
 					buffer.writei8(rotationOf, index, child:relativeTo(next.x, next.y))
 					buffer.writef32(costOf, index * 4, newCost)
-					queue:add(child)
+					add(child, index)
 				end
 			end
 		end

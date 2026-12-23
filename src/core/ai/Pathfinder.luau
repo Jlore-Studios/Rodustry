@@ -35,6 +35,7 @@ local PathClock = require("./PathClock")
 local Rand = require("../arc/math/Rand")
 local Seq = require("../arc/struct/Seq")
 local Team = require("../game/Team")
+local Threads = require("../arc/util/Threads")
 
 local readi32, writei32 = buffer.readi32, buffer.writei32
 local readi16, writei16 = buffer.readi16, buffer.writei16
@@ -557,6 +558,9 @@ local function updateTargets(path: Flowfield)
 end
 
 -- Update the frontier for a path, taking at most stepsToRun tiles off it (any number if it is negative).
+-- How many tiles of a path found while a world loads go between two calls of Threads.rest.
+local REST = 1024
+
 local function updateFrontier(self: Pathfinder, path: Flowfield, stepsToRun: number)
 	local frontier = path.frontier
 	local hadAny = frontier.size > 0
@@ -574,6 +578,9 @@ local function updateFrontier(self: Pathfinder, path: Flowfield, stepsToRun: num
 			return
 		end
 		steps += 1
+		if stepsToRun < 0 and steps % REST == 0 then
+			Threads.rest()
+		end
 
 		local tile = frontier:removeLast()
 		local tileCost = readi32(weights, tile * 4)
@@ -899,6 +906,9 @@ function Pathfinder.packTiles(self: Pathfinder, tiles: any)
 	local out = self.tiles
 	local facts = buffer.create(count)
 	for i = 0, count - 1 do
+		if i % width == 0 then
+			Threads.rest()
+		end
 		local tile = tiles:geti(i)
 		buffer.writeu8(
 			facts,
@@ -916,6 +926,9 @@ function Pathfinder.packTiles(self: Pathfinder, tiles: any)
 	-- PathTile.get's answers for tiles without health, by its other parameters: a map has few different ones.
 	local packed: { [number]: number } = {}
 	for i = 0, count - 1 do
+		if i % width == 0 then
+			Threads.rest()
+		end
 		local tile = tiles:geti(i)
 		local x = i % width
 		local y = i // width

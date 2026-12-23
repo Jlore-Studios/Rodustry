@@ -30,6 +30,7 @@ local Ranged = require("../logic/Ranged")
 local Rect = require("../arc/math/geom/Rect")
 local Seq = require("../arc/struct/Seq")
 local Team = require("../game/Team")
+local Threads = require("../arc/util/Threads")
 local UnitSorts = require("../entities/UnitSorts")
 local Vars = require("../Vars")
 
@@ -195,6 +196,9 @@ function BlockIndexer.new(): BlockIndexer
 
 		local air = content:block("air")
 		for _, tile in world.tiles do
+			if tile.x == 0 then
+				Threads.rest()
+			end
 			self:process(tile)
 
 			self:addFloorIndex(tile, tile:floor())
