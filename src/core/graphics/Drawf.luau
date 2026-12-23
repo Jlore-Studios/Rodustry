@@ -507,7 +507,7 @@ function Drawf.tri(x: number, y: number, width: number, length: number, rotation
 end
 
 -- Every construct(...) form, erroring: the build shader.
-function Drawf.construct(...: any)
+function Drawf.construct(_block: any, _region: any)
 	notPorted("Shaders.build")
 end
 

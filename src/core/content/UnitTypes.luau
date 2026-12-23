@@ -99,7 +99,7 @@ UnitTypes.renderers = {
 			Draw.color(e.color)
 			Lines.stroke(e:fout() * 0.9 + 0.6)
 			Fx().rand:setSeed(e.id)
-			for i = 0, 6 do
+			for _ = 0, 6 do
 				Fx().v:trns(e.rotation, Fx().rand:random(8, v:dst(e.x, e.y) - 8))
 				Lines.lineAngleCenter(
 					e.x + Fx().v.x,
