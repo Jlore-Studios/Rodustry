@@ -78,6 +78,7 @@ local Core = require("../src/core/arc/Core")
 local EventType = require("../src/core/game/EventType")
 local GroupDefs = require("../src/core/entities/GroupDefs")
 local Groups = require("../src/core/gen/Groups")
+local Lightning = require("../src/core/entities/Lightning")
 local PathClock = require("../src/core/ai/PathClock")
 local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local Time = require("../src/core/arc/util/Time")
@@ -117,6 +118,8 @@ globals.MADE_BY_INIT = {
 }
 
 local STATICS: { { name: string, module: any, field: string } } = {
+	-- Each bolt of lightning is drawn from the next seed.
+	{ name = "Lightning.lastSeed", module = Lightning, field = "lastSeed" },
 	-- Each power node that joins a world raises it.
 	{ name = "PowerNode.maxRange", module = PowerNode, field = "maxRange" },
 	-- How many links the last count of them found.

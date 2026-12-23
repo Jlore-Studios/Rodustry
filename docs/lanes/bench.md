@@ -27,6 +27,8 @@ differ, so take them as a guide to size, not as a promise.
      module to optimization level 2 in Lune; the loader does that for all, as Roblox's live servers do.
    - Worlds come from a seed and are held to a hash. Runs in processes of their own end in the same one.
    - Belts start with items on them. Otherwise the conveyors fall asleep, as upstream's do, and the bench measures nothing.
+   - The tower scenario moved `Lightning.lastSeed`, which no spec's end put back, so `UnitGaps` failed after it. The runner
+     watches it now (`tests/globals.luau`), and `tests/keep.luau` restores it.
    - A mode has no place in the API yet, so `hex` and `tower` make a world and start the mode on its `Host`. Use
      `ModeServer` (`lane/game-08-players`) once it is in `main`.
 
