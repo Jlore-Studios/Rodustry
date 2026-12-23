@@ -621,6 +621,47 @@ return {
 		end)
 	end,
 
+	["a mod's music is looked for in its files"] = function()
+		play(function()
+			assert.truthy(rawequal(SoundControl.findMusic("game4"), Musics.game4))
+			assert.equal(SoundControl.findMusic(nil), nil)
+			assert.equal(SoundControl.findMusic("another"), nil)
+			local any = false
+			Vars.mods = {
+				orderedMods = function()
+					return {
+						any = function()
+							return any
+						end,
+					}
+				end,
+			}
+			assert.equal(SoundControl.findMusic("another"), nil)
+			any = true
+			assert.truthy(rawequal(SoundControl.findMusic("game4"), Musics.game4))
+			-- FileTree.spec has what loadMusic makes of a file.
+			local loaded = {}
+			local tree, logger = Vars.tree, Log.logger
+			Log.logger = function() end
+			Vars.tree = {
+				get = function(_: any, path: string): any
+					return {
+						exists = function(): boolean
+							return path == "music/another.mp3"
+						end,
+					}
+				end,
+				loadMusic = function(_: any, file: string): any
+					return { name = file }
+				end,
+			}
+			table.insert(loaded, SoundControl.findMusic("another"))
+			assert.equal(SoundControl.findMusic("missing"), nil)
+			Vars.tree, Log.logger = tree, logger
+			assert.equal(loaded, { { name = "another" } })
+		end)
+	end,
+
 	["a mod's music is loaded from its files, when there are mods"] = function()
 		play(function()
 			assert.truthy(rawequal(SoundControl.findMusic("game4"), Musics.game4))

@@ -1,14 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/planet/ErekirPlanetGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but the core, which Schematics places.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: module form.
 
 -- Erekir's sectors: regolith and rhyolite, arkycite and slag, crystals, vents and one enemy spawn.
 --
 -- The translation:
 --   - Loops that Java leaves with a labelled continue are functions that return (roomForVent, clearForVent).
 --   - Java's statics (arkThresh and the rest) are fields of the module.
---
--- Partial (port/status.json): generate_ errors "not yet ported" where Schematics places the core.
 local Astar = require("../../ai/Astar")
 local Attribute = require("../../world/meta/Attribute")
 local Blocks = require("../../content/Blocks")
@@ -18,6 +16,7 @@ local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local PlanetGenerator = require("../generators/PlanetGenerator")
 local Ridged = require("../../arc/util/noise/Ridged")
+local Schematics: any = require("../../game/Schematics")
 local Simplex = require("../../arc/util/noise/Simplex")
 local SteamVent = require("../../world/blocks/environment/SteamVent")
 local TallBlock = require("../../world/blocks/environment/TallBlock")
@@ -39,10 +38,6 @@ ErekirPlanetGenerator.redThresh, ErekirPlanetGenerator.noArkThresh = f32(3.1), f
 ErekirPlanetGenerator.crystalSeed, ErekirPlanetGenerator.crystalOct = 8, 2
 ErekirPlanetGenerator.crystalScl, ErekirPlanetGenerator.crystalMag = f32(0.9), f32(0.3)
 ErekirPlanetGenerator.airThresh, ErekirPlanetGenerator.airScl = f32(0.13), 14
-
-local function placeLaunchLoadout(_x: number, _y: number)
-	error("ErekirPlanetGenerator: not yet ported (Schematics)", 2)
-end
 
 function ErekirPlanetGenerator.construct(self: any)
 	PlanetGenerator.construct(self)
@@ -595,7 +590,7 @@ function ErekirPlanetGenerator.generate_(self: any)
 	rules.placeRangeCheck = true
 
 	-- TODO remove slag and arkycite around core.
-	placeLaunchLoadout(spawnX, spawnY)
+	Schematics.placeLaunchLoadout(spawnX, spawnY)
 
 	-- all sectors are wave sectors
 	rules.waves = false

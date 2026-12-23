@@ -120,8 +120,5 @@ free. `waves-ground` and `ai-prebuild` are its parity scenarios so far. None has
 
 ## Open problems
 
-- `production` and `maps` each have a `MapPreviewLoader`, so `lane/production-06-saves` and
-  `lane/maps-05-planet-drawing` conflict, in six files. Slice 10 has production's, and none of its work depends on which
-  one stays.
 - `tests/payloadreplay.luau` leaves `Vars.state.tick` where its last scenario ended. `tests/turretreplay.luau` starts
   from 0 now, since `BeamVectors.spec` failed after `AcceleratorLaunch.spec` in one process, in `main` too.

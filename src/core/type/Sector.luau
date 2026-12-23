@@ -199,8 +199,8 @@ function Sector.hasEnemyBase(self: Sector): boolean
 end
 
 function Sector.isBeingPlayed(self: Sector): boolean
-	-- Upstream also needs !net.client(): the core only runs on the server (Logic.luau says the same).
-	return Vars.state:isGame() and Vars.state.rules.sector == self and not Vars.state.gameOver
+	--after the launch dialog, a sector is no longer considered being played
+	return Vars.state:isGame() and Vars.state.rules.sector == self and not Vars.state.gameOver and not Vars.net:client()
 end
 
 function Sector.name(self: Sector): string

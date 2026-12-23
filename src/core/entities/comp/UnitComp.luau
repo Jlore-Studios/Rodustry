@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/UnitComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no trail.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads by their arguments, listed below.
 
 -- What every unit is: how it moves, flies, drowns and dies, what controls it, and what logic reads and sets on it.
 --
@@ -14,7 +14,8 @@
 --   - heal(amount) does nothing for a heal() without one: only HealthComp has that.
 --   - mounts and abilities are Java arrays, so Luau arrays.
 --
--- Partial (port/status.json): the trail is drawing's: nothing makes one yet, so it stays nil.
+-- UnitType's drawing makes the trail, so a game that draws nothing has none. What asks Vars.spawner, indexer, fogControl or
+-- netClient errors in a game without them.
 local Angles = require("../../arc/math/Angles")
 local BlockFlag = require("../../world/meta/BlockFlag")
 local BuilderComp = require("./BuilderComp")

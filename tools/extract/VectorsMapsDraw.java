@@ -9,6 +9,8 @@
 //   ["bloom", threshold, passes, blending]   the scene's glow is put on the screen
 //   {"shader", "mode", "count", "vertices", "indices", "uniforms", "state", "texture"}   a mesh is drawn
 // "rules" are what the planets' ruleSetters make, and "meshes", "modMeshes", "queries" and "cameras" the rest's answers.
+// "batches" are what VertexBatch3D and PlaneBatch3D draw of what they are given ("ops"), by themselves.
+// "fresh" are new planets' own fields, which a mod's planet starts from: for tests/core/type/Planet.spec.luau.
 // vertices and indices are [how many numbers, a digest of all, the first few]: the bits of floats, which the mesh's
 // attributes say how to read. uniforms are all that the shader has by then. Floats are their bits, as unsigned ints.
 package rodustry;
@@ -195,7 +197,7 @@ public class VectorsMapsDraw{
         s.add("\"bloom\": " + (boundFrame != 0));
         events.add("{\"shader\": \"" + shader + "\", \"mode\": " + mode + ", \"count\": " + count + ", \"vertices\": " + buffers.get(boundArray)
             + (indexed ? ", \"indices\": " + buffers.get(boundElements) : "") + ", \"uniforms\": " + u + ", \"state\": " + s
-            + (uniforms.get(program).containsKey("u_sampler0") || shader.equals("cubemap") ? ", \"texture\": \"" + boundTexture + "\"" : "") + "}");
+            + (uniforms.get(program).containsKey("u_sampler0") || shader.equals("cubemap") ? ", \"texture\": " + (boundTexture == null ? "null" : "\"" + boundTexture + "\"") : "") + "}");
     }
 
     static void name(Shader shader, String name) throws Exception{
@@ -323,7 +325,9 @@ public class VectorsMapsDraw{
         String meshes = meshes(), modMeshes = modMeshes(), queries = queries(), cameras = cameras();
         StringJoiner scenes = new StringJoiner(",\n", "[\n", "\n]");
         for(int i = 0; i < 40; i++) scenes.add(scene(i));
-        return "{\"rules\": " + rules() + ",\n\"scenes\": " + scenes + ",\n\"meshes\": " + meshes + ",\n\"modMeshes\": " + modMeshes + ",\n\"queries\": " + queries + ",\n\"cameras\": " + cameras + "}\n";
+        return "{\"rules\": " + rules() + ",\n\"scenes\": " + scenes + ",\n\"meshes\": " + meshes + ",\n\"modMeshes\": " + modMeshes + ",\n\"queries\": " + queries + ",\n\"cameras\": " + cameras
+            + ",\n\"batches\": " + batches() + ",\n\"planes\": " + planes()
+            + ",\n\"fresh\": " + fresh() + "}\n";
     }
 
     static float threshold(){
@@ -706,5 +710,165 @@ public class VectorsMapsDraw{
 
     static String ray(Ray ray){
         return bits(ray.origin) + ", " + bits(ray.direction);
+    }
+
+    /** A number that none of the methods round. */
+    static float coordinate(){
+        return rand.random(-10f, 10f);
+    }
+
+    static void clean(){
+        events.clear();
+        Gl.reset();
+        for(String cap : caps.values()) state.put(cap, "false");
+        state.put("depthMask", "true");
+        state.remove("culled");
+        boundTexture = null;
+    }
+
+    /** One thing done to a batch: ["method", ...numbers]. */
+    static String op(VertexBatch3D batch, int kind, int size){
+        Vec3 a = vec(5f), b = vec(5f), c = vec(5f), d = vec(5f);
+        Color color = color();
+        float x = coordinate(), y = coordinate(), z = coordinate();
+        switch(kind){
+            case 0 -> { batch.color(color); return "[\"color\", " + bits(color) + "]"; }
+            case 1 -> { batch.color(color.r, color.g, color.b, color.a); return "[\"rgba\", " + bits(color) + "]"; }
+            case 2 -> { batch.color(x); return "[\"bits\", " + bits(x) + "]"; }
+            case 3 -> { batch.texCoord(x, y); return "[\"texCoord\", " + bits(new float[]{x, y}, 0, 2) + "]"; }
+            case 4 -> { batch.normal(a); return "[\"normal\", " + bits(a) + "]"; }
+            case 5 -> { batch.normal(x, y, z); return "[\"normals\", " + bits(new float[]{x, y, z}, 0, 3) + "]"; }
+            case 6 -> { batch.vertex(a); return "[\"vertex\", " + bits(a) + "]"; }
+            case 7 -> { batch.vertex(a, color); return "[\"colored\", " + bits(a) + ", " + bits(color) + "]"; }
+            case 8 -> { batch.vertex(x, y, z); return "[\"xyz\", " + bits(new float[]{x, y, z}, 0, 3) + "]"; }
+            case 9 -> { batch.vertex(x, y, z, a.x); return "[\"xyzBits\", " + bits(new float[]{x, y, z, a.x}, 0, 4) + "]"; }
+            case 10 -> {
+                float[] floats = new float[size];
+                for(int i = 0; i < size; i++) floats[i] = coordinate();
+                batch.vertex(floats);
+                return "[\"floats\", " + bits(floats, 0, size) + "]";
+            }
+            case 11 -> { batch.tri(a, b, c, color); return "[\"tri\", " + bits(a) + ", " + bits(b) + ", " + bits(c) + ", " + bits(color) + "]"; }
+            case 12 -> { batch.tri2(a, b, c, color); return "[\"tri2\", " + bits(a) + ", " + bits(b) + ", " + bits(c) + ", " + bits(color) + "]"; }
+            case 13 -> {
+                batch.tri(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, color);
+                return "[\"triangle\", " + bits(a) + ", " + bits(b) + ", " + bits(c) + ", " + bits(color) + "]";
+            }
+            case 14 -> { batch.quad(a, b, c, d, color); return "[\"quad\", " + bits(a) + ", " + bits(b) + ", " + bits(c) + ", " + bits(d) + ", " + bits(color) + "]"; }
+            default -> { batch.flush(Gl.lines); return "[\"flush\"]"; }
+        }
+    }
+
+    /** A batch of every kind of vertex, and all its methods in a random order. */
+    static String batches() throws Exception{
+        StringJoiner all = new StringJoiner(",\n", "[\n", "\n]");
+        for(int i = 0; i < 12; i++){
+            boolean normals = i % 2 == 1, colors = i / 2 % 2 == 0;
+            int coords = i / 4;
+            VertexBatch3D batch = new VertexBatch3D(200 + i, normals, colors, coords);
+            name((Shader)read(batch, VertexBatch3D.class, "shader"), "vertexbatch");
+            Mat3D proj = new Mat3D().setToLookAt(vec(1f), Vec3.Y);
+            batch.proj(proj);
+            clean();
+            noting = true;
+            int size = 3 + (normals ? 3 : 0) + (colors ? 1 : 0) + coords * 2, set = 0;
+            StringJoiner ops = new StringJoiner(", ", "[", "]"), counts = new StringJoiner(", ", "[", "]");
+            for(int k = 0; k < 60; k++){
+                int kind = rand.random(0, 15);
+                // No more texture coordinates than the vertex has: the next would run into the next vertex.
+                if(kind == 3 && set++ >= coords) kind = 6;
+                if(kind != 3 && kind > 5) set = 0;
+                ops.add(op(batch, kind, size));
+                counts.add("" + batch.getNumVertices());
+            }
+            ops.add(op(batch, 15, size));
+            noting = false;
+            all.add("{\"max\": " + batch.getMaxVertices() + ", \"normals\": " + normals + ", \"colors\": " + colors + ", \"coords\": " + coords + ", \"proj\": " + bits(proj.val, 0, 16)
+                + ",\n\"ops\": " + ops + ",\n\"counts\": " + counts + ",\n\"events\": [" + events.toString(",\n") + "]}");
+        }
+        return all.toString();
+    }
+
+    static Method batchMethod(String name, Class<?>... types) throws Exception{
+        Method m = Batch.class.getDeclaredMethod(name, types);
+        m.setAccessible(true);
+        return m;
+    }
+
+    /** Sprites on a plane, both as a region and as the corners' numbers, of two textures and past what a mesh holds. */
+    static String planes() throws Exception{
+        Method region = batchMethod("draw", TextureRegion.class, float.class, float.class, float.class, float.class, float.class, float.class, float.class);
+        Method corners = batchMethod("draw", Texture.class, float[].class, int.class, int.class);
+        Method flush = batchMethod("flush"), tint = batchMethod("setPackedColor", float.class);
+        StringJoiner all = new StringJoiner(",\n", "[\n", "\n]");
+        for(int i = 0; i < 6; i++){
+            int max = 150 + i * 40;
+            PlaneBatch3D batch = new PlaneBatch3D(max);
+            name((Shader)read(read(batch, PlaneBatch3D.class, "batch"), VertexBatch3D.class, "shader"), "vertexbatch");
+            Mat3D proj = new Mat3D().setToLookAt(vec(1f), Vec3.Y);
+            Vec3 origin = vec(3f), up = vec(2f), right = vec(2f);
+            float scaling = rand.random(0.1f, 3f);
+            batch.proj(proj);
+            batch.setPlane(origin, up, right);
+            // The first is as it comes.
+            if(i > 0) batch.setScaling(scaling);
+            clean();
+            noting = true;
+            StringJoiner ops = new StringJoiner(", ", "[", "]");
+            for(int k = 0; k < 24; k++){
+                String texture = rand.chance(0.3) ? "error" : "plain";
+                switch(rand.random(0, 5)){
+                    case 0 -> {
+                        Color c = color();
+                        tint.invoke(batch, c.toFloatBits());
+                        ops.add("[\"color\", " + bits(c) + "]");
+                    }
+                    case 1 -> {
+                        flush.invoke(batch);
+                        ops.add("[\"flush\"]");
+                    }
+                    case 2, 3 -> {
+                        float[] f = new float[7];
+                        for(int n = 0; n < 7; n++) f[n] = coordinate();
+                        f[6] *= 40f;
+                        region.invoke(batch, Core.atlas.find(texture), f[0], f[1], f[2], f[3], f[4], f[5], f[6]);
+                        ops.add("[\"region\", \"" + texture + "\", " + bits(f, 0, 7) + "]");
+                    }
+                    default -> {
+                        int offset = rand.random(0, 5), sprites = rand.random(1, 4);
+                        float[] f = new float[offset + sprites * 24 + 3];
+                        for(int n = 0; n < f.length; n++) f[n] = coordinate();
+                        corners.invoke(batch, Core.atlas.find(texture).texture, f, offset, sprites * 24);
+                        ops.add("[\"corners\", \"" + texture + "\", " + offset + ", " + sprites * 24 + ", " + bits(f, 0, f.length) + "]");
+                    }
+                }
+            }
+            flush.invoke(batch);
+            ops.add("[\"flush\"]");
+            noting = false;
+            all.add("{\"max\": " + max + ", \"proj\": " + bits(proj.val, 0, 16) + ", \"plane\": [" + bits(origin) + ", " + bits(up) + ", " + bits(right) + "]"
+                + (i > 0 ? ", \"scaling\": " + bits(scaling) : "") + ",\n\"ops\": " + ops + ",\n\"events\": [" + events.toString(",\n") + "]}");
+        }
+        return all.toString();
+    }
+
+    /** The fields that Planet itself declares, of new ones. orbitOffset is by the id, which is as many as there were. */
+    static String fresh() throws Exception{
+        Planet lone = new Planet("fresh-lone", null, 1.3f);
+        Planet child = new Planet("fresh-child", lone, 0.7f, 2), second = new Planet("fresh-second", lone, 0.45f, 1);
+        StringJoiner all = new StringJoiner(",\n", "{", "}");
+        for(Planet planet : new Planet[]{lone, child, second}){
+            StringJoiner j = new StringJoiner(", ", "{", "}");
+            for(Field f : Planet.class.getDeclaredFields()){
+                if(Modifier.isStatic(f.getModifiers()) || !Modifier.isPublic(f.getModifiers()) || f.getName().equals("orbitOffset")) continue;
+                Object value = f.get(planet);
+                String told = value instanceof Float x ? "{\"float\": " + bits(x) + "}" : value instanceof Color c ? "{\"color\": " + bits(c) + "}"
+                    : value instanceof Boolean || value instanceof Integer ? "" + value : value instanceof String ? "\"" + value + "\""
+                    : value instanceof Planet other ? "{\"planet\": \"" + other.name + "\"}" : value instanceof Seq<?> seq ? "{\"size\": " + seq.size + "}" : null;
+                if(told != null) j.add("\"" + f.getName() + "\": " + told);
+            }
+            all.add("\"" + planet.name + "\": " + j);
+        }
+        return all.toString();
     }
 }

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/sandbox/LiquidSource.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: all but the configuration table.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: none but the language.
 
 -- The sandbox liquid source: it fills itself with its configured liquid,
 -- to its whole capacity, and pushes it out; with none configured it holds
@@ -10,14 +10,12 @@
 -- The translation: Liquid.class, the config key, is the Liquid module
 -- (Block's header), and the handlers are upstream's assignments to the
 -- building's source, live on anything holding that field, as Sorter's are.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - UI: buildConfiguration (ItemSelection). setBars still takes the liquid bar away.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Env = require("../../meta/Env")
+local ItemSelection = require("../ItemSelection")
 local Liquid = require("../../../type/Liquid")
 local LiquidBlock = require("../liquid/LiquidBlock")
 local Vars = require("../../../Vars")
@@ -26,10 +24,6 @@ local LiquidSource = setmetatable({}, Block)
 LiquidSource.__index = LiquidSource
 
 export type LiquidSource = any
-
-local function notPorted(what: string): never
-	error(`LiquidSource: not yet ported ({what})`, 3)
-end
 
 function LiquidSource.construct(self: LiquidSource, name: string)
 	Block.construct(self, name)
@@ -116,8 +110,13 @@ function LiquidSourceBuild.drawSelect(self: any)
 	self:drawItemSelection(self.source)
 end
 
-function LiquidSourceBuild.buildConfiguration(_self: any, _table: any)
-	notPorted("UI")
+function LiquidSourceBuild.buildConfiguration(self: any, table: any)
+	local block = self.block
+	ItemSelection.buildTable(block, table, Vars.content:liquids(), function(): any
+		return self.source
+	end, function(value: any)
+		self:configure(value)
+	end, block.selectionRows, block.selectionColumns)
 end
 
 function LiquidSourceBuild.config(self: any): any
