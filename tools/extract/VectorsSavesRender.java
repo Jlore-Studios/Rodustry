@@ -204,13 +204,33 @@ public class VectorsSavesRender{
             for(int f = 0; f < 18; f++){
                 StringJoiner edits = new StringJoiner(", ", "[", "]");
                 for(int i = f == 0 ? 60 : f == 3 ? 0 : random.nextInt(6); i > 0; i--) edits.add(edit(width, height));
-                if(f > 5 && random.nextInt(2) == 0){
+                boolean change = f > 5 && random.nextInt(2) == 0;
+                if(change){
                     switch(random.nextInt(3)){
                         case 0 -> editor.showFloor = !editor.showFloor;
                         case 1 -> editor.showTerrain = !editor.showTerrain;
                         default -> editor.showBuildings = !editor.showBuildings;
                     }
-                    edits.add(order(random.nextInt(3) == 0 ? "recache" : random.nextBoolean() ? "recacheTerrain" : "recacheShadows"));
+                }
+                // What the frames below need to be shown, before anything is cached for it.
+                if(f == 14 || f == 15) editor.showTerrain = false;
+                if(f == 15) editor.showFloor = true;
+                if(f == 17){
+                    editor.showFloor = false;
+                    editor.showTerrain = editor.showBuildings = true;
+                }
+                if(change) edits.add(order(random.nextInt(3) == 0 ? "recache" : random.nextBoolean() ? "recacheTerrain" : "recacheShadows"));
+                // Terrain that is hidden, as walls are put in it and the floor they shut in changes.
+                if(f == 14){
+                    edits.add(order("recacheTerrain"));
+                    for(int x = 4; x <= 10; x++) for(int y = 4; y <= 10; y++) edits.add(put(x, y, block("stone-wall"), Team.derelict, 0));
+                }
+                if(f == 15){
+                    edits.add(floorAt(7, 7, "tar")).add(put(12, 7, block("dune-wall"), Team.derelict, 0)).add(order("recacheTerrain"));
+                }
+                // Walls and a floor that change while the floor is hidden, which the walls' layer finds.
+                if(f == 17){
+                    edits.add(put(5, 3, block("stone-wall"), Team.derelict, 0)).add(floorAt(12, 9, "grass")).add(put(14, 14, block("router"), Team.sharded, 0));
                 }
                 frameId = f + f / 5;
                 float x = random.nextInt(300) / 4f, y = random.nextInt(300) / 4f, w = 100 + random.nextInt(900) / 2f, h = 100 + random.nextInt(900) / 2f;
