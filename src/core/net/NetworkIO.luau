@@ -222,7 +222,7 @@ local function readString(from: ByteBuffer.ByteBuffer): string
 end
 
 function NetworkIO.writeServerData(): ByteBuffer.ByteBuffer
-	local state, settings, Config = Vars.state, Core.settings, Administration.Config
+	local state, Config = Vars.state, Administration.Config
 	local name = if Vars.headless then Config.serverName:string() else Vars.player.name
 	local description = if Vars.headless and Config.desc:string() ~= "off" then Config.desc:string() else ""
 	local map = state.map:name()
@@ -232,7 +232,7 @@ function NetworkIO.writeServerData(): ByteBuffer.ByteBuffer
 	writeString(out, name, 100)
 	writeString(out, map, 64)
 
-	out:putInt(settings:getInt("totalPlayers", Groups.player:size()))
+	out:putInt(Core.settings:getInt("totalPlayers", Groups.player:size()))
 	out:putInt(state.wave)
 	out:putInt(Version.build)
 	writeString(out, Version.type, 32)
@@ -242,7 +242,7 @@ function NetworkIO.writeServerData(): ByteBuffer.ByteBuffer
 
 	writeString(out, description, 100)
 	writeString(out, if state.rules.modeName == nil then "" else state.rules.modeName, 50)
-	out:putShort(settings:getInt("port", Vars.port))
+	out:putShort(Core.settings:getInt("port", Vars.port))
 	return out
 end
 
