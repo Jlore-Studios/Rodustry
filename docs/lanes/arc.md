@@ -15,6 +15,8 @@ See [LANES.md](../LANES.md).
 - **arc-03, input and `Graphics`.** All of `arc/input`, `Input`, `MockInput`, `MockGraphics`, `Angles.mouseAngle`, and
   `Graphics` but for the cursors made from a `Pixmap`.
 - **arc-04, audio and assets.** All of `arc/audio`, `MockAudio`; `assets`, with the loaders of sounds, music and bundles.
+- **arc-06, the scene graph's core.** `util/viewport`; `scene`: `Scene`, `Group`, `Element`, `Action`, the events and
+  listeners, `Style`, `Drawable`, `Scl`, `Cullable`, `Disableable`. Without widgets, tables or actions yet.
 
 Decisions other lanes meet:
 
@@ -50,13 +52,27 @@ Decisions other lanes meet:
 - **Assets.** An asset's type is its class table: `Core.assets:get("a.png", Texture)`. A resolver is a function or an
   object with `resolve` (`FileTree`). Loading happens inside `update()`, so a host that shows progress calls it once a
   frame. `update(millis)` loads everything, since the clock stands still.
+- **The scene is ported, as a model.** 47 core files build a `Table` somewhere (`StatValues`, a consumer's `build`,
+  `buildConfiguration`, `LStatement`, `FilterOption`), so without one they could never be more than `partial`. Arc's
+  `scene` is plain logic apart from drawing: it lays out, answers input and runs its actions with no screen. A host
+  passes its input to `Core.scene`, calls its `act()` and `draw()`, and shows what lands in `Core.batch`. Or it reads the
+  tree and makes its own interface from it.
+  - A field with a method's name has the suffix `Field`: `visibleField`, `touchableField`, `updateField`. Writing
+    `element.visible = false` is an error that says so.
+  - A class that extends `Element` has it as its metatable, copies its `__newindex`, and calls `construct(self)`.
+  - A style is kept by its class table: `Core.scene:getStyle(Label.LabelStyle)`.
+  - A touch's y goes up from the bottom of the screen, as everywhere in Arc.
 - **HashMap** is for the few of upstream's whose order shows. Everything else keeps a table or an `ObjectMap`.
 - **OS** is a Linux server with one core until a host calls `OS.setProps`.
 
 ## Next
 
-1. arc-05, `util/viewport` and `scene`: port what logic uses, and settle the rest with the ui lane.
-2. Leftovers: `Reflect` (the mod lane's `java/Class` does its work), `Strings`' capital sigma, an exact `parseFloat` for
+1. arc-07, `scene/actions`, then `Element.actions`; and `scene/style`'s drawables.
+2. arc-08, `scene/ui/layout`: `Cell`, `Table`, `Stack`, `WidgetGroup` and the rest, then `Group.fill` and `Scene.table`.
+   From here the other lanes can port what builds a table.
+3. arc-09 on, `scene/ui`: `Image`, `Button` and the others without text first. `Label`, `TextField` and what holds them
+   need view's `Font` and `GlyphLayout`. Then `utils/Elem` and `Selection`.
+4. Leftovers: `Strings`' capital sigma, an exact `parseFloat` for
    `Jval`, a `Reader` or a `Fi` as `Json`'s and `Jval`'s input.
 
 ## Needs

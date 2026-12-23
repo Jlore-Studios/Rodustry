@@ -11,14 +11,17 @@ local json = require("../../../../tools/json")
 local Action = require("../../../../src/core/arc/scene/Action")
 local Align = require("../../../../src/core/arc/util/Align")
 local Batch = require("../../../../src/core/arc/graphics/g2d/Batch")
+local Camera = require("../../../../src/core/arc/graphics/Camera")
 local ChangeListener = require("../../../../src/core/arc/scene/event/ChangeListener")
 local Class = require("../../../../src/core/java/Class")
 local ClickListener = require("../../../../src/core/arc/scene/event/ClickListener")
 local Core = require("../../../../src/core/arc/Core")
 local Cullable = require("../../../../src/core/arc/scene/utils/Cullable")
+local Disableable = require("../../../../src/core/arc/scene/utils/Disableable")
 local DragListener = require("../../../../src/core/arc/scene/event/DragListener")
 local DragScrollListener = require("../../../../src/core/arc/scene/event/DragScrollListener")
 local Draw = require("../../../../src/core/arc/graphics/g2d/Draw")
+local Drawable = require("../../../../src/core/arc/scene/style/Drawable")
 local Element = require("../../../../src/core/arc/scene/Element")
 local ElementGestureListener = require("../../../../src/core/arc/scene/event/ElementGestureListener")
 local ExtendViewport = require("../../../../src/core/arc/util/viewport/ExtendViewport")
@@ -30,6 +33,7 @@ local HandCursorListener = require("../../../../src/core/arc/scene/event/HandCur
 local IbeamCursorListener = require("../../../../src/core/arc/scene/event/IbeamCursorListener")
 local InputEvent = require("../../../../src/core/arc/scene/event/InputEvent")
 local InputListener = require("../../../../src/core/arc/scene/event/InputListener")
+local Interp = require("../../../../src/core/arc/math/Interp")
 local KeyCode = require("../../../../src/core/arc/input/KeyCode")
 local Mat = require("../../../../src/core/arc/math/Mat")
 local MockApplication = require("../../../../src/core/arc/mock/MockApplication")
@@ -38,17 +42,18 @@ local MockInput = require("../../../../src/core/arc/mock/MockInput")
 local Application = require("../../../../src/core/arc/Application")
 local Num = require("../../../../src/core/java/Num")
 local Obj = require("../../../../src/core/java/Obj")
-local Pool = require("../../../../src/core/arc/util/pooling/Pool")
 local Rect = require("../../../../src/core/arc/math/geom/Rect")
 local ResizeListener = require("../../../../src/core/arc/scene/event/ResizeListener")
 local Scaling = require("../../../../src/core/arc/util/Scaling")
 local ScalingViewport = require("../../../../src/core/arc/util/viewport/ScalingViewport")
 local Scene = require("../../../../src/core/arc/scene/Scene")
 local SceneResizeEvent = require("../../../../src/core/arc/scene/event/SceneResizeEvent")
+local Seq = require("../../../../src/core/arc/struct/Seq")
 local Scl = require("../../../../src/core/arc/scene/ui/layout/Scl")
 local ScissorStack = require("../../../../src/core/arc/graphics/g2d/ScissorStack")
 local ScreenViewport = require("../../../../src/core/arc/util/viewport/ScreenViewport")
 local StretchViewport = require("../../../../src/core/arc/util/viewport/StretchViewport")
+local Style = require("../../../../src/core/arc/scene/style/Style")
 local Time = require("../../../../src/core/arc/util/Time")
 local Touchable = require("../../../../src/core/arc/scene/event/Touchable")
 local Vec2 = require("../../../../src/core/arc/math/geom/Vec2")
@@ -162,8 +167,8 @@ local function hosted(run: () -> ())
 	screen:restoreCursor()
 	core.app, core.graphics, core.input, core.batch = app, screen, pointer, batch
 	log = {}
-	local ok, e = xpcall(run, function(e: any): any
-		return `{e}\n{debug.traceback()}`
+	local ok, e = xpcall(run, function(raised: any): any
+		return `{raised}\n{debug.traceback()}`
 	end)
 	for _, name in names do
 		core[name] = before[name]
@@ -1257,5 +1262,217 @@ return {
 		if not ok then
 			error(e, 0)
 		end
+	end,
+
+	["a click shows as pressed for a tenth of a second, and a second one within 0.4 seconds counts"] = function()
+		hosted(function()
+			scene = Scene.new()
+			Core.scene = scene
+			local taps: { number } = {}
+			local e = Element.new()
+			e:setBounds(0, 0, 100, 100)
+			scene:add(e)
+			local l = e:clicked(function() end)
+			function l.clicked(self: any)
+				table.insert(taps, self:getTapCount())
+			end
+			pointer.held = true
+			local function click()
+				scene:touchDown(50, 50, 0, KeyCode.mouseLeft)
+				assert.equal(l:isPressed(), true)
+				scene:touchUp(50, 50, 0, KeyCode.mouseLeft)
+			end
+			local function pass(ticks: number)
+				for _ = 1, ticks do
+					Time.updateGlobal()
+				end
+			end
+			click()
+			assert.equal(l:isVisualPressed(), true)
+			pass(5)
+			assert.equal(l:isVisualPressed(), true)
+			pass(2)
+			assert.equal(l:isVisualPressed(), false)
+			assert.equal(l.visualPressedTime, 0)
+			pass(16)
+			click()
+			pass(23)
+			click()
+			pass(25)
+			click()
+			assert.equal(taps, { 1, 2, 3, 1 })
+			l:setTapCount(7)
+			assert.equal(l:getTapCount(), 7)
+			-- a button of its own ignores the other
+			l:setButton(KeyCode.mouseRight)
+			assert.equal(scene:touchDown(50, 50, 0, KeyCode.mouseLeft), false)
+			assert.equal(scene:touchDown(50, 50, 0, KeyCode.mouseRight), true)
+		end)
+	end,
+
+	["a drag out of a scroll pane scrolls it, faster as it goes on"] = function()
+		hosted(function()
+			-- an application whose listeners the timer can join
+			local joined = Seq.new()
+			function app.getListeners(): any
+				return joined
+			end
+			local y = 100
+			local pane = {
+				getWidth = function(): number
+					return 200
+				end,
+				getHeight = function(): number
+					return 80
+				end,
+				getScrollY = function(): number
+					return y
+				end,
+				setScrollY = function(_: any, to: number)
+					y = to
+				end,
+			}
+			local l = DragScrollListener.new(pane)
+			-- above the pane: up, by the slowest at first
+			l:drag(nil, 10, 80, 0)
+			assert.equal({ l.scrollUp:isScheduled(), l.scrollDown:isScheduled() }, { true, false })
+			l.scrollUp.run()
+			assert.near(y, 85, 1e-4)
+			-- below it: down
+			l:drag(nil, 199, -1, 0)
+			assert.equal({ l.scrollUp:isScheduled(), l.scrollDown:isScheduled() }, { false, true })
+			l.scrollDown.run()
+			assert.near(y, 100, 1e-4)
+			local started = l.startTime
+			for _ = 1, 120 do
+				Time.updateGlobal()
+			end
+			-- it keeps its start while it goes on, and has the full speed after the ramp
+			l:drag(nil, 199, -1, 0)
+			assert.equal(l.startTime, started)
+			l.scrollDown.run()
+			assert.equal(y, 175)
+			l:setup(1, 2, 0.5, 4)
+			assert.equal({ l.minSpeed, l.maxSpeed, l.tickSecs, l.rampTime }, { 1, 2, 0.5, 4000 })
+			-- half way up a linear ramp
+			l.interpolation = Interp.linear
+			assert.equal(l:getScrollPixels(), 1.5)
+			-- inside it, beside it, or let go: neither
+			for _, outside in { { 10, 40 }, { 200, 90 }, { -1, -5 } } do
+				l:drag(nil, 10, 90, 0)
+				l:drag(nil, 10, -5, 0)
+				l:drag(nil, outside[1], outside[2], 0)
+				assert.equal({ l.scrollUp:isScheduled(), l.scrollDown:isScheduled() }, { false, false })
+			end
+			l:drag(nil, 10, 90, 0)
+			l:dragStop(nil, 0, 0, 0)
+			assert.equal({ l.scrollUp:isScheduled(), l.scrollDown:isScheduled() }, { false, false })
+		end)
+	end,
+
+	["a scene keeps a default style for each class"] = function()
+		hosted(function()
+			local s = Scene.new()
+			local A, B: any, C: any = {}, setmetatable({}, Style), setmetatable({}, Style)
+			B.__index, C.__index = B, C
+			local a, b, c = setmetatable({}, A), setmetatable({}, B), setmetatable({}, C)
+			assert.equal(s:hasStyle(B), false)
+			assert.errors(function()
+				s:getStyle(Element)
+			end, "IllegalArgumentException: No default style for type: Element")
+			s:addStyle(A, a)
+			s:registerStyles({ defaultb = b, c = c, defaultName = "text" })
+			assert.equal({ s:getStyle(A) == a, s:getStyle(B) == b, s:hasStyle(C) }, { true, true, false })
+			s:registerStyles({ defaultc = c })
+			assert.equal(s:getStyle(C), c)
+			assert.errors(function()
+				s:registerStyles({ defaultb = b, defaultx = setmetatable({}, B) })
+			end, "defaultb and defaultx are default styles of the same class")
+		end)
+	end,
+
+	["what the port adds: a field a method hides can't be set by the method's name, and what waits says so"] = function()
+		hosted(function()
+			local e, g = Element.new(), Group.new()
+			assert.errors(function()
+				e.visible = false
+			end, "visible is a method. Its field is visibleField.")
+			assert.errors(function()
+				g.touchable = Touchable.disabled
+			end, "touchable is a method. Its field is touchableField.")
+			function e.layout() end
+			assert.errors(function()
+				e:actions({})
+			end, "not yet ported")
+			assert.errors(function()
+				g:fill(function() end)
+			end, "not yet ported")
+			assert.errors(function()
+				Scene.new():table()
+			end, "not yet ported")
+			assert.equal({ e:toString(), g:toString() }, { "Element", "Group" })
+			local plain: any = setmetatable({}, Action)
+			assert.equal(plain:toString(), "")
+
+			assert.equal({ Disableable.instanceOf(Leaf.new(1)), Disableable.instanceOf(e) }, { true, false })
+			assert.equal({ Cullable.instanceOf(g), Cullable.instanceOf(e) }, { true, false })
+			local drawable = {
+				imageSize = Drawable.imageSize,
+				getLeftWidth = function(): number
+					return 1
+				end,
+				getMinWidth = function(): number
+					return 12
+				end,
+			}
+			assert.equal({ Drawable.instanceOf(drawable), Drawable.instanceOf(g) }, { true, false })
+			assert.equal(drawable:imageSize(), 12)
+			assert.equal(InputEvent.InputEventType.keyTyped.ordinal, 9)
+			assert.equal(Touchable.childrenOnly.name, "childrenOnly")
+		end)
+	end,
+
+	["a viewport's bounds and world are the caller's to set"] = function()
+		hosted(function()
+			local v = ExtendViewport.new(100, 50, 300, 200)
+			assert.equal({ v:getMinWorldWidth(), v:getMinWorldHeight(), v:getMaxWorldWidth(), v:getMaxWorldHeight() }, {
+				100,
+				50,
+				300,
+				200,
+			})
+			v:setMinWorldWidth(400)
+			v:setMinWorldHeight(100)
+			v:setMaxWorldWidth(0)
+			v:setMaxWorldHeight(0)
+			v:update(800, 400)
+			assert.equal({ v:getWorldWidth(), v:getWorldHeight() }, { 400, 200 })
+			assert.equal({ v:getCamera().position.x, v:getCamera().position.y }, { 0, 0 })
+			v:setScreenBounds(5, 6, 700, 300)
+			assert.equal({ v:getLeftGutterWidth(), v:getRightGutterX(), v:getTopGutterY() }, { 5, 705, 306 })
+			v:setScreenPosition(1, 2)
+			v:setScreenSize(3, 4)
+			assert.equal({ v:getScreenX(), v:getScreenY(), v:getScreenWidth(), v:getScreenHeight() }, { 1, 2, 3, 4 })
+			v:setScreenX(9)
+			v:setScreenY(8)
+			v:setScreenWidth(7)
+			v:setScreenHeight(6)
+			assert.equal({ v:getScreenX(), v:getScreenY(), v:getScreenWidth(), v:getScreenHeight() }, { 9, 8, 7, 6 })
+			v:setWorldSize(11, 12)
+			assert.equal({ v:getWorldWidth(), v:getWorldHeight() }, { 11, 12 })
+			v:setWorldWidth(13)
+			v:setWorldHeight(14)
+			assert.equal({ v:getWorldWidth(), v:getWorldHeight() }, { 13, 14 })
+			local camera = Camera.new()
+			v:setCamera(camera)
+			assert.equal(v:getCamera(), camera)
+
+			local fit = FitViewport.new(10, 10)
+			assert.equal(fit:getScaling(), Scaling.fit)
+			fit:setScaling(Scaling.stretch)
+			assert.equal(fit:getScaling(), Scaling.stretch)
+			local s = ScreenViewport.new(camera)
+			assert.equal({ s:getUnitsPerPixel(), s:getCamera() == camera }, { 1, true })
+		end)
 	end,
 }

@@ -48,7 +48,8 @@ function DragScrollListener.setup(
 end
 
 function DragScrollListener.getScrollPixels(self: any): number
-	return self.interpolation:apply(
+	return Interp.apply(
+		self.interpolation,
 		self.minSpeed,
 		self.maxSpeed,
 		Num.min(1, f32(f32(Time.millis() - self.startTime) / f32(self.rampTime)))
