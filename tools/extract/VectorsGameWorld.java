@@ -104,9 +104,12 @@ public class VectorsGameWorld{
                 + ",\"write\":" + runs((Bits)get(fog[i], "write"), length) + ",\"due\":" + get(fog[i], "dynamicUpdated") + "}");
         }
         StringJoiner asks = new StringJoiner(",", "[", "]");
-        for(int i = 0; i < 30; i++){
-            Team team = i == 0 ? null : Team.get(rand.random(0, 3));
+        for(int i = 0; i < 38; i++){
+            Team team = i == 0 ? null : i < 30 ? Team.get(rand.random(0, 3)) : Team.sharded;
             int x = rand.random(-4, world.width() + 4), y = rand.random(-4, world.height() + 4);
+            // Each side of each edge.
+            if(i >= 30) x = new int[]{-1, 0, world.width() - 1, world.width()}[i % 4];
+            if(i >= 34) y = new int[]{-1, 0, world.height() - 1, world.height()}[i % 4];
             float wx = x * 8f + rand.random(-5f, 5f), wy = y * 8f + rand.random(-5f, 5f);
             asks.add("[" + (team == null ? -1 : team.id) + "," + x + "," + y + "," + bits(wx) + "," + bits(wy) + "," + fogControl.isDiscovered(team, x, y) + ","
                 + fogControl.isVisibleTile(team, x, y) + "," + fogControl.isVisible(team, wx, wy) + "]");
@@ -131,13 +134,15 @@ public class VectorsGameWorld{
             state.rules.staticFog = rules[1];
             state.rules.pvp = rules[2];
         });
-        for(int c = 0; c < 5; c++){
+        for(int c = 0; c < 7; c++){
             Rand rand = new Rand(40 + c);
             rules[0] = c != 3;
             rules[1] = c != 2;
             rules[2] = c != 0;
             W w = new W("fog " + c, 61, 47, "stone", "sand-floor").noise(c, 4, 5).spawn(30, 40)
                 .build("core-shard", 9, 8, 1).build("core-foundation", 48, 36, 2).build("duo", 20, 12, 1).build("lancer", 40, 30, 2).build("scrap-wall", 25, 25, 1);
+            // Buildings of the first team and the last, and turrets that see past every edge.
+            if(c >= 4) w.build("duo", 1, 23, 0).build("duo", 30, 45, 255).build("duo", 59, 20, 1).build("duo", 30, 1, 1).build("duo", 1, 45, 1);
             w.load();
             StringJoiner steps = new StringJoiner(",\n", "[\n", "\n]");
             steps.add("{\"op\":[\"loaded\"],\"after\":" + snapshot(rand) + "}");
@@ -145,6 +150,10 @@ public class VectorsGameWorld{
             Seq<Unit> units = new Seq<>();
             for(int i = 0; i < 26; i++){
                 String op;
+                // Fog that comes after the world does.
+                if(c == 3 && i == 12) state.rules.fog = true;
+                if(c == 5 && i == 0) state.rules.staticFog = false;
+                if(c == 5 && i == 9) state.rules.staticFog = true;
                 int kind = i < 2 ? 0 : rand.random(0, 9);
                 int x = rand.random(2, w.w - 3), y = rand.random(2, w.h - 3);
                 if(kind <= 1){
@@ -195,7 +204,7 @@ public class VectorsGameWorld{
                     for(Unit unit : data.units) list.add("" + units.indexOf(unit, true));
                     present.add("[" + data.team.id + "," + list + "]");
                 }
-                steps.add("{\"op\":" + op + ",\"due\":" + due + ",\"present\":" + present + ",\"after\":" + snapshot(rand) + "}");
+                steps.add("{\"op\":" + op + ",\"rules\":[" + state.rules.fog + "," + state.rules.staticFog + "],\"due\":" + due + ",\"present\":" + present + ",\"after\":" + snapshot(rand) + "}");
             }
             // The save chunk, and what it reads as.
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();

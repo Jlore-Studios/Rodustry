@@ -19,6 +19,7 @@ local FogControl = require("../../../src/core/game/FogControl") :: any
 local Groups = require("../../../src/core/gen/Groups") :: any
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Team = require("../../../src/core/game/Team")
+local Time = require("../../../src/core/arc/util/Time")
 local Vars = require("../../../src/core/Vars") :: any
 local World = require("../../../src/core/core/World") :: any
 
@@ -97,13 +98,16 @@ function Unit.tileY(self: any): number
 end
 
 -- Makes the world and its fog, and loads it. Groups.build is put back by the caller.
-local function load(w: any): any
+local function load(w: any, before: (() -> ())?): any
 	pathworlds.load(w)
 	local rules = Vars.state.rules
 	rules.fog, rules.staticFog, rules.pvp = w.rules[1], w.rules[2], w.rules[3]
 	Vars.headless = true
 	Vars.fogControl = FogControl.new()
 	groupBuildings()
+	if before ~= nil then
+		before()
+	end
 	pathworlds.loaded()
 	return Vars.fogControl
 end
@@ -138,6 +142,7 @@ return pathworlds.tests({
 			for i = 2, #w.steps do
 				local step = w.steps[i]
 				local op, where = step.op, `world {c}, step {i} ({step.op[1]})`
+				Vars.state.rules.fog, Vars.state.rules.staticFog = step.rules[1], step.rules[2]
 				if op[1] == "unit" then
 					local unit = setmetatable(
 						{ x = op[4] * 8, y = op[5] * 8, team = Team.get(op[3]), lastFogPos = 0 },
@@ -186,6 +191,155 @@ return pathworlds.tests({
 			assert.equal(buffer.tostring(bytes:toByteArray()), buffer.tostring(want), `world {c}: its bytes`)
 			fog:read(DataInputStream.new(ByteArrayInputStream.new(want)), buffer.len(want))
 			check(fog, w.back, `world {c}, read back`)
+		end
+	end),
+
+	["a client's fog reaches its renderer, and its buildings are looked at in turn"] = withGroups(function()
+		local handled, looked = {}, {}
+		local function view()
+			Vars.headless = false
+			Vars.player = {
+				team = function(): any
+					return Team.sharded
+				end,
+			}
+			Vars.renderer = {
+				fog = {
+					handleEvent = function(_self: any, hi: number, lo: number)
+						table.insert(handled, { FogControl.FogEvent.x(hi, lo), FogControl.FogEvent.y(hi, lo) })
+					end,
+				},
+			}
+		end
+		local fog = load(vectors.worlds[5], view)
+		assert.equal(handled, {}, "a world's first fog isn't an event")
+		local size = Groups.build.size
+		local builds = { array = Groups.build }
+		function builds.size(_self: any): number
+			return size
+		end
+		function builds.index(self: any, i: number): any
+			return {
+				updateFogVisibility = function()
+					table.insert(looked, i)
+				end,
+			}
+		end
+		Groups.build = builds
+		-- A fifth of them each frame, and on from there in the next.
+		local each = math.max(1, size // 5)
+		for frame = 1, 7 do
+			fog:update()
+			assert.equal(#looked, frame * each)
+		end
+		for n, i in looked do
+			assert.equal(i, (n - 1) % size, tostring(n))
+		end
+		size = 3
+		table.clear(looked)
+		fog.lastEntityUpdateIndex = 2
+		fog:update()
+		fog:update()
+		assert.equal(looked, { 2, 0 })
+		size = 1
+		fog:update()
+		assert.equal(looked, { 2, 0, 0 }, "a world of one building")
+		size = 0
+		fog:update()
+		assert.equal(#looked, 3, "and of none")
+		assert.equal(handled, {})
+
+		-- Its own team's events, and no other's.
+		local duo = Vars.world:build(20, 12)
+		fog:forceUpdate(duo.team, duo)
+		assert.equal(handled, { { 20, 12 } })
+		local lancer = Vars.world:build(40, 30)
+		fog:forceUpdate(lancer.team, lancer)
+		assert.equal(#handled, 1)
+		-- Nor for a team without fog, beside one that has it.
+		local waiting = fog.staticEvents.size
+		fog:forceUpdate(Team.get(254), duo)
+		assert.equal(fog.staticEvents.size, waiting)
+		pathworlds.apply({ "block", "duo", 22, 12, 1 } :: { any })
+		assert.equal(handled[2], { 22, 12 })
+
+		size = 0
+		-- A unit's, when it comes to another tile.
+		local unit = setmetatable({ x = 80, y = 64, team = Team.sharded, lastFogPos = 0 }, Unit) :: any
+		local unitType = { fogRadius = 3 }
+		unit.type = unitType
+		local data = Team.sharded:data()
+		data.units:clear()
+		data.units:add(unit)
+		Vars.state.teams.present:add(data)
+		fog:update()
+		fog:update()
+		assert.equal(#handled, 3)
+		assert.equal(handled[3], { 10, 8 })
+		assert.equal(unit.lastFogPos, 10 + 8 * Vars.world:width())
+		-- One that sees nothing has no fog, and one that sees one tile has.
+		unit.x, unitType.fogRadius = 160, 0
+		fog:update()
+		assert.equal(#handled, 3)
+		unitType.fogRadius = 1
+		fog:update()
+		assert.equal(handled[4], { 20, 8 })
+
+		-- Static fog that starts later is news to the renderer, and nothing is when fog is off.
+		groupBuildings()
+		local all = Groups.build
+		Groups.build = setmetatable({
+			size = function(): number
+				return 0
+			end,
+		}, {
+			__iter = function(): any
+				return next, all.items
+			end,
+		})
+		fog.loadedStatic = false
+		table.clear(handled)
+		fog:update()
+		assert.truthy(#handled > 3, "every building of its team's")
+		table.clear(handled)
+		Vars.state.rules.fog = false
+		fog:forceUpdate(duo.team, duo)
+		assert.equal(handled, {})
+	end),
+
+	["an event of no radius draws nothing, and one of 1 sees 2 tiles"] = withGroups(function()
+		local fog = load(vectors.worlds[2])
+		local mine = fog:data(Team.sharded)
+		mine.read:clear()
+		mine.write:clear()
+		fog.dynamicEvents:add(FogControl.FogEvent.get(30, 0, 0, Team.sharded.id))
+		fog:updateDynamic(Bits.new(256))
+		assert.equal(mine.read:isEmpty(), true)
+		fog.dynamicEvents:add(FogControl.FogEvent.get(30, 0, 1, Team.sharded.id))
+		fog:updateDynamic(Bits.new(256))
+		assert.equal(fog:isVisibleTile(Team.sharded, 32, 0), true)
+		assert.equal(fog:isVisibleTile(Team.sharded, 33, 0), false)
+		-- Past the edge is the edge.
+		mine.read:clear()
+		mine.read:set(32)
+		assert.equal(fog:isVisibleTile(Team.sharded, 32, -5), true)
+		assert.equal(fog:isVisibleTile(Team.sharded, 32, 1), false)
+	end),
+
+	["a team is redrawn once 40 ms have passed"] = withGroups(function()
+		local fog = load(vectors.worlds[2])
+		Vars.state.teams.present:clear()
+		local data = Team.sharded:data()
+		Vars.state.teams.present:add(data)
+		fog:update()
+		local mine = fog:data(Team.sharded)
+		assert.equal(mine.dynamicUpdated, false, "its first is always due")
+		assert.equal(mine.lastDynamicMs, Time.millis())
+		for since, due in { [39] = true, [40] = true, [41] = false } do
+			mine.dynamicUpdated = true
+			mine.lastDynamicMs = Time.millis() - since
+			fog:update()
+			assert.equal(mine.dynamicUpdated, due, `{since} ms`)
 		end
 	end),
 
