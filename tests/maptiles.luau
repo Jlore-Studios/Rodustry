@@ -1,0 +1,100 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- The maps that the map specs share: tiles from a vector file's layers (tools/extract/VectorsMaps.java's Palette), and
+-- the comparison with the layers that Java wrote afterwards.
+--
+-- The tiles are the port's own, but for their writes: setFloor, setOverlay, setBlock and remove assign the field, which
+-- is all that upstream's do to these tiles while a headless world generates.
+
+local Blocks = require("../src/core/content/Blocks")
+local Tile = require("../src/core/world/Tile")
+local Tiles = require("../src/core/world/Tiles")
+local Vars = require("../src/core/Vars")
+
+local maptiles = {}
+
+local built: any = nil
+
+-- Vars on its defaults, with the base game's content, which is built once.
+function maptiles.withContent()
+	Vars.init()
+	if built == nil then
+		Vars.content:createBaseContent()
+		Vars.content:init()
+		built = Vars.content
+	else
+		Vars.content = built
+	end
+end
+
+local GenTile = setmetatable({}, Tile) :: any
+GenTile.__index = GenTile
+maptiles.GenTile = GenTile
+
+function GenTile.setFloor(self: any, floor: any)
+	self.floorField = floor
+end
+
+function GenTile.setOverlay(self: any, overlay: any)
+	self.overlayField = overlay
+end
+
+function GenTile.clearOverlay(self: any)
+	self:setOverlay(Blocks.air)
+end
+
+function GenTile.setBlock(self: any, block: any)
+	self.blockField = block
+end
+
+function GenTile.remove(self: any)
+	self:setBlock(Blocks.air)
+	self.build = nil
+end
+
+function maptiles.tile(x: number, y: number): any
+	return setmetatable(Tile.new(x, y) :: any, GenTile)
+end
+
+-- The block of the i-th tile (from 0) in a layer. The palette's n-th block is written as character 48 + n, past the
+-- backslash one further.
+function maptiles.block(palette: { string }, layer: string, i: number): any
+	local code = string.byte(layer, i + 1)
+	if code > 92 then
+		code -= 1
+	end
+	return Vars.content:block(palette[code - 48 + 1])
+end
+
+-- The map of `case`: its w, h, floor, overlay and block.
+function maptiles.tiles(palette: { string }, case: any): any
+	local tiles = Tiles.new(case.w, case.h)
+	for i = 0, case.w * case.h - 1 do
+		local tile = maptiles.tile(i % case.w, i // case.w)
+		tile.floorField = maptiles.block(palette, case.floor, i)
+		tile.overlayField = maptiles.block(palette, case.overlay, i)
+		tile.blockField = maptiles.block(palette, case.block, i)
+		tiles:seti(i, tile)
+	end
+	return tiles
+end
+
+-- How many tiles differ from the layers of `want`, and the first that does.
+function maptiles.differences(palette: { string }, tiles: any, want: any): (number, string?)
+	local wrong = 0
+	local first: string? = nil
+	for i = 0, tiles.width * tiles.height - 1 do
+		local tile = tiles:geti(i)
+		local floor = maptiles.block(palette, want.floor, i)
+		local overlay = maptiles.block(palette, want.overlay, i)
+		local block = maptiles.block(palette, want.block, i)
+		if tile:floor() ~= floor or tile:overlay() ~= overlay or tile:block() ~= block then
+			wrong += 1
+			first = first
+				or `({tile.x}, {tile.y}) is {tile:floor().name}/{tile:overlay().name}/{tile:block().name}, Java has {floor.name}/{overlay.name}/{block.name}`
+		end
+	end
+	return wrong, first
+end
+
+return maptiles
