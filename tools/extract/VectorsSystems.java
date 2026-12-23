@@ -18,6 +18,7 @@ import mindustry.core.*;
 import mindustry.ctype.*;
 import mindustry.game.*;
 import mindustry.gen.Building;
+import mindustry.gen.WeatherState;
 import mindustry.logic.*;
 import mindustry.logic.LExecutor.*;
 import mindustry.type.*;
@@ -38,6 +39,7 @@ public class VectorsSystems{
         // Both in one boot, before its application's loop starts: a running loop sets Time.delta from its own thread.
         boot(() -> {
             java.nio.file.Files.write(dir.resolve("logic.json"), logic().getBytes(StandardCharsets.UTF_8));
+            java.nio.file.Files.write(dir.resolve("logicweather.json"), weather().getBytes(StandardCharsets.UTF_8));
             java.nio.file.Files.write(dir.resolve("logicblocks.json"), blocks().getBytes(StandardCharsets.UTF_8));
             return "";
         });
@@ -803,5 +805,37 @@ public class VectorsSystems{
     static byte[] old1(int x, int y){
         return mindustry.world.blocks.logic.LogicBlock.compress("set a router1\nset b 2\nwait 0.5",
             Seq.with(new mindustry.world.blocks.logic.LogicBlock.LogicLink(x, y, "router1", true)));
+    }
+
+    /** weathersense and weatherset, a step at a time: a line of code run on a fresh executor, or a life set by hand. */
+    static String weather(){
+        java.util.List<String> out = new ArrayList<>();
+        mindustry.gen.Groups.clear();
+        arc.math.Mathf.rand.setSeed(11);
+        String[] steps = {"weathersense w @rain", "weatherset @rain true", "weathersense w @rain", "weatherset @copper true",
+            "weatherset null true", "weatherset @snowing 3", "life 5000", "weatherset @snowing 1", "life 5000", "weatherset @snowing 0",
+            "life 100", "weatherset @snowing false", "weatherset @snowing true", "weatherset @sandstorm 0", "weatherset @sporestorm null",
+            "weatherset @fog true", "life 600", "weatherset @fog false", "life 601", "weatherset @fog false", "weathersense w @fog", "weathersense w null"};
+        for(String step : steps){
+            LVar w = null;
+            var all = mindustry.gen.Groups.weather;
+            if(step.startsWith("life ")){
+                WeatherState last = all.index(all.size() - 1);
+                last.life = Float.parseFloat(step.substring(5));
+            }else{
+                LExecutor exec = new LExecutor();
+                exec.privileged = true;
+                exec.load(LAssembler.assemble(step, true));
+                exec.runOnce();
+                w = exec.optionalVar("w");
+            }
+            StringJoiner states = new StringJoiner(", ", "[", "]");
+            for(WeatherState s : all){
+                states.add(quote(s.weather.name + " " + bits(s.life) + " " + bits(s.intensity) + " " + bits(s.opacity) + " " + bits(s.windVector.x) + " " + bits(s.windVector.y)));
+            }
+            out.add("{\"step\": " + quote(step) + ", \"w\": " + quote(w == null ? "" : value(w)) + ", \"after\": " + states + "}");
+        }
+        mindustry.gen.Groups.clear();
+        return "{\"steps\": " + list(out) + "}\n";
     }
 }

@@ -63,7 +63,9 @@ local TileLayer = require("./TileLayer")
 local Time = require("../arc/util/Time")
 local UI = require("../core/UI")
 local UnlockableContent = require("../ctype/UnlockableContent")
+local Tmp = require("../arc/util/Tmp")
 local Vars = require("../Vars")
+local WeatherStateComp = require("../entities/comp/WeatherStateComp")
 local World = require("../core/World")
 
 local f32 = Num.f32
@@ -1078,8 +1080,21 @@ end
 local SetWeatherI = instruction("SetWeatherI", { "type", "state" })
 
 function SetWeatherI.run(self: any, _exec: LExecutor)
-	if Obj.instanceOf(self.type:obj(), class("../type/Weather")) then
-		notPorted("WeatherState, M9")
+	local Weather = class("../type/Weather")
+	local weather = self.type:obj()
+	if Obj.instanceOf(weather, Weather) then
+		if self.state:bool() then
+			if not weather:isActive() then --Create is not already active
+				Tmp.v1:setToRandomDirection()
+				Weather.createWeather(weather, 1, WeatherStateComp.fadeTime, Tmp.v1.x, Tmp.v1.y)
+			else
+				weather:instance().life = WeatherStateComp.fadeTime
+			end
+		else
+			if weather:isActive() and weather:instance().life > WeatherStateComp.fadeTime then
+				weather:instance().life = WeatherStateComp.fadeTime
+			end
+		end
 	end
 end
 

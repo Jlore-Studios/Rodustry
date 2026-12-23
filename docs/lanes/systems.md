@@ -11,6 +11,8 @@ See [LANES.md](../LANES.md). This lane owns `logic/` and `world/blocks/logic`.
 - **Slice 2, the logic buildings** (`lane/systems-02-buildings`): processors, memory, messages, switches, displays
   (tiled ones too) and canvases, all but their drawing and dialogs. `logicblocks.json` has Java's worlds of them, a step
   at a time, with the bytes they save, and `tests/core/world/blocks/logic/LogicBuilds.spec.luau` replays them.
+- **Slice 3, what other lanes unblock** (`lane/systems-03-effects`, in progress): `weatherset`, held to
+  `logicweather.json`.
 - The tracker entries docs/PLAN.md (M2) lets be `skip` have their reasons.
 
 Decisions, each also in its module's header:
@@ -36,6 +38,9 @@ Decisions, each also in its module's header:
 - `world`: Tile's setters (`setNet`, `setFloorNet`, `setOverlayNet`) for `setblock`. Building's `within`, `sense`,
   `control`, `damage`, `configure`, `deselect` and proximity: the logic buildings call them, LogicBuilds.spec lends what
   is missing until they land, and `control` and `radar` wait for them.
+- Pushed by their lanes, to take up as soon as their checks are green: `world` (PR 77), `pathfinding` (PR 72's
+  WaveSpawner), `bullets` (Damage, `BulletType.create`), `game` (MapMarkers), `ai` (LogicAI). `view`'s effects (PR 69)
+  are green but conflict with the merge train in `entities/Effect.luau`, which is that lane's to settle.
 - `game`: TeamData's unit tree for `query`, MapMarkers for `setmarker` and `makemarker`.
 - `pathfinding`: WaveSpawner for `spawnwave`.
 - `mod`: MapLocales for `localeprint`.

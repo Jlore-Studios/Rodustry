@@ -338,7 +338,7 @@ local function runSite(site: any)
 	Vars.content = built
 	Vars.logicVars:init()
 	Vars.logicVars:update();
-	(GlobalVars :: any).rand:setSeed(0, 7)
+	(GlobalVars :: any).rand:setSeed(7)
 	LogicDisplay.displays:clear()
 	local world: any = World.new()
 	Vars.world = world
