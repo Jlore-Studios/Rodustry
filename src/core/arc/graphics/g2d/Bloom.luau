@@ -7,7 +7,8 @@
 --                                          is emptied first, its depth too.
 --   { name = "bloomPause" }                what follows goes on the screen, until the next "bloomBegin" or "bloomEnd".
 --   { name = "bloomEnd", bloom }           the scene with its glow goes on the screen: over it with blending, else in its
---                                          place. blurPasses, threshold, bloomIntensity and originalIntensity say how.
+--                                          place. blurPasses, threshold, bloomIntensity and originalIntensity say how,
+--                                          and saturation, 1 but for the loading screen's: how colorful the glow is.
 -- A step's bloom is this object as it was at the step.
 local Blending = require("../Blending")
 local Color = require("../Color")
@@ -35,6 +36,7 @@ function Bloom.new(width: number, height: number, hasDepth: boolean, useBlending
 		glowHeight = height,
 		bloomIntensity = 2.5,
 		originalIntensity = 1,
+		saturation = 1,
 		threshold = 0.5,
 		clearColor = Color.new(0, 0, 0, 0),
 		capturing = false,

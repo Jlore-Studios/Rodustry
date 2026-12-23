@@ -29,7 +29,10 @@
 --   CALL     a step the drawing code gives a renderer (list:call): { name = string, ... }. These are:
 --     "list"         draws list, which was drawn once and is kept: a chunk of the floor or of cached blocks. The table is
 --                    the same each frame until what it shows changes, so what a host makes of it can be kept by it.
---                    disposed says it is out of use.
+--                    disposed says it is out of use. A chunk's also has a spot, a string that stays when the chunk is
+--                    drawn anew into another table, and its layer: no two spots of one layer touch. A chunk of the
+--                    floor's has its x and y in chunks, and chunk, which holds the chunk's steps by their layer's id
+--                    from 1, or false.
 --     "bufferBegin"  what follows, to "bufferEnd", goes into buffer (FrameBuffer), which is first filled with the color
 --                    clear if there is one. "bufferEnd" goes back to what was drawn into before.
 --     "scissor"      ScissorStack's: what follows is cut to x, y, width, height, in pixels of what is drawn into, or to
@@ -38,7 +41,8 @@
 --     "clear"        fills what is drawn into, the screen or a buffer, with the color clear: a logic display's.
 --     "lightBegin", "lightEnd"  LightRenderer's.
 --     "mesh"         a mesh in 3D space (src/core/arc/graphics/Mesh says what it holds): the planets are drawn with these.
---     "gl"           what OpenGL does for the meshes from here on: depth, blending, a texture (src/core/arc/graphics/Gl).
+--     "gl"           what OpenGL does from here on: a viewport, and for meshes depth, blending and a texture
+--                    (src/core/arc/graphics/Gl).
 --     "bloomBegin", "bloomPause", "bloomEnd"  the scene between them glows (src/core/arc/graphics/g2d/Bloom).
 --
 -- A buffer keeps what is in it from frame to frame, and some are drawn into as a world loads, between two frames. So

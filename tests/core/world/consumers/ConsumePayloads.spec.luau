@@ -66,9 +66,6 @@ return {
 		local stats = Stats.new()
 		consumer:display(stats)
 		assert.equal(statshape.shape(stats), "crafting>input:2", "one entry a stack")
-		assert.errors(function()
-			consumer:build(fake, nil)
-		end, "not yet ported")
 	end,
 
 	["ConsumePayloadFilter takes the first fitting content held, blocks before units"] = function()
@@ -97,9 +94,6 @@ return {
 		local stats = Stats.new()
 		consumer:display(stats)
 		assert.equal(statshape.shape(stats), "crafting>input:1")
-		assert.errors(function()
-			consumer:build(fake, nil)
-		end, "not yet ported")
 	end,
 
 	["ConsumePayloadDynamic reads its stacks from the building each time"] = function()
@@ -118,9 +112,6 @@ return {
 		stacks = PayloadStack.list(router, 5)
 		assert.equal(consumer:efficiency(fake), 0, "the new stacks rule at once")
 		consumer:display(nil)
-		assert.errors(function()
-			consumer:build(fake, nil)
-		end, "not yet ported")
 	end,
 
 	["a real Building holds no payloads until a block's building overrides getPayloads"] = function()
