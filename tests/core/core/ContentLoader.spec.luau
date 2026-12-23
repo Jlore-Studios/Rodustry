@@ -25,7 +25,9 @@ return {
 		for _, typeName in { "item", "liquid", "status", "bullet", "unit", "block", "weather", "planet", "sector" } do
 			local entries = data.entries(typeName)
 			local seq = Vars.content:getBy(ContentType[typeName])
-			assert.equal(seq.size, #entries, `{typeName} count`)
+			-- the build tower's init makes the last unit type, which the content's own files don't declare
+			local made = if typeName == "unit" then 1 else 0
+			assert.equal(seq.size, #entries + made, `{typeName} count`)
 			for i, entry in entries do
 				local content = seq:get(i - 1)
 				assert.equal(content.id, i - 1, `{typeName} {i - 1}'s id`)
@@ -34,6 +36,7 @@ return {
 				end
 			end
 		end
+		assert.equal(Vars.content:units():peek().name, "turret-unit-build-tower")
 		assert.equal(Vars.content:item(0), Items.copper)
 		assert.equal(Vars.content:item("copper"), Items.copper)
 		assert.equal(Vars.content:liquid("water"), Liquids.water)

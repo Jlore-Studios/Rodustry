@@ -1177,11 +1177,11 @@ function UnitComp.update(entity: any)
 			notPorted("Vars.spawner")
 		end
 		local relativeSize = f32(f32(rules.dropZoneRadius + f32(entity.hitSize / 2)) + 1)
-		for _, spawn in Vars.spawner:getSpawns() do
-			local sx, sy = spawn:worldx(), spawn:worldy()
+		for _, ground in Vars.spawner:getSpawns() do
+			local sx, sy = ground:worldx(), ground:worldy()
 			if entity:within(sx, sy, relativeSize) then
 				local away = Tmp.v1:set(entity):sub(sx, sy)
-				away:setLength(f32(f32(1.1) - f32(entity:dst(spawn) / relativeSize)))
+				away:setLength(f32(f32(1.1) - f32(entity:dst(ground) / relativeSize)))
 				entity:velAddNet(away:scl(f32(f32(0.45) * Time.delta)))
 			end
 		end

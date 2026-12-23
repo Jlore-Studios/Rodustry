@@ -21,13 +21,13 @@ local GameState = require("../src/core/core/GameState")
 local Groups = require("../src/core/gen/Groups")
 local LAccess = require("../src/core/logic/LAccess")
 local Logic = require("../src/core/core/Logic")
-local Needs = require("../src/core/entities/units/Needs")
 local Mathf = require("../src/core/arc/math/Mathf")
 local Pathfinder = require("../src/core/ai/Pathfinder")
 local Pools = require("../src/core/arc/util/pooling/Pools")
 local Pending = require("../src/core/ai/Pending")
 local Planets = require("../src/core/content/Planets")
 local Point2 = require("../src/core/arc/math/geom/Point2")
+local PayloadSeq = require("../src/core/type/PayloadSeq")
 local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local QuadTree = require("../src/core/arc/math/geom/QuadTree")
 local Reads = require("../src/core/arc/util/io/Reads")
@@ -45,7 +45,6 @@ local World = require("../src/core/core/World")
 local Writes = require("../src/core/arc/util/io/Writes")
 local listeners = require("../tools/listeners")
 local longhex = require("./longhex")
-local unitclasses = require("./unitclasses")
 
 local replay = {}
 
@@ -137,8 +136,7 @@ end
 -- Runs a test in the launched game and leaves none of it to the next spec in its process but the content.
 local function launchedFor<T...>(test: () -> T...): T...
 	local headless, world, settings, indexer = Vars.headless, Vars.world, Core.settings, Vars.indexer
-	local mapping, pathfinder, controlPath = Needs.EntityMapping, Vars.pathfinder, Vars.controlPath
-	unitclasses.install()
+	local pathfinder, controlPath = Vars.pathfinder, Vars.controlPath
 	Pending.provide("Call", inputHandler)
 	-- Java's static, which a placed node raises.
 	local maxRange = PowerNode.maxRange
@@ -155,7 +153,7 @@ local function launchedFor<T...>(test: () -> T...): T...
 	listeners.remove(listening)
 	ControlPathfinder.initialized = false
 	Vars.headless, Vars.world, Core.settings, Vars.indexer = headless, world, settings, indexer
-	Needs.EntityMapping, Vars.pathfinder, Vars.controlPath = mapping, pathfinder, controlPath
+	Vars.pathfinder, Vars.controlPath = pathfinder, controlPath
 	Pending.provide("Call", nil)
 	PowerNode.maxRange = maxRange
 	Groups.clear()
@@ -177,10 +175,34 @@ local function named(kind: any, name: string): any
 	return assert(Vars.content:getByName(kind, name), `no {kind.name} {name}`)
 end
 
-local function hexOf(build: any): string
+local function written(of: any, method: string): string
 	local stream = ByteArrayOutputStream.new()
-	build:writeAll(Writes.new(DataOutputStream.new(stream)))
+	of[method](of, Writes.new(DataOutputStream.new(stream)))
 	return longhex.bytesToHex(stream:toByteArray())
+end
+
+-- A building's save bytes, with what an assembler was given sorted, as the log has it: Java writes it in the order of a
+-- map whose keys have Object's hash code (VectorsPayloads' bytes).
+local function hexOf(build: any): string
+	local hex = written(build, "writeAll")
+	if PayloadSeq.instanceOf(build.blocks) then
+		local blocks = written(build.blocks, "write")
+		local entries = {}
+		for i = 5, #blocks, 14 do
+			table.insert(entries, string.sub(blocks, i, i + 13))
+		end
+		table.sort(entries)
+		-- The last place they are at, as Java's lastIndexOf finds it.
+		local at = #hex - #blocks + 1
+		while string.sub(hex, at, at + #blocks - 1) ~= blocks do
+			at -= 1
+		end
+		hex = string.sub(hex, 1, at - 1)
+			.. string.sub(blocks, 1, 4)
+			.. table.concat(entries)
+			.. string.sub(hex, at + #blocks)
+	end
+	return hex
 end
 
 -- A building's bytes, or nil, which the clock counts, when it holds a unit: EntityIO can't write one yet.

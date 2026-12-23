@@ -17,6 +17,7 @@ package rodustry;
 import arc.*;
 import arc.backend.headless.*;
 import arc.files.*;
+import arc.func.*;
 import arc.graphics.*;
 import arc.graphics.g2d.*;
 import arc.math.*;
@@ -143,6 +144,7 @@ public class VectorsPayloads{
         Scenario(String name, int w, int h){
             logic.reset();
             Groups.clear();
+            emptyPools();
             Time.setInternalTime(0);
             Time.time = 0f;
             Time.delta = 1f;
@@ -158,6 +160,18 @@ public class VectorsPayloads{
             json.append("{\"name\": ").append(quote(name)).append(", \"w\": ").append(w).append(", \"h\": ").append(h)
                 .append(", \"id\": ").append(id)
                 .append(", \"ops\": [\n");
+        }
+
+        /** Empties arc's pools: a new entity takes an id and one from a pool doesn't, whatever an earlier scenario left. */
+        static void emptyPools(){
+            Groups.updatePooling();
+            try{
+                Field pools = arc.util.pooling.Pools.class.getDeclaredField("typePools");
+                pools.setAccessible(true);
+                ((ObjectMap<?, ?>)pools.get(null)).clear();
+            }catch(ReflectiveOperationException e){
+                throw new RuntimeException(e);
+            }
         }
 
         /** The fields of a block's buildings that each sample holds beside their save bytes. */
@@ -449,12 +463,29 @@ public class VectorsPayloads{
             return out.toString();
         }
 
-        static String bytes(Building b){
+        static String hex(Cons<Writes> writer){
             ByteArrayOutputStream stream = new ByteArrayOutputStream();
-            b.writeAll(new Writes(new DataOutputStream(stream)));
+            writer.get(new Writes(new DataOutputStream(stream)));
             StringBuilder hex = new StringBuilder();
             for(byte v : stream.toByteArray()) hex.append(Character.forDigit((v >> 4) & 15, 16)).append(Character.forDigit(v & 15, 16));
             return hex.toString();
+        }
+
+        /**
+         * A building's save bytes. An assembler writes what it was given in the order of a map keyed by content, which has
+         * Object's hash code: another JVM may have another order. So its entries, seven bytes each after their number, are
+         * sorted here.
+         */
+        static String bytes(Building b){
+            String hex = hex(b::writeAll);
+            if(b instanceof mindustry.world.blocks.units.UnitAssembler.UnitAssemblerBuild assembler){
+                String blocks = hex(assembler.blocks::write);
+                Seq<String> entries = new Seq<>();
+                for(int i = 4; i < blocks.length(); i += 14) entries.add(blocks.substring(i, i + 14));
+                int at = hex.lastIndexOf(blocks);
+                hex = hex.substring(0, at) + blocks.substring(0, 4) + entries.sort().toString("") + hex.substring(at + blocks.length());
+            }
+            return hex;
         }
 
         static Object field(Object of, String name) throws Exception{
@@ -929,6 +960,7 @@ public class VectorsPayloads{
         Scenario s;
 
         // Factories that wait to be allowed, whose units cost more, with commands that snap to a building of their team.
+        // Only flying units are commanded: one on the ground asks ControlPathfinder's thread, which answers when it can.
         s = new Scenario("factory orders", 60, 40);
         s.rule("unitCap", 20);
         s.rule("unitBuildSpeedMultiplier", 8f);
@@ -954,7 +986,6 @@ public class VectorsPayloads{
         s.config(8, 20, 0);
         s.config(8, 20, UnitCommand.enterPayloadCommand);
         s.command(8, 20, 322f, 237f);
-        s.command(8, 8, 300f, 66f);
         s.ask(8, 20, asked);
         s.step(29, 10, 1f);
         s.ask(8, 8, asked);

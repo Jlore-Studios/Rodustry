@@ -37,10 +37,18 @@ local LEFT_OUT: { [string]: { [string]: boolean } } = {
 	EntityComp = { self = true, as = true, classId = true, serialize = true },
 }
 
--- Overloads whose types tell them apart, under the names docs/ENTITY_COMPONENTS.md gives them.
-local OVERLOADS: { [string]: string } = {
-	setPropContent = "setProp",
-	setPropObject = "setProp",
+-- Upstream's methods that have another name here, because a field, or a method of another component, has theirs
+-- (docs/ENTITY_COMPONENTS.md; each component's header says so too). A method that keeps its name for some of its
+-- overloads isn't here: UnitComp has both sense and senseContent.
+local RENAMED: { [string]: { [string]: string } } = {
+	BlockUnitComp = { dead = "isDead", team = "setTeam", tile = "setTile" },
+	UnitComp = { controller = "setController", set = "setUnitType" },
+}
+
+-- The names here of an upstream method's other overloads, when they differ only in their arguments' types
+-- (CLAUDE.md, rule 3), and the method each is one of.
+local OVERLOADS: { [string]: { [string]: string } } = {
+	UnitComp = { senseContent = "sense", setPropContent = "setProp", setPropObject = "setProp" },
 }
 
 local function sorted(set: { [string]: any }): { string }
@@ -118,13 +126,17 @@ return {
 			depends.EntityComp, interfaces.EntityComp, interfaces[name] = nil, nil, nil
 			assert.equal(sorted(depends), sorted(interfaces), `{name}: depends`)
 
+			local renamed = RENAMED[name] or {}
+			local declarations: { [string]: number } = {}
 			local methods: { [string]: any } = {}
 			for _, method in java.methods do
 				if method.private or method.static then
 					continue
 				end
-				local found = methods[method.name] or { empty = true, abstract = true }
-				methods[method.name] = found
+				declarations[method.name] = (declarations[method.name] or 0) + 1
+				local luau = renamed[method.name] or method.name
+				local found = methods[luau] or { empty = true, abstract = true }
+				methods[luau] = found
 				found.empty = found.empty and method.empty == true
 				found.abstract = found.abstract and method.abstract == true
 				found.replace = found.replace or method.replace == true
@@ -192,9 +204,19 @@ return {
 			assert.equal(meta.abstract or {}, abstract, `{name}: abstract`)
 			assert.equal(meta.empty or {}, empty, `{name}: empty`)
 
-			-- what upstream's class doesn't have is an interface's default method
+			local overloads: { [string]: number } = {}
+			for overload, method in OVERLOADS[name] or {} do
+				assert.equal(type(module[overload]), "function", `{name}.{overload}`)
+				overloads[method] = (overloads[method] or 0) + 1
+			end
+			for method, number in overloads do
+				assert.equal(declarations[method], number + 1, `{name}.{method}: overloads`)
+			end
+
+			-- what else upstream's class doesn't have is an interface's default method
 			for method, value in module do
-				if type(value) == "function" and methods[OVERLOADS[method] or method] == nil then
+				local overload = (OVERLOADS[name] or {})[method] ~= nil
+				if type(value) == "function" and methods[method] == nil and not overload then
 					assert.truthy(
 						value == (Position :: any)[method] or value == (Scaled :: any)[method],
 						`{name}.{method} is upstream's`
@@ -331,6 +353,10 @@ return {
 	end,
 
 	["assembled classes have their generated twins' ids, groups and reset order"] = function()
+		local groups: { [string]: { string } } = {}
+		for _, java in generated do
+			groups[java.name] = java.groups
+		end
 		local checked = 0
 		for _, java in generated do
 			local path = `src/core/entities/{java.name}.luau`
@@ -340,7 +366,9 @@ return {
 			local class: any = (require :: any)(`../src/core/entities/{java.name}`)
 			checked += 1
 			assert.equal(class.classId(nil), java.classId, `{java.name}: classId`)
-			assert.equal(class.groups, java.groups, `{java.name}: groups`)
+			-- a legacy class has only its id: it extends the class it was, and joins that one's groups
+			local grouped = if string.find(java.name, "Legacy", 1, true) then groups[java.extends] else java.groups
+			assert.equal(class.groups, grouped, `{java.name}: groups`)
 			assert.equal(class.reset ~= nil, java.reset ~= nil, `{java.name}: pooled`)
 			if java.reset ~= nil then
 				-- a reset writes its fields in upstream's order, and no others
@@ -350,12 +378,7 @@ return {
 						table.insert(order, name)
 					end,
 				}))
-				local expected: { string } = {}
-				for i, field in java.reset do
-					-- a field that shares its name with a method takes a Field suffix
-					expected[i] = if type(class[field]) == "function" then `{field}Field` else field
-				end
-				assert.equal(order, expected, `{java.name}: reset`)
+				assert.equal(order, java.reset, `{java.name}: reset`)
 			end
 		end
 		assert.truthy(checked >= 3, `{checked} classes`)
