@@ -35,7 +35,8 @@ type Ops = { [string]: (number) -> () }
 
 local dialogs = {} :: any
 
-local vectors: any = nil
+-- The recorders' files read so far, by path.
+local files: { [string]: any } = {}
 local told: { string } = {}
 local posted: { () -> () } = {}
 local typing, online, opens = false, false, false
@@ -201,10 +202,11 @@ local function play(steps: { any }, build: () -> (), ops: Ops)
 	end
 end
 
--- The recorder's vectors.
-function dialogs.vectors(): any
-	vectors = vectors or json.decode(fs.readFile("data/upstream/vectors/dialogs.json"))
-	return vectors
+-- The recorder's vectors, or another's.
+function dialogs.vectors(file: string?): any
+	local path = `data/upstream/vectors/{file or "dialogs"}.json`
+	files[path] = files[path] or json.decode(fs.readFile(path))
+	return files[path]
 end
 
 -- What a player picks icons from: liquids, some of which are locked, and status effects, some of which are hidden.
@@ -247,10 +249,10 @@ local FIELDS = {
 	"mapPreviewDirectory",
 }
 
--- Plays a case of dialogs.json, as its recorder does, or of another recorder's vectors, decoded. build makes the case's dialogs and sets dialogs.all, and ops are its
--- own steps. Puts back what it set.
+-- Plays a case of dialogs.json, as its recorder does, or of another recorder's: its file's name, or its vectors, decoded.
+-- build makes the case's dialogs and sets dialogs.all, and ops are its own steps. Puts back what it set.
 function dialogs.play(case: string, build: () -> (), ops: Ops?, others: any?)
-	local from = others or dialogs.vectors()
+	local from = if type(others) == "table" then others else dialogs.vectors(others)
 	entities.content()
 	local core = Core :: any
 	local undo: { () -> () } = {}

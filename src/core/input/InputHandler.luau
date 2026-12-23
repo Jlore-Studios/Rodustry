@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/input/InputHandler.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the text and icons it draws and saving a schematic.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: what a client does as a unit goes into a building needs Vars.netClient.
 
 -- A player's input: what they place, configure and command. The remote methods are what a player, a processor or the AI
 -- asks of the game; gen/Call runs them.
@@ -23,7 +23,7 @@
 --
 -- - Drawing works in doubles, as Draw's header says, but for what a rectangle's test decides.
 --
--- Not yet ported: the text of drawSelection (Fonts) and the icons of a looping payload order (Icon); showSchematicSave.
+-- What a client does as a unit goes into a building needs Vars.netClient, and errors without it.
 local Administration = require("../net/Administration")
 local Call = require("../gen/Call")
 local Color = require("../arc/graphics/Color")
@@ -64,7 +64,9 @@ local Draw = require("../arc/graphics/g2d/Draw")
 local Drawf: any = require("../graphics/Drawf")
 local Fill = require("../arc/graphics/g2d/Fill")
 local Geometry = require("../arc/math/geom/Geometry")
+local Fonts = require("../ui/Fonts")
 local GestureDetector: any = require("../arc/input/GestureDetector")
+local Icon = require("../gen/Icon")
 local InputProcessor: any = require("../arc/input/InputProcessor")
 local IntSeq = require("../arc/struct/IntSeq")
 local IntSet = require("../arc/struct/IntSet")
@@ -874,7 +876,11 @@ function InputHandler.unitEnteredPayload(unit: any?, build: any?)
 
 	--clear removed state of unit so it can be synced
 	if Vars.net:client() then
-		Vars.netClient:clearRemovedEntity(unit.id)
+		local netClient = (Vars :: any).netClient
+		if netClient == nil then
+			notPorted("Vars.netClient")
+		end
+		netClient:clearRemovedEntity(unit.id)
 	end
 
 	local unitPay = UnitPayload.new(unit)
@@ -1653,7 +1659,17 @@ function InputHandler.drawCommanded(self: any, flying: boolean?)
 					and ai:currentCommand() == UnitCommand.loopPayloadCommand
 					and is(unit, "PayloadComp")
 				then
-					notPorted("Icon.download and Icon.upload")
+					Draw.color(color, f32(f32(0.4) + Mathf.absin(5, 0.5)))
+					local region = (if unit:hasPayload() then Icon.download else Icon.upload):getRegion()
+					local offset, size = 11, 8
+					Draw.rect(region, ai.targetPos.x, ai.targetPos.y + offset, size, size / region:ratio())
+
+					if ai.commandQueueField.size > 0 then
+						region = (if not unit:hasPayload() then Icon.download else Icon.upload):getRegion()
+						local first = ai.commandQueueField:first()
+						Draw.rect(region, first:getX(), first:getY() + offset, size, size / region:ratio())
+					end
+					Draw.color()
 				end
 			end
 		end
@@ -2152,7 +2168,31 @@ function InputHandler.drawSelection(
 	Lines.rect(result.x, result.y, result.x2 - result.x, result.y2 - result.y)
 
 	if withText ~= false then
-		notPorted("Fonts")
+		local font = Fonts.outline
+		font:setColor(col2 or Pal.accent)
+		local ints = font:usesIntegerPositions()
+		font:setUseIntegerPositions(false)
+		local z = Draw.z()
+		Draw.z(Layer.endPixeled)
+		local scale = Vars.renderer.camerascale
+		font:getData():setScale(1 / scale)
+
+		local width = Num.toInt((result.x2 - result.x) / tilesize)
+		local height = Num.toInt((result.y2 - result.y) / tilesize)
+		local area = width * height
+		local offset = f32(f32(5 / scale) * tilesize)
+
+		local mouseX, mouseY = Core.input:mouseWorldX(), Core.input:mouseWorldY()
+		font:draw(
+			`{width}x{height} ({area})`,
+			mouseX + (if mouseX > x1 * tilesize then offset else -offset),
+			mouseY + (if mouseY > y1 * tilesize then offset else -offset)
+		)
+
+		font:setColor(Color.white)
+		font:getData():setScale(1)
+		font:setUseIntegerPositions(ints)
+		Draw.z(z)
 	end
 end
 
@@ -3040,8 +3080,33 @@ for _, defaults in { InputProcessor, GestureDetector.GestureListener } do
 end
 InputHandler.touchDownGesture = GestureDetector.GestureListener.touchDown
 
-function InputHandler.showSchematicSave()
-	notPorted("showSchematicSave")
+function InputHandler.showSchematicSave(self: any)
+	if self.lastSchematic == nil then
+		return
+	end
+
+	local last = self.lastSchematic
+	local ui, schematics = Vars.ui, Vars.schematics
+
+	ui:showTextInput("@schematic.add", "@name", 1000, "", function(text: string)
+		local replacement = schematics:all():find(function(s: any): boolean
+			return s:name() == text
+		end)
+		if replacement ~= nil then
+			ui:showConfirm("@confirm", "@schematic.replace", function()
+				schematics:overwrite(replacement, last)
+				ui:showInfoFade("@schematic.saved")
+				ui.schematics:showInfo(replacement)
+			end)
+		else
+			last.tags:put("name", text)
+			last.tags:put("description", "")
+			schematics:add(last)
+			ui:showInfoFade("@schematic.saved")
+			ui.schematics:showInfo(last)
+			Events.fire(EventType.SchematicCreateEvent.new(last))
+		end
+	end)
 end
 
 -- In the interest of preserving compatibility, this implementation replaces Eachable with its own methods, and requires

@@ -57,7 +57,7 @@ public class VectorsMaps{
                     put(dir, "filters", filters());
                     put(dir, "generators", generators());
                     put(dir, "planets", planets());
-                    put(dir, "filemaps", "{\"scripts\": " + scripts() + ",\n\"maps\": " + fileMaps() + "}\n");
+                    put(dir, "filemaps", "{\"scripts\": " + scripts() + ",\n\"maps\": " + fileMaps() + ",\n\"named\": " + named() + ",\n\"real\": " + realMaps() + "}\n");
                 }catch(Throwable t){
                     error[0] = t;
                 }
@@ -856,6 +856,12 @@ public class VectorsMaps{
     static String globe(mindustry.type.Planet planet, int seed, int points) throws Exception{
         var g = (mindustry.maps.generators.PlanetGenerator)planet.generator;
         field(g, "seed").setInt(g, seed);
+        // A headless game has no map colors, which are the icons', so each block gets one of its own for this.
+        arc.graphics.Color[] colors = new arc.graphics.Color[Vars.content.blocks().size];
+        for(Block block : Vars.content.blocks()){
+            colors[block.id] = block.mapColor.cpy();
+            block.mapColor.set((block.id * 2654435 & 0xffffff) << 8 | 0xff);
+        }
         Rand rand = new Rand(planet.id * 77 + seed);
         randOf(g).setSeed(seed + 5);
         Method genTile = mindustry.maps.generators.PlanetGenerator.class.getDeclaredMethod("genTile", arc.math.geom.Vec3.class, TileGen.class);
@@ -866,6 +872,8 @@ public class VectorsMaps{
             // a third near Serpulo's megabase
             arc.math.geom.Vec3 v = new arc.math.geom.Vec3(at[0], at[1], at[2]);
             if(i % 3 == 0) v.scl(0.5f).add(0.9341721f, 0f, 0.3568221f).nor();
+            // and a third of the many by the middle of a sector, which may have a base
+            if(i % 3 == 1 && points == 300) v.scl(0.12f).add(planet.sectors.get(rand.random(planet.sectors.size - 1)).tile.v).nor();
             arc.graphics.Color color = new arc.graphics.Color(), glow = new arc.graphics.Color();
             g.getColor(v.cpy(), color);
             g.getEmissiveColor(v.cpy(), glow);
@@ -875,6 +883,7 @@ public class VectorsMaps{
                 + ", " + quote(tile.floor.name) + ", " + quote(tile.block.name) + ", " + quote(tile.overlay.name) + "]");
         }
         field(g, "seed").setInt(g, 0);
+        for(Block block : Vars.content.blocks()) block.mapColor.set(colors[block.id]);
         return "{\"planet\": " + quote(planet.name) + ", \"seed\": " + seed + ", \"points\": " + out + ", \"next\": " + randOf(g).nextInt(1000000)
             + ", \"emissive\": " + g.isEmissive() + ", \"scl\": " + bits(g.getSizeScl()) + ", \"size\": " + g.getSectorSize(planet.sectors.get(planet.sectors.size / 2)) + "}";
     }
@@ -1020,7 +1029,7 @@ public class VectorsMaps{
             WorldParams params = new WorldParams();
             if(!map.filters().isEmpty()) throw new RuntimeException("the map has filters, which are random");
             // where a core is, or where none is
-            params.corePositionOverride = n % 5 < 2 ? 0 : n % 5 == 2 ? first.pos() : arc.math.geom.Point2.pack(32, 32);
+            params.corePositionOverride = n % 5 < 2 ? 0 : n % 5 == 2 ? first.pos() : arc.math.geom.Point2.pack(33, 30);
             boolean without = n == 7 || n == 11;
 
             Vars.state = new GameState();
@@ -1055,6 +1064,84 @@ public class VectorsMaps{
         Vars.universe = universe;
         Vars.state = new GameState();
         return "{\"palette\": " + p.json() + ", \"cases\": " + out + "}";
+    }
+
+    /** The file that a preset's generator finds for a name, for a mod's preset too, and what it raises for no file. */
+    static String named() throws Exception{
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        String[][] asked = {{"groundZero", "groundZero", ""}, {"groundZero", "default/maze", ""}, {"groundZero", "onset", ""}, {"onset", "onset", ""}, {"onset", "serpulo/hidden/76", ""},
+            {"groundZero", "tele-frozenForest", "tele"}, {"groundZero", "tele-default/triad", "tele"}, {"groundZero", "frozenForest", "tele"}, {"onset", "ab-nowhere", "ab"}, {"onset", "ab-lake", "ab"}};
+        for(String[] ask : asked){
+            SectorPreset preset = Vars.content.sector(ask[0]);
+            if(!ask[2].isEmpty()){
+                var unsafeField = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+                unsafeField.setAccessible(true);
+                var mod = (mindustry.mod.Mods.LoadedMod)((sun.misc.Unsafe)unsafeField.get(null)).allocateInstance(mindustry.mod.Mods.LoadedMod.class);
+                Field name = mindustry.mod.Mods.LoadedMod.class.getField("name");
+                name.setAccessible(true);
+                name.set(mod, ask[2]);
+                preset.minfo.mod = mod;
+            }
+            String found;
+            try{
+                var generator = new mindustry.maps.generators.FileMapGenerator(ask[1], preset);
+                found = quote(generator.map.file.path()) + ", " + quote(generator.map.name()) + ", " + generator.map.width + ", " + generator.map.height + ", " + (generator.preset == preset);
+            }catch(RuntimeException e){
+                found = quote("raised") + ", " + quote(e.getClass().getName());
+            }
+            preset.minfo.mod = null;
+            out.add("[" + quote(ask[0]) + ", " + quote(ask[1]) + ", " + quote(ask[2]) + ", " + found + "]");
+        }
+        return out.toString();
+    }
+
+    /** Presets' own maps, generated to land on: the map's file, its filters and the loadout. */
+    static String realMaps() throws Exception{
+        var universe = Vars.universe;
+        Vars.universe = new Universe(){
+            @Override
+            public Schematic getLastLoadout(){
+                return Vars.state.rules.sector.planet.generator.defaultLoadout;
+            }
+
+            @Override
+            public ItemSeq getLaunchResources(){
+                return new ItemSeq(ItemStack.list(Items.copper, 321, Items.lead, 45, Items.beryllium, 67));
+            }
+        };
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        for(String name : new String[]{"frozenForest", "groundZero", "onset", "lake", "fungalPass"}){
+            SectorPreset preset = Vars.content.sector(name);
+            Vars.state = new GameState();
+            Vars.logic.reset();
+            Vars.state.rules.sector = preset.sector;
+            Mathf.rand.setSeed(name.length());
+            Vars.world.setGenerating(true);
+            int[] loads = {0};
+            arc.func.Cons<mindustry.game.EventType.WorldLoadEvent> listener = e -> loads[0]++;
+            arc.Events.on(mindustry.game.EventType.WorldLoadEvent.class, listener);
+            preset.generator.generate(Vars.world.tiles, new WorldParams());
+            arc.Events.remove(mindustry.game.EventType.WorldLoadEvent.class, listener);
+            boolean generating = Vars.world.isGenerating();
+            Vars.world.setGenerating(false);
+            Tiles tiles = Vars.world.tiles;
+            var rules = Vars.state.rules;
+            System.out.println("real map " + name + " " + tiles.width + " " + tiles.height + " " + cores());
+            out.add("{\"preset\": " + quote(name) + ", \"w\": " + tiles.width + ", \"h\": " + tiles.height + ", \"filters\": " + ((mindustry.maps.generators.FileMapGenerator)preset.generator).map.filters().size
+                + ", \"loads\": " + loads[0] + ", \"generating\": " + generating + ", \"next\": " + Mathf.rand.nextInt(1000000)
+                + ", \"rules\": [" + rules.winWave + ", " + rules.waves + ", " + bits(rules.waveSpacing) + ", " + rules.spawns.size + ", " + rules.attackMode + ", " + (rules.sector == preset.sector) + ", "
+                + (Vars.state.map == ((mindustry.maps.generators.FileMapGenerator)preset.generator).map) + "]"
+                + ", \"cores\": " + cores() + ", \"rows\": " + rows(tiles) + ",\n\"builds\": " + buildings(tiles) + "}");
+        }
+        Vars.universe = universe;
+        Vars.state = new GameState();
+        Vars.logic.reset();
+        return out.toString();
+    }
+
+    static String background(mindustry.graphics.g3d.PlanetParams p){
+        if(p == null) return "[]";
+        return "[" + quote(p.planet.name) + ", " + bits(p.zoom) + ", " + bits(p.camPos.x) + ", " + bits(p.camPos.y) + ", " + bits(p.camPos.z) + "]";
     }
 
     /** One sector generated to its end, with its core, the waves and, where it has one, the enemy's base. */
@@ -1101,7 +1188,9 @@ public class VectorsMaps{
         String out = "{\"planet\": " + quote(planet.name) + ", \"sector\": " + id + ", \"size\": " + size + ", \"threat\": " + bits(threat) + ", \"base\": " + base
             + ", \"rows\": " + rows(tiles) + ", \"next\": " + randOf(planet.generator).nextInt(1000000) + ", \"nextStatic\": " + Mathf.rand.nextInt(1000000)
             + ",\n\"rules\": [" + rules.winWave + ", " + sector.info.winWave + ", " + rules.attackMode + ", " + sector.info.attack + ", " + bits(rules.waveSpacing) + ", "
-            + rules.waves + ", " + rules.env + ", " + bits(rules.enemyCoreBuildRadius) + ", " + rules.hideSpawns + ", " + rules.placeRangeCheck + "]"
+            + rules.waves + ", " + rules.env + ", " + bits(rules.enemyCoreBuildRadius) + ", " + rules.hideSpawns + ", " + rules.placeRangeCheck + ", "
+            + bits(rules.dragMultiplier) + ", " + rules.borderDarkness + "]"
+            + ", \"background\": " + background(rules.planetBackground)
             + ",\n\"spawns\": " + spawns + ",\n\"builds\": " + builds + "}";
         sector.threat = threatBefore;
         sector.generateEnemyBase = baseBefore;
@@ -1267,6 +1356,8 @@ public class VectorsMaps{
         wholes.add(whole(Planets.erekir, 36, 130, 0.4f, false));
         wholes.add(whole(Planets.erekir, 88, 120, 0.6f, false));
         wholes.add(whole(Planets.tantros, 5, 90, 0.2f, false));
+        wholes.add(whole(Planets.gier, 0, 200, 0.2f, false));
+        wholes.add(whole(Planets.verilus, 0, 220, 0.9f, false));
         Vars.universe = universe;
 
         // how the content sets the asteroids up
