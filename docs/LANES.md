@@ -42,13 +42,11 @@ Where this list differs from the table above, this list wins. Every file is port
 | Lane | Now |
 |---|---|
 | `entities` | How units, their weapons, abilities, deaths and effects look |
-| `maps` | Plays custom games: every map, the rules, Map Info in the editor |
 | `bullets` | Several players in one place, in every mode; a team's plans |
-| `ui` | The logic editor: `LogicDialog`, `LCanvas` and `GlobalVarsDialog` as real dialogs and tables |
-| `arc` | A second reading, next to the Java, of `arc/{struct,math,util,files}` |
+| `ui` | A processor's program edited twice within a minute, as upstream allows |
 | `bench` | M17: the server's tick, and what clients cost |
 | `pathfinding` | Mutation checks of `ai` |
-| `game`, `units`, `systems`, `saves`, `payloads`, `mod`, `ai`, `api`, `defense`, `liquids`, `power`, `production`, `view`, `world` | Done; bugs that others find in their folders |
+| `game`, `units`, `systems`, `saves`, `payloads`, `mod`, `ai`, `api`, `arc`, `maps`, `defense`, `liquids`, `power`, `production`, `view`, `world` | Done; bugs that others find in their folders |
 | `distribution` | Closed: its work is on `main` |
 
 - **A pull request that is joined on a train is done:** leave it. Merging `main` or the train into it, or pushing to it
