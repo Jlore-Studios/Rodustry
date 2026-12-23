@@ -10,12 +10,16 @@ local maptiles = require("../../../maptiles")
 local planetmaps = require("../../../planetmaps")
 local Color = require("../../../../src/core/arc/graphics/Color")
 local GameState = require("../../../../src/core/core/GameState")
+local Core = require("../../../../src/core/arc/Core")
+local I18NBundle = require("../../../../src/core/arc/util/I18NBundle")
 local Num = require("../../../../src/core/java/Num")
+local ObjectMap = require("../../../../src/core/arc/struct/ObjectMap")
 local Planets = require("../../../../src/core/content/Planets")
 local Schematic = require("../../../../src/core/game/Schematic")
 local SectorInfo = require("../../../../src/core/game/SectorInfo")
 local SerpuloPlanetGenerator = require("../../../../src/core/maps/planet/SerpuloPlanetGenerator")
 local Seq = require("../../../../src/core/arc/struct/Seq")
+local StringBuilder = require("../../../../src/core/java/StringBuilder")
 local StringMap = require("../../../../src/core/arc/struct/StringMap")
 local TileGen = require("../../../../src/core/world/TileGen")
 local Tiles = require("../../../../src/core/world/Tiles")
@@ -108,11 +112,40 @@ spec["Serpulo's lights and launches, with bases on half its sectors"] = function
 			end
 		end
 	end)
+	local bundle = Core.bundle
+	local told, reason = pcall(function()
+		local properties = ObjectMap.new()
+		properties:put("locked", "Locked")
+		properties:put("sector.shielded", "Shielded")
+		properties:put("sector.foundationrequired", " Foundation required")
+		local empty = I18NBundle.createEmptyBundle()
+		empty:setProperties(properties)
+		Core.bundle = empty
+		local generator = generatorOf("serpulo")
+		for _, text in vectors.texts do
+			local sector = sectors:get(text[1])
+			local preset = sector.preset
+			local required = if preset == nil then false else preset.requireUnlock
+			if preset ~= nil then
+				preset.requireUnlock = text[2]
+			end
+			local out = StringBuilder.new()
+			generator:getLockedText(sector, out)
+			if preset ~= nil then
+				preset.requireUnlock = required
+			end
+			if out:toString() ~= text[3] then
+				table.insert(bad, `{text[1]} says {out:toString()}, Java {text[3]}`)
+			end
+		end
+	end)
+	Core.bundle = bundle
 	for i = 0, sectors.size - 1 do
 		sectors:get(i).info = SectorInfo.new()
 		sectors:get(i).save = nil
 	end
 	assert.truthy(ok, tostring(message))
+	assert.truthy(told, tostring(reason))
 	assert.none(bad, "lights and launches")
 end
 

@@ -2,7 +2,8 @@
 // Test vectors for the distribution lane: what upstream's transport, sandbox and storage blocks do in a small headless
 // world, written to RODUSTRY_OUT/vectors: distributionitems.json (conveyors, junctions, routers, sorters, gates, ducts
 // and stack conveyors), distributionbridges.json (bridges and mass drivers) and distributionstorage.json (unloaders,
-// containers and cores). sectordamage.json has worlds that maps/SectorDamage damages. tests/distributionreplay.luau replays each scenario in the port, bit for bit.
+// containers and cores). sectordamage.json has worlds that maps/SectorDamage damages, and
+// mirrorguides.json the lines maps/filters/MirrorFilter draws over a map's preview. tests/distributionreplay.luau replays each scenario in the port, bit for bit.
 //
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsDistribution.java
 //
@@ -73,6 +74,7 @@ public class VectorsDistribution{
         save(dir, "distributionbridges.json", bridges());
         save(dir, "distributionstorage.json", storage());
         save(dir, "sectordamage.json", sectorDamage());
+        save(dir, "mirrorguides.json", mirrorGuides());
     }
 
     static void save(java.nio.file.Path dir, String name, List<String> scenarios) throws IOException{
@@ -1865,6 +1867,35 @@ public class VectorsDistribution{
         }
         for(int i = 0; i < 23; i++) View.plans(s, 23 + i);
         out.add(s.end());
+        return out;
+    }
+
+    /** MirrorFilter's guide over previews of many shapes, and the rectangle a preview's map takes. */
+    static List<String> mirrorGuides() throws Exception{
+        List<String> out = new ArrayList<>();
+        java.util.Random rand = new java.util.Random(12);
+        View.show(true, null);
+        for(int i = 0; i < 48; i++){
+            mindustry.maps.filters.MirrorFilter filter = new mindustry.maps.filters.MirrorFilter();
+            filter.angle = i < 25 ? i * 15 : rand.nextInt(361);
+            filter.axisX = i % 5 == 0 ? 0.5f : rand.nextFloat() * 1.4f - 0.2f;
+            filter.axisY = i % 5 == 0 ? 0.5f : rand.nextFloat() * 1.4f - 0.2f;
+            arc.scene.style.BaseDrawable drawable = new arc.scene.style.BaseDrawable();
+            drawable.setMinWidth(40 + rand.nextInt(400));
+            drawable.setMinHeight(40 + rand.nextInt(400));
+            arc.scene.ui.Image image = new arc.scene.ui.Image(drawable);
+            float x = rand.nextInt(90) * 0.5f, y = rand.nextInt(90) * 0.5f, w = i % 11 == 10 ? 0f : 100 + rand.nextInt(500), h = 100 + rand.nextInt(500);
+            image.x = x;
+            image.y = y;
+            image.setSize(w, h);
+            arc.math.geom.Rect rect = new arc.math.geom.Rect();
+            mindustry.maps.filters.MirrorFilter.getDrawRect(image, rect);
+            String drawn = View.drawn(() -> filter.draw(image));
+            out.add("{\"angle\": " + filter.angle + ", \"axis\": [" + bits(filter.axisX) + ", " + bits(filter.axisY) + "], \"min\": [" + bits(drawable.getMinWidth()) + ", " + bits(drawable.getMinHeight())
+                + "], \"image\": [" + bits(x) + ", " + bits(y) + ", " + bits(w) + ", " + bits(h) + "], \"rect\": [" + bits(rect.x) + ", " + bits(rect.y) + ", " + bits(rect.width) + ", " + bits(rect.height)
+                + "], \"drawn\": " + drawn + "}");
+        }
+        View.show(false, null);
         return out;
     }
 

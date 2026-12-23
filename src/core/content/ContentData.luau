@@ -367,6 +367,18 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.type.LiquidStack"] = function()
 		return (require :: any)("../type/LiquidStack")
 	end,
+	["mindustry.maps.planet.AsteroidGenerator"] = function()
+		return (require :: any)("../maps/planet/AsteroidGenerator")
+	end,
+	["mindustry.maps.planet.ErekirPlanetGenerator"] = function()
+		return (require :: any)("../maps/planet/ErekirPlanetGenerator")
+	end,
+	["mindustry.maps.planet.SerpuloPlanetGenerator"] = function()
+		return (require :: any)("../maps/planet/SerpuloPlanetGenerator")
+	end,
+	["mindustry.maps.planet.TantrosPlanetGenerator"] = function()
+		return (require :: any)("../maps/planet/TantrosPlanetGenerator")
+	end,
 	["mindustry.type.PayloadSeq"] = function()
 		return (require :: any)("../type/PayloadSeq")
 	end,
@@ -1384,11 +1396,27 @@ local FLOATS = { NaN = 0 / 0, Infinity = math.huge, ["-Infinity"] = -math.huge }
 
 local decode: (value: any, current: any, path: string, seen: { [string]: any }) -> any
 
+-- The planet generators' fields that the port holds under another name: a method's, or one that hides its superclass's.
+local GENERATOR_FIELDS: { [string]: { [string]: string } } = {
+	["mindustry.maps.planet.AsteroidGenerator"] = {
+		ore = "oreField",
+		rand = "asteroidRand",
+		["rand@mindustry.maps.generators.BasicGenerator"] = "rand",
+		seed = "asteroidSeed",
+		["seed@mindustry.maps.generators.PlanetGenerator"] = "seed",
+	},
+	["mindustry.maps.planet.ErekirPlanetGenerator"] = { ore = "oreField" },
+	["mindustry.maps.planet.SerpuloPlanetGenerator"] = { ore = "oreField" },
+	["mindustry.maps.planet.TantrosPlanetGenerator"] = { ore = "oreField" },
+}
+
 -- Sets an object's fields from the dump's: those of a ported object into it, as their current values decide.
 local function fill(object: any, value: { [string]: any }, path: string, seen: { [string]: any })
 	seen[path] = object
+	local renamed = GENERATOR_FIELDS[value["$class"]]
 	for _, key in fieldNames(value) do
-		object[key] = decode(value[key], object[key], `{path}.{key}`, seen)
+		local held = if renamed ~= nil and renamed[key] ~= nil then renamed[key] else key
+		object[held] = decode(value[key], object[held], `{path}.{key}`, seen)
 	end
 end
 
@@ -1548,6 +1576,15 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 			seen[path] = interp
 			return interp
 		end
+		if
+			value["$class"] == "mindustry.game.Schematic"
+			and type(current) == "table"
+			and getmetatable(current) ~= nil
+		then
+			-- a generator's launch loadout: Loadouts' own, which its constructor put there and others share
+			seen[path] = current
+			return current
+		end
 		if isA(current, Bits) then
 			seen[path] = current
 			current.bits = ContentData.longHalves(value.bits)
@@ -1583,7 +1620,12 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 		-- A drawn part and what it holds: its class, which init gives nothing else a unit, a weapon or a bullet holds.
 		-- A tech node's objectives have only their class to say what they ask.
 		local name = if value["$anon"] and #value["$overrides"] == 0 then value["$extends"] else value["$class"]
-		if string.find(name, "^mindustry%.entities%.part%.") or string.find(name, "^mindustry%.game%.Objectives%$") then
+		-- A planet's generator is made by its own constructor, as Planets does.
+		if
+			string.find(name, "^mindustry%.entities%.part%.")
+			or string.find(name, "^mindustry%.game%.Objectives%$")
+			or string.find(name, "^mindustry%.maps%.planet%.")
+		then
 			local class = ContentData.module(name)
 			if class ~= nil then
 				local part = class.new()

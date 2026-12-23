@@ -11,8 +11,6 @@ local maptiles = require("../../../maptiles")
 local planetmaps = require("../../../planetmaps")
 local BaseRegistry = require("../../../../src/core/ai/BaseRegistry")
 local BlockIndexer = require("../../../../src/core/ai/BlockIndexer")
-local ByteArrayOutputStream = require("../../../../src/core/java/ByteArrayOutputStream")
-local DataOutputStream = require("../../../../src/core/java/DataOutputStream")
 local ItemSeq = require("../../../../src/core/type/ItemSeq")
 local ItemStack = require("../../../../src/core/type/ItemStack")
 local Items = require("../../../../src/core/content/Items")
@@ -24,10 +22,9 @@ local Vars = require("../../../../src/core/Vars")
 local WaveSpawner = require("../../../../src/core/ai/WaveSpawner")
 local World = require("../../../../src/core/core/World")
 local WorldParams = require("../../../../src/core/world/WorldParams")
-local Writes = require("../../../../src/core/arc/util/io/Writes")
 
 local vectors = planetmaps.vectors
-local generatorOf, rowsOf = planetmaps.generatorOf, planetmaps.rowsOf
+local generatorOf, hashOf, rowsOf = planetmaps.generatorOf, planetmaps.hashOf, planetmaps.rowsOf
 local float = Num.intBitsToFloat
 
 local function bits(x: number): number
@@ -35,18 +32,6 @@ local function bits(x: number): number
 end
 
 local spec: { [string]: () -> () } = {}
-
--- Java's Arrays.hashCode of a building's bytes, as it is saved.
-local function hashOf(build: any): number
-	local stream = ByteArrayOutputStream.new()
-	build:writeAll(Writes.new(DataOutputStream.new(stream)))
-	local bytes = stream:toByteArray()
-	local hash = 1
-	for i = 0, buffer.len(bytes) - 1 do
-		hash = (hash * 31 + buffer.readi8(bytes, i)) % 4294967296
-	end
-	return Num.int32(hash)
-end
 
 for n, case in vectors.wholes do
 	local base = if case.base then ", with an enemy base" else ""

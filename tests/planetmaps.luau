@@ -1,15 +1,19 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- What the specs of the planets' generators share: the vectors of data/upstream/vectors/planets.json, a planet's
--- generator set up as the content's is, and a map's rows as Java hashes them.
+-- generator set up as the content's is, and a map's rows and a building's bytes as Java
+-- hashes them.
 
 local fs = require("@lune/fs")
 local json = require("../tools/json")
 local AsteroidGenerator = require("../src/core/maps/planet/AsteroidGenerator")
+local ByteArrayOutputStream = require("../src/core/java/ByteArrayOutputStream")
+local DataOutputStream = require("../src/core/java/DataOutputStream")
 local ErekirPlanetGenerator = require("../src/core/maps/planet/ErekirPlanetGenerator")
 local Num = require("../src/core/java/Num")
 local SerpuloPlanetGenerator = require("../src/core/maps/planet/SerpuloPlanetGenerator")
 local TantrosPlanetGenerator = require("../src/core/maps/planet/TantrosPlanetGenerator")
+local Writes = require("../src/core/arc/util/io/Writes")
 
 local planetmaps = {}
 
@@ -47,6 +51,18 @@ function planetmaps.rowsOf(tiles: any): { number }
 		rows[y + 1] = Num.int32(hash)
 	end
 	return rows
+end
+
+-- Java's Arrays.hashCode of a building's bytes, as it is saved.
+function planetmaps.hashOf(build: any): number
+	local stream = ByteArrayOutputStream.new()
+	build:writeAll(Writes.new(DataOutputStream.new(stream)))
+	local bytes = stream:toByteArray()
+	local hash = 1
+	for i = 0, buffer.len(bytes) - 1 do
+		hash = (hash * 31 + buffer.readi8(bytes, i)) % 4294967296
+	end
+	return Num.int32(hash)
 end
 
 return planetmaps

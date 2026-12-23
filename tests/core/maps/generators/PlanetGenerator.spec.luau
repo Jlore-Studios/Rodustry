@@ -273,9 +273,6 @@ spec["the defaults: nothing on capture, loss and save, and landing by the accele
 	assert.errors(function()
 		generator:getLockedIcon({ planet = { allowLaunchToNumbered = true } })
 	end, "not yet ported")
-	assert.errors(function()
-		generator:getLockedText(sector, nil)
-	end, "not yet ported")
 end
 
 spec["BlankPlanetGenerator fills its map with nothing, then generates"] = function()

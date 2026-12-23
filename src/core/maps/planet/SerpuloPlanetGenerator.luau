@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/planet/SerpuloPlanetGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but the locked sector's text.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: module form.
 
 -- Serpulo's sectors: rooms and the ways between them, rivers, ores, ruins and enemy bases; and the globe's colors.
 --
@@ -8,14 +8,14 @@
 --   - getBlock takes visualOnly, which only the globe's colors set.
 --   - Room, a class of generate's own that uses the generator around it, is a class with that generator as a field.
 --   - Lambdas and blocks that Java leaves early (shorelines, the decoration's label) are functions.
---
--- Partial (port/status.json), erroring "not yet ported": the locked sector's text needs the bundle.
 local Angles = require("../../arc/math/Angles")
 local Astar = require("../../ai/Astar")
 local BaseGenerator = require("../generators/BaseGenerator")
 local Blocks = require("../../content/Blocks")
 local FloatSeq = require("../../arc/struct/FloatSeq")
+local Core = require("../../arc/Core")
 local Geometry = require("../../arc/math/geom/Geometry")
+local Iconc = require("../../gen/Iconc")
 local IntSeq = require("../../arc/struct/IntSeq")
 local Interp = require("../../arc/math/Interp")
 local Liquids = require("../../content/Liquids")
@@ -52,10 +52,6 @@ SerpuloPlanetGenerator.indirectPaths = false
 SerpuloPlanetGenerator.genLakes = false
 
 SerpuloPlanetGenerator.metalDstScl = 0.25
-
-local function notPorted(what: string): any
-	error(`SerpuloPlanetGenerator: not yet ported ({what})`, 3)
-end
 
 function SerpuloPlanetGenerator.construct(self: any)
 	PlanetGenerator.construct(self)
@@ -180,7 +176,18 @@ function SerpuloPlanetGenerator.getLockedText(self: any, hovered: any, out: any)
 			return s:hasBase()
 		end)
 	then
-		notPorted("the bundle")
+		if hovered:isShielded() then
+			out:append("[red]")
+				:append(utf8.char(Iconc.codes.defense))
+				:append("[]")
+				:append(Core.bundle:get("sector.shielded"))
+		else
+			out:append("[red]")
+				:append(utf8.char(Iconc.codes.cancel))
+				:append("[]")
+				:append(Blocks.coreFoundation:emoji())
+				:append(Core.bundle:get("sector.foundationrequired"))
+		end
 	else
 		PlanetGenerator.getLockedText(self, hovered, out)
 	end
