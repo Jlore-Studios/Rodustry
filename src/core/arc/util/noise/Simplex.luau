@@ -225,6 +225,110 @@ function Simplex.noise2d(
 	return f32(total / maxAmplitude)
 end
 
+-- For a seed, what raw3d looks up: perm(x) + 1 for x from 0 to 511, and the gradient of perm(x), both from 1 here.
+local cornersOf: { [number]: { number } } = {}
+local gradientsOf: { [number]: { { number } } } = {}
+
+local function cornerTables(seed: number): ({ number }, { { number } })
+	local perm = permTable(seed)
+	local corners = cornersOf[seed]
+	if corners ~= nil then
+		return corners, gradientsOf[seed]
+	end
+	if next(cornersOf) ~= nil and tableCount <= 1 then
+		-- permTable has just begun anew.
+		table.clear(cornersOf)
+		table.clear(gradientsOf)
+	end
+	corners = table.create(512, 0)
+	local gradients: { { number } } = table.create(512)
+	for x, value in perm do
+		corners[x], gradients[x] = value + 1, grad3[value % 12 + 1]
+	end
+	cornersOf[seed], gradientsOf[seed] = corners, gradients
+	return corners, gradients
+end
+
+-- How far from 0 the cells' coordinates are whole numbers that no int wraps.
+local FAR = 1e8
+
+-- raw3d, with its lookups at hand: a sector without a preset asks for some eight million.
+local function octave3d(
+	seed: number,
+	corners: { number },
+	gradients: { { number } },
+	x: number,
+	y: number,
+	z: number
+): number
+	if not (x < FAR and x > -FAR and y < FAR and y > -FAR and z < FAR and z > -FAR) then
+		return Simplex.raw3d(seed, x, y, z)
+	end
+	local s = (x + y + z) * (1.0 / 3.0)
+	-- fastfloor: rounds down, and one below that where it is whole and not positive.
+	local i, j, k = x + s, y + s, z + s
+	i = if i > 0 then i // 1 else -(-i // 1) - 1
+	j = if j > 0 then j // 1 else -(-j // 1) - 1
+	k = if k > 0 then k // 1 else -(-k // 1) - 1
+
+	local t = (i + j + k) * (1.0 / 6.0)
+	local x0, y0, z0 = x - (i - t), y - (j - t), z - (k - t)
+
+	local i1, j1, k1, i2, j2, k2
+	if x0 >= y0 then
+		if y0 >= z0 then
+			i1, j1, k1, i2, j2, k2 = 1, 0, 0, 1, 1, 0
+		elseif x0 >= z0 then
+			i1, j1, k1, i2, j2, k2 = 1, 0, 0, 1, 0, 1
+		else
+			i1, j1, k1, i2, j2, k2 = 0, 0, 1, 1, 0, 1
+		end
+	elseif y0 < z0 then
+		i1, j1, k1, i2, j2, k2 = 0, 0, 1, 0, 1, 1
+	elseif x0 < z0 then
+		i1, j1, k1, i2, j2, k2 = 0, 1, 0, 0, 1, 1
+	else
+		i1, j1, k1, i2, j2, k2 = 0, 1, 0, 1, 1, 0
+	end
+
+	-- From 1, for the tables.
+	local ii, jj, kk = i % 256, j % 256, k % 256 + 1
+
+	local n0, n1, n2, n3 = 0.0, 0.0, 0.0, 0.0
+	local t0 = 0.6 - x0 * x0 - y0 * y0 - z0 * z0
+	if t0 >= 0 then
+		t0 *= t0
+		local g = gradients[ii + corners[jj + corners[kk]]]
+		n0 = t0 * t0 * (g[1] * x0 + g[2] * y0 + g[3] * z0)
+	end
+
+	local x1, y1, z1 = x0 - i1 + (1.0 / 6.0), y0 - j1 + (1.0 / 6.0), z0 - k1 + (1.0 / 6.0)
+	local t1 = 0.6 - x1 * x1 - y1 * y1 - z1 * z1
+	if t1 >= 0 then
+		t1 *= t1
+		local g = gradients[ii + i1 + corners[jj + j1 + corners[kk + k1]]]
+		n1 = t1 * t1 * (g[1] * x1 + g[2] * y1 + g[3] * z1)
+	end
+
+	local x2, y2, z2 = x0 - i2 + 2.0 * (1.0 / 6.0), y0 - j2 + 2.0 * (1.0 / 6.0), z0 - k2 + 2.0 * (1.0 / 6.0)
+	local t2 = 0.6 - x2 * x2 - y2 * y2 - z2 * z2
+	if t2 >= 0 then
+		t2 *= t2
+		local g = gradients[ii + i2 + corners[jj + j2 + corners[kk + k2]]]
+		n2 = t2 * t2 * (g[1] * x2 + g[2] * y2 + g[3] * z2)
+	end
+
+	local x3, y3, z3 = x0 - 1.0 + 3.0 * (1.0 / 6.0), y0 - 1.0 + 3.0 * (1.0 / 6.0), z0 - 1.0 + 3.0 * (1.0 / 6.0)
+	local t3 = 0.6 - x3 * x3 - y3 * y3 - z3 * z3
+	if t3 >= 0 then
+		t3 *= t3
+		local g = gradients[ii + 1 + corners[jj + 1 + corners[kk + 1]]]
+		n3 = t3 * t3 * (g[1] * x3 + g[2] * y3 + g[3] * z3)
+	end
+
+	return 32.0 * (n0 + n1 + n2 + n3)
+end
+
 -- 3D Multi-octave Simplex noise.
 --
 -- For each octave, a higher frequency/lower amplitude function will be added to the original.
@@ -246,9 +350,10 @@ function Simplex.noise3d(
 	-- because each octave adds more, and we need a value in [-1, 1].
 	local maxAmplitude = 0
 
+	local corners, gradients = cornerTables(seed)
 	local i = 0
 	while i < octaves do
-		total += (Simplex.raw3d(seed, x * frequency, y * frequency, z * frequency) + 1) / 2 * amplitude
+		total += (octave3d(seed, corners, gradients, x * frequency, y * frequency, z * frequency) + 1) / 2 * amplitude
 
 		frequency *= 2
 		maxAmplitude += amplitude

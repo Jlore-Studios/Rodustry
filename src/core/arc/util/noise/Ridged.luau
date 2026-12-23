@@ -112,7 +112,7 @@ function Ridged.scurve5(a: number): number
 	return (6.0 * a5) - (15.0 * a4) + (10.0 * a3)
 end
 
-local range, gradientNoise, gradientNoise3D = Ridged.range, Ridged.gradientNoise, Ridged.gradientNoise3D
+local range, gradientNoise = Ridged.range, Ridged.gradientNoise
 local lerp, scurve5 = Ridged.lerp, Ridged.scurve5
 
 -- Java's (int)n, less one unless n is positive.
@@ -210,6 +210,13 @@ function Ridged.noise2d(seed: number, x: number, y: number, a: number, b: number
 	return f32((value * 1.25) - 1.0)
 end
 
+-- gradientNoise3D, given the sum of the products that its index is made of, which is an int once it is wrapped, and the
+-- distances from the vertex.
+local function vertex(hash: number, dx: number, dy: number, dz: number): number
+	local index = band(bxor(hash, hash // 256), 0xff) * 3
+	return ((randomVectors[index + 1] * dx) + (randomVectors[index + 2] * dy) + (randomVectors[index + 3] * dz)) * 2.12
+end
+
 -- noise3d(seed, x, y, z, frequency) and noise3d(seed, x, y, z, octaves, frequency).
 function Ridged.noise3d(seed: number, x: number, y: number, z: number, a: number, b: number?): number
 	local octaves, frequency
@@ -259,19 +266,25 @@ function Ridged.noise3d(seed: number, x: number, y: number, z: number, a: number
 		-- the coherent-noise value at the input point, interpolate these eight
 		-- noise values using the S-curve value as the interpolant (trilinear
 		-- interpolation.)
+		-- gradientNoise3D of each, with the products that they share worked out once.
 		local octaveSeed = band(int32(seed + curOctave), 0x7fffffff)
-		local n0 = gradientNoise3D(nx, ny, nz, x0, y0, z0, octaveSeed)
-		local n1 = gradientNoise3D(nx, ny, nz, x11, y0, z0, octaveSeed)
+		local ofSeed = imul(SEED_NOISE_GEN, octaveSeed)
+		local hx0, hx1 = imul(X_NOISE_GEN, x0), imul(X_NOISE_GEN, x11)
+		local hy0, hy1 = imul(Y_NOISE_GEN, y0), imul(Y_NOISE_GEN, y11)
+		local hz0, hz1 = imul(Z_NOISE_GEN, z0) + ofSeed, imul(Z_NOISE_GEN, z11) + ofSeed
+		local dx0, dx1, dy0, dy1, dz0, dz1 = nx - x0, nx - x11, ny - y0, ny - y11, nz - z0, nz - z11
+		local n0 = vertex(hx0 + hy0 + hz0, dx0, dy0, dz0)
+		local n1 = vertex(hx1 + hy0 + hz0, dx1, dy0, dz0)
 		local ix0 = lerp(n0, n1, xs)
-		n0 = gradientNoise3D(nx, ny, nz, x0, y11, z0, octaveSeed)
-		n1 = gradientNoise3D(nx, ny, nz, x11, y11, z0, octaveSeed)
+		n0 = vertex(hx0 + hy1 + hz0, dx0, dy1, dz0)
+		n1 = vertex(hx1 + hy1 + hz0, dx1, dy1, dz0)
 		local ix1 = lerp(n0, n1, xs)
 		local iy0 = lerp(ix0, ix1, ys)
-		n0 = gradientNoise3D(nx, ny, nz, x0, y0, z11, octaveSeed)
-		n1 = gradientNoise3D(nx, ny, nz, x11, y0, z11, octaveSeed)
+		n0 = vertex(hx0 + hy0 + hz1, dx0, dy0, dz1)
+		n1 = vertex(hx1 + hy0 + hz1, dx1, dy0, dz1)
 		ix0 = lerp(n0, n1, xs)
-		n0 = gradientNoise3D(nx, ny, nz, x0, y11, z11, octaveSeed)
-		n1 = gradientNoise3D(nx, ny, nz, x11, y11, z11, octaveSeed)
+		n0 = vertex(hx0 + hy1 + hz1, dx0, dy1, dz1)
+		n1 = vertex(hx1 + hy1 + hz1, dx1, dy1, dz1)
 		ix1 = lerp(n0, n1, xs)
 		local iy1 = lerp(ix0, ix1, ys)
 
