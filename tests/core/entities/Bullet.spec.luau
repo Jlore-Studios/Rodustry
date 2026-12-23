@@ -712,8 +712,9 @@ return keep({}, {
 			turret:set(f32(first.x + 10), first.y)
 			local block = turret:unit()
 			block.aimX, block.aimY = float(case.units[3][4]), float(case.units[3][5])
-			local by, owned, x, y, angle, estimate, shot, ends = table.unpack(case.shot)
+			local by, owned, x, y, angle, estimate, shot, ends, reach = table.unpack(case.shot)
 			assert.equal(bits(type_:estimateDPS()), estimate, `case {c}: its damage`)
+			assert.equal(bits(type_:calculateRange()), reach, `case {c}: its range`)
 			local shooter = if by == 0 then nil elseif by == 1 then first elseif by == 2 then turret else enemy
 			local owner = if owned == 1 then first else nil
 			Vars.state.teams:updateTeamStats()

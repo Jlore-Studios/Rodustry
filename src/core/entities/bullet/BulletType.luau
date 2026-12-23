@@ -51,6 +51,7 @@ local Units = require("../Units")
 local UnitSorts = require("../UnitSorts")
 local Vars = require("../../Vars")
 local Vec2 = require("../../arc/math/geom/Vec2")
+local lazy = require("../../java/lazy")
 
 local f32 = Num.f32
 local is = EntityProcess.is
@@ -61,6 +62,10 @@ BulletType.__index = BulletType
 export type BulletType = any
 
 -- What needs this module to load, required on first use.
+local missileAI = lazy(function(): any
+	return (require :: any)("../../ai/types/MissileAI")
+end)
+
 local bulletClassModule: any = nil
 local function bulletClass(): any
 	if bulletClassModule == nil then
@@ -75,14 +80,6 @@ local function constructBlock(): any
 		constructBlockModule = (require :: any)("../../world/blocks/ConstructBlock")
 	end
 	return constructBlockModule
-end
-
-local missileAIModule: any = nil
-local function missileAI(): any
-	if missileAIModule == nil then
-		missileAIModule = (require :: any)("../../ai/types/MissileAI")
-	end
-	return missileAIModule
 end
 
 local function damaged(build: any): boolean

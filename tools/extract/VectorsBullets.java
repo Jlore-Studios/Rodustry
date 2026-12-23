@@ -2023,8 +2023,9 @@ public class VectorsBullets{
             }else{
                 type.spawnUnit = spawn;
             }
+            if(c % 10 == 0) put(type, f, "rangeOverride", 0.5f);
             type.init();
-            float estimate = type.estimateDPS();
+            float estimate = type.estimateDPS(), reach = type.range;
             freshIds(c);
             // who shoots, a turret, and someone to hit; none of them moves
             Unit first = UnitTypes.dagger.create(Team.sharded);
@@ -2075,7 +2076,7 @@ public class VectorsBullets{
             log.clear();
             Time.clear();
             cases.add("{\"unit\":\"" + spawn.name + "\",\"type\":[" + String.join(",", f) + "],\"leaves\":" + leaves + ",\"units\":[" + String.join(",", start)
-                + "],\"shot\":" + row(by, owned, x, y, angle, estimate, made, ends) + ",\"ops\":[\n" + String.join(",\n", ops) + "]}");
+                + "],\"shot\":" + row(by, owned, x, y, angle, estimate, made, ends, reach) + ",\"ops\":[\n" + String.join(",\n", ops) + "]}");
         }
         Vars.indexer = indexer;
         Groups.clear();

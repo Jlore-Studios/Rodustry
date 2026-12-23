@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- mindustry.gen.EntityMapping, held to the class upstream generates (tools/extract/VectorsEntities.java, mapping): which
--- class each id and each name makes. One that isn't ported yet says so.
+-- class each id and each name makes.
 local assert = require("../../assert")
 local entities = require("../../entities")
 local Building = require("../../../src/core/entities/Building")
@@ -10,23 +10,12 @@ local Vars = require("../../../src/core/Vars")
 
 local java = entities.vectors("mapping")
 
--- The entity classes the port doesn't have yet. An entry goes when its class comes.
-local MISSING = {
-	Decal = true,
-	LaunchCore = true,
-	Player = true,
-	WorldLabel = true,
-}
-
 local function holds(prov: any, class: string, label: string)
 	if prov == nil then
 		error(`{label} makes nothing, not a {class}`, 0)
 	end
 	local ok, made = pcall(prov)
-	if MISSING[class] then
-		assert.equal(ok, false, `{label} makes a {class}, so it isn't missing`)
-		assert.truthy(string.find(made, `not yet ported ({class})`, 1, true), `{label}: {made}`)
-	elseif not ok then
+	if not ok then
 		error(`{label}: {made}`, 0)
 	elseif class == "Building" then
 		assert.truthy(Building.instanceOf(made), label)

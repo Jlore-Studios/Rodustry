@@ -73,13 +73,6 @@ local function atlas(vectors: any, pages: { any }): any
 	return made
 end
 
--- Fonts' maps of the content's icons, empty again. They outlive a spec.
-function screens.clearIcons()
-	for _, map in { Fonts.unicodeIcons, Fonts.unicodeToNameField, Fonts.stringIcons, Fonts.largeIcons } do
-		table.clear(map)
-	end
-end
-
 -- Runs with upstream's fonts, atlas and icons as the recorder has them, then puts back what that set.
 --
 -- vectors: the recorder's, for its regions and its fonts' text. record: gives the batch its draw and drawVertices.
@@ -130,7 +123,7 @@ function screens.loaded(vectors: any, record: (any) -> (), run: () -> ())
 		return `{raised}\n{debug.traceback()}`
 	end)
 	Scl.setProduct(1)
-	screens.clearIcons()
+	Fonts.clearIcons()
 	core.atlas, Log.logger = atlasBefore, logger
 	for module, fields in statics do
 		table.clear(module)
@@ -264,8 +257,10 @@ local function tree(names: any, e: any, want: any, where: string)
 	if Obj.instanceOf(e, Collapser) then
 		assert.equal(e:isCollapsed(), want.collapsed, `{where}: collapsed`)
 	end
+	local tooltips = 0
 	for _, listener in e:getListeners() do
 		if Obj.instanceOf(listener, Tooltip) then
+			tooltips += 1
 			local shown = listener:getContainer()
 			shown:pack()
 			shown:act(0)
@@ -274,6 +269,7 @@ local function tree(names: any, e: any, want: any, where: string)
 			count = before
 		end
 	end
+	assert.equal(tooltips > 0, want.tooltip ~= nil, `{where}: a tooltip`)
 	if want.children ~= nil then
 		local children = e:getChildren()
 		assert.equal(children.size, #want.children, `{where}: children`)

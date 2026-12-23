@@ -212,6 +212,7 @@ return {
 		do
 			kind.new():drawLight({})
 		end
+		-- a bullet that is a unit: tests/unitruns.luau's gaps, and parity's turret-scathe
 	end,
 
 	["what a bullet does to buildings and shields is its damage by the type's multipliers"] = function()

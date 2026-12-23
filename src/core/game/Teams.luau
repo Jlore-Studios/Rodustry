@@ -316,7 +316,7 @@ function Teams.updateTeamStats(self: Teams)
 	end
 
 	for _, player in groups().player do
-		player:team():data().players:add(player)
+		player.team:data().players:add(player)
 	end
 
 	-- update presence of each team.

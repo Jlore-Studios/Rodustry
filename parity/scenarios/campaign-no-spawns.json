@@ -1,0 +1,10 @@
+{
+  "about": "A sector with waves on, but no spawn and no enemy core: the waves are switched off, and the sector isn't captured.",
+  "sector": {"planet": "serpulo", "id": 173},
+  "map": {"width": 24, "height": 20, "floor": "stone"},
+  "rules": {"waves": true, "waveTimer": true, "waveSpacing": 30, "winWave": 2, "spawns": [{"type": "flare", "end": 10}]},
+  "blocks": [{"block": "core-shard", "x": 6, "y": 10}],
+  "ticks": 100,
+  "sample": 10,
+  "metrics": ["wave", "wavetime", "enemies", "gameOver", "game", "campaign", "rand"]
+}
