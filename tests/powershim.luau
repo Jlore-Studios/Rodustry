@@ -38,6 +38,13 @@ function B.update(e: any)
 	end
 end
 function B.updateTile() end
+function B.acceptItem(e: any, _s: any, i: any)
+	return e.block:consumesItem(i) and e.items:get(i) < e.block.itemCapacity
+end
+local crafter: any = require("../src/core/world/blocks/production/GenericCrafter")
+if rawget(crafter, "buildClass") == nil then
+	crafter.buildClass = B
+end
 B.timer = (require :: any)("../src/core/entities/comp/TimerComp").timer
 function B.noSleep() end
 function B.efficiencyScale()
