@@ -130,10 +130,17 @@ MUTANTS- Slice 9, `lane/ui-10-styles`: `mindustry/ui/Fonts` and `Styles`, and th
   - `Fonts` is partial: `mergeFontAtlas` needs `PixmapPacker` (`lane/view-07-pixmaps`).
   - For the lanes that waited for `Icon` or `Fonts` (`UnitCommand`, `UnitStance`, `Fx`, `ContentParser`, `LExecutor`'s
     `Fonts.logic`, `UnitType`'s `Fonts.outline`): they're here, and nil until a host loads them.
+- Slice 10, `lane/ui-11-displays`: `Bar`, `ItemsDisplay`, `CoreItemsDisplay`, `MobileButton`, `Elems` and `Links`, and
+  `UI.formatAmount` and `formatTime`.
+  - A host calls `UI.loadUnits()` once `Core.bundle` is there, for the letters `formatAmount` writes.
+  - **The harness for every screen from here on:** `VectorsUiScreens.java` builds a table, takes steps with it (act, draw,
+    click, hover, leave, and the case's own) and writes down the whole tree and the drawing after each. `tests/screens.luau`
+    replays that, and `Screens.spec.luau` has the cases. A new screen is one `Case` in each. The two recorders run
+    together: `sh tools/upstream-test.sh tools/extract/VectorsUiStyles.java tools/extract/VectorsUiScreens.java`.
 
 ## Next
 
-1. The rest of `mindustry/ui`: `Bar`, `ItemsDisplay`, `CoreItemsDisplay`, `Links`, `Minimap`, `Menus` and so on.
+1. The rest of `mindustry/ui`: `Minimap` (needs `MinimapRenderer`), `Menus` and `FileChooser`.
    `WaveGraph` becomes an element.
 2. Its fragments (`HintsFragment`, `PlacementFragment`, `ChatFragment`, `HudFragment`, ...).
 3. Its dialogs, and the editor's. The `systems` lane takes `ContentInfoDialog`, `DatabaseDialog`, `EffectsDialog` and

@@ -33,7 +33,7 @@ import java.nio.file.*;
 import java.util.*;
 
 public class VectorsUiStyles{
-    static final java.util.Random r = new java.util.Random(51);
+    static java.util.Random r = new java.util.Random(51);
     static StringJoiner log = new StringJoiner(";");
 
     static class Tex2 extends Texture{
@@ -200,6 +200,8 @@ public class VectorsUiStyles{
     }
 
     static String json() throws Exception{
+        r = new java.util.Random(51);
+        names.clear();
         Scl.setProduct(1.25f);
         Atlas atlas = new Atlas();
         Core.atlas = atlas;

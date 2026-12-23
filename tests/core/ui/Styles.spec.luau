@@ -7,45 +7,29 @@ local fs = require("@lune/fs")
 local assert = require("../../assert")
 local json = require("../../../tools/json")
 local scenes = require("../../scenes")
+local screens = require("../../screens")
 local Class = require("../../../src/core/java/Class")
 local Color = require("../../../src/core/arc/graphics/Color")
 local Core = require("../../../src/core/arc/Core")
 local Draw = require("../../../src/core/arc/graphics/g2d/Draw")
-local Font = require("../../../src/core/arc/graphics/g2d/Font")
 local Fonts = require("../../../src/core/ui/Fonts")
 local Graphics = require("../../../src/core/arc/Graphics")
 local Icon = require("../../../src/core/gen/Icon")
 local Iconc = require("../../../src/core/gen/Iconc")
-local Log = require("../../../src/core/arc/util/Log")
 local Num = require("../../../src/core/java/Num")
 local Obj = require("../../../src/core/java/Obj")
-local Scene = require("../../../src/core/arc/scene/Scene")
-local Scl = require("../../../src/core/arc/scene/ui/layout/Scl")
 local Styles = require("../../../src/core/ui/Styles")
 local Team = require("../../../src/core/game/Team")
 local Tex = require("../../../src/core/gen/Tex")
-local Texture = require("../../../src/core/arc/graphics/Texture")
-local TextureAtlas = require("../../../src/core/arc/graphics/g2d/TextureAtlas")
-local TextureRegion = require("../../../src/core/arc/graphics/g2d/TextureRegion")
 local TextureRegionDrawable = require("../../../src/core/arc/scene/style/TextureRegionDrawable")
 local UI = require("../../../src/core/core/UI")
 local UnlockableContent = require("../../../src/core/ctype/UnlockableContent")
 
 local vectors = json.decode(fs.readFile("data/upstream/vectors/styles.json"))
-local f32 = Num.f32
+local bits = screens.bits
 
 -- What a drawable drew, as the recorder's batch writes it.
 local log: { string } = {}
--- How many warnings loading gave.
-local warned = 0
-
-local function bits(...: number): string
-	local out = {}
-	for i = 1, select("#", ...) do
-		out[i] = string.format("%d", Num.floatToIntBits(f32((select(i, ...)))) % 4294967296)
-	end
-	return table.concat(out, " ")
-end
 
 local function record(batch: any)
 	function batch.draw(_self: any, region: any, ...: number)
@@ -65,126 +49,8 @@ local function record(batch: any)
 	end
 end
 
-local function atlas(pages: { any }): any
-	local made = TextureAtlas.new()
-	for _, region in vectors.regions do
-		local name, page, x, y, w, h, splits = table.unpack(region, 1, 7)
-		local added = made:addRegion(name, TextureRegion.newInt(pages[page + 1], x, y, w, h))
-		if type(splits) == "table" then
-			added.splits = splits
-		end
-	end
-	made.error = made:find("error")
-	return made
-end
-
--- Fonts' maps of the content's icons, empty again. They outlive a spec.
-local function clearIcons()
-	for _, map in { Fonts.unicodeIcons, Fonts.unicodeToNameField, Fonts.stringIcons, Fonts.largeIcons } do
-		table.clear(map)
-	end
-end
-
--- Runs with upstream's fonts, atlas and icons as the recorder has them, then puts back what that set.
 local function loaded(run: () -> ())
-	local core = Core :: any
-	local atlasBefore, logger = core.atlas, Log.logger
-	warned = 0
-	Log.logger = function()
-		warned += 1
-	end
-	local statics = {}
-	for _, module in { Fonts, Icon, Styles, Tex } :: { any } do
-		statics[module] = table.clone(module)
-	end
-	local emojis = {}
-	for i, team in Team.baseTeams do
-		emojis[i] = team.emoji
-	end
-	Scl.setProduct(1.25)
-	local ok, e = xpcall(function()
-		scenes.hosted(function()
-			local pages = {}
-			for page = 0, 2 do
-				local texture: any = Texture.new(`page{page}`, 1024, 512)
-				texture.page = page
-				pages[page + 1] = texture
-			end
-			core.atlas = atlas(pages)
-			core.scene = Scene.new()
-			record(core.batch)
-			local function font(text: string, page: number): any
-				return Font.new(
-					Font.FontData.new(scenes.fontFile(text), false),
-					TextureRegion.newInt(pages[page + 1], 16, 32, 256, 256),
-					true
-				)
-			end
-			Fonts.def, Fonts.outline = font(vectors.small, 0), font(vectors.small, 0)
-			Fonts.icon, Fonts.iconLarge = font(vectors.large, 2), font(vectors.large, 2)
-			Fonts.tech = font(vectors.large, 0)
-			Fonts.logic, Fonts.monospace = font(vectors.small, 0), font(vectors.small, 0)
-			Tex.load()
-			Icon.load()
-			Styles.load()
-			run()
-		end)
-	end, function(raised: any): any
-		return `{raised}\n{debug.traceback()}`
-	end)
-	Scl.setProduct(1)
-	clearIcons()
-	core.atlas, Log.logger = atlasBefore, logger
-	for module, fields in statics do
-		table.clear(module)
-		for name, value in fields do
-			(module :: any)[name] = value
-		end
-	end
-	for i, team in Team.baseTeams do
-		team.emoji = emojis[i]
-	end
-	if not ok then
-		error(e, 0)
-	end
-end
-
-local FONTS = { "def", "outline", "icon", "iconLarge", "tech", "logic", "monospace" }
-
--- What each thing is called.
-local function called(): { [any]: string }
-	local names = {}
-	for _, name in FONTS do
-		names[Fonts[name]] = "Fonts." .. name
-	end
-	for name in vectors.icons do
-		names[Icon[name]] = "Icon." .. name
-	end
-	for name, value in Tex do
-		if type(value) == "table" then
-			names[value] = "Tex." .. name
-		end
-	end
-	for name in vectors.drawables do
-		names[Styles[name]] = "Styles." .. name
-	end
-	for name in vectors.styles do
-		names[Styles[name]] = "Styles." .. name
-	end
-	return names
-end
-
-local function value(names: { [any]: string }, x: any): string
-	if x == nil then
-		return "-"
-	elseif names[x] ~= nil then
-		return names[x]
-	elseif type(x) == "number" then
-		return "f" .. bits(x)
-	elseif getmetatable(x) == Color then
-		return "k" .. bits(x.r, x.g, x.b, x.a)
-	end
-	return "?"
+	screens.loaded(vectors, record, run)
 end
 
 local function drawable(d: any): string
@@ -198,30 +64,13 @@ local function drawable(d: any): string
 		d:getMinHeight()
 	)}`
 	if image then
-		s ..= ` {value({}, d.tintField)} {bits(d:imageSize())}`
+		s ..= ` {screens.value({}, d.tintField)} {bits(d:imageSize())}`
 	end
 	log = {}
 	Draw.color(1, 0.5, 0.25, 0.75)
 	d:draw(10.5, 20.25, 100, 60.5)
 	d:draw(10.5, 20.25, 50, 30, 100, 60.5, 0.75, 1.25, 30)
 	return s .. ";" .. table.concat(log, ";")
-end
-
--- The same words, a float within a hair of Java's where it isn't Java's.
-local function same(got: string, want: string, where: string)
-	if got == want then
-		return
-	end
-	local a, b = string.split(string.gsub(got, ";", " "), " "), string.split(string.gsub(want, ";", " "), " ")
-	assert.equal(#a, #b, `{where}: {got}`)
-	for i, word in b do
-		local x, y = tonumber(a[i]), tonumber(word)
-		if a[i] ~= word then
-			assert.equal(x ~= nil and y ~= nil, true, `{where}: {a[i]} for {word}`)
-			local p, q = Num.intBitsToFloat(Num.int32(x :: number)), Num.intBitsToFloat(Num.int32(y :: number))
-			assert.equal(math.abs(p - q) <= 1e-5 * math.max(1, math.abs(q)), true, `{where}: {p} for {q}`)
-		end
-	end
 end
 
 local function unicode(name: string): string
@@ -250,29 +99,29 @@ return {
 	["each icon draws what Java's does"] = function()
 		loaded(function()
 			for name, want in vectors.icons do
-				same(drawable(Icon[name]), want[1], name)
+				screens.same(drawable(Icon[name]), want[1], name)
 				assert.equal(Icon.icons:get(name) == Icon[name], want[2], name)
 			end
 			assert.equal(Icon.icons.size, vectors.count)
 			-- Each character the small font lacks is an F, and said.
 			local _, has = string.gsub(vectors.small, "\nchar id=%d%d%d%d+ ", "")
-			assert.equal(warned, #Iconc.NAMES - has)
-			assert.equal(warned > 0, true)
+			assert.equal(screens.warned, #Iconc.NAMES - has)
+			assert.equal(screens.warned > 0, true)
 		end)
 	end,
 
 	["each style has what Java's has"] = function()
 		loaded(function()
-			local names = called()
+			local names = screens.names()
 			for name, want in vectors.drawables do
-				same(drawable(Styles[name]), want, name)
+				screens.same(drawable(Styles[name]), want, name)
 			end
 			for name, want in vectors.styles do
 				local style = Styles[name]
 				assert.equal(Class.of(style) ~= nil, true, name)
 				assert.equal(string.match(Class.of(style):getName(), "[^.$]+$"), want[1], name)
 				for field, has in want[2] do
-					assert.equal(value(names, style[field]), has, `{name}.{field}`)
+					assert.equal(screens.value(names, style[field]), has, `{name}.{field}`)
 				end
 			end
 		end)
@@ -280,7 +129,7 @@ return {
 
 	["a scene gets the default styles"] = function()
 		loaded(function()
-			local names = called()
+			local names = screens.names()
 			Tex.loadStyles()
 			local wanted = 0
 			for name, style in vectors.styles do
@@ -311,7 +160,7 @@ return {
 			assert.equal(content:emoji(), "")
 			assert.equal(content:emojiChar(), 0)
 			assert.equal(content:hasEmoji(), false)
-			clearIcons()
+			screens.clearIcons()
 			Fonts.loadContentIcons()
 			check(vectors.content[4], vectors.content[5])
 			for _, want in vectors.format do
@@ -319,7 +168,7 @@ return {
 			end
 			for _, want in vectors.glyphs do
 				local g, o = Fonts.def:getData():getGlyph(want[1]), Fonts.outline:getData():getGlyph(want[1])
-				same(
+				screens.same(
 					`{g.id} {g.srcX} {g.srcY} {g.width} {g.height} {g.xoffset} {g.yoffset} {g.xadvance} {g.page} {g == o} {bits(
 						g.u,
 						g.v,
@@ -344,7 +193,7 @@ return {
 					name
 				)
 			end
-			clearIcons()
+			screens.clearIcons()
 			Fonts.loadContentIconsHeadless()
 			check(vectors.content[2], vectors.content[3])
 			assert.equal(content:emoji(), utf8.char(Iconc.blockRouter))
@@ -385,10 +234,10 @@ return {
 				assert.equal(bits(p.borderWidth), want[6], got.name)
 				assert.equal(p.shadowOffsetY, want[7], got.name)
 				if p.borderWidth ~= 0 then
-					assert.equal(value({}, p.borderColor), want[8], got.name)
+					assert.equal(screens.value({}, p.borderColor), want[8], got.name)
 				end
 				if p.shadowOffsetY ~= 0 then
-					assert.equal(value({}, p.shadowColor), want[9], got.name)
+					assert.equal(screens.value({}, p.shadowColor), want[9], got.name)
 				end
 				assert.equal(p.spaceX, 0)
 				assert.equal(Fonts[if got.name == "default" then "def" else got.name], made)
