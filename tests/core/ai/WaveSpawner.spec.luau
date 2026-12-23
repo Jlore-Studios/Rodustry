@@ -321,6 +321,18 @@ return pathworlds.tests({
 			end
 		end
 		assert.truthy(sorted > 0)
+
+		-- A team that has a core but no such AI keeps its plans as they are.
+		load(worlds[1])
+		local plans = Vars.state.teams:get(Team.crux).plans
+		for at, name in planned do
+			plans:addLast({ x = at - 1, y = 3, rotation = 0, block = Vars.content:block(name), removed = false })
+		end
+		assert.equal(Vars.state.teams:get(Team.crux):hasCore(), true)
+		Events.fire(EventType.WorldLoadEvent.new())
+		for at = 0, plans.size - 1 do
+			assert.equal(plans:get(at).x, at)
+		end
 	end,
 
 	["a shockwave leaves the buildings Java's leaves"] = function()
