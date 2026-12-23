@@ -16,6 +16,7 @@ local HostFiles = require("@self/host/HostFiles")
 local Interface = require("@self/Interface")
 local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("api")) :: any
 local Screen = require("@self/Screen")
+local SoundPack = require("@self/audio/SoundPack")
 local Stage = require("@self/Stage")
 
 local TICKS_PER_SECOND = 60
@@ -38,7 +39,9 @@ local camera = workspace.CurrentCamera or workspace:WaitForChild("Camera") :: Ca
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 local stage = Stage.new(camera, workspace)
 local files = Files.new()
-local app = HostApplication.new(playerGui, camera, stage.assets, HostFiles.new(nil, files.resource))
+-- Whoever owns the place gives it the sounds they uploaded. Without any, the game is silent.
+local sounds = SoundPack.new()
+local app = HostApplication.new(playerGui, camera, stage.assets, HostFiles.new(nil, sounds:files(files.resource)))
 local screen = Screen.new(stage.assets, playerGui)
 local ticks = 0
 Interface.load()

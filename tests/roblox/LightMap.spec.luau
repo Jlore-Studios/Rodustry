@@ -32,7 +32,13 @@ return {
 	["covers the box, on the world's cells"] = function()
 		local map = LightMap.new()
 		for _, box in
-			{ { 0, 0, 480, 270 }, { -35.5, 12.25, 444.5, 282.25 }, { 100, 100, 130, 130 }, { 0, 0, 1920, 1080 } }
+			{
+				{ 0, 0, 480, 270 },
+				{ 0, 0, 640, 270 },
+				{ -35.5, 12.25, 444.5, 282.25 },
+				{ 100, 100, 130, 130 },
+				{ 0, 0, 1920, 1080 },
+			}
 		do
 			map:start(box[1], box[2], box[3], box[4])
 			map:write(0, 0, 0, 0.5)
@@ -145,6 +151,64 @@ return {
 				local pixel = at(map, place[1], place[2])
 				for i, value in wanted do
 					assert.near(pixel[i], math.clamp(value, 0, 1) * 255, 0.51, `case {case}, {i}`)
+				end
+			end
+		end
+	end,
+
+	["whatever its shape and turn, each cell has what its middle's place in the light gives"] = function()
+		local rand = Rand.new(11)
+		local map = LightMap.new()
+		-- The sprite's alpha so far from the middle, of its radius, by the formula the picture has it from.
+		local function glow(far: number): number
+			return if far < 1 then math.cos(math.pi / 2 * far ^ 1.45) ^ 2 else 0
+		end
+		for case = 1, 60 do
+			local left, bottom = rand:random(-300, 300), rand:random(-300, 300)
+			-- A few sizes in turn, so that a picture is used again, and isn't.
+			local across = 160 + case % 3 * 120
+			map:start(left, bottom, left + across, bottom + 160)
+			local x, y = left + rand:random(across), bottom + rand:random(160)
+			local color = packed(255, 255, 255, 254)
+			local want: (px: number, py: number) -> number
+			if case % 3 == 0 then
+				local w, h, turn = rand:random(20, 200), rand:random(20, 200), rand:random(360)
+				map:glow(x, y, w, h, turn, color)
+				local cos, sin = math.cos(math.rad(turn)), math.sin(math.rad(turn))
+				want = function(px: number, py: number): number
+					local dx, dy = px - x, py - y
+					local u, v = (dx * cos + dy * sin) / (w / 2), (-dx * sin + dy * cos) / (h / 2)
+					return glow(math.sqrt(u * u + v * v))
+				end
+			elseif case % 3 == 1 then
+				local turn, long, wide = math.rad(rand:random(360)), rand:random(10, 150), rand:random(8, 60)
+				local ax, ay = math.cos(turn), math.sin(turn)
+				map:line(x, y, x + ax * long, y + ay * long, wide, color)
+				want = function(px: number, py: number): number
+					local along = (px - x) * ax + (py - y) * ay
+					local off = (py - y) * ax - (px - x) * ay
+					local past = math.max(-along, along - long, 0)
+					return glow(math.sqrt(off * off + past * past) / wide)
+				end
+			else
+				local turn, long, wide = math.rad(rand:random(360)), rand:random(10, 150), rand:random(8, 60)
+				local ax, ay = math.cos(turn), math.sin(turn)
+				local x2, y2 = x + ax * long, y + ay * long
+				map:quad(x, y, x2, y2, x2 - ay * wide, y2 + ax * wide, x - ay * wide, y + ax * wide, color)
+				want = function(px: number, py: number): number
+					local along = (px - x) * ax + (py - y) * ay
+					local off = (py - y) * ax - (px - x) * ay
+					return if along > 0 and along < long and off > 0 and off < wide then 1 else 0
+				end
+			end
+			map:write(0, 0, 0, 1)
+			for column = 0, map.columns - 1 do
+				for row = 0, map.rows - 1 do
+					local px, py = map.x + (column + 0.5) * map.cell, map.y + (row + 0.5) * map.cell
+					local alpha = 1 - at(map, px, py)[4] / 255
+					if math.abs(alpha - want(px, py)) > 0.03 then
+						error(`case {case}: {alpha} at {px}, {py}, not {want(px, py)}`)
+					end
 				end
 			end
 		end

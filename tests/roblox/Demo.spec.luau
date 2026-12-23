@@ -11,6 +11,7 @@ local players = require("./players")
 local roblox: any = require("@lune/roblox")
 local Core = require("../../src/core/arc/Core") :: any
 local Space = require("../../roblox/shared/Space")
+local Soloud = require("../../src/core/arc/audio/Soloud") :: any
 local Vars = require("../../src/core/Vars") :: any
 
 local function signal(): any
@@ -111,4 +112,4 @@ local tests = {
 	end,
 }
 
-return keep({ Core, Vars, FileSystem }, tests)
+return keep({ Core, Vars, FileSystem, Soloud }, tests)
