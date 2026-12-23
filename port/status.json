@@ -318,7 +318,7 @@
     {"upstream": "Mindustry", "path": "core/src/mindustry/io/SavePreviewLoader.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/io/SaveReadState.java", "status": "tested", "luau": "src/core/io/SaveReadState.luau", "tests": ["tests/core/io/SaveState.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/io/SaveVersion.java", "status": "todo"},
-    {"upstream": "Mindustry", "path": "core/src/mindustry/io/TypeIO.java", "status": "todo"},
+    {"upstream": "Mindustry", "path": "core/src/mindustry/io/TypeIO.java", "status": "partial", "luau": "src/core/io/TypeIO.luau", "tests": ["tests/core/io/TypeIO.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/io/versions/LegacyIO.java", "status": "partial", "luau": "src/core/io/versions/LegacyIO.luau", "tests": ["tests/core/io/SaveState.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/io/versions/LegacyRegionSaveVersion.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/io/versions/LegacySaveVersion.java", "status": "todo"},

@@ -52,6 +52,9 @@ Vars.ui = nil :: any
 -- All the content: items, blocks, units and the rest. Null in upstream until init() runs, and the same here.
 Vars.content = (nil :: any) :: ContentLoader.ContentLoader
 
+-- Maximum amount of plans to be sent as a preview of a player's queue.
+Vars.maxPlayerPreviewPlans = 1000
+
 -- Vars.init()'s setup of what is ported so far: a fresh game state and an empty content loader.
 function Vars.init()
 	Vars.state = GameState.new()
