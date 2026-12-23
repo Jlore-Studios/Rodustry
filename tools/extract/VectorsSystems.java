@@ -854,6 +854,10 @@ public class VectorsSystems{
         final LExecutor exec = new LExecutor();
         /** Whether it makes units. */
         boolean units;
+        /** Those that its steps make, for the calls that take one. */
+        final java.util.List<Unit> made = new ArrayList<>();
+        /** The effects that this step's effect instructions made: a headless game makes none, so these have their own. */
+        final java.util.List<String> effects = new ArrayList<>();
         java.util.List<String> last = new ArrayList<>();
         final IdentityHashMap<Object, Integer> ids = new IdentityHashMap<>();
 
@@ -888,6 +892,7 @@ public class VectorsSystems{
             for(String line : now) if(!last.contains(line)) added.add(quote(line));
             steps.add("{" + action + ", \"count\": " + now.size() + ", \"new\": " + added + "}");
             last = now;
+            effects.clear();
             return this;
         }
 
@@ -912,8 +917,47 @@ public class VectorsSystems{
         Live unit(String type, float x, float y, int team){
             units = true;
             Mathf.rand.setSeed(9);
-            Vars.content.unit(type).spawn(Team.all[team], x * 8f, y * 8f, 90f);
+            made.add(Vars.content.unit(type).spawn(Team.all[team], x * 8f, y * 8f, 90f));
             return step("\"do\": \"unit\", \"type\": " + quote(type) + ", \"x\": " + x + ", \"y\": " + y + ", \"team\": " + team);
+        }
+
+        /** An argument by its text: a building, a unit by its number, an item or liquid by name, or nothing. */
+        Object arg(String text){
+            if(text.equals("null")) return null;
+            if(text.matches("b\\d.*")) return Vars.world.build(Integer.parseInt(text.substring(1, text.indexOf(','))), Integer.parseInt(text.substring(text.indexOf(',') + 1)));
+            if(text.matches("u\\d")) return made.get(Integer.parseInt(text.substring(1)));
+            return Vars.content.item(text) != null ? Vars.content.item(text) : Vars.content.liquid(text);
+        }
+
+        static int[] places(String text){
+            return Arrays.stream(text.split(" ")).mapToInt(t -> arc.math.geom.Point2.pack(Integer.parseInt(t.split(",")[0]), Integer.parseInt(t.split(",")[1]))).toArray();
+        }
+
+        /** One of InputHandler's static methods, its arguments as text. */
+        Live call(String name, String... a){
+            Mathf.rand.setSeed(13);
+            Building b = arg(a[0]) instanceof Building x ? x : null;
+            Unit u = arg(a[0]) instanceof Unit x ? x : null;
+            switch(name){
+                case "setItem" -> mindustry.input.InputHandler.setItem(b, (Item)arg(a[1]), Integer.parseInt(a[2]));
+                case "setItems" -> mindustry.input.InputHandler.setItems(b, Arrays.stream(a[1].split(" ")).map(t -> new ItemStack((Item)arg(t.split("=")[0]), Integer.parseInt(t.split("=")[1]))).toArray(ItemStack[]::new));
+                case "setTileItems" -> mindustry.input.InputHandler.setTileItems((Item)arg(a[0]), Integer.parseInt(a[1]), places(a[2]));
+                case "clearItems" -> mindustry.input.InputHandler.clearItems(b);
+                case "setLiquid" -> mindustry.input.InputHandler.setLiquid(b, (Liquid)arg(a[1]), Float.parseFloat(a[2]));
+                case "setLiquids" -> mindustry.input.InputHandler.setLiquids(b, Arrays.stream(a[1].split(" ")).map(t -> new LiquidStack((Liquid)arg(t.split("=")[0]), Float.parseFloat(t.split("=")[1]))).toArray(LiquidStack[]::new));
+                case "setTileLiquids" -> mindustry.input.InputHandler.setTileLiquids((Liquid)arg(a[0]), Float.parseFloat(a[1]), places(a[2]));
+                case "clearLiquids" -> mindustry.input.InputHandler.clearLiquids(b);
+                case "takeItems" -> mindustry.input.InputHandler.takeItems(b, (Item)arg(a[1]), Integer.parseInt(a[2]), (Unit)arg(a[3]));
+                case "transferItemToUnit" -> mindustry.input.InputHandler.transferItemToUnit((Item)arg(a[0]), 80f, 90f, (Unit)arg(a[1]));
+                case "transferItemTo" -> mindustry.input.InputHandler.transferItemTo(u, (Item)arg(a[1]), Integer.parseInt(a[2]), 80f, 90f, (Building)arg(a[3]));
+                case "pickedUnitPayload" -> mindustry.input.InputHandler.pickedUnitPayload(u, (Unit)arg(a[1]));
+                case "pickedBuildPayload" -> mindustry.input.InputHandler.pickedBuildPayload(u, (Building)arg(a[1]), a[2].equals("true"));
+                case "payloadDropped" -> mindustry.input.InputHandler.payloadDropped(u, Float.parseFloat(a[1]) * 8f, Float.parseFloat(a[2]) * 8f);
+                case "unitEnteredPayload" -> mindustry.input.InputHandler.unitEnteredPayload(u, (Building)arg(a[1]));
+                case "unitBuildingControlSelect" -> mindustry.input.InputHandler.unitBuildingControlSelect(u, (Building)arg(a[1]));
+                default -> throw new IllegalArgumentException(name);
+            }
+            return step("\"do\": \"call\", \"name\": " + quote(name) + ", \"args\": " + list(Arrays.stream(a).map(VectorsSystems::quote).toList()));
         }
 
         /** Runs each instruction of the program once, in order. It has the last one's variables, and is the processor at (8, 10). */
@@ -925,6 +969,17 @@ public class VectorsSystems{
             exec.thisv.setconst(Vars.world.build(8, 10));
             for(LVar v : exec.vars){
                 for(LVar was : old) if(!v.constant && was.name.equals(v.name)) v.set(was);
+            }
+            for(LExecutor.LInstruction i : exec.instructions){
+                if(!(i instanceof LExecutor.EffectI effect) || effect.type == null) continue;
+                boolean rotate = effect.type.rotate;
+                effect.type = new LogicFx.EffectEntry(new mindustry.entities.Effect(){
+                    @Override
+                    public void create(float x, float y, float rotation, Color color, Object data){
+                        effects.add("effect " + f(x) + "," + f(y) + " " + f(rotation) + " " + color + " " + thing(data));
+                    }
+                });
+                effect.type.rotate = rotate;
             }
             return again("\"do\": \"run\", \"code\": " + quote(code));
         }
@@ -948,7 +1003,11 @@ public class VectorsSystems{
             var radars = mindustry.ai.types.LogicAI.class.getDeclaredField("radars");
             radars.setAccessible(true);
             for(Unit u : mindustry.gen.Groups.unit){
-                if(u.controller() instanceof mindustry.ai.types.LogicAI ai) ((ObjectSet<?>)radars.get(ai)).clear();
+                if(!(u.controller() instanceof mindustry.ai.types.LogicAI ai)) continue;
+                ((ObjectSet<?>)radars.get(ai)).clear();
+                // As if it had built some of it: a new plan starts again.
+                ai.plan.progress = 0.25f;
+                ai.plan.stuck = true;
             }
             return step("\"do\": \"tick\", \"count_\": " + count);
         }
@@ -1022,6 +1081,7 @@ public class VectorsSystems{
                 StringBuilder t = new StringBuilder(thing(b));
                 t.append(" team=").append(b.team.id).append(" rotation=").append(b.rotation).append(" health=").append(f(b.health)).append(" enabled=").append(b.enabled);
                 if(b.items != null) b.items.each((item, amount) -> t.append(' ').append(item.name).append(':').append(amount));
+                if(b.liquids != null) b.liquids.each((liquid, amount) -> t.append(' ').append(liquid.name).append(':').append(f(amount)));
                 if(b.getPayload() != null) t.append(" holds=").append(b.getPayload().content().name);
                 if(b instanceof mindustry.world.blocks.defense.turrets.Turret.TurretBuild turret){
                     t.append(" shoots=").append(turret.logicShooting).append(" at=").append(f(turret.targetPos.x)).append(',').append(f(turret.targetPos.y)).append(" control=").append(f(turret.logicControlTime));
@@ -1044,6 +1104,7 @@ public class VectorsSystems{
                 out.add("unit " + shown(exec.unit));
                 if(exec.textBuffer.length() > 0) out.add("text " + exec.textBuffer);
             }
+            out.addAll(effects);
             out.add("wave=" + Vars.state.wave + " countdown=" + f(Vars.state.wavetime));
             out.add("random=" + String.format("%016x", Mathf.rand.getState(0)));
             return out;
@@ -1222,6 +1283,27 @@ public class VectorsSystems{
             out.add(radars.again().tick(40).again().json());
             out.add(base("spawned units").run("spawn @dagger 12 12 45 @crux u 0").run("spawn @flare 12 12 45 @crux u 1").run("spawn @dagger 12 12 45 null u 0").run("spawn @router 12 12 45 @crux u 0").run("spawn @block 12 12 45 @crux u 0")
                 .run("status false wet u 3\nfetch unit u @crux 0 @dagger\nstatus false burning u 3").run("explosion @sharded 12 12 5 20 1 1 0 0").tick(1).run("explosion @sharded 12 12 5 20 0 1 0 0").tick(1).run("query rect unit null 10 10 5 5\nsensor n @queries @size\nquery circle unit @crux 13 12 0.5 0\nsensor m @queries @size").units().json());
+
+            out.add(base("effects").run("effect explosion 1 2 3 %ffaaff").run("effect warn 1.5 2.5 2000 %ff000080 @router").run("effect lightBlock 3 4 2000 %00ff00 @copper").run("effect placeBlock 3 4 2000 %00ff00").run("effect shootBig 3 4 2000.5 %123456 core").run("effect trail 3 4 -5 0 0")
+                .run("effect nothing 3 4 5 %ffffff").json());
+
+            // What a processor can't ask for: InputHandler's methods, called with these.
+            out.add(base("remote calls").place("liquid-router", 24, 10, 1, 0).unit("mega", 14, 9, 1).unit("dagger", 16, 9, 1).unit("poly", 10, 9, 1)
+                .call("setItem", "b12,6", "copper", "7").call("setItem", "null", "copper", "7").call("setItem", "b24,10", "copper", "7").call("setItems", "b12,6", "copper=3 lead=9").call("setItems", "null", "copper=3").call("setItems", "b24,10", "copper=3")
+                .call("setTileItems", "titanium", "11", "12,6 24,10 6,6 1,1").call("setLiquid", "b24,10", "water", "8").call("setLiquid", "b12,6", "water", "8").call("setLiquid", "null", "water", "8").call("setLiquids", "b24,10", "oil=4 water=2.5")
+                .call("setLiquids", "b12,6", "oil=4").call("setLiquids", "null", "oil=4").call("setTileLiquids", "slag", "3", "12,6 24,10 1,1").call("clearLiquids", "b12,6").call("clearLiquids", "null").call("clearLiquids", "b24,10")
+                .call("takeItems", "b12,6", "titanium", "5", "u0").call("takeItems", "b12,6", "sand", "5", "u0").call("takeItems", "null", "titanium", "5", "u0").call("takeItems", "b12,6", "titanium", "5", "null").call("takeItems", "b12,6", "titanium", "500", "u2")
+                .call("transferItemToUnit", "copper", "u1").tick(30).tick(60).call("transferItemToUnit", "copper", "null").tick(90)
+                .call("transferItemTo", "u0", "titanium", "2", "b6,6").call("transferItemTo", "u0", "copper", "2", "b6,6").call("transferItemTo", "null", "copper", "0", "b6,6").call("transferItemTo", "u0", "titanium", "50", "b6,6").call("transferItemTo", "u0", "titanium", "1", "null")
+                .call("transferItemTo", "u0", "null", "1", "b6,6").call("transferItemTo", "u0", "titanium", "1", "b24,10").tick(90).call("clearItems", "b24,10").call("clearItems", "null").call("clearItems", "b12,6").json());
+            out.add(base("carrying").place("payload-conveyor", 24, 10, 1, 0).unit("mega", 14, 9, 1).unit("dagger", 16, 9, 1).unit("poly", 10, 9, 1).unit("dagger", 24, 10, 1).unit("dagger", 24, 10, 2).unit("nova", 9, 12, 1)
+                .call("pickedUnitPayload", "u0", "null").call("pickedUnitPayload", "u0", "u1").call("payloadDropped", "u0", "18.5", "7").call("payloadDropped", "u2", "18.5", "7").call("payloadDropped", "u0", "18.5", "7").call("pickedUnitPayload", "u2", "u1")
+                .call("pickedBuildPayload", "u0", "null", "true").call("pickedBuildPayload", "u0", "b15,6", "true").call("payloadDropped", "u0", "18", "7").call("pickedBuildPayload", "u0", "b6,6", "true").call("pickedBuildPayload", "u0", "b14,9", "false")
+                .call("pickedBuildPayload", "u2", "b14,9", "false").call("pickedBuildPayload", "u2", "b14,9", "true").call("pickedBuildPayload", "u0", "b24,10", "false")
+                .call("unitEnteredPayload", "u3", "null").call("unitEnteredPayload", "null", "b24,10").call("unitEnteredPayload", "u4", "b24,10").call("unitEnteredPayload", "u3", "b24,10").call("pickedBuildPayload", "u0", "b24,10", "false")
+                .call("unitBuildingControlSelect", "null", "b24,10").call("unitBuildingControlSelect", "u4", "b24,10").call("unitBuildingControlSelect", "u5", "b24,10").call("unitBuildingControlSelect", "u2", "b12,6").json());
+            out.add(base("entering").place("payload-conveyor", 24, 10, 1, 0).unit("nova", 24, 10, 1).unit("nova", 25, 10, 2).unit("mega", 9, 9, 1).run("ubind @nova").run("ucontrol payEnter").run("ucontrol payEnter").run("ubind @mega").run("ucontrol payEnter").run("ucontrol move 24 10\nucontrol payTake 0")
+                .run("ucontrol payDrop").json());
 
             // Random programs on a team of units.
             String[] types = {"mono", "poly", "mega", "dagger", "nova", "alpha", "flare", "quad"};

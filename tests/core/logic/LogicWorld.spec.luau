@@ -4,6 +4,7 @@
 -- programs that find and command units, move items and payloads, plan buildings, damage, spawn, shoot, start waves and
 -- draw markers, each with every unit, building, bullet and marker it left, and the random numbers it drew.
 local assert = require("../../assert")
+local Call = require("../../../src/core/gen/Call")
 local EntityProcess = require("../../../src/core/entities/EntityProcess")
 local EventType = require("../../../src/core/game/EventType")
 local Events = require("../../../src/core/arc/Events")
@@ -15,8 +16,10 @@ local json = require("../../../tools/json")
 local LAssembler = require("../../../src/core/logic/LAssembler")
 local LExecutor = require("../../../src/core/logic/LExecutor")
 local LogicAI: any = require("../../../src/core/ai/types/LogicAI")
+local LogicFx: any = require("../../../src/core/logic/LogicFx")
 local LVar = require("../../../src/core/logic/LVar")
 local Mathf = require("../../../src/core/arc/math/Mathf")
+local Point2 = require("../../../src/core/arc/math/geom/Point2")
 local Rand = require("../../../src/core/arc/math/Rand")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local SpawnGroup: any = require("../../../src/core/game/SpawnGroup")
@@ -194,6 +197,9 @@ local function runSite(site: any)
 		return "?"
 	end
 
+	-- The effects that this step's effect instructions made: a headless game makes none, so these have their own.
+	local effects: { string } = {}
+
 	-- VectorsSystems.java's lines(). Java's markers of this step are read for the names of their fields.
 	local markerWants: { [string]: string } = {}
 	local function lines(): { string }
@@ -239,6 +245,11 @@ local function runSite(site: any)
 					table.insert(t, ` {item.name}:{amount}`)
 				end)
 			end
+			if b.liquids ~= nil then
+				b.liquids:each(function(liquid: any, amount: number)
+					table.insert(t, ` {liquid.name}:{f(amount)}`)
+				end)
+			end
 			if b:getPayload() ~= nil then
 				table.insert(t, " holds=" .. b:getPayload():content().name)
 			end
@@ -280,6 +291,7 @@ local function runSite(site: any)
 				table.insert(out, "text " .. exec.textBuffer:toString())
 			end
 		end
+		table.move(effects, 1, #effects, #out + 1, out)
 		table.insert(out, `wave={Vars.state.wave} countdown={f(Vars.state.wavetime)}`)
 		table.insert(out, string.format("random=%08x%08x", Mathf.rand:getState(0)))
 		return out
@@ -292,6 +304,74 @@ local function runSite(site: any)
 			exec:runOnce()
 		end
 	end
+
+	-- Those that its steps make, for the calls that take one.
+	local made: { any } = {}
+
+	-- An argument by its text: a building, a unit by its number, an item or liquid by name, or nothing.
+	local function arg(text: string): any
+		if text == "null" then
+			return nil
+		end
+		local x, y = string.match(text, "^b(%d+),(%d+)$")
+		if x ~= nil then
+			return world:build(tonumber(x), tonumber(y))
+		end
+		local unit = string.match(text, "^u(%d)$")
+		if unit ~= nil then
+			return made[(tonumber(unit) :: number) + 1]
+		end
+		return built:item(text) or built:liquid(text)
+	end
+
+	local function places(text: string): { number }
+		local out: { number } = {}
+		for x, y in string.gmatch(text, "(%d+),(%d+)") do
+			table.insert(out, Point2.pack(tonumber(x) :: number, tonumber(y) :: number))
+		end
+		return out
+	end
+
+	local function stacks(kind: string, text: string): { any }
+		local out: { any } = {}
+		for name, amount in string.gmatch(text, "(%a+)=([%d%.]+)") do
+			table.insert(out, { [kind] = arg(name), amount = tonumber(amount) })
+		end
+		return out
+	end
+
+	-- How each of InputHandler's methods reads the text of its arguments.
+	local function number(text: string): any
+		return tonumber(text)
+	end
+	local function world8(text: string): any
+		return (tonumber(text) :: number) * 8
+	end
+	local function bool(text: string): any
+		return text == "true"
+	end
+	local function items(text: string): any
+		return stacks("item", text)
+	end
+	local function liquids(text: string): any
+		return stacks("liquid", text)
+	end
+	local CALLS: { [string]: { (text: string) -> any } } = {
+		setItem = { arg, arg, number },
+		setItems = { arg, items },
+		setTileItems = { arg, number, places :: any },
+		clearItems = { arg },
+		setLiquid = { arg, arg, number },
+		setLiquids = { arg, liquids },
+		setTileLiquids = { arg, number, places :: any },
+		clearLiquids = { arg },
+		takeItems = { arg, arg, number, arg },
+		pickedUnitPayload = { arg, arg },
+		pickedBuildPayload = { arg, arg, bool },
+		payloadDropped = { arg, world8, world8 },
+		unitEnteredPayload = { arg, arg },
+		unitBuildingControlSelect = { arg, arg },
+	}
 
 	local actions: { [string]: (step: any) -> () } = {
 		place = function(step)
@@ -308,7 +388,7 @@ local function runSite(site: any)
 		end,
 		unit = function(step)
 			Mathf.rand:setSeed(9)
-			built:unit(step.type):spawn(Team.all[step.team + 1], step.x * 8, step.y * 8, 90)
+			table.insert(made, built:unit(step.type):spawn(Team.all[step.team + 1], step.x * 8, step.y * 8, 90))
 		end,
 		run = function(step)
 			local bound = if exec.unit == nil then nil else exec.unit.objval
@@ -323,9 +403,41 @@ local function runSite(site: any)
 					end
 				end
 			end
+			for _, instruction in exec.instructions do
+				local entry = instruction.type
+				if type(entry) == "table" and entry.effect ~= nil then
+					local own = LogicFx.EffectEntry.new({
+						at = function(_: any, x: number, y: number, rotation: number, color: any, data: any)
+							table.insert(
+								effects,
+								`effect {f(x)},{f(y)} {f(rotation)} {color:toString()} {if data == nil
+									then "null"
+									else thing(data)}`
+							)
+						end,
+					})
+					own.rotateField = entry.rotateField
+					instruction.type = own
+				end
+			end
 			again()
 		end,
 		again = again,
+		call = function(step)
+			Mathf.rand:setSeed(13)
+			local a = step.args
+			if step.name == "transferItemToUnit" then
+				Call.transferItemToUnit(arg(a[1]), 80, 90, arg(a[2]))
+			elseif step.name == "transferItemTo" then
+				Call.transferItemTo(arg(a[1]), arg(a[2]), tonumber(a[3]), 80, 90, arg(a[4]))
+			else
+				local values = {}
+				for i, read in CALLS[step.name] do
+					values[i] = read(a[i])
+				end
+				Call[step.name](table.unpack(values, 1, #a))
+			end
+		end,
 		tick = function(step)
 			for _ = 1, step.count_ do
 				Time.update()
@@ -333,6 +445,9 @@ local function runSite(site: any)
 			for _, u in Groups.unit do
 				if LogicAI.instanceOf(u.controller) then
 					u.controller.radars:clear()
+					-- As if it had built some of it: a new plan starts again.
+					u.controller.plan.progress = 0.25
+					u.controller.plan.stuck = true
 				end
 			end
 		end,
@@ -385,6 +500,7 @@ local function runSite(site: any)
 		assert.equal(table.concat(added, "\n"), table.concat(step.new, "\n"), at)
 		assert.equal(#now, step.count, at .. ": lines")
 		last = seen
+		table.clear(effects)
 	end
 end
 
