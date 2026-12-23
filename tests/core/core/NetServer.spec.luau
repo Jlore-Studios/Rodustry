@@ -1504,6 +1504,43 @@ tests["a server left to itself makes who joins a Player"] = function()
 	assert.equal({ player.name, player:uuid(), player:usid() }, { "Ann", "uuidA", "usidA" })
 end
 
+tests["what a client's join or assets fail with is logged as Java logs a Throwable"] = function()
+	local server = serve()
+	local write = players.Player.write
+	players.Player.write = function()
+		error("IllegalStateException: no name", 0)
+	end
+	local ok, err = pcall(function()
+		local con = connect({}, "10.0.0.1")
+		join(con, { 0, 160, "official", "Ann", "uuidA", "usidA", 0, false, "", "" } :: { any })
+		assert.equal(con.kicked, true)
+	end)
+	players.Player.write = write
+	assert.equal(ok, true, tostring(err))
+	local logged = {}
+	for _, line in happened do
+		if string.sub(line, 1, 5) == "err: " then
+			table.insert(logged, (string.match(line, "^[^\n]*")))
+		end
+	end
+	assert.equal(logged, { "err: java.lang.IllegalStateException: no name" })
+
+	local con = joined({}, "Bob")
+	con.hasBegunConnecting, con.determiningAssets = true, true
+	con.receivingAssets, con.hasConnected = false, false
+	Vars.state.data.orderedExternalAssets = Seq.with({})
+	con.sendStreamAsync = function()
+		error("IllegalStateException: closed", 0)
+	end
+	local writeAssets = NetworkIO.writeAssets
+	NetworkIO.writeAssets = function() end
+	table.clear(happened)
+	ok, err = pcall(server.requestAssets, con.player, { 0 })
+	NetworkIO.writeAssets = writeAssets
+	assert.equal(ok, true, tostring(err))
+	assert.equal(string.match(happened[#happened], "^[^\n]*"), "err: java.lang.IllegalStateException: closed")
+end
+
 return keep(
 	{ Vars, Core, Events, Time, Log, NetServer, NetworkIO, Version, players, Mathf, GlobalVars.rand, Remote.runs },
 	tests

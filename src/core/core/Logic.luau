@@ -14,12 +14,12 @@
 --     needs the universe. Without Core.graphics a frame is Time.delta long.
 --   - Core.app runs what is posted to it at the start of the next frame. Only a team or a core that dies under
 --     coreDestroyClear, or under cleanupDeadTeams in PvP, needs one.
---   - PerfCounter's timings and MapPreviewLoader.checkPreviews are left out: only a display uses them.
 local Core = require("../arc/Core")
 local Events = require("../arc/Events")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local Obj = require("../java/Obj")
+local PerfCounter = require("./PerfCounter")
 local Time = require("../arc/util/Time")
 local Tmp = require("../arc/util/Tmp")
 local Vars = require("../Vars")
@@ -41,6 +41,12 @@ export type Logic = typeof(setmetatable({}, Logic))
 -- Modules that need Vars to be whole before they load.
 local function call(): any
 	return (require :: any)("../gen/Call")
+end
+
+local MapPreviewLoader: any = nil
+local function checkPreviews()
+	MapPreviewLoader = MapPreviewLoader or (require :: any)("../maps/MapPreviewLoader")
+	MapPreviewLoader.checkPreviews()
 end
 
 local function isCore(build: any): boolean
@@ -414,11 +420,11 @@ function Logic.skipWave(self: Logic)
 end
 
 function Logic.runWave(_self: Logic)
-	local state = Vars.state
 	-- A game without a world (Vars.initWorld) has nowhere to spawn them.
 	if Vars.spawner ~= nil then
 		Vars.spawner:spawnEnemies()
 	end
+	local state = Vars.state
 	state.wave += 1
 	state.wavetime = f32(state.rules.waveSpacing * waveTimeMultiplier(state))
 
@@ -445,6 +451,8 @@ function Logic.checkGameState(_self: Logic)
 		if state.teams:playerCores().size == 0 and not state.gameOver then
 			state.gameOver = true
 			Events.fire(EventType.GameOverEvent.new(state.rules.waveTeam))
+			-- What hears of it may reset the game, which makes a new state.
+			state = Vars.state
 		end
 
 		-- check if there are no enemy spawns
@@ -596,6 +604,9 @@ end
 function Logic.updateEntities(_self: Logic)
 	local editor = Vars.state:isEditor()
 
+	PerfCounter.entityUpdate:begin()
+
+	PerfCounter.entityMisc:begin()
 	Groups.updatePooling()
 	Groups.bullet:updatePhysics()
 	Groups.unit:updatePhysics()
@@ -604,7 +615,9 @@ function Logic.updateEntities(_self: Logic)
 	if not editor then
 		Groups.all:update()
 	end
+	PerfCounter.entityMisc:end_()
 
+	PerfCounter.unitUpdate:begin()
 	if editor then
 		Groups.unit:update(function(u: any): boolean
 			return u:isPlayer() or u.spawnedByCore
@@ -612,21 +625,30 @@ function Logic.updateEntities(_self: Logic)
 	else
 		Groups.unit:update()
 	end
+	PerfCounter.unitUpdate:end_()
 
+	PerfCounter.powerUpdate:begin()
 	if not editor then
 		Groups.powerGraph:update()
 	end
+	PerfCounter.powerUpdate:end_()
 
+	PerfCounter.buildingUpdate:begin()
 	if not editor then
 		Groups.build:update()
 	end
+	PerfCounter.buildingUpdate:end_()
 
+	PerfCounter.bulletUpdate:begin()
 	if not editor then
 		Groups.bullet:update()
 	end
 	if not editor then
 		Groups.bullet:collide()
 	end
+	PerfCounter.bulletUpdate:end_()
+
+	PerfCounter.entityUpdate:end_()
 end
 
 -- update()'s loop over the teams: what the rules do for each active team, every update.
@@ -679,6 +701,11 @@ local function updateTeams(state: GameState.GameState)
 end
 
 function Logic.update(self: Logic)
+	PerfCounter.frame:end_()
+	PerfCounter.frame:begin()
+
+	PerfCounter.stateUpdate:begin()
+
 	Events.fire(Trigger.update)
 	if Vars.universe ~= nil then
 		Vars.universe:updateGlobal()
@@ -715,6 +742,7 @@ function Logic.update(self: Logic)
 			end
 			state.updateId += 1
 			state.teams:updateTeamStats()
+			checkPreviews()
 
 			if state.rules.fog then
 				Vars.fogControl:update()
@@ -774,6 +802,8 @@ function Logic.update(self: Logic)
 		end
 	end
 	-- Upstream also checks while the server waits for players, but never does so in the menu, so that changes nothing.
+
+	PerfCounter.stateUpdate:end_(PerfCounter.entityUpdate:latestValueNs())
 end
 
 -- Whether the wave timer is paused due to enemies.

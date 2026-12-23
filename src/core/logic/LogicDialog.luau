@@ -23,11 +23,13 @@ local LCategory = require("./LCategory")
 local LExecutor = require("./LExecutor")
 local LStatements = require("./LStatements")
 local LVar = require("./LVar")
+local Log = require("../arc/util/Log")
 local LogicBlock = require("../world/blocks/logic/LogicBlock")
 local LogicIO = require("./LogicIO")
 local Obj = require("../java/Obj")
 local Pal = require("../graphics/Pal")
 local Team = require("../game/Team")
+local Throwable = require("../java/Throwable")
 local Vars = require("../Vars")
 
 local LogicDialog: any = {}
@@ -187,10 +189,11 @@ function LogicDialog.show(self: any, code: string, executor: any, privileged: bo
 	self.canvas.pane.scrollY = 0
 	self.canvas:rebuild()
 	self.canvas.privileged = privileged
-	local ok = pcall(function()
+	local ok, thrown = pcall(function()
 		self.canvas:load(code)
 	end)
 	if not ok then
+		Log.errThrowable(Throwable.of(thrown))
 		self.canvas:load("")
 	end
 	self.consumer = function(result: string)

@@ -88,12 +88,15 @@ See [LANES.md](../LANES.md) and [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md),
     metrics are new: `bases` (each team's totals) and `objectives` (`parity/README.md`).
   - What an objective counts: `BuildCount` only what a unit builds (give a poly `plans`), `CoreItem` only what comes into
     the core (an item source beside it).
+- **Slice 12, `lane/entities-12-builders`:** the three maps of upstream's whose enemy builds its own bases,
+  `map-builds-*`. Both sides of the harness load the game's base parts as they start.
+  - Core units build only in attack mode with `waves` off. With waves on, the wave team's go to fight
+    (`BuilderAI.useFallback`), and with neither the enemy isn't an AI team (`Team.isAI`) and they wait for commands.
+  - A core of such a team holds about 2^30 of each item, so two of them pass an `int`: the metric `bases` sums in `long`.
 
 ## Next
 
-1. A map whose rules let the enemy build its bases (`default/veins`, `default/glacier`): `BaseBuilderAI` needs the base
-   parts. The host's launcher loads them where its files have them; `ParityRun.launch` and the harness's host don't yet.
-2. More maps, or longer games.
+1. More maps, or longer games.
 
 Things to know:
 
@@ -134,10 +137,16 @@ Things to know:
 
 ## Needs
 
-Nothing.
+- **payloads (`src/core/world/modules/ItemModule.luau`):** Java's `total` is an `int` and wraps. The port's `totalField`
+  doesn't. It shows in the core of a team with `buildAi`, which holds 1,073,741,823 of each of 22 items: Java's total is
+  2,147,483,626 there, and negative with 22 more, so `any()` turns false in Java and stays true here. No scenario
+  differs by it yet.
 
 ## Open problems
 
+- `content` can be red on one machine and green on another when a vector depends on an order that Java leaves open. In
+  `mod-defaults.json` it was `getDeclaredConstructors()` (fixed by the mod lane in `VectorsMod.maker`). To look for one,
+  run its extractor with `JAVA_TOOL_OPTIONS="-XX:+UnlockExperimentalVMOptions -XX:hashCode=0"`, and with 3 and 5.
 - For `liquids`: `ConsumeItems.spec`'s ConsumeItemExplode test fails after some other specs when only part of the suite
   runs (`main` does it too), because a spec before it leaves state behind. In CI's order it passes.
 - `UnitComp.clipSize` counts a type without a region as 0 wide while it builds. Java's server throws there.

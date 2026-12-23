@@ -407,7 +407,7 @@ function NetServer.connect(self: NetServer, con: any, packet: Packets.ConnectPac
 	end)
 	if not written then
 		con:kick(KickReason.nameEmpty)
-		Log.err(tostring(thrown))
+		Log.errThrowable(Throwable.of(thrown))
 		return
 	end
 
@@ -1162,7 +1162,7 @@ function NetServer.requestAssets(player: any, ids: { number })
 			con:sendStreamAsync(Packets.AssetStream, stream:toByteArray())
 		end)
 		if not ok then
-			Log.err(tostring(thrown))
+			Log.errThrowable(Throwable.of(thrown))
 		end
 	end
 end

@@ -10,11 +10,12 @@
 --     touches a body. Here begin() updates them itself, last. The bodies are the same either way.
 --   - Two bodies on the same spot part in a random direction. Java's Rand there has no seed; a core that must repeat
 --     itself (CLAUDE.md, rule 2) needs one, so each layer's is its number, set when the world loads.
---   - PerfCounter's timings are left out: the core has no clock.
+--   - PerfCounter.nanos is the clock that times the bodies' update, as it is PerfCounter's.
 --   - PhysicsBody's `local`, a Luau keyword, is local_.
 --   - PhysicRef, PhysicsWorld and PhysicsBody are Java's nested classes, as fields of this module.
 local AsyncProcess = require("./AsyncProcess")
 local Mathf = require("../arc/math/Mathf")
+local PerfCounter = require("../core/PerfCounter")
 local QuadTree = require("../arc/math/geom/QuadTree")
 local Rand = require("../arc/math/Rand")
 local Rect = require("../arc/math/geom/Rect")
@@ -37,6 +38,8 @@ PhysicsProcess.layerGround = 0
 PhysicsProcess.layerLegs = 1
 PhysicsProcess.layerFlying = 2
 PhysicsProcess.layerUnderwater = 3
+
+local maxPhysicsTime = 0
 
 local varsModule: any = nil
 local function vars(): any
@@ -134,6 +137,8 @@ function PhysicsWorld.remove(self: PhysicsWorld, body: PhysicsBody)
 end
 
 function PhysicsWorld.update(self: PhysicsWorld)
+	local begin = PerfCounter.nanos()
+
 	local bodyItems = self.bodies.items
 	local bodySize = self.bodies.size
 	local tree, seq, vec = self.tree, self.seq, self.vec
@@ -199,6 +204,8 @@ function PhysicsWorld.update(self: PhysicsWorld)
 			body.collided = true
 		end
 	end
+
+	maxPhysicsTime = math.max(maxPhysicsTime, PerfCounter.nanos() - begin)
 end
 
 type Fields = {
@@ -251,6 +258,12 @@ function PhysicsProcess.begin(self: PhysicsProcess)
 	end
 	local isLocal = not vars().net:client()
 	local refs, pendingAdds = self.refs, self.pendingAdds
+
+	-- Java waits here for its threads.
+	PerfCounter.unitPhysicsWait:begin()
+	PerfCounter.unitPhysicsWait:end_()
+	PerfCounter.unitPhysicsAsync:add(maxPhysicsTime)
+	maxPhysicsTime = 0
 
 	-- flush newly added entities
 	for i = 1, pendingAdds.size do

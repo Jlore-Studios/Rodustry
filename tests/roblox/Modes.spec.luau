@@ -1,0 +1,285 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Rodustry's own modes on the Roblox server: what its players are told of a round, how one round follows another, and the
+-- votes of Tower Defense, over the remotes (roblox/server/Modes and Game).
+
+local assert = require("../assert")
+local games = require("./games")
+local Events = require("../../src/core/arc/Events") :: any
+local EventType = require("../../src/core/game/EventType") :: any
+local Groups = require("../../src/core/gen/Groups") :: any
+local PacketCodec = require("../../src/net/PacketCodec") :: any
+local place = require("./place")
+local Team = require("../../src/core/game/Team") :: any
+local Vars = require("../../src/core/Vars") :: any
+
+local setup, count, names = games.setup, games.count, games.names
+
+-- What a machine was told in words since the last time: the texts of these packets, in order.
+local WORDS = { infoMessage = true, infoToast = true, sendMessage = true, setHudTextReliable = true }
+
+local function told(machine: place.Machine, call: string?): { string }
+	local out = {}
+	for _, data in machine.packets do
+		local packet = PacketCodec.read(data, true)
+		if WORDS[packet.call] and (call == nil or packet.call == call) then
+			packet:handled()
+			table.insert(out, packet.message)
+		end
+	end
+	table.clear(machine.packets)
+	return out
+end
+
+local function play(it: games.Setup, options: { [string]: any })
+	it.options = options
+	it.game:begin()
+end
+
+local function confirm(machine: place.Machine)
+	machine.link:send({ type = "connectConfirm" })
+end
+
+local function playerOf(machine: place.Machine): any
+	return Groups.player:find(function(player: any): boolean
+		return player:uuid() == tostring(machine.player.UserId)
+	end)
+end
+
+-- The hex that a team holds.
+local function hexOf(it: games.Setup, team: string): number
+	for i, hex in it.game.world:hexes() do
+		if hex.team == team then
+			return i
+		end
+	end
+	error(`{team} has no hex`)
+end
+
+return {
+	["Hex PvP: each has a hex, and sees the time and their hexes"] = function()
+		setup(function(it)
+			play(it, { mode = "hexPvp", config = { rings = 1 } })
+			assert.equal(it.game:planets(), { "serpulo" })
+			local ana, bo = it.enter("ana"), it.enter("bo")
+			it.tick(59)
+			local first, second = playerOf(ana).team, playerOf(bo).team
+			assert.truthy(first ~= second and first ~= Team.derelict and second ~= Team.derelict)
+			assert.equal(told(ana), { "[accent]A hex is yours.[]" })
+			it.tick(1)
+			assert.equal(told(ana), { "44:59 left\nYour hexes: [accent]1[]" })
+			it.tick(59)
+			assert.equal(told(ana), {})
+			it.tick(1)
+			assert.equal(told(ana), { "44:58 left\nYour hexes: [accent]1[]" })
+
+			local function take(from: any, by: any)
+				local core = from:core()
+				core.lastDamage = by
+				core:kill()
+				it.tick(1)
+			end
+			-- Ana takes a free hex, Bo takes one of hers, and she takes both of his.
+			told(bo)
+			take(Team.blue, first)
+			assert.equal(told(ana, "infoToast"), { "[accent]A hex is yours.[]" })
+			assert.equal(told(bo), {})
+			take(first, second)
+			assert.equal(told(ana), { "[scarlet]You lost a hex.[]" })
+			assert.equal(told(bo), { "[accent]A hex is yours.[]" })
+			take(second, first)
+			assert.equal(told(bo), { "[scarlet]You lost a hex.[]" })
+			take(second, first)
+			assert.equal(told(ana, "infoToast"), { "[accent]A hex is yours.[]", "[accent]A hex is yours.[]" })
+			assert.equal(told(bo), {
+				"[scarlet]You are out.[] You watch until the next round.",
+				"[accent]The round is over.[] One player is left.\n"
+					.. "[accent]1.[] ana: 3 hexes\n[accent]2.[] bo: [lightgray]out at 0:03[]\n"
+					.. "New game begins in 12 seconds.",
+			})
+		end)
+	end,
+
+	["Hex PvP: who finds no hex free watches, and has one in the next round"] = function()
+		setup(function(it)
+			play(it, { mode = "hexPvp", config = { rings = 0, roundTicks = 200 } })
+			local ana, bo = it.enter("ana"), it.enter("bo")
+			it.tick(60)
+			assert.equal(playerOf(bo).team, Team.derelict)
+			assert.equal(told(bo), { "0:03 left\n[lightgray]You are watching. The next round has a place for you.[]" })
+			told(ana)
+			it.tick(140)
+			assert.equal(told(bo, "infoMessage"), {
+				"[accent]The round is over.[] The time is up.\n[accent]1.[] ana: 1 hex\nNew game begins in 12 seconds.",
+			})
+			it.tick(60)
+			assert.equal(told(bo), { "The round is over\n" })
+			assert.equal(it.game.round, 2)
+			it.tick(it.Game.EXTRA_TICKS - 61)
+			assert.equal(it.game.round, 2)
+
+			-- The next round has another map, and lets them in one after another.
+			it.options.config.rings = 1
+			local seed = Vars.state.rules
+			it.tick(1)
+			assert.equal(it.game.round, 3)
+			assert.truthy(Vars.state.rules ~= seed)
+			assert.equal(it.game.world:status().round.number, 1)
+			it.tick(2)
+			assert.equal(count(it.heard(bo), "WorldStream"), 1)
+			confirm(ana)
+			confirm(bo)
+			it.tick(1)
+			assert.equal(names(it), { "ana", "bo" })
+			assert.truthy(hexOf(it, playerOf(bo).team.name) ~= hexOf(it, playerOf(ana).team.name))
+		end)
+	end,
+
+	["Hex PvP: when everyone has left, a new round waits for the first to come"] = function()
+		setup(function(it)
+			play(it, { mode = "hexPvp", config = { rings = 1 } })
+			local ana = it.enter("ana")
+			it.tick(30)
+			ana.link:leave()
+			local over = it.events[#it.events - 1]
+			assert.equal({ over.type, over.reason, it.events[#it.events].type }, { "hexRoundOver", "empty", "left" })
+			assert.equal(it.game.round, 2)
+			it.tick(1)
+			assert.equal(it.game.round, 3)
+			it.tick(100)
+			assert.equal({ it.game.round, it.game.world:status().tick }, { 3, 0 })
+			it.place.now += 20
+			ana.link:enter({})
+			confirm(ana)
+			it.tick(1)
+			assert.truthy(playerOf(ana).team ~= Team.derelict)
+		end)
+	end,
+
+	["Hex PvP: a long list of places is cut short"] = function()
+		setup(function(it)
+			local Modes = it.place.server.load("roblox/server/Modes")
+			local places = {}
+			for i = 1, 12 do
+				places[i] = { place = i, name = `p{i}`, hexes = 13 - i }
+			end
+			local text = Modes.over({ type = "hexRoundOver", reason = "timer", placements = places })
+			local lines = string.split(text, "\n")
+			assert.equal(
+				{ #lines, lines[11], lines[12] },
+				{
+					12,
+					"[accent]10.[] p10: 3 hexes",
+					"[lightgray]and 2 more[]",
+				} :: { any }
+			)
+			places[12], places[11] = nil, nil
+			text = Modes.over({ type = "hexRoundOver", reason = "timer", placements = places })
+			assert.equal(#string.split(text, "\n"), 11)
+			assert.equal(Modes.over({ type = "roundOver" }), nil)
+		end)
+	end,
+
+	["Tower Defense: a vote opens another player's building, by a command"] = function()
+		setup(function(it)
+			play(it, { mode = "towerDefense" })
+			local ana, bo, cy = it.enter("ana"), it.enter("bo"), it.enter("cy")
+			it.tick(60)
+			assert.equal(it.game:planets(), { "serpulo" })
+			-- The waves are the game's own to show.
+			assert.equal(told(bo), {})
+			local core = Team.sharded:core().tile
+			local tile = Vars.world:tile(core.x + 6, core.y)
+			tile:setNet(Vars.content:block("router"), Team.sharded, 0)
+			Events.fire(EventType.BlockBuildBeginEvent.new(tile, Team.sharded, playerOf(ana).unit, false))
+			local function say(machine: place.Machine, command: string): { string }
+				told(machine)
+				it.tick(1)
+				machine.link:send({ type = "sendChatMessage", message = command })
+				it.tick(1)
+				return told(machine, "sendMessage")
+			end
+			local function point(machine: place.Machine, x: number, y: number)
+				local player = playerOf(machine)
+				player.mouseX, player.mouseY = x, y
+			end
+			local at = `{tile.x}, {tile.y}`
+
+			assert.equal(
+				say(bo, "/break y"),
+				{ "[scarlet]There is no vote: there is no vote the player can take part in." }
+			)
+			assert.equal(say(bo, "/break 5"), { "[scarlet]Vote either 'y' (yes) or 'n' (no)." })
+			point(bo, -30, 8)
+			assert.equal(say(bo, "/break"), { "[scarlet]There is no vote: tile is off the map." })
+			point(bo, 8, Vars.world:height() * 8)
+			assert.equal(say(bo, "/break"), { "[scarlet]There is no vote: tile is off the map." })
+			point(bo, tile.x * 8 + 24, tile.y * 8 + 24)
+			assert.equal(say(bo, "/break"), { "[scarlet]There is no vote: no building is there." })
+			point(ana, tile.x * 8, tile.y * 8)
+			assert.equal(say(ana, "/break"), {
+				"[scarlet]There is no vote: the player may take it down without a vote.",
+			})
+
+			-- Anywhere on it.
+			told(cy)
+			point(bo, tile.x * 8 + 3.9, tile.y * 8 - 3.9)
+			local called = `[accent]bo[] wants to take down the building at {at}, which another player built. `
+				.. "It takes 2 votes: [accent]/break y[] or [accent]/break n[]."
+			assert.equal(say(bo, "/break"), { called })
+			assert.equal(told(cy, "sendMessage"), { called })
+			assert.equal(say(ana, "/break N"), {})
+			local passed = `The vote passed: anyone may take down the building at {at}.`
+			assert.equal(say(cy, "/break y"), { passed })
+			assert.equal(told(bo, "sendMessage"), { passed })
+			assert.equal(say(cy, "/help 2")[1] ~= nil, true)
+
+			-- The next one doesn't pass, and who called it has left.
+			local other = Vars.world:tile(core.x + 8, core.y)
+			other:setNet(Vars.content:block("router"), Team.sharded, 0)
+			Events.fire(EventType.BlockBuildBeginEvent.new(other, Team.sharded, playerOf(ana).unit, false))
+			point(bo, other.x * 8, other.y * 8)
+			say(bo, "/break")
+			say(ana, "/break n")
+			assert.equal(say(cy, "/break n"), {
+				`The vote failed: the building at {other.x}, {other.y} stays its builder's.`,
+			})
+			local Modes = it.place.server.load("roblox/server/Modes")
+			local text = Modes.chat({ type = "breakVote", player = "gone", x = 1, y = 2, needed = 3 }, {})
+			assert.equal(string.sub(text, 1, 28), "[accent]someone who left[] w")
+		end)
+	end,
+
+	["Tower Defense: the core falls, and the next map comes"] = function()
+		setup(function(it)
+			play(it, { mode = "towerDefense", round = "Spiral" })
+			local ana = it.enter("ana")
+			it.tick(90)
+			told(ana)
+			Team.sharded:core():kill()
+			it.tick(2)
+			assert.equal(told(ana), {
+				"[scarlet]The core has fallen.[]\nYou held off 0 waves on Spiral, for 0:02.\nNew game begins in 12 seconds.",
+			})
+			it.options.round = "Longshore"
+			it.tick(it.Game.EXTRA_TICKS)
+			assert.equal(it.game.world:status().round.map, "Longshore")
+			local Modes = it.place.server.load("roblox/server/Modes")
+			local text = Modes.over({ type = "towerRoundOver", waves = 1, map = "Spiral", elapsed = 7201 })
+			assert.equal(text, "[scarlet]The core has fallen.[]\nYou held off 1 wave on Spiral, for 2:01.")
+			text = Modes.over({ type = "towerRoundOver", waves = 0, map = "Spiral", elapsed = 0 })
+			assert.equal(text, "[scarlet]The core has fallen.[]\nYou held off 0 waves on Spiral, for 0:00.")
+		end)
+	end,
+
+	["a mode of upstream's has no line of its own, nor the command"] = function()
+		setup(function(it)
+			local ana = it.enter("ana")
+			it.tick(120)
+			assert.equal(told(ana), {})
+			ana.link:send({ type = "sendChatMessage", message = "/break" })
+			it.tick(1)
+			assert.truthy(string.find(told(ana)[1], "Unknown command", 1, true) ~= nil)
+		end)
+	end,
+}

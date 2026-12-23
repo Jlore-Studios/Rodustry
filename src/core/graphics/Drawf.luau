@@ -40,6 +40,11 @@ local points = FloatSeq.new()
 local f32 = Num.f32
 local tilesize = 8
 
+-- The opacity of a shadow, a float.
+local shadowAlpha = f32(0.4)
+-- dashLineDst's segments for each tile of its length.
+local dashScale = f32(1.6)
+
 -- Vars holds the renderer, and requires modules that draw: so it is required on first use (CLAUDE.md, rule 3).
 local vars: any
 
@@ -228,7 +233,7 @@ function Drawf.additive(
 end
 
 function Drawf.limitLine(start: any, dest: any, len1: number, len2: number, color: any?)
-	if start:within(dest, len1 + len2) then
+	if start:within(dest, f32(len1 + len2)) then
 		return
 	end
 	Tmp.v1:set(dest):sub(start):setLength(len1)
@@ -242,12 +247,18 @@ function Drawf.limitLine(start: any, dest: any, len1: number, len2: number, colo
 	)
 end
 
+-- How many dashes and gaps a line has: a float, rounded at each step as Java's is, since the cast shows the last place.
+local function dashes(x: number, y: number, x2: number, y2: number): number
+	x, y, x2, y2 = f32(x), f32(y), f32(x2), f32(y2)
+	return Num.toInt(Num.max(math.abs(f32(x - x2)), math.abs(f32(y - y2))) / tilesize * 2)
+end
+
 function Drawf.dashLineDst(color: any, x: number, y: number, x2: number, y2: number)
-	Drawf.dashLine(color, x, y, x2, y2, Num.toInt(Mathf.dst(x, y, x2, y2) / tilesize * 1.6))
+	Drawf.dashLine(color, x, y, x2, y2, Num.toInt(f32(Mathf.dst(x, y, x2, y2) / tilesize * dashScale)))
 end
 
 function Drawf.dashLine(color: any, x: number, y: number, x2: number, y2: number, segments: number?)
-	local count = segments or Num.toInt(Num.max(math.abs(x - x2), math.abs(y - y2)) / tilesize * 2)
+	local count = segments or dashes(x, y, x2, y2)
 	Lines.stroke(3)
 	Draw.color(Pal.gray, color.a)
 	Lines.dashLine(x, y, x2, y2, count)
@@ -266,11 +277,11 @@ function Drawf.line(color: any, x: number, y: number, x2: number, y2: number)
 end
 
 function Drawf.dashLineBasic(x: number, y: number, x2: number, y2: number)
-	Lines.dashLine(x, y, x2, y2, Num.toInt(Num.max(math.abs(x - x2), math.abs(y - y2)) / tilesize * 2))
+	Lines.dashLine(x, y, x2, y2, dashes(x, y, x2, y2))
 end
 
 function Drawf.dashSquare(color: any, x: number, y: number, size: number)
-	Drawf.dashRect(color, x - size / 2, y - size / 2, size, size)
+	Drawf.dashRect(color, f32(x - size / 2), f32(y - size / 2), size, size)
 end
 
 -- dashRect(color, rect) and dashRect(color, x, y, width, height).
@@ -286,7 +297,7 @@ function Drawf.dashRect(color: any, a: any, b: number?, c: number?, d: number?)
 end
 
 function Drawf.dashSquareBasic(x: number, y: number, size: number)
-	Drawf.dashRectBasic(x - size / 2, y - size / 2, size, size)
+	Drawf.dashRectBasic(f32(x - size / 2), f32(y - size / 2), size, size)
 end
 
 function Drawf.dashRectBasic(x: number, y: number, width: number, height: number)
@@ -361,7 +372,7 @@ function Drawf.selected(a: any, b: any, c: any?, d: any?)
 end
 
 function Drawf.squareShadow(x: number, y: number, rad: number, alpha: number)
-	Draw.color(0, 0, 0, 0.4 * alpha)
+	Draw.color(0, 0, 0, shadowAlpha * alpha)
 	Draw.rect("square-shadow", x, y, rad * Draw.xscl, rad * Draw.yscl)
 	Draw.color()
 end
@@ -370,7 +381,7 @@ end
 function Drawf.shadow(a: any, b: number, c: number, d: number?, e: number?, f: number?)
 	if type(a) == "number" then
 		local x, y, rad, alpha = a, b, c, d or 1
-		Draw.color(0, 0, 0, 0.4 * alpha)
+		Draw.color(0, 0, 0, shadowAlpha * alpha)
 		Draw.rect("circle-shadow", x, y, rad * Draw.xscl, rad * Draw.yscl)
 	else
 		Draw.color(Pal.shadow)
@@ -581,7 +592,7 @@ function Drawf.spinSprite(region: any, x: number, y: number, rotation: number)
 	local a = Draw.getColorAlpha()
 	local r = Mathf.mod(rotation, 90)
 	Draw.rect(region, x, y, r)
-	Draw.alpha(r / 90 * a)
+	Draw.alpha(f32(r / 90) * a)
 	Draw.rect(region, x, y, r - 90)
 	Draw.alpha(a)
 end

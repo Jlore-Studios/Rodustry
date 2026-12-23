@@ -15,6 +15,7 @@ local Core: any = require("../arc/Core")
 local Draw = require("../arc/graphics/g2d/Draw")
 local Fill = require("../arc/graphics/g2d/Fill")
 local FrameBuffer = require("../arc/graphics/gl/FrameBuffer")
+local Log = require("../arc/util/Log")
 local Mat = require("../arc/math/Mat")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
@@ -83,8 +84,10 @@ function MenuRenderer.new(): MenuRenderer
 		):random(),
 	}, MenuRenderer)
 
+	Time.mark()
 	self:generate()
 	self:cache()
+	Log.debug("Time to generate menu: @", { Time.elapsed() })
 	return self
 end
 

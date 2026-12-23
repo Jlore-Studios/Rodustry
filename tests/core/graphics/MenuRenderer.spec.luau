@@ -10,6 +10,7 @@ local EventType: any = require("../../../src/core/game/EventType")
 local Events: any = require("../../../src/core/arc/Events")
 local Fill = require("../../../src/core/arc/graphics/g2d/Fill")
 local GameState = require("../../../src/core/core/GameState")
+local Log: any = require("../../../src/core/arc/util/Log")
 local Mathf: any = require("../../../src/core/arc/math/Mathf")
 local MenuRenderer = require("../../../src/core/graphics/MenuRenderer")
 local Num = require("../../../src/core/java/Num")
@@ -46,6 +47,9 @@ local function sameTiles(want: { number }, of: (any) -> any): string?
 	assert.equal({ run + 1, left }, { #want, 0 })
 	return nil
 end
+
+-- What making a menu logs at the level debug.
+local lines: { string } = {}
 
 local function run(list: any, want: any, failures: { string })
 	local where = `seed {want.seed}`
@@ -149,7 +153,7 @@ local function run(list: any, want: any, failures: { string })
 	assert.equal({ kept[1].disposed, kept[2].disposed }, { true, true })
 end
 
-return keep({ Core, Vars, Time, Mathf }, {
+return keep({ Core, Vars, Time, Mathf, Log }, {
 	["the menu's world, its lists and its frames are Java's"] = function()
 		Vars.init()
 		Vars.headless = true
@@ -188,6 +192,11 @@ return keep({ Core, Vars, Time, Mathf }, {
 			end
 		end)
 		listeners.add(registered)
+		table.clear(lines)
+		Log.level = Log.LogLevel.debug
+		Log.logger = function(_level: any, text: string)
+			table.insert(lines, text)
+		end
 		local ok, err = xpcall(function()
 			for _, want in vectors.runs do
 				run(list, want, failures)
@@ -198,6 +207,10 @@ return keep({ Core, Vars, Time, Mathf }, {
 		drawn.teardownRenderer()
 		assert.equal(ok, true, tostring(err))
 		assert.equal(failures, {})
+		assert.equal(#lines, #vectors.runs)
+		for _, line in lines do
+			assert.equal(string.match(line, "^Time to generate menu: [%d%.]+$") ~= nil, true, line)
+		end
 		assert.equal(changes, 0)
 	end,
 })

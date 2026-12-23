@@ -61,6 +61,7 @@ type Globals = {
 	core: Module,
 	vars: Module,
 	maxSteps: number,
+	maxSearch: number,
 	maxRange: number,
 	level: Log.LogLevel,
 	scale: number,
@@ -122,6 +123,7 @@ local function take(): Globals
 		core = table.clone(Core) :: any,
 		vars = table.clone(Vars) :: any,
 		maxSteps = PathClock.maxSteps,
+		maxSearch = PathClock.maxSearch,
 		maxRange = PowerNode.maxRange,
 		level = Log.level,
 		scale = Scl.getProduct(),
@@ -143,7 +145,8 @@ end
 local function put(globals: Globals)
 	putBack(Core :: any, globals.core)
 	putBack(Vars :: any, globals.vars)
-	PathClock.maxSteps, PowerNode.maxRange = globals.maxSteps, globals.maxRange
+	PathClock.maxSteps, PathClock.maxSearch = globals.maxSteps, globals.maxSearch
+	PowerNode.maxRange = globals.maxRange
 	Log.level = globals.level
 	Scl.setProduct(globals.scale)
 	putNames(globals.names)
@@ -232,7 +235,7 @@ function Host.reset(self: Host, seed: number)
 	Groups.updatePooling()
 	Pools.clear()
 	-- Entity ids from 0: past the last int, the next one starts over.
-	EntityGroup.checkNextId(2147483647)
+	EntityGroup.checkNextId(2147483647 - 1)
 	-- Game time 0, and a clock a minute on: the longest a module keeps a time is NetServer's six seconds between blocks.
 	-- No further, since Time.globalTime is a float, which loses parts of a tick past 2^23, some 1,500 resets away.
 	Time.setInternalTime(0)

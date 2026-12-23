@@ -107,6 +107,28 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
   planets' dialog itself, which the game lane has ported (`CampaignDialog.spec`). Nothing had to change in either. Five
   wrong versions of the calls between them were tried, and the spec catches each. Upstream's planets name no
   `launchCandidates`, so the game's accelerator opens the dialog with nothing picked.
+- Slice 13, `lane/payloads-13-defense-reading` (contains `origin/train/1223-1900` at a994a73a): a second reading of
+  `src/core/world/blocks/defense`, which the defense lane wrote. All 27 files were read whole, line by line, next to
+  their Java: `AutoDoor`, `BaseShield`, `BuildTurret`, `Door`, `ForceProjector`, `MendProjector`, `OverdriveProjector`,
+  `Radar`, `RegenProjector`, `ShieldWall`, `ShockMine`, `ShockwaveTower`, `TargetDummy`, `Thruster` and `Wall`, and in
+  `turrets` `BaseTurret`, `ContinuousLiquidTurret`, `ContinuousTurret`, `ItemTurret`, `LaserTurret`, `LiquidTurret`,
+  `PayloadAmmoTurret`, `PointDefenseTurret`, `PowerTurret`, `ReloadTurret`, `TractorBeamTurret` and `Turret`, and the
+  regions they load (`ContentRegions`). Every difference found but the one below is fixed, and `Reading.spec` fails without
+  each fix (`payloads-reading.json`, from `VectorsPayloadsReading.java`):
+  - an `ItemTurret`'s consumer had no `build` of its own, so a turret's panel looked for the item in its inventory, which
+    is always empty, and never marked the ammo it had. It also left out a hidden item;
+  - a `PayloadAmmoTurret`'s had none either: it showed no units, and marked every block held and not the one fired next.
+    Its `efficiency` took any building with payloads for such a turret;
+  - a `BuildTurret`'s building had no `shouldAutoTarget`, which `MobileInput` calls: a player controlling a build tower on
+    a phone, with automatic targeting on, stopped the input with an error.
+
+  Two comments that said what isn't so are right now (`AutoDoor`'s `rect`, `BaseShield`'s `super.read`). Seen and left:
+  `TractorBeamTurret.draw` gives `absin` 0.6 as a double, which changes the last bit of the float, but no color of two
+  million moments. No float product, int division or null of the others differs.
+
+  Checked: the full run gave 4695 passed and 1 failed, and content parity and all 159 parity scenarios agree. The one was
+  `Turrets.spec`'s stand-in for a `PayloadAmmoTurret`'s building, a table of no class, for which upstream's `instanceof`
+  gives 0. It is of that class now, with the same numbers expected, and passes.
 
 ## Next
 

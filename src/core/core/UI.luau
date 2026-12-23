@@ -13,10 +13,10 @@
 -- - init lets a host rest (Threads.rest) between the dialogs, which take long to make.
 -- - printed and shown are the port's own: Roblox has every text filtered that another player sees.
 -- - DiscordDialog opens a link that Roblox doesn't allow, so leftOut(name) stands for it: it isn't shown, which it never
---   is, and errors on anything else. A host removes the menu's button for it. PerfCounter's timing of update is left out
---   with the rest of its (Logic's header).
+--   is, and errors on anything else. A host removes the menu's button for it.
 local Actions = require("../arc/scene/actions/Actions")
 local Align = require("../arc/util/Align")
+local AssetDescriptor = require("../arc/assets/AssetDescriptor")
 local ClickListener = require("../arc/scene/event/ClickListener")
 local Collapser = require("../arc/scene/ui/layout/Collapser")
 local Color = require("../arc/graphics/Color")
@@ -109,7 +109,15 @@ function UI.new(): UI
 end
 
 UI.getName = Loadable.getName
-UI.getDependencies = Loadable.getDependencies
+
+function UI.getDependencies(_self: UI): any
+	return Seq.with(
+		AssetDescriptor.new((require :: any)("./Control")),
+		AssetDescriptor.new("outline", Font),
+		AssetDescriptor.new("default", Font),
+		AssetDescriptor.new((require :: any)("../mod/Mods"))
+	)
+end
 
 function UI.loadColors()
 	Colors.put("accent", Pal.accent)

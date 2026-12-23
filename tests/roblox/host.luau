@@ -60,6 +60,8 @@ export type World = {
 	task: any,
 	-- Lune's own, if the test doesn't put another clock in it.
 	os: any,
+	-- What the test puts in a module's place, by its path.
+	modules: { [string]: any },
 	load: (path: string) -> any,
 }
 
@@ -70,6 +72,7 @@ function host.new(): World
 	world.workspace = {}
 	world.contents = {}
 	world.makers = {}
+	world.modules = {}
 	world.game = {
 		IsLoaded = function(): boolean
 			return true
@@ -110,7 +113,9 @@ function host.new(): World
 	end
 	-- Loads roblox/<...>.luau once. A module outside roblox/ is the pure port's, which Lune's own require loads.
 	function world.load(path: string): any
-		if loaded[path] ~= nil then
+		if world.modules[path] ~= nil then
+			return world.modules[path]
+		elseif loaded[path] ~= nil then
 			return loaded[path]
 		end
 		if string.sub(path, 1, 7) ~= "roblox/" then

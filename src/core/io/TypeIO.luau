@@ -266,6 +266,19 @@ local function writeArray(write: any, object: any, kind: string)
 	end
 end
 
+-- The arrays that writeObject doesn't know, since Java's aren't Object[]s, by what Java's class names call them.
+local PRIMITIVE_ARRAYS: { [string]: string } = { short = "S", long = "J", float = "F", double = "D", char = "C" }
+
+local function unknownObject(class: string): string
+	return `IllegalArgumentException: Unknown object type: {class}`
+end
+
+-- What Java's getClass() reads as, or the object's own text where upstream has no such class.
+local function className(object: any): string
+	local class = (require :: any)("../java/Class").of(object)
+	return if class ~= nil then class:toString() else tostring(Obj.toString(object))
+end
+
 -- Writes an object, prepending its type.
 function TypeIO.writeObject(write: any, object: any)
 	local number = JavaNumber.kind(object)
@@ -294,7 +307,7 @@ function TypeIO.writeObject(write: any, object: any)
 		write:i(buffer.len(object))
 		write:b(object)
 	elseif type(object) ~= "table" then
-		error(`IllegalArgumentException: Unknown object type: {type(object)}`, 0)
+		error(unknownObject(className(object)), 0)
 	elseif isA(object, require("../ctype/Content")) then
 		-- A UnitCommand is Content too, so nothing is written as a unitCommandType, in Java either.
 		write:b(TypeIO.contentType)
@@ -340,7 +353,11 @@ function TypeIO.writeObject(write: any, object: any)
 	else
 		local kind = JavaArray.kind(object)
 		if kind == nil then
-			error(`IllegalArgumentException: Unknown object type: {Obj.toString(object)}`, 0)
+			error(unknownObject(className(object)), 0)
+		end
+		local primitive = PRIMITIVE_ARRAYS[kind]
+		if primitive ~= nil then
+			error(unknownObject("class [" .. primitive), 0)
 		end
 		writeArray(write, object, kind)
 	end
