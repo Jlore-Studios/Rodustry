@@ -116,6 +116,8 @@ CI splits the specs over four processes, and the split moves as specs are added,
    - I followed the coordinator's shape: a snapshot is what `NetServer.sync` sends that player. The way back stays the
      intents that `roblox/client/host/Outbox` makes, not packets: they are checked field by field before the game sees them.
    - New intents: `connectConfirm`, `requestBlockSnapshot`, `menuChoose`, `textInputResult`.
+   - `Pathfinder.packTiles` packs a whole map at once, for `test` had come to its limit on CI: planetaryTerminal loads in 6.3 s
+     where it took 8.3. The rest of a load is mostly `updateProximity` (1.7 s) and setting the blocks (0.8 s).
 
 ## For CI: changes to `.github` I'd make
 

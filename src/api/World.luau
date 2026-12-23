@@ -236,9 +236,9 @@ function setRules(rules: any, values: { [string]: any })
 		local value, was = values[name], rules[name]
 		if name == "teams" and was ~= nil then
 			setTeams(rules, value)
-		elseif name == "defaultTeam" or name == "waveTeam" then
+		elseif (name == "defaultTeam" or name == "waveTeam") and was ~= nil then
 			rules[name] = teamOf(value)
-		elseif name == "loadout" then
+		elseif name == "loadout" and was ~= nil then
 			if type(value) ~= "table" then
 				fail("the rule loadout is a table of amounts by item")
 			end

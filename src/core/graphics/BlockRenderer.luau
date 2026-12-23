@@ -17,8 +17,6 @@
 --   - A quadtree's items are tiles, and its hitbox is the subclass's, as upstream's. newQuadtree makes the four.
 --   - blockDrawCountDebug, which counts the SpriteBatch's draws, is left out.
 --   - removeFloorIndex and its kin, invalidateTile and recordIndex take a tile. processShadows' arguments are optional.
---
--- Drawing the plans of destroyed blocks reads the player's input: without a Vars.control it errors "not yet ported".
 local BuildingCacheLayer = require("./BuildingCacheLayer")
 local CacheBatch = require("../arc/graphics/g2d/CacheBatch")
 local CacheLayer = require("./CacheLayer")
@@ -82,8 +80,9 @@ local function Vars(): any
 	return vars
 end
 
-local function notPorted(what: string): never
-	error(`BlockRenderer: not yet ported ({what})`, 3)
+-- For a global of Vars that the host hasn't made.
+local function missing(what: string): never
+	error(`BlockRenderer: {what} isn't set`, 3)
 end
 
 local function air(): any
@@ -96,7 +95,7 @@ end
 local function playerTeam(): any
 	local player = Vars().player
 	if player == nil then
-		return notPorted("Vars.player")
+		return missing("Vars.player")
 	end
 	return player.team
 end
@@ -672,7 +671,7 @@ function BlockRenderer.drawDestroyed(self: BlockRenderer)
 
 	local control = Vars().control
 	if control == nil then
-		notPorted("Vars.control")
+		missing("Vars.control")
 	end
 	local input = control.input
 	if input:isPlacing() or input:isBreaking() or (input:isRebuildSelecting() and not Core.scene:hasKeyboard()) then

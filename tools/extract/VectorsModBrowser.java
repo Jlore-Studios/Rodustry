@@ -3,7 +3,7 @@
 // a network that is a table of answers. Each case takes steps as VectorsUiScreens' cases do. Those with the flag "looks",
 // the random ones among them, have no trees, which would be too much: each step tells the texts that are seen, where they
 // aren't the last ones, and a sum of their places, and "look" is their act. Written to
-// RODUSTRY_OUT/vectors/mods-browser.json for tests/core/ui/dialogs/ModsDialog.spec.luau:
+// RODUSTRY_OUT/vectors/mods-browser.json for tests/modsdialogs.luau:
 //
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsUiStyles.java tools/extract/VectorsUiScreens.java \
 //     tools/extract/VectorsModBrowser.java

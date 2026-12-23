@@ -256,7 +256,7 @@ local function listen(self: Control)
 
 		if not Vars.net:client() and e.sector.preset ~= nil and e.sector.preset.isLastSector and e.initialCapture then
 			Time.run(60 * 2, function()
-				Vars.ui.campaignComplete:show(e.sector.planet)
+				Vars.ui.campaignComplete:showPlanet(e.sector.planet)
 			end)
 		end
 	end)
