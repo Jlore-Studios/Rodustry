@@ -72,12 +72,18 @@ See [LANES.md](../LANES.md) and [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md),
   - `Tile.setBlock` returns early where a map being made sets a block without a building over itself. A map's filters do
     that to every tile, and this halves the time the largest sectors take to load. Only plain tiles do it: the editor's
     count what they are told.
+- **Slice 10, `lane/entities-10-fights`:** twelve parity scenarios, `fight-*`, one for each family of units: with those
+  that were there, every unit type of the base game that can join it now fights, mends or carries by its own AI and
+  weapons as in Java, the missiles that are units too.
+  - They found that `Weapon` called `setRotation` and `getRotation` on a bullet, where a bullet has `rotation(angle?)`:
+    a continuous weapon that turns with its unit (a vela's, a navanax') threw.
+  - Probe a unit's `isShooting`, `aimX` and `aimY`: a probe can't reach into a list like `mounts`.
+  - A core unit of Erekir's shoots only at damaged blocks: give it `RepairAI`. No unit upstream has `UnitSpawnAbility`.
 
 ## Next
 
-1. More runs: units with their own AI, and with weapons that shoot, now that `Bullet` is in. Units in segments
-   have no run: only `UnitTypeVectors.spec` uses `SegmentComp`. No class upstream has WaterCrawl, UnderwaterMove or
-   UnitTether, so nothing drives those comps.
+1. Units in segments have no run: only `UnitTypeVectors.spec` uses `SegmentComp`, and no unit type upstream has more than
+   one segment unit. No class upstream has WaterCrawl, UnderwaterMove or UnitTether, so nothing drives those comps.
 
 Things to know:
 

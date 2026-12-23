@@ -1,0 +1,32 @@
+{
+  "about": "An obviate, a quell and a disrupt fly at a base. The missiles of the last two are units that fly by themselves.",
+  "map": {"width": 80, "height": 44, "floor": "yellow-stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-bastion", "x": 6, "y": 22},
+    {"block": "tungsten-wall-large", "x": 18, "y": 18, "y2": 26},
+    {"block": "breach", "x": 14, "y": 14, "ammo": {"beryllium": 14}},
+    {"block": "beryllium-wall", "x": 16, "y": 29, "y2": 31},
+    {"block": "core-bastion", "x": 73, "y": 22, "team": "crux"},
+    {"block": "diffuse", "x": 14, "y": 28, "ammo": {"graphite": 14}}
+  ],
+  "units": [
+    {"type": "elude", "x": 28, "y": 22, "team": "crux", "rotation": 180, "ai": "FlyingAI"},
+    {"type": "avert", "x": 30, "y": 30, "team": "crux", "rotation": 180, "ai": "FlyingAI"},
+    {"type": "obviate", "x": 34, "y": 14, "team": "crux", "rotation": 180, "ai": "FlyingAI"},
+    {"type": "quell", "x": 42, "y": 20, "team": "crux", "rotation": 180, "ai": "FlyingAI"},
+    {"type": "disrupt", "x": 48, "y": 28, "team": "crux", "rotation": 180, "ai": "FlyingAI"}
+  ],
+  "ticks": 600,
+  "sample": 30,
+  "metrics": ["builds", "unitList", "bulletList", "fires", "puddles", "rand"],
+  "probe": {
+    "elude": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "avert": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "obviate": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "quell": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "disrupt": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "quell-missile": ["vel.x", "vel.y", "time()"],
+    "disrupt-missile": ["vel.x", "vel.y", "time()"]
+  }
+}

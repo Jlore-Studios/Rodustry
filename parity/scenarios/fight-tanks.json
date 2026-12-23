@@ -1,0 +1,28 @@
+{
+  "about": "A precept, a vanquish and a conquer drive at a base and roll over what is small.",
+  "map": {"width": 80, "height": 44, "floor": "yellow-stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-bastion", "x": 6, "y": 22},
+    {"block": "tungsten-wall-large", "x": 18, "y": 18, "y2": 26},
+    {"block": "breach", "x": 14, "y": 14, "ammo": {"beryllium": 14}},
+    {"block": "beryllium-wall", "x": 16, "y": 29, "y2": 31},
+    {"block": "core-bastion", "x": 73, "y": 22, "team": "crux"}
+  ],
+  "units": [
+    {"type": "precept", "x": 34, "y": 14, "team": "crux", "rotation": 180, "ai": "GroundAI"},
+    {"type": "vanquish", "x": 40, "y": 30, "team": "crux", "rotation": 180, "ai": "GroundAI"},
+    {"type": "conquer", "x": 50, "y": 22, "team": "crux", "rotation": 180, "ai": "GroundAI"},
+    {"type": "dagger", "x": 26, "y": 22, "rotation": 0, "ai": "GroundAI"},
+    {"type": "locus", "x": 24, "y": 30, "rotation": 0, "ai": "GroundAI"}
+  ],
+  "ticks": 360,
+  "sample": 30,
+  "metrics": ["builds", "unitList", "bulletList", "fires", "puddles", "rand"],
+  "probe": {
+    "precept": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "vanquish": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "conquer": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "locus": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"]
+  }
+}
