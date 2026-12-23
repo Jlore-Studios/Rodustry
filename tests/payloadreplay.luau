@@ -586,4 +586,10 @@ function replay.waiting(what: string, test: () -> ())
 	end
 end
 
+-- For tests/blockdraws.luau and the revisions' spec.
+replay.launchedFor = launchedFor
+replay.block = block
+replay.hexOf = hexOf
+replay.RENAMED = RENAMED
+
 return replay
