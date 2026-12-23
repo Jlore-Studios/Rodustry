@@ -71,6 +71,8 @@ public class VectorsLiquidsControl{
             Core.settings.setJson(JsonIO.json);
             parts.add("\"planets\": " + planets());
             parts.add("\"rules\": " + rules());
+            parts.add("\"threats\": " + threats());
+            parts.add("\"unlocks\": " + unlocks());
             parts.add("\"renderer\": " + renderer());
             parts.add("\"lives\": " + lives());
         });
@@ -152,6 +154,16 @@ public class VectorsLiquidsControl{
     }
 
     // ---- what planets and sectors keep ----
+
+    /** A text of JSON with each innermost map's entries in order: a map of blocks has them in the order of the blocks'
+     *  identity hashes, which is another in every JVM that ran something else before. */
+    static String inOrder(String json){
+        return java.util.regex.Pattern.compile("\\{([^{}]*)}").matcher(json).replaceAll(m -> {
+            String[] entries = m.group(1).split(",", -1);
+            Arrays.sort(entries);
+            return java.util.regex.Matcher.quoteReplacement("{" + String.join(",", entries) + "}");
+        });
+    }
 
     static String planets(){
         Planet[] planets = {Planets.serpulo, Planets.erekir, Planets.tantros};
@@ -235,7 +247,7 @@ public class VectorsLiquidsControl{
                 case "junk": Core.settings.put(p.name + "-s-" + s.id + "-info", new byte[]{1, 2, 3}); break;
             }
             Sector last = p.getLastSector();
-            steps.add(row(text(op), text(p.name), s == null ? "null" : "" + s.id, arg, result, text(JsonIO.write(p.campaignRules)), p.stats() == null ? "null" : text(JsonIO.write(p.stats())),
+            steps.add(row(text(op), text(p.name), s == null ? "null" : "" + s.id, arg, result, text(JsonIO.write(p.campaignRules)), p.stats() == null ? "null" : text(inOrder(JsonIO.write(p.stats()))),
                 last == null ? "null" : "" + last.id, s == null ? "null" : text(JsonIO.write(s.info))));
         }
         for(Planet p : planets){
@@ -279,6 +291,63 @@ public class VectorsLiquidsControl{
             out.add(row(text(p.name), text(r.difficulty.name()), r.fog, r.hideSpawns, r.randomWaveAI, r.rtsAI, r.pauseDisabled, rules.attackMode, custom, text(JsonIO.write(rules)), rules.env, rules.planet == p, other));
             p.campaignRules = before;
         }
+        return rows(out);
+    }
+
+    /** How a sector's threat reads: on its own, and with a preset of some difficulty. */
+    static String threats(){
+        arc.util.I18NBundle bundle = Core.bundle;
+        Core.bundle = arc.util.I18NBundle.createEmptyBundle();
+        Core.bundle.setProperties(ObjectMap.of("threat.low", "a", "threat.medium", "b", "threat.high", "c", "threat.extreme", "d", "threat.eradication", "e", "threat.unreasonable", "f"));
+        Sector s = Planets.serpulo.sectors.get(20);
+        SectorPreset preset = s.preset, with = SectorPresets.groundZero;
+        float threat = s.threat, difficulty = with.difficulty;
+        Rand rand = new Rand(20);
+        List<String> out = new ArrayList<>();
+        float[] difficulties = {-1f, 0f, SectorDifficulty.eradication, SectorDifficulty.unreasonable, SectorDifficulty.unreasonable + 0.000001f, SectorDifficulty.unreasonable + 1f};
+        for(int n = 0; n < 60; n++){
+            // The steps between two threats, then anything.
+            s.threat = n < 27 ? (n / 3) * 0.125f + (n % 3 - 1) * 0.0001f : rand.random(0f, 1.4f);
+            float d = difficulties[n % 5 == 0 ? n / 5 % difficulties.length : 0];
+            s.preset = d < 0f ? null : with;
+            with.difficulty = d;
+            out.add(row(bits(s.threat), bits(d), text(s.displayThreat())));
+        }
+        s.threat = threat;
+        s.preset = preset;
+        with.difficulty = difficulty;
+        Core.bundle = bundle;
+        return rows(out);
+    }
+
+    /** Whether something is unlocked: here, for the host, and in a campaign or out of it. */
+    static String unlocks() throws Exception{
+        mindustry.net.Net net = Vars.net;
+        Block block = Blocks.router;
+        boolean always = block.alwaysUnlocked;
+        boolean[] is = {false};
+        List<String> out = new ArrayList<>();
+        for(int n = 0; n < 48; n++){
+            // No network at all, a host or someone alone, and a client.
+            int role = n % 3;
+            is[0] = role == 2;
+            Vars.net = role == 0 ? null : new mindustry.net.Net(null){
+                @Override public boolean client(){
+                    return is[0];
+                }
+            };
+            boolean own = (n / 3 & 1) != 0, held = (n / 3 & 2) != 0, campaign = (n / 3 & 8) != 0;
+            block.alwaysUnlocked = (n / 3 & 4) != 0;
+            set(block, UnlockableContent.class, "unlocked", own);
+            Vars.state.rules = new Rules();
+            if(held) Vars.state.rules.researched.add(block);
+            if(campaign) Vars.state.rules.sector = SectorPresets.groundZero.sector;
+            out.add(row(role, own, held, block.alwaysUnlocked, campaign, block.unlocked(), block.unlockedHost(), block.unlockedNow(), block.unlockedNowHost()));
+        }
+        set(block, UnlockableContent.class, "unlocked", false);
+        block.alwaysUnlocked = always;
+        Vars.net = net;
+        Vars.state.rules = new Rules();
         return rows(out);
     }
 
@@ -1145,7 +1214,7 @@ public class VectorsLiquidsControl{
         Time.setDeltaProvider(() -> 1f);
 
         List<String> out = new ArrayList<>();
-        for(int life = 0; life < 10; life++){
+        for(int life = 0; life < 12; life++){
             map.clear();
             map.putAll(indexer);
             Time.clear();
