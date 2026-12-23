@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Sector.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: data, the rect, neighbours and the base/threat queries; no saves, bundle or live game item storage.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: data, the rect, neighbours and the base/threat queries; no saves or live game item storage.
 
 -- A small section of a planet.
 --
@@ -12,9 +12,9 @@
 --     getLight and displayThreat round with Num.f32, mostly inside Vec3's and Plane's own operations.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Saves: save is a Saves.SaveSlot, held but never made here. The bundle: displayThreat's text. The played game:
---     addItems and items read the default team's core and items, which error in Team until Teams' wiring lands.
---     getLight reads Planet.getRotation (the universe).
+--   - Saves: save is a Saves.SaveSlot, held but never made here. The played game: addItems and items read the default
+--     team's core and items, which error in Team until Teams' wiring lands. getLight reads Planet.getRotation (the
+--     universe).
 
 local Blocks = require("../content/Blocks") :: any
 local Core = require("../arc/Core")
@@ -122,8 +122,7 @@ function Sector.displayThreat(self: Sector): string
 	local key = if self.preset ~= nil and Mathf.equal(self.preset.difficulty, SectorDifficulty.unreasonable)
 		then "unreasonable"
 		else Sector.threats[math.min(Num.toInt(f32(self.threat / step)), #Sector.threats - 1) + 1]
-	local bundle: any = notPorted("bundle")
-	return "[#" .. color .. "]" .. bundle.get("threat." .. key)
+	return "[#" .. color .. "]" .. Core.bundle:get("threat." .. key)
 end
 
 function Sector.unlocked(self: Sector): boolean
