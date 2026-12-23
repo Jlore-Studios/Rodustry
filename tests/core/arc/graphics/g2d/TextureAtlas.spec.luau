@@ -106,7 +106,14 @@ return {
 			assert.equal(atlas:find("nothing").name, case.error)
 		end
 		local page = data:getPages():get(1)
-		assert.truthy(page.texture:getMinFilter() == page.minFilter and page.texture:getVWrap() == page.vWrap)
+		local atlas = TextureAtlas.new(data)
+		local texture
+		for _, one in atlas:getTextures() do
+			texture = if one.name == page.textureFile:name() then one else texture
+		end
+		assert.truthy(texture:getMinFilter() == page.minFilter and texture:getVWrap() == page.vWrap)
+		-- Upstream keeps the textures it makes to itself: an atlas of the same data makes its own.
+		assert.equal(page.texture, nil)
 	end,
 
 	["createPatch gives Java's nine patch, or throws"] = function()

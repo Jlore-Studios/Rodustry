@@ -109,6 +109,8 @@ local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local Rect = require("../src/core/arc/math/geom/Rect")
 local RegenProjector = require("../src/core/world/blocks/defense/RegenProjector") :: any
 local Sounds = require("../src/core/gen/Sounds")
+local Stat = require("../src/core/world/meta/Stat") :: any
+local StatCat = require("../src/core/world/meta/StatCat") :: any
 local Styles = require("../src/core/ui/Styles")
 local Team = require("../src/core/game/Team")
 local Tex = require("../src/core/gen/Tex")
@@ -173,6 +175,7 @@ local STATICS: { { name: string, module: any, field: string } } = {
 	-- A client's control takes it from its atlas.
 	{ name = "Draw.sclField", module = Draw, field = "sclField" },
 	{ name = "PathClock.maxSteps", module = PathClock, field = "maxSteps" },
+	{ name = "PathClock.maxSearch", module = PathClock, field = "maxSearch" },
 	-- The clock that a host gives the counters.
 	{ name = "PerfCounter.nanos", module = PerfCounter, field = "nanos" },
 }
@@ -188,6 +191,9 @@ for _, field in globals.MADE_BY_INIT do
 end
 -- Made once the content is initialized, and dropped by Vars.init().
 mayChange["Vars.emptyTile"] = true
+
+-- How many categories and stats the game has.
+local statCats, stats = StatCat.all.size, Stat.all.size
 
 -- What a click runs until a game's UI says otherwise.
 local clicked = ClickListener.clickedField
@@ -294,6 +300,11 @@ function globals.fresh()
 		end
 	end
 	Tooltips.forgetInstance()
+	-- The dead entities that wait to be used again: the next Groups.update() does that, and each asks for random numbers.
+	Groups.updatePooling()
+	-- A category or a stat adds itself to these as it is made.
+	StatCat.all:truncate(statCats)
+	Stat.all:truncate(stats)
 	-- What UI.init and Vars.loadSettings set for the game they start.
 	Colors.reset()
 	Dialog.setShowAction(nil)

@@ -5,6 +5,7 @@
 
 local assert = require("../assert")
 local host = require("./host")
+local pixels = require("./pixels")
 local roblox: any = require("@lune/roblox")
 local Assets = require("../../roblox/client/render/Assets")
 local Space = require("../../roblox/shared/Space")
@@ -66,7 +67,89 @@ local function scenery(part: any)
 	end
 end
 
+-- A font's page notes this (HostFonts). images: its icons' sprites.
+local function glyph(code: number, parameter: any?, images: ((code: number) -> string?)?): any
+	local what = look("glyph")
+	what.code = code
+	what.font = {
+		face = {
+			font = roblox.Enum.Font.RobotoMono,
+			line = 1.2,
+			boxHeight = function(size: number): number
+				return size * 1.6
+			end,
+			images = images,
+		},
+		parameter = {
+			size = 10,
+			borderWidth = if parameter ~= nil then parameter.borderWidth or 0 else 0,
+			borderColor = { r = 0, g = 0, b = 1, a = 1 },
+			shadowOffsetY = if parameter ~= nil then parameter.shadowOffsetY or 0 else 0,
+			shadowColor = { r = 1, g = 0, b = 0, a = 0.5 },
+		},
+	}
+	return what
+end
+
 return {
+	["a character is a label on a clear part"] = function()
+		local backend = setup()
+		local sprite = backend:create(glyph(string.byte("A")))
+		backend:setSize(sprite, 8, 16)
+		backend:setColor(sprite, 0, 1, 0, 0.75)
+		backend:setFlip(sprite, false, false)
+		backend:move({ sprite }, { 100, 50, 1, 0 }, 1)
+		scenery(sprite.part)
+		pointAt(sprite.part, 1, 0, -1, 104, 58, "right top")
+		assert.equal(sprite.part.Transparency, 1)
+		local gui = sprite.part:FindFirstChildOfClass("SurfaceGui")
+		assert.equal(gui.Face, roblox.Enum.NormalId.Top)
+		assert.equal(gui.CanvasSize, roblox.Vector2.new(32, 64))
+		local label = gui:GetChildren()[1]
+		assert.equal({ label.ClassName, label.Text, label.Visible }, { "TextLabel", "A", true })
+		assert.equal(label.Size, roblox.UDim2.fromScale(1, 1))
+		assert.equal(label.Position, roblox.UDim2.fromOffset(0, 0))
+		assert.equal(label.TextColor3, roblox.Color3.new(0, 1, 0))
+		assert.equal(label.TextTransparency, 0.25)
+		-- The box is 16 high for a font of 10, whose line is 12, and the canvas 64.
+		assert.near(label.TextSize, 48, 1e-4)
+		assert.equal(#sprite.part:GetChildren(), 1)
+
+		local drawn = backend:create(glyph(65, { borderWidth = 1, shadowOffsetY = 2 }))
+		backend:setSize(drawn, 16, 16)
+		backend:setColor(drawn, 1, 1, 1, 0.5)
+		local shadow = drawn.part:FindFirstChildOfClass("SurfaceGui"):GetChildren()[1]
+		assert.equal(shadow.TextColor3, roblox.Color3.new(1, 0, 0))
+		assert.equal(shadow.TextTransparency, 0.75)
+		assert.equal(shadow.Position, roblox.UDim2.fromOffset(0, 8))
+		local text = shadow:FindFirstChildOfClass("TextLabel")
+		assert.equal(text.Position, roblox.UDim2.fromOffset(0, -8))
+		assert.equal(text:FindFirstChildOfClass("UIStroke").Thickness, 4)
+		backend:destroy(drawn)
+	end,
+
+	["an icon among characters is its sprite, at its own shape"] = function()
+		local backend = setup()
+		local function images(code: number): string?
+			return if code == 1 then "duo" elseif code == 2 then "nope" else nil
+		end
+		local sprite = backend:create(glyph(1, nil, images))
+		backend:setSize(sprite, 8, 16)
+		backend:setColor(sprite, 1, 0, 0, 0.5)
+		local gui = sprite.part:FindFirstChildOfClass("SurfaceGui")
+		assert.equal(gui.CanvasSize, roblox.Vector2.new(32, 64))
+		local label = gui:GetChildren()[1]
+		assert.equal({ label.ClassName, label.Image }, { "ImageLabel", "rbxassetid://7" })
+		assert.equal(label.ScaleType, roblox.Enum.ScaleType.Fit)
+		assert.equal(label.ImageColor3, roblox.Color3.new(1, 0, 0))
+		assert.equal(label.ImageTransparency, 0.5)
+		local missing = backend:create(glyph(2, nil, images))
+		backend:setSize(missing, 8, 16)
+		backend:setColor(missing, 1, 1, 1, 1)
+		assert.equal(missing.part.Color, roblox.Color3.new(1, 0, 1))
+		assert.equal(missing.part.Transparency, 0)
+	end,
+
 	["a scene lies where the sprite is, and isn't the sprite's own"] = function()
 		local backend = setup()
 		local scene = roblox.Instance.new("Frame")
@@ -427,5 +510,116 @@ return {
 		assert.equal(parts[4].source.data, { p = roblox.Vector2.new(116, 248), s = roblox.Vector2.new(16, 16) })
 		assert.equal(parts[6].source.data, { p = roblox.Vector2.new(0, 0), s = roblox.Vector2.new(32, 32) })
 		assert.equal({ pages["rbxassetid://20"].destroyed, pages["rbxassetid://21"].destroyed }, { true, false })
+	end,
+
+	["chunks share a few canvases: each shows what stays as soon as that is made"] = function()
+		local world = host.new()
+		local service = pixels.service()
+		world.services.AssetService = service
+		-- What waits for a frame, or for what stays.
+		local waiting: { thread } = {}
+		local function wait()
+			table.insert(waiting, coroutine.running())
+			coroutine.yield()
+		end
+		local function frames(count: number)
+			for _ = 1, count do
+				local now = waiting
+				waiting = {}
+				for _, thread in now do
+					assert.truthy(coroutine.resume(thread))
+				end
+			end
+		end
+		world.task.wait, service.slow = wait, wait
+		local list: any = { count = 0 }
+		local FloorBaker = world.load("roblox/client/render/FloorBaker")
+		local parent = roblox.Instance.new("Folder")
+		local ground = FloorBaker.new(Assets.new(), parent)
+		local walls = FloorBaker.new(Assets.new(), parent, nil, ground.canvases)
+		local function shown(floor: any): { string }
+			local out = {}
+			for _, decal in floor.part:GetChildren() do
+				table.insert(out, string.match(decal.TextureContent.Uri, "^%a+") :: string)
+			end
+			table.sort(out)
+			return out
+		end
+
+		-- Its canvas at once, what stays over that, and then only what stays.
+		local first = { x = 0, y = 0 }
+		assert.equal(ground:bake(first, { list }), true)
+		local floor = ground.floors[first]
+		local canvas = floor.image
+		assert.equal(shown(floor), { "object" })
+		frames(1)
+		assert.equal(shown(floor), { "object", "opaque" })
+		frames(9)
+		assert.equal({ shown(floor), ground.canvases.free }, { { "object", "opaque" }, {} })
+		frames(1)
+		assert.equal(shown(floor), { "opaque" })
+		assert.equal(ground.canvases.free, { canvas })
+
+		-- A map of them, floor and walls, takes no more than six canvases: the next ones wait for one.
+		local baked = 0
+		local chunks = {}
+		for i = 1, 20 do
+			chunks[i] = { x = i, y = 0 }
+		end
+		local baking = coroutine.create(function()
+			for _, chunk in chunks do
+				assert.equal(ground:bake(chunk, { list }, wait), true)
+				assert.equal(walls:bake(chunk, { list }, wait), true)
+				baked += 1
+			end
+		end)
+		assert.truthy(coroutine.resume(baking))
+		assert.equal({ baked, service.count() }, { 3, 6 })
+		local most = 0
+		for _ = 1, 200 do
+			frames(1)
+			most = math.max(most, service.count())
+		end
+		assert.equal({ baked, most, #ground.canvases.free }, { 20, 6, 6 })
+		for _, chunk in chunks do
+			assert.equal({ shown(ground.floors[chunk]), shown(walls.floors[chunk]) }, { { "opaque" }, { "opaque" } })
+		end
+
+		-- Baked again while the last is still on its way: that one doesn't come.
+		assert.equal(ground:bake(first, { list }), true)
+		assert.equal(ground:bake(first, { list }), true)
+		assert.equal(#floor.part:GetChildren(), 1)
+		local content = floor.decal.TextureContent
+		frames(1)
+		assert.equal(service.opaques, 43)
+		assert.equal({ content == world.contents[floor.image], shown(floor) }, { true, { "object", "opaque" } })
+		frames(20)
+		assert.equal({ shown(floor), service.count(), #ground.canvases.free }, { { "opaque" }, 6, 6 })
+
+		-- One that goes meanwhile takes its canvas along, and so do the others that no chunk shows, when asked.
+		assert.equal(ground:bake(first, { list }), true)
+		ground:drop(first)
+		assert.equal(service.count(), 6)
+		frames(20)
+		assert.equal(service.count(), 5)
+		walls:rest()
+		assert.equal({ service.count(), ground.canvases.count, #ground.canvases.free }, { 0, 0, 0 })
+
+		-- Where nothing that stays can be made, each chunk keeps its canvas, as many as there is memory for.
+		service.stays = false
+		for i = 1, 8 do
+			assert.equal(ground:bake(chunks[i], { list }), true)
+			frames(20)
+			assert.equal(shown(ground.floors[chunks[i]])[1], "object")
+		end
+		assert.equal(service.count(), 8)
+		assert.equal(ground:bake(chunks[1], { list }), true)
+		frames(20)
+		assert.equal({ service.count(), #ground.canvases.free }, { 9, 1 })
+		for i = 1, 8 do
+			ground:drop(chunks[i])
+		end
+		ground:rest()
+		assert.equal(service.count(), 0)
 	end,
 }

@@ -10,7 +10,8 @@
 --   - find(name), find(name, String def) and find(name, TextureRegion def) are one find. A nil default counts as one
 --     given, as Java's null does: find(name, nil) is nil where find(name) is the error region.
 --   - error is a Luau global but also a field name here, which Luau allows: atlas.error is the error region.
---   - TextureAtlas(), TextureAtlas(TextureAtlasData) and TextureAtlas(packFile, imagesDir, flip) are one new. A page's
+--   - TextureAtlas(), TextureAtlas(TextureAtlasData) and TextureAtlas(packFile, imagesDir, flip) are one new, whose
+--     packFile can be the name of an internal file. A page's
 --     Texture is named by its image file, and is as large as the page says. The file is read when getPixmap needs it.
 --   - TextureAtlasData.new(packFile, imagesDir, flip) reads a pack file, whose Fi has reads(); without one it is empty,
 --     to fill (src/view/Sprites does).
@@ -20,11 +21,14 @@
 --   - putRegion(region) is the port's, for PixmapPacker, which upstream has add to getRegions() and getRegionMap().
 --   - mapRegion(name, region?) is the port's, for what upstream does to getRegionMap() itself.
 --   - white() keeps its name, and the field it caches in is whiteField (CLAUDE.md, rule 3).
+local Core = require("../../Core")
+local Disposable = require("../../util/Disposable")
 local JavaEnum = require("../../../java/JavaEnum")
 local NinePatch = require("./NinePatch")
 local ObjectMap = require("../../struct/ObjectMap")
 local ObjectSet = require("../../struct/ObjectSet")
 local PixmapRegion = require("./PixmapRegion")
+local Pixmaps = require("../Pixmaps")
 local Seq = require("../../struct/Seq")
 local Texture = require("../Texture")
 local TextureRegion = require("./TextureRegion")
@@ -249,20 +253,23 @@ TextureAtlas.TextureAtlasData = TextureAtlasData
 export type TextureAtlas = any
 
 local function load(self: TextureAtlas, data: TextureAtlasData)
+	local pageToTexture: { [any]: any } = {}
 	for _, page in data.pages do
-		if page.texture == nil then
-			page.texture = Texture.new(page.textureFile:name(), page.width, page.height)
-			page.texture.data = Texture.fileData(page.textureFile)
+		local texture = page.texture
+		if texture == nil then
+			texture = Texture.new(page.textureFile:name(), page.width, page.height)
+			texture.data = Texture.fileData(page.textureFile)
 		end
-		page.texture:setFilter(page.minFilter, page.magFilter)
-		page.texture:setWrap(page.uWrap, page.vWrap)
-		self.textures:add(page.texture)
+		texture:setFilter(page.minFilter, page.magFilter)
+		texture:setWrap(page.uWrap, page.vWrap)
+		self.textures:add(texture)
+		pageToTexture[page] = texture
 	end
 
 	for _, region in data.regions do
 		local width, height = region.width, region.height
 		local atlasRegion = AtlasRegion.new(
-			region.page.texture,
+			pageToTexture[region.page],
 			region.left,
 			region.top,
 			if region.rotate then height else width,
@@ -313,6 +320,23 @@ function RegionMap.clear(self: any, maximumCapacity: number?)
 	ObjectMap.clear(self, maximumCapacity)
 end
 
+-- What an iterator over it removes is gone from byName too.
+local function removeNamed(iterator: any)
+	local index = iterator.currentIndex
+	local name = if index >= 0 then iterator.map.keyTable[index + 1] else nil
+	getmetatable(iterator).remove(iterator)
+	iterator.map.byName[name :: string] = nil
+end
+
+for _, name in { "entries", "values", "keys" } do
+	local get = (ObjectMap :: any)[name]
+	RegionMap[name] = function(self: any): any
+		local iterator = get(self)
+		iterator.remove = removeNamed
+		return iterator
+	end
+end
+
 -- new(): an empty atlas to which regions can be added. new(data): what a TextureAtlasData, or nil, lists. new(packFile,
 -- imagesDir?, flip?): the pack file's; if flip is true, all regions loaded will be flipped for use with a perspective
 -- where 0,0 is the upper left corner.
@@ -328,6 +352,9 @@ function TextureAtlas.new(from: any?, imagesDir: any?, flip: boolean?): TextureA
 	self.error = nil
 	self.whiteField = nil
 	self.drawableScale = 1
+	if type(from) == "string" then
+		from = Core.files:internal(from)
+	end
 	if from ~= nil then
 		if getmetatable(from) == TextureAtlasData then
 			load(self, from)
@@ -344,8 +371,10 @@ end
 -- Returns a new texture atlas with only a blank texture region.
 function TextureAtlas.blankAtlas(): TextureAtlas
 	local a = TextureAtlas.new()
-	-- Pixmaps.blankTextureRegion(): one white pixel.
-	a.whiteField = AtlasRegion.new(TextureRegion.new(Texture.new("white", 1, 1)))
+	local white = Pixmaps.blankTextureRegion()
+	-- The host knows it by this name.
+	white.texture.name = "white"
+	a.whiteField = AtlasRegion.new(white)
 	return a
 end
 
@@ -553,6 +582,8 @@ end
 
 -- Releases all resources associated with this TextureAtlas instance. This releases all the textures backing all
 -- TextureRegions and Sprites, which should no longer be used after calling dispose.
+TextureAtlas.isDisposed = Disposable.isDisposed
+
 function TextureAtlas.dispose(self: TextureAtlas)
 	for _, texture in self.textures do
 		texture:dispose()

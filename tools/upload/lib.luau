@@ -145,6 +145,12 @@ local function pack(host: Host, name: string, rows: { any }, out: { Image }, dra
 	finish()
 end
 
+-- What the place calls one of the pictures the game loads by name, "sprites/clouds.png": roblox/client/Textures says the
+-- same.
+function lib.nameOf(path: string): string
+	return (string.gsub(path, "^sprites/", ""))
+end
+
 -- Everything to upload: the rows of data/upstream/sprites.json on pages, and one by one the pictures the game loads by name,
 -- { width, height } by "sprites/clouds.png", and the cursors, by "hand". The icon font's characters are on the interface's
 -- pages.
@@ -180,7 +186,7 @@ function lib.images(host: Host, rows: { any }, pictures: { [string]: { number } 
 	end
 	table.sort(names)
 	for _, path in names do
-		local name = string.gsub(path, "^sprites/", "")
+		local name = lib.nameOf(path)
 		local size = pictures[path]
 		table.insert(out, {
 			name = name,

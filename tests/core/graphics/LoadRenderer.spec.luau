@@ -31,6 +31,10 @@ local Time: any = require("../../../src/core/arc/util/Time")
 local Vars: any = require("../../../src/core/Vars")
 local Version: any = require("../../../src/core/core/Version")
 
+-- The first mesh of a planet loads PlanetGenerator, and that loads the keys, which read Core.settings as they are made.
+-- They are loaded here, while there are none: setup()'s have only a size.
+require("../../../src/core/input/Binding")
+
 local vectors: any = json.decode(fs.readFile("data/upstream/vectors/loadrenderer.json"))
 
 -- VectorsViewLoading.files.

@@ -49,9 +49,6 @@ local function getSeq(): any
 end
 
 local TWO32 = 4294967296
--- 0x9E3779B97F4A7C15, the golden ratio's long, as its high and low words, the low one in 16-bit halves.
-local GOLDEN_HI, GOLDEN_LO = 0x9E3779B9, 0x7F4A7C15
-local GOLDEN_LO1, GOLDEN_LO0 = GOLDEN_LO // 65536, GOLDEN_LO % 65536
 local LOAD_FACTOR = f32(0.8)
 
 local ObjectSet = {}
@@ -86,18 +83,13 @@ type IteratorFields = {
 export type ObjectSetIterator = typeof(setmetatable({} :: IteratorFields, ObjectSetIterator))
 
 -- Java's (int)(hash * 0x9E3779B97F4A7C15L >>> shift), for an int hash and a shift from 33 to 63: the high word of
--- the long product, shifted. The product's low word never reaches the result, so this sums the high word's parts,
--- splitting hash * GOLDEN_LO in 16-bit halves so no partial product passes 2^53.
+-- the long product, shifted. The product's low word never reaches the result, so this sums the high word's parts: what
+-- hash * 0x7F4A7C15 carries into it, and hash * 0x9E3779B9. The hash is split in 16-bit halves, the upper one signed, so
+-- no partial product passes 2^53. The maps with int keys have a copy, which the compiler inlines there.
 function ObjectSet.fibonacci(hash: number, shift: number): number
-	local h = hash % TWO32
-	local a1, a0 = h // 65536, h % 65536
-	local carry = a1 * GOLDEN_LO1 + ((a1 * GOLDEN_LO0 + a0 * GOLDEN_LO1) * 65536 + a0 * GOLDEN_LO0) // TWO32
-	local high = carry + Num.imul(h, GOLDEN_HI)
-	if hash < 0 then
-		-- A negative int's long is 0xFFFFFFFF in its high word: that word times GOLDEN_LO adds -GOLDEN_LO up here.
-		high -= GOLDEN_LO
-	end
-	return bit32.rshift(high % TWO32, shift - 32)
+	local a1, a0 = hash // 65536, hash % 65536
+	local carry = (a1 * 0x7F4A7C15 + a0 * 0x7F4A7C15 // 65536) // 65536
+	return bit32.rshift((carry + a1 * 0x9E3779B9 % 65536 * 65536 + a0 * 0x9E3779B9) % TWO32, shift - 32)
 end
 
 -- Java's static tableSize: the power of two a table needs to hold capacity keys under loadFactor.

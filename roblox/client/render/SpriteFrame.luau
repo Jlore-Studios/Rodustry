@@ -25,6 +25,9 @@ local Shapes = require("./Shapes")
 local SpriteFrame = {}
 SpriteFrame.__index = SpriteFrame
 
+-- How many steps to take between two calls of rest.
+local REST = 2048
+
 -- A sprite, and what the backend was last told about it.
 type Slot = {
 	sprite: Backend.Sprite,
@@ -62,8 +65,12 @@ export type Options = {
 	images: Images?,
 	-- What bakes the floor's chunks. Without it, they are kept as any list is.
 	floors: Floors?,
+	-- What bakes them where a list shows the floor through a transform, as the map editor does on the screen.
+	charts: Charts?,
 	-- What draws the lights in the dark.
 	lights: Lights?,
+	-- Lets a frame of Roblox's go by if this one has gone on for long (Breaks): a large map's shadows are 100,000 steps.
+	rest: (() -> ())?,
 	-- What shows the planets. Only a screen's backend has a place for it.
 	scenes: Scenes?,
 	-- What shows the planet behind a map, which is drawn into a buffer.
@@ -107,6 +114,17 @@ export type Lights = {
 	shown: (self: any) -> (any?, number, number, number, number),
 }
 
+-- Charts.luau's side of this: a step that draws a chunk's layer, through a transform, in a box of the list's units. False
+-- if the step's list is to be shown. Otherwise there may be an image to show, and where: its middle and its size.
+export type Charts = {
+	see: (
+		self: any,
+		step: any,
+		transform: { number },
+		box: { number }
+	) -> (boolean, any?, number, number, number, number, any?),
+}
+
 -- Floors.luau's side of this.
 export type Floors = {
 	-- Shows a chunk's layer at a level. False if it can't, and the list is to be kept.
@@ -126,6 +144,9 @@ type Shown = {
 	moveY: number,
 	growX: number,
 	growY: number,
+	-- Of a grown one, the image and the part of it that is asked for: a quad shows no more.
+	image: string?,
+	at: { number }?,
 	-- Another whose key is the same.
 	next: Shown?,
 }
@@ -139,6 +160,8 @@ type Kept = {
 	transform: { number }?,
 	-- What was seen of it, if it is cut to that.
 	box: { number }?,
+	-- The scissor it was cut to.
+	clip: { number }?,
 	seen: number,
 	hidden: boolean,
 }
@@ -146,7 +169,15 @@ type Kept = {
 type Mode = "screen" | "draw" | "skip" | "light" | "background" | "mask"
 
 -- The sprites of one look: the first `used` show this frame, and `last` did in the frame before.
-type Pool = { look: Backend.Look, slots: { Slot }, used: number, last: number, idle: number }
+type Pool = {
+	look: Backend.Look,
+	slots: { Slot },
+	used: number,
+	last: number,
+	idle: number,
+	-- Its key, if it is of an image made as the game runs.
+	object: string?,
+}
 
 export type SpriteFrame = typeof(setmetatable(
 	{} :: {
@@ -266,6 +297,7 @@ local function poolOf(
 			used = 0,
 			last = 0,
 			idle = 0,
+			object = nil,
 		}
 		self.pools[key] = pool
 		table.insert(self.order, pool)
@@ -329,6 +361,7 @@ local function newShown(self: SpriteFrame, texture: any, u: number, v: number, u
 			-- Texture coordinates go down, and the world's up.
 			shown.moveX = (0.5 - (u + u2) / 2) * shown.growX
 			shown.moveY = ((v + v2) / 2 - 0.5) * shown.growY
+			shown.image, shown.at = nameOf(texture), { u, v, u2, v2 }
 			u, v, u2, v2 = 0, 0, 1, 1
 		end
 	end
@@ -372,7 +405,7 @@ local function objectPool(self: SpriteFrame, object: any, u: number, v: number, 
 	local pool = self.pools[key]
 	if pool == nil then
 		pool = poolOf(self, key, "image", nil, u, v, u2, v2)
-		pool.look.object = object
+		pool.look.object, pool.object = object, key
 	end
 	return pool
 end
@@ -599,6 +632,22 @@ local function keep(self: SpriteFrame, given: any)
 	if floors ~= nil and given.chunk ~= nil and self.transform == nil and floors:see(given, base) then
 		return
 	end
+	local charts, transform = self.options.charts, self.transform
+	if charts ~= nil and given.chunk ~= nil and transform ~= nil then
+		local seen, image, x, y, width, height, under =
+			charts:see(given, transform, if self.scissored then self.clip else self.box)
+		if seen then
+			if image ~= nil and clipped(self, "image", x, y, width, height, 0) then
+				if under ~= nil then
+					local pool = objectPool(self, under, 0, 0, 1, 1)
+					show(self, pool, x, y, base, 0, width, height, false, false, 0xffffff, 1)
+				end
+				show(self, objectPool(self, image, 0, 0, 1, 1), x, y, base, 0, width, height, false, false, 0xffffff, 1)
+				levels:reach(base)
+			end
+			return
+		end
+	end
 
 	local key = given.spot or given
 	local kept = self.kept[key]
@@ -622,16 +671,19 @@ local function keep(self: SpriteFrame, given: any)
 	end
 	kept.seen = self.frame
 	local box = if given.spot == nil then self.box else nil
+	local clip = if self.scissored then self.clip else nil
 	if
 		kept.hidden
 		or kept.step ~= given
 		or kept.base ~= base
 		or not sameTransform(kept.transform, self.transform)
 		or (box ~= nil and not sameBox(kept.box, box))
+		or (if clip ~= nil then not sameBox(kept.clip, clip) else kept.clip ~= nil)
 	then
 		kept.hidden, kept.step, kept.base, kept.transform = false, given, base, self.transform
 		kept.box = if box ~= nil then table.clone(box) else nil
-		kept.top = kept.frame:showKept(given.list, base, self.transform, kept.box)
+		kept.clip = if clip ~= nil then table.clone(clip) else nil
+		kept.top = kept.frame:showKept(given.list, base, self.transform, kept.box, kept.clip)
 	end
 	levels:reach(kept.top)
 end
@@ -908,19 +960,20 @@ function SpriteFrame.show(
 	end
 end
 
--- Shows a list that is kept, over a level: all of it, or what is in a box (left, bottom, right, top). Returns the
--- highest level in it.
+-- Shows a list that is kept, over a level: all of it, or what is in a box (left, bottom, right, top), cut to the scissor
+-- if there is one. Returns the highest level in it.
 function SpriteFrame.showKept(
 	self: SpriteFrame,
 	list: any,
 	base: number,
 	transform: { number }?,
-	box: { number }?
+	box: { number }?,
+	clip: { number }?
 ): number
 	if box ~= nil then
-		self:draw(list, box[1], box[2], box[3], box[4], 1, base, transform)
+		self:draw(list, box[1], box[2], box[3], box[4], 1, base, transform, clip)
 	else
-		self:draw(list, -math.huge, -math.huge, math.huge, math.huge, 1, base, transform)
+		self:draw(list, -math.huge, -math.huge, math.huge, math.huge, 1, base, transform, clip)
 	end
 	return self.levels.top
 end
@@ -929,7 +982,11 @@ end
 function SpriteFrame.buffers(self: SpriteFrame, list: any)
 	self.mode = "screen"
 	table.clear(self.modes)
+	local rest = self.options.rest
 	for i = 0, list.count - 1 do
+		if rest ~= nil and i % REST == REST - 1 then
+			rest()
+		end
 		local kind = list:kind(i)
 		local name = if kind == list.CALL then list:source(i).name else nil
 		if name == "bufferBegin" or name == "bufferEnd" then
@@ -963,10 +1020,14 @@ function SpriteFrame.draw(
 	top: number,
 	pixels: number,
 	base: number,
-	transform: { number }?
+	transform: { number }?,
+	clip: { number }?
 )
 	local levels = self.levels
-	self.outer, self.inner, self.transform, self.scissored = transform, nil, transform, false
+	self.outer, self.inner, self.transform, self.scissored = transform, nil, transform, clip ~= nil
+	if clip ~= nil then
+		table.move(clip, 1, 4, 1, self.clip)
+	end
 	self.runLayer = nil
 	self.mode, self.fade = "screen", 1
 	table.clear(self.modes)
@@ -990,7 +1051,11 @@ function SpriteFrame.draw(
 
 	local images = self.options.images
 	local SPRITE, QUAD, CALL = list.SPRITE, list.QUAD, list.CALL
+	local rest = self.options.rest
 	for i = 0, list.count - 1 do
+		if rest ~= nil and i % REST == REST - 1 then
+			rest()
+		end
 		local kind = list:kind(i)
 		if kind == CALL and target(self, list, i) then
 			continue
@@ -1081,7 +1146,7 @@ function SpriteFrame.draw(
 	end
 
 	-- What the last frame showed and this one doesn't.
-	local backend = self.backend
+	local backend, gone = self.backend, false
 	for _, pool in self.order do
 		hideFrom(self, pool, pool.used + 1, pool.last)
 		if #pool.slots > pool.used then
@@ -1092,9 +1157,21 @@ function SpriteFrame.draw(
 					backend:destroy(pool.slots[n].sprite)
 					pool.slots[n] = nil
 				end
+				gone = gone or pool.used == 0 and pool.object ~= nil
 			end
 		else
 			pool.idle = 0
+		end
+	end
+	if gone then
+		-- An image made as the game runs doesn't come back once another took its place.
+		for n = #self.order, 1, -1 do
+			local pool = self.order[n]
+			if pool.object ~= nil and #pool.slots == 0 then
+				table.remove(self.order, n)
+				self.pools[pool.object] = nil
+				self.pages[pool.look.object] = nil
+			end
 		end
 	end
 
@@ -1150,10 +1227,10 @@ function SpriteFrame.object(
 		if black then
 			color, alpha = 0, 1
 		end
-		local cut = self.cut
-		cut[1], cut[2], cut[3], cut[4] = 0, 0, 0, 0
-		local pool = objectPool(self, object, 0, 0, 1, 1)
-		show(self, pool, x, y, self.levels:over(), rotation, width, height, flipX, flipY, color, alpha)
+		if clipped(self, "image", x, y, width, height, rotation) then
+			local pool = objectPool(self, object, 0, 0, 1, 1)
+			show(self, pool, x, y, self.levels:over(), rotation, width, height, flipX, flipY, color, alpha)
+		end
 		return
 	end
 	local pool = objectPool(self, object, minU, minV, maxU, maxV)
@@ -1224,9 +1301,8 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 			pool = imagePool(self, "white", 0, 0, 1, 1)
 		else
 			local shown = shownOf(self, list:source(i), u1, v1, u3, v3)
-			pool = if shown.grown
-				then imagePool(self, nameOf(list:source(i)), shown.u, shown.v, shown.u2, shown.v2)
-				else shown.pool
+			local at = shown.at
+			pool = if at ~= nil then imagePool(self, shown.image :: string, at[1], at[2], at[3], at[4]) else shown.pool
 		end
 		if pool == nil then
 			return

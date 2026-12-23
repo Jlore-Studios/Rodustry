@@ -114,6 +114,7 @@ BuildTurret.BuildTurretBuild = BuildTurretBuild
 BuildTurret.buildClass = BuildTurretBuild
 BuildTurretBuild[ControlBlock :: any] = true
 BuildTurretBuild.isControlled = ControlBlock.isControlled
+BuildTurretBuild.shouldAutoTarget = ControlBlock.shouldAutoTarget
 
 -- Java's `build instanceof ConstructBuild`. Required on use: ConstructBlock reaches the blocks.
 local function isConstructBuild(build: any): boolean

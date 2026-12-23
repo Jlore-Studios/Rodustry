@@ -35,6 +35,7 @@ local Icon = require("../../src/core/gen/Icon") :: any
 local json = require("../json") :: any
 local lib = require("../upload/lib") :: any
 local Pictures = require("../../roblox/client/Pictures") :: any
+local pixels = require("../../tests/roblox/pixels") :: any
 local players = require("../../tests/roblox/players")
 local sounds = require("../../tests/roblox/sounds") :: any
 local Vars = require("../../src/core/Vars") :: any
@@ -105,6 +106,7 @@ world.replicated.RodustryFiles.InvokeServer = function(_self: any, path: string)
 	end
 	return if fs.isFile(ASSETS .. path) then buffer.fromstring(fs.readFile(ASSETS .. path)) else nil
 end
+player.world.date = os.time() * 1000
 if phone then
 	player.uis.TouchEnabled, player.uis.MouseEnabled, player.uis.KeyboardEnabled = true, false, false
 end
@@ -121,47 +123,57 @@ if out ~= nil then
 	end
 end
 
+-- The images made as the game runs hold their pixels, but no other image that is drawn into them.
+local service = pixels.service()
+world.services.AssetService = service
+-- What an object shows: an image's uri, which for one made as the game runs is the one its content was given. Content that
+-- can't be edited stays as its image was.
+local contents: { [string]: any } = {}
+local makeContent = service.CreateDataModelContentAsync
+function service.CreateDataModelContentAsync(self: any, content: any): (any, any)
+	local result, fixed = makeContent(self, content)
+	for image, of in world.contents do
+		if of == content and fixed ~= nil then
+			local data = if image.painted == nil then buffer.create(buffer.len(image.data)) else nil
+			if data ~= nil then
+				buffer.copy(data, 0, image.data)
+			end
+			contents[fixed.Uri] = { Size = image.Size, painted = image.painted, data = data }
+		end
+	end
+	return result, fixed
+end
 local folder = clients.scenery(player, function() end)
 player.camera.ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT)
 world.workspace.CurrentCamera = player.camera
 sounds.use(world, {})
--- The floor is an EditableImage on Roblox, which Lune has none of: its chunks, as what they are made of.
-local floors: { [string]: { level: number, draws: { any } } } = {}
-local FloorBaker = world.load("roblox/client/render/FloorBaker")
-FloorBaker.new = function(assets: any): any
-	return setmetatable({ assets = assets, floors = {} }, FloorBaker)
-end
-FloorBaker.bake = function(self: any, chunk: any, lists: { any }): (boolean, boolean)
-	local draws = {}
+-- What the floor is painted with is noted, for picture.js to draw.
+world.load("roblox/client/render/FloorBaker").paint = function(
+	image: any,
+	lists: { any },
+	left: number,
+	top: number,
+	sharp: number,
+	assets: any
+): boolean
+	image.painted = {}
 	for _, list in lists do
 		for i = 0, list.count - 1 do
 			local source = if list:kind(i) == list.SPRITE then list:source(i) else nil
-			local a = source and self.assets:get(source.name)
+			local a = source and assets:get(source.name)
 			if a then
 				local u, v, u2, v2 = list:uv(i)
 				local x, y, width, height, rotation = list:rect(i)
-				table.insert(draws, {
+				table.insert(image.painted, {
 					image = a.image,
 					from = { (a.left or 0) + math.min(u, u2) * a.width, (a.top or 0) + math.min(v, v2) * a.height },
 					size = { math.abs(u2 - u) * a.width, math.abs(v2 - v) * a.height },
-					to = { x, y, width, height, rotation },
+					to = { (x - left) * sharp, (top - y) * sharp, width * sharp, height * sharp, -rotation },
 				})
 			end
 		end
 	end
-	self.floors[chunk] = { level = 0 }
-	floors[`{self} {chunk}`] = { level = 0, draws = draws }
-	return true, false
-end
-FloorBaker.place = function(self: any, chunk: any, level: number)
-	local floor = floors[`{self} {chunk}`]
-	if floor ~= nil then
-		floor.level = level
-	end
-end
-FloorBaker.drop = function(self: any, chunk: any)
-	self.floors[chunk] = nil
-	floors[`{self} {chunk}`] = nil
+	return false
 end
 world.load("roblox/client/render/Assets").new = function(): any
 	return player.assets
@@ -345,6 +357,7 @@ luau.load(script, {
 	environment = {
 		Vars = Vars,
 		Core = Core,
+		Icon = Icon,
 		Vec2 = Vec2,
 		player = player,
 		print = print,
@@ -370,11 +383,12 @@ luau.load(script, {
 
 print(`{ticks} ticks, {math.round(bytes / ticks * 60 / 1024 * 10) / 10} kB a second from the server`)
 for _, text in world.warnings do
-	-- What Lune can't make (the minimap's picture, the shapes of the interface) isn't the client's fault.
-	if
-		string.find(text, "no image for a buffer", 1, true) == nil
-		and string.find(text, "no triangles", 1, true) == nil
-	then
+	-- What Lune can't make (the minimap's picture, the shapes of the interface, a planet) isn't the client's fault.
+	local known = false
+	for _, part_ in { "a planet has no mesh" } do
+		known = known or string.find(text, part_, 1, true) ~= nil
+	end
+	if not known then
 		print(`warned: {text}`)
 	end
 end
@@ -386,12 +400,29 @@ end
 local function color(of: any): { number }
 	return { math.round(of.R * 255), math.round(of.G * 255), math.round(of.B * 255) }
 end
--- An image is a property that Lune can refuse to give, when it is an object's.
+for image, content in world.contents do
+	contents[content.Uri] = image
+end
+local pictures: { [string]: any } = {}
 local function read(object: any, property: string): string?
-	local ok, value = pcall(function(): string
+	-- Lune can refuse to give the property, when what it was given last is a content.
+	local ok, uri: any = pcall(function(): string
 		return object[property]
 	end)
-	return if ok then value else nil
+	if not ok or uri == "" then
+		uri = object[`{property}Content`].Uri
+	end
+	local image = if uri ~= nil then contents[uri] else nil
+	if image ~= nil and pictures[uri] == nil then
+		local picture: any = { width = image.Size.X, height = image.Size.Y, painted = image.painted or {} }
+		-- One that is painted has nothing else.
+		if image.painted == nil then
+			picture.file = `{string.gsub(uri, ":", "")}.rgba`
+			fs.writeFile(`{out}/{picture.file}`, image.data)
+		end
+		pictures[uri] = picture
+	end
+	return if uri ~= "" then uri else nil
 end
 
 local function screen(object: any): any
@@ -435,6 +466,14 @@ local function part(object: any): any
 		of.image, of.color, of.clear = read(decal, "Texture"), color(decal.Color3), decal.Transparency
 	elseif surface ~= nil then
 		local label = surface:FindFirstChildOfClass("ImageLabel")
+		if label == nil then
+			-- A character, or its shadow with the character in it, on a canvas that is so high.
+			local text = surface:FindFirstChildOfClass("TextLabel")
+			text = text:FindFirstChildOfClass("TextLabel") or text
+			of.text, of.color, of.clear = text.Text, color(text.TextColor3), text.TextTransparency
+			of.high = text.TextSize / surface.CanvasSize.Y
+			return of
+		end
 		of.image, of.color, of.clear = read(label, "Image"), color(label.ImageColor3), label.ImageTransparency
 		of.from = { label.ImageRectOffset.X, label.ImageRectOffset.Y }
 		of.part = { label.ImageRectSize.X, label.ImageRectSize.Y }
@@ -444,18 +483,14 @@ local function part(object: any): any
 	return of
 end
 
-local shown: any = { screen = screen(player.parent:FindFirstChild("Rodustry")), parts = {}, floors = {} }
+local shown: any = { screen = screen(player.parent:FindFirstChild("Rodustry")), parts = {}, images = pictures }
 local camera = player.camera.CFrame
 -- The menu has no world, and so no camera over it.
 shown.camera = if camera ~= nil then { camera.X, camera.Y, camera.Z } else { 0, 0, 0 }
-local sprites = folder:FindFirstChild("Sprites")
-for _, object in if sprites ~= nil then sprites:GetChildren() else {} do
+for _, object in folder:GetDescendants() do
 	-- What isn't used now waits far below.
-	if object.CFrame.Y > -5000 then
+	if object:IsA("BasePart") and object.CFrame.Y > -5000 then
 		table.insert(shown.parts, part(object))
 	end
-end
-for _, floor in floors do
-	table.insert(shown.floors, floor)
 end
 fs.writeFile(`{out}/shown.json`, serde.encode("json", shown))

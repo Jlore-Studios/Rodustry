@@ -24,6 +24,9 @@ local function f32(x: number): number
 	return vector.create(x, 0, 0).x
 end
 
+-- Vars.tilesize, which Vars defines as this constant.
+local tilesize = 8
+
 local PosComp = {}
 
 export type Fields = {
@@ -59,6 +62,13 @@ end
 
 local function air(): any
 	return blocks().air
+end
+
+-- World.toTile, in place: Java's Math.round(coord / tilesize).
+local function tileOf(coord: number): number
+	local whole = math.floor(f32(coord / tilesize) + 0.5)
+	-- toTile, but for what no map reaches
+	return if whole > -2147483648 and whole < 2147483647 then whole else toTile(coord)
 end
 
 function PosComp.set(entity: any, x: any, y: number?)
@@ -103,7 +113,8 @@ function PosComp.buildOn(entity: any): any
 end
 
 function PosComp.tileOn(entity: any): any
-	return world():tileWorld(entity.x, entity.y)
+	-- world.tileWorld(x, y), in place: every unit asks for its tile several times a tick
+	return world().tiles:get(tileOf(entity.x), tileOf(entity.y))
 end
 
 function PosComp.onSolid(entity: any): boolean

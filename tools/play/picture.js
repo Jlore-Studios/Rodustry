@@ -35,6 +35,23 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
     canvas.height = Math.max(1, Math.ceil(height));
     return canvas;
   };
+  // Those made as the game ran: their pixels, and the images drawn over them.
+  for (const name in shown.images) {
+    const { width, height, pixels, painted } = shown.images[name];
+    const canvas = canvasOf(width, height);
+    const context = canvas.getContext('2d');
+    if (pixels) {
+      const bytes = Uint8ClampedArray.from(atob(pixels), letter => letter.charCodeAt(0));
+      context.putImageData(new ImageData(bytes, width, height), 0, 0);
+    }
+    context.imageSmoothingEnabled = false;
+    for (const { image, from, size, to: [x, y, w, h, rotation] } of painted) {
+      context.setTransform(1, 0, 0, 1, x, y);
+      context.rotate((rotation * Math.PI) / 180);
+      context.drawImage(images[image], ...from, ...size, -w / 2, -h / 2, w, h);
+    }
+    images[name] = canvas;
+  }
   // Part of an image, in a color. A part of negative size is turned over, and none is the whole image.
   const tinted = (image, from, part, color) => {
     let [x, y] = from || [0, 0];
@@ -50,6 +67,8 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
     const stamp = () =>
       context.drawImage(image, x, y, Math.max(width, 0.01), Math.max(height, 0.01), 0, 0, canvas.width, canvas.height);
     stamp();
+    // This would add white to half clear pixels.
+    if (`${color}` === '255,255,255') return canvas;
     context.globalCompositeOperation = 'multiply';
     context.fillStyle = `rgb(${color})`;
     context.fillRect(0, 0, canvas.width, canvas.height);
@@ -77,17 +96,6 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
     context.restore();
   };
   const layers = [];
-  for (const floor of shown.floors) {
-    layers.push([floor.level * 0.1, () => {
-      for (const { image, from, size, to } of floor.draws) {
-        const [x, y, w, h, rotation] = to;
-        const [width, height] = [w * 0.5 * scale + 0.5, h * 0.5 * scale + 0.5];
-        // Two units of the game's world are one of Roblox's, whose Z is the other way.
-        at(x * 0.5, -y * 0.5, (-rotation * Math.PI) / 180, () =>
-          context.drawImage(images[image], ...from, ...size, -width / 2, -height / 2, width, height));
-      }
-    }]);
-  }
   for (const part of shown.parts) {
     layers.push([part.at[1], () => {
       const [width, height] = part.size.map(size => size * scale);
@@ -96,7 +104,14 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
         context.fillStyle = `rgb(${part.color})`;
         if (part.image) {
           const picture = tinted(images[part.image], part.from, part.part, part.color);
+          // A mask (shadows, darkness, fog) has a pixel to a tile, and Roblox smooths it as upstream does.
+          context.imageSmoothingEnabled = !!(shown.images[part.image] || {}).pixels;
           context.drawImage(picture, -width / 2, -height / 2, width, height);
+        } else if (part.text !== undefined) {
+          context.font = `${(part.high * height) / LINE}px ${FONT}`;
+          context.textAlign = 'center';
+          context.textBaseline = 'middle';
+          context.fillText(part.text, 0, 0);
         } else if (part.wedge) {
           context.beginPath();
           context.moveTo(-width / 2, height / 2);
@@ -113,7 +128,8 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
   if (cameraY > 0) for (const [, run] of layers.sort((a, b) => a[0] - b[0])) run();
 
   const add = (object, parent, parentWidth, parentHeight) => {
-    if (object.visible === false || object.class === 'UIStroke') return;
+    // A stroke is its text's, and what a ViewportFrame shows (a planet) isn't drawn.
+    if (object.visible === false || !object.position) return;
     const { position, size } = object;
     const [width, height] = [size[0] * parentWidth + size[1], size[2] * parentHeight + size[3]];
     const box = document.createElement('div');
@@ -158,7 +174,7 @@ function read(folder) {
   const shown = JSON.parse(fs.readFileSync(path.join(folder, 'shown.json')));
   const files = {};
   const take = name => {
-    if (name) files[name] = data(folder, name);
+    if (name && !shown.images[name]) files[name] = data(folder, name);
   };
   const walk = object => {
     object.children = list(object.children);
@@ -168,10 +184,10 @@ function read(folder) {
   walk(shown.screen);
   shown.parts = list(shown.parts);
   shown.parts.forEach(part => take(part.image));
-  shown.floors = list(shown.floors);
-  for (const floor of shown.floors) {
-    floor.draws = list(floor.draws);
-    floor.draws.forEach(one => take(one.image));
+  for (const image of Object.values(shown.images)) {
+    if (image.file) image.pixels = fs.readFileSync(path.join(folder, image.file)).toString('base64');
+    image.painted = list(image.painted);
+    image.painted.forEach(one => take(one.image));
   }
   return [shown, files, WIDTH, HEIGHT, FONT, LINE];
 }

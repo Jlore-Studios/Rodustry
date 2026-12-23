@@ -998,7 +998,7 @@ function LogicBuild.write(self: any, write: any)
 	write:i(0)
 
 	if block.privileged then
-		write:s(math.clamp(self.ipt, 1, block.maxInstructionsPerTick))
+		write:s(Mathf.clampInt(self.ipt, 1, block.maxInstructionsPerTick))
 	else
 		write:s(
 			if self.ipt == block.instructionsPerTick then 0 else Mathf.clampInt(self.ipt, 1, block.instructionsPerTick)
@@ -1070,7 +1070,7 @@ function LogicBuild.read(self: any, read: any, revision: number)
 	read:skip(memory * 8)
 
 	if block.privileged and revision >= 2 then
-		self.ipt = math.clamp(read:s(), 1, block.maxInstructionsPerTick)
+		self.ipt = Mathf.clampInt(read:s(), 1, block.maxInstructionsPerTick)
 	end
 
 	if not block.privileged and revision >= 5 then

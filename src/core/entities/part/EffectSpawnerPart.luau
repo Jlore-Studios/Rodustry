@@ -58,8 +58,8 @@ function EffectSpawnerPart.draw(self: EffectSpawnerPart, params: any)
 	if self.debugDraw then
 		for i = 0, (if self.mirror then 2 else 1) - 1 do
 			local sign = if i == 0 then 1 else -1
-			local rot = params.rotation + (self.rotation * sign)
-			v1:set(self.x * sign, self.y):rotate(params.rotation - 90):add(params.x, params.y)
+			local rot = f32(params.rotation + self.rotation * sign)
+			v1:set(self.x * sign, self.y):rotate(f32(params.rotation - 90)):add(params.x, params.y)
 			local z = Draw.z()
 			Draw.z(Layer.buildBeam)
 			Draw.color(Color.red)
@@ -86,8 +86,8 @@ function EffectSpawnerPart.draw(self: EffectSpawnerPart, params: any)
 		end
 		if due then
 			local sign = if i == 0 then 1 else -1
-			local rot = params.rotation + (self.rotation * sign)
-			v1:set(self.x * sign, self.y):rotate(params.rotation - 90):add(params.x, params.y)
+			local rot = f32(params.rotation + self.rotation * sign)
+			v1:set(self.x * sign, self.y):rotate(f32(params.rotation - 90)):add(params.x, params.y)
 			v1:add(
 				v2:set(
 					Mathf.random(-self.height * 0.5, self.height * 0.5),
@@ -97,7 +97,7 @@ function EffectSpawnerPart.draw(self: EffectSpawnerPart, params: any)
 			self.effect:at(
 				v1.x,
 				v1.y,
-				rot + (self.effectRot * sign) + Mathf.random(-self.effectRandRot, self.effectRandRot),
+				f32(f32(rot + self.effectRot * sign) + Mathf.random(-self.effectRandRot, self.effectRandRot)),
 				self.effectColor
 			)
 			if realInterval > 0 then

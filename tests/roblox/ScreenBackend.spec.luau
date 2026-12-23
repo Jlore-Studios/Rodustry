@@ -314,6 +314,10 @@ local tests = {
 		assert.equal(stroke.Thickness, 4)
 		assert.equal(stroke.Color, roblox.Color3.new(0, 0, 1))
 		assert.equal(stroke.Transparency, 0.75)
+		-- Upstream has both in the glyph's own pixels (FreeTypeFontGenerator), which the batch's shader multiplies by the
+		-- text's color.
+		backend:setColor(bordered, 1, 0, 0.5, 1)
+		assert.equal(stroke.Color, roblox.Color3.new(0, 0, 0.5))
 
 		parameter = { shadowOffsetY = 2, shadowColor = Color.new(1, 0, 0, 0.5) } :: any
 		local shaded = backend:create(glyph(65, font(parameter)))
@@ -323,7 +327,10 @@ local tests = {
 		-- The shadow holds the character, and lies as far below it as the font asks, at this scale.
 		local shadow = gui:GetChildren()[2]
 		assert.equal(shadow.ZIndex, 9)
-		assert.equal(shadow.TextColor3, roblox.Color3.new(1, 0, 0))
+		assert.equal(shadow.TextColor3, roblox.Color3.new(0, 0, 0))
+		backend:setColor(shaded, 0.5, 1, 0, 0.5)
+		assert.equal(shadow.TextColor3, roblox.Color3.new(0.5, 0, 0))
+		backend:setColor(shaded, 0, 1, 0, 0.5)
 		assert.equal(shadow.TextTransparency, 0.75)
 		assert.equal(box(shadow), "0 -4 8 30")
 		local text = shadow:GetChildren()[1]
@@ -401,6 +408,34 @@ local tests = {
 		assert.equal(gui:GetChildren()[2].BackgroundTransparency, 0)
 	end,
 
+	["an icon among a text's letters is as high as it is wide"] = function()
+		local backend, _, gui = setup()
+		local sprite = backend:create(
+			glyph(
+				1,
+				font({ shadowOffsetY = 2, shadowColor = Color.white }, function(code: number): string?
+					return if code == 1 then "icon-font/ok" else nil
+				end)
+			)
+		)
+		backend:setSize(sprite, 20, 30)
+		put(backend, sprite, 10, 15, 1)
+		local label = gui:GetChildren()[1]
+		assert.equal(label.ClassName, "ImageLabel")
+		assert.equal(box(label), "0 5 20 20")
+		assert.equal(label.ImageRectSize, roblox.Vector2.zero)
+		-- What is cut of the line may be above the icon, or some of it too.
+		backend:setCut(sprite, 0, 0, 0, 5 / 30)
+		backend:finish()
+		assert.equal(box(label), "0 5 20 20")
+		backend:setCut(sprite, 0, 0, 0, 0.5)
+		backend:finish()
+		assert.equal(box(label), "0 5 20 10")
+		backend:setCut(sprite, 0, 0.5, 0, 0)
+		backend:finish()
+		assert.equal(box(label), "0 15 20 10")
+	end,
+
 	["Faces measures a font's characters once, spaces too"] = function()
 		local world = host.new()
 		local asked: { string } = {}
@@ -423,6 +458,16 @@ local tests = {
 		assert.equal(icons.advance(65, 30), nil)
 		assert.equal(icons.images(0xE800), "icon-font/ok")
 		assert.equal(icons.images(65), nil)
+		-- Upstream's text font has the icons too.
+		local all = faces(world).all({ [0xE800] = "ok" })
+		for _, file in { "font.woff", "font_jp.woff" } do
+			local main = all[`fonts/{file}`]
+			assert.equal({ main.advance(0xE800, 18), main.advance(0xE801, 18) }, { 18, nil })
+			assert.equal({ main.images(0xE800), main.images(65) }, { "icon-font/ok", nil })
+			assert.near(main.advance(65, 20), 12, 1e-9)
+		end
+		assert.equal(all["fonts/monospace.woff"].advance(0xE800, 18), nil)
+		assert.equal(all["fonts/monospace.woff"].images, nil)
 	end,
 
 	["every font file of upstream's has a face whose box is its font's"] = function()

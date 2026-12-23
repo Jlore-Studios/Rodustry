@@ -61,7 +61,7 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
   spawn, walls, vents.
   Or one of Mindustry's own maps: `{"file": "default/fork", "mode": "survival"}`, by its place in `core/assets/maps`
   and in a `Gamemode`, as the server's `host` command loads it. The scenario's `rules` go over the map's, and it has no
-  `blocks` or `sector`. The port reads it from `upstream/`.
+  `blocks` or `sector`. The port reads it from `upstream/`, with the base parts that an enemy builds its bases from.
 - `x2` and `y2`, on a tile, a block or a `place` action, fill the rectangle from `x`,`y`, a block's size apart.
 - `rules`: fields of `Rules`. `teams` holds team rules by team, `spawns` a list of `SpawnGroup` fields with the unit's
   `type`, `weather` a list of `WeatherEntry` fields with the `weather`'s name, and `loadout` items by name.

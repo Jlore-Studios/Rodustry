@@ -221,7 +221,7 @@ local function flush(self: Images)
 				bit32.band(bit32.rshift(color, 16), 255)
 			),
 			1 - alpha,
-			if alpha >= 1 then Enum.ImageCombineType.Overwrite else Enum.ImageCombineType.AlphaBlend
+			if alpha >= 1 then Enum.ImageCombineType.Overwrite else Enum.ImageCombineType.BlendSourceOver
 		)
 	end
 end
@@ -338,7 +338,7 @@ local function drawImage(
 			Vector2.new(width / pixels.Size.X, height / pixels.Size.Y),
 			rotation,
 			pixels,
-			{ CombineType = Enum.ImageCombineType.AlphaBlend }
+			{ CombineType = Enum.ImageCombineType.BlendSourceOver }
 		)
 	end
 	local texture = list:source(i)

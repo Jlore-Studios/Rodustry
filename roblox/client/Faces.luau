@@ -59,8 +59,16 @@ local function boxHeight(shape: Shape): (size: number) -> number
 	end
 end
 
--- A face of a Roblox font.
-function Faces.text(font: Enum.Font): any
+-- The sprite of an icon's character.
+local function nameOf(icons: { [number]: string }): (code: number) -> string?
+	return function(code: number): string?
+		local name = icons[code]
+		return if name ~= nil then `icon-font/{name}` else nil
+	end
+end
+
+-- A face of a Roblox font. icons: the names of the icons among its characters, by their codes.
+function Faces.text(font: Enum.Font, icons: { [number]: string }?): any
 	local shape = LETTERS
 	local ems: { [number]: number } = {}
 	-- Bars around the letters, so that a space counts like any other.
@@ -70,7 +78,11 @@ function Faces.text(font: Enum.Font): any
 		line = shape.line,
 		boxHeight = boxHeight(shape),
 		metrics = metrics(shape),
+		images = if icons ~= nil then nameOf(icons) else nil,
 		advance = function(code: number, size: number): number?
+			if icons ~= nil and icons[code] ~= nil then
+				return size
+			end
 			if (code ~= 0 and code < 32) or (code >= 0x7F and code < 0xA0) or isPrivate(code) then
 				return nil
 			end
@@ -97,16 +109,14 @@ function Faces.icons(names: { [number]: string }): any
 		advance = function(code: number, size: number): number?
 			return if code == 0 or names[code] ~= nil then size else nil
 		end,
-		images = function(code: number): string?
-			local name = names[code]
-			return if name ~= nil then `icon-font/{name}` else nil
-		end,
+		images = nameOf(names),
 	}
 end
 
 -- A face for each font file of upstream's (Fonts.loadFonts, loadDefaultFont and loadExtraFonts).
 function Faces.all(iconNames: { [number]: string }): { [string]: any }
-	local main, mono = Faces.text(Enum.Font.BuilderSansMedium), Faces.text(Enum.Font.RobotoMono)
+	-- Upstream's build puts the icons in this font too: the small ones (Icon.leftSmall), and those in texts.
+	local main, mono = Faces.text(Enum.Font.BuilderSansMedium, iconNames), Faces.text(Enum.Font.RobotoMono)
 	return {
 		["fonts/font.woff"] = main,
 		["fonts/font_jp.woff"] = main,

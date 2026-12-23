@@ -7,6 +7,7 @@ local clients = require("./clients")
 local Color = require("../../src/core/arc/graphics/Color") :: any
 local Core = require("../../src/core/arc/Core") :: any
 local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
+local FileSystem = require("../../src/core/java/FileSystem") :: any
 local keep = require("../keep")
 local KeyCode = require("../../src/core/arc/input/KeyCode") :: any
 local players = require("./players")
@@ -112,4 +113,4 @@ tests["a game that can't start stops"] = clients.playing(false, function(shown: 
 	assert.equal(#faults(shown.player), 1)
 end)
 
-return keep({ Vars, Core }, tests)
+return keep({ Vars, Core, FileSystem }, tests)

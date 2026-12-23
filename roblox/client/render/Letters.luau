@@ -1,0 +1,104 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- A character of a font as Roblox's objects, for both backends: a TextLabel, with a stroke for the font's border and a
+-- second one behind it for its shadow. A character that is an image (an icon) has only its name here.
+local Backend = require("./Backend")
+
+local Letters = {}
+
+-- What is in a font for a character it lacks.
+Letters.LACKING = "□"
+
+export type Letter = {
+	-- The outermost: the shadow if there is one, or the character.
+	object: TextLabel,
+	text: TextLabel,
+	shadow: TextLabel?,
+	border: UIStroke?,
+}
+
+-- The image a character is, for one of upstream's icons.
+function Letters.image(look: Backend.Look): string?
+	local images = look.font.face.images
+	return if images ~= nil then images(look.code) else nil
+end
+
+local function newText(look: Backend.Look): TextLabel
+	local label = Instance.new("TextLabel")
+	Letters.plain(label)
+	local code = look.code or 0
+	label.Text = if code == 0 then Letters.LACKING else utf8.char(code)
+	label.Font = look.font.face.font
+	label.TextWrapped = false
+	return label
+end
+
+-- An object that shows nothing of its own, hears nothing, and isn't there yet.
+function Letters.plain(object: GuiObject)
+	object.BackgroundTransparency = 1
+	object.BorderSizePixel = 0
+	-- The game finds what is under the mouse by itself (HostInput).
+	object.Active = false
+	object.Visible = false
+end
+
+function Letters.new(look: Backend.Look): Letter
+	local text = newText(look)
+	local letter: Letter = { object = text, text = text, shadow = nil, border = nil }
+	local parameter = look.font.parameter
+	if parameter.borderWidth > 0 then
+		local border = Instance.new("UIStroke")
+		border.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+		border.Parent = text
+		letter.border = border
+	end
+	if parameter.shadowOffsetY ~= 0 then
+		-- A child is always in front of its parent, so the shadow holds the character.
+		local shadow = newText(look)
+		text.Visible = true
+		text.Parent = shadow
+		letter.shadow, letter.object = shadow, shadow
+	end
+	return letter
+end
+
+-- The size of the letter, and of what is drawn around it, in a box that is height pixels high. Returns how far its shadow
+-- is below it: the shadow is what is placed.
+function Letters.fit(letter: Letter, look: Backend.Look, height: number): number
+	local parameter, face = look.font.parameter, look.font.face
+	-- How much larger the box is than the font's own.
+	local scale = height / face.boxHeight(parameter.size)
+	local size = parameter.size * face.line * scale
+	letter.text.TextSize = size
+	if letter.border ~= nil then
+		letter.border.Thickness = parameter.borderWidth * scale
+	end
+	if letter.shadow == nil then
+		return 0
+	end
+	letter.shadow.TextSize = size
+	local down = math.max(1, math.round(parameter.shadowOffsetY * scale))
+	letter.text.Size = UDim2.fromScale(1, 1)
+	letter.text.Position = UDim2.fromOffset(0, -down)
+	return down
+end
+
+-- What is drawn around a letter is part of its glyph upstream, so the text's color multiplies it too.
+local function tinted(around: any, color: Color3): Color3
+	return Color3.new(around.r * color.R, around.g * color.G, around.b * color.B)
+end
+
+function Letters.color(letter: Letter, look: Backend.Look, color: Color3, alpha: number)
+	letter.text.TextColor3 = color
+	letter.text.TextTransparency = 1 - alpha
+	if letter.border ~= nil then
+		letter.border.Color = tinted(look.font.parameter.borderColor, color)
+		letter.border.Transparency = 1 - alpha
+	end
+	if letter.shadow ~= nil then
+		letter.shadow.TextColor3 = tinted(look.font.parameter.shadowColor, color)
+		letter.shadow.TextTransparency = 1 - alpha * look.font.parameter.shadowColor.a
+	end
+end
+
+return Letters

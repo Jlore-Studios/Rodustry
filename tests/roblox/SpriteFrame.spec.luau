@@ -948,4 +948,39 @@ return {
 		assert.equal(shown[4].look.u2, region.u2)
 		cleanup()
 	end,
+
+	["an image on a font's page, its clear edges cut off, shows in a text"] = function()
+		local list = drawn.setup()
+		local backend = newBackend()
+		local region = Core.atlas:find("half")
+		local page = { font = { file = "a" } }
+		local sprites = SpriteFrame.new(backend, {
+			find = function(texture: any): (number?, any)
+				return nil, if texture == page then region else nil
+			end,
+			cropped = function(): (number, number, number, number)
+				return region.u, region.v, region.u2, region.v2
+			end,
+		})
+		-- As a font's cache draws: the corners, each with its color and where it is on the page.
+		local white = Color.white:toFloatBits()
+		frame(list, sprites, function()
+			Core.batch:drawVertices(page, {
+				-- stylua: ignore start
+				10, 20, white, 0.75, 0.6, 0,
+				10, 28, white, 0.75, 0.5, 0,
+				18, 28, white, 0.8, 0.5, 0,
+				18, 20, white, 0.8, 0.6, 0,
+				-- stylua: ignore end
+			}, 0, 24)
+		end)
+		local shown = backend.visible()
+		assert.equal(#shown, 1)
+		local look = shown[1].look
+		assert.equal({ look.kind, look.image }, { "image", region.texture.name })
+		assert.equal({ look.u, look.v, look.u2, look.v2 }, { region.u, region.v, region.u2, region.v2 })
+		assert.equal({ shown[1].x, shown[1].y, shown[1].width, shown[1].height }, { 14, 24, 8, 8 })
+		assert.equal({ shown[1].flipX, shown[1].flipY }, { false, false })
+		cleanup()
+	end,
 }

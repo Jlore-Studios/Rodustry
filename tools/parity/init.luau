@@ -25,6 +25,22 @@ lib.mapFile = function(name: string): buffer
 	return buffer.fromstring(fs.readFile(`upstream/mindustry/core/assets/maps/{name}.msav`))
 end
 
+lib.asset = function(path: string): buffer?
+	if path == "basepartnames" then
+		-- Upstream's build writes this one (build.gradle), so a fresh checkout doesn't have it.
+		local parts = {}
+		for _, name in fs.readDir("upstream/mindustry/core/assets/baseparts") do
+			if string.match(name, "%.msch$") then
+				table.insert(parts, name)
+			end
+		end
+		table.sort(parts)
+		return buffer.fromstring(table.concat(parts, "\n"))
+	end
+	local file = `upstream/mindustry/core/assets/{path}`
+	return if fs.isFile(file) then buffer.fromstring(fs.readFile(file)) else nil
+end
+
 local function names(wanted: { string }): { string }
 	local out = {}
 	for _, file in fs.readDir(SCENARIOS) do

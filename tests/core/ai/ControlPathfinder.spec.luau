@@ -98,7 +98,7 @@ end
 local function load(w: any): any
 	Time.clear()
 	Time.delta = 1
-	PathClock.maxSteps = -1
+	PathClock.maxSteps, PathClock.maxSearch = -1, -1
 	pathworlds.load(w)
 	Vars.pathfinder = Pathfinder.new()
 	Vars.controlPath = ControlPathfinder.new()
@@ -117,9 +117,9 @@ end
 local function tests(list: { [string]: () -> () }): { [string]: () -> () }
 	for name, test in table.clone(list) do
 		list[name] = function()
-			local delta, maxSteps = Time.delta, PathClock.maxSteps
+			local delta, maxSteps, maxSearch = Time.delta, PathClock.maxSteps, PathClock.maxSearch
 			local ok, err = pcall(test)
-			Time.delta, PathClock.maxSteps = delta, maxSteps
+			Time.delta, PathClock.maxSteps, PathClock.maxSearch = delta, maxSteps, maxSearch
 			Time.clear()
 			ControlPathfinder.initialized = false
 			if not ok then
@@ -466,7 +466,250 @@ local function sameSearch(path: any, upstream: any, cost: number, first: number,
 	return want
 end
 
+-- A 96x96 world with a wall down its middle, which has a gap at its end, so that a unit must ask for a way across.
+local function walledWorld(): any
+	local world: any = {
+		w = 96,
+		h = 96,
+		floors = { "stone" },
+		floor = table.create(96 * 96, 0),
+		wall = {},
+		wallBlock = "stone-wall",
+		spawns = {},
+		builds = {},
+	}
+	for i = 1, 96 * 96 do
+		world.wall[i] = if (i - 1) % 96 == 60 and i <= 92 * 96 then 1 else 0
+	end
+	return world
+end
+
+-- Six units on the left of it, and where each goes: two of them the same way, and one of another team.
+local ORDER = {
+	{ 2, 2, 90, 88 },
+	{ 40, 2, 90, 40 },
+	{ 2, 2, 90, 88 },
+	{ 20, 60, 80, 10 },
+	{ 2, 80, 90, 88, 2 },
+	{ 50, 50, 70, 70 },
+}
+
+local function orderUnits(): { any }
+	local units = {}
+	for i, at in ORDER do
+		local unit = newUnit(worlds[1].units[1])
+		unit.x, unit.y, unit.team = at[1] * 8, at[2] * 8, Team.get(at[5] or 1)
+		unit.dest:set(at[3] * 8, at[4] * 8)
+		units[i] = unit
+	end
+	return units
+end
+
+-- Sends them all in one update and goes on until each has its way or none, at most 400 updates. Returns for each unit
+-- the update its way came in, the way, and in what order the fields came.
+local function order(path: any, units: { any }, during: ((n: number) -> ())?): ({ number }, { any }, { number })
+	local came, ways = table.create(#units, 0), {}
+	for n = 1, 400 do
+		tick(function()
+			for _, unit in units do
+				path:getPathPosition(unit, unit.dest)
+			end
+		end)
+		local waiting = false
+		for i, unit in units do
+			local request = path.unitRequests:get(unit)
+			if came[i] == 0 and (request.resultPath.size > 0 or request.notFound) then
+				came[i], ways[i] = n, ints(request.resultPath)
+			end
+			waiting = waiting or came[i] == 0
+		end
+		if during ~= nil then
+			during(n)
+		end
+		if not waiting then
+			break
+		end
+	end
+	local fields = {}
+	for _, field in path.fieldList do
+		table.insert(fields, field.goalPos)
+	end
+	return came, ways, fields
+end
+
 return tests({
+	["a big order takes several updates under a limit, and every way comes out the same, in the units' order"] = function()
+		local path = load(walledWorld())
+		local came, ways, fields = order(path, orderUnits())
+		assert.equal(came, { came[1], came[1], came[1], came[1], came[1], came[1] }, "all in one update without one")
+		assert.equal(#fields, 5)
+
+		local again: { any } = {}
+		for run = 1, 2 do
+			path = load(walledWorld())
+			PathClock.maxSearch = 700
+			local rests, most = 0, 0
+			local later, same, order_ = order(path, orderUnits(), function()
+				if path.resting then
+					rests += 1
+					most = math.max(most, path.steps)
+					assert.truthy(path.steps >= 700, "it rests once its update is used up")
+				end
+			end)
+			assert.equal(same, ways, "the ways")
+			assert.equal(order_, fields, "the fields, in order")
+			for i = 2, #later do
+				assert.truthy(later[i] >= later[i - 1], "the units are served in their order")
+			end
+			assert.truthy(later[6] - later[1] > 5 and rests > 10, `{rests} rests, updates {table.concat(later, " ")}`)
+			-- Between two looks at the limit: a node, whose ways can lead into three clusters not made yet, or a request.
+			assert.truthy(most < 700 + 400 + 5 * 200, `{most} steps in an update`)
+			again[run] = { later, rests, most }
+		end
+		assert.equal(again[1], again[2], "it rests at the same places each time")
+		-- Counted, never timed: so on every machine.
+		assert.equal(again[1], { { 10, 14, 14, 17, 22, 23 }, 22, 1025 } :: { any })
+	end,
+
+	["what changes while a pass rests waits for it"] = function()
+		local path = load(walledWorld())
+		PathClock.maxSearch = 700
+		local units = orderUnits()
+		local updated: { number } = {}
+		local updateCluster = path.updateCluster
+		path.updateCluster = function(self: any, team: number, cost: number, cx: number, cy: number): any
+			if self:getCluster(team, cost, cx, cy) ~= nil then
+				table.insert(updated, cx + cy * self.cwidth)
+			end
+			return updateCluster(self, team, cost, cx, cy)
+		end
+		local request: any = nil
+		local rested, passed = false, false
+		local came = order(path, units, function(n)
+			if n == 4 then
+				assert.equal(path.resting, true, "it rests by now")
+				rested = true
+				-- A wall on the edge of the first cluster, and the last unit but one stops asking.
+				Vars.world:tile(11, 5):setBlock(Vars.content:block("stone-wall"))
+				request = path.unitRequests:get(units[5])
+				request.invalidated = true
+			elseif rested and path.resting and not passed then
+				assert.equal(updated, {}, `update {n}: no cluster is calculated again inside the pass`)
+			elseif rested then
+				passed = true
+			end
+			if request ~= nil then
+				assert.equal(request.resultPath.size, 0, "a request that was dropped gets no way")
+			end
+		end)
+		assert.truthy(came[1] > 4 or came[6] > 4)
+		assert.equal(came[5], 0)
+		PathClock.maxSearch = -1
+		tick()
+		tick()
+		tick()
+		assert.truthy(table.find(updated, 0) ~= nil, "then it is")
+	end,
+
+	["a new world leaves a resting pass behind, and an error ends one"] = function()
+		local path = load(walledWorld())
+		PathClock.maxSearch = 700
+		local units = orderUnits()
+		local function ask()
+			for _, unit in units do
+				Vars.controlPath:getPathPosition(unit, unit.dest)
+			end
+		end
+		tick(ask)
+		tick(ask)
+		tick(ask)
+		assert.equal(path.resting, true)
+		Events.fire(EventType.WorldLoadEvent.new())
+		local steps = path.steps
+		assert.equal(Vars.controlPath ~= path, true)
+		tick(ask)
+		tick(ask)
+		tick(ask)
+		assert.equal(path.steps, steps, "nothing goes on in the old one")
+		local new = Vars.controlPath
+		assert.equal(new.resting, true)
+
+		new.clusterAstar = function()
+			error("broken")
+		end
+		local errors, passes = 0, 0
+		new.run = function(self: any)
+			passes += 1
+			return ControlPathfinder.run(self)
+		end
+		for _ = 1, 30 do
+			local ok, err = pcall(tick)
+			if not ok then
+				errors += 1
+				assert.truthy(string.find(err :: any, "broken", 1, true) ~= nil, tostring(err))
+				assert.equal(new.resting, false)
+				passes = 0
+				tick()
+				assert.equal(passes, 0, "the thread sleeps after an error too")
+				tick()
+				assert.equal(passes, 1)
+			end
+		end
+		assert.equal(errors, 1, "the pass is over, and the next ones run")
+		assert.equal(new.resting, false)
+	end,
+
+	["a request that is dropped before its turn gets no way, nor a field"] = function()
+		local path = load(walledWorld())
+		PathClock.maxSearch = 1
+		local unit = orderUnits()[1]
+		tick(function()
+			path:getPathPosition(unit, unit.dest)
+		end)
+		assert.equal(path.resting, true, "before it has looked at anything")
+		path.unitRequests:get(unit).invalidated = true
+		tick()
+		assert.equal({ path.resting, path.fields.size } :: { any }, { false, 0 } :: { any })
+	end,
+
+	["clusters calculated again count too"] = function()
+		local path = load(walledWorld())
+		for i = 0, path.cwidth * path.cheight - 1 do
+			path:getCreateClusterAt(1, 0, i)
+		end
+		for cx = 0, 5 do
+			Vars.world:tile(cx * 12 + 6, 6):setBlock(Vars.content:block("stone-wall"))
+		end
+		-- Two clusters an update.
+		PathClock.maxSearch = 400
+		local counts = {}
+		repeat
+			local before = path.clusterCount
+			tick()
+			table.insert(counts, path.clusterCount - before)
+		until not path.resting
+		assert.equal(counts, { 2, 2, 2 })
+	end,
+
+	["a pass that is run by hand never rests"] = function()
+		local path = load(walledWorld())
+		tick()
+		assert.truthy(path.thread ~= nil, "the thread has begun")
+		PathClock.maxSearch = 1
+		local units = orderUnits()
+		for _, unit in units do
+			path:getPathPosition(unit, unit.dest)
+		end
+		local byHand = coroutine.create(function()
+			path:run()
+		end)
+		assert.equal(coroutine.resume(byHand), true)
+		assert.equal(coroutine.status(byHand), "dead", "it came to its end")
+		for i, unit in units do
+			assert.truthy(path.unitRequests:get(unit).resultPath.size > 0, `unit {i}`)
+		end
+	end,
+
 	["a search takes upstream's own steps, over large random worlds that change unseen"] = function()
 		local found, lost = 0, 0
 		for seed = 1, 6 do

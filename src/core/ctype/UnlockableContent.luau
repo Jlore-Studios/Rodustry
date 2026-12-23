@@ -70,7 +70,7 @@ function UnlockableContent.construct(self: UnlockableContent, name: string)
 	-- Tech nodes for all trees that this content is part of.
 	self.techNodes = Seq.new()
 	-- Unlock state. Loaded from settings. Do not modify outside the constructor.
-	self.unlocked = Core.settings ~= nil and Core.settings:getBool(name .. "-unlocked", false)
+	self.unlocked = Core.settings ~= nil and Core.settings:getBool(self.name .. "-unlocked", false)
 end
 
 function UnlockableContent.postInit(self: UnlockableContent)

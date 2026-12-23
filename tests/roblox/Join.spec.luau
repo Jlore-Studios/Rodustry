@@ -6,6 +6,7 @@
 local assert = require("../assert")
 local clients = require("./clients")
 local Core = require("../../src/core/arc/Core") :: any
+local FileChooser = require("../../src/core/ui/FileChooser") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
 local Frames = require("../../roblox/shared/Frames")
 local Groups = require("../../src/core/gen/Groups") :: any
@@ -256,6 +257,29 @@ tests["a player is told what isn't kept"] = clients.playing(false, function(show
 	assert.truthy(shown.reads("Thereisnoroom"))
 	shown.click("OK")
 	assert.truthy(shown.reads("Yoursettings"))
+	shown.click("OK")
+	Vars.ui.host:show()
+	shown.frame(10)
+	assert.truthy(shown.reads("Nobodycanjoin"))
+	shown.click("OK")
+	assert.equal(Vars.ui.host:isShown(), false)
+	Vars.ui.mods:show()
+	shown.frame(10)
+	assert.truthy(shown.reads("Rodustryhasnomods"))
+	shown.click("OK")
+	assert.equal(Vars.ui.mods:isShown(), false)
+	-- A map's file, a folder and a web page.
+	FileChooser.open({ "msav" }):submit(function() end)
+	shown.frame(10)
+	assert.truthy(shown.reads("yourdevice."))
+	shown.click("OK")
+	assert.equal(Core.app:openFolder("saves"), false)
+	shown.frame(10)
+	assert.truthy(shown.reads("yourdevice."))
+	shown.click("OK")
+	assert.equal(Core.app:openURI("https://example.com"), true)
+	shown.frame(10)
+	assert.truthy(shown.reads("pages."))
 	shown.click("OK")
 	tell("notKept", "saves/1.msav")
 	assert.truthy(shown.reads("Thereisnoroom"))

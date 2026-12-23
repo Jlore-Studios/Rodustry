@@ -33,6 +33,9 @@ local function newBaker(): any
 		baker.dropped += 1
 		baker.lists[key(chunk)] = nil
 	end
+	function baker.rest(_self: any)
+		baker.rested = (baker.rested or 0) + 1
+	end
 	return baker
 end
 
@@ -159,6 +162,34 @@ return {
 		local other = newChunk(1, 0, { "sand" })
 		see(floors, { other }, 1, 1)
 		assert.equal(ground.lists["1 0"], { "sand" })
+	end,
+
+	["a chunk there was no memory for is tried again after a while"] = function()
+		local floors, ground = setup()
+		local chunk = newChunk(0, 0, { [1] = "sand" })
+		ground.ok = false
+		see(floors, { chunk }, 0, 0)
+		assert.equal(ground.baked, 1)
+		for _ = 1, 299 do
+			assert.equal(see(floors, { chunk }, 0, 0), false)
+		end
+		assert.equal(ground.baked, 1)
+		see(floors, { chunk }, 0, 0)
+		see(floors, { chunk }, 0, 0)
+		assert.equal(ground.baked, 2)
+		ground.ok = true
+		for _ = 1, 302 do
+			see(floors, { chunk }, 0, 0)
+		end
+		assert.equal({ ground.baked, see(floors, { chunk }, 0, 0) }, { 3, true })
+		assert.equal(ground.lists["0 0"], { "sand" })
+		-- One whose image can't be read isn't: that doesn't change by itself.
+		ground.lost = true
+		local other = newChunk(1, 0, { [1] = "ice" })
+		for _ = 1, 700 do
+			see(floors, { other }, 1, 1)
+		end
+		assert.equal(ground.baked, 4)
 	end,
 
 	["an image lies as low as the lowest of its layers, and one with only walls has no floor"] = function()
