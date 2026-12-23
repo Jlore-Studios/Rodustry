@@ -35,7 +35,7 @@ type Player = players.Player
 local function started(player: Player): any
 	local world = player.world
 	local files = world.load("roblox/client/host/HostFiles").new(nil, world.load("roblox/client/Files").new().resource)
-	return world.load("roblox/client/host/HostApplication").new(player.parent, player.camera, player.assets, files)
+	return world.load("roblox/client/host/HostApplication").new(player.parent, player.assets, files)
 end
 
 -- What the game's processors hear, as lines.
@@ -384,6 +384,13 @@ local tests = {
 			assert.equal(box.MultiLine, false)
 			local cancel, ok = player.buttons[1], player.buttons[2]
 			assert.equal(cancel.Text, "<cancel>")
+			-- What a small phone's keyboard leaves free, below the top bar.
+			local panel = player.parent:FindFirstChild("RodustryPrompt"):GetChildren()[1]
+			assert.equal(panel.Position.Y.Offset, 0)
+			for _, part in { box, cancel, ok } do
+				assert.truthy(part.Position.Y.Offset + part.Size.Y.Offset <= 110)
+			end
+			assert.truthy(panel.Size.X.Offset <= 640)
 			assert.equal(ok.Text, "<ok>")
 			box.Text = "héllo"
 			ok.Activated:fire()
@@ -483,6 +490,39 @@ local tests = {
 			assert.equal((player :: any).kicked, nil)
 			app:frame(0.25)
 			assert.truthy((player :: any).kicked ~= nil)
+		end)
+	end,
+
+	["a phone's notch is part of the window, and what isn't free is the scene's margins"] = function()
+		local player = setup()
+		player.uis.TouchEnabled, player.uis.MouseEnabled, player.uis.KeyboardEnabled = true, false, false
+		-- The phone that Roblox's docs measure (GuiService:GetInsetArea).
+		player.camera.ViewportSize = Vector2.new(733, 371)
+		player.edges, player.bars = { 59, 0, 59, 21 }, { 0, 58, 0, 0 }
+		run(player, function(app, _, said)
+			local sizes = {}
+			app:addListener({
+				update = function() end,
+				resize = function(_self: any, width: number, height: number)
+					table.insert(sizes, `{width} {height} {table.concat(Core.graphics:getSafeInsets(), " ")}`)
+				end,
+			})
+			app:frame(1 / 60)
+			assert.equal(#sizes, 0)
+			assert.equal(Core.graphics:getWidth(), 851)
+			assert.equal(Core.graphics:getHeight(), 392)
+			assert.equal(table.concat(Core.graphics:getSafeInsets(), " "), "59 59 58 21")
+			-- 313 pixels are free, for 500 units.
+			assert.near(Core.graphics:phoneScale(), 0.626, 1e-9)
+			-- A finger's place is from below the top bar and beside the notch.
+			player.uis.InputBegan:fire(event("Touch", nil, 0, 0), false)
+			app:frame(1 / 60)
+			said({ "touchDown 59 334 0 mouseLeft" })
+			-- Turned over, with one edge now narrower: the same size, and other margins.
+			player.edges = { 118, 0, 0, 21 }
+			app:frame(1 / 60)
+			app:frame(1 / 60)
+			assert.equal(table.concat(sizes, "; "), "851 392 118 0 58 21")
 		end)
 	end,
 
@@ -613,6 +653,7 @@ local tests = {
 			-- A phone's points have 1.5 units, or more where fewer than 500 would be left of the height.
 			local function scale(height: number): number
 				player.camera.ViewportSize = Vector2.new(800, height)
+				Core.graphics:tick(0)
 				return Core.graphics:phoneScale()
 			end
 			assert.near(scale(1024), 2 / 3, 1e-9)
