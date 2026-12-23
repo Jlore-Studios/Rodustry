@@ -36,6 +36,7 @@ local Settings = require("../../../../src/core/arc/Settings")
 local Sounds = require("../../../../src/core/gen/Sounds") :: any
 local TechTree = require("../../../../src/core/content/TechTree") :: any
 local Tex = require("../../../../src/core/gen/Tex")
+local TextureRegion = require("../../../../src/core/arc/graphics/g2d/TextureRegion") :: any
 local UI = require("../../../../src/core/core/UI") :: any
 local UnitTypes = require("../../../../src/core/content/UnitTypes") :: any
 local UnlockableContent = require("../../../../src/core/ctype/UnlockableContent")
@@ -202,6 +203,7 @@ local function trees(): { any }
 		content.description = if i % 4 == 1 then string.rep("abc bca cab ", 8) elseif i % 4 == 2 then "cab" else nil
 	end
 	Blocks.hail.inlineDescription = false
+	contents[6].uiIcon = TextureRegion.new(contents[6].uiIcon, 0, 0, 12, 5)
 	contents[5].description = string.rep("a", 20)
 	contents[2].description = string.rep("b", 21)
 	local node = TechTree.node
@@ -291,8 +293,8 @@ local function play(name: string)
 			end
 			contents = trees()
 			local serpulo = Planets.serpulo
-			sector(serpulo, 0, true, Items.copper, 4096, Items.lead, 2, Items.sand, 100, Items.titanium, 3)
-			sector(serpulo, 1, true, Items.copper, 2048, Items.titanium, 3, Items.thorium, -7)
+			sector(serpulo, 0, true, Items.copper, 4096, Items.lead, 2, Items.sand, -7, Items.titanium, 3)
+			sector(serpulo, 1, true, Items.copper, 2048, Items.sand, 100, Items.titanium, 3, Items.thorium, -7)
 			sector(serpulo, 5, true, Items.copper, 999)
 			sector(serpulo, 6, false, Items.copper, 999)
 			sector(serpulo, 7, true, Items.lead, 10)
@@ -415,7 +417,13 @@ local function play(name: string)
 			end,
 			root = function()
 				local pref = d:getPrefRoot()
-				tell(if pref == nil then "none" else pref.name, d.lastNode.name)
+				tell(if pref == nil then "none" else pref.name, d.lastNode.name, Vars.state:getState().name)
+			end,
+			playing = function()
+				Vars.state:set(GameState.State.playing)
+			end,
+			copper = function(v)
+				Planets.serpulo.sectors:get(0).info.items:add(Items.copper, v)
 			end,
 			tell = function()
 				for _, item in Vars.content:items() do

@@ -94,6 +94,8 @@ public class VectorsGameResearch{
             contents[i].description = i % 4 == 1 ? "abc bca cab ".repeat(8) : i % 4 == 2 ? "cab" : null;
         }
         Blocks.hail.inlineDescription = false;
+        // a wide icon is fitted into its node
+        contents[5].uiIcon = new TextureRegion(contents[5].uiIcon, 0, 0, 12, 5);
         contents[4].description = "a".repeat(20);
         contents[1].description = "b".repeat(21);
         TechNode a = TechTree.nodeRoot("a", contents[0], () -> {
@@ -169,8 +171,8 @@ public class VectorsGameResearch{
                 if(u.unlocked() != on) if(on) u.quietUnlock(); else u.clearUnlock();
             }
             trees();
-            sector(Planets.serpulo, 0, true, Items.copper, 4096, Items.lead, 2, Items.sand, 100, Items.titanium, 3);
-            sector(Planets.serpulo, 1, true, Items.copper, 2048, Items.titanium, 3, Items.thorium, -7);
+            sector(Planets.serpulo, 0, true, Items.copper, 4096, Items.lead, 2, Items.sand, -7, Items.titanium, 3);
+            sector(Planets.serpulo, 1, true, Items.copper, 2048, Items.sand, 100, Items.titanium, 3, Items.thorium, -7);
             sector(Planets.serpulo, 5, true, Items.copper, 999);
             sector(Planets.serpulo, 6, false, Items.copper, 999);
             sector(Planets.serpulo, 7, true, Items.lead, 10);
@@ -246,7 +248,10 @@ public class VectorsGameResearch{
         c.ops.put("debug", v -> ResearchDialog.debugShowRequirements = v > 0);
         c.ops.put("key", v -> told.append(Core.scene.keyDown(v > 0 ? KeyCode.j : KeyCode.k)).append(' '));
         c.ops.put("tall", v -> { height = (int)v; Core.scene.resize(width, height); });
-        c.ops.put("root", v -> told.append(d[0].getPrefRoot() == null ? "none" : d[0].getPrefRoot().name).append(' ').append(d[0].lastNode.name).append(' '));
+        c.ops.put("root", v -> told.append(d[0].getPrefRoot() == null ? "none" : d[0].getPrefRoot().name).append(' ').append(d[0].lastNode.name).append(' ').append(Vars.state.getState()).append(' '));
+        c.ops.put("playing", v -> Vars.state.set(GameState.State.playing));
+        // a sector's copper while no one looks
+        c.ops.put("copper", v -> Planets.serpulo.sectors.get(0).info.items.add(Items.copper, (int)v));
         c.ops.put("tell", v -> {
             // two sectors that have as much are taken from in no order
             for(Item item : Vars.content.items()){
@@ -333,13 +338,13 @@ public class VectorsGameResearch{
 
         StringJoiner cases = new StringJoiner(",\n", "{\n", "\n}");
         // on a client nothing can be bought, and what's unlocked comes from the server
-        cases.add("\"client\": " + play(research("client", 1, "show", 0, "act", 0.5, "draw", 0, "over", 0, "act", 0.1, "mouse", 0, "out", 0, "act", 0.1, "researched", 0, "researched", 1, "unlock", 0, "unlock", 13, "act", 0.1, "draw", 0,
-            "over", 0, "act", 0.1, "over", 1, "act", 0.1, "over", 2, "act", 0.1, "over", 5, "act", 0.1, "debug", 1, "over", 7, "act", 0.1, "over", 0, "act", 0.1, "debug", 0, "pick", 2, "act", 0.1, "tell", 0, "mobile", 1, "pick", 2, "act", 0.1, "mobile", 0, "back", 0, "act", 0.5, "act", 0.1, "act", 0.1)));
+        cases.add("\"client\": " + play(research("client", 1, "show", 0, "unlock", 11, "unlock", 12, "act", 0.1, "act", 0.5, "draw", 0, "over", 0, "act", 0.1, "mouse", 0, "out", 0, "act", 0.1, "researched", 0, "researched", 1, "unlock", 0, "unlock", 13, "act", 0.1, "draw", 0,
+            "over", 0, "act", 0.1, "over", 1, "act", 0.1, "over", 2, "act", 0.1, "over", 5, "act", 0.1, "debug", 1, "over", 7, "act", 0.1, "over", 0, "act", 0.1, "debug", 0, "pick", 2, "act", 0.1, "tell", 0, "mobile", 1, "pick", 2, "act", 0.1, "mobile", 0, "over", 1, "view", 0, "researched", 7, "unlock", 7, "act", 0.1, "view", 0, "over", 1, "back", 0, "act", 0.5, "act", 0.1, "act", 0.1)));
         cases.add("\"spend\": " + play(research("campaign", 7, "show", 0, "act", 0.5, "draw", 0, "tell", 0, "view", 0, "root", 0,
             // what can be bought, what's half paid for, and what has things to be done first
             "over", 1, "act", 0.1, "draw", 0, "pick", 1, "tell", 0, "act", 0.1, "act", 0.5, "act", 0.5, "draw", 0, "over", 1, "act", 0.1, "over", 1, "over", 2, "act", 0.1, "pick", 2, "tell", 0, "act", 0.1, "act", 0.5, "act", 0.5, "pick", 2, "act", 0.1, "over", 3, "act", 0.1, "pick", 3, "tell", 0, "act", 0.1, "over", 4, "act", 0.1, "pick", 4, "tell", 0, "act", 0.1,
             "over", 5, "act", 0.1, "pick", 5, "tell", 0, "act", 0.1, "act", 1, "pick", 5, "tell", 0, "act", 0.1, "over", 7, "act", 0.1, "pick", 7, "tell", 0, "over", 9, "act", 0.1, "over", 14, "act", 0.1, "pick", 14, "act", 0.1, "tell", 0, "debug", 1, "over", 1, "act", 0.1, "over", 5, "act", 0.1, "debug", 0,
-            "unlock", 5, "unlock", 7, "reset", 0, "act", 0.1, "act", 0.5, "act", 0.1, "show", 0, "act", 0.5, "draw", 0, "over", 6, "act", 0.1, "over", 8, "act", 0.1, "pick", 6, "tell", 0, "act", 0.1, "over", 6, "act", 0.1, "over", 7, "act", 0.1, "key", 0, "key", 1, "act", 0.1, "act", 0.5, "act", 0.1)));
+            "unlock", 5, "unlock", 7, "reset", 0, "act", 0.1, "act", 0.5, "act", 0.1, "show", 0, "act", 0.5, "draw", 0, "over", 6, "act", 0.1, "over", 8, "act", 0.1, "pick", 6, "tell", 0, "act", 0.1, "over", 6, "act", 0.1, "over", 7, "act", 0.1, "key", 0, "key", 1, "act", 0.1, "act", 0.5, "act", 0.1, "act", 0.1, "copper", 100, "show", 0, "act", 0.1, "tell", 0, "over", 7, "act", 0.1)));
         // where the pointer goes: off the node, onto what's to know and off that
         cases.add("\"pointer\": " + play(research("campaign", 7, "show", 0, "text", 0, "act", 0.5, "act", 0.1, "over", 1, "act", 0.1, "info", 0, "draw", 0, "mouse", 11, "out", 1, "act", 0.1, "mouse", 1, "out", 1, "act", 0.1, "exit", 0, "act", 0.1, "mouse", 0, "exit", -1, "act", 0.1, "mouse", 11, "exit", 0, "act", 0.1, "mouse", 0, "exit", 0, "act", 0.1, "over", 1, "desktop", 1, "act", 0.1, "exit", -1, "act", 0.1, "desktop", 0,
             "over", 1, "act", 0.1, "mouse", 2, "out", 5, "act", 0.1, "out", 1, "act", 0.1, "over", 2, "act", 0.1, "over", 1, "act", 0.1,
@@ -350,12 +355,12 @@ public class VectorsGameResearch{
             // as far as it goes each way
             "mouse", 2, "down", 0, "slide", 20000, "drag", 0, "view", 0, "slide", -40000, "drag", 0, "view", 0, "slide", 200, "drag", 0, "up", 0, "act", 0.1, "draw", 0, "tall", 901, "act", 0.1, "draw", 0, "act", 0.1, "text", 0, "act", 0.5, "back", 0, "act", 0.5, "act", 0.1)));
         // a phone's: a tap shows what's to know, which has the button that buys
-        cases.add("\"mobile\": " + play(research("mobile", 1, "campaign", 7, "show", 0, "text", 0, "act", 0.5, "act", 0.1, "pick", 1, "act", 0.1, "draw", 0, "over", 5, "out", 1, "act", 0.1, "mouse", 2, "hit", 0, "poke", -1, "act", 0.1, "down", 0, "up", 0, "act", 0.1, "pick", 1, "act", 0.1, "mouse", 11, "down", 0, "up", 0, "act", 0.1,
-            "pick", 14, "act", 0.05, "view", 0, "act", 0.05, "act", 0.1, "view", 0, "text", 0, "act", 0.1, "pick", 2, "act", 0.1, "pick", 1, "act", 0.1, "text", 0, "tell", 0, "act", 0.1, "act", 1, "pick", 1, "act", 0.1, "size", 500, "act", 0.1, "act", 0.1, "draw", 0, "pick", 5, "act", 0.03, "view", 0, "act", 0.04, "view", 0, "act", 0.1, "view", 0, "unlock", 10, "act", 0.1, "size", 500, "act", 0.1, "act", 0.1, "size", 800, "act", 0.1)));
+        cases.add("\"mobile\": " + play(research("mobile", 1, "campaign", 0, "show", 0, "text", 0, "act", 0.5, "act", 0.1, "mouse", 2, "down", 0, "slide", 100, "down", 1, "slide", -40, "drag", 1, "view", 0, "act", 0.1, "draw", 0, "slide", 40, "drag", 1, "up", 1, "up", 0, "view", 0, "act", 0.1, "pick", 1, "act", 0.1, "draw", 0, "over", 5, "out", 1, "act", 0.1, "mouse", 2, "hit", 0, "poke", -1, "act", 0.1, "down", 0, "up", 0, "act", 0.1, "pick", 1, "act", 0.1, "mouse", 11, "down", 0, "up", 0, "act", 0.1,
+            "pick", 14, "act", 0.05, "view", 0, "act", 0.05, "act", 0.1, "view", 0, "text", 0, "act", 0.1, "pick", 2, "act", 0.1, "pick", 1, "act", 0.1, "text", 0, "tell", 0, "act", 0.1, "act", 1, "pick", 1, "act", 0.1, "size", 500, "act", 0.1, "act", 0.1, "draw", 0, "pick", 5, "act", 0.03, "view", 0, "act", 0.04, "view", 0, "act", 0.1, "view", 0, "text", 0, "tell", 0, "act", 0.1, "unlock", 10, "act", 0.1, "size", 500, "act", 0.1, "act", 0.1, "size", 800, "act", 0.1)));
         // which tree is shown, and which can be chosen
-        cases.add("\"trees\": " + play(research("show", 0, "act", 0.5, "root", 0, "choose", 0, "act", 0.5, "draw", 0, "text", 3, "act", 0.1, "root", 0, "text", 4, "act", 0.1, "root", 0, "tell", 0, "draw", 0, "act", 0.5, "act", 0.1, "act", 0.1, "root", 0, "over", 15, "act", 0.1, "tell", 0, "pick", 15, "tell", 0, "act", 0.1, "choose", 0, "act", 0.5, "text", 5, "act", 0.1, "act", 0.5, "act", 0.1, "root", 0, "tell", 0, "draw", 0,
+        cases.add("\"trees\": " + play(research("size", 500, "show", 0, "act", 0.5, "root", 0, "back", 0, "act", 0.5, "act", 0.1, "act", 0.1, "size", 800, "show", 0, "act", 0.1, "back", 0, "act", 0.5, "act", 0.1, "act", 0.1, "size", 500, "show", 0, "act", 0.1, "draw", 0, "size", 800, "act", 0.5, "mouse", 2, "down", 0, "slide", 60, "drag", 0, "up", 0, "scroll", 2, "over", 1, "act", 0.1, "view", 0, "choose", 0, "act", 0.5, "draw", 0, "text", 3, "act", 0.1, "root", 0, "text", 4, "view", 0, "act", 0.1, "root", 0, "tell", 0, "draw", 0, "act", 0.5, "act", 0.1, "act", 0.1, "root", 0, "over", 15, "act", 0.1, "tell", 0, "pick", 15, "tell", 0, "act", 0.1, "choose", 0, "act", 0.5, "text", 5, "act", 0.1, "act", 0.5, "act", 0.1, "root", 0, "tell", 0, "draw", 0,
             "back", 0, "act", 0.5, "act", 0.1, "act", 0.1, "open", 1, "root", 0, "show", 0, "act", 0.5, "root", 0, "tell", 0, "draw", 0, "choose", 0, "act", 0.5, "back", 0, "act", 0.5, "act", 0.1, "open", 2, "root", 0, "back", 0, "act", 0.5, "act", 0.1, "show", 0, "act", 0.5, "root", 0, "back", 0, "act", 0.5, "act", 0.1, "open", 0, "campaign", 100, "root", 0, "show", 0, "act", 0.5, "root", 0, "back", 0, "act", 0.5, "act", 0.1,
-            "open", -1, "root", 0, "show", 0, "act", 0.5, "root", 0, "campaign", -1, "root", 0, "unlock", 10, "act", 0.1, "choose", 0, "act", 0.5, "text", 3, "act", 0.5, "act", 0.1, "root", 0, "text", 2, "act", 0.1, "act", 0.5, "act", 0.1)));
+            "open", -1, "root", 0, "show", 0, "act", 0.5, "root", 0, "campaign", -1, "root", 0, "unlock", 10, "act", 0.1, "choose", 0, "act", 0.5, "text", 3, "act", 0.5, "act", 0.1, "root", 0, "campaign", 7, "pick", 5, "tell", 0, "pick", 3, "tell", 0, "campaign", -1, "act", 0.1, "text", 2, "act", 0.1, "act", 0.5, "act", 0.1, "act", 0.1, "playing", 0, "root", 0, "show", 0, "root", 0, "act", 0.1, "back", 0, "act", 0.5, "root", 0)));
         out.add("\"cases\": " + cases);
 
         StringJoiner trees = new StringJoiner(",\n", "[\n", "\n]");
