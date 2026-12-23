@@ -1,0 +1,357 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- What tools/extract/VectorsSaves.java's files() notes of a save, for the specs of the save format: regions(save) is
+-- the header and the version, the meta's tags, and each other region's size and SHA-256. scene(seed) makes the world
+-- VectorsSaves.scene does.
+
+local serde = require("@lune/serde")
+
+local Blocks = require("../src/core/content/Blocks")
+local ByteArrayInputStream = require("../src/core/java/ByteArrayInputStream")
+local ByteArrayOutputStream = require("../src/core/java/ByteArrayOutputStream")
+local DataInputStream = require("../src/core/java/DataInputStream")
+local Core = require("../src/core/arc/Core")
+local EntityGroup = require("../src/core/entities/EntityGroup")
+local FileSystem = require("../src/core/java/FileSystem")
+local Fires = require("../src/core/entities/Fires")
+local Items = require("../src/core/content/Items")
+local JavaArray = require("../src/core/java/JavaArray")
+local JavaNumber = require("../src/core/java/JavaNumber")
+local Liquids = require("../src/core/content/Liquids")
+local Logic = require("../src/core/core/Logic")
+local MapObjectives = require("../src/core/game/MapObjectives") :: any
+local Mathf = require("../src/core/arc/math/Mathf")
+local Num = require("../src/core/java/Num")
+local Planets = require("../src/core/content/Planets")
+local Point2 = require("../src/core/arc/math/geom/Point2")
+local Puddles = require("../src/core/entities/Puddles")
+local Rand = require("../src/core/arc/math/Rand")
+local SaveIO = require("../src/core/io/SaveIO")
+local SaveOptions = require("../src/core/io/SaveOptions")
+local StatusEffects = require("../src/core/content/StatusEffects")
+local StringMap = require("../src/core/arc/struct/StringMap")
+local Team = require("../src/core/game/Team")
+local Teams = require("../src/core/game/Teams")
+local Throwable = require("../src/core/java/Throwable")
+local Tile = require("../src/core/world/Tile")
+local UnitTypes = require("../src/core/content/UnitTypes") :: any
+local Vars = require("../src/core/Vars") :: any
+local Version = require("../src/core/core/Version")
+local Weathers = require("../src/core/content/Weathers") :: any
+local keep = require("./keep")
+local latest = require("./latest")
+
+local savefiles = {}
+
+-- What Vars.init() and the content made, kept between tests: making the content takes seconds.
+local made: any = nil
+
+-- Each test in a headless game with the content loaded, whose files are its own.
+function savefiles.inGame(tests: { [string]: () -> () }): { [string]: () -> () }
+	local wrapped = {}
+	for name, test in tests do
+		wrapped[name] = function()
+			FileSystem.current = FileSystem.memory()
+			Vars.headless = true
+			-- What the game posts for its next frame, which never comes here, as in VectorsSaves.
+			Core.app = { post = function() end } :: any
+			if made == nil or not latest(made.content) then
+				Vars.init()
+				Vars.content:createBaseContent()
+				Vars.content:init()
+				made = table.clone(Vars)
+			end
+			for field, value in made do
+				Vars[field] = value
+			end
+			Vars.initWorld()
+			Vars.logic = Logic.new()
+			-- Upstream's tests run from a build that isn't a release.
+			Version.build = -1
+			local ok, err = pcall(test)
+			-- What is in the world leaves it while the world is still there.
+			Vars.logic:reset()
+			if not ok then
+				error(err, 0)
+			end
+		end
+	end
+	return keep({ Core, Vars, Version, EntityGroup, FileSystem }, wrapped)
+end
+
+-- What loading depends on besides the save: random numbers, and the next entity's ID.
+function savefiles.begin(seed: number)
+	Mathf.rand:setSeed(seed)
+	EntityGroup.lastId = 0
+end
+
+local function sha(text: string): string
+	return serde.hash("sha256", text)
+end
+
+-- The sets and maps by content, whose order is of the content's identity hashes in Java: their items sorted.
+local ORDERLESS = {
+	"blockLimits",
+	"bannedBlocks",
+	"bannedUnits",
+	"revealedBlocks",
+	"researched",
+	"placedBlockCount",
+	"destroyedBlockCount",
+	"coreItemCount",
+}
+
+local function ordered(json: string): string
+	for _, name in ORDERLESS do
+		-- A set is {values:[...]}, a map {...}.
+		for _, open in { "{values:%[", "{" } do
+			json = string.gsub(
+				json,
+				`({name}:{open})([^%[%]\{\}]*)([%]\}])`,
+				function(before: any, items: any, close: any)
+					local list = string.split(items, ",")
+					table.sort(list)
+					return before .. table.concat(list, ",") .. close
+				end
+			)
+		end
+	end
+	return json
+end
+
+-- What the game writes now, inflated.
+function savefiles.write(options: any?): buffer
+	local out = ByteArrayOutputStream.new()
+	SaveIO.write(out, if options == nil then SaveOptions.new() else options)
+	return out:toByteArray()
+end
+
+function savefiles.regions(save: buffer): { any }
+	local input = DataInputStream.new(ByteArrayInputStream.new(save))
+	local function region(): buffer
+		local bytes = buffer.create(input:readInt())
+		input:readFully(bytes)
+		return bytes
+	end
+	local parts: { any } = { input:readInt(), input:readInt() }
+	local tags = DataInputStream.new(ByteArrayInputStream.new(region()))
+	local pairs_ = {}
+	for _ = 1, tags:readShort() do
+		local key = tags:readUTF()
+		local value = ordered(tags:readUTF())
+		if key == "saved" then
+			value = ""
+		end
+		table.insert(pairs_, key)
+		table.insert(pairs_, if utf8.len(value) :: number <= 64 then value else sha(value))
+	end
+	table.insert(parts, pairs_)
+	while input:available() > 0 do
+		local bytes = region()
+		table.insert(parts, { buffer.len(bytes), sha(buffer.tostring(bytes)) } :: any)
+	end
+	return parts
+end
+
+-- An exception and its causes, as VectorsSaves.causes writes them.
+function savefiles.causes(err: any): string
+	local parts = {}
+	local at: any = Throwable.of(err)
+	while at ~= nil do
+		table.insert(parts, `{at.className}: {at.message or "null"}`)
+		at = at.cause
+	end
+	return table.concat(parts, " < ")
+end
+
+-- Causes without the two things the port has another way: Reads raises an IOException without the RuntimeException Java
+-- puts around it (its header), and what is null in Java is nil here, with Luau's own message.
+function savefiles.plainCauses(causes: string): string
+	local plain = string.gsub(causes, "java%.lang%.RuntimeException: java%.io%.[%w: ]- < java%.io%.", "java.io.")
+	plain = string.gsub(plain, "java%.lang%.NullPointerException: .*$", "java.lang.NullPointerException")
+	plain = string.gsub(
+		plain,
+		"java%.lang%.RuntimeException: [^<]-:%d+: attempt to index nil with '[^']*'$",
+		"java.lang.NullPointerException"
+	)
+	return plain
+end
+
+-- The regions of what the game writes now, or what writing it throws.
+function savefiles.written(options: any?): (any, buffer?)
+	local ok, save = pcall(savefiles.write, options)
+	if not ok then
+		return savefiles.causes(save), nil
+	end
+	return savefiles.regions(save), save
+end
+
+-- Loads what write() gave.
+function savefiles.load(save: buffer)
+	SaveIO.load(ByteArrayInputStream.new(save), Vars.world.context)
+end
+
+-- VectorsSaves.scene(seed), line by line. Returns how it is saved.
+function savefiles.scene(seed: number): any
+	local sceneBlocks: { any } = {
+		Blocks.duo,
+		Blocks.router,
+		Blocks.mender,
+		Blocks.battery,
+		Blocks.container,
+		Blocks.switchBlock,
+		Blocks.coreShard,
+		Blocks.solarPanel,
+	}
+	local sceneUnits: { any } = {
+		UnitTypes.dagger,
+		UnitTypes.flare,
+		UnitTypes.mono,
+		UnitTypes.mega,
+		UnitTypes.nova,
+		UnitTypes.risso,
+		UnitTypes.toxopid,
+		UnitTypes.elude,
+		UnitTypes.alpha,
+		UnitTypes.stell,
+		UnitTypes.crawler,
+	}
+	local r = Rand.new(seed)
+	local function one(list: { any }): any
+		return list[r:randomInt(0, #list - 1) + 1]
+	end
+	Vars.logic:reset()
+	savefiles.begin(seed)
+	local width, height = r:randomInt(20, 50), r:randomInt(20, 50)
+	local floors: { any } = { Blocks.stone, Blocks.water, Blocks.sand, Blocks.space }
+	local overlays: { any } = { Blocks.air, Blocks.oreCopper, Blocks.oreLead, Blocks.spawn }
+	local walls: { any } = { Blocks.air, Blocks.air, Blocks.air, Blocks.stoneWall, Blocks.boulder }
+
+	local state = Vars.state
+	state.rules.fog = seed % 2 == 0
+	state.rules.staticFog = seed % 4 ~= 0
+	state.rules.planet = if seed % 3 == 0 then Planets.erekir else Planets.serpulo
+	state.rules.waveSpacing = r:randomInt(1, 9000)
+	state.rules.tags:put("seed", tostring(seed))
+	state.rules.spawns = Vars.waves:get():copy()
+	state.rules.objectives:add({
+		MapObjectives.ItemObjective.new(Items.lead, r:randomInt(1, 90)),
+		MapObjectives.FlagObjective.new("flag", "text"),
+	})
+
+	Vars.world:loadGenerator(width, height, function(tiles: any)
+		local floor, overlay, wall = floors[1], overlays[1], walls[1]
+		for y = 0, height - 1 do
+			for x = 0, width - 1 do
+				if r:randomInt(0, 9) == 0 then
+					floor = one(floors)
+				end
+				if r:randomInt(0, 5) == 0 then
+					overlay = one(overlays)
+				end
+				if r:randomInt(0, 3) == 0 then
+					wall = one(walls)
+				end
+				tiles:set(x, y, Tile.new(x, y, floor, overlay, wall))
+			end
+		end
+	end)
+
+	for _ = 1, 25 do
+		local block = one(sceneBlocks)
+		local x = r:randomInt(4, width - 5)
+		local tile = Vars.world:tile(x, r:randomInt(4, height - 5))
+		local team = Team.all[r:randomInt(0, 3) + 1]
+		tile:setBlock(block, team, r:randomInt(0, 3))
+		tile.build.health = r:randomInt(1, 40)
+		if tile.build.items ~= nil then
+			tile.build.items:add(Items.copper, r:randomInt(1, 9))
+		end
+	end
+	for _ = 1, 12 do
+		local x = r:randomInt(0, width - 1)
+		local tile = Vars.world:tile(x, r:randomInt(0, height - 1))
+		tile.data = r:randomInt(-128, 127)
+		tile.floorData = r:randomInt(-128, 127)
+		tile.overlayData = r:randomInt(-128, 127)
+		tile.extraData = r:nextInt()
+	end
+
+	local configs: { any } = {
+		false, -- Java's null
+		5,
+		"text",
+		Point2.new(3, -4),
+		Items.lead,
+		UnitTypes.dagger,
+		true,
+		JavaNumber.float(2.5),
+		JavaArray.of("int", { 1, 2 }),
+		Team.crux,
+	}
+	for _ = 1, 20 do
+		local team = Team.all[r:randomInt(0, 4) + 1]
+		local x = r:randomInt(0, width - 1)
+		local y = r:randomInt(0, height - 1)
+		local rotation = r:randomInt(0, 3)
+		local block = one(sceneBlocks)
+		local config = one(configs)
+		if config == false then
+			config = nil
+		end
+		team:data().plans:addLast(Teams.BlockPlan.new(x, y, rotation, block, config))
+	end
+
+	for _ = 1, 14 do
+		local type_ = one(sceneUnits)
+		local unit = type_:create(Team.all[r:randomInt(1, 4) + 1])
+		local x = r:randomInt(0, width * 8)
+		unit:set(x, r:randomInt(0, height * 8))
+		unit.rotation = r:randomInt(0, 359)
+		unit.health = r:randomInt(1, 60)
+		if r:nextInt(2) == 0 then
+			unit:apply(StatusEffects.burning, r:randomInt(20, 90))
+		end
+		if r:nextInt(2) == 0 then
+			unit:apply(StatusEffects.boss)
+		end
+		if r:nextInt(2) == 0 then
+			unit:addItem(Items.scrap, r:randomInt(1, 5))
+		end
+		if r:nextInt(2) == 0 then
+			unit.flag = r:randomInt(1, 1000)
+		end
+		unit:add()
+	end
+	for _ = 1, 5 do
+		local x = r:randomInt(0, width - 1)
+		Fires.create(Vars.world:tile(x, r:randomInt(0, height - 1)))
+	end
+	for _ = 1, 5 do
+		local x = r:randomInt(0, width - 1)
+		local tile = Vars.world:tile(x, r:randomInt(0, height - 1))
+		Puddles.deposit(tile, Liquids.slag, r:randomInt(1, 50))
+	end
+	Weathers.rain:create(0.5, r:randomInt(100, 900))
+	Weathers.sporestorm:create()
+
+	state.wave = r:randomInt(2, 99)
+	state.wavetime = Num.f32(r:randomInt(1, 9999) / 7)
+	state.tick = r:randomInt(1, 999999) / 3
+	state.stats.enemyUnitsDestroyed = r:randomInt(1, 50)
+	state.stats.placedBlockCount:put(Blocks.duo, 4)
+	state.mapLocales:put("en", StringMap.of("greeting", `Hello, {seed}`))
+	for i = 0, 3 do
+		local id = r:randomInt(-5, 500)
+		local x = r:randomInt(0, 99)
+		state.markers:add(id, MapObjectives.TextMarker.new(`marker {i}`, x, r:randomInt(0, 99)))
+	end
+
+	local options = SaveOptions.new()
+	if r:nextInt(2) == 0 then
+		options.extraTags = StringMap.of("name", "scene", "wave", "overwritten", "author", "nobody")
+	end
+	return options
+end
+
+return savefiles

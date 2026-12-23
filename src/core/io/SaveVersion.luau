@@ -719,6 +719,9 @@ function SaveVersion.readEntityMapping(_self: SaveVersion, stream: any): any
 		-- so replace the prov in the current mapping with the one found with this name
 		local id = stream:readShort()
 		local name = stream:readUTF()
+		if id < 0 or id > 255 then
+			error(`ArrayIndexOutOfBoundsException: Index {id} out of bounds for length 256`, 0)
+		end
 		entityMapping[id] = EntityMapping.map(name) :: any
 	end
 
@@ -751,6 +754,9 @@ function SaveVersion.readDataPatches(self: SaveVersion, stream: any, saveState: 
 	end
 
 	local total = stream:readInt()
+	if total < 0 then
+		error(`NegativeArraySizeException: {total}`, 0)
+	end
 	local assets = Seq.new()
 
 	for _ = 1, total do

@@ -100,16 +100,28 @@ local function air(): any
 end
 
 -- The inner Context (and FilterContext's base), as a table of closures over the world.
+local function checkIndex(index: number, tiles: any)
+	local length = tiles.width * tiles.height
+	if index < 0 or index >= length then
+		error(`ArrayIndexOutOfBoundsException: Index {index} out of bounds for length {length}`, 0)
+	end
+end
+
 local function makeContext(world: World, sector: any): any
 	return {
 		tile = function(index: number): any
-			return world.tiles:geti(index)
+			local tile = world.tiles:geti(index)
+			if tile == nil then
+				checkIndex(index, world.tiles)
+			end
+			return tile
 		end,
 		resize = function(width: number, height: number)
 			world:resize(width, height)
 		end,
 		create = function(x: number, y: number, floorID: number, overlayID: number, wallID: number): any
 			local tile = Tile.new(x, y, floorID, overlayID, wallID)
+			checkIndex(y * world.tiles.width + x, world.tiles)
 			world.tiles:set(x, y, tile)
 			return tile
 		end,

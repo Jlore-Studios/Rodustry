@@ -14,6 +14,7 @@ import arc.math.*;
 import arc.math.geom.*;
 import arc.struct.*;
 import arc.struct.Queue;
+import arc.util.*;
 import arc.util.io.*;
 import mindustry.*;
 import mindustry.ai.*;
@@ -30,6 +31,7 @@ import mindustry.io.*;
 import mindustry.io.TypeIO.*;
 import mindustry.io.versions.*;
 import mindustry.logic.*;
+import mindustry.maps.Map;
 import mindustry.net.Net;
 import mindustry.type.*;
 import mindustry.world.*;
@@ -55,6 +57,9 @@ public class VectorsSaves{
         inGame(() -> {
             save(dir, "types", types());
             save(dir, "json", json());
+            save(dir, "files", files());
+            save(dir, "scenes", scenes());
+            save(dir, "broken", broken());
         });
     }
 
@@ -114,6 +119,283 @@ public class VectorsSaves{
 
     static String rows(List<String> rows){
         return "[\n" + String.join(",\n", rows) + "\n]\n";
+    }
+
+    // ---- save files
+
+    /** Upstream's maps and its tests' old saves, by their path from upstream/mindustry. The tests' working folder is core/assets. */
+    static Seq<String> filePaths(){
+        Seq<String> paths = new Seq<>();
+        for(String root : new String[]{"core/assets/maps", "tests/src/test/resources"}){
+            new Fi("../../" + root).walk(f -> {
+                if(f.extension().equals("msav")) paths.add(f.path().replace('\\', '/').substring("../../".length()));
+            });
+        }
+        return paths.sort();
+    }
+
+    static String sha(byte[] b) throws Exception{
+        return hex(java.security.MessageDigest.getInstance("SHA-256").digest(b));
+    }
+
+    static String digest(byte[] b) throws Exception{
+        return "[" + b.length + ", " + quote(sha(b)) + "]";
+    }
+
+    /** The sets and maps by content, whose order is of the content's identity hashes, so another each run: their items sorted. */
+    static String ordered(String json){
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+            "(blockLimits|bannedBlocks|bannedUnits|revealedBlocks|researched|placedBlockCount|destroyedBlockCount|coreItemCount):([\\[{](?:values:\\[)?)([^\\[\\]{}]*)[\\]}]").matcher(json);
+        StringBuilder b = new StringBuilder();
+        int last = 0;
+        while(m.find()){
+            String[] items = m.group(3).split(",");
+            Arrays.sort(items);
+            b.append(json, last, m.start(3)).append(String.join(",", items));
+            last = m.end(3);
+        }
+        return b.append(json.substring(last)).toString();
+    }
+
+    /** What the current game writes: its save's regions, each as its size and SHA-256, but the meta's as its tags. */
+    static byte[] writeSave(SaveOptions options){
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        SaveIO.write(out, options);
+        return out.toByteArray();
+    }
+
+    /** What loading depends on besides the save: random numbers, and the next entity's ID, for a save from before they were kept. */
+    static void begin(int seed) throws Exception{
+        Mathf.rand.setSeed(seed);
+        Field lastId = EntityGroup.class.getDeclaredField("lastId");
+        lastId.setAccessible(true);
+        lastId.setInt(null, 0);
+    }
+
+    static String causes(Throwable t){
+        StringBuilder b = new StringBuilder();
+        for(; t != null; t = t.getCause()) b.append(b.length() == 0 ? "" : " < ").append(t.getClass().getName()).append(": ").append(t.getMessage());
+        return b.toString();
+    }
+
+    static String written() throws Exception{
+        byte[] save;
+        try{
+            save = writeSave(new SaveOptions());
+        }catch(Throwable t){
+            return quote(causes(t));
+        }
+        return regions(save);
+    }
+
+    static String regions(byte[] save) throws Exception{
+        DataInputStream in = new DataInputStream(new ByteArrayInputStream(save));
+        List<String> parts = new ArrayList<>();
+        parts.add(Integer.toString(in.readInt()));
+        parts.add(Integer.toString(in.readInt()));
+        byte[] meta = new byte[in.readInt()];
+        in.readFully(meta);
+        DataInputStream tags = new DataInputStream(new ByteArrayInputStream(meta));
+        List<String> pairs = new ArrayList<>();
+        for(int n = tags.readShort(); n > 0; n--){
+            String key = tags.readUTF(), value = ordered(tags.readUTF());
+            if(key.equals("saved")) value = "";
+            pairs.add(quote(key) + ", " + (value.length() <= 64 ? quote(value) : quote(sha(value.getBytes(StandardCharsets.UTF_8)))));
+        }
+        parts.add("[" + String.join(", ", pairs) + "]");
+        while(in.available() > 0){
+            byte[] region = new byte[in.readInt()];
+            in.readFully(region);
+            parts.add(digest(region));
+        }
+        return "[" + String.join(", ", parts) + "]";
+    }
+
+
+
+    /**
+     * Each of upstream's maps and old saves: what its map and its meta say, what the game writes once it has loaded it,
+     * and what loading that and writing it again gives if that isn't the same. Then what loading it as a map to play gives, filters
+     * and all, for the ones that have filters of their own.
+     */
+    static String files() throws Exception{
+        List<String> rows = new ArrayList<>();
+        Field posted = HeadlessApplication.class.getDeclaredField("runnables");
+        for(String path : filePaths()){
+            Fi file = new Fi("../../" + path);
+            Map map = MapIO.createMap(file, false);
+            SaveMeta meta = SaveIO.getMeta(file);
+            StringJoiner row = new StringJoiner(", ", "{", "}");
+            row.add("\"path\": " + quote(path));
+            row.add("\"map\": [" + map.version + ", " + map.build + ", " + map.width + ", " + map.height + ", " + quote(map.name()) + ", " + quote(map.author()) + ", " + map.tags.size + "]");
+            row.add("\"meta\": [" + meta.version + ", " + meta.build + ", " + quote(Long.toString(meta.timestamp)) + ", " + meta.timePlayed + ", " + meta.wave + ", " + meta.mods.length + ", " + meta.isMap() + ", " + meta.tags.size + ", " + (meta.map == null) + "]");
+            begin(rows.size());
+            MapIO.loadMap(map);
+            String written = written();
+            row.add("\"written\": " + written);
+            if(written.startsWith("[")){
+                begin(rows.size());
+                SaveIO.load(new ByteArrayInputStream(writeSave(new SaveOptions())), Vars.world.context);
+                String again = written();
+                if(!again.equals(written)) row.add("\"again\": " + again);
+            }
+            String filters = map.tags.get("genfilters", "");
+            if(filters.contains("class")){
+                String played;
+                try{
+                    begin(rows.size());
+                    Vars.world.loadMap(map);
+                    played = written();
+                }catch(Throwable t){
+                    played = quote(causes(t));
+                }
+                row.add("\"played\": " + played);
+            }
+            rows.add(row.toString());
+            // What the game posted for its next frame, which never comes here, holds on to each world.
+            posted.setAccessible(true);
+            ((TaskQueue)posted.get(Core.app)).clear();
+        }
+        return rows(rows);
+    }
+
+    /** A world made from a seed: tests/core/io/SaveVersion.spec.luau makes the same. Returns how it is saved. */
+    static SaveOptions scene(int seed) throws Exception{
+        Rand r = new Rand(seed);
+        Vars.logic.reset();
+        begin(seed);
+        int width = r.random(20, 50), height = r.random(20, 50);
+        Block[] sceneBlocks = {Blocks.duo, Blocks.router, Blocks.mender, Blocks.battery, Blocks.container, Blocks.switchBlock, Blocks.coreShard, Blocks.solarPanel};
+        UnitType[] sceneUnits = {UnitTypes.dagger, UnitTypes.flare, UnitTypes.mono, UnitTypes.mega, UnitTypes.nova, UnitTypes.risso, UnitTypes.toxopid, UnitTypes.elude, UnitTypes.alpha, UnitTypes.stell, UnitTypes.crawler};
+        Block[] floors = {Blocks.stone, Blocks.water, Blocks.sand, Blocks.space};
+        Block[] overlays = {Blocks.air, Blocks.oreCopper, Blocks.oreLead, Blocks.spawn};
+        Block[] walls = {Blocks.air, Blocks.air, Blocks.air, Blocks.stoneWall, Blocks.boulder};
+
+        Vars.state.rules.fog = seed % 2 == 0;
+        Vars.state.rules.staticFog = seed % 4 != 0;
+        Vars.state.rules.planet = seed % 3 == 0 ? Planets.erekir : Planets.serpulo;
+        Vars.state.rules.waveSpacing = r.random(1, 9000);
+        Vars.state.rules.tags.put("seed", "" + seed);
+        Vars.state.rules.spawns = Vars.waves.get().copy();
+        Vars.state.rules.objectives.add(new MapObjectives.ItemObjective(Items.lead, r.random(1, 90)), new MapObjectives.FlagObjective("flag", "text"));
+
+        Vars.world.loadGenerator(width, height, tiles -> {
+            Block floor = floors[0], overlay = overlays[0], wall = walls[0];
+            for(int y = 0; y < height; y++){
+                for(int x = 0; x < width; x++){
+                    if(r.random(0, 9) == 0) floor = floors[r.random(0, floors.length - 1)];
+                    if(r.random(0, 5) == 0) overlay = overlays[r.random(0, overlays.length - 1)];
+                    if(r.random(0, 3) == 0) wall = walls[r.random(0, walls.length - 1)];
+                    tiles.set(x, y, new Tile(x, y, floor, overlay, wall));
+                }
+            }
+        });
+
+        for(int i = 0; i < 25; i++){
+            Block block = sceneBlocks[r.random(0, sceneBlocks.length - 1)];
+            Tile tile = Vars.world.tile(r.random(4, width - 5), r.random(4, height - 5));
+            tile.setBlock(block, Team.all[r.random(0, 3)], r.random(0, 3));
+            tile.build.health = r.random(1, 40);
+            if(tile.build.items != null) tile.build.items.add(Items.copper, r.random(1, 9));
+        }
+        for(int i = 0; i < 12; i++){
+            Tile tile = Vars.world.tile(r.random(0, width - 1), r.random(0, height - 1));
+            tile.data = (byte)r.random(-128, 127);
+            tile.floorData = (byte)r.random(-128, 127);
+            tile.overlayData = (byte)r.random(-128, 127);
+            tile.extraData = r.nextInt();
+        }
+
+        Object[] configs = {null, 5, "text", new Point2(3, -4), Items.lead, UnitTypes.dagger, true, 2.5f, new int[]{1, 2}, Team.crux};
+        for(int i = 0; i < 20; i++){
+            Team.all[r.random(0, 4)].data().plans.addLast(new Teams.BlockPlan(r.random(0, width - 1), r.random(0, height - 1), (short)r.random(0, 3),
+                sceneBlocks[r.random(0, sceneBlocks.length - 1)], configs[r.random(0, configs.length - 1)]));
+        }
+
+        for(int i = 0; i < 14; i++){
+            Unit unit = sceneUnits[r.random(0, sceneUnits.length - 1)].create(Team.all[r.random(1, 4)]);
+            unit.set(r.random(0, width * 8), r.random(0, height * 8));
+            unit.rotation = r.random(0, 359);
+            unit.health = r.random(1, 60);
+            if(r.nextInt(2) == 0) unit.apply(StatusEffects.burning, r.random(20, 90));
+            if(r.nextInt(2) == 0) unit.apply(StatusEffects.boss);
+            if(r.nextInt(2) == 0) unit.addItem(Items.scrap, r.random(1, 5));
+            if(r.nextInt(2) == 0) unit.flag = r.random(1, 1000);
+            unit.add();
+        }
+        for(int i = 0; i < 5; i++) Fires.create(Vars.world.tile(r.random(0, width - 1), r.random(0, height - 1)));
+        for(int i = 0; i < 5; i++) Puddles.deposit(Vars.world.tile(r.random(0, width - 1), r.random(0, height - 1)), Liquids.slag, r.random(1, 50));
+        Weathers.rain.create(0.5f, r.random(100, 900));
+        Weathers.sporestorm.create();
+
+        Vars.state.wave = r.random(2, 99);
+        Vars.state.wavetime = r.random(1, 9999) / 7f;
+        Vars.state.tick = r.random(1, 999999) / 3d;
+        Vars.state.stats.enemyUnitsDestroyed = r.random(1, 50);
+        Vars.state.stats.placedBlockCount.put(Blocks.duo, 4);
+        Vars.state.mapLocales.put("en", StringMap.of("greeting", "Hello, " + seed));
+        for(int i = 0; i < 4; i++) Vars.state.markers.add(r.random(-5, 500), new MapObjectives.TextMarker("marker " + i, r.random(0, 99), r.random(0, 99)));
+
+        SaveOptions options = new SaveOptions();
+        if(r.nextInt(2) == 0) options.extraTags = StringMap.of("name", "scene", "wave", "overwritten", "author", "nobody");
+        return options;
+    }
+
+    /** What worlds made from a seed are saved as, and saved as again once loaded. */
+    static String scenes() throws Exception{
+        List<String> rows = new ArrayList<>();
+        for(int seed = 0; seed < 24; seed++){
+            SaveOptions options = scene(seed);
+            byte[] save = writeSave(options);
+            begin(seed);
+            SaveIO.load(new ByteArrayInputStream(save), Vars.world.context);
+            rows.add("[" + regions(save) + ", " + regions(writeSave(options)) + "]");
+        }
+        return rows(rows);
+    }
+
+    /** Where each region's bytes are in a save: its length's place, then the next region's. */
+    static int[] regionStarts(byte[] save){
+        java.nio.ByteBuffer b = java.nio.ByteBuffer.wrap(save);
+        int[] starts = new int[8];
+        starts[0] = 8;
+        for(int i = 0; i < 7; i++) starts[i + 1] = starts[i] + 4 + b.getInt(starts[i]);
+        return starts;
+    }
+
+    /**
+     * What a save with one thing wrong does: rows of a scene's seed, the change (cut the file, or set a byte), the region
+     * and the place in it (its length's four bytes first), the new byte, and then what loading throws, or what the game
+     * writes afterwards. Region -1 is what comes before the first. The meta, region 0, is left whole but for its length,
+     * as its saved time is another every run.
+     */
+    static String broken() throws Exception{
+        List<String> rows = new ArrayList<>();
+        Rand r = new Rand(77);
+        for(int i = 0; i < 160; i++){
+            int seed = i % 24;
+            byte[] save = writeSave(scene(seed));
+            int[] starts = regionStarts(save);
+            boolean cut = i % 4 == 0;
+            int region = i % 10 == 9 ? -1 : r.random(1, 6);
+            int from = region == -1 ? 0 : starts[region], to = region == -1 ? 8 : starts[region + 1];
+            // Half of them near the region's start, where its sizes and types are.
+            int at = Math.min(from + (r.nextInt(2) == 0 ? r.random(0, 12) : r.random(0, to - from - 1)), to - 1);
+            int value = r.random(0, 255);
+            if(cut) save = Arrays.copyOf(save, at);
+            else save[at] = (byte)value;
+
+            begin(seed);
+            String result;
+            try{
+                SaveIO.load(new ByteArrayInputStream(save), Vars.world.context);
+                result = written();
+            }catch(Throwable t){
+                result = quote(causes(t));
+            }
+            rows.add("[" + seed + ", " + cut + ", " + region + ", " + (at - from) + ", " + value + ", " + result + "]");
+        }
+        return rows(rows);
     }
 
     // ---- deflate
