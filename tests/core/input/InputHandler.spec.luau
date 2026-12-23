@@ -1154,6 +1154,19 @@ local function drawnPlan(rand: any): any
 	return plan
 end
 
+-- Plans that draw by each other: a bridge and its end, or belts side by side, where the camera looks.
+local function linked(rand: any): { any }
+	local x = math.clamp(Num.toInt(Core.camera.position.x / 8), 1, W - 6)
+	local y = math.clamp(Num.toInt(Core.camera.position.y / 8), 1, H - 2)
+	if one(rand, 1) then
+		local bridge = Vars.content:block("bridge-conveyor")
+		local to = rand:randomInt(1, 3)
+		return { BuildPlan.new(x, y, 0, bridge, Point2.new(to, 0)), BuildPlan.new(x + to, y, 0, bridge) }
+	end
+	local belt_ = Vars.content:block("conveyor")
+	return { BuildPlan.new(x, y, 0, belt_), BuildPlan.new(x + 1, y, 1, belt_), BuildPlan.new(x + 1, y - 1, 1, belt_) }
+end
+
 type Drawing = {
 	rand: any,
 	x: number,
@@ -1221,6 +1234,11 @@ drawings[3] = function(at)
 			for _ = 1, rand:randomInt(5) do
 				other.previews:add(drawnPlan(rand))
 			end
+			if one(rand, 1) then
+				for _, plan in linked(rand) do
+					other.previews:add(plan)
+				end
+			end
 		end
 	end
 	local previews = others[rand:randomInt(#others - 1) + 1].previews
@@ -1249,6 +1267,11 @@ drawings[4] = function(at)
 	if player.of:canBuild() then
 		for _ = 1, rand:randomInt(5) do
 			player.of.plans:addLast(drawnPlan(rand))
+		end
+		if one(rand, 1) then
+			for _, plan in linked(rand) do
+				player.of.plans:addLast(plan)
+			end
 		end
 	end
 	handler.playerPlanTree:clear()
@@ -1710,6 +1733,35 @@ return keep({ Core, Vars }, {
 				0,
 				`{#wrong} of {#data.cases} cases: ` .. table.concat(wrong, "\n    ", 1, math.min(#wrong, 25))
 			)
+		end)
+	end,
+
+	["what a handler can't do yet errors, by name"] = function()
+		withGame(function()
+			Core.batch = DrawList.new()
+			Core.atlas = drawAtlas()
+			makeCase(Rand.new(1))
+			clearHandler(Rand.new(1))
+			assert.errors(function()
+				handler:drawSelection(1, 1, 4, 4, 0)
+			end, "InputHandler: not yet ported (Fonts)")
+			local mega = Vars.content:unit("mega"):create(Team.sharded)
+			mega:add()
+			mega.controller:command(UnitCommand.loopPayloadCommand)
+			mega.controller.targetPos = Vec2.new(8, 8)
+			handler.commandMode = true
+			handler.selectedUnits:add(mega)
+			assert.errors(function()
+				handler:drawCommanded(true)
+			end, "InputHandler: not yet ported (Icon.download and Icon.upload)")
+			for _, name in { "add", "remove", "showSchematicSave" } do
+				assert.errors(function()
+					handler[name](handler)
+				end, `InputHandler: not yet ported ({name})`)
+			end
+			assert.errors(function()
+				InputHandler.useSchematic(handler, nil)
+			end, "useSchematic is abstract")
 		end)
 	end,
 })

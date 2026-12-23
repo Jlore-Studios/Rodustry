@@ -1043,6 +1043,16 @@ public class VectorsAiInput{
         return plan;
     }
 
+    /** Plans that draw by each other: a bridge and its end, or belts side by side, where the camera looks. */
+    static BuildPlan[] linked(Rand rand){
+        int x = Mathf.clamp((int)(Core.camera.position.x / 8f), 1, W - 6), y = Mathf.clamp((int)(Core.camera.position.y / 8f), 1, H - 2);
+        if(one(rand, 1)){
+            int to = rand.random(1, 3);
+            return new BuildPlan[]{new BuildPlan(x, y, 0, Blocks.itemBridge, new Point2(to, 0)), new BuildPlan(x + to, y, 0, Blocks.itemBridge)};
+        }
+        return new BuildPlan[]{new BuildPlan(x, y, 0, Blocks.conveyor), new BuildPlan(x + 1, y, 1, Blocks.conveyor), new BuildPlan(x + 1, y - 1, 1, Blocks.conveyor)};
+    }
+
     static void sprite(Rand rand, int kind){
         int x = rand.random(W - 1), y = rand.random(H - 1), x2 = x + rand.random(-12, 12), y2 = y + rand.random(-12, 12), rotation = rand.random(3);
         Block block = block(rand, placed);
@@ -1089,6 +1099,7 @@ public class VectorsAiInput{
                             other.previews.set(j, again);
                         }
                         for(int j = rand.random(5); j > 0; j--) other.previews.add(drawnPlan(rand));
+                        if(one(rand, 1)) other.previews.addAll(linked(rand));
                     }
                 }
                 Seq<BuildPlan> plans = others[rand.random(others.length - 1)].previews;
@@ -1106,6 +1117,7 @@ public class VectorsAiInput{
             }
             case 4 -> {
                 if(player.of.canBuild()) for(int j = rand.random(5); j > 0; j--) player.of.plans.addLast(drawnPlan(rand));
+                if(player.of.canBuild() && one(rand, 1)) for(BuildPlan plan : linked(rand)) player.of.plans.addLast(plan);
                 @SuppressWarnings("unchecked")
                 QuadTree<BuildPlan> tree = (QuadTree<BuildPlan>)get(handler, "playerPlanTree");
                 tree.clear();
