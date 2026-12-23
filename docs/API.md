@@ -392,4 +392,4 @@ What to count on:
 
 ## To come
 
-Nothing that [PLAN.md](PLAN.md) asks for.
+Nothing now.

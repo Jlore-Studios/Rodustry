@@ -41,6 +41,8 @@ if [ -n "$picture" ]; then
 	node tools/play/picture.js widths "$work"
 	failed=0
 	lune run tools/play/client "$port" "$script" "$work" "$picture" || failed=$?
+	# What the server said, if that is why.
+	[ "$failed" = 0 ] || sed 's/^/server: /' "$work/server.txt" >&2
 	for shots in "$work"/shots.json "$work"/*/shots.json; do
 		[ ! -f "$shots" ] || node tools/play/picture.js draw "$(dirname "$shots")"
 	done
