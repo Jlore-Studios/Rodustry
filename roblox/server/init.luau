@@ -481,9 +481,13 @@ function Running.players(self: Server): { PlayerInfo }
 end
 
 -- The game as it is now, as a buffer of a save. Nil when there is no world to save: the server has stopped, or the world has
--- just failed and the next one isn't there yet.
+-- just failed or is being made. A place writes what it gets over the save it has, so this doesn't wait for a world that may
+-- not be the one it means.
 function Running.save(self: Server): buffer?
-	return if not there(self) or self.game.broken then nil else self.game.world:save()
+	if self.stopped or self.game:isBusy() or self.game.broken then
+		return nil
+	end
+	return self.game.world:save()
 end
 
 -- How the campaign stands that is played (docs/API.md, "The campaign"), or nil.
@@ -493,9 +497,12 @@ function Running.campaignStatus(self: Server): any
 	return if world == nil then nil else world:campaign()
 end
 
--- The campaign as it is now, as a buffer: a campaign's `state`. Nil if none is played.
+-- The campaign as it is now, as a buffer: a campaign's `state`. While a world is being made it is the last whole one that this
+-- server has. Nil if none is played, or there is none yet.
 function Running.saveCampaign(self: Server): buffer?
-	self.game:settle()
+	if self.game:isBusy() then
+		return if self.campaign == nil or self.stopped then nil else self.campaign.made.campaign.state
+	end
 	local world = campaignOf(self.game, self.runner)
 	return if world == nil then nil else world:saveCampaign()
 end

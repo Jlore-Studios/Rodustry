@@ -450,6 +450,16 @@ local function reopen(self: Game)
 	end
 end
 
+-- Has another round begin, for the world is half done. Too often in a row, and the next tick errors.
+local function unmade(self: Game, problem: string)
+	self.failures += 1
+	self.broken = true
+	if self.failures >= Game.MOST_FAILURES then
+		self.fault = problem
+	end
+	warn(`Rodustry: round {self.round} failed, and a new one begins: {problem}`)
+end
+
 -- Whether something is at work on the game, which rests.
 local function busy(self: Game): boolean
 	if self.loading == nil then
@@ -457,13 +467,8 @@ local function busy(self: Game): boolean
 	elseif coroutine.status(self.loading) ~= "dead" then
 		return true
 	end
-	-- Roblox stopped its thread, for going on too long, and it leaves a world that is half done.
-	self.failures += 1
-	self.broken = true
-	if self.failures >= Game.MOST_FAILURES then
-		self.fault = "Roblox stopped the script that made the world"
-	end
-	warn(`Rodustry: round {self.round} failed, and a new one begins: its script was stopped`)
+	-- Roblox stopped its thread, for going on too long.
+	unmade(self, "its script was stopped")
 	reopen(self)
 	return false
 end
@@ -475,6 +480,11 @@ function withWorld(self: Game, run: () -> ())
 	else
 		run()
 	end
+end
+
+-- Whether something is at work on the game, a world that is being made or a long step. What there is by then is half done.
+function Game.isBusy(self: Game): boolean
+	return busy(self)
 end
 
 -- Yields as long as something is at work on the game.
@@ -952,8 +962,12 @@ function Game.take(self: Game, player: Player, data: buffer)
 			return
 		end
 		local function apply()
-			self.world:apply(seat.id, if waited then relinked(clean) else clean)
+			local taken, why = self.world:apply(seat.id, if waited then relinked(clean) else clean)
 			if not rawequal(Vars.state, state) then
+				if not taken then
+					-- It went wrong halfway, and nobody should play what is there, or save it.
+					unmade(self, tostring(why))
+				end
 				-- Their campaign goes on in another sector. Before anyone writes there.
 				hear(self)
 			end

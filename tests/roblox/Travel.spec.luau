@@ -125,6 +125,127 @@ return keep({ Core, Vars, FileSystem }, {
 		assert.equal(it.server.runner.failure, nil)
 	end),
 
+	["until a sector is whole, the campaign to save is the last one that was"] = slowly(function(it)
+		local ana = begin(it, { store = nil })
+		it.look = 0.03
+		local function launch()
+			coroutine.resume(coroutine.create(function()
+				ana.link:send(LAUNCH)
+			end))
+			assert.truthy(it.server.game.loading ~= nil)
+		end
+		-- As the server closes, there is one.
+		launch()
+		assert.equal({ it.server:save(), it.server:saveCampaign() }, {})
+		settle(it)
+		it.look = 0
+		it.beat(2)
+		assert.equal(type(it.server:save()), "buffer")
+		local whole = it.server:saveCampaign()
+		assert.equal(type(whole), "buffer")
+	end),
+
+	["nor does the server keep one that isn't whole"] = slowly(function(it)
+		local ana = begin(it)
+		pass(it, 35)
+		local before = kept(it).state.number
+		local last = it.server.campaign.made.campaign.state
+		assert.equal(type(last), "buffer")
+		it.look = 0.03
+		coroutine.resume(coroutine.create(function()
+			ana.link:send(LAUNCH)
+		end))
+		local work = it.server.game.loading
+		for _ = 1, 40 do
+			it.place.now += 5
+			it.beat(1)
+			assert.equal(it.server:saveCampaign(), last)
+			assert.equal(it.server:save(), nil)
+		end
+		assert.equal(it.server.game.loading, work)
+		assert.equal(kept(it).state.number, before)
+		-- A stop waits for the sector, and keeps it.
+		local stopping = coroutine.create(function()
+			it.server:stop()
+		end)
+		coroutine.resume(stopping)
+		assert.equal(coroutine.status(stopping), "suspended")
+		assert.equal({ it.server:save(), it.server:saveCampaign() }, {})
+		settle(it)
+		it.look = 0
+		pass(it, 5)
+		assert.equal(coroutine.status(stopping), "dead")
+		assert.equal(kept(it).holder, nil)
+		assert.truthy(kept(it).state.number > before)
+		assert.equal(it.warnings, {})
+	end),
+
+	["a launch that fails halfway leaves nothing to save, and the campaign goes on from where it was kept"] = slowly(
+		function(it)
+			local ana = begin(it, { store = nil })
+			pass(it, 35)
+			local logic = Vars.logic
+			local play = logic.play
+			logic.play = function()
+				error("a fault of the game's", 0)
+			end
+			ana.link:send(LAUNCH)
+			logic.play = play
+			assert.equal({ it.server:save(), it.server:saveCampaign() }, {})
+			it.beat(2)
+			assert.equal(it.server:status().number, 2)
+			assert.equal(sector(it), "groundZero")
+			assert.equal(it.server:campaignStatus().sector.captured, true)
+			assert.equal(#it.warnings, 1)
+		end
+	),
+
+	["what the text filter answers meanwhile waits too"] = slowly(function(it)
+		local ana, bo = begin(it, { store = nil })
+		bo.link:send({ type = "connectConfirm" })
+		it.beat(1)
+		local waiting: thread? = nil
+		it.place.filter = function(text: string): string
+			waiting = coroutine.running()
+			coroutine.yield()
+			return text
+		end
+		local function ping(text: string)
+			waiting = nil
+			coroutine.resume(coroutine.create(function()
+				bo.link:send({ type = "pingLocation", x = 80, y = 80, text = text })
+			end))
+			assert.truthy(waiting ~= nil)
+		end
+		-- With nothing in between it gets there.
+		ping("hello there")
+		it.beat(1)
+		assert.equal(told(ana, "pingLocation"), {})
+		coroutine.resume(waiting :: thread)
+		it.beat(1)
+		assert.equal(told(ana, "pingLocation"), { true })
+		-- One new text a minute.
+		pass(it, 65)
+
+		ping("and again")
+		it.look = 0.03
+		coroutine.resume(coroutine.create(function()
+			ana.link:send(LAUNCH)
+		end))
+		assert.truthy(it.server.game.loading ~= nil)
+		local state = Vars.state
+		coroutine.resume(waiting :: thread)
+		assert.truthy(rawequal(Vars.state, state))
+		assert.equal(coroutine.status(waiting :: thread), "suspended")
+		settle(it)
+		it.look = 0
+		it.beat(3)
+		-- It was for a world that is gone by now.
+		assert.equal(coroutine.status(waiting :: thread), "dead")
+		assert.equal(told(ana, "pingLocation"), {})
+		assert.equal(it.warnings, {})
+	end),
+
 	["a server that closes meanwhile saves the campaign where it is by then"] = function()
 		local data: any
 		slowly(function(it)

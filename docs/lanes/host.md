@@ -58,6 +58,9 @@ took 12.6 seconds from `start` to the first world, and ten for a campaign's sect
   sector `WorldReloader` says it, and `Game` sends what is there as the work rests for the first time after that.
 - **If Roblox stops the thread all the same**, the next tick finds it dead, opens the gate and begins another round. A player's
   texts look at their thread in the same way, so that what they do next doesn't wait for ever.
+- **What a place may save is whole.** `save` and `saveCampaign` don't wait: a place writes what it gets over the save it has.
+  While the gate is closed `save` gives nil, and `saveCampaign` the state that `Campaign` took last. A launch that errors
+  halfway, or whose thread was stopped, counts as a world that failed (`unmade`), so nobody plays or saves what it left.
 - **If no world can be made any more**, the next tick errors, which stops the `Runner` and tells the place (`failed`).
 - `tests/api/Rests.spec` holds every stretch between two rests to 300,000 runs of a loop's body, counted by `tests/steps.luau`.
   Before, Hex PvP's map was one of 7.7 million, 2.9 seconds in Studio. A campaign isn't in it yet: its longest are 740,000, as

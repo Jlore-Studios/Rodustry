@@ -136,15 +136,15 @@ return keep({ Core, Vars }, {
 			local status = aside(function(): any
 				return it.server:status()
 			end)
-			local saved = aside(function(): any
-				return it.server:save()
-			end)
+			-- A place writes what it gets over the save it has.
+			assert.equal(it.server:save(), nil)
 			local dora = it.enter("dora")
 			it.leave(bo)
 			cy.link:send({ type = "quit" })
 			ana.link:send({ type = "clientSnapshot", x = 1 })
 			it.beat(3)
-			assert.equal({ done(), (status()), (saved()) }, { false, false, false })
+			assert.equal({ done(), (status()) }, { false, false })
+			assert.equal(it.server:save(), nil)
 			assert.equal(heard, {})
 			assert.equal(#dora.packets, 0)
 
@@ -154,8 +154,7 @@ return keep({ Core, Vars }, {
 			it.beat(5)
 			local _, stands = status()
 			assert.equal(stands.number, 2)
-			local _, data = saved()
-			assert.equal(type(data), "buffer")
+			assert.equal(type(it.server:save()), "buffer")
 			ana.link:send({ type = "connectConfirm" })
 			dora.link:send({ type = "connectConfirm" })
 			it.beat(5)
@@ -215,6 +214,103 @@ return keep({ Core, Vars }, {
 			)
 			assert.equal(asked, 3)
 			assert.equal(it.warnings, {})
+		end)
+	end,
+
+	["a second round that is asked for meanwhile comes after the first"] = function()
+		setup(function(it)
+			local with = options()
+			local heard = hearing(with)
+			it.start(with)
+			it.enter("ana")
+			it.beat(5)
+			it.look = 0.03
+			local first = aside(function(): any
+				return it.server:nextRound(hosted.options(), "First")
+			end)
+			local second = aside(function(): any
+				return it.server:nextRound(hosted.options(), "Second")
+			end)
+			assert.equal({ first(), second() }, { false, false })
+			count(it, first)
+			assert.equal({ first() }, { true, true })
+			count(it, second)
+			assert.equal({ second() }, { true, true })
+			it.look = 0
+			it.beat(3)
+			local status = it.server:status()
+			assert.equal({ status.number, status.map }, { 3, "Second" } :: { any })
+			assert.equal({ heard[#heard - 1], heard[#heard] }, { "world 2", "world 3" })
+			assert.equal(it.warnings, {})
+		end)
+	end,
+
+	["after a fault of the game's there is nothing to save until the next world is whole, nor anything a stop breaks"] = function()
+		for _, stops in { false, true } do
+			setup(function(it)
+				it.start(options())
+				it.enter("ana")
+				it.beat(5)
+				local logic = Vars.logic
+				local update = logic.update
+				logic.update = function()
+					error("a fault of the game's", 0)
+				end
+				it.look = 0.03
+				it.beat(1)
+				logic.update = update
+				assert.truthy(it.server.game.loading ~= nil)
+				assert.equal(it.server:save(), nil)
+				if stops then
+					local stopped = aside(function()
+						it.server:stop()
+					end)
+					assert.equal(it.server:save(), nil)
+					count(it, stopped)
+					it.look = 0
+					it.beat(3)
+					assert.equal({ it.server:status(), it.server:save() }, {})
+				else
+					count(it, function(): boolean
+						return it.server.game.loading == nil
+					end)
+					it.look = 0
+					it.beat(3)
+					assert.equal(it.server:status().number, 2)
+					assert.equal(type(it.server:save()), "buffer")
+				end
+				assert.equal(#it.warnings, 1)
+			end)
+		end
+	end,
+
+	["if Roblox stops the script that makes the world each time, the place hears of it"] = function()
+		setup(function(it)
+			local with = options()
+			local heard = hearing(with)
+			it.start(with)
+			it.enter("ana")
+			it.beat(5)
+			table.clear(heard)
+			it.look = 0.03
+			it.server.game.left = 1
+			for tries = 1, 3 do
+				it.beat(1)
+				local making = it.server.game.loading
+				assert.truthy(making ~= nil, `try {tries}`)
+				assert.equal(heard, {})
+				coroutine.close(making)
+				assert.equal(it.server:save(), nil)
+			end
+			it.look = 0
+			it.beat(1)
+			assert.equal(heard, { "failed" })
+			assert.truthy(string.find(it.server.runner.failure, "stopped", 1, true) ~= nil)
+			it.beat(3)
+			assert.equal(it.server:nextRound(), true)
+			it.beat(1)
+			assert.equal(it.server.runner.failure, nil)
+			assert.truthy(it.server:status() ~= nil)
 		end)
 	end,
 
