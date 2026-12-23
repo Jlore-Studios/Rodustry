@@ -37,7 +37,7 @@ tools/place players=30`. Each has a spec.
 
 | What | Now |
 |---|---|
-| Entity snapshots were 27 of the 28 KB a second that each player was sent. | The client reads with the API's `packetReader` and says which packets came (`packetsReceived`), so they are what changed: 12 KB a second in all. |
+| Entity snapshots were 26 of the 28 KB a second that each player was sent. | The client reads with the API's `packetReader` and says which packets came (`packetsReceived`), so they are what changed: 12 KB a second in all. |
 | Players teleported in together were each sent the world, some 20 ms of work, in one tick. | Five at once, then one a tick, while the world runs on (`Game.ENTERS_AT_ONCE`). Between two rounds it stands still for them, as before. |
 | One machine could send a command to 1000 units 25 times a second: 100 ms of the server's second, and 98 KB a second to everyone else. | What a player does is counted in bytes, 64 KB at once and 8 KB a second (`Game.ACT_BYTES`). Movement and plans aren't: the server passes those on in its own time. |
 | What was still on its way from a player who had left made them a seat that nobody removed, or held their files for good. | It is dropped (`gone`, in `init` and `Kept`). |
