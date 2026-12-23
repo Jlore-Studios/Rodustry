@@ -1,6 +1,7 @@
 --!strict
+--!native
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/filters/GenerateFilter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: module form; a host may rest at each row.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: module form; a host may rest at each row; a tile that a filter leaves as it is isn't set again.
 
 -- A map generation filter: a pass over a map's tiles. A map keeps a list of them, which run each time it loads, and
 -- the editor applies them by hand.
@@ -28,6 +29,7 @@ local Rand = require("../../arc/math/Rand")
 local Ridged = require("../../arc/util/noise/Ridged")
 local Simplex = require("../../arc/util/noise/Simplex")
 local Threads = require("../../arc/util/Threads")
+local Tile: any = require("../../world/Tile")
 local Vars = require("../../Vars")
 
 local f32, int32, toInt = Num.f32, Num.int32, Num.toInt
@@ -59,6 +61,68 @@ end
 -- The overlay a tile keeps once its floor is set: an ore that needs a surface goes from a floor without one.
 local function fitOverlay(floor: any, overlay: any): any
 	return if not floor:hasSurface() and overlay:asFloor().needsSurface and isOre(overlay) then Blocks.air else overlay
+end
+
+-- What a filter made of a tile.
+local function write(tile: any, input: any)
+	if Floor.instanceOf(input.floor) then
+		tile:setFloor(input.floor)
+		tile:setOverlay(fitOverlay(input.floor, input.overlay))
+	end
+
+	if not tile:block():synthetic() and not input.block:synthetic() then
+		tile:setBlock(input.block)
+	end
+	tile:setPackedData(input.packedHi, input.packedLo)
+end
+
+-- The pass of a filter that needs no buffer, over a world that is being made. Most filters change few of a map's tiles,
+-- and The Onset has fourteen filters over 262,144 tiles, so a tile that its filter left alone isn't set again.
+--
+-- That changes nothing: meanwhile setFloor, setOverlay and setBlock tell nobody, so all that is left of them for what a
+-- tile already has is blockChanged, and what that does to a tile (ColoredWall's color), its packed data undoes. A tile of
+-- another class (the editor's), one with a building or a larger block, and an ore on a floor without a surface are set.
+local function applyMaking(self: any, tiles: any, input: any)
+	local applyInput = self.applyGenerateInput
+	local width = tiles.width
+	local array = tiles.array
+
+	for i = 0, width * tiles.height - 1 do
+		local x = i % width
+		if x == 0 then
+			Threads.rest()
+		end
+		local tile = array[i + 1]
+		if getmetatable(tile) ~= Tile or tile.build ~= nil then
+			input:set(tile)
+			applyInput(self, input)
+			write(tile, input)
+			continue
+		end
+
+		local floor, block, overlay = tile.floorField, tile.blockField, tile.overlayField
+		local hi, lo = 0, 0
+		if tile.data ~= 0 or tile.floorData ~= 0 or tile.overlayData ~= 0 or tile.extraData ~= 0 then
+			hi, lo = tile:getPackedData()
+		end
+		-- input:set(tile)
+		input.floor, input.block, input.overlay = floor, block, overlay
+		input.x, input.y = tile.x, tile.y
+		input.packedHi, input.packedLo = hi, lo
+		applyInput(self, input)
+
+		if
+			input.floor ~= floor
+			or input.block ~= block
+			or input.overlay ~= overlay
+			or input.packedHi ~= hi
+			or input.packedLo ~= lo
+			or block.size > 1
+			or (overlay ~= Blocks.air and fitOverlay(floor, overlay) ~= overlay)
+		then
+			write(tile, input)
+		end
+	end
 end
 
 function GenerateFilter.apply(self: any, tiles: any, input: any)
@@ -102,22 +166,18 @@ function GenerateFilter.apply(self: any, tiles: any, input: any)
 			end
 		end
 	else
+		local world: any = Vars.world
+		if world ~= nil and world.tiles == tiles and world:isGenerating() then
+			applyMaking(self, tiles, input)
+			return
+		end
 		for _, tile in tiles do
 			if tile.x == 0 then
 				Threads.rest()
 			end
 			input:set(tile)
 			self:applyGenerateInput(input)
-
-			if Floor.instanceOf(input.floor) then
-				tile:setFloor(input.floor)
-				tile:setOverlay(fitOverlay(input.floor, input.overlay))
-			end
-
-			if not tile:block():synthetic() and not input.block:synthetic() then
-				tile:setBlock(input.block)
-			end
-			tile:setPackedData(input.packedHi, input.packedLo)
+			write(tile, input)
 		end
 	end
 end

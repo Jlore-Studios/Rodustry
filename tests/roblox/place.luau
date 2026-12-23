@@ -73,7 +73,7 @@ function place.new(): Place
 		}
 	end
 	-- A value, which every machine has as soon as the server sets it.
-	self.remotes.About = { Value = "" }
+	self.remotes.About = host.about()
 	server.load("roblox/shared/Remotes").create = function(said: any): any
 		self.said = said
 		return self.remotes

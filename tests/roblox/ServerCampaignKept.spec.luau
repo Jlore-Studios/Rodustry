@@ -10,7 +10,6 @@ local FileSystem = require("../../src/core/java/FileSystem") :: any
 local Host = require("../../src/api/Host")
 local hosted = require("./hosted")
 local keep = require("../keep")
-local Threads = require("../../src/core/arc/util/Threads") :: any
 local Vars = require("../../src/core/Vars") :: any
 
 local setup, campaign, capture = campaigns.setup, campaigns.campaign, campaigns.capture
@@ -119,15 +118,25 @@ return keep({ Core, Vars, FileSystem }, {
 			it.server:stop()
 		end)()
 		setup(function(it)
-			-- What a pause in the middle of making the world is: the host's own way to rest.
-			local paused: thread? = nil
-			local problem: any = nil
+			-- With time that passes the server rests in the middle of making the world, until the next beat.
+			local done, problem = false, nil :: any
 			local function begin()
+				done, problem = false, nil
 				local thread = coroutine.create(function()
-					local _, why = pcall(it.start, campaign(it))
-					problem = why
+					local ok, why = pcall(it.start, campaign(it))
+					done, problem = true, if ok then nil else why
 				end)
 				assert.truthy(coroutine.resume(thread))
+				assert.equal(done, false)
+			end
+			local function finish()
+				for _ = 1, 10000 do
+					if done then
+						return
+					end
+					it.beat(1)
+				end
+				error("it is never done")
 			end
 			local function close(): thread
 				local thread = coroutine.create(it.closing[#it.closing])
@@ -135,26 +144,19 @@ return keep({ Core, Vars, FileSystem }, {
 				return thread
 			end
 			local CLOSED = "Rodustry: the server closed while the campaign was loading"
-			Threads.setRest(function()
-				if coroutine.isyieldable() then
-					Threads.setRest(nil)
-					paused = coroutine.running()
-					coroutine.yield()
-				end
-			end)
+			it.look = 0.03
 			begin()
-			assert.truthy(paused ~= nil)
 			assert.equal({ kept(it).holder, problem }, { "this server" } :: { any })
 			-- The hold is gone at once, not only when the world is there.
 			assert.equal(coroutine.status(close()), "dead")
 			assert.equal(kept(it).holder, nil)
-			assert.truthy(coroutine.resume(paused :: thread))
+			finish()
+			it.look = 0
 			assert.equal(problem, CLOSED)
 			assert.equal({ Host.current(), kept(it).holder, kept(it).state } :: { any }, {})
 
 			-- And while the store has yet to answer: another server has it, and lets go just then.
 			kept(it).holder, kept(it).at = "another server", math.floor(1000000 + it.place.now)
-			problem = nil
 			begin()
 			local closing = close()
 			assert.equal(coroutine.status(closing), "suspended")
@@ -165,16 +167,11 @@ return keep({ Core, Vars, FileSystem }, {
 			assert.equal(it.warnings, {})
 
 			-- One that isn't closed goes on after its pause.
-			local rested = false
-			Threads.setRest(function()
-				if not rested then
-					rested, paused = true, coroutine.running()
-					coroutine.yield()
-				end
-			end)
+			it.look = 0.03
 			begin()
-			Threads.setRest(nil)
-			assert.truthy(coroutine.resume(paused :: thread))
+			finish()
+			it.look = 0
+			assert.equal(problem, nil)
 			assert.equal(sector(it), "groundZero")
 			it.enter("ana")
 			it.beat(1)
