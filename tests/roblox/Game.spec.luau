@@ -4,6 +4,7 @@
 -- the remotes, and a client of the port's that is given nothing but what a machine hears.
 
 local assert = require("../assert")
+local ByteBuffer = require("../../src/core/java/ByteBuffer")
 local Core = require("../../src/core/arc/Core") :: any
 local Events = require("../../src/core/arc/Events") :: any
 local EventType = require("../../src/core/game/EventType") :: any
@@ -15,6 +16,7 @@ local MockApplication = require("../../src/core/arc/mock/MockApplication") :: an
 local MockSettings = require("../../src/core/arc/mock/MockSettings") :: any
 local Net = require("../../src/core/net/Net") :: any
 local NetClient = require("../../src/core/core/NetClient") :: any
+local NetworkIO = require("../../src/core/net/NetworkIO") :: any
 local PacketCodec = require("../../src/net/PacketCodec") :: any
 local place = require("./place")
 local Player = require("../../src/core/entities/Player") :: any
@@ -31,6 +33,8 @@ type Setup = {
 	events: { any },
 	-- What each round's world is made of, for the test to change.
 	options: { [string]: any },
+	-- What its map is called, if anything.
+	mapName: string?,
 	machine: (name: string, shown: string?, id: number?) -> place.Machine,
 	-- A machine whose client has entered, and is in the world.
 	enter: (name: string, shown: string?) -> place.Machine,
@@ -92,10 +96,12 @@ local function setup(body: (it: Setup) -> ())
 			link = it.link,
 			texts = texts,
 			clock = it.place.clock,
-			rounds = function(round: number): any
+			rounds = function(round: number): (any, string?)
 				it.options.seed = round
-				return it.options
+				return it.options, it.mapName
 			end,
+			name = "The place",
+			most = 12,
 			isAdmin = function(player: any): boolean
 				return player.Name == "Boss"
 			end,
@@ -147,6 +153,7 @@ local function seen(): any
 		core = { core.tile.x, core.tile.y, core.items:get(Vars.content:item("copper")) },
 		wave = Vars.state.wave,
 		width = Vars.world:width(),
+		map = Vars.state.map:name(),
 	}
 end
 
@@ -230,6 +237,56 @@ return keep({ Core, Vars }, {
 			assert.equal(#it.game.seats, 0)
 			assert.equal(it.game.options.texts.writers[ana.player], nil)
 			it.game:remove(ana.player)
+		end)
+	end,
+
+	["who isn't in the world is told what the server is, and what goes on"] = function()
+		setup(function(it)
+			local ana, bo = it.machine("ana"), it.machine("bo")
+			local function told(machine: place.Machine): any
+				local data = machine.link:about()
+				local host = NetworkIO.readServerData(5, "roblox", ByteBuffer.wrap(data))
+				return {
+					host.name,
+					host.mapname,
+					host.wave,
+					host.players,
+					host.playerLimit,
+					host.mode.name,
+					host.ping,
+					host.address,
+				}
+			end
+			-- From the start, before anyone is in.
+			local first = { "The place", "unknown", 1, 0, 12, "survival", 5, "roblox" } :: { any }
+			assert.equal(told(bo), first)
+			-- The world itself has no limit: Roblox has the place's.
+			assert.equal(Vars.netServer.admins:getPlayerLimit(), 0)
+
+			-- Once a second, whether anyone is in or not.
+			Vars.state.wave = 7
+			it.tick(it.Game.ABOUT_TICKS - 1)
+			assert.equal(told(bo), first)
+			it.tick(1)
+			assert.equal(told(bo)[3], 7)
+			ana.link:enter({})
+			ana.link:send({ type = "connectConfirm" })
+			it.tick(it.Game.ABOUT_TICKS)
+			assert.equal({ told(bo)[4], told(ana)[4] }, { 1, 1 })
+			-- Nothing else reached who isn't in.
+			assert.equal(bo.packets, {})
+
+			-- The next round's, at once, and its map's name, which its players' clients have too.
+			it.mapName = "Ridges"
+			it.options.mode = "pvp"
+			table.clear(ana.packets)
+			it.game:begin()
+			assert.equal(told(bo), { "The place", "Ridges", 1, 0, 12, "pvp", 5, "roblox" } :: { any })
+			assert.equal(Vars.state.map:name(), "Ridges")
+			-- And no longer once a round has none.
+			it.mapName = nil
+			it.game:begin()
+			assert.equal(told(bo)[2], "unknown")
 		end)
 	end,
 
@@ -549,6 +606,7 @@ return keep({ Core, Vars }, {
 			note()
 			play()
 			it.options.map.width = 64
+			it.mapName = "Ridges"
 			it.game:begin()
 			note()
 			play()

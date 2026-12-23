@@ -6,6 +6,7 @@
 
 local Api = require("../../src/api")
 local assert = require("../assert")
+local ByteBuffer = require("../../src/core/java/ByteBuffer")
 local Groups = require("../../src/core/gen/Groups") :: any
 local Host = require("../../src/api/Host")
 local keep = require("../keep")
@@ -21,6 +22,7 @@ local Core = require("../../src/core/arc/Core") :: any
 local InputHandler = require("../../src/core/input/InputHandler") :: any
 local Log = require("../../src/core/arc/util/Log") :: any
 local NetClient = require("../../src/core/core/NetClient") :: any
+local NetworkIO = require("../../src/core/net/NetworkIO") :: any
 local PerfCounter = require("../../src/core/core/PerfCounter") :: any
 local Soloud = require("../../src/core/arc/audio/Soloud") :: any
 local Space = require("../../roblox/shared/Space")
@@ -254,6 +256,11 @@ local tests = {
 			assert.equal(Vars.state.updateId, 0)
 
 			local ana = it.machine("ana")
+			local about = NetworkIO.readServerData(0, nil, ByteBuffer.wrap(ana.link:about()))
+			assert.equal(
+				{ about.name, about.mapname, about.wave, about.playerLimit, about.version, about.versionType },
+				{ "Rodustry", "Ridges", 1, 30, 160, "Rodustry" } :: any
+			)
 			ana.link:enter({})
 			ana.link:send({ type = "connectConfirm" })
 			assert.equal(PacketCodec.read(ana.packets[1], true).kind.name, "WorldStream")
