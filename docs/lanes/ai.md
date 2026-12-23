@@ -48,8 +48,8 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 ## Needs
 
 - **ui:** `InputHandler`'s remote methods, which no branch has: `transferItemTo`, `takeItems`, `pickedUnitPayload`,
-  `pickedBuildPayload`, `payloadDropped` and `unitEnteredPayload`. `gen/Call` itself is on
-  `lane/world-02-building-behavior` (and another on `lane/entities-03-unitcomp`): one of the two has to win.
+  `pickedBuildPayload`, `payloadDropped` and `unitEnteredPayload`. `gen/Call` is
+  in main without them. `lane/entities-04-unitcomp` sends `transferItemTo` to an `InputHandler` module that isn't there.
 - **ui or view:** the generated `Icon`.
 - **pathfinding:** `Vars.init` making `Vars.pathfinder`, `Vars.controlPath`, `Vars.spawner` and `Vars.indexer`.
 - **entities, units:** a real unit from `UnitType.create`, and what `UnitType.init` reads off its class.
