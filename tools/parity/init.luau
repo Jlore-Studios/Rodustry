@@ -46,6 +46,10 @@ local function names(wanted: { string }): { string }
 	return out
 end
 
+function lib.asset(path: string): buffer
+	return buffer.fromstring(fs.readFile("upstream/mindustry/core/assets/" .. path))
+end
+
 local command = process.args[1]
 if command == "check" or command == "settle" then
 	local tolerances = read("parity/tolerances.json").metrics

@@ -83,6 +83,7 @@ public class ParityRun{
         METRICS.put("game", ParityRun::game);
         METRICS.put("plans", ParityRun::plans);
         METRICS.put("campaign", ParityRun::campaign);
+        METRICS.put("journey", ParityRun::journey);
     }
 
     /** The clock, in frames. It starts well past 0, where upstream's "time of the last ..." fields do. */
@@ -256,7 +257,8 @@ public class ParityRun{
         Jval map = scenario.get("map");
         int ticks = scenario.getInt("ticks", 0);
         int sample = scenario.getInt("sample", 0);
-        if(map == null || ticks <= 0 || sample <= 0) throw new IllegalArgumentException(name + ": needs map, ticks and sample");
+        boolean travels = map == null && scenario.get("sector") != null;
+        if(map == null && !travels || ticks <= 0 || sample <= 0) throw new IllegalArgumentException(name + ": needs map or sector, ticks and sample");
         List<String> metrics = new ArrayList<>();
         for(Jval m : scenario.get("metrics").asArray()){
             if(!METRICS.containsKey(m.asString())) throw new IllegalArgumentException(name + ": unknown metric " + m.asString());
@@ -297,15 +299,20 @@ public class ParityRun{
         state.rules = rules;
         if(scenario.get("sector") != null) setSector(rules, scenario.get("sector"));
 
-        loadMap(name, scenario, map);
-        stopThreads();
+        if(travels){
+            beginJourney();
+            travel(null, sector(scenario.get("sector")));
+        }else{
+            loadMap(name, scenario, map);
+            stopThreads();
+        }
 
         // Configs and contents, now that every building is there to be linked to.
         if(scenario.get("blocks") != null){
             for(Jval b : scenario.get("blocks").asArray()) eachPlace(b, (x, y) -> fill(b, x, y));
         }
 
-        logic.play();
+        if(!travels) logic.play();
 
         // After play(), which empties the cores to put the loadout in.
         if(scenario.get("cores") != null){
@@ -377,6 +384,14 @@ public class ParityRun{
         // start, so waking them does nothing.
         field(FogControl.class, "staticFogThread").set(fogControl, new Thread());
         field(FogControl.class, "dynamicFogThread").set(fogControl, new Thread());
+        // Each world load makes new physics, whose worlds part units on the same spot by a Rand without a seed. The port's
+        // is the layer's number.
+        Object process = null;
+        for(Object p : asyncCore.processes) if(p instanceof mindustry.async.PhysicsProcess) process = p;
+        Object[] layers = (Object[])field(mindustry.async.PhysicsProcess.class, "physics").get(process);
+        if(layers != null){
+            for(int i = 0; i < layers.length; i++) ((Rand)field(layers[i].getClass(), "rand").get(layers[i])).setSeed(i);
+        }
         lastPathfind = lastControlPathfind = Long.MIN_VALUE;
         // As run() starts it: its first check is a second later than its others.
         lastInvalidCheck = now() + 1_000_000_000L;
@@ -598,6 +613,13 @@ public class ParityRun{
             case "puddle" -> Puddles.deposit(tile(a.getInt("x", 0), a.getInt("y", 0)), named(ContentType.liquid, a.getString("liquid")), a.getFloat("amount", 0));
             case "weather" -> ParityRun.<Weather>named(ContentType.weather, a.getString("weather"))
                 .create(a.getFloat("intensity", 1), a.getFloat("duration", 600));
+            case "travel" -> travel(null, sector(a));
+            case "launch" -> launch(sector(a), a.get("resources"));
+            case "save" -> saves.saveSector(state.rules.sector);
+            case "unlock" -> {
+                for(Jval c : a.get("content").asArray()) ((UnlockableContent)value(c)).unlock();
+            }
+            case "turn" -> universe.runTurn();
             default -> throw new IllegalArgumentException("unknown action \"" + kind + "\"");
         }
     }
@@ -659,6 +681,7 @@ public class ParityRun{
             case "command" -> named(ContentType.unitCommand, e.value.asString());
             case "team" -> team(e.value.asString());
             case "planet" -> named(ContentType.planet, e.value.asString());
+            case "sector" -> named(ContentType.sector, e.value.asString());
             case "code" -> mindustry.world.blocks.logic.LogicBlock.compress(e.value.asString(), new Seq<>());
             case "float" -> e.value.asFloat();
             case "build" -> tile(e.value.asArray().get(0).asInt(), e.value.asArray().get(1).asInt()).build;
@@ -691,8 +714,8 @@ public class ParityRun{
 
     /** Makes the game a sector's, in a campaign that begins with it: what Control.playSector and Universe start from. */
     static void setSector(Rules rules, Jval values) throws Exception{
-        Planet planet = named(ContentType.planet, values.getString("planet"));
-        Sector sector = planet.sectors.get(values.getInt("id", 0));
+        Sector sector = sector(values);
+        Planet planet = sector.planet;
         for(Sector other : planet.sectors) other.info = new SectorInfo();
         field(Planet.class, "campaignStats").set(planet, new CampaignStats());
         planet.campaignRules = new CampaignRules();
@@ -705,6 +728,92 @@ public class ParityRun{
         rules.sector = sector;
         planet.applyRules(rules);
     }
+
+    /** A sector by its preset, or by its planet and its id. */
+    static Sector sector(Jval values){
+        if(values.get("preset") != null) return ParityRun.<SectorPreset>named(ContentType.sector, values.getString("preset")).sector;
+        return ParityRun.<Planet>named(ContentType.planet, values.getString("planet")).sectors.get(values.getInt("id", 0));
+    }
+
+    //endregion
+    //region a campaign from sector to sector
+
+    /** The saves of the campaign, which a server has none of. */
+    static Saves saves;
+
+    /** A campaign nobody has played yet. */
+    static void beginJourney() throws Exception{
+        if(saves == null){
+            // Saves wants to load pictures of its slots.
+            Core.assets = new arc.assets.AssetManager();
+            // As Vars.loadSettings does: a sector's info names content.
+            Core.settings.setJson(mindustry.io.JsonIO.json);
+            saves = new Saves();
+        }
+        saves.resetSave();
+        Core.settings.clear();
+        saves.getSaveSlots().clear();
+        for(Planet planet : content.planets()){
+            for(Sector sector : planet.sectors) sector.save = null;
+        }
+        for(ContentType type : ContentType.all){
+            for(Content c : content.getBy(type)) if(c instanceof UnlockableContent u) u.clearUnlock();
+        }
+        universe.clearLoadoutInfo();
+    }
+
+    /**
+     * Control.playSector's steps, but for the screens: a new game where the sector has no save, or else its save. What a
+     * sector that was lost goes through is Control's alone, and errors here.
+     */
+    static void travel(Sector from, Sector to) throws Exception{
+        if(saves.getCurrent() != null && state.isGame()){
+            saves.getCurrent().save();
+            saves.resetSave();
+        }
+        if(to.preset != null) to.preset.quietUnlock();
+        to.planet.setLastSector(to);
+        if(to.save == null || !to.info.hasCore && (to.planet.clearSectorOnLose || to.planet.campaignRules.clearSectorOnLose)){
+            logic.reset();
+            world.loadSector(to);
+            state.rules.sector = to;
+            to.info.origin = from;
+            to.info.destination = from;
+            to.info.attempts++;
+            Events.fire(new RulesLoadEvent(state.rules));
+            logic.play();
+            saves.saveSector(to);
+            Events.fire(new SectorLaunchEvent(to));
+            Events.fire(Trigger.newGame);
+        }else{
+            if(!to.info.hasCore) throw new IllegalArgumentException("sector " + to.id + " was lost");
+            logic.reset();
+            to.save.load(world.makeSectorContext(to));
+            state.rules.sector = to;
+            state.rules.cloudColor = to.planet.landCloudColor;
+            Events.fire(new RulesLoadEvent(state.rules, true));
+        }
+        state.set(GameState.State.playing);
+        stopThreads();
+    }
+
+    /** PlanetDialog.launch's: the loadout and what it takes along come out of the sector that is played. */
+    static void launch(Sector to, Jval resources) throws Exception{
+        Sector from = state.rules.sector;
+        ItemSeq along = new ItemSeq();
+        if(resources != null){
+            for(var e : resources.asObject()) along.add(named(ContentType.item, e.key), e.value.asInt());
+        }
+        universe.updateLaunchResources(along);
+        Schematic loadout = universe.getLastLoadout();
+        from.removeItems(loadout.requirements());
+        from.removeItems(universe.getLaunchResources());
+        Events.fire(new SectorLaunchLoadoutEvent(to, from, loadout));
+        travel(from, to);
+    }
+
+    //endregion
+    //region rules and fields
 
     static void setRules(Rules rules, Jval values) throws Exception{
         if(values == null) return;
@@ -1024,6 +1133,59 @@ public class ParityRun{
         Map<String, Object> floors = new TreeMap<>();
         for(Tile tile : world.tiles) floors.merge(tile.floor().name, 1, (a, b) -> (Integer)a + (Integer)b);
         r.put("floors", floors);
+        return r;
+    }
+
+    /** A campaign's sectors that have a save, what is unlocked, and the sector's own map: its objectives and its tiles. */
+    static Object journey(){
+        Map<String, Object> r = new LinkedHashMap<>();
+        Sector now = state.rules.sector;
+        r.put("sector", now.id);
+        r.put("mapSize", List.of(world.width(), world.height()));
+        int hash = 0;
+        for(Tile tile : world.tiles) hash = ((hash * 31 + tile.floorID()) * 31 + tile.overlayID()) * 31 + tile.blockID();
+        r.put("tiles", Integer.toHexString(hash));
+        List<Object> objectives = new ArrayList<>();
+        for(var o : state.rules.objectives.all) objectives.add(o.typeName() + (o.isCompleted() ? " done" : o.qualified() ? " now" : ""));
+        r.put("objectives", objectives);
+        r.put("flags", new ArrayList<>(new TreeSet<>(Arrays.asList(state.rules.objectiveFlags.toSeq().toArray(String.class)))));
+        List<Object> unlocked = new ArrayList<>();
+        for(ContentType type : ContentType.all){
+            for(Content c : content.getBy(type)) if(c instanceof UnlockableContent u && u.unlocked()) unlocked.add(type.name() + " " + u.name);
+        }
+        r.put("unlocked", unlocked);
+        Map<String, Object> sectors = new LinkedHashMap<>();
+        for(Sector s : now.planet.sectors){
+            if(s.save == null) continue;
+            SectorInfo info = s.info;
+            Map<String, Object> o = new LinkedHashMap<>();
+            o.put("base", s.hasBase());
+            o.put("captured", s.isCaptured());
+            o.put("wasCaptured", info.wasCaptured);
+            o.put("core", info.hasCore ? info.bestCoreType : null);
+            o.put("attack", info.attack);
+            o.put("waves", info.waves);
+            o.put("wave", info.wave);
+            o.put("winWave", info.winWave);
+            o.put("waveSpacing", info.waveSpacing);
+            o.put("spawns", info.hasSpawns);
+            o.put("attempts", info.attempts);
+            o.put("origin", info.origin == null ? null : info.origin.id);
+            o.put("destination", info.destination == null ? null : info.destination.id);
+            o.put("spawn", Point2.x(info.spawnPosition) + "," + Point2.y(info.spawnPosition));
+            o.put("preset", info.lastPresetName);
+            o.put("size", List.of(info.lastWidth, info.lastHeight));
+            o.put("minutes", info.minutesCaptured);
+            o.put("capacity", info.storageCapacity);
+            Map<String, Object> items = new TreeMap<>(), made = new TreeMap<>();
+            info.items.each((item, amount) -> { if(amount != 0) items.put(item.name, amount); });
+            info.production.each((item, stat) -> { if(stat.mean != 0f) made.put(item.name, stat.mean); });
+            o.put("items", items);
+            o.put("production", made);
+            o.put("saveWave", s.save.getWave());
+            sectors.put("" + s.id, o);
+        }
+        r.put("sectors", sectors);
         return r;
     }
 
