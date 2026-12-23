@@ -6,9 +6,7 @@
 -- the same order, on the same layer and in the same color to the bit, and in the same place within what drawn.near
 -- allows. Every method here is the harness's, under its name.
 --
--- Two things a block asks are other lanes' and not ported yet, so while a world runs they are what upstream's answer
--- here: Block.findPlan looks through the plans in order (InputHandler.QueryEachable without a tree), and drawPlaceText
--- notes its text, which needs a font.
+-- Text needs a font, which is another lane's and not ported yet: while a world runs, drawPlaceText notes its text.
 
 local fs = require("@lune/fs")
 local json = require("../tools/json")
@@ -21,6 +19,7 @@ local DrawFlame = require("../src/core/world/draw/DrawFlame")
 local DrawList = require("../src/view/DrawList")
 local GameState = require("../src/core/core/GameState")
 local I18NBundle = require("../src/core/arc/util/I18NBundle")
+local InputHandler = require("../src/core/input/InputHandler")
 local Layer = require("../src/core/graphics/Layer")
 local LightRenderer = require("../src/core/graphics/LightRenderer")
 local Lod = require("../src/core/graphics/Lod")
@@ -236,16 +235,17 @@ function ops.plans(o, _, where)
 		end
 		list:add(BuildPlan.new(p[2], p[3], p[4], if p[1] == NULL then nil else block(p[1]), config))
 	end
+	local each = InputHandler.QueryEachable.new(nil, { list })
 	for i, plan in list do
 		local want, label = o.out[i + 1], `{where}, plan {i}`
 		if want == NULL then
 			continue
 		end
 		start()
-		plan.block:drawPlanRegion(plan, list)
+		plan.block:drawPlanRegion(plan, each)
 		take(want[1], 1, `{label}, region`)
 		start()
-		plan.block:drawPlanConfigTop(plan, list)
+		plan.block:drawPlanConfigTop(plan, each)
 		take(want[2], 1, `{label}, links`)
 	end
 end
@@ -275,9 +275,6 @@ function powerdraws.run(scenario: any)
 		end,
 	})
 	set(Vars, "emptyTile", Vars.emptyTile or Tile.new(32767 - 20, 32767 - 20))
-	set(Block, "findPlan", function(list: any, _x: number, _y: number, predicate: (any) -> boolean): any
-		return list:find(predicate)
-	end)
 	set(Block, "drawPlaceText", function(_: any, text: string, x: number, y: number, valid: boolean): number
 		table.insert(texts, { text, x, y, valid } :: { any })
 		return 0

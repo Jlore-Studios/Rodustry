@@ -1,17 +1,19 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/PointLaserBulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but loading, drawing and a client's trail.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- A continuous bullet type that only damages in a point.
---
--- Partial (port/status.json), each missing path erroring "not yet ported": load (the atlas), draw, and a client's
--- trail (rendering).
 local Color = require("../../arc/graphics/Color")
+local Core = require("../../arc/Core")
 local Damage = require("../Damage")
+local Draw = require("../../arc/graphics/g2d/Draw")
+local Drawf = require("../../graphics/Drawf")
 local Effect = require("../Effect")
 local Fx = require("../../content/Fx")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
+local Time = require("../../arc/util/Time")
+local Trail = require("../../graphics/Trail")
 local Vars = require("../../Vars")
 local BulletType = require("./BulletType")
 
@@ -21,10 +23,6 @@ local PointLaserBulletType = setmetatable({}, BulletType)
 PointLaserBulletType.__index = PointLaserBulletType
 
 export type PointLaserBulletType = any
-
-local function notPorted(what: string): never
-	error(`PointLaserBulletType: not yet ported ({what})`, 3)
-end
 
 function PointLaserBulletType.construct(self: PointLaserBulletType)
 	BulletType.construct(self, nil, nil)
@@ -76,12 +74,21 @@ function PointLaserBulletType.estimateDPS(self: PointLaserBulletType): number
 	return Num.f32(Num.f32(Num.f32(self.damage * 100) / self.damageInterval) * 3)
 end
 
-function PointLaserBulletType.load(_self: PointLaserBulletType)
-	notPorted("rendering")
+function PointLaserBulletType.load(self: PointLaserBulletType)
+	BulletType.load(self)
+
+	self.laser = Core.atlas:find(self.sprite)
+	self.laserEnd = Core.atlas:find(self.sprite .. "-end")
 end
 
-function PointLaserBulletType.draw(_self: PointLaserBulletType, _b: any)
-	notPorted("rendering")
+function PointLaserBulletType.draw(self: PointLaserBulletType, b: any)
+	BulletType.draw(self, b)
+
+	local wave = Mathf.absin(Time.time, self.oscScl, self.oscMag)
+	Draw.color(self.color)
+	Drawf.laser(self.laser, self.laserEnd, b.x, b.y, b.aimX, b.aimY, b:fslope() * (1 - self.oscMag + wave))
+
+	Draw.reset()
 end
 
 function PointLaserBulletType.update(self: PointLaserBulletType, b: any)
@@ -102,9 +109,14 @@ function PointLaserBulletType.update(self: PointLaserBulletType, b: any)
 	end
 end
 
-function PointLaserBulletType.updateTrail(self: PointLaserBulletType, _b: any)
+function PointLaserBulletType.updateTrail(self: PointLaserBulletType, b: any)
 	if not Vars.headless and self.trailLength > 0 then
-		notPorted("Trail")
+		if b.trail == nil then
+			b.trail = Trail.new(self.trailLength)
+		end
+		b.trail.length = self.trailLength
+		local wave = if self.trailSinMag > 0 then Mathf.absin(Time.time, self.trailSinScl, self.trailSinMag) else 0
+		b.trail:update(b.aimX, b.aimY, f32(b:fslope() * f32(1 - wave)))
 	end
 end
 

@@ -136,9 +136,14 @@ function Conveyor.blends(
 	) and self:lookingAtEither(tile, rotation, otherx, othery, otherrot, otherblock)
 end
 
+local stackConveyorModule: any = nil
+
 --stack conveyors should be bridged over, not replaced
 function Conveyor.canReplace(self: Conveyor, other: any): boolean
-	local StackConveyor = (require :: any)("./StackConveyor")
+	if stackConveyorModule == nil then
+		stackConveyorModule = (require :: any)("./StackConveyor")
+	end
+	local StackConveyor = stackConveyorModule
 	return Block.canReplace(self, other) and not StackConveyor.instanceOf(other)
 end
 
