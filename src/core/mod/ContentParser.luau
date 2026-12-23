@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/mod/ContentParser.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: sprites, sounds, icons and schematics by name wait for their ports; Java's reflection is java/Class.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: sprites, sound files, icons and schematics by name wait for their ports; Java's reflection is java/Class.
 --
 -- Reads content from a pack's JSON: each file makes, or edits, one piece of content, and each value is read as the class
 -- its field has.
@@ -12,8 +12,6 @@
 -- - A pack's mod is any table with a name, and an erroredContent if markError may be called: upstream's LoadedMod. Files
 --   are arc/files/Fi's.
 -- - onNewInstance, warnContext and the rest may be set on an instance, as upstream's anonymous subclasses override them.
--- - Sounds and music aren't ported, and the port's Sounds.none is nil. Headless, upstream reads every sound as
---   Sounds.none, so here it is nil; with a client it errors. Both may be null, as TextureRegion may.
 -- - checkNullFields: Java's null and a field the port's class doesn't set yet are both nil here. A nil is Java's null if
 --   upstream's constructor leaves the field null (java/ClassData's nulls), or if the JSON gave null for it.
 -- - LoadedMod's class loader (mods.mainLoader()) has nothing to load.
@@ -28,13 +26,17 @@ local Json = require("../arc/util/serialization/Json")
 local JsonValue = require("../arc/util/serialization/JsonValue")
 local Jval = require("../arc/util/serialization/Jval")
 local Log = require("../arc/util/Log")
+local Music = require("../arc/audio/Music")
 local Num = require("../java/Num")
 local Obj = require("../java/Obj")
 local ObjectMap = require("../arc/struct/ObjectMap")
+local RandomSound = require("../arc/audio/RandomSound")
 local Rect = require("../arc/math/geom/Rect")
 local SaveFileReader = require("../io/SaveFileReader")
 local Seq = require("../arc/struct/Seq")
 local SerializationException = require("../arc/util/serialization/SerializationException")
+local Sound = require("../arc/audio/Sound")
+local Sounds = require("../gen/Sounds")
 local Strings = require("../arc/util/Strings")
 local Team = require("../game/Team")
 local Throwable = require("../java/Throwable")
@@ -84,9 +86,6 @@ ContentParser.implicitNullable = table.freeze({
 	[REGION:arrayType()] = true,
 	[REGION:arrayType():arrayType()] = true,
 	[REGION:arrayType():arrayType():arrayType()] = true,
-	-- The port's own (the header).
-	[SOUND] = true,
-	[MUSIC] = true,
 }) :: { [any]: boolean }
 
 local function notPorted(what: string): never
@@ -357,15 +356,45 @@ put(Class.forName("arc.math.geom.Vec3"), function(_self, _type, data)
 	return Vec3.new(data:getFloat("x", 0), data:getFloat("y", 0), data:getFloat("z", 0))
 end)
 -- Mat3D, a mesh's placement, is the one class of these ClassData has none of yet: only MatMesh reads it (parseMesh).
+-- The field of Sounds or Musics that data names, or else the asset it does, or nil.
+local function audioAsset(self: any, statics_: any, type: any, data: JsonData): any
+	local field = self:fieldOpt(statics_, data)
+	--try grabbing it from the asset manager directly (relevant for data patches)
+	for _, extension in { ".ogg", ".mp3", "" } do
+		if field ~= nil then
+			break
+		end
+		field = Core.assets:getOrNull(data:asString() .. extension, type)
+	end
+	return field
+end
 put(SOUND, function(self, type, data)
 	if data:isArray() then
-		-- A RandomSound of them, each read for its mistakes.
-		self.parser:readValue(type:arrayType(), data)
+		return RandomSound.new(self.parser:readValue(type:arrayType(), data))
 	end
-	return if Vars.headless then nil else notPorted("Sounds")
+
+	if Vars.headless then
+		return Sounds.none --no reason to fetch on a server
+	end
+
+	local field = audioAsset(self, class("gen.Sounds"), Sound, data)
+	if not self.allowAssetLoading and field == nil then
+		self:warn(`Sound not found: {data:asString()}`)
+		return Sounds.none
+	end
+	return if field ~= nil then field else notPorted("FileTree.loadSound")
 end)
-put(MUSIC, function(_self, _type, _data)
-	return if Vars.headless then nil else notPorted("Musics")
+put(MUSIC, function(self, _type, data)
+	if Vars.headless then
+		return Music.new() --no reason to fetch on a server
+	end
+
+	local field = audioAsset(self, class("gen.Musics"), Music, data)
+	if not self.allowAssetLoading and field == nil then
+		self:warn(`Music not found: {data:asString()}`)
+		return Music.new()
+	end
+	return if field ~= nil then field else notPorted("FileTree.loadMusic")
 end)
 put(class("game.Objectives$Objective"), function(self, type, data)
 	if data:isString() then

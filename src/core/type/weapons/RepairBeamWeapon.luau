@@ -1,12 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/weapons/RepairBeamWeapon.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: sounds are nil until there are some.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: translated to Luau.
 
 -- Repairs allies with a beam. Requires a bullet with a positive maxRange; rotation must be set to true. Fixed
 -- repair points are not supported.
 --
--- The translation: RepairBeamWeapon(name) and RepairBeamWeapon() are new(name?). activeSound (Sounds.beamHeal) stays
--- nil, as Weapon's sounds do.
+-- The translation: RepairBeamWeapon(name) and RepairBeamWeapon() are new(name?).
 local Angles = require("../../arc/math/Angles")
 local Color = require("../../arc/graphics/Color")
 local Core = require("../../arc/Core")
@@ -15,6 +14,7 @@ local Fx = require("../../content/Fx")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
+local Sounds = require("../../gen/Sounds")
 local Stat = require("../../world/meta/Stat")
 local StatUnit = require("../../world/meta/StatUnit")
 local Time = require("../../arc/util/Time")
@@ -89,7 +89,7 @@ function RepairBeamWeapon.construct(self: RepairBeamWeapon, name: string?)
 	self.recoil = 0
 	self.noAttack = true
 	self.useAttackRange = false
-	self.activeSound = nil
+	self.activeSound = Sounds.beamHeal
 end
 
 function RepairBeamWeapon.new(name: string?): RepairBeamWeapon

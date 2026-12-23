@@ -336,7 +336,7 @@ local function look(clock: any, out: { any }, body: () -> ())
 		shakeTime = math.max(shakeTime, duration)
 	end
 	local camera, wasRenderer, playDestroySound = Core.camera, Vars.renderer, Building.playDestroySound
-	-- The sounds aren't ported. Upstream's draws a pitch, too.
+	-- Notes the sound in place of playing it. Upstream's draws a pitch, too.
 	Building.playDestroySound = function(b: any)
 		local died = b.block
 		local pitch = Mathf.random(died.destroyPitchMin, died.destroyPitchMax)

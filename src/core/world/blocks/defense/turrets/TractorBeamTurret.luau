@@ -11,7 +11,7 @@
 --   - Stats: setStats' status line formats its text through the bundle, so it errors
 --     there. Rendering: baseRegion and the laser regions stay nil, as every
 --     region does, and icons hands the base back with the block's region as upstream's
---     does (Radar's pattern). The shoot sound is nil, as every block's is, and status
+--     does (Radar's pattern). status
 --     starts as StatusEffects.none off the holder the content build fills.
 local Angles = require("../../../../arc/math/Angles")
 local BaseTurret = require("./BaseTurret")
@@ -19,6 +19,7 @@ local Color = require("../../../../arc/graphics/Color")
 local Env = require("../../../meta/Env")
 local Mathf = require("../../../../arc/math/Mathf")
 local Num = require("../../../../java/Num")
+local Sounds = require("../../../../gen/Sounds")
 local Stat = require("../../../meta/Stat")
 local StatUnit = require("../../../meta/StatUnit")
 local StatusEffects = require("../../../../content/StatusEffects")
@@ -62,7 +63,7 @@ function TractorBeamTurret.construct(self: TractorBeamTurret, name: string)
 	self.statusDuration = 300
 	self.statusChance = 1
 
-	self.shootSound = nil -- Sounds.beamParallax (sounds aren't ported)
+	self.shootSound = Sounds.beamParallax
 	self.shootSoundVolume = f32(0.9)
 
 	self.baseRegion = nil
@@ -170,8 +171,8 @@ function TractorBeamBuild.updateTile(self: any)
 		and target:checkTarget(block.targetAir, block.targetGround)
 		and self.efficiency > f32(0.02)
 	then
-		if not (Vars :: any).headless and block.shootSound ~= nil then
-			notPorted("audio")
+		if not (Vars :: any).headless and (Vars :: any).control ~= nil then
+			(Vars :: any).control.sound:loop(block.shootSound, self, block.shootSoundVolume)
 		end
 
 		local dest = self:angleTo(target)

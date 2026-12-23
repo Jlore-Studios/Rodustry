@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/UnitComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no trail, sounds or a local player's camera.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no trail or a local player's camera.
 
 -- What every unit is: how it moves, flies, drowns and dies, what controls it, and what logic reads and sets on it.
 --
@@ -13,9 +13,6 @@
 --     either.
 --   - heal(amount) does nothing for a heal() without one: only HealthComp has that.
 --   - mounts and abilities are Java arrays, so Luau arrays.
---
--- Sounds are nil (LICENSES.md) and play nothing, on a client too. The random pitch Java draws for a step is still
--- drawn, so that Mathf.rand stays in step with Java's.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported": the camera of a player without a connection
 -- (Core.camera), and the scorched pieces a client leaves of a wreck (Effect.decal). The trail is drawing's: nothing makes
@@ -50,6 +47,7 @@ local RotComp = require("./RotComp")
 local Rules = require("../../game/Rules")
 local Senseable = require("../../logic/Senseable")
 local ShieldComp = require("./ShieldComp")
+local Sounds = require("../../gen/Sounds")
 local StatusComp = require("./StatusComp")
 local StatusEffect = require("../../type/StatusEffect")
 local SyncComp = require("./SyncComp")
@@ -1151,8 +1149,8 @@ function UnitComp.update(entity: any)
 			entity.splashTimer = 0
 
 			if type.emitWalkSound then
-				-- floor.walkSound's pitch
-				Mathf.random(floor.walkSoundPitchMin, floor.walkSoundPitchMax)
+				local pitch = Mathf.random(floor.walkSoundPitchMin, floor.walkSoundPitchMax)
+				floor.walkSound:at(entity.x, entity.y, pitch, floor.walkSoundVolume)
 			end
 		end
 	end
@@ -1168,6 +1166,16 @@ function UnitComp.update(entity: any)
 	--die on captured sectors immediately
 	if entity.team:isOnlyAI() and state:isCampaign() and state:getSector():isCaptured() then
 		entity:kill()
+	end
+
+	if not Vars.headless and Vars.control ~= nil then
+		local sound = Vars.control.sound
+		sound:loop(type.loopSound, entity, type.loopSoundVolume)
+		if type.moveSound ~= Sounds.none then
+			local progress = Mathf.clamp(f32(entity.vel:len() / type.speed))
+			local pitch = Mathf.lerp(type.moveSoundPitchMin, type.moveSoundPitchMax, progress)
+			sound:loop(type.moveSound, entity, f32(type.moveSoundVolume * progress), pitch)
+		end
 	end
 
 	--check if environment is unsupported
@@ -1311,6 +1319,7 @@ function UnitComp.destroy(entity: any)
 		Effect.scorch(x, y, Num.toInt(f32(hitSize / 5)))
 	end
 	Effect.shake(shake, shake, entity)
+	type.deathSound:at(entity, 1, type.deathSoundVolume)
 
 	Events.fire(EventType.UnitDestroyEvent.new(entity))
 
@@ -1399,6 +1408,8 @@ function UnitComp.killed(entity: any)
 	--don't waste time when the unit is already on the ground, just destroy it
 	if not entity.type.flying or not entity.type.createWreck then
 		entity:destroy()
+	else
+		entity.type.wreckSound:at(entity, 1, entity.type.wreckSoundVolume)
 	end
 end
 

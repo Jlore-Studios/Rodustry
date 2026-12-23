@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/RegenProjector.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the sound and the booster stat's bundle text.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the booster stat's bundle text.
 
 -- Heals every damaged allied block in a square range continuously, a percent of its health each
 -- tick, stacking with no other projector.
@@ -9,7 +9,7 @@
 -- lastUpdateFrame is a long, so it is two halves (lastUpdateFrameHi, lastUpdateFrameLo); GameState's updateId, which
 -- it is held against, is a number, so its halves are taken.
 -- Partial (port/status.json), each missing path erroring "not yet ported": stats (setStats' booster line reads StatUnit.timesSpeed's
--- bundle text beside an item consumer). The ambient sound is nil, as every sound is.
+-- bundle text beside an item consumer).
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")
@@ -26,6 +26,7 @@ local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
 local Seq = require("../../../arc/struct/Seq")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
@@ -83,7 +84,7 @@ function RegenProjector.construct(self: RegenProjector, name: string)
 	self.envEnabled = Num.int32(bit32.bor(self.envEnabled, Env.space))
 	self.rotateDraw = false
 	self.flags = EnumSet.of(BlockFlag.blockRepair)
-	self.ambientSound = nil -- Sounds.loopRegen (sounds aren't ported)
+	self.ambientSound = Sounds.loopRegen
 	self.ambientSoundVolume = f32(0.45)
 end
 

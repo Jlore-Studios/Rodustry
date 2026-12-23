@@ -19,6 +19,7 @@ local PosComp = require("./PosComp")
 local Queue = require("../../arc/struct/Queue")
 local RotComp = require("./RotComp")
 local Rules = require("../../game/Rules")
+local Sounds = require("../../gen/Sounds")
 local StatusComp = require("./StatusComp")
 local Team = require("../../game/Team")
 local TeamComp = require("./TeamComp")
@@ -256,6 +257,10 @@ function BuilderComp.updateBuildLogic(entity: any)
 
 		if not entity:within(tile, finalPlaceDst) then
 			continue
+		end
+
+		if not Vars.headless and Vars.control ~= nil then
+			Vars.control.sound:loop(Sounds.loopBuild, tile, f32(1.3))
 		end
 
 		local allowBuildCurrent = block ~= nil
