@@ -6,6 +6,8 @@
 
 local Block = require("../../../src/core/world/Block")
 local Building: any = require("../../../src/core/entities/Building")
+local Events = require("../../../src/core/arc/Events")
+local EventType: any = require("../../../src/core/game/EventType")
 local Items = require("../../../src/core/content/Items")
 local Liquids = require("../../../src/core/content/Liquids")
 local Num = require("../../../src/core/java/Num")
@@ -94,6 +96,33 @@ return {
 		assert.equal(got, {})
 		to:configured(nil, nil)
 		assert.equal(got, { "cleared" })
+		leave()
+	end,
+
+	["only the shot that kills a building fires BuildingBulletDestroyEvent"] = function()
+		local Quiet: any = setmetatable({}, Building)
+		Quiet.__index = Quiet
+		function Quiet.onDestroyed() end
+		local target = place({ update = true, buildClass = Quiet })
+		local shots = 0
+		Events.on(EventType.BuildingBulletDestroyEvent, function(e: any)
+			if e.build == target then
+				shots += 1
+			end
+		end)
+		local bullet = {
+			team = Team.crux,
+			type = {
+				pierceArmor = true,
+				buildingDamage = function(): number
+					return 30
+				end,
+			},
+		}
+		for _, expected in { 0, 1, 1 } do
+			target:collision(bullet)
+			assert.equal(shots, expected)
+		end
 		leave()
 	end,
 
