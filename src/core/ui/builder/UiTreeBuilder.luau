@@ -244,9 +244,7 @@ local function fireResult(ctx: Context, result: string)
 			res.values:put(id, el:getChildren():get(0):getValue())
 		elseif Obj.instanceOf(el, TextField) then
 			res.values:put(id, el:getText())
-		elseif Obj.instanceOf(el, CheckBox) then
-			res.values:put(id, el:isChecked())
-		elseif Obj.instanceOf(el, Button) and el:getStyle().checked ~= nil then
+		elseif Obj.instanceOf(el, CheckBox) or Obj.instanceOf(el, Button) and el:getStyle().checked ~= nil then
 			--the only thing distinguishing buttons that can be checked is that they have a style for it; it's just not
 			--visible otherwise.
 			res.values:put(id, el:isChecked())

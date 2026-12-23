@@ -286,8 +286,8 @@ tests["the boxes, toasts and popups are Java's"] = function()
 		tell(`[{s}]`)
 	end
 	local ui: any = nil
-	local acts: { [number]: () -> () } = {
-		[0] = function()
+	local acts: { () -> () } = {
+		function()
 			ui:showInfo(LONG)
 		end,
 		function()
@@ -406,7 +406,7 @@ tests["the boxes, toasts and popups are Java's"] = function()
 		tipped = root:add("abc"):get()
 	end, function(n)
 		ui = Vars.ui
-		local act = acts[n]
+		local act = acts[n + 1]
 		if act == nil then
 			Events.fire(EventType.ResetEvent.new())
 		else
@@ -420,58 +420,58 @@ tests["the server's menus show and answer as Java's do"] = function()
 		{ { "a", "b" }, {}, JavaArray.of("Object", { "c", nil, "@key" } :: { any }, 3), { "abc" } } :: { any }
 	local M = Menus
 	local a = string.byte("a")
-	local acts: { [number]: { any } } = {
-		[0] = { M.menu, 0, "abc", LONG, options, n = 5 },
-		{ M.menu, 1, nil, nil, nil, n = 5 },
-		{ M.menu, 7, "@key", "a", options, n = 5 },
-		{ M.followUpMenu, 1, "abc", "cab", options, n = 5 },
-		{ M.followUpMenu, 1, "c", nil, { { "a", "b", "c" } }, n = 5 },
-		{ M.followUpMenu, -1, nil, "a", nil, n = 5 },
-		{ M.hideFollowUpMenu, 1 },
-		{ M.hideFollowUpMenu, 5 },
-		{ M.textInput, 1, "abc", "a", 5, "ab", false },
-		{ M.textInput, 0, nil, nil, 9, nil, true, true, n = 8 },
-		{ M.textInput, 9, "abc", "a", 5, "ab", false },
-		{ M.announce, "abc" },
-		{ M.announce, nil, n = 2 },
-		{ M.infoMessage, "abc" },
-		{ M.infoMessage, nil, n = 2 },
-		{ M.infoPopup, "abc", "id", 1, Align.top, 1, 2, 3, 4 },
-		{ M.infoPopup, nil, "id", 1, Align.top, 1, 2, 3, 4, n = 9 },
-		{ M.infoPopup, "ab", 1, Align.left, 1, 2, 3, 4 },
-		{ M.infoPopupReliable, "abc", "id", 1, Align.top, 1, 2, 3, 4 },
-		{ M.infoPopupReliable, "ab", 1, Align.left, 1, 2, 3, 4 },
-		{ M.infoToast, "abc", 1 },
-		{ M.infoToast, nil, 1, n = 3 },
-		{ M.warningToast, a, "abc" },
-		{ M.warningToast, a + 0x10000, "abc" },
-		{ M.warningToast, 0x4e00, "abc" },
-		{ M.warningToast, a, nil, n = 3 },
-		{ M.openURI, "a.b" },
-		{ M.openURI, nil, n = 2 },
-		{ M.copyToClipboard, "abc" },
-		{ M.copyToClipboard, nil, n = 2 },
-		{ M.setHudText, "abc" },
-		{ M.setHudText, nil, n = 2 },
-		{ M.setHudTextReliable, "cab" },
-		{ M.hideHudText },
-		{ M.label, "abc", 5, 1, 2, 3, 9 },
-		{ M.label, "abc", 6, 1, 2, 3 },
-		{ M.label, "abc", 1, 2, 3 },
-		{ M.labelReliable, "abc", 5, 1, 2, 3, 9 },
-		{ M.labelReliable, "abc", 6, 1, 2, 3 },
-		{ M.labelReliable, nil, 1, 2, 3, n = 5 },
-		{ M.menuChoose, nil, 0, 1, n = 4 },
-		{ M.textInputResult, nil, 0, "a", n = 4 },
-		{ M.menuBuilderChoose, nil, 0, MenuResult.new("a"), n = 4 },
-		{ M.menuBuilderChoose, me, 1, MenuResult.new("a") },
-		{ M.menuBuilderChoose, me, 8, MenuResult.new(nil) },
-		{ M.menuChoose, me, -1, 2 },
-		{ M.removeWorldLabel, 3 },
+	local acts: { any } = {
+		table.pack(M.menu, 0, "abc", LONG, options),
+		table.pack(M.menu, 1, nil, nil, nil),
+		table.pack(M.menu, 7, "@key", "a", options),
+		table.pack(M.followUpMenu, 1, "abc", "cab", options),
+		table.pack(M.followUpMenu, 1, "c", nil, { { "a", "b", "c" } }),
+		table.pack(M.followUpMenu, -1, nil, "a", nil),
+		table.pack(M.hideFollowUpMenu, 1),
+		table.pack(M.hideFollowUpMenu, 5),
+		table.pack(M.textInput, 1, "abc", "a", 5, "ab", false),
+		table.pack(M.textInput, 0, nil, nil, 9, nil, true, true),
+		table.pack(M.textInput, 9, "abc", "a", 5, "ab", false),
+		table.pack(M.announce, "abc"),
+		table.pack(M.announce, nil),
+		table.pack(M.infoMessage, "abc"),
+		table.pack(M.infoMessage, nil),
+		table.pack(M.infoPopup, "abc", "id", 1, Align.top, 1, 2, 3, 4),
+		table.pack(M.infoPopup, nil, "id", 1, Align.top, 1, 2, 3, 4),
+		table.pack(M.infoPopup, "ab", 1, Align.left, 1, 2, 3, 4),
+		table.pack(M.infoPopupReliable, "abc", "id", 1, Align.top, 1, 2, 3, 4),
+		table.pack(M.infoPopupReliable, "ab", 1, Align.left, 1, 2, 3, 4),
+		table.pack(M.infoToast, "abc", 1),
+		table.pack(M.infoToast, nil, 1),
+		table.pack(M.warningToast, a, "abc"),
+		table.pack(M.warningToast, a + 0x10000, "abc"),
+		table.pack(M.warningToast, 0x4e00, "abc"),
+		table.pack(M.warningToast, a, nil),
+		table.pack(M.openURI, "a.b"),
+		table.pack(M.openURI, nil),
+		table.pack(M.copyToClipboard, "abc"),
+		table.pack(M.copyToClipboard, nil),
+		table.pack(M.setHudText, "abc"),
+		table.pack(M.setHudText, nil),
+		table.pack(M.setHudTextReliable, "cab"),
+		table.pack(M.hideHudText),
+		table.pack(M.label, "abc", 5, 1, 2, 3, 9),
+		table.pack(M.label, "abc", 6, 1, 2, 3),
+		table.pack(M.label, "abc", 1, 2, 3),
+		table.pack(M.labelReliable, "abc", 5, 1, 2, 3, 9),
+		table.pack(M.labelReliable, "abc", 6, 1, 2, 3),
+		table.pack(M.labelReliable, nil, 1, 2, 3),
+		table.pack(M.menuChoose, nil, 0, 1),
+		table.pack(M.textInputResult, nil, 0, "a"),
+		table.pack(M.menuBuilderChoose, nil, 0, MenuResult.new("a")),
+		table.pack(M.menuBuilderChoose, me, 1, MenuResult.new("a")),
+		table.pack(M.menuBuilderChoose, me, 8, MenuResult.new(nil)),
+		table.pack(M.menuChoose, me, -1, 2),
+		table.pack(M.removeWorldLabel, 3),
 	}
 	stage(vectors.cases.menus, function() end, function(n)
-		local call: any = acts[n]
-		call[1](table.unpack(call, 2, call.n or #call))
+		local call: any = acts[n + 1]
+		call[1](table.unpack(call, 2, call.n))
 	end)
 end
 
@@ -568,8 +568,8 @@ end
 tests["the loading screen is Java's"] = function()
 	local progress = 0.25
 	local load: any = LoadingFragment.new()
-	local acts: { [number]: () -> () } = {
-		[0] = function()
+	local acts: { () -> () } = {
+		function()
 			load:show()
 		end,
 		function()
@@ -619,7 +619,7 @@ tests["the loading screen is Java's"] = function()
 	stage(vectors.cases.loading, function()
 		load:build(Core.scene.root)
 	end, function(n)
-		acts[n]()
+		acts[n + 1]()
 		tell(load:shown(), load:showingProgress(), Core.scene:getKeyboardFocus() ~= nil)
 	end, {
 		press = function()
