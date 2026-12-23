@@ -5,6 +5,7 @@
 
 local assert = require("../../assert")
 local bullets = require("../../bullets")
+local Core = require("../../../src/core/arc/Core")
 local Fx = require("../../../src/core/content/Fx")
 local Groups = require("../../../src/core/gen/Groups")
 local Seq = require("../../../src/core/arc/struct/Seq")
@@ -252,13 +253,25 @@ return {
 		Units.unitSafeDeath(nil)
 		Units.unitCapDeath(nil)
 		Units.unitEnvDeath(nil)
-		fails(function()
-			Units.unitCapDeath(b)
-		end, "not yet ported (Core.app.post)")
-		fails(function()
-			Units.unitEnvDeath(b)
-		end, "not yet ported (Core.app.post)")
-		assert.truthy(not b.dead)
+		-- What kills a unit over the cap, or out of its environment, destroys it once the frame is over.
+		local app, posted = Core.app, {} :: { () -> () }
+		Core.app = {
+			post = function(_: any, runnable: () -> ())
+				table.insert(posted, runnable)
+			end,
+		} :: any
+		for _, death in { Units.unitCapDeath, Units.unitEnvDeath } do
+			local dying: any = unit()
+			local destroyed = 0
+			dying.destroy = function()
+				destroyed += 1
+			end
+			death(dying)
+			assert.equal({ dying.dead, #posted, destroyed }, { true, 1, 0 })
+			table.remove(posted)()
+			assert.equal(destroyed, 1)
+		end
+		Core.app = app
 		-- a local game sends nothing
 		Units.notifyUnitSpawn(b)
 		assert.equal(Units.UnitSyncContainer.new(b).unit, b)
