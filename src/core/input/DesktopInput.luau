@@ -458,7 +458,7 @@ end
 function DesktopInput.update(self: any)
 	InputHandler.update(self)
 
-	local input, scene, camera, settings = Core.input, Core.scene, Core.camera, Core.settings
+	local input, scene, camera = Core.input, Core.scene, Core.camera
 	local player, state, ui, net = Vars.player, Vars.state, Vars.ui, Vars.net
 
 	if net:active() and input:keyTap(Binding.playerList) then
@@ -471,11 +471,11 @@ function DesktopInput.update(self: any)
 	local locked = self:locked()
 	local panCam = false
 	local camSpeed = f32((if not input:keyDown(Binding.boost) then self.panSpeed else self.panBoostSpeed) * Time.delta)
-	local detached = settings:getBool("detach-camera", false)
+	local detached = Core.settings:getBool("detach-camera", false)
 
 	if not scene:hasField() and not scene:hasDialog() then
 		if input:keyTap(Binding.debugHitboxes) then
-			settings:toggle("drawhitboxes")
+			Core.settings:toggle("drawhitboxes")
 		end
 
 		if
@@ -492,7 +492,7 @@ function DesktopInput.update(self: any)
 
 		if input:keyTap(Binding.detachCamera) then
 			detached = not detached
-			settings:put("detach-camera", detached)
+			Core.settings:put("detach-camera", detached)
 			if not detached then
 				self.panning = false
 			end
@@ -542,7 +542,7 @@ function DesktopInput.update(self: any)
 				elseif self.spectating ~= nil then self.spectating
 				else player
 
-			camera.position:lerpDelta(panTarget, if settings:getBool("smoothcamera") then f32(0.08) else 1)
+			camera.position:lerpDelta(panTarget, if Core.settings:getBool("smoothcamera") then f32(0.08) else 1)
 		end
 
 		if panCam then
@@ -572,7 +572,7 @@ function DesktopInput.update(self: any)
 			and Binding.commandMode.value.key == Binding.boost.value.key
 		)
 	then
-		if settings:getBool("commandmodehold") then
+		if Core.settings:getBool("commandmodehold") then
 			self.commandMode = input:keyDown(Binding.commandMode)
 		elseif input:keyTap(Binding.commandMode) then
 			self.commandMode = not self.commandMode
@@ -631,15 +631,15 @@ function DesktopInput.update(self: any)
 		end
 
 		if input:keyTap(Binding.toggleBlockStatus) then
-			settings:put("blockstatus", not settings:getBool("blockstatus"))
+			Core.settings:put("blockstatus", not Core.settings:getBool("blockstatus"))
 		end
 
 		if input:keyTap(Binding.togglePowerLines) then
-			if settings:getInt("lasersopacity") == 0 then
-				settings:put("lasersopacity", settings:getInt("preferredlaseropacity", 100))
+			if Core.settings:getInt("lasersopacity") == 0 then
+				Core.settings:put("lasersopacity", Core.settings:getInt("preferredlaseropacity", 100))
 			else
-				settings:put("preferredlaseropacity", settings:getInt("lasersopacity"))
-				settings:put("lasersopacity", 0)
+				Core.settings:put("preferredlaseropacity", Core.settings:getInt("lasersopacity"))
+				Core.settings:put("lasersopacity", 0)
 			end
 		end
 	end
@@ -797,7 +797,7 @@ end
 
 --player input: for controlling the player unit (will crash if the unit is not present)
 function DesktopInput.pollInputPlayer(self: any)
-	local input, scene, settings = Core.input, Core.scene, Core.settings
+	local input, scene = Core.input, Core.scene
 	local player, ui = Vars.player, Vars.ui
 	if scene:hasField() then
 		return
@@ -810,7 +810,7 @@ function DesktopInput.pollInputPlayer(self: any)
 	local selectPlans, linePlans = self.selectPlans, self.linePlans
 
 	--automatically pause building if the current build queue is empty
-	if settings:getBool("buildautopause") and self.isBuilding and not player.unit:isBuilding() then
+	if Core.settings:getBool("buildautopause") and self.isBuilding and not player.unit:isBuilding() then
 		self.isBuilding = false
 		self.buildWasAutoPaused = true
 	end
@@ -984,7 +984,7 @@ function DesktopInput.pollInputPlayer(self: any)
 				and not self:tileTapped(selected.build)
 				and not player.unit:activelyBuilding()
 				and not self.droppingItem
-				and not (self:tryStopMineTile(selected) or (not settings:getBool("doubletapmine") or selected == self.prevSelected and Time.timeSinceMillis(
+				and not (self:tryStopMineTile(selected) or (not Core.settings:getBool("doubletapmine") or selected == self.prevSelected and Time.timeSinceMillis(
 					self.selectMillis
 				) < 500) and self:tryBeginMine(selected))
 				and not scene:hasKeyboard()

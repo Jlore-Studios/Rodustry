@@ -1706,6 +1706,7 @@ public class VectorsAiInput{
                 on.schematicX = x + rand.random(-1, 1);
                 on.schematicY = y;
                 if(one(rand, 1)) on.lastSchematic = schematic(3, "it");
+                if(one(rand, 2)) press("deselect", 1);
             }
             case 5, 6 -> {
                 on.mode = pick(rand, modes);
@@ -1793,7 +1794,8 @@ public class VectorsAiInput{
                 Position over = one(rand, 1) ? units[rand.random(units.length - 1)] : builds.get(rand.random(builds.size - 1));
                 player.of.set(over.getX(), over.getY());
                 player.set(over.getX(), over.getY());
-                press(one(rand, 2) ? "dropCargo" : "pickupCargo", rand.random(1));
+                if(player.of instanceof Payloadc pay && one(rand, 1)) pay.addPayload(new BuildPayload(Blocks.copperWall, Team.sharded));
+                press(one(rand, 1) ? "dropCargo" : "pickupCargo", rand.random(1));
             }
             case 16 -> {
                 // a block that would shoot where others do, or has a config
@@ -1982,8 +1984,8 @@ public class VectorsAiInput{
                 long soon = Time.millis() + 1000000;
                 on.selectMillis = one(rand, 1) ? soon : 0;
                 on.lastCtrlGroupSelectMillis = one(rand, 1) ? soon : 0;
-                on.lastPayloadKeyTapMillis = one(rand, 1) ? soon : 0;
-                on.lastPayloadKeyHoldMillis = one(rand, 1) ? soon : 0;
+                on.lastPayloadKeyTapMillis = one(rand, 3) ? soon : 0;
+                on.lastPayloadKeyHoldMillis = one(rand, 3) ? soon : 0;
                 long[] set = clocks(on);
                 if(one(rand, 5)) Core.settings.remove("distinctcontrolgroups");
                 for(WeaponMount mount : player.of.mounts) mount.target = units[6];

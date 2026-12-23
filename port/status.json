@@ -304,7 +304,7 @@
     {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/g3d/ShaderSphereMesh.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/g3d/SunMesh.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/input/Binding.java", "status": "tested", "luau": "src/core/input/Binding.luau", "tests": ["tests/core/editor/MapView.spec.luau"]},
-    {"upstream": "Mindustry", "path": "core/src/mindustry/input/DesktopInput.java", "status": "todo"},
+    {"upstream": "Mindustry", "path": "core/src/mindustry/input/DesktopInput.java", "status": "tested", "luau": "src/core/input/DesktopInput.luau", "tests": ["tests/core/input/DesktopInput.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/input/InputHandler.java", "status": "partial", "luau": "src/core/input/InputHandler.luau", "tests": ["tests/core/ai/ControllerVectors.spec.luau", "tests/core/input/InputHandler.spec.luau", "tests/core/logic/LogicWorld.spec.luau", "tests/core/world/blocks/liquid/LiquidDraws.spec.luau", "tests/core/world/blocks/WorldDraws.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/input/MobileInput.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/input/PlaceMode.java", "status": "tested", "luau": "src/core/input/PlaceMode.luau", "tests": ["tests/core/ui/Enums.spec.luau"]},

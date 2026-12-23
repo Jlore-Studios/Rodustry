@@ -8,6 +8,7 @@
 -- What it builds, the hints, the schematic's controls and the buttons over the blocks, is ai-desktop.json's
 -- (tools/extract/VectorsAiDesktop.java), step by step.
 
+local BuildPayload: any = require("../../../src/core/world/blocks/payloads/BuildPayload")
 local CommandAI: any = require("../../../src/core/ai/types/CommandAI")
 local Core: any = require("../../../src/core/arc/Core")
 local DesktopInput: any = require("../../../src/core/input/DesktopInput")
@@ -253,6 +254,9 @@ preparations[4] = function(rand, x, y)
 	if one(rand, 1) then
 		on.lastSchematic = Schematic.new(Seq.new(), StringMap.new(), 3, 1)
 	end
+	if one(rand, 2) then
+		needs(1, "deselect")
+	end
 end
 preparations[5] = function(rand, x, y)
 	local mode = rand:randomInt(3)
@@ -319,7 +323,10 @@ preparations[14] = function(rand)
 		else builds:get(rand:randomInt(builds.size - 1))
 	player.unit:set(over.x, over.y)
 	player:set(over.x, over.y)
-	local name = if one(rand, 2) then "dropCargo" else "pickupCargo"
+	if EntityProcess.is(player.unit, "PayloadComp") and one(rand, 1) then
+		player.unit:addPayload(BuildPayload.new(Vars.content:block("copper-wall"), Team.sharded))
+	end
+	local name = if one(rand, 1) then "dropCargo" else "pickupCargo"
 	needs(rand:randomInt(1), name)
 end
 preparations[15] = preparations[14]
@@ -640,8 +647,8 @@ local function setting(rand: any, focuses: { any })
 	end
 	on.selectMillis = if one(rand, 1) then SOON else 0
 	on.lastCtrlGroupSelectMillis = if one(rand, 1) then SOON else 0
-	on.lastPayloadKeyTapMillis = if one(rand, 1) then SOON else 0
-	on.lastPayloadKeyHoldMillis = if one(rand, 1) then SOON else 0
+	on.lastPayloadKeyTapMillis = if one(rand, 3) then SOON else 0
+	on.lastPayloadKeyHoldMillis = if one(rand, 3) then SOON else 0
 end
 
 local function clocks(): { number }
