@@ -1,6 +1,9 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- tests/globals.luau, which the runner holds every spec to, and what it lets a spec leave behind.
+local ClickListener = require("../src/core/arc/scene/event/ClickListener") :: any
+local Color = require("../src/core/arc/graphics/Color")
+local Colors = require("../src/core/arc/graphics/Colors")
 local Core = require("../src/core/arc/Core")
 local Draw = require("../src/core/arc/graphics/g2d/Draw") :: any
 local EventType = require("../src/core/game/EventType")
@@ -8,6 +11,7 @@ local Events = require("../src/core/arc/Events")
 local Fonts = require("../src/core/ui/Fonts") :: any
 local Groups = require("../src/core/gen/Groups")
 local Icon = require("../src/core/gen/Icon")
+local Locale = require("../src/core/java/Locale")
 local MockApplication = require("../src/core/arc/mock/MockApplication") :: any
 local MockGraphics = require("../src/core/arc/mock/MockGraphics") :: any
 local Musics = require("../src/core/gen/Musics")
@@ -273,6 +277,9 @@ return keep({ Vars, Core }, {
 		local tooltips = Tooltips.getInstance()
 		tooltips.animations = true
 		PerfCounter.ui:add(3e6)
+		Colors.put("accent", Color.red)
+		Locale.setDefault(Locale.new("fr"))
+		ClickListener.clickedField = error
 		local millis = Time.millis()
 		Core.app, Core.graphics, Core.batch = app, graphics, batch
 
@@ -281,6 +288,9 @@ return keep({ Vars, Core }, {
 		assert.equal({ Draw.z(), Draw.xscl, Draw.yscl }, { 0, 1, 1 })
 		assert.equal({ Rect.tmp.x, Rect.tmp.width }, { 0, 0 })
 		assert.equal({ PerfCounter.ui.lastUpdateFrame, PerfCounter.ui.mean:getCount() }, { -1, 0 })
+		assert.equal(Colors.get("accent"), nil)
+		assert.truthy(rawequal(Locale.getDefault(), Locale.ENGLISH))
+		ClickListener.clickedField()
 		assert.truthy(Time.timeSinceMillis(millis) >= 60000)
 		assert.equal(Time.globalTime % 3600, 0)
 		Core.app = MockApplication.new() :: any
