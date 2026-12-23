@@ -209,6 +209,7 @@ public class VectorsWorldCalls{
         state.rules = new Rules();
         state.rules.waves = false;
         state.rules.unitCap = 100;
+        state.rules.allowLogicData = true;
         state.set(GameState.State.playing);
         Time.time = 1000f;
         Time.delta = 1f;

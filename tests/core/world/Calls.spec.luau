@@ -16,6 +16,8 @@ local CommandAI = require("../../../src/core/ai/types/CommandAI")
 local Content = require("../../../src/core/ctype/Content")
 local Core = require("../../../src/core/arc/Core") :: any
 local Damage = require("../../../src/core/entities/Damage")
+local Effect = require("../../../src/core/entities/Effect") :: any
+local Fx = require("../../../src/core/content/Fx") :: any
 local GroundAI = require("../../../src/core/ai/types/GroundAI")
 local Groups = require("../../../src/core/gen/Groups") :: any
 local Items = require("../../../src/core/content/Items") :: any
@@ -30,6 +32,7 @@ local NetServer = require("../../../src/core/core/NetServer")
 local Obj = require("../../../src/core/java/Obj")
 local Planets = require("../../../src/core/content/Planets") :: any
 local Player = require("../../../src/core/entities/Player") :: any
+local Remote = require("../../../src/core/gen/Remote") :: any
 local Rules = require("../../../src/core/game/Rules")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Settings = require("../../../src/core/arc/Settings")
@@ -157,6 +160,7 @@ local function game(role: string)
 	state.rules = Rules.new()
 	state.rules.waves = false
 	state.rules.unitCap = 100
+	state.rules.allowLogicData = true
 	state:set((require("../../../src/core/core/GameState") :: any).State.playing)
 	Time.time = 1000
 	Time.delta = 1
@@ -370,6 +374,36 @@ return keep({ Core, Vars, Time }, {
 				ran += 1
 			end)
 			assert.equal(ran, 3 * 13)
+		end)
+	end,
+
+	["a client that hears of a spawned unit shows it, and its shockwave half a second on, as WaveSpawner.java does"] = function()
+		within(function()
+			game("client")
+			local shown: { any } = {}
+			local listener = Effect.listener
+			Effect.listener = {
+				create = function(effect: any, x: number, y: number, rotation: number, _color: any, data: any)
+					table.insert(shown, { effect == Fx.unitSpawn, effect == Fx.spawn, x, y, rotation, data } :: { any })
+				end,
+			}
+			local ok, err = pcall(function()
+				Remote.handleClient({ call = "spawnEffect", x = 80, y = 96, rotation = 37, u = UnitTypes.dagger })
+				assert.equal(#shown, 1)
+				assert.equal(table.move(shown[1], 1, 5, 1, {}), { true, false, 80, 96, 37 })
+				assert.truthy(shown[1][6] == UnitTypes.dagger, "it shows the unit's type")
+				for _ = 1, 29 do
+					Time.update()
+				end
+				assert.equal(#shown, 1)
+				Time.update()
+				assert.equal(#shown, 2)
+				assert.equal(table.move(shown[2], 1, 4, 1, {}), { false, true, 80, 96 })
+			end)
+			Effect.listener = listener
+			if not ok then
+				error(err, 0)
+			end
 		end)
 	end,
 
