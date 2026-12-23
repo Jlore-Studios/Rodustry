@@ -1,6 +1,5 @@
 {
   "about": "A combustion generator burning coal, a node, a battery and two laser drills that need more than it makes.",
-  "pending": "the world's tiles and buildings (world), the power graphs and blocks (power), drills (production)",
   "map": {"width": 24, "height": 24, "floor": "stone", "tiles": [
     {"x": 6, "x2": 10, "y": 11, "y2": 15, "overlay": "ore-copper"},
     {"x": 14, "x2": 18, "y": 6, "y2": 10, "overlay": "ore-lead"}

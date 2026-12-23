@@ -8,9 +8,9 @@
 -- still porting says so ("pending" in its file), and judge() holds it to that: it must still fail, so a pending mark
 -- can't outlive its reason.
 local fs = require("@lune/fs")
+local BlockIndexer = require("../../src/core/ai/BlockIndexer")
 local Blocks = require("../../src/core/content/Blocks")
 local ContentType = require("../../src/core/ctype/ContentType")
-local Events = require("../../src/core/arc/Events")
 local Host = require("../../src/api/Host")
 local Logic = require("../../src/core/core/Logic")
 local PathClock = require("../../src/core/ai/PathClock")
@@ -24,6 +24,7 @@ local Time = require("../../src/core/arc/util/Time")
 local Vars = require("../../src/core/Vars")
 local World = require("../../src/core/core/World")
 local digest = require("./digest")
+local listeners = require("../listeners")
 
 local lib = {}
 
@@ -117,6 +118,13 @@ local logic: Logic.Logic? = nil
 -- The content the last launch made: another user of the port in this process may have replaced it since, in Vars or in
 -- the static fields (Blocks.air).
 local launched: any = nil
+-- The harness's own world. It is Vars.world only while a scenario runs: other users of the port in this process, the
+-- specs, start without one.
+local ownWorld: any = nil
+-- Its block indexer, the same way. Not yet ported: Vars.init() making it.
+local ownIndexer: any = nil
+-- What those and the logic listen to, only while a scenario runs.
+local ownListeners: listeners.Listeners = {}
 
 -- ParityRun.launch(): Mindustry's own start, once per process.
 local function launch(): Logic.Logic
@@ -124,8 +132,13 @@ local function launch(): Logic.Logic
 		Vars.init()
 		Vars.content:createBaseContent()
 		Vars.content:init()
+		local _, registered = listeners.capture(function()
+			ownWorld = World.new()
+			ownIndexer = BlockIndexer.new()
+			logic = Logic.new()
+		end)
+		ownListeners = registered
 		launched = Vars.content
-		logic = Logic.new()
 	end
 	return logic :: Logic.Logic
 end
@@ -730,16 +743,13 @@ end
 function lib.run(name: string, scenario: Scenario): Digest
 	lib.validate(name, scenario)
 	local current = launch()
-	local before, steps = Vars.world, PathClock.maxSteps
-	-- The scenario's world. It listens to events and is Vars.world only while the scenario runs: other users of the port
-	-- in this process, the specs, start without one.
-	local dropWorld = Events.collect(function()
-		Vars.world = World.new()
-	end)
+	local headless, before, indexer, steps = Vars.headless, Vars.world, Vars.indexer, PathClock.maxSteps
+	-- ParityRun runs headless.
+	Vars.headless, Vars.world, Vars.indexer = true, ownWorld, ownIndexer
+	listeners.add(ownListeners)
 	local ok, result = pcall(play, current, name, scenario)
-	Vars.world = before
-	dropWorld()
-	PathClock.maxSteps = steps
+	listeners.remove(ownListeners)
+	Vars.headless, Vars.world, Vars.indexer, PathClock.maxSteps = headless, before, indexer, steps
 	if not ok then
 		error(result, 0)
 	end

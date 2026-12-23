@@ -8,9 +8,8 @@
 -- A case's log is rows of ints, a float as its bits. Java's file has a hash over every row, and some rows in full, each
 -- with the hash up to it, so a failure says where the two part.
 --
--- The units and buildings are probes: what isn't ported yet (UnitComp, Units, Call, the indexer, the pathfinders) logs
--- its calls or answers from the draw, by the rules Java's file has. The spec's Units and Call do as upstream's do, over
--- the same quadtrees. A prediction is the target's own position here, since nothing in a case counts as moving.
+-- The units and buildings are probes: what isn't ported yet (UnitComp, Call, the indexer, the pathfinders) logs
+-- its calls or answers from the draw, by the rules Java's file has. The spec's Call does as upstream's does.
 local assert = require("../../assert")
 local keep = require("../../keep")
 local fs = require("@lune/fs")
@@ -38,9 +37,11 @@ local EventType = require("../../../src/core/game/EventType")
 local Events = require("../../../src/core/arc/Events")
 local FlyingAI = require("../../../src/core/ai/types/FlyingAI")
 local FlyingFollowAI = require("../../../src/core/ai/types/FlyingFollowAI")
+local EntityGroup = require("../../../src/core/entities/EntityGroup")
 local Geometry = require("../../../src/core/arc/math/geom/Geometry")
 local GroundAI = require("../../../src/core/ai/types/GroundAI")
 local Groups = require("../../../src/core/gen/Groups")
+local HitboxComp = require("../../../src/core/entities/comp/HitboxComp")
 local HugAI = require("../../../src/core/ai/types/HugAI")
 local Item = require("../../../src/core/type/Item")
 local ItemModule = require("../../../src/core/world/modules/ItemModule")
@@ -73,7 +74,7 @@ local Time = require("../../../src/core/arc/util/Time")
 local UnitCommand = require("../../../src/core/ai/UnitCommand")
 local UnitPayload = require("../../../src/core/world/blocks/payloads/UnitPayload")
 local UnitStance = require("../../../src/core/ai/UnitStance")
-local UnitSorts = require("../../../src/core/entities/UnitSorts")
+local Units = require("../../../src/core/entities/Units")
 local Vars = require("../../../src/core/Vars")
 local Vec2 = require("../../../src/core/arc/math/geom/Vec2")
 local World = require("../../../src/core/core/World")
@@ -149,8 +150,6 @@ local pass = 0
 local near = false
 local units: { any } = {}
 local builds: { any } = {}
-local present: { any } = {}
-local groupTree: any = nil
 local players: { any } = {}
 local size = 40
 
@@ -182,6 +181,9 @@ for name, method in Position :: any do
 	if type(method) == "function" then
 		Probe[name] = method
 	end
+end
+for _, name in { "hitboxTile", "updateLastPosition" } do
+	Probe[name] = (HitboxComp :: any)[name]
 end
 for _, name in { "set", "tileX", "tileY", "getX", "getY", "tileOn" } do
 	Probe[name] = (PosComp :: any)[name]
@@ -260,6 +262,9 @@ function Probe.isValid(self: any): boolean
 end
 function Probe.targetable(self: any, _targeter: any): boolean
 	return self.targetableNow
+end
+function Probe.inFogTo(_self: any, _viewer: any): boolean
+	return false
 end
 function Probe.onSolid(self: any): boolean
 	return self.solid
@@ -488,148 +493,6 @@ end
 
 local CoreProbe, TurretProbe, ConstructProbe = buildClass(), buildClass(), buildClass()
 
--- Units, as upstream's, over the teams' trees.
-local Units: any = {}
-
-function Units.nearbyRect(team: any, x: number, y: number, w: number, h: number, cons: (any) -> ())
-	local tree = team:data().probeTree
-	if tree ~= nil then
-		tree:intersect(x, y, w, h, cons)
-	end
-end
-
-function Units.nearby(team: any, x: number, y: number, radius: number, cons: (any) -> ())
-	Units.nearbyRect(team, f32(x - radius), f32(y - radius), f32(radius * 2), f32(radius * 2), function(unit: any)
-		if unit:within(x, y, f32(radius + f32(unit.hitSize / 2))) then
-			cons(unit)
-		end
-	end)
-end
-
--- Upstream's nearbyEnemies(team, rect, cons) alone, which is all the AI calls.
-function Units.nearbyEnemies(team: any, rect: any, cons: (any) -> ())
-	for _, data in present do
-		if data.team ~= team then
-			Units.nearbyRect(data.team, rect.x, rect.y, rect.width, rect.height, cons)
-		end
-	end
-end
-
-function Units.nearbyCheck(x: number, y: number, w: number, h: number, pred: (any) -> boolean): boolean
-	return groupTree:intersectBoolf(x, y, w, h, pred)
-end
-
-function Units.nearEnemy(team: any, x: number, y: number, w: number, h: number): boolean
-	for _, data in present do
-		if data.team ~= team and data.team ~= Team.derelict and data.probeTree:any(x, y, w, h) then
-			return true
-		end
-	end
-	return false
-end
-
-function Units.closest(
-	team: any,
-	x: number,
-	y: number,
-	range: number,
-	pred: (any) -> boolean,
-	sort: ((any, number, number) -> number)?
-): any
-	local result, cdist = nil, 0
-	Units.nearby(team, x, y, range, function(e: any)
-		if not e:isValid() or not pred(e) then
-			return
-		end
-		local dist = if sort ~= nil then sort(e, x, y) else e:dst2(x, y)
-		if result == nil or dist < cdist then
-			result = e
-			cdist = dist
-		end
-	end)
-	return result
-end
-
-function Units.closestEnemy(team: any, x: number, y: number, range: number, pred: (any) -> boolean): any
-	if team == Team.derelict then
-		return nil
-	end
-	local result: any, cdist, cpriority = nil, 0, -99999
-	local around = Rect.new(f32(x - range), f32(y - range), f32(range * 2), f32(range * 2))
-	Units.nearbyEnemies(team, around, function(e: any)
-		if e.dead or not pred(e) or e.team == Team.derelict or not e:targetable(team) then
-			return
-		end
-		local dst2 = f32(e:dst2(x, y) - f32(e.hitSize * e.hitSize))
-		local priority = e.type.targetPriority
-		if
-			dst2 < f32(range * range)
-			and (result == nil or dst2 < cdist or priority > cpriority)
-			and priority >= cpriority
-		then
-			result = e
-			cdist = dst2
-			cpriority = priority
-		end
-	end)
-	return result
-end
-
-function Units.closestTarget(
-	team: any,
-	x: number,
-	y: number,
-	range: number,
-	unitPred: (any) -> boolean,
-	tilePred: (any) -> boolean
-): any
-	if team == Team.derelict then
-		return nil
-	end
-	local unit = Units.closestEnemy(team, x, y, range, unitPred)
-	if unit ~= nil then
-		return unit
-	end
-	return Vars.indexer:findEnemyTile(team, x, y, range, UnitSorts.buildingDefault, tilePred)
-end
-
--- invalidateTarget(target, team, x, y, range?) and invalidateTarget(target, targeter, range).
-function Units.invalidateTarget(target: any, by: any, a: number, b: number?, c: number?): boolean
-	local team, x, y, range = by, a, b, c
-	if by.probe == "unit" then
-		team, x, y, range = by.team, by.x, by.y, a
-	end
-	return target == nil
-		or (range ~= nil and range < 3.4e38 and not target:within(x, y, f32(range + AIController.sizeOf(target) / 2)))
-		or target.team == team
-		or (target.isValid ~= nil and not target:isValid())
-		or (target.probe == "unit" and not target:targetable(team))
-end
-
-function Units.isHittable(target: any, air: boolean, ground: boolean): boolean
-	return target ~= nil
-		and (if target.probe == "build" then ground else (target.probe == "unit" and target:checkTarget(air, ground)))
-end
-
-function Units.findDamagedTile(team: any, x: number, y: number): any
-	return Vars.indexer:getDamaged(team):minFloatf(function(b: any): number
-		return b:dst2(x, y)
-	end)
-end
-
-function Units.getCap(team: any): number
-	local rules = Vars.state.rules
-	if (team == rules.waveTeam and not rules.pvp) or rules.disableUnitCap or team.ignoreUnitCap then
-		return 2147483647
-	end
-	return math.max(0, if rules.unitCapVariable then rules.unitCap + team:data().unitCap else rules.unitCap)
-end
-
-local Predict = {}
-function Predict.intercept(_src: any, dst: any, _bullet: any): any
-	return Vec2.new(f32(dst:getX() + 0), f32(dst:getY() + 0))
-end
-
 local ControlPathfinder = {
 	costIdLegs = 2,
 	isNearObstacle = function(unit: any): boolean
@@ -828,34 +691,36 @@ function spawner.getSpawns(_self: any): any
 	return if pass % 4 == 0 then Seq.new() else Seq.with(Vars.world:tile(5, 5), Vars.world:tile(30, 20))
 end
 
-local function quadBounds(): any
-	return Rect.new(-250, -250, size * 8 + 500, size * 8 + 500)
-end
-
 -- Teams.updateTeamStats, for what the AI reads.
 local function updateTeams()
-	present = {}
-	groupTree = QuadTree.new(quadBounds())
+	local present = Vars.state.teams.present
+	present:clear()
 	for _, team in { Team.derelict, Team.sharded, Team.crux } :: { any } do
-		local data: any = team:data()
+		local data = team:data()
 		data.units:clear()
-		data.probeTree = QuadTree.new(quadBounds())
-		data.tree = function(): any
-			return data.probeTree
-		end
+		data:tree():clear()
 		for _, u in units do
 			if u.team == team then
-				data.probeTree:insert(u)
+				data:tree():insert(u)
 				data.units:add(u)
 			end
 		end
 		if data.units.size > 0 then
-			table.insert(present, data)
+			present:add(data)
 		end
 	end
+end
+
+-- The case's units as Groups.unit, a group of their own.
+local function groupUnits()
+	local group = EntityGroup.new(true, true, function(u: any, pos: number)
+		u.index__unit = pos
+	end)
+	group:resize(-250, -250, size * 8 + 500, size * 8 + 500)
 	for _, u in units do
-		groupTree:insert(u)
+		group:add(u)
 	end
+	Groups.unit = group
 end
 
 local function at(rand: any): any
@@ -986,6 +851,10 @@ local function makeUnit(kind: number, index: number, type: any, team: any, rand:
 		team = team,
 		hitSize = type.hitSize,
 		vel = Vec2.new(),
+		lastX = 0,
+		lastY = 0,
+		deltaX = 0,
+		deltaY = 0,
 		dead = false,
 		isShooting = false,
 		aimX = 0,
@@ -1236,6 +1105,8 @@ local function step(rand: any)
 	end
 	near = one(2)
 	updateTeams()
+	-- the tree nearbyCheck searches, and how far each unit moved, for Predict
+	Groups.unit:updatePhysics()
 end
 
 local function stance(rand: any, ai: any)
@@ -1655,7 +1526,7 @@ local function runController(case: any, data: any): string?
 		if kind == 3 then
 			units[1].building = builds[7 + rand:randomInt(1)]
 		end
-		local tree = QuadTree.new(quadBounds())
+		local tree = QuadTree.new(Vars.world:getQuadBounds(Rect.new()))
 		for _, b in builds do
 			if rand:randomInt(2) == 0 then
 				tree:insert(b)
@@ -1666,6 +1537,7 @@ local function runController(case: any, data: any): string?
 		end
 
 		Mathf.rand:setSeed(case.seed + 1)
+		groupUnits()
 		units[2]:setController(GroundAI.new())
 		units[3]:setController(CommandAI.new())
 		units[4]:setController(FlyingFollowAI.new())
@@ -1757,6 +1629,7 @@ local function runRts(case: any, ticks: number): string?
 		units[i + 1] = makeUnit(kind, i, type, if i < 10 then Team.crux else Team.sharded, rand)
 	end
 	Mathf.rand:setSeed(case.seed + 1)
+	groupUnits()
 	for _, u in units do
 		u:setController(CommandAI.new())
 	end
@@ -1834,7 +1707,7 @@ local function withGame(body: () -> ())
 		{ BaseTurret, "BaseTurretBuild", TurretProbe },
 	}
 	local before = {}
-	local realPlayers = Groups.player
+	local realPlayers, realUnits = Groups.player, Groups.unit
 	-- the tiles a block bigger than one would cover, which wait for the world lane
 	local realLinked = Tile.getLinkedTilesAs;
 	(Tile :: any).getLinkedTilesAs = function(tile: any, block: any, out: any): any
@@ -1849,29 +1722,23 @@ local function withGame(body: () -> ())
 		end
 		return out
 	end
-	-- Units.anyEntities, over the cases' units
+	-- which waits for the world lane to call Units
 	local realOverlap = Build.checkNoUnitOverlap;
 	(Build :: any).checkNoUnitOverlap = function(block: any, x: number, y: number): boolean
-		if not block.solid and not block.solidifes then
-			return true
-		end
 		local side = block.size * 8
-		local left = f32(f32(x * 8 + block.offset) - side / 2)
-		local bottom = f32(f32(y * 8 + block.offset) - side / 2)
-		return not Units.nearbyCheck(left, bottom, side, side, function(u: any): boolean
-			local side2 = math.min(f32(u.hitSize * f32(0.66)), f32(7.8))
-			return u:isGrounded()
-				and not u.type.allowLegStep
-				and Rect.new():setCentered(u.x, u.y, side2, side2):overlaps(left, bottom, side, side)
-		end)
+		return (not block.solid and not block.solidifes)
+			or not Units.anyEntities(
+				f32(f32(x * 8 + block.offset) - side / 2),
+				f32(f32(y * 8 + block.offset) - side / 2),
+				side,
+				side
+			)
 	end
 	for i, class in classes do
 		before[i] = rawget(class[1], class[2])
 		rawset(class[1], class[2], class[3])
 	end
 	local pending: { [string]: any } = {
-		Units = Units,
-		Predict = Predict,
 		ControlPathfinder = ControlPathfinder,
 		Call = Call,
 	}
@@ -1888,7 +1755,7 @@ local function withGame(body: () -> ())
 	for name in pending do
 		Pending.provide(name, nil)
 	end
-	Groups.player = realPlayers;
+	Groups.player, Groups.unit = realPlayers, realUnits;
 	(Build :: any).checkNoUnitOverlap = realOverlap;
 	(Tile :: any).getLinkedTilesAs = realLinked
 	for i, class in classes do

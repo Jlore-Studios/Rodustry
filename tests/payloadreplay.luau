@@ -26,6 +26,7 @@ local Planets = require("../src/core/content/Planets")
 local Point2 = require("../src/core/arc/math/geom/Point2")
 local QuadTree = require("../src/core/arc/math/geom/QuadTree")
 local Reads = require("../src/core/arc/util/io/Reads")
+local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local Rect = require("../src/core/arc/math/geom/Rect")
 local SectorInfo = require("../src/core/game/SectorInfo")
 local Seq = require("../src/core/arc/struct/Seq")
@@ -104,6 +105,8 @@ end
 local function launchedFor<T...>(test: () -> T...): T...
 	local headless, world, settings, indexer = Vars.headless, Vars.world, Core.settings, Vars.indexer
 	local emptyTile = Vars.emptyTile
+	-- Java's static, which a placed node raises.
+	local maxRange = PowerNode.maxRange
 	launch()
 	Core.settings = Settings.new()
 	-- The indexer listens for good, as nothing in Java makes a second one: what it adds here is taken away after.
@@ -121,6 +124,7 @@ local function launchedFor<T...>(test: () -> T...): T...
 	end
 	Vars.headless, Vars.world, Core.settings, Vars.indexer = headless, world, settings, indexer
 	Vars.emptyTile = emptyTile
+	PowerNode.maxRange = maxRange
 	Groups.clear()
 	if not results[1] then
 		error(results[2], 0)

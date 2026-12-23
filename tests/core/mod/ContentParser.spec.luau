@@ -158,6 +158,10 @@ tests["a pack's files become what Java's parser makes of them"] = function()
 	local packs, decoded = json.decode(text), lib.decode(text)
 	local old = { Vars.headless, Core.bundle, Log.logger, Log.useColors } :: { any }
 	local attributes = Attribute.all
+	-- A tree of its own: another spec's nodes may still be in the shared one.
+	local nodes, roots = TechTree.all:copy(), TechTree.roots:copy()
+	TechTree.all:clear()
+	TechTree.roots:clear()
 	Vars.headless = true
 	Core.bundle = I18NBundle.createEmptyBundle()
 	Log.useColors = false
@@ -198,6 +202,8 @@ tests["a pack's files become what Java's parser makes of them"] = function()
 		Attribute.map:remove(Attribute.all[i].name)
 	end
 	Attribute.all = attributes
+	TechTree.all:clear():addAll(nodes)
+	TechTree.roots:clear():addAll(roots)
 	-- The packs edited the base game's content: later specs get it new.
 	Vars.init()
 	Vars.content:createBaseContent()
