@@ -639,6 +639,8 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 				return Team.sharded
 			end,
 		} :: any
+		local erekir = string.find(op.block, "^duct") ~= nil or string.find(op.block, "^reinforced") ~= nil
+		Vars.state.rules.planet = if erekir then Planets.erekir else Planets.serpulo
 		own:changePlacementPath(points, op.rot, false)
 		for _, p in points do
 			plans:add(BuildPlan.new(p.x, p.y, op.rot, own))

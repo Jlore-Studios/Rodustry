@@ -972,6 +972,8 @@ public class VectorsDistribution{
             Block block = block(name);
             Seq<Point2> points = new Seq<>();
             for(int i = 0; i < at.length; i += 2) points.add(new Point2(at[i], at[i + 1]));
+            // On the block's own planet, or it can't be placed and only the path's ends are kept.
+            state.rules.planet = (name.startsWith("duct") || name.startsWith("reinforced")) ? mindustry.content.Planets.erekir : mindustry.content.Planets.serpulo;
             // As the player's, of team sharded.
             View.show(true, null);
             block.changePlacementPath(points, rotation, false);
@@ -2195,6 +2197,28 @@ public class VectorsDistribution{
         View.every = true;
         s.step(2, 1, 1f);
         View.every = false;
+        // An unloader that a long frame owes more trades than there are items, from one store or two.
+        s.watch("unloader", "unloadTimer", "rotations");
+        for(int i = 0; i < 3; i++){
+            s.place("container", 80, 5 + i * 5, 0);
+            s.place("unloader", 82, 5 + i * 5, 0);
+            s.place("item-void", 83, 5 + i * 5, 0);
+            if(i == 2) s.place("container", 82, 13, 0);
+            s.config(82, 5 + i * 5, i == 1 ? null : content.item("copper"));
+            s.items(80, 5 + i * 5, "copper", 2 + i);
+            if(i == 2) s.items(82, 13, "copper", 4);
+        }
+        s.step(3, 1, 40f);
+        for(int i = 0; i < 3; i++) s.items(80, 5 + i * 5, "copper", 1);
+        s.step(3, 1, 25f);
+        // One whose store is as full as what it fills, over a frame exactly as long as a trade takes.
+        s.place("container", 80, 22, 0);
+        s.place("unloader", 82, 22, 0);
+        s.place("graphite-press", 83, 22, 0);
+        s.config(82, 22, content.item("coal"));
+        s.items(80, 22, "coal", 150);
+        s.items(83, 22, "coal", 5);
+        s.step(2, 1, 60f / 11f);
         // Duct bridges as far apart as they reach, one less and one more, in each direction.
         for(int trees = 0; trees < 2; trees++) for(String name : new String[]{"duct-bridge", "reinforced-bridge-conduit"}) for(int far = 3; far <= 5; far++) for(int rot = 0; rot < 4; rot++){
             int dx = Geometry.d4x(rot) * far, dy = Geometry.d4y(rot) * far;
@@ -2229,7 +2253,7 @@ public class VectorsDistribution{
         s.reach("phase-conveyor", 14, 5);
         s.reachAhead("duct-bridge", 6);
         s.reachAhead("reinforced-bridge-conduit", 6);
-        for(String name : new String[]{"bridge-conveyor", "phase-conveyor", "duct-bridge", "conveyor", "duct", "router"}){
+        for(String name : new String[]{"bridge-conveyor", "phase-conveyor", "duct-bridge", "conveyor", "duct", "router", "reinforced-bridge-conduit"}){
             for(int rot = 0; rot < 4; rot++){
                 int n = 9 + rot * 4, dx = Geometry.d4x(rot), dy = Geometry.d4y(rot);
                 int[] line = new int[n * 2], slant = new int[n * 2];
