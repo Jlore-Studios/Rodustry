@@ -16,6 +16,7 @@ local EnergyFieldAbility = require("../../../src/core/entities/abilities/EnergyF
 local I18NBundle = require("../../../src/core/arc/util/I18NBundle")
 local Locale = require("../../../src/core/java/Locale") :: any
 local Num = require("../../../src/core/java/Num")
+local Settings = require("../../../src/core/arc/Settings")
 local Stat = require("../../../src/core/world/meta/Stat")
 local StatusEffects = require("../../../src/core/content/StatusEffects") :: any
 local StatValues = require("../../../src/core/world/meta/StatValues") :: any
@@ -256,6 +257,46 @@ return {
 			assert.equal(splashOf(toxopid), case.told, `splash {i}`)
 		end
 		toxopid.legSplashDamage, toxopid.legSplashRange = damage, range
+	end),
+
+	["a unit type's stats list the blocks Java's say it can mine"] = withStats(function()
+		local mono = Vars.content:unit("mono")
+		local tier, floor, walls, settings = mono.mineTier, mono.mineFloor, mono.mineWalls, Core.settings
+		local drillables = StatValues.drillables
+		local asked: any = nil
+		StatValues.drillables = function(...: any): any
+			asked = { ... }
+			return drillables(...)
+		end
+		Core.settings = Settings.new()
+		local wrong = {}
+		for i, case in vectors.mining do
+			mono.mineTier, mono.mineFloor, mono.mineWalls = case.tier, case.floor, case.walls
+			Core.settings:put("doubletapmine", case.doubletap)
+			asked = nil
+			mono:checkStats()
+			local blocks: { string }? = nil
+			if asked ~= nil then
+				local names = {}
+				for _, block in Vars.content:blocks() do
+					if asked[5](block) then
+						table.insert(names, block.name)
+					end
+				end
+				blocks = names
+				if asked[1] ~= mono.mineSpeed or asked[2] ~= 1 or asked[3] ~= 1 or asked[4] ~= nil then
+					table.insert(wrong, `{i}: the numbers`)
+				end
+			end
+			if table.concat(blocks or { "none" }, " ") ~= table.concat(case.blocks or { "none" }, " ") then
+				table.insert(wrong, tostring(i))
+			end
+		end
+		mono.mineTier, mono.mineFloor, mono.mineWalls = tier, floor, walls
+		Core.settings, StatValues.drillables = settings, drillables
+		mono:checkStats()
+		assert.equal(wrong, {})
+		assert.equal(#vectors.mining, 48)
 	end),
 
 	["a status shows its tooltip, and an ability's panel waits for the styles"] = withStats(function()

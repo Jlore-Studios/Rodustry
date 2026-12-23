@@ -27,7 +27,6 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The count drawItems writes for the local player (Fonts).
---   - Stats: setStats' drillables filter runs only inside its display, so it errors there, as a drill's does.
 --   - UI: display.
 local Angles = require("../arc/math/Angles")
 local Color = require("../arc/graphics/Color")
@@ -130,6 +129,11 @@ local AI: { [string]: () -> any } = {
 
 local function ai(name: string): any
 	return AI[name]()
+end
+
+-- mindustry.world.blocks.environment.Floor, required on first use.
+local function Floor(): any
+	return (require :: any)("../world/blocks/environment/Floor")
 end
 
 -- mindustry.gen.EntityMapping, required on first use: the unit classes it loads use this module.
@@ -947,11 +951,14 @@ function UnitType.setStats(self: UnitType)
 
 	if self.mineTier >= 1 then
 		self.stats:addPercent(Stat.mineSpeed, self.mineSpeed)
-		-- The filter runs only inside the drillables display, as Drill's does.
 		self.stats:add(
 			Stat.mineTier,
-			StatValues.drillables(self.mineSpeed, 1, 1, nil, function(_b: any): boolean
-				return notPorted("UI")
+			StatValues.drillables(self.mineSpeed, 1, 1, nil, function(b: any): boolean
+				local isFloor = Floor().instanceOf(b)
+				return b.itemDrop ~= nil
+					and ((isFloor and ((b.wallOre and self.mineWalls) or (not b.wallOre and self.mineFloor))) or (not isFloor and self.mineWalls))
+					and b.itemDrop.hardness <= self.mineTier
+					and (not b.playerUnmineable or Core.settings:getBool("doubletapmine"))
 			end)
 		)
 	end

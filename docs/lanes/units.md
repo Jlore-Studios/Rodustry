@@ -89,6 +89,13 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
       `UnitIcons.spec`, all 714 images that the 70 types pack as they are and with random fields (units-icons.json).
     - Mutation check: 121 of 127 mutants fail the specs. The 6 left change nothing: an empty parent's method, an error's
       level, freeing a slice no one keeps, a check that `makeOutline` repeats, and whole turns before a `mod`.
+11. **`lane/units-11-display` (started, no pull request yet): what the stats and the bars show.** Done so far: the filter
+    `UnitType.setStats` gives `StatValues.drillables`, of the blocks a type can mine.
+    - Proof: `UnitStats.spec`, the blocks Java's filter passes for 48 mixes of tier, floors, walls and double tap. All 12
+      mutants fail it.
+    - To do, on the ui lane's `Bar`, `Styles` and `Fonts` (its Next 1; `Label` and `Image` are in `lane/ui-09-text`):
+      `ForceFieldAbility` and `ShieldArcAbility`'s bars, `Ability.displayTable`, `UnitType.display`, and the count
+      `UnitType.drawItems` writes.
 
 ## Decisions
 
@@ -121,15 +128,16 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 
 ## Next
 
-11. On the ui lane's `Bar`, `Styles` and `Image`: `ForceFieldAbility` and `ShieldArcAbility`'s bars, `Ability.displayTable`
-    and `UnitType.display`.
-12. On the arc lane's fonts and the ui lane's `Fonts`: the count `UnitType.drawItems` writes.
+1. The rest of slice 11, above. It is all the lane has left.
 
 ## Needs
 
-- **ui:** `mindustry/ui/Bar` and `Styles`, and `Label` and `Image` for the tables.
+- **ui:** `mindustry/ui/Bar` and `Styles`.
 - **ui:** `Fonts.outline`, for the count of items a local player's unit carries.
 - **view:** `Effect.at` and `Effect.shake` on a client. Headless they do nothing, as Java's do.
+- **systems:** its `lane/systems-05-sounds` gives this lane's weapons, abilities, unit types and weather their sounds.
+  `Weapon` and `Weather` are whole with it, and with the power lane's `StatValues.ammo`. It conflicts with slice 9 in a
+  few headers and lines beside `addStats`: keep both.
 - **systems:** `Logic.updateWeather` and the weather part of `play` can use `Weather` now: `Weather.createWeather`,
   `isActive`, and `Groups.weather` for the environment's attributes.
 
