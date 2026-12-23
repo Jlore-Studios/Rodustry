@@ -15,6 +15,8 @@ export type RightTriangle = { x: number, y: number, width: number, height: numbe
 local TINY = 1e-4
 -- How far corners may be off a rectangle's, relative to its size.
 local SLACK = 1e-3
+-- How much longer one of a strip's parallel sides may be than the other, in the list's units.
+local STRIP = 1.5
 
 -- The rectangle whose corners, in order around it, are the four points, or nil. The width runs from the first to the
 -- last, the height from the first to the second: the order of a sprite's corners (bottom left, top left, top right,
@@ -49,6 +51,63 @@ function Shapes.rect(
 		rotation = math.deg(math.atan2(wy, wx)),
 		flipped = wx * hy - wy * hx < 0,
 	}
+end
+
+local function stripOf(
+	-- One of the parallel sides, and the other in the same direction.
+	ax: number,
+	ay: number,
+	bx: number,
+	by: number,
+	cx: number,
+	cy: number,
+	dx: number,
+	dy: number,
+	upright: boolean
+): Rect?
+	local ux, uy, vx, vy = bx - ax, by - ay, dx - cx, dy - cy
+	local first, second = math.sqrt(ux * ux + uy * uy), math.sqrt(vx * vx + vy * vy)
+	local long = math.max(first, second)
+	if math.min(first, second) < TINY or math.abs(first - second) > STRIP or ux * vx + uy * vy <= 0 then
+		return nil
+	end
+	-- From the middle of one to the middle of the other, which is square to both.
+	local mx, my = (cx + dx - ax - bx) / 2, (cy + dy - ay - by) / 2
+	local across = math.sqrt(mx * mx + my * my)
+	if
+		across < TINY
+		or math.abs(ux * vy - uy * vx) > 0.02 * first * second
+		or math.abs(ux * mx + uy * my) > 0.02 * first * across
+	then
+		return nil
+	end
+	local x, y = (ax + bx + cx + dx) / 4, (ay + by + cy + dy) / 4
+	return if upright
+		then { x = x, y = y, width = across, height = long, rotation = math.deg(math.atan2(my, mx)), flipped = false }
+		else {
+			x = x,
+			y = y,
+			width = long,
+			height = across,
+			rotation = math.deg(math.atan2(uy, ux)),
+			flipped = false,
+		}
+end
+
+-- The rectangle to show for a segment of a ring: a quad with two parallel sides, one a little longer, and two equal
+-- ones. It is as long as the longer side, so that the ring has no gaps, and its segments overlap inside. Nil for any
+-- other quad.
+function Shapes.strip(
+	x1: number,
+	y1: number,
+	x2: number,
+	y2: number,
+	x3: number,
+	y3: number,
+	x4: number,
+	y4: number
+): Rect?
+	return stripOf(x1, y1, x2, y2, x4, y4, x3, y3, true) or stripOf(x1, y1, x4, y4, x2, y2, x3, y3, false)
 end
 
 local function rightTriangle(

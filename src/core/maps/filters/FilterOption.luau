@@ -1,13 +1,16 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/filters/FilterOption.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: the options as data and their block filters; no widgets.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none but the language's.
 
 -- One setting of a map filter, as the editor shows it: a slider, a block picker or a toggle, with the setting's
 -- bounds, its getter and its setter.
 --
--- Partial (port/status.json): build(table), which makes the widget, waits for the UI and errors "not yet ported".
+-- build(table) requires the interface's modules where it uses them: a game without a screen never does.
+local Align = require("../../arc/util/Align")
 local Blocks = require("../../content/Blocks")
 local Core = require("../../arc/Core")
+local KeyCode = require("../../arc/input/KeyCode")
+local Strings = require("../../arc/util/Strings")
 local Vars = require("../../Vars")
 
 local FilterOption = {}
@@ -60,7 +63,11 @@ function FilterOption.construct(self: any)
 end
 
 function FilterOption.build(_self: any, _table: any)
-	error("FilterOption: not yet ported (UI)", 2)
+	error("AbstractMethodError: FilterOption.build", 2)
+end
+
+local function class(path: string): any
+	return (require :: any)(path)
 end
 
 local SliderOption = setmetatable({}, FilterOption)
@@ -94,6 +101,45 @@ function SliderOption.display(self: any): any
 	return self
 end
 
+function SliderOption.build(self: any, parent: any)
+	local Label = class("../../arc/scene/ui/Label")
+	local Slider = class("../../arc/scene/ui/Slider")
+	local Styles = class("../../ui/Styles")
+	local Table = class("../../arc/scene/ui/layout/Table")
+	local Touchable = class("../../arc/scene/event/Touchable")
+
+	local base: any
+	if not self.displayField then
+		local l = Label.new("@filter.option." .. self.name)
+		l:setWrap(true)
+		l:setStyle(Styles.outlineLabel)
+		base = l
+	else
+		local t = Table.new():marginLeft(11):marginRight(11)
+		base = t
+		t:add("@filter.option." .. self.name):growX():wrap():style(Styles.outlineLabel)
+		t:label(function(): string
+			return Strings.autoFixed(self.getter(), 2)
+		end)
+			:style(Styles.outlineLabel)
+			:right()
+			:labelAlign(Align.right)
+			:padLeft(6)
+	end
+	base.touchableField = Touchable.disabled
+
+	local slider = Slider.new(self.min, self.max, self.step, false)
+	slider:moved(self.setter)
+	slider:setValue(self.getter())
+	if Vars.updateEditorOnChange then
+		slider:changed(self.changed)
+	else
+		slider:released(self.changed)
+	end
+
+	parent:stack({ slider, base }):colspan(2):pad(3):growX():row()
+end
+
 local BlockOption = setmetatable({}, FilterOption)
 BlockOption.__index = BlockOption
 FilterOption.BlockOption = BlockOption
@@ -108,6 +154,72 @@ function BlockOption.new(name: string, supplier: () -> any, consumer: (any) -> (
 	return self
 end
 
+function BlockOption.build(self: any, parent: any)
+	local BaseDialog = class("../../ui/dialogs/BaseDialog")
+	local Icon = class("../../gen/Icon")
+
+	local button = parent
+		:buttonCons(function(b: any)
+			b:image(self.supplier().uiIcon)
+				:update(function(i: any)
+					i:getDrawable()
+						:setRegion(
+							if self.supplier() == Blocks.air then Icon.none:getRegion() else self.supplier().uiIcon
+						)
+				end)
+				:size(Vars.iconSmall)
+		end, function()
+			local dialog = BaseDialog.new("@filter.option." .. self.name)
+			dialog.cont
+				:paneCons(function(t: any)
+					local i = 0
+					for _, block in Vars.content:blocks() do
+						if not self.filter(block) then
+							continue
+						end
+
+						t:image(if block == Blocks.air then Icon.none:getRegion() else block.uiIcon)
+							:size(Vars.iconMed)
+							:pad(3)
+							:tooltip(if block == Blocks.air then "@none" else block.localizedName)
+							:get()
+							:clicked(function()
+								self.consumer(block)
+								dialog:hide()
+								self.changed()
+							end)
+						i += 1
+						if i % 10 == 0 then
+							t:row()
+						end
+					end
+					dialog:setFillParent(i > 100)
+				end)
+				:scrollX(false)
+
+			dialog:addCloseButton()
+			dialog:show()
+		end)
+		:pad(4)
+		:margin(12)
+		:get()
+
+	button:clicked(KeyCode.mouseMiddle, function()
+		Core.app:setClipboardText(self.supplier().name)
+		Vars.ui:showInfoFade("@copied")
+	end)
+
+	button:clicked(KeyCode.mouseRight, function()
+		local block = Vars.content:block(Core.app:getClipboardText())
+		if block ~= nil and self.filter(block) then
+			self.consumer(block)
+			self.changed()
+		end
+	end)
+
+	parent:add("@filter.option." .. self.name)
+end
+
 local ToggleOption = setmetatable({}, FilterOption)
 ToggleOption.__index = ToggleOption
 FilterOption.ToggleOption = ToggleOption
@@ -119,6 +231,14 @@ function ToggleOption.new(name: string, getter: () -> boolean, setter: (boolean)
 	self.getter = getter
 	self.setter = setter
 	return self
+end
+
+function ToggleOption.build(self: any, parent: any)
+	parent:row()
+	local check =
+		parent:check("@filter.option." .. self.name, self.setter):growX():padBottom(5):padTop(5):center():get()
+	check:setChecked(self.getter())
+	check:changed(self.changed)
 end
 
 return FilterOption
