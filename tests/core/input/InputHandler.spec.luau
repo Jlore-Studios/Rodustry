@@ -10,6 +10,7 @@
 local fs = require("@lune/fs")
 local Administration = require("../../../src/core/net/Administration")
 local Binding = require("../../../src/core/input/Binding")
+local Block: any = require("../../../src/core/world/Block")
 local Build = require("../../../src/core/world/Build")
 local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
 local Camera = require("../../../src/core/arc/graphics/Camera")
@@ -146,6 +147,8 @@ local function code(v: any): number
 		return -1
 	elseif getmetatable(v) == Tile then
 		return v:pos()
+	elseif getmetatable(v) == BuildPlan then
+		return Point2.pack(v.x, v.y)
 	elseif v.block ~= nil then
 		return v:pos()
 	end
@@ -643,7 +646,7 @@ local function turns(rand: any)
 		handler.selectPlans:add(BuildPlan.new(x, y, rotation, block, plannedConfig(rand)))
 	end
 	if one(rand, 1) then
-		handler:rotatePlans(handler.selectPlans, if one(rand, 1) then 1 else -1)
+		handler:rotatePlans(handler.selectPlans, rand:randomInt(-1, 1))
 	else
 		handler:flipPlans(handler.selectPlans, one(rand, 1))
 	end
@@ -666,6 +669,19 @@ operations[8] = function(rand: any)
 		end
 		found(5, handler:allPlans():find(x, y, sized, other))
 		found(6, handler:allPlans():find(x, y, other))
+	end
+	local function any(): boolean
+		return true
+	end
+	for _ = 1, 6 do
+		local x, y = spot(rand)
+		local sized = rand:randomInt(1, 3)
+		row(
+			FOUND,
+			10,
+			code(Block.findPlan(handler:allPlans(), x, y, sized, any)),
+			code(Block.findPlan(handler.selectPlans, x, y, sized, any))
+		)
 	end
 	local out = Seq.new()
 	handler:getSyncedPlans(out)
@@ -814,7 +830,9 @@ local function selects(rand: any, op: number)
 	if op == 22 then
 		handler:selectUnitsRect()
 	elseif op == 23 then
-		handler:tapCommandUnit()
+		for _ = rand:randomInt(2), 0, -1 do
+			handler:tapCommandUnit()
+		end
 	else
 		handler:selectTypedUnits()
 	end
@@ -824,7 +842,7 @@ operations[22], operations[23], operations[24] = selects, selects, selects
 operations[25] = function(rand: any)
 	handler.commandMode = not one(rand, 5)
 	if one(rand, 3) then
-		for i = rand:randomInt(190, 410), 0, -1 do
+		for i = if one(rand, 2) then 399 else rand:randomInt(190, 410), 0, -1 do
 			handler.selectedUnits:add(units[if i >= 200 then i % 2 + 1 else i % 3 + 3])
 		end
 	end

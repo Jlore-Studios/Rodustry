@@ -285,6 +285,7 @@ public class VectorsAiInput{
         if(v instanceof Unit u) return id(u);
         if(v instanceof Building b) return b.pos();
         if(v instanceof Tile t) return t.pos();
+        if(v instanceof BuildPlan p) return Point2.pack(p.x, p.y);
         return 1;
     }
 
@@ -548,7 +549,7 @@ public class VectorsAiInput{
                     int x = x(rand), y = y(rand), rotation = rand.random(3);
                     handler.selectPlans.add(new BuildPlan(x, y, rotation, block, plannedConfig(rand, block)));
                 }
-                if(one(rand, 1)) handler.rotatePlans(handler.selectPlans, one(rand, 1) ? 1 : -1);
+                if(one(rand, 1)) handler.rotatePlans(handler.selectPlans, rand.random(-1, 1));
                 else handler.flipPlans(handler.selectPlans, one(rand, 1));
                 if(one(rand, 1)) handler.updateSelectQuadtree();
             }
@@ -564,6 +565,10 @@ public class VectorsAiInput{
                     log.row(FOUND, 5, next == null ? -1 : next.x, next == null ? -1 : next.y);
                     next = ((InputHandler.QueryEachable)handler.allPlans()).find(x, y, p -> p.block != want);
                     log.row(FOUND, 6, next == null ? -1 : next.x, next == null ? -1 : next.y);
+                }
+                for(int i = 0; i < 6; i++){
+                    int x = x(rand), y = y(rand), size = rand.random(1, 3);
+                    log.row(FOUND, 10, code(Block.findPlan(handler.allPlans(), x, y, size, p -> true)), code(Block.findPlan(handler.selectPlans, x, y, size, p -> true)));
                 }
                 Seq<BuildPlan> out = new Seq<>();
                 handler.getSyncedPlans(out);
@@ -668,12 +673,12 @@ public class VectorsAiInput{
                 handler.commandRectX = rand.random(W * 8f);
                 handler.commandRectY = rand.random(H * 8f);
                 if(op == 22) handler.selectUnitsRect();
-                else if(op == 23) handler.tapCommandUnit();
+                else if(op == 23) for(int i = rand.random(2); i >= 0; i--) handler.tapCommandUnit();
                 else handler.selectTypedUnits();
             }
             case 25 -> {
                 handler.commandMode = !one(rand, 5);
-                if(one(rand, 3)) for(int i = rand.random(190, 410); i >= 0; i--) handler.selectedUnits.add(units[i >= 200 ? i % 2 : i % 3 + 2]);
+                if(one(rand, 3)) for(int i = one(rand, 2) ? 399 : rand.random(190, 410); i >= 0; i--) handler.selectedUnits.add(units[i >= 200 ? i % 2 : i % 3 + 2]);
                 float x = rand.random(800f), y = rand.random(600f);
                 if(one(rand, 1)){
                     x = 400f;
