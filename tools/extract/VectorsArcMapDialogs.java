@@ -199,6 +199,8 @@ public class VectorsArcMapDialogs{
         write(root.child("d.msav"), "name", "Abc", "width", "3");
         write(root.child("e.msav"), "a", "b");
         root.child("f.msav").writeString("abc");
+        // the newest map comes first, and these are written in one millisecond or in two
+        for(Fi file : root.list()) if(!file.file().setLastModified(1700000000000L)) throw new IOException("no time for " + file);
         Fi[][] files = {{root.child("a.msav")}, {root.child("b.msav"), root.child("c.msav")}, {root.child("d.msav")}, {root.child("e.msav")}, {root.child("f.msav")}};
         c.build = () -> {
             Vars.ui = blank(Asking.class);

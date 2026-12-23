@@ -192,7 +192,10 @@ public class VectorsSavesRender{
             int width = size[0], height = size[1];
             Groups.clear();
             told.clear();
+            // nothing of the last map's: neither the matrices nor which were noted
+            Draw.trans(new Mat());
             Arrays.fill(((Noted)Core.batch).noted, 0f);
+            System.arraycopy(new float[]{1f, 1f, 0f, 0f}, 0, ((Noted)Core.batch).moved, 0, 4);
             Draw.reset();
             Draw.z(0f);
             MapEditor editor = Vars.editor = new MapEditor();

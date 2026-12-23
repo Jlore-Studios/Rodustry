@@ -88,19 +88,18 @@ See [LANES.md](../LANES.md). The production lane's session took this lane over o
 lane's. `Schematic` and `Schematics` went to `liquids`. The editor's dialogs and `MapObjectivesCanvas` are the `defense`
 lane's.
 
-1. M4's last check with `production`, once its save format is in `main`: every built-in map loads, and a save round-trips
-   byte for byte. `BundledMaps1` to `8` hold all 120 files to Java already; what is left is to run them with `AGAIN` and
-   `PLAYED` at 1.
-2. `LegacyIO.readServers`, once `ui` has `JoinDialog.Server`.
+M4's last check passed on 2026-12-23, on `lane/saves-07-worlds`, with the save format as it is in `main`: all 120 of upstream's map files load, are written, loaded
+again and written again as Java writes them, and the 66 that Java plays are played. The specs `BundledMaps1` to `8` do an
+eighth of the second write and of the playing in CI. To do it all, set `AGAIN` to 1 in `tests/bundledmaps.luau` and take
+`seed % PLAYED == 1` out of its condition (with `PLAYED` at 1 it plays none). It takes about 10 minutes in two processes.
+
+Nothing is left that this lane can do. `LegacyIO.readServers`, its last path that wasn't ported, is on
+`lane/entities-09-join` with `JoinDialog`, read against the Java line by line and held to it there.
 
 ## Needs
 
 - A host: `Vars.init()` makes `Vars.maps` but doesn't load it, as it can't know whether there are files. Upstream's
   calls `maps.load()` last. A host calls `Vars.maps:load()` once `Core.files` finds `maps/default/`.
-- `ui`: `UI`'s `showConfirm`, `showInfo`, `showInfoFade`, `showErrorMessage`, `showException`, `showTextInput` and
-  `loadAnd`, which `editor/data` calls. Its spec has stand-ins for them.
-- `ui`: `JoinDialog.Server`, for `LegacyIO.readServers`.
-- `mod`: `DataImagePacker`, for an image's region.
 - Any lane whose buildings have a config:
   - `config()` returns arrays through `JavaArray.of("Point2", ...)`: an empty one has no type otherwise, and
     `writeObject` errors on it.
