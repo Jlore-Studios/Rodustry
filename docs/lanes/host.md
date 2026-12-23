@@ -90,7 +90,8 @@ Heartbeat that the test moves. `Server.spec` goes by it alone. `Game.spec` and t
    a player or a place could notice of them.
 
 4. `lane/host-05-screen`: "On the screen", above, from the first game on a real screen. Looked at with `tools/play` at 911 by 416,
-   960 by 600 and the sizes of `PHONE`.
+   960 by 600 and the sizes of `PHONE`. Mutation check: 32 faults, 6 missed at first, of which those
+   left change a line's look at most.
 
 5. `lane/host-04-campaign`: a round can be a campaign, by what `campaign.md` asks for: `isOwner`, `server:campaign()`,
    `server:saveCampaign()`, and the texts that an owner sends, filtered. A new sector is a new world for the texts that wait,
