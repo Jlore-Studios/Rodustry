@@ -401,6 +401,25 @@ See [LANES.md](../LANES.md).
     jump, also to a statement that moves; the operators' popup; a field, on a phone by its prompt; the variables as the
     program runs; the built-in ones; the clipboard both ways; close, and the message block counts. 300 statements take
     about 20 ms more a frame than a closed editor does, in Lune with its server.
+- Slice 28, `lane/ui-28-edits` (on `lane/ui-27-logic-editor`): editing a processor again within a minute.
+  - Upstream has no limit on it but 25 interactions in 6 seconds (`Administration`), which the world has here too. Roblox
+    lets a player put up a new text once a minute.
+  - **The language's own words aren't new text** (`Code.words`'s second result): instructions, operators and options, the
+    names a statement has when the editor adds it (`result`, `x`), the variables there are (`@copper`, not any `@word`),
+    and what links are called (`message1`). What is in quotes or a comment is always the player's. The filter still sees
+    every word of every program before anyone else does. It is asked 25 times in 6 seconds at most for one player
+    (`Texts.ASKS`), and the refusal is "often".
+  - **A program with new words waits for its minute** (`Texts.update`), and is then applied. Each processor has the newest
+    one only, and one goes a minute, first come first. For 10 processors at most: the next is refused with "soon", as a
+    sign is. No other new text goes before one that waits.
+  - One that waits is dropped, and the filter not asked, if the player left, a new round began, or the processor is gone,
+    another, or another team's. Also once a newer program is set there, by anyone, or a newer one of the player's is
+    refused.
+  - It gets the links that the processor has by then: who links something while it waits keeps that.
+  - The client hears "textWaits", and says so (`Notices.waits`). If the filter then refuses the program, it is in the
+    clipboard, whatever was written since.
+  - **A link's name goes through the filter too.** A client could give one any name that begins as the game's does
+    (`message1 ...`), and it shows in the world.
 
 ## Trying it in Studio
 
@@ -435,10 +454,7 @@ fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their
 
 ## Needs
 
-- `bullets`: **editing a processor again within a minute is refused** (`Texts`, "soon"), and that is how people write
-  programs. `Code.words` counts the language's own words (`set`, `op`, `add`, `jump`, `always`, `@copper`) and the names a
-  link gets (`message1`) as the player's. Without those, only new names, comments and texts would be a new text. And one
-  could wait out its minute on the server, as plans do, instead of being put back.
+- `bullets`: `Texts`, `Code`, `Game` and `RateLimit` have changes of slice 28: see there.
 - `view`: `SpriteFrame` and `Shapes` have changes of slice 26: see there.
 - `bullets`: `/t` and `/a` send what a player writes through the game's own chat, and `/votekick` its reason. Roblox wants
   all of a game's chat in its own from May 2027. The demo's server had best not have the first two.

@@ -318,6 +318,85 @@ return keep({ Core, Vars }, {
 		assert.equal({ world:join({ id = "a", name = "Ana" }) }, { false, "recentKick" } :: { any })
 	end),
 
+	["an admin has the game's own tools, and nobody else"] = closing(function()
+		local world = create()
+		for _, one in { { "a", "Ana", true }, { "b", "Bo", true }, { "c", "Cy", false } } :: { { any } } do
+			world:join({ id = one[1], name = one[2], admin = one[3], client = one[1] == "a" })
+		end
+		world:apply("a", { type = "connectConfirm" })
+		world:step(1)
+		local ids: { [string]: number } = {}
+		for _, player in Groups.player do
+			ids[player.name] = player.id
+		end
+		local function asks(other: string, action: any, params: any): any
+			return { type = "adminRequest", other = ids[other], action = action, params = params }
+		end
+		refuses(world, asks("Ana", "kick"), "the player is no admin", "c")
+		refuses(world, asks("Bo", "kick"), "the other is an admin too")
+		refuses(world, asks("Cy", "explode"), 'action is "kick", "ban", "trace", "wave" or "switchTeam"')
+		refuses(world, asks("Cy", "switchTeam"), 'params is for "switchTeam", the team')
+		refuses(world, asks("Cy", "kick", "crux"), 'params is for "switchTeam", the team')
+		refuses(world, asks("Cy", "switchTeam", "nobody"), "params is the name of a team")
+		refuses(world, { type = "adminRequest", other = 1e6, action = "kick" }, "other: no player has this id")
+		assert.equal(#world:players(), 3)
+
+		takes(world, asks("Cy", "switchTeam", "crux"))
+		assert.equal(world:players()[3].team, "crux")
+		local wave = world:status().wave
+		takes(world, asks("Ana", "wave"))
+		world:step(2)
+		assert.equal(world:status().wave, wave + 1)
+		world:packets("a")
+		takes(world, asks("Cy", "trace"))
+		assert.equal(Api.readPacket(world:packets("a")[1].data).call, "traceInfo")
+		takes(world, asks("Cy", "ban"))
+		world:step(1)
+		assert.equal(#world:players(), 2)
+		assert.equal({ world:join({ id = "c", name = "Cy" }) }, { false, "banned" } :: { any })
+	end),
+
+	["a menu that the server built is answered"] = closing(function()
+		local world = withAna()
+		local Menus = require("../../src/core/ui/Menus") :: any
+		local heard: any
+		local id = Menus.registerMenuBuilder(function(_player: any, result: any)
+			heard = result
+		end)
+		local function answers(results: any): any
+			return { type = "menuBuilderChoose", menuId = id, results = results }
+		end
+		local values = { { id = "name", value = "héllo" }, { id = "size", value = 0.1 }, { id = "on", value = true } }
+		takes(world, answers({ token = { 1, 4294967295 }, result = "ok", values = values }))
+		assert.equal({ heard.tokenHi, heard.tokenLo, heard:is("ok") }, { 1, 4294967295, true } :: { any })
+		assert.equal({ heard:getString("name"), heard:getBool("on") }, { "héllo", true } :: { any })
+		assert.equal(heard:getFloat("size"), 0.10000000149011612)
+		takes(world, answers({}))
+		assert.truthy(heard:wasCancelled() and heard.values.size == 0)
+		heard = nil
+		local long = string.rep("é", 1000)
+		for _, bad in
+			{
+				{ nil, "results is a table" },
+				{ { token = { 1 } }, "results.token is two numbers" },
+				{ { token = { 1, -1 } }, "results.token[2] is a whole number from 0 to 2^32 - 1" },
+				{ { result = string.rep("x", 501) }, "results.result is a text of up to 500 letters" },
+				{ { values = { { id = "a" } } }, "results.values[1].value is a text, a number, true or false" },
+				{ { values = { { value = 1 } } }, "results.values[1].id is a text" },
+				{
+					{ values = { { id = "a", value = long .. "x" } } },
+					"results.values[1].value is a text of up to 1000 letters",
+				},
+				{ { values = table.create(6, { id = "a", value = long }) }, "results has more than 6000 letters" },
+				{ { values = table.create(501, { id = "a", value = 1 }) }, "results.values is a list of up to 500" },
+			} :: { { any } }
+		do
+			refuses(world, answers(bad[1]), bad[2])
+		end
+		assert.equal(heard, nil)
+		Menus.menuBuilderListeners:pop()
+	end),
+
 	["taps, pings and deleted plans"] = closing(function()
 		local world = withAna()
 		takes(world, { type = "tileTap", tile = { x = 1, y = 2 } })
@@ -325,6 +404,35 @@ return keep({ Core, Vars }, {
 		takes(world, { type = "pingLocation", x = 5, y = 6 })
 		takes(world, { type = "pingLocation", x = 5, y = 6, text = "here" })
 		takes(world, { type = "deletePlans", positions = { { x = 1, y = 2 } } })
+	end),
+
+	["a player shows their team what they plan to build"] = closing(function()
+		local world = withAna()
+		local player = Groups.player:index(0)
+		local function shows(groupId: number, plans: any)
+			return { world:apply("a", { type = "clientPlanSnapshot", groupId = groupId, plans = plans }) } :: { any }
+		end
+		local router = { x = 20, y = 10, block = "router" }
+		local sorter = { x = 21, y = 10, block = "sorter", rotation = 0, config = { item = "copper" } }
+		assert.equal(shows(0, { router }), { true })
+		assert.equal(shows(0, { sorter }), { true })
+		world:step(7)
+		local plans = player:getPreviewPlans()
+		assert.equal({ plans.size, plans:get(0).block.name, plans:get(1).x }, { 2, "router", 21 } :: { any })
+		assert.truthy(rawequal(plans:get(1).config, Vars.content:item("copper")))
+		-- Nobody builds them.
+		assert.equal(player.unit.plans.size, 0)
+		assert.equal(shows(1, nil), { true })
+		world:step(7)
+		assert.equal(player:getPreviewPlans().size, 0)
+
+		local text = { x = 20, y = 10, block = "message", config = "words" }
+		assert.equal(shows(2, { text }), { false, "plans[1].config is a number, true, false or content" })
+		local code = { x = 20, y = 10, block = "micro-processor", config = { bytes = buffer.create(3) } }
+		assert.equal(shows(2, { router, code }), { false, "plans[2].config is a number, true, false or content" })
+		assert.equal(shows(2, { { x = 20, y = 10, breaking = true } }), { false, "plans[1] is no block to build" })
+		assert.truthy(not shows(2, table.create(76, router))[1])
+		assert.equal(shows(2, table.create(75, router)), { true })
 	end),
 
 	["an intent that isn't right is refused and changes nothing"] = closing(function()
@@ -335,7 +443,7 @@ return keep({ Core, Vars }, {
 				{ nil, "an intent's type is one of those in docs/API.md" },
 				{ "unitClear", "an intent's type is one of those in docs/API.md" },
 				{ {}, "an intent's type is one of those in docs/API.md" },
-				{ { type = "adminRequest" }, "an intent's type is one of those in docs/API.md" },
+				{ { type = "setPlayerTeamEditor" }, "an intent's type is one of those in docs/API.md" },
 				{ { type = "kick", reason = "x" }, "an intent's type is one of those in docs/API.md" },
 				{ { type = "unitClear", player = "b" }, "unitClear has a field it can't have" },
 				{ { type = "clientSnapshot", snapshotID = 9 }, "clientSnapshot has a field it can't have" },
@@ -502,9 +610,7 @@ return keep({ Core, Vars }, {
 				"adminRequest",
 				"clientLogicDataReliable",
 				"clientLogicDataUnreliable",
-				"clientPlanSnapshot",
 				"connectConfirm",
-				"menuBuilderChoose",
 				"ping",
 				"requestAssets",
 				"requestDebugStatus",

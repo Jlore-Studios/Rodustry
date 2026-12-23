@@ -167,4 +167,15 @@ function Files.info(data: any): Info
 	})
 end
 
+-- Whether upstream offers this map for a mode: it counts the teams with a core and the waves' spawns in the file.
+function Files.suits(data: any, mode: any): boolean
+	local map = mapOf("the map", data)
+	local ok, err = pcall(MapIO.generatePreview, map)
+	if not ok then
+		fail(`the map can't be read: {reason(err)}`)
+	end
+	err:dispose()
+	return mode:valid(map)
+end
+
 return table.freeze(Files)

@@ -6,6 +6,7 @@
 --   lune run bench profile <name>          where a scenario's time goes, by function (allocations <name>: its garbage)
 --   lune run bench clients [name ...]      what clients cost: a late join, and the bytes each is sent (joins <name>: a
 --                                          join's profile)
+--   lune run bench steps [name ...]        what longer steps would cost: 1 to 4 ticks at once, as upstream's server takes
 --   lune run bench compare <folder> [name ...]   this checkout against another one, tick by tick
 -- Options: --runs <n>, how many runs to take the middle of; --as server|native|none, how modules are compiled (loader).
 -- Fails on a world that ends another way than the baseline's, and on more than twice its time. Run nothing else
@@ -52,31 +53,39 @@ local function settle(load: (path: string) -> any)
 	end
 end
 
--- With what each tick took, those of the opening included.
-local function measure(name: string, kind: loader.Kind): (stats.Run, { number })
+-- With what each step took, those of the opening included. A step is one tick, or `length` of them at once.
+local function measure(name: string, kind: loader.Kind, length: number): (stats.Run, { number })
 	local pulse: () -> number = loader.new("none")("bench/pulse")
 	local load = loader.new(kind)
 	local scenario: Scenario = load(`bench/scenarios/{name}`)
 	local began = os.clock()
 	local world = scenario.start(scenario.seed)
 	settle(load)
+	if length ~= 1 then
+		-- The API's steps are a tick each. Upstream's server sets a provider like this one (ServerControl).
+		load("src/core/arc/util/Time").setDeltaProvider(function(): number
+			return length
+		end)
+	end
 	local start = os.clock() - began
 
 	local times: { number } = table.create(scenario.ticks)
 	local every: { number } = table.create(scenario.warm + scenario.ticks)
 	local pulses: { number } = {}
 	local opening, memory = 0, 0
-	for tick = 1, scenario.warm + scenario.ticks do
+	for tick = length, scenario.warm + scenario.ticks, length do
 		local started = os.clock()
-		scenario.act(world, tick)
+		for i = tick - length + 1, tick do
+			scenario.act(world, i)
+		end
 		world:step()
 		local took = (os.clock() - started) * 1000
-		every[tick] = took
+		table.insert(every, took)
 		if tick <= scenario.warm then
 			opening = math.max(opening, took)
 		else
 			table.insert(times, took)
-			if tick % PULSE_EVERY == 0 then
+			if #times % PULSE_EVERY == 0 then
 				table.insert(pulses, pulse())
 			end
 		end
@@ -146,8 +155,9 @@ local function row(name: string, run: stats.Run, change: string): string
 end
 
 -- One run in a process of its own, of the port and the scenarios in `folder`, by this bench.
-local function spawnRun(name: string, kind: string, folder: string): stats.Run & { ticks: { number } }
-	local result = process.exec("lune", { "run", `{process.cwd}/bench`, "one", name, "--as", kind }, { cwd = folder })
+local function spawnRun(name: string, kind: string, folder: string, length: number?): stats.Run & { ticks: { number } }
+	local args = { "run", `{process.cwd}/bench`, "one", name, "--as", kind, "--length", tostring(length or 1) }
+	local result = process.exec("lune", args, { cwd = folder })
 	local line = string.match(result.stdout, "RUN (%b{})")
 	if not result.ok or line == nil then
 		fail(`{name} broke\n{result.stdout}{result.stderr}`)
@@ -186,6 +196,8 @@ local names: { string } = {}
 local kind = "server"
 local other = ""
 local count: number? = nil
+-- Ticks in a step, for `one`.
+local length = 1
 do
 	local args = process.args
 	local i = 1
@@ -197,13 +209,19 @@ do
 			if count == nil or count < 1 or count % 1 ~= 0 then
 				fail("--runs takes a whole number from 1")
 			end
+		elseif arg == "--length" then
+			i += 1
+			length = tonumber(args[i]) or 0
+			if length < 1 or length % 1 ~= 0 then
+				fail("--length takes a whole number from 1")
+			end
 		elseif arg == "--as" then
 			i += 1
 			kind = args[i]
 			if kind ~= "server" and kind ~= "native" and kind ~= "none" then
 				fail("--as takes server, native or none")
 			end
-		elseif i == 1 and table.find({ "save", "profile", "allocations", "clients", "joins", "one" }, arg) then
+		elseif i == 1 and table.find({ "save", "profile", "allocations", "clients", "joins", "steps", "one" }, arg) then
 			command = arg
 		elseif i == 1 and arg == "compare" then
 			command = arg
@@ -230,7 +248,7 @@ if command == "save" and kind ~= "server" then
 end
 
 if command == "one" then
-	local run: any, every = measure(names[1], kind :: loader.Kind)
+	local run: any, every = measure(names[1], kind :: loader.Kind, length)
 	local fields: { string } = {}
 	for _, field in FIELDS do
 		table.insert(fields, string.format('"%s": %.17g', field, run[field]))
@@ -276,6 +294,33 @@ elseif command == "compare" then
 		)
 	end
 	process.exit(if different then 1 else 0)
+elseif command == "steps" then
+	print("ticks a step       ms a step      p95    has ms   of it")
+	for _, name in names do
+		-- In turn, so that every length sees the machine in the same moods.
+		local all: { { stats.Run } } = table.create(stats.LONGEST)
+		for _ = 1, count or 3 do
+			for ticks = 1, stats.LONGEST do
+				all[ticks] = all[ticks] or {}
+				table.insert(all[ticks], spawnRun(name, kind, process.cwd, ticks))
+			end
+		end
+		for ticks, each in all do
+			local run = stats.median(each)
+			local has = stats.BUDGET * ticks
+			print(
+				string.format(
+					"%-9s %d %15.1f %8.1f %9.1f %6.0f%%",
+					name,
+					ticks,
+					run.mean,
+					run.p95,
+					has,
+					run.mean / has * 100
+				)
+			)
+		end
+	end
 elseif command == "clients" then
 	for _, name in names do
 		-- A clock on what sends the snapshots, and on nothing else.

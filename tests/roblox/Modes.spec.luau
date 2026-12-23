@@ -15,16 +15,22 @@ local Vars = require("../../src/core/Vars") :: any
 
 local setup, count, names = games.setup, games.count, games.names
 
--- What a machine was told in words since the last time: the texts of these packets, in order.
+-- What a machine was told in words since the last time: the texts of these packets, in order, but for who came and
+-- went, and the goal that each round begins with, which has a test of its own.
 local WORDS = { infoMessage = true, infoToast = true, sendMessage = true, setHudTextReliable = true }
+
+local GOAL = "^%[accent%][%w ]+%.%[%] "
 
 local function told(machine: place.Machine, call: string?): { string }
 	local out = {}
 	for _, data in machine.packets do
 		local packet = PacketCodec.read(data, true)
-		if WORDS[packet.call] and (call == nil or packet.call == call) then
+		if WORDS[packet.call] and (call == nil or call == "goal" or packet.call == call) then
 			packet:handled()
-			table.insert(out, packet.message)
+			local goal = packet.call == "sendMessage" and string.match(packet.message, GOAL) ~= nil
+			if string.match(packet.message, " has d?i?s?connected%.$") == nil and goal == (call == "goal") then
+				table.insert(out, packet.message)
+			end
 		end
 	end
 	table.clear(machine.packets)
@@ -57,6 +63,34 @@ local function hexOf(it: games.Setup, team: string): number
 end
 
 return {
+	["whoever enters a round is told what there is to do in it"] = function()
+		setup(function(it)
+			local map = it.options.map
+			for _, one in
+				{
+					{ { mode = "hexPvp", config = { rings = 1 } }, "Hex PvP." },
+					{ { mode = "towerDefense" }, "Tower Defense." },
+					{ { map = map }, "Survival." },
+					{ { map = map, mode = "sandbox" }, "Sandbox." },
+				} :: { { any } }
+			do
+				play(it, one[1])
+				local ana = it.enter(`ana{one[2]}`)
+				it.tick(30)
+				-- In the middle of it too.
+				local bo = it.enter(`bo{one[2]}`)
+				it.tick(1)
+				for _, machine in { ana, bo } do
+					local goals = told(machine, "goal")
+					assert.equal(#goals, 1)
+					assert.equal(string.find(goals[1], `[accent]{one[2]}[] `, 1, true), 1)
+				end
+				it.game:remove(ana.player)
+				it.game:remove(bo.player)
+			end
+		end)
+	end,
+
 	["Hex PvP: each has a hex, and sees the time and their hexes"] = function()
 		setup(function(it)
 			play(it, { mode = "hexPvp", config = { rings = 1 } })
@@ -135,6 +169,53 @@ return {
 		end)
 	end,
 
+	["Hex PvP: who enters looks at their hex, or without one at another's, and not at the map's empty corner"] = function()
+		setup(function(it)
+			play(it, { mode = "hexPvp", config = { rings = 1 } })
+			local function looks(machine: place.Machine): { { number } }
+				local out = {}
+				for _, data in machine.packets do
+					local packet = PacketCodec.read(data, true)
+					if packet.call == "setCameraPosition" then
+						packet:handled()
+						table.insert(out, { packet.x, packet.y })
+					end
+				end
+				table.clear(machine.packets)
+				return out
+			end
+			local ana, bo = it.enter("ana"), it.enter("bo")
+			local cy = it.enter("cy")
+			it.tick(5)
+			for _, machine in { ana, bo, cy } do
+				local hex = it.game.world:hexes()[hexOf(it, playerOf(machine).team.name)]
+				assert.equal(looks(machine), { { hex.x * 8, hex.y * 8 } })
+			end
+			-- Whoever has the first hex takes the second's, and has the most. The second leaves and is back.
+			local all = { ana, bo, cy }
+			table.sort(all, function(a: place.Machine, b: place.Machine): boolean
+				return hexOf(it, playerOf(a).team.name) < hexOf(it, playerOf(b).team.name)
+			end)
+			local leader, second = playerOf(all[1]).team, all[2]
+			local core = playerOf(second).team:core()
+			core.lastDamage = leader
+			core:kill()
+			it.tick(5)
+			second.link:leave()
+			looks(second)
+			second.link:enter({})
+			confirm(second)
+			it.tick(5)
+			local own = it.game.world:hexes()[hexOf(it, leader.name)]
+			assert.equal(looks(second), { { own.x * 8, own.y * 8 } })
+			-- Elsewhere their client knows.
+			play(it, { mode = "towerDefense" })
+			local dan = it.enter("dan")
+			it.tick(5)
+			assert.equal(looks(dan), {})
+		end)
+	end,
+
 	["Hex PvP: when everyone has left, a new round waits for the first to come"] = function()
 		setup(function(it)
 			play(it, { mode = "hexPvp", config = { rings = 1 } })
@@ -205,20 +286,17 @@ return {
 			end
 			local at = `{tile.x}, {tile.y}`
 
-			assert.equal(
-				say(bo, "/break y"),
-				{ "[scarlet]There is no vote: there is no vote the player can take part in." }
-			)
+			assert.equal(say(bo, "/break y"), { "[scarlet]There is no vote you can take part in." })
 			assert.equal(say(bo, "/break 5"), { "[scarlet]Vote either 'y' (yes) or 'n' (no)." })
 			point(bo, -30, 8)
-			assert.equal(say(bo, "/break"), { "[scarlet]There is no vote: tile is off the map." })
+			assert.equal(say(bo, "/break"), { "[scarlet]Tile is off the map." })
 			point(bo, 8, Vars.world:height() * 8)
-			assert.equal(say(bo, "/break"), { "[scarlet]There is no vote: tile is off the map." })
+			assert.equal(say(bo, "/break"), { "[scarlet]Tile is off the map." })
 			point(bo, tile.x * 8 + 24, tile.y * 8 + 24)
-			assert.equal(say(bo, "/break"), { "[scarlet]There is no vote: no building is there." })
+			assert.equal(say(bo, "/break"), { "[scarlet]No building is there." })
 			point(ana, tile.x * 8, tile.y * 8)
 			assert.equal(say(ana, "/break"), {
-				"[scarlet]There is no vote: the player may take it down without a vote.",
+				"[scarlet]You may take it down without a vote.",
 			})
 
 			-- Anywhere on it.
@@ -227,6 +305,16 @@ return {
 			local called = `[accent]bo[] wants to take down the building at {at}, which another player built. `
 				.. "It takes 2 votes: [accent]/break y[] or [accent]/break n[]."
 			assert.equal(say(bo, "/break"), { called })
+			-- And sees where, as the ping of who asks.
+			local pings = {}
+			for _, data in cy.packets do
+				local packet = PacketCodec.read(data, true)
+				if packet.call == "pingLocation" then
+					packet:handled()
+					table.insert(pings, { packet.player.name, packet.x, packet.y, packet.text } :: { any })
+				end
+			end
+			assert.equal(pings, { { "bo", tile.x * 8, tile.y * 8, "/break" } })
 			assert.equal(told(cy, "sendMessage"), { called })
 			assert.equal(say(ana, "/break N"), {})
 			local passed = `The vote passed: anyone may take down the building at {at}.`
