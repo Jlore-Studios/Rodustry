@@ -89,6 +89,7 @@ end
 
 local BaseShield = require("../src/core/world/blocks/defense/BaseShield") :: any
 local Core = require("../src/core/arc/Core")
+local Draw = require("../src/core/arc/graphics/g2d/Draw") :: any
 local EventType = require("../src/core/game/EventType")
 local Fonts = require("../src/core/ui/Fonts")
 local GroupDefs = require("../src/core/entities/GroupDefs")
@@ -275,13 +276,20 @@ function globals.fresh()
 	RegenProjector.lastUpdateFrameHi, RegenProjector.lastUpdateFrameLo = 4294967295, 4294967295
 	BaseShield.paramBuild = nil
 	for _, counter in PerfCounter.all do
-		if counter.lastUpdateFrame ~= -1 then
+		if counter.began or counter.lastUpdateFrame ~= -1 or counter.mean:getCount() > 0 then
 			counter.lastUpdateFrame, counter.partValue, counter.began = -1, 0, false
 			counter.valueRefreshTime, counter.refreshValue = 0, 0
 			counter.mean = WindowedMean.new(120)
 		end
 	end
 	Tooltips.forgetInstance()
+	-- Draw remembers the layer apart from the batch it tells of it.
+	local batch = Core.batch :: any
+	Core.batch = { z = function() end } :: any
+	Draw.zTransform()
+	Draw.z(0)
+	Draw.scl()
+	Core.batch = batch
 	Time.nextMinute()
 end
 
