@@ -137,6 +137,12 @@ See [LANES.md](../LANES.md).
   took most of its time. `tests/modsdialogs.luau` makes it once and gives each case a copy, and there are two specs, one
   per dialog. A spec that needs the content in many tests does well to keep what `Vars.init()` and `createBaseContent()`
   made, as `savefiles.inGame` does: `Vars.init()` again would forget the stances.
+  - **A slip in it, `b6928de9`:** renaming a local of `Drill.getDrillTime` with a sed expression turned its `/` into `//`,
+    so a drill with a multiplier lost its fraction. The replacement ran on that one line of that one file: the commit
+    changes no other code. The drill's spec didn't notice because its only multiplied time was 400 / 2, which is whole
+    either way, and because I hadn't run it: the filter I gave `tests/run` matched only the purity spec. The drill and
+    the beam drill now have a multiplier that doesn't divide the time evenly, which fails with `//`. After a
+    replacement by pattern, read the diff, and check the "N specs" line for the specs meant.
 
 ## Next
 

@@ -1,8 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- Block (src/core/world/Block.luau) against Block.java: the data-only surface and the power, liquid and item
--- consumers. The world, rendering, UI and payload consumer paths error not yet ported (see the
--- module's header).
+-- consumers. A path that needs a world errors without one.
 
 local LAccess = require("../../../src/core/logic/LAccess")
 local Senseable = require("../../../src/core/logic/Senseable")
@@ -856,10 +855,10 @@ return {
 			assert.equal(block:sumAttribute(nil, 0, 0), 0)
 			assert.errors(function()
 				block:sumAttribute(Attribute.heat, 0, 0)
-			end, "not yet ported (World)")
+			end, "Vars.world isn't set")
 			assert.errors(function()
 				block:percentSolid(0, 0)
-			end, "not yet ported (World)")
+			end, "Vars.world isn't set")
 			assert.equal(block:getDisplayName({}), block.localizedName)
 			block.uiIcon = "icon"
 			assert.equal(block:getDisplayIcon({}), "icon")

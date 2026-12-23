@@ -571,6 +571,58 @@ local tests = {
 		end
 		assert.equal(set.service.count(), 1)
 	end,
+
+	["a buffer's pixels are read bottom row first, and what is outside of it is 0"] = function()
+		local s = setup()
+		local buffer_ = FrameBuffer.new(6, 4)
+		s.frame(function()
+			buffer_:begin(Color.clear)
+			Draw.proj(0, 0, 6, 4)
+			-- Red from (1, 0) to (3, 1), and green from (4, 2) to (6, 4).
+			Draw.color(Color.new(1, 0, 0, 1))
+			Fill.crect(1, 0, 2, 1)
+			Draw.color(Color.new(0, 1, 0, 1))
+			Fill.crect(4, 2, 2, 2)
+			buffer_:end_()
+		end)
+		local function rows(x: number, y: number, width: number, height: number): { string }
+			local data = s.images:read(buffer_, x, y, width, height)
+			assert.equal(buffer.len(data), width * height * 4)
+			local out = {}
+			for row = 0, height - 1 do
+				local text = ""
+				for column = 0, width - 1 do
+					local at = (row * width + column) * 4
+					local r, g, a = buffer.readu8(data, at), buffer.readu8(data, at + 1), buffer.readu8(data, at + 3)
+					text ..= if a == 0 then "." elseif r == 255 and g == 0 then "r" elseif g == 255 then "g" else "?"
+				end
+				out[row + 1] = text
+			end
+			return out
+		end
+		assert.equal(rows(0, 0, 6, 4), { ".rr...", "......", "....gg", "....gg" })
+		assert.equal(rows(2, 0, 3, 3), { "r..", "...", "..g" })
+		assert.equal(rows(-2, -1, 5, 3), { ".....", "...rr", "....." })
+		assert.equal(rows(5, 3, 3, 2), { "g..", "..." })
+		assert.equal(rows(6, 0, 2, 1), { ".." })
+
+		-- What there are no pixels of.
+		assert.errors(function()
+			s.images:read(nil, 0, 0, 1, 1)
+		end, "the screen's pixels")
+		assert.errors(function()
+			s.images:read(FrameBuffer.new(8, 8), 0, 0, 1, 1)
+		end, "no pixels of a buffer of 8 by 8")
+		local mask = FrameBuffer.new(5, 5)
+		s.masks[mask] = { black = false, every = 0 }
+		s.frame(function()
+			mask:begin(Color.white)
+			mask:end_()
+		end)
+		assert.errors(function()
+			s.images:read(mask, 0, 0, 1, 1)
+		end, "no pixels of a buffer of 5 by 5")
+	end,
 }
 
 return keep({ Core }, tests)

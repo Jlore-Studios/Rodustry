@@ -6,6 +6,7 @@
 --   game_:take(player, intent)        what a player's client sent (Link's onIntent)
 --   game_:tick()                      sixty times a second (Runner)
 --   game_:remove(player)              who left the place
+--   game_:about()                     what the server says of itself, which every client in the place gets
 --
 -- A player of the place is in the world once their client asks to "enter", and until it asks to "leave", the world lets
 -- them go (a kick), or they leave the place. Every other intent is the world's (docs/API.md), after the text filter.
@@ -16,12 +17,17 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
 local shared = ReplicatedStorage:WaitForChild("RodustryShared")
 local Api = require(rodustry:WaitForChild("api")) :: any
+local core = rodustry:WaitForChild("core")
+local Config = (require(core:WaitForChild("net"):WaitForChild("Administration")) :: any).Config
+local Map = require(core:WaitForChild("maps"):WaitForChild("Map")) :: any
+local NetworkIO = require(core:WaitForChild("net"):WaitForChild("NetworkIO")) :: any
 local PacketCodec = require(rodustry:WaitForChild("net"):WaitForChild("PacketCodec")) :: any
 local Plain = require(shared:WaitForChild("Plain")) :: any
 local RateLimit = require(shared:WaitForChild("RateLimit")) :: any
-local Team = require(rodustry:WaitForChild("core"):WaitForChild("game"):WaitForChild("Team")) :: any
+local StringMap = require(core:WaitForChild("arc"):WaitForChild("struct"):WaitForChild("StringMap")) :: any
+local Team = require(core:WaitForChild("game"):WaitForChild("Team")) :: any
 local Texts = require("./Texts")
-local Vars = require(rodustry:WaitForChild("core"):WaitForChild("Vars")) :: any
+local Vars = require(core:WaitForChild("Vars")) :: any
 
 local Game = {}
 Game.__index = Game
@@ -33,6 +39,8 @@ Game.ENTERS, Game.ENTERS_PER_SECOND = 3, 0.1
 -- A world whose update fails is given up for a new round. When so many rounds in a row fail within this many ticks, the
 -- next one would too.
 Game.MOST_FAILURES, Game.FAILED_EARLY = 3, 60 * 60
+-- How often the clients are told anew what the server says of itself, in ticks.
+Game.ABOUT_TICKS = 60
 
 type Seat = {
 	player: Player,
@@ -49,8 +57,13 @@ export type Options = {
 	texts: Texts.Texts,
 	-- The time in seconds.
 	clock: () -> number,
-	-- The world of each round (docs/API.md, createWorld), from 1.
-	rounds: (round: number) -> any,
+	-- The world of each round (docs/API.md, createWorld), from 1, and its map's name if the world has none for it. Clients
+	-- show that name: one that a player gave goes through the text filter first.
+	rounds: (round: number) -> (any, string?),
+	-- What the server is called, and how many players the place takes, for who isn't in the world yet. Without them it is
+	-- upstream's "Server", and has no limit.
+	name: string?,
+	most: number?,
 	-- Who may use the game's own admin tools. Nobody, if nil.
 	isAdmin: ((player: Player) -> boolean)?,
 	-- Hears the world's events (docs/API.md).
@@ -67,6 +80,8 @@ export type Game = typeof(setmetatable(
 		age: number,
 		left: number?,
 		failures: number,
+		-- Ticks since the clients were told what the server says of itself.
+		told: number,
 		enters: any,
 		-- In the order they came.
 		seats: { Seat },
@@ -83,6 +98,7 @@ function Game.new(options: Options): Game
 		age = 0,
 		left = nil :: number?,
 		failures = 0,
+		told = 0,
 		enters = RateLimit.new(Game.ENTERS, Game.ENTERS_PER_SECOND),
 		seats = {},
 	}, Game)
@@ -143,6 +159,24 @@ function Game.planets(self: Game): { string }?
 	return self.allowed
 end
 
+-- What upstream's server answers who asks what it is: its name, the map, the wave, the mode and who plays.
+function Game.about(self: Game): buffer
+	local admins = Vars.netServer.admins
+	-- Only said, not enforced: how many get into the place is Roblox's to say, and the world takes them all.
+	local limit = admins:getPlayerLimit()
+	admins:setPlayerLimit(self.options.most or 0)
+	local data = NetworkIO.writeServerData()
+	admins:setPlayerLimit(limit)
+	local out = buffer.create(data:position())
+	buffer.copy(out, 0, data:array(), 0, data:position())
+	return out
+end
+
+local function tell(self: Game)
+	self.told = 0
+	self.options.link:about(self:about())
+end
+
 -- Ends the round, if there is one, and begins the next with the same players.
 function Game.begin(self: Game)
 	if self.world ~= nil then
@@ -150,8 +184,15 @@ function Game.begin(self: Game)
 	end
 	self.round += 1
 	self.age, self.left = 0, nil
-	local options = self.options.rounds(self.round)
+	local options, name = self.options.rounds(self.round)
 	self.world = Api.createWorld(options)
+	-- The world forgot what the one before it was told.
+	if self.options.name ~= nil then
+		Config.serverName:set(self.options.name)
+	end
+	if name ~= nil then
+		Vars.state.map = Map.new(StringMap.of("name", name))
+	end
 	self.allowed = options.planets
 	for _, seat in self.seats do
 		if seat.inside then
@@ -160,6 +201,7 @@ function Game.begin(self: Game)
 			join(self, seat)
 		end
 	end
+	tell(self)
 end
 
 -- What ServerControl's gameOverListener tells the clients.
@@ -294,6 +336,10 @@ local function update(self: Game)
 end
 
 function Game.tick(self: Game)
+	self.told += 1
+	if self.told >= Game.ABOUT_TICKS then
+		tell(self)
+	end
 	local anyone = false
 	for _, seat in self.seats do
 		anyone = anyone or seat.inside

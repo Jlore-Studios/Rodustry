@@ -76,15 +76,16 @@ for i = 0, maxBlockSize - 1 do
 	edgeInside[i + 1] = inside
 end
 
-local function notPorted(what: string): never
-	error(`Edges: not yet ported ({what})`, 3)
+-- For a global of Vars that the host hasn't made.
+local function missing(what: string): never
+	error(`Edges: {what} isn't set`, 3)
 end
 
 -- Vars.world, nil until a host loads a map, as upstream's is.
 local function world(): any
 	local found = (Vars :: any).world
 	if found == nil then
-		return notPorted("Vars.world")
+		return missing("Vars.world")
 	end
 	return found
 end

@@ -75,6 +75,11 @@ See [LANES.md](../LANES.md).
    menu's background in the interface.
 12. `lane/view-12-planets`: the planets on Roblox: the planet dialog's, one behind a map (`Rules.planetBackground`), and the
    loading screen's lines. Stencils cut, and a viewport moves what follows it.
+13. `lane/view-13-markers`: what markers show of a logic display and a canvas, held to Java
+   (`tools/extract/VectorsViewMarkers.java`, `MarkerPictures.spec`): the port is `world`'s, on `lane/world-10-sweep`. And
+   `Core.graphics:readPixels` on Roblox (`Images.read`).
+   Upstream never adds a canvas to the world's entities, as it doesn't update, so a marker that points at one shows the
+   error region. The port does the same.
 
 ## On Roblox
 
@@ -191,7 +196,9 @@ See [LANES.md](../LANES.md).
 
 1. What waited for drawing in other folders is done, or changed on a branch of its owner's: the logic and message blocks'
    texts, `Tile`, `EditorRenderer`, a schematic's picture and `Renderer`'s minimap. All of it is in `train/1223-1700`.
-2. A frame buffer's pixels read back (`ScreenUtils`: a map's screenshot, a schematic's preview as a file).
+2. Pixels read back: `Images.read` gives what a frame has drawn into a buffer. `lane/production-09-ends` has what asks for
+   it (`ScreenUtils`). Roblox's images have 1024 pixels to a side, so a map of more than 128 tiles has no screenshot, and
+   the game says so in its error dialog. A map's floor and blocks, which are kept lists, aren't drawn into a buffer yet.
 3. The glow (`Bloom`) of effects, planets and the loading screen: Roblox has none for a part of a frame.
 4. On Roblox, only Studio can show, since Roblox's docs don't say:
    - that an image drawn into another turns clockwise in degrees;

@@ -259,10 +259,10 @@ function Drill.drawPlace(self: Drill, x: number, y: number, rotation: number, va
 end
 
 function Drill.getDrillTime(self: Drill, item: any): number
-	local ticks = f32(self.drillTime + f32(self.hardnessDrillMultiplier * item.hardness))
+	local base = f32(self.drillTime + f32(self.hardnessDrillMultiplier * item.hardness))
 	-- most drills have none
 	local multipliers = self.drillMultipliers
-	return if multipliers.size == 0 then ticks else f32(ticks / multipliers:get(item, 1))
+	return if multipliers.size == 0 then base else f32(base / multipliers:get(item, 1))
 end
 
 function Drill.setStats(self: Drill)
