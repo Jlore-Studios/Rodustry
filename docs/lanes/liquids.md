@@ -106,10 +106,20 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
     doubles the frame, and it blames the small ones.
   - Of 575 mutants of the changed functions 161 were left: single roundings that a later step rounds again, or equivalent
     ones (a color sent the long way round packs the same). Two kinds were real. The flash that is kept has a test since, in
-    `UnitDraws.spec`, as the packed color has in `Color.spec`. The tint of a drowning mech's base and of a drowning unit's
-    outline has none in `UnitDraws` or `UnitBodies`: the slice left those lines alone, and a case for them needs Java.
+    `UnitDraws.spec`, as the packed color has in `Color.spec`. The tints of a
+    drowning mech's base and a drowning unit's outline never show, in upstream either: `Draw.color(white, Tmp.c1, t)`
+    sets `Tmp.c1` to white before it mixes.
   - What is left is spread thin: a unit is 18 microseconds of 10 to 15 sprites, an effect's particles 2 each, and the draw
     list (the view lane's) about a millisecond.
+- Slice 13 (`lane/liquids-13-frame-draws`): the draws that `tools/frame`'s game doesn't show. FIGURES
+  - `require` runs in full on each call, 19 microseconds in Lune, and draws ran it: a pump's, a heat crafter's, every
+    liquid tile's, a repair beam's, a flying mech's, seven effects'. `Effect.add` ran it twice for each effect made. They
+    keep the module now (`java/lazy`), and no draw runs `require` at all.
+  - How to find those: in a copy of the tree, have every `(require :: any)(` inside a function report its line, then run
+    a game with one of each block and unit, and each content's draw by itself.
+  - A conveyor turned the same two vectors for each of its items: once is enough. `RegionPart` turns once for both sides.
+  - Proof: a hash of every command that every block, unit, effect and bullet draws, in several states, before and after.
+  - Tried, and no faster in Lune: `f32` inside the drawing modules, to have it inlined.
 - `lane/liquids-06-services` has no pull request: it is `mindustry/service`, `FileTree` and `PerfCounter`, held to Java
   (`liquids-services.json`, 14 lives of a service), which turned out to be the mod lane's. That lane may take what it wants.
 
@@ -124,12 +134,14 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
 
 ## Next
 
-1. `Control` takes `DesktopInput` (`lane/ai-08-desktop`) and `MobileInput` as they land, in place of its two fields.
-   That is the last of it.
+1. The client's frame, as far as it pays (M17). `core/Control` is whole: the production lane gave it both inputs.
 
 ## Needs
 
-- **ai**: `DesktopInput` and `MobileInput`. `Control` tells them apart by a field `desktop`, which becomes the class itself.
+- **bench**, **maps**, **payloads**: a tick still runs `require` in `BuildingComp.blockClass` (11 a tick in a game with one
+  of each block), `Planet.angleAt` (6), `Weapon.bulletUnit` (4) and `Turret.predict` (2), at 19 microseconds each in Lune.
+  `java/lazy` is the cure.
+- **world**: the markers of `MapObjectives` run it too, three to a draw.
 - A host's: the pixels of a frame buffer, for a schematic's preview in a file and a picture of the map.
 
 ## Open problems
