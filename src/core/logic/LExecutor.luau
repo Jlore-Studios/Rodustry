@@ -1311,7 +1311,7 @@ function SetRateI.run(self: any, exec: LExecutor)
 		return
 	end
 	local block = build.block
-	build.ipt = math.clamp(
+	build.ipt = Mathf.clampInt(
 		self.amount:numi(),
 		1,
 		if block.privileged then block.maxInstructionsPerTick else block.instructionsPerTick
@@ -1565,6 +1565,8 @@ function SetBlockI.run(self: any, _exec: LExecutor)
 	end
 end
 
+local SPAWN_OFFSET = f32(0.01)
+
 local SpawnUnitI = instruction("SpawnUnitI", { "type", "x", "y", "rotation", "team", "result", "effect" })
 
 function SpawnUnitI.run(self: any, _exec: LExecutor)
@@ -1576,8 +1578,8 @@ function SpawnUnitI.run(self: any, _exec: LExecutor)
 
 	if t ~= nil and isUnitType(type) and not type.internal and Units().canCreate(t, type) then
 		--random offset to prevent stacking
-		local x = f32(self.x:numfWorld() + Mathf.range(0.01))
-		local y = f32(self.y:numfWorld() + Mathf.range(0.01))
+		local x = f32(self.x:numfWorld() + Mathf.range(SPAWN_OFFSET))
+		local y = f32(self.y:numfWorld() + Mathf.range(SPAWN_OFFSET))
 		local unit = type:spawn(t, x, y, self.rotation:numf())
 		if self.effect:bool() then
 			Vars.spawner:spawnEffect(unit)

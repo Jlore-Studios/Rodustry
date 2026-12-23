@@ -128,6 +128,38 @@ save format, the world's loading or `NetworkIO`.
   it there for the specs after it, so run the real one, or stand in on the object it is given.
 - `status().buildings` can be higher after a load: a belt that stands still is out of `Groups.build` until then, in Java too.
 
+## A second reading of logic and ctype (slice 11)
+
+`lane/production-11-second-reading`, on `train/1223-1900`. Read whole next to their Java, so nobody has to again:
+
+- `src/core/ctype`: `Content`, `ContentType`, `MappableContent`, `UnlockableContent`.
+- `src/core/logic`: every module that has a Java file, `LogicIO` against the class upstream generates (every statement's
+  fields, their order and types compared by a script). `EditorUi` and `DisplayCmd` have no Java
+  file of their own and were only skimmed, and `LogicIds` is generated.
+
+What differed, each fixed, with a test that failed before:
+
+- `UnlockableContent` looked up whether it is unlocked by the name its constructor got. Java uses the full name, with the
+  mod's before it, which is what `unlock` saves. A mod's content started locked again at every launch.
+- `SetRateI` used `math.clamp`, which is an error when the upper bound is below the lower one: a map whose patch sets
+  `instructionsPerTick` to 0 stopped the game at a `setrate`. Java's `Mathf.clamp` gives 1 (`Mathf.clampInt`). So did
+  `LogicBlock`'s save and load of a world processor with `maxInstructionsPerTick` below 1.
+- `SpawnUnitI`'s offset was the double 0.01, where Java's is the float. A unit spawned near 0, 0 was off by a float step.
+- `LAssembler.unescape` refused the sign that `Integer.parseInt` takes, and its error named the whole string and no radix.
+  Programs don't reach either, since `LParser` checks the digits first.
+- `LogicDialog.show` dropped the error of a program that it can't read. Java logs it.
+
+`tests/core/logic/SecondReading.spec.luau` holds them to `production-logic.json` (`tools/extract/VectorsProductionLogic.java`),
+and `LogicEditor.spec` has the log's test.
+
+Seen and left as it is:
+
+- `LogicDialog` and `LCanvas` are view-models, so sounds, tooltips' touches, culling and the message for an empty list of sounds
+  (which can't be empty) aren't there. `systems` decided that.
+- A layout also runs when only the jumps' heights are to be done again. Java waits for the next change of the layout. The
+  heights are the same.
+- `parseColor` with letters outside ASCII gives Java's colors: it counts chars, not bytes. The vectors keep that.
+
 ## Conventions and decisions
 
 - The building classes follow "A block's building class" in [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md).
@@ -147,7 +179,7 @@ save format, the world's loading or `NetworkIO`.
 
 ## Next
 
-Nothing is left in the lane's row. `lane/production-10-api-worlds` is the last slice, in review.
+Nothing is left in the lane's row. `lane/production-11-second-reading` is the last slice, in review.
 
 Every parity scenario of the lane agrees with Java, and nothing in its folders waits on another lane any more.
 `tests/productiondraws.luau` still has stand-ins for `drawPlaceText`, whose texts it compares as they are asked for, and for

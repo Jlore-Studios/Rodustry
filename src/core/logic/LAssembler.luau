@@ -9,6 +9,7 @@
 local Character = require("../java/Character")
 local Color = require("../arc/graphics/Color")
 local Colors = require("../arc/graphics/Colors")
+local Integer = require("../java/Integer")
 local JavaString = require("../java/JavaString")
 local LParser = require("./LParser")
 local LVar = require("./LVar")
@@ -135,15 +136,8 @@ function LAssembler.unescape(s: string): string
 				i += 2
 				continue
 			elseif next == 117 and i + 5 < length then
-				local value = 0
-				for j = i + 2, i + 5 do
-					local digit = Character.digit(buffer.readu16(chars, 2 * j), 16)
-					if digit < 0 then
-						error(`NumberFormatException: For input string: "{s}"`, 0)
-					end
-					value = value * 16 + digit
-				end
-				out:appendChar(value)
+				-- The cast to char keeps the low 16 bits: parseInt takes a sign.
+				out:appendChar(Integer.parseInt(JavaString.substring(s, i + 2, i + 6), 16) % 65536)
 				i += 6
 				continue
 			end
