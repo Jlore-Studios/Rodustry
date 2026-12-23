@@ -210,7 +210,7 @@
     {"upstream": "Mindustry", "path": "core/src/mindustry/entities/comp/VelComp.java", "status": "tested", "luau": "src/core/entities/comp/VelComp.luau", "tests": ["tests/EntityComps.spec.luau", "tests/core/entities/comp/PhysicsComp.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/entities/comp/WaterCrawlComp.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/entities/comp/WaterMoveComp.java", "status": "todo"},
-    {"upstream": "Mindustry", "path": "core/src/mindustry/entities/comp/WeaponsComp.java", "status": "todo"},
+    {"upstream": "Mindustry", "path": "core/src/mindustry/entities/comp/WeaponsComp.java", "status": "tested", "luau": "src/core/entities/comp/WeaponsComp.luau", "tests": ["tests/core/entities/comp/WeaponsComp.spec.luau", "tests/EntityComps.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/entities/comp/WorldLabelComp.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/entities/effect/ExplosionEffect.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/entities/effect/MultiEffect.java", "status": "todo"},
