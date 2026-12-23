@@ -5,6 +5,7 @@
 -- blockregions.json (tools/extract/VectorsView.java). A block whose class has a method of its own that isn't ported yet
 -- must say so.
 local assert = require("../../assert")
+local keep = require("../../keep")
 local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
 local Core = require("../../../src/core/arc/Core")
 local Draw = require("../../../src/core/arc/graphics/g2d/Draw")
@@ -110,7 +111,7 @@ function regionsDiffer(object: any, want: any, path: string): string?
 	return nil
 end
 
-return {
+return keep({}, {
 	["every block finds the regions Java's does, and draws its plan as Java's does"] = function()
 		Vars.init()
 		Vars.content:createBaseContent()
@@ -197,4 +198,4 @@ return {
 		-- 0 once the block classes' own load, icons and drawPlanRegion are ported.
 		assert.equal(waiting, { load = 1, icons = 1, plan = 0 }, "the blocks that wait for a method of their class")
 	end,
-}
+})

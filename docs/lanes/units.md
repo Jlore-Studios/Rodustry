@@ -87,8 +87,8 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
     `Shaders`, `MultiPacker` and `makeOutline`.
     - Proof: `UnitDraws.spec`, 60 abilities with what their shader is told at each draw (units-shaders.json), and
       `UnitIcons.spec`, all 714 images that the 70 types pack as they are and with random fields (units-icons.json).
-    - Mutation check: of 127 mutants the specs fail 122. The 5 left change nothing: an empty parent's method, an error's level, a
-      check that `makeOutline` repeats, and a whole turn before a `mod`.
+    - Mutation check: 121 of 127 mutants fail the specs. The 6 left change nothing: an empty parent's method, an error's
+      level, freeing a slice no one keeps, a check that `makeOutline` repeats, and whole turns before a `mod`.
 
 ## Decisions
 
@@ -114,6 +114,10 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 
 - **`WeatherStateComp`** is nested in `Weather.java`. It is in `entities/comp`, where `EntityComps.spec` finds it, and
   the class it generates is `entities/WeatherState.luau`. A pooled state keeps the wind it was made with, as Java's does.
+
+- **A spec that sets `Vars`, makes a `World` or adds entities** goes through `tests/keep.luau`. `WeaponTargeting.spec`
+  once left its world's listeners behind and broke specs that shared its process, in CI only. The runner now names one
+  that does.
 
 ## Next
 

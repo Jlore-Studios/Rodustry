@@ -111,4 +111,10 @@ function ConnectPacket.new(): ConnectPacket
 	return setmetatable({ version = 0, mobile = false, color = 0 } :: any, ConnectPacket)
 end
 
+-- What a connection's sendStream is given with the bytes: which of these they are. Java's are Streamable packets.
+Packets.WorldStream = table.freeze({ name = "WorldStream" })
+Packets.TextureStream = table.freeze({ name = "TextureStream" })
+Packets.AssetRequirementStream = table.freeze({ name = "AssetRequirementStream" })
+Packets.AssetStream = table.freeze({ name = "AssetStream" })
+
 return Packets

@@ -28,6 +28,7 @@ local Team = require("../../../../src/core/game/Team")
 local Tile = require("../../../../src/core/world/Tile")
 local Time = require("../../../../src/core/arc/util/Time")
 local Vars = require("../../../../src/core/Vars")
+local latest = require("../../../latest")
 
 local Fixture = {}
 
@@ -37,7 +38,7 @@ local made: any = nil
 function Fixture.initializeDependencies()
 	Vars.headless = true
 	Groups.init()
-	if made == nil or Vars.content ~= made then
+	if Vars.content ~= made or not latest(made) then
 		Vars.init()
 		made = ContentLoader.new()
 		Vars.content = made

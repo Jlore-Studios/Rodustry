@@ -376,16 +376,21 @@ return {
 		end
 	end,
 
-	["what Rules lacks errors not yet ported"] = function()
+	["copy is every rule again, in objects of its own"] = function()
+		-- JsonIO.spec.luau holds the text a copy goes through to Java's.
 		local rules = Rules.new()
-		assert.errors(function()
-			rules:copy()
-		end, "not yet ported")
-		assert.errors(function()
-			rules.teams:write(nil)
-		end, "not yet ported")
-		assert.errors(function()
-			rules.teams:read(nil, nil)
-		end, "not yet ported")
+		rules.waves = true
+		rules.dragMultiplier = 0.5
+		rules.teams:get(Team.crux).infiniteResources = true
+		rules.attributes:set(Attribute.heat, 2)
+		local copy = rules:copy()
+		assert.truthy(copy.waves)
+		assert.equal(copy.dragMultiplier, 0.5)
+		assert.truthy(copy.teams:get(Team.crux).infiniteResources)
+		assert.equal(copy.attributes:get(Attribute.heat), 2)
+		copy.teams:get(Team.crux).infiniteResources = false
+		copy.attributes:set(Attribute.heat, 3)
+		assert.truthy(rules.teams:get(Team.crux).infiniteResources)
+		assert.equal(rules.attributes:get(Attribute.heat), 2)
 	end,
 }
