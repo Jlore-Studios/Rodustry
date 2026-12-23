@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/ControlPathfinder.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but the debug overlay; the thread's loop runs in the game update, on PathClock.
 
@@ -13,6 +14,9 @@
 --   pass. What the loop posts to the main thread runs at once. An error in a pass is raised, not logged.
 -- - An int[] of a field's weights is a buffer of i32, 4 bytes a tile. innerCosts is a buffer of f32, a tile of the
 --   cluster each, in place of an IntFloatMap by tile: innerAstar never leaves its cluster.
+-- - A search's costs and cameFrom are plain tables by node index, in place of an IntFloatMap and an IntIntMap: nothing
+--   goes through them in order. clusterAstar also passes over a node that comes up again at the cost it was expanded
+--   at: all it leads to has that cost or a lower one by now, and its clusters are there.
 -- - clusters, portals and portalConnections are tables by index + 1, filled as they are needed.
 -- - FieldIndex, IntraEdge and NodeIndex, the classes upstream generates from its @Structs, are tables here. A long is
 --   hi, lo.
@@ -25,8 +29,6 @@ local Core = require("../arc/Core")
 local EventType = require("../game/EventType")
 local Events = require("../arc/Events")
 local Fx = require("../content/Fx")
-local IntFloatMap = require("../arc/struct/IntFloatMap")
-local IntIntMap = require("../arc/struct/IntIntMap")
 local IntMap = require("../arc/struct/IntMap")
 local IntQueue = require("../arc/struct/IntQueue")
 local IntSeq = require("../arc/struct/IntSeq")
@@ -208,17 +210,22 @@ function IntraEdge.get(dir: number, portal: number, cost: number): (number, numb
 	return rshift(bits, 16), bor(band(dir, 0xFF), lshift(band(portal, 0xFF), 8), lshift(bits, 16))
 end
 
-function IntraEdge.dir(_hi: number, lo: number): number
+local function edgeDir(_hi: number, lo: number): number
 	return band(lo, 0xFF)
 end
 
-function IntraEdge.portal(_hi: number, lo: number): number
+local function edgePortal(_hi: number, lo: number): number
 	return band(rshift(lo, 8), 0xFF)
 end
 
-function IntraEdge.cost(hi: number, lo: number): number
-	return Num.intBitsToFloat(int32(bor(lshift(hi, 16), rshift(lo, 16))))
+local edgeBits = buffer.create(4)
+
+local function edgeCost(hi: number, lo: number): number
+	buffer.writeu32(edgeBits, 0, bor(lshift(hi, 16), rshift(lo, 16)))
+	return readf32(edgeBits, 0)
 end
+
+IntraEdge.dir, IntraEdge.portal, IntraEdge.cost = edgeDir, edgePortal, edgeCost
 
 -- Bits of the int: cluster [0..22], dir [22..24], portal [24..32].
 local NodeIndex = {}
@@ -228,17 +235,19 @@ function NodeIndex.get(cluster: number, dir: number, portal: number): number
 	return int32(bor(band(cluster, 0x3FFFFF), lshift(band(dir, 3), 22), lshift(band(portal, 0xFF), 24)))
 end
 
-function NodeIndex.cluster(node: number): number
+local function nodeCluster(node: number): number
 	return band(node, 0x3FFFFF)
 end
 
-function NodeIndex.dir(node: number): number
+local function nodeDir(node: number): number
 	return band(rshift(node, 22), 3)
 end
 
-function NodeIndex.portal(node: number): number
+local function nodePortal(node: number): number
 	return band(rshift(node, 24), 0xFF)
 end
+
+NodeIndex.cluster, NodeIndex.dir, NodeIndex.portal = nodeCluster, nodeDir, nodePortal
 
 -- One unit's request for a path.
 local PathRequest = {}
@@ -252,10 +261,10 @@ export type PathRequest = typeof(setmetatable(
 		costId: number,
 		-- resulting path of nodes
 		resultPath: IntSeq.IntSeq,
-		-- node index -> total cost
-		costs: any,
+		-- node index -> total cost, a 32-bit float
+		costs: { [number]: number }?,
 		-- node index (NodeIndex struct) -> node it came from TODO merge them, make properties of FieldCache?
-		cameFrom: any,
+		cameFrom: { [number]: number }?,
 		-- frontier for A*
 		frontier: any,
 		lastUpdateId: number,
@@ -281,8 +290,8 @@ function PathRequest.new(unit: any, team: number, costId: number, destination: n
 		team = team,
 		costId = costId,
 		resultPath = IntSeq.new(),
-		costs = IntFloatMap.new(),
-		cameFrom = IntIntMap.new(),
+		costs = {},
+		cameFrom = {},
 		frontier = PathfindQueue.new(),
 		lastUpdateId = vars().state.updateId,
 		lastRecomputeTime = 0,
@@ -1228,7 +1237,7 @@ end
 
 -- Where a node is, in tiles.
 local function nodePosition(self: ControlPathfinder, team: number, pathCost: number, node: number): (number, number)
-	local cluster, dir, portal = NodeIndex.cluster(node), NodeIndex.dir(node), NodeIndex.portal(node)
+	local cluster, dir, portal = nodeCluster(node), nodeDir(node), nodePortal(node)
 	local portals = self:getCreateClusterAt(team, pathCost, cluster).portals[dir + 1] :: IntSeq.IntSeq
 	local range = portals.items[portal + 1]
 	local average = (unpackX(range) + unpackY(range)) / 2
@@ -1267,18 +1276,22 @@ local function checkEdges(
 	cy: number,
 	connections: LongSeq.LongSeq
 )
+	local costs: { [number]: number }, cameFrom: { [number]: number } = request.costs :: any, request.cameFrom :: any
+	local frontier = request.frontier
+	-- LongSeq.get(i), as hi, lo
+	local items = connections.items
 	for i = 0, connections.size - 1 do
-		local hi, lo = connections:get(i)
-		local cost = IntraEdge.cost(hi, lo)
-		local next_ = self:makeNodeIndex(cx, cy, IntraEdge.dir(hi, lo), IntraEdge.portal(hi, lo))
+		local hi, lo = items[2 * i + 2], items[2 * i + 1]
+		local cost = edgeCost(hi, lo)
+		local next_ = self:makeNodeIndex(cx, cy, edgeDir(hi, lo), edgePortal(hi, lo))
 
-		local newCost = f32(request.costs:get(current) + cost)
+		local newCost = f32(costs[current] + cost)
 
-		if newCost < request.costs:get(next_, math.huge) then
-			request.costs:put(next_, newCost)
+		if newCost < (costs[next_] or math.huge) then
+			costs[next_] = newCost
 
-			request.frontier:add(next_, f32(newCost + clusterNodeHeuristic(self, team, pathCost, next_, goal)))
-			request.cameFrom:put(next_, current)
+			frontier:add(next_, f32(newCost + clusterNodeHeuristic(self, team, pathCost, next_, goal)))
+			cameFrom[next_] = current
 		end
 	end
 end
@@ -1302,10 +1315,10 @@ function ControlPathfinder.clusterAstar(
 	local team = request.team
 
 	if request.costs == nil then
-		request.costs = IntFloatMap.new()
+		request.costs = {}
 	end
 	if request.cameFrom == nil then
-		request.cameFrom = IntIntMap.new()
+		request.cameFrom = {}
 	end
 	if request.frontier == nil then
 		request.frontier = PathfindQueue.new()
@@ -1313,10 +1326,13 @@ function ControlPathfinder.clusterAstar(
 
 	-- note: these are NOT cleared, it is assumed that this function cleans up after itself at the end
 	-- is this a good idea? don't know, might hammer the GC with unnecessary objects too
-	local costs, cameFrom, frontier = request.costs, request.cameFrom, request.frontier
+	local costs: { [number]: number }, cameFrom: { [number]: number } = request.costs :: any, request.cameFrom :: any
+	local frontier = request.frontier
+	-- node index -> what it cost when it was expanded last
+	local expanded: { [number]: number } = {}
 
-	cameFrom:put(startNodeIndex, startNodeIndex)
-	costs:put(startNodeIndex, 0)
+	cameFrom[startNodeIndex] = startNodeIndex
+	costs[startNodeIndex] = 0
 	frontier:add(startNodeIndex, 0)
 
 	local foundEnd = false
@@ -1329,7 +1345,12 @@ function ControlPathfinder.clusterAstar(
 			break
 		end
 
-		local cluster, dir, portal = NodeIndex.cluster(current), NodeIndex.dir(current), NodeIndex.portal(current)
+		if expanded[current] == costs[current] then
+			continue
+		end
+		expanded[current] = costs[current]
+
+		local cluster, dir, portal = nodeCluster(current), nodeDir(current), nodePortal(current)
 		local cx, cy = cluster % self.cwidth, cluster // self.cwidth
 
 		-- invalid cluster index (TODO: how?)
@@ -1371,7 +1392,7 @@ function ControlPathfinder.clusterAstar(
 		local cur = endNodeIndex
 		while cur ~= startNodeIndex do
 			result:add(cur)
-			cur = cameFrom:get(cur)
+			cur = cameFrom[cur]
 		end
 
 		result:reverse()
