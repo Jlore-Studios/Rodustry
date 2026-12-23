@@ -4,15 +4,21 @@
 
 -- The entity that ticks one PowerGraph (docs/ENTITY_COMPONENTS.md): its graph field and update(), which updates
 -- the graph. The @EntityDef (serialize = false, genio = false) assembles in entities/PowerGraphUpdater.luau.
+local EntityComp = require("./EntityComp")
+
 local PowerGraphUpdaterComp = {}
 
 export type Fields = {
 	graph: any,
 }
 
-PowerGraphUpdaterComp.fields = {
-	graph = nil,
-} :: Fields
+PowerGraphUpdaterComp.fields = {}
+
+PowerGraphUpdaterComp.component = {
+	name = "PowerGraphUpdaterComp",
+	depends = { EntityComp } :: { any },
+	nulls = { "graph" },
+}
 
 function PowerGraphUpdaterComp.update(entity: any)
 	entity.graph:update()

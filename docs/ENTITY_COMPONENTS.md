@@ -1,11 +1,11 @@
 # Entity components: how Mindustry's generated entities become Luau modules
 
-The M4/M9 design decision for the entity component system. Read this before porting any entity or component.
+The design of the entity component system. Read this before porting any entity or component.
 
 Mindustry generates its entity classes from `entities/comp/*Comp.java` with an annotation processor
 (`annotations/.../entity/EntityProcess.java`, plus `EntityIO.java` for I/O). Luau has no annotation processing and
-no Java here runs it, so the port does at translation time what the processor does at build time, by these rules.
-Nothing below changes Java's semantics; it only fixes where each piece lives.
+no Java here runs it, so `src/core/entities/EntityProcess.luau` does what the processor does when an entity's module
+loads, by these rules. Nothing below changes Java's semantics; it only fixes where each piece lives.
 
 ## What the processor does (the contract this note mirrors)
 
@@ -36,27 +36,40 @@ Nothing below changes Java's semantics; it only fixes where each piece lives.
 ## Where each piece lives in Luau
 
 - Every `entities/comp/XComp.java` becomes `src/core/entities/comp/XComp.luau`, one module per file: the comp's
-  fields as a `fields` table of defaults, and its methods as functions taking the entity first. `@Import` fields
-  hold no storage of their own; they read the listed comp's field. `@ReadOnly` fields get no setter.
-  `@SyncField` and `@SyncLocal` interpolation fields, `readSync`/`writeSync` and the snap/interpolate methods wait
-  for M9 (plan section 16 skips net-transport; the sync logic itself ports then). `genio = false` entities keep
-  their hand-written `writeBase`/`readBase`/`writeAll`/`readAll`/`write`/`read` verbatim (e.g. `BuildingComp`).
-- Every entity class becomes one module under `src/core/entities/`: `Building`, `Unit`, `Bullet`, `Player`,
-  `EffectState`, `Puddle`, `Fire`, `Decal`, `WorldLabel`, `PowerGraphUpdater`, `LaunchCore`, `LaunchPayload`.
-  Per-type unit classes with the same comp set share one module: all plain-`Unitc` types are `Unit`,
-  all-`Unitc`-plus-`Mechc` types are `UnitMech`, and so on, one module per distinct `@EntityDef` comp set; the
-  `UnitType` on each instance says which content it is. This collapses classes Java generates identically (same
-  comps, same methods, same I/O) without changing any behavior; pooling still separates by type.
-- An entity module lists its comp mixins explicitly, in dependency order, and writes each merged method out: the
-  winning implementation, or every void implementation chained in priority then comp-name order. A comment on each
-  merged method names the winning comp (and the losers, when there were several). Ties are porting errors.
+  constant fields as a `fields` table of defaults, its methods as functions taking the entity first, and a `component`
+  table with what Java says in annotations and types: `name`, `depends`, `base`, `nulls` (object fields without an
+  initializer), `fresh` (fields made for each instance), `sync`, `replace`, `priority`, `abstract` and `empty`.
+  `EntityProcess.luau`'s header explains each. `@Import` fields hold no storage and aren't declared.
+  `tests/EntityComps.spec.luau` fails when a declaration isn't what upstream's source says.
+- Every entity class becomes one module under `src/core/entities/`, named as Java's generated class (`EffectState`,
+  `UnitEntity`, `MechUnit`, `LegsUnit`, `UnitWaterMove`, ...), one per distinct `@EntityDef` comp set. It is one call:
+  `EntityProcess.define({ name, value = { its comps }, classId, pooled, serialize, genio, excludeGroups })`. That
+  merges the methods, joins the groups in `add` and `remove`, and gives `new()`, `create()` (from the pool when
+  pooled), `reset()`, `classId()`, `serialize()` and `instanceOf`. A legacy class (`MechUnitLegacyNova`) differs only
+  in its save id and I/O.
+- `Building` is still assembled by hand (the `world` lane's), with the same `components` table and group.
+- `x instanceof Unitc` is `EntityProcess.is(x, "UnitComp")`, or `x.components.UnitComp` when `x` is an entity.
+- Methods merge by name, so Java's overloads that differ in arity are one function in every comp that has one. Where a
+  comp replaces only one overload (ShieldComp's `damage(float)`), its function passes the other calls on.
+- A comp's methods call each other on the entity (`entity:kill()`), never on the comp's module: a merged entity may
+  have another version. A spec that calls a comp on a stub gives the stub the comp as its metatable's `__index`.
+- Names: a field that shares its name with a method takes a `Field` suffix (`timerField`). A getter that only returns
+  the field of its name is dropped, so `hitSize` is the field; code that takes any `Sized` (a building's is a method)
+  calls `Sized.hitSize(x)`. A setter that shares its name with a field takes `set` (`setTeam`, `setController`).
+- `mindustry.gen.Groups` is `src/core/gen/Groups.luau`, from `GroupDefs`. The groups are made when it loads.
+  `Groups.queueFree` frees a removed pooled entity on the next `Groups.update()`, as Java does.
+- `@SyncField`s get `interpolate`, the snaps and the manual sync from `src/core/entities/EntityIO.luau`. Its `millis()`
+  is game time, since the core reads no clock. `Vars.player` is nil and `Vars.net` inactive, as in a local game
+  without a screen.
 - Entity I/O reads its field list from `data/upstream/entity-io.json`, extracted from the upstream revision files
   and `classids.properties` by `tools/entity-io.luau` (a Lune script, run by hand like `tools/extract`; the
   extracted file is committed, as the vectors are). A spec replays every upstream revision file against the
   extraction, so a stale extraction fails. `read`/`write` follow the newest revision exactly, including the short
   revision prefix and the unknown-revision error; save bytes stay identical.
-- `Groups`, `EntityGroup`, pooling and the update loop are M9 with the unit sim. M4 entities construct from a
-  block or type, attach to tiles, and read and write; `add`/`remove` maintain only what M4's world needs.
+
+`data/entities/` has what the specs compare with, written by `tools/entity-comps.luau`: `comps.json`, every component's
+and definition's declarations, and `classes.json`, what the processor generated from them (the order each merged method
+runs in, groups, save ids, reset order). The assembler, run on the first, must give the second for every upstream class.
 
 ## A block's building class
 
@@ -159,16 +172,6 @@ are fixed names whose bodies land in the world lane's next slice. Until then, ca
   the entity assemblies the mixin ships in under `also` (e.g. the `BuildingComp` entry names
   `src/core/entities/Building.luau`). Generated interfaces (`*c`) get no entries (pure build artifacts). An
   entity module's header cites its `@EntityDef`-bearing comp and lists the assembled comps in a comment below.
-
-## Staging
-
-- Step 3 (this note, now): the decision above. Nothing is ported yet.
-- Step 4, first slice: `tools/entity-io.luau` with its spec and the committed extraction, and the `Building` base
-  with tile attach/detach, `read`/`write` against its revision, and the content filters saves use. That slice
-  unblocks saves; it ports no AI, no groups, no pooling, no sync.
-- Step 4, rest: the content classes, the world, and the map and save formats, which build on the first slice.
-- M9: the rest of the entities and their behavior methods, then groups, pooling, the update loop and sync,
-  following this same note.
 
 ## What this note does not decide
 
