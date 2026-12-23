@@ -145,7 +145,7 @@ public class VectorsEditorProcessors{
         c.ops.put("world", v -> world((int)v));
         c.ops.put("editor", v -> shown = v > 0);
         c.ops.put("game", v -> {
-            Vars.state.rules.editor = v > 0;
+            Vars.state.rules.editor = v == 1;
             Vars.state.set(v > 0 ? State.playing : State.menu);
         });
         c.ops.put("tell", v -> told.append(blocks()));
@@ -162,7 +162,7 @@ public class VectorsEditorProcessors{
         // one's code, its name and its icon
         s.addAll("choice", 1, "act", 0.1, "tell", 0, "icon", 4, "act", 0.1, "tell", 0, "icon", 1, "act", 0.1, "tell", 0, "icon", 0, "act", 0.5, "draw", 0, "icon", 1).addAll(closed).addAll("tell", 0, "draw", 0);
         // on a phone, and in the game, where one can be gone to
-        s.addAll("mobile", 1, "write", 1, "act", 0.1, "draw", 0, "mobile", 0, "write", 0, "act", 0.1, "game", 1, "write", 1, "act", 0.1, "write", 0, "act", 0.1, "draw", 0, "icon", 6).addAll(closed).addAll("tell", 0, "game", 0, "show", 0, "act", 0.5);
+        s.addAll("mobile", 1, "write", 1, "act", 0.1, "draw", 0, "mobile", 0, "write", 0, "act", 0.1, "game", 2, "write", 1, "act", 0.1, "write", 0, "act", 0.1, "game", 1, "write", 1, "act", 0.1, "write", 0, "act", 0.1, "draw", 0, "icon", 6).addAll(closed).addAll("tell", 0, "game", 0, "show", 0, "act", 0.5);
         // each deleted: with walls around it, with others beside it, and what's left alone in the open
         for(int i : new int[]{2, 2, 11, 5, 2, 2}) s.addAll("icon", i, "act", 0.1, "tell", 0);
         s.addAll("draw", 0, "back", 0).addAll(closed);

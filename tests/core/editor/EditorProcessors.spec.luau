@@ -151,7 +151,7 @@ return {
 				shown = v > 0
 			end,
 			game = function(v)
-				Vars.state.rules.editor = v > 0
+				Vars.state.rules.editor = v == 1
 				Vars.state:set(if v > 0 then GameState.State.playing else GameState.State.menu)
 			end,
 			tell = blocks,
