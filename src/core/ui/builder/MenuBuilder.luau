@@ -1,14 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/builder/MenuBuilder.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: the builder; show, showAll and update error, as Call isn't ported.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the fields take a Field suffix, and the token is two halves.
 
 -- Builder for presenting a complex menu to the player.
 --
--- Partial (port/status.json): show, showAll and update send the menu to players through Call (Menus' remote calls),
--- and error "not yet ported" until it exists.
---
 -- The translation: Java's setters share their fields' names, so the fields take a Field suffix (titleField), and the
--- long token is tokenHi and tokenLo, set by token(hi, lo). MenuBuilder.of takes a NodeBuilder or DSL text.
+-- long token is tokenHi and tokenLo, set by token(hi, lo), and { hi, lo } to Call. MenuBuilder.of takes a NodeBuilder or DSL text.
+local Call = require("../../gen/Call")
 local UiDslParser = require("./UiDslParser")
 
 local MenuBuilder = {}
@@ -37,10 +35,6 @@ export type MenuBuilder = typeof(setmetatable(
 	MenuBuilder
 ))
 
-local function notPorted(what: string): never
-	error(`MenuBuilder: not yet ported ({what})`, 2)
-end
-
 function MenuBuilder.new(): MenuBuilder
 	return setmetatable({
 		titleField = nil :: string?,
@@ -62,19 +56,36 @@ function MenuBuilder.of(ui: any): MenuBuilder
 end
 
 -- Submits this menu to the relevant player.
-function MenuBuilder.show(_self: MenuBuilder, _player: any)
-	notPorted("Call.menuBuilder")
+function MenuBuilder.show(self: MenuBuilder, player: any)
+	Call.menuBuilder(
+		player.con,
+		self.idField,
+		{ self.tokenHi, self.tokenLo },
+		self.titleField,
+		self.hideOnClickField,
+		self.hideExistingField,
+		self.fillScreenField,
+		self.ui
+	)
 end
 
 -- Submits this menu to all players.
-function MenuBuilder.showAll(_self: MenuBuilder)
-	notPorted("Call.menuBuilder")
+function MenuBuilder.showAll(self: MenuBuilder)
+	Call.menuBuilder(
+		self.idField,
+		{ self.tokenHi, self.tokenLo },
+		self.titleField,
+		self.hideOnClickField,
+		self.hideExistingField,
+		self.fillScreenField,
+		self.ui
+	)
 end
 
 -- Rebuilds a specific Table with the specified elementId. This can be used for updating dialog content based on user
 -- interaction.
-function MenuBuilder.update(_self: MenuBuilder, _player: any, _elementId: string)
-	notPorted("Call.menuBuilderUpdate")
+function MenuBuilder.update(self: MenuBuilder, player: any, elementId: string)
+	Call.menuBuilderUpdate(player.con, self.idField, elementId, self.ui)
 end
 
 function MenuBuilder.hideExisting(self: MenuBuilder, hideExisting: boolean): MenuBuilder

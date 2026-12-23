@@ -73,6 +73,9 @@ Vars.headless = false
 Vars.mobile = false
 Vars.android = false
 
+-- Whether the interface is neither updated nor drawn.
+Vars.disableUI = false
+
 -- Whether lights are drawn.
 Vars.enableLight = true
 
