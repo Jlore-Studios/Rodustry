@@ -1,0 +1,24 @@
+{
+  "about": "Explosions, lightning, a fire, a puddle of oil and a bullet of no one over a field of walls and one full container.",
+  "pending": "damage, fires, puddles and lightning (bullets), the world's tiles and buildings (world)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 4, "y": 4},
+    {"block": "copper-wall", "x": 10, "x2": 14, "y": 10, "y2": 14},
+    {"block": "container", "x": 18, "y": 10, "items": {"coal": 200, "blast-compound": 50}},
+    {"block": "titanium-wall-large", "x": 10, "x2": 14, "y": 17}
+  ],
+  "actions": [
+    {"tick": 10, "do": "areaDamage", "x": 12, "y": 12, "radius": 3, "amount": 90},
+    {"tick": 20, "do": "areaDamage", "team": "crux", "x": 12, "y": 12, "radius": 4, "amount": 60, "complete": true},
+    {"tick": 40, "do": "lightning", "team": "crux", "x": 8, "y": 17, "amount": 20, "length": 12},
+    {"tick": 60, "do": "puddle", "x": 16, "y": 6, "liquid": "oil", "amount": 60},
+    {"tick": 70, "do": "fire", "x": 16, "y": 6},
+    {"tick": 90, "do": "explosion", "x": 18, "y": 14, "flammability": 10, "explosiveness": 20, "power": 5, "radius": 5},
+    {"tick": 150, "do": "kill", "x": 18, "y": 10}
+  ],
+  "ticks": 480,
+  "sample": 30,
+  "metrics": ["builds", "fires", "puddles", "bulletList", "rand"]
+}

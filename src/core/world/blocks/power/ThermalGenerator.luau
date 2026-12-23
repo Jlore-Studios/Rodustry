@@ -1,17 +1,17 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/ThermalGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, setStats and the displayed production; no building or placement checks.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, setStats, canPlaceOn and ThermalGeneratorBuild; no rendering.
 
 -- A generator fed by the ground's heat attribute under it, optionally turning some of it
 -- into an output liquid.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: ThermalGeneratorBuild, upstream's inner class, comes with the buildings.
---   - The world: canPlaceOn sums the attribute over the tile's linked tiles. Rendering:
---     drawPlace's efficiency text.
+--   - Rendering: drawPlace's efficiency text and the building's drawLight.
 local Attribute = require("../../meta/Attribute")
 local Block = require("../../Block")
+local Building: any = require("../../../entities/Building")
 local Fx = require("../../../content/Fx")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local PowerGenerator = require("./PowerGenerator")
 local Stat = require("../../meta/Stat")
@@ -104,8 +104,61 @@ function ThermalGenerator.drawPlace(_self: ThermalGenerator, _x: number, _y: num
 	notPorted("rendering")
 end
 
-function ThermalGenerator.canPlaceOn(_self: ThermalGenerator, _tile: any, _team: any, _rotation: number): boolean
-	return notPorted("World")
+function ThermalGenerator.canPlaceOn(self: ThermalGenerator, tile: any, _team: any, _rotation: number): boolean
+	--make sure there's heat at this location
+	return tile:getLinkedTilesAs(self, Block.tempTiles):sumf(function(other: any): number
+		return other:floor().attributes:get(self.attribute)
+	end) > self.minEfficiency
+end
+
+-- Upstream's inner class ThermalGeneratorBuild.
+local ThermalGeneratorBuild: any = setmetatable({}, PowerGenerator.GeneratorBuild)
+ThermalGeneratorBuild.__index = ThermalGeneratorBuild
+ThermalGenerator.ThermalGeneratorBuild = ThermalGeneratorBuild
+ThermalGenerator.buildClass = ThermalGeneratorBuild
+
+function ThermalGeneratorBuild.construct(self: any, block: any)
+	PowerGenerator.GeneratorBuild.construct(self, block)
+	self.sum = 0
+end
+
+function ThermalGeneratorBuild.updateTile(self: any)
+	local block = self.block
+	self.productionEfficiency = f32(self.sum + block.attribute:env())
+
+	if self.productionEfficiency > f32(0.1) and Mathf.chanceDelta(block.effectChance) then
+		local ex = f32(self.x + Mathf.range(3))
+		block.generateEffect:at(ex, f32(self.y + Mathf.range(3)))
+	end
+
+	local output = block.outputLiquid
+	if output ~= nil and block.hasLiquids then
+		local added = Num.min(
+			f32(f32(self.productionEfficiency * self:delta()) * output.amount),
+			f32(block.liquidCapacity - self.liquids:get(output.liquid))
+		)
+		self.liquids:add(output.liquid, added)
+		self:dumpLiquid(output.liquid)
+	end
+end
+
+function ThermalGeneratorBuild.afterPickedUp(self: any)
+	Building.afterPickedUp(self)
+	self.sum = 0
+end
+
+function ThermalGeneratorBuild.totalProgress(self: any): number
+	return if self.enabled and self.sum > 0 then Building.totalProgress(self) else 0
+end
+
+function ThermalGeneratorBuild.drawLight(_self: any)
+	notPorted("rendering")
+end
+
+function ThermalGeneratorBuild.onProximityAdded(self: any)
+	Building.onProximityAdded(self)
+
+	self.sum = self.block:sumAttribute(self.block.attribute, self.tile.x, self.tile.y)
 end
 
 -- Whether x is a ThermalGenerator: its class, or a superclass of its class, is ThermalGenerator.

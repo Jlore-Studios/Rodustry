@@ -4,6 +4,7 @@
 -- the rest as stand-ins, every value decoded by its marker.
 
 local assert = require("../../assert")
+local Block = require("../../../src/core/world/Block")
 local ConstructBlock = require("../../../src/core/world/blocks/ConstructBlock")
 local ContentData = require("../../../src/core/content/ContentData")
 local ContentType = require("../../../src/core/ctype/ContentType")
@@ -13,6 +14,7 @@ local Items = require("../../../src/core/content/Items")
 local Liquid = require("../../../src/core/type/Liquid")
 local Liquids = require("../../../src/core/content/Liquids")
 local ObjectMap = require("../../../src/core/arc/struct/ObjectMap")
+local Point2 = require("../../../src/core/arc/math/geom/Point2")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local StatusEffects = require("../../../src/core/content/StatusEffects")
 local UnitStance = require("../../../src/core/ai/UnitStance")
@@ -154,6 +156,36 @@ return {
 		assert.equal(press.consumeBuilder:get(0), press.consPower)
 		assert.truthy(press.consumeBuilder:get(1) ~= press.consPower)
 		assert.equal(press.consumeBuilder:get(1)["$class"], "mindustry.world.consumers.ConsumeItems")
+	end,
+
+	["a content block's configs keep the handlers its constructor made, under the port's keys"] = function()
+		build()
+		Vars.content:init()
+		local handlers = 0
+		for _, one in Vars.content:blocks() do
+			for _, entry in one.configurations do
+				local at = `{one.name}'s config`
+				assert.equal(type(entry.value), "function", at)
+				assert.truthy(type(entry.key) ~= "table" or entry.key["$javaclass"] == nil, `{at} has a ported key`)
+				handlers += 1
+			end
+		end
+		assert.truthy(handlers > 80, `it saw {handlers} handlers`)
+		assert.truthy(block("power-node").configurations:containsKey(Block.INTEGER))
+		assert.truthy(block("power-node").configurations:containsKey(Block.POINT2_ARRAY))
+		assert.truthy(block("bridge-conveyor").configurations:containsKey(Point2))
+		assert.truthy(block("sorter").configurations:containsKey(Block.VOID))
+	end,
+
+	["a content block's consumers have a multiplier to call"] = function()
+		build()
+		Vars.content:init()
+		for _, one in Vars.content:blocks() do
+			for _, consumer in one.consumers do
+				assert.equal(type(consumer.multiplier), "function", one.name)
+			end
+		end
+		assert.equal(block("combustion-generator").consumers[1].multiplier(nil), 1)
 	end,
 
 	["a lambda a dumped object holds keeps its marker"] = function()
