@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/legacy/LegacyUnitFactory.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: removeSelf waits for the tile writes.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: none.
 
 -- An old unit factory, kept as a LegacyBlock so a save that holds one
 -- still loads: on load it puts its replacement in its own place instead
@@ -12,10 +12,7 @@
 -- content build has none, as CoreBlock's unitType reads UnitTypes the
 -- same way.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - removeSelf is live over the tile, whose setBlock errors until the world lane's tile
---     writes land. LegacyUnitFactoryBuild's read takes the saved build time (and, at
---     revision 0, the spawn count) only to discard it.
+-- LegacyUnitFactoryBuild's read takes the saved build time (and, at revision 0, the spawn count) only to discard it.
 local Blocks = require("../../../content/Blocks")
 local Building: any = require("../../../entities/Building")
 local LegacyBlock = require("./LegacyBlock")

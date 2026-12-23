@@ -10,6 +10,7 @@ local Core = require("../../src/core/arc/Core")
 local Draw = require("../../src/core/arc/graphics/g2d/Draw")
 local DrawList = require("../../src/view/DrawList")
 local drawn = require("../drawn")
+local keep = require("../keep")
 local Fill = require("../../src/core/arc/graphics/g2d/Fill")
 local json = require("../../tools/json")
 local Lines = require("../../src/core/arc/graphics/g2d/Lines")
@@ -70,7 +71,7 @@ local function vertices(list: any): { { any } }
 	return out
 end
 
-return {
+return keep({ Core }, {
 	["a sprite keeps the part of the texture it was drawn with"] = function()
 		local list = drawn.setup()
 		Draw.reset()
@@ -219,4 +220,4 @@ return {
 		Draw.sort(false)
 		assert.equal(list.count, 0)
 	end,
-}
+})

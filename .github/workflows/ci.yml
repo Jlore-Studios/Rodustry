@@ -149,6 +149,8 @@ jobs:
           git add -N data/upstream
           if ! git diff --quiet -- data/upstream; then
             git diff --stat -- data/upstream
+            # The changed values themselves, since a vector's line can be thousands of characters long.
+            git diff -U0 --word-diff=porcelain --word-diff-regex='[^ ,]+' -- data/upstream | grep -E '^[+-]' | cut -c1-300 | head -40 || true
             echo "data/upstream/content is stale: run sh tools/extract/run.sh and commit the result" >&2
             exit 1
           fi

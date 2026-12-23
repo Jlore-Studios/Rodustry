@@ -129,8 +129,12 @@ end
 
 -- Vars needs the content loader, which needs this class (ContentData's MODULES), so it is required on first use,
 -- as CellLiquid's is.
+local varsModule: any = nil
 local function vars(): any
-	return (require :: any)("../Vars")
+	if varsModule == nil then
+		varsModule = (require :: any)("../Vars")
+	end
+	return varsModule
 end
 
 function StatusEffect.setStats(self: StatusEffect)

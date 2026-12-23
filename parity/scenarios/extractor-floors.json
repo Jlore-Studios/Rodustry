@@ -1,0 +1,42 @@
+{
+  "about": "Water extractors on stone, on wet and dry floors and half over water, and oil extractors on sand, on shale and starved of sand.",
+  "pending": "the world's tiles and buildings (world), pumps (liquids), power (power), effects (view)",
+  "map": {"width": 24, "height": 24, "floor": "stone", "tiles": [
+    {"x": 2, "x2": 3, "y": 2, "y2": 3, "floor": "ice"},
+    {"x": 6, "y": 2, "y2": 3, "floor": "grass"},
+    {"x": 10, "x2": 11, "y": 2, "floor": "deep-water"},
+    {"x": 2, "x2": 4, "y": 10, "y2": 12, "floor": "sand-floor"},
+    {"x": 9, "x2": 11, "y": 10, "y2": 12, "floor": "shale"},
+    {"x": 16, "x2": 17, "y": 10, "y2": 12, "floor": "sand-floor"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false},
+  "actions": [
+    {"tick": 1, "do": "place", "block": "water-extractor", "x": 2, "y": 2},
+    {"tick": 1, "do": "place", "block": "water-extractor", "x": 6, "y": 2},
+    {"tick": 1, "do": "place", "block": "water-extractor", "x": 10, "y": 2},
+    {"tick": 1, "do": "place", "block": "water-extractor", "x": 18, "y": 2},
+    {"tick": 1, "do": "place", "block": "liquid-router", "x": 4, "y": 2},
+    {"tick": 1, "do": "place", "block": "power-source", "x": 8, "y": 6},
+    {"tick": 1, "do": "place", "block": "oil-extractor", "x": 3, "y": 11},
+    {"tick": 1, "do": "place", "block": "oil-extractor", "x": 10, "y": 11},
+    {"tick": 1, "do": "place", "block": "oil-extractor", "x": 17, "y": 11, "items": {"sand": 2}},
+    {"tick": 1, "do": "place", "block": "liquid-source", "x": 1, "y": 11, "config": {"liquid": "water"}},
+    {"tick": 1, "do": "place", "block": "item-source", "x": 1, "y": 10, "config": {"item": "sand"}},
+    {"tick": 1, "do": "place", "block": "liquid-source", "x": 8, "y": 11, "config": {"liquid": "water"}},
+    {"tick": 1, "do": "place", "block": "item-source", "x": 8, "y": 10, "config": {"item": "sand"}},
+    {"tick": 1, "do": "place", "block": "liquid-source", "x": 15, "y": 11, "config": {"liquid": "water"}},
+    {"tick": 1, "do": "place", "block": "power-source", "x": 17, "y": 13},
+    {"tick": 1, "do": "place", "block": "liquid-tank", "x": 3, "y": 14},
+    {"tick": 1, "do": "place", "block": "power-node", "x": 7, "y": 6, "config": {"points": [[1, 0], [-5, -4], [-1, -4], [3, -4]]}},
+    {"tick": 1, "do": "place", "block": "power-node", "x": 8, "y": 7, "config": {"points": [[0, -1], [-5, 4], [2, 4]]}},
+    {"tick": 60, "do": "remove", "x": 1, "y": 10},
+    {"tick": 300, "do": "remove", "x": 8, "y": 6}
+  ],
+  "ticks": 420,
+  "sample": 30,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "water-extractor": ["boost", "validTiles", "lastPump", "pumpTime", "liquidDrop", "warmup()", "progress()", "shouldConsume()"],
+    "oil-extractor": ["boost", "validTiles", "lastPump", "pumpTime", "liquidDrop", "warmup()", "progress()", "shouldConsume()", "accumulator"]
+  }
+}

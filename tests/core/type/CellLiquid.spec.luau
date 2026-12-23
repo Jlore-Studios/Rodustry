@@ -85,12 +85,10 @@ return {
 		assert.equal(liquid:react(liquid, 2, nil, 0, 0), 2)
 	end,
 
-	["update does nothing without fire or without a target, and the spread itself errors"] = function()
+	["update does nothing without fire or without a target (Puddles.spec has the spread)"] = function()
 		build()
 		assert.equal(Vars.state.rules.fire, true, "upstream's default")
-		assert.errors(function()
-			Liquids.neoplasm:update(nil)
-		end, "not yet ported (Puddles)")
+		assert.truthy(not pcall(Liquids.neoplasm.update, Liquids.neoplasm, nil), "with fire, it needs a puddle")
 		Vars.state.rules.fire = false
 		Liquids.neoplasm:update(nil)
 		Vars.init()
