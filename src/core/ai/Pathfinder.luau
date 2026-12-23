@@ -973,7 +973,7 @@ function Pathfinder.packTiles(self: Pathfinder, tiles: any)
 		end
 
 		local tid, build, block, floor = tile:getTeamID(), tile.build, tile:block(), tile:floor()
-		local health = if build == nil
+		local life = if build == nil
 				or not isSolid
 				or CoreBlock.instanceOf(block)
 			then 0
@@ -981,36 +981,36 @@ function Pathfinder.packTiles(self: Pathfinder, tiles: any)
 		if tid == 0 and build ~= nil and coreCapture then
 			tid = 255
 		end
-		local liquid = floor.isLiquid and not block.solid
-		local damages = floor:damages()
+		local isLiquid = floor.isLiquid and not block.solid
+		local hurts = floor:damages()
 		local key = tid * 32 + fact
-		key = key * 2 + (if liquid then 1 else 0)
-		key = key * 2 + (if damages then 1 else 0)
+		key = key * 2 + (if isLiquid then 1 else 0)
+		key = key * 2 + (if hurts then 1 else 0)
 		key = key * 2 + (if isNearLiquid then 1 else 0)
 		key = key * 2 + (if isNearGround then 1 else 0)
 		key = key * 2 + (if isNearSolid then 1 else 0)
 		key = key * 2 + (if isNearLegSolid then 1 else 0)
 		key = key * 2 + (if allDeep then 1 else 0)
 		key = key * 2 + (if nearDeep then 1 else 0)
-		local value: number? = if health == 0 then packed[key] else nil
+		local value: number? = if life == 0 then packed[key] else nil
 		if value == nil then
 			local made = PathTile.get(
-				health,
+				life,
 				tid,
 				isSolid,
-				liquid,
+				isLiquid,
 				band(fact, LEG_SOLID) ~= 0,
 				isNearLiquid,
 				isNearGround,
 				isNearSolid,
 				isNearLegSolid,
 				isDeep,
-				damages,
+				hurts,
 				allDeep,
 				nearDeep,
 				band(fact, PASSABLE) ~= 0
 			)
-			if health == 0 then
+			if life == 0 then
 				packed[key] = made
 			end
 			value = made
