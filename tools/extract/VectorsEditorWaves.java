@@ -198,15 +198,19 @@ public class VectorsEditorWaves{
         Maps maps = Vars.maps;
         WaveSpawner spawner = Vars.spawner;
         Seq<SpawnGroup> spawns = Vars.state.rules.spawns;
+        String name = UnitTypes.horizon.localizedName;
         acting(() -> {
             Vars.world = new World();
             Vars.maps = unmade(Maps.class);
             Vars.spawner = new WaveSpawner();
             // one whose name is its id is hidden
             for(StatusEffect effect : Vars.content.statusEffects()) effect.localizedName = "a " + effect.name;
+            // one that's too long for its card
+            UnitTypes.horizon.localizedName = "abc abc abc abc abc";
             String played = "{\n\"waves\": " + played(waves()) + "\n}";
             out.add(sharedElements()).add("\"cases\": " + played);
         });
+        UnitTypes.horizon.localizedName = name;
         Vars.world = world;
         Vars.maps = maps;
         Vars.spawner = spawner;

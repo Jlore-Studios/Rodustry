@@ -122,6 +122,7 @@ return {
 			for _, effect in Vars.content:statusEffects() do
 				effect.localizedName = `a {effect.name}`
 			end
+			UnitTypes.horizon.localizedName = "abc abc abc abc abc"
 			spawns(0)
 			waves = WaveInfoDialog.new()
 		end, {
