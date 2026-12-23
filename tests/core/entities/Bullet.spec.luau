@@ -802,15 +802,12 @@ return {
 		assert.equal({ child.team, child.damage, child.aimX }, { Team.malis, 30, -1 } :: { any })
 	end),
 
-	["a client's sounds, and the drawing, wait"] = bullets.headless(function()
+	["a client's sounds wait"] = bullets.headless(function()
 		bullets.emptyWorld(8, 8)
 		local type_: any = BulletType.new(2, 10)
 		type_.hitEffect = Fx.none
 		type_:init()
 		local b = type_:create(nil, Team.crux, 8, 8, 0)
-		assert.errors(function()
-			b:draw()
-		end, "not yet ported (rendering)")
 		type_.makeFire, type_.splashDamageRadius = true, 8
 		assert.errors(function()
 			type_:createSplashDamage(b, 8, 8)

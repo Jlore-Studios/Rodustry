@@ -356,12 +356,6 @@ return {
 		assert.errors(function()
 			fire:update()
 		end, "not yet ported (sounds)")
-		assert.errors(function()
-			fire:draw()
-		end, "not yet ported (rendering)")
-		assert.errors(function()
-			puddle:draw()
-		end, "not yet ported (rendering)")
 		Vars.headless = true
 		assert.equal({ fire:clipSize(), puddle:clipSize() }, { 25, 50 })
 	end),
