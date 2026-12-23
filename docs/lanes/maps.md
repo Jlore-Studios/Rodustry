@@ -83,6 +83,13 @@ A mutation run (each operator, constant and `f32` changed in turn) leaves these;
 - `PlanetGenerator.addWeather`: the items it collects, which nothing reads (upstream asks only for water), and the
   darkness cutoff between 3 and 4, since a wall with either doesn't count anyway.
 - An `f32` or a `>=` that no tile of the vectors' maps lands exactly on.
+- `graphics/g3d`, the batches and `Planet` (slice 5): an `f32` whose result goes into a buffer, a uniform or a `Vec3`,
+  which round it anyway; what a buffer or a scratch vertex holds before it is written; `isStatic`, which nothing reads;
+  an `outlineRad * radius` that divides instead, since every planet with sectors has the radius 1 (checked against the
+  Java by eye); the index limits of a mesh, which no mesh is near; a color part above 1, which `Color` clamps.
+- `Planet.updateBaseCoverage` and what turns the dump's sectors into `Sector`s: `Sector.spec` and the content check hold
+  those, which the run left out.
+- `Shaders`' parameters before a draw sets them, and `Planets`' cloud settings to the last bit of a float.
 
 ## Open problems
 
