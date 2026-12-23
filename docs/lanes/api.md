@@ -8,8 +8,9 @@ See [LANES.md](../LANES.md).
 agree with Java, run `lune run tools/parity settle` and commit what it changes.
 
 CI splits the specs over four processes, and the split moves as specs are added, so a spec may run after any other.
-- `tests/run.luau` fails a spec that leaves a field of `Vars` or `Core`, a listener of `Events` or the length of a frame
-  (`Time.delta`, `Time.setDeltaProvider`) or the date (`Time.setMillis`) changed. It names the field, or the line that added the listener, and the test, and undoes the change for the specs after it.
+- `tests/run.luau` fails a spec that leaves a field of `Vars` or `Core`, a listener of `Events`, the length of a frame
+  (`Time.delta`, `Time.setDeltaProvider`) or the date (`Time.setMillis`) changed. It names the field, or the line that
+  added the listener, and the test, and undoes the change for the specs after it.
 - `tests/keep.luau` is the cure: `return keep({ Vars, Core }, { ... })` puts the modules' fields back after each test and
   drops its listeners. `keep({}, ...)` does the listeners and the frame alone, which is what a spec that calls `World.new()` needs.
 - What may stay (`tests/globals.luau`): the fields `Vars.init()` makes and the listeners it adds, and the listeners a
@@ -68,14 +69,19 @@ CI splits the specs over four processes, and the split moves as specs are added,
      file and line showed this in one run, where reading the code pointed at the wrong lines twice.
    - Java: `tools/upstream-test.gradle` runs the vector classes in as many JVMs at once as there are cores, and the
      second run, for comparing, in the same build. `lib.decode` freezes what it returns, since specs share it.
-   - A vector must not depend on how long a call takes: the classes now share the machine. `net-admin.json` did.
+   - A vector must not depend on how long a call takes, since the classes now share the machine (`net-admin.json` did), nor
+     on identity hashes, which go by how many threads the JVM starts (`sounds.json` did). To check for the second, run
+     `JAVA_TOOL_OPTIONS="-XX:+UnlockExperimentalVMOptions -XX:hashCode=0" sh tools/extract/run.sh`, then with 3:
+     `git status data` must stay clean.
 8. `lane/api-06-host`: the host is upstream's dedicated server, held to Java's order of calls.
    - `src/api/HeadlessApplication.luau` (Arc's, tested) and `ServerLauncher.luau` (partial) make `Core`'s application, its
      posted tasks and its listeners. `Host.launch()` starts one, and `host:frame()` runs a frame.
    - `host:leave()` steps out of `Core`, `Vars` and `Events` and `host:enter()` steps back in, so a host can live in a
      process that does other things. A VM still runs one game at a time.
-   - The parity harness runs on it, and a run leaves nothing behind. Four modules listen from the moment they load, for
-     good; `Host` requires them first, and its spec fails when there is a fifth.
+   - The parity harness runs on it, and a run leaves nothing behind. 130 of 132 scenarios agree with Java. `ai-follow` and
+     `turret-scathe` wait for a bullet that is a unit (the bullets lane's BulletType).
+   - A few modules listen from the moment they load, for good. `Host` requires them first, and its spec fails when there
+     is another.
    - `server/src` and Arc's headless backend are in the tracker's scope. `ServerControl`, the console, is skipped.
 
 ## For CI: changes to `.github` I'd make
@@ -109,8 +115,8 @@ work. The other five take 10 to 16 s each, of which 4 to 6 s is the checkout and
 
 ## Needs
 
-- `game`: `Logic`'s fog (`fog` and `radar` stop there). What the other pending scenarios wait for is in
-  `lune run tools/parity check`: most differ first in a building or a unit that Java has and the port hasn't placed.
+- `bullets`: a bullet that is a unit (`BulletType`), for the last two pending scenarios.
+- `saves` (`lane/production-06-saves`): `SaveIO`, `SaveVersion` and `Map`, for the API to load and save a world.
 
 ## Open problems
 
