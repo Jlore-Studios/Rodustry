@@ -9,6 +9,12 @@ local ContentType = require("../../../src/core/ctype/ContentType")
 local Item = require("../../../src/core/type/Item")
 local ItemUnitStance = require("../../../src/core/ai/ItemUnitStance")
 local Items = require("../../../src/core/content/Items")
+local Core: any = require("../../../src/core/arc/Core")
+local Icon: any = require("../../../src/core/gen/Icon")
+local KeyBind: any = require("../../../src/core/arc/input/KeyBind")
+local ObjectMap: any = require("../../../src/core/arc/struct/ObjectMap")
+local Settings: any = require("../../../src/core/arc/Settings")
+local keep = require("../../keep")
 local UnitCommand = require("../../../src/core/ai/UnitCommand")
 local UnitStance = require("../../../src/core/ai/UnitStance")
 local Vars = require("../../../src/core/Vars")
@@ -141,12 +147,42 @@ return {
 		assert.equal(Vars.content:getBy(ContentType.unitStance).size, count + 1)
 	end,
 
-	["its icon's drawable isn't ported"] = function()
-		Vars.init()
-		local stance = UnitStance.new("probe", "cancel", nil)
-		assert.errors(function()
-			stance:getIcon()
-		end, "not yet ported (Icon)")
-		stance:init()
-	end,
+	["its icon is the drawable of its icon's name, and cancel's for a name that is none's"] = keep({ Core, Icon }, {
+		test = function()
+			Vars.init()
+			local right: any, cancel: any = { "right" }, { "cancel" }
+			Icon.icons = ObjectMap.new()
+			Icon.icons:put("right", right)
+			Icon.cancel = cancel
+			local stance = UnitStance.new("probe", "right", nil)
+			assert.equal(stance:getIcon(), right)
+			stance.icon = "nothing's"
+			assert.equal(stance:getIcon(), cancel)
+			stance:init()
+		end,
+	}).test,
+
+	["upstream's keybinds are Binding's, once there are settings"] = keep({ Core }, {
+		test = function()
+			Core.settings = Settings.new()
+			build()
+			local Binding: any = require("../../../src/core/input/Binding")
+			local bound = {
+				stop = "cancelOrders",
+				holdFire = "unitStanceHoldFire",
+				pursueTarget = "unitStancePursueTarget",
+				patrol = "unitStancePatrol",
+				ram = "unitStanceRam",
+				boost = "unitStanceBoost",
+				holdPosition = "unitStanceHoldPosition",
+			}
+			for name, key in bound do
+				assert.equal(UnitStance[name].keybind, Binding[key], name)
+			end
+			for _, stance in Vars.content:unitStances() do
+				local key = stance.keybind
+				assert.equal(key == nil or KeyBind.instanceOf(key), true, stance.name)
+			end
+		end,
+	}).test,
 }

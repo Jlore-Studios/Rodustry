@@ -24,6 +24,7 @@ import arc.math.*;
 import arc.math.geom.*;
 import arc.mock.*;
 import arc.scene.*;
+import arc.scene.style.*;
 import arc.scene.ui.layout.*;
 import arc.struct.*;
 import arc.util.*;
@@ -46,6 +47,7 @@ import mindustry.input.*;
 import mindustry.net.*;
 import mindustry.net.Net;
 import mindustry.type.*;
+import mindustry.ui.*;
 import mindustry.ui.fragments.*;
 import mindustry.world.*;
 import mindustry.world.blocks.ConstructBlock.*;
@@ -967,6 +969,26 @@ public class VectorsAiInput{
     static final int SHOWN = 5;
 
     /** What was drawn since the last take: all of it, or how much there is and an even few. A last sprite and a line show what state it left. */
+    static final String FONT = fontFile();
+
+    /** The characters drawSelection writes, each of its own size and place. */
+    static String fontFile(){
+        StringBuilder b = new StringBuilder("info face=\"F\" size=20 padding=0,0,0,0 spacing=1,1\ncommon lineHeight=23 base=19 scaleW=256 scaleH=256 pages=1 packed=0\npage id=0 file=\"f.png\"\nchars count=14\n");
+        int i = 0;
+        for(char ch : " 0123456789x()".toCharArray()){
+            b.append("char id=").append((int)ch).append(" x=").append(i * 17).append(" y=").append(i * 11).append(" width=").append(4 + i % 5).append(" height=").append(9 + i % 4)
+                .append(" xoffset=").append(i % 3 - 1).append(" yoffset=").append(i % 6).append(" xadvance=").append(6 + i % 7).append(" page=0\n");
+            i++;
+        }
+        return b.toString();
+    }
+
+    static Font font(){
+        return new Font(new Font.FontData(new Fi(new java.io.File("fonts/f.fnt")){
+            @Override public java.io.InputStream read(){ return new java.io.ByteArrayInputStream(FONT.getBytes(StandardCharsets.UTF_8)); }
+        }, false), new TextureRegion(new Tex("font", 256, 256)), true);
+    }
+
     static String take(){
         Draw.rect("probe", 1f, 2f);
         Lines.line(3f, 4f, 5f, 6f);
@@ -1006,9 +1028,9 @@ public class VectorsAiInput{
             if(one(rand, 3)) continue;
             handler.selectedUnits.add(unit);
             if(!(unit.controller() instanceof CommandAI ai)) continue;
-            // The icons of loopPayloadCommand need fonts.
-            int command = rand.random(3);
-            ai.command(command == 0 ? UnitCommand.enterPayloadCommand : command == 1 ? UnitCommand.repairCommand : UnitCommand.moveCommand);
+            int command = rand.random(4);
+            ai.command(command == 0 ? UnitCommand.enterPayloadCommand : command == 1 ? UnitCommand.repairCommand : command == 2 ? UnitCommand.loopPayloadCommand : UnitCommand.moveCommand);
+            if(command == 2 && unit instanceof Payloadc pay && !pay.hasPayload() && one(rand, 1)) pay.addPayload(new BuildPayload(Blocks.router, unit.team));
             Position on = spot(rand);
             float x = rand.random(W * 8f), y = rand.random(H * 8f);
             ai.targetPos = one(rand, 3) ? null : on != null ? new Vec2(on.getX(), on.getY()) : new Vec2(x, y);
@@ -1159,7 +1181,7 @@ public class VectorsAiInput{
                 else call("drawBreakSelection", x, y, x2, y2, rand.random(40), one(rand, 1));
             }
             case 8 -> call("drawRebuildSelection", x, y, x2, y2);
-            case 9 -> call("drawSelection", x, y, x2, y2, rand.random(12), Pal.heal, Pal.sap, false);
+            case 9 -> call("drawSelection", x, y, x2, y2, rand.random(12), Pal.heal, Pal.sap, one(rand, 1));
             case 10 -> {
                 BuildPlan plan = drawnPlan(rand);
                 if(plan.block == null) plan.block = block;
@@ -1326,6 +1348,10 @@ public class VectorsAiInput{
         Core.atlas = new Atlas();
         Core.atlas.find("error");
         Core.atlas.setErrorRegion("error");
+        // drawSelection's text, and the icons of loopPayloadCommand
+        Fonts.outline = font();
+        Icon.download = new TextureRegionDrawable(Core.atlas.find("icon-download"));
+        Icon.upload = new TextureRegionDrawable(Core.atlas.find("icon-upload"));
         renderer.pixelate = true; // the names of players need fonts, unless this is on
         for(String[] names : new String[][]{ground, ores, built, placed, {"core-shard", "air", "stone-wall"}}){
             for(String name : names){
@@ -1382,6 +1408,8 @@ public class VectorsAiInput{
                 Groups.player.add(player);
                 for(PlayerProbe other : others) Groups.player.add(other);
                 int kind = rand.random(KINDS - 1);
+                set(renderer, "camerascale", one(rand, 1) ? 1f : rand.random(1.5f, 6f));
+                Fonts.outline.setUseIntegerPositions(one(rand, 1));
                 sprite(rand, kind);
                 Groups.player.remove(player);
                 for(PlayerProbe other : others) Groups.player.remove(other);
@@ -1394,6 +1422,6 @@ public class VectorsAiInput{
             Time.clear();
             cases.add("{\"seed\": " + caseSeed + ", \"log\": " + log.json() + ", \"drawn\": " + drawn + "}");
         }
-        return "{\"steps\": " + STEPS + ", \"scene\": " + placed() + ", \"cases\": [\n" + String.join(",\n", cases) + "\n]}\n";
+        return "{\"steps\": " + STEPS + ", \"font\": \"" + FONT.replace("\"", "\\\"").replace("\n", "\\n") + "\", \"scene\": " + placed() + ", \"cases\": [\n" + String.join(",\n", cases) + "\n]}\n";
     }
 }

@@ -9,6 +9,12 @@ local BuilderAI = require("../../../src/core/ai/types/BuilderAI")
 local ContentType = require("../../../src/core/ctype/ContentType")
 local MinerAI = require("../../../src/core/ai/types/MinerAI")
 local RepairAI = require("../../../src/core/ai/types/RepairAI")
+local Core: any = require("../../../src/core/arc/Core")
+local Icon: any = require("../../../src/core/gen/Icon")
+local KeyBind: any = require("../../../src/core/arc/input/KeyBind")
+local ObjectMap: any = require("../../../src/core/arc/struct/ObjectMap")
+local Settings: any = require("../../../src/core/arc/Settings")
+local keep = require("../../keep")
 local UnitCommand = require("../../../src/core/ai/UnitCommand")
 local UnitStance = require("../../../src/core/ai/UnitStance")
 local Vars = require("../../../src/core/Vars")
@@ -136,12 +142,45 @@ return {
 		end
 	end,
 
-	["its icon's drawable isn't ported"] = function()
-		Vars.init()
-		local command = UnitCommand.new("probe", "right")
-		assert.errors(function()
-			command:getIcon()
-		end, "not yet ported (Icon)")
-		command:init()
-	end,
+	["its icon is the drawable of its icon's name, and cancel's for a name that is none's"] = keep({ Core, Icon }, {
+		test = function()
+			Vars.init()
+			local right: any, cancel: any = { "right" }, { "cancel" }
+			Icon.icons = ObjectMap.new()
+			Icon.icons:put("right", right)
+			Icon.cancel = cancel
+			local command = UnitCommand.new("probe", "right")
+			assert.equal(command:getIcon(), right)
+			command.icon = "nothing's"
+			assert.equal(command:getIcon(), cancel)
+			command:init()
+		end,
+	}).test,
+
+	["upstream's keybinds are Binding's, once there are settings"] = keep({ Core }, {
+		test = function()
+			Core.settings = Settings.new()
+			build()
+			local Binding: any = require("../../../src/core/input/Binding")
+			local bound = {
+				moveCommand = "unitCommandMove",
+				repairCommand = "unitCommandRepair",
+				rebuildCommand = "unitCommandRebuild",
+				assistCommand = "unitCommandAssist",
+				mineCommand = "unitCommandMine",
+				enterPayloadCommand = "unitCommandEnterPayload",
+				loadUnitsCommand = "unitCommandLoadUnits",
+				loadBlocksCommand = "unitCommandLoadBlocks",
+				unloadPayloadCommand = "unitCommandUnloadPayload",
+				loopPayloadCommand = "unitCommandLoopPayload",
+			}
+			for name, key in bound do
+				assert.equal(UnitCommand[name].keybind, Binding[key], name)
+			end
+			for _, command in Vars.content:unitCommands() do
+				local key = command.keybind
+				assert.equal(key == nil or KeyBind.instanceOf(key), true, command.name)
+			end
+		end,
+	}).test,
 }

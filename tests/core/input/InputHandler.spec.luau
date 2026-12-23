@@ -32,6 +32,14 @@ local KeyCode: any = require("../../../src/core/arc/input/KeyCode")
 local InputProcessor: any = require("../../../src/core/arc/input/InputProcessor")
 local GestureDetector: any = require("../../../src/core/arc/input/GestureDetector")
 local Element: any = require("../../../src/core/arc/scene/Element")
+local scenes: any = require("../../scenes")
+local TextureRegionDrawable: any = require("../../../src/core/arc/scene/style/TextureRegionDrawable")
+local TextureRegion: any = require("../../../src/core/arc/graphics/g2d/TextureRegion")
+local Icon: any = require("../../../src/core/gen/Icon")
+local Fonts: any = require("../../../src/core/ui/Fonts")
+local Font: any = require("../../../src/core/arc/graphics/g2d/Font")
+local BuildPayload: any = require("../../../src/core/world/blocks/payloads/BuildPayload")
+local EntityProcess: any = require("../../../src/core/entities/EntityProcess")
 local Build = require("../../../src/core/world/Build")
 local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
 local Camera = require("../../../src/core/arc/graphics/Camera")
@@ -1106,14 +1114,17 @@ local function orders(rand: any)
 		if not CommandAI.instanceOf(ai) then
 			continue
 		end
-		-- The icons of loopPayloadCommand need fonts.
-		local command = rand:randomInt(3)
+		local command = rand:randomInt(4)
 		ai:command(
 			if command == 0
 				then UnitCommand.enterPayloadCommand
 				elseif command == 1 then UnitCommand.repairCommand
+				elseif command == 2 then UnitCommand.loopPayloadCommand
 				else UnitCommand.moveCommand
 		)
+		if command == 2 and EntityProcess.is(unit, "PayloadComp") and not unit:hasPayload() and one(rand, 1) then
+			unit:addPayload(BuildPayload.new(Vars.content:block("router"), unit.team))
+		end
 		local on = somewhere(rand)
 		local x, y = anywhere(rand)
 		ai.targetPos = if one(rand, 3) then nil elseif on ~= nil then Vec2.new(on:getX(), on:getY()) else Vec2.new(x, y)
@@ -1334,7 +1345,7 @@ drawings[8] = function(at)
 end
 
 drawings[9] = function(at)
-	handler:drawSelection(at.x, at.y, at.x2, at.y2, at.rand:randomInt(12), Pal.heal, Pal.sap, false)
+	handler:drawSelection(at.x, at.y, at.x2, at.y2, at.rand:randomInt(12), Pal.heal, Pal.sap, one(at.rand, 1))
 end
 
 drawings[10] = function(at)
@@ -1519,6 +1530,8 @@ local function drawCase(case: any, steps: number, list: any): string?
 		Time.time = rand:random(200)
 		Time.delta = if one(rand, 1) then 1 else 2.5
 		local kind = rand:randomInt(11)
+		Vars.renderer.camerascale = if one(rand, 1) then 1 else rand:random(1.5, 6)
+		Fonts.outline:setUseIntegerPositions(one(rand, 1))
 		local want = case.drawn[i + 1]
 		list:begin()
 		Groups.player = {
@@ -1861,7 +1874,7 @@ local function withGame(fn: () -> ())
 	end
 end
 
-return keep({ Core, Vars }, {
+return keep({ Core, Fonts, Icon, Vars }, {
 	["a handler places, plans, taps, mines, drops and commands as Java's does"] = function()
 		withGame(function()
 			local data = json.decode(fs.readFile("data/upstream/vectors/ai-input.json"))
@@ -1932,6 +1945,13 @@ return keep({ Core, Vars }, {
 					previews = Seq.new(),
 				}, PlayerProbe)
 			end
+			-- drawSelection's text, and the icons of loopPayloadCommand
+			local page: any = Texture.new("font", 256, 256)
+			page.name = "font"
+			local text_ = Font.FontData.new(scenes.fontFile(data.font), false)
+			Fonts.outline = Font.new(text_, TextureRegion.new(page), true)
+			Icon.download = TextureRegionDrawable.new(Core.atlas:find("icon-download"))
+			Icon.upload = TextureRegionDrawable.new(Core.atlas:find("icon-upload"))
 			-- Java's draws no text here either: its renderer is pixelated.
 			local labels = 0
 			local text = Block.drawPlaceText
@@ -1985,25 +2005,14 @@ return keep({ Core, Vars }, {
 			Core.atlas = drawAtlas()
 			makeCase(Rand.new(1))
 			clearHandler(Rand.new(1))
-			assert.errors(function()
-				handler:drawSelection(1, 1, 4, 4, 0)
-			end, "InputHandler: not yet ported (Fonts)")
-			-- its lines come first: four of accentBack, then four of accent
 			local list = Core.batch
+			handler:drawSelection(1, 1, 4, 4, 0, nil, nil, false)
+			-- its lines, in the colors it takes when none are given: four of accentBack, then four of accent
 			assert.equal(list.count, 8)
 			for i = 0, 7 do
 				local want = if i < 4 then Pal.accentBack else Pal.accent
 				assert.equal(int32(list:color(i)), bits(want:toFloatBits()))
 			end
-			local mega = Vars.content:unit("mega"):create(Team.sharded)
-			mega:add()
-			mega.controller:command(UnitCommand.loopPayloadCommand)
-			mega.controller.targetPos = Vec2.new(8, 8)
-			handler.commandMode = true
-			handler.selectedUnits:add(mega)
-			assert.errors(function()
-				handler:drawCommanded(true)
-			end, "InputHandler: not yet ported (Icon.download and Icon.upload)")
 			assert.errors(function()
 				handler:showSchematicSave()
 			end, "InputHandler: not yet ported (showSchematicSave)")

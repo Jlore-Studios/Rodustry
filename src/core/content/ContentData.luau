@@ -39,6 +39,8 @@ local ObjectFloatMap = require("../arc/struct/ObjectFloatMap")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Seq = require("../arc/struct/Seq")
+local Core = require("../arc/Core")
+local KeyBind: any = require("../arc/input/KeyBind")
 local Vars = require("../Vars")
 
 local ContentData = {}
@@ -1479,6 +1481,15 @@ function ContentData.interp(value: any): any?
 	return if name ~= nil then Interp[name].new(value.power) else nil
 end
 
+-- Binding's key of this name, which the commands and stances of units have. Loading Binding reads the settings. Without any,
+-- as in a test of the content alone, there are no keys to press, and the dump's description stays.
+local function keyBind(name: string): any
+	local _ = (require :: any)("../input/Binding")
+	return KeyBind.all:get(KeyBind.all:indexOfBoolf(function(key: any): boolean
+		return key.name == name
+	end))
+end
+
 decode = function(value: any, current: any, path: string, seen: { [string]: any }): any
 	if type(value) ~= "table" then
 		return value
@@ -1576,6 +1587,10 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 		local stack = setmetatable({}, ContentData.module(value["$class"]))
 		fill(stack, value, path, seen)
 		return stack
+	elseif value["$class"] == "arc.input.KeyBind" and Core.settings ~= nil then
+		local key = keyBind(value.name)
+		seen[path] = key
+		return key
 	elseif value["$class"] ~= nil then
 		local interp = ContentData.interp(value)
 		if interp ~= nil then
