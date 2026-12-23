@@ -4,7 +4,7 @@ Generated from `port/status.json` by `lune run tools/tracker report`. Don't edit
 
 Upstream: Mindustry v160.8, Arc 7445105cd2.
 
-**471 of 1245 upstream files settled (37.8%).** tested 289, ported 43, replaced 29, skipped 110, partial 321, to do 453.
+**481 of 1245 upstream files settled (38.6%).** tested 298, ported 43, replaced 29, skipped 111, partial 322, to do 442.
 
 | Package | Files | Tested | Ported | Replaced | Skipped | Partial | To do |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -36,7 +36,7 @@ Upstream: Mindustry v160.8, Arc 7445105cd2.
 | Mindustry io | 28 | 3 | 0 | 0 | 0 | 2 | 23 |
 | Mindustry logic | 36 | 28 | 0 | 0 | 0 | 5 | 3 |
 | Mindustry maps | 34 | 14 | 0 | 0 | 0 | 5 | 15 |
-| Mindustry mod | 24 | 0 | 0 | 0 | 5 | 0 | 19 |
+| Mindustry mod | 24 | 9 | 0 | 0 | 6 | 1 | 8 |
 | Mindustry net | 15 | 0 | 0 | 0 | 4 | 1 | 10 |
 | Mindustry service | 3 | 0 | 0 | 0 | 0 | 0 | 3 |
 | Mindustry tests | 10 | 0 | 2 | 0 | 0 | 2 | 6 |
