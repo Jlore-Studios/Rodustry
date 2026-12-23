@@ -10,13 +10,14 @@ See [LANES.md](../LANES.md) and [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md),
   `PowerGraphUpdater`.
   Java's side is `tools/extract/VectorsEntities.java`. `lune run tools/entity-comps check` says whether
   `data/entities/comps.json` is what upstream declares.
+- **Slice 2, `lane/entities-02-async`:** `async/` whole. Processes run in `AsyncCore.begin()`, without threads.
+  `getAvoidance()` is a buffer of i32. Physics' random directions are seeded by the layer's number.
 
 ## Next
 
 1. The unit comps this lane owns (Unit, Builder, Miner, Mech, Legs, Tank, Crawl, Segment, Payload, BlockUnit, the
    movement and tether comps), then the unit assemblies and `EntityMapping`.
 2. PlayerComp, DecalComp, WorldLabelComp, LaunchCoreComp and their classes.
-3. `async/`: physics and avoidance.
 
 Things to know when writing them:
 
