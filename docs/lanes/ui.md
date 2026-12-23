@@ -88,7 +88,12 @@ See [LANES.md](../LANES.md).
   - A tooltip is shown and forgotten through `Timer`, so a host must run `Timer`'s thread (`arc`'s notes).
   - Quirks of upstream's that are kept: a `ScrollPaneStyle`'s copy leaves out `corner`, a `TreeStyle`'s copy has only
     `plus`, `minus` and `selection`, and `TreeElement.findExpandedObjects` always answers false.
-MUTANTS
+  - Mutants that survive (of some 70 per file) change nothing anyone can see: an `f32` of what is a float already, or
+    before a `round`; `<` for `<=` between random floats; first values that a constructor or a first layout sets again;
+    `opaque` in a type's description; `Pools.free`; a `Seq`'s capacity; `remove(x, true)` for `false` where nothing else
+    equals `x`; `Selection.changed`, which is empty; and in `Tooltip` a `pack` of what is packed and `showTooltip = nil`
+    where the task that reads it is cancelled.
+
 ## Next
 
 1. The widgets with text, once arc's `Font`, `FontCache` and `GlyphLayout` are in: `Label`, `TextButton`, `CheckBox`,
