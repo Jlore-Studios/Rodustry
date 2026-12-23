@@ -114,7 +114,7 @@ return keep({ Core, Vars, FileSystem }, {
 	["a server that closes while the campaign loads lets go of it"] = function()
 		-- Lune's require yields as a module is loaded, so all of them are first: the pauses below are the only ones.
 		setup(function(it)
-			it.start(campaign(it, { store = nil }))
+			it.start(campaign(it, { store = false }))
 			it.server:stop()
 		end)()
 		setup(function(it)

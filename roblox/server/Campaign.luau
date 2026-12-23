@@ -5,7 +5,13 @@
 --
 --   local campaign = Campaign.new(options, { clock = os.clock, wait = task.wait, spawn = task.spawn, notKept = ... })
 --   campaign:begin(Game.make)     loads it and makes its first world; yields if either does
---   campaign.made                 what createWorld takes to go on with it. The same table all along, with the newest state.
+--   campaign.made                 what createWorld takes to go on with it. The same table for as long as it is this campaign,
+--                                 with the newest state.
+--   campaign:given(made)          what the place gives nextRound, as the game is to have it
+--   campaign:begins(made)         the world before is gone, and this is what the next is made of: a campaign that was given is
+--                                 the server's own from here on. Another world only comes between.
+--   campaign:back()               it couldn't be made, and the last world begins again: so does its campaign
+--   campaign:begun(made)          it is there
 --   campaign:hear(event)          each event of its world
 --   campaign:take(world)          has the newest state be what this world is now
 --   campaign:update(world)        every few seconds: saves it if it is time. No world: there is none, or it isn't a campaign.
@@ -63,6 +69,8 @@ export type Campaign = typeof(setmetatable(
 		options: Options,
 		host: Host,
 		made: any,
+		-- The one before, for as long as nobody knows whether this one's world can be.
+		before: any,
 		-- Whether this server has loaded it and may save it.
 		held: boolean,
 		-- Whether the store has yet to get the newest state, and whether something has happened that is worth a save.
@@ -105,6 +113,7 @@ function Campaign.new(options: Options, host: Host): Campaign
 			planets = options.planets,
 			seed = options.seed,
 		},
+		before = nil :: any,
 		held = false,
 		unsaved = false,
 		due = false,
@@ -147,10 +156,46 @@ function Campaign.begin(self: Campaign, make: (made: any) -> any): any
 		world:close()
 		error(CLOSED, 0)
 	end
-	-- From here on it is where it was last.
-	self.made.campaign.sector = nil
 	self.saved = self.host.clock()
 	return world
+end
+
+-- What the place gives for the next round, as its world is made of it: a campaign has a table of its own, whose state is kept
+-- the newest, and the place's stays as it is.
+function Campaign.given(_self: Campaign, made: any): any
+	if type(made) ~= "table" or type(made.campaign) ~= "table" then
+		return made
+	end
+	local own = table.clone(made)
+	own.campaign = table.clone(made.campaign)
+	return own
+end
+
+-- Has this be the server's campaign. What it is made of is all that there is of it, until its world is saved.
+local function become(self: Campaign, made: any)
+	self.made, self.unsaved = made, made.campaign.state ~= nil
+end
+
+function Campaign.begins(self: Campaign, made: any)
+	if type(made) ~= "table" or type(made.campaign) ~= "table" or made == self.made then
+		return
+	end
+	-- One whose world never came to be is none to go back to.
+	self.before = self.before or self.made
+	become(self, made)
+end
+
+function Campaign.back(self: Campaign)
+	if self.before ~= nil then
+		become(self, self.before)
+		self.before = nil
+	end
+end
+
+function Campaign.begun(self: Campaign, made: any)
+	if made == self.made then
+		self.before = nil
+	end
 end
 
 function Campaign.hear(self: Campaign, event: any)

@@ -365,6 +365,7 @@ local function start(options: Options): Server
 		mayEnter = options.mayEnter,
 		onLeave = options.onLeave,
 		isOwner = if options.campaign ~= nil then options.campaign.isOwner else nil,
+		campaign = campaign,
 		onEvent = if campaign == nil
 			then options.onEvent
 			else function(event: any)
@@ -498,7 +499,7 @@ function Running.campaignStatus(self: Server): any
 end
 
 -- The campaign as it is now, as a buffer: a campaign's `state`. While a world is being made it is the last whole one that this
--- server has. Nil if none is played, or there is none yet.
+-- server has of the campaign that it was given last. Nil if none is played, or there is none yet.
 function Running.saveCampaign(self: Server): buffer?
 	if self.game:isBusy() then
 		return if self.campaign == nil or self.stopped then nil else self.campaign.made.campaign.state
@@ -527,15 +528,20 @@ function Running.letOut(self: Server, player: Player, reason: string): boolean
 end
 
 -- Ends the round now. The next one is what `rounds` says, or this world, given as `rounds` gives it. Those who play go
--- along. Returns true, or false and why.
+-- along. A campaign that is given here is the server's own as soon as the old world is gone, if this server plays one. Returns
+-- true, or false and why.
 function Running.nextRound(self: Server, made: Made?, name: string?): (boolean, string?)
 	self.game:settle()
-	local world = campaignOf(self.game, self.runner)
-	if self.campaign ~= nil and world ~= nil then
-		-- What it goes on from, now or after the round that comes between.
-		self.campaign:take(world)
+	local campaign, given = self.campaign, made
+	if campaign ~= nil then
+		local world = campaignOf(self.game, self.runner)
+		if world ~= nil then
+			-- What it goes on from, now or after the round that comes between, or if the one that is given can't be.
+			campaign:take(world)
+		end
+		given = campaign:given(made)
 	end
-	local ok, why = self.game:next(made, name)
+	local ok, why = self.game:next(given, name)
 	if not self.stopped then
 		-- It may stand still since a world failed.
 		self.runner:start()
