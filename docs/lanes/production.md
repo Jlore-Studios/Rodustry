@@ -151,6 +151,7 @@ What differed, each fixed, with a test that failed before:
 
 `tests/core/logic/SecondReading.spec.luau` holds them to `production-logic.json` (`tools/extract/VectorsProductionLogic.java`),
 and `LogicEditor.spec` has the log's test.
+Loop 2 on `train/1223-1900` at 79ab2184 with this slice: 4,727 tests, 168 parity scenarios and the content check, none failing.
 
 Seen and left as it is:
 
