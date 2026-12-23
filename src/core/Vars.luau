@@ -18,6 +18,7 @@ local EventType = require("./game/EventType")
 local Events = require("./arc/Events")
 local GameState = require("./core/GameState")
 local Log = require("./arc/util/Log")
+local Loadable = require("./arc/assets/Loadable")
 local Net = require("./net/Net")
 local Num = require("./java/Num")
 local PhysicsProcess = require("./async/PhysicsProcess")
@@ -30,6 +31,7 @@ local World = require("./core/World")
 local f32 = Num.f32
 
 local Vars = {}
+Vars.__index = Vars
 
 -- Whether to load locales.
 Vars.loadLocales = true
@@ -671,5 +673,23 @@ function Vars.loadSettings()
 		end)
 	end
 end
+
+-- new Vars(), which a client's launcher gives its assets to load. Vars is a Loadable.
+function Vars.new(): any
+	local Class = (require :: any)("./java/Class")
+	if Class.ofModule(Vars) == nil then
+		Class.define(Vars, { name = "mindustry.Vars", kind = "class", interfaces = { "arc.assets.Loadable" } })
+	end
+	return setmetatable({}, Vars :: any)
+end
+
+function Vars.loadAsync(_self: any)
+	Vars.loadSettings()
+	Vars.init()
+end
+
+Vars.loadSync = Loadable.loadSync
+Vars.getName = Loadable.getName
+Vars.getDependencies = Loadable.getDependencies
 
 return Vars
