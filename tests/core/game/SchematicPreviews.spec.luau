@@ -4,6 +4,8 @@
 -- (tools/extract/VectorsLiquidsPreviews.java, which says what is in it).
 local fs = require("@lune/fs")
 local assert = require("../../assert")
+local Blending = require("../../../src/core/arc/graphics/Blending")
+local Color = require("../../../src/core/arc/graphics/Color")
 local Core: any = require("../../../src/core/arc/Core")
 local Draw: any = require("../../../src/core/arc/graphics/g2d/Draw")
 local drawn = require("../../drawn")
@@ -13,10 +15,13 @@ local frames = require("../../frames")
 local json = require("../../../tools/json")
 local keep = require("../../keep")
 local Log = require("../../../src/core/arc/util/Log") :: any
+local Mat = require("../../../src/core/arc/math/Mat")
 local Schematics = require("../../../src/core/game/Schematics") :: any
 local Settings = require("../../../src/core/arc/Settings")
 local Sprites = require("../../../src/view/Sprites")
+local Team = require("../../../src/core/game/Team")
 local Tile = require("../../../src/core/world/Tile") :: any
+local Time = require("../../../src/core/arc/util/Time")
 local Vars: any = require("../../../src/core/Vars")
 
 local java: any = json.decode(fs.readFile("data/upstream/vectors/liquids-previews.json"))
@@ -43,6 +48,7 @@ local function game(body: (list: any, made: any) -> ())
 	}
 	local made = Schematics.new()
 	Vars.schematics = made
+	Vars.player = { team = Team.derelict }
 	local ok, why = pcall(function()
 		made:load()
 		assert.equal(made.shadowBuffer, nil)
@@ -104,7 +110,19 @@ return keep({ Core, Vars, FileSystem, Log }, {
 				else
 					local s = all[step[2] + 1]
 					if op == "preview" then
+						Draw.proj(step[2] + 1, 2, 300, 200 + step[2])
+						Draw.trans(Mat.new():setToTranslation(3 + step[2], 4):scale(2, 0.5))
+						Draw.blend(Blending.additive)
+						Draw.color(0.5, 0.25, 1, 0.75)
+						Draw.mixcol(Color.scarlet, 0.5)
+						Vars.emptyTile.x, Vars.emptyTile.y = 7, 9
+						local had = made:hasPreview(s)
 						local texture = made:getPreview(s)
+						local back = if had then { 7, 9 } else { 0, 0 }
+						assert.equal({ Vars.emptyTile.x, Vars.emptyTile.y }, back, label)
+						Draw.rect(Core.atlas:find("router"), 1, 2)
+						Draw.reset()
+						Draw.blend()
 						name(texture)
 						textures[texture] = textures[texture] or false
 						assert.equal(texture, made:getBuffer(s):getTexture())
@@ -139,6 +157,30 @@ return keep({ Core, Vars, FileSystem, Log }, {
 				end
 				assert.equal(has, step[5], label)
 			end
+		end)
+	end,
+
+	["a phone lets go of the oldest past 32, at most every two seconds"] = function()
+		game(function(list, made)
+			local all = readAll()
+			Vars.mobile = true
+			list:begin()
+			for i = 1, 33 do
+				made:getPreview(all[i])
+			end
+			-- More than 32 there were none of yet.
+			assert.equal(made.lastClearTime, 0)
+			made:getPreview(all[34])
+			assert.equal({ made:hasPreview(all[1]), made:hasPreview(all[2]) }, { false, true })
+			local cleared = made.lastClearTime
+			assert.equal(cleared, Time.millis())
+			for ago, stays in { [1999] = true, [2000] = true, [2001] = false } do
+				made.lastClearTime = Time.millis() - ago
+				made:getPreview(all[1])
+				made:getPreview(all[1])
+				assert.equal(made.lastClearTime == Time.millis() - ago, stays, tostring(ago))
+			end
+			list:finish()
 		end)
 	end,
 

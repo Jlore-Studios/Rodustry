@@ -87,6 +87,20 @@ return keep({ Core, Vars }, {
 	["a new scale that no one answers for"] = function()
 		play("left", true)
 	end,
+	["a new scale that runs out to the frame"] = function()
+		play("exact", true)
+		play("nearly", true)
+	end,
+	["a scale that no one has set"] = function()
+		screens.hosted(java, function()
+			Core.settings = Settings.new()
+			Vars.platform = { updateRPC = function() end }
+			scenes.app.post = function()
+				error("it asks")
+			end
+			Control.init(setmetatable({}, Control))
+		end, BUNDLE)
+	end,
 	["a scale that didn't change"] = function()
 		play("unchanged", false)
 	end,
