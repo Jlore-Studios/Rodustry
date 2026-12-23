@@ -10,6 +10,7 @@
 local ContentType = require("../../src/core/ctype/ContentType")
 local Events = require("../../src/core/arc/Events")
 local EventType = require("../../src/core/game/EventType")
+local FileSystem: any = require("../../src/core/java/FileSystem")
 local Files = require("../../src/api/Files")
 local GameState: any = require("../../src/core/core/GameState")
 local Gamemode: any = require("../../src/core/game/Gamemode")
@@ -29,6 +30,10 @@ local NULL = digest.NULL
 -- The bytes of one of Mindustry's own maps, by its place in core/assets/maps ("default/fork"): whoever runs the scenarios
 -- gives this, where one names a map.
 lib.mapFile = nil :: ((name: string) -> buffer)?
+
+-- One of the game's other files, by its path in core/assets, or nil where there is none: a launch reads the parts that
+-- enemy bases are built from. Without this it has none, and a map whose enemy builds errors.
+lib.asset = nil :: ((path: string) -> buffer?)?
 
 export type Object = { [string]: any }
 
@@ -134,7 +139,14 @@ local function enter(): Host.Host
 		host:enter()
 		return host
 	end
-	local launched = Host.launch()
+	local files = FileSystem.current
+	local before = files.resource
+	files.resource = lib.asset or before
+	local ok, launched: any = pcall(Host.launch)
+	files.resource = before
+	if not ok then
+		error(launched, 0)
+	end
 	host = launched
 	return launched
 end
@@ -495,6 +507,7 @@ local function loadFile(scenario: Scenario)
 	local rules = Files.loadMap(lib.mapFile(map.file), mode)
 	Vars.state.rules = rules
 	setRules(rules, scenario.rules)
+	Files.checkBases(rules)
 	Events.fire(EventType.RulesLoadEvent.new(rules))
 end
 
