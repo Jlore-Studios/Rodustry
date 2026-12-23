@@ -1,9 +1,10 @@
 #!/bin/sh
 # Rodustry: original file (GPL-3.0).
 # Runs the content extractor (tools/extract/ContentDump.java, docs/PLAN.md M2) and the test vectors
-# (tools/extract/Vectors.java, M3) inside upstream Mindustry's tests module (tools/upstream-test.sh), and writes their
-# output to data/upstream/content/ and data/upstream/vectors/. Both run twice and must come out byte for byte the same
-# both times, so nothing in them depends on hash order, memory addresses or the clock.
+# (tools/extract/Vectors.java, M3, and each lane's Vectors<Lane>.java) inside upstream Mindustry's tests module
+# (tools/upstream-test.sh), and writes their output to data/upstream/content/ and data/upstream/vectors/. They run twice
+# and must come out byte for byte the same both times, so nothing in them depends on hash order, memory addresses or
+# the clock.
 set -eu
 cd "$(dirname "$0")/../.."
 . tools/upstream.env
@@ -11,7 +12,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 for run in a b; do
-	RODUSTRY_OUT="$work/$run" sh tools/upstream-test.sh tools/extract/ContentDump.java tools/extract/Vectors.java
+	RODUSTRY_OUT="$work/$run" sh tools/upstream-test.sh tools/extract/ContentDump.java tools/extract/Vectors*.java
 done
 if ! diff -r "$work/a" "$work/b" >/dev/null; then
 	echo "extract: two runs wrote different dumps; something in it is not deterministic:" >&2
