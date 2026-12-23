@@ -58,6 +58,13 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
    worlds, by seeded keys, axes and flags of the scene, the interface and the game. `VectorsAiDesktop.java` has what it
    builds: the hints, the schematic's controls and the buttons over the blocks. `tests/inputs.luau` holds the world, the
    stand-ins and the log that the specs of the input share.
+9. **`MobileInput`, and the last paths of `InputHandler` and `SettingsMenuDialog`** (`lane/ai-09-mobile`), all whole.
+   - `VectorsAiMobile.java` takes 40 worlds through 50 steps each: a state, a gesture, an update and a drawing.
+     `VectorsAiDesktop.java` has the touch buttons, step by step.
+   - About 1,200 random mutants of `MobileInput`. Those alive drop a rounding that is exact here, unset a field that is nil
+     already, or leave out `onNewPlan`, which no block of upstream's overrides.
+   - A phone's setting for the keyboard makes a `DesktopInput` or a `MobileInput`, and `communityservers` fetches: the
+     "settings" case of `VectorsArcDialogs.java`.
 
 ## Decisions
 
@@ -85,6 +92,9 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
   `canDropPayload` reads before anything sets it) and the handler's own fields.
 - **`texts()` runs last in `VectorsAi`.** It makes a `UnitCommand`, which joins the content that other cases draw from.
 
+- **A static that upstream works out from `mobile`** as its class loads (`playerSelectRange`) is read when it is used. A
+  module here can load before the game knows that it is on a phone, or after another spec said that it is.
+- **What `Core.app` is told to run** waits in `MobileInput.spec` for a frame that never comes, as it does in Java's tests.
 - **`DesktopInput` and the clock.** Java's `Time.millis` can't be set, so a time is either far ahead of it or 0, and the
   log only says whether an update changed it. The spec's clock stands still.
 - **What the net can be** in those worlds: a host or a client, never both, and a client is active. Upstream's `Call` runs
@@ -92,25 +102,12 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 
 ## Next
 
-The coordinator gave this lane all of `mindustry/input` but `Placement` and `PlaceMode`, which ui ported.
-
-9. `MobileInput` (`lane/ai-09-mobile`), the same way.
-
-`lane/units-14-hud` sets `InputHandler`'s three fragments, so this lane leaves them alone. `Control.input` is still a
-stand-in: `Control` can make a `DesktopInput` now.
+`mindustry/ai`, `entities/units/AIController` and `mindustry/input` are ported and tested. What is left is speed (M17) for
+`mindustry/input`, where a client's frame shows any of it.
 
 ## Needs
 
-- **world:** `Block.drawPlaceText`, the label over another player's plan, still errors. `Fonts` is there for it now.
-- **net:** `Vars.netClient` set, which a client's `unitEnteredPayload` calls.
-- **units:** the three block fragments in `InputHandler` (done on `lane/units-14-hud`).
-- **Whoever has `Control`:** `Control.input`, from `DesktopInput` or `MobileInput`.
-- **world:** `ConstructBuild.tapped` is ported here, since a tap on a site reaches it. `getCursor` is still that lane's.
-- **pathfinding:** `Vars.init` making `Vars.pathfinder`, `Vars.controlPath`, `Vars.spawner` and `Vars.indexer`.
-- **world, distribution, payloads, defense:** `ConstructBlock.ConstructBuild`, `CoreBlock.CoreBuild`,
-  `UnitCargoUnloadPoint`'s building and `BaseTurret.BaseTurretBuild`, by those names. `Tile.solid` and `getLinkedTilesAs`
-  with a building or a block bigger than a tile.
-- **game:** `Teams.updateTeamStats`.
+Nothing.
 
 ## Open problems
 

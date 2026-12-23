@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/input/InputHandler.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: what a client does as a unit goes into a building needs Vars.netClient.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: names that clash are renamed, and a rejected action is an error.
 
 -- A player's input: what they place, configure and command. The remote methods are what a player, a processor or the AI
 -- asks of the game; gen/Call runs them.
@@ -22,8 +22,6 @@
 -- - controlGroups is from 1, and has nil where Java's array has null. Its n is its length.
 --
 -- - Drawing works in doubles, as Draw's header says, but for what a rectangle's test decides.
---
--- What a client does as a unit goes into a building needs Vars.netClient, and errors without it.
 local Administration = require("../net/Administration")
 local Call = require("../gen/Call")
 local Color = require("../arc/graphics/Color")
@@ -116,10 +114,6 @@ local tmpBuildings = Seq.new(false)
 
 local function is(x: any, name: string): boolean
 	return EntityProcess.is(x, name)
-end
-
-local function notPorted(what: string): never
-	error(`InputHandler: not yet ported ({what})`, 3)
 end
 
 -- netServer.admins.allowAction(player, type, setter) and allowAction(player, type, tile, setter)
@@ -875,11 +869,7 @@ function InputHandler.unitEnteredPayload(unit: any?, build: any?)
 
 	--clear removed state of unit so it can be synced
 	if Vars.net:client() then
-		local netClient = (Vars :: any).netClient
-		if netClient == nil then
-			notPorted("Vars.netClient")
-		end
-		netClient:clearRemovedEntity(unit.id)
+		(Vars :: any).netClient:clearRemovedEntity(unit.id)
 	end
 
 	local unitPay = UnitPayload.new(unit)

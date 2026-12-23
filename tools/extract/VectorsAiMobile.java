@@ -118,7 +118,7 @@ public class VectorsAiMobile{
     static void prepare(Rand rand, Mobile on){
         int x = Mathf.clamp(World.toTile(Core.input.mouseWorldX()), 0, W - 1), y = Mathf.clamp(World.toTile(Core.input.mouseWorldY()), 0, H - 1);
         wantedOp = -1;
-        switch(rand.random(29)){
+        switch(rand.random(30)){
             case 0, 1 -> {
                 on.block = block(rand, placed);
                 on.rotation = rand.random(3);
@@ -297,8 +297,22 @@ public class VectorsAiMobile{
                 Core.settings.put("autotarget", true);
                 Building build = builds.get(rand.random(builds.size - 1));
                 if(build.isValid()) damage(build, 7f);
-                if(one(rand, 1)) player.of.set(-900f, -900f);
-                else player.of.set(build.x - 130f, build.y); // what else is there is mostly too far to shoot
+                if(one(rand, 1)){
+                    player.of.set(-900f, -900f);
+                    // and maybe one of them there too, with nothing to shoot around
+                    if(one(rand, 1)){
+                        player.of = units[1];
+                        player.of.mineTile = null;
+                        player.of.plans.clear();
+                        player.of.set(-900f, -900f);
+                        for(Building b : builds){
+                            if(!b.isValid() || b.team != Team.sharded) continue;
+                            damage(b, 7f);
+                            b.set(-800f, -900f);
+                            break;
+                        }
+                    }
+                }else player.of.set(build);
             }
             case 25 -> {
                 // the last plan placed: a turret among others, or a bridge
@@ -329,10 +343,18 @@ public class VectorsAiMobile{
                 idle(on);
                 player.of = units[1];
                 if(player.of instanceof Payloadc pay) pay.payloads().clear();
-                Unit near = UnitTypes.dagger.create(one(rand, 5) ? Team.crux : Team.sharded);
-                near.id = FIRST + 51;
+                Unit near = units[rand.random(2, 4)];
                 near.set(player.of);
                 on.payloadTarget = near;
+            }
+            case 29 -> {
+                // a unit under the finger
+                idle(on);
+                player.of = units[1];
+                if(player.of instanceof Payloadc pay) pay.payloads().clear();
+                units[2].set(Core.input.mouseWorldX(), Core.input.mouseWorldY());
+                updateTeams();
+                wantedOp = LONG_PRESS;
             }
             default -> idle(on);
         }

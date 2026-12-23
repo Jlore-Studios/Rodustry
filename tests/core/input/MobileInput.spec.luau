@@ -427,9 +427,22 @@ preparations[24] = function(rand)
 	end
 	if one(rand, 1) then
 		player.unit:set(-900, -900)
+		-- and maybe one of them there too, with nothing to shoot around
+		if one(rand, 1) then
+			player.unit = units[2]
+			player.unit.mineTile = nil
+			player.unit.plans:clear()
+			player.unit:set(-900, -900)
+			for _, b in builds do
+				if b:isValid() and b.team == Team.sharded then
+					damage(b, 7)
+					b.x, b.y = -800, -900
+					break
+				end
+			end
+		end
 	else
-		-- what else is there is mostly too far to shoot
-		player.unit:set(build.x - 130, build.y)
+		player.unit:set(build)
 	end
 end
 preparations[25] = function(rand, x, y)
@@ -472,12 +485,23 @@ preparations[28] = function(rand)
 	if EntityProcess.is(player.unit, "PayloadComp") then
 		player.unit.payloads:clear()
 	end
-	local near = Vars.content:unit("dagger"):create(if one(rand, 5) then Team.crux else Team.sharded)
-	near.id = inputs.FIRST + 51
+	local near = units[rand:randomInt(2, 4) + 1]
 	near:set(player.unit)
 	on.payloadTarget = near
 end
-preparations[29] = idle
+preparations[29] = function()
+	-- a unit under the finger
+	idle()
+	player.unit = units[2]
+	if EntityProcess.is(player.unit, "PayloadComp") then
+		player.unit.payloads:clear()
+	end
+	local mouseX = Core.input:mouseWorldX()
+	units[3]:set(mouseX, Core.input:mouseWorldY())
+	inputs.updateTeams()
+	wantedOp = LONG_PRESS
+end
+preparations[30] = idle
 
 local BUTTON = KeyCode.mouseLeft
 
@@ -723,7 +747,7 @@ local function step(rand: any, i: number)
 	local x = Mathf.clampInt(World.toTile(Core.input:mouseWorldX()), 0, W - 1)
 	local y = Mathf.clampInt(World.toTile(Core.input:mouseWorldY()), 0, H - 1)
 	wantedOp = nil
-	preparations[rand:randomInt(29)](rand, x, y)
+	preparations[rand:randomInt(30)](rand, x, y)
 	keys:clear()
 	press(rand)
 	local rules = Vars.state.rules

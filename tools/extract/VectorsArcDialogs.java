@@ -96,6 +96,10 @@ public class VectorsArcDialogs{
         @Override public void close(){ told.append("closes "); }
     }
 
+    static class ToldControl extends Control{
+        @Override public void setInput(InputHandler on){ told.append("input ").append(on.getClass().getSimpleName()).append(' '); }
+    }
+
     static class ToldRenderer extends Renderer{
         @Override public void toggleBloom(boolean on){ told.append("bloom ").append(on).append(' '); }
     }
@@ -535,7 +539,7 @@ public class VectorsArcDialogs{
             Vars.ui.settings = null;
             Vars.ui.consolefrag = null;
             Vars.renderer = blank(ToldRenderer.class);
-            Vars.control = blank(Control.class);
+            Vars.control = blank(ToldControl.class);
             Vars.control.saves = saves;
             Vars.universe = new Universe(){
                 @Override public void clearLoadoutInfo(){ told.append("loadout "); }
@@ -615,6 +619,28 @@ public class VectorsArcDialogs{
         });
         c.ops.put("mobile", v -> Vars.mobile = v > 0);
         c.ops.put("ios", v -> Vars.ios = v > 0);
+        // whether the keyboard is what a phone's texts are typed with
+        c.ops.put("typed", v -> told.append(Core.input.useKeyboard()).append(' '));
+        // a list of servers from before, and one that was fetched. What it asks for fails at once, and says nothing then.
+        c.ops.put("serve", v -> {
+            Arrays.fill(Vars.serverJsonURLs, "none");
+            Mathf.rand.setSeed(7); // it shuffles them
+            Vars.fetchedServers = true;
+            Vars.serverCacheFile = root.child("server_list.json");
+            Vars.serverCacheFile.writeString("[{\"name\": \"abc\", \"address\": [\"a\", \"b\"]}, {\"name\": \"ca\", \"address\": \"c\"}]");
+            Vars.defaultServers.add(new mindustry.net.ServerGroup("bca", new String[]{"a"}));
+        });
+        c.ops.put("servers", v -> {
+            told.append(Vars.loadedServerCache).append(' ');
+            for(var list : List.of(Vars.defaultServers, Vars.cachedServers)) for(var group : list) told.append(group.name).append(' ').append(String.join(",", group.addresses)).append(' ');
+        });
+        c.ops.put("unserve", v -> {
+            Vars.defaultServers.clear();
+            Vars.cachedServers.clear();
+            Vars.loadedServerCache = false; // fetchedServers stays, for a request that fails late
+        });
+        // a phone's dialog, once it was set to use the keyboard
+        c.ops.put("phone", v -> dialogs[1] = new SettingsMenuDialog());
         c.ops.put("filters", v -> { for(Texture tex : Core.atlas.getTextures()) told.append(tex.getMinFilter()).append(' ').append(tex.getMagFilter()).append(' '); });
         c.ops.put("yes", v -> confirmed.run());
         c.ops.put("choose", v -> {
@@ -701,7 +727,10 @@ public class VectorsArcDialogs{
             "research", 0, "keep", 0, "button", 23, "yes", 0, "keys", 0, "button", 24, "yes", 0, "sectors", 0, "keys", 0, "button", 22, "act", 0.1, "key", escape, "act", 0.6, "act", 0.1, "key", escape, "act", 0.6, "act", 0.1, "sectors", 1, "button", 16, "yes", 0, "button", 15, "yes", 0, "button", 12, "yes", 0, "folder", 0, "kept", 0,
             "key", escape, "act", 0.6, "act", 0.1, "key", escape, "act", 0.6, "act", 0.1,
             // a phone's
-            "mobile", 1, "show", 1, "act", 0.5, "act", 0.1, "button", 0, "act", 0.1, "key", escape, "button", 1, "act", 0.1, "check", 0, "check", 0, "kept", 0, "hide", 1, "act", 0.6, "act", 0.1, "show", 1, "act", 0.1, "hide", 1, "act", 0.6, "act", 0.1, "ios", 1, "show", 2, "act", 0.1, "button", 1, "act", 0.1, "button", -1, "act", 0.1, "button", 5, "act", 0.1, "key", escape, "button", 4, "act", 0.1, "ios", 0, "mobile", 0};
+            "mobile", 1, "show", 1, "act", 0.5, "act", 0.1, "button", 0, "act", 0.1,
+            // its inputs, and the servers of the community
+            "check", 1, "typed", 0, "check", 1, "typed", 0, "serve", 0, "servers", 0, "check", 2, "servers", 0, "check", 2, "servers", 0, "check", 2, "servers", 0, "unserve", 0, "check", 1, "typed", 0,
+            "key", escape, "button", 1, "act", 0.1, "check", 0, "check", 0, "kept", 0, "hide", 1, "act", 0.6, "act", 0.1, "show", 1, "act", 0.1, "hide", 1, "act", 0.6, "act", 0.1, "ios", 1, "show", 2, "act", 0.1, "button", 1, "act", 0.1, "button", -1, "act", 0.1, "button", 5, "act", 0.1, "key", escape, "button", 4, "act", 0.1, "ios", 0, "phone", 0, "typed", 0, "mobile", 0};
         return c;
     }
 

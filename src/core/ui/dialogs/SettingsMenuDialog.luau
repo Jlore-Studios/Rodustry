@@ -1,12 +1,8 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/SettingsMenuDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no JoinDialog to fetch servers, nor a phone's inputs.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: visible(int) and back() are local functions.
 
 -- The game's settings, by category, and what clears, exports and imports a player's data.
---
--- Partial (port/status.json), each erroring "not yet ported":
--- - Turning communityservers on: JoinDialog.fetchServers.
--- - A phone's keyboard setting, on or off: DesktopInput and MobileInput.
 --
 -- The translation:
 -- - The private visible(int) and back() are local functions: an element has a field `visible`.
@@ -54,10 +50,6 @@ local ZipOutputStream = require("../../java/ZipOutputStream")
 
 local f32 = Num.f32
 local TextureFilter = Texture.TextureFilter
-
-local function notPorted(what: string): never
-	return error(`SettingsMenuDialog: not yet ported ({what})`, 0)
-end
 
 -- How wide a setting may be: Math.min(500f, Core.graphics.getWidth() / 1.2f / Scl.scl(1f)).
 local function maxWidth(): number
@@ -785,9 +777,12 @@ local function times(i: number): string
 	return `{i}x`
 end
 
--- Not yet ported: control.setInput(new DesktopInput()), or a MobileInput, and input.setUseKeyboard.
-local function setKeyboard(_keyboard: boolean)
-	notPorted("DesktopInput and MobileInput")
+-- Whether a phone is played with a keyboard. The inputs, and JoinDialog below, load when they are first asked for: they
+-- load much of the interface, which can be what loads this.
+local function setKeyboard(keyboard: boolean)
+	local handler: any = if keyboard then require("../../input/DesktopInput") else require("../../input/MobileInput")
+	Vars.control:setInput(handler.new())
+	Core.input:setUseKeyboard(keyboard)
 end
 
 local function filterTextures(filter: any)
@@ -820,7 +815,7 @@ function SettingsMenuDialog.addSettings(self: SettingsMenuDialog)
 	game_:checkPref("communityservers", true, function(val)
 		Vars.defaultServers:clear()
 		if val then
-			notPorted("JoinDialog")
+			(require :: any)("./JoinDialog").fetchServers()
 		end
 	end)
 
