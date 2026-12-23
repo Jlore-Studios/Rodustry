@@ -226,6 +226,18 @@ return keep({ Core, Vars, FileSystem }, {
 		assert.equal({ info.icon, info.contentIcon }, {})
 		assert.equal((world:apply("b", { type = "sectorIcon", sector = "groundZero" })), false)
 		assert.equal(#told("b"), 0)
+
+		-- Their screens show a name as soon as it is chosen: whom the game refuses one hears what the sector is called.
+		world:step(40)
+		told("a")
+		assert.equal((world:apply("a", { type = "renameSector", sector = "groundZero", name = "" })), false)
+		world:step(1)
+		news = told("a")
+		assert.equal({ #news, news[1].whole, #news[1].settings }, { 1, false, 1 } :: { any })
+		assert.truthy(string.find(news[1].settings[1].key, "^serpulo%-s%-%d+%-info$") ~= nil)
+		assert.equal((world:apply("b", { type = "renameSector", sector = "groundZero", name = "" })), false)
+		world:step(40)
+		assert.equal({ #told("a"), #told("b") }, { 0, 0 })
 	end),
 
 	["the accelerator launches its core to another sector"] = hostcampaign.closing(function()

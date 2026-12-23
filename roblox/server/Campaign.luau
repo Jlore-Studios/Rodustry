@@ -1,0 +1,239 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- The campaign that a place's server plays (Server.start's option `campaign`, docs/API.md, "A campaign's server"): what its
+-- world is made of, whenever that begins, and its saves, in a store and for the next world here.
+--
+--   local campaign = Campaign.new(options, { clock = os.clock, wait = task.wait, spawn = task.spawn, notKept = ... })
+--   campaign:begin(Game.make)     loads it and makes its first world; yields if the store does
+--   campaign.made                 what createWorld takes to go on with it. The same table all along, with the newest state.
+--   campaign:hear(event)          each event of its world
+--   campaign:take(world)          has the newest state be what this world is now
+--   campaign:update(world)        every few seconds: saves it if it is time. No world: there is none, or it isn't a campaign.
+--   campaign:close(world)         the last save, for which it yields, and lets go of it. Whoever calls it again waits too.
+--
+-- To write a campaign takes as long as to save its sector's map, in one piece. So it is done as a sector begins, is captured
+-- or lost, and every two minutes, as upstream's own autosave.
+local CampaignStore = require("./CampaignStore")
+
+local Campaign = {}
+Campaign.__index = Campaign
+
+-- The seconds from one save to the next, and the least when something has happened that is worth one.
+Campaign.EVERY, Campaign.SOON = 120, 30
+-- How often the last save is tried, and the seconds before the next try, twice as many each time. The server has 30
+-- seconds to close.
+Campaign.TRIES, Campaign.WAIT = 4, 1
+
+local WORTH = { sectorStarted = true, sectorCaptured = true, sectorLost = true }
+
+-- What a place says of it.
+export type Options = {
+	-- Whose it is: they research and launch. Nobody's, if nil. Asked each time a player enters.
+	isOwner: ((player: Player) -> boolean)?,
+	-- Its planets, "serpulo" and "erekir": both, if nil.
+	planets: { string }?,
+	-- Where it is between servers: nowhere, if nil.
+	store: CampaignStore.Interface?,
+	-- For a campaign that the store doesn't have yet: a state to go on with, a new one if nil, and the sector to begin on.
+	state: buffer?,
+	sector: any,
+	seed: number?,
+}
+
+local FIELDS: { [string]: { string } } = {
+	isOwner = { "function" },
+	planets = { "table" },
+	store = { "table" },
+	state = { "buffer" },
+	sector = { "string", "table" },
+	seed = { "number" },
+}
+
+export type Host = {
+	clock: () -> number,
+	wait: (seconds: number) -> (),
+	spawn: (run: () -> ()) -> (),
+	-- Hears that it couldn't be saved, and whether this server won't any more: another one has it.
+	notKept: (problem: string, over: boolean) -> (),
+}
+
+export type Campaign = typeof(setmetatable(
+	{} :: {
+		options: Options,
+		host: Host,
+		made: any,
+		-- Whether this server has loaded it and may save it.
+		held: boolean,
+		-- Whether the store has yet to get the newest state, and whether something has happened that is worth a save.
+		unsaved: boolean,
+		due: boolean,
+		-- When it was last saved, or that was tried, and the world and its tick that the newest state is of.
+		saved: number,
+		world: any,
+		tick: number,
+		busy: boolean,
+		closed: boolean,
+		done: boolean,
+	},
+	Campaign
+))
+
+-- Errors if a place's options can't be.
+function Campaign.check(options: Options)
+	for name, value in options :: any do
+		local kinds = FIELDS[name]
+		if kinds == nil then
+			error(`Rodustry: campaign has no "{tostring(name)}"`, 0)
+		elseif table.find(kinds, type(value)) == nil then
+			error(`Rodustry: campaign's "{name}" is a {table.concat(kinds, " or a ")}, not a {type(value)}`, 0)
+		end
+	end
+	local store: any = options.store
+	if store ~= nil and (type(store.load) ~= "function" or type(store.save) ~= "function") then
+		error(`Rodustry: campaign's "store" has the functions load and save`, 0)
+	end
+end
+
+function Campaign.new(options: Options, host: Host): Campaign
+	Campaign.check(options)
+	return setmetatable({
+		options = options,
+		host = host,
+		made = {
+			campaign = { state = options.state, sector = options.sector },
+			planets = options.planets,
+			seed = options.seed,
+		},
+		held = false,
+		unsaved = false,
+		due = false,
+		saved = host.clock(),
+		world = nil :: any,
+		tick = 0,
+		busy = false,
+		closed = false,
+		done = false,
+	}, Campaign)
+end
+
+-- Loads the campaign and makes its first world. Errors if either can't be: then this server has let go of it.
+function Campaign.begin(self: Campaign, make: (made: any) -> any): any
+	local store = self.options.store
+	if store ~= nil then
+		local ok, state: any = pcall(function(): any
+			return store:load()
+		end)
+		if not ok then
+			error(`Rodustry: the campaign can't be loaded: {state}`, 0)
+		end
+		self.held = true
+		if state ~= nil then
+			self.made.campaign = { state = state }
+		end
+	end
+	local ok, world: any = pcall(make, self.made)
+	if not ok then
+		if store ~= nil then
+			self.held = false
+			pcall(function()
+				store:save(nil, true)
+			end)
+		end
+		error(world, 0)
+	end
+	-- From here on it is where it was last.
+	self.made.campaign.sector = nil
+	self.saved = self.host.clock()
+	return world
+end
+
+function Campaign.hear(self: Campaign, event: any)
+	self.due = self.due or WORTH[event.type] == true
+end
+
+-- Whether this world has gone on since the newest state.
+local function moved(self: Campaign, world: any): boolean
+	return self.world ~= world or self.tick ~= world:status().tick
+end
+
+local function take(self: Campaign, world: any)
+	local ok, state: any = pcall(function(): any
+		return world:saveCampaign()
+	end)
+	if ok then
+		self.made.campaign = { state = state }
+		self.world, self.tick, self.unsaved = world, world:status().tick, true
+	else
+		self.host.notKept(tostring(state), false)
+	end
+end
+
+function Campaign.take(self: Campaign, world: any)
+	if not self.closed and (self.due or moved(self, world)) then
+		take(self, world)
+	end
+end
+
+-- Has the store save the newest state, or hold it, if it has that. Yields. Returns whether there is nothing left to try.
+local function save(self: Campaign, leaving: boolean): boolean
+	local store = self.options.store :: CampaignStore.Interface
+	local state = if self.unsaved then self.made.campaign.state else nil
+	self.busy, self.unsaved = true, false
+	local ok, ours: any = pcall(function(): any
+		return store:save(state, leaving)
+	end)
+	self.busy = false
+	if not ok then
+		self.unsaved = self.unsaved or state ~= nil
+		self.host.notKept(tostring(ours), false)
+	elseif not ours then
+		self.held = false
+		self.host.notKept("another server has this campaign", true)
+	end
+	return ok
+end
+
+function Campaign.update(self: Campaign, world: any?)
+	local since = self.host.clock() - self.saved
+	if self.closed or self.busy or since < (if self.due then Campaign.SOON else Campaign.EVERY) then
+		return
+	end
+	self.saved = self.host.clock()
+	if world ~= nil then
+		self:take(world)
+		self.due = false
+	end
+	if self.held then
+		self.host.spawn(function()
+			save(self, false)
+		end)
+	end
+end
+
+function Campaign.close(self: Campaign, world: any?)
+	if self.closed then
+		while not self.done do
+			self.host.wait(0.1)
+		end
+		return
+	end
+	if world ~= nil then
+		self:take(world)
+	end
+	self.closed = true
+	while self.busy do
+		self.host.wait(0.1)
+	end
+	local seconds = Campaign.WAIT
+	for try = 1, Campaign.TRIES do
+		if not self.held or save(self, true) then
+			break
+		elseif try < Campaign.TRIES then
+			self.host.wait(seconds)
+			seconds *= 2
+		end
+	end
+	self.done = true
+end
+
+return Campaign

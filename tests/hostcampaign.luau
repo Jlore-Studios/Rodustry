@@ -12,7 +12,8 @@ local hostcampaign = {}
 
 local open: { any } = {}
 
-local function read(path: string): buffer?
+-- The game's files, as useFiles takes them.
+function hostcampaign.read(path: string): buffer?
 	local source = `upstream/mindustry/core/assets/{path}`
 	if string.sub(path, 1, 5) == "maps/" and fs.isFile(source) then
 		return buffer.fromstring(fs.readFile(source))
@@ -33,7 +34,7 @@ end
 function hostcampaign.closing(body: () -> ()): () -> ()
 	return function()
 		local before = FileSystem.current.resource
-		Api.useFiles(read)
+		Api.useFiles(hostcampaign.read)
 		local ok, err = pcall(body)
 		for _, world in open do
 			world:close()
