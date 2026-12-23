@@ -22,6 +22,7 @@ local Reads = require("../src/core/arc/util/io/Reads")
 local Team = require("../src/core/game/Team")
 local Time = require("../src/core/arc/util/Time")
 local Vars = require("../src/core/Vars")
+local World = require("../src/core/core/World")
 local Writes = require("../src/core/arc/util/io/Writes")
 local longhex = require("./longhex")
 
@@ -74,6 +75,7 @@ local function launch()
 	if logic == nil then
 		Vars.headless = true
 		Vars.init()
+		Vars.world = World.new()
 		Vars.content:createBaseContent()
 		logic = Logic.new()
 		Vars.content:init()

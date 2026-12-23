@@ -28,6 +28,7 @@ local DataInputStream = require("../../../../../src/core/java/DataInputStream")
 local DataOutputStream = require("../../../../../src/core/java/DataOutputStream")
 local Env = require("../../../../../src/core/world/meta/Env")
 local Fx = require("../../../../../src/core/content/Fx")
+local Groups = require("../../../../../src/core/gen/Groups")
 local Interp = require("../../../../../src/core/arc/math/Interp")
 local ItemStack = require("../../../../../src/core/type/ItemStack")
 local Items = require("../../../../../src/core/content/Items")
@@ -206,6 +207,20 @@ return {
 		function heldBuild.dropped(_self: any)
 			table.insert(calls, "dropped")
 		end
+		local holders: { any } = {}
+		function heldBuild.updatePayload(_self: any, unitHolder: any?, buildingHolder: any?)
+			table.insert(calls, "updatePayload")
+			holders = { unitHolder or "none", buildingHolder or "none" }
+		end
+		function heldBuild.onDestroyed(self: any)
+			table.insert(calls, `onDestroyed, dead {self.dead}`)
+		end
+		function heldBuild.set(_self: any, x: number, y: number)
+			table.insert(calls, `set {x}, {y}`)
+		end
+		function heldBuild.afterDestroyed(_self: any)
+			table.insert(calls, "afterDestroyed")
+		end
 
 		local payload = BuildPayload.new(heldBuild)
 		assert.truthy(BuildPayload.instanceOf(payload))
@@ -252,24 +267,24 @@ return {
 		-- the block type byte, the block id as a short, the version byte, then the building's bytes.
 		assert.equal(bytes(), string.format("01 %02X %02X 02 00 00 00 4D", router.id // 256, router.id % 256))
 
-		-- In a unit that may not update it, update stops at its guard; past
-		-- the guard it parks the building on the empty tile, then errors.
+		-- In a unit that may not update it, update stops at its guard. Past the guard it parks the building on the
+		-- empty tile, and the building updates knowing what holds it.
 		payload:update({}, nil)
 		assert.equal(heldBuild.tile, "somewhere", "the guard left it alone")
-		assert.errors(function()
-			payload:update(nil, nil)
-		end, "not yet ported (Building)")
+		assert.equal(#calls, 2)
+		payload:update(nil, "a building")
 		assert.truthy(rawequal(heldBuild.tile, Vars.emptyTile))
 		assert.equal(heldBuild.tile.x, 32767 - 20)
 		assert.equal(heldBuild.tile.y, 32767 - 20)
+		assert.equal(calls[3], "updatePayload")
+		assert.equal(holders[1], "none")
+		assert.equal(holders[2], "a building")
 
-		assert.errors(function()
-			payload:destroyed()
-		end, "not yet ported (Building)")
-		assert.equal(heldBuild.dead, true, "destroyed marks it dead first")
-		assert.errors(function()
-			payload:set(1, 2, 3)
-		end, "not yet ported (Building)")
+		payload:destroyed()
+		assert.equal(calls[4], "onDestroyed, dead true", "destroyed marks it dead first")
+		assert.equal(calls[5], "afterDestroyed")
+		payload:set(1, 2, 3)
+		assert.equal(calls[6], "set 1, 2", "a block keeps its own rotation")
 		assert.errors(function()
 			payload:draw()
 		end, "not yet ported (rendering)")
@@ -413,10 +428,21 @@ return {
 		small.rotation = 1
 		assert.equal(PayloadBlock.blends(fakeBuild(mainSize, 24, 24, 3, 3, small), 0), true, "north-facing checks X")
 
+		-- Below 0.55 the payload isn't read at all. From there it looks for units, and there are none here.
 		PayloadBlock.pushOutput({}, f32(0.54))
-		assert.errors(function()
-			PayloadBlock.pushOutput({}, f32(0.55))
-		end, "not yet ported (Groups)")
+		local sized = 0
+		local pushed = {}
+		function pushed.size(_self: any): number
+			sized += 1
+			return 24
+		end
+		function pushed.x(_self: any): number
+			return 40
+		end
+		pushed.y = pushed.x
+		Groups.init()
+		PayloadBlock.pushOutput(pushed, f32(0.55))
+		assert.equal(sized, 1)
 	end,
 
 	["BlockProducer eats the recipe scaled and cached; Constructor guards its recipe"] = function()
