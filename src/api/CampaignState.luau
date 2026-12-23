@@ -3,6 +3,7 @@
 -- A campaign as one buffer, for a host to keep (docs/API.md, "The campaign"): a zip as upstream's "export data" makes it
 -- (SettingsMenuDialog.exportData), with settings.bin and the sectors' saves in it. Of the settings it has only what is the
 -- campaign's, and only that is taken from one: a player's own export holds their name, their servers and more.
+local CampaignContent = require("../net/CampaignContent")
 local Core: any = require("../core/arc/Core")
 local Fi = require("../core/arc/files/Fi")
 local File = require("../core/java/File")
@@ -17,30 +18,6 @@ local ZipOutputStream = require("../core/java/ZipOutputStream")
 local CampaignState = {}
 
 local SETTINGS, SAVES = "settings.bin", "saves/"
-
--- The keys that hold a campaign: UnlockableContent's, TechNode's, Sector's, Planet's, Universe's and Saves'.
-local EXACT = { utimei = true, turn = true, ["last-sector-save"] = true, ["launch-resources-seq"] = true }
-local KEYS = {
-	"%-unlocked$",
-	"^req%-",
-	"%-s%-%d+%-info$",
-	"%-campaign%-rules$",
-	"%-campaign%-stats$",
-	"%-last%-sector$",
-	"^save%-sector%-",
-}
-
-local function isCampaigns(key: string): boolean
-	if EXACT[key] then
-		return true
-	end
-	for _, pattern in KEYS do
-		if string.find(key, pattern) ~= nil then
-			return true
-		end
-	end
-	return false
-end
 
 local function fail(message: string): never
 	error(`World: {message}`, 0)
@@ -100,7 +77,7 @@ function CampaignState.read(data: any, mayPlay: (planet: string) -> boolean): { 
 	end
 	local keys: { string } = Core.settings:keys()
 	for _, key in table.clone(keys) do
-		if not isCampaigns(key) then
+		if not CampaignContent.isKey(key) then
 			Core.settings:remove(key)
 		end
 	end
@@ -111,7 +88,7 @@ end
 local function settingsFile(): buffer
 	local from, kept = Core.settings, MockSettings.new()
 	for _, key, value in from.values do
-		if isCampaigns(key) then
+		if CampaignContent.isKey(key) then
 			kept.values:put(key, value)
 			kept.numberTypes[key], kept.longs[key] = from.numberTypes[key], from.longs[key]
 		end

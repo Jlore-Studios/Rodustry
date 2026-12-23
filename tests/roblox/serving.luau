@@ -4,6 +4,7 @@
 -- what it fired at a player is kept for their client (clients.luau).
 
 local Host = require("../../src/api/Host")
+local owning = require("./owning")
 local place = require("./place")
 local Version = require("../../src/core/core/Version") :: any
 
@@ -22,10 +23,13 @@ export type Served = {
 	take: () -> { Fired },
 }
 
--- Has a server play these rounds. play is called once Ana has asked to enter; what it returns, this does.
-function serving.play(rounds: any, play: (served: Served) -> any): any
+-- Has a server play these rounds, with the players of these names as a campaign's owners. play is called once Ana has asked to enter; what it returns, this does.
+function serving.play(rounds: any, play: (served: Served) -> any, owners: { string }?): any
 	local it = place.new()
 	local server = it.server
+	if owners ~= nil then
+		owning(server, owners)
+	end
 	local fired: { Fired } = {}
 	for _, name in { "Events", "Packets", "Snapshots" } do
 		local remote = it.remotes[name]

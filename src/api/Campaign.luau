@@ -10,7 +10,7 @@
 --
 -- What a campaign changes of the content, which outlives the game (what is unlocked and paid for, the sectors' saves and
 -- info, the planets' rules and statistics), Campaign.close puts back. Its files are in memory, in a file system of its own.
-local CampaignRules: any = require("../core/game/CampaignRules")
+local CampaignContent = require("../net/CampaignContent")
 local ContentType = require("../core/ctype/ContentType")
 local Core: any = require("../core/arc/Core")
 local CoreBlock: any = require("../core/world/blocks/storage/CoreBlock")
@@ -23,6 +23,7 @@ local JsonIO: any = require("../core/io/JsonIO")
 local Mathf = require("../core/arc/math/Mathf")
 local Num = require("../core/java/Num")
 local ObjectSet = require("../core/arc/struct/ObjectSet")
+local OwnerNews = require("./OwnerNews")
 local Plain = require("./Plain")
 local SchematicText = require("./SchematicText")
 local SectorPreset: any = require("../core/type/SectorPreset")
@@ -125,6 +126,8 @@ export type Campaign = {
 	-- the roots of their tech trees
 	trees: { [any]: boolean },
 	hooks: Hooks,
+	-- what its owners' clients are told, once it has started
+	news: OwnerNews.OwnerNews?,
 	-- core/Control's part of it: its methods, and the saves
 	control: any,
 	saves: any,
@@ -156,15 +159,7 @@ end
 
 --#region content
 
-local function unlockable(run: (content: any) -> ())
-	for _, kind in ContentType.all do
-		for _, content in Vars.content:getBy(kind) do
-			if content.clearUnlock ~= nil then
-				run(content)
-			end
-		end
-	end
-end
+local unlockable = CampaignContent.unlockable
 
 -- Whether one of the campaign's planets has it.
 local function has(self: Campaign, content: any): boolean
@@ -183,28 +178,14 @@ local function inTree(self: Campaign, node: any): boolean
 	return self.trees[node.rootNode or node] == true
 end
 
--- Has the content read Core.settings again, which upstream's does once, as it is made: what is unlocked, of what `allowed`
--- lets through, what is paid for, the planets' rules and statistics, and each sector's info.
+-- Has the content read Core.settings again, without any sector's save.
 local function readContent(allowed: (content: any) -> boolean)
-	unlockable(function(content: any)
-		content.unlocked = Core.settings:getBool(content.name .. "-unlocked", false) and allowed(content)
-	end)
-	for _, node in TechTree.all do
-		node:setupRequirements(node.requirements)
-	end
 	for _, planet in Vars.content:planets() do
-		planet.campaignRules = CampaignRules.new()
-		planet:applyDefaultRules(planet.campaignRules)
-		planet:loadRules()
-		planet:loadStats()
 		for _, sector in planet.sectors do
 			sector.save = nil
-			sector:loadInfo()
-		end
-		if planet.generator ~= nil then
-			planet:updateBaseCoverage()
 		end
 	end
+	CampaignContent.read(allowed)
 end
 
 -- The planets upstream lets a player begin on: Serpulo first, which its map opens on.
@@ -609,6 +590,7 @@ function Campaign.new(planets: { any }?, hooks: Hooks): Campaign
 		planets = chosen,
 		trees = trees,
 		hooks = hooks,
+		news = nil,
 		control = nil :: any,
 		saves = nil :: any,
 		schematics = nil :: any,
@@ -720,6 +702,18 @@ function Campaign.start(self: Campaign, options: Options)
 		end
 		error(err, 0)
 	end
+	self.news = OwnerNews.new(self.planets, function(content: any): boolean
+		return has(self, content)
+	end, function(node: any): boolean
+		return inTree(self, node)
+	end)
+end
+
+-- Tells its owners' clients what has changed. The world calls it after update().
+function Campaign.tell(self: Campaign, connections: { any })
+	if self.news ~= nil then
+		self.news:update(connections)
+	end
 end
 
 -- What core/Control does each frame on the host's machine. The world calls it after each of the game's.
@@ -785,6 +779,7 @@ local function launchPadDestination(self: Campaign, con: any, build: any, to: an
 	end
 	local previous = info.destination
 	info.destination = other
+	Vars.state:getSector():saveInfo()
 	if previous ~= nil then
 		previous.info:refreshImportRates(Vars.state:getPlanet())
 	end
@@ -885,6 +880,37 @@ local function rename(sector: any, value: any)
 	sector:setName(name)
 end
 
+-- PlanetDialog's pickIcon: one of upstream's icons for it, or some content's, or none.
+local function setIcon(self: Campaign, sector: any, value: any)
+	if sector.save == nil then
+		refuse(`{sector:name()} was never played`)
+	end
+	local icon: string?, contentIcon: any = nil, nil
+	if type(value) == "string" then
+		icon = if table.find(Vars.accessibleIcons, value) ~= nil then value else refuse(`no icon "{value}"`)
+	elseif value ~= nil then
+		local kinds: { [string]: boolean } = {}
+		for _, kind in Vars.defaultContentIcons do
+			kinds[kind.name] = true
+		end
+		local kind, name = next(Plain.table_("icon", value, kinds))
+		if kind == nil or next(value, kind) ~= nil then
+			refuse("icon is one thing")
+		end
+		contentIcon = Vars.content:getByName((ContentType :: any)[kind :: string], Plain.text("icon", name))
+		if
+			contentIcon == nil
+			or contentIcon:isHidden()
+			or not contentIcon:isUnlocked()
+			or not has(self, contentIcon)
+		then
+			refuse(`icon: {name} isn't known`)
+		end
+	end
+	sector.info.icon, sector.info.contentIcon = icon, contentIcon
+	sector:saveInfo()
+end
+
 local RULES = { "fog", "hideSpawns", "sectorInvasion", "randomWaveAI", "rtsAI", "clearSectorOnLose", "pauseDisabled" }
 
 local function rulesOf(planet: any): CampaignRules
@@ -955,6 +981,7 @@ local PAD = { type = true, build = true, sector = true }
 local LANDING = { type = true, build = true }
 local ABANDON = { type = true, sector = true }
 local RENAME = { type = true, sector = true, name = true }
+local ICON = { type = true, sector = true, icon = true }
 
 local INTENTS: { [string]: (self: Campaign, intent: any, con: any) -> () } = {
 	launchPadDestination = function(self: Campaign, intent: any, con: any)
@@ -974,6 +1001,10 @@ local INTENTS: { [string]: (self: Campaign, intent: any, con: any) -> () } = {
 	renameSector = function(self: Campaign, intent: any)
 		local fields = Plain.table_("renameSector", intent, RENAME)
 		rename(sectorOf(self, fields.sector), fields.name)
+	end,
+	sectorIcon = function(self: Campaign, intent: any)
+		local fields = Plain.table_("sectorIcon", intent, ICON)
+		setIcon(self, sectorOf(self, fields.sector), fields.icon)
 	end,
 	campaignRules = setCampaignRules,
 	research = function(self: Campaign, intent: any)
@@ -1003,6 +1034,9 @@ function Campaign.apply(self: Campaign, con: any, intent: any)
 		refuse("only the campaign's owner can do this")
 	end
 	INTENTS[intent.type](self, intent, con)
+	if self.news ~= nil then
+		self.news:soon()
+	end
 end
 
 -- The whole campaign as one buffer.

@@ -906,6 +906,7 @@ function World.step(self: World, ticks: number?, length: number?)
 		running.host:frame(running.length)
 		if running.campaign ~= nil then
 			Campaign.update(running.campaign, running.host.connections:owners())
+			Campaign.tell(running.campaign, running.host.connections:getConnections())
 		elseif running.round == nil then
 			watchTeams(running)
 		end

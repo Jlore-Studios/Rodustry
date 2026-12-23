@@ -4,6 +4,7 @@
 -- fired. It shows the sector, its objectives and what the owner has researched, as upstream's client does with a player who
 -- opens theirs, and goes along to the next sector. The player's own campaign stays as it was.
 
+local Api = require("../../src/api")
 local assert = require("../assert")
 local baseparts = require("../baseparts")
 local clients = require("./clients")
@@ -34,7 +35,7 @@ type Moments = { [string]: { { serving.Fired } } }
 -- What the server fires at Ana while its owner, who has no client, plays. By what the owner did.
 local function serve(): Moments
 	local before = FileSystem.current.resource
-	FileSystem.current.resource = read
+	Api.useFiles(read)
 	local ok, out = pcall(serving.play, rounds, function(served: serving.Served): any
 		local world, moments = served.game.world, {} :: Moments
 		assert.equal({ world:join({ id = "own", name = "Owner", owner = true }) }, { true })
@@ -81,7 +82,7 @@ local function serve(): Moments
 		world:close()
 		return moments
 	end)
-	FileSystem.current.resource = before
+	Api.useFiles(before)
 	if not ok then
 		error(out, 0)
 	end

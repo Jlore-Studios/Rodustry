@@ -1,0 +1,126 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Keeps the clients of a campaign's owners told of it (src/net/CampaignNews.luau): all of it once they are in, and then
+-- what has changed. It only reads, so the game is the same whether anyone is told or not.
+local CampaignContent = require("../net/CampaignContent")
+local CampaignNews = require("../net/CampaignNews")
+local Core: any = require("../core/arc/Core")
+
+local OwnerNews = {}
+OwnerNews.__index = OwnerNews
+
+-- How many updates apart it looks for what has changed, unless an owner has just decided something: half a second.
+local EVERY = 30
+
+type Told = { settings: { [string]: any }, saves: string }
+
+export type OwnerNews = typeof(setmetatable(
+	{} :: {
+		planets: { any },
+		keys: { string },
+		-- updates until it looks again
+		left: number,
+		-- What each owner's client has, by their connection.
+		told: { [any]: Told },
+	},
+	OwnerNews
+))
+
+-- planets are the campaign's. allowed and inTree say what else is (CampaignContent.keys).
+function OwnerNews.new(planets: { any }, allowed: (content: any) -> boolean, inTree: (node: any) -> boolean): OwnerNews
+	return setmetatable({
+		planets = planets,
+		keys = CampaignContent.keys(planets, allowed, inTree),
+		left = 0,
+		told = setmetatable({}, { __mode = "k" }) :: any,
+	}, OwnerNews)
+end
+
+-- A setting that is put anew has another buffer, often with the same in it.
+local function same(a: any, b: any): boolean
+	return a == b
+		or (
+			type(a) == "buffer"
+			and type(b) == "buffer"
+			and buffer.len(a) == buffer.len(b)
+			and buffer.tostring(a) == buffer.tostring(b)
+		)
+end
+
+local function savesOf(self: OwnerNews): ({ CampaignNews.Save }, string)
+	local saves: { CampaignNews.Save }, names = {}, {}
+	for _, planet in self.planets do
+		for _, sector in planet.sectors do
+			if sector.save ~= nil then
+				local meta = sector.save.meta
+				table.insert(saves, {
+					planet = planet.name,
+					id = sector.id,
+					played = if meta == nil then 0 else meta.timePlayed,
+				})
+				table.insert(names, `{planet.name} {sector.id}`)
+			end
+		end
+	end
+	return saves, table.concat(names, ",")
+end
+
+-- Has the next update look, whatever the last one did.
+function OwnerNews.soon(self: OwnerNews)
+	self.left = 0
+end
+
+-- After each update of the game.
+function OwnerNews.update(self: OwnerNews, connections: { any })
+	self.left -= 1
+	if self.left > 0 then
+		return
+	end
+	self.left = EVERY
+	local saves: { CampaignNews.Save }?, names = nil, ""
+	for _, con in connections do
+		-- Those who still load are told once they are in.
+		if not con.owner or con.sent == nil or con.player == nil or not con.player:isAdded() then
+			continue
+		end
+		if saves == nil then
+			saves, names = savesOf(self)
+		end
+		local before: Told? = self.told[con]
+		local told: Told = before or { settings = {}, saves = "" }
+		local values, numbers = Core.settings.values, Core.settings.numberTypes
+		local changed: { CampaignNews.Setting }, removed: { string } = {}, {}
+		for _, key in self.keys do
+			local value = values:get(key)
+			if value == nil then
+				if told.settings[key] ~= nil then
+					table.insert(removed, key)
+				end
+			elseif not same(value, told.settings[key]) then
+				table.insert(changed, { key = key, value = value, number = numbers[key] })
+			end
+			told.settings[key] = value
+		end
+		if before ~= nil and #changed == 0 and #removed == 0 and told.saves == names then
+			continue
+		end
+		told.saves = names
+		self.told[con] = told
+		local planets: { string } = {}
+		for i, planet in self.planets do
+			planets[i] = planet.name
+		end
+		local packets = CampaignNews.write({
+			whole = before == nil,
+			planets = planets,
+			saves = saves :: { CampaignNews.Save },
+			settings = changed,
+			removed = removed,
+		})
+		for _, contents in packets do
+			con:send({ call = "clientBinaryPacketReliable", type = CampaignNews.TYPE, contents = contents }, true)
+		end
+	end
+end
+
+return OwnerNews
