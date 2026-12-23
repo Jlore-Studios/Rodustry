@@ -53,9 +53,14 @@ local function world(n: number)
 			tiles:get(at[1], at[2]):setBlock(Blocks.stoneWall)
 		end
 		tiles:get(2, 3):setBlock(Blocks.router, Team.sharded, 0)
-	elseif n == 2 then
+	elseif n == 4 then
+		processor(0, 0, "abc", 0)
+		tiles:get(0, 1):setBlock(Blocks.stoneWall)
+	elseif n >= 2 then
 		tiles:eachTile(function(tile)
-			tile:setBlock(Blocks.copperWall, Team.sharded, 0)
+			if n == 2 or tile.x < W - 1 or tile.y < H - 1 then
+				tile:setBlock(Blocks.copperWall, Team.sharded, 0)
+			end
 		end)
 	end
 end
@@ -66,7 +71,7 @@ local function blocks()
 			local out = `{tile.x},{tile.y} {tile:block().name}`
 			local build = tile.build
 			if Obj.instanceOf(build, LogicBlock.LogicBuild) then
-				out ..= ` {build.team:toString()} {build.tag or "null"} {build.iconTag} {build.code}`
+				out ..= ` {build.team:toString()} {build.tag or "null"} {build.iconTag} {build.rotation} {build.code}`
 			end
 			tell(out .. ";")
 		end
