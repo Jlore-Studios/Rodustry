@@ -63,7 +63,6 @@ See [LANES.md](../LANES.md).
 ## Needs
 
 - `entities`: `Decal`, for `Effect.decal` with a renderer.
-- `liquids`: `PumpBuild`, for `DrawPumpLiquid` (`DrawerDraws.spec` skips the pumps until it is there).
 - `bullets`: `FireComp`'s regions, for `Fx.fireRemove`.
 - `units`: `UnitType.drawSoftShadow`, for `Fx.payloadDriver`'s thrown units, and units themselves (`Fx.spec` has stand-ins).
 - `ui`: `Icon` and fonts, for `Fx.unitCapKill`, `Fx.unitEnvKill` and `Drawf.text`.
