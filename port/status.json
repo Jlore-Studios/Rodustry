@@ -377,7 +377,7 @@
     {"upstream": "Mindustry", "path": "core/src/mindustry/maps/MapException.java", "status": "tested", "luau": "src/core/maps/MapException.luau", "tests": ["tests/core/io/SaveState.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/maps/MapPreviewLoader.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/maps/Maps.java", "status": "partial", "luau": "src/core/maps/Maps.luau", "tests": ["tests/core/io/JsonIO.spec.luau"]},
-    {"upstream": "Mindustry", "path": "core/src/mindustry/maps/SectorDamage.java", "status": "todo"},
+    {"upstream": "Mindustry", "path": "core/src/mindustry/maps/SectorDamage.java", "status": "tested", "luau": "src/core/maps/SectorDamage.luau", "tests": ["tests/core/maps/SectorDamage.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/maps/SectorSubmissions.java", "status": "tested", "luau": "src/core/maps/SectorSubmissions.luau", "tests": ["tests/core/content/SectorPresets.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/maps/filters/BlendFilter.java", "status": "tested", "luau": "src/core/maps/filters/BlendFilter.luau", "tests": ["tests/core/maps/filters/GenerateFilter.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/maps/filters/ClearFilter.java", "status": "tested", "luau": "src/core/maps/filters/ClearFilter.luau", "tests": ["tests/core/maps/filters/GenerateFilter.spec.luau"]},
