@@ -87,7 +87,7 @@ function Profiler.watch(self: Profiler, file: string, module: any)
 				holder[name] = self:wrap(`{prefix}.{name}`, value)
 			elseif type(value) == "table" and depth < 1 and rawget(value, "__index") ~= nil then
 				-- A nested class: Conveyor.ConveyorBuild.
-				wrapAll(name, value, depth + 1)
+				wrapAll(if name == "buildClass" then `{short}Build` else name, value, depth + 1)
 			end
 		end
 	end

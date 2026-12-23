@@ -30,6 +30,13 @@ function RateLimit.take(self: RateLimit, who: any, cost: number, now: number): b
 	return true
 end
 
+-- Takes cost tokens whether the bucket holds them or not, for what is known only once it is done: until as many have
+-- come in again, take() gets none.
+function RateLimit.drain(self: RateLimit, who: any, cost: number, now: number)
+	self:take(who, 0, now)
+	self.buckets[who].tokens -= cost
+end
+
 -- Forgets a player who left.
 function RateLimit.forget(self: RateLimit, who: any)
 	self.buckets[who] = nil

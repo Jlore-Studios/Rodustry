@@ -205,6 +205,41 @@ local function notYet(page: any, name: string, what: string)
 	error("no " .. name)
 end
 
+-- Turns the community's servers off and on: the list is cleared, and fetched, as the cached servers that are read first
+-- tell. There's no address to ask.
+local function communityServers(page: any)
+	local names = { "defaultServers", "cachedServers", "loadedServerCache", "serverCacheFile", "serverJsonURLs" }
+	local had: { [string]: any } = {}
+	for _, name in names do
+		had[name] = Vars[name]
+	end
+	Vars.defaultServers, Vars.cachedServers = Seq.with("a server"), Seq.new()
+	Vars.loadedServerCache, Vars.serverJsonURLs = false, {}
+	Vars.serverCacheFile = Fi.new("/tmp/abcServers/servers.json")
+	Vars.serverCacheFile:writeString('[{"name":"abc","address":"bca"}]')
+	local ok, thrown = pcall(function()
+		for _, setting in page:getSettings() do
+			if setting.name == "communityservers" then
+				setting.changed(false)
+				assert.equal(Vars.defaultServers.size, 0, "turned off")
+				assert.equal(Vars.cachedServers.size, 0, "turned off, nothing is fetched")
+				Vars.defaultServers:add("a server")
+				setting.changed(true)
+				assert.equal(Vars.defaultServers.size, 0, "turned on")
+				assert.equal(Vars.cachedServers:first().name, "abc")
+				return
+			end
+		end
+		error("no communityservers")
+	end)
+	for _, name in names do
+		Vars[name] = had[name]
+	end
+	if not ok then
+		error(thrown, 0)
+	end
+end
+
 return keep({}, {
 	["every page of it, and what clears, exports and imports a player's data"] = function()
 		withFiles(function(root)
@@ -310,10 +345,8 @@ return keep({}, {
 
 			dialogs.play("settings", build, {
 				built = function()
+					communityServers(dialogs.all[1].game)
 					-- what it can't do yet, before anything of the case's
-					Vars.defaultServers:add("a server")
-					notYet(dialogs.all[1].game, "communityservers", "JoinDialog")
-					assert.equal(Vars.defaultServers.size, 0)
 					notYet(dialogs.all[2].game, "keyboard", "MobileInput")
 					tell(string.sub(built, 1, -2))
 				end,

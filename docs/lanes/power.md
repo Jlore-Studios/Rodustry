@@ -78,8 +78,32 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
   `VariableReactor`'s explosion effect. Every file of the lane is ported.
 - `PowerBars.spec` replays `powerbars.json` (`VectorsPower.java`'s `bars`): 3 worlds with powerworld.json's ops and one
   more, "bars", which says what each bar of every building shows. Balances run from nothing to infinity and NaN.
-- The bars every block has (`health`, `power`, `items`, the liquids) are `Block`'s, the `world` lane's file. The vectors
-  have them, and the spec compares each one from the moment it stops erroring.
+- The bars every block has (`health`, `power`, `items`, the liquids) are `Block`'s, the `world` lane's file.
+  `lane/power-08-blocks` compares those too, so no bar waits.
+
+`lane/power-08-blocks`, what the coordinator gave the lane next: the gaps in `world/blocks/environment`, `heat` and
+`production`:
+
+- The editor's color button (`ColoredFloor`, `ColoredWall`), letter (`CharacterOverlay`) and number (`RuneOverlay`), a
+  wall ore's word from the bundle, `Separator`'s output table, and the bars of the heat blocks, crafters and drills.
+- `BlockDisplays.spec` replays `block-displays.json` (`tools/extract/VectorsPowerBlocks.java`): four screens, on
+  `VectorsUiScreens`' host, with every kind of config and typed text, and the bars of 1,000 buildings, whose fields run
+  from nothing to infinity and NaN and include the sums that only a rounded step gets right.
+- The stats that multiply by a block's size (`Pump`, `Drill`, `BeamDrill`, `WallCrafter`, `AttributeCrafter`) round at
+  each step, as Java does. They rounded once. No `WAITS` line is left in `StatTexts.spec` or `StatElements.spec`.
+- Mutation of the new code: what survives shows nothing different (a bar rounds its fraction itself, a base-10 digit
+  can't be out of range).
+- `ColorPicker.show` is `showColor` in the port, which `LightBlock` calls now.
+
+`lane/power-09-content`, `ItemSeq` and `UnlockableContent`:
+
+- `ItemSeq.toString`, and its counts wrap as Java's ints do.
+- `UnlockableContent`: without a host's settings an unlock takes effect and then errors, as Java's does, and a mod's
+  content with no description shows "null" before the mod's name.
+- `ContentMethods.spec` replays `content-methods.json` (`tools/extract/VectorsPowerContent.java`): 700 ops on `ItemSeq`s,
+  and `UnlockableContent`'s icons, names, descriptions, tabs, answers and unlocks.
+- The other files the coordinator named landed from other lanes first: `SectorPreset` (`distribution`), `Universe` and
+  `Schematics.savePreview` (`production`, on `lane/production-09-ends`).
 
 ## Conventions and decisions
 
@@ -102,16 +126,13 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
 
 ## Next
 
-1. `powerdraws.luau`'s stand-in for text goes when `Block.drawPlaceText` is there (see Needs).
+Nothing. Every file of the lane, and every one the coordinator added, is ported and tested. `powerdraws.luau` notes what
+`Block.drawPlaceText` is given instead of drawing it, as `VectorsPower.java`'s recorder does, and `Fonts.spec` holds the
+method itself to Java. `distribution` has M17 (speed) for `world/blocks/power`.
 
 ## Needs
 
-- **world**: `Block`'s own bars, and `Block.drawPlaceText`, now that `Bar` and the fonts are in.
-- **ui**: `Vars.ui.picker`, a `ColorPicker`, which a light's button asks for.
-- **production**: `Separator`'s output table (`StatElements.spec`'s `WAITS`; its vectors have Java's trees).
-- **distribution**: `Junction`'s capacity and `MassDriver`'s reload (`StatTexts.spec`'s `WAITS`).
-- **production**: `Pump.setStats` rounds `60 * pumpAmount * size * size` once, and Java rounds each step: an impulse pump
-  shows 118.8 where Java shows 118.799.
+Nothing.
 
 ## Open problems
 

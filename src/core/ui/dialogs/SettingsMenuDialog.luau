@@ -1,11 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/SettingsMenuDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no JoinDialog to fetch servers, nor a phone's inputs.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but a phone's inputs.
 
 -- The game's settings, by category, and what clears, exports and imports a player's data.
 --
--- Partial (port/status.json), each erroring "not yet ported":
--- - Turning communityservers on: JoinDialog.fetchServers.
+-- Partial (port/status.json), erroring "not yet ported":
 -- - A phone's keyboard setting, on or off: DesktopInput and MobileInput.
 --
 -- The translation:
@@ -820,7 +819,8 @@ function SettingsMenuDialog.addSettings(self: SettingsMenuDialog)
 	game_:checkPref("communityservers", true, function(val)
 		Vars.defaultServers:clear()
 		if val then
-			notPorted("JoinDialog")
+			-- Required on first use, as it brings the network's modules with it.
+			(require :: any)("./JoinDialog").fetchServers()
 		end
 	end)
 

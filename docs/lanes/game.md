@@ -72,6 +72,21 @@ waves among them. Two things are the host's to connect:
 
 The waves' numbers are a first guess: nobody has played them. An undefended core falls in the ninth wave.
 
+**Slice 9, the campaign's dialogs** (`lane/game-09-campaign-dialogs`): `LoadoutDialog`, `CampaignRulesDialog`,
+`CampaignCompleteDialog`, `SectorSelectDialog` and `ResearchDialog` are whole. `LaunchLoadoutDialog` is whole but for
+picking a schematic, which errors: its picture is `SchematicsDialog.SchematicImage`. `PlanetDialog` has only its statics.
+
+- `tools/extract/VectorsGameScreens.java` (`campaign-dialogs.json`) and `VectorsGameResearch.java`
+  (`research-dialog.json`) play each dialog step by step on the ui and defense lanes' harness (`VectorsUiScreens`,
+  `VectorsEditorDialogs`), and write the scene's whole tree after each step. `tests/core/ui/dialogs/CampaignDialogs.spec.luau`
+  and `ResearchDialog.spec.luau` play the same steps. To record one again, run those two with `VectorsUiStyles.java` and
+  the class, as its header says.
+- A new dialog upstream shows with `show(arg)` is `showPlanet` or `showCoreBlock`: named for its first argument.
+  `LoadoutDialog` is the arc lane's, whose `showStacks` is Java's `show(int, ...)`. Both lanes' specs hold it to Java.
+- `ResearchDialog`'s nodes and its sectors' items are in sets, which Java iterates in no fixed order. The recorder gives it
+  an ordered set of nodes, and takes items only where the order of the sectors can't show.
+- Arc's pointer runs up from the bottom, so `Scene.touchDown` takes a `y` from the bottom too.
+
 How it works, where it isn't Java's shape:
 
 - **A new `Logic` takes the last one's listeners off** (Java makes one a process). A spec that makes one must take its
@@ -140,13 +155,20 @@ nothing a round shows: where a clock starts, or `<` against `<=` on a distance.
 
 **Slice 8** took each statement of `ModeServer` out in turn, and each condition of `teamOf`: a test fails for every one.
 
+**Mutation check (slice 9):** 168 one-token mutants of the first five dialogs, then each statement of `ResearchDialog`,
+`LoadoutDialog` and `LaunchLoadoutDialog` taken out in turn: 129 of 751 change nothing the specs see. Those were read
+one by one: a start that `show` replaces, an alignment inside a cell that is filled, `Class.define`'s fields, a guard
+whose case comes out the same without it, the sorting of the tree's lines, which the specs don't record, and the
+schematic picker, which isn't ported. A straight line between two nodes is read against Java, not seen: no tree in the
+specs has one. `ResearchDialog` had no one-token mutants.
+
 A mutation script must count a timed-out run apart from a failed one, and check that the unchanged specs pass first.
 This lane's first run of slice 2 did neither, and took timeouts for caught mutants.
 
 ## Next
 
-1. The campaign's dialogs (docs/LANES.md): PlanetDialog, ResearchDialog, SectorSelectDialog, LaunchLoadoutDialog,
-   LoadoutDialog, CampaignRulesDialog and CampaignCompleteDialog.
+1. `PlanetDialog`: `src/core/graphics/g3d/PlanetRenderer.luau` draws what it shows. Hold it to Java as slice 9's dialogs
+   are, then give `VectorsGameResearch.java` a real one: its planets' dialog is a stand-in.
 2. What Needs lists, as each lands. WorldLabel has: hold where a marker's label goes, and its size, to Java.
 
 ## Needs
@@ -155,6 +177,7 @@ This lane's first run of slice 2 did neither, and took timeouts for caught mutan
   chunk of a save); `Saves.saveSector` (`Logic.sectorCapture` on a client).
 - `maps`: the planets' generators (`tellGenerator`, above), and `Sector.saveInfo` and `loadInfo`, which
   `SectorInfo.prepare` and `Universe.runTurn` call.
+- `arc`: `SchematicsDialog.SchematicImage`, for the schematics `LaunchLoadoutDialog` lets a player pick.
 - `ui`: the game over screen (`Logic.gameOver`).
 - `view` and `ui`: `Vars.renderer.lights` (a marker's light). `systems`: a logic display's or a
   canvas's texture (a TextureMarker).

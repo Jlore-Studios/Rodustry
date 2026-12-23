@@ -1,10 +1,8 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/PausedDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the editor's world processors.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- The menu of a game that's paused.
---
--- Not yet ported: the button "@editor.worldprocessors" errors, until mindustry.editor's MapProcessorsDialog is here.
 local BaseDialog = require("./BaseDialog")
 local Class = require("../../java/Class")
 local Core = require("../../arc/Core") :: any
@@ -12,6 +10,7 @@ local CustomRulesDialog = require("./CustomRulesDialog") :: any
 local Icon = require("../../gen/Icon") :: any
 local LoadDialog = require("./LoadDialog")
 local Log = require("../../arc/util/Log")
+local MapProcessorsDialog = require("../../editor/MapProcessorsDialog") :: any
 local SaveDialog = require("./SaveDialog")
 local Table = require("../../arc/scene/ui/layout/Table") :: any
 local Throwable = require("../../java/Throwable")
@@ -31,6 +30,7 @@ end
 function PausedDialog.new(): PausedDialog
 	local self: any = setmetatable({}, PausedDialog)
 	BaseDialog.construct(self, "@menu")
+	self.processors = MapProcessorsDialog.new()
 	self.saveDialog = SaveDialog.new()
 	self.loadDialog = LoadDialog.new()
 	self.rulesDialog = CustomRulesDialog.new()
@@ -183,7 +183,8 @@ local function rebuildDesktop(self: any, hide: () -> ())
 
 	if state:isEditor() then
 		cont:button("@editor.worldprocessors", Icon.logic, function()
-			error("PausedDialog: not yet ported (MapProcessorsDialog)", 0)
+			self:hide()
+			self.processors:show()
 		end)
 	end
 

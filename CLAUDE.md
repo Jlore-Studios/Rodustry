@@ -84,8 +84,8 @@ stands: read it first, and keep it current.
 sh tools/install-tools.sh && . tools/env.sh     # the pinned toolchain (rokit.toml) on PATH
 sh tools/fetch-upstream.sh                       # Mindustry v160.8 and Arc into upstream/
 lune run tests/run [Name ...] [--jobs 4]         # the tests, --jobs that many processes at once (CI: test)
-stylua --check src roblox tests tools            # CI: format
-selene src tests tools && (cd roblox && selene .)   # CI: lint
+stylua --check src roblox tests tools bench            # CI: format
+selene src tests tools bench && (cd roblox && selene .)   # CI: lint
 luau-lsp analyze --platform standard src         # CI: types, for the pure layers
 rojo sourcemap demo.project.json -o sourcemap.json && luau-lsp analyze --platform roblox \
   --definitions=@roblox=.tools/globalTypes.d.luau --sourcemap sourcemap.json roblox   # CI: types, for roblox/

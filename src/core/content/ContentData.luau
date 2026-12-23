@@ -1707,10 +1707,14 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 		end
 		return current
 	end
-	local out = table.create(#value)
+	local out: any = table.create(#value)
 	seen[path] = out
 	for i, item in value do
 		out[i] = decode(item, nil, `{path}[{i - 1}]`, seen)
+		if out[i] == nil then
+			-- A Java array with a null in it: n tells how long it is, as table.pack's does.
+			out.n = #value
+		end
 	end
 	return out
 end

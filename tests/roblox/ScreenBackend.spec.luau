@@ -203,6 +203,22 @@ local tests = {
 		assert.equal(vector(second.ImageRectSize), "16 16")
 	end,
 
+	["an image on a page shows its place there"] = function()
+		local backend, scene, gui = setup()
+		scene.assets:add({ duo = { image = "rbxassetid://7", width = 32, height = 64, left = 100, top = -2 } })
+		local whole = backend:create(look("image", "duo"))
+		backend:setSize(whole, 32, 64)
+		put(backend, whole, 100, 100, 1)
+		local label = gui:GetChildren()[1]
+		assert.equal(vector(label.ImageRectOffset), "100 -2")
+		assert.equal(vector(label.ImageRectSize), "32 64")
+		backend:setCut(whole, 0.25, 0, 0, 0.125)
+		backend:setFlip(whole, true, false)
+		backend:finish()
+		assert.equal(vector(label.ImageRectOffset), "124 6")
+		assert.equal(vector(label.ImageRectSize), "-24 56")
+	end,
+
 	["a turned sprite turns around its middle, counterclockwise"] = function()
 		local backend, _, gui = setup()
 		local sprite = backend:create(look("rect"))

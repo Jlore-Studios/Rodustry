@@ -382,7 +382,8 @@ public class VectorsArcSaveDialogs{
             "show", 0, "act", 0.1, "state", MENU, "act", 0.1, "act", 0.6, "act", 0.1, "state", PLAYING,
             // the campaign, in a sector with something to do, and in one without
             "sector", 1, "show", 0, "act", 0.5, "act", 0.1, "draw", 0, "bytes", 0, "press", t("@objective"), "over", 1, "act", 0.1, "over", 0, "act", 0.1, "client", 1, "act", 0.1, "client", 0, "act", 0.1, "press", t("@abandon"), "act", 0.6, "act", 0.1, "sector", 0, "show", 0, "act", 0.1, "act", 0.1, "draw", 0, "sector", -1, "act", 0.1, "act", 0.1, "key", escape, "act", 0.6, "act", 0.1,
-            "editor", 1, "show", 0, "act", 0.1, "act", 0.1, "draw", 0, "press", t("bac"), "act", 0.6, "act", 0.1, "editor", 0,
+            "editor", 1, "show", 0, "act", 0.1, "act", 0.1, "draw", 0, "press", t("bac"), "act", 0.6, "act", 0.1,
+            "show", 0, "act", 0.1, "press", t("@editor.worldprocessors"), "act", 0.6, "act", 0.1, "draw", 0, "key", escape, "act", 0.6, "act", 0.1, "editor", 0,
             // on Steam, whose server asks friends
             "steam", 1, "show", 0, "act", 0.1, "act", 0.1, "press", t("@hostserver"), "server", 1, "act", 0.1, "act", 0.1, "draw", 0, "press", t("@invitefriends"), "check", 0, "act", 0.1, "bytes", 0, "check", 0, "bytes", 0, "key", escape, "act", 0.6, "act", 0.1, "server", 0, "client", 1, "show", 0, "act", 0.1, "act", 0.1, "key", escape, "act", 0.6, "act", 0.1, "client", 0, "steam", 0,
             // a phone's

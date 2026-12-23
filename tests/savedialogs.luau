@@ -24,6 +24,7 @@ local TextButton = require("../src/core/arc/scene/ui/TextButton")
 local Throwable = require("../src/core/java/Throwable")
 local Vars = require("../src/core/Vars") :: any
 local Sector = require("../src/core/type/Sector")
+local World = require("../src/core/core/World") :: any
 local entities = require("./entities")
 local screens = require("./screens")
 
@@ -242,6 +243,13 @@ function savedialogs.game()
 		end,
 	}
 	ui.hudfrag = {}
+	-- a world without a tile, so none has a zone for cores
+	Vars.world = World.new()
+	Vars.indexer = {
+		isBlockPresent = function(): boolean
+			return false
+		end,
+	}
 	Vars.logic = {
 		reset = function()
 			tell("resets")
