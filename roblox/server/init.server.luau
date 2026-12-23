@@ -1,10 +1,21 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- The demo place's server entry (demo.project.json). M16 turns it into the runner: a fixed 60 Hz step on Heartbeat,
--- the remotes and the world. Until then it proves the place loads the port.
+-- The demo place's server entry (demo.project.json): the runner. Its tick counts until the port has a world to update
+-- here.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("api")) :: any
+local Runner = require("@self/Runner")
 
 print(`Rodustry demo server: porting Mindustry {Rodustry.upstream.MINDUSTRY_TAG}`)
+
+-- Players are units of the simulation, not Roblox characters.
+Players.CharacterAutoLoads = false
+
+local ticks = 0
+Runner.new(function()
+	ticks += 1
+	workspace:SetAttribute("RodustryTicks", ticks)
+end):start()

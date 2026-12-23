@@ -54,6 +54,7 @@ public class VectorsMaps{
                     add(Vars.netServer = new NetServer());
                     Vars.content.init();
                     put(dir, "filters", filters());
+                    put(dir, "generators", generators());
                 }catch(Throwable t){
                     error[0] = t;
                 }
@@ -425,4 +426,336 @@ public class VectorsMaps{
         return out.toString();
     }
 
+    // ---- generators
+
+    /** BasicGenerator's passes, over noise of its own: the abstract noise is plain Simplex. */
+    static class PassGenerator extends mindustry.maps.generators.BasicGenerator{
+        int seed;
+
+        @Override
+        protected float noise(float x, float y, double octaves, double falloff, double scl, double mag){
+            return arc.util.noise.Simplex.noise2d(seed, octaves, falloff, 1.0 / scl, x, y) * (float)mag;
+        }
+
+        void start(Tiles tiles, int seed){
+            this.tiles = tiles;
+            this.width = tiles.width;
+            this.height = tiles.height;
+            this.seed = seed;
+            rand.setSeed(seed);
+        }
+
+        int next(){
+            return rand.nextInt(1000000);
+        }
+
+        float noise4(float x, float y, double scl, double mag){
+            return noise(x, y, scl, mag);
+        }
+    }
+
+    static String arg(Object v){
+        if(v instanceof Float f) return "[\"F\", " + bits(f) + "]";
+        if(v instanceof Double d) return "[\"D\", " + quote(String.format("%016x", Double.doubleToRawLongBits(d))) + "]";
+        if(v instanceof Integer i) return "[\"I\", " + i + "]";
+        if(v instanceof String b) return "[\"B\", " + quote(b) + "]";
+        if(v instanceof String[] list){
+            StringJoiner j = new StringJoiner(", ", "[", "]");
+            for(String b : list) j.add(quote(b));
+            return "[\"L\", " + j + "]";
+        }
+        throw new IllegalArgumentException("" + v);
+    }
+
+    interface Pass{
+        void run(PassGenerator g);
+    }
+
+    static final class PassCase{
+        final String op;
+        final Pass pass;
+        final Object[] args;
+
+        PassCase(String op, Pass pass, Object... args){
+            this.op = op;
+            this.pass = pass;
+            this.args = args;
+        }
+    }
+
+    static String passes(Palette p) throws Exception{
+        List<PassCase> list = new ArrayList<>();
+        list.add(new PassCase("median", g -> g.median(2), 2));
+        list.add(new PassCase("median", g -> g.median(1, 0.9), 1, 0.9));
+        list.add(new PassCase("median", g -> g.median(3, 0.6, Blocks.grass), 3, 0.6, "grass"));
+        list.add(new PassCase("ores", g -> g.ores(Seq.with(Blocks.oreCopper, Blocks.oreLead, Blocks.oreTitanium)), (Object)new String[]{"ore-copper", "ore-lead", "ore-titanium"}));
+        list.add(new PassCase("ore", g -> g.ore(Blocks.oreThorium, Blocks.stone, 4f, 0.5f), "ore-thorium", "stone", 4f, 0.5f));
+        list.add(new PassCase("ore", g -> g.ore(Blocks.oreCopper, Blocks.grass, 5.3f, 0.2f), "ore-copper", "grass", 5.3f, 0.2f));
+        list.add(new PassCase("oreAround", g -> g.oreAround(Blocks.oreLead, Blocks.stoneWall, 3, 12f, 0.45f), "ore-lead", "stone-wall", 3, 12f, 0.45f));
+        list.add(new PassCase("oreAround", g -> g.oreAround(Blocks.oreTitanium, Blocks.sandWall, 1, 5f, 0.6f), "ore-titanium", "sand-wall", 1, 5f, 0.6f));
+        list.add(new PassCase("wallOre", g -> g.wallOre(Blocks.stoneWall, Blocks.graphiticWall, 9f, 0.5f), "stone-wall", "graphitic-wall", 9f, 0.5f));
+        list.add(new PassCase("wallOre", g -> g.wallOre(Blocks.sandWall, Blocks.wallOreBeryllium, 6f, 0.45f), "sand-wall", "ore-wall-beryllium", 6f, 0.45f));
+        list.add(new PassCase("cliffs", g -> g.cliffs()));
+        list.add(new PassCase("terrain", g -> g.terrain(Blocks.stoneWall, 20f, 0.95f, 0.6f), "stone-wall", 20f, 0.95f, 0.6f));
+        list.add(new PassCase("terrain", g -> g.terrain(Blocks.iceWall, 7f, 0.4f, 1.3f), "ice-wall", 7f, 0.4f, 1.3f));
+        list.add(new PassCase("noiseBlock", g -> g.noise(Blocks.ice, Blocks.iceWall, 3, 0.6f, 4f, 0.5f), "ice", "ice-wall", 3, 0.6f, 4f, 0.5f));
+        list.add(new PassCase("overlay", g -> g.overlay(Blocks.stone, Blocks.pebbles, 0.5f, 2, 0.5f, 9f, 0.4f), "stone", "pebbles", 0.5f, 2, 0.5f, 9f, 0.4f));
+        for(int i = 0; i < 6; i++) list.add(new PassCase("tech", g -> g.tech()));
+        list.add(new PassCase("tech", g -> g.tech(Blocks.metalFloor, Blocks.metalFloor2, Blocks.scrapWall), "metal-floor", "metal-floor-2", "scrap-wall"));
+        list.add(new PassCase("distort", g -> g.distort(10f, 12f), 10f, 12f));
+        list.add(new PassCase("distort", g -> g.distort(4.4f, 3.3f), 4.4f, 3.3f));
+        list.add(new PassCase("scatter", g -> g.scatter(Blocks.stone, Blocks.craters, 0.3f), "stone", "craters", 0.3f));
+        list.add(new PassCase("scatter", g -> g.scatter(Blocks.stoneWall, Blocks.boulder, 0.6f), "stone-wall", "boulder", 0.6f));
+        list.add(new PassCase("cells", g -> g.cells(4), 4));
+        list.add(new PassCase("cells", g -> g.cells(1), 1));
+        list.add(new PassCase("cells", g -> g.cells(2, 5, 7, 2), 2, 5, 7, 2));
+        list.add(new PassCase("decoration", g -> g.decoration(0.5f), 0.5f));
+        list.add(new PassCase("blend", g -> g.blend(Blocks.grass, Blocks.ice, 1.5f), "grass", "ice", 1.5f));
+        list.add(new PassCase("blend", g -> g.blend(Blocks.stoneWall, Blocks.darksand, 3f), "stone-wall", "darksand", 3f));
+        list.add(new PassCase("erase", g -> g.erase(10, 3, 6), 10, 3, 6));
+        list.add(new PassCase("trimDark", g -> g.trimDark()));
+        list.add(new PassCase("median", g -> g.median(2, 1.0), 2, 1.0));
+        list.add(new PassCase("distort", g -> g.distort(7f, 25f), 7f, 25f));
+        list.add(new PassCase("distort", g -> g.distort(9f, 30f), 9f, 30f));
+        list.add(new PassCase("blend", g -> g.blend(Blocks.stone, Blocks.grass, 1f), "stone", "grass", 1f));
+        list.add(new PassCase("blend", g -> g.blend(Blocks.grass, Blocks.stone, 2f), "grass", "stone", 2f));
+
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        int n = 0;
+        for(PassCase c : list){
+            for(int size = 0; size < 2; size++){
+                n++;
+                Vars.state = new GameState();
+                Vars.world.setGenerating(true);
+                boolean tech = c.op.equals("tech");
+                Tiles tiles = tech ? patchy(60 + n % 7, 60, 900 + n, false) : patchy(size == 0 ? 30 : 23, size == 0 ? 30 : 35, 900 + n, false);
+                String before = layers(p, tiles);
+                PassGenerator g = new PassGenerator();
+                g.start(tiles, 7000 + n * 13);
+                c.pass.run(g);
+                StringJoiner args = new StringJoiner(", ", "[", "]");
+                for(Object a : c.args) args.add(arg(a));
+                String data = "";
+                if(c.op.equals("cliffs")){
+                    StringJoiner d = new StringJoiner(", ", "[", "]");
+                    for(Tile t : tiles) d.add("" + t.data);
+                    data = ", \"tileData\": " + d;
+                }
+                out.add("{\"op\": " + quote(c.op) + ", \"args\": " + args + ", \"seed\": " + (7000 + n * 13) + ", \"w\": " + tiles.width
+                    + ", \"h\": " + tiles.height + ", " + before + ", \"after\": {" + layers(p, tiles) + "}" + data
+                    + ", \"next\": " + g.next() + "}");
+                Vars.world.setGenerating(false);
+            }
+        }
+        return out.toString();
+    }
+
+    /**
+     * tech() over maps one tile high and 200 sections long, for its noise's thresholds. One tile of ground in each
+     * section is all the noise needs. Each is the seed, which sections it covered and the next random number.
+     */
+    static String techs(){
+        StringJoiner out = new StringJoiner(", ", "[", "]");
+        for(int seed = 0; seed < 30; seed++){
+            Vars.state = new GameState();
+            Vars.world.setGenerating(true);
+            Tiles tiles = Vars.world.resize(4000, 1);
+            for(int i = 0; i < 4000; i++) tiles.seti(i, new Tile(i, 0, i % 20 == 0 ? Blocks.stone : Blocks.deepwater, Blocks.air, Blocks.air));
+            PassGenerator g = new PassGenerator();
+            g.start(tiles, seed);
+            g.tech();
+            StringBuilder covered = new StringBuilder();
+            for(int i = 0; i < 4000; i += 20) covered.append(tiles.geti(i).floor() == Blocks.stone ? '0' : '1');
+            out.add("[" + seed + ", " + quote(covered.toString()) + ", " + g.next() + "]");
+            Vars.world.setGenerating(false);
+        }
+        return out.toString();
+    }
+
+    /** trimDark() over walls that carry their darkness, as a loaded map's do. */
+    static String trims(Palette p){
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        for(int seed = 0; seed < 3; seed++){
+            Vars.state = new GameState();
+            Vars.world.setGenerating(true);
+            Tiles tiles = patchy(18, 20, 300 + seed, false);
+            Rand r = new Rand(seed);
+            StringBuilder data = new StringBuilder();
+            for(Tile t : tiles){
+                t.data = (byte)(r.chance(0.8) ? 0 : r.random(1, 4));
+                data.append((int)t.data);
+            }
+            String before = layers(p, tiles);
+            PassGenerator g = new PassGenerator();
+            g.start(tiles, seed);
+            g.trimDark();
+            out.add("{\"w\": 18, \"h\": 20, \"data\": " + quote(data.toString()) + ", " + before + ", \"after\": {" + layers(p, tiles) + "}}");
+            Vars.world.setGenerating(false);
+        }
+        return out.toString();
+    }
+
+    /** The queries a generator makes of its tiles, and inverseFloodFill and removeWall, over one map. */
+    static String queries(Palette p) throws Exception{
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        for(int seed = 0; seed < 4; seed++){
+            Vars.state = new GameState();
+            Vars.world.setGenerating(true);
+            Tiles tiles = patchy(25, 21, 40 + seed, false);
+            String before = layers(p, tiles);
+            PassGenerator g = new PassGenerator();
+            g.start(tiles, seed);
+            StringBuilder wall = new StringBuilder(), air = new StringBuilder(), near = new StringBuilder();
+            for(int i = 0; i < tiles.width * tiles.height; i++){
+                int x = i % tiles.width, y = i / tiles.width;
+                wall.append(g.nearWall(x, y) ? '1' : '0');
+                air.append(g.nearAir(x, y) ? '1' : '0');
+                near.append(g.near(x, y, 2, Blocks.stoneWall) ? '1' : '0');
+            }
+            g.removeWall(12, 9, 5, b -> b == Blocks.stoneWall || b == Blocks.boulder);
+            String removed = "{" + layers(p, tiles) + "}";
+            Tile start = null;
+            for(Tile t : tiles) if(t.block() == Blocks.air && start == null && t.x > 3 + seed) start = t;
+            g.inverseFloodFill(start);
+            String filled = "{" + layers(p, tiles) + "}";
+            g.brush(Seq.with(tiles.getn(2, 2), tiles.getn(3, 3), tiles.getn(24, 20)), 3);
+            StringJoiner noise = new StringJoiner(", ", "[", "]");
+            for(int i = 0; i < 20; i++) noise.add(bits(g.noise4(i * 3.3f - 9f, i * 7.1f, 0.2 + i, 1 + i * 0.3)));
+            out.add("{\"w\": 25, \"h\": 21, \"seed\": " + seed + ", " + before + ", \"nearWall\": " + quote(wall.toString())
+                + ", \"nearAir\": " + quote(air.toString()) + ", \"near\": " + quote(near.toString()) + ", \"removed\": " + removed
+                + ", \"start\": [" + start.x + ", " + start.y + "], \"filled\": " + filled + ", \"brushed\": {" + layers(p, tiles) + "}, \"noise\": " + noise + "}");
+            Vars.world.setGenerating(false);
+        }
+        return out.toString();
+    }
+
+    /** A PlanetGenerator with nothing of its own but the names it makes public. */
+    static class BarePlanetGenerator extends mindustry.maps.generators.PlanetGenerator{
+        float at(Sector sector, float x, float y, double octaves, double falloff, double scl, double mag){
+            this.sector = sector;
+            return noise(x, y, octaves, falloff, scl, mag);
+        }
+    }
+
+    static String planetGenerator() throws Exception{
+        BarePlanetGenerator g = new BarePlanetGenerator();
+        StringBuilder out = new StringBuilder("{");
+        StringJoiner sizes = new StringJoiner(", ", "[", "]"), noise = new StringJoiner(", ", "[", "]");
+        Rand rand = new Rand(8);
+        for(Sector s : Planets.serpulo.sectors){
+            sizes.add("" + g.getSectorSize(s));
+            if(s.id % 6 == 0){
+                float x = rand.range(400f), y = rand.range(400f);
+                double scl = 1 + rand.random(80f), mag = rand.random(9f), falloff = rand.random(0.2f, 0.9f), octaves = rand.random(1, 6);
+                noise.add("[" + s.id + ", " + bits(x) + ", " + bits(y) + ", " + octaves + ", " + bits((float)falloff) + ", " + bits((float)scl) + ", "
+                    + bits((float)mag) + ", " + bits(g.at(s, x, y, octaves, (float)falloff, (float)scl, (float)mag)) + "]");
+            }
+        }
+        out.append("\"sizes\": ").append(sizes).append(",\n\"noise\": ").append(noise);
+
+        // weather by terrain: a map of one floor and a scattering of another
+        StringJoiner weather = new StringJoiner(",\n", "[\n", "\n]");
+        String[][] terrains = {{"snow", "stone"}, {"ice", "sand-floor"}, {"grass", "shallow-water"}, {"grass", "stone"}, {"sand-floor", "stone"},
+            {"sand-floor", "deep-water"}, {"spore-moss", "stone"}, {"moss", "shallow-water"}, {"darksand-tainted-water", "stone"}, {"stone", "tar"},
+            {"darksand", "deep-water"}, {"ice-snow", "spore-moss"}};
+        int n = 0;
+        // one floor's count comes to about 30 on the narrow maps, where it starts to matter
+        int[] narrow = new int[42];
+        Arrays.fill(narrow, 6);
+        narrow[0] = 24;
+        narrow[1] = 9;
+        for(String[] t : terrains){
+            for(int width : t == terrains[0] || t == terrains[4] ? narrow : new int[]{24, 9}){
+                Vars.state = new GameState();
+                Vars.world.setGenerating(true);
+                Tiles tiles = Vars.world.resize(width, 12);
+                Rand r = new Rand(n);
+                StringBuilder second = new StringBuilder();
+                for(int i = 0; i < width * 12; i++){
+                    boolean two = r.chance(0.2);
+                    second.append(two ? '1' : '0');
+                    boolean wall = r.chance(0.1);
+                    second.append(wall ? '1' : '0');
+                    // a wall takes its darkness from its data, as a loaded map's does; nothing else does
+                    int dark = r.chance(0.1) ? r.random(1, 4) : 0;
+                    second.append(dark);
+                    Tile tile = new Tile(i % width, i / width, blockNamed(t[two ? 1 : 0]), Blocks.air, wall ? Blocks.stoneWall : Blocks.air);
+                    tile.data = (byte)dark;
+                    tiles.seti(i, tile);
+                }
+                Vars.world.setGenerating(false);
+                Rules rules = new Rules();
+                rules.weather.add(new Weather.WeatherEntry(Weathers.snow));
+                Mathf.rand.setSeed(n);
+                g.addWeather(null, rules);
+                StringJoiner entries = new StringJoiner(", ", "[", "]");
+                for(var e : rules.weather){
+                    entries.add("[" + quote(e.weather.name) + ", " + bits(e.minFrequency) + ", " + bits(e.maxFrequency) + ", " + bits(e.minDuration) + ", "
+                        + bits(e.maxDuration) + ", " + bits(e.cooldown) + "]");
+                }
+                weather.add("{\"floors\": [" + quote(t[0]) + ", " + quote(t[1]) + "], \"w\": " + width + ", \"h\": 12, \"tiles\": " + quote(second.toString())
+                    + ", \"rand\": " + n + ", \"weather\": " + entries + "}");
+                n++;
+            }
+        }
+        out.append(",\n\"weather\": ").append(weather);
+
+        // where a launch comes from, with bases on some sectors and attacks on some of those
+        var unsafeField = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+        unsafeField.setAccessible(true);
+        var unsafe = (sun.misc.Unsafe)unsafeField.get(null);
+        var slot = (Saves.SaveSlot)unsafe.allocateInstance(Saves.SaveSlot.class);
+        StringJoiner launches = new StringJoiner(",\n", "[\n", "\n]");
+        Planet planet = Planets.serpulo;
+        for(int round = 0; round < 8; round++){
+            Vars.state = new GameState();
+            Rand r = new Rand(round + 50);
+            float chance = round == 0 ? 0f : round < 4 ? 0.04f : 0.35f;
+            StringJoiner bases = new StringJoiner(", ", "[", "]");
+            for(Sector s : planet.sectors){
+                s.info = new SectorInfo();
+                s.save = null;
+                if(r.chance(chance)){
+                    s.save = slot;
+                    s.info.hasCore = r.chance(0.9);
+                    s.info.waves = r.chance(0.3);
+                    s.info.attack = r.chance(0.1);
+                    s.info.items.add(Items.copper, r.random(2000));
+                    s.info.items.add(Items.lead, r.random(2000));
+                    bases.add("[" + s.id + ", " + s.info.hasCore + ", " + s.info.waves + ", " + s.info.attack + ", " + s.info.items.get(Items.copper) + ", "
+                        + s.info.items.get(Items.lead) + "]");
+                }
+            }
+            StringJoiner asked = new StringJoiner(", ", "[", "]");
+            for(int i = 0; i < 40; i++){
+                Sector to = i < 12 ? r.chance(0.5) ? SectorPresets.windsweptIslands.sector : SectorPresets.frozenForest.sector : planet.sectors.random(r);
+                Sector from = r.chance(0.3) ? null : r.chance(0.5) ? to.near().random(r) : planet.sectors.random(r);
+                for(int loadout = 0; loadout < 2; loadout++){
+                    boolean prev = planet.allowLaunchLoadout;
+                    planet.allowLaunchLoadout = loadout == 1;
+                    Sector found = to.preset != null && to.preset.generator.map == null && loadout == 0 ? null : g.findLaunchCandidate(to, from);
+                    asked.add("[" + to.id + ", " + (from == null ? -1 : from.id) + ", " + (loadout == 1) + ", " + (found == null ? -1 : found.id) + ", " + g.allowLanding(to) + "]");
+                    planet.allowLaunchLoadout = prev;
+                }
+            }
+            launches.add("{\"bases\": " + bases + ", \"asked\": " + asked + "}");
+        }
+        for(Sector s : planet.sectors){
+            s.info = new SectorInfo();
+            s.save = null;
+        }
+        StringJoiner loadouts = new StringJoiner(", ", "{", "}");
+        for(SectorPreset preset : Vars.content.sectors()){
+            if(preset.planet != planet || preset.generator.map == null) continue;
+            StringJoiner stacks = new StringJoiner(", ", "[", "]");
+            for(ItemStack stack : preset.generator.map.rules().loadout) stacks.add("[" + quote(stack.item.name) + ", " + stack.amount + "]");
+            loadouts.add(quote(preset.name) + ": " + stacks);
+        }
+        return out.append(",\n\"launches\": ").append(launches).append(",\n\"loadouts\": ").append(loadouts).append("}").toString();
+    }
+
+    static String generators() throws Exception{
+        Palette p = new Palette();
+        return "{\"passes\": " + passes(p) + ",\n\"techs\": " + techs() + ",\n\"trims\": " + trims(p) + ",\n\"queries\": " + queries(p) + ",\n\"planet\": " + planetGenerator() + ",\n\"palette\": " + p.json() + "}\n";
+    }
 }

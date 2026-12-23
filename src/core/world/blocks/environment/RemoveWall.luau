@@ -5,7 +5,7 @@
 -- The editor's tool that removes a wall (a static block) from a tile.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawPlan
--- (rendering). placeEnded's tile writes are the world lane's, and error until they land.
+-- (rendering).
 local Block = require("../../Block")
 local Blocks = require("../../../content/Blocks")
 local Fx = require("../../../content/Fx")

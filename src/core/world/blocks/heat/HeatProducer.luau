@@ -7,8 +7,7 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: HeatProducerBuild is whole.
---     It runs on Building's behavior, which the world lane is porting: until that lands
---     an update errors, and tests/productionreplay.luau holds only the rest to Java.
+--     tests/productionreplay.luau holds it to Java, update by update.
 --   - The drawer its constructor installs (a DrawMulti with a DrawHeatOutput).
 --     UI: setBars' heat bar is stored under its name, its contents error.
 local DrawDefault = require("../../draw/DrawDefault")

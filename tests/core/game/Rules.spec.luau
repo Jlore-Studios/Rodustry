@@ -11,12 +11,14 @@ local Attribute = require("../../../src/core/world/meta/Attribute")
 local CampaignRules = require("../../../src/core/game/CampaignRules")
 local CampaignStats = require("../../../src/core/game/CampaignStats")
 local Difficulty = require("../../../src/core/game/Difficulty")
+local Groups = require("../../../src/core/gen/Groups") :: any
 local GameState = require("../../../src/core/core/GameState")
 local GameStats = require("../../../src/core/game/GameStats")
 local Gamemode = require("../../../src/core/game/Gamemode")
 local Items = require("../../../src/core/content/Items")
 local ObjectSet = require("../../../src/core/arc/struct/ObjectSet")
 local Planets = require("../../../src/core/content/Planets")
+local MapObjectives = require("../../../src/core/game/MapObjectives")
 local Rules = require("../../../src/core/game/Rules")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Team = require("../../../src/core/game/Team")
@@ -62,6 +64,8 @@ local function matches(fieldType: string, got: any, want: any): boolean
 		return got.size == want.size
 	elseif fieldType == "Planet" or fieldType == "Difficulty" then
 		return got.name == want
+	elseif fieldType == "MapObjectives" then
+		return getmetatable(got) == MapObjectives and got.all.size == 0
 	elseif fieldType == "TeamRules" then
 		return getmetatable(got) == Rules.TeamRules
 	elseif fieldType == "long" then
@@ -71,12 +75,7 @@ local function matches(fieldType: string, got: any, want: any): boolean
 end
 
 -- The fields that differ from Java's defaults, but for the changed ones, which must hold what Java's changed to.
-local function differences(
-	fields: { any },
-	object: any,
-	changed: { [string]: any }?,
-	skip: { [string]: boolean }?
-): { string }
+local function differences(fields: { any }, object: any, changed: { [string]: any }?): { string }
 	local wrong, known = {}, {}
 	for _, field in fields do
 		known[field.name] = true
@@ -84,9 +83,7 @@ local function differences(
 		if changed ~= nil and (changed :: any)[field.name] ~= nil then
 			want = (changed :: any)[field.name]
 		end
-		if skip ~= nil and skip[field.name] then
-			assert.equal(object[field.name], nil, `{field.name} is still to port`)
-		elseif not matches(field.type, object[field.name], want) then
+		if not matches(field.type, object[field.name], want) then
 			table.insert(wrong, field.name)
 		end
 	end
@@ -97,9 +94,6 @@ local function differences(
 	end
 	return wrong
 end
-
--- Rules' fields that aren't ported (its header lists them).
-local PENDING = { objectives = true }
 
 -- Runs fn in a game with the items and planets made, then puts the old state back.
 local function withContent(fn: () -> ())
@@ -123,7 +117,7 @@ end
 return {
 	["every field of Rules starts at Java's default"] = function()
 		withContent(function()
-			assert.none(differences(vectors.rules, Rules.new(), nil, PENDING), "Rules' fields")
+			assert.none(differences(vectors.rules, Rules.new(), nil), "Rules' fields")
 			assert.equal(#vectors.rules, 118, "how many fields Java's has")
 		end)
 	end,
@@ -235,7 +229,7 @@ return {
 				local rules = Rules.new()
 				Vars.state.rules = rules
 				assert.truthy(rawequal(mode:apply(rules), rules), "apply returns the rules")
-				assert.none(differences(vectors.rules, rules, want.changed, PENDING), `{want.name}'s rules`)
+				assert.none(differences(vectors.rules, rules, want.changed), `{want.name}'s rules`)
 				assert.none(
 					differences(vectors.teamRule, rules.teams:get(rules.waveTeam), want.waveTeam),
 					`{want.name}'s wave team`
@@ -291,7 +285,7 @@ return {
 				if waveTeam.rtsMaxSquad == nil then
 					waveTeam.rtsMaxSquad = 50
 				end
-				assert.none(differences(vectors.rules, rules, changed, PENDING), `case {i}'s rules`)
+				assert.none(differences(vectors.rules, rules, changed), `case {i}'s rules`)
 				assert.none(
 					differences(vectors.teamRule, rules.teams:get(rules.waveTeam), waveTeam),
 					`case {i}'s wave team`
@@ -300,18 +294,46 @@ return {
 		end)
 	end,
 
-	["turning the RTS AI on in a running game errors until units are ported"] = function()
-		local old = Vars.state
+	["turning the RTS AI on or off in a running game resets the wave team's units"] = function()
+		local old, group = Vars.state, Groups.unit
 		Vars.state = GameState.new()
-		local campaign = CampaignRules.new()
-		campaign.rtsAI = true
 		local rules = Rules.new()
 		rules.attackMode = true
-		Vars.state.state = GameState.State.playing
-		local ok, err = pcall(campaign.apply, campaign, { showRtsAIRule = true }, rules)
-		Vars.state = old
-		assert.equal(ok, false)
-		assert.truthy(string.find(tostring(err), "not yet ported", 1, true))
+		local reset = {}
+		local function unit(name: string, team: any, player: boolean): any
+			return {
+				team = team,
+				isPlayer = function(): boolean
+					return player
+				end,
+				resetController = function()
+					table.insert(reset, name)
+				end,
+			}
+		end
+		Groups.unit = Seq.with(
+			unit("first", rules.waveTeam, false),
+			unit("player", rules.waveTeam, true),
+			unit("other", rules.defaultTeam, false),
+			unit("last", rules.waveTeam, false)
+		)
+		local campaign = CampaignRules.new()
+		campaign.rtsAI = true
+		local planet = { showRtsAIRule = true }
+		local ok, err = pcall(function()
+			campaign:apply(planet, rules)
+			assert.equal(reset, {}, "in no game")
+			Vars.state.state = GameState.State.playing
+			campaign:apply(planet, rules)
+			assert.equal(reset, {}, "on already")
+			campaign.rtsAI = false
+			campaign:apply(planet, rules)
+			assert.equal(reset, { "first", "last" })
+		end)
+		Vars.state, Groups.unit = old, group
+		if not ok then
+			error(err, 0)
+		end
 	end,
 
 	["GameStats and CampaignStats start empty, and count by block"] = function()
@@ -364,12 +386,6 @@ return {
 		end, "not yet ported")
 		assert.errors(function()
 			rules.teams:read(nil, nil)
-		end, "not yet ported")
-		assert.errors(function()
-			Gamemode.pvp:description()
-		end, "not yet ported")
-		assert.errors(function()
-			Difficulty.hard:localized()
 		end, "not yet ported")
 	end,
 }

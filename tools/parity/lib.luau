@@ -8,9 +8,11 @@
 -- still porting says so ("pending" in its file), and judge() holds it to that: it must still fail, so a pending mark
 -- can't outlive its reason.
 local fs = require("@lune/fs")
+local Blocks = require("../../src/core/content/Blocks")
 local ContentType = require("../../src/core/ctype/ContentType")
 local Host = require("../../src/api/Host")
 local Logic = require("../../src/core/core/Logic")
+local PathClock = require("../../src/core/ai/PathClock")
 local Mathf = require("../../src/core/arc/math/Mathf")
 local Num = require("../../src/core/java/Num")
 local Point2 = require("../../src/core/arc/math/geom/Point2")
@@ -111,7 +113,8 @@ local ACTION_KEYS: { [string]: { [string]: boolean } } = {
 }
 
 local logic: Logic.Logic? = nil
--- The content the last launch made: another user of the port in this process may have replaced it since.
+-- The content the last launch made: another user of the port in this process may have replaced it since, in Vars or in
+-- the static fields (Blocks.air).
 local launched: any = nil
 -- The harness's own world. It is Vars.world only while a scenario runs: other users of the port in this process, the
 -- specs, start without one.
@@ -119,7 +122,7 @@ local ownWorld: any = nil
 
 -- ParityRun.launch(): Mindustry's own start, once per process.
 local function launch(): Logic.Logic
-	if logic == nil or Vars.content ~= launched then
+	if logic == nil or Vars.content ~= launched or launched:block("air") ~= Blocks.air then
 		Vars.init()
 		Vars.content:createBaseContent()
 		Vars.content:init()
@@ -653,10 +656,7 @@ local function play(current: any, name: string, scenario: Scenario): Digest
 	end)
 	Mathf.rand:setSeed(scenario.seed or 1)
 	-- Java's clock stands still while a pathfinder works, so its time limit never ends a pass.
-	local PathClock = landed("ai/PathClock")
-	if PathClock then
-		PathClock.maxSteps = -1
-	end
+	PathClock.maxSteps = -1
 	local Lightning = landed("entities/Lightning")
 	if Lightning then
 		assert(type(Lightning.lastSeed) == "number", "Lightning.lastSeed is a field of the module, for this to reset")
@@ -733,10 +733,14 @@ end
 function lib.run(name: string, scenario: Scenario): Digest
 	lib.validate(name, scenario)
 	local current = launch()
-	local before = Vars.world
+	-- Java's side is a headless server (ParityRun.java), so this one is too: no effects, no recaching.
+	local before, headless, steps = Vars.world, Vars.headless, PathClock.maxSteps
 	Vars.world = ownWorld
+	Vars.headless = true
 	local ok, result = pcall(play, current, name, scenario)
 	Vars.world = before
+	Vars.headless = headless
+	PathClock.maxSteps = steps
 	if not ok then
 		error(result, 0)
 	end

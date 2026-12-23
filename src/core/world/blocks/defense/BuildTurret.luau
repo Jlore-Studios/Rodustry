@@ -1,14 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/BuildTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats and init up to the unit type; no unit type, building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats, init and its unit type; no building or drawing.
 
 -- A turret that builds: its building holds a fake unit doing the building, and its init makes that unit's type.
 --
 -- The translation: heatColor's a(0.9) is Color's aFloat beside its a field.
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The unit type init makes (upstream's 70th unit, turret-unit-<name>, whose constructor is
---     BlockUnitUnit's create): it comes with the units (M9), so init errors there, after BaseTurret's
---     init has run, and afterPatch errors while there is no unit type to sync.
 --   - The building: BuildTurretBuild, upstream's inner class, comes with the buildings.
 --   - Rendering: icons, and the two regions (they stay nil, as every block's do).
 local BaseTurret = require("./turrets/BaseTurret")
@@ -65,15 +62,25 @@ function BuildTurret.init(self: BuildTurret)
 		self.elevation = f32(self.size / 2)
 	end
 
-	-- Upstream then makes the unit type (turret-unit-<name>, BlockUnitUnit's create as its constructor):
-	-- not yet ported (units, M9), so this init stops here rather than leaving unitType quietly nil.
-	return notPorted("units")
+	-- this is super hacky, but since blocks are initialized before units it does not run into init/concurrent
+	-- modification issues
+	local UnitType = (require :: any)("../../../type/UnitType")
+	local unitType = UnitType.new("turret-unit-" .. self.name)
+	unitType.hidden = true
+	unitType.internal = true
+	unitType.speed = 0
+	unitType.hitSize = 0
+	unitType.health = 1
+	unitType.itemCapacity = 0
+	unitType.rotateSpeed = self.rotateSpeed
+	unitType.buildBeamOffset = self.buildBeamOffset
+	unitType.buildRange = self.range
+	unitType.buildSpeed = self.buildSpeed
+	unitType.constructor = UnitType.constructorOf(nil, "BlockUnitUnit")
+	self.unitType = unitType
 end
 
 function BuildTurret.afterPatch(self: BuildTurret)
-	if self.unitType == nil then
-		return notPorted("units")
-	end
 	BaseTurret.afterPatch(self)
 	self.unitType.rotateSpeed = self.rotateSpeed
 	self.unitType.buildBeamOffset = self.buildBeamOffset

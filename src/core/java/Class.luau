@@ -95,6 +95,7 @@ local function make(name: string, data: any): Class
 		data = data,
 		component = nil :: Class?,
 		declared = nil :: { Field }?,
+		nullFields = nil :: { [string]: boolean }?,
 		loaded = nil :: any,
 	}, Class)
 	byName[name] = class
@@ -310,6 +311,20 @@ function Class.getDeclaredFields(self: Class): { Field }
 	return declared
 end
 
+-- The names of the fields, the class's own and its superclasses', that a new instance has null though they aren't
+-- @Nullable: { name = true }. A port-only reading of what tools/extract/VectorsMod.java constructs.
+function Class.getNullFields(self: Class): { [string]: boolean }
+	local names = self.nullFields
+	if names == nil then
+		names = {}
+		for _, name in self.data.nulls or {} do
+			names[name] = true
+		end
+		self.nullFields = names
+	end
+	return names
+end
+
 -- An enum's constants, by ordinal.
 function Class.getEnumConstants(self: Class): { any }?
 	if self.data.kind ~= "enum" then
@@ -403,7 +418,9 @@ local function load(path: string): any
 	end
 	local message = tostring(result)
 	if
-		string.find(message, "error requiring module", 1, true) and string.find(message, "could not resolve", 1, true)
+		(string.find(message, "error requiring module", 1, true) and string.find(message, "could not resolve", 1, true))
+		-- a folder with no module of its own: entities/bullet, where a disk ignores case, for entities/Bullet
+		or string.find(message, "no module present at resolved path", 1, true)
 	then
 		return nil
 	end

@@ -59,6 +59,35 @@ local Time = require("../../arc/util/Time")
 local Tmp = require("../../arc/util/Tmp")
 local Vec2 = require("../../arc/math/geom/Vec2")
 local WeaponsComp = require("./WeaponsComp")
+local lazy = require("../../java/lazy")
+
+local unitTypes = lazy(function(): any
+	return (require :: any)("../../content/UnitTypes")
+end)
+local blocks = lazy(function(): any
+	return (require :: any)("../../content/Blocks")
+end)
+local logicAI = lazy(function(): any
+	return (require :: any)("../../ai/types/LogicAI")
+end)
+local commandAI = lazy(function(): any
+	return (require :: any)("../../ai/types/CommandAI")
+end)
+local aiController = lazy(function(): any
+	return (require :: any)("../units/AIController")
+end)
+local unitPayload = lazy(function(): any
+	return (require :: any)("../../world/blocks/payloads/UnitPayload")
+end)
+local buildPayload = lazy(function(): any
+	return (require :: any)("../../world/blocks/payloads/BuildPayload")
+end)
+local unitType = lazy(function(): any
+	return (require :: any)("../../type/UnitType")
+end)
+local blockClass = lazy(function(): any
+	return (require :: any)("../../world/Block")
+end)
 
 local f32 = Num.f32
 local NAN = 0 / 0
@@ -142,7 +171,7 @@ UnitComp.component = {
 		{
 			name = "type",
 			make = function(): any
-				return ((require :: any)("../../content/UnitTypes")).alpha
+				return unitTypes().alpha
 			end,
 		},
 		{
@@ -169,45 +198,45 @@ local function notPorted(what: string): never
 	error(`UnitComp: not yet ported ({what})`, 3)
 end
 
-local function vars(): any
+local vars = lazy(function(): any
 	return (require :: any)("../../Vars")
-end
+end)
 
-local function worldClass(): any
+local worldClass = lazy(function(): any
 	return (require :: any)("../../core/World")
-end
+end)
 
 local function air(): any
-	return ((require :: any)("../../content/Blocks")).air
+	return blocks().air
 end
 
 -- These modules make units or act on them, so they are required on first use.
-local function units(): any
+local units = lazy(function(): any
 	return (require :: any)("../Units")
-end
+end)
 
-local function damage(): any
+local damage = lazy(function(): any
 	return (require :: any)("../Damage")
-end
+end)
 
 local function isLogicAI(controller: any): boolean
-	return controller ~= nil and (require :: any)("../../ai/types/LogicAI").instanceOf(controller)
+	return controller ~= nil and logicAI().instanceOf(controller)
 end
 
 local function isCommandAI(controller: any): boolean
-	return controller ~= nil and (require :: any)("../../ai/types/CommandAI").instanceOf(controller)
+	return controller ~= nil and commandAI().instanceOf(controller)
 end
 
 local function isAIController(controller: any): boolean
-	return controller ~= nil and (require :: any)("../units/AIController").instanceOf(controller)
+	return controller ~= nil and aiController().instanceOf(controller)
 end
 
 local function isUnitPayload(payload: any): boolean
-	return (require :: any)("../../world/blocks/payloads/UnitPayload").instanceOf(payload)
+	return unitPayload().instanceOf(payload)
 end
 
 local function isBuildPayload(payload: any): boolean
-	return (require :: any)("../../world/blocks/payloads/BuildPayload").instanceOf(payload)
+	return buildPayload().instanceOf(payload)
 end
 
 local function isPlayer(controller: any): boolean
@@ -378,7 +407,7 @@ function UnitComp.handleSyncHidden(entity: any)
 	entity:remove()
 	local netClient = vars().netClient
 	if netClient == nil then
-		return notPorted("Vars.netClient")
+		notPorted("Vars.netClient")
 	end
 	netClient:clearRemovedEntity(entity.id)
 end
@@ -448,7 +477,7 @@ local function view(name: string): (any) -> number
 			return 0
 		end
 		if player.con == nil then
-			return notPorted("Core.camera")
+			notPorted("Core.camera")
 		end
 		return conv(player.con[name])
 	end
@@ -634,12 +663,12 @@ function UnitComp.senseContent(entity: any, content: any): number
 	if content == entity.stack.item then
 		return entity.stack.amount
 	end
-	if (require :: any)("../../type/UnitType").instanceOf(content) then
+	if unitType().instanceOf(content) then
 		return countPayloads(entity, function(p: any): boolean
 			return isUnitPayload(p) and p.unit.type == content
 		end)
 	end
-	if (require :: any)("../../world/Block").instanceOf(content) then
+	if blockClass().instanceOf(content) then
 		return countPayloads(entity, function(p: any): boolean
 			return isBuildPayload(p) and p.build.block == content
 		end)
@@ -707,16 +736,16 @@ function UnitComp.setPropObject(entity: any, prop: any, value: any)
 				if entity.payloads.size > 0 then
 					entity.payloads:pop()
 				end
-			elseif (require :: any)("../../world/Block").instanceOf(value) then
+			elseif blockClass().instanceOf(value) then
 				if value:synthetic() then
-					local BuildPayload = (require :: any)("../../world/blocks/payloads/BuildPayload")
+					local BuildPayload = buildPayload()
 					local build = value:newBuilding():create(value, entity.team)
 					if entity:canPickup(build) then
 						entity:addPayload(BuildPayload.new(build))
 					end
 				end
-			elseif (require :: any)("../../type/UnitType").instanceOf(value) then
-				local UnitPayload = (require :: any)("../../world/blocks/payloads/UnitPayload")
+			elseif unitType().instanceOf(value) then
+				local UnitPayload = unitPayload()
 				local unit = value:create(entity.team)
 				if entity:canPickup(unit) then
 					entity:addPayload(UnitPayload.new(unit))
@@ -1177,11 +1206,11 @@ function UnitComp.update(entity: any)
 			notPorted("Vars.spawner")
 		end
 		local relativeSize = f32(f32(rules.dropZoneRadius + f32(entity.hitSize / 2)) + 1)
-		for _, spawn in Vars.spawner:getSpawns() do
-			local sx, sy = spawn:worldx(), spawn:worldy()
+		for _, ground in Vars.spawner:getSpawns() do
+			local sx, sy = ground:worldx(), ground:worldy()
 			if entity:within(sx, sy, relativeSize) then
 				local away = Tmp.v1:set(entity):sub(sx, sy)
-				away:setLength(f32(f32(1.1) - f32(entity:dst(spawn) / relativeSize)))
+				away:setLength(f32(f32(1.1) - f32(entity:dst(ground) / relativeSize)))
 				entity:velAddNet(away:scl(f32(f32(0.45) * Time.delta)))
 			end
 		end

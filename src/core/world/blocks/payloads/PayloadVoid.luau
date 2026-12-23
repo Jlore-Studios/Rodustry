@@ -1,13 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadVoid.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data; no building.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering.
 
 -- Incinerates whatever payload slides into it, with its effect and sound.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: PayloadVoidBuild, upstream's inner class, comes with
---     the buildings, and with it the incinerating. The sound is nil, as
---     every block's is.
+-- Not yet ported, each path erroring so (port/status.json):
+--   - Rendering: draw. The sound is nil, as every block's is.
 local Fx = require("../../../content/Fx")
 local Num = require("../../../java/Num")
 local PayloadBlock = require("./PayloadBlock")
@@ -18,6 +16,10 @@ local PayloadVoid = setmetatable({}, PayloadBlock)
 PayloadVoid.__index = PayloadVoid
 
 export type PayloadVoid = any
+
+local function notPorted(what: string): never
+	error(`PayloadVoid: not yet ported ({what})`, 3)
+end
 
 function PayloadVoid.construct(self: PayloadVoid, name: string)
 	PayloadBlock.construct(self, name)
@@ -42,6 +44,31 @@ end
 
 function PayloadVoid.icons(self: PayloadVoid): { any }
 	return { self.region, self.topRegion }
+end
+
+local PayloadBlockBuild = PayloadBlock.PayloadBlockBuild
+local PayloadVoidBuild = setmetatable({}, PayloadBlockBuild)
+PayloadVoidBuild.__index = PayloadVoidBuild
+PayloadVoid.PayloadVoidBuild = PayloadVoidBuild
+PayloadVoid.buildClass = PayloadVoidBuild
+
+export type PayloadVoidBuild = any
+
+function PayloadVoidBuild.draw(_self: PayloadVoidBuild)
+	notPorted("rendering")
+end
+
+function PayloadVoidBuild.acceptUnitPayload(_self: PayloadVoidBuild, _unit: any): boolean
+	return true
+end
+
+function PayloadVoidBuild.updateTile(self: PayloadVoidBuild)
+	PayloadBlockBuild.updateTile(self)
+	if self:moveInPayload(false) and self.efficiency > 0 then
+		self.payload = nil
+		self.block.incinerateEffect:at(self)
+		-- incinerateSound.at(this): sounds aren't ported.
+	end
 end
 
 -- Whether x is a PayloadVoid: its class, or a superclass of its class, is PayloadVoid.

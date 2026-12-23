@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/DirectionBridge.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init and positionsValid; no building, linking or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the block and its building; no drawing or placement path.
 
 -- A bridge that only faces one way: what it holds crosses up to range tiles to the
 -- same bridge straight ahead of it.
@@ -11,13 +11,13 @@
 -- instance fields, the finder its own lambda over those statics.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: DirectionBridgeBuild, upstream's inner class, comes with the
---     buildings, and with it findLink and the flow across.
---   - Rendering: drawPlanRegion, drawPlanConfigTop, drawPlace and drawBridge. The
---     regions stay nil, and icons hands them back unset, as Radar's does.
+--   - Rendering: drawPlanRegion, drawPlanConfigTop, drawPlace, drawBridge and the
+--     building's drawing. The regions stay nil, and icons hands them back unset, as
+--     Radar's does.
 --   - Placement: changePlacementPath, which is Placement's.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
+local Building: any = require("../../../entities/Building")
 local Env = require("../../meta/Env")
 local Geometry = require("../../../arc/math/geom/Geometry")
 local Mathf = require("../../../arc/math/Mathf")
@@ -139,6 +139,50 @@ function DirectionBridge.positionsValid(self: DirectionBridge, x1: number, y1: n
 	else
 		return false
 	end
+end
+
+-- Java's DirectionBridge.DirectionBridgeBuild.
+local DirectionBridgeBuild = setmetatable({}, Building)
+DirectionBridgeBuild.__index = DirectionBridgeBuild
+DirectionBridge.DirectionBridgeBuild = DirectionBridgeBuild
+DirectionBridge.buildClass = DirectionBridgeBuild
+
+function DirectionBridgeBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+	-- The bridge linked to this one from each rotation, 0 to 3: Java's array of four, whose empty places are nil.
+	self.occupied = {}
+	self.lastLink = nil
+end
+
+function DirectionBridgeBuild.drawCached(_self: any)
+	notPorted("rendering")
+end
+
+function DirectionBridgeBuild.draw(_self: any)
+	notPorted("rendering")
+end
+
+function DirectionBridgeBuild.drawSelect(_self: any)
+	notPorted("rendering")
+end
+
+function DirectionBridgeBuild.findLink(self: any): any?
+	local block, tile = self.block, self.tile
+	local dx, dy = Geometry.d4x(self.rotation), Geometry.d4y(self.rotation)
+	for i = 1, block.range do
+		local other = tile:nearby(dx * i, dy * i)
+		if other ~= nil then
+			local build = other.build
+			if
+				Building.instanceOf(build, DirectionBridgeBuild)
+				and build.block == block
+				and build.team == self.team
+			then
+				return build
+			end
+		end
+	end
+	return nil
 end
 
 -- Whether x is a DirectionBridge: its class, or a superclass of its class, is DirectionBridge.

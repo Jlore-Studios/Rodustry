@@ -4,12 +4,11 @@
 -- the units every type makes and spawns and what controls them, units in segments, stances and commands, requirements,
 -- what logic senses, path costs, the payload queries, the entity mapping's errors, and init over types of random fields.
 -- Init over the game's own types is held to the content dump.
--- The units are upstream's classes, assembled from the ported components (tests/unitclasses.luau).
+-- The units are upstream's classes, assembled from the ported components (src/core/gen/EntityMapping.luau).
 
 local assert = require("../../assert")
 local parity = require("../../../tools/content/parity")
 local statshape = require("../../statshape")
-local unitclasses = require("../../unitclasses")
 local units = require("../../units")
 local AssemblerAI = require("../../../src/core/ai/types/AssemblerAI")
 local BuilderAI = require("../../../src/core/ai/types/BuilderAI")
@@ -17,6 +16,7 @@ local CargoAI = require("../../../src/core/ai/types/CargoAI")
 local CommandAI = require("../../../src/core/ai/types/CommandAI")
 local ControlPathfinder = require("../../../src/core/ai/ControlPathfinder")
 local DefenderAI = require("../../../src/core/ai/types/DefenderAI")
+local EntityMapping = require("../../../src/core/gen/EntityMapping")
 local EntityProcess = require("../../../src/core/entities/EntityProcess")
 local FlyingAI = require("../../../src/core/ai/types/FlyingAI")
 local FlyingFollowAI = require("../../../src/core/ai/types/FlyingFollowAI")
@@ -39,6 +39,7 @@ local Team = require("../../../src/core/game/Team")
 local Teams = require("../../../src/core/game/Teams")
 local UnitCommand = require("../../../src/core/ai/UnitCommand")
 local UnitComp = require("../../../src/core/entities/comp/UnitComp")
+local UnitEntity = require("../../../src/core/entities/UnitEntity") :: any
 local UnitPayload = require("../../../src/core/world/blocks/payloads/UnitPayload")
 local UnitType = require("../../../src/core/type/UnitType")
 local UnitTypes = require("../../../src/core/content/UnitTypes")
@@ -48,7 +49,6 @@ local Vec2 = require("../../../src/core/arc/math/geom/Vec2")
 
 local bits, row = units.bits, units.row
 local is = EntityProcess.is
-local mapping = unitclasses.mapping
 
 -- What a row is: its first value.
 local MOUNT, UNIT, DRAWS, SPAWN, EVENT = 4, 5, 9, 15, 16
@@ -77,7 +77,6 @@ local vectors = units.read("types")
 -- puts back what it changes, and none reads the types that init's adds.
 local content: any = nil
 local function withUnits(test: () -> ())
-	unitclasses.install()
 	Vars.init()
 	if content == nil then
 		Vars.content:createBaseContent()
@@ -90,7 +89,6 @@ local function withUnits(test: () -> ())
 	Vars.world = World.new()
 	local ok, err = pcall(test)
 	Vars.indexer, Vars.world = indexer, world
-	unitclasses.uninstall()
 	Groups.clear()
 	Vars.init()
 	if not ok then
@@ -526,10 +524,9 @@ return {
 
 			units.startLog(vectors.error)
 			local constructor = walker.constructor
-			local UnitEntity = unitclasses.byName.UnitEntity
 			local function listedAs(name: string, id: number): any
 				local class = EntityProcess.define({ name = name, value = { UnitComp }, classId = id })
-				unitclasses.listed(201, UnitEntity.new)
+				EntityMapping.idMap[201] = UnitEntity.new
 				return class.new()
 			end
 			for i = 0, 3 do
@@ -546,7 +543,7 @@ return {
 					row(EVENT, #message, signed(hash(message)))
 				end
 			end
-			unitclasses.listed(201, nil)
+			EntityMapping.idMap[201] = nil
 			walker.constructor = constructor
 			assert.equal(units.endLog(vectors.error), nil)
 		end)
@@ -566,7 +563,7 @@ return {
 				end
 				local type = UnitType.new(case.name)
 				row(TYPE, type.constructor():classId())
-				local prov = mapping.map(case.unit)
+				local prov = EntityMapping.map(case.unit)
 				type.constructor = prov
 				type.flying = rand:randomInt(1) == 0
 				type.hovering = rand:randomInt(3) == 0
@@ -683,7 +680,7 @@ return {
 					TYPE,
 					type.sample:classId(),
 					bits(type.sample.type == UnitTypes.alpha),
-					bits(mapping.map(case.name) == prov),
+					bits(EntityMapping.map(case.name) == prov),
 					if type.databaseTag == "unit-air" then 1 elseif type.databaseTag == "unit-naval" then 2 else 3,
 					bits(type.treadEffect ~= nil)
 				)

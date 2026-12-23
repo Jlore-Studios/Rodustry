@@ -6,6 +6,7 @@
 -- (tools/content/parity.luau), which "unit" pending whole would otherwise skip.
 
 local assert = require("../../../assert")
+local keep = require("../../../keep")
 local Ability = require("../../../../src/core/entities/abilities/Ability")
 local ArmorPlateAbility = require("../../../../src/core/entities/abilities/ArmorPlateAbility")
 local BulletType = require("../../../../src/core/entities/bullet/BulletType")
@@ -51,7 +52,7 @@ local function build()
 	Vars.content:init()
 end
 
-return {
+return keep({ Vars }, {
 	["an ability starts shown with no data, its empty hooks do nothing, and copy clones its fields"] = function()
 		local ability = Ability.new()
 		assert.equal(ability.display, true)
@@ -366,6 +367,7 @@ return {
 		assert.errors(function()
 			ForceFieldAbility.new():displayBars(nil, nil)
 		end, "not yet ported (the UI bars)")
+		Vars.world = world
 	end,
 
 	["a client's MoveEffect makes effects, and a server's does nothing"] = function()
@@ -558,4 +560,4 @@ return {
 		assert.equal(disruptSecond.display, false, "SuppressionFieldAbility.init hid it")
 		assert.equal(type(disruptSecond.particleInterp), "function", "the dumped lambda is the port's function")
 	end,
-}
+})

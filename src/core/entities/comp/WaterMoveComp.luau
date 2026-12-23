@@ -12,14 +12,15 @@ local Num = require("../../java/Num")
 local PosComp = require("./PosComp")
 local UnitComp = require("./UnitComp")
 local VelComp = require("./VelComp")
+local lazy = require("../../java/lazy")
 
 local f32 = Num.f32
 
 local WaterMoveComp = {}
 
-local function blocks(): any
+local blocks = lazy(function(): any
 	return (require :: any)("../../content/Blocks")
-end
+end)
 
 local function noTrail(): any
 	return nil

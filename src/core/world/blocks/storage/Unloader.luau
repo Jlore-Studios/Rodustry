@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/storage/Unloader.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: the data, the item config, init's item cache, setStats and the bar removal; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: the block and its building; no drawing or configuration table.
 
 -- Balances one item (the configured one, or each in turn) between the blocks around
 -- it, cores and core-linked storage included unless allowCoreUnload is off, one item
@@ -13,16 +13,21 @@
 -- null is.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: UnloaderBuild with its ContainerStats, upstream's inner classes,
---     comes with the buildings, and with it the balancing and its configuration
---     table (ItemSelection).
---   - Rendering: drawPlanConfig. The center region stays nil, as every block's
---     regions do. UI: setBars still takes the items bar away.
+--   - Rendering: drawPlanConfig and the building's drawing. The center region stays nil,
+--     as every block's regions do.
+--   - UI: buildConfiguration (ItemSelection). setBars still takes the items bar away.
 local Block = require("../../Block")
+local Building: any = require("../../../entities/Building")
+local CoreBlock = require("./CoreBlock")
+local Integer = require("../../../java/Integer")
 local Item = require("../../../type/Item")
 local Num = require("../../../java/Num")
+local Pool = require("../../../arc/util/pooling/Pool")
+local Pools = require("../../../arc/util/pooling/Pools")
+local Seq = require("../../../arc/struct/Seq")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
+local StorageBlock = require("./StorageBlock")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -37,7 +42,7 @@ local function notPorted(what: string): never
 end
 
 -- Cached result of content.items()
-Unloader.allItems = nil
+Unloader.allItems = nil :: any
 
 function Unloader.construct(self: Unloader, name: string)
 	Block.construct(self, name)
@@ -91,6 +96,288 @@ end
 function Unloader.setBars(self: Unloader)
 	Block.setBars(self)
 	self:removeBar("items")
+end
+
+-- Java's Unloader.ContainerStat: what the unloader knows of one block beside it. reset() clears only the building, as
+-- Java's does, so a stat taken from the pool again keeps its last use.
+local ContainerStat = {}
+ContainerStat.__index = ContainerStat
+ContainerStat[Pool.Poolable] = true
+Unloader.ContainerStat = ContainerStat
+
+function ContainerStat.new(): any
+	return setmetatable({
+		building = nil,
+		loadFactor = 0,
+		canLoad = false,
+		canUnload = false,
+		-- Cached !(building instanceof StorageBuild)
+		notStorage = false,
+		lastUsed = 0,
+	}, ContainerStat)
+end
+
+function ContainerStat.reset(self: any)
+	self.building = nil
+end
+
+-- Java's Boolean.compare.
+local function compareBool(x: boolean, y: boolean): number
+	return if x == y then 0 elseif x then 1 else -1
+end
+
+-- Java's UnloaderBuild.comparator, which reads nothing of its building.
+local function comparator(x: any, y: any): number
+	--sort so it gives priority for blocks that can only either receive or give (not both), and then by load, and then by last use
+	--highest = unload from, lowest = unload to
+	local unloadCore = compareBool(not x.notStorage, not y.notStorage) --priority to core and core containers always
+	if unloadCore ~= 0 then
+		return unloadCore
+	end
+	local unloadPriority = compareBool(x.canUnload and not x.canLoad, y.canUnload and not y.canLoad) --priority to receive if it cannot give
+	if unloadPriority ~= 0 then
+		return unloadPriority
+	end
+	local loadPriority = compareBool(x.canUnload or not x.canLoad, y.canUnload or not y.canLoad) --priority to give if it cannot receive
+	if loadPriority ~= 0 then
+		return loadPriority
+	end
+	-- Float.compare: a load factor is never NaN or -0.
+	if x.loadFactor ~= y.loadFactor then
+		return if x.loadFactor < y.loadFactor then -1 else 1
+	end
+	return Integer.compare(y.lastUsed, x.lastUsed) --inverted
+end
+
+-- Java's Unloader.UnloaderBuild.
+local UnloaderBuild = setmetatable({}, Building)
+UnloaderBuild.__index = UnloaderBuild
+Unloader.UnloaderBuild = UnloaderBuild
+Unloader.buildClass = UnloaderBuild
+
+function UnloaderBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+	self.unloadTimer = 0
+	self.rotations = 0
+	self.sortItem = nil
+	self.dumpingFrom = nil
+	self.dumpingTo = nil
+	self.possibleBlocks = Seq.new()
+end
+
+function UnloaderBuild.isPossibleItem(self: any, item: any): boolean
+	local hasProvider = false
+	local hasReceiver = false
+	local isDistinct = false
+
+	local pbi = self.possibleBlocks.items
+	for i = 1, self.possibleBlocks.size do
+		local pb = pbi[i]
+		local other = pb.building
+
+		--set the stats of buildings in possibleBlocks while we are at it
+		pb.canLoad = pb.notStorage and other:acceptItem(self, item)
+		pb.canUnload = other:canUnload() and other.items ~= nil and other.items:has(item)
+
+		--thats also handling framerate issues and slow conveyor belts, to avoid skipping items if nulloader
+		isDistinct = isDistinct or (hasProvider and pb.canLoad) or (hasReceiver and pb.canUnload)
+		hasProvider = hasProvider or pb.canUnload
+		hasReceiver = hasReceiver or pb.canLoad
+	end
+	return isDistinct
+end
+
+function UnloaderBuild.onProximityUpdate(self: any)
+	--filter all blocks in the proximity that will never be able to trade items
+
+	Building.onProximityUpdate(self)
+	local possibleBlocks, proximity = self.possibleBlocks, self.proximity
+	Pools.freeAll(possibleBlocks, true)
+	possibleBlocks:clear()
+
+	--check item length for data patches - this method is called upon world load; keep it out of the update loop
+	if #Unloader.allItems ~= Vars.content:items().size then
+		Unloader.allItems = Vars.content:items():toArray()
+	end
+
+	for i = 0, proximity.size - 1 do
+		local other = proximity:get(i)
+		if not other:interactable(self.team) then
+			continue --avoid blocks of the wrong team
+		end
+
+		--partial check
+		local isStorage = Building.instanceOf(other, StorageBlock.StorageBuild)
+		local canLoad = not (Building.instanceOf(other, CoreBlock.CoreBuild) or isStorage)
+		local canUnload = other:canUnload()
+			and (self.block.allowCoreUnload or canLoad or (isStorage and other.linkedCore == nil))
+			and other.items ~= nil
+
+		if canLoad or canUnload then --avoid blocks that can neither give nor receive items
+			local pb = Pools.obtain(ContainerStat, ContainerStat.new)
+			pb.building = other
+			pb.notStorage = canLoad
+			--TODO store the partial canLoad/canUnload?
+			possibleBlocks:add(pb)
+		end
+	end
+end
+
+-- How full a building is of an item, of what it takes at most.
+local function loadFactor(other: any, item: any): number
+	local maxAccepted = other:getMaximumAccepted(item)
+	return if maxAccepted == 0 or other.items == nil then 0 else f32(other.items:get(item) / f32(maxAccepted))
+end
+
+function UnloaderBuild.updateTile(self: any)
+	local speed, possibleBlocks = self.block.speed, self.possibleBlocks
+	self.unloadTimer = f32(self.unloadTimer + self:delta())
+	if self.unloadTimer < speed or possibleBlocks.size < 2 then
+		return
+	end
+	local item: any = nil
+
+	if self.sortItem ~= nil then
+		if self:isPossibleItem(self.sortItem) then
+			item = self.sortItem
+		end
+	else
+		--selects the next item for nulloaders
+		--inspired of nextIndex() but for all "proximity" (possibleBlocks) at once, and also way more powerful
+		local allItems = Unloader.allItems
+		local l = #allItems
+		for i = 0, l - 1 do
+			local id = (self.rotations + i + 1) % l
+			local possibleItem = allItems[id + 1]
+
+			if self:isPossibleItem(possibleItem) then
+				item = possibleItem
+				break
+			end
+		end
+	end
+
+	if item ~= nil then
+		self.rotations = item.id --next rotation for nulloaders --TODO maybe if(sortItem == null)
+		local pbi = possibleBlocks.items
+
+		for i = 1, possibleBlocks.size do
+			local pb = pbi[i]
+			pb.loadFactor = loadFactor(pb.building, item)
+			pb.lastUsed = (pb.lastUsed + 1) % Integer.MAX_VALUE --increment the priority if not used
+		end
+
+		possibleBlocks:sort(comparator)
+		self:unloadAccumulate(item)
+	else
+		self.unloadTimer = Num.min(self.unloadTimer, speed)
+	end
+end
+
+--allow dumping regardless of framerate. The expensive checks such as isPossibleItem() are still dependant on update()
+function UnloaderBuild.unloadAccumulate(self: any, item: any)
+	if item == nil then
+		return
+	end
+
+	local speed = self.block.speed
+	local any = false
+	local pbi = self.possibleBlocks.items
+	local pbs = self.possibleBlocks.size
+
+	while self.unloadTimer >= speed do
+		self.dumpingTo = nil
+		self.dumpingFrom = nil
+
+		--choose the building to accept the item
+		for i = 1, pbs do
+			local pb = pbi[i]
+			if pb.canLoad and pb.building:acceptItem(self, item) then
+				self.dumpingTo = pb
+				break
+			end
+		end
+
+		--choose the building to take the item from
+		for i = pbs, 1, -1 do
+			local pb = pbi[i]
+			if
+				pb.canUnload
+				and pb.building:canUnload()
+				and pb.building.items ~= nil
+				and pb.building.items:has(item)
+			then
+				self.dumpingFrom = pb
+				break
+			end
+		end
+
+		local dumpingFrom, dumpingTo = self.dumpingFrom, self.dumpingTo
+		if dumpingFrom == nil or dumpingTo == nil then
+			break
+		end
+
+		local from = dumpingFrom.building
+		local to = dumpingTo.building
+
+		dumpingFrom.loadFactor = loadFactor(from, item)
+		dumpingTo.loadFactor = loadFactor(to, item)
+
+		--trade the items
+		if dumpingFrom.loadFactor ~= dumpingTo.loadFactor or not dumpingFrom.canLoad then
+			to:handleItem(self, item)
+			from:removeStack(item, 1)
+			dumpingFrom.lastUsed = 0
+			dumpingTo.lastUsed = 0
+			self.unloadTimer = f32(self.unloadTimer - speed)
+			any = true
+		else
+			break
+		end
+	end
+
+	if not any then
+		self.unloadTimer = Num.min(self.unloadTimer, speed)
+	end
+end
+
+function UnloaderBuild.draw(_self: any)
+	notPorted("rendering")
+end
+
+function UnloaderBuild.drawSelect(_self: any)
+	notPorted("rendering")
+end
+
+function UnloaderBuild.configured(self: any, builder: any, value: any)
+	Building.configured(self, builder, value)
+
+	if not Vars.headless then
+		self:recache()
+	end
+end
+
+function UnloaderBuild.buildConfiguration(_self: any, _table: any)
+	notPorted("UI")
+end
+
+function UnloaderBuild.config(self: any): any
+	return self.sortItem
+end
+
+function UnloaderBuild.version(_self: any): number
+	return 1
+end
+
+function UnloaderBuild.write(self: any, write: any)
+	Building.write(self, write)
+	write:s(if self.sortItem == nil then -1 else self.sortItem.id)
+end
+
+function UnloaderBuild.read(self: any, read: any, revision: number)
+	Building.read(self, read, revision)
+	local id = if revision == 1 then read:s() else read:b()
+	self.sortItem = if id == -1 then nil else Vars.content:item(id)
 end
 
 -- Whether x is an Unloader: its class, or a superclass of its class, is Unloader.

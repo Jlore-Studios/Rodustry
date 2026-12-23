@@ -28,6 +28,7 @@ local ContentType = require("../../src/core/ctype/ContentType")
 local Vars = require("../../src/core/Vars")
 local json = require("../json")
 local lib = require("./lib")
+local Interp = require("../../src/core/arc/math/Interp")
 
 local parity = {}
 
@@ -117,7 +118,25 @@ local function fieldNames(value: { [string]: any }): { string }
 	return names
 end
 
+-- Arc's easing classes in the dump. An Interp is a function here, so it is held to its class's curve of the dump's power.
+local INTERPS: { [string]: any } = {
+	["arc.math.Interp$Pow"] = Interp.Pow,
+	["arc.math.Interp$PowIn"] = Interp.PowIn,
+	["arc.math.Interp$PowOut"] = Interp.PowOut,
+}
+
 local function compareObject(expected: { [string]: any }, actual: any, path: string, seen: { [string]: any }): string?
+	local interp = INTERPS[expected["$class"]]
+	if interp ~= nil and type(actual) == "function" then
+		seen[path] = actual
+		local want = interp.new(expected.power)
+		for i = 0, 16 do
+			if actual(i / 16) ~= want(i / 16) then
+				return `{path}: expected {expected["$class"]} of {expected.power}, got {actual(i / 16)} at {i / 16}`
+			end
+		end
+		return nil
+	end
 	if type(actual) ~= "table" then
 		return `{path}: expected a {expected["$class"]}, got {show(actual)}`
 	end

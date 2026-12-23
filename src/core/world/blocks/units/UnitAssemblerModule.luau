@@ -1,19 +1,19 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/UnitAssemblerModule.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, setStats and icons; no building or link.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering; getLink waits for BlockIndexer.
 
 -- One dock of a unit assembler: it takes a payload in and passes it to
 -- the assembler whose area it borders, and its tier, with the other
 -- modules', picks the assembler's plan.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: UnitAssemblerModuleBuild, upstream's inner class,
---     comes with the buildings.
---   - The link: getLink asks Vars.indexer for the team's assemblers, so
---     canPlaceOn and drawPlace wait with it.
---   - Rendering: drawPlanRegion and the side regions.
+-- Not yet ported, each path erroring so (port/status.json):
+--   - getLink, and canPlaceOn with it, until Vars.indexer is there (pathfinding's lane).
+--   - Rendering: drawPlace, drawPlanRegion, draw and drawSelect.
+local BlockFlag = require("../../meta/BlockFlag")
+local Num = require("../../../java/Num")
 local PayloadBlock = require("../payloads/PayloadBlock")
 local Stat = require("../../meta/Stat")
+local Vars = require("../../../Vars")
 
 local UnitAssemblerModule = setmetatable({}, PayloadBlock)
 UnitAssemblerModule.__index = UnitAssemblerModule
@@ -23,6 +23,8 @@ export type UnitAssemblerModule = any
 local function notPorted(what: string): never
 	error(`UnitAssemblerModule: not yet ported ({what})`, 3)
 end
+
+local f32 = Num.f32
 
 function UnitAssemblerModule.construct(self: UnitAssemblerModule, name: string)
 	PayloadBlock.construct(self, name)
@@ -70,14 +72,87 @@ function UnitAssemblerModule.icons(self: UnitAssemblerModule): { any }
 	return { self.region, self.topRegion }
 end
 
-function UnitAssemblerModule.getLink(
-	_self: UnitAssemblerModule,
-	_team: any,
-	_x: number,
-	_y: number,
-	_rotation: number
-): any
-	return notPorted("the world")
+function UnitAssemblerModule.getLink(self: UnitAssemblerModule, team: any, x: number, y: number, rotation: number): any?
+	if Vars.indexer == nil then
+		return notPorted("the world")
+	end
+	local results = Vars.indexer:getFlagged(team, BlockFlag.unitAssembler)
+
+	return results:find(function(b: any): boolean
+		return b:moduleFits(self, f32(x * Vars.tilesize + self.offset), f32(y * Vars.tilesize + self.offset), rotation)
+	end)
+end
+
+-- UnitAssemblerModuleBuild: link is the assembler whose area it borders. It looks again when the world's tiles change.
+local PayloadBlockBuild = PayloadBlock.PayloadBlockBuild
+local UnitAssemblerModuleBuild = setmetatable({}, PayloadBlockBuild)
+UnitAssemblerModuleBuild.__index = UnitAssemblerModuleBuild
+UnitAssemblerModule.UnitAssemblerModuleBuild = UnitAssemblerModuleBuild
+UnitAssemblerModule.buildClass = UnitAssemblerModuleBuild
+
+export type UnitAssemblerModuleBuild = any
+
+function UnitAssemblerModuleBuild.construct(self: UnitAssemblerModuleBuild, block: any)
+	PayloadBlockBuild.construct(self, block)
+	self.link = nil
+	self.lastChange = -2
+end
+
+function UnitAssemblerModuleBuild.findLink(self: UnitAssemblerModuleBuild)
+	if self.link ~= nil then
+		self.link:removeModule(self)
+	end
+	self.link = self.block:getLink(self.team, self.tile.x, self.tile.y, self.rotation)
+	if self.link ~= nil then
+		self.link:updateModules(self)
+	end
+end
+
+function UnitAssemblerModuleBuild.tier(self: UnitAssemblerModuleBuild): number
+	return self.block.tier
+end
+
+function UnitAssemblerModuleBuild.draw(_self: UnitAssemblerModuleBuild)
+	notPorted("rendering")
+end
+
+function UnitAssemblerModuleBuild.acceptPayload(self: UnitAssemblerModuleBuild, _source: any, payload: any): boolean
+	return self.link ~= nil and self.payload == nil and self.link:acceptPayload(self, payload)
+end
+
+function UnitAssemblerModuleBuild.drawSelect(self: UnitAssemblerModuleBuild)
+	--TODO draw area?
+	if self.link ~= nil then
+		notPorted("rendering")
+	end
+end
+
+function UnitAssemblerModuleBuild.onRemoved(self: UnitAssemblerModuleBuild)
+	PayloadBlockBuild.onRemoved(self)
+
+	if self.link ~= nil then
+		self.link:removeModule(self)
+	end
+end
+
+function UnitAssemblerModuleBuild.updateTile(self: UnitAssemblerModuleBuild)
+	if self.lastChange ~= Vars.world.tileChanges then
+		self.lastChange = Vars.world.tileChanges
+		self:findLink()
+	end
+
+	local link = self.link
+	if
+		self:moveInPayload()
+		and link ~= nil
+		and link:moduleFits(self.block, self.x, self.y, self.rotation)
+		and not link.wasOccupied
+		and link:acceptPayload(self, self.payload)
+		and self.efficiency > 0
+	then
+		link:yeetPayload(self.payload)
+		self.payload = nil
+	end
 end
 
 -- Whether x is a UnitAssemblerModule: its class, or a superclass of its class, is UnitAssemblerModule.

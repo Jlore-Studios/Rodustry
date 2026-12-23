@@ -51,7 +51,7 @@ function ParticleEffect.new(): ParticleEffect
 	self.offsetY = 0
 	-- Particle light properties.
 	self.lightScl = 2
-	self.lightOpacity = 0.6
+	self.lightOpacity = f32(0.6)
 	-- Color of the light each particle emits.
 	self.lightColor = nil
 	-- Spin in degrees per tick.
