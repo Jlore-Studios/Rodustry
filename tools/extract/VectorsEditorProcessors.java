@@ -20,6 +20,7 @@ import mindustry.core.GameState.*;
 import mindustry.editor.*;
 import mindustry.game.*;
 import mindustry.gen.*;
+import mindustry.graphics.*;
 import mindustry.input.*;
 import mindustry.logic.*;
 import mindustry.ui.fragments.*;
@@ -62,8 +63,8 @@ public class VectorsEditorProcessors{
         @Override public boolean isShown(){ return shown; }
     }
 
-    static class SomeRenderer extends EditorRenderer{
-        @Override public void updateStatic(int x, int y){ told.append("static ").append(x).append(' ').append(y).append(' '); }
+    static class SomeFloor extends FloorRenderer{
+        @Override public void recacheTile(int x, int y){ told.append("floor ").append(x).append(' ').append(y).append(' '); }
     }
 
     static class SomeConfig extends BlockConfigFragment{
@@ -134,7 +135,8 @@ public class VectorsEditorProcessors{
         c.ops.put("tell", v -> told.append(blocks()));
         Object[] closed = {"act", 1, "act", 0, "act", 0};
         // none, then one that's added, and another with the editor open
-        Seq<Object> s = Seq.with("show", 0, "act", 0.5, "draw", 0, "tell", 0, "write", 1, "act", 0.1, "write", 0, "act", 0.1, "choice", 1, "act", 0.1, "draw", 0, "tell", 0, "editor", 1, "choice", 2, "act", 0.1, "tell", 0, "choice", 2).addAll(closed);
+        Seq<Object> s = new Seq<>();
+        s.addAll("show", 0, "act", 0.5, "draw", 0, "tell", 0, "write", 1, "act", 0.1, "write", 0, "act", 0.1, "choice", 1, "act", 0.1, "draw", 0, "tell", 0, "editor", 1, "choice", 2, "act", 0.1, "tell", 0, "choice", 2).addAll(closed);
         // no room
         s.addAll("world", 2, "show", 0, "act", 0.5, "choice", 1, "tell", 0, "choice", 0).addAll(closed);
         // a few, some of which are found
@@ -158,13 +160,17 @@ public class VectorsEditorProcessors{
     static void cases(StringJoiner out) throws Exception{
         World world = Vars.world;
         Control control = Vars.control;
+        Renderer renderer = Vars.renderer;
         acting(() -> {
             SomeProcessorsUI ui = unmade(SomeProcessorsUI.class);
             ui.logic = unmade(SomeCodeDialog.class);
             ui.editor = unmade(SomeEditorDialog.class);
             Vars.ui = ui;
             Vars.world = new World();
-            set(MapEditor.class, Vars.editor, "renderer", new SomeRenderer());
+            Vars.renderer = unmade(Renderer.class);
+            BlockRenderer blocks = unmade(BlockRenderer.class);
+            set(BlockRenderer.class, blocks, "floor", unmade(SomeFloor.class));
+            set(Renderer.class, Vars.renderer, "blocks", blocks);
             Vars.control = unmade(Control.class);
             Vars.control.input = unmade(SomeHandler.class);
             set(InputHandler.class, Vars.control.input, "config", unmade(SomeConfig.class));
@@ -173,5 +179,6 @@ public class VectorsEditorProcessors{
         });
         Vars.world = world;
         Vars.control = control;
+        Vars.renderer = renderer;
     }
 }

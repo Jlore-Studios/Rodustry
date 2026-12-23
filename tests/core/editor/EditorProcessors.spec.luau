@@ -6,6 +6,7 @@ local fs = require("@lune/fs")
 local dialogs = require("../../editordialogs")
 local json = require("../../../tools/json")
 local Blocks = require("../../../src/core/content/Blocks") :: any
+local EditorRenderer = require("../../../src/core/editor/EditorRenderer") :: any
 local GameState = require("../../../src/core/core/GameState") :: any
 local Iconc = require("../../../src/core/gen/Iconc") :: any
 local LogicBlock = require("../../../src/core/world/blocks/logic/LogicBlock") :: any
@@ -70,7 +71,7 @@ end
 
 return {
 	["world processors are found, added, named, given icons and deleted as in Java"] = function()
-		local control = Vars.control
+		local control, renderer = Vars.control, Vars.renderer
 		local shown = false
 		local dialog: any
 		local ok, e = pcall(dialogs.acting, vectors, "processors", { "", "ab", "MAC", "x" }, function()
@@ -101,11 +102,14 @@ return {
 					return shown
 				end,
 			}
-			Vars.editor = {
-				renderer = {
-					updateStatic = function(_self: any, x: number, y: number)
-						tell("static", x, y)
-					end,
+			Vars.editor = { renderer = EditorRenderer.new() }
+			Vars.renderer = {
+				blocks = {
+					floor = {
+						recacheTile = function(_self: any, x: number, y: number)
+							tell("floor", x, y)
+						end,
+					},
 				},
 			}
 			Vars.control = {
@@ -137,7 +141,7 @@ return {
 			end,
 			tell = blocks,
 		})
-		Vars.control = control
+		Vars.control, Vars.renderer = control, renderer
 		if not ok then
 			error(e, 0)
 		end
