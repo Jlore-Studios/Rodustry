@@ -5,12 +5,13 @@
 --
 --   POST /       a list of intents, as Plain has them. The server takes them, ticks once, and answers with what it fired
 --                at the player and what it says of itself.
---   POST /eval   Luau, which it runs with Vars, Groups, Team and game (roblox/server/Game) at hand. Answers with what
+--   POST /eval   Luau, which it runs with Vars, Call, Groups, Team and game (roblox/server/Game) at hand. Answers with what
 --                that returns.
 local luau = require("@lune/luau") :: any
 local net = require("@lune/net") :: any
 local process = require("@lune/process") :: any
 
+local Call = require("../../src/core/gen/Call") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
 local place = require("../../tests/roblox/place")
 local rounds = require("../../roblox/server/Rounds")
@@ -49,7 +50,8 @@ game_ = server.load("roblox/server/Game").new({
 local player = { UserId = 7, Name = "ana", DisplayName = "Ana", LocaleId = "en-us" }
 
 local function evaluate(code: string): string
-	local run = luau.load(code, { environment = { Vars = Vars, Groups = Groups, Team = Team, game = game_ } })
+	local run =
+		luau.load(code, { environment = { Vars = Vars, Call = Call, Groups = Groups, Team = Team, game = game_ } })
 	local answer = run()
 	return tostring(answer)
 end

@@ -159,6 +159,32 @@ Seen and left as it is:
   heights are the same.
 - `parseColor` with letters outside ASCII gives Java's colors: it counts chars, not bytes. The vectors keep that.
 
+## Playing Erekir (slice 12)
+
+Played with `tools/play`, on a computer, each picture looked at and compared with what the Java draws and does: from the main
+menu to The Onset, its landing, and its objectives up to "destroy the enemy's core" (mining by hand, condenser, beam nodes,
+bores, ducts, the crusher and the furnace, the fabricator and its first Stell, commanding it, a Breach fed by ducts, walls,
+the first attack). Then the block info of all 102 Erekir blocks, every category of the block menu, the whole tech tree, and
+leaving the sector and coming back. On a phone: menu, planet, landing.
+
+What was wrong, each fixed:
+
+- Loading the map went on for 2.9 s without a break. The filters', the generator's, `World`'s, `BlockIndexer`'s and
+  `BlockRenderer`'s loops over the tiles rest at each row now, and the longest stretch from Launch to the game is 0.21 s
+  here: the first save. `SectorMaps.spec` and `Renderers.spec` count the rests. That save has none on purpose: it writes
+  through buffers that every save shares, so another one that began in a break would spoil both.
+- Erekir's drifting noise had hard edges, and each frame of it kept a sprite for ever: `SpriteFrame` cut a repeating
+  texture at its picture's edge. The liquids lane fixed the same at the same time with images that repeat by themselves
+  (`Repeats.spec`), and that way is the one that stayed. `SpriteFrame.spec` holds it to this slice's cases too.
+
+Looks like a fault, and is Java's: a duct router takes items only from behind, and a new one has the last one's item; a
+fabricator without its items stands at 0%; the info of a refabricator has no output while its units are locked; the drill's
+info names only ores that the map has; what is ruined on the ground isn't saved.
+
+Loop 2 on main at 42f327fd with this slice: 4,846 tests, 171 parity scenarios and the content check, none failing. The first
+run had `Logic.spec`'s weather test fail, on plain main too: with eight parts it came after a spec that left a weather state
+in the pool. It starts with empty pools now.
+
 ## Conventions and decisions
 
 - The building classes follow "A block's building class" in [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md).
@@ -178,7 +204,8 @@ Seen and left as it is:
 
 ## Next
 
-Nothing is left in the lane's row. `lane/production-11-second-reading` is the last slice, in review.
+Nothing is left in the lane's row. `lane/production-12-play-erekir` is the last slice, in review. Not played yet on Erekir:
+the attack on the enemy's core, and the sectors after The Onset.
 
 Every parity scenario of the lane agrees with Java, and nothing in its folders waits on another lane any more.
 `tests/productiondraws.luau` still has stand-ins for `drawPlaceText`, whose texts it compares as they are asked for, and for

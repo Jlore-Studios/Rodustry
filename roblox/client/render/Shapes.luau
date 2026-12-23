@@ -53,6 +53,41 @@ function Shapes.rect(
 	}
 end
 
+-- The rectangle nearest to a quad whose corners, in order as rect has them, are each a little off one's: a tree's sway.
+-- Nil where one is off by more than a quarter of the shorter side, which is another shape.
+function Shapes.near(
+	x1: number,
+	y1: number,
+	x2: number,
+	y2: number,
+	x3: number,
+	y3: number,
+	x4: number,
+	y4: number
+): Rect?
+	-- The middles of opposite sides are this far apart.
+	local wx, wy, hx, hy =
+		(x4 + x3 - x1 - x2) / 2, (y4 + y3 - y1 - y2) / 2, (x2 + x3 - x1 - x4) / 2, (y2 + y3 - y1 - y4) / 2
+	local width, height = math.sqrt(wx * wx + wy * wy), math.sqrt(hx * hx + hy * hy)
+	if width < TINY or height < TINY then
+		return nil
+	end
+	local x, y = (x1 + x2 + x3 + x4) / 4, (y1 + y2 + y3 + y4) / 4
+	local up = if wx * hy - wy * hx < 0 then -1 else 1
+	-- Between where the width points and where the height has it.
+	local angle = math.atan2(wy + -hx * up, wx + hy * up)
+	local cos, sin = math.cos(angle), math.sin(angle)
+	local most = math.min(width, height) / 4
+	local function off(cornerX: number, cornerY: number, across: number, along: number): boolean
+		local dx, dy = across * width / 2, along * up * height / 2
+		return math.abs(x + dx * cos - dy * sin - cornerX) > most or math.abs(y + dx * sin + dy * cos - cornerY) > most
+	end
+	if off(x1, y1, -1, -1) or off(x2, y2, -1, 1) or off(x3, y3, 1, 1) or off(x4, y4, 1, -1) then
+		return nil
+	end
+	return { x = x, y = y, width = width, height = height, rotation = math.deg(angle), flipped = up < 0 }
+end
+
 local function stripOf(
 	-- One of the parallel sides, and the other in the same direction.
 	ax: number,

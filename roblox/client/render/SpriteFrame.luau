@@ -7,8 +7,9 @@
 -- What it can't show the way upstream's shader does:
 --   - A mix color turns the tint toward it, where upstream turns the pixel toward it.
 --   - Additive blending draws as normal blending.
---   - A quad's four colors become their average, and a quad of a texture that isn't a rectangle shows no texture.
---   - A turned sprite at a scissor's edge isn't cut: it shows if its middle is inside.
+--   - A quad's four colors become their average. A quad of a texture that isn't quite a rectangle, as a tree that sways,
+--     shows it on the nearest one, and any other shows no texture.
+--   - A turned image at a scissor's edge isn't cut: it shows if its middle is inside.
 --   - Without lights (Options), lights don't light: the dark is one rectangle in lightEnd's ambient color.
 --   - A buffer as large as the screen isn't one: what is drawn into it shows at once, as faint as the shader that would
 --     have shown it makes it (fades). With an edge around it (edges), its plain shapes are as one (Shields).
@@ -73,6 +74,8 @@ export type Options = {
 	floors: Floors?,
 	-- What bakes them where a list shows the floor through a transform, as the map editor does on the screen.
 	charts: Charts?,
+	-- What bakes other lists that are kept on the screen: the editor's buildings, and the menu.
+	sheets: Sheets?,
 	-- What draws the lights in the dark.
 	lights: Lights?,
 	-- Lets a frame of Roblox's go by if this one has gone on for long (Breaks): a large map's shadows are 100,000 steps.
@@ -83,13 +86,13 @@ export type Options = {
 	background: Background?,
 	-- How much of the alpha of what is drawn into a buffer as large as the screen each shader leaves.
 	fades: { [any]: number }?,
-	-- How wide the edge is that a shader draws around that, in the screen's pixels.
-	edges: { [any]: number }?,
 	-- The texture that shows a sprite in a skin, by the skin's id, or nil for the sprite's own.
 	skinned: ((texture: any, skin: string) -> any?)?,
 	-- The color of a name in a name style, by the style's id, in place of the player's (red in the lowest 8 bits, then
 	-- green and blue), or nil for the player's own.
 	nameColor: ((nameStyle: string) -> number?)?,
+	-- How wide the edge is that a shader draws around that, in the screen's pixels.
+	edges: { [any]: number }?,
 }
 
 -- Background.luau's side of this.
@@ -136,6 +139,12 @@ export type Charts = {
 		transform: { number },
 		box: { number }
 	) -> (boolean, any?, number, number, number, number, any?),
+}
+
+-- Sheets.luau's side of this: a step that has a sheet, through a transform, in a box of the list's units. False if its
+-- list is to be shown. Otherwise the images to show, side by side, each with its middle and its size after it.
+export type Sheets = {
+	see: (self: any, step: any, transform: { number }, box: { number }) -> (boolean, { any }),
 }
 
 -- Floors.luau's side of this.
@@ -780,6 +789,28 @@ local function sameBox(a: { number }?, b: { number }): boolean
 	return a ~= nil and a[1] == b[1] and a[2] == b[2] and a[3] == b[3] and a[4] == b[4]
 end
 
+local PLAIN = table.freeze({ 1, 0, 0, 0, 1, 0, 0, 0, 1 }) :: { number }
+
+-- Shows a baked image on a level, over what it takes the place of, if that is still there.
+local function baked(
+	self: SpriteFrame,
+	image: any,
+	under: any?,
+	x: number,
+	y: number,
+	level: number,
+	width: number,
+	height: number
+)
+	if clipped(self, "image", x, y, width, height, 0) then
+		if under ~= nil then
+			show(self, objectPool(self, under, 0, 0, 1, 1), x, y, level, 0, width, height, false, false, 0xffffff, 1)
+		end
+		show(self, objectPool(self, image, 0, 0, 1, 1), x, y, level, 0, width, height, false, false, 0xffffff, 1)
+		self.levels:reach(level)
+	end
+end
+
 local function keep(self: SpriteFrame, given: any)
 	local levels = self.levels
 	-- Those of one layer that follow each other lie side by side, on one level.
@@ -797,13 +828,19 @@ local function keep(self: SpriteFrame, given: any)
 		local seen, image, x, y, width, height, under =
 			charts:see(given, transform, if self.scissored then self.clip else self.box)
 		if seen then
-			if image ~= nil and clipped(self, "image", x, y, width, height, 0) then
-				if under ~= nil then
-					local pool = objectPool(self, under, 0, 0, 1, 1)
-					show(self, pool, x, y, base, 0, width, height, false, false, 0xffffff, 1)
-				end
-				show(self, objectPool(self, image, 0, 0, 1, 1), x, y, base, 0, width, height, false, false, 0xffffff, 1)
-				levels:reach(base)
+			if image ~= nil then
+				baked(self, image, under, x, y, base, width, height)
+			end
+			return
+		end
+	end
+	local sheets = self.options.sheets
+	if sheets ~= nil and given.sheet ~= nil then
+		local seen, placed = sheets:see(given, transform or PLAIN, if self.scissored then self.clip else self.box)
+		if seen then
+			for at = 1, #placed, 5 do
+				local image = placed[at]
+				baked(self, image, image.under, placed[at + 1], placed[at + 2], base, placed[at + 3], placed[at + 4])
 			end
 			return
 		end
@@ -1320,13 +1357,13 @@ function SpriteFrame.draw(
 				self:object(images, list, i, x, y, width, height, rotation, flipX, flipY, color, alpha)
 				continue
 			end
+			if list.looked then
+				texture = dressed(self, list:look(i), texture)
+			end
 			if texture ~= nil and repeated(texture, u, v, u2, v2) then
 				width, height = math.abs(width), math.abs(height)
 				tiled(self, texture, nil, u, v, u2, v2, x, y, width, height, rotation, flipX, flipY, color, alpha)
 				continue
-			end
-			if list.looked then
-				texture = dressed(self, list:look(i), texture)
 			end
 			local shown = shownOf(self, texture, u, v, u2, v2)
 			local pool = shown.pool
@@ -1547,7 +1584,8 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 			self:shape(ends, color, alpha)
 		end
 	end
-	local texture = list:source(i)
+	local look = if list.looked then list:look(i) else nil
+	local texture = dressed(self, look, list:source(i))
 	if rect ~= nil and not plain and texture ~= nil and repeated(texture, u1, v1, u3, v3) then
 		-- The first corner is the bottom left, where v is the larger of the two.
 		local flipX, flipY = u3 < u1, rect.flipped ~= (v1 < v3)
@@ -1555,23 +1593,25 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 		tiled(self, texture, nil, u1, v1, u3, v3, x, y, width, height, rotation, flipX, flipY, color, alpha)
 		return
 	end
-	if rect ~= nil then
-		-- Texture coordinates that span nothing show one color: the texture isn't seen.
-		local pool: Pool? = nil
-		if plain then
-			pool = imagePool(self, "white", 0, 0, 1, 1)
-		else
-			local look = if list.looked then list:look(i) else nil
-			local shown = shownOf(self, dressed(self, look, texture), u1, v1, u3, v3)
-			local at = shown.at
-			pool = if at ~= nil then imagePool(self, shown.image :: string, at[1], at[2], at[3], at[4]) else shown.pool
-			local nameColor = self.options.nameColor
-			if look ~= nil and look.nameStyle ~= nil and nameColor ~= nil then
-				if pool ~= nil and pool.look.kind == "glyph" then
-					color = nameColor(look.nameStyle) or color
-				end
+	local pool: Pool? = nil
+	if not plain then
+		local shown = shownOf(self, texture, u1, v1, u3, v3)
+		local at = shown.at
+		pool = if at ~= nil then imagePool(self, shown.image :: string, at[1], at[2], at[3], at[4]) else shown.pool
+		local nameColor = self.options.nameColor
+		if look ~= nil and look.nameStyle ~= nil and nameColor ~= nil then
+			if pool ~= nil and pool.look.kind == "glyph" then
+				color = nameColor(look.nameStyle) or color
 			end
 		end
+		if rect == nil and pool ~= nil and pool.look.kind == "image" then
+			rect = Shapes.near(x1, y1, x2, y2, x3, y3, x4, y4)
+		end
+	elseif rect ~= nil then
+		-- Texture coordinates that span nothing show one color: the texture isn't seen.
+		pool = imagePool(self, "white", 0, 0, 1, 1)
+	end
+	if rect ~= nil then
 		if pool == nil then
 			return
 		end

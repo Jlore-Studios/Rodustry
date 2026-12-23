@@ -14,10 +14,14 @@ EditorSpriteCache.__index = EditorSpriteCache
 
 export type EditorSpriteCache = any
 
-function EditorSpriteCache.new(): EditorSpriteCache
+-- sheet: what the step says it takes the place of, for a host that bakes it.
+function EditorSpriteCache.new(sheet: string?): EditorSpriteCache
 	return setmetatable({
 		name = "list",
 		list = Core.batch:newList(),
+		sheet = sheet,
+		-- The box that the sprites are in, one with a turn being square: left, bottom, right and top.
+		area = { math.huge, math.huge, -math.huge, -math.huge },
 		disposed = false,
 		built = false,
 	}, EditorSpriteCache)
@@ -51,6 +55,9 @@ function EditorSpriteCache.draw(
 	end
 	self.list.colorPacked = colorPacked
 	self.list:draw(region, x, y, originX, originY, width, height, rotation)
+	local area = self.area
+	area[1], area[2] = math.min(area[1], x), math.min(area[2], y)
+	area[3], area[4] = math.max(area[3], x + width), math.max(area[4], y + height)
 end
 
 -- Renders what is kept. The projection must already be the view's.
