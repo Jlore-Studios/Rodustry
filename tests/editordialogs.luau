@@ -12,7 +12,9 @@ local Events = require("../src/core/arc/Events")
 local Fonts = require("../src/core/ui/Fonts")
 local GameState = require("../src/core/core/GameState")
 local Icon = require("../src/core/gen/Icon")
+local KeyCode = require("../src/core/arc/input/KeyCode")
 local Obj = require("../src/core/java/Obj")
+local TextButton = require("../src/core/arc/scene/ui/TextButton")
 local TextField = require("../src/core/arc/scene/ui/TextField")
 local Vars = require("../src/core/Vars")
 
@@ -100,6 +102,13 @@ function dialogs.play(case: any, typed: { string }, build: () -> (), ops: { [str
 		scenes.screen.width = v
 		Core.scene:resize(v, 600)
 		Events.fire(EventType.ResizeEvent.new())
+	end
+	all.text = function(v)
+		dialogs.nth(TextButton, v):fireClick()
+	end
+	all.back = function()
+		dialogs.tell(Core.scene:keyDown(KeyCode.back))
+		Core.scene:keyUp(KeyCode.back)
 	end
 	screens.play(case, build, all, told, true)
 end

@@ -60,7 +60,7 @@ local function banned(name: string, type: any, every: number, typed: { string })
 	end)
 end
 
-local SEARCHES = { "", "Ab", "  b   c  ", "-", "zz" }
+local SEARCHES = { "", "Ab", "  b   c  ", "-", "zz", ".", "B" }
 
 return {
 	["a map's new size is asked for as Java does"] = function()

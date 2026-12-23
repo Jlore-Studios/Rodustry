@@ -7,13 +7,15 @@
 //     tools/extract/VectorsUiScreens.java tools/extract/VectorsEditorDialogs.java
 //
 // The steps that all these cases have besides the harness's: press, the button of that number in the scene; type, into
-// the field of that number over 100, the case's text of the number that's left; and size, which makes the screen that wide.
+// the field of that number over 100, the case's text of the number that's left; size, which makes the screen that wide; text, the button
+// with a text of that number; and back, the key.
 package rodustry;
 
 import arc.*;
 import arc.func.*;
 import arc.graphics.*;
 import arc.graphics.g2d.*;
+import arc.input.*;
 import arc.mock.*;
 import arc.scene.*;
 import arc.scene.style.*;
@@ -75,6 +77,11 @@ public class VectorsEditorDialogs{
             Core.scene.resize(width, 600);
             Events.fire(new ResizeEvent());
         });
+        c.ops.put("text", v -> nth(TextButton.class, (int)v).fireClick());
+        c.ops.put("back", v -> {
+            told.append(Core.scene.keyDown(KeyCode.back)).append(' ');
+            Core.scene.keyUp(KeyCode.back);
+        });
         return c;
     }
 
@@ -118,7 +125,7 @@ public class VectorsEditorDialogs{
         c.ops.put("show", v -> d[0].show());
         Seq<Object> steps = Seq.with("world", 61, "show", 0, "act", 0.5, "draw", 0);
         for(int field = 0; field < 4; field++) for(int t = 0; t < 11; t++) steps.addAll("type", field * 100 + t);
-        steps.addAll("act", 0.1, "draw", 0, "press", 1, "act", 1, "world", 97, "show", 0, "act", 0.1, "press", 0, "act", 1);
+        steps.addAll("act", 0.1, "draw", 0, "press", 1, "act", 1, "world", 97, "show", 0, "act", 0.1, "press", 0, "act", 1, "show", 0, "act", 0.5, "back", 0, "act", 1);
         c.steps = steps.toArray(Object.class);
         return c;
     }
@@ -137,12 +144,12 @@ public class VectorsEditorDialogs{
         });
         c.ops.put("show", v -> d[0].show());
         c.steps = new Object[]{"show", 0, "act", 0.5, "draw", 0, "press", 1, "press", 0, "act", 1, "maps", 5, "show", 0, "act", 0.5, "draw", 0, "press", 1, "press", 3, "act", 0.1, "draw", 0, "press", 4, "act", 0.1,
-            "size", 1000, "act", 0.1, "size", 300, "act", 0.1, "size", 800, "act", 0.1, "press", 4, "act", 0.1, "press", 6, "act", 0.1, "act", 1, "show", 0, "act", 0.1, "press", 6, "act", 0.1, "press", 5, "act", 1};
+            "size", 1000, "act", 0.1, "size", 300, "act", 0.1, "size", 800, "act", 0.1, "press", 4, "act", 0.1, "press", 6, "act", 0.1, "act", 1, "show", 0, "act", 0.1, "press", 6, "act", 0.1, "press", 5, "act", 1, "size", 150, "show", 0, "act", 0.5, "draw", 0, "back", 0, "act", 1, "show", 0, "act", 0.1, "size", 800};
         return c;
     }
 
     static Case banned(ContentType type, boolean many){
-        Case c = dialog("", "Ab", "  b   c  ", "-", "zz");
+        Case c = dialog("", "Ab", "  b   c  ", "-", "zz", ".", "B");
         BannedContentDialog<UnlockableContent>[] d = new BannedContentDialog[]{null};
         ObjectSet<UnlockableContent> set = new ObjectSet<>();
         c.build = root -> d[0] = new BannedContentDialog<>("@bannedblocks", type, u -> u.id % (many ? 17 : 9) == 3);
@@ -151,7 +158,9 @@ public class VectorsEditorDialogs{
         // a wide screen has room for the category's buttons; the content's come after the close button and those
         int first = type == ContentType.block ? 1 + Category.all.length : 1;
         c.steps = new Object[]{"show", 0, "act", 0.5, "draw", 0, "press", first + 2, "act", 0.1, "tell", 0, "press", first + 3, "act", 0.1, "tell", 0, "draw", 0, "type", 1, "act", 0.1, "type", 2, "act", 0.1, "type", 3, "act", 0.1, "type", 4, "act", 0.1, "press", 0, "act", 0.1,
-            "press", 3, "act", 0.1, "press", 1, "act", 0.1, "tell", 0, "size", 1300, "act", 0.1, "size", 500, "act", 0.1, "draw", 0, "press", 3, "act", 0.1, "press", first, "act", 0.1, "tell", 0, "size", 800, "act", 0.1};
+            "press", 3, "act", 0.1, "press", 1, "act", 0.1, "tell", 0, "size", 1300, "act", 0.1, "size", 500, "act", 0.1, "draw", 0, "press", 3, "act", 0.1, "press", first, "act", 0.1, "tell", 0, "size", 800, "act", 0.1,
+            // all of what's left, and back; a category twice; and what's searched for, cleared in a field that's new
+            "text", 0, "act", 0.1, "tell", 0, "text", 1, "act", 0.1, "tell", 0, "press", 4, "press", 4, "act", 0.1, "type", 5, "act", 0.1, "type", 6, "act", 0.1, "tell", 0, "size", 900, "act", 0.1, "press", 0, "act", 0.1, "back", 0, "act", 1, "size", 800};
         return c;
     }
 
