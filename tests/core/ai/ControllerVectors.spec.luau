@@ -78,6 +78,20 @@ local Vars = require("../../../src/core/Vars")
 local Vec2 = require("../../../src/core/arc/math/geom/Vec2")
 local World = require("../../../src/core/core/World")
 
+local Call = require("../../../src/core/gen/Call")
+local Camera = require("../../../src/core/arc/graphics/Camera")
+local Core = require("../../../src/core/arc/Core")
+local GameState = require("../../../src/core/core/GameState")
+local InputHandler = require("../../../src/core/input/InputHandler")
+local IntSeq = require("../../../src/core/arc/struct/IntSeq")
+local Items = require("../../../src/core/content/Items")
+local JavaString = require("../../../src/core/java/JavaString")
+local LiquidModule = require("../../../src/core/world/modules/LiquidModule")
+local LiquidStack = require("../../../src/core/type/LiquidStack")
+local Liquids = require("../../../src/core/content/Liquids")
+local Point2 = require("../../../src/core/arc/math/geom/Point2")
+local UnitType = require("../../../src/core/type/UnitType")
+local ItemUnitStance = require("../../../src/core/ai/ItemUnitStance")
 local f32 = Num.f32
 local scratch = buffer.create(4)
 
@@ -94,6 +108,7 @@ end
 
 -- What a row is: its first value.
 local MOVE, MOVEAT, LOOK, CALL, UNIT, MOUNT, FIELDS, OTHER, DRAWS = 1, 2, 3, 4, 5, 6, 7, 8, 9
+local EVENT, EFFECT, REMOTE, STATE = 10, 11, 12, 13
 
 type Log = { hash: number, rows: number, kept: { [number]: { any } }, bad: string? }
 
@@ -158,6 +173,8 @@ local function code(v: any): number
 		return 100 + v.index
 	elseif v.probe == "build" then
 		return 200 + v.index
+	elseif v.probe == "player" then
+		return 300 + v.index
 	elseif getmetatable(v) == Tile then
 		return v:pos()
 	elseif Item.instanceOf(v) then
@@ -251,6 +268,12 @@ function Probe.addBuild(self: any, plan: any)
 end
 function Probe.remove(_self: any)
 	row(CALL, 9)
+end
+function Probe.removeBuild(self: any, x: number, y: number, breaking: boolean)
+	row(CALL, 14, self.index, x, y, bits(breaking))
+end
+function Probe.add(self: any)
+	row(CALL, 15, self.index, bits(self.x), bits(self.y), bits(self.rotation), bits(self.spawnedByCore), self.team.id)
 end
 function Probe.isAdded(self: any): boolean
 	return self.added
@@ -348,6 +371,12 @@ function Probe.isFlying(self: any): boolean
 end
 function Probe.checkTarget(self: any, air: boolean, ground: boolean): boolean
 	return (self:isGrounded() and ground) or (self:isFlying() and air)
+end
+function Probe.canTarget(self: any, other: any): boolean
+	return other ~= nil and other:checkTarget(self.type.targetAir, self.type.targetGround)
+end
+function Probe.isPlayer(self: any): boolean
+	return self.controller.probe == "player"
 end
 function Probe.physicSize(self: any): number
 	return f32(self.hitSize * f32(0.7))
@@ -449,6 +478,27 @@ end
 function BuildProbe.isPayload(self: any): boolean
 	return self.packed
 end
+function BuildProbe.updateLastAccess(self: any, player: any)
+	row(CALL, 24, self.index, code(player))
+end
+function BuildProbe.configured(self: any, unit: any, value: any)
+	row(CALL, 25, self.index, code(unit), if value == nil then -1 else value)
+end
+function BuildProbe.updateProximity(self: any)
+	row(CALL, 26, self.index)
+end
+function BuildProbe.noSleep(self: any)
+	row(CALL, 27, self.index)
+end
+function BuildProbe.onControlSelect(self: any, unit: any)
+	row(CALL, 28, self.index, code(unit))
+end
+function BuildProbe.onCommand(self: any, target: any)
+	row(CALL, 29, self.index, bits(target.x), bits(target.y))
+end
+function BuildProbe.isCommandable(self: any): boolean
+	return self.select
+end
 function BuildProbe.canBeReplaced(self: any, other: any): boolean
 	return other:canReplace(self.block)
 end
@@ -467,9 +517,13 @@ local function buildClass(): any
 	class.__index = class
 	return class
 end
-local PlayerProbe: any = {}
+local PlayerProbe: any = { probe = "player" }
 PlayerProbe.__index = PlayerProbe
-PlayerProbe.dst2 = Position.dst2
+for name, method in Position :: any do
+	if type(method) == "function" then
+		PlayerProbe[name] = method
+	end
+end
 function PlayerProbe.getX(self: any): number
 	return self.x
 end
@@ -484,6 +538,22 @@ function PlayerProbe.dead(self: any): boolean
 end
 function PlayerProbe.isBuilder(self: any): boolean
 	return self.of:canBuild()
+end
+function PlayerProbe.setUnit(self: any, unit: any)
+	row(CALL, 17, self.index, code(unit))
+	self.of = unit
+end
+function PlayerProbe.clearUnit(self: any)
+	row(CALL, 18, self.index)
+end
+function PlayerProbe.checkSpawn(self: any)
+	row(CALL, 19, self.index)
+end
+function PlayerProbe.bestCore(_self: any): any
+	return if pass % 3 == 0 then nil else builds[pass % 2 + 1]
+end
+function PlayerProbe.coloredName(self: any): string
+	return `player {self.index}`
 end
 
 local CoreProbe, TurretProbe, ConstructProbe = buildClass(), buildClass(), buildClass()
@@ -551,6 +621,11 @@ function indexer.findEnemyTile(
 		end
 	end
 	return best
+end
+function indexer.getAllPresentOres(_self: any): any
+	return Vars.content:items():select(function(item: any)
+		return item.id < 7
+	end)
 end
 function indexer.hasOre(_self: any, item: any): boolean
 	return (item.id + pass) % 2 == 0
@@ -1623,6 +1698,547 @@ local function runRts(case: any, ticks: number): string?
 	return bad
 end
 
+local PINGS = { "", "", "here", string.rep("x", 41), string.rep("y", 39) .. utf8.char(0x1f600) .. "z" }
+
+local function idsOf(rand: any): { number }
+	local out = {}
+	for i = 1, rand:randomInt(4) do
+		out[i] = 1000 + rand:randomInt(#units)
+	end
+	for _, id in out do
+		row(OTHER, id)
+	end
+	return out
+end
+
+local function positionsOf(rand: any): { number }
+	local out = {}
+	for i = 1, rand:randomInt(3) do
+		out[i] = if rand:randomInt(1) == 0 then pick(rand, builds).tile:pos() else at(rand):pos()
+	end
+	return out
+end
+
+-- The unit to pick up, unless units would carry each other in a ring, which no game gets to.
+local function carried(by: any, unit: any): any
+	return if unit == by or (unit ~= nil and unit.components.PayloadComp and unit.payloads:any()) then nil else unit
+end
+
+local function stanceOf(rand: any): any
+	local all = Vars.content:unitStances()
+	if rand:randomInt(3) == 0 then
+		return UnitStance.stop
+	end
+	return all:get(rand:randomInt(if rand:randomInt(1) == 0 then 7 else all.size - 1))
+end
+
+-- VectorsAi.remote's calls, by number: the case's draw, then what is asked of whom.
+type Ask = {
+	player: any,
+	build: any,
+	unit: any,
+	target: any,
+	item: any,
+	liquid: any,
+	amount: number,
+	x: number,
+	y: number,
+	flag: boolean,
+	other: boolean,
+	pos: any,
+	team: any,
+}
+local REMOTES: { (Rand.Rand, Ask) -> () } = {
+	function(_, a)
+		Call.transferItemEffect(a.item, a.x, a.y, a.unit)
+	end,
+	function(_, a)
+		Call.takeItems(a.build, a.item, a.amount, a.unit)
+	end,
+	function(_, a)
+		Call.transferItemToUnit(a.item, a.x, a.y, a.unit)
+	end,
+	function(_, a)
+		Call.setItem(a.build, a.item, a.amount)
+	end,
+	function(_, a)
+		Call.setItems(a.build, ItemStack.with(a.item, a.amount, Items.copper, 3))
+	end,
+	function(rand, a)
+		Call.setTileItems(a.item, a.amount, positionsOf(rand))
+	end,
+	function(_, a)
+		Call.clearItems(a.build)
+	end,
+	function(_, a)
+		Call.setLiquid(a.build, a.liquid, a.x)
+	end,
+	function(_, a)
+		Call.setLiquids(a.build, LiquidStack.with(a.liquid, a.x, Liquids.water, a.y))
+	end,
+	function(rand, a)
+		Call.setTileLiquids(a.liquid, a.x, positionsOf(rand))
+	end,
+	function(_, a)
+		Call.clearLiquids(a.build)
+	end,
+	function(_, a)
+		Call.transferItemTo(a.unit, a.item, a.amount, a.x, a.y, a.build)
+	end,
+	function(rand, a)
+		local plans = (if a.player == nil then a.team else a.player.team):data().plans
+		local positions = positionsOf(rand)
+		local held = {}
+		for _, p in positions do
+			if rand:randomInt(3) ~= 0 then
+				table.insert(held, Teams.BlockPlan.new(Point2.x(p), Point2.y(p), 0, Blocks.conveyor, nil))
+			end
+		end
+		table.insert(held, Teams.BlockPlan.new(a.amount, a.amount, 0, Blocks.conveyor, nil))
+		for _, plan in held do
+			plans:addLast(plan)
+		end
+		Call.deletePlans(a.player, positions)
+		for _, plan in held do
+			row(OTHER, plan.x, plan.y, bits(plan.removed))
+		end
+		for _, plan in plans do
+			row(OTHER, plan.x, plan.y)
+		end
+	end,
+	function(rand, a)
+		local n = rand:randomInt(#PINGS - 1)
+		Call.pingLocation(a.player, a.x, a.y, if n == 0 then nil else PINGS[n + 1])
+	end,
+	function(rand, a)
+		local buildTarget = if rand:randomInt(2) == 0 then a.build else nil
+		local unitTarget = if rand:randomInt(2) == 0 then a.target else nil
+		if a.other then
+			Call.commandUnits(a.player, idsOf(rand), buildTarget, unitTarget, a.pos, a.flag, false)
+		end
+		Call.commandUnits(a.player, idsOf(rand), buildTarget, unitTarget, a.pos, a.flag, true)
+	end,
+	function(rand, a)
+		local ids = idsOf(rand)
+		Call.setUnitCommand(a.player, ids, if rand:randomInt(9) == 0 then nil else command(rand))
+	end,
+	function(rand, a)
+		local ids = idsOf(rand)
+		Call.setUnitStance(a.player, ids, stanceOf(rand), a.flag)
+	end,
+	function(rand, a)
+		local ids = IntSeq.with(table.unpack(idsOf(rand)))
+		InputHandler.setUnitStanceChunked(ids, stanceOf(rand), a.flag)
+	end,
+	function(rand)
+		local ids = IntSeq.with(table.unpack(idsOf(rand)))
+		InputHandler.setUnitCommandChunked(ids, command(rand))
+	end,
+	function(rand, a)
+		Call.commandBuilding(a.player, positionsOf(rand), if a.flag and a.other then nil else a.pos)
+	end,
+	function(_, a)
+		Call.requestItem(a.player, a.build, a.item, a.amount)
+	end,
+	function(_, a)
+		Call.transferInventory(a.player, a.build)
+	end,
+	function(_, a)
+		if Vars.player ~= nil then
+			InputHandler.removeQueueBlock(a.amount, a.amount + 1, a.flag)
+		end
+	end,
+	function(_, a)
+		Call.requestUnitPayload(a.player, carried(if a.player == nil then nil else a.player:unit(), a.target))
+	end,
+	function(_, a)
+		Call.requestBuildPayload(a.player, a.build)
+	end,
+	function(_, a)
+		Call.pickedUnitPayload(a.unit, carried(a.unit, a.target))
+	end,
+	function(_, a)
+		Call.pickedBuildPayload(if a.unit == nil then units[2] else a.unit, a.build, a.flag)
+	end,
+	function(_, a)
+		if a.player == nil or a.player:unit().components.PayloadComp then
+			Call.requestDropPayload(a.player, a.x, a.y)
+		end
+	end,
+	function(_, a)
+		Call.payloadDropped(a.unit, a.x, a.y)
+	end,
+	function(_, a)
+		Call.unitEnteredPayload(a.unit, a.build)
+	end,
+	function(_, a)
+		Call.dropItem(a.x)
+	end,
+	function(_, a)
+		Call.rotateBlock(a.player, a.build, a.flag)
+	end,
+	function(_, a)
+		Call.tileConfig(a.player, a.build, if a.flag then nil else a.amount)
+	end,
+	function(rand, a)
+		Call.tileTap(a.player, if a.flag and a.other then nil else at(rand))
+	end,
+	function(_, a)
+		Call.buildingControlSelect(a.player, a.build)
+	end,
+	function(_, a)
+		Call.unitBuildingControlSelect(a.unit, if a.build == nil then builds[1] else a.build)
+	end,
+	function(_, a)
+		Call.unitControl(a.player, a.unit)
+	end,
+	function(_, a)
+		Call.unitClear(a.player)
+	end,
+}
+
+local function remote(rand: any, call: number, team: any)
+	local function maybe(from: { any }): any
+		return if rand:randomInt(8) == 0 then nil else pick(rand, from)
+	end
+	local ask: any = { team = team }
+	ask.player = maybe(players)
+	ask.build = maybe(builds)
+	ask.unit = maybe(units)
+	ask.target = maybe(units)
+	ask.item = Vars.content:item(rand:randomInt(6))
+	ask.liquid = Vars.content:liquid(rand:randomInt(3))
+	ask.amount = rand:randomInt(40)
+	ask.x = rand:random(size * 8)
+	ask.y = rand:random(size * 8)
+	ask.flag = rand:randomInt(1) == 0
+	ask.other = rand:randomInt(1) == 0
+	ask.pos = Vec2.new(ask.x, ask.y)
+	local player, build = ask.player, ask.build
+	if player ~= nil and build ~= nil and rand:randomInt(1) == 0 then
+		player.x, player.y = f32(build.x + 20), build.y
+		player.of:set(f32(build.x + rand:random(90)), build.y)
+	end
+	if player ~= nil and ask.target ~= nil and rand:randomInt(1) == 0 then
+		ask.target:set(f32(player.of.x + rand:random(90)), player.of.y)
+	end
+	for _, u in units do
+		local ai = u.controller
+		if not CommandAI.instanceOf(ai) or rand:randomInt(2) ~= 0 then
+			continue
+		end
+		ai.targetPos = Vec2.new(ask.y, ask.x)
+		if rand:randomInt(1) == 0 then
+			ai.commandQueueField:add(Vec2.new(ask.x, ask.y))
+		end
+		ai.stances:set(rand:randomInt(7))
+		if rand:randomInt(2) == 0 then
+			ai.commandField = UnitCommand.enterPayloadCommand
+		end
+	end
+	row(REMOTE, call, code(player), code(build), code(ask.unit), code(ask.target))
+	REMOTES[call + 1](rand, ask)
+end
+
+local function stanceBits(ai: any): number
+	local out = 0
+	for i = 0, Vars.content:unitStances().size - 1 do
+		out += if ai.stances:get(i) then 2 ^ i else 0
+	end
+	return out
+end
+
+local function logState(dock: any)
+	local _, low = Mathf.rand:getState(0)
+	row(STATE, 99, Num.int32(low))
+	for n, u in units do
+		local i = n - 1
+		local docked = if u.dockedType == nil then 0 elseif u.dockedType == dock then 1 else 2
+		local by = if u.lastCommanded == nil then -1 else tonumber(string.sub(u.lastCommanded, -1)) :: number
+		row(
+			STATE,
+			i,
+			bits(u.x),
+			bits(u.y),
+			bits(u.rotation),
+			u.stack.item.id,
+			u.stack.amount,
+			by,
+			docked,
+			bits(u.spawnedByCore),
+			u.payloads.size
+		)
+		local ai = u.controller
+		if not CommandAI.instanceOf(ai) then
+			continue
+		end
+		local group = ai.group
+		row(
+			STATE,
+			10 + i,
+			code(ai.commandField),
+			stanceBits(ai),
+			ai.commandQueueField.size,
+			if ai.targetPos == nil then -1 else bits(ai.targetPos.x),
+			if ai.targetPos == nil then -1 else bits(ai.targetPos.y),
+			code(ai.attackTarget),
+			if group == nil then -1 else group.units.size,
+			bits(group ~= nil and group.valid)
+		)
+		if group ~= nil and group.positions ~= nil then
+			for _, f in group.positions do
+				row(STATE, 30, bits(f))
+			end
+		end
+	end
+	for n, b in builds do
+		local held = 0
+		if b.items ~= nil then
+			for id = 0, 6 do
+				held = Num.int32(held * 31 + b.items:get(Vars.content:item(id)))
+			end
+		end
+		row(STATE, 49 + n, if b.items == nil then -1 else b.items:total(), held, b.rotation)
+		if b.liquids ~= nil then
+			for id = 0, 3 do
+				row(STATE, 80, bits(b.liquids:get(Vars.content:liquid(id))))
+			end
+		end
+	end
+	for _, p in players do
+		local length, chars = -1, 0
+		if p.pingText ~= nil then
+			local units16, count = JavaString.toChars(p.pingText)
+			length = count
+			for i = 0, count - 1 do
+				chars = Num.int32(chars * 31 + buffer.readu16(units16, i * 2))
+			end
+		end
+		row(
+			STATE,
+			90 + p.index,
+			bits(p.x),
+			bits(p.y),
+			code(p.of),
+			bits(p.pingX),
+			bits(p.pingY),
+			bits(p.pingTime),
+			length,
+			chars,
+			bits(p.deathTimer)
+		)
+	end
+	for _, e: any in Groups.effect:copy(Seq.new()) do
+		if e.effect ~= nil then
+			row(
+				EFFECT,
+				e.effect.id,
+				bits(e.x),
+				bits(e.y),
+				bits(e.rotation),
+				Num.int32(e.color:rgba()),
+				code(e.data),
+				bits(e.lifetime)
+			)
+			e:remove()
+		end
+	end
+end
+
+local LISTENERS: { { any } } = {
+	{
+		EventType.BuildingCommandEvent,
+		function(e: any)
+			row(EVENT, 1, code(e.player), code(e.building), bits(e.position.x))
+		end,
+	},
+	{
+		EventType.WithdrawEvent,
+		function(e: any)
+			row(EVENT, 2, code(e.tile), code(e.player), e.item.id, e.amount)
+		end,
+	},
+	{
+		EventType.DepositEvent,
+		function(e: any)
+			row(EVENT, 3, code(e.tile), code(e.player), e.item.id, e.amount)
+		end,
+	},
+	{
+		EventType.ConfigEvent,
+		function(e: any)
+			row(EVENT, 4, code(e.tile), code(e.player), if e.value == nil then -1 else e.value)
+		end,
+	},
+	{
+		EventType.TapEvent,
+		function(e: any)
+			row(EVENT, 5, code(e.player), code(e.tile))
+		end,
+	},
+	{
+		EventType.UnitControlEvent,
+		function(e: any)
+			row(EVENT, 6, code(e.player), code(e.unit))
+		end,
+	},
+	{
+		EventType.BuildRotateEvent,
+		function(e: any)
+			row(EVENT, 7, code(e.build), code(e.unit), e.previous)
+		end,
+	},
+	{
+		EventType.Trigger.unitCommandAttack,
+		function()
+			row(EVENT, 8)
+		end,
+	},
+	{
+		EventType.Trigger.unitCommandPosition,
+		function()
+			row(EVENT, 9)
+		end,
+	},
+}
+
+-- Runs one of the remote methods' cases, on a client that shows effects.
+local function runRemotes(case: any, ticks: number, dock: any): string?
+	local rand = Rand.new(case.seed)
+	startLog(case.log)
+	startClock()
+	InputHandler.queuedCommands:clear()
+	makeRules(rand)
+	Vars.state.rules.onlyDepositCore = rand:randomInt(2) == 0
+	local team = pick(rand, TEAMS)
+	makeBuilds(rand, team)
+	local real = {}
+	for i, b in builds do
+		local tile = b.tile
+		real[i] = tile
+		-- one that says when it is told to go
+		b.tile = setmetatable({
+			x = tile.x,
+			y = tile.y,
+			remove = function(self: any)
+				row(CALL, 16, self:pos())
+			end,
+		}, Tile)
+	end
+	builds[7].liquids = LiquidModule.new()
+	builds[9].liquids = LiquidModule.new()
+	units = {}
+	for i = 0, 5 do
+		local kind = if i % 3 == 0 then 3 * rand:randomInt(1) else 0
+		local type = Vars.content:unit(pick(rand, TYPES))
+		local of = if rand:randomInt(2) == 0 then pick(rand, TEAMS) else team
+		units[i + 1] = makeUnit(kind, i, type, of, rand)
+		units[i + 1].spawnedByCore = false
+		if kind == 3 then
+			units[i + 1].building = builds[7]
+		end
+	end
+	players = {}
+	for i = 0, 1 do
+		local of = units[i * 3 + 1]
+		players[i + 1] = setmetatable({
+			index = i,
+			of = of,
+			team = of.team,
+			x = 0,
+			y = 0,
+			gone = false,
+			pingX = 0,
+			pingY = 0,
+			pingTime = 0,
+			deathTimer = 0,
+		}, PlayerProbe)
+	end
+	(Groups :: any).player = Seq.new()
+	Vars.player = if rand:randomInt(3) == 0 then nil else players[1]
+	Mathf.rand:setSeed(case.seed + 1)
+	groupUnits()
+	for i, u in units do
+		local played, ground = rand:randomInt(1) == 0, rand:randomInt(4) == 0
+		u:setController(if i == 5 and played then players[2] elseif ground then GroundAI.new() else CommandAI.new())
+	end
+	local shard = Blocks.coreShard :: any
+	local alpha = shard.unitType
+	shard.unitType = if rand:randomInt(1) == 0 then dock else alpha
+
+	local bad: string? = nil
+	local ok, err = pcall(function()
+		for tick = 0, ticks - 1 do
+			step(rand)
+			Vars.state:set(if rand:randomInt(5) == 0 then GameState.State.paused else GameState.State.playing)
+			for _, u in units do
+				if rand:randomInt(4) == 0 then
+					u.spawnedByCore = rand:randomInt(1) == 0
+					local docked = rand:randomInt(2)
+					u.dockedType = if docked == 0 then nil elseif docked == 1 then dock else alpha
+				end
+			end
+			if rand:randomInt(4) == 0 then
+				units[4].stack.item = Vars.content:item(rand:randomInt(6))
+				units[4].stack.amount = rand:randomInt(60)
+			end
+			local call = rand:randomInt(37)
+			remote(rand, call, team)
+			logState(dock)
+			if log.bad ~= nil then
+				bad = `tick {tick}, call {call}, {log.bad}`
+				return
+			end
+		end
+		row(DRAWS, Mathf.rand:nextInt(), rand:nextInt())
+		bad = endLog(case.log)
+	end)
+	shard.unitType = alpha
+	for i, b in builds do
+		b.tile = real[i]
+	end
+	clearBuilds()
+	Time.clear()
+	return if ok then bad else tostring(err)
+end
+
+-- UnitType's stances, which the units lane is porting.
+local function getUnitStances(self: any, unit: any, out: any)
+	local ai = unit.controller
+	if not CommandAI.instanceOf(ai) then
+		return
+	end
+	local current = ai:currentCommand()
+	if current == UnitCommand.mineCommand then
+		out:add(UnitStance.mineAuto)
+		for _, item in Vars.indexer:getAllPresentOres() do
+			if
+				unit:canMine(item)
+				and (
+					(self.mineFloor and Vars.indexer:hasOre(item)) or (self.mineWalls and Vars.indexer:hasWallOre(item))
+				)
+			then
+				local mining = ItemUnitStance.getByItem(item)
+				if mining ~= nil then
+					out:add(mining)
+				end
+			end
+		end
+	else
+		for _, able in self.stances do
+			if able:isCompatible(current) then
+				out:add(able)
+			end
+		end
+	end
+	out:addAll(current.extraStances)
+end
+local function allowStance(self: any, unit: any, asked: any): boolean
+	local out = Seq.new()
+	self:getUnitStances(unit, out)
+	return asked == UnitStance.stop or out:contains(asked)
+end
+
 -- Runs the cases with the game, and everything the AI waits for, replaced, and puts it all back.
 local function withGame(body: () -> ())
 	local kept: { [string]: any } = {}
@@ -1633,6 +2249,8 @@ local function withGame(body: () -> ())
 		{ CoreBlock, "CoreBuild", CoreProbe },
 		{ ConstructBlock, "ConstructBuild", ConstructProbe },
 		{ BaseTurret, "BaseTurretBuild", TurretProbe },
+		{ UnitType, "getUnitStances", getUnitStances },
+		{ UnitType, "allowStance", allowStance },
 	}
 	local before = {}
 	local wide, high = Pathfinder.wwidth, Pathfinder.wheight
@@ -1749,6 +2367,50 @@ return {
 			for _, case in data.cases do
 				assert.equal(runRts(case, data.ticks), nil, `case {case.seed}`)
 			end
+		end)
+	end,
+
+	["a remote call does to units, buildings and players what Java's does"] = function()
+		withGame(function()
+			setTypes(read("controllers").types)
+			makeWorld(read("controllers").seed)
+			local data = read("remotes")
+			assert.equal(#data.cases, 80)
+			local alpha = Vars.content:unit("alpha")
+			local dock: any = setmetatable(
+				{ coreUnitDock = true, flying = true, itemCapacity = 30 },
+				{ __index = alpha }
+			)
+			dock.create = function(self: any, team: any): any
+				local u = makeUnit(0, 90, alpha, team, Rand.new(0))
+				u.type, u.hitSize, u.spawnedByCore = self, 12, false
+				u.x, u.y, u.rotation, u.elevation = 0, 0, 0, 0
+				return u
+			end
+			local before = { Vars.headless, Vars.renderer, Vars.player, Core.camera }
+			Vars.headless = false
+			Vars.renderer = { enableEffects = true }
+			Core.camera = Camera.new()
+			Core.camera.width, Core.camera.height = 100000, 100000
+			for _, listener in LISTENERS do
+				Events.on(listener[1], listener[2])
+			end
+			local wrong = {}
+			for _, case in data.cases do
+				local bad = runRemotes(case, data.ticks, dock)
+				if bad ~= nil then
+					table.insert(wrong, `{case.seed}: {bad}`)
+				end
+			end
+			for _, listener in LISTENERS do
+				Events.remove(listener[1], listener[2])
+			end
+			Vars.headless, Vars.renderer, Vars.player, Core.camera = before[1], before[2], before[3], before[4]
+			assert.equal(
+				#wrong,
+				0,
+				`{#wrong} of {#data.cases} cases: ` .. table.concat(wrong, "\n    ", 1, math.min(#wrong, 25))
+			)
 		end)
 	end,
 }
