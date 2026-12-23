@@ -1,5 +1,6 @@
 // Rodustry: original file (GPL-3.0).
-// The units lane's test vectors (docs/LANES.md): what upstream's weapons, mounts and build plans do for fixed inputs,
+// The units lane's test vectors (docs/LANES.md): what upstream's weapons, mounts, build plans
+// and abilities do for fixed inputs,
 // written to RODUSTRY_OUT/vectors/units-<name>.json. Run it as Vectors.java is run:
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsUnits.java
 //
@@ -17,7 +18,9 @@ import arc.util.*;
 import mindustry.*;
 import mindustry.content.*;
 import mindustry.core.*;
+import mindustry.ai.*;
 import mindustry.entities.*;
+import mindustry.entities.abilities.*;
 import mindustry.entities.bullet.*;
 import mindustry.entities.pattern.*;
 import mindustry.entities.units.*;
@@ -64,6 +67,7 @@ public class VectorsUnits{
                     save(dir, "weapons", contentWeapons());
                     save(dir, "synthetic", syntheticWeapons());
                     save(dir, "plans", plans());
+                    save(dir, "abilities", abilities());
                 }catch(Throwable t){
                     error[0] = t;
                 }
@@ -89,11 +93,14 @@ public class VectorsUnits{
         return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\"";
     }
 
-    /** A log of ints. Every value goes into an FNV-1a hash; the first rows, one in STEP and the last are kept to read. */
+    /** A log of ints. Every value goes into an FNV-1a hash; the first rows, one in step and the last are kept to read. */
     static class Log{
-        static final int KEEP = 6, STEP = 16;
+        static final int KEEP = 6;
+        final int step;
         int hash = 0x811c9dc5, rows = 0;
         List<String> kept = new ArrayList<>();
+
+        Log(int step){ this.step = step; }
 
         void row(Object... values){
             StringJoiner join = new StringJoiner(",", "[", "]");
@@ -103,7 +110,7 @@ public class VectorsUnits{
                 join.add(Integer.toString(b));
             }
             // [its index, the hash after it, its values]
-            if(rows < KEEP || rows % STEP == 0 || Integer.valueOf(DRAWS).equals(values[0])) kept.add("[" + rows + "," + hash + "," + join + "]");
+            if(rows < KEEP || rows % step == 0 || Integer.valueOf(DRAWS).equals(values[0])) kept.add("[" + rows + "," + hash + "," + join + "]");
             rows++;
         }
 
@@ -118,13 +125,22 @@ public class VectorsUnits{
     static Log log;
     static Unit owner;
 
+    /** What an effect's data is. */
+    static int kind(Object data){
+        return data == null ? 0 : data == owner ? 1 : data instanceof Vec2 ? 2 : data instanceof Target t ? 10 + t.index()
+            : data instanceof Ability ? 4 : data instanceof Integer i ? 100 + i : 3;
+    }
+
+    /** One of the things around an ability's unit. */
+    interface Target{ int index(); }
+
     static class ProbeEffect extends Effect{
         final int code;
         ProbeEffect(int code){ this.code = code; }
 
         @Override
         public void create(float x, float y, float rotation, Color color, Object data){
-            log.row(EFFECT, code, x, y, rotation, color.rgba8888(), data == null ? 0 : data == owner ? 1 : data instanceof Vec2 ? 2 : 3);
+            log.row(EFFECT, code, x, y, rotation, color.rgba8888(), kind(data));
             if(data instanceof Vec2 v) log.row(EFFECT, v.x, v.y);
         }
     }
@@ -270,7 +286,7 @@ public class VectorsUnits{
     static String run(int caseSeed, Seq<Weapon> weapons, int ticks, Cons2<ProbeUnit, Integer> each){
         Rand rand = new Rand(caseSeed);
         Time.clear();
-        log = new Log();
+        log = new Log(16);
         ProbeUnit unit = probe(rand, weapons);
         unit.steady = caseSeed % 3 == 0;
         // after making the unit, whose fields draw from Mathf.rand
@@ -513,5 +529,470 @@ public class VectorsUnits{
         Rect out = new Rect();
         plan.hitbox(out);
         return out;
+    }
+
+    // More of what a row's first value says, for the abilities.
+    static final int DAMAGE = 11, STATE = 12, RAND = 13, BUILD = 14, SPAWN = 15, EVENT = 16, LIGHTNING = 17, SUPPRESS = 18, PUDDLE = 19;
+
+    static class AbilityUnit extends UnitEntity implements Target{
+        final int index;
+        boolean missile, targetable = true, fog;
+        AbilityUnit(int index){ this.index = index; }
+
+        @Override public int index(){ return index; }
+        @Override public boolean isMissile(){ return missile; }
+        @Override public boolean targetable(Team targeter){ return targetable; }
+        @Override public boolean inFogTo(Team viewer){ return fog; }
+        @Override public EntityCollisions.SolidPred solidity(){ return null; }
+        @Override public void add(){ log.row(EVENT, 1, index); }
+        @Override public void remove(){ log.row(REMOVE, index); }
+        @Override public void apply(StatusEffect effect, float duration){ log.row(APPLY, index, effect.id, duration); }
+        @Override public void damage(float amount){ log.row(DAMAGE, index, amount); health -= amount; }
+        @Override public void heal(float amount){
+            log.row(HEAL, index, amount);
+            health += amount;
+            clampHealth();
+        }
+    }
+
+    static class AbilityBuilding extends Building implements Target{
+        final int index;
+        AbilityBuilding(int index){ this.index = index; }
+
+        @Override public int index(){ return index; }
+        @Override public float hitSize(){ return block.size * 8f; }
+        @Override public void damage(Team source, float amount){ log.row(DAMAGE, index, source.id, amount); health -= amount; }
+        @Override public void heal(float amount){ log.row(HEAL, index, amount); health += amount; clampHealth(); }
+        @Override public void applyHealSuppression(float amount, Color color){ log.row(SUPPRESS, index, amount, color.rgba8888()); }
+    }
+
+    static class AbilityBullet extends Bullet{
+        final int index;
+        AbilityBullet(int index){ this.index = index; }
+        @Override public void remove(){ log.row(REMOVE, 200 + index); }
+    }
+
+    /** What Lightning makes its bullets of: the first is logged, the others, which its own search moves, are counted. */
+    static class LightningType extends BulletType{
+        static int count;
+        @Override
+        public Bullet create(Entityc owner, Entityc shooter, Team team, float x, float y, float angle, float damage, float velocityScl, float lifetimeScl, Object data, Mover mover, float aimX, float aimY, Teamc target){
+            if(count++ == 0) log.row(LIGHTNING, x, y, angle, damage, team.id);
+            return null;
+        }
+    }
+
+    /** What the abilities that make units make: ones built ahead, since a new unit draws from Mathf.rand. */
+    static class SpawnType extends UnitType{
+        final AbilityUnit[] ready = new AbilityUnit[16];
+        int made;
+
+        SpawnType(){
+            super("rodustry-spawned");
+            for(int i = 0; i < ready.length; i++) ready[i] = new AbilityUnit(50 + i);
+        }
+
+        @Override
+        public Unit create(Team team){
+            log.row(SPAWN, made, team.id);
+            return ready[made++];
+        }
+
+        @Override
+        public Unit spawn(Team team, float x, float y){
+            log.row(SPAWN, made, team.id, x, y);
+            return ready[made++];
+        }
+    }
+
+    static final int WORLD = 60, UNITS = 9, BUILDS = 5, WALLS = 6, BULLETS = 8;
+    static final String[] unitTypes = {"dagger", "mace", "tecta", "flare"};
+    static final String[] effectFields = {"healEffect", "activeEffect", "applyEffect", "damageEffect", "hitEffect", "spawnEffect", "slurpEffect", "shootEffect", "pushEffect", "effect"};
+    static final String[] stateFields = {"timer", "data", "alpha", "widthScale", "radiusScale", "wasBroken", "healTimer", "downTimer", "healthMissing",
+        "sumMaxHealth", "sumTypeMult", "healthChange", "hasHealed", "healNow", "applied", "curStroke", "anyNearby", "counter", "side", "warmup"};
+
+    static @Nullable Field field(Object on, String name){
+        for(Class<?> c = on.getClass(); c != Object.class; c = c.getSuperclass()){
+            try{
+                Field f = c.getDeclaredField(name);
+                f.setAccessible(true);
+                return f;
+            }catch(NoSuchFieldException e){
+                // the superclass's, then
+            }
+        }
+        return null;
+    }
+
+    /** Sets a static final field, for the effects upstream names itself. */
+    static void setStatic(Class<?> type, String name, Object value) throws Exception{
+        Field unsafes = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+        unsafes.setAccessible(true);
+        sun.misc.Unsafe unsafe = (sun.misc.Unsafe)unsafes.get(null);
+        Field f = type.getField(name);
+        unsafe.putObject(unsafe.staticFieldBase(f), unsafe.staticFieldOffset(f), value);
+    }
+
+    static final String[] abilityKinds = {"ForceField", "ShieldArc", "RepairField", "EnergyField", "ShieldRegenField", "StatusField", "SuppressionField",
+        "UnitSpawn", "SpawnDeath", "LiquidRegen", "LiquidExplode", "MoveEffect", "MoveLightning", "Regen", "ArmorPlate"};
+    static final int[] abilityCases = {12, 40, 40, 24, 8, 8, 8, 8, 8, 8, 10, 14, 12, 3, 3};
+
+    static float half(Rand rand, float usual, float from, float to){
+        return rand.random(1) == 0 ? usual : rand.random(from, to);
+    }
+
+    /** An ability with random fields, noted for the spec. */
+    static Ability randomAbility(String kind, Rand rand, StringJoiner n) throws Exception{
+        Ability a;
+        if(kind.equals("ForceField")){
+            a = new ForceFieldAbility(60f, 0.1f, 200f, 300f);
+            set(n, a, "radius", rand.random(20f, 90f));
+            set(n, a, "regen", rand.random(0.1f, 4f));
+            set(n, a, "max", rand.random(5f, 150f));
+            set(n, a, "cooldown", rand.random(1f, 40f));
+            set(n, a, "sides", rand.random(3, 9));
+            set(n, a, "rotation", rand.random(360f));
+        }else if(kind.equals("ShieldArc")){
+            a = new ShieldArcAbility();
+            set(n, a, "radius", rand.random(20f, 70f));
+            set(n, a, "regen", rand.random(0.1f, 8f));
+            set(n, a, "max", rand.random(20f, 900f));
+            set(n, a, "cooldown", rand.random(1f, 10f));
+            set(n, a, "angle", rand.random(60f, 340f));
+            set(n, a, "angleOffset", half(rand, 0f, -90f, 90f));
+            set(n, a, "x", half(rand, 0f, -12f, 12f));
+            set(n, a, "y", half(rand, 0f, -12f, 12f));
+            set(n, a, "whenShooting", rand.random(1) == 0);
+            set(n, a, "width", rand.random(3f, 16f));
+            set(n, a, "chanceDeflect", rand.random(2) == 0 ? -1f : rand.random(0.2f, 1.1f));
+            set(n, a, "reflectBuildingDamage", rand.random(2) == 0 ? -1f : rand.random(0.1f, 2f));
+            set(n, a, "reflectVel", half(rand, 1f, -2f, 2f));
+            set(n, a, "reflectTime", rand.random(1f));
+            set(n, a, "missileUnitMultiplier", rand.random(3) == 0 ? -1f : rand.random(0.01f, 2f));
+            set(n, a, "pushUnits", rand.random(4) != 0);
+            set(n, a, "pushDiffLayer", rand.random(1) == 0);
+        }else if(kind.equals("RepairField")){
+            a = new RepairFieldAbility();
+            set(n, a, "amount", rand.random(1f, 30f));
+            set(n, a, "reload", rand.random(1f, 12f));
+            set(n, a, "range", rand.random(30f, 160f));
+            set(n, a, "healPercent", half(rand, 0f, 1f, 12f));
+            set(n, a, "parentizeEffects", rand.random(1) == 0);
+            set(n, a, "sameTypeHealMult", half(rand, 1f, 0.2f, 1.5f));
+            set(n, a, "maxTargets", rand.random(1) == 0 ? -1 : rand.random(0, 4));
+            set(n, a, "smartHeal", rand.random(3) != 0);
+            set(n, a, "smartHealPercent", half(rand, 0f, 0.05f, 0.5f));
+            set(n, a, "smartHealStrength", rand.random(0.5f, 12f));
+            set(n, a, "smartDowntime", rand.random(2f, 60f));
+            set(n, a, "smartInterval", rand.random(0.5f, 8f));
+            set(n, a, "randDesync", half(rand, -1f, 0.1f, 1f));
+        }else if(kind.equals("EnergyField")){
+            a = new EnergyFieldAbility(1f, 1f, 1f);
+            set(n, a, "damage", rand.random(1f, 50f));
+            set(n, a, "reload", rand.random(1f, 7f));
+            set(n, a, "range", rand.random(40f, 160f));
+            set(n, a, "statusDuration", rand.random(1f, 400f));
+            set(n, a, "x", half(rand, 0f, -12f, 12f));
+            set(n, a, "y", half(rand, 0f, -12f, 12f));
+            set(n, a, "targetGround", rand.random(3) != 0);
+            set(n, a, "targetAir", rand.random(3) != 0);
+            set(n, a, "hitBuildings", rand.random(4) != 0);
+            set(n, a, "hitUnits", rand.random(4) != 0);
+            set(n, a, "maxTargets", rand.random(1) == 0 ? 25 : rand.random(1, 5));
+            set(n, a, "healPercent", rand.random(1f, 20f));
+            set(n, a, "sameTypeHealMult", half(rand, 1f, 0.2f, 1.5f));
+        }else if(kind.equals("ShieldRegenField")){
+            a = new ShieldRegenFieldAbility(1f, 1f, 1f, 1f);
+            set(n, a, "amount", rand.random(1f, 40f));
+            set(n, a, "max", rand.random(20f, 100f));
+            set(n, a, "reload", rand.random(1f, 12f));
+            set(n, a, "range", rand.random(20f, 160f));
+            set(n, a, "parentizeEffects", rand.random(1) == 0);
+        }else if(kind.equals("StatusField")){
+            StatusFieldAbility s = new StatusFieldAbility(StatusEffects.overclock, 1f, 1f, 1f);
+            a = s;
+            set(n, a, "duration", rand.random(1f, 400f));
+            set(n, a, "reload", rand.random(1f, 12f));
+            set(n, a, "range", rand.random(20f, 160f));
+            set(n, a, "onShoot", rand.random(1) == 0);
+            set(n, a, "effectX", half(rand, 0f, -12f, 12f));
+            set(n, a, "effectY", half(rand, 0f, -12f, 12f));
+            set(n, a, "parentizeEffects", rand.random(1) == 0);
+            set(n, a, "effectSizeParam", rand.random(1) == 0);
+        }else if(kind.equals("SuppressionField")){
+            a = new SuppressionFieldAbility();
+            set(n, a, "reload", rand.random(1f, 90f));
+            set(n, a, "maxDelay", rand.random(1f, 12f));
+            set(n, a, "range", rand.random(40f, 200f));
+            set(n, a, "x", half(rand, 0f, -12f, 12f));
+            set(n, a, "y", half(rand, 0f, -12f, 12f));
+            set(n, a, "active", rand.random(6) != 0);
+        }else if(kind.equals("UnitSpawn")){
+            a = new UnitSpawnAbility();
+            set(n, a, "spawnTime", rand.random(3f, 20f));
+            set(n, a, "spawnX", rand.range(30f));
+            set(n, a, "spawnY", rand.range(30f));
+            set(n, a, "parentizeEffects", rand.random(1) == 0);
+        }else if(kind.equals("SpawnDeath")){
+            a = new SpawnDeathAbility();
+            set(n, a, "amount", rand.random(0, 4));
+            set(n, a, "randAmount", rand.random(0, 3));
+            set(n, a, "spread", rand.random(1f, 30f));
+            set(n, a, "faceOutwards", rand.random(1) == 0);
+        }else if(kind.equals("LiquidRegen")){
+            a = new LiquidRegenAbility();
+            ((LiquidRegenAbility)a).liquid = Liquids.water;
+            set(n, a, "slurpSpeed", rand.random(1f, 20f));
+            set(n, a, "regenPerSlurp", rand.random(0.1f, 2f));
+            set(n, a, "slurpEffectChance", rand.random(0.1f, 0.8f));
+        }else if(kind.equals("LiquidExplode")){
+            a = new LiquidExplodeAbility();
+            set(n, a, "amount", half(rand, 120f, 1f, 14f));
+            set(n, a, "radAmountScale", rand.random(0.5f, 5f));
+            set(n, a, "radScale", rand.random(0.4f, 1.8f));
+            set(n, a, "noiseMag", rand.random(4f, 20f));
+            set(n, a, "noiseScl", rand.random(1f, 9f));
+        }else if(kind.equals("MoveEffect")){
+            a = new MoveEffectAbility();
+            set(n, a, "minVelocity", rand.random(0.02f, 1.5f));
+            set(n, a, "interval", rand.random(1f, 12f));
+            set(n, a, "chance", half(rand, 0f, 0.05f, 0.5f));
+            set(n, a, "amount", rand.random(1, 3));
+            set(n, a, "x", rand.range(12f));
+            set(n, a, "y", rand.range(12f));
+            set(n, a, "rotation", rand.range(180f));
+            set(n, a, "rangeX", half(rand, 0f, 1f, 9f));
+            set(n, a, "rangeY", half(rand, 0f, 1f, 9f));
+            set(n, a, "rangeLengthMin", rand.random(3f));
+            set(n, a, "rangeLengthMax", half(rand, 0f, 4f, 9f));
+            set(n, a, "rotateEffect", rand.random(1) == 0);
+            set(n, a, "effectParam", rand.random(9f));
+            set(n, a, "teamColor", rand.random(1) == 0);
+            set(n, a, "parentizeEffects", rand.random(1) == 0);
+        }else if(kind.equals("MoveLightning")){
+            a = new MoveLightningAbility(1f, 1, 1f, 1f, 1f, 1f, Color.valueOf("a9d8ff"));
+            set(n, a, "damage", rand.random(1f, 50f));
+            set(n, a, "chance", rand.random(0.1f, 1.5f));
+            set(n, a, "length", rand.random(0, 14));
+            set(n, a, "minSpeed", rand.random(0.1f, 1f));
+            set(n, a, "maxSpeed", rand.random(1.2f, 4f));
+            set(n, a, "x", rand.range(12f));
+            set(n, a, "y", rand.range(12f));
+            set(n, a, "alternate", rand.random(1) == 0);
+            set(n, a, "bulletAngle", rand.range(90f));
+            set(n, a, "bulletSpread", half(rand, 0f, 1f, 30f));
+            set(n, a, "parentizeEffects", rand.random(1) == 0);
+        }else if(kind.equals("Regen")){
+            a = new RegenAbility();
+            set(n, a, "percentAmount", rand.random(2f));
+            set(n, a, "amount", rand.random(5f));
+        }else{
+            a = new ArmorPlateAbility();
+            set(n, a, "healthMultiplier", rand.random(2f));
+        }
+        return a;
+    }
+
+    static String abilities() throws Exception{
+        Vars.world.resize(WORLD, WORLD);
+        Vars.world.tiles.fill();
+        Groups.resize(-Vars.finalWorldBounds, -Vars.finalWorldBounds, WORLD * 8 + Vars.finalWorldBounds * 2, WORLD * 8 + Vars.finalWorldBounds * 2);
+        setStatic(Fx.class, "absorb", new ProbeEffect(20));
+        setStatic(Fx.class, "shieldBreak", new ProbeEffect(21));
+        setStatic(Fx.class, "arcShieldBreak", new ProbeEffect(22));
+        setStatic(Fx.class, "healBlockFull", new ProbeEffect(23));
+        setStatic(Fx.class, "lightning", new Effect(){
+            @Override public void create(float x, float y, float rotation, Color color, Object data){ log.row(LIGHTNING, color.rgba8888()); }
+        });
+        Bullets.damageLightning = new LightningType();
+        SpawnType spawned = new SpawnType();
+        Events.on(EventType.UnitCreateEvent.class, e -> log.row(EVENT, 0, ((Target)e.unit).index(), e.spawner == null, e.spawnerUnit == owner));
+
+        List<String> cases = new ArrayList<>();
+        Rand rand = new Rand(seed + 9);
+        int count = 0;
+        for(int k = 0; k < abilityKinds.length; k++){
+            for(int i = 0; i < abilityCases[k]; i++){
+                StringJoiner note = new StringJoiner(", ", "{", "}");
+                Ability ability = randomAbility(abilityKinds[k], rand, note);
+                cases.add("{\"kind\": " + quote(abilityKinds[k]) + ", \"seed\": " + (seed + count) + ", \"ability\": " + note
+                    + ", \"log\": " + runAbility(seed + count++, ability, spawned) + "}");
+            }
+        }
+        // every unit type's own, by its index
+        for(UnitType type : Vars.content.units()){
+            for(int i = 0; i < type.abilities.size; i++){
+                cases.add("{\"unit\": " + quote(type.name) + ", \"index\": " + i + ", \"seed\": " + (seed + count)
+                    + ", \"log\": " + runAbility(seed + count++, type.abilities.get(i).copy(), spawned) + "}");
+            }
+        }
+        return "{\"ticks\": 40, \"cases\": [\n" + String.join(",\n", cases) + "\n]}\n";
+    }
+
+    static String runAbility(int caseSeed, Ability ability, SpawnType spawned) throws Exception{
+        Rand rand = new Rand(caseSeed);
+        Time.clear();
+        log = new Log(64);
+        for(int i = 0; i < effectFields.length; i++){
+            Field f = field(ability, effectFields[i]);
+            if(f != null && Effect.class.isAssignableFrom(f.getType())) f.set(ability, new ProbeEffect(i + 1));
+        }
+        if(ability instanceof UnitSpawnAbility a) a.unit = spawned;
+        if(ability instanceof SpawnDeathAbility a) a.unit = spawned;
+        if(ability instanceof MoveLightningAbility a) a.bullet = rand.random(2) == 0 ? null : ProbeBulletType.of(new BulletType(1f, 1f), 10f);
+        if(ability instanceof ShieldArcAbility a) a.color = rand.random(1) == 0 ? null : Color.valueOf("12ab34");
+
+        Rules rules = Vars.state.rules;
+        rules.unitHealthMultiplier = half(rand, 1f, 0.5f, 2f);
+        rules.unitDamageMultiplier = half(rand, 1f, 0.5f, 2f);
+        rules.unitBuildSpeedMultiplier = half(rand, 1f, 0.5f, 2f);
+        rules.coreCapture = rand.random(1) == 0;
+        rules.unitCap = 0;
+        rules.unitCapVariable = false;
+
+        Rect bounds = Vars.world.getQuadBounds(new Rect());
+        Team[] teams = {Team.sharded, Team.crux, Team.derelict};
+        Vars.state.teams.present.clear();
+        Seq<Team> active = new Seq<>(Team.class);
+        for(Team team : teams){
+            Vars.state.teams.present.add(team.data());
+            team.data().unitTree = new QuadTree<>(bounds);
+            team.data().buildingTree = new QuadTree<>(bounds);
+            active.add(team);
+        }
+        field(Vars.indexer, "activeTeams").set(Vars.indexer, active);
+
+        AbilityUnit[] units = new AbilityUnit[UNITS];
+        for(int i = 0; i < UNITS; i++){
+            units[i] = new AbilityUnit(i);
+            units[i].type = Vars.content.unit(unitTypes[rand.random(unitTypes.length - 1)]);
+            units[i].hitSize = rand.random(4f, 40f);
+            units[i].maxHealth = rand.random(50f, 400f);
+            units[i].health = units[i].maxHealth * rand.random(0.1f, 1f);
+            units[i].team = i == 0 ? Team.sharded : teams[Math.min(rand.random(4) / 2, 2)];
+            units[i].shield = rand.random(1) == 0 ? 0f : rand.random(80f);
+        }
+        AbilityUnit unit = units[0];
+        owner = unit;
+        Block[] blocks = {Blocks.duo, Blocks.router, Blocks.worldProcessor, Blocks.scrapWallLarge};
+        AbilityBuilding[] builds = new AbilityBuilding[BUILDS + WALLS];
+        for(int i = 0; i < builds.length; i++){
+            AbilityBuilding b = builds[i] = new AbilityBuilding(20 + i);
+            b.block = i >= BUILDS ? Blocks.plastaniumWall : blocks[rand.random(blocks.length - 1)];
+            b.team = teams[Math.min(rand.random(4) / 2, 2)];
+            b.maxHealth = rand.random(50f, 400f);
+            b.health = rand.random(2) == 0 ? b.maxHealth : b.maxHealth * rand.random(0.1f, 1f);
+            int tx = 30 + rand.random(-9, 9), ty = 30 + rand.random(-9, 9);
+            b.set(tx * 8f, ty * 8f);
+            // the walls stand in the world, where lightning meets them, and the rest only in the tree
+            if(i >= BUILDS && ability instanceof EnergyFieldAbility) Vars.world.tile(tx, ty).build = b;
+            b.team.data().buildingTree.insert(b);
+        }
+        BulletType[] bulletTypes = new BulletType[3];
+        for(int i = 0; i < bulletTypes.length; i++){
+            bulletTypes[i] = new BulletType(1f, 1f);
+            bulletTypes[i].absorbable = i != 1;
+            bulletTypes[i].reflectable = i != 2;
+            bulletTypes[i].shieldDamageMultiplier = half(rand, 1f, 0.2f, 2f);
+        }
+        Liquid[] liquids = {Liquids.water, Liquids.oil};
+        if(ability instanceof LiquidRegenAbility){
+            for(int x = 22; x < 38; x++) for(int y = 22; y < 38; y++){
+                if(rand.random(2) == 0) continue;
+                Puddle p = Puddle.create();
+                p.liquid = liquids[rand.random(3) / 3];
+                p.amount = rand.random(70f);
+                Vars.world.tiles.setPuddle(Vars.world.packArray(x, y), p);
+            }
+        }
+        float[] amounts = new float[WORLD * WORLD];
+        for(int i = 0; i < amounts.length; i++) if(Vars.world.tiles.getPuddle(i) != null) amounts[i] = Vars.world.tiles.getPuddle(i).amount;
+
+        if(ability instanceof MoveEffectAbility && rand.random(7) != 0){
+            Vars.headless = false;
+            Vars.player = Player.create();
+        }
+        // after making the units, whose fields draw from Mathf.rand
+        Mathf.rand.setSeed(caseSeed + 1);
+        ability.created(unit);
+        for(int tick = 0; tick < 40; tick++){
+            float delta = deltas[rand.random(deltas.length - 1)];
+            Time.setDeltaProvider(() -> delta);
+            Time.update();
+            for(int i = 0; i < UNITS; i++){
+                AbilityUnit u = units[i];
+                boolean close = rand.random(1) == 0;
+                u.set(240f + rand.range(i == 0 ? 12f : close ? 50f : 140f), 240f + rand.range(i == 0 ? 12f : close ? 50f : 140f));
+                u.rotation = rand.random(360f);
+                u.vel.set(rand.range(3f), rand.range(3f));
+                u.deltaX = rand.range(20f);
+                u.deltaY = rand.range(20f);
+                u.elevation = rand.random(1);
+                u.missile = rand.random(4) == 0;
+                u.targetable = rand.random(5) != 0;
+                if(rand.random(5) == 0) u.health = u.maxHealth * rand.random(0.02f, 1f);
+            }
+            unit.isShooting = rand.random(3) != 0;
+            unit.fog = rand.random(5) == 0;
+            unit.damageMultiplier = half(rand, 1f, 0.5f, 2f);
+            unit.healthMultiplier = 1f;
+            for(Team team : teams) team.data().unitTree.clear();
+            for(AbilityUnit u : units) u.team.data().unitTree.insert(u);
+            Groups.bullet.tree().clear();
+            AbilityBullet[] bullets = new AbilityBullet[BULLETS];
+            for(int i = 0; i < BULLETS; i++){
+                AbilityBullet b = bullets[i] = new AbilityBullet(i);
+                b.type = bulletTypes[rand.random(bulletTypes.length - 1)];
+                b.team = rand.random(4) == 0 ? Team.sharded : Team.crux;
+                b.set(unit.x + rand.range(80f), unit.y + rand.range(80f));
+                b.vel.set(rand.random(7) == 0 ? 0f : rand.range(6f), 0f);
+                b.vel.y = b.vel.x == 0f ? 0f : rand.range(6f);
+                b.deltaX = rand.range(20f);
+                b.deltaY = rand.range(20f);
+                b.damage = rand.random(1f, 40f);
+                b.lifetime = rand.random(10f, 90f);
+                b.time = rand.random(9f);
+                b.hitSize = 4f;
+                Groups.bullet.tree().insert(b);
+            }
+            spawned.made = 0;
+            spawned.useUnitCap = rand.random(3) == 0;
+            LightningType.count = 0;
+
+            ability.update(unit);
+            // these only act on a death
+            if(ability instanceof SpawnDeathAbility || ability instanceof LiquidExplodeAbility ? tick % 8 == 7 : tick == 39) ability.death(unit);
+
+            for(int i = 0; i < stateFields.length; i++){
+                Field f = field(ability, stateFields[i]);
+                if(f != null) log.row(STATE, i, f.get(ability));
+            }
+            if(LightningType.count > 0) log.row(LIGHTNING, LightningType.count);
+            for(int i = 0; i < spawned.made; i++) log.row(SPAWN, i, spawned.ready[i].x, spawned.ready[i].y, spawned.ready[i].rotation);
+            for(AbilityUnit u : units) log.row(UNIT, u.index, u.x, u.y, u.vel.x, u.vel.y, u.health, u.shield, u.shieldAlpha);
+            log.row(UNIT, unit.healthMultiplier);
+            for(AbilityBuilding b : builds) log.row(BUILD, b.index, b.health);
+            for(AbilityBullet b : bullets){
+                log.row(BULLET, b.x, b.y, b.vel.x, b.vel.y, b.time, b.team.id, b.owner == unit, b.buildingDamageMultiplier, b.absorbed);
+            }
+            for(int i = 0; i < amounts.length; i++){
+                Puddle p = Vars.world.tiles.getPuddle(i);
+                float amount = p == null ? 0f : p.amount;
+                if(amount != amounts[i]) log.row(PUDDLE, i, p.liquid.id, amount);
+                if(ability instanceof LiquidExplodeAbility) Vars.world.tiles.setPuddle(i, null);
+                else amounts[i] = amount;
+            }
+            log.row(RAND, (int)Mathf.rand.getState(0), (int)Mathf.rand.getState(1));
+        }
+        log.row(DRAWS, Mathf.rand.nextInt());
+        Vars.headless = true;
+        Vars.player = null;
+        for(int i = 0; i < amounts.length; i++){
+            Vars.world.tiles.setPuddle(i, null);
+            Vars.world.tiles.geti(i).build = null;
+        }
+        rules.unitHealthMultiplier = rules.unitDamageMultiplier = rules.unitBuildSpeedMultiplier = 1f;
+        Time.clear();
+        return log.json();
     }
 }

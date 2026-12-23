@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/RepairFieldAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and the constructors; no units, sounds or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but sounds and stats.
 
 -- Periodically heals damaged allies in range, optionally waiting until the heal is worth it (smartHeal).
 --
@@ -8,13 +8,16 @@
 -- are new(amount?, reload?, range?, healPercent?). sound (Sounds.healWave) isn't ported (LICENSES.md): the
 -- field stays nil, which the content check skips. The protected static scratch list is the targets field.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Units (M9): update (Units.nearby).
---   - Stats: addStats (Ability's, which errors the same way).
+-- Units is another lane's, and errors until it lands (entities/units/Needs).
+--
+-- Partial (port/status.json), each missing path erroring "not yet ported": addStats (Ability's, which errors the same way).
 local Ability = require("./Ability")
 local Fx = require("../../content/Fx")
+local Mathf = require("../../arc/math/Mathf")
+local Needs = require("../units/Needs")
 local Num = require("../../java/Num")
 local Seq = require("../../arc/struct/Seq")
+local Time = require("../../arc/util/Time")
 
 local f32 = Num.f32
 
@@ -25,10 +28,6 @@ export type RepairFieldAbility = any
 
 -- a high capacity is needed to account for t1 spam in custom gamemodes, but set too high it becomes expensive
 RepairFieldAbility.targets = Seq.new(50)
-
-local function notPorted(what: string): never
-	error(`RepairFieldAbility: not yet ported ({what})`, 3)
-end
 
 function RepairFieldAbility.construct(
 	self: RepairFieldAbility,
@@ -96,8 +95,97 @@ function RepairFieldAbility.new(
 	return self
 end
 
-function RepairFieldAbility.update(_self: RepairFieldAbility, _unit: any)
-	notPorted("units (M9)")
+function RepairFieldAbility.update(self: RepairFieldAbility, unit: any)
+	self.healTimer = f32(self.healTimer + Time.delta)
+	self.downTimer = if self.smartHeal
+			and self.healthChange >= self.healthMissing
+			and self.healthMissing > 0
+		then f32(self.downTimer + Time.delta)
+		else 0
+
+	if self.healTimer >= self.reload then
+		local targets = RepairFieldAbility.targets
+		targets:clear()
+		self.hasHealed = false
+		self.healNow = false
+		self.healthChange = self.healthMissing
+		self.healthMissing = 0
+		self.sumMaxHealth = 0
+		self.sumTypeMult = 0
+
+		local limitTargets = self.maxTargets >= 0
+		local healPercentMult = f32(self.healPercent / 100)
+
+		Needs.Units.nearby(unit.team, unit.x, unit.y, self.range, function(other: any)
+			-- check for 2 more targets just in case
+			if limitTargets and targets.size >= self.maxTargets + 2 then
+				return
+			end
+
+			if other:damaged() then
+				targets:add(other)
+				if self.smartHeal then
+					local maxHealth = other.maxHealth
+					self.healthMissing = f32(self.healthMissing + f32(maxHealth - other.health))
+					self.sumMaxHealth = f32(self.sumMaxHealth + maxHealth)
+					self.sumTypeMult =
+						f32(self.sumTypeMult + (if unit.type == other.type then self.sameTypeHealMult else 1))
+					if other:healthf() < self.smartHealPercent then
+						self.healNow = true
+					end
+				end
+			end
+		end)
+		local targetCount = targets.size
+
+		-- mixed approach, care both about groups and single low hp units
+		local ratio =
+			f32(self.amount + f32(f32(healPercentMult * self.sumMaxHealth) * f32(self.sumTypeMult / targetCount)))
+		local perTarget = f32(self.healthMissing / (if limitTargets then self.maxTargets else targetCount))
+		local requiredHeals = f32(
+			f32(f32(f32(self.healthMissing * f32(0.7)) + f32(perTarget * f32(0.3))) / self.smartHealStrength) / ratio
+		)
+
+		if requiredHeals >= 1 or not self.smartHeal or self.healNow or self.downTimer >= self.smartDowntime then
+			-- sort closest if number of targets is limited
+			if limitTargets then
+				local isSameType = self.sameTypeHealMult < 1
+				targets:sortFloatf(function(u: any): number
+					return f32(u:dst2(unit.x, unit.y) + (if isSameType and u.type == unit.type then 6400 else 0))
+				end)
+			end
+
+			local len = if limitTargets then math.min(targetCount, self.maxTargets) else targetCount
+			for i = 0, len - 1 do
+				local other = targets:get(i)
+				if other:damaged() then
+					local maxHealth = other.maxHealth
+					local healMult = if unit.type == other.type then self.sameTypeHealMult else 1
+					other:heal(f32(f32(self.amount + f32(healPercentMult * maxHealth)) * healMult))
+					self.healEffect:at(other, self.parentizeEffects)
+					self.hasHealed = true
+				end
+			end
+			if self.hasHealed then
+				self.healTimer = 0
+				self.activeEffect:at(unit, self.range)
+				local pitch = f32(1 + Mathf.range(f32(0.1)))
+				if self.sound ~= nil then
+					self.sound:at(unit, pitch, self.soundVolume)
+				end
+			end
+
+			-- increase how often this checks if there are damaged units but still below the healing threshold
+		elseif self.smartHeal and targetCount > 0 then
+			self.healTimer = if self.reload >= f32(2 * self.smartInterval)
+				then f32(self.reload - self.smartInterval)
+				else self.smartInterval
+		elseif self.randDesync > 0 then
+			self.healTimer = f32(Mathf.random(self.randDesync) * self.reload)
+		else
+			self.healTimer = 0
+		end
+	end
 end
 
 function RepairFieldAbility.instanceOf(x: any): boolean
