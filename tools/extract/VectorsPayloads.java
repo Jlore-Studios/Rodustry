@@ -156,6 +156,14 @@ public class VectorsPayloads{
             Time.time = 0f;
             Time.delta = 1f;
             Mathf.rand.setSeed(20261223L);
+            // The next lightning's seed, which counts up all game.
+            try{
+                Field seed = mindustry.entities.Lightning.class.getDeclaredField("lastSeed");
+                seed.setAccessible(true);
+                seed.setInt(null, 0);
+            }catch(ReflectiveOperationException e){
+                throw new RuntimeException(e);
+            }
             int id = ++count * 1000000;
             EntityGroup.checkNextId(id - 1);
             Tiles tiles = world.resize(w, h);

@@ -23,6 +23,7 @@ local EntityProcess = require("../src/core/entities/EntityProcess")
 local GameState = require("../src/core/core/GameState")
 local Groups = require("../src/core/gen/Groups")
 local LAccess = require("../src/core/logic/LAccess")
+local Lightning: any = require("../src/core/entities/Lightning")
 local Logic = require("../src/core/core/Logic")
 local Mathf = require("../src/core/arc/math/Mathf")
 local Pathfinder = require("../src/core/ai/Pathfinder")
@@ -522,6 +523,7 @@ local function run(scenario: Scenario)
 	Time.time = 0
 	Time.delta = 1
 	Mathf.rand:setSeed(20261223)
+	Lightning.lastSeed = 0
 	-- The next id only goes up, but past the last int it starts at 0 again.
 	EntityGroup.checkNextId(2147483647)
 	EntityGroup.nextId()
