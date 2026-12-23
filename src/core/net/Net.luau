@@ -173,12 +173,32 @@ local function netClient(): any
 	return vars().netClient or error("Net: a client's host makes Vars.netClient", 3)
 end
 
+-- Java's ClosedChannelException, and the classes that extend it.
+local CLOSED = {
+	["java.nio.channels.ClosedChannelException"] = true,
+	["java.nio.channels.AsynchronousCloseException"] = true,
+	["java.nio.channels.ClosedByInterruptException"] = true,
+}
+
 -- Whether an exception is Java's IndexOutOfBoundsException, or one of the classes that extend it.
 local OUT_OF_BOUNDS = {
 	["java.lang.IndexOutOfBoundsException"] = true,
 	["java.lang.ArrayIndexOutOfBoundsException"] = true,
 	["java.lang.StringIndexOutOfBoundsException"] = true,
 }
+
+-- What a provider calls when a connection fails: shows the error on the application's next turn.
+function Net.handleException(self: Net, e: Throwable.Throwable)
+	local shown = e
+	if e.className == "arc.net.ArcNetException" then
+		shown = Throwable.new("java.io.IOException", "mismatch", e)
+	elseif CLOSED[e.className] then
+		shown = Throwable.new("java.io.IOException", "alreadyconnected", e)
+	end
+	Core.app:post(function()
+		self:showError(shown)
+	end)
+end
 
 -- Display a network error.
 function Net.showError(self: Net, e: Throwable.Throwable)
@@ -280,7 +300,7 @@ function Net.connect(self: Net, ip: string, port: number, success: () -> ())
 		self.serverField = false
 	end)
 	if not ok then
-		if type(thrown) == "table" and string.find(tostring(thrown.className), "^java%.[%w.]+Exception$") then
+		if type(thrown) == "table" and Throwable.isIOException(thrown) then
 			self:showError(thrown)
 		else
 			error(thrown, 0)
