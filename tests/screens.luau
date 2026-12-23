@@ -372,8 +372,9 @@ function screens.play(
 	end
 end
 
--- Runs as VectorsUiScreens' cases do, with the texts its record() is given as the bundle, then puts back what that set.
-function screens.hosted(vectors: any, texts: { [string]: string }, run: () -> ())
+-- Runs as VectorsUiScreens' cases do, then puts back what that set. texts: the bundle's, as record() is given. Without
+-- them the bundle, the units' letters and the items' icons and names are the caller's to set.
+function screens.hosted(vectors: any, run: () -> (), texts: { [string]: string }?)
 	local core = Core :: any
 	local bundle, player, delta = core.bundle, Vars.player, Time.delta
 	local billions, millions, thousands = UI.billions, UI.millions, UI.thousands
@@ -390,16 +391,18 @@ function screens.hosted(vectors: any, texts: { [string]: string }, run: () -> ()
 		function scenes.app.post(_self: any, runnable: () -> ())
 			table.insert(posted, runnable)
 		end
-		core.bundle = I18NBundle.createEmptyBundle()
-		local map = ObjectMap.new()
-		for key, text in texts do
-			map:put(key, text)
-		end
-		core.bundle:setProperties(map)
-		UI.loadUnits()
-		for item in items do
-			item.uiIcon = core.atlas:find("item-" .. item.name)
-			item.localizedName = item.name
+		if texts ~= nil then
+			core.bundle = I18NBundle.createEmptyBundle()
+			local map = ObjectMap.new()
+			for key, text in texts do
+				map:put(key, text)
+			end
+			core.bundle:setProperties(map)
+			UI.loadUnits()
+			for item in items do
+				item.uiIcon = core.atlas:find("item-" .. item.name)
+				item.localizedName = item.name
+			end
 		end
 		run()
 	end)

@@ -36,7 +36,7 @@ local BUNDLE = {
 }
 
 local function hosted(run: () -> ())
-	screens.hosted(vectors, BUNDLE, run)
+	screens.hosted(vectors, run, BUNDLE)
 end
 
 return {
