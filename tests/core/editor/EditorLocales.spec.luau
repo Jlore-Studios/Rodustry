@@ -13,6 +13,7 @@ local MapLocales = require("../../../src/core/type/MapLocales")
 local MapLocalesDialog = require("../../../src/core/editor/MapLocalesDialog")
 local Settings = require("../../../src/core/arc/Settings")
 local StringMap = require("../../../src/core/arc/struct/StringMap")
+local TextField = require("../../../src/core/arc/scene/ui/TextField")
 local Vars = require("../../../src/core/Vars") :: any
 
 local vectors = dialogs.shared(json.decode(fs.readFile("data/upstream/vectors/editor-locales.json")))
@@ -84,6 +85,13 @@ local function play(name: string, typed: { string })
 		few = function(v)
 			icons(if v > 0 then SOME else names)
 		end,
+		long = function()
+			for _, field in dialogs.all(TextField) do
+				field:setProgrammaticChangeEvents(false)
+				field:appendText(string.rep("x", 1100))
+				tell(#field:getText())
+			end
+		end,
 		tell = function()
 			local saved = Vars.state.mapLocales
 			tell(
@@ -133,6 +141,10 @@ return {
 
 	["the filter leaves the cards that Java's does"] = function()
 		play("filter", { "", "x", "X1" })
+	end,
+
+	["changes are saved, searches kept and columns made as in Java"] = function()
+		play("kept", { "", "a", "b", "abc", ".", " = abc\nq = w\n" })
 	end,
 
 	["an icon is found and put after a text as in Java"] = function()

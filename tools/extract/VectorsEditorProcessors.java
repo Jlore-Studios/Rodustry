@@ -103,7 +103,7 @@ public class VectorsEditorProcessors{
         return build;
     }
 
-    /** 0 has none, 1 a few, and 2 no room. Every other column's floor is water, which has no wall of its own. */
+    /** 0 has none, 1 a few, 2 no room, 3 room for the last alone, and 4 one that's open on its right. Every other column's floor is water, which has no wall of its own. */
     static void world(int n){
         Tiles tiles = Vars.world.resize(W, H);
         for(int i = 0; i < W * H; i++) tiles.set(i % W, i / W, new Tile(i % W, i / W, i % W % 2 == 0 ? Blocks.darksand : Blocks.deepwater, Blocks.air, Blocks.air));
@@ -115,8 +115,11 @@ public class VectorsEditorProcessors{
             processor(4, 0, "x", (char)0);
             for(int[] at : new int[][]{{1, 0}, {0, 1}, {4, 1}, {2, 1}}) tiles.get(at[0], at[1]).setBlock(Blocks.stoneWall);
             tiles.get(2, 3).setBlock(Blocks.router, Team.sharded, 0);
-        }else if(n == 2){
-            for(Tile tile : tiles) tile.setBlock(Blocks.copperWall, Team.sharded, 0);
+        }else if(n == 4){
+            processor(0, 0, "abc", (char)0);
+            tiles.get(0, 1).setBlock(Blocks.stoneWall);
+        }else if(n >= 2){
+            for(Tile tile : tiles) if(n == 2 || tile.x < W - 1 || tile.y < H - 1) tile.setBlock(Blocks.copperWall, Team.sharded, 0);
         }
     }
 
@@ -124,7 +127,7 @@ public class VectorsEditorProcessors{
         StringBuilder out = new StringBuilder();
         for(Tile tile : Vars.world.tiles) if(tile.block() != Blocks.air){
             out.append(tile.x).append(',').append(tile.y).append(' ').append(tile.block().name);
-            if(tile.build instanceof LogicBuild build) out.append(' ').append(build.team).append(' ').append(build.tag).append(' ').append((int)build.iconTag).append(' ').append(build.code);
+            if(tile.build instanceof LogicBuild build) out.append(' ').append(build.team).append(' ').append(build.tag).append(' ').append((int)build.iconTag).append(' ').append(build.rotation).append(' ').append(build.code);
             out.append("; ");
         }
         return out.toString();
@@ -132,7 +135,7 @@ public class VectorsEditorProcessors{
 
     static Case processors(){
         MapProcessorsDialog[] d = {null};
-        Case c = acted("", "ab", "MAC", "x");
+        Case c = acted("", "ab", "MAC", "x", "a.");
         c.build = root -> {
             shown = false;
             world(0);
@@ -142,7 +145,7 @@ public class VectorsEditorProcessors{
         c.ops.put("world", v -> world((int)v));
         c.ops.put("editor", v -> shown = v > 0);
         c.ops.put("game", v -> {
-            Vars.state.rules.editor = v > 0;
+            Vars.state.rules.editor = v == 1;
             Vars.state.set(v > 0 ? State.playing : State.menu);
         });
         c.ops.put("tell", v -> told.append(blocks()));
@@ -152,12 +155,14 @@ public class VectorsEditorProcessors{
         s.addAll("show", 0, "act", 0.5, "draw", 0, "tell", 0, "write", 1, "act", 0.1, "write", 0, "act", 0.1, "choice", 1, "act", 0.1, "draw", 0, "tell", 0, "editor", 1, "choice", 2, "act", 0.1, "tell", 0, "choice", 2).addAll(closed);
         // no room
         s.addAll("world", 2, "show", 0, "act", 0.5, "choice", 1, "tell", 0, "choice", 0).addAll(closed);
+        s.addAll("world", 3, "show", 0, "act", 0.5, "choice", 1, "tell", 0, "choice", 1).addAll(closed);
+        s.addAll("world", 4, "show", 0, "act", 0.5, "icon", 2, "act", 0.1, "tell", 0, "back", 0).addAll(closed);
         // a few, some of which are found
-        s.addAll("world", 1, "show", 0, "act", 0.5, "draw", 0, "write", 1, "act", 0.1, "draw", 0, "write", 2, "act", 0.1, "write", 3, "act", 0.1, "write", 0, "act", 0.1);
+        s.addAll("world", 1, "show", 0, "act", 0.5, "draw", 0, "write", 1, "act", 0.1, "draw", 0, "write", 2, "act", 0.1, "write", 3, "act", 0.1, "write", 4, "act", 0.1, "write", 0, "act", 0.1);
         // one's code, its name and its icon
         s.addAll("choice", 1, "act", 0.1, "tell", 0, "icon", 4, "act", 0.1, "tell", 0, "icon", 1, "act", 0.1, "tell", 0, "icon", 0, "act", 0.5, "draw", 0, "icon", 1).addAll(closed).addAll("tell", 0, "draw", 0);
         // on a phone, and in the game, where one can be gone to
-        s.addAll("mobile", 1, "write", 1, "act", 0.1, "mobile", 0, "write", 0, "act", 0.1, "game", 1, "write", 1, "act", 0.1, "write", 0, "act", 0.1, "draw", 0, "icon", 6).addAll(closed).addAll("tell", 0, "game", 0, "show", 0, "act", 0.5);
+        s.addAll("mobile", 1, "write", 1, "act", 0.1, "draw", 0, "mobile", 0, "write", 0, "act", 0.1, "game", 2, "write", 1, "act", 0.1, "write", 0, "act", 0.1, "game", 1, "write", 1, "act", 0.1, "write", 0, "act", 0.1, "draw", 0, "icon", 6).addAll(closed).addAll("tell", 0, "game", 0, "show", 0, "act", 0.5);
         // each deleted: with walls around it, with others beside it, and what's left alone in the open
         for(int i : new int[]{2, 2, 11, 5, 2, 2}) s.addAll("icon", i, "act", 0.1, "tell", 0);
         s.addAll("draw", 0, "back", 0).addAll(closed);
