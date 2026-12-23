@@ -16,13 +16,18 @@
 --   - The sounds are nil, as every block's are.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
+local Building: any = require("../../../entities/Building")
 local DrawDefault = require("../../draw/DrawDefault")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Fx = require("../../../content/Fx")
+local LAccess = require("../../../logic/LAccess")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
+local Time = require("../../../arc/util/Time")
+local Vars = require("../../../Vars")
 
 local f32 = Num.f32
 
@@ -113,13 +118,35 @@ function GenericCrafter.setBars(self: GenericCrafter)
 	end
 end
 
-function GenericCrafter.rotatedOutput(
-	_self: GenericCrafter,
-	_fromX: number,
-	_fromY: number,
-	_destination: any?
-): boolean
-	return notPorted("World")
+-- rotatedOutput(x, y) is Block's; rotatedOutput(fromX, fromY, destination) is this class's.
+function GenericCrafter.rotatedOutput(self: GenericCrafter, fromX: number, fromY: number, destination: any?): boolean
+	if destination == nil then
+		return Block.rotatedOutput(self, fromX, fromY)
+	end
+	if destination.build == nil then
+		return false
+	end
+	-- Conduit, on first use: its building is the liquids lane's.
+	local ConduitBuild = (require :: any)("../liquid/Conduit").ConduitBuild
+	if ConduitBuild == nil then
+		return notPorted("ConduitBuild")
+	end
+	if not Building.instanceOf(destination.build, ConduitBuild) then
+		return false
+	end
+
+	local crafter = (Vars.world :: any):build(fromX, fromY)
+	if crafter == nil then
+		return false
+	end
+	local relative = Mathf.modInt(crafter:relativeTo(destination) - crafter.rotation, 4)
+	for _, dir in self.liquidOutputDirections do
+		if dir == -1 or dir == relative then
+			return false
+		end
+	end
+
+	return true
 end
 
 function GenericCrafter.load(self: GenericCrafter)
@@ -189,6 +216,232 @@ function GenericCrafter.drawOverlay(self: GenericCrafter, _x: number, _y: number
 				notPorted("rendering")
 			end
 		end
+	end
+end
+
+-- Java's GenericCrafter.GenericCrafterBuild. Its fields progress, totalProgress and warmup share their names with
+-- methods, so they are progressField, totalProgressField and warmupField.
+local GenericCrafterBuild: any = setmetatable({}, Building)
+GenericCrafterBuild.__index = GenericCrafterBuild
+GenericCrafter.GenericCrafterBuild = GenericCrafterBuild
+GenericCrafter.buildClass = GenericCrafterBuild
+
+function GenericCrafterBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+	self.progressField = 0
+	self.totalProgressField = 0
+	self.warmupField = 0
+	self.outputAccumulator = if block.outputItems ~= nil and #block.outputItems > 0
+		then table.create(#block.outputItems, 0)
+		else nil
+end
+
+function GenericCrafterBuild.draw(self: any)
+	self.block.drawer:draw(self)
+end
+
+function GenericCrafterBuild.drawLight(self: any)
+	Building.drawLight(self)
+	self.block.drawer:drawLight(self)
+end
+
+function GenericCrafterBuild.shouldConsume(self: any): boolean
+	local block = self.block
+	if block.outputItems ~= nil then
+		for _, output in block.outputItems do
+			if f32(self.items:get(output.item) + self:scaleOutput(output.amount)) > block.itemCapacity then
+				return false
+			end
+		end
+	end
+
+	if block.outputLiquids ~= nil and not block.ignoreLiquidFullness then
+		local allFull = true
+		for _, output in block.outputLiquids do
+			if self.liquids:get(output.liquid) >= f32(block.liquidCapacity - f32(0.001)) then
+				if not block.dumpExtraLiquid then
+					return false
+				end
+			else
+				--if there's still space left, it's not full for all liquids
+				allFull = false
+			end
+		end
+
+		--if there is no space left for any liquid, it can't reproduce
+		if allFull then
+			return false
+		end
+	end
+
+	return self.enabled
+end
+
+function GenericCrafterBuild.updateTile(self: any)
+	local block = self.block
+	if self.efficiency > 0 then
+		self.progressField = f32(self.progressField + self:getProgressIncrease(block.craftTime))
+		self.warmupField = Mathf.approachDelta(self.warmupField, self:warmupTarget(), block.warmupSpeed)
+
+		--continuously output based on efficiency
+		if block.outputLiquids ~= nil then
+			local inc = self:getProgressIncrease(1)
+			for _, output in block.outputLiquids do
+				self:handleLiquid(
+					self,
+					output.liquid,
+					Num.min(f32(output.amount * inc), f32(block.liquidCapacity - self.liquids:get(output.liquid)))
+				)
+			end
+		end
+
+		if self.wasVisible and Mathf.chanceDelta(block.updateEffectChance) then
+			local spread = f32(block.size * block.updateEffectSpread)
+			local ex = f32(self.x + Mathf.range(spread))
+			block.updateEffect:at(ex, f32(self.y + Mathf.range(spread)))
+		end
+	else
+		self.warmupField = Mathf.approachDelta(self.warmupField, 0, block.warmupSpeed)
+	end
+
+	--TODO may look bad, revert to edelta() if so
+	self.totalProgressField = f32(self.totalProgressField + f32(self.warmupField * Time.delta))
+
+	if self.progressField >= 1 then
+		self:craft()
+	end
+
+	self:dumpOutputs()
+end
+
+function GenericCrafterBuild.getProgressIncrease(self: any, baseTime: number): number
+	local block = self.block
+	if block.ignoreLiquidFullness then
+		return Building.getProgressIncrease(self, baseTime)
+	end
+
+	--limit progress increase by maximum amount of liquid it can produce
+	local scaling, max = 1, 1
+	if block.outputLiquids ~= nil then
+		max = 0
+		for _, s in block.outputLiquids do
+			local value = f32(
+				f32(block.liquidCapacity - self.liquids:get(s.liquid)) / f32(self:scaleOutput(s.amount) * self:edelta())
+			)
+			scaling = Num.min(scaling, value)
+			max = Num.max(max, value)
+		end
+	end
+
+	--when dumping excess take the maximum value instead of the minimum.
+	return f32(
+		Building.getProgressIncrease(self, baseTime) * (if block.dumpExtraLiquid then Num.min(max, 1) else scaling)
+	)
+end
+
+function GenericCrafterBuild.warmupTarget(_self: any): number
+	return 1
+end
+
+function GenericCrafterBuild.warmup(self: any): number
+	return self.warmupField
+end
+
+function GenericCrafterBuild.totalProgress(self: any): number
+	return self.totalProgressField
+end
+
+-- Allows scaling the crafter's output dynamically.
+function GenericCrafterBuild.scaleOutput(_self: any, amount: number): number
+	return amount
+end
+
+function GenericCrafterBuild.craft(self: any)
+	local block = self.block
+	self:consume()
+
+	if block.outputItems ~= nil then
+		--instantiated here instead of created() because of outputItems runtime changes
+		if self.outputAccumulator == nil or #self.outputAccumulator ~= #block.outputItems then
+			self.outputAccumulator = table.create(#block.outputItems, 0)
+		end
+		for i, output in block.outputItems do
+			self.outputAccumulator[i] = f32(self.outputAccumulator[i] + self:scaleOutput(output.amount))
+			local floored = Mathf.floor(self.outputAccumulator[i])
+			self.outputAccumulator[i] = f32(self.outputAccumulator[i] - floored)
+
+			for _ = 1, floored do
+				self:offload(output.item)
+			end
+		end
+	end
+
+	if self.wasVisible then
+		block.craftEffect:at(self.x, self.y)
+	end
+	self.progressField = math.fmod(self.progressField, 1)
+end
+
+function GenericCrafterBuild.dumpOutputs(self: any)
+	local block = self.block
+	if block.outputItems ~= nil and self:timer(block.timerDump, f32(block.dumpTime / self.timeScale)) then
+		for _, output in block.outputItems do
+			local amount = math.max(1, Mathf.round(self:scaleOutput(output.amount)))
+			for _ = 1, amount do
+				if not self:dump(output.item) then
+					break
+				end
+			end
+		end
+	end
+
+	if block.outputLiquids ~= nil then
+		for i, output in block.outputLiquids do
+			local dir = if #block.liquidOutputDirections >= i then block.liquidOutputDirections[i] else -1
+
+			self:dumpLiquid(output.liquid, 2, dir)
+		end
+	end
+end
+
+function GenericCrafterBuild.sense(self: any, sensor: any): any
+	if sensor == LAccess.progress then
+		return self:progress()
+	end
+	--attempt to prevent wild total liquid fluctuation, at least for crafters
+	if sensor == LAccess.totalLiquids and self.block.outputLiquid ~= nil then
+		return self.liquids:get(self.block.outputLiquid.liquid)
+	end
+	return Building.sense(self, sensor)
+end
+
+function GenericCrafterBuild.progress(self: any): number
+	return Mathf.clamp(self.progressField)
+end
+
+function GenericCrafterBuild.getMaximumAccepted(self: any, _item: any): number
+	return self.block.itemCapacity
+end
+
+function GenericCrafterBuild.shouldAmbientSound(self: any): boolean
+	return self.efficiency > 0
+end
+
+function GenericCrafterBuild.write(self: any, write: any)
+	Building.write(self, write)
+	write:f(self.progressField)
+	write:f(self.warmupField)
+	if self.block.legacyReadWarmup then
+		write:f(0)
+	end
+end
+
+function GenericCrafterBuild.read(self: any, read: any, revision: number)
+	Building.read(self, read, revision)
+	self.progressField = read:f()
+	self.warmupField = read:f()
+	if self.block.legacyReadWarmup then
+		read:f()
 	end
 end
 

@@ -9,13 +9,23 @@
 -- comes with the buildings, and with it the burning and the flame. The block itself is
 -- only its data.
 local Block = require("../../Block")
+local BlockStatus = require("../../meta/BlockStatus")
+local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
 local Fx = require("../../../content/Fx")
+local Mathf = require("../../../arc/math/Mathf")
+local Num = require("../../../java/Num")
+
+local f32 = Num.f32
 
 local Incinerator = setmetatable({}, Block)
 Incinerator.__index = Incinerator
 
 export type Incinerator = any
+
+local function notPorted(what: string): never
+	error(`Incinerator: not yet ported ({what})`, 3)
+end
 
 function Incinerator.construct(self: Incinerator, name: string)
 	Block.construct(self, name)
@@ -32,6 +42,52 @@ function Incinerator.new(name: string): Incinerator
 	local self = setmetatable({}, Incinerator)
 	Incinerator.construct(self, name)
 	return self
+end
+
+-- Java's Incinerator.IncineratorBuild.
+local IncineratorBuild: any = setmetatable({}, Building)
+IncineratorBuild.__index = IncineratorBuild
+Incinerator.IncineratorBuild = IncineratorBuild
+Incinerator.buildClass = IncineratorBuild
+
+function IncineratorBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+	self.heat = 0
+end
+
+function IncineratorBuild.updateTile(self: any)
+	self.heat = Mathf.approachDelta(self.heat, self.efficiency, f32(0.04))
+end
+
+function IncineratorBuild.status(self: any): any
+	return if not self.enabled
+		then BlockStatus.logicDisable
+		elseif self.heat > 0.5 then BlockStatus.active
+		else BlockStatus.noInput
+end
+
+function IncineratorBuild.draw(_self: any)
+	notPorted("rendering")
+end
+
+function IncineratorBuild.handleItem(self: any, _source: any, _item: any)
+	if Mathf.chance(0.3) then
+		self.block.effect:at(self.x, self.y)
+	end
+end
+
+function IncineratorBuild.acceptItem(self: any, _source: any, _item: any): boolean
+	return self.heat > 0.5 and self.enabled
+end
+
+function IncineratorBuild.handleLiquid(self: any, _source: any, _liquid: any, _amount: number)
+	if Mathf.chance(0.02) then
+		self.block.effect:at(self.x, self.y)
+	end
+end
+
+function IncineratorBuild.acceptLiquid(self: any, _source: any, liquid: any): boolean
+	return self.heat > 0.5 and liquid.incinerable and self.enabled
 end
 
 -- Whether x is an Incinerator: its class, or a superclass of its class, is Incinerator.

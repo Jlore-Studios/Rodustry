@@ -12,8 +12,14 @@
 --   - UI: setBars' heat bar is stored under its name, its contents error, as every
 --     bar's do.
 local Block = require("../../Block")
+local Building: any = require("../../../entities/Building")
 local DrawDefault = require("../../draw/DrawDefault")
+local HeatBlock = require("./HeatBlock")
+local HeatConsumer = require("./HeatConsumer")
+local IntSet = require("../../../arc/struct/IntSet")
+local LAccess = require("../../../logic/LAccess")
 local Num = require("../../../java/Num")
+local Vars = require("../../../Vars")
 
 local f32 = Num.f32
 
@@ -66,6 +72,72 @@ end
 
 function HeatConductor.icons(self: HeatConductor): { any }
 	return self.drawer:finalIcons(self)
+end
+
+-- Java's HeatConductor.HeatConductorBuild, a HeatBlock and a HeatConsumer. Its fields heat and sideHeat share their
+-- names with methods, so they are heatField and sideHeatField.
+local HeatConductorBuild: any = setmetatable({}, Building)
+HeatConductorBuild.__index = HeatConductorBuild
+HeatConductor.HeatConductorBuild = HeatConductorBuild
+HeatConductor.buildClass = HeatConductorBuild
+HeatConductorBuild[HeatBlock] = true
+HeatConductorBuild[HeatConsumer] = true
+
+function HeatConductorBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+	self.heatField = 0
+	self.sideHeatField = { 0, 0, 0, 0 }
+	self.cameFrom = IntSet.new()
+	self.lastHeatUpdate = -1
+end
+
+function HeatConductorBuild.draw(self: any)
+	self.block.drawer:draw(self)
+end
+
+function HeatConductorBuild.drawLight(self: any)
+	Building.drawLight(self)
+	self.block.drawer:drawLight(self)
+end
+
+function HeatConductorBuild.sideHeat(self: any): { number }
+	return self.sideHeatField
+end
+
+function HeatConductorBuild.heatRequirement(self: any): number
+	return self.block.visualMaxHeat
+end
+
+function HeatConductorBuild.updateTile(self: any)
+	self:updateHeat()
+end
+
+function HeatConductorBuild.updateHeat(self: any)
+	if self.lastHeatUpdate == Vars.state.updateId then
+		return
+	end
+
+	self.lastHeatUpdate = Vars.state.updateId
+	self.heatField = if self.enabled then self:calculateHeat(self.sideHeatField, self.cameFrom) else 0
+end
+
+function HeatConductorBuild.sense(self: any, sensor: any): any
+	if sensor == LAccess.heat then
+		return self.heatField
+	end
+	return Building.sense(self, sensor)
+end
+
+function HeatConductorBuild.warmup(self: any): number
+	return self.heatField
+end
+
+function HeatConductorBuild.heat(self: any): number
+	return self.heatField
+end
+
+function HeatConductorBuild.heatFrac(self: any): number
+	return f32(f32(self.heatField / self.block.visualMaxHeat) / (if self.block.splitHeat then 3 else 1))
 end
 
 -- Whether x is a HeatConductor: its class, or a superclass of its class, is HeatConductor.

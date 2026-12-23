@@ -19,6 +19,7 @@
 --     discard it. removeSelf is live over the tile, whose setBlock
 --     errors until Vars.world lands, as every tile write does.
 local Blocks = require("../../../content/Blocks")
+local Building: any = require("../../../entities/Building")
 local LegacyBlock = require("./LegacyBlock")
 
 local LegacyUnitFactory = setmetatable({}, LegacyBlock)
@@ -45,6 +46,27 @@ end
 function LegacyUnitFactory.removeSelf(self: LegacyUnitFactory, tile: any)
 	local rot = if tile.build == nil then 0 else tile.build.rotation
 	tile:setBlock(self.replacement, tile:team(), rot)
+end
+
+-- Java's LegacyUnitFactory.LegacyUnitFactoryBuild.
+local LegacyUnitFactoryBuild: any = setmetatable({}, Building)
+LegacyUnitFactoryBuild.__index = LegacyUnitFactoryBuild
+LegacyUnitFactory.LegacyUnitFactoryBuild = LegacyUnitFactoryBuild
+LegacyUnitFactory.buildClass = LegacyUnitFactoryBuild
+
+function LegacyUnitFactoryBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+end
+
+function LegacyUnitFactoryBuild.read(self: any, read: any, revision: number)
+	Building.read(self, read, revision)
+	--build time
+	read:f()
+
+	if revision == 0 then
+		--spawn count
+		read:i()
+	end
 end
 
 -- Whether x is a LegacyUnitFactory: its class, or a superclass of its class, is LegacyUnitFactory.

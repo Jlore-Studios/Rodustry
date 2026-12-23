@@ -15,6 +15,9 @@ local DrawHeatOutput = require("../../draw/DrawHeatOutput")
 local DrawMulti = require("../../draw/DrawMulti")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local GenericCrafter = require("../production/GenericCrafter")
+local HeatBlock = require("./HeatBlock")
+local LAccess = require("../../../logic/LAccess")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
@@ -62,6 +65,55 @@ function HeatProducer.setBars(self: HeatProducer)
 	self:addBar("heat", function(_entity: any): any
 		return notPorted("UI")
 	end)
+end
+
+-- Java's HeatProducer.HeatProducerBuild, a HeatBlock. Its field heat shares its name with a method, so it is heatField.
+local GenericCrafterBuild = GenericCrafter.GenericCrafterBuild
+local HeatProducerBuild: any = setmetatable({}, GenericCrafterBuild)
+HeatProducerBuild.__index = HeatProducerBuild
+HeatProducer.HeatProducerBuild = HeatProducerBuild
+HeatProducer.buildClass = HeatProducerBuild
+HeatProducerBuild[HeatBlock] = true
+
+function HeatProducerBuild.construct(self: any, block: any)
+	GenericCrafterBuild.construct(self, block)
+	self.heatField = 0
+end
+
+function HeatProducerBuild.updateTile(self: any)
+	GenericCrafterBuild.updateTile(self)
+
+	--heat approaches target at the same speed regardless of efficiency
+	self.heatField = Mathf.approachDelta(
+		self.heatField,
+		f32(self.block.heatOutput * self.efficiency),
+		f32(self.block.warmupRate * self:delta())
+	)
+end
+
+function HeatProducerBuild.heatFrac(self: any): number
+	return f32(self.heatField / self.block.heatOutput)
+end
+
+function HeatProducerBuild.heat(self: any): number
+	return self.heatField
+end
+
+function HeatProducerBuild.sense(self: any, sensor: any): any
+	if sensor == LAccess.heat then
+		return self.heatField
+	end
+	return GenericCrafterBuild.sense(self, sensor)
+end
+
+function HeatProducerBuild.write(self: any, write: any)
+	GenericCrafterBuild.write(self, write)
+	write:f(self.heatField)
+end
+
+function HeatProducerBuild.read(self: any, read: any, revision: number)
+	GenericCrafterBuild.read(self, read, revision)
+	self.heatField = read:f()
 end
 
 -- Whether x is a HeatProducer: its class, or a superclass of its class, is HeatProducer.

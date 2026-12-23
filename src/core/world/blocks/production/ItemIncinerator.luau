@@ -9,7 +9,10 @@
 -- class, comes with the buildings, and with it the burning. The regions stay nil, and
 -- icons hands them back unset, as LiquidBlock's does.
 local Block = require("../../Block")
+local BlockStatus = require("../../meta/BlockStatus")
+local Building: any = require("../../../entities/Building")
 local Fx = require("../../../content/Fx")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 
 local f32 = Num.f32
@@ -18,6 +21,10 @@ local ItemIncinerator = setmetatable({}, Block)
 ItemIncinerator.__index = ItemIncinerator
 
 export type ItemIncinerator = any
+
+local function notPorted(what: string): never
+	error(`ItemIncinerator: not yet ported ({what})`, 3)
+end
 
 function ItemIncinerator.construct(self: ItemIncinerator, name: string)
 	Block.construct(self, name)
@@ -39,6 +46,39 @@ end
 
 function ItemIncinerator.icons(self: ItemIncinerator): { any }
 	return { self.region, self.topRegion }
+end
+
+-- Java's ItemIncinerator.ItemIncineratorBuild.
+local ItemIncineratorBuild: any = setmetatable({}, Building)
+ItemIncineratorBuild.__index = ItemIncineratorBuild
+ItemIncinerator.ItemIncineratorBuild = ItemIncineratorBuild
+ItemIncinerator.buildClass = ItemIncineratorBuild
+
+function ItemIncineratorBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+end
+
+function ItemIncineratorBuild.updateTile(_self: any) end
+
+function ItemIncineratorBuild.status(self: any): any
+	return if not self.enabled
+		then BlockStatus.logicDisable
+		elseif self.efficiency > 0 then BlockStatus.active
+		else BlockStatus.noInput
+end
+
+function ItemIncineratorBuild.draw(_self: any)
+	notPorted("rendering")
+end
+
+function ItemIncineratorBuild.handleItem(self: any, _source: any, _item: any)
+	if Mathf.chance(self.block.effectChance) then
+		self.block.effect:at(self.x, self.y)
+	end
+end
+
+function ItemIncineratorBuild.acceptItem(self: any, _source: any, _item: any): boolean
+	return self.efficiency > 0
 end
 
 -- Whether x is an ItemIncinerator: its class, or a superclass of its class, is ItemIncinerator.

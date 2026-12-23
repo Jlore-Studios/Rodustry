@@ -17,11 +17,13 @@
 --   - Stats: setStats' booster line reads the bundle text, as Drill's does. The sounds
 --     are nil, as every block's are.
 local Color = require("../../../arc/graphics/Color")
+local ConsumeLiquidBase = require("../../consumers/ConsumeLiquidBase")
 local Drill = require("./Drill")
+local Effect = require("../../../entities/Effect")
 local Fx = require("../../../content/Fx")
 local Interp = require("../../../arc/math/Interp")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
-local ConsumeLiquidBase = require("../../consumers/ConsumeLiquidBase")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
@@ -32,6 +34,10 @@ local BurstDrill = setmetatable({}, Drill)
 BurstDrill.__index = BurstDrill
 
 export type BurstDrill = any
+
+local function notPorted(what: string): never
+	error(`BurstDrill: not yet ported ({what})`, 3)
+end
 
 function BurstDrill.construct(self: BurstDrill, name: string)
 	Drill.construct(self, name)
@@ -101,6 +107,101 @@ function BurstDrill.setStats(self: BurstDrill)
 			)
 		end
 	end
+end
+
+-- speedCurve.apply(a). A content build's speedCurve is the dump's PowIn, a plain table with its power (the header).
+local function applyCurve(curve: any, a: number): number
+	if type(curve) == "function" then
+		return curve(a)
+	end
+	if curve["$class"] == "arc.math.Interp$PowIn" then
+		return Interp.PowIn.new(curve.power)(a)
+	end
+	return notPorted(`a dumped {tostring(curve["$class"])}`)
+end
+
+-- Java's BurstDrill.BurstDrillBuild.
+local DrillBuild = Drill.DrillBuild
+local BurstDrillBuild: any = setmetatable({}, DrillBuild)
+BurstDrillBuild.__index = BurstDrillBuild
+BurstDrill.BurstDrillBuild = BurstDrillBuild
+BurstDrill.buildClass = BurstDrillBuild
+
+function BurstDrillBuild.construct(self: any, block: any)
+	DrillBuild.construct(self, block)
+	--used so the lights don't fade out immediately
+	self.smoothProgress = 0
+	self.invertTime = 0
+end
+
+function BurstDrillBuild.updateTile(self: any)
+	local block = self.block
+	if self.dominantItem == nil then
+		return
+	end
+
+	if self.invertTime > 0 then
+		self.invertTime = f32(self.invertTime - f32(self:delta() / block.invertedTime))
+	end
+
+	if self:timer(block.timerDump, f32(block.dumpTime / self.timeScale)) then
+		self:dump(if self.items:has(self.dominantItem) then self.dominantItem else nil)
+	end
+
+	local drillTime = block:getDrillTime(self.dominantItem)
+
+	self.smoothProgress = Mathf.lerpDelta(self.smoothProgress, f32(self.progressField / f32(drillTime - 20)), f32(0.1))
+
+	if
+		self.items:total() <= block.itemCapacity - self.dominantItems
+		and self.dominantItems > 0
+		and self.efficiency > 0
+	then
+		self.warmupField = Mathf.approachDelta(self.warmupField, f32(self.progressField / drillTime), f32(0.01))
+
+		local speed = f32(Mathf.lerp(1, block.liquidBoostIntensity, self.optionalEfficiency) * self.efficiency)
+
+		self.timeDrilled =
+			f32(self.timeDrilled + f32(applyCurve(block.speedCurve, f32(self.progressField / drillTime)) * speed))
+
+		self.lastDrillSpeed = f32(f32(f32(1 / drillTime) * speed) * self.dominantItems)
+		self.progressField = f32(self.progressField + f32(self:delta() * speed))
+	else
+		self.warmupField = Mathf.approachDelta(self.warmupField, 0, f32(0.01))
+		self.lastDrillSpeed = 0
+		return
+	end
+
+	if self.dominantItems > 0 and self.progressField >= drillTime and self.items:total() < block.itemCapacity then
+		for _ = 1, self.dominantItems do
+			self:offload(self.dominantItem)
+		end
+
+		self.invertTime = 1
+		self.progressField = math.fmod(self.progressField, drillTime)
+
+		if self.wasVisible then
+			(Effect :: any).shake(block.shake, block.shake, self)
+			local pitch = f32(1 + Mathf.range(block.drillSoundPitchRand))
+			if block.drillSound ~= nil then
+				block.drillSound:at(self.x, self.y, pitch, block.drillSoundVolume)
+			end
+			local ex = f32(self.x + Mathf.range(block.drillEffectRnd))
+			block.drillEffect:at(ex, f32(self.y + Mathf.range(block.drillEffectRnd)), self.dominantItem.color)
+		end
+	end
+end
+
+function BurstDrillBuild.ambientVolume(self: any): number
+	return f32(DrillBuild.ambientVolume(self) * Mathf.pow(self:progress(), 4))
+end
+
+function BurstDrillBuild.shouldConsume(self: any): boolean
+	return self.items:total() <= self.block.itemCapacity - self.dominantItems and self.enabled
+end
+
+function BurstDrillBuild.draw(_self: any)
+	notPorted("rendering")
 end
 
 -- Whether x is a BurstDrill: its class, or a superclass of its class, is BurstDrill.

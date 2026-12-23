@@ -12,7 +12,7 @@
 -- Partial (port/status.json): the building, SingleBlockProducerBuild,
 -- upstream's inner class (its recipe() is result), comes with the
 -- buildings.
-local BlockProducer = require("../payloads/BlockProducer")
+local BlockProducer: any = require("../payloads/BlockProducer")
 
 local SingleBlockProducer = setmetatable({}, BlockProducer)
 SingleBlockProducer.__index = SingleBlockProducer
@@ -29,6 +29,24 @@ function SingleBlockProducer.new(name: string): SingleBlockProducer
 	local self = setmetatable({}, SingleBlockProducer)
 	SingleBlockProducer.construct(self, name)
 	return self
+end
+
+-- Java's SingleBlockProducer.SingleBlockProducerBuild. Its superclass, BlockProducer.BlockProducerBuild, is the
+-- payloads lane's: until it is ported there is no building here either, and Block errors that it isn't.
+if BlockProducer.BlockProducerBuild ~= nil then
+	local BlockProducerBuild = BlockProducer.BlockProducerBuild
+	local SingleBlockProducerBuild: any = setmetatable({}, BlockProducerBuild)
+	SingleBlockProducerBuild.__index = SingleBlockProducerBuild
+	SingleBlockProducer.SingleBlockProducerBuild = SingleBlockProducerBuild
+	SingleBlockProducer.buildClass = SingleBlockProducerBuild
+
+	function SingleBlockProducerBuild.construct(self: any, block: any)
+		BlockProducerBuild.construct(self, block)
+	end
+
+	function SingleBlockProducerBuild.recipe(self: any): any?
+		return self.block.result
+	end
 end
 
 -- Whether x is a SingleBlockProducer: its class, or a superclass of its class, is SingleBlockProducer.

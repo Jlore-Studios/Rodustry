@@ -11,7 +11,11 @@
 --     building's; this block's field of the name is only the data.
 --   - UI: setBars' heat bar is stored under its name, its contents
 --     error, as every bar's do.
+local BlockStatus = require("../../meta/BlockStatus")
 local GenericCrafter = require("./GenericCrafter")
+local HeatConsumer = require("../heat/HeatConsumer")
+local LAccess = require("../../../logic/LAccess")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
@@ -56,6 +60,70 @@ function HeatCrafter.setStats(self: HeatCrafter)
 
 	self.stats:add(Stat.input, self.heatRequirement, StatUnit.heatUnits)
 	self.stats:add(Stat.maxEfficiency, Num.toInt(f32(self.maxEfficiency * 100)), StatUnit.percent)
+end
+
+-- Java's HeatCrafter.HeatCrafterBuild, a HeatConsumer. Its field sideHeat shares its name with a method, so it is
+-- sideHeatField.
+local GenericCrafterBuild = GenericCrafter.GenericCrafterBuild
+local HeatCrafterBuild: any = setmetatable({}, GenericCrafterBuild)
+HeatCrafterBuild.__index = HeatCrafterBuild
+HeatCrafter.HeatCrafterBuild = HeatCrafterBuild
+HeatCrafter.buildClass = HeatCrafterBuild
+HeatCrafterBuild[HeatConsumer] = true
+
+function HeatCrafterBuild.construct(self: any, block: any)
+	GenericCrafterBuild.construct(self, block)
+	--TODO sideHeat could be smooth
+	self.sideHeatField = { 0, 0, 0, 0 }
+	self.heat = 0
+end
+
+function HeatCrafterBuild.updateTile(self: any)
+	self.heat = self:calculateHeat(self.sideHeatField)
+
+	GenericCrafterBuild.updateTile(self)
+end
+
+function HeatCrafterBuild.status(self: any): any
+	if self.block.heatRequirement > 0 and self.heat <= 0 and self.enabled then
+		return BlockStatus.noInput
+	end
+	return GenericCrafterBuild.status(self)
+end
+
+function HeatCrafterBuild.shouldConsume(self: any): boolean
+	return (self.block.heatRequirement <= 0 or self.heat > 0) and GenericCrafterBuild.shouldConsume(self)
+end
+
+function HeatCrafterBuild.heatRequirement(self: any): number
+	return self.block.heatRequirement
+end
+
+function HeatCrafterBuild.sideHeat(self: any): { number }
+	return self.sideHeatField
+end
+
+function HeatCrafterBuild.warmupTarget(self: any): number
+	return Mathf.clamp(f32(self.heat / self.block.heatRequirement))
+end
+
+function HeatCrafterBuild.sense(self: any, sensor: any): any
+	if sensor == LAccess.heat then
+		return self.heat
+	end
+	return GenericCrafterBuild.sense(self, sensor)
+end
+
+function HeatCrafterBuild.efficiencyScale(self: any): number
+	local block = self.block
+	local over = Num.max(f32(self.heat - block.heatRequirement), 0)
+	return Num.min(
+		f32(
+			Mathf.clamp(f32(self.heat / block.heatRequirement))
+				+ f32(f32(over / block.heatRequirement) * block.overheatScale)
+		),
+		block.maxEfficiency
+	)
 end
 
 -- Whether x is a HeatCrafter: its class, or a superclass of its class, is HeatCrafter.
