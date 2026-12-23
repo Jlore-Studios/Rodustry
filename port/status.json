@@ -545,7 +545,7 @@
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/dialogs/PlanetDialog.java", "status": "tested", "luau": "src/core/ui/dialogs/PlanetDialog.luau", "tests": ["tests/core/ui/dialogs/PlanetDialog.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/dialogs/ResearchDialog.java", "status": "tested", "luau": "src/core/ui/dialogs/ResearchDialog.luau", "tests": ["tests/core/ui/dialogs/ResearchDialog.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/dialogs/SaveDialog.java", "status": "tested", "luau": "src/core/ui/dialogs/SaveDialog.luau", "tests": ["tests/core/ui/dialogs/LoadDialog.spec.luau"]},
-    {"upstream": "Mindustry", "path": "core/src/mindustry/ui/dialogs/SchematicsDialog.java", "status": "todo"},
+    {"upstream": "Mindustry", "path": "core/src/mindustry/ui/dialogs/SchematicsDialog.java", "status": "tested", "luau": "src/core/ui/dialogs/SchematicsDialog.luau", "tests": ["tests/core/ui/dialogs/SchematicsDialog.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/dialogs/SectorSelectDialog.java", "status": "tested", "luau": "src/core/ui/dialogs/SectorSelectDialog.luau", "tests": ["tests/core/ui/dialogs/CampaignDialogs.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/dialogs/SettingsMenuDialog.java", "status": "tested", "luau": "src/core/ui/dialogs/SettingsMenuDialog.luau", "tests": ["tests/core/ui/dialogs/SettingsMenuDialog.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/dialogs/TraceDialog.java", "status": "tested", "luau": "src/core/ui/dialogs/TraceDialog.luau", "tests": ["tests/core/ui/dialogs/TraceDialog.spec.luau"]},

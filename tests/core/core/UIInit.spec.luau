@@ -24,6 +24,7 @@ local Maps = require("../../../src/core/maps/Maps") :: any
 local MenuRenderer = require("../../../src/core/graphics/MenuRenderer") :: any
 local Obj = require("../../../src/core/java/Obj")
 local Player = require("../../../src/core/entities/Player") :: any
+local Schematics = require("../../../src/core/game/Schematics") :: any
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Settings = require("../../../src/core/arc/Settings")
 local Team = require("../../../src/core/game/Team") :: any
@@ -48,7 +49,6 @@ local ABSENT = {
 	discord = "DiscordDialog",
 	planet = "PlanetDialog",
 	research = "ResearchDialog",
-	schematics = "SchematicsDialog",
 	campaignComplete = "CampaignCompleteDialog",
 	campaignRules = "CampaignRulesDialog",
 }
@@ -183,6 +183,9 @@ local function play(case: string, mobile: boolean)
 		function()
 			Vars.ui.restart:show(Team.sharded)
 		end,
+		function()
+			Vars.ui.schematics:show()
+		end,
 	}
 
 	local new, version, system = MenuRenderer.new, table.clone(Version), FileSystem.current
@@ -250,6 +253,7 @@ local function play(case: string, mobile: boolean)
 		end
 		Vars.mods = { hasContentErrors = no, requiresReload = no, list = noMods, getMods = noMods }
 		Vars.maps = maps
+		Vars.schematics = Schematics.new()
 		Vars.logic = { isWaitingWave = no }
 		Vars.spawner = { playerNear = no, isSpawning = no }
 		Vars.netServer = { isWaitingForPlayers = no, admins = Administration.new() }
