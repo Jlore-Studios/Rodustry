@@ -1,13 +1,27 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- Replays data/upstream/vectors/world-buildings.json: the operations tools/extract/VectorsWorld.java ran on a small
--- headless world, in the same order, in the port. After each, the same line of text as Java's must come out: what the
+-- Replays data/upstream/vectors/world-buildings.json and world-construct.json: the operations
+-- tools/extract/VectorsWorld.java ran on a small headless world, in the same order, in the port. After each, the same line of text as Java's must come out: what the
 -- operation returned, the events it fired and every building it changed. The first that differs is an error.
 
 local fs = require("@lune/fs")
 
 local Building: any = require("../src/core/entities/Building")
 local Block = require("../src/core/world/Block")
+local BlockGroup = require("../src/core/world/meta/BlockGroup")
+local Build = require("../src/core/world/Build")
+local ByteArrayInputStream = require("../src/core/java/ByteArrayInputStream")
+local ByteArrayOutputStream = require("../src/core/java/ByteArrayOutputStream")
+local Category = require("../src/core/type/Category")
+local ConstructBlock: any = require("../src/core/world/blocks/ConstructBlock")
+local DataInputStream = require("../src/core/java/DataInputStream")
+local DataOutputStream = require("../src/core/java/DataOutputStream")
+local ItemModule = require("../src/core/world/modules/ItemModule")
+local ItemStack = require("../src/core/type/ItemStack")
+local Reads = require("../src/core/arc/util/io/Reads")
+local Rules: any = require("../src/core/game/Rules")
+local Writes = require("../src/core/arc/util/io/Writes")
+local longhex = require("./longhex")
 local Call = require("../src/core/gen/Call")
 local Events = require("../src/core/arc/Events")
 local EventType: any = require("../src/core/game/EventType")
@@ -84,6 +98,64 @@ function ConfigBuild.checkSolid(self: any): boolean
 	return type(self.last) == "string"
 end
 
+-- The events of the operation in hand.
+local events: { string } = {}
+
+local function config(value: any): string
+	return if value == nil then "null" else tostring(value)
+end
+
+local function listed(builds: any): string
+	local names = {}
+	for _, b in builds do
+		table.insert(names, b:pos() .. b.block.name)
+	end
+	return table.concat(names, ",")
+end
+
+-- Java's PlaceBuild and PlaceBlock: they say what they were told of the blocks that came and went.
+local PlaceBuild = class(ConfigBuild)
+function PlaceBuild.overwrote(_self: any, previous: any)
+	table.insert(events, "overwrote" .. listed(previous))
+end
+function PlaceBuild.onDeconstructed(self: any, builder: any)
+	ConfigBuild.onDeconstructed(self, builder)
+	table.insert(events, `deconstructed{self:pos()}`)
+end
+function PlaceBuild.placed(self: any)
+	ConfigBuild.placed(self)
+	table.insert(events, `placed{self:pos()}`)
+end
+function PlaceBuild.onRepaired(self: any)
+	ConfigBuild.onRepaired(self)
+	table.insert(events, `repaired{self:pos()}`)
+end
+
+local PlaceBlock = class(Block)
+PlaceBlock.buildClass = PlaceBuild
+function PlaceBlock.new(name: string): any
+	local self: any = setmetatable({}, PlaceBlock)
+	Block.construct(self, name)
+	self.configurable = true
+	self.health = 60
+	self:config(Block.INTEGER, function(b: any, value: any)
+		b.last = value
+	end)
+	self:configClear(function(b: any)
+		b.last = nil
+	end)
+	return self
+end
+function PlaceBlock.beforePlaceBegan(_self: any, tile: any, previous: any)
+	table.insert(events, `before{tile:pos()}{previous.name}`)
+end
+function PlaceBlock.placeBegan(_self: any, tile: any, previous: any, _builder: any)
+	table.insert(events, `began{tile:pos()}{previous.name}`)
+end
+function PlaceBlock.placeEnded(_self: any, tile: any, _builder: any, rotation: number, value: any)
+	table.insert(events, `ended{tile:pos()}r{rotation}{config(value)}`)
+end
+
 -- The blocks VectorsWorld.java's testBlocks makes, in its order.
 local function testBlocks()
 	local function def(name: string, fields: { [string]: any }): any
@@ -117,19 +189,56 @@ local function testBlocks()
 	def("w-batt", { update = true, hasPower = true }):consumePowerBuffered(55)
 	def("w-cond", { destructible = true, hasPower = true, conductivePower = true, consumesPower = false })
 	def("w-node", { destructible = true, hasPower = true, consumesPower = false, connectedPower = false })
-	local config =
+	local configBlock =
 		def("w-config", { update = true, configurable = true, logicConfigurable = true, buildClass = ConfigBuild })
 	for _, key in { Block.INTEGER, Block.STRING, Item } :: { any } do
-		config:config(key, function(b: any, value: any)
+		configBlock:config(key, function(b: any, value: any)
 			b.last = value
 		end)
 	end
-	config:config(Block.POINT2_ARRAY, function(b: any, value: any)
+	configBlock:config(Block.POINT2_ARRAY, function(b: any, value: any)
 		b.last = #value
 	end)
-	config:configClear(function(b: any)
+	configBlock:configClear(function(b: any)
 		b.last = nil
 	end)
+
+	local function place(name: string, category: any, costs: any, fields: { [string]: any })
+		local made = PlaceBlock.new(name)
+		made:setRequirements(category, ItemStack.with(table.unpack(costs)))
+		for key, value in fields do
+			made[key] = value
+		end
+	end
+	local group = BlockGroup.transportation
+	place(
+		"c-belt",
+		Category.distribution,
+		{ Items.copper, 3, Items.lead, 1 },
+		{ update = true, rotate = true, group = group }
+	)
+	place(
+		"c-gate",
+		Category.distribution,
+		{ Items.titanium, 7 },
+		{ destructible = true, group = group, deconstructThreshold = f32(0.3) }
+	)
+	place("c-mill", Category.crafting, { Items.copper, 41, Items.titanium, 25, Items.coal, 6 }, {
+		size = 2,
+		update = true,
+		health = 211,
+		group = group,
+		buildCostMultiplier = f32(1.4),
+	})
+	place(
+		"c-hall",
+		Category.crafting,
+		{ Items.lead, 100 },
+		{ size = 3, update = true, rotate = true, quickRotate = false, allowDerelictRepair = false }
+	)
+	place("c-gift", Category.effect, {}, { update = true, instantBuild = true, instantDeconstruct = true })
+	local prop: any = Block.new("c-prop")
+	prop.breakable, prop.alwaysReplace, prop.instantDeconstruct = true, true, true
 end
 
 local function block(name: string): any
@@ -168,6 +277,28 @@ local function object(x: any): string
 		return x.name
 	end
 	return tostring(x)
+end
+
+local function describeConstruct(c: any): string
+	local s = { c.current.name, c.previous.name, bits(c.progressField), bits(c.buildCost), bits(c.constructColor) }
+	local function add(...: string)
+		for _, part in { ... } do
+			table.insert(s, part)
+		end
+	end
+	add((if c.wasConstructing then "w" else "-") .. (if c.activeDeconstruct then "a" else "-") .. object(c.lastConfig))
+	add(if c.lastBuilder == nil then "-" else config(c.lastBuilder:getControllerName()))
+	add(if c.prevBuild == nil then "-" else `[{listed(c.prevBuild)}]`)
+	add(real(c:sense(LAccess.progress)), real(c:sense(LAccess.breaking)), object(c:senseObject(LAccess.building)))
+	add(bits(c:progress()), tostring(c:checkSolid()))
+	if c.accumulator == nil then
+		add("none")
+	else
+		for i, due in c.accumulator do
+			add(`{bits(due)}/{bits(c.totalAccumulator[i])}/{c.itemsLeft[i]}`)
+		end
+	end
+	return table.concat(s, " ")
 end
 
 local function describe(b: any): string
@@ -223,6 +354,12 @@ local function describe(b: any): string
 	add(`q{sorted(near)}`)
 	if Building.instanceOf(b, ConfigBuild) then
 		add(`o{object(b.last)}`)
+	end
+	if b.lastAccessed ~= nil then
+		add(`by{b.lastAccessed}`)
+	end
+	if Building.instanceOf(b, ConstructBlock.ConstructBuild) then
+		add(describeConstruct(b))
 	end
 	return table.concat(s, " ")
 end
@@ -625,10 +762,166 @@ function ops.config(): string
 	return ""
 end
 
+-- What Java's Builder and its detached CoreBuild are to a construct building.
+local function makeBuilder(name: string?, player: boolean): any
+	return {
+		isPlayer = function(): boolean
+			return player
+		end,
+		getControllerName = function(): string?
+			return name
+		end,
+		getPlayer = function(): any
+			return {
+				coloredName = function(): string
+					return `[#000000ff]{name}`
+				end,
+			}
+		end,
+	}
+end
+local builders = { [1] = makeBuilder(nil, false), [2] = makeBuilder("ann", false), [3] = makeBuilder("bo", true) }
+local core: any = nil
+
+local function builder(owner: any): any
+	local found = builders[arg()]
+	if found ~= nil then
+		found.team = owner
+	end
+	return found
+end
+
+local function stock(): string
+	local held = {}
+	core.items:each(function(of: any, amount: number)
+		table.insert(held, of.name .. amount)
+	end)
+	return "core" .. table.concat(held, ",")
+end
+
+function ops.place(): string
+	local made, x, y, rotation = block(arg()), arg(), arg(), arg()
+	local owner = team()
+	local by = builder(owner)
+	local value: any = if arg() then arg() else nil
+	if by == builders[3] then
+		value = nil
+	end
+	local valid = Build.validPlace(made, owner, x, y, rotation)
+	Call.beginPlace(by, made, owner, x, y, rotation, value)
+	return tostring(valid)
+end
+
+ops["break"] = function(): string
+	local x, y = arg(), arg()
+	local owner = team()
+	local valid = Build.validBreak(owner, x, y)
+	Call.beginBreak(builder(owner), owner, x, y)
+	return tostring(valid)
+end
+
+function ops.stock(): string
+	for _, of in { Items.copper, Items.lead, Items.titanium, Items.coal } do
+		core.items:set(of, arg())
+	end
+	return stock()
+end
+
+function ops.rules(): string
+	local rules = Vars.state.rules
+	rules.infiniteResources = arg()
+	rules.buildCostMultiplier = float()
+	rules.deconstructRefundMultiplier = float()
+	rules.derelictRepair = arg()
+	local owner = team()
+	rules.teams:get(owner).infiniteResources = arg()
+	return ""
+end
+
+function ops.finish(): string
+	local tile = Vars.world:tile(arg(), arg())
+	local made, rotation = block(arg()), arg()
+	local owner = team()
+	local by = builder(owner)
+	ConstructBlock.constructed(tile, made, by, rotation, owner, arg())
+	return tile:floor().name .. tile:overlay().name
+end
+
+function ops.clear(): string
+	local tile = Vars.world:tile(arg(), arg())
+	ConstructBlock.deconstructFinish(tile, tile:block(), nil)
+	return ""
+end
+
+function ops.build(): string
+	if #args == 1 then
+		return "none"
+	end
+	local site = build()
+	local from, amount = if arg() then core else nil, float()
+	local by = builder(site.team)
+	local value: any = nil
+	if by ~= builders[3] and arg() then
+		value = arg()
+	end
+	site:constructUnit(by, from, amount, value)
+	return stock()
+end
+
+function ops.unbuild(): string
+	if #args == 1 then
+		return "none"
+	end
+	local site = build()
+	local from, amount = if arg() then core else nil, float()
+	site:deconstruct(builder(site.team), from, amount)
+	return stock()
+end
+
+function ops.save(): string
+	if #args == 1 then
+		return "none"
+	end
+	local site = build()
+	local function bytes(method: string): any
+		local stream = ByteArrayOutputStream.new()
+		site[method](site, Writes.new(DataOutputStream.new(stream)))
+		return stream:toByteArray()
+	end
+	local text = longhex.bytesToHex(bytes("writeAll"))
+	for revision = 1, 0, -1 do
+		local read = site.block:newBuilding():create(site.block, site.team)
+		read.tile = site.tile
+		read:read(Reads.new(DataInputStream.new(ByteArrayInputStream.new(bytes("write")))), revision)
+		text ..= " " .. describeConstruct(read)
+	end
+	return text
+end
+
 local worldreplay = {}
 
-function worldreplay.run()
-	local log: any = json.decode(fs.readFile("data/upstream/vectors/world-buildings.json"))
+-- The build sounds' pitches: 41 up, then 41 down, the first of each after a pause.
+function worldreplay.pitches(): ({ string }, { string })
+	local log: any = json.decode(fs.readFile("data/upstream/vectors/world-construct.json"))
+	Mathf.rand:setSeed(77)
+	local ours, java = {}, {}
+	local millis = Time.millis()
+	Time.setMillis(1000000)
+	for _, up in { true, false } do
+		ConstructBlock.lastTime = 0
+		for _ = 1, 41 do
+			table.insert(ours, bits(ConstructBlock.calcPitch(up)))
+			table.insert(java, string.format("%d", log.pitch[#ours]))
+		end
+	end
+	Time.setMillis(millis)
+	ConstructBlock.lastTime, ConstructBlock.pitchSeq = 0, 0
+	return ours, java
+end
+
+-- Replays one of the two files: "world-buildings" or "world-construct".
+function worldreplay.run(name: string)
+	local log: any = json.decode(fs.readFile(`data/upstream/vectors/{name}.json`))
 	Vars.headless = true
 	Vars.init()
 	Vars.content:createBaseContent()
@@ -655,10 +948,13 @@ function worldreplay.run()
 	end
 	Mathf.rand:setSeed(20261224)
 
-	local events: { string } = {}
+	table.clear(events)
+	core = { items = ItemModule.new(), storageCapacity = 70 }
+	Vars.state.rules = Rules.new()
+	ConstructBlock.lastPlayed = math.huge -- no build sound is due
 	local listening = true
-	local function on(name: string, tell: (e: any) -> string)
-		Events.on(EventType[name], function(e: any)
+	local function on(event: string, tell: (e: any) -> string)
+		Events.on(EventType[event], function(e: any)
 			if listening then
 				table.insert(events, tell(e))
 			end
@@ -690,6 +986,15 @@ function worldreplay.run()
 	end)
 	on("ConfigEvent", function(e: any)
 		return `config{e.tile:pos()}`
+	end)
+	on("BlockBuildBeginEvent", function(e: any)
+		return `begin{e.tile:pos()}t{e.team.id}{e.breaking}`
+	end)
+	on("BlockBuildEndEvent", function(e: any)
+		return `end{e.tile:pos()}t{e.team.id}{e.breaking}{config(e.config)}`
+	end)
+	on("BuildRotateEvent", function(e: any)
+		return `rotate{e.build:pos()}r{e.previous}`
 	end)
 
 	local known: { [number]: string } = {}
@@ -759,6 +1064,7 @@ function worldreplay.run()
 		end
 	end)
 	listening = false
+	ConstructBlock.lastPlayed = 0
 	Groups.clear()
 	Time.setDeltaProvider(function(): number
 		return 1

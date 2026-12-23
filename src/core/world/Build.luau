@@ -198,11 +198,11 @@ function Build.beginPlace(unit: any, result: any, team: any, x: number, y: numbe
 			tile.build.lastAccessed = unit:getControllerName()
 		end
 
-		if fogControl():isVisibleTile(team, tile.x, tile.y) then
+		local ConstructBlock = (require :: any)("./blocks/ConstructBlock")
+		if ConstructBlock.isVisibleTile(team, tile.x, tile.y) then
 			result.placeEffect:at(tile:drawx(), tile:drawy(), result.size)
 			local Fx = (require :: any)("../content/Fx")
 			Fx.rotateBlock:at(tile.build.x, tile.build.y, tile.build.block.size)
-			local ConstructBlock = (require :: any)("./blocks/ConstructBlock")
 			ConstructBlock.playRepairSound(team, tile)
 		end
 
