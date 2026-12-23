@@ -28,10 +28,6 @@ Vars.maxBlockSize = 16
 -- The world the game runs in. Null in upstream until the game loads a map, and the same here.
 Vars.world = (nil :: any) :: World.World
 
--- How far a building player's or a miner's reach goes. Java's 220f, both.
-Vars.buildingRange = 220
-Vars.mineTransferRange = 220
-
 -- Units are circles of this part of their hit size to each other's physics. Java's 0.6f.
 Vars.unitCollisionRadiusScale = 0.6000000238418579
 

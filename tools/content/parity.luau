@@ -480,30 +480,6 @@ function parity.compare(expected: any, actual: any): string?
 	return compare(expected, actual, "", { [""] = actual })
 end
 
--- The shownPlanets the ported tech trees give a content object: the planets whose tree holds it. Planet.init
--- wires the same trees, so this is what init sets; the dump's list reflects the unported tree loaders, which the
--- check doesn't expect until they land (nothing is wired while TechTree.roots is empty).
-local function treeShownPlanets(actual: any): { { [string]: string } }
-	local out = {}
-	local done: { [string]: boolean } = {}
-	local function visit(node: any, planetRef: string)
-		if node.content == actual and not done[planetRef] then
-			done[planetRef] = true
-			table.insert(out, { ["$ref"] = planetRef })
-		end
-		for _, child in node.children do
-			visit(child, planetRef)
-		end
-	end
-	for _, planet in Vars.content:getBy(ContentType.planet) do
-		local tree = planet.techTree
-		if tree ~= nil and not ContentData.isStandIn(tree) then
-			visit(tree, refOf(planet) :: string)
-		end
-	end
-	return out
-end
-
 -- Every mismatch in the types not pending whole, with how many entries were compared.
 function parity.mismatches(skip: { [string]: boolean }): ({ Mismatch }, number)
 	local out: { Mismatch } = {}
@@ -532,9 +508,6 @@ function parity.mismatches(skip: { [string]: boolean }): ({ Mismatch }, number)
 					local renamed = RENAMED[entry["$class"]] or RENAMED[entry["$extends"]]
 					for _, key in fieldNames(entry) do
 						local expected = entry[key]
-						if key == "shownPlanets" then
-							expected = treeShownPlanets(actual)
-						end
 						local held = if renamed ~= nil and renamed[key] ~= nil then renamed[key] else key
 						local why = compare(expected, actual[held], `.{key}`, seen)
 						if why then

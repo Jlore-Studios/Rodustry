@@ -7,16 +7,20 @@
 local LAccess = require("../../../src/core/logic/LAccess")
 local assert = require("../../assert")
 local ContentType = require("../../../src/core/ctype/ContentType")
+local ControlPathfinder = require("../../../src/core/ai/ControlPathfinder")
 local Env = require("../../../src/core/world/meta/Env")
 local ErekirUnitType = require("../../../src/core/type/unit/ErekirUnitType")
 local Fx = require("../../../src/core/content/Fx")
+local GroundAI = require("../../../src/core/ai/types/GroundAI")
 local ItemStack = require("../../../src/core/type/ItemStack")
 local Items = require("../../../src/core/content/Items")
+local MissileAI = require("../../../src/core/ai/types/MissileAI")
 local MissileUnitType = require("../../../src/core/type/unit/MissileUnitType")
 local NeoplasmUnitType = require("../../../src/core/type/unit/NeoplasmUnitType")
 local Num = require("../../../src/core/java/Num")
 local ObjectSet = require("../../../src/core/arc/struct/ObjectSet")
 local Pal = require("../../../src/core/graphics/Pal")
+local Pathfinder = require("../../../src/core/ai/Pathfinder")
 local RegenAbility = require("../../../src/core/entities/abilities/RegenAbility")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local StatusEffect = require("../../../src/core/type/StatusEffect")
@@ -261,7 +265,7 @@ return {
 		assert.equal(u:isHidden(), true)
 	end,
 
-	["requirements are none until the factory blocks land"] = function()
+	["a type no block builds has no requirements"] = function()
 		loadBase()
 		local u = UnitType.new("dagger")
 		assert.equal(u:getRequirements(), nil)
@@ -284,6 +288,10 @@ return {
 		local u = UnitType.new("dagger")
 		u:setEnginesMirror({ UnitEngine.new(1, -5, 2.5, -90) })
 		assert.equal(u.engines.size, 2)
+		-- as Java's floats: 180 - 0.1f, and 180 - 200.3f + 360
+		u:setEnginesMirror({ UnitEngine.new(0, 0, 1, f32(0.1)), UnitEngine.new(0, 0, 1, f32(200.3)) })
+		assert.equal(u.engines:get(3).rotation, f32(180 - f32(0.1)))
+		assert.equal(u.engines:get(5).rotation, f32(f32(180 - f32(200.3)) + 360))
 		local base = u.engines:get(0)
 		local mirror = u.engines:get(1)
 		assert.equal({ base.x, base.y, base.radius, base.rotation }, { 1, -5, 2.5, -90 })
@@ -313,7 +321,7 @@ return {
 		assert.equal(u:isHittable({}), true)
 		u.targetable = false
 		u.vulnerableWithPayloads = true
-		-- No Payloadc until M9: no unit has one.
+		-- this one carries no payloads
 		assert.equal(u:isTargetable({}, {}), false)
 	end,
 
@@ -477,33 +485,27 @@ return {
 		assert.equal(seen, 3, "the Java unit type cases replayed")
 	end,
 
-	["the entity, AI, drawing, sound, logic and UI paths error"] = function()
+	["without the unit classes a type makes no units, and drawing and UI error"] = function()
 		loadBase()
 		local u = UnitType.new("dagger")
-		assert.errors(function()
-			u:create({})
-		end, "units (M9)")
-		assert.errors(function()
-			u:spawn({}, 0, 0)
-		end, "units (M9)")
-		assert.errors(function()
-			u:createController({})
-		end, "units (M9)")
-		assert.errors(function()
-			u:getUnitStances({}, nil)
-		end, "units (M9)")
-		assert.errors(function()
-			u:allowStance({}, {})
-		end, "units (M9)")
-		assert.errors(function()
-			u:checkEntityMapping({})
-		end, "units (M9)")
-		assert.errors(function()
-			u.constructor()
-		end, "units (M9)")
-		assert.errors(function()
-			u.aiController()
-		end, "AI")
+		for _, make in
+			{
+				function()
+					u:create({})
+				end,
+				function()
+					u:spawn({}, 0, 0)
+				end,
+				function()
+					u:checkEntityMapping({})
+				end,
+				u.constructor,
+				MissileUnitType.new("quell-missile").constructor,
+			} :: { any }
+		do
+			assert.errors(make, "not yet ported (EntityMapping)")
+		end
+		assert.truthy(GroundAI.instanceOf(u.aiController()))
 		assert.errors(function()
 			u:draw({})
 		end, "rendering")
@@ -522,20 +524,12 @@ return {
 		assert.errors(function()
 			u:createIcons(nil)
 		end, "rendering")
-		assert.errors(function()
-			u:sense(LAccess.payloadCapacity)
-		end, "not yet ported (sample, M9)")
+		assert.equal(u:sense(LAccess.payloadCapacity), 0)
 		assert.equal(u:sense(LAccess.health), u.health)
 		assert.equal(u:senseObject(LAccess.name), u.name)
 		assert.errors(function()
 			u:display({}, nil)
 		end, "UI")
-		assert.errors(function()
-			u:initPathType()
-		end, "pathfinders")
-		assert.errors(function()
-			u:afterPatch()
-		end, "pathfinders")
 	end,
 
 	["beforeParse clears the caches"] = function()
@@ -550,16 +544,17 @@ return {
 		assert.equal(u.firstRequirements, nil)
 	end,
 
-	["afterPatch clears before it errors"] = function()
+	["afterPatch clears the caches and sets the path types again"] = function()
 		loadBase()
 		local u = UnitType.new("dagger")
 		u.totalRequirements = {}
 		u.flowfieldPathType = 5
-		assert.errors(function()
-			u:afterPatch()
-		end, "pathfinders")
+		u.pathCostId = 5
+		u:afterPatch()
 		assert.equal(u.totalRequirements, nil)
-		assert.equal(u.flowfieldPathType, -1)
+		assert.equal(u.flowfieldPathType, Pathfinder.costGround)
+		assert.equal(u.pathCost, ControlPathfinder.costGround)
+		assert.equal(u.pathCostId, 0)
 	end,
 
 	["erekir, tank, missile and neoplasm hold their presets"] = function()
@@ -601,12 +596,7 @@ return {
 		assert.equal(missile.loopSound, nil)
 		assert.equal(missile.loopSoundVolume, f32(0.05))
 		assert.equal(missile.drawMinimap, false)
-		assert.errors(function()
-			missile.controller({})
-		end, "AI")
-		assert.errors(function()
-			missile.constructor()
-		end, "units (M9)")
+		assert.truthy(MissileAI.instanceOf(missile.controller({})))
 		assert.truthy(UnitType.instanceOf(missile))
 		assert.truthy(MissileUnitType.instanceOf(missile))
 
