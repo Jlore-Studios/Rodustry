@@ -101,7 +101,6 @@ See [LANES.md](../LANES.md).
   `MechUnit` and `TankUnit`, for the two checks `PatcherTests.unitType` and `DataAssetTests.basicUnit` still leave out:
   each asserts the error it gets now, so it fails when they land.
 
-- For `DataManager`, from the view lane: what `DataImagePacker` draws with (`PixmapIO`, `MultiPacker`).
 
 - For the parser: `Objectives` (game), `ParticleEffect` and its kin (view), `FileMapGenerator` and `AsteroidGenerator`
   (maps), `SpawnGroup.read` with legacy unit names (game, saves), `Loadouts` and `Schematics`, the AI types (ai), the

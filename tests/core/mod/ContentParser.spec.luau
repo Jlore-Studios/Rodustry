@@ -250,9 +250,9 @@ tests["with a client, a region comes from the atlas"] = function()
 		assert.equal(#lines, 0)
 		assert.equal(reader:fromJson(region, '"nothing"').name, "nothing")
 		assert.equal(lines, { "Sprite not found: 'nothing'" })
-		assert.errors(function()
-			reader:fromJson(region, '"icon-units"')
-		end, "not yet ported (Icon)")
+		-- An icon by a name there is none of is looked for as a sprite (DataImagePacker.spec has the icons).
+		assert.equal(reader:fromJson(region, '"icon-nothing"').name, "icon-nothing")
+		assert.equal(lines, { "Sprite not found: 'nothing'", "Sprite not found: 'icon-nothing'" })
 		Core.atlas = nil
 		assert.equal(reader:fromJson(region, '"duo"'), nil, "no atlas")
 		Vars.headless = true

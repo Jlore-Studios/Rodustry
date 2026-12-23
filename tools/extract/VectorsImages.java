@@ -12,6 +12,9 @@
 // images-content.json: a DataManager that makes the sprites of new content. [[step, what was logged, its images as [path,
 //   width, height, CRC-32], each new content's [name, its two icons], each asset's warnings], ...].
 //
+// images-values.json: what ContentParser reads a client's sprites, sounds, music and schematics by name as. [[class, text,
+//   whether files may be loaded, the value as text, what was logged, how many assets then wait to be loaded], ...].
+//
 // Of a line logged with an exception, only what comes before the exception's message is written.
 package rodustry;
 
@@ -94,6 +97,7 @@ public class VectorsImages{
                     Events.on(TextureStreamEvent.class, e -> happened.add("streamed " + e.name));
                     save("packer", packer());
                     save("content", content());
+                    save("values", values());
                     Core.app = app;
                 }catch(Throwable t){
                     error[0] = t;
@@ -442,6 +446,58 @@ public class VectorsImages{
         Collections.sort(files);
         out.add(quoted(files));
         data.unload();
+        return out.toString();
+    }
+
+    // Values --------------------------------------------------------------------------------------------------------
+
+    static String described(Object value){
+        if(value == null) return "null";
+        if(value instanceof TextureAtlas.AtlasRegion r) return r.name + " " + r.scale;
+        if(value instanceof mindustry.game.Schematic s) return s.name() + " " + s.width + "x" + s.height + " " + s.tiles.size + " " + (s.file == null ? "" : s.file.name());
+        if(value == Sounds.none) return "none";
+        if(value == Sounds.shoot) return "shoot";
+        return value.getClass().getSimpleName();
+    }
+
+    static String values() throws Exception{
+        Vars.headless = false;
+        happened.clear();
+        Texture page = new Texture(image(32, 32, 1));
+        TextureAtlas.AtlasRegion drawn = new TextureAtlas.AtlasRegion(page, 0, 0, 32, 32);
+        drawn.name = "drawn";
+        Icon.icons.put("some", new arc.scene.style.TextureRegionDrawable(drawn));
+        String text = mindustry.content.Loadouts.basicShard.tiles.size > 0 ? new mindustry.game.Schematics().writeBase64(mindustry.content.Loadouts.basicShard) : "";
+        for(String name : new String[]{"schematics/one.msch", "sounds/beep.ogg", "music/tune.mp3"}){
+            Fi file = Vars.dataDirectory.child(name);
+            if(name.endsWith("msch")) mindustry.game.Schematics.write(new mindustry.game.Schematic(mindustry.content.Loadouts.basicShard.tiles, new StringMap(), 3, 3), file);
+            else file.writeString("sound");
+            Vars.tree.addFile(name, file);
+        }
+        Object[][] all = {
+            {TextureRegion.class, "icon-some"}, {TextureRegion.class, "icon-other"}, {TextureRegion.class, "router"}, {TextureRegion.class, "nothing"},
+            {mindustry.game.Schematic.class, "basicShard"}, {mindustry.game.Schematic.class, text}, {mindustry.game.Schematic.class, "one"}, {mindustry.game.Schematic.class, "two"},
+            {arc.audio.Sound.class, "shoot"}, {arc.audio.Sound.class, "beep"}, {arc.audio.Sound.class, "beep"}, {arc.audio.Sound.class, "gone"},
+            {arc.audio.Music.class, "tune"}, {arc.audio.Music.class, "gone"},
+        };
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]\n");
+        for(boolean loads : new boolean[]{true, false}){
+            Core.assets = new arc.assets.AssetManager(Vars.tree);
+            ContentParser parser = new ContentParser();
+            Field field = ContentParser.class.getDeclaredField("allowAssetLoading");
+            field.setAccessible(true);
+            field.set(parser, loads);
+            for(Object[] one : all){
+                happened.clear();
+                String value;
+                try{
+                    value = described(parser.getJson().readValue((Class<?>)one[0], new JsonValue((String)one[1])));
+                }catch(Exception e){
+                    value = e.getClass().getName();
+                }
+                out.add("[" + quote(((Class<?>)one[0]).getName()) + ", " + quote((String)one[1]) + ", " + loads + ", " + quote(value) + ", " + quoted(happened) + ", " + Core.assets.getQueuedAssets() + "]");
+            }
+        }
         return out.toString();
     }
 }

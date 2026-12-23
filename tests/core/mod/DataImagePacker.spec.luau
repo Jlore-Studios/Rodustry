@@ -1,14 +1,17 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- A data pack's images in the atlas, against Java's (data/upstream/vectors/images-*.json, from
--- tools/extract/VectorsImages.java): random runs on a DataImagePacker, and a DataManager that makes the sprites of new
--- content. The images have made-up pixels, the same on both sides, and every texture is compared by its pixels.
+-- tools/extract/VectorsImages.java): random runs on a DataImagePacker, a DataManager that makes the sprites of new
+-- content, and what ContentParser finds by name with a client's atlas and files. The images have made-up pixels, the same on both sides, and every texture is compared by its pixels.
 local assert = require("../../assert")
 local fs = require("@lune/fs")
 local images = require("../../images")
 local json = require("../../../tools/json")
 local patches = require("../../patches")
+local AssetManager = require("../../../src/core/arc/assets/AssetManager")
+local Class = require("../../../src/core/java/Class")
 local ContentAsset = require("../../../src/core/mod/data/ContentAsset") :: any
+local ContentParser = require("../../../src/core/mod/ContentParser")
 local ContentType = require("../../../src/core/ctype/ContentType")
 local Core = require("../../../src/core/arc/Core") :: any
 local CRC32 = require("../../../src/core/java/CRC32")
@@ -18,15 +21,28 @@ local Events = require("../../../src/core/arc/Events")
 local EventType = require("../../../src/core/game/EventType")
 local FileSystem = require("../../../src/core/java/FileSystem")
 local Fi = require("../../../src/core/arc/files/Fi")
+local FileTree = require("../../../src/core/core/FileTree")
+local Icon = require("../../../src/core/gen/Icon")
 local ImageAsset = require("../../../src/core/mod/data/ImageAsset")
+local JsonValue = require("../../../src/core/arc/util/serialization/JsonValue")
+local Loadouts = require("../../../src/core/content/Loadouts") :: any
 local Log = require("../../../src/core/arc/util/Log")
+local Music = require("../../../src/core/arc/audio/Music")
+local Num = require("../../../src/core/java/Num")
 local Pixmap = require("../../../src/core/arc/graphics/Pixmap")
 local PixmapIO = require("../../../src/core/arc/graphics/PixmapIO")
+local Schematic = require("../../../src/core/game/Schematic") :: any
+local Schematics = require("../../../src/core/game/Schematics") :: any
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Settings = require("../../../src/core/arc/Settings")
+local Sound = require("../../../src/core/arc/audio/Sound")
+local Sounds = require("../../../src/core/gen/Sounds") :: any
 local Sprites = require("../../../src/view/Sprites")
+local StringMap = require("../../../src/core/arc/struct/StringMap")
 local Texture = require("../../../src/core/arc/graphics/Texture") :: any
 local TextureAtlas = require("../../../src/core/arc/graphics/g2d/TextureAtlas")
+local TextureRegionDrawable = require("../../../src/core/arc/scene/style/TextureRegionDrawable")
+local Throwable = require("../../../src/core/java/Throwable")
 local Vars = require("../../../src/core/Vars") :: any
 
 local happened: { string } = {}
@@ -411,6 +427,66 @@ tests["the sprites made of a pack's content are Java's"] = withFiles(function()
 	assert.equal(files, steps[at + 1])
 	assert.equal(#steps, at + 1)
 	data:unload()
+end, true)
+
+local function described(value: any): string
+	if value == nil then
+		return "null"
+	elseif TextureAtlas.AtlasRegion.instanceOf(value) then
+		return `{value.name} {Num.floatToString(value.scale)}`
+	elseif getmetatable(value) == Schematic then
+		local from = if value.file == nil then "" else value.file:name()
+		return `{value:name()} {value.width}x{value.height} {value.tiles.size} {from}`
+	elseif value == Sounds.none or value == Sounds.shoot then
+		return if value == Sounds.none then "none" else "shoot"
+	end
+	return if getmetatable(value) == Sound then "Sound" elseif getmetatable(value) == Music then "Music" else "?"
+end
+
+tests["sprites, sounds, music and schematics by name are Java's"] = withFiles(function()
+	Core.atlas = Sprites.atlas()
+	Vars.headless = false
+	local drawn = TextureAtlas.AtlasRegion.new(Texture.new(images.image(32, 32, 1, 1)), 0, 0, 32, 32)
+	drawn.name = "drawn"
+	Icon.icons:put("some", TextureRegionDrawable.new(drawn))
+	local tree, assets = Vars.tree, Core.assets
+	Vars.tree = FileTree.new()
+	for _, name in { "schematics/one.msch", "sounds/beep.ogg", "music/tune.mp3" } do
+		local at = Fi.new("data"):child(name)
+		if name == "schematics/one.msch" then
+			Schematics.write(Schematic.new(Loadouts.basicShard.tiles, StringMap.new(), 3, 3), at)
+		else
+			at:writeString("sound")
+		end
+		Vars.tree:addFile(name, at)
+	end
+	local failures = {}
+	local parser: any
+	for i, case in json.decode(fs.readFile("data/upstream/vectors/images-values.json")) do
+		if parser == nil or parser.allowAssetLoading ~= case[3] then
+			Core.assets = AssetManager.new(Vars.tree)
+			parser = ContentParser.new()
+			parser.allowAssetLoading = case[3]
+		end
+		table.clear(happened)
+		local ok, value: any = pcall(function()
+			return described(parser:getJson():readValue(Class.forName(case[1]), JsonValue.newString(case[2])))
+		end)
+		if not ok then
+			value = Throwable.of(value).className
+		end
+		local same, why: any = pcall(
+			assert.equal,
+			{ value, happened, Core.assets:getQueuedAssets() } :: { any },
+			{ case[4], case[5], case[6] }
+		)
+		if not same then
+			table.insert(failures, `case {i}, {case[2]}: {why}`)
+		end
+	end
+	Icon.icons:clear()
+	Vars.tree, Core.assets = tree, assets
+	assert.equal(table.concat(failures, "\n"), "")
 end, true)
 
 return tests
