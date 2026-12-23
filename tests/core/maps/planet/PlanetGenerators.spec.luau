@@ -5,20 +5,18 @@
 -- who may launch where, and whole sectors, each up to where its core goes. Java's stop there too, on a loadout with no
 -- core. A sector is compared by a hash of each row, and by the generator's next random number.
 
-local fs = require("@lune/fs")
 local assert = require("../../../assert")
-local json = require("../../../../tools/json")
 local maptiles = require("../../../maptiles")
-local AsteroidGenerator = require("../../../../src/core/maps/planet/AsteroidGenerator")
+local planetmaps = require("../../../planetmaps")
 local Color = require("../../../../src/core/arc/graphics/Color")
-local ErekirPlanetGenerator = require("../../../../src/core/maps/planet/ErekirPlanetGenerator")
 local GameState = require("../../../../src/core/core/GameState")
 local Num = require("../../../../src/core/java/Num")
 local Planets = require("../../../../src/core/content/Planets")
+local Schematic = require("../../../../src/core/game/Schematic")
 local SectorInfo = require("../../../../src/core/game/SectorInfo")
 local SerpuloPlanetGenerator = require("../../../../src/core/maps/planet/SerpuloPlanetGenerator")
 local Seq = require("../../../../src/core/arc/struct/Seq")
-local TantrosPlanetGenerator = require("../../../../src/core/maps/planet/TantrosPlanetGenerator")
+local StringMap = require("../../../../src/core/arc/struct/StringMap")
 local TileGen = require("../../../../src/core/world/TileGen")
 local Tiles = require("../../../../src/core/world/Tiles")
 local Vars = require("../../../../src/core/Vars")
@@ -26,26 +24,12 @@ local Vec3 = require("../../../../src/core/arc/math/geom/Vec3")
 local World = require("../../../../src/core/core/World")
 local WorldParams = require("../../../../src/core/world/WorldParams")
 
-local vectors = json.decode(fs.readFile("data/upstream/vectors/planets.json"))
+local vectors = planetmaps.vectors
+local generatorOf, rowsOf = planetmaps.generatorOf, planetmaps.rowsOf
 local float = Num.intBitsToFloat
 
 local function bits(x: number): number
 	return Num.floatToRawIntBits(x) % 4294967296
-end
-
-local function generatorOf(planet: string): any
-	if planet == "serpulo" then
-		return SerpuloPlanetGenerator.new()
-	elseif planet == "erekir" then
-		return ErekirPlanetGenerator.new()
-	elseif planet == "tantros" then
-		return TantrosPlanetGenerator.new()
-	end
-	local generator = AsteroidGenerator.new()
-	for name, value in vectors.asteroids[planet] do
-		generator[name] = if value[1] == "F" then float(value[2]) else value[2]
-	end
-	return generator
 end
 
 -- Checks a globe's points, each of them [x, y, z, height, color, glow, floor, block, overlay].
@@ -132,22 +116,6 @@ spec["Serpulo's lights and launches, with bases on half its sectors"] = function
 	assert.none(bad, "lights and launches")
 end
 
--- The rows of a map as Java hashes them, by the ids of its floors, overlays and blocks.
-local function rowsOf(tiles: any): { number }
-	local rows = {}
-	for y = 0, tiles.height - 1 do
-		local hash = 1
-		for x = 0, tiles.width - 1 do
-			local tile = tiles:getn(x, y)
-			hash = (hash * 31 + tile:floorID()) % 4294967296
-			hash = (hash * 31 + tile:overlayID()) % 4294967296
-			hash = (hash * 31 + tile:blockID()) % 4294967296
-		end
-		rows[y + 1] = Num.int32(hash)
-	end
-	return rows
-end
-
 for n, case in vectors.sectors do
 	local label = `{case.planet}'s sector {case.sector}, {case.size} wide (case {n})`
 	spec[label] = function()
@@ -176,14 +144,25 @@ for n, case in vectors.sectors do
 		local planet = Planets[case.planet]
 		local was = planet.generator
 		planet.generator = generator
+		-- the launch loadout has no core, as in the Java run
+		local universe = Vars.universe;
+		(Vars :: any).universe = {
+			getLastLoadout = function(_self: any): any
+				return Schematic.new(Seq.new(), StringMap.new(), 0, 0)
+			end,
+		}
 		local ok, message = maptiles.quietly(function()
 			generator:generateTilesSector(tiles, sector, params)
-		end)
+		end);
+		(Vars :: any).universe = universe
 		SerpuloPlanetGenerator.indirectPaths = false
 		SerpuloPlanetGenerator.genLakes = false
 		planet.generator = was
 		assert.equal(ok, false, "it can't place the core")
-		assert.truthy(string.find(tostring(message), "not yet ported (Schematics)", 1, true) ~= nil, tostring(message))
+		assert.truthy(
+			string.find(tostring(message), "Loadout schematic has no core tile!", 1, true) ~= nil,
+			tostring(message)
+		)
 
 		local wrong = 0
 		for y, hash in rowsOf(tiles) do

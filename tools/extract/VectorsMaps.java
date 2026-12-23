@@ -920,6 +920,59 @@ public class VectorsMaps{
             + ", \"rows\": " + rows(tiles) + ", \"next\": " + randOf(planet.generator).nextInt(1000000) + "}";
     }
 
+    /** One sector generated to its end, with its core, the waves and, where it has one, the enemy's base. */
+    static String whole(mindustry.type.Planet planet, int id, int size, float threat, boolean base) throws Exception{
+        Sector sector = planet.sectors.get(id);
+        float threatBefore = sector.threat;
+        boolean baseBefore = sector.generateEnemyBase;
+        SectorInfo infoBefore = sector.info;
+        sector.threat = threat;
+        sector.generateEnemyBase = base;
+        sector.info = new SectorInfo();
+        Vars.state = new GameState();
+        Vars.state.rules.sector = sector;
+        Vars.logic.reset();
+        Vars.state.rules.sector = sector;
+        Mathf.rand.setSeed(id * 7L + size);
+        Vars.world.setGenerating(true);
+        Tiles tiles = Vars.world.resize(size, size);
+        // what the last world left
+        Vars.spawner.getSpawns().clear();
+        WorldParams params = new WorldParams();
+        planet.generator.generate(tiles, sector, params);
+        Vars.world.setGenerating(false);
+        Vars.spawner.reset();
+        planet.generator.postGenerate(tiles);
+        var rules = Vars.state.rules;
+
+        StringJoiner builds = new StringJoiner(", ", "[", "]");
+        int buildings = 0;
+        for(Tile tile : tiles){
+            mindustry.gen.Building b = tile.build;
+            if(b == null || b.tile != tile) continue;
+            java.io.ByteArrayOutputStream stream = new java.io.ByteArrayOutputStream();
+            b.writeAll(new arc.util.io.Writes(new java.io.DataOutputStream(stream)));
+            builds.add("[" + tile.x + ", " + tile.y + ", " + quote(b.block.name) + ", " + b.team.id + ", " + b.rotation + ", " + Arrays.hashCode(stream.toByteArray()) + "]");
+            buildings++;
+        }
+        StringJoiner spawns = new StringJoiner(", ", "[", "]");
+        for(SpawnGroup g : rules.spawns){
+            spawns.add("[" + quote(g.type.name) + ", " + g.begin + ", " + g.end + ", " + g.spacing + ", " + g.max + ", " + bits(g.unitScaling) + ", " + bits(g.shields) + ", "
+                + bits(g.shieldScaling) + ", " + g.unitAmount + ", " + quote(g.effect == null ? "" : g.effect.name) + ", " + g.spawn + "]");
+        }
+        System.out.println("whole " + planet.name + " " + id + " base " + sector.hasEnemyBase() + " threat " + threat + " buildings " + buildings + " groups " + rules.spawns.size);
+        String out = "{\"planet\": " + quote(planet.name) + ", \"sector\": " + id + ", \"size\": " + size + ", \"threat\": " + bits(threat) + ", \"base\": " + base
+            + ", \"rows\": " + rows(tiles) + ", \"next\": " + randOf(planet.generator).nextInt(1000000) + ", \"nextStatic\": " + Mathf.rand.nextInt(1000000)
+            + ",\n\"rules\": [" + rules.winWave + ", " + sector.info.winWave + ", " + rules.attackMode + ", " + sector.info.attack + ", " + bits(rules.waveSpacing) + ", "
+            + rules.waves + ", " + rules.env + ", " + bits(rules.enemyCoreBuildRadius) + ", " + rules.hideSpawns + ", " + rules.placeRangeCheck + "]"
+            + ",\n\"spawns\": " + spawns + ",\n\"builds\": " + builds + "}";
+        sector.threat = threatBefore;
+        sector.generateEnemyBase = baseBefore;
+        sector.info = infoBefore;
+        Vars.state = new GameState();
+        return out;
+    }
+
     /** BaseGenerator's walls by difficulty, the places it finds taken, and the ores it lays. */
     static String baseGenerator(Palette p) throws Exception{
         Class<?> c = mindustry.maps.generators.BaseGenerator.class;
@@ -1032,6 +1085,32 @@ public class VectorsMaps{
         sectors.add(sector(Planets.erekir, 10, 160, 1));
         for(int id : new int[]{5, 60}) sectors.add(sector(Planets.tantros, id, 90 + id % 7, 0));
         for(var planet : new mindustry.type.Planet[]{Planets.gier, Planets.notva, Planets.verilus}) sectors.add(sector(planet, 0, 200, 0));
+
+        // whole sectors, on the launch loadout of each planet, with something in its core
+        Vars.universe = new Universe(){
+            @Override
+            public Schematic getLastLoadout(){
+                return Vars.state.rules.sector.planet.generator.defaultLoadout;
+            }
+
+            @Override
+            public ItemSeq getLaunchResources(){
+                return new ItemSeq(ItemStack.list(Items.copper, 321, Items.lead, 45, Items.beryllium, 67));
+            }
+        };
+        Vars.bases.load();
+        StringJoiner wholes = new StringJoiner(",\n", "[\n", "\n]");
+        wholes.add(whole(Planets.serpulo, 3, 130, 0.1f, false));
+        wholes.add(whole(Planets.serpulo, 134, 140, 0.75f, false));
+        wholes.add(whole(Planets.serpulo, 27, 150, 0.05f, true));
+        wholes.add(whole(Planets.serpulo, 60, 160, 0.3f, true));
+        wholes.add(whole(Planets.serpulo, 91, 150, 0.5f, true));
+        wholes.add(whole(Planets.serpulo, 171, 170, 0.7f, true));
+        wholes.add(whole(Planets.serpulo, 218, 150, 0.95f, true));
+        wholes.add(whole(Planets.serpulo, 240, 200, 0.85f, true));
+        wholes.add(whole(Planets.erekir, 36, 130, 0.4f, false));
+        wholes.add(whole(Planets.erekir, 88, 120, 0.6f, false));
+        wholes.add(whole(Planets.tantros, 5, 90, 0.2f, false));
         Vars.universe = universe;
 
         // how the content sets the asteroids up
@@ -1045,7 +1124,7 @@ public class VectorsMaps{
             }
             setups.add(quote(planet.name) + ": " + fields);
         }
-        return "{\"globes\": " + globes + ",\n\"bases\": " + bases + ",\n\"lit\": " + lit + ",\n\"asked\": " + asked + ",\n\"sectors\": " + sectors
+        return "{\"globes\": " + globes + ",\n\"bases\": " + bases + ",\n\"lit\": " + lit + ",\n\"asked\": " + asked + ",\n\"sectors\": " + sectors + ",\n\"wholes\": " + wholes
             + ",\n\"asteroids\": " + setups + ",\n\"baseGenerator\": " + baseGenerator(palette) + ",\n\"palette\": " + palette.json() + "}\n";
     }
 }

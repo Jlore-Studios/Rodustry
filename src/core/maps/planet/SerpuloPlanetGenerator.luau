@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/planet/SerpuloPlanetGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but the core, the waves and the locked sector's text.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but the locked sector's text.
 
 -- Serpulo's sectors: rooms and the ways between them, rivers, ores, ruins and enemy bases; and the globe's colors.
 --
@@ -9,8 +9,7 @@
 --   - Room, a class of generate's own that uses the generator around it, is a class with that generator as a field.
 --   - Lambdas and blocks that Java leaves early (shorelines, the decoration's label) are functions.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": Schematics places the core and the ruins'
--- parts, Waves makes the enemies, and the locked sector's text needs the bundle.
+-- Partial (port/status.json), erroring "not yet ported": the locked sector's text needs the bundle.
 local Angles = require("../../arc/math/Angles")
 local Astar = require("../../ai/Astar")
 local BaseGenerator = require("../generators/BaseGenerator")
@@ -27,7 +26,9 @@ local ObjectSet = require("../../arc/struct/ObjectSet")
 local PlanetGenerator = require("../generators/PlanetGenerator")
 local Planets = require("../../content/Planets")
 local Point2 = require("../../arc/math/geom/Point2")
+local Rand = require("../../arc/math/Rand")
 local Ridged = require("../../arc/util/noise/Ridged")
+local Schematics: any = require("../../game/Schematics")
 local Seq = require("../../arc/struct/Seq")
 local Simplex = require("../../arc/util/noise/Simplex")
 local Structs = require("../../arc/util/Structs")
@@ -35,6 +36,7 @@ local Team = require("../../game/Team")
 local Tmp = require("../../arc/util/Tmp")
 local Vars = require("../../Vars")
 local Vec3 = require("../../arc/math/geom/Vec3")
+local Waves = require("../../game/Waves")
 
 local f32, idiv, toInt = Num.f32, Num.idiv, Num.toInt
 local sqrt3 = Mathf.sqrt3
@@ -886,7 +888,7 @@ function SerpuloPlanetGenerator.generate_(self: any)
 		end
 	end
 
-	notPorted("Schematics").placeLaunchLoadout(spawn.x, spawn.y)
+	Schematics.placeLaunchLoadout(spawn.x, spawn.y)
 
 	for _, espawn in enemies do
 		tiles:getn(espawn.x, espawn.y):setOverlay(Blocks.spawn)
@@ -921,15 +923,25 @@ function SerpuloPlanetGenerator.generate_(self: any)
 	rules.enemyCoreBuildRadius = 600
 
 	-- spawn air only when spawn is blocked
-	notPorted("Waves")
+	rules.spawns = Waves.generate(
+		difficulty,
+		Rand.new(sector.id),
+		rules.attackMode,
+		rules.attackMode and Vars.spawner:countGroundSpawns() == 0,
+		naval
+	)
 end
 
 function SerpuloPlanetGenerator.postGenerate(self: any, _tiles: any)
-	if self.sector:hasEnemyBase() then
+	local sector = self.sector
+	if sector:hasEnemyBase() then
 		self.basegen:postGenerate()
 
 		-- spawn air enemies
-		notPorted("WaveSpawner")
+		if Vars.spawner:countGroundSpawns() == 0 then
+			local rules = Vars.state.rules
+			rules.spawns = Waves.generate(sector.threat, Rand.new(sector.id), rules.attackMode, true, false)
+		end
 	end
 end
 
