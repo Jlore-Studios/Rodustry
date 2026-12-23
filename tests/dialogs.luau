@@ -9,32 +9,43 @@ local globals = require("./globals")
 local json = require("../tools/json")
 local scenes = require("./scenes")
 local screens = require("./screens")
+local Button = require("../src/core/arc/scene/ui/Button")
 local Core = require("../src/core/arc/Core")
+local Align = require("../src/core/arc/util/Align")
+local Application = require("../src/core/arc/Application")
 local EventType = require("../src/core/game/EventType")
 local Events = require("../src/core/arc/Events")
 local Fonts = require("../src/core/ui/Fonts")
 local GameState = require("../src/core/core/GameState")
 local I18NBundle = require("../src/core/arc/util/I18NBundle")
+local ImageButton = require("../src/core/arc/scene/ui/ImageButton")
 local InputEvent = require("../src/core/arc/scene/event/InputEvent")
 local KeyCode = require("../src/core/arc/input/KeyCode")
+local Label = require("../src/core/arc/scene/ui/Label")
 local Locale = require("../src/core/java/Locale")
 local Log = require("../src/core/arc/util/Log")
 local Num = require("../src/core/java/Num")
 local Obj = require("../src/core/java/Obj")
 local ObjectMap = require("../src/core/arc/struct/ObjectMap")
 local Scene = require("../src/core/arc/scene/Scene")
+local ScrollPane = require("../src/core/arc/scene/ui/ScrollPane")
 local Settings = require("../src/core/arc/Settings")
 local Sounds = require("../src/core/gen/Sounds")
 local Tex = require("../src/core/gen/Tex")
+local TextButton = require("../src/core/arc/scene/ui/TextButton")
 local TextField = require("../src/core/arc/scene/ui/TextField")
+local Throwable = require("../src/core/java/Throwable")
 local Time = require("../src/core/arc/util/Time")
 local Timer = require("../src/core/arc/util/Timer")
+local UI = require("../src/core/core/UI")
 local Vars = require("../src/core/Vars")
 
 type Ops = { [string]: (number) -> () }
 
 local dialogs = {} :: any
 
+-- The recorders' files read so far, by name, and the one read last.
+local files: { [string]: any } = {}
 local vectors: any = nil
 local told: { string } = {}
 local posted: { () -> () } = {}
@@ -42,6 +53,11 @@ local typing, online, opens = false, false, false
 
 function dialogs.tell(what: string)
 	table.insert(told, what .. " ")
+end
+
+-- What was told since the step began, or since the case did.
+function dialogs.heard(): string
+	return table.concat(told)
 end
 
 -- The case's dialogs, from 1. Its build sets them.
@@ -196,9 +212,11 @@ local function play(steps: { any }, build: () -> (), ops: Ops)
 	end
 end
 
--- The recorder's vectors.
-function dialogs.vectors(): any
-	vectors = vectors or json.decode(fs.readFile("data/upstream/vectors/dialogs.json"))
+-- The recorder's vectors: VectorsArcDialogs', or those of the other file with this name.
+function dialogs.vectors(name: string?): any
+	local file = name or "dialogs"
+	files[file] = files[file] or json.decode(fs.readFile(`data/upstream/vectors/{file}.json`))
+	vectors = files[file]
 	return vectors
 end
 
@@ -217,12 +235,161 @@ local function contents(set: (any, string, any) -> ())
 	end
 end
 
-local FIELDS = { "ui", "player", "state", "net", "locales", "ios", "steam", "defaultContentIcons" }
+local FIELDS = {
+	"ui",
+	"player",
+	"state",
+	"net",
+	"locales",
+	"ios",
+	"steam",
+	"mobile",
+	"headless",
+	"defaultContentIcons",
+	"control",
+	"renderer",
+	"universe",
+	"platform",
+	"dataDirectory",
+	"customMapDirectory",
+	"saveDirectory",
+	"modDirectory",
+	"schematicDirectory",
+	"assetCacheDirectory",
+	"tmpDirectory",
+	"mapPreviewDirectory",
+	"maps",
+	"editor",
+}
 
--- Plays a case of dialogs.json, as its recorder does, or of another recorder's vectors, decoded. build makes the case's dialogs and sets dialogs.all, and ops are its
--- own steps. Puts back what it set.
+-- A step of mapdialogs.json's cases, of VectorsArcMapDialogs.newPlay: their texts are the file's, by number.
+local nthField = 0
+local confirmed: (() -> ())? = nil
+local input: ((string) -> ())? = nil
+local clipboard: string? = nil
+
+local LABELLED: Ops = {
+	press = function(v)
+		local text = vectors.texts[v + 1]
+		local i = 0
+		while screens.element(i) ~= nil do
+			i += 1
+		end
+		for n = i - 1, 0, -1 do
+			local e = screens.element(n)
+			if Obj.instanceOf(e, TextButton) and tostring(e:getText()) == text then
+				e:fireClick()
+				return
+			end
+		end
+		error("no button " .. text, 2)
+	end,
+	go = function(v)
+		dialogs.nth(ImageButton, v):fireClick()
+	end,
+	field = function(v)
+		nthField = v
+	end,
+	write = function(v)
+		dialogs.type(nthField, vectors.texts[v + 1])
+	end,
+	yes = function()
+		(confirmed :: () -> ())()
+	end,
+	input = function(v)
+		(input :: (string) -> ())(vectors.texts[v + 1])
+	end,
+	mobile = function(v)
+		(Vars :: any).mobile = v > 0
+	end,
+	desktop = function(v)
+		scenes.app.type = if v > 0 then Application.ApplicationType.desktop else Application.ApplicationType.headless
+	end,
+	clipboard = function(v)
+		clipboard = if v < 0 then nil else vectors.texts[v + 1]
+	end,
+	facts = function()
+		for i = 0, screens.count() - 1 do
+			local e = screens.element(i)
+			if Obj.instanceOf(e, ScrollPane) then
+				dialogs.tell(tostring(e.fadeScrollBars))
+			elseif Obj.instanceOf(e, TextField) then
+				dialogs.tell(tostring(e:getMaxLength()))
+			elseif Obj.instanceOf(e, Label) then
+				if e.ellipsis ~= nil then
+					dialogs.tell(tostring(e.ellipsis))
+				end
+			elseif Obj.instanceOf(e, Button) and e:getAlign() ~= Align.center then
+				dialogs.tell(tostring(e:getAlign()))
+			end
+		end
+	end,
+	bytes = function()
+		local keys = Core.settings:keys()
+		table.sort(keys)
+		for _, key in keys do
+			local value = Core.settings:get(key, nil)
+			dialogs.tell(`{key}={if type(value) == "buffer" then dialogs.hex(value) else Obj.toString(value)}`)
+		end
+	end,
+}
+
+function dialogs.hex(bytes: buffer): string
+	return (string.gsub(buffer.tostring(bytes), ".", function(ch)
+		return string.format("%02x", string.byte(ch))
+	end))
+end
+
+-- The interface's own, but for what it asks and tells (VectorsArcMapDialogs' Asking).
+function dialogs.asking(): any
+	local ui: any = (Vars :: any).ui
+	function ui.showException(_: any, text: string, e: any)
+		dialogs.tell(`exception {text} {Throwable.simpleName(e.className)} {e:getMessage()}`)
+	end
+	function ui.showInfoFade(_: any, text: string)
+		dialogs.tell("fade " .. text)
+	end
+	function ui.showConfirm(_: any, title: string, text: string, run: () -> ())
+		dialogs.tell(`confirm {title} {text}`)
+		confirmed = run
+	end
+	function ui.loadAnd(_: any, run: () -> ())
+		dialogs.tell("loads")
+		run()
+	end
+	function ui.showTextInput(_: any, ...: any)
+		local words = table.pack(...)
+		input = words[words.n]
+		for i = 1, words.n - 1 do
+			words[i] = tostring(words[i])
+		end
+		dialogs.tell("input " .. table.concat(words, " ", 1, words.n - 1))
+	end
+	return setmetatable(ui, UI)
+end
+
+-- Gives the items the pictures and the names the recorder's have. screens.hosted puts theirs back.
+function dialogs.items()
+	for _, item in Vars.content:items() do
+		item.uiIcon = Core.atlas:find("item-" .. item.name)
+		item.localizedName = item.name
+	end
+end
+
+-- Plays a case of mapdialogs.json, whose steps are told apart by their texts.
+function dialogs.playMaps(case: string, build: () -> (), ops: Ops)
+	local all = table.clone(LABELLED)
+	for name, op in ops do
+		all[name] = op
+	end
+	nthField, confirmed, input, clipboard = 0, nil, nil, nil
+	dialogs.play(case, build, all, dialogs.vectors("mapdialogs"))
+end
+
+-- Plays a case of dialogs.json, as its recorder does, or of another recorder's: its file's name, or its vectors, decoded.
+-- build makes the case's dialogs and sets dialogs.all, and ops are its own steps. Puts back what it set.
 function dialogs.play(case: string, build: () -> (), ops: Ops?, others: any?)
-	local from = others or dialogs.vectors()
+	local from = if type(others) == "table" then others else dialogs.vectors(others)
 	entities.content()
 	local core = Core :: any
 	local undo: { () -> () } = {}
@@ -239,6 +406,7 @@ function dialogs.play(case: string, build: () -> (), ops: Ops?, others: any?)
 	set(core, "bundle", core.bundle)
 	set(core, "settings", core.settings)
 	set(core, "files", core.files)
+	set(core, "assets", core.assets)
 	local runs, locale = Time.getRuns(), Locale.getDefault()
 	local hidden = globals.snapshot()
 	local ok, e = pcall(screens.hosted, from, function()
@@ -258,6 +426,26 @@ function dialogs.play(case: string, build: () -> (), ops: Ops?, others: any?)
 		end
 		function scenes.app.setClipboardText(_: any, text: string)
 			dialogs.tell("copies " .. text)
+		end
+		function scenes.app.getClipboardText(_: any): string?
+			return clipboard
+		end
+		function scenes.app.openFolder(_: any, file: string): boolean
+			dialogs.tell("folder " .. file)
+			return true
+		end
+		function scenes.app.exit(_: any)
+			dialogs.tell("exits")
+		end
+		function scenes.screen.setVSync(_: any, on: boolean)
+			dialogs.tell(`vsync {on}`)
+		end
+		function scenes.screen.setFullscreen(_: any, on: boolean): boolean
+			dialogs.tell(`fullscreen {on}`)
+			return true
+		end
+		function scenes.screen.setPreferredFPS(_: any, fps: number)
+			dialogs.tell(`fps {fps}`)
 		end
 		function scenes.pointer.isShowingTextInput(_: any): boolean
 			return typing

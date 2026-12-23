@@ -1,0 +1,429 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- The client's end of the game's network (roblox/client/host/Outbox and HostNet), against the server's: what the game's
+-- client calls becomes an intent, and the API's world makes the very same call of it.
+
+local assert = require("../assert")
+local host = require("./host")
+local keep = require("../keep")
+local Api = require("../../src/api")
+local BuildPlan = require("../../src/core/entities/units/BuildPlan") :: any
+local Call = require("../../src/core/gen/Call") :: any
+local CallData = require("../../src/core/gen/CallData") :: any
+local Core = require("../../src/core/arc/Core") :: any
+local Groups = require("../../src/core/gen/Groups") :: any
+local Log = require("../../src/core/arc/util/Log") :: any
+local Net = require("../../src/core/net/Net") :: any
+local Packets = require("../../src/core/net/Packets") :: any
+local Point2 = require("../../src/core/arc/math/geom/Point2") :: any
+local Queue = require("../../src/core/arc/struct/Queue") :: any
+local Remote = require("../../src/core/gen/Remote") :: any
+local Team = require("../../src/core/game/Team") :: any
+local UnitTypes = require("../../src/core/content/UnitTypes") :: any
+local Vars = require("../../src/core/Vars") :: any
+local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
+
+type Setup = { world: any, client: any, sent: { any }, unit: any, roblox: any }
+
+-- A world with a player in it, "a", and the client's end, whose intents land in `sent`.
+local function setup(body: (it: Setup) -> ())
+	local world = Api.createWorld({
+		map = {
+			width = 50,
+			height = 50,
+			blocks = {
+				{ block = "core-shard", x = 10, y = 10 },
+				{ block = "sorter", x = 14, y = 10 },
+				{ block = "conveyor", x = 16, y = 10 },
+			},
+		},
+	})
+	local server = Vars.net
+	local handle = Remote.handleServer
+	local ok, err = xpcall(function()
+		assert.equal({ world:join({ id = "a", name = "Ana" }) }, { true })
+		world:step(1)
+		local roblox = host.new()
+		roblox.services.Players = {
+			LocalPlayer = {
+				GetNetworkPing = function(): number
+					return 0.0626
+				end,
+			},
+		}
+		local sent = {}
+		local provider = roblox.load("roblox/client/host/HostNet").new(function(intent)
+			table.insert(sent, intent)
+		end)
+		body({
+			world = world,
+			client = provider,
+			sent = sent,
+			unit = Groups.unit:getByID(world:players()[1].unit),
+			roblox = roblox,
+		})
+	end, debug.traceback)
+	Vars.net = server
+	Remote.handleServer = handle
+	world:close()
+	if not ok then
+		error(err, 0)
+	end
+end
+
+-- Runs with the world's Vars as a client's.
+local function asClient(it: Setup, run: () -> ())
+	local server, player = Vars.net, Vars.player
+	Vars.net = Net.new(it.client)
+	Vars.player = it.unit:getPlayer()
+	Vars.net:connect("", 0, function() end)
+	local ok, err = pcall(run)
+	Vars.net, Vars.player = server, player
+	if not ok then
+		error(err, 0)
+	end
+end
+
+local function item(name: string): any
+	return Vars.content:item(name)
+end
+
+local function queue(...: any): any
+	local out = Queue.new()
+	for _, plan in { ... } do
+		out:add(plan)
+	end
+	return out
+end
+
+local function planText(plan: any): string
+	local config = plan.config
+	return `{plan.x} {plan.y} {plan.rotation} {plan.block and plan.block.name} {plan.breaking} {config}`
+end
+
+return keep({ Core, Vars }, {
+	["the server makes the call the client did"] = function()
+		setup(function(it)
+			local dagger = UnitTypes.dagger:spawn(Team.sharded, 100, 100)
+			local crux = UnitTypes.dagger:spawn(Team.crux, 200, 200)
+			it.world:step(60)
+			local build, tile = Vars.world:build(14, 10), Vars.world:tile(3, 4)
+			local move, stop = Vars.content:unitCommand("move"), Vars.content:unitStance("stop")
+			local calls: { any } = {
+				{ call = "buildingControlSelect", build = build },
+				{ call = "commandBuilding", buildings = { build:pos() }, target = Vec2.new(1.5, -2) },
+				{ call = "deletePlans", positions = { Point2.pack(1, 2), Point2.pack(49, 4) } },
+				{ call = "dropItem", angle = 12.5 },
+				{ call = "pingLocation", x = 1.5, y = 2.5, text = "here" },
+				{ call = "pingLocation", x = 1.5, y = 2.5 },
+				{ call = "requestItem", build = build, item = item("copper"), amount = 7 },
+				{ call = "rotateBlock", build = build, direction = false },
+				{ call = "sendChatMessage", message = "héllo" },
+				{ call = "setUnitCommand", unitIds = { dagger.id, crux.id }, command = move },
+				{ call = "setUnitStance", unitIds = { dagger.id }, stance = stop, enable = false },
+				{ call = "tileTap", tile = tile },
+				{ call = "transferInventory", build = build },
+				{ call = "unitClear" },
+				{ call = "unitControl", unit = dagger },
+				{
+					call = "commandUnits",
+					unitIds = { dagger.id },
+					unitTarget = crux,
+					queueCommand = true,
+					finalBatch = true,
+				},
+				{
+					call = "commandUnits",
+					unitIds = { 1, 2 },
+					buildTarget = build,
+					queueCommand = false,
+					finalBatch = true,
+				},
+			}
+			for _, value in
+				{
+					"text",
+					"",
+					5,
+					-3,
+					true,
+					false,
+					item("sand"),
+					Vars.content:liquid("water"),
+					Vars.content:block("duo"),
+					UnitTypes.flare,
+					move,
+					Point2.new(3, -4),
+					buffer.fromstring("abc"),
+				} :: { any }
+			do
+				table.insert(calls, { call = "tileConfig", build = build, value = value })
+			end
+			table.insert(calls, { call = "tileConfig", build = build })
+
+			it.client.connected = true
+			local named = {}
+			for _, call in calls do
+				named[call.call] = true
+				local got: any = nil
+				Remote.handleServer = function(packet: any)
+					got = packet
+					-- What the server would have answered, so that no refusal follows.
+					Vars.net.provider.sent += 2
+				end
+				table.clear(it.sent)
+				it.client:sendClient(call, true)
+				assert.equal(#it.sent, 1, call.call)
+				local ok, why = it.world:apply("a", it.sent[1])
+				assert.truthy(ok, `{call.call}: {why}`)
+				for key, value in call do
+					local other = got[key]
+					if type(value) == "buffer" then
+						assert.equal(buffer.tostring(other), buffer.tostring(value))
+					elseif getmetatable(value) == Point2 or getmetatable(value) == Vec2 then
+						assert.truthy(getmetatable(other) == getmetatable(value))
+						assert.equal({ other.x, other.y }, { value.x, value.y })
+					elseif type(value) == "table" and getmetatable(value) == nil then
+						assert.equal(other, value, `{call.call}.{key}`)
+					else
+						assert.truthy(rawequal(other, value), `{call.call}.{key}`)
+					end
+				end
+				for key in got do
+					assert.truthy(call[key] ~= nil, `{call.call} got a {key}`)
+				end
+			end
+			-- The rest have cases of their own, need a unit that carries, or wait for the API.
+			local apart = { "clientSnapshot", "requestBuildPayload", "requestDropPayload", "requestUnitPayload" }
+			for _, name in apart do
+				assert.truthy(CallData[name] ~= nil and not named[name], name)
+			end
+		end)
+	end,
+
+	["points are a list, and what no block is set to is an error"] = function()
+		setup(function(it)
+			it.client.connected = true
+			local build = Vars.world:build(14, 10)
+			local function told(value: any): any
+				it.client:sendClient({ call = "tileConfig", build = build, value = value }, true)
+				return table.remove(it.sent).value
+			end
+			assert.equal(
+				told({ Point2.new(1, 2), Point2.new(-1, 0) }),
+				{ points = { { x = 1, y = 2 }, { x = -1, y = 0 } } }
+			)
+			assert.equal(told({}), { points = {} })
+			for _, bad in { 1.5, Vec2.new(1, 2), { 1, 2 }, Vars.content:weathers():first() } :: { any } do
+				assert.errors(function()
+					told(bad)
+				end, "no intent has a config")
+			end
+		end)
+	end,
+
+	["a snapshot is the player's own, plans and all"] = function()
+		setup(function(it)
+			local plans = queue(
+				BuildPlan.new(20, 20, 3, Vars.content:block("sorter"), item("lead")),
+				BuildPlan.new(16, 10),
+				BuildPlan.new(60, 10, 0, Vars.content:block("duo")),
+				BuildPlan.new(22, 20, 5, Vars.content:block("conveyor"))
+			)
+			local packet: any = { call = "clientSnapshot", snapshotID = 4, unitID = 99, dead = true, plans = plans }
+			for i, name in
+				{
+					"x",
+					"y",
+					"pointerX",
+					"pointerY",
+					"rotation",
+					"baseRotation",
+					"xVelocity",
+					"yVelocity",
+					"viewX",
+					"viewY",
+					"viewWidth",
+					"viewHeight",
+				}
+			do
+				packet[name] = i + 0.5
+			end
+			packet.mining, packet.selectedBlock = Vars.world:tile(5, 6), Vars.content:block("duo")
+			packet.selectedRotation, packet.boosting, packet.shooting = 2, true, false
+			packet.chatting, packet.building = true, false
+			local got: any
+			Remote.handleServer = function(taken: any)
+				got = taken
+			end
+			it.client.connected = true
+			it.client:sendClient(packet, false)
+			assert.equal({ it.world:apply("a", it.sent[1]) }, { true })
+			for _, param in CallData.clientSnapshot[1].params do
+				local name = string.match(param, "%S+$") :: string
+				if name == "unitID" then
+					assert.equal(got.unitID, it.unit.id)
+				elseif name == "dead" then
+					assert.equal(got.dead, false)
+				elseif name ~= "snapshotID" and name ~= "plans" then
+					assert.truthy(rawequal(got[name], packet[name]), name)
+				end
+			end
+			assert.equal(got.plans.size, 3)
+			assert.equal(planText(got.plans:get(0)), planText(plans:get(0)))
+			assert.equal(planText(got.plans:get(1)), planText(plans:get(1)))
+			assert.equal({ got.plans:get(2).x, got.plans:get(2).rotation }, { 22, 1 })
+
+			-- No more than TypeIO sends.
+			local many = Queue.new()
+			for i = 0, 29 do
+				many:add(BuildPlan.new(i, 0, 0, Vars.content:block("duo")))
+			end
+			packet.plans = many
+			it.client:sendClient(packet, false)
+			assert.equal(#it.sent[2].plans, 20)
+			assert.equal({ it.world:apply("a", it.sent[2]) }, { true })
+		end)
+	end,
+
+	["a command in batches is one"] = function()
+		setup(function(it)
+			it.client.connected = true
+			local function batch(from: number, to: number, last: boolean)
+				local ids = {}
+				for id = from, to do
+					table.insert(ids, id)
+				end
+				it.client:sendClient({
+					call = "commandUnits",
+					unitIds = ids,
+					posTarget = Vec2.new(8, 16),
+					queueCommand = false,
+					finalBatch = last,
+				}, true)
+			end
+			batch(1, 200, false)
+			batch(201, 400, false)
+			assert.equal(#it.sent, 0)
+			batch(401, 450, true)
+			assert.equal(#it.sent, 1)
+			assert.equal({ #it.sent[1].unitIds, it.sent[1].unitIds[450] }, { 450, 450 })
+			assert.equal(it.sent[1].posTarget, { x = 8, y = 16 })
+			assert.equal({ it.world:apply("a", it.sent[1]) }, { true })
+			-- The next one starts anew, and one of too many is cut.
+			batch(1, 1500, true)
+			assert.equal({ #it.sent, #it.sent[2].unitIds, #it.sent[3].unitIds }, { 3, 1000, 500 })
+			assert.equal(it.sent[3].unitIds[1], 1001)
+			assert.equal({ it.world:apply("a", it.sent[2]) }, { true })
+		end)
+	end,
+
+	["the game's own calls reach the world"] = function()
+		setup(function(it)
+			local conveyor, sorter = Vars.world:build(16, 10), Vars.world:build(14, 10)
+			assert.equal(conveyor.rotation, 0)
+			local logger, warned = Log.logger, {}
+			Log.logger = function(_level: any, text: string)
+				table.insert(warned, text)
+			end
+			local ok, err = pcall(asClient, it, function()
+				Call.rotateBlock(Vars.player, conveyor, true)
+				Call.unitClear(Vars.player)
+				Call.sendChatMessage("hi")
+				Call.connectConfirm()
+				Call.requestWorld()
+				Call.serverPacketReliable("a", "b")
+				Call.serverPacketReliable("a", "b")
+			end)
+			Log.logger = logger
+			if not ok then
+				error(err, 0)
+			end
+			assert.equal(#warned, 1)
+			local types = {}
+			for _, intent in it.sent do
+				table.insert(types, intent.type)
+			end
+			assert.equal(types, { "rotateBlock", "unitClear", "sendChatMessage" })
+			assert.equal({ it.world:apply("a", it.sent[1]) }, { true })
+			assert.equal(conveyor.rotation, 1)
+			assert.truthy(sorter:isValid())
+		end)
+	end,
+
+	["it connects, hears the server between frames, and lets go"] = function()
+		setup(function(it)
+			local client = Net.new(it.client)
+			local server = Vars.net
+			Vars.net = client
+			local heard: { string } = {}
+			client:handleClient(Packets.Connect, function(packet)
+				table.insert(heard, `connect {packet.addressTCP}`)
+			end)
+			client:handleClient(Packets.Disconnect, function(packet)
+				table.insert(heard, `disconnect {packet.reason}`)
+			end)
+			client:handleClient(Packets.WorldStream, function()
+				table.insert(heard, "world")
+			end)
+			local posted: { () -> () } = {}
+			local app = Core.app
+			Vars.netClient = { pingField = 0, resetTimeout = function() end }
+			Core.app = {
+				post = function(_self: any, run: () -> ())
+					table.insert(posted, run)
+				end,
+			}
+			local function frame(): string
+				local runs = table.clone(posted)
+				table.clear(posted)
+				for _, run in runs do
+					run()
+				end
+				local out = table.concat(heard, ", ")
+				table.clear(heard)
+				return out
+			end
+			local ok, err = pcall(function()
+				local stream = Packets.Streamable.new(Packets.WorldStream, buffer.create(0))
+				it.client:receive(stream)
+				it.client:sendClient({ call = "unitClear" }, true)
+				assert.equal({ #posted, #it.sent }, { 0, 0 })
+
+				local begun = 0
+				client:connect("here", 1, function()
+					begun += 1
+				end)
+				assert.equal({ begun, #heard }, { 1, 0 })
+				assert.equal(client:client(), true)
+				it.client:receive(stream)
+				assert.equal(frame(), "connect here, world")
+
+				it.client:sendClient({ call = "ping", time = 5 }, true)
+				assert.equal({ Vars.netClient.pingField, #it.sent }, { 63, 0 })
+
+				client:disconnect()
+				client:disconnect()
+				assert.equal(frame(), "disconnect closed")
+				it.client:receive(stream)
+				assert.equal(frame(), "")
+
+				-- What the last connection still had to say isn't for the next.
+				client:connect("here", 1, function() end)
+				it.client:receive(stream)
+				client:disconnect()
+				client:connect("there", 1, function() end)
+				assert.equal(frame(), "connect there")
+				it.client:lost("timeout")
+				assert.equal(frame(), "disconnect timeout")
+				assert.equal(#client:getConnections(), 0)
+				client:dispose()
+			end)
+			Core.app = app
+			Vars.net = server
+			if not ok then
+				error(err, 0)
+			end
+		end)
+	end,
+})

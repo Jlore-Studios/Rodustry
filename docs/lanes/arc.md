@@ -3,7 +3,7 @@
 See [LANES.md](../LANES.md). The vectors' Java is `VectorsArc.java`, `VectorsArcScene.java` for `scene`,
 `VectorsArcLayout.java` for its tables, `VectorsArcFont.java` for fonts, `VectorsArcLoaders.java` for the assets made of
 images, `VectorsArcSigma.java` for the case of a sigma, `VectorsArcReaders.java` for JSON's readers and writers and
-`VectorsArcDialogs.java` for `mindustry/ui/dialogs`.
+`VectorsArcDialogs.java` and `VectorsArcMapDialogs.java` for `mindustry/ui/dialogs`.
 
 ## Done
 
@@ -39,6 +39,16 @@ images, `VectorsArcSigma.java` for the case of a sigma, `VectorsArcReaders.java`
 - **arc-13, the small dialogs.** `FullTextDialog`, `ColorPicker`, `PaletteDialog`, `IconSelectDialog`, `LanguageDialog`,
   `AboutDialog`, `KeybindDialog` and `FileChooserDialog`. Java's overloads of `show` are `showText`, `showColor`, `showCons`
   and `showIntc`. A host sets `Vars.locales`, which `LanguageDialog` lists.
+- **arc-14, `SettingsMenuDialog`.** Whole but for what other lanes have (Needs). A mod's page is `addCategory(name, [icon,]
+  builder)`, whose table has `checkPref`, `sliderPref`, `textPref` and `areaTextPref`. `java/ZipOutputStream` writes a zip to
+  Java's bytes, for the export of a player's data. `FileChooser`'s own chooser is `FileChooserDialog`.
+- **arc-15, the maps' and the rules' dialogs.** `MapListDialog`, `CustomGameDialog`, `EditorMapsDialog`, `MapPlayDialog`,
+  `CustomRulesDialog` and `LoadoutDialog`. Java's overloads of `show` are `showMap`, `showRules` and `showStacks`. The maps'
+  list keeps its filters in `MapListDialog.statics.view`, Java's static `settings`.
+  - Their harness is `dialogs.playMaps(case, build, ops)`, with a button pressed by its text (`press`), the player's answers
+    (`yes`, `input`) and what no size shows (`facts`).
+  - `Seq.distinct` leaves what an order has as equal in the order of identity hashes, in Java too: a case's maps need names
+    of their own.
 
 Decisions other lanes meet:
 
@@ -110,16 +120,17 @@ Decisions other lanes meet:
 
 `mindustry/ui/dialogs`, at the coordinator's word, in this order:
 
-1. `SettingsMenuDialog`, a slice of its own.
-2. `LoadDialog`, `SaveDialog`, `MapListDialog`, `MapPlayDialog`, `EditorMapsDialog`, `CustomGameDialog`, `CustomRulesDialog`,
-   `PausedDialog`, `GameOverDialog`, `SchematicsDialog`.
+1. `GameOverDialog`, `PausedDialog`, `SchematicsDialog`, `LoadDialog` and `SaveDialog`. `Saves` is in
+   `lane/production-07-savegames` (#230).
 
 Not this lane's: content info, the database, effects and the canvas (`systems`), the campaign's (`game`), the network's and
 the mods' (`mod`), `mindustry/editor` (`defense`).
 
 ## Needs
 
-- `mindustry/ui/fragments`, `FileChooser` and `UI`'s own methods (`ui`): a dialog reaches them through `Vars.ui`.
+- `JoinDialog` (`entities`, in `lane/entities-09-join`): the settings' `communityservers`, turned on, calls `JoinDialog.fetchServers()`, which fills
+  `Vars.defaultServers`.
+- `DesktopInput` (`ai`, in `lane/ai-08-desktop`) and `MobileInput`: a phone's `keyboard` setting picks one, for `Control.setInput`.
 
 ## Open problems
 

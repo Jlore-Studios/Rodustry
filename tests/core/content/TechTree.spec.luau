@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- TechTree (src/core/content/TechTree.luau): the builders over a small tree, the node's data and wiring, and its
--- objectives, and the settings and icon paths erroring. TechTrees.spec has the game's own trees.
+-- objectives and icon, and the settings paths erroring without settings. TechTrees.spec has the game's own trees.
 
 local assert = require("../../assert")
 local Item = require("../../../src/core/type/Item")
@@ -11,6 +11,7 @@ local Objectives = require("../../../src/core/game/Objectives")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local SectorPreset = require("../../../src/core/type/SectorPreset")
 local TechTree = require("../../../src/core/content/TechTree")
+local TextureRegion = require("../../../src/core/arc/graphics/g2d/TextureRegion") :: any
 local Vars = require("../../../src/core/Vars")
 
 local TechNode = TechTree.TechNode
@@ -206,12 +207,15 @@ local tests: { [string]: () -> () } = {
 		assert.truthy(child.parent == produced)
 	end,
 
-	["a node's icon is its own, and its content's needs rendering"] = function()
+	["a node's icon is its own, or its content's"] = function()
 		local copper = items()
 		local node = TechTree.node(copper)
-		assert.errors(function()
-			node:getIcon()
-		end, "rendering")
+		local region = TextureRegion.new()
+		region.width, region.height = 40, 24
+		copper.uiIcon = region
+		local icon = node:getIcon()
+		assert.equal(icon:getRegion(), region)
+		assert.equal({ icon:getMinWidth(), icon:getMinHeight() }, { 40, 24 })
 		node.icon = "an icon"
 		assert.equal(node:getIcon(), "an icon")
 	end,
