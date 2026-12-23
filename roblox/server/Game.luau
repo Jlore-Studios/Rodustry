@@ -60,9 +60,10 @@ export type Options = {
 	-- The world of each round (docs/API.md, createWorld), from 1, and its map's name if the world has none for it. Clients
 	-- show that name: one that a player gave goes through the text filter first.
 	rounds: (round: number) -> (any, string?),
-	-- What the server is called, and how many players the place takes: for who isn't in the world yet.
-	name: string,
-	most: number,
+	-- What the server is called, and how many players the place takes, for who isn't in the world yet. Without them it is
+	-- upstream's "Server", and has no limit.
+	name: string?,
+	most: number?,
 	-- Who may use the game's own admin tools. Nobody, if nil.
 	isAdmin: ((player: Player) -> boolean)?,
 	-- Hears the world's events (docs/API.md).
@@ -163,7 +164,7 @@ function Game.about(self: Game): buffer
 	local admins = Vars.netServer.admins
 	-- Only said, not enforced: how many get into the place is Roblox's to say, and the world takes them all.
 	local limit = admins:getPlayerLimit()
-	admins:setPlayerLimit(self.options.most)
+	admins:setPlayerLimit(self.options.most or 0)
 	local data = NetworkIO.writeServerData()
 	admins:setPlayerLimit(limit)
 	local out = buffer.create(data:position())
@@ -186,7 +187,9 @@ function Game.begin(self: Game)
 	local options, name = self.options.rounds(self.round)
 	self.world = Api.createWorld(options)
 	-- The world forgot what the one before it was told.
-	Config.serverName:set(self.options.name)
+	if self.options.name ~= nil then
+		Config.serverName:set(self.options.name)
+	end
 	if name ~= nil then
 		Vars.state.map = Map.new(StringMap.of("name", name))
 	end

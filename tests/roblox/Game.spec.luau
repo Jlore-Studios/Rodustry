@@ -287,6 +287,23 @@ return keep({ Core, Vars }, {
 			it.mapName = nil
 			it.game:begin()
 			assert.equal(told(bo)[2], "unknown")
+			-- A game that wasn't given a name and a limit.
+			it.game.options.name, it.game.options.most = nil, nil
+			it.game:begin()
+			assert.equal(told(bo), { "Server", "unknown", 1, 0, 0, "pvp", 5, "roblox" } :: { any })
+		end)
+	end,
+
+	["the content filter goes by the planets of the round that is on"] = function()
+		setup(function(it)
+			-- None are named, so all are allowed.
+			assert.equal(it.game:planets(), nil)
+			it.options.planets = { "erekir" }
+			it.game:begin()
+			assert.equal(it.game:planets(), { "erekir" })
+			it.options.planets = nil
+			it.game:begin()
+			assert.equal(it.game:planets(), nil)
 		end)
 	end,
 

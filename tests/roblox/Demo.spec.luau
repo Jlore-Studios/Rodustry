@@ -10,6 +10,8 @@ local ByteBuffer = require("../../src/core/java/ByteBuffer")
 local Groups = require("../../src/core/gen/Groups") :: any
 local Host = require("../../src/api/Host")
 local keep = require("../keep")
+local NetworkIO = require("../../src/core/net/NetworkIO") :: any
+local ServerVersion = require("../../src/core/core/Version") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
 local PacketCodec = require("../../src/net/PacketCodec") :: any
 local clients = require("./clients")
@@ -62,11 +64,11 @@ local tests = {
 		function world.makers.RemoteEvent(): any
 			return { OnServerEvent = keeping }
 		end
-		local version = table.clone(Version)
+		local version = table.clone(ServerVersion)
 		local ok, err = xpcall(function()
 			world.load("roblox/server/init.server")
 			-- The version that the client's launcher names.
-			assert.equal({ Version.type, Version.build }, { "Rodustry", 160 } :: any)
+			assert.equal({ ServerVersion.type, ServerVersion.build }, { "Rodustry", 160 } :: any)
 			assert.equal(#threads, 1)
 			-- Players are units, not characters.
 			assert.equal(world.services.Players.CharacterAutoLoads, false)
@@ -155,7 +157,7 @@ local tests = {
 			current:leave()
 		end
 		for name, value in version do
-			Version[name] = value
+			ServerVersion[name] = value
 		end
 		if not ok then
 			error(err, 0)
