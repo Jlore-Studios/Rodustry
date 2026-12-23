@@ -34,8 +34,6 @@ local PROGRESS_PATH = "data/upstream/vectors/mod-progress.json"
 -- The mismatches that wait for something another lane hasn't ported yet: by pack, a text in each. Every one must still be
 -- there, and nothing else, so when it is ported this fails: take it out.
 local PENDING: { [string]: { string } } = {
-	-- MassDriver makes no bolt yet (its header says why), so the ids after it are one less.
-	driver = { "block/pack-thrower.bullet", "bullet#203 is made" },
 	-- FileMapGenerator and AsteroidGenerator (the maps lane).
 	sector = { "SectorPreset: not yet ported (map generators)" },
 	generator = { "not yet ported (mindustry.maps.planet.AsteroidGenerator)" },

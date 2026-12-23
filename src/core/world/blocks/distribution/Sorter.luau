@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/Sorter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the configuration table.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none but the language.
 
 -- The conveyors' sorter: the configured item passes straight instantly, anything
 -- else goes to the sides; inverted, the configured item is the side one.
@@ -8,9 +8,6 @@
 -- The translation: Item.class, the config key, is the Item module (Block's
 -- header), and the handlers are upstream's assignments to the building's
 -- sortItem, live on anything holding that field, as DuctRouter's are.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - UI: buildConfiguration (ItemSelection).
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
@@ -20,6 +17,7 @@ local Draw = require("../../../arc/graphics/g2d/Draw")
 local Fill = require("../../../arc/graphics/g2d/Fill")
 local Integer = require("../../../java/Integer")
 local Item = require("../../../type/Item")
+local ItemSelection = require("../ItemSelection")
 local Mathf = require("../../../arc/math/Mathf")
 local Vars = require("../../../Vars")
 
@@ -27,10 +25,6 @@ local Sorter = setmetatable({}, Block)
 Sorter.__index = Sorter
 
 export type Sorter = any
-
-local function notPorted(what: string): never
-	error(`Sorter: not yet ported ({what})`, 3)
-end
 
 function Sorter.construct(self: Sorter, name: string)
 	Block.construct(self, name)
@@ -172,8 +166,13 @@ function SorterBuild.getTileTarget(self: any, item: any, source: any, flip: bool
 	return to
 end
 
-function SorterBuild.buildConfiguration(_self: any, _table: any)
-	notPorted("UI")
+function SorterBuild.buildConfiguration(self: any, table: any)
+	local block = self.block
+	ItemSelection.buildTable(block, table, Vars.content:items(), function(): any
+		return self.sortItem
+	end, function(value: any)
+		self:configure(value)
+	end, block.selectionRows, block.selectionColumns)
 end
 
 function SorterBuild.config(self: any): any

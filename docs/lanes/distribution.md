@@ -35,6 +35,19 @@ See [LANES.md](../LANES.md). It owns `world/blocks/distribution`, `world/blocks/
   `seen(true)` runs a world's operations as a client's and logs every effect that comes to life and every building's
   destroy sound. `tests/distributionreplay.luau`'s `look` does the same. The full cores and the stack conveyors use it.
 
+`lane/distribution-06-proofs` (on top of `train/1223-1130`):
+
+- `MixedReplay.spec` replays 20 more worlds, `distributionmixed.json`. Thirteen are the lane's blocks thrown together at
+  random (`jumble`), run while they are set, filled, boosted, switched off and torn down. A `plain` world logs no draws,
+  only the random numbers' state after each step, so it stays small. The rest are units that ride belts, a router's own
+  unit, what a plan becomes among others, the bridges' links and reaches, cores set down and upgraded, each older format
+  a save may hold ("old saves"), and "what was left", a row for each gap the mutants showed.
+- `Junction`, `Router`, `MassDriver`, `Sorter`, `DuctRouter`, `Unloader`, `DirectionalUnloader`, `ItemSource` and
+  `LiquidSource` are whole. A driver makes its own bolt, as Java's field does: `ContentData` drops the one its
+  constructor registers, since the dump has it as an entry. The junction's and the driver's stats have their texts.
+- The six blocks with an item picker call `ItemSelection` with Java's arguments (`Pickers.spec`).
+- What still says it isn't ported is `CoreBlock`'s, in Next.
+
 ## Conventions and decisions
 
 - A building's field that hides one of Building's takes the `Field` suffix, and Building's keeps the name:
@@ -58,32 +71,25 @@ See [LANES.md](../LANES.md). It owns `world/blocks/distribution`, `world/blocks/
 
 ## Next
 
-1. The mass driver's shot, once a bolt updates: `BridgesReplay.spec` fails then, to say so. `mass-driver`, the parity
-   scenario, waits for the same. `conveyor` waits for `Logic.play`'s loadout, which `lane/game-04-logic` has. The
-   lane's other scenarios agree with Java.
-2. `playerSpawn` and `onControlSelect`, once `UnitType.create` (`lane/entities-04-unitcomp`) and `Player` land.
-3. The blocks' item pickers, the stats' texts, the capacity bar and `beginLaunch`'s fade, once the scene's tables land
-   (`lane/arc-08-layout` has `Table`).
+1. `CoreBlock`'s UI, all of which can be ported now: `buildConfiguration` (the teams a core can be set to), the capacity
+   bar, the unit stat's table and `beginLaunch`'s fade. `lane/distribution-08-core-ui` starts on them.
+2. Replay the pickers against Java's elements, as `VectorsPayloads.java`'s `MenuScenario` does its own blocks'.
+3. A router that a player controls: `RouterBuild`'s aim, now that `Player` is in.
 
 ## Needs
 
-- `game`: `Logic.play` giving each core its loadout.
-- `bullets`: a mass driver's bolt updating.
-- `units` and `entities`: `UnitType.create`, `Player` (a core's spawn), BlockUnitUnit (a router's `unit()`).
-- `ui`: ItemSelection's table, and fonts for the reason a core can't be placed.
 - `view`: the Renderer's landing time and display scale, `Core.assets`, and sounds (a core's game over).
-- `liquids`: `LiquidBridge`, the only bridge that uses `ItemBridgeBuild.acceptLiquid`.
 
 ## Open problems
 
-- A mass driver's shot isn't proven: one world stops where the bolt would fly. What a shot does as it lands is.
-- Unproven for the same kind of reason: a core's spawning and units riding conveyors.
+None.
 
-**Mutation check:** random samples: 373 of the 1,494 one-token mutants of slice 3, and 130 of the drawing's 772 for slice
-4 (two earlier runs were stopped part way). What they found missing has a world now. By reading them, the survivors that are left change nothing a server or
-the draw list shows (equal angles, factors of 1, alphas over 1, sentinels, effects), or wait for units or bullets. The
-other mutants weren't run. Slice 5's 160 in CoreBlock all were: what survived is a threshold met exactly, a color set
-again before it is used, and an alpha over 1.
+**Mutation check:** the samples were random: 373 of the 1,494 one-token mutants of slice 3, 130 of the drawing's 772 for
+slice 4, and all 160 of slice 5's in CoreBlock. For slice 6 the 271 that had survived a wider run of the three folders ran
+again, and what still survived was read one by one. Each real gap has a world now. The rest change nothing a server or the
+draw list shows (angles a whole turn apart, factors of 1, alphas over 1, thresholds met exactly, guards against repeated
+work), or are in what a player does to a router or a core, which Next has. 533 of that run's mutants haven't
+been tried.
 
 **Memory:** the suite needs about 4 GB for each of `--jobs 4`'s parts, so a 16 GB machine can kill one. `--part k/12`,
 three at a time, stays under 7 GB.

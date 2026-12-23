@@ -1282,7 +1282,14 @@ local function construct(typeName: string, entry: Entry): any
 	if class ~= nil then
 		-- Content takes its name, or nothing when unnamed (a bullet). Anything else takes nothing: a tech node's
 		-- name is its root's, not content's.
-		return if contentType ~= nil and entry.name ~= nil then class.new(entry.name) else class.new()
+		local bullets = Vars.content:getBy(ContentType.bullet)
+		local known = bullets.size
+		local object = if contentType ~= nil and entry.name ~= nil then class.new(entry.name) else class.new()
+		if typeName ~= "bullet" then
+			-- A bullet its constructor made (MassDriver's bolt) is an entry of the dump too, which finish gives it.
+			bullets:truncate(known)
+		end
+		return object
 	end
 	local object = setmetatable({ ["$class"] = entry["$class"] }, standInClass(typeName)) :: any
 	if contentType ~= nil then
