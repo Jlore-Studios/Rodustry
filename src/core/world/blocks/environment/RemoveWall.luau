@@ -9,8 +9,6 @@ local Draw = require("../../../arc/graphics/g2d/Draw")
 local Fx = require("../../../content/Fx")
 local Num = require("../../../java/Num")
 
-local f32 = Num.f32
-
 local RemoveWall = setmetatable({}, Block)
 RemoveWall.__index = RemoveWall
 
@@ -35,9 +33,9 @@ end
 
 function RemoveWall.drawPlan(self: RemoveWall, plan: any, list: any, valid: boolean, alpha: number?)
 	Draw.reset()
-	Draw.alpha(f32((if alpha == nil then 1 else alpha) * (if valid then 1 else f32(0.2))))
+	Draw.alpha((alpha or 1) * (if valid then 1 else Num.f32(0.2)))
 	local prevScale = Draw.sclField
-	Draw.sclField = f32(Draw.sclField * plan.animScale)
+	Draw.sclField *= plan.animScale
 	self:drawPlanRegion(plan, list)
 	Draw.sclField = prevScale
 	Draw.reset()

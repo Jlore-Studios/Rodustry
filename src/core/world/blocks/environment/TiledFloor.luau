@@ -1,14 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/TiledFloor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but telling the floor renderer.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but what a client's scan redraws.
 
 -- A floor drawn in packed square tiles, as large as the area allows.
 --
 -- TiledState is the packer upstream's annotation processor generates from TiledStateStruct: a long, here hi, lo, that
 -- holds x and y in 4 bits each, size in 8 and the world's change count in 32, from the low bit up.
 --
--- Partial (port/status.json): on a client, a scan that changes a tile's square errors "not yet ported
--- (FloorRenderer)", which would draw the old square's root and the tile again.
+-- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": what a client's scan redraws,
+-- through the floor renderer.
 local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Floor = require("./Floor")
@@ -73,12 +73,9 @@ end
 
 function TiledFloor.load(self: TiledFloor)
 	Floor.load(self)
-
-	self.sizedRegions = table.create(self.maxSize + 1)
-	self.sizedRegions[1] = {}
-
+	self.sizedRegions = { {} } -- nothing is of size 0
 	for size = 1, self.maxSize do
-		local sized = table.create(math.max(self.variants, 1))
+		local sized = {}
 		for v = 0, math.max(self.variants, 1) - 1 do
 			local base = Core.atlas:find(self.name .. "-" .. size .. "-" .. v)
 			local actualSize = size
@@ -146,7 +143,7 @@ function TiledFloor.scan(self: TiledFloor, tile: any)
 
 				if not Vars.headless and (hi ~= 0 or lo ~= 0) then
 					-- renderer.blocks.floor.recacheTile(other), and its old root's
-					notPorted("FloorRenderer")
+					notPorted("rendering")
 				end
 
 				-- mark as updated
@@ -158,6 +155,7 @@ end
 
 function TiledFloor.drawMain(self: TiledFloor, tile: any)
 	local hi, lo = self:state(tile)
+
 	-- stale state, start scanning.
 	if TiledState.changes(hi, lo) ~= Vars.world.floorChanges then
 		self:scan(tile)
@@ -168,9 +166,7 @@ function TiledFloor.drawMain(self: TiledFloor, tile: any)
 	local size = Mathf.clampInt(TiledState.size(hi, lo), 1, self.maxSize)
 	local cx, cy = TiledState.x(hi, lo), TiledState.y(hi, lo)
 	local variant = self:variant(tile.x - cx, tile.y - cy, self.variants)
-
 	local regions = self.sizedRegions[size + 1][variant + 1]
-
 	Draw.rect(
 		regions[Mathf.clampInt(cx, 0, #regions - 1) + 1][Mathf.clampInt(size - 1 - cy, 0, #regions[1] - 1) + 1],
 		tile:worldx(),

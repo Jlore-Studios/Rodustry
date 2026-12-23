@@ -3,8 +3,6 @@
 -- Translated to Luau by Jlore Studios, 2026-12-11. Changes: none.
 
 -- A tall block (a crystal, a spire) drawn above units, rotated a little at random, with its own shadow.
---
--- drawShadow does nothing, as upstream's does.
 local Block = require("../../Block")
 local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
@@ -45,6 +43,7 @@ end
 
 function TallBlock.drawBase(self: TallBlock, tile: any)
 	local rot = Mathf.randomSeedRange(tile:pos() + 1, self.rotationRand)
+
 	Draw.z(self.shadowLayer)
 	Draw.color(0, 0, 0, self.shadowAlpha)
 	Draw.rect(
@@ -55,11 +54,13 @@ function TallBlock.drawBase(self: TallBlock, tile: any)
 				math.max(0, #self.variantShadowRegions - 1)
 			) + 1]
 			else self.customShadowRegion,
-		f32(tile:worldx() + self.shadowOffset),
-		f32(tile:worldy() + self.shadowOffset),
+		tile:worldx() + self.shadowOffset,
+		tile:worldy() + self.shadowOffset,
 		rot
 	)
+
 	Draw.color()
+
 	Draw.z(self.layer)
 	Draw.rect(
 		if self.variants > 0

@@ -9,8 +9,6 @@ local Fx = require("../../../content/Fx")
 local Num = require("../../../java/Num")
 local OverlayFloor = require("./OverlayFloor")
 
-local f32 = Num.f32
-
 local RemoveOre = setmetatable({}, OverlayFloor)
 RemoveOre.__index = RemoveOre
 
@@ -36,9 +34,9 @@ end
 
 function RemoveOre.drawPlan(self: RemoveOre, plan: any, list: any, valid: boolean, alpha: number?)
 	Draw.reset()
-	Draw.alpha(f32((if alpha == nil then 1 else alpha) * (if valid then 1 else f32(0.2))))
+	Draw.alpha((alpha or 1) * (if valid then 1 else Num.f32(0.2)))
 	local prevScale = Draw.sclField
-	Draw.sclField = f32(Draw.sclField * plan.animScale)
+	Draw.sclField *= plan.animScale
 	self:drawPlanRegion(plan, list)
 	Draw.sclField = prevScale
 	Draw.reset()

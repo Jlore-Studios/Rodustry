@@ -1,8 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/StaticWall.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: none.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but the loading of its large region.
 
 -- A wall of the map itself: solid, cached with the walls, and replaced only by another static wall.
+--
+-- Partial (port/status.json): large is an @Load field, which Block.load fills once that is ported.
 local Block = require("../../Block")
 local CacheLayer = require("../../../graphics/CacheLayer")
 local Core = require("../../../arc/Core")
@@ -55,12 +57,14 @@ end
 function StaticWall.drawBase(self: StaticWall, tile: any)
 	if self.autotile then
 		local bits = 0
+
 		for i = 0, 7 do
-			local other = tile:nearby(Geometry.d8Field[i + 1])
+			local other = tile:nearby(Geometry.d8(i))
 			if self:checkAutotileSame(tile, other) then
 				bits = bit32.bor(bits, bit32.lshift(1, i))
 			end
 		end
+
 		local bit = TileBitmask.values[bits + 1]
 		local region = if bit == 13 and self.autotileMidVariants > 1
 			then self.autotileMidRegions[self:variant(tile.x, tile.y, #self.autotileMidRegions) + 1]
@@ -69,6 +73,7 @@ function StaticWall.drawBase(self: StaticWall, tile: any)
 	else
 		local rx = Num.idiv(tile.x, 2) * 2
 		local ry = Num.idiv(tile.y, 2) * 2
+
 		if
 			Core.atlas:isFound(self.large)
 			and self:eq(rx, ry)
@@ -87,6 +92,7 @@ function StaticWall.drawBase(self: StaticWall, tile: any)
 			Draw.rect(self.region, tile:worldx(), tile:worldy())
 		end
 	end
+
 	-- draw ore on top
 	if tile:overlay().wallOre then
 		tile:overlay():drawBase(tile)
@@ -112,6 +118,7 @@ function StaticWall.load(self: StaticWall)
 			end
 		end
 	end
+
 	if self.autotile then
 		self.autotileRegions = TileBitmask.load(self.name)
 		if self.autotileMidVariants > 1 then

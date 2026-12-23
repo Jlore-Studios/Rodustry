@@ -7,7 +7,7 @@
 -- The translation: OreBlock(name, ore), OreBlock(ore) (named "ore-" and the item's name) and OreBlock(name), "for mod
 -- use only", are construct(self, a, ore?), told apart by their arguments: a name and an item, an item, or a name.
 --
--- Partial (port/status.json): createIcons (Pixmap) errors "not yet ported". The bundle isn't ported: a wall ore's
+-- Partial (port/status.json): createIcons (rendering) errors "not yet ported". The bundle isn't ported: a wall ore's
 -- name reads "???wallore???" for the word Core.bundle.get("wallore") gives, as Java's does with no bundle loaded
 -- (which the content dump shows); text comes with the UI.
 local OverlayFloor = require("./OverlayFloor")
@@ -54,7 +54,7 @@ function OreBlock.setup(self: OreBlock, ore: any)
 end
 
 function OreBlock.createIcons(_self: OreBlock, _packer: any)
-	error("OreBlock: not yet ported (Pixmap)", 2)
+	error("OreBlock: not yet ported (rendering)", 2)
 end
 
 function OreBlock.init(self: OreBlock)

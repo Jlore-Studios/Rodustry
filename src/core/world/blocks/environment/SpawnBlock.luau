@@ -3,8 +3,6 @@
 -- Translated to Luau by Jlore Studios, 2026-12-11. Changes: none.
 
 -- An enemy spawn point, an overlay that only the editor draws.
---
--- The translation: tile instanceof EditorTile is tile:isEditorTile().
 local OverlayFloor = require("./OverlayFloor")
 
 local SpawnBlock = setmetatable({}, OverlayFloor)
@@ -25,6 +23,7 @@ function SpawnBlock.new(name: string): SpawnBlock
 end
 
 function SpawnBlock.drawBase(self: SpawnBlock, tile: any)
+	-- tile instanceof EditorTile
 	if tile:isEditorTile() then
 		OverlayFloor.drawBase(self, tile)
 	end

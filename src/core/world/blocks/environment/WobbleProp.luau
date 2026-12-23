@@ -42,19 +42,15 @@ function WobbleProp.drawBase(self: WobbleProp, tile: any)
 		region,
 		tile:worldx(),
 		tile:worldy(),
-		f32(region.width * region:scl()),
-		f32(region.height * region:scl()),
+		region.width * region:scl(),
+		region.height * region:scl(),
 		0,
 		function(vec: any)
 			vec:add(
-				f32(
-					Mathf.sin(f32(f32(vec.y * 3) + Time.time), self.wscl, self.wmag)
-						+ Mathf.sin(f32(f32(vec.x * 3) - Time.time), f32(70 * self.wtscl), f32(f32(0.8) * self.wmag2))
-				),
-				f32(
-					Mathf.cos(f32(f32(f32(vec.x * 3) + Time.time) + 8), f32(self.wscl + 6), f32(self.wmag * f32(1.1)))
-						+ Mathf.sin(f32(f32(vec.y * 3) - Time.time), f32(50 * self.wtscl), f32(f32(0.2) * self.wmag2))
-				)
+				Mathf.sin(vec.y * 3 + Time.time, self.wscl, self.wmag)
+					+ Mathf.sin(vec.x * 3 - Time.time, f32(70 * self.wtscl), f32(f32(0.8) * self.wmag2)),
+				Mathf.cos(vec.x * 3 + Time.time + 8, self.wscl + 6, f32(self.wmag * f32(1.1)))
+					+ Mathf.sin(vec.y * 3 - Time.time, f32(50 * self.wtscl), f32(f32(0.2) * self.wmag2))
 			)
 		end
 	)

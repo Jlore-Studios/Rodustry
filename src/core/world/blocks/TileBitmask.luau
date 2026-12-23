@@ -7,8 +7,8 @@
 -- draw. (The table's upstream comment credits the tile-gen project for the layout.)
 --
 -- The translation: values is a Luau array, so Java's values[bits] is values[bits + 1] here, as
--- every Java array port does (CLAUDE.md, rule 3). The table is
--- held to Java's by data/upstream/vectors/tilebitmask.json.
+-- every Java array port does (CLAUDE.md, rule 3). The table is held to Java's by
+-- data/upstream/vectors/tilebitmask.json.
 local Core = require("../../arc/Core")
 
 local TileBitmask = {}
@@ -273,6 +273,7 @@ TileBitmask.values = {
 	13,
 }
 
+-- The 47 regions named "<name>-<i>" in the atlas.
 function TileBitmask.load(name: string): { any }
 	local regions = table.create(47)
 	for i = 0, 46 do
@@ -281,13 +282,15 @@ function TileBitmask.load(name: string): { any }
 	return regions
 end
 
+-- Each variant's 47 regions, named "<name>-<variant + 1>-<i>" in the atlas.
 function TileBitmask.loadVariants(name: string, variants: number): { { any } }
 	local regions = table.create(variants)
 	for v = 0, variants - 1 do
-		regions[v + 1] = table.create(47)
+		local row = table.create(47)
 		for i = 0, 46 do
-			regions[v + 1][i + 1] = Core.atlas:find(name .. "-" .. (v + 1) .. "-" .. i)
+			row[i + 1] = Core.atlas:find(name .. "-" .. (v + 1) .. "-" .. i)
 		end
+		regions[v + 1] = row
 	end
 	return regions
 end

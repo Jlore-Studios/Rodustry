@@ -30,6 +30,7 @@ end
 function EmptyFloor.drawBase(self: EmptyFloor, tile: any)
 	-- draws only edges, never itself
 	self:drawEdges(tile)
+
 	local floor = tile:overlay()
 	if floor ~= Blocks.air and floor ~= self then
 		floor:drawBase(tile)

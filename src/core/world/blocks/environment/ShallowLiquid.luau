@@ -5,7 +5,7 @@
 -- A shallow liquid over a floor (sand water): set(liquid, floor) takes the liquid's properties and the floor's
 -- variants.
 --
--- Partial (port/status.json): createIcons (Pixmap) errors "not yet ported".
+-- Partial (port/status.json): createIcons (rendering) errors "not yet ported".
 local Floor = require("./Floor")
 local Num = require("../../../java/Num")
 
@@ -40,7 +40,7 @@ function ShallowLiquid.set(self: ShallowLiquid, liquid: any, floor: any)
 end
 
 function ShallowLiquid.createIcons(_self: ShallowLiquid, _packer: any)
-	error("ShallowLiquid: not yet ported (Pixmap)", 2)
+	error("ShallowLiquid: not yet ported (rendering)", 2)
 end
 
 return ShallowLiquid

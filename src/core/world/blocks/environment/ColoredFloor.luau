@@ -6,7 +6,11 @@
 --
 -- The translation: a config that is an Integer in Java is a whole number here.
 --
--- Partial (port/status.json): the editor's color picker (showColorEdit) errors "not yet ported (UI)".
+-- drawBase's blended corners are the floor renderer's vertices, five numbers each with no mix color, so only its
+-- batch can take them (Draw.vert), as upstream.
+--
+-- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": the editor's color picker
+-- (buildEditorConfig, showColorEdit).
 local Color = require("../../../arc/graphics/Color")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Floor = require("./Floor")
@@ -17,7 +21,8 @@ local TileBitmask = require("../TileBitmask")
 local Tmp = require("../../../arc/util/Tmp")
 local Vars: any = require("../../../Vars")
 
-local f32 = Num.f32
+-- 4x (pos2 color uv2)
+local verts = table.create(4 * 5, 0)
 
 local ColoredFloor = setmetatable({}, Floor)
 ColoredFloor.__index = ColoredFloor
@@ -27,9 +32,6 @@ export type ColoredFloor = any
 local function notPorted(what: string): never
 	error(`ColoredFloor: not yet ported ({what})`, 3)
 end
-
--- 4x (pos2 color uv2)
-local verts = table.create(4 * 5, 0)
 
 -- If the alpha value of the color is set to this value, different colors are ignored and no border is drawn.
 ColoredFloor.flagIgnoreDifferentColor = 1
@@ -59,8 +61,8 @@ function ColoredFloor.init(self: ColoredFloor)
 	self.lastConfig = self.defaultColorRgba
 end
 
-function ColoredFloor.buildEditorConfig(self: ColoredFloor, t: any)
-	ColoredFloor.showColorEdit(t, self)
+function ColoredFloor.buildEditorConfig(_self: ColoredFloor, _table: any)
+	notPorted("UI")
 end
 
 function ColoredFloor.showColorEdit(_t: any, _block: any)
@@ -72,50 +74,58 @@ function ColoredFloor.getConfig(_self: ColoredFloor, tile: any): any
 end
 
 function ColoredFloor.drawBase(self: ColoredFloor, tile: any)
-	-- make sure to mask out the alpha channel - it's generally undesirable, and leads to invisible blocks when the data is not initialized
+	-- make sure to mask out the alpha channel - it's generally undesirable, and leads to invisible blocks when the data is
+	-- not initialized
 	Draw.colorInt(Integer.bor(tile.extraData, 0xff))
-	if (Integer.band(tile.extraData, 0xff)) == ColoredFloor.flagSmoothBlend and self.autotile then
+
+	if Integer.band(tile.extraData, 0xff) == ColoredFloor.flagSmoothBlend and self.autotile then
 		-- Only autotiling is supported right now for the sake of simplicity
 		local bits = 0
+
 		for i = 0, 7 do
-			local other = tile:nearby(Geometry.d8Field[i + 1])
+			local other = tile:nearby(Geometry.d8(i))
 			-- force flagIgnoreDifferentColor by bypassing checkAutotileSame
 			if other ~= nil and other:floor().blendGroup == self.blendGroup then
 				bits = bit32.bor(bits, bit32.lshift(1, i))
 			end
 		end
+
 		local region = self.autotileRegions[TileBitmask.values[bits + 1] + 1]
-		local s = f32(Vars.tilesize / 2)
-		local x = tile:worldx()
-		local y = tile:worldy()
-		verts[1] = f32(x - s)
-		verts[2] = f32(y - s)
-		verts[3] =
-			ColoredFloor.sample(self, tile.x, tile.y, tile.x - 1, tile.y - 1, tile.x, tile.y - 1, tile.x - 1, tile.y)
+
+		local s = Vars.tilesize / 2
+		local x, y = tile:worldx(), tile:worldy()
+		local tx, ty = tile.x, tile.y
+		local sample = ColoredFloor.sample
+
+		verts[1] = x - s
+		verts[2] = y - s
+		verts[3] = sample(self, tx, ty, tx - 1, ty - 1, tx, ty - 1, tx - 1, ty)
 		verts[4] = region.u
 		verts[5] = region.v2
-		verts[6] = f32(x + s)
-		verts[7] = f32(y - s)
-		verts[8] =
-			ColoredFloor.sample(self, tile.x, tile.y, tile.x, tile.y - 1, tile.x + 1, tile.y - 1, tile.x + 1, tile.y)
+
+		verts[6] = x + s
+		verts[7] = y - s
+		verts[8] = sample(self, tx, ty, tx, ty - 1, tx + 1, ty - 1, tx + 1, ty)
 		verts[9] = region.u2
 		verts[10] = region.v2
-		verts[11] = f32(x + s)
-		verts[12] = f32(y + s)
-		verts[13] =
-			ColoredFloor.sample(self, tile.x, tile.y, tile.x + 1, tile.y + 1, tile.x, tile.y + 1, tile.x + 1, tile.y)
+
+		verts[11] = x + s
+		verts[12] = y + s
+		verts[13] = sample(self, tx, ty, tx + 1, ty + 1, tx, ty + 1, tx + 1, ty)
 		verts[14] = region.u2
 		verts[15] = region.v
-		verts[16] = f32(x - s)
-		verts[17] = f32(y + s)
-		verts[18] =
-			ColoredFloor.sample(self, tile.x, tile.y, tile.x - 1, tile.y + 1, tile.x, tile.y + 1, tile.x - 1, tile.y)
+
+		verts[16] = x - s
+		verts[17] = y + s
+		verts[18] = sample(self, tx, ty, tx - 1, ty + 1, tx, ty + 1, tx - 1, ty)
 		verts[19] = region.u
 		verts[20] = region.v
+
 		Draw.vert(region.texture, verts, 0, #verts)
 	else
 		Floor.drawBase(self, tile)
 	end
+
 	Draw.color()
 end
 
@@ -199,9 +209,8 @@ function ColoredFloor.editorPicked(self: ColoredFloor, tile: any)
 end
 
 function ColoredFloor.drawPlanRegion(self: ColoredFloor, plan: any, list: any)
-	if type(plan.config) == "number" then
-		local i = plan.config
-		Draw.tint(Tmp.c1:setInt(Integer.bor(i, 0xff)))
+	if type(plan.config) == "number" and plan.config % 1 == 0 then
+		Draw.tint(Tmp.c1:setInt(Integer.bor(plan.config, 0xff)))
 	end
 	self:drawDefaultPlanRegion(plan, list)
 end

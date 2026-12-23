@@ -6,9 +6,9 @@
 --
 -- The translation: a config that is an Integer in Java is a whole number here.
 --
--- Partial (port/status.json): the editor's color picker (ColoredFloor.showColorEdit) errors "not yet ported (UI)".
+-- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": the editor's color picker
+-- (buildEditorConfig).
 local Color = require("../../../arc/graphics/Color")
-local ColoredFloor = require("./ColoredFloor")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Integer = require("../../../java/Integer")
 local StaticWall = require("./StaticWall")
@@ -18,6 +18,10 @@ local ColoredWall = setmetatable({}, StaticWall)
 ColoredWall.__index = ColoredWall
 
 export type ColoredWall = any
+
+local function notPorted(what: string): never
+	error(`ColoredWall: not yet ported ({what})`, 3)
+end
 
 -- If the alpha value of the color is set to this value, different colors are ignored and no border is drawn.
 ColoredWall.flagIgnoreDifferentColor = 1
@@ -50,12 +54,13 @@ function ColoredWall.getConfig(_self: ColoredWall, tile: any): any
 	return tile.extraData
 end
 
-function ColoredWall.buildEditorConfig(self: ColoredWall, t: any)
-	ColoredFloor.showColorEdit(t, self)
+function ColoredWall.buildEditorConfig(_self: ColoredWall, _table: any)
+	notPorted("UI")
 end
 
 function ColoredWall.drawBase(self: ColoredWall, tile: any)
-	-- make sure to mask out the alpha channel - it's generally undesirable, and leads to invisible blocks when thtoe data is not initialized
+	-- make sure to mask out the alpha channel - it's generally undesirable, and leads to invisible blocks when the data is
+	-- not initialized
 	Draw.colorInt(Integer.bor(tile.extraData, 0xff))
 	StaticWall.drawBase(self, tile)
 	Draw.color()
@@ -80,9 +85,8 @@ function ColoredWall.editorPicked(self: ColoredWall, tile: any)
 end
 
 function ColoredWall.drawPlanRegion(self: ColoredWall, plan: any, list: any)
-	if type(plan.config) == "number" then
-		local i = plan.config
-		Draw.tint(Tmp.c1:setInt(Integer.bor(i, 0xff)))
+	if type(plan.config) == "number" and plan.config % 1 == 0 then
+		Draw.tint(Tmp.c1:setInt(Integer.bor(plan.config, 0xff)))
 	end
 	self:drawDefaultPlanRegion(plan, list)
 end

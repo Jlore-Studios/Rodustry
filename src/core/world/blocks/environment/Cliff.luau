@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/Cliff.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: Cliff's own size is cliffSize.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but the loading of its masks; Cliff's own size is cliffSize.
 
 -- A cliff: a solid wall the map generator places at height changes, drawn by a mask in its tile's data.
 --
@@ -9,13 +9,13 @@
 -- writes the two as size (Cliff's) and size@mindustry.world.Block (Block's), and ContentData sets them under those
 -- keys, so init puts Block's where the port keeps it (size) and keeps Cliff's as cliffSize. The @ key keeps its
 -- value: the content check compares it (its RENAMED maps the dump's size to cliffSize).
+--
+-- Partial (port/status.json): cliffs is an @Load field, which Block.load fills once that is ported.
 local Block = require("../../Block")
 local CacheLayer = require("../../../graphics/CacheLayer")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Num = require("../../../java/Num")
 local Tmp = require("../../../arc/util/Tmp")
-
-local f32 = Num.f32
 
 local Cliff = setmetatable({}, Block)
 Cliff.__index = Cliff
@@ -55,7 +55,7 @@ function Cliff.init(self: Cliff)
 end
 
 function Cliff.drawBase(self: Cliff, tile: any)
-	Draw.color(Tmp.c1:set(tile:floor().mapColor):mul(f32(1.6)))
+	Draw.color(Tmp.c1:set(tile:floor().mapColor):mul(Num.f32(1.6)))
 	Draw.rect(self.cliffs[bit32.band(tile.data, 0xff) + 1], tile:worldx(), tile:worldy())
 	Draw.color()
 end

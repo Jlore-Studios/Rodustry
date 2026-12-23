@@ -16,8 +16,6 @@ local Point2 = require("../../../arc/math/geom/Point2")
 local Time = require("../../../arc/util/Time")
 local Vars: any = require("../../../Vars")
 
-local f32 = Num.f32
-
 local SteamVent = setmetatable({}, Floor)
 SteamVent.__index = SteamVent
 
@@ -58,14 +56,14 @@ end
 
 function SteamVent.drawMain(self: SteamVent, tile: any)
 	if Floor.instanceOf(self.parent) then
-		local floor = self.parent
-		floor:drawMain(tile)
+		self.parent:drawMain(tile)
 	end
+
 	if self:checkAdjacent(tile) then
 		Draw.rect(
 			self.variantRegions[Mathf.randomSeedInt(tile:pos(), 0, math.max(0, #self.variantRegions - 1)) + 1],
-			f32(tile:worldx() - Vars.tilesize),
-			f32(tile:worldy() - Vars.tilesize)
+			tile:worldx() - Vars.tilesize,
+			tile:worldy() - Vars.tilesize
 		)
 	end
 end
@@ -86,13 +84,10 @@ end
 function SteamVent.renderUpdate(self: SteamVent, state: any)
 	local below = state.tile:nearby(-1, -1)
 	if below ~= nil and below:block() == Blocks.air then
-		state.data = f32(state.data + Time.delta)
+		state.data = Num.f32(state.data + Time.delta)
 		if state.data >= self.effectSpacing then
-			self.effect:at(
-				state.tile.x * Vars.tilesize - Vars.tilesize,
-				state.tile.y * Vars.tilesize - Vars.tilesize,
-				self.effectColor
-			)
+			local tilesize = Vars.tilesize
+			self.effect:at(state.tile.x * tilesize - tilesize, state.tile.y * tilesize - tilesize, self.effectColor)
 			state.data = 0
 		end
 	end
