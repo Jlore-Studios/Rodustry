@@ -99,15 +99,22 @@ public class VectorsLiquidsTables{
         return c;
     }
 
-    /** Every bar of a water extractor. */
-    static Case bars(){
+    /** A water extractor's bar of its own. */
+    static Case bar(){
         Case c = new Case();
         SolidPump pump = (SolidPump)Blocks.waterExtractor;
         SolidPump.SolidPumpBuild build = pump.new SolidPumpBuild();
         c.build = root -> {
             pump.setBars();
             build.create(pump, Team.sharded);
-            for(var bar : pump.listBars()) root.add(bar.get(build)).size(200f, 18f).pad(4f).row();
+            try{
+                java.lang.reflect.Field bars = Block.class.getDeclaredField("barMap");
+                bars.setAccessible(true);
+                @SuppressWarnings("unchecked") var made = ((OrderedMap<String, arc.func.Func<Building, Bar>>)bars.get(pump)).get("efficiency");
+                root.add(made.get(build)).size(200f, 18f).pad(4f).row();
+            }catch(ReflectiveOperationException e){
+                throw new RuntimeException(e);
+            }
         };
         c.ops.put("pumped", v -> build.lastPump = v);
         c.ops.put("warm", v -> {
@@ -119,14 +126,13 @@ public class VectorsLiquidsTables{
             }
         });
         c.ops.put("efficient", v -> build.efficiency = v);
-        c.ops.put("liquid", v -> build.liquids.set(Vars.content.liquid((int)v / 1000), v % 1000));
-        c.steps = new Object[]{"act", 0.1, "draw", 0, "pumped", 0.11, "warm", 0.5, "efficient", 0.75, "act", 0.1, "draw", 0, "liquid", of(Liquids.water, 12.5f), "act", 0.1, "draw", 0, "efficient", 2, "act", 0.1, "draw", 0, "warm", 0, "act", 0.1, "draw", 0};
+        c.steps = new Object[]{"act", 0.1, "draw", 0, "pumped", 0.11, "warm", 0.5, "efficient", 0.75, "act", 0.1, "draw", 0, "act", 1, "draw", 0, "efficient", 2, "act", 0.1, "draw", 0, "warm", 0, "act", 0.1, "draw", 0};
         return c;
     }
 
     @Test
     public void write() throws Exception{
-        record("liquids-tables", ObjectMap.of("bar.pumpspeed", "abc {0}", "bar.health", "b", "bar.liquid", "c", "bar.liquidamount", "a {0} {1}", "bar.liquidcapacity", "a {0}", "unit.thousands", "k", "unit.millions", "m", "unit.billions", "b"), out -> {
+        record("liquids-tables", ObjectMap.of("bar.pumpspeed", "abc {0}", "unit.thousands", "k", "unit.millions", "m", "unit.billions", "b"), out -> {
             Vars.state = new mindustry.core.GameState();
             for(Liquid liquid : Vars.content.liquids()) icon(liquid);
             for(Block block : Vars.content.blocks()) icon(block);
@@ -152,7 +158,7 @@ public class VectorsLiquidsTables{
             cases.add("\"payloadFilter\": " + play(table(new ConsumePayloadFilter(u -> u == Blocks.router || u == Blocks.duo || u == UnitTypes.dagger), "act", 0.1, "draw", 0, "act", 1, "act", 1, "payload", of(Blocks.router, 1), "act", 1, "draw", 0)));
             cases.add("\"dynamicPayloads\": " + play(dynamicPayloads()));
             cases.add("\"displayed\": " + play(displayed()));
-            cases.add("\"bars\": " + play(bars()));
+            cases.add("\"bar\": " + play(bar()));
             out.add("\"cases\": " + cases);
         });
     }

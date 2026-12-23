@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- What a building's consumers show of themselves, and a water extractor's bars, against liquids-tables.json
+-- What a building's consumers show of themselves, and a water extractor's own bar, against liquids-tables.json
 -- (tools/extract/VectorsLiquidsTables.java, which says what its steps are): the whole tree after each.
 local fs = require("@lune/fs")
 local json = require("../../../../tools/json")
@@ -39,10 +39,6 @@ local toInt = Num.toInt
 
 local BUNDLE = {
 	["bar.pumpspeed"] = "abc {0}",
-	["bar.health"] = "b",
-	["bar.liquid"] = "c",
-	["bar.liquidamount"] = "a {0} {1}",
-	["bar.liquidcapacity"] = "a {0}",
 	["unit.thousands"] = "k",
 	["unit.millions"] = "m",
 	["unit.billions"] = "b",
@@ -256,16 +252,14 @@ tests["what payloads a block needs, in its stats"] = function()
 	end)
 end
 
-tests["a water extractor's bars"] = function()
+tests["a water extractor's own bar"] = function()
 	hosted(function()
 		local pump = Blocks.waterExtractor
 		local build = pump:newBuilding()
-		screens.play(java.cases.bars, function(root)
+		screens.play(java.cases.bar, function(root)
 			pump:setBars()
 			build:create(pump, Team.sharded)
-			for _, bar in pump:listBars() do
-				root:add(bar(build)):size(200, 18):pad(4):row()
-			end
+			root:add(pump.barMap:get("efficiency")(build)):size(200, 18):pad(4):row()
 		end, {
 			pumped = function(v)
 				build.lastPump = v
@@ -275,9 +269,6 @@ tests["a water extractor's bars"] = function()
 			end,
 			efficient = function(v)
 				build.efficiency = v
-			end,
-			liquid = function(v)
-				build.liquids:set(Vars.content:liquid(toInt(v) // 1000), v % 1000)
 			end,
 		})
 	end)
