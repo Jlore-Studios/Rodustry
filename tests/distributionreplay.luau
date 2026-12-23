@@ -751,15 +751,6 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 		wake()
 		core:afterDestroyed()
 		settle()
-	elseif kind == "terrain" then
-		local tile, what = Vars.world:tile(op.x, op.y), block(op.name)
-		if op.kind == "floor" then
-			tile:setFloor(what)
-		elseif op.kind == "overlay" then
-			tile:setOverlay(what)
-		else
-			tile:setBlock(what)
-		end
 	elseif kind == "health" then
 		buildAt(op.x, op.y).health = toFloat(op.health)
 	elseif kind == "sectorDamage" then

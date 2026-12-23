@@ -2501,6 +2501,7 @@ public class VectorsDistribution{
         s.cores(Team.sharded.id, cores);
         s.reread();
         return s.end();
+    }
 
     /** MirrorFilter's guide over previews of many shapes, and the rectangle a preview's map takes. */
     static List<String> mirrorGuides() throws Exception{
