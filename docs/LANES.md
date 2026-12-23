@@ -48,7 +48,7 @@ Where this list differs from the table above, this list wins.
 | `maps` | `graphics/g3d` and what draws the planets |
 | `liquids` | `core/Control`, `core/Renderer` |
 | `mod` | `NetClient`, then the mods, admins, bans, trace, host and join dialogs |
-| `pathfinding` | The renderers in `mindustry/graphics`, `core/Renderer` |
+| `pathfinding` | The renderers in `mindustry/graphics` (`core/Renderer` is `liquids`') |
 | `view` | Pixmaps, fonts on screen, what is left in `mindustry/graphics` |
 | `arc` | `BaseDialog` first, then the general dialogs: about, settings, keys, language, colors, palette, files, icons, long texts, saves, loads, maps, custom games and rules, pause, game over, schematics |
 | `ui` | `Menus`, `Minimap`, `FileChooser`, `WaveGraph`; the chat, console, player list, menu, loading, fade and performance fragments; then the Roblox layer |
