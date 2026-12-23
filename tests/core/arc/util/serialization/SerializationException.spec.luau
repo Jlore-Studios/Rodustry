@@ -18,7 +18,8 @@ return {
 
 		local cause = Throwable.new("java.io.IOException", "gone")
 		local wrapped = SerializationException.new(cause)
-		assert.equal(wrapped:getMessage(), cause:toString())
+		-- Java's super("", cause), as the mod-json vectors show.
+		assert.equal(wrapped:getMessage(), "")
 		assert.equal(wrapped:getCause(), cause)
 	end,
 

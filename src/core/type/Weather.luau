@@ -1,26 +1,28 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Weather.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no weather entities, drawing, sound or attributes.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no drawing or sound; WeatherState is a module of its own.
 
 -- A kind of weather: rain, a sandstorm. Each one that is happening is a weather entity (a WeatherState), which the rules'
 -- weather entries (WeatherEntry, below) start.
 --
+-- Upstream nests the entity's component, WeatherStateComp, in this file. It is entities/comp/WeatherStateComp.luau here,
+-- and the class it generates is entities/WeatherState.luau.
+--
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The weather entity, WeatherState, which upstream generates from WeatherStateComp (below in upstream's file):
---     create, instance, isActive, remove and createWeather, which make or find one, and updateEffect, which applies the
---     status to units and loops the sound. update, drawOver and drawUnder, empty here as upstream's are, are for a
---     subclass to override.
---   - Drawing: the static drawParticles, drawRain, drawSplashes, drawNoiseLayers and drawNoise.
---   - attrs, an Attributes, and sound, a Sound, aren't made: Attributes and the sounds aren't ported (LICENSES.md).
---     The content dump gives the base weathers their attrs (a table of its values, as ContentData decodes an object of
---     a class it lacks); their sounds are nil.
+--   - Drawing: the static drawParticles, drawRain, drawSplashes, drawNoiseLayers and drawNoise. drawOver and drawUnder,
+--     empty here as upstream's are, are for a subclass to override.
+--   - sound, a Sound, is nil, and so are the base weathers': the sounds aren't ported (LICENSES.md). A client that has
+--     one would loop it in updateEffect.
+local Attributes = require("../world/blocks/Attributes")
 local ContentType = require("../ctype/ContentType")
+local Groups = require("../gen/Groups")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local Rand = require("../arc/math/Rand")
 local StatusEffects = require("../content/StatusEffects")
 local Time = require("../arc/util/Time")
 local UnlockableContent = require("../ctype/UnlockableContent")
+local WeatherState = require("../entities/WeatherState")
 local Weathers = require("../content/Weathers")
 
 local f32 = Num.f32
@@ -38,9 +40,8 @@ end
 -- drawing that uses it sets its seed first.)
 Weather.rand = Rand.new()
 
--- WeatherState::create, the weather entity's maker.
-local function createState(): any
-	return notPorted("WeatherState")
+local function vars(): any
+	return (require :: any)("../Vars")
 end
 
 -- Weather(name, type), and Weather(name), whose type is WeatherState::create.
@@ -49,7 +50,9 @@ function Weather.construct(self: Weather, name: string, type: (() -> any)?)
 	-- Default duration of this weather event in ticks.
 	self.duration = f32(10 * Time.toMinutes)
 	self.opacityMultiplier = 1
-	-- self.attrs = new Attributes(), and self.sound = Sounds.none: not ported (the header).
+	self.attrs = Attributes.new()
+	-- Sounds.none (the header).
+	self.sound = nil
 	self.soundVol = f32(0.1)
 	self.soundVolMin = 0
 	self.soundVolOscMag = 0
@@ -57,7 +60,7 @@ function Weather.construct(self: Weather, name: string, type: (() -> any)?)
 	self.hidden = false
 
 	-- internals
-	self.type = createState
+	self.type = WeatherState.create
 	self.status = StatusEffects.none
 	self.statusDuration = 60 * 2
 	self.statusAir = true
@@ -76,13 +79,20 @@ function Weather.new(name: string, type: (() -> any)?): Weather
 end
 
 -- create(), create(intensity) and create(intensity, duration): a weather entity of this weather.
-function Weather.create(_self: Weather, _intensity: number?, _duration: number?): any
-	return notPorted("WeatherState")
+function Weather.create(self: Weather, intensity: number?, duration: number?): any
+	local entity = self.type()
+	entity.intensity = Mathf.clamp(if intensity ~= nil then intensity else 1)
+	entity:init(self)
+	entity.life = if duration ~= nil then duration else self.duration
+	entity:add()
+	return entity
 end
 
 -- The weather entity of this weather that is happening, if any.
-function Weather.instance(_self: Weather): any?
-	return notPorted("WeatherState")
+function Weather.instance(self: Weather): any?
+	return Groups.weather:find(function(w: any): boolean
+		return w.weather == self
+	end)
 end
 
 function Weather.isActive(self: Weather): boolean
@@ -99,8 +109,24 @@ end
 function Weather.update(_self: Weather, _state: any) end
 
 -- Applies the status to the units it reaches, and loops the sound.
-function Weather.updateEffect(_self: Weather, _state: any)
-	notPorted("WeatherState")
+function Weather.updateEffect(self: Weather, state: any)
+	if self.status ~= StatusEffects.none then
+		if state.effectTimer <= 0 then
+			state.effectTimer = f32(self.statusDuration - 5)
+
+			Groups.unit:each(function(u: any)
+				if u:checkTarget(self.statusAir, self.statusGround) then
+					u:apply(self.status, self.statusDuration)
+				end
+			end)
+		else
+			state.effectTimer = f32(state.effectTimer - Time.delta)
+		end
+	end
+
+	if self.sound ~= nil and not vars().headless then
+		notPorted("sounds")
+	end
 end
 
 function Weather.drawOver(_self: Weather, _state: any) end

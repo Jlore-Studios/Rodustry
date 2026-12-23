@@ -1,7 +1,6 @@
 // Rodustry: original file (GPL-3.0).
-// The units lane's test vectors (docs/LANES.md): what upstream's weapons, mounts, build plans
-// and abilities do for fixed inputs,
-// written to RODUSTRY_OUT/vectors/units-<name>.json. Run it as Vectors.java is run:
+// The units lane's test vectors (docs/LANES.md): what upstream's weapons, mounts, build plans,
+// abilities and weather do for fixed inputs, written to RODUSTRY_OUT/vectors/units-<name>.json. Run it as Vectors.java is run:
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsUnits.java
 //
 // Floats are written as their bits (Float.floatToRawIntBits), so the specs compare them exactly.
@@ -15,10 +14,12 @@ import arc.math.*;
 import arc.math.geom.*;
 import arc.struct.*;
 import arc.util.*;
+import arc.util.pooling.*;
 import mindustry.*;
 import mindustry.content.*;
 import mindustry.core.*;
 import mindustry.ai.*;
+import mindustry.ai.types.*;
 import mindustry.entities.*;
 import mindustry.entities.abilities.*;
 import mindustry.entities.bullet.*;
@@ -29,6 +30,7 @@ import mindustry.gen.*;
 import mindustry.net.Net;
 import mindustry.type.*;
 import mindustry.type.weapons.*;
+import mindustry.type.weather.*;
 import mindustry.world.*;
 import org.junit.jupiter.api.*;
 
@@ -68,6 +70,8 @@ public class VectorsUnits{
                     save(dir, "synthetic", syntheticWeapons());
                     save(dir, "plans", plans());
                     save(dir, "abilities", abilities());
+                    save(dir, "weather", weather());
+                    save(dir, "mounts", mounts());
                 }catch(Throwable t){
                     error[0] = t;
                 }
@@ -998,5 +1002,170 @@ public class VectorsUnits{
         rules.unitHealthMultiplier = rules.unitDamageMultiplier = rules.unitBuildSpeedMultiplier = 1f;
         Time.clear();
         return log.json();
+    }
+
+    static final int WEATHER = 20, ENTRY = 21, WEATHER_TICKS = 90;
+
+    /** Weather that starts, overlaps, blows and affects units, fades, ends and is removed, by upstream's own Groups.update. */
+    static String weather() throws Exception{
+        Groups.resize(-Vars.finalWorldBounds, -Vars.finalWorldBounds, WORLD * 8 + Vars.finalWorldBounds * 2, WORLD * 8 + Vars.finalWorldBounds * 2);
+        // what the lightning and the liquids of the abilities left
+        Groups.clear();
+        Groups.updatePooling();
+        Weather plain = new Weather("rodustry-plain");
+        ParticleWeather gust = new ParticleWeather("rodustry-gust"), breeze = new ParticleWeather("rodustry-breeze");
+        Seq<Weather> all = Seq.with(plain, gust, breeze, Weathers.rain, Weathers.snow, Weathers.sandstorm, Weathers.sporestorm, Weathers.fog, Weathers.suspendParticles);
+        StatusEffect[] effects = {StatusEffects.none, StatusEffects.wet, StatusEffects.sporeSlowed, StatusEffects.burning};
+        AbilityUnit[] units = new AbilityUnit[UNITS];
+        for(int i = 0; i < UNITS; i++){
+            units[i] = new AbilityUnit(i);
+            units[i].type = UnitTypes.dagger;
+            Groups.unit.add(units[i]);
+        }
+        List<String> cases = new ArrayList<>();
+        for(int c = 0; c < 60; c++){
+            Rand rand = new Rand(seed + c);
+            log = new Log(64);
+            Time.clear();
+            // create makes the pool on its first call, and the pool exists after it
+            WeatherState.create();
+            Pools.get(WeatherState.class, () -> null).clear();
+            for(int i = 0; i < 3; i++){
+                Weather w = all.get(i);
+                w.duration = rand.random(200f, 500f);
+                w.status = effects[rand.random(effects.length - 1)];
+                w.statusDuration = rand.random(1f, 60f);
+                w.statusAir = rand.random(1) == 0;
+                w.statusGround = rand.random(2) != 0;
+                if(w instanceof ParticleWeather p) p.force = rand.random(3) == 0 ? rand.random(0.002f) : rand.random(20f);
+            }
+            for(AbilityUnit u : units){
+                u.hitSize = rand.random(4f, 40f);
+                u.set(rand.random(480f), rand.random(480f));
+                u.vel.setZero();
+                u.elevation = rand.random(1);
+            }
+            Mathf.rand.setSeed(seed + c + 1);
+            for(int tick = 0; tick < WEATHER_TICKS; tick++){
+                float delta = deltas[rand.random(deltas.length - 1)];
+                Time.setDeltaProvider(() -> delta);
+                Time.update();
+                Weather w = all.get(rand.random(1) == 0 ? rand.random(2) : rand.random(all.size - 1));
+                int action = rand.random(9);
+                float intensity = rand.random(-0.2f, 1.3f), duration = rand.random(1) == 0 ? rand.random(1f, 60f) : rand.random(230f, 330f);
+                float windX = rand.range(1f), windY = rand.range(1f);
+                if(action == 0){
+                    created(w.create());
+                }else if(action == 1){
+                    created(w.create(intensity));
+                }else if(action == 2){
+                    created(w.create(intensity, duration));
+                }else if(action == 3){
+                    Weather.createWeather(w, intensity, duration, windX, windY);
+                }else if(action == 4){
+                    w.remove();
+                }
+
+                Groups.update();
+
+                log.row(WEATHER, Groups.weather.size(), Groups.all.size(), Groups.sync.size(), Groups.draw.size());
+                for(int i = 0; i < all.size; i++){
+                    WeatherState found = all.get(i).instance();
+                    log.row(WEATHER, i, all.get(i).isActive(), found == null ? 0f : found.life);
+                }
+                for(WeatherState state : Groups.weather){
+                    log.row(STATE, all.indexOf(state.weather), state.intensity, state.opacity, state.life, state.effectTimer, state.windVector.x, state.windVector.y);
+                }
+                for(AbilityUnit u : units) log.row(UNIT, u.index, u.vel.x, u.vel.y);
+                log.row(RAND, (int)Mathf.rand.getState(0), (int)Mathf.rand.getState(1));
+            }
+            while(Groups.weather.size() > 0) Groups.weather.index(0).remove();
+            Groups.updatePooling();
+            log.row(WEATHER, Groups.all.size(), Groups.sync.size(), Groups.draw.size());
+            log.row(DRAWS, Mathf.rand.nextInt());
+            cases.add("{\"seed\": " + (seed + c) + ", \"log\": " + log.json() + "}");
+        }
+        for(AbilityUnit u : units) Groups.unit.remove(u);
+
+        log = new Log(1);
+        Mathf.rand.setSeed(seed);
+        for(Weather w : all){
+            entry(new Weather.WeatherEntry(w));
+            entry(new Weather.WeatherEntry(w, 0.3f, 7.7f, 2.1f, 9f));
+        }
+        entry(new Weather.WeatherEntry());
+        Time.clear();
+        return "{\"ticks\": " + WEATHER_TICKS + ", \"cases\": [\n" + String.join(",\n", cases) + "\n],\n\"durations\": ["
+            + bits(plain.duration) + "," + bits(gust.duration) + "," + bits(breeze.duration) + "], \"entries\": " + log.json() + "}\n";
+    }
+
+    /** A state as it is made, before anything updates it. */
+    static void created(WeatherState state){
+        log.row(CREATE, state.weather.id, state.intensity, state.opacity, state.life, state.effectTimer, state.windVector.x, state.windVector.y, state.isAdded());
+    }
+
+    static void entry(Weather.WeatherEntry e){
+        log.row(ENTRY, e.weather.id, e.minFrequency, e.maxFrequency, e.minDuration, e.maxDuration, e.cooldown, e.intensity, e.always);
+    }
+
+    static final int MOUNT_STEPS = 60;
+
+    /** A unit's own use of its mounts, for every unit type with weapons: making, aiming, controlling and removing them. */
+    static String mounts() throws Exception{
+        List<String> cases = new ArrayList<>();
+        int count = 0;
+        for(UnitType type : Vars.content.units()){
+            if(type.weapons.isEmpty()) continue;
+            int caseSeed = seed + count++;
+            Rand rand = new Rand(caseSeed);
+            log = new Log(32);
+            UnitEntity u = new UnitEntity(){};
+            UnitEntity other = new UnitEntity(){};
+            u.type = type;
+            u.team = Team.sharded;
+            u.controller(new NoAI());
+            u.setupWeapons(type);
+            log.row(CREATE, u.mounts.length);
+            for(int i = 0; i < u.mounts.length; i++) log.row(CREATE, u.mounts[i].weapon == type.weapons.get(i), u.mounts[i] instanceof mindustry.type.weapons.RepairBeamWeapon.HealBeamMount);
+            for(int step = 0; step < MOUNT_STEPS; step++){
+                if(rand.random(2) == 0) u.set(rand.random(400f), rand.random(400f));
+                for(WeaponMount mount : u.mounts){
+                    if(rand.random(2) == 0) mount.target = other;
+                    if(rand.random(2) == 0){
+                        mount.bullet = new ProbeBullet();
+                        mount.bullet.owner = rand.random(2) == 0 ? other : u;
+                        // a short one, less 10, is a float only once it is rounded
+                        mount.bullet.lifetime = rand.random(1f, rand.random(1) == 0 ? 4f : 90f);
+                    }
+                }
+                // on the unit, inside its least distance or anywhere
+                float reach = rand.random(4) == 0 ? 0f : rand.random(1) == 0 ? 6f : 300f;
+                float x = u.x + rand.range(reach), y = u.y + rand.range(reach), rotation = rand.random(360f);
+                boolean first = rand.random(1) == 0, second = rand.random(1) == 0;
+                List<Bullet> bullets = new ArrayList<>();
+                for(WeaponMount mount : u.mounts) bullets.add(mount.bullet);
+                switch(rand.random(8)){
+                    case 0 -> u.aim(x, y);
+                    case 1 -> u.aim(x, y, first);
+                    case 2 -> u.aim(new Vec2(x, y));
+                    case 3 -> u.controlWeapons(first);
+                    case 4 -> u.controlWeapons(first, second);
+                    case 5 -> u.setWeaponRotation(rotation);
+                    case 6 -> u.disarmed = first;
+                    default -> {
+                        field(u, "added").set(u, true);
+                        u.remove();
+                    }
+                }
+                log.row(UNIT, u.x, u.y, u.aimX, u.aimY, u.isRotate(), u.isShooting, u.canShoot());
+                for(int i = 0; i < u.mounts.length; i++){
+                    WeaponMount m = u.mounts[i];
+                    log.row(MOUNT, m.rotation, m.rotate, m.shoot, m.aimX, m.aimY, m.target != null, m.bullet != null, bullets.get(i) == null ? 0f : bullets.get(i).time);
+                }
+            }
+            log.row(DRAWS, rand.nextInt());
+            cases.add("{\"unit\": " + quote(type.name) + ", \"seed\": " + caseSeed + ", \"log\": " + log.json() + "}");
+        }
+        return "{\"steps\": " + MOUNT_STEPS + ", \"cases\": [\n" + String.join(",\n", cases) + "\n]}\n";
     }
 }
