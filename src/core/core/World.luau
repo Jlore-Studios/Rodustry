@@ -576,7 +576,7 @@ function World.loadMap(self: World, map: any, checkRules: any?)
 	if not Vars.headless then
 		if state.teams:cores(rules.defaultTeam).size == 0 and not rules.pvp then
 			self.invalidMap = true
-			Vars.ui:showErrorMessage(Core.bundle:format("map.nospawn", rules.defaultTeam:coloredName()))
+			Vars.ui:showErrorMessage(Core.bundle:format("map.nospawn", { rules.defaultTeam:coloredName() }))
 		elseif rules.pvp then -- pvp maps need two cores to be valid
 			if state.teams:getActive():count(hasCore) < 2 then
 				self.invalidMap = true
@@ -585,7 +585,7 @@ function World.loadMap(self: World, map: any, checkRules: any?)
 		elseif rules.attackMode then -- attack maps need two cores to be valid
 			self.invalidMap = state.rules.waveTeam:data():noCores()
 			if self.invalidMap then
-				Vars.ui:showErrorMessage(Core.bundle:format("map.nospawn.attack", rules.waveTeam:coloredName()))
+				Vars.ui:showErrorMessage(Core.bundle:format("map.nospawn.attack", { rules.waveTeam:coloredName() }))
 			end
 		end
 	else

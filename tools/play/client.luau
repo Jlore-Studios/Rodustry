@@ -303,6 +303,14 @@ local function tap(x: number, y: number)
 end
 
 local function touch(button_: any)
+	-- What has not been drawn yet has no place: a table is laid out as it is drawn.
+	local function settle(element: any)
+		if element ~= nil then
+			settle(element.parent)
+			element:validate()
+		end
+	end
+	settle(button_)
 	local pane = button_.parent
 	while pane ~= nil do
 		if Obj.instanceOf(pane, ScrollPane) then
@@ -377,25 +385,24 @@ local function say(text: string)
 	touch(found)
 end
 
--- The first element after the one that says `text`, in the order they are drawn, that `is` takes.
-local function after(text: string, is: (element: any) -> boolean): any
-	local passed, found = false, nil
+-- The first element after the one that says `text`, in the order they are drawn, that `is` takes. With `under`, the one
+-- after that heading.
+local function after(text: string, is: (element: any) -> boolean, under: string?): any
+	local passed, found, heading = false, nil, under
 	local function look(group: any)
-		for _, child in group:getChildren() do
+		for _, child in inside(group) do
 			if found ~= nil then
 				return
-			elseif child.visible ~= false then
-				if passed and is(child) then
-					found = child
-				elseif
-					child.getText ~= nil
-					and not Obj.instanceOf(child, TextField)
-					and tostring(child:getText()) == text
-				then
-					passed = true
-				elseif child.getChildren ~= nil then
-					look(child)
-				end
+			end
+			local says = if child.getText ~= nil and not Obj.instanceOf(child, TextField)
+				then tostring(child:getText())
+				else nil
+			if passed and is(child) then
+				found = child
+			elseif says ~= nil and says == (heading or text) then
+				passed, heading = heading == nil, nil
+			elseif child.getChildren ~= nil then
+				look(child)
 			end
 		end
 	end
@@ -441,11 +448,11 @@ local function write(text: string)
 	play(5)
 end
 
--- Writes over what is in the field beside a label.
-local function fill(label: string, text: string)
+-- Writes over what is in the field beside a label, the one under a heading if there are more.
+local function fill(label: string, text: string, under: string?)
 	local field = after(label, function(element: any): boolean
 		return Obj.instanceOf(element, TextField)
-	end)
+	end, under)
 	assert(field ~= nil, `no field at {label}`)
 	touch(field)
 	uis.InputBegan:fire(players.event("Keyboard", "LeftControl"), false)
