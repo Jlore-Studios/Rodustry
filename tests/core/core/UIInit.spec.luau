@@ -1,0 +1,249 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- The whole interface that UI.init makes, on a computer and on a phone, in the menu and in a game, against Java's. The
+-- steps and the stand-ins are tools/extract/VectorsUiInit.java's.
+local fs = require("@lune/fs")
+local assert = require("../../assert")
+local json = require("../../../tools/json")
+local keep = require("../../keep")
+local scenes = require("../../scenes")
+local stages = require("../../stages")
+local BlockIndexer = require("../../../src/core/ai/BlockIndexer")
+local Camera = require("../../../src/core/arc/graphics/Camera")
+local Class = require("../../../src/core/java/Class")
+local ContentLoader = require("../../../src/core/core/ContentLoader")
+local Core = require("../../../src/core/arc/Core") :: any
+local Events = require("../../../src/core/arc/Events")
+local FileSystem = require("../../../src/core/java/FileSystem") :: any
+local InputHandler = require("../../../src/core/input/InputHandler") :: any
+local KeyboardDevice = require("../../../src/core/arc/input/KeyboardDevice")
+local MenuRenderer = require("../../../src/core/graphics/MenuRenderer") :: any
+local Obj = require("../../../src/core/java/Obj")
+local Player = require("../../../src/core/entities/Player") :: any
+local Settings = require("../../../src/core/arc/Settings")
+local Tiles = require("../../../src/core/world/Tiles")
+local Time = require("../../../src/core/arc/util/Time")
+local UI = require("../../../src/core/core/UI") :: any
+local UnlockableContent = require("../../../src/core/ctype/UnlockableContent")
+local Vars = require("../../../src/core/Vars") :: any
+local Vec2 = require("../../../src/core/arc/math/geom/Vec2")
+local Version = require("../../../src/core/core/Version") :: any
+local World = require("../../../src/core/core/World") :: any
+
+local tell = stages.tell
+
+-- VectorsUiInit.java's FRAMES
+local FRAMES = 30
+
+local BUNDLE = { ["unit.billions"] = "b", ["unit.millions"] = "mm", ["unit.thousands"] = "kk" }
+
+-- The dialogs that init has only a stand-in for. A change that ports one takes it out of here.
+local ABSENT = {
+	effects = "EffectsDialog",
+	editor = "MapEditorDialog",
+	restart = "GameOverDialog",
+	join = "JoinDialog",
+	discord = "DiscordDialog",
+	load = "LoadDialog",
+	custom = "CustomGameDialog",
+	database = "DatabaseDialog",
+	host = "HostDialog",
+	paused = "PausedDialog",
+	bans = "BansDialog",
+	admins = "AdminsDialog",
+	traces = "TraceDialog",
+	maps = "EditorMapsDialog",
+	content = "ContentInfoDialog",
+	planet = "PlanetDialog",
+	research = "ResearchDialog",
+	mods = "ModsDialog",
+	schematics = "SchematicsDialog",
+	campaignComplete = "CampaignCompleteDialog",
+	campaignRules = "CampaignRulesDialog",
+}
+-- The parts that aren't elements, whose class is their module.
+local PARTS = {
+	menufrag = "MenuFragment",
+	hudfrag = "HudFragment",
+	hints = "HintsFragment",
+	minimapfrag = "MinimapFragment",
+	listfrag = "PlayerListFragment",
+	loadfrag = "LoadingFragment",
+	perffrag = "PerformanceFragment",
+}
+
+local function no(): boolean
+	return false
+end
+
+local function zero(): number
+	return 0
+end
+
+local vectors: any = nil
+
+local function play(case: string, mobile: boolean)
+	if vectors == nil then
+		vectors = json.decode(fs.readFile("data/upstream/vectors/uiinit.json"))
+	end
+	-- what upstream's init made, in the order of its fields
+	local parts = {}
+	for field, class in string.gmatch(vectors.cases[case][1][5], "(%w+) (%u%w+) ") do
+		table.insert(parts, { field, class })
+	end
+	assert.equal(#parts, 37)
+
+	local function resize(width: number, height: number)
+		scenes.screen.width, scenes.screen.height = width, height
+		Vars.ui:resize(width, height)
+	end
+	local acts: { () -> () } = {
+		function()
+			local ui = Vars.ui
+			for _, part in parts do
+				local field, class = part[1], part[2]
+				local value = ui[field]
+				if ABSENT[field] ~= nil then
+					assert.equal(ABSENT[field], class)
+					assert.equal(value:isShown(), false)
+					assert.errors(function()
+						value:show()
+					end, `not yet ported ({class}.show)`)
+					assert.errors(function()
+						value.titleTable = nil
+					end, `not yet ported ({class}.titleTable)`)
+				elseif PARTS[field] ~= nil then
+					local module = require(`../../../src/core/ui/fragments/{PARTS[field]}`) :: any
+					assert.equal(getmetatable(value) == module, true, field)
+					assert.equal(PARTS[field], class)
+				else
+					assert.equal(string.match((Class.of(value) :: any):getName(), "[^.$]+$"), class, field)
+				end
+				tell(field, class)
+			end
+		end,
+		function()
+			tell(UI.billions, UI.millions, UI.thousands)
+		end,
+		function()
+			resize(500, 700)
+		end,
+		function()
+			resize(900, 450)
+		end,
+		function()
+			for _ = 1, FRAMES do
+				Core.scene:act(0.1)
+			end
+		end,
+	}
+
+	local new, version, system = MenuRenderer.new, table.clone(Version), FileSystem.current
+	-- It has its own vectors, and makes a world.
+	function MenuRenderer.new(): any
+		return {
+			render = function()
+				tell("render")
+			end,
+		}
+	end
+	Version.build, Version.revision, Version.modifier, Version.type = 160, 8, "abc", "official"
+	local iconless: { any } = {}
+	local billions, millions, thousands = UI.billions, UI.millions, UI.thousands
+	local ok, thrown = pcall(stages.play, vectors, BUNDLE, vectors.cases[case], function(_root: any)
+		Events.clear()
+		FileSystem.current = FileSystem.memory()
+		Vars.mobile = mobile
+		if Vars.content == nil then
+			Vars.content = ContentLoader.new()
+			Vars.content:createBaseContent()
+		end
+		Time.clear()
+		-- what isn't a time starts it from 0
+		local delta = Time.delta
+		Time.delta = math.huge
+		Time.update()
+		Time.delta = delta
+		for _ = 1, 20 do
+			Time.update()
+		end
+		local pointer = scenes.pointer
+		pointer.x, pointer.y = 0, 0
+		pointer.keyboard = KeyboardDevice.new()
+		pointer.mouseReturn = Vec2.new()
+		scenes.screen.getFramesPerSecond = zero
+		local settings = Settings.new()
+		for name, value in
+			{
+				chatopacity = 60,
+				console = false,
+				showperformance = false,
+				macnotch = false,
+				locale = "en",
+				communityservers = false,
+			} :: { [string]: any }
+		do
+			settings:put(name, value)
+		end
+		Core.settings = settings
+		Core.camera = Camera.new()
+		Vars.locales = {}
+		Vars.player = Player.create()
+		Vars.world = setmetatable({ tiles = Tiles.new(20, 10) }, World)
+		Vars.mods = { hasContentErrors = no }
+		Vars.logic = { isWaitingWave = no }
+		Vars.spawner = { playerNear = no, isSpawning = no }
+		Vars.netServer = { isWaitingForPlayers = no }
+		local input: any = setmetatable({}, InputHandler)
+		InputHandler.construct(input)
+		Vars.netClient = { getPing = zero }
+		Vars.control = { saves = { isSaving = no, getTotalPlaytime = zero }, input = input }
+		Vars.indexer = BlockIndexer.new()
+		Vars.renderer = { isCutscene = no, minimap = {
+			getRegion = function(): any
+				return nil
+			end,
+		} }
+		-- the dialogs and the hints list content by its icon
+		Vars.content:each(function(content: any)
+			if Obj.instanceOf(content, UnlockableContent) and content.uiIcon == nil then
+				content.uiIcon = Core.atlas:find("icon")
+				table.insert(iconless, content)
+			end
+		end)
+		UI.billions, UI.millions, UI.thousands = nil, nil, nil
+		Vars.ui:init()
+		-- the editor's blocks are in the HUD's own vectors
+		Core.scene:find("waves/editor"):getChildren():each(function(e: any)
+			if e.clearChildren ~= nil and e.name == "editor" then
+				e:clearChildren()
+			end
+		end)
+	end, function(n)
+		acts[n + 1]()
+	end, {}, {})
+	MenuRenderer.new = new
+	for _, content in iconless do
+		content.uiIcon = nil
+	end
+	for name, value in version do
+		Version[name] = value
+	end
+	FileSystem.current = system
+	UI.billions, UI.millions, UI.thousands = billions, millions, thousands
+	if not ok then
+		error(thrown, 0)
+	end
+end
+
+local tests = {}
+
+tests["a computer's interface is Java's"] = function()
+	play("computer", false)
+end
+
+tests["a phone's interface is Java's"] = function()
+	play("phone", true)
+end
+
+return keep({ Vars, Core }, tests)
