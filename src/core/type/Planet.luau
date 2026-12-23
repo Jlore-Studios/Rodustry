@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Planet.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data, init's clip radius, sector loop and tech-tree wiring, and the data-only methods; no map generation, settings, sound or campaign.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data, init's clip radius, sector loop and tech-tree wiring, and the data-only methods; no settings or campaign.
 --
 -- A planet: serpulo, erekir. ContentData builds the base game's from the dump
 -- (src/core/content/data/planet.luau); init gives the dump's nested sectors their Sector class and the planet
@@ -27,7 +27,6 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - Settings (Core.settings): saveRules, loadRules, loadStats, saveStats, clearStats, getLastSector and
 --     setLastSector.
---   - Sound and music: launchMusic, ambientMusic and darkMusic stay nil (LICENSES.md).
 --   - Campaign: applyRules, applyDefaultRules' JsonIO (done by hand above), stats() and CampaignStats.
 --   - Blocks as floors: preset (it sets a floor), timeDestroy's replacements.
 local Angles = require("../arc/math/Angles")
@@ -43,6 +42,7 @@ local Intersector3D = require("../arc/math/geom/Intersector3D")
 local Mat3D = require("../arc/math/geom/Mat3D")
 local Mathf = require("../arc/math/Mathf")
 local MeshBuilder = require("../graphics/g3d/MeshBuilder")
+local Musics = require("../gen/Musics")
 local Num = require("../java/Num")
 local ObjectIntMap = require("../arc/struct/ObjectIntMap")
 local ObjectMap = require("../arc/struct/ObjectMap")
@@ -274,7 +274,7 @@ function Planet.construct(self: Planet, name: string, parent: Planet?, radius: n
 	-- Icon as displayed in the planet selection dialog. This is a string, as drawables are null at load time.
 	self.icon = "planet"
 	-- Plays in the planet dialog when this planet is selected.
-	self.launchMusic = nil
+	self.launchMusic = Musics.launch
 	-- Overrides random ambient music to be played.
 	self.ambientMusic = nil
 	-- Overrides music that is played in certain situations, like during boss waves or low core health.

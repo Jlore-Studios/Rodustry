@@ -1,18 +1,19 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Item.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but createIcons.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: a generated frame is asked of the packer and the atlas as upstream does.
 
 -- An item: a resource that conveyors carry, drills mine and blocks cost.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": createIcons (Pixmap). isOnPlanet is UnlockableContent's,
--- which waits for Planets.
+-- isOnPlanet is UnlockableContent's, which waits for Planets.
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
 local Core = require("../arc/Core")
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
 local LAccess = require("../logic/LAccess")
+local MultiPacker = require("../graphics/MultiPacker")
 local Num = require("../java/Num")
+local Pixmaps = require("../arc/graphics/Pixmaps")
 local Senseable = require("../logic/Senseable")
 local Stat = require("../world/meta/Stat")
 local TextureRegion = require("../arc/graphics/g2d/TextureRegion")
@@ -25,10 +26,6 @@ local Item = setmetatable({}, UnlockableContent)
 Item.__index = Item
 
 export type Item = any
-
-local function notPorted(what: string): never
-	error(`Item: not yet ported ({what})`, 3)
-end
 
 -- Item(name, color), and Item(name), whose color is a new black.
 function Item.construct(self: Item, name: string, color: any?)
@@ -128,8 +125,28 @@ function Item.getContentType(_self: Item): any
 	return ContentType.item
 end
 
-function Item.createIcons(_self: Item, _packer: any)
-	notPorted("Pixmap")
+function Item.createIcons(self: Item, packer: any)
+	UnlockableContent.createIcons(self, packer)
+
+	-- create transitions
+	if self.frames > 0 and self.transitionFrames > 0 then
+		local pixmaps: { any } = {}
+
+		for i = 1, self.frames do
+			pixmaps[i] = packer:get(self.name .. i)
+		end
+
+		for i = 0, self.frames - 1 do
+			for j = 1, self.transitionFrames do
+				local f = Num.f32(j / (self.transitionFrames + 1))
+				local index = i * (self.transitionFrames + 1) + j
+
+				local res = Pixmaps.blend(pixmaps[i + 1], pixmaps[(i + 1) % self.frames + 1], f)
+				packer:add(MultiPacker.PageType.main, `{self.name}-t{index}`, res)
+				res:dispose()
+			end
+		end
+	end
 end
 
 function Item.sense(self: Item, sensor: any): number

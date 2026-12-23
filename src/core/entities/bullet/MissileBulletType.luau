@@ -9,6 +9,7 @@
 local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
 local BasicBulletType = require("./BasicBulletType")
+local Sounds = require("../../gen/Sounds")
 
 local f32 = Num.f32
 
@@ -27,7 +28,7 @@ function MissileBulletType.construct(self: MissileBulletType, speed: number?, da
 	self.shrinkY = 0
 	self.width = 8
 	self.height = 8
-	self.hitSound = nil
+	self.hitSound = Sounds.explosion
 	self.trailChance = f32(0.2)
 	self.lifetime = 52
 end

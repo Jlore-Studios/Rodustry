@@ -1,6 +1,5 @@
 {
   "about": "Two mass drivers that shoot at a third in turn, which passes the items on to a fourth.",
-  "pending": "the world's tiles and buildings (world), items through blocks (distribution), power (power), bullets (bullets)",
   "map": {"width": 36, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false, "unitPayloadUpdate": false},
   "blocks": [

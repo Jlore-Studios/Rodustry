@@ -19,6 +19,7 @@
 -- The kinds:
 --   SPRITE   a region of a texture: rect(i) places it, uv(i) is the region, color(i) and mixColor(i) tint it. source(i)
 --            is the Texture, or nil for a region without one. The region itself isn't kept: upstream cuts one it reuses.
+--            image(i) is a Pixmap of the texture's pixels, for one made as the game runs, such as a canvas's.
 --   QUAD     four corners of a texture: corner(i, n) gives each one's place, color and texture coordinates. source(i) is
 --            the Texture.
 --   The rest are steps between draws, with source(i) what they are about:
@@ -82,6 +83,8 @@ function DrawList.new(): DrawList
 	self.records = 0
 	-- By record, from 1: what it draws, its Blending, and the shader set when it was drawn, or false.
 	self.sources = {} :: { any }
+	-- By record, the image its texture had when it was drawn, or false for one without pixels.
+	self.images = {} :: { any }
 	self.blendings = {} :: { any }
 	self.shaders = {} :: { any }
 	-- The records drawn, in order, from 1.
@@ -202,6 +205,8 @@ function DrawList.draw(
 	rotation: number
 )
 	local r = record(self, SPRITE, region.texture)
+	local texture = region.texture
+	self.images[r + 1] = texture ~= nil and texture.image or false
 	local data, at = self.data, r * STRIDE
 	writef32(data, at + 8, self.mixColorPacked)
 	writef32(data, at + 12, self.colorPacked)
@@ -228,6 +233,7 @@ function DrawList.drawVertices(self: DrawList, texture: any, vertices: { number 
 	local size = if count == 20 then 5 else 6
 	for first = offset, offset + count - 1, size * 4 do
 		local r = record(self, QUAD, texture)
+		self.images[r + 1] = texture ~= nil and texture.image or false
 		local data, at = self.data, r * STRIDE
 		writef32(data, at + 8, if size == 5 then 0 else vertices[first + 6])
 		for corner = 0, 3 do
@@ -344,6 +350,11 @@ end
 
 function DrawList.source(self: DrawList, i: number): any
 	return self.sources[self.order[i + 1] + 1]
+end
+
+-- For a sprite or a quad of a texture with pixels: the Pixmap it had when it was drawn, or nil.
+function DrawList.image(self: DrawList, i: number): any
+	return self.images[self.order[i + 1] + 1] or nil
 end
 
 function DrawList.blend(self: DrawList, i: number): any
