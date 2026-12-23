@@ -1,0 +1,67 @@
+{"scenario": "turret-parallax", "samples": [
+{"tick": 0, "builds": [
+  {"at": "7,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "8,10", "block": "parallax", "team": "sharded", "rotation": 90.0, "health": 640.0, "efficiency": 0.0, "power": 0.0, "target": null, "lastX": 0.0, "lastY": 0.0, "strength": 0.0, "any": false}], "unitList": [
+  {"type": "horizon", "team": "crux", "x": 272.0, "y": 112.0, "rotation": 180.0, "health": 2000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0},
+  {"type": "dagger", "team": "crux", "x": 160.0, "y": 80.0, "rotation": 180.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "c80f009cd532dbfd,0b86d4640c4c5ec2"},
+{"tick": 20, "builds": [
+  {"at": "7,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "8,10", "block": "parallax", "team": "sharded", "rotation": 7.6021028, "health": 640.0, "efficiency": 1.0, "power": 1.0, "target": "horizon", "lastX": 271.05173, "lastY": 111.10075, "strength": 0.79410887, "any": true}], "unitList": [
+  {"type": "horizon", "team": "crux", "x": 271.05173, "y": 111.10075, "rotation": 180.0, "health": 1995.5, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": -0.39230803, "vel.y": -0.05270298},
+  {"type": "dagger", "team": "crux", "x": 160.0, "y": 80.0, "rotation": 177.5104, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "1a6d633f7b8af52b,78d258ba5cbb7255"},
+{"tick": 40, "builds": [
+  {"at": "7,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "8,10", "block": "parallax", "team": "sharded", "rotation": 7.3149633, "health": 631.0, "efficiency": 1.0, "power": 1.0, "target": "horizon", "lastX": 257.18024, "lastY": 108.284996, "strength": 0.9749685, "any": true}], "unitList": [
+  {"type": "horizon", "team": "crux", "x": 257.18024, "y": 108.284996, "rotation": 180.0, "health": 1985.5, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": -0.96970594, "vel.y": -0.12738955},
+  {"type": "dagger", "team": "crux", "x": 160.0, "y": 80.0, "rotation": 177.5104, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "7bdcd67396858d12,02036d5fe5d27721"},
+{"tick": 60, "builds": [
+  {"at": "7,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "8,10", "block": "parallax", "team": "sharded", "rotation": 7.1035156, "health": 613.0, "efficiency": 1.0, "power": 1.0, "target": "horizon", "lastX": 233.59763, "lastY": 104.63677, "strength": 0.99695677, "any": true}], "unitList": [
+  {"type": "horizon", "team": "crux", "x": 233.59763, "y": 104.63677, "rotation": 180.0, "health": 1975.5, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": -1.308108, "vel.y": -0.1676263},
+  {"type": "dagger", "team": "crux", "x": 160.0, "y": 80.0, "rotation": 177.5104, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "36fce5d0dfe31879,05f7d9df05b9023d"},
+{"tick": 80, "builds": [
+  {"at": "7,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "8,10", "block": "parallax", "team": "sharded", "rotation": 7.136836, "health": 604.0, "efficiency": 1.0, "power": 1.0, "target": "horizon", "lastX": 204.26271, "lastY": 101.06154, "strength": 0.99963, "any": true}], "unitList": [
+  {"type": "horizon", "team": "crux", "x": 204.26271, "y": 101.06154, "rotation": 180.0, "health": 1965.5, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": -1.5248787, "vel.y": -0.1924348},
+  {"type": "dagger", "team": "crux", "x": 160.0, "y": 80.0, "rotation": 177.5104, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "e62945fd78984d54,3955830eeba8d378"},
+{"tick": 100, "builds": [
+  {"at": "7,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "8,10", "block": "parallax", "team": "sharded", "rotation": 7.6164646, "health": 586.0, "efficiency": 1.0, "power": 1.0, "target": "horizon", "lastX": 170.54654, "lastY": 97.71277, "strength": 0.999955, "any": true}], "unitList": [
+  {"type": "horizon", "team": "crux", "x": 170.54654, "y": 97.71277, "rotation": 187.61647, "health": 1955.5, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": -1.692631, "vel.y": -0.22561665},
+  {"type": "dagger", "team": "crux", "x": 160.0, "y": 80.0, "rotation": 177.5104, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "071e894b6626ff55,6fe50c56a0087f67"},
+{"tick": 120, "builds": [
+  {"at": "7,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "8,10", "block": "parallax", "team": "sharded", "rotation": 8.273516, "health": 577.0, "efficiency": 1.0, "power": 1.0, "target": "horizon", "lastX": 136.74747, "lastY": 93.99683, "strength": 0.9999945, "any": true}], "unitList": [
+  {"type": "horizon", "team": "crux", "x": 136.74747, "y": 93.99683, "rotation": 188.27353, "health": 1945.5, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": -1.692669, "vel.y": -0.24483268},
+  {"type": "dagger", "team": "crux", "x": 160.0, "y": 80.0, "rotation": 177.5104, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "2c79951bce0f80c5,51e2808a8cc3fc77"},
+{"tick": 140, "builds": [
+  {"at": "7,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "8,10", "block": "parallax", "team": "sharded", "rotation": 8.844689, "health": 568.0, "efficiency": 1.0, "power": 1.0, "target": "horizon", "lastX": 103.633125, "lastY": 89.54482, "strength": 0.9999993, "any": true}], "unitList": [
+  {"type": "horizon", "team": "crux", "x": 103.633125, "y": 89.54482, "rotation": 188.8447, "health": 1935.5, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": -1.692652, "vel.y": -0.26272804},
+  {"type": "dagger", "team": "crux", "x": 160.0, "y": 80.0, "rotation": 177.5104, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "072776f88edead4c,21d1bc2f2c00e216"},
+{"tick": 160, "builds": [
+  {"at": "7,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "8,10", "block": "parallax", "team": "sharded", "rotation": 6.5834203, "health": 550.0, "efficiency": 1.0, "power": 1.0, "target": "horizon", "lastX": 71.05119, "lastY": 84.35214, "strength": 0.99999976, "any": true}], "unitList": [
+  {"type": "horizon", "team": "crux", "x": 71.05119, "y": 84.35214, "rotation": 186.58342, "health": 1925.5, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": -1.6445501, "vel.y": -0.21137938},
+  {"type": "dagger", "team": "crux", "x": 160.0, "y": 80.0, "rotation": 177.5104, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "33181a7815f713ed,58fdaa0fd2c4274c"},
+{"tick": 180, "builds": [
+  {"at": "7,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "8,10", "block": "parallax", "team": "sharded", "rotation": 187.21501, "health": 541.0, "efficiency": 1.0, "power": 1.0, "target": "horizon", "lastX": 39.07429, "lastY": 80.338104, "strength": 0.99999976, "any": true}], "unitList": [
+  {"type": "horizon", "team": "crux", "x": 39.07429, "y": 80.338104, "rotation": 186.53683, "health": 1922.5, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": -1.5821618, "vel.y": -0.11877393},
+  {"type": "dagger", "team": "crux", "x": 160.0, "y": 80.0, "rotation": 177.5104, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "7ba61f4163e1c9ea,ab668c8db852501d"},
+{"tick": 200, "builds": [
+  {"at": "7,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 14.727999, "efficiency": 0.0, "power": 0.0},
+  {"at": "8,10", "block": "parallax", "team": "sharded", "rotation": 179.54141, "health": 465.706, "efficiency": 1.0, "power": 1.0, "target": "horizon", "lastX": 10.017944, "lastY": 84.464134, "strength": 0.99999976, "any": true}], "unitList": [
+  {"type": "horizon", "team": "crux", "x": 10.017944, "y": 84.464134, "rotation": 123.47095, "health": 1912.5, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": -0.95198846, "vel.y": 1.2070816},
+  {"type": "dagger", "team": "crux", "x": 160.0, "y": 80.0, "rotation": 177.5104, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "d0d7f861638dcb71,c51c8774e9f390eb"},
+{"tick": 220, "builds": [
+  {"at": "7,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 14.727999, "efficiency": 0.0, "power": 0.0},
+  {"at": "8,10", "block": "parallax", "team": "sharded", "rotation": 152.27678, "health": 456.706, "efficiency": 1.0, "power": 1.0, "target": "horizon", "lastX": 12.877477, "lastY": 112.96858, "strength": 0.99999976, "any": true}], "unitList": [
+  {"type": "horizon", "team": "crux", "x": 12.877477, "y": 112.96858, "rotation": 33.470947, "health": 1902.5, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 1.3544432, "vel.y": 0.98707306},
+  {"type": "dagger", "team": "crux", "x": 160.0, "y": 80.0, "rotation": 177.5104, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "4a52d7a6a7454a49,606af9ca6737686e"},
+{"tick": 240, "builds": [
+  {"at": "7,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 14.727999, "efficiency": 0.0, "power": 0.0},
+  {"at": "8,10", "block": "parallax", "team": "sharded", "rotation": 134.50734, "health": 438.706, "efficiency": 1.0, "power": 1.0, "target": "horizon", "lastX": 42.53203, "lastY": 109.90975, "strength": 0.99999976, "any": true}], "unitList": [
+  {"type": "horizon", "team": "crux", "x": 42.53203, "y": 109.90975, "rotation": 314.50735, "health": 1892.5, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 1.2002566, "vel.y": -1.2220503},
+  {"type": "dagger", "team": "crux", "x": 160.0, "y": 80.0, "rotation": 177.5104, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "91a9a13af847ab50,4cfc3c1b635d1e39"}
+]}

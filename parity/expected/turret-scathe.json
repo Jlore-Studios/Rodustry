@@ -1,0 +1,52 @@
+{"scenario": "turret-scathe", "samples": [
+{"tick": 0, "builds": [
+  {"at": "7,8", "block": "scathe", "team": "sharded", "rotation": 90.0, "health": 3520.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 40, "reloadCounter": 0.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 0.0, "totalShots": 0, "barrelCounter": 0, "target": null}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 480.0, "y": 64.0, "rotation": 180.0, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "c80f009cd532dbfd,0b86d4640c4c5ec2"},
+{"tick": 60, "builds": [
+  {"at": "7,8", "block": "scathe", "team": "sharded", "rotation": 53.100243, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 40, "reloadCounter": 60.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 0.70428765, "totalShots": 0, "barrelCounter": 0, "target": "conquer"}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 480.0, "y": 64.0, "rotation": 180.0, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "c80f009cd532dbfd,0b86d4640c4c5ec2"},
+{"tick": 120, "builds": [
+  {"at": "7,8", "block": "scathe", "team": "sharded", "rotation": 359.4544, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 40, "reloadCounter": 120.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 0.9524474, "totalShots": 0, "barrelCounter": 0, "target": "conquer"}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 480.0, "y": 64.0, "rotation": 180.0, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "c80f009cd532dbfd,0b86d4640c4c5ec2"},
+{"tick": 180, "builds": [
+  {"at": "7,8", "block": "scathe", "team": "sharded", "rotation": 359.4544, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 40, "reloadCounter": 180.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 0.9923533, "totalShots": 0, "barrelCounter": 0, "target": "conquer"}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 480.0, "y": 64.0, "rotation": 180.0, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "c80f009cd532dbfd,0b86d4640c4c5ec2"},
+{"tick": 240, "builds": [
+  {"at": "7,8", "block": "scathe", "team": "sharded", "rotation": 359.4544, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 40, "reloadCounter": 240.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 0.9987703, "totalShots": 0, "barrelCounter": 0, "target": "conquer"}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 480.0, "y": 64.0, "rotation": 180.0, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "c80f009cd532dbfd,0b86d4640c4c5ec2"},
+{"tick": 300, "builds": [
+  {"at": "7,8", "block": "scathe", "team": "sharded", "rotation": 359.4544, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 40, "reloadCounter": 300.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 0.99980223, "totalShots": 0, "barrelCounter": 0, "target": "conquer"}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 480.0, "y": 64.0, "rotation": 180.0, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "c80f009cd532dbfd,0b86d4640c4c5ec2"},
+{"tick": 360, "builds": [
+  {"at": "7,8", "block": "scathe", "team": "sharded", "rotation": 359.4544, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 40, "reloadCounter": 360.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 0.9999682, "totalShots": 0, "barrelCounter": 0, "target": "conquer"}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 480.0, "y": 64.0, "rotation": 180.0, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "c80f009cd532dbfd,0b86d4640c4c5ec2"},
+{"tick": 420, "builds": [
+  {"at": "7,8", "block": "scathe", "team": "sharded", "rotation": 359.4544, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 40, "reloadCounter": 420.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 0.9999949, "totalShots": 0, "barrelCounter": 0, "target": "conquer"}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 480.0, "y": 64.0, "rotation": 180.0, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "c80f009cd532dbfd,0b86d4640c4c5ec2"},
+{"tick": 480, "builds": [
+  {"at": "7,8", "block": "scathe", "team": "sharded", "rotation": 359.4544, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 40, "reloadCounter": 480.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 0.99999905, "totalShots": 0, "barrelCounter": 0, "target": "conquer"}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 480.0, "y": 64.0, "rotation": 180.0, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "c80f009cd532dbfd,0b86d4640c4c5ec2"},
+{"tick": 540, "builds": [
+  {"at": "7,8", "block": "scathe", "team": "sharded", "rotation": 359.4544, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 40, "reloadCounter": 540.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 0.99999905, "totalShots": 0, "barrelCounter": 0, "target": "conquer"}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 480.0, "y": 64.0, "rotation": 180.0, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "c80f009cd532dbfd,0b86d4640c4c5ec2"},
+{"tick": 600, "builds": [
+  {"at": "7,8", "block": "scathe", "team": "sharded", "rotation": 359.4544, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 25, "reloadCounter": 0.0, "heat": 1.0, "curRecoil": 1.0, "shootWarmup": 0.99999905, "totalShots": 1, "barrelCounter": 0, "target": "conquer"}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 480.0, "y": 64.0, "rotation": 180.0, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "scathe-missile", "team": "sharded", "x": 59.000046, "y": 68.00939, "rotation": 359.4544, "health": 240.0, "shield": 0.0, "elevation": 1.0, "ai": "MissileAI"}], "rand": "86ddaac99f8eb3ae,a0febf5b80a36680"},
+{"tick": 660, "builds": [
+  {"at": "7,8", "block": "scathe", "team": "sharded", "rotation": 359.4544, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 25, "reloadCounter": 60.0, "heat": 0.0, "curRecoil": 0.9000001, "shootWarmup": 0.99999905, "totalShots": 1, "barrelCounter": 0, "target": "conquer"}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 480.0, "y": 64.0, "rotation": 180.0, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "scathe-missile", "team": "sharded", "x": 177.07127, "y": 66.856514, "rotation": 359.4598, "health": 240.0, "shield": 0.0, "elevation": 1.0, "ai": "MissileAI"}], "rand": "86ddaac99f8eb3ae,a0febf5b80a36680"},
+{"tick": 720, "builds": [
+  {"at": "7,8", "block": "scathe", "team": "sharded", "rotation": 359.4544, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 25, "reloadCounter": 120.0, "heat": 0.0, "curRecoil": 0.8000002, "shootWarmup": 0.99999905, "totalShots": 1, "barrelCounter": 0, "target": "conquer"}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 480.00012, "y": 64.000015, "rotation": 180.0, "health": 21137.2, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "612c8fb17c81d1d2,8405befd7f385f06"},
+{"tick": 780, "builds": [
+  {"at": "7,8", "block": "scathe", "team": "sharded", "rotation": 359.45444, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 25, "reloadCounter": 180.0, "heat": 0.0, "curRecoil": 0.7000003, "shootWarmup": 0.99999905, "totalShots": 1, "barrelCounter": 0, "target": "conquer"}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 480.00024, "y": 64.000084, "rotation": 180.0, "health": 21075.777, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "70710e8900c271e9,9dcbddedf88158dd"},
+{"tick": 840, "builds": [
+  {"at": "7,8", "block": "scathe", "team": "sharded", "rotation": 359.45444, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 25, "reloadCounter": 240.0, "heat": 0.0, "curRecoil": 0.6000004, "shootWarmup": 0.99999905, "totalShots": 1, "barrelCounter": 0, "target": "conquer"}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 480.00024, "y": 64.000084, "rotation": 180.0, "health": 21075.777, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "70710e8900c271e9,9dcbddedf88158dd"},
+{"tick": 900, "builds": [
+  {"at": "7,8", "block": "scathe", "team": "sharded", "rotation": 359.45444, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 25, "reloadCounter": 300.0, "heat": 0.0, "curRecoil": 0.5000005, "shootWarmup": 0.99999905, "totalShots": 1, "barrelCounter": 0, "target": "conquer"}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 480.00024, "y": 64.000084, "rotation": 180.0, "health": 21075.777, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "70710e8900c271e9,9dcbddedf88158dd"}
+]}

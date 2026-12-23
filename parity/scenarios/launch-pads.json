@@ -1,0 +1,20 @@
+{
+  "about": "A launch pad and an advanced one that fill, launch what they hold, and start again.",
+  "pending": "the world's tiles and buildings (world), campaign (campaign), power (power), liquids (liquids)",
+  "map": {"width": 24, "height": 28, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "launch-pad", "x": 8, "y": 8, "set": {"launchCounter": 1100}},
+    {"block": "item-source", "x": 8, "y": 6, "config": {"item": "copper"}},
+    {"block": "item-source", "x": 7, "y": 6, "config": {"item": "lead"}},
+    {"block": "power-source", "x": 8, "y": 10},
+    {"block": "advanced-launch-pad", "x": 8, "y": 18, "set": {"launchCounter": 1650}},
+    {"block": "item-source", "x": 8, "y": 16, "config": {"item": "titanium"}},
+    {"block": "liquid-source", "x": 7, "y": 16, "config": {"liquid": "oil"}},
+    {"block": "power-source", "x": 8, "y": 21}
+  ],
+  "ticks": 300,
+  "sample": 20,
+  "metrics": ["builds", "rand"],
+  "probe": {"launch-pad": ["launchCounter"], "advanced-launch-pad": ["launchCounter"]}
+}
