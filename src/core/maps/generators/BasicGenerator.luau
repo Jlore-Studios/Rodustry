@@ -523,22 +523,28 @@ function BasicGenerator.pass(self: any, r: (number, number) -> ())
 		if tile.x == 0 then
 			Threads.rest()
 		end
-		self.floor = tile:floor()
-		self.block = tile:block()
-		self.oreField = tile:overlay()
+		self.floor = tile.floorField
+		self.block = tile.blockField
+		self.oreField = tile.overlayField
 		r(tile.x, tile.y)
-		tile:setFloor(self.floor:asFloor())
-		if self.block ~= tile:block() then
+		-- Setting the floor or the overlay that a tile has does nothing, and most keep theirs.
+		if self.floor ~= tile.floorField then
+			tile:setFloor(self.floor:asFloor())
+		end
+		if self.block ~= tile.blockField then
 			tile:setBlock(self.block)
 		end
-		tile:setOverlay(self.oreField)
+		if self.oreField ~= tile.overlayField then
+			tile:setOverlay(self.oreField)
+		end
 	end
 end
 
 function BasicGenerator.nearWall(self: any, x: number, y: number): boolean
+	local tiles, air = self.tiles, Blocks.air
 	for _, p in d8 do
-		local other = self.tiles:get(x + p.x, y + p.y)
-		if other ~= nil and other:block() ~= Blocks.air then
+		local other = tiles:get(x + p.x, y + p.y)
+		if other ~= nil and other.blockField ~= air then
 			return true
 		end
 	end
