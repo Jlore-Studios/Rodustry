@@ -19,6 +19,8 @@
 //   ["r" ...] and ["q" ...]            VectorsView's sprites and quads. The shadow buffer's texture is named by its size.
 // "saved" is what savePreview writes of small ones, on an OpenGL whose pixels are pattern()'s: [s, what happened, what was read, the
 // file's name, its length, its CRC-32]. What was read is [the framebuffer's "width height" or "screen", x, y, w, h] each.
+// "pictures" is Renderer.takeMapScreenshot() of an empty world: [width, height, what happened, what was read, the file's name without its digits,
+// its bytes].
 // "screens" is ScreenUtils on such a screen: [the method, its arguments, what was read, what it gave].
 package rodustry;
 
@@ -32,6 +34,7 @@ import arc.struct.*;
 import arc.util.*;
 import mindustry.*;
 import mindustry.content.*;
+import mindustry.core.*;
 import mindustry.game.*;
 import mindustry.game.EventType.*;
 import mindustry.game.Schematic.*;
@@ -251,17 +254,69 @@ public class VectorsLiquidsPreviews{
             else file = schematic.createSteamPreview("" + s);
             saved.add(VectorsLiquidsSchematics.row(s, happened(), read(), "\"" + file.name() + "\"", file.length(), crc(file)));
         }
-        List<String> screens = screens();
+        List<String> screens = screens(), pictures = new ArrayList<>();
+        for(int[] size : new int[][]{{1, 1}, {3, 2}, {2, 5}}) pictures.add(picture(size[0], size[1], posted));
         Vars.headless = true;
         Core.app = app;
         return "{\n\"schematics\": " + VectorsLiquidsSchematics.rows(texts) + ",\n\"steps\": " + VectorsLiquidsSchematics.rows(steps)
-            + ",\n\"saved\": " + VectorsLiquidsSchematics.rows(saved) + ",\n\"screens\": " + VectorsLiquidsSchematics.rows(screens) + "\n}\n";
+            + ",\n\"saved\": " + VectorsLiquidsSchematics.rows(saved) + ",\n\"screens\": " + VectorsLiquidsSchematics.rows(screens) + ",\n\"pictures\": " + VectorsLiquidsSchematics.rows(pictures) + "\n}\n";
     }
 
     static long crc(arc.files.Fi file){
         java.util.zip.CRC32 crc = new java.util.zip.CRC32();
         crc.update(file.readBytes());
         return crc.getValue();
+    }
+
+    static class Blank extends Renderer{
+        @Override public void draw(){
+            events.add("[\"draw\"]");
+        }
+    }
+
+    static class Told extends UI{
+        @Override public void showInfoFade(String info){
+            events.add("[\"told\", \"" + info.replace(Vars.screenshotDirectory.toString(), "").replaceAll("[0-9]+", "") + "\"]");
+        }
+    }
+
+    /** Renderer.takeMapScreenshot() of a world that size, with nothing in it. */
+    static String picture(int width, int height, Seq<Runnable> posted) throws Exception{
+        Renderer renderer = (Renderer)VectorsView.unsafe(Blank.class);
+        World world = Vars.world;
+        UI ui = Vars.ui;
+        Camera camera = Core.camera;
+        I18NBundle bundle = Core.bundle;
+        java.util.concurrent.ExecutorService executor = Vars.mainExecutor;
+        Vars.world = new World();
+        Vars.world.tiles = new Tiles(width, height);
+        Vars.ui = (UI)VectorsView.unsafe(Told.class);
+        Core.camera = new Camera();
+        Core.bundle = I18NBundle.createEmptyBundle();
+        Core.bundle.getProperties().put("screenshot", "saved to {0}");
+        Vars.screenshotDirectory = new arc.files.Fi(java.nio.file.Files.createTempDirectory("rodustry-pictures").toFile());
+        Vars.mainExecutor = new java.util.concurrent.AbstractExecutorService(){
+            @Override public void execute(Runnable run){ run.run(); }
+            @Override public void shutdown(){}
+            @Override public List<Runnable> shutdownNow(){ return new ArrayList<>(); }
+            @Override public boolean isShutdown(){ return false; }
+            @Override public boolean isTerminated(){ return false; }
+            @Override public boolean awaitTermination(long time, java.util.concurrent.TimeUnit unit){ return true; }
+        };
+        posted.clear();
+        events.clear();
+        reads.clear();
+        renderer.takeMapScreenshot();
+        posted.each(Runnable::run);
+        posted.clear();
+        arc.files.Fi file = Vars.screenshotDirectory.list()[0];
+        String out = VectorsLiquidsSchematics.row(width, height, happened(), read(), "\"" + file.name().replaceAll("[0-9]+", "") + "\"", hex(file.readBytes()));
+        Vars.world = world;
+        Vars.ui = ui;
+        Core.camera = camera;
+        Core.bundle = bundle;
+        Vars.mainExecutor = executor;
+        return out;
     }
 
     static String hex(byte[] bytes){

@@ -13,16 +13,19 @@ local drawn = require("../../drawn")
 local Fi = require("../../../src/core/arc/files/Fi")
 local FileSystem = require("../../../src/core/java/FileSystem")
 local frames = require("../../frames")
+local I18NBundle = require("../../../src/core/arc/util/I18NBundle") :: any
 local json = require("../../../tools/json")
 local keep = require("../../keep")
 local Log = require("../../../src/core/arc/util/Log") :: any
 local MockGraphics = require("../../../src/core/arc/mock/MockGraphics")
 local Mat = require("../../../src/core/arc/math/Mat")
+local Renderer: any = require("../../../src/core/core/Renderer")
 local Schematics = require("../../../src/core/game/Schematics") :: any
 local Settings = require("../../../src/core/arc/Settings")
 local Sprites = require("../../../src/view/Sprites")
 local Team = require("../../../src/core/game/Team")
 local Tile = require("../../../src/core/world/Tile") :: any
+local Tiles: any = require("../../../src/core/world/Tiles")
 local Time = require("../../../src/core/arc/util/Time")
 local Vars: any = require("../../../src/core/Vars")
 
@@ -275,6 +278,59 @@ return keep({ Core, Vars, FileSystem, Log }, {
 					{ step[3], step[4], step[5], step[6] } :: { any },
 					label
 				)
+			end
+		end)
+	end,
+
+	["a picture of the map is saved as Java's file is"] = function()
+		game(function(list)
+			local reads = readable()
+			local told: { any } = {}
+			local renderer = setmetatable({
+				drawWeather = true,
+				draw = function()
+					Core.batch:stencil("draw")
+				end,
+			}, Renderer)
+			Vars.screenshotDirectory = Fi.new("/pictures")
+			Vars.ui = {
+				showInfoFade = function(_: any, text: string)
+					table.insert(told, { "told", (string.gsub(string.gsub(text, "/pictures", ""), "%d", "")) })
+				end,
+			}
+			Core.bundle = I18NBundle.createEmptyBundle()
+			Core.bundle:getProperties():put("screenshot", "saved to {0}")
+			Core.app = {
+				post = function(_: any, run: () -> ())
+					run()
+				end,
+			}
+			for n, want in java.pictures do
+				local label = `picture {n}`
+				Vars.world.tiles = Tiles.new(want[1], want[2])
+				table.clear(reads)
+				table.clear(told)
+				list:begin()
+				renderer:takeMapScreenshot()
+				list:finish()
+				local files = Vars.screenshotDirectory:list()
+				assert.equal(#files, 1, label)
+				local happened = {}
+				for _, event in want[3] do
+					if event[1] == "told" then
+						table.insert(happened, event)
+					end
+				end
+				local bytes, hex = files[1]:readBytes(), {}
+				for i = 0, buffer.len(bytes) - 1 do
+					hex[i + 1] = string.format("%02x", buffer.readu8(bytes, i))
+				end
+				assert.equal(
+					{ told, table.clone(reads), string.gsub(files[1]:name(), "%d", ""), table.concat(hex) } :: { any },
+					{ happened, want[4], want[5], want[6] } :: { any },
+					label
+				)
+				files[1]:delete()
 			end
 		end)
 	end,
