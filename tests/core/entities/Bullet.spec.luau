@@ -709,6 +709,89 @@ return {
 		Vars.indexer = nil
 	end),
 
+	["the kinds show what Java's do"] = bullets.headless(function()
+		bullets.emptyWorld(16, 16)
+		Vars.indexer = bullets.plainIndexer
+		local function made(name: string, ...: any): (any, any)
+			local type_: any = class(name).new(...)
+			type_:init()
+			return type_, type_:create(nil, Team.sharded, 40, 48, 0)
+		end
+
+		-- a damaged building an EMP heals: a tenth of its health and 5 more
+		local emp, b = made("EmpBulletType")
+		emp.healPercent, emp.healAmount, emp.timeIncrease = 10, 5, 1
+		local ally = bullets.addBuild(Vars.content:block("battery"), Team.sharded, 6, 6, 100)
+		ally.health = 50
+		local shown = bullets.shown({ "healBlockFull", "heal", "chainEmp" }, function()
+			emp:hit(b, 40, 48)
+		end)
+		assert.equal(ally.health, 65)
+		assert.equal({ #shown, shown[1][1] }, { 3, "shake" } :: { any }) -- the hit's own
+		assert.equal(
+			{ shown[2][1], shown[2][2], shown[2][3], shown[2][4], shown[2][5] },
+			{ "healBlockFull", 48, 48, 1, emp.hitColor } :: { any }
+		)
+		assert.truthy(rawequal(shown[2][6], ally.block))
+		assert.truthy(shown[3][1] == "heal" and rawequal(shown[3][2], ally) and shown[3][3] == 7)
+		-- one that was absorbed does nothing more
+		ally.health, b.absorbed = 50, true
+		emp:hit(b, 40, 48)
+		assert.equal(ally.health, 50)
+		Vars.indexer = nil
+
+		-- a liquid boils off in the heat, at a time its id gives
+		Vars.state.envAttrs:set(Attribute.heat, 1)
+		local water = Vars.content:liquid("water")
+		local drop
+		drop, b = made("LiquidBulletType", water)
+		local boils = Mathf.randomSeed(b.id, 5)
+		b.time = f32(boils - f32(0.01))
+		shown = bullets.shown({ "vaporSmall" }, function()
+			drop:update(b)
+			assert.equal(b:isAdded(), true)
+			b.time = boils
+			drop:update(b)
+		end)
+		assert.equal(shown[1], { "vaporSmall", 40, 48, water.gasColor } :: { any })
+		assert.equal({ #shown, shown[2][1] }, { 2, "shake" } :: { any }) -- as it goes
+		assert.equal(b:isAdded(), false)
+
+		-- a bolt drops some of what it carries
+		local bolt
+		bolt, b = made("MassDriverBolt")
+		b.data = MassDriver.DriverBulletData.new()
+		b.data.items[3] = 1000
+		Mathf.rand:setSeed(8)
+		shown = bullets.shown({ "dropItem" }, function()
+			bolt:despawned(b)
+		end)
+		assert.equal({ #shown, shown[1][1] }, { 2, "shake" } :: { any })
+		assert.equal({ shown[2][1], shown[2][2], shown[2][3] }, { "dropItem", 40, 48 } :: { any })
+		assert.truthy(math.abs(shown[2][4]) <= 100)
+		assert.truthy(rawequal(shown[2][6], Vars.content:item(2)))
+
+		-- the beams that shake
+		for _, name in { "ContinuousBulletType", "PointLaserBulletType" } do
+			local beam
+			beam, b = made(name)
+			beam.shake = 2
+			b.aimX, b.aimY = 8, 8
+			shown = bullets.shown({}, function()
+				beam:update(b)
+			end)
+			assert.equal({ #shown, shown[1][2], shown[1][3] }, { 1, 2, 2 })
+			assert.truthy(rawequal(shown[1][4], b))
+			beam.shake = 0
+			assert.equal(
+				bullets.shown({}, function()
+					beam:update(b)
+				end),
+				{}
+			)
+		end
+	end),
+
 	["a unit's bullet does as much as its unit, and a building's as its team"] = bullets.headless(function()
 		bullets.emptyWorld(8, 8)
 		Vars.state.rules.unitDamageMultiplier, Vars.state.rules.blockDamageMultiplier = 2, 3

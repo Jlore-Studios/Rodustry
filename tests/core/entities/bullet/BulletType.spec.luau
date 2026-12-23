@@ -200,13 +200,35 @@ return {
 		assert.errors(function()
 			b:load()
 		end, "DrawPart")
-		-- every kind that does something else with a bullet, until its own is ported
+		-- the kinds that draw themselves; those with their own light draw none
+		for _, kind in
+			{
+				ContinuousFlameBulletType,
+				ContinuousLaserBulletType,
+				FireBulletType,
+				LaserBulletType,
+				LiquidBulletType,
+				PointLaserBulletType,
+				SapBulletType,
+				ShrapnelBulletType,
+				SpaceLiquidBulletType,
+			} :: { any }
+		do
+			local made = kind.new()
+			assert.errors(function()
+				made:draw({})
+			end, "not yet ported (rendering)")
+		end
+		for _, kind in
+			{ ContinuousFlameBulletType, ContinuousLaserBulletType, LaserBulletType, SapBulletType } :: { any }
+		do
+			kind.new():drawLight({})
+		end
+		local pointed = PointLaserBulletType.new()
+		pointed.trailLength = 4
 		assert.errors(function()
-			LaserBulletType.new():init({})
-		end, "entities (M9)")
-		assert.errors(function()
-			FireBulletType.new():init({})
-		end, "entities (M9)")
+			pointed:updateTrail({})
+		end, "not yet ported (Trail)")
 		-- a client's trail
 		b.trailLength = 4
 		assert.errors(function()
@@ -341,9 +363,6 @@ return {
 		assert.equal(flak.explodeRange, 30)
 		assert.equal(flak.width, 8)
 		assert.equal(flak.collidesGround, false)
-		assert.errors(function()
-			flak:update({})
-		end, "entities (M9)")
 
 		local interceptor = InterceptorBulletType.new(4, 5, "missile")
 		assert.equal(interceptor.sprite, "missile")
@@ -369,17 +388,13 @@ return {
 		assert.equal(point.scaleLife, true)
 		assert.equal(point.lifetime, 100)
 		assert.equal(point.trailSpacing, 10)
-		assert.errors(function()
-			point:init({})
-		end, "entities (M9)")
 
 		local rail = RailBulletType.new()
 		assert.equal(rail.pierceBuilding, true)
 		assert.equal(rail.length, 100)
 		assert.equal(rail:calculateRange(), 100)
-		assert.errors(function()
-			rail:testCollision({}, {})
-		end, "entities (M9)")
+		assert.equal(rail:testCollision({ team = 1 }, { team = 1 }), false)
+		assert.equal(rail:testCollision({ team = 1 }, { team = 2 }), true)
 
 		local space = SpaceLiquidBulletType.new()
 		assert.equal(space.speed, 3.5)
@@ -458,9 +473,6 @@ return {
 		assert.truthy(flame.hitColor ~= flame.colors[2])
 		flame:init()
 		assert.equal(flame.drawSize, 420)
-		assert.errors(function()
-			flame:currentLength({})
-		end, "entities (M9)")
 
 		local beam = ContinuousLaserBulletType.new()
 		assert.equal(beam.shake, 1)
@@ -477,9 +489,6 @@ return {
 		assert.equal(point.beamEffectInterval, 3)
 		assert.equal(point:continuousDamage(), point.damage / 5 * 60)
 		assert.equal(point:estimateDPS(), point.damage * 100 / 5 * 3)
-		assert.errors(function()
-			point:updateBulletInterval({})
-		end, "entities (M9)")
 	end,
 
 	["multi bullets fan out over their array"] = function()
