@@ -26,7 +26,10 @@ function Sprites.data(): any
 		for i = 2, #fields do
 			n[i - 1] = tonumber(fields[i]) :: number
 		end
-		local name, width, height = fields[1], n[1], n[2]
+		local environment = string.sub(fields[1], 1, 1) == "@"
+		local name, width, height = if environment then string.sub(fields[1], 2) else fields[1], n[1], n[2]
+		local texture = Texture.new(name, width, height)
+		texture.page = if environment then "environment" else nil
 		local page = {
 			width = width,
 			height = height,
@@ -35,7 +38,7 @@ function Sprites.data(): any
 			magFilter = filter,
 			uWrap = wrap,
 			vWrap = wrap,
-			texture = Texture.new(name, width, height),
+			texture = texture,
 		}
 		local region: any = {
 			page = page,

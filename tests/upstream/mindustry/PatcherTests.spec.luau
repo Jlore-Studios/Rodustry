@@ -10,8 +10,8 @@ local BlockFlag = require("../../../src/core/world/meta/BlockFlag") :: any
 local Blocks = require("../../../src/core/content/Blocks") :: any
 local Class = require("../../../src/core/java/Class")
 local Items = require("../../../src/core/content/Items") :: any
-local LegsUnit = require("../../../src/core/entities/LegsUnit") :: any
-local MechUnit = require("../../../src/core/entities/MechUnit") :: any
+local LegsUnit = require("../../../src/core/entities/LegsUnit")
+local MechUnit = require("../../../src/core/entities/MechUnit")
 local PatchAsset = require("../../../src/core/mod/data/PatchAsset")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Stat = require("../../../src/core/world/meta/Stat") :: any
@@ -332,11 +332,11 @@ unit.dagger.type: legs
 ]])
 
 		assert.equal(warnings(), 0)
-		assert.equal(getmetatable(UnitTypes.dagger.constructor()) :: any, LegsUnit)
+		assert.equal(getmetatable(UnitTypes.dagger.constructor()), LegsUnit)
 
 		patches.reset()
 
-		assert.equal(getmetatable(UnitTypes.dagger.constructor()) :: any, MechUnit)
+		assert.equal(getmetatable(UnitTypes.dagger.constructor()), MechUnit)
 	end,
 
 	cannotPatch = function()
