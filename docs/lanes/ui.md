@@ -253,28 +253,40 @@ See [LANES.md](../LANES.md).
     2,900 show.
   - `DemoScene` and `DemoScreen` are for the specs now: a scene and a dialog without a game.
 
+- Slice 19, `lane/ui-20-upload` (on slice 18): the sprites on Roblox.
+  - `tools/upload` packs the 5,160 sprites on 38 pages of 1024 by 1024, as upstream's packer does, and uploads those and 14
+    single pictures through Open Cloud. It goes on where it stopped, and uploads only what changed.
+  - An `Asset` can be on a page (`left`, `top`). `ScreenBackend`, `PartBackend` and `FloorBaker` show the part of it.
+  - `tools/upload/icons.luau` has the icon font's characters: upstream's own PNG icons (GPL-3.0), or drawings of ours where
+    the font has another icon set's glyph.
+  - `tools/files` takes `block_colors.png` along once upstream's packer has made it.
+
 ## Trying it in Studio
 
-Once, on a computer with this repository, Roblox Studio and an account that may edit the place:
+Once, on a computer with this repository, JDK 21, Roblox Studio, and an account that may edit the place:
 
 1. `sh tools/install-tools.sh && . tools/env.sh`, then `sh tools/fetch-upstream.sh`.
-2. `lune run tools/files`: the game's texts, maps and base parts, into `build/files`. **Without it the client stops and says
+2. `sh tools/sprites/run.sh`: upstream's packer makes the sprites.
+3. `lune run tools/files`: the game's texts, maps and base parts, into `build/files`. **Without it the client stops and says
    so.** CI's own artifact is built without them.
-3. `rojo build demo.project.json -o build/RodustryDemo.rbxl`, open that in Studio, and press Play.
-4. For a published place: Game Settings, Security, "Allow Mesh / Image APIs". Shadows, fog, baked floors and sloped shapes
-   are images made as the game runs (`EditableImage`), which a published game may only make with it on.
-5. The sprites: until they are uploaded to Roblox, each shows as a plain rectangle, and an icon in a text as a magenta
-   box. Slice 19 has the tool for that.
+4. Make an API key at create.roblox.com/dashboard/credentials with the Assets API's Read and Write, for the account or the
+   group that will own the place: Roblox lets a place read the pixels of its owner's images only. Then
+   `ROBLOX_API_KEY=... lune run tools/upload user <user id>` (or `group <group id>`): 52 images. Keep `build/images.json`.
+   Without this step the game runs, with plain rectangles for sprites. `lune run tools/upload pack` only writes the images
+   to `build/images`, to look at.
+5. `rojo build demo.project.json -o build/RodustryDemo.rbxl`, open that in Studio, and press Play.
+6. To publish it: in the game's settings, turn on "Allow Mesh / Image APIs" (Security). Shadows, fog, baked floors and sloped
+   shapes are images made as the game runs (`EditableImage`), which a published game may only make with it on.
 
-After a change to the code, step 3 is enough.
+After a change to the code, step 5 is enough. Nobody has done any of this yet: `ScreenBackend`'s and `PartBackend`'s headers
+list what only Studio can show.
 
 ## Next
 
 The coordinator shared the menus out. This lane still has:
 
-1. `tools/upload`: the sprites onto Roblox, and their ids into the place (slice 19).
-   Then the client in the server's world: `HostNet` on `Link`, with `api`'s packets (`lane/api-13-snapshots`) and the
-   server's side of it (`lane/server-02-game`).
+1. The client in the server's world: `HostNet` on `Link`, with `api`'s packets (`lane/api-13-snapshots`) and the server's
+   side of it (`lane/server-02-game`).
 2. The dialogs that `UI.init` has a stand-in for, as the other lanes' branches come in.
 
 `arc` has the general dialogs, `units` the HUD, hints, placement, block config, block inventory, plan config and minimap
@@ -288,8 +300,7 @@ fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their
   `client/Link` sends buffers, and `Outbox` makes tables: either end may turn one into the other.
 - `api`: `menuChoose` and `textInputResult` as intents, now that `ui/Menus` is in.
 - `saves`: `MapIO` and `Map`, for `MapEditor.beginEdit(map)` and a map's preview colors (`colorFor`).
-- `view`: `sprites/block_colors.png`, which upstream's packer makes: without it `ContentLoader.loadColors` is skipped, and
-  the minimap has no colors of its own for blocks. Also the loading screen's planet, glow and stencils, which `Screen`
+- `view`: the loading screen's planet, glow and stencils, which `Screen`
   doesn't show, and sounds in the place of `host/Silence`.
 - `ai`: `MobileInput`. Until then a phone has the menus and a plain `InputHandler`.
 - The server: `Version.init(Version.RODUSTRY)`, so that both ends name the same version.

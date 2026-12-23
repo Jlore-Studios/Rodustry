@@ -9,6 +9,9 @@
       },
       "RodustryShared": {
         "$path": "roblox/shared"
+      },
+      "RodustryImages": {
+        "$path": { "optional": "build/RodustryImages.luau" }
       }
     },
     "ServerStorage": {
