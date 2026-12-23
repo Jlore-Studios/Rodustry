@@ -14,6 +14,7 @@ local CRC32 = require("../core/java/CRC32")
 local DataOutputStream = require("../core/java/DataOutputStream")
 local EventType = require("../core/game/EventType")
 local Events = require("../core/arc/Events")
+local FileSystem = require("../core/java/FileSystem")
 local Files = require("./Files")
 local Gamemode = require("../core/game/Gamemode")
 local GameState: any = require("../core/core/GameState")
@@ -604,6 +605,19 @@ local function enter(): Host.Host
 	local host = Host.launch()
 	idle = host
 	return host
+end
+
+-- Gives the worlds from here on the game's own files: read returns the bytes of one in core/assets, by its path there
+-- ("baseparts/x.msch"), or nil if it isn't there. A world reads them as the first of them starts.
+function World.useFiles(read: (path: string) -> buffer?)
+	if type(read) ~= "function" then
+		fail("useFiles takes a function that reads a file")
+	elseif Host.current() ~= nil then
+		fail("useFiles comes before a world, and one is open")
+	end
+	FileSystem.current.resource = read
+	-- The next world launches the game anew.
+	idle = nil
 end
 
 -- Makes a world whose game begin starts.

@@ -45,6 +45,7 @@ local Api = {
 	createWorld = World.create,
 	loadWorld = World.load,
 	readMap = World.readMap,
+	useFiles = World.useFiles,
 	readPack = Packs.read,
 	readPacket = readPacket,
 	settleClasses = settleClasses,

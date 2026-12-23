@@ -6,6 +6,7 @@ local Api = require("../../src/api")
 local ByteArrayOutputStream = require("../../src/core/java/ByteArrayOutputStream")
 local Core = require("../../src/core/arc/Core")
 local FastDeflaterOutputStream = require("../../src/core/arc/util/io/FastDeflaterOutputStream")
+local FileSystem = require("../../src/core/java/FileSystem")
 local Files = require("../../src/api/Files")
 local Host = require("../../src/api/Host")
 local JsonIO: any = require("../../src/core/io/JsonIO")
@@ -14,6 +15,7 @@ local PatchAsset: any = require("../../src/core/mod/data/PatchAsset")
 local Seq = require("../../src/core/arc/struct/Seq")
 local Vars: any = require("../../src/core/Vars")
 local assert = require("../assert")
+local baseparts = require("../baseparts")
 local keep = require("../keep")
 local savefiles = require("../savefiles")
 
@@ -80,7 +82,7 @@ end
 
 return keep({ Core, Vars }, {
 	["a world starts on Mindustry's map file, by its rules and then the options'"] = closing(function()
-		local data = bundled("default/fork")
+		local data = bundled("default/labyrinth")
 		local info = Api.readMap(data) :: any
 		assert.truthy(table.isfrozen(info))
 		assert.equal(Host.current(), nil, "reading one leaves no world")
@@ -149,7 +151,7 @@ return keep({ Core, Vars }, {
 	end),
 
 	["a file that can't be a world is refused, and says why"] = closing(function()
-		local good = bundled("default/fork")
+		local good = bundled("default/labyrinth")
 		local cut = buffer.create(buffer.len(good) // 2)
 		buffer.copy(cut, 0, good, 0, buffer.len(cut))
 		for _, start in
@@ -191,15 +193,17 @@ return keep({ Core, Vars }, {
 		refuses(function()
 			Api.createWorld({ map = data, mode = "attack" })
 		end, "the team crux builds its own bases, and there are no base parts here")
-		refuses(function()
-			Api.createWorld({ map = data, mode = "attack", rules = { teams = { crux = { buildAy = false } } } :: any })
-		end, 'no rule "buildAy" that can be set here')
-		refuses(function()
-			Api.createWorld({ map = data, mode = "attack", rules = { teams = { crux = { teams = {} } } } :: any })
-		end, 'no rule "teams" that can be set here')
-		refuses(function()
-			Api.createWorld({ map = data, mode = "attack", rules = { teams = { purple = {} } } :: any })
-		end, 'no team "purple"')
+		local function rule(teams: any, message: string)
+			refuses(function()
+				Api.createWorld({ map = { width = 5, height = 5 }, rules = { teams = teams } :: any })
+			end, message)
+		end
+		rule({ crux = { buildAy = false } }, 'no rule "buildAy" that can be set here')
+		rule({ crux = { teams = {} } }, 'no rule "teams" that can be set here')
+		rule({ crux = { buildAi = 1 } }, "the rule buildAi is a boolean, not 1")
+		rule({ purple = {} }, 'no team "purple"')
+		rule({ crux = 5 }, "the rules of the team crux are a table")
+		rule(5, "the rule teams is a table of rules by team")
 		local world =
 			create({ map = data, mode = "attack", rules = { teams = { crux = { buildAi = false, cheat = true } } } })
 		assert.equal(Vars.state.rules.waveTeam:rules().buildAi, false)
@@ -208,7 +212,39 @@ return keep({ Core, Vars }, {
 		-- The rule goes on in its save.
 		local saved = world:save()
 		world:close()
-		load(saved):step(60)
+		local loaded = load(saved)
+		loaded:step(60)
+		loaded:close()
+		refuses(function()
+			Api.useFiles(5 :: any)
+		end, "useFiles takes a function")
+
+		-- With the files it plays as it is, and its team builds.
+		local before = FileSystem.current.resource
+		Api.useFiles(baseparts.read)
+		local ok, err = pcall(function()
+			local whole = create({ map = data, mode = "attack" })
+			assert.equal(Vars.bases.parts.size, #baseparts.vectors.parts)
+			assert.errors(function()
+				Api.useFiles(baseparts.read)
+			end, "useFiles comes before a world, and one is open")
+			local had = whole:status()
+			whole:step(1500)
+			local crux = Vars.state.rules.waveTeam:data()
+			assert.truthy(
+				crux.plans.size > 0 or whole:status().buildings > had.buildings,
+				"the enemy has something to build"
+			)
+			whole:close()
+		end)
+		-- As it was, for whatever runs next.
+		for _, opened in open do
+			opened:close()
+		end
+		Api.useFiles(before)
+		if not ok then
+			error(err, 0)
+		end
 	end),
 
 	["a map whose tiles are more than its tags say is refused before they are made"] = closing(function()
@@ -249,7 +285,8 @@ return keep({ Core, Vars }, {
 			.. '"patches": [{"block.duo.health": 321}]}'
 		local lead = '{"name": "lead", "planets": ["erekir"], "patches": [{"item.lead.cost": 5}]}'
 		-- A map from before files had assets.
-		local old = create({ map = bundled("default/fork"), packs = { tin }, rules = { loadout = { ["dp-tin"] = 9 } } })
+		local old =
+			create({ map = bundled("default/labyrinth"), packs = { tin }, rules = { loadout = { ["dp-tin"] = 9 } } })
 		assert.equal(#old:packs(), 1)
 		assert.equal(Vars.state.rules.loadout:first().item, Vars.content:item("dp-tin"))
 		old:step(5)
