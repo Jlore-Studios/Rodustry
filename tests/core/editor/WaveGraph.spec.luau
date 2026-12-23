@@ -280,16 +280,16 @@ local function checkFrame(graph: any, case: any, frame: any, label: string)
 
 	-- A dot on every point, and another on the last. After a toggle, Java draws the lines in the order of a hash table,
 	-- so each is found by its first dot's place in the frame's count and its color.
-	local dots: { [number]: { any } } = {}
+	local byColor: { [number]: { any } } = {}
 	local count = 0
 	for _, dot in frame.dots do
-		local list = dots[dot[1]] or {}
-		dots[dot[1]] = list
+		local list = byColor[dot[1]] or {}
+		byColor[dot[1]] = list
 		table.insert(list, dot)
 		count += 1
 	end
 	local wantLines = 0
-	for _, list in dots do
+	for _, list in byColor do
 		wantLines += 1
 		assert.equal(#list, #graph.values, label)
 	end
@@ -297,14 +297,14 @@ local function checkFrame(graph: any, case: any, frame: any, label: string)
 	for _, line in got.lines do
 		if line.type ~= nil then
 			local color = Num.floatToRawIntBits(opaque(graph, line.type):toFloatBits()) % 4294967296
-			local list = dots[color]
+			local list = byColor[color]
 			assert.truthy(list ~= nil, `{label} {line.type.name}'s color`)
 			for i, dot in list do
 				near(line.points[2 * i - 1], dot[2] + dot[4] / 2, `{label} {line.type.name} x{i}`)
 				near(line.points[2 * i], dot[3] + dot[5] / 2, `{label} {line.type.name} y{i}`)
 			end
 		else
-			local _, list = next(dots)
+			local _, list = next(byColor)
 			for i, dot in list :: any do
 				near(line.points[2 * i - 1], dot[2] + dot[4] / 2, `{label} sum x{i}`)
 				near(line.points[2 * i], dot[3] + dot[5] / 2, `{label} sum y{i}`)
