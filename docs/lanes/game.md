@@ -66,6 +66,10 @@ What survives:
 SectorInfo (Planet's three angles and CampaignRules have specs only). What survives is a capacity, a rounding that
 changes no value the vectors reach, a wider search whose results are filtered again, or a start that `load` replaces.
 
+**Mutation check (slice 4):** one-token mutants of Logic, each against its spec and ten scenarios, stopped at the time
+limit before the last of FogControl's. What survives in Logic is its campaign side (nothing runs it yet: slice 5 below),
+the parts of a client, and roundings that change no value the scenarios reach.
+
 A mutation script must count a timed-out run apart from a failed one, and check that the unchanged specs pass first.
 This lane's first run of slice 2 did neither, and took timeouts for caught mutants.
 
