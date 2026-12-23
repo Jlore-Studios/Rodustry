@@ -384,5 +384,12 @@ return {
 				case[2]
 			)
 		end
+		-- The specs after this one start without colors, as before it: with these, black would be this game's air and not
+		-- theirs. load() empties the map first, and here it gets no further.
+		local content = Vars.content
+		Vars.content = nil
+		local loaded = pcall(ColorMapper.load)
+		Vars.content = content
+		assert.equal(loaded, false)
 	end,
 }

@@ -122,6 +122,8 @@ CI splits the specs over four processes, and the split moves as specs are added,
    - `src/api/Rounds.luau` runs `core/modes/ModeServer` and turns its events into the API's: roundStart, hexCaptured,
      playerOut, hexRoundOver, coreReached, towerRoundOver, breakVote, breakVoteOver. `world:startRound()`, `world:hexes()`,
      `status().round`, and the intents `breakVote` and `castBreakVote`. The options are checked before a world is touched.
+   - Content packs (`mod`) load again in each round, after the reset and before the mode's rules, whose config can name what is
+     in them. A pack for other planets than the config's is left out.
    - The round's own state is in `world:hash()`: the same seed and intents give the same rounds.
    - In a preset the mode picks a player's team, so `join` refuses one, and `teamOut` and `roundOver` don't come.
    - A client goes with its world from round to round (`Clients.spec`). From the second round on, a player who is already

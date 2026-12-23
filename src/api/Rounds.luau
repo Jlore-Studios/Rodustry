@@ -157,8 +157,9 @@ function Rounds.isPreset(name: any): boolean
 	return name == HexPvp.name or name == TowerDefense.name
 end
 
--- Puts a preset on the server there is now. setRules changes each round's rules after the mode has set them.
-function Rounds.new(options: any, setRules: (rules: any) -> ()): Round
+-- Puts a preset on the server there is now. In each round, before its map is made, loadPacks brings the content that the
+-- mode's rules can name, for the config's planet, and setRules changes the rules once the mode has set them.
+function Rounds.new(options: any, loadPacks: (planet: string) -> (), setRules: (rules: any) -> ()): Round
 	local name, mode: any = options.mode, nil
 	if name == HexPvp.name then
 		if options.maps ~= nil then
@@ -177,7 +178,11 @@ function Rounds.new(options: any, setRules: (rules: any) -> ()): Round
 		mode = TowerDefense.new(Vars.logic, config, checkMaps(options.maps or TowerMaps))
 	end
 	local applyRules = mode.applyRules
+	local planet = mode.config.planet
 	mode.applyRules = function(self: any, rules: any)
+		-- A patch's requiredPlanets asks the rules' planet.
+		rules.planet = Vars.content:planet(planet)
+		loadPacks(planet)
 		applyRules(self, rules)
 		setRules(rules)
 	end
@@ -377,8 +382,8 @@ local function writeGuard(out: any, guard: any)
 	for _, times in { guard.placed, guard.broken } do
 		for _, uuid in sorted(times) do
 			out:str(uuid)
-			for _, time in times[uuid] do
-				out:d(time)
+			for _, when in times[uuid] do
+				out:d(when)
 			end
 		end
 	end

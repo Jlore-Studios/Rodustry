@@ -63,6 +63,8 @@ Where this list differs from the table above, this list wins.
 | `bench` | M17: `bench/` with its scenarios and baseline, then `BuildingComp`, `core/World`, and what crosses every folder, such as `--!native` |
 | `api` | Snapshots, presets, schematics, appearance (M15) |
 
+- **A pull request that is joined on a train is done:** leave it. Merging `main` or the train into it, or pushing to it
+  again, only makes the checks of the train wait. What you find later goes on a new branch from the newest train.
 - **Your files:** the ones your row names, with their specs. If two rows seem to name a file, the more specific one wins.
 - **A file outside your lane:** change it only when your slice can't work without it, keep the change small, and name it
   in the pull request.

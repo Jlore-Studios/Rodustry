@@ -339,7 +339,12 @@ return keep({ Core, Vars }, {
 		local moments: { { sent: { any }, game: any } } = {}
 		local hexes: { any } = {}
 		closing(function()
-			local world = Api.createWorld({ mode = "hexPvp", config = { rings = 1 }, seed = 3 })
+			local world = Api.createWorld({
+				mode = "hexPvp",
+				config = { rings = 1, loadout = { { item = "dp-tin", amount = 60 } } },
+				packs = { '{"name": "tin", "content": [{"type": "item", "name": "tin", "data": {}}]}' },
+				seed = 3,
+			})
 			table.insert(open, world)
 			local function moment()
 				table.insert(moments, { sent = world:packets("a"), game = seen() })
@@ -370,6 +375,7 @@ return keep({ Core, Vars }, {
 				mine += if core.team == Vars.player.team then 1 else 0
 			end
 			assert.equal({ mine, Vars.player:dead() }, { 1, false } :: { any })
+			assert.equal(Vars.player.team:core().items:get(Vars.content:item("dp-tin")), 60)
 		end)
 	end,
 })

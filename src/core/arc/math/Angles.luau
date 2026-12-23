@@ -94,7 +94,9 @@ end
 -- angle degrees.
 function Angles.trnsx(angle: number, a: number, b: number?): number
 	if b ~= nil then
-		return rv:set(a, b):rotate(angle).x
+		-- rv.set(a, b).rotate(angle).x, without the vector: weapons, engines and parts ask for thousands a frame.
+		local radians = f32(angle * Mathf.degreesToRadians)
+		return f32(f32(a * Mathf.cos(radians)) - f32(b * Mathf.sin(radians)))
 	end
 	return f32(a * Mathf.cosDeg(angle))
 end
@@ -103,7 +105,8 @@ end
 -- angle degrees.
 function Angles.trnsy(angle: number, a: number, b: number?): number
 	if b ~= nil then
-		return rv:set(a, b):rotate(angle).y
+		local radians = f32(angle * Mathf.degreesToRadians)
+		return f32(f32(a * Mathf.sin(radians)) + f32(b * Mathf.cos(radians)))
 	end
 	return f32(a * Mathf.sinDeg(angle))
 end
