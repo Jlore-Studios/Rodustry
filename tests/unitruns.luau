@@ -1014,6 +1014,7 @@ function unitruns.moments()
 		local plans = { B.copperWall, B.titaniumWall, B.copperWallLarge, B.thoriumWall, B.conveyor, B.titaniumConveyor }
 		for i = 0, 199 do
 			row(OP, i)
+			Time.clear()
 			clear()
 			startIds()
 			Tmp.v1:setZero()
@@ -1088,6 +1089,54 @@ function unitruns.moments()
 				)
 			end
 
+			-- the drop zone pushes the other team out, and fog hides what no one sees
+			rules.waves = rand:randomInt(4) ~= 0
+			rules.dropZoneRadius = 80
+			local some30 = Vars.content:unit(rand:randomInt(30))
+			local side = Team.get(rand:randomInt(1, 2))
+			local px = f32(3 * 8 + rand:range(90))
+			local pushed = make(some30, side, px, f32((MAP - 4) * 8 + rand:range(30)), rand)
+			for _ = 1, 3 do
+				pushed:update()
+			end
+			logUnit(pushed)
+			rules.waves = false
+			rules.fog = rand:randomInt(3) ~= 0
+			local sharded, crux = Team.sharded, Team.crux
+			row(ASK, b(pushed:inFogTo(sharded)), b(pushed:inFogTo(crux)), b(u:inFogTo(sharded)), b(u:inFogTo(crux)))
+			rules.fog = false
+
+			-- a unit takes another type, and a dummy goes with its building
+			local before = Vars.content:unit(rand:randomInt(30))
+			local swapped = make(before, team, 100, 100, rand)
+			swapped:setType(Vars.content:unit(rand:randomInt(30)))
+			row(
+				ASK,
+				swapped.type.id,
+				#swapped.mounts,
+				#swapped.abilities,
+				b(swapped.maxHealth),
+				b(swapped.armor),
+				b(swapped.hitSize),
+				b(swapped.drag),
+				b(swapped.health)
+			)
+			local dummy = make(U.dummy, team, 100, 100, rand)
+			local which = rand:randomInt(3)
+			dummy.building = if which == 0
+				then nil
+				elseif which == 1 then taker
+				else BuildPayload.new(B.copperWall, team).build
+			if which == 3 then
+				local gone = put(B.copperWall, team, 0, rand)
+				if gone ~= nil then
+					gone.tile:remove()
+				end
+				dummy.building = gone
+			end
+			dummy:update()
+			row(ASK, which, b(dummy:isAdded()), b(dummy:canLand()))
+
 			if i % 3 ~= 0 then
 				continue
 			end
@@ -1113,6 +1162,9 @@ function unitruns.moments()
 				end
 				builder:addBuild(plan, rand:randomInt(1) == 0)
 			end
+			local cut = builder.plans:get(rand:randomInt(builder.plans.size - 1))
+			builder:removeBuild(cut.x, cut.y + rand:randomInt(1), cut.breaking)
+			row(TILE, builder.plans.size)
 			for _ = 1, 40 do
 				Time.update()
 				for _, o in Groups.unit do

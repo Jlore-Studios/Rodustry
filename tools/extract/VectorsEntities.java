@@ -1163,6 +1163,7 @@ public class VectorsEntities{
         Item[] costs = {Items.copper, Items.lead, Items.titanium, Items.thorium};
         for(int i = 0; i < 200; i++){
             log.row(OP, i);
+            Time.clear();
             Groups.unit.each(Unit::remove);
             Groups.unit.clear();
             var last = EntityGroup.class.getDeclaredField("lastId");
@@ -1213,6 +1214,32 @@ public class VectorsEntities{
                 log.row(TILE, tile == null ? -1 : tile.pos(), result == null ? -1 : result.id, miner.validMine(tile, false), miner.validMine(tile, true), miner.validMine(tile));
             }
 
+            // the drop zone pushes the other team out, and fog hides what no one sees
+            rules.waves = rand.random(4) != 0;
+            rules.dropZoneRadius = 80f;
+            Unit pushed = make(Vars.content.unit(rand.random(30)), Team.get(rand.random(1, 2)), 3 * 8 + rand.range(90f), (MAP - 4) * 8 + rand.range(30f), rand);
+            for(int j = 0; j < 3; j++) pushed.update();
+            logUnit(pushed);
+            rules.waves = false;
+            rules.fog = rand.random(3) != 0;
+            log.row(ASK, pushed.inFogTo(Team.sharded), pushed.inFogTo(Team.crux), u.inFogTo(Team.sharded), u.inFogTo(Team.crux));
+            rules.fog = false;
+
+            // a unit takes another type, and a dummy goes with its building
+            Unit swapped = make(Vars.content.unit(rand.random(30)), team, 100f, 100f, rand);
+            swapped.setType(Vars.content.unit(rand.random(30)));
+            log.row(ASK, swapped.type.id, swapped.mounts.length, swapped.abilities.length, swapped.maxHealth, swapped.armor, swapped.hitSize, swapped.drag, swapped.health);
+            TargetDummyUnit dummy = (TargetDummyUnit)make(UnitTypes.dummy, team, 100f, 100f, rand);
+            int kind = rand.random(3);
+            dummy.building = kind == 0 ? null : kind == 1 ? spot : new BuildPayload(Blocks.copperWall, team).build;
+            if(kind == 3){
+                Building gone = put(Blocks.copperWall, team, 0, rand);
+                if(gone != null) gone.tile.remove();
+                dummy.building = gone;
+            }
+            dummy.update();
+            log.row(ASK, kind, dummy.isAdded(), dummy.canLand());
+
             if(i % 3 != 0) continue;
             Groups.unit.each(Unit::remove);
             Groups.unit.clear();
@@ -1226,6 +1253,9 @@ public class VectorsEntities{
                 int bx = Mathf.clamp(builder.tileX() + rand.random(-30, 30) / (j % 2 + 1), 0, MAP - 1), by = Mathf.clamp(builder.tileY() + rand.random(-8, 8), 0, MAP - 1);
                 builder.addBuild(rand.random(5) == 0 ? new BuildPlan(bx, by) : new BuildPlan(bx, by, rand.random(3), blocks[rand.random(blocks.length - 1)]), rand.random(1) == 0);
             }
+            BuildPlan drop = builder.plans.get(rand.random(builder.plans.size - 1));
+            builder.removeBuild(drop.x, drop.y + rand.random(1), drop.breaking);
+            log.row(TILE, builder.plans.size);
             for(int tick = 0; tick < 40; tick++){
                 Time.update();
                 for(Unit o : Groups.unit) tame(o);
