@@ -7,7 +7,8 @@
 -- What it can't show the way upstream's shader does:
 --   - A mix color turns the tint toward it, where upstream turns the pixel toward it.
 --   - Additive blending draws as normal blending.
---   - A quad's four colors become their average, and a quad of a texture that isn't a rectangle shows no texture.
+--   - A quad's four colors become their average. A quad of a texture that isn't quite a rectangle, as a tree that sways,
+--     shows it on the nearest one, and any other shows no texture.
 --   - A turned sprite at a scissor's edge isn't cut: it shows if its middle is inside.
 --   - Without lights (Options), lights don't light: the dark is one rectangle in lightEnd's ambient color.
 --   - A buffer as large as the screen isn't one: what is drawn into it shows at once, as faint as the shader that would
@@ -1495,23 +1496,26 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 		tiled(self, texture, nil, u1, v1, u3, v3, x, y, width, height, rotation, flipX, flipY, color, alpha)
 		return
 	end
-	if rect ~= nil then
-		-- Texture coordinates that span nothing show one color: the texture isn't seen.
-		local pool: Pool? = nil
-		if plain then
-			pool = imagePool(self, "white", 0, 0, 1, 1)
-		else
-			local look = if list.looked then list:look(i) else nil
-			local shown = shownOf(self, dressed(self, look, texture), u1, v1, u3, v3)
-			local at = shown.at
-			pool = if at ~= nil then imagePool(self, shown.image :: string, at[1], at[2], at[3], at[4]) else shown.pool
-			local nameColor = self.options.nameColor
-			if look ~= nil and look.nameStyle ~= nil and nameColor ~= nil then
-				if pool ~= nil and pool.look.kind == "glyph" then
-					color = nameColor(look.nameStyle) or color
-				end
+	local pool: Pool? = nil
+	if not plain then
+		local look = if list.looked then list:look(i) else nil
+		local shown = shownOf(self, dressed(self, look, texture), u1, v1, u3, v3)
+		local at = shown.at
+		pool = if at ~= nil then imagePool(self, shown.image :: string, at[1], at[2], at[3], at[4]) else shown.pool
+		local nameColor = self.options.nameColor
+		if look ~= nil and look.nameStyle ~= nil and nameColor ~= nil then
+			if pool ~= nil and pool.look.kind == "glyph" then
+				color = nameColor(look.nameStyle) or color
 			end
 		end
+		if rect == nil and pool ~= nil and pool.look.kind == "image" then
+			rect = Shapes.near(x1, y1, x2, y2, x3, y3, x4, y4)
+		end
+	elseif rect ~= nil then
+		-- Texture coordinates that span nothing show one color: the texture isn't seen.
+		pool = imagePool(self, "white", 0, 0, 1, 1)
+	end
+	if rect ~= nil then
 		if pool == nil then
 			return
 		end
@@ -1538,10 +1542,10 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 		return
 	end
 	local level = self.levels:place(centerX, centerY, maxX - minX, maxY - minY, 0)
-	local pool = poolOf(self, "\0triangle", "triangle", nil, 0, 0, 1, 1)
+	local wedges = poolOf(self, "\0triangle", "triangle", nil, 0, 0, 1, 1)
 	for _, t in triangles do
 		if clipped(self, "triangle", t.x, t.y, t.width, t.height, t.rotation) then
-			show(self, pool, t.x, t.y, level, t.rotation % 360, t.width, t.height, false, t.flipped, color, alpha)
+			show(self, wedges, t.x, t.y, level, t.rotation % 360, t.width, t.height, false, t.flipped, color, alpha)
 		end
 	end
 end

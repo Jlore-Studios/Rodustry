@@ -404,6 +404,46 @@ return {
 		cleanup()
 	end,
 
+	["a sprite whose corners sway keeps its texture, and one drawn out of shape has none"] = function()
+		local list, sprites, backend = setup()
+		local sway = 0.3
+		for _, turn in { 0, 90, 131, 270 } do
+			for _, height in { 24, -24 } do
+				frame(list, sprites, function()
+					local corner = 0
+					-- As TreeBlock draws a tree.
+					Draw.rectv(Core.atlas:find("half"), 40, 30, 32, height, turn, function(at: any)
+						corner += 1
+						at:add(if corner % 2 == 0 then sway else -sway, if corner > 2 then sway else -sway / 2)
+					end)
+				end)
+				local seen = backend.visible()
+				assert.equal(#seen, 1, `{turn} {height}`)
+				local sprite = seen[1]
+				assert.equal(sprite.look.image, "half")
+				assert.near(sprite.x, 40, sway)
+				assert.near(sprite.y, 30, sway)
+				assert.near(sprite.width, 32, 2 * sway)
+				assert.near(sprite.height, 24, 2 * sway)
+				-- Its flips and its turn are those of the sprite that stands still, give or take the sway.
+				frame(list, sprites, function()
+					Draw.rectv(Core.atlas:find("half"), 40, 30, 32, height, turn, function() end)
+				end)
+				local still = backend.visible()[1]
+				assert.equal(sprite.flipX, still.flipX)
+				assert.equal(sprite.flipY, still.flipY)
+				assert.near((sprite.rotation - still.rotation + 180) % 360 - 180, 0, 2)
+			end
+		end
+		frame(list, sprites, function()
+			Fill.quad(Core.atlas:find("half"), 50, 10, 50, 0, 60, 0, 90, 40)
+		end)
+		for _, sprite in backend.visible() do
+			assert.equal(sprite.look.kind, "triangle")
+		end
+		cleanup()
+	end,
+
 	["a tint multiplies, and a mix color pulls it toward itself, by its alpha"] = function()
 		local list, sprites, backend = setup()
 		local rand = Rand.new(21)

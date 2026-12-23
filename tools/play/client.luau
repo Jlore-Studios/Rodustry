@@ -36,6 +36,8 @@
 --                             Roblox's top bar or notch, or covered. The name is the heading
 --   pick(block)               the block to build, by name; none without one
 --   built(), "server" or not  the buildings there are, by the client or by the server
+--   texts()                   every text on the screen, a line each
+--   module(path)              a module of the game, by its path under src/core: "content/Blocks"
 --   parts(class)              how many objects of a class there are in the world, "Part" or "Texture", used or not
 --   photo(name)               a picture of now, next to the one of the end: end.png's is end-name.png
 local fs = require("@lune/fs")
@@ -606,6 +608,21 @@ local function built(where: string?): string
 	return if where == "server" then server(BUILT) else luau.load(BUILT, { environment = { Vars = Vars } })()
 end
 
+local function texts(): string
+	local all = {}
+	buttonOf(Core.scene.root, function(child: any): boolean
+		if child.getText ~= nil and child.isChecked == nil and tostring(child:getText()) ~= "" then
+			table.insert(all, tostring(child:getText()))
+		end
+		return false
+	end)
+	return table.concat(all, "\n")
+end
+
+local function module(path: string): any
+	return (require :: any)(`../../src/core/{path}`)
+end
+
 local function parts(class: string): number
 	local count = 0
 	for _, object in folder:GetDescendants() do
@@ -831,6 +848,8 @@ local ran, fault = xpcall(
 			pick = pick,
 			built = built,
 			parts = parts,
+			texts = texts,
+			module = module,
 		},
 	}),
 	debug.traceback :: any
