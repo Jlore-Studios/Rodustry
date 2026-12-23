@@ -1,12 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/liquid/LiquidBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, icons, drawTiledFrames and building; no other drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but LiquidBuild.draw.
 
 -- A block that holds liquid and shows it between a bottom and a top region: upstream's
 -- base for everything in this package that isn't a bridge.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: the building's draw.
+--   - Rendering: LiquidBuild.draw.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
@@ -114,7 +114,7 @@ LiquidBlock.LiquidBuild = LiquidBuild
 LiquidBlock.buildClass = LiquidBuild
 
 function LiquidBuild.draw(_self: any)
-	notPorted("rendering")
+	error("LiquidBlock: not yet ported (rendering)", 2)
 end
 
 -- Whether x is a LiquidBlock: its class, or a superclass of its class, is LiquidBlock.

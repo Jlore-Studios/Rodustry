@@ -29,7 +29,6 @@ local DrawPart = require("../../src/core/entities/part/DrawPart")
 local Vars = require("../../src/core/Vars")
 local json = require("../json")
 local lib = require("./lib")
-local Interp = require("../../src/core/arc/math/Interp")
 
 local parity = {}
 
@@ -119,25 +118,7 @@ local function fieldNames(value: { [string]: any }): { string }
 	return names
 end
 
--- Arc's easing classes in the dump. An Interp is a function here, so it is held to its class's curve of the dump's power.
-local INTERPS: { [string]: any } = {
-	["arc.math.Interp$Pow"] = Interp.Pow,
-	["arc.math.Interp$PowIn"] = Interp.PowIn,
-	["arc.math.Interp$PowOut"] = Interp.PowOut,
-}
-
 local function compareObject(expected: { [string]: any }, actual: any, path: string, seen: { [string]: any }): string?
-	local interp = INTERPS[expected["$class"]]
-	if interp ~= nil and type(actual) == "function" then
-		seen[path] = actual
-		local want = interp.new(expected.power)
-		for i = 0, 16 do
-			if actual(i / 16) ~= want(i / 16) then
-				return `{path}: expected {expected["$class"]} of {expected.power}, got {actual(i / 16)} at {i / 16}`
-			end
-		end
-		return nil
-	end
 	if type(actual) ~= "table" then
 		return `{path}: expected a {expected["$class"]}, got {show(actual)}`
 	end
@@ -190,6 +171,11 @@ end
 -- others.
 local POINTS: { any } = { 0, 0.1, 0.25, 0.4, 0.5, 0.65, 0.8, 1 }
 local PARAMS: { any }? = nil
+-- An Interp is held at more fractions, 0 to 1 by sixteenths.
+local FRACTIONS: { any } = table.create(17)
+for i = 0, 16 do
+	FRACTIONS[i + 1] = i / 16
+end
 
 local function params(): { any }
 	if PARAMS == nil then
@@ -415,14 +401,19 @@ compare = function(expected: any, actual: any, path: string, seen: { [string]: a
 		return if name == expected["$enum"] then nil else `{path}: expected {expected["$enum"]}, got {show(actual)}`
 	elseif expected["$fn"] ~= nil then
 		local isInterp = expected["$lambda"] == "arc.math.Interp"
-		return sameFunction(ContentData.func(expected, path, seen), actual, if isInterp then POINTS else params(), path)
+		return sameFunction(
+			ContentData.func(expected, path, seen),
+			actual,
+			if isInterp then FRACTIONS else params(),
+			path
+		)
 	elseif expected["$class"] ~= nil and ContentData.interp(expected) ~= nil then
 		seen[path] = actual
-		return sameFunction(ContentData.interp(expected) :: any, actual, POINTS, path)
+		return sameFunction(ContentData.interp(expected) :: any, actual, FRACTIONS, path)
 	elseif expected["$lambda"] ~= nil and ContentData.ownLambda(expected) ~= nil then
 		-- Upstream's own is a trail's Interp or a part's progress.
 		local isTrail = string.match(path, "Interp$") ~= nil
-		return sameFunction(ContentData.ownLambda(expected), actual, if isTrail then POINTS else params(), path)
+		return sameFunction(ContentData.ownLambda(expected), actual, if isTrail then FRACTIONS else params(), path)
 	elseif expected["$lambda"] ~= nil then
 		local ok = type(actual) == "function" or (type(actual) == "table" and actual["$lambda"] == expected["$lambda"])
 		return if ok then nil else `{path}: expected a lambda, got {show(actual)}`
