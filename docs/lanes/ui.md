@@ -180,6 +180,8 @@ See [LANES.md](../LANES.md).
     port has no scripts.
   - `Timer` has a clock of its own, `Time.nanos()`, so a `time` step doesn't run what `Time.runTask` was given. The
     recorder's `later` step does.
+  - `tests/screens.luau` takes a float within a hair of Java's, but a color only if it is Java's: a dark, half clear color,
+    read as a float, is so near 0 that a hair is any other color.
   - `HudFragment`'s field is `shownField`, and `ChatFragment.shown()` and `ConsoleFragment.shown()` are methods.
 
 ## Next

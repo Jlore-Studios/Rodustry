@@ -99,6 +99,8 @@ local TEXTS = {
 	":a:",
 	"-1,2 b",
 	"é5,6 c",
+	"5 ,6 b",
+	"1,2,3 a",
 }
 
 -- Whether the hud, the minimap, the console, the chat and the map editor say they're shown, and what the mods say.
@@ -309,6 +311,12 @@ for case, mobile in { chat = false, ["chat mobile"] = true } do
 			[14] = function()
 				Core.scene.marginBottom = 7
 			end,
+			[15] = function()
+				Time.delta = 90
+			end,
+			[16] = function()
+				Time.delta = 1.5
+			end,
 		}
 		scene(case, function()
 			Vars.mobile = mobile
@@ -396,6 +404,10 @@ for case, mobile in { console = false, ["console mobile"] = true } do
 			end,
 			[15] = function()
 				chosen:handleChooseResult({ source("a.js", "bad") })
+			end,
+			[16] = function()
+				local focus = Core.scene:getKeyboardFocus()
+				tell(focus == nil, focus == field())
 			end,
 		}
 		scene(case, function()
