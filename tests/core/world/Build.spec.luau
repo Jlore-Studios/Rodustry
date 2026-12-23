@@ -20,6 +20,7 @@ local Position = require("../../../src/core/arc/math/geom/Position")
 local Rules = require("../../../src/core/game/Rules")
 local Sector = require("../../../src/core/type/Sector")
 local Seq = require("../../../src/core/arc/struct/Seq")
+local sounds = require("../../sounds")
 local Team = require("../../../src/core/game/Team")
 local Vars = require("../../../src/core/Vars")
 local World = require("../../../src/core/core/World")
@@ -332,7 +333,7 @@ return keep({}, {
 		end)
 	end,
 
-	["beginPlace quick-rotates in place before it reaches the effect"] = function()
+	["beginPlace quick-rotates in place, with the rotate sound"] = function()
 		runCase(caseByName("walls"), function(world: any)
 			local tile = world:tile(5, 4)
 			local build = tile.build
@@ -345,10 +346,21 @@ return keep({}, {
 			build.noSleep = function(_self: any)
 				table.insert(calls, "nosleep")
 			end
-			assert.errors(function()
+			build.getX = function(self: any)
+				return self.x
+			end
+			build.getY = function(self: any)
+				return self.y
+			end
+			local heard = sounds.heard(function()
 				Build.beginPlace(nil, block("conveyor"), Team.sharded, 5, 4, 5)
-			end, "not yet ported", "the rotate effect is what it reaches")
-			assert.equal(build.rotation, 1, "rotation is mod 4, set before the effect")
+			end)
+			assert.equal(#heard, 1)
+			assert.equal(
+				{ heard[1][1], heard[1][2], heard[1][3], heard[1][5] },
+				{ "blockRotate", 40, 32, 1 } :: { any }
+			)
+			assert.equal(build.rotation, 1, "rotation is mod 4")
 			assert.equal(calls, { "proximity", "nosleep" }, "proximity and sleep, in upstream's order")
 		end)
 	end,

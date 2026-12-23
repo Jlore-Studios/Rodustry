@@ -35,6 +35,7 @@ local fs = require("@lune/fs")
 local json = require("../../../../../tools/json")
 local lib = require("../../../../../tools/content/lib")
 local parity = require("../../../../../tools/content/parity")
+local sounds = require("../../../../sounds")
 local statshape = require("../../../../statshape")
 
 local f32 = Num.f32
@@ -77,13 +78,13 @@ return {
 		local switch = SwitchBlock.new("switchish")
 		assert.truthy(SwitchBlock.instanceOf(switch))
 		assert.truthy(Block.instanceOf(switch))
-		assert.equal(switch.clickSound, nil)
+		assert.equal(sounds.name(switch.clickSound), "click")
 		assert.equal(switch.onRegion, nil)
 		assert.equal(switch.configurable, true)
 		assert.equal(switch.update, true)
 		assert.equal(switch.drawDisabled, false)
 		assert.equal(switch.autoResetEnabled, false)
-		assert.equal(switch.configureSound, nil)
+		assert.equal(sounds.name(switch.configureSound), "none")
 		assert.truthy(rawequal(switch.group, BlockGroup.logic))
 		assert.equal(switch.envEnabled, Env.any)
 
@@ -286,9 +287,7 @@ return {
 		canvas.configurations:get(Block.BYTE_ARRAY)(fake, buffer.create(3))
 		assert.equal(buffer.readu8(fake.data, 0), 7, "another length is ignored")
 		assert.equal(fake.invalidated, false)
-		assert.errors(function()
-			canvas:makePixmap(data, nil)
-		end, "not yet ported (Pixmap)")
+		assert.equal(canvas.previewPixmap.width, canvas.canvasSize)
 	end,
 
 	["LogicBlock has upstream's defaults and accessibility"] = function()

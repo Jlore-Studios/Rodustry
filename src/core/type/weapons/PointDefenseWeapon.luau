@@ -1,11 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/weapons/PointDefenseWeapon.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: sounds are nil until there are some.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: translated to Luau.
 
 -- Zaps enemy bullets out of the air with a beam. Requires a bullet with positive maxRange and damage, and
 -- rotation.
 --
--- shoot(Unit, ...) is shootUnit, as in Weapon, and Java's random pitch for the sound is drawn as Weapon draws it.
+-- shoot(Unit, ...) is shootUnit, as in Weapon.
 local Color = require("../../arc/graphics/Color")
 local Core = require("../../arc/Core")
 local Fx = require("../../content/Fx")
@@ -116,10 +116,7 @@ function PointDefenseWeapon.shootUnit(
 	self.beamEffect:at(shootX, shootY, rotation, self.color, Vec2.new():set(target))
 	bullet.shootEffect:at(shootX, shootY, rotation, self.color)
 	bullet.hitEffect:at(target.x, target.y, self.color)
-	local pitch = Mathf.random(f32(0.9), f32(1.1))
-	if self.shootSound ~= nil then
-		self.shootSound:at(shootX, shootY, pitch)
-	end
+	self.shootSound:at(shootX, shootY, Mathf.random(f32(0.9), f32(1.1)))
 	mount.recoil = 1
 	mount.heat = 1
 end
