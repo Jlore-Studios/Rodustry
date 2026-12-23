@@ -46,7 +46,9 @@ the scene. Any script of `tools/play` can call `measure(name, frames)`.
 - **Compare before and after on one machine only**, in turn: before, after, before, after. A container's speed changes by a third
   within minutes, and not alike for all code. So hold the stage that a change is about to one that it leaves alone, as
   `WorldView.show` to `Logic.update`: that ratio stays within some 5%. The yardstick, the same small work timed after each frame,
-  says roughly how fast the machine was, within 15%, and does not carry over between machines. The counts, and the stages' shares
+  says roughly how fast the machine was, within 15%, and does not carry over between machines.
+  A change of less than a tenth of a frame can't be told from three runs of each: the same code took from 13.5 to 17.5 ms in runs
+  one after the other, with the same yardstick. Take six of each in turn, or go by the function's own row in `BY=function`. The counts, and the stages' shares
   of a frame, do carry over. Run nothing else meanwhile.
 - **What Roblox was told** is counted, not timed: Roblox's objects are light stand-ins (`tools/frame/standins.luau`). In Studio a
   part moved cost about 2.5 µs and a part sized about 2.6 µs. The counts are the same in each run.
@@ -139,7 +141,7 @@ another part of their image and 121 sized and placed.
    - **No rest depends on how long a frame takes.** Until this slice nothing rested with fewer than 14 frames a second, and that
      was a cliff: whoever fell below it did all of the work in each frame, took twice as long, and never got back. In Studio the
      fight had 11.7 frames a second with the limit and 24.2 without it in its way. If you add something that waits or is left
-     out when frames are late, it must save less than what lies between its two limits , or have none.
+     out when frames are late, it must save less than what lies between its two limits, or have none.
    - With a camera that moves, the world rests up to a quarter of the view's height in two frames, not an eighth: a slow
      client's camera goes further in each frame.
    - So do the teams' statistics (`Logic.updateTeamStats`).
@@ -154,6 +156,14 @@ another part of their image and 121 sized and placed.
    - **Small dust, smoke and casings** thin out while frames are late (`roblox/client/Detail.luau`): one of two is made with fewer
      than 30 frames a second, one of four with fewer than 25, and all again from 34.
    - To measure it, run the fight for some seconds first: `measure("run-up", 120)` before the last line of `fight.txt`.
+8. `lane/speed-10-logic`: work that was done again though nothing had changed. No pixel changes. By `BY=function`:
+   - **The chat's lines keep their layout** (`ChatFragment`'s `lineOf`) until the text, the place, the width or the font changes:
+     0.90 to 0.14 ms a frame. Java lays each message out twice in each frame.
+   - **A snapshot's numbers are read where they lie** (`DataInputStream`'s `take`), from a stream that is a plain
+     `ByteArrayInputStream`: `NetClient.entitySnapshot` 1.39 to 0.86 ms.
+   - `Teams.updateTeamStats` and `FarUnits` ask less of teams and units that have nothing: some 0.1 ms each.
+   - Tried and left out: a short way in `SpriteFrame.quad` for upright letters (no gain), and the units' tree built only when
+     somebody asks for it (the minimap asks in half of the frames, so 0.2 ms at most).
 
 ## Where a client differs from upstream
 
@@ -176,15 +186,18 @@ another part of their image and 121 sized and placed.
 
 ## What is there to gain
 
-After slice 7 the profile is flat: no function has more than 2 ms of its own, few more than 0.8. Of 22 ms a frame here (20 frames
-a second), `Logic.update` is 7.3, `Renderer.update` 4.0, `WorldView.show` 3.8, the interface 3.9 and the rest 3.
+- **Rings and indicators.** Of the some 1,150 commands of a drawn world, 255 are plain quads. 60 are the ring of
+  `hitBulletColor`: 13 trapezoids each, of which each is a rectangle and up to two wedges, told a new size as the ring grows. 78 are
+  the indicators around the player, one for each enemy out of view, many of them in the same place.
 
-- `Logic.update`: turrets without a target could wait for the frame that doesn't draw, as units do (some 0.8 ms).
-  `Teams.updateTeamStats` goes over all 256 teams twice, of which a handful have anything (0.5 ms). `QuadTree.intersect`, for what
-  turrets look for, 0.7 ms.
-- The server's snapshots, 1.3 ms for 30 units a frame.
-- `ChatFragment.draw` lays each message out twice in each of its frames (0.3 ms). One kept from the last frame must notice a font
-  that changed.
+Of the functions, the profile is flat: no function has more than 2 ms of its own, few more than 0.8. Of 22 ms a frame here (20 frames a second),
+`Logic.update` is 7, `Renderer.update` 4, `WorldView.show` 3.8, the interface 3 and the rest 2.5.
+
+- Turrets without a target could wait for the frame that doesn't draw, as units do: some 0.3 ms. They would find a target a frame
+  later, so what they shoot on this client would too.
+- `QuadTree.intersect`, for what turrets look for, 0.7 ms.
+- The interface could have 15 frames a second in place of 30 while nobody touches it (`Screen`'s STANDS). That gains only above 30
+  frames a second, some 2 ms a frame at 60, and its bars would move in coarser steps.
 - What a draw command costs, about 14 microseconds from `UnitType.draw` to `PartBackend`, is spread over many functions.
 
 ## Setting up
