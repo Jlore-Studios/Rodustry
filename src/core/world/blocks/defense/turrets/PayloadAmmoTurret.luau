@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/PayloadAmmoTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the building's bar.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- A turret fed payloads -- whole blocks or units -- each accepted one firing its own
 -- bullet type; upstream marks the class do-not-use, and no base block uses it. init adds
@@ -17,8 +17,8 @@
 --   - init first puts a dumped ammoTypes back in its ObjectMap (adoptAmmoTypes,
 --     port-only, as ItemTurret's does), and ammoKeys comes from the map when upstream
 --     copies its keys to an array there, so a hand-made turret holds nil until init.
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - UI: the building's displayBars.
+local Bar = require("../../../../ui/Bar")
+local Pal = require("../../../../graphics/Pal")
 local ConsumePayloadFilter = require("../../../consumers/ConsumePayloadFilter")
 local Num = require("../../../../java/Num")
 local ObjectMap = require("../../../../arc/struct/ObjectMap")
@@ -28,10 +28,6 @@ local StatValues = require("../../../meta/StatValues")
 local Turret = require("./Turret")
 
 local f32 = Num.f32
-
-local function notPorted(what: string): never
-	error(`PayloadAmmoTurret: not yet ported ({what})`, 3)
-end
 
 local PayloadAmmoTurret = setmetatable({}, Turret)
 PayloadAmmoTurret.__index = PayloadAmmoTurret
@@ -178,8 +174,13 @@ function PayloadTurretBuild.updateTile(self: any)
 	TurretBuild.updateTile(self)
 end
 
-function PayloadTurretBuild.displayBars(_self: any, _bars: any)
-	notPorted("UI")
+function PayloadTurretBuild.displayBars(self: any, bars: any)
+	TurretBuild.displayBars(self, bars)
+
+	bars:add(Bar.new("stat.ammo", Pal.ammo, function(): number
+		return f32(self.totalAmmo / self.block.maxAmmo)
+	end)):growX()
+	bars:row()
 end
 
 function PayloadTurretBuild.write(self: any, write: any)

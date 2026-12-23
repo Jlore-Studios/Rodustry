@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/StatusEffect.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but the visual effects a client shows and the icons.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: none.
 
 -- A status effect a unit can have: burning, wet, the boss's. Two effects react when one is applied over the other:
 -- an opposite cuts the time of the one it meets, and an affinity runs its own reaction.
@@ -10,12 +10,10 @@
 --   - draw(unit, time) and draw(unit) are one method, draw(unit, time?), and both do nothing, as upstream's do.
 --   - opposite(StatusEffect...) takes a Luau array: opposite({ wet, freezing }).
 --   - A TransitionHandler is a function (unit, current, duration): Java's handle(unit, current, time).
---
--- Partial (port/status.json), each missing path erroring "not yet ported": update's random visual effect, which only a
--- client shows (it reads Vars.player and the fog), and createIcons (rendering).
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
 local Fx = require("../content/Fx")
+local Mathf = require("../arc/math/Mathf")
 local MultiPacker = require("../graphics/MultiPacker")
 local Num = require("../java/Num")
 local ObjectMap = require("../arc/struct/ObjectMap")
@@ -24,6 +22,7 @@ local Pal = require("../graphics/Pal")
 local Stat = require("../world/meta/Stat")
 local StatUnit = require("../world/meta/StatUnit")
 local Time = require("../arc/util/Time")
+local Tmp = require("../arc/util/Tmp")
 local UnlockableContent = require("../ctype/UnlockableContent")
 
 local f32 = Num.f32
@@ -36,10 +35,6 @@ export type StatusEffect = any
 -- Called when transitioning between two status effects: the unit, its entry for the current effect, and the applied
 -- effect's time.
 export type TransitionHandler = (unit: any, current: any, duration: number) -> ()
-
-local function notPorted(what: string): never
-	error(`StatusEffect: not yet ported ({what})`, 3)
-end
 
 function StatusEffect.construct(self: StatusEffect, name: string)
 	UnlockableContent.construct(self, name)
@@ -230,9 +225,20 @@ function StatusEffect.update(self: StatusEffect, unit: any, entry: any)
 		end
 	end
 
-	if not vars().headless and self.effect ~= Fx.none then
-		-- A client draws the effect at random around the unit, unless fog hides the unit from the player.
-		notPorted("a client's status effects")
+	if
+		not vars().headless
+		and self.effect ~= Fx.none
+		and Mathf.chanceDelta(self.effectChance)
+		and not unit:inFogTo(vars().player.team)
+	then
+		Tmp.v1:rnd(Mathf.range(f32(unit.type.hitSize / 2)))
+		self.effect:at(
+			f32(unit.x + Tmp.v1.x),
+			f32(unit.y + Tmp.v1.y),
+			0,
+			self.color,
+			if self.parentizeEffect then unit else nil
+		)
 	end
 end
 

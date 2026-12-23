@@ -11,7 +11,7 @@
 --   true for Arc's WrapTable. button(cons) is a Table to fill in, button(text) and button(icon) have a text or icon.
 -- - A style is the name of the field of upstream's Styles that holds it. An icon is the name of a field of Icon, or the
 --   content whose uiIcon it is.
--- - A Label's text follows its function, if it has one: read it with getText(). text that starts with @ or $ names the
+-- - A Label's text follows its function, if it has one: read it with getText(). So does an ImageButton's icon: getIcon(). text that starts with @ or $ names the
 --   bundle's.
 -- - What a player does is a call: Button:click(), and TextField:typed(text) with the field's whole new text.
 -- - Names follow upstream's, but for methods a field's name takes: Element.tip is a tooltip's text.
@@ -667,6 +667,17 @@ function EditorUi.newTextButton(text: string, style: string, listener: () -> ())
 	return button
 end
 
+-- Upstream's getLabelCell().left().labelAlign(left).padLeft(pad): the text at the left of the button, not in its middle.
+function Button.labelLeft(self: any, pad: number)
+	self.labelAlign = Align.left
+	self.labelPadLeft = scl(pad)
+end
+
+-- An ImageButton's icon, which follows its function if it has one.
+function Button.getIcon(self: any): any
+	return if type(self.icon) == "function" then self.icon() else self.icon
+end
+
 -- button(String, style, listener): a TextButton.
 function Table.textButton(self: any, text: string, style: string, listener: () -> ()): any
 	return self:add(EditorUi.newTextButton(shown(text), style, listener))
@@ -681,7 +692,8 @@ function Table.textButtonIcon(self: any, text: string, icon: any, style: string,
 	return self:add(button)
 end
 
--- button(Drawable, style, isize, listener): an ImageButton. Without a size, the icon's own.
+-- button(Drawable, style, isize, listener): an ImageButton. Without a size, the icon's own. An icon that upstream sets in
+-- the button's update is a function.
 function Table.imageButton(self: any, icon: any, style: string, size: number?, listener: () -> ()): any
 	local button = Button.construct(setmetatable({}, Button), "imageButton", style)
 	button.icon = icon

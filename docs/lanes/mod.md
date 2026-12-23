@@ -65,13 +65,22 @@ See [LANES.md](../LANES.md).
   - After a change to `VectorsNet.java`, compare its output under other hashes too, as for `VectorsMod.java`.
   - `NetServer.Player` is `gen/Player` once that is ported; a spec puts its stand-in there.
 
+- **Slice 7, achievements and small files** (`lane/mod-07-services`): `service/`, `FileTree`, `PerfCounter`,
+  `WorldReloader`, `ModListing` (partial: it waits for `ModsDialog`):
+  - `GameService` keeps nothing, as upstream's own does. A host extends it to keep what a player earns (`isAchieved`,
+    `completeAchievement`, `getStat`, `setStat`), puts it in `Vars.service` and calls `init()`. Until then `GameService.current()` is upstream's own. Its player is
+    `Vars.player`. Without one, only the rules that ask for a player earn nothing.
+  - `service.json` (`VectorsService.java`) is 16 random games on Java's own service, 11,200 steps with real blocks and
+    sectors. An achievement that only comes of several things in a row has a scene in `aScene`.
+  - `PerfCounter.nanos` is for a host to put a clock in. The core has none, so a counter reads 0 until then.
+
 ## Next
 
 1. A dump of what each class's constructor sets, from Java, to hold the port's `new()` to: a pack's new content starts
    from those, and the content dump only shows upstream's own content. Known gaps: a turret's `drawer`, `MassDriver`'s
    bolt.
 2. `NetServer.clientSnapshot`, with vectors, once units and `InputHandler` are on main.
-3. The rest of `NetClient`, `WorldReloader`, `service/`, and the `core/` files no other lane owns.
+3. The rest of `NetClient`, then `Control`, whose rules start and leave a sector.
 
 ## Needs
 
@@ -90,6 +99,13 @@ See [LANES.md](../LANES.md).
 - For the server, from the entities lane: `Player`. Until it lands, the specs use `tests/players.luau`'s, and a client who
   joins a game errors. From the saves lane: `SaveIO`, for `NetworkIO.writeWorld` and `loadWorld`. From the game lane:
   `Vars.universe`, for the state snapshot's time.
+
+- For `GameService`, from the maps lane: a preset's `Sector.info` is the content dump's table and not a whole `SectorInfo` (its `production` is
+  no `ObjectMap`), which `Planet.init` could make it.
+
+- From the entities lane, `Player`: some modules read the player's team as `player.team` (`NetServer`, `GameService`) and
+  others as `player:team()` (`Placement`, `ConstructBlock`, `UnitCargoLoader`). A Luau table can't have both, so whoever
+  ports it picks one and changes the other's users.
 
 - For a host (api lane): it makes `Vars.net` with a provider, `Vars.netServer` and `Vars.logic`, sets `Version`, and gives
   the settings upstream's defaults (`Vars.loadSettings`: `blocksync` is true), or no block snapshots go out.

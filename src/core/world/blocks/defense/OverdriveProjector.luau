@@ -1,12 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/OverdriveProjector.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the boost bar's contents.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- Speeds up every overdriveable allied block in range, on a reload cycle, with an optional item
 -- booster that widens the range and strengthens the boost.
---
--- Partial (port/status.json), each missing path erroring "not yet ported": UI: the contents
--- of the boost bar, which setBars stores under its name.
+local Bar = require("../../../ui/Bar")
+local Core: any = require("../../../arc/Core")
+local Pal = require("../../../graphics/Pal")
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
@@ -34,10 +34,6 @@ local OverdriveProjector = setmetatable({}, Block)
 OverdriveProjector.__index = OverdriveProjector
 
 export type OverdriveProjector = any
-
-local function notPorted(what: string): never
-	error(`OverdriveProjector: not yet ported ({what})`, 3)
-end
 
 function OverdriveProjector.construct(self: OverdriveProjector, name: string)
 	Block.construct(self, name)
@@ -120,8 +116,20 @@ end
 
 function OverdriveProjector.setBars(self: OverdriveProjector)
 	Block.setBars(self)
-	self:addBar("boost", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("boost", function(entity: any): any
+		return Bar.new(function(): string
+			return Core.bundle:format(
+				"bar.boost",
+				{ Mathf.round(Num.max(f32(f32(entity:realBoost() * 100) - 100), 0)) }
+			)
+		end, function(): any
+			return Pal.accent
+		end, function(): number
+			return f32(
+				entity:realBoost()
+					/ (if self.hasBoost then f32(self.speedBoost + self.speedBoostPhase) else self.speedBoost)
+			)
+		end)
 	end)
 end
 

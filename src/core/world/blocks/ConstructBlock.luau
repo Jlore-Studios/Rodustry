@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/ConstructBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: no input or display name.
+-- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: no tapping.
 
 -- A block in the process of construction: one per size ("build1" to "build16"), standing in a
 -- tile while its real block is built up or torn down. Its building holds the block being
@@ -27,14 +27,16 @@
 --   - A game whose rules have no fog shows every tile to everyone (FogControl.isVisibleTile's first line), so
 --     Vars.fogControl is asked only for one that has.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": the building's cursor, tap and
--- display name, and what only the local player's own builds do.
+-- Partial (port/status.json), each missing path erroring "not yet ported": tapping the building, and what a client shows a
+-- player it has not made yet.
 local Block = require("../Block")
 local Building: any = require("../../entities/Building")
 local Call = require("../../gen/Call")
+local Core = require("../../arc/Core")
 local Draw = require("../../arc/graphics/g2d/Draw")
 local Events = require("../../arc/Events")
 local EventType = require("../../game/EventType")
+local Graphics = require("../../arc/Graphics")
 local LAccess = require("../../logic/LAccess")
 local Layer = require("../../graphics/Layer")
 local Mathf = require("../../arc/math/Mathf")
@@ -46,6 +48,7 @@ local Time = require("../../arc/util/Time")
 local Vars = require("../../Vars")
 
 local f32 = Num.f32
+local SystemCursor = Graphics.Cursor.SystemCursor
 
 local ConstructBlock = setmetatable({}, Block)
 ConstructBlock.__index = ConstructBlock
@@ -285,8 +288,8 @@ function ConstructBuild.construct(self: any, block: any)
 	self.itemsLeft = nil
 end
 
-function ConstructBuild.getDisplayName(_self: any): string
-	return notPorted("Core.bundle")
+function ConstructBuild.getDisplayName(self: any): string
+	return Core.bundle:format("block.constructing", { self.current.localizedName })
 end
 
 function ConstructBuild.getDisplayIcon(self: any): any
@@ -297,13 +300,23 @@ function ConstructBuild.checkSolid(self: any): boolean
 	return self.current.solid or self.previous.solid
 end
 
-function ConstructBuild.getCursor(_self: any): any
-	return notPorted("Vars.player")
+function ConstructBuild.getCursor(self: any): any
+	return if self:interactable(Vars.player.team) then SystemCursor.hand else SystemCursor.arrow
 end
 
-function ConstructBuild.tapped(_self: any)
+function ConstructBuild.tapped(self: any)
+	local player = Vars.player
 	-- if the target is constructable, begin constructing
-	notPorted("Vars.player")
+	if self.current:isPlaceable() and player:isBuilder() then
+		local input = Vars.control.input
+		if input.buildWasAutoPaused and not input.isBuilding then
+			input.isBuilding = true
+		end
+		local BuildPlan = (require :: any)("../../entities/units/BuildPlan")
+		player
+			:unit()
+			:addBuild(BuildPlan.new(self.tile.x, self.tile.y, self.rotation, self.current, self.lastConfig), false)
+	end
 end
 
 function ConstructBuild.sense(self: any, sensor: any): number
