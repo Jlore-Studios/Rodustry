@@ -1020,7 +1020,7 @@ public class VectorsMaps{
             WorldParams params = new WorldParams();
             if(!map.filters().isEmpty()) throw new RuntimeException("the map has filters, which are random");
             // where a core is, or where none is
-            params.corePositionOverride = n % 5 < 2 ? 0 : n % 5 == 2 ? first.pos() : arc.math.geom.Point2.pack(32, 32);
+            params.corePositionOverride = n % 5 < 2 ? 0 : n % 5 == 2 ? first.pos() : arc.math.geom.Point2.pack(33, 30);
             boolean without = n == 7 || n == 11;
 
             Vars.state = new GameState();

@@ -2130,8 +2130,9 @@ public class VectorsDistribution{
         int[] often = {0, 1, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 1, 0, 0, 3};
         StringJoiner ops = new StringJoiner(", ", "[", "]");
         for(int i = 0; i < 1200; i++){
-            int kind = i == 0 ? 0 : i == 1 ? -1 : often[rand.nextInt(often.length)];
-            boolean value = rand.nextBoolean();
+            // Set up, and updated before any map has loaded.
+            int kind = i == 0 ? 0 : i == 1 ? -1 : i == 2 ? 6 : i == 3 ? 3 : often[rand.nextInt(often.length)];
+            boolean value = i != 2 && rand.nextBoolean();
             if(kind == -1) mindustry.maps.MapPreviewLoader.setupLoaders();
             else if(kind == 0) mindustry.maps.MapPreviewLoader.checkPreviews();
             else if(kind == 1) arc.Events.fire(new mindustry.game.EventType.WorldLoadEvent());

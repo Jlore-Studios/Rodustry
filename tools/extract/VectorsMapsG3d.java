@@ -51,9 +51,10 @@ public class VectorsMapsG3d{
 
     /** How many calls of each method: more where few of the arguments meet. */
     static int count(Class<?> c, Method m){
-        if(m.getName().contains("RayBounds")) return 240;
-        if(m.getName().equals("containsBounds")) return 120;
-        if(c == Intersector3D.class || c == Frustum.class) return 60;
+        if(m.getName().contains("RayBounds")) return 480;
+        if(m.getName().equals("isIdentity")) return 90;
+        if(c == Frustum.class) return m.getName().equals("update") ? 60 : 180;
+        if(c == Intersector3D.class) return 60;
         if(c == Quat.class) return m.getParameterCount() == 0 ? 25 : 30;
         return m.getName().startsWith("setToRotation") || m.getName().startsWith("rotate") ? 14 : 9;
     }
@@ -87,7 +88,7 @@ public class VectorsMapsG3d{
             for(int i = 0; i < count(c, m); i++){
                 key = c.getSimpleName() + "." + m.getName();
                 Object[] args = arguments(types, i);
-                if(m.getName().equals("equals")) args[1] = i == 0 ? args[0] : i % 7 == 1 ? value(c, 1, i) : i % 7 == 2 ? new Vec3() : nearly(args[0], i % 7);
+                if(m.getName().equals("equals")) args[1] = i == 0 ? args[0] : i % 7 == 1 ? value(c, 1, i) : i % 7 == 2 ? new Vec3() : i % 7 == 6 && c == Ray.class ? null : nearly(args[0], i % 7);
                 String[] before = encodeAll(args);
                 Object result = null;
                 String out;
