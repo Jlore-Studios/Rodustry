@@ -386,6 +386,8 @@ return keep({ Core, Vars }, {
 			assert.equal(Groups.player:index(0).mouseX, 33)
 
 			-- A client that shows a building as set hears that it isn't.
+			-- The link's own count of intents is used up by now, and full again after a second.
+			it.place.now += 1
 			it.game.acts:drain(ana.player.UserId, 100000, it.place.now)
 			ana.link:send({ type = "clientSnapshot", pointerX = 44 })
 			ana.link:send({ type = "clientPlanSnapshot", groupId = 7, plans = { { x = 20, y = 20, block = "duo" } } })
