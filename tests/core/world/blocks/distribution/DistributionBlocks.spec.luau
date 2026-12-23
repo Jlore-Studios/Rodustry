@@ -683,12 +683,55 @@ return {
 		assert.equal(bridge:positionsValid(0, 0, -4, 0), true)
 		assert.equal(bridge:positionsValid(0, 0, 1, 1), false)
 		assert.equal(bridge:positionsValid(0, 0, 0, 9, 9), true, "the wider form's own range")
-		assert.errors(function()
-			bridge:linkValid({}, {})
-		end, "not yet ported (World)")
-		assert.errors(function()
-			bridge:findLink(0, 0)
-		end, "not yet ported (World)")
+
+		-- Tiles holding only what a link reads: the block, the team, and the building's own link.
+		local team: any, otherTeam: any = {}, {}
+		local function tileOf(x: number, y: number, block: any, owner: any, link: number): any
+			local tile: any = { x = x, y = y, build = { link = link } }
+			tile.build.tile = tile
+			function tile.block(_self: any): any
+				return block
+			end
+			function tile.team(_self: any): any
+				return owner
+			end
+			function tile.pos(_self: any): number
+				return Point2.pack(x, y)
+			end
+			return tile
+		end
+		local from = tileOf(0, 0, bridge, team, -1)
+		local to = tileOf(4, 0, bridge, team, -1)
+		assert.equal(bridge:linkValid(from, to), true)
+		assert.equal(bridge:linkValid(from, nil), false)
+		assert.equal(bridge:linkValid(from, tileOf(5, 0, bridge, team, -1)), false, "out of range")
+		assert.equal(bridge:linkValid(from, tileOf(4, 0, bridge, otherTeam, -1)), false, "another team's")
+		to.build.link = from:pos()
+		assert.equal(bridge:linkValid(from, to), false, "linked back already")
+		assert.equal(bridge:linkValid(from, to, false), true, "without the double check")
+		to.build.link = -1
+		local longer = ItemBridge.new("longer")
+		longer.range = 9
+		local far = tileOf(8, 0, longer, team, -1)
+		assert.equal(bridge:linkValid(from, far), false, "another block")
+		bridge.linkSameType = false
+		assert.equal(bridge:linkValid(from, far), true, "any bridge, by the longer range")
+		longer.hasItems = false
+		assert.equal(bridge:linkValid(from, far), false, "neither shares items nor liquids")
+		bridge.linkSameType = true
+
+		local savedWorld = (Vars :: any).world;
+		(Vars :: any).world = {
+			tile = function(_self: any, x: number, y: number): any
+				return if x == 4 and y == 0 then to else nil
+			end,
+		}
+		assert.equal(bridge:findLink(4, 0), nil, "no last build")
+		bridge.lastBuild = from.build
+		assert.truthy(rawequal(bridge:findLink(4, 0), from), "the last bridge placed")
+		from.build.link = 7
+		assert.equal(bridge:findLink(4, 0), nil, "it links elsewhere");
+		(Vars :: any).world = savedWorld
 
 		local plans = Seq.with({ x = 0, y = 0 } :: any, { x = 0, y = 3 } :: any, { x = 9, y = 3 } :: any)
 		bridge:handlePlacementLine(plans)
