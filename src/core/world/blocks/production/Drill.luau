@@ -15,8 +15,7 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: DrillBuild is whole but for its drawing.
---     It runs on Building's behavior, which the world lane is porting: until that lands
---     an update errors, and tests/productionreplay.luau holds only the rest to Java.
+--     tests/productionreplay.luau holds it to Java, update by update.
 --   - Rendering: the regions stay nil, and drawPlanConfig and drawPlace draw. icons hands
 --     the regions back unset, as LiquidBlock's does.
 --   - Stats: setStats' booster line reads StatUnit.timesSpeed's bundle text.
