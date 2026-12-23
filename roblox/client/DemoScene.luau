@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- A scene for the demo place until the port draws a world of its own: shapes that show, at a glance, whether the
--- renderer puts, turns, colors and stacks things as the draw list says. Remove it once the world's renderer is in.
+-- A scene of shapes for the specs, which have no game to draw with: they show whether the renderer puts, turns, colors and
+-- stacks things as the draw list says.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")

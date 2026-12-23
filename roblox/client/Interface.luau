@@ -62,10 +62,11 @@ local function loadSettings()
 end
 
 -- What isn't the player's to choose here: their name is Roblox's, and a client can't reach the web, so it lists none of the
--- community's servers.
+-- community's servers. What the join dialog explains by itself on a first visit, IP addresses, a place has none of.
 local function settle()
 	Core.settings:put("name", Players.LocalPlayer.DisplayName)
 	Core.settings:put("communityservers", false)
+	Core.settings:put("joininfo", true)
 end
 
 -- What comes before the fonts, and all that asks the server for a file. Core.assets is empty.
