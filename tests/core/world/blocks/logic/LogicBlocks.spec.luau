@@ -27,6 +27,7 @@ local Num = require("../../../../../src/core/java/Num")
 local Pal = require("../../../../../src/core/graphics/Pal")
 local Seq = require("../../../../../src/core/arc/struct/Seq")
 local SwitchBlock = require("../../../../../src/core/world/blocks/logic/SwitchBlock")
+local StringBuilder = require("../../../../../src/core/java/StringBuilder")
 local TileableLogicDisplay = require("../../../../../src/core/world/blocks/logic/TileableLogicDisplay")
 local Vars = require("../../../../../src/core/Vars")
 local assert = require("../../../../assert")
@@ -130,28 +131,35 @@ return {
 		assert.equal(message.envEnabled, Env.any)
 
 		local config = message.configurations:get(Block.STRING)
-		local tile: any = { message = "old" }
+		local tile: any = { message = StringBuilder.new() }
+		tile.message:append("old")
 		config(tile, "  hi there\n\nbye  ")
-		assert.equal(tile.message, "hi there\n\nbye", "trimmed at both ends")
+		assert.equal(tile.message:toString(), "hi there\n\nbye", "trimmed at both ends")
 
 		config(tile, string.rep("x", 401))
-		assert.equal(tile.message, "hi there\n\nbye", "past maxTextLength is refused whole")
+		assert.equal(tile.message:toString(), "hi there\n\nbye", "past maxTextLength is refused whole")
 		config(tile, string.rep("y", 400))
-		assert.equal(#tile.message, 400, "exactly the maximum is taken")
+		assert.equal(#tile.message:toString(), 400, "exactly the maximum is taken")
 
 		-- Thirty lines in, trimmed to twenty-nine newlines, of which the first 25 are kept.
 		config(tile, string.rep("a\n", 30))
 		local newlines = 0
-		for _ in string.gmatch(tile.message, "\n") do
+		for _ in string.gmatch(tile.message:toString(), "\n") do
 			newlines += 1
 		end
 		assert.equal(newlines, 25, "the counter passes maxNewlines before it is compared")
-		assert.equal(string.sub(tile.message, 1, 3), "a\na")
-		assert.truthy(string.find(tile.message, "aaaaa", 1, true) ~= nil, "the dropped newlines join their lines")
+		assert.equal(string.sub(tile.message:toString(), 1, 3), "a\na")
+		assert.truthy(
+			string.find(tile.message:toString(), "aaaaa", 1, true) ~= nil,
+			"the dropped newlines join their lines"
+		)
 
 		message.privileged = true
 		config(tile, "secret")
-		assert.truthy(string.find(tile.message, "secret", 1, true) == nil, "an inaccessible message keeps its text")
+		assert.truthy(
+			string.find(tile.message:toString(), "secret", 1, true) == nil,
+			"an inaccessible message keeps its text"
+		)
 		message.privileged = false
 		accessibleCases(message)
 	end,
@@ -223,9 +231,6 @@ return {
 		local merged = TileableLogicDisplay.MergeBuffer.new(nil, 1, 2, 3, 4)
 		assert.equal(merged.buffer, nil)
 		assert.equal(merged:toString(), "MergeBuffer{x=1, y=2, width=3, height=4}")
-		assert.errors(function()
-			TileableLogicDisplay.linkDisplays({})
-		end, "not yet ported (buildings)")
 	end,
 
 	["CanvasBlock packs its palette at init and its pixels by bits"] = function()
@@ -401,10 +406,7 @@ return {
 		processor.configurations:get(Block.STRING)(fake, "nope")
 		assert.equal(fake.tag, string.rep("t", 31))
 		processor.configurations:get(Block.INTEGER)(fake, 0) -- inaccessible: refused before the world
-		Vars.state.rules.editor = true
-		assert.errors(function()
-			processor.configurations:get(Block.INTEGER)(fake, 0)
-		end, "not yet ported (buildings)", "past accessibility, linking needs the buildings")
+		-- Accessible, it links: LogicBuilds.spec.
 	end,
 
 	["LogicBlock's code compression round-trips through pointConfig"] = function()

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/logic/LogicBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, configs, accessibility, link names, the code compression, setStats and LogicBuild; no drawing, edit dialog or saved objects.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, configs, accessibility, link names, the code compression, setStats and LogicBuild; no drawing or edit dialog.
 
 -- A logic processor: its building holds program text and named links to
 -- nearby buildings and runs instructionsPerTick of them a tick within
@@ -26,8 +26,6 @@
 -- playtestingMap yet, so accessible reads it as the field it will be.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - LogicBuild's saved variables that aren't numbers or null, which
---     wait for TypeIO (the saves lane).
 --   - Its drawing, and the edit dialog and table (UI).
 --   - Rendering: drawPlace past its privileged return.
 local Block = require("../../Block")
@@ -45,6 +43,7 @@ local FloatSeq = require("../../../arc/struct/FloatSeq")
 local Integer = require("../../../java/Integer")
 local IntSeq = require("../../../arc/struct/IntSeq")
 local IntSet = require("../../../arc/struct/IntSet")
+local JavaNumber = require("../../../java/JavaNumber")
 local JavaString = require("../../../java/JavaString")
 local LAssembler: any = require("../../../logic/LAssembler")
 local LExecutor: any = require("../../../logic/LExecutor")
@@ -57,6 +56,7 @@ local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local Strings = require("../../../arc/util/Strings")
 local Structs = require("../../../arc/util/Structs")
+local TypeIO: any = require("../../../io/TypeIO")
 local Vars = require("../../../Vars")
 local World = require("../../../core/World")
 
@@ -330,14 +330,6 @@ function LogicBlock.pointConfig(_self: LogicBlock, config: any, transformer: (an
 	end
 	return config
 end
-
--- TypeIO, once the saves lane lands it.
-local function typeIO(): any
-	return error("LogicBlock: not yet ported (TypeIO)", 3)
-end
-
--- TypeIO's types of null and of a Double.
-local NULL_TYPE, DOUBLE_TYPE = 0, 11
 
 -- Runs what Java wraps in a try that ignores the exception: whether it finished. What the port lacks isn't ignored.
 local function try(fn: () -> ()): boolean
@@ -858,7 +850,7 @@ function LogicBuild.write(self: any, write: any)
 	--the unit is technically a constant that isn't the variable pool, so write that separately
 	if writeUnit then
 		write:str("@unit")
-		typeIO().writeObject(write, executor.unit.objval)
+		TypeIO.writeObject(write, executor.unit.objval)
 	end
 
 	for _, v in executor.vars do
@@ -871,11 +863,9 @@ function LogicBuild.write(self: any, write: any)
 		write:str(v.name)
 
 		if v.isobj then
-			typeIO().writeObject(write, v.objval)
+			TypeIO.writeObject(write, v.objval)
 		else
-			-- What TypeIO.writeObject writes for a Double.
-			write:b(DOUBLE_TYPE)
-			write:d(v.numval)
+			TypeIO.writeObjectDouble(write, v.numval)
 		end
 	end
 
@@ -890,13 +880,7 @@ function LogicBuild.write(self: any, write: any)
 		)
 	end
 
-	-- TypeIO.writeString
-	if self.tag ~= nil then
-		write:b(1)
-		write:str(self.tag)
-	else
-		write:b(0)
-	end
+	TypeIO.writeString(write, self.tag)
 	write:s(self.iconTag)
 
 	waitIndices:clear()
@@ -953,12 +937,7 @@ function LogicBuild.read(self: any, read: any, revision: number)
 
 	for i = 1, varcount do
 		names[i] = read:str()
-		local type = read:b()
-		if type == DOUBLE_TYPE then
-			values[i] = read:d()
-		elseif type ~= NULL_TYPE then
-			values[i] = typeIO().readObjectBoxed(read, true, type)
-		end
+		values[i] = TypeIO.readObjectBoxed(read, true)
 	end
 
 	local memory = read:i()
@@ -977,8 +956,7 @@ function LogicBuild.read(self: any, read: any, revision: number)
 	end
 
 	if revision >= 3 then
-		-- TypeIO.readString
-		self.tag = if read:b() ~= 0 then read:str() else nil
+		self.tag = TypeIO.readString(read)
 		self.iconTag = read:us()
 	end
 
@@ -1007,8 +985,8 @@ function LogicBuild.read(self: any, read: any, revision: number)
 						value = value:unbox()
 					end
 
-					if type(value) == "number" then
-						var.numval = value
+					if JavaNumber.instanceOf(value) then
+						var.numval = JavaNumber.toDouble(value)
 						var.isobj = false
 					else
 						var.objval = value

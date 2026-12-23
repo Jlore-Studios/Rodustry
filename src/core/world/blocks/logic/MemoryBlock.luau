@@ -1,14 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/logic/MemoryBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, accessible, canBreak, the capacity sense, setStats and MemoryBuild; an object in a slot is not saved yet.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: MemoryBuild's read(LVar, LVar) and write(LVar, LVar) are readLVar and writeLVar; a saved number skips TypeIO's boxing.
 
 -- A numbered memory for logic: each building holds memoryCapacity slots,
 -- each a number or an object, that processors read and write by address.
 -- A privileged cell (a world cell) can only be edited where the rules
 -- allow world processors.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - MemoryBuild's saved objects, which wait for TypeIO (the saves lane).
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
@@ -16,6 +13,7 @@ local Env = require("../../meta/Env")
 local LAccess = require("../../../logic/LAccess")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
+local TypeIO: any = require("../../../io/TypeIO")
 local Vars = require("../../../Vars")
 
 local MemoryBlock = setmetatable({}, Block)
@@ -61,14 +59,6 @@ end
 function MemoryBlock.canBreak(self: MemoryBlock, _tile: any): boolean
 	return self:accessible()
 end
-
--- TypeIO, once the saves lane lands it.
-local function typeIO(): any
-	return error("MemoryBlock: not yet ported (TypeIO)", 3)
-end
-
--- TypeIO's types of null and of a Double.
-local NULL_TYPE, DOUBLE_TYPE = 0, 11
 
 -- What a slot of objectMemory holds when its value is a number, in numberMemory.
 local sentinel = table.freeze({})
@@ -165,13 +155,9 @@ function MemoryBuild.write(self: any, write: any)
 	for i = 1, self.memoryLength do
 		local value = self.objectMemory[i]
 		if rawequal(value, sentinel) then
-			-- What TypeIO.writeObject writes for a Double.
-			write:b(DOUBLE_TYPE)
-			write:d(self.numberMemory[i])
-		elseif value == nil then
-			write:b(NULL_TYPE)
+			TypeIO.writeObjectDouble(write, self.numberMemory[i])
 		else
-			typeIO().writeObject(write, value)
+			TypeIO.writeObject(write, value)
 		end
 	end
 end
@@ -195,7 +181,7 @@ function MemoryBuild.read(self: any, read: any, revision: number)
 	--read all data, but ignore anything not fitting inside this memory building
 	for i = 1, amount do
 		local type = read:b()
-		if type == DOUBLE_TYPE then
+		if type == TypeIO.doubleType then
 			--same logic as readObject, but prevents boxing
 			local value = read:d()
 			if i <= self.memoryLength then
@@ -203,7 +189,7 @@ function MemoryBuild.read(self: any, read: any, revision: number)
 				self.numberMemory[i] = value
 			end
 		else
-			local value = if type == NULL_TYPE then nil else typeIO().readObject(read, true, nil, false, true, type)
+			local value = TypeIO.readObject(read, true, nil, false, true, type)
 			if i <= self.memoryLength then
 				self.objectMemory[i] = value
 			end

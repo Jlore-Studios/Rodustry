@@ -1073,6 +1073,28 @@ local MODULES: { [string]: () -> any } = {
 	end,
 }
 
+-- The classes that aren't content's but that a config can be keyed by (Block.configurations): Java's own are fields of
+-- Block.
+MODULES["arc.math.geom.Point2"] = function(): any
+	return (require :: any)("../arc/math/geom/Point2")
+end
+for name, field in
+	{
+		["void"] = "VOID",
+		["java.lang.Boolean"] = "BOOLEAN",
+		["java.lang.Character"] = "CHARACTER",
+		["java.lang.Integer"] = "INTEGER",
+		["java.lang.String"] = "STRING",
+		["[B"] = "BYTE_ARRAY",
+		["[I"] = "INT_ARRAY",
+		["[Larc.math.geom.Point2;"] = "POINT2_ARRAY",
+	}
+do
+	MODULES[name :: string] = function(): any
+		return (require :: any)("../world/Block")[field]
+	end
+end
+
 -- The ported module for a Java class name, or nil.
 function ContentData.module(className: string): any
 	local get = MODULES[className]
@@ -1357,10 +1379,14 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 	elseif value["$map"] ~= nil then
 		if isA(current, ObjectMap) then
 			seen[path] = current
+			-- A lambda in it (a config's handler) is the constructor's own, as a lambda in a field is.
+			local own = current:copy()
 			current:clear()
 			for i, pair in value["$map"] do
 				local at = `{path}\{{i - 1}}`
-				current:put(decode(pair[1], nil, at, seen), decode(pair[2], nil, at, seen))
+				local key = decode(pair[1], nil, at, seen)
+				local lambda = type(pair[2]) == "table" and pair[2]["$lambda"] ~= nil
+				current:put(key, decode(pair[2], if lambda then own:get(key) else nil, at, seen))
 			end
 			return current
 		end

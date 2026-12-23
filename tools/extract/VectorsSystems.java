@@ -35,8 +35,12 @@ public class VectorsSystems{
         if(out == null) throw new IllegalStateException("set RODUSTRY_OUT to the output folder");
         java.nio.file.Path dir = Paths.get(out, "vectors");
         java.nio.file.Files.createDirectories(dir);
-        java.nio.file.Files.write(dir.resolve("logic.json"), boot(VectorsSystems::logic).getBytes(StandardCharsets.UTF_8));
-        java.nio.file.Files.write(dir.resolve("logicblocks.json"), boot(VectorsSystems::blocks).getBytes(StandardCharsets.UTF_8));
+        // Both in one boot, before its application's loop starts: a running loop sets Time.delta from its own thread.
+        boot(() -> {
+            java.nio.file.Files.write(dir.resolve("logic.json"), logic().getBytes(StandardCharsets.UTF_8));
+            java.nio.file.Files.write(dir.resolve("logicblocks.json"), blocks().getBytes(StandardCharsets.UTF_8));
+            return "";
+        });
     }
 
     interface Job{
@@ -473,6 +477,7 @@ public class VectorsSystems{
             Vars.state = new GameState();
             Vars.logicVars.update();
             GlobalVars.rand.setSeed(7);
+            Time.delta = 1f;
             Vars.world.loadGenerator(40, 40, tiles -> {
                 for(int x = 0; x < 40; x++){
                     for(int y = 0; y < 40; y++) tiles.set(x, y, new Tile(x, y, Blocks.stone, Blocks.air, Blocks.air));
@@ -494,6 +499,7 @@ public class VectorsSystems{
 
         Site place(String block, int x, int y, int team){
             Tile tile = Vars.world.tile(x, y);
+            builds.remove(tile.build);
             tile.setBlock(Vars.content.block(block), Team.all[team], 0);
             tile.build.efficiency = 1f;
             builds.add(tile.build);
@@ -536,7 +542,6 @@ public class VectorsSystems{
         }
 
         Site tick(int count){
-            Time.delta = 1f; // Loading a world leaves it at 0.
             for(int i = 0; i < count; i++){
                 // What an update loop gives a building that uses no power.
                 for(Building b : builds) b.efficiency = 1f;
@@ -619,17 +624,23 @@ public class VectorsSystems{
                 out.append(' ').append(placed(to));
             }
         }else if(b instanceof mindustry.world.blocks.logic.LogicDisplay.LogicDisplayBuild d){
-            out.append(" index=").append(d.index).append(" operations=").append(d.operations).append(" root=").append(d.rootDisplay.tile.x).append(',').append(d.rootDisplay.tile.y);
+            out.append(" index=").append(d.index).append(" operations=").append(d.operations).append(" root=");
+            // Upstream picks the root of displays that don't fill a rectangle by the order of a set of identity hashes.
+            boolean anyRoot = d instanceof mindustry.world.blocks.logic.TileableLogicDisplay.TileableLogicDisplayBuild t && !t.rectangular && (t.tilesWidth > 1 || t.tilesHeight > 1);
+            out.append(anyRoot ? "any" : d.rootDisplay.tile.x + "," + d.rootDisplay.tile.y);
             for(int i = 0; i < Math.min(d.commands.size, 8); i++) out.append(' ').append(String.format("%016x", d.commands.get(i)));
             if(d instanceof mindustry.world.blocks.logic.TileableLogicDisplay.TileableLogicDisplayBuild t){
                 out.append(" tiles=").append(t.tilesWidth).append('x').append(t.tilesHeight).append('+').append(t.originX).append(',').append(t.originY)
                     .append(" bits=").append(t.bits).append(" rectangular=").append(t.rectangular).append(" needs=").append(t.needsUpdate).append(" near=");
-                for(Building near : t.proximity) out.append(near.tileX()).append(',').append(near.tileY()).append(';');
+                java.util.List<String> nears = new ArrayList<>(); // In a hash set's order.
+                for(Building near : t.proximity) nears.add(near.tileX() + "," + near.tileY() + ";");
+                Collections.sort(nears);
+                for(String near : nears) out.append(near);
             }
         }else if(b instanceof mindustry.world.blocks.logic.CanvasBlock.CanvasBuild c){
             out.append(" blending=").append(c.blending).append(" data=").append(hex(c.data));
         }
-        if(b.block.getClass().getPackageName().endsWith("blocks.logic")){
+        if(b.getClass().getPackageName().endsWith("blocks.logic")){
             for(LAccess access : OWN_SENSES){
                 double d = b.sense(access);
                 if(!Double.isNaN(d)) out.append(' ').append(access.name()).append('=').append(bits(d));

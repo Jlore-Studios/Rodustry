@@ -4,6 +4,7 @@
 -- the rest as stand-ins, every value decoded by its marker.
 
 local assert = require("../../assert")
+local Block = require("../../../src/core/world/Block")
 local ConstructBlock = require("../../../src/core/world/blocks/ConstructBlock")
 local ContentData = require("../../../src/core/content/ContentData")
 local ContentType = require("../../../src/core/ctype/ContentType")
@@ -13,6 +14,7 @@ local Items = require("../../../src/core/content/Items")
 local Liquid = require("../../../src/core/type/Liquid")
 local Liquids = require("../../../src/core/content/Liquids")
 local ObjectMap = require("../../../src/core/arc/struct/ObjectMap")
+local Point2 = require("../../../src/core/arc/math/geom/Point2")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local StatusEffects = require("../../../src/core/content/StatusEffects")
 local UnitStance = require("../../../src/core/ai/UnitStance")
@@ -167,6 +169,21 @@ return {
 		assert.equal(ContentData.isStandIn(pad), false)
 		assert.equal(pad.consPower["$class"], "mindustry.world.consumers.ConsumePower")
 		assert.equal(pad.consPower.multiplier["$lambda"], "mindustry.world.consumers.Consume")
+	end,
+
+	["a loaded block keeps the config handlers its constructor made"] = function()
+		build()
+		local handlers = 0
+		for _, b in Vars.content:blocks() do
+			for _, entry in b.configurations do
+				assert.equal(type(entry.value), "function", b.name)
+				handlers += 1
+			end
+		end
+		assert.equal(handlers, 124, "as many as the dump has")
+		local pack = block("bridge-conveyor").configurations:get(Point2)
+		assert.equal(type(pack), "function", "keyed by its class's module")
+		assert.equal(type(block("micro-processor").configurations:get(Block.INTEGER)), "function")
 	end,
 
 	["Items' lists are upstream's, and a rebuilt game's hold its own items"] = function()
