@@ -34,6 +34,9 @@ Decisions, each also in its module's header:
 
 ## Next
 
+- `ucontrol`, `ulocate`, `uradar` and `spawnwave`: LogicAI and WaveSpawner are on main. Then, once a batch with Units,
+  Damage and MapMarkers lands: `radar`, `spawn`, `explosion`, `setmarker` and `makemarker`.
+- The edit dialogs of messages and canvases.
 - `control` and `radar` on real buildings, now that `world` has landed theirs: vectors, in the next slice.
 - The instructions under Needs, as their pieces land. `WAITS` in Logic.spec.luau lists the programs that stop at
   one: Java's answer is already recorded, and the spec fails once the piece lands, to say the entry can go.
@@ -44,10 +47,8 @@ Decisions, each also in its module's header:
   popup that lists the markers' types. Each errors "not yet ported".
 - `distribution`: RouterBuild. LogicBuilds.spec links to routers, with a bare `Building` for each until it lands.
 - `game`: TeamData's unit tree for `query`, MapMarkers for `setmarker` and `makemarker`.
-- `pathfinding`: WaveSpawner for `spawnwave`.
 - `mod`: MapLocales for `localeprint`.
 - `units`: `Units.nearby`, `UnitType.spawn` and a unit type's sample for `radar`, `spawn` and `payloadCapacity`.
-- `ai`: `LogicAI` for `ucontrol`, `uradar` and `ulocate`.
 - `bullets`: `Damage`, `BulletType.create` for `explosion` and `spawnbullet`.
 - `view`: the logic font's metrics for `draw print`; effects, sounds and music on a client.
 
