@@ -1,9 +1,9 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- DeflaterOutputStream (src/core/java/DeflaterOutputStream.luau) and Arc's FastDeflaterOutputStream on top of it:
--- what is written reaches the wrapped stream as one zlib stream, which Lune's own zlib (an independent
--- implementation) and the port's InflaterInputStream inflate back to the bytes Java's writers wrote in
--- data/upstream/vectors/io.json's zlib scripts ("raw"). By hand: finish, flush, close and writes after them.
+-- what is written reaches the wrapped stream as the zlib stream Java's wrote in data/upstream/vectors/io.json's zlib
+-- scripts ("hex"), which Lune's own zlib (an independent implementation) and the port's InflaterInputStream inflate
+-- back to what was written ("raw"). By hand: finish, flush, close and writes after them.
 
 local serde = require("@lune/serde")
 local assert = require("../../assert")
@@ -37,7 +37,7 @@ function Counting.close(self: any)
 end
 
 return {
-	["what it writes inflates back, by Lune's zlib and by the port"] = function()
+	["it writes Java's bytes, and they inflate back by Lune's zlib and by the port"] = function()
 		local count = 0
 		for i, script in io.vectors.zlib do
 			if script.raw ~= nil then
@@ -53,6 +53,11 @@ return {
 				end
 				s:close()
 				local deflated = out:toByteArray()
+				assert.equal(
+					buffer.tostring(deflated),
+					buffer.tostring(io.unhex(script.hex)),
+					`script {i}, Java's bytes`
+				)
 				assert.equal(
 					serde.decompress("zlib", buffer.tostring(deflated)),
 					buffer.tostring(raw),

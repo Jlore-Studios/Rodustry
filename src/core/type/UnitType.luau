@@ -890,6 +890,10 @@ local function convertWeapons(self: UnitType)
 	for i = 1, self.weapons.size do
 		local weapon = asClass(self.weapons.items[i], Weapon)
 		weapon.shoot = asClass(weapon.shoot, ShootPattern)
+		if type(weapon.mountType) == "table" and weapon.newMount ~= nil then
+			-- a lambda, which the dump can only mark: every weapon's is its class's
+			weapon.mountType = weapon.newMount
+		end
 		self.weapons.items[i] = weapon
 	end
 end
