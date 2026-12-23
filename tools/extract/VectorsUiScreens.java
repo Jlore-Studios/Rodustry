@@ -47,6 +47,11 @@ import static rodustry.VectorsUiStyles.*;
 public class VectorsUiScreens{
     static StringJoiner drawn = new StringJoiner(";");
 
+    /** A page's number, or the size of a texture that is none. */
+    static String page(Texture texture){
+        return texture instanceof Tex2 ? "" + ((Tex2)texture).page : texture.width + "x" + texture.height;
+    }
+
     /** Writes a region whole, and of vertices, which NinePatch's and FontCache's own vectors have, where they are. */
     static class Recorder extends Batch{
         @Override protected void draw(Texture texture, float[] v, int offset, int count){
@@ -57,10 +62,10 @@ public class VectorsUiScreens{
                 y1 = Math.min(y1, v[i + 1]);
                 y2 = Math.max(y2, v[i + 1]);
             }
-            drawn.add("vertices " + ((Tex2)texture).page + " " + count + (count == 0 ? "" : " " + bits(x1, y1, x2, y2, v[offset + 2])));
+            drawn.add("vertices " + page(texture) + " " + count + (count == 0 ? "" : " " + bits(x1, y1, x2, y2, v[offset + 2])));
         }
         @Override protected void draw(TextureRegion t, float x, float y, float originX, float originY, float width, float height, float rotation){
-            drawn.add("region " + ((Tex2)t.texture).page + " " + bits(t.u, t.v, t.u2, t.v2) + " " + bits(x, y, originX, originY, width, height, rotation) + " " + bits(Draw.getColor().toFloatBits()));
+            drawn.add("region " + page(t.texture) + " " + bits(t.u, t.v, t.u2, t.v2) + " " + bits(x, y, originX, originY, width, height, rotation) + " " + bits(Draw.getColor().toFloatBits()));
         }
         @Override protected void flush(){}
     }
@@ -73,7 +78,7 @@ public class VectorsUiScreens{
             Field tint = TextureRegionDrawable.class.getDeclaredField("tint");
             tint.setAccessible(true);
             TextureRegion t = ((TextureRegionDrawable)v).getRegion();
-            return str("region " + ((Tex2)t.texture).page + " " + bits(t.u, t.v, t.u2, t.v2) + " " + value(tint.get(v)));
+            return str("region " + page(t.texture) + " " + bits(t.u, t.v, t.u2, t.v2) + " " + value(tint.get(v)));
         }
         return str(value(v));
     }
@@ -146,14 +151,14 @@ public class VectorsUiScreens{
         e.fire(event);
     }
 
-    /** The headless application, which a case may put another before. */
+    /** The headless application, which a case may put another before. Null for another recorder's, whose own is Core.app. */
     static Application app;
 
     /** What was posted to the application, which runs it before it updates. */
     static TaskQueue posted() throws Exception{
         Field queue = arc.backend.headless.HeadlessApplication.class.getDeclaredField("runnables");
         queue.setAccessible(true);
-        return (TaskQueue)queue.get(app);
+        return (TaskQueue)queue.get(app == null ? Core.app : app);
     }
 
     static String play(Case c) throws Exception{

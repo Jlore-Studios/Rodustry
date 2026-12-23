@@ -199,9 +199,6 @@ return {
 				Mapping = function()
 					group:getByID(1)
 				end,
-				["not yet ported"] = function()
-					group:fixedUpdate(60)
-				end,
 				["Cannot add a null"] = function()
 					group:add(nil)
 				end,

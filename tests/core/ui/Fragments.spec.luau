@@ -21,6 +21,7 @@ local EventType = require("../../../src/core/game/EventType")
 local Events = require("../../../src/core/arc/Events")
 local Fi = require("../../../src/core/arc/files/Fi")
 local FileChooser = require("../../../src/core/ui/FileChooser")
+local FileChooserDialog = require("../../../src/core/ui/dialogs/FileChooserDialog")
 local Groups = require("../../../src/core/gen/Groups") :: any
 local Icon = require("../../../src/core/gen/Icon") :: any
 local InputEvent = require("../../../src/core/arc/scene/event/InputEvent")
@@ -738,9 +739,37 @@ tests["choosing a file and showing a menu's source are Java's"] = function()
 			acts[n + 1]()
 		end
 	end)
-	assert.errors(function()
-		FileChooser.showFallbackFileChooser(FileChooser.open({ "a" }))
-	end, "not yet ported")
+
+	-- What the game's own chooser is made with, and what it gives back. MapAssetsDialog.spec plays the dialog itself.
+	local new = FileChooserDialog.new
+	local made: any, opened, got = nil, 0, nil :: any
+	FileChooserDialog.new = function(...: any): any
+		made = { ... }
+		return {
+			show = function()
+				opened += 1
+			end,
+		}
+	end
+	local ok, err = pcall(function()
+		for _, opens in { true, false } do
+			local params = (if opens then FileChooser.open else FileChooser.save)({ "a", "c" }):title("abc")
+			params.handler = function(picked: any)
+				got = picked
+			end
+			FileChooser.showFallbackFileChooser(params)
+			assert.equal(made[1], "abc")
+			assert.equal(made[2](Fi.new("x.a")), true)
+			assert.equal(made[2](Fi.new("x.c")), true)
+			assert.equal(made[2](Fi.new("x.d")), false)
+			assert.equal(made[3], opens)
+			made[4](Fi.new("dir/x.c"))
+			assert.equal(got:path(), if opens then "dir/x.c" else "dir/x.a")
+		end
+	end)
+	FileChooserDialog.new = new
+	assert.truthy(ok, err)
+	assert.equal(opened, 2)
 end
 
 tests["what the interface does each frame is Java's"] = function()

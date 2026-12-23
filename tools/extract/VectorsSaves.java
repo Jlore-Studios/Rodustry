@@ -94,6 +94,9 @@ public class VectorsSaves{
                     Vars.net = new Net(null);
                     Vars.tree = new FileTree();
                     Vars.init();
+                    // The folders the game lists.
+                    Vars.customMapDirectory = new Listed(Vars.customMapDirectory.file());
+                    Vars.saveDirectory = new Listed(Vars.saveDirectory.file());
                     Vars.world = new World();
                     Vars.content.createBaseContent();
                     add(Vars.logic = new Logic());
@@ -109,6 +112,25 @@ public class VectorsSaves{
         new HeadlessApplication(core, t -> error[0] = t);
         while(!done[0] && error[0] == null) Thread.sleep(10);
         if(error[0] != null) throw error[0];
+    }
+
+    /** A file whose folder lists by name. A disk's own order isn't the same on every machine, and maps of one name keep it. */
+    static class Listed extends Fi{
+        Listed(java.io.File file){
+            super(file);
+        }
+
+        @Override
+        public Fi child(String name){
+            return new Listed(super.child(name).file());
+        }
+
+        @Override
+        public Fi[] list(){
+            Fi[] files = super.list();
+            java.util.Arrays.sort(files, java.util.Comparator.comparing(Fi::name));
+            return files;
+        }
     }
 
     static void save(java.nio.file.Path dir, String name, String text) throws Exception{

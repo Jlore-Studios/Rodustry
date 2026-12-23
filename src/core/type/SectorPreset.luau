@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/SectorPreset.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data, initialize, init and the data-only methods; no map generators or icons.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data, initialize, init, createIcons and the data-only methods; no loadIcon.
 
 -- A preset campaign sector: groundZero, saltFlats. The planet's grid owns the Sector (the tile, its save); the
 -- preset is the content that names it, sets its rules and unlocks it in the tech tree.
@@ -14,10 +14,10 @@
 --   - Java's % on the sector index is Num.imod: a -1 (unassigned) must stay -1, where Luau's % would wrap it.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Map generators: initialize makes a FileMapGenerator when the preset has none.
---   - Icons: createIcons and loadIcon (rendering; the atlas).
+--   - loadIcon, which waits for gen/Icon.
 local ContentType = require("../ctype/ContentType")
 local Core = require("../arc/Core")
+local FileMapGenerator = require("../maps/generators/FileMapGenerator")
 local Log = require("../arc/util/Log")
 local MultiPacker = require("../graphics/MultiPacker")
 local Num = require("../java/Num")
@@ -102,8 +102,7 @@ function SectorPreset.initialize(self: SectorPreset, planet: any, sector: number
 	local noOverride = if override ~= nil then override else false
 	self.planet = planet
 	if self.generator == nil then
-		-- A FileMapGenerator for this preset's file.
-		return notPorted("map generators")
+		self.generator = FileMapGenerator.new(self.fileName or self.name, self)
 	end
 	self.originalPosition = sector
 	if not noOverride then
@@ -147,6 +146,12 @@ end
 
 function SectorPreset.init(self: SectorPreset)
 	UnlockableContent.init(self)
+
+	-- The dump's presets never pass initialize, which makes upstream's generators: theirs has the map as it is dumped.
+	local dumped: any = self.generator
+	if type(dumped) == "table" and dumped["$class"] == "mindustry.maps.generators.FileMapGenerator" then
+		self.generator = FileMapGenerator.new(dumped.map, self)
+	end
 
 	self.sector = resolve(self.sector)
 	for i = 1, self.shieldSectors.size do

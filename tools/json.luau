@@ -2,12 +2,15 @@
 -- Rodustry: original file (GPL-3.0).
 -- A JSON decoder whose numbers are exact. Lune's serde.decode("json") can read a double one unit in the last place off
 -- (it reads "0.9108003665388011" as 0.9108003665388013), and the port is checked against Java's numbers to the bit.
--- Here a number's text goes to Luau's tonumber, which rounds correctly. Use this, not serde, for any JSON whose numbers
+-- Here a number of up to 15 digits goes to Luau's tonumber, and a longer one to the port's own parser, since Windows'
+-- tonumber can be a unit off too (FloatingDecimal says how). Use this, not serde, for any JSON whose numbers
 -- a test compares: data/upstream, parity/. tests/Json.spec.luau holds the case serde gets wrong.
 --
 -- Objects decode to tables with string keys, arrays to arrays, and null to nil (inside an array too, so an array with
 -- a null has a hole: avoid them where it matters). options.null, if given, is what null decodes to instead, and
 -- options.number, if given, decodes each number from its text (tools/content keeps a float's text to read it exact).
+
+local FloatingDecimal = require("../src/core/java/FloatingDecimal")
 
 local json = {}
 
@@ -160,6 +163,9 @@ function json.decode(text: string, options: Options?): any
 		end
 		local token = string.match(text, "^-?%d+%.?%d*[eE]?[-+]?%d*", pos)
 		local number = token and tonumber(token)
+		if number ~= nil and #(token :: string) > 15 then
+			number = FloatingDecimal.parseDouble(token :: string)
+		end
 		if token == nil or number == nil then
 			return fail("unexpected input")
 		end
