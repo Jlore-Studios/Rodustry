@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/LightBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, the color config and minimapColor; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, the color config, minimapColor and LightBuild; no rendering or UI.
 
 -- A lamp: it burns power to throw light in a color the player (or a processor) picks, held
 -- as the building's int config.
@@ -8,12 +8,17 @@
 -- The translation: Integer.class, the config key, is Block.INTEGER (Block's header), and
 -- the handler is upstream's assignment, live on anything holding a color field.
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: LightBuild, upstream's inner class, comes with the buildings.
---   - Rendering: drawPlace; changePlacementPath, which is Placement's. The top region
+--   - UI: the building's color picker (buildConfiguration).
+--   - Rendering: drawPlace and the building's draw and drawLight; changePlacementPath, which is Placement's. The top region
 --     stays nil, as every block's does.
 local Block = require("../../Block")
+local Building: any = require("../../../entities/Building")
 local Env = require("../../meta/Env")
+local LAccess = require("../../../logic/LAccess")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Pal = require("../../../graphics/Pal")
+local Tmp = require("../../../arc/util/Tmp")
 
 local f32 = Num.f32
 
@@ -70,6 +75,74 @@ function LightBlock.minimapColor(_self: LightBlock, tile: any): number
 	local build = tile.build
 	--make sure A is 255
 	return if build == nil then 0 else Num.int32(bit32.bor(build.color, 0xff))
+end
+
+-- Upstream's inner class LightBuild. On a client upstream repaints the minimap's tile when the
+-- color changes (configured, control); the minimap is the view's, which reads the color itself.
+-- configured only adds that repaint to Building's, so it isn't overridden.
+local LightBuild: any = setmetatable({}, Building)
+LightBuild.__index = LightBuild
+LightBlock.LightBuild = LightBuild
+LightBlock.buildClass = LightBuild
+
+function LightBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+	self.color = Pal.accent:rgba()
+	self.smoothTime = 1
+end
+
+function LightBuild.control(self: any, type: any, p1: any, p2: any, p3: any, p4: any)
+	if type == LAccess.color then
+		self.color = Tmp.c1:fromDouble(p1):rgba8888()
+	end
+
+	Building.control(self, type, p1, p2, p3, p4)
+end
+
+function LightBuild.sense(self: any, sensor: any): any
+	if sensor == LAccess.color then
+		return Tmp.c1:setInt(self.color):toDoubleBits()
+	end
+	return Building.sense(self, sensor)
+end
+
+function LightBuild.draw(_self: any)
+	notPorted("rendering")
+end
+
+function LightBuild.updateTile(self: any)
+	self.smoothTime = Mathf.lerpDelta(self.smoothTime, self.timeScale, f32(0.1))
+end
+
+function LightBuild.buildConfiguration(_self: any, _table: any)
+	notPorted("UI")
+end
+
+function LightBuild.onConfigureBuildTapped(self: any, other: any): boolean
+	if self == other then
+		self:deselect()
+		return false
+	end
+
+	return true
+end
+
+function LightBuild.drawLight(_self: any)
+	notPorted("rendering")
+end
+
+function LightBuild.config(self: any): any
+	return self.color
+end
+
+function LightBuild.write(self: any, write: any)
+	Building.write(self, write)
+	write:i(self.color)
+end
+
+function LightBuild.read(self: any, read: any, revision: number)
+	Building.read(self, read, revision)
+	self.color = read:i()
 end
 
 -- Whether x is a LightBlock: its class, or a superclass of its class, is LightBlock.

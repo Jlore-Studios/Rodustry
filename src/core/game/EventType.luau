@@ -136,16 +136,6 @@ function BuildRotateEvent.new(build: any, unit: any, previous: number): BuildRot
 end
 EventType.BuildRotateEvent = BuildRotateEvent
 
--- Called when a game begins and the world tiles are loaded, just set `generating = false`. Entities are not yet loaded
--- at this stage.
-local WorldLoadEvent = {}
-WorldLoadEvent.__index = WorldLoadEvent
-export type WorldLoadEvent = typeof(setmetatable({}, WorldLoadEvent))
-function WorldLoadEvent.new(): WorldLoadEvent
-	return table.freeze(setmetatable({}, WorldLoadEvent))
-end
-EventType.WorldLoadEvent = WorldLoadEvent
-
 -- Called *before* a tile has changed.
 -- WARNING! This event is special: its instance is reused! Do not cache or use with a timer.
 -- Do not modify any tiles inside listeners that use this tile.
@@ -175,5 +165,14 @@ function TileChangeEvent.set(self: TileChangeEvent, tile: any): TileChangeEvent
 	return self
 end
 EventType.TileChangeEvent = TileChangeEvent
+
+-- Called when a neoplasia (or other pressure-based block, from mods) reactor explodes due to pressure.
+local GeneratorPressureExplodeEvent = {}
+GeneratorPressureExplodeEvent.__index = GeneratorPressureExplodeEvent
+export type GeneratorPressureExplodeEvent = typeof(setmetatable({} :: { build: any }, GeneratorPressureExplodeEvent))
+function GeneratorPressureExplodeEvent.new(build: any): GeneratorPressureExplodeEvent
+	return table.freeze(setmetatable({ build = build }, GeneratorPressureExplodeEvent))
+end
+EventType.GeneratorPressureExplodeEvent = GeneratorPressureExplodeEvent
 
 return table.freeze(EventType)
