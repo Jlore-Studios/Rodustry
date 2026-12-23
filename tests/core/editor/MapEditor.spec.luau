@@ -7,7 +7,6 @@
 local fs = require("@lune/fs")
 local assert = require("../../assert")
 local json = require("../../../tools/json")
-local EditorTile = require("../../../src/core/editor/EditorTile")
 local EditorTool = require("../../../src/core/editor/EditorTool")
 local GameState = require("../../../src/core/core/GameState")
 local Groups = require("../../../src/core/gen/Groups")
@@ -96,11 +95,20 @@ local renderer: any = {
 	minimap = { update = tileNote("minimap") },
 }
 
+local content: any = nil
+
 -- Runs fn with content, an empty world and a renderer that notes what it is told, in the menu, as the editor runs.
 local function withEditor(fn: () -> ())
-	Vars.init()
-	Vars.content:createBaseContent()
-	Vars.content:init()
+	-- Made once for all the maps, unless another spec has made its own since.
+	if content == nil or Vars.content ~= content then
+		Vars.init()
+		content = Vars.content
+		content:createBaseContent()
+		content:init()
+	end
+	for _, name in { "colored-floor", "colored-wall" } do
+		content:block(name).lastConfig = -1
+	end
 	local world, headless = Vars.world, Vars.headless
 	Vars.world = World.new()
 	Vars.headless = false
@@ -116,9 +124,6 @@ local function withEditor(fn: () -> ())
 	Vars.world, Vars.headless, Vars.renderer, Vars.editor = world, headless, nil, nil
 	for _, tool in EditorTool.all do
 		tool.mode = -1
-	end
-	for _, name in { "colored-floor", "colored-wall" } do
-		Vars.content:block(name).lastConfig = nil
 	end
 	if not ok then
 		error(err, 0)
@@ -255,6 +260,10 @@ tests["undoing goes back 30 operations at most, and redoing forward again"] = fu
 	assert.equal(stack:canRedo(), false)
 end
 
+local function quarters(value: number): string
+	return string.format("%d", math.round(value * 4))
+end
+
 -- A chunk's sprites as VectorsUi's chunkSprites writes them, where a block's icon is 32 units across for each tile of its
 -- size and the border 32.
 local function chunkSprites(editor: any, cx: number, cy: number): { string }
@@ -267,15 +276,12 @@ local function chunkSprites(editor: any, cx: number, cy: number): { string }
 		local angle = math.rad(sprite.rotation)
 		local x = sprite.x - half * math.cos(angle) + half * math.sin(angle)
 		local y = sprite.y - half * math.sin(angle) - half * math.cos(angle)
-		table.insert(out, `{math.round(x * 4)} {math.round(y * 4)} {sprite.rotation} {width} {white}`)
+		table.insert(out, `{quarters(x)} {quarters(y)} {sprite.rotation} {width} {white}`)
 		if sprite.team ~= nil then
 			local color = Num.floatToRawIntBits(sprite.team.color:toFloatBits()) % 4294967296
 			table.insert(
 				out,
-				`{math.round((sprite.x - half) * 4)} {math.round((sprite.y - half) * 4)} 0 32 {string.format(
-					"%.0f",
-					color
-				)}`
+				`{quarters(sprite.x - half)} {quarters(sprite.y - half)} 0 32 {string.format("%.0f", color)}`
 			)
 		end
 	end

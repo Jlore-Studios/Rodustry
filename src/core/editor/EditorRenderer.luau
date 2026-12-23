@@ -26,18 +26,8 @@ local chunkSize = 60
 
 export type Sprite = { block: any, x: number, y: number, rotation: number, team: any }
 
-export type EditorRenderer = typeof(setmetatable(
-	{} :: {
-		-- How many chunks across and up, and the chunks: chunk (x, y) is chunks[x + y * chunksX].
-		chunksX: number,
-		chunksY: number,
-		chunks: { [number]: { Sprite } },
-		recacheChunks: any,
-		width: number,
-		height: number,
-	},
-	EditorRenderer
-))
+-- chunksX and chunksY are how many chunks go across and up, and chunk (x, y) is chunks[x + y * chunksX].
+export type EditorRenderer = any
 
 local function notPorted(what: string): never
 	error(`EditorRenderer: not yet ported ({what})`, 3)
