@@ -57,6 +57,15 @@ function hosted.setup(body: (it: Hosted) -> ())
 					it.data[key] = change(it.data[key]) or it.data[key]
 					return it.data[key]
 				end,
+				GetAsync = function(_store: any, key: string): any
+					return it.data[key]
+				end,
+				SetAsync = function(_store: any, key: string, value: any)
+					it.data[key] = value
+				end,
+				RemoveAsync = function(_store: any, key: string)
+					it.data[key] = nil
+				end,
 			}
 		end,
 	}
@@ -97,10 +106,15 @@ function hosted.setup(body: (it: Hosted) -> ())
 			for _, one in table.clone(sleeping) do
 				if one.at <= it.place.now then
 					table.remove(sleeping, table.find(sleeping, one))
-					assert(coroutine.resume(one.thread))
+					if coroutine.status(one.thread) ~= "dead" then
+						assert(coroutine.resume(one.thread))
+					end
 				end
 			end
-			heartbeat:fire(1 / 60)
+			-- An event has a thread of its own, which may wait.
+			assert(coroutine.resume(coroutine.create(function()
+				heartbeat:fire(1 / 60)
+			end)))
 		end
 	end
 	function it.leave(machine: place.Machine)

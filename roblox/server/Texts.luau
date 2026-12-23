@@ -9,6 +9,8 @@
 -- - A processor's code is taken only if the filter leaves its words alone (Code.words): changed, it wouldn't run.
 -- - A plan with such a text stays out of the player's plans until the filter has seen it. Their client sends its plans
 --   again and again, so it comes in then.
+-- - What a campaign's owner calls a sector is set to what the filter leaves of it, and the blocks that a launch brings have
+--   their texts by the same rules.
 -- - Chat is Roblox's own to carry: its rules want every way that players can talk to each other in TextChatService,
 --   which knows who may talk to whom. The world hears only commands ("/sync"), and not those that carry chat.
 --
@@ -52,6 +54,9 @@ Texts.ASKS, Texts.ASKS_SECONDS = 25, 6
 Texts.MOST_LATER = 10
 -- TypeIO's: the most plans in a snapshot. The world refuses a longer list as it is.
 local MOST_PLANS = 20
+
+-- The most texts in the blocks that a launch to another sector brings.
+Texts.MOST_LAUNCHED = 20
 
 -- The longest text a processor prints (LExecutor's maxTextBuffer), in bytes, and how many printed texts a player may ask
 -- for: a burst of so many, and a tenth of it each second.
@@ -107,9 +112,9 @@ type Writer = {
 	read: number,
 	configBytes: number,
 	waiting: { () -> () },
-	busy: boolean,
-	-- Whether texts of their plans are being filtered.
-	planning: boolean,
+	-- The threads that do what waits, and that have texts of their plans filtered.
+	runner: thread?,
+	planner: thread?,
 	-- Whether they are still here.
 	here: boolean,
 }
@@ -128,6 +133,8 @@ export type Texts = typeof(setmetatable(
 		coder: number?,
 		-- Hears what wasn't taken, and why, and whether it had waited for its minute.
 		refused: (player: Player, why: Refusal, intent: Intent, waited: boolean) -> (),
+		-- Yields until the game can be touched.
+		settle: () -> (),
 	},
 	Texts
 ))
@@ -135,7 +142,8 @@ export type Texts = typeof(setmetatable(
 function Texts.new(
 	filter: TextFilter.TextFilter,
 	clock: () -> number,
-	refused: (player: Player, why: Refusal, intent: Intent, waited: boolean) -> ()
+	refused: (player: Player, why: Refusal, intent: Intent, waited: boolean) -> (),
+	settle: (() -> ())?
 ): Texts
 	return setmetatable({
 		filter = filter,
@@ -147,6 +155,7 @@ function Texts.new(
 		writers = {},
 		coder = nil :: number?,
 		refused = refused,
+		settle = settle or function() end,
 	}, Texts)
 end
 
@@ -163,8 +172,8 @@ local function writerOf(self: Texts, player: Player): Writer
 			read = 0,
 			configBytes = 0,
 			waiting = {},
-			busy = false,
-			planning = false,
+			runner = nil,
+			planner = nil,
 			here = true,
 		}
 		self.writers[player] = writer
@@ -236,6 +245,8 @@ local function see(self: Texts, writer: Writer, reads: { Read }, due: boolean): 
 	for _, read in new do
 		local text = read.text :: string
 		local filtered = self.filter:forAll(text, writer.id)
+		-- What follows touches the game, and another world may be on its way by now.
+		self.settle()
 		if filtered == nil then
 			return "filter"
 		end
@@ -320,6 +331,54 @@ local function cleanMenu(self: Texts, writer: Writer, intent: Intent, due: boole
 	return out, why
 end
 
+-- A launch, with what is written in the blocks that it brings filtered. Without it, if it can't be: the launch still goes.
+-- May yield.
+local function cleanLaunch(self: Texts, writer: Writer, intent: Intent, due: boolean): (Intent, Refusal?)
+	local blocks = if type(intent.loadout) == "table" then intent.loadout.blocks else nil
+	if type(blocks) ~= "table" then
+		return intent, nil
+	end
+	local reads: { Read }, of: { [any]: Read }, texts: { [string]: boolean } = {}, {}, {}
+	local why: Refusal? = nil
+	for _, block in blocks do
+		if type(block) == "table" and block.config ~= nil then
+			local read = readConfig(self, writer, block.config)
+			of[block] = read
+			why = why or read.why
+			if read.why ~= nil or read.text == nil or texts[read.text] then
+				continue
+			elseif #reads == Texts.MOST_LAUNCHED then
+				why = why or "often"
+			else
+				texts[read.text] = true
+				table.insert(reads, read)
+			end
+		end
+	end
+	why = (if #reads == 0 then nil else see(self, writer, reads, due)) or why
+	local kept: { any } = {}
+	for i, block in blocks do
+		local read = of[block]
+		local text = if read == nil then nil else read.text
+		local filtered = if text == nil then nil else writer.filtered[text]
+		kept[i] = block
+		if read == nil or (read.why == nil and text == nil) then
+			continue
+		elseif read.why == nil and read.code and filtered == text then
+			self.coder = writer.id
+			continue
+		elseif read.why == nil and read.code and filtered ~= nil then
+			why = why or "code"
+		end
+		local shown: any = table.clone(block)
+		shown.config = if read.why == nil and not read.code then filtered else nil
+		kept[i] = shown
+	end
+	local out, loadout = table.clone(intent), table.clone(intent.loadout)
+	loadout.blocks, out.loadout = kept, loadout
+	return out, why
+end
+
 -- One intent that isn't a snapshot, with its text filtered; or why not. Then whether it sets a block to bytes, as a
 -- processor to its program, and whether that may wait for its minute. May yield.
 local function clean(self: Texts, writer: Writer, intent: Intent, due: boolean): (Intent?, Refusal?, boolean, boolean)
@@ -327,6 +386,9 @@ local function clean(self: Texts, writer: Writer, intent: Intent, due: boolean):
 	if intent.type == "menuBuilderChoose" then
 		local menu, why = cleanMenu(self, writer, intent, due)
 		return menu, why, false, false
+	elseif intent.type == "playSector" then
+		local launch, why = cleanLaunch(self, writer, intent, due)
+		return launch, why, false, false
 	elseif intent.type == "sendChatMessage" then
 		-- NetClient.sendChatMessage takes the newlines out before it looks for a command.
 		local message = if type(intent.message) == "string" then string.gsub(intent.message, "\n", "") else ""
@@ -337,6 +399,8 @@ local function clean(self: Texts, writer: Writer, intent: Intent, due: boolean):
 		field = "message"
 	elseif intent.type == "tileConfig" then
 		field = "value"
+	elseif intent.type == "renameSector" then
+		field = "name"
 	elseif intent.type == "pingLocation" or intent.type == "textInputResult" then
 		field = "text"
 	else
@@ -405,23 +469,28 @@ local function plansOf(self: Texts, writer: Writer, intent: Intent): (Intent, { 
 	return out, unseen
 end
 
+-- Whether a thread is still at it. Roblox stops one for good that goes on too long, and nothing runs at its end.
+local function at(thread: thread?): boolean
+	return thread ~= nil and coroutine.status(thread) ~= "dead"
+end
+
 -- Runs what a player does once what they did before is through. May yield. Returns whether it will: too much may wait.
 local function enqueue(writer: Writer, run: () -> ()): boolean
 	if #writer.waiting >= Texts.MOST_WAITING then
 		return false
 	end
 	table.insert(writer.waiting, run)
-	if writer.busy then
+	if at(writer.runner) then
 		return true
 	end
-	writer.busy = true
+	writer.runner = coroutine.running()
 	while #writer.waiting > 0 do
 		local ok, problem = pcall(table.remove(writer.waiting, 1) :: any)
 		if not ok then
 			warn(`Rodustry: an intent failed: {problem}`)
 		end
 	end
-	writer.busy = false
+	writer.runner = nil
 	return true
 end
 
@@ -455,11 +524,11 @@ function Texts.pass(self: Texts, player: Player, intent: Intent, apply: Apply, p
 		end
 		local seen, unseen = plansOf(self, writer, intent)
 		apply(seen, false)
-		if #unseen > 0 and not writer.planning then
-			writer.planning = true
+		if #unseen > 0 and not at(writer.planner) then
+			writer.planner = coroutine.running()
 			-- Whatever it says: the next snapshot has them again.
 			see(self, writer, unseen, false)
-			writer.planning = false
+			writer.planner = nil
 		end
 		return
 	end

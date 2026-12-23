@@ -498,7 +498,7 @@ On the client:
   `src/net/PacketCodec`'s `read(data, true)` is the same. Its arguments are read as it is handled, so bytes that are
   wrong raise their error there. Upstream then shows it and closes the connection.
 - `Rodustry.packetReader()`: for a player who joined with `deltas`, a new one each time their client connects. It goes on from one
-  world of this server to the next. Its `read(data)` takes every
+  world of this server to the next, and from one sector of a campaign to another. Its `read(data)` takes every
   packet, as `readPacket` does, and returns `nil` too for a snapshot that came so late that newer ones have replaced it. Its
   `received()` is the intent `packetsReceived`, for what came since the last call, or `nil`. Send it once for each batch of
   packets, some five times a second, over the `RemoteEvent`. Snapshots that are lost, late or doubled do no harm: nothing is
@@ -663,7 +663,8 @@ to leave.
 | Option | What it is |
 |---|---|
 | `rounds(round)` | What each round plays, `round` counting from 1: the options of its world, and the name of its map if that has none of its own (one that a player wrote goes through the text filter first). The options are `createWorld`'s ("Options", above), or `{ save = data, seed?, planets? }` to go on with a save (`planets` only says what `packs` may show then). |
-| `save` | A save, as `server:save()` gives it, to go on with as the first round. With `rounds`, that is asked from round 2 on. Without, each round begins from the save. One of the two has to be there. |
+| `save` | A save, as `server:save()` gives it, to go on with as the first round. With `rounds`, that is asked from round 2 on. Without, each round begins from the save. One of the two has to be there, or `campaign`. |
+| `campaign` | A campaign that the server plays, in place of `rounds` and `save` ("A campaign's server", below). |
 | `name` | What the server is called where a player joins it: `"Rodustry"` if nil. |
 | `most` | How many players may be in the world at once, admins aside: `Players.MaxPlayers` if nil. |
 | `isAdmin(player)` | Whether they may use the game's own admin tools: kick, ban, trace, switch teams, skip a wave. Nobody may, if nil. Asked each time a player enters the world. |
@@ -703,6 +704,8 @@ error is a warning in the server's log:
 | `server:status()` | The world's `status()`, and `number` (the round's), `map` (its map's name) and `left`, the ticks until the next round once this one is over. Nil after `stop`, and once no world can be made any more (`failed`). |
 | `server:players()` | Those in the world, as the world's `players()` has them, each with `player`, the Roblox `Player`. |
 | `server:save()` | The game as it is now, a buffer. Nil after `stop`, or in the moment between a world that failed and the next. |
+| `server:campaignStatus()` | How the campaign stands, as the world's `campaign()` has it ("The campaign", above). Nil if none is played. |
+| `server:saveCampaign()` | The whole campaign as it is now, a buffer: a campaign's `state`. Nil if none is played. |
 | `server:setAppearance(target, look)` | As the world's ("Appearance", above), and `{ player = player }` takes a `Player` too. They keep it from world to world until they leave the place, and may have it before they enter. |
 | `server:letOut(player, reason)` | Out of the world, with a text that their game shows them. They are still in the place and may enter again, if `mayEnter` lets them. Returns whether they were in. |
 | `server:nextRound(options?, name?)` | Ends the round now. The next is what `rounds` says, or this world, given as `rounds` returns one. Those who are in come along. Returns `true`, or `false` and why: then the last world is played again. |
@@ -740,10 +743,12 @@ Join Game or play games of their own, and whoever leaves the world is in the mai
 is the user id as a text. You may do anything to the server as you hear of one. Besides the world's there are:
 
 - `world`: another one has begun. `round`, its number, and `map`, its map's name. Units and buildings of the last one are
-  gone, and whatever looks you gave them.
+  gone, and whatever looks you gave them. Each sector of a campaign is one, in the same round.
 - `failed`: the game stands still, for it has failed three times in a row, each within a minute, or neither the next round's world
   nor the last one's can be made. `problem` says how.
   `server:nextRound(...)` starts it again.
+- `campaignNotKept`: the campaign couldn't be saved. `problem` says why, and `over` whether another server has it by now, so
+  that this one won't save it any more. If not, it tries again.
 
 #### Packs of a place
 
@@ -766,10 +771,60 @@ no player costs the others the game, and none can be set:
 - A player may enter the world three times in a row, and then once in ten seconds.
 - What a player had is let go when they leave the place: their seat, looks and texts at once, their files once they are saved.
 
+### A campaign's server
+
+A server can play one player's campaign, or a group's ("The campaign", above): one sector at a time, with everyone who is
+there. In a private server, whose owner Roblox names, that may be:
+
+```lua
+local owner = game.PrivateServerOwnerId
+
+local server = Server.start({
+	name = "A campaign",
+	campaign = {
+		isOwner = Server.admins(owner),
+		planets = { "serpulo" },
+		store = Server.campaignStore(`player_{owner}`),
+	},
+})
+```
+
+| Field | What it is |
+|---|---|
+| `isOwner(player)` | Whether the campaign is theirs: they research, launch and go to other sectors, in the game's own tech tree and planet map. Everyone else plays along. It can be true of more than one. Nobody's, if nil. Asked each time a player enters. While it has no answer they wait, and if it fails they aren't one. An owner gets in when the server is full. |
+| `planets` | `"serpulo"` and `"erekir"`: both, if nil. |
+| `store` | Where the campaign is between servers: nowhere, if nil. |
+| `state`, `sector` | For a campaign that the store doesn't have yet: a `state` to go on with, a new campaign if nil, and the sector to begin on. |
+| `seed` | As `createWorld`'s. |
+
+- **It needs the game's own files** in the place, `ServerStorage.RodustryFiles` (`tools/files`): the sectors' maps and the enemies'
+  base parts.
+- **The whole campaign is one round.** Going to another sector ends none: whoever is there comes along, and `onEvent` hears
+  `world` and `sectorStarted`. The world stands still while nobody is in it, and so does the rest of the planet.
+- **It is saved** as a sector begins, is captured or lost, half a minute apart at least, every two minutes, and as the server
+  stops or closes, whatever your script does. One that closes while the campaign still loads lets go of it, and `start` errors. That takes the server about as long as a save of the sector's map.
+- **One server at a time plays a campaign.** `Server.campaignStore(id, name?)` is a data store, `"RodustryCampaigns"` if it has no
+  name, and `id` the campaign's own, up to 30 letters. While another server has it, `start` waits ten seconds for it, and then it is
+  an error, `"another server plays this campaign"`: bring the player there, or start something else. A server that crashed has it for
+  five more minutes. What was saved last is there whatever happens to a save. To delete a campaign, remove the key
+  `campaign_<id>` and those that begin with `campaign_<id>/`.
+- **A store of your own** is a table with two functions, which may yield, and error when it can't be done now. `store:load()` returns
+  the state, or nil if there is none, and errors if another server plays it. `store:save(state, leaving)` keeps it, and returns `false`
+  if another server has it by now. It is called every two minutes at least, with nil in place of a state that is the same as the last
+  one, and with `leaving` when this server is done with it.
+- **If the game fails**, the next world is the campaign as it was saved last.
+- **`server:nextRound(options)`** plays another world in between. The next round after that is the campaign again, where it was
+  left. A campaign that you give it yourself takes the place of the server's own from then on, in the store too.
+
+What players write goes through the text filter as everywhere: the name that an owner gives a sector, and the texts in the blocks
+that a launch brings. One that isn't taken is left out, and the launch goes.
+
+The demo place is such a server if the attributes of its `ServerStorage` say so: `roblox/demo/server.server.luau` has them.
+
 ### Which names are yours to use
 
-- `Server`, what `require(RodustryServer)` returns: `start`, `playlist`, `dataStore`, `packsIn`, `admins`, and `MENU` and `PAUSED`, the lists of the
-  menus' entries. Of what `start` returns, the seven functions above.
+- `Server`, what `require(RodustryServer)` returns: `start`, `playlist`, `dataStore`, `campaignStore`, `packsIn`, `admins`, and `MENU` and `PAUSED`, the lists of the
+  menus' entries. Of what `start` returns, the nine functions above.
 - `ReplicatedStorage.Rodustry.api`, on the server: this module ("The module", above), for `readPack`, `maps` and the like. The
   server's world is its one world, and is `Server`'s to change: `createWorld` of your own would fail while it is there.
 

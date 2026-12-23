@@ -91,8 +91,9 @@ type Seat = {
 	fresh: boolean,
 	-- What the place is asked of them, as long as it hasn't answered. Another table for each time.
 	asking: any,
-	-- Whether the place said that they are an admin, as they entered.
+	-- Whether the place said that they are an admin, and that the campaign is theirs, as they entered.
 	admin: boolean,
+	owner: boolean,
 	-- What the others know them by, once they were told that they are here.
 	name: string?,
 }
@@ -122,13 +123,16 @@ export type Options = {
 	deltas: boolean?,
 	-- Who may use the game's own admin tools. Nobody, if nil.
 	isAdmin: ((player: Player) -> boolean)?,
+	-- Whose a round's campaign is (docs/API.md, "The campaign"). Nobody's, if nil.
+	isOwner: ((player: Player) -> boolean)?,
 	-- Whether a player may enter, and if not, why, for them to read. Everyone may, if nil.
 	mayEnter: ((player: Player) -> (boolean, string?))?,
 	-- Hears a player whose client says that they are done here. They are out of the world then.
 	onLeave: ((player: Player) -> ())?,
-	-- Returns what Threads.rest does while one world is being made. If that yields, the game stands still until the world is
-	-- there: no tick comes through, and who enters or leaves waits. Without it a round's world is made in one go.
-	rest: (() -> () -> ())?,
+	-- Returns what Threads.rest does during one piece of the game's work, which calls `waits` before it yields. As long as that
+	-- isn't done, nothing else gets to the game: no tick comes through, and what the players send waits. Without it a world is
+	-- made in one go.
+	rest: ((waits: () -> ()) -> () -> ())?,
 	-- Hears the world's events (docs/API.md), and "world" as each one begins.
 	onEvent: ((event: any) -> ())?,
 }
@@ -139,6 +143,9 @@ export type Game = typeof(setmetatable(
 		world: any,
 		allowed: { string }?,
 		round: number,
+		-- Whether the world is a campaign, and whether the sector that it began with has yet to be heard of.
+		campaign: boolean,
+		first: boolean,
 		-- What the world is made of, and what the next one is to be, if that is known already.
 		given: Given?,
 		coming: Given?,
@@ -146,9 +153,9 @@ export type Game = typeof(setmetatable(
 		asked: { done: boolean, given: Given? }?,
 		-- Whether the world failed, and only waits for the next one.
 		broken: boolean,
-		-- Whether a world is being made, which rests in between: there is none meanwhile. What waits for it, in order, and
-		-- why it can't be.
-		loading: boolean,
+		-- The thread of the piece of work that may rest: a world that is made, a step, or what a player does, for any of these
+		-- can take a campaign to another sector. What waits for it, in order, and why no world can be made any more.
+		loading: thread?,
 		after: { () -> () },
 		fault: string?,
 		-- Whether there is no world any more, and never will be.
@@ -190,11 +197,13 @@ function Game.new(options: Options): Game
 		world = nil :: any,
 		allowed = nil :: { string }?,
 		round = 0,
+		campaign = false,
+		first = false,
 		given = nil :: Given?,
 		coming = options.first :: Given?,
 		asked = nil :: any,
 		broken = false,
-		loading = false,
+		loading = nil :: thread?,
 		after = {},
 		fault = nil :: string?,
 		closed = false,
@@ -261,6 +270,7 @@ local function join(self: Game, seat: Seat)
 			locale = player.LocaleId,
 			mobile = seat.mobile,
 			admin = seat.admin,
+			owner = self.campaign and seat.owner,
 			client = true,
 			deltas = self.options.deltas == true,
 		})
@@ -403,55 +413,95 @@ local function ready(self: Game): boolean
 	return true
 end
 
--- Does something to the world, or once there is one.
-local function withWorld(self: Game, run: () -> ())
-	if self.loading then
+-- Begins a piece of work that may rest, in this thread.
+local function shut(self: Game)
+	local rest, state = self.options.rest, Vars.state
+	if rest == nil then
+		return
+	end
+	self.loading = coroutine.running()
+	Api.setRest(rest(function()
+		if not rawequal(Vars.state, state) and self.world ~= nil and not self.world:isClosed() then
+			-- It goes to another sector. The players hear that first, and their clients show that a world loads.
+			for _, seat in self.seats do
+				flush(self, seat)
+			end
+		end
+	end))
+end
+
+local withWorld: (self: Game, run: () -> ()) -> ()
+
+-- Ends it, and lets in what waited.
+local function reopen(self: Game)
+	if self.loading == nil then
+		return
+	end
+	Api.setRest(nil)
+	self.loading = nil
+	if #self.after > 0 then
+		local after = self.after
+		self.after = {}
+		for _, run in after do
+			-- Each for itself: one that errors is no reason to forget the others, and one may have the next world made.
+			task.spawn(withWorld, self, run)
+		end
+		deliver(self)
+	end
+end
+
+-- Whether something is at work on the game, which rests.
+local function busy(self: Game): boolean
+	if self.loading == nil then
+		return false
+	elseif coroutine.status(self.loading) ~= "dead" then
+		return true
+	end
+	-- Roblox stopped its thread, for going on too long, and it leaves a world that is half done.
+	self.failures += 1
+	self.broken = true
+	if self.failures >= Game.MOST_FAILURES then
+		self.fault = "Roblox stopped the script that made the world"
+	end
+	warn(`Rodustry: round {self.round} failed, and a new one begins: its script was stopped`)
+	reopen(self)
+	return false
+end
+
+-- Does something to the game, or once it can.
+function withWorld(self: Game, run: () -> ())
+	if busy(self) then
 		table.insert(self.after, run)
 	else
 		run()
 	end
 end
 
--- Yields until the world is there, if one is being made.
+-- Yields as long as something is at work on the game.
 function Game.settle(self: Game)
-	while self.loading do
+	while busy(self) do
 		task.wait()
 	end
 end
 
--- Makes a world in a thread of its own, which rests where `rest` has it: if it does, this returns before the world is
--- there. Errors if it can't be made and that is known by then. Otherwise the next tick does.
+-- Makes a world in a thread of its own. If it rests, this returns before the world is there. Errors if it can't be made
+-- and that is known by then. Otherwise the next tick does.
 local function load(self: Game, make: () -> ())
-	local rest = self.options.rest
 	self.fault = nil
-	if rest == nil then
+	if self.options.rest == nil then
 		make()
 		return
 	end
-	self.loading = true
-	local late = false
 	-- Whoever asked for this round may stop its thread as it waits, which would leave the server without a world.
 	task.spawn(function()
-		Api.setRest(rest())
+		shut(self)
 		local ok, problem = pcall(make :: () -> any)
-		Api.setRest(nil)
-		self.loading = false
-		local after = self.after
-		self.after = {}
 		if not ok then
 			-- Whoever enters waits for a world that the place may yet have made.
 			self.fault, self.broken = tostring(problem), true
 		end
-		if not late then
-			return
-		end
-		for _, run in after do
-			-- Each for itself: one that errors is no reason to forget the others, and one may have the next world made.
-			task.spawn(withWorld, self, run)
-		end
-		deliver(self)
+		reopen(self)
 	end)
-	late = true
 	if self.fault ~= nil then
 		error(self.fault, 0)
 	end
@@ -461,6 +511,8 @@ end
 local function open(self: Game, given: Given, world: any)
 	self.world, self.given = world, given
 	local options, name = given.options, given.name
+	self.campaign = options.campaign ~= nil
+	self.first = self.campaign
 	keepOut(self)
 	-- The world forgot what the one before it was told.
 	if self.options.name ~= nil then
@@ -485,7 +537,7 @@ end
 -- Ends the round, if there is one, and begins the next with the same players. If `rounds` has yet to say what it is, that is
 -- once it has (tick).
 function Game.begin(self: Game)
-	if self.closed or self.loading or not ready(self) then
+	if self.closed or not ready(self) then
 		return
 	end
 	local given = self.coming :: Given
@@ -632,6 +684,20 @@ local function hear(self: Game)
 			end
 		elseif event.type == "roundOver" then
 			gameOver(self, event)
+		elseif event.type == "sectorStarted" then
+			-- In a campaign the round goes on, but for the place it is another world.
+			if not self.first then
+				push(
+					self,
+					table.freeze({ type = "world", tick = event.tick, round = self.round, map = self:mapName() })
+				)
+			end
+			self.first = false
+			-- The programs that wait for their minute were for the blocks of the one before.
+			for _, seat in self.seats do
+				self.options.texts:leave(seat.player)
+			end
+			tell(self)
 		else
 			announce(self, event)
 		end
@@ -687,7 +753,7 @@ local function admit(self: Game, seat: Seat, may: any, why: any)
 	end
 	if may ~= true then
 		turnAway(self, seat, if type(why) == "string" and utf8.len(why) ~= nil then why else Game.NOT_NOW)
-	elseif isFull(self, seat) and not seat.admin then
+	elseif isFull(self, seat) and not (seat.admin or (self.campaign and seat.owner)) then
 		turnAway(self, seat, KickReason.playerLimit)
 	elseif self.broken then
 		-- This world is gone in a moment.
@@ -701,10 +767,11 @@ local function admit(self: Game, seat: Seat, may: any, why: any)
 	end
 end
 
--- Asks the place whether a player is an admin and may enter, and lets them in once it has answered, if they still want to.
+-- Asks the place whether a player is an admin, whether the campaign is theirs and whether they may enter, and lets them in
+-- once it has answered, if they still want to.
 local function ask(self: Game, seat: Seat)
 	local asking = {}
-	seat.asking, seat.admin = asking, false
+	seat.asking, seat.admin, seat.owner = asking, false, false
 	local function still(): boolean
 		return seat.asking == asking and not self.closed
 	end
@@ -726,15 +793,28 @@ local function ask(self: Game, seat: Seat)
 			answered(ok and may, if ok then why else Game.UNSURE)
 		end, seat.player)
 	end
+	local function whose()
+		local isOwner = self.options.isOwner
+		if isOwner == nil then
+			whether()
+			return
+		end
+		Guard.ask("isOwner", isOwner :: any, function(ok: boolean, is: any)
+			if still() then
+				seat.owner = ok and is == true
+				whether()
+			end
+		end, seat.player)
+	end
 	local isAdmin = self.options.isAdmin
 	if isAdmin == nil then
-		whether()
+		whose()
 		return
 	end
 	Guard.ask("isAdmin", isAdmin :: any, function(ok: boolean, is: any)
 		if still() then
 			seat.admin = ok and is == true
-			whether()
+			whose()
 		end
 	end, seat.player)
 end
@@ -755,6 +835,7 @@ local function enter(self: Game, player: Player, intent: any)
 			fresh = false,
 			asking = nil,
 			admin = false,
+			owner = false,
 		} :: Seat
 		table.insert(self.seats, seat :: Seat)
 	end
@@ -819,13 +900,10 @@ function Game.take(self: Game, player: Player, data: buffer)
 	local intent = Plain.decode(data)
 	if type(intent) ~= "table" or type(intent.type) ~= "string" then
 		return
-	elseif self.loading then
-		-- The rest was for the world that is gone.
-		if intent.type == "quit" or intent.type == "enter" or intent.type == "leave" then
-			table.insert(self.after, function()
-				self:take(player, data)
-			end)
-		end
+	elseif busy(self) then
+		table.insert(self.after, function()
+			self:take(player, data)
+		end)
 		return
 	elseif intent.type == "quit" then
 		quit(self, player)
@@ -863,14 +941,33 @@ function Game.take(self: Game, player: Player, data: buffer)
 		end
 		return
 	end
-	local session, round = seat.session, self.round
-	-- While the filter had it, they may have left, or a new round begun.
+	local session, round, state = seat.session, self.round, Vars.state
+	-- While the filter had it, they may have left, or a new round or another sector of the campaign begun, which has another
+	-- state.
 	local function here(): boolean
-		return seat.inside and seat.session == session and self.round == round
+		return seat.inside and seat.session == session and self.round == round and rawequal(Vars.state, state)
 	end
 	self.options.texts:pass(player, intent, function(clean: any, waited: boolean)
-		if here() then
+		if not here() then
+			return
+		end
+		local function apply()
 			self.world:apply(seat.id, if waited then relinked(clean) else clean)
+			if not rawequal(Vars.state, state) then
+				-- Their campaign goes on in another sector. Before anyone writes there.
+				hear(self)
+			end
+		end
+		if self.loading ~= nil then
+			-- A program whose minute is over, in a step.
+			apply()
+			return
+		end
+		shut(self)
+		local ok, problem = pcall(apply :: () -> any)
+		reopen(self)
+		if not ok then
+			error(problem, 0)
 		end
 	end, {
 		build = function(): any
@@ -895,12 +992,15 @@ function Game.refuse(self: Game, player: Player, why: Texts.Refusal, intent: any
 	self.options.link:event(player, "textRefused", told)
 	if intent.type == "tileConfig" then
 		self.world:apply(seat.id, { type = "requestBlockSnapshot", pos = intent.build })
+	elseif intent.type == "renameSector" then
+		-- Without a name the world refuses it, and tells them what the sector is called.
+		self.world:apply(seat.id, { type = "renameSector", sector = intent.sector })
 	end
 end
 
 -- Takes out a player who left the place.
 function Game.remove(self: Game, player: Player)
-	if self.loading then
+	if busy(self) then
 		table.insert(self.after, function()
 			self:remove(player)
 		end)
@@ -920,7 +1020,7 @@ function Game.remove(self: Game, player: Player)
 end
 
 -- Lets a player out of the world, whose client shows them why. They are still in the place, and may enter again. Returns
--- whether they were there. This and what follows yields while a world is being made.
+-- whether they were there. This and what follows yields while the game is at work on something (settle).
 function Game.letOut(self: Game, player: Player, reason: string): boolean
 	self:settle()
 	local seat = seatOf(self, player)
@@ -1101,7 +1201,9 @@ local function advance(self: Game, due: number)
 	end
 	self.age += due
 	keepDate(self, 1)
+	shut(self)
 	local ok, problem = xpcall(update :: any, debug.traceback, self, due)
+	reopen(self)
 	if ok then
 		return
 	end
@@ -1116,7 +1218,7 @@ end
 
 -- Runs the game on by so many ticks, 1 if nil, as one step.
 function Game.tick(self: Game, ticks: number?)
-	if self.closed or self.loading then
+	if self.closed or busy(self) then
 		return
 	elseif self.fault ~= nil then
 		error(self.fault, 0)

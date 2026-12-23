@@ -186,7 +186,7 @@ return keep({ Core, Vars }, {
 				assert.equal(done(), false)
 				if round == 2 then
 					coroutine.resume(waiting :: thread)
-					assert.equal(it.server.game.loading, true)
+					assert.equal(it.server.game.loading ~= nil, true)
 				end
 				count(it, done)
 				it.look = 0
@@ -228,7 +228,7 @@ return keep({ Core, Vars }, {
 			it.server.game.left = 3
 			it.look = 0.03
 			it.beat(3)
-			assert.equal(it.server.game.loading, true)
+			assert.equal(it.server.game.loading ~= nil, true)
 			local beats = count(it, function(): boolean
 				return not it.server.game.loading
 			end)
@@ -260,7 +260,7 @@ return keep({ Core, Vars }, {
 			assert.equal((stopped()), false)
 			table.clear(ana.packets)
 			count(it, stopped)
-			assert.equal(it.server.game.loading, false)
+			assert.equal(it.server.game.loading, nil)
 			assert.equal(it.server:status(), nil)
 			assert.equal(names(it.server), {})
 			local reasons = {}

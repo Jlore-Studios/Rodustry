@@ -70,6 +70,20 @@ function OwnerNews.soon(self: OwnerNews)
 	self.left = 0
 end
 
+-- Has it tell this owner again what the sectors are. Their client shows a sector's name, its icon and where a pad sends to
+-- as soon as they choose it, and the game may have refused that.
+function OwnerNews.again(self: OwnerNews, con: any)
+	local told = self.told[con]
+	if told ~= nil then
+		for key in told.settings do
+			if CampaignContent.isInfo(key) then
+				told.settings[key] = nil
+			end
+		end
+	end
+	self.left = 0
+end
+
 -- After each update of the game.
 function OwnerNews.update(self: OwnerNews, connections: { any })
 	self.left -= 1

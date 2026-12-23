@@ -31,7 +31,6 @@ local task = require("@lune/task")
 local Call = require("../../src/core/gen/Call") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
 local host = require("../../tests/roblox/host")
-local owning = require("../../tests/roblox/owning")
 local place = require("../../tests/roblox/place")
 local Team = require("../../src/core/game/Team") :: any
 local Vars = require("../../src/core/Vars") :: any
@@ -84,17 +83,19 @@ local read = function(path: string): buffer?
 	return if fs.isFile(ASSETS .. path) then buffer.fromstring(fs.readFile(ASSETS .. path)) else nil
 end
 server.load("roblox/server/Files").read = read
+local owners = string.split(process.env.OWNERS or "", ",")
 local campaign = process.env.MODE == "campaign"
-if campaign then
-	owning(server, string.split(process.env.OWNERS or "", ","))
-end
 local Server = server.load("roblox/server")
 local started = Server.start({
-	rounds = if campaign
-		then function(): any
-			return { campaign = {}, planets = string.split(process.env.PLANETS or "serpulo", ","), seed = 1 }
-		end
-		else Server.playlist({ mode = process.env.MODE, maps = process.env.MAPS }),
+	rounds = if campaign then nil else Server.playlist({ mode = process.env.MODE, maps = process.env.MAPS }),
+	campaign = if campaign
+		then {
+			planets = string.split(process.env.PLANETS or "serpulo", ","),
+			isOwner = function(player: any): boolean
+				return table.find(owners, player.DisplayName) ~= nil
+			end,
+		}
+		else nil,
 	name = "Rodustry",
 	most = 12,
 	isAdmin = function(player: any): boolean
