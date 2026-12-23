@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- Attribute (src/core/world/meta/Attribute.luau) against Attribute.java: the seven attributes' ids and names, the
--- lookups, and env()'s nil state and missing envAttrs paths.
+-- lookups, and env() with no state and through GameState.envAttrs.
 
 local assert = require("../../../assert")
 local Attribute = require("../../../../src/core/world/meta/Attribute")
