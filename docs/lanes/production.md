@@ -88,6 +88,8 @@ See [LANES.md](../LANES.md). It owns `world/blocks/production` but the pumps, `w
 
 ## Next
 
+This lane's session took over the saves lane on 2026-12-23: see [saves.md](saves.md) for what it does now.
+
 Every parity scenario of the lane agrees with Java. What is left of the lane's files waits on others:
 
 1. The bars' contents (`Drill`, `BeamDrill`, `WallCrafter`, `AttributeCrafter`, `HeatCrafter`, `HeatConductor`,

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/UnitAssembler.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the UI; progress and warmup take a Field suffix.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: progress and warmup take a Field suffix.
 
 -- Assembles a big unit in the open area in front of it from payload,
 -- item and liquid inputs, its drones carrying the parts. Which plan it
@@ -10,9 +10,8 @@
 -- and its optional item and liquid requirements; init makes a
 -- content build's plans, the dump's plain values, into these. YeetData, the other nested
 -- class, is the target a drone throws an input to.
---
--- Not yet ported, each path erroring so (port/status.json), all ui's: the bars' contents, display.
 local Angles = require("../../../arc/math/Angles")
+local Bar = require("../../../ui/Bar")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")
 local BlockStatus = require("../../meta/BlockStatus")
@@ -30,6 +29,7 @@ local EnumSet = require("../../../arc/struct/EnumSet")
 local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
 local Fill = require("../../../arc/graphics/g2d/Fill")
+local Fonts = require("../../../ui/Fonts")
 local Fx = require("../../../content/Fx")
 local Geometry = require("../../../arc/math/geom/Geometry")
 local Groups = require("../../../gen/Groups")
@@ -99,10 +99,6 @@ function YeetData.new(target: any, item: any): YeetData
 	self.target = target
 	self.item = item
 	return self
-end
-
-local function notPorted(what: string): never
-	error(`UnitAssembler: not yet ported ({what})`, 3)
 end
 
 function UnitAssembler.construct(self: UnitAssembler, name: string)
@@ -200,12 +196,28 @@ function UnitAssembler.setBars(self: UnitAssembler)
 		self:removeBar("liquid")
 	end
 
-	self:addBar("progress", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("progress", function(e: any): any
+		return Bar.new(function(): string
+			return Core.bundle:format("bar.progress", { Strings.autoFixed(f32(e.progressField * 100), 0) })
+		end, function(): any
+			return Pal.ammo
+		end, function(): number
+			return e.progressField
+		end)
 	end)
 
-	self:addBar("units", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("units", function(e: any): any
+		return Bar.new(function(): string
+			return Core.bundle:format("bar.unitcap", {
+				Fonts.getUnicodeStr(e:unit().name),
+				e.team:data():countType(e:unit()),
+				if e:unit().useUnitCap then Units.getStringCap(e.team) else "∞",
+			})
+		end, function(): any
+			return Pal.power
+		end, function(): number
+			return if e:unit().useUnitCap then f32(e.team:data():countType(e:unit()) / Units.getCap(e.team)) else 1
+		end)
 	end)
 end
 
@@ -523,8 +535,37 @@ function UnitAssemblerBuild.drawSelect(self: UnitAssemblerBuild)
 	)
 end
 
-function UnitAssemblerBuild.display(_self: UnitAssemblerBuild, _table: any)
-	notPorted("UI")
+function UnitAssemblerBuild.display(self: UnitAssemblerBuild, into: any)
+	(PayloadBlockBuild :: any).display(self, into)
+
+	if self.team ~= (Vars.player :: any).team then
+		return
+	end
+
+	into:row()
+	into:tableCons(function(t: any)
+		t:left():defaults():left()
+
+		local prev: any = nil
+		for i = 0, self.modules.size - 1 do
+			local mod = self.modules:get(i)
+			if prev == mod.block then
+				continue
+			end
+			--TODO crosses for missing reqs?
+			t:image(mod.block.uiIcon):size(Vars.iconMed):padRight(4)
+
+			prev = mod.block
+		end
+
+		t:label(function(): string
+			return "[accent] -> []" .. self:unit():emoji() .. " " .. self:unit().localizedName
+		end)
+	end)
+		:pad(4)
+		:padLeft(0)
+		:fillX()
+		:left()
 end
 
 function UnitAssemblerBuild.updateTile(self: UnitAssemblerBuild)
