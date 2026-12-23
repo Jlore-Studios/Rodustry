@@ -192,12 +192,20 @@ See [LANES.md](../LANES.md).
     (`lane/pathfinding-10-minimap`, not in `main` yet). Both sides of the case use a stand-in for it.
   - `WaveGraph.color` is `colorOf`, since an `Element` has a field `color`. It answers in `Tmp.c1`, as upstream's does. The
     view-model it was (`layout()`, `toggle()`) is gone; its older spec reads the same off what the element draws.
+- Slice 14, `lane/ui-15-screen` (on slice 13): the interface on Roblox's screen.
+  - `client/Screen` lets the game's scene draw into a draw list of its own, and `render/ScreenBackend` shows it:
+    ImageLabels, Frames and TextLabels in one ScreenGui, placed from its bottom edge, a ZIndex for each level.
+  - `SpriteFrame` now heeds transforms and scissors, for the world too, and shows the characters and images of a font's page
+    (`HostFonts.find`). An unturned sprite is cut at a scissor's edge; a turned one shows if its middle is inside.
+  - `Faces` gives `HostFonts` its fonts: Roblox's, measured by `TextService:GetTextSize`. A character of the icon font is
+    the sprite `icon-font/<name>` of an asset pack. Without one it is a magenta box, as any missing image is.
 
 ## Next
 
 The coordinator shared the menus out. This lane still has:
 
-1. The Roblox layer: showing a scene, input to intents.
+1. The Roblox layer: Roblox's input as `Core.input`, `Core.graphics` and `Core.app`, a client that runs the interface,
+   then intents.
 2. `UI.init` and its fragments and dialogs, once the other lanes have theirs in.
 
 `arc` has the general dialogs, `units` the HUD, hints, placement, block config, block inventory, plan config and minimap
@@ -215,6 +223,8 @@ fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their
 - That an `ImageRectSize` below 0 mirrors an image. `Decal.UVScale` may do it without a SurfaceGui, but its docs are
   empty.
 - That `LEVEL_HEIGHT` keeps clear parts in order under a camera 1 degree wide.
+- That a character stands in the middle of its TextLabel's line, and `Faces.LETTERS`: how a Roblox font's line divides.
+- What hundreds of TextLabels, one for each character, cost in a frame that changes them all.
 - `DrawImageTransformed` turns clockwise in degrees, about the image's middle (`FloorBaker`).
 - The unreliable event's limit (`Pieces.MOST_BYTES`).
 
