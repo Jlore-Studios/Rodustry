@@ -355,6 +355,11 @@ public class VectorsAiInput{
         };
     }
 
+    static final int BELT = 8;
+    static int beltX, beltY;
+    static int beltX(int i){ return beltX + Math.min(i, 4); }
+    static int beltY(int i){ return beltY + Math.max(i - 4, 0); }
+
     static void makeCase(Rand rand){
         Groups.clear();
         Vars.state.teams = new Teams();
@@ -374,8 +379,8 @@ public class VectorsAiInput{
             }
         });
         for(int i = 0; i < 30; i++){
-            Block block = i < 2 ? Blocks.coreShard : block(rand, built);
-            Team team = i == 0 ? Team.sharded : i == 1 ? Team.crux : team(rand);
+            Block block = i < 2 ? Blocks.coreShard : i < 5 ? Blocks.groundFactory : block(rand, built);
+            Team team = i == 0 || (i > 1 && i < 5) ? Team.sharded : i == 1 ? Team.crux : team(rand);
             int x = rand.random(W - 1), y = rand.random(H - 1), rotation = rand.random(3);
             if(i < 2) x = 4 + i * 16;
             if(i < 2) y = 4 + i * 10;
@@ -388,6 +393,13 @@ public class VectorsAiInput{
             Vars.world.tile(x, y).setBlock(block, team, rotation);
             Building b = Vars.world.build(x, y);
             if(b.items != null && one(rand, 1)) b.items.set(Vars.content.item(rand.random(5)), rand.random(1, 20));
+        }
+        // a belt that turns
+        beltX = rand.random(1, W - 8);
+        beltY = rand.random(1, H - 5);
+        for(int i = 0; i < BELT; i++){
+            int x = beltX(i), y = beltY(i);
+            if(fits(Blocks.conveyor, x, y)) Vars.world.tile(x, y).setBlock(Blocks.conveyor, Team.sharded, i < 4 ? 0 : 1);
         }
         builds = new Seq<>();
         for(Tile tile : Vars.world.tiles) if(tile.build != null && tile.build.tile == tile) builds.add(tile.build);
@@ -442,6 +454,7 @@ public class VectorsAiInput{
         player.selectedRotation = 0;
         renderer.cutscene = scene.over = chat.open = handler.multi = false;
         quiet[0].host = false;
+        Tmp.v1.setZero(); // canDropPayload goes by what it last held
         for(Block block : Vars.content.blocks()) block.lastConfig = null;
         Vars.state.set(State.playing);
     }
@@ -468,7 +481,7 @@ public class VectorsAiInput{
     }
 
     static void state(){
-        log.row(STATE, id(handler.block), handler.rotation, handler.overrideLineRotation, handler.droppingItem, handler.itemDepositCooldown, handler.commandMode, handler.commandRect, id(handler.controlledType),
+        log.row(STATE, id(handler.block), handler.rotation, handler.overrideLineRotation, handler.droppingItem, handler.itemDepositCooldown, handler.commandMode, handler.commandRect, id(handler.controlledType), handler.logicHideHud,
             handler.recentRespawnTimer, handler.logicCutscene, handler.logicCutsceneZoom, handler.wasShooting, handler.isBuilding, code(handler.lastUnit), code(handler.spectating), handler.isUsingSchematic(),
             Core.camera.position.x, Core.camera.position.y);
         plans(1, handler.linePlans);
@@ -478,7 +491,7 @@ public class VectorsAiInput{
         for(Unit u : handler.selectedUnits) log.row(FOUND, 1, id(u));
         for(Building b : handler.commandBuildings) log.row(FOUND, 2, b.pos());
         log.row(PLAYER, player.gone, code(player.of), code(player.of.mineTile), player.of.stack.amount, player.of.updateBuilding, player.typing, id(player.selectedBlock), player.selectedRotation, player.shooting,
-            Vars.state.teams.get(Team.sharded).plans.size);
+            Vars.state.teams.get(Team.sharded).plans.size, (int)Mathf.rand.getState(0));
     }
 
     static int x(Rand rand){ return rand.random(-1, W); }
@@ -501,6 +514,11 @@ public class VectorsAiInput{
                 if(op == 4){
                     int x = x(rand), y = y(rand);
                     handler.updateLines(x, y);
+                }else if(op == 3){
+                    int from = rand.random(BELT - 1), to = rand.random(BELT - 1);
+                    if(one(rand, 1)) handler.block = one(rand, 2) ? Blocks.armoredConveyor : Blocks.titaniumConveyor;
+                    pointer.diagonal = !one(rand, 3);
+                    handler.updateLines(beltX(from), beltY(from), beltX(to) + (one(rand, 5) ? 1 : 0), beltY(to));
                 }else{
                     int x = x(rand), y = y(rand), span = op == 1 ? 4 : 14, x2 = x + rand.random(-span, span), y2 = one(rand, 2) ? y : y + rand.random(-span, span);
                     handler.updateLines(x, y, x2, y2);
@@ -650,7 +668,7 @@ public class VectorsAiInput{
             }
             case 25 -> {
                 handler.commandMode = !one(rand, 5);
-                if(one(rand, 3)) for(int i = rand.random(190, 410); i >= 0; i--) handler.selectedUnits.add(units[i % 6]);
+                if(one(rand, 3)) for(int i = rand.random(190, 410); i >= 0; i--) handler.selectedUnits.add(units[i >= 200 ? i % 2 : i % 3 + 2]);
                 float x = rand.random(800f), y = rand.random(600f);
                 if(one(rand, 1)){
                     x = 400f;
@@ -705,6 +723,7 @@ public class VectorsAiInput{
                 handler.logicCutscene = one(rand, 1);
                 handler.panCamera(Tmp.v6.set(rand.random(200f), rand.random(200f)));
                 handler.logicCutscene = false;
+                handler.logicHideHud = one(rand, 1);
                 if(one(rand, 5)) handler.reset();
             }
             case 31, 32 -> {

@@ -328,6 +328,12 @@ local function fits(block: any, x: number, y: number): boolean
 	return true
 end
 
+local BELT = 8
+local beltX, beltY = 0, 0
+local function belt(i: number): (number, number)
+	return beltX + math.min(i, 4), beltY + math.max(i - 4, 0)
+end
+
 local function updateTeams()
 	Vars.state.teams:updateTeamStats()
 	Groups.unit:updatePhysics()
@@ -354,8 +360,11 @@ local function makeCase(rand: any)
 		end
 	end)
 	for i = 0, 29 do
-		local block = if i < 2 then Vars.content:block("core-shard") else blockOf(rand, BUILT)
-		local team = if i == 0 then Team.sharded elseif i == 1 then Team.crux else teamOf(rand)
+		local block = if i < 2
+			then Vars.content:block("core-shard")
+			elseif i < 5 then Vars.content:block("ground-factory")
+			else blockOf(rand, BUILT)
+		local team = if i == 0 or (i > 1 and i < 5) then Team.sharded elseif i == 1 then Team.crux else teamOf(rand)
 		local x, y = rand:randomInt(W - 1), nil :: any
 		y = rand:randomInt(H - 1)
 		local rotation = rand:randomInt(3)
@@ -377,6 +386,16 @@ local function makeCase(rand: any)
 		if b.items ~= nil and one(rand, 1) then
 			local what = item(rand)
 			b.items:set(what, rand:randomInt(1, 20))
+		end
+	end
+	-- a belt that turns
+	beltX = rand:randomInt(1, W - 8)
+	beltY = rand:randomInt(1, H - 5)
+	for i = 0, BELT - 1 do
+		local x, y = belt(i)
+		local conveyor = Vars.content:block("conveyor")
+		if fits(conveyor, x, y) then
+			Vars.world:tile(x, y):setBlock(conveyor, Team.sharded, if i < 4 then 0 else 1)
 		end
 	end
 	builds = Seq.new()
@@ -434,6 +453,7 @@ local function clearHandler(rand: any)
 	player.selectedRotation = 0
 	cutscene, over, chatting, handler.multi = false, false, false, false
 	host = false
+	Tmp.v1:setZero() -- canDropPayload goes by what it last held
 	for _, block in Vars.content:blocks() do
 		block.lastConfig = nil
 	end
@@ -466,6 +486,7 @@ local function plans(which: number, all: any)
 end
 
 local function state()
+	local _, low = Mathf.rand:getState(0)
 	local position = Core.camera.position
 	row(
 		STATE,
@@ -477,6 +498,7 @@ local function state()
 		bits(handler.commandMode),
 		bits(handler.commandRect),
 		id(handler.controlledType),
+		bits(handler.logicHideHud),
 		bits(handler.recentRespawnTimer),
 		bits(handler.logicCutscene),
 		bits(handler.logicCutsceneZoom),
@@ -509,7 +531,8 @@ local function state()
 		id(player.selectedBlock),
 		player.selectedRotation,
 		bits(player.shooting),
-		Vars.state.teams:get(Team.sharded).plans.size
+		Vars.state.teams:get(Team.sharded).plans.size,
+		int32(low)
 	)
 end
 
@@ -552,10 +575,19 @@ local function lines(rand: any, op: number)
 	if handler.block == nil then
 		handler.block = blockOf(rand, PLACED)
 	end
-	local x, y = spot(rand)
 	if op == 4 then
-		handler:updateLine(x, y)
+		handler:updateLine(spot(rand))
+	elseif op == 3 then
+		local from = rand:randomInt(BELT - 1)
+		local fromX, fromY = belt(from)
+		local toX, toY = belt(rand:randomInt(BELT - 1))
+		if one(rand, 1) then
+			handler.block = Vars.content:block(if one(rand, 2) then "armored-conveyor" else "titanium-conveyor")
+		end
+		pointer.diagonal = not one(rand, 3)
+		handler:updateLine(fromX, fromY, toX + (if one(rand, 5) then 1 else 0), toY)
 	else
+		local x, y = spot(rand)
 		local span = if op == 1 then 4 else 14
 		local x2 = x + rand:randomInt(-span, span)
 		local y2 = if one(rand, 2) then y else y + rand:randomInt(-span, span)
@@ -780,7 +812,7 @@ operations[25] = function(rand: any)
 	handler.commandMode = not one(rand, 5)
 	if one(rand, 3) then
 		for i = rand:randomInt(190, 410), 0, -1 do
-			handler.selectedUnits:add(units[i % 6 + 1])
+			handler.selectedUnits:add(units[if i >= 200 then i % 2 + 1 else i % 3 + 3])
 		end
 	end
 	local x = rand:random(800)
@@ -897,6 +929,7 @@ operations[30] = function(rand: any)
 	local x = rand:random(200)
 	handler:panCamera(Tmp.v6:set(x, rand:random(200)))
 	handler.logicCutscene = false
+	handler.logicHideHud = one(rand, 1)
 	if one(rand, 5) then
 		handler:reset()
 	end
