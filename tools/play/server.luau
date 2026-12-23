@@ -1,9 +1,10 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- The demo place's server for tools/play (run.sh starts it), roblox/server as a place starts it, but for the players' files,
--- which it doesn't keep: `lune run tools/play/server <port>`. Environment: MODE and
--- MAPS say what it plays, as ServerStorage's attributes do in the place (roblox/server/Playlist), and ADMINS who may use
--- the game's admin tools, names with commas between them.
+-- which it doesn't keep: `lune run tools/play/server <port>`. Environment: MODE and MAPS say what it plays, as
+-- ServerStorage's attributes do in the place (roblox/server/Playlist), and ADMINS who may use
+-- the game's admin tools, names with commas between them. MODE=campaign is a campaign (docs/API.md, "The campaign") on the
+-- planets that PLANETS names, or "serpulo", and OWNERS are whose it is.
 --
 -- It stands still but for what it is asked. Its clients go in step: a tick comes once each has asked for it. What they
 -- ask, with the player's name in the header "player":
@@ -82,9 +83,34 @@ local read = function(path: string): buffer?
 	return if fs.isFile(ASSETS .. path) then buffer.fromstring(fs.readFile(ASSETS .. path)) else nil
 end
 server.load("roblox/server/Files").read = read
+local campaign = process.env.MODE == "campaign"
+if campaign then
+	-- The place's own server has nobody own a campaign yet, so the world does it here.
+	local owners, api = string.split(process.env.OWNERS or "", ","), server.modules["src/api"]
+	local create = api.createWorld
+	function api.createWorld(options: any): any
+		local world = create(options)
+		local shown: any = {}
+		function shown.join(_: any, who: any): (boolean, string?)
+			who.owner = table.find(owners, who.name) ~= nil
+			return world:join(who)
+		end
+		return setmetatable(shown, {
+			__index = function(_: any, name: string): any
+				return function(_: any, ...: any): ...any
+					return world[name](world, ...)
+				end
+			end,
+		})
+	end
+end
 local Server = server.load("roblox/server")
 local started = Server.start({
-	rounds = Server.playlist({ mode = process.env.MODE, maps = process.env.MAPS }),
+	rounds = if campaign
+		then function(): any
+			return { campaign = {}, planets = string.split(process.env.PLANETS or "serpulo", ","), seed = 1 }
+		end
+		else Server.playlist({ mode = process.env.MODE, maps = process.env.MAPS }),
 	name = "Rodustry",
 	most = 12,
 	isAdmin = function(player: any): boolean

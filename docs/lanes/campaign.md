@@ -92,7 +92,6 @@ local campaign = world:campaign() -- sectors, research, items: plain data
 - **`rules`, `mode`, `map` and `packs` aren't for a campaign.** The planet and the sector make the rules.
 - **Saving is part of the game**: `SectorInfo.prepare` caps the production it measured. Two worlds that save at the same
   ticks stay the same.
-
 - **`Control.playSectorReloader`** has one change: without a view there is no minimap to update.
 
 ## Where it stands
@@ -109,4 +108,37 @@ local campaign = world:campaign() -- sectors, research, items: plain data
   objective, to its capture, launches to frozenForest and goes back and forth between the two saves. `campaign-trade` has
   one sector's launch pad fill another's landing pad. They go by `travel`, since a server's `reload` forgets the sector in
   Java too. Java can't say what the research tree spends: that is in `ResearchDialog`, which needs a scene.
-- **To do**: the client's part, notes for the host lane.
+- **Slice 4** (`lane/campaign-04-client`): the client of someone who joins. Upstream's code had all of it, so nothing in `src`
+  changed. `tests/roblox/JoinCampaign.spec.luau` gives the whole client what the demo place's server fired: the objectives,
+  the tree with the owner's research, "Only the host can view sectors.", a sector lost and landed on again, captured, and the
+  next one. The player's own campaign is as it was afterwards, but for what upstream does to it too: `info.wasCaptured` of the
+  same sector is set in their memory when the host's is captured, and a status effect they see is unlocked. `tools/play` has
+  `MODE=campaign`, with `OWNERS` and `PLANETS`: groundZero, frozenForest and onset were looked at, on a computer and a phone.
+- **Next** (`lane/campaign-05-owner-client`): the owner's own screens. On a Roblox server the owner is a client too, so
+  upstream's research tree and planet map treat them as a guest: they see the tree without its costs, and no sectors. Until
+  then a place needs its own buttons, over `world:campaign()` and the intents.
+
+## For the host lane
+
+What `roblox/server` and `roblox/client`'s entry need for a campaign. `tools/play/server.luau` has the smallest version of the
+first two.
+
+- **A round that is a campaign**: `rounds` returns `{ campaign = { state = kept }, planets = { "serpulo" } }`. It never ends by
+  itself: there is no `roundOver`, and going from sector to sector is the same round. `planets` is what
+  `ContentFilter` asks for too, so the assets of the other planet stay on the server.
+- **Whose it is**: `Game`'s `join` has to pass `owner = true` for the campaign's owner. Everyone else's intents for it are
+  refused by the world, so nothing else has to check.
+- **Its files**: `basepartnames`, `baseparts/` and `maps/`, which `roblox/server/Files.luau` gives already.
+- **Keeping it**: `saveCampaign()` after `sectorStarted`, `sectorCaptured` and `sectorLost`, every few minutes, and in
+  `BindToClose`. It takes about as long as a save of the map. The first of those events comes with the world itself. A key
+  of a data store holds 4 MB, and base 64 makes a third more of a buffer: many large sectors need more than one key. Two
+  servers must not play the same campaign: `Store`'s holder does that for a player's files.
+- **Loading** a sector takes seconds, within `apply` and in one piece, as each round's world does today. A piece of ten
+  seconds is stopped by Roblox. If the server ever sets `Threads.setRest`, it mustn't tick, apply or let anyone in until
+  `apply` has returned.
+- **Texts that wait** for the filter (`Texts.pass`) are applied if the round is still the same. In a campaign the sector can
+  have changed meanwhile, and another building be in that place: compare `world:campaign().sector` too.
+- **`renameSector`** has a text of a player's, `name`: `Texts` has to filter it before the world gets it.
+- **`Modes.goal`** says what a map's mode is about, which for a sector reads "Survival" or "Attack". A campaign has its own
+  objectives on the screen, so it needs nothing there.
+- **What only Studio shows**: how long groundZero, frozenForest and a generated sector take to load on a real server.

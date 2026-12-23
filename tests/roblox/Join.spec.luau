@@ -10,82 +10,36 @@ local FileChooser = require("../../src/core/ui/FileChooser") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
 local Frames = require("../../roblox/shared/Frames")
 local Groups = require("../../src/core/gen/Groups") :: any
-local Host = require("../../src/api/Host")
 local keep = require("../keep")
 local KeptFiles = require("../../roblox/shared/KeptFiles")
-local place = require("./place")
 local rounds = require("../../roblox/server/Rounds")
+local serving = require("./serving")
 local Team = require("../../src/core/game/Team") :: any
 local UI = require("../../src/core/core/UI") :: any
 local Vars = require("../../src/core/Vars") :: any
-local Version = require("../../src/core/core/Version") :: any
 
-type Fired = { remote: string, args: { any } }
+type Fired = serving.Fired
 
 -- What the server fires at a player who enters, in each of so many ticks, and what it says of itself then.
 local function serve(ticks: number): ({ { Fired } }, any)
-	local it = place.new()
-	local server = it.server
-	local fired: { Fired } = {}
-	for _, name in { "Events", "Packets", "Snapshots" } do
-		local remote = it.remotes[name]
-		local fire = remote.FireClient
-		remote.FireClient = function(self: any, player: any, ...: any)
-			table.insert(fired, { remote = name, args = { ... } })
-			fire(self, player, ...)
-		end
-	end
-	local game: any
-	local texts = server
-		.load("roblox/server/Texts")
-		.new(server.load("roblox/server/TextFilter").new(), it.clock, function() end)
-	local link = server.load("roblox/server/Link").new(function(player: any, intent: buffer)
-		game:take(player, intent)
-	end, it.clock)
-	game = server.load("roblox/server/Game").new({
-		link = link,
-		texts = texts,
-		clock = it.clock,
-		rounds = rounds,
-		name = "Rodustry",
-		most = 30,
-	})
-	local by: { { Fired } } = {}
-	-- As its entry script does. The client names the same one.
-	local version = table.clone(Version)
-	Version.init(Version.RODUSTRY)
-	local ok, err = xpcall(function()
-		local ana = it.machine("ana", "Ana")
-		ana.link:enter({ color = "ff8000" })
-		by[1] = fired
-		fired = {}
-		ana.link:send({ type = "connectConfirm" })
+	return table.unpack(serving.play(rounds, function(served: serving.Served): any
+		local by: { { Fired } } = { served.take() }
+		served.ana.link:send({ type = "connectConfirm" })
 		for i = 1, ticks do
-			it.now += 1 / 60
-			game:tick()
-			by[i + 1] = fired
-			fired = {}
+			by[i + 1] = served.tick()
 		end
-	end, debug.traceback)
-	local tile = Team.sharded:core().tile
-	local state = {
-		width = Vars.world:width(),
-		height = Vars.world:height(),
-		x = tile.x,
-		y = tile.y,
-		about = it.remotes.About.Value,
-	}
-	local current = Host.current()
-	if current ~= nil then
-		current:leave()
-	end
-	for name, value in version do
-		Version[name] = value
-	end
-	if not ok then
-		error(err, 0)
-	end
-	return by, state
+		local tile = Team.sharded:core().tile
+		return {
+			by,
+			{
+				width = Vars.world:width(),
+				height = Vars.world:height(),
+				x = tile.x,
+				y = tile.y,
+				about = served.it.remotes.About.Value,
+			},
+		}
+	end))
 end
 
 local tests = {}
@@ -94,15 +48,8 @@ tests["from the menu into the server's world, and out again"] = function()
 	local by, state = serve(90)
 	clients.playing(false, function(shown: clients.Shown)
 		local player = shown.player
-		-- What the server's first session heard, as if in another one.
 		local function fire(all: { Fired }, session: number?)
-			for _, one in all do
-				if one.remote == "Events" then
-					player.remotes.Events:fire(table.unpack(one.args))
-				else
-					player.remotes[one.remote]:fire(session or 1, one.args[2])
-				end
-			end
+			serving.fire(player, all, session)
 		end
 		local function sent(kind: string): number
 			local count = 0
