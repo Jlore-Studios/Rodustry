@@ -67,7 +67,7 @@ function ContentAsset.getFullPath(self: ContentAsset): string
 end
 
 function ContentAsset.getData(self: ContentAsset): buffer
-	return JavaString.getBytes(self.data)
+	return buffer.fromstring(JavaString.getBytes(self.data))
 end
 
 function ContentAsset.getType(_self: ContentAsset): any
@@ -82,7 +82,7 @@ function ContentAsset.read(self: ContentAsset, stream: any)
 	end
 	local bytes = buffer.create(stream:readInt())
 	stream:readFully(bytes)
-	self.data = JavaString.fromBytes(bytes)
+	self.data = JavaString.decodeUtf8(buffer.tostring(bytes))
 end
 
 function ContentAsset.write(self: ContentAsset, stream: any)

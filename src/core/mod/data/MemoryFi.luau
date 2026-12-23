@@ -5,7 +5,9 @@
 --
 -- A byte[] is a buffer (src/core/java/InputStream.luau), read and written as a copy. A directory exists while a file
 -- is in it. A read of a missing file errors as Fi's does.
+local JavaString = require("../../java/JavaString")
 local Streams = require("../../arc/util/io/Streams")
+local StringReader = require("../../java/StringReader")
 local Strings = require("../../arc/util/Strings")
 local Seq = require("../../arc/struct/Seq")
 
@@ -115,12 +117,12 @@ function MemoryFi.readBytes(self: MemoryFi): buffer
 end
 
 function MemoryFi.readString(self: MemoryFi): string
-	return buffer.tostring(self:readBytes())
+	return JavaString.decodeUtf8(buffer.tostring(self:readBytes()))
 end
 
--- Java's reader(): the text it would read (PropertiesUtils.load takes that).
-function MemoryFi.reader(self: MemoryFi): string
-	return self:readString()
+-- Java's reader(charset?), which is UTF-8's.
+function MemoryFi.reader(self: MemoryFi): StringReader.StringReader
+	return StringReader.new(self:readString())
 end
 
 function MemoryFi.writeBytes(self: MemoryFi, bytes: buffer)
@@ -128,7 +130,7 @@ function MemoryFi.writeBytes(self: MemoryFi, bytes: buffer)
 end
 
 function MemoryFi.writeString(self: MemoryFi, text: string)
-	self.files[self.filePath] = buffer.fromstring(text)
+	self.files[self.filePath] = buffer.fromstring(JavaString.getBytes(text))
 end
 
 function MemoryFi.delete(self: MemoryFi): boolean

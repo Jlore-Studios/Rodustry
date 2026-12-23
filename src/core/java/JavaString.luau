@@ -6,6 +6,8 @@
 -- surrogate (which Java allows, and UTF-8 doesn't) is the 3-byte sequence UTF-8 would give its value, ED A0 80 for
 -- U+D800. A Luau string that isn't UTF-8 in that sense reads as one char per byte, as Obj.utf16 reads it.
 --
+-- getBytes and decodeUtf8 are Java's getBytes(UTF_8) and new String(bytes, UTF_8), the bytes a Luau string.
+--
 -- Chars live in a buffer, each a u16 at byte 2 * i, so a char[] costs no table: toChars fills one, fromChars reads one.
 
 local JavaString = {}
@@ -135,29 +137,26 @@ function JavaString.length(s: string): number
 	return count
 end
 
--- Java's s.getBytes(UTF_8): the string's UTF-8, with '?' for a surrogate that isn't half of a pair. A byte[] is a buffer
--- (InputStream.luau).
-function JavaString.getBytes(s: string): buffer
+-- Java's s.getBytes(UTF_8), as a string of bytes: the string's UTF-8, with '?' for a surrogate that isn't half of a pair.
+function JavaString.getBytes(s: string): string
 	if utf8.len(s) then
-		return buffer.fromstring(s)
+		return s
 	end
 	local chars, count = JavaString.toChars(s)
-	local function unit(i: number): number
-		return if i >= 0 and i < count then readu16(chars, 2 * i) else 0
-	end
-	-- Whether the char before was a high surrogate that this one, a low one, completes.
-	local paired = false
-	for i = 0, count - 1 do
-		local c = unit(i)
-		if paired then
-			paired = false
-		elseif c >= 0xd800 and c <= 0xdbff and unit(i + 1) >= 0xdc00 and unit(i + 1) <= 0xdfff then
-			paired = true
-		elseif c >= 0xd800 and c <= 0xdfff then
-			writeu16(chars, 2 * i, 0x3f)
+	local i = 0
+	while i < count do
+		local c = readu16(chars, 2 * i)
+		if c >= 0xd800 and c < 0xe000 then
+			local low = if c < 0xdc00 and i + 1 < count then readu16(chars, 2 * i + 2) else 0
+			if low >= 0xdc00 and low < 0xe000 then
+				i += 1
+			else
+				writeu16(chars, 2 * i, 0x3f)
+			end
 		end
+		i += 1
 	end
-	return buffer.fromstring(JavaString.fromChars(chars, 0, count))
+	return JavaString.fromChars(chars, 0, count)
 end
 
 local REPLACEMENT_CHAR = utf8.char(0xfffd)
@@ -165,12 +164,11 @@ local REPLACEMENT_CHAR = utf8.char(0xfffd)
 -- Java's new String(bytes, UTF_8): each malformed sequence as U+FFFD. One is a byte that can't start a sequence, the
 -- longest start of one that stops short, or a whole three bytes that would be a surrogate (Java reads 0xED's second
 -- byte as any other's, and finds the surrogate after).
-function JavaString.fromBytes(bytes: buffer): string
-	local raw = buffer.tostring(bytes)
+function JavaString.decodeUtf8(raw: string): string
 	if utf8.len(raw) then
 		return raw
 	end
-	local pieces = {}
+	local parts = {}
 	local i, n = 1, #raw
 	while i <= n do
 		local b = string.byte(raw, i)
@@ -208,12 +206,12 @@ function JavaString.fromBytes(bytes: buffer): string
 		end
 		local surrogate = b == 0xed and good == 3 and (second :: number) >= 0xa0
 		table.insert(
-			pieces,
+			parts,
 			if good == size and not surrogate then string.sub(raw, i, i + size - 1) else REPLACEMENT_CHAR
 		)
 		i += good
 	end
-	return table.concat(pieces)
+	return table.concat(parts)
 end
 
 return table.freeze(JavaString)

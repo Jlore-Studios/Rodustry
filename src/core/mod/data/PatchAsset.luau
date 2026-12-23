@@ -22,7 +22,7 @@ export type PatchAsset = any
 local emptyValue = JsonValue.newString("error")
 
 local function uuidOf(patch: string): string
-	local hash = Streams.sha256(JavaString.getBytes(patch))
+	local hash = Streams.sha256(buffer.fromstring(JavaString.getBytes(patch)))
 	local hex = {}
 	for i = 0, 15 do
 		hex[i + 1] = string.format("%02x", buffer.readu8(hash, i))
@@ -55,7 +55,7 @@ function PatchAsset.new(patch: string?): PatchAsset
 end
 
 function PatchAsset.getData(self: PatchAsset): buffer
-	return JavaString.getBytes(self.patch)
+	return buffer.fromstring(JavaString.getBytes(self.patch))
 end
 
 function PatchAsset.readFromZip(self: PatchAsset, path: string, file: any)
@@ -75,7 +75,7 @@ end
 function PatchAsset.read(self: PatchAsset, stream: any)
 	local bytes = buffer.create(stream:readInt())
 	stream:readFully(bytes)
-	self.patch = JavaString.fromBytes(bytes)
+	self.patch = JavaString.decodeUtf8(buffer.tostring(bytes))
 end
 
 function PatchAsset.write(self: PatchAsset, stream: any)

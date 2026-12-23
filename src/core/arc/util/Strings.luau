@@ -157,26 +157,6 @@ local function concatUnits(a: { number }, b: { number }): { number }
 	return out
 end
 
--- Java's String.getBytes(UTF_8): the string's UTF-8, with '?' for a surrogate that isn't half of a pair.
-local function javaBytes(s: string): string
-	if utf8.len(s) then
-		return s
-	end
-	local units = chars(s)
-	for i, unit in units do
-		if unit >= 0xd800 and unit < 0xe000 then
-			local high = unit < 0xdc00
-			local partner = if high then units[i + 1] else units[i - 1]
-			local paired = partner ~= nil
-				and (if high then partner >= 0xdc00 and partner < 0xe000 else partner >= 0xd800 and partner < 0xdc00)
-			if not paired then
-				units[i] = 0x3f
-			end
-		end
-	end
-	return fromUnits(units)
-end
-
 -- The index, from 0, of the first run of units equal to target at or after from, or -1: Java's indexOf.
 local function indexOf(units: { number }, target: { number }, from: number): number
 	for i = math.max(from, 0), #units - #target do
@@ -333,7 +313,7 @@ local TWO32 = 4294967296
 -- The SHA-256 hash of the string's UTF-8 bytes (Java's MessageDigest "SHA-256"), as 32 signed bytes.
 function Strings.sha256(str: string): { number }
 	local bxor, band, rrotate, rshift = bit32.bxor, bit32.band, bit32.rrotate, bit32.rshift
-	local bytes = javaBytes(str)
+	local bytes = JavaString.getBytes(str)
 	local length = #bytes
 	-- The message, a 1 bit, zeros to 56 bytes past a multiple of 64, and its length in bits as 64 bits, big-endian.
 	local total = length + 1 + (55 - length) % 64 + 8
@@ -688,7 +668,7 @@ end
 -- the UTF-8 as %XX.
 function Strings.encode(str: string): string
 	return (
-		string.gsub(javaBytes(str), "[^%w.%-*_]", function(c: string): string
+		string.gsub(JavaString.getBytes(str), "[^%w.%-*_]", function(c: string): string
 			return if c == " " then "+" else string.format("%%%02X", string.byte(c))
 		end)
 	)
@@ -1412,7 +1392,7 @@ end
 -- The string's UTF-8 as a zlib stream, as signed bytes. Zlib writes it, not Java's Deflater, so the bytes differ from
 -- Java's, though each reads the other's.
 function Strings.deflate(str: string): { number }
-	local deflated = Zlib.deflate(buffer.fromstring(javaBytes(str)))
+	local deflated = Zlib.deflate(buffer.fromstring(JavaString.getBytes(str)))
 	local out = table.create(buffer.len(deflated))
 	for i = 0, buffer.len(deflated) - 1 do
 		out[i + 1] = buffer.readi8(deflated, i)
@@ -1427,7 +1407,7 @@ function Strings.undeflate(bytes: { number }): string
 	for i, b in bytes do
 		buffer.writei8(data, i - 1, b)
 	end
-	return JavaString.fromBytes(Zlib.inflate(data))
+	return JavaString.decodeUtf8(buffer.tostring(Zlib.inflate(data)))
 end
 
 return Strings

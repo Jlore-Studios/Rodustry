@@ -33,6 +33,8 @@ local PropertiesUtils = require("../../../src/core/arc/util/io/PropertiesUtils")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local SoundAsset = require("../../../src/core/mod/data/SoundAsset")
 local Streams = require("../../../src/core/arc/util/io/Streams")
+local StringReader = require("../../../src/core/java/StringReader")
+local StringWriter = require("../../../src/core/java/StringWriter")
 local Throwable = require("../../../src/core/java/Throwable")
 local Vars = require("../../../src/core/Vars")
 
@@ -45,7 +47,7 @@ end
 
 -- A lone surrogate reads as U+FFFD from the vector's JSON or not at all, so those texts are written here.
 local function hash(text: string): buffer
-	return Streams.sha256(JavaString.getBytes(text))
+	return Streams.sha256(buffer.fromstring(JavaString.getBytes(text)))
 end
 
 local function hex(bytes: buffer): string
@@ -139,7 +141,9 @@ return {
 	["encodeHash writes a sha256 as Java's base32"] = function()
 		for i, case in vectors.hashes do
 			-- The fifth holds a lone surrogate, which Java writes as "?".
-			local bytes = if i == 5 then JavaString.getBytes("x\237\160\128y") else JavaString.getBytes(case[1])
+			local bytes = if i == 5
+				then buffer.fromstring(JavaString.getBytes("x\237\160\128y"))
+				else buffer.fromstring(JavaString.getBytes(case[1]))
 			assert.equal(DataAssetCache.encodeHash(Streams.sha256(bytes)), case[2])
 		end
 		assert.errors(function()
@@ -151,7 +155,7 @@ return {
 		for _, case in vectors.load do
 			local text, expected = case[1], case[2]
 			local into = ObjectMap.new()
-			local ok, thrown = pcall(PropertiesUtils.load, into, text)
+			local ok, thrown = pcall(PropertiesUtils.load, into, StringReader.new(text))
 			if type(expected) == "string" then
 				assert.equal(ok, false, text)
 				assert.equal(Throwable.of(thrown):toString(), expected, text)
@@ -168,11 +172,9 @@ return {
 	["properties store as Java stores them"] = function()
 		for _, case in vectors.store do
 			local comment, escape, pair, expected = case[1], case[2], case[3], case[4]
-			local pieces = {}
-			PropertiesUtils.store(ObjectMap.of(pair[1], pair[2]), function(text: string)
-				table.insert(pieces, text)
-			end, if comment == NULL then nil else comment, escape)
-			assert.equal(table.concat(pieces), expected)
+			local out = StringWriter.new()
+			PropertiesUtils.store(ObjectMap.of(pair[1], pair[2]), out, if comment == NULL then nil else comment, escape)
+			assert.equal(out:toString(), expected)
 		end
 	end,
 
