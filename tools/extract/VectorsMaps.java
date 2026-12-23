@@ -1,0 +1,428 @@
+// Rodustry: original file (GPL-3.0).
+// The maps lane's test vectors (docs/LANES.md): what upstream's map filters and generators do to fixed inputs, over
+// the real content of a headless game, written to RODUSTRY_OUT/vectors/<name>.json. The Luau specs under
+// tests/core/maps check the port against them. Run it as docs/HANDOFF_PROMPT_PART1.md's Loop 3 runs Vectors.java.
+//
+// Floats are written as their bits, an unsigned int. A map is three strings, a character a tile in row order: the
+// tile's floor, overlay and block, as the character's place in the file's palette from 'A' (48 codes on, skipping the
+// quote and the backslash, which JSON escapes).
+package rodustry;
+
+import arc.*;
+import arc.files.*;
+import arc.math.*;
+import arc.struct.*;
+import mindustry.*;
+import mindustry.content.*;
+import mindustry.core.*;
+import mindustry.ctype.*;
+import mindustry.game.*;
+import mindustry.maps.filters.*;
+import mindustry.maps.filters.GenerateFilter.*;
+import mindustry.type.*;
+import mindustry.world.*;
+import org.junit.jupiter.api.*;
+
+import java.lang.reflect.*;
+import java.nio.charset.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.*;
+
+public class VectorsMaps{
+    @Test
+    public void write() throws Exception{
+        String out = System.getenv("RODUSTRY_OUT");
+        if(out == null) throw new IllegalStateException("set RODUSTRY_OUT to the output folder");
+        Path dir = Paths.get(out, "vectors");
+        Files.createDirectories(dir);
+        Throwable[] error = {null};
+        boolean[] done = {false};
+        ApplicationCore core = new ApplicationCore(){
+            @Override
+            public void setup(){
+                try{
+                    Core.settings.setDataDirectory(new Fi(Files.createTempDirectory("rodustry-maps").toFile()));
+                    Vars.headless = true;
+                    Vars.net = new mindustry.net.Net(null);
+                    Vars.tree = new FileTree();
+                    Vars.init();
+                    Vars.world = new World();
+                    Vars.content.createBaseContent();
+                    add(Vars.logic = new Logic());
+                    add(Vars.netServer = new NetServer());
+                    Vars.content.init();
+                    put(dir, "filters", filters());
+                }catch(Throwable t){
+                    error[0] = t;
+                }
+                done[0] = true;
+            }
+        };
+        new arc.backend.headless.HeadlessApplication(core, t -> error[0] = t);
+        while(!done[0] && error[0] == null) Thread.sleep(10);
+        if(error[0] != null) throw new Exception(error[0]);
+    }
+
+    static void put(Path dir, String name, String text) throws Exception{
+        Files.write(dir.resolve(name + ".json"), text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    static String bits(float f){
+        return Long.toString(Float.floatToRawIntBits(f) & 0xffffffffL);
+    }
+
+    static String quote(String s){
+        return "\"" + s + "\"";
+    }
+
+    static Block blockNamed(String name){
+        Block block = Vars.content.getByName(ContentType.block, name);
+        if(block == null) throw new IllegalArgumentException("no block " + name);
+        return block;
+    }
+
+    /** The blocks a file's maps use, in the order they were first written. */
+    static class Palette{
+        final List<Block> blocks = new ArrayList<>();
+
+        char code(Block b){
+            int i = blocks.indexOf(b);
+            if(i == -1){
+                i = blocks.size();
+                blocks.add(b);
+            }
+            char c = (char)('0' + i);
+            if(c >= '\\') c++;
+            return c;
+        }
+
+        String json(){
+            StringJoiner j = new StringJoiner(", ", "[", "]");
+            for(Block b : blocks) j.add(quote(b.name));
+            return j.toString();
+        }
+    }
+
+    static String layer(Palette p, Tiles tiles, java.util.function.Function<Tile, Block> of){
+        StringBuilder b = new StringBuilder();
+        for(int i = 0; i < tiles.width * tiles.height; i++) b.append(p.code(of.apply(tiles.geti(i))));
+        return quote(b.toString());
+    }
+
+    static String layers(Palette p, Tiles tiles){
+        return "\"floor\": " + layer(p, tiles, Tile::floor) + ", \"overlay\": " + layer(p, tiles, Tile::overlay)
+            + ", \"block\": " + layer(p, tiles, Tile::block);
+    }
+
+    static String packed(Tiles tiles){
+        StringJoiner j = new StringJoiner(", ", "[", "]");
+        for(int i = 0; i < tiles.width * tiles.height; i++) j.add(quote(Long.toHexString(tiles.geti(i).getPackedData())));
+        return j.toString();
+    }
+
+    // ---- filters
+
+    static final String[] floors = {"stone", "sand-floor", "grass", "darksand", "shallow-water", "deep-water", "sand-water", "space", "ice"};
+    static final String[] overlays = {"ore-copper", "ore-lead", "pebbles", "spawn", "ore-wall-beryllium"};
+    static final String[] walls = {"stone-wall", "sand-wall", "boulder", "copper-wall", "spore-pine"};
+
+    /** A patchy map: 3x3 patches of one floor, overlay and wall, a fifth of the tiles redrawn on their own. */
+    static Tiles patchy(int width, int height, long seed, boolean data){
+        Rand rand = new Rand(seed);
+        String[][] patches = new String[(width / 3 + 1) * (height / 3 + 1)][];
+        for(int i = 0; i < patches.length; i++) patches[i] = draw(rand);
+        Tiles tiles = Vars.world.resize(width, height);
+        for(int i = 0; i < width * height; i++){
+            int x = i % width, y = i / width;
+            String[] at = rand.chance(0.2) ? draw(rand) : patches[(x / 3) + (y / 3) * (width / 3 + 1)];
+            Tile tile = new Tile(x, y, blockNamed(at[0]), blockNamed(at[1]), blockNamed(at[2]));
+            if(data) tile.setPackedData(rand.nextLong());
+            tiles.set(x, y, tile);
+        }
+        return tiles;
+    }
+
+    static String[] draw(Rand rand){
+        return new String[]{
+            floors[rand.random(floors.length - 1)],
+            rand.chance(0.5) ? "air" : overlays[rand.random(overlays.length - 1)],
+            rand.chance(0.5) ? "air" : walls[rand.random(walls.length - 1)]
+        };
+    }
+
+    static GenerateFilter with(GenerateFilter f, int seed, Object... fields) throws Exception{
+        f.seed = seed;
+        for(int i = 0; i < fields.length; i += 2){
+            Object v = fields[i + 1];
+            f.getClass().getField((String)fields[i]).set(f, v instanceof String s ? blockNamed(s) : v);
+        }
+        return f;
+    }
+
+    /** A filter's public fields: name to [type, value]. */
+    static String fields(GenerateFilter f) throws Exception{
+        StringJoiner j = new StringJoiner(", ", "{", "}");
+        for(Field field : f.getClass().getFields()){
+            if(Modifier.isStatic(field.getModifiers())) continue;
+            Object v = field.get(f);
+            String text;
+            if(v == null) text = "[\"null\"]";
+            else if(v instanceof Float x) text = "[\"F\", " + bits(x) + "]";
+            else if(v instanceof Integer || v instanceof Boolean) text = "[\"V\", " + v + "]";
+            else if(v instanceof Block b) text = "[\"B\", " + quote(b.name) + "]";
+            else if(v instanceof Seq<?> s && s.isEmpty()) text = "[\"empty\"]";
+            else throw new IllegalStateException(field.getName());
+            j.add(quote(field.getName()) + ": " + text);
+        }
+        return j.toString();
+    }
+
+    static Object read(Object o, String name) throws Exception{
+        Field f = o.getClass().getDeclaredField(name);
+        f.setAccessible(true);
+        return f.get(o);
+    }
+
+    static String filterCase(Palette p, GenerateFilter f, int w, int h, long mapSeed, boolean withData) throws Exception{
+        Vars.world.setGenerating(true);
+        Tiles tiles = patchy(w, h, mapSeed, withData);
+        String before = layers(p, tiles), data = packed(tiles);
+        GenerateInput in = new GenerateInput();
+        // the grid as it was, as World.loadMap and the editor's preview give their filters
+        in.begin(w, h, tiles::getn);
+        f.apply(tiles, in);
+        String after = "{" + layers(p, tiles) + "}", dataAfter = packed(tiles);
+        Vars.world.setGenerating(false);
+        return "{\"filter\": " + quote(f.getClass().getSimpleName()) + ", \"fields\": " + fields(f) + ", \"w\": " + w
+            + ", \"h\": " + h + ", " + before + (withData ? ", \"data\": " + data : "") + ", \"after\": " + after
+            + (data.equals(dataAfter) ? "" : ", \"dataAfter\": " + dataAfter) + "}";
+    }
+
+    static float call(GenerateFilter f, String name, Class<?>[] types, Object... args) throws Exception{
+        Class<?> c = f.getClass();
+        while(true){
+            try{
+                Method m = c.getDeclaredMethod(name, types);
+                m.setAccessible(true);
+                return (float)m.invoke(f, args);
+            }catch(NoSuchMethodException e){
+                c = c.getSuperclass();
+                if(c == null) throw e;
+            }
+        }
+    }
+
+    static String filters() throws Exception{
+        Palette p = new Palette();
+        StringJoiner cases = new StringJoiner(",\n", "[\n", "\n]");
+        GenerateFilter[] list = {
+            with(new BlendFilter(), 0),
+            with(new BlendFilter(), 0, "radius", 3.9f, "block", "stone", "floor", "stone-wall"),
+            with(new BlendFilter(), 0, "radius", 1f, "block", "ore-copper", "floor", "grass", "ignore", "stone"),
+            with(new BlendFilter(), 0, "radius", 2f, "block", "sand-wall", "floor", "boulder", "ignore", "stone-wall"),
+            with(new BlendFilter(), 0, "block", "air"),
+            with(new ClearFilter(), 0),
+            with(new ClearFilter(), 0, "target", "stone-wall"),
+            with(new ClearFilter(), 0, "target", "ore-copper"),
+            with(new ClearFilter(), 0, "target", "ore-copper", "replace", "ore-lead", "ignore", "grass"),
+            with(new ClearFilter(), 0, "target", "stone-wall", "replace", "sand-wall", "ignore", "pebbles"),
+            with(new ClearFilter(), 0, "target", "boulder", "replace", "ice", "ignore", "stone-wall"),
+            with(new ClearFilter(), 0, "target", "grass", "replace", "deep-water"),
+            with(new DistortFilter(), 0),
+            with(new DistortFilter(), 912345678, "scl", 12.3f, "mag", 17.7f),
+            with(new MedianFilter(), 0),
+            with(new MedianFilter(), 0, "radius", 1.5f, "percentile", 0.9f),
+            with(new MedianFilter(), 0, "radius", 3f, "percentile", 1f),
+            with(new MedianFilter(), 0, "radius", 1f, "percentile", 0.1f),
+            with(new OreMedianFilter(), 0),
+            with(new OreMedianFilter(), 0, "radius", 1f, "percentile", 0.7f),
+            with(new OreMedianFilter(), 0, "radius", 4.2f, "percentile", 1f),
+            with(new MirrorFilter(), 0),
+            with(new MirrorFilter(), 0, "angle", 90),
+            with(new MirrorFilter(), 0, "angle", 0),
+            with(new MirrorFilter(), 0, "angle", 135),
+            with(new MirrorFilter(), 0, "angle", 180, "axisX", 0.25f, "axisY", 0.7f),
+            with(new MirrorFilter(), 0, "angle", 300, "rotate", true),
+            with(new MirrorFilter(), 0, "angle", 30, "axisX", 1.5f, "axisY", -1f),
+            with(new NoiseFilter(), 0),
+            with(new NoiseFilter(), 55, "scl", 7.7f, "threshold", 0.45f, "octaves", 2.5f, "falloff", 0.3f, "tilt", 1.3f, "target", "grass"),
+            with(new NoiseFilter(), -9, "scl", 11f, "target", "sand-wall", "block", "boulder", "floor", "air"),
+            with(new NoiseFilter(), 2147483647, "scl", 5f, "threshold", 0.6f, "block", "air", "floor", "ice", "tilt", -0.7f),
+            with(new OreFilter(), 0, "threshold", 0.5f),
+            with(new OreFilter(), 77, "scl", 6.1f, "threshold", 0.4f, "tilt", 0.9f, "ore", "ore-lead", "target", "stone"),
+            with(new OreFilter(), 78, "scl", 6.1f, "threshold", 0.4f, "target", "pebbles", "ore", "ore-titanium"),
+            with(new RiverNoiseFilter(), 0),
+            with(new RiverNoiseFilter(), 13, "scl", 14.4f, "threshold", -0.2f, "threshold2", 0.3f, "octaves", 3.8f, "falloff", 0.7f, "target", "stone"),
+            with(new RiverNoiseFilter(), 2147483647, "scl", 9f, "target", "stone-wall", "block", "spore-pine", "floor", "air"),
+            with(new RiverNoiseFilter(), 5, "scl", 9f, "block", "air", "floor2", "air"),
+            with(new ScatterFilter(), 3, "chance", 0.3f, "block", "boulder"),
+            with(new ScatterFilter(), 4, "chance", 0.4f, "block", "ore-lead", "flooronto", "grass"),
+            with(new ScatterFilter(), 2147483640, "chance", 0.5f, "floor", "ice", "flooronto", "stone"),
+            with(new ScatterFilter(), 999999999, "chance", 0.25f, "floor", "darksand", "block", "sand-wall"),
+            with(new TerrainFilter(), 0),
+            with(new TerrainFilter(), 21, "scl", 8.8f, "threshold", 0.7f, "octaves", 4f, "falloff", 0.6f, "magnitude", 0.8f, "circleScl", 1.1f, "tilt", 0.4f, "floor", "grass", "block", "sand-wall"),
+        };
+        int n = 0;
+        for(GenerateFilter f : list){
+            // tile data takes the most room, and only MirrorFilter moves it
+            boolean data = f instanceof MirrorFilter || n % 11 == 0;
+            cases.add(filterCase(p, f, 24, 24, 100 + n, data));
+            cases.add(filterCase(p, f, 27, 17, 500 + n, data));
+            n++;
+        }
+        // one tile across: MirrorFilter's axis has nowhere to go
+        for(int angle : new int[]{45, 90, 180}){
+            cases.add(filterCase(p, with(new MirrorFilter(), 0, "angle", angle), 1, 9, 900 + angle, true));
+            cases.add(filterCase(p, with(new MirrorFilter(), 0, "angle", angle, "axisX", 0.3f, "axisY", 0.8f), 2, 9, 901 + angle, true));
+            cases.add(filterCase(p, with(new MirrorFilter(), 0, "angle", angle), 9, 1, 902 + angle, true));
+        }
+
+        // Every class: its defaults, its flags and its options, with what each setter leaves behind.
+        StringJoiner classes = new StringJoiner(",\n", "[\n", "\n]");
+        GenerateFilter[] all = {new BlendFilter(), new ClearFilter(), new CoreSpawnFilter(), new DistortFilter(),
+            new EnemySpawnFilter(), new LogicFilter(), new MedianFilter(), new MirrorFilter(), new NoiseFilter(),
+            new OreFilter(), new OreMedianFilter(), new RandomItemFilter(), new RiverNoiseFilter(), new ScatterFilter(),
+            new SpawnPathFilter(), new TerrainFilter()};
+        Block other = blockNamed("ice");
+        for(GenerateFilter f : all){
+            String defaults = fields(f);
+            StringJoiner options = new StringJoiner(", ", "[", "]");
+            for(FilterOption o : f.options()){
+                String kind = o.getClass().getSimpleName();
+                if(kind.isEmpty()){
+                    options.add("{\"kind\": \"\"}");
+                    continue;
+                }
+                StringBuilder b = new StringBuilder("{\"kind\": " + quote(kind) + ", \"name\": " + quote((String)read(o, "name")));
+                if(kind.equals("SliderOption")){
+                    b.append(", \"min\": ").append(bits((float)read(o, "min"))).append(", \"max\": ").append(bits((float)read(o, "max")))
+                        .append(", \"step\": ").append(bits((float)read(o, "step"))).append(", \"value\": ")
+                        .append(bits(((arc.func.Floatp)read(o, "getter")).get()));
+                    ((arc.func.Floatc)read(o, "setter")).get(7.75f);
+                }else if(kind.equals("BlockOption")){
+                    b.append(", \"value\": ").append(quote(((arc.func.Prov<Block>)read(o, "supplier")).get().name));
+                    // which of FilterOption's predicates it uses
+                    for(Field field : FilterOption.class.getFields()){
+                        if(Modifier.isStatic(field.getModifiers()) && field.get(null) == read(o, "filter")){
+                            b.append(", \"filter\": ").append(quote(field.getName()));
+                        }
+                    }
+                    ((arc.func.Cons<Block>)read(o, "consumer")).get(other);
+                }else{
+                    b.append(", \"value\": ").append(((arc.func.Boolp)read(o, "getter")).get());
+                    ((arc.func.Boolc)read(o, "setter")).get(true);
+                }
+                options.add(b.append(", \"after\": ").append(fields(f)).append("}").toString());
+            }
+            classes.add("{\"filter\": " + quote(f.getClass().getSimpleName()) + ", \"fields\": " + defaults
+                + ", \"simpleName\": " + quote(f.simpleName()) + ", \"icon\": " + (int)f.icon() + ", \"buffered\": "
+                + f.isBuffered() + ", \"post\": " + f.isPost() + ", \"options\": " + options + "}");
+        }
+
+        // The block predicates, headless, over every block.
+        StringJoiner predicates = new StringJoiner(", ", "{", "}");
+        for(Field field : FilterOption.class.getFields()){
+            if(!Modifier.isStatic(field.getModifiers())) continue;
+            StringJoiner names = new StringJoiner(", ", "[", "]");
+            for(Block b : Vars.content.blocks()){
+                if(((arc.func.Boolf<Block>)field.get(null)).get(b)) names.add(quote(b.name));
+            }
+            predicates.add(quote(field.getName()) + ": " + names);
+        }
+
+        // The noise helpers on their own.
+        StringJoiner noise = new StringJoiner(",\n", "[\n", "\n]");
+        Rand rand = new Rand(4242);
+        Class<?> F = float.class, I = int.class, G = GenerateInput.class;
+        for(int i = 0; i < 60; i++){
+            GenerateFilter f = new ClearFilter();
+            f.seed = i % 7 == 0 ? Integer.MAX_VALUE - i : rand.random(999999999);
+            GenerateInput in = new GenerateInput();
+            in.x = rand.random(500);
+            in.y = rand.random(500);
+            float x = rand.range(300f), y = rand.range(300f), scl = rand.random(1f, 90f), mag = rand.random(0.1f, 30f);
+            float falloff = rand.random(0.1f, 1f), octaves = rand.random(1f, 5f);
+            int offset = rand.random(20), whole = rand.random(1, 5);
+            StringJoiner b = new StringJoiner(", ", "{", "}");
+            b.add("\"seed\": " + f.seed).add("\"ix\": " + in.x).add("\"iy\": " + in.y).add("\"x\": " + bits(x))
+                .add("\"y\": " + bits(y)).add("\"scl\": " + bits(scl)).add("\"mag\": " + bits(mag))
+                .add("\"falloff\": " + bits(falloff)).add("\"octaves\": " + bits(octaves)).add("\"offset\": " + offset)
+                .add("\"whole\": " + whole);
+            b.add("\"offsetNoise\": " + bits(call(f, "noise", new Class<?>[]{I, G, F, F}, offset, in, scl, mag)));
+            b.add("\"inputNoise\": " + bits(call(f, "noise", new Class<?>[]{G, F, F}, in, scl, mag)));
+            b.add("\"inputOctaves\": " + bits(call(f, "noise", new Class<?>[]{G, F, F, F, F}, in, scl, mag, octaves, falloff)));
+            b.add("\"noise\": " + bits(call(f, "noise", new Class<?>[]{F, F, F, F, F, F}, x, y, scl, mag, octaves, falloff)));
+            b.add("\"rnoise\": " + bits(call(f, "rnoise", new Class<?>[]{F, F, F, F}, x, y, scl, mag)));
+            b.add("\"rnoiseOctaves\": " + bits(call(f, "rnoise", new Class<?>[]{F, F, I, F, F, F}, x, y, whole, scl, falloff, mag)));
+            b.add("\"chance\": " + bits(call(f, "chance", new Class<?>[]{I, I}, in.x, in.y)));
+            // MirrorFilter's own
+            MirrorFilter m = new MirrorFilter();
+            float axis = rand.random(-0.2f, 1.2f);
+            b.add("\"axis\": " + bits(axis)).add("\"coord\": " + bits(call(m, "coord", new Class<?>[]{F, I}, axis, in.x)));
+            arc.math.geom.Vec2 v = new arc.math.geom.Vec2(x, y);
+            Method clip = MirrorFilter.class.getDeclaredMethod("clipHalfLine", arc.math.geom.Vec2.class, F, F, F, F);
+            clip.setAccessible(true);
+            clip.invoke(m, v, -scl, -mag, scl + 1f, mag + 2f);
+            b.add("\"clipX\": " + bits(v.x)).add("\"clipY\": " + bits(v.y));
+            noise.add(b.toString());
+        }
+
+        return "{\"cases\": " + cases + ",\n\"classes\": " + classes + ",\n\"predicates\": " + predicates
+            + ",\n\"noise\": " + noise + ",\n\"post\": " + postFilters(p) + ",\n\"palette\": " + p.json() + "}\n";
+    }
+
+    /** The filters that draw from Mathf.rand: seeded, over a map with several cores, spawns and containers. */
+    static String postFilters(Palette p) throws Exception{
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        for(int seed = 0; seed < 12; seed++){
+            for(int kind = 0; kind < 3; kind++){
+                Vars.state = new GameState();
+                Vars.world.setGenerating(true);
+                Tiles tiles = Vars.world.resize(20, 20);
+                tiles.fill();
+                Rand rand = new Rand(seed);
+                StringJoiner placed = new StringJoiner(", ", "[", "]");
+                for(int i = 0; i < 9; i++){
+                    // one 6x6 cell each, so that nothing overlaps
+                    int x = 2 + (i % 3) * 6, y = 2 + (i / 3) * 6;
+                    String block = kind == 0 ? "core-shard" : kind == 2 ? (i == 4 ? "core-shard" : i % 2 == 0 ? "container" : "vault") : "spawn";
+                    Team team = rand.chance(0.75) ? Team.sharded : Team.crux;
+                    if(kind == 1) tiles.getn(x, y).setOverlay(blockNamed(block));
+                    else tiles.getn(x, y).setBlock(blockNamed(block), team);
+                    placed.add("[" + x + ", " + y + ", " + quote(block) + ", " + team.id + "]");
+                }
+                GenerateFilter f;
+                if(kind == 0){
+                    f = new CoreSpawnFilter();
+                    ((CoreSpawnFilter)f).amount = seed % 4;
+                }else if(kind == 1){
+                    f = new EnemySpawnFilter();
+                    ((EnemySpawnFilter)f).amount = seed;
+                }else{
+                    RandomItemFilter r = new RandomItemFilter();
+                    r.chance = seed == 0 ? 1f : 0.55f;
+                    r.drops = Seq.with(new ItemStack(Items.copper, 500), new ItemStack(Items.lead, 30), new ItemStack(Items.titanium, 4000));
+                    f = r;
+                }
+                Mathf.rand.setSeed(seed * 31 + 5);
+                f.apply(tiles, new GenerateInput());
+                StringJoiner after = new StringJoiner(", ", "[", "]");
+                for(int i = 0; i < 9; i++){
+                    Tile tile = tiles.getn(2 + (i % 3) * 6, 2 + (i / 3) * 6);
+                    if(kind == 0) after.add(quote(tile.block().name));
+                    else if(kind == 1) after.add(quote(tile.overlay().name));
+                    else after.add("[" + tile.build.items.get(Items.copper) + ", " + tile.build.items.get(Items.lead) + ", " + tile.build.items.get(Items.titanium) + "]");
+                }
+                Vars.world.setGenerating(false);
+                out.add("{\"filter\": " + quote(f.getClass().getSimpleName()) + ", \"rand\": " + (seed * 31 + 5) + ", \"amount\": "
+                    + (kind == 0 ? seed % 4 : seed) + ", \"chance\": " + bits(kind == 2 ? ((RandomItemFilter)f).chance : 0f)
+                    + ", \"placed\": " + placed + ", \"after\": " + after + ", \"next\": " + Mathf.rand.nextInt(1000000) + "}");
+            }
+        }
+        Vars.state = new GameState();
+        return out.toString();
+    }
+
+}

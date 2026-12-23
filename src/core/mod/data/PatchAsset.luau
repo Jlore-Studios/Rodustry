@@ -75,7 +75,7 @@ end
 function PatchAsset.read(self: PatchAsset, stream: any)
 	local bytes = buffer.create(stream:readInt())
 	stream:readFully(bytes)
-	self.patch = JavaString.decodeUtf8(buffer.tostring(bytes))
+	self.patch = JavaString.fromBytes(buffer.tostring(bytes))
 end
 
 function PatchAsset.write(self: PatchAsset, stream: any)

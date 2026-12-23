@@ -1,29 +1,32 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/ImpactReactor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, statWarmup, setStats, the power bar slot and the drawer; no building.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, statWarmup, setStats, the drawer and ImpactReactorBuild; no bar or stat contents.
 
 -- A reactor that takes power to start and then makes far more: warmup climbs toward 1 only
 -- at full efficiency and power, and production goes as its fifth power.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: ImpactReactorBuild, upstream's inner class, comes with the buildings.
---   - The drawer its constructor installs (a DrawMulti with a DrawPlasma). setBars writes
---     stats.timePeriod as upstream's does when a stats table is there (a content build's
---     dumped one); a hand-made reactor has none until Stats land. UI: the power bar is
---     stored, its contents error. The sounds are nil, as every block's are.
+--   - UI: the power bar is stored, its contents error. setBars writes stats.timePeriod as
+--     upstream's does when a stats table is there (a content build's dumped one). The sounds
+--     are nil, as every block's are.
 local BlockFlag = require("../../meta/BlockFlag")
+local Building: any = require("../../../entities/Building")
 local DrawDefault = require("../../draw/DrawDefault")
 local DrawMulti = require("../../draw/DrawMulti")
 local DrawPlasma = require("../../draw/DrawPlasma")
 local DrawRegion = require("../../draw/DrawRegion")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
+local Events = require("../../../arc/Events")
+local EventType = require("../../../game/EventType")
 local Fx = require("../../../content/Fx")
+local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local PowerGenerator = require("./PowerGenerator")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
+local Time = require("../../../arc/util/Time")
 
 local f32 = Num.f32
 
@@ -109,6 +112,75 @@ end
 --progress remaining
 function ImpactReactor.statWarmup(self: ImpactReactor, progress: number): number
 	return f32(f32(f32(-f32(math.log(progress))) / self.warmupSpeed) / 60)
+end
+
+-- Upstream's inner class ImpactReactorBuild. Its fields warmup and totalProgress share their
+-- names with methods, so they are warmupField and totalProgressField.
+local ImpactReactorBuild: any = setmetatable({}, PowerGenerator.GeneratorBuild)
+ImpactReactorBuild.__index = ImpactReactorBuild
+ImpactReactor.ImpactReactorBuild = ImpactReactorBuild
+ImpactReactor.buildClass = ImpactReactorBuild
+
+function ImpactReactorBuild.construct(self: any, block: any)
+	PowerGenerator.GeneratorBuild.construct(self, block)
+	self.warmupField = 0
+	self.totalProgressField = 0
+end
+
+function ImpactReactorBuild.updateTile(self: any)
+	local block = self.block
+	local consPower = block.consPower
+	if self.efficiency >= f32(0.9999) and self.power.status >= f32(0.99) then
+		local prevOut = consPower ~= nil and self:getPowerProduction() <= consPower:requestedPower(self)
+
+		self.warmupField = Mathf.lerpDelta(self.warmupField, 1, f32(block.warmupSpeed * self.timeScale))
+		if Mathf.equal(self.warmupField, 1, f32(0.001)) then
+			self.warmupField = 1
+		end
+
+		if not prevOut and consPower ~= nil and self:getPowerProduction() > consPower:requestedPower(self) then
+			Events.fire(EventType.Trigger.impactPower)
+		end
+
+		if self:timer(block.timerUse, f32(block.itemDuration / self.timeScale)) then
+			self:consume()
+		end
+	else
+		self.warmupField = Mathf.lerpDelta(self.warmupField, 0, f32(0.01))
+	end
+
+	self.totalProgressField = f32(self.totalProgressField + f32(self.warmupField * Time.delta))
+
+	self.productionEfficiency = Mathf.pow(self.warmupField, 5)
+end
+
+function ImpactReactorBuild.warmup(self: any): number
+	return self.warmupField
+end
+
+function ImpactReactorBuild.totalProgress(self: any): number
+	return self.totalProgressField
+end
+
+function ImpactReactorBuild.ambientVolume(self: any): number
+	return self.warmupField
+end
+
+function ImpactReactorBuild.sense(self: any, sensor: any): any
+	if sensor == LAccess.heat then
+		return self.warmupField
+	end
+	return Building.sense(self, sensor)
+end
+
+function ImpactReactorBuild.write(self: any, write: any)
+	PowerGenerator.GeneratorBuild.write(self, write)
+	write:f(self.warmupField)
+end
+
+function ImpactReactorBuild.read(self: any, read: any, revision: number)
+	PowerGenerator.GeneratorBuild.read(self, read, revision)
+	self.warmupField = read:f()
 end
 
 -- Whether x is an ImpactReactor: its class, or a superclass of its class, is ImpactReactor.

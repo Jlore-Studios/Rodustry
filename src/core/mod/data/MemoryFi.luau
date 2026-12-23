@@ -117,7 +117,7 @@ function MemoryFi.readBytes(self: MemoryFi): buffer
 end
 
 function MemoryFi.readString(self: MemoryFi): string
-	return JavaString.decodeUtf8(buffer.tostring(self:readBytes()))
+	return JavaString.fromBytes(buffer.tostring(self:readBytes()))
 end
 
 -- Java's reader(charset?), which is UTF-8's.

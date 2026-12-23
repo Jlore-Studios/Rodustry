@@ -1,0 +1,1061 @@
+// Rodustry: original file (GPL-3.0).
+// Test vectors for the production lane: what upstream's crafters, drills, separators, incinerators, heat and legacy
+// blocks do in small headless worlds, written to RODUSTRY_OUT/vectors/productionworld.json. tests/productionreplay.luau
+// replays each scenario in the port and holds it to these numbers bit for bit.
+//
+//   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsProduction.java
+//
+// A scenario is a list of ops, run here as they are listed (Scenario's methods) and again by the replay. "step" runs n
+// ticks of a fixed delta and samples every so many. A tick updates every building once, by position, and nothing else:
+// no power graph runs, so a building's power satisfaction stays what the "power" op set. A sample holds the buildings,
+// by position, as [pos, bytes, watched], where bytes are what writeAll writes and watched are the fields WATCHED names
+// for its class, which a save doesn't hold; the effects and sounds the blocks made since the last one, as
+// [block, field, x, y, rotation, rgba] and [block, "drillSound", x, y, pitch, volume]; and the random state, which
+// proves the draws and their order. A float is its bits as an unsigned int, a tile or a building its position.
+//
+// Upstream walks its neighbors through an ObjectSet of buildings, which orders by identity hash and so differs from
+// run to run. Before every tick, both sides sort each building's proximity by position.
+package rodustry;
+
+import arc.*;
+import arc.audio.*;
+import arc.backend.headless.*;
+import arc.files.*;
+import arc.func.*;
+import arc.graphics.*;
+import arc.math.*;
+import arc.math.geom.*;
+import arc.struct.*;
+import arc.util.*;
+import arc.util.io.*;
+import mindustry.*;
+import mindustry.content.*;
+import mindustry.core.*;
+import mindustry.entities.*;
+import mindustry.game.*;
+import mindustry.gen.*;
+import mindustry.logic.*;
+import mindustry.net.Net;
+import mindustry.type.*;
+import mindustry.world.*;
+import mindustry.world.blocks.heat.*;
+import mindustry.world.blocks.production.*;
+import mindustry.world.meta.*;
+import org.junit.jupiter.api.*;
+
+import java.io.*;
+import java.lang.reflect.*;
+import java.nio.charset.*;
+import java.nio.file.Files;
+import java.nio.file.*;
+import java.util.*;
+
+import static mindustry.Vars.*;
+
+public class VectorsProduction{
+    @Test
+    public void write() throws Throwable{
+        String out = System.getenv("RODUSTRY_OUT");
+        if(out == null) throw new IllegalStateException("set RODUSTRY_OUT to the output folder");
+        java.nio.file.Path dir = Paths.get(out, "vectors");
+        Files.createDirectories(dir);
+        launch();
+        try{
+            Files.write(dir.resolve("productionworld.json"), scenarios().getBytes(StandardCharsets.UTF_8));
+        }finally{
+            Time.setDeltaProvider(() -> Math.min(Core.graphics.getDeltaTime() * 60f, 3f));
+        }
+    }
+
+    /** Starts Mindustry headless, as ParityRun does, then stops its loop so this thread steps it. */
+    static void launch() throws Throwable{
+        boolean[] begins = {false};
+        Throwable[] error = {null};
+
+        ApplicationCore core = new ApplicationCore(){
+            @Override
+            public void setup(){
+                try{
+                    Core.settings.setDataDirectory(new Fi(Files.createTempDirectory("rodustry-vectors").toFile()));
+                }catch(Exception e){
+                    throw new RuntimeException(e);
+                }
+                headless = true;
+                net = new Net(null);
+                tree = new FileTree();
+                Vars.init();
+                world = new World();
+                content.createBaseContent();
+                testBlocks();
+                add(logic = new Logic());
+                add(netServer = new NetServer());
+                content.init();
+                try{
+                    for(Block block : content.blocks()) record(block);
+                }catch(Exception e){
+                    throw new RuntimeException(e);
+                }
+            }
+
+            @Override
+            public void init(){
+                super.init();
+                begins[0] = true;
+                Thread.currentThread().interrupt();
+            }
+        };
+
+        new HeadlessApplication(core, t -> {
+            if(!begins[0]) error[0] = t;
+        });
+
+        while(!begins[0]){
+            if(error[0] != null) throw error[0];
+            Thread.sleep(10);
+        }
+        Thread.sleep(100);
+    }
+
+    /** What the blocks' effects and sounds did since the last sample. */
+    static final Seq<String> made = new Seq<>();
+
+    /** Puts recorders in a block's effect and sound fields. An effect that isn't in Effect.all leaves the content dump,
+     * which may run in this process too, as it was. */
+    static void record(Block block) throws Exception{
+        if(!(block instanceof GenericCrafter || block instanceof Drill || block instanceof WallCrafter || block instanceof Incinerator || block instanceof ItemIncinerator)) return;
+        for(String name : new String[]{"craftEffect", "updateEffect", "drillEffect", "effect"}){
+            Field field;
+            try{
+                field = Scenario.findField(block.getClass(), name);
+            }catch(NoSuchFieldException e){
+                continue;
+            }
+            field.set(block, new Effect(){
+                @Override
+                public void create(float x, float y, float rotation, Color color, Object data){
+                    made.add("[" + quote(block.name) + ", " + quote(name) + ", " + bits(x) + ", " + bits(y) + ", " + bits(rotation) + ", " + (color.rgba() & 0xffffffffL) + "]");
+                }
+            });
+            Effect.all.pop();
+        }
+        if(block instanceof BurstDrill drill){
+            drill.drillSound = new Sound(){
+                @Override
+                public int at(float x, float y, float pitch, float volume){
+                    made.add("[" + quote(block.name) + ", \"drillSound\", " + bits(x) + ", " + bits(y) + ", " + bits(pitch) + ", " + bits(volume) + "]");
+                    return 0;
+                }
+            };
+        }
+    }
+
+    /** Takes any item up to its capacity. */
+    public static class TestSink extends Block{
+        public TestSink(String name){
+            super(name);
+            update = hasItems = true;
+        }
+
+        public class TestSinkBuild extends Building{
+            @Override
+            public boolean acceptItem(Building source, Item item){
+                return items.get(item) < getMaximumAccepted(item);
+            }
+        }
+    }
+
+    /** Takes any liquid up to its capacity. */
+    public static class TestTank extends Block{
+        public TestTank(String name){
+            super(name);
+            update = hasLiquids = true;
+        }
+
+        public class TestTankBuild extends Building{
+            @Override
+            public boolean acceptLiquid(Building source, Liquid liquid){
+                return true;
+            }
+        }
+    }
+
+    /** The blocks around the ones under test, and settings no content block has. The replay makes the same ones, in this
+     * order. */
+    static void testBlocks(){
+        new TestSink("test-sink"){{
+            itemCapacity = 5;
+        }};
+        new TestSink("test-chest"){{
+            itemCapacity = 1000;
+        }};
+        new TestTank("test-tank"){{
+            liquidCapacity = 9f;
+        }};
+        // two liquids, and full means either of them is
+        new GenericCrafter("test-strict"){{
+            size = 2;
+            hasLiquids = true;
+            liquidCapacity = 6f;
+            craftTime = 7f;
+            dumpExtraLiquid = false;
+            outputLiquids = LiquidStack.with(Liquids.water, 0.3f, Liquids.slag, 0.11f);
+            liquidOutputDirections = new int[]{0};
+        }};
+        // two liquids, and full means both are
+        new GenericCrafter("test-extra"){{
+            size = 2;
+            hasLiquids = true;
+            liquidCapacity = 6f;
+            craftTime = 7f;
+            outputLiquids = LiquidStack.with(Liquids.water, 0.3f, Liquids.slag, 0.11f);
+            liquidOutputDirections = new int[]{0, 2};
+        }};
+        // runs on past a full tank, and makes three items a craft
+        new GenericCrafter("test-spill"){{
+            liquidCapacity = 2f;
+            itemCapacity = 8;
+            craftTime = 5f;
+            ignoreLiquidFullness = true;
+            outputLiquid = new LiquidStack(Liquids.oil, 0.07f);
+            outputItems = ItemStack.with(Items.copper, 2, Items.lead, 1);
+            updateEffectChance = 0.3f;
+            updateEffectSpread = 3f;
+        }};
+        // speed and yield both follow the floor, and so does what it drinks
+        new AttributeCrafter("test-yield"){{
+            size = 2;
+            craftTime = 11f;
+            hasLiquids = true;
+            liquidCapacity = 20f;
+            attribute = Attribute.spores;
+            baseEfficiency = 0.4f;
+            boostScale = 0.3f;
+            maxBoost = 1.7f;
+            outputScale = 0.45f;
+            minEfficiency = 0.9f;
+            scaleLiquidConsumption = true;
+            outputItems = ItemStack.with(Items.sand, 1, Items.coal, 2);
+            consumeLiquid(Liquids.water, 0.05f);
+        }};
+        new HeatCrafter("test-overheat"){{
+            size = 2;
+            craftTime = 13f;
+            heatRequirement = 3f;
+            overheatScale = 0.4f;
+            maxEfficiency = 1.9f;
+            outputItem = new ItemStack(Items.silicon, 1);
+        }};
+        // needs no heat at all
+        new HeatCrafter("test-coldheat"){{
+            craftTime = 9f;
+            heatRequirement = 0f;
+            outputItem = new ItemStack(Items.silicon, 1);
+        }};
+        new Drill("test-drill"){{
+            size = 2;
+            tier = 2;
+            drillTime = 40f;
+            hardnessDrillMultiplier = 3f;
+            itemCapacity = 6;
+            blockedItem = Items.sand;
+            updateEffectChance = 0.4f;
+            drillEffectChance = 0.7f;
+            drillMultipliers.put(Items.lead, 1.7f);
+            consumeLiquid(Liquids.water, 0.03f).boost();
+        }};
+        new BurstDrill("test-burst"){{
+            size = 2;
+            tier = 3;
+            drillTime = 35f;
+            itemCapacity = 9;
+            shake = 0f;
+            drillEffectRnd = 2f;
+            liquidBoostIntensity = 1.75f;
+            drillMultipliers.put(Items.copper, 0.8f);
+            consumeLiquid(Liquids.water, 0.03f).boost();
+        }};
+        new BeamDrill("test-beam"){{
+            size = 3;
+            tier = 4;
+            range = 4;
+            drillTime = 23f;
+            itemCapacity = 7;
+            blockedItem = Items.beryllium;
+            drillMultipliers.put(Items.graphite, 1.3f);
+            consumeLiquid(Liquids.water, 0.03f).boost();
+        }};
+        new WallCrafter("test-grinder"){{
+            size = 2;
+            drillTime = 17f;
+            itemCapacity = 6;
+            updateEffectChance = 0.5f;
+            boostItemUseTime = 19f;
+            itemConsumer = consumeItem(Items.graphite).boost();
+        }};
+    }
+
+    /** The fields each building class adds to what a save holds, by the class that declares them. */
+    static final Object[][] WATCHED = {
+        {Building.class, "efficiency", "optionalEfficiency", "potentialEfficiency", "shouldConsumePower", "timeScale", "cdump"},
+        {GenericCrafter.GenericCrafterBuild.class, "totalProgress", "outputAccumulator"},
+        {AttributeCrafter.AttributeCrafterBuild.class, "attrsum"},
+        {HeatCrafter.HeatCrafterBuild.class, "sideHeat", "heat"},
+        {HeatConductor.HeatConductorBuild.class, "sideHeat", "heat"},
+        {Drill.DrillBuild.class, "timeDrilled", "lastDrillSpeed", "dominantItems", "dominantItem"},
+        {BurstDrill.BurstDrillBuild.class, "smoothProgress", "invertTime"},
+        {BeamDrill.BeamDrillBuild.class, "facing", "lasers", "lastItem", "boostWarmup", "lastDrillSpeed", "facingAmount"},
+        {Incinerator.IncineratorBuild.class, "heat"},
+        {Separator.SeparatorBuild.class, "totalProgress"},
+        {WallCrafter.WallCrafterBuild.class, "time", "warmup", "totalTime", "lastEfficiency"},
+    };
+
+    static String quote(String s){
+        return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+    }
+
+    static String bits(float f){
+        return Long.toString(Float.floatToIntBits(f) & 0xffffffffL);
+    }
+
+    static Block block(String name){
+        Block found = content.block(name);
+        if(found == null || !found.name.equals(name)) throw new IllegalArgumentException("no block " + name);
+        return found;
+    }
+
+    static class Scenario{
+        final StringBuilder json = new StringBuilder();
+        boolean first = true;
+        int tick = 0;
+
+        Scenario(String name, int w, int h){
+            logic.reset();
+            Groups.clear();
+            Time.clear();
+            Time.time = 0f;
+            Time.delta = 1f;
+            state.envAttrs.clear();
+            made.clear();
+            Mathf.rand.setSeed(20261223L);
+            Tiles tiles = world.resize(w, h);
+            world.beginMapLoad();
+            tiles.fill();
+            for(Tile tile : tiles) tile.setFloor(Blocks.stone.asFloor());
+            world.endMapLoad();
+            state.set(GameState.State.playing);
+            json.append("{\"name\": ").append(quote(name)).append(", \"w\": ").append(w).append(", \"h\": ").append(h);
+        }
+
+        void op(String name, String args){
+            json.append(first ? ", \"ops\": [\n" : ",\n");
+            first = false;
+            json.append("{\"op\": ").append(quote(name)).append(args.isEmpty() ? "" : ", " + args).append("}");
+        }
+
+        static String at(int x, int y){
+            return "\"x\": " + x + ", \"y\": " + y;
+        }
+
+        static Building build(int x, int y){
+            Building b = world.build(x, y);
+            if(b == null) throw new IllegalArgumentException("no building at " + x + ", " + y);
+            return b;
+        }
+
+        /** Every building, by position. */
+        static Seq<Building> buildings(){
+            Seq<Building> all = new Seq<>();
+            for(Tile tile : world.tiles){
+                if(tile.build != null && tile.isCenter()) all.add(tile.build);
+            }
+            all.sort(Building::pos);
+            return all;
+        }
+
+        /** Sets the floor, the overlay or the wall of a rectangle of tiles, before any building stands on it. */
+        void tiles(String layer, String name, int x, int y, int x2, int y2){
+            for(int cy = y; cy <= y2; cy++){
+                for(int cx = x; cx <= x2; cx++){
+                    Tile tile = world.tile(cx, cy);
+                    switch(layer){
+                        case "floor" -> tile.setFloor(block(name).asFloor());
+                        case "overlay" -> tile.setOverlay(block(name));
+                        case "wall" -> tile.setBlock(block(name));
+                        default -> throw new IllegalArgumentException(layer);
+                    }
+                }
+            }
+            op("tiles", "\"layer\": " + quote(layer) + ", \"block\": " + quote(name) + ", " + at(x, y) + ", \"x2\": " + x2 + ", \"y2\": " + y2);
+        }
+
+        void envAttr(String name, float value){
+            state.envAttrs.set(Attribute.get(name), value);
+            op("envAttr", "\"name\": " + quote(name) + ", \"value\": " + bits(value));
+        }
+
+        void cheat(Team team){
+            state.rules.teams.get(team).cheat = true;
+            op("cheat", "\"team\": " + team.id);
+        }
+
+        void put(String name, int x, int y, int rotation, Team team){
+            world.tile(x, y).setBlock(block(name), team, rotation);
+            op("put", "\"block\": " + quote(name) + ", " + at(x, y) + ", \"rot\": " + rotation + ", \"team\": " + team.id);
+        }
+
+        void put(String name, int x, int y, int rotation){
+            put(name, x, y, rotation, Team.sharded);
+        }
+
+        void put(String name, int x, int y){
+            put(name, x, y, 0);
+        }
+
+        void remove(int x, int y){
+            world.tile(x, y).remove();
+            op("remove", at(x, y));
+        }
+
+        void enabled(int x, int y, boolean on){
+            build(x, y).enabled = on;
+            op("enabled", at(x, y) + ", \"value\": " + on);
+        }
+
+        /** Whether a client would see it, which the effects ask. */
+        void visible(int x, int y){
+            build(x, y).wasVisible = true;
+            op("visible", at(x, y));
+        }
+
+        void power(int x, int y, float value){
+            build(x, y).power.status = value;
+            op("power", at(x, y) + ", \"value\": " + bits(value));
+        }
+
+        void items(int x, int y, Item item, int amount){
+            build(x, y).items.add(item, amount);
+            op("items", at(x, y) + ", \"item\": " + quote(item.name) + ", \"amount\": " + amount);
+        }
+
+        void liquid(int x, int y, Liquid liquid, float amount){
+            build(x, y).liquids.add(liquid, amount);
+            op("liquid", at(x, y) + ", \"liquid\": " + quote(liquid.name) + ", \"amount\": " + bits(amount));
+        }
+
+        void boost(int x, int y, float intensity, float duration){
+            build(x, y).applyBoost(intensity, duration);
+            op("boost", at(x, y) + ", \"intensity\": " + bits(intensity) + ", \"duration\": " + bits(duration));
+        }
+
+        void pickedUp(int x, int y){
+            build(x, y).pickedUp();
+            op("pickedUp", at(x, y));
+        }
+
+        /** Offers an item as a neighbor does, and hands it over if it's taken. */
+        void offer(int x, int y, Item item, int times){
+            Building b = build(x, y);
+            int taken = 0;
+            for(int i = 0; i < times; i++){
+                if(b.acceptItem(b, item)){
+                    b.handleItem(b, item);
+                    taken++;
+                }
+            }
+            op("offer", at(x, y) + ", \"item\": " + quote(item.name) + ", \"times\": " + times + ", \"out\": " + taken);
+        }
+
+        void offerLiquid(int x, int y, Liquid liquid, float amount, int times){
+            Building b = build(x, y);
+            int taken = 0;
+            for(int i = 0; i < times; i++){
+                if(b.acceptLiquid(b, liquid)){
+                    b.handleLiquid(b, liquid, amount);
+                    taken++;
+                }
+            }
+            op("offerLiquid", at(x, y) + ", \"liquid\": " + quote(liquid.name) + ", \"amount\": " + bits(amount) + ", \"times\": " + times + ", \"out\": " + taken);
+        }
+
+        /** Reads a class's own save bytes at a revision; out is how many of them it left. */
+        void read(int x, int y, int revision, int... data) throws IOException{
+            byte[] bytes = new byte[data.length * 4];
+            for(int i = 0; i < bytes.length; i++) bytes[i] = (byte)(data[i / 4] >> (24 - i % 4 * 8));
+            ByteArrayInputStream stream = new ByteArrayInputStream(bytes);
+            build(x, y).read(new Reads(new DataInputStream(stream)), (byte)revision);
+            op("read", at(x, y) + ", \"revision\": " + revision + ", \"data\": " + quote(hex(bytes)) + ", \"left\": " + stream.available());
+        }
+
+        /** Reads a class's own save bytes at a revision, and writes the class's own bytes again. */
+        void save(int x, int y, int revision, int... data) throws IOException{
+            byte[] bytes = new byte[data.length * 4];
+            for(int i = 0; i < bytes.length; i++) bytes[i] = (byte)(data[i / 4] >> (24 - i % 4 * 8));
+            ByteArrayInputStream in = new ByteArrayInputStream(bytes);
+            build(x, y).read(new Reads(new DataInputStream(in)), (byte)revision);
+            ByteArrayOutputStream stream = new ByteArrayOutputStream();
+            build(x, y).write(new Writes(new DataOutputStream(stream)));
+            op("save", at(x, y) + ", \"revision\": " + revision + ", \"data\": " + quote(hex(bytes)) + ", \"left\": " + in.available()
+                + ", \"version\": " + build(x, y).version() + ", \"wrote\": " + quote(hex(stream.toByteArray())));
+        }
+
+        /** Where a block may stand, over every tile and rotation: a string of 0s and 1s, by rotation, y and x. */
+        void canPlace(String name){
+            Block block = block(name);
+            StringBuilder out = new StringBuilder();
+            for(int rotation = 0; rotation < 4; rotation++){
+                for(int y = 1; y < world.height() - 2; y++){
+                    for(int x = 1; x < world.width() - 2; x++) out.append(block.canPlaceOn(world.tile(x, y), Team.sharded, rotation) ? '1' : '0');
+                }
+            }
+            op("canPlace", "\"block\": " + quote(name) + ", \"out\": " + quote(out.toString()));
+        }
+
+        /** WallCrafter.getEfficiency, with the tiles it walks and those it takes from. */
+        void wallEfficiency(String name, int x, int y) throws Exception{
+            Method method = WallCrafter.class.getDeclaredMethod("getEfficiency", int.class, int.class, int.class, Cons.class, Intc2.class);
+            method.setAccessible(true);
+            StringJoiner out = new StringJoiner(", ", "[", "]");
+            for(int rotation = 0; rotation < 4; rotation++){
+                StringJoiner walked = new StringJoiner(", ", "[", "]");
+                float result = (float)method.invoke(block(name), x, y, rotation, (Cons<Tile>)t -> walked.add("[" + t.x + ", " + t.y + "]"), (Intc2)(cx, cy) -> walked.add("[" + cx + ", " + cy + ", 0]"));
+                out.add("[" + bits(result) + ", " + walked + "]");
+            }
+            op("wallEfficiency", "\"block\": " + quote(name) + ", " + at(x, y) + ", \"out\": " + out);
+        }
+
+        /** Whether a crafter's sides turn a conduit away, for each tile that holds one. */
+        void rotatedOutput(int x, int y){
+            StringJoiner out = new StringJoiner(", ", "[", "]");
+            for(Tile tile : world.tiles) out.add(build(x, y).block.rotatedOutput(x, y, tile) ? "1" : "0");
+            op("rotatedOutput", at(x, y) + ", \"out\": " + out + ", \"plain\": " + build(x, y).block.rotatedOutput(x, y));
+        }
+
+        void step(int n, int every, float delta) throws Exception{
+            Time.setDeltaProvider(() -> delta);
+            StringJoiner samples = new StringJoiner(",\n", "[\n", "\n]");
+            for(int i = 1; i <= n; i++){
+                tick++;
+                state.tick += delta;
+                state.updateId++;
+                Time.update();
+                Seq<Building> all = buildings();
+                for(Building b : all) b.proximity.sort(Building::pos);
+                for(Building b : all) b.update();
+                if(i % every == 0 || i == n) samples.add(sample());
+            }
+            op("step", "\"n\": " + n + ", \"every\": " + every + ", \"delta\": " + bits(delta) + ", \"samples\": " + samples);
+        }
+
+        String sample() throws Exception{
+            StringJoiner builds = new StringJoiner(", ", "[", "]");
+            for(Building b : buildings()){
+                StringJoiner watched = new StringJoiner(", ", "[", "]");
+                for(Object[] entry : WATCHED){
+                    if(!((Class<?>)entry[0]).isInstance(b)) continue;
+                    for(int i = 1; i < entry.length; i++) watched.add(value(findField((Class<?>)entry[0], (String)entry[i]).get(b)));
+                }
+                builds.add("[" + b.pos() + ", " + quote(bytes(b)) + ", " + watched + "]");
+            }
+            String effects = "[" + made.toString(", ") + "]";
+            made.clear();
+            return "{\"tick\": " + tick + ", \"builds\": " + builds + ", \"made\": " + effects + ", \"rand\": " + rand() + "}";
+        }
+
+        static String rand(){
+            return "[\"" + Long.toHexString(Mathf.rand.getState(0)) + "\", \"" + Long.toHexString(Mathf.rand.getState(1)) + "\"]";
+        }
+
+        static String hex(byte[] bytes){
+            StringBuilder hex = new StringBuilder();
+            for(byte v : bytes) hex.append(Character.forDigit((v >> 4) & 15, 16)).append(Character.forDigit(v & 15, 16));
+            return hex.toString();
+        }
+
+        static byte[] raw(Building b){
+            ByteArrayOutputStream stream = new ByteArrayOutputStream();
+            b.writeAll(new Writes(new DataOutputStream(stream)));
+            return stream.toByteArray();
+        }
+
+        static String bytes(Building b){
+            return hex(raw(b));
+        }
+
+        static Field findField(Class<?> of, String name) throws NoSuchFieldException{
+            for(Class<?> c = of; c != null; c = c.getSuperclass()){
+                try{
+                    Field f = c.getDeclaredField(name);
+                    f.setAccessible(true);
+                    return f;
+                }catch(NoSuchFieldException ignored){
+                }
+            }
+            throw new NoSuchFieldException(of + "." + name);
+        }
+
+        static String value(Object v){
+            if(v == null) return "null";
+            if(v instanceof Float f) return bits(f);
+            if(v instanceof Double d) return bits(d.floatValue());
+            if(v instanceof Boolean || v instanceof Integer) return v.toString();
+            if(v instanceof Tile t) return t.pos() + "";
+            if(v instanceof Item i) return quote(i.name);
+            if(v instanceof Block b) return quote(b.name);
+            if(v instanceof Enum<?> e) return quote(e.name());
+            if(v instanceof Point2 p) return "[" + p.x + ", " + p.y + "]";
+            StringJoiner out = new StringJoiner(", ", "[", "]");
+            if(v instanceof float[] a){
+                for(float x : a) out.add(bits(x));
+            }else if(v instanceof Object[] a){
+                for(Object x : a) out.add(value(x));
+            }else{
+                throw new IllegalArgumentException("can't write a " + v.getClass());
+            }
+            return out.toString();
+        }
+
+        /** What every building answers. */
+        void ask(){
+            StringJoiner builds = new StringJoiner(",\n", "[\n", "\n]");
+            for(Building b : buildings()){
+                StringJoiner out = new StringJoiner(", ", "[", "]");
+                for(float f : new float[]{b.warmup(), b.totalProgress(), b.progress(), b.ambientVolume(), b.efficiencyScale(), b.getProgressIncrease(60f), b.getProgressIncrease(1f)}) out.add(bits(f));
+                out.add(value(b.status())).add(b.shouldConsume() + "").add(b.shouldAmbientSound() + "").add(b.getMaximumAccepted(Items.copper) + "").add(b.version() + "");
+                for(LAccess sensor : new LAccess[]{LAccess.progress, LAccess.totalLiquids, LAccess.heat, LAccess.efficiency}) out.add(value(b.sense(sensor)));
+                Object item = b.senseObject(LAccess.firstItem);
+                out.add(item == Senseable.noSensed ? "\"none\"" : value(item));
+                if(b.items != null){
+                    for(Item i : new Item[]{Items.copper, Items.coal, Items.scrap}) out.add(b.acceptItem(b, i) + "").add(b.canDump(b, i) + "");
+                }
+                if(b instanceof HeatBlock h) out.add(bits(h.heat())).add(bits(h.heatFrac()));
+                if(b instanceof HeatConsumer h) out.add(value(h.sideHeat())).add(bits(h.heatRequirement()));
+                if(b instanceof GenericCrafter.GenericCrafterBuild c) out.add(bits(c.warmupTarget())).add(bits(c.scaleOutput(3f)));
+                if(b instanceof AttributeCrafter.AttributeCrafterBuild c) out.add(bits(c.outputMultiplier())).add(bits(c.efficiencyMultiplier()));
+                builds.add("[" + b.pos() + ", " + out + "]");
+            }
+            op("ask", "\"out\": " + builds);
+        }
+
+        /** Each building's bytes read into a new building of its block and written again. */
+        void reread(){
+            StringJoiner builds = new StringJoiner(", ", "[", "]");
+            for(Building b : buildings()){
+                Building other = b.block.newBuilding().create(b.block, b.team);
+                other.tile = b.tile;
+                other.readAll(new Reads(new DataInputStream(new ByteArrayInputStream(raw(b)))), b.version());
+                builds.add(quote(bytes(other)));
+            }
+            op("reread", "\"out\": " + builds);
+        }
+
+        String end(){
+            ask();
+            reread();
+            return json + "\n], \"rand\": " + rand() + "}";
+        }
+    }
+
+    static String scenarios() throws Exception{
+        StringJoiner out = new StringJoiner(",\n", "{\"scenarios\": [\n", "\n]}\n");
+        Scenario s;
+
+        // One item in, one out: it starves, fills its neighbor and then itself, and speeds up.
+        s = new Scenario("press", 14, 14);
+        s.put("graphite-press", 5, 5);
+        s.put("test-sink", 7, 5);
+        s.items(5, 5, Items.coal, 9);
+        s.step(40, 7, 1f);
+        s.ask();
+        s.step(400, 37, 1f);
+        s.items(5, 5, Items.coal, 30);
+        s.boost(5, 5, 1.7f, 200f);
+        s.step(300, 41, 1.3f);
+        s.enabled(5, 5, false);
+        s.step(20, 6, 1f);
+        s.enabled(5, 5, true);
+        s.visible(5, 5);
+        s.remove(7, 5);
+        s.put("test-chest", 5, 7);
+        s.put("test-chest", 4, 5);
+        s.step(700, 53, 0.9f);
+        out.add(s.end());
+
+        // Powered, with a liquid and two items, at part of its power; a neighbor of another team takes nothing.
+        s = new Scenario("compressor", 16, 14);
+        s.put("plastanium-compressor", 5, 5);
+        s.put("silicon-smelter", 9, 5);
+        s.put("test-chest", 7, 5, 0, Team.crux);
+        s.power(5, 5, 0.63f);
+        s.power(9, 5, 1f);
+        s.items(5, 5, Items.titanium, 8);
+        s.items(9, 5, Items.coal, 4);
+        s.items(9, 5, Items.sand, 8);
+        s.liquid(5, 5, Liquids.oil, 30f);
+        s.visible(5, 5);
+        s.visible(9, 5);
+        s.step(120, 11, 1f);
+        s.power(5, 5, 0f);
+        s.ask();
+        s.step(60, 13, 1f);
+        s.power(5, 5, 1f);
+        s.liquid(5, 5, Liquids.oil, 12f);
+        s.step(200, 23, 1.1f);
+        out.add(s.end());
+
+        // A team that cheats needs nothing.
+        s = new Scenario("cheat", 12, 12);
+        s.cheat(Team.sharded);
+        s.put("kiln", 5, 5);
+        s.put("melter", 8, 5);
+        s.step(150, 17, 1f);
+        out.add(s.end());
+
+        // Liquids out: into tanks, by direction, until one or both are full.
+        s = new Scenario("liquid outputs", 24, 14);
+        s.put("cryofluid-mixer", 4, 4);
+        s.power(4, 4, 0.8f);
+        s.items(4, 4, Items.titanium, 5);
+        s.liquid(4, 4, Liquids.water, 20f);
+        s.put("test-tank", 6, 4);
+        s.put("test-strict", 10, 4, 0);
+        s.put("test-tank", 12, 4);
+        s.put("test-tank", 9, 4);
+        s.put("test-extra", 16, 4, 1);
+        s.put("test-tank", 16, 6);
+        s.put("test-tank", 16, 3);
+        s.put("test-tank", 18, 4);
+        s.put("melter", 20, 9);
+        s.power(20, 9, 1f);
+        s.items(20, 9, Items.scrap, 9);
+        s.step(12, 3, 1f);
+        s.ask();
+        s.step(200, 19, 1f);
+        s.ask();
+        s.liquid(20, 9, Liquids.slag, 3f);
+        s.step(80, 9, 2.3f);
+        out.add(s.end());
+
+        s = new Scenario("electrolyzer", 14, 14);
+        for(int rotation = 0; rotation < 2; rotation++){
+            s.put("electrolyzer", 5, 3 + rotation * 6, rotation);
+            s.power(5, 3 + rotation * 6, 1f);
+            s.liquid(5, 3 + rotation * 6, Liquids.water, 45f);
+        }
+        s.put("test-tank", 5, 5);
+        s.put("test-tank", 5, 1);
+        s.put("test-tank", 7, 9);
+        s.put("test-tank", 3, 9);
+        s.step(150, 15, 1f);
+        s.ask();
+        out.add(s.end());
+
+        // It goes on past a full tank, with two outputs that run out of room apart.
+        s = new Scenario("spill", 12, 12);
+        s.put("test-spill", 5, 5);
+        s.visible(5, 5);
+        s.step(40, 4, 1f);
+        s.put("test-sink", 6, 5);
+        s.put("test-tank", 4, 5);
+        s.step(60, 6, 0.7f);
+        out.add(s.end());
+
+        // The floor's attribute, the yield it gives, and an environment's.
+        s = new Scenario("attributes", 24, 14);
+        s.tiles("floor", "moss", 2, 2, 8, 8);
+        s.tiles("floor", "spore-moss", 4, 4, 5, 6);
+        s.tiles("floor", "hotrock", 14, 2, 17, 5);
+        s.tiles("floor", "magmarock", 15, 3, 15, 4);
+        s.canPlace("test-yield");
+        s.canPlace("silicon-crucible");
+        s.canPlace("vent-condenser");
+        s.put("test-yield", 4, 4);
+        s.put("test-chest", 6, 4);
+        s.liquid(4, 4, Liquids.water, 20f);
+        s.put("cultivator", 4, 8);
+        s.power(4, 8, 1f);
+        s.liquid(4, 8, Liquids.water, 80f);
+        s.put("silicon-crucible", 15, 4);
+        s.power(15, 4, 0.9f);
+        s.items(15, 4, Items.coal, 8);
+        s.items(15, 4, Items.sand, 12);
+        s.items(15, 4, Items.pyratite, 2);
+        s.visible(4, 8);
+        s.step(100, 9, 1f);
+        s.ask();
+        s.envAttr("spores", 0.21f);
+        s.step(100, 11, 1f);
+        s.ask();
+        s.pickedUp(4, 4);
+        s.step(30, 7, 1f);
+        s.read(4, 8, 0, 0x3f000000, 0x3e800000, 0x42000000);
+        out.add(s.end());
+
+        // Heat, from a heater through conductors to a crafter, over its need and short of it.
+        s = new Scenario("heat", 32, 20);
+        s.put("electric-heater", 3, 4, 0);
+        s.power(3, 4, 1f);
+        s.put("heat-redirector", 6, 4, 0);
+        s.put("heat-router", 9, 4, 0);
+        s.put("atmospheric-concentrator", 12, 4, 0);
+        s.power(12, 4, 1f);
+        s.put("test-tank", 12, 6);
+        s.put("small-heat-redirector", 9, 6, 1);
+        s.put("test-overheat", 9, 8, 0);
+        s.put("test-coldheat", 20, 9);
+        s.put("slag-heater", 20, 4, 1);
+        s.liquid(20, 4, Liquids.slag, 100f);
+        s.put("oxidation-chamber", 25, 4, 2);
+        s.power(25, 4, 0.7f);
+        s.items(25, 4, Items.beryllium, 4);
+        s.liquid(25, 4, Liquids.ozone, 20f);
+        s.put("test-overheat", 22, 4, 0);
+        s.put("test-sink", 25, 6);
+        s.step(60, 5, 1f);
+        s.ask();
+        s.enabled(6, 4, false);
+        s.step(40, 6, 1f);
+        s.enabled(6, 4, true);
+        s.power(3, 4, 0.31f);
+        s.step(200, 21, 1.2f);
+        s.ask();
+        out.add(s.end());
+
+        // Conductors in a ring, which must not feed themselves, and the chain left when one goes.
+        s = new Scenario("heat ring", 20, 20);
+        s.put("heat-source", 4, 9, 0);
+        s.put("heat-redirector", 6, 9, 0);
+        s.put("heat-redirector", 9, 9, 1);
+        s.put("heat-redirector", 9, 12, 2);
+        s.put("heat-redirector", 6, 12, 3);
+        s.put("heat-router", 9, 6, 3);
+        s.put("test-overheat", 9, 14, 0);
+        s.step(40, 3, 1f);
+        s.ask();
+        s.remove(6, 12);
+        s.put("heat-redirector", 9, 12, 1);
+        s.step(40, 3, 1f);
+        s.ask();
+        s.enabled(6, 9, false);
+        s.step(40, 7, 1f);
+        out.add(s.end());
+
+        // Ores under drills: the most tiles win, then the higher id, and sand and coal come last.
+        s = new Scenario("drills", 30, 20);
+        s.tiles("overlay", "ore-copper", 2, 2, 3, 3);
+        s.tiles("overlay", "ore-lead", 6, 2, 7, 2);
+        s.tiles("overlay", "ore-copper", 6, 3, 7, 3);
+        s.tiles("floor", "sand-floor", 10, 2, 12, 4);
+        s.tiles("overlay", "ore-titanium", 10, 2, 10, 4);
+        s.tiles("overlay", "ore-thorium", 16, 2, 20, 6);
+        s.tiles("floor", "darksand", 2, 8, 8, 12);
+        s.tiles("overlay", "ore-lead", 3, 9, 3, 9);
+        for(String name : new String[]{"mechanical-drill", "laser-drill", "test-drill", "test-burst", "impact-drill"}) s.canPlace(name);
+        s.put("mechanical-drill", 2, 2);
+        s.put("pneumatic-drill", 6, 2);
+        s.put("laser-drill", 11, 3);
+        s.power(11, 3, 0.9f);
+        s.liquid(11, 3, Liquids.water, 4f);
+        s.put("blast-drill", 17, 3);
+        s.power(17, 3, 1f);
+        s.put("test-drill", 3, 9);
+        s.put("mechanical-drill", 6, 9);
+        s.put("test-chest", 4, 2);
+        s.put("test-sink", 5, 9);
+        s.visible(3, 9);
+        s.visible(17, 3);
+        s.step(120, 10, 1f);
+        s.ask();
+        s.liquid(3, 9, Liquids.water, 5f);
+        s.liquid(2, 2, Liquids.water, 5f);
+        s.boost(3, 9, 2.2f, 90f);
+        s.step(600, 43, 1f);
+        s.ask();
+        s.enabled(11, 3, false);
+        s.pickedUp(2, 2);
+        s.step(40, 9, 0.6f);
+        s.read(3, 9, 0);
+        s.read(6, 2, 1, 0x41f00000, 0x3f000000);
+        out.add(s.end());
+
+        s = new Scenario("burst drills", 24, 16);
+        s.tiles("overlay", "ore-copper", 2, 2, 3, 3);
+        s.tiles("overlay", "ore-titanium", 8, 2, 11, 5);
+        s.tiles("floor", "sand-floor", 3, 3, 3, 3);
+        s.put("test-burst", 2, 2);
+        s.put("test-burst", 5, 9);
+        s.put("impact-drill", 9, 3);
+        s.power(9, 3, 1f);
+        s.liquid(9, 3, Liquids.water, 10f);
+        s.put("test-chest", 4, 2);
+        s.visible(2, 2);
+        s.step(130, 9, 1f);
+        s.ask();
+        s.liquid(2, 2, Liquids.water, 5f);
+        s.step(300, 29, 1.1f);
+        s.remove(4, 2);
+        s.step(200, 31, 1f);
+        s.step(420, 47, 1.9f);
+        out.add(s.end());
+
+        // Walls ahead of beam drills: near, far, out of range, too hard, blocked and mixed.
+        s = new Scenario("beam drills", 34, 22);
+        s.tiles("wall", "stone-wall", 9, 2, 9, 5);
+        s.tiles("overlay", "ore-wall-beryllium", 9, 3, 9, 4);
+        s.tiles("wall", "stone-wall", 18, 2, 18, 4);
+        s.tiles("overlay", "ore-wall-thorium", 18, 2, 18, 4);
+        s.tiles("wall", "stone-wall", 17, 3, 17, 3);
+        s.tiles("overlay", "ore-wall-graphite", 17, 3, 17, 3);
+        s.tiles("wall", "stone-wall", 26, 2, 26, 5);
+        s.tiles("overlay", "ore-wall-graphite", 26, 2, 26, 2);
+        s.tiles("wall", "sand-wall", 26, 3, 26, 3);
+        s.tiles("overlay", "ore-wall-tungsten", 26, 4, 26, 4);
+        s.tiles("wall", "stone-wall", 3, 14, 6, 14);
+        s.tiles("overlay", "ore-wall-graphite", 3, 14, 6, 14);
+        for(String name : new String[]{"plasma-bore", "large-plasma-bore", "test-beam"}) s.canPlace(name);
+        s.put("plasma-bore", 4, 3, 0);
+        s.power(4, 3, 1f);
+        s.put("test-beam", 14, 3, 0);
+        s.put("test-beam", 23, 3, 0);
+        s.put("large-plasma-bore", 30, 3, 2);
+        s.power(30, 3, 0.8f);
+        s.liquid(30, 3, Liquids.hydrogen, 5f);
+        s.put("test-beam", 5, 11, 1);
+        s.put("test-chest", 12, 3);
+        s.step(30, 4, 1f);
+        s.ask();
+        s.liquid(14, 3, Liquids.water, 5f);
+        s.step(200, 17, 1f);
+        s.boost(5, 11, 1.6f, 100f);
+        s.step(160, 19, 1.4f);
+        s.ask();
+        s.read(14, 3, 0);
+        s.read(4, 3, 1, 0x42480000, 0x3f400000);
+        out.add(s.end());
+
+        s = new Scenario("wall crafters", 26, 20);
+        s.tiles("wall", "sand-wall", 8, 2, 8, 3);
+        s.tiles("wall", "dune-wall", 8, 4, 8, 6);
+        s.tiles("wall", "ice-wall", 14, 2, 14, 4);
+        s.tiles("wall", "sand-wall", 3, 12, 6, 12);
+        s.tiles("wall", "sand-wall", 14, 9, 16, 9);
+        for(String name : new String[]{"cliff-crusher", "test-grinder", "large-cliff-crusher"}) s.canPlace(name);
+        s.wallEfficiency("cliff-crusher", 6, 3);
+        s.wallEfficiency("test-grinder", 6, 3);
+        s.tiles("wall", "stone-wall", 8, 7, 8, 7);
+        s.wallEfficiency("test-grinder", 6, 6);
+        s.wallEfficiency("test-grinder", 12, 3);
+        s.wallEfficiency("large-cliff-crusher", 15, 11);
+        s.wallEfficiency("cliff-crusher", 25, 19);
+        s.put("cliff-crusher", 6, 3, 0);
+        s.power(6, 3, 1f);
+        s.put("test-grinder", 4, 10, 1);
+        s.put("test-grinder", 12, 3, 0);
+        s.put("large-cliff-crusher", 15, 11, 3);
+        s.power(15, 11, 0.75f);
+        s.liquid(15, 11, Liquids.hydrogen, 5f);
+        s.put("test-chest", 5, 3);
+        s.visible(4, 10);
+        s.visible(6, 3);
+        s.step(60, 7, 1f);
+        s.ask();
+        s.items(4, 10, Items.graphite, 3);
+        s.items(15, 11, Items.graphite, 3);
+        s.step(200, 13, 1f);
+        s.boost(4, 10, 1.4f, 50f);
+        s.enabled(6, 3, false);
+        s.step(120, 15, 0.8f);
+        out.add(s.end());
+
+        // The seeded pick, and an output it has no room for.
+        s = new Scenario("separators", 18, 12);
+        s.put("separator", 4, 4);
+        s.power(4, 4, 1f);
+        s.liquid(4, 4, Liquids.slag, 30f);
+        s.put("test-chest", 6, 4);
+        s.put("disassembler", 11, 5);
+        s.power(11, 5, 0.9f);
+        s.items(11, 5, Items.scrap, 10);
+        s.liquid(11, 5, Liquids.slag, 60f);
+        s.step(200, 21, 1f);
+        s.ask();
+        s.liquid(4, 4, Liquids.slag, 20f);
+        s.step(500, 33, 1.5f);
+        s.items(11, 5, Items.sand, 9);
+        s.liquid(11, 5, Liquids.slag, 40f);
+        s.step(150, 17, 1f);
+        s.read(4, 4, 0, 0x3f000000, 0x3e800000);
+        s.read(11, 5, 1, 0x3f000000, 0x3e800000, 0x7fffffff);
+        s.step(1, 1, 60f);
+        out.add(s.end());
+
+        s = new Scenario("incinerators", 14, 10);
+        s.put("incinerator", 4, 4);
+        s.put("slag-incinerator", 7, 4);
+        s.offer(4, 4, Items.copper, 3);
+        s.offerLiquid(4, 4, Liquids.water, 1f, 3);
+        s.offer(7, 4, Items.copper, 3);
+        s.power(4, 4, 0.9f);
+        s.liquid(7, 4, Liquids.slag, 5f);
+        s.step(13, 1, 1f);
+        s.ask();
+        s.offer(4, 4, Items.copper, 40);
+        s.offerLiquid(4, 4, Liquids.water, 1f, 90);
+        s.offerLiquid(4, 4, Liquids.slag, 1f, 5);
+        s.offer(7, 4, Items.copper, 40);
+        s.step(12, 3, 1f);
+        s.enabled(4, 4, false);
+        s.enabled(7, 4, false);
+        s.ask();
+        s.offer(4, 4, Items.copper, 4);
+        s.step(10, 3, 1f);
+        out.add(s.end());
+
+        // Which conduits a crafter's directed outputs turn away.
+        s = new Scenario("rotated output", 16, 16);
+        s.put("electrolyzer", 7, 7, 1);
+        s.put("test-strict", 3, 12, 0);
+        for(int i = 5; i <= 9; i++){
+            s.put("conduit", i, 9);
+            s.put("conduit", i, 5);
+        }
+        for(int i = 6; i <= 8; i++){
+            s.put("conduit", 5, i);
+            s.put("conduit", 9, i);
+        }
+        s.put("test-sink", 5, 12);
+        s.put("conduit", 5, 13);
+        s.rotatedOutput(7, 7);
+        s.rotatedOutput(3, 12);
+        out.add(json(s));
+
+        s = new Scenario("legacy", 14, 10);
+        s.put("command-center", 3, 3);
+        s.put("legacy-mech-pad", 6, 3);
+        s.put("legacy-unit-factory", 9, 3);
+        s.read(3, 3, 0, 0x01020304);
+        s.read(6, 3, 0, 1, 2, 3, 4);
+        s.read(9, 3, 0, 1, 2, 3);
+        s.read(9, 3, 1, 1, 2, 3);
+        s.step(2, 1, 1f);
+        out.add(json(s));
+
+        // Each class's own save bytes, at each revision it reads.
+        s = new Scenario("save pairs", 44, 16);
+        String[] saved = {"graphite-press", "cultivator", "atmospheric-concentrator", "electric-heater", "heat-redirector", "mechanical-drill", "test-burst",
+            "plasma-bore", "cliff-crusher", "separator", "incinerator", "slag-incinerator", "command-center", "legacy-mech-pad", "legacy-unit-factory"};
+        for(int i = 0; i < saved.length; i++){
+            int x = 3 + i % 10 * 4, y = 4 + i / 10 * 6;
+            s.put(saved[i], x, y);
+            s.save(x, y, 1, 0x3f0ccccd, 0x3e99999a, 0x41200001, 0x7ffffffe, 5);
+            s.save(x, y, 0, 0x3dcccccd, 0x3f7fffff, 0xc1200001, 0x80000001, 6);
+        }
+        out.add(json(s));
+
+        return out.toString();
+    }
+
+    /** A scenario's end without the questions, which a block of another lane or a changed save can't answer. */
+    static String json(Scenario s){
+        return s.json + "\n], \"rand\": " + Scenario.rand() + "}";
+    }
+}

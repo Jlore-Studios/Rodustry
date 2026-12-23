@@ -11,7 +11,9 @@ local Threads = require("./util/Threads")
 local Core = {}
 
 Core.app = nil :: any
+-- The window's size and frame times: an object with upstream Graphics' methods (getWidth, getHeight).
 Core.graphics = nil :: any
+-- The audio player. Nil in a headless game too.
 Core.audio = nil :: any
 Core.input = nil :: any
 Core.files = nil :: any
@@ -19,6 +21,7 @@ Core.settings = nil :: any
 
 Core.bundle = I18NBundle.createEmptyBundle()
 Core.camera = nil :: any
+-- What Draw draws into: src/view/DrawList, or nil.
 Core.batch = nil :: any
 Core.scene = nil :: any
 Core.assets = nil :: any

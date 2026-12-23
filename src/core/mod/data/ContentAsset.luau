@@ -82,7 +82,7 @@ function ContentAsset.read(self: ContentAsset, stream: any)
 	end
 	local bytes = buffer.create(stream:readInt())
 	stream:readFully(bytes)
-	self.data = JavaString.decodeUtf8(buffer.tostring(bytes))
+	self.data = JavaString.fromBytes(buffer.tostring(bytes))
 end
 
 function ContentAsset.write(self: ContentAsset, stream: any)

@@ -137,7 +137,7 @@ function DataAsset.write(self: DataAsset, stream: any)
 		stream:write(bytes)
 	end)
 	if not ok then
-		local e = Throwable.ofQualified(thrown)
+		local e = Throwable.of(thrown)
 		if e.className ~= ArcRuntimeException then
 			error(thrown, 0)
 		end

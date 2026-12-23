@@ -6,11 +6,17 @@ local assert = require("../../../assert")
 local Num = require("../../../../src/core/java/Num")
 local Time = require("../../../../src/core/arc/util/Time")
 
+local function frames(count: number)
+	for _ = 1, count do
+		Time.updateGlobal()
+	end
+end
+
 return {
 	["updateGlobal moves the clocks a tick at a time, and update doesn't"] = function()
 		local nanos, millis = Time.nanos(), Time.millis()
-		-- from an origin of one second: a clock that reads 0 would look like "never"
-		assert.near(nanos - Time.globalTime / 60 * 1e9, 1e9, 1e6)
+		-- from an origin of thirty days: a clock near 0 would make a "time of the last ..." of 0 look recent
+		assert.near(nanos - Time.globalTime / 60 * 1e9, 2.592e15, 1e6)
 		for _ = 1, 60 do
 			Time.updateGlobal()
 			Time.update()
@@ -41,14 +47,15 @@ return {
 	["a host sets the date once, and it goes on from there"] = function()
 		Time.updateGlobal()
 		local before = Time.millis()
-		assert.truthy(before >= 1e12)
+		assert.near(before - Time.globalTime / 60 * 1000, 2.592e9, 2)
 		Time.setMillis(1.7e12)
 		assert.equal(Time.millis(), 1.7e12)
 		for _ = 1, 3 do
 			Time.updateGlobal()
 		end
 		assert.truthy(math.abs(Time.timeSinceMillis(1.7e12) - 50) <= 1)
-		Time.setMillis(before)
+		-- back to where it would be, for the specs after this
+		Time.setMillis(before + Time.timeSinceMillis(1.7e12))
 	end,
 
 	["elapsed is the time since the last mark, or -1 without one"] = function()
@@ -109,5 +116,38 @@ return {
 			assert.equal(Time.getInternalTime(), 0)
 		end
 		Time.setInternalTime(before)
+	end,
+
+	["the clock moves a sixtieth of a second a tick, and stands still within a frame"] = function()
+		Time.setDeltaProvider(function()
+			return 1
+		end)
+		-- Another spec may have left a part of a tick, so this one counts from where it starts, over whole seconds, and from
+		-- a time past 0.
+		frames(7)
+		local nanos, millis = Time.nanos(), Time.millis()
+		assert.equal(Time.timeSinceMillis(millis), 0)
+		Time.update()
+		assert.equal(Time.millis(), millis, "only updateGlobal moves it")
+		frames(60)
+		assert.equal(Time.timeSinceNanos(nanos), 1e9)
+		assert.equal(Time.timeSinceMillis(millis), 1000)
+		frames(3)
+		assert.equal(Time.timeSinceMillis(millis), 1050)
+		frames(1)
+		-- 1066.67 ms, cut to whole ones as Java's clock is; within one of it, from wherever this started.
+		assert.truthy(math.abs(Time.timeSinceMillis(millis) - 1066.5) < 1)
+		for _ = 1, 3 do
+			assert.equal(Time.millis() % 1, 0, "whole milliseconds")
+			assert.equal(Time.nanos() % 1, 0, "whole nanoseconds")
+			assert.truthy(math.abs(Time.nanosToMillis(Time.nanos()) - Time.millis()) <= 1)
+			frames(1)
+		end
+	end,
+
+	["conversions truncate, as Java's long division does"] = function()
+		assert.equal(Time.nanosToMillis(16666666), 16)
+		assert.equal(Time.nanosToMillis(-16666666), -16)
+		assert.equal(Time.millisToNanos(8), 8000000)
 	end,
 }
