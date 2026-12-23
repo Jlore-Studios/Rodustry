@@ -15,7 +15,7 @@
 -- born instances.
 --
 -- Not yet ported, each path erroring so (port/status.json), all ui's: the bars' contents,
--- getCursor, buildConfiguration.
+-- buildConfiguration.
 local BlockStatus = require("../../meta/BlockStatus")
 local ConsumeItems = require("../../consumers/ConsumeItems")
 local Draw = require("../../../arc/graphics/g2d/Draw")
@@ -24,6 +24,7 @@ local Effect = require("../../../entities/Effect")
 local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
 local Fx = require("../../../content/Fx")
+local Graphics = require("../../../arc/Graphics")
 local Icon = require("../../../gen/Icon")
 local LAccess = require("../../../logic/LAccess")
 local Layer = require("../../../graphics/Layer")
@@ -44,6 +45,7 @@ local UnitPayload = require("../payloads/UnitPayload")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
+local SystemCursor = Graphics.Cursor.SystemCursor
 
 local Reconstructor = setmetatable({}, UnitBlock)
 Reconstructor.__index = Reconstructor
@@ -256,8 +258,8 @@ function ReconstructorBuild.canSetCommand(self: ReconstructorBuild): boolean
 	return output ~= nil and output.commands.size > 1
 end
 
-function ReconstructorBuild.getCursor(_self: ReconstructorBuild): any
-	return notPorted("UI")
+function ReconstructorBuild.getCursor(self: ReconstructorBuild): any
+	return if self:canSetCommand() then (UnitBuild :: any).getCursor(self) else SystemCursor.arrow
 end
 
 function ReconstructorBuild.shouldShowConfigure(self: ReconstructorBuild, _player: any): boolean

@@ -8,7 +8,7 @@
 -- once takes acceptMultipleItems.
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - The launch sound is nil, as every block's is. UI: the bars' contents, getCursor, display, buildConfiguration.
+--   - The launch sound is nil, as every block's is. UI: the bars' contents, display, buildConfiguration.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building = require("../../../entities/Building")
@@ -24,6 +24,7 @@ local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
 local Fill = require("../../../arc/graphics/g2d/Fill")
 local Fx = require("../../../content/Fx")
+local Graphics = require("../../../arc/Graphics")
 local Geometry = require("../../../arc/math/geom/Geometry")
 local Interp = require("../../../arc/math/Interp")
 local Interval = require("../../../arc/util/Interval")
@@ -44,6 +45,7 @@ local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
+local SystemCursor = Graphics.Cursor.SystemCursor
 
 local LaunchPad = setmetatable({}, Block)
 LaunchPad.__index = LaunchPad
@@ -124,8 +126,10 @@ function LaunchPadBuild.construct(self: LaunchPadBuild, block: any)
 	self.launchCounter = 0
 end
 
-function LaunchPadBuild.getCursor(_self: LaunchPadBuild): any
-	return notPorted("UI")
+function LaunchPadBuild.getCursor(self: LaunchPadBuild): any
+	return if not Vars.state:isCampaign() or Vars.net:client()
+		then SystemCursor.arrow
+		else (Building :: any).getCursor(self)
 end
 
 function LaunchPadBuild.shouldConsume(self: LaunchPadBuild): boolean

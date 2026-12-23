@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/campaign/Accelerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the launch cutscene and the UI; the field progress is progressField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the bar's contents; the field progress is progressField.
 
 -- The interplanetary accelerator: fed one core's worth of items and a
 -- battery buffer of power, it builds that core and launches it to a
@@ -12,10 +12,10 @@
 -- and its length is the item count, as Block's filters' do. The zoom
 -- interps are Interp's pow4In function, one function in both fields, as
 -- upstream's one instance is. lightningLaunchChance is a double upstream.
--- Not yet ported, each path erroring so (port/status.json):
---   - The launch: buildConfiguration past its guard (the planet dialog picks the sector), and the cutscene the
---     renderer runs (beginLaunch, updateLaunch, zoomLaunch). The sounds are nil, as every block's are.
---   - Rendering: drawLaunch, the renderer's. UI: the bar's contents, getCursor. drawSelect's text waits in Block.drawPlaceText, for fonts.
+-- beginLaunch and updateLaunch both strike lightning from the edge, one method here (strike); the fins that three
+-- methods work out from the launch's time are liftFin and chargingFin. A sound plays once its field has one.
+-- Not yet ported, each path erroring so (port/status.json): the progress bar's contents (ui's lane). drawSelect's text
+-- waits in Block.drawPlaceText, for fonts.
 local Actions = require("../../../arc/scene/actions/Actions")
 local Angles = require("../../../arc/math/Angles")
 local Blending = require("../../../arc/graphics/Blending")
@@ -32,6 +32,7 @@ local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
 local Fill = require("../../../arc/graphics/g2d/Fill")
 local Fx = require("../../../content/Fx")
+local Graphics = require("../../../arc/Graphics")
 local Image = require("../../../arc/scene/ui/Image")
 local Interp = require("../../../arc/math/Interp")
 local ItemSeq = require("../../../type/ItemSeq")
@@ -51,6 +52,7 @@ local Touchable = require("../../../arc/scene/event/Touchable")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
+local SystemCursor = Graphics.Cursor.SystemCursor
 
 local Accelerator = setmetatable({}, Block)
 Accelerator.__index = Accelerator
@@ -322,8 +324,8 @@ function AcceleratorBuild.canLaunch(self: AcceleratorBuild): boolean
 		and not self.launching
 end
 
-function AcceleratorBuild.getCursor(_self: AcceleratorBuild): any
-	return notPorted("UI")
+function AcceleratorBuild.getCursor(self: AcceleratorBuild): any
+	return if self:canLaunch() then SystemCursor.hand else (Building :: any).getCursor(self)
 end
 
 function AcceleratorBuild.drawSelect(self: AcceleratorBuild)

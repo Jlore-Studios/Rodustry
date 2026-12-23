@@ -69,6 +69,7 @@ public class VectorsPayloads{
         java.nio.file.Files.write(dir.resolve("campaigndraws.json"), Draws.campaign().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("payloadrevisions.json"), revisions().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("unitorders.json"), unitOrders().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("acceleratorlaunch.json"), acceleratorLaunch().getBytes(StandardCharsets.UTF_8));
     }
 
     /** Starts Mindustry headless, as ParityRun does, then stops its loop so this thread steps it. */
@@ -454,6 +455,11 @@ public class VectorsPayloads{
             return stat == null ? "null" : bits((Float)field(stat, "counter"));
         }
 
+        /** The cursor over a building, by its name, where a building of its kind answers itself. */
+        void cursor(int x, int y){
+            op("cursor", at(x, y) + ", \"out\": " + quote(((Enum<?>)build(x, y).getCursor()).name()));
+        }
+
         static class NoLoad extends mindustry.ui.fragments.LoadingFragment{}
 
         /** Notes which sectors it is asked for, and answers with one. */
@@ -546,10 +552,10 @@ public class VectorsPayloads{
             kind.powerBufferRequirement = 800f;
             Time.setDeltaProvider(() -> delta);
             // What Time.runTask schedules would run by the wall clock, on another thread. It runs by hand at its time.
-            Timer timer = Timer.instance();
+            arc.util.Timer timer = arc.util.Timer.instance();
             timer.clear();
             timer.stop();
-            Seq<Timer.Task> tasks = (Seq<Timer.Task>)Draws.field(Timer.class, "tasks").get(timer);
+            Seq<arc.util.Timer.Task> tasks = (Seq<arc.util.Timer.Task>)Draws.field(arc.util.Timer.class, "tasks").get(timer);
             boolean[] used = {false};
             Events.run(EventType.Trigger.acceleratorUse, () -> used[0] = true);
             headless = false;
@@ -562,7 +568,8 @@ public class VectorsPayloads{
                 battery.power.status = state[1];
                 used[0] = false;
                 b.buildConfiguration(null);
-                opened.add("[" + bits(state[0]) + ", " + bits(state[1]) + ", " + b.canLaunch() + ", " + used[0] + ", " + (Pick.listener != null) + "]");
+                String hand = b.canLaunch() ? quote(((Enum<?>)b.getCursor()).name()) : "null";
+                opened.add("[" + bits(state[0]) + ", " + bits(state[1]) + ", " + b.canLaunch() + ", " + used[0] + ", " + (Pick.listener != null) + ", " + hand + "]");
             }
             // A launch that can't happen any more, then one that does.
             Sector target = Planets.erekir.sectors.get(10);
@@ -570,9 +577,10 @@ public class VectorsPayloads{
             Pick.listener.get(target);
             b.progress = 1f;
             int carried = b.items.total();
-            long before = Time.millis();
+            // The timer's clock, not Time.millis().
+            long before = System.nanoTime() / 1000000;
             Pick.listener.get(target);
-            Timer.Task task = tasks.first();
+            arc.util.Timer.Task task = tasks.first();
             // In ticks. The wall clock moves on a little as it is scheduled.
             int due = Math.round((task.getExecuteTimeMillis() - before) / 1000f * 60f);
             String begun = "[" + carried + ", " + b.items.total() + ", " + bits(b.progress) + ", " + bits(battery.power.status) + ", " + b.launching + ", " + bits((Float)field(b, "cloudSeed")) + "]";
@@ -1084,6 +1092,9 @@ public class VectorsPayloads{
         s.accepts(11, 8, "item", "silicon");
         s.accepts(11, 8, "item", "copper");
         s.accepts(11, 8, "payload", "repair-point");
+        s.flag("additive-reconstructor", "showAllCommands", false);
+        s.cursor(11, 8);
+        s.flag("additive-reconstructor", "showAllCommands", true);
         s.unitPayload(11, 8, 8, 8, "zenith");
         s.unitPayload(20, 20, 20, 20, "horizon");
         s.command(20, 20, 300f, 300f);
@@ -1472,6 +1483,7 @@ public class VectorsPayloads{
         s.accepts(24, 6, "item", "lead");
         s.accepts(12, 24, "item", "silicon");
         s.accepts(12, 24, "item", "sand");
+        s.cursor(6, 6);
         s.config(24, 6, named(ContentType.item, "lead"));
         s.config(34, 6, named(ContentType.item, "lead"));
         s.liquid(34, 6, "water", 3000f);
@@ -1506,15 +1518,25 @@ public class VectorsPayloads{
         s.reread();
         out.add(s.end());
 
-        // An accelerator launches a core at another planet.
+        return out.toString();
+    }
+
+    /** acceleratorlaunch.json: accelerators that launch a core at another planet (Scenario.launch). */
+    static String acceleratorLaunch() throws Exception{
+        StringJoiner out = new StringJoiner(",\n", "{\"scenarios\": [\n", "\n]}\n");
+        Scenario s;
+
         for(float delta : new float[]{1f, 1.7f}){
             s = new Scenario("accelerator launch " + delta, 50, 40);
             s.campaign(15, 20, "copper", 90f);
             s.cheat(Team.sharded);
             s.place("interplanetary-accelerator", 20, 20, 0);
             s.place("battery", 24, 20, 0);
-            s.items(20, 20, "copper", 60);
-            s.items(20, 20, "silicon", 25);
+            // The core takes what it costs of these, and the rest goes along.
+            s.items(20, 20, "copper", 8060);
+            s.items(20, 20, "silicon", 5025);
+            s.items(20, 20, "lead", 40);
+            s.items(20, 20, "sand", 7);
             s.step(2, 1, 1f);
             s.launch(20, 20, delta);
             out.add(s.end());
@@ -1863,9 +1885,37 @@ public class VectorsPayloads{
                 probe();
                 out.add("[" + bits(at[0]) + ", " + bits(at[1]) + ", " + take() + ", " + bits(pay.overlayTime) + ", " + bits(unit.elevation) + ", " + bits(layer) + "]");
             }
+            // With no region of its own, it warns with the icon. So does a deconstructor.
+            region("warning-icon", 34, 31);
+            Icon.warning = new arc.scene.style.TextureRegionDrawable(Core.atlas.find("warning-icon"));
+            pay.overlayRegion = null;
+            PayloadDeconstructor taker = (PayloadDeconstructor)block("deconstructor");
+            PayloadDeconstructor.PayloadDeconstructorBuild build = made(taker.new PayloadDeconstructorBuild(){
+                @Override public boolean blends(int i){ return false; }
+            }, taker);
+            build.set(21.5f, 64f);
+            StringJoiner icons = new StringJoiner(",\n ", "[", "]");
+            for(float[] at : new float[][]{{0f, 1f}, {1f, 1f}, {0.6f, 0.5f}, {0.35f, 1.7f}, {0.02f, 3f}}){
+                pay.overlayTime = build.overlayTime = at[0];
+                Time.delta = at[1];
+                StringJoiner row = new StringJoiner(", ", "[", "]").add(bits(at[0])).add(bits(at[1]));
+                for(int i = 0; i < 2; i++){
+                    Draw.reset();
+                    Draw.scl();
+                    Draw.z(Layer.blockOver);
+                    take();
+                    if(i == 0) pay.draw();
+                    else build.draw();
+                    row.add(bits(Draw.z()));
+                    probe();
+                    row.add(take()).add(bits(i == 0 ? pay.overlayTime : build.overlayTime));
+                }
+                icons.add(row.toString());
+            }
+            Icon.warning = null;
             Time.delta = 1f;
             Draw.scl();
-            extra = ", \"warnings\": " + out;
+            extra = ", \"warnings\": " + out + ", \"icons\": " + icons;
         }
 
         String extra = "";
@@ -2269,6 +2319,14 @@ public class VectorsPayloads{
                 }, taker), 5, 5, 0, 0f, on, new Object[]{"payload", payload(cargo), "payVector", new Vec2(7f, 0f)}, "draw");
                 d.add(made(taker.newBuilding(), taker), 5, 5, 0, 0f, sides(0),
                     new Object[]{"deconstructing", payload(cargo), "payVector", new Vec2(-1.5f, 0.5f), "payRotation", 180f, "progress", 0.35f, "time", 88.25f}, "draw");
+                // A unit, over its shadow.
+                for(UnitType type : new UnitType[]{UnitTypes.dagger, UnitTypes.nova}){
+                    if(name.equals("small-deconstructor")) d.regions(type, "fullIcon", "region", "softShadowRegion");
+                    Unit taken = type.create(Team.sharded);
+                    taken.rotation = 12.5f;
+                    d.add(made(taker.newBuilding(), taker), 5, 5, 0, 0f, sides(0),
+                        new Object[]{"deconstructing", new UnitPayload(taken), "payVector", new Vec2(-1.5f, 0.5f), "payRotation", 201.25f, "progress", type == UnitTypes.dagger ? 0.35f : 0.8f, "time", 31f}, "draw");
+                }
             }
 
             for(String name : new String[]{"constructor", "large-constructor"}){

@@ -15,6 +15,7 @@ local Core = require("../src/core/arc/Core")
 local Draw = require("../src/core/arc/graphics/g2d/Draw")
 local drawn = require("./drawn")
 local DrawList: any = require("../src/view/DrawList")
+local Icon = require("../src/core/gen/Icon")
 local Items = require("../src/core/content/Items")
 local LaunchPad = require("../src/core/world/blocks/campaign/LaunchPad")
 local Layer = require("../src/core/graphics/Layer")
@@ -34,6 +35,7 @@ local Vars = require("../src/core/Vars")
 local Tiles = require("../src/core/world/Tiles")
 local Rect = require("../src/core/arc/math/geom/Rect")
 local Lines = require("../src/core/arc/graphics/g2d/Lines")
+local TextureRegionDrawable = require("../src/core/arc/scene/style/TextureRegionDrawable")
 local TextureRegion = require("../src/core/arc/graphics/g2d/TextureRegion")
 local Vec2 = require("../src/core/arc/math/geom/Vec2")
 local payloadreplay = require("./payloadreplay")
@@ -323,6 +325,32 @@ local function warnings(file: any)
 		assert.equal(unit.elevation, fromBits(case[5]), "the unit's elevation is back")
 		assert.equal(layer, fromBits(case[6]), "the layer is back")
 	end
+	-- With no region of its own, it warns with the icon. So does a deconstructor.
+	payload.overlayRegion = nil
+	Icon.warning = TextureRegionDrawable.new(Core.atlas:find("warning-icon"))
+	local taker = block("deconstructor")
+	local build = taker:newBuilding():create(taker, Team.sharded)
+	build:set(21.5, 64)
+	build.blends = function(): boolean
+		return false
+	end
+	for i, case in file.icons do
+		payload.overlayTime, build.overlayTime = fromBits(case[1]), fromBits(case[1])
+		Time.delta = fromBits(case[2])
+		for k, warned in { payload, build } do
+			Draw.reset()
+			Draw.scl()
+			Draw.z(Layer.blockOver)
+			list:begin()
+			warned:draw()
+			local layer, at = Draw.z(), 3 * k
+			probe()
+			assert.equal(drawn.difference(list, case[at + 1]), nil, `icon {i}, {k}`)
+			assert.equal(warned.overlayTime, fromBits(case[at + 2]), `icon {i}, {k} fades`)
+			assert.equal(layer, fromBits(case[at]), `icon {i}, {k}: the layer after`)
+		end
+	end
+	Icon.warning = nil
 	Time.delta = delta
 	Draw.scl()
 end
@@ -396,6 +424,66 @@ local function beam(file: any)
 	assert.equal(last.y, fromBits(case["end"].v[2]))
 end
 
+-- What an accelerator draws of its launch, beside it and over everything (Draws.launches).
+local function launches(file: any)
+	local list = setup(file.regions)
+	local kind = block("interplanetary-accelerator")
+	local core = kind.launchBlock
+	local build = kind:newBuilding():create(kind, Team.sharded)
+	build:set(113.5, 87.25)
+	local teamRegions, assets, cloudColor = core.teamRegions, Core.assets, (Vars.state.rules :: any).cloudColor
+	local launching, time, display = false, 0, 1
+	-- The Renderer's own.
+	Vars.renderer = {
+		isLaunching = function(_self: any): boolean
+			return launching
+		end,
+		getDisplayScale = function(_self: any): number
+			return display
+		end,
+		getLandTime = function(_self: any): number
+			return time
+		end,
+		getLandTimeIn = function(_self: any): number
+			local fin = Num.f32(time / build:launchDuration())
+			return if launching then fin else Num.f32(1 - fin)
+		end,
+	} :: any
+	Core.assets = {
+		get = function(_self: any, name: string): any
+			return Texture.new(name, 256, 256)
+		end,
+	}
+	Core.camera.width, Core.camera.height = 480, 270
+	local difference: string? = nil
+	for i, show in file.launches do
+		launching, time, display = show[1], fromBits(show[2]), fromBits(show[3])
+		build.cloudSeed = fromBits(show[4])
+		cloudColor:set(Color.new():rgba8888(show[5]))
+		core.teamRegions = table.create(256, core.teamRegion)
+		if show[6] then
+			core.teamRegions[Team.sharded.id + 1] = Core.atlas:find("own-team")
+		end
+		Time.time = fromBits(show[7])
+		Core.camera.position:set(100, 80)
+		for half, method in { "drawLaunch", "drawLaunchGlobalZ" } do
+			Draw.reset()
+			Draw.scl()
+			Draw.z(Layer.block)
+			list:begin()
+			build[method](build)
+			probe()
+			local different = drawn.difference(list, show[7 + half])
+			if different ~= nil and difference == nil then
+				difference = `launch {i}, {method}: {different}`
+			end
+		end
+	end
+	cloudColor:set(0, 0, 0, 0)
+	core.teamRegions, Core.assets = teamRegions, assets
+	assert.equal(difference, nil)
+end
+
 -- Runs a test in the replay's game, which it leaves as it was.
 local function scoped(test: (...any) -> ()): (...any) -> ()
 	return function(...: any)
@@ -420,6 +508,7 @@ blockdraws.warnings = scoped(warnings)
 blockdraws.clips = scoped(clips)
 blockdraws.pods = scoped(pods)
 blockdraws.beam = scoped(beam)
+blockdraws.launches = scoped(launches)
 
 -- A spec's tests: one for each case, by its block and its place among that block's.
 function blockdraws.tests(file: any): { [string]: () -> () }
@@ -445,6 +534,11 @@ function blockdraws.tests(file: any): { [string]: () -> () }
 	if file.pods ~= nil then
 		tests["a launch pad's pod draws as Java's does"] = function()
 			blockdraws.pods(file)
+		end
+	end
+	if file.launches ~= nil then
+		tests["an accelerator's launch draws as Java's does"] = function()
+			blockdraws.launches(file)
 		end
 	end
 	if file.beam ~= nil then

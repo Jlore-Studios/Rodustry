@@ -14,6 +14,7 @@ Icon.info = nil :: any
 Icon.lock = nil :: any
 Icon.right = nil :: any
 Icon.upOpen = nil :: any
+Icon.warning = nil :: any
 
 function Icon.load()
 	error("Icon: not yet ported (load)", 2)
