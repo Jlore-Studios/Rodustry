@@ -84,6 +84,9 @@ function Pixmap.new(from: any, a: number?, b: number?): Pixmap
 	local self = setmetatable({ width = 0, height = 0, pixels = nil :: any, handle = 1 } :: Fields, Pixmap)
 	if type(from) == "number" then
 		local width, height = from :: number, a :: number
+		if width * height < 0 then
+			error(`IllegalArgumentException: capacity < 0: ({width * height * 4} < 0)`, 0)
+		end
 		self.width = width
 		self.height = height
 		self.pixels = buffer.create(width * height * 4)

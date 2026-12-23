@@ -285,6 +285,34 @@ local function load(self: TextureAtlas, data: TextureAtlasData)
 	self.error = self:find("error")
 end
 
+-- The regionmap: it keeps byName, a Luau table for find, the same as itself, whoever changes it (DataImagePacker does,
+-- through getRegionMap()). Hashing a name as Java does on every lookup is slow.
+local RegionMap = setmetatable({}, ObjectMap)
+RegionMap.__index = RegionMap
+RegionMap.__iter = ObjectMap.__iter
+
+local function newRegionMap(byName: { [string]: AtlasRegion }): any
+	local self: any = ObjectMap.new()
+	self.byName = byName
+	return setmetatable(self, RegionMap)
+end
+
+-- putAll puts each.
+function RegionMap.put(self: any, name: string, region: AtlasRegion): any
+	self.byName[name] = region
+	return ObjectMap.put(self, name, region)
+end
+
+function RegionMap.remove(self: any, name: string): any
+	self.byName[name] = nil
+	return ObjectMap.remove(self, name)
+end
+
+function RegionMap.clear(self: any, maximumCapacity: number?)
+	table.clear(self.byName)
+	ObjectMap.clear(self, maximumCapacity)
+end
+
 -- new(): an empty atlas to which regions can be added. new(data): what a TextureAtlasData, or nil, lists. new(packFile,
 -- imagesDir?, flip?): the pack file's; if flip is true, all regions loaded will be flipped for use with a perspective
 -- where 0,0 is the upper left corner.
@@ -293,11 +321,10 @@ function TextureAtlas.new(from: any?, imagesDir: any?, flip: boolean?): TextureA
 	self.textures = ObjectSet.new(4)
 	self.regions = Seq.new(false)
 	self.drawables = ObjectMap.new()
-	self.regionmap = ObjectMap.new()
+	self.byName = {} :: { [string]: AtlasRegion }
+	self.regionmap = newRegionMap(self.byName)
 	-- By texture, its image.
 	self.pixmaps = ObjectMap.new()
-	-- The port's: regionmap's entries in a Luau table, for find. Hashing a name as Java does on every lookup is slow.
-	self.byName = {} :: { [string]: AtlasRegion }
 	self.error = nil
 	self.whiteField = nil
 	self.drawableScale = 1
@@ -359,7 +386,6 @@ end
 function TextureAtlas.putRegion(self: TextureAtlas, region: AtlasRegion)
 	self.regions:add(region)
 	self.regionmap:put(region.name, region)
-	self.byName[region.name] = region
 end
 
 -- Adds a region to the atlas. The specified texture will be disposed when the atlas is disposed.
