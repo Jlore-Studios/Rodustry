@@ -1,11 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/weapons/PointDefenseBulletWeapon.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but findTarget and drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the constructors are one.
 
 -- Fires a bullet to intercept enemy bullets. The fired bullet MUST be of type InterceptorBulletType.
---
--- Partial (port/status.json): findTarget searches the bullet group (Groups, the entities lane), and errors "not yet
--- ported" until it lands.
+local Groups = require("../../gen/Groups")
+local Num = require("../../java/Num")
 local Weapon = require("../Weapon")
 
 local PointDefenseBulletWeapon = setmetatable({}, Weapon)
@@ -13,9 +12,7 @@ PointDefenseBulletWeapon.__index = PointDefenseBulletWeapon
 
 export type PointDefenseBulletWeapon = any
 
-local function notPorted(what: string): never
-	error(`PointDefenseBulletWeapon: not yet ported ({what})`, 3)
-end
+local f32 = Num.f32
 
 -- `x instanceof Bullet`: an entity class lists its components (docs/ENTITY_COMPONENTS.md).
 local function isBullet(x: any): boolean
@@ -43,15 +40,21 @@ function PointDefenseBulletWeapon.new(name: string?): PointDefenseBulletWeapon
 end
 
 function PointDefenseBulletWeapon.findTarget(
-	_self: PointDefenseBulletWeapon,
-	_unit: any,
-	_x: number,
-	_y: number,
-	_range: number,
+	self: PointDefenseBulletWeapon,
+	unit: any,
+	x: number,
+	y: number,
+	range: number,
 	_air: boolean,
 	_ground: boolean
 ): any
-	return notPorted("Groups")
+	local size = f32(range * 2)
+	local bullets = Groups.bullet:intersect(f32(x - range), f32(y - range), size, size)
+	return bullets:minFloatf(function(b: any): boolean
+		return b.team ~= unit.team and b.type.hittable and not (b.type.collidesAir and not b.type.collidesTiles)
+	end, function(b: any): number
+		return f32(b:dst2(x, y) - f32(b.damage * self.damageTargetWeight))
+	end)
 end
 
 function PointDefenseBulletWeapon.checkTarget(

@@ -7,7 +7,6 @@
 -- the one thing the lane's classes ask of it: a core that registers with its team, a door that is solid while it is
 -- closed (as these all are), a turret with a range. Each goes away by itself once its block names a buildClass.
 local BlockIndexer = require("../src/core/ai/BlockIndexer")
-local Blocks = require("../src/core/content/Blocks")
 local Building: any = require("../src/core/entities/Building")
 local CacheLayer = require("../src/core/graphics/CacheLayer")
 local ControlPathfinder = require("../src/core/ai/ControlPathfinder")
@@ -23,6 +22,8 @@ local UnitTypes: any = require("../src/core/content/UnitTypes")
 local Vars = require("../src/core/Vars")
 local WaveSpawner = require("../src/core/ai/WaveSpawner")
 local World = require("../src/core/core/World")
+
+local latest = require("./latest")
 
 local pathworlds = {}
 
@@ -130,7 +131,7 @@ end
 -- own as they load, which must stay.
 local layers: any = nil
 local function loadContent()
-	if content == nil or content:block("air") ~= Blocks.air then
+	if not latest(content) then
 		Vars.init()
 		Vars.content:createBaseContent()
 		Vars.content:init()

@@ -15,6 +15,7 @@ local Team = require("../../../../src/core/game/Team")
 local Vars: any = require("../../../../src/core/Vars")
 local World = require("../../../../src/core/core/World")
 local assert = require("../../../assert")
+local keep = require("../../../keep")
 local worldreplay = require("../../../worldreplay")
 
 local builder: any = {
@@ -63,7 +64,7 @@ local function stock(copper: number, lead: number): any
 	return core
 end
 
-return {
+return keep({}, {
 	["a site is as solid as what it becomes or what it was"] = function()
 		within({}, function(world: any, block: any)
 			local wall = Vars.content:block("copper-wall")
@@ -198,4 +199,4 @@ return {
 		assert.equal(#java, 82)
 		assert.equal(ours, java)
 	end,
-}
+})
