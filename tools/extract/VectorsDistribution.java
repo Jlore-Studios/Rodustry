@@ -72,6 +72,7 @@ public class VectorsDistribution{
         save(dir, "distributionitems.json", items());
         save(dir, "distributionbridges.json", bridges());
         save(dir, "distributionstorage.json", storage());
+        save(dir, "distributionmixed.json", mixed());
     }
 
     static void save(java.nio.file.Path dir, String name, List<String> scenarios) throws IOException{
@@ -478,6 +479,13 @@ public class VectorsDistribution{
         Scenario(String name, int w, int h){
             logic.reset();
             Groups.clear();
+            // A puddle or a fire from the pool drew its random timers when it was freed, and a new one draws them now.
+            Groups.updatePooling();
+            // The pools must be there first, with the suppliers create() gives them.
+            Puddle.create();
+            Fire.create();
+            Pools.get(Puddle.class, Puddle::create).clear();
+            Pools.get(Fire.class, Fire::create).clear();
             Time.setInternalTime(0);
             Time.time = 0f;
             Time.delta = 1f;
@@ -504,6 +512,8 @@ public class VectorsDistribution{
             return this;
         }
 
+        /** Whether a step logs nothing that is drawn. */
+        boolean plain;
         /** Whether operations run as a client's, which makes effects. */
         boolean seen;
         /** Whether the client has a player, of team sharded. */
@@ -910,7 +920,8 @@ public class VectorsDistribution{
                 if(i % every == 0 || i == n) samples.add("{\"tick\": " + tick + ", \"builds\": " + sample() + "}");
             }
             op("step", "\"fx\": " + fx + ", \"n\": " + n + ", \"every\": " + every + ", \"delta\": " + bits(delta) + ", \"samples\": " + samples);
-            String draws = View.draws(this);
+            if(plain) op("random", "\"state\": " + quote(Long.toHexString(Mathf.rand.getState(0))));
+            String draws = plain ? null : View.draws(this);
             if(draws != null) op("draws", draws);
         }
 
@@ -1836,6 +1847,94 @@ public class VectorsDistribution{
         }
         for(int i = 0; i < 23; i++) View.plans(s, 23 + i);
         out.add(s.end());
+        return out;
+    }
+
+    static final String[] mixedItems = {"copper", "lead", "sand", "coal", "titanium"};
+
+    /** Blocks of a palette thrown together, which run while they are set, filled, boosted, switched off and torn down. */
+    static String jumble(String name, long seed, int size, int count, String... palette) throws Exception{
+        java.util.Random rand = new java.util.Random(seed);
+        Scenario s = start(name, size, size);
+        s.plain = true;
+        s.cheat(Team.sharded);
+        List<int[]> spots = new ArrayList<>();
+        for(int i = 0; i < count * 4 && spots.size() < count; i++) toss(s, rand, spots, size, palette);
+        for(int round = 0; round < 6; round++){
+            s.step(36, 12, new float[]{1f, 1.3f, 0.7f, 2.1f}[rand.nextInt(4)]);
+            for(int i = 0; i < 12; i++){
+                int at = rand.nextInt(spots.size()), x = spots.get(at)[0], y = spots.get(at)[1];
+                Building b = world.build(x, y);
+                if(b == null) continue;
+                String item = mixedItems[rand.nextInt(mixedItems.length)];
+                switch(rand.nextInt(10)){
+                    case 0, 1 -> s.enabled(x, y, !b.enabled);
+                    case 2 -> s.boost(x, y, 1f + rand.nextInt(4) * 0.5f, 20f + rand.nextInt(60));
+                    case 3, 4, 5 -> {
+                        if(b.block.hasItems && b.acceptItem(b, content.item(item)) || b instanceof StorageBlock.StorageBuild) s.stack(x, y, item, 1 + rand.nextInt(30));
+                    }
+                    case 6 -> {
+                        if(b.block.hasItems && b.items.any()) s.unstack(x, y, b.items.first().name, 1 + rand.nextInt(4));
+                    }
+                    case 7, 8 -> setUp(s, rand, spots, x, y);
+                    default -> {
+                        s.remove(x, y);
+                        spots.remove(at);
+                        toss(s, rand, spots, size, palette);
+                    }
+                }
+            }
+        }
+        return s.end();
+    }
+
+    /** One block of the palette where there is room for it. */
+    static void toss(Scenario s, java.util.Random rand, List<int[]> spots, int size, String... palette) throws Exception{
+        Block block = block(palette[rand.nextInt(palette.length)]);
+        int x = 2 + rand.nextInt(size - 4), y = 2 + rand.nextInt(size - 4);
+        for(int dx = 0; dx < block.size; dx++) for(int dy = 0; dy < block.size; dy++){
+            if(world.build(x + dx + block.sizeOffset, y + dy + block.sizeOffset) != null) return;
+        }
+        s.place(block.name, x, y, block.rotate ? rand.nextInt(4) : 0, rand.nextInt(16) == 0 ? Team.crux : Team.sharded);
+        spots.add(new int[]{x, y});
+        setUp(s, rand, spots, x, y);
+        if(world.build(x, y) instanceof StorageBlock.StorageBuild){
+            for(int i = 0; i < 3; i++) s.items(x, y, mixedItems[rand.nextInt(mixedItems.length)], rand.nextInt(60));
+        }
+    }
+
+    /** An item for what is set to one, and another bridge for a bridge. */
+    static void setUp(Scenario s, java.util.Random rand, List<int[]> spots, int x, int y){
+        Building b = world.build(x, y);
+        if(b.block instanceof ItemBridge bridge){
+            for(int i = 0; i < 40; i++){
+                int[] to = spots.get(rand.nextInt(spots.size()));
+                if(bridge.linkValid(b.tile, world.tile(to[0], to[1]))){
+                    s.config(x, y, new Point2(to[0] - x, to[1] - y));
+                    return;
+                }
+            }
+        }else if(b.block instanceof mindustry.world.blocks.sandbox.LiquidSource){
+            s.config(x, y, content.liquid(rand.nextInt(3) == 0 ? "oil" : rand.nextInt(2) == 0 ? "cryofluid" : "water"));
+        }else if(b.block.configurable && b.block.configurations.containsKey(Item.class)){
+            s.config(x, y, rand.nextInt(4) == 0 && !(b.block instanceof mindustry.world.blocks.sandbox.ItemSource) ? null : content.item(mixedItems[rand.nextInt(mixedItems.length)]));
+        }
+    }
+
+    static List<String> mixed() throws Exception{
+        List<String> out = new ArrayList<>();
+        String[] belts = {"conveyor", "conveyor", "titanium-conveyor", "titanium-conveyor", "armored-conveyor", "junction", "junction", "router", "distributor", "sorter", "inverted-sorter", "overflow-gate",
+            "underflow-gate", "bridge-conveyor", "bridge-conveyor", "phase-conveyor", "item-source", "item-source", "item-void", "container"};
+        String[] ducts = {"duct", "duct", "duct", "armored-duct", "duct-router", "overflow-duct", "underflow-duct", "duct-bridge", "duct-bridge", "duct-unloader", "duct-unloader", "duct-junction",
+            "surge-conveyor", "surge-conveyor", "surge-router", "item-source", "item-source", "reinforced-container", "item-void"};
+        String[] stacks = {"plastanium-conveyor", "plastanium-conveyor", "plastanium-conveyor", "surge-conveyor", "surge-conveyor", "surge-router", "conveyor", "router", "item-source", "container", "item-void"};
+        String[] stores = {"unloader", "unloader", "unloader", "container", "vault", "conveyor", "router", "graphite-press", "silicon-smelter", "kiln", "bridge-conveyor", "item-source", "sorter"};
+        String[] liquids = {"bridge-conduit", "bridge-conduit", "phase-conduit", "phase-conduit", "reinforced-bridge-conduit", "liquid-source", "liquid-source", "liquid-router", "liquid-void", "conduit"};
+        for(int i = 0; i < 3; i++) out.add(jumble("belts " + i, 100 + i, 13, 64, belts));
+        for(int i = 0; i < 3; i++) out.add(jumble("ducts " + i, 200 + i, 13, 64, ducts));
+        for(int i = 0; i < 2; i++) out.add(jumble("stacks " + i, 300 + i, 13, 64, stacks));
+        for(int i = 0; i < 3; i++) out.add(jumble("stores " + i, 400 + i, 16, 60, stores));
+        for(int i = 0; i < 2; i++) out.add(jumble("bridged liquids " + i, 500 + i, 13, 50, liquids));
         return out;
     }
 

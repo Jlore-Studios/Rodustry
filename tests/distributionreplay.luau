@@ -22,6 +22,7 @@ local EntityGroup = require("../src/core/entities/EntityGroup")
 local Events = require("../src/core/arc/Events")
 local EventType: any = require("../src/core/game/EventType")
 local Fx = require("../src/core/content/Fx")
+local Fire: any = require("../src/core/entities/Fire")
 local GameState = require("../src/core/core/GameState")
 local Groups = require("../src/core/gen/Groups")
 local LAccess = require("../src/core/logic/LAccess")
@@ -32,6 +33,7 @@ local Planets = require("../src/core/content/Planets")
 local Point2 = require("../src/core/arc/math/geom/Point2")
 local Pools = require("../src/core/arc/util/pooling/Pools")
 local PowerNode = require("../src/core/world/blocks/power/PowerNode")
+local Puddle: any = require("../src/core/entities/Puddle")
 local Reads = require("../src/core/arc/util/io/Reads")
 local SectorInfo = require("../src/core/game/SectorInfo")
 local Seq = require("../src/core/arc/struct/Seq")
@@ -627,6 +629,8 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 				same(`tick {clock.tick}: buildings`, index, #expected.builds)
 			end
 		end
+	elseif kind == "random" then
+		same(`tick {clock.tick}: the random numbers' state`, hexLong(Mathf.rand:getState(0)), op.state)
 	elseif kind == "draws" then
 		distributiondraws.run(op)
 	elseif kind == "plans" then
@@ -659,8 +663,10 @@ end
 local function play(scenario: Scenario)
 	logic:reset()
 	Groups.clear()
-	-- An earlier spec's entities may still wait to be pooled, and a fire draws new timers as it is.
+	-- An earlier spec's entities may still wait to be pooled, and one from the pool drew its random timers there.
 	Groups.updatePooling()
+	Pools.get(Puddle, Puddle.new):clear()
+	Pools.get(Fire, Fire.new):clear()
 	Time.setInternalTime(0)
 	Time.time = 0
 	Time.delta = 1
