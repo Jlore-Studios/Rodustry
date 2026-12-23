@@ -865,7 +865,10 @@ end
 
 -- Call when this entity is updating. This wakes it up.
 function BuildingComp.noSleep(entity: any)
-	entity.sleepTime = 0
+	-- a building that never slept has no sleepTime of its own (Building.luau)
+	if entity.sleepTime ~= 0 then
+		entity.sleepTime = 0
+	end
 	if entity.sleeping then
 		entity:add()
 		entity.sleeping = false
