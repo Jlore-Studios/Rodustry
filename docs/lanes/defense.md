@@ -30,6 +30,8 @@ building now.
 - `tools/extract/VectorsDefenseBeams.java` drives them, into `data/upstream/vectors/defense-beams.json`, and
   `turrets/BeamVectors.spec.luau` replays it. `BuildTurret` runs on the port's own `Build` and `Units`, with a stand-in
   for the unit that builds.
+- What mutating these files leaves alive in `BuildTurret`: marking it a `ControlBlock`, clearing what it follows a second
+  time, and giving its unit a place and a team that it already has.
 
 ## Conventions and decisions
 
