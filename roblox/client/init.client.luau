@@ -3,6 +3,7 @@
 -- The demo place's client entry (demo.project.json): the game, from its loading screen to its main menu and into the
 -- server's world, on Roblox's camera, screen, keyboard and mouse.
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -45,6 +46,8 @@ for _, part in
 do
 	StarterGui:SetCoreGuiEnabled(part, false)
 end
+-- Nor the stick and the jump button of a phone, which would lie over the game's own buttons.
+GuiService.TouchControlsEnabled = false
 
 -- Players talk in Roblox's chat window, as its rules want: the game's own chat has the server's messages, and commands. It
 -- stands at the left's middle, since the wave is told at the top and the game's chat at the bottom.
