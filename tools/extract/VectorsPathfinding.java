@@ -21,6 +21,7 @@ import mindustry.content.*;
 import mindustry.core.*;
 import mindustry.game.EventType.*;
 import mindustry.game.*;
+import mindustry.game.Teams.*;
 import mindustry.gen.*;
 import mindustry.net.*;
 import mindustry.type.*;
@@ -776,6 +777,9 @@ public class VectorsPathfinding{
         return "{\"wave\":" + wave + ",\"difficulty\":" + (difficulty == null ? "null" : quote(difficulty.name())) + ",\"units\":" + units + "}";
     }
 
+    static final String[] planned = {"router", "duo", "conveyor", "mechanical-drill", "core-shard", "silicon-smelter", "conveyor",
+        "combustion-generator", "power-node", "ground-factory", "copper-wall", "pneumatic-drill", "salvo", "mender", "duo", "container"};
+
     static String spawner() throws Exception{
         StringJoiner out = new StringJoiner(",\n", "[\n", "\n]\n");
         for(int i = 0; i < 4; i++){
@@ -814,7 +818,36 @@ public class VectorsPathfinding{
                 apply(op);
                 overlays.add("{\"op\":" + opJson(op) + ",\"result\":" + spawns() + "}");
             }
-            out.add("{" + w.json() + ",\"cases\":" + cases + ",\"waves\":" + waves + ",\"command\":" + command + ",\"overlayOps\":" + overlays + "}");
+            // A team whose AI builds its plans has them sorted as the world loads, if it has a core.
+            for(Team team : new Team[]{Team.sharded, Team.crux, Team.green}){
+                state.rules.teams.get(team).prebuildAi = true;
+                int at = 0;
+                for(String name : planned) state.teams.get(team).plans.add(new BlockPlan(at++, 3, (short)0, content.block(name), null));
+            }
+            Events.fire(new WorldLoadEvent());
+            call(Vars.pathfinder, "stop", new Class<?>[0]);
+            call(Vars.controlPath, "stop", new Class<?>[0]);
+            runPosted();
+            StringJoiner plans = new StringJoiner(",", "[", "]");
+            for(Team team : new Team[]{Team.sharded, Team.crux, Team.green}){
+                IntSeq order = new IntSeq();
+                for(BlockPlan plan : state.teams.get(team).plans) order.add(plan.x);
+                plans.add(ints(order.items, order.size));
+            }
+            // What shockwaves of the radius a game has, and of a small one, leave standing.
+            StringJoiner shocks = new StringJoiner(",", "[", "]");
+            for(float radius : new float[]{52.5f, new Rules().dropZoneRadius}){
+                state.rules.dropZoneRadius = radius;
+                spawner.doShockwave(100.5f, 90.25f);
+                StringJoiner left = new StringJoiner(",", "[", "]");
+                for(Tile tile : world.tiles){
+                    if(tile.build != null && tile.isCenter()) left.add("[" + tile.x + "," + tile.y + "," + tile.team().id + "," + tile.build.health + "]");
+                }
+                shocks.add("{\"radius\":" + radius + ",\"left\":" + left + "}");
+            }
+            Time.clear();
+            out.add("{" + w.json() + ",\"cases\":" + cases + ",\"waves\":" + waves + ",\"command\":" + command + ",\"overlayOps\":" + overlays
+                + ",\"plans\":" + plans + ",\"shocks\":" + shocks + "}");
         }
         return out.toString();
     }
