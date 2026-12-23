@@ -49,6 +49,8 @@ export type World = {
 	contents: { [any]: any },
 	-- What else is in ReplicatedStorage, by name.
 	replicated: { [string]: any },
+	-- What game has besides its services.
+	game: { [string]: any },
 	-- Instances that Lune lacks a part of (a TextBox has no events there): what makes the test's own, by class.
 	makers: { [string]: () -> any },
 	-- Roblox's task, as far as the test needs it.
@@ -63,6 +65,7 @@ function host.new(): World
 	world.workspace = {}
 	world.contents = {}
 	world.makers = {}
+	world.game = {}
 	world.task = {
 		wait = function() end,
 		spawn = function(what: any, ...: any)
@@ -89,6 +92,12 @@ function host.new(): World
 			end,
 		},
 	}
+	function world.game.IsLoaded(): boolean
+		return true
+	end
+	function world.game.GetService(_self: any, name: string): any
+		return world.services[name] or error(`the test gives no {name}`)
+	end
 	-- Loads roblox/<...>.luau once. A module outside roblox/ is the pure port's, which Lune's own require loads.
 	function world.load(path: string): any
 		if loaded[path] ~= nil then
@@ -99,14 +108,7 @@ function host.new(): World
 		end
 		local folder = string.match(path, "^(.*)/") :: string
 		local environment: any = {
-			game = {
-				IsLoaded = function(): boolean
-					return true
-				end,
-				GetService = function(_self: any, name: string): any
-					return world.services[name] or error(`the test gives no {name}`)
-				end,
-			},
+			game = world.game,
 			workspace = world.workspace,
 			task = world.task,
 			print = function() end,
