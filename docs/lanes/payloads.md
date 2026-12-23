@@ -31,22 +31,21 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
   - parity: `payload-conveyors`, `payload-deconstructor`, `payload-loaders`, `payload-mass-driver`, `reconstructors`,
     `unit-builder` and `unit-miner`, and `reactor-neoplasia`, `reactor-thorium`, `turret-segment` and `weather-rain` of
     others'. The harness counts entity ids from 0 in each scenario, so what ran before one can't change it.
-- Slice 6, `lane/payloads-06-worlds` (contains slice 5, `lane/game-04-logic`, `lane/ai-04-input` and
+- Slice 6, `lane/payloads-06-worlds` (contains slice 5, `train/1223-0600`, `lane/game-04-logic` and
   `lane/entities-05-io`): the lane's last parity scenarios, `payload-exit`, `repair-blocks`, `unit-assembler`,
   `unit-assembler-module`, `unit-cargo` and `unit-factory`, and with the whole `Logic` 130 of all 132. A building that
   holds a unit saves Java's bytes, and reads them back, in every world. Nothing of the unit blocks' worlds is exempt.
 
 ## Next
 
-1. Open slice 6's pull request, once `lane/game-04-logic` has its finished `Logic`.
+1. The accelerator's launch cutscene, in `lane/payloads-07-displays` with the unit blocks' output tables.
 2. A unit taken apart by a deconstructor (`UnitPayload.drawShadow`), once `UnitType.drawSoftShadow` is ported: add its
    case to `Draws.payloads`.
 3. What is left in the files that are `partial`, each named in its header, as its lane lands it (Needs).
 
 ## Needs
 
-- `game` (in `lane/game-04-logic`, a checkpoint so far): the finished `Logic`. `Logic.spec`'s "the timer waits for
-  enemies" and "what isn't ported yet" fail on it.
+- `bullets`: a bullet that is a unit, for the two parity scenarios still pending, `ai-follow` and `turret-scathe`.
 - `units`: `UnitType.drawSoftShadow`.
 - `ui`: `gen.Icon`, for the warnings of a deconstructor and a unit payload; every `buildConfiguration`, `setBars` and
   `display`; fonts, for `Block.drawPlaceText`.

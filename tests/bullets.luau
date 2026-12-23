@@ -30,6 +30,7 @@ local TeamComp = require("../src/core/entities/comp/TeamComp")
 local Teams = require("../src/core/game/Teams")
 local Tile = require("../src/core/world/Tile")
 local Time = require("../src/core/arc/util/Time")
+local Lightning = require("../src/core/entities/Lightning")
 local Vars = require("../src/core/Vars")
 local Vec2: any = require("../src/core/arc/math/geom/Vec2")
 local World = require("../src/core/core/World")
@@ -489,6 +490,8 @@ function bullets.headless(run: () -> ()): () -> ()
 		-- UnitType.init reads this off an example unit, which the units lane brings
 		Vars.content:unit("atrax").allowLegStep = true
 		local world, delta, now, indexer = Vars.world, Time.delta, Time.time, Vars.indexer
+		-- every bolt moves it on, and the power worlds count from Java's
+		local lightning = Lightning.lastSeed
 		-- Without a block indexer, until a test makes one.
 		Vars.headless, Vars.indexer = true, nil
 		local ok, err = xpcall(run, function(problem: any): string
@@ -503,6 +506,7 @@ function bullets.headless(run: () -> ()): () -> ()
 		Time.clear()
 		Vars.init()
 		Vars.world, Time.delta, Time.time, Vars.indexer = world, delta, now, indexer
+		Lightning.lastSeed = lightning
 		if not ok then
 			error(err, 0)
 		end

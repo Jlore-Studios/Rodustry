@@ -73,6 +73,8 @@ local function caller(): (boolean, string)
 		if file == nil then
 			return false, from
 		end
+		-- Windows names a module with backslashes.
+		file = string.gsub(file, "\\", "/")
 		local path = string.match(file, "(src/[^/].*)$") or string.match(file, "(tests/.*)$") or file
 		if level == 3 then
 			from = `{path}:{line}`

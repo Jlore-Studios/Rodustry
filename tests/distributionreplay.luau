@@ -101,8 +101,7 @@ local function ductJunction(): any
 	return junction
 end
 
--- The indexer and the wave spawner that the replays use, and what they and the world listen with, which are only there
--- while a scenario runs.
+-- The indexer and the wave spawner that the replays use, and their listeners, which are only there while a scenario runs.
 local indexer: any = nil
 local spawner: any = nil
 local listening: listeners.Listeners = {}

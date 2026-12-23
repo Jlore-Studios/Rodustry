@@ -545,6 +545,11 @@ public class VectorsPayloads{
             control.input = (mindustry.input.InputHandler)input;
             kind.powerBufferRequirement = 800f;
             Time.setDeltaProvider(() -> delta);
+            // What Time.runTask schedules would run by the wall clock, on another thread. It runs by hand at its time.
+            Timer timer = Timer.instance();
+            timer.clear();
+            timer.stop();
+            Seq<Timer.Task> tasks = (Seq<Timer.Task>)Draws.field(Timer.class, "tasks").get(timer);
             boolean[] used = {false};
             Events.run(EventType.Trigger.acceleratorUse, () -> used[0] = true);
             headless = false;
@@ -565,7 +570,11 @@ public class VectorsPayloads{
             Pick.listener.get(target);
             b.progress = 1f;
             int carried = b.items.total();
+            long before = Time.millis();
             Pick.listener.get(target);
+            Timer.Task task = tasks.first();
+            // In ticks. The wall clock moves on a little as it is scheduled.
+            int due = Math.round((task.getExecuteTimeMillis() - before) / 1000f * 60f);
             String begun = "[" + carried + ", " + b.items.total() + ", " + bits(b.progress) + ", " + bits(battery.power.status) + ", " + b.launching + ", " + bits((Float)field(b, "cloudSeed")) + "]";
             arc.scene.Element image = Core.scene.root.getChildren().peek();
 
@@ -573,6 +582,11 @@ public class VectorsPayloads{
             while(true){
                 tick++;
                 Time.update();
+                if(task != null && b.launchDuration() - time >= due){
+                    task.cancel();
+                    task.run();
+                    task = null;
+                }
                 set(renderer, "landTime", time);
                 b.updateLaunch();
                 float zoom = b.zoomLaunch(), cx = Core.camera.position.x, cy = Core.camera.position.y;
@@ -616,6 +630,8 @@ public class VectorsPayloads{
             state.set(GameState.State.playing);
             b.endLaunch();
             Time.clear();
+            timer.clear();
+            timer.start();
 
             headless = true;
             for(EffectState e : Groups.effect.copy(new Seq<>())) e.remove();
@@ -631,7 +647,7 @@ public class VectorsPayloads{
             kind.powerBufferRequirement = (Float)was[6];
             for(int i = 0; i < 4; i++) set(kind, names[i], was[7 + i]);
             universe = (Universe)was[11];
-            op("launch", at(x, y) + ", \"delta\": " + bits(delta) + ", \"opened\": " + opened + ", \"begun\": " + begun + ", \"ticks\": " + ticks
+            op("launch", at(x, y) + ", \"delta\": " + bits(delta) + ", \"opened\": " + opened + ", \"begun\": " + begun + ", \"due\": " + due + ", \"ticks\": " + ticks
                 + ", \"calls\": " + Pick.calls + ", \"ended\": " + ended + ", \"after\": [" + landing + ", " + shown + ", " + over0 + ", " + gone + "]");
         }
 

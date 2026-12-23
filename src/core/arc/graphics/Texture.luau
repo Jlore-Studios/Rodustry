@@ -5,7 +5,8 @@
 -- An image the renderer draws from. Upstream's wraps an OpenGL texture that it uploads from a TextureData. The pure
 -- core has no image data on a GPU, so a Texture here is what the drawing code reads of one: its size, its filters and
 -- wraps, and whether it is disposed. name says which image it is, for whatever renders the draw list: a sprite's id
--- (tools/sprites), or the name its maker gave it.
+-- (tools/sprites), or the name its maker gave it. page is "environment" for a sprite that upstream's packer puts on the
+-- atlas's page for the environment, which FloorRenderer asks for (upstream compares the textures).
 --
 -- GLTexture's part that isn't GL (minFilter, magFilter, uWrap, vWrap and their setters, dispose) is here too. bind,
 -- load, draw(Pixmap) and the texture data are the renderer's (tracker reason gl-rendering).
@@ -51,6 +52,7 @@ type Fields = {
 	uWrap: any,
 	vWrap: any,
 	disposed: boolean,
+	page: string?,
 }
 export type Texture = typeof(setmetatable({} :: Fields, Texture))
 
@@ -65,6 +67,7 @@ function Texture.new(name: string, width: number, height: number): Texture
 			uWrap = TextureWrap.clampToEdge,
 			vWrap = TextureWrap.clampToEdge,
 			disposed = false,
+			page = nil,
 		} :: Fields,
 		Texture
 	)
