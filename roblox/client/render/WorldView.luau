@@ -30,12 +30,9 @@ local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
 local core = rodustry:WaitForChild("core")
 local CacheLayer = require(core:WaitForChild("graphics"):WaitForChild("CacheLayer")) :: any
 local Core = require(core:WaitForChild("arc"):WaitForChild("Core")) :: any
-local Texture = require(core:WaitForChild("arc"):WaitForChild("graphics"):WaitForChild("Texture")) :: any
 local HostFonts = require(rodustry:WaitForChild("view"):WaitForChild("HostFonts")) :: any
 local Shaders = require(core:WaitForChild("graphics"):WaitForChild("Shaders")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
-
-local REPEAT = Texture.TextureWrap["repeat"]
 
 local WorldView = {}
 WorldView.__index = WorldView
@@ -104,11 +101,6 @@ function WorldView.cropped(assets: Assets.Assets): (texture: any) -> (number?, n
 	end
 end
 
--- Whether an image starts again past its edges, as the noise of the weather and of the environments does.
-function WorldView.repeats(texture: any): boolean
-	return texture.uWrap == REPEAT and texture.vWrap == REPEAT
-end
-
 -- The images of what is drawn into buffers.
 function WorldView.pictures(assets: Assets.Assets): Images.Images
 	return Images.new(maskOf, function(): (number, number)
@@ -146,7 +138,6 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		find = HostFonts.find,
 		shift = HALF_TILE,
 		cropped = WorldView.cropped(assets),
-		repeats = WorldView.repeats,
 		images = self.images,
 		floors = self.floors,
 		lights = self.lights :: any,

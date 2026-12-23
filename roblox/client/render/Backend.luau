@@ -22,8 +22,6 @@ export type Look = {
 	v: number,
 	u2: number,
 	v2: number,
-	-- The image starts again past its edges, and each sprite of it is told its own part (setPart).
-	repeats: boolean?,
 	-- A glyph's: its character, and what its font's page notes (HostFonts): the face the host gave and how it's drawn.
 	code: number?,
 	font: any?,
@@ -46,9 +44,6 @@ export type Backend = {
 	-- How much of a sprite that isn't turned is cut off at its left, bottom, right and top, each from 0 to 1. A backend
 	-- without this shows a sprite at a scissor's edge whole, if its middle is inside.
 	setCut: ((self: any, sprite: Sprite, left: number, bottom: number, right: number, top: number) -> ())?,
-	-- Has a sprite of an image that repeats (its look's `repeats`) show another part of it. A backend without this shows
-	-- such an image as any other, as a sprite of its own for each part.
-	setPart: ((self: any, sprite: Sprite, u: number, v: number, u2: number, v2: number) -> ())?,
 	-- The frame has been told.
 	finish: ((self: any) -> ())?,
 }
