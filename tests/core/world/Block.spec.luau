@@ -1007,7 +1007,6 @@ return {
 			local block = newBlock()
 			for name, what in
 				{
-					drawShadow = "BlockRenderer.shadowColor",
 					createIcons = "Pixmap",
 					drawPlaceText = "fonts",
 				}

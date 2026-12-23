@@ -209,9 +209,15 @@ return {
 		assert.truthy(drill.flags:contains(BlockFlag.drill))
 		drill:setStats()
 		assert.equal(drill.stats.useCategories, true, "setStats runs")
-		assert.errors(function()
-			drill:drawPlace(0, 0, 0, true)
-		end, "not yet ported (rendering)")
+		-- Off the map there is no tile, and nothing to show.
+		local world = Vars.world
+		Vars.world = {
+			tile = function(): any
+				return nil
+			end,
+		} :: any
+		drill:drawPlace(0, 0, 0, true)
+		Vars.world = world
 
 		local copper = fakeItem(1, false)
 		local lead = fakeItem(2, false)
