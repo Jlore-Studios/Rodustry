@@ -1,11 +1,42 @@
 # Lane: entities
 
-See [LANES.md](../LANES.md). Nothing done in this lane yet.
+See [LANES.md](../LANES.md) and [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md), which is the design this lane follows.
 
 ## Done
 
+- **Slice 1, `lane/entities-01-base`:** the assembler (`EntityProcess`, `EntityIO`), `Groups`, `EntityGroup`,
+  `EntityCollisions`, and the comps that don't need a unit type: Entity, Pos, Vel, Hitbox, Physics, Rot, Draw, Damage,
+  Owner, Shielder, Child, Timed, TimedKill, Items, Sync, Health, Timer, EffectState. Classes: `EffectState`, `PosTeam`,
+  `PowerGraphUpdater`.
+  Java's side is `tools/extract/VectorsEntities.java`. `lune run tools/entity-comps check` says whether
+  `data/entities/comps.json` is what upstream declares.
+
 ## Next
+
+1. The unit comps this lane owns (Unit, Builder, Miner, Mech, Legs, Tank, Crawl, Segment, Payload, BlockUnit, the
+   movement and tether comps), then the unit assemblies and `EntityMapping`.
+2. PlayerComp, DecalComp, WorldLabelComp, LaunchCoreComp and their classes.
+3. `async/`: physics and avoidance.
+
+Things to know when writing them:
+
+- The generated update order for units is velocity first, then comps by name. `data/entities/classes.json` has it for
+  every class. A unit's class needs ShieldComp and StatusComp (`bullets`) and WeaponsComp (`units`).
+- `UnitComp.set(UnitType, ...)` shares its name with PosComp's `set`, so it needs its own (`setUnitType`). `heal(amount)`
+  in UnitComp replaces nothing: it runs after HealthComp's, and must ignore a `heal()` without an amount.
+- Bullet's `reset` leaves `team`, since its initializer is an object. Fire's draws its random fields in name order.
 
 ## Needs
 
+- `saves`: TypeIO, for `read`, `write`, `readSync` and `writeSync` in `EntityIO`.
+- `world`: `Tile.setBlock`, `setFloor` and `changed`, so specs can build a world through them (`tests/entities.luau`
+  sets the fields meanwhile), and the Building methods that comps call. `Building.update` runs HealthComp's update, but
+  upstream's BuildingComp replaces `update`, so a building's `hitTime` doesn't decay there.
+- `view`: `EntityGroup.draw` and `fixedUpdate` need a camera and frames.
+- `mod`: `Vars.netClient`, for what a client does when a synced entity is removed.
+
 ## Open problems
+
+- The 70th unit, BuildTurret's, is made with the units: `ContentLoader.spec`'s unit count settles with it.
+- `Vars.headless` is false, though the port's simulation is a server's. Whoever ports `Effect.create` and `at`
+  decides it with `view`.
