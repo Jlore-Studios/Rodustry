@@ -1,0 +1,118 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- A place with its server and the machines of its players, for the specs of the Roblox layer: one set of remotes, whose
+-- two ends are theirs. The clock is the test's.
+
+local host = require("./host")
+
+local place = {}
+
+export type Machine = { player: any, world: any, link: any, packets: { buffer }, events: { { any } } }
+
+export type Place = {
+	server: any,
+	now: number,
+	clock: () -> number,
+	-- What the text filter does with a text, and what it was asked.
+	filter: (text: string) -> string,
+	asked: { string },
+	-- The remote functions the server made, by name.
+	functions: { [string]: any },
+	-- The remote events, by name, and the bundle of each unreliable event that went out.
+	remotes: { [string]: any },
+	loose: { buffer },
+	machine: (name: string, shown: string?, id: number?) -> Machine,
+}
+
+local ids = 100
+
+function place.new(): Place
+	local server = host.new()
+	local machines: { [any]: { [string]: any } } = {}
+	local self: any = { server = server, now = 0, asked = {}, functions = {}, remotes = {}, loose = {} }
+	function self.clock(): number
+		return self.now
+	end
+	function self.filter(text: string): string
+		return (string.gsub(text, "bad", "###"))
+	end
+	for _, name in { "Intents", "Events", "Packets", "Snapshots" } do
+		self.remotes[name] = {
+			OnServerEvent = host.signal(),
+			FireClient = function(_remote: any, player: any, ...: any)
+				if name == "Snapshots" then
+					local _, bundle = ...
+					table.insert(self.loose, bundle)
+				end
+				if machines[player] ~= nil then
+					machines[player][name]:fire(...)
+				end
+			end,
+		}
+	end
+	server.load("roblox/shared/Remotes").create = function(): any
+		return self.remotes
+	end
+	function server.makers.RemoteFunction(): any
+		return setmetatable({}, {
+			__newindex = function(remote: any, field: string, value: any)
+				rawset(remote, field, value)
+				if field == "Name" then
+					self.functions[value] = remote
+				end
+			end,
+		})
+	end
+	server.services.Players = { CharacterAutoLoads = true, PlayerRemoving = host.signal() }
+	server.services.TextService = {
+		FilterStringAsync = function(_self: any, text: string, author: number, context: any): any
+			table.insert(self.asked, `{author} {context.Name}: {text}`)
+			local shown = self.filter(text)
+			return {
+				GetNonChatStringForBroadcastAsync = function(): string
+					return shown
+				end,
+				GetNonChatStringForUserAsync = function(_result: any, reader: number): string
+					return `{shown} for {reader}`
+				end,
+			}
+		end,
+	}
+
+	-- A player's machine, with their end of the link. What comes over it is kept.
+	function self.machine(name: string, shown: string?, id: number?): Machine
+		ids += 1
+		local player = { UserId = id or ids, Name = name, DisplayName = shown or name, LocaleId = "en-us" }
+		local world = host.new()
+		local ends: { [string]: any } = {}
+		local remotes: any = {}
+		for remote in self.remotes do
+			ends[remote] = host.signal()
+			remotes[remote] = {
+				OnClientEvent = ends[remote],
+				FireServer = function(_remote: any, ...: any)
+					self.remotes[remote].OnServerEvent:fire(player, ...)
+				end,
+			}
+		end
+		machines[player] = ends
+		world.load("roblox/shared/Remotes").wait = function(): any
+			return remotes
+		end
+		local machine: any = { player = player, world = world, packets = {}, events = {} }
+		machine.link = world.load("roblox/client/Link").new(function(packet: buffer)
+			table.insert(machine.packets, packet)
+		end, {
+			textRefused = function(why: any)
+				table.insert(machine.events, { "textRefused", why })
+			end,
+			notKept = function(file: any)
+				table.insert(machine.events, { "notKept", file })
+			end,
+		})
+		return machine
+	end
+	return self
+end
+
+return place

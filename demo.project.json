@@ -17,6 +17,9 @@
     "ServerStorage": {
       "RodustryFiles": {
         "$path": { "optional": "build/files" }
+      },
+      "RodustryPacks": {
+        "$path": { "optional": "build/packs" }
       }
     },
     "ServerScriptService": {

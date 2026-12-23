@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: original file (GPL-3.0).
 -- What drives a Tower Defense enemy: it walks the path to its end and pays no attention to anything else. It neither
 -- targets nor shoots. What it does on reaching the core is the mode's to say.

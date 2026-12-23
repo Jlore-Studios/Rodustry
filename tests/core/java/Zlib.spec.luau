@@ -223,6 +223,24 @@ return {
 		end, "too short")
 	end,
 
+	["a stream that grows past what it may be is stopped there"] = function()
+		local zeros = buffer.create(1000000)
+		local small = Zlib.deflate(zeros)
+		assert.truthy(buffer.len(small) < 1100)
+		for _, most in { 0, 1, 1023, 1024, 5000, 999999 } do
+			local result, problem = Zlib.inflatePrefix(small, nil, nil, most)
+			assert.equal(problem, "too large", tostring(most))
+			assert.truthy(buffer.len(result) <= most)
+		end
+		local result, problem = Zlib.inflatePrefix(small, nil, nil, 1000000)
+		assert.equal(problem, nil)
+		assert.truthy(same(result, zeros))
+		-- One that is stored as it is.
+		local stored = Zlib.deflate(buffer.fromstring("ab"), 0)
+		assert.equal(select(2, Zlib.inflatePrefix(stored, nil, nil, 1)), "too large")
+		assert.equal(select(2, Zlib.inflatePrefix(stored, nil, nil, 2)), nil)
+	end,
+
 	["it says of a damaged stream what Java's Inflater does"] = function()
 		-- [the stream, its message or null, how many bytes come out]
 		local said = 0

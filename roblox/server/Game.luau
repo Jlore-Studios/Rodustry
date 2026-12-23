@@ -1,0 +1,323 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- The game on a Roblox server: one world of the public API after another, a round each, and the players in it.
+--
+--   local game_ = Game.new({ link = link, texts = texts, rounds = function(round) return options end })
+--   game_:take(player, intent)        what a player's client sent (Link's onIntent)
+--   game_:tick()                      sixty times a second (Runner)
+--   game_:remove(player)              who left the place
+--
+-- A player of the place is in the world once their client asks to "enter", and until it asks to "leave", the world lets
+-- them go (a kick), or they leave the place. Every other intent is the world's (docs/API.md), after the text filter.
+--
+-- The world is still while nobody is in it: its waves wait for the first player.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
+local shared = ReplicatedStorage:WaitForChild("RodustryShared")
+local Api = require(rodustry:WaitForChild("api")) :: any
+local PacketCodec = require(rodustry:WaitForChild("net"):WaitForChild("PacketCodec")) :: any
+local Plain = require(shared:WaitForChild("Plain")) :: any
+local RateLimit = require(shared:WaitForChild("RateLimit")) :: any
+local Team = require(rodustry:WaitForChild("core"):WaitForChild("game"):WaitForChild("Team")) :: any
+local Texts = require("./Texts")
+local Vars = require(rodustry:WaitForChild("core"):WaitForChild("Vars")) :: any
+
+local Game = {}
+Game.__index = Game
+
+-- How long a round that is over still shows, in ticks: upstream's Config.roundExtraTime, 12 seconds.
+Game.EXTRA_TICKS = 12 * 60
+-- How often a player may enter: a burst, and how many more each second. Each time, the server sends them all the world.
+Game.ENTERS, Game.ENTERS_PER_SECOND = 3, 0.1
+-- A world whose update fails is given up for a new round. When so many rounds in a row fail within this many ticks, the
+-- next one would too.
+Game.MOST_FAILURES, Game.FAILED_EARLY = 3, 60 * 60
+
+type Seat = {
+	player: Player,
+	id: string,
+	-- Which of their client's sessions the world's packets are for.
+	session: number,
+	mobile: boolean,
+	color: string?,
+	inside: boolean,
+}
+
+export type Options = {
+	link: any,
+	texts: Texts.Texts,
+	-- The time in seconds.
+	clock: () -> number,
+	-- The world of each round (docs/API.md, createWorld), from 1.
+	rounds: (round: number) -> any,
+	-- Who may use the game's own admin tools. Nobody, if nil.
+	isAdmin: ((player: Player) -> boolean)?,
+	-- Hears the world's events (docs/API.md).
+	onEvent: ((event: any) -> ())?,
+}
+
+export type Game = typeof(setmetatable(
+	{} :: {
+		options: Options,
+		world: any,
+		allowed: { string }?,
+		round: number,
+		-- Ticks this round has run, and those left once it is over.
+		age: number,
+		left: number?,
+		failures: number,
+		enters: any,
+		-- In the order they came.
+		seats: { Seat },
+	},
+	Game
+))
+
+function Game.new(options: Options): Game
+	local self = setmetatable({
+		options = options,
+		world = nil :: any,
+		allowed = nil :: { string }?,
+		round = 0,
+		age = 0,
+		left = nil :: number?,
+		failures = 0,
+		enters = RateLimit.new(Game.ENTERS, Game.ENTERS_PER_SECOND),
+		seats = {},
+	}, Game)
+	self:begin()
+	return self
+end
+
+local function seatOf(self: Game, player: Player): Seat?
+	for _, seat in self.seats do
+		if seat.player == player then
+			return seat
+		end
+	end
+	return nil
+end
+
+local function send(self: Game, seat: Seat, call: any)
+	self.options.link:send(seat.player, seat.session, { { data = PacketCodec.write(call, true), reliable = true } })
+end
+
+local function flush(self: Game, seat: Seat)
+	local sent = self.world:packets(seat.id)
+	if #sent > 0 then
+		self.options.link:send(seat.player, seat.session, sent)
+	end
+end
+
+-- Lets a player into the world, whose client waits for it.
+local function join(self: Game, seat: Seat)
+	local player = seat.player
+	local function try(name: string): (boolean, string?)
+		return self.world:join({
+			id = seat.id,
+			name = name,
+			color = seat.color,
+			locale = player.LocaleId,
+			mobile = seat.mobile,
+			admin = self.options.isAdmin ~= nil and self.options.isAdmin(player),
+			client = true,
+		})
+	end
+	local shown = if player.DisplayName ~= "" and utf8.len(player.DisplayName) ~= nil
+		then player.DisplayName
+		else player.Name
+	local ok, why = try(shown)
+	if not ok and why == "nameInUse" then
+		-- Two players can be shown by the same name, but no two have the same user name. This way the client never hears
+		-- of the first try: what the world wrote for it is dropped as the second begins.
+		ok = try(`@{player.Name}`)
+	end
+	seat.inside = ok
+	-- The world, or why not.
+	flush(self, seat)
+end
+
+-- The planets whose content the round's world allows, by name; nil for all.
+function Game.planets(self: Game): { string }?
+	return self.allowed
+end
+
+-- Ends the round, if there is one, and begins the next with the same players.
+function Game.begin(self: Game)
+	if self.world ~= nil then
+		self.world:close()
+	end
+	self.round += 1
+	self.age, self.left = 0, nil
+	local options = self.options.rounds(self.round)
+	self.world = Api.createWorld(options)
+	self.allowed = options.planets
+	for _, seat in self.seats do
+		if seat.inside then
+			-- As upstream's WorldReloader has the clients leave the old world, before it sends them the new one.
+			send(self, seat, { call = "worldDataBegin" })
+			join(self, seat)
+		end
+	end
+end
+
+-- What ServerControl's gameOverListener tells the clients.
+local function gameOver(self: Game, event: any)
+	self.left = Game.EXTRA_TICKS
+	local winner: any = nil
+	for _, team in Team.all do
+		if team.name == event.winner then
+			winner = team
+		end
+	end
+	local how = if Vars.state.rules.pvp
+		then `[accent]The {winner:coloredName()} team is victorious![]\n`
+		else "[scarlet]Game over![]\n"
+	for _, seat in self.seats do
+		if seat.inside then
+			send(self, seat, {
+				call = "infoMessage",
+				message = `{how}\nNew game begins in {Game.EXTRA_TICKS // 60} seconds.`,
+			})
+			send(self, seat, { call = "updateGameOver", winner = winner })
+		end
+	end
+end
+
+-- Goes over what has happened in the world.
+local function hear(self: Game)
+	for _, event in self.world:events() do
+		if event.type == "left" then
+			for _, seat in self.seats do
+				if seat.id == event.player then
+					-- The world let them go.
+					seat.inside = false
+				end
+			end
+		elseif event.type == "roundOver" then
+			gameOver(self, event)
+		end
+		if self.options.onEvent ~= nil then
+			self.options.onEvent(event)
+		end
+	end
+end
+
+local function leave(self: Game, seat: Seat)
+	if seat.inside then
+		seat.inside = false
+		self.world:leave(seat.id)
+		-- Now, since they may be in again before the next tick.
+		hear(self)
+	end
+	-- What was still for them is for nobody.
+	self.world:packets(seat.id)
+end
+
+local function isColor(value: any): boolean
+	return type(value) == "string" and string.match(value, "^%x%x%x%x%x%x$") ~= nil
+end
+
+local function enter(self: Game, player: Player, intent: any)
+	if type(intent.session) ~= "number" or not self.enters:take(player.UserId, 1, self.options.clock()) then
+		return
+	end
+	local seat = seatOf(self, player)
+	if seat == nil then
+		seat = { player = player, id = tostring(player.UserId), session = 0, mobile = false, inside = false } :: Seat
+		table.insert(self.seats, seat :: Seat)
+	end
+	local seated = seat :: Seat
+	leave(self, seated)
+	seated.session = intent.session
+	seated.mobile = intent.mobile == true
+	seated.color = if isColor(intent.color) then intent.color else nil
+	join(self, seated)
+end
+
+-- Does what a player's client sent. Whatever makes no sense, or can't be done, is left undone: the client has its own
+-- game, and the server's packets put that right.
+function Game.take(self: Game, player: Player, data: buffer)
+	local intent = Plain.decode(data)
+	if type(intent) ~= "table" or type(intent.type) ~= "string" then
+		return
+	elseif intent.type == "enter" then
+		enter(self, player, intent)
+		return
+	end
+	local seat = seatOf(self, player)
+	if seat == nil or not seat.inside then
+		return
+	elseif intent.type == "leave" then
+		leave(self, seat)
+		return
+	end
+	local session, round = seat.session, self.round
+	self.options.texts:pass(player, intent, function(clean: any)
+		-- While the filter had it, they may have left, or a new round begun.
+		if seat.inside and seat.session == session and self.round == round then
+			self.world:apply(seat.id, clean)
+		end
+	end)
+end
+
+-- Tells a player's client that a text of theirs wasn't taken, and what the building they set it on really says.
+function Game.refuse(self: Game, player: Player, why: Texts.Refusal, intent: any)
+	local seat = seatOf(self, player)
+	if seat == nil or not seat.inside then
+		return
+	end
+	self.options.link:event(player, "textRefused", why)
+	if intent.type == "tileConfig" then
+		self.world:apply(seat.id, { type = "requestBlockSnapshot", pos = intent.build })
+	end
+end
+
+-- Takes out a player who left the place.
+function Game.remove(self: Game, player: Player)
+	local seat = seatOf(self, player)
+	if seat ~= nil then
+		leave(self, seat)
+		table.remove(self.seats, table.find(self.seats, seat))
+	end
+	self.options.texts:forget(player)
+	-- Their enters stay counted: they could come back at once.
+end
+
+local function update(self: Game)
+	self.world:step(1)
+	for _, seat in self.seats do
+		flush(self, seat)
+	end
+	hear(self)
+end
+
+function Game.tick(self: Game)
+	local anyone = false
+	for _, seat in self.seats do
+		anyone = anyone or seat.inside
+	end
+	if not anyone then
+		return
+	elseif self.left ~= nil then
+		self.left -= 1
+		if self.left <= 0 then
+			self:begin()
+			return
+		end
+	end
+	self.age += 1
+	local ok, problem = xpcall(update :: any, debug.traceback, self)
+	if ok then
+		return
+	end
+	self.failures = if self.age <= Game.FAILED_EARLY then self.failures + 1 else 1
+	if self.failures >= Game.MOST_FAILURES then
+		error(problem, 0)
+	end
+	warn(`Rodustry: round {self.round} failed, and a new one begins: {problem}`)
+	self:begin()
+end
+
+return Game

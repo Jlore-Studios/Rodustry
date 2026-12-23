@@ -35,6 +35,9 @@ lane has the tech trees, `SectorPresets`, and `Planet`'s and `Sector`'s settings
   sector. `Planet` is whole.
 - **Slice 7, `lane/maps-08-entities-speed`** (M17, on `lane/bench-01-runner`): `QuadTree.fill` and `intersect` do their
   steps in place, and it and `Rect` are native. A hex round's tick went from 74.5 ms to 54.9.
+- **Slice 8, `lane/maps-09-units-speed`** (M17, on `lane/bench-04-native`): `Num.f32` rounds with a vector instead of a
+  buffer, and the hot modules of the entities and Arc's math have an `f32` of their own. A hex round's tick went from
+  42.6 ms to 31.4.
 
 ## Next
 
@@ -46,7 +49,8 @@ and every vector stays as it is. `bench` has the world's side (buildings, turret
 How a slice goes: the bench three times before and after with nothing else running, the profile for what to take, then
 the mutants of what changed. What helps in Luau:
 
-- `Num.f32` from another module is a call. A module whose hot path rounds has an `f32` of its own, which is inlined.
+- `Num.f32` from another module is a call. A module whose hot path rounds has an `f32` of its own, which is inlined:
+  13 ns become 3 in native code.
 - A chain of small methods that Java's compiler inlines (`hitbox`, `setCentered`, `set`) costs more than its work.
 - `--!native` helps where a loop stays in its module. `Seq` and `Num` as native gained less than the runs differ by.
 
