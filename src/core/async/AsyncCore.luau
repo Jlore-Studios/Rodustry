@@ -23,9 +23,13 @@ type Fields = {
 
 export type AsyncCore = typeof(setmetatable({} :: Fields, AsyncCore))
 
+local varsModule: any = nil
 -- Vars, on first use: it makes this.
 local function vars(): any
-	return (require :: any)("../Vars")
+	if varsModule == nil then
+		varsModule = (require :: any)("../Vars")
+	end
+	return varsModule
 end
 
 -- Makes Vars.unitPhysics and Vars.avoidance too, as Java's field initializer does.

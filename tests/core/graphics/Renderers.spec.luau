@@ -14,11 +14,11 @@ local Color = require("../../../src/core/arc/graphics/Color")
 local Core: any = require("../../../src/core/arc/Core")
 local Draw: any = require("../../../src/core/arc/graphics/g2d/Draw")
 local drawn = require("../../drawn")
-local DrawList = require("../../../src/view/DrawList")
 local EventType = require("../../../src/core/game/EventType")
 local Events = require("../../../src/core/arc/Events")
 local FloorRenderer = require("../../../src/core/graphics/FloorRenderer")
 local FrameBuffer = require("../../../src/core/arc/graphics/gl/FrameBuffer")
+local frames = require("../../frames")
 local GameState: any = require("../../../src/core/core/GameState")
 local Groups: any = require("../../../src/core/gen/Groups")
 local json = require("../../../tools/json")
@@ -78,23 +78,12 @@ local function find(name: string): any
 	return block
 end
 
-local function show(value: any): string
-	if type(value) ~= "table" then
-		return tostring(value)
-	end
-	local out = {}
-	for i, item in value do
-		out[i] = show(item)
-	end
-	return `[{table.concat(out, " ")}]`
-end
+local show = frames.show
 
 type Scene = {
 	list: any,
 	blocks: any,
-	buffers: { [any]: string },
-	projection: any,
-	noted: { number },
+	frame: frames.Frame,
 	lists: { [string]: any },
 	checked: { [any]: any },
 	-- The chunk of every step that was ever drawn, and those that were out of use at the end of a frame.
@@ -125,120 +114,24 @@ local function chunkOf(scene: Scene, step: any): { any }
 	error("a list that is no chunk's")
 end
 
--- What is on the frame's list, written as VectorsRenderers writes it, and the lists it draws, by their chunk.
+-- What is on the frame's list, and the lists it draws, by their chunk.
 local function events(scene: Scene): ({ any }, { [string]: any })
-	local list = scene.list
-	local out: { any }, lists: { [string]: any } = {}, {}
-	local targets = { "screen" }
-	for i = 0, list.count - 1 do
-		local kind, source = list:kind(i), list:source(i)
-		if kind == DrawList.PROJECTION then
-			scene.projection = source.val
-		elseif kind == DrawList.BLIT then
-			table.insert(out, { "blit", scene.buffers[source.texture] or "?", source.shader.name })
-		elseif kind == DrawList.CALL then
-			if source.name == "bufferBegin" then
-				local name = scene.buffers[source.buffer:getTexture()]
-				table.insert(targets, name)
-				table.insert(out, { "target", name })
-				if source.clear ~= nil then
-					local packed = Num.floatToRawIntBits(source.clear:toFloatBits()) % 4294967296
-					table.insert(out, { "clear", packed } :: { any })
-				end
-			elseif source.name == "bufferEnd" then
-				table.remove(targets)
-				table.insert(out, { "target", targets[#targets] })
-			elseif source.name == "list" then
-				assert.equal(scene.gone[source], nil, "a list out of use is drawn")
-				-- An empty one is as good as none: Java makes no draw call of it.
-				if source.list.count > 0 then
-					local chunk = table.clone(scene.steps[source] or chunkOf(scene, source))
-					scene.steps[source] = table.clone(chunk)
-					lists[table.concat(chunk, " ")] = source
-					if chunk[1] == "blocks" then
-						table.insert(chunk, list:layer(i))
-					end
-					table.insert(out, chunk)
-				end
-			else
-				table.insert(out, { source.name })
-			end
-		else
-			local m, noted = scene.projection, scene.noted
-			if m ~= nil and not (m[1] == noted[1] and m[5] == noted[2] and m[7] == noted[3] and m[8] == noted[4]) then
-				scene.noted = { m[1], m[5], m[7], m[8] }
-				table.insert(out, { "proj", m[1], m[5], m[7], m[8] } :: { any })
-			end
-			local command = drawn.command(list, i)
-			command[2] = scene.buffers[source] or command[2]
-			local shader = list:shader(i)
-			table.insert(out, if shader == nil then command else { "shaded", shader.name, command } :: { any })
+	local lists: { [string]: any } = {}
+	local out = frames.events(scene.frame, function(source: any, layer: number): { any }?
+		assert.equal(scene.gone[source], nil, "a list out of use is drawn")
+		-- An empty one is as good as none: Java makes no draw call of it.
+		if source.list.count == 0 then
+			return nil
 		end
-	end
-	assert.equal(targets, { "screen" }, "a frame buffer is left open")
+		local chunk = table.clone(scene.steps[source] or chunkOf(scene, source))
+		scene.steps[source] = table.clone(chunk)
+		lists[table.concat(chunk, " ")] = source
+		if chunk[1] == "blocks" then
+			table.insert(chunk, layer)
+		end
+		return chunk
+	end)
 	return out, lists
-end
-
-local function same(got: any, want: any): boolean
-	if got ~= nil and want ~= nil and want[1] == "p" then
-		-- A white pixel: x, y, color and layer.
-		return drawn.unlike(
-			got,
-			{ "r", "white", want[2], want[3], 0, 0, 1, 1, 0, want[4], 0, want[5], "normal", 0.25, 0.25, 0.75, 0.75 }
-		) == nil
-	elseif got == nil or want == nil or got[1] ~= want[1] then
-		return false
-	elseif got[1] == "shaded" then
-		return got[2] == want[2] and same(got[3], want[3])
-	elseif got[1] == "r" or got[1] == "q" then
-		return drawn.unlike(got, want) == nil
-	end
-	for k = 1, math.max(#got, #want) do
-		local equal = if got[1] == "proj" and k > 1 then drawn.near(got[k], want[k]) else got[k] == want[k]
-		if not equal then
-			return false
-		end
-	end
-	return true
-end
-
-local function compare(failures: { string }, where: string, got: { any }, want: { any })
-	for i = 1, math.max(#got, #want) do
-		if not same(got[i], want[i]) then
-			table.insert(failures, `{where}, step {i}: got {show(got[i])}, Java {show(want[i])} ({#got} and {#want})`)
-			return
-		end
-	end
-end
-
--- What a chunk's list holds, against Java's mesh of it: every sprite's name, and the corners of some.
-local function contents(list: any, want: any): string?
-	local names = want.names
-	if list.count ~= #names then
-		return `{list.count} sprites, Java {#names}`
-	end
-	for i = 0, list.count - 1 do
-		local name = vectors.names[names[i + 1] + 1]
-		if list:source(i).name ~= name then
-			return `sprite {i} is {list:source(i).name}, Java {name}`
-		end
-	end
-	local some, at = want.some, 0
-	for i = 0, list.count - 1, want.every do
-		for n = 0, 3 do
-			local x, y, color, u, v = list:corner(i, n)
-			local a, b, c, d, e = table.unpack(some, at + 1, at + 5)
-			at += 5
-			local near = math.abs(x - a) < 0.012 and math.abs(y - b) < 0.012
-			-- The page is 8192 pixels, and a texture coordinate on it 16 bits.
-			if not near or color ~= c or math.abs(u - d) > 0.01 or math.abs(v - e) > 0.01 then
-				local name = list:source(i).name
-				return `sprite {i} ({name}), corner {n}: {x} {y} {color} {u} {v}, Java {a} {b} {c} {d} {e}`
-			end
-		end
-	end
-	assert.equal(at, #some)
-	return nil
 end
 
 local function run(blocks: any, world: any, worldName: string): { string }
@@ -272,12 +165,7 @@ local function run(blocks: any, world: any, worldName: string): { string }
 			return not rules.fog or team == nil or team:isAI() or math.clamp(x, 0, world.width - 1) >= fogX
 		end,
 	}
-	local team = Team.sharded
-	Vars.player = {
-		team = function()
-			return team
-		end,
-	}
+	Vars.player = { team = Team.sharded }
 	Vars.control = {
 		input = {
 			isPlacing = function()
@@ -309,9 +197,7 @@ local function run(blocks: any, world: any, worldName: string): { string }
 	local scene: Scene = {
 		list = list,
 		blocks = blocks,
-		buffers = {},
-		projection = nil,
-		noted = { 0, 0, 0, 0 },
+		frame = frames.new(list),
 		lists = {},
 		checked = {},
 		steps = {},
@@ -343,7 +229,7 @@ local function run(blocks: any, world: any, worldName: string): { string }
 			rules.fog, fogX = on, x
 		end,
 		team = function(to)
-			team = Team.get(to)
+			Vars.player.team = Team.get(to)
 		end,
 		shadows = function(buildings, terrain)
 			blocks:updateShadows(buildings, terrain)
@@ -377,13 +263,13 @@ local function run(blocks: any, world: any, worldName: string): { string }
 	-- What was drawn since the last time, against Java's.
 	local function check(where: string, want: { any }, told: { any })
 		list:finish()
-		scene.buffers = {
+		scene.frame.buffers = {
 			[blocks.shadows:getTexture()] = "shadows",
 			[blocks.dark:getTexture()] = "dark",
 			[renderer.effectBuffer:getTexture()] = "effect",
 		}
 		local got, lists = events(scene)
-		compare(failures, where, got, want)
+		table.insert(failures, frames.difference(where, got, want))
 		for _, entry in told do
 			scene.lists[entry.list] = entry
 		end
@@ -393,7 +279,7 @@ local function run(blocks: any, world: any, worldName: string): { string }
 				table.insert(failures, `{where}: Java didn't draw the list {key}`)
 			elseif scene.checked[step] ~= entry then
 				scene.checked[step] = entry
-				local why = contents(step.list, entry)
+				local why = frames.contents(vectors.names, step.list, entry)
 				if why ~= nil then
 					table.insert(failures, `{where}, the list {key}: {why}`)
 				end
@@ -534,11 +420,7 @@ end
 local function unseen(blocks: any)
 	drawn.setupRenderer()
 	Core.atlas = atlas
-	Vars.player = {
-		team = function()
-			return Team.sharded
-		end,
-	}
+	Vars.player = { team = Team.sharded }
 	local ok, err = pcall(function()
 		-- Three chunks have room in a SpriteCache, until one of the last cache's is cached anew: its buffer's limit is
 		-- then what is used (SpriteCache.endCache), and getSpriteCapacity() reads the limit.
