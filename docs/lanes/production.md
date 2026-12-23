@@ -83,6 +83,20 @@ CI plays some of them each time. `RODUSTRY_MAPS=all lune run tests/run BundledMa
 minutes in one process, so run the parts side by side. Every file passed on 2026-12-23. Run it so after a change to the
 save format, the world's loading or `NetworkIO`.
 
+`lane/production-09-ends` (contains slice 8): the ends that were left. `Logic`, `Universe`, `Schematics`, `DataPatcher`
+and `ScreenUtils` are `tested`.
+
+- `Logic` and `SectorInfo.prepare` call a planet's generator always, as Java does, now that all four are ported.
+- `Logic.gameOver(winner)` shows `Vars.ui.restart` after three seconds and quiets `Vars.netClient`.
+- **A host reads pixels in `Core.graphics:readPixels(framebuffer, x, y, width, height)`** (`Graphics.luau` says how; a mock's
+  are 0). `ScreenUtils` is over it, and `Schematics.savePreview` over that. The PNGs are Java's byte for byte
+  (`liquids-previews.json`'s "saved" and "screens"). `Renderer.takeMapScreenshot`, the `liquids` lane's, can use
+  `ScreenUtils.getFrameBufferPixels(0, 0, w, h, true)` where it errors now.
+- **An array with nulls in it has its length as `n`**, content's too: `targetFlags` is `{ n = 1 }` for Java's `{null}`. Loop from
+  1 to `array.n or #array`, never `for _, x in array`, which gives `n` too. The content check compares the lengths. A patch
+  can put a null in an array or add one, and `FlyingAI` takes a null as "the closest target" in its place, where before
+  it always came last.
+
 ## Conventions and decisions
 
 - The building classes follow "A block's building class" in [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md).
@@ -106,9 +120,8 @@ Taken from other lanes on 2026-12-23, as the coordinator asked:
 
 - **From `api`: loading and saving a world, and maps from Mindustry's files, on `src/api`** (docs/API.md, "To come", its
   first line). `api` keeps `requestAssets` and `requestWorld`, the packets, snapshots and the rest of that list.
-- What is left in `core/Logic` and `game/Universe`, `Schematics.savePreview`, and `DataPatcher`'s null in an array.
 
-In this order: `lane/production-09-ends`, then `lane/production-10-api-worlds`.
+That is `lane/production-10-api-worlds`, built on `lane/api-13-snapshots`, which changes `src/api` too.
 
 Every parity scenario of the lane agrees with Java. What is left of the lane's files waits on others:
 
