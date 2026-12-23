@@ -18,7 +18,7 @@ export type Files = { resource: (path: string) -> buffer?, close: () -> () }
 
 -- What the game reads long after it has loaded: the credits, what logic calls each thing, and what is in the place of a
 -- picture that doesn't load.
-local LATER = { "contributors", "logicids.dat", "sprites/error.png" }
+local LATER = { "contributors", "logicids.dat", "sprites/block_colors.png", "sprites/error.png" }
 
 function Files.new(): Files
 	local remote = ReplicatedStorage:WaitForChild(GameFiles.REMOTE) :: RemoteFunction
