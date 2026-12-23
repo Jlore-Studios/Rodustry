@@ -44,6 +44,13 @@ See [LANES.md](../LANES.md).
    upstream. `BuildingDraws.spec` holds them to Java's over 90 buildings.
    `VectorsView`'s Recorder also lists which draws had a shader (`shaded`).
 
+6. `lane/view-06-blocks`: the defense blocks but the turrets, the power blocks and a block under construction draw, and
+   `Block.drawPotentialLinks` and `findPlan` work. `WorldDraws.spec` holds them to Java's over ten small worlds: each
+   building in one to three random states, placing each block, and a node's links among plans. `EnvironmentMaps.spec` is a
+   second check on the floors, walls and overlays, over 22 maps. It found that a draw list couldn't take a smooth colored
+   floor's quad, whose corners have no mix color. The text a target dummy and a thermal generator end with waits for fonts.
+   Long lists (a dashed circle is hundreds of lines) are written as their length and every 13th draw (`sampled`).
+
 ## The sprites
 
 - `sh tools/sprites/run.sh` runs upstream's sprite generator and packer in `upstream/`, then writes
@@ -59,19 +66,28 @@ See [LANES.md](../LANES.md).
 
 ## Next
 
-Each block lane draws its own blocks (`load`, `icons`, `drawPlace`, `draw`), as `payloads` and `production` have done.
-`BlockRegions.spec` counts the blocks that still wait for that (its `waiting`).
+The other lanes draw their own blocks (`load`, `icons`, `drawPlace`, `draw`). `BlockRegions.spec` counts the blocks that
+still wait for that (its `waiting`). The renderers in `graphics/` and `core/Renderer` are the `pathfinding` lane's now, and
+sounds and music the `systems` lane's.
 
-1. `FloorRenderer` and `BlockRenderer`: a floor chunk and a chunk of cached blocks are each a draw list of their own, which
-   the frame's list says to draw, so a host bakes or keeps one until it is made anew. A frame buffer is two steps of the
-   list. Upstream's `CacheBatch` ignores layers, blending and mix colors, and so should the port's.
-   They need `production`'s slice 4 (#113), which draws the floors and walls. The branch `lane/view-05-environment` has a
-   second check on those to bring in: `environmentdraws.json`, 22 maps of every floor, overlay and wall. It found
-   `RemoveOre` and `RemoveWall` drawing a plan without an alpha wrong, and `WobbleProp`'s `0.4f` kept as a double.
-2. The other renderers in `graphics/`, and `core/Renderer`. A view must not move the simulation's random numbers.
-   Upstream's drawing code uses the shared `Mathf.rand` in places (`DrawFlame`, `EffectSpawnerPart`, the ground's dust), so
-   the renderer should put a state of its own in it while it draws.
-3. `Pixmap` (`arc` waits for it), sounds and music, then `graphics/g3d`.
+1. `Pixmap`, `PixmapIO` and the packer in `arc/graphics`, which `arc`, `Block.createIcons` and `Drawf.checkBleed` wait for,
+   then the logic displays and the canvas, which draw into frame buffers and pixmaps.
+2. What is left of `arc/graphics`, with `graphics/g3d`.
+
+## For the renderers
+
+- A chunk of floor, or of cached blocks, can be a draw list of its own, which a `CALL` step of the frame's list draws, so a
+  host bakes it and keeps it until it is made anew. A frame buffer's begin, end, clear and blit can be such steps too.
+- Upstream's `CacheBatch` ignores layers, blending and mix colors. The floor's batch grows each sprite by 0.04 where
+  `growSprites` is set.
+- **A gap in `DrawList`:** upstream hands the batch's matrices to Gl as it flushes, so code that changes the projection in
+  place (`Draw.proj():setOrtho`, `Draw.proj(x, y, w, h)`) needs no call. The list only notes a matrix that is set. The next
+  draw could compare them and note a change.
+- A view must not move the simulation's random numbers. Upstream's drawing uses the shared `Mathf.rand` in places
+  (`DrawFlame`, `EffectSpawnerPart`, the ground's dust), so the renderer should put a state of its own in it while it draws.
+- `core/Renderer.luau` holds only the lasers' and bridges' opacities, the same as in the `distribution` lane's branch.
+- To hold a renderer to Java's: put a `Recorder` in its `batch` field, as `VectorsView.renderer` makes one without its
+  constructor.
 
 ## Needs
 

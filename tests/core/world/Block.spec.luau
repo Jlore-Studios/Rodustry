@@ -4,7 +4,6 @@
 -- consumers. The world, rendering, UI and payload consumer paths error not yet ported (see the
 -- module's header).
 
-local InputHandler: any = require("../../../src/core/input/InputHandler")
 local LAccess = require("../../../src/core/logic/LAccess")
 local Senseable = require("../../../src/core/logic/Senseable")
 local assert = require("../../assert")
@@ -31,6 +30,7 @@ local ConsumePowerCondition = require("../../../src/core/world/consumers/Consume
 local ConsumePowerDynamic = require("../../../src/core/world/consumers/ConsumePowerDynamic")
 local ContentType = require("../../../src/core/ctype/ContentType")
 local Env = require("../../../src/core/world/meta/Env")
+local InputHandler = require("../../../src/core/input/InputHandler")
 local Item = require("../../../src/core/type/Item")
 local Planet = require("../../../src/core/type/Planet")
 local ItemStack = require("../../../src/core/type/ItemStack")
@@ -895,6 +895,23 @@ return {
 			end
 			assert.equal(Block.findPlan(query, 2, 3, none), { 2, 3, 1, none })
 			assert.equal(Block.findPlan(query, 2, 3, 5, none), { 2, 3, 5, none })
+			assert.equal(
+				Block.findPlan(Seq.with({}), 0, 0, function()
+					return true
+				end),
+				nil
+			)
+			local asked: any = {}
+			local tree = InputHandler.QueryEachable.new({
+				find = function(_self: any, x: number, y: number, w: number, h: number)
+					asked = { x, y, w, h }
+					return "a plan"
+				end,
+			}, {})
+			assert.equal(Block.findPlan(tree, 3, 4, function() end), "a plan")
+			assert.equal(asked, { 20, 28, 8, 8 })
+			assert.equal(Block.findPlan(tree, 3, 4, 2, function() end), "a plan")
+			assert.equal(asked, { 16, 24, 16, 16 })
 			assert.equal(block:isFloor(), false)
 			assert.equal(block:isOverlay(), false)
 			assert.equal(block:environmentBuildable(), true, "shown on every planet while the set is empty")
@@ -1014,7 +1031,7 @@ return {
 		end)
 	end,
 
-	["drawing with a font, a pixmap or the node lasers errors by name"] = function()
+	["drawing with a font or a pixmap errors by name"] = function()
 		withWorld(function()
 			local block = newBlock()
 			for name, what in
@@ -1028,10 +1045,6 @@ return {
 				end, `not yet ported ({what})`, name)
 			end
 			block:drawPotentialLinks(0, 0)
-			block.hasPower = true
-			assert.errors(function()
-				block:drawPotentialLinks(0, 0)
-			end, "not yet ported (the power nodes' lasers)")
 			block:setStats()
 			assert.equal(block.stats.useCategories, true, "setStats runs")
 		end)
