@@ -196,4 +196,19 @@ tests["a new game's content makes new default values"] = function()
 	assert.equal(JsonIO.write(Rules.new()), "{teams:{},attributes:{},objectives:[]}")
 end
 
+tests["the default filters leave out what the editor hides"] = function()
+	inGame()
+	local function scattersOn(floor: any): number
+		return maps:readFilters(nil):select(function(filter: any): boolean
+			return filter.flooronto == floor
+		end).size
+	end
+	local floor = Vars.content:block("stone")
+	assert.equal(scattersOn(floor), 1)
+	floor.inEditor = false
+	local count = scattersOn(floor)
+	floor.inEditor = true
+	assert.equal(count, 0)
+end
+
 return tests

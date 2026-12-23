@@ -1019,6 +1019,13 @@ public class VectorsSaves{
         for(Class<?> t : types) for(String n : names) jsonRead(t, n);
         for(String s : new String[]{"{item:lead,amount:3}", "{item:lead}", "{amount:3}", "{item:nope,amount:2.5}"}) jsonRead(ItemStack.class, s);
         for(String s : new String[]{"[a,b]", "[]", "null", "[1,true,null]", "a"}) jsonRead(String[].class, s);
+        for(String s : new String[]{"[]", "[0,5,-3,127]"}){
+            for(var type : new Class<?>[]{byte[].class, short[].class, int[].class, long[].class, float[].class, double[].class}) jsonRead(type, s);
+        }
+        jsonRead(short[].class, "[300,-32768]");
+        jsonRead(long[].class, "[4294967296,-1099511627776,9007199254740991]");
+        jsonRead(float[].class, "[0.1,1e20,-2.5]");
+        jsonRead(double[].class, "[0.1,1e20,-2.5,3000000000]");
         for(String s : new String[]{"{}", "{wavesLasted:3,buildingsBuilt:7}"}) jsonRead(GameStats.class, s);
 
         for(var filter : mindustry.maps.Maps.allFilterTypes){
@@ -1062,7 +1069,7 @@ public class VectorsSaves{
         for(int i = 0; i < 40; i++) jsonRead(MapObjectives.class, JsonIO.write(randomObjectives(r)));
         for(int i = 0; i < 40; i++) jsonRead(MapObjectives.ObjectiveMarker.class, JsonIO.json.toJson(randomMarker(r), MapObjectives.ObjectiveMarker.class));
         for(String s : new String[]{
-            "[{class:Item,item:copper,parents:[]},{class:Timer,parents:[0,1,5,-1],editorPos:65538}]", "[{class:item}]", "[{class:Item}]", "[{parents:[]}]", "[{class:Nope,parents:[]}]", "{}",
+            "[{class:Item,item:copper,parents:[]},{class:Timer,parents:[0,1,2,5,-1],editorPos:65538}]", "[{class:item}]", "[{class:Item}]", "[{parents:[]}]", "[{class:Nope,parents:[]}]", "{}",
             "[{class:mindustry.game.MapObjectives$FlagObjective,flag:a,parents:[]}]", "[{class:Flag,flag:a,markers:[{class:Minimap,world:true,minimap:false},{class:point,light:3}],parents:[]}]", "[{class:FlagObjective,parents:[]}]"
         }) jsonRead(MapObjectives.class, s);
         for(int i = 0; i < 15; i++){
