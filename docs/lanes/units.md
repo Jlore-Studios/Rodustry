@@ -89,6 +89,14 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
       `UnitIcons.spec`, all 714 images that the 70 types pack as they are and with random fields (units-icons.json).
     - Mutation check: 121 of 127 mutants fail the specs. The 6 left change nothing: an empty parent's method, an error's
       level, freeing a slice no one keeps, a check that `makeOutline` repeats, and whole turns before a `mod`.
+11. **`lane/units-11-display`: what the stats, the bars and a unit's own table show.** The filter `UnitType.setStats` gives
+    `StatValues.drillables`, `UnitType.display`, `PayloadComp.contentInfo`, the bars of `ForceFieldAbility` and
+    `ShieldArcAbility`, `Ability.displayTable` (Java's `display(Table)`), and the count `UnitType.drawItems` writes.
+    `UnitType` and every ability are whole.
+    - Proof: `UnitStats.spec`, the blocks Java's filter passes for 48 mixes of tier, floors, walls and double tap.
+      `UnitScreens.spec`, 27 cases of `VectorsUnitsScreens.java`: each step's whole tree and drawing.
+    - Mutants: 12 of 12 for the filter; of the rest, 6 left change nothing (a cell that fills has nothing to align, and a
+      cell's `height(0)` is no limit).
 
 ## Decisions
 
@@ -121,15 +129,24 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 
 ## Next
 
-11. On the ui lane's `Bar`, `Styles` and `Image`: `ForceFieldAbility` and `ShieldArcAbility`'s bars, `Ability.displayTable`
-    and `UnitType.display`.
-12. On the arc lane's fonts and the ui lane's `Fonts`: the count `UnitType.drawItems` writes.
+The coordinator gave the lane these of `mindustry/ui/fragments`, on top of its row in LANES.md. The ui lane keeps chat,
+console, player list, menu, loading, fade and performance. Smaller ones first:
+
+1. Slice 12: `BlockConfigFragment`, `PlanConfigFragment`, `BlockInventoryFragment`.
+2. `HintsFragment` and `MinimapFragment` (which draws with `graphics/MinimapRenderer`).
+3. `PlacementFragment`.
+4. `HudFragment`.
+
+Each is a case of `VectorsUnitsScreens.java` and of a spec of its own, on the ui lane's `tests/screens.luau`. Run the three
+recorders together: `VectorsUiStyles`, `VectorsUiScreens`, `VectorsUnitsScreens`. Their fonts have only the letters
+"abcxMFE" and the icons: text of others draws nothing, so give a case that draws digits a font of its own (`digits()`).
 
 ## Needs
 
-- **ui:** `mindustry/ui/Bar` and `Styles`, and `Label` and `Image` for the tables.
-- **ui:** `Fonts.outline`, for the count of items a local player's unit carries.
 - **view:** `Effect.at` and `Effect.shake` on a client. Headless they do nothing, as Java's do.
+- **systems:** its `lane/systems-05-sounds` gives this lane's weapons, abilities, unit types and weather their sounds.
+  `Weapon` and `Weather` are whole with it, and with the power lane's `StatValues.ammo`. It conflicts with slice 9 in a
+  few headers and lines beside `addStats`: keep both.
 - **systems:** `Logic.updateWeather` and the weather part of `play` can use `Weather` now: `Weather.createWeather`,
   `isActive`, and `Groups.weather` for the environment's attributes.
 
