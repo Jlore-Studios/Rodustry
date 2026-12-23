@@ -490,7 +490,7 @@ function Game.begin(self: Game)
 	end
 	local given = self.coming :: Given
 	self.coming = nil
-	if self.world ~= nil then
+	if self.world ~= nil and not self.world:isClosed() then
 		keepDate(self, 0)
 		rememberKicked(self)
 		self.world:close()
