@@ -1,17 +1,17 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/PowerGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, stats, drawer and GeneratorBuild; no bars.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the overloads the translation renames, no sounds.
 
 -- A block that makes power: powerProduction a tick at full efficiency, and an explosion on
 -- destruction shaped by the explosion fields.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - UI: setBars' power bar is stored under its name, its contents error, as every bar's
---     do. The sounds are nil, as every block's are.
+-- The sounds are nil, as every block's are.
+local Bar = require("../../../ui/Bar")
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")
 local Bullets = require("../../../content/Bullets")
+local Core = require("../../../arc/Core")
 local Damage = require("../../../entities/Damage")
 local DrawDefault = require("../../draw/DrawDefault")
 local Effect = require("../../../entities/Effect")
@@ -21,10 +21,12 @@ local Fx = require("../../../content/Fx")
 local Geometry = require("../../../arc/math/geom/Geometry")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Pal = require("../../../graphics/Pal")
 local PowerDistributor = require("./PowerDistributor")
 local Puddles = require("../../../entities/Puddles")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
+local Strings = require("../../../arc/util/Strings")
 local Team = require("../../../game/Team")
 local Time = require("../../../arc/util/Time")
 local Tmp = require("../../../arc/util/Tmp")
@@ -36,10 +38,6 @@ local PowerGenerator = setmetatable({}, PowerDistributor)
 PowerGenerator.__index = PowerGenerator
 
 export type PowerGenerator = any
-
-local function notPorted(what: string): never
-	error(`PowerGenerator: not yet ported ({what})`, 3)
-end
 
 function PowerGenerator.construct(self: PowerGenerator, name: string)
 	PowerDistributor.construct(self, name)
@@ -106,8 +104,16 @@ function PowerGenerator.setBars(self: PowerGenerator)
 	Block.setBars(self)
 
 	if self.hasPower and self.outputsPower then
-		self:addBar("power", function(_entity: any): any
-			return notPorted("UI")
+		self:addBar("power", function(entity: any): any
+			return Bar.new(function(): string
+				return Core.bundle:format("bar.poweroutput", {
+					Strings.fixed(f32(f32(entity:getPowerProduction() * 60) * entity.timeScale), 1),
+				})
+			end, function(): any
+				return Pal.powerBar
+			end, function(): number
+				return entity.productionEfficiency
+			end)
 		end)
 	end
 end

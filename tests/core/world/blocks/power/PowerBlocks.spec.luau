@@ -148,9 +148,6 @@ return keep({ Vars }, {
 
 		gen:init()
 		assert.truthy(gen.barMap:containsKey("power"))
-		assert.errors(function()
-			gen.barMap:get("power")({})
-		end, "not yet ported (UI)")
 	end,
 
 	["ConsumeGenerator's init finds its filters, shares its multipliers and lights up"] = function()
@@ -213,9 +210,6 @@ return keep({ Vars }, {
 		assert.equal(gen:rotatedOutput(0, 0), false)
 		gen:init()
 		assert.truthy(gen.barMap:containsKey("heat"))
-		assert.errors(function()
-			gen.barMap:get("heat")({})
-		end, "not yet ported (UI)")
 		gen:setStats()
 		assert.equal(gen.stats.useCategories, true, "setStats runs")
 	end,
@@ -384,7 +378,10 @@ return keep({ Vars }, {
 		assert.equal(gen.rebuildable, false)
 		assert.equal(gen.explosionRadius, 16)
 		assert.equal(gen.explosionDamage, 1500)
-		assert.equal(gen.explodeEffect, nil, "its MultiEffect isn't ported")
+		local shock, smoke = gen.explodeEffect.effects[1], gen.explodeEffect.effects[2]
+		assert.truthy(rawequal(shock, Fx.bigShockwave))
+		assert.truthy(rawequal(smoke.effect, Fx.titanSmoke))
+		assert.equal(smoke.color:toString(), "e3ae6fff")
 		assert.equal(gen.explosionPuddles, 70)
 		assert.equal(gen.explosionPuddleRange, 48, "six tiles")
 		assert.truthy(rawequal(gen.explosionPuddleLiquid, content:liquid("slag")))
@@ -476,9 +473,6 @@ return keep({ Vars }, {
 		assert.truthy(node.barMap:containsKey("power"))
 		assert.truthy(node.barMap:containsKey("batteries"))
 		assert.truthy(node.barMap:containsKey("connections"))
-		assert.errors(function()
-			node.barMap:get("power")({})
-		end, "not yet ported (UI)")
 	end,
 
 	["PowerNode's configs link and unlink buildings in range, and merge and split their graphs"] = function()

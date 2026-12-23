@@ -9,9 +9,11 @@ local keep = require("../../../keep")
 local stattrees = require("../../../stattrees")
 
 local Attribute = require("../../../../src/core/world/meta/Attribute")
+local Color = require("../../../../src/core/arc/graphics/Color")
 local ContentType = require("../../../../src/core/ctype/ContentType")
 local Core = require("../../../../src/core/arc/Core")
 local GameState = require("../../../../src/core/core/GameState")
+local ImageButton = require("../../../../src/core/arc/scene/ui/ImageButton")
 local ItemStack = require("../../../../src/core/type/ItemStack")
 local LiquidStack = require("../../../../src/core/type/LiquidStack")
 local Num = require("../../../../src/core/java/Num")
@@ -23,6 +25,9 @@ local Stat = require("../../../../src/core/world/meta/Stat")
 local StatValues = require("../../../../src/core/world/meta/StatValues")
 local Stats = require("../../../../src/core/world/meta/Stats")
 local Table = require("../../../../src/core/arc/scene/ui/layout/Table")
+local Team = require("../../../../src/core/game/Team")
+local TextureRegionDrawable = require("../../../../src/core/arc/scene/style/TextureRegionDrawable")
+local Tile: any = require("../../../../src/core/world/Tile")
 local Vars = require("../../../../src/core/Vars")
 
 local f32 = Num.f32
@@ -381,6 +386,39 @@ return keep({ Core, Vars }, {
 				end
 			end
 			assert.none(wrong, "calls that don't show Java's elements")
+		end)
+	end,
+
+	["a light's button picks its color"] = function()
+		stattrees.with(java, function()
+			local Styles: any = require("../../../../src/core/ui/Styles")
+			local Icon: any = require("../../../../src/core/gen/Icon")
+			Styles.cleari = ImageButton.ImageButtonStyle.new()
+			Styles.cleari.imageDown = TextureRegionDrawable.new(stattrees.region("clear-down"))
+			Icon.pencil = TextureRegionDrawable.new(stattrees.region("icon-pencil"))
+			local block: any = named("illuminator")
+			for _, case in java.lights do
+				local light = block:newBuilding():create(block, Team.sharded)
+				light.tile = Tile.new(3, 3)
+				light.color = case[1]
+				local t = Table.new()
+				light:buildConfiguration(t)
+				assert.equal(tree(t), case[3])
+				local shown: { any } = {}
+				Vars.headless = true
+				Vars.ui = {
+					picker = {
+						show = function(_self: any, color: any, alpha: boolean, cons: (any) -> ())
+							shown = { color:toString(), alpha }
+							cons(Color.new():setInt(case[2]))
+						end,
+					},
+				}
+				t:getCells():first():get():fireClick()
+				Vars.ui, Vars.headless = nil, false
+				assert.equal(shown, { case[4], case[5] })
+				assert.equal(light.color, case[6])
+			end
 		end)
 	end,
 

@@ -1,6 +1,6 @@
 // Rodustry: original file (GPL-3.0).
 // Test vectors for the power lane, written to RODUSTRY_OUT/vectors: buildvisibility.json is what each BuildVisibility
-// answers in every state, powerdraws.json what the power blocks draw (Draws says how), stattexts.json and statelements.json
+// answers in every state, powerbars.json what the power blocks' bars show (bars says how), powerdraws.json what the power blocks draw (Draws says how), stattexts.json and statelements.json
 // what stats show (statTexts and Trees), and powerworld.json what
 // upstream's power blocks and graphs do in small headless worlds. A replay runs each of those scenarios in the port and holds it to these numbers bit for bit.
 //
@@ -70,6 +70,7 @@ public class VectorsPower{
         Files.createDirectories(dir);
         launch();
         Files.write(dir.resolve("powerworld.json"), scenarios().getBytes(StandardCharsets.UTF_8));
+        Files.write(dir.resolve("powerbars.json"), bars().getBytes(StandardCharsets.UTF_8));
         Files.write(dir.resolve("buildvisibility.json"), visibility().getBytes(StandardCharsets.UTF_8));
         Files.write(dir.resolve("stattexts.json"), statTexts().getBytes(StandardCharsets.UTF_8));
         // last, since it puts an atlas and a player in, and loads the blocks
@@ -625,6 +626,31 @@ public class VectorsPower{
             op("move", at(x, y) + ", \"x2\": " + x2 + ", \"y2\": " + y2);
         }
 
+        /** What each building's bars show. */
+        @SuppressWarnings("unchecked")
+        void bars() throws Exception{
+            sort();
+            StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+            for(Building b : buildings()){
+                StringJoiner bars = new StringJoiner(", ", "[", "]");
+                var map = (OrderedMap<String, Func<Building, mindustry.ui.Bar>>)findField(b.block.getClass(), "barMap").get(b.block);
+                for(String key : map.keys()){
+                    mindustry.ui.Bar bar = map.get(key).get(b);
+                    float value = field(bar, "value"), last = field(bar, "lastValue");
+                    bar.act(0f);
+                    bars.add("[" + quote(key) + ", " + quote(findField(bar.getClass(), "name").get(bar).toString()) + ", " + quote(bar.color.toString()) + ", "
+                        + quote(findField(bar.getClass(), "blinkColor").get(bar).toString()) + ", " + bits(value) + ", " + bits(last) + ", "
+                        + bits(((Floatp)findField(bar.getClass(), "fraction").get(bar)).get()) + "]");
+                }
+                out.add("[" + b.pos() + ", " + bars + "]");
+            }
+            op("bars", "\"out\": " + out);
+        }
+
+        static float field(Object of, String name) throws Exception{
+            return findField(of.getClass(), name).getFloat(of);
+        }
+
         /** Tells a building it was built over others, which then go. */
         void overwrote(int x, int y, int... over){
             sort();
@@ -978,6 +1004,143 @@ public class VectorsPower{
             for(Runnable r : restore) r.run();
             return json + "\n], \"rand\": " + rand() + "}";
         }
+    }
+
+    /** What each bar's text is made of, by its key. */
+    static final String[][] BARS = {{"bar.poweroutput", "makes {0}"}, {"bar.powerbalance", "balance {0}"}, {"bar.powerstored", "{0} of {1}"},
+        {"bar.powerlines", "{0} / {1} lines"}, {"bar.heatpercent", "{0} heat, {1}%"}, {"bar.poweramount", "holds {0}"}, {"bar.items", "{0} items"},
+        {"bar.heat", "Heat"}, {"bar.input", "In"}, {"bar.output", "Out"}, {"bar.instability", "Instability"}};
+
+    /**
+     * What every building's bars show, in worlds with powerworld.json's ops and one more, "bars": for each building, by
+     * position, [position, [[name, text, color, the color it blinks, value, last value, fraction]...]], after the first update.
+     * A bar with no text yet has none.
+     */
+    static String bars() throws Exception{
+        I18NBundle old = Core.bundle;
+        Core.bundle = I18NBundle.createEmptyBundle();
+        Scenario.findField(I18NBundle.class, "formatter").set(Core.bundle, new TextFormatter(Locale.ROOT, true));
+        StringJoiner texts = new StringJoiner(", ", "{", "}");
+        for(String[] bar : BARS){
+            Core.bundle.getProperties().put(bar[0], bar[1]);
+            texts.add(quote(bar[0]) + ": " + quote(bar[1]));
+        }
+        String billions = UI.billions, millions = UI.millions, thousands = UI.thousands;
+        UI.billions = "B";
+        UI.millions = "M";
+        UI.thousands = "K";
+        StringJoiner out = new StringJoiner(",\n", "{\"texts\": " + texts + ",\n\"scenarios\": [\n", "\n]}\n");
+
+        // Graphs with and without batteries, production and need, from none of each to more than a thousand a second.
+        Scenario s = new Scenario("balance", 40, 24).balance();
+        s.put("test-generator", 4, 4);
+        s.put("battery", 5, 4);
+        s.put("test-consumer", 6, 4);
+        s.put("test-buffer", 7, 4);
+        s.put("power-node", 5, 5);
+        s.put("power-node-large", 10, 6);
+        s.put("diode", 9, 10);
+        s.put("battery", 8, 10);
+        s.put("battery-large", 11, 10);
+        s.put("diode", 20, 10, 1, Team.sharded);
+        s.put("power-node", 20, 11);
+        s.put("beam-node", 26, 4);
+        s.put("beam-node", 30, 4);
+        s.put("beam-tower", 26, 12);
+        s.put("surge-tower", 34, 18);
+        s.put("illuminator", 30, 10);
+        s.put("test-dynamic", 26, 5);
+        s.bars();
+        s.step(3, 3, 1f);
+        s.bars();
+        s.link(5, 5, 10, 6);
+        s.set(4, 4, "productionEfficiency", 1f);
+        s.step(9, 9, 1f);
+        s.bars();
+        s.set(4, 4, "productionEfficiency", 77.7f);
+        s.status(8, 10, 0.37f);
+        s.status(11, 10, 0.81f);
+        s.boost(4, 4, 1.75f, 200f);
+        s.items(26, 5, Items.copper, 13);
+        s.step(70, 70, 1f);
+        s.bars();
+        s.set(4, 4, "productionEfficiency", -31000f);
+        s.items(26, 5, Items.copper, 80);
+        s.step(70, 70, 1.3f);
+        s.bars();
+        for(float made : new float[]{0.4f, 2f, 9f, 1.2e4f, 0.1f, 3.3e7f, 7e14f, Float.POSITIVE_INFINITY, Float.NaN}){
+            s.set(4, 4, "productionEfficiency", made);
+            s.step(70, 70, 1f);
+            s.bars();
+            // What the graph last saw, not what is so now.
+            s.enabled(6, 4, false);
+            s.enabled(4, 4, false);
+            s.bars();
+            s.enabled(6, 4, true);
+            s.enabled(4, 4, true);
+        }
+        out.add(s.end());
+
+        // Diodes, each way around, between batteries that hold more behind than in front, less, as much, and none.
+        s = new Scenario("diodes", 40, 12);
+        float[][] held = {{0.9f, 0.1f}, {0.2f, 0.6f}, {0.5f, 0.5f}, {1f, 0f}};
+        for(int i = 0; i < held.length; i++){
+            s.put("battery", 3 + i * 8, 4);
+            s.put("diode", 4 + i * 8, 4, i % 2 * 2, Team.sharded);
+            s.put("battery", 5 + i * 8, 4);
+            // A graph of nothing but batteries never updates its numbers.
+            s.put("test-generator", 2 + i * 8, 4);
+            s.put("test-consumer", 6 + i * 8, 4);
+            s.status(3 + i * 8, 4, held[i][0]);
+            s.status(5 + i * 8, 4, held[i][1]);
+        }
+        s.put("diode", 20, 9, 1, Team.sharded);
+        s.put("battery", 20, 10);
+        s.bars();
+        s.step(1, 1, 1f);
+        s.bars();
+        s.step(5, 5, 1f);
+        s.bars();
+        out.add(s.end());
+
+        // Every generator and reactor, from cold to past its limits, some of them sped up.
+        s = new Scenario("reactors", 60, 40);
+        Seq<Block> blocks = content.blocks().select(b -> b instanceof PowerGenerator && !b.name.startsWith("test-"));
+        IntSeq places = new IntSeq();
+        int x = 4, y = 4;
+        for(Block block : blocks){
+            s.put(block.name, x, y);
+            places.add(Point2.pack(x, y));
+            x += 7;
+            if(x > 54){
+                x = 4;
+                y += 7;
+            }
+        }
+        s.bars();
+        Rand rand = new Rand(77);
+        for(int round = 0; round < 12; round++){
+            for(int i = 0; i < blocks.size; i++){
+                Block block = blocks.get(i);
+                int px = Point2.x(places.get(i)), py = Point2.y(places.get(i));
+                s.set(px, py, "productionEfficiency", round == 0 ? 1f : rand.random(-0.2f, 2f));
+                if(round % 3 == 1) s.boost(px, py, rand.random(1f, 3f), 1000f);
+                if(block instanceof NuclearReactor) s.set(px, py, "heat", rand.random(-0.1f, 1.2f));
+                if(block instanceof HeaterGenerator) s.set(px, py, "heat", round == 1 ? 0f : rand.random(0f, 20f));
+                if(block instanceof VariableReactor){
+                    s.set(px, py, "heat", round == 1 ? 0f : round == 2 ? -3.7f : rand.random(0f, 200f));
+                    s.set(px, py, "instability", rand.random(-0.1f, 1.2f));
+                }
+            }
+            s.bars();
+        }
+        out.add(s.end());
+
+        UI.billions = billions;
+        UI.millions = millions;
+        UI.thousands = thousands;
+        Core.bundle = old;
+        return out.toString();
     }
 
     static String scenarios() throws Exception{
@@ -2555,6 +2718,7 @@ public class VectorsPower{
      *   heat's bits, tree or null].
      * - "content" is every content's stats that aren't plain text, nor have a widget Trees doesn't know: [type, name,
      *   [[stat, [tree or null for each value]]]].
+     * - "lights" are an illuminator's button, and what the color it picks does (lights says how).
      * - "bare" are [name, tree, tree] of a value in a table of no cells, and of one.
      * - "calls" are [name, arguments..., tree] of each factory with arguments of its own. A float is ["f", bits].
      * - "maps" are [attribute, the other arguments, steps] of lists of floors. A step is [playing, map, every how many blocks
@@ -2633,6 +2797,51 @@ public class VectorsPower{
             }
             Vars.state.set(GameState.State.menu);
             Vars.state.rules.planet = mindustry.content.Planets.serpulo;
+            return out.toString();
+        }
+
+        /** A color picker that tells what it was given, and gives a color back. */
+        static class Picks extends mindustry.ui.dialogs.ColorPicker{
+            String given;
+            int back;
+
+            @Override
+            public void show(Color color, boolean alpha, Cons<Color> consumer){
+                given = quote(color.toString()) + ", " + alpha;
+                consumer.get(new Color(back));
+            }
+        }
+
+        /** A light's button: [its color, the color picked, tree, the color the picker is given, whether it has alpha, the light's color after]. */
+        static String lights() throws Exception{
+            mindustry.ui.Styles.cleari = new arc.scene.ui.ImageButton.ImageButtonStyle();
+            mindustry.ui.Styles.cleari.imageDown = drawable("clear-down");
+            Icon.pencil = (arc.scene.style.TextureRegionDrawable)drawable("icon-pencil");
+            var light = Blocks.illuminator;
+            Player had = Vars.player;
+            StringJoiner out = new StringJoiner(",\n", "[", "]");
+            for(int[] colors : new int[][]{{0xffffffff, 0x12345678}, {0x80a0c0ff, 0xff0000ff}, {0x01020304, 0x00000000}}){
+                var build = (LightBlock.LightBuild)light.newBuilding().create(light, Team.sharded);
+                build.tile = new Tile(3, 3);
+                build.color = colors[0];
+                arc.scene.ui.layout.Table table = new arc.scene.ui.layout.Table();
+                build.buildConfiguration(table);
+                Picks picks = allocate(Picks.class);
+                picks.back = colors[1];
+                UI made = allocate(UI.class);
+                made.picker = picks;
+                String tree = tree(table);
+                Seq<arc.scene.ui.ImageButton> found = new Seq<>();
+                buttons(table, found);
+                Vars.headless = true;
+                Vars.player = null;
+                Vars.ui = made;
+                found.first().fireClick();
+                Vars.ui = null;
+                Vars.player = had;
+                Vars.headless = false;
+                out.add("[" + colors[0] + ", " + colors[1] + ", " + quote(tree) + ", " + picks.given + ", " + build.color + "]");
+            }
             return out.toString();
         }
 
@@ -3268,6 +3477,7 @@ public class VectorsPower{
                 for(int i = 0; i < longs.size; i++) amounts.add("[" + quote(longs.get(i) + "") + ", " + quote(UI.formatAmount(longs.get(i))) + "]");
                 out.append(",\n\"amounts\": ").append(amounts);
                 out.append(",\n\"heats\": ").append(heats());
+                out.append(",\n\"lights\": ").append(lights());
                 out.append(",\n\"bare\": ").append(bare());
                 out.append(",\n\"content\": ").append(contents());
                 weapons();

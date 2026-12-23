@@ -1,14 +1,13 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/ImpactReactor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, statWarmup, setStats, the drawer and ImpactReactorBuild; no bar contents.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: no sounds.
 
 -- A reactor that takes power to start and then makes far more: warmup climbs toward 1 only
 -- at full efficiency and power, and production goes as its fifth power.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - UI: the power bar is stored, its contents error. setBars writes stats.timePeriod as
---     upstream's does when a stats table is there (a content build's dumped one). The sounds
---     are nil, as every block's are.
+-- setBars writes stats.timePeriod as upstream's does when a stats table is there (a content build's dumped one). The sounds
+-- are nil, as every block's are.
+local Bar = require("../../../ui/Bar")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")
 local Core = require("../../../arc/Core")
@@ -24,6 +23,7 @@ local Fx = require("../../../content/Fx")
 local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Pal = require("../../../graphics/Pal")
 local PowerGenerator = require("./PowerGenerator")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
@@ -36,10 +36,6 @@ local ImpactReactor = setmetatable({}, PowerGenerator)
 ImpactReactor.__index = ImpactReactor
 
 export type ImpactReactor = any
-
-local function notPorted(what: string): never
-	error(`ImpactReactor: not yet ported ({what})`, 3)
-end
 
 function ImpactReactor.construct(self: ImpactReactor, name: string)
 	PowerGenerator.construct(self, name)
@@ -81,8 +77,18 @@ function ImpactReactor.setBars(self: ImpactReactor)
 	end
 	PowerGenerator.setBars(self)
 
-	self:addBar("power", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("power", function(entity: any): any
+		return Bar.new(function(): string
+			local usage = if self.consPower == nil then 0 else self.consPower.usage
+			local made = Num.max(f32(entity:getPowerProduction() - usage), 0)
+			return Core.bundle:format("bar.poweroutput", {
+				Strings.fixed(f32(f32(made * 60) * entity.timeScale), 1),
+			})
+		end, function(): any
+			return Pal.powerBar
+		end, function(): number
+			return entity.productionEfficiency
+		end)
 	end)
 end
 
