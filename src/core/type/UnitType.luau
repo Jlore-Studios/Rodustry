@@ -8,8 +8,7 @@
 -- The translation:
 --   - targetFlags' Java arrays end in null: {null} (length 1) is {}, and the content check compares arrays
 --     without their trailing nulls, the part no Luau array can hold (rain's splashes is the same).
---   - The constructor comes from EntityMapping by the type's name (constructorOf), as upstream's does. Until the unit
---     classes land (Needs.EntityMapping) it errors, and init makes no example unit (its own note).
+--   - The constructor comes from EntityMapping by the type's name (constructorOf), as upstream's does.
 --   - aiController and controller make the AI types, which need the units: each is required on first use. The ones
 --     UnitTypes.java gives a type are set in content/UnitTypes.
 --   - init() runs over real weapons and abilities. A dumped one arrives as a plain table, so init first gives each
@@ -45,7 +44,6 @@ local ItemStack = require("./ItemStack")
 local Layer = require("../graphics/Layer")
 local LAccess = require("../logic/LAccess")
 local Mathf = require("../arc/math/Mathf")
-local Needs = require("../entities/units/Needs")
 local Num = require("../java/Num")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Pal = require("../graphics/Pal")
@@ -112,22 +110,14 @@ local function ai(name: string): any
 	return AI[name]()
 end
 
--- mindustry.gen.EntityMapping, which the entities lane is making (docs/lanes/units.md, Needs).
+-- mindustry.gen.EntityMapping, required on first use: the unit classes it loads use this module.
 local function entityMapping(): any
-	return Needs.EntityMapping or notPorted("EntityMapping")
-end
-
--- The constructor of a type made before EntityMapping lands.
-local function unmapped(): any
-	return notPorted("EntityMapping")
+	return (require :: any)("../gen/EntityMapping")
 end
 
 -- The constructor EntityMapping has for a unit type's name, or else the one of the class named fallback.
 function UnitType.constructorOf(name: string?, fallback: string): () -> any
-	local mapping = Needs.EntityMapping
-	if mapping == nil then
-		return unmapped
-	end
+	local mapping = entityMapping()
 	local constructor = if name ~= nil then mapping.map(name) else nil
 	return if constructor ~= nil then constructor else mapping.map(fallback)
 end
@@ -1121,31 +1111,25 @@ function UnitType.init(self: UnitType)
 	convertWeapons(self)
 	convertAbilities(self)
 
-	-- Until the unit classes land there is no example unit, and what it decides is skipped, not errored:
-	-- ContentLoader passes over an init that errors whole, which would lose every value below.
-	-- port/content-pending.json's "unit" covers what it would set.
-	local example: any = nil
-	if self.constructor ~= unmapped then
-		example = self.constructor()
+	local example: any = self.constructor()
 
-		self:checkEntityMapping(example)
+	self:checkEntityMapping(example)
 
-		self.allowLegStep = is(example, "LegsComp") or is(example, "CrawlComp")
+	self.allowLegStep = is(example, "LegsComp") or is(example, "CrawlComp")
 
-		-- water preset
-		if is(example, "WaterMoveComp") or is(example, "WaterCrawlComp") then
-			self.naval = true
-			self.canDrown = false
-			self.emitWalkSound = false
-			self.omniMovement = false
-			self.immunities:add((require :: any)("../content/StatusEffects").wet)
-			if self.shadowElevation < 0 then
-				self.shadowElevation = f32(0.11)
-			end
+	-- water preset
+	if is(example, "WaterMoveComp") or is(example, "WaterCrawlComp") then
+		self.naval = true
+		self.canDrown = false
+		self.emitWalkSound = false
+		self.omniMovement = false
+		self.immunities:add((require :: any)("../content/StatusEffects").wet)
+		if self.shadowElevation < 0 then
+			self.shadowElevation = f32(0.11)
 		end
-
-		self:initPathType()
 	end
+
+	self:initPathType()
 
 	if self.flying then
 		self.envEnabled = Num.int32(bit32.bor(self.envEnabled, Env.space))
@@ -1328,7 +1312,7 @@ function UnitType.init(self: UnitType)
 			if self.mineTier > 0 then
 				self.commands:add(UnitCommand.mineCommand)
 			end
-			if example ~= nil and is(example, "PayloadComp") then
+			if is(example, "PayloadComp") then
 				self.commands:addAll({
 					UnitCommand.loadUnitsCommand,
 					UnitCommand.loadBlocksCommand,
@@ -1366,9 +1350,7 @@ function UnitType.init(self: UnitType)
 	self:estimateDps()
 
 	-- only do this after everything else was initialized
-	if example ~= nil then
-		self.sample = self.constructor()
-	end
+	self.sample = self.constructor()
 end
 
 function UnitType.estimateDps(self: UnitType): number
