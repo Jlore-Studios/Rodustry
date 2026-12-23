@@ -680,6 +680,8 @@ public class VectorsAi{
         Vars.pathfinder = new Finder();
         Vars.controlPath = new Control();
         Vars.spawner = new Spawner();
+        // as World.endMapLoad does: a unit that moved since the tree was built is found by the part of it that holds it
+        Groups.resize(-Vars.finalWorldBounds, -Vars.finalWorldBounds, size * 8 + Vars.finalWorldBounds * 2, size * 8 + Vars.finalWorldBounds * 2);
         // isNearObstacle's map: every tile is open to every path cost, or there is no map, where it answers true
         set(Vars.pathfinder, "tiles", new int[size * size]);
     }
@@ -884,13 +886,8 @@ public class VectorsAi{
         }
         obstacles(rand.random(2) == 0);
         Vars.state.teams.updateTeamStats();
-        physics();
-    }
-
-    /** The tree nearbyCheck searches. The units don't count as moving, so Predict, which isn't ported, aims at them. */
-    static void physics(){
+        // the tree nearbyCheck searches, and how far each unit moved, for Predict
         Groups.unit.updatePhysics();
-        for(Unit u : units) u.deltaX = u.deltaY = 0f;
     }
 
     static UnitCommand command(Rand rand){ return Vars.content.unitCommands().get(rand.random(Vars.content.unitCommands().size - 1)); }
@@ -1293,7 +1290,7 @@ public class VectorsAi{
                 }
                 if(rand.random(4) == 0) Events.fire(new BuildDamageEvent().set(builds[rand.random(builds.length - 1)], null));
                 Vars.state.teams.updateTeamStats();
-                physics();
+                Groups.unit.updatePhysics();
                 ai.update();
                 for(Unit u : units){
                     CommandAI c = (CommandAI)u.controller();

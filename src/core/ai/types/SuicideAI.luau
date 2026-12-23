@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/types/SuicideAI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: whole, but for calls to Units, not yet ported.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: translated to Luau.
 
 -- A unit that blows itself up on what it reaches: it runs straight at its target, and shoots any block in its way.
 local AIController = require("../../entities/units/AIController")
@@ -13,11 +13,10 @@ local Geometry = require("../../arc/math/geom/Geometry")
 local GroundAI = require("./GroundAI")
 local Num = require("../../java/Num")
 local Pathfinder = require("../Pathfinder")
-local Pending = require("../Pending")
 local Vars = require("../../Vars")
 local World = require("../../core/World")
 
-local Units = Pending.module("Units")
+local Units = require("../../entities/Units")
 
 local f32 = Num.f32
 local isA = AIController.isA
