@@ -26,6 +26,7 @@ local Core = require(core:WaitForChild("arc"):WaitForChild("Core")) :: any
 local Dialog = require(core:WaitForChild("arc"):WaitForChild("scene"):WaitForChild("ui"):WaitForChild("Dialog")) :: any
 local EntityDeltas =
 	require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("net"):WaitForChild("EntityDeltas")) :: any
+local EntityIO = require(core:WaitForChild("entities"):WaitForChild("EntityIO")) :: any
 local Gamemode = require(core:WaitForChild("game"):WaitForChild("Gamemode")) :: any
 local net = core:WaitForChild("net")
 local Host = require(net:WaitForChild("Host")) :: any
@@ -48,6 +49,7 @@ export type Link = {
 	leave: (self: any) -> (),
 	send: (self: any, intent: { [string]: any }) -> (),
 	about: (self: any) -> buffer?,
+	interval: (self: any) -> number,
 }
 
 -- The address of the place's own server, the only one there is.
@@ -201,6 +203,9 @@ local function handle(self: HostNet, packet: any)
 			notice:hide()
 		end
 		table.clear(self.notices)
+	elseif packet.call == "entitySnapshot" then
+		-- They don't come as evenly as they were sent, and two of them often in one frame.
+		EntityIO.leastSpacing = self.link:interval()
 	end
 	Vars.net:handleClientReceived(packet)
 end
