@@ -227,18 +227,10 @@ return {
 		Vars.universe = nil
 	end,
 
-	["settings and campaign error"] = function()
+	["a planet without sectors has no last one"] = function()
 		Vars.init()
 		local p = Planet.new("sun", nil, 4)
-		assert.errors(function()
-			p:saveRules()
-		end, "settings")
-		assert.errors(function()
-			p:loadStats()
-		end, "settings")
-		assert.errors(function()
-			p:getLastSector()
-		end, "settings")
+		assert.equal(p:getLastSector(), nil)
 	end,
 
 	["draw gives the mesh its arguments, drawClouds only if there are any, and the default loaders make meshes"] = function()

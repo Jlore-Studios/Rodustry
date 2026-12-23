@@ -2,13 +2,14 @@
 -- Rodustry: derived from Mindustry core/src/mindustry/core/GameState.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: all but the map.
 
--- Partial (port/status.json): the fields map and playtestingMap come with Map. MapLocales and DataManager are required
--- on first use: they require Vars, which holds this state.
+-- Partial (port/status.json): the fields map and playtestingMap come with Map. DataManager is required on first use: it
+-- requires Vars, which holds this state.
 local Attributes = require("../world/blocks/Attributes")
 local Events = require("../arc/Events")
 local JavaEnum = require("../java/JavaEnum")
 local EventType = require("../game/EventType")
 local GameStats = require("../game/GameStats")
+local MapLocales = require("../type/MapLocales")
 local MapMarkers = require("../game/MapMarkers")
 local Rules = require("../game/Rules")
 local Teams = require("../game/Teams")
@@ -42,10 +43,10 @@ type Fields = {
 	rules: Rules.Rules,
 	-- Markers not linked to objectives. Controlled by world processors.
 	markers: MapMarkers.MapMarkers,
+	-- Locale-specific string bundles of current map
+	mapLocales: MapLocales.MapLocales,
 	-- Statistics for this save/game. Displayed after game over.
 	stats: GameStats.GameStats,
-	-- Locale-specific string bundles of current map.
-	mapLocales: any,
 	-- Global attributes of the environment, calculated by weather.
 	envAttrs: Attributes.Attributes,
 	-- Team data. Gets reset every new game.
@@ -73,8 +74,8 @@ function GameState.new(): GameState
 			serverTps = -1,
 			rules = Rules.new(),
 			markers = MapMarkers.new(),
+			mapLocales = MapLocales.new(),
 			stats = GameStats.new(),
-			mapLocales = (require :: any)("../type/MapLocales").new(),
 			envAttrs = Attributes.new(),
 			teams = Teams.new(),
 			data = (require :: any)("../mod/DataManager").new(),
