@@ -131,8 +131,49 @@ local function tilesize(): number
 	return vars().tilesize
 end
 
+-- A block, or the one with this id.
+local function resolve(value: any): any
+	if type(value) == "number" then
+		local content = vars().content
+		if content == nil then
+			return missing("Vars.content")
+		end
+		return content:block(value)
+	end
+	return value
+end
+
+-- The blocks that asFloor() gave as floors: a big map has a few of them on hundreds of thousands of tiles.
+local floors: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+
+local function floorOf(value: any): any
+	local block = resolve(value)
+	if block == nil or floors[block] then
+		return block
+	end
+	block = block:asFloor()
+	floors[block] = true
+	return block
+end
+
 function Tile.new(x: number, y: number, floor: any?, overlay: any?, wall: any?): Tile
-	local self = setmetatable({} :: Fields, Tile)
+	-- With its fields named, a table is made with room for them at once.
+	local self = setmetatable(
+		{
+			data = 0,
+			floorData = 0,
+			overlayData = 0,
+			extraData = 0,
+			build = nil,
+			x = 0,
+			y = 0,
+			blockField = nil,
+			floorField = nil,
+			overlayField = nil,
+			changing = false,
+		} :: Fields,
+		Tile
+	)
 	Tile.construct(self, x, y, floor, overlay, wall)
 	return self
 end
@@ -158,28 +199,16 @@ function Tile.construct(self: Tile, x: number, y: number, floor: any?, overlay: 
 		return
 	end
 
-	local content = vars().content
-	local function resolve(value: any): any
-		if type(value) == "number" then
-			if content == nil then
-				return missing("Vars.content")
-			end
-			return content:block(value)
-		end
-		return value
-	end
-	local function floorOf(value: any): any
-		local block = resolve(value)
-		return if block == nil then nil else block:asFloor()
-	end
 	self.floorField = floorOf(floor)
 	self.overlayField = floorOf(overlay)
 	self.blockField = resolve(wall)
 
 	-- Update the entity and create it if needed.
-	self:changeBuild(Team.derelict, function()
-		return self.blockField:newBuilding()
-	end, 0)
+	if self.blockField:hasBuilding() then
+		self:changeBuild(Team.derelict, function()
+			return self.blockField:newBuilding()
+		end, 0)
+	end
 	self:changed()
 end
 
@@ -399,16 +428,17 @@ end
 
 -- team is derelict and rotation 0 when left out, and entityprov the block's newBuilding.
 function Tile.setBlock(self: Tile, type: any, team: any?, rotation: number?, entityprov: (() -> any)?)
-	-- A shortcut of the port's: while a map is made, a block without a building set over itself changes nothing, and only
-	-- the call below is left. A map's filters each do it to every tile. The editor's tiles count what they are told.
+	-- A shortcut of the port's: while a map is made nobody is told of a change, so without a building before or after,
+	-- the block and the call below are all there is to it. A map's save and its filters do it to every tile. The
+	-- editor's tiles count what they are told.
 	if
-		type == self.blockField
-		and self.build == nil
+		self.build == nil
 		and getmetatable(self :: any) == Tile
 		and world():isGenerating()
 		and not type:hasBuilding()
 		and not type:isMultiblock()
 	then
+		self.blockField = type
 		type:blockChanged(self)
 		return
 	end
