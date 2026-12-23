@@ -28,6 +28,7 @@ local Screen = require("@self/Screen")
 local SoundPack = require("@self/audio/SoundPack")
 local Stage = require("@self/Stage")
 local Turns = require("@self/Turns")
+local Waiting = require("@self/Waiting")
 
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
 local BlockRenderer = require(core:WaitForChild("graphics"):WaitForChild("BlockRenderer")) :: any
@@ -79,6 +80,7 @@ local function getPacks()
 end
 getPacks()
 
+Waiting.forServer(playerGui)
 local files = Files.new()
 -- Whoever owns the place gives it the sounds they uploaded. Without any, the game is silent.
 local sounds = SoundPack.new()

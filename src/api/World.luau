@@ -822,7 +822,16 @@ function World.useFiles(read: (path: string) -> buffer?)
 end
 
 -- Makes a world whose game begin starts.
+-- The world that is being made, and the thread that does it.
+local making: { world: World, thread: thread }? = nil
+
 local function make(begin: (world: Game) -> ()): World
+	if making ~= nil and coroutine.status(making.thread) == "dead" then
+		-- Roblox stops a thread that goes on for too long, and nothing in it runs after that.
+		local left = making.world
+		making = nil
+		left:close()
+	end
 	local host = enter()
 	local running: Game = {
 		host = host,
@@ -839,7 +848,9 @@ local function make(begin: (world: Game) -> ()): World
 	}
 	local world: World = table.freeze(setmetatable({}, World))
 	games[world] = running
+	making = { world = world, thread = coroutine.running() }
 	local ok, err = pcall(begin :: any, running)
+	making = nil
 	if not ok then
 		world:close()
 		error(err, 0)

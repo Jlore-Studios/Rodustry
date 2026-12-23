@@ -11,6 +11,7 @@ local EntityDeltas = require("./net/EntityDeltas")
 local PacketCodec = require("./net/PacketCodec")
 local SchematicText = require("@self/SchematicText")
 local settle = require("@self/settle")
+local Threads = require("./core/arc/util/Threads")
 local Upstream = require("./core/Upstream")
 local Vars: any = require("./core/Vars")
 local World = require("@self/World")
@@ -89,6 +90,7 @@ local Api = {
 	readPack = Packs.read,
 	readPacket = readPacket,
 	readSchematic = World.inGame(SchematicText.read),
+	setRest = Threads.setRest,
 	settleClasses = settleClasses,
 	writeSchematic = World.inGame(SchematicText.write),
 }

@@ -7,6 +7,7 @@ local HexGrid = require("./HexGrid")
 local Mathf = require("../arc/math/Mathf")
 local Rand = require("../arc/math/Rand")
 local Simplex = require("../arc/util/noise/Simplex")
+local Threads = require("../arc/util/Threads")
 
 local HexGenerator = {}
 
@@ -64,6 +65,9 @@ function HexGenerator.generate(
 	tiles:fill()
 	for _, tile in tiles do
 		local x, y = tile.x, tile.y
+		if x == 0 then
+			Threads.rest()
+		end
 		local first, second, firstDst, secondDst = grid:nearest(x, y)
 		local noise = Simplex.noise2d(floorSeed, 3, 0.5, 1 / config.floorScale, x, y)
 		noise = (noise - 0.5) * config.floorSpread + 0.5

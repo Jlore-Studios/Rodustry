@@ -44,6 +44,7 @@ local ObjectIntMap = require("../arc/struct/ObjectIntMap")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Seq = require("../arc/struct/Seq")
+local Threads = require("../arc/util/Threads")
 local Vars = require("../Vars")
 
 local ContentData = {}
@@ -1358,6 +1359,7 @@ function ContentData.load(
 		if include ~= nil and not include(entry) then
 			continue
 		end
+		Threads.rest()
 		local object = construct(typeName, entry)
 		if contentType ~= nil and object.id ~= entry.id then
 			error(`ContentData: {typeName} '{entry.name}' got id {object.id}, upstream's is {entry.id}`, 2)
@@ -1757,6 +1759,7 @@ function ContentData.finish()
 	colors = table.clone(effectColors)
 	local named = {}
 	for _, built in done do
+		Threads.rest()
 		local object, entry = built.object, built.entry
 		-- The dump was made without texts, so a localized name in it is the content's own. The constructor's is the bundle's.
 		local localized = object.localizedName
@@ -1779,6 +1782,7 @@ function ContentData.finish()
 		ore.localizedName = ore.itemDrop.localizedName
 	end
 	for _, built in done do
+		Threads.rest()
 		if built.entry["$tech"] ~= nil then
 			-- What TechNode's constructor does with the values it takes: a node shares its root's cost multipliers, and
 			-- reads what has been paid of its requirements from the settings.
@@ -1840,6 +1844,7 @@ function ContentData.loadEffects(holder: { [string]: any })
 	-- made inside another content class has its own in that class's renderers, by lambda and then in order.
 	local seen: { [string]: number } = {}
 	for i, entry in data.entries do
+		Threads.rest()
 		local object = made[i]
 		fill(object, entry, "", {})
 		local lambda = entry.renderer["$lambda"]
