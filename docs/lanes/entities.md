@@ -30,13 +30,14 @@ Things to know when writing them:
 
 - `saves`: TypeIO, for `read`, `write`, `readSync` and `writeSync` in `EntityIO`.
 - `world`: `Tile.setBlock`, `setFloor` and `changed`, so specs can build a world through them (`tests/entities.luau`
-  sets the fields meanwhile), and the Building methods that comps call. `Building.update` runs HealthComp's update, but
-  upstream's BuildingComp replaces `update`, so a building's `hitTime` doesn't decay there.
+  sets the fields meanwhile), and the Building methods that comps call.
 - `view`: `EntityGroup.draw` and `fixedUpdate` need a camera and frames.
 - `mod`: `Vars.netClient`, for what a client does when a synced entity is removed.
 
 ## Open problems
 
+- For `liquids`: `ConsumeItems.spec`'s ConsumeItemExplode test fails after some other specs when only part of the suite
+  runs (`main` does it too), because a spec before it leaves state behind. In CI's order it passes.
 - The 70th unit, BuildTurret's, is made with the units: `ContentLoader.spec`'s unit count settles with it.
 - `Vars.headless` is false, though the port's simulation is a server's. Whoever ports `Effect.create` and `at`
   decides it with `view`.
