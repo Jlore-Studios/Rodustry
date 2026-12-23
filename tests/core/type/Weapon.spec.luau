@@ -150,6 +150,12 @@ return {
 		w.display = false
 		assert.equal(w:hasStats(nil), false, "display is the whole of hasStats")
 
+		-- The ammo display begins with a row of its own.
+		local shown = {
+			row = function()
+				error("the ammo display", 0)
+			end,
+		}
 		-- No inaccuracy, a plain bullet and a reload: the reload row.
 		assert.errors(function()
 			w:addStats({}, nil)
@@ -157,8 +163,8 @@ return {
 		-- A shooter-killing bullet closes that row, and the ammo display is reached.
 		w.bullet = { killShooter = true }
 		assert.errors(function()
-			w:addStats({}, nil)
-		end, "StatValues: not yet ported (UI)")
+			w:addStats({}, shown)
+		end, "the ammo display")
 		-- Inaccuracy's row comes first, whatever the bullet does.
 		w.inaccuracy = 3
 		assert.errors(function()
@@ -169,13 +175,13 @@ return {
 		w.bullet = { killShooter = false }
 		w.alwaysContinuous = true
 		assert.errors(function()
-			w:addStats({}, nil)
-		end, "StatValues: not yet ported (UI)")
+			w:addStats({}, shown)
+		end, "the ammo display")
 		w.alwaysContinuous = false
 		w.reload = 0
 		assert.errors(function()
-			w:addStats({}, nil)
-		end, "StatValues: not yet ported (UI)")
+			w:addStats({}, shown)
+		end, "the ammo display")
 
 		assert.errors(function()
 			PointDefenseWeapon.new():addStats({}, nil)
