@@ -82,7 +82,7 @@ function Stage.frame(self: Stage, x: number, y: number, draw: () -> ())
 		sprites = SpriteFrame.new(PartBackend.new(self.assets, self.parent) :: any)
 		self.sprites = sprites
 	end
-	assert(sprites)
+	assert(sprites, "Stage: no sprites")
 	sprites:show(list, x - width / 2, y - height / 2, x + width / 2, y + height / 2, self.scale)
 	list:begin()
 end
@@ -100,7 +100,7 @@ function Stage.game(self: Stage)
 		view = WorldView.new(self.assets, self.parent, task.wait :: any)
 		self.view = view
 	end
-	assert(view)
+	assert(view, "Stage: no view")
 	local list = self.list
 	Core.batch = list
 	Vars.renderer:update()
