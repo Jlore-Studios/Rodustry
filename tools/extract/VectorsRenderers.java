@@ -6,6 +6,8 @@
 //   envrenderers.json   what EnvRenderers draw, at many times
 //   particles.json      what ParticleRenderer makes of its particles
 //   overlays.json       what OverlayRenderer draws, and has the player's input draw (["told", what])
+//   menus.json          the worlds MenuRenderer makes up, and what it draws of them, its two kept lists as ["list", which]
+//   collisions.json     what DebugCollisionRenderer draws
 // tests/core/graphics has a spec for each.
 //
 // Upstream's own renderers run, on an OpenGL that does nothing but note what it is told: Gl's calls go through an
@@ -96,6 +98,8 @@ public class VectorsRenderers{
                 save(dir, "envrenderers", envRenderers());
                 save(dir, "particles", particles());
                 save(dir, "overlays", overlays());
+                save(dir, "menus", menus());
+                save(dir, "collisions", collisions());
                 Core.graphics = graphics;
             });
         }finally{
@@ -225,6 +229,8 @@ public class VectorsRenderers{
 
     static String target(){
         if(boundFrame == 0) return "screen";
+        // One whose buffer is still in the making.
+        if(opening) return "menu";
         for(var entry : targets()) if(frame(entry.value) == boundFrame) return entry.key;
         throw new IllegalStateException("an unknown frame buffer");
     }
@@ -244,6 +250,7 @@ public class VectorsRenderers{
 
     /** A mesh was drawn: whose, by the buffer its vertices are in. */
     static void drew(int count, int offset){
+        if(drewMenu(offset)) return;
         Mesh[][][] cache = (Mesh[][][])read(floor, FloorRenderer.class, "cache");
         for(int x = 0; x < cache.length; x++) for(int y = 0; y < cache[0].length; y++) for(int i = 0; i < cache[x][y].length; i++){
             if(cache[x][y][i] == null || vertices(cache[x][y][i]) != boundArray) continue;
@@ -354,6 +361,10 @@ public class VectorsRenderers{
         tell(key, textures, all);
     }
 
+    static boolean indexed(SpriteCache sprites){
+        return ((Mesh)read(sprites, SpriteCache.class, "mesh")).getNumIndices() > 0;
+    }
+
     static void list(String key, SpriteCache sprites, Object made){
         FloatBuffer from = ((Mesh)read(sprites, SpriteCache.class, "mesh")).getVerticesBuffer();
         Class<?> type = made.getClass();
@@ -362,8 +373,17 @@ public class VectorsRenderers{
         Seq<Texture> textures = new Seq<>();
         for(int t = 0; t < (int)read(made, type, "textureCount"); t++){
             int quads = ((int[])read(made, type, "counts"))[t] / 6;
-            for(int i = 0; i < quads; i++) textures.add(((Texture[])read(made, type, "textures"))[t]);
-            for(int i = 0; i < quads * 20; i++) all.add(from.get(at++));
+            for(int i = 0; i < quads; i++){
+                textures.add(((Texture[])read(made, type, "textures"))[t]);
+                for(int c = 0; c < 20; c++) all.add(from.get(at++));
+                // Without indices, a quad is two triangles: its corners 0, 1, 2, 2, 3, 0.
+                if(!indexed(sprites)){
+                    float[] last = all.items;
+                    int start = all.size - 20;
+                    for(int c = 0; c < 5; c++) last[start + 15 + c] = from.get(at++);
+                    at += 5;
+                }
+            }
         }
         tell(key, textures, all);
     }
@@ -1558,6 +1578,199 @@ public class VectorsRenderers{
         Vars.player = null;
         Vars.ui = null;
         Time.delta = 1f;
+        return worlds.toString();
+    }
+
+    // MenuRenderer.
+
+    /** The menu that is drawn, if one is, and the key of what its lists hold. */
+    static MenuRenderer menu;
+    static String menuKey;
+    static boolean opening;
+
+    /** Whether what is bound is one of the menu's two lists, as drew() asks. */
+    static boolean drewMenu(int offset){
+        if(menu == null) return false;
+        SpriteCache sprites = ((CacheBatch)read(menu, MenuRenderer.class, "batch")).cache;
+        if(vertices((Mesh)read(sprites, SpriteCache.class, "mesh")) != boundArray) return false;
+        Seq<?> made = (Seq<?>)read(sprites, SpriteCache.class, "caches");
+        for(int i = 0; i < made.size; i++){
+            // In as many calls as it has runs of a texture: its first says it all. offset is in vertices.
+            if((int)read(made.get(i), made.get(i).getClass(), "offset") / 5 != offset) continue;
+            events.add("[\"list\", " + i + "]");
+            list(menuKey + " " + i, sprites, made.get(i));
+        }
+        return true;
+    }
+
+    static String menus() throws Exception{
+        Rand rand = new Rand(80);
+        names.clear();
+        nameIds.clear();
+        lists.clear();
+        StringJoiner runs = new StringJoiner(",\n", "[\n", "\n]");
+        Rand before = Mathf.rand;
+        Vars.player = Player.create();
+        for(int run = 0; run < 10; run++){
+            Vars.mobile = run % 4 == 3;
+            // Ones that have heat, tendrils and tech among them.
+            int seed = 40 + run * 7;
+            Mathf.rand = new Rand(seed);
+            events.clear();
+            Draw.reset();
+            Draw.blend();
+            Draw.z(0f);
+            menu = null;
+            Arrays.fill(((Noted)Core.batch).noted, 0f);
+            opening = true;
+            MenuRenderer made = new MenuRenderer();
+            opening = false;
+            // How it leaves the batch.
+            Fill.rect(10f, 20f, 30f, 40f);
+            long next = Mathf.rand.nextInt();
+            buffers.put("menu", (FrameBuffer)read(made, MenuRenderer.class, "shadows"));
+            menu = made;
+            menuKey = "menu " + run;
+            // Its pixels are the walls, in the tiles' order: that is checked here, and their count written.
+            int pixels = 0;
+            Seq<String> solid = new Seq<>();
+            for(Tile tile : Vars.world.tiles){
+                if(tile.block() != Blocks.air) solid.add("[\"p\", " + VectorsView.f(tile.x) + ", " + VectorsView.f(tile.y) + ", " + bits(Color.black.toFloatBits()) + ", 0.0]");
+            }
+            StringJoiner opened = new StringJoiner(", ", "[", "]");
+            for(String event : events){
+                if(event.startsWith("[\"p\"")){
+                    if(!event.equals(solid.get(pixels++))) throw new IllegalStateException(event + " " + solid.get(pixels - 1));
+                }
+                else opened.add(event);
+            }
+            if(pixels != solid.size) throw new IllegalStateException(pixels + " pixels");
+            Tiles tiles = Vars.world.tiles;
+            StringJoiner floors = new StringJoiner(", ", "[", "]"), walls = new StringJoiner(", ", "[", "]"), ores = new StringJoiner(", ", "[", "]");
+            // Runs of one name, by count.
+            for(int kind = 0; kind < 3; kind++){
+                StringJoiner to = kind == 0 ? floors : kind == 1 ? walls : ores;
+                String last = null;
+                int count = 0;
+                for(Tile tile : tiles){
+                    String name = (kind == 0 ? tile.floor() : kind == 1 ? tile.block() : tile.overlay()).name;
+                    if(last != null && !name.equals(last)){
+                        to.add("" + nameId(last)).add("" + count);
+                        count = 0;
+                    }
+                    last = name;
+                    count++;
+                }
+                to.add("" + nameId(last)).add("" + count);
+            }
+            UnitType type = (UnitType)read(made, MenuRenderer.class, "flyerType");
+            type.loadIcon();
+            type.load();
+            type.sample.id = 5;
+            // From here on nothing may ask it for a number.
+            StringJoiner frames = new StringJoiner(",\n", "[\n", "\n]");
+            for(int f = 0; f < 4; f++){
+                Time.delta = f == 0 ? 1f : rand.random(0f, 3000f);
+                Time.time = rand.random(0f, 5000f);
+                Time.globalTime = Time.time;
+                int width = rand.random(200, f == 2 ? 6000 : 1500), height = rand.random(200, 1500);
+                Core.graphics = new arc.mock.MockGraphics(){
+                    @Override public int getWidth(){ return width; }
+                    @Override public int getHeight(){ return height; }
+                };
+                Arrays.fill(((Noted)Core.batch).noted, 0f);
+                events.clear();
+                Draw.reset();
+                Draw.z(0f);
+                Draw.color(1f, 0.5f, 0f, 0.5f);
+                Draw.proj().setOrtho(0f, 0f, 100f, 50f);
+                made.render();
+                Fill.rect(10f, 20f, 30f, 40f);
+                frames.add("{\"delta\": " + full(Time.delta) + ", \"time\": " + full(Time.time) + ", \"width\": " + width + ", \"height\": " + height + ", \"drawn\": " + take(events) + "}");
+            }
+            runs.add("{\"seed\": " + seed + ", \"mobile\": " + Vars.mobile + ", \"next\": " + next + ", \"width\": " + tiles.width + ", \"height\": " + tiles.height + ", \"flyer\": \"" + type.name + "\", \"flyers\": " + read(made, MenuRenderer.class, "flyers")
+                + ",\n\"opened\": " + opened + ", \"pixels\": " + pixels + ",\n\"floors\": " + floors + ",\n\"walls\": " + walls + ",\n\"ores\": " + ores + ",\n\"lists\": " + take(lists) + ",\n\"frames\": " + frames + "}");
+        }
+        menu = null;
+        Vars.mobile = false;
+        Vars.player = null;
+        Mathf.rand = before;
+        Time.delta = 1f;
+        buffers.clear();
+        return "{\"names\": " + json(names.toArray(String.class)) + ",\n\"runs\": " + runs + "}\n";
+    }
+
+    // DebugCollisionRenderer.
+
+    /** Tiles to avoid that follow a rule, or none yet. */
+    static class Avoid extends mindustry.async.AvoidanceProcess{
+        static boolean none;
+
+        @Override
+        public int[] getAvoidance(){
+            int[] all = new int[Vars.world.width() * Vars.world.height()];
+            for(int i = 0; i < all.length; i++) all[i] = i % 7 == 0 ? i + 1 : i % 11 == 0 ? Integer.MIN_VALUE : 0;
+            return none ? null : all;
+        }
+    }
+
+    static String collisions() throws Exception{
+        Rand rand = new Rand(81);
+        StringJoiner worlds = new StringJoiner(",\n", "[\n", "\n]\n");
+        String[] types = {"dagger", "flare", "fortress", "crawler", "mono", "atrax"};
+        Vars.player = Player.create();
+        Vars.avoidance = new Avoid();
+        // As a game has them: a type that is loaded is seen from as far as its sprite reaches.
+        for(String name : types) Vars.content.unit(name).load();
+        for(int w = 0; w < 2; w++){
+            int width = 30 + w * 9, height = 33 - w * 12;
+            Groups.clear();
+            Vars.world.resize(width, height);
+            Vars.world.beginMapLoad();
+            Vars.world.tiles.fill();
+            for(Tile tile : Vars.world.tiles) tile.setFloor(block("stone").asFloor());
+            Vars.world.endMapLoad();
+            StringJoiner puts = new StringJoiner(", ", "[", "]"), units = new StringJoiner(", ", "[", "]"), frames = new StringJoiner(",\n", "[\n", "\n]");
+            for(int i = 0; i < 60; i++){
+                int x = rand.random(0, width - 1), y = rand.random(0, height - 1);
+                if(Vars.world.tile(x, y).block() != Blocks.air) continue;
+                puts.add(put(x, y, block(i % 3 == 0 ? "stone-wall" : i % 3 == 1 ? "copper-wall" : "conveyor"), i % 2 == 0 ? Team.sharded : Team.crux, 0));
+            }
+            for(int i = 0; i < 12; i++){
+                UnitType type = Vars.content.unit(types[i % types.length]);
+                Unit unit = type.create(i % 2 == 0 ? Team.sharded : Team.crux);
+                unit.set(rand.random(0f, width * 8f), rand.random(0f, height * 8f));
+                unit.elevation = i % 5 == 4 ? 1f : type.flying ? 1f : 0f;
+                unit.add();
+                units.add("[\"" + type.name + "\", " + unit.team.id + ", " + full(unit.x) + ", " + full(unit.y) + ", " + full(unit.elevation) + "]");
+            }
+            // Something that is drawn and collides with nothing.
+            Puddle puddle = Puddle.create();
+            puddle.tile = Vars.world.tile(9, 9);
+            puddle.liquid = Liquids.water;
+            puddle.set(76f, 76f);
+            puddle.add();
+            for(int f = 0; f < 8; f++){
+                Core.camera.position.set(rand.random(-20f, width * 8f), rand.random(-20f, height * 8f));
+                Core.camera.resize(rand.random(f == 7 ? 600f : 30f, f == 7 ? 900f : 200f), rand.random(f == 7 ? 600f : 30f, f == 7 ? 900f : 200f));
+                Core.camera.update();
+                Vars.debugDrawAvoidance = f % 3 == 1;
+                Avoid.none = f == 4;
+                Arrays.fill(((Noted)Core.batch).noted, 0f);
+                events.clear();
+                Draw.reset();
+                Draw.z(0f);
+                Draw.proj(Core.camera);
+                DebugCollisionRenderer.draw();
+                Fill.rect(10f, 20f, 30f, 40f);
+                frames.add("{\"camera\": [" + full(Core.camera.position.x) + ", " + full(Core.camera.position.y) + ", " + full(Core.camera.width) + ", " + full(Core.camera.height) + "], \"avoidance\": " + Vars.debugDrawAvoidance + ", \"none\": " + Avoid.none + ", \"drawn\": " + take(events) + "}");
+            }
+            worlds.add("{\"width\": " + width + ", \"height\": " + height + ", \"puts\": " + puts + ", \"units\": " + units + ",\n\"frames\": " + frames + "}");
+        }
+        Groups.clear();
+        Vars.debugDrawAvoidance = false;
+        Vars.avoidance = null;
+        Vars.player = null;
         return worlds.toString();
     }
 }

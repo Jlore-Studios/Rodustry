@@ -9,11 +9,14 @@
 // The texts come from two bundles made here: one has every key, the other lacks some. A case says which it has.
 // A field the spec sets is {"f": bits}, {"i": int}, {"b": boolean}, {"n": [content type, name]}, or {"e": type} for a
 // content with an emoji, which headless content never has.
+//
+// "mining" has the blocks that a type's stats say it can mine, for each tier, by what else the type can do.
 package rodustry;
 
 import arc.*;
 import arc.backend.headless.*;
 import arc.files.*;
+import arc.func.*;
 import arc.math.*;
 import arc.scene.*;
 import arc.scene.ui.*;
@@ -29,6 +32,7 @@ import mindustry.entities.bullet.*;
 import mindustry.net.Net;
 import mindustry.type.*;
 import mindustry.type.weapons.*;
+import mindustry.world.*;
 import mindustry.world.meta.*;
 import org.junit.jupiter.api.*;
 
@@ -89,9 +93,9 @@ public class VectorsUnitsStats{
                         @Override public boolean hasEmoji(){ return true; }
                         @Override public String emoji(){ return "<U>"; }
                     };
-                    String abilities = abilities(), weapons = weapons(), splashes = splashes();
+                    String abilities = abilities(), weapons = weapons(), splashes = splashes(), mining = mining();
                     java.nio.file.Files.write(dir.resolve("units-stats.json"), ("{\"bundles\": " + texts + ",\n\"types\": [\n" + types
-                        + "\n],\n\"abilities\": [\n" + abilities + "\n],\n\"weapons\": [\n" + weapons + "\n],\n\"splashes\": [\n" + splashes + "\n]}\n").getBytes(StandardCharsets.UTF_8));
+                        + "\n],\n\"abilities\": [\n" + abilities + "\n],\n\"weapons\": [\n" + weapons + "\n],\n\"splashes\": [\n" + splashes + "\n],\n\"mining\": [\n" + mining + "\n]}\n").getBytes(StandardCharsets.UTF_8));
                 }catch(Throwable t){
                     error[0] = t;
                 }
@@ -311,6 +315,46 @@ public class VectorsUnitsStats{
             int b = bundle(i);
             out.add("{\"bundle\": " + b + ", \"fields\": " + fields + ", \"told\": " + splash(UnitTypes.toxopid) + "}");
         }
+        return out.toString();
+    }
+
+    /** What the stat's display asks of a block: the filter its lambda holds. */
+    @SuppressWarnings("unchecked")
+    static Boolf<Block> filter(StatValue value) throws Exception{
+        for(Field f : value.getClass().getDeclaredFields()){
+            f.setAccessible(true);
+            if(f.get(value) instanceof Boolf<?> filter) return (Boolf<Block>)filter;
+        }
+        throw new IllegalStateException("no filter");
+    }
+
+    static String mining() throws Exception{
+        StringJoiner out = new StringJoiner(",\n");
+        UnitType type = UnitTypes.mono;
+        int was = type.mineTier;
+        boolean floor = type.mineFloor, walls = type.mineWalls;
+        for(int i = 0; i < 48; i++){
+            type.mineTier = i / 8;
+            type.mineFloor = (i & 1) != 0;
+            type.mineWalls = (i & 2) != 0;
+            boolean doubletap = (i & 4) != 0;
+            Core.settings.put("doubletapmine", doubletap);
+            type.checkStats();
+            String blocks = "null";
+            for(var cat : type.stats.toMap().values()){
+                var values = cat.get(Stat.mineTier);
+                if(values == null) continue;
+                StringJoiner names = new StringJoiner(", ", "[", "]");
+                Boolf<Block> filter = filter(values.first());
+                for(Block block : Vars.content.blocks()) if(filter.get(block)) names.add(quote(block.name));
+                blocks = names.toString();
+            }
+            out.add("{\"tier\": " + type.mineTier + ", \"floor\": " + type.mineFloor + ", \"walls\": " + type.mineWalls + ", \"doubletap\": " + doubletap + ", \"blocks\": " + blocks + "}");
+        }
+        Core.settings.remove("doubletapmine");
+        type.mineTier = was;
+        type.mineFloor = floor;
+        type.mineWalls = walls;
         return out.toString();
     }
 

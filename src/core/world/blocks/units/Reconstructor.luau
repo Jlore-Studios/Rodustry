@@ -14,8 +14,8 @@
 -- (Block.convertConsumers), as PayloadLoader's init does; upstream's are
 -- born instances.
 --
--- Not yet ported, each path erroring so (port/status.json), all ui's: the bars' and the output value's contents,
--- getCursor, buildConfiguration.
+-- Not yet ported, each path erroring so (port/status.json), all ui's: the bars' contents,
+-- buildConfiguration.
 local BlockStatus = require("../../meta/BlockStatus")
 local ConsumeItems = require("../../consumers/ConsumeItems")
 local Draw = require("../../../arc/graphics/g2d/Draw")
@@ -24,15 +24,21 @@ local Effect = require("../../../entities/Effect")
 local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
 local Fx = require("../../../content/Fx")
+local Graphics = require("../../../arc/Graphics")
+local Icon = require("../../../gen/Icon")
 local LAccess = require("../../../logic/LAccess")
 local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Pal = require("../../../graphics/Pal")
 local Rules = require("../../../game/Rules")
+local Scaling = require("../../../arc/util/Scaling")
 local Seq = require("../../../arc/struct/Seq")
 local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
+local StatValues = require("../../meta/StatValues")
+local Styles = require("../../../ui/Styles")
 local TypeIO = require("../../../io/TypeIO")
 local UnitBlock = require("./UnitBlock")
 local UnitCommand = require("../../../ai/UnitCommand")
@@ -40,6 +46,7 @@ local UnitPayload = require("../payloads/UnitPayload")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
+local SystemCursor = Graphics.Cursor.SystemCursor
 
 local Reconstructor = setmetatable({}, UnitBlock)
 Reconstructor.__index = Reconstructor
@@ -107,10 +114,58 @@ function Reconstructor.setStats(self: Reconstructor)
 	UnitBlock.setStats(self)
 
 	self.stats:add(Stat.productionTime, f32(self.constructTime / 60), StatUnit.seconds)
-	-- The value is a StatValue (a function) over the upgrades; displaying it
-	-- needs the UI tables, as every StatValue's does.
-	self.stats:add(Stat.output, function(_table: any)
-		notPorted("UI")
+	self.stats:add(Stat.output, function(table_: any)
+		table_:row()
+		for _, upgrade in self.upgrades do
+			local from, to = upgrade[1], upgrade[2]
+			if from:unlockedNow() and to:unlockedNow() then
+				table_
+					:table(Styles.grayPanel, function(t: any)
+						t:left()
+
+						t:image(from.uiIcon):size(40):pad(10):left():scaling(Scaling.fit):with(function(i: any)
+							StatValues.withTooltip(i, from)
+						end)
+						t:tableCons(function(info: any)
+							info:add(from.localizedName):left()
+							info:row()
+						end)
+							:pad(10)
+							:left()
+					end)
+					:fill()
+					:padTop(5)
+					:padBottom(5)
+
+				table_
+					:table(Styles.grayPanel, function(t: any)
+						t:image(Icon.right):color(Pal.darkishGray):size(40):pad(10)
+					end)
+					:fill()
+					:padTop(5)
+					:padBottom(5)
+
+				table_
+					:table(Styles.grayPanel, function(t: any)
+						t:left()
+
+						t:image(to.uiIcon):size(40):pad(10):right():scaling(Scaling.fit):with(function(i: any)
+							StatValues.withTooltip(i, to)
+						end)
+						t:tableCons(function(info: any)
+							info:add(to.localizedName):right()
+							info:row()
+						end)
+							:pad(10)
+							:right()
+					end)
+					:fill()
+					:padTop(5)
+					:padBottom(5)
+
+				table_:row()
+			end
+		end
 	end)
 end
 
@@ -204,8 +259,8 @@ function ReconstructorBuild.canSetCommand(self: ReconstructorBuild): boolean
 	return output ~= nil and output.commands.size > 1
 end
 
-function ReconstructorBuild.getCursor(_self: ReconstructorBuild): any
-	return notPorted("UI")
+function ReconstructorBuild.getCursor(self: ReconstructorBuild): any
+	return if self:canSetCommand() then (UnitBuild :: any).getCursor(self) else SystemCursor.arrow
 end
 
 function ReconstructorBuild.shouldShowConfigure(self: ReconstructorBuild, _player: any): boolean

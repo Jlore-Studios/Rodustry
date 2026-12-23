@@ -112,7 +112,14 @@ end
 local function held(content: any): { [string]: string }
 	local out = {}
 	for key, value in content do
-		if not SKIPPED[key] then
+		if key == "barMap" then
+			-- afterPatch makes every bar anew, as Java's does, so what a patch can change is which there are.
+			local names = {}
+			for name in value:keys() do
+				table.insert(names, name)
+			end
+			out[key] = table.concat(names, ",")
+		elseif not SKIPPED[key] then
 			out[key] = describe(value, 1)
 		end
 	end
