@@ -10,6 +10,8 @@ package rodustry;
 
 import arc.*;
 import arc.files.*;
+import arc.input.*;
+import arc.math.*;
 import arc.math.geom.*;
 import arc.mock.*;
 import arc.struct.*;
@@ -48,6 +50,7 @@ public class VectorsArc{
         save("files", files());
         save("zips", zips());
         save("settings", settings());
+        save("input", input());
     }
 
     static void save(String name, String json) throws Exception{
@@ -347,6 +350,411 @@ public class VectorsArc{
     }
 
     // arc.util.Scaling
+
+    // arc.input, arc.Input, arc.Graphics
+
+    static String ordinals(KeyCode... codes){
+        StringJoiner out = inline();
+        for(KeyCode code : codes) out.add(code == null ? "null" : code.ordinal() + "");
+        return out.toString();
+    }
+
+    static String code(KeyBind.Axis a){
+        return ordinals(a.key, a.min, a.max);
+    }
+
+    /** A pointer of the script's. */
+    static class ScriptInput extends MockInput{
+        int x, y;
+        long time;
+        boolean[] touched = new boolean[12];
+
+        @Override
+        public int mouseX(){
+            return x;
+        }
+
+        @Override
+        public int mouseY(){
+            return y;
+        }
+
+        @Override
+        public boolean isTouched(int pointer){
+            return touched[pointer];
+        }
+
+        @Override
+        public long getCurrentEventTime(){
+            return time;
+        }
+    }
+
+    static final KeyCode[] someKeys = {KeyCode.a, KeyCode.shiftLeft, KeyCode.shiftRight, KeyCode.controlLeft, KeyCode.controlRight, KeyCode.altLeft, KeyCode.altRight,
+        KeyCode.sym, KeyCode.mouseLeft, KeyCode.mouseRight, KeyCode.scroll, KeyCode.anyKey};
+
+    static String input() throws Exception{
+        Settings settingsBefore = Core.settings;
+        Input inputBefore = Core.input;
+        Graphics graphicsBefore = Core.graphics;
+        arc.graphics.Camera cameraBefore = Core.camera;
+        Application appBefore = Core.app;
+        arc.Files filesBefore = Core.files;
+        Core.files = new MockFiles();
+        Core.app = new MockApplication();
+        try{
+            return "{\"codes\": " + keyCodes() + ",\n\"keyboard\": " + keyboard() + ",\n\"binds\": " + keyBinds() + ",\n\"multiplexer\": " + multiplexer()
+                + ",\n\"gestures\": " + gestures() + ",\n\"mouse\": " + mouse() + "}";
+        }finally{
+            Core.settings = settingsBefore;
+            Core.input = inputBefore;
+            Core.graphics = graphicsBefore;
+            Core.camera = cameraBefore;
+            Core.app = appBefore;
+            Core.files = filesBefore;
+        }
+    }
+
+    static String keyCodes(){
+        Core.input = null;
+        StringJoiner out = list();
+        for(KeyCode code : KeyCode.all)
+            out.add("[" + str(code.name()) + ", " + str(code.type.name()) + ", " + str(code.value) + ", " + code.axis + ", " + str(code.toString()) + "]");
+        return "{\"all\": " + out + ", \"numbers\": " + ordinals(KeyCode.numbers) + "}";
+    }
+
+    /** [event..., what it returned, the keys down, tapped and released, the scroll axis, touches, [shift, ctrl, alt], each bind's [down, tap, release, axis, axisTap]] */
+    static String keyboard(){
+        Core.settings = null;
+        java.util.Random r = new java.util.Random(31);
+        KeyBind[] binds = {KeyBind.add("v1", KeyCode.a), KeyBind.add("v2", new KeyBind.Axis(KeyCode.shiftLeft, KeyCode.controlLeft)), KeyBind.add("v3", new KeyBind.Axis(KeyCode.scroll)),
+            KeyBind.add("v4", new KeyBind.Axis(KeyCode.mouseLeft, KeyCode.a)), KeyBind.add("v5", KeyCode.anyKey)};
+        StringJoiner out = list();
+        for(int script = 0; script < 14; script++){
+            ScriptInput in = new ScriptInput();
+            StringJoiner steps = inline();
+            for(int i = 0; i < 40; i++){
+                KeyCode key = someKeys[r.nextInt(someKeys.length)];
+                int kind = r.nextInt(7), pointer = r.nextInt(3) / 2;
+                float amount = (r.nextInt(9) - 4) / 3f;
+                boolean result = false;
+                String event;
+                if(kind <= 1){
+                    result = in.getInputMultiplexer().keyDown(key);
+                    event = "\"keyDown\", " + key.ordinal() + ", 0";
+                }else if(kind == 2){
+                    result = in.getInputMultiplexer().keyUp(key);
+                    event = "\"keyUp\", " + key.ordinal() + ", 0";
+                }else if(kind == 3){
+                    in.touched[pointer] = true;
+                    result = in.getInputMultiplexer().touchDown(1, 2, pointer, key);
+                    event = "\"touchDown\", " + key.ordinal() + ", " + pointer;
+                }else if(kind == 4){
+                    in.touched[pointer] = false;
+                    result = in.getInputMultiplexer().touchUp(1, 2, pointer, key);
+                    event = "\"touchUp\", " + key.ordinal() + ", " + pointer;
+                }else if(kind == 5){
+                    result = in.getInputMultiplexer().scrolled(1f, amount);
+                    event = "\"scrolled\", " + bits(amount) + ", 0";
+                }else{
+                    in.getKeyboard().postUpdate();
+                    event = "\"postUpdate\", 0, 0";
+                }
+                StringJoiner down = inline(), tap = inline(), release = inline(), bind = inline();
+                for(KeyCode k : someKeys){
+                    down.add(in.keyDown(k) + "");
+                    tap.add(in.keyTap(k) + "");
+                    release.add(in.keyRelease(k) + "");
+                }
+                for(KeyBind b : binds) bind.add("[" + in.keyDown(b) + ", " + in.keyTap(b) + ", " + in.keyRelease(b) + ", " + bits(in.axis(b)) + ", " + bits(in.axisTap(b)) + "]");
+                steps.add("[" + event + ", " + result + ", " + down + ", " + tap + ", " + release + ", " + bits(in.axis(KeyCode.scroll)) + ", " + in.getTouches()
+                    + ", [" + in.shift() + ", " + in.ctrl() + ", " + in.alt() + "], " + bind + "]");
+            }
+            out.add(steps.toString());
+        }
+        for(KeyBind b : binds) KeyBind.all.remove(b);
+        return "{\"keys\": " + ordinals(someKeys) + ", \"scripts\": " + out + "}";
+    }
+
+    /** [op, arguments..., the bind's value, isDefault, isUnset, the settings' four values] */
+    static String keyBinds(){
+        java.util.Random r = new java.util.Random(32);
+        KeyBind.KeybindValue[] defaults = {KeyCode.q, new KeyBind.Axis(KeyCode.scroll), new KeyBind.Axis(KeyCode.left, KeyCode.right), KeyCode.unset};
+        KeyCode[] keys = {KeyCode.q, KeyCode.scroll, KeyCode.left, KeyCode.right, KeyCode.unset, KeyCode.controllerA};
+        StringJoiner out = list();
+        for(int script = 0; script < 24; script++){
+            Core.settings = new Settings();
+            KeyBind bind = KeyBind.add("bind", defaults[script % 4], script % 2 == 0 ? null : "some");
+            StringJoiner steps = inline();
+            for(int i = 0; i < 25; i++){
+                KeyCode a = keys[r.nextInt(keys.length)], b = keys[r.nextInt(keys.length)];
+                String op;
+                switch(r.nextInt(8)){
+                    case 0: op = "\"key\", " + ordinals(a); bind.value = new KeyBind.Axis(a); break;
+                    case 1: op = "\"axis\", " + ordinals(a, b); bind.value = new KeyBind.Axis(a, b); break;
+                    case 2: case 3: op = "\"save\", []"; bind.save(); break;
+                    case 4: case 5: op = "\"load\", []"; bind.load(); break;
+                    case 6: op = "\"unset\", []"; bind.unset(); break;
+                    default: op = "\"resetAll\", []"; KeyBind.resetAll();
+                }
+                StringJoiner saved = inline();
+                for(String key : new String[]{"-single", "-key", "-min", "-max"}) saved.add(Core.settings.get("keybind-default-keyboard-bind" + key, null) + "");
+                steps.add("[" + op + ", " + code(bind.value) + ", " + bind.isDefault() + ", " + bind.isUnset() + ", " + saved + "]");
+            }
+            KeyBind.all.remove(bind);
+            out.add("[" + (script % 4) + ", " + steps + "]");
+        }
+        return out.toString();
+    }
+
+    /** Processors 0 to 5, whose answers and what they do to the multiplexer as they're called are the script's. */
+    static String multiplexer(){
+        java.util.Random r = new java.util.Random(33);
+        String[] events = {"keyDown", "keyUp", "keyTyped", "touchDown", "touchUp", "touchDragged", "mouseMoved", "scrolled"};
+        StringJoiner out = list();
+        for(int script = 0; script < 30; script++){
+            InputMultiplexer m = new InputMultiplexer();
+            StringJoiner calls[] = {null};
+            boolean[] answers = new boolean[6];
+            int[] acts = new int[6];
+            InputProcessor[] all = new InputProcessor[6];
+            for(int i = 0; i < 6; i++){
+                int id = i;
+                all[i] = new InputProcessor(){
+                    boolean called(String args){
+                        calls[0].add("[" + id + ", " + args + "]");
+                        if(acts[id] == 1) m.removeProcessor(this);
+                        if(acts[id] == 2) m.addProcessor(0, all[(id + 1) % 6]);
+                        if(acts[id] == 3) m.clear();
+                        if(acts[id] == 4) throw new RuntimeException("called");
+                        return answers[id];
+                    }
+                    @Override public boolean keyDown(KeyCode k){ return called(k.ordinal() + ""); }
+                    @Override public boolean keyUp(KeyCode k){ return called(k.ordinal() + ""); }
+                    @Override public boolean keyTyped(char c){ return called((int)c + ""); }
+                    @Override public boolean touchDown(int x, int y, int pointer, KeyCode k){ return called(x + ", " + y + ", " + pointer + ", " + k.ordinal()); }
+                    @Override public boolean touchUp(int x, int y, int pointer, KeyCode k){ return called(x + ", " + y + ", " + pointer + ", " + k.ordinal()); }
+                    @Override public boolean touchDragged(int x, int y, int pointer){ return called(x + ", " + y + ", " + pointer); }
+                    @Override public boolean mouseMoved(int x, int y){ return called(x + ", " + y); }
+                    @Override public boolean scrolled(float x, float y){ return called((int)x + ", " + (int)y); }
+                };
+            }
+            StringJoiner steps = inline();
+            for(int i = 0; i < 40; i++){
+                int id = r.nextInt(6), index = r.nextInt(3), kind = r.nextInt(12);
+                String op, result;
+                calls[0] = inline();
+                if(kind < 3){
+                    op = "\"add\", " + id;
+                    m.addProcessor(all[id]);
+                    result = "null";
+                }else if(kind == 3){
+                    op = "\"insert\", [" + index + ", " + id + "]";
+                    result = attempted(() -> { m.addProcessor(index, all[id]); return "null"; });
+                }else if(kind == 4){
+                    op = "\"removeInt\", " + index;
+                    result = attempted(() -> { m.removeProcessor(index); return "null"; });
+                }else if(kind == 5){
+                    op = "\"remove\", " + id;
+                    m.removeProcessor(all[id]);
+                    result = "null";
+                }else if(kind == 6){
+                    op = "\"set\", [" + id + ", " + index + "]";
+                    if(i % 2 == 0) m.setProcessors(all[id], all[index]);
+                    else m.setProcessors(Seq.with(all[id], all[index]));
+                    result = "null";
+                }else{
+                    StringJoiner does = inline();
+                    for(int j = 0; j < 6; j++){
+                        answers[j] = r.nextInt(4) == 0;
+                        acts[j] = r.nextInt(3) == 0 ? 1 + r.nextInt(4) : 0;
+                        does.add("[" + answers[j] + ", " + acts[j] + "]");
+                    }
+                    int event = r.nextInt(events.length);
+                    op = str(events[event]) + ", " + does;
+                    result = attempted(() -> {
+                        switch(event){
+                            case 0: return m.keyDown(KeyCode.a) + "";
+                            case 1: return m.keyUp(KeyCode.b) + "";
+                            case 2: return m.keyTyped('c') + "";
+                            case 3: return m.touchDown(1, 2, 3, KeyCode.mouseLeft) + "";
+                            case 4: return m.touchUp(4, 5, 6, KeyCode.mouseRight) + "";
+                            case 5: return m.touchDragged(7, 8, 9) + "";
+                            case 6: return m.mouseMoved(10, 11) + "";
+                            default: return m.scrolled(12, 13) + "";
+                        }
+                    });
+                }
+                StringJoiner order = inline();
+                for(int j = 0; j < m.size(); j++) order.add(Arrays.asList(all).indexOf(m.getProcessors().get(j)) + "");
+                steps.add("[" + op + ", " + result + ", " + calls[0] + ", " + order + "]");
+            }
+            out.add(steps.toString());
+        }
+        return out.toString();
+    }
+
+    /** What f returns, or its exception's name. */
+    static String attempted(Attempt f){
+        try{
+            return f.get();
+        }catch(Throwable t){
+            return str(t.getClass().getSimpleName());
+        }
+    }
+
+    /** Touches at made-up times: [op, arguments, what it returned, what the listener was told, isPanning, whether a long press is scheduled]. */
+    static String gestures() throws Exception{
+        java.util.Random r = new java.util.Random(34);
+        java.lang.reflect.Field taskField = GestureDetector.class.getDeclaredField("longPressTask");
+        taskField.setAccessible(true);
+        KeyCode[] buttons = {KeyCode.mouseLeft, KeyCode.mouseRight};
+        StringJoiner out = list();
+        for(int script = 0; script < 54; script++){
+            ScriptInput in = new ScriptInput();
+            Core.input = in;
+            in.time = 1000000000L;
+            StringJoiner[] told = {null};
+            boolean[] answers = new boolean[8];
+            StringJoiner given = inline();
+            for(int i = 0; i < 8; i++){
+                answers[i] = r.nextInt(3) == 0;
+                given.add(answers[i] + "");
+            }
+            GestureDetector.GestureListener listener = new GestureDetector.GestureListener(){
+                boolean tell(int answer, String name, KeyCode button, float... values){
+                    StringJoiner s = inline();
+                    for(float f : values) s.add(bits(f));
+                    told[0].add("[" + str(name) + ", " + (button == null ? "null" : button.ordinal() + "") + ", " + s + "]");
+                    return answers[answer];
+                }
+                @Override public boolean touchDown(float x, float y, int pointer, KeyCode b){ return tell(0, "touchDown", b, x, y, pointer); }
+                @Override public boolean tap(float x, float y, int count, KeyCode b){ return tell(1, "tap", b, x, y, count); }
+                @Override public boolean longPress(float x, float y){ return tell(2, "longPress", null, x, y); }
+                @Override public boolean fling(float x, float y, KeyCode b){ return tell(3, "fling", b, x, y); }
+                @Override public boolean pan(float x, float y, float dx, float dy){ return tell(4, "pan", null, x, y, dx, dy); }
+                @Override public boolean panStop(float x, float y, int pointer, KeyCode b){ return tell(5, "panStop", b, x, y, pointer); }
+                @Override public boolean zoom(float a, float b){ return tell(6, "zoom", null, a, b); }
+                @Override public boolean pinch(Vec2 a, Vec2 b, Vec2 c, Vec2 d){ return tell(7, "pinch", null, a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y); }
+                @Override public void pinchStop(){ tell(0, "pinchStop", null); }
+            };
+            // the clock is real: an interval no wait reaches, or one every wait passes, and a long press that never comes
+            GestureDetector d = script % 3 == 0 ? new GestureDetector(8, 1000000f, 1000000f, 0.15f, listener) : new GestureDetector(12.5f, 7.25f, 1000000f, 1000000f, 0.3f, listener);
+            Timer.Task longPress = (Timer.Task)taskField.get(d);
+            float x = 100, y = 100;
+            StringJoiner steps = inline();
+            for(int i = 0; i < 60; i++){
+                // mostly what a finger can do next, sometimes anything
+                // a third of the scripts drag long and far, half of those with the clock stopped
+                boolean drag = script % 3 == 2;
+                int kind = drag && r.nextInt(16) != 0 ? 4 : r.nextInt(20), pointer = r.nextInt(30) == 0 ? 2 : script % 3 == 1 ? r.nextInt(5) / 4 : 0;
+                KeyCode button = buttons[r.nextInt(8) / 7];
+                boolean far = r.nextInt(3) == 0, whole = r.nextInt(3) == 0;
+                x += (r.nextFloat() - 0.5f) * (far ? drag ? 3000 : 60 : 4);
+                y += (r.nextFloat() - 0.5f) * (far ? drag ? 3000 : 60 : 4);
+                if(whole){
+                    x = (int)x;
+                    y = (int)y;
+                }
+                if(script % 6 != 5) in.time += r.nextInt(6) == 0 ? r.nextInt(600000000) : r.nextInt(30000000);
+                String op, args = "[" + bits(x) + ", " + bits(y) + ", " + pointer + ", " + button.ordinal() + ", " + in.time + "]", result;
+                told[0] = inline();
+                if(kind < 14 && !in.touched[pointer]) kind = 0;
+                if(kind < 4){
+                    op = "touchDown";
+                    in.touched[pointer] = true;
+                    result = (whole ? d.touchDown((int)x, (int)y, pointer, button) : d.touchDown(x, y, pointer, button)) + "";
+                }else if(kind < 11){
+                    op = "touchDragged";
+                    result = (whole ? d.touchDragged((int)x, (int)y, pointer) : d.touchDragged(x, y, pointer)) + "";
+                }else if(kind < 15){
+                    op = "touchUp";
+                    in.touched[pointer] = false;
+                    result = (whole ? d.touchUp((int)x, (int)y, pointer, button) : d.touchUp(x, y, pointer, button)) + "";
+                }else if(kind == 15){
+                    op = "longPress";
+                    result = longPress.isScheduled() + "";
+                    if(longPress.isScheduled()){
+                        longPress.cancel();
+                        longPress.run();
+                    }
+                }else if(kind == 16){
+                    int which = r.nextInt(5);
+                    op = new String[]{"cancel", "reset", "invalidateTapSquare", "reset", "invalidateTapSquare"}[which];
+                    if(which == 0) d.cancel();
+                    else if(which % 2 == 1) d.reset();
+                    else d.invalidateTapSquare();
+                    result = "null";
+                }else if(kind == 17){
+                    op = "setTapCountInterval";
+                    float interval = r.nextBoolean() ? 1000000f : -1000000f;
+                    args = "[" + bits(interval) + "]";
+                    d.setTapCountInterval(interval);
+                    result = "null";
+                }else if(kind == 18){
+                    op = "setTapRectangleSize";
+                    float w = 5 + r.nextInt(20), h = 5 + r.nextInt(20);
+                    args = "[" + bits(w) + ", " + bits(h) + "]";
+                    if(w == h) d.setTapSquareSize(w);
+                    else d.setTapRectangleSize(w, h);
+                    result = "null";
+                }else{
+                    op = "setMaxFlingDelay";
+                    int delay = r.nextInt(500000000);
+                    args = "[" + delay + "]";
+                    d.setMaxFlingDelay(delay);
+                    result = "null";
+                }
+                steps.add("[" + str(op) + ", " + args + ", " + result + ", " + told[0] + ", " + d.isPanning() + ", " + longPress.isScheduled()
+                    + ", " + d.isLongPressed(1e9f) + ", " + d.isLongPressed(-1e9f) + "]");
+            }
+            longPress.cancel();
+            out.add("[" + (script % 3 == 0) + ", " + given + ", " + steps + "]");
+        }
+        return out.toString();
+    }
+
+    /** [camera x, y, width, height, the screen's width and height, mouse x and y, then mouseWorld, mouseScreen, mouseAngle, aspect, portrait, hidden] */
+    static String mouse(){
+        java.util.Random r = new java.util.Random(35);
+        StringJoiner out = list();
+        for(int i = 0; i < 60; i++){
+            int w = i < 6 ? i % 3 : 1 + r.nextInt(2000), h = i < 6 ? 1 + i / 3 : 1 + r.nextInt(2000);
+            Core.graphics = new MockGraphics(){
+                @Override
+                public int getWidth(){
+                    return w;
+                }
+
+                @Override
+                public int getHeight(){
+                    return h;
+                }
+            };
+            ScriptInput in = new ScriptInput();
+            Core.input = in;
+            in.x = r.nextInt(w + 1);
+            in.y = r.nextInt(h + 1);
+            Core.camera = new arc.graphics.Camera();
+            Core.camera.position.set(r.nextFloat() * 4000, r.nextFloat() * 4000);
+            Core.camera.width = 10 + r.nextFloat() * 900;
+            Core.camera.height = 10 + r.nextFloat() * 900;
+            Core.camera.update();
+            float x = r.nextFloat() * 4000, y = r.nextFloat() * 4000;
+            StringJoiner row = inline();
+            for(float f : new float[]{Core.camera.position.x, Core.camera.position.y, Core.camera.width, Core.camera.height}) row.add(bits(f));
+            row.add(w + "").add(h + "").add(in.x + "").add(in.y + "").add(bits(x)).add(bits(y));
+            Vec2 at = in.mouseWorld();
+            row.add(bits(at.x)).add(bits(at.y)).add(bits(in.mouseWorldX())).add(bits(in.mouseWorldY()));
+            at = in.mouseWorld(x, y);
+            row.add(bits(at.x)).add(bits(at.y));
+            at = in.mouseScreen(x, y);
+            row.add(bits(at.x)).add(bits(at.y));
+            row.add(bits(Angles.mouseAngle(x, y))).add(bits(Core.graphics.getAspect())).add(Core.graphics.isPortrait() + "").add(Core.graphics.isHidden() + "");
+            out.add(row.toString());
+        }
+        return out.toString();
+    }
 
     static String scaling(){
         StringJoiner out = list();
