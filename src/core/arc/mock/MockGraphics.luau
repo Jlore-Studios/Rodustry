@@ -32,6 +32,18 @@ end
 
 function MockGraphics.clearBuffer(_self: any, _r: number, _g: number, _b: number, _a: number) end
 
+-- Nothing is drawn, so every pixel is 0.
+function MockGraphics.readPixels(
+	_self: any,
+	_framebuffer: any?,
+	_x: number,
+	_y: number,
+	width: number,
+	height: number
+): buffer
+	return buffer.create(width * height * 4)
+end
+
 function MockGraphics.getWidth(_self: any): number
 	return 0
 end

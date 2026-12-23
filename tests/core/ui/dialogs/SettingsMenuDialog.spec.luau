@@ -29,6 +29,8 @@ local Texture = require("../../../../src/core/arc/graphics/Texture")
 local Throwable = require("../../../../src/core/java/Throwable")
 local UI = require("../../../../src/core/core/UI")
 local Vars = require("../../../../src/core/Vars") :: any
+local DesktopInput = require("../../../../src/core/input/DesktopInput") :: any
+local MobileInput = require("../../../../src/core/input/MobileInput") :: any
 local ZipFile = require("../../../../src/core/java/ZipFile")
 local ZipOutputStream = require("../../../../src/core/java/ZipOutputStream")
 local screens = require("../../../screens")
@@ -193,16 +195,43 @@ local function addCategories(dialog: any)
 	tell(tostring(dialog:getCategories().size))
 end
 
-local function notYet(page: any, name: string, what: string)
-	for _, setting in page:getSettings() do
-		if setting.name == name then
-			assert.errors(function()
+-- Turns a phone's keyboard on and off, and makes the settings of a phone that has it on. Each gets the input it asks for.
+local function keyboards()
+	local control, input, platform = Vars.control, (Core :: any).input, Vars.platform
+	local given: { any } = {}
+	Vars.control = {
+		setInput = function(_: any, new: any)
+			table.insert(given, getmetatable(new))
+		end,
+	}
+	(Core :: any).input = setmetatable({
+		setUseKeyboard = function(_: any, keyboard: boolean)
+			table.insert(given, keyboard)
+		end,
+	}, { __index = input })
+	Vars.platform = setmetatable({
+		beginForceLandscape = function() end,
+	}, { __index = platform })
+	local ok, thrown = pcall(function()
+		for _, setting in SettingsMenuDialog.new().game:getSettings() do
+			if setting.name == "keyboard" then
 				setting.changed(true)
-			end, what)
-			return
+				setting.changed(false)
+			end
 		end
+		Vars.mobile = true
+		(Core :: any).settings:put("keyboard", true)
+		SettingsMenuDialog.new()
+	end);
+	(Core :: any).settings:remove("keyboard")
+	Vars.control, (Core :: any).input, Vars.platform = control, input, platform
+	if not ok then
+		error(thrown, 0)
 	end
-	error("no " .. name)
+	assert.equal(#given, 6)
+	for i, want in { DesktopInput, true, MobileInput, false, DesktopInput, true } :: { any } do
+		assert.equal(given[i] == want, true, `{i}`)
+	end
 end
 
 -- Turns the community's servers off and on: the list is cleared, and fetched, as the cached servers that are read first
@@ -309,8 +338,9 @@ return keep({}, {
 				Events.run(EventType.Trigger.enablePixelation, function()
 					tell("pixels")
 				end)
-				-- a phone's, another's, then a computer's, whose defaults stay
 				Vars.mobile = true
+				keyboards()
+				-- a phone's, another's, then a computer's, whose defaults stay
 				core.settings:put("landscape", true)
 				local phone = SettingsMenuDialog.new()
 				Vars.ios = true
@@ -346,8 +376,6 @@ return keep({}, {
 			dialogs.play("settings", build, {
 				built = function()
 					communityServers(dialogs.all[1].game)
-					-- what it can't do yet, before anything of the case's
-					notYet(dialogs.all[2].game, "keyboard", "MobileInput")
 					tell(string.sub(built, 1, -2))
 				end,
 				button = function(v)

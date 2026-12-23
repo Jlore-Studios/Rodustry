@@ -40,7 +40,7 @@ images, `VectorsArcSigma.java` for the case of a sigma, `VectorsArcReaders.java`
 - **arc-13, the small dialogs.** `FullTextDialog`, `ColorPicker`, `PaletteDialog`, `IconSelectDialog`, `LanguageDialog`,
   `AboutDialog`, `KeybindDialog` and `FileChooserDialog`. Java's overloads of `show` are `showText`, `showColor`, `showCons`
   and `showIntc`. A host sets `Vars.locales`, which `LanguageDialog` lists.
-- **arc-14, `SettingsMenuDialog`.** Whole but for what other lanes have (Needs). A mod's page is `addCategory(name, [icon,]
+- **arc-14, `SettingsMenuDialog`.** A mod's page is `addCategory(name, [icon,]
   builder)`, whose table has `checkPref`, `sliderPref`, `textPref` and `areaTextPref`. `java/ZipOutputStream` writes a zip to
   Java's bytes, for the export of a player's data. `FileChooser`'s own chooser is `FileChooserDialog`.
 - **arc-15, the maps' and the rules' dialogs.** `MapListDialog`, `CustomGameDialog`, `EditorMapsDialog`, `MapPlayDialog`,
@@ -50,8 +50,8 @@ images, `VectorsArcSigma.java` for the case of a sigma, `VectorsArcReaders.java`
     (`yes`, `input`) and what no size shows (`facts`).
   - `Seq.distinct` leaves what an order has as equal in the order of identity hashes, in Java too: a case's maps need names
     of their own.
-- **arc-16, a game's dialogs, and `arc/flabel`.** `LoadDialog`, `SaveDialog`, `GameOverDialog`, and `PausedDialog` but for
-  the editor's world processors (Needs). Java's `restart.show(winner)` is `showWinner(winner)`. `flabel` is Arc's extension
+- **arc-16, a game's dialogs, and `arc/flabel`.** `LoadDialog`, `SaveDialog`, `GameOverDialog` and
+  `PausedDialog`, which `UI.init` makes. `GameOverDialog.show(winner)` takes a team or nil; without an argument it's Dialog's. `flabel` is Arc's extension
   for a label that types itself, which `GameOverDialog` uses: its files are now in the tracker's scope. `FListener.end` is
   `end_`, and `SickEffect.random` stands for `Math.random()`.
   - Their harness is `tests/savedialogs.luau`: a game with saves, whose interface, net and logic tell what's asked of them.
@@ -126,23 +126,15 @@ Decisions other lanes meet:
 
 `mindustry/ui/dialogs`, at the coordinator's word, in this order:
 
-1. `SchematicsDialog`, on `lane/arc-17-schematics`. `InputHandler` calls its `showInfo`. `Schematics.savePreview` is not yet
-   ported (a buffer's pixels).
-2. What Needs has, as it lands.
+1. `SchematicsDialog`, on `lane/arc-17-schematics`. `InputHandler` calls its `showInfo`, and
+   `LaunchLoadoutDialog` (`game`) waits for its `SchematicImage`.
 
 Not this lane's: content info, the database, effects and the canvas (`systems`), the campaign's (`game`), the network's and
 the mods' (`mod`), `mindustry/editor` (`defense`).
 
 ## Needs
 
-- `JoinDialog` (`entities`, in `lane/entities-09-join`): the settings' `communityservers`, turned on, calls `JoinDialog.fetchServers()`, which fills
-  `Vars.defaultServers`.
-- `DesktopInput` (`ai`, in `lane/ai-08-desktop`) and `MobileInput`: a phone's `keyboard` setting picks one, for `Control.setInput`.
-- `MapProcessorsDialog` (`defense`, in `lane/defense-11-locales` and after): `PausedDialog`'s button in the editor shows it.
-- For `ui`: `UI.init` can make `GameOverDialog`, `LoadDialog`, `SaveDialog`, `PausedDialog`, `CustomGameDialog` and
-  `EditorMapsDialog`, which `lane/ui-18-init` has as absent.
-- For `production`: `Logic.gameOver` in `lane/production-09-ends` calls `ui.restart:show(winner)`, which here is
-  `ui.restart:showWinner(winner)`.
+Nothing now.
 
 ## Open problems
 
