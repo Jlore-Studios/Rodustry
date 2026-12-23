@@ -1095,7 +1095,7 @@ local function connect(cluster: Cluster, direction: number, portal: number, hi: 
 end
 
 -- Reads what a cluster's tiles cost, for innerAstar.
-local function loadCluster(
+function ControlPathfinder.loadCluster(
 	self: ControlPathfinder,
 	team: number,
 	cost: PathCost,
@@ -1145,7 +1145,7 @@ function ControlPathfinder.updateInnerEdges(
 	-- clear all connections, since portals changed, they need to be recomputed.
 	cluster.portalConnections = {}
 
-	loadCluster(self, team, cost, minX, minY, maxX, maxY)
+	self:loadCluster(team, cost, minX, minY, maxX, maxY)
 
 	for direction = 0, 3 do
 		local portals = cluster.portals[direction + 1]
@@ -1394,7 +1394,7 @@ local function findClosestNode(
 	local bestPortalPair = INT_MAX
 	local bestCost = FLOAT_MAX
 
-	loadCluster(self, team, cost, minX, minY, maxX, maxY)
+	self:loadCluster(team, cost, minX, minY, maxX, maxY)
 
 	-- A* to every node, find the best one (I know there's a better algorithm for this, probably dijkstra)
 	for dir = 0, 3 do
