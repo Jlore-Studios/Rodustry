@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadSource.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering, the UI and TypeIO.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the UI.
 
 -- Generic building that produces other buildings (upstream's summary): a
 -- sandbox source that makes whichever block or unit it is configured with,
@@ -12,7 +12,6 @@
 -- Block, a UnitType) are one method, told apart as it runs.
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - TypeIO (saves' lane): writing and reading commandPos.
 --   - Rendering: drawPlanRegion and draw. UI: buildConfiguration.
 local Block = require("../../Block")
 local BuildPayload = require("./BuildPayload")
@@ -22,6 +21,7 @@ local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local PayloadBlock = require("./PayloadBlock")
 local Rules = require("../../../game/Rules")
+local TypeIO = require("../../../io/TypeIO")
 local UnitPayload = require("./UnitPayload")
 local UnitType = require("../../../type/UnitType")
 local Vars = require("../../../Vars")
@@ -188,16 +188,11 @@ function PayloadSourceBuild.version(_self: PayloadSourceBuild): number
 	return 1
 end
 
--- TypeIO is the saves lane's, and not here yet.
-local function typeIO(): any
-	return (require :: any)("../../../io/TypeIO")
-end
-
 function PayloadSourceBuild.write(self: PayloadSourceBuild, write: any)
 	PayloadBlockBuild.write(self, write)
 	write:s(if self.unit == nil then -1 else self.unit.id)
 	write:s(if self.configBlock == nil then -1 else self.configBlock.id)
-	typeIO().writeVecNullable(write, self.commandPos)
+	TypeIO.writeVecNullable(write, self.commandPos)
 end
 
 function PayloadSourceBuild.read(self: PayloadSourceBuild, read: any, revision: number)
@@ -205,7 +200,7 @@ function PayloadSourceBuild.read(self: PayloadSourceBuild, read: any, revision: 
 	self.unit = Vars.content:unit(read:s())
 	self.configBlock = Vars.content:block(read:s())
 	if revision >= 1 then
-		self.commandPos = typeIO().readVecNullable(read)
+		self.commandPos = TypeIO.readVecNullable(read)
 	end
 end
 
