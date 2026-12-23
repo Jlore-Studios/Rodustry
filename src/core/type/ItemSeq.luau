@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/ItemSeq.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: counts, stack conversion and the Json pair; toString waits for JsonIO.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: overloads are one method each, told apart as they run.
 
 -- A count of every item: one slot an item, plus the total. Saves and the campaign keep items this way.
 --
@@ -18,9 +18,6 @@
 --   itself ItemSeq[Json.JsonSerializable], as a Poolable class marks itself. read's json goes unused, as
 --   upstream's does.
 -- - iterator() is toSeq's iterator, as upstream's is, and the for loop over an ItemSeq uses it the same way.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - toString, which prints through JsonIO.
 local Item = require("./Item")
 local ItemStack = require("./ItemStack")
 local Json = require("../arc/util/serialization/Json")
@@ -32,10 +29,6 @@ ItemSeq.__index = ItemSeq
 ItemSeq[Json.JsonSerializable] = true
 
 export type ItemSeq = any
-
-local function notPorted(what: string): never
-	error(`ItemSeq: not yet ported ({what})`, 3)
-end
 
 -- ItemModule, on first use: the two classes use each other.
 local itemModuleClass: any = nil
@@ -194,8 +187,10 @@ function ItemSeq.read(self: ItemSeq, _json: any, jsonData: any)
 	end
 end
 
-function ItemSeq.toString(_self: ItemSeq): string
-	return notPorted("JsonIO")
+function ItemSeq.toString(self: ItemSeq): string
+	-- On first use: JsonIO needs this class.
+	local JsonIO = (require :: any)("../io/JsonIO")
+	return JsonIO.print(JsonIO.write(self))
 end
 
 function ItemSeq.iterator(self: ItemSeq): any
