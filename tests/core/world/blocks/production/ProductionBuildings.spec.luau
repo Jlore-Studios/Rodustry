@@ -16,9 +16,9 @@ local vectors: any = json.decode(fs.readFile("data/upstream/vectors/productionwo
 -- The error each scenario stops at when it runs whole.
 local WAITING = "Tile: not yet ported (Vars.world)"
 
--- The scenarios whose static operations wait too, for the liquids lane's conduits.
+-- The scenarios whose static operations wait too, for Building's relativeTo (the world lane's).
 local STATIC_WAITING: { [string]: string } = {
-	["rotated output"] = "Block: not yet ported (ConduitBuild)",
+	["rotated output"] = "missing method 'relativeTo'",
 }
 
 local tests: { [string]: () -> () } = {}
