@@ -98,6 +98,7 @@ public class VectorsView{
             save(dir, "pngs", pngs());
             save(dir, "packers", packers());
             save(dir, "icons", contentIcons());
+            save(dir, "canvases", canvases());
         });
     }
 
@@ -2830,6 +2831,8 @@ public class VectorsView{
         // All of them first: a shallow liquid takes its icons from other floors' regions.
         for(ContentType type : types){
             for(Content c : Vars.content.getBy(type)){
+                // The icons it made of an earlier atlas's regions.
+                if(c instanceof Block block) block.resetGeneratedIcons();
                 ((UnlockableContent)c).loadIcon();
                 c.load();
             }
@@ -2869,6 +2872,81 @@ public class VectorsView{
                 out.add("[\"" + type + "\", \"" + content.name + "\", " + added + more + "]");
             }
         }
+        return out + "\n";
+    }
+
+    /** A canvas's texture, by what it shows: the CRC-32 of its pixels. */
+    static final class Shown extends Texture{
+        String shows = "";
+
+        @Override
+        public void draw(Pixmap pixmap){
+            width = pixmap.width;
+            height = pixmap.height;
+            shows = crc(bytes(pixmap));
+        }
+
+        @Override
+        public boolean isDisposed(){
+            return false;
+        }
+
+        @Override
+        public String toString(){
+            return shows;
+        }
+    }
+
+    static String canvases() throws Exception{
+        float layer = Draw.z();
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        for(int w = 0; w < 6; w++){
+            Groups.clear();
+            Tiles tiles = Vars.world.resize(20, 20);
+            Vars.world.beginMapLoad();
+            tiles.fill();
+            for(Tile tile : tiles) tile.setFloor(Blocks.stone.asFloor());
+            Vars.world.endMapLoad();
+            Block block = w % 2 == 0 ? Blocks.canvas : Blocks.largeCanvas;
+            mindustry.world.blocks.logic.CanvasBlock canvas = (mindustry.world.blocks.logic.CanvasBlock)block;
+            StringJoiner puts = new StringJoiner(", ", "[", "]");
+            Seq<BuildPlan> list = new Seq<>();
+            for(int i = 0; i < 60; i++){
+                // On a grid, so that many are side by side, and some a tile off it.
+                int x = 3 + rand.random(0, 4) * block.size + (rand.chance(0.1) ? 1 : 0), y = 3 + rand.random(0, 4) * block.size;
+                if(x > 17 || y > 17 || !free(x, y, block.size)) continue;
+                Vars.world.tile(x, y).setBlock(block, Team.sharded, 0);
+                mindustry.world.blocks.logic.CanvasBlock.CanvasBuild b = (mindustry.world.blocks.logic.CanvasBlock.CanvasBuild)Vars.world.build(x, y);
+                byte[] data = new byte[b.data.length];
+                for(int n = 0; n < data.length; n++) data[n] = (byte)rand.random(0, 255);
+                b.configureAny(data);
+                set(b, "texture", new Shown());
+                set(b, "invalidated", true);
+                puts.add("[" + x + ", " + y + ", \"" + hex(data) + "\", \"" + hex(b.packPixmap(canvas.makePixmap(data, new Pixmap(canvas.canvasSize, canvas.canvasSize)))) + "\"]");
+                BuildPlan plan = new BuildPlan(x, y, 0, block, rand.chance(0.1) ? null : data);
+                plan.worldContext = rand.chance(0.15);
+                list.add(plan);
+            }
+            Draw.reset();
+            Draw.z(30f);
+            boolean displays = Vars.renderer.drawDisplays = w < 4;
+            // A server makes no textures.
+            Vars.headless = false;
+            String buildings = drawn(() -> {
+                for(BuildPlan plan : list) Vars.world.build(plan.x, plan.y).draw();
+            });
+            field(mindustry.world.blocks.logic.CanvasBlock.class, "previewTexture").set(canvas, new Shown());
+            Eachable<BuildPlan> query = new mindustry.input.InputHandler.QueryEachable(null, list);
+            StringJoiner plans = new StringJoiner(", ", "[", "]");
+            for(BuildPlan plan : list) plans.add("[" + (plan.config != null) + ", " + plan.worldContext + "]");
+            String planned = drawn(() -> {
+                for(BuildPlan plan : list) block.drawPlanRegion(plan, query);
+            });
+            Vars.headless = true;
+            out.add("{\"block\": \"" + block.name + "\", \"displays\": " + displays + ", \"puts\": " + puts + ",\n\"buildings\": " + buildings + ",\n\"plans\": " + plans + ",\n\"planned\": " + planned + "}");
+        }
+        Draw.reset();
+        Draw.z(layer);
         return out + "\n";
     }
 }
