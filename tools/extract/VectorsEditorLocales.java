@@ -144,7 +144,7 @@ public class VectorsEditorLocales{
 
     /** What's saved after each change alone, a search kept from one opening to the next, and columns at their narrowest. */
     static Case kept(){
-        Case c = locales("", "a", "b", "abc", ".", " = abc\nq = w\n");
+        Case c = locales("", "a", "b", "abc", ".", " = abc\nq = w\n", "de:\n = abc\nen:\n");
         // each field given more than it holds
         c.ops.put("long", v -> {
             for(TextField field : VectorsEditorObjectives.all(TextField.class, e -> true)){
@@ -161,10 +161,12 @@ public class VectorsEditorLocales{
         s.addAll("size", 1650, "act", 0.1, "draw", 0, "size", 2550, "act", 0.1, "draw", 0, "size", 800, "act", 0.1, "write", 1, "act", 0.1);
         // one seen in each language, with the search that's there
         s.addAll("icon", 15, "act", 0.5, "choice", 1).addAll(gone).addAll("draw", 0, "icon", 1, "act", 0.1, "draw", 0, "write", 103, "tell", 0);
-        for(int width : new int[]{1000, 1150, 1650, 800}) s.addAll("size", width, "act", 0.1, "draw", 0);
+        for(int width : new int[]{1000, 1150, 1650, 800}) s.addAll("size", width, "icon", 1, "act", 0.1, "draw", 0);
         s.addAll("long", 0, "back", 0).addAll(gone).addAll("draw", 0, "long", 0, "tell", 0);
         // the icons' columns, of which there are twenty at most
         s.addAll("size", 1600, "act", 0.1, "icon", 15, "act", 0.5, "choice", 2).addAll(gone).addAll("draw", 0, "long", 0);
+        // a text without a name
+        s.addAll("back", 0).addAll(gone).addAll("clip", 6, "choice", 10, "act", 0.5, "choice", 1).addAll(gone).addAll("tell", 0);
         c.steps = s.toArray(Object.class);
         return c;
     }
