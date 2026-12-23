@@ -409,7 +409,7 @@
     {"upstream": "Mindustry", "path": "core/src/mindustry/maps/planet/TantrosPlanetGenerator.java", "status": "tested", "luau": "src/core/maps/planet/TantrosPlanetGenerator.luau", "tests": ["tests/core/maps/planet/PlanetGenerators.spec.luau", "tests/core/maps/planet/PlanetSectors.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/mod/ClassLoaderCloser.java", "status": "skip", "reason": "mod-scripting"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/mod/ClassMap.java", "status": "tested", "luau": "src/core/mod/ClassMap.luau", "tests": ["tests/core/mod/DataAssets.spec.luau"]},
-    {"upstream": "Mindustry", "path": "core/src/mindustry/mod/ContentParser.java", "status": "partial", "luau": "src/core/mod/ContentParser.luau", "tests": ["tests/core/mod/ContentParser.spec.luau"]},
+    {"upstream": "Mindustry", "path": "core/src/mindustry/mod/ContentParser.java", "status": "tested", "luau": "src/core/mod/ContentParser.luau", "tests": ["tests/core/mod/ContentParser.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/mod/DataAssetCache.java", "status": "tested", "luau": "src/core/mod/DataAssetCache.luau", "tests": ["tests/core/mod/DataAssets.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/mod/DataAudioLoader.java", "status": "tested", "luau": "src/core/mod/DataAudioLoader.luau", "tests": ["tests/core/mod/DataManager.spec.luau", "tests/core/audio/SoundSites.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/mod/DataBundleLoader.java", "status": "tested", "luau": "src/core/mod/DataBundleLoader.luau", "tests": ["tests/core/mod/DataBundleLoader.spec.luau"]},

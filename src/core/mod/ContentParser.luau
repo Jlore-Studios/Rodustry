@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/mod/ContentParser.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: a mesh's placement (Mat3D) waits for its port; Java's reflection is java/Class.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: Java's reflection is java/Class.
 --
 -- Reads content from a pack's JSON: each file makes, or edits, one piece of content, and each value is read as the class
 -- its field has.
@@ -90,10 +90,6 @@ ContentParser.implicitNullable = table.freeze({
 	[REGION:arrayType():arrayType()] = true,
 	[REGION:arrayType():arrayType():arrayType()] = true,
 }) :: { [any]: boolean }
-
-local function notPorted(what: string): never
-	return error(`ContentParser: not yet ported ({what})`, 0)
-end
 
 local function raise(className: string, message: string): never
 	return error(Throwable.new(className, message), 0)
