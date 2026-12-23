@@ -1,16 +1,15 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/planet/TantrosPlanetGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but the core, which Schematics places.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: module form.
 
 -- Tantros's sectors: mats and dark sand under water.
---
--- Partial (port/status.json): generate_ errors "not yet ported" at its end, where Schematics places the core.
 local Blocks = require("../../content/Blocks")
 local Color = require("../../arc/graphics/Color")
 local Geometry = require("../../arc/math/geom/Geometry")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local PlanetGenerator = require("../generators/PlanetGenerator")
+local Schematics: any = require("../../game/Schematics")
 local Simplex = require("../../arc/util/noise/Simplex")
 local Tmp = require("../../arc/util/Tmp")
 local Vars = require("../../Vars")
@@ -21,10 +20,6 @@ local TantrosPlanetGenerator = setmetatable({}, PlanetGenerator)
 TantrosPlanetGenerator.__index = TantrosPlanetGenerator
 
 export type TantrosPlanetGenerator = any
-
-local function placeLaunchLoadout(_x: number, _y: number)
-	error("TantrosPlanetGenerator: not yet ported (Schematics)", 2)
-end
 
 function TantrosPlanetGenerator.construct(self: any)
 	PlanetGenerator.construct(self)
@@ -90,7 +85,7 @@ function TantrosPlanetGenerator.generate_(self: any)
 		-- Upstream asks noise(x, y, 40, 1) > 0.9 here, and does nothing with it.
 	end)
 
-	placeLaunchLoadout(self.width // 2, self.height // 2)
+	Schematics.placeLaunchLoadout(self.width // 2, self.height // 2)
 end
 
 function TantrosPlanetGenerator.rawHeight(self: any, position: any): number

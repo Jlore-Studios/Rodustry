@@ -23,6 +23,10 @@ local keep = require("../../../keep")
 local maptiles = require("../../../maptiles")
 local Mat3D: any = require("../../../../src/core/arc/math/geom/Mat3D")
 local MatMesh = require("../../../../src/core/graphics/g3d/MatMesh")
+local PlaneBatch3D: any = require("../../../../src/core/arc/graphics/g3d/PlaneBatch3D")
+local VertexBatch3D: any = require("../../../../src/core/arc/graphics/g3d/VertexBatch3D")
+local VertexAttribute: any = require("../../../../src/core/arc/graphics/VertexAttribute")
+local Mesh: any = require("../../../../src/core/arc/graphics/Mesh")
 local MeshBuilder = require("../../../../src/core/graphics/g3d/MeshBuilder")
 local MultiMesh = require("../../../../src/core/graphics/g3d/MultiMesh")
 local NoiseMesh = require("../../../../src/core/graphics/g3d/NoiseMesh")
@@ -460,6 +464,59 @@ local function sameRay(ray: any, want: { any }, at: number, what: string)
 	sameVec(ray.direction, want[at + 1], `{what}: direction`)
 end
 
+local function matrix(b: { number }): any
+	local out = Mat3D.new()
+	for i, x in b do
+		out.val[i] = float(x)
+	end
+	return out
+end
+
+local function floats(b: { number }): { number }
+	local out = table.create(#b, 0)
+	for i, x in b do
+		out[i] = float(x)
+	end
+	return out
+end
+
+-- VectorsMapsDraw.op.
+local function give(batch: any, op: { any })
+	local name, a, b, c, d, e = table.unpack(op)
+	if name == "color" then
+		batch:color(color(a))
+	elseif name == "rgba" then
+		batch:color(table.unpack(floats(a)))
+	elseif name == "bits" then
+		batch:color(float(a))
+	elseif name == "texCoord" then
+		batch:texCoord(float(a[1]), float(a[2]))
+	elseif name == "normal" then
+		batch:normal(vec(a))
+	elseif name == "normals" then
+		batch:normal(table.unpack(floats(a)))
+	elseif name == "vertex" then
+		batch:vertex(vec(a))
+	elseif name == "colored" then
+		batch:vertex(vec(a), color(b))
+	elseif name == "xyz" or name == "xyzBits" then
+		batch:vertex(table.unpack(floats(a)))
+	elseif name == "floats" then
+		batch:vertex(floats(a))
+	elseif name == "tri" then
+		batch:tri(vec(a), vec(b), vec(c), color(d))
+	elseif name == "tri2" then
+		batch:tri2(vec(a), vec(b), vec(c), color(d))
+	elseif name == "triangle" then
+		local x, y, z = vec(a), vec(b), vec(c)
+		batch:tri(x.x, x.y, x.z, y.x, y.y, y.z, z.x, z.y, z.z, color(d))
+	elseif name == "quad" then
+		batch:quad(vec(a), vec(b), vec(c), vec(d), color(e))
+	else
+		batch:flush(Gl.lines)
+	end
+end
+
 return keep({ Core, Vars, Time }, {
 	["render draws the planets as Java's does"] = function()
 		setup(function(planets, renderer)
@@ -622,5 +679,148 @@ return keep({ Core, Vars, Time }, {
 				)
 			end
 		end)
+	end,
+
+	["VertexBatch3D draws what it is given as Java's does"] = function()
+		setup(function()
+			local list = Core.batch
+			for i, case in vectors.batches do
+				local what = `batch {i - 1}`
+				local batch = VertexBatch3D.new(case.max, case.normals, case.colors, case.coords)
+				assert.equal(batch:getMaxVertices(), case.max, what)
+				batch:proj(matrix(case.proj))
+				list:begin()
+				for k, op in case.ops do
+					give(batch, op)
+					if case.counts[k] ~= nil then
+						assert.equal(batch:getNumVertices(), case.counts[k], `{what}: vertices after {op[1]}, {k - 1}`)
+					end
+				end
+				list:finish()
+				compare(list, case.events, { 770, 771, 1, 771 }, what)
+			end
+		end)
+	end,
+
+	["PlaneBatch3D draws sprites on its plane as Java's does"] = function()
+		setup(function()
+			local list = Core.batch
+			for i, case in vectors.planes do
+				local batch = PlaneBatch3D.new(case.max)
+				batch.outer = list
+				batch:proj(matrix(case.proj))
+				batch:setPlane(vec(case.plane[1]), vec(case.plane[2]), vec(case.plane[3]))
+				if case.scaling ~= nil then
+					batch:setScaling(float(case.scaling))
+				end
+				list:begin()
+				for _, op in case.ops do
+					if op[1] == "color" then
+						batch:setPackedColor(color(op[2]):toFloatBits())
+					elseif op[1] == "flush" then
+						batch:flush()
+					elseif op[1] == "region" then
+						batch:draw(Core.atlas:find(op[2]), table.unpack(floats(op[3])))
+					else
+						batch:drawVertices(Core.atlas:find(op[2]).texture, floats(op[5]), op[3], op[4])
+					end
+				end
+				list:finish()
+				compare(list, case.events, { 770, 771, 1, 771 }, `plane {i - 1}`)
+			end
+		end)
+	end,
+
+	["a batch lets go of a shader of its own, and only that"] = function()
+		setup(function()
+			local own, given, last = 0, 0, 0
+			local function counting(count: () -> ()): any
+				return { dispose = count }
+			end
+			local batch = VertexBatch3D.new(3, false, true, 0)
+			batch.shader = counting(function()
+				own += 1
+			end)
+			local first = counting(function()
+				given += 1
+			end)
+			batch:setShader(first)
+			assert.equal({ own, given }, { 1, 0 }, "its own is replaced")
+			batch:setShader(counting(function()
+				last += 1
+			end))
+			batch:dispose()
+			assert.equal({ own, given, last }, { 1, 0, 0 }, "others' aren't its to dispose")
+			local other = VertexBatch3D.new(3, false, true, 0, first)
+			other:dispose()
+			assert.equal(given, 0, "nor is the constructor's")
+			assert.equal(batch.mesh.disposed, true)
+			-- A new batch's first texture coordinates are its first vertex's.
+			local coords = VertexBatch3D.new(3, false, false, 1)
+			coords:texCoord(7, 8)
+			coords:vertex(1, 2, 3)
+			coords:flush(Gl.triangles)
+			local drawn = coords.mesh:getVerticesBuffer()
+			assert.equal({ drawn:limit(), drawn:get(0), drawn:get(3), drawn:get(4) }, { 5, 1, 7, 8 })
+			assert.equal(PlaneBatch3D.new().batch:getMaxVertices(), 5000)
+			-- The array is full after the last vertex.
+			for _ = 1, 3 do
+				other:vertex(1, 2, 3)
+			end
+			assert.errors(function()
+				other:vertex(1, 2, 3)
+			end, "ArrayIndexOutOfBoundsException")
+		end)
+	end,
+
+	["a mesh's buffer keeps to its position, limit and capacity"] = function()
+		local made = Mesh.new(true, 4, 6, { VertexAttribute.position3 })
+		assert.equal(made.disposed, false)
+		assert.equal({ made:getMaxVertices(), made:getNumVertices(), made:getMaxIndices() }, { 4, 0, 6 })
+		local shorts = made:getIndicesBuffer()
+		assert.errors(function()
+			shorts:put({ 1 })
+		end, "BufferOverflowException")
+		shorts:setLimit(6)
+		shorts:put({ 1, 2, 3 })
+		shorts:put({ 9, 4, 5, 65535 }, 1, 3)
+		assert.equal({ shorts:get(0), shorts:get(2), shorts:get(3), shorts:get(5) }, { 1, 3, 4, 65535 })
+		assert.equal(shorts:position(), 6)
+		assert.errors(function()
+			shorts:put({ 1 })
+		end, "BufferOverflowException")
+		shorts:setPosition(6)
+		shorts:setPosition(0)
+		for _, bad in { -1, 7 } do
+			assert.errors(function()
+				shorts:setPosition(bad)
+			end, "newPosition > limit")
+			assert.errors(function()
+				shorts:setLimit(bad)
+			end, "newLimit > capacity")
+		end
+		shorts:setPosition(5)
+		shorts:setLimit(2)
+		assert.equal({ shorts:position(), shorts:limit(), shorts:capacity() }, { 2, 2, 6 })
+		shorts:setLimit(0)
+		assert.equal(made:getNumIndices(), 0)
+
+		-- As many as there is room for, and no more.
+		local numbers = {}
+		for i = 1, 12 do
+			numbers[i] = i / 2
+		end
+		assert.equal(made:setVertices(numbers), made)
+		assert.equal({ made:getNumVertices(), made:getMaxVertices() }, { 4, 4 })
+		assert.equal(made:getVerticesBuffer():position(), 0)
+		made:setVertices(numbers, 3, 6)
+		local kept = made:getVerticesBuffer()
+		assert.equal({ kept:get(0), kept:get(5), kept:limit() }, { 2, 4.5, 6 })
+		assert.equal({ made:getNumVertices(), made:getMaxVertices() }, { 2, 4 })
+		assert.errors(function()
+			made:setVertices(table.create(13, 0.5))
+		end, "BufferOverflowException")
+		made:dispose()
+		assert.equal({ made.disposed, made:isDisposed() }, { true, false })
 	end,
 })

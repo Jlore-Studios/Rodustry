@@ -7,6 +7,8 @@
 local assert = require("../../assert")
 local Core = require("../../../src/core/arc/Core")
 local ContentType = require("../../../src/core/ctype/ContentType")
+local f32 = require("../../../src/core/java/Num").f32
+local json = require("../../../tools/json")
 local Mathf = require("../../../src/core/arc/math/Mathf")
 local Planet = require("../../../src/core/type/Planet")
 local Ray = require("../../../src/core/arc/math/geom/Ray")
@@ -63,6 +65,39 @@ return {
 		-- The orbit offset is seeded from the id, deterministically: sun's is Java's, bit for bit.
 		assert.equal(p.orbitOffset, 73.40277099609375)
 		assert.equal(p.orbitOffset, Mathf.randomSeed(p.id + 1, 360))
+	end,
+
+	["a new planet's fields are Java's"] = function()
+		Vars.init()
+		local vectors: any = json.decode(require("@lune/fs").readFile("data/upstream/vectors/planetdraws.json"))
+		local lone = Planet.new("fresh-lone", nil, f32(1.3))
+		local made: { [string]: any } = {
+			["fresh-lone"] = lone,
+			["fresh-child"] = Planet.new("fresh-child", lone, f32(0.7), 2),
+			["fresh-second"] = Planet.new("fresh-second", lone, f32(0.45), 1),
+		}
+		local word = buffer.create(4)
+		local function bits(x: number): number
+			buffer.writef32(word, 0, x)
+			assert.equal(buffer.readf32(word, 0), x, "a float")
+			return buffer.readu32(word, 0)
+		end
+		for name, fields in vectors.fresh do
+			for field, want in fields do
+				local got, what = made[name][field], `{name}.{field}`
+				if type(want) ~= "table" then
+					assert.equal(got, want, what)
+				elseif want.float ~= nil then
+					assert.equal(bits(got), want.float, what)
+				elseif want.color ~= nil then
+					assert.equal({ bits(got.r), bits(got.g), bits(got.b), bits(got.a) }, want.color, what)
+				elseif want.planet ~= nil then
+					assert.equal(got.name, want.planet, what)
+				else
+					assert.equal(got.size, want.size, what)
+				end
+			end
+		end
 	end,
 
 	["a child extends its parent's radius and joins its children"] = function()

@@ -375,7 +375,7 @@
     {"upstream": "Mindustry", "path": "core/src/mindustry/logic/TileLayer.java", "status": "tested", "luau": "src/core/logic/TileLayer.luau", "tests": ["tests/core/logic/Logic.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/maps/Map.java", "status": "tested", "luau": "src/core/maps/Map.luau", "tests": ["tests/core/maps/Map.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/maps/MapException.java", "status": "tested", "luau": "src/core/maps/MapException.luau", "tests": ["tests/core/io/SaveState.spec.luau"]},
-    {"upstream": "Mindustry", "path": "core/src/mindustry/maps/MapPreviewLoader.java", "status": "tested", "luau": "src/core/maps/MapPreviewLoader.luau", "tests": ["tests/core/maps/Maps.spec.luau"]},
+    {"upstream": "Mindustry", "path": "core/src/mindustry/maps/MapPreviewLoader.java", "status": "tested", "luau": "src/core/maps/MapPreviewLoader.luau", "tests": ["tests/core/maps/Maps.spec.luau", "tests/core/maps/MapPreviewLoader.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/maps/Maps.java", "status": "tested", "luau": "src/core/maps/Maps.luau", "tests": ["tests/core/maps/Maps.spec.luau", "tests/core/maps/Map.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/maps/SectorDamage.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/maps/SectorSubmissions.java", "status": "tested", "luau": "src/core/maps/SectorSubmissions.luau", "tests": ["tests/core/content/SectorPresets.spec.luau"]},
