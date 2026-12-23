@@ -11,9 +11,12 @@ local Events = require("../../src/core/arc/Events") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
 local Frames = require("../../roblox/shared/Frames")
 local keep = require("../keep")
+local GameState = require("../../src/core/core/GameState") :: any
 local PacketCodec = require("../../src/net/PacketCodec") :: any
 local players = require("./players")
 local Vars = require("../../src/core/Vars") :: any
+
+local State = GameState.State
 
 type Shown = clients.Shown
 
@@ -298,6 +301,44 @@ tests["the entries that a place leaves fill the rows of a phone's menu, either w
 	end,
 	says({ menu = { "quit", "settings", "editor", "load", "custom", "join" } })
 )
+
+tests["at a computer a player sees how to open the menu, and by which key"] = clients.playing(
+	false,
+	function(shown: Shown)
+		shown.load()
+		shown.frame(30)
+		-- In the main menu there is none.
+		assert.equal(shown.reads("MenuBackspace"), false)
+		Vars.state:set(State.playing)
+		shown.frame(60)
+		local paused = Vars.ui.paused
+		assert.truthy(shown.reads("MenuBackspace"))
+		assert.equal(paused:isShown(), false)
+		shown.click("MenuBackspace")
+		assert.equal(paused:isShown(), true)
+		paused:hide()
+		shown.frame(60)
+		-- The key that it names.
+		shown.player.uis.InputBegan:fire(players.event("Keyboard", "Backspace"), false)
+		shown.frame(2)
+		shown.player.uis.InputEnded:fire(players.event("Keyboard", "Backspace"), false)
+		shown.frame(30)
+		assert.equal(paused:isShown(), true)
+		paused:hide()
+		-- It goes with the rest of what is on the screen.
+		Vars.ui.hudfrag:toggleMenus()
+		shown.frame(60)
+		assert.equal(shown.reads("MenuBackspace"), false)
+	end
+)
+
+tests["a phone has upstream's button for the menu, and no other"] = clients.playing(true, function(shown: Shown)
+	shown.load()
+	Vars.state:set(State.playing)
+	shown.frame(60)
+	assert.truthy(Core.scene:find("mobile buttons"):find("menu") ~= nil)
+	assert.equal(shown.reads("MenuBackspace"), false)
+end)
 
 tests["a list of which a place leaves nothing isn't in a computer's menu"] = clients.playing(
 	false,
