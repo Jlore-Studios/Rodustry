@@ -37,6 +37,9 @@ Vars.darkRadius = 4
 -- The default world bounds. Java's constant 250.
 Vars.finalWorldBounds = 250
 
+-- min armor fraction damage; e.g. 0.05 = at least 5% damage
+Vars.minArmorDamage = 0.10000000149011612 -- 0.1f
+
 -- Whether the game runs on a headless server. Java's static; always false here until servers come.
 Vars.headless = false
 
@@ -50,15 +53,11 @@ Vars.fogControl = nil :: any
 -- The block indexer. Upstream's launcher makes it in Vars.init(); nil until it is ported.
 Vars.indexer = nil :: any
 
--- The wave spawner, the two pathfinders and the avoidance process. Upstream's launcher makes them in Vars.init(); nil
--- until a game with a world makes them.
+-- The wave spawner and the two pathfinders. Upstream's launcher makes them in Vars.init(); nil until a game with a world
+-- makes them.
 Vars.spawner = nil :: any
 Vars.pathfinder = nil :: any
 Vars.controlPath = nil :: any
-Vars.avoidance = nil :: any
-
--- The net module. The core has none, so it is nil: the core is always the server.
-Vars.net = nil :: any
 
 -- Current game state.
 Vars.state = GameState.new()

@@ -1,0 +1,62 @@
+{"scenario": "reactor-impact", "samples": [
+{"tick": 0, "builds": [
+  {"at": "8,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "impact-reactor", "team": "sharded", "rotation": 0, "health": 900.0, "efficiency": 0.0, "items": {"blast-compound": 9}, "liquids": {}, "power": 0.0, "productionEfficiency": 0.0, "generateTime": 0.0, "warmup": 0.0, "totalProgress": 0.0},
+  {"at": "10,13", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "liquids": {}}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 40, "builds": [
+  {"at": "8,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "impact-reactor", "team": "sharded", "rotation": 0, "health": 900.0, "efficiency": 1.0, "items": {"blast-compound": 9}, "liquids": {"cryofluid": 80.0}, "power": 1.0, "productionEfficiency": 8.2069576E-8, "generateTime": 0.0, "warmup": 0.03826806, "totalProgress": 0.77021086},
+  {"at": "10,13", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 9999.75}}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 80, "builds": [
+  {"at": "8,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "impact-reactor", "team": "sharded", "rotation": 0, "health": 900.0, "efficiency": 1.0, "items": {"blast-compound": 9}, "liquids": {"cryofluid": 80.0}, "power": 1.0, "productionEfficiency": 2.5349582E-6, "generateTime": 0.0, "warmup": 0.0759966, "totalProgress": 3.0793982},
+  {"at": "10,13", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 9999.75}}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 120, "builds": [
+  {"at": "8,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "impact-reactor", "team": "sharded", "rotation": 0, "health": 900.0, "efficiency": 1.0, "items": {"blast-compound": 9}, "liquids": {"cryofluid": 80.0}, "power": 1.0, "productionEfficiency": 1.7817067E-5, "generateTime": 0.0, "warmup": 0.11224506, "totalProgress": 6.8671865},
+  {"at": "10,13", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 9999.75}}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 160, "builds": [
+  {"at": "8,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "impact-reactor", "team": "sharded", "rotation": 0, "health": 900.0, "efficiency": 1.0, "items": {"blast-compound": 8}, "liquids": {"cryofluid": 80.0}, "power": 1.0, "productionEfficiency": 6.8808535E-5, "generateTime": 0.0, "warmup": 0.14707148, "totalProgress": 12.075571},
+  {"at": "10,13", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 9999.75}}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 200, "builds": [
+  {"at": "8,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "impact-reactor", "team": "sharded", "rotation": 0, "health": 900.0, "efficiency": 1.0, "items": {"blast-compound": 8}, "liquids": {"cryofluid": 80.0}, "power": 1.0, "productionEfficiency": 1.917641E-4, "generateTime": 0.0, "warmup": 0.1805317, "totalProgress": 18.648827},
+  {"at": "10,13", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 9999.75}}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 240, "builds": [
+  {"at": "8,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "impact-reactor", "team": "sharded", "rotation": 0, "health": 900.0, "efficiency": 1.0, "items": {"blast-compound": 8}, "liquids": {"cryofluid": 80.0}, "power": 1.0, "productionEfficiency": 4.351366E-4, "generateTime": 0.0, "warmup": 0.21267925, "totalProgress": 26.533403},
+  {"at": "10,13", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 9999.75}}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 280, "builds": [
+  {"at": "8,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "impact-reactor", "team": "sharded", "rotation": 0, "health": 900.0, "efficiency": 1.0, "items": {"blast-compound": 7}, "liquids": {"cryofluid": 80.0}, "power": 1.0, "productionEfficiency": 8.5719634E-4, "generateTime": 0.0, "warmup": 0.24356566, "totalProgress": 35.677856},
+  {"at": "10,13", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 9999.75}}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 320, "builds": [
+  {"at": "8,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "impact-reactor", "team": "sharded", "rotation": 0, "health": 900.0, "efficiency": 1.0, "items": {"blast-compound": 7}, "liquids": {"cryofluid": 80.0}, "power": 1.0, "productionEfficiency": 0.0015230887, "generateTime": 0.0, "warmup": 0.27324048, "totalProgress": 46.03277},
+  {"at": "10,13", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 9999.75}}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 360, "builds": [
+  {"at": "8,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "impact-reactor", "team": "sharded", "rotation": 0, "health": 900.0, "efficiency": 1.0, "items": {"blast-compound": 7}, "liquids": {"cryofluid": 80.0}, "power": 1.0, "productionEfficiency": 0.0025017539, "generateTime": 0.0, "warmup": 0.30175114, "totalProgress": 57.550655},
+  {"at": "10,13", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 9999.75}}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 400, "builds": [
+  {"at": "8,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "impact-reactor", "team": "sharded", "rotation": 0, "health": 900.0, "efficiency": 1.0, "items": {"blast-compound": 7}, "liquids": {"cryofluid": 80.0}, "power": 1.0, "productionEfficiency": 0.0038629991, "generateTime": 0.0, "warmup": 0.32914323, "totalProgress": 70.18587},
+  {"at": "10,13", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 9999.75}}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 440, "builds": [
+  {"at": "8,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "impact-reactor", "team": "sharded", "rotation": 0, "health": 900.0, "efficiency": 1.0, "items": {"blast-compound": 6}, "liquids": {"cryofluid": 80.0}, "power": 1.0, "productionEfficiency": 0.0056748968, "generateTime": 0.0, "warmup": 0.3554607, "totalProgress": 83.894615},
+  {"at": "10,13", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 9999.75}}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 480, "builds": [
+  {"at": "10,10", "block": "impact-reactor", "team": "sharded", "rotation": 0, "health": 900.0, "efficiency": 0.041270643, "items": {"blast-compound": 6}, "liquids": {"cryofluid": 80.0}, "power": 0.041270643, "productionEfficiency": 0.007547687, "generateTime": 0.0, "warmup": 0.37632474, "totalProgress": 98.63036},
+  {"at": "10,13", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 9999.989}}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 520, "builds": [
+  {"at": "10,10", "block": "impact-reactor", "team": "sharded", "rotation": 0, "health": 900.0, "efficiency": 0.0055294246, "items": {"blast-compound": 6}, "liquids": {"cryofluid": 80.0}, "power": 0.0055294246, "productionEfficiency": 0.0010112359, "generateTime": 0.0, "warmup": 0.2517506, "totalProgress": 110.963196},
+  {"at": "10,13", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 9999.999}}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 560, "builds": [
+  {"at": "10,10", "block": "impact-reactor", "team": "sharded", "rotation": 0, "health": 900.0, "efficiency": 7.408304E-4, "items": {"blast-compound": 6}, "liquids": {"cryofluid": 80.0}, "power": 7.408304E-4, "productionEfficiency": 1.3548508E-4, "generateTime": 0.0, "warmup": 0.16841404, "totalProgress": 119.213486},
+  {"at": "10,13", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 10000.0}}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 600, "builds": [
+  {"at": "10,10", "block": "impact-reactor", "team": "sharded", "rotation": 0, "health": 900.0, "efficiency": 9.9256205E-5, "items": {"blast-compound": 6}, "liquids": {"cryofluid": 80.0}, "power": 9.9256205E-5, "productionEfficiency": 1.8152241E-5, "generateTime": 0.0, "warmup": 0.11266423, "totalProgress": 124.7327},
+  {"at": "10,13", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cryofluid": 10000.0}}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"}
+]}

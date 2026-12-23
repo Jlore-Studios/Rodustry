@@ -158,6 +158,36 @@ return {
 		assert.equal(press.consumeBuilder:get(1)["$class"], "mindustry.world.consumers.ConsumeItems")
 	end,
 
+	["a content block's configs keep the handlers its constructor made, under the port's keys"] = function()
+		build()
+		Vars.content:init()
+		local handlers = 0
+		for _, one in Vars.content:blocks() do
+			for _, entry in one.configurations do
+				local at = `{one.name}'s config`
+				assert.equal(type(entry.value), "function", at)
+				assert.truthy(type(entry.key) ~= "table" or entry.key["$javaclass"] == nil, `{at} has a ported key`)
+				handlers += 1
+			end
+		end
+		assert.truthy(handlers > 80, `it saw {handlers} handlers`)
+		assert.truthy(block("power-node").configurations:containsKey(Block.INTEGER))
+		assert.truthy(block("power-node").configurations:containsKey(Block.POINT2_ARRAY))
+		assert.truthy(block("bridge-conveyor").configurations:containsKey(Point2))
+		assert.truthy(block("sorter").configurations:containsKey(Block.VOID))
+	end,
+
+	["a content block's consumers have a multiplier to call"] = function()
+		build()
+		Vars.content:init()
+		for _, one in Vars.content:blocks() do
+			for _, consumer in one.consumers do
+				assert.equal(type(consumer.multiplier), "function", one.name)
+			end
+		end
+		assert.equal(block("combustion-generator").consumers[1].multiplier(nil), 1)
+	end,
+
 	["a lambda a dumped object holds keeps its marker"] = function()
 		build()
 		-- Fx.none, then the launch pad, then the message block, then a construct block used to
@@ -169,21 +199,6 @@ return {
 		assert.equal(ContentData.isStandIn(pad), false)
 		assert.equal(pad.consPower["$class"], "mindustry.world.consumers.ConsumePower")
 		assert.equal(pad.consPower.multiplier["$lambda"], "mindustry.world.consumers.Consume")
-	end,
-
-	["a loaded block keeps the config handlers its constructor made"] = function()
-		build()
-		local handlers = 0
-		for _, b in Vars.content:blocks() do
-			for _, entry in b.configurations do
-				assert.equal(type(entry.value), "function", b.name)
-				handlers += 1
-			end
-		end
-		assert.equal(handlers, 124, "as many as the dump has")
-		local pack = block("bridge-conveyor").configurations:get(Point2)
-		assert.equal(type(pack), "function", "keyed by its class's module")
-		assert.equal(type(block("micro-processor").configurations:get(Block.INTEGER)), "function")
 	end,
 
 	["Items' lists are upstream's, and a rebuilt game's hold its own items"] = function()

@@ -1,0 +1,25 @@
+{
+  "about": "Reinforced bridge conduits in a row, one of them built between the others later.",
+  "pending": "the world's tiles and buildings (world), bridges (liquids, distribution)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "liquid-source", "x": 3, "y": 8, "config": {"liquid": "arkycite"}},
+    {"block": "reinforced-bridge-conduit", "x": 4, "y": 8, "rotation": 0},
+    {"block": "reinforced-bridge-conduit", "x": 8, "y": 8, "rotation": 0},
+    {"block": "reinforced-conduit", "x": 9, "x2": 10, "y": 8, "rotation": 0},
+    {"block": "reinforced-liquid-container", "x": 11, "y": 8}
+  ],
+  "actions": [
+    {"tick": 90, "do": "place", "block": "reinforced-bridge-conduit", "x": 6, "y": 8, "rotation": 0},
+    {"tick": 180, "do": "remove", "x": 3, "y": 8}
+  ],
+  "ticks": 300,
+  "sample": 30,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "reinforced-bridge-conduit": ["lastLink", "occupied", "liquids.currentAmount()"],
+    "reinforced-conduit": ["liquids.currentAmount()"],
+    "reinforced-liquid-container": ["liquids.currentAmount()"]
+  }
+}

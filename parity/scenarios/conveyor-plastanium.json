@@ -1,0 +1,24 @@
+{
+  "about": "A plastanium conveyor that loads at one end, carries whole stacks and unloads at the other, then loses a tile in the middle.",
+  "pending": "the world's tiles and buildings (world), items through blocks (distribution)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "item-source", "x": 3, "y": 8, "config": {"item": "copper"}},
+    {"block": "item-source", "x": 4, "y": 7, "config": {"item": "copper"}},
+    {"block": "conveyor", "x": 4, "y": 8, "rotation": 0},
+    {"block": "plastanium-conveyor", "x": 5, "x2": 13, "y": 8, "rotation": 0},
+    {"block": "conveyor", "x": 14, "y": 8, "rotation": 0},
+    {"block": "item-void", "x": 15, "y": 8},
+    {"block": "conveyor", "x": 13, "y": 9, "rotation": 1},
+    {"block": "item-void", "x": 13, "y": 10}
+  ],
+  "actions": [
+    {"tick": 240, "do": "remove", "x": 9, "y": 8},
+    {"tick": 300, "do": "place", "block": "plastanium-conveyor", "x": 9, "y": 8, "rotation": 0}
+  ],
+  "ticks": 480,
+  "sample": 40,
+  "metrics": ["builds", "rand"],
+  "probe": {"plastanium-conveyor": ["state", "link", "cooldown", "lastItem"]}
+}
