@@ -1,6 +1,7 @@
 // Rodustry: original file (GPL-3.0).
 // Test vectors for the power lane, written to RODUSTRY_OUT/vectors: buildvisibility.json is what each BuildVisibility
-// answers in every state, powerdraws.json what the power blocks draw (Draws says how), and powerworld.json what
+// answers in every state, powerdraws.json what the power blocks draw (Draws says how), stattexts.json and statelements.json
+// what stats show (statTexts and Trees), and powerworld.json what
 // upstream's power blocks and graphs do in small headless worlds. A replay runs each of those scenarios in the port and holds it to these numbers bit for bit.
 //
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsPower.java
@@ -25,6 +26,7 @@ import arc.graphics.*;
 import arc.graphics.g2d.*;
 import arc.math.*;
 import arc.math.geom.*;
+import arc.scene.event.*;
 import arc.struct.*;
 import arc.util.*;
 import arc.util.io.*;
@@ -72,6 +74,7 @@ public class VectorsPower{
         Files.write(dir.resolve("stattexts.json"), statTexts().getBytes(StandardCharsets.UTF_8));
         // last, since it puts an atlas and a player in, and loads the blocks
         Files.write(dir.resolve("powerdraws.json"), Draws.write().getBytes(StandardCharsets.UTF_8));
+        Files.write(dir.resolve("statelements.json"), Trees.write().getBytes(StandardCharsets.UTF_8));
     }
 
     /** A table that keeps the text put in it, and whether each cell was set to the left. */
@@ -446,7 +449,7 @@ public class VectorsPower{
     };
 
     static String quote(String s){
-        return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+        return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\"";
     }
 
     static String bits(float f){
@@ -2540,6 +2543,623 @@ public class VectorsPower{
             s.blockField("power-node", "laserRange", 2.5f);
             s.path("power-node", 5, 10, 1, 0, 60, 0, false);
             out.add(s.end());
+        }
+    }
+
+    /**
+     * What the StatValues put in a table, statelements.json: every element, as text (Trees.tree says how). Its "texts" and
+     * "formats" are the bundle, whose other keys are missing. "content" is every content's stats that aren't plain
+     * text, nor have a widget Trees doesn't know: [type, name, [[stat, [tree or null for each value]]]]. "calls" are [name, arguments..., tree] of each factory
+     * with arguments of its own (a float is ["f", bits], a filter its name), "maps" what a list of blocks shows as the
+     * game and its map change, "bullets" [[content, bullet] of a map, the other arguments of ammo, whether
+     * headless, tree], and for some the tree once its buttons are clicked, and once half are again, where a bullet is its class, its
+     * fields and the bullets in it.
+     */
+    static final class Trees{
+        static final Seq<String> shows = new Seq<>();
+        static UI clicks;
+        static final arc.scene.ui.layout.Cell<?> plain = arc.scene.ui.layout.Cell.defaults();
+        static final String[] CELL = {"minWidth", "minHeight", "maxWidth", "maxHeight", "padTop", "padLeft", "padBottom", "padRight",
+            "fillX", "fillY", "align", "expandX", "expandY", "colspan", "uniformX", "uniformY", "endRow"};
+        static final String[][] FORMATS = {{"stat.chance", "1"}, {"stat.efficiency", "1"}, {"bullet.damage", "1"},
+            {"bullet.splashdamage", "2"}, {"bullet.armorweakness", "1"}, {"bullet.partialarmorpierce", "1"}, {"bullet.antiarmor", "1"},
+            {"bullet.blockarmorweakness", "1"}, {"bullet.blockpartialarmorpierce", "1"}, {"bullet.blockantiarmor", "1"},
+            {"bullet.maxdamagefraction", "1"}, {"bullet.suppression", "2"}, {"bullet.empradius", "1"}, {"bullet.empboost", "2"},
+            {"bullet.empdamage", "1"}, {"bullet.empslowdown", "2"}, {"bullet.empunitdamage", "1"}, {"bullet.interval", "1"},
+            {"bullet.frags", "1"}, {"bullet.lightning", "2"}, {"bullet.lightninginterval", "2"}, {"bullet.buildingdamage", "1"},
+            {"bullet.spawnBullets", "1"}, {"bullet.shielddamage", "1"}, {"bullet.knockback", "1"}, {"bullet.pierce", "1"},
+            {"bullet.healpercent", "1"}, {"bullet.healamount", "1"}, {"bullet.multiplier", "1"}, {"bullet.reload", "1"},
+            {"bullet.range", "1"}};
+        static final String[] TEXTS = {"none", "bullet.homing", "block.duo.graphite.info", "block.ripple.plastanium.info",
+            "block.trees.copper.info", "block.wave.water.info", "unit.dagger.weapon.0.info", "unit.trees.weapon.2.info"};
+
+        /** A content dialog that only tells what it's asked to show. */
+        static class Shows extends mindustry.ui.dialogs.ContentInfoDialog{
+            @Override
+            public void show(UnlockableContent content){
+                shows.add(content.name);
+            }
+        }
+
+        static class MadeAbility extends mindustry.entities.abilities.Ability{
+            final String text;
+
+            MadeAbility(String text, boolean display){
+                this.text = text;
+                this.display = display;
+            }
+
+            @Override
+            public void display(arc.scene.ui.layout.Table t){
+                t.add(text);
+            }
+        }
+
+        static class MadeWeapon extends Weapon{
+            boolean stats = true;
+
+            MadeWeapon(String name){
+                super(name);
+            }
+
+            @Override
+            public boolean hasStats(UnitType u){
+                return stats;
+            }
+
+            @Override
+            public void addStats(UnitType u, arc.scene.ui.layout.Table t){
+                t.add(u.name + " has " + name);
+            }
+        }
+
+        @SuppressWarnings("unchecked")
+        static <T> T allocate(Class<T> type) throws Exception{
+            Field field = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+            field.setAccessible(true);
+            return (T)((sun.misc.Unsafe)field.get(null)).allocateInstance(type);
+        }
+
+        static Object get(Object of, String name) throws Exception{
+            return Scenario.findField(of.getClass(), name).get(of);
+        }
+
+        static TextureAtlas.AtlasRegion region(String name){
+            return Core.atlas.addRegion(name, new Tex(name, 32, 32), 0, 0, 32, 32);
+        }
+
+        static arc.scene.style.Drawable drawable(String name){
+            return new arc.scene.style.TextureRegionDrawable(region(name));
+        }
+
+        static void setup() throws Exception{
+            Core.atlas = new TextureAtlas();
+            region("error");
+            Core.atlas.setErrorRegion("error");
+            region("white");
+            region("whiteui");
+            // One content in seven has no icon.
+            for(ContentType type : ContentType.all){
+                for(Content c : content.getBy(type)){
+                    if(c instanceof UnlockableContent){
+                        UnlockableContent one = (UnlockableContent)c;
+                        one.uiIcon = c.id % 7 == 3 ? Core.atlas.find("error") : region("icon-" + one.name);
+                    }
+                }
+            }
+            // Half the weapons have a preview, and some of the rest a region of their own.
+            int i = 0;
+            for(UnitType unit : content.units()){
+                for(Weapon weapon : unit.weapons){
+                    weapon.region = i % 3 == 0 ? Core.atlas.find("error") : region(weapon.name.isEmpty() ? "noname" : weapon.name);
+                    if(i++ % 2 == 0 && !weapon.name.isEmpty()) region(weapon.name + "-preview");
+                }
+            }
+
+            var data = new Font.FontData();
+            data.capHeight = 13f;
+            var font = new Font(data, new TextureRegion(new Tex("font", 32, 32)), false);
+            Core.scene = allocate(arc.scene.Scene.class);
+            Scenario.findField(arc.scene.Scene.class, "styleDefaults").set(Core.scene, new ObjectMap<>());
+            Core.scene.addStyle(arc.scene.ui.Label.LabelStyle.class, new arc.scene.ui.Label.LabelStyle(font, Color.white));
+            Core.scene.addStyle(arc.scene.ui.Button.ButtonStyle.class, new arc.scene.ui.Button.ButtonStyle());
+            mindustry.ui.Styles.outlineLabel = new arc.scene.ui.Label.LabelStyle(font, Color.red);
+            mindustry.ui.Styles.grayPanel = drawable("panel");
+            mindustry.ui.Styles.emptyi = new arc.scene.ui.ImageButton.ImageButtonStyle();
+            mindustry.ui.Styles.emptyi.imageDown = drawable("empty-down");
+            Icon.downOpen = (arc.scene.style.TextureRegionDrawable)drawable("icon-down-open");
+            Icon.upOpen = (arc.scene.style.TextureRegionDrawable)drawable("icon-up-open");
+            Icon.info = (arc.scene.style.TextureRegionDrawable)drawable("icon-info");
+            Icon.arrowNoteSmall = (arc.scene.style.TextureRegionDrawable)drawable("icon-note");
+            UI.billions = "B";
+            UI.millions = "M";
+            UI.thousands = "K";
+            clicks = allocate(UI.class);
+            clicks.content = allocate(Shows.class);
+
+            Core.bundle = I18NBundle.createEmptyBundle();
+            Scenario.findField(I18NBundle.class, "formatter").set(Core.bundle, new TextFormatter(Locale.ROOT, true));
+            for(String[] format : FORMATS) Core.bundle.getProperties().put(format[0], pattern(format));
+            for(String text : TEXTS) Core.bundle.getProperties().put(text, "(" + text + ")");
+        }
+
+        static String pattern(String[] format){
+            return format[0].substring(format[0].indexOf('.') + 1) + (format[1].equals("2") ? "<{0}|{1}>" : "<{0}>");
+        }
+
+        /** A whole number as it is, and any other's bits. */
+        static String number(Object value){
+            if(value instanceof Boolean) return (Boolean)value ? "1" : "0";
+            if(value instanceof Integer) return value.toString();
+            float f = (Float)value;
+            return f == (int)f ? Integer.toString((int)f) : String.format("%08x", Float.floatToIntBits(f));
+        }
+
+        static String icon(arc.scene.style.Drawable drawable){
+            return drawable == null ? "none" : String.valueOf(((arc.scene.style.TextureRegionDrawable)drawable).getRegion());
+        }
+
+        /**
+         * An element, and those in it. A table is T, its background, margins and alignment, then its cells: what is in each
+         * and how it differs from a plain one. S is a stack, C a collapser with its state, B an image button, I an image, L a
+         * label with an "o" for the outlined style. After it, its name, its color, whether something updates it, and its
+         * listeners: h for the hand cursor and whether it shows, t for a tooltip, c for a click and the content it shows.
+         */
+        static String tree(arc.scene.Element e) throws Exception{
+            StringBuilder out = new StringBuilder();
+            boolean button = e instanceof arc.scene.ui.ImageButton;
+            if(e == null) return "-";
+            if(button){
+                var style = ((arc.scene.ui.ImageButton)e).getStyle();
+                out.append("B ").append(icon(style.imageUp)).append(" ").append(icon(style.imageDown));
+            }else if(e instanceof arc.scene.ui.layout.Table && !(e instanceof arc.scene.ui.Button)){
+                var table = (arc.scene.ui.layout.Table)e;
+                out.append("T ").append(icon(table.getBackground()));
+                for(float margin : new float[]{table.getMarginTop(), table.getMarginLeft(), table.getMarginBottom(), table.getMarginRight()}){
+                    out.append(" ").append(number(margin));
+                }
+                out.append(" ").append(table.getAlign()).append(" [");
+                for(int i = 0; i < table.getCells().size; i++){
+                    var cell = table.getCells().get(i);
+                    if(i > 0) out.append(", ");
+                    out.append(tree(cell.get()));
+                    for(String name : CELL){
+                        String value = number(get(cell, name));
+                        if(!value.equals(number(get(plain, name)))) out.append(" ").append(name).append("=").append(value);
+                    }
+                }
+                out.append("]");
+            }else if(e instanceof arc.scene.ui.layout.Collapser){
+                out.append("C ").append(number(get(e, "collapsed"))).append(" ").append(number(get(e, "seconds")))
+                    .append(" ").append(e.touchable).append(" [").append(tree((arc.scene.Element)get(e, "table"))).append("]");
+            }else if(e instanceof arc.scene.ui.layout.Stack){
+                out.append("S [");
+                var children = ((arc.scene.Group)e).getChildren();
+                for(int i = 0; i < children.size; i++) out.append(i > 0 ? ", " : "").append(tree(children.get(i)));
+                out.append("]");
+            }else if(e instanceof arc.scene.ui.Image){
+                out.append("I ").append(icon(((arc.scene.ui.Image)e).getDrawable())).append(" ").append(get(e, "scaling"));
+            }else if(e instanceof arc.scene.ui.Label){
+                var label = (arc.scene.ui.Label)e;
+                out.append("L").append(label.getStyle().fontColor.equals(Color.red) ? "o" : "").append(" '").append(label.getText()).append("'");
+            }else{
+                throw new IllegalArgumentException(e.getClass().getName());
+            }
+            if(e.name != null) out.append(" #").append(e.name);
+            if(!e.color.equals(Color.white)) out.append(" *").append(e.color);
+            if(get(e, "update") != null) out.append(" u");
+            if(!button){
+                for(var listener : e.getListeners()){
+                    if(listener instanceof arc.scene.ui.Tooltip){
+                        out.append(" t").append(((arc.scene.ui.Tooltip)listener).allowMobile ? "m" : "").append(tree(((arc.scene.ui.Tooltip)listener).getContainer()));
+                    }else if(listener instanceof HandCursorListener){
+                        out.append(" h").append(number(((Boolp)get(listener, "enabled")).get())).append(number(get(listener, "checkEnabled")));
+                    }else if(listener instanceof ClickListener){
+                        shows.clear();
+                        // Only a click has a UI: some stats ask whether there is one.
+                        Vars.ui = clicks;
+                        ((ClickListener)listener).clicked(null, 0f, 0f);
+                        Vars.ui = null;
+                        out.append(" c(").append(shows.toString(" ")).append(")");
+                    }else{
+                        throw new IllegalArgumentException(listener.getClass().getName());
+                    }
+                }
+            }
+            return out.toString();
+        }
+
+        /** What the value puts in a table that holds a cell already, as a stat's does its name. */
+        static arc.scene.ui.layout.Table table(StatValue value){
+            var table = new arc.scene.ui.layout.Table();
+            table.add("name");
+            table.add("wide").colspan(2);
+            table.row();
+            table.add("name");
+            value.display(table);
+            return table;
+        }
+
+        static String contents() throws Exception{
+            StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+            for(ContentType type : ContentType.all){
+                for(Content c : content.getBy(type)){
+                    if(!(c instanceof UnlockableContent) || c.minfo.mod != null || ((UnlockableContent)c).name.startsWith("test-")) continue;
+                    UnlockableContent one = (UnlockableContent)c;
+                    one.stats = new Stats();
+                    one.setStats();
+                    StringJoiner list = new StringJoiner(", ", "[", "]");
+                    boolean any = false;
+                    for(var cat : one.stats.toMap()){
+                        for(var stat : cat.value){
+                            StringJoiner values = new StringJoiner(", ", "[", "]");
+                            boolean some = false;
+                            for(StatValue value : stat.value){
+                                String tree;
+                                try{
+                                    tree = tree(table(value));
+                                }catch(IllegalArgumentException | NullPointerException e){
+                                    // Another kind of element, or a style that isn't set: the cores' unit types have both.
+                                    values.add("null");
+                                    continue;
+                                }
+                                boolean text = !tree.contains("[T") && !tree.contains(", T") && !tree.contains("S [") && !tree.contains("I ");
+                                values.add(text ? "null" : quote(tree));
+                                some |= !text;
+                            }
+                            if(some) list.add("[" + quote(stat.key.name) + ", " + values + "]");
+                            any |= some;
+                        }
+                    }
+                    if(any) out.add("[" + quote(type.name()) + ", " + quote(one.name) + ", " + list + "]");
+                }
+            }
+            return out.toString();
+        }
+
+        static StringJoiner calls;
+
+        static void call(String name, StatValue value, Object... args) throws Exception{
+            calls.add("[" + quote(name) + args(args) + ", " + quote(tree(table(value))) + "]");
+        }
+
+        static void element(String name, arc.scene.Element made, Object... args) throws Exception{
+            calls.add("[" + quote(name) + args(args) + ", " + quote(tree(made)) + "]");
+        }
+
+        static String args(Object... args){
+            StringBuilder out = new StringBuilder();
+            for(Object arg : args) out.append(", ").append(arg(arg));
+            return out.toString();
+        }
+
+        static String arg(Object arg){
+            if(arg == null) return "null";
+            if(arg instanceof Float) return "[\"f\", " + bits((Float)arg) + "]";
+            if(arg instanceof ItemStack) return "[" + quote(((ItemStack)arg).item.name) + ", " + ((ItemStack)arg).amount + "]";
+            if(arg instanceof LiquidStack) return "[" + quote(((LiquidStack)arg).liquid.name) + ", " + arg(((LiquidStack)arg).amount) + "]";
+            if(arg instanceof UnlockableContent) return quote(((UnlockableContent)arg).name);
+            if(arg instanceof Object[]){
+                StringJoiner list = new StringJoiner(", ", "[", "]");
+                for(Object one : (Object[])arg) list.add(arg(one));
+                return list.toString();
+            }
+            return arg instanceof String ? quote((String)arg) : arg.toString();
+        }
+
+        static String values() throws Exception{
+            calls = new StringJoiner(",\n", "[\n", "\n]");
+            float[] amounts = {0f, 0.5f, 12.3456f, 100f, 1f / 3f, 0.0004f, 12345.678f};
+            for(float amount : amounts){
+                for(boolean perSecond : new boolean[]{true, false}){
+                    call("liquid", StatValues.liquid(Liquids.water, amount, perSecond), "water", amount, perSecond);
+                    call("liquidFilter", StatValues.liquids(l -> l.flammability > 0.1f, amount, perSecond), amount, perSecond);
+                }
+            }
+            LiquidStack[] liquids = LiquidStack.with(Liquids.oil, 0.1f, Liquids.neoplasm, 3f, Liquids.cryofluid, 1f / 7f);
+            for(float period : new float[]{1f, 60f, 33.3f}){
+                call("liquids", StatValues.liquids(period, liquids), period, null, liquids);
+                call("liquids", StatValues.liquids(period, false, liquids), period, false, liquids);
+                call("liquids", StatValues.liquids(period, true, liquids), period, true, liquids);
+            }
+            ItemStack[] items = ItemStack.with(Items.copper, 0, Items.lead, 95, Items.graphite, 96, Items.titanium, 999, Items.silicon, 1000,
+                Items.thorium, 12345, Items.plastanium, 2500000, Items.phaseFabric, -3, Items.surgeAlloy, 1);
+            call("items", StatValues.items(items), null, items);
+            call("items", StatValues.items(false, items), false, items);
+            for(float period : new float[]{60f, 100f, 33.3f, 0.7f}){
+                call("items", StatValues.items(period, items), period, items);
+                call("itemFilter", StatValues.items(period, i -> i.flammability > 0.1f), period);
+            }
+            call("itemFilter", StatValues.items(i -> i.flammability > 0.1f), (Object)null);
+            call("itemFilter", StatValues.items(0f, i -> i.flammability > 0.1f), 0f);
+            for(float amount : new float[]{0f, 1.5f, 3f, 999.5f, 1000.4f, 12345.6f, 0.0000005f, 2e9f, 1e8f / 3f, 16777217f / 7f, 0.1f}){
+                for(boolean name : new boolean[]{true, false}){
+                    element("displayItem", StatValues.displayItem(Items.beryllium, amount, 77f, name), "beryllium", amount, 77f, name);
+                    element("stack", StatValues.stack(Blocks.router, amount, name), "router", amount, name);
+                }
+            }
+            for(boolean name : new boolean[]{true, false}){
+                element("displayItemInt", StatValues.displayItem(Items.beryllium, 7, 77f, name), "beryllium", 7, 77f, name);
+                element("displayItemPercent", StatValues.displayItemPercent(Items.beryllium, 45, name), "beryllium", 45, name);
+            }
+            element("stackOf", StatValues.stack(new ItemStack(Items.sand, 12)), "sand", 12);
+            element("stackOf", StatValues.stack(new PayloadStack(UnitTypes.dagger, 3)), "dagger", 3);
+            element("stackOf", StatValues.stack(Items.sand), "sand", null);
+            element("stackOf", StatValues.stack(Items.sand, 4), "sand", 4, 0);
+            element("stackOf", StatValues.stack(Items.sand, 4, false), "sand", 4, false);
+
+            call("content", StatValues.content(Items.scrap), "scrap");
+            call("contentList", StatValues.content(content.items().as()), "items", false, null);
+            call("contentList", StatValues.content(content.items(), i -> i.id % 2 == 0), "items", true, null);
+            call("contentList", StatValues.content(content.items(), i -> i.id > 1000, "@none"), "items", 1000, "@none");
+            call("contentList", StatValues.content(content.items(), i -> i.id > 1000), "items", 1000, null);
+            call("blocks", StatValues.blocks(b -> b.id % 40 == 0), "fortieth");
+            call("blocks", StatValues.blocks(Seq.with(Blocks.router, Blocks.duo)), "list");
+            call("statusEffects", StatValues.statusEffects(Seq.with(StatusEffects.wet, StatusEffects.burning)), true);
+            call("statusEffects", StatValues.statusEffects(new Seq<>()), false);
+            for(float multiplier : new float[]{0f, 1f, -0.5f, 0.29f, 1.15f, 0.005f}){
+                call("blockEfficiency", StatValues.blockEfficiency(Blocks.grass, multiplier, true), "grass", multiplier, true);
+                call("blockEfficiency", StatValues.blockEfficiency(Blocks.grass, multiplier, false), "grass", multiplier, false);
+            }
+
+            ObjectFloatMap<Item> multipliers = new ObjectFloatMap<>();
+            multipliers.put(Items.copper, 1.7f);
+            multipliers.put(Items.titanium, 0.3f);
+            for(float[] n : new float[][]{{600f, 50f, 4f}, {33.3f, -7.7f, 9f}, {100f, 0f, 1f}}){
+                call("drillables", StatValues.drillables(n[0], n[1], n[2], multipliers, b -> b instanceof mindustry.world.blocks.environment.OreBlock), n[0], n[1], n[2], true);
+            }
+            call("drillables", StatValues.drillables(1f, 1f, 1f, null, b -> b instanceof mindustry.world.blocks.environment.OreBlock), 1f, 1f, 1f, false);
+            Rand rand = new Rand(20261223);
+            for(int i = 0; i < 12; i++){
+                float reload = rand.random(1f, 200f), used = rand.random(0.01f, 1f), multiplier = rand.random(0.1f, 5f);
+                call("boosters", StatValues.boosters(reload, used, multiplier, i % 2 == 0, l -> l.temperature <= 0.5f), reload, used, multiplier, i % 2 == 0);
+                float period = i == 0 ? 0f : i == 1 ? -1f : i == 2 ? 6000f : i == 3 ? 6100f : rand.random(1f, 10000f);
+                call("itemEffMultiplier", StatValues.itemEffMultiplier(item -> item.flammability, period, item -> item.flammability > 0.1f), period, false);
+                call("itemEffMultiplier", StatValues.itemEffMultiplier(item -> item.flammability, period, item -> item.cost < 1f, multipliers), period, true);
+                call("liquidEffMultiplier", StatValues.liquidEffMultiplier(l -> l.heatCapacity, used, l -> l.temperature <= 0.5f), used);
+                float speed = i == 0 ? Float.MAX_VALUE : multiplier;
+                call("speedBoosters", StatValues.speedBoosters("{0}x and {0}", used, speed, i % 2 == 0, l -> l.temperature <= 0.5f), "{0}x and {0}", used, speed, i % 2 == 0);
+                float boost = i % 3 == 0 ? 0f : multiplier, range = i % 4 == 0 ? 0f : reload;
+                ItemStack[] some = ItemStack.with(Items.phaseFabric, i, Items.silicon, 100);
+                call("itemBoosters", StatValues.itemBoosters("+{0}", i % 5 == 0 ? -1f : reload, boost, range, some), "+{0}", i % 5 == 0 ? -1f : reload, boost, range, some);
+            }
+
+            for(boolean headless : new boolean[]{false, true}){
+                Vars.headless = headless;
+                call("weapons", StatValues.weapons(tree, weapons), headless);
+                call("abilities", StatValues.abilities(Seq.with(new MadeAbility("a", true), new MadeAbility("b", false), new MadeAbility("c", true),
+                    new MadeAbility("d", true), new MadeAbility("e", true), new MadeAbility("f", true))), headless);
+            }
+            Vars.headless = false;
+            return calls.toString();
+        }
+
+        static UnitType tree;
+        static Seq<Weapon> weapons;
+
+        /** The unit and its weapons the "weapons" calls show. */
+        static void weapons() throws Exception{
+            tree = allocate(UnitType.class);
+            Scenario.findField(UnitType.class, "name").set(tree, "trees");
+            weapons = new Seq<>();
+            for(int i = 0; i < 8; i++){
+                MadeWeapon weapon = new MadeWeapon(i == 3 ? "" : "made-" + i);
+                weapon.region = i == 4 ? Core.atlas.find("error") : region("made-" + i);
+                weapon.flipSprite = i == 1;
+                weapon.stats = i != 5;
+                weapon.showStatSprite = i != 6;
+                if(i == 0) region("made-0-preview");
+                weapons.add(weapon);
+            }
+        }
+
+        /** Two lists of blocks as the game and its map change: [state, map, which blocks are present, the tree after an act]. */
+        static String maps() throws Exception{
+            StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+            GameState old = Vars.state;
+            var oldIndexer = Vars.indexer;
+            mindustry.maps.Map[] maps = {null, new mindustry.maps.Map(new StringMap()), new mindustry.maps.Map(new StringMap())};
+            int[] present = {1};
+            Vars.state = new GameState();
+            Vars.indexer = new mindustry.ai.BlockIndexer(){
+                @Override
+                public boolean isBlockPresent(Block block){
+                    return present[0] != 0 && block.id % present[0] == 0;
+                }
+            };
+            Object[][] steps = {{false, 0, 1}, {true, 0, 1}, {true, 1, 1}, {true, 1, 2}, {true, 2, 2}, {true, 1, 0}, {false, 1, 1}};
+            Seq<ItemStack> outputs = ItemStack.list(Items.sand, 3, Items.scrap, 1);
+            Object[][] lists = {
+                {"heat", StatValues.blocks(Attribute.heat, false, 0.3f, true), arg(new Object[]{false, 0.3f, true})},
+                {"spores", StatValues.blocks(Attribute.spores, true, 1.7f, false), arg(new Object[]{true, 1.7f, false})},
+                {"water", StatValues.blocks(Attribute.water, false, 1f, false, false), arg(new Object[]{false, 1f, false, false})},
+                {"water", StatValues.blocks(Attribute.water, true, 1f, true, true), arg(new Object[]{true, 1f, true, true})},
+                {"sand", StatValues.blocks(Attribute.sand, true, 0.7f, 0.9f, outputs, 77f, true), arg(new Object[]{true, 0.7f, 0.9f, true, 77f, true})},
+                {"water", StatValues.blocks(Attribute.water, true, -0.4f, 1.3f, outputs, 60f, false, false), arg(new Object[]{true, -0.4f, 1.3f, true, 60f, false, false})},
+                {"oil", StatValues.blocks(Attribute.oil, false, 1.1f, 1f, null, 60f, true, true), arg(new Object[]{false, 1.1f, 1f, false, 60f, true, true})},
+                {"oil", StatValues.blocks(Attribute.oil, false, 1.1f, 1f, new Seq<>(), 60f, true), arg(new Object[]{false, 1.1f, 1f, false, 60f, true})},
+            };
+            for(Object[] list : lists){
+                StringJoiner trees = new StringJoiner(", ", "[", "]");
+                arc.scene.ui.layout.Table table = null;
+                for(Object[] step : steps){
+                    Reflect.set(Vars.state, "state", (Boolean)step[0] ? GameState.State.playing : GameState.State.menu);
+                    Vars.state.map = maps[(Integer)step[1]];
+                    present[0] = (Integer)step[2];
+                    if(table == null) table = table((StatValue)list[1]);
+                    else table.act(0f);
+                    trees.add("[" + step[0] + ", " + step[1] + ", " + step[2] + ", " + quote(tree(table)) + "]");
+                }
+                // A table that is made while the game runs.
+                Reflect.set(Vars.state, "state", GameState.State.playing);
+                present[0] = 3;
+                trees.add("[true, 1, 3, " + quote(tree(table((StatValue)list[1]))) + "]");
+                out.add("[" + quote((String)list[0]) + ", " + list[2] + ", " + trees + "]");
+            }
+            Vars.state = old;
+            Vars.indexer = oldIndexer;
+            return out.toString();
+        }
+
+        static final String[] FLOATS = {"damage", "splashDamage", "splashDamageRadius", "buildingDamageMultiplier", "shieldDamageMultiplier",
+            "rangeChange", "ammoMultiplier", "reloadMultiplier", "knockback", "healPercent", "healAmount", "homingPower", "lightningDamage",
+            "armorMultiplier", "blockArmorMultiplier", "maxDamageFraction", "suppressionRange", "suppressionDuration", "statusChance",
+            "statusDuration", "bulletInterval", "statLiquidConsumed"};
+        static final String[] LASER = {"length", "lightningSpacing"};
+        static final String[] EMP = {"radius", "timeIncrease", "timeDuration", "powerDamageScl", "powerSclDecrease", "unitDamageScl"};
+        static final String[] INTS = {"pierceCap", "incendAmount", "lightning", "lightningLength", "lightningLengthRand", "fragBullets", "intervalBullets"};
+        static final String[] BOOLS = {"collides", "displayAmmoMultiplier", "pierce", "pierceArmor", "targetMissiles", "targetBlocks", "showStats"};
+
+        /** Sets the bullet's fields, most of them a third of the time, and says what it set. */
+        static mindustry.entities.bullet.BulletType bullet(Rand rand, int depth, StringBuilder said) throws Exception{
+            int kind = rand.random(4);
+            var made = kind == 0 ? new mindustry.entities.bullet.LaserBulletType() : kind == 1 ? new mindustry.entities.bullet.EmpBulletType() :
+                kind == 2 ? new mindustry.entities.bullet.ContinuousLaserBulletType() : new mindustry.entities.bullet.BulletType();
+            said.append("{\"class\": ").append(quote(made.getClass().getSimpleName())).append(", \"fields\": {");
+            StringJoiner fields = new StringJoiner(", ");
+            Seq<String> floats = Seq.with(FLOATS);
+            if(kind == 0) floats.addAll(LASER);
+            if(kind == 1) floats.addAll(EMP);
+            for(String name : floats){
+                if(!rand.chance(0.35f)) continue;
+                float value = name.endsWith("Multiplier") || name.endsWith("Scl") || name.endsWith("Decrease") || name.endsWith("Increase") || name.endsWith("Chance") || name.endsWith("Fraction") ?
+                    new float[]{0f, 1f, 1.5f, 0.29f, -0.35f, rand.random(-2f, 3f), rand.random(0f, 1f)}[rand.random(6)] :
+                    new float[]{0f, 1f, 0.01f, 60f, 37.5f, rand.random(0f, 500f), rand.random(-5f, 1f)}[rand.random(6)];
+                if(name.equals("bulletInterval")) value = Math.abs(value) + 1f;
+                if(name.equals("lightningSpacing")) value = Math.abs(value) + 5f;
+                Scenario.findField(made.getClass(), name).setFloat(made, value);
+                fields.add(quote(name) + ": [\"f\", " + bits(value) + "]");
+            }
+            for(String name : INTS){
+                if(!rand.chance(0.35f)) continue;
+                int value = rand.random(-1, 12);
+                Scenario.findField(made.getClass(), name).setInt(made, value);
+                fields.add(quote(name) + ": " + value);
+            }
+            for(String name : BOOLS){
+                if(!rand.chance(0.35f)) continue;
+                boolean value = rand.chance(0.5f);
+                Scenario.findField(made.getClass(), name).setBoolean(made, value);
+                fields.add(quote(name) + ": " + value);
+            }
+            if(kind == 1 && rand.chance(0.5f)){
+                ((mindustry.entities.bullet.EmpBulletType)made).hitUnits = false;
+                fields.add("\"hitUnits\": false");
+            }
+            said.append(fields).append("}");
+            if(rand.chance(0.4f)){
+                made.status = content.statusEffects().get(rand.random(content.statusEffects().size - 1));
+                said.append(", \"status\": ").append(quote(made.status.name));
+            }
+            if(depth < 2){
+                if(rand.chance(0.25f)){
+                    said.append(", \"intervalBullet\": ");
+                    made.intervalBullet = bullet(rand, depth + 1, said);
+                }
+                if(rand.chance(0.25f)){
+                    said.append(", \"fragBullet\": ");
+                    made.fragBullet = bullet(rand, depth + 1, said);
+                }
+                if(rand.chance(0.25f)){
+                    made.spawnBullets = new Seq<>();
+                    said.append(", \"spawnBullets\": [");
+                    int count = rand.random(3);
+                    for(int i = 0; i < count; i++){
+                        said.append(i > 0 ? ", " : "");
+                        made.spawnBullets.add(bullet(rand, depth + 1, said));
+                    }
+                    said.append("]");
+                }
+                if(rand.chance(0.1f)){
+                    // A unit with no weapon, or with one whose bullet is shown in its place.
+                    made.spawnUnit = allocate(UnitType.class);
+                    made.spawnUnit.weapons = new Seq<>();
+                    said.append(", \"spawnUnit\": ");
+                    if(rand.chance(0.7f)){
+                        Weapon weapon = new Weapon("spawned");
+                        weapon.bullet = bullet(rand, depth + 1, said);
+                        made.spawnUnit.weapons.add(weapon);
+                    }else{
+                        said.append("false");
+                    }
+                }
+            }
+            said.append("}");
+            return made;
+        }
+
+        static void buttons(arc.scene.Element e, Seq<arc.scene.ui.ImageButton> into){
+            if(e instanceof arc.scene.ui.ImageButton) into.add((arc.scene.ui.ImageButton)e);
+            else if(e instanceof arc.scene.Group) for(var child : ((arc.scene.Group)e).getChildren()) buttons(child, into);
+        }
+
+        /** What a table shows once its buttons, but for every nth, are clicked. */
+        static String clicked(arc.scene.ui.layout.Table table, int nth) throws Exception{
+            Seq<arc.scene.ui.ImageButton> buttons = new Seq<>();
+            buttons(table, buttons);
+            if(buttons.isEmpty()) return "null";
+            for(int i = 0; i < buttons.size; i++) if(i % nth != nth - 1) buttons.get(i).fireClick();
+            table.act(0f);
+            return quote(tree(table));
+        }
+
+        /** Every overload of ammo in turn, of one to three contents each with a bullet. */
+        static String bullets() throws Exception{
+            StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+            Rand rand = new Rand(1606);
+            UnlockableContent[] keys = {Items.copper, Items.graphite, Liquids.water, UnitTypes.dagger, Blocks.duo, Blocks.wave, Blocks.lancer, Blocks.router};
+            for(int i = 0; i < 200; i++){
+                ObjectMap<UnlockableContent, mindustry.entities.bullet.BulletType> map = new ObjectMap<>();
+                StringBuilder said = new StringBuilder();
+                int count = rand.random(1, 3);
+                for(int j = 0; j < count; j++){
+                    UnlockableContent key = keys[rand.random(keys.length - 1)];
+                    if(map.containsKey(key)) continue;
+                    said.append(said.length() > 0 ? ", " : "").append("[").append(quote(key.name)).append(", ");
+                    map.put(key, bullet(rand, 0, said));
+                    said.append("]");
+                }
+                Vars.headless = i % 11 == 0;
+                boolean show = rand.chance(0.5f), nested = rand.chance(0.3f);
+                StatValue value;
+                String args;
+                switch(i % 6){
+                    case 0: value = StatValues.ammo(map); args = "[]"; break;
+                    case 1: value = StatValues.ammo(map, show); args = "[" + show + "]"; break;
+                    case 2: value = StatValues.ammo(map, "trees"); args = "[\"trees\"]"; break;
+                    case 3: value = StatValues.ammo(map, show, "trees"); args = "[" + show + ", \"trees\"]"; break;
+                    case 4: value = StatValues.ammo(map, nested, show); args = "[" + nested + ", " + show + "]"; break;
+                    default: value = StatValues.ammo(map, nested, show, "trees"); args = "[" + nested + ", " + show + ", \"trees\"]";
+                }
+                var table = table(value);
+                out.add("[[" + said + "], " + args + ", " + Vars.headless + ", " + quote(tree(table)) + (i % 4 == 0 ? ", " + clicked(table, 1000) + ", " + clicked(table, 2) : "") + "]");
+            }
+            Vars.headless = false;
+            return out.toString();
+        }
+
+        static String write() throws Exception{
+            I18NBundle old = Core.bundle;
+            setup();
+            Vars.headless = false;
+            try{
+                StringBuilder out = new StringBuilder("{\"texts\": ");
+                StringJoiner texts = new StringJoiner(", ", "[", "]"), formats = new StringJoiner(", ", "[", "]");
+                for(String text : TEXTS) texts.add(quote(text));
+                for(String[] format : FORMATS) formats.add("[" + quote(format[0]) + ", " + quote(pattern(format)) + "]");
+                out.append(texts).append(",\n\"formats\": ").append(formats);
+                out.append(",\n\"content\": ").append(contents());
+                weapons();
+                out.append(",\n\"calls\": ").append(values());
+                out.append(",\n\"maps\": ").append(maps());
+                out.append(",\n\"bullets\": ").append(bullets());
+                return out.append("\n}\n").toString();
+            }finally{
+                Vars.headless = true;
+                Core.bundle = old;
+                Core.atlas = null;
+                Core.scene = null;
+            }
         }
     }
 }

@@ -1,15 +1,51 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/UI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: roundAmount and formatIcons only.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: formatAmount, roundAmount and formatIcons only.
 
 -- The game's user interface. Rodustry's own UI replaces it (src/view and the Roblox layer).
 --
--- Partial (port/status.json): only the static helpers the simulation uses, roundAmount (Block's research costs) and
--- formatIcons (a world processor's mission text). The rest is the client's interface, which comes with Rodustry's own.
+-- Partial (port/status.json): only static helpers: roundAmount (Block's research costs), formatIcons (a world processor's
+-- mission text) and formatAmount (the stats' amounts of items). The rest is the client's interface, which comes with Rodustry's own.
 local Iconc = require("../gen/Iconc")
 local Mathf = require("../arc/math/Mathf")
+local Num = require("../java/Num")
+local Strings = require("../arc/util/Strings")
+
+local f32 = Num.f32
 
 local UI = {}
+
+-- What an amount's unit is called. nil until the interface loads.
+UI.billions = nil :: string?
+UI.millions = nil :: string?
+UI.thousands = nil :: string?
+
+-- A long, shortened: 12,345 as 12 thousand. Half of its range is no double, so 2^63 stands for Java's Long.MAX_VALUE.
+function UI.formatAmount(number: number): string
+	--prevent things like bars displaying erroneous representations of casted infinities
+	if number >= 9223372036854775808 then
+		return "∞"
+	elseif number <= -9223372036854775808 then
+		return "-∞"
+	end
+
+	local mag = math.abs(number)
+	local sign = if number < 0 then "-" else ""
+	local function short(unit: number, name: string?): string
+		return `{sign}{Strings.fixed(f32(f32(mag) / unit), 1)}[gray]{name or "null"}[]`
+	end
+	if mag >= 1000000000 then
+		return short(1000000000, UI.billions)
+	elseif mag >= 1000000 then
+		return short(1000000, UI.millions)
+	elseif mag >= 10000 then
+		return `{Num.idiv(number, 1000)}[gray]{UI.thousands or "null"}[]`
+	elseif mag >= 1000 then
+		return short(1000, UI.thousands)
+	else
+		return string.format("%d", number)
+	end
+end
 
 -- An int amount rounded down to a step that suits its size: 100 for 100 to 9,999, 1,000 for 10,000 up, and so on.
 function UI.roundAmount(number: number): number

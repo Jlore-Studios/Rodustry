@@ -499,7 +499,7 @@
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/MobileButton.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/MultiReqImage.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/ReqImage.java", "status": "todo"},
-    {"upstream": "Mindustry", "path": "core/src/mindustry/ui/Styles.java", "status": "todo"},
+    {"upstream": "Mindustry", "path": "core/src/mindustry/ui/Styles.java", "status": "partial", "luau": "src/core/ui/Styles.luau"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/WarningBar.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/builder/MenuBuilder.java", "status": "partial", "luau": "src/core/ui/builder/MenuBuilder.luau"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/builder/MenuResult.java", "status": "tested", "luau": "src/core/ui/builder/MenuResult.luau", "tests": ["tests/core/ui/builder/UiBuilder.spec.luau"]},
