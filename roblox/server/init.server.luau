@@ -4,12 +4,14 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 
 local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("api")) :: any
 local Files = require("@self/Files")
 local Game = require("@self/Game")
 local Kept = require("@self/Kept")
 local Link = require("@self/Link")
+local Packs = require("@self/Packs")
 local Runner = require("@self/Runner")
 local Store = require("@self/Store")
 local TextFilter = require("@self/TextFilter")
@@ -35,6 +37,9 @@ local link = Link.new(function(player: Player, intent: buffer)
 	current:take(player, intent)
 end, os.clock)
 current = Game.new({ link = link, texts = texts, clock = os.clock, rounds = rounds })
+Packs.new(Packs.read(ServerStorage:FindFirstChild("RodustryPacks")), function(_player: Player): { string }?
+	return current:planets()
+end, os.clock):serve()
 local kept = Kept.new({
 	store = Store.new(game.JobId, task.wait) :: any,
 	clock = os.clock,

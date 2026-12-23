@@ -61,6 +61,7 @@ export type Game = typeof(setmetatable(
 	{} :: {
 		options: Options,
 		world: any,
+		allowed: { string }?,
 		round: number,
 		-- Ticks this round has run, and those left once it is over.
 		age: number,
@@ -77,6 +78,7 @@ function Game.new(options: Options): Game
 	local self = setmetatable({
 		options = options,
 		world = nil :: any,
+		allowed = nil :: { string }?,
 		round = 0,
 		age = 0,
 		left = nil :: number?,
@@ -136,6 +138,11 @@ local function join(self: Game, seat: Seat)
 	flush(self, seat)
 end
 
+-- The planets whose content the round's world allows, by name; nil for all.
+function Game.planets(self: Game): { string }?
+	return self.allowed
+end
+
 -- Ends the round, if there is one, and begins the next with the same players.
 function Game.begin(self: Game)
 	if self.world ~= nil then
@@ -143,7 +150,9 @@ function Game.begin(self: Game)
 	end
 	self.round += 1
 	self.age, self.left = 0, nil
-	self.world = Api.createWorld(self.options.rounds(self.round))
+	local options = self.options.rounds(self.round)
+	self.world = Api.createWorld(options)
+	self.allowed = options.planets
 	for _, seat in self.seats do
 		if seat.inside then
 			-- As upstream's WorldReloader has the clients leave the old world, before it sends them the new one.
