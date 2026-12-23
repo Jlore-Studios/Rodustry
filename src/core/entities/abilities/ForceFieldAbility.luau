@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/ForceFieldAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but sounds, the bars and stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bars.
 
 -- A polygonal shield around the unit that absorbs bullets and regenerates.
 --
@@ -13,9 +13,10 @@
 -- A bullet's shieldDamage is the bullets lane's, and errors until it lands.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
--- displayBars (the UI bars) and addStats (Ability's, which errors the same way).
+-- displayBars (the ui lane's Bar).
 local Ability = require("./Ability")
 local Color = require("../../arc/graphics/Color")
+local Core = require("../../arc/Core")
 local Draw = require("../../arc/graphics/g2d/Draw")
 local Fill = require("../../arc/graphics/g2d/Fill")
 local Fx = require("../../content/Fx")
@@ -26,6 +27,7 @@ local Lines = require("../../arc/graphics/g2d/Lines")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Rules = require("../../game/Rules")
+local Strings = require("../../arc/util/Strings")
 local Time = require("../../arc/util/Time")
 local Vars = require("../../Vars")
 
@@ -126,6 +128,17 @@ function ForceFieldAbility.new(
 	local self = setmetatable({}, ForceFieldAbility)
 	ForceFieldAbility.construct(self, radius, regen, max, cooldown, sides, rotation)
 	return self
+end
+
+function ForceFieldAbility.addStats(self: ForceFieldAbility, t: any)
+	Ability.addStats(self, t)
+	t:add(Core.bundle:format("bullet.range", { Strings.autoFixed(f32(self.radius / Vars.tilesize), 2) }))
+	t:row()
+	t:add(self:abilityStat("shield", { Strings.autoFixed(self.max, 2) }))
+	t:row()
+	t:add(self:abilityStat("repairspeed", { Strings.autoFixed(f32(self.regen * 60), 2) }))
+	t:row()
+	t:add(self:abilityStat("cooldown", { Strings.autoFixed(f32(self.cooldown / 60), 2) }))
 end
 
 function ForceFieldAbility.scaledMax(self: ForceFieldAbility, unit: any): number
