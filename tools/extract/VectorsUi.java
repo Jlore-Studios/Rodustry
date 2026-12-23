@@ -31,8 +31,10 @@ import java.io.*;
 import java.lang.reflect.*;
 import java.nio.charset.*;
 import java.nio.file.*;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Random;
 import java.util.StringJoiner;
 
@@ -667,12 +669,35 @@ public class VectorsUi{
             + ",\n\"bridges\": " + bridges + "}";
     }
 
-    /** A batch that writes a dot for a circle, a box for another region and the box around a quad. */
+    /** A shape and its color. */
+    record Shape(int color, String text){
+    }
+
+    /** A batch that notes a dot for a circle, a box for another region and the box around a quad. */
     static final class Shapes extends arc.graphics.g2d.Batch{
-        final StringJoiner[] out = {list(), list(), list()};
+        final List<List<Shape>> out = List.of(new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
 
         void box(int kind, float x, float y, float w, float h, float color){
-            out[kind].add("[" + bits(color) + "," + x + "," + y + "," + w + "," + h + "]");
+            out.get(kind).add(new Shape(Float.floatToRawIntBits(color), "[" + bits(color) + "," + x + "," + y + "," + w + "," + h + "]"));
+        }
+
+        /**
+         * The graph draws its lines in the order of a hash table keyed by identity after a unit is toggled, which differs
+         * from run to run. Each line has a color of its own, so the dots, and the quads that join them, go by color here.
+         * What a line draws keeps its order, and so do the quads after the lines'.
+         */
+        void sortLines(){
+            List<Shape> dots = out.get(0);
+            long colors = dots.stream().map(Shape::color).distinct().count();
+            Comparator<Shape> byColor = Comparator.comparing(Shape::color);
+            dots.sort(byColor);
+            out.get(2).subList(0, (int)(dots.size() - colors)).sort(byColor);
+        }
+
+        String text(int kind){
+            StringJoiner joined = list();
+            for(Shape shape : out.get(kind)) joined.add(shape.text);
+            return joined.toString();
         }
 
         @Override
@@ -827,6 +852,7 @@ public class VectorsUi{
                 Core.batch = shapes[0] = new Shapes();
                 area.setBounds(0f, 0f, width, height);
                 area.draw();
+                shapes[0].sortLines();
                 // The frame's state, then its dots, boxes and lines.
                 StringJoiner fields = new StringJoiner(",", "[", "]");
                 for(String name : new String[]{"from", "to", "max", "maxTotal", "maxHealth", "pan", "zoom"}){
@@ -835,8 +861,8 @@ public class VectorsUi{
                     Object value = field.get(graph);
                     fields.add(value instanceof Float f ? bits(f) : value.toString());
                 }
-                frames.add("{\"did\": " + did + ", \"mouse\": [" + mouse[0] + ", " + mouse[1] + "], \"fields\": " + fields + ", \"dots\": " + shapes[0].out[0]
-                    + ", \"boxes\": " + shapes[0].out[1] + ", \"lines\": " + shapes[0].out[2] + "}");
+                frames.add("{\"did\": " + did + ", \"mouse\": [" + mouse[0] + ", " + mouse[1] + "], \"fields\": " + fields + ", \"dots\": " + shapes[0].text(0)
+                    + ", \"boxes\": " + shapes[0].text(1) + ", \"lines\": " + shapes[0].text(2) + "}");
             }
             graphs.add("{\"scale\": " + bits(scale) + ", \"width\": " + width + ", \"height\": " + height + ", \"groups\": " + groups + ",\n\"frames\": " + frames + "}");
         }
