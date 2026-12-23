@@ -17,6 +17,8 @@
 -- - A handler is a class: DesktopInput's and MobileInput's metatable is InputHandler, and they call construct(self).
 -- - Renames: the field allPlans is allPlansField. removeSelection(x1, y1, x2, y2, maxLength) keeps its name, and the one
 --   with a boolean flush is removeSelectionBool. tryStopMine(Tile), whose tile can be null, is tryStopMineTile.
+-- - Binding loads with the first handler: in Java, using QueryEachable, a class inside this one, doesn't initialize this
+--   one either.
 -- - controlGroups is from 1, and has nil where Java's array has null.
 --
 -- Not yet ported: the drawing; add and remove, the handler's place in the scene; showSchematicSave; and what a client
@@ -51,7 +53,6 @@ local Vec2 = require("../arc/math/geom/Vec2")
 local BuildVisibility = require("../world/meta/BuildVisibility")
 local AIController = require("../entities/units/AIController")
 local Angles = require("../arc/math/Angles")
-local Binding = require("./Binding")
 local Build = require("../world/Build")
 local BuildPlan = require("../entities/units/BuildPlan")
 local ChainedBuilding = require("../world/blocks/distribution/ChainedBuilding")
@@ -96,19 +97,6 @@ InputHandler.maxLength = maxLength
 local r1, r2 = Rect.new(), Rect.new()
 local tmpUnits = Seq.new(false)
 local tmpBuildings = Seq.new(false)
-local controlGroupBindings: { any } = {
-	Binding.blockSelect01,
-	Binding.blockSelect02,
-	Binding.blockSelect03,
-	Binding.blockSelect04,
-	Binding.blockSelect05,
-	Binding.blockSelect06,
-	Binding.blockSelect07,
-	Binding.blockSelect08,
-	Binding.blockSelect09,
-	Binding.blockSelect10,
-}
-InputHandler.controlGroupBindings = controlGroupBindings
 
 local function is(x: any, name: string): boolean
 	return EntityProcess.is(x, name)
@@ -142,7 +130,21 @@ local function missing(name: string): any
 	})
 end
 
+-- Loading a key binding reads the settings, which a handler has and a server's remote methods and QueryEachable may not.
+local function binding(): any
+	return (require :: any)("./Binding")
+end
+
 function InputHandler.construct(self: any)
+	if InputHandler.controlGroupBindings == nil then
+		local Binding = binding()
+		local controlGroupBindings: { any } = {}
+		for i = 1, 10 do
+			controlGroupBindings[i] = Binding[string.format("blockSelect%02d", i)]
+		end
+		InputHandler.controlGroupBindings = controlGroupBindings
+	end
+
 	-- If true, there is a cutscene currently occurring in logic.
 	self.logicCutscene = false
 	self.logicHideHud = false
@@ -2000,7 +2002,7 @@ function InputHandler.isBreaking(_self: any): boolean
 end
 
 function InputHandler.isRebuildSelecting(_self: any): boolean
-	return Core.input:keyDown(Binding.rebuildSelect)
+	return Core.input:keyDown(binding().rebuildSelect)
 end
 
 function InputHandler.mouseAngle(self: any, x: number, y: number): number
@@ -2292,7 +2294,7 @@ function InputHandler.iterateLine(
 	local points: any
 	local block = self.block
 	local mobile = Vars.mobile
-	local diagonal = Core.input:keyDown(Binding.diagonalPlacement)
+	local diagonal = Core.input:keyDown(binding().diagonalPlacement)
 
 	if Core.settings:getBool("swapdiagonal") and mobile then
 		diagonal = not diagonal

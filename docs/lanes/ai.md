@@ -59,6 +59,8 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 - **A pooled `PlayerAction` keeps some fields**, as upstream's `reset` leaves them, so a hosted case empties the pool first.
 - **What a remote case can't ask for**, since upstream throws or never ends on it: `pickedBuildPayload` with no unit (its
   sound needs a place), and units that carry each other in a ring.
+- **`InputHandler` loads `Binding` with its first handler**, not with the module. Key bindings read the settings, and
+  whatever only wants `QueryEachable` or a remote method may have none.
 - **`InputHandler` is a class** whose instance is `Vars.control.input`, and its remote methods stay functions of the module.
   The field `allPlans` is `allPlansField`, `removeSelection` with a flag is `removeSelectionBool`, and the fragments
   (`inv`, `config`, `planConfig`) error by name until the ui lane's are set.
@@ -75,8 +77,11 @@ The coordinator gave this lane all of `mindustry/input` but `Placement` and `Pla
    listener of its own that forwards to the handler.
 7. `showSchematicSave`, once the ui lane has its dialog.
 8. `DesktopInput` and `MobileInput`, as far as they can be tested without a screen.
-9. The generated `Icon`, built like `Iconc`. Arc's `TextureRegionDrawable` has landed, so nothing blocks it. It settles
-   `UnitCommand.getIcon` and `UnitStance.getIcon`.
+9. `UnitCommand.getIcon` and `UnitStance.getIcon`, once `Icon` lands. The ui lane has it, held to Java, with `Fonts`
+   (`lane/ui-10-styles`), so this lane writes none. `lane/view-08-fonts` has a second `Icon` and `Fonts`.
+
+When entities' real `Player` lands (`lane/entities-06-player`, #175), `player.unit` is a field and there is no
+`player:unit()`. `InputHandler` and both specs' players have to follow, in whichever of the two merges second.
 
 ## Needs
 
