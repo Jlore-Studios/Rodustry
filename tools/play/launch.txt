@@ -19,7 +19,7 @@ show("ground zero", function()
 	play(60)
 end)
 play(60)
-for _, id in { 20, 101 } do
+for _, id in { 101 } do
 	local sector = planet.sectors:get(id)
 	show(`sector {id}`, function()
 		Vars.control:playSector(planet:getStartSector(), sector)

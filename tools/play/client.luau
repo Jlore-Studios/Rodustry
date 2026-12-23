@@ -22,7 +22,7 @@
 --   pick(block)               the block to build, by name; none without one
 --   built(), "server" or not  the buildings there are, by the client or by the server
 --   stretches(run, least)     what of run took more than so many seconds in which no frame could go by: { seconds, from,
---                             to }, each the place in the code where one could (Threads.rest) or a frame's edge
+--                             to }, each the place in the code where one could (Breaks.rest) or a frame's edge
 local fs = require("@lune/fs")
 local luau = require("@lune/luau") :: any
 local net = require("@lune/net") :: any
@@ -40,7 +40,6 @@ local Pictures = require("../../roblox/client/Pictures") :: any
 local pixels = require("../../tests/roblox/pixels") :: any
 local players = require("../../tests/roblox/players")
 local sounds = require("../../tests/roblox/sounds") :: any
-local Threads = require("../../src/core/arc/util/Threads") :: any
 local Vars = require("../../src/core/Vars") :: any
 local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
 
@@ -186,6 +185,37 @@ world.load("roblox/client/render/Assets").new = function(): any
 	return player.assets
 end
 
+-- While stretches() listens: when a frame could last go by, and where in the code that was.
+local least: number? = nil
+local since, from = 0, ""
+local long: { { seconds: number, from: string, to: string } } = {}
+
+local function could(place: string)
+	local now = os.clock()
+	if now - since > (least :: number) then
+		table.insert(long, { seconds = now - since, from = from, to = place })
+	end
+end
+
+-- Every place that lets a frame go by, the core's Threads.rest or the client's own.
+local Breaks = world.load("roblox/client/Breaks")
+local rest = Breaks.rest
+function Breaks.rest()
+	-- Where a thread can't wait, no frame goes by.
+	if least == nil or not coroutine.isyieldable() then
+		rest()
+		return
+	end
+	local file, line = debug.info(2, "sl")
+	if string.find(file, "arc/util/Threads", 1, true) ~= nil then
+		file, line = debug.info(3, "sl")
+	end
+	local place = `{string.match(file, '[^/]*/[^/"]*"?%]?$') or file}:{line}`
+	could(place)
+	rest()
+	since, from = os.clock(), place
+end
+
 local rendered = clients.entry(player)
 local bytes, ticks = 0, 0
 local outgoing: { buffer } = {}
@@ -200,18 +230,6 @@ local function ask(path: string, body: string): string
 		error(`the server: {answer.body}`, 0)
 	end
 	return answer.body
-end
-
--- While stretches() listens: when a frame could last go by, and where in the code that was.
-local least: number? = nil
-local since, from = 0, ""
-local long: { { seconds: number, from: string, to: string } } = {}
-
-local function could(place: string)
-	local now = os.clock()
-	if now - since > (least :: number) then
-		table.insert(long, { seconds = now - since, from = from, to = place })
-	end
 end
 
 local function play(count: number)
@@ -238,17 +256,8 @@ local function play(count: number)
 end
 
 local function stretches(run: () -> (), least_: number?): { any }
-	local Breaks = world.load("roblox/client/Breaks")
 	least, long = least_ or 0.1, {}
-	Threads.setRest(function()
-		local file, line = debug.info(3, "sl")
-		local place = `{string.match(file, "[^/]*/[^/]*$") or file}:{line}`
-		could(place)
-		Breaks.rest()
-		since, from = os.clock(), place
-	end)
 	run()
-	Threads.setRest(Breaks.rest)
 	least = nil
 	return long
 end
@@ -418,6 +427,7 @@ luau.load(script, {
 		pick = pick,
 		built = built,
 		stretches = stretches,
+		load = world.load,
 	},
 })()
 

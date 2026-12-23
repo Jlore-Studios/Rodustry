@@ -62,6 +62,9 @@ BlockRenderer.maxCrackSize = 7
 BlockRenderer.chunkSize = 30
 BlockRenderer.maxSpritesPerCacheTile = 6
 BlockRenderer.drawQuadtreeDebug = false
+-- Not upstream's: whether the shadows and the darkness of a world just loaded are drawn with fewer rectangles, for a host
+-- to say. The pixels are the same.
+BlockRenderer.joins = false
 
 BlockRenderer.shadowColor = Color.new(0, 0, 0, f32(0.71))
 BlockRenderer.blendShadowColor = Color.white:cpy():lerp(Color.black, BlockRenderer.shadowColor.a)
@@ -387,6 +390,31 @@ local function pixel(tile: any)
 	Fill.rect(tile.x + 0.5, tile.y + 0.5, 1, 1)
 end
 
+-- The pixels of a whole world, given row by row. With BlockRenderer.joins, neighbors of one color are one rectangle, where
+-- upstream draws each. A map has tens of thousands. `color` is anything that differs when the color does, and `use` makes it Draw's.
+local function rows(use: ((color: number) -> ())?): ((x: number, y: number, color: number) -> (), () -> ())
+	local fromX, toX, atY, last = 0, 0, -1, 0
+	local joins = BlockRenderer.joins
+	local function finish()
+		if atY >= 0 then
+			if use ~= nil then
+				use(last)
+			end
+			Fill.rect((fromX + toX) / 2, atY + 0.5, toX - fromX, 1)
+			atY = -1
+		end
+	end
+	return function(x: number, y: number, color: number)
+		if joins and y == atY and x == toX and color == last then
+			toX = x + 1
+			return
+		end
+		finish()
+		fromX, toX, atY, last = x, x + 1, y, color
+	end,
+		finish
+end
+
 function BlockRenderer.reload(self: BlockRenderer)
 	Threads.rest()
 	local world, state = Vars().world, Vars().state
@@ -433,7 +461,11 @@ function BlockRenderer.reload(self: BlockRenderer)
 
 	local UpdateRenderState = (require :: any)("../world/blocks/environment/Floor").UpdateRenderState
 	local flagHi, flagLo = Long.shl(0, 1, pteam.id % 64) -- as Java shifts
+	local add, finish = rows()
 	for _, tile in world.tiles do
+		if tile.x == 0 then
+			Threads.rest()
+		end
 		self:recordIndex(tile)
 
 		if tile:floor():updateRender(tile) then
@@ -453,10 +485,11 @@ function BlockRenderer.reload(self: BlockRenderer)
 		end
 
 		if tile:block():displayShadow(tile) and (build == nil or build.wasVisible) then
-			pixel(tile)
+			add(tile.x, tile.y, 0)
 		end
 	end
 
+	finish()
 	Draw.flush()
 	Draw.color()
 	shadows:end_()
@@ -474,7 +507,11 @@ function BlockRenderer.updateShadows(self: BlockRenderer, ignoreBuildings: boole
 
 	Draw.color(BlockRenderer.blendShadowColor)
 
+	local add, finish = rows()
 	for _, tile in world.tiles do
+		if tile.x == 0 then
+			Threads.rest()
+		end
 		local block = tile:block()
 		if
 			block:displayShadow(tile)
@@ -482,10 +519,11 @@ function BlockRenderer.updateShadows(self: BlockRenderer, ignoreBuildings: boole
 			and not (ignoreBuildings and not block:isStatic())
 			and not (ignoreTerrain and block:isStatic())
 		then
-			pixel(tile)
+			add(tile.x, tile.y, 0)
 		end
 	end
 
+	finish()
 	Draw.flush()
 	Draw.color()
 	shadows:end_()
@@ -512,7 +550,13 @@ function BlockRenderer.updateDarkness(self: BlockRenderer)
 		Fill.crect(rules.limitX, rules.limitY, rules.limitWidth, rules.limitHeight)
 	end
 
+	local add, finish = rows(function(darkness: number)
+		Draw.colorl(brightness(darkness))
+	end)
 	for _, tile in world.tiles do
+		if tile.x == 0 then
+			Threads.rest()
+		end
 		-- skip lighting outside rect
 		if
 			rules.limitMapArea
@@ -531,11 +575,11 @@ function BlockRenderer.updateDarkness(self: BlockRenderer)
 		local darkness = world:getDarkness(tile.x, tile.y)
 
 		if darkness > 0 then
-			Draw.colorl(brightness(darkness))
-			pixel(tile)
+			add(tile.x, tile.y, darkness)
 		end
 	end
 
+	finish()
 	Draw.flush()
 	Draw.color()
 	dark:end_()
