@@ -246,6 +246,9 @@ return keep({ Core, Vars }, {
 			it.look = 0.03
 			it.server.game.left = 1
 			it.beat(1)
+			-- One who goes before it is known is gone for good.
+			local dora = it.enter("dora")
+			it.leave(dora)
 			count(it, function(): boolean
 				return not it.server.game.loading
 			end)
@@ -255,6 +258,14 @@ return keep({ Core, Vars }, {
 			assert.truthy(it.server.runner.failure ~= nil)
 			assert.equal({ it.server:status(), it.server:save() }, {})
 			assert.equal(names(it.server), {})
+			-- Players come and go all the same.
+			local ana, bo = it.server.game.seats[1].player, it.enter("bo")
+			it.beat(3)
+			assert.equal(it.server:setAppearance({ player = bo.player }, { skin = "x" }), false)
+			assert.equal(it.server:letOut(ana, "Enough."), true)
+			local cy = it.enter("cy")
+			it.leave(cy)
+			assert.equal(#it.server.game.seats, 2)
 			-- With a world that can be, it goes on.
 			broken = false
 			local done = aside(function(): any
@@ -264,6 +275,9 @@ return keep({ Core, Vars }, {
 			it.beat(3)
 			assert.truthy(it.server:status() ~= nil)
 			assert.equal(it.server.runner.failure, nil)
+			bo.link:send({ type = "connectConfirm" })
+			it.beat(3)
+			assert.equal(names(it.server), { "bo" })
 		end)
 	end,
 })

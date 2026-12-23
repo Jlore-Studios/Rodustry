@@ -439,14 +439,15 @@ local function load(self: Game, make: () -> ())
 		local after = self.after
 		self.after = {}
 		if not ok then
-			self.fault = tostring(problem)
-			return
-		elseif not late then
+			-- Whoever enters waits for a world that the place may yet have made.
+			self.fault, self.broken = tostring(problem), true
+		end
+		if not late then
 			return
 		end
 		for _, run in after do
-			-- Each for itself: one that errors is no reason to forget the others.
-			task.spawn(run)
+			-- Each for itself: one that errors is no reason to forget the others, and one may have the next world made.
+			task.spawn(withWorld, self, run)
 		end
 		deliver(self)
 	end)
@@ -653,8 +654,10 @@ local function leave(self: Game, seat: Seat, reason: string?)
 	end
 	-- One whose client was still to load the new round's world: the world had no player to let go.
 	disconnected(self, seat)
-	-- What was still for them is for nobody.
-	self.world:packets(seat.id)
+	if not self.world:isClosed() then
+		-- What was still for them is for nobody.
+		self.world:packets(seat.id)
+	end
 end
 
 local function isColor(value: any): boolean
