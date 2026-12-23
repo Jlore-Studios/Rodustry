@@ -15,6 +15,8 @@ lune run bench hex --runs 3         # one of them, the run in the middle of thre
 lune run bench save                 # writes the baseline, from three runs each
 lune run bench profile hex          # where its time goes, by function, without what the profiler itself costs
 lune run bench allocations hex      # what makes garbage, by function
+lune run bench clients              # what clients cost: how long a late join stops the server, and the KB/s each is sent
+lune run bench joins hex            # where the time of a late join goes, by function
 lune run bench compare ../before    # this checkout against another, such as a git worktree of the code before a change
 ```
 
@@ -53,7 +55,7 @@ give, which is also what `lune run` does with the port, and `--as none` what no 
 
 Those that take most of a server's tick, and no others: native code is about 20 times the size of a module's bytecode, and
 Roblox stops compiling at a limit on memory that it doesn't publish. (`debug.dumpcodesize()` on a server says how much is in use.)
-All of the modules of `src` would be 69 MB or more. The 107 that say it are 10.5 MB, take 97% of the scenarios' time, and
+All of the modules of `src` would be 69 MB or more. The 116 that say it are about 11 MB, take 97% of the scenarios' time, and
 get nearly all that native code everywhere would give.
 
 A module joins them when `lune run bench profile` has it among the hottest and `compare` shows a gain. The small helpers
