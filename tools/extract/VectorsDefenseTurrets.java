@@ -663,7 +663,9 @@ public class VectorsDefenseTurrets{
             }
             PowerProbe other = ready(new PowerProbe(cold), cold, 1109);
             asked(other);
-            row(STATE, other.power != null, other.useAmmo() == ammo);
+            row(STATE, other.power != null, other.useAmmo() == ammo, b.useAmmo() == ammo);
+            b.power = null;
+            asked(b);
         });
     }
 
@@ -691,7 +693,8 @@ public class VectorsDefenseTurrets{
             foe(UnitTypes.dagger, true, false);
             Vars.world.tile(16, 16).build = null;
             put(Blocks.copperWall.newBuilding(), Blocks.copperWall, Team.crux, 176f, 160f);
-            Liquid[] fed = {Liquids.water, Liquids.slag, Liquids.oil, Liquids.water};
+            put(Blocks.copperWall.newBuilding(), Blocks.copperWall, Team.sharded, 168f, 184f);
+            Liquid[] fed = {Liquids.water, Liquids.water, Liquids.slag, Liquids.water};
             ProbeFire[] burning = quiet(() -> new ProbeFire[]{new ProbeFire(16, 18), new ProbeFire(24, 23), new ProbeFire(22, 20), new ProbeFire(20, 20), new ProbeFire(21, 23)});
             for(int i = 0; i < 260; i++){
                 tick();
@@ -699,16 +702,20 @@ public class VectorsDefenseTurrets{
                 efficient(b, i);
                 // The fires come one at a time, the nearest last, and then go out.
                 if(i >= 40 && i % 15 == 0 && (i - 40) / 15 < burning.length) Fires.register(burning[(i - 40) / 15]);
-                if(i == 150) burning[4].time = 200f;
+                if(i == 118) burning[4].time = 200f;
                 if(i == 180) for(ProbeFire fire : burning) Fires.remove(fire.tile);
                 for(Liquid liquid : new Liquid[]{Liquids.water, Liquids.slag, Liquids.oil}) row(STATE, b.acceptLiquid(null, liquid));
                 Liquid liquid = fed[(i / 65) % 4];
                 if(i % 4 == 0 && b.acceptLiquid(null, liquid)) b.handleLiquid(null, liquid, 4f);
+                // A shot's worth more or less, now and then.
+                if(i % 11 == 5) b.liquids.set(b.liquids.current(), in.random(4f));
+                if(i == 200){ b.liquids.clear(); b.liquids.add(Liquids.oil, 1f); }
+                block.extinguish = i < 122 || i > 126;
                 cheats = i % 90 > 80;
                 b.updateTile();
                 state(b);
                 row(STATE, b.liquids.currentAmount(), b.shouldActiveSound(), b.getAmmoFraction(), b.senseObject(LAccess.currentAmmoType) == Liquids.slag,
-                    b.getAmmoContent() == null, b.acceptItem(null, Items.copper));
+                    b.getAmmoContent() == null, b.acceptItem(null, Items.copper), b.hasAmmo());
             }
         });
     }
