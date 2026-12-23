@@ -3,6 +3,8 @@
 -- What the defense blocks (but the turrets), the power blocks and a block under construction draw, against Java's by
 -- worlddraws.json (tools/extract/VectorsView.java's worldDraws): ten small worlds of them, where nodes are linked and
 -- projectors have targets, each building in a random state, then placing them, and a node's links among plans.
+local Fonts: any = require("../../../../src/core/ui/Fonts")
+local gamefonts = require("../../../gamefonts")
 local assert = require("../../../assert")
 local BlockIndexer = require("../../../../src/core/ai/BlockIndexer")
 local Blocks: any = require("../../../../src/core/content/Blocks")
@@ -46,17 +48,6 @@ local function find(name: string): any
 		block:load()
 	end
 	return block
-end
-
--- Runs a draw that ends with text, which has no font here, as Java's untilText does.
-local function untilText(run: () -> ())
-	local ok, why = pcall(run)
-	if not ok and not string.find(tostring(why), "not yet ported (", 1, true) then
-		error(why, 0)
-	end
-	assert.equal(ok, false, "text needs a font")
-	local font = string.find(string.lower(tostring(why)), "font", 1, true)
-	assert.truthy(font ~= nil, tostring(why))
 end
 
 -- A building's field, by Java's name for it. One that a method of the class has the name of has Field after it.
@@ -141,8 +132,6 @@ local function buildings(list: any, scenario: any, placed: { any }, failures: { 
 				Draw.shader(Shaders.blockbuild)
 				run()
 				Draw.shader()
-			elseif case.unit ~= nil and (name == "draw" or name == "drawCached") then
-				untilText(run)
 			else
 				run()
 			end
@@ -178,14 +167,7 @@ local function places(list: any, scenario: any, failures: { string })
 		local block = find(case.block)
 		Time.time, Renderer.laserOpacity = f32(case.now), f32(case.opacity)
 		begin(list)
-		local function run()
-			block:drawPlace(case.x, case.y, case.rotation, case.valid)
-		end
-		if case.block == "thermal-generator" then
-			untilText(run)
-		else
-			run()
-		end
+		block:drawPlace(case.x, case.y, case.rotation, case.valid)
 		drawn.lights()
 		list:finish()
 		compare(failures, list, case.drawn, `place {i}, {case.block}`)
@@ -235,6 +217,7 @@ local function run(scenario: any)
 	texts:put("bar.damagetimetotal", "{0} in {1}")
 	texts:put("bar.hits", "{0} hits")
 	Core.bundle:setProperties(texts)
+	Fonts.outline = gamefonts.font("outline", gamefonts.world())
 
 	Groups.clear()
 	Vars.state = GameState.new()
@@ -326,4 +309,4 @@ tests["every block of the defense and power folders but the turrets is in one of
 	assert.truthy(count >= 71, `{count} blocks`)
 end
 
-return keep({ Core, Vars, Lod, Time, Renderer, PowerNode }, tests)
+return keep({ Core, Fonts, Vars, Lod, Time, Renderer, PowerNode }, tests)

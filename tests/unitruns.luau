@@ -35,6 +35,7 @@ local Color = require("../src/core/arc/graphics/Color")
 local Core = require("../src/core/arc/Core")
 local Decal = require("../src/core/entities/Decal")
 local Effect = require("../src/core/entities/Effect")
+local EmptyDataAbility = require("../src/core/entities/abilities/EmptyDataAbility")
 local EntityGroup = require("../src/core/entities/EntityGroup")
 local Env = require("../src/core/world/meta/Env")
 local Events = require("../src/core/arc/Events")
@@ -2308,6 +2309,389 @@ function unitruns.maps(from: number, to: number): { [string]: () -> () }
 		end
 	end
 	return tests
+end
+
+-- A square of bare stone in the middle of the map.
+local function clearing()
+	local B = Blocks :: any
+	for x = 17, 33 do
+		for y = 17, 33 do
+			local tile = Vars.world:tile(x, y)
+			if tile.build ~= nil or tile:block() ~= B.air then
+				tile:setBlock(B.air)
+			end
+			tile:setFloor(B.stone)
+			tile:setOverlay(B.air)
+		end
+	end
+end
+
+local function logClearing()
+	for x = 17, 33 do
+		for y = 17, 33 do
+			local build = Vars.world:build(x, y)
+			if build ~= nil and build.tile.x == x and build.tile.y == y then
+				row(TILE, build:pos(), build.block.id, build.team.id, bits(build.health))
+			end
+		end
+	end
+end
+
+local function logBullets()
+	local b = bits
+	row(COMP, 20, Groups.bullet:size())
+	for _, bullet in Groups.bullet do
+		local x, y, rotation, vel = b(bullet.x), b(bullet.y), b(bullet:rotation()), bullet.vel
+		local damage, lifetime = b(bullet.damage), b(bullet.lifetime)
+		row(COMP, 21, bullet.type.id, x, y, rotation, b(vel.x), b(vel.y), damage, lifetime, bullet.team.id)
+	end
+end
+
+-- Has a unit of any state its owner sends.
+local function anyState(u: any, rand: any)
+	local x = rand:random(400)
+	u:set(x, rand:random(400))
+	u.rotation = rand:random(360)
+	local vx = rand:range(3)
+	u.vel:set(vx, rand:range(3))
+	u.elevation = rand:random(1)
+	u.health = rand:random(1, u.maxHealth)
+	u.shield = rand:random(50)
+	if u.components.MechComp then
+		u.baseRotation = rand:random(360)
+	end
+	u.updateBuilding = rand:randomInt(1) == 0
+	u.plans:clear()
+	for _ = 1, rand:randomInt(2) do
+		local px = rand:randomInt(MAP - 1)
+		local py = rand:randomInt(MAP - 1)
+		u.plans:addLast(BuildPlan.new(px, py, rand:randomInt(3), (Blocks :: any).copperWall))
+	end
+	u.mineTile = if rand:randomInt(1) == 0 then nil else anyTile(rand)
+	for _, m in u.mounts do
+		m.shoot = rand:randomInt(1) == 0
+		m.rotate = rand:randomInt(1) == 0
+		m.aimX = rand:random(400)
+		m.aimY = rand:random(400)
+	end
+end
+
+local function logState(u: any)
+	local b = bits
+	logUnit(u)
+	logSynced(u)
+	row(ASK, b(u.updateBuilding), #u.mounts, b(u:isLocal()), b(u.controller.components ~= nil))
+	for _, m in u.mounts do
+		row(ASK, b(m.shoot), b(m.rotate), b(m.aimX), b(m.aimY))
+	end
+	for _, plan in u.plans do
+		row(ASK, plan.x, plan.y, plan.rotation)
+	end
+end
+
+type Gap = { rand: any, team: any, other: any, rules: any, of: { [string]: { any } } }
+
+local function one(rand: any, of: { any }): any
+	return of[rand:randomInt(#of - 1) + 1]
+end
+
+local gapCases: { [number]: (g: Gap) -> () } = {}
+
+-- a tank over what it breaks
+gapCases[0] = function(g)
+	local rand = g.rand
+	local type_ = one(rand, g.of.tanks)
+	local x = f32(200 + rand:range(6))
+	local u = make(type_, g.team, x, f32(200 + rand:range(6)), rand)
+	for _ = 1, 24 do
+		local tx = rand:randomInt(21, 29)
+		local tile = Vars.world:tile(tx, rand:randomInt(21, 29))
+		local block = if rand:randomInt(4) == 0 then one(rand, g.of.walls) else one(rand, g.of.fragile)
+		local team = if rand:randomInt(3) == 0 then g.team else g.other
+		if tile.build == nil then
+			tile:setBlock(block, team, 0)
+		end
+	end
+	if rand:randomInt(4) == 0 then
+		u:apply((StatusEffects :: any).disarmed, 600)
+	end
+	local angle = rand:random(360)
+	local vec = Vec2.new():trns(angle, rand:random(2))
+	for _ = 1, 6 do
+		Time.update()
+		u:moveAt(vec)
+		u:update()
+		logUnit(u)
+	end
+	logClearing()
+end
+
+-- how far a legged unit's end reaches, and what others do as they die
+local function ends(g: Gap, of: { any }, most: number)
+	local rand, b = g.rand, bits
+	local u = one(rand, of):create(g.team)
+	local ai: any = setmetatable({}, IdleAI)
+	AIController.construct(ai)
+	u:setController(ai)
+	u:set(200, 200)
+	u.rotation = rand:random(360)
+	u:add()
+	local I = Items :: any
+	local item = if rand:randomInt(1) == 0 then I.blastCompound else I.pyratite
+	u.stack:set(item, rand:randomInt(most))
+	g.rules.damageExplosions = rand:randomInt(4) ~= 0
+	for _ = 1, 8 do
+		local type_ = one(rand, g.of.crowd)
+		local team = if rand:randomInt(3) == 0 then g.team else g.other
+		local x = f32(200 + rand:range(70))
+		make(type_, team, x, f32(200 + rand:range(70)), rand)
+	end
+	for _ = 1, 12 do
+		local tx = rand:randomInt(18, 32)
+		local tile = Vars.world:tile(tx, rand:randomInt(18, 32))
+		local side = if rand:randomInt(3) == 0 then g.team else g.other
+		if tile.build == nil then
+			tile:setBlock(one(rand, g.of.walls), side, 0)
+		end
+	end
+	Groups.unit:updatePhysics()
+	for _, m in u.mounts do
+		m.totalShots = rand:randomInt(2)
+		row(ASK, b(m.weapon.shootOnDeath), m.totalShots, b(m.weapon.bullet.killShooter))
+	end
+	u.hasTarget = rand:randomInt(1) == 0
+	u:destroy()
+	row(ASK, b(u:isAdded()), Groups.unit:size())
+	logBullets()
+	for _ = 1, 3 do
+		Time.update()
+		Groups.bullet:update()
+	end
+	logBullets()
+	for _, o in Groups.unit do
+		logUnit(o)
+	end
+	logClearing()
+end
+gapCases[1] = function(g)
+	ends(g, g.of.legged, 60)
+end
+gapCases[3] = function(g)
+	ends(g, g.of.deadly, 5)
+end
+
+-- a unit put down between walls
+gapCases[2] = function(g)
+	local rand, b = g.rand, bits
+	local type_ = one(rand, g.of.carriers)
+	local x = f32(200 + rand:range(8))
+	local u = make(type_, g.team, x, f32(200 + rand:range(8)), rand)
+	for _ = 1, rand:randomInt(1, 3) do
+		u:addPayload(UnitPayload.new(one(rand, g.of.ground):create(g.team)))
+	end
+	local full = rand:randomInt(1, 4)
+	for tx = 22, 28 do
+		for ty = 22, 28 do
+			if rand:randomInt(4) < full then
+				local wall = one(rand, g.of.walls)
+				Vars.world:tile(tx, ty):setBlock(wall, if rand:randomInt(1) == 0 then g.team else g.other, 0)
+			end
+		end
+	end
+	Groups.unit:updatePhysics()
+	for _ = 1, 8 do
+		local can, dropped = u:canDropPayload(), u:dropLastPayload()
+		row(ASK, b(can), b(dropped), u.payloads.size, Groups.unit:size())
+		Groups.unit:updatePhysics()
+	end
+	for _, o in Groups.unit do
+		logUnit(o)
+	end
+end
+
+-- how much a carrier takes
+gapCases[4] = function(g)
+	local rand, b = g.rand, bits
+	local u = make(one(rand, g.of.carriers), g.team, 200, 200, rand)
+	for _ = 1, 10 do
+		local load: any, took: boolean
+		if rand:randomInt(2) == 0 then
+			load = UnitPayload.new(one(rand, g.of.ground):create(g.team))
+			took = u:canPickup(load.unit)
+		else
+			local block = one(rand, g.of.sizes)
+			load = BuildPayload.new(block, if rand:randomInt(3) == 0 then g.other else g.team)
+			took = u:canPickup(load.build)
+		end
+		local can = u:canPickupPayload(load)
+		row(ASK, b(f32(load:size())), b(u:payloadUsed()), b(can), b(took))
+		if can and rand:randomInt(1) == 0 then
+			u:addPayload(load)
+		end
+	end
+end
+
+-- a snapshot of a player's own unit, and of someone else's
+gapCases[5] = function(g)
+	local rand = g.rand
+	local p = Player.create()
+	p:setTeam(g.team)
+	p:add()
+	local u = make(one(rand, g.of.owned), g.team, 200, 200, rand)
+	p:setUnit(u)
+	anyState(u, rand)
+	local sent = saved(u, "writeSync")
+	logBytes(sent)
+	anyState(u, rand)
+	if rand:randomInt(2) ~= 0 then
+		Vars.player = p
+	end
+	for _ = 1, 2 do
+		u:readSync(readsOf(sent))
+		logState(u)
+		if rand:randomInt(1) == 0 then
+			u:snapInterpolation()
+		else
+			u:snapSync()
+		end
+		logState(u)
+		anyState(u, rand)
+	end
+	Vars.player = nil
+	p:remove()
+end
+
+-- a dummy's hits are its block's, and a read unit's abilities are made again with their data
+gapCases[6] = function(g)
+	local rand, b = g.rand, bits
+	local B, U = Blocks :: any, UnitTypes :: any
+	Vars.world:tile(25, 25):setBlock(B.targetDummy, g.team, 0)
+	local build = Vars.world:build(25, 25)
+	local dummy = make(U.dummy, g.team, 200, 200, rand)
+	dummy.building = if rand:randomInt(3) == 0 then g.team:core() else build
+	for _ = 1, 4 do
+		dummy.armor = rand:random(6)
+		dummy:damage(rand:random(40))
+		local total, reset = b(build.total), b(build.reset)
+		row(ASK, b(dummy.health), total, build.hits, reset, b(build.time), b(dummy.hitTime))
+	end
+	local u = make(Vars.content:unit(rand:randomInt(30)), g.team, 100, 100, rand)
+	local empty = rand:randomInt(3) ~= 0
+	local of = {}
+	for j = 1, if empty then u.type.abilities.size else #u.abilities do
+		of[j] = if empty then EmptyDataAbility.new() else u.abilities[j]
+		of[j].data = rand:random(50)
+	end
+	u.abilities = of
+	u:setType(if rand:randomInt(1) == 0 then u.type else Vars.content:unit(rand:randomInt(30)))
+	row(ASK, u.type.id, #u.abilities, #u.mounts)
+	for _, a in u.abilities do
+		row(ASK, b(a.data), b(getmetatable(a) == EmptyDataAbility))
+	end
+end
+
+-- What the other runs were shown not to reach, by faults put in the port on purpose: one kind of case after another.
+function unitruns.gaps()
+	local want = entities.vectors("gaps")
+	play(function()
+		local rand = Rand.new(SEED + 11000)
+		makeMap(rand)
+		Mathf.rand:setSeed(SEED + 11001)
+		units.startLog(want)
+		Time.clear()
+		Time.time = 0
+		Time.setInternalTime(0)
+		Time.setDeltaProvider(function(): number
+			return 1
+		end)
+		local B, U = Blocks :: any, UnitTypes :: any
+		local of: { [string]: { any } } = {
+			tanks = {},
+			legged = {},
+			carriers = {},
+			ground = {},
+			deadly = {},
+			owned = {},
+			fragile = {},
+			crowd = { U.dagger, U.fortress, U.flare, U.nova },
+			walls = { B.titaniumWall, B.copperWall, B.thoriumWall },
+			sizes = {
+				B.copperWall,
+				B.copperWallLarge,
+				B.vault,
+				B.coreFoundation,
+				B.coreNucleus,
+				B.container,
+				B.router,
+			},
+		}
+		for _, type_ in Vars.content:units() do
+			local has = type_.constructor().components
+			if has.BlockUnitComp or has.BuildingTetherComp then
+				continue
+			end
+			local deadly = false
+			for _, w in type_.weapons do
+				deadly = deadly or w.shootOnDeath
+			end
+			for name, holds in
+				{
+					tanks = has.TankComp ~= nil,
+					legged = has.LegsComp ~= nil,
+					carriers = has.PayloadComp ~= nil,
+					ground = not type_.flying and type_.allowedInPayloads,
+					deadly = deadly,
+					owned = type_.playerControllable,
+				}
+			do
+				if holds then
+					table.insert(of[name], type_)
+				end
+			end
+		end
+		for _, block in Vars.content:blocks() do
+			if block.crushFragile and block.size == 1 then
+				table.insert(of.fragile, block)
+			end
+		end
+		row(END, #of.tanks, #of.legged, #of.carriers, #of.ground, #of.deadly, #of.owned, #of.fragile)
+		for i = 0, 419 do
+			row(OP, i)
+			Time.clear()
+			Groups.unit:each(function(u: any)
+				u:remove()
+			end)
+			Groups.unit:clear()
+			Groups.bullet:each(function(bullet: any)
+				bullet:remove()
+			end)
+			local burning = {}
+			for _, e in Groups.all do
+				if e.components.FireComp or e.components.PuddleComp then
+					table.insert(burning, e)
+				end
+			end
+			for _, e in burning do
+				e:remove()
+			end
+			startIds()
+			Tmp.v1:setZero()
+			local rules = Rules.new()
+			Vars.state.rules = rules
+			rules.unitCap = 1000
+			clearing()
+			local team = Team.get(rand:randomInt(1, 2))
+			local other = if team == Team.sharded then Team.crux else Team.sharded
+			gapCases[i % 7]({ rand = rand, team = team, other = other, rules = rules, of = of })
+		end
+		clearing()
+		local _, low = Mathf.rand:getState(0)
+		row(END, Num.int32(low))
+		local bad = units.endLog(want)
+		if bad ~= nil then
+			error(bad, 0)
+		end
+	end)
 end
 
 return unitruns

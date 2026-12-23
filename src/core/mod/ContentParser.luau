@@ -22,6 +22,7 @@ local ClassMap = require("./ClassMap")
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
 local Core = require("../arc/Core")
+local Icon = require("../gen/Icon")
 local Json = require("../arc/util/serialization/Json")
 local JsonValue = require("../arc/util/serialization/JsonValue")
 local Jval = require("../arc/util/serialization/Jval")
@@ -33,6 +34,7 @@ local ObjectMap = require("../arc/struct/ObjectMap")
 local RandomSound = require("../arc/audio/RandomSound")
 local Rect = require("../arc/math/geom/Rect")
 local SaveFileReader = require("../io/SaveFileReader")
+local Scl = require("../arc/scene/ui/layout/Scl")
 local Seq = require("../arc/struct/Seq")
 local SerializationException = require("../arc/util/serialization/SerializationException")
 local Sound = require("../arc/audio/Sound")
@@ -225,9 +227,9 @@ put(REGION, function(self, _type, data)
 	end
 	local str = data:asString()
 	if string.sub(str, 1, 5) == "icon-" then
-		local icon = (require :: any)("../gen/Icon").icons:get(string.sub(str, #"icon-" + 1))
+		local icon = Icon.icons:get(string.sub(str, 6))
 		if icon ~= nil then
-			icon:getRegion().scale = Num.f32(1 / (require :: any)("../arc/scene/ui/layout/Scl").scl(1))
+			icon:getRegion().scale = Num.f32(1 / Scl.scl(1))
 			return icon:getRegion()
 		end
 	end

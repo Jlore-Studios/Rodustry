@@ -19,6 +19,7 @@ import arc.graphics.*;
 import arc.graphics.g2d.*;
 import arc.math.*;
 import arc.math.geom.*;
+import arc.scene.ui.layout.*;
 import arc.struct.*;
 import arc.util.*;
 import mindustry.*;
@@ -87,6 +88,9 @@ public class VectorsView{
             save(dir, "blockregions", blockRegions());
             save(dir, "blockdraws", blockDraws());
             save(dir, "blockmethods", blockMethods());
+            rand = new Rand(37);
+            worldFont = fnt("", false);
+            mindustry.ui.Fonts.outline = font("outline", worldFont);
             rand = new Rand(19);
             save(dir, "buildingdraws", buildingDraws());
             rand = new Rand(23);
@@ -99,6 +103,8 @@ public class VectorsView{
             save(dir, "packers", packers());
             save(dir, "icons", contentIcons());
             save(dir, "canvases", canvases());
+            rand = new Rand(31);
+            save(dir, "gamefonts", fonts());
         });
     }
 
@@ -1273,6 +1279,8 @@ public class VectorsView{
         UnitTypes.dagger.fullIcon = Core.atlas.find("half");
         UnitTypes.block.fullIcon = Core.atlas.find("wide");
         Items.copper.fullIcon = Core.atlas.find("half");
+        Icon.warning = new arc.scene.style.TextureRegionDrawable(Core.atlas.find("plain"));
+        Icon.cancel = new arc.scene.style.TextureRegionDrawable(Core.atlas.find("wide"));
         StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
         for(Effect effect : Effect.all.copy()){
             StringJoiner cases = new StringJoiner(",\n", "[", "]");
@@ -1920,7 +1928,7 @@ public class VectorsView{
             int tilePos = b.tile.pos();
             StringJoiner drawn = new StringJoiner(",\n", "{", "}"), layers = new StringJoiner(", ", "[", "]");
             Object[][] methods = {
-                {"draw", (Job)b::draw}, {"drawCached", b instanceof TargetDummy.TargetDummyBuild ? untilText(b::drawCached) : (Job)b::drawCached}, {"payloadDraw", (Job)b::payloadDraw}, {"drawTeamTop", (Job)b::drawTeamTop},
+                {"draw", (Job)b::draw}, {"drawCached", (Job)b::drawCached}, {"payloadDraw", (Job)b::payloadDraw}, {"drawTeamTop", (Job)b::drawTeamTop},
                 {"drawTeam", (Job)b::drawTeam}, {"drawCracks", (Job)b::drawCracks}, {"drawStatus", (Job)b::drawStatus}, {"drawConfigure", (Job)b::drawConfigure},
                 {"drawItemSelection", (Job)() -> b.drawItemSelection(selection)},
                 {"drawLight", (Job)() -> { b.drawLight(); lights(); }},
@@ -2207,17 +2215,6 @@ public class VectorsView{
         return fields.toString();
     }
 
-    /** Runs a method that ends with text, which has no font here: what it drew before that. */
-    static Job untilText(Job job){
-        return () -> {
-            try{
-                job.run();
-            }catch(NullPointerException e){
-                if(!e.getStackTrace()[0].getMethodName().equals("text") && !e.getStackTrace()[0].getMethodName().equals("drawPlaceText")) throw e;
-            }
-        };
-    }
-
     /** What the defense and power blocks draw, in worlds where the nodes have links and the projectors have targets. */
     static String worldDraws() throws Exception{
         float layer = Draw.z();
@@ -2365,11 +2362,11 @@ public class VectorsView{
                 out.append(", \"opacity\": ").append(full(Renderer.laserOpacity)).append(", \"animate\": ").append(Vars.renderer.animateShields).append(", \"paused\": ").append(paused);
                 StringJoiner drawn = new StringJoiner(",\n", "{", "}"), layers = new StringJoiner(", ", "[", "]");
                 Object[][] methods = {
-                    {"draw", b instanceof TargetDummy.TargetDummyBuild ? untilText(b::draw) : construct ? (Job)() -> {
+                    {"draw", construct ? (Job)() -> {
                         Draw.shader(building);
                         b.draw();
                         Draw.shader();
-                    } : (Job)b::draw}, {"drawCached", b instanceof TargetDummy.TargetDummyBuild ? untilText(b::drawCached) : (Job)b::drawCached},
+                    } : (Job)b::draw}, {"drawCached", (Job)b::drawCached},
                     {"drawSelect", (Job)b::drawSelect}, {"drawConfigure", (Job)b::drawConfigure}, {"drawLight", (Job)b::drawLight},
                 };
                 for(Object[] method : methods){
@@ -2400,7 +2397,7 @@ public class VectorsView{
                 Renderer.laserOpacity = rand.random(0.1f, 1f);
                 Draw.reset();
                 Draw.z(30f);
-                String drawn = sampled(block instanceof mindustry.world.blocks.power.ThermalGenerator ? untilText(() -> block.drawPlace(x, y, rotation, valid)) : () -> block.drawPlace(x, y, rotation, valid));
+                String drawn = sampled(() -> block.drawPlace(x, y, rotation, valid));
                 places.add("{\"block\": \"" + block.name + "\", \"x\": " + x + ", \"y\": " + y + ", \"rotation\": " + rotation + ", \"valid\": " + valid + ", \"now\": " + full(Time.time)
                     + ", \"opacity\": " + full(Renderer.laserOpacity) + ", \"drawn\": " + drawn + "}");
             }
@@ -2961,5 +2958,422 @@ public class VectorsView{
         Draw.reset();
         Draw.z(layer);
         return out + "\n";
+    }
+
+    // Fonts. The files are BMFont texts made here, since the vectors can't hold upstream's own fonts.
+
+    static String quote(String s){
+        StringBuilder out = new StringBuilder("\"");
+        for(char c : s.toCharArray()) out.append(c < 32 || c > 126 || c == '"' || c == '\\' ? String.format("\\u%04x", (int)c) : String.valueOf(c));
+        return out.append('"').toString();
+    }
+
+    /** The file of the font the buildings' texts are in, before fonts() makes others. */
+    static String worldFont;
+
+    /** A font file with the ASCII characters, and most of codes. */
+    static String fnt(String codes, boolean missing){
+        StringBuilder out = new StringBuilder("info face=\"x\" size=18 padding=1,1,1,1 spacing=1,1\n");
+        out.append("common lineHeight=").append(rand.random(16, 24)).append(" base=").append(rand.random(12, 16)).append(" scaleW=512 scaleH=512 pages=1 packed=0\npage id=0 file=\"x.png\"\nchars count=1\n");
+        StringBuilder all = new StringBuilder(missing ? "\0" : "");
+        for(char c = 32; c < 127; c++) all.append(c);
+        for(char c : codes.toCharArray()) if(rand.chance(0.9)) all.append(c);
+        for(char c : all.toString().toCharArray()){
+            out.append("char id=").append((int)c).append(" x=").append(rand.random(0, 480)).append(" y=").append(rand.random(0, 480)).append(" width=").append(c == ' ' ? 0 : rand.random(2, 24))
+                .append(" height=").append(c == ' ' ? 0 : rand.random(3, 24)).append(" xoffset=").append(rand.random(-2, 2)).append(" yoffset=").append(rand.random(0, 8)).append(" xadvance=").append(rand.random(3, 20)).append(" page=0\n");
+        }
+        out.append("kernings count=40\n");
+        for(int i = 0; i < 40; i++) out.append("kerning first=").append(rand.random(33, 126)).append(" second=").append(rand.random(33, 126)).append(" amount=").append(rand.random(-3, 3)).append("\n");
+        return out.toString();
+    }
+
+    static Font font(String name, String text){
+        Fi file = new Fi(new java.io.File(name + ".fnt")){
+            @Override
+            public java.io.InputStream read(){
+                return new java.io.ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8));
+            }
+        };
+        return new Font(new Font.FontData(file, false), new TextureRegion(new Tex(name, 512, 512)), true);
+    }
+
+    static String glyph(Font.Glyph g){
+        return "[" + g.id + ", " + g.srcX + ", " + g.srcY + ", " + g.width + ", " + g.height + ", " + g.xoffset + ", " + g.yoffset + ", " + g.xadvance + ", " + g.fixedWidth + ", " + g.page
+            + ", " + f(g.u) + ", " + f(g.v) + ", " + f(g.u2) + ", " + f(g.v2) + "]";
+    }
+
+    static String region2(TextureRegion region){
+        return "[\"" + region.texture + "\", " + f(region.u) + ", " + f(region.v) + ", " + f(region.u2) + ", " + f(region.v2) + ", " + region.width + ", " + region.height + "]";
+    }
+
+    /** The names a map of Fonts' has, and each one's value. */
+    static String unicodes() throws Exception{
+        TreeMap<String, String> out = new TreeMap<>();
+        ObjectMap<String, String> strings = (ObjectMap<String, String>)field(mindustry.ui.Fonts.class, "stringIcons").get(null);
+        for(String name : strings.keys()) out.put(name, "[" + mindustry.ui.Fonts.getUnicode(name) + ", " + (strings.get(name) == null ? "null" : quote(strings.get(name))) + "]");
+        StringJoiner text = new StringJoiner(", ", "{", "}");
+        out.forEach((name, value) -> text.add("\"" + name + "\": " + value));
+        StringJoiner teams = new StringJoiner(", ", "[", "]");
+        for(Team team : Team.baseTeams) teams.add(quote(team.emoji));
+        return "{\"names\": " + text + ", \"teams\": " + teams + "}";
+    }
+
+    static void clearIcons() throws Exception{
+        ((ObjectIntMap<?>)field(mindustry.ui.Fonts.class, "unicodeIcons").get(null)).clear();
+        ((IntMap<?>)field(mindustry.ui.Fonts.class, "unicodeToName").get(null)).clear();
+        ((ObjectMap<?, ?>)field(mindustry.ui.Fonts.class, "stringIcons").get(null)).clear();
+        ((ObjectMap<?, ?>)field(mindustry.ui.Fonts.class, "largeIcons").get(null)).clear();
+    }
+
+    /** What each font is loaded with: its name, its file, and its parameter as the loader leaves it for FreeType, twice. */
+    static String fontLoads() throws Exception{
+        arc.assets.AssetManager before = Core.assets;
+        Locale locale = Locale.getDefault();
+        // The packer asks for the largest texture.
+        GL20 gl = Core.gl;
+        Core.gl = (GL20)Proxy.newProxyInstance(GL20.class.getClassLoader(), new Class<?>[]{GL20.class}, (proxy, method, args) -> method.getReturnType() == int.class ? 0 : method.getReturnType() == boolean.class ? false : null);
+        StringJoiner out = new StringJoiner(",\n", "[", "]");
+        for(float scale : new float[]{1f, 1.5f, 2.25f}){
+            arc.assets.loaders.AssetLoader[] loader = {null};
+            Seq<Object[]> loads = new Seq<>();
+            Core.assets = new arc.assets.AssetManager(){
+                @Override
+                public <T, P extends arc.assets.AssetLoaderParameters<T>> void setLoader(Class<T> type, String suffix, arc.assets.loaders.AssetLoader<T, P> made){
+                    if(type == Font.class) loader[0] = made;
+                }
+
+                @Override
+                public <T> arc.assets.AssetDescriptor<T> load(String fileName, Class<T> type, arc.assets.AssetLoaderParameters<T> parameter){
+                    loads.add(new Object[]{fileName, parameter});
+                    return new arc.assets.AssetDescriptor<>(fileName, type, parameter);
+                }
+            };
+            Locale.setDefault(scale == 1f ? Locale.ENGLISH : Locale.JAPANESE);
+            Scl.setProduct(scale);
+            mindustry.ui.Fonts.loadDefaultFont();
+            mindustry.ui.Fonts.loadFonts();
+            mindustry.ui.Fonts.loadExtraFonts();
+            StringJoiner all = new StringJoiner(",\n", "[", "]");
+            for(Object[] load : loads){
+                var parameter = (arc.freetype.FreetypeFontLoader.FreeTypeFontLoaderParameter)load[1];
+                var p = parameter.fontParameters;
+                StringJoiner passes = new StringJoiner(", ");
+                for(int pass = 0; pass < 2; pass++){
+                    try{
+                        ((arc.freetype.FreetypeFontLoader)loader[0]).loadSync(null, (String)load[0], null, parameter);
+                        throw new IllegalStateException("there is no manager");
+                    }catch(NullPointerException expected){
+                    }
+                    passes.add("[" + p.size + ", " + p.incremental + ", " + f(p.borderWidth) + ", " + bits(p.borderColor.toFloatBits()) + ", " + p.shadowOffsetX + ", " + p.shadowOffsetY + ", " + bits(p.shadowColor.toFloatBits()) + ", " + p.spaceX + ", " + p.spaceY
+                        + ", " + p.fallback.size + ", \"" + p.magFilter + "\", \"" + p.minFilter + "\"]");
+                }
+                all.add("[\"" + load[0] + "\", \"" + parameter.fontFileName + "\", " + quote(p.characters) + ", " + passes + "]");
+            }
+            out.add("{\"scale\": " + f(scale) + ", \"japanese\": " + (scale != 1f) + ", \"loads\": " + all + "}");
+        }
+        Scl.setProduct(1f);
+        Core.assets = before;
+        Core.gl = gl;
+        Locale.setDefault(locale);
+        return out.toString();
+    }
+
+    static final String[] texts = {"Hello, world!", "two\nlines, and\n\na gap", "", " ", "[accent]Marked[] up [red]red[[", "?", "one more: 12.5%\n", "\uF15C icon \uE802"};
+
+    static final int[] aligns = {Align.center, Align.left, Align.right, Align.top, Align.bottom, Align.topLeft, Align.topRight, Align.bottomLeft, Align.bottomRight};
+
+    /** A unit of the player's, wherever the player is. */
+    static final class Mine extends UnitEntity{
+        @Override
+        public boolean isLocal(){
+            return true;
+        }
+    }
+
+    static String fonts() throws Exception{
+        String icons = Iconc.all;
+        String[] names = {"def", "outline", "icon", "iconLarge", "logic"};
+        StringJoiner files = new StringJoiner(", ", "{", "}");
+        for(String name : names){
+            String text = fnt(name.equals("logic") ? "" : icons, name.equals("outline"));
+            files.add("\"" + name + "\": " + quote(text));
+            field(mindustry.ui.Fonts.class, name).set(null, font(name, text));
+        }
+
+        // The interface's sprites share the logo's page, as the packer puts them.
+        sprites();
+        java.io.File folder = new java.io.File("").getAbsoluteFile();
+        while(!new java.io.File(folder, "data/upstream/sprites.json").exists()) folder = folder.getParentFile();
+        Tex page = new Tex("ui", 64, 64);
+        Core.atlas.addRegion("logo", page, 0, 0, 64, 64);
+        for(arc.util.serialization.JsonValue s : new arc.util.serialization.JsonReader().parse(new Fi(new java.io.File(folder, "data/upstream/sprites.json")))){
+            if(s.getString(1).startsWith("ui/")) Core.atlas.find(s.getString(0)).texture = page;
+        }
+        clearIcons();
+        mindustry.ui.Fonts.loadContentIconsHeadless();
+        String headless = unicodes();
+        clearIcons();
+        mindustry.ui.Fonts.loadContentIcons();
+        String client = unicodes();
+        StringJoiner glyphs = new StringJoiner(", ", "[", "]"), named = new StringJoiner(", ", "[", "]");
+        TreeMap<Integer, String> registered = new TreeMap<>();
+        IntMap<String> regionNames = (IntMap<String>)field(mindustry.ui.Fonts.class, "unicodeToName").get(null);
+        for(IntMap.Entry<String> entry : regionNames) registered.put(entry.key, entry.value);
+        registered.forEach((code, name) -> {
+            if(mindustry.ui.Fonts.outline.getData().getGlyph((char)(int)code) != mindustry.ui.Fonts.def.getData().getGlyph((char)(int)code)) throw new IllegalStateException(name);
+            glyphs.add(glyph(mindustry.ui.Fonts.def.getData().getGlyph((char)(int)code)));
+            named.add("\"" + name + "\"");
+        });
+        StringJoiner lookups = new StringJoiner(", ", "[", "]");
+        for(int code : new int[]{Iconc.cancel, Iconc.warning, 63743, 63742, 7}){
+            String name = mindustry.ui.Fonts.unicodeToName(code);
+            lookups.add("[" + code + ", " + (name == null ? "null" : "\"" + name + "\"") + "]");
+        }
+        StringJoiner emoji = new StringJoiner(", ", "{", "}");
+        for(ContentType type : ContentType.all){
+            for(Content c : Vars.content.getBy(type)){
+                if(c instanceof UnlockableContent u && !u.name.startsWith("vectors-") && u.hasEmoji()) emoji.add("\"" + type + " " + u.name + "\": [" + u.emojiChar() + ", " + quote(u.emoji()) + "]");
+            }
+        }
+        StringJoiner formatted = new StringJoiner(", ", "[", "]");
+        for(String text : new String[]{"plain", ":copper:", "a :copper: b :warning: c", ":nothing: :duo:", "10:20:30", ":copper", "copper:", "::", ":copper::lead:"}) formatted.add("[" + quote(text) + ", " + quote(UI.formatIcons(text)) + "]");
+        StringJoiner times = new StringJoiner(", ", "[", "]");
+        for(float ticks : new float[]{0f, 59f, 60f, 599.9f, 600f, 3599f, 3600f, 3661f * 60f, 35999f * 60f, 36000f * 60f, 599f * 60f, -30f}) times.add("[" + f(ticks) + ", \"" + UI.formatTime(ticks) + "\"]");
+
+        // Icons as drawables, and the large ones.
+        Icon.load();
+        StringJoiner drawables = new StringJoiner(",\n", "[", "]"), large = new StringJoiner(", ", "[", "]");
+        for(String name : Iconc.codes.keys().toSeq().sort()){
+            for(String full : new String[]{name, name + "Small"}){
+                arc.scene.style.TextureRegionDrawable icon = Icon.icons.get(full);
+                float x = rand.random(-50f, 50f), y = rand.random(-50f, 50f), w = rand.random(1f, 60f), h = rand.random(1f, 60f);
+                if(rand.chance(0.15)) drawables.add("[\"" + full + "\", " + region2(icon.getRegion()) + ", " + f(icon.getMinWidth()) + ", " + f(icon.getMinHeight()) + ", " + f(icon.imageSize()) + ", [" + f(x) + ", " + f(y) + ", " + f(w) + ", " + f(h) + "], "
+                    + drawn(() -> icon.draw(x, y, w, h)) + ", " + drawn(() -> icon.draw(x, y, 3f, 4f, w, h, 1.5f, -0.75f, 30f)) + "]");
+            }
+            large.add("[\"" + name + "\", " + region2(mindustry.ui.Fonts.getLargeIcon(name)) + "]");
+        }
+        large.add("[\"duo\", " + region2(mindustry.ui.Fonts.getLargeIcon("duo")) + "]");
+        Draw.reset();
+        Draw.z(0f);
+
+        // Texts in the world.
+        StringJoiner written = new StringJoiner(",\n", "[\n", "\n]");
+        for(int i = 0; i < 200; i++){
+            String text = texts[rand.random(texts.length - 1)];
+            float scale = rand.chance(0.5) ? 1f : 1.5f;
+            Scl.setProduct(scale);
+            mindustry.ui.Fonts.outline.setUseIntegerPositions(rand.chance(0.5));
+            boolean pixelate = Vars.renderer.pixelate = rand.chance(0.2);
+            float x = rand.random(-100f, 100f), y = rand.random(-100f, 100f), size = rand.random(0.3f, 3f), rotation = rand.chance(0.3) ? 0f : rand.random(-180f, 180f), layer = rand.random(1f, 150f);
+            Color color = color();
+            int align = aligns[rand.random(aligns.length - 1)], line = aligns[rand.random(aligns.length - 1)], flags = rand.random(0, 31), tx = rand.random(-5, 5), ty = rand.random(-5, 5);
+            Block block = Vars.content.blocks().get(rand.random(0, Vars.content.blocks().size - 1));
+            while(block.name.startsWith("vectors-")) block = Blocks.duo;
+            Block placed = block;
+            boolean bool = rand.chance(0.5);
+            float camera = Vars.renderer.camerascale = rand.random(1f, 12f);
+            float[] width = {0f};
+            int kind = i % 8;
+            float factor = rand.random(0.5f, 2f);
+            Draw.reset();
+            Draw.z(5f);
+            String out = drawn(() -> {
+                switch(kind){
+                    case 0 -> Drawf.text(text, x, y, color);
+                    case 1 -> Drawf.text(text, x, y, color, size, align);
+                    case 2 -> Drawf.text(text, x, y, rotation, color, size, align);
+                    case 3 -> width[0] = placed.drawPlaceText(text, tx, ty, bool);
+                    case 4 -> width[0] = placed.drawPlaceText(text, tx, ty, color, bool);
+                    case 5 -> WorldLabel.drawAt(text, x, y, layer, flags, size, align, line);
+                    case 6 -> {
+                        MapObjectives.TextMarker marker = new MapObjectives.TextMarker(text, x, y, size, (byte)flags);
+                        marker.textAlign = align;
+                        marker.lineAlign = line;
+                        marker.draw(factor);
+                    }
+                    case 7 -> {
+                        MapObjectives.ShapeTextMarker marker = new MapObjectives.ShapeTextMarker(text, x, y, 6f, rotation, 9f, align);
+                        marker.fontSize = size;
+                        marker.flags = (byte)flags;
+                        marker.lineAlign = line;
+                        marker.color = color;
+                        marker.draw(factor);
+                    }
+                }
+            });
+            written.add("{\"kind\": " + kind + ", \"text\": " + quote(text) + ", \"scl\": " + f(scale) + ", \"integer\": " + mindustry.ui.Fonts.outline.usesIntegerPositions() + ", \"pixelate\": " + pixelate + ", \"numbers\": [" + f(x) + ", " + f(y) + ", " + f(size) + ", " + f(rotation) + ", " + f(layer) + ", " + f(camera) + ", " + f(factor)
+                + "], \"color\": " + json('C', color) + ", \"ints\": [" + align + ", " + line + ", " + flags + ", " + tx + ", " + ty + "], \"block\": \"" + placed.name + "\", \"bool\": " + bool + ", \"width\": " + f(width[0]) + ", \"after\": " + f(Draw.z()) + ",\n\"drawn\": " + out + "}");
+        }
+        Scl.setProduct(1f);
+        mindustry.ui.Fonts.outline.setUseIntegerPositions(true);
+        Vars.renderer.pixelate = false;
+
+        // How many items a player's unit carries.
+        StringJoiner stacks = new StringJoiner(",\n", "[", "]");
+        Time.time = 37.5f;
+        for(int i = 0; i < 8; i++){
+            Mine unit = new Mine();
+            unit.setType(i % 2 == 0 ? UnitTypes.dagger : UnitTypes.mega);
+            unit.team = Team.sharded;
+            unit.set(rand.random(-40f, 40f), rand.random(-40f, 40f));
+            unit.rotation = rand.random(0f, 360f);
+            unit.stack.set(Items.copper, rand.random(1, 300));
+            unit.itemTime = rand.random(0.02f, 1f);
+            Mine mine = unit;
+            Items.copper.fullIcon = Core.atlas.find("plain");
+            mine.type.itemCircleRegion = Core.atlas.find("ring-item");
+            Draw.reset();
+            Draw.z(5f);
+            stacks.add("{\"type\": \"" + mine.type.name + "\", \"at\": [" + f(mine.x) + ", " + f(mine.y) + ", " + f(mine.rotation) + ", " + f(mine.itemTime) + "], \"amount\": " + mine.stack.amount + ",\n\"drawn\": " + drawn(() -> mine.type.drawItems(mine)) + "}");
+        }
+
+        // Why a core can't be placed, and when a factory's units start.
+        I18NBundle bundle = Core.bundle;
+        Core.bundle = I18NBundle.createEmptyBundle();
+        Core.bundle.setProperties(ObjectMap.of("bar.corefloor", "Needs a [accent]floor", "bar.corereq", "On a core", "bar.noresources", "Too few\nitems", "rules.unitfactoryactivation.objective", "Units in [accent]{0}[]!"));
+        StringJoiner reasons = new StringJoiner(",\n", "[", "]");
+        Tiles tiles = Vars.world.resize(20, 20);
+        Vars.world.beginMapLoad();
+        tiles.fill();
+        for(Tile tile : tiles) tile.setFloor(Blocks.stone.asFloor());
+        Vars.world.endMapLoad();
+        Player player = Vars.player;
+        Vars.player = Player.create();
+        Vars.player.team(Team.sharded);
+        Tile held = new Tile(4, 6);
+        held.setBlock(Blocks.coreShard, Team.sharded, 0);
+        var core = (mindustry.world.blocks.storage.CoreBlock.CoreBuild)held.build;
+        for(int i = 0; i < 24; i++){
+            Block block = i % 4 == 0 ? Blocks.coreShard : i % 4 == 1 ? Blocks.coreFoundation : Blocks.coreNucleus;
+            boolean has = rand.chance(0.7), infinite = Vars.state.rules.infiniteResources = rand.chance(0.2), valid = rand.chance(0.5);
+            int amount = rand.chance(0.5) ? 0 : 100000, x = rand.random(-1, 8), y = rand.random(2, 9);
+            float cost = Vars.state.rules.buildCostMultiplier = rand.chance(0.2) ? 0f : 1f;
+            core.items.clear();
+            for(Item item : Vars.content.items()) core.items.set(item, amount);
+            Vars.state.teams.unregisterCore(core);
+            if(has) Vars.state.teams.registerCore(core);
+            Draw.reset();
+            Draw.z(5f);
+            reasons.add("{\"block\": \"" + block.name + "\", \"at\": [" + x + ", " + y + "], \"core\": " + has + ", \"amount\": " + amount + ", \"infinite\": " + infinite + ", \"cost\": " + f(cost) + ", \"valid\": " + valid + ",\n\"drawn\": " + drawn(() -> block.drawPlace(x, y, 0, valid)) + "}");
+        }
+        Vars.state.teams.unregisterCore(core);
+        Vars.state.rules.infiniteResources = false;
+        Vars.state.rules.buildCostMultiplier = 1f;
+        StringJoiner factories = new StringJoiner(",\n", "[", "]");
+        for(int i = 0; i < 8; i++){
+            Block block = i % 2 == 0 ? Blocks.groundFactory : Blocks.additiveReconstructor;
+            Building factory = new Building(){
+                @Override
+                public mindustry.world.meta.BlockStatus status(){
+                    return mindustry.world.meta.BlockStatus.inactiveUnitFactory;
+                }
+            };
+            factory.block = block;
+            factory.team = Team.sharded;
+            factory.tile = new Tile(rand.random(0, 9), rand.random(0, 9));
+            float wait = Vars.state.rules.unitFactoryActivationDelay = rand.random(0f, 90000f);
+            double tick = Vars.state.tick = rand.random(0, 90000);
+            Draw.reset();
+            Draw.z(5f);
+            factories.add("{\"block\": \"" + block.name + "\", \"at\": [" + factory.tile.x + ", " + factory.tile.y + "], \"wait\": " + f(wait) + ", \"tick\": " + tick + ",\n\"drawn\": " + drawn(factory::drawSelect) + "}");
+        }
+        Vars.state.rules.unitFactoryActivationDelay = 0f;
+        Vars.state.tick = 0;
+        Vars.player = player;
+        Core.bundle = bundle;
+
+        // The warnings and the disabled mark, which are icons.
+        UnitType quiet = new UnitType("vectors-quiet"){
+            @Override
+            public void draw(Unit unit){
+            }
+        };
+        StringJoiner marks = new StringJoiner(",\n", "[", "]");
+        for(int i = 0; i < 6; i++){
+            Mine unit = new Mine();
+            unit.type = quiet;
+            unit.set(rand.random(-40f, 40f), rand.random(-40f, 40f));
+            UnitPayload payload = new UnitPayload(unit);
+            var deconstructor = (mindustry.world.blocks.payloads.PayloadDeconstructor.PayloadDeconstructorBuild)Blocks.deconstructor.newBuilding();
+            deconstructor.block = Blocks.deconstructor;
+            deconstructor.team = Team.sharded;
+            deconstructor.tile = new Tile(5, 5);
+            deconstructor.set(rand.random(-40f, 40f), rand.random(-40f, 40f));
+            Time.delta = rand.random(0.5f, 2f);
+            deconstructor.overlayTime = i == 0 ? 0f : i == 1 ? 0.01f : rand.random(0.05f, 1f);
+            Field overlay = field(UnitPayload.class, "overlayTime");
+            overlay.set(payload, deconstructor.overlayTime);
+            String start = f(deconstructor.overlayTime);
+            Draw.reset();
+            Draw.z(5f);
+            String drawn = drawn(() -> {
+                payload.draw();
+                deconstructor.draw();
+                deconstructor.drawDisabled();
+            });
+            marks.add("{\"unit\": [" + f(unit.x) + ", " + f(unit.y) + "], \"building\": [" + f(deconstructor.x) + ", " + f(deconstructor.y) + "], \"delta\": " + f(Time.delta) + ", \"time\": " + start + ", \"after\": [" + f((float)overlay.get(payload)) + ", " + f(deconstructor.overlayTime) + "], \"layer\": " + f(Draw.z()) + ",\n\"drawn\": " + drawn + "}");
+        }
+
+        // Labels as things of the world: where they draw, how far they show, and when they end.
+        StringJoiner labels = new StringJoiner(",\n", "[", "]");
+        for(int i = 0; i < 40; i++){
+            int[] ends = {0, 0};
+            class Label extends WorldLabel{
+                @Override
+                public void hide(){
+                    ends[0]++;
+                }
+            }
+            Label label = new Label();
+            boolean fresh = i == 0;
+            if(!fresh){
+                label.text = i == 1 ? null : texts[rand.random(texts.length - 1)];
+                label.fontSize = rand.random(0.5f, 2f);
+                label.z = rand.random(1f, 100f);
+                label.flags = (byte)rand.random(15);
+                label.duration = i % 4 == 0 ? -1f : i == 5 ? 0f : rand.random(0f, 0.1f);
+            }
+            label.set(rand.random(-40f, 40f), rand.random(-40f, 40f));
+            if(i % 3 == 0) label.expired = () -> ends[1]++;
+            Bullet parent = null;
+            if(i % 3 == 1){
+                parent = Bullet.create();
+                parent.set(rand.random(-40f, 40f), rand.random(-40f, 40f));
+                label.parent = parent;
+            }
+            String start = (label.text == null ? "null" : quote(label.text)) + ", [" + f(label.x) + ", " + f(label.y) + ", " + f(label.fontSize) + ", " + f(label.z) + ", " + f(label.duration) + "], " + label.flags + ", " + (parent == null ? "null" : "[" + f(parent.x) + ", " + f(parent.y) + "]") + ", " + (label.expired != null);
+            Draw.reset();
+            Draw.z(5f);
+            String drawn = drawn(label::draw);
+            Time.delta = rand.random(0.5f, 3f);
+            StringJoiner updates = new StringJoiner(", ", "[", "]");
+            for(int n = 0; n < 4; n++){
+                label.update();
+                updates.add("[" + f(label.duration) + ", " + ends[0] + ", " + ends[1] + "]");
+            }
+            labels.add("{\"label\": [" + start + "], \"clip\": " + f(label.clipSize()) + ", \"delta\": " + f(Time.delta) + ", \"updates\": " + updates + ",\n\"drawn\": " + drawn + "}");
+        }
+
+        // What a processor prints on a display.
+        StringJoiner prints = new StringJoiner(",\n", "[", "]");
+        Vars.headless = false;
+        for(int i = 0; i < 60; i++){
+            mindustry.logic.LExecutor exec = new mindustry.logic.LExecutor();
+            int before = rand.chance(0.2) ? 1020 : 0;
+            for(int n = 0; n < before; n++) exec.graphicsBuffer.add(0L);
+            String text = rand.chance(0.1) ? "\n\n" : texts[rand.random(texts.length - 1)] + (rand.chance(0.3) ? "\u00e9\nabc" : "");
+            exec.textBuffer.append(text);
+            mindustry.logic.LVar x = new mindustry.logic.LVar("x"), y = new mindustry.logic.LVar("y"), a = new mindustry.logic.LVar("a");
+            x.setnum(rand.random(-600, 600));
+            y.setnum(rand.random(-600, 600));
+            a.setnum(aligns[rand.random(aligns.length - 1)]);
+            new mindustry.logic.LExecutor.DrawI(mindustry.world.blocks.logic.LogicDisplay.commandPrint, x, y, a, a, a, a).run(exec);
+            StringJoiner commands = new StringJoiner(", ", "[", "]");
+            for(int n = before; n < exec.graphicsBuffer.size; n++) commands.add("\"" + String.format("%016x", exec.graphicsBuffer.get(n)) + "\"");
+            prints.add("[" + before + ", " + quote(text) + ", " + x.numi() + ", " + y.numi() + ", " + a.numi() + ", " + commands + ", " + exec.textBuffer.length() + "]");
+        }
+        Vars.headless = true;
+        return "{\"world\": " + quote(worldFont) + ",\n\"files\": " + files + ",\n\"loads\": " + fontLoads() + ",\n\"headless\": " + headless + ",\n\"client\": " + client + ",\n\"glyphs\": " + glyphs + ",\n\"named\": " + named + ",\n\"lookups\": " + lookups + ",\n\"emoji\": " + emoji
+            + ",\n\"formatted\": " + formatted + ",\n\"times\": " + times + ",\n\"drawables\": " + drawables + ",\n\"large\": " + large + ",\n\"texts\": " + written + ",\n\"stacks\": " + stacks + ",\n\"reasons\": " + reasons + ",\n\"factories\": " + factories + ",\n\"marks\": " + marks + ",\n\"labels\": " + labels + ",\n\"prints\": " + prints + "}\n";
     }
 }

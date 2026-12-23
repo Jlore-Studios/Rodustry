@@ -4,6 +4,7 @@
 -- the incompatibility lists into bits both ways, which commands each is compatible with, loadAfterMods, and what errors
 -- "not yet ported". Their values after init are the content check's (tests/ContentParity.spec.luau).
 
+local Icon = require("../../../src/core/gen/Icon")
 local assert = require("../../assert")
 local ContentType = require("../../../src/core/ctype/ContentType")
 local Item = require("../../../src/core/type/Item")
@@ -141,12 +142,16 @@ return {
 		assert.equal(Vars.content:getBy(ContentType.unitStance).size, count + 1)
 	end,
 
-	["its icon's drawable isn't ported"] = function()
+	["its icon's drawable is the interface's by that name, or the cancel one"] = function()
 		Vars.init()
 		local stance = UnitStance.new("probe", "cancel", nil)
-		assert.errors(function()
-			stance:getIcon()
-		end, "not yet ported (Icon)")
+		local cancel, other = {}, {}
+		Icon.cancel = cancel
+		assert.truthy(stance:getIcon() == cancel, "none by that name")
+		Icon.icons:put(stance.icon, other)
+		assert.truthy(stance:getIcon() == other)
+		Icon.unload()
+		Icon.cancel = nil
 		stance:init()
 	end,
 }

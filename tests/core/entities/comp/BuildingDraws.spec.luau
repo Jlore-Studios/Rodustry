@@ -338,8 +338,5 @@ return keep({ Core, Vars, Lod, Time }, {
 		Vars.state.tick = 60 * 1000
 		b:drawSelect()
 		assert.equal(texts[2], { "in " .. UI.formatTime(0), 6, 7, false })
-		assert.errors(function()
-			b:drawDisabled()
-		end, "not yet ported (drawDisabled, a client's)")
 	end,
 })

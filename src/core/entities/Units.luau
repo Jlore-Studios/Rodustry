@@ -88,9 +88,9 @@ function UnitSyncContainer.new(unit: any?): any
 	return setmetatable({ unit = unit }, UnitSyncContainer)
 end
 
-function Units.notifyUnitSpawn(_unit: any)
+function Units.notifyUnitSpawn(unit: any)
 	if vars().net:server() then
-		notPorted("Call.unitSpawn")
+		Call.unitSpawn(UnitSyncContainer.new(unit))
 	end
 end
 

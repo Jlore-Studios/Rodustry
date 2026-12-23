@@ -484,7 +484,7 @@ tests["sprites, sounds, music and schematics by name are Java's"] = withFiles(fu
 			table.insert(failures, `case {i}, {case[2]}: {why}`)
 		end
 	end
-	Icon.icons:clear()
+	Icon.unload()
 	Vars.tree, Core.assets = tree, assets
 	assert.equal(table.concat(failures, "\n"), "")
 end, true)
