@@ -14,6 +14,7 @@
 
 local assert = require("../../../../assert")
 local Blocks = require("../../../../../src/core/content/Blocks")
+local Building: any = require("../../../../../src/core/entities/Building")
 local Bullets = require("../../../../../src/core/content/Bullets")
 local Color = require("../../../../../src/core/arc/graphics/Color")
 local ConsumeCoolant = require("../../../../../src/core/world/consumers/ConsumeCoolant")
@@ -27,6 +28,7 @@ local DrawTurret = require("../../../../../src/core/world/draw/DrawTurret")
 local Env = require("../../../../../src/core/world/meta/Env")
 local Fx = require("../../../../../src/core/content/Fx")
 local ItemTurret = require("../../../../../src/core/world/blocks/defense/turrets/ItemTurret")
+local LAccess: any = require("../../../../../src/core/logic/LAccess")
 local LaserTurret = require("../../../../../src/core/world/blocks/defense/turrets/LaserTurret")
 local LiquidTurret = require("../../../../../src/core/world/blocks/defense/turrets/LiquidTurret")
 local Num = require("../../../../../src/core/java/Num")
@@ -609,5 +611,38 @@ return {
 			string.find(statshape.shape(harmless.stats), "status", 1, true) == nil,
 			"no status line at no chance"
 		)
+	end,
+
+	["a turret's building hands on what Building does too, and stops its sound as it goes"] = function()
+		build()
+		local calls: { string } = {}
+		local before = {}
+		for _, name in { "remove", "onDestroyed", "placed", "controlObject" } do
+			before[name] = Building[name]
+			Building[name] = function()
+				table.insert(calls, name)
+			end
+		end
+		local ok, err = pcall(function()
+			local turret: any = setmetatable({
+				block = { activationTime = 30 },
+				activationTimer = 0,
+				soundLoop = {
+					stop = function()
+						table.insert(calls, "stop")
+					end,
+				},
+			}, Turret.TurretBuild)
+			turret:remove()
+			turret:onDestroyed()
+			turret:placed()
+			assert.equal(turret.activationTimer, 30)
+			turret:controlObject(LAccess.config, nil, 0, 0, 0)
+		end)
+		for name, func in before do
+			Building[name] = func
+		end
+		assert.truthy(ok, err)
+		assert.equal(table.concat(calls, " "), "remove stop onDestroyed stop placed controlObject")
 	end,
 }

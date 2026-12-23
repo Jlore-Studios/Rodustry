@@ -301,6 +301,7 @@ public class VectorsDefenseTurrets{
     static void plain() throws Throwable{
         Ammo copper = new Ammo(2.5f, 9f, 110f), graphite = new Ammo(3.5f, 18f, 126f);
         copper.ammoMultiplier = 2f;
+        copper.inaccuracy = 1f;
         graphite.ammoMultiplier = 4.5f;
         graphite.reloadMultiplier = 0.6f;
         graphite.rangeChange = 16f;
@@ -422,7 +423,7 @@ public class VectorsDefenseTurrets{
         block.maxHeatEfficiency = 2f;
         block.activationTime = 25f;
         block.fogRadiusMultiplier = 0.5f;
-        block.targetInterval = 10f;
+        block.targetInterval = 3f;
         block.newTargetInterval = 25f;
         block.init();
         scenario("turret-heat", 103, () -> {
@@ -445,7 +446,7 @@ public class VectorsDefenseTurrets{
             }
             cheats = false;
             b.heatReq = 0f;
-            run(b, 200, new Item[]{Items.copper, Items.copper, Items.graphite}, i -> {
+            run(b, 320, new Item[]{Items.copper, Items.copper, Items.graphite}, i -> {
                 heatIn = i % 80 < 10 ? 0f : 3f + i % 40;
                 row(STATE, get(Turret.TurretBuild.class, "lastRangeChange", b));
             });
@@ -532,6 +533,7 @@ public class VectorsDefenseTurrets{
         block.range = 100f;
         block.reload = 12f;
         block.playerControllable = false;
+        block.shoot = new ShootBarrel(){{ barrels = new float[]{-3f, 1.5f, 0f, 4f, -2.5f, 10f}; }};
         block.warmupMaintainTime = 5f;
         block.init();
         scenario("turret-controlled", 106, () -> {

@@ -17,6 +17,7 @@ local ContentData: any = require("../../../../../../src/core/content/ContentData
 local ContentType: any = require("../../../../../../src/core/ctype/ContentType")
 local DataInputStream = require("../../../../../../src/core/java/DataInputStream")
 local DataOutputStream = require("../../../../../../src/core/java/DataOutputStream")
+local Effect: any = require("../../../../../../src/core/entities/Effect")
 local Fires: any = require("../../../../../../src/core/entities/Fires")
 local Items: any = require("../../../../../../src/core/content/Items")
 local LAccess: any = require("../../../../../../src/core/logic/LAccess")
@@ -27,6 +28,7 @@ local PowerTurret: any = require("../../../../../../src/core/world/blocks/defens
 local Reads = require("../../../../../../src/core/arc/util/io/Reads")
 local ReusableByteOutStream: any = require("../../../../../../src/core/arc/util/io/ReusableByteOutStream")
 local ShootAlternate: any = require("../../../../../../src/core/entities/pattern/ShootAlternate")
+local ShootBarrel: any = require("../../../../../../src/core/entities/pattern/ShootBarrel")
 local ShootHelix: any = require("../../../../../../src/core/entities/pattern/ShootHelix")
 local ShootPattern: any = require("../../../../../../src/core/entities/pattern/ShootPattern")
 local ShootSpread: any = require("../../../../../../src/core/entities/pattern/ShootSpread")
@@ -80,6 +82,7 @@ tests["ItemTurret tracks what is near, turns to it and fires"] = function()
 	scenario("turret-plain", 100, function()
 		local copper, graphite = ammoType(2.5, 9, 110), ammoType(3.5, 18, 126)
 		copper.ammoMultiplier = 2
+		copper.inaccuracy = 1
 		graphite.ammoMultiplier = 4.5
 		graphite.reloadMultiplier = f32(0.6)
 		graphite.rangeChange = 16
@@ -191,7 +194,16 @@ tests["A turret's barrels take turns, each with its recoil"] = function()
 		foe(UnitTypes.dagger, true, false)
 		foe(UnitTypes.flare, false, true)
 		b:applyBoost(1.5, 100)
-		run(b, 240, { Items.graphite, Items.silicon, Items.silicon }, function() end)
+		-- A shake reaches only a client's camera, so Java's says nothing here.
+		local shake, shaken = Effect.shake, 0
+		Effect.shake = function(intensity: number, duration: number, at: any)
+			assert.truthy(intensity == 2 and duration == 2 and rawequal(at, b))
+			shaken += 1
+		end
+		local ok, err = pcall(run, b, 240, { Items.graphite, Items.silicon, Items.silicon }, function() end)
+		Effect.shake = shake
+		assert.truthy(ok, err)
+		assert.equal(shaken, b.totalShots, "each shot shakes")
 		b.reloadCounter = block.reload
 		b.isShootingField = false
 		state(b)
@@ -213,7 +225,7 @@ tests["A heated turret for the air tracks past its range, and tells the fog"] = 
 		block.maxHeatEfficiency = 2
 		block.activationTime = 25
 		block.fogRadiusMultiplier = 0.5
-		block.targetInterval = 10
+		block.targetInterval = 3
 		block.newTargetInterval = 25
 		block:init()
 		local b = ready(block, 1103)
@@ -241,7 +253,7 @@ tests["A heated turret for the air tracks past its range, and tells the fog"] = 
 		end
 		given.cheats = false
 		b.heatReq = 0
-		run(b, 200, { Items.copper, Items.copper, Items.graphite }, function(i)
+		run(b, 320, { Items.copper, Items.copper, Items.graphite }, function(i)
 			given.heat = if i % 80 < 10 then 0 else 3 + i % 40
 			row(S, b.lastRangeChange)
 			if b.lastRangeChange ~= last then
@@ -350,6 +362,8 @@ tests["Logic and a player can take a turret over"] = function()
 		block.range = 100
 		block.reload = 12
 		block.playerControllable = false
+		block.shoot = ShootBarrel.new()
+		block.shoot.barrels = { -3, 1.5, 0, 4, -2.5, 10 }
 		block.warmupMaintainTime = 5
 		block:init()
 		local b = ready(block, 1106)
