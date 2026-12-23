@@ -236,6 +236,7 @@ public class VectorsEditorScreen{
         c.ops.put("again", v -> screen.resumeAfterPlaytest(new Map(files()[(int)v], 9, 7, new StringMap(), true)));
         c.ops.put("dispose", v -> screen.dispose());
         c.ops.put("resetSaved", v -> screen.resetSaved());
+        c.ops.put("slide", v -> all(Slider.class, b -> true).get(0).setValue(v));
         c.ops.put("rebuild", v -> screen.rebuildBlockSelection());
         c.ops.put("generateDialog", v -> told.append(screen.getGenerateDialog().isShown()).append(' '));
         c.ops.put("small", v -> {
@@ -353,7 +354,7 @@ public class VectorsEditorScreen{
         ((ForceProjector.ForceBuild)world.tile(3, 3).build).buildup = 5000f;
         world.tile(8, 6).setBlock(Blocks.copperWall, Team.crux);
         Vars.state.rules.teams.get(Team.crux).fillItems = true;
-        Vars.state.teams.updateActive(Team.crux);
+        Vars.state.teams.getActive().add(Team.crux.data());
         Vars.state.rules.disableUnitCap = true;
         Vars.state.rules.planet = Planets.serpulo;
         Items.beryllium.shownPlanets.add(Planets.erekir);
@@ -361,6 +362,7 @@ public class VectorsEditorScreen{
         Vars.state.teams.registerCore((mindustry.world.blocks.storage.CoreBlock.CoreBuild)world.tile(7, 4).build);
         Vars.state.rules.teams.get(Team.sharded).fillItems = true;
         Time.run(5f, () -> told.append("ran "));
+        Time.run(5000f, () -> told.append("late "));
         UnitTypes.dagger.spawn(Team.sharded, 30f, 30f);
         UnitTypes.dagger.weapons.first().bullet.create(null, Team.sharded, 20f, 20f, 0f);
     }
@@ -370,6 +372,11 @@ public class VectorsEditorScreen{
         for(int x = 1; x < 5; x++) told.append(world.tile(x, 0).build.items.get(Items.copper)).append(' ');
         told.append(world.tile(7, 4).build.items.get(Items.lead)).append(' ').append(world.tile(7, 4).build.items.get(Items.beryllium)).append(' ').append(bits(world.tile(1, 5).build.power.status)).append(' ').append(Groups.unit.size()).append(' ').append(Groups.bullet.size()).append(' ').append(bits(Time.delta)).append(' ');
         told.append(bits(((ForceProjector.ForceBuild)world.tile(3, 3).build).buildup, Time.time)).append(' ');
+        // nothing that waited is left
+        float delta = Time.delta;
+        Time.delta = 10000f;
+        Time.update();
+        Time.delta = delta;
     }
 
     static Object[] flat(Object... steps){
@@ -391,10 +398,14 @@ public class VectorsEditorScreen{
     static Case tools(){
         return screened("show", 0, "state", 0, "act", 0.5, "draw", 0, "small", 0, "act", 0.1, "draw", 0,
             repeat(1, 18, i -> new Object[]{"icon", i, "act", 0.1, "state", 0}),
+            // turned all the way around, and once more
+            repeat(0, 4, i -> new Object[]{"icon", 11, "act", 0.1, "state", 0}),
             // the modes of a tool, with the mouse's other button
             repeat(0, 10, i -> new Object[]{"at", i, "right", 0, "upright", 0, "act", 0.1, "state", 0}),
             "at", 7, "right", 0, "upright", 0, "act", 0.1, "draw", 0, "other", 1, "act", 0.1, "state", 0, "draw", 0, "right", 0, "upright", 0, "act", 0.1, "other", 2, "act", 0.1, "right", 0, "upright", 0, "act", 0.1, "other", 2, "act", 0.1, "state", 0,
             "right", 0, "upright", 0, "act", 0.1, "down", 0, "up", 0, "act", 0.1, "state", 0, "right", 0, "upright", 0, "act", 0.1,
+            // each size of brush, one past the last, and one that's there when it's shown again
+            repeat(0, 11, i -> new Object[]{"slide", i, "act", 0.1, "state", 0}), "slide", 3, "act", 0.1,
             // what's shown, and the middle of the map
             "checks", 0, "act", 0.1, "state", 0, "checks", 0, "state", 0, "choice", 3, "state", 0,
             "x", 400, "y", 300, "act", 0.1, "state", 0, "hide", 0, CLOSED, "state", 0, "show", 0, "act", 0.1, "state", 0);

@@ -47,6 +47,7 @@ local ScrollPane = require("../../../src/core/arc/scene/ui/ScrollPane")
 local SectorPresets = require("../../../src/core/content/SectorPresets") :: any
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Settings = require("../../../src/core/arc/Settings")
+local Slider = require("../../../src/core/arc/scene/ui/Slider")
 local StringMap = require("../../../src/core/arc/struct/StringMap") :: any
 local Team = require("../../../src/core/game/Team") :: any
 local Teams = require("../../../src/core/game/Teams") :: any
@@ -199,7 +200,7 @@ local function works()
 	world:tile(8, 6):setBlock(Blocks.copperWall, Team.crux)
 	local rules = Vars.state.rules
 	rules.teams:get(Team.crux).fillItems = true
-	Vars.state.teams:updateActive(Team.crux)
+	Vars.state.teams:getActive():add(Team.crux:data())
 	rules.disableUnitCap = true
 	rules.planet = Planets.serpulo
 	Items.beryllium.shownPlanets:add(Planets.erekir)
@@ -208,6 +209,9 @@ local function works()
 	Vars.state.rules.teams:get(sharded).fillItems = true
 	Time.run(5, function()
 		tell("ran")
+	end)
+	Time.run(5000, function()
+		tell("late")
 	end)
 	UnitTypes.dagger:spawn(sharded, 30, 30)
 	UnitTypes.dagger.weapons:first().bullet:create(nil, sharded, 20, 20, 0)
@@ -222,6 +226,11 @@ local function worked()
 	tell(items:get(Items.lead), items:get(Items.beryllium), bits(world:tile(1, 5).build.power.status))
 	tell(Groups.unit:size(), Groups.bullet:size(), bits(Time.delta))
 	tell(bits(world:tile(3, 3).build.buildup, Time.time))
+	-- nothing that waited is left
+	local delta = Time.delta
+	Time.delta = 10000
+	Time.update()
+	Time.delta = delta
 end
 
 local TAGS: { (tags: any) -> () } = {
@@ -280,6 +289,9 @@ local function screenSteps(): { [string]: (number) -> () }
 		end,
 		resetSaved = function()
 			screen:resetSaved()
+		end,
+		slide = function(v)
+			dialogs.all(Slider)[1]:setValue(v)
 		end,
 		rebuild = function()
 			screen:rebuildBlockSelection()
