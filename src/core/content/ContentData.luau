@@ -309,6 +309,21 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.entities.pattern.ShootSummon"] = function()
 		return (require :: any)("../entities/pattern/ShootSummon")
 	end,
+	["mindustry.game.Objectives$OnPlanet"] = function()
+		return (require :: any)("../game/Objectives").OnPlanet
+	end,
+	["mindustry.game.Objectives$OnSector"] = function()
+		return (require :: any)("../game/Objectives").OnSector
+	end,
+	["mindustry.game.Objectives$Produce"] = function()
+		return (require :: any)("../game/Objectives").Produce
+	end,
+	["mindustry.game.Objectives$Research"] = function()
+		return (require :: any)("../game/Objectives").Research
+	end,
+	["mindustry.game.Objectives$SectorComplete"] = function()
+		return (require :: any)("../game/Objectives").SectorComplete
+	end,
 	["mindustry.game.SectorInfo"] = function()
 		return (require :: any)("../game/SectorInfo")
 	end,
@@ -1295,6 +1310,13 @@ local function isA(x: any, cls: any): boolean
 	return false
 end
 
+-- Stacks, which are plain values that nothing adopts later: they are made in their classes.
+local STACKS: { [string]: boolean } = {
+	["mindustry.type.ItemStack"] = true,
+	["mindustry.type.LiquidStack"] = true,
+	["mindustry.type.PayloadStack"] = true,
+}
+
 -- A table's own keys, but not its markers ("$class"), sorted: the dump's order, which "$same" paths count on.
 local function fieldNames(value: { [string]: any }): { string }
 	local names = {}
@@ -1477,6 +1499,10 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 			entries[i] = { decode(pair[1], nil, at, seen), decode(pair[2], nil, at, seen) }
 		end
 		return out
+	elseif STACKS[value["$class"]] ~= nil and current == nil then
+		local stack = setmetatable({}, ContentData.module(value["$class"]))
+		fill(stack, value, path, seen)
+		return stack
 	elseif value["$class"] ~= nil then
 		local interp = ContentData.interp(value)
 		if interp ~= nil then

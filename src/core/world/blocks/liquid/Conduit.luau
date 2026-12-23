@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/liquid/Conduit.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init and blends; no building, load or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, blends, getReplacement and building; no load or drawing.
 
 -- The pipe liquid flows along: it moves forward what it holds each flow tick, and
 -- leaks what a full pipe ahead can't take unless leaks is off.
@@ -10,20 +10,22 @@
 -- are module fields, as statics are. timerFlow takes the timer index after Block's.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: ConduitBuild, upstream's inner class (a ChainedBuilding), comes
---     with the buildings, and with it the liquid flow.
 --   - Rendering: load cuts the rotated fluid frames, drawPlanRegion and icons read
 --     the regions and the atlas, which stay nil and unported. rotateRegions stays
---     nil, as it is before load.
---   - Placement: handlePlacementLine is Placement's, and getReplacement past an unset
---     junctionReplacement reads BuildPlans and their tiles.
+--     nil, as it is before load. The building's draws error too.
+--   - Placement: handlePlacementLine is Placement's.
 local Autotiler = require("../Autotiler")
 local Block = require("../../Block")
 local Blocks = require("../../../content/Blocks")
 local BuildingCacheLayer = require("../../../graphics/BuildingCacheLayer")
+local ChainedBuilding = require("../distribution/ChainedBuilding")
+local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
+local Geometry = require("../../../arc/math/geom/Geometry")
 local ItemBridge = require("../distribution/ItemBridge")
 local LiquidBlock = require("./LiquidBlock")
+local LiquidJunction = require("./LiquidJunction")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local TargetPriority = require("../../../entities/TargetPriority")
 
@@ -102,11 +104,26 @@ function Conduit.drawPlanRegion(_self: Conduit, _plan: any, _list: any)
 	notPorted("rendering")
 end
 
-function Conduit.getReplacement(self: Conduit, _req: any, _plans: any): any
+function Conduit.getReplacement(self: Conduit, req: any, plans: any): any
 	if self.junctionReplacement == nil then
 		return self
 	end
-	return notPorted("BuildPlan")
+
+	-- Upstream asks for req's block, not the plan's it looks at, so this does too.
+	local function cont(p: any): boolean
+		return plans:containsBoolf(function(o: any): boolean
+			return o.x == req.x + p.x
+				and o.y == req.y + p.y
+				and (Conduit.instanceOf(req.block) or LiquidJunction.instanceOf(req.block))
+		end)
+	end
+	return if cont(Geometry.d4(req.rotation))
+			and cont(Geometry.d4(req.rotation - 2))
+			and req:tile() ~= nil
+			and Conduit.instanceOf(req:tile():block())
+			and Mathf.modInt(req:build().rotation - req.rotation, 2) == 1
+		then self.junctionReplacement
+		else self
 end
 
 function Conduit.blends(
@@ -148,6 +165,92 @@ Conduit.blendsArmored = Autotiler.blendsArmored
 Conduit.notLookingAt = Autotiler.notLookingAt
 Conduit.lookingAtEither = Autotiler.lookingAtEither
 Conduit.lookingAt = Autotiler.lookingAt
+
+-- Java's Conduit.ConduitBuild. draw(under) is drawBool, beside draw().
+local LiquidBuild: any = LiquidBlock.LiquidBuild
+local ConduitBuild: any = setmetatable({}, LiquidBuild)
+ConduitBuild.__index = ConduitBuild
+Conduit.ConduitBuild = ConduitBuild
+Conduit.buildClass = ConduitBuild
+ConduitBuild[ChainedBuilding] = true
+
+function ConduitBuild.construct(self: any, block: any)
+	LiquidBuild.construct(self, block)
+	self.smoothLiquid = 0
+	self.blendbits = 0
+	self.xscl = 1
+	self.yscl = 1
+	self.blending = 0
+	self.capped = false
+	self.backCapped = false
+end
+
+function ConduitBuild.drawCached(self: any)
+	self:drawBool(true)
+end
+
+function ConduitBuild.draw(self: any)
+	self:drawBool(false)
+end
+
+function ConduitBuild.drawBool(_self: any, _under: boolean)
+	notPorted("rendering")
+end
+
+function ConduitBuild.drawAt(
+	_self: any,
+	_x: number,
+	_y: number,
+	_bits: number,
+	_rotation: number,
+	_slice: any,
+	_under: boolean
+)
+	notPorted("rendering")
+end
+
+function ConduitBuild.onProximityUpdate(self: any)
+	LiquidBuild.onProximityUpdate(self)
+	self:recache()
+
+	local bits = self.block:buildBlending(self.tile, self.rotation, nil, true)
+	self.blendbits = bits[1]
+	self.xscl = bits[2]
+	self.yscl = bits[3]
+	self.blending = bits[5]
+
+	local next, prev = self:front(), self:back()
+	self.capped = next == nil or next.team ~= self.team or not next.block.hasLiquids
+	self.backCapped = self.blendbits == 0 and (prev == nil or prev.team ~= self.team or not prev.block.hasLiquids)
+end
+
+function ConduitBuild.acceptLiquid(self: any, source: any, liquid: any): boolean
+	self:noSleep()
+	local liquids, tile = self.liquids, self.tile
+	return (liquids:current() == liquid or liquids:currentAmount() < f32(0.2))
+		and (tile == nil or source == self or (source:relativeTo(tile.x, tile.y) + 2) % 4 ~= self.rotation)
+end
+
+function ConduitBuild.updateTile(self: any)
+	local block, liquids = self.block, self.liquids
+	self.smoothLiquid =
+		Mathf.lerpDelta(self.smoothLiquid, f32(liquids:currentAmount() / block.liquidCapacity), f32(0.05))
+
+	if liquids:currentAmount() > f32(0.0001) and self:timer(block.timerFlow, 1) then
+		self:moveLiquidForward(block.leaks, liquids:current())
+		self:noSleep()
+	else
+		self:sleep()
+	end
+end
+
+function ConduitBuild.next(self: any): any?
+	local next = self.tile:nearby(self.rotation)
+	if next ~= nil and Building.instanceOf(next.build, ConduitBuild) then
+		return next.build
+	end
+	return nil
+end
 
 -- Whether x is a Conduit: its class, or a superclass of its class, is Conduit.
 function Conduit.instanceOf(x: any): boolean

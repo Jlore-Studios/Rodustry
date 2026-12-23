@@ -6,6 +6,7 @@
 
 local assert = require("../../../../assert")
 local drawn = require("../../../../drawn")
+local Num = require("../../../../../src/core/java/Num")
 local Prop = require("../../../../../src/core/world/blocks/environment/Prop")
 local SeaBush = require("../../../../../src/core/world/blocks/environment/SeaBush")
 local Seaweed = require("../../../../../src/core/world/blocks/environment/Seaweed")
@@ -78,7 +79,7 @@ return {
 		setup()
 		local prop = WobbleProp.new("wobble")
 		assert.equal(prop.wscl, 25)
-		assert.equal(prop.wmag, 0.4)
+		assert.equal(prop.wmag, Num.f32(0.4))
 		assert.equal(prop.wtscl, 1)
 		assert.equal(prop.wmag2, 1)
 		assert.equal(prop.breakSound, nil, "Sounds.plantBreak isn't ported")

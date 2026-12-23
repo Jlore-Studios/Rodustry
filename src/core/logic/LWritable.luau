@@ -3,12 +3,13 @@
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: an interface as a type, with instanceOf.
 
 -- Something a write instruction can write to.
+-- write(LVar, LVar) is writeLVar, since a building's write(Writes) has the name.
 -- A class implements it by having its methods, so instanceOf looks for `writable`, which nothing else defines.
 local LWritable = {}
 
 export type LWritable = {
 	writable: (self: any, exec: any) -> boolean,
-	write: (self: any, position: any, value: any) -> (),
+	writeLVar: (self: any, position: any, value: any) -> (),
 }
 
 -- Java's `x instanceof LWritable`.
