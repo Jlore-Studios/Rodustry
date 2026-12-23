@@ -110,6 +110,9 @@ local function setUp()
 		active = function()
 			return false
 		end,
+		client = function()
+			return false
+		end,
 	}
 	Vars.ui = {
 		picker = {
