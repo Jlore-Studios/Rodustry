@@ -53,6 +53,11 @@ return keep({ Core, Vars, Time }, {
 			-- in the menu neither shows, nor counts for the order
 			logicdialogs.patched[Blocks.duo] = true
 			Vars.state.rules.bannedBlocks:add(Blocks.duo)
+			for _, b in Vars.content:blocks() do
+				if b.id % 38 == 0 then
+					Vars.state.rules.bannedBlocks:add(b)
+				end
+			end
 			Blocks.coalCentrifuge.allDatabaseTabs = true
 			Blocks.duo.localizedName = "abE"
 			dialogs.all = { DatabaseDialog.new(), Vars.ui.content }

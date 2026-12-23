@@ -236,6 +236,7 @@ public class VectorsSystemsDialogs{
             // in the menu neither shows, nor counts for the order
             patched.add(Blocks.duo);
             Vars.state.rules.bannedBlocks.add(Blocks.duo);
+            for(Block b : Vars.content.blocks()) if(b.id % 38 == 0) Vars.state.rules.bannedBlocks.add(b);
             Blocks.coalCentrifuge.allDatabaseTabs = true;
             Blocks.duo.localizedName = "abE";
             dialogs = new Dialog[]{new DatabaseDialog(), Vars.ui.content};
@@ -466,7 +467,7 @@ public class VectorsSystemsDialogs{
         "acts", 90, "text", 1, "choose", 0, "pixels", 0, "draw", 0, "text", 1, "choose", 1, "pixels", 0, "text", 1, "choose", 2, "pixels", 0, "text", 1, "choose", 3, "pixels", 0, "text", 1, "choose", 4, "pixels", 0, "text", 1, "choose", 5, "pixels", 0,
         "text", 2, "write", 0, "write", 1, "acts", 40, "text", 0, "act", 0.6, "act", 0.1,
         // closed by a resize, and as the canvas goes, which keeps nothing
-        "open", 0, "show", 0, "act", 0.5, "press", 202, "release", 202, "width", 700, "act", 0.6, "act", 0.1, "open", 0, "show", 0, "act", 0.5, "image", 4, "press", 505, "drag", 911, "release", 911, "pixels", 0, "gone", 1, "act", 0.1, "act", 0.6, "act", 0.1, "gone", 0, "open", 0, "show", 0, "act", 0.5, "key", KeyCode.escape.ordinal(), "act", 0.6, "act", 0.1};
+        "open", 0, "show", 0, "act", 0.5, "press", 202, "release", 202, "width", 700, "act", 0.6, "act", 0.1, "act", 0.1, "act", 0.1, "width", 800, "act", 0.1, "open", 0, "show", 0, "act", 0.5, "act", 0.1, "image", 4, "press", 505, "drag", 911, "release", 911, "pixels", 0, "gone", 1, "act", 0.1, "act", 0.6, "act", 0.1, "gone", 0, "open", 0, "show", 0, "act", 0.5, "key", KeyCode.escape.ordinal(), "act", 0.6, "act", 0.1};
     static final Object[] LARGE = {"show", 0, "act", 0.5, "act", 0.1, "draw", 0,
         // a fill at a row's end, with its color at the start of the next rows, which it doesn't reach
         "image", 2, "press", 2306, "release", 2306, "press", 2308, "release", 2308, "press", 7, "release", 7, "press", 8, "release", 8, "press", 9, "release", 9, "image", 3, "image", 17, "press", 2306, "release", 2306, "pixels", 0, "image", 17, "image", 7,
