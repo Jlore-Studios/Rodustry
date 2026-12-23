@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/campaign/LandingPad.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the UI; the building's field config is configField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the building's field config is configField.
 
 -- A pad that receives items other sectors launch to this one: configured
 -- with an item, it calls a pod down whenever the sector's imports of that
@@ -17,8 +17,7 @@
 -- (lastUpdateIdHi, lastUpdateIdLo). Item.class, the config key, is the
 -- Item module (Block's header), and the handlers are upstream's reads of
 -- the building, live on anything holding those fields, as Sorter's are.
--- Not yet ported, each path erroring so (port/status.json):
---   - UI: the bar's contents.
+local Bar = require("../../../ui/Bar")
 local Block = require("../../Block")
 local Building = require("../../../entities/Building")
 local ConsumeLiquid = require("../../consumers/ConsumeLiquid")
@@ -43,6 +42,7 @@ local Num = require("../../../java/Num")
 local ObjectMap = require("../../../arc/struct/ObjectMap")
 local Pal = require("../../../graphics/Pal")
 local Seq = require("../../../arc/struct/Seq")
+local ReqImage = require("../../../ui/ReqImage")
 local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
@@ -70,10 +70,6 @@ Events.on(EventType.ResetEvent, function(_e: any)
 	LandingPad.lastUpdateIdHi = 4294967295
 	LandingPad.lastUpdateIdLo = 4294967295
 end)
-
-local function notPorted(what: string): never
-	error(`LandingPad: not yet ported ({what})`, 3)
-end
 
 function LandingPad.construct(self: LandingPad, name: string)
 	Block.construct(self, name)
@@ -129,8 +125,13 @@ end
 
 function LandingPad.init(self: LandingPad)
 	local consumer = ConsumeLiquid.new(self.consumeLiquid, self.consumeLiquidAmount)
-	consumer.build = function(_consumer: any, _build: any, _table: any)
-		error("ConsumeLiquid: not yet ported (UI)", 2)
+	consumer.build = function(_consumer: any, build: any, into: any)
+		into:add(ReqImage.new(consumer.liquid.uiIcon, function(): boolean
+			return build.liquids:get(consumer.liquid) >= consumer.amount
+		end))
+			:size(Vars.iconMed)
+			:top()
+			:left()
 	end
 	consumer.efficiency = function(_consumer: any, build: any): number
 		return if build.liquids:get(self.consumeLiquid) >= consumer.amount then 1 else 0
@@ -148,8 +149,10 @@ function LandingPad.setBars(self: LandingPad)
 
 	self:addLiquidBar(self.consumeLiquid)
 	--TODO: does cooldown even need to exist?
-	self:addBar("cooldown", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("cooldown", function(entity: any): any
+		return Bar.new("bar.cooldown", Pal.lightOrange, function(): number
+			return entity.cooldown
+		end)
 	end)
 end
 

@@ -1,30 +1,29 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/mod/DataManager.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: a client's images and generated sprites wait for DataImagePacker.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: makes its patcher, packer and loaders on first use.
 --
 -- The data assets of the map being played: patches and content, and the images, sounds, music and bundles they use.
 -- GameState.data is the game's.
 --
--- The patcher and the loaders are made on first use, and their modules required then: Vars makes a GameState, and so one
+-- The patcher, the packer and the loaders are made on first use, and their modules required then: Vars makes a GameState, and so one
 -- of these, while it loads, and they require Vars. A game without data packs never loads them, nor the classes' data.
---
--- Not yet ported: what draws. Packing images (reloadImages, addTexture, removeTexture, and load's with a client), and
--- regenerateContentSprites once a pack adds content.
+local Class = require("../java/Class") :: any
+local Log = require("../arc/util/Log")
+local Obj = require("../java/Obj")
 local ObjectMap = require("../arc/struct/ObjectMap")
+local ObjectSet = require("../arc/struct/ObjectSet")
 local Seq = require("../arc/struct/Seq")
+local Throwable = require("../java/Throwable")
 
 local DataManager = {}
 DataManager.__index = DataManager
 
 export type DataManager = any
 
-local function notPorted(what: string): never
-	return error(`DataManager: not yet ported ({what})`, 3)
-end
-
 function DataManager.new(): DataManager
 	return setmetatable({
 		patcher = nil :: any,
+		packer = nil :: any,
 		soundLoader = nil :: any,
 		bundleLoader = nil :: any,
 		assets = ObjectMap.new(),
@@ -46,6 +45,13 @@ local function getPatcher(self: DataManager): any
 		self.patcher = (require :: any)("./DataPatcher").new()
 	end
 	return self.patcher
+end
+
+local function getPacker(self: DataManager): any
+	if self.packer == nil then
+		self.packer = (require :: any)("./DataImagePacker").new()
+	end
+	return self.packer
 end
 
 local function getSoundLoader(self: DataManager): any
@@ -80,27 +86,178 @@ local function rebuildOrderedAssets(self: DataManager)
 	end
 end
 
--- DataImagePacker's unload and pack: nothing to do without an image.
-local function packImages(images: any)
-	if images.size > 0 then
-		notPorted("DataImagePacker")
-	end
-end
-
 function DataManager.reloadContent(self: DataManager, reloadArrays: boolean)
 	getPatcher(self):apply(self:getPatches(), self:getContent(), reloadArrays)
 
 	rebuildOrderedAssets(self)
 end
 
+-- The packer that content gives its icons to: each becomes an image of the pack's, under the content's hash. imageMap has
+-- the pack's images by region name, and packed is told of each new one.
+local function newSaver(images: any, imageMap: any, error_: any, hash: () -> string, packed: () -> ()): (any, any)
+	local Vars = (require :: any)("../Vars")
+	local ImageAsset = (require :: any)("./data/ImageAsset")
+	local MultiPacker = (require :: any)("../graphics/MultiPacker")
+	local Pixmap = (require :: any)("../arc/graphics/Pixmap")
+	local PixmapIO = (require :: any)("../arc/graphics/PixmapIO")
+	local PixmapRegion = (require :: any)("../arc/graphics/g2d/PixmapRegion")
+	local regionPrefix = (require :: any)("./DataImagePacker").regionPrefix
+
+	local imagePixmaps = ObjectMap.new()
+	local serverGeneratedDir = if headless() then Vars.dataDirectory:child("assets/sprites/generated") else nil
+	local saver = MultiPacker.new(false)
+
+	function saver.add(_: any, _type: any, name: string, given: any)
+		-- MultiPacker.add(type, name, Pixmap) hands its region on.
+		local region = if Pixmap.instanceOf(given) then PixmapRegion.new(given) else given
+		local ok, thrown = pcall(function()
+			if region.pixmap.width > 2000 then
+				error("IllegalArgumentException: Max image size exceeded", 0)
+			end
+
+			--strip duplicate prefix
+			if string.sub(name, 1, #regionPrefix) == regionPrefix then
+				name = string.sub(name, #regionPrefix + 1)
+			end
+			local path = `generated/{hash()}/{name}.png`
+			local newImage = ImageAsset.new()
+
+			local bytes = PixmapIO.writePngBytes(region.pixmap)
+			if headless() then --TODO: doesn't actually work on the server yet
+				local file = serverGeneratedDir:child(name .. ".png")
+				file:writeBytes(bytes)
+				newImage:readOverride(path, file)
+			else
+				newImage:setPath(path)
+				newImage:updateData(bytes)
+			end
+
+			images:add(newImage)
+			packed()
+		end)
+		if not ok then
+			Log.errThrowable("Failed to pack image " .. name, Throwable.of(thrown))
+		end
+	end
+
+	-- has(name) and has(type, name).
+	function saver.has(_: any, a: any, name: string?): boolean
+		return imageMap:containsKey(if name ~= nil then name else a)
+	end
+
+	-- get(region) and get(name).
+	function saver.get(_: any, a: any): any
+		local name = if type(a) == "string" then a else a.name
+		local pix = imagePixmaps:get(name)
+		if pix ~= nil then
+			return pix
+		end
+
+		local image = imageMap:get(name)
+		if image == nil then
+			return error_
+		end
+
+		local ok, result = pcall(function(): any
+			return PixmapRegion.new(Pixmap.new(image:getCacheFileNoNull()))
+		end)
+		if not ok then
+			Log.errThrowable("Failed loading image: " .. image.path, Throwable.of(result))
+			result = error_
+		end
+		imagePixmaps:put(name, result)
+		return result
+	end
+
+	return saver, imagePixmaps
+end
+
 function DataManager.regenerateContentSprites(self: DataManager, forcePack: boolean)
-	if getPatcher(self):getAddedContent():isEmpty() then
+	local allContent = getPatcher(self):getAddedContent()
+
+	--TODO: what to do when headless (server?)
+	if allContent:isEmpty() then
 		if forcePack then
 			self:reloadImages()
 		end
 		return
 	end
-	notPorted("rendering")
+
+	local Fi = (require :: any)("../arc/files/Fi")
+	local unlockable = Class.forName("mindustry.ctype.UnlockableContent")
+
+	local contentToPack = allContent:select(function(c: any): boolean
+		return unlockable:isInstance(c) and c.minfo.asset ~= nil
+	end)
+	local existingContentHashes, imagesWithHashes = ObjectSet.new(), ObjectSet.new()
+	local hashes = ObjectMap.new()
+
+	--store hashes based on JSON contents
+	for _, content in contentToPack do
+		local hash = content.minfo.asset:hashData()
+		hashes:put(content, hash)
+		existingContentHashes:add(hash)
+	end
+
+	local images = self:getImages()
+	images:removeAll(function(i: any): boolean
+		if i:isGenerated() then
+			local imageToContentHash = Fi.new(i.path):parent():name()
+			imagesWithHashes:add(imageToContentHash)
+			--don't remove images that correspond to content that exists with that hash
+			return not existingContentHashes:contains(imageToContentHash)
+		end
+		return false
+	end)
+
+	--remove content that doesn't need to be packed
+	contentToPack:removeAll(function(u: any): boolean
+		return imagesWithHashes:contains(hashes:get(u))
+	end)
+
+	local regionPrefix = (require :: any)("./DataImagePacker").regionPrefix
+	local imageMap = ObjectMap.new()
+	for _, image in images do
+		imageMap:put(regionPrefix .. image.name, image)
+	end
+	local packed = 0
+	local PixmapRegion = (require :: any)("../arc/graphics/g2d/PixmapRegion")
+	local error_ = PixmapRegion.new((require :: any)("../arc/graphics/Pixmaps").blankPixmap())
+	local currentHash = ""
+
+	local saver, imagePixmaps = newSaver(images, imageMap, error_, function(): string
+		return currentHash
+	end, function()
+		packed += 1
+	end)
+
+	for _, content in contentToPack do
+		currentHash = hashes:get(content)
+
+		local ok, thrown = pcall(content.createIcons, content, saver)
+		if not ok then
+			Log.errThrowable(Throwable.of(thrown))
+		end
+	end
+
+	imagePixmaps:each(function(_, val: any)
+		val.pixmap:dispose()
+	end)
+	error_.pixmap:dispose()
+
+	if not headless() and (packed > 0 or forcePack) then
+		self:reloadImages()
+
+		for _, cont in contentToPack do
+			local ok, thrown = pcall(function()
+				cont:loadIcon()
+				cont:load()
+			end)
+			if not ok then
+				Log.errThrowable("Failed to load icons for " .. Obj.toString(cont), Throwable.of(thrown))
+			end
+		end
+	end
 end
 
 function DataManager.reloadPatches(self: DataManager, patches: any)
@@ -120,22 +277,26 @@ function DataManager.reloadImages(self: DataManager, images: any?)
 		self:getImages():set(images)
 	end
 
-	packImages(self:getImages())
+	local packer = getPacker(self)
+	packer:unload()
+	packer:pack(self:getImages())
 
 	rebuildOrderedAssets(self)
 end
 
 -- Adds/replaces a single image pushed by the server at runtime, independent of map/mod data patches.
-function DataManager.addTexture(_self: DataManager, _name: string, _pngData: buffer)
+-- Use NetServer.sendTexture to send a texture to connected clients.
+function DataManager.addTexture(self: DataManager, name: string, pngData: buffer)
 	if not headless() then
-		notPorted("DataImagePacker")
+		getPacker(self):addTexture(name, pngData)
 	end
 end
 
 -- Removes a texture previously added with addTexture.
-function DataManager.removeTexture(_self: DataManager, _name: string)
+-- Use NetServer.removeTexture to remove a texture from connected clients.
+function DataManager.removeTexture(self: DataManager, name: string)
 	if not headless() then
-		notPorted("DataImagePacker")
+		getPacker(self):removeTextureQueued(name)
 	end
 end
 
@@ -161,7 +322,7 @@ function DataManager.load(self: DataManager, newAssets: any)
 
 	if not headless() then
 		getBundleLoader(self):load(self:getBundles())
-		packImages(self:getImages())
+		getPacker(self):pack(self:getImages())
 	end
 
 	getPatcher(self):apply(self:getPatches(), self:getContent())
@@ -173,8 +334,13 @@ function DataManager.unload(self: DataManager)
 	if self.patcher ~= nil then
 		self.patcher:unapply()
 	end
-	if self.bundleLoader ~= nil and not headless() then
-		self.bundleLoader:unload()
+	if not headless() then
+		if self.bundleLoader ~= nil then
+			self.bundleLoader:unload()
+		end
+		if self.packer ~= nil then
+			self.packer:unload()
+		end
 	end
 	if self.soundLoader ~= nil then
 		self.soundLoader:unload()

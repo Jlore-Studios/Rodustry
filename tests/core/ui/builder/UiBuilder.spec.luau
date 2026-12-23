@@ -22,6 +22,7 @@ local SerializationException = require("../../../../src/core/arc/util/serializat
 local UiBuilder: any = require("../../../../src/core/ui/builder/UiBuilder")
 local UiDslParser = require("../../../../src/core/ui/builder/UiDslParser")
 local UiKey = require("../../../../src/core/ui/builder/UiKey")
+local Vars = require("../../../../src/core/Vars")
 local Writes = require("../../../../src/core/arc/util/io/Writes")
 
 local vectors = json.decode(fs.readFile("data/upstream/vectors/uibuilder.json"))
@@ -213,7 +214,7 @@ return {
 		end
 	end,
 
-	["MenuBuilder keeps what it's given, and sending errors until Call is ported"] = function()
+	["MenuBuilder keeps what it's given, and sends it"] = function()
 		local menu = MenuBuilder.of("label: hi")
 		assert.equal(menu.ui:toString(), "label: hi\n")
 		assert.equal(menu.titleField, nil)
@@ -230,10 +231,59 @@ return {
 		assert.equal(menu.idField, 9)
 		local ui = UiBuilder.table()
 		assert.truthy(MenuBuilder.of(ui).ui == ui)
-		for _, send in { menu.show, menu.showAll, menu.update } :: { any } do
-			assert.errors(function()
-				send(menu, {}, "id")
-			end, "not yet ported")
+
+		local net, sent = Vars.net, {}
+		local server = false
+		local function hear(who: string)
+			return function(_: any, packet: any, reliable: boolean)
+				table.insert(sent, { who, packet, reliable } :: { any })
+			end
 		end
+		Vars.net = {
+			server = function()
+				return server
+			end,
+			client = function()
+				return false
+			end,
+			send = hear("all"),
+		} :: any
+		local con = { sendStreamAsync = true, send = hear("one") }
+		local ok, e = pcall(function()
+			-- only a server sends
+			menu:show({ con = con })
+			menu:show({})
+			menu:showAll()
+			menu:update({}, "id")
+			assert.equal(#sent, 0)
+			server = true
+			menu:show({ con = con })
+			menu:showAll()
+			menu:update({ con = con }, "part")
+			assert.errors(function()
+				menu:show({})
+			end, "")
+		end)
+		Vars.net = net
+		if not ok then
+			error(e, 0)
+		end
+		assert.equal(#sent, 3)
+		for i, who in { "one", "all" } do
+			local to, packet, reliable = table.unpack(sent[i])
+			assert.equal(to, who)
+			assert.equal(reliable, true)
+			assert.equal(packet.call, "menuBuilder")
+			assert.equal({ packet.id, packet.token[1], packet.token[2] }, { 9, 1, 2 })
+			assert.equal(packet.title, "Title")
+			assert.equal({ packet.hideOnClick, packet.hidePrevious, packet.fillScreen }, { false, false, false })
+			assert.truthy(packet.builder == menu.ui)
+		end
+		local to, packet = table.unpack(sent[3])
+		assert.equal(
+			{ to, packet.call, packet.id, packet.tableId } :: { any },
+			{ "one", "menuBuilderUpdate", 9, "part" }
+		)
+		assert.truthy(packet.builder == menu.ui)
 	end,
 }
