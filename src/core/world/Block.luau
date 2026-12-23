@@ -29,7 +29,7 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)":
 --   - Plans from the input handler (findPlan).
---   - Rendering: drawPotentialLinks (the nodes' lasers), drawPlaceText (fonts) and createIcons (Pixmap). The TextureRegion fields are nil until load, which a headless game never calls.
+--   - Rendering: drawPlaceText (fonts) and createIcons (Pixmap). The TextureRegion fields are nil until load, which a headless game never calls.
 --   - UI: the bars' contents (each bar function errors when called; setBars stores them). setStats and setBars'
 --     unit cap stat are live; their bundle text errors where it is read.
 --   - Consumers (world/consumers): the power, liquid and item consumers are ported (consumePower*,
@@ -73,6 +73,7 @@ local ObjectFloatMap = require("../arc/struct/ObjectFloatMap")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local OrderedMap = require("../arc/struct/OrderedMap")
 local Pal = require("../graphics/Pal")
+local Renderer = require("../core/Renderer")
 local Rules = require("../game/Rules")
 local Seq = require("../arc/struct/Seq")
 local Senseable = require("../logic/Senseable")
@@ -707,10 +708,31 @@ function Block.drawSideRegion(self: Block, region: any, x: number, y: number, ro
 	)
 end
 
-function Block.drawPotentialLinks(self: Block, _x: number, _y: number)
+function Block.drawPotentialLinks(self: Block, x: number, y: number)
 	if (self.consumesPower or self.outputsPower) and self.hasPower and self.connectedPower then
-		-- PowerNode's and BeamNode's getNodeLinks find them, and their drawLaser draws them.
-		notPorted("the power nodes' lasers")
+		local tile = Vars.world:tile(x, y)
+		if tile ~= nil then
+			-- On first use: the nodes are blocks.
+			local PowerNode = (require :: any)("./blocks/power/PowerNode")
+			local BeamNode = (require :: any)("./blocks/power/BeamNode")
+			local px, py = f32(x * tilesize() + self.offset), f32(y * tilesize() + self.offset)
+
+			PowerNode.getNodeLinks(tile, self, Vars.player:team(), function(other: any)
+				local node = other.block
+				Draw.color(node.laserColor1, f32(Renderer.laserOpacity * 0.5))
+				node:drawLaser(px, py, other.x, other.y, self.size, other.block.size)
+
+				Drawf.square(other.x, other.y, other.block.size * tilesize() / 2 + 2, Pal.place)
+			end)
+
+			BeamNode.getNodeLinks(tile, self, Vars.player:team(), function(other: any)
+				local node = other.block
+				Draw.color(node.laserColor1, f32(Renderer.laserOpacity * 0.5))
+				node:drawLaser(other.x, other.y, px, py, self.size, other.block.size)
+
+				Drawf.square(other.x, other.y, other.block.size * tilesize() / 2 + 2, Pal.place)
+			end)
+		end
 	end
 end
 

@@ -1003,7 +1003,7 @@ return {
 		end)
 	end,
 
-	["drawing with a font, a pixmap or the node lasers errors by name"] = function()
+	["drawing with a font or a pixmap errors by name"] = function()
 		withWorld(function()
 			local block = newBlock()
 			for name, what in
@@ -1016,11 +1016,8 @@ return {
 					block[name](block, nil)
 				end, `not yet ported ({what})`, name)
 			end
+			-- A block without power has no links to draw. PowerDraws.spec holds one with power to Java's.
 			block:drawPotentialLinks(0, 0)
-			block.hasPower = true
-			assert.errors(function()
-				block:drawPotentialLinks(0, 0)
-			end, "not yet ported (the power nodes' lasers)")
 			block:setStats()
 			assert.equal(block.stats.useCategories, true, "setStats runs")
 		end)
