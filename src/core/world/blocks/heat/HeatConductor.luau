@@ -1,20 +1,20 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/heat/HeatConductor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bar's contents.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the building's fields heat and sideHeat are heatField and sideHeatField.
 
 -- A block that carries heat from producers to consumers: its building takes in the heat
 -- of what faces it (split over its other sides if splitHeat) and counts as heat itself.
---
--- Partial (port/status.json), each missing path erroring "not yet ported": the heat bar's contents,
--- since Bar is the UI's.
+local Bar = require("../../../ui/Bar")
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
+local Core = require("../../../arc/Core")
 local DrawDefault = require("../../draw/DrawDefault")
 local HeatBlock = require("./HeatBlock")
 local HeatConsumer = require("./HeatConsumer")
 local IntSet = require("../../../arc/struct/IntSet")
 local LAccess = require("../../../logic/LAccess")
 local Num = require("../../../java/Num")
+local Pal = require("../../../graphics/Pal")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -23,10 +23,6 @@ local HeatConductor = setmetatable({}, Block)
 HeatConductor.__index = HeatConductor
 
 export type HeatConductor = any
-
-local function notPorted(what: string): never
-	error(`HeatConductor: not yet ported ({what})`, 3)
-end
 
 function HeatConductor.construct(self: HeatConductor, name: string)
 	Block.construct(self, name)
@@ -51,8 +47,15 @@ end
 function HeatConductor.setBars(self: HeatConductor)
 	Block.setBars(self)
 
-	self:addBar("heat", function(_entity: any): any
-		return notPorted("UI")
+	-- TODO show number
+	self:addBar("heat", function(entity: any): any
+		return Bar.new(function(): string
+			return Core.bundle:format("bar.heatamount", { Num.toInt(f32(entity.heatField + f32(0.001))) })
+		end, function(): any
+			return Pal.lightOrange
+		end, function(): number
+			return f32(entity.heatField / self.visualMaxHeat)
+		end)
 	end)
 end
 
