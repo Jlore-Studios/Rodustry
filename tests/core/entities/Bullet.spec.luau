@@ -994,6 +994,31 @@ return {
 		end
 	end),
 
+	["frags wait for the next update only if they and the bullet both say so"] = bullets.headless(function()
+		bullets.emptyWorld(16, 16)
+		local function frags(delay: boolean, fragDelays: boolean?): { number }
+			local type_: any = BulletType.new(2, 10)
+			type_.fragBullets, type_.delayFrags = 3, delay
+			if fragDelays ~= nil then
+				type_.fragBullet = BulletType.new(1, 1)
+				type_.fragBullet.delayFrags = fragDelays
+			end
+			type_:init()
+			local b = type_:create(nil, Team.sharded, 64, 64, 0)
+			type_:hit(b)
+			local now = Groups.bullet:size() - 1
+			Time.update()
+			local after = Groups.bullet:size() - 1
+			Groups.clear()
+			return { now, after }
+		end
+		assert.equal(frags(false, false), { 3, 3 })
+		assert.equal(frags(true, false), { 3, 3 })
+		assert.equal(frags(false, true), { 3, 3 })
+		assert.equal(frags(true, true), { 0, 3 })
+		assert.equal(frags(true, nil), { 0, 0 })
+	end),
+
 	["it is pooled"] = bullets.headless(function()
 		local first = Bullet.create()
 		first.frags, first.hit = 3, true
