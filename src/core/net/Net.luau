@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/net/Net.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: no packet ids or chunks of streams, which are transport.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: canHost, and no packet ids or chunks of streams, which are transport.
 
 -- The network module: whether this game is a server, a client or neither, who is sent what, and what becomes of what
 -- arrives. How packets travel is its NetProvider's, which a host makes out of Roblox's remotes (docs/PLAN.md, M16).
