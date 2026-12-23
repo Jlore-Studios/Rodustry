@@ -235,14 +235,14 @@ function UI.init(self: UI)
 	self.traces = (require :: any)("../ui/dialogs/TraceDialog").new()
 	self.maps = (require :: any)("../ui/dialogs/EditorMapsDialog").new()
 	self.content = (require :: any)("../ui/dialogs/ContentInfoDialog").new()
-	self.planet = absent("PlanetDialog")
-	self.research = absent("ResearchDialog")
+	self.planet = (require :: any)("../ui/dialogs/PlanetDialog").new()
+	self.research = (require :: any)("../ui/dialogs/ResearchDialog").new()
 	self.mods = (require :: any)("../ui/dialogs/ModsDialog").new()
 	self.schematics = absent("SchematicsDialog")
 	self.logic = (require :: any)("../logic/LogicDialog").new()
 	self.fullText = (require :: any)("../ui/dialogs/FullTextDialog").new()
-	self.campaignComplete = absent("CampaignCompleteDialog")
-	self.campaignRules = absent("CampaignRulesDialog")
+	self.campaignComplete = (require :: any)("../ui/dialogs/CampaignCompleteDialog").new()
+	self.campaignRules = (require :: any)("../ui/dialogs/CampaignRulesDialog").new()
 
 	local scene: any = Core.scene
 	local group = scene.root

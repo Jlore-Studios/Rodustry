@@ -45,11 +45,7 @@ local BUNDLE = { ["unit.billions"] = "b", ["unit.millions"] = "mm", ["unit.thous
 -- The dialogs that init has only a stand-in for. A change that ports one takes it out of here.
 local ABSENT = {
 	discord = "DiscordDialog",
-	planet = "PlanetDialog",
-	research = "ResearchDialog",
 	schematics = "SchematicsDialog",
-	campaignComplete = "CampaignCompleteDialog",
-	campaignRules = "CampaignRulesDialog",
 }
 -- The parts that aren't elements, whose class is their module.
 local PARTS = {
@@ -231,6 +227,13 @@ local function play(case: string, mobile: boolean)
 		end
 		Core.settings = settings
 		Core.camera = Camera.new()
+		-- the planets' textures, which never come
+		Core.assets = {
+			load = function(): any
+				return {}
+			end,
+			finishLoadingAsset = function() end,
+		}
 		Vars.locales = {}
 		Vars.player = Player.create()
 		Vars.world = setmetatable({ tiles = Tiles.new(20, 10) }, World)
@@ -254,7 +257,6 @@ local function play(case: string, mobile: boolean)
 		local function none(): any
 			return Seq.new()
 		end
-		Vars.mods = { hasContentErrors = no, list = none }
 		Vars.control = { saves = { isSaving = no, getTotalPlaytime = zero, getSaveSlots = none }, input = input }
 		Vars.indexer = BlockIndexer.new()
 		Vars.renderer = { isCutscene = no, minimap = {

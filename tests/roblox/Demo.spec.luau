@@ -270,11 +270,8 @@ local tests = {
 		shown.frame(1)
 		assert.equal(Core.scene:getWidth(), 1000)
 
-		-- A dialog that isn't ported says so once, and the game goes on.
-		shown.click("Play")
-		assert.errors(function()
-			shown.click("Campaign")
-		end, "not yet ported (PlanetDialog.")
+		-- A click opens the editor's maps, and they close again.
+		shown.click("Editor")
 		shown.frame(5)
 		assert.equal(Vars.ui.maps:isShown(), true)
 		Vars.ui.maps:hide()

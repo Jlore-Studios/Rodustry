@@ -214,7 +214,7 @@ function savedialogs.game()
 		run()
 	end
 	ui.campaignRules = {
-		show = function(_: any, planet: any)
+		showPlanet = function(_: any, planet: any)
 			tell("rules of " .. planet.name)
 		end,
 	}

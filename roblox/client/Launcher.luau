@@ -15,7 +15,7 @@
 --   - block_colors.png is made by upstream's packer (tools/sprites/run.sh). In a place built without it, a block's color on
 --     a map is its own only where the code says it.
 --   - There is no code in a mod (Mods), no OpenGL to describe and no limit on frames but Roblox's.
---   - Fingers have no MobileInput yet. The menus work without it, so a phone has the plain InputHandler and a warning.
+--   - The main menu has no way to upstream's Discord server: Roblox opens no web page, and its rules keep players here.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local HostNet = require("./host/HostNet")
@@ -36,14 +36,12 @@ local Content = require(core:WaitForChild("ctype"):WaitForChild("Content")) :: a
 local ContentLoader = require(coreCore:WaitForChild("ContentLoader")) :: any
 local Control = require(coreCore:WaitForChild("Control")) :: any
 local Core = require(arc:WaitForChild("Core")) :: any
-local DesktopInput = require(core:WaitForChild("input"):WaitForChild("DesktopInput")) :: any
 local Draw = require(arc:WaitForChild("graphics"):WaitForChild("g2d"):WaitForChild("Draw")) :: any
 local Events = require(arc:WaitForChild("Events")) :: any
 local EventType = require(game_:WaitForChild("EventType")) :: any
 local FileTree = require(coreCore:WaitForChild("FileTree")) :: any
 local Fill = require(arc:WaitForChild("graphics"):WaitForChild("g2d"):WaitForChild("Fill")) :: any
 local Fonts = require(core:WaitForChild("ui"):WaitForChild("Fonts")) :: any
-local InputHandler = require(core:WaitForChild("input"):WaitForChild("InputHandler")) :: any
 local LoadRenderer = require(graphics:WaitForChild("LoadRenderer")) :: any
 local Log = require(arc:WaitForChild("util"):WaitForChild("Log")) :: any
 local Logic = require(coreCore:WaitForChild("Logic")) :: any
@@ -189,17 +187,6 @@ function Launcher.setup(self: Launcher)
 		end
 	end
 	add("logic", Logic.new())
-	Control.DesktopInput = DesktopInput
-	if Vars.mobile then
-		Log.warn("Fingers have only the menus so far: MobileInput isn't ported.")
-		Control.MobileInput = {
-			new = function(): any
-				local input = setmetatable({}, InputHandler)
-				InputHandler.construct(input)
-				return input
-			end,
-		}
-	end
 	add("control", Control.new())
 	add("renderer", Renderer.new(), nil, function()
 		stage:game()
