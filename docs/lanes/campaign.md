@@ -71,7 +71,7 @@ local campaign = world:campaign() -- sectors, research, items: plain data
 - **The owner** is any player who joined with `owner = true`: upstream's host. More than one can be, or none while the
   owner is away: the sector goes on. Everyone else is upstream's guest, and the intents below are refused to them.
 - **Intents**: `research`, `playSector` (to a base, or a launch with `loadout` and `items`), `launchPadDestination`,
-  `redirectExports`, `accelerate`, `abandonSector`, `renameSector` and `campaignRules`.
+  `redirectExports`, `accelerate`, `abandonSector`, `renameSector`, `sectorIcon` and `campaignRules`.
 - **Events**: `sectorCaptured`, `sectorLost`, `sectorInvaded`, `unlocked`, `researched`, `sectorStarted` (a launch, or a
   return), and `saveBroken`.
 - **A lost sector** doesn't end the world. It stands as it is, with everyone in it, until the owner goes somewhere.
@@ -114,9 +114,30 @@ local campaign = world:campaign() -- sectors, research, items: plain data
   next one. The player's own campaign is as it was afterwards, but for what upstream does to it too: `info.wasCaptured` of the
   same sector is set in their memory when the host's is captured, and a status effect they see is unlocked. `tools/play` has
   `MODE=campaign`, with `OWNERS` and `PLANETS`: groundZero, frozenForest and onset were looked at, on a computer and a phone.
-- **Next** (`lane/campaign-05-owner-client`): the owner's own screens. On a Roblox server the owner is a client too, so
-  upstream's research tree and planet map treat them as a guest: they see the tree without its costs, and no sectors. Until
-  then a place needs its own buttons, over `world:campaign()` and the intents.
+- **Slice 5** (`lane/campaign-05-owner-client`): the owner's own screens. In upstream the owner always hosts. On a Roblox
+  server they are a client too, whom upstream's screens would treat as a guest: a tree without its costs, and no sectors.
+  - `src/api/OwnerNews.luau` tells the clients of the owners, and nobody else, what the campaign holds: `Core.settings`' keys of
+    it, and which sectors have a save. All of it once they are in, then what has changed, twice a second and after each intent.
+    It only reads. `src/net/CampaignNews.luau` is the message, `src/net/CampaignContent.luau` which settings are a campaign's
+    and how the content reads them again (it was in `Campaign.luau`).
+  - `src/view/OwnerCampaign.luau` puts that in place of the player's own campaign for as long as they are on the server.
+    `settings.bin` has their own all the while, and the content has it again once they leave.
+  - `src/core/net/OwnedCampaign.luau` is what upstream's screens ask: `isGuest()` where Java has `net.client()`, and `ask`, by
+    which the last step of each is an intent and isn't done on the client. Nil and unused in every other game.
+  - `sectorIcon` is a new intent, for the icon that `PlanetDialog` lets a player pick.
+  - `tests/roblox/JoinOwnCampaign.spec.luau` has the whole client: research, a part of it paid, the rules, a name, an icon, a
+    launch with its loadout, a way back, a sector given up, and the player's own campaign afterwards.
+    `tests/view/OwnerCampaign.spec.luau` and `CampaignOwner.spec` have the rest. `tools/play` with `OWNERS=Ana` was looked at
+    on Serpulo (computer) and Erekir (phone).
+
+## Decisions for the owner's screens
+
+- **The launch has no animation**, as for everyone on the server.
+- **The server decides.** A screen shows what was asked only once the server says so, but for a sector's name, its icon and a
+  pad's destination, which show at once.
+- **Clearing a campaign** in the settings' data menu is off while the player is on such a server: what is there isn't theirs.
+  Clearing everything clears their own, as it says.
+- **More than one owner** see the same, each as it changes.
 
 ## For the host lane
 
@@ -127,7 +148,9 @@ first two.
   itself: there is no `roundOver`, and going from sector to sector is the same round. `planets` is what
   `ContentFilter` asks for too, so the assets of the other planet stay on the server.
 - **Whose it is**: `Game`'s `join` has to pass `owner = true` for the campaign's owner. Everyone else's intents for it are
-  refused by the world, so nothing else has to check.
+  refused by the world, so nothing else has to check. With that, the owner's
+  client has upstream's screens for it: `roblox/client/Stage.luau` listens already, and `Outbox` passes on the intents.
+  `tests/roblox/owning.luau` does it for the specs and `tools/play`, and can go then.
 - **Its files**: `basepartnames`, `baseparts/` and `maps/`, which `roblox/server/Files.luau` gives already.
 - **Keeping it**: `saveCampaign()` after `sectorStarted`, `sectorCaptured` and `sectorLost`, every few minutes, and in
   `BindToClose`. It takes about as long as a save of the map. The first of those events comes with the world itself. A key

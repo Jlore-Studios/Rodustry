@@ -329,6 +329,21 @@ tests["a campaign's owner has upstream's screens for it, and their own campaign 
 		assert.equal(OwnerCampaign.isOwner(), false)
 		assert.equal(campaignOf(Core.settings), kept)
 		assert.equal(own(), mine)
+
+		-- A connection that is lost. It is the third session: to leave ended the first and began another.
+		Vars.ui.join:connect("roblox", Vars.port)
+		shown.frame(5)
+		for _, fired in moments.joined do
+			serving.fire(player, fired, 3)
+			shown.frame(1)
+		end
+		assert.equal({ OwnerCampaign.isOwner(), Vars.state:isGame() }, { true, true })
+		assert.equal(content:block("duo").unlocked, false)
+		Vars.net.provider:lost("timeout")
+		shown.frame(30)
+		assert.equal({ OwnerCampaign.isOwner(), Vars.state:isMenu() }, { false, true })
+		assert.equal(campaignOf(Core.settings), kept)
+		assert.equal(own(), mine)
 	end, function(player)
 		local files = table.clone(player.files)
 		files["bundles/bundle.properties"] = fs.readFile(ASSETS .. "bundles/bundle.properties")

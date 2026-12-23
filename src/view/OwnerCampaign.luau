@@ -308,14 +308,24 @@ function OwnerCampaign.listen(netClient: any)
 			hear(news)
 		end
 	end)
-	-- A game ends as the owner goes from one sector to the next, too, but not the connection.
+	local function left()
+		read = CampaignNews.reader()
+		if mine ~= nil then
+			leave()
+		end
+	end
 	Events.on(EventType.ResetEvent, function()
 		if not Vars.net:client() then
-			read = CampaignNews.reader()
-			if mine ~= nil then
-				leave()
-			end
+			left()
+			return
 		end
+		-- The owner goes from one sector to the next, and NetClient waits for the world, or the connection is lost: as in
+		-- upstream, net.client() still holds then.
+		Core.app:post(function()
+			if mine ~= nil and Vars.state:isMenu() and not netClient:isConnecting() then
+				left()
+			end
+		end)
 	end)
 end
 
