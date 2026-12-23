@@ -339,6 +339,34 @@ local tests = {
 		end)
 	end,
 
+	["a unit that is hit flashes white"] = function()
+		with(true, nil, function(shown)
+			local unit = Vars.content:unit("dagger"):create(Vars.player.team)
+			unit:set(330, 200)
+			unit:add()
+			local body = Vars.content:unit("dagger").region.texture.name
+			-- How solid the white parts of the unit's body are.
+			local function flash(): number
+				shown.frame(330, 200)
+				local image = nil
+				for _, kept in shown.view.whites.kept do
+					image = if kept.name == body then kept.image else image
+				end
+				local on = if image ~= nil then shown.showing(image) else {}
+				return if #on == 0 then 0 else 1 - on[1]:FindFirstChildOfClass("Decal").Transparency
+			end
+			assert.equal(flash(), 0)
+			unit.hitTime = 1
+			-- The first frame asks for the images.
+			flash()
+			assert.near(flash(), 1, 0.01)
+			unit.hitTime = 0.5
+			assert.near(flash(), 0.5, 0.01)
+			unit.hitTime = 0
+			assert.equal(flash(), 0)
+		end)
+	end,
+
 	["the dark is one image over what is seen, lit where the renderer's lights are"] = function()
 		with(false, nil, function(shown)
 			Vars.state.rules.lighting = true

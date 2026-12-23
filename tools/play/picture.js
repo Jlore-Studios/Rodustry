@@ -37,7 +37,7 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
   };
   // Those made as the game ran: their pixels, and the images drawn over them.
   for (const name in shown.images) {
-    const { width, height, pixels, painted } = shown.images[name];
+    const { width, height, pixels, painted, white } = shown.images[name];
     const canvas = canvasOf(width, height);
     const context = canvas.getContext('2d');
     if (pixels) {
@@ -49,6 +49,12 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
       context.setTransform(1, 0, 0, 1, x, y);
       context.rotate((rotation * Math.PI) / 180);
       context.drawImage(images[image], ...from, ...size, -w / 2, -h / 2, w, h);
+    }
+    if (white) {
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      context.globalCompositeOperation = 'source-in';
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, width, height);
     }
     images[name] = canvas;
   }

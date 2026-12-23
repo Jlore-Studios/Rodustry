@@ -7,6 +7,7 @@
 --                                             u2 below u gives them mirrored left to right, and v2 below v top to
 --                                             bottom: Roblox doesn't say that it draws an image by a scale below 0.
 --   sources:ask(name, u, v, u2, v2, done)     calls done(pixels) now if they are here, or once they are. Never yields.
+--   sources:fresh(name, u, v, u2, v2)         the pixels as the caller's own, to change. Yields each time.
 --
 -- An EditableImage can only load images whose owner owns the experience too. One that can't be read is told once in the
 -- output, and is nil from then on. So is a sprite without an image, which isn't told.
@@ -174,6 +175,10 @@ function Sources.get(self: Sources, name: string, u: number, v: number, u2: numb
 		end
 	end
 	return known.pixels
+end
+
+function Sources.fresh(self: Sources, name: string, u: number, v: number, u2: number, v2: number): EditableImage?
+	return load(self, name, u, v, u2, v2)
 end
 
 function Sources.ask(

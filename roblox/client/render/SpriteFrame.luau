@@ -5,7 +5,8 @@
 -- earlier frame made, and the backend hears only of what differs from that frame.
 --
 -- What it can't show the way upstream's shader does:
---   - A mix color turns the tint toward it, where upstream turns the pixel toward it.
+--   - A mix color turns the tint toward it, where upstream turns the pixel toward it. With white images (whites), the
+--     sprite has one of its own over it, in that color.
 --   - Additive blending draws as normal blending.
 --   - A quad's four colors become their average, and a quad of a texture that isn't a rectangle shows no texture. But
 --     quads that make a disc, one color in the middle and another at the edge (Fill.light), are one (discs).
@@ -84,6 +85,13 @@ export type Options = {
 	borders: { [any]: number }?,
 	-- The images of discs whose color changes toward the edge.
 	discs: Discs?,
+	-- Images' white shapes, for mix colors.
+	whites: Whites?,
+}
+
+-- Whites.luau's side of this.
+export type Whites = {
+	get: (self: any, name: string, u: number, v: number, u2: number, v2: number) -> any?,
 }
 
 -- Discs.luau's side of this.
@@ -256,6 +264,10 @@ local STILL = 0.0025
 local STILL_TURN = 0.01
 -- How far apart two corners of a disc's quads may be that are the same one, in the list's units.
 local AROUND = 0.01
+-- A mix color this faint, of 255, is only a tint: it isn't worth a sprite.
+local FAINT = 26
+-- And one from here on is the whole color: a packed color's alpha is even (Color.toFloatBits).
+local MIXED = 254
 
 function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFrame
 	local given: Options = options or {}
@@ -1038,6 +1050,53 @@ function SpriteFrame.hide(self: SpriteFrame)
 	end
 end
 
+-- Shows an image as a texture's part has it.
+function SpriteFrame.image(
+	self: SpriteFrame,
+	shown: Shown,
+	texture: any,
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	rotation: number,
+	flipX: boolean,
+	flipY: boolean,
+	color: number,
+	alpha: number
+)
+	local pool = shown.pool
+	if pool == nil then
+		return
+	end
+	if shown.grown and not self.scissored then
+		width, height = math.abs(width), math.abs(height)
+		local level = self.levels:place(x, y, width, height, rotation)
+		local moveX = shown.moveX * width * (if flipX then -1 else 1)
+		local moveY = shown.moveY * height * (if flipY then -1 else 1)
+		if rotation ~= 0 then
+			local cos, sin = math.cos(math.rad(rotation)), math.sin(math.rad(rotation))
+			moveX, moveY = moveX * cos - moveY * sin, moveX * sin + moveY * cos
+		end
+		width, height = width * shown.growX, height * shown.growY
+		show(self, pool, x + moveX, y + moveY, level, rotation, width, height, flipX, flipY, color, alpha)
+		return
+	end
+	if shown.grown then
+		-- A scissor cuts the part, so the part it is.
+		pool = imagePool(self, nameOf(texture), shown.u, shown.v, shown.u2, shown.v2)
+	end
+	if pool.look.kind ~= "image" then
+		flipX, flipY = false, false
+	end
+	local any_: boolean
+	any_, x, y, width, height = clipped(self, pool.look.kind, x, y, math.abs(width), math.abs(height), rotation)
+	if any_ then
+		local level = self.levels:place(x, y, width, height, rotation)
+		show(self, pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
+	end
+end
+
 -- How many quads from command i on make a disc: each from the middle over two sides of it, in the middle's color there
 -- and in the edge's elsewhere. 0 if they don't.
 local function discAt(list: any, i: number): number
@@ -1139,7 +1198,7 @@ function SpriteFrame.draw(
 		return x + reach < left or x - reach > right or y + reach < bottom or y - reach > top
 	end
 
-	local images = self.options.images
+	local images, whites = self.options.images, self.options.whites
 	local SPRITE, QUAD, CALL = list.SPRITE, list.QUAD, list.CALL
 	local rest = self.options.rest
 	for i = 0, list.count - 1 do
@@ -1222,32 +1281,26 @@ function SpriteFrame.draw(
 				)
 				continue
 			end
-			if shown.grown and not self.scissored then
-				width, height = math.abs(width), math.abs(height)
-				local level = levels:place(x, y, width, height, rotation)
-				local moveX = shown.moveX * width * (if flipX then -1 else 1)
-				local moveY = shown.moveY * height * (if flipY then -1 else 1)
-				if rotation ~= 0 then
-					local cos, sin = math.cos(math.rad(rotation)), math.sin(math.rad(rotation))
-					moveX, moveY = moveX * cos - moveY * sin, moveX * sin + moveY * cos
+			if whites ~= nil and pool.look.kind == "image" and bit32.rshift(list:mixColor(i), 24) > FAINT then
+				local white = whites:get(nameOf(texture), shown.u, shown.v, shown.u2, shown.v2)
+				if white ~= nil then
+					local mix = list:mixColor(i)
+					local mixed, own = bit32.rshift(mix, 24), tint(list, list:color(i), 0)
+					if mixed < MIXED then
+						self:image(shown, texture, x, y, width, height, rotation, flipX, flipY, own, alpha)
+					end
+					color, alpha =
+						tint(list, list:color(i), bit32.bor(mix, 0xff000000)), alpha * math.min(1, mixed / MIXED)
+					pool = objectPool(self, white, 0, 0, 1, 1)
+					width, height = math.abs(width), math.abs(height)
+					if clipped(self, "image", x, y, width, height, rotation) then
+						local level = levels:place(x, y, width, height, rotation)
+						show(self, pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
+					end
+					continue
 				end
-				width, height = width * shown.growX, height * shown.growY
-				show(self, pool, x + moveX, y + moveY, level, rotation, width, height, flipX, flipY, color, alpha)
-				continue
 			end
-			if shown.grown then
-				-- A scissor cuts the part, so the part it is.
-				pool = imagePool(self, nameOf(texture), shown.u, shown.v, shown.u2, shown.v2)
-			end
-			if pool.look.kind ~= "image" then
-				flipX, flipY = false, false
-			end
-			local any_: boolean
-			any_, x, y, width, height = clipped(self, pool.look.kind, x, y, math.abs(width), math.abs(height), rotation)
-			if any_ then
-				local level = levels:place(x, y, width, height, rotation)
-				show(self, pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
-			end
+			self:image(shown, texture, x, y, width, height, rotation, flipX, flipY, color, alpha)
 		elseif kind == QUAD then
 			local discs = self.options.discs
 			local count = if discs ~= nil then discAt(list, i) else 0

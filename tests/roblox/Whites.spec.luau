@@ -1,0 +1,69 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Sprites' white shapes (roblox/client/render/Whites), which a mix color is shown with.
+local assert = require("../assert")
+local host = require("./host")
+local pixels = require("./pixels")
+local Assets = require("../../roblox/client/render/Assets")
+
+local function setup(count: number): (any, any, any)
+	local world = host.new()
+	local service = pixels.service()
+	world.services.AssetService = service
+	local create = service.CreateEditableImageAsync
+	service.CreateEditableImageAsync = function(self: any, content: any): any
+		local image = create(self, content)
+		for i = 0, 32 * 32 - 1 do
+			buffer.writeu32(image.data, i * 4, bit32.bor(0x302010, bit32.lshift(i % 256, 24)))
+		end
+		return image
+	end
+	local assets = Assets.new()
+	for n = 1, count do
+		assets:add({ [`s{n}`] = { image = `rbxassetid://{n}`, width = 32, height = 32 } })
+	end
+	local sources = world.load("roblox/client/render/Sources").new(assets)
+	return world.load("roblox/client/render/Whites").new(sources), service, sources
+end
+
+return {
+	["a sprite's part is white, as clear as it was, and made once"] = function()
+		local whites, service, sources = setup(1)
+		whites:get("s1", 0.25, 0, 0.75, 1)
+		local image = whites:get("s1", 0.25, 0, 0.75, 1)
+		assert.equal(image.Size.X, 16)
+		assert.equal(image.Size.Y, 32)
+		for x = 0, 15 do
+			local r, g, b, a = pixels.at(image, x, 3)
+			assert.equal({ r, g, b, a }, { 255, 255, 255, 3 * 32 + 8 + x })
+		end
+		assert.equal(#service.read, 1)
+		assert.equal(service.count(), 1)
+		-- The pixels that others draw with keep their colors.
+		assert.equal((pixels.at(sources:get("s1", 0.25, 0, 0.75, 1), 0, 3)), 0x10)
+	end,
+
+	["what can't be had is asked for again only once there are more images"] = function()
+		local whites, service = setup(1)
+		assert.equal(whites:get("none", 0, 0, 1, 1), nil)
+		service.locked["rbxassetid://1"] = true
+		for _ = 1, 3 do
+			assert.equal(whites:get("s1", 0, 0, 1, 1), nil)
+		end
+		assert.equal(#service.read, 1)
+		service.locked["rbxassetid://1"] = nil
+		whites:retry()
+		whites:get("s1", 0, 0, 1, 1)
+		assert.truthy(whites:get("s1", 0, 0, 1, 1) ~= nil)
+	end,
+
+	["there are at most 8 MB of them"] = function()
+		local whites, service = setup(3)
+		whites:get("s1", 0, 0, 1, 1)
+		assert.equal(whites.pixels, 32 * 32)
+		whites.pixels = 2 * 1048576
+		whites:get("s2", 0, 0, 1, 1)
+		assert.equal(whites:get("s2", 0, 0, 1, 1), nil)
+		assert.equal(service.count(), 1)
+	end,
+}

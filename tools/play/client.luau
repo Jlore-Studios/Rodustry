@@ -134,17 +134,17 @@ world.services.AssetService = service
 local contents: { [string]: any } = {}
 local makeContent = service.CreateDataModelContentAsync
 function service.CreateDataModelContentAsync(self: any, content: any): (any, any)
-	local result, made = makeContent(self, content)
+	local result, opaque = makeContent(self, content)
 	for image, of in world.contents do
-		if of == content and made ~= nil then
+		if of == content and opaque ~= nil then
 			local data = if image.painted == nil then buffer.create(buffer.len(image.data)) else nil
 			if data ~= nil then
 				buffer.copy(data, 0, image.data)
 			end
-			contents[made.Uri] = { Size = image.Size, painted = image.painted, data = data }
+			contents[opaque.Uri] = { Size = image.Size, painted = image.painted, data = data }
 		end
 	end
-	return result, made
+	return result, opaque
 end
 local folder = clients.scenery(player, function() end)
 player.camera.ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT)
@@ -177,6 +177,32 @@ world.load("roblox/client/render/FloorBaker").paint = function(
 		end
 	end
 	return false
+end
+-- And what has only its shape left, white.
+world.load("roblox/client/render/Sources").fresh = function(
+	self: any,
+	name: string,
+	u: number,
+	v: number,
+	u2: number,
+	v2: number
+): any
+	local a = self.assets:get(name)
+	if a == nil then
+		return nil
+	end
+	local size = roblox.Vector2.new(math.round((u2 - u) * a.width), math.round((v2 - v) * a.height))
+	local image = service:CreateEditableImage({ Size = size })
+	image.white = true
+	image.painted = {
+		{
+			image = a.image,
+			from = { (a.left or 0) + u * a.width, (a.top or 0) + v * a.height },
+			size = { size.X, size.Y },
+			to = { size.X / 2, size.Y / 2, size.X, size.Y, 0 },
+		},
+	}
+	return image
 end
 world.load("roblox/client/render/Assets").new = function(): any
 	return player.assets
@@ -356,7 +382,8 @@ local function read(object: any, property: string): string?
 	end
 	local image = if uri ~= nil then contents[uri] else nil
 	if image ~= nil and pictures[uri] == nil then
-		local picture: any = { width = image.Size.X, height = image.Size.Y, painted = image.painted or {} }
+		local picture: any =
+			{ width = image.Size.X, height = image.Size.Y, painted = image.painted or {}, white = image.white }
 		-- One that is painted has nothing else.
 		if image.painted == nil then
 			picture.file = `{snapped}-{string.gsub(uri, ":", "")}.rgba`

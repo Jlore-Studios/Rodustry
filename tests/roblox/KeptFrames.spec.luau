@@ -410,6 +410,69 @@ local tests = {
 		sprites:destroy()
 	end,
 
+	["a mix color is the sprite's white shape over it"] = function()
+		local white, asked = { Size = 1 }, {}
+		local whites = {
+			get = function(_self: any, name: string, ...: number): any
+				table.insert(asked, { name, ... })
+				return white
+			end,
+		}
+		local _, sprites, frame = setup({ whites = whites })
+		local region = Core.atlas:find("duo")
+		local function drawnWith(color: any, amount: number, tint_: any?): { any }
+			return frame(function()
+				Draw.color(tint_ or Color.white)
+				Draw.mixcol(color, amount)
+				Draw.rect(region, 10, 20, -8, 8, 30)
+				Draw.reset()
+			end)
+		end
+		local function sorted(visible: { any }): (any, any)
+			table.sort(visible, function(a: any, b: any): boolean
+				return a.level < b.level
+			end)
+			return visible[1], visible[2]
+		end
+		local visible = drawnWith(Color.white, 0.5)
+		assert.equal(#visible, 2)
+		local own, over = sorted(visible)
+		assert.equal(own.look.object, nil)
+		assert.near(own.a, 1, 0.01)
+		assert.equal(over.look.object, white)
+		assert.near(over.a, 0.5, 0.01)
+		assert.near(over.width, 8, 1e-6)
+		assert.near(over.x, 10, 1e-6)
+		assert.near(over.rotation, 30, 1e-6)
+		assert.equal(over.flipX, own.flipX)
+		assert.truthy(over.level > own.level)
+		assert.equal(asked[1], { region.texture.name, region.u, region.v, region.u2, region.v2 })
+		-- The batch's shader multiplies the mixed color with the sprite's, whose alpha both have.
+		own, over = sorted(drawnWith(Color.valueOf("ff8000"), 0.5, Color.valueOf("80ff0080")))
+		assert.near(own.r, 0.5, 0.01)
+		assert.near(own.g, 1, 0.01)
+		assert.near(own.a, 0.5, 0.01)
+		assert.near(over.r, 0.5, 0.01)
+		assert.near(over.g, 0.5, 0.01)
+		assert.near(over.a, 0.25, 0.01)
+		-- All of it: the sprite itself isn't seen. Hardly any: it isn't worth a sprite.
+		visible = drawnWith(Color.white, 1)
+		assert.equal(#visible, 1)
+		assert.equal(visible[1].look.object, white)
+		assert.near(visible[1].a, 1, 1e-6)
+		visible = drawnWith(Color.white, 0.1)
+		assert.equal(#visible, 1)
+		assert.equal(visible[1].look.object, nil)
+		-- While there is no white image, the tint turns toward the color.
+		whites.get = function(): any
+			return nil
+		end
+		visible = drawnWith(Color.valueOf("ff0000"), 0.5)
+		assert.equal(#visible, 1)
+		assert.near(visible[1].g, 0.5, 0.01)
+		sprites:destroy()
+	end,
+
 	["a mask shows as all of the map, whichever part is asked for, right side up"] = function()
 		local buffer = FrameBuffer.new(10, 20)
 		local images = newImages({})
