@@ -67,12 +67,12 @@ function SpawnPathFilter.apply(self: any, tiles: any, _input: any)
 
 	local radius = self.radius
 	for _, core in cores do
-		for _, spawn in spawns do
+		for _, enemy in spawns do
 			local path = Astar.pathfind(
 				core.x,
 				core.y,
-				spawn.x,
-				spawn.y,
+				enemy.x,
+				enemy.y,
 				function(t: any): number
 					return if t:solid() then 100 else 1
 				end,

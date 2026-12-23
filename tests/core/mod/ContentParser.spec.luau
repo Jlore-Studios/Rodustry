@@ -33,9 +33,8 @@ local PROGRESS_PATH = "data/upstream/vectors/mod-progress.json"
 local PENDING: { [string]: { string } } = {
 	-- MassDriver makes no bolt yet (its header says why), so the ids after it are one less.
 	driver = { "block/pack-thrower.bullet", "bullet#203 is made" },
-	-- FileMapGenerator and AsteroidGenerator (the maps lane).
-	sector = { "SectorPreset: not yet ported (map generators)" },
-	generator = { "not yet ported (mindustry.maps.planet.AsteroidGenerator)" },
+	-- A preset's map, which Java looks for and doesn't find (Maps.loadInternalMap, the saves lane).
+	sector = { "FileMapGenerator: not yet ported (Maps.loadInternalMap)" },
 }
 
 local function chain(thrown: any): { string }
@@ -157,6 +156,10 @@ tests["a pack's files become what Java's parser makes of them"] = function()
 	local restore = patches.launch()
 	Log.useColors = false
 	local base = Vars.content
+	-- The game has its maps when a pack loads, so a preset's generator asks them for its file.
+	local anyVars: any = Vars
+	local maps = anyVars.maps
+	anyVars.maps = {}
 	local failures = {}
 	for i, pack in packs do
 		Vars.content = base:copy()
@@ -186,6 +189,7 @@ tests["a pack's files become what Java's parser makes of them"] = function()
 		end
 	end
 	restore()
+	anyVars.maps = maps
 	assert.equal(table.concat(failures, "\n"), "")
 end
 
