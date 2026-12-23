@@ -156,7 +156,8 @@ See [LANES.md](../LANES.md).
     `Host` drops a pack's effects with its game, so every machine gives the next pack's the same ids.
   - HANDOFF.md's open problem about a constructor that makes other content is settled by this: `MassDriver` makes its
     bolt, and what the base content's constructors make is dropped for the dump's when `ContentData.finish` ends.
-- **Found on train/1223-1700, for other lanes** (each fails there without slice 14):
+- **Found on train/1223-1700, for other lanes** (each fails there without slice 14;
+  `lane/units-15-second-reading` has newer versions of all three specs):
   - `Damage.spec`, "an explosion has its limits" and the random worlds: `Damage.dynamicExplosion` now makes fireballs with
     `Call.createBullet`, and the spec counts them in `Bullets.fireball.createNet` (world, entities).
   - `WeaponVectors.spec`: `Weapon.update` turns a continuous weapon's bullet with `rotation(angle)`, and the spec's
