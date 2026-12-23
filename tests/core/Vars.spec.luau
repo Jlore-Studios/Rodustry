@@ -74,7 +74,8 @@ return {
 
 	["init lists the locales by their names, as Java's, and the router's last"] = function()
 		local want: any
-		for _, row in json.decode(fs.readFile("data/upstream/vectors/world-vars.json")).init :: any do
+		local java: any = json.decode(fs.readFile("data/upstream/vectors/world-vars.json"))
+		for _, row in java.init do
 			if row[1] == "locales" then
 				want = row[3]
 			end
@@ -95,7 +96,8 @@ return {
 							return there
 						end,
 						readString = function(): string
-							return fs.readFile("upstream/mindustry/core/assets/" .. path)
+							assert.equal(path, "locales")
+							return table.concat(java.localeFile, "\n")
 						end,
 					}
 				end,
@@ -130,18 +132,10 @@ return {
 		local without = {}
 		for _, name in
 			{
-				"forceBeServers",
 				"skipModCode",
-				"loadedServerCache",
-				"fetchedServers",
-				"ghApi",
 				"discordURL",
-				"modGuideURL",
 				"patchesGuideURL",
 				"reportIssueURL",
-				"serverJsonBeURLs",
-				"serverJsonURLs",
-				"modJsonURLs",
 				"steamBansURLs",
 			}
 		do
@@ -182,12 +176,12 @@ return {
 			Vars.init()
 			local files = 0
 			for _, row in java.init do
-				if row[2] == "file" and row[1] ~= "bebuildDirectory" and row[1] ~= "serverCacheFile" then
+				if row[2] == "file" and row[1] ~= "bebuildDirectory" then
 					files += 1
 					assert.equal(Vars[row[1]]:absolutePath(), "/tmp/vars-spec" .. row[3], row[1])
 				end
 			end
-			assert.equal(files, 9)
+			assert.equal(files, 10)
 			assert.equal(Vars.modDirectory:exists(), true)
 
 			-- A launch that never finished leaves its file behind.
