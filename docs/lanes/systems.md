@@ -75,6 +75,9 @@ Decisions, each also in its module's header:
     and `UIInit.spec` compares its tree and what it draws. The editor needs a map and its renderer, so only its class is
     compared here (`VectorsEditorScreen.java` opens it). EffectsDialog leaves its own batch as Core.batch, as init's does,
     so both sides put it back.
+  - For the coordinator and `saves`: `EditorRenderer.spec` on the train leaves out the transforms, since the vectors had
+    none, and `lane/saves-08-frames` records them. Together they fail. This branch has the spec from before that filter
+    (blob `09029055`), which compares them, with the new vectors.
   - `LogicBuilds.spec` links to a real router, now that RouterBuild is in.
   - A case that presses a button has to release the same one: a Scene's touch focus outlives its dialog, and a canvas
     then reads a pixmap that is gone.
