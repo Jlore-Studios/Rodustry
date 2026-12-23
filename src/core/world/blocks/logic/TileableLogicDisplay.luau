@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/logic/TileableLogicDisplay.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, MergeBuffer, linkDisplays and TileableLogicDisplayBuild; no drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: all but display's label (UI).
 
 -- A display that tiles: a rectangle of these links into one screen,
 -- rooted at its bottom-left building, of 32 pixels a tile inside a
@@ -8,20 +8,36 @@
 --
 -- The translation: MergeBuffer, upstream's package-private holder of a
 -- replaced root's old buffer and where it sat, is TileableLogicDisplay's
--- MergeBuffer, its buffer nil until the frame buffers land. The four
--- protected statics the linking walk shares are module fields, as
--- statics are. The 47 tile regions load with the atlas upstream, so
--- tileRegion stays nil, as every region does.
+-- MergeBuffer. The four protected statics the linking walk shares are
+-- module fields, as statics are. A screen's layer has a little of its
+-- buffer's identity hash in it, so that screens don't share one. Java's
+-- is arbitrary. Obj's counts from 1, which would be too little for a
+-- float to tell apart, so it is spread out by the golden ratio.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building's merged drawing over TileBitmask, and display (UI).
+--   - display (UI), which says that a screen is too large.
+local Blending = require("../../../arc/graphics/Blending")
+local Core = require("../../../arc/Core")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local FrameBuffer = require("../../../arc/graphics/gl/FrameBuffer")
 local Geometry = require("../../../arc/math/geom/Geometry")
 local IntSet = require("../../../arc/struct/IntSet")
+local Layer = require("../../../graphics/Layer")
 local LAccess = require("../../../logic/LAccess")
 local LogicDisplay = require("./LogicDisplay")
 local Building: any = require("../../../entities/Building")
 local ObjectSet = require("../../../arc/struct/ObjectSet")
+local Num = require("../../../java/Num")
+local Obj = require("../../../java/Obj")
 local Seq = require("../../../arc/struct/Seq")
+local TileBitmask = require("../TileBitmask")
+local Tmp = require("../../../arc/util/Tmp")
+local Vars: any = require("../../../Vars")
+
+local f32 = Num.f32
+
+-- A millionth, times the golden ratio less 1: what an identity hash counts for in a screen's layer.
+local HASH_STEP = 618_034
 
 local TileableLogicDisplay = setmetatable({}, LogicDisplay)
 TileableLogicDisplay.__index = TileableLogicDisplay
@@ -197,8 +213,139 @@ function TileableLogicDisplayBuild.onProximityUpdate(self: any)
 	end
 end
 
-function TileableLogicDisplayBuild.draw(_self: any)
-	notPorted("rendering")
+local function newBuffer(self: any): any
+	local frame = 2 * self.block.frameSize
+	return FrameBuffer.new(32 * self.tilesWidth - frame, 32 * self.tilesHeight - frame)
+end
+
+-- The frame around this tile, which has none towards another tile of the display.
+local function drawFrame(self: any)
+	Draw.rect(self.block.tileRegion[TileBitmask.values[self.bits + 1] + 1], self.x, self.y)
+end
+
+local function drawFull(self: any)
+	local buffer = self.rootDisplay.buffer
+	if buffer ~= nil then
+		local tilesize = Vars.tilesize
+		local cx = f32(self.x + tilesize * (self.tilesWidth - 1 - 2 * (self.tile.x - self.originX)) / 2)
+		local cy = f32(self.y + tilesize * (self.tilesHeight - 1 - 2 * (self.tile.y - self.originY)) / 2)
+		local scale = f32(self.block.scaleFactor * Draw.sclField)
+		Draw.rect(
+			Draw.wrap(buffer:getTexture()),
+			cx,
+			cy,
+			f32(buffer:getWidth() * scale),
+			f32(-buffer:getHeight() * scale)
+		)
+	end
+end
+
+local function drawTile(self: any)
+	local buffer = self.rootDisplay.buffer
+	if buffer ~= nil then
+		local rtx, rty = self.tile.x - self.originX, self.tile.y - self.originY
+		local frameSize = self.block.frameSize
+
+		-- Offset the region to account for the display frame (6 pixels)
+		Tmp.tr1:set(buffer:getTexture(), rtx * 32 - frameSize, rty * 32 - frameSize, 32, 32)
+		Draw.rect(Tmp.tr1, self.x, self.y, Vars.tilesize, -Vars.tilesize)
+	else
+		Draw.rect(self.block.backRegion, self.x, self.y)
+	end
+end
+
+-- Makes a root's buffer, with what the displays that it is made of showed.
+local function mergeBuffers(self: any, root: any)
+	if root.buffer == nil then
+		root.buffer = newBuffer(self)
+
+		Tmp.m1:set(Draw.proj())
+		Tmp.m2:set(Draw.trans())
+		Draw.proj(0, 0, root.buffer:getWidth(), root.buffer:getHeight())
+
+		--clear the buffer - some OSs leave garbage in it
+		root.buffer:begin(self.block.backgroundColor)
+		if root.prevBuffers ~= nil then
+			for _, other in root.prevBuffers do
+				local width, height = other.buffer:getWidth(), other.buffer:getHeight()
+				Draw.rect(
+					Draw.wrap(other.buffer:getTexture()),
+					(other.x - self.originX) * 32 + width / 2,
+					(other.y - self.originY) * 32 + height / 2,
+					width,
+					-height
+				)
+				Draw.flush()
+			end
+		end
+
+		root.buffer:end_()
+		Draw.proj(Tmp.m1)
+		Draw.trans(Tmp.m2)
+		Draw.reset()
+	end
+
+	if root.prevBuffers ~= nil then
+		for _, other in root.prevBuffers do
+			-- Upstream asks isDisposed() first, which a FrameBuffer always answers with false.
+			other.buffer:dispose()
+		end
+		root.prevBuffers:clear()
+	end
+end
+
+function TileableLogicDisplayBuild.draw(self: any)
+	local block = self.block
+	--don't even bother processing anything when displays are off.
+	if not Vars.renderer.drawDisplays then
+		Draw.rect(block.backRegion, self.x, self.y)
+		drawFrame(self)
+		return
+	end
+
+	local root = self.rootDisplay
+
+	if
+		root.buffer == nil
+		and self.tilesWidth <= block.maxDisplayDimensions
+		and self.tilesHeight <= block.maxDisplayDimensions
+	then
+		Draw.draw(Draw.z(), function()
+			mergeBuffers(self, root)
+		end)
+	end
+
+	root:processCommands()
+
+	local offset = 0.001
+	if root.buffer ~= nil then
+		offset += Obj.identityHashCode(root.buffer) * HASH_STEP % 1_000_000 / 1_000_000 * 0.01
+	end
+
+	Draw.z(f32(Layer.block + offset))
+
+	if self.rectangular and root.buffer ~= nil then
+		--the first tile to be processed in this frame draws the entire buffer at once
+		if root.frameId ~= Core.graphics:getFrameId() then
+			root.frameId = Core.graphics:getFrameId()
+			Draw.blend(Blending.disabled)
+			Draw.draw(Draw.z(), function()
+				drawFull(self)
+			end)
+			Draw.blend()
+		end
+	else
+		Draw.blend(Blending.disabled)
+		Draw.draw(Draw.z(), function()
+			drawTile(self)
+		end)
+		Draw.blend()
+	end
+
+	if self.bits ~= 255 then
+		Draw.z(f32(Layer.block + 0.02))
+		drawFrame(self)
+	end
 end
 
 function TileableLogicDisplayBuild.drawLongSeq(self: any, graphicsBuffer: any)
@@ -209,8 +356,14 @@ function TileableLogicDisplayBuild.drawLongSeq(self: any, graphicsBuffer: any)
 	end
 end
 
-function TileableLogicDisplayBuild.ensureBuffer(_self: any)
-	notPorted("rendering")
+function TileableLogicDisplayBuild.ensureBuffer(self: any)
+	local root = self.rootDisplay
+	if root.buffer == nil then
+		root.buffer = newBuffer(self)
+		--clear the buffer - some OSs leave garbage in it
+		root.buffer:begin(self.block.backgroundColor)
+		root.buffer:end_()
+	end
 end
 
 function TileableLogicDisplayBuild.updateOthers(self: any)

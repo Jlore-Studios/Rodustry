@@ -37,10 +37,6 @@ local chunkSize = 60
 -- chunksX and chunksY are how many chunks go across and up.
 export type EditorRenderer = any
 
-local function notPorted(what: string): never
-	error(`EditorRenderer: not yet ported ({what})`, 3)
-end
-
 -- Vars.renderer.blocks, or nil in a headless game without one.
 local function blockRenderer(): any
 	if Vars.renderer ~= nil then
@@ -48,7 +44,7 @@ local function blockRenderer(): any
 	elseif Vars.headless then
 		return nil
 	end
-	return notPorted("renderer")
+	error("NullPointerException: Vars.renderer is null", 2)
 end
 
 function EditorRenderer.new(): EditorRenderer
@@ -102,7 +98,7 @@ end
 function EditorRenderer.draw(self: EditorRenderer, tx: number, ty: number, tw: number, th: number)
 	local renderer, editor, world, camera = Vars.renderer, Vars.editor, Vars.world, Core.camera
 	if renderer == nil then
-		notPorted("draw, a client's")
+		error("NullPointerException: Vars.renderer is null", 2)
 	end
 	local blocks = renderer.blocks
 

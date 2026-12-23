@@ -21,6 +21,7 @@ local InflaterInputStream = require("../src/core/java/InflaterInputStream")
 local JavaArray = require("../src/core/java/JavaArray")
 local JavaNumber = require("../src/core/java/JavaNumber")
 local Liquids = require("../src/core/content/Liquids")
+local Lightning = require("../src/core/entities/Lightning")
 local Logic = require("../src/core/core/Logic")
 local MapObjectives = require("../src/core/game/MapObjectives") :: any
 local Mathf = require("../src/core/arc/math/Mathf")
@@ -84,7 +85,8 @@ function savefiles.inGame(tests: { [string]: () -> () }): { [string]: () -> () }
 			end
 		end
 	end
-	return keep({ Core, Vars, Version, EntityGroup, FileSystem }, wrapped)
+	-- Lightning, as a played map moves its next seed on.
+	return keep({ Core, Vars, Version, EntityGroup, FileSystem, Lightning }, wrapped)
 end
 
 -- The game's own files, copied from upstream's when they are asked for.

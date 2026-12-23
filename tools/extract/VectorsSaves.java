@@ -64,6 +64,8 @@ public class VectorsSaves{
         inGame(() -> {
             save(dir, "types", types());
             save(dir, "json", json());
+            save(dir, "clients", clients());
+            save(dir, "menus", menus());
             save(dir, "files", files());
             save(dir, "scenes", scenes());
             save(dir, "versions", versions());
@@ -72,8 +74,6 @@ public class VectorsSaves{
             save(dir, "broken", broken());
             save(dir, "previews", previews());
             save(dir, "list", list());
-            save(dir, "clients", clients());
-            save(dir, "menus", menus());
         });
     }
 
