@@ -102,6 +102,8 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
         context.fillStyle = `rgb(${part.color})`;
         if (part.image) {
           const picture = tinted(images[part.image], part.from, part.part, part.color);
+          // A mask (shadows, darkness, fog) has a pixel to a tile, and Roblox smooths it as upstream does.
+          context.imageSmoothingEnabled = !!(shown.images[part.image] || {}).pixels;
           context.drawImage(picture, -width / 2, -height / 2, width, height);
         } else if (part.text !== undefined) {
           context.font = `${(part.high * height) / LINE}px ${FONT}`;
