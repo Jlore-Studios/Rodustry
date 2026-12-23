@@ -6,8 +6,9 @@
 --
 -- Three methods share a name with a field: tile(Building) is setTile, team(Team) is setTeam, and dead(), which is
 -- whether the building is, is isDead. Java's `unit.dead()` on any unit reaches this one, but `unit.dead` is the
--- field, which stays false here, as Java's does.
+-- field, which stays false here, as Java's does. damage(amount) alone is ShieldComp's still.
 local Num = require("../../java/Num")
+local ShieldComp = require("./ShieldComp")
 local UnitComp = require("./UnitComp")
 
 local f32 = Num.f32
@@ -71,3 +72,35 @@ end
 function BlockUnitComp.killed(entity: any)
 	entity.tile:kill()
 end
+
+function BlockUnitComp.damage(entity: any, v: number, b: boolean?)
+	if b == nil then
+		ShieldComp.damage(entity, v)
+		return
+	end
+	entity.tile:damage(v, b)
+end
+
+function BlockUnitComp.isDead(entity: any): boolean
+	return entity.tile == nil or entity.tile.dead
+end
+
+function BlockUnitComp.isValid(entity: any): boolean
+	return entity.tile ~= nil and entity.tile:isValid()
+end
+
+function BlockUnitComp.isAdded(entity: any): boolean
+	return entity.tile ~= nil and entity.tile:isValid()
+end
+
+function BlockUnitComp.setTeam(entity: any, team: any)
+	local tile = entity.tile
+	if tile ~= nil and entity.team ~= team then
+		entity.team = team
+		if tile.team ~= team then
+			tile:changeTeam(team)
+		end
+	end
+end
+
+return BlockUnitComp
