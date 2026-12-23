@@ -88,6 +88,9 @@ Vars.net = Net.new()
 -- The local player, which only a client has: nil here, as it is on upstream's server.
 Vars.player = nil :: any
 
+-- The client's input, saves and sound (upstream's Control). Upstream's launcher makes it on a client; nil until then.
+Vars.control = nil :: any
+
 -- The client's user interface. Upstream's launcher fills it in on a client; it stays nil here (the pure core
 -- has no UI, and a headless game has none), as upstream's does until then.
 Vars.ui = nil :: any
