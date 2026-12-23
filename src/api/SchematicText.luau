@@ -171,8 +171,8 @@ local function tagsOf(value: any): any
 	return tags
 end
 
--- The game's schematic of a plain one, or a refusal.
-local function schematicOf(value: any): any
+-- The game's schematic of a plain one, or a refusal (Plain.refuse).
+function SchematicText.schematic(value: any): any
 	local fields = Plain.table_("the schematic", value, TEXT)
 	local tags = tagsOf(fields.tags or {})
 	for _, name in { "name", "description" } do
@@ -196,6 +196,7 @@ local function schematicOf(value: any): any
 	schem.labels:addAll(Plain.list("labels", fields.labels or {}, MAX_LABELS, Plain.text))
 	return schem
 end
+local schematicOf = SchematicText.schematic
 
 -- The text of a schematic, or nil and what is wrong with it.
 function SchematicText.write(schematic: Text): (string?, string?)

@@ -39,7 +39,8 @@ Heartbeat that the test moves. `Server.spec` goes by it alone. `Game.spec` and t
 ## Done
 
 1. `lane/host-01-server`: `Server.start`. Mutation check: 311 deliberate faults in the changed lines of `Game`, `init`, `Guard`,
-   `Runner` and `Kept`, against `Server.spec`. MUTATIONS
+   `Runner` and `Kept`, against `Server.spec`, 44 of which it didn't catch at first. Those that a place or a player could notice
+   are tested now. The rest are the wording of messages, clean-up of what has stopped anyway, and what other paths do too.
 
 ## Needs a person
 
