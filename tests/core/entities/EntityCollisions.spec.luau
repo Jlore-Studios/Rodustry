@@ -63,6 +63,52 @@ return keep({}, {
 		assert.equal(collisions:overlapsTile(Rect.new(0, 0, 8, 8), nil), false)
 	end,
 
+	["move without a check gives the same on a world whose walls, floors and buildings are that grid"] = function()
+		entities.content()
+		local size = 24
+		local others, builds = {}, {}
+		local solidFloor: any = setmetatable({ solid = true }, { __index = Blocks.stone })
+		for y = 0, size - 1 do
+			for x = 0, size - 1 do
+				local kind = (x + y * 5) % 3
+				if string.byte(vectors.grid, x + y * size + 1) == string.byte("1") then
+					if kind == 0 then
+						table.insert(others, { x, y, Blocks.stone, Blocks.stoneWall })
+					elseif kind == 1 then
+						table.insert(others, { x, y, solidFloor, Blocks.air })
+					else
+						table.insert(builds, { x, y, true })
+					end
+				elseif kind == 1 then
+					-- an open door
+					table.insert(builds, { x, y, false })
+				end
+			end
+		end
+		entities.withWorld(size, size, others, function(world: any)
+			for _, build in builds do
+				world:rawTile(build[1], build[2]).build = {
+					checkSolid = function(): boolean
+						return build[3]
+					end,
+				}
+			end
+			local collisions = EntityCollisions.new()
+			for i, steps in vectors.moves do
+				local box = Box.create()
+				box.hitSize, box.x, box.y = entities.floats(steps[1])
+				for j = 2, #steps do
+					local step = steps[j]
+					local dx, dy = entities.float(step[1]), entities.float(step[2])
+					if step[3] ~= 1 or not EntityCollisions.solid(box:tileX(), box:tileY()) then
+						collisions:move(box, dx, dy)
+					end
+					entities.same({ box.x, box.y }, { step[4], step[5] }, `entity {i}, step {j - 1}`)
+				end
+			end
+		end)
+	end,
+
 	["a group's collisions are Java's, in order"] = function()
 		for round, case in vectors.hits do
 			local group = EntityGroup.new(true, false)

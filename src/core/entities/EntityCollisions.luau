@@ -167,10 +167,28 @@ function EntityCollisions.moveDelta(
 	local tilex = round(f32(f32(r1.x + f32(r1.width / 2)) / tilesize))
 	local tiley = round(f32(f32(r1.y + f32(r1.height / 2)) / tilesize))
 
+	-- EntityCollisions.solid, in place: a unit that moves asks for eighteen tiles
+	local plain = solidCheck == EntityCollisions.solid
+	local tiles = if plain then vars().world.tiles else nil
+	local array, width, height = nil, 0, 0
+	if plain then
+		array, width, height = tiles.array, tiles.width, tiles.height
+	end
+
 	for dx = -r, r do
 		for dy = -r, r do
 			local wx, wy = dx + tilex, dy + tiley
-			if solidCheck(wx, wy) then
+			local blocked = false
+			if plain then
+				local tile = if wx < 0 or wx >= width or wy < 0 or wy >= height then nil else array[wy * width + wx + 1]
+				blocked = tile == nil
+					or tile.blockField.solid
+					or tile.floorField.solid
+					or tile.build ~= nil and tile:solid()
+			else
+				blocked = solidCheck(wx, wy)
+			end
+			if blocked then
 				tmp:setSize(tilesize):setCenter(wx * tilesize, wy * tilesize)
 
 				if tmp:overlaps(r1) then

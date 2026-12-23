@@ -40,7 +40,11 @@ lane has the tech trees, `SectorPresets`, and `Planet`'s and `Sector`'s settings
   42.6 ms to 31.4.
 - **Slice 9, `lane/maps-10-hot-paths`** (M17): the hash maps place an int key in a seventh of the time, a quadtree's query
   compares its children's shared edges once, `fill` adds in place, and `Mathf`'s lerps, `Vec2.rotate`, `Angles`, `Weapon`,
-  `EntityCollisions` and `HitboxComp` do small steps in place. 10% off a tick of the large map, 7% off a hex round's, 6% off tower defense's.
+  `EntityCollisions` and `HitboxComp` do small steps in place. 10% off a tick of the large map, 7% off a hex round's, 6%
+  off tower defense's.
+- **Slice 10, `lane/maps-11-units`** (M17, on `lane/defense-16-speed`): a query of a tree of buildings reads their hitboxes
+  from their fields (`QuadTree.tileSize`, not upstream's), `insert` goes down the tree in a loop, `clear` leaves out
+  what is clear, and a unit that moves or asks for its tile reads the grid itself. 2 to 5% off a tick.
 
 ## Next
 
@@ -60,6 +64,14 @@ the mutants of what changed. What helps in Luau:
 - In a hex round units take 8.6 ms of 31, bullets 1.9, collisions 2.5 and the trees' rebuild 1.1. Half of the units' time is
   finding targets (`BlockIndexer`, defense's) and `CommandAI` (pathfinding's), so little is left here.
 - Tried without gain: skipping empty leaves in a query, `EntityProcess.is` inlined, native code for `IntSet`.
+- Tried and left out: a tree that knows the edges of its nodes with objects ends 70% of a round's queries at once, but
+  those were cheap already: 1% of a tick for 60 lines. `EntityProcess.is` with a table of each class's components gains
+  nothing once an object's own `components` come first, which specs rely on.
+- Garbage is no part of it: a tick of a round makes 80 KB (`lune run bench allocations hex`).
+- The slow ticks of a round are those where every turret looks for a target (each 20th) and those where
+  `ControlPathfinder` searches. In the first, half the time goes to memory that isn't in the processor's cache: the same query
+  asked twice takes 106 µs, then 7. Edges kept in the tree's nodes would avoid that, but go stale when the map
+  editor moves a building that is in the tree.
 - `--!native` helps where a loop stays in its module. `bench` decides which modules have it, with `compare`.
 
 What is near the lane belongs to others: `FileMapGenerator.load`, `named` and `new(preset)`, and `AsteroidGenerator`
