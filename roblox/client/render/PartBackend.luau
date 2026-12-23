@@ -18,8 +18,8 @@ local TopFace = require("./TopFace")
 local PartBackend = {}
 PartBackend.__index = PartBackend
 
--- How thick a part is, in studs: less than a level is high.
-local THICKNESS = 0.05
+-- How thick a part is, in studs: as thin as Roblox lets it be, for zoomed out the camera sees the sides of what is thick.
+local THICKNESS = 0.001
 -- What an offset does to a Texture, whose first image starts at the top left of its face: 1 if OffsetStudsU and V count from
 -- there into the image, so that a larger one moves the picture left and up, and -1 if it moves it right and down.
 -- Roblox's docs say that an offset of half an image makes "the tiling to start in the center of the texture".

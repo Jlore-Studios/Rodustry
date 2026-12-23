@@ -1086,7 +1086,7 @@ function capture(name: string)
 	end
 	local camera = player.camera.CFrame
 	-- The menu has no world, and so no camera over it.
-	shown.camera = if camera ~= nil then { camera.X, camera.Y, camera.Z } else { 0, 0, 0 }
+	shown.camera = if camera ~= nil then { camera.X, camera.Y, camera.Z, player.camera.FieldOfView } else { 0, 0, 0, 1 }
 	for _, object in folder:GetDescendants() do
 		-- What isn't used now waits far below.
 		if object:IsA("BasePart") and object.CFrame.Y > -5000 then

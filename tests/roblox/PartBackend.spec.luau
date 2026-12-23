@@ -373,15 +373,22 @@ return {
 		assert.equal(height, 150)
 		rig:look(40, 24, height)
 		local frame = camera.CFrame
-		assert.near(frame.X, 20, 1e-4)
-		assert.near(frame.Z, -12, 1e-4)
+		local studsX, studsZ = Space.toStuds(40, 24)
+		assert.near(frame.X, studsX, 1e-4)
+		assert.near(frame.Z, studsZ, 1e-4)
 		vector(frame.LookVector, 0, -1, 0, "look")
 		vector(frame.UpVector, 0, 0, -1, "up")
 		vector(frame.RightVector, 1, 0, 0, "right")
-		vector(camera.Focus.Position, 20, 0, -12, "focus")
+		vector(camera.Focus.Position, studsX, 0, studsZ, "focus")
 		-- The top of the view is half the field of view up from the middle.
-		local top = math.tan(math.rad(camera.FieldOfView / 2)) * frame.Y / Space.STUDS_PER_UNIT
-		assert.near(top, 75, 0.01)
+		local function top(): number
+			return math.tan(math.rad(camera.FieldOfView / 2)) * camera.CFrame.Y / Space.STUDS_PER_UNIT
+		end
+		assert.near(top(), 75, 0.01)
+		-- Zoomed out as well, from as high as it may be.
+		rig:look(40, 24, 2000)
+		assert.near(top(), 1000, 0.01)
+		assert.near(camera.CFrame.Y, Space.HIGHEST, 1e-3)
 	end,
 
 	["the world shows in its own colors, on black as far as any screen sees"] = function()
@@ -396,7 +403,7 @@ return {
 		assert.equal(light.Brightness, 0)
 		-- Zoomed out all the way (Renderer.minZoomInGame).
 		local width, height = rig:viewSize(0.5)
-		assert.truthy(light.FogStart > Space.cameraHeight(height) and light.FogEnd >= light.FogStart)
+		assert.truthy(light.FogStart > Space.HIGHEST and light.FogEnd >= light.FogStart)
 		assert.equal(
 			light:FindFirstChildOfClass("ColorGradingEffect").TonemapperPreset,
 			roblox.Enum.TonemapperPreset.Retro
@@ -406,12 +413,12 @@ return {
 		scenery(ground)
 		assert.equal(ground.Color, roblox.Color3.new(0, 0, 0))
 		assert.equal(ground.Transparency, 0)
-		vector(ground.CFrame.Position, 200, -1, -150, "under the camera")
+		local x, z = Space.toStuds(400, 300)
+		vector(ground.CFrame.Position, x, -1, z, "under the camera")
 		-- A part is at most 2048 studs wide.
 		assert.truthy(ground.Size.X <= 2048 and ground.Size.Z <= 2048)
-		local stretch = ground:FindFirstChildOfClass("BlockMesh").Scale
-		assert.truthy(ground.Size.X * stretch.X > width * Space.STUDS_PER_UNIT, "too narrow")
-		assert.truthy(ground.Size.Z * stretch.Z > height * Space.STUDS_PER_UNIT, "too short")
+		assert.truthy(ground.Size.X > width * Space.STUDS_PER_UNIT, "too narrow")
+		assert.truthy(ground.Size.Z > height * Space.STUDS_PER_UNIT, "too short")
 	end,
 
 	["the runner ticks 60 times a second, stops when told, and stops at an error"] = function()
@@ -548,8 +555,8 @@ return {
 		assert.equal(#calls, 5)
 		scenery(floor.part)
 		assert.equal(floor.part.Transparency, 1)
-		assert.near(floor.part.Size.X, 120, 1e-4)
-		assert.near(floor.part.Size.Z, 120, 1e-4)
+		assert.near(floor.part.Size.X, 240 * Space.STUDS_PER_UNIT, 1e-4)
+		assert.near(floor.part.Size.Z, 240 * Space.STUDS_PER_UNIT, 1e-4)
 		assert.equal(calls[1].what, "clear")
 		assert.equal(calls[2].p, roblox.Vector2.new(16, 944))
 		assert.equal(calls[2].turn, -90)

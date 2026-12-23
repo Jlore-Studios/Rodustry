@@ -10,9 +10,9 @@ local Space = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForCh
 local CameraRig = {}
 CameraRig.__index = CameraRig
 
--- How far below the world the black lies, in studs, and how wide it is: a part is no wider than 2048, but its mesh is.
+-- How far below the world the black lies, and how wide it is, in studs: as wide as a part can be.
 local DEPTH = 1
-local WIDE, STRETCH = 2048, 8
+local WIDE = 2048
 
 export type CameraRig = typeof(setmetatable({} :: { camera: Camera, ground: BasePart }, CameraRig))
 
@@ -41,9 +41,6 @@ local function black(): BasePart
 	ground.Material = Enum.Material.SmoothPlastic
 	ground.Color = Color3.new(0, 0, 0)
 	ground.Size = Vector3.new(WIDE, 0.05, WIDE)
-	local mesh = Instance.new("BlockMesh")
-	mesh.Scale = Vector3.new(STRETCH, 1, STRETCH)
-	mesh.Parent = ground
 	return ground
 end
 
@@ -51,7 +48,6 @@ end
 function CameraRig.new(camera: Camera, parent: Instance): CameraRig
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfViewMode = Enum.FieldOfViewMode.Vertical
-	camera.FieldOfView = Space.FIELD_OF_VIEW
 	ownColors()
 	local ground = black()
 	ground.Parent = parent
@@ -67,10 +63,12 @@ end
 -- Looks at a world position with viewHeight world units from the screen's top to its bottom.
 function CameraRig.look(self: CameraRig, x: number, y: number, viewHeight: number)
 	local studsX, studsZ = Space.toStuds(x, y)
-	local position = Vector3.new(studsX, Space.cameraHeight(viewHeight), studsZ)
+	local studsY, fieldOfView = Space.camera(viewHeight)
+	local position = Vector3.new(studsX, studsY, studsZ)
 	-- Right is +X, up on the screen is -Z, and a camera looks along its own -Z: down.
 	local frame = CFrame.fromMatrix(position, Vector3.new(1, 0, 0), Vector3.new(0, 0, -1), Vector3.new(0, 1, 0))
 	self.camera.CFrame = frame
+	self.camera.FieldOfView = fieldOfView
 	self.camera.Focus = CFrame.new(studsX, 0, studsZ)
 	self.ground.CFrame = CFrame.new(studsX, -DEPTH, studsZ)
 end

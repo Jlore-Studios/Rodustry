@@ -22,6 +22,8 @@ FloorBaker.__index = FloorBaker
 -- Pixels to a world unit in a baked image: upstream's 32 pixels to a tile. A chunk is 960 pixels across.
 local PIXELS_PER_UNIT = 4
 local TILE = 8
+-- How thick a chunk's part is, in studs (PartBackend's).
+local THICKNESS = 0.001
 -- A sprite's color if it has its image's own, but for the lowest bit of its alpha, which a color as a float loses.
 local WHITE, LOST = 0xffffffff, 0x01000000
 -- How many sprites to draw before a frame gets to go by.
@@ -243,7 +245,7 @@ function FloorBaker.bake(
 		part.CanQuery = false
 		part.CastShadow = false
 		part.Transparency = 1
-		part.Size = Vector3.new(units * Space.STUDS_PER_UNIT, 0.05, units * Space.STUDS_PER_UNIT)
+		part.Size = Vector3.new(units * Space.STUDS_PER_UNIT, THICKNESS, units * Space.STUDS_PER_UNIT)
 		local x, z = Space.toStuds(centerX, centerY)
 		part.CFrame = CFrame.new(x, 0, z) * TopFace.IMAGE
 		local new: Floor = {
