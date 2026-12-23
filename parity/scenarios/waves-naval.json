@@ -1,0 +1,22 @@
+{
+  "about": "Waves of ships that follow the sea's flow field around an island to a core on the shore, and shoot what they pass.",
+  "map": {"width": 48, "height": 40, "floor": "deep-water", "tiles": [
+    {"x": 0, "x2": 11, "y": 0, "y2": 39, "floor": "stone"},
+    {"x": 24, "x2": 27, "y": 8, "y2": 39, "floor": "stone"},
+    {"x": 26, "x2": 26, "y": 20, "y2": 24, "floor": "stone", "block": "stone-wall"},
+    {"x": 42, "y": 32, "overlay": "spawn"}
+  ]},
+  "rules": {"canGameOver": false, "waves": true, "waveTimer": true, "waveSpacing": 420, "initialWaveSpacing": 30, "dropZoneRadius": 40, "spawns": [{"type": "risso", "end": 10, "unitScaling": 1, "max": 4}, {"type": "bryde", "begin": 1, "end": 10, "max": 2}]},
+  "blocks": [
+    {"block": "core-shard", "x": 8, "y": 30},
+    {"block": "copper-wall-large", "x": 10, "y": 20},
+    {"block": "duo", "x": 10, "y": 12, "rotation": 0, "ammo": {"graphite": 20}}
+  ],
+  "ticks": 1200,
+  "sample": 60,
+  "metrics": ["wave", "wavetime", "enemies", "unitList", "builds", "rand"],
+  "probe": {
+    "risso": ["vel.x", "vel.y"],
+    "bryde": ["vel.x", "vel.y"]
+  }
+}
