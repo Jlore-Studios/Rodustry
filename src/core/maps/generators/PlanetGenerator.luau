@@ -21,6 +21,7 @@ local Num = require("../../java/Num")
 local ObjectIntMap = require("../../arc/struct/ObjectIntMap")
 local ObjectSet = require("../../arc/struct/ObjectSet")
 local Simplex = require("../../arc/util/noise/Simplex")
+local Threads = require("../../arc/util/Threads")
 local Tile = require("../../world/Tile")
 local TileGen = require("../../world/TileGen")
 local Vars = require("../../Vars")
@@ -158,6 +159,9 @@ function PlanetGenerator.addWeather(_self: any, _sector: any, rules: any)
 
 	local world: any = Vars.world
 	for _, tile in world.tiles do
+		if tile.x == 0 then
+			Threads.rest()
+		end
 		if world:getDarkness(tile.x, tile.y) >= 3 then
 			continue
 		end
@@ -254,6 +258,7 @@ function PlanetGenerator.generateTilesSector(self: any, tiles: any, sec: any, pa
 	local gen = TileGen.new()
 	local rect = sec.rect
 	for y = 0, self.height - 1 do
+		Threads.rest()
 		for x = 0, self.width - 1 do
 			gen:reset()
 			local position = rect:project(f32(x / tiles.width), f32(y / tiles.height))

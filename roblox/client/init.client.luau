@@ -28,6 +28,7 @@ local SoundPack = require("@self/audio/SoundPack")
 local Stage = require("@self/Stage")
 
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
+local BlockRenderer = require(core:WaitForChild("graphics"):WaitForChild("BlockRenderer")) :: any
 local Events = require(core:WaitForChild("arc"):WaitForChild("Events")) :: any
 local EventType = require(core:WaitForChild("game"):WaitForChild("EventType")) :: any
 local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
@@ -93,6 +94,7 @@ else
 end
 local screen = Screen.new(stage.assets, playerGui, stage.images)
 Interface.prepare()
+BlockRenderer.joins = true
 -- What a processor prints is only shown once Roblox's filter has seen it.
 local printed = Printed.new(os.clock, task.spawn)
 UI.printed = function(text: string): string

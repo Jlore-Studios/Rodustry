@@ -3,7 +3,8 @@
 -- Whole sectors, generated to their ends by the planets' generators (src/core/maps/planet) with the core, the waves and
 -- the enemy's base (src/core/maps/generators/BaseGenerator), against Java's from data/upstream/vectors/planets.json
 -- (tools/extract/VectorsMaps.java): a hash of each row, every building with a hash of its bytes, the rules, each group
--- of the waves, and the next random numbers.
+-- of the waves, and the next random numbers. Each is made with a host that rests as the client's does: whatever runs
+-- meanwhile uses the shared temporaries (Tmp), and the sector is the same.
 
 local assert = require("../../../assert")
 local baseparts = require("../../../baseparts")
@@ -19,6 +20,8 @@ local Mathf = require("../../../../src/core/arc/math/Mathf")
 local Num = require("../../../../src/core/java/Num")
 local Planets = require("../../../../src/core/content/Planets")
 local SectorInfo = require("../../../../src/core/game/SectorInfo")
+local Threads = require("../../../../src/core/arc/util/Threads")
+local Tmp: any = require("../../../../src/core/arc/util/Tmp")
 local Vars = require("../../../../src/core/Vars")
 local WaveSpawner = require("../../../../src/core/ai/WaveSpawner")
 local World = require("../../../../src/core/core/World")
@@ -30,6 +33,18 @@ local float = Num.intBitsToFloat
 
 local function bits(x: number): number
 	return Num.floatToRawIntBits(x) % 4294967296
+end
+
+-- What a frame that goes by in between may leave in the shared temporaries.
+local function useTemporaries()
+	for _, name in { "v1", "v2", "v3", "v4", "v5", "v6", "p1", "p2", "p3" } do
+		Tmp[name].x, Tmp[name].y = -12345, 54321
+	end
+	for _, name in { "r1", "r2", "r3" } do
+		Tmp[name]:set(-1, -2, 30000, 40000)
+	end
+	Tmp.v31:set(7, 8, 9)
+	Tmp.c1:set(1, 0, 1, 0.5)
 end
 
 local spec: { [string]: () -> () } = {}
@@ -69,6 +84,11 @@ for n, case in vectors.wholes do
 		local sectorInfo = sector.info
 		local headless = vars.headless
 		vars.headless = true
+		local rests = 0
+		Threads.setRest(function()
+			rests += 1
+			useTemporaries()
+		end)
 		local ok, message = pcall(function()
 			vars.world:setGenerating(true)
 			tiles = vars.world:resize(case.size, case.size)
@@ -77,6 +97,7 @@ for n, case in vectors.wholes do
 			vars.spawner:reset()
 			generator:postGenerate(tiles)
 		end)
+		Threads.setRest(nil)
 		sector.threat, sector.generateEnemyBase, sector.info = threat, enemy, info
 		planet.generator = was
 		vars.headless = headless
@@ -84,6 +105,8 @@ for n, case in vectors.wholes do
 		-- A base's doors were set, and the queue of the doors that go together keeps the last.
 		Door.doorQueue:clear()
 		assert.truthy(ok, tostring(message))
+		-- At each row of each pass, so that no row of a pass is done twice between two.
+		assert.truthy(rests >= 2 * case.size, `{rests} rests`)
 
 		local wrong = 0
 		for y, hash in rowsOf(tiles) do

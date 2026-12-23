@@ -442,6 +442,10 @@ return {
 		function list.rect(_self: any, i: number): ...any
 			return table.unpack(sprites[i + 1] :: any, 2, 6)
 		end
+		-- White: as it is.
+		function list.color(_self: any, _i: number): number
+			return 0xfeffffff
+		end
 
 		local parent = roblox.Instance.new("Folder")
 		local FloorBaker = world.load("roblox/client/render/FloorBaker")

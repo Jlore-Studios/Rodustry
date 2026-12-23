@@ -5,6 +5,7 @@
 
 local assert = require("../assert")
 local Base64Coder = require("../../src/core/arc/util/serialization/Base64Coder")
+local BlockRenderer = require("../../src/core/graphics/BlockRenderer") :: any
 local Control = require("../../src/core/core/Control") :: any
 local Core = require("../../src/core/arc/Core") :: any
 local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
@@ -240,6 +241,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		end
 		Threads.setRest(nil)
 		Threads.setBeside(nil)
+		BlockRenderer.joins = false
 		NetClient.randomBytes, Links.links, UI.printed = bytes, links, nil
 		Control.DesktopInput, Control.MobileInput = desktop, mobile
 		-- what a sprite's pixel is in the world, which the atlas tells the game as it loads
