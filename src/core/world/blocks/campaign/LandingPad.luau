@@ -533,7 +533,7 @@ function LandingPadBuild.display(self: LandingPadBuild, into: any)
 	(Building :: any).display(self, into)
 
 	local state = Vars.state
-	if not state:isCampaign() or Vars.net:client() or self.team ~= (Vars.player :: any):team() or self:isFake() then
+	if not state:isCampaign() or Vars.net:client() or self.team ~= (Vars.player :: any).team or self:isFake() then
 		return
 	end
 

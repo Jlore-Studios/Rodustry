@@ -363,11 +363,7 @@ end
 -- The panel every building has is the entities lane's: here it is one cell, and what the kind adds comes after it.
 local function display(op: any, same: Same)
 	local b = Vars.world:build(op.x, op.y)
-	vars.player = {
-		team = function()
-			return Team.get(op.team)
-		end,
-	}
+	vars.player = { team = Team.get(op.team) }
 	local common = (Building :: any).display;
 	(Building :: any).display = function(_self: any, into: any)
 		into:add(Element.new())

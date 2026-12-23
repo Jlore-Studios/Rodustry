@@ -232,7 +232,7 @@ function LaunchPadBuild.display(self: LaunchPadBuild, into: any)
 	(Building :: any).display(self, into)
 
 	local state = Vars.state
-	if not state:isCampaign() or Vars.net:client() or self.team ~= (Vars.player :: any):team() then
+	if not state:isCampaign() or Vars.net:client() or self.team ~= (Vars.player :: any).team then
 		return
 	end
 
