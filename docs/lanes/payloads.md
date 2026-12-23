@@ -46,6 +46,9 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
     of a campaign, with units banned and units unknown, and with assembler plans that no content has;
   - the warnings' icons, a unit taken apart (`UnitPayload` is whole), and the mouse cursors.
 
+  Checked: the full run gave 3359 passed and 0 failed, content parity has no mismatch, and 130 of 132 parity scenarios
+  agree. Of 416 mutations of the launch, 19 survive, each equivalent or a guard no scenario can reach.
+
 ## Next
 
 1. The configuration menus, in `lane/payloads-08-menus` on top of `lane/ui-09-text`: `ItemSelection`, and every
