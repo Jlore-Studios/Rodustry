@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/storage/CoreBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: the block and its building; no spawning, launch, capture blast or placement text.
+-- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: the block and its building; no spawning, configuration or placement text.
 
 -- A team's core: storage the whole base shares (linked StorageBlocks add their
 -- capacity to its), the spawn point for its unitType, and the block a smaller core
@@ -18,17 +18,16 @@
 --     its player is left out, each place saying so.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Units and players: playerSpawn past its guard, onControlSelect, and the unit cap
---     that sense reads.
---   - Damage: onDestroyed's blast under coreCapture. Net: afterDestroyed's resend of a
---     captured core's tile.
---   - Rendering: drawPlace's reason a core can't be placed, which needs fonts, and the launch
---     and landing (drawLaunch, drawLanding, zoomLaunch, updateLaunch), which read the
---     renderer. The sounds and land music are nil, as every block's are.
---   - UI: buildConfiguration, and the capacity bar's contents, as every bar's.
+--   - Units and players: playerSpawn past its guard, and onControlSelect.
+--   - Net: afterDestroyed's resend of a captured core's tile.
+--   - Fonts: drawPlace's reason a core can't be placed. The sounds and land music are nil, as every block's are.
+--   - UI: buildConfiguration, a client's fade in beginLaunch, and the capacity bar's contents, as every bar's.
+local Angles = require("../../../arc/math/Angles")
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")
+local Color = require("../../../arc/graphics/Color")
+local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
 local Effect: any = require("../../../entities/Effect")
@@ -36,6 +35,7 @@ local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
 local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
+local Fill = require("../../../arc/graphics/g2d/Fill")
 local Fx = require("../../../content/Fx")
 local Geometry = require("../../../arc/math/geom/Geometry")
 local Integer = require("../../../java/Integer")
@@ -48,10 +48,12 @@ local Lines = require("../../../arc/graphics/g2d/Lines")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
+local Scl = require("../../../arc/scene/ui/layout/Scl")
 local Stat = require("../../meta/Stat")
 local StorageBlock = require("./StorageBlock")
 local TargetPriority = require("../../../entities/TargetPriority")
 local Team = require("../../../game/Team")
+local Texture = require("../../../arc/graphics/Texture")
 local Time = require("../../../arc/util/Time")
 local Tmp = require("../../../arc/util/Tmp")
 local UnitType = require("../../../type/UnitType")
@@ -59,6 +61,7 @@ local UnitTypes = require("../../../content/UnitTypes")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
+local tilesize = Vars.tilesize
 
 local CoreBlock = setmetatable({}, StorageBlock)
 CoreBlock.__index = CoreBlock
@@ -67,6 +70,15 @@ export type CoreBlock = any
 
 local function notPorted(what: string): never
 	error(`CoreBlock: not yet ported ({what})`, 3)
+end
+
+-- Damage and Units look through the blocks' buildings: they are required on first use too.
+local function Damage(): any
+	return (require :: any)("../../../entities/Damage")
+end
+
+local function Units(): any
+	return (require :: any)("../../../entities/Units")
 end
 
 -- TypeIO needs the world, which needs the blocks: it is required on first use.
@@ -380,18 +392,143 @@ function CoreBuild.beginLaunch(self: any, launching: boolean)
 	end
 
 	if not Vars.headless then
-		notPorted("rendering")
+		notPorted("UI")
 	end
 end
 
 function CoreBuild.endLaunch(_self: any) end
 
-function CoreBuild.drawLaunch(_self: any)
-	notPorted("rendering")
+function CoreBuild.drawLaunch(self: any)
+	local renderer: any = Vars.renderer
+	local rules: any = Vars.state.rules
+	local clouds = Core.assets:get("sprites/clouds.png", Texture)
+	local x, y = self.x, self.y
+
+	local fin = renderer:getLandTimeIn()
+	local cameraScl = renderer:getDisplayScale()
+
+	local fout = f32(1 - fin)
+	local scl = f32(Scl.scl(4) / cameraScl)
+	local pfin, pf = Interp.pow3Out(fin), Interp.pow2In(fout)
+
+	--draw particles
+	Draw.color(Pal.lightTrail)
+	Angles.randLenVectorsParticle(
+		1,
+		pfin,
+		100,
+		f32(f32(800 * scl) * pfin),
+		function(ax: number, ay: number, ffin: number, _ffout: number)
+			Lines.stroke(f32(f32(f32(scl * ffin) * pf) * 3))
+			Lines.lineAngle(x + ax, y + ay, Mathf.angle(ax, ay), f32(f32(f32(ffin * 20) + 1) * scl))
+		end
+	)
+	Draw.color()
+
+	self:drawLanding(x, y)
+
+	Draw.color()
+	Draw.mixcol(Color.white, Interp.pow5In(fout))
+
+	--accent tint indicating that the core was just constructed
+	if renderer:isLaunching() then
+		local f = Mathf.clamp(f32(1 - f32(fout * 12)))
+		if f > f32(0.001) then
+			Draw.mixcol(Pal.accent, f)
+		end
+	end
+
+	--draw clouds
+	if rules.cloudColor.a > f32(0.0001) then
+		local camera = Core.camera
+		local position, width, height = camera.position, camera.width, camera.height
+		local scaling = CoreBlock.cloudScaling
+		local sscl =
+			f32(math.max(f32(1 + f32(Mathf.clamp(f32(fin + CoreBlock.cfinOffset)) * CoreBlock.cfinScl)), 0) * cameraScl)
+
+		Tmp.tr1:set(clouds)
+		Tmp.tr1:set(
+			f32(f32(position.x - f32(f32(width / 2) * sscl)) / scaling),
+			f32(f32(position.y - f32(f32(height / 2) * sscl)) / scaling),
+			f32(f32(position.x + f32(f32(width / 2) * sscl)) / scaling),
+			f32(f32(position.y + f32(f32(height / 2) * sscl)) / scaling)
+		)
+
+		Tmp.tr1:scroll(f32(10 * self.cloudSeed), f32(10 * self.cloudSeed))
+
+		Draw.alpha(
+			f32(Mathf.sample(CoreBlock.cloudAlphas, f32(fin + CoreBlock.calphaFinOffset)) * CoreBlock.cloudAlpha)
+		)
+		Draw.mixcol(rules.cloudColor, rules.cloudColor.a)
+		Draw.rect(Tmp.tr1, position.x, position.y, width, height)
+		Draw.reset()
+	end
 end
 
-function CoreBuild.drawLanding(_self: any, _x: number, _y: number)
-	notPorted("rendering")
+function CoreBuild.drawLanding(self: any, x: number, y: number)
+	local renderer: any = Vars.renderer
+	local block, team = self.block, self.team
+	local size = block.size
+	local fin = renderer:getLandTimeIn()
+	local fout = f32(1 - fin)
+
+	local scl = f32(Scl.scl(4) / renderer:getDisplayScale())
+	local shake = 0
+	local s = block.region.width * block.region:scl() * scl * 3.6 * Interp.pow2Out(fout)
+	local rotation = f32(Interp.pow2In(fout) * 135)
+	x += Mathf.range(shake)
+	y += Mathf.range(shake)
+	local thrustOpen = 0.25
+	local thrusterFrame = if fin >= thrustOpen then 1 else f32(fin / thrustOpen)
+	local thrusterSize = Mathf.sample(CoreBlock.thrusterSizes, fin)
+
+	--when launching, thrusters stay out the entire time.
+	if renderer:isLaunching() then
+		local i = Interp.pow2Out
+		thrusterFrame = i(Mathf.clamp(f32(fout * 13)))
+		thrusterSize = i(Mathf.clamp(f32(fout * 9)))
+	end
+
+	Draw.color(Pal.lightTrail)
+	--TODO spikier heat
+	Draw.rect("circle-shadow", x, y, s, s)
+
+	Draw.scl(scl)
+
+	--draw thruster flame
+	local strength = (1 + (size - 3) / 2.5) * scl * thrusterSize * (0.95 + Mathf.absin(2, 0.1))
+	local offset = (size - 3) * 3 * scl
+
+	for i = 0, 3 do
+		Tmp.v1:trns(f32(i * 90 + rotation), 1)
+
+		Tmp.v1:setLength((size * tilesize / 2 + 1) * scl + strength * 2 + offset)
+		Draw.color(team.color)
+		Fill.circle(Tmp.v1.x + x, Tmp.v1.y + y, 6 * strength)
+
+		Tmp.v1:setLength((size * tilesize / 2 + 1) * scl + strength * 0.5 + offset)
+		Draw.color(Color.white)
+		Fill.circle(Tmp.v1.x + x, Tmp.v1.y + y, 3.5 * strength)
+	end
+
+	self:drawLandingThrusters(x, y, rotation, thrusterFrame)
+
+	Drawf.spinSprite(block.region, x, y, rotation)
+
+	Draw.alpha(Interp.pow4In(thrusterFrame))
+	self:drawLandingThrusters(x, y, rotation, thrusterFrame)
+	Draw.alpha(1)
+
+	local teamRegion = block.teamRegions[team.id + 1]
+	if teamRegion == block.teamRegion then
+		Draw.color(team.color)
+	end
+
+	Drawf.spinSprite(teamRegion, x, y, rotation)
+
+	Draw.color()
+	Draw.scl()
+	Draw.reset()
 end
 
 function CoreBuild.drawLandingThrusters(self: any, x: number, y: number, rotation: number, frame: number)
@@ -498,7 +635,7 @@ function CoreBuild.sense(self: any, sensor: any): number
 		return self.storageCapacity
 	end
 	if sensor == LAccess.maxUnits then
-		return notPorted("Units")
+		return Units().getCap(self.team)
 	end
 	return Building.sense(self, sensor)
 end
@@ -540,12 +677,37 @@ end
 
 -- Returns the camera zoom while landing or launching. May optionally do other things such as setting camera position to
 -- itself.
-function CoreBuild.zoomLaunch(_self: any): number
-	return notPorted("rendering")
+function CoreBuild.zoomLaunch(self: any): number
+	local block = self.block
+	Core.camera.position:set(self)
+	return Interp.apply(
+		block.landZoomInterp,
+		Scl.scl(block.landZoomFrom),
+		Scl.scl(block.landZoomTo),
+		(Vars.renderer :: any):getLandTimeIn()
+	)
 end
 
-function CoreBuild.updateLaunch(_self: any)
-	notPorted("rendering")
+function CoreBuild.updateLaunch(self: any)
+	local fin = f32((Vars.renderer :: any):getLandTimeIn() * self:launchDuration())
+	local tsize = Mathf.sample(CoreBlock.thrusterSizes, f32(f32(fin + 35) / self:launchDuration()))
+
+	self.landParticleTimer = f32(self.landParticleTimer + f32(tsize * Time.delta))
+	if self.landParticleTimer >= 1 then
+		self.tile:getLinkedTiles(function(t: any)
+			if Mathf.chance(f32(0.4)) then
+				local tx, ty = t:worldx(), t:worldy()
+				Fx.coreLandDust:at(
+					tx,
+					ty,
+					f32(self:angleTo(tx, ty) + Mathf.range(30)),
+					Tmp.c1:set(t:floor().mapColor):mul(f32(1.5 + Mathf.range(f32(0.15))))
+				)
+			end
+		end)
+
+		self.landParticleTimer = 0
+	end
 end
 
 function CoreBuild.onDestroyed(self: any)
@@ -553,7 +715,21 @@ function CoreBuild.onDestroyed(self: any)
 	local block = self.block
 	if state.rules.coreCapture then
 		--just create an explosion, no fire. this prevents immediate recapture
-		notPorted("Damage")
+		Damage().dynamicExplosion(
+			self.x,
+			self.y,
+			0,
+			0,
+			0,
+			f32(Vars.tilesize * block.size / 2),
+			state.rules.damageExplosions
+		)
+		Fx.commandSend:at(self.x, self.y, 140)
+
+		--make sure the sound still plays
+		if not Vars.headless then
+			self:playDestroySound()
+		end
 	else
 		Building.onDestroyed(self)
 	end

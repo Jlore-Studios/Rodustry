@@ -441,6 +441,12 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 		wake()
 		buildAt(op.x, op.y):changeTeam(Team.get(op.team))
 		settle()
+	elseif kind == "hit" then
+		wake()
+		buildAt(op.x, op.y):damageTeam(Team.get(op.team), toFloat(op.amount))
+		settle()
+	elseif kind == "launch" then
+		distributiondraws.launch(op, buildAt(op.x, op.y), toFloat)
 	elseif kind == "sense" then
 		local out = {}
 		for _, sensor in op.sensors do

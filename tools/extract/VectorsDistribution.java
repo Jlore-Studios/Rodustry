@@ -842,6 +842,68 @@ public class VectorsDistribution{
             throw new IllegalArgumentException("can't write a " + v.getClass());
         }
 
+        /** A blow from a team: a building it breaks is gone, or a captured core the team's. */
+        void hit(int x, int y, Team team, float amount){
+            wake();
+            build(x, y).damage(team, amount);
+            settle();
+            op("hit", at(x, y) + ", \"team\": " + team.id + ", \"amount\": " + bits(amount));
+        }
+
+        /** What a core draws at points of its launch and landing, where the camera goes, and the dust it throws up. */
+        void launch(int x, int y) throws Exception{
+            CoreBlock.CoreBuild core = (CoreBlock.CoreBuild)build(x, y);
+            arc.graphics.Camera camera = Core.camera;
+            arc.assets.AssetManager assets = Core.assets;
+            float scl = Draw.scl, layer = Draw.z(), duration = core.launchDuration();
+            View.show(true, null);
+            Core.camera = new arc.graphics.Camera();
+            Core.camera.width = 480f;
+            Core.camera.height = 270f;
+            Core.assets = new arc.assets.AssetManager(){
+                @Override
+                @SuppressWarnings("unchecked")
+                public synchronized <T> T get(String name, Class<T> type){
+                    return (T)new View.Tex(name, 256, 256);
+                }
+            };
+            View.set(View.view, "launchAnimator", core);
+            StringJoiner shows = new StringJoiner(",\n", "[", "]"), timers = new StringJoiner(", ", "[", "]");
+            int[] colors = {0, 0xffffff80, 0x4a6b8cff};
+            for(int i = 0; i < 16; i++){
+                boolean launching = i % 2 == 0;
+                // From the start to the end, and close to either.
+                float time = new float[]{1f, 0.98f, 0.93f, 0.8f, 0.55f, 0.3f, 0.12f, 0.02f}[i / 2] * duration, display = 1.5f + i % 3 * 1.25f, seed = i * 0.0625f;
+                View.set(View.view, "launching", launching);
+                View.set(View.view, "landTime", time);
+                View.set(View.view, "camerascale", display);
+                View.set(core, "cloudSeed", seed);
+                state.rules.cloudColor.set(colors[i % 3]);
+                Core.camera.position.set(x * 8f - 5f, y * 8f + 11f);
+                String drawn = View.drawn(core::drawLaunch);
+                float zoom = core.zoomLaunch();
+                shows.add("[" + launching + ", " + bits(time) + ", " + bits(display) + ", " + bits(seed) + ", " + (colors[i % 3] & 0xffffffffL) + ", " + bits(zoom)
+                    + ", " + bits(Core.camera.position.x) + ", " + bits(Core.camera.position.y) + ", " + drawn + "]");
+            }
+            View.set(View.view, "launching", false);
+            Time.delta = 1.3f;
+            for(float time = duration; time > 0f; time -= 4f){
+                View.set(View.view, "landTime", time);
+                core.updateLaunch();
+                timers.add(bits(((Float)field(core, "landParticleTimer"))));
+            }
+            Time.delta = 1f;
+            state.rules.cloudColor.set(0);
+            View.set(View.view, "launchAnimator", null);
+            Core.camera = camera;
+            Core.assets = assets;
+            View.show(false, null);
+            Draw.reset();
+            Draw.scl = scl;
+            Draw.z(layer);
+            op("launch", at(x, y) + ", \"shows\": " + shows + ", \"timers\": " + timers);
+        }
+
         /** The belts look at their neighbors as a client's do, and power is short; then what every building draws. */
         void client() throws Exception{
             View.show(true, null);
@@ -1716,6 +1778,45 @@ public class VectorsDistribution{
         s.remove(12, 10);
         s.remove(10, 10);
         s.step(40, 20, 1f);
+        s.reread();
+        out.add(s.end());
+
+        // Cores of each size that launch and land.
+        s = start("cores launching", 40, 20);
+        s.place("core-shard", 5, 5, 0);
+        s.place("core-foundation", 14, 9, 0, Team.crux);
+        s.place("core-nucleus", 28, 9, 0);
+        s.launch(5, 5);
+        s.launch(14, 9);
+        s.launch(28, 9);
+        s.step(2, 1, 1f);
+        out.add(s.end());
+
+        // A core that changes sides as it falls, then can't be hurt for a while; and one that is just gone.
+        s = start("cores falling", 40, 24);
+        s.rule("coreCapture", true);
+        s.place("core-shard", 10, 10, 0);
+        s.items(10, 10, "copper", 900);
+        s.items(10, 10, "coal", 300);
+        s.place("container", 12, 10, 0);
+        s.place("conveyor", 10, 13, 3);
+        s.place("conveyor", 7, 10, 0);
+        s.place("core-foundation", 28, 12, 0, Team.crux);
+        s.items(28, 12, "lead", 700);
+        s.sense(10, 10, LAccess.maxUnits, LAccess.itemCapacity);
+        s.sense(28, 12, LAccess.maxUnits);
+        s.step(4, 2, 1f);
+        s.hit(10, 10, Team.crux, 300f);
+        s.step(2, 1, 1f);
+        s.hit(10, 10, Team.crux, 100000f);
+        s.sense(10, 10, LAccess.maxUnits, LAccess.itemCapacity);
+        s.step(6, 2, 1f);
+        s.hit(10, 10, Team.sharded, 100000f);
+        s.step(4, 2, 1f);
+        s.rule("coreCapture", false);
+        s.rule("damageExplosions", false);
+        s.hit(28, 12, Team.sharded, 100000f);
+        s.step(6, 2, 1f);
         s.reread();
         out.add(s.end());
 
