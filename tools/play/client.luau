@@ -56,7 +56,8 @@
 --   module(path)              a module of the game, by its path under src/core: "content/Blocks"
 --   stretches(run, least)     what of run took more than so many seconds in which no frame could go by: { seconds, from,
 --                             to }, each the place in the code where one could (Breaks.rest) or a frame's edge
---   measure(name, n)          plays n ticks and prints what their frames took, best under tools/frame/client (FRAME=1)
+--   measure(name, n)          plays n ticks and prints what their frames took, best under tools/frame/client (FRAME=1).
+--                             With FPS=15 the client has that many frames a second meanwhile, in place of 60
 --   load(path)                a module as the client has it: load("bench/Profiler")
 --   parts(class)              how many objects of a class there are in the world, "Part" or "Texture", used or not
 --   photo(name)               a picture of now, next to the one of the end: end.png's is end-name.png
@@ -413,9 +414,9 @@ end
 function player.world.task.wait()
 	timed()
 end
-local function step()
+local function step(seconds: number)
 	began = os.clock()
-	rendered.fire(1 / 60)
+	rendered.fire(seconds)
 	timed()
 end
 
@@ -436,6 +437,8 @@ local function longest(over: number?): string
 	return table.concat(most, " ")
 end
 
+-- How many of the server's ticks go by from one frame to the next: 1, but in measure().
+local apart, behind = 1, 0
 local function play(count: number)
 	for _ = 1, count do
 		local sending = outgoing
@@ -455,8 +458,13 @@ local function play(count: number)
 		for _, one in heard.fired do
 			player.remotes[one.remote]:fire(table.unpack(one.args))
 		end
+		behind += 1
+		if behind < apart then
+			continue
+		end
 		since, came = os.clock(), "a frame"
-		step()
+		step(behind / 60)
+		behind = 0
 		if least ~= nil then
 			could("its end")
 		end
@@ -917,7 +925,7 @@ for _ = 1, 1000 do
 	if Vars.clientLoaded or player.kicked ~= nil then
 		break
 	end
-	step()
+	step(1 / 60)
 end
 if not Vars.clientLoaded then
 	error(`the game didn't load:\n{table.concat(world.warnings, "\n")}`, 0)
@@ -1273,7 +1281,11 @@ local environment: any = {
 	longest = longest,
 	stretches = stretches,
 	measure = function(name: string, count: number)
-		meter.measure(name, count, play)
+		apart = math.max(1, math.round(60 / (tonumber(process.env.FPS) or 60)))
+		meter.measure(name, count // apart, function(frames: number)
+			play(frames * apart)
+		end)
+		apart = 1
 	end,
 	load = world.load,
 	texts = texts,

@@ -3,7 +3,7 @@
 -- Where the time goes, by function: how often each is called, its own time, and its time with what it calls. Lune has no
 -- profiler, so this puts a clock around every function that a module returns, before any other module sees it.
 --
--- A module's local functions count for whoever calls them, and so does a function that a frozen table holds (Num's). The
+-- A module's local functions count for whoever calls them, and so do those of src/core/java (Num's), which are frozen. The
 -- clock itself takes about 0.3 us a call, which can be three times the tick it measures. start() finds out how much, and
 -- every time is without it, as well as that can be told: prove a gain with the bench itself.
 --

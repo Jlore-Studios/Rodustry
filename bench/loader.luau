@@ -82,6 +82,10 @@ function loader.new(kind: Kind, watch: ((file: string, value: any) -> ())?): (pa
 		loading[file] = true
 
 		local text = fs.readFile(file)
+		if watch ~= nil and string.find(file, "/java/", 1, true) == nil then
+			-- A frozen class can't be given clocks. src/core/java's functions are too small for one.
+			text = string.gsub(text, "\nreturn table%.freeze%((%a[%w_]*)%)", "\nreturn %1")
+		end
 		local native = kind == "native" or (kind == "server" and asksForNative(text))
 		-- Lune finds modules anew at each call, in 15 us or more, where Roblox's require looks up an Instance. This keeps
 		-- what each module asked for by its string, which is nearer to Roblox's.
