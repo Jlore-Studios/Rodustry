@@ -298,7 +298,6 @@ return {
 			Mathf.random(1) -- the delay: a chance of 1 draws nothing
 			local x = f32(wall.x + Mathf.range(8))
 			local y = f32(wall.y + Mathf.range(8))
-			local Pal = require("../../../src/core/graphics/Pal")
 			assert.equal(#shown, 1)
 			assert.truthy(rawequal(table.remove(shown[1]), wall))
 			assert.equal(shown[1], { "regenSuppressSeek", x, y, 0, Pal.sapBullet } :: { any })
