@@ -10,6 +10,7 @@
 
 local fs = require("@lune/fs")
 local assert = require("../../assert")
+local keep = require("../../keep")
 local calls = require("../../calls")
 local io = require("../../io")
 local json = require("../../../tools/json")
@@ -364,7 +365,7 @@ local function errorText(err: any): string
 	return if message == nil then name else `{name}: {message}`
 end
 
-return {
+return keep({}, {
 	["it writes and reads what Java does, and fails as Java does"] = function()
 		inWorld(function()
 			local rows = json.decode(fs.readFile("data/upstream/vectors/save-types.json"))
@@ -575,4 +576,4 @@ return {
 		assert.equal(tostring(TypeIO.BuildingBox.new(5)), "BuildingBox{pos=5}")
 		assert.equal(tostring(TypeIO.UnitBox.new(6)), "UnitBox{id=6}")
 	end,
-}
+})

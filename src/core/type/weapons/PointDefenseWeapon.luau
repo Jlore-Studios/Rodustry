@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/weapons/PointDefenseWeapon.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but findTarget, addStats and drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but addStats and drawing.
 
 -- Zaps enemy bullets out of the air with a beam. Requires a bullet with positive maxRange and damage, and
 -- rotation.
@@ -8,9 +8,10 @@
 -- shoot(Unit, ...) is shootUnit, as in Weapon, and Java's random pitch for the sound is drawn as Weapon draws it.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported": addStats (its first line formats
--- bundle text into the UI table, before Weapon's rows) and findTarget (the bullet group: Groups, the entities lane).
+-- bundle text into the UI table, before Weapon's rows).
 local Color = require("../../arc/graphics/Color")
 local Fx = require("../../content/Fx")
+local Groups = require("../../gen/Groups")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Rules = require("../../game/Rules")
@@ -62,14 +63,20 @@ end
 
 function PointDefenseWeapon.findTarget(
 	_self: PointDefenseWeapon,
-	_unit: any,
-	_x: number,
-	_y: number,
-	_range: number,
+	unit: any,
+	x: number,
+	y: number,
+	range: number,
 	_air: boolean,
 	_ground: boolean
 ): any
-	return notPorted("Groups")
+	local size = f32(range * 2)
+	local bullets = Groups.bullet:intersect(f32(x - range), f32(y - range), size, size)
+	return bullets:minFloatf(function(b: any): boolean
+		return b.team ~= unit.team and b.type.hittable
+	end, function(b: any): number
+		return b:dst2(x, y)
+	end)
 end
 
 function PointDefenseWeapon.checkTarget(

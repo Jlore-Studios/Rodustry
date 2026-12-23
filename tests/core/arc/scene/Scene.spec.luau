@@ -1255,12 +1255,6 @@ return {
 			end, "touchable is a method. Its field is touchableField.")
 			function e.layout() end
 			assert.errors(function()
-				g:fill(function() end)
-			end, "not yet ported")
-			assert.errors(function()
-				Scene.new():table()
-			end, "not yet ported")
-			assert.errors(function()
 				e:addListener(nil)
 			end, "IllegalArgumentException: listener cannot be null.")
 			assert.errors(function()

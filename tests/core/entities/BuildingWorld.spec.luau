@@ -15,6 +15,7 @@ local Team = require("../../../src/core/game/Team")
 local Vars: any = require("../../../src/core/Vars")
 local World = require("../../../src/core/core/World")
 local assert = require("../../assert")
+local keep = require("../../keep")
 local worldreplay = require("../../worldreplay")
 
 -- The buildings of blocks with these fields, side by side in a small world.
@@ -50,7 +51,7 @@ local function leave()
 	Vars.init()
 end
 
-return {
+return keep({}, {
 	["setProp leaves the items alone for a negative amount"] = function()
 		local box = place({ update = true, hasItems = true })
 		box.items:add(Items.copper, 4)
@@ -139,4 +140,4 @@ return {
 	["4,000 operations on a world of buildings do what Java's do"] = function()
 		worldreplay.run("world-buildings")
 	end,
-}
+})

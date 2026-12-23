@@ -74,6 +74,7 @@ public class VectorsUnits{
                     save(dir, "weather", weather());
                     save(dir, "mounts", mounts());
                     save(dir, "types", types());
+                    save(dir, "targeting", targeting());
                 }catch(Throwable t){
                     error[0] = t;
                 }
@@ -1222,6 +1223,185 @@ public class VectorsUnits{
         UnitCommand command = c instanceof CommandAI ai ? ai.command : null;
         log.row(CONTROLLER, kind, c.unit() == u, command == null ? -1 : command.id);
         if(c instanceof BuilderAI b) log.row(CONTROLLER, b.alwaysFlee, b.fleeRange, b.onlyAssist);
+    }
+
+    static final int TARGET = 29, TARGETING = 160, TARGET_TICKS = 24, AROUND = 10;
+
+    static class TargetBuilding extends AbilityBuilding{
+        boolean valid, discovered;
+        TargetBuilding(int index){ super(index); }
+        @Override public boolean isValid(){ return valid; }
+        @Override public boolean isDiscovered(Team viewer){ return discovered; }
+    }
+
+    /** What a weapon found: 0, or 1 + a unit's place among units, a building's 20 + its index or a bullet's 200. */
+    static int found(Object t, Unit[] units){
+        if(t == null) return 0;
+        for(int i = 0; i < units.length; i++) if(t == units[i]) return 1 + i;
+        return (t instanceof AbilityBullet b ? 200 : 20) + ((t instanceof AbilityBullet b ? b.index : ((Target)t).index()));
+    }
+
+    /** Weapons that find their own targets, among real units, and buildings and bullets that only their trees hold. */
+    static String targeting() throws Exception{
+        java.lang.reflect.Method find = Weapon.class.getDeclaredMethod("findTarget", Unit.class, float.class, float.class, float.class, boolean.class, boolean.class);
+        java.lang.reflect.Method check = Weapon.class.getDeclaredMethod("checkTarget", Unit.class, Teamc.class, float.class, float.class, float.class);
+        String[] names = {"auto", "defense", "defenseBullet", "repair"};
+        String[] unitTypes = {"dagger", "flare", "mono", "nova", "zenith", "risso", "crawler", "quasar", "horizon", "stell"};
+        Block[] blocks = {Blocks.duo, Blocks.conveyor, Blocks.router, Blocks.scrapWallLarge, Blocks.shockMine, Blocks.thoriumReactor};
+        Team[] teams = {Team.sharded, Team.crux, Team.derelict, Team.malis};
+        Rect bounds = new Rect(-500f, -500f, 1000f, 1000f);
+        BlockIndexer indexer = Vars.indexer;
+        List<String> cases = new ArrayList<>();
+        for(int c = 0; c < TARGETING; c++){
+            int caseSeed = seed + 5000 + c, kind = c % 4;
+            Rand rand = new Rand(caseSeed);
+            Groups.clear();
+            Time.clear();
+            Vars.state.rules = new Rules();
+            Vars.state.teams = new Teams();
+            Vars.state.rules.unitCap = 1000;
+            Vars.indexer = new BlockIndexer();
+            Seq<Team> active = new Seq<>(Team.class);
+            for(Team team : teams){
+                Vars.state.teams.present.add(team.data());
+                team.data().unitTree = new QuadTree<>(bounds);
+                team.data().buildingTree = new QuadTree<>(bounds);
+                active.add(team);
+            }
+            field(Vars.indexer, "activeTeams").set(Vars.indexer, active);
+            Bullet resident = new Bullet(){};
+            Groups.bullet.add(resident);
+
+            Mathf.rand.setSeed(caseSeed);
+            Unit[] units = new Unit[AROUND];
+            for(int i = 0; i < units.length; i++){
+                units[i] = Vars.content.unit(unitTypes[rand.random(unitTypes.length - 1)]).create(teams[i == 0 ? 0 : rand.random(teams.length - 1)]);
+                units[i].add();
+            }
+            Unit unit = units[0];
+            owner = unit;
+            // a missile's bullets are its shooter's
+            if(rand.random(2) == 0){
+                MissileAI ai = new MissileAI();
+                ai.shooter = rand.random(3) == 0 ? unit : units[1];
+                unit.controller(ai);
+            }
+            TargetBuilding[] builds = new TargetBuilding[AROUND];
+            for(int i = 0; i < builds.length; i++){
+                TargetBuilding b = builds[i] = new TargetBuilding(i);
+                b.block = blocks[rand.random(blocks.length - 1)];
+                b.team = teams[rand.random(teams.length - 1)];
+                b.maxHealth = 100f;
+                b.set(rand.random(-20, 20) * 8f, rand.random(-20, 20) * 8f);
+                b.team.data().buildingTree.insert(b);
+            }
+
+            Weapon w = kind == 0 ? new Weapon() : kind == 1 ? new PointDefenseWeapon() : kind == 2 ? new PointDefenseBulletWeapon() : new RepairBeamWeapon();
+            BulletType shot = new BulletType(rand.random(1f, 9f), rand.random(1f, 30f));
+            ProbeBulletType b = ProbeBulletType.of(shot, 30f);
+            b.range = rand.random(40f, 260f);
+            b.keepVelocity = rand.random(1) == 0;
+            b.collidesAir = rand.random(3) != 0;
+            b.collidesGround = rand.random(3) != 0;
+            w.bullet = b;
+            w.ejectEffect = new ProbeEffect(5);
+            if(w instanceof PointDefenseWeapon p) p.beamEffect = new ProbeEffect(6);
+            if(w instanceof RepairBeamWeapon r){
+                r.healEffect = new ProbeEffect(6);
+                r.targetUnits = rand.random(3) != 0;
+                r.targetBuildings = rand.random(3) != 0;
+            }
+            if(w instanceof PointDefenseBulletWeapon p) p.damageTargetWeight = rand.random(400f);
+            w.autoTarget = true;
+            w.controllable = false;
+            w.rotate = true;
+            w.predictTarget = rand.random(3) != 0;
+            w.x = rand.range(12f);
+            w.y = rand.range(12f);
+            w.shootY = rand.range(30f);
+            w.reload = rand.random(1f, 6f);
+            w.rotateSpeed = 360f;
+            w.shootCone = 60f;
+            w.targetInterval = rand.random(1f, 6f);
+            w.targetSwitchInterval = rand.random(1f, 6f);
+            w.init();
+            WeaponMount mount = w.mountType.get(w);
+            unit.mounts = new WeaponMount[]{mount};
+            boolean under = unit.type.targetUnderBlocks;
+            log = new Log(24);
+            for(int tick = 0; tick < TARGET_TICKS; tick++){
+                float delta = deltas[rand.random(deltas.length - 1)];
+                Time.setDeltaProvider(() -> delta);
+                Time.update();
+                for(Team team : teams) team.data().unitTree.clear();
+                for(int i = 0; i < units.length; i++){
+                    Unit u = units[i];
+                    // some stand close enough to tie on what counts
+                    u.set(rand.range(i == 0 ? 20f : 200f), rand.range(i == 0 ? 20f : 200f));
+                    u.rotation = rand.random(360f);
+                    u.elevation = rand.random(1);
+                    u.deltaX = rand.range(8f);
+                    u.deltaY = rand.range(8f);
+                    u.health = rand.random(2) == 0 ? u.maxHealth : u.maxHealth * rand.random(0.1f, 1f);
+                    u.dead = i != 0 && rand.random(6) == 0;
+                    u.team.data().unitTree.insert(u);
+                }
+                for(TargetBuilding o : builds){
+                    o.health = rand.random(1) == 0 ? 100f : rand.random(10f, 99f);
+                    o.valid = rand.random(5) != 0;
+                    o.discovered = rand.random(5) != 0;
+                }
+                Groups.bullet.tree().clear();
+                AbilityBullet[] bullets = new AbilityBullet[AROUND];
+                for(int i = 0; i < bullets.length; i++){
+                    AbilityBullet o = bullets[i] = new AbilityBullet(i);
+                    o.type = new BulletType(1f, 1f);
+                    o.type.hittable = rand.random(4) != 0;
+                    o.type.collidesAir = rand.random(2) != 0;
+                    o.type.collidesTiles = rand.random(1) != 0;
+                    o.team = teams[rand.random(teams.length - 1)];
+                    o.damage = rand.random(1f, 80f);
+                    o.hitSize = 4f;
+                    o.set(rand.range(200f), rand.range(200f));
+                    Groups.bullet.tree().insert(o);
+                }
+                unit.type.targetUnderBlocks = rand.random(1) == 0;
+
+                float x = rand.range(100f), y = rand.range(100f), range = rand.random(20f, 300f);
+                boolean air = rand.random(2) != 0, ground = rand.random(2) != 0;
+                log.row(TARGET, found(find(w, find, unit, x, y, range, air, ground), units));
+                Teamc[] some = {units[rand.random(AROUND - 1)], builds[rand.random(AROUND - 1)], bullets[rand.random(AROUND - 1)], null};
+                // update never asks about none, which only Weapon's own can take
+                for(Teamc t : some) if(t != null || kind == 0) log.row(TARGET, find(w, check, unit, t, x, y, range));
+
+                w.update(unit, mount);
+                log.row(TARGET, found(mount.target, units), mount.aimX, mount.aimY, mount.shoot, mount.rotation, mount.retarget, mount.reload);
+                for(Unit u : units) log.row(TARGET, u.health);
+                for(AbilityBullet o : bullets) log.row(TARGET, o.damage);
+            }
+            log.row(DRAWS, Mathf.rand.nextInt());
+            unit.type.targetUnderBlocks = under;
+            cases.add("{\"name\": " + quote(names[kind] + " " + c) + ", \"seed\": " + caseSeed + ", \"log\": " + log.json() + "}");
+        }
+        Groups.clear();
+        Time.clear();
+        Vars.indexer = indexer;
+        return "{\"cases\": [\n" + String.join(",\n", cases) + "\n]}\n";
+    }
+
+    /** Calls the weapon's own override of a protected method. */
+    static <T> T find(Weapon w, java.lang.reflect.Method base, Object... args) throws Exception{
+        for(Class<?> c = w.getClass(); c != null; c = c.getSuperclass()){
+            try{
+                java.lang.reflect.Method m = c.getDeclaredMethod(base.getName(), base.getParameterTypes());
+                m.setAccessible(true);
+                @SuppressWarnings("unchecked") T out = (T)m.invoke(w, args);
+                return out;
+            }catch(NoSuchMethodException e){
+                // the superclass has it
+            }
+        }
+        throw new IllegalStateException(base.getName());
     }
 
     /** Rules that decide who is an AI. */

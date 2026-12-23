@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/SpawnGroup.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the two createUnits and the constructors are one each.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- A spawn group defines spawn information for a specific type of unit, with optional extra information like weapon
 -- equipped, ammo used, and status effects. Each spawn group can have multiple sub-groups spawned in different areas of

@@ -5,6 +5,7 @@
 -- the content check holds the base game's walls after init.
 
 local assert = require("../../../../assert")
+local keep = require("../../../../keep")
 local draws = require("../../../../productiondraws")
 local Color = require("../../../../../src/core/arc/graphics/Color")
 local ColoredWall = require("../../../../../src/core/world/blocks/environment/ColoredWall")
@@ -20,7 +21,7 @@ local function setup()
 	Vars.init()
 end
 
-return {
+return keep({}, {
 	["a static wall is solid, cached and replaceable only by static walls"] = function()
 		setup()
 		local wall = StaticWall.new("sand-wall")
@@ -117,4 +118,4 @@ return {
 		draws.of("white-tree")
 		draws.of("crystal-cluster")
 	end,
-}
+})
