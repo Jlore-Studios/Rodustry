@@ -406,7 +406,7 @@ function ReadI.run(self: any, exec: LExecutor)
 			output:setobj(nil)
 			return
 		end
-		target:read(self.position, output)
+		target:readLVar(self.position, output)
 	else
 		local address = self.position:numi()
 		if type(target) == "string" then
@@ -429,7 +429,7 @@ function WriteI.run(self: any, exec: LExecutor)
 		if not target:writable(exec) then
 			return
 		end
-		target:write(self.position, self.value)
+		target:writeLVar(self.position, self.value)
 	end
 end
 
@@ -649,7 +649,7 @@ local DrawFlushI = instruction("DrawFlushI", { "target" })
 function DrawFlushI.run(self: any, exec: LExecutor)
 	local d = self.target:building()
 	if LDrawable.instanceOf(d) and d:drawable(exec) then
-		d:draw(exec.graphicsBuffer)
+		d:drawLongSeq(exec.graphicsBuffer)
 	end
 	exec.graphicsBuffer:clear()
 end
@@ -665,6 +665,7 @@ local function numberText(value: number): string
 end
 
 local PrintI = instruction("PrintI", { "value" })
+PrintI.numberText = numberText
 
 function PrintI.run(self: any, exec: LExecutor)
 	local textBuffer = exec.textBuffer
@@ -1489,6 +1490,7 @@ LExecutor.NoopI = NoopI
 LExecutor.DrawI = DrawI
 LExecutor.DrawFlushI = DrawFlushI
 LExecutor.PrintI = PrintI
+LExecutor.isUnit = isUnit
 LExecutor.PrintCharI = PrintCharI
 LExecutor.FormatI = FormatI
 LExecutor.PrintFlushI = PrintFlushI

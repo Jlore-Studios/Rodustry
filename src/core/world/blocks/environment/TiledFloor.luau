@@ -1,17 +1,20 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/TiledFloor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but the drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but what a client's scan redraws.
 
 -- A floor drawn in packed square tiles, as large as the area allows.
 --
 -- TiledState is the packer upstream's annotation processor generates from TiledStateStruct: a long, here hi, lo, that
 -- holds x and y in 4 bits each, size in 8 and the world's change count in 32, from the low bit up.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": load and
--- drawMain (rendering), and what a client's scan redraws. scan reads Tile.nearby, which is the world lane's and errors
--- until it lands. The sized regions stay nil.
+-- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": what a client's scan redraws,
+-- through the floor renderer.
+local Core = require("../../../arc/Core")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Floor = require("./Floor")
 local Integer = require("../../../java/Integer")
+local Mathf = require("../../../arc/math/Mathf")
+local Num = require("../../../java/Num")
 local Vars: any = require("../../../Vars")
 
 local TiledFloor = setmetatable({}, Floor)
@@ -68,8 +71,26 @@ function TiledFloor.new(name: string, variants: number?, maxSize: number?): Tile
 	return self
 end
 
-function TiledFloor.load(_self: TiledFloor)
-	notPorted("rendering")
+function TiledFloor.load(self: TiledFloor)
+	Floor.load(self)
+	self.sizedRegions = { {} } -- nothing is of size 0
+	for size = 1, self.maxSize do
+		local sized = {}
+		for v = 0, math.max(self.variants, 1) - 1 do
+			local base = Core.atlas:find(self.name .. "-" .. size .. "-" .. v)
+			local actualSize = size
+			if not base:found() then
+				base = Core.atlas:find(self.name .. "-" .. size)
+			end
+			if not base:found() then
+				actualSize = 1 -- the 1x1 sprite should not be split like a larger region
+				base = self.region
+			end
+
+			sized[v + 1] = base:split(Num.idiv(base.width, actualSize), Num.idiv(base.height, actualSize))
+		end
+		self.sizedRegions[size + 1] = sized
+	end
 end
 
 -- A long, as hi, lo.
@@ -132,8 +153,25 @@ function TiledFloor.scan(self: TiledFloor, tile: any)
 	end
 end
 
-function TiledFloor.drawMain(_self: TiledFloor, _tile: any)
-	notPorted("rendering")
+function TiledFloor.drawMain(self: TiledFloor, tile: any)
+	local hi, lo = self:state(tile)
+
+	-- stale state, start scanning.
+	if TiledState.changes(hi, lo) ~= Vars.world.floorChanges then
+		self:scan(tile)
+		-- state has most likely updated
+		hi, lo = self:state(tile)
+	end
+
+	local size = Mathf.clampInt(TiledState.size(hi, lo), 1, self.maxSize)
+	local cx, cy = TiledState.x(hi, lo), TiledState.y(hi, lo)
+	local variant = self:variant(tile.x - cx, tile.y - cy, self.variants)
+	local regions = self.sizedRegions[size + 1][variant + 1]
+	Draw.rect(
+		regions[Mathf.clampInt(cx, 0, #regions - 1) + 1][Mathf.clampInt(size - 1 - cy, 0, #regions[1] - 1) + 1],
+		tile:worldx(),
+		tile:worldy()
+	)
 end
 
 return TiledFloor

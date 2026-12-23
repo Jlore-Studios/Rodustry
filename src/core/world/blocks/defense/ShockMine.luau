@@ -1,15 +1,16 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/ShockMine.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and setStats; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the damage stat's contents.
 
 -- A mine an enemy unit sets off by stepping on it: lightning tendrils in every direction, and a
 -- ring of bullets if it has a bullet type. It damages itself as it fires.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: ShockMineBuild comes with the buildings, and with it the trigger.
---   - Rendering: the team region, which stays nil. Stats: setStats' damage value formats
---     its bundle text into the table, so displaying it errors until the UI lands.
+-- Partial (port/status.json), each missing path erroring "not yet ported": rendering (the building's
+-- draw; the team region stays nil) and stats (setStats' damage value formats its bundle text into the table).
 local Block = require("../../Block")
+local Building: any = require("../../../entities/Building")
+local Bullets = require("../../../content/Bullets")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
 local Stat = require("../../meta/Stat")
@@ -23,6 +24,11 @@ export type ShockMine = any
 
 local function notPorted(what: string): never
 	error(`ShockMine: not yet ported ({what})`, 3)
+end
+
+-- Lightning is the bullets lane's, and required on first use.
+local function lightning(): any
+	return (require :: any)("../../../entities/Lightning")
 end
 
 function ShockMine.construct(self: ShockMine, name: string)
@@ -60,6 +66,68 @@ function ShockMine.setStats(self: ShockMine)
 	self.stats:add(Stat.damage, function(_table: any)
 		notPorted("UI")
 	end)
+end
+
+-- Upstream's inner class ShockMineBuild.
+local ShockMineBuild: any = setmetatable({}, Building)
+ShockMineBuild.__index = ShockMineBuild
+ShockMine.ShockMineBuild = ShockMineBuild
+ShockMine.buildClass = ShockMineBuild
+
+function ShockMineBuild.drawTeam(_self: any)
+	--no
+end
+
+function ShockMineBuild.draw(_self: any)
+	notPorted("rendering")
+end
+
+function ShockMineBuild.drawCracks(_self: any)
+	--no
+end
+
+function ShockMineBuild.unitOn(self: any, unit: any)
+	local block = self.block
+	if self.enabled and unit.team ~= self.team and self:timer(block.timerDamage, block.cooldown) then
+		self:triggered()
+		self:damage(block.tileDamage)
+	end
+end
+
+function ShockMineBuild.triggered(self: any)
+	local block = self.block
+	for _ = 1, block.tendrils do
+		lightning().create(
+			Bullets.damageLightningGround,
+			self.team,
+			block.lightningColor,
+			block.damage,
+			self.x,
+			self.y,
+			Mathf.random(360),
+			block.length
+		)
+	end
+	if block.bullet ~= nil then
+		for i = 0, block.shots - 1 do
+			-- Upstream's create(owner, x, y, angle), written out: every other argument is what it passes on.
+			block.bullet:create(
+				self,
+				self,
+				self.team,
+				self.x,
+				self.y,
+				f32(f32(f32(360 / block.shots) * i) + Mathf.random(block.inaccuracy)),
+				-1,
+				1,
+				1,
+				nil,
+				nil,
+				-1,
+				-1
+			)
+		end
+	end
 end
 
 -- Whether x is a ShockMine: its class, or a superclass of its class, is ShockMine.

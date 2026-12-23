@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/BuildingComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: no UI, rendering, puddles, explosions or unit payloads; the renames are listed below.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: no UI, rendering, sounds or unit payloads; the renames are listed below.
 
 -- A building's data and behavior (docs/ENTITY_COMPONENTS.md): the mixin every Building assembles. It holds the comp's
 -- fields as a fields table of defaults and its methods as functions taking the entity first. A method calls the
@@ -28,7 +28,7 @@
 -- - configured looks a value's handler up by its Java class: configurationKey says which key stands for which.
 --
 -- Partial, each missing path erroring "not yet ported (<what>)":
--- - The rendering and UI methods, Sounds, Puddles, Damage (so a building that dies errors in onDestroyed) and the
+-- - The rendering and UI methods, Sounds (so a building that dies errors at onDestroyed's end unless headless) and the
 --   units' payload grab.
 -- - A hosted game's health updates (netServer), and fog, once either is asked: Vars.fogControl is nil until it is
 --   ported.
@@ -192,6 +192,19 @@ end
 local function Fx(): any
 	Fx_ = Fx_ or (require :: any)("../../content/Fx")
 	return Fx_
+end
+local Damage_: any, Effect_: any, Puddles_: any
+local function Damage(): any
+	Damage_ = Damage_ or (require :: any)("../Damage")
+	return Damage_
+end
+local function Effect(): any
+	Effect_ = Effect_ or (require :: any)("../Effect")
+	return Effect_
+end
+local function Puddles(): any
+	Puddles_ = Puddles_ or (require :: any)("../Puddles")
+	return Puddles_
 end
 local function blockClass(path: string): any
 	return (require :: any)(path)
@@ -1066,9 +1079,9 @@ function BuildingComp.moveLiquidForward(entity: any, leaks: boolean, liquid: any
 	if next.build ~= nil then
 		return entity:moveLiquid(next.build, liquid)
 	elseif leaks and not next:block().solid and not next:block().hasLiquids then
-		-- leakAmount is the liquid / 1.5f: Puddles.deposit(next, tile, liquid, leakAmount, true, true), then
-		-- liquids.remove(liquid, leakAmount).
-		notPorted("Puddles")
+		local leakAmount = f32(entity.liquids:get(liquid) / 1.5)
+		Puddles().deposit(next, entity.tile, liquid, leakAmount, true, true)
+		entity.liquids:remove(liquid, leakAmount)
 	end
 	return 0
 end
@@ -1541,8 +1554,21 @@ function BuildingComp.explosionItemCap(entity: any): number
 end
 
 -- Drops up to 30 puddles of the liquid around the building, one every half tick.
-function BuildingComp.splashLiquid(_entity: any, _liquid: any, _amount: number)
-	notPorted("Puddles")
+function BuildingComp.splashLiquid(entity: any, liquid: any, amount: number)
+	local splash = Mathf.clamp(f32(amount / 4), 0, 10)
+	local reach = Num.idiv(entity.block.size * vars().tilesize, 2)
+
+	local i = 0
+	while i < Mathf.clamp(f32(amount / 5), 0, 30) do
+		Time.run(f32(i / 2), function()
+			local wx = f32(entity.x + Mathf.rangeInt(reach))
+			local other = world():tileWorld(wx, f32(entity.y + Mathf.rangeInt(reach)))
+			if other ~= nil then
+				Puddles().deposit(other, liquid, splash)
+			end
+		end)
+		i += 1
+	end
 end
 
 -- Called when a block begins (not finishes!) deconstruction. The building is still present at this point.
@@ -1554,15 +1580,70 @@ function BuildingComp.onDeconstructed(entity: any, _builder: any?)
 		and liquids:currentAmount() > 0
 		and (not liquids:current().incinerable or entity.block.deconstructDropAllLiquid)
 	then
-		-- currentAmount / (size * size) * 2 on each linked tile
-		notPorted("Puddles")
+		local perCell = f32(f32(liquids:currentAmount() / (entity.block.size * entity.block.size)) * 2)
+		entity.tile:getLinkedTiles(function(other: any)
+			Puddles().deposit(other, liquids:current(), perCell)
+		end)
 	end
 end
 
 -- Called when the block is destroyed. The tile is still intact at this stage.
-function BuildingComp.onDestroyed(_entity: any)
-	-- Sums how explosive, flammable and charged the contents are, then Damage.dynamicExplosion, rubble and sounds.
-	notPorted("Damage.dynamicExplosion")
+function BuildingComp.onDestroyed(entity: any)
+	local block = entity.block
+	local explosiveness = block.baseExplosiveness
+	local flammability = 0
+	local power = 0
+
+	if block.hasItems then
+		for _, item in vars().content:items() do
+			local amount = math.min(entity.items:get(item), entity:explosionItemCap())
+			explosiveness = f32(explosiveness + f32(item.explosiveness * amount))
+			flammability = f32(flammability + f32(item.flammability * amount))
+			power = f32(power + f32(f32(item.charge * Mathf.pow(amount, f32(1.1))) * 150))
+		end
+	end
+
+	if block.hasLiquids then
+		flammability = f32(flammability + entity.liquids:sum(function(liquid: any, amount: number): number
+			return f32(f32(liquid.flammability * amount) / 2)
+		end))
+		explosiveness = f32(explosiveness + entity.liquids:sum(function(liquid: any, amount: number): number
+			return f32(f32(liquid.explosiveness * amount) / 2)
+		end))
+	end
+
+	if block.consPower ~= nil and block.consPower.buffered then
+		power = f32(power + f32(entity.power.status * block.consPower.capacity))
+	end
+
+	if block.hasLiquids and rules().damageExplosions then
+		entity.liquids:each(function(liquid: any, amount: number)
+			entity:splashLiquid(liquid, amount)
+		end)
+	end
+
+	-- cap explosiveness so fluid tanks/vaults don't instakill units
+	Damage().dynamicExplosion(
+		entity.x,
+		entity.y,
+		f32(flammability * block.flammabilityScale),
+		f32(f32(explosiveness * 3.5) * block.explosivenessScale),
+		power,
+		f32(vars().tilesize * block.size / 2),
+		rules().damageExplosions,
+		block.destroyEffect,
+		block.baseShake
+	)
+
+	if block.createRubble and not entity:floor().solid and not entity:floor().isLiquid then
+		Effect().rubble(entity.x, entity.y, block.size)
+	end
+
+	if not vars().headless then
+		-- Then, by what it held, one of Sounds.blockExplodeExplosive, its Alt or blockExplodeFlammable, and one of the
+		-- two electric ones.
+		entity:playDestroySound()
+	end
 end
 
 function BuildingComp.playDestroySound(_entity: any)
@@ -1807,13 +1888,6 @@ function BuildingComp.updateProximity(entity: any)
 
 	if not vars().headless and entity.block.drawCached then
 		entity:recache()
-	end
-end
-
--- Upstream's checks headless itself, since blocks call it from onProximityUpdate on a server too.
-function BuildingComp.recache(_entity: any)
-	if not vars().headless then
-		notPorted("renderer")
 	end
 end
 
@@ -2290,6 +2364,17 @@ end
 function BuildingComp.hitbox(entity: any, out: any)
 	local size = entity.block.size * vars().tilesize
 	out:setCentered(entity.x, entity.y, size, size)
+end
+
+-- Tells the renderer to draw this building anew. Without a Vars.renderer it errors, unless the game is headless.
+function BuildingComp.recache(entity: any)
+	if not vars().headless then
+		local renderer = vars().renderer
+		if renderer == nil then
+			notPorted("recache, a client's")
+		end
+		renderer.blocks:recacheBuilding(entity.block.buildingCacheLayer, entity.tile)
+	end
 end
 
 function BuildingComp.toString(entity: any): string

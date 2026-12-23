@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/UnitPayload.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the payload reads, its save bytes and the overlay flag; no dump or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the warning's default icon.
 
 -- A unit carried as a payload: the unit itself, out of the world, with this
 -- payload's reads (its type, hit size, cost and build time) read off it.
@@ -11,12 +11,24 @@
 -- Payload's defaults it doesn't define are copied in below.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - dump past its dead-type guard: Units, the world and the net client it
---     asks come with the units (M9).
---   - Drawing: draw and drawShadow past their dead-type guards. Icon regions
---     stay nil, as every block's do, so the overlay only ever sets its timer.
+--   - The warning over a payload with no overlay region of its own: gen.Icon (ui's lane).
+local Color = require("../../../arc/graphics/Color")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Events = require("../../../arc/Events")
+local EventType = require("../../../game/EventType")
+local Interp = require("../../../arc/math/Interp")
+local Layer = require("../../../graphics/Layer")
+local Mathf = require("../../../arc/math/Mathf")
+local Num = require("../../../java/Num")
 local Payload = require("./Payload")
+local Position = require("../../../arc/math/geom/Position")
+local Time = require("../../../arc/util/Time")
+local Tmp = require("../../../arc/util/Tmp")
+local Units = require("../../../entities/Units")
 local Vars = require("../../../Vars")
+local World = require("../../../core/World")
+
+local f32 = Num.f32
 
 local UnitPayload = {}
 UnitPayload.__index = UnitPayload
@@ -99,30 +111,95 @@ function UnitPayload.size(self: UnitPayload): number
 end
 
 function UnitPayload.dump(self: UnitPayload): boolean
+	local unit = self.unit
 	--TODO should not happen
-	if self.unit.type == nil then
+	if unit.type == nil then
 		return true
 	end
 
-	return notPorted("Units")
+	if not Units.canCreate(unit.team, unit.type) then
+		self.overlayTime = 1
+		self.overlayRegion = nil
+		return false
+	end
+
+	--check if unit can be dumped here
+	local solid = unit:solidity()
+	if solid ~= nil then
+		Tmp.v1:trns(unit.rotation, 1)
+
+		local tx, ty = World.toTile(f32(unit.x + Tmp.v1.x)), World.toTile(f32(unit.y + Tmp.v1.y))
+
+		--cannot dump on solid blocks
+		if solid(tx, ty) then
+			return false
+		end
+	end
+
+	--cannot dump when there's a lot of overlap going on
+	if
+		not unit.type.flying
+		and Units.count(unit.x, unit.y, f32(unit:physicSize() * f32(1.05)), function(o: any): boolean
+				return o:isGrounded() and o.type.allowLegStep == unit.type.allowLegStep
+			end)
+			> 0
+	then
+		return false
+	end
+
+	--no client dumping
+	if Vars.net:client() then
+		return true
+	end
+
+	--prevents stacking
+	unit.vel:add(Mathf.range(f32(0.5)), Mathf.range(f32(0.5)))
+	unit:add()
+	unit:unloaded()
+	Events.fire(EventType.UnitUnloadEvent.new(unit))
+	Units.notifyUnitSpawn(unit)
+
+	return true
 end
 
-function UnitPayload.drawShadow(self: UnitPayload, _alpha: number)
+function UnitPayload.drawShadow(self: UnitPayload, alpha: number)
 	--TODO should not happen
 	if self.unit.type == nil then
 		return
 	end
 
-	notPorted("rendering")
+	self.unit.type:drawSoftShadow(self.unit, alpha)
 end
 
 function UnitPayload.draw(self: UnitPayload)
 	--TODO should not happen
-	if self.unit.type == nil then
+	local unit = self.unit
+	if unit.type == nil then
 		return
 	end
 
-	notPorted("rendering")
+	local e = unit.elevation
+	unit.elevation = 0
+	Draw.scl(1, 1)
+	unit.type:draw(unit)
+	unit.elevation = e
+
+	--draw warning
+	if self.overlayTime > 0 then
+		local z = Draw.z()
+		Draw.z(Layer.groundUnit + 1)
+		local region = if self.overlayRegion == nil then notPorted("Icon") else self.overlayRegion
+		Draw.color(Color.scarlet)
+		Draw.alpha(f32(f32(0.8) * Interp.exp5Out(self.overlayTime)))
+
+		local size = 8
+		Draw.rect(region, unit.x, unit.y, size, size)
+
+		Draw.reset()
+
+		self.overlayTime = Num.max(f32(self.overlayTime - f32(Time.delta / self.overlayDuration)), 0)
+		Draw.z(z)
+	end
 end
 
 function UnitPayload.icon(self: UnitPayload): any
@@ -136,6 +213,12 @@ UnitPayload.destroyed = Payload.destroyed
 UnitPayload.getX = Payload.getX
 UnitPayload.getY = Payload.getY
 UnitPayload.remove = Payload.remove
+
+-- Position's defaults: a Payload is one, at its x() and y().
+UnitPayload.angleTo = Position.angleTo
+UnitPayload.dst2 = Position.dst2
+UnitPayload.dst = Position.dst
+UnitPayload.within = Position.within
 
 -- Whether x is a UnitPayload: its class, or a superclass of its class, is UnitPayload.
 function UnitPayload.instanceOf(x: any): boolean

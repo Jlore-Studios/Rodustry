@@ -12,8 +12,7 @@
 --   - A TransitionHandler is a function (unit, current, duration): Java's handle(unit, current, time).
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported": update's random visual effect, which only a
--- client shows (it reads Vars.player and the fog), and createIcons (rendering). Stats: setStats' reaction and
--- transition-damage lines format Stat.damage's bundle text, so they error there, as a drill's booster line does.
+-- client shows (it reads Vars.player and the fog), and createIcons (rendering).
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
 local Fx = require("../content/Fx")
@@ -129,8 +128,12 @@ end
 
 -- Vars needs the content loader, which needs this class (ContentData's MODULES), so it is required on first use,
 -- as CellLiquid's is.
+local varsModule: any = nil
 local function vars(): any
-	return (require :: any)("../Vars")
+	if varsModule == nil then
+		varsModule = (require :: any)("../Vars")
+	end
+	return varsModule
 end
 
 function StatusEffect.setStats(self: StatusEffect)

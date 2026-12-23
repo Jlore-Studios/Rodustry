@@ -48,7 +48,7 @@ function DrawCells.draw(self: DrawCells, build: any)
 			local x = DrawBlock.rand:range(self.range)
 			local y = DrawBlock.rand:range(self.range)
 			local fin = 1 - math.fmod(f32(f32(Time.time + offset) / self.lifetime), self.recurrence)
-			local ca = DrawBlock.rand:random(0.1, 1)
+			local ca = DrawBlock.rand:random(f32(0.1), 1)
 			local fslope = Mathf.slope(fin)
 			if fin > 0 then
 				Draw.color(self.particleColorFrom, self.particleColorTo, ca)

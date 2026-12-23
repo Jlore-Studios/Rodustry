@@ -13,6 +13,7 @@ local json = require("../../../tools/json")
 local Num = require("../../../src/core/java/Num")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Sprites = require("../../../src/view/Sprites")
+local Tile = require("../../../src/core/world/Tile")
 local Tiles = require("../../../src/core/world/Tiles")
 local Time = require("../../../src/core/arc/util/Time")
 local Vars = require("../../../src/core/Vars")
@@ -22,9 +23,9 @@ local f32 = Num.f32
 
 local regionsDiffer: (any, any, string) -> string?
 
--- A region, by its name in the atlas. A missing one is "error".
+-- A region, by its name in the atlas, or for a piece of one, by its texture's. A missing one is "error".
 local function regionDiffers(got: any, want: string, path: string): string?
-	local name = if got == nil then "nil" elseif got.name == nil then tostring(got) else got.name
+	local name = if got == nil then "nil" else got.name or got.texture and got.texture.name or tostring(got)
 	return if name ~= want then `{path} is {name}, Java's {want}` else nil
 end
 
@@ -114,13 +115,19 @@ return {
 		Vars.init()
 		Vars.content:createBaseContent()
 		Vars.content:init()
-		-- The map that VectorsView.effectWorld leaves, which a belt's plan looks for its neighbors on.
-		local world = Vars.world
-		Vars.world = World.new()
-		Vars.world.tiles = Tiles.new(20, 20)
-		Vars.world.tiles:fill()
 		local list = drawn.setupRenderer()
-		local globalTime = Time.globalTime
+		local globalTime, world = Time.globalTime, Vars.world
+		-- The world VectorsView.java has by then, which a drill's plan looks for ore in: grass and sand by turns.
+		local ground = World.new()
+		Vars.world = ground
+		ground.tiles = Tiles.new(20, 20)
+		for x = 0, 19 do
+			for y = 0, 19 do
+				local floor = Vars.content:block(if x % 2 == 0 then "grass" else "sand-floor")
+				local air = Vars.content:block("air")
+				ground.tiles:set(x, y, Tile.new(x, y, floor, air, air))
+			end
+		end
 		Time.globalTime = 37.5
 		Core.atlas = Sprites.atlas()
 		local failures: { string }, waiting: { [string]: number } = {}, { load = 0, icons = 0, plan = 0 }
@@ -180,8 +187,7 @@ return {
 			end
 		end
 		Draw.z(0)
-		Time.globalTime = globalTime
-		Vars.world = world
+		Time.globalTime, Vars.world = globalTime, world
 		drawn.teardownRenderer()
 		assert.equal(
 			#failures,
@@ -189,6 +195,6 @@ return {
 			`{#failures} of {#vectors} differ:\n{table.concat(failures, "\n", 1, math.min(#failures, 60))}`
 		)
 		-- 0 once the block classes' own load, icons and drawPlanRegion are ported.
-		assert.equal(waiting, { load = 200, icons = 29, plan = 16 }, "the blocks that wait for a method of their class")
+		assert.equal(waiting, { load = 35, icons = 1, plan = 3 }, "the blocks that wait for a method of their class")
 	end,
 }

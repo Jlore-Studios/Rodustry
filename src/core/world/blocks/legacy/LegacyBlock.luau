@@ -1,16 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/legacy/LegacyBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data and removeSelf; no buildings.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: none.
 
 -- A block kept only so old saves and maps still load: the world takes it
 -- out again on load (World calls removeSelf on every LegacyBlock it
 -- finds), so it shows in neither the editor nor the icon atlas.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The buildings: each subclass's inner Build comes with the
---     buildings, and with it the extra save bytes those builds read and
---     discard. removeSelf is live over the tile, whose remove and
---     setBlock error until Vars.world lands, as every tile write does.
 local Block = require("../../Block")
 
 local LegacyBlock = setmetatable({}, Block)

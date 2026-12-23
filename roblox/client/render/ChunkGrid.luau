@@ -1,0 +1,156 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Which chunks of the floor to bake, keep and drop. The floor is baked to one image per chunk of CHUNK by CHUNK tiles
+-- (upstream's FloorRenderer caches it by the same size), a few chunks a frame, the ones nearest the camera first.
+local ChunkGrid = {}
+ChunkGrid.__index = ChunkGrid
+
+-- Tiles to a chunk's side.
+ChunkGrid.CHUNK = 30
+local CHUNK = ChunkGrid.CHUNK
+local TILE = 8
+local SIZE = CHUNK * TILE
+
+export type Chunk = {
+	x: number,
+	y: number,
+	-- Whether its image is out of date, or was never made.
+	dirty: boolean,
+	baked: boolean,
+	-- The last frame it was on the screen.
+	seen: number,
+}
+
+export type ChunkGrid = typeof(setmetatable(
+	{} :: {
+		-- The map's size, in chunks.
+		width: number,
+		height: number,
+		chunks: { [number]: Chunk },
+		-- The chunks with an image, the ones a memory limit counts.
+		baked: { Chunk },
+		-- How many images to keep, at most, when some are off the screen.
+		limit: number,
+		frame: number,
+	},
+	ChunkGrid
+))
+
+-- A grid for a map of so many tiles, which keeps at most limit images.
+function ChunkGrid.new(tilesWide: number, tilesHigh: number, limit: number): ChunkGrid
+	return setmetatable({
+		width = math.ceil(tilesWide / CHUNK),
+		height = math.ceil(tilesHigh / CHUNK),
+		chunks = {},
+		baked = {},
+		limit = limit,
+		frame = 0,
+	}, ChunkGrid)
+end
+
+local function chunkAt(self: ChunkGrid, x: number, y: number): Chunk
+	local key = y * self.width + x
+	local chunk = self.chunks[key]
+	if chunk == nil then
+		chunk = { x = x, y = y, dirty = true, baked = false, seen = -1 }
+		self.chunks[key] = chunk
+	end
+	return chunk
+end
+
+-- Marks the chunks whose image shows a tile: its own, and a neighbor when the tile is on the edge between them, since
+-- floors blend over their edges.
+function ChunkGrid.markTile(self: ChunkGrid, tileX: number, tileY: number)
+	for cy = math.max(0, (tileY - 1) // CHUNK), math.min(self.height - 1, (tileY + 1) // CHUNK) do
+		for cx = math.max(0, (tileX - 1) // CHUNK), math.min(self.width - 1, (tileX + 1) // CHUNK) do
+			local chunk = self.chunks[cy * self.width + cx]
+			if chunk ~= nil then
+				chunk.dirty = true
+			end
+		end
+	end
+end
+
+-- A chunk's center, in world units. A tile's sprite is centered on its position, so the chunk starts half a tile before
+-- its first tile's.
+function ChunkGrid.center(chunk: Chunk): (number, number)
+	return chunk.x * SIZE + SIZE / 2 - TILE / 2, chunk.y * SIZE + SIZE / 2 - TILE / 2
+end
+
+-- One frame: the chunks to bake now, at most budget of them, and the ones whose images to drop. Bake and drop them all:
+-- they are marked as done. The view is a box in world units.
+function ChunkGrid.update(
+	self: ChunkGrid,
+	left: number,
+	bottom: number,
+	right: number,
+	top: number,
+	budget: number
+): ({ Chunk }, { Chunk })
+	self.frame += 1
+	local frame = self.frame
+	local wanted: { Chunk } = {}
+	local x1 = math.max(0, (left + TILE / 2) // SIZE)
+	local x2 = math.min(self.width - 1, (right + TILE / 2) // SIZE)
+	local y1 = math.max(0, (bottom + TILE / 2) // SIZE)
+	local y2 = math.min(self.height - 1, (top + TILE / 2) // SIZE)
+	for y = y1, y2 do
+		for x = x1, x2 do
+			local chunk = chunkAt(self, x, y)
+			chunk.seen = frame
+			if chunk.dirty then
+				table.insert(wanted, chunk)
+			end
+		end
+	end
+
+	-- The nearest first, one with no image before one that is only out of date.
+	local middleX, middleY = (left + right) / 2, (bottom + top) / 2
+	local function distance(chunk: Chunk): number
+		local x, y = ChunkGrid.center(chunk)
+		return (x - middleX) ^ 2 + (y - middleY) ^ 2
+	end
+	table.sort(wanted, function(a, b)
+		if a.baked ~= b.baked then
+			return not a.baked
+		end
+		local da, db = distance(a), distance(b)
+		if da ~= db then
+			return da < db
+		end
+		return a.y * self.width + a.x < b.y * self.width + b.x
+	end)
+
+	local bake: { Chunk } = {}
+	for i = 1, math.min(budget, #wanted) do
+		local chunk = wanted[i]
+		chunk.dirty = false
+		if not chunk.baked then
+			chunk.baked = true
+			table.insert(self.baked, chunk)
+		end
+		table.insert(bake, chunk)
+	end
+
+	-- Over the limit, the ones seen the longest ago go, but never one on the screen.
+	local drop: { Chunk } = {}
+	local over = #self.baked - self.limit
+	if over > 0 then
+		table.sort(self.baked, function(a, b)
+			if a.seen ~= b.seen then
+				return a.seen < b.seen
+			end
+			return a.y * self.width + a.x < b.y * self.width + b.x
+		end)
+		while over > 0 and self.baked[1].seen < frame do
+			local chunk = table.remove(self.baked, 1) :: Chunk
+			chunk.baked = false
+			chunk.dirty = true
+			table.insert(drop, chunk)
+			over -= 1
+		end
+	end
+	return bake, drop
+end
+
+return ChunkGrid

@@ -1,0 +1,143 @@
+--!strict
+-- Rodustry: derived from Mindustry core/src/mindustry/editor/DrawOperation.java at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: an operation's long is hi, lo.
+-- What one stroke of a tool changed, as TileOps. Undoing swaps each with what the tile has, so redoing puts it back.
+local LongSeq = require("../arc/struct/LongSeq")
+local Num = require("../java/Num")
+local Team = require("../game/Team")
+local TileOp = require("../gen/TileOp")
+local TileOpData = require("../gen/TileOpData")
+local Vars = require("../Vars")
+
+local DrawOperation = {}
+DrawOperation.__index = DrawOperation
+
+DrawOperation.opFloor = 0
+DrawOperation.opBlock = 1
+DrawOperation.opRotation = 2
+DrawOperation.opTeam = 3
+DrawOperation.opOverlay = 4
+--overlay/floor/data field
+DrawOperation.opData = 5
+--extraData
+DrawOperation.opDataExtra = 6
+
+local opFloor, opBlock, opRotation, opTeam = 0, 1, 2, 3
+local opOverlay, opData, opDataExtra = 4, 5, 6
+
+export type DrawOperation = typeof(setmetatable({} :: { array: any }, DrawOperation))
+
+function DrawOperation.new(): DrawOperation
+	return setmetatable({ array = LongSeq.new() :: any }, DrawOperation)
+end
+
+function DrawOperation.isEmpty(self: DrawOperation): boolean
+	return self.array:isEmpty()
+end
+
+function DrawOperation.size(self: DrawOperation): number
+	return self.array.size
+end
+
+function DrawOperation.remove(self: DrawOperation, amount: number)
+	self.array:setSize(math.max(0, self.array.size - amount))
+end
+
+function DrawOperation.addOperation(self: DrawOperation, hi: number, lo: number)
+	self.array:add(hi, lo)
+end
+
+local function updateTile(self: DrawOperation, i: number)
+	local editor = Vars.editor
+	local hi, lo = self.array:get(i)
+	local x, y, type = TileOp.x(hi, lo), TileOp.y(hi, lo), TileOp.type(hi, lo)
+	self.array:set(i, TileOp.get(x, y, type, self:getTile(editor:tile(x, y), type)))
+	self:setTile(editor:tile(x, y), type, TileOp.value(hi, lo))
+end
+
+function DrawOperation.undo(self: DrawOperation)
+	for i = self.array.size - 1, 0, -1 do
+		updateTile(self, i)
+	end
+end
+
+function DrawOperation.redo(self: DrawOperation)
+	for i = 0, self.array.size - 1 do
+		updateTile(self, i)
+	end
+end
+
+function DrawOperation.getTile(_self: DrawOperation, tile: any, type: number): number
+	if type == opFloor then
+		return tile:floorID()
+	elseif type == opOverlay then
+		return tile:overlayID()
+	elseif type == opBlock then
+		return tile:blockID()
+	elseif type == opRotation then
+		return if tile.build == nil then 0 else Num.int8(tile.build.rotation)
+	elseif type == opTeam then
+		return tile:getTeamID()
+	elseif type == opData then
+		return TileOpData.get(tile.data, tile.floorData, tile.overlayData)
+	elseif type == opDataExtra then
+		return tile.extraData
+	end
+	error("IllegalArgumentException: Invalid type.")
+end
+
+function DrawOperation.setTile(_self: DrawOperation, tile: any, type: number, to: number)
+	local Floor = (require :: any)("../world/blocks/environment/Floor")
+	local editor = Vars.editor
+	local function update()
+		tile:getLinkedTiles(function(t: any)
+			editor.renderer:updateBlock(t)
+			editor.renderer:updateStatic(t.x, t.y)
+		end)
+	end
+	local linked = type == opBlock or type == opTeam or type == opRotation
+
+	if linked then
+		update()
+	else
+		editor.renderer:updateStatic(tile.x, tile.y)
+	end
+
+	editor:load(function()
+		if type == opFloor then
+			local floor = Vars.content:block(to)
+			if Floor.instanceOf(floor) then
+				tile:setFloor(floor)
+			end
+		elseif type == opOverlay then
+			local floor = Vars.content:block(to)
+			if Floor.instanceOf(floor) then
+				tile:setOverlay(floor)
+			end
+		elseif type == opBlock then
+			local block = Vars.content:block(to)
+			tile:setBlock(block, tile:team(), if tile.build == nil then 0 else tile.build.rotation)
+			if tile.build ~= nil then
+				tile.build.enabled = true
+			end
+		elseif type == opRotation then
+			if tile.build ~= nil then
+				tile.build.rotation = to
+			end
+		elseif type == opTeam then
+			tile:setTeam(Team.get(to))
+		elseif type == opData then
+			tile.data = TileOpData.data(to)
+			tile.floorData = TileOpData.floorData(to)
+			tile.overlayData = TileOpData.overlayData(to)
+		elseif type == opDataExtra then
+			tile.extraData = to
+		end
+	end)
+
+	if linked then
+		update()
+	end
+end
+
+return DrawOperation

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadSource.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, the live config and the producible read; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the UI.
 
 -- Generic building that produces other buildings (upstream's summary): a
 -- sandbox source that makes whichever block or unit it is configured with,
@@ -11,14 +11,23 @@
 -- out and restart its scale as upstream's do. canProduce's two forms (a
 -- Block, a UnitType) are one method, told apart as it runs.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: PayloadSourceBuild, upstream's inner class, comes with
---     the buildings, and with it the making. Rendering: drawPlanRegion.
+-- Not yet ported, each path erroring so (port/status.json):
+--   - UI: buildConfiguration.
 local Block = require("../../Block")
+local BuildPayload = require("./BuildPayload")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Events = require("../../../arc/Events")
+local EventType = require("../../../game/EventType")
+local Mathf = require("../../../arc/math/Mathf")
+local Num = require("../../../java/Num")
 local PayloadBlock = require("./PayloadBlock")
 local Rules = require("../../../game/Rules")
+local TypeIO = require("../../../io/TypeIO")
+local UnitPayload = require("./UnitPayload")
 local UnitType = require("../../../type/UnitType")
 local Vars = require("../../../Vars")
+
+local f32 = Num.f32
 
 local PayloadSource = setmetatable({}, PayloadBlock)
 PayloadSource.__index = PayloadSource
@@ -93,8 +102,10 @@ function PayloadSource.icons(self: PayloadSource): { any }
 	return { self.region, self.outRegion, self.topRegion }
 end
 
-function PayloadSource.drawPlanRegion(_self: PayloadSource, _plan: any, _list: any)
-	notPorted("rendering")
+function PayloadSource.drawPlanRegion(self: PayloadSource, plan: any, _list: any)
+	Draw.rect(self.region, plan:drawx(), plan:drawy())
+	Draw.rect(self.outRegion, plan:drawx(), plan:drawy(), plan.rotation * 90)
+	Draw.rect(self.topRegion, plan:drawx(), plan:drawy())
 end
 
 -- canProduce(block) and canProduce(unitType): what the source may make.
@@ -110,6 +121,97 @@ function PayloadSource.canProduce(self: PayloadSource, x: any): boolean
 		return not x.removed and not x:isHidden() and not x:isBanned() and x:supportsEnv(Vars.state.rules.env)
 	end
 	error("ClassCastException: not a Block or a UnitType", 2)
+end
+
+local PayloadBlockBuild = PayloadBlock.PayloadBlockBuild
+local PayloadSourceBuild = setmetatable({}, PayloadBlockBuild)
+PayloadSourceBuild.__index = PayloadSourceBuild
+PayloadSource.PayloadSourceBuild = PayloadSourceBuild
+PayloadSource.buildClass = PayloadSourceBuild
+
+export type PayloadSourceBuild = any
+
+function PayloadSourceBuild.construct(self: PayloadSourceBuild, block: any)
+	PayloadBlockBuild.construct(self, block)
+	self.unit = nil
+	self.configBlock = nil
+	self.commandPos = nil
+	self.scl = 0
+end
+
+function PayloadSourceBuild.getCommandPosition(self: PayloadSourceBuild): any?
+	return self.commandPos
+end
+
+function PayloadSourceBuild.onCommand(self: PayloadSourceBuild, target: any)
+	self.commandPos = target
+end
+
+function PayloadSourceBuild.buildConfiguration(_self: PayloadSourceBuild, _table: any)
+	notPorted("UI")
+end
+
+function PayloadSourceBuild.config(self: PayloadSourceBuild): any?
+	return if self.unit == nil then self.configBlock else self.unit
+end
+
+function PayloadSourceBuild.acceptPayload(_self: PayloadSourceBuild, _source: any, _payload: any): boolean
+	return false
+end
+
+function PayloadSourceBuild.updateTile(self: PayloadSourceBuild)
+	PayloadBlockBuild.updateTile(self)
+	if self.payload == nil then
+		self.scl = 0
+		if self.unit ~= nil then
+			self.payload = UnitPayload.new(self.unit:create(self.team))
+
+			local p = self.payload.unit
+			if self.commandPos ~= nil and p:isCommandable() then
+				p:command():commandPosition(self.commandPos)
+			end
+
+			Events.fire(EventType.UnitCreateEvent.new(p, self))
+		elseif self.configBlock ~= nil then
+			self.payload = BuildPayload.new(self.configBlock, self.team)
+		end
+		self.payVector:setZero()
+		self.payRotation = self:rotdeg()
+	end
+	self.scl = Mathf.lerpDelta(self.scl, 1, f32(0.1))
+
+	self:moveOutPayload()
+end
+
+function PayloadSourceBuild.draw(self: PayloadSourceBuild)
+	local block = self.block
+	Draw.rect(block.region, self.x, self.y)
+	Draw.rect(block.outRegion, self.x, self.y, self:rotdeg())
+	Draw.rect(block.topRegion, self.x, self.y)
+
+	Draw.scl(self.scl)
+	self:drawPayload()
+	Draw.reset()
+end
+
+function PayloadSourceBuild.version(_self: PayloadSourceBuild): number
+	return 1
+end
+
+function PayloadSourceBuild.write(self: PayloadSourceBuild, write: any)
+	PayloadBlockBuild.write(self, write)
+	write:s(if self.unit == nil then -1 else self.unit.id)
+	write:s(if self.configBlock == nil then -1 else self.configBlock.id)
+	TypeIO.writeVecNullable(write, self.commandPos)
+end
+
+function PayloadSourceBuild.read(self: PayloadSourceBuild, read: any, revision: number)
+	PayloadBlockBuild.read(self, read, revision)
+	self.unit = Vars.content:unit(read:s())
+	self.configBlock = Vars.content:block(read:s())
+	if revision >= 1 then
+		self.commandPos = TypeIO.readVecNullable(read)
+	end
 end
 
 -- Whether x is a PayloadSource: its class, or a superclass of its class, is PayloadSource.
