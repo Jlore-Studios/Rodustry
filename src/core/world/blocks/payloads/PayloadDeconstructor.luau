@@ -8,7 +8,8 @@
 -- dumpRate at a time.
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - Rendering: draw while it takes a payload apart (Shaders, view's lane) or warns (gen.Icon). UI: the progress bar's contents.
+--   - Rendering: draw while it takes a payload apart (Shaders, view's lane) or warns (gen.Icon). UI: the progress
+--     bar's contents.
 local Angles = require("../../../arc/math/Angles")
 local BuildPayload = require("./BuildPayload")
 local Color = require("../../../arc/graphics/Color")

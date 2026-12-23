@@ -206,7 +206,8 @@ function PayloadMassDriver.getRegionsToOutline(self: PayloadMassDriver, out: any
 end
 
 -- PayloadDriverBuild (a RotBlock). link is the packed position it shoots at, or -1. Its reload is reloadCounter, from 1
--- after a shot down to 0. waitingShooters are the drivers that want to shoot at this one, the first of them being served.
+-- after a shot down to 0. waitingShooters are the drivers that want to shoot at this one, the first of them being
+-- served.
 local PayloadBlockBuild = PayloadBlock.PayloadBlockBuild
 local PayloadDriverBuild = setmetatable({}, PayloadBlockBuild)
 PayloadDriverBuild.__index = PayloadDriverBuild

@@ -16,7 +16,8 @@
 --
 -- Not yet ported, each path erroring so (port/status.json):
 --   - The unit it makes is UnitType.create's (units' lane).
---   - Rendering: draw while it upgrades (Drawf.construct, view's lane). UI: the bars' and the output value's contents, getCursor, buildConfiguration.
+--   - Rendering: draw while it upgrades (Drawf.construct, view's lane). UI: the bars' and the output value's
+--     contents, getCursor, buildConfiguration.
 local BlockStatus = require("../../meta/BlockStatus")
 local ConsumeItems = require("../../consumers/ConsumeItems")
 local Draw = require("../../../arc/graphics/g2d/Draw")

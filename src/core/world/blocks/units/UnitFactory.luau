@@ -19,7 +19,8 @@
 --
 -- Not yet ported, each path erroring so (port/status.json):
 --   - The unit it makes is UnitType.create's (units' lane).
---   - Rendering: draw with a plan (Drawf.construct, view's lane). UI: the bars' and the output value's contents, buildConfiguration, display.
+--   - Rendering: draw with a plan (Drawf.construct, view's lane). UI: the bars' and the output value's contents,
+--     buildConfiguration, display.
 local Block = require("../../Block")
 local BlockStatus = require("../../meta/BlockStatus")
 local ConsumeItemDynamic = require("../../consumers/ConsumeItemDynamic")
