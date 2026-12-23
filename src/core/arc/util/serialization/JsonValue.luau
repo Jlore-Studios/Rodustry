@@ -23,6 +23,7 @@ local Character = require("../../../java/Character")
 local FloatingDecimal = require("../../../java/FloatingDecimal")
 local Integer = require("../../../java/Integer")
 local JavaEnum = require("../../../java/JavaEnum")
+local JavaString = require("../../../java/JavaString")
 local Long = require("../../../java/Long")
 local Num = require("../../../java/Num")
 local SerializationException = require("./SerializationException")
@@ -57,10 +58,10 @@ type Fields = {
 	size: number,
 	valueType: ValueType,
 	stringValue: string?,
-	doubleValue: number?,
-	hi: number?,
-	lo: number?,
-	boolValue: boolean?,
+	doubleValue: number,
+	-- Java's longValue. A boolean's is 1 or 0.
+	hi: number,
+	lo: number,
 }
 
 export type JsonValue = typeof(setmetatable({} :: Fields, JsonValue))
@@ -145,24 +146,6 @@ local function toUnits(s: string): { number }
 	return units
 end
 
--- Java's String.equalsIgnoreCase: the same units, or units whose uppercases or lowercases match.
-local function equalsIgnoreCase(a: string, b: string): boolean
-	local ua, ub = toUnits(a), toUnits(b)
-	if #ua ~= #ub then
-		return false
-	end
-	for i = 1, #ua do
-		local c1, c2 = ua[i], ub[i]
-		if c1 ~= c2 then
-			local u1, u2 = Character.toUpperCase(c1), Character.toUpperCase(c2)
-			if u1 ~= u2 and Character.toLowerCase(u1) ~= Character.toLowerCase(u2) then
-				return false
-			end
-		end
-	end
-	return true
-end
-
 function JsonValue.new(valueType: ValueType): JsonValue
 	return setmetatable({
 		nameField = nil,
@@ -173,10 +156,9 @@ function JsonValue.new(valueType: ValueType): JsonValue
 		size = 0,
 		valueType = valueType,
 		stringValue = nil,
-		doubleValue = nil,
-		hi = nil,
-		lo = nil,
-		boolValue = nil,
+		doubleValue = 0,
+		hi = 0,
+		lo = 0,
 	}, JsonValue)
 end
 
@@ -204,14 +186,13 @@ end
 
 function JsonValue.newBool(value: boolean): JsonValue
 	local self = JsonValue.new(ValueType.booleanValue)
-	self.boolValue = value
+	self.lo = if value then 1 else 0
 	return self
 end
 
--- Java's set(String): null makes a null.
+-- Java's set(String): null makes a null. As in Java, a setter leaves what it doesn't set, which setType shows again.
 function JsonValue.setString(self: JsonValue, value: string?)
 	self.stringValue = value
-	self.doubleValue, self.hi, self.lo, self.boolValue = nil, nil, nil, nil
 	self.valueType = if value == nil then ValueType.nullValue else ValueType.stringValue
 end
 
@@ -219,7 +200,6 @@ function JsonValue.setDouble(self: JsonValue, value: number, stringValue: string
 	self.doubleValue = value
 	self.hi, self.lo = Long.fromDouble(value)
 	self.stringValue = stringValue
-	self.boolValue = nil
 	self.valueType = ValueType.doubleValue
 end
 
@@ -227,13 +207,11 @@ function JsonValue.setLong(self: JsonValue, hi: number, lo: number, stringValue:
 	self.hi, self.lo = hi, lo
 	self.doubleValue = Long.toNumber(hi, lo)
 	self.stringValue = stringValue
-	self.boolValue = nil
 	self.valueType = ValueType.longValue
 end
 
 function JsonValue.setBool(self: JsonValue, value: boolean)
-	self.boolValue = value
-	self.doubleValue, self.hi, self.lo, self.stringValue = nil, nil, nil, nil
+	self.hi, self.lo = 0, if value then 1 else 0
 	self.valueType = ValueType.booleanValue
 end
 
@@ -335,7 +313,7 @@ end
 -- The child with the name, or nil.
 local function childNamed(self: JsonValue, name: string): JsonValue?
 	local current: JsonValue? = self.childField
-	while current ~= nil and (current.nameField == nil or not equalsIgnoreCase(current.nameField, name)) do
+	while current ~= nil and (current.nameField == nil or not JavaString.equalsIgnoreCase(current.nameField, name)) do
 		current = current.nextField
 	end
 	return current
@@ -357,7 +335,13 @@ function JsonValue.require(self: JsonValue, indexOrName: number | string): JsonV
 	local child = self:get(indexOrName)
 	if child == nil then
 		if type(indexOrName) == "number" then
-			error(`IllegalArgumentException: Child not found with index: {indexOrName}`, 0)
+			-- Java's index has come down by one for each child it passed.
+			local left, current = indexOrName, self.childField
+			while current ~= nil and left > 0 do
+				left -= 1
+				current = current.nextField
+			end
+			error(`IllegalArgumentException: Child not found with index: {left}`, 0)
 		else
 			error(`IllegalArgumentException: Child not found with name: {indexOrName}`, 0)
 		end
@@ -392,13 +376,11 @@ function JsonValue.asString(self: JsonValue): string?
 	if t == ValueType.stringValue then
 		return self.stringValue
 	elseif t == ValueType.doubleValue then
-		return if self.stringValue ~= nil then self.stringValue else Num.doubleToString(self.doubleValue :: number)
+		return if self.stringValue ~= nil then self.stringValue else Num.doubleToString(self.doubleValue)
 	elseif t == ValueType.longValue then
-		return if self.stringValue ~= nil
-			then self.stringValue
-			else Long.toDecimal(self.hi :: number, self.lo :: number)
+		return if self.stringValue ~= nil then self.stringValue else Long.toDecimal(self.hi, self.lo)
 	elseif t == ValueType.booleanValue then
-		return if self.boolValue then "true" else "false"
+		return if self.hi ~= 0 or self.lo ~= 0 then "true" else "false"
 	elseif t == ValueType.nullValue then
 		return nil
 	end
@@ -410,11 +392,11 @@ function JsonValue.asFloat(self: JsonValue): number
 	if t == ValueType.stringValue then
 		return parseFloating(FloatingDecimal.parseFloat, self.stringValue :: string)
 	elseif t == ValueType.doubleValue then
-		return Num.f32(self.doubleValue :: number)
+		return Num.f32(self.doubleValue)
 	elseif t == ValueType.longValue then
-		return Num.f32(Long.toNumber(self.hi :: number, self.lo :: number))
+		return Long.toFloat(self.hi, self.lo)
 	elseif t == ValueType.booleanValue then
-		return if self.boolValue then 1 else 0
+		return if self.hi ~= 0 or self.lo ~= 0 then 1 else 0
 	end
 	return typeMismatch(self, "float")
 end
@@ -424,11 +406,11 @@ function JsonValue.asDouble(self: JsonValue): number
 	if t == ValueType.stringValue then
 		return parseFloating(FloatingDecimal.parseDouble, self.stringValue :: string)
 	elseif t == ValueType.doubleValue then
-		return self.doubleValue :: number
+		return self.doubleValue
 	elseif t == ValueType.longValue then
-		return Long.toNumber(self.hi :: number, self.lo :: number)
+		return Long.toNumber(self.hi, self.lo)
 	elseif t == ValueType.booleanValue then
-		return if self.boolValue then 1 else 0
+		return if self.hi ~= 0 or self.lo ~= 0 then 1 else 0
 	end
 	return typeMismatch(self, "double")
 end
@@ -440,11 +422,11 @@ function JsonValue.asLong(self: JsonValue): number
 		local hi, lo = parseLongThrow(self.stringValue :: string)
 		return Long.toNumber(hi, lo)
 	elseif t == ValueType.doubleValue then
-		return Long.toNumber(Long.fromDouble(self.doubleValue :: number))
+		return Long.toNumber(Long.fromDouble(self.doubleValue))
 	elseif t == ValueType.longValue then
-		return Long.toNumber(self.hi :: number, self.lo :: number)
+		return Long.toNumber(self.hi, self.lo)
 	elseif t == ValueType.booleanValue then
-		return if self.boolValue then 1 else 0
+		return if self.hi ~= 0 or self.lo ~= 0 then 1 else 0
 	end
 	return typeMismatch(self, "long")
 end
@@ -455,11 +437,11 @@ function JsonValue.longHalves(self: JsonValue): (number, number)
 	if t == ValueType.stringValue then
 		return parseLongThrow(self.stringValue :: string)
 	elseif t == ValueType.doubleValue then
-		return Long.fromDouble(self.doubleValue :: number)
+		return Long.fromDouble(self.doubleValue)
 	elseif t == ValueType.longValue then
-		return self.hi :: number, self.lo :: number
+		return self.hi, self.lo
 	elseif t == ValueType.booleanValue then
-		return 0, if self.boolValue then 1 else 0
+		return 0, if self.hi ~= 0 or self.lo ~= 0 then 1 else 0
 	end
 	return typeMismatch(self, "long")
 end
@@ -469,11 +451,11 @@ function JsonValue.asInt(self: JsonValue): number
 	if t == ValueType.stringValue then
 		return Integer.parseInt(self.stringValue :: string)
 	elseif t == ValueType.doubleValue then
-		return doubleToInt(self.doubleValue :: number)
+		return doubleToInt(self.doubleValue)
 	elseif t == ValueType.longValue then
-		return halvesToInt(self.hi :: number, self.lo :: number)
+		return halvesToInt(self.hi, self.lo)
 	elseif t == ValueType.booleanValue then
-		return if self.boolValue then 1 else 0
+		return if self.hi ~= 0 or self.lo ~= 0 then 1 else 0
 	end
 	return typeMismatch(self, "int")
 end
@@ -481,13 +463,13 @@ end
 function JsonValue.asBoolean(self: JsonValue): boolean
 	local t = self.valueType
 	if t == ValueType.stringValue then
-		return equalsIgnoreCase(self.stringValue :: string, "true")
+		return JavaString.equalsIgnoreCase(self.stringValue :: string, "true")
 	elseif t == ValueType.doubleValue then
 		return self.doubleValue ~= 0
 	elseif t == ValueType.longValue then
 		return self.hi ~= 0 or self.lo ~= 0
 	elseif t == ValueType.booleanValue then
-		return self.boolValue :: boolean
+		return self.hi ~= 0 or self.lo ~= 0
 	end
 	return typeMismatch(self, "boolean")
 end
@@ -497,11 +479,11 @@ function JsonValue.asByte(self: JsonValue): number
 	if t == ValueType.stringValue then
 		return parseByteThrow(self.stringValue :: string)
 	elseif t == ValueType.doubleValue then
-		return Num.int8(doubleToInt(self.doubleValue :: number))
+		return Num.int8(doubleToInt(self.doubleValue))
 	elseif t == ValueType.longValue then
-		return Num.int8(halvesToInt(self.hi :: number, self.lo :: number))
+		return Num.int8(halvesToInt(self.hi, self.lo))
 	elseif t == ValueType.booleanValue then
-		return if self.boolValue then 1 else 0
+		return if self.hi ~= 0 or self.lo ~= 0 then 1 else 0
 	end
 	return typeMismatch(self, "byte")
 end
@@ -511,11 +493,11 @@ function JsonValue.asShort(self: JsonValue): number
 	if t == ValueType.stringValue then
 		return parseShortThrow(self.stringValue :: string)
 	elseif t == ValueType.doubleValue then
-		return Num.int16(doubleToInt(self.doubleValue :: number))
+		return Num.int16(doubleToInt(self.doubleValue))
 	elseif t == ValueType.longValue then
-		return Num.int16(halvesToInt(self.hi :: number, self.lo :: number))
+		return Num.int16(halvesToInt(self.hi, self.lo))
 	elseif t == ValueType.booleanValue then
-		return if self.boolValue then 1 else 0
+		return if self.hi ~= 0 or self.lo ~= 0 then 1 else 0
 	end
 	return typeMismatch(self, "short")
 end
@@ -537,151 +519,110 @@ function JsonValue.asChar(self: JsonValue): number
 	if t == ValueType.stringValue then
 		return firstUnit(self.stringValue :: string)
 	elseif t == ValueType.doubleValue then
-		return doubleToInt(self.doubleValue :: number) % 0x10000
+		return doubleToInt(self.doubleValue) % 0x10000
 	elseif t == ValueType.longValue then
-		return halvesToInt(self.hi :: number, self.lo :: number) % 0x10000
+		return halvesToInt(self.hi, self.lo) % 0x10000
 	elseif t == ValueType.booleanValue then
-		return if self.boolValue then 1 else 0
+		return if self.hi ~= 0 or self.lo ~= 0 then 1 else 0
 	end
 	return typeMismatch(self, "char")
 end
 
--- Each child's conversion, in order. A null child is nil in a string array.
-function JsonValue.asStringArray(self: JsonValue): { string? }
+-- Each child's conversion, in order: what Java's as...Array() share. want is the type's name in Java. Java's array has
+-- size elements, and addChild doesn't count the child it adds, so an array made by it alone doesn't convert.
+local function toArray(self: JsonValue, want: string, convert: (JsonValue, { any }, number) -> ()): { any }
 	if self.valueType ~= ValueType.array then
 		error(`IllegalStateException: Value is not an array: {self.valueType.name}`, 0)
 	end
-	local out = table.create(self.size)
-	local i = 1
+	local size = self.size
+	if size < 0 then
+		error(`NegativeArraySizeException: {size}`, 0)
+	end
+	local out = table.create(size)
+	local i = 0
 	local child: JsonValue? = self.childField
 	while child ~= nil do
-		out[i] = child:asString()
+		local t = child.valueType
+		if t == ValueType.object or t == ValueType.array or (t == ValueType.nullValue and want ~= "string") then
+			error(`IllegalStateException: Value cannot be converted to {want}: {t.name}`, 0)
+		end
+		convert(child, out, i)
+		if i >= size then
+			error(`ArrayIndexOutOfBoundsException: Index {i} out of bounds for length {size}`, 0)
+		end
 		i += 1
 		child = child.nextField
 	end
 	return out
+end
+
+-- A null child is nil in a string array, and a number is its value's text, not the one it was read from: Java asks the
+-- array for that text, not the child, and an array has none.
+function JsonValue.asStringArray(self: JsonValue): { string? }
+	return toArray(self, "string", function(child: JsonValue, out: { any }, i: number)
+		local t = child.valueType
+		if t == ValueType.doubleValue then
+			out[i + 1] = self.stringValue or Num.doubleToString(child.doubleValue)
+		elseif t == ValueType.longValue then
+			out[i + 1] = self.stringValue or Long.toDecimal(child.hi, child.lo)
+		else
+			out[i + 1] = child:asString()
+		end
+	end)
 end
 
 function JsonValue.asFloatArray(self: JsonValue): { number }
-	if self.valueType ~= ValueType.array then
-		error(`IllegalStateException: Value is not an array: {self.valueType.name}`, 0)
-	end
-	local out = table.create(self.size)
-	local i = 1
-	local child: JsonValue? = self.childField
-	while child ~= nil do
-		out[i] = child:asFloat()
-		i += 1
-		child = child.nextField
-	end
-	return out
+	return toArray(self, "float", function(child: JsonValue, out: { any }, i: number)
+		out[i + 1] = child:asFloat()
+	end)
 end
 
 function JsonValue.asDoubleArray(self: JsonValue): { number }
-	if self.valueType ~= ValueType.array then
-		error(`IllegalStateException: Value is not an array: {self.valueType.name}`, 0)
-	end
-	local out = table.create(self.size)
-	local i = 1
-	local child: JsonValue? = self.childField
-	while child ~= nil do
-		out[i] = child:asDouble()
-		i += 1
-		child = child.nextField
-	end
-	return out
+	return toArray(self, "double", function(child: JsonValue, out: { any }, i: number)
+		out[i + 1] = child:asDouble()
+	end)
 end
 
 -- A flat array of hi and lo pairs, as LongSeq's items are.
 function JsonValue.asLongArray(self: JsonValue): { number }
-	if self.valueType ~= ValueType.array then
-		error(`IllegalStateException: Value is not an array: {self.valueType.name}`, 0)
-	end
-	local out = table.create(self.size * 2)
-	local i = 1
-	local child: JsonValue? = self.childField
-	while child ~= nil do
-		local hi, lo = child:longHalves()
-		out[i], out[i + 1] = hi, lo
-		i += 2
-		child = child.nextField
-	end
-	return out
+	return toArray(self, "long", function(child: JsonValue, out: { any }, i: number)
+		out[2 * i + 1], out[2 * i + 2] = child:longHalves()
+	end)
 end
 
 function JsonValue.asIntArray(self: JsonValue): { number }
-	if self.valueType ~= ValueType.array then
-		error(`IllegalStateException: Value is not an array: {self.valueType.name}`, 0)
-	end
-	local out = table.create(self.size)
-	local i = 1
-	local child: JsonValue? = self.childField
-	while child ~= nil do
-		out[i] = child:asInt()
-		i += 1
-		child = child.nextField
-	end
-	return out
+	return toArray(self, "int", function(child: JsonValue, out: { any }, i: number)
+		out[i + 1] = child:asInt()
+	end)
 end
 
+-- A number is true if it is 0, unlike asBoolean's: Java's.
 function JsonValue.asBooleanArray(self: JsonValue): { boolean }
-	if self.valueType ~= ValueType.array then
-		error(`IllegalStateException: Value is not an array: {self.valueType.name}`, 0)
-	end
-	local out = table.create(self.size)
-	local i = 1
-	local child: JsonValue? = self.childField
-	while child ~= nil do
-		out[i] = child:asBoolean()
-		i += 1
-		child = child.nextField
-	end
-	return out
+	return toArray(self, "boolean", function(child: JsonValue, out: { any }, i: number)
+		local value = child:asBoolean()
+		if child:isNumber() then
+			value = not value
+		end
+		out[i + 1] = value
+	end)
 end
 
 function JsonValue.asByteArray(self: JsonValue): { number }
-	if self.valueType ~= ValueType.array then
-		error(`IllegalStateException: Value is not an array: {self.valueType.name}`, 0)
-	end
-	local out = table.create(self.size)
-	local i = 1
-	local child: JsonValue? = self.childField
-	while child ~= nil do
-		out[i] = child:asByte()
-		i += 1
-		child = child.nextField
-	end
-	return out
+	return toArray(self, "byte", function(child: JsonValue, out: { any }, i: number)
+		out[i + 1] = child:asByte()
+	end)
 end
 
 function JsonValue.asShortArray(self: JsonValue): { number }
-	if self.valueType ~= ValueType.array then
-		error(`IllegalStateException: Value is not an array: {self.valueType.name}`, 0)
-	end
-	local out = table.create(self.size)
-	local i = 1
-	local child: JsonValue? = self.childField
-	while child ~= nil do
-		out[i] = child:asShort()
-		i += 1
-		child = child.nextField
-	end
-	return out
+	return toArray(self, "short", function(child: JsonValue, out: { any }, i: number)
+		out[i + 1] = child:asShort()
+	end)
 end
 
 function JsonValue.asCharArray(self: JsonValue): { number }
-	if self.valueType ~= ValueType.array then
-		error(`IllegalStateException: Value is not an array: {self.valueType.name}`, 0)
-	end
-	local out = table.create(self.size)
-	local i = 1
-	local child: JsonValue? = self.childField
-	while child ~= nil do
-		out[i] = child:asChar()
-		i += 1
-		child = child.nextField
-	end
-	return out
+	return toArray(self, "char", function(child: JsonValue, out: { any }, i: number)
+		out[i + 1] = child:asChar()
+	end)
 end
 
 -- The child the no-default get forms read, or an error naming it. Java's indexed message carries the parent's
@@ -936,9 +877,10 @@ end
 -- Forward: toJson reads before writeJson's definition.
 local writeJson: (JsonValue, { string }, ValueType) -> ()
 
-function JsonValue.toJson(self: JsonValue, outputType: ValueType): string
+-- A null's is nil, as Java's is null.
+function JsonValue.toJson(self: JsonValue, outputType: ValueType): string?
 	if self:isValue() then
-		return if self:asString() == nil then "null" else self:asString() :: string
+		return self:asString()
 	end
 	local pieces = {}
 	writeJson(self, pieces, outputType)
@@ -954,8 +896,10 @@ type Pieces = {
 
 local function piecesAppend(p: Pieces, s: string)
 	table.insert(p.pieces, s)
-	table.insert(p.lengths, #s)
-	p.length += #s
+	-- Java's chars.
+	local length = JavaString.length(s)
+	table.insert(p.lengths, length)
+	p.length += length
 end
 
 local function piecesSetLength(p: Pieces, n: number)
@@ -968,7 +912,7 @@ local function piecesSetLength(p: Pieces, n: number)
 		else
 			-- Cut inside the last piece.
 			local keep = n - (p.length - lastLen)
-			p.pieces[#p.pieces] = string.sub(p.pieces[#p.pieces], 1, keep)
+			p.pieces[#p.pieces] = JavaString.substring(p.pieces[#p.pieces], 0, keep)
 			p.lengths[#p.lengths] = keep
 			p.length = n
 		end
@@ -1046,11 +990,11 @@ writeJson = function(object: JsonValue, pieces: { string }, outputType: ValueTyp
 	elseif object:isString() then
 		table.insert(pieces, quoteValue(outputType, object:asString()))
 	elseif object:isDouble() then
-		table.insert(pieces, Num.doubleToString(object.doubleValue :: number))
+		table.insert(pieces, Num.doubleToString(object.doubleValue))
 	elseif object:isLong() then
-		table.insert(pieces, Long.toDecimal(object.hi :: number, object.lo :: number))
+		table.insert(pieces, Long.toDecimal(object.hi, object.lo))
 	elseif object:isBoolean() then
-		table.insert(pieces, if object.boolValue then "true" else "false")
+		table.insert(pieces, if object.hi ~= 0 or object.lo ~= 0 then "true" else "false")
 	elseif object:isNull() then
 		table.insert(pieces, "null")
 	else
@@ -1138,11 +1082,11 @@ local function prettyPrintPieces(object: JsonValue, p: Pieces, indent: number, o
 	elseif object:isString() then
 		piecesAppend(p, quoteValue(outputType, object:asString()))
 	elseif object:isDouble() then
-		piecesAppend(p, Num.doubleToString(object.doubleValue :: number))
+		piecesAppend(p, Num.doubleToString(object.doubleValue))
 	elseif object:isLong() then
-		piecesAppend(p, Long.toDecimal(object.hi :: number, object.lo :: number))
+		piecesAppend(p, Long.toDecimal(object.hi, object.lo))
 	elseif object:isBoolean() then
-		piecesAppend(p, if object.boolValue then "true" else "false")
+		piecesAppend(p, if object.hi ~= 0 or object.lo ~= 0 then "true" else "false")
 	elseif object:isNull() then
 		piecesAppend(p, "null")
 	else
@@ -1211,11 +1155,11 @@ local function prettyPrintSink(object: JsonValue, sink: (text: string) -> (), in
 	elseif object:isString() then
 		sink(quoteValue(outputType, object:asString()))
 	elseif object:isDouble() then
-		sink(Num.doubleToString(object.doubleValue :: number))
+		sink(Num.doubleToString(object.doubleValue))
 	elseif object:isLong() then
-		sink(Long.toDecimal(object.hi :: number, object.lo :: number))
+		sink(Long.toDecimal(object.hi, object.lo))
 	elseif object:isBoolean() then
-		sink(if object.boolValue then "true" else "false")
+		sink(if object.hi ~= 0 or object.lo ~= 0 then "true" else "false")
 	elseif object:isNull() then
 		sink("null")
 	else

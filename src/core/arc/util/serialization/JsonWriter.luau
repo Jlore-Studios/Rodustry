@@ -3,7 +3,8 @@
 -- Rodustry: derived from Arc arc-core/src/arc/util/serialization/JsonWriter.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the writer can be a sink function.
 --
--- valueLong writes a long, hi and lo; valueFloat writes a float; valueChar writes a code.
+-- valueLong writes a long, hi and lo; valueFloat writes a float; valueDouble a double; valueChar writes a code. value
+-- takes a whole number for an int, and any other for a double.
 --
 -- Builder style API for emitting JSON. It writes to a java.io Writer, or to a sink, a function that
 -- takes each piece of text in one call. It is a Writer too: what it's given goes to its own as it is. A Java char is a character code here: valueChar takes one. OutputType is Java's nested enum: json,
@@ -94,7 +95,16 @@ local function isMinimalValue(s: string): boolean
 		return false
 	end
 	local first = string.byte(s, 1)
-	if first == 34 or first == 58 or first == 44 or first == 123 or first == 91 or first == 47 or first == 32 then
+	if
+		first == 34
+		or first == 58
+		or first == 44
+		or first == 123
+		or first == 91
+		or first == 93
+		or first == 47
+		or first == 32
+	then
 		return false
 	end
 	if string.byte(s, #s) == 32 then
@@ -287,9 +297,12 @@ function JsonWriter.array(self: JsonWriter, name: string?): JsonWriter
 	return self
 end
 
--- Java's value(Object): everything writes through quoteValue, which writes numbers and booleans raw. The flag
--- only routes a Long or a Double through toString first, which quoteValue treats the same, so it needs no branch.
+-- Java's value(Object): everything writes through quoteValue, which writes numbers and booleans raw. The flag makes a
+-- Long or a Double its text first, which is then written as any text is.
 function JsonWriter.value(self: JsonWriter, value: any): JsonWriter
+	if self.quoteLongValues and type(value) == "number" and value % 1 ~= 0 then
+		value = Num.doubleToString(value)
+	end
 	requireCommaOrName(self)
 	self.sink(OutputType.quoteValue(self.outputType, value))
 	return self
@@ -304,6 +317,11 @@ function JsonWriter.valueLong(self: JsonWriter, hi: number, lo: number): JsonWri
 	requireCommaOrName(self)
 	self.sink(Long.toDecimal(hi, lo))
 	return self
+end
+
+-- Java's value(Object) of a Double, whole or not.
+function JsonWriter.valueDouble(self: JsonWriter, value: number): JsonWriter
+	return self:value(if self.quoteLongValues then Num.doubleToString(value) else value)
 end
 
 -- Java's value(Object) of a Float: one a long holds as that long, as value does, anything else as the float's own

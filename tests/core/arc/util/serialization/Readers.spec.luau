@@ -265,7 +265,7 @@ local function newJson(outputType: any): any
 			if data:isString() then
 				error("IllegalArgumentException: a string", 0)
 			end
-			last = data:toJson(OutputType.json)
+			last = data:toJson(OutputType.json) or "null"
 			return nil
 		end,
 	})
@@ -281,7 +281,7 @@ local function thing(get: () -> any): string
 end
 
 local function valueText(v: any): string
-	return if v == nil then "none" else `{v:toJson(OutputType.json)}|{v:toString()}`
+	return if v == nil then "none" else `{v:toJson(OutputType.json) or "null"}|{v:toString()}`
 end
 
 local function units(text: string): { number }

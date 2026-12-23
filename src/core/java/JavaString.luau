@@ -220,26 +220,72 @@ function JavaString.fromBytes(raw: string): string
 	return table.concat(parts)
 end
 
--- Java's a.equalsIgnoreCase(b): the same chars, or chars whose uppercases, or the lowercases of those, are the same.
+-- The code point that the char at i is half of, and whether that char is its first half; the char alone if it is no half.
+local function pointAt(chars: buffer, i: number, count: number): (number, boolean)
+	local c = readu16(chars, 2 * i)
+	if c >= 0xdc00 and c < 0xe000 and i > 0 then
+		local high = readu16(chars, 2 * i - 2)
+		if high >= 0xd800 and high < 0xdc00 then
+			return 0x10000 + (high - 0xd800) * 0x400 + (c - 0xdc00), false
+		end
+	elseif c >= 0xd800 and c < 0xdc00 and i + 1 < count then
+		local low = readu16(chars, 2 * i + 2)
+		if low >= 0xdc00 and low < 0xe000 then
+			return 0x10000 + (c - 0xd800) * 0x400 + (low - 0xdc00), true
+		end
+	end
+	return c, false
+end
+
+-- 0 if two code points' uppercases, or the lowercases of those, are the same, and else those lowercases' difference.
+local function comparePoints(x: number, y: number): number
+	x, y = Character.toUpperCase(x), Character.toUpperCase(y)
+	return if x == y then 0 else Character.toLowerCase(x) - Character.toLowerCase(y)
+end
+
+-- Whether every char is Latin-1, as Java stores such a string.
+local function isLatin1(chars: buffer, count: number): boolean
+	for i = 0, count - 1 do
+		if readu16(chars, 2 * i) > 0xff then
+			return false
+		end
+	end
+	return true
+end
+
+-- Java's StringUTF16.compareToCI: chars, and where two differ, the code points they are part of, but their chars alone
+-- beside a string of Latin-1.
+local function compareIgnoringCase(ca: buffer, count: number, cb: buffer, other: number): number
+	local i, j = 0, 0
+	while i < count and j < other do
+		local x, y = readu16(ca, 2 * i), readu16(cb, 2 * j)
+		if x ~= y and comparePoints(x, y) ~= 0 then
+			if isLatin1(ca, count) or isLatin1(cb, other) then
+				return comparePoints(x, y)
+			end
+			local px, wholeX = pointAt(ca, i, count)
+			local py, wholeY = pointAt(cb, j, other)
+			local difference = comparePoints(px, py)
+			if difference ~= 0 then
+				return difference
+			end
+			i += if wholeX then 1 else 0
+			j += if wholeY then 1 else 0
+		end
+		i += 1
+		j += 1
+	end
+	return count - other
+end
+
+-- Java's a.equalsIgnoreCase(b): the same chars, or code points whose uppercases, or the lowercases of those, are the same.
 function JavaString.equalsIgnoreCase(a: string, b: string): boolean
 	if a == b then
 		return true
 	end
 	local ca, count = JavaString.toChars(a)
 	local cb, other = JavaString.toChars(b)
-	if count ~= other then
-		return false
-	end
-	for i = 0, count - 1 do
-		local x, y = readu16(ca, 2 * i), readu16(cb, 2 * i)
-		if x ~= y then
-			x, y = Character.toUpperCase(x), Character.toUpperCase(y)
-			if x ~= y and Character.toLowerCase(x) ~= Character.toLowerCase(y) then
-				return false
-			end
-		end
-	end
-	return true
+	return count == other and compareIgnoringCase(ca, count, cb, other) == 0
 end
 
 -- s.substring(from, to), to its end without a to. Both count chars from 0.
@@ -252,22 +298,12 @@ function JavaString.substring(s: string, from: number, to: number?): string
 	return JavaString.fromChars(units, from, stop - from)
 end
 
--- String.CASE_INSENSITIVE_ORDER, and a.compareToIgnoreCase(b): by the first chars that differ in the lowercase of their
--- uppercase, and then by length. Below 0 if a is first, and what Java gives, but that a letter past U+FFFF with a case is
--- compared by its two chars.
+-- String.CASE_INSENSITIVE_ORDER, and a.compareToIgnoreCase(b): by the first code points that differ in the lowercase of
+-- their uppercase, and then by length. Below 0 if a is first, and what Java gives.
 function JavaString.compareToIgnoreCase(a: string, b: string): number
 	local ca, count = JavaString.toChars(a)
 	local cb, other = JavaString.toChars(b)
-	for i = 0, math.min(count, other) - 1 do
-		local x, y = readu16(ca, 2 * i), readu16(cb, 2 * i)
-		if x ~= y then
-			x, y = Character.toLowerCase(Character.toUpperCase(x)), Character.toLowerCase(Character.toUpperCase(y))
-			if x ~= y then
-				return x - y
-			end
-		end
-	end
-	return count - other
+	return compareIgnoringCase(ca, count, cb, other)
 end
 
 -- s.trim(): without the chars up to a space at both ends.

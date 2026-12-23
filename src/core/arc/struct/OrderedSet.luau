@@ -311,7 +311,7 @@ end
 -- A set of the given keys, in their order.
 function OrderedSet.with(...: any): OrderedSet
 	local set = OrderedSet.new()
-	set:addAll({ ... })
+	set:addAll(table.pack(...))
 	return set
 end
 

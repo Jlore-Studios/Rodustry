@@ -97,7 +97,7 @@ function ObjectSet.tableSize(capacity: number, loadFactor: number): number
 	if capacity < 0 then
 		error(`capacity must be >= 0: {capacity}`, 2)
 	end
-	local tableSize = Mathf.nextPowerOfTwo(math.max(2, Num.toInt(math.ceil(f32(capacity / loadFactor)))))
+	local tableSize = Mathf.nextPowerOfTwo(math.max(2, Num.toInt(math.ceil(f32(f32(capacity) / loadFactor)))))
 	if tableSize > 2 ^ 30 then
 		error(`The required capacity is too large: {capacity}`, 2)
 	end
@@ -162,7 +162,7 @@ end
 -- A set of the given keys.
 function ObjectSet.with(...: any): ObjectSet
 	local set = ObjectSet.new()
-	set:addAll({ ... })
+	set:addAll(table.pack(...))
 	return set
 end
 
@@ -259,8 +259,24 @@ function ObjectSet.add(self: ObjectSet, key: any): boolean
 	return true
 end
 
+-- Java's addAll(T[], int, int): the keys at from and after, n of them, of an array of the given length.
+local function addRange(self: ObjectSet, array: { any }, from: number, n: number, arrayLength: number): boolean
+	self:ensureCapacity(n)
+	local oldSize = self.size
+	for i = from, from + n - 1 do
+		if i < 0 or i >= arrayLength then
+			error(`ArrayIndexOutOfBoundsException: Index {i} out of bounds for length {arrayLength}`, 0)
+		end
+		local value = array[i + 1]
+		if value ~= nil then
+			self:add(value)
+		end
+	end
+	return oldSize ~= self.size
+end
+
 -- addAll(seq) and addAll(seq, offset, length): a Seq's items. addAll(array) and addAll(array, offset, length): a Luau
--- array's, offset from 0; returns whether the set changed. addAll(set): another ObjectSet's keys.
+-- array's (whose n, if set, counts its nils), offset from 0; returns whether the set changed. addAll(set): another ObjectSet's keys.
 function ObjectSet.addAll(self: ObjectSet, a: any, offset: number?, length: number?): boolean?
 	if ObjectSet.instanceOf(a) then
 		local set = a :: ObjectSet
@@ -278,24 +294,15 @@ function ObjectSet.addAll(self: ObjectSet, a: any, offset: number?, length: numb
 			if offset + (length :: number) > a.size then
 				error(`offset + length must be <= size: {offset} + {length} <= {a.size}`, 2)
 			end
-			self:addAll(a.items, offset, length)
+			addRange(self, a.items, offset, length :: number, a.capacity)
 		else
-			self:addAll(a.items, 0, a.size)
+			addRange(self, a.items, 0, a.size, a.capacity)
 		end
 		return nil
 	end
 	local array = a :: { any }
-	local from = offset or 0
-	local n = length or #array
-	self:ensureCapacity(n)
-	local oldSize = self.size
-	for i = from + 1, from + n do
-		local value = array[i]
-		if value ~= nil then
-			self:add(value)
-		end
-	end
-	return oldSize ~= self.size
+	local arrayLength = (array :: any).n or #array
+	return addRange(self, array, offset or 0, length or arrayLength, arrayLength)
 end
 
 -- Java's private addResize: puts a key known to be absent, during a resize.

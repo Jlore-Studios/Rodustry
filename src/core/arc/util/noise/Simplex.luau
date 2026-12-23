@@ -11,6 +11,8 @@
 --
 -- The translation: Java's tables are Luau arrays from 1 (Java's grad3[g][0] is grad3[g + 1][1]), and every index
 -- below stays Java's. dot's overloads by arity are one function, dot(g, x, y, z?, w?).
+-- rawTiled is made of sines and cosines, whose last digit each platform rounds its own way: about 3 of 1000 results end
+-- otherwise than Java's. Nothing in the game calls it.
 local Mathf = require("../../math/Mathf")
 local Num = require("../../../java/Num")
 

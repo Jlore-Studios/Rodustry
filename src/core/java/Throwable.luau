@@ -133,7 +133,10 @@ function Throwable.of(thrown: any): Throwable
 	if name == nil then
 		name, message = string.match(raised, "^([%a_][%w_%.%$]*)$") :: any, nil
 	end
-	if string.find(raised, "For input string: ", 1, true) == 1 then
+	if
+		string.find(raised, "For input string: ", 1, true) == 1
+		or string.find(raised, "Value out of range. Value:", 1, true) == 1
+	then
 		-- Integer.parseInt's and JsonValue's, which name no class.
 		name, message = "NumberFormatException", raised
 	end
