@@ -2012,6 +2012,8 @@ public class VectorsBullets{
             Object is = field.get(t);
             // a whole layer, since the draws are written with four decimals
             if(name.equals("flareLayer")) put(t, f, name, (float)rand.random(80, 120));
+            // what is 0 by default does nothing until it isn't
+            else if(field.getType() == float.class && (float)is == 0f) put(t, f, name, rand.random(1f));
             else if(field.getType() == float.class) put(t, f, name, (float)is * rand.random(0.4f, 1.8f) + (rand.chance(0.3) ? rand.random(0.5f) : 0f));
             else if(field.getType() == boolean.class) put(t, f, name, rand.chance(0.5));
             else if(name.equals("divisions")) put(t, f, name, rand.random(4, 9));
@@ -2100,7 +2102,7 @@ public class VectorsBullets{
         Rand rand = new Rand(seed + 8);
         List<String> cases = new ArrayList<>();
         Liquid[] liquids = {Liquids.water, Liquids.oil, Liquids.slag, Liquids.hydrogen};
-        for(int c = 0; c < drawnKinds.length * 6; c++){
+        for(int c = 0; c < drawnKinds.length * 10; c++){
             Class<?> kind = drawnKinds[c % drawnKinds.length];
             litWorld();
             float heat = rand.chance(0.5) ? 1f : 0f;
