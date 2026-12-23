@@ -507,13 +507,13 @@ function Drawf.tri(x: number, y: number, width: number, length: number, rotation
 	Fill.tri(x + rx, y + ry, x + fx, y + fy, x - rx, y - ry)
 end
 
-local function buildShader(region: any, color: any, progress: number, alpha: number, time: number)
+local function buildShader(region: any, color: any, progress: number, alpha: number, timeOffset: number)
 	local shader = Shaders.build
 	shader.region = region
 	shader.progress = progress
 	shader.color:set(color)
 	shader.color.a = Num.f32(alpha)
-	shader.time = -time / 20
+	shader.time = -timeOffset / 20
 	Draw.shader(shader)
 end
 
@@ -527,8 +527,8 @@ function Drawf.construct(a: any, b: any, c: any, d: any, ...: any)
 			Drawf.construct(a, b, c, Pal.accent, d, ...)
 			return
 		end
-		local rotation, progress, alpha, time = ...
-		buildShader(c, d, progress, alpha, time)
+		local rotation, progress, alpha, timeOffset = ...
+		buildShader(c, d, progress, alpha, timeOffset)
 		Draw.rect(c, a, b, rotation)
 		Draw.shader()
 
@@ -539,16 +539,16 @@ function Drawf.construct(a: any, b: any, c: any, d: any, ...: any)
 		Drawf.construct(a, b.fullIcon or b, Pal.accent, c, d, ...)
 		return
 	end
-	local progress, alpha, time, given = ...
+	local progress, alpha, timeOffset, given = ...
 	local size = given or a.block.size * tilesize - 4
-	buildShader(b, c, progress, alpha, time)
+	buildShader(b, c, progress, alpha, timeOffset)
 	Draw.rect(b, a.x, a.y, d)
 	Draw.shader()
 
 	Draw.color(Pal.accent)
 	Draw.alpha(alpha)
 
-	Lines.lineAngleCenter(a.x + Mathf.sin(time, 20, size / 2), a.y, 90, size)
+	Lines.lineAngleCenter(a.x + Mathf.sin(timeOffset, 20, size / 2), a.y, 90, size)
 
 	Draw.reset()
 end
