@@ -161,7 +161,13 @@ return {
 				force:setStats()
 				local boosters = force.stats:toMap():get(StatCat.optional):get(Stat.booster)
 				screens.play(vectors.cases.coolants, function(root)
+					local consumption, normal = force.coolantConsumption, force.cooldownNormal
+					force.coolantConsumption, force.cooldownNormal = f32(0.12345), f32(1.23457)
+					root:add("abc")
+					root:add("cab")
 					boosters:peek()(root)
+					root:add("cc")
+					force.coolantConsumption, force.cooldownNormal = consumption, normal
 				end, {})
 			end)
 			for key in table.clone(force) do

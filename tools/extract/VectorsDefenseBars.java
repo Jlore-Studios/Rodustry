@@ -132,7 +132,19 @@ public class VectorsDefenseBars{
         Block force = Blocks.forceProjector;
         force.init();
         force.setStats();
-        c.build = root -> force.stats.toMap().get(StatCat.optional).get(Stat.booster).peek().display(root);
+        c.build = root -> {
+            ForceProjector projector = (ForceProjector)force;
+            float consumption = projector.coolantConsumption, normal = projector.cooldownNormal;
+            // more digits than a text shows, and elements before and after the table
+            projector.coolantConsumption = 0.12345f;
+            projector.cooldownNormal = 1.23457f;
+            root.add("abc");
+            root.add("cab");
+            force.stats.toMap().get(StatCat.optional).get(Stat.booster).peek().display(root);
+            root.add("cc");
+            projector.coolantConsumption = consumption;
+            projector.cooldownNormal = normal;
+        };
         c.steps = new Object[]{"act", 0.1, "draw", 0};
         return c;
     }
