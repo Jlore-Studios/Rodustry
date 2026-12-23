@@ -1,20 +1,18 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/BlockProducer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, the recipe consumer and the progress bar slot; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the bar's contents; the field progress is progressField.
 
 -- Generic building that produces other buildings: it eats the recipe block's
 -- requirements (the ConsumeItemDynamic the constructor installs, scaled by
 -- the build cost multiplier and cached per recipe) and slides the finished
 -- block out as a payload.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: BlockProducerBuild, upstream's inner class (and its
---     abstract recipe, which the consumer above calls), comes with the
---     buildings. The consumer is live over anything with its recipe().
---   - Rendering: drawPlanRegion. UI: the progress bar is stored by
---     Block's addBar, its contents error, as every bar's do.
+-- Not yet ported, each path erroring so (port/status.json):
+--   - Rendering: drawPlanRegion and draw. UI: the progress bar's contents.
+local BuildPayload = require("./BuildPayload")
 local ConsumeItemDynamic = require("../../consumers/ConsumeItemDynamic")
 local ItemStack = require("../../../type/ItemStack")
+local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local ObjectMap = require("../../../arc/struct/ObjectMap")
@@ -32,23 +30,11 @@ local function notPorted(what: string): never
 	error(`BlockProducer: not yet ported ({what})`, 3)
 end
 
-function BlockProducer.construct(self: BlockProducer, name: string)
-	PayloadBlock.construct(self, name)
-	self.buildSpeed = f32(0.4)
-
-	self.size = 3
-	self.update = true
-	self.outputsPayload = true
-	self.hasItems = true
-	self.solid = true
-	self.hasPower = true
-	self.acceptsUnitPayloads = false
-	self.rotate = true
-	self.regionRotated1 = 1
-
+-- What a recipe takes: Java's lambda in the constructor, with its cache of each recipe's stacks.
+local function requirements(): (any) -> { any }
 	local stacks = ObjectMap.new()
 
-	self:consume(ConsumeItemDynamic.new(function(e: any): { any }
+	return function(e: any): { any }
 		local block = e:recipe()
 
 		if block ~= nil then
@@ -67,13 +53,40 @@ function BlockProducer.construct(self: BlockProducer, name: string)
 		else
 			return ItemStack.empty
 		end
-	end))
+	end
+end
+
+function BlockProducer.construct(self: BlockProducer, name: string)
+	PayloadBlock.construct(self, name)
+	self.buildSpeed = f32(0.4)
+
+	self.size = 3
+	self.update = true
+	self.outputsPayload = true
+	self.hasItems = true
+	self.solid = true
+	self.hasPower = true
+	self.acceptsUnitPayloads = false
+	self.rotate = true
+	self.regionRotated1 = 1
+
+	self:consume(ConsumeItemDynamic.new(requirements()))
 end
 
 function BlockProducer.new(name: string): BlockProducer
 	local self = setmetatable({}, BlockProducer)
 	BlockProducer.construct(self, name)
 	return self
+end
+
+function BlockProducer.init(self: BlockProducer)
+	-- The content dump holds a marker for the constructor's lambda, so a loaded block's consumer gets it back.
+	self.consumeBuilder:each(function(c: any)
+		if type(c.items) == "table" and c.items["$lambda"] == "mindustry.world.blocks.payloads.BlockProducer" then
+			c.items = requirements()
+		end
+	end)
+	PayloadBlock.init(self)
 end
 
 function BlockProducer.icons(self: BlockProducer): { any }
@@ -90,6 +103,97 @@ function BlockProducer.setBars(self: BlockProducer)
 	self:addBar("progress", function(_entity: any): any
 		return notPorted("UI")
 	end)
+end
+
+-- BlockProducerBuild: abstract over recipe(), the block it builds or nil. Its progress field shares Building's
+-- progress() name, so it is progressField.
+local PayloadBlockBuild = PayloadBlock.PayloadBlockBuild
+local BlockProducerBuild = setmetatable({}, PayloadBlockBuild)
+BlockProducerBuild.__index = BlockProducerBuild
+BlockProducer.BlockProducerBuild = BlockProducerBuild
+BlockProducer.buildClass = BlockProducerBuild
+
+export type BlockProducerBuild = any
+
+function BlockProducerBuild.construct(self: BlockProducerBuild, block: any)
+	PayloadBlockBuild.construct(self, block)
+	self.progressField = 0
+	self.time = 0
+	self.heat = 0
+end
+
+function BlockProducerBuild.fraction(self: BlockProducerBuild): number
+	local recipe = self:recipe()
+	return if recipe == nil then 0 else f32(self.progressField / recipe.buildTime)
+end
+
+function BlockProducerBuild.acceptItem(self: BlockProducerBuild, _source: any, item: any): boolean
+	return self.items:get(item) < self:getMaximumAccepted(item)
+end
+
+function BlockProducerBuild.getMaximumAccepted(self: BlockProducerBuild, item: any): number
+	local recipe = self:recipe()
+	if recipe == nil then
+		return 0
+	end
+	for _, stack in recipe.requirements do
+		if stack.item == item then
+			return stack.amount * 2
+		end
+	end
+	return 0
+end
+
+function BlockProducerBuild.acceptPayload(_self: BlockProducerBuild, _source: any, _payload: any): boolean
+	return false
+end
+
+function BlockProducerBuild.shouldConsume(self: BlockProducerBuild): boolean
+	return PayloadBlockBuild.shouldConsume(self) and self:recipe() ~= nil and self.payload == nil
+end
+
+function BlockProducerBuild.updateTile(self: BlockProducerBuild)
+	PayloadBlockBuild.updateTile(self)
+	local recipe = self:recipe()
+	local produce = recipe ~= nil and self.efficiency > 0 and self.payload == nil
+
+	if produce then
+		self.progressField = f32(self.progressField + f32(self.block.buildSpeed * self:edelta()))
+
+		if self.progressField >= recipe.buildTime then
+			self:consume()
+			self.payload = BuildPayload.new(recipe, self.team)
+			self.payload:block().placeEffect:at(self.x, self.y, f32(self.payload:size() / Vars.tilesize))
+			self.payVector:setZero()
+			self.progressField = math.fmod(self.progressField, 1)
+		end
+	end
+
+	self.heat = Mathf.lerpDelta(self.heat, Mathf.num(produce), f32(0.15))
+	self.time = f32(self.time + f32(self.heat * self:delta()))
+
+	self:moveOutPayload()
+end
+
+function BlockProducerBuild.draw(_self: BlockProducerBuild)
+	notPorted("rendering")
+end
+
+function BlockProducerBuild.sense(self: BlockProducerBuild, sensor: any): number
+	if sensor == LAccess.progress then
+		return self.progressField
+	end
+	return PayloadBlockBuild.sense(self, sensor)
+end
+
+function BlockProducerBuild.write(self: BlockProducerBuild, write: any)
+	PayloadBlockBuild.write(self, write)
+	write:f(self.progressField)
+end
+
+function BlockProducerBuild.read(self: BlockProducerBuild, read: any, revision: number)
+	PayloadBlockBuild.read(self, read, revision)
+	self.progressField = read:f()
 end
 
 -- Whether x is a BlockProducer: its class, or a superclass of its class, is BlockProducer.

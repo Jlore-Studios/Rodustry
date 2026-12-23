@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/Conveyor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init and the placement reads; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the block and its building; no drawing or placement line.
 
 -- The belt everything rides: items move along it to the block it faces, at most
 -- capacity of them held itemSpace apart.
@@ -10,22 +10,29 @@
 -- module fields, as statics are.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: ConveyorBuild, upstream's inner class (a ChainedBuilding), comes
---     with the buildings, and with it the item flow.
---   - Rendering: drawPlanRegion and icons read the regions, which stay nil.
---     The sounds are nil, as every block's are.
---   - Placement: handlePlacementLine is Placement's, and getReplacement past an unset
---     junctionReplacement reads BuildPlans and their tiles.
+--   - Rendering: drawPlanRegion, icons and the building's drawing read the regions,
+--     which stay nil. The sounds are nil, as every block's are.
+--   - Placement: handlePlacementLine is Placement's.
 local Autotiler = require("../Autotiler")
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Blocks = require("../../../content/Blocks")
+local Building: any = require("../../../entities/Building")
+local ChainedBuilding = require("./ChainedBuilding")
 local DuctBridge = require("./DuctBridge")
+local Edges = require("../../Edges")
+local Geometry = require("../../../arc/math/geom/Geometry")
+local Integer = require("../../../java/Integer")
+local Item = require("../../../type/Item")
 local ItemBridge = require("./ItemBridge")
+local Junction = require("./Junction")
+local LAccess = require("../../../logic/LAccess")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local TargetPriority = require("../../../entities/TargetPriority")
+local Vars = require("../../../Vars")
 
 local f32 = Num.f32
 
@@ -36,6 +43,10 @@ export type Conveyor = any
 
 Conveyor.itemSpace = f32(0.4)
 Conveyor.capacity = 3
+
+local itemSpace = Conveyor.itemSpace
+local capacity = Conveyor.capacity
+local tilesize = Vars.tilesize
 
 local function notPorted(what: string): never
 	error(`Conveyor: not yet ported ({what})`, 3)
@@ -134,11 +145,27 @@ function Conveyor.isAccessible(_self: Conveyor): boolean
 	return true
 end
 
-function Conveyor.getReplacement(self: Conveyor, _req: any, _plans: any): any
+function Conveyor.getReplacement(self: Conveyor, req: any, plans: any): any
 	if self.junctionReplacement == nil then
 		return self
 	end
-	return notPorted("BuildPlan")
+	-- Upstream asks for req's block, not the plan's it looks at, so this does too.
+	local function cont(p: any): boolean
+		return plans:containsBoolf(function(o: any): boolean
+			return o.x == req.x + p.x
+				and o.y == req.y + p.y
+				and (Conveyor.instanceOf(req.block) or Junction.instanceOf(req.block))
+		end)
+	end
+	if not cont(Geometry.d4(req.rotation)) or not cont(Geometry.d4(req.rotation - 2)) then
+		return self
+	end
+	local tile = req:tile()
+	return if tile ~= nil
+			and Conveyor.instanceOf(tile:block())
+			and Mathf.modInt(tile.build.rotation - req.rotation, 2) == 1
+		then self.junctionReplacement
+		else self
 end
 
 -- Autotiler's defaults, the ones this class doesn't define.
@@ -155,6 +182,368 @@ Conveyor.blendsArmored = Autotiler.blendsArmored
 Conveyor.notLookingAt = Autotiler.notLookingAt
 Conveyor.lookingAtEither = Autotiler.lookingAtEither
 Conveyor.lookingAt = Autotiler.lookingAt
+
+-- Java's Conveyor.ConveyorBuild, a ChainedBuilding.
+local ConveyorBuild = setmetatable({}, Building)
+ConveyorBuild.__index = ConveyorBuild
+ConveyorBuild[ChainedBuilding] = true
+Conveyor.ConveyorBuild = ConveyorBuild
+Conveyor.buildClass = ConveyorBuild
+
+function ConveyorBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+	--parallel array data
+	self.ids = {}
+	self.xs = table.create(capacity, 0)
+	self.ys = table.create(capacity, 0)
+	--amount of items, always < capacity
+	self.len = 0
+	--next entity
+	self.nextField = nil
+	self.nextc = nil
+	--whether the next conveyor's rotation == tile rotation
+	self.aligned = false
+
+	self.lastInserted = 0
+	self.mid = 0
+	self.minitem = 1
+
+	self.blendbits = 0
+	self.blending = 0
+	self.blendsclx = 1
+	self.blendscly = 1
+
+	self.clogHeat = 0
+end
+
+function ConveyorBuild.draw(_self: any)
+	notPorted("rendering")
+end
+
+function ConveyorBuild.payloadDraw(_self: any)
+	notPorted("rendering")
+end
+
+function ConveyorBuild.drawCracks(_self: any)
+	notPorted("rendering")
+end
+
+function ConveyorBuild.overwrote(self: any, builds: any)
+	local build = builds:first()
+	if Building.instanceOf(build, ConveyorBuild) then
+		-- table.clone stops at a hole, and ids past len may be nil: move copies every slot.
+		self.ids = table.move(build.ids, 1, capacity, 1, {})
+		self.xs = table.clone(build.xs)
+		self.ys = table.clone(build.ys)
+		self.len = build.len
+		self.clogHeat = build.clogHeat
+		self.lastInserted = build.lastInserted
+		self.mid = build.mid
+		self.minitem = build.minitem
+		self.items:add(build.items)
+	end
+end
+
+function ConveyorBuild.shouldAmbientSound(self: any): boolean
+	return self.clogHeat <= 0.5
+end
+
+function ConveyorBuild.onProximityUpdate(self: any)
+	Building.onProximityUpdate(self)
+
+	local bits = self.block:buildBlending(self.tile, self.rotation, nil, true)
+	self.blendbits = bits[1]
+	self.blendsclx = bits[2]
+	self.blendscly = bits[3]
+	self.blending = bits[5]
+
+	local next = self:front()
+	self.nextField = next
+	self.nextc = if Building.instanceOf(next, ConveyorBuild) and next.team == self.team then next else nil
+	self.aligned = self.nextc ~= nil and self.rotation == next.rotation
+end
+
+function ConveyorBuild.unitOn(self: any, unit: any)
+	if not self.block.pushUnits or self.clogHeat > 0.5 or not self.enabled then
+		return
+	end
+
+	self:noSleep()
+
+	local mspeed = f32(f32(self.block.speed * tilesize) * 55)
+	local centerSpeed = f32(0.1)
+	local centerDstScl = 3
+	local tx, ty = Geometry.d4x(self.rotation), Geometry.d4y(self.rotation)
+
+	local centerx, centery = 0, 0
+
+	if math.abs(tx) > math.abs(ty) then
+		local dst = f32(self.y - unit.y)
+		centery = Mathf.clamp(f32(dst / centerDstScl), -centerSpeed, centerSpeed)
+		if math.abs(dst) < 1 then
+			centery = 0
+		end
+	else
+		local dst = f32(self.x - unit.x)
+		centerx = Mathf.clamp(f32(dst / centerDstScl), -centerSpeed, centerSpeed)
+		if math.abs(dst) < 1 then
+			centerx = 0
+		end
+	end
+
+	if f32(self.len * itemSpace) < f32(0.9) then
+		unit:impulse(
+			f32(f32(f32(tx * mspeed) + centerx) * self:delta()),
+			f32(f32(f32(ty * mspeed) + centery) * self:delta())
+		)
+	end
+end
+
+function ConveyorBuild.updateTile(self: any)
+	self.minitem = 1
+	self.mid = 0
+
+	--skip updates if possible
+	if self.len == 0 and Mathf.equal(self.timeScale, 1) then
+		self.clogHeat = 0
+		self:sleep()
+		return
+	end
+
+	local ids, xs, ys = self.ids, self.xs, self.ys
+	local nextMax = if self.aligned then f32(1 - Num.max(f32(itemSpace - self.nextc.minitem), 0)) else 1
+	local moved = f32(self.block.speed * self:edelta())
+
+	-- i is Java's index, so slot i is ys[i + 1].
+	for i = self.len - 1, 0, -1 do
+		local nextpos = f32((if i == self.len - 1 then 100 else ys[i + 2]) - itemSpace)
+		local maxmove = Mathf.clamp(f32(nextpos - ys[i + 1]), 0, moved)
+
+		ys[i + 1] = f32(ys[i + 1] + maxmove)
+
+		if ys[i + 1] > nextMax then
+			ys[i + 1] = nextMax
+		end
+		if ys[i + 1] > 0.5 and i > 0 then
+			self.mid = i - 1
+		end
+		xs[i + 1] = Mathf.approach(xs[i + 1], 0, f32(moved * 2))
+
+		if ys[i + 1] >= 1 and self:pass(ids[i + 1]) then
+			--align X position if passing forwards
+			if self.aligned then
+				self.nextc.xs[self.nextc.lastInserted + 1] = xs[i + 1]
+			end
+			--remove last item
+			self.items:remove(ids[i + 1], self.len - i)
+			self.len = math.min(i, self.len)
+		elseif ys[i + 1] < self.minitem then
+			self.minitem = ys[i + 1]
+		end
+	end
+
+	if self.minitem < f32(itemSpace + (if self.blendbits == 1 then f32(0.3) else 0)) then
+		self.clogHeat = Mathf.approachDelta(self.clogHeat, 1, f32(1 / 60))
+	else
+		self.clogHeat = 0
+	end
+
+	self:noSleep()
+end
+
+function ConveyorBuild.pass(self: any, item: any): boolean
+	local next = self.nextField
+	if item ~= nil and next ~= nil and next.team == self.team and next:acceptItem(self, item) then
+		next:handleItem(self, item)
+		return true
+	end
+	return false
+end
+
+-- Java's private remove(int) is removeInt and add(int) addInt: remove is the entity's own method.
+function ConveyorBuild.removeStack(self: any, item: any, amount: number): number
+	self:noSleep()
+	local removed = 0
+
+	for _ = 0, amount - 1 do
+		for i = 0, self.len - 1 do
+			if self.ids[i + 1] == item then
+				self:removeInt(i)
+				removed += 1
+				break
+			end
+		end
+	end
+
+	self.items:remove(item, removed)
+	return removed
+end
+
+function ConveyorBuild.getStackOffset(self: any, _item: any, trns: any)
+	trns:trns(f32(self:rotdeg() + 180), f32(tilesize / 2))
+end
+
+function ConveyorBuild.acceptStack(self: any, _item: any, amount: number, _source: any): number
+	return math.min(Num.toInt(f32(self.minitem / itemSpace)), amount)
+end
+
+function ConveyorBuild.handleStack(self: any, item: any, amount: number, _source: any)
+	amount = math.min(amount, capacity - self.len)
+
+	for i = amount - 1, 0, -1 do
+		self:addInt(0)
+		self.xs[1] = 0
+		self.ys[1] = f32(i * itemSpace)
+		self.ids[1] = item
+		self.items:add(item, 1)
+	end
+
+	self:noSleep()
+end
+
+function ConveyorBuild.acceptItem(self: any, source: any, _item: any): boolean
+	if self.len >= capacity then
+		return false
+	end
+	local facing = Edges.getFacingEdge(source.tile, self.tile)
+	if facing == nil then
+		return false
+	end
+	local direction = math.abs(facing:relativeTo(self.tile.x, self.tile.y) - self.rotation)
+	return ((direction == 0 and self.minitem >= itemSpace) or (direction % 2 == 1 and self.minitem > f32(0.7)))
+		and not (source.block.rotate and self.nextField == source)
+end
+
+function ConveyorBuild.handleItem(self: any, source: any, item: any)
+	if self.len >= capacity then
+		return
+	end
+
+	local r = self.rotation
+	local facing = Edges.getFacingEdge(source.tile, self.tile)
+	local ang = facing:relativeTo(self.tile.x, self.tile.y) - r
+	local x = if ang == -1 or ang == 3 then 1 elseif ang == 1 or ang == -3 then -1 else 0
+
+	self:noSleep()
+	self.items:add(item, 1)
+
+	if ang == 0 then --idx = 0
+		self:addInt(0)
+		self.xs[1] = x
+		self.ys[1] = 0
+		self.ids[1] = item
+	else --idx = mid
+		local mid = self.mid
+		self:addInt(mid)
+		self.xs[mid + 1] = x
+		self.ys[mid + 1] = 0.5
+		self.ids[mid + 1] = item
+	end
+end
+
+function ConveyorBuild.version(_self: any): number
+	return 1
+end
+
+function ConveyorBuild.write(self: any, write: any)
+	Building.write(self, write)
+	write:i(self.len)
+
+	for i = 1, self.len do
+		write:s(self.ids[i].id)
+		write:b(Num.int8(Num.toInt(f32(self.xs[i] * 127))))
+		write:b(Num.int8(Num.toInt(f32(f32(self.ys[i] * 255) - 128))))
+	end
+end
+
+function ConveyorBuild.read(self: any, read: any, revision: number)
+	Building.read(self, read, revision)
+	local amount = read:i()
+	self.len = math.min(amount, capacity)
+
+	for i = 0, amount - 1 do
+		local id, x, y
+
+		if revision == 0 then
+			local val = read:i()
+			id = Integer.band(Num.int8(Integer.shr(val, 24)), 0xff)
+			x = f32(Num.int8(Integer.shr(val, 16)) / 127)
+			y = f32((Num.int8(Integer.shr(val, 8)) + 128) / 255)
+		else
+			id = read:s()
+			x = f32(read:b() / 127)
+			y = f32((read:b() + 128) / 255)
+		end
+
+		if i < capacity then
+			self.ids[i + 1] = Vars.content:item(id)
+			self.xs[i + 1] = x
+			self.ys[i + 1] = y
+		end
+	end
+
+	--this updates some state
+	self:updateTile()
+end
+
+function ConveyorBuild.sense(self: any, sensor: any): number
+	if sensor == LAccess.progress then
+		if self.len == 0 then
+			return 0
+		end
+		return self.ys[self.len]
+	end
+	return Building.sense(self, sensor)
+end
+
+function ConveyorBuild.senseObject(self: any, sensor: any): any
+	if sensor == LAccess.firstItem and self.len > 0 then
+		return self.ids[self.len]
+	end
+	return Building.senseObject(self, sensor)
+end
+
+function ConveyorBuild.setPropContent(self: any, content: any, value: number)
+	if Item.instanceOf(content) and self.items ~= nil then
+		local amount = math.min(Num.toInt(value), capacity)
+		local has = self.items:get(content)
+		if has ~= amount then
+			if has < amount then
+				self:handleStack(content, amount - has, nil)
+			elseif amount >= 0 then
+				self:removeStack(content, has - amount)
+			end
+		end
+	else
+		Building.setPropContent(self, content, value)
+	end
+end
+
+function ConveyorBuild.addInt(self: any, o: number)
+	local ids, xs, ys = self.ids, self.xs, self.ys
+	for i = math.max(o + 1, self.len), o + 1, -1 do
+		ids[i + 1] = ids[i]
+		xs[i + 1] = xs[i]
+		ys[i + 1] = ys[i]
+	end
+
+	self.len += 1
+end
+
+function ConveyorBuild.removeInt(self: any, o: number)
+	local ids, xs, ys = self.ids, self.xs, self.ys
+	for i = o, self.len - 2 do
+		ids[i + 1] = ids[i + 2]
+		xs[i + 1] = xs[i + 2]
+		ys[i + 1] = ys[i + 2]
+	end
+
+	self.len -= 1
+end
+
+function ConveyorBuild.next(self: any): any?
+	return self.nextc
+end
 
 -- Whether x is a Conveyor: its class, or a superclass of its class, is Conveyor.
 function Conveyor.instanceOf(x: any): boolean

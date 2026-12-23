@@ -27,7 +27,10 @@ local ContentData = require("../../../../../src/core/content/ContentData")
 local DataInputStream = require("../../../../../src/core/java/DataInputStream")
 local DataOutputStream = require("../../../../../src/core/java/DataOutputStream")
 local Env = require("../../../../../src/core/world/meta/Env")
+local Events = require("../../../../../src/core/arc/Events")
+local EventType = require("../../../../../src/core/game/EventType")
 local Fx = require("../../../../../src/core/content/Fx")
+local Groups = require("../../../../../src/core/gen/Groups")
 local Interp = require("../../../../../src/core/arc/math/Interp")
 local ItemStack = require("../../../../../src/core/type/ItemStack")
 local Items = require("../../../../../src/core/content/Items")
@@ -50,8 +53,12 @@ local ReusableByteOutStream = require("../../../../../src/core/arc/util/io/Reusa
 local Seq = require("../../../../../src/core/arc/struct/Seq")
 local SingleBlockProducer = require("../../../../../src/core/world/blocks/production/SingleBlockProducer")
 local TargetPriority = require("../../../../../src/core/entities/TargetPriority")
+local Team = require("../../../../../src/core/game/Team")
 local UnitPayload = require("../../../../../src/core/world/blocks/payloads/UnitPayload")
+local Units = require("../../../../../src/core/entities/Units")
+local UnitTypes = require("../../../../../src/core/content/UnitTypes")
 local Vars = require("../../../../../src/core/Vars")
+local Vec2 = require("../../../../../src/core/arc/math/geom/Vec2")
 local Writes = require("../../../../../src/core/arc/util/io/Writes")
 local assert = require("../../../../assert")
 local fs = require("@lune/fs")
@@ -180,13 +187,23 @@ return {
 				rw:b(3)
 			end))
 		end, "not yet ported (EntityMapping)")
-		assert.errors(function()
-			Payload.read(readsOf(function(rw: any)
-				rw:bool(true)
-				rw:b(Payload.payloadBlock)
-				rw:s(Vars.content:block("router").id)
-			end))
-		end, "not yet ported (RouterBuild)")
+		-- A block payload comes back as it was written, on the empty tile.
+		local router = Vars.content:block("router") :: any
+		local kept: any = BuildPayload.new(router, Team.sharded)
+		kept.build.items:add(Items.copper, 1)
+		kept.build.health = 17
+		local w3, bytes3 = writesTo()
+		Payload.write(kept, w3)
+		local loaded: any = Payload.read(readsOf(function(rw: any)
+			Payload.write(kept, rw)
+		end))
+		assert.truthy(rawequal(loaded:block(), router))
+		assert.truthy(rawequal(loaded.build.team, Team.sharded), "the saved team, not derelict")
+		assert.equal(loaded.build.items:get(Items.copper), 1)
+		assert.truthy(rawequal(loaded.build.tile, Vars.emptyTile))
+		local w4, bytes4 = writesTo()
+		Payload.write(loaded, w4)
+		assert.equal(bytes4(), bytes3())
 	end,
 
 	["BuildPayload reads its building and writes its header bytes"] = function()
@@ -205,6 +222,20 @@ return {
 		end
 		function heldBuild.dropped(_self: any)
 			table.insert(calls, "dropped")
+		end
+		local holders: { any } = {}
+		function heldBuild.updatePayload(_self: any, unitHolder: any?, buildingHolder: any?)
+			table.insert(calls, "updatePayload")
+			holders = { unitHolder or "none", buildingHolder or "none" }
+		end
+		function heldBuild.onDestroyed(self: any)
+			table.insert(calls, `onDestroyed, dead {self.dead}`)
+		end
+		function heldBuild.set(_self: any, x: number, y: number)
+			table.insert(calls, `set {x}, {y}`)
+		end
+		function heldBuild.afterDestroyed(_self: any)
+			table.insert(calls, "afterDestroyed")
 		end
 
 		local payload = BuildPayload.new(heldBuild)
@@ -252,30 +283,30 @@ return {
 		-- the block type byte, the block id as a short, the version byte, then the building's bytes.
 		assert.equal(bytes(), string.format("01 %02X %02X 02 00 00 00 4D", router.id // 256, router.id % 256))
 
-		-- In a unit that may not update it, update stops at its guard; past
-		-- the guard it parks the building on the empty tile, then errors.
+		-- In a unit that may not update it, update stops at its guard. Past the guard it parks the building on the
+		-- empty tile, and the building updates knowing what holds it.
 		payload:update({}, nil)
 		assert.equal(heldBuild.tile, "somewhere", "the guard left it alone")
-		assert.errors(function()
-			payload:update(nil, nil)
-		end, "not yet ported (Building)")
+		assert.equal(#calls, 2)
+		payload:update(nil, "a building")
 		assert.truthy(rawequal(heldBuild.tile, Vars.emptyTile))
 		assert.equal(heldBuild.tile.x, 32767 - 20)
 		assert.equal(heldBuild.tile.y, 32767 - 20)
+		assert.equal(calls[3], "updatePayload")
+		assert.equal(holders[1], "none")
+		assert.equal(holders[2], "a building")
 
-		assert.errors(function()
-			payload:destroyed()
-		end, "not yet ported (Building)")
-		assert.equal(heldBuild.dead, true, "destroyed marks it dead first")
-		assert.errors(function()
-			payload:set(1, 2, 3)
-		end, "not yet ported (Building)")
+		payload:destroyed()
+		assert.equal(calls[4], "onDestroyed, dead true", "destroyed marks it dead first")
+		assert.equal(calls[5], "afterDestroyed")
+		payload:set(1, 2, 3)
+		assert.equal(calls[6], "set 1, 2", "a block keeps its own rotation")
 		assert.errors(function()
 			payload:draw()
 		end, "not yet ported (rendering)")
-		assert.errors(function()
-			BuildPayload.new(router, (require :: any)("../../../../../src/core/game/Team").sharded)
-		end, "not yet ported (RouterBuild)")
+		local made: any = BuildPayload.new(router, Team.sharded)
+		assert.truthy(rawequal(made:block(), router) and rawequal(made.build.team, Team.sharded))
+		assert.truthy(rawequal(made.build.tile, Vars.emptyTile))
 	end,
 
 	["UnitPayload reads its unit, flashes its overlay, and writes its header bytes"] = function()
@@ -351,11 +382,109 @@ return {
 		dead:draw()
 		dead:drawShadow(1)
 		assert.errors(function()
-			payload:dump()
-		end, "not yet ported (Units)")
-		assert.errors(function()
 			payload:draw()
 		end, "not yet ported (rendering)")
+	end,
+
+	["UnitPayload dumps its unit where it may stand, and says why not"] = function()
+		build()
+		local calls, fired, solidAt = {}, {}, nil
+		local dagger = UnitTypes.dagger
+		local function unitAt(x: number, y: number): any
+			local unit: any = { type = dagger, team = Team.sharded, x = x, y = y, rotation = 90, vel = Vec2.new() }
+			function unit.solidity(_self: any): any
+				return function(tx: number, ty: number): boolean
+					solidAt = { tx, ty }
+					return solidAt[1] == 5
+				end
+			end
+			function unit.physicSize(_self: any): number
+				return 8
+			end
+			function unit.add(_self: any)
+				table.insert(calls, "add")
+			end
+			function unit.unloaded(_self: any)
+				table.insert(calls, "unloaded")
+			end
+			return unit
+		end
+		Events.on(EventType.UnitUnloadEvent, function(e: any)
+			table.insert(fired, e.unit)
+		end)
+		local count, searched, others = Units.count, nil, {}
+		Units.count = function(x: number, y: number, width: number, filter: any): number
+			searched = { x, y, width }
+			local n = 0
+			for _, other in others do
+				if filter(other) then
+					n += 1
+				end
+			end
+			return n
+		end
+		local function other(grounded: boolean, legs: boolean): any
+			return {
+				type = { allowLegStep = legs },
+				isGrounded = function()
+					return grounded
+				end,
+			}
+		end
+
+		local ok, err = pcall(function()
+			-- At the cap: it stays, and its warning shows.
+			local cap = Vars.state.rules.unitCap
+			Vars.state.rules.unitCap, Vars.state.rules.unitCapVariable = 0, false
+			local held = UnitPayload.new(unitAt(80, 80))
+			assert.equal(held:dump(), false)
+			assert.equal(held.overlayTime, 1)
+			assert.equal(held.overlayRegion, nil)
+			assert.equal(solidAt, nil, "the cap comes first")
+			Vars.state.rules.unitCap = cap + 10
+
+			-- Its solidity is asked one unit ahead of it: 83.9 is tile 10 and 84.9 tile 11.
+			assert.equal(UnitPayload.new(unitAt(80, 83.9)):dump(), true)
+			assert.equal(solidAt[1], 10)
+			assert.equal(solidAt[2], 11)
+			assert.equal(#fired, 1)
+			assert.equal(table.concat(calls, " "), "add unloaded")
+			assert.equal(UnitPayload.new(unitAt(40, 80)):dump(), false, "tile 5 is solid")
+			assert.equal(#fired, 1)
+
+			-- Only a grounded unit that steps as it does is in its way.
+			others = { other(false, false), other(true, true) }
+			assert.equal(UnitPayload.new(unitAt(80, 80)):dump(), true)
+			assert.equal(searched[1], 80)
+			assert.equal(searched[3], f32(8 * f32(1.05)))
+			table.insert(others, other(true, false))
+			assert.equal(UnitPayload.new(unitAt(80, 80)):dump(), false)
+			local flare = unitAt(80, 80)
+			flare.type = UnitTypes.flare
+			assert.equal(UnitPayload.new(flare):dump(), true, "a flying unit stacks")
+			others = {}
+
+			-- What it leaves with: a nudge of up to half a unit each way.
+			local leaves = unitAt(80, 80)
+			assert.equal(UnitPayload.new(leaves):dump(), true)
+			assert.truthy(leaves.vel.x ~= 0 and math.abs(leaves.vel.x) <= 0.5)
+			assert.truthy(leaves.vel.y ~= 0 and math.abs(leaves.vel.y) <= 0.5)
+
+			-- A client leaves it to the server.
+			local before, client = #calls, Vars.net.client
+			Vars.net.client = function()
+				return true
+			end
+			local dumped = UnitPayload.new(unitAt(80, 80)):dump()
+			Vars.net.client = client
+			assert.equal(dumped, true)
+			assert.equal(#calls, before)
+		end)
+		Units.count = count
+		Events.clear()
+		if not ok then
+			error(err, 0)
+		end
 	end,
 
 	["PayloadBlock is upstream's payload base, and blends reads the alignment"] = function()
@@ -413,10 +542,21 @@ return {
 		small.rotation = 1
 		assert.equal(PayloadBlock.blends(fakeBuild(mainSize, 24, 24, 3, 3, small), 0), true, "north-facing checks X")
 
+		-- Below 0.55 the payload isn't read at all. From there it looks for units, and there are none here.
 		PayloadBlock.pushOutput({}, f32(0.54))
-		assert.errors(function()
-			PayloadBlock.pushOutput({}, f32(0.55))
-		end, "not yet ported (Groups)")
+		local sized = 0
+		local pushed = {}
+		function pushed.size(_self: any): number
+			sized += 1
+			return 24
+		end
+		function pushed.x(_self: any): number
+			return 40
+		end
+		pushed.y = pushed.x
+		Groups.init()
+		PayloadBlock.pushOutput(pushed, f32(0.55))
+		assert.equal(sized, 1)
 	end,
 
 	["BlockProducer eats the recipe scaled and cached; Constructor guards its recipe"] = function()
@@ -502,12 +642,12 @@ return {
 
 		-- The config handler resets a changed recipe's progress, and keeps a
 		-- recipe it can't produce out; the clear handler drops it.
-		local tile: any = { recipe = "oldish", progress = 40 }
+		local tile: any = { recipeField = "oldish", progressField = 40 }
 		maker.configurations:get(Block)(tile, vault)
-		assert.equal(tile.progress, 0)
-		assert.equal(tile.recipe, "oldish", "too big to take")
+		assert.equal(tile.progressField, 0)
+		assert.equal(tile.recipeField, "oldish", "too big to take")
 		maker.configurations:get(Block.VOID)(tile, nil)
-		assert.equal(tile.recipe, nil)
+		assert.equal(tile.recipeField, nil)
 		-- Over every content block it reaches a stand-in, which has no
 		-- isVisible to ask; it can only run once every block class lands.
 		assert.errors(function()

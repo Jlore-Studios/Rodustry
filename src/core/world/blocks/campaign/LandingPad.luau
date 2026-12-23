@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/campaign/LandingPad.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, init's liquid consumer, the item config, setStats and the bar slots; no building.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the UI; the building's field config is configField.
 
 -- A pad that receives items other sectors launch to this one: configured
 -- with an item, it calls a pod down whenever the sector's imports of that
@@ -17,27 +17,31 @@
 -- (lastUpdateIdHi, lastUpdateIdLo). Item.class, the config key, is the
 -- Item module (Block's header), and the handlers are upstream's reads of
 -- the building, live on anything holding those fields, as Sorter's are.
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: LandingPadBuild, upstream's inner class, comes with
---     the buildings, and with it the landing, the import timers and its
---     saved state; landingPadLanded, upstream's server remote, starts a
---     building's landing, so it errors on a tile until then. The config
---     handler's planet read is GameState.getPlanet, which errors past
---     its accessible check until the planet lands there.
---   - The land sound is nil, as every block's sounds are, and the pod
---     region stays nil.
+-- Not yet ported, each path erroring so (port/status.json):
+--   - The land sound is nil, as every block's is.
+--   - Rendering: draw, drawLight and the pod region. UI: the bar's contents, getCursor, buildConfiguration, display.
 local Block = require("../../Block")
+local Building = require("../../../entities/Building")
 local ConsumeLiquid = require("../../consumers/ConsumeLiquid")
-local EventType = require("../../../game/EventType")
+local Effect = require("../../../entities/Effect")
 local Events = require("../../../arc/Events")
+local EventType = require("../../../game/EventType")
 local Fx = require("../../../content/Fx")
+local Interp = require("../../../arc/math/Interp")
 local Item = require("../../../type/Item")
 local Liquids = require("../../../content/Liquids")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local ObjectMap = require("../../../arc/struct/ObjectMap")
 local Pal = require("../../../graphics/Pal")
+local Seq = require("../../../arc/struct/Seq")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
+local Team = require("../../../game/Team")
+local Time = require("../../../arc/util/Time")
+local Tmp = require("../../../arc/util/Tmp")
+local TypeIO = require("../../../io/TypeIO")
+local Vars = require("../../../Vars")
 
 local f32 = Num.f32
 
@@ -58,11 +62,6 @@ end)
 
 local function notPorted(what: string): never
 	error(`LandingPad: not yet ported ({what})`, 3)
-end
-
--- The campaign's planet: GameState.getPlanet, which needs the world.
-local function getPlanet(): any
-	return notPorted("GameState.getPlanet")
 end
 
 function LandingPad.construct(self: LandingPad, name: string)
@@ -95,11 +94,11 @@ function LandingPad.construct(self: LandingPad, name: string)
 	self.lightRadius = 90
 
 	self:config(Item, function(build: any, item: any)
-		if not build:accessible() or not item:isOnPlanet(getPlanet()) or not item:unlockedNow() then
+		if not build:accessible() or not item:isOnPlanet(Vars.state:getPlanet()) or not item:unlockedNow() then
 			return
 		end
 
-		build.config = item
+		build.configField = item
 	end)
 
 	self:configClear(function(build: any)
@@ -107,7 +106,7 @@ function LandingPad.construct(self: LandingPad, name: string)
 			return
 		end
 
-		build.config = nil
+		build.configField = nil
 	end)
 end
 
@@ -153,12 +152,294 @@ function LandingPad.outputsItems(_self: LandingPad): boolean
 	return true
 end
 
--- Upstream's @Remote server call: the tile's LandingPadBuild handles the landing.
-function LandingPad.landingPadLanded(tile: any)
-	if tile == nil then
+-- LandingPadBuild. config is a field and a method upstream, so the field is configField. priority is drawn from the
+-- game's random numbers as the building is made.
+local LandingPadBuild = setmetatable({}, Building)
+LandingPadBuild.__index = LandingPadBuild
+LandingPad.LandingPadBuild = LandingPadBuild
+LandingPad.buildClass = LandingPadBuild
+
+export type LandingPadBuild = any
+
+function LandingPadBuild.construct(self: LandingPadBuild, block: any)
+	Building.construct(self, block)
+	self.configField = nil
+	--priority collisions are possible, but should be extremely rare
+	self.priority = Mathf.rand:nextInt()
+	self.cooldown = 0
+	self.landParticleTimer = 0
+
+	self.arrivingTimer = 0
+	self.arriving = nil
+	self.liquidRemoved = 0
+end
+
+function LandingPadBuild.handleLanding(self: LandingPadBuild)
+	if self.configField == nil then
 		return
 	end
-	notPorted("buildings")
+
+	self.cooldown = 1
+	self.arriving = self.configField
+	self.arrivingTimer = 0
+	self.liquidRemoved = 0
+	-- landSound.at(...): sounds aren't ported.
+
+	if Vars.state:isCampaign() and not self:isFake() then
+		Vars.state.rules.sector.info.importCooldownTimers:put(self.configField, 0)
+	end
+end
+
+function LandingPadBuild.accessible(self: LandingPadBuild): boolean
+	local rules = Vars.state.rules
+	--In custom games, this block can be configured by anyone except the player team; this allows for enemy builder AI to use it
+	return rules.editor
+		or rules.allowEditWorldProcessors
+		or Vars.state:isCampaign()
+		or rules.infiniteResources
+		or (self.team ~= rules.defaultTeam and not rules.pvp and self.team ~= Team.derelict)
+end
+
+function LandingPadBuild.updateTimers(self: LandingPadBuild)
+	local state = Vars.state
+	local hi, lo = state.updateId // 4294967296 % 4294967296, state.updateId % 4294967296
+	if state:isCampaign() and (LandingPad.lastUpdateIdHi ~= hi or LandingPad.lastUpdateIdLo ~= lo) then
+		LandingPad.lastUpdateIdHi, LandingPad.lastUpdateIdLo = hi, lo
+
+		local info = state.rules.sector.info
+		local imports = info:getImportRates(state:getPlanet())
+
+		for _, item in Vars.content:items() do
+			local importedPerFrame = f32(imports[item.id + 1] / 60)
+			if importedPerFrame > 0 then
+				-- This pad's capacity, whichever pad gets here first.
+				local framesBetweenArrival = f32(self.block.itemCapacity / importedPerFrame)
+
+				info.importCooldownTimers:increment(item, 0, f32(f32(1 / framesBetweenArrival) * Time.delta))
+			else
+				--nothing is being imported, so reset the timer
+				info.importCooldownTimers:put(item, 0)
+			end
+		end
+
+		LandingPad.waiting:each(function(item: any, pads: any)
+			pads:removeAll(function(l: any): boolean
+				return l.configField ~= item
+			end)
+			if pads.size > 0 then
+				pads:sortFloatf(function(p: any): number
+					return f32(p.priority)
+				end)
+
+				local first = pads:first()
+				local head = pads:peek()
+
+				LandingPad.landingPadLanded(first.tile)
+
+				--swap priorities, moving this block to the end of the list (if there is only one block waiting, this does nothing)
+				first.priority, head.priority = head.priority, first.priority
+
+				pads:clear()
+			end
+		end)
+	end
+end
+
+function LandingPadBuild.draw(_self: LandingPadBuild)
+	notPorted("rendering")
+end
+
+function LandingPadBuild.drawLight(_self: LandingPadBuild)
+	notPorted("rendering")
+end
+
+function LandingPadBuild.updateTile(self: LandingPadBuild)
+	self:updateTimers()
+
+	local block = self.block
+	local state = Vars.state
+	local items, liquids = self.items, self.liquids
+	local consumeLiquid, consumeLiquidAmount = block.consumeLiquid, block.consumeLiquidAmount
+
+	if self.arriving ~= nil then
+		if not Vars.headless then --pod particles
+			local tsize = Interp.pow5Out(self.arrivingTimer)
+
+			self.landParticleTimer = f32(self.landParticleTimer + f32(f32(tsize * Time.delta) / 2))
+			if self.landParticleTimer >= 1 then
+				self.tile:getLinkedTiles(function(t: any)
+					if Mathf.chance(f32(0.1)) then
+						local rotation = f32(self:angleTo(t:worldx(), t:worldy()) + Mathf.range(30))
+						Fx.podLandDust:at(
+							t:worldx(),
+							t:worldy(),
+							rotation,
+							Tmp.c1:set(t:floor().mapColor):mul(f32(1.5 + Mathf.range(f32(0.15))))
+						)
+					end
+				end)
+
+				self.landParticleTimer = 0
+			end
+		end
+
+		self.arrivingTimer = f32(self.arrivingTimer + f32(Time.delta / block.arrivalDuration))
+
+		local toRemove = Num.min(
+			f32(f32(consumeLiquidAmount / block.arrivalDuration) * Time.delta),
+			f32(consumeLiquidAmount - self.liquidRemoved)
+		)
+		self.liquidRemoved = f32(self.liquidRemoved + toRemove)
+
+		liquids:remove(consumeLiquid, toRemove)
+
+		if Mathf.chanceDelta(f32(block.coolingEffectChance * Interp.pow5Out(self.arrivingTimer))) then
+			block.coolingEffect:at(self)
+		end
+
+		if self.arrivingTimer >= 1 then
+			--remove any leftovers to make sure it's precise
+			liquids:remove(consumeLiquid, f32(consumeLiquidAmount - self.liquidRemoved))
+
+			block.landEffect:at(self)
+			Effect.shake(3, 3, self)
+
+			items:set(self.arriving, block.itemCapacity)
+			if not self:isFake() then
+				--receiving items counts as "production" for now
+				self:produced(self.arriving, block.itemCapacity)
+				state:getSector().info:handleItemImport(self.arriving, block.itemCapacity)
+			end
+
+			self.arriving = nil
+			self.arrivingTimer = 0
+		end
+	end
+
+	local config = self.configField
+	if items:total() > 0 then
+		self:dumpAccumulate(if config == nil or items:get(config) ~= items:total() then nil else config)
+	end
+
+	if self.arriving == nil then
+		self.cooldown = f32(self.cooldown - f32(self:delta() / block.cooldownTime))
+		self.cooldown = Mathf.clamp(self.cooldown)
+	end
+
+	if
+		config ~= nil
+		and (self:isFake() or (state:isCampaign() and not state:getPlanet().campaignRules.legacyLaunchPads))
+	then
+		if
+			self.cooldown <= 0
+			and self.efficiency > 0
+			and items:total() == 0
+			and (
+				self:isFake()
+				or (
+					state.rules.sector.info:getImportRate(state:getPlanet(), config) > 0
+					and state.rules.sector.info.importCooldownTimers:get(config, 0) >= 1
+				)
+			)
+		then
+			if self:isFake() then
+				--there is no queue for enemy team blocks, it's all fake
+				LandingPad.landingPadLanded(self.tile)
+			else
+				--queue landing for next frame
+				LandingPad.waiting
+					:getProv(config, function(): any
+						return Seq.new(false)
+					end)
+					:add(self)
+			end
+		end
+	end
+end
+
+-- Whether this pad should receive items forever, essentially acting as an item source for maps.
+function LandingPadBuild.isFake(self: LandingPadBuild): boolean
+	return self.team ~= Vars.state.rules.defaultTeam or not Vars.state:isCampaign()
+end
+
+function LandingPadBuild.drawSelect(self: LandingPadBuild)
+	self:drawItemSelection(self.configField)
+end
+
+function LandingPadBuild.getCursor(_self: LandingPadBuild): any
+	return notPorted("UI")
+end
+
+function LandingPadBuild.shouldShowConfigure(self: LandingPadBuild, _player: any): boolean
+	return self:accessible()
+end
+
+function LandingPadBuild.onConfigureBuildTapped(self: LandingPadBuild, other: any): boolean
+	if self == other or not self:accessible() then
+		self:deselect()
+		return false
+	end
+
+	return Building.onConfigureBuildTapped(self, other)
+end
+
+function LandingPadBuild.buildConfiguration(_self: LandingPadBuild, _table: any)
+	notPorted("UI")
+end
+
+function LandingPadBuild.canRedirectExports(self: LandingPadBuild, sector: any): boolean
+	return sector:hasBase()
+		and sector ~= Vars.state:getSector()
+		and sector.info:hasExport(self.configField)
+		and sector.info.destination ~= Vars.state:getSector()
+end
+
+function LandingPadBuild.display(_self: LandingPadBuild, _table: any)
+	notPorted("UI")
+end
+
+function LandingPadBuild.acceptItem(_self: LandingPadBuild, _source: any, _item: any): boolean
+	return false
+end
+
+function LandingPadBuild.config(self: LandingPadBuild): any?
+	return self.configField
+end
+
+function LandingPadBuild.version(_self: LandingPadBuild): number
+	return 1
+end
+
+function LandingPadBuild.read(self: LandingPadBuild, read: any, revision: number)
+	Building.read(self, read, revision)
+	self.configField = TypeIO.readItem(read)
+	self.priority = read:i()
+	self.cooldown = read:f()
+
+	if revision >= 1 then
+		self.arriving = TypeIO.readItem(read)
+		self.arrivingTimer = read:f()
+		self.liquidRemoved = read:f()
+	end
+end
+
+function LandingPadBuild.write(self: LandingPadBuild, write: any)
+	Building.write(self, write)
+	TypeIO.writeItem(write, self.configField)
+	write:i(self.priority)
+	write:f(self.cooldown)
+
+	TypeIO.writeItem(write, self.arriving)
+	write:f(self.arrivingTimer)
+	write:f(self.liquidRemoved)
+end
+
+-- Upstream's server remote (Call.landingPadLanded). Sending it is src/net's.
+function LandingPad.landingPadLanded(tile: any)
+	if tile == nil or not Building.instanceOf(tile.build, LandingPadBuild) then
+		return
+	end
+	tile.build:handleLanding()
 end
 
 -- Whether x is a LandingPad: its class, or a superclass of its class, is LandingPad.
