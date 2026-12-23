@@ -155,6 +155,27 @@ tests["a place that hears of who leaves has them wait to be sent elsewhere, and 
 	says({ straight = true, leaves = true })
 )
 
+tests["one who can't even begin to go in has the main menu once they have read why"] = clients.playing(
+	false,
+	function(shown: Shown)
+		repeat
+			shown.frame(1)
+			-- Upstream lets nobody without a name in.
+			if Vars.player ~= nil then
+				Vars.player.name = ""
+			end
+		until Vars.clientLoaded
+		shown.frame(30)
+		assert.equal(sent(shown), {})
+		assert.truthy(shown.reads("@noname"))
+		assert.equal(shown.reads("Settings"), false)
+		shown.click("OK")
+		shown.frame(5)
+		assert.truthy(shown.reads("Settings"))
+	end,
+	says({ straight = true })
+)
+
 tests["the main menu's Quit leaves for elsewhere too, and a game of one's own doesn't"] = clients.playing(
 	false,
 	function(shown: Shown)
@@ -176,9 +197,26 @@ tests["the main menu's Quit leaves for elsewhere too, and a game of one's own do
 		assert.equal(shown.reads("Settings"), false)
 		shown.frame(60 * 16)
 		Vars.ui.loadfrag.button:fireClick()
-		shown.frame(10)
+		shown.frame(60)
 		assert.truthy(shown.reads("Settings"))
+		assert.equal(shown.reads("Leaving..."), false)
 		assert.equal(sent(shown), { "quit" })
+
+		-- Nor is that the last time: from the menu into the world, and out of it.
+		Vars.ui.join:connect("roblox", Vars.port)
+		shown.frame(60)
+		assert.equal(sent(shown), { "quit", "enter" })
+		Vars.ui.paused:runExitSave()
+		Vars.ui.loadfrag:hide()
+		shown.frame(60)
+		assert.equal(sent(shown), { "quit", "enter", "leave", "quit" })
+		assert.truthy(shown.reads("Leaving..."))
+		-- Back in the menu once more, they stay there.
+		shown.frame(60 * 16)
+		Vars.ui.loadfrag.button:fireClick()
+		shown.frame(30)
+		assert.truthy(shown.reads("Settings"))
+		assert.equal(#sent(shown), 4)
 	end,
 	says({ leaves = true })
 )
