@@ -232,7 +232,7 @@ function Host.reset(self: Host, seed: number)
 	Groups.updatePooling()
 	Pools.clear()
 	-- Entity ids from 0: past the last int, the next one starts over.
-	EntityGroup.checkNextId(2147483647)
+	EntityGroup.checkNextId(2147483647 - 1)
 	-- Game time 0, and a clock a minute on: the longest a module keeps a time is NetServer's six seconds between blocks.
 	-- No further, since Time.globalTime is a float, which loses parts of a tick past 2^23, some 1,500 resets away.
 	Time.setInternalTime(0)
