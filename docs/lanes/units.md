@@ -97,6 +97,14 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
       `UnitScreens.spec`, 27 cases of `VectorsUnitsScreens.java`: each step's whole tree and drawing.
     - Mutants: 12 of 12 for the filter; of the rest, 6 left change nothing (a cell that fills has nothing to align, and a
       cell's `height(0)` is no limit).
+12. **`lane/units-12-fragments`: four of the HUD's fragments.** `BlockConfigFragment`, `BlockInventoryFragment`,
+    `HintsFragment` with its 27 hints, and `MinimapFragment`, on a stand-in for `MinimapRenderer`. `Weapon` is whole too:
+    the power lane's `StatValues.ammo` was all it lacked.
+    - Proof: a spec each in `tests/core/ui/fragments`, on `tests/fragments.luau`. The recorders are
+      `VectorsUnitsFragments.java` and `VectorsUnitsHints.java`: scripted steps and random ones, each with the whole tree,
+      what is drawn, and what the server, the building or the camera is told. After each change to the hints' game, every
+      hint tells whether it is valid, shown, complete and finished.
+    - Found: `Sector.isBeingPlayed` left out that no sector is being played on a client. Java's launch hint showed it.
 
 ## Decisions
 
@@ -132,14 +140,16 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 The coordinator gave the lane these of `mindustry/ui/fragments`, on top of its row in LANES.md. The ui lane keeps chat,
 console, player list, menu, loading, fade and performance. Smaller ones first:
 
-1. Slice 12: `BlockConfigFragment`, `PlanConfigFragment`, `BlockInventoryFragment`.
-2. `HintsFragment` and `MinimapFragment` (which draws with `graphics/MinimapRenderer`).
-3. `PlacementFragment`.
-4. `HudFragment`.
+1. `PlanConfigFragment`. It needs `ItemSelection.buildTable`, which is whole in the payloads lane's
+   `lane/payloads-08-menus` and in no train yet. With it, `InputHandler`'s `inv`, `config` and `planConfig` become the
+   fragments, made in its constructor: they are stand-ins that error now.
+2. `PlacementFragment`.
+3. `HudFragment`.
 
-Each is a case of `VectorsUnitsScreens.java` and of a spec of its own, on the ui lane's `tests/screens.luau`. Run the three
-recorders together: `VectorsUiStyles`, `VectorsUiScreens`, `VectorsUnitsScreens`. Their fonts have only the letters
-"abcxMFE" and the icons: text of others draws nothing, so give a case that draws digits a font of its own (`digits()`).
+Each is a case of `VectorsUnitsFragments.java` or a recorder of its own, and has a spec of its own, on
+`tests/fragments.luau`. Run the recorders together: `VectorsUiStyles`, `VectorsUiScreens`, `VectorsUnitsScreens`,
+`VectorsUnitsFragments`, `VectorsUnitsHints`. Their fonts have only the letters "abcxMFE" and the icons: text of others
+draws nothing, so give a case that draws digits a font of its own (`digits()`).
 
 ## Needs
 
@@ -149,6 +159,8 @@ recorders together: `VectorsUiStyles`, `VectorsUiScreens`, `VectorsUnitsScreens`
   few headers and lines beside `addStats`: keep both.
 - **systems:** `Logic.updateWeather` and the weather part of `play` can use `Weather` now: `Weather.createWeather`,
   `isActive`, and `Groups.weather` for the environment's attributes.
+- **pathfinding:** `graphics/MinimapRenderer`, which `MinimapFragment` and `HudFragment` draw with (`getTexture`,
+  `drawEntities`, `getRegion`, `zoomBy`). **game:** `Saves.getTotalPlaytime`, which the hints wait for.
 
 ## Open problems
 

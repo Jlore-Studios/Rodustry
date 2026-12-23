@@ -48,13 +48,6 @@ public class VectorsUnitsHints{
     static boolean active, connected, cutscene, planetShown, contentShown, zone;
     static int axis, tap, release, down, played, flags;
 
-    @SuppressWarnings("unchecked")
-    static <T> T blank(Class<T> type) throws Exception{
-        Field f = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
-        f.setAccessible(true);
-        return (T)((sun.misc.Unsafe)f.get(null)).allocateInstance(type);
-    }
-
     // stand-ins, made without their constructors
     static class Drawn extends Renderer{ @Override public boolean isCutscene(){ return cutscene; } }
     static class Planet2 extends PlanetDialog{ @Override public boolean isShown(){ return planetShown; } }
@@ -152,11 +145,7 @@ public class VectorsUnitsHints{
         c.ops.put("sector", v -> state.rules.sector = sectors[(int)v]);
         c.ops.put("save", v -> {
             Sector sector = sectors[(int)v / 8];
-            try{
-                sector.save = (int)v % 2 == 1 ? blank(Saves.SaveSlot.class) : null;
-            }catch(Exception e){
-                throw new RuntimeException(e);
-            }
+            sector.save = (int)v % 2 == 1 ? blank(Saves.SaveSlot.class) : null;
             sector.info.waves = ((int)v & 2) != 0;
             sector.info.attack = ((int)v & 4) != 0;
         });

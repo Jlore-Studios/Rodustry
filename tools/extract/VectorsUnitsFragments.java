@@ -28,6 +28,8 @@ import mindustry.core.*;
 import mindustry.game.EventType.*;
 import mindustry.game.*;
 import mindustry.gen.*;
+import mindustry.graphics.*;
+import mindustry.input.*;
 import mindustry.type.*;
 import mindustry.ui.*;
 import mindustry.ui.fragments.*;
@@ -272,6 +274,149 @@ public class VectorsUnitsFragments{
         return c;
     }
 
+    @SuppressWarnings("unchecked")
+    static <T> T blank(Class<T> type){
+        try{
+            Field f = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+            f.setAccessible(true);
+            return (T)((sun.misc.Unsafe)f.get(null)).allocateInstance(type);
+        }catch(Exception e){
+            throw new RuntimeException(e);
+        }
+    }
+
+    // stand-ins, made without their constructors
+    static boolean chatting, control, menu;
+    static Cons<String> typed;
+    static Texture map;
+
+    static class Chat extends ChatFragment{ @Override public boolean shown(){ return chatting; } }
+    static class Asks extends UI{
+        @Override public void showTextInput(String title, String text, int length, String def, Cons<String> confirmed){
+            tell("showTextInput", title, text, length, def);
+            typed = confirmed;
+        }
+    }
+    static class Map extends MinimapRenderer{
+        @Override public Texture getTexture(){ return map; }
+        @Override public void drawEntities(float x, float y, float w, float h, boolean full){ tell("drawEntities", x, y, w, h, full); }
+    }
+    static class Pans extends DesktopInput{ @Override public void panCamera(arc.math.geom.Vec2 to){ tell("panCamera", to.x, to.y); } }
+
+    static void fire(Element on, InputEvent.InputEventType type, float at, int pointer, KeyCode key, float scroll){
+        InputEvent event = new InputEvent();
+        event.type = type;
+        event.pointer = pointer;
+        event.keyCode = key;
+        event.stageX = (int)at / 1000;
+        event.stageY = (int)at % 1000;
+        event.scrollAmountX = 0f;
+        event.scrollAmountY = scroll;
+        on.fire(event);
+        tell("handled", event.handled);
+    }
+
+    /** The map: what touches do to it is given as x * 1000 + y. */
+    static Case minimap(int seed) throws Exception{
+        Case c = fragment();
+        java.util.Random rand = new java.util.Random(seed);
+        chatting = control = menu = Vars.mobile = false;
+        typed = null;
+        map = null;
+        Core.input = new MockInput(){
+            @Override public boolean keyTap(KeyBind key){ return key == Binding.menu && menu; }
+            @Override public boolean ctrl(){ return control; }
+        };
+        Vars.ui = blank(Asks.class);
+        Vars.ui.chatfrag = blank(Chat.class);
+        Vars.control = blank(Control.class);
+        Vars.control.input = blank(Pans.class);
+        Vars.renderer = blank(Renderer.class);
+        field(Renderer.class, Vars.renderer, "minimap", blank(Map.class));
+        Vars.world.tiles = new Tiles(50, 40);
+        boolean[] dead = {false};
+        Player player = Vars.player = new Player(){ @Override public boolean dead(){ return dead[0]; } };
+        player.set(100f, 60f);
+        MinimapFragment f = new MinimapFragment();
+        Element[] other = {null};
+        c.build = root -> {
+            f.build(root);
+            root.add((Element)(other[0] = new arc.scene.ui.TextField("abc")));
+        };
+        c.ops.put("toggle", v -> f.toggle());
+        c.ops.put("gone", v -> f.hide());
+        c.ops.put("texture", v -> {
+            map = v == 0 ? null : new Tex2(1);
+            if(map != null){
+                map.width = v == 1 ? 50 : 30;
+                map.height = v == 1 ? 40 : 70;
+            }
+        });
+        c.ops.put("world", v -> Vars.world.tiles = new Tiles((int)v / 1000, (int)v % 1000));
+        c.ops.put("dead", v -> dead[0] = v > 0);
+        c.ops.put("at", v -> player.set(v, v / 3f));
+        c.ops.put("down", v -> fire(f.elem, InputEvent.InputEventType.touchDown, v, 0, KeyCode.mouseLeft, 0f));
+        c.ops.put("drag", v -> fire(f.elem, InputEvent.InputEventType.touchDragged, v, 0, KeyCode.mouseLeft, 0f));
+        c.ops.put("up", v -> fire(f.elem, InputEvent.InputEventType.touchUp, v, 0, KeyCode.mouseLeft, 0f));
+        c.ops.put("down2", v -> fire(f.elem, InputEvent.InputEventType.touchDown, v, 1, KeyCode.mouseLeft, 0f));
+        c.ops.put("drag2", v -> fire(f.elem, InputEvent.InputEventType.touchDragged, v, 1, KeyCode.mouseLeft, 0f));
+        c.ops.put("up2", v -> fire(f.elem, InputEvent.InputEventType.touchUp, v, 1, KeyCode.mouseLeft, 0f));
+        c.ops.put("downRight", v -> fire(f.elem, InputEvent.InputEventType.touchDown, v, 0, KeyCode.mouseRight, 0f));
+        c.ops.put("dragRight", v -> fire(f.elem, InputEvent.InputEventType.touchDragged, v, 0, KeyCode.mouseRight, 0f));
+        c.ops.put("upRight", v -> fire(f.elem, InputEvent.InputEventType.touchUp, v, 0, KeyCode.mouseRight, 0f));
+        c.ops.put("scroll", v -> fire(f.elem, InputEvent.InputEventType.scrolled, 100100, 0, null, v));
+        c.ops.put("ping", v -> fire(f.elem, InputEvent.InputEventType.keyDown, v, 0, Binding.ping.value.key, 0f));
+        c.ops.put("key", v -> fire(f.elem, InputEvent.InputEventType.keyDown, v, 0, KeyCode.f12, 0f));
+        c.ops.put("typed", v -> { if(typed != null) typed.get("abc :play: tap"); });
+        c.ops.put("control", v -> control = v > 0);
+        c.ops.put("menu", v -> menu = v > 0);
+        c.ops.put("mobile", v -> Vars.mobile = v > 0);
+        c.ops.put("chat", v -> chatting = v > 0);
+        c.ops.put("focus", v -> { Core.scene.setKeyboardFocus(v > 0 ? other[0] : null); Core.scene.setScrollFocus(null); });
+        c.ops.put("tell", v -> {
+            try{
+                tell(f.shown(), field(MinimapFragment.class, f, "panx"), field(MinimapFragment.class, f, "pany"), field(MinimapFragment.class, f, "zoom"), field(MinimapFragment.class, f, "lastZoom"), Core.scene.getKeyboardFocus() == f.elem, Core.scene.getScrollFocus() == f.elem);
+            }catch(Exception e){
+                throw new RuntimeException(e);
+            }
+        });
+        client = true;
+        Object[] steps;
+        if(seed == 0){
+            steps = new Object[]{"act", 0.1, "draw", 0, "toggle", 0, "act", 0.1, "draw", 0, "gone", 0, "act", 0.1, "texture", 1, "toggle", 0, "act", 0.1, "draw", 0, "at", 37, "dead", 1, "toggle", 0, "toggle", 0, "draw", 0, "dead", 0, "toggle", 0, "toggle", 0, "draw", 0,
+                "down", 300200, "drag", 310215, "drag", 360260, "up", 360260, "draw", 0, "downRight", 100300, "dragRight", 200310, "dragRight", 250100, "upRight", 250100, "down", 790590, "up", 790590, "downRight", 790590, "upRight", 790590, "downRight", 1001, "upRight", 1001,
+                "scroll", 1, "scroll", -3, "draw", 0, "scroll", 20, "scroll", -200, "draw", 0, "scroll", 9, "down", 300200, "down2", 400250, "drag2", 500300, "drag", 250160, "draw", 0, "drag2", 700500, "up2", 700500, "drag", 260160, "up", 260160, "down", 300200, "down2", 700500, "drag2", 320220, "up2", 320220, "up", 300200,
+                "down", 300200, "up", 300200, "down", 300200, "up", 300200, "mobile", 1, "down", 350210, "up", 350210, "down", 350210, "up", 350210, "down", 350210, "up", 350210, "mobile", 0, "ping", 420310, "key", 420310, "margin", 13, "ping", 420310, "control", 1, "ping", 220310, "typed", 0, "margin", 0, "control", 0,
+                "chat", 1, "focus", 0, "act", 0.1, "chat", 0, "focus", 1, "act", 0.1, "focus", 0, "act", 0.1, "menu", 1, "act", 0.1, "menu", 0, "act", 0.1, "world", 200120, "texture", 2, "toggle", 0, "act", 0.1, "draw", 0, "ping", 420310, "client", 0, "client", 1, "click", 7, "act", 0.1};
+        }else{
+            String[] ops = {"down", "drag", "drag", "drag", "up", "down2", "drag2", "drag2", "up2", "downRight", "dragRight", "upRight", "scroll", "scroll", "ping", "control", "typed", "toggle", "toggle", "at", "dead", "texture", "world", "margin", "mobile", "act", "draw", "draw"};
+            steps = new Object[2 * 220];
+            for(int i = 0; i < steps.length; i += 2){
+                String op = i == 0 ? "texture" : ops[rand.nextInt(ops.length)];
+                steps[i] = op;
+                steps[i + 1] = switch(op){
+                    case "scroll" -> rand.nextInt(13) - 6f;
+                    case "texture" -> rand.nextInt(6) == 5 ? 0f : 1f + rand.nextInt(2);
+                    case "world" -> new float[]{50040f, 200120f, 30300f}[rand.nextInt(3)];
+                    case "margin" -> rand.nextInt(2) * 11f;
+                    case "control", "dead", "mobile" -> (float)rand.nextInt(2);
+                    case "at" -> rand.nextInt(4000) / 10f;
+                    case "act" -> 0.1f;
+                    default -> rand.nextInt(800) * 1000f + rand.nextInt(600);
+                };
+            }
+        }
+        c.ops.put("client", v -> client = v > 0);
+        c.steps = new Object[steps.length * 2];
+        for(int i = 0; i < steps.length; i += 2){
+            c.steps[i * 2] = steps[i];
+            c.steps[i * 2 + 1] = steps[i + 1];
+            c.steps[i * 2 + 2] = "tell";
+            c.steps[i * 2 + 3] = 0;
+        }
+        return c;
+    }
+
     @Test
     public void write() throws Exception{
         String out = System.getenv("RODUSTRY_OUT");
@@ -292,6 +437,7 @@ public class VectorsUnitsFragments{
                         @Override public void send(Object packet, boolean reliable){
                             if(packet instanceof RequestItemCallPacket p) tell("requestItem", p.build.block.name, p.item, p.amount, reliable);
                             else if(packet instanceof RequestBlockSnapshotCallPacket p) tell("requestBlockSnapshot", p.pos, reliable);
+                            else if(packet instanceof PingLocationCallPacket p) tell("pingLocation", p.x, p.y, p.text, reliable);
                             else tell(packet.getClass().getSimpleName());
                         }
                     };
@@ -312,7 +458,7 @@ public class VectorsUnitsFragments{
         if(error[0] != null) throw new RuntimeException(error[0]);
     }
 
-    static final String[][] TEXTS = {{"unit.billions", "b"}, {"unit.millions", "m"}, {"unit.thousands", "k"}};
+    static final String[][] TEXTS = {{"unit.billions", "b"}, {"unit.millions", "m"}, {"unit.thousands", "k"}, {"minimap", "abc xM"}, {"back", "bac"}};
 
     static String json() throws Exception{
         r = new java.util.Random(54);
@@ -369,6 +515,7 @@ public class VectorsUnitsFragments{
         client = false;
         cases.add("\"config\": " + shorter(play(config())));
         for(int i = 0; i < 5; i++) cases.add("\"inventory" + i + "\": " + shorter(play(inventory(i))));
+        for(int i = 0; i < 3; i++) cases.add("\"minimap" + i + "\": " + shorter(play(minimap(i))));
 
         StringJoiner out = new StringJoiner(",\n", "{\n", "\n}\n");
         out.add("\"bundle\": " + bundle).add("\"cases\": " + cases);

@@ -39,6 +39,8 @@ local function send(_self: any, packet: any, reliable: boolean)
 		fragments.tell("requestItem", packet.build.block.name, packet.item.name, packet.amount, reliable)
 	elseif packet.call == "requestBlockSnapshot" then
 		fragments.tell("requestBlockSnapshot", packet.pos, reliable)
+	elseif packet.call == "pingLocation" then
+		fragments.tell("pingLocation", screens.bits(packet.x), screens.bits(packet.y), packet.text, reliable)
 	else
 		fragments.tell(packet.call)
 	end
