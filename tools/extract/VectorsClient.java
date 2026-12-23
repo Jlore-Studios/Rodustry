@@ -282,6 +282,18 @@ public class VectorsClient{
         for(Runnable r : now) r.run();
     }
 
+    /** What was to run a moment later runs now, in turn: a real clock would run it whenever it liked. */
+    static void later() throws Exception{
+        Seq<?> tasks = (Seq<?>)field(arc.util.Timer.class, "tasks").get(arc.util.Timer.instance());
+        List<Runnable> all = new ArrayList<>();
+        for(Object task : tasks) all.add((Runnable)task);
+        arc.util.Timer.instance().clear();
+        for(Runnable task : all){
+            happened.add("later");
+            task.run();
+        }
+    }
+
     // The operations -------------------------------------------------------------------------------------------------------
 
     static final String[] TYPES = {"flare", "dagger", "nova", "alpha", "poly", "risso"}, WORLD = {"container", "router", "battery", "conveyor", "vault", "duo"};
@@ -667,9 +679,13 @@ public class VectorsClient{
             }
         };
 
+        arc.util.Timer.instance().stop();
+        arc.util.Timer.instance().clear();
+
         List<String> runs = new ArrayList<>();
         for(int r = 0; r < 12; r++){
             random = new Random(900 + r);
+            Vars.universe = new Universe();
             Events.clear();
             hear(ClientServerConnectEvent.class, e -> e.ip + " " + e.port);
             hear(WaveEvent.class, e -> "");
@@ -688,7 +704,9 @@ public class VectorsClient{
             open = false;
             chatting = false;
             button = () -> {};
+            Vars.control.input.isBuilding = false;
             Core.camera.position.set(0, 0);
+            Core.camera.width = Core.camera.height = 0;
             GlobalVars.rand.seed0 = GlobalVars.rand.seed1 = 1;
             Vars.world.tiles = new Tiles(0, 0);
             Vars.state = new GameState();
@@ -706,12 +724,17 @@ public class VectorsClient{
             List<String> steps = new ArrayList<>();
             Map<String, Object> before = new HashMap<>();
             for(int i = 0; i < 300; i++){
+                // what a server sends is of a game of its own
+                GameState mine = Vars.state;
+                Vars.state = new GameState();
                 Object[] one = next();
+                Vars.state = mine;
                 String op = (String)one[0];
                 Object[] args = Arrays.copyOfRange(one, 1, one.length);
                 happened.clear();
                 pass(op.equals("update") ? (Integer)args[0] : 0);
                 act(op, args);
+                later();
                 LinkedHashMap<String, Object> changed = new LinkedHashMap<>();
                 for(var part : state().entrySet()){
                     String text = json(part.getValue());

@@ -19,7 +19,7 @@
 --   overloads. The chat's sound isn't played: sounds wait for their license.
 -- - A stream comes whole (Packets.Streamable). Java reads assets on a thread as they come in; here once they all have.
 -- - A long that is a random state is { hi, lo }. A time is a number.
--- - getUsid's bytes come of the time: the core has no unseeded random source.
+-- - getUsid's bytes are the host's (NetClient.randomBytes): the core has no unseeded random source.
 --
 -- Not yet ported: playMusic, which finds music by its name (audio/SoundControl).
 local Align = require("../arc/util/Align")
@@ -49,7 +49,6 @@ local Num = require("../java/Num")
 local Obj = require("../java/Obj")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local Packets = require("../net/Packets")
-local Rand = require("../arc/math/Rand")
 local Reads = require("../arc/util/io/Reads")
 local ReusableByteInStream = require("../arc/util/io/ReusableByteInStream")
 local Seq = require("../arc/struct/Seq")
@@ -266,6 +265,10 @@ local function receiveAssets(self: NetClient, data: Packets.Streamable)
 	end)
 end
 
+-- A number of random bytes that nobody can guess, from the host: the core has only the simulation's own randomness.
+-- Not upstream's: Java's new Rand() seeds itself from the machine.
+NetClient.randomBytes = nil :: ((number) -> buffer)?
+
 function NetClient.new(): NetClient
 	local self: any = setmetatable({
 		pingField = 0,
@@ -321,7 +324,7 @@ function NetClient.addPacketHandler(self: NetClient, type_: string, handler: (st
 end
 
 function NetClient.getPacketHandlers(self: NetClient, type_: string): Seq.Seq
-	return self.customPacketHandlers:get(type_, Seq.new)
+	return self.customPacketHandlers:getProv(type_, Seq.new)
 end
 
 function NetClient.addBinaryPacketHandler(self: NetClient, type_: string, handler: (buffer) -> ())
@@ -329,7 +332,7 @@ function NetClient.addBinaryPacketHandler(self: NetClient, type_: string, handle
 end
 
 function NetClient.getBinaryPacketHandlers(self: NetClient, type_: string): Seq.Seq
-	return self.customBinaryPacketHandlers:get(type_, Seq.new)
+	return self.customBinaryPacketHandlers:getProv(type_, Seq.new)
 end
 
 function NetClient.clientBinaryPacketReliable(type_: string, contents: buffer)
@@ -613,7 +616,7 @@ function NetClient.readSyncEntity(input: any, read: any)
 	local typeID = input:readUnsignedByte()
 
 	local player, netClient = vars().player, Vars.netClient
-	local entity = Groups.sync:getByID(id)
+	local entity: any = Groups.sync:getByID(id)
 	local add, created = false, false
 
 	if entity == nil and id == player.id then
@@ -874,8 +877,8 @@ local function sendSnapshot(self: NetClient)
 		dead,
 		if unit == nil then player.x else unit.x,
 		if unit == nil then player.y else unit.y,
-		if unit == nil then 0 else unit:aimX(),
-		if unit == nil then 0 else unit:aimY(),
+		if unit == nil then 0 else unit.aimX,
+		if unit == nil then 0 else unit.aimY,
 		if unit == nil then 0 else unit.rotation,
 		if unit ~= nil and EntityProcess.is(unit, "MechComp") then unit.baseRotation else 0,
 		if unit == nil then 0 else unit.vel.x,
@@ -955,9 +958,12 @@ function NetClient.getUsid(_self: NetClient, ip: string): string
 	if known ~= nil then
 		return known
 	end
-	local bytes = buffer.create(8)
-	Rand.new(Time.nanos()):nextBytes(bytes)
-	local result = Base64Coder.encode(bytes)
+	-- A server knows its admins by these: one that could be guessed, or that two clients share, would let another in.
+	local randomBytes = NetClient.randomBytes
+	if randomBytes == nil then
+		error("NetClient: a host must give NetClient.randomBytes before it connects", 0)
+	end
+	local result = Base64Coder.encode(randomBytes(8))
 	Core.settings:put("usid-" .. ip, result)
 	return result
 end

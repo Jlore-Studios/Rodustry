@@ -15,7 +15,7 @@
 -- - QueryEachable's fallback is varargs in Java, and an array here. Its two finds are one, told apart by whether a size
 --   comes before the check.
 --
--- Not yet ported: the handler itself, which a client has, and what a client does as a unit goes into a building.
+-- Not yet ported: the handler itself, which a client has.
 local Administration = require("../net/Administration")
 local Call = require("../gen/Call")
 local Color = require("../arc/graphics/Color")
@@ -62,10 +62,6 @@ local stancesOut = Seq.new()
 
 local function is(x: any, name: string): boolean
 	return EntityProcess.is(x, name)
-end
-
-local function notPorted(what: string): never
-	error(`InputHandler: not yet ported ({what})`, 3)
 end
 
 -- netServer.admins.allowAction(player, type, setter) and allowAction(player, type, tile, setter)
@@ -712,7 +708,7 @@ function InputHandler.unitEnteredPayload(unit: any?, build: any?)
 
 	--clear removed state of unit so it can be synced
 	if Vars.net:client() then
-		notPorted("netClient")
+		Vars.netClient:clearRemovedEntity(unit.id)
 	end
 
 	local unitPay = UnitPayload.new(unit)
