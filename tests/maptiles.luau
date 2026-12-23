@@ -70,6 +70,11 @@ function GenTile.remove(self: any)
 	self.build = nil
 end
 
+-- Tile.solid stops at a building until Building lands.
+function GenTile.solid(self: any): boolean
+	return self.blockField.solid or self.floorField.solid or (self.build ~= nil and self.build:checkSolid())
+end
+
 function maptiles.tile(x: number, y: number): any
 	return setmetatable(Tile.new(x, y) :: any, GenTile)
 end
