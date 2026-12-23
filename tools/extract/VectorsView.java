@@ -3314,6 +3314,46 @@ public class VectorsView{
             marks.add("{\"unit\": [" + f(unit.x) + ", " + f(unit.y) + "], \"building\": [" + f(deconstructor.x) + ", " + f(deconstructor.y) + "], \"delta\": " + f(Time.delta) + ", \"time\": " + start + ", \"after\": [" + f((float)overlay.get(payload)) + ", " + f(deconstructor.overlayTime) + "], \"layer\": " + f(Draw.z()) + ",\n\"drawn\": " + drawn + "}");
         }
 
+        // Labels as things of the world: where they draw, how far they show, and when they end.
+        StringJoiner labels = new StringJoiner(",\n", "[", "]");
+        for(int i = 0; i < 40; i++){
+            int[] ends = {0, 0};
+            class Label extends WorldLabel{
+                @Override
+                public void hide(){
+                    ends[0]++;
+                }
+            }
+            Label label = new Label();
+            boolean fresh = i == 0;
+            if(!fresh){
+                label.text = i == 1 ? null : texts[rand.random(texts.length - 1)];
+                label.fontSize = rand.random(0.5f, 2f);
+                label.z = rand.random(1f, 100f);
+                label.flags = (byte)rand.random(15);
+                label.duration = i % 4 == 0 ? -1f : i == 5 ? 0f : rand.random(0f, 0.1f);
+            }
+            label.set(rand.random(-40f, 40f), rand.random(-40f, 40f));
+            if(i % 3 == 0) label.expired = () -> ends[1]++;
+            Bullet parent = null;
+            if(i % 3 == 1){
+                parent = Bullet.create();
+                parent.set(rand.random(-40f, 40f), rand.random(-40f, 40f));
+                label.parent = parent;
+            }
+            String start = (label.text == null ? "null" : quote(label.text)) + ", [" + f(label.x) + ", " + f(label.y) + ", " + f(label.fontSize) + ", " + f(label.z) + ", " + f(label.duration) + "], " + label.flags + ", " + (parent == null ? "null" : "[" + f(parent.x) + ", " + f(parent.y) + "]") + ", " + (label.expired != null);
+            Draw.reset();
+            Draw.z(5f);
+            String drawn = drawn(label::draw);
+            Time.delta = rand.random(0.5f, 3f);
+            StringJoiner updates = new StringJoiner(", ", "[", "]");
+            for(int n = 0; n < 4; n++){
+                label.update();
+                updates.add("[" + f(label.duration) + ", " + ends[0] + ", " + ends[1] + "]");
+            }
+            labels.add("{\"label\": [" + start + "], \"clip\": " + f(label.clipSize()) + ", \"delta\": " + f(Time.delta) + ", \"updates\": " + updates + ",\n\"drawn\": " + drawn + "}");
+        }
+
         // What a processor prints on a display.
         StringJoiner prints = new StringJoiner(",\n", "[", "]");
         Vars.headless = false;
@@ -3334,6 +3374,6 @@ public class VectorsView{
         }
         Vars.headless = true;
         return "{\"world\": " + quote(worldFont) + ",\n\"files\": " + files + ",\n\"loads\": " + fontLoads() + ",\n\"headless\": " + headless + ",\n\"client\": " + client + ",\n\"glyphs\": " + glyphs + ",\n\"named\": " + named + ",\n\"lookups\": " + lookups + ",\n\"emoji\": " + emoji
-            + ",\n\"formatted\": " + formatted + ",\n\"times\": " + times + ",\n\"drawables\": " + drawables + ",\n\"large\": " + large + ",\n\"texts\": " + written + ",\n\"stacks\": " + stacks + ",\n\"reasons\": " + reasons + ",\n\"factories\": " + factories + ",\n\"marks\": " + marks + ",\n\"prints\": " + prints + "}\n";
+            + ",\n\"formatted\": " + formatted + ",\n\"times\": " + times + ",\n\"drawables\": " + drawables + ",\n\"large\": " + large + ",\n\"texts\": " + written + ",\n\"stacks\": " + stacks + ",\n\"reasons\": " + reasons + ",\n\"factories\": " + factories + ",\n\"marks\": " + marks + ",\n\"labels\": " + labels + ",\n\"prints\": " + prints + "}\n";
     }
 }

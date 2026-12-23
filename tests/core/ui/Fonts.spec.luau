@@ -503,6 +503,49 @@ local tests = {
 		end
 	end),
 
+	["a label draws, shows and ends as Java's"] = test(function()
+		local list = client()
+		for i, case in vectors.labels do
+			local text, numbers, flags, parent, expires =
+				case.label[1], case.label[2], case.label[3], case.label[4], case.label[5]
+			local ends = { 0, 0 }
+			local label: any = table.clone(WorldLabelComp.fields)
+			if i > 1 then
+				label.text = text
+				label.fontSize, label.z, label.duration, label.flags = numbers[3], numbers[4], numbers[5], flags
+			end
+			label.x, label.y = numbers[1], numbers[2]
+			label.parent = if parent == nil then nil else { x = parent[1], y = parent[2] }
+			label.hide = function()
+				ends[1] += 1
+			end
+			if expires then
+				label.expired = function()
+					ends[2] += 1
+				end
+			end
+			same({
+				label.text or "",
+				label.fontSize,
+				label.z,
+				label.duration,
+				label.flags,
+				WorldLabelComp.clipSize(label),
+			}, { text or "", numbers[3], numbers[4], numbers[5], flags, case.clip }, `label {i}`)
+			list:begin()
+			Draw.reset()
+			Draw.z(5)
+			WorldLabelComp.draw(label)
+			list:finish()
+			assert.equal(drawn.difference(list, case.drawn), nil, `label {i}`)
+			Time.delta = case.delta
+			for n, want in case.updates do
+				WorldLabelComp.update(label)
+				same({ label.duration, ends[1], ends[2] }, want, `label {i}, update {n}`)
+			end
+		end
+	end),
+
 	["a processor prints Java's characters on a display"] = test(function()
 		client()
 		Vars.headless = false
@@ -608,6 +651,15 @@ local tests = {
 		local copper, duo = "item-copper-ui", "block-duo-ui"
 		same(shown, { 65, 0xE9, copper, 0x6F22, duo, 65, 0xE9, copper, 0x6F22, duo }, "shown")
 		assert.equal(HostFonts.find(Core.atlas:find("white").texture, 0, 0, 1, 1), nil)
+		-- A character larger than its place on the page is all in it: no quad reaches into the next one's.
+		local wide: any = face()
+		wide.advance = function(): number?
+			return 300
+		end
+		local large = HostFonts.new("wide", wide, parameter):getData():getGlyph(65)
+		assert.equal(large.width > 256, true)
+		assert.truthy(drawn.near(large.u2 - large.u, 1 / 256), tostring(large.u2 - large.u))
+		assert.equal((HostFonts.find(Fonts.def:getRegion().texture, large.u, large.v, large.u2, large.v2)), 65)
 		assert.equal(Seq.instanceOf(Fonts.def:getRegions()), true)
 		local message = select(
 			2,
