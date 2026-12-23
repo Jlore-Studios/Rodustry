@@ -247,7 +247,7 @@ return modegames.games({
 	end,
 
 	["at the limit, the rest of a unit's queue goes, but not what has begun"] = function(logic)
-		local s, p = scene(logic, { "Ann" }, { placeRate = { count = 2, ticks = 600 } })
+		local _, p = scene(logic, { "Ann" }, { placeRate = { count = 2, ticks = 600 } })
 		local unit = UnitTypes.poly:spawn(team, 14 * 8, 14 * 8)
 		unit.controller.updateUnit = function() end
 		unit.getPlayer = function()
@@ -268,6 +268,24 @@ return modegames.games({
 		end
 		assert.equal(built, 2)
 		assert.equal(unit.plans.size, 0)
+	end,
+
+	["a limit of one is over in time too, and takes the first in the queue"] = function(logic)
+		local s, p = scene(logic, { "Ann" }, { placeRate = { count = 1, ticks = 100 } })
+		local unit = UnitTypes.poly:spawn(team, 14 * 8, 14 * 8)
+		unit.controller.updateUnit = function() end
+		unit.getPlayer = function()
+			return p[1]
+		end
+		unit.updateBuilding = false
+		unit.plans:addLast(BuildPlan.new(20, 15, 0, Blocks.duo))
+		unit.plans:addLast(BuildPlan.new(10, 15, 0, Blocks.duo))
+		Build.beginPlace(unit, Blocks.duo, team, 10, 15, 0)
+		frames(logic, 1)
+		assert.equal({ unit.plans.size, unit.plans:first().x }, { 1, 10 })
+		assert.equal(s.may(p[1], ActionType.placeBlock, 20, 15, Blocks.duo), false)
+		frames(logic, 99)
+		assert.equal(s.may(p[1], ActionType.placeBlock, 20, 15, Blocks.duo), true)
 	end,
 
 	["a vote opens another's block to everyone"] = function(logic)

@@ -250,11 +250,13 @@ end
 -- An enemy the wave spawner made: on the path it goes.
 function TowerDefense.spawned(self: TowerDefense, unit: any)
 	local state = vars().state
-	if not self.running or unit.team ~= state.rules.waveTeam then
+	local core = self:core()
+	-- A wave can come in the frame the core falls.
+	if not self.running or core == nil or unit.team ~= state.rules.waveTeam then
 		return
 	end
-	local core = self:core()
-	local margin = if core == nil then 0 else core.block.size * vars().tilesize / 2 + vars().tilesize
+	local tilesize = vars().tilesize
+	local margin = core.block.size * tilesize / 2 + tilesize
 	unit:setController(PathAI.new(self.path, self.config, margin, function(it: any)
 		self:reached(it)
 	end))

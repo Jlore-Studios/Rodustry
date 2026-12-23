@@ -12,6 +12,8 @@
 --   - A Java read of Tile's block field is blockField (Tile's header); block() reads it too.
 --   - `check.build instanceof ConstructBuild` is read off the tile's block: only a ConstructBuild sits on a
 --     ConstructBlock upstream.
+--   - Rodustry's own: nothing can be placed on the floor that the rules' tag closedFloorTag names. Without the tag, which
+--     upstream's rules never have, every check is Java's.
 local Events = require("../arc/Events")
 local Geometry = require("../arc/math/geom/Geometry")
 local IntSet = require("../arc/struct/IntSet")

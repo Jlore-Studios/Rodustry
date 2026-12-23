@@ -6,6 +6,8 @@ local assert = require("../../assert")
 local modegames = require("../../modegames")
 local Blocks = require("../../../src/core/content/Blocks") :: any
 local Build = require("../../../src/core/world/Build") :: any
+local Events = require("../../../src/core/arc/Events")
+local EventType = require("../../../src/core/game/EventType") :: any
 local Groups = require("../../../src/core/gen/Groups") :: any
 local Items = require("../../../src/core/content/Items") :: any
 local ModeEvents = require("../../../src/core/modes/ModeEvents")
@@ -109,6 +111,7 @@ return modegames.games({
 		assert.equal({ path:nearest(100, 40, 80, 100) }, { 80, 20 }, "nor behind it")
 		assert.equal({ path:nearest(190, 40, 80, 100) }, { 100, 50 }, "nor past it")
 		assert.equal({ path:nearest(0, 40, 0, path.length) }, { 0, 40 })
+		assert.equal({ path:nearest(192, 100, 0, 23 * 8) }, { 23 * 8, 28 }, "nor past it on a later run")
 	end,
 
 	["a path covers as many tiles to each side as it should"] = function()
@@ -232,6 +235,7 @@ return modegames.games({
 		assert.equal({ rules.waveSpacing, rules.initialWaveSpacing, rules.winWave }, { 2700, 5400, 0 })
 		assert.equal(Vars.state.wavetime, 5400)
 		assert.equal(rules.modeName, "Tower Defense")
+		assert.equal({ rules.dropZoneRadius, rules.coreIncinerates }, { 0, true } :: { any })
 		assert.truthy(rules.bannedBlocks:contains(Blocks.breach), "Erekir's")
 		assert.truthy(not rules.bannedBlocks:contains(Blocks.duo))
 
@@ -280,6 +284,10 @@ return modegames.games({
 	["an enemy walks the whole path and takes its size from the core"] = function(logic)
 		local mode = started(logic)
 		local reached = heard(ModeEvents.CoreReachedEvent)
+		local apart = 0
+		Events.on(ModeEvents.CoreReachedEvent, function(e: any)
+			apart = e.unit:dst(mode:core())
+		end)
 		local unit = wave(logic, mode)[1]
 		assert.truthy(PathAI.instanceOf(unit.controller))
 		assert.equal(unit.team, Vars.state.rules.waveTeam)
@@ -299,6 +307,8 @@ return modegames.games({
 		end)
 		assert.truthy(off <= 20, `{off} from the middle of the path`)
 		assert.truthy(far > mode.path.length - 40, "all the way")
+		-- The core's half, a tile, and the unit's half.
+		assert.near(apart, 12 + 8 + unit.hitSize / 2 - 0.5, 0.5)
 		assert.equal(#reached, 1)
 		assert.equal({ reached[1].unit == unit, reached[1].damage }, { true, unit.hitSize * 10 })
 		assert.equal(mode:core().health, health - unit.hitSize * 10)
@@ -341,6 +351,24 @@ return modegames.games({
 		assert.equal(mode:core().health, mode:core().maxHealth)
 	end,
 
+	["turrets by the path stop a wave"] = function(logic)
+		local mode = started(logic, { waves = { { unit = "dagger", begin = 0, amount = 4 } } })
+		local reached = heard(ModeEvents.CoreReachedEvent)
+		for x = 11, 19, 2 do
+			local tile = Vars.world:tile(x, 8)
+			tile:setBlock(Blocks.duo, Team.sharded, 0)
+			for _ = 1, 10 do
+				tile.build:handleItem(nil, Items.graphite)
+			end
+		end
+		wave(logic, mode)
+		untilTrue(logic, 3000, function()
+			return mode.cleared == 1
+		end)
+		assert.equal(#reached, 0)
+		assert.equal(mode:core().health, mode:core().maxHealth)
+	end,
+
 	["an enemy pushed over to a later part of the path goes on from where it was"] = function(logic)
 		local mode = started(logic)
 		local unit = wave(logic, mode)[1]
@@ -355,6 +383,53 @@ return modegames.games({
 			return unit.y < 7 * 8
 		end)
 		assert.equal(mode:core().health, mode:core().maxHealth)
+	end,
+
+	["an enemy by the core that hasn't come the whole way takes nothing from it"] = function(logic)
+		local mode = started(logic)
+		local unit = wave(logic, mode)[1]
+		frames(logic, 60)
+		unit:set(10 * 8, 13 * 8)
+		frames(logic, 3)
+		assert.equal({ unit:isAdded(), mode:core().health }, { true, mode:core().maxHealth } :: { any })
+	end,
+
+	["every enemy there is gets to the core, a bigger one too"] = function(logic)
+		local seen = {}
+		for _, core in { "core-foundation", "core-nucleus" } do
+			for _, group in TowerConfig.with().waves do
+				if seen[core .. group.unit] then
+					continue
+				end
+				seen[core .. group.unit] = true
+				local mode = TowerDefense.new(
+					logic,
+					config({ core = core, waves = { { unit = group.unit, begin = 0 } }, stuckTicks = math.huge }),
+					{ straight }
+				)
+				mode:start()
+				local reached = heard(ModeEvents.CoreReachedEvent)
+				local ok = pcall(untilTrue, logic, 3000, function()
+					return #reached > 0
+				end)
+				assert.truthy(ok, `{group.unit} doesn't get to a {core}`)
+				mode:stop()
+			end
+		end
+	end,
+
+	["only the enemies' units walk the path, and only in a round"] = function(logic)
+		local mode = started(logic, { firstWave = 100000 })
+		local own = UnitTypes.dagger:spawn(Team.sharded, 14 * 8, 9 * 8)
+		Events.fire(EventType.UnitSpawnEvent.new(own))
+		assert.equal({ PathAI.instanceOf(own.controller), #mode.enemies }, { false, 0 } :: { any })
+		local enemy = UnitTypes.dagger:spawn(Vars.state.rules.waveTeam, 14 * 8, 5 * 8)
+		mode.running = false
+		Events.fire(EventType.UnitSpawnEvent.new(enemy))
+		assert.equal({ PathAI.instanceOf(enemy.controller), #mode.enemies }, { false, 0 } :: { any })
+		mode.running = true
+		Events.fire(EventType.UnitSpawnEvent.new(enemy))
+		assert.equal({ PathAI.instanceOf(enemy.controller), #mode.enemies }, { true, 1 } :: { any })
 	end,
 
 	["an enemy that can't get on is put back on the path"] = function(logic)
@@ -444,6 +519,16 @@ return modegames.games({
 		end, "no such map")
 	end,
 
+	["a wave that comes as the core falls doesn't count"] = function(logic)
+		local mode = started(logic)
+		local ends = heard(ModeEvents.RoundEndEvent)
+		mode:core():kill()
+		logic:runWave()
+		assert.equal({ Groups.unit:size(), #mode.enemies }, { 1, 0 })
+		frames(logic, 1)
+		assert.equal({ #ends, ends[1].waves }, { 1, 0 })
+	end,
+
 	["the core takes nothing once the round is over"] = function(logic)
 		local mode = started(logic, { waves = { { unit = "dagger", begin = 0, amount = 3 } } })
 		local reached = heard(ModeEvents.CoreReachedEvent)
@@ -471,6 +556,7 @@ return modegames.games({
 		local mode = started(logic)
 		local ends = heard(ModeEvents.RoundEndEvent)
 		mode:stop()
+		assert.equal(mode:join(player("Ann")), Team.derelict)
 		frames(logic, 20)
 		assert.equal(Groups.unit:size(), 1)
 		assert.equal(#mode.enemies, 0)

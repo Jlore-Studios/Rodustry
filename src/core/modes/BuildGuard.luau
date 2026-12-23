@@ -187,12 +187,8 @@ function BuildGuard.allow(self: BuildGuard, action: any): boolean
 		if build ~= nil and build.tile == tile and isSite(build) and build.current == action.block then
 			return true -- helping with it, or going on
 		end
-		local block = action.block
-		if block == nil then
-			return true
-		end
 		local mine = true
-		tile:getLinkedTilesAs(block, function(other: any)
+		tile:getLinkedTilesAs(action.block, function(other: any)
 			-- A core can only be replaced by a bigger one, which is everyone's gain.
 			if other.build ~= nil and not isCore(other.build) and not self:mayBreak(uuid, other.build) then
 				mine = false

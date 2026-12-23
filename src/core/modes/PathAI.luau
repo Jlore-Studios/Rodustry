@@ -56,7 +56,8 @@ function PathAI.updateMovement(self: any)
 	end
 
 	local endX, endY = path:point(path.length)
-	if self.along + config.lookAhead >= path.length and unit:within(endX, endY, self.margin + unit.hitSize / 2) then
+	local reach = self.margin + unit.hitSize / 2
+	if self.along + reach >= path.length and unit:within(endX, endY, reach) then
 		self.reached(unit)
 		return
 	end
