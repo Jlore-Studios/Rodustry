@@ -187,6 +187,19 @@ return {
 		lit.lightRadius = 30
 		lit:init()
 		assert.equal(lit.lightRadius, 30)
+
+		-- the least of each: one pierced, one bolt, a splash under a unit wide, and a light no smaller than 18
+		local least = BasicBulletType.new(3, 1)
+		least.pierceCap, least.lightning, least.hitSize, least.trailLength = 1, 1, 1, 10
+		least:init()
+		assert.equal(least.pierce, true)
+		assert.truthy(least.status == StatusEffects.shocked)
+		assert.equal(least.lightRadius, 18)
+		assert.equal(least.drawSize, 60)
+		local small = BasicBulletType.new(1, 1)
+		small.splashDamageRadius = 0.5
+		small:init()
+		assert.equal(small.despawnHit, true)
 	end,
 
 	["what isn't ported says so"] = function()

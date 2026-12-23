@@ -850,6 +850,13 @@ return {
 		local child = type_:create(type_:create(unit, unit, Team.malis, 8, 8, 0, 5, 1, 1, nil, nil, 3, 3), 9, 9, 45)
 		assert.truthy(rawequal(child.owner, unit) and rawequal(child.shooter, unit))
 		assert.equal({ child.team, child.damage, child.aimX }, { Team.malis, 30, -1 } :: { any })
+		-- a point aimed at with one coordinate of -1 is still a point: only -1, -1 is none
+		local function aimed(x: number, y: number): any
+			return type_:create(nil, Team.crux, 8, 8, 0, 5, 1, 1, nil, nil, x, y).aimTile
+		end
+		assert.truthy(rawequal(aimed(-1, 16), Vars.world:tile(0, 2)))
+		assert.truthy(rawequal(aimed(16, -1), Vars.world:tile(2, 0)))
+		assert.equal(aimed(-1, -1), nil)
 	end),
 
 	["a client's sounds, and the drawing, wait"] = bullets.headless(function()
@@ -991,6 +998,20 @@ return {
 		end
 		for i = 9, 11 do
 			assert.truthy(lines:get(i).y > 30, `step {i}`)
+		end
+	end),
+
+	["a speed or a life with one end of its range set is random"] = bullets.headless(function()
+		bullets.emptyWorld(8, 8)
+		for _, field in { "velocityScaleRandMin", "velocityScaleRandMax", "lifeScaleRandMin", "lifeScaleRandMax" } do
+			local type_: any = BulletType.new(4, 10)
+			type_.lifetime = 40
+			local low = string.find(field, "Min") ~= nil
+			type_[field] = if low then 0.5 else 1.5
+			type_:init()
+			local b = type_:create(nil, Team.crux, 8, 8, 0)
+			local got = if string.find(field, "velocity") then b.vel:len() / 4 else b.lifetime / 40
+			assert.truthy(if low then got > 0.5 and got < 1 else got > 1 and got < 1.5, `{field}: {got}`)
 		end
 	end),
 
