@@ -4,6 +4,7 @@
 -- texts are English in every language: upstream's bundles have none for them.
 --
 --   Notices.refused("filter")     the server didn't take a text (Link's event textRefused)
+--   Notices.keepCode(dialog)      a processor's program that wasn't taken stays in the clipboard, from LogicDialog
 --   Notices.notKept("saves/1")    a file has no room (notKept), or nothing more is kept, for nil
 --   Notices.notSaving()           the files of the last visit couldn't be loaded (Kept.get)
 --   Notices.cantHost()            others can't join a player's own game (Host Multiplayer Game)
@@ -24,6 +25,7 @@ local EventType = require(core:WaitForChild("game"):WaitForChild("EventType")) :
 local Scl = require(
 	core:WaitForChild("arc"):WaitForChild("scene"):WaitForChild("ui"):WaitForChild("layout"):WaitForChild("Scl")
 ) :: any
+local Time = require(core:WaitForChild("arc"):WaitForChild("util"):WaitForChild("Time")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 
 local Notices = {}
@@ -52,9 +54,35 @@ local function whenLoaded(show: () -> ())
 	end)
 end
 
--- A notice that only shows during a game, which is where texts are written.
+-- The program of the processor that was edited last, and when, in Time's ticks.
+local written: string?, writtenAt = nil, 0
+-- For how long a refusal can be of it: the server asks Roblox's filter first.
+local ANSWER = 10 * 60
+
+function Notices.keepCode(dialog: any)
+	-- show(code, executor, privileged, modified) has modified hear a program that changed.
+	local show = dialog.show
+	function dialog.show(self: any, code: string?, executor: any, privileged: boolean?, modified: any): any
+		if modified == nil then
+			return show(self)
+		end
+		return show(self, code, executor, privileged, function(changed: string)
+			written, writtenAt = changed, Time.globalTime
+			modified(changed)
+		end)
+	end
+end
+
+-- A notice that only shows during a game, which is where texts are written. The server puts the old program back into a
+-- processor whose new one it refused, so what the player wrote is in the clipboard then, and not lost.
 function Notices.refused(why: string)
-	Vars.ui:showInfoToast(REFUSED[why] or `This text wasn't taken: {why}`, Notices.SECONDS)
+	local text = REFUSED[why] or `This text wasn't taken: {why}`
+	if written ~= nil and why ~= "chat" and Time.globalTime - writtenAt < ANSWER then
+		Core.app:setClipboardText(written)
+		written = nil
+		text ..= "\nYour program is in the game's clipboard: Edit, Load from Clipboard."
+	end
+	Vars.ui:showInfoToast(text, Notices.SECONDS)
 end
 
 function Notices.notKept(name: string?)

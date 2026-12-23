@@ -164,6 +164,30 @@ tests["from the menu into the server's world, and out again"] = function()
 		player.remotes.Events:fire("textRefused", "other")
 		shown.frame(5)
 		assert.truthy(shown.reads("Thistextwasn'ttaken:other"))
+		assert.equal(Core.app:getClipboardText(), nil)
+
+		-- The program of a processor that wasn't taken is in the clipboard. Later refusals aren't of it.
+		local logic, changed = Vars.ui.logic, {}
+		local function edit(from: string, to: string)
+			logic:show(from, nil, false, function(code: string)
+				table.insert(changed, code)
+			end)
+			logic.canvas:load(to)
+			logic:hide()
+			shown.frame(10)
+		end
+		edit("end\n", "end\n")
+		player.remotes.Events:fire("textRefused", "soon")
+		assert.equal(Core.app:getClipboardText(), nil)
+		edit("end\n", "stop\n")
+		assert.equal(changed, { "stop\n" })
+		player.remotes.Events:fire("textRefused", "chat")
+		assert.equal(Core.app:getClipboardText(), nil)
+		player.remotes.Events:fire("textRefused", "soon")
+		assert.equal(Core.app:getClipboardText(), "stop\n")
+		Core.app:setClipboardText("")
+		player.remotes.Events:fire("textRefused", "soon")
+		assert.equal(Core.app:getClipboardText(), "")
 
 		-- What a processor prints on a message is there once the server says what Ana may see of it.
 		local asked: { string } = {}
