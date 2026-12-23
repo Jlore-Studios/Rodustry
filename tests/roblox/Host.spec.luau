@@ -848,8 +848,10 @@ local tests = {
 			end
 			-- To just after one of its frames: it would stand in the next.
 			local function fresh()
-				repeat
-				until frames(1, 1 / 60) == 1
+				local count = 0
+				while count == 0 do
+					count = frames(1, 1 / 60)
+				end
 			end
 			-- Every other one at 60 a second, which hears of both.
 			fresh()
