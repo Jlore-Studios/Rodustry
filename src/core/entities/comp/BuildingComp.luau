@@ -75,7 +75,11 @@ local Strings = require("../../arc/util/Strings")
 local Team = require("../../game/Team")
 local Time = require("../../arc/util/Time")
 
-local f32 = Num.f32
+-- Num.f32, here so that the compiler puts it in place of each call: buildings make tens of thousands a tick.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
+
 local SystemCursor = Graphics.Cursor.SystemCursor
 
 local BuildingComp = {}
@@ -163,8 +167,9 @@ local TIME_TO_SLEEP = 60 * 1
 BuildingComp.recentDamageTime = 60 * 5
 BuildingComp.sleepingEntities = 0
 
-local function notPorted(what: string): never
-	error(`BuildingComp: not yet ported ({what})`, 3)
+-- For a global of Vars that the host hasn't made.
+local function missing(what: string): never
+	error(`BuildingComp: {what} isn't set`, 3)
 end
 
 -- Vars, on first use: requiring it at load would run before the game state exists.
@@ -183,7 +188,7 @@ end
 local function world(): any
 	local found = vars().world
 	if found == nil then
-		return notPorted("Vars.world")
+		return missing("Vars.world")
 	end
 	return found
 end
@@ -191,7 +196,7 @@ end
 local function fogControl(): any
 	local found = vars().fogControl
 	if found == nil then
-		return notPorted("fogControl")
+		return missing("Vars.fogControl")
 	end
 	return found
 end
@@ -2145,15 +2150,25 @@ function BuildingComp.efficiencyScale(_entity: any): number
 	return 1
 end
 
+-- Every building runs this every tick, so it takes each method from the class: a building is a large table, and looking
+-- there first for what it never holds costs more than the call.
 function BuildingComp.updateConsumption(entity: any)
 	local block = entity.block
+	local class = getmetatable(entity)
+	-- the base's multiplies by 1
+	local scales = class.updateEfficiencyMultiplier ~= BuildingComp.updateEfficiencyMultiplier
+		or class.efficiencyScale ~= BuildingComp.efficiencyScale
 	-- everything is valid when cheating
-	if not block.hasConsumers or entity:cheating() then
-		entity.potentialEfficiency = if entity.enabled and entity:productionValid() then 1 else 0
-		entity.optionalEfficiency = if entity:shouldConsume() then entity.potentialEfficiency else 0
-		entity.efficiency = entity.optionalEfficiency
+	if not block.hasConsumers or class.cheating(entity) then
+		local potential = if entity.enabled and class.productionValid(entity) then 1 else 0
+		entity.potentialEfficiency = potential
+		local optional = if class.shouldConsume(entity) then potential else 0
+		entity.optionalEfficiency = optional
+		entity.efficiency = optional
 		entity.shouldConsumePower = true
-		entity:updateEfficiencyMultiplier()
+		if scales then
+			class.updateEfficiencyMultiplier(entity)
+		end
 		return
 	end
 
@@ -2166,7 +2181,7 @@ function BuildingComp.updateConsumption(entity: any)
 		return
 	end
 
-	local update = entity:shouldConsume() and entity:productionValid()
+	local update = class.shouldConsume(entity) and class.productionValid(entity)
 
 	local minEfficiency = 1
 
@@ -2204,7 +2219,12 @@ function BuildingComp.updateConsumption(entity: any)
 		entity.optionalEfficiency = 0
 	end
 
-	entity:updateEfficiencyMultiplier()
+	if scales then
+		class.updateEfficiencyMultiplier(entity)
+	else
+		entity.efficiency = f32(entity.efficiency)
+		entity.optionalEfficiency = f32(entity.optionalEfficiency)
+	end
 
 	-- second pass: update every consumer based on efficiency
 	if update and entity.efficiency > 0 then
@@ -2591,7 +2611,7 @@ function BuildingComp.recache(entity: any)
 	if not vars().headless then
 		local renderer = vars().renderer
 		if renderer == nil then
-			notPorted("recache, a client's")
+			missing("Vars.renderer")
 		end
 		renderer.blocks:recacheBuilding(entity.block.buildingCacheLayer, entity.tile)
 	end

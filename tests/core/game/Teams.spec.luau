@@ -24,7 +24,7 @@ local ContentType = require("../../../src/core/ctype/ContentType")
 
 local function loadBase()
 	Vars.init()
-	-- Unit stand-ins, for the type counts' sizing (UnitType isn't ported yet).
+	-- The units, for the type counts' sizing.
 	ContentData.load("unit")
 end
 

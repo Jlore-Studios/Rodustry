@@ -53,4 +53,10 @@ function Call.beginPlace(unit: any, result: any, team: any, x: number, y: number
 	(require :: any)("../world/Build").beginPlace(unit, result, team, x, y, rotation, placeConfig)
 end
 
+-- WaveSpawner's static spawnEffect, which shares its name with the method.
+function Call.spawnEffect(x: number, y: number, rotation: number, u: any)
+	local WaveSpawner = (require :: any)("../ai/WaveSpawner")
+	WaveSpawner.spawnEffect(WaveSpawner, x, y, rotation, u)
+end
+
 return Remote.wrap(Call)

@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/storage/Unloader.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-20. Changes: none but the language.
+-- Translated to Luau by Jlore Studios, 2026-12-20. Changes: none but the language; a nulloader passes over items that nobody beside it has, for speed.
 
 -- Balances one item (the configured one, or each in turn) between the blocks around
 -- it, cores and core-linked storage included unless allowCoreUnload is off, one item
@@ -165,14 +165,16 @@ function UnloaderBuild.isPossibleItem(self: any, item: any): boolean
 	local hasReceiver = false
 	local isDistinct = false
 
+	local slot = item.id + 1
 	local pbi = self.possibleBlocks.items
 	for i = 1, self.possibleBlocks.size do
 		local pb = pbi[i]
 		local other = pb.building
+		local items = other.items
 
 		--set the stats of buildings in possibleBlocks while we are at it
 		pb.canLoad = pb.notStorage and other:acceptItem(self, item)
-		pb.canUnload = other:canUnload() and other.items ~= nil and other.items:has(item)
+		pb.canUnload = items ~= nil and items.items[slot] > 0 and other:canUnload()
 
 		--thats also handling framerate issues and slow conveyor belts, to avoid skipping items if nulloader
 		isDistinct = isDistinct or (hasProvider and pb.canLoad) or (hasReceiver and pb.canUnload)
@@ -180,6 +182,25 @@ function UnloaderBuild.isPossibleItem(self: any, item: any): boolean
 		hasReceiver = hasReceiver or pb.canLoad
 	end
 	return isDistinct
+end
+
+-- The first i from `first` on whose item, (rotations + i + 1) % l, a block beside this one holds, or l - 1. For an item
+-- that none holds, isPossibleItem is false.
+local function nextHeld(pbi: { any }, size: number, rotations: number, first: number, l: number): number
+	local best = l - 1
+	for j = 1, size do
+		local items = pbi[j].building.items
+		if items ~= nil then
+			local counts = items.items
+			for i = first, best - 1 do
+				if counts[(rotations + i + 1) % l + 1] > 0 then
+					best = i
+					break
+				end
+			end
+		end
+	end
+	return best
 end
 
 function UnloaderBuild.onProximityUpdate(self: any)
@@ -241,14 +262,19 @@ function UnloaderBuild.updateTile(self: any)
 		--inspired of nextIndex() but for all "proximity" (possibleBlocks) at once, and also way more powerful
 		local allItems = Unloader.allItems
 		local l = #allItems
-		for i = 0, l - 1 do
-			local id = (self.rotations + i + 1) % l
-			local possibleItem = allItems[id + 1]
+		local rotations, pbi, size = self.rotations, possibleBlocks.items, possibleBlocks.size
+		local i = 0
+		while i < l do
+			-- Items that nobody has are passed over, but not the last: canLoad and canUnload stay what upstream's last
+			-- isPossibleItem leaves.
+			i = nextHeld(pbi, size, rotations, i, l)
+			local possibleItem = allItems[(rotations + i + 1) % l + 1]
 
 			if self:isPossibleItem(possibleItem) then
 				item = possibleItem
 				break
 			end
+			i += 1
 		end
 	end
 

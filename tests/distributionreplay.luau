@@ -52,7 +52,6 @@ local Vec2 = require("../src/core/arc/math/geom/Vec2")
 local WaveSpawner = require("../src/core/ai/WaveSpawner")
 local World = require("../src/core/core/World")
 local Writes = require("../src/core/arc/util/io/Writes")
-local check = require("./assert")
 local fs = require("@lune/fs")
 local json = require("../tools/json")
 local latest = require("./latest")
@@ -1003,22 +1002,13 @@ function replay.run(scenario: Scenario)
 	end
 end
 
--- A spec of a log's scenarios, a test each. waits names the ones that stop at a piece another lane still ports, with the
--- error they must end with until then. Java's answer is already recorded, so once the piece lands the test fails, to say
--- that the entry can go.
-function replay.spec(file: string, waits: { [string]: string }?): { [string]: () -> () }
+-- A spec of a log's scenarios, a test each.
+function replay.spec(file: string): { [string]: () -> () }
 	local tests: { [string]: () -> () } = {}
 	local data: any = json.decode(fs.readFile(`data/upstream/vectors/{file}.json`), { null = "null" } :: any)
 	for _, scenario in data.scenarios do
-		local waitsFor = if waits then waits[scenario.name] else nil
 		tests[`{scenario.name}, as Java runs it`] = function()
-			if waitsFor == nil then
-				replay.run(scenario)
-				return
-			end
-			check.errors(function()
-				replay.run(scenario)
-			end, waitsFor)
+			replay.run(scenario)
 		end
 	end
 	return tests

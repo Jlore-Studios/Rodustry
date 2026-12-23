@@ -3,9 +3,12 @@
 -- Where the time goes, by function: how often each is called, its own time, and its time with what it calls. Lune has no
 -- profiler, so this puts a clock around every function that a module returns, before any other module sees it.
 --
--- A module's local functions count for whoever calls them, and so does a function that a frozen table holds. The clock
--- itself takes time, about 0.3 us a call, most of which counts for the caller: read a function that makes many small
--- calls with that in mind, and prove every gain with the bench itself.
+-- A module's local functions count for whoever calls them, and so does a function that a frozen table holds (Num's). The
+-- clock itself takes about 0.3 us a call, which can be three times the tick it measures. start() finds out how much, and
+-- every time is without it, as well as that can be told: prove a gain with the bench itself.
+--
+-- With of = "memory", a row's own and total are KB allocated instead of seconds. The collector frees some meanwhile, which
+-- hides a part of what is allocated.
 local Profiler = {}
 Profiler.__index = Profiler
 
@@ -15,28 +18,38 @@ export type Profiler = typeof(setmetatable(
 	{} :: {
 		rows: { Row },
 		on: boolean,
+		clock: () -> number,
+		-- What a wrapped call costs besides the function's own work: what its own two readings catch of it, and what they
+		-- don't, which its caller's do.
+		within: number,
+		around: number,
 	},
 	Profiler
 ))
 
-local clock = os.clock
-
-function Profiler.new(): Profiler
-	return setmetatable({ rows = {}, on = false }, Profiler)
+function Profiler.new(of: ("time" | "memory")?): Profiler
+	local clock = if of == "memory"
+		then function(): number
+			return collectgarbage("count")
+		end
+		else os.clock
+	return setmetatable({ rows = {}, on = false, clock = clock, within = 0, around = 0 }, Profiler)
 end
 
--- The time that calls inside the running ones took, by depth.
+-- By depth, for the calls that run: what the calls inside took, and what the profiler's own work in them took.
 local inside: { number } = table.create(256, 0)
+local spent: { number } = table.create(256, 0)
 local top = 0
 
 function Profiler.wrap(self: Profiler, name: string, fn: (...any) -> ...any): (...any) -> ...any
 	local row: Row = { name = name, calls = 0, own = 0, total = 0, depth = 0 }
 	table.insert(self.rows, row)
+	local clock = self.clock
 
 	local function done(level: number, started: number, ...: any): ...any
-		local took = clock() - started
+		local took = math.max(clock() - started - self.within - spent[level], 0)
 		row.calls += 1
-		row.own += took - inside[level]
+		row.own += math.max(took - inside[level], 0)
 		row.depth -= 1
 		if row.depth == 0 then
 			row.total += took
@@ -44,6 +57,7 @@ function Profiler.wrap(self: Profiler, name: string, fn: (...any) -> ...any): (.
 		top = level - 1
 		if top > 0 then
 			inside[top] += took
+			spent[top] += spent[level] + self.within + self.around
 		end
 		return ...
 	end
@@ -55,6 +69,7 @@ function Profiler.wrap(self: Profiler, name: string, fn: (...any) -> ...any): (.
 		top += 1
 		local level = top
 		inside[level] = 0
+		spent[level] = 0
 		row.depth += 1
 		return done(level, clock(), fn(...))
 	end
@@ -94,7 +109,38 @@ function Profiler.watch(self: Profiler, file: string, module: any)
 	wrapAll(short, module, 0)
 end
 
+-- Finds out what a wrapped call costs, from many of a function that does nothing.
+local function calibrate(self: Profiler)
+	local CALLS = 200000
+	local probe = Profiler.new()
+	probe.on = true
+	local function nothing(value: any): any
+		return value
+	end
+	local wrapped = probe:wrap("nothing", nothing)
+	local function loop(fn: (any) -> any): number
+		local started = os.clock()
+		for i = 1, CALLS do
+			fn(i)
+		end
+		return os.clock() - started
+	end
+	local plain, whole = math.huge, math.huge
+	local within = math.huge
+	for _ = 1, 5 do
+		probe.rows[1].own = 0
+		plain = math.min(plain, loop(nothing))
+		whole = math.min(whole, loop(wrapped))
+		within = math.min(within, probe.rows[1].own)
+	end
+	self.within = within / CALLS
+	self.around = math.max(whole - plain - within, 0) / CALLS
+end
+
 function Profiler.start(self: Profiler)
+	if self.clock == os.clock and self.within == 0 then
+		calibrate(self)
+	end
 	for _, row in self.rows do
 		row.calls, row.own, row.total, row.depth = 0, 0, 0, 0
 	end

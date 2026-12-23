@@ -10,6 +10,7 @@ local entities = require("../../entities")
 local json = require("../../../tools/json")
 local keep = require("../../keep")
 local scenes = require("../../scenes")
+local Actions = require("../../../src/core/arc/scene/actions/Actions") :: any
 local Blocks = require("../../../src/core/content/Blocks") :: any
 local Color = require("../../../src/core/arc/graphics/Color")
 local Control = require("../../../src/core/core/Control") :: any
@@ -22,6 +23,7 @@ local GameState = require("../../../src/core/core/GameState") :: any
 local Groups = require("../../../src/core/gen/Groups") :: any
 local ImageButton = require("../../../src/core/arc/scene/ui/ImageButton")
 local Input = require("../../../src/core/arc/Input")
+local InputListener = require("../../../src/core/arc/scene/event/InputListener")
 local Items = require("../../../src/core/content/Items") :: any
 local JsonIO = require("../../../src/core/io/JsonIO")
 local KeyCode = require("../../../src/core/arc/input/KeyCode")
@@ -46,9 +48,11 @@ local ScrollPane = require("../../../src/core/arc/scene/ui/ScrollPane")
 local SectorPresets = require("../../../src/core/content/SectorPresets") :: any
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Settings = require("../../../src/core/arc/Settings")
+local Slider = require("../../../src/core/arc/scene/ui/Slider")
 local StringMap = require("../../../src/core/arc/struct/StringMap") :: any
 local Team = require("../../../src/core/game/Team") :: any
 local Teams = require("../../../src/core/game/Teams") :: any
+local TextButton = require("../../../src/core/arc/scene/ui/TextButton")
 local Texture = require("../../../src/core/arc/graphics/Texture") :: any
 local Throwable = require("../../../src/core/java/Throwable")
 local Time = require("../../../src/core/arc/util/Time") :: any
@@ -82,7 +86,7 @@ local KEYS = {
 	KeyCode.i,
 }
 
-local TYPED = { "", "abc", "conv", "  ore   COP ", "zzz", "30", "9999", "x", "0", "60" }
+local TYPED = { "", "abc", "conv", "  ore   COP ", "zzz", "30", "9999", "x", "0", "60", "600", "599" }
 
 -- What's written in a map's information.
 local WRITTEN = {
@@ -92,6 +96,7 @@ local WRITTEN = {
 	"{bundles:{en:{a:b}}}",
 	"[abc",
 	"[{class:NoiseFilter,seed:0}]",
+	string.rep("ab", 700),
 }
 
 local screen: any, info: any
@@ -191,10 +196,24 @@ local function works()
 	graph:checkAdd()
 	world:tile(7, 4):setBlock(Blocks.coreShard, sharded)
 	world:tile(8, 1):setBlock(Blocks.copperWall, sharded)
+	-- a shield that cools, which is on nine tiles, and a team without a core
+	world:tile(3, 3):setBlock(Blocks.forceProjector, sharded)
+	world:tile(3, 3).build.buildup = 5000
+	world:tile(8, 6):setBlock(Blocks.copperWall, Team.crux)
+	local rules = Vars.state.rules
+	rules.teams:get(Team.crux).fillItems = true
+	Vars.state.teams:getActive():add(Team.crux:data())
+	rules.disableUnitCap = true
+	rules.planet = Planets.serpulo
+	Items.beryllium.shownPlanets:add(Planets.erekir)
+	Time.setInternalTime(0)
 	Vars.state.teams:registerCore(world:tile(7, 4).build)
 	Vars.state.rules.teams:get(sharded).fillItems = true
 	Time.run(5, function()
 		tell("ran")
+	end)
+	Time.run(5000, function()
+		tell("late")
 	end)
 	UnitTypes.dagger:spawn(sharded, 30, 30)
 	UnitTypes.dagger.weapons:first().bullet:create(nil, sharded, 20, 20, 0)
@@ -208,6 +227,12 @@ local function worked()
 	local items = world:tile(7, 4).build.items
 	tell(items:get(Items.lead), items:get(Items.beryllium), bits(world:tile(1, 5).build.power.status))
 	tell(Groups.unit:size(), Groups.bullet:size(), bits(Time.delta))
+	tell(bits(world:tile(3, 3).build.buildup, Time.time))
+	-- nothing that waited is left
+	local delta = Time.delta
+	Time.delta = 10000
+	Time.update()
+	Time.delta = delta
 end
 
 local TAGS: { (tags: any) -> () } = {
@@ -238,6 +263,12 @@ local TAGS: { (tags: any) -> () } = {
 	function(tags)
 		tags:put("height", "4")
 	end,
+	function(tags)
+		tags:put(
+			"genfilters",
+			"[{class:mindustry.maps.filters.NoiseFilter,seed:5,scl:3,threshold:0.4,octaves:2,falloff:0.5,floor:sand,block:sand-wall}]"
+		)
+	end,
 }
 
 -- The steps of the screen's cases.
@@ -260,6 +291,9 @@ local function screenSteps(): { [string]: (number) -> () }
 		end,
 		resetSaved = function()
 			screen:resetSaved()
+		end,
+		slide = function(v)
+			dialogs.all(Slider)[1]:setValue(v)
 		end,
 		rebuild = function()
 			screen:rebuildBlockSelection()
@@ -380,9 +414,29 @@ local function screenSteps(): { [string]: (number) -> () }
 			Vars.steam = v > 0
 		end,
 		works = works,
+		-- not filled any more
+		empty = function()
+			Vars.state.rules.teams:get(Team.sharded).fillItems = false
+			Vars.world:tile(7, 4).build.items:clear()
+		end,
+		player = function(v)
+			local player = Vars.player
+			if v == 0 then
+				player.typing, player.admin = true, true
+				player.team = Team.crux
+			end
+			tell(flags(player.typing, player.admin), player.team:toString())
+		end,
 		worked = worked,
 		scroll = function(v)
 			Core.scene:setScrollFocus(if v == 0 then screen.paneField else screen:getView())
+		end,
+		gone = function()
+			for _, listener in screen.paneField:getListeners() do
+				if Obj.instanceOf(listener, InputListener) then
+					listener:exit(nil, 0, 0, -1, nil)
+				end
+			end
 		end,
 		keyboard = function()
 			Core.scene:setKeyboardFocus(nil)
@@ -442,10 +496,10 @@ local function hosts()
 
 	Vars.platform = {
 		publish = function(_self: any, map: any)
-			tell("publish", map:name())
+			tell("publish", `{map:name()}{map.workshop}`)
 		end,
 		viewListing = function(_self: any, map: any)
-			tell("listing", map:name())
+			tell("listing", `{map:name()}{map.workshop}`)
 		end,
 		viewListingID = function(_self: any, id: string)
 			tell("listed", id)
@@ -616,8 +670,12 @@ local function play(name: string, before: (() -> ())?, after: (() -> ())?)
 	for _, key in VARS do
 		vars[key] = Vars[key]
 	end
+	-- Its consumers have their classes once it's inited, and nothing to consume here.
+	local force = Blocks.forceProjector
+	local phase, coolant = force.itemConsumer, force.coolantConsumer
+	force.itemConsumer, force.coolantConsumer = nil, nil
 	local settings, camera, logger, hasProp = Core.settings, Core.camera, Log.logger, OS.hasProp
-	local time, delta = Time.time, Time.delta
+	local time, internal, delta = Time.time, Time.getInternalTime(), Time.delta
 	local seed0, seed1 = { Mathf.rand:getState(0) }, { Mathf.rand:getState(1) }
 	local modes = {}
 	for _, tool in EditorTool.all do
@@ -666,6 +724,8 @@ local function play(name: string, before: (() -> ())?, after: (() -> ())?)
 	Groups.clear()
 	Time.clear()
 	erekir.sectors, erekir.generator = sectors, generator
+	Items.beryllium.shownPlanets:remove(erekir)
+	force.itemConsumer, force.coolantConsumer = phase, coolant
 	for block, was in had do
 		block.mapColor, block.decoration = was[1], was[2]
 	end
@@ -677,6 +737,7 @@ local function play(name: string, before: (() -> ())?, after: (() -> ())?)
 		Vars[key] = vars[key]
 	end
 	Core.settings, Core.camera, Log.logger, OS.hasProp = settings, camera, logger, hasProp
+	Time.setInternalTime(internal)
 	Time.time, Time.delta = time, delta
 	if not ok then
 		error(e, 0)
@@ -685,19 +746,136 @@ end
 
 return keep({ Core, Vars, Version }, {
 	["a map's information is written, and opens its dialogs, as in Java"] = function()
-		play("info")
+		play("info", nil, function()
+			-- The seeds are random, and what's edited is another lane's dialog's, so these are the port's own checks.
+			local function press(text: string)
+				info:show()
+				for _, button in dialogs.all(TextButton) do
+					if string.find(button:getText(), text, 1, true) ~= nil then
+						button:fireClick()
+					end
+				end
+				for _ = 1, 3 do
+					Core.scene:act(1)
+				end
+			end
+			local made = Seq.with(MapObjectives.FlagObjective.new())
+			local all = Vars.state.rules.objectives.all
+			info.objectives = {
+				showObjectives = function(_self: any, shown: any, out: (any) -> ())
+					assert.truthy(shown == all)
+					out(made)
+				end,
+			}
+			all:clear()
+			press("editor.objectives")
+			assert.equal(all.size, 1)
+			assert.truthy(all:first() == made:first())
+
+			local filters: any = nil
+			info.generate = {
+				show = function(_self: any, given: any)
+					filters = given
+				end,
+			}
+			Vars.editor.tags:put(
+				"genfilters",
+				"[{class:mindustry.maps.filters.NoiseFilter,seed:0},{class:mindustry.maps.filters.NoiseFilter,seed:0}]"
+			)
+			press("editor.generation")
+			assert.equal(filters.size, 2)
+			local one, two = filters:get(0).seed, filters:get(1).seed
+			assert.truthy(one ~= 0 and two ~= 0 and one ~= two, "each its own seed")
+		end)
 	end,
 	["the screen's tools, modes, teams and checks are as in Java"] = function()
 		play("tools")
 	end,
 	["the blocks are listed, looked for and configured as in Java"] = function()
-		play("blocks")
+		play("blocks", nil, function()
+			-- what the list does as it's dragged and left alone
+			local pane = screen.paneField
+			assert.equal({ pane.fadeScrollBars, pane.overscrollX, pane.overscrollY }, { false, true, false })
+		end)
 	end,
 	["the keys do what they do in Java"] = function()
 		play("keys")
 	end,
 	["the menu imports, exports, resizes and leaves as in Java"] = function()
-		play("menu")
+		play("menu", nil, function()
+			-- Java's pictures leave no trace of being freed, so these are the port's own checks.
+			local function press(text: string)
+				for _, button in dialogs.all(TextButton) do
+					if string.find(button:getText(), text, 1, true) ~= nil then
+						button:fireClick()
+						return
+					end
+				end
+				error(`no button says {text}`)
+			end
+			local picture: any, freed = nil, true
+			local editor = Vars.editor
+			function editor.beginEdit(_self: any, pixmap: any)
+				picture, freed = pixmap, pixmap:isDisposed()
+			end
+			file = 1
+			screen.menu:show()
+			press("editor.import")
+			press("editor.importimage")
+			assert.equal({ freed, picture:isDisposed() }, { false, true })
+			-- what can't be read is logged too
+			local logged = 0
+			function Log.logger()
+				logged += 1
+			end
+			screen:beginEditMap(Fi.new(FILES[3]))
+			assert.equal(logged, 1)
+			for _ = 1, 3 do
+				Core.scene:act(1)
+			end
+			file = 2
+			screen.menu:show()
+			press("editor.import")
+			press("editor.importimage")
+			assert.equal(logged, 2)
+			-- and the one that's written
+			for _ = 1, 3 do
+				Core.scene:act(1)
+			end
+			local written: any = nil
+			freed = true
+			function Vars.platform.showFileChooser(_self: any, params: any)
+				params:handleChooseResult({
+					{
+						writePng = function(_file: any, pixmap: any)
+							written, freed = pixmap, pixmap:isDisposed()
+						end,
+					},
+				})
+			end
+			screen.menu:show()
+			press("editor.export")
+			press("editor.exportimage")
+			assert.equal({ freed, written:isDisposed() }, { false, true })
+			-- Dialog's own show and hide, with an action
+			screen:hide(nil)
+			assert.equal(screen:isShown(), false)
+			local acted = 0
+			local function action(): any
+				return Actions.run(function()
+					acted += 1
+				end)
+			end
+			screen:show(Core.scene, action())
+			Core.scene:act(1)
+			assert.equal({ acted, screen:isShown() }, { 1, true })
+			screen:hide(action())
+			-- a sequence begins one action a frame
+			for _ = 1, 3 do
+				Core.scene:act(1)
+			end
+			assert.equal({ acted, screen:isShown() }, { 2, false })
+		end)
 	end,
 	["a map is saved and playtested as in Java"] = function()
 		play("saves")

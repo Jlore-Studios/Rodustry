@@ -41,6 +41,7 @@ import mindustry.ui.dialogs.*;
 import mindustry.ui.*;
 import mindustry.ui.FileChooser.*;
 import mindustry.world.*;
+import mindustry.world.blocks.defense.*;
 import mindustry.world.meta.*;
 import org.junit.jupiter.api.*;
 
@@ -75,8 +76,8 @@ public class VectorsEditorScreen{
     }
 
     static class SomePlatform implements Platform{
-        @Override public void publish(Publishable map){ told.append("publish ").append(((Map)map).name()).append(' '); }
-        @Override public void viewListing(Publishable map){ told.append("listing ").append(((Map)map).name()).append(' '); }
+        @Override public void publish(Publishable map){ told.append("publish ").append(((Map)map).name()).append(((Map)map).workshop).append(' '); }
+        @Override public void viewListing(Publishable map){ told.append("listing ").append(((Map)map).name()).append(((Map)map).workshop).append(' '); }
         @Override public void viewListingID(String id){ told.append("listed ").append(id).append(' '); }
         // the one that showing the editor asks for comes when a timer says so
         @Override public void updateRPC(){ if(Structs.contains(Thread.currentThread().getStackTrace(), f -> f.getMethodName().equals("hide"))) told.append("rpc "); }
@@ -220,7 +221,7 @@ public class VectorsEditorScreen{
         Vars.player = Player.create();
     }
 
-    static final String[] TYPED = {"", "abc", "conv", "  ore   COP ", "zzz", "30", "9999", "x", "0", "60"};
+    static final String[] TYPED = {"", "abc", "conv", "  ore   COP ", "zzz", "30", "9999", "x", "0", "60", "600", "599"};
 
     static Case screened(Object... steps){
         Case c = acted(TYPED);
@@ -235,6 +236,7 @@ public class VectorsEditorScreen{
         c.ops.put("again", v -> screen.resumeAfterPlaytest(new Map(files()[(int)v], 9, 7, new StringMap(), true)));
         c.ops.put("dispose", v -> screen.dispose());
         c.ops.put("resetSaved", v -> screen.resetSaved());
+        c.ops.put("slide", v -> all(Slider.class, b -> true).get(0).setValue(v));
         c.ops.put("rebuild", v -> screen.rebuildBlockSelection());
         c.ops.put("generateDialog", v -> told.append(screen.getGenerateDialog().isShown()).append(' '));
         c.ops.put("small", v -> {
@@ -269,6 +271,7 @@ public class VectorsEditorScreen{
                 case 6 -> Vars.editor.tags.put("name", "   ");
                 case 7 -> Vars.editor.tags.put("width", "3");
                 case 8 -> Vars.editor.tags.put("height", "4");
+                case 9 -> Vars.editor.tags.put("genfilters", "[{class:mindustry.maps.filters.NoiseFilter,seed:5,scl:3,threshold:0.4,octaves:2,falloff:0.5,floor:sand,block:sand-wall}]");
             }
         });
         // maps with that name: a custom one, one of the game's, one of the workshop's, and a custom one that's on it
@@ -314,6 +317,18 @@ public class VectorsEditorScreen{
         c.ops.put("team", v -> Vars.editor.drawTeam = Team.get((int)v));
         c.ops.put("steam", v -> Vars.steam = v > 0);
         c.ops.put("works", v -> works());
+        // not filled any more
+        c.ops.put("empty", v -> {
+            Vars.state.rules.teams.get(Team.sharded).fillItems = false;
+            Vars.world.tile(7, 4).build.items.clear();
+        });
+        c.ops.put("player", v -> {
+            if(v == 0){
+                Vars.player.typing = Vars.player.admin = true;
+                Vars.player.team(Team.crux);
+            }
+            told.append(Vars.player.typing).append(Vars.player.admin).append(' ').append(Vars.player.team()).append(' ');
+        });
         c.ops.put("worked", v -> worked());
         c.steps = flat(steps);
         return c;
@@ -334,9 +349,20 @@ public class VectorsEditorScreen{
         world.tile(0, 5).build.power.graph.checkAdd();
         world.tile(7, 4).setBlock(Blocks.coreShard, Team.sharded);
         world.tile(8, 1).setBlock(Blocks.copperWall, Team.sharded);
+        // a shield that cools, which is on nine tiles, and a team without a core
+        world.tile(3, 3).setBlock(Blocks.forceProjector, Team.sharded);
+        ((ForceProjector.ForceBuild)world.tile(3, 3).build).buildup = 5000f;
+        world.tile(8, 6).setBlock(Blocks.copperWall, Team.crux);
+        Vars.state.rules.teams.get(Team.crux).fillItems = true;
+        Vars.state.teams.getActive().add(Team.crux.data());
+        Vars.state.rules.disableUnitCap = true;
+        Vars.state.rules.planet = Planets.serpulo;
+        Items.beryllium.shownPlanets.add(Planets.erekir);
+        Time.setInternalTime(0);
         Vars.state.teams.registerCore((mindustry.world.blocks.storage.CoreBlock.CoreBuild)world.tile(7, 4).build);
         Vars.state.rules.teams.get(Team.sharded).fillItems = true;
         Time.run(5f, () -> told.append("ran "));
+        Time.run(5000f, () -> told.append("late "));
         UnitTypes.dagger.spawn(Team.sharded, 30f, 30f);
         UnitTypes.dagger.weapons.first().bullet.create(null, Team.sharded, 20f, 20f, 0f);
     }
@@ -345,6 +371,12 @@ public class VectorsEditorScreen{
         World world = Vars.world;
         for(int x = 1; x < 5; x++) told.append(world.tile(x, 0).build.items.get(Items.copper)).append(' ');
         told.append(world.tile(7, 4).build.items.get(Items.lead)).append(' ').append(world.tile(7, 4).build.items.get(Items.beryllium)).append(' ').append(bits(world.tile(1, 5).build.power.status)).append(' ').append(Groups.unit.size()).append(' ').append(Groups.bullet.size()).append(' ').append(bits(Time.delta)).append(' ');
+        told.append(bits(((ForceProjector.ForceBuild)world.tile(3, 3).build).buildup, Time.time)).append(' ');
+        // nothing that waited is left
+        float delta = Time.delta;
+        Time.delta = 10000f;
+        Time.update();
+        Time.delta = delta;
     }
 
     static Object[] flat(Object... steps){
@@ -366,10 +398,14 @@ public class VectorsEditorScreen{
     static Case tools(){
         return screened("show", 0, "state", 0, "act", 0.5, "draw", 0, "small", 0, "act", 0.1, "draw", 0,
             repeat(1, 18, i -> new Object[]{"icon", i, "act", 0.1, "state", 0}),
+            // turned all the way around, and once more
+            repeat(0, 4, i -> new Object[]{"icon", 11, "act", 0.1, "state", 0}),
             // the modes of a tool, with the mouse's other button
             repeat(0, 10, i -> new Object[]{"at", i, "right", 0, "upright", 0, "act", 0.1, "state", 0}),
             "at", 7, "right", 0, "upright", 0, "act", 0.1, "draw", 0, "other", 1, "act", 0.1, "state", 0, "draw", 0, "right", 0, "upright", 0, "act", 0.1, "other", 2, "act", 0.1, "right", 0, "upright", 0, "act", 0.1, "other", 2, "act", 0.1, "state", 0,
             "right", 0, "upright", 0, "act", 0.1, "down", 0, "up", 0, "act", 0.1, "state", 0, "right", 0, "upright", 0, "act", 0.1,
+            // each size of brush, one past the last, and one that's there when it's shown again
+            repeat(0, 11, i -> new Object[]{"slide", i, "act", 0.1, "state", 0}), "slide", 3, "act", 0.1,
             // what's shown, and the middle of the map
             "checks", 0, "act", 0.1, "state", 0, "checks", 0, "state", 0, "choice", 3, "state", 0,
             "x", 400, "y", 300, "act", 0.1, "state", 0, "hide", 0, CLOSED, "state", 0, "show", 0, "act", 0.1, "state", 0);
@@ -382,7 +418,7 @@ public class VectorsEditorScreen{
             repeat(0, 5, i -> new Object[]{"write", i, "act", 0.1, "draw", 0}), "write", 0, "rebuild", 0, "act", 0.1,
             repeat(0, 6, i -> new Object[]{"block", i, "act", 0.1, "draw", 0, "act", 0.5, "draw", 0, "icon", 1000, "act", 0.1}),
             // the wheel goes back to the map once the mouse leaves the list
-            "x", 700, "y", 200, "act", 0.1, "state", 0, "scroll", 0, "state", 0, "x", 400, "act", 0.1, "state", 0, "scroll", 1, "x", 700, "act", 0.1, "x", 400, "act", 0.1, "state", 0);
+            "scroll", 0, "state", 0, "gone", 0, "state", 0, "gone", 0, "state", 0);
     }
 
     static Case keys(){
@@ -391,6 +427,8 @@ public class VectorsEditorScreen{
         for(int mod = 0; mod < 4; mod++) for(int key = 0; key < KEYS.length; key++) s.addAll("mods", mod, "hit", key, "act", 0.1, "hit", -1, "state", 0, "back", 0, "act", 1, "act", 0, "act", 0);
         // each tool's modes by number
         for(int tool : new int[]{11, 13, 6}) s.addAll("mods", 0, "hit", tool, "act", 0.1, "mods", 1, "hit", 7, "act", 0.1, "state", 0, "hit", 8, "act", 0.1, "state", 0, "hit", 9, "act", 0.1, "state", 0, "hit", 10, "act", 0.1, "state", 0);
+        // turned all the way around, and back
+        for(int turn = 0; turn < 10; turn++) s.addAll("mods", 0, "hit", turn < 5 ? 1 : 2, "act", 0.1, "state", 0);
         // undone and done again, and not at all without the keyboard
         s.addAll("hit", 3, "act", 0.1, "state", 0, "hit", 4, "act", 0.1, "state", 0, "hit", 3, "act", 0.1, "mods", 3, "act", 0.1, "state", 0, "hit", -1, "keyboard", 0, "mods", 0, "hit", 1, "act", 0.1, "state", 0);
         return screened(s.toArray(Object.class));
@@ -414,6 +452,10 @@ public class VectorsEditorScreen{
             // one of the maps there are
             "maps", 0, "icon", 0, "act", 0.5, "choice", 4, "act", 0.5, "choice", 0, "act", 0.5, "other", 1, "act", 0.1, "choice", 1, "act", 0.1, CLOSED, "state", 0,
             "icon", 0, "act", 0.5, "choice", 4, "act", 0.5, "choice", 0, "act", 0.5, "other", 0, "act", 0.1, "choice", 1, "act", 0.1, CLOSED, "state", 0,
+            // only as wide, then only moved
+            "small", 0, "icon", 0, "act", 0.5, "choice", 3, "act", 0.5, "write", 9, "choice", 1, CLOSED, "state", 0, "icon", 0, "act", 0.5, "choice", 3, "act", 0.5, "write", 205, "choice", 1, CLOSED, "state", 0,
+            // what its filters make
+            "small", 0, "tag", 9, "icon", 0, "act", 0.5, "choice", 2, "act", 0.5, "choice", 1, CLOSED, "tiles", 0, "state", 0,
             // out
             "icon", 0, "act", 0.5, "choice", 9, CLOSED, "state", 0, "tag", 0, "again", 0, "few", 0, "act", 0.1, "state", 0, "again", 2, "act", 0.1, "state", 0, "generateDialog", 0, "resetSaved", 0, "state", 0, "dispose", 0);
     }
@@ -435,7 +477,7 @@ public class VectorsEditorScreen{
 
     /** In the game, and back in the editor. */
     static Case ingame(){
-        return screened("show", 0, "act", 0.5, "small", 0, "team", 2, "unit", 0, "unit", 3, "weather", 0, "units", 0, "icon", 0, "act", 0.5, "choice", 6, "state", 0, "units", 0, CLOSED, "resume", 0, "few", 0, "state", 0, "act", 0.5, "state", 0, "units", 0,
+        return screened("show", 0, "act", 0.5, "small", 0, "team", 2, "unit", 0, "unit", 3, "weather", 0, "units", 0, "player", 0, "icon", 0, "act", 0.5, "choice", 6, "state", 0, "units", 0, "player", 1, CLOSED, "resume", 0, "few", 0, "state", 0, "act", 0.5, "state", 0, "units", 0,
             "small", 0, "core", 0, "team", 1, "icon", 0, "act", 0.5, "choice", 6, "state", 0, "units", 0, CLOSED, "resume", 0, "few", 0, "act", 0.1, "small", 0, "env", 0, "icon", 0, "act", 0.5, "choice", 6, "units", 0, CLOSED, "resume", 0, "few", 0, "act", 0.1, "resume", 0, "few", 0, "state", 0);
     }
 
@@ -468,7 +510,7 @@ public class VectorsEditorScreen{
 
     /** The button to simulate, which only shows where a property is set. */
     static Case simulate(){
-        Case c = screened("show", 0, "act", 0.5, "small", 0, "works", 0, "icon", 0, "act", 0.5, "draw", 0, "choice", 9, "act", 0.5, "draw", 0, "write", 6, "write", 1, "write", 8, "write", 5, "choice", 1, "worked", 0, CLOSED, "icon", 0, "act", 0.5, "choice", 9, "act", 0.5, "write", 1, "choice", 1, "worked", 0);
+        Case c = screened("show", 0, "act", 0.5, "small", 0, "works", 0, "icon", 0, "act", 0.5, "draw", 0, "choice", 9, "act", 0.5, "draw", 0, "write", 6, "write", 1, "write", 8, "write", 5, "choice", 1, "worked", 0, CLOSED, "icon", 0, "act", 0.5, "choice", 9, "act", 0.5, "write", 1, "choice", 1, "worked", 0, CLOSED, "empty", 0, "icon", 0, "act", 0.5, "choice", 9, "act", 0.5, "write", 10, "write", 11, "write", 1, "choice", 1, "worked", 0, CLOSED, "icon", 0, "act", 0.5, "choice", 9, "act", 0.5, "choice", 1, "worked", 0);
         Cons<arc.scene.ui.layout.Table> build = c.build;
         c.build = root -> {
             System.setProperty("mindustry.editor.simulate.button", "true");
@@ -479,7 +521,7 @@ public class VectorsEditorScreen{
     }
 
     static Case info(){
-        Case c = acted("", "abc", "a name that is a good deal longer than the fifty letters it may have", "{bundles:{en:{a:b}}}", "[abc", "[{class:NoiseFilter,seed:0}]");
+        Case c = acted("", "abc", "a name that is a good deal longer than the fifty letters it may have", "{bundles:{en:{a:b}}}", "[abc", "[{class:NoiseFilter,seed:0}]", "ab".repeat(700));
         c.build = root -> {
             begin();
             Vars.editor.beginEdit(9, 7);
@@ -503,7 +545,7 @@ public class VectorsEditorScreen{
                 told.append(rules[0].winWave).append(' ').append(Vars.state.rules == rules[0]).append(' ').append(Vars.state.rules.winWave).append(' ');
             }
         });
-        Seq<Object> s = Seq.with("show", 0, "act", 0.5, "draw", 0, "tags", 0, "write", 1, "write", 102, "write", 202, "tags", 0, "act", 0.1, "draw", 0);
+        Seq<Object> s = Seq.with("show", 0, "act", 0.5, "draw", 0, "tags", 0, "write", 2, "write", 106, "tags", 0, "write", 1, "write", 102, "write", 202, "tags", 0, "act", 0.1, "draw", 0);
         // waves, objectives, filters, texts, processors and assets
         for(int i : new int[]{1, 2, 3, 4, 5, 6}) s.addAll("choice", i, "act", 0.1, "act", 1, "act", 0, "act", 0, "back", 0).addAll(CLOSED).addAll("tags", 0, "show", 0, "act", 0.5);
         s.addAll("filters", 0, "choice", 3, "act", 0.1, "act", 1, "act", 0, "act", 0, "back", 0).addAll(CLOSED).addAll("tags", 0);
@@ -517,6 +559,10 @@ public class VectorsEditorScreen{
 
     static final Case with(Case c){
         c.ops.put("scroll", v -> Core.scene.setScrollFocus(v == 0 ? (Element)of(screen, "pane") : screen.getView()));
+        // a mouse hovers over nothing without a window, so the pane is told that it's gone
+        c.ops.put("gone", v -> {
+            for(var listener : ((Element)of(screen, "pane")).getListeners()) if(listener instanceof arc.scene.event.InputListener input) input.exit(null, 0f, 0f, -1, null);
+        });
         c.ops.put("keyboard", v -> Core.scene.setKeyboardFocus(null));
         return c;
     }
@@ -535,6 +581,8 @@ public class VectorsEditorScreen{
         Control control = Vars.control;
         Player player = Vars.player;
         Renderer renderer = Vars.renderer;
+        double time = Time.getInternalTime();
+        java.util.concurrent.ExecutorService executor = Vars.mainExecutor;
         Runnable undressed = VectorsEditorGenerate.dressed();
         dir = Fi.tempDirectory("rodustry");
         dir.child("c.msav").writeString("abc");
@@ -550,6 +598,8 @@ public class VectorsEditorScreen{
             Vars.ui.picker = unmade(SomePicker.class);
             Vars.ui.custom = unmade(SomeCustom.class);
             Vars.ui.consolefrag = unmade(mindustry.ui.fragments.ConsoleFragment.class);
+            // the generate dialog's picture is there when it's asked for, not when a thread is done
+            Vars.mainExecutor = new VectorsEditorGenerate.Direct();
             Core.input = new SomeKeys();
             Vars.world = new SomeEditorWorld();
             Vars.maps = unmade(SavingMaps.class);
@@ -572,6 +622,8 @@ public class VectorsEditorScreen{
         });
         Groups.clear();
         undressed.run();
+        Time.setInternalTime(time);
+        Items.beryllium.shownPlanets.remove(Planets.erekir);
         Vars.world = world;
         Vars.maps = maps;
         Vars.editor = editor;
@@ -580,6 +632,7 @@ public class VectorsEditorScreen{
         Vars.control = control;
         Vars.player = player;
         Vars.renderer = renderer;
+        Vars.mainExecutor = executor;
         Core.settings.put("locale", had);
         Vars.locales = locales;
         dir.deleteDirectory();
