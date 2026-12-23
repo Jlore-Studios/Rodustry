@@ -1405,7 +1405,7 @@ function Strings.undeflate(bytes: { number }): string
 	for i, b in bytes do
 		buffer.writei8(data, i - 1, b)
 	end
-	return JavaString.decodeUtf8(buffer.tostring(Zlib.inflate(data)))
+	return JavaString.fromBytes(buffer.tostring(Zlib.inflate(data)))
 end
 
 return Strings

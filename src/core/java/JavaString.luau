@@ -6,8 +6,6 @@
 -- surrogate (which Java allows, and UTF-8 doesn't) is the 3-byte sequence UTF-8 would give its value, ED A0 80 for
 -- U+D800. A Luau string that isn't UTF-8 in that sense reads as one char per byte, as Obj.utf16 reads it.
 --
--- getBytes and decodeUtf8 are Java's getBytes(UTF_8) and new String(bytes, UTF_8), the bytes a Luau string.
---
 -- Chars live in a buffer, each a u16 at byte 2 * i, so a char[] costs no table: toChars fills one, fromChars reads one.
 
 local JavaString = {}
@@ -137,26 +135,27 @@ function JavaString.length(s: string): number
 	return count
 end
 
--- Java's s.getBytes(UTF_8), as a string of bytes: the string's UTF-8, with '?' for a surrogate that isn't half of a pair.
+-- Java's s.getBytes(UTF_8), as a Luau string of the bytes: the string's UTF-8, with '?' for a surrogate that isn't half
+-- of a pair.
 function JavaString.getBytes(s: string): string
 	if utf8.len(s) then
 		return s
 	end
-	local chars, count = JavaString.toChars(s)
+	local units, count = JavaString.toChars(s)
 	local i = 0
 	while i < count do
-		local c = readu16(chars, 2 * i)
-		if c >= 0xd800 and c < 0xe000 then
-			local low = if c < 0xdc00 and i + 1 < count then readu16(chars, 2 * i + 2) else 0
+		local unit = readu16(units, 2 * i)
+		if unit >= 0xd800 and unit < 0xe000 then
+			local low = if unit < 0xdc00 and i + 1 < count then readu16(units, 2 * i + 2) else 0
 			if low >= 0xdc00 and low < 0xe000 then
 				i += 1
 			else
-				writeu16(chars, 2 * i, 0x3f)
+				writeu16(units, 2 * i, 0x3f)
 			end
 		end
 		i += 1
 	end
-	return JavaString.fromChars(chars, 0, count)
+	return JavaString.fromChars(units, 0, count)
 end
 
 local REPLACEMENT_CHAR = utf8.char(0xfffd)
@@ -164,7 +163,7 @@ local REPLACEMENT_CHAR = utf8.char(0xfffd)
 -- Java's new String(bytes, UTF_8): each malformed sequence as U+FFFD. One is a byte that can't start a sequence, the
 -- longest start of one that stops short, or a whole three bytes that would be a surrogate (Java reads 0xED's second
 -- byte as any other's, and finds the surrogate after).
-function JavaString.decodeUtf8(raw: string): string
+function JavaString.fromBytes(raw: string): string
 	if utf8.len(raw) then
 		return raw
 	end

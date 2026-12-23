@@ -48,6 +48,16 @@ Vars.fogControl = nil :: any
 -- The block indexer. Upstream's launcher makes it in Vars.init(); nil until it is ported.
 Vars.indexer = nil :: any
 
+-- The wave spawner, the two pathfinders and the avoidance process. Upstream's launcher makes them in Vars.init(); nil
+-- until a game with a world makes them.
+Vars.spawner = nil :: any
+Vars.pathfinder = nil :: any
+Vars.controlPath = nil :: any
+Vars.avoidance = nil :: any
+
+-- The net module. The core has none, so it is nil: the core is always the server.
+Vars.net = nil :: any
+
 -- Current game state.
 Vars.state = GameState.new()
 
@@ -71,6 +81,9 @@ Vars.ui = nil :: any
 
 -- All the content: items, blocks, units and the rest. Null in upstream until init() runs, and the same here.
 Vars.content = (nil :: any) :: ContentLoader.ContentLoader
+
+-- Maximum amount of plans to be sent as a preview of a player's queue.
+Vars.maxPlayerPreviewPlans = 1000
 
 -- Vars.init()'s setup of what is ported so far: a fresh game state and an empty content loader.
 function Vars.init()
