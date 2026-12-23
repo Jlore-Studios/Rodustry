@@ -80,6 +80,9 @@ item, since copper neither burns nor blasts; `LiquidBulletType`'s signs of the f
 drawing: `ContinuousLaserBulletType`'s 1 past the fade, which is clamped to 1, `LaserBulletType`'s side angle by -1 or 1,
 and roundings, since Java's draws are written with four decimals.
 
+Bullets that are units: `EmpBulletType`'s roundings of whole numbers and of the healed share. The rest of the drawing:
+`BulletComp.draw`'s last `Draw.reset()`, which follows draws that reset, and a liquid's light at the edge of its alpha.
+
 ## In a cloud container
 
 Maven Central sometimes answers 404 for a jar that exists, and Gradle remembers it. If the Java tests can't resolve one,
