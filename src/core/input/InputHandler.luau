@@ -24,7 +24,6 @@
 -- - Drawing works in doubles, as Draw's header says, but for what a rectangle's test decides.
 --
 -- Not yet ported: the text of drawSelection (Fonts) and the icons of a looping payload order (Icon); showSchematicSave.
--- inv, config and planConfig are the ui's fragments, which aren't ported: until one is set, using it errors.
 local Administration = require("../net/Administration")
 local Call = require("../gen/Call")
 local Color = require("../arc/graphics/Color")
@@ -137,15 +136,6 @@ InputHandler.QueryEachable = QueryEachable
 
 export type QueryEachable = typeof(setmetatable({} :: { tree: any, fallback: { any }, handler: any? }, QueryEachable))
 
--- A fragment of the ui's that isn't ported.
-local function missing(name: string): any
-	return setmetatable({}, {
-		__index = function(): any
-			return notPorted(name)
-		end,
-	})
-end
-
 -- Loading a key binding reads the settings, which a handler has and a server's remote methods and QueryEachable may not.
 local function binding(): any
 	return (require :: any)("./Binding")
@@ -212,9 +202,10 @@ function InputHandler.construct(self: any)
 
 	self.group = WidgetGroup.new()
 	self.group.touchableField = Touchable.childrenOnly
-	self.inv = missing("BlockInventoryFragment")
-	self.config = missing("BlockConfigFragment")
-	self.planConfig = missing("PlanConfigFragment")
+	-- the ui, which a server's remote methods do without
+	self.inv = (require("../ui/fragments/BlockInventoryFragment") :: any).new()
+	self.config = (require("../ui/fragments/BlockConfigFragment") :: any).new()
+	self.planConfig = (require("../ui/fragments/PlanConfigFragment") :: any).new()
 
 	self.overlappingPlan = nil
 	self.overlappingPlayer = nil
