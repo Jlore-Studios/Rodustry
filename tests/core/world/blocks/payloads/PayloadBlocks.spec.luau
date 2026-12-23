@@ -502,12 +502,12 @@ return {
 
 		-- The config handler resets a changed recipe's progress, and keeps a
 		-- recipe it can't produce out; the clear handler drops it.
-		local tile: any = { recipe = "oldish", progress = 40 }
+		local tile: any = { recipeField = "oldish", progressField = 40 }
 		maker.configurations:get(Block)(tile, vault)
-		assert.equal(tile.progress, 0)
-		assert.equal(tile.recipe, "oldish", "too big to take")
+		assert.equal(tile.progressField, 0)
+		assert.equal(tile.recipeField, "oldish", "too big to take")
 		maker.configurations:get(Block.VOID)(tile, nil)
-		assert.equal(tile.recipe, nil)
+		assert.equal(tile.recipeField, nil)
 		-- Over every content block it reaches a stand-in, which has no
 		-- isVisible to ask; it can only run once every block class lands.
 		assert.errors(function()

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadMassDriver.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, PayloadDriverState, PayloadMassDriverData, icons and setStats; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering; updateTile's firing is its own method.
 
 -- Throws its payload to a linked driver up to range away: it charges
 -- (chargeTime), fires, and the payload flies (transferEffect draws it on
@@ -13,12 +13,8 @@
 -- values()), and PayloadMassDriverData the nested class the transfer
 -- effect carries.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: PayloadDriverBuild, upstream's inner class (a
---     RotBlock), comes with the buildings, and with it the aiming,
---     charging and catching.
---   - Rendering: drawPlanRegion and drawPlace. The sounds are nil, as
---     every block's are, and the regions stay nil.
+-- Not yet ported, each path erroring so (port/status.json):
+--   - Rendering: drawPlanRegion, drawPlace, draw and drawConfigure. The sounds are nil, as every block's are.
 --   - The transfer effect: upstream's field initializer makes an Effect,
 --     which registers as effect content. Here transferEffect stays nil in
 --     a hand-made driver, as MassDriver's bullet does: a content build's
@@ -26,16 +22,23 @@
 --     replaces the nil, where making one in construct would register a
 --     second, orphan effect in that build (HANDOFF.md, Open problems).
 --     Its renderer is drawing besides.
+local Angles = require("../../../arc/math/Angles")
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
+local Building = require("../../../entities/Building")
+local Effect = require("../../../entities/Effect")
 local Fx = require("../../../content/Fx")
 local JavaEnum = require("../../../java/JavaEnum")
+local LAccess = require("../../../logic/LAccess")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local PayloadBlock = require("./PayloadBlock")
 local Point2 = require("../../../arc/math/geom/Point2")
+local Queue = require("../../../arc/struct/Queue")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
+local Time = require("../../../arc/util/Time")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -162,6 +165,369 @@ end
 
 function PayloadMassDriver.getRegionsToOutline(self: PayloadMassDriver, out: any)
 	out:add(self.leftRegion, self.rightRegion, self.capRegion)
+end
+
+-- PayloadDriverBuild (a RotBlock). link is the packed position it shoots at, or -1. Its reload is reloadCounter, from 1
+-- after a shot down to 0. waitingShooters are the drivers that want to shoot at this one, the first of them being served.
+local PayloadBlockBuild = PayloadBlock.PayloadBlockBuild
+local PayloadDriverBuild = setmetatable({}, PayloadBlockBuild)
+PayloadDriverBuild.__index = PayloadDriverBuild
+PayloadMassDriver.PayloadDriverBuild = PayloadDriverBuild
+PayloadMassDriver.buildClass = PayloadDriverBuild
+
+export type PayloadDriverBuild = any
+
+local idle, accepting, shooting = PayloadDriverState.idle, PayloadDriverState.accepting, PayloadDriverState.shooting
+
+function PayloadDriverBuild.construct(self: PayloadDriverBuild, block: any)
+	PayloadBlockBuild.construct(self, block)
+	self.link = -1
+	self.turretRotation = 90
+	self.reloadCounter = 0
+	self.charge = 0
+	self.targetSize = f32(block.grabWidth * 2)
+	self.curSize = self.targetSize
+	self.payLength = 0
+	self.effectDelayTimer = -1
+	self.lastOther = nil
+	self.loaded = false
+	self.charging = false
+	self.state = idle
+	self.waitingShooters = Queue.new()
+	self.recPayload = nil
+end
+
+function PayloadDriverBuild.currentShooter(self: PayloadDriverBuild): any?
+	return if self.waitingShooters:isEmpty() then nil else self.waitingShooters:first()
+end
+
+function PayloadDriverBuild.acceptUnitPayload(self: PayloadDriverBuild, unit: any): boolean
+	return unit ~= nil and unit.hitSize <= f32(self.block.maxPayloadSize * Vars.tilesize)
+end
+
+function PayloadDriverBuild.buildRotation(self: PayloadDriverBuild): number
+	return self.rotation
+end
+
+function PayloadDriverBuild.updateTile(self: PayloadDriverBuild)
+	PayloadBlockBuild.updateTile(self)
+	local block = self.block
+	local length = block.length
+	local link = Vars.world:build(self.link)
+	local hasLink = self:linkValid()
+
+	--discharge when charging isn't happening
+	if not self.charging then
+		self.charge = f32(self.charge - f32(Time.delta * 10))
+		if self.charge < 0 then
+			self.charge = 0
+		end
+	end
+
+	self.curSize = Mathf.lerpDelta(self.curSize, self.targetSize, f32(0.05))
+	self.targetSize = f32(block.grabWidth * 2)
+
+	if self.payload ~= nil then
+		self.targetSize = self.payload:size()
+	end
+
+	local pos = self.effectDelayTimer > 0
+	self.effectDelayTimer = f32(self.effectDelayTimer - Time.delta)
+	if self.effectDelayTimer <= 0 and pos and self.lastOther ~= nil then
+		local other = self.lastOther
+		local cx = Angles.trnsx(other.turretRotation, length)
+		local cy = Angles.trnsy(other.turretRotation, length)
+		block.receiveEffect:at(f32(self.x - f32(cx / 2)), f32(self.y - f32(cy / 2)), self.turretRotation)
+		self.reloadCounter = 1
+		Effect.shake(block.shake, block.shake, self)
+		-- receiveSound.at(...): sounds aren't ported, but its pitch is drawn from the game's random numbers.
+		Mathf.range(f32(0.2))
+	end
+
+	self.charging = false
+
+	if hasLink then
+		self.link = link:pos()
+	end
+
+	--reload regardless of state
+	self.reloadCounter = f32(self.reloadCounter - f32(self:edelta() / block.reload))
+	if self.reloadCounter < 0 then
+		self.reloadCounter = 0
+	end
+
+	local current = self:currentShooter()
+
+	--cleanup waiting shooters that are not valid
+	if
+		current ~= nil
+		and not (
+			Building.instanceOf(current, PayloadDriverBuild)
+			and current:isValid()
+			and current.efficiency > 0
+			and current.block == block
+			and current.link == self:pos()
+			and self:within(current, block.range)
+		)
+	then
+		self.waitingShooters:removeFirst()
+	end
+
+	--switch states
+	if self.state == idle then
+		--start accepting when idle and there's space
+		if not self.waitingShooters:isEmpty() and self.payload == nil then
+			self.state = accepting
+		elseif hasLink then --switch to shooting if there's a valid link.
+			self.state = shooting
+		end
+	end
+
+	--dump when idle or accepting
+	if (self.state == idle or self.state == accepting) and self.payload ~= nil then
+		if self.loaded then
+			self.payLength = f32(self.payLength - f32(block.payloadSpeed * self:delta()))
+			if self.payLength <= 0 then
+				self.loaded = false
+				self.payVector:setZero()
+				self.payRotation = Angles.moveToward(
+					self.payRotation,
+					f32(self.turretRotation + 180),
+					f32(block.payloadRotateSpeed * self:delta())
+				)
+			end
+		elseif self.effectDelayTimer <= 0 then
+			self:moveOutPayload()
+		end
+	end
+
+	--skip when there's no power
+	if self.efficiency <= 0 then
+		return
+	end
+
+	if self.state == accepting then
+		--if there's nothing shooting at this or items are full, bail out
+		local shooter = self:currentShooter()
+		if shooter == nil or self.payload ~= nil then
+			self.state = idle
+			return
+		end
+
+		if shooter:getPayload() ~= nil then
+			self.targetSize = if self.recPayload == nil then shooter:getPayload():size() else self.recPayload:size()
+		end
+
+		--align to shooter rotation
+		self.turretRotation =
+			Angles.moveToward(self.turretRotation, self:angleTo(shooter), f32(block.rotateSpeed * self.efficiency))
+	elseif self.state == shooting then
+		--if there's nothing to shoot at OR someone wants to shoot at this thing, bail
+		if not hasLink or (not self.waitingShooters:isEmpty() and self.payload == nil) then
+			self.state = idle
+			return
+		end
+
+		local targetRotation = self:angleTo(link)
+		local movedOut = false
+
+		self.payRotation =
+			Angles.moveToward(self.payRotation, self.turretRotation, f32(block.payloadRotateSpeed * self:delta()))
+		if self.loaded then
+			local loadLength = f32(length - f32(self.reloadCounter * block.knockback))
+			self.payLength = f32(self.payLength + f32(block.payloadSpeed * self:delta()))
+			if self.payLength >= loadLength then
+				self.payLength = loadLength
+				movedOut = true
+			end
+		elseif self:moveInPayload() then
+			self.payLength = 0
+			self.loaded = true
+		end
+
+		--make sure payload firing can happen
+		if movedOut and self.payload ~= nil and link:getPayload() == nil then
+			local other = link
+
+			if not other.waitingShooters:contains(self) then
+				other.waitingShooters:addLast(self)
+			end
+
+			if self.reloadCounter <= 0 then
+				--align to target location
+				self.turretRotation =
+					Angles.moveToward(self.turretRotation, targetRotation, f32(block.rotateSpeed * self.efficiency))
+
+				--fire when it's the first in the queue and angles are ready.
+				if
+					other:currentShooter() == self
+					and other.state == accepting
+					and other.reloadCounter <= 0
+					and Angles.within(self.turretRotation, targetRotation, 1)
+					and Angles.within(other.turretRotation, f32(targetRotation + 180), 1)
+				then
+					self.charge = f32(self.charge + self:edelta())
+					self.charging = true
+
+					if self.charge >= block.chargeTime then
+						self:fire(other)
+					end
+				end
+			end
+		end
+	end
+end
+
+-- The end of updateTile's shooting branch, apart so that its nesting stays readable: throws the payload to other.
+function PayloadDriverBuild.fire(self: PayloadDriverBuild, other: any)
+	local block = self.block
+	local length = block.length
+	local cx = Angles.trnsx(self.turretRotation, length)
+	local cy = Angles.trnsy(self.turretRotation, length)
+	local fromX, fromY = f32(self.x + cx), f32(self.y + cy)
+
+	--effects
+	block.shootEffect:at(fromX, fromY, self.turretRotation)
+	block.smokeEffect:at(self.x, self.y, self.turretRotation)
+
+	Effect.shake(block.shake, block.shake, self)
+	-- shootSound.at(...): sounds aren't ported, but its pitch is drawn from the game's random numbers.
+	Mathf.random(f32(0.9), f32(1.1))
+	block.transferEffect:at(
+		fromX,
+		fromY,
+		self.turretRotation,
+		PayloadMassDriverData.new(fromX, fromY, f32(other.x - cx), f32(other.y - cy), self.payload)
+	)
+	local pay = self.payload
+	other.recPayload = self.payload
+	other.effectDelayTimer = block.transferEffect.lifetime
+
+	--transfer payload
+	other:handlePayload(self, pay)
+	other.lastOther = self
+	other.payVector:set(-cx, -cy)
+	other.payRotation = self.turretRotation
+	other.payLength = length
+	other.loaded = true
+	other:updatePayload()
+	other.recPayload = nil
+
+	if other.waitingShooters.size ~= 0 and other.waitingShooters:first() == self then
+		other.waitingShooters:removeFirst()
+	end
+	other.state = idle
+
+	--reset state after shooting immediately
+	self.payload = nil
+	self.payLength = 0
+	self.loaded = false
+	self.state = idle
+	self.reloadCounter = 1
+end
+
+function PayloadDriverBuild.sense(self: PayloadDriverBuild, sensor: any): number
+	if sensor == LAccess.progress then
+		return Mathf.clamp(f32(1 - f32(self.reloadCounter / self.block.reload)))
+	end
+	return PayloadBlockBuild.sense(self, sensor)
+end
+
+function PayloadDriverBuild.updatePayload(self: PayloadDriverBuild, unitHolder: any?, buildingHolder: any?)
+	if unitHolder == nil and buildingHolder == nil and self.payload ~= nil and self.loaded then
+		self.payload:set(
+			f32(self.x + Angles.trnsx(self.turretRotation, self.payLength)),
+			f32(self.y + Angles.trnsy(self.turretRotation, self.payLength)),
+			self.payRotation
+		)
+	else
+		PayloadBlockBuild.updatePayload(self, unitHolder, buildingHolder)
+	end
+end
+
+function PayloadDriverBuild.draw(_self: PayloadDriverBuild)
+	notPorted("rendering")
+end
+
+function PayloadDriverBuild.drawConfigure(_self: PayloadDriverBuild)
+	notPorted("rendering")
+end
+
+function PayloadDriverBuild.onConfigureBuildTapped(self: PayloadDriverBuild, other: any): boolean
+	if self == other then
+		if self.link == -1 then
+			self:deselect()
+		end
+		self:configure(-1)
+		return false
+	end
+
+	if self.link == other:pos() then
+		self:configure(-1)
+		return false
+	elseif
+		PayloadMassDriver.instanceOf(other.block)
+		and other:dst(self.tile) <= self.block.range
+		and other.team == self.team
+	then
+		self:configure(other:pos())
+		return false
+	end
+
+	return true
+end
+
+function PayloadDriverBuild.acceptPayload(self: PayloadDriverBuild, source: any, payload: any): boolean
+	return PayloadBlockBuild.acceptPayload(self, source, payload)
+		and payload:size() <= f32(self.block.maxPayloadSize * Vars.tilesize)
+end
+
+function PayloadDriverBuild.linkValid(self: PayloadDriverBuild): boolean
+	if self.link == -1 then
+		return false
+	end
+	local other = Vars.world:build(self.link)
+	return Building.instanceOf(other, PayloadDriverBuild)
+		and other.block == self.block
+		and other.team == self.team
+		and self:within(other, self.block.range)
+end
+
+function PayloadDriverBuild.config(self: PayloadDriverBuild): any?
+	if self.tile == nil then
+		return nil
+	end
+	return Point2.unpack(self.link):sub(self.tile.x, self.tile.y)
+end
+
+function PayloadDriverBuild.version(_self: PayloadDriverBuild): number
+	return 1
+end
+
+function PayloadDriverBuild.write(self: PayloadDriverBuild, write: any)
+	PayloadBlockBuild.write(self, write)
+	write:i(self.link)
+	write:f(self.turretRotation)
+	write:b(self.state.ordinal)
+
+	write:f(self.reloadCounter)
+	write:f(self.charge)
+	write:bool(self.loaded)
+	write:bool(self.charging)
+end
+
+function PayloadDriverBuild.read(self: PayloadDriverBuild, read: any, revision: number)
+	PayloadBlockBuild.read(self, read, revision)
+	self.link = read:i()
+	self.turretRotation = read:f()
+	self.state = PayloadDriverState.all[read:b() + 1]
+
+	if revision >= 1 then
+		self.reloadCounter = read:f()
+		self.charge = read:f()
+		self.loaded = read:bool()
+		self.charging = read:bool()
+	end
 end
 
 -- Whether x is a PayloadMassDriver: its class, or a superclass of its class, is PayloadMassDriver.

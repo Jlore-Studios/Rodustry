@@ -126,4 +126,13 @@ function BuildRotateEvent.new(build: any, unit: any, previous: number): BuildRot
 end
 EventType.BuildRotateEvent = BuildRotateEvent
 
+-- A unit made by a building (spawner), a unit (spawnerUnit) or neither.
+local UnitCreateEvent = {}
+UnitCreateEvent.__index = UnitCreateEvent
+export type UnitCreateEvent = typeof(setmetatable({} :: { unit: any, spawner: any, spawnerUnit: any }, UnitCreateEvent))
+function UnitCreateEvent.new(unit: any, spawner: any?, spawnerUnit: any?): UnitCreateEvent
+	return table.freeze(setmetatable({ unit = unit, spawner = spawner, spawnerUnit = spawnerUnit }, UnitCreateEvent))
+end
+EventType.UnitCreateEvent = UnitCreateEvent
+
 return table.freeze(EventType)
