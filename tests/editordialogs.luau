@@ -23,6 +23,10 @@ local ImageButton = require("../src/core/arc/scene/ui/ImageButton")
 local KeyCode = require("../src/core/arc/input/KeyCode")
 local MapObjectivesCanvas: any = require("../src/core/editor/MapObjectivesCanvas")
 local Obj = require("../src/core/java/Obj")
+local PlanetGenerator: any = require("../src/core/maps/generators/PlanetGenerator")
+local PlanetGrid = require("../src/core/graphics/g3d/PlanetGrid")
+local Sector: any = require("../src/core/type/Sector")
+local Seq = require("../src/core/arc/struct/Seq")
 local TextButton = require("../src/core/arc/scene/ui/TextButton")
 local TextField = require("../src/core/arc/scene/ui/TextField")
 local Time = require("../src/core/arc/util/Time")
@@ -69,6 +73,23 @@ end
 function UI.loadAnd(_self: any, call: () -> ())
 	dialogs.tell("loading")
 	call()
+end
+
+-- Gives a dumped planet, which has none of the port's, sectors and a generator that tells their size. The planet is the
+-- caller's to put back.
+function dialogs.sectors(planet: any, size: number, scl: number)
+	local presets = planet.sectors
+	planet.generator = setmetatable({
+		getSizeScl = function(): number
+			return scl
+		end,
+	}, PlanetGenerator)
+	planet.sectors = Seq.new()
+	for _, tile in PlanetGrid.create(size).tiles do
+		local sector = Sector.new(planet, tile)
+		sector.preset = presets:get(sector.id).preset
+		planet.sectors:add(sector)
+	end
 end
 
 -- Runs as the recorder's cases do, then puts back what that set.

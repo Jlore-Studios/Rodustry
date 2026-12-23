@@ -538,14 +538,16 @@ public class VectorsEditorScreen{
             Vars.logic = unmade(SomeScreenLogic.class);
             Vars.control = unmade(SomeControl.class);
             StringJoiner cases = new StringJoiner(",\n", "{\n", "\n}");
-            for(var e : new Object[][]{{"info", (Prov<Case>)VectorsEditorScreen::info}, {"tools", (Prov<Case>)VectorsEditorScreen::tools}, {"blocks", (Prov<Case>)VectorsEditorScreen::blocks}, {"keys", (Prov<Case>)VectorsEditorScreen::keys}, {"menu", (Prov<Case>)VectorsEditorScreen::menu}, {"saves", (Prov<Case>)VectorsEditorScreen::saves}, {"ingame", (Prov<Case>)VectorsEditorScreen::ingame}, {"mobile", (Prov<Case>)VectorsEditorScreen::mobile}, {"steam", (Prov<Case>)VectorsEditorScreen::steam}, {"simulate", (Prov<Case>)VectorsEditorScreen::simulate}}){
-                try{
-                    cases.add("\"" + e[0] + "\": " + played(with(((Prov<Case>)e[1]).get())));
-                }catch(Throwable t){
-                    if(System.getenv("RODUSTRY_TRY") == null) throw t;
-                    new Fi("/tmp/claude-0/s/751075616734/scratchpad/try.txt").writeString("CASE " + e[0] + " told: " + told + "\n" + Strings.getStackTrace(t) + "\n", true);
-                }
-            }
+            cases.add("\"info\": " + played(with(info())));
+            cases.add("\"tools\": " + played(with(tools())));
+            cases.add("\"blocks\": " + played(with(blocks())));
+            cases.add("\"keys\": " + played(with(keys())));
+            cases.add("\"menu\": " + played(with(menu())));
+            cases.add("\"saves\": " + played(with(saves())));
+            cases.add("\"ingame\": " + played(with(ingame())));
+            cases.add("\"mobile\": " + played(with(mobile())));
+            cases.add("\"steam\": " + played(with(steam())));
+            cases.add("\"simulate\": " + played(with(simulate())));
             out.add(sharedElements()).add("\"cases\": " + cases);
         });
         Groups.clear();

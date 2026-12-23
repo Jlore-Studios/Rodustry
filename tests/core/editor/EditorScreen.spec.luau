@@ -4,9 +4,11 @@
 -- (tools/extract/VectorsEditorScreen.java, which says what each step does): the scene's whole tree and drawing after
 -- every step, the editor's state, and what the maps, the platform, the logic and the game are asked.
 local fs = require("@lune/fs")
+local assert = require("../../assert")
 local dialogs = require("../../editordialogs")
 local entities = require("../../entities")
 local json = require("../../../tools/json")
+local keep = require("../../keep")
 local scenes = require("../../scenes")
 local Blocks = require("../../../src/core/content/Blocks") :: any
 local Color = require("../../../src/core/arc/graphics/Color")
@@ -37,6 +39,7 @@ local Num = require("../../../src/core/java/Num")
 local OS = require("../../../src/core/arc/util/OS") :: any
 local Obj = require("../../../src/core/java/Obj")
 local Pixmap = require("../../../src/core/arc/graphics/Pixmap") :: any
+local Planets = require("../../../src/core/content/Planets") :: any
 local Player = require("../../../src/core/entities/Player") :: any
 local Rules = require("../../../src/core/game/Rules") :: any
 local ScrollPane = require("../../../src/core/arc/scene/ui/ScrollPane")
@@ -46,11 +49,15 @@ local Settings = require("../../../src/core/arc/Settings")
 local StringMap = require("../../../src/core/arc/struct/StringMap") :: any
 local Team = require("../../../src/core/game/Team") :: any
 local Teams = require("../../../src/core/game/Teams") :: any
+local Texture = require("../../../src/core/arc/graphics/Texture") :: any
 local Throwable = require("../../../src/core/java/Throwable")
 local Time = require("../../../src/core/arc/util/Time") :: any
+local Timer = require("../../../src/core/arc/util/Timer")
 local UnitTypes = require("../../../src/core/content/UnitTypes") :: any
 local Vars = require("../../../src/core/Vars") :: any
 local Vec2 = require("../../../src/core/arc/math/geom/Vec2")
+local Version = require("../../../src/core/core/Version") :: any
+local Weapon = require("../../../src/core/type/Weapon") :: any
 local Weathers = require("../../../src/core/content/Weathers") :: any
 local World = require("../../../src/core/core/World") :: any
 
@@ -99,7 +106,7 @@ local function bits(...: number): string
 	for _, n in { ... } do
 		local b = buffer.create(4)
 		buffer.writef32(b, 0, n)
-		table.insert(all, tostring(buffer.readi32(b, 0)))
+		table.insert(all, tostring(buffer.readu32(b, 0)))
 	end
 	return table.concat(all, " ")
 end
@@ -157,7 +164,7 @@ end
 
 local function some(name: string, custom: boolean?, path: string): any
 	local map = Map.new(Fi.new(path), 9, 7, StringMap.of("name", name), custom == true)
-	map.texture = { width = 40, height = 40 }
+	map.texture = Texture.new("map", 40, 40)
 	return map
 end
 
@@ -204,8 +211,8 @@ local function worked()
 	tell(Groups.unit:size(), Groups.bullet:size(), bits(Time.delta))
 end
 
-local TAGS: { [number]: (tags: any) -> () } = {
-	[0] = function(tags)
+local TAGS: { (tags: any) -> () } = {
+	function(tags)
 		tags:put("name", "  Some Map ")
 	end,
 	function(tags)
@@ -271,8 +278,7 @@ local function screenSteps(): { [string]: (number) -> () }
 		few = few,
 		at = function(v)
 			local e = dialogs.all(ImageButton)[v + 1]
-			local at =
-				e:localToStageCoordinates(Vec2.new(Num.f32(e:getWidth() / 2), Num.f32(e:getHeight() / 2)))
+			local at = e:localToStageCoordinates(Vec2.new(Num.f32(e:getWidth() / 2), Num.f32(e:getHeight() / 2)))
 			scenes.pointer.x, scenes.pointer.y = Num.toInt(at.x), Num.toInt(at.y)
 		end,
 		upright = function(v)
@@ -293,13 +299,11 @@ local function screenSteps(): { [string]: (number) -> () }
 		state = state,
 		tiles = function()
 			Vars.world.tiles:eachTile(function(tile)
-				tell(
-					`{tile:blockID()},{tile:floorID()},{tile:overlayID()}{if tile.build == nil then "" else "b"}`
-				)
+				tell(`{tile:blockID()},{tile:floorID()},{tile:overlayID()}{if tile.build == nil then "" else "b"}`)
 			end)
 		end,
 		tag = function(v)
-			TAGS[v](Vars.editor.tags)
+			TAGS[v + 1](Vars.editor.tags)
 		end,
 		maps = function(v)
 			local allMaps = Vars.maps.maps
@@ -553,7 +557,10 @@ local function begin()
 			tell("dispose")
 		end,
 	}, { __index = renderer })
+	-- The recorder runs from a build that isn't a release.
+	Version.build = -1
 	Vars.state.rules = Rules.new()
+	Vars.state.map = Map.new(StringMap.new())
 	Vars.state:set(GameState.State.menu)
 	Vars.state.teams = Teams.new()
 	Groups.clear()
@@ -563,6 +570,7 @@ end
 local VARS = {
 	"platform",
 	"control",
+	"customMapDirectory",
 	"renderer",
 	"player",
 	"headless",
@@ -571,9 +579,21 @@ local VARS = {
 	"locales",
 }
 
--- Plays the case of that name, once before has run.
-local function play(name: string, before: (() -> ())?)
+-- Plays the case of that name, once before has run. after runs when it's over, with what waits on the timer.
+local function play(name: string, before: (() -> ())?, after: (() -> ())?)
 	entities.content()
+	-- What the content's init, which the recorder's run doesn't have either, gives the dump: the weapons' mounts, and a
+	-- planet's sectors.
+	for _, unit in Vars.content:units() do
+		for _, weapon in unit.weapons do
+			if type(weapon.mountType) == "table" then
+				weapon.mountType = Weapon.newMount
+			end
+		end
+	end
+	local erekir = Planets.erekir
+	local sectors, generator = erekir.sectors, erekir.generator
+	dialogs.sectors(erekir, 2, Num.f32(Num.f32(Num.f32(2000 * Num.f32(1.07)) * 6) / 5))
 	local had: { [any]: any } = {}
 	for _, block in Vars.content:blocks() do
 		had[block] = { block.mapColor, block.decoration }
@@ -599,6 +619,7 @@ local function play(name: string, before: (() -> ())?)
 		Core.camera = { position = Vec2.new() }
 		Vars.locales = { Locale.new("de"), Locale.new("en") }
 		Vars.headless = true
+		Vars.customMapDirectory = Fi.new("maps")
 		Log.logger = function() end
 		for _, block in Vars.content:blocks() do
 			local id = block.id
@@ -627,8 +648,17 @@ local function play(name: string, before: (() -> ())?)
 		end
 		OS.hasProp = hasProp
 	end, steps)
+	if ok and after ~= nil then
+		-- A task is posted to the app that it was made with.
+		function scenes.app.post(_self: any, run: () -> ())
+			run()
+		end
+		ok, e = pcall(after)
+	end
+	Timer.instance():clear()
 	Groups.clear()
 	Time.clear()
+	erekir.sectors, erekir.generator = sectors, generator
 	for block, was in had do
 		block.mapColor, block.decoration = was[1], was[2]
 	end
@@ -646,7 +676,7 @@ local function play(name: string, before: (() -> ())?)
 	end
 end
 
-return {
+return keep({ Core, Vars, Version }, {
 	["a map's information is written, and opens its dialogs, as in Java"] = function()
 		play("info")
 	end,
@@ -671,6 +701,17 @@ return {
 	["a phone's screen is as in Java"] = function()
 		play("mobile", function()
 			Vars.mobile = true
+		end, function()
+			-- Java's timer is a thread, so its vectors don't have this: each time it's shown, the screen tells the platform
+			-- what the player does ten ticks later.
+			local now, asked = Time.nanos() // 1000000, 0
+			function Vars.platform.updateRPC()
+				asked += 1
+			end
+			Timer.instance():update(now + 160, 0)
+			assert.equal(asked, 0)
+			Timer.instance():update(now + 170, 0)
+			assert.truthy(asked > 0)
 		end)
 	end,
 	["a map goes to Steam's workshop as in Java"] = function()
@@ -685,4 +726,4 @@ return {
 			end
 		end)
 	end,
-}
+})
