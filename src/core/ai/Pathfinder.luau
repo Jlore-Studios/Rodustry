@@ -804,6 +804,8 @@ function Pathfinder.new(): Pathfinder
 end
 
 -- Packs a tile into its internal representation.
+local CoreBlock: any = nil
+
 function Pathfinder.packTile(self: Pathfinder, tile: any): number
 	local isNearLiquid, isNearSolid, isNearLegSolid, isNearGround = false, false, false, false
 	local isSolid, allDeep = tile:solid(), tile:isDeep()
@@ -854,7 +856,8 @@ function Pathfinder.packTile(self: Pathfinder, tile: any): number
 	end
 
 	local tid = tile:getTeamID()
-	local CoreBlock = (require :: any)("../world/blocks/storage/CoreBlock")
+	-- Kept: this runs for each tile of a map, and under Lune each call of require reads the disk.
+	CoreBlock = CoreBlock or (require :: any)("../world/blocks/storage/CoreBlock")
 
 	return PathTile.get(
 		if tile.build == nil
