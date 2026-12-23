@@ -813,7 +813,7 @@ powerreplay.ops, powerreplay.block, powerreplay.buildAt, powerreplay.buildings, 
 
 function powerreplay.run(scenario: any)
 	local headless, world, wasIndexer = Vars.headless, Vars.world, Vars.indexer
-	local maxRange = PowerNode.maxRange
+	local maxRange, returnInt = PowerNode.maxRange, PowerNode.returnInt
 	Vars.headless = true
 	Vars.indexer = indexer
 	listeners.add(listening)
@@ -835,7 +835,7 @@ function powerreplay.run(scenario: any)
 	listeners.remove(listening)
 	listeners.remove(worldListening)
 	Vars.headless, Vars.world, Vars.indexer = headless, world, wasIndexer
-	PowerNode.maxRange = maxRange
+	PowerNode.maxRange, PowerNode.returnInt = maxRange, returnInt
 	Time.setDeltaProvider(function(): number
 		return 1
 	end)

@@ -9,8 +9,7 @@
 --
 -- Partial (port/status.json). Not yet ported:
 -- - locales, the languages a player can pick: init() sorts them by the names LanguageDialog has for them.
--- - loadSettings' last step on a client, Fonts.loadExtraFonts, which errors once the app runs it.
--- - The globals whose classes aren't: emptyMap (Map), becontrol and netClient.
+-- - The globals whose classes aren't: emptyMap (Map) and becontrol.
 -- charset, mainExecutor, javaPath, the caches of the server list and the web addresses are Java's own, or the platform's.
 local Color = require("./arc/graphics/Color")
 local ContentLoader = require("./core/ContentLoader")
@@ -620,11 +619,7 @@ function Vars.loadSettings()
 		if locale:toString() == "router" then
 			local Strings = (require :: any)("./arc/util/Strings")
 			local defBundle = I18NBundle.createBundle(Core.files:internal("bundles/bundle"))
-			local code = (require :: any)("./gen/Iconc").blockRouter
-			if code == nil then
-				error("Vars: not yet ported (Iconc.blockRouter)", 0)
-			end
-			local router = utf8.char(code)
+			local router = utf8.char((require :: any)("./gen/Iconc").blockRouter)
 			for _, s in Core.bundle:getKeys() do
 				local text = string.gsub(Strings.stripColors(defBundle:get(s)), utf8.charpattern, function(char)
 					return if string.find(char, "%s") ~= nil then char else router
@@ -641,11 +636,7 @@ function Vars.loadSettings()
 
 	if not Vars.headless then
 		Core.app:post(function()
-			local Fonts = (require :: any)("./java/Class").moduleOf("mindustry.ui.Fonts")
-			if Fonts == nil then
-				error("Vars: not yet ported (Fonts)", 0)
-			end
-			Fonts.loadExtraFonts()
+			(require :: any)("./ui/Fonts").loadExtraFonts()
 		end)
 	end
 end

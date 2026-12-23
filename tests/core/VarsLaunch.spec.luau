@@ -14,7 +14,6 @@ local Events = require("../../src/core/arc/Events")
 local Fi: any = require("../../src/core/arc/files/Fi")
 local FileSystem = require("../../src/core/java/FileSystem")
 local Files: any = require("../../src/core/arc/Files")
-local Iconc: any = require("../../src/core/gen/Iconc")
 local Locale = require("../../src/core/java/Locale")
 local Log: any = require("../../src/core/arc/util/Log")
 local MockApplication: any = require("../../src/core/arc/mock/MockApplication")
@@ -63,11 +62,7 @@ local function launching(test: () -> ()): () -> ()
 	return function()
 		local system, machine = FileSystem.current, Locale.getDefault()
 		local logger, formatter, level, useColors = Log.logger, Log.formatter, Log.level, Log.useColors
-		local router = Iconc.blockRouter
-		-- The ui lane's Iconc has it.
-		Iconc.blockRouter = router or 0xF88E
 		local ok, err = pcall(test)
-		Iconc.blockRouter = router
 		FileSystem.current = system
 		Locale.setDefault(machine)
 		Log.logger, Log.formatter, Log.level, Log.useColors = logger, formatter, level, useColors
@@ -156,6 +151,21 @@ return keep({ Core, Vars }, {
 				`case {i}`
 			)
 			assert.equal(Core.settings.shouldAutosave, false)
+
+			-- What a client posts loads the fonts of the languages that need their own.
+			local Fonts: any = require("../../src/core/ui/Fonts")
+			local loadExtraFonts, loaded = Fonts.loadExtraFonts, 0
+			Fonts.loadExtraFonts = function()
+				loaded += 1
+			end
+			local ok, err = pcall(function()
+				for _, run in Core.app.posted do
+					run()
+				end
+			end)
+			Fonts.loadExtraFonts = loadExtraFonts
+			assert.truthy(ok, tostring(err))
+			assert.equal(loaded, case.after.posts, `case {i}, the fonts`)
 		end
 		assert.equal(#java.settings.cases, 12)
 	end),

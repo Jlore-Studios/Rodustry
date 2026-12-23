@@ -33,12 +33,11 @@ See [LANES.md](../LANES.md). The rules for a block's building class are in
 
 1. `World.loadSector` and `setSectorRules`, once `Map` and `SaveIO` are in (`lane/production-06-saves`, which has
    `loadMap` already).
-2. What waits for the ui lane's `Bar`, `Styles` and `Fonts`: `BuildingComp`'s `display`, `displayConsumption`,
-   `displayBars` and `drawDisabled`, `Tile.display`, `Block.drawPlaceText` and the bars' contents, and
-   `ItemSelection.buildTable`.
-3. `Vars.locales`, once the ui lane has `LanguageDialog`'s names; `emptyMap`, `becontrol` and `netClient`, once their
-   classes are in. `loadSettings` on a client posts `Fonts.loadExtraFonts`, which errors until the ui lane's `Fonts` is
-   merged, and the router language needs its `Iconc`.
+2. The tables a player is shown (slice 8), now that `Bar`, `Styles` and `Fonts` are in: `BuildingComp`'s `display` and
+   `displayConsumption`, `Tile.display`, the bars' contents in `Block`, and the consumers' `build`.
+   `lane/payloads-08-menus` has `ItemSelection.buildTable` and `BuildingComp.deselect`.
+3. `Vars.locales`, once the ui lane has `LanguageDialog`'s names; `emptyMap` and `becontrol`, once their classes are
+   in.
 
 ## Decisions
 
