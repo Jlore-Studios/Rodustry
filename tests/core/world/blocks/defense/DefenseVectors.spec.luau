@@ -1170,7 +1170,7 @@ tests["ShockwaveTower wears down the bullets around it"] = function()
 end
 
 tests["BaseShield absorbs bullets and pushes units out"] = function()
-	local asked, expected = 0, 0
+	local asked, wanted = 0, 0
 	with("Units", {
 		nearbyEnemies = function(team: any, x: number, y: number, radius: number, cons: any)
 			assert.equal(team, Team.sharded)
@@ -1191,12 +1191,12 @@ tests["BaseShield absorbs bullets and pushes units out"] = function()
 				fire(160, 160, 200, 3)
 				build:updateTile()
 				if build:radius() > 1 then
-					expected += 1
+					wanted += 1
 				end
 				row(S, build.smoothRadius, build:radius())
 			end
 			-- It looks for units to push on every update that its shield is up.
-			assert.equal(asked, expected)
+			assert.equal(asked, wanted)
 			assert.equal(asked > 0, true)
 			BaseShield.paramBuild = build
 			for i = 0, 79 do
