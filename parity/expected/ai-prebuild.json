@@ -1,0 +1,231 @@
+{"scenario": "ai-prebuild", "samples": [
+{"tick": 0, "builds": [
+  {"at": "30,16", "block": "duo", "team": "crux", "rotation": 0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "18,18", "block": "mechanical-drill", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "20,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 0.0, "items": {}},
+  {"at": "21,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 0.0, "items": {}},
+  {"at": "22,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 0.0, "items": {}},
+  {"at": "23,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 0.0, "items": {}},
+  {"at": "32,20", "block": "silicon-smelter", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "26,24", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 0.0, "items": {"copper": 90, "lead": 60}}], "cores": {"crux": {"copper": 90, "lead": 60}}, "unitList": [
+  {"type": "poly", "team": "crux", "x": 192.0, "y": 144.0, "rotation": 180.0, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "plans.size": 0, "mineTile": null, "controller().collectingItems": false, "controller().collectBlock": null, "controller().lastTargetItem": null, "stack.amount": 0}], "rand": "8de30ea50ab309e5,b463e00d661948c3"},
+{"tick": 60, "builds": [
+  {"at": "30,16", "block": "build1", "team": "crux", "rotation": 1, "health": 10.0, "efficiency": 1.0},
+  {"at": "18,18", "block": "mechanical-drill", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "20,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "21,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "22,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "23,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "32,20", "block": "silicon-smelter", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "26,24", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 20, "lead": 35}}], "cores": {"crux": {"copper": 20, "lead": 35}}, "unitList": [
+  {"type": "poly", "team": "crux", "x": 155.33478, "y": 136.97354, "rotation": 353.9499, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "plans.size": 1, "mineTile": null, "controller().collectingItems": false, "controller().collectBlock": null, "controller().lastTargetItem": null, "stack.amount": 0},
+  {"type": "alpha", "team": "crux", "x": 184.53221, "y": 203.6277, "rotation": 306.2576, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI"}], "rand": "cd2a23ccad1cade8,4ab3120e0a17dc24"},
+{"tick": 120, "builds": [
+  {"at": "30,16", "block": "duo", "team": "crux", "rotation": 1, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "18,18", "block": "mechanical-drill", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "20,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "21,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "22,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "23,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "32,20", "block": "silicon-smelter", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "26,24", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 11, "lead": 35}}], "cores": {"crux": {"copper": 11, "lead": 35}}, "unitList": [
+  {"type": "poly", "team": "crux", "x": 132.69788, "y": 137.22865, "rotation": 173.84932, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "plans.size": 0, "mineTile": null, "controller().collectingItems": false, "controller().collectBlock": null, "controller().lastTargetItem": null, "stack.amount": 0},
+  {"type": "alpha", "team": "crux", "x": 189.35551, "y": 193.10938, "rotation": 306.2511, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI"}], "rand": "7ba61f4163e1c9ea,ab668c8db852501d"},
+{"tick": 180, "builds": [
+  {"at": "30,16", "block": "duo", "team": "crux", "rotation": 1, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "18,18", "block": "mechanical-drill", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "20,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "21,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "22,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "23,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "32,20", "block": "silicon-smelter", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "26,24", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 11, "lead": 35}}], "cores": {"crux": {"copper": 11, "lead": 35}}, "unitList": [
+  {"type": "poly", "team": "crux", "x": 131.09871, "y": 139.58574, "rotation": 173.84932, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "plans.size": 0, "mineTile": null, "controller().collectingItems": false, "controller().collectBlock": null, "controller().lastTargetItem": null, "stack.amount": 0},
+  {"type": "alpha", "team": "crux", "x": 190.15901, "y": 194.97295, "rotation": 306.2511, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI"}], "rand": "b2dc35433d4e236d,c30c7eb79e4f4dc1"},
+{"tick": 240, "builds": [
+  {"at": "30,16", "block": "duo", "team": "crux", "rotation": 1, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "18,18", "block": "mechanical-drill", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "20,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "21,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 1}},
+  {"at": "22,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "23,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "32,20", "block": "silicon-smelter", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "26,24", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 11, "lead": 35}}], "cores": {"crux": {"copper": 11, "lead": 35}}, "unitList": [
+  {"type": "poly", "team": "crux", "x": 133.0198, "y": 138.34096, "rotation": 173.84932, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "plans.size": 0, "mineTile": null, "controller().collectingItems": false, "controller().collectBlock": null, "controller().lastTargetItem": null, "stack.amount": 0},
+  {"type": "alpha", "team": "crux", "x": 191.34041, "y": 192.93727, "rotation": 306.2511, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI"}], "rand": "12913e113ffa697e,407bd53087769082"},
+{"tick": 300, "builds": [
+  {"at": "18,18", "block": "mechanical-drill", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "20,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "21,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "22,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "23,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 1}},
+  {"at": "32,20", "block": "silicon-smelter", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "26,24", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 11, "lead": 35}}], "cores": {"crux": {"copper": 11, "lead": 35}}, "unitList": [
+  {"type": "poly", "team": "crux", "x": 130.72327, "y": 137.93404, "rotation": 173.84932, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "plans.size": 1, "mineTile": null, "controller().collectingItems": true, "controller().collectBlock": "duo", "controller().lastTargetItem": null, "stack.amount": 0},
+  {"type": "alpha", "team": "crux", "x": 189.11787, "y": 193.63493, "rotation": 306.2511, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI"}], "rand": "95947afc495de2d3,85fece4bc5e65760"},
+{"tick": 360, "builds": [
+  {"at": "30,16", "block": "build1", "team": "crux", "rotation": 1, "health": 10.0, "efficiency": 1.0},
+  {"at": "18,18", "block": "mechanical-drill", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "20,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "21,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "22,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "23,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 1}},
+  {"at": "32,20", "block": "silicon-smelter", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "26,24", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"lead": 35}}], "cores": {"crux": {"lead": 35}}, "unitList": [
+  {"type": "poly", "team": "crux", "x": 132.14018, "y": 139.78403, "rotation": 158.8493, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "plans.size": 1, "mineTile": null, "controller().collectingItems": true, "controller().collectBlock": "duo", "controller().lastTargetItem": "copper", "stack.amount": 0},
+  {"type": "alpha", "team": "crux", "x": 191.2289, "y": 194.62154, "rotation": 307.76416, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI"}], "rand": "f88b8d43e91f6998,6e2ba0113f8a4338"},
+{"tick": 420, "builds": [
+  {"at": "30,16", "block": "build1", "team": "crux", "rotation": 1, "health": 10.0, "efficiency": 1.0},
+  {"at": "18,18", "block": "mechanical-drill", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "20,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "21,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "22,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 1}},
+  {"at": "23,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 1}},
+  {"at": "32,20", "block": "silicon-smelter", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "26,24", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"lead": 35}}], "cores": {"crux": {"lead": 35}}, "unitList": [
+  {"type": "poly", "team": "crux", "x": 211.80879, "y": 200.25601, "rotation": 40.105774, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "plans.size": 1, "mineTile": "30,28", "controller().collectingItems": true, "controller().collectBlock": "duo", "controller().lastTargetItem": "copper", "stack.amount": 0},
+  {"type": "alpha", "team": "crux", "x": 215.825, "y": 209.19955, "rotation": 31.475828, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI", "stack": {"copper": 4}}], "rand": "1635698448d92594,aeae1444dd74433f"},
+{"tick": 480, "builds": [
+  {"at": "30,16", "block": "build1", "team": "crux", "rotation": 1, "health": 10.0, "efficiency": 1.0},
+  {"at": "18,18", "block": "mechanical-drill", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "20,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "21,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "22,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "23,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}},
+  {"at": "32,20", "block": "silicon-smelter", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "26,24", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"lead": 35}}], "cores": {"crux": {"lead": 35}}, "unitList": [
+  {"type": "poly", "team": "crux", "x": 212.54948, "y": 203.3626, "rotation": 36.936077, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"copper": 4}, "plans.size": 1, "mineTile": "30,28", "controller().collectingItems": true, "controller().collectBlock": "duo", "controller().lastTargetItem": "copper", "stack.amount": 4},
+  {"type": "alpha", "team": "crux", "x": 216.33492, "y": 212.95287, "rotation": 25.023619, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI", "stack": {"copper": 10}}], "rand": "bcf2a74966784ba0,05a0e5fd099c2d73"},
+{"tick": 540, "builds": [
+  {"at": "30,16", "block": "build1", "team": "crux", "rotation": 1, "health": 10.0, "efficiency": 1.0},
+  {"at": "18,18", "block": "mechanical-drill", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "20,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 1}},
+  {"at": "21,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "22,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "23,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}},
+  {"at": "32,20", "block": "silicon-smelter", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "26,24", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"lead": 35}}], "cores": {"crux": {"lead": 35}}, "unitList": [
+  {"type": "poly", "team": "crux", "x": 214.5459, "y": 202.28049, "rotation": 40.47359, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"copper": 7}, "plans.size": 1, "mineTile": "30,28", "controller().collectingItems": true, "controller().collectBlock": "duo", "controller().lastTargetItem": "copper", "stack.amount": 7},
+  {"type": "alpha", "team": "crux", "x": 216.59146, "y": 212.22012, "rotation": 26.712812, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI", "stack": {"copper": 16}}], "rand": "ad89bf48d66a1501,4d512f5ecb6534ac"},
+{"tick": 600, "builds": [
+  {"at": "30,16", "block": "build1", "team": "crux", "rotation": 1, "health": 10.0, "efficiency": 1.0},
+  {"at": "18,18", "block": "mechanical-drill", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "20,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "21,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "22,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 1}},
+  {"at": "23,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}},
+  {"at": "32,20", "block": "silicon-smelter", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "26,24", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"lead": 35}}], "cores": {"crux": {"lead": 35}}, "unitList": [
+  {"type": "poly", "team": "crux", "x": 213.26138, "y": 201.01746, "rotation": 40.680004, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"copper": 10}, "plans.size": 1, "mineTile": "30,28", "controller().collectingItems": true, "controller().collectBlock": "duo", "controller().lastTargetItem": "copper", "stack.amount": 10},
+  {"type": "alpha", "team": "crux", "x": 213.99265, "y": 211.54713, "rotation": 25.58598, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI", "stack": {"copper": 22}}], "rand": "c42214023445be1b,9c0d17ef05c0455b"},
+{"tick": 660, "builds": [
+  {"at": "30,16", "block": "build1", "team": "crux", "rotation": 1, "health": 10.0, "efficiency": 1.0},
+  {"at": "18,18", "block": "mechanical-drill", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "20,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "21,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "22,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "23,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}},
+  {"at": "32,20", "block": "silicon-smelter", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "26,24", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"lead": 35}}], "cores": {"crux": {"lead": 35}}, "unitList": [
+  {"type": "poly", "team": "crux", "x": 213.78804, "y": 203.55011, "rotation": 37.96052, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"copper": 13}, "plans.size": 1, "mineTile": "30,28", "controller().collectingItems": true, "controller().collectBlock": "duo", "controller().lastTargetItem": "copper", "stack.amount": 13},
+  {"type": "alpha", "team": "crux", "x": 215.24019, "y": 213.59233, "rotation": 22.799168, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI", "stack": {"copper": 28}}], "rand": "c485b674b598304b,c1fefbf0ea8c79c7"},
+{"tick": 720, "builds": [
+  {"at": "30,16", "block": "build1", "team": "crux", "rotation": 1, "health": 10.0, "efficiency": 1.0},
+  {"at": "18,18", "block": "mechanical-drill", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "20,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "21,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 1}},
+  {"at": "22,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "23,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}},
+  {"at": "32,20", "block": "silicon-smelter", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "26,24", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 30, "lead": 35}}], "cores": {"crux": {"copper": 30, "lead": 35}}, "unitList": [
+  {"type": "poly", "team": "crux", "x": 215.17252, "y": 201.38127, "rotation": 42.334698, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"copper": 16}, "plans.size": 1, "mineTile": "30,28", "controller().collectingItems": true, "controller().collectBlock": "duo", "controller().lastTargetItem": "copper", "stack.amount": 16},
+  {"type": "alpha", "team": "crux", "x": 215.69972, "y": 211.71292, "rotation": 26.822678, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI", "stack": {"copper": 4}}], "rand": "e10e4bfbc4dd3171,1365070df59e95f8"},
+{"tick": 780, "builds": [
+  {"at": "30,16", "block": "build1", "team": "crux", "rotation": 1, "health": 10.0, "efficiency": 1.0},
+  {"at": "18,18", "block": "mechanical-drill", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "20,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "21,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "22,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 1}},
+  {"at": "23,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}},
+  {"at": "32,20", "block": "silicon-smelter", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "26,24", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 30, "lead": 35}}], "cores": {"crux": {"copper": 30, "lead": 35}}, "unitList": [
+  {"type": "poly", "team": "crux", "x": 213.03279, "y": 201.91896, "rotation": 39.311077, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"copper": 19}, "plans.size": 1, "mineTile": "30,28", "controller().collectingItems": true, "controller().collectBlock": "duo", "controller().lastTargetItem": "copper", "stack.amount": 19},
+  {"type": "alpha", "team": "crux", "x": 213.8515, "y": 213.13211, "rotation": 22.568794, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI", "stack": {"copper": 10}}], "rand": "873de6fd917bcace,e9fcc0419a86de9d"},
+{"tick": 840, "builds": [
+  {"at": "30,16", "block": "build1", "team": "crux", "rotation": 1, "health": 10.0, "efficiency": 1.0},
+  {"at": "18,18", "block": "mechanical-drill", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "20,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "21,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "22,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 1}},
+  {"at": "23,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}},
+  {"at": "32,20", "block": "silicon-smelter", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "26,24", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 30, "lead": 35}}], "cores": {"crux": {"copper": 30, "lead": 35}}, "unitList": [
+  {"type": "poly", "team": "crux", "x": 215.06523, "y": 203.22592, "rotation": 39.79902, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"copper": 22}, "plans.size": 1, "mineTile": "30,28", "controller().collectingItems": true, "controller().collectBlock": "duo", "controller().lastTargetItem": "copper", "stack.amount": 22},
+  {"type": "alpha", "team": "crux", "x": 216.17302, "y": 213.33391, "rotation": 24.115486, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI", "stack": {"copper": 16}}], "rand": "1843c2ab9cbe4a66,73ccbbf7366b25ef"},
+{"tick": 900, "builds": [
+  {"at": "30,16", "block": "build1", "team": "crux", "rotation": 1, "health": 10.0, "efficiency": 1.0},
+  {"at": "18,18", "block": "mechanical-drill", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "20,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "21,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 1}},
+  {"at": "22,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 1}},
+  {"at": "23,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}},
+  {"at": "32,20", "block": "silicon-smelter", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "26,24", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 30, "lead": 35}}], "cores": {"crux": {"copper": 30, "lead": 35}}, "unitList": [
+  {"type": "poly", "team": "crux", "x": 214.45479, "y": 200.88692, "rotation": 42.138573, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"copper": 26}, "plans.size": 1, "mineTile": "30,28", "controller().collectingItems": true, "controller().collectBlock": "duo", "controller().lastTargetItem": "copper", "stack.amount": 26},
+  {"type": "alpha", "team": "crux", "x": 214.60876, "y": 211.73242, "rotation": 25.787054, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI", "stack": {"copper": 22}}], "rand": "8dd1e9cba39d3452,17490c10729cadcc"},
+{"tick": 960, "builds": [
+  {"at": "30,16", "block": "build1", "team": "crux", "rotation": 1, "health": 10.0, "efficiency": 1.0},
+  {"at": "18,18", "block": "mechanical-drill", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "20,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "21,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "22,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}},
+  {"at": "23,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}},
+  {"at": "32,20", "block": "silicon-smelter", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "26,24", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 30, "lead": 35}}], "cores": {"crux": {"copper": 30, "lead": 35}}, "unitList": [
+  {"type": "poly", "team": "crux", "x": 213.38057, "y": 202.95476, "rotation": 38.329887, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"copper": 29}, "plans.size": 1, "mineTile": "30,28", "controller().collectingItems": true, "controller().collectBlock": "duo", "controller().lastTargetItem": "copper", "stack.amount": 29},
+  {"type": "alpha", "team": "crux", "x": 214.61084, "y": 214.06259, "rotation": 21.375538, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI", "stack": {"copper": 28}}], "rand": "1c9e867977ff852e,1d1f4641f8e9b3fc"},
+{"tick": 1020, "builds": [
+  {"at": "30,16", "block": "duo", "team": "crux", "rotation": 1, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "18,18", "block": "mechanical-drill", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "20,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 1}},
+  {"at": "21,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "22,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}},
+  {"at": "23,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}},
+  {"at": "32,20", "block": "silicon-smelter", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "26,24", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 66, "lead": 35}}], "cores": {"crux": {"copper": 66, "lead": 35}}, "unitList": [
+  {"type": "poly", "team": "crux", "x": 213.55956, "y": 204.92982, "rotation": 35.801105, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"copper": 1}, "plans.size": 0, "mineTile": "30,28", "controller().collectingItems": false, "controller().collectBlock": "duo", "controller().lastTargetItem": "copper", "stack.amount": 1},
+  {"type": "alpha", "team": "crux", "x": 216.75603, "y": 214.55179, "rotation": 22.120728, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI", "stack": {"copper": 3}}], "rand": "4b92aded674beb25,4fedecbd67e566be"},
+{"tick": 1080, "builds": [
+  {"at": "30,16", "block": "duo", "team": "crux", "rotation": 1, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "18,18", "block": "mechanical-drill", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "20,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "21,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "22,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}},
+  {"at": "23,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}},
+  {"at": "32,20", "block": "silicon-smelter", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "26,24", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 66, "lead": 35}}], "cores": {"crux": {"copper": 66, "lead": 35}}, "unitList": [
+  {"type": "poly", "team": "crux", "x": 211.20622, "y": 204.43736, "rotation": 34.192432, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"copper": 4}, "plans.size": 0, "mineTile": "30,28", "controller().collectingItems": false, "controller().collectBlock": "duo", "controller().lastTargetItem": "copper", "stack.amount": 4},
+  {"type": "alpha", "team": "crux", "x": 214.47363, "y": 214.87575, "rotation": 19.669172, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI", "stack": {"copper": 9}}], "rand": "5e4f4247b0f3107e,e9d19e996f4851f8"},
+{"tick": 1140, "builds": [
+  {"at": "30,16", "block": "duo", "team": "crux", "rotation": 1, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "18,18", "block": "mechanical-drill", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "20,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "21,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "22,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}},
+  {"at": "23,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}},
+  {"at": "32,20", "block": "silicon-smelter", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "26,24", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 66, "lead": 35}}], "cores": {"crux": {"copper": 66, "lead": 35}}, "unitList": [
+  {"type": "poly", "team": "crux", "x": 212.18614, "y": 206.5705, "rotation": 32.07324, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"copper": 8}, "plans.size": 0, "mineTile": "30,28", "controller().collectingItems": false, "controller().collectBlock": "duo", "controller().lastTargetItem": "copper", "stack.amount": 8},
+  {"type": "alpha", "team": "crux", "x": 216.32437, "y": 216.29175, "rotation": 18.034159, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI", "stack": {"copper": 15}}], "rand": "c816f70d8df751ed,96068705c116e9d0"},
+{"tick": 1200, "builds": [
+  {"at": "30,16", "block": "duo", "team": "crux", "rotation": 1, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "18,18", "block": "mechanical-drill", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "20,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 1}},
+  {"at": "21,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {}},
+  {"at": "22,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}},
+  {"at": "23,18", "block": "conveyor", "team": "crux", "rotation": 0, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}},
+  {"at": "32,20", "block": "silicon-smelter", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "26,24", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 66, "lead": 35}}], "cores": {"crux": {"copper": 66, "lead": 35}}, "unitList": [
+  {"type": "poly", "team": "crux", "x": 212.83913, "y": 204.23744, "rotation": 36.04014, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"copper": 11}, "plans.size": 0, "mineTile": "30,28", "controller().collectingItems": false, "controller().collectBlock": "duo", "controller().lastTargetItem": "copper", "stack.amount": 11},
+  {"type": "alpha", "team": "crux", "x": 215.97188, "y": 214.13748, "rotation": 22.316017, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI", "stack": {"copper": 21}}], "rand": "0f2ba3b8029487ce,e9ce478294d1e97b"}
+]}

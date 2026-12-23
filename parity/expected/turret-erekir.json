@@ -1,0 +1,130 @@
+{"scenario": "turret-erekir", "samples": [
+{"tick": 0, "builds": [
+  {"at": "7,8", "block": "breach", "team": "sharded", "rotation": 90.0, "health": 1620.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 8, "reloadCounter": 0.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 0.0, "totalShots": 0, "barrelCounter": 0, "target": null},
+  {"at": "7,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "liquids": {}},
+  {"at": "7,18", "block": "diffuse", "team": "sharded", "rotation": 90.0, "health": 1890.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 4, "reloadCounter": 0.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 0.0, "totalShots": 0, "barrelCounter": 0, "target": null}], "unitList": [
+  {"type": "stell", "team": "crux", "x": 176.0, "y": 64.0, "rotation": 180.0, "health": 850.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "stell", "team": "crux", "x": 144.0, "y": 144.0, "rotation": 180.0, "health": 850.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "elude", "team": "crux", "x": 144.0, "y": 160.0, "rotation": 180.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "42eca3eac14a2789,4fd24b8dcdb5dbe8"},
+{"tick": 25, "builds": [
+  {"at": "7,8", "block": "breach", "team": "sharded", "rotation": 81.0, "health": 1620.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 8, "reloadCounter": 41.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 0.3439, "totalShots": 0, "barrelCounter": 0, "target": "stell"},
+  {"at": "7,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 10000.0}},
+  {"at": "7,18", "block": "diffuse", "team": "sharded", "rotation": 72.0, "health": 1836.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 4, "reloadCounter": 25.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 0.40951002, "totalShots": 0, "barrelCounter": 0, "target": "stell"}], "unitList": [
+  {"type": "stell", "team": "crux", "x": 176.0, "y": 64.0, "rotation": 180.0, "health": 850.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "stell", "team": "crux", "x": 144.0, "y": 144.0, "rotation": 180.0, "health": 850.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "elude", "team": "crux", "x": 144.0, "y": 160.0, "rotation": 190.30478, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 68, "team": "crux", "x": 112.25, "y": 64.01231, "rotation": 179.98894, "time": 16.0, "damage": 30.0, "vel.x": -4.0, "vel.y": 7.6640444E-4, "lifetime": 40.0}], "rand": "e85eda39f8ccc667,0284da4651733cdf"},
+{"tick": 50, "builds": [
+  {"at": "7,8", "block": "breach", "team": "sharded", "rotation": 43.5, "health": 1590.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 6, "reloadCounter": 3.5, "heat": 0.95, "curRecoil": 0.975, "shootWarmup": 0.9528987, "totalShots": 1, "barrelCounter": 0, "target": "stell"},
+  {"at": "7,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9999.75}},
+  {"at": "7,18", "block": "diffuse", "team": "sharded", "rotation": 39.0, "health": 1836.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 1, "reloadCounter": 0.0, "heat": 0.29999983, "curRecoil": 0.53333294, "shootWarmup": 0.18637674, "totalShots": 15, "barrelCounter": 0, "target": "stell"}], "unitList": [
+  {"type": "stell", "team": "crux", "x": 176.0, "y": 64.0, "rotation": 180.0, "health": 850.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "stell", "team": "crux", "x": 144.0, "y": 144.0, "rotation": 180.0, "health": 850.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "elude", "team": "crux", "x": 147.08643, "y": 156.86398, "rotation": 179.47925, "health": 540.5, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 167, "team": "sharded", "x": 102.448685, "y": 248.20035, "rotation": 67.15948, "time": 15.0, "damage": 30.75, "vel.x": 3.0402586, "vel.y": 7.218178, "lifetime": 20.0},
+  {"type": 97, "team": "crux", "x": 107.920135, "y": 131.85938, "rotation": 170.16731, "time": 10.0, "damage": 12.0, "vel.x": -4.926551, "vel.y": 0.85386455, "lifetime": 30.0},
+  {"type": 97, "team": "crux", "x": 104.24857, "y": 138.80832, "rotation": 173.85866, "time": 10.0, "damage": 12.0, "vel.x": -4.9713025, "vel.y": 0.53490764, "lifetime": 30.0},
+  {"type": 167, "team": "sharded", "x": 162.24033, "y": 182.64412, "rotation": 19.127249, "time": 15.0, "damage": 30.75, "vel.x": 7.311091, "vel.y": 2.5355797, "lifetime": 20.0},
+  {"type": 167, "team": "sharded", "x": 148.87071, "y": 184.90788, "rotation": 22.994328, "time": 15.0, "damage": 30.75, "vel.x": 6.356119, "vel.y": 2.6972775, "lifetime": 20.0},
+  {"type": 167, "team": "sharded", "x": 150.89836, "y": 193.68243, "rotation": 27.081203, "time": 15.0, "damage": 30.75, "vel.x": 6.500952, "vel.y": 3.324028, "lifetime": 20.0},
+  {"type": 167, "team": "sharded", "x": 152.32542, "y": 202.57664, "rotation": 30.948456, "time": 15.0, "damage": 30.75, "vel.x": 6.6028857, "vel.y": 3.959339, "lifetime": 20.0},
+  {"type": 167, "team": "sharded", "x": 138.13945, "y": 202.14684, "rotation": 35.101383, "time": 15.0, "damage": 30.75, "vel.x": 5.5896015, "vel.y": 3.9286299, "lifetime": 20.0},
+  {"type": 167, "team": "sharded", "x": 139.01453, "y": 211.40312, "rotation": 39.078465, "time": 15.0, "damage": 30.75, "vel.x": 5.652107, "vel.y": 4.589801, "lifetime": 20.0},
+  {"type": 167, "team": "sharded", "x": 139.97844, "y": 222.03685, "rotation": 43.07744, "time": 15.0, "damage": 30.75, "vel.x": 5.7209563, "vel.y": 5.3493447, "lifetime": 20.0},
+  {"type": 167, "team": "sharded", "x": 132.15276, "y": 224.7913, "rotation": 47.054405, "time": 15.0, "damage": 30.75, "vel.x": 5.161978, "vel.y": 5.546101, "lifetime": 20.0},
+  {"type": 167, "team": "sharded", "x": 124.27733, "y": 227.2546, "rotation": 51.20718, "time": 15.0, "damage": 30.75, "vel.x": 4.5994473, "vel.y": 5.7220464, "lifetime": 20.0},
+  {"type": 167, "team": "sharded", "x": 119.98425, "y": 233.14418, "rotation": 55.052433, "time": 15.0, "damage": 30.75, "vel.x": 4.2928, "vel.y": 6.1427245, "lifetime": 20.0},
+  {"type": 167, "team": "sharded", "x": 108.51388, "y": 227.61198, "rotation": 58.853783, "time": 15.0, "damage": 30.75, "vel.x": 3.4734902, "vel.y": 5.747579, "lifetime": 20.0},
+  {"type": 167, "team": "sharded", "x": 110.308304, "y": 245.66762, "rotation": 62.896824, "time": 15.0, "damage": 30.75, "vel.x": 3.601658, "vel.y": 7.037268, "lifetime": 20.0},
+  {"type": 164, "team": "sharded", "x": 60.24183, "y": 68.243454, "rotation": 45.010983, "time": 2.0, "damage": 71.25, "vel.x": 5.65577, "vel.y": 5.657939, "lifetime": 31.5}], "rand": "01640aaf719b1936,07ab0048a83bab49"},
+{"tick": 75, "builds": [
+  {"at": "7,8", "block": "breach", "team": "sharded", "rotation": 42.03388, "health": 1590.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 4, "reloadCounter": 26.0, "heat": 0.49999988, "curRecoil": 0.75000024, "shootWarmup": 0.9966186, "totalShots": 2, "barrelCounter": 0, "target": "stell"},
+  {"at": "7,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9999.75}},
+  {"at": "7,18", "block": "diffuse", "team": "sharded", "rotation": 39.0, "health": 1782.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 1, "reloadCounter": 0.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 0.013379947, "totalShots": 15, "barrelCounter": 0, "target": "stell"}], "unitList": [
+  {"type": "stell", "team": "crux", "x": 176.0, "y": 64.0, "rotation": 180.0, "health": 850.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "stell", "team": "crux", "x": 143.47778, "y": 142.8589, "rotation": 180.0, "health": 784.75, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "elude", "team": "crux", "x": 158.32947, "y": 147.42976, "rotation": 179.90747, "health": 470.25, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 164, "team": "sharded", "x": 113.925064, "y": 116.23739, "rotation": 42.04474, "time": 11.0, "damage": 71.25, "vel.x": 5.940982, "vel.y": 5.357679, "lifetime": 31.5},
+  {"type": 164, "team": "sharded", "x": 201.63617, "y": 209.69197, "rotation": 45.010983, "time": 27.0, "damage": 71.25, "vel.x": 5.65577, "vel.y": 5.657939, "lifetime": 31.5},
+  {"type": 68, "team": "crux", "x": 112.25, "y": 64.01231, "rotation": 179.98894, "time": 16.0, "damage": 30.0, "vel.x": -4.0, "vel.y": 7.6640444E-4, "lifetime": 40.0}], "rand": "fd4ae6a178419806,f46b4bca9fce9d63"},
+{"tick": 100, "builds": [
+  {"at": "7,8", "block": "breach", "team": "sharded", "rotation": 42.03388, "health": 1560.0, "efficiency": 0.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 0, "reloadCounter": 1.0, "heat": 0.84999996, "curRecoil": 0.9250001, "shootWarmup": 0.7287572, "totalShots": 4, "barrelCounter": 0, "target": "stell"},
+  {"at": "7,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 10000.0}},
+  {"at": "7,18", "block": "diffuse", "team": "sharded", "rotation": 39.0, "health": 1782.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 1, "reloadCounter": 0.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 9.605436E-4, "totalShots": 15, "barrelCounter": 0, "target": "stell"}], "unitList": [
+  {"type": "stell", "team": "crux", "x": 176.0, "y": 64.0, "rotation": 180.0, "health": 850.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "stell", "team": "crux", "x": 143.47778, "y": 142.8589, "rotation": 180.0, "health": 654.25, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "elude", "team": "crux", "x": 160.06027, "y": 145.67108, "rotation": 180.59744, "health": 329.75, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 97, "team": "crux", "x": 78.44145, "y": 152.30411, "rotation": 200.31375, "time": 19.0, "damage": 12.0, "vel.x": -4.573842, "vel.y": -1.6931612, "lifetime": 30.0},
+  {"type": 97, "team": "crux", "x": 74.66901, "y": 148.93634, "rotation": 194.82065, "time": 19.0, "damage": 12.0, "vel.x": -4.720551, "vel.y": -1.2490357, "lifetime": 30.0},
+  {"type": 164, "team": "sharded", "x": 167.39388, "y": 164.45651, "rotation": 42.04474, "time": 20.0, "damage": 71.25, "vel.x": 5.940982, "vel.y": 5.357679, "lifetime": 31.5},
+  {"type": 164, "team": "sharded", "x": 72.33821, "y": 78.73362, "rotation": 42.04474, "time": 4.0, "damage": 71.25, "vel.x": 5.940982, "vel.y": 5.357679, "lifetime": 31.5}], "rand": "0b83dc755c8a85c7,476c32bb003c73f4"},
+{"tick": 125, "builds": [
+  {"at": "7,8", "block": "breach", "team": "sharded", "rotation": 42.03388, "health": 1560.0, "efficiency": 0.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 0, "reloadCounter": 1.0, "heat": 0.0, "curRecoil": 0.30000043, "shootWarmup": 0.052317332, "totalShots": 4, "barrelCounter": 0, "target": "stell"},
+  {"at": "7,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 10000.0}},
+  {"at": "7,18", "block": "diffuse", "team": "sharded", "rotation": 39.0, "health": 1728.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 1, "reloadCounter": 0.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 6.895723E-5, "totalShots": 15, "barrelCounter": 0, "target": "stell"}], "unitList": [
+  {"type": "stell", "team": "crux", "x": 176.0, "y": 64.0, "rotation": 180.0, "health": 850.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "stell", "team": "crux", "x": 143.47778, "y": 142.8589, "rotation": 180.0, "health": 589.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "elude", "team": "crux", "x": 160.3423, "y": 145.38452, "rotation": 180.7077, "health": 259.5, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 164, "team": "sharded", "x": 220.86269, "y": 212.67564, "rotation": 42.04474, "time": 29.0, "damage": 71.25, "vel.x": 5.940982, "vel.y": 5.357679, "lifetime": 31.5},
+  {"type": 68, "team": "crux", "x": 112.25, "y": 64.01231, "rotation": 179.98894, "time": 16.0, "damage": 30.0, "vel.x": -4.0, "vel.y": 7.6640444E-4, "lifetime": 40.0},
+  {"type": 97, "team": "crux", "x": 146.59698, "y": 132.83388, "rotation": 207.13374, "time": 4.0, "damage": 12.0, "vel.x": -4.447901, "vel.y": -2.27942, "lifetime": 30.0},
+  {"type": 97, "team": "crux", "x": 148.14226, "y": 130.41322, "rotation": 218.12334, "time": 4.0, "damage": 12.0, "vel.x": -3.932821, "vel.y": -3.0863016, "lifetime": 30.0}], "rand": "4962ca796fc00656,8df67d4621a0cd84"},
+{"tick": 150, "builds": [
+  {"at": "7,8", "block": "breach", "team": "sharded", "rotation": 42.03388, "health": 1530.0, "efficiency": 0.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 0, "reloadCounter": 1.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 0.0037558507, "totalShots": 4, "barrelCounter": 0, "target": "stell"},
+  {"at": "7,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 10000.0}},
+  {"at": "7,18", "block": "diffuse", "team": "sharded", "rotation": 39.0, "health": 1704.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 1, "reloadCounter": 0.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 4.950427E-6, "totalShots": 15, "barrelCounter": 0, "target": "stell"}], "unitList": [
+  {"type": "stell", "team": "crux", "x": 176.0, "y": 64.0, "rotation": 180.0, "health": 850.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "stell", "team": "crux", "x": 143.47778, "y": 142.8589, "rotation": 180.0, "health": 589.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "elude", "team": "crux", "x": 160.38823, "y": 145.33783, "rotation": 180.72568, "health": 259.5, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "d4205a76d7caef5a,cefd940988e750b6"},
+{"tick": 175, "builds": [
+  {"at": "7,8", "block": "breach", "team": "sharded", "rotation": 42.03388, "health": 1530.0, "efficiency": 0.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 0, "reloadCounter": 1.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 2.6963174E-4, "totalShots": 4, "barrelCounter": 0, "target": "stell"},
+  {"at": "7,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 10000.0}},
+  {"at": "7,18", "block": "diffuse", "team": "sharded", "rotation": 39.0, "health": 1674.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 1, "reloadCounter": 0.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 3.553901E-7, "totalShots": 15, "barrelCounter": 0, "target": "stell"}], "unitList": [
+  {"type": "stell", "team": "crux", "x": 176.0, "y": 64.0, "rotation": 180.0, "health": 850.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "stell", "team": "crux", "x": 143.47778, "y": 142.8589, "rotation": 180.0, "health": 589.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "elude", "team": "crux", "x": 160.39574, "y": 145.33023, "rotation": 180.72853, "health": 259.5, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 97, "team": "crux", "x": 102.770325, "y": 155.55319, "rotation": 193.87581, "time": 13.0, "damage": 12.0, "vel.x": -4.8537736, "vel.y": -1.1990067, "lifetime": 30.0},
+  {"type": 68, "team": "crux", "x": 112.25, "y": 64.01231, "rotation": 179.98894, "time": 16.0, "damage": 30.0, "vel.x": -4.0, "vel.y": 7.6640444E-4, "lifetime": 40.0},
+  {"type": 97, "team": "crux", "x": 105.589226, "y": 161.4425, "rotation": 199.36896, "time": 13.0, "damage": 12.0, "vel.x": -4.7166877, "vel.y": -1.6581315, "lifetime": 30.0}], "rand": "8b1be4241933f268,1c21d78321f2c3d1"},
+{"tick": 200, "builds": [
+  {"at": "7,8", "block": "breach", "team": "sharded", "rotation": 42.03388, "health": 1500.0, "efficiency": 0.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 0, "reloadCounter": 1.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 1.9356807E-5, "totalShots": 4, "barrelCounter": 0, "target": "stell"},
+  {"at": "7,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 10000.0}},
+  {"at": "7,18", "block": "diffuse", "team": "sharded", "rotation": 39.0, "health": 1650.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 1, "reloadCounter": 0.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 2.551338E-8, "totalShots": 15, "barrelCounter": 0, "target": "stell"}], "unitList": [
+  {"type": "stell", "team": "crux", "x": 176.0, "y": 64.0, "rotation": 180.0, "health": 850.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "stell", "team": "crux", "x": 143.47778, "y": 142.8589, "rotation": 180.0, "health": 589.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "elude", "team": "crux", "x": 160.39584, "y": 145.33012, "rotation": 180.72989, "health": 259.5, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "5887a6c9a9e0542e,b4ec1b1b23ab0681"},
+{"tick": 225, "builds": [
+  {"at": "7,8", "block": "breach", "team": "sharded", "rotation": 42.03388, "health": 1500.0, "efficiency": 0.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 0, "reloadCounter": 1.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 1.3896212E-6, "totalShots": 4, "barrelCounter": 0, "target": "stell"},
+  {"at": "7,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 10000.0}},
+  {"at": "7,18", "block": "diffuse", "team": "sharded", "rotation": 39.0, "health": 1596.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 1, "reloadCounter": 0.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 1.8316006E-9, "totalShots": 15, "barrelCounter": 0, "target": "stell"}], "unitList": [
+  {"type": "stell", "team": "crux", "x": 176.0, "y": 64.0, "rotation": 180.0, "health": 850.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "stell", "team": "crux", "x": 143.47778, "y": 142.8589, "rotation": 180.0, "health": 589.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "elude", "team": "crux", "x": 160.39584, "y": 145.33012, "rotation": 180.72989, "health": 259.5, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 68, "team": "crux", "x": 112.25, "y": 64.01231, "rotation": 179.98894, "time": 16.0, "damage": 30.0, "vel.x": -4.0, "vel.y": 7.6640444E-4, "lifetime": 40.0}], "rand": "c5cbf8ffbec1751d,5088a1664d397f84"},
+{"tick": 250, "builds": [
+  {"at": "7,8", "block": "breach", "team": "sharded", "rotation": 42.03388, "health": 1470.0, "efficiency": 0.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 0, "reloadCounter": 1.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 9.9760626E-8, "totalShots": 4, "barrelCounter": 0, "target": "stell"},
+  {"at": "7,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 10000.0}},
+  {"at": "7,18", "block": "diffuse", "team": "sharded", "rotation": 39.0, "health": 1596.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 1, "reloadCounter": 0.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 1.3149026E-10, "totalShots": 15, "barrelCounter": 0, "target": "stell"}], "unitList": [
+  {"type": "stell", "team": "crux", "x": 176.0, "y": 64.0, "rotation": 180.0, "health": 850.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "stell", "team": "crux", "x": 143.47778, "y": 142.8589, "rotation": 180.0, "health": 589.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "elude", "team": "crux", "x": 160.39584, "y": 145.33012, "rotation": 180.72989, "health": 259.5, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 97, "team": "crux", "x": 134.59712, "y": 166.76826, "rotation": 171.85922, "time": 7.0, "damage": 12.0, "vel.x": -4.9496145, "vel.y": 0.708037, "lifetime": 30.0},
+  {"type": 97, "team": "crux", "x": 132.05962, "y": 161.65402, "rotation": 182.86751, "time": 7.0, "damage": 12.0, "vel.x": -4.99374, "vel.y": -0.25012705, "lifetime": 30.0}], "rand": "b8d0b4b0de60c66d,68fae2c5228f1450"},
+{"tick": 275, "builds": [
+  {"at": "7,8", "block": "breach", "team": "sharded", "rotation": 42.03388, "health": 1470.0, "efficiency": 0.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 0, "reloadCounter": 1.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 7.161796E-9, "totalShots": 4, "barrelCounter": 0, "target": "stell"},
+  {"at": "7,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 10000.0}},
+  {"at": "7,18", "block": "diffuse", "team": "sharded", "rotation": 39.0, "health": 1542.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 1, "reloadCounter": 0.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 9.439661E-12, "totalShots": 15, "barrelCounter": 0, "target": "stell"}], "unitList": [
+  {"type": "stell", "team": "crux", "x": 176.0, "y": 64.0, "rotation": 180.0, "health": 850.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "stell", "team": "crux", "x": 143.47778, "y": 142.8589, "rotation": 180.0, "health": 589.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "elude", "team": "crux", "x": 160.39584, "y": 145.33012, "rotation": 180.72989, "health": 259.5, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 68, "team": "crux", "x": 112.25, "y": 64.01231, "rotation": 179.98894, "time": 16.0, "damage": 30.0, "vel.x": -4.0, "vel.y": 7.6640444E-4, "lifetime": 40.0}], "rand": "d0bf25187e4f67a3,f7e183d5ac7e1029"},
+{"tick": 300, "builds": [
+  {"at": "7,8", "block": "breach", "team": "sharded", "rotation": 42.03388, "health": 1440.0, "efficiency": 0.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 0, "reloadCounter": 1.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 5.1414395E-10, "totalShots": 4, "barrelCounter": 0, "target": "stell"},
+  {"at": "7,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 10000.0}},
+  {"at": "7,18", "block": "diffuse", "team": "sharded", "rotation": 39.0, "health": 1542.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 1, "reloadCounter": 0.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 6.776714E-13, "totalShots": 15, "barrelCounter": 0, "target": "stell"}], "unitList": [
+  {"type": "stell", "team": "crux", "x": 176.0, "y": 64.0, "rotation": 180.0, "health": 850.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "stell", "team": "crux", "x": 143.47778, "y": 142.8589, "rotation": 180.0, "health": 589.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "elude", "team": "crux", "x": 160.39584, "y": 145.33012, "rotation": 180.72989, "health": 259.5, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 97, "team": "crux", "x": 86.99109, "y": 133.97322, "rotation": 162.08122, "time": 17.0, "damage": 12.0, "vel.x": -4.757469, "vel.y": 1.5383352, "lifetime": 30.0},
+  {"type": 97, "team": "crux", "x": 83.5139, "y": 137.94344, "rotation": 167.59642, "time": 17.0, "damage": 12.0, "vel.x": -4.8832946, "vel.y": 1.0739805, "lifetime": 30.0}], "rand": "9dd4761708e3d506,0cb5bbd93d6f8462"}
+]}

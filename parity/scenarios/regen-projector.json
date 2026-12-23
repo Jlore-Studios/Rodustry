@@ -1,0 +1,23 @@
+{
+  "about": "Regen projectors that heal in a square ahead, one with phase fabric, and stop once all is whole.",
+  "pending": "the world's tiles and buildings (world), blocks (defense), power (power)",
+  "map": {"width": 36, "height": 30, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "regen-projector", "x": 8, "y": 8, "rotation": 0},
+    {"block": "power-source", "x": 8, "y": 10},
+    {"block": "liquid-source", "x": 8, "y": 6, "config": {"liquid": "hydrogen"}},
+    {"block": "regen-projector", "x": 8, "y": 20, "rotation": 0, "items": {"phase-fabric": 1}},
+    {"block": "power-source", "x": 8, "y": 22},
+    {"block": "liquid-source", "x": 8, "y": 18, "config": {"liquid": "hydrogen"}},
+    {"block": "tungsten-wall", "x": 12, "y": 8, "health": 200},
+    {"block": "tungsten-wall", "x": 14, "y": 10, "health": 200},
+    {"block": "tungsten-wall", "x": 30, "y": 8, "health": 200},
+    {"block": "tungsten-wall", "x": 12, "y": 20, "health": 200},
+    {"block": "tungsten-wall", "x": 16, "y": 18, "health": 200}
+  ],
+  "ticks": 400,
+  "sample": 40,
+  "metrics": ["builds", "rand"],
+  "probe": {"regen-projector": ["warmup", "totalTime", "optionalTimer", "anyTargets", "didRegen"]}
+}

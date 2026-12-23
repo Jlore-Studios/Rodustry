@@ -1,0 +1,26 @@
+{
+  "about": "A quell and a disrupt of the wave team that follow a tank, shoot what they pass, and go on alone without it.",
+  "pending": "the world's tiles and buildings (world), units (units, ai), damage and bullets (bullets)",
+  "map": {"width": 52, "height": 36, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-bastion", "x": 5, "y": 16}
+  ],
+  "units": [
+    {"type": "quell", "x": 36, "y": 10, "team": "crux", "rotation": 180, "ai": "FlyingFollowAI"},
+    {"type": "disrupt", "x": 40, "y": 24, "team": "crux", "rotation": 180, "ai": "FlyingFollowAI"},
+    {"type": "vanquish", "x": 28, "y": 16, "team": "crux", "rotation": 180},
+    {"type": "stell", "x": 12, "y": 16, "health": 3000}
+  ],
+  "actions": [
+    {"tick": 60, "do": "unit", "unit": 2, "moveTo": [20, 20]},
+    {"tick": 300, "do": "killUnit", "unit": 2}
+  ],
+  "ticks": 480,
+  "sample": 40,
+  "metrics": ["builds", "unitList", "bulletList", "rand"],
+  "probe": {
+    "quell": ["controller().following", "controller().target"],
+    "disrupt": ["controller().following", "controller().target"]
+  }
+}

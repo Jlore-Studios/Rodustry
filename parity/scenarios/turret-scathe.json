@@ -1,0 +1,19 @@
+{
+  "about": "A scathe, whose missile is a unit that flies on its own.",
+  "pending": "the world's tiles and buildings (world), turrets (defense), damage and bullets (bullets), units (units, ai)",
+  "map": {"width": 80, "height": 20, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "scathe", "x": 7, "y": 8, "ammo": {"carbide": 40}}
+  ],
+  "units": [
+    {"type": "conquer", "x": 60, "y": 8, "team": "crux", "rotation": 180}
+  ],
+  "ticks": 900,
+  "sample": 60,
+  "metrics": ["builds", "unitList", "rand"],
+  "probe": {
+    "scathe": ["totalAmmo", "rotation", "reloadCounter", "heat", "curRecoil", "shootWarmup", "totalShots", "barrelCounter", "target"],
+    "bullet": ["vel.x", "vel.y", "lifetime", "time"]
+  }
+}

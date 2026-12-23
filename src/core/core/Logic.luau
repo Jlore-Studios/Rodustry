@@ -16,6 +16,7 @@ local Time = require("../arc/util/Time")
 local Vars = require("../Vars")
 local EventType = require("../game/EventType")
 local GameState = require("./GameState")
+local Groups = require("../gen/Groups")
 
 local f32 = Num.f32
 local Trigger = EventType.Trigger
@@ -59,7 +60,7 @@ function Logic.play(_self: Logic)
 end
 
 function Logic.reset(_self: Logic)
-	-- Not yet ported: Groups.clear(). There are no entity groups yet.
+	Groups.clear()
 	Time.clear()
 	Events.fire(EventType.ResetEvent.new())
 	-- Not yet ported: world.tiles = new Tiles(0, 0) and state.data.unload().
