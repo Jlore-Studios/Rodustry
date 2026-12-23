@@ -10,6 +10,7 @@ local Block = require("../../../src/core/world/Block")
 local BlockFlag = require("../../../src/core/world/meta/BlockFlag")
 local BlockGroup = require("../../../src/core/world/meta/BlockGroup")
 local BuildVisibility = require("../../../src/core/world/meta/BuildVisibility")
+local Building = require("../../../src/core/entities/Building")
 local CacheLayer = require("../../../src/core/graphics/CacheLayer")
 local Category = require("../../../src/core/type/Category")
 local Color = require("../../../src/core/arc/graphics/Color")
@@ -161,23 +162,73 @@ return {
 		end)
 	end,
 
-	["initBuilding records the class and defaults buildType to Building's error"] = function()
+	["initBuilding records the class, and a block without a building class makes a plain Building"] = function()
 		withWorld(function()
 			local block = newBlock()
 			assert.equal(block.subclass, Block)
-			assert.errors(function()
-				block:newBuilding()
-			end, "not yet ported (Building)")
-			block.buildType = nil
-			assert.errors(function()
-				block:newBuilding()
-			end, "not yet ported (Building)")
+			local building = block:newBuilding()
+			assert.equal(getmetatable(building), Building)
+			assert.equal(building.block, nil, "create sets the block, as Java's does")
+			assert.truthy(block:newBuilding() ~= building, "each call makes a new one")
 			local Child = setmetatable({}, Block)
 			Child.__index = Child
 			local child = setmetatable({}, Child)
 			nextName += 1
 			Block.construct(child, `test-child-{nextName}`)
 			assert.equal(child.subclass, Child)
+			assert.equal(getmetatable(child:newBuilding()), Building)
+		end)
+	end,
+
+	["newBuilding makes the nearest building class up the block's class chain"] = function()
+		withWorld(function()
+			local made: { any } = {}
+			local Parent = setmetatable({}, Block) :: any
+			Parent.__index = Parent
+			local ParentBuild = setmetatable({}, Building) :: any
+			ParentBuild.__index = ParentBuild
+			Parent.buildClass = ParentBuild
+			function ParentBuild.construct(self: any, block: any)
+				Building.construct(self, block)
+				self.warmupField = 0
+				table.insert(made, block)
+			end
+			function ParentBuild.moduleBitmask(_self: any): number
+				return 77
+			end
+
+			local Child = setmetatable({}, Parent) :: any
+			Child.__index = Child
+			local GrandChild = setmetatable({}, Child) :: any
+			GrandChild.__index = GrandChild
+			local GrandChildBuild = setmetatable({}, ParentBuild) :: any
+			GrandChildBuild.__index = GrandChildBuild
+			GrandChild.buildClass = GrandChildBuild
+
+			local function make(class: any): any
+				nextName += 1
+				local block = setmetatable({}, class) :: any
+				Block.construct(block, `test-build-{nextName}`)
+				return block
+			end
+
+			local child = make(Child)
+			local building = child:newBuilding()
+			assert.equal(getmetatable(building), ParentBuild, "a class without one takes its superclass's")
+			assert.equal(made[1], child, "construct gets the outer block")
+			assert.equal(building.warmupField, 0)
+			assert.equal(building.timeScale, 1, "Building's own fields are set")
+			assert.equal(building:moduleBitmask(), 77)
+			assert.truthy(Building.instanceOf(building, ParentBuild))
+			assert.truthy(Building.instanceOf(building))
+			assert.truthy(not Building.instanceOf(building, GrandChildBuild))
+
+			local grand = make(GrandChild):newBuilding()
+			assert.equal(getmetatable(grand), GrandChildBuild)
+			assert.equal(grand.warmupField, 0, "an inherited construct runs")
+			assert.truthy(Building.instanceOf(grand, ParentBuild))
+			assert.truthy(not Building.instanceOf(child))
+			assert.truthy(not Building.instanceOf(nil))
 		end)
 	end,
 

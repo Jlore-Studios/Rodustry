@@ -186,7 +186,7 @@ return {
 				rw:b(Payload.payloadBlock)
 				rw:s(Vars.content:block("router").id)
 			end))
-		end, "not yet ported (Building)")
+		end, "not yet ported (RouterBuild)")
 	end,
 
 	["BuildPayload reads its building and writes its header bytes"] = function()
@@ -275,7 +275,7 @@ return {
 		end, "not yet ported (rendering)")
 		assert.errors(function()
 			BuildPayload.new(router, (require :: any)("../../../../../src/core/game/Team").sharded)
-		end, "not yet ported (Building)")
+		end, "not yet ported (RouterBuild)")
 	end,
 
 	["UnitPayload reads its unit, flashes its overlay, and writes its header bytes"] = function()

@@ -9,7 +9,8 @@
 -- - The constructor is construct(self, name) (Content's header): UnlockableContent's, then every field in Java's
 --   order, then the body. Java's initBuilding() looks for the Building class nested in this block's class by
 --   reflection: here subclass is the block's class (its metatable; the port's classes are never anonymous) and
---   buildType a function that errors until Building is ported.
+--   buildType makes the first building class that class or a superclass names as buildClass, erroring for one that
+--   isn't ported (docs/ENTITY_COMPONENTS.md, "A block's building class").
 -- - Methods that share a name with a field take get (CLAUDE.md): variantRegions() is getVariantRegions. The
 --   requirements(...) methods, which set the requirements field, are setRequirements(cat, stacks) and
 --   setRequirements(cat, visible, stacks), told apart by their arguments, and requirements(cat, stacks, unlocked) is
@@ -28,7 +29,7 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)":
 --   - The world: anything that takes a Tile or reads Vars.world (percentSolid, sumAttribute, getDisplayName),
---     the Building (newBuilding, buildType), plans from the input handler (findPlan).
+--     plans from the input handler (findPlan).
 --   - Rendering: regions, icons (icons, getGeneratedIcons, getVariantRegions, makeIconRegions, createIcons), load and
 --     every draw method that draws. The TextureRegion fields stay nil. Empty hooks stay empty, as upstream's are.
 --   - UI: the bars' contents (each bar function errors when called; setBars stores them), getColor's packed
@@ -1062,9 +1063,6 @@ function Block.hasBuilding(self: Block): boolean
 end
 
 function Block.newBuilding(self: Block): any
-	if self.buildType == nil then
-		return notPorted("Building")
-	end
 	return self.buildType()
 end
 
@@ -1318,16 +1316,39 @@ function Block.setRequirements(self: Block, cat: any, a: any, b: any?)
 	)
 end
 
--- Java's initBuilding(): the block's class, and the Building it makes (by reflection in Java). Building isn't ported:
--- buildType errors.
+-- The first building class declared by a block's class or a superclass of it (docs/ENTITY_COMPONENTS.md): Java's
+-- reflection over getDeclaredClasses. Building when there is none. A class whose building isn't ported errors.
+local function findBuildClass(subclass: any): any
+	local current = subclass
+	while type(current) == "table" do
+		local declared = rawget(current, "buildClass")
+		if declared ~= nil then
+			return declared
+		end
+		local missing = (require :: any)("./BuildClasses").of(current)
+		if missing ~= nil then
+			return notPorted(missing)
+		end
+		current = getmetatable(current)
+	end
+	return (require :: any)("../entities/Building")
+end
+
+-- Java's initBuilding(): the block's class, and the supplier of its buildings. The building class is found on first
+-- use, since a block can be made while the modules that declare it still load.
 function Block.initBuilding(self: Block)
 	-- attempt to find the first declared class and use it as the entity type
 	self.subclass = getmetatable(self)
 
 	if self.buildType == nil then
-		-- assign default value
+		local class: any = nil
 		self.buildType = function(): any
-			return notPorted("Building")
+			if class == nil then
+				class = findBuildClass(self.subclass)
+			end
+			local build = setmetatable({}, class)
+			class.construct(build, self)
+			return build
 		end
 	end
 end
