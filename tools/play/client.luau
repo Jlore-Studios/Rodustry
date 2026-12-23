@@ -13,17 +13,23 @@
 --
 -- WINDOW=1280x720 is a computer's window of that size, 960 by 600 without it.
 --
+-- With "-" for the script, it runs one after another, each named by a line of its input, until that has an empty one. To
+-- look around, `node tools/play/picture.js draw <folder>` draws what they took with photo meanwhile.
+--
 -- A script is Luau that plays. It has these at hand, besides Vars, Core, Groups and Vec2:
 --
 --   play(n)                   n ticks of the server, each with a frame of the client
+--   pass(n)                   the same without drawing any but the last, which is faster, to wait for something. What only
+--                             a drawn frame moves on, like a landing, waits
 --   server(code)              what the server's /eval answers
 --   at(x, y)                  where a tile is in the window, as two numbers
 --   move(x, y), click(x, y)   the mouse
 --   down(), up()              its left button, where it is
 --   drag(x, y, x2, y2)        with the button held
 --   right(x, y)               a click with the right button
+--   scroll(n)                 the wheel, n turns away from the player, or toward them if n is below 0
 --   key(name)                 a key pressed and let go: Enum.KeyCode's name of it
---   hold(name, n)             a key held for n ticks
+--   hold(name, n)             a key held for n ticks, or while a function runs
 --   keyDown(name), keyUp(name)   its two halves, for what the mouse does meanwhile
 --   tap(x, y)                 a finger
 --   swipe(x, y, x2, y2)
@@ -33,8 +39,7 @@
 --                             picture (a sprite's name, as "block-conveyor-ui")
 --   say(text)                 a click, or a tap, on the button with that text, or on the text itself (a map's card),
 --                             scrolled to if a list has it further down. In the open dialog first
---   has(text), texts()        whether a text is in the dialog that is open, or on the screen, and all that are
---   scroll(x, y, n)           the mouse's wheel there, n notches down, or up if below 0
+--   has(text)                 whether a text is in the dialog that is open, or on the screen without one
 --   write(text)               a text typed, into the field that was clicked
 --   fill(label, text, under)  a text typed over what is in the field beside that label, the one after the heading
 --                             `under` if there are more
@@ -42,16 +47,25 @@
 --   buttons()                 the names of the buttons there are now, as press() and say() take them, for a script's writer
 --   check(name)               prints what a finger can't well touch now: buttons that are small, off the screen, under
 --                             Roblox's top bar or notch, or covered. The name is the heading
+--   longest(n)                the milliseconds that the longest frames took since it was last asked, at most 5. With a
+--                             number, also where the ones that took longer than that ended
 --   pick(block)               the block to build, by name; none without one
 --   built(), "server" or not  the buildings there are, by the client or by the server
+--   texts()                   every text on the screen, a line each
+--   module(path)              a module of the game, by its path under src/core: "content/Blocks"
+--   stretches(run, least)     what of run took more than so many seconds in which no frame could go by: { seconds, from,
+--                             to }, each the place in the code where one could (Breaks.rest) or a frame's edge
+--   load(path)                a module as the client has it: load("bench/Profiler")
 --   parts(class)              how many objects of a class there are in the world, "Part" or "Texture", used or not
 --   photo(name)               a picture of now, next to the one of the end: end.png's is end-name.png
+--   kept                      a table for what the next script, with "-", is to have
 local fs = require("@lune/fs")
 local luau = require("@lune/luau") :: any
 local net = require("@lune/net") :: any
 local process = require("@lune/process") :: any
 local roblox = require("@lune/roblox") :: any
 local serde = require("@lune/serde") :: any
+local stdio = require("@lune/stdio") :: any
 local task = require("@lune/task")
 
 local Base64Coder = require("../../src/core/arc/util/serialization/Base64Coder") :: any
@@ -83,7 +97,7 @@ local PICTURE: string? = process.args[4]
 local capture: (name: string) -> ()
 
 local URL = `http://127.0.0.1:{process.args[1]}`
-local script = fs.readFile(process.args[2])
+local script = process.args[2]
 local out: string? = process.args[3]
 local phone = process.env.PHONE ~= nil
 if phone then
@@ -258,11 +272,15 @@ world.load("roblox/client/render/FloorBaker").paint = function(
 	left: number,
 	top: number,
 	sharp: number,
-	assets: any
+	assets: any,
+	_sources: any,
+	_pause: any,
+	order: { number }?
 ): boolean
 	image.painted = {}
 	for _, list in lists do
-		for i = 0, list.count - 1 do
+		for n = 1, if order ~= nil then #order else list.count do
+			local i = if order ~= nil then order[n] else n - 1
 			local source = if list:kind(i) == list.SPRITE then list:source(i) else nil
 			local a = source and assets:get(source.name)
 			if a then
@@ -294,6 +312,37 @@ for _, class in { "TextBox", "TextButton" } do
 	end
 end
 
+-- While stretches() listens: when a frame could last go by, and where in the code that was.
+local least: number? = nil
+local since, came = 0, ""
+local waits: { { seconds: number, from: string, to: string } } = {}
+
+local function could(place: string)
+	local now = os.clock()
+	if now - since > (least :: number) then
+		table.insert(waits, { seconds = now - since, from = came, to = place })
+	end
+end
+
+-- Every place that lets a frame go by, the core's Threads.rest or the client's own.
+local Breaks = world.load("roblox/client/Breaks")
+local rest = Breaks.rest
+function Breaks.rest()
+	-- Where a thread can't wait, no frame goes by.
+	if least == nil or not coroutine.isyieldable() then
+		rest()
+		return
+	end
+	local file, line = debug.info(2, "sl")
+	if string.find(file, "arc/util/Threads", 1, true) ~= nil then
+		file, line = debug.info(3, "sl")
+	end
+	local place = `{string.match(file, '[^/]*/[^/"]*"?%]?$') or file}:{line}`
+	could(place)
+	rest()
+	since, came = os.clock(), place
+end
+
 local rendered = clients.entry(player)
 local bytes, ticks = 0, 0
 local outgoing: { buffer } = {}
@@ -321,6 +370,42 @@ local function ask(path: string, body: string): string
 	return answer.body
 end
 
+-- A frame that waits (Breaks) is several of Roblox's.
+type Time = { took: number, ended: string }
+local times: { Time } = {}
+local began = 0
+local function timed()
+	local took = math.round((os.clock() - began) * 1000)
+	local ended = if took > 40 then string.split(debug.traceback("", 3), "\n") else {}
+	table.insert(times, { took = took, ended = table.concat(ended, "\n", 1, math.min(8, #ended)) })
+	began = os.clock()
+end
+function player.world.task.wait()
+	timed()
+end
+local function step()
+	began = os.clock()
+	rendered.fire(1 / 60)
+	timed()
+end
+
+local function longest(over: number?): string
+	table.sort(times, function(a: Time, b: Time): boolean
+		return a.took > b.took
+	end)
+	local most = {}
+	for i = 1, math.min(5, #times) do
+		most[i] = tostring(times[i].took)
+	end
+	for _, one in times do
+		if over ~= nil and one.took > over then
+			table.insert(most, `\n{one.took}: {one.ended}`)
+		end
+	end
+	table.clear(times)
+	return table.concat(most, " ")
+end
+
 local function play(count: number)
 	for _ = 1, count do
 		local sending = outgoing
@@ -333,11 +418,40 @@ local function play(count: number)
 		for _, one in heard.fired do
 			player.remotes[one.remote]:fire(table.unpack(one.args))
 		end
-		rendered.fire(1 / 60)
+		since, came = os.clock(), "a frame"
+		step()
+		if least ~= nil then
+			could("its end")
+		end
 		if player.kicked ~= nil then
 			error(`out of the place: {player.kicked}\n{table.concat(world.warnings, "\n")}`, 0)
 		end
 	end
+end
+
+local function stretches(run: () -> (), least_: number?): { any }
+	least, waits = least_ or 0.1, {}
+	run()
+	least = nil
+	return waits
+end
+
+-- What draws, which a wait goes without.
+local drawing = { { world.load("roblox/client/Stage"), "game" }, { world.load("roblox/client/Screen"), "frame" } }
+local function pass(count: number)
+	local before = {}
+	for i, one in drawing do
+		before[i] = one[1][one[2]]
+		one[1][one[2]] = function() end
+	end
+	local ok, fault = pcall(play, count)
+	for i, one in drawing do
+		one[1][one[2]] = before[i]
+	end
+	if not ok then
+		error(fault, 0)
+	end
+	play(1)
 end
 
 local function server(code: string): string
@@ -383,6 +497,13 @@ local function right(x: number, y: number)
 	button("MouseButton2", false)
 end
 
+local function scroll(turns: number)
+	for _ = 1, math.abs(turns) do
+		uis.InputChanged:fire(players.event("MouseWheel", nil, 0, 0, math.sign(turns)), false)
+		play(1)
+	end
+end
+
 local function keyDown(name: string)
 	uis.InputBegan:fire(players.event("Keyboard", name), false)
 	play(3)
@@ -391,9 +512,14 @@ local function keyUp(name: string)
 	uis.InputEnded:fire(players.event("Keyboard", name), false)
 	play(3)
 end
-local function hold(name: string, count: number)
-	uis.InputBegan:fire(players.event("Keyboard", name), false)
-	play(count)
+local function hold(name: string, long: number | () -> ())
+	if type(long) == "number" then
+		uis.InputBegan:fire(players.event("Keyboard", name), false)
+		play(long)
+	else
+		keyDown(name)
+		long()
+	end
 	keyUp(name)
 end
 local function key(name: string)
@@ -597,33 +723,10 @@ local function after(text: string, is: (element: any) -> boolean, under: string?
 	return found
 end
 
-local function texts(): { string }
-	local all: { string } = {}
-	local function look(group: any)
-		for _, child in inside(group) do
-			if child.getText ~= nil and child.getLabel == nil and tostring(child:getText()) ~= "" then
-				table.insert(all, tostring(child:getText()))
-			end
-			if child.getChildren ~= nil then
-				look(child)
-			end
-		end
-	end
-	-- A dialog that is open covers the rest.
-	look(Core.scene:getDialog() or Core.scene.root)
-	return all
-end
 local function has(text: string): boolean
-	return table.find(texts(), text) ~= nil
-end
-
-local function scroll(x: number, y: number, count: number)
-	move(x, y)
-	for _ = 1, math.abs(count) do
-		uis.InputChanged:fire(players.event("MouseWheel", nil, 0, 0, if count > 0 then -1 else 1), false)
-		play(1)
-	end
-	play(20)
+	return buttonOf(Core.scene:getDialog() or Core.scene.root, function(child: any): boolean
+		return child.getText ~= nil and tostring(child:getText()) == text
+	end) ~= nil
 end
 
 -- A field with the keyboard's focus takes what the hidden box is typed (host/Typing).
@@ -744,6 +847,21 @@ local function built(where: string?): string
 	return if where == "server" then server(BUILT) else luau.load(BUILT, { environment = { Vars = Vars } })()
 end
 
+local function texts(): string
+	local all = {}
+	buttonOf(Core.scene.root, function(child: any): boolean
+		if child.getText ~= nil and child.isChecked == nil and tostring(child:getText()) ~= "" then
+			table.insert(all, tostring(child:getText()))
+		end
+		return false
+	end)
+	return table.concat(all, "\n")
+end
+
+local function module(path: string): any
+	return (require :: any)(`../../src/core/{path}`)
+end
+
 local function parts(class: string): number
 	local count = 0
 	for _, object in folder:GetDescendants() do
@@ -756,7 +874,7 @@ for _ = 1, 1000 do
 	if Vars.clientLoaded or player.kicked ~= nil then
 		break
 	end
-	rendered.fire(1 / 60)
+	step()
 end
 if not Vars.clientLoaded then
 	error(`the game didn't load:\n{table.concat(world.warnings, "\n")}`, 0)
@@ -928,58 +1046,81 @@ function capture(name: string)
 	fs.writeFile(`{out}/shots.json`, serde.encode("json", shots))
 end
 
-local ran, fault = xpcall(
-	luau.load(script, {
-		debugName = process.args[2],
-		environment = {
-			Vars = Vars,
-			Core = Core,
-			Groups = Groups,
-			Icon = Icon,
-			Vec2 = Vec2,
-			player = player,
-			print = print,
-			play = play,
-			server = server,
-			at = at,
-			move = move,
-			click = click,
-			down = down,
-			up = up,
-			drag = drag,
-			right = right,
-			key = key,
-			hold = hold,
-			keyDown = keyDown,
-			keyUp = keyUp,
-			tap = tap,
-			swipe = swipe,
-			finger = finger,
-			pinch = pinch,
-			check = check,
-			photo = function(name: string)
-				if out ~= nil then
-					capture(name)
-				end
-			end,
-			answer = answer,
-			buttons = buttons,
-			press = press,
-			say = say,
-			has = has,
-			texts = texts,
-			scroll = scroll,
-			write = write,
-			fill = fill,
-			pick = pick,
-			built = built,
-			parts = parts,
-		},
-	}),
-	debug.traceback :: any
-)
+-- kept is what a script leaves for the next one, which has its own globals.
+local environment = {
+	kept = {},
+	Vars = Vars,
+	Core = Core,
+	Groups = Groups,
+	Icon = Icon,
+	Vec2 = Vec2,
+	player = player,
+	print = print,
+	play = play,
+	pass = pass,
+	server = server,
+	at = at,
+	move = move,
+	click = click,
+	down = down,
+	up = up,
+	drag = drag,
+	right = right,
+	scroll = scroll,
+	key = key,
+	hold = hold,
+	keyDown = keyDown,
+	keyUp = keyUp,
+	tap = tap,
+	swipe = swipe,
+	finger = finger,
+	pinch = pinch,
+	check = check,
+	photo = function(name: string)
+		if out ~= nil then
+			capture(name)
+		end
+	end,
+	answer = answer,
+	buttons = buttons,
+	press = press,
+	say = say,
+	has = has,
+	write = write,
+	fill = fill,
+	pick = pick,
+	built = built,
+	parts = parts,
+	longest = longest,
+	stretches = stretches,
+	load = world.load,
+	texts = texts,
+	module = module,
+}
+local function run(path: string): (boolean, any)
+	return xpcall(function()
+		luau.load(fs.readFile(path), { debugName = path, environment = environment })()
+	end, debug.traceback :: any)
+end
 
-print(`{ticks} ticks, {math.round(bytes / ticks * 60 / 1024 * 10) / 10} kB a second from the server`)
+local ran, fault = true, nil :: any
+if script == "-" then
+	while true do
+		local line = string.gsub(stdio.readLine(), "%s+$", "")
+		if line == "" then
+			break
+		end
+		local ok, problem = run(line)
+		if not ok then
+			print(`the script failed: {problem}`)
+		end
+		print("done")
+	end
+else
+	ran, fault = run(script)
+end
+
+print(`{ticks} ticks, {math.round(bytes / math.max(ticks, 1) * 60 / 1024 * 10) / 10} kB a second from the server`)
 for _, text in world.warnings do
 	-- What Lune can't make (the minimap's picture, the shapes of the interface, a planet) isn't the client's fault.
 	local known = false

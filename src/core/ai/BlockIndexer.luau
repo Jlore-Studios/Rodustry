@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/BlockIndexer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads by class or arity are one method; arrays start at 1.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads by class or arity are one method; arrays start at 1; a host may rest at each row.
 
 -- Class used for indexing special target blocks for AI: each team's buildings by flag, block and place, the ores of the
 -- map by quadrant, and the damaged buildings.
@@ -30,6 +30,7 @@ local Ranged = require("../logic/Ranged")
 local Rect = require("../arc/math/geom/Rect")
 local Seq = require("../arc/struct/Seq")
 local Team = require("../game/Team")
+local Threads = require("../arc/util/Threads")
 local UnitSorts = require("../entities/UnitSorts")
 local Vars = require("../Vars")
 
@@ -195,6 +196,9 @@ function BlockIndexer.new(): BlockIndexer
 
 		local air = content:block("air")
 		for _, tile in world.tiles do
+			if tile.x == 0 then
+				Threads.rest()
+			end
 			self:process(tile)
 
 			self:addFloorIndex(tile, tile:floor())

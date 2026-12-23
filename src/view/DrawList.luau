@@ -32,7 +32,8 @@
 --                    disposed says it is out of use. A chunk's also has a spot, a string that stays when the chunk is
 --                    drawn anew into another table, and its layer: no two spots of one layer touch. A chunk of the
 --                    floor's has its x and y in chunks, and chunk, which holds the chunk's steps by their layer's id
---                    from 1, or false.
+--                    from 1, or false. One with a sheet, a string, is thousands of sprites in the box area (left,
+--                    bottom, right, top), which a host may bake: it takes the place of the last one with that sheet.
 --     "bufferBegin"  what follows, to "bufferEnd", goes into buffer (FrameBuffer), which is first filled with the color
 --                    clear if there is one. "bufferEnd" goes back to what was drawn into before.
 --     "scissor"      ScissorStack's: what follows is cut to x, y, width, height, in pixels of what is drawn into, or to

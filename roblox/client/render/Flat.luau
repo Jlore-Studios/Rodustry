@@ -28,6 +28,21 @@ export type View = {
 	culls: boolean,
 	-- What the meshes with texture coordinates show.
 	texture: any,
+	-- What takes the sectors that are filled (Fills), if anything does.
+	fills: Fills?,
+}
+
+export type Fills = {
+	add: (
+		self: any,
+		ax: number,
+		ay: number,
+		bx: number,
+		by: number,
+		cx: number,
+		cy: number,
+		color: number
+	) -> (),
 }
 
 -- OpenGL's.
@@ -202,14 +217,45 @@ local function triangle(list: any, a: Point, b: Point, c: Point)
 	list:drawVertices(WHITE, quad, 0, 24)
 end
 
+-- Whether two triangles of a step, by their first elements, end in the same point: as those of one fan do, whose last
+-- one is its middle (Planet.fill).
+local function fan(step: any, n: number, other: number): boolean
+	if other < 0 or other + 3 > step.count then
+		return false
+	end
+	local data, indices, size = step.vertices, step.indices, step.mesh.vertexSize
+	local i, j = step.offset + n + 2, step.offset + other + 2
+	if indices ~= nil then
+		i, j = buffer.readu16(indices, i * 2), buffer.readu16(indices, j * 2)
+	end
+	for byte = 0, 12, 4 do
+		if readu32(data, i * size + byte) ~= readu32(data, j * size + byte) then
+			return false
+		end
+	end
+	return true
+end
+
 local function triangles(list: any, view: View, step: any)
-	local n = 0
+	local n, fills = 0, view.fills
 	while n + 3 <= step.count do
 		for k = 1, 3 do
 			read(step, view, n + k - 1, points[k])
 		end
 		local a, b, c = points[1], points[2], points[3]
 		if view.culls and facing(a, b, c) <= 0 then
+			n += 3
+			continue
+		end
+		if
+			fills ~= nil
+			and a.color == c.color
+			and b.color == c.color
+			and (fan(step, n, n + 3) or fan(step, n, n - 3))
+		then
+			if seen(view, 3) then
+				fills:add(a.sx, a.sy, b.sx, b.sy, c.sx, c.sy, c.color)
+			end
 			n += 3
 			continue
 		end

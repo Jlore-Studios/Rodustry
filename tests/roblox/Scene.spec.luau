@@ -346,6 +346,68 @@ return keep({ Core, Vars, Time }, {
 		assert.equal(#set.frame().airs, 0)
 	end),
 
+	["sectors side by side that are darkened are one image without a gap"] = planets(function(set)
+		local renderer = Vars.renderer.planets
+		local dark = Color.new(0, 0, 0, 0.7)
+		local hovered = false
+		set.params.renderer = {
+			renderSectors = function(_self: any, planet: any)
+				for _, sector in planet.sectors do
+					renderer:fill(sector, dark, -0.001)
+				end
+				if hovered then
+					for i = 0, planet.sectors.size - 1, 8 do
+						renderer:fill(planet.sectors:get(i), Color.new(1, 0, 0, 0.5), -0.003)
+					end
+				end
+				renderer.batch:flush(Gl.triangles)
+			end,
+			renderProjections = function() end,
+		}
+		local shown = set.frame()
+		-- Over the atmosphere, and no shape of its own is left on the screen.
+		local filled = shown.airs[#shown.airs]
+		assert.truthy(filled.image ~= shown.airs[1].image)
+		local function left(list: any): number
+			local count_ = 0
+			for i = 0, list.count - 1 do
+				local color = if list:kind(i) == list.QUAD then select(3, list:corner(i, 0)) else nil
+				count_ += if color == 0xb2000000 or color == 0x7e0000ff then 1 else 0
+			end
+			return count_
+		end
+		assert.equal(left(shown.list), 0)
+		local size = filled.image.Size
+		local function alpha(x: number, y: number): number
+			return buffer.readu8(filled.image.data, (y * size.X + x) * 4 + 3)
+		end
+		-- The planet's middle is the screen's, and all but its rim is dark alike.
+		local coarse = filled.width / size.X
+		local middleX = (WIDTH / 2 - filled.x + filled.width / 2) / coarse
+		local middleY = (filled.y + filled.height / 2 - HEIGHT / 2) / coarse
+		local radius = middleX * 0.8
+		local seen = 0
+		for y = 0, size.Y - 1 do
+			for x = 0, size.X - 1 do
+				if (x + 0.5 - middleX) ^ 2 + (y + 0.5 - middleY) ^ 2 < radius * radius then
+					seen += 1
+					assert.equal(alpha(x, y), 179, `{x} {y}`)
+				end
+			end
+		end
+		assert.truthy(seen > 10000)
+		-- Another color over some of them.
+		hovered = true
+		shown = set.frame()
+		assert.equal(left(shown.list), 0)
+		filled = shown.airs[#shown.airs]
+		local red = 0
+		for i = 0, buffer.len(filled.image.data) - 4, 4 do
+			red += if buffer.readu8(filled.image.data, i) > 0 then 1 else 0
+		end
+		assert.truthy(red > 200 and red < seen / 4, `{red} of {seen}`)
+	end),
+
 	["the sky is around the camera, as each side's image says"] = planets(function(set)
 		local function sides(): { any }
 			local out = {}

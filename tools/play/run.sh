@@ -10,12 +10,13 @@
 # a minute of the game a minute. The picture is of the end, about as Roblox would show it; on a phone it has Roblox's
 # own buttons and the notch, in gray. photo("name") in a script makes picture-name.png too, of that moment, and those
 # are kept when the script fails. Several can play at once. What a run writes is gone after it, but in a folder that
-# WORK names.
+# WORK names. With "-" for the script, the scripts' names come line by line, and the game goes on between them.
 #
 # Needs upstream/ (sh tools/fetch-upstream.sh), its packed sprites (sh tools/sprites/run.sh) and the toolchain on PATH
 # (. tools/env.sh). A picture needs Node with Playwright and its Chromium too.
 set -eu
-script=$(realpath "$1")
+script=$1
+[ "$script" = - ] || script=$(realpath "$script")
 picture=${2:+$(realpath -m "$2")}
 cd "$(dirname "$0")/../.."
 work=${WORK:-build/play/$$}
