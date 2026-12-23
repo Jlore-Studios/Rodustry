@@ -116,32 +116,30 @@ local function tilesize(): number
 end
 
 function Tile.new(x: number, y: number, floor: any?, overlay: any?, wall: any?): Tile
-	local self = setmetatable(
-		{
-			data = 0,
-			floorData = 0,
-			overlayData = 0,
-			extraData = 0,
-			build = nil,
-			x = int16(x),
-			y = int16(y),
-			blockField = nil,
-			floorField = nil,
-			overlayField = nil,
-			changing = false,
-		} :: Fields,
-		Tile
-	)
+	local self = setmetatable({} :: Fields, Tile)
+	Tile.construct(self, x, y, floor, overlay, wall)
+	return self
+end
+
+-- The constructor, for a subclass (EditorTile) to run on its own instance: it calls the subclass's changeBuild.
+function Tile.construct(self: Tile, x: number, y: number, floor: any?, overlay: any?, wall: any?)
+	self.data = 0
+	self.floorData = 0
+	self.overlayData = 0
+	self.extraData = 0
+	self.x = int16(x)
+	self.y = int16(y)
+	self.changing = false
 
 	if floor == nil then
 		local a = air()
 		if a == nil then
-			return notPorted("content")
+			notPorted("content")
 		end
 		self.blockField = a
 		self.floorField = a
 		self.overlayField = a
-		return self
+		return
 	end
 
 	local content = vars().content
@@ -163,7 +161,18 @@ function Tile.new(x: number, y: number, floor: any?, overlay: any?, wall: any?):
 		return self.blockField:newBuilding()
 	end, 0)
 	self:changed()
-	return self
+end
+
+-- Whether x is a Tile: its class, or a superclass of its class, is Tile.
+function Tile.instanceOf(x: any): boolean
+	local mt = getmetatable(x)
+	while mt ~= nil do
+		if mt == Tile then
+			return true
+		end
+		mt = getmetatable(mt)
+	end
+	return false
 end
 
 -- Returns this tile's position as a packed point.
@@ -340,7 +349,7 @@ end
 -- Do not call unless you know what you are doing! This does not update the indexer! The static
 -- setTeam(build, team) is the @Remote one; one method covers both, told apart by the receiver's metatable.
 function Tile.setTeam(self: any, a: any)
-	if getmetatable(self) ~= Tile then
+	if not Tile.instanceOf(self) then
 		-- The static form, for a building.
 		if self ~= nil then
 			self:changeTeam(a)

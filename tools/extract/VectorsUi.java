@@ -50,6 +50,7 @@ public class VectorsUi{
         inGame(() -> {
             java.nio.file.Files.write(dir.resolve("wavegraph.json"), waveGraph().getBytes(StandardCharsets.UTF_8));
             java.nio.file.Files.write(dir.resolve("placement.json"), placement().getBytes(StandardCharsets.UTF_8));
+            java.nio.file.Files.write(dir.resolve("editor.json"), editor().getBytes(StandardCharsets.UTF_8));
         });
     }
 
@@ -848,5 +849,191 @@ public class VectorsUi{
         for(var type : Vars.content.units()) tints.add("[" + string(type.name) + ", " + ((arc.graphics.Color)color.invoke(plain, type)).rgba() + "]");
         Core.batch = null;
         return "{\"steps\": " + steps + ",\n\"colors\": " + tints + ",\n\"graphs\": " + graphs + "}\n";
+    }
+
+    // editor: MapEditor, its tools, tiles and operations
+
+    static void setFinal(Object object, Class<?> type, String name, Object value) throws Exception{
+        Field field = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+        field.setAccessible(true);
+        var unsafe = (sun.misc.Unsafe)field.get(null);
+        unsafe.putObject(object, unsafe.objectFieldOffset(type.getDeclaredField(name)), value);
+    }
+
+    /** What the editor told the renderer since the last step, a call a line. */
+    static StringBuilder told = new StringBuilder();
+
+    static void tell(String name, int... values){
+        told.append(name);
+        for(int value : values) told.append(' ').append(value);
+        told.append('\n');
+    }
+
+    static class FloorNotes extends mindustry.graphics.FloorRenderer{
+        @Override public float[] getVertexBuffer(){ return new float[1 << 18]; }
+        @Override public void recacheTile(Tile tile){ recacheTile(tile.x, tile.y); }
+        @Override public void recacheTile(int x, int y){ tell("floor", x, y); }
+        @Override public void reload(boolean ignoreWalls){ tell("reloadFloor", ignoreWalls ? 1 : 0); }
+    }
+
+    static class BlockNotes extends mindustry.graphics.BlockRenderer{
+        @Override public void invalidateTile(Tile tile){ tell("invalidate", tile.x, tile.y); }
+        @Override public void addFloorIndex(Tile tile){ tell("addFloor", tile.x, tile.y); }
+        @Override public void removeFloorIndex(Tile tile){ tell("removeFloor", tile.x, tile.y); }
+        @Override public void recacheWall(Tile tile){ tell("wall", tile.x, tile.y); }
+        @Override public void updateShadowTile(Tile tile){ tell("shadow", tile.x, tile.y); }
+        @Override public void updateShadows(boolean buildings, boolean terrain){ tell("shadows", buildings ? 1 : 0, terrain ? 1 : 0); }
+        @Override public void reload(){ tell("reload"); }
+    }
+
+    static class MinimapNotes extends mindustry.graphics.MinimapRenderer{
+        @Override public void update(Tile tile){ tell("minimap", tile.x, tile.y); }
+    }
+
+    static class SoundNotes extends mindustry.audio.SoundControl{
+        @Override public void addAmbientSource(mindustry.audio.AmbientSource source){}
+    }
+
+    /** A tile as text: its blocks, data and building, with a node's or bridge's links. */
+    static String tileText(Tile tile){
+        StringBuilder b = new StringBuilder();
+        b.append(tile.x).append(' ').append(tile.y).append(' ').append(tile.floor().name).append(' ').append(tile.overlay().name).append(' ').append(tile.block().name);
+        b.append(' ').append(tile.data).append(' ').append(tile.floorData).append(' ').append(tile.overlayData).append(' ').append(tile.extraData);
+        if(tile.build != null){
+            b.append(' ').append(tile.build.tile.x).append(' ').append(tile.build.tile.y).append(' ').append(tile.build.rotation).append(' ').append(tile.build.team.id);
+            b.append(' ').append((int)tile.build.x).append(' ').append((int)tile.build.y).append(' ').append(tile.build.enabled ? 1 : 0).append(tile.build.wasVisible ? 1 : 0);
+            if(tile.isCenter() && tile.build.config() instanceof Point2 p) b.append(' ').append(p.x).append(',').append(p.y);
+            if(tile.isCenter() && tile.build.config() instanceof Point2[] ps) for(Point2 p : ps) b.append(' ').append(p.x).append(',').append(p.y);
+        }
+        return b.toString();
+    }
+
+    static final String[] editorBlocks = {
+        "stone", "grass", "sand-floor", "deep-water", "shallow-water", "tar", "ice", "colored-floor",
+        "ore-copper", "ore-lead", "spawn", "pebbles", "ore-wall-tungsten", "remove-ore", "remove-wall",
+        "stone-wall", "dune-wall", "cliff", "colored-wall", "boulder", "air",
+        "copper-wall", "conveyor", "router", "copper-wall-large", "container", "thorium-reactor", "battery", "power-node", "bridge-conveyor", "drill"
+    };
+
+    /**
+     * Random strokes of each tool on new maps, with undoing, redoing, resizing and the rest between them. After a step,
+     * the hashes of the map (every tile's text) and of what the renderer was told, and the editor's own state.
+     */
+    static String editor() throws Exception{
+        var floor = allocate(FloorNotes.class);
+        var blocks = allocate(BlockNotes.class);
+        setFinal(blocks, mindustry.graphics.BlockRenderer.class, "floor", floor);
+        var renderer = allocate(Renderer.class);
+        setFinal(renderer, Renderer.class, "blocks", blocks);
+        setFinal(renderer, Renderer.class, "minimap", allocate(MinimapNotes.class));
+        Vars.renderer = renderer;
+        Vars.control = allocate(Control.class);
+        Vars.control.sound = allocate(SoundNotes.class);
+        Core.gl = Core.gl20 = new arc.mock.MockGL20();
+        Core.atlas = arc.graphics.g2d.TextureAtlas.blankAtlas();
+        for(var block : Vars.content.blocks()) block.fullIcon = Core.atlas.find("white");
+        Vars.headless = false;
+        Vars.state.set(GameState.State.menu);
+
+        String dump = System.getenv("RODUSTRY_EDITOR_DUMP");
+        StringBuilder full = new StringBuilder();
+        Random rand = new Random(4096);
+
+        StringJoiner packed = lines();
+        for(int i = 0; i < 40; i++){
+            int x = rand.nextInt(16384), y = rand.nextInt(16384), type = rand.nextInt(7), value = i % 2 == 0 ? rand.nextInt() : rand.nextInt(600) - 300;
+            long op = mindustry.gen.TileOp.get(x, y, (byte)type, value);
+            byte data = (byte)rand.nextInt(), floorData = (byte)rand.nextInt(), overlayData = (byte)rand.nextInt();
+            packed.add("[" + x + ", " + y + ", " + type + ", " + value + ", " + (op >>> 32) + ", " + (op & 0xffffffffL) + ", "
+                + data + ", " + floorData + ", " + overlayData + ", " + mindustry.gen.TileOpData.get(data, floorData, overlayData) + "]");
+        }
+
+        StringJoiner maps = lines();
+        for(int m = 0; m < 9; m++){
+            int width = m == 8 ? 125 : 9 + rand.nextInt(9), height = m == 8 ? 64 : 9 + rand.nextInt(9);
+            arc.math.Mathf.rand.setSeed(m);
+            for(var tool : mindustry.editor.EditorTool.all) tool.mode = -1;
+            var editor = Vars.editor = new mindustry.editor.MapEditor();
+            told.setLength(0);
+            editor.beginEdit(width, height);
+            Field chunks = mindustry.editor.EditorRenderer.class.getDeclaredField("recacheChunks");
+            chunks.setAccessible(true);
+            StringJoiner steps = lines();
+            for(int i = 0; i < (m == 8 ? 60 : 160); i++){
+                String did;
+                int choice = i < 8 ? 9 : rand.nextInt(30);
+                if(choice == 0 || choice == 1){
+                    editor.undo();
+                    did = "[\"undo\"]";
+                }else if(choice == 2){
+                    editor.redo();
+                    did = "[\"redo\"]";
+                }else if(choice == 3 && rand.nextInt(3) == 0){
+                    int w = editor.width() + rand.nextInt(7) - 3, h = editor.height() + rand.nextInt(7) - 3, sx = rand.nextInt(5) - 2, sy = rand.nextInt(5) - 2;
+                    editor.resize(w, h, sx, sy);
+                    did = "[\"resize\", " + w + ", " + h + ", " + sx + ", " + sy + "]";
+                }else if(choice == 4 && rand.nextInt(3) == 0){
+                    editor.updateRenderer();
+                    did = "[\"updateRenderer\"]";
+                }else if(choice == 5 && rand.nextInt(3) == 0){
+                    editor.addCliffs();
+                    did = "[\"addCliffs\"]";
+                }else if(choice == 6){
+                    editor.showBuildings = rand.nextBoolean();
+                    editor.showTerrain = rand.nextBoolean();
+                    did = "[\"show\", " + editor.showBuildings + ", " + editor.showTerrain + "]";
+                }else if(choice == 7){
+                    // Links two of the nodes, or two of the bridges.
+                    Seq<Building> found = new Seq<>();
+                    String name = rand.nextBoolean() ? "power-node" : "bridge-conveyor";
+                    for(Tile tile : Vars.world.tiles) if(tile.build != null && tile.isCenter() && tile.block().name.equals(name)) found.add(tile.build);
+                    did = "[\"none\"]";
+                    if(found.size > 1){
+                        Building a = found.get(rand.nextInt(found.size)), b = found.get(rand.nextInt(found.size));
+                        did = "[\"link\", " + a.tile.x + ", " + a.tile.y + ", " + b.tile.x + ", " + b.tile.y + "]";
+                        a.configureAny(b.pos());
+                    }
+                }else if(choice == 8){
+                    editor.drawBlock.lastConfig = null;
+                    int config = rand.nextInt();
+                    var block = Vars.content.block(rand.nextBoolean() ? "colored-floor" : "colored-wall");
+                    block.lastConfig = config;
+                    did = "[\"config\", " + string(block.name) + ", " + config + "]";
+                }else{
+                    var tool = mindustry.editor.EditorTool.all[rand.nextInt(4) == 0 ? 3 : 1 + rand.nextInt(6)];
+                    tool.mode = rand.nextInt(tool.altModes.length + 1) - 1;
+                    if(tool != mindustry.editor.EditorTool.pick && rand.nextInt(4) != 0) editor.drawBlock = Vars.content.block(editorBlocks[rand.nextInt(editorBlocks.length)]);
+                    if(editor.drawBlock == null) editor.drawBlock = Blocks.stoneWall;
+                    editor.drawTeam = Team.baseTeams[rand.nextInt(3)];
+                    editor.rotation = rand.nextInt(4);
+                    editor.brushSize = mindustry.editor.MapEditor.brushSizes[rand.nextInt(m == 8 ? 9 : 5)];
+                    int x = rand.nextInt(editor.width() + 2) - 1, y = rand.nextInt(editor.height() + 2) - 1, x2 = rand.nextInt(editor.width()), y2 = rand.nextInt(editor.height());
+                    did = "[\"tool\", " + string(tool.name()) + ", " + tool.mode + ", " + string(editor.drawBlock.name) + ", " + editor.drawTeam.id + ", " + editor.rotation + ", "
+                        + bits(editor.brushSize) + ", " + x + ", " + y + ", " + x2 + ", " + y2 + "]";
+                    tool.touched(x, y);
+                    tool.touchedLine(x, y, x2, y2);
+                    if(rand.nextInt(5) != 0){
+                        editor.flushOp();
+                        did = did.substring(0, did.length() - 1) + ", true]";
+                    }
+                }
+                StringBuilder map = new StringBuilder();
+                for(Tile tile : Vars.world.tiles) map.append(tileText(tile)).append('\n');
+                var ids = ((IntSet)chunks.get(editor.renderer)).iterator().toArray().toArray();
+                Arrays.sort(ids);
+                String config = editor.drawBlock.lastConfig instanceof Integer c ? c + "" : "null";
+                steps.add("{\"did\": " + did + ", \"map\": " + map.toString().hashCode() + ", \"told\": " + told.toString().hashCode() + ", \"chunks\": " + Arrays.toString(ids)
+                    + ", \"state\": [" + editor.ops() + ", " + editor.canUndo() + ", " + editor.canRedo() + ", " + string(editor.drawBlock.name) + ", " + config + ", "
+                    + Vars.world.tileChanges + ", " + Vars.world.floorChanges + ", " + Groups.build.size() + "]}");
+                if(dump != null) full.append("== ").append(m).append(' ').append(i).append(' ').append(did).append('\n').append(map).append("--\n").append(told);
+                told.setLength(0);
+            }
+            maps.add("{\"width\": " + width + ", \"height\": " + height + ", \"steps\": " + steps + "}");
+            Vars.world.clearBuildings();
+            Groups.clear();
+        }
+        if(dump != null) java.nio.file.Files.write(Paths.get(dump), full.toString().getBytes(StandardCharsets.UTF_8));
+        Vars.headless = true;
+        return "{\"ops\": " + packed + ",\n\"maps\": " + maps + "}\n";
     }
 }
