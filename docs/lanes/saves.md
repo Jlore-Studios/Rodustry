@@ -9,7 +9,7 @@ See [LANES.md](../LANES.md). The production lane's session took this lane over o
 - `Zlib.deflate` writes the bytes Java's Deflater does at every level (its header names the one case left). So a save,
   a map or a schematic can be compared with Java's whole, compressed.
 - The container: `SaveFileReader` (regions, chunks, legacy chunks, string maps, `customChunk`), `SaveOptions`,
-  `SaveReadState`, `MapException`. `LegacyIO` is partial: `readServers` waits for the UI's `JoinDialog.Server`.
+  `SaveReadState`, `MapException`.
 - An exception the container wraps is a `Throwable` with its cause. `Throwable.of` makes one of a raised string.
 - `TypeIO`: every method. Its calls match Java's in `save-types.json`; `save-menus.json` has a menu's limits, and
   `save-clients.json` what a client makes of units' snapshots. A client needs `Vars.netClient` (`isEntityUsed`,
@@ -83,17 +83,18 @@ See [LANES.md](../LANES.md). The production lane's session took this lane over o
 lane's. `Schematic` and `Schematics` went to `liquids`. The editor's dialogs and `MapObjectivesCanvas` are the `defense`
 lane's.
 
-M4's last check is done ([production.md](production.md), slice 8). Left: `LegacyIO.readServers`, once `ui` has
-`JoinDialog.Server`.
+M4's last check is done: every map played on a server, sent to a player and loaded ([production.md](production.md), slice
+8), and all 120 of upstream's map files loaded, written, loaded again and written again as Java writes them, with the 66
+that Java plays played. The specs `BundledMaps1` to `8` do an eighth of the second write and of the playing in CI. To do it
+all, set `AGAIN` to 1 in `tests/bundledmaps.luau` and take `seed % PLAYED == 1` out of its condition (with `PLAYED` at 1 it
+plays none). It takes about 10 minutes in two processes.
+
+Nothing is left that this lane can do.
 
 ## Needs
 
 - A host: `Vars.init()` makes `Vars.maps` but doesn't load it, as it can't know whether there are files. Upstream's
   calls `maps.load()` last. A host calls `Vars.maps:load()` once `Core.files` finds `maps/default/`.
-- `ui`: `UI`'s `showConfirm`, `showInfo`, `showInfoFade`, `showErrorMessage`, `showException`, `showTextInput` and
-  `loadAnd`, which `editor/data` calls. Its spec has stand-ins for them.
-- `ui`: `JoinDialog.Server`, for `LegacyIO.readServers`.
-- `mod`: `DataImagePacker`, for an image's region.
 - Any lane whose buildings have a config:
   - `config()` returns arrays through `JavaArray.of("Point2", ...)`: an empty one has no type otherwise, and
     `writeObject` errors on it.
