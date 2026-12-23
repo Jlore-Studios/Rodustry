@@ -76,10 +76,8 @@ local Team = require("../../game/Team")
 local Time = require("../../arc/util/Time")
 
 -- Num.f32, here so that the compiler puts it in place of each call: buildings make tens of thousands a tick.
-local scratch = buffer.create(4)
 local function f32(x: number): number
-	buffer.writef32(scratch, 0, x)
-	return buffer.readf32(scratch, 0)
+	return vector.create(x, 0, 0).x
 end
 
 local SystemCursor = Graphics.Cursor.SystemCursor
