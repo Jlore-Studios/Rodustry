@@ -88,6 +88,7 @@ public class VectorsEditorGenerate{
                 call("update");
                 if(fails) throw new IllegalStateException("busy");
             }
+            if(in.x == 0 && in.y == 0) told.append("made ").append(Vars.world.isGenerating()).append(' ');
             in.floor = Blocks.grass;
         }
     }
@@ -148,7 +149,7 @@ public class VectorsEditorGenerate{
         return out;
     }
 
-    /** 0 has none, 1 a few, 2 two mirrors, 3 one, 4 one with something before it, 5 the busy one, and 6 one of each that the editor can apply. */
+    /** 0 has none, 1 a few, 2 two mirrors, 3 one, 4 one with something before it, 5 the busy one, 6 one of each that the editor can apply, and 7 two mirrors whose lines are past the map. */
     static Seq<GenerateFilter> filters(int n){
         try{
             return switch(n){
@@ -158,6 +159,7 @@ public class VectorsEditorGenerate{
                 case 3 -> Seq.with(mirror(0, 0.5f, 0.25f));
                 case 4 -> Seq.with(noise(Blocks.sand, Blocks.sandWall, 0.5f), mirror(135, 0.5f, 0.5f));
                 case 5 -> Seq.with(new BusyFilter());
+                case 7 -> Seq.with(mirror(0, 1.5f, 0.5f), mirror(90, 0.5f, 1.7f));
                 default -> {
                     Seq<GenerateFilter> all = new Seq<>();
                     for(Prov<GenerateFilter> type : Maps.allFilterTypes){
@@ -308,6 +310,20 @@ public class VectorsEditorGenerate{
         return generate(false, s.toArray(Object.class));
     }
 
+    /** What a map can't have by itself: lines past its edges; a preview that's wider than the map; and what asks for an update at once. */
+    static Case more(){
+        Seq<Object> s = new Seq<>();
+        for(int[] at : new int[][]{{7, 98, 50}, {7, 50, 84}, {7, 50, 50}, {3, 97, 50}, {3, 99, 50}, {3, 102, 50}}) s.addAll("show", at[0], "act", 0.5, "px", at[1], "py", at[2], "down", 0, "tell", 0, "act", 0.1, "up", 0, "act", 0.1);
+        s.addAll("size", 1700);
+        for(int px : new int[]{2, 20, 30, 50, 70, 98}) s.addAll("show", 3, "act", 0.5, "draw", 0, "px", px, "py", 50, "down", 0, "tell", 0, "act", 0.1, "up", 0, "act", 0.1);
+        s.addAll("size", 800, "changes", 1, "show", 1, "act", 0.5, "draw", 0, "slide", 0, "tell", 0, "act", 0.1, "tell", 0, "changes", 0);
+        // cleared, and with the ores
+        s.addAll("choice", 2, "act", 0.5, "draw", 0, "choice", 2, "tell", 0).addAll(CLOSED).addAll("tell", 0, "choice", 3, "act", 0.5, "draw", 0, "choice", 15, "tell", 0).addAll(CLOSED).addAll("tell", 0);
+        // closed while a line is dragged
+        s.addAll("show", 3, "act", 0.5, "px", 50, "py", 50, "down", 0, "tell", 0, "back", 0).addAll(CLOSED).addAll("tell", 0);
+        return generate(false, s.toArray(Object.class));
+    }
+
     /** An update that's asked for while another is made waits for it, once however often it's asked for; and one that fails. */
     static Case busy(){
         return generate(true, "filters", 5, "show", 0, "tell", 0, "act", 0.1, "tell", 0, "busy", 1, "choice", 2, "tell", 0, "act", 0, "tell", 0, "act", 0, "tell", 0, "busy", 3, "choice", 2, "choice", 2, "tell", 0, "act", 0, "tell", 0, "act", 0, "tell", 0,
@@ -321,7 +337,7 @@ public class VectorsEditorGenerate{
 
     /** A phone's preview has a pixel for each three tiles. */
     static Case mobile(){
-        Case c = generate(true, "filters", 1, "show", 0, "act", 0.5, "draw", 0, "tell", 0, "choice", 1, CLOSED, "tiles", 0, "filters", 2, "show", 0, "act", 0.5, "tell", 0, "filters", 0, "act", 0.1, "tell", 0, "mobile", 0);
+        Case c = generate(true, "filters", 1, "show", 0, "act", 0.5, "draw", 0, "tell", 0, "choice", 1, CLOSED, "tiles", 0, "filters", 2, "show", 0, "act", 0.5, "tell", 0, "filters", 0, "act", 0.1, "tell", 0, "filters", 6, "act", 0.1, "tell", 0, "mobile", 0);
         Cons<arc.scene.ui.layout.Table> build = c.build;
         c.build = root -> {
             Vars.mobile = true;
@@ -391,6 +407,7 @@ public class VectorsEditorGenerate{
             cases.add("\"every\": " + played(every()));
             cases.add("\"kept\": " + played(kept()));
             cases.add("\"mirrors\": " + played(mirrors()));
+            cases.add("\"more\": " + played(more()));
             cases.add("\"busy\": " + played(busy()));
             cases.add("\"mobile\": " + played(mobile()));
             out.add(sharedElements()).add("\"cases\": " + cases);
