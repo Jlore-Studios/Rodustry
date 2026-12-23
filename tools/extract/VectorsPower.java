@@ -241,10 +241,21 @@ public class VectorsPower{
         final String name;
         boolean first = true, balance;
         int tick = 0;
+        /** How often each event fired since the scenario began. */
+        static final int[] fired = new int[2];
+        static final EventType.Trigger[] TRIGGERS = {EventType.Trigger.impactPower, EventType.Trigger.thoriumReactorOverheat};
+
+        static{
+            for(int i = 0; i < TRIGGERS.length; i++){
+                int index = i;
+                Events.run(TRIGGERS[i], () -> fired[index]++);
+            }
+        }
 
         Scenario(String name, int w, int h) throws Exception{
             this.name = name;
             logic.reset();
+            Arrays.fill(fired, 0);
             Groups.clear();
             Time.clear();
             Time.setInternalTime(0);
@@ -490,6 +501,40 @@ public class VectorsPower{
                 + ", \"nodes\": " + nodes + ", \"beams\": " + beams);
         }
 
+        /** potential, on every tile of a rectangle. */
+        void potentials(String name, int x, int y, int x2, int y2) throws Exception{
+            for(int cy = y; cy <= y2; cy++){
+                for(int cx = x; cx <= x2; cx++) potential(name, cx, cy, Team.sharded);
+            }
+        }
+
+        /** The tiles a node at x, y reaches, row by row: 1 by its own size, 2 by a 2x2 block there, 4 by a 3x3 one. */
+        void reach(String name, int x, int y) throws Exception{
+            PowerNode node = (PowerNode)block(name);
+            Method overlaps = PowerNode.class.getDeclaredMethod("overlaps", float.class, float.class, Tile.class, Block.class, float.class);
+            overlaps.setAccessible(true);
+            Tile src = world.tile(x, y);
+            float fx = src.worldx() + node.offset, fy = src.worldy() + node.offset, range = node.laserRange * tilesize;
+            StringBuilder found = new StringBuilder();
+            for(int cy = 0; cy < world.height(); cy++){
+                for(int cx = 0; cx < world.width(); cx++){
+                    Tile other = world.tile(cx, cy);
+                    found.append((node.overlaps(src, other) ? 1 : 0)
+                        + ((boolean)overlaps.invoke(node, fx, fy, other, block("test-picky"), range) ? 2 : 0)
+                        + ((boolean)overlaps.invoke(node, fx, fy, other, block("battery-large"), range) ? 4 : 0));
+                }
+            }
+            op("reach", "\"block\": " + quote(name) + ", " + at(x, y) + ", \"out\": " + quote(found.toString()));
+        }
+
+        /** Updates one building by itself, since upstream never updates a laser node. */
+        void update(int x, int y, int times, float delta){
+            Time.setDeltaProvider(() -> delta);
+            Time.update();
+            for(int i = 0; i < times; i++) build(x, y).update();
+            op("update", at(x, y) + ", \"times\": " + times + ", \"delta\": " + bits(delta));
+        }
+
         void canPlaceOn(String name, int x, int y){
             op("canPlaceOn", "\"block\": " + quote(name) + ", " + at(x, y) + ", \"out\": " + block(name).canPlaceOn(world.tile(x, y), Team.sharded, 0));
         }
@@ -587,7 +632,7 @@ public class VectorsPower{
         }
 
         /** What every building answers: warmup, progress, production, status, sound, heat, config and senses. */
-        void ask(){
+        void ask() throws Exception{
             StringJoiner builds = new StringJoiner(", ", "[\n", "\n]");
             for(Building b : buildings()){
                 StringJoiner out = new StringJoiner(", ", "[", "]");
@@ -605,7 +650,9 @@ public class VectorsPower{
             }
             StringJoiner updating = new StringJoiner(", ", "[", "]");
             for(Building b : Groups.build) updating.add(b.pos() + "");
-            op("ask", "\"updating\": " + updating + ", \"out\": " + builds);
+            StringJoiner events = new StringJoiner(", ", "[", "]");
+            for(int count : fired) events.add(count + "");
+            op("ask", "\"updating\": " + updating + ", \"fired\": " + events + ", \"maxRange\": " + bits(findField(PowerNode.class, "maxRange").getFloat(null)) + ", \"out\": " + builds);
         }
 
         /** Each building's bytes read into a new building of its block and written again. */
@@ -622,7 +669,7 @@ public class VectorsPower{
             op("reread", "\"out\": " + builds);
         }
 
-        String end(){
+        String end() throws Exception{
             ask();
             reread();
             return json + "\n], \"rand\": " + rand() + "}";
@@ -837,6 +884,7 @@ public class VectorsPower{
         s.step(20, 4, 1f);
         s.remove(20, 25);
         s.step(20, 4, 1f);
+        s.ask();
         out.add(s.end());
 
         // The longest link, only to its own kind.
@@ -856,6 +904,13 @@ public class VectorsPower{
         s.step(30, 4, 1f);
         s.link(80, 12, 5, 5);
         s.step(30, 4, 1.8f);
+        s.update(5, 5, 6, 1.4f);
+        s.update(9, 5, 2, 1f);
+        s.update(80, 12, 40, 1f);
+        s.step(3, 1, 1f);
+        s.link(5, 5, 80, 12);
+        s.update(5, 5, 3, 1f);
+        s.step(1, 1, 1f);
         out.add(s.end());
 
         // Diodes: from the fuller side by share, one way, never past what the front holds.
@@ -894,6 +949,15 @@ public class VectorsPower{
         s.enabled(6, 4, false);
         s.enabled(5, 4, true);
         s.step(5, 1, 1f);
+        // a large battery holds more at a smaller fraction, so nothing flows; then it does
+        s.put("battery-large", 24, 4);
+        s.put("diode", 26, 4, 0, Team.sharded);
+        s.put("battery", 27, 4);
+        s.status(24, 4, 0.1f);
+        s.status(27, 4, 0.5f);
+        s.step(5, 2, 1f);
+        s.status(24, 4, 0.9f);
+        s.step(8, 1, 1f);
         out.add(s.end());
 
         // Batteries that remember what they were built over.
@@ -915,6 +979,24 @@ public class VectorsPower{
         s.ask();
         s.move(3, 3, 3, 8);
         s.move(9, 3, 9, 8);
+        s.step(2, 1, 1f);
+        // Block.init turns off the buffer of a consumer that gives no power: this one asks for nothing, so it is covered
+        s.put("test-generator", 14, 2);
+        s.put("test-buffer", 15, 2);
+        s.put("test-consumer", 16, 2);
+        s.set(14, 2, "productionEfficiency", 0.4f);
+        s.step(3, 1, 1f);
+        s.status(15, 2, 0.1f);
+        s.step(12, 3, 1f);
+        s.set(14, 2, "productionEfficiency", 1f);
+        s.step(40, 8, 1.5f);
+        // an empty battery takes all there is, and a consumer that asks for nothing still counts as powered
+        s.put("test-generator", 2, 6);
+        s.put("battery", 3, 6);
+        s.put("test-dynamic", 2, 7);
+        s.set(2, 6, "productionEfficiency", 0.1f);
+        s.step(2, 1, 1f);
+        s.status(3, 6, 0f);
         s.step(2, 1, 1f);
         out.add(s.end());
 
@@ -972,6 +1054,10 @@ public class VectorsPower{
         s.enabled(23, 5, false);
         s.enabled(19, 7, false);
         s.step(200, 25, 3f);
+        // barely past the efficiency that starts its effects, which draws
+        s.floor("stone", 0, 0, 39, 19);
+        s.envAttr("heat", 0.1004f);
+        s.step(12, 3, 1f);
         out.add(s.end());
 
         // Burning: which item, how well, how long, and with its water.
@@ -1051,6 +1137,19 @@ public class VectorsPower{
         s.enabled(11, 5, true);
         s.liquid(11, 5, Liquids.water, 4f);
         s.step(300, 30, 1f);
+        // at the edges of what makes it explode, and hot with no fuel
+        s.put("thorium-reactor", 24, 5);
+        s.put("thorium-reactor", 30, 5);
+        s.items(24, 5, Items.thorium, 5);
+        s.set(24, 5, "productionEfficiency", 1f);
+        s.set(30, 5, "productionEfficiency", 1f);
+        s.set(30, 5, "heat", 0.5f);
+        s.set(17, 5, "heat", 0.9f);
+        s.ask();
+        s.step(20, 3, 2.5f);
+        // heat handed on at a rate that ticks shorter than one slow
+        s.set(24, 5, "heat", 0.6f);
+        s.step(6, 1, 0.3f);
         out.add(s.end());
 
         // Impact: warm up on borrowed power, past break-even, then starve.
@@ -1071,6 +1170,21 @@ public class VectorsPower{
         s.boost(6, 6, 1.5f, 40f);
         s.step(200, 14, 1f);
         s.step(300, 40, 1f);
+        // past the power it takes, which fires an event, with its items burning faster; then fully warm
+        s.items(6, 6, Items.blastCompound, 10);
+        s.liquid(6, 6, Liquids.cryofluid, 60f);
+        s.status(10, 6, 1f);
+        s.set(6, 6, "warmup", 0.7f);
+        s.step(150, 10, 1f);
+        s.ask();
+        s.boost(6, 6, 2f, 400f);
+        s.liquid(6, 6, Liquids.cryofluid, 60f);
+        s.step(60, 6, 1f);
+        s.liquid(6, 6, Liquids.cryofluid, 70f);
+        s.set(6, 6, "warmup", 0.9992f);
+        s.status(10, 6, 1f);
+        s.step(12, 1, 1f);
+        s.ask();
         out.add(s.end());
 
         // Flux: heat in from the sides, coolant met, short and gone, but never to the end.
@@ -1119,6 +1233,126 @@ public class VectorsPower{
         s.step(40, 7, 1.5f);
         out.add(s.end());
 
+        // Node reach: each node's range against its own size and against larger blocks, near and at the edge.
+        s = new Scenario("node reach", 100, 90);
+        s.reach("power-node", 50, 45);
+        s.reach("power-node-large", 50, 45);
+        s.reach("surge-tower", 50, 45);
+        s.put("battery-large", 20, 20);
+        s.put("test-picky", 32, 20);
+        s.put("test-consumer", 26, 27);
+        s.put("power-node-large", 40, 40);
+        s.put("power-node", 60, 40);
+        s.put("beam-link", 90, 80);
+        s.potentials("power-node-large", 4, 19, 6, 21);
+        s.potentials("power-node-large", 34, 18, 37, 20);
+        s.potentials("power-node", 11, 18, 14, 20);
+        s.potentials("power-node", 25, 20, 27, 20);
+        s.potentials("test-picky", 22, 39, 24, 41);
+        s.potentials("battery-large", 56, 45, 58, 48);
+        s.potentials("test-consumer", 51, 40, 54, 41);
+        s.potentials("test-picky", 65, 38, 68, 40);
+        s.ask();
+        // over and under a consumer, where an even-sized node touches it on one side only, and at the edge of its range
+        s.potentials("power-node-large", 25, 24, 27, 29);
+        s.potentials("power-node-large", 26, 10, 26, 13);
+        s.potentials("power-node-large", 26, 40, 26, 43);
+        s.potentials("test-picky", 59, 37, 61, 42);
+        out.add(s.end());
+
+        // Full nodes, and the graphs a new link would double.
+        s = new Scenario("node limits", 40, 30);
+        for(int i = 0; i < 13; i++) s.put("test-consumer", 10 + i % 4 * 2 + i / 4 % 2, 10 + i / 4 * 2);
+        s.place("power-node", 13, 13);
+        s.potential("power-node", 13, 13, Team.sharded);
+        s.potential("test-consumer", 9, 13, Team.sharded);
+        s.potential("power-node", 8, 13, Team.sharded);
+        s.place("test-consumer", 9, 14);
+        s.place("power-node", 8, 12);
+        s.potential("power-node", 7, 15, Team.sharded);
+        s.step(2, 1, 1f);
+        // beside a consumer that has a link, a consumer still takes its own; a battery doesn't
+        s.put("test-consumer", 28, 10);
+        s.place("power-node", 28, 14);
+        s.potential("test-consumer", 29, 10, Team.sharded);
+        s.potential("battery", 29, 10, Team.sharded);
+        s.potential("test-consumer", 28, 10, Team.sharded);
+        s.potential("power-node", 28, 14, Team.sharded);
+        s.place("test-consumer", 29, 10);
+        // a tapped link, then a double tap to clear and one to link again
+        s.put("battery", 32, 14);
+        s.put("test-picky", 30, 18);
+        s.tap(28, 14, 32, 14);
+        s.step(2, 1, 1f);
+        s.tap(28, 14, 28, 14);
+        s.step(2, 1, 1f);
+        s.tap(28, 14, 28, 14);
+        s.step(2, 1, 1f);
+        s.tap(13, 13, 13, 13);
+        s.tap(13, 13, 13, 13);
+        s.step(2, 1, 1f);
+        // the graph a tile's building is linked into, and the ones beside an empty tile
+        s.put("battery", 33, 24);
+        s.put("test-conductor", 34, 24);
+        s.put("battery", 35, 24);
+        s.potential("power-node", 32, 24, Team.sharded);
+        s.potential("power-node", 31, 24, Team.sharded);
+        s.move(28, 14, 27, 20);
+        s.step(2, 1, 1f);
+        // more in reach than a node can link
+        for(int i = 0; i < 16; i++) s.put("test-consumer", 13 + i % 4 * 2, 21 + i / 4 * 2);
+        s.potential("power-node", 14, 24, Team.sharded);
+        s.place("power-node", 16, 24);
+        s.step(2, 1, 1f);
+        s.tap(16, 24, 16, 24);
+        s.tap(16, 24, 16, 24);
+        s.step(2, 1, 1f);
+        // beside a building with no power
+        s.put("test-insulator", 5, 20);
+        s.put("test-consumer", 5, 23);
+        s.potential("power-node", 6, 20, Team.sharded);
+        s.potential("test-consumer", 6, 20, Team.sharded);
+        out.add(s.end());
+
+        // Beam reach: blocks of every size at the edge of a beam node's and a tower's range, and what stops a beam.
+        s = new Scenario("beam reach", 70, 60);
+        s.put("beam-node", 30, 30);
+        s.potentials("test-consumer", 18, 30, 21, 30);
+        s.potentials("test-picky", 17, 28, 20, 32);
+        s.potentials("battery-large", 38, 28, 43, 32);
+        s.potentials("test-picky", 29, 18, 31, 21);
+        s.potentials("battery-large", 29, 38, 31, 43);
+        s.put("beam-tower", 50, 30);
+        s.potentials("test-consumer", 48, 5, 52, 8);
+        s.potentials("battery-large", 47, 52, 53, 56);
+        s.potentials("test-picky", 48, 53, 52, 56);
+        // the farthest it reaches, and one more
+        s.put("test-generator", 50, 6);
+        s.put("test-generator", 30, 20);
+        s.put("test-generator", 19, 30);
+        s.step(3, 1, 1f);
+        s.remove(50, 6);
+        s.put("test-generator", 50, 7);
+        s.put("test-generator", 40, 31);
+        s.step(3, 1, 1f);
+        s.remove(50, 7);
+        s.put("test-generator", 50, 4);
+        s.put("battery", 30, 34, 0, Team.crux);
+        s.put("diode", 25, 30, 0, Team.sharded);
+        s.step(3, 1, 1f);
+        s.potentials("test-consumer", 30, 36, 30, 38);
+        s.potentials("test-consumer", 21, 30, 23, 30);
+        // short of power with nothing stored
+        s.put("beam-node", 5, 50);
+        s.put("test-consumer", 5, 53);
+        s.step(6, 2, 1f);
+        s.ask();
+        // blocks three and more tiles wide, all around a node
+        s.put("beam-node", 60, 48);
+        s.potentials("battery-large", 55, 43, 65, 53);
+        s.potentials("impact-reactor", 55, 43, 65, 53);
+        out.add(s.end());
+
         // Lights: their color from a config and from logic, and their brightness catching up with their time scale.
         s = new Scenario("lights", 20, 10);
         s.put("illuminator", 3, 3);
@@ -1131,6 +1365,8 @@ public class VectorsPower{
         s.configInt(3, 3, -2);
         s.boost(3, 3, 2.5f, 10f);
         s.step(40, 5, 1f);
+        s.tap(3, 3, 3, 3);
+        s.tap(3, 3, 5, 3);
         out.add(s.end());
 
         return out.toString();
