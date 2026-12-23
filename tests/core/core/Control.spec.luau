@@ -1209,6 +1209,79 @@ tests["a building that lands is picked up, and dropped where it was"] = function
 	end)
 end
 
+tests["a lost base's buildings leave their power graph, and are dropped once they are derelict"] = function()
+	playing(function()
+		start(0)
+		local s = places[5]
+		s.planet.campaignRules.clearSectorOnLose, s.planet.clearSectorOnLose = false, false
+		s.save = newSlot()
+		s.info.hasCore = false
+		s.info.spawnPosition = Point2.pack(20, 20)
+		s.info.lastPresetName = if s.preset == nil then nil else s.preset.name
+		if s.preset ~= nil then
+			s.info.lastWidth, s.info.lastHeight = s.preset.generator.map.width, s.preset.generator.map.height
+		end
+		-- The new map has an enemy core so near that nothing could be built there, on top of the last battery, and a plan
+		-- where the first one goes.
+		local core = { "core-shard", 20, 20, 0, 1, NULL } :: { any }
+		worlds = {
+			{
+				{
+					core,
+					{ "battery", 28, 20, 0, 1, NULL },
+					{ "battery", 29, 20, 0, 1, NULL },
+					{ "battery", 31, 20, 0, 1, NULL },
+				},
+				{},
+				{},
+			},
+			{ { core, { "core-shard", 32, 20, 0, 2, NULL } }, {}, { { 28, 20, "router" } } },
+		}
+		local lost: { any }, graphs: { any }, order: { { string } } = {}, {}, { {}, {} }
+		local load = s.save.load
+		s.save.load = function(self: any, context: any)
+			load(self, context)
+			lost = { Vars.world:build(28, 20), Vars.world:build(29, 20) }
+			for i, b in lost do
+				graphs[i] = b.power.graph
+				for _, name in { "dropped", "updateProximity" } do
+					local own = b[name]
+					b[name] = function(at: any)
+						table.insert(order[i], `{name} {at.team.name}`)
+						own(at)
+					end
+				end
+			end
+		end
+		local blocked: any = nil
+		local loadIt = s.save.load
+		s.save.load = function(self: any, context: any)
+			loadIt(self, context)
+			local battery = Vars.world:build(31, 20)
+			blocked = { battery, battery.power.graph } :: { any }
+		end
+		control:playSectorReloader(nil, s, newReloader())
+		assert.equal(Vars.world:build(31, 20).block, Blocks.coreShard)
+		assert.equal(blocked[1].power.graph ~= blocked[2], true)
+		local plans = {}
+		for _, plan in Vars.state.rules.defaultTeam:data().plans do
+			if plan.x == 28 then
+				table.insert(plans, plan.block.name)
+			end
+		end
+		assert.equal(plans, { "battery", "router" })
+		for i, b in lost do
+			assert.equal(Vars.world:build(27 + i, 20) == b, true)
+			assert.equal(b.team, Team.derelict)
+			assert.equal(b.power.graph ~= graphs[i], true)
+		end
+		-- As Tile.setBlock places it, as changeTeam turns it, dropped, and once all of them stand.
+		local each =
+			{ "updateProximity sharded", "updateProximity derelict", "dropped derelict", "updateProximity derelict" }
+		assert.equal(order, { each, each })
+	end)
+end
+
 tests["its indicators go on as the game does, and a game in the background stays paused"] = function()
 	playing(function()
 		start(0)
