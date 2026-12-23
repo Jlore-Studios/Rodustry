@@ -25,9 +25,16 @@ local Writes = require("../../../src/core/arc/util/io/Writes")
 local null = {}
 local rows = json.decode(fs.readFile("data/upstream/vectors/save-json.json"), { null = null })
 
-Vars.init()
-Vars.content:createBaseContent()
-Vars.content:init()
+-- The game the rows are read in: another spec in this process may have started one since.
+local content: any = nil
+local function inGame()
+	if content == nil or Vars.content ~= content then
+		Vars.init()
+		Vars.content:createBaseContent()
+		Vars.content:init()
+		content = Vars.content
+	end
+end
 local maps = Maps.new()
 
 local function hex(bytes: buffer): string
@@ -154,6 +161,7 @@ local tests: { [string]: () -> () } = {}
 
 for kind, call in kinds do
 	tests[`{kind}: every row is Java's`] = function()
+		inGame()
 		local wrong, count = {}, 0
 		for i, row in rows do
 			if row[1] ~= kind then
@@ -178,6 +186,14 @@ for kind, call in kinds do
 		assert.truthy(count > 0, `no {kind} rows`)
 		assert.none(wrong, `{kind} rows that differ from Java's, of {count}`)
 	end
+end
+
+tests["a new game's content makes new default values"] = function()
+	inGame()
+	assert.equal(JsonIO.write(Rules.new()), "{teams:{},attributes:{},objectives:[]}")
+	content = nil
+	inGame()
+	assert.equal(JsonIO.write(Rules.new()), "{teams:{},attributes:{},objectives:[]}")
 end
 
 return tests

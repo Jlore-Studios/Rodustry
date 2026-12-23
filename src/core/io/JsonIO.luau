@@ -113,6 +113,16 @@ function GameJson.readValueKeyed(self: any, type: any, elementType: any, jsonDat
 	return Json.readValueKeyed(self, type, elementType, jsonData, keyType)
 end
 
+-- Java makes its content once. Here Vars.init() starts a game over with new content, and the default values that writeFields
+-- compares with must not be the last game's.
+function GameJson.writeFields(self: any, object: any)
+	if self.contentOfDefaults ~= Vars.content then
+		self.contentOfDefaults = Vars.content
+		table.clear(self.classToDefaultValues)
+	end
+	Json.writeFields(self, object)
+end
+
 function GameJson.convertToString(self: any, object: any): string
 	if instanceOf(object, MappableContent) then
 		return object.name
