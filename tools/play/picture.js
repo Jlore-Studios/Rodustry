@@ -7,7 +7,9 @@ const path = require('path');
 const { chromium } = require('playwright');
 
 // As client.luau has them.
-const [WIDTH, HEIGHT] = process.env.PHONE ? [844, 390] : [960, 600];
+const [WIDTH, HEIGHT] = process.env.WINDOW
+  ? process.env.WINDOW.split('x').map(Number)
+  : process.env.PHONE ? [844, 390] : [960, 600];
 const FONT = '"DejaVu Sans"';
 // A TextLabel's size is its line's height, and CSS has the letters'.
 const LINE = 1.2;

@@ -5,11 +5,11 @@
 #
 #   sh tools/play/run.sh tools/play/wave.txt [picture.png]
 #
-# client.luau says what a script has at hand. PHONE=1 plays with fingers, and MENU=1 begins in the main menu. A tick
-# takes about 15 ms, so a minute of the game a minute. The picture is of the end, about as Roblox would show it: without
-# the interface's shapes and the minimap, which Lune can't make. photo("name") in a script makes picture-name.png too, of
-# that moment, and those are kept when the script fails. To play two scripts at once, give each a folder of its own in
-# WORK (build/play without it).
+# client.luau says what a script has at hand. PHONE=1 plays with fingers, MENU=1 begins in the main menu, and
+# WINDOW=1280x720 plays in a window of that size (960x600 without it). A tick takes about 15 ms, so a minute of the game
+# a minute. The picture is of the end, about as Roblox would show it: without the interface's shapes and the minimap,
+# which Lune can't make. photo("name") in a script makes picture-name.png too, of that moment. A script that fails
+# leaves its pictures too. To play two scripts at once, give each a folder of its own in WORK (build/play without it).
 #
 # Needs upstream/ (sh tools/fetch-upstream.sh), its packed sprites (sh tools/sprites/run.sh) and the toolchain on PATH
 # (. tools/env.sh). A picture needs Node with Playwright and its Chromium too.

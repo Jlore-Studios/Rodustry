@@ -2,8 +2,8 @@
 -- Rodustry: original file (GPL-3.0).
 -- The demo place's client for tools/play (run.sh starts it): `lune run tools/play/client <port> <script> [folder]`. It
 -- loads the game, joins the server on that port, runs the script, and prints what the log warned of. Environment: PHONE=1
--- for a player who only has fingers, MENU=1 to stay in the main menu. With a folder, what is on the screen at the end,
--- and at each photo(), goes there for picture.js.
+-- for a player who only has fingers, MENU=1 to stay in the main menu, WINDOW=1280x720 for a window of that size. With a
+-- folder, what is on the screen at the end, and at each photo(), goes there for picture.js.
 --
 -- A script is Luau that plays. It has these at hand, besides Vars, Core, Groups and Vec2:
 --
@@ -62,6 +62,10 @@ local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
 local WIDTH, HEIGHT = 960, 600
 if process.env.PHONE ~= nil then
 	WIDTH, HEIGHT = 844, 390
+end
+if process.env.WINDOW ~= nil then
+	local wide, tall = string.match(process.env.WINDOW, "^(%d+)x(%d+)$")
+	WIDTH, HEIGHT = assert(tonumber(wide)) :: number, assert(tonumber(tall)) :: number
 end
 local ASSETS = "upstream/mindustry/core/assets/"
 
@@ -252,7 +256,6 @@ end
 world.load("roblox/client/render/Assets").new = function(): any
 	return player.assets
 end
-
 
 local rendered = clients.entry(player)
 local bytes, ticks = 0, 0
