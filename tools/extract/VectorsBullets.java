@@ -1857,6 +1857,16 @@ public class VectorsBullets{
                 addBuild(Blocks.copperWall, team, 8, 8, 200f);
                 start.add(row("build", team.id));
             }
+            if(c % 3 == 1 && rand.chance(0.6)){
+                // walls in the rail's way and beside it, in pairs
+                int ty = 0;
+                for(int i = 0; i < 6; i++){
+                    int tx = 3 + i / 2 * 4;
+                    ty = i % 2 == 0 ? rand.random(6, 9) : ty + 1;
+                    addBuild(Blocks.copperWall, Team.crux, tx, ty, 60f);
+                    start.add(row("wall", tx, ty));
+                }
+            }
             put(type, f, "damage", rand.random(5f, 80f));
             if(rand.chance(0.3)) put(type, f, "collidesAir", false);
             if(rand.chance(0.3)) put(type, f, "collidesGround", false);
@@ -1873,13 +1883,15 @@ public class VectorsBullets{
                 field.set(type, new LoggedEffect(name));
                 f.add(row("effect", name, name));
             }
-            type.init();
             Groups.unit.updatePhysics();
             Vars.state.teams.updateTeamStats();
             buildingTrees();
             freshIds(c);
             float x = c % 3 == 0 ? rand.random(10f, 40f) : c % 3 == 1 ? 10f : rand.random(50f, 70f), y = 64f + rand.range(6f);
             float aimX = 64f + rand.range(3f), aimY = 64f + rand.range(3f);
+            // a point flies its speed times its life, so one speed lands it there
+            if(c % 3 == 0) put(type, f, "speed", Mathf.dst(x, y, aimX, aimY) / type.lifetime);
+            type.init();
             float angle = c % 3 == 0 ? Angles.angle(x, y, aimX, aimY) : rand.range(5f);
             List<Fire> fires = new ArrayList<>();
             if(c % 3 == 2){
@@ -1901,7 +1913,7 @@ public class VectorsBullets{
             for(Fire fire : fires) burned.add(row(fire.time, fire.lifetime));
             cases.add("{\"kind\":" + (c % 3) + ",\"liquid\":\"" + liquids[c / 3 % liquids.length].name + "\",\"start\":[" + String.join(",", start)
                 + "],\"type\":[" + String.join(",", f) + "],\"shot\":" + row(x, y, angle, aimX, aimY) + ",\"does\":"
-                + row(b.x, b.y, b.isAdded(), b.hit, b.damage, far, unitsAndBuilds(), new Raw(burned.toString()), did,
+                + row(b.x, b.y, b.vel.x, b.vel.y, Groups.bullet.size(), b.isAdded(), b.hit, b.damage, far, unitsAndBuilds(), new Raw(burned.toString()), did,
                     (int)(Mathf.rand.seed0 ^ Mathf.rand.seed1)) + "}");
         }
         return rows(cases);
