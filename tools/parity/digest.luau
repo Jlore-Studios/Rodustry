@@ -140,7 +140,7 @@ end
 
 -- The class that drives a unit, and the one a command gave it: "CommandAI/MinerAI".
 local function ai(unit: any): string
-	local controller = unit:getController()
+	local controller = unit:controller()
 	local name = aiName(controller)
 	if name == "CommandAI" and controller.commandController ~= nil then
 		name ..= "/" .. aiName(controller.commandController)
