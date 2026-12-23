@@ -74,8 +74,6 @@ See [LANES.md](../LANES.md).
 
 - Slice 5, `lane/ui-05-mapview`: the map editor's `MapView` (clicks, drags, keys, scrolling, gestures and what it
   draws), `GridImage`, `Binding`, and `EditorTool` on real `KeyCode`s. `WaveGraph` scales by `Scl`.
-  - `MapView` is no `Element` yet. `view.listener` is its listener, and what holds it calls `setBounds`, `act` and `draw`
-    and clips it.
   - `Vars.mobile` and `Vars.android` are false until a host sets them, before the content loads.
   - Mutants that survive are equivalent: an `f32` of what a caller already rounded, and first values.
 
@@ -93,6 +91,15 @@ See [LANES.md](../LANES.md).
     `opaque` in a type's description; `Pools.free`; a `Seq`'s capacity; `remove(x, true)` for `false` where nothing else
     equals `x`; `Selection.changed`, which is empty; and in `Tooltip` a `pack` of what is packed and `showTooltip = nil`
     where the task that reads it is cancelled.
+
+- Slice 7, `lane/ui-08-elements`: what `mindustry/ui` has without text: `BorderImage`, `WarningBar`, `ReqImage`,
+  `MultiReqImage`, `Displayable` and `IntFormat`. `GridImage` and `MapView` are `Element`s now. And `gen/Tex`.
+  - `Tex.pane` and the rest are nil until `Tex.load()`, which finds them in `Core.atlas`, as upstream's do. A module may
+    hold `Tex` before that, but not `Tex.pane`. `lune run tools/ui-data generate` writes it from upstream's sprites.
+  - `TextureAtlas.drawable(name)`, `getDrawable` and `getDrawables` are ported: `Core.atlas:drawable("pane")`.
+  - `VectorsUi.java`'s `elements()` writes `ui-elements.json`, and `Elements.spec.luau` runs it. What `Lines` and `Fill`
+    draw is compared with a tolerance (`tests/drawn.luau`).
+  - `IntFormat` throws what Java's bundle does when its string wants more values than it's given.
 
 ## Next
 
