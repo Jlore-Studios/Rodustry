@@ -167,6 +167,10 @@ local function step(value: any, part: string): any
 				return value[candidate](value)
 			end
 		end
+		-- an entity's getter reads a field that holds it here (docs/ENTITY_COMPONENTS.md)
+		if value[name] ~= nil and type(value[name]) ~= "function" then
+			return value[name]
+		end
 		error(`no method {name}() in the port`, 0)
 	end
 	-- Its own Field name first: a part of the class under it can have the plain one (a turret's rotation is

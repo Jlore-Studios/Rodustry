@@ -372,7 +372,8 @@ local function run(c: number)
 	local delta, group, onDestroyed = Time.delta, Groups.unit, Building.onDestroyed
 	Building.onDestroyed = function() end
 	Time.delta = 1
-	Time.time = c * 100
+	local now = Time.getInternalTime()
+	Time.setInternalTime(c * 100)
 
 	local planet: any = nil
 	for _, p in Vars.content:planets() do
@@ -421,6 +422,7 @@ local function run(c: number)
 	Time.delta = delta
 	sector.info = SectorInfo.new()
 	Time.clear()
+	Time.setInternalTime(now)
 	Vars.init() -- the world stops listening
 	if not ok then
 		error(err, 0)

@@ -8,8 +8,8 @@
 -- A case's log is rows of ints, a float as its bits. Java's file has a hash over every row, and some rows in full, each
 -- with the hash up to it, so a failure says where the two part.
 --
--- The units and buildings are probes: what isn't ported yet (UnitComp, Call, the indexer, the pathfinders) logs
--- its calls or answers from the draw, by the rules Java's file has. The spec's Call does as upstream's does.
+-- The units and buildings are probes: what isn't ported yet (UnitComp) or stands apart (the indexer, the pathfinders) logs
+-- its calls or answers from the draw, by the rules Java's file has.
 local assert = require("../../assert")
 local fs = require("@lune/fs")
 local json = require("../../../tools/json")
@@ -24,12 +24,12 @@ local Blocks = require("../../../src/core/content/Blocks")
 local BoostAI = require("../../../src/core/ai/types/BoostAI")
 local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
 local Build = require("../../../src/core/world/Build")
-local BuildVisibility = require("../../../src/core/world/meta/BuildVisibility")
 local BuilderAI = require("../../../src/core/ai/types/BuilderAI")
 local Building = require("../../../src/core/entities/Building")
 local CargoAI = require("../../../src/core/ai/types/CargoAI")
 local CommandAI = require("../../../src/core/ai/types/CommandAI")
 local ConstructBlock = require("../../../src/core/world/blocks/ConstructBlock")
+local ControlPathfinder = require("../../../src/core/ai/ControlPathfinder")
 local CoreBlock = require("../../../src/core/world/blocks/storage/CoreBlock")
 local DefenderAI = require("../../../src/core/ai/types/DefenderAI")
 local EventType = require("../../../src/core/game/EventType")
@@ -53,7 +53,7 @@ local Mathf = require("../../../src/core/arc/math/Mathf")
 local MinerAI = require("../../../src/core/ai/types/MinerAI")
 local MissileAI = require("../../../src/core/ai/types/MissileAI")
 local Num = require("../../../src/core/java/Num")
-local Pending = require("../../../src/core/ai/Pending")
+local Pathfinder = require("../../../src/core/ai/Pathfinder")
 local PosComp = require("../../../src/core/entities/comp/PosComp")
 local Position = require("../../../src/core/arc/math/geom/Position")
 local PrebuildAI = require("../../../src/core/ai/types/PrebuildAI")
@@ -146,7 +146,6 @@ end
 
 -- The case at hand.
 local pass = 0
-local near = false
 local units: { any } = {}
 local builds: { any } = {}
 local players: { any } = {}
@@ -489,78 +488,11 @@ end
 
 local CoreProbe, TurretProbe, ConstructProbe = buildClass(), buildClass(), buildClass()
 
-local ControlPathfinder = {
-	costIdLegs = 2,
-	isNearObstacle = function(unit: any): boolean
-		-- the cases' map has no water, so a naval unit is always near something it can't cross
-		return near or unit.type.name == "risso" or unit.type.name == "retusa"
-	end,
-}
-
--- InputHandler's remote methods, which Call runs in place in a local game.
-local Call: any = {}
-function Call.transferItemTo(unit: any, item: any, amount: number, _x: number, _y: number, build: any)
-	if build == nil or build.items == nil or item == nil then
-		return
-	end
-	if unit ~= nil and unit:item() == item then
-		unit.stack.amount = math.max(unit.stack.amount - amount, 0)
-	end
-	if amount > 0 then
-		build:handleStack(item, amount, unit)
-	end
-end
-function Call.takeItems(build: any, item: any, amount: number, to: any)
-	if to == nil or build == nil then
-		return
-	end
-	local removed = build:removeStack(item, math.min(to:maxAccepted(item), amount))
-	if removed ~= 0 then
-		to:addItem(item, removed)
-	end
-end
-function Call.pickedUnitPayload(unit: any, target: any)
-	if target ~= nil then
-		unit:pickup(target)
-	end
-end
-function Call.pickedBuildPayload(unit: any, build: any, onGround: boolean)
-	if onGround then
-		if build.block.buildVisibility ~= BuildVisibility.hidden and build:canPickup() and unit:canPickup(build) then
-			unit:pickup(build)
-		end
-		return
-	end
-	local current = build:getPayload()
-	if current ~= nil and unit:canPickupPayload(current) then
-		local taken = build:takePayload()
-		if taken ~= nil then
-			-- the pickup sound's pitch
-			Mathf.random(f32(0.9), f32(1.1))
-			unit:addPayload(taken)
-		end
-	end
-end
-function Call.payloadDropped(unit: any, x: number, y: number)
-	local prevx, prevy = unit.x, unit.y
-	unit:set(x, y)
-	unit:dropLastPayload()
-	unit:set(prevx, prevy)
-end
-function Call.unitEnteredPayload(unit: any, build: any)
-	if unit == nil or build == nil or unit.team ~= build.team then
-		return
-	end
-	unit:remove()
-	local ai = unit.controller
-	if CommandAI.instanceOf(ai) and ai.commandField == UnitCommand.enterPayloadCommand then
-		ai:clearCommands()
-		ai.commandField = UnitCommand.moveCommand
-	end
-	local payload = UnitPayload.new(unit)
-	if build:acceptPayload(build, payload) then
-		build:handlePayload(build, payload)
-	end
+-- What decides whether a raycast hits something: on a map of no size it does at once, and elsewhere the only obstacle is
+-- the water the map lacks, for a naval unit.
+local function obstacles(near: boolean)
+	Pathfinder.wwidth = if near then 0 else size
+	Pathfinder.wheight = if near then 0 else size
 end
 
 -- The indexer, the pathfinders and the spawner answer by VectorsAi's rules.
@@ -648,7 +580,7 @@ function indexer.findClosestWallOre(_self: any, a: any, b: any, c: any): any
 	return Vars.world:tile((Num.toInt(f32(x / 8)) - pass) % size, (Num.toInt(f32(y / 8)) - item.id) % size)
 end
 
-local pathfinder: any = {}
+local pathfinder: any = { tiles = buffer.create(size * size * 4) }
 function pathfinder.getField(_self: any, team: any, cost: number, kind: number): any
 	return {
 		getNextTileInt = function(_: any, from: any, avoidance: number): any
@@ -1099,7 +1031,7 @@ local function step(rand: any)
 		local tile = if one(1) then builds[10].tile else at(rand)
 		builder.plans:addLast(BuildPlan.new(tile.x, tile.y, 0, Blocks.conveyor))
 	end
-	near = one(2)
+	obstacles(one(2))
 	updateTeams()
 	-- the tree nearbyCheck searches, and how far each unit moved, for Predict
 	Groups.unit:updatePhysics()
@@ -1703,6 +1635,7 @@ local function withGame(body: () -> ())
 		{ BaseTurret, "BaseTurretBuild", TurretProbe },
 	}
 	local before = {}
+	local wide, high = Pathfinder.wwidth, Pathfinder.wheight
 	local realPlayers, realUnits = Groups.player, Groups.unit
 	-- the tiles a block bigger than one would cover, which wait for the world lane
 	local realLinked = Tile.getLinkedTilesAs;
@@ -1734,13 +1667,6 @@ local function withGame(body: () -> ())
 		before[i] = rawget(class[1], class[2])
 		rawset(class[1], class[2], class[3])
 	end
-	local pending: { [string]: any } = {
-		ControlPathfinder = ControlPathfinder,
-		Call = Call,
-	}
-	for name, module in pending do
-		Pending.provide(name, module)
-	end
 	local ok, err = pcall(function()
 		Vars.init()
 		Vars.content:createBaseContent()
@@ -1748,10 +1674,8 @@ local function withGame(body: () -> ())
 		Vars.world = World.new()
 		body()
 	end)
-	for name in pending do
-		Pending.provide(name, nil)
-	end
-	Groups.player, Groups.unit = realPlayers, realUnits;
+	Groups.player, Groups.unit = realPlayers, realUnits
+	Pathfinder.wwidth, Pathfinder.wheight = wide, high;
 	(Build :: any).checkNoUnitOverlap = realOverlap;
 	(Tile :: any).getLinkedTilesAs = realLinked
 	for i, class in classes do
@@ -1784,6 +1708,7 @@ local function setTypes(types: { [string]: { [string]: any } })
 				unitType[field] = value
 			end
 		end
+		unitType.pathCost = ControlPathfinder.costTypes:get(unitType.pathCostId)
 	end
 end
 

@@ -1,6 +1,6 @@
 // Rodustry: original file (GPL-3.0).
 // The defense lane's test vectors (docs/LANES.md): what the buildings of upstream's defense blocks do for fixed inputs,
-// written to RODUSTRY_OUT/vectors/defense-<name>.json. Run it as Vectors.java is run:
+// written to RODUSTRY_OUT/vectors/defense-buildings.json. VectorsDefenseTurrets.java has the turrets'. Run it as Vectors.java is run:
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsDefense.java
 //
 // Each scenario drives one block's real building class, step by step, with inputs drawn from a Rand of its own, and
@@ -46,8 +46,15 @@ import java.util.*;
 
 public class VectorsDefense{
 
+    interface Dump{ String get() throws Throwable; }
+
     @Test
     public void write() throws Throwable{
+        launch("defense-buildings", VectorsDefense::buildings);
+    }
+
+    /** Starts Mindustry headless and writes what dump gives to RODUSTRY_OUT/vectors/<name>.json. */
+    static void launch(String name, Dump dump) throws Throwable{
         String out = System.getenv("RODUSTRY_OUT");
         if(out == null) throw new IllegalStateException("set RODUSTRY_OUT to the output folder");
         java.nio.file.Path dir = Paths.get(out, "vectors");
@@ -70,7 +77,7 @@ public class VectorsDefense{
                     add(Vars.netServer = new NetServer());
                     Vars.content.init();
 
-                    java.nio.file.Files.write(dir.resolve("defense-buildings.json"), buildings().getBytes(StandardCharsets.UTF_8));
+                    java.nio.file.Files.write(dir.resolve(name + ".json"), dump.get().getBytes(StandardCharsets.UTF_8));
                 }catch(Throwable t){
                     error[0] = t;
                 }
@@ -235,6 +242,18 @@ public class VectorsDefense{
             return found.size > 0;
         }
 
+        @Override
+        public Building findEnemyTile(Team team, float x, float y, float range, Boolf<Building> pred){
+            row(CALL, INDEXER, team.id, x, y, range);
+            return indexed.find(b -> b.team != team && b.within(x, y, range + b.hitSize() / 2f) && pred.get(b));
+        }
+
+        @Override
+        public Building findTile(Team team, float x, float y, float range, Boolf<Building> pred){
+            row(CALL, INDEXER, team.id, x, y, range);
+            return indexed.find(b -> b.team == team && b.within(x, y, range + b.hitSize() / 2f) && pred.get(b));
+        }
+
         @Override public void notifyHealthChanged(Building build){}
     }
 
@@ -266,7 +285,8 @@ public class VectorsDefense{
         return b;
     }
 
-    static String buildings() throws Throwable{
+    /** An empty file, and a world of stone with the probes in place. */
+    static void open(){
         file = new StringJoiner(",\n", "{\n", "\n}\n");
         Vars.world.resize(40, 40);
         for(int x = 0; x < 40; x++) for(int y = 0; y < 40; y++) Vars.world.tiles.set(x, y, new Tile(x, y, Blocks.stone, Blocks.air, Blocks.air));
@@ -274,11 +294,15 @@ public class VectorsDefense{
         Vars.pathfinder = new Pathfinder(){
             @Override public void updateTile(Tile tile){ row(CALL, PATH, tile.x, tile.y); }
         };
-        ProbeGroup<Bullet> bullets = new ProbeGroup<>(Bullet.class);
-        Groups.bullet = bullets;
+    }
+
+    static String buildings() throws Throwable{
+        open();
         for(Trigger trigger : new Trigger[]{Trigger.shockwaveTowerUse, Trigger.forceProjectorBreak}){
             Events.run(trigger, () -> row(CALL, TRIGGER, trigger == Trigger.shockwaveTowerUse));
         }
+        ProbeGroup<Bullet> bullets = new ProbeGroup<>(Bullet.class);
+        Groups.bullet = bullets;
 
         walls();
         wallHooks();

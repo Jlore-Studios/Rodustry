@@ -43,6 +43,7 @@ return {
 		assert.equal(first.floorMap, nil, "the first game's indexer heard of no world")
 		assert.equal(Vars.indexer:isBlockPresent(router), false)
 		assert.truthy(Vars.spawner ~= nil and Vars.pathfinder ~= nil and Vars.fogControl ~= nil)
+		assert.equal(Vars.universe, nil, "there are no settings to read its time from")
 		-- Loading a world makes a new unit pathfinder, once, and it alone hears of a changed tile.
 		local loaded = Vars.controlPath
 		assert.truthy(not rawequal(path, loaded))
@@ -50,7 +51,6 @@ return {
 		Vars.world:tile(3, 3):setBlock(content:block("stone-wall"), Team.derelict)
 		assert.truthy(loaded.queue:size() > 0)
 		assert.equal({ path.queue:size(), firstPath.queue:size() }, { 0, 0 })
-		assert.equal(Vars.universe, nil, "there are no settings to read its time from")
 		assert.equal(Team.sharded:data().buildings.size, 0)
 		Vars.headless = false
 		Vars.init()

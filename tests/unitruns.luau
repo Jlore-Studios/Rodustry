@@ -14,17 +14,25 @@ local Blocks = require("../src/core/content/Blocks")
 local BuildPlan = require("../src/core/entities/units/BuildPlan")
 local Call = require("../src/core/gen/Call")
 local ConstructBlock = require("../src/core/world/blocks/ConstructBlock")
+local Core = require("../src/core/arc/Core")
 local EntityGroup = require("../src/core/entities/EntityGroup")
 local Events = require("../src/core/arc/Events")
 local EventType = require("../src/core/game/EventType")
+local Fire = require("../src/core/entities/Fire")
 local GameState = require("../src/core/core/GameState")
 local Groups = require("../src/core/gen/Groups")
 local Items = require("../src/core/content/Items")
+local ItemStack = require("../src/core/type/ItemStack")
 local LAccess = require("../src/core/logic/LAccess")
 local Mathf = require("../src/core/arc/math/Mathf")
+local MockApplication = require("../src/core/arc/mock/MockApplication")
 local Num = require("../src/core/java/Num")
+local Pools = require("../src/core/arc/util/pooling/Pools")
+local Puddle = require("../src/core/entities/Puddle")
 local Rand = require("../src/core/arc/math/Rand")
 local Rules = require("../src/core/game/Rules")
+local Seq = require("../src/core/arc/struct/Seq")
+local SpawnGroup = require("../src/core/game/SpawnGroup")
 local StatusEffects = require("../src/core/content/StatusEffects")
 local Team = require("../src/core/game/Team")
 local Time = require("../src/core/arc/util/Time")
@@ -598,6 +606,13 @@ local function steer(u: any, mode: number, vec: any, angle: number)
 	end
 end
 
+-- The next ID is 5000: past the greatest one the counter starts over.
+local function startIds()
+	EntityGroup.checkNextId(2147483647 - 3)
+	EntityGroup.nextId()
+	EntityGroup.checkNextId(4999)
+end
+
 local function unitCase(case: any): string?
 	local type_ = Vars.content:unit(case.unit)
 	local delta, job = units.float(case.delta), case.job
@@ -615,10 +630,7 @@ local function unitCase(case: any): string?
 		u:remove()
 	end)
 	Groups.unit:clear()
-	-- the next ID is 5000: past the greatest one the counter starts over
-	EntityGroup.checkNextId(2147483647 - 3)
-	EntityGroup.nextId()
-	EntityGroup.checkNextId(4999)
+	startIds()
 	local rules = Rules.new()
 	Vars.state.rules = rules
 	rules.unitCap = 1000
@@ -725,7 +737,10 @@ end
 -- Runs a test as a headless server with its own game, whose events are logged, and puts back what it changed.
 local content: any = nil
 local function play(test: () -> ())
-	local headless = Vars.headless
+	-- A reused entity takes its ID as it is freed, so what earlier specs freed would shift the IDs.
+	Pools.get(Fire, Fire.new):clear()
+	Pools.get(Puddle, Puddle.new):clear()
+	local headless, app = Vars.headless, Core.app
 	Vars.headless = true
 	local played = ConstructBlock.lastPlayed
 	ConstructBlock.lastPlayed = math.huge -- no build sound is due
@@ -766,7 +781,7 @@ local function play(test: () -> ())
 	Time.delta = 1
 	Groups.clear()
 	Vars.init()
-	Vars.headless = headless
+	Vars.headless, Core.app = headless, app
 	ConstructBlock.lastPlayed = played
 	if not ok then
 		error(err, 0)
@@ -787,6 +802,127 @@ local function runMap(map: number)
 end
 
 local unitruns = {}
+
+-- What wave groups make, under caps and in environments that kill it, as VectorsEntities.waves does.
+function unitruns.waves()
+	local want = entities.vectors("waves")
+	play(function()
+		makeMap(Rand.new(SEED + 6000))
+		local rand = Rand.new(SEED + 6001)
+		Mathf.rand:setSeed(SEED + 6002)
+		units.startLog(want)
+		local posted: { () -> () } = {}
+		local app: any = MockApplication.new()
+		function app.post(_: any, runnable: () -> ())
+			table.insert(posted, runnable)
+		end
+		Core.app = app
+		local types, carriers = {}, {}
+		for _, type_ in Vars.content:units() do
+			local has = type_.constructor().components
+			if not (has.BlockUnitComp or has.BuildingTetherComp or has.TargetDummyComp) then
+				table.insert(types, type_)
+			end
+			if has.PayloadComp and not has.BuildingTetherComp then
+				table.insert(carriers, type_)
+			end
+		end
+		local function some(of: { any }): any
+			return of[rand:randomInt(#of - 1) + 1]
+		end
+		local function logTeams()
+			row(
+				SENSE,
+				#posted,
+				Groups.unit:size(),
+				(Team.sharded:data() :: any).unitCount,
+				(Team.crux:data() :: any).unitCount
+			)
+		end
+		local envs = { 1 + 8 + 32 + 64 + 128, 1 + 16, 2, 4 + 8 }
+		Time.clear()
+		Time.time = 0
+		Time.setDeltaProvider(function(): number
+			return 1
+		end)
+		for _ = 1, 40 do
+			Groups.unit:each(function(u: any)
+				u:remove()
+			end)
+			Groups.unit:clear()
+			startIds()
+			Tmp.v1:setZero()
+			local rules = Rules.new()
+			Vars.state.rules = rules
+			rules.unitCap = rand:randomInt(0, 3)
+			rules.unitCapVariable = false
+			rules.enemyCoreBuildRadius = 60
+			rules.env = envs[if rand:randomInt(5) < 4 then 1 else rand:randomInt(1, 3) + 1]
+			for _ = 1, 3 do
+				local carries = rand:randomInt(2) == 0
+				local group = SpawnGroup.new(some(if carries then carriers else types))
+				group.shields = rand:randomInt(3) * 10
+				group.shieldScaling = rand:random(5)
+				if rand:randomInt(2) == 0 then
+					group.effect = someStatus(rand)
+				end
+				if rand:randomInt(2) == 0 then
+					local item = Vars.content:item(rand:randomInt(5))
+					group.items = ItemStack.new(item, rand:randomInt(1, 40))
+				end
+				if rand:randomInt(1) == 0 then
+					local payloads = Seq.new()
+					payloads:add(some(types))
+					payloads:add(nil)
+					payloads:add((UnitTypes :: any).dagger)
+					group.payloads = payloads
+				end
+				local team = Team.get(rand:randomInt(1, 2))
+				rules.waveTeam = Team.get(rand:randomInt(1, 2))
+				local wave = rand:randomInt(30)
+				for _ = 1, rand:randomInt(1, 3) do
+					local x = rand:random(20, 300)
+					local y = rand:random(20, 300)
+					local rotation = rand:random(360)
+					row(OP, wave, team.id)
+					if rand:randomInt(4) == 0 then
+						logUnit(group:createUnit(team, wave))
+					else
+						logUnit(group:createUnitAt(team, x, y, rotation, wave, function(u: any)
+							row(ASK, u.id, bits(u:isAdded()))
+						end))
+					end
+				end
+			end
+			for _ = 1, 8 do
+				Time.update()
+				for _, o in Groups.unit do
+					tame(o)
+				end
+				Groups.unit:updatePhysics()
+				Vars.state.teams:updateTeamStats()
+				Groups.unit:update()
+				logTeams()
+				for _, o in Groups.unit do
+					logUnit(o)
+				end
+				local run = posted
+				posted = {}
+				for _, runnable in run do
+					runnable()
+				end
+				logTeams()
+			end
+		end
+		local _, low0 = Mathf.rand:getState(0)
+		local _, low1 = Mathf.rand:getState(1)
+		row(END, Num.int32(low0), Num.int32(low1))
+		local bad = units.endLog(want)
+		if bad ~= nil then
+			error(bad, 0)
+		end
+	end)
+end
 
 -- The unit a block lends its controller, as VectorsEntities.blockUnit does.
 function unitruns.blockUnit()
