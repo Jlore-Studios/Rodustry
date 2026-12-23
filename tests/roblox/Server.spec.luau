@@ -1079,6 +1079,27 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["it says how often its snapshots come, also when that changes"] = function()
+		setup(function(it)
+			it.start({ rounds = options })
+			it.enter("ana")
+			local function said(): any
+				return it.place.remotes.About:GetAttribute("Interval")
+			end
+			assert.equal(said(), 200)
+			-- Many units are as if each player could be sent less.
+			local Game = it.place.server.load("roblox/server/Game")
+			local bytes = Game.SNAPSHOT_BYTES
+			Game.SNAPSHOT_BYTES = 100
+			it.beat(130)
+			local many = said()
+			Game.SNAPSHOT_BYTES = bytes
+			assert.truthy(many > 200, tostring(many))
+			it.beat(400)
+			assert.equal(said(), 200)
+		end)
+	end,
+
 	["besides its world a server has its players' files, the filter and its name"] = function()
 		setup(function(it)
 			it.start({

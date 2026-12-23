@@ -512,7 +512,8 @@ What to count on:
 - A snapshot packet holds 800 bytes (upstream's `maxSnapshotSize`) and what goes over with its last entity. Send one that
   the unreliable event can't carry over the reliable one. The world is one buffer, as large as a save: split it if the
   transport has a limit.
-- A player is sent snapshots every `Administration.Config.snapshotInterval` milliseconds, 200 unless set.
+- A player is sent snapshots every `Administration.Config.snapshotInterval` milliseconds, 200 unless set. Have the client know it, in
+  `EntityIO.leastSpacing`: two snapshots that arrive at once would have a fast unit jump otherwise. Rodustry's own host does.
 
 ## Places
 
