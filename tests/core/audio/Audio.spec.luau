@@ -9,12 +9,14 @@ local Core: any = require("../../../src/core/arc/Core")
 local Events = require("../../../src/core/arc/Events")
 local EventType = require("../../../src/core/game/EventType")
 local fs = require("@lune/fs")
+local FileTree: any = require("../../../src/core/core/FileTree")
 local GameState = require("../../../src/core/core/GameState")
 local json = require("../../../tools/json")
 local Mathf = require("../../../src/core/arc/math/Mathf")
 local MockApplication = require("../../../src/core/arc/mock/MockApplication")
 local MockSettings = require("../../../src/core/arc/mock/MockSettings")
 local Log = require("../../../src/core/arc/util/Log")
+local Music = require("../../../src/core/arc/audio/Music")
 local MusicContainer = require("../../../src/core/audio/MusicContainer")
 local Musics = require("../../../src/core/gen/Musics")
 local Rand = require("../../../src/core/arc/math/Rand")
@@ -601,7 +603,7 @@ return {
 		end)
 	end,
 
-	["a mod's music needs its files, which aren't ported"] = function()
+	["a mod's music is loaded from its files, when there are mods"] = function()
 		play(function()
 			assert.truthy(rawequal(SoundControl.findMusic("game4"), Musics.game4))
 			assert.equal(SoundControl.findMusic(nil), nil)
@@ -619,9 +621,28 @@ return {
 			assert.equal(SoundControl.findMusic("another"), nil)
 			any = true
 			assert.truthy(rawequal(SoundControl.findMusic("game4"), Musics.game4))
-			assert.errors(function()
-				SoundControl.findMusic("another")
-			end, "not yet ported (FileTree")
+			local asked = {}
+			local tree: any = FileTree.new()
+			Vars.tree = tree
+			tree.get = function(_: any, path: string)
+				table.insert(asked, path)
+				return {
+					exists = function()
+						return path == "music/another.mp3"
+					end,
+				}
+			end
+			local loaded: any
+			Core.assets.load = function(_: any, path: string, kind: any, parameter: any)
+				assert.equal({ path, kind == Music } :: { any }, { "music/another.mp3", true } :: { any })
+				loaded = parameter.music
+				return {}
+			end
+			local music = SoundControl.findMusic("another")
+			assert.truthy(music ~= nil and rawequal(music, loaded))
+			assert.truthy(rawequal(SoundControl.findMusic("another"), music), "the same one again")
+			assert.equal(SoundControl.findMusic("neither"), nil)
+			assert.equal(asked[#asked], "music/neither.mp3")
 		end)
 	end,
 
