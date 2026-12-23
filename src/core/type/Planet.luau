@@ -13,9 +13,7 @@
 --   - visible() shares its name with the visible field, so it is isVisible (CLAUDE.md, rule 3).
 --   - init's settings reads are what they are with fresh settings, which is what the dump holds: loadRules and
 --     loadStats change nothing, and are skipped; applyDefaultRules copies the defaults over the rules, as JsonIO
---     would (the dump shows erekir's fog and rtsAI coming from its defaults). The tech-tree lookup falls back to
---     nil, as TechTree.roots is empty until the tree loaders land; the dump names each tech tree outright, which
---     init skips as a stand-in until they do.
+--     would (the dump shows erekir's fog and rtsAI coming from its defaults).
 --   - init's sector loop runs on the grid ensureSectors builds (its size is the one whose tile count is the
 --     dump's sector count; a lone sector takes Ptile.empty, as Planets' asteroids do): loadInfo is skipped with
 --     fresh settings (it changes nothing the dump holds, its resources starting empty), generateSector is
@@ -540,7 +538,6 @@ function Planet.init(self: Planet)
 	Planet.applyDefaultRules(self, self.campaignRules)
 
 	if self.techTree == nil then
-		-- The roots are empty until the tree loaders land; the dump names each tech tree outright.
 		local TechTree = (require :: any)("../content/TechTree")
 		self.techTree = TechTree.roots:find(function(n: any)
 			return n.planet == self
@@ -548,12 +545,8 @@ function Planet.init(self: Planet)
 	end
 
 	if self.techTree ~= nil and self.autoAssignPlanet then
-		-- The dump names the tree outright, so the fill is a stand-in until the loaders land; it wires nothing.
-		local ContentData = (require :: any)("../content/ContentData")
-		if not ContentData.isStandIn(self.techTree) then
-			self.techTree:addDatabaseTab(self)
-			self.techTree:addPlanet(self)
-		end
+		self.techTree:addDatabaseTab(self)
+		self.techTree:addPlanet(self)
 	end
 
 	ensureSectors(self)

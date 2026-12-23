@@ -62,6 +62,7 @@ public class VectorsEntities{
             save(dir, "mapping", mapping());
             save(dir, "blockunit", blockUnit());
             save(dir, "waves", waves());
+            save(dir, "moments", moments());
         }finally{
             Time.setDeltaProvider(() -> Math.min(Core.graphics.getDeltaTime() * 60f, 3f));
         }
@@ -1114,6 +1115,159 @@ public class VectorsEntities{
         }
         log.row(END, (int)Mathf.rand.getState(0), (int)Mathf.rand.getState(1));
         Core.app = app;
+        String out = log.json();
+        log = null;
+        return out + "\n";
+    }
+
+    /** Puts a block where none stands, in up to 30 tries. */
+    static Building put(Block block, Team team, int rotation, Rand rand){
+        for(int i = 0; i < 30; i++){
+            int x = rand.random(4, MAP - 5), y = rand.random(4, MAP - 5);
+            boolean free = true;
+            for(int dx = -3; dx <= 3; dx++) for(int dy = -3; dy <= 3; dy++) free &= Vars.world.tile(x + dx, y + dy).build == null;
+            if(!free) continue;
+            Vars.world.tile(x, y).setBlock(block, team, rotation);
+            return Vars.world.tile(x, y).build;
+        }
+        return null;
+    }
+
+    /** What a carrier can take and put down, what a builder skips when items are short, how a mech strides and what a miner may mine. */
+    static String moments() throws Exception{
+        Rand rand = new Rand(seed + 7000);
+        makeMap(rand);
+        Mathf.rand.setSeed(seed + 7001);
+        log = new Log(5);
+        Time.clear();
+        Time.time = 0f;
+        Time.setDeltaProvider(() -> 1f);
+        List<UnitType> carriers = new ArrayList<>(), builders = new ArrayList<>(), mechs = new ArrayList<>(), miners = new ArrayList<>();
+        for(UnitType type : Vars.content.units()){
+            Unit made = type.constructor.get();
+            if(made instanceof BlockUnitc || made instanceof BuildingTetherc) continue;
+            if(made instanceof Payloadc) carriers.add(type);
+            if(type.buildSpeed > 0) builders.add(type);
+            if(made instanceof Mechc) mechs.add(type);
+            if(type.mineTier >= 0) miners.add(type);
+        }
+        Block[] takers = {Blocks.payloadConveyor, Blocks.payloadVoid, Blocks.payloadRouter, Blocks.additiveReconstructor, Blocks.payloadVoid};
+        List<Building> spots = new ArrayList<>();
+        for(int i = 0; i < 15; i++){
+            Building build = put(takers[i % takers.length], Team.get(rand.random(1, 2)), rand.random(3), rand);
+            if(build != null) spots.add(build);
+        }
+        mindustry.ctype.UnlockableContent[] loads = {Blocks.copperWall, Blocks.titaniumWallLarge, Blocks.thoriumWall, Blocks.coreShard, Blocks.air, UnitTypes.dagger, UnitTypes.fortress,
+            UnitTypes.flare, UnitTypes.nova, UnitTypes.scepter, UnitTypes.crawler, UnitTypes.risso};
+        UnitType[] crowd = {UnitTypes.dagger, UnitTypes.fortress, UnitTypes.scepter, UnitTypes.flare, UnitTypes.fortress};
+        Item[] costs = {Items.copper, Items.lead, Items.titanium, Items.thorium};
+        for(int i = 0; i < 200; i++){
+            log.row(OP, i);
+            Time.clear();
+            Groups.unit.each(Unit::remove);
+            Groups.unit.clear();
+            var last = EntityGroup.class.getDeclaredField("lastId");
+            last.setAccessible(true);
+            last.setInt(null, 5000);
+            Tmp.v1.setZero();
+            Rules rules = Vars.state.rules = new Rules();
+            rules.unitCap = 1000;
+            rules.enemyCoreBuildRadius = 60f;
+            Team team = Team.get(rand.random(1, 2));
+            Building spot = spots.get(rand.random(spots.size() - 1));
+            Unit u = make(carriers.get(rand.random(carriers.size() - 1)), team, spot.x + rand.range(14f), spot.y + rand.range(14f), rand);
+            Payloadc pay = (Payloadc)u;
+            if(spot.block instanceof mindustry.world.blocks.payloads.PayloadVoid) ((mindustry.world.blocks.payloads.PayloadBlock.PayloadBlockBuild)spot).payload = null;
+            int count = rand.random(1, 6);
+            for(int j = 0; j < count; j++){
+                u.setProp(LAccess.payloadType, loads[rand.random(loads.length - 1)]);
+                log.row(COMP, pay.payloads().size, pay.payloadUsed(), pay.hasPayload());
+            }
+            int near = rand.random(4);
+            for(int j = 0; j < near; j++) make(crowd[rand.random(crowd.length - 1)], team, u.x + rand.range(8f), u.y + rand.range(8f), rand);
+            Groups.unit.updatePhysics();
+            Unit other = make(Vars.content.unit(rand.random(30)), Team.get(rand.random(1, 2)), 20f, 20f, rand);
+            log.row(ASK, pay.canPickup(other), pay.canPickupPayload(new UnitPayload(other)));
+            for(int j = 0; j < 6; j++){
+                Building b = Vars.world.build(rand.random(MAP - 1), rand.random(MAP - 1));
+                if(b != null) log.row(ASK, b.pos(), pay.canPickup(b), pay.canPickupPayload(new BuildPayload(b)));
+            }
+            for(int j = 0; j < 2; j++){
+                log.row(ASK, pay.canDropPayload(), pay.dropLastPayload(), pay.payloads().size, spot.getPayload() != null, Groups.unit.size());
+            }
+            u.setProp(LAccess.payloadType, (Object)null);
+            u.setProp(LAccess.team, rand.random(1) == 0 ? (Object)Team.get(rand.random(1, 2)) : Items.copper);
+            logUnit(u);
+
+            Unit mech = make(mechs.get(rand.random(mechs.size() - 1)), team, 200f, 200f, rand);
+            for(int j = 0; j < 4; j++){
+                ((Mechc)mech).walkTime(rand.random(400f));
+                log.row(ASK, ((Mechc)mech).walkExtend(true), ((Mechc)mech).walkExtend(false));
+            }
+
+            Unit miner = make(miners.get(rand.random(miners.size() - 1)), team, rand.random(400f), rand.random(400f), rand);
+            rules.unitMineSpeedMultiplier = rand.random(2);
+            log.row(ASK, miner.canMine(), miner.canMine(Items.copper), miner.canMine(Items.titanium), miner.canMine(Items.coal));
+            for(int j = 0; j < 8; j++){
+                Tile tile = Vars.world.tile(rand.random(-1, MAP), rand.random(-1, MAP));
+                Item result = miner.getMineResult(tile);
+                log.row(TILE, tile == null ? -1 : tile.pos(), result == null ? -1 : result.id, miner.validMine(tile, false), miner.validMine(tile, true), miner.validMine(tile));
+            }
+
+            // the drop zone pushes the other team out, and fog hides what no one sees
+            rules.waves = rand.random(4) != 0;
+            rules.dropZoneRadius = 80f;
+            Unit pushed = make(Vars.content.unit(rand.random(30)), Team.get(rand.random(1, 2)), 3 * 8 + rand.range(90f), (MAP - 4) * 8 + rand.range(30f), rand);
+            for(int j = 0; j < 3; j++) pushed.update();
+            logUnit(pushed);
+            rules.waves = false;
+            rules.fog = rand.random(3) != 0;
+            log.row(ASK, pushed.inFogTo(Team.sharded), pushed.inFogTo(Team.crux), u.inFogTo(Team.sharded), u.inFogTo(Team.crux));
+            rules.fog = false;
+
+            // a unit takes another type, and a dummy goes with its building
+            Unit swapped = make(Vars.content.unit(rand.random(30)), team, 100f, 100f, rand);
+            swapped.setType(Vars.content.unit(rand.random(30)));
+            log.row(ASK, swapped.type.id, swapped.mounts.length, swapped.abilities.length, swapped.maxHealth, swapped.armor, swapped.hitSize, swapped.drag, swapped.health);
+            TargetDummyUnit dummy = (TargetDummyUnit)make(UnitTypes.dummy, team, 100f, 100f, rand);
+            int kind = rand.random(3);
+            dummy.building = kind == 0 ? null : kind == 1 ? spot : new BuildPayload(Blocks.copperWall, team).build;
+            if(kind == 3){
+                Building gone = put(Blocks.copperWall, team, 0, rand);
+                if(gone != null) gone.tile.remove();
+                dummy.building = gone;
+            }
+            dummy.update();
+            log.row(ASK, kind, dummy.isAdded(), dummy.canLand());
+
+            if(i % 3 != 0) continue;
+            Groups.unit.each(Unit::remove);
+            Groups.unit.clear();
+            mindustry.world.blocks.storage.CoreBlock.CoreBuild core = team.core();
+            for(Item item : costs) core.items.set(item, rand.random(1) == 0 ? rand.random(30) : 200);
+            rules.buildCostMultiplier = rand.random(4) == 0 ? 0f : 1f;
+            rules.infiniteResources = rand.random(9) == 0;
+            Unit builder = make(builders.get(rand.random(builders.size() - 1)), team, core.x + rand.range(50f), core.y + rand.range(50f), rand);
+            Block[] blocks = {Blocks.copperWall, Blocks.titaniumWall, Blocks.copperWallLarge, Blocks.thoriumWall, Blocks.conveyor, Blocks.titaniumConveyor};
+            for(int j = 0; j < 5; j++){
+                int bx = Mathf.clamp(builder.tileX() + rand.random(-30, 30) / (j % 2 + 1), 0, MAP - 1), by = Mathf.clamp(builder.tileY() + rand.random(-8, 8), 0, MAP - 1);
+                builder.addBuild(rand.random(5) == 0 ? new BuildPlan(bx, by) : new BuildPlan(bx, by, rand.random(3), blocks[rand.random(blocks.length - 1)]), rand.random(1) == 0);
+            }
+            BuildPlan drop = builder.plans.get(rand.random(builder.plans.size - 1));
+            builder.removeBuild(drop.x, drop.y + rand.random(1), drop.breaking);
+            log.row(TILE, builder.plans.size);
+            for(int tick = 0; tick < 40; tick++){
+                Time.update();
+                for(Unit o : Groups.unit) tame(o);
+                Groups.unit.updatePhysics();
+                Vars.state.teams.updateTeamStats();
+                Groups.unit.update();
+                BuildPlan plan = builder.buildPlan();
+                log.row(TILE, builder.plans.size, plan == null ? -1 : plan.x, plan == null ? -1 : plan.y, plan != null && plan.stuck, plan != null && plan.initialized, plan == null ? -1f : plan.progress, builder.activelyBuilding());
+            }
+            log.row(COMP, core.items.get(Items.copper), core.items.get(Items.lead), core.items.get(Items.titanium), core.items.get(Items.thorium));
+        }
+        log.row(END, (int)Mathf.rand.getState(0), (int)Mathf.rand.getState(1));
         String out = log.json();
         log = null;
         return out + "\n";

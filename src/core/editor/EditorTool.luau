@@ -1,17 +1,16 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/editor/EditorTool.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: a tool's key is its KeyCode's name.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the constants are plain tables, in all.
 
 -- The map editor's tools. The enum's constants hold state (mode), so they aren't frozen as JavaEnum's are; all has them
 -- in upstream's order. A mode is an index into altModes, from 0, or -1 for the tool's usual way.
---
--- Partial (port/status.json): key is the KeyCode's name, a string, until KeyCode is ported (arc).
 local Bits = require("../arc/struct/Bits")
 local Blocks = require("../content/Blocks")
 local Bresenham2 = require("../arc/math/geom/Bresenham2")
 local DrawOperation = require("./DrawOperation")
 local Geometry = require("../arc/math/geom/Geometry")
 local IntSeq = require("../arc/struct/IntSeq")
+local KeyCode = require("../arc/input/KeyCode")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local Point2 = require("../arc/math/geom/Point2")
@@ -29,7 +28,7 @@ export type EditorTool = {
 	-- All the internal alternate placement modes of this tool.
 	altModes: { string },
 	-- Key to activate this tool.
-	key: string,
+	key: KeyCode.KeyCode,
 	-- The current alternate placement mode. -1 is the standard mode, no changes.
 	mode: number,
 	-- Whether this tool causes canvas changes when touched.
@@ -42,7 +41,7 @@ export type EditorTool = {
 
 local function nothing() end
 
-local function tool(name: string, ordinal: number, key: string, altModes: { string }): EditorTool
+local function tool(name: string, ordinal: number, key: KeyCode.KeyCode, altModes: { string }): EditorTool
 	return {
 		name = name,
 		ordinal = ordinal,
@@ -70,9 +69,9 @@ local function isFloorOf(value: any, liquid: boolean): boolean
 	return environment("Floor").instanceOf(value) and value.isLiquid == liquid
 end
 
-local zoom = tool("zoom", 0, "v", {})
+local zoom = tool("zoom", 0, KeyCode.v, {})
 
-local pick = tool("pick", 1, "i", {})
+local pick = tool("pick", 1, KeyCode.i, {})
 function pick.touched(_self: EditorTool, x: number, y: number)
 	local editor = Vars.editor
 	if not Structs.inBounds(x, y, editor:width(), editor:height()) then
@@ -87,7 +86,7 @@ function pick.touched(_self: EditorTool, x: number, y: number)
 	editor.drawBlock:editorPicked(tile)
 end
 
-local line = tool("line", 2, "l", { "replace", "orthogonal" })
+local line = tool("line", 2, KeyCode.l, { "replace", "orthogonal" })
 function line.touchedLine(self: EditorTool, x1: number, y1: number, x2: number, y2: number)
 	--straight
 	if self.mode == 1 then
@@ -109,7 +108,7 @@ function line.touchedLine(self: EditorTool, x1: number, y1: number, x2: number, 
 	end)
 end
 
-local pencil = tool("pencil", 3, "b", { "replace", "square", "drawteams", "underliquid" })
+local pencil = tool("pencil", 3, KeyCode.b, { "replace", "square", "drawteams", "underliquid" })
 pencil.edit = true
 pencil.draggable = true
 function pencil.touched(self: EditorTool, x: number, y: number)
@@ -137,7 +136,7 @@ function pencil.touched(self: EditorTool, x: number, y: number)
 	end
 end
 
-local eraser = tool("eraser", 4, "e", { "eraseores" })
+local eraser = tool("eraser", 4, KeyCode.e, { "eraseores" })
 eraser.edit = true
 eraser.draggable = true
 function eraser.touched(self: EditorTool, x: number, y: number)
@@ -296,7 +295,7 @@ local function fillBlocks(self: EditorTool, x: number, y: number, tile: any)
 	end)
 end
 
-local fill = tool("fill", 5, "g", { "replaceall", "fillteams", "fillerase", "fillcliffs", "fillunderliquid" })
+local fill = tool("fill", 5, KeyCode.g, { "replaceall", "fillteams", "fillerase", "fillcliffs", "fillunderliquid" })
 fill.edit = true
 function fill.touched(self: EditorTool, x: number, y: number)
 	local editor, mode = Vars.editor, self.mode
@@ -396,7 +395,7 @@ function fill.touched(self: EditorTool, x: number, y: number)
 	end
 end
 
-local spray = tool("spray", 6, "r", { "replace" })
+local spray = tool("spray", 6, KeyCode.r, { "replace" })
 spray.edit = true
 spray.draggable = true
 local chance = 0.012

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/ContinuousLiquidTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init and setStats; no building.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: all of it but the sounds.
 
 -- A continuous turret fed liquids, each accepted liquid firing its own beam, the held
 -- liquid draining steadily while it fires. init adds the liquid filter consumer that
@@ -11,13 +11,11 @@
 -- The translation: ammo takes its liquid, bullet pairs as one Luau array, as a Java
 -- varargs parameter does (CLAUDE.md rule 3), and init first puts a dumped ammoTypes back
 -- in its ObjectMap (adoptAmmoTypes, port-only, as ItemTurret's does).
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: ContinuousLiquidTurretBuild, upstream's inner class, comes with the
---     buildings.
---   - The loop and shoot sounds are nil, as every block's are.
+-- The loop and shoot sounds are nil, as every block's are.
 local ConsumeLiquidFilter = require("../../../consumers/ConsumeLiquidFilter")
 local ContinuousTurret = require("./ContinuousTurret")
 local Fx = require("../../../../content/Fx")
+local LAccess = require("../../../../logic/LAccess")
 local Num = require("../../../../java/Num")
 local ObjectMap = require("../../../../arc/struct/ObjectMap")
 local Stat = require("../../../meta/Stat")
@@ -98,6 +96,93 @@ function ContinuousLiquidTurret.init(self: ContinuousLiquidTurret)
 	end
 
 	Turret.init(self)
+end
+
+-- Upstream's inner class ContinuousLiquidTurretBuild.
+local ContinuousTurretBuild: any = ContinuousTurret.ContinuousTurretBuild
+local ContinuousLiquidTurretBuild: any = setmetatable({}, ContinuousTurretBuild)
+ContinuousLiquidTurretBuild.__index = ContinuousLiquidTurretBuild
+ContinuousLiquidTurret.ContinuousLiquidTurretBuild = ContinuousLiquidTurretBuild
+ContinuousLiquidTurret.buildClass = ContinuousLiquidTurretBuild
+
+function ContinuousLiquidTurretBuild.construct(self: any, block: any)
+	ContinuousTurretBuild.construct(self, block)
+	self.activated = false
+end
+
+function ContinuousLiquidTurretBuild.shouldActiveSound(self: any): boolean
+	return self.wasShooting and self.enabled
+end
+
+function ContinuousLiquidTurretBuild.getAmmoContent(self: any): any
+	return if self.liquids ~= nil and self.liquids:currentAmount() > 0 then self.liquids:current() else nil
+end
+
+function ContinuousLiquidTurretBuild.getAmmoFraction(self: any): number
+	return f32(self.liquids:currentAmount() / self.block.liquidCapacity)
+end
+
+function ContinuousLiquidTurretBuild.updateTile(self: any)
+	ContinuousTurretBuild.updateTile(self)
+
+	--only allow the turret to begin firing when it can fire for 4 continuous updates
+	local consumed = self.block.liquidConsumed
+	if self.liquids:currentAmount() >= f32(consumed * 4) then
+		self.activated = true
+	elseif self.liquids:currentAmount() < consumed then
+		self.activated = false
+	end
+end
+
+function ContinuousLiquidTurretBuild.senseObject(self: any, sensor: any): any
+	if sensor == LAccess.currentAmmoType then
+		return self.liquids:current()
+	end
+	return ContinuousTurretBuild.senseObject(self, sensor)
+end
+
+function ContinuousLiquidTurretBuild.canConsume(self: any): boolean
+	return self:hasCorrectAmmo() and ContinuousTurretBuild.canConsume(self)
+end
+
+function ContinuousLiquidTurretBuild.shouldConsume(self: any): boolean
+	return ContinuousTurretBuild.shouldConsume(self) and self.activated
+end
+
+function ContinuousLiquidTurretBuild.useAmmo(self: any): any
+	--does not consume ammo upon firing
+	return self:peekAmmo()
+end
+
+function ContinuousLiquidTurretBuild.peekAmmo(self: any): any
+	return self.block.ammoTypes:get(self.liquids:current())
+end
+
+function ContinuousLiquidTurretBuild.hasAmmo(self: any): boolean
+	return self:hasCorrectAmmo()
+		and self.block.ammoTypes:get(self.liquids:current()) ~= nil
+		and self.liquids:currentAmount() > 0
+		and self.activated
+end
+
+function ContinuousLiquidTurretBuild.hasCorrectAmmo(self: any): boolean
+	return not self.bullets:any() or self.bullets:first().bullet.type == self:peekAmmo()
+end
+
+function ContinuousLiquidTurretBuild.acceptItem(_self: any, _source: any, _item: any): boolean
+	return false
+end
+
+function ContinuousLiquidTurretBuild.acceptLiquid(self: any, _source: any, liquid: any): boolean
+	local ammoTypes = self.block.ammoTypes
+	if ammoTypes:get(liquid) == nil then
+		return false
+	end
+	local current = self.liquids:current()
+	if current == liquid or not ammoTypes:containsKey(current) then
+		return true
+	end
+	return self.liquids:get(current) <= f32(f32(1 / ammoTypes:get(current).ammoMultiplier) + f32(0.001))
 end
 
 -- Whether x is a ContinuousLiquidTurret: its class, or a superclass of its class, is

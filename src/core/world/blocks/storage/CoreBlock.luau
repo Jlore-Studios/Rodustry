@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/storage/CoreBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: the block and its building; no spawning, launch, capture blast or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: the block and its building; no spawning, launch, capture blast or placement text.
 
 -- A team's core: storage the whole base shares (linked StorageBlocks add their
 -- capacity to its), the spawn point for its unitType, and the block a smaller core
@@ -22,32 +22,38 @@
 --     that sense reads.
 --   - Damage: onDestroyed's blast under coreCapture. Net: afterDestroyed's resend of a
 --     captured core's tile.
---   - Rendering: drawPlace, the building's drawing, and the launch, whose length reads
---     the renderer. The thruster regions stay nil. The sounds and land music are nil, as
---     every block's are.
+--   - Rendering: drawPlace's reason a core can't be placed, which needs fonts, and the launch
+--     and landing (drawLaunch, drawLanding, zoomLaunch, updateLaunch), which read the
+--     renderer. The sounds and land music are nil, as every block's are.
 --   - UI: buildConfiguration, and the capacity bar's contents, as every bar's.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local Effect: any = require("../../../entities/Effect")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
 local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
 local Fx = require("../../../content/Fx")
+local Geometry = require("../../../arc/math/geom/Geometry")
 local Integer = require("../../../java/Integer")
 local Interp = require("../../../arc/math/Interp")
 local ItemModule = require("../../modules/ItemModule")
-local LAccess = require("../../../logic/LAccess")
 local ItemStack = require("../../../type/ItemStack")
+local LAccess = require("../../../logic/LAccess")
 local LaunchAnimator = require("../LaunchAnimator")
+local Lines = require("../../../arc/graphics/g2d/Lines")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Pal = require("../../../graphics/Pal")
 local Stat = require("../../meta/Stat")
 local StorageBlock = require("./StorageBlock")
 local TargetPriority = require("../../../entities/TargetPriority")
 local Team = require("../../../game/Team")
 local Time = require("../../../arc/util/Time")
+local Tmp = require("../../../arc/util/Tmp")
 local UnitType = require("../../../type/UnitType")
 local UnitTypes = require("../../../content/UnitTypes")
 local Vars = require("../../../Vars")
@@ -267,8 +273,16 @@ function CoreBlock.beforePlaceBegan(self: CoreBlock, tile: any, _previous: any)
 	end
 end
 
-function CoreBlock.drawPlace(_self: CoreBlock, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+function CoreBlock.drawPlace(self: CoreBlock, x: number, y: number, rotation: number, _valid: boolean)
+	local tile = Vars.world:tile(x, y)
+	if tile == nil then
+		return
+	end
+
+	if not self:canPlaceOn(tile, (Vars.player :: any):team(), rotation) then
+		-- Its reason, by Block.drawPlaceText: bar.corefloor, bar.corereq or bar.noresources.
+		notPorted("fonts")
+	end
 end
 
 -- Java's CoreBlock.CoreBuild.
@@ -333,8 +347,22 @@ function CoreBuild.shouldHideConfigure(_self: any, _player: any): boolean
 	return not (Vars.state.rules :: any).coreBuildAndConfig
 end
 
-function CoreBuild.draw(_self: any)
-	notPorted("rendering")
+function CoreBuild.draw(self: any)
+	--draw thrusters when just landed
+	if self.thrusterTime > 0 then
+		local frame = self.thrusterTime
+
+		Draw.alpha(1)
+		self:drawThrusters(frame)
+		Draw.rect(self.block.region, self.x, self.y)
+		Draw.alpha(Interp.pow4In(frame))
+		self:drawThrusters(frame)
+		Draw.reset()
+
+		self:drawTeamTop()
+	else
+		Building.draw(self)
+	end
 end
 
 function CoreBuild.launchDuration(self: any): number
@@ -366,12 +394,41 @@ function CoreBuild.drawLanding(_self: any, _x: number, _y: number)
 	notPorted("rendering")
 end
 
-function CoreBuild.drawLandingThrusters(_self: any, _x: number, _y: number, _rotation: number, _frame: number)
-	notPorted("rendering")
+function CoreBuild.drawLandingThrusters(self: any, x: number, y: number, rotation: number, frame: number)
+	local block = self.block
+	local length = block.thrusterLength * (frame - 1) - 1 / 4
+	local alpha = Draw.getColorAlpha()
+
+	--two passes for consistent lighting
+	for j = 0, 1 do
+		for i = 0, 3 do
+			local reg = if i >= 2 then block.thruster2 else block.thruster1
+			local rot = f32(i * 90 + math.fmod(rotation, 90))
+			Tmp.v1:trns(rot, f32(length * Draw.xscl))
+
+			--second pass applies extra layer of shading
+			if j == 1 then
+				Tmp.v1:rotate(-90)
+				Draw.alpha(f32(f32(math.fmod(rotation, 90) / 90) * alpha))
+				rot -= 90
+				Draw.rect(reg, x + Tmp.v1.x, y + Tmp.v1.y, rot)
+			else
+				Draw.alpha(alpha)
+				Draw.rect(reg, x + Tmp.v1.x, y + Tmp.v1.y, rot)
+			end
+		end
+	end
+	Draw.alpha(1)
 end
 
-function CoreBuild.drawThrusters(_self: any, _frame: number)
-	notPorted("rendering")
+function CoreBuild.drawThrusters(self: any, frame: number)
+	local block = self.block
+	local length = block.thrusterLength * (frame - 1) - 1 / 4
+	for i = 0, 3 do
+		local reg = if i >= 2 then block.thruster2 else block.thruster1
+		local dx, dy = Geometry.d4x(i) * length, Geometry.d4y(i) * length
+		Draw.rect(reg, self.x + dx, self.y + dy, i * 90)
+	end
 end
 
 -- damage(Team, float).
@@ -540,8 +597,8 @@ function CoreBuild.afterDestroyed(self: any)
 	end
 end
 
-function CoreBuild.drawLight(_self: any)
-	notPorted("rendering")
+function CoreBuild.drawLight(self: any)
+	Drawf.light(self.x, self.y, self.block.lightRadius, Pal.accent, f32(f32(0.65) + Mathf.absin(20, 0.1)))
 end
 
 function CoreBuild.acceptItem(self: any, _source: any, item: any): boolean
@@ -629,8 +686,33 @@ function CoreBuild.removeStack(self: any, item: any, amount: number): number
 	return result
 end
 
-function CoreBuild.drawSelect(_self: any)
-	notPorted("rendering")
+function CoreBuild.drawSelect(self: any)
+	local cores = self.team:cores()
+	--do not draw a pointless single outline when there's no storage
+	if
+		cores.size <= 1
+		and not self.proximity:containsBoolf(function(storage: any): boolean
+			return storage.items == self.items
+		end)
+	then
+		return
+	end
+
+	Lines.stroke(1, Pal.accent)
+	local function outline(b: any)
+		for i = 0, 3 do
+			local p = Geometry.d8edge(i)
+			local offset = -math.max(b.block.size - 1, 0) / 2 * Vars.tilesize
+			Draw.rect("block-select", b.x + offset * p.x, b.y + offset * p.y, i * 90)
+		end
+	end
+	cores:each(function(core: any)
+		outline(core)
+		core.proximity:each(function(storage: any): boolean
+			return storage.items == self.items
+		end, outline)
+	end)
+	Draw.reset()
 end
 
 -- owns(Building) and owns(Building core, Building tile).
