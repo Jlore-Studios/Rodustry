@@ -324,11 +324,14 @@ See [LANES.md](../LANES.md).
     Played so far, by mouse and by touch: joining, moving, building, mining, taking items and loading a turret, a wave,
     schematics, the pause menu, commands in the chat, losing the core, and the next round. Alone: a custom game on
     Glacier, the campaign from its first dialog to Ground Zero, saving and quitting there, and finding it again.
-- Slice 23, `lane/ui-24-editor` (on slice 22): the map editor on the screen, and every page of the menus looked at.
+- Slice 23, `lane/ui-24-editor` (on slice 22 and train 1223-1900): the map editor on the screen, and every page of the menus looked at.
   - **The editor's floor is baked images.** `render/Charts` does for the screen what `Floors` does for the world: an
     image for a chunk's floor and one for its walls, 0.5 to 4 pixels to a unit, sharper as the player zooms in. It bakes
     for up to 10 ms a frame, and shows an old image until the new one is there. After 120 frames without the editor it
-    frees them all. A map of 200 by 200 took 40,000 objects before.
+    frees them all. A map of 200 by 200 took 40,000 objects before. As in the world, an image soon gives way to content
+    that can't be edited (`CreateDataModelContentAsync`), so at most 20 of a client's 80 MB for editable images are these.
+  - `SpriteFrame` forgets an image made as the game runs 600 frames after its last use. It kept each one, so a session of
+    editing would have filled the memory.
   - A scissor cuts kept lists and masks too. Boulders and the walls' shadows drew over the editor's buttons.
   - **Opening a map has breaks.** One of 500 by 500 took 5.1 s without a frame in Lune, now 0.45. `Threads.rest()` is in
     `World`, `SaveVersion`, `ShortChunkSaveVersion`, `BlockRenderer`, `FloorRenderer`, `MinimapRenderer` and
@@ -410,6 +413,7 @@ fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their
   repeat.
 - `DrawImageTransformed` turns clockwise in degrees, about the image's middle (`FloorBaker`).
 - The unreliable event's limit (`Pieces.MOST_BYTES`).
+- That content made by `CreateDataModelContentAsync` shows in an ImageLabel within 10 frames, as in a Decal (`Charts`).
 
 ## Open problems
 
