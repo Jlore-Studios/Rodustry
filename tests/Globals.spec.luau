@@ -92,6 +92,20 @@ return keep({ Vars, Core }, {
 		assert.equal(globals.changes(before), {})
 	end,
 
+	["what the watched modules listen for as they load is put back too"] = function()
+		local before = globals.snapshot()
+		globals.restore(before)
+		local found = false
+		for _, entry in globals.snapshot().entries do
+			if
+				rawequal(entry.class, EventType.ContentInitEvent) and string.find(entry.from, "src/core/Vars:", 1, true)
+			then
+				found = entry.stays
+			end
+		end
+		assert.truthy(found, "the listener that makes Vars.emptyTile")
+	end,
+
 	["a world left behind is named by its constructor's listeners, and collect's are taken back"] = function()
 		local before = globals.snapshot()
 		local drop = Events.collect(function()

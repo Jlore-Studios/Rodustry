@@ -22,10 +22,22 @@ See [LANES.md](../LANES.md). The rules for a block's building class are in
 - Slice 5 (`lane/world-05-units`): what `Build` and dying buildings waited on the bullets lane for. A building explodes,
   splashes and leaks; units stop a solid block. `world-ruin.json` is the third replay.
 
+- Slice 6 (`lane/world-06-root`): `Vars`' constants and directories, `checkLaunch` and `finishLaunch`; `ContentLoader`'s
+  `ContentInitEvent`, `load`, and what a method raises; `World.filterContext`; a building's name and cursor; `Build`,
+  which is complete. `VectorsWorldMaps.java` writes Java's constants, 36 maps loaded through every filter, and what 36
+  buildings show.
+
 ## Next
 
-1. `BuildingTetherComp`, once the entities lane has a unit to despawn and the units lane `Call.unitDespawn`.
-2. World's sectors and maps; the rest of the `world/blocks` root files, Block, ContentLoader and Vars.
+1. `World.loadSector` and `setSectorRules`, once `Map` and `SaveIO` are in (`lane/production-06-saves`, which has
+   `loadMap` already).
+2. What waits for the ui lane's `Bar`, `Styles` and `Fonts`: `BuildingComp`'s `display`, `displayConsumption`,
+   `displayBars` and `drawDisabled`, `Tile.display`, `Block.drawPlaceText` and the bars' contents, and
+   `ItemSelection.buildTable`.
+3. `ContentLoader.loadColors`, which needs only the view lane's `Pixmap` now. `Vars.loadSettings`, the loggers and the
+   locales.
+4. `tests/worldreplay.luau` stands in for two of `Logic`'s listeners (`listenAsLogic`), and `world-ruin.json` compares
+   what an explosion set to run only when each is due. `Logic`, lightning and flying bullets are in: use them.
 
 ## Decisions
 
@@ -46,9 +58,16 @@ See [LANES.md](../LANES.md). The rules for a block's building class are in
 - An untagged array config value is an `int[]` or a `Point2[]` by its first element.
 - A block's own `buildClass` field comes before its class's, for Java's anonymous subclasses.
 
+- `Vars.emptyTile` is made by a listener of `ContentInitEvent` that Vars adds once, as it loads: upstream's `init()` runs
+  once in a process, and here it can run many times. `Vars.init()` sets the field nil, since its blocks were the last
+  content's.
+- `Vars.init()` finds its directories in the settings' data directory. A host without settings, or without `Core.files`,
+  has only the ones made anywhere (`maps/`, `previews/`, `saves/`, `assetCache`).
+- `Vars.player` is read as the entities lane's Player will be: `team` is its field.
+
 ## Needs
 
-- `bullets`: Lightning and bullets that fly. Until then, what a charged or burning building's explosion set to run errors
-  when it is due (`Damage`, `Bullets`), so `world-ruin.json` compares only when each is due.
-- `game`: FogControl, and `Logic`'s constructor listeners. Until then a destroyed block leaves no plan in a real game;
-  `tests/worldreplay.luau` stands in for two of them (`listenAsLogic`), which should go once `Logic` has them.
+- `ai`: `ConstructBuild.tapped` (`lane/ai-05-placement` has it). It is all ConstructBlock lacks.
+- `production`: `Map`, `SaveIO`. Its branch has `World.filterContext` too, with the same body; keep either one.
+- Any lane with a building whose `getCursor` errors (LaunchPad, LandingPad, Accelerator, Reconstructor, LogicBlock,
+  MessageBlock): `Building.getCursor` works now, so theirs can call it.

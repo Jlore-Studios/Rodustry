@@ -1,11 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/UI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: formatAmount, roundAmount and formatIcons only.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: formatAmount, roundAmount, formatIcons and formatTime only.
 
 -- The game's user interface. Rodustry's own UI replaces it (src/view and the Roblox layer).
 --
 -- Partial (port/status.json): only static helpers: roundAmount (Block's research costs), formatIcons (a world processor's
--- mission text) and formatAmount (the stats' amounts of items). The rest is the client's interface, which comes with Rodustry's own.
+-- mission text), formatAmount (the stats' amounts of items) and formatTime (what is left of a delay). The rest is the
+-- client's interface, which comes with Rodustry's own.
 local Iconc = require("../gen/Iconc")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
@@ -101,4 +102,29 @@ function UI.formatIcons(s: string): string
 	return if changed then table.concat(out) else s
 end
 
-return UI
+-- A time in ticks as "minutes:seconds", with the hours before it once there are any.
+function UI.formatTime(ticks: number): string
+	local seconds = Num.toInt(f32(f32(ticks) / 60))
+	if seconds < 60 then
+		return "0:" .. (if seconds < 10 then "0" else "") .. seconds
+	end
+
+	local minutes = Num.idiv(seconds, 60)
+	local modSec = Num.imod(seconds, 60)
+	if minutes < 60 then
+		return minutes .. ":" .. (if modSec < 10 then "0" else "") .. modSec
+	end
+
+	local hours = Num.idiv(minutes, 60)
+	local modMinute = Num.imod(minutes, 60)
+
+	return hours
+		.. ":"
+		.. (if modMinute < 10 then "0" else "")
+		.. modMinute
+		.. ":"
+		.. (if modSec < 10 then "0" else "")
+		.. modSec
+end
+
+return table.freeze(UI)

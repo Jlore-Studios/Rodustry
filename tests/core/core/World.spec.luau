@@ -425,8 +425,5 @@ return keep({}, {
 		local bounds = world:getQuadBounds(Rect.new())
 		local width, height = world:width() * 8 + 500, world:height() * 8 + 500
 		assert.equal({ bounds.x, bounds.y, bounds.width, bounds.height }, { -250, -250, width, height })
-		assert.errors(function()
-			world:filterContext({})
-		end, "World: not yet ported (Map)")
 	end,
 })
