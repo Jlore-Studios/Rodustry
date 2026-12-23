@@ -1,15 +1,18 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/PointLaserBulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data, continuousDamage and estimateDPS; no entities, drawing or loading.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but loading, drawing and a client's trail.
 
 -- A continuous bullet type that only damages in a point.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": load (regions: the atlas); draw,
--- update, updateTrail, updateTrailEffects and updateBulletInterval (the bullet entity); and damage and effects,
--- which read it.
+-- Partial (port/status.json), each missing path erroring "not yet ported": load (the atlas), draw, and a client's
+-- trail (rendering).
 local Color = require("../../arc/graphics/Color")
+local Damage = require("../Damage")
+local Effect = require("../Effect")
 local Fx = require("../../content/Fx")
+local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
+local Vars = require("../../Vars")
 local BulletType = require("./BulletType")
 
 local f32 = Num.f32
@@ -81,20 +84,62 @@ function PointLaserBulletType.draw(_self: PointLaserBulletType, _b: any)
 	notPorted("rendering")
 end
 
-function PointLaserBulletType.update(_self: PointLaserBulletType, _b: any)
-	notPorted("entities (M9)")
+function PointLaserBulletType.update(self: PointLaserBulletType, b: any)
+	self:updateTrail(b)
+	self:updateTrailEffects(b)
+	self:updateBulletInterval(b)
+
+	if b.timerField:get(0, self.damageInterval) then
+		Damage.collidePoint(b, b.team, self.hitEffect, b.aimX, b.aimY)
+	end
+
+	if b.timerField:get(1, self.beamEffectInterval) then
+		self.beamEffect:at(b.aimX, b.aimY, f32(self.beamEffectSize * b:fslope()), self.hitColor)
+	end
+
+	if self.shake > 0 then
+		Effect.shake(self.shake, self.shake, b)
+	end
 end
 
-function PointLaserBulletType.updateTrail(_self: PointLaserBulletType, _b: any)
-	notPorted("entities (M9)")
+function PointLaserBulletType.updateTrail(self: PointLaserBulletType, _b: any)
+	if not Vars.headless and self.trailLength > 0 then
+		notPorted("Trail")
+	end
 end
 
-function PointLaserBulletType.updateTrailEffects(_self: PointLaserBulletType, _b: any)
-	notPorted("entities (M9)")
+local function trailEffect(self: PointLaserBulletType, b: any)
+	self.trailEffect:at(
+		b.aimX,
+		b.aimY,
+		if self.trailRotation then b:angleTo(b.aimX, b.aimY) else f32(self.trailParam * b:fslope()),
+		self.trailColor
+	)
 end
 
-function PointLaserBulletType.updateBulletInterval(_self: PointLaserBulletType, _b: any)
-	notPorted("entities (M9)")
+function PointLaserBulletType.updateTrailEffects(self: PointLaserBulletType, b: any)
+	if self.trailChance > 0 then
+		if Mathf.chanceDelta(self.trailChance) then
+			trailEffect(self, b)
+		end
+	end
+
+	if self.trailInterval > 0 then
+		if b:timer(0, self.trailInterval) then
+			trailEffect(self, b)
+		end
+	end
+end
+
+function PointLaserBulletType.updateBulletInterval(self: PointLaserBulletType, b: any)
+	if self.intervalBullet ~= nil and b.time >= self.intervalDelay and b.timerField:get(2, self.bulletInterval) then
+		local ang = b:rotation()
+		for i = 0, self.intervalBullets - 1 do
+			local a = f32(f32(ang + Mathf.range(self.intervalRandomSpread)) + self.intervalAngle)
+			local offset = f32(i - f32(f32(self.intervalBullets - 1) / 2))
+			self.intervalBullet:create(b, b.aimX, b.aimY, f32(a + f32(offset * self.intervalSpread)))
+		end
+	end
 end
 
 function PointLaserBulletType.instanceOf(x: any): boolean

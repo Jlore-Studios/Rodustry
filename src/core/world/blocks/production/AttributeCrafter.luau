@@ -9,12 +9,8 @@
 -- The translation: a Tile is read through its ported methods, as Pump's are, and a floor's
 -- attributes are its Attributes.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: AttributeCrafterBuild is whole; its multipliers read
---     Attribute.env (its header).
---     tests/productionreplay.luau holds it to Java, update by update.
---   - UI: setBars' efficiency and yield bars are stored under their names, their contents
---     error, as every bar's do.
+-- Partial (port/status.json), each missing path erroring "not yet ported": the efficiency and yield bars' contents,
+-- since Bar is the UI's.
 local Attribute = require("../../meta/Attribute")
 local Block = require("../../Block")
 local Core = require("../../../arc/Core")

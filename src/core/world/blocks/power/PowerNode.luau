@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/PowerNode.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, links, both configs and PowerNodeBuild; no Placement or bar contents.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, links, both configs and PowerNodeBuild; no bar contents.
 
 -- Joins power graphs with laser links, up to maxNodes of them inside laserRange: placed
 -- nodes link themselves, and a tap links or unlinks by hand.
@@ -9,12 +9,9 @@
 -- as statics are. Integer.class and Point2[].class, the config keys, are Block.INTEGER and
 -- Block.POINT2_ARRAY (Block's header). makePowerBalance and makeBatteryBalance, upstream's
 -- statics, are module functions handing back the bar function Block stores, as Turret's bars
--- are; BeamNode's setBars uses them too.
+-- are; BeamNode's setBars uses them too. drawLaser's two forms are one function, with light true by default.
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - changePlacementPath, which is Placement's.
 --   - UI: the bars' contents error, as every bar's do.
--- drawLaser's two forms are one function. drawPlanConfigTop searches plans with a function of its own, where upstream's
--- shares one that reads statics.
 local Angles = require("../../../arc/math/Angles")
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
@@ -190,29 +187,34 @@ function PowerNode.init(self: PowerNode)
 end
 
 function PowerNode.drawPlace(self: PowerNode, x: number, y: number, _rotation: number, _valid: boolean)
-	local tile = (Vars.world :: any):tile(x, y)
+	local tile = Vars.world:tile(x, y)
 
 	if tile == nil or not self.autolink then
 		return
 	end
 
-	local cx, cy = x * Vars.tilesize + self.offset, y * Vars.tilesize + self.offset
+	local tilesize = Vars.tilesize
+	local px, py = f32(x * tilesize + self.offset), f32(y * tilesize + self.offset)
 	Lines.stroke(1)
 	Draw.color(Pal.placing)
-	Drawf.circles(cx, cy, self.laserRange * Vars.tilesize)
+	Drawf.circles(px, py, self.laserRange * tilesize)
 
 	self:getPotentialLinks(tile, Vars.player:team(), function(other: any)
-		Draw.color(self.laserColor1, Renderer.laserOpacity * 0.5)
-		self:drawLaser(cx, cy, other.x, other.y, self.size, other.block.size)
+		Draw.color(self.laserColor1, f32(Renderer.laserOpacity * 0.5))
+		self:drawLaser(px, py, other.x, other.y, self.size, other.block.size)
 
-		Drawf.square(other.x, other.y, other.block.size * Vars.tilesize / 2 + 2, Pal.place)
+		Drawf.square(other.x, other.y, other.block.size * tilesize / 2 + 2, Pal.place)
 	end)
 
 	Draw.reset()
 end
 
-function PowerNode.changePlacementPath(_self: PowerNode, _points: any, _rotation: number)
-	notPorted("Placement")
+function PowerNode.changePlacementPath(self: PowerNode, points: any, rotation: number, _diagonalOn: boolean?)
+	-- On first use: Placement needs the blocks.
+	local Placement = (require :: any)("../../../input/Placement")
+	Placement.calculateNodes(points, self, rotation, function(point: any, other: any): boolean
+		return self:overlaps(Vars.world:tile(point.x, point.y), Vars.world:tile(other.x, other.y))
+	end)
 end
 
 function PowerNode.setupColor(self: PowerNode, satisfaction: number)
@@ -243,10 +245,10 @@ function PowerNode.drawLaser(
 		self.laser,
 		self.laserEnd,
 		self.laserEnd,
-		x1 + vx * len1,
-		y1 + vy * len1,
-		x2 - vx * len2,
-		y2 - vy * len2,
+		f32(x1 + f32(vx * len1)),
+		f32(y1 + f32(vy * len1)),
+		f32(x2 - f32(vx * len2)),
+		f32(y2 - f32(vy * len2)),
 		self.laserScale,
 		light ~= false,
 		self.useLod
@@ -452,38 +454,52 @@ function PowerNode.getNodeLinks(tile: any, block: any, team: any, others: (any) 
 	end)
 end
 
+local currentFindX, currentFindY = 0, 0
+local currentPlan: any = nil
+local function planFinder(other: any): boolean
+	local block = other.block
+	if block == nil then
+		return false
+	end
+	local before, after = Num.idiv(block.size - 1, 2), Num.idiv(block.size, 2)
+	return currentFindX >= other.x - before
+		and currentFindY >= other.y - before
+		and currentFindX <= other.x + after
+		and currentFindY <= other.y + after
+		and other ~= currentPlan
+		and block.hasPower
+end
+
+-- config instanceof Point2[]: a bare array, of points if it holds anything.
+local function isPoints(config: any): boolean
+	return type(config) == "table"
+		and getmetatable(config) == nil
+		and (config[1] == nil or getmetatable(config[1]) == Point2)
+end
+
 function PowerNode.drawPlanConfigTop(self: PowerNode, plan: any, list: any)
-	local ps = plan.config
-	if type(ps) == "table" and (#ps == 0 or getmetatable(ps[1]) == Point2 :: any) then
+	if isPoints(plan.config) then
 		self:setupColor(1)
-		for _, point in ps do
-			local findX, findY = plan.x + point.x, plan.y + point.y
+		for _, point in plan.config do
+			currentFindX = plan.x + point.x
+			currentFindY = plan.y + point.y
+			currentPlan = plan
 
-			local otherReq = Block.findPlan(list, findX, findY, function(other: any): boolean
-				local block = other.block
-				if block == nil then
-					return false
-				end
-				local size = block.size
-				return findX >= other.x - Num.idiv(size - 1, 2)
-					and findY >= other.y - Num.idiv(size - 1, 2)
-					and findX <= other.x + Num.idiv(size, 2)
-					and findY <= other.y + Num.idiv(size, 2)
-					and other ~= plan
-					and block.hasPower
-			end)
+			local otherReq = Block.findPlan(list, currentFindX, currentFindY, planFinder)
 
-			if otherReq ~= nil and otherReq.block ~= nil then
-				self:drawLaser(
-					plan:drawx(),
-					plan:drawy(),
-					otherReq:drawx(),
-					otherReq:drawy(),
-					self.size,
-					otherReq.block.size,
-					false
-				)
+			if otherReq == nil or otherReq.block == nil then
+				continue
 			end
+
+			self:drawLaser(
+				plan:drawx(),
+				plan:drawy(),
+				otherReq:drawx(),
+				otherReq:drawy(),
+				self.size,
+				otherReq.block.size,
+				false
+			)
 		end
 		Draw.color()
 	end
@@ -609,32 +625,36 @@ function PowerNodeBuild.drawSelect(self: any)
 end
 
 function PowerNodeBuild.drawConfigure(self: any)
-	local block, tilesize, world = self.block, Vars.tilesize, Vars.world :: any
+	local block, tilesize = self.block, Vars.tilesize
 	Drawf.circles(self.x, self.y, self.tile:block().size * tilesize / 2 + 1 + Mathf.absin(Time.time, 4, 1))
 
 	if block.drawRange then
-		local laserRange = block.laserRange
-		Drawf.circles(self.x, self.y, laserRange * tilesize)
+		Drawf.circles(self.x, self.y, block.laserRange * tilesize)
 
-		local tile = self.tile
-		for x = Num.toInt(f32(f32(tile.x - laserRange) - 2)), math.floor(f32(f32(tile.x + laserRange) + 2)) do
-			for y = Num.toInt(f32(f32(tile.y - laserRange) - 2)), math.floor(f32(f32(tile.y + laserRange) + 2)) do
-				local link = world:build(x, y)
+		local tile, range = self.tile, block.laserRange
+		for x = Num.toInt(tile.x - range - 2), math.floor(tile.x + range + 2) do
+			for y = Num.toInt(tile.y - range - 2), math.floor(tile.y + range + 2) do
+				local link = Vars.world:build(x, y)
 
-				if link ~= self and block:linkValid(self, link, false) and self:linked(link) then
-					Drawf.square(link.x, link.y, link.block.size * tilesize / 2 + 1, Pal.place)
+				if link ~= self and block:linkValid(self, link, false) then
+					local linked = self:linked(link)
+
+					if linked then
+						Drawf.square(link.x, link.y, link.block.size * tilesize / 2 + 1, Pal.place)
+					end
 				end
 			end
 		end
 
 		Draw.reset()
 	else
-		self.power.links:each(function(i: number)
-			local link = world:build(i)
+		local links = self.power.links
+		for i = 0, links.size - 1 do
+			local link = Vars.world:build(links:get(i))
 			if link ~= nil and block:linkValid(self, link, false) then
 				Drawf.square(link.x, link.y, link.block.size * tilesize / 2 + 1, Pal.place)
 			end
-		end)
+		end
 	end
 end
 
@@ -651,13 +671,18 @@ function PowerNodeBuild.draw(self: any)
 	Draw.z(block.powerLayer)
 	block:setupColor(self.power.graph:getSatisfaction())
 
-	local links = self.power.links
-	for i = 0, links.size - 1 do
-		local link = (Vars.world :: any):build(links:get(i))
+	for i = 0, self.power.links.size - 1 do
+		local link = Vars.world:build(self.power.links:get(i))
 
-		if block:linkValid(self, link) and not (PowerNode.instanceOf(link.block) and link.id >= self.id) then
-			block:drawLaser(self.x, self.y, link.x, link.y, block.size, link.block.size)
+		if not block:linkValid(self, link) then
+			continue
 		end
+
+		if PowerNode.instanceOf(link.block) and link.id >= self.id then
+			continue
+		end
+
+		block:drawLaser(self.x, self.y, link.x, link.y, block.size, link.block.size)
 	end
 
 	Draw.reset()

@@ -142,9 +142,9 @@ end
 function VariableReactorBuild.draw(self: any)
 	PowerGenerator.GeneratorBuild.draw(self)
 
-	local block, flashThreshold = self.block, self.block.flashThreshold
-	if self.instability > flashThreshold then
-		local over = f32(f32(self.instability - flashThreshold) / f32(1 - flashThreshold))
+	local block, instability = self.block, self.instability
+	if instability > block.flashThreshold then
+		local over = f32(f32(instability - block.flashThreshold) / f32(1 - block.flashThreshold))
 		if not Vars.state:isPaused() then
 			self.flash = f32(self.flash + f32(f32(1 + f32(over * block.flashSpeed)) * Time.delta))
 		end

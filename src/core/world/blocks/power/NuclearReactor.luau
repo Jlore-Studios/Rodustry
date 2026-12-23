@@ -9,7 +9,7 @@
 --   - Stats: setStats' heat-output line, past its heat and UI guard (Vars.ui is nil in the
 --     pure core, as on a headless game): it reads the planet dialog's planet or the game's.
 --     UI: setBars' heat bar is stored under its name, its
---     contents error. The sounds are nil.
+--     contents error. The regions stay nil, as every block's do, and the sounds are nil.
 -- fuelItem reads Items.thorium as upstream's field initializer does: the holder's field is
 -- nil until the items load, and a content build's dumped reference replaces it either way.
 local BlockFlag = require("../../meta/BlockFlag")
@@ -24,8 +24,8 @@ local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
 local Fill = require("../../../arc/graphics/g2d/Fill")
 local Fx = require("../../../content/Fx")
-local Items = require("../../../content/Items")
 local HeatBlock = require("../heat/HeatBlock")
+local Items = require("../../../content/Items")
 local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
@@ -254,7 +254,7 @@ function NuclearReactorBuild.drawLight(self: any)
 	Drawf.light(
 		self.x,
 		self.y,
-		(90 + Mathf.absin(5, 5)) * self.smoothLight,
+		f32(f32(90 + Mathf.absin(5, 5)) * self.smoothLight),
 		Tmp.c1:set(self.block.lightColor):lerp(Color.scarlet, self.heatField),
 		f32(f32(0.6) * self.smoothLight)
 	)
@@ -263,7 +263,7 @@ end
 function NuclearReactorBuild.draw(self: any)
 	PowerGenerator.GeneratorBuild.draw(self)
 
-	local block, heat, flashThreshold = self.block, self.heatField, self.block.flashThreshold
+	local block, heat = self.block, self.heatField
 	Draw.color(block.coolColor, block.hotColor, heat)
 	Fill.rect(self.x, self.y, block.size * Vars.tilesize, block.size * Vars.tilesize)
 
@@ -271,9 +271,14 @@ function NuclearReactorBuild.draw(self: any)
 	Draw.alpha(f32(self.liquids:currentAmount() / block.liquidCapacity))
 	Draw.rect(block.topRegion, self.x, self.y)
 
-	if heat > flashThreshold then
-		local over = f32(f32(heat - flashThreshold) / f32(1 - flashThreshold))
-		self.flash = f32(self.flash + f32(f32(1 + f32(over * f32(5.4))) * Time.delta))
+	if heat > block.flashThreshold then
+		self.flash = f32(
+			self.flash
+				+ f32(
+					f32(1 + f32(f32(f32(heat - block.flashThreshold) / f32(1 - block.flashThreshold)) * f32(5.4)))
+						* Time.delta
+				)
+		)
 		Draw.color(Color.red, Color.yellow, Mathf.absin(self.flash, 9, 1))
 		Draw.alpha(f32(0.3))
 		Draw.rect(block.lightsRegion, self.x, self.y)

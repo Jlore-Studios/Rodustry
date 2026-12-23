@@ -1,12 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/ShrapnelBulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data, init, calculateRange; no entities or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but drawing; the inits are one.
 
 -- A shrapnel cone: a short piercing fan.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": init(bullet) and draw, which collide
--- and draw off the bullet entity (entities (M9), rendering).
+-- Partial (port/status.json): draw errors "not yet ported (rendering)".
 local Color = require("../../arc/graphics/Color")
+local Damage = require("../Damage")
 local Fx = require("../../content/Fx")
 local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
@@ -60,10 +60,11 @@ function ShrapnelBulletType.new(): ShrapnelBulletType
 end
 
 function ShrapnelBulletType.init(self: ShrapnelBulletType, b: any?)
+	BulletType.init(self, b)
 	if b ~= nil then
-		return notPorted("entities (M9)")
+		Damage.collideLaser(b, self.length, self.hitLarge, self.laserAbsorb, self.pierceCap)
+		return
 	end
-	BulletType.init(self)
 
 	self.drawSize = Num.max(self.drawSize, f32(self.length * 2))
 end

@@ -1,12 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/UnitBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but sending unitBlockSpawn; the field progress is progressField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the field progress is progressField.
 
 -- The base of the blocks that make a unit and slide it out as a payload:
 -- the units group, rotating, solid and updating.
 --
--- Not yet ported, each path erroring so (port/status.json):
---   - unitBlockSpawn runs where it is called, as upstream's does on a server; sending it to clients is src/net's.
+-- unitBlockSpawn, a remote, runs where it is called, as upstream's does on a server; sending it to clients is src/net's.
 local BlockGroup = require("../../meta/BlockGroup")
 local Building = require("../../../entities/Building")
 local PayloadBlock = require("../payloads/PayloadBlock")
