@@ -94,7 +94,8 @@ local function randomPosition(self: BaseBuilderAI): any
 	return nil
 end
 
-local function tryPlace(self: BaseBuilderAI, part: any, x: number, y: number): boolean
+-- Private in upstream.
+function BaseBuilderAI.tryPlace(self: BaseBuilderAI, part: any, x: number, y: number): boolean
 	local world, data = Vars.world, self.data
 	local Schematics = BaseRegistry.schematics or error("BaseBuilderAI: not yet ported (Schematics)", 2)
 
@@ -336,7 +337,7 @@ function BaseBuilderAI.update(self: BaseBuilderAI)
 			end
 
 			if parts ~= nil then
-				if tryPlace(self, parts:random(), tile.x, tile.y) then
+				if self:tryPlace(parts:random(), tile.x, tile.y) then
 					break
 				end
 			end
