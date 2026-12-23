@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadLoader.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the bar's contents.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the bar's contents.
 
 -- Loads a carried container block up - items, liquid, or charge for a
 -- battery - and slides it out full. init swaps its plain power consumer
@@ -14,9 +14,11 @@
 -- lookup; upstream's are born instances.
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - Rendering: drawPlanRegion and draw. UI: the progress bar's contents.
+--   - UI: the progress bar's contents.
 local Building = require("../../../entities/Building")
 local BuildPayload = require("./BuildPayload")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local PayloadBlock = require("./PayloadBlock")
@@ -84,8 +86,11 @@ function PayloadLoader.setBars(self: PayloadLoader)
 	end)
 end
 
-function PayloadLoader.drawPlanRegion(_self: PayloadLoader, _plan: any, _list: any)
-	notPorted("rendering")
+function PayloadLoader.drawPlanRegion(self: PayloadLoader, plan: any, _list: any)
+	Draw.rect(self.region, plan:drawx(), plan:drawy())
+	Draw.rect(self.inRegion, plan:drawx(), plan:drawy(), plan.rotation * 90)
+	Draw.rect(self.outRegion, plan:drawx(), plan:drawy(), plan.rotation * 90)
+	Draw.rect(self.topRegion, plan:drawx(), plan:drawy())
 end
 
 function PayloadLoader.init(self: PayloadLoader)
@@ -158,8 +163,34 @@ function PayloadLoaderBuild.acceptLiquid(self: PayloadLoaderBuild, source: any, 
 	return (self.liquids:current() == liquid or self.liquids:currentAmount() < f32(0.2)) and not isUnloader(source)
 end
 
-function PayloadLoaderBuild.draw(_self: PayloadLoaderBuild)
-	notPorted("rendering")
+function PayloadLoaderBuild.draw(self: PayloadLoaderBuild)
+	local block = self.block
+	Draw.rect(block.region, self.x, self.y)
+
+	--draw input
+	local fallback = true
+	for i = 0, 3 do
+		if self:blends(i) and i ~= self.rotation then
+			Draw.rect(block.inRegion, self.x, self.y, i * 90 - 180)
+			fallback = false
+		end
+	end
+	if fallback then
+		Draw.rect(block.inRegion, self.x, self.y, self.rotation * 90)
+	end
+
+	Draw.rect(block.outRegion, self.x, self.y, self:rotdeg())
+
+	--drawn below payload so 3x3 blocks don't look even even weirder
+	Draw.rect(block.topRegion, self.x, self.y)
+
+	Draw.z(Layer.blockOver)
+	self:drawPayload()
+
+	if block.overRegion:found() then
+		Draw.z(Layer.blockOver + 0.1)
+		Draw.rect(block.overRegion, self.x, self.y)
+	end
 end
 
 function PayloadLoaderBuild.updateTile(self: PayloadLoaderBuild)

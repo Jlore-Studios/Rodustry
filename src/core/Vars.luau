@@ -64,8 +64,7 @@ Vars.fogControl = nil :: any
 -- The block indexer, which initWorld() makes; nil in a game without a world.
 Vars.indexer = nil :: any
 
--- The wave spawner and the flow-field pathfinder, which initWorld() makes, and the unit pathfinder, nil until it is
--- ported.
+-- The wave spawner, the flow-field pathfinder and the unit pathfinder, which initWorld() makes.
 Vars.spawner = nil :: any
 Vars.pathfinder = nil :: any
 Vars.controlPath = nil :: any
@@ -123,7 +122,8 @@ function Vars.init()
 	if dropWorld ~= nil then
 		dropWorld()
 		dropWorld = nil
-		Vars.world, Vars.spawner, Vars.indexer, Vars.pathfinder = nil :: any, nil, nil, nil
+		Vars.world, Vars.spawner, Vars.indexer = nil :: any, nil, nil
+		Vars.pathfinder, Vars.controlPath = nil, nil
 	end
 	Rules.clearHolders()
 	Vars.state = GameState.new()
@@ -153,6 +153,10 @@ function Vars.initWorld()
 		Vars.spawner = (require :: any)("./ai/WaveSpawner").new()
 		Vars.indexer = (require :: any)("./ai/BlockIndexer").new()
 		Vars.pathfinder = (require :: any)("./ai/Pathfinder").new()
+		local ControlPathfinder = (require :: any)("./ai/ControlPathfinder")
+		-- Its listeners are static, and went with the last world's.
+		ControlPathfinder.initialized = false
+		Vars.controlPath = ControlPathfinder.new()
 	end)
 end
 

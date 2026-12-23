@@ -178,10 +178,6 @@ return {
 		assert.equal(icons[1], "regionish")
 		assert.equal(icons[2], "outish")
 		assert.equal(icons[3], "topish")
-
-		assert.errors(function()
-			factory:drawPlanRegion({}, nil)
-		end, "not yet ported (rendering)")
 	end,
 
 	["UnitFactory.initCapacities sizes by plan and scales consumers by unit cost"] = function()
@@ -264,10 +260,6 @@ return {
 		assert.equal(icons[2], "inish")
 		assert.equal(icons[3], "outish")
 		assert.equal(icons[4], "topish")
-
-		assert.errors(function()
-			reconstructor:drawPlanRegion({}, nil)
-		end, "not yet ported (rendering)")
 	end,
 
 	["Reconstructor.initCapacities reads its ConsumeItems, or stays at the floor"] = function()
@@ -310,10 +302,6 @@ return {
 		assert.equal(tower.solid, true)
 		assert.equal(tower.suppressable, true)
 		assert.truthy(tower.flags:contains(BlockFlag.repair))
-
-		assert.errors(function()
-			tower:drawPlace(0, 0, 0, true)
-		end, "not yet ported (rendering)")
 	end,
 
 	["RepairTurret has upstream's data and its init installs the conditional power"] = function()
@@ -365,10 +353,6 @@ return {
 		local icons = turret:icons()
 		assert.equal(icons[1], "baseish")
 		assert.equal(icons[2], "regionish")
-
-		assert.errors(function()
-			RepairTurret.drawBeam(0, 0, 0, 0, 0, nil, nil, 0, 0, 0, 0, nil, nil, nil, nil, nil, nil, nil, nil)
-		end, "not yet ported (rendering)")
 	end,
 
 	["UnitCargoLoader holds its items for its drone"] = function()

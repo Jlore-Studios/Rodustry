@@ -4,7 +4,7 @@ Generated from `port/status.json` by `lune run tools/tracker report`. Don't edit
 
 Upstream: Mindustry v160.8, Arc 7445105cd2.
 
-**628 of 1245 upstream files settled (50.4%).** tested 451, ported 45, replaced 32, skipped 100, partial 272, to do 345.
+**653 of 1245 upstream files settled (52.4%).** tested 476, ported 45, replaced 32, skipped 100, partial 251, to do 341.
 
 | Package | Files | Tested | Ported | Replaced | Skipped | Partial | To do |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -17,12 +17,12 @@ Upstream: Mindustry v160.8, Arc 7445105cd2.
 | Arc input | 7 | 6 | 0 | 0 | 1 | 0 | 0 |
 | Arc math | 49 | 25 | 0 | 0 | 17 | 0 | 7 |
 | Arc mock | 7 | 6 | 0 | 0 | 1 | 0 | 0 |
-| Arc scene | 91 | 0 | 0 | 0 | 0 | 0 | 91 |
+| Arc scene | 91 | 0 | 1 | 0 | 0 | 0 | 90 |
 | Arc struct | 34 | 34 | 0 | 0 | 0 | 0 | 0 |
 | Arc tests | 15 | 0 | 13 | 0 | 1 | 0 | 1 |
 | Arc util | 75 | 45 | 4 | 0 | 17 | 1 | 8 |
 | Mindustry (root) | 2 | 0 | 0 | 0 | 1 | 1 | 0 |
-| Mindustry ai | 30 | 18 | 0 | 0 | 0 | 10 | 2 |
+| Mindustry ai | 30 | 20 | 0 | 0 | 0 | 8 | 2 |
 | Mindustry async | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
 | Mindustry audio | 5 | 0 | 0 | 0 | 0 | 0 | 5 |
 | Mindustry content | 15 | 5 | 4 | 0 | 0 | 3 | 3 |
@@ -34,7 +34,7 @@ Upstream: Mindustry v160.8, Arc 7445105cd2.
 | Mindustry graphics | 40 | 9 | 0 | 0 | 5 | 2 | 24 |
 | Mindustry input | 6 | 2 | 0 | 0 | 0 | 1 | 3 |
 | Mindustry io | 28 | 3 | 0 | 0 | 0 | 2 | 23 |
-| Mindustry logic | 36 | 28 | 0 | 0 | 0 | 5 | 3 |
+| Mindustry logic | 36 | 33 | 0 | 0 | 0 | 3 | 0 |
 | Mindustry maps | 34 | 16 | 0 | 0 | 0 | 7 | 11 |
 | Mindustry mod | 24 | 11 | 0 | 0 | 6 | 1 | 6 |
 | Mindustry net | 15 | 0 | 0 | 0 | 4 | 1 | 10 |
@@ -42,4 +42,4 @@ Upstream: Mindustry v160.8, Arc 7445105cd2.
 | Mindustry tests | 10 | 0 | 5 | 0 | 0 | 1 | 4 |
 | Mindustry type | 34 | 12 | 4 | 0 | 0 | 18 | 0 |
 | Mindustry ui | 84 | 9 | 0 | 0 | 1 | 1 | 73 |
-| Mindustry world | 258 | 101 | 8 | 0 | 0 | 149 | 0 |
+| Mindustry world | 258 | 119 | 7 | 0 | 0 | 132 | 0 |
