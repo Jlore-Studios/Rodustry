@@ -257,7 +257,7 @@ public class VectorsArcDialogs{
             Sounds.uiBack = back;
         }
         out.add("\"cases\": " + cases);
-        out.add("\"small\": " + str(small)).add("\"large\": " + str(large)).add("\"regions\": " + atlas.made);
+        out.add("\"small\": " + str(small)).add("\"large\": " + str(large)).add("\"regions\": " + atlas.regions());
         return out.toString();
     }
 }

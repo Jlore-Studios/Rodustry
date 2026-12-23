@@ -136,14 +136,17 @@ local function play(steps: { any }, build: () -> (), ops: Ops)
 	end
 end
 
--- Plays a case of dialogs.json, as its recorder does. build makes the case's dialogs and sets dialogs.all, and ops are its
--- own steps. Puts back what it set.
-function dialogs.play(case: string, build: () -> (), ops: Ops?)
-	vectors = vectors or json.decode(fs.readFile("data/upstream/vectors/dialogs.json"))
+-- Plays a case of dialogs.json, as its recorder does, or one of another recorder's vectors, decoded. build makes the case's
+-- dialogs and sets dialogs.all, and ops are its own steps. Puts back what it set.
+function dialogs.play(case: string, build: () -> (), ops: Ops?, others: any?)
+	if others == nil then
+		vectors = vectors or json.decode(fs.readFile("data/upstream/vectors/dialogs.json"))
+	end
+	local played = others or vectors
 	local core = Core :: any
 	local bundle, state, net, uiBack = core.bundle, Vars.state, Vars.net, Sounds.uiBack
 	local hidden = globals.snapshot()
-	local ok, e = pcall(screens.hosted, vectors, function()
+	local ok, e = pcall(screens.hosted, played, function()
 		core.bundle = I18NBundle.createEmptyBundle()
 		local map = ObjectMap.new()
 		for key, text in BUNDLE do
@@ -168,7 +171,7 @@ function dialogs.play(case: string, build: () -> (), ops: Ops?)
 				return -1
 			end,
 		}
-		play(vectors.cases[case], build, ops or {})
+		play(played.cases[case], build, ops or {})
 	end)
 	core.bundle, Vars.state, Vars.net, Sounds.uiBack = bundle, state, net, uiBack
 	table.clear(dialogs.all)
