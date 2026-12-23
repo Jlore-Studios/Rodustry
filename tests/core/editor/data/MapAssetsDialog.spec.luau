@@ -198,6 +198,9 @@ function Beep.checkLazyLoad(self: any, complete: () -> ())
 	end)
 end
 
+-- 1980-01-01, the first time a zip can hold, which the recorder gives every entry of Java's.
+local ZIP_START = 315532800000
+
 local Tune: any = setmetatable({}, Music :: any)
 Tune.__index = Tune
 Tune.valid = Beep.valid
@@ -330,6 +333,7 @@ local ops: { [string]: (string) -> () } = {
 		for name in string.gmatch(v, "[^,]+") do
 			table.insert(files, dir:child(name))
 		end
+		Time.setMillis(ZIP_START)
 		asked:handleChooseResult(files)
 	end,
 	yes = function()
@@ -521,14 +525,12 @@ local function sound(name: string, class: any, valid: boolean, lazy: boolean)
 	Core.assets:addAsset("dp-" .. name, if class == Beep then Sound else Music, source)
 end
 
--- 1980-01-01 in Java's milliseconds: the recorder writes every zip's times as that.
-local ZIP_TIME = 315532800000
-
 -- Plays a case in a headless game with the base content, in files of its own, then puts back what that set.
 local function case(name: string, build: () -> any, before: (() -> ())?): () -> ()
 	return function()
 		load()
 		local system, files, assets = FileSystem.current, Core.files, Core.assets
+		local millis = Time.millis()
 		local fields =
 			{ "ui", "control", "platform", "tmpDirectory", "mobile", "ios", "assetCache", "assetCacheDirectory" }
 		local kept = {}
@@ -537,8 +539,7 @@ local function case(name: string, build: () -> any, before: (() -> ())?): () -> 
 		end
 		FileSystem.current = FileSystem.memory()
 		local restore = patches.launch()
-		local millis = Time.millis()
-		Time.setMillis(ZIP_TIME)
+		Time.setMillis(ZIP_START)
 		local ok, thrown = xpcall(function()
 			Vars.content:init()
 			for file, hex in vectors.files do
@@ -603,9 +604,9 @@ local function case(name: string, build: () -> any, before: (() -> ())?): () -> 
 		end)
 		Vars.state.data:unload()
 		restore()
-		Time.setMillis(millis)
 		FileSystem.current, Core.files, Core.assets = system, files, assets
 		OS.isAndroid = false
+		Time.setMillis(millis)
 		FileChooserDialog.homeDirectory, FileChooserDialog.lastDirectory = nil, nil
 		for _, field in fields do
 			Vars[field] = kept[field]
@@ -672,16 +673,16 @@ return {
 		local system = FileSystem.current
 		FileSystem.current = FileSystem.memory()
 		local millis = Time.millis()
-		Time.setMillis(ZIP_TIME)
+		Time.setMillis(ZIP_START)
 		local zos = ZipOutputStream.new(file:write(false))
 		for _, name in { "a.txt", "b/c.txt" } do
 			zos:putNextEntry(ZipOutputStream.ZipEntry.new(name))
 			zos:write(buffer.fromstring("a note"))
 		end
 		zos:close()
+		Time.setMillis(millis)
 		local hex = bufferToHex(file:readBytes())
 		FileSystem.current = system
-		Time.setMillis(millis)
 		assert.equal(hex, load().files["open.zip"])
 	end,
 

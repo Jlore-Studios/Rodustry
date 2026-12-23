@@ -167,7 +167,7 @@ function ZipFi.read(self: ZipFi, _bufferSize: number?): any
 		error(
 			if string.find(tostring(input), "IllegalStateException", 1, true)
 				then input
-				else `RuntimeException: {Throwable.of(input):toString()}`,
+				else `RuntimeException: {input}`,
 			0
 		)
 	end

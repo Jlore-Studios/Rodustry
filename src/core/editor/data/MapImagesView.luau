@@ -39,6 +39,8 @@ local f32 = Num.f32
 
 local regionPrefix = "dp-"
 
+local ZipEntry = ZipOutputStream.ZipEntry
+
 local MapImagesView = {}
 MapImagesView.__index = MapImagesView
 
@@ -202,7 +204,7 @@ local function exportZip(file: any)
 				continue
 			end
 
-			zos:putNextEntry(ZipOutputStream.ZipEntry.new(image.path .. ".png"))
+			zos:putNextEntry(ZipEntry.new(image.path .. ".png"))
 			zos:write(cacheFile:readBytes())
 			zos:closeEntry()
 		end
