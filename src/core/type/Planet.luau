@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Planet.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data, init's clip radius, sector loop and tech-tree wiring, the data-only methods and the drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: ContentData fills the data; getTransform and the draws are on the draw list; visible() is isVisible.
 --
 -- A planet: serpulo, erekir. ContentData builds the base game's from the dump
 -- (src/core/content/data/planet.luau); init gives the dump's nested sectors their Sector class and the planet
@@ -20,14 +20,11 @@
 --   - drawArc, drawArcLine and the rest draw as upstream's do, on batches whose flushes are steps of the draw list
 --     (arc/graphics/Mesh). getSector(ray, radius?) and getSector(tile) are one method.
 --   - reloadMeshAsync's task runs on Core.executor, as UnitGroup's does (its header).
---   - getData reads no files: with loadPlanetData and no data it errors, and otherwise returns the data.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Blocks as floors: preset (it sets a floor), timeDestroy's replacements.
 local Angles = require("../arc/math/Angles")
 local Attributes = require("../world/blocks/Attributes")
 local Blending = require("../arc/graphics/Blending")
 local Blocks = require("../content/Blocks")
+local Class = require("../java/Class")
 local CampaignStats = require("../game/CampaignStats")
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
@@ -59,10 +56,6 @@ local Planet = setmetatable({}, UnlockableContent)
 Planet.__index = Planet
 
 export type Planet = any
-
-local function notPorted(what: string): never
-	error(`Planet: not yet ported ({what})`, 3)
-end
 
 -- intersect() temp var.
 local intersectResult = Vec3.new()
@@ -662,7 +655,18 @@ end
 
 function Planet.getData(self: Planet): any?
 	if self.loadPlanetData and self.data == nil then
-		return notPorted("planet data files")
+		local file = (require :: any)("../Vars").tree:get("planets/" .. self.name .. ".json")
+		if file:exists() then
+			-- JsonIO needs the content's classes, this one's included.
+			local JsonIO = (require :: any)("../io/JsonIO")
+			local data = JsonIO.read(Class.forName("mindustry.type.Planet$PlanetData"), file:readString())
+			self.data = data
+			for _, i in data.attackSectors do
+				if i >= 0 and i < self.sectors.size then
+					self.sectors:get(i).generateEnemyBase = true
+				end
+			end
+		end
 	end
 
 	return self.data

@@ -18,8 +18,9 @@
 --
 -- Partial (port/status.json), each erroring "not yet ported" until a host or another lane sets it:
 -- - saves (game/Saves) and input (input/DesktopInput, MobileInput) are fields that error when used. createPlayer() needs
---   gen/Player, and a base that was lost needs SectorDamage. A changed UI scale's dialog isn't there either.
+--   gen/Player, and a base that was lost needs SectorDamage.
 local AttackIndicators = require("../game/AttackIndicators")
+local BaseDialog = require("../ui/dialogs/BaseDialog") :: any
 local Build = require("../world/Build") :: any
 local Building = require("../entities/Building") :: any
 local Core = require("../arc/Core")
@@ -789,7 +790,42 @@ function Control.init(_self: Control)
 
 	-- display UI scale changed dialog
 	if Core.settings:getBool("uiscalechanged", false) then
-		notPorted("BaseDialog")
+		Core.app:post(function()
+			Core.app:post(function()
+				local dialog = BaseDialog.new("@confirm")
+				dialog:setFillParent(true)
+
+				local countdown = 60 * 11
+				local function exit()
+					Core.settings:put("uiscale", 100)
+					Core.settings:put("uiscalechanged", false)
+					dialog:hide()
+					Core.app:exit()
+				end
+
+				dialog.cont
+					:label(function(): string
+						if countdown <= 0 then
+							exit()
+						end
+						countdown = f32(countdown - Time.delta)
+						return Core.bundle:format("uiscale.reset", { Num.toInt(countdown / 60) })
+					end)
+					:pad(10)
+					:expand()
+					:center()
+
+				dialog.buttons:defaults():size(200, 60)
+				dialog.buttons:button("@uiscale.cancel", exit)
+
+				dialog.buttons:button("@ok", function()
+					Core.settings:put("uiscalechanged", false)
+					dialog:hide()
+				end)
+
+				dialog:show()
+			end)
+		end)
 	end
 end
 
