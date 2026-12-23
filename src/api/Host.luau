@@ -4,6 +4,7 @@
 -- frame at a time. Whatever steps a world steps it through here: the API's worlds, and the parity harness.
 --
 --   local host = Host.launch()     loads the content and makes the empty game, as the server does when it starts
+--   Host.launch(Settings.new())    the same, with settings that last: they are in the files, as a campaign needs them
 --   host:reset(seed)               an empty game, the same every time for the same seed
 --   host:frame()                   one frame: the posted tasks, the clock, the async processes, the logic
 --   host:leave(), host:enter()     steps out of the port's globals, and back in
@@ -161,7 +162,7 @@ function Host.current(): Host?
 end
 
 -- Starts the game with its content loaded, in the menu state and with no map. The new host is in.
-function Host.launch(): Host
+function Host.launch(store: any?): Host
 	checkFree(2)
 	local outside = take()
 	-- Upstream's server writes who comes and what they say to its console. A host hears of that by events.
@@ -170,7 +171,7 @@ function Host.launch(): Host
 	local launcher = ServerLauncher.new(connections)
 	local app: any
 	local ok, drop, listen = pcall(Events.collect, function()
-		app = HeadlessApplication.new(launcher)
+		app = HeadlessApplication.new(launcher, store)
 		app:init()
 	end)
 	if not ok then
@@ -224,7 +225,8 @@ function Host.reset(self: Host, seed: number)
 	Time.setInternalTime(0)
 	Time.nextMinute()
 	Time.setDeltaProvider(aTick)
-	-- What the server and the universe know from before: who was kicked, how long it has all lasted.
+	-- What the server and the universe know from before: who was kicked, how long it has all lasted. A campaign with
+	-- settings that last is gone too, so one that goes on isn't reset.
 	Core.settings:clear()
 	Vars.netServer = NetServer.new()
 	local universe: any = Vars.universe

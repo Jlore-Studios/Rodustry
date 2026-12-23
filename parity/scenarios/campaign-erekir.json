@@ -1,0 +1,13 @@
+{
+  "about": "The start of Erekir's campaign: onset's own map with its objectives and processors, a launch to aegis, and onset played on from its save.",
+  "sector": {"preset": "onset"},
+  "actions": [
+    {"tick": 60, "do": "unlock", "content": [{"block": "duct"}, {"block": "turbine-condenser"}, {"block": "plasma-bore"}]},
+    {"tick": 200, "do": "launch", "preset": "aegis"},
+    {"tick": 300, "do": "turn"},
+    {"tick": 400, "do": "travel", "preset": "onset"}
+  ],
+  "ticks": 500,
+  "sample": 50,
+  "metrics": ["wave", "wavetime", "enemies", "gameOver", "game", "campaign", "journey", "cores", "builds", "unitList", "rand"]
+}

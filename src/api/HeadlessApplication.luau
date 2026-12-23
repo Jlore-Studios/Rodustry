@@ -4,7 +4,8 @@
 
 -- A headless implementation of an application, primarily intended to be used in servers.
 --
--- frame() is one pass of mainLoop(), without its sleep. Settings are never read from a file or written to one.
+-- frame() is one pass of mainLoop(), without its sleep. Settings are never read from a file or written to one, unless the
+-- host gives settings that are: Java's here are arc.Settings.
 local Application = require("../core/arc/Application")
 local Core = require("../core/arc/Core")
 local MockAudio = require("../core/arc/mock/MockAudio")
@@ -31,7 +32,7 @@ local HeadlessApplication: any = setmetatable({}, Application :: any)
 HeadlessApplication.__index = HeadlessApplication
 
 -- Takes Core's fields over, as Java's constructor does. init() then starts the listeners.
-function HeadlessApplication.new(listener: any): any
+function HeadlessApplication.new(listener: any, store: any?): any
 	local self: any = setmetatable({
 		listeners = Seq.new(),
 		runnables = TaskQueue.new(),
@@ -40,7 +41,7 @@ function HeadlessApplication.new(listener: any): any
 	}, HeadlessApplication)
 	self:addListener(listener)
 
-	Core.settings = MockSettings.new()
+	Core.settings = if store == nil then MockSettings.new() else store
 	Core.app = self
 	Core.files = MockFiles.new()
 	Core.audio = MockAudio.new()
