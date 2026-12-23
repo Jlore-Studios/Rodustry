@@ -484,6 +484,56 @@ return {
 		end
 	end),
 
+	["a strike on a shielded unit, and what a type says it does, are Java's"] = bullets.headless(function()
+		listen()
+		for c, case in bullets.vectors("strikes") do
+			local where = `case {c}`
+			bullets.emptyWorld(16, 16)
+			local with, dagger = case.with, Vars.content:unit("dagger")
+			local unit = bullets.addUnit(dagger, Team.crux, 64, 64, 0, 8, float(with[3]))
+			local owner = bullets.addUnit(dagger, Team.sharded, 20, 20, 0, 8, 1000)
+			unit.health, unit.shield, unit.armor = float(with[4]), float(with[5]), float(with[6])
+			owner.health = 100
+			local type_: any = BulletType.new()
+			if with[1] == 1 then
+				type_.fragBullet = BulletType.new(2, f32(7.3))
+			end
+			if with[2] == 1 then
+				type_.spawnBullets:add(BulletType.new(2, f32(5.1)))
+				type_.spawnBullets:add(BulletType.new(2, f32(3.7)))
+			end
+			makeType(case.type, type_)
+			assert.equal(
+				{ bits(type_:estimateDPS()), bits(type_:estimateDPS()), bits(type_.range) },
+				case.says,
+				`{where}: what it says`
+			)
+			local b = Bullet.create()
+			b.type, b.team, b.owner, b.damage = type_, Team.sharded, owner, float(with[7])
+			b:set(float(with[9]), float(with[10]))
+			b:initVel(float(with[8]), 2)
+			Mathf.rand:setSeed(c - 1)
+			bullets.takeLog()
+			type_:hitEntity(b, unit, unit.health)
+			assert.equal(
+				{
+					bits(b.damage),
+					bit(b:isAdded()),
+					bit(b.hit),
+					bits(unit.health),
+					bits(unit.shield),
+					bits(unit.vel.x),
+					bits(unit.vel.y),
+					bit(unit.dead),
+					bits(owner.health),
+					bullets.takeLog(),
+				} :: { any },
+				case.does,
+				where
+			)
+		end
+	end),
+
 	["each kind's constructor sets what Java's does"] = bullets.headless(function()
 		for _, kind in bullets.vectors("kinds")[1].constructed do
 			local made: any = class(kind[1]).new()

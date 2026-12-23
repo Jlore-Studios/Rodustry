@@ -19,6 +19,7 @@ headless and writes `data/upstream/vectors/bullets-<name>.json`.
 - **Slice 4, `lane/bullets-04-kinds`** (contains slice 3): what each kind of bullet does. 17 kinds are shot at random
   worlds with random fields, and the effects they ask for are logged on both sides, so where and in what order each one
   shows is compared too (`bullets-kinds`). Its first row holds what every kind's constructor sets.
+  `bullets-strikes` has one bullet on one shielded unit, and the damage and range a type says it has.
 
 ## Next
 

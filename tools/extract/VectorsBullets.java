@@ -64,6 +64,7 @@ public class VectorsBullets{
                     save(dir, "flight", flight());
                     save(dir, "lines", lines());
                     save(dir, "kinds", kinds());
+                    save(dir, "strikes", strikes());
                 }catch(Throwable t){
                     error[0] = t;
                 }
@@ -1726,6 +1727,63 @@ public class VectorsBullets{
         Vars.indexer = indexer;
         Vars.state.envAttrs.clear();
         Groups.clear();
+        return rows(cases);
+    }
+
+    /** What one bullet does to one unit with a shield and armor, and what a type says it does. */
+    static String strikes() throws Exception{
+        Rand rand = new Rand(seed + 12);
+        List<String> cases = new ArrayList<>();
+        for(int c = 0; c < 200; c++){
+            emptyWorld(16, 16);
+            float max = rand.random(20f, 300f);
+            LoggedUnit unit = addUnit(UnitTypes.dagger, Team.crux, 64f, 64f, 0f, 8f, max);
+            LoggedUnit owner = addUnit(UnitTypes.dagger, Team.sharded, 20f, 20f, 0f, 8f, 1000f);
+            unit.health = rand.random(1f, max);
+            unit.shield = rand.chance(0.3) ? 0f : rand.random(60f);
+            unit.armor = rand.chance(0.5) ? 0f : rand.random(12f);
+            owner.health = 100f;
+            BulletType type = new BulletType();
+            List<String> f = new ArrayList<>();
+            put(type, f, "speed", rand.random(0.5f, 9f));
+            put(type, f, "lifetime", rand.random(8f, 90f));
+            put(type, f, "drag", rand.chance(0.5) ? 0f : rand.random(0.1f));
+            put(type, f, "damage", rand.random(1f, 90f));
+            put(type, f, "splashDamage", rand.chance(0.5) ? 0f : rand.random(50f));
+            put(type, f, "rangeOverride", rand.chance(0.7) ? 0f : rand.random(200f));
+            put(type, f, "maxRange", rand.chance(0.7) ? -1f : rand.random(200f));
+            put(type, f, "pierce", rand.chance(0.6));
+            put(type, f, "pierceCap", rand.chance(0.4) ? -1 : rand.random(1, 4));
+            put(type, f, "pierceDamageFactor", rand.chance(0.3) ? 0f : rand.random(1f));
+            put(type, f, "maxDamageFraction", rand.chance(0.5) ? -1f : rand.random(0.6f));
+            put(type, f, "lifesteal", rand.chance(0.5) ? 0f : rand.random(1f));
+            put(type, f, "pierceArmor", rand.chance(0.3));
+            put(type, f, "armorMultiplier", rand.chance(0.4) ? 1f : rand.random(3f));
+            put(type, f, "knockback", rand.range(4f));
+            put(type, f, "impact", rand.chance(0.5));
+            boolean frags = rand.chance(0.4), others = rand.chance(0.4);
+            if(frags){
+                put(type, f, "fragBullets", rand.random(1, 7));
+                type.fragBullet = new BulletType(2f, 7.3f);
+            }
+            if(others) type.spawnBullets.add(new BulletType(2f, 5.1f), new BulletType(2f, 3.7f));
+            type.init();
+            float estimate = type.estimateDPS();
+            Bullet b = Bullet.create();
+            b.type = type;
+            b.team = Team.sharded;
+            b.owner = owner;
+            b.damage = rand.random(1f, 120f);
+            b.set(60f + rand.random(3f), 60f + rand.random(3f));
+            b.initVel(rand.random(360f), 2f);
+            float given = b.damage, angle = b.rotation(), x = b.x, y = b.y, health = unit.health, shield = unit.shield;
+            Mathf.rand.setSeed(c);
+            log.clear();
+            type.hitEntity(b, unit, unit.health);
+            cases.add("{\"type\":[" + String.join(",", f) + "],\"with\":" + row(frags, others, max, health, shield, unit.armor, given, angle, x, y)
+                + ",\"says\":" + row(estimate, type.estimateDPS(), type.range) + ",\"does\":"
+                + row(b.damage, b.isAdded(), b.hit, unit.health, unit.shield, unit.vel.x, unit.vel.y, unit.dead, owner.health, takeLog()) + "}");
+        }
         return rows(cases);
     }
 }
