@@ -29,6 +29,8 @@ local Texture = require("../../../../src/core/arc/graphics/Texture")
 local Throwable = require("../../../../src/core/java/Throwable")
 local UI = require("../../../../src/core/core/UI")
 local Vars = require("../../../../src/core/Vars") :: any
+local DesktopInput = require("../../../../src/core/input/DesktopInput") :: any
+local MobileInput = require("../../../../src/core/input/MobileInput") :: any
 local ZipFile = require("../../../../src/core/java/ZipFile")
 local ZipOutputStream = require("../../../../src/core/java/ZipOutputStream")
 local screens = require("../../../screens")
@@ -193,16 +195,78 @@ local function addCategories(dialog: any)
 	tell(tostring(dialog:getCategories().size))
 end
 
-local function notYet(page: any, name: string, what: string)
-	for _, setting in page:getSettings() do
-		if setting.name == name then
-			assert.errors(function()
+-- Turns a phone's keyboard on and off, and makes the settings of a phone that has it on. Each gets the input it asks for.
+local function keyboards()
+	local control, input, host = Vars.control, (Core :: any).input, Vars.platform
+	local given: { any } = {}
+	Vars.control = {
+		setInput = function(_: any, new: any)
+			table.insert(given, getmetatable(new))
+		end,
+	}
+	(Core :: any).input = setmetatable({
+		setUseKeyboard = function(_: any, keyboard: boolean)
+			table.insert(given, keyboard)
+		end,
+	}, { __index = input })
+	Vars.platform = setmetatable({
+		beginForceLandscape = function() end,
+	}, { __index = host })
+	local ok, thrown = pcall(function()
+		for _, setting in SettingsMenuDialog.new().game:getSettings() do
+			if setting.name == "keyboard" then
 				setting.changed(true)
-			end, what)
-			return
+				setting.changed(false)
+			end
 		end
+		Vars.mobile = true
+		(Core :: any).settings:put("keyboard", true)
+		SettingsMenuDialog.new()
+	end);
+	(Core :: any).settings:remove("keyboard")
+	Vars.control, (Core :: any).input, Vars.platform = control, input, host
+	if not ok then
+		error(thrown, 0)
 	end
-	error("no " .. name)
+	assert.equal(#given, 6)
+	for i, want in { DesktopInput, true, MobileInput, false, DesktopInput, true } :: { any } do
+		assert.equal(given[i] == want, true, `{i}`)
+	end
+end
+
+-- Turns the community's servers off and on: the list is cleared, and fetched, as the cached servers that are read first
+-- tell. There's no address to ask.
+local function communityServers(page: any)
+	local names = { "defaultServers", "cachedServers", "loadedServerCache", "serverCacheFile", "serverJsonURLs" }
+	local had: { [string]: any } = {}
+	for _, name in names do
+		had[name] = Vars[name]
+	end
+	Vars.defaultServers, Vars.cachedServers = Seq.with("a server"), Seq.new()
+	Vars.loadedServerCache, Vars.serverJsonURLs = false, {}
+	Vars.serverCacheFile = Fi.new("/tmp/abcServers/servers.json")
+	Vars.serverCacheFile:writeString('[{"name":"abc","address":"bca"}]')
+	local ok, thrown = pcall(function()
+		for _, setting in page:getSettings() do
+			if setting.name == "communityservers" then
+				setting.changed(false)
+				assert.equal(Vars.defaultServers.size, 0, "turned off")
+				assert.equal(Vars.cachedServers.size, 0, "turned off, nothing is fetched")
+				Vars.defaultServers:add("a server")
+				setting.changed(true)
+				assert.equal(Vars.defaultServers.size, 0, "turned on")
+				assert.equal(Vars.cachedServers:first().name, "abc")
+				return
+			end
+		end
+		error("no communityservers")
+	end)
+	for _, name in names do
+		Vars[name] = had[name]
+	end
+	if not ok then
+		error(thrown, 0)
+	end
 end
 
 return keep({}, {
@@ -274,8 +338,9 @@ return keep({}, {
 				Events.run(EventType.Trigger.enablePixelation, function()
 					tell("pixels")
 				end)
-				-- a phone's, another's, then a computer's, whose defaults stay
 				Vars.mobile = true
+				keyboards()
+				-- a phone's, another's, then a computer's, whose defaults stay
 				core.settings:put("landscape", true)
 				local phone = SettingsMenuDialog.new()
 				Vars.ios = true
@@ -310,11 +375,7 @@ return keep({}, {
 
 			dialogs.play("settings", build, {
 				built = function()
-					-- what it can't do yet, before anything of the case's
-					Vars.defaultServers:add("a server")
-					notYet(dialogs.all[1].game, "communityservers", "JoinDialog")
-					assert.equal(Vars.defaultServers.size, 0)
-					notYet(dialogs.all[2].game, "keyboard", "MobileInput")
+					communityServers(dialogs.all[1].game)
 					tell(string.sub(built, 1, -2))
 				end,
 				button = function(v)

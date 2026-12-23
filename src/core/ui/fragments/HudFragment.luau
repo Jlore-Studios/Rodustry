@@ -550,7 +550,6 @@ function HudFragment.build(self: HudFragment, parent: any)
 
 			cont
 				:tableCons(function(select_: any)
-					local net = Vars.net
 					select_.name = "mobile buttons"
 					select_:left()
 					select_:defaults():size(dsize):left()
@@ -591,7 +590,7 @@ function HudFragment.build(self: HudFragment, parent: any)
 					select_
 						:button(Icon.pause, style, function()
 							local state = Vars.state
-							if net:active() then
+							if Vars.net:active() then
 								Vars.ui.listfrag:toggle()
 							elseif not state.rules.pauseDisabled then
 								state:set(if state:isPaused() then State.playing else State.paused)
@@ -600,7 +599,7 @@ function HudFragment.build(self: HudFragment, parent: any)
 						:name("pause")
 						:update(function(i)
 							local state = Vars.state
-							if net:active() then
+							if Vars.net:active() then
 								i:setDisabled(false)
 								i:getStyle().imageUp = Icon.players
 							else
@@ -612,7 +611,7 @@ function HudFragment.build(self: HudFragment, parent: any)
 					select_
 						:button(Icon.chat, style, function()
 							local ui = Vars.ui
-							if net:active() and Vars.mobile then
+							if Vars.net:active() and Vars.mobile then
 								if ui.chatfrag:shown() then
 									ui.chatfrag:hide()
 								else
@@ -626,7 +625,7 @@ function HudFragment.build(self: HudFragment, parent: any)
 						end)
 						:name("chat")
 						:update(function(i)
-							if net:active() and Vars.mobile then
+							if Vars.net:active() and Vars.mobile then
 								i:getStyle().imageUp = Icon.chat
 							elseif Vars.state:isCampaign() then
 								i:getStyle().imageUp = Icon.tree
@@ -771,6 +770,7 @@ function HudFragment.build(self: HudFragment, parent: any)
 			:width(dsize * 5 + 4)
 			:top()
 		if Vars.mobile then
+			-- what has these methods is a MobileInput
 			editorMain:row():spacerY(function(): number
 				local mob = Vars.control.input
 				if mob.hasSchematic ~= nil and Core.settings:getBool("editor-blocks-shown") then
@@ -1631,7 +1631,7 @@ function HudFragment.canSkipWave(_self: HudFragment): boolean
 	local state, net = Vars.state, Vars.net
 	return state.rules.waves
 		and state.rules.waveSending
-		and ((net:server() or Vars.player.admin) or not net:active())
+		and ((net:server() or Vars.player.admin) or not Vars.net:active())
 		and state.enemies == 0
 		and not Vars.spawner:isSpawning()
 end

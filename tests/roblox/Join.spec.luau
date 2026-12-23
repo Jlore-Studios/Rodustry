@@ -17,6 +17,7 @@ local rounds = require("../../roblox/server/Rounds")
 local Team = require("../../src/core/game/Team") :: any
 local UI = require("../../src/core/core/UI") :: any
 local Vars = require("../../src/core/Vars") :: any
+local Version = require("../../src/core/core/Version") :: any
 
 type Fired = { remote: string, args: { any } }
 
@@ -40,8 +41,18 @@ local function serve(ticks: number): ({ { Fired } }, any)
 	local link = server.load("roblox/server/Link").new(function(player: any, intent: buffer)
 		game:take(player, intent)
 	end, it.clock)
-	game = server.load("roblox/server/Game").new({ link = link, texts = texts, clock = it.clock, rounds = rounds })
+	game = server.load("roblox/server/Game").new({
+		link = link,
+		texts = texts,
+		clock = it.clock,
+		rounds = rounds,
+		name = "Rodustry",
+		most = 12,
+	})
 	local by: { { Fired } } = {}
+	-- As its entry script does. The client names the same one.
+	local version = table.clone(Version)
+	Version.init(Version.RODUSTRY)
 	local ok, err = xpcall(function()
 		local ana = it.machine("ana", "Ana")
 		ana.link:enter({ color = "ff8000" })
@@ -56,10 +67,19 @@ local function serve(ticks: number): ({ { Fired } }, any)
 		end
 	end, debug.traceback)
 	local tile = Team.sharded:core().tile
-	local state = { width = Vars.world:width(), height = Vars.world:height(), x = tile.x, y = tile.y }
+	local state = {
+		width = Vars.world:width(),
+		height = Vars.world:height(),
+		x = tile.x,
+		y = tile.y,
+		about = it.remotes.About.Value,
+	}
 	local current = Host.current()
 	if current ~= nil then
 		current:leave()
+	end
+	for name, value in version do
+		Version[name] = value
 	end
 	if not ok then
 		error(err, 0)
@@ -99,7 +119,14 @@ tests["from the menu into the server's world, and out again"] = function()
 		shown.click("JoinGame")
 		assert.equal(Vars.ui.join:isShown(), true)
 		assert.truthy(shown.reads("Rodustry"))
-		shown.click("Map:Unknown")
+		-- The server hasn't said what its map is, and then it has.
+		assert.truthy(shown.reads("Map:Unknown"))
+		player.about.Value = state.about
+		Vars.ui.join:hide()
+		shown.frame(30)
+		Vars.ui.join:show()
+		shown.frame(30)
+		shown.click("Map:Ridges/Survival")
 		assert.equal(#player.sent, 1)
 		-- Upstream's first color of a player's, the setting's default.
 		assert.equal(player.sent[1], { type = "enter", session = 1, mobile = false, color = "ffa108" })

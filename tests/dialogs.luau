@@ -265,11 +265,13 @@ local FIELDS = {
 	"mapPreviewDirectory",
 	"maps",
 	"editor",
+	"indexer",
 	"logic",
 	"netClient",
 	"mods",
 	"confirmExit",
 	"disableSave",
+	"world",
 }
 
 -- A step of mapdialogs.json's cases, of VectorsArcMapDialogs.newPlay: their texts are the file's, by number.
@@ -348,11 +350,6 @@ function dialogs.hex(bytes: buffer): string
 	return (string.gsub(buffer.tostring(bytes), ".", function(ch)
 		return string.format("%02x", string.byte(ch))
 	end))
-end
-
--- The text of a step, by its number.
-function dialogs.text(n: number): string
-	return texts[n + 1]
 end
 
 -- The interface's own, but for what it asks and tells (VectorsArcMapDialogs' Asking).

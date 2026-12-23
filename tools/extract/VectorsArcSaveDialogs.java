@@ -51,7 +51,7 @@ import static rodustry.VectorsUiStyles.*;
 public class VectorsArcSaveDialogs{
     static final String[] TEXTS = {"back", "bac", "save.map", "a {0}", "save.wave", "b {0}", "save.autosave", "c {0}", "save.playtime", "abc {0}", "on", "aa", "off", "bb", "unknown", "0", "savefail", "ccb", "mod.missing", "abc {0} cab",
         "mode.survival.name", "abc", "mode.sandbox.name", "bca", "mode.attack.name", "Cab", "mode.pvp.name", "caB", "gameover.pvp", "a {0} b", "sector.lost", "{0} abc", "stats.wave", "abc", "stats.unitsCreated", "a", "stats.enemiesDestroyed", "b c",
-        "stats.built", "cab bca", "stats.destroyed", "Cab", "stats.deconstructed", "abc abc", "stats.playtime", "ab", "difficulty.guide", "abc cab bca abc cab bca abc cab bca"};
+        "stats.built", "cab bca abc cab bca abc cab bca abc cab bca abc cab bca abc cab bca abc cab", "stats.destroyed", "Cab", "stats.deconstructed", "abc abc", "stats.playtime", "ab", "difficulty.guide", "abc cab bca abc cab bca abc cab bca"};
 
     static final boolean[] client = {false}, server = {false};
     static boolean tests, hidden;
@@ -159,6 +159,8 @@ public class VectorsArcSaveDialogs{
         // what the last case left to run
         arc.util.Timer.instance().clear();
         client[0] = server[0] = tests = false;
+        // what a game came to is told in numbers
+        for(char ch : "0123456789".toCharArray()) Fonts.outline.getData().setGlyph(ch, Fonts.outline.getData().getGlyph('a'));
         // as UI.loadSync leaves them
         Fonts.def.getData().markupEnabled = Fonts.outline.getData().markupEnabled = true;
         Vars.net = new mindustry.net.Net(null){
@@ -248,6 +250,8 @@ public class VectorsArcSaveDialogs{
     static Play load() throws Exception{
         Play c = newGame();
         Fi root = new Fi("/tmp/abcMaps/saves");
+        if(root.exists()) throw new IllegalStateException(root + " exists");
+        folder = root.parent();
         VectorsArcMapDialogs.write(root.child("a.msav"), "saved", "5");
         VectorsArcMapDialogs.write(root.child("b.msav"), "saved", "5");
         VectorsArcMapDialogs.write(root.child("c.msav"), "saved", "5", "rules", "{sector:serpulo-15}");
@@ -378,7 +382,8 @@ public class VectorsArcSaveDialogs{
             "show", 0, "act", 0.1, "state", MENU, "act", 0.1, "act", 0.6, "act", 0.1, "state", PLAYING,
             // the campaign, in a sector with something to do, and in one without
             "sector", 1, "show", 0, "act", 0.5, "act", 0.1, "draw", 0, "bytes", 0, "press", t("@objective"), "over", 1, "act", 0.1, "over", 0, "act", 0.1, "client", 1, "act", 0.1, "client", 0, "act", 0.1, "press", t("@abandon"), "act", 0.6, "act", 0.1, "sector", 0, "show", 0, "act", 0.1, "act", 0.1, "draw", 0, "sector", -1, "act", 0.1, "act", 0.1, "key", escape, "act", 0.6, "act", 0.1,
-            "editor", 1, "show", 0, "act", 0.1, "act", 0.1, "draw", 0, "press", t("bac"), "act", 0.6, "act", 0.1, "editor", 0,
+            "editor", 1, "show", 0, "act", 0.1, "act", 0.1, "draw", 0, "press", t("bac"), "act", 0.6, "act", 0.1,
+            "show", 0, "act", 0.1, "press", t("@editor.worldprocessors"), "act", 0.6, "act", 0.1, "draw", 0, "key", escape, "act", 0.6, "act", 0.1, "editor", 0,
             // on Steam, whose server asks friends
             "steam", 1, "show", 0, "act", 0.1, "act", 0.1, "press", t("@hostserver"), "server", 1, "act", 0.1, "act", 0.1, "draw", 0, "press", t("@invitefriends"), "check", 0, "act", 0.1, "bytes", 0, "check", 0, "bytes", 0, "key", escape, "act", 0.6, "act", 0.1, "server", 0, "client", 1, "show", 0, "act", 0.1, "act", 0.1, "key", escape, "act", 0.6, "act", 0.1, "client", 0, "steam", 0,
             // a phone's

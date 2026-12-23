@@ -71,6 +71,7 @@ export type Player = {
 	sent: { { [string]: any } },
 	hear: ((intent: { [string]: any }) -> ())?,
 	remotes: { [string]: any },
+	about: { Value: string },
 	-- The files kept from the last visit, whether what changes is kept, and the changes, as the client sent them.
 	kept: { [string]: buffer },
 	saving: boolean,
@@ -141,7 +142,7 @@ function players.setup(): Player
 		end,
 	}
 	-- The remotes of the game: what the client sent, and what the server's do as they fire.
-	player.sent, player.remotes = {}, {}
+	player.sent, player.remotes, player.about = {}, {}, { Value = "" }
 	for _, name in { "Events", "Packets", "Snapshots" } do
 		player.remotes[name] = host.signal()
 	end
@@ -160,6 +161,8 @@ function players.setup(): Player
 		for name, signal in player.remotes do
 			ends[name] = { OnClientEvent = signal }
 		end
+		-- What the server says of itself, once it has.
+		ends.About = player.about
 		return ends
 	end
 	-- The files the player kept, unless the server can't say, and the changes to them.

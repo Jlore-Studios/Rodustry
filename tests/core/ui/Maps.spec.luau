@@ -12,6 +12,7 @@ local stages = require("../../stages")
 local Actions = require("../../../src/core/arc/scene/actions/Actions") :: any
 local ClickListener = require("../../../src/core/arc/scene/event/ClickListener") :: any
 local Color = require("../../../src/core/arc/graphics/Color")
+local ContentLoader = require("../../../src/core/core/ContentLoader")
 local Core = require("../../../src/core/arc/Core") :: any
 local Dialog = require("../../../src/core/arc/scene/ui/Dialog") :: any
 local Draw = require("../../../src/core/arc/graphics/g2d/Draw") :: any
@@ -199,6 +200,10 @@ end
 
 for kind, case in { "graph empty", "graph", "graph large" } do
 	tests[`the {case} is Java's`] = function()
+		-- its own content, since an earlier spec's may have been through init, which adds a unit, and a unit's color is its
+		-- part of them all
+		Vars.content = ContentLoader.new()
+		Vars.content:createBaseContent()
 		local graph: any = nil
 		local had = {}
 		local large = kind == 3

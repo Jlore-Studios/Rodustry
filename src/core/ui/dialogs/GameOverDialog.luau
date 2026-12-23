@@ -1,8 +1,8 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/GameOverDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: show with a team is showWinner.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
--- What a game that's over came to. Java's show(Team) is showWinner, since Dialog's show takes a Scene.
+-- What a game that's over came to. show(winner) is Java's show(Team), and any other call of show is Dialog's.
 local Actions = require("../../arc/scene/actions/Actions") :: any
 local Align = require("../../arc/util/Align")
 local BaseDialog = require("./BaseDialog")
@@ -18,11 +18,13 @@ local Interp = require("../../arc/math/Interp")
 local KeyCode = require("../../arc/input/KeyCode")
 local Label = require("../../arc/scene/ui/Label") :: any
 local Mathf = require("../../arc/math/Mathf")
+local Obj = require("../../java/Obj")
 local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
 local Styles = require("../Styles") :: any
 local Table = require("../../arc/scene/ui/layout/Table") :: any
 local Tex = require("../../gen/Tex") :: any
+local Team = require("../../game/Team") :: any
 local Time = require("../../arc/util/Time")
 local Vars = require("../../Vars") :: any
 
@@ -104,13 +106,13 @@ function GameOverDialog.new(): GameOverDialog
 	self.titleTable:remove()
 
 	self:shown(function()
-		self.hudShown = Vars.ui.hudfrag.shown
-		Vars.ui.hudfrag.shown = false
+		self.hudShown = Vars.ui.hudfrag.shownField
+		Vars.ui.hudfrag.shownField = false
 		self:rebuild()
 	end)
 
 	self:hidden(function()
-		Vars.ui.hudfrag.shown = self.hudShown
+		Vars.ui.hudfrag.shownField = self.hudShown
 	end)
 
 	Events.on(EventType.ResetEvent, function()
@@ -119,7 +121,11 @@ function GameOverDialog.new(): GameOverDialog
 	return self
 end
 
-function GameOverDialog.showWinner(self: GameOverDialog, winner: any)
+function GameOverDialog.show(self: GameOverDialog, ...: any): any
+	local winner = ...
+	if select("#", ...) ~= 1 or (winner ~= nil and not Obj.instanceOf(winner, Team)) then
+		return (BaseDialog :: any).show(self, ...)
+	end
 	self.winner = winner
 	Vars.state.afterGameOver = true
 	self:show()
@@ -128,6 +134,7 @@ function GameOverDialog.showWinner(self: GameOverDialog, winner: any)
 	else
 		Events.fire(EventType.LoseEvent.new())
 	end
+	return nil
 end
 
 -- Asks a player who lost a few times whether to change the difficulty.

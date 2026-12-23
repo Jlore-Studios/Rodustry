@@ -7,6 +7,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
 local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("api")) :: any
+local Version = require(
+	ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core"):WaitForChild("core"):WaitForChild("Version")
+) :: any
 local Files = require("@self/Files")
 local Game = require("@self/Game")
 local Kept = require("@self/Kept")
@@ -23,6 +26,8 @@ local KEEP_SECONDS = 5
 
 print(`Rodustry demo server: porting Mindustry {Rodustry.upstream.MINDUSTRY_TAG}`)
 
+-- As the client's launcher does: both ends name the same version, and so do the saves.
+Version.init(Version.RODUSTRY)
 -- Players are units of the simulation, not Roblox characters.
 Players.CharacterAutoLoads = false
 Files.serve(os.clock)
@@ -36,7 +41,14 @@ texts:serve()
 local link = Link.new(function(player: Player, intent: buffer)
 	current:take(player, intent)
 end, os.clock)
-current = Game.new({ link = link, texts = texts, clock = os.clock, rounds = rounds })
+current = Game.new({
+	link = link,
+	texts = texts,
+	clock = os.clock,
+	rounds = rounds,
+	name = "Rodustry",
+	most = Players.MaxPlayers,
+})
 Packs.new(Packs.read(ServerStorage:FindFirstChild("RodustryPacks")), function(_player: Player): { string }?
 	return current:planets()
 end, os.clock):serve()
