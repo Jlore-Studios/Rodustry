@@ -5,21 +5,17 @@
 -- One setting of a map filter, as the editor shows it: a slider, a block picker or a toggle, with the setting's
 -- bounds, its getter and its setter.
 --
--- Partial (port/status.json): build(table), which makes the widget, waits for the UI and errors "not yet ported". The
--- block filters also ask the atlas whether a block has an icon. There is no atlas here, so a filter that gets that far
--- errors "not yet ported" on a client, and is false headless, as upstream's is.
+-- Partial (port/status.json): build(table), which makes the widget, waits for the UI and errors "not yet ported".
 local Blocks = require("../../content/Blocks")
+local Core = require("../../arc/Core")
 local Vars = require("../../Vars")
 
 local FilterOption = {}
 FilterOption.__index = FilterOption
 
 -- !headless && Core.atlas.isFound(b.fullIcon)
-local function hasIcon(_b: any): boolean
-	if Vars.headless then
-		return false
-	end
-	error("FilterOption: not yet ported (the atlas)", 3)
+local function hasIcon(b: any): boolean
+	return not Vars.headless and Core.atlas:isFound(b.fullIcon)
 end
 
 function FilterOption.floorsOnly(b: any): boolean

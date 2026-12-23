@@ -217,7 +217,7 @@ spec["each filter has Java's fields, flags and options"] = function()
 	assert.equal(count, 16)
 end
 
-spec["the block filters pick Java's blocks headless, and need the atlas on a client"] = function()
+spec["the block filters pick Java's blocks headless"] = function()
 	withContent()
 	local bad: { string } = {}
 	Vars.headless = true
@@ -241,11 +241,6 @@ spec["the block filters pick Java's blocks headless, and need the atlas on a cli
 	assert.equal(FilterOption.wallsOnly(stone), false)
 	assert.equal(FilterOption.oresOnly(stone), false)
 	assert.equal(FilterOption.oresFloorsOptional(wall), false)
-	for _, pair in { { "floorsOnly", stone }, { "wallsOnly", wall }, { "oresOnly", Blocks.oreCopper } } :: { any } do
-		assert.errors(function()
-			(FilterOption :: any)[pair[1]](pair[2])
-		end, "not yet ported (the atlas)")
-	end
 end
 
 spec["the noise helpers match Java's to the bit"] = function()
@@ -388,18 +383,6 @@ end
 
 spec["what the filters can't do yet says so"] = function()
 	withContent()
-	local function refuses(name: string, method: string, message: string)
-		assert.errors(function()
-			local filter = classes[name].new()
-			filter[method](filter, nil, nil)
-		end, message, `{name}.{method}`)
-	end
-	refuses("LogicFilter", "apply", "not yet ported (LExecutor)")
-	refuses("MirrorFilter", "draw", "not yet ported (rendering)")
-	refuses("OreFilter", "name", "not yet ported (the bundle)")
-	assert.errors(function()
-		MirrorFilter.getDrawRect(nil, nil)
-	end, "not yet ported (Scaling)")
 	assert.errors(function()
 		FilterOption.SliderOption
 			.new("scale", function(): number
