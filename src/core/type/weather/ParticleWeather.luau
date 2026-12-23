@@ -1,15 +1,15 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/weather/ParticleWeather.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: none.
 
 -- Weather drawn as particles, a noise texture or both: snow, a sandstorm, fog.
---
--- Partial (port/status.json): load, drawOver and the textures they keep (region, noise) error "not yet ported"
--- (rendering).
 local Color = require("../../arc/graphics/Color")
+local Core = require("../../arc/Core")
 local Groups = require("../../gen/Groups")
 local Num = require("../../java/Num")
+local Texture = require("../../arc/graphics/Texture")
 local Time = require("../../arc/util/Time")
+local Tmp = require("../../arc/util/Tmp")
 local Weather = require("../Weather")
 
 local f32 = Num.f32
@@ -19,10 +19,6 @@ ParticleWeather.__index = ParticleWeather
 
 export type ParticleWeather = any
 
-local function notPorted(what: string): never
-	error(`ParticleWeather: not yet ported ({what})`, 3)
-end
-
 -- The least wind, per tick, that pushes units.
 local MIN_WIND = f32(0.001)
 
@@ -30,7 +26,7 @@ function ParticleWeather.construct(self: ParticleWeather, name: string)
 	Weather.construct(self, name)
 	self.particleRegion = "circle-shadow"
 	self.color = Color.white:cpy()
-	-- A TextureRegion, which load finds: rendering.
+	-- A TextureRegion, which load finds.
 	self.region = nil
 	self.yspeed = -2
 	self.xspeed = 0.25
@@ -59,7 +55,7 @@ function ParticleWeather.construct(self: ParticleWeather, name: string)
 	self.noiseLayerSclM = f32(0.99)
 	self.noiseLayerColorM = 1
 	self.noisePath = "noiseAlpha"
-	-- A Texture, which drawOver loads: rendering.
+	-- A Texture, which drawOver takes from the assets that load asked for.
 	self.noise = nil
 end
 
@@ -69,8 +65,15 @@ function ParticleWeather.new(name: string): ParticleWeather
 	return self
 end
 
-function ParticleWeather.load(_self: ParticleWeather)
-	notPorted("rendering")
+function ParticleWeather.load(self: ParticleWeather)
+	Weather.load(self)
+
+	self.region = Core.atlas:find(self.particleRegion)
+
+	-- load noise texture
+	if self.drawNoise and Core.assets ~= nil then
+		Core.assets:load("sprites/" .. self.noisePath .. ".png", Texture)
+	end
 end
 
 function ParticleWeather.update(self: ParticleWeather, state: any)
@@ -84,8 +87,67 @@ function ParticleWeather.update(self: ParticleWeather, state: any)
 	end
 end
 
-function ParticleWeather.drawOver(_self: ParticleWeather, _state: any)
-	notPorted("rendering")
+function ParticleWeather.drawOver(self: ParticleWeather, state: any)
+	local windx, windy
+	if self.useWindVector then
+		local speed = f32(self.baseSpeed * state.intensity)
+		windx = f32(state.windVector.x * speed)
+		windy = f32(state.windVector.y * speed)
+	else
+		windx = self.xspeed
+		windy = self.yspeed
+	end
+
+	if self.drawNoise then
+		if self.noise == nil then
+			self.noise = Core.assets:get("sprites/" .. self.noisePath .. ".png", Texture)
+			self.noise:setWrap(Texture.TextureWrap["repeat"])
+			self.noise:setFilter(Texture.TextureFilter.linear)
+		end
+
+		local sspeed, sscl, salpha, offset = 1, 1, 1, 0
+		local col = Tmp.c1:set(self.noiseColor)
+		for _ = 1, self.noiseLayers do
+			-- noiseColor, as upstream passes it: col, darker by each layer, goes unused.
+			Weather.drawNoise(
+				self.noise,
+				self.noiseColor,
+				f32(self.noiseScale * sscl),
+				f32(f32(state.opacity * salpha) * self.opacityMultiplier),
+				f32(sspeed * (if self.useWindVector then 1 else self.baseSpeed)),
+				state.intensity,
+				windx,
+				windy,
+				offset
+			)
+			sspeed = f32(sspeed * self.noiseLayerSpeedM)
+			salpha = f32(salpha * self.noiseLayerAlphaM)
+			sscl = f32(sscl * self.noiseLayerSclM)
+			offset = f32(offset + f32(0.29))
+			col:mul(self.noiseLayerColorM)
+		end
+	end
+
+	if self.drawParticles then
+		Weather.drawParticles(
+			self.region,
+			self.color,
+			self.sizeMin,
+			self.sizeMax,
+			self.density,
+			state.intensity,
+			state.opacity,
+			windx,
+			windy,
+			self.minAlpha,
+			self.maxAlpha,
+			self.sinSclMin,
+			self.sinSclMax,
+			self.sinMagMin,
+			self.sinMagMax,
+			self.randomParticleRotation
+		)
+	end
 end
 
 function ParticleWeather.instanceOf(x: any): boolean

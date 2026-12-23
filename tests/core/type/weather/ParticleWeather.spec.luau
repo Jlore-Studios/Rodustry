@@ -103,15 +103,8 @@ return {
 		end
 	end,
 
-	["drawing and loading its textures aren't ported"] = function()
+	["it draws nothing under the units"] = function()
 		Vars.init()
-		local weather = ParticleWeather.new("drizzle")
-		assert.errors(function()
-			weather:load()
-		end, "not yet ported (rendering)")
-		assert.errors(function()
-			weather:drawOver({ intensity = 1, opacity = 1 })
-		end, "not yet ported (rendering)")
-		weather:drawUnder({})
+		ParticleWeather.new("drizzle"):drawUnder({})
 	end,
 }

@@ -25,6 +25,9 @@ Vars.tilesize = 8
 -- The largest a block can be, in tiles: the construct blocks run from 1 to this. Java's constant 16.
 Vars.maxBlockSize = 16
 -- icon sizes for UI
+Vars.iconXLarge = 8 * 6
+Vars.iconLarge = 8 * 5
+Vars.iconMed = 8 * 4
 Vars.iconSmall = 8 * 3
 
 -- The world the game runs in. Null in upstream until the game loads a map, and the same here.
@@ -68,6 +71,9 @@ Vars.indexer = nil :: any
 Vars.spawner = nil :: any
 Vars.pathfinder = nil :: any
 Vars.controlPath = nil :: any
+
+-- The parts enemy bases are built from. Null in upstream until init() runs, and the same here.
+Vars.bases = nil :: any
 
 -- A client's map editor: nil until a client makes it.
 Vars.editor = nil :: any
@@ -138,6 +144,7 @@ function Vars.init()
 	-- The default cache layers, which content loading reads off the module.
 	local CacheLayer = (require :: any)("./graphics/CacheLayer")
 	CacheLayer.init()
+	Vars.bases = (require :: any)("./ai/BaseRegistry").new()
 	Vars.logicVars = (require :: any)("./logic/GlobalVars").new()
 	if Vars.assetCacheDirectory == nil then
 		Vars.assetCacheDirectory = (require :: any)("./arc/files/Fi").new("assetCache")

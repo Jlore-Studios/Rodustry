@@ -4,6 +4,7 @@
 -- errors "not yet ported". Its base content's values after init are the content check's (tests/ContentParity.spec.luau).
 
 local assert = require("../../../assert")
+local drawn = require("../../../drawn")
 local Liquids = require("../../../../src/core/content/Liquids")
 local RainWeather = require("../../../../src/core/type/weather/RainWeather")
 local StatusEffects = require("../../../../src/core/content/StatusEffects")
@@ -48,18 +49,17 @@ return {
 		assert.equal(rain.databaseCategory, "weather")
 	end,
 
-	["drawing and loading its splashes aren't ported"] = function()
+	["load finds its twelve splashes"] = function()
 		Vars.init()
-		local rain = RainWeather.new("drizzle")
-		assert.errors(function()
+		local names = {}
+		for i = 0, 11 do
+			names[i + 1] = "splash-" .. i
+		end
+		drawn.withAtlas(names, function()
+			local rain = RainWeather.new("drizzle")
 			rain:load()
-		end, "not yet ported (rendering)")
-		assert.errors(function()
-			rain:drawOver({ intensity = 1, opacity = 1 })
-		end, "not yet ported (rendering)")
-		assert.errors(function()
-			rain:drawUnder({ intensity = 1, opacity = 1 })
-		end, "not yet ported (rendering)")
-		rain:update({ intensity = 1 })
+			assert.equal(table.concat(drawn.regionNames(rain.splashes), " "), table.concat(names, " "))
+			rain:update({ intensity = 1 })
+		end)
 	end,
 }

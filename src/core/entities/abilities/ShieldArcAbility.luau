@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/ShieldArcAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but drawing, sounds, the bars and stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but sounds, the bars and stats.
 
 -- An arc shield in front of the unit that absorbs or deflects bullets and pushes enemy units out. The
 -- shield's remaining health is the synced data float.
@@ -11,12 +11,16 @@
 --
 -- Units, Call and a bullet's shieldDamage are other lanes', and error until they land (entities/units/Needs).
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": draw (rendering),
+-- Partial (port/status.json), each missing path erroring "not yet ported":
 -- displayBars (the UI bars) and addStats (Ability's, which errors the same way).
 local Ability = require("./Ability")
 local Angles = require("../../arc/math/Angles")
+local Color = require("../../arc/graphics/Color")
+local Draw = require("../../arc/graphics/g2d/Draw")
 local Fx = require("../../content/Fx")
 local Groups = require("../../gen/Groups")
+local Layer = require("../../graphics/Layer")
+local Lines = require("../../arc/graphics/g2d/Lines")
 local Mathf = require("../../arc/math/Mathf")
 local Needs = require("../units/Needs")
 local Num = require("../../java/Num")
@@ -256,8 +260,40 @@ function ShieldArcAbility.created(self: ShieldArcAbility, unit: any)
 	self.data = self:scaledMax(unit)
 end
 
-function ShieldArcAbility.draw(_self: ShieldArcAbility, _unit: any)
-	notPorted("rendering")
+function ShieldArcAbility.draw(self: ShieldArcAbility, unit: any)
+	if self.widthScale > f32(0.001) then
+		Draw.z(Layer.shields)
+
+		Draw.color(
+			if self.color == nil then unit.type:getShieldColor(unit) else self.color,
+			Color.white,
+			Mathf.clamp(self.alpha)
+		)
+		local pos = paramPos:set(self.x, self.y):rotate(f32(unit.rotation - 90)):add(unit)
+
+		if not Vars.renderer.animateShields then
+			Draw.alpha(f32(0.4))
+		end
+
+		if self.region ~= nil then
+			local rp = if self.offsetRegion then pos else Tmp.v1:set(unit)
+			Draw.yscl = self.widthScale
+			Draw.rect(self.region, rp.x, rp.y, f32(unit.rotation - 90))
+			Draw.yscl = 1
+		end
+
+		if self.drawArc then
+			Lines.stroke(f32(self.width * self.widthScale))
+			Lines.arc(
+				pos.x,
+				pos.y,
+				self.radius,
+				f32(self.angle / 360),
+				f32(f32(unit.rotation + self.angleOffset) - f32(self.angle / 2))
+			)
+		end
+		Draw.reset()
+	end
 end
 
 function ShieldArcAbility.displayBars(_self: ShieldArcAbility, _unit: any, _bars: any)

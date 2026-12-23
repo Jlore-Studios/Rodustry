@@ -1,12 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/ArmorPlateAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and update's warmup; no drawing or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the shine's drawing and stats.
 
 -- Draws an armor plate over the unit while it shoots, and raises its health multiplier as the plate warms up.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": draw (the atlas, the armor shader)
--- and addStats (Ability's, which errors the same way). plateRegion and shineRegion stay nil for the renderer.
+-- Partial (port/status.json), each missing path erroring "not yet ported": draw's shine (the armor
+-- shader), after the plate is drawn, and addStats (Ability's, which errors the same way).
 local Ability = require("./Ability")
+local Core = require("../../arc/Core")
+local Draw = require("../../arc/graphics/g2d/Draw")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 
@@ -55,8 +57,34 @@ function ArmorPlateAbility.update(self: ArmorPlateAbility, unit: any)
 	unit.healthMultiplier = f32(unit.healthMultiplier + f32(self.warmup * self.healthMultiplier))
 end
 
-function ArmorPlateAbility.draw(_self: ArmorPlateAbility, _unit: any)
-	notPorted("rendering")
+function ArmorPlateAbility.draw(self: ArmorPlateAbility, unit: any)
+	if not self.drawPlate and not self.drawShine then
+		return
+	end
+
+	if self.warmup > f32(0.001) then
+		if self.plateRegion == nil then
+			self.plateRegion = Core.atlas:find(unit.type.name .. self.plateSuffix, unit.type.region)
+			self.shineRegion = Core.atlas:find(unit.type.name .. self.shineSuffix, self.plateRegion)
+		end
+
+		local pz = Draw.z()
+		if self.z > 0 then
+			Draw.z(self.z)
+		end
+
+		if self.drawPlate then
+			Draw.alpha(self.warmup)
+			Draw.rect(self.plateRegion, unit.x, unit.y, f32(unit.rotation - 90))
+			Draw.alpha(1)
+		end
+
+		if self.drawShine then
+			notPorted("Shaders.armor")
+		end
+
+		Draw.z(pz)
+	end
 end
 
 function ArmorPlateAbility.instanceOf(x: any): boolean

@@ -112,6 +112,7 @@ function ContentLoader.createBaseContent(_self: ContentLoader)
 	ContentData.load("sector") -- SectorPresets.load()
 	ContentData.load("techtree") -- SerpuloTechTree.load() and ErekirTechTree.load()
 	ContentData.finish()
+	Blocks.sorts()
 end
 
 -- Creates mod content, if applicable.
