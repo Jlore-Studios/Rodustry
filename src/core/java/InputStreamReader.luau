@@ -4,7 +4,7 @@
 -- Java.
 --
 -- new(in, charset?) takes the charset's name, UTF-8 by default, as Java's is since 18. UTF-8 decodes as Java's does,
--- U+FFFD for each malformed sequence (JavaString.decodeUtf8); US-ASCII has U+FFFD for each byte past 127, and ISO-8859-1
+-- U+FFFD for each malformed sequence (JavaString.fromBytes); US-ASCII has U+FFFD for each byte past 127, and ISO-8859-1
 -- each byte as its char. Another charset errors: "not yet ported" for the ones Java always has (the UTF-16s), and
 -- Java's UnsupportedEncodingException for the rest.
 --
@@ -20,7 +20,7 @@ InputStreamReader.__index = InputStreamReader
 export type InputStreamReader = any
 
 local decoders: { [string]: (string) -> string } = {
-	["UTF-8"] = JavaString.decodeUtf8,
+	["UTF-8"] = JavaString.fromBytes,
 	["US-ASCII"] = function(bytes)
 		return (string.gsub(bytes, "[\128-\255]", utf8.char(0xfffd)))
 	end,

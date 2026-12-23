@@ -13,7 +13,8 @@ Decisions other lanes meet:
 
 - **The clock.** `Time.millis()` and `Time.nanos()` tell simulated time, what `Time.updateGlobal()` has counted at 60
   ticks a second, so replays agree. A host calls `Time.updateGlobal()` every frame as well as `Time.update()`
-  (`Application.defaultUpdate` does), and may call `Time.setMillis(epoch)` once, as it starts. Both are plain numbers.
+  (`Application.defaultUpdate` does), and may call `Time.setMillis(epoch)` once, as it starts. Both are plain numbers
+  and start thirty days past 0.
 - **Core.** `Core.app`, `Core.settings`, `Core.atlas` and the rest are nil until a host or a test sets them. Read them as
   `Core.x` each time. `Core.bundle` is an empty bundle until then, as Java's.
 - **An application** is a class whose metatable is `Application`, with `getListeners`, `getType`, `post` and `exit`. The
@@ -35,8 +36,9 @@ Decisions other lanes meet:
 
 ## Needs
 
-- `Tmp`'s two TextureRegions wait for the view lane.
+Nothing now.
 
 ## Open problems
 
-- `ConstructBlock` (blocks) still errors on `Time.millis`, which there now is.
+- `ConstructBlock` (blocks) still errors on `Time.millis`, which there now is. `Host.frame` (api) can run
+  `Core.app`'s posted tasks, which it calls not yet ported.

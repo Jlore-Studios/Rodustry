@@ -1,8 +1,8 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- Java's Character, for what the port needs of it: digit(ch, radix) and isDigit(ch) on a char, a UTF-16 code unit (0
--- to 0xffff), as Java reads chars out of a String (Obj.utf16 gives a string's units), and toLowerCase, toUpperCase and
--- isUpperCase on a char or any code point.
+-- to 0xffff), as Java reads chars out of a String (Obj.utf16 gives a string's units), and so isWhitespace(ch), and
+-- toLowerCase, toUpperCase and isUpperCase on a char or any code point.
 --
 -- digit accepts what Java's does: Unicode's decimal digits in every script (U+0660 to U+0669 are 0 to 9, as are the
 -- fullwidth U+FF10 to U+FF19), and Latin letters, ASCII and fullwidth, as 10 to 35. RUNS holds them as Java 21 reads
@@ -60,6 +60,20 @@ Character.RUNS = table.freeze({
 
 local RUNS = Character.RUNS
 
+-- Java's Character.isWhitespace(char): the controls U+0009 to U+000D and U+001C to U+001F, and every space, line and
+-- paragraph separator but the ones that don't break (U+00A0, U+2007, U+202F).
+function Character.isWhitespace(ch: number): boolean
+	if ch < 0x1680 then
+		return ch == 32 or (ch >= 9 and ch <= 13) or (ch >= 28 and ch <= 31)
+	end
+	return ch == 0x1680
+		or (ch >= 0x2000 and ch <= 0x200a and ch ~= 0x2007)
+		or ch == 0x2028
+		or ch == 0x2029
+		or ch == 0x205f
+		or ch == 0x3000
+end
+
 -- Java's Character.digit(char, radix): the char's value in radix, or -1 if it isn't a digit there or the radix is
 -- outside 2 to 36.
 function Character.digit(ch: number, radix: number): number
@@ -87,18 +101,6 @@ end
 -- digit(ch, 10) >= 0 (Java checked this for every char: tools/extract/Vectors.java, caseTables).
 function Character.isDigit(ch: number): boolean
 	return Character.digit(ch, 10) >= 0
-end
-
--- The chars past ASCII that Java's Character.isWhitespace takes: Unicode's separators but the no-break ones.
-local WHITESPACE: { [number]: boolean } =
-	{ [0x1680] = true, [0x2028] = true, [0x2029] = true, [0x205f] = true, [0x3000] = true }
-for ch = 0x2000, 0x200a do
-	WHITESPACE[ch] = ch ~= 0x2007
-end
-
--- Java's Character.isWhitespace(char): the spaces above, tab to carriage return, and the four separators, 0x1c to 0x1f.
-function Character.isWhitespace(ch: number): boolean
-	return ch == 0x20 or (ch >= 0x09 and ch <= 0x0d) or (ch >= 0x1c and ch <= 0x1f) or WHITESPACE[ch] == true
 end
 
 -- Java 21's case mappings over every code point, from tools/extract/Vectors.java (data/upstream/vectors/strings.json's

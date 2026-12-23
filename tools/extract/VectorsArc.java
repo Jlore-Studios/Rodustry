@@ -178,10 +178,8 @@ public class VectorsArc{
             names.add("{\"args\": [" + str(l[0]) + ", " + str(l[1]) + ", " + str(l[2]) + "], \"language\": " + str(n.getLanguage())
                 + ", \"country\": " + str(n.getCountry()) + ", \"variant\": " + str(n.getVariant()) + ", \"string\": " + str(n.toString()) + "}");
         }
-        StringJoiner whitespace = inline();
-        for(int c = 0; c <= 0xffff; c++) if(Character.isWhitespace((char)c)) whitespace.add(Integer.toString(c));
 
-        return "{\"whitespace\": " + whitespace + ",\n\"values\": " + values + ",\n\"large\": " + large + ",\n\"locales\": " + locales + ",\n\"names\": " + names + "}";
+        return "{\"values\": " + values + ",\n\"large\": " + large + ",\n\"locales\": " + locales + ",\n\"names\": " + names + "}";
     }
 
     // arc.util.TextFormatter

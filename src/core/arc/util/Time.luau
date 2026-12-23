@@ -5,11 +5,13 @@
 -- Game time, in ticks (60 a second). The simulation advances it with update(); the host sets the delta.
 --
 -- The pure core never reads a clock (CLAUDE.md, rule 2), so nanos and millis tell simulated time: what updateGlobal()
--- has counted, at 60 ticks a second, from an origin. nanos' is one second, as arbitrary as Java's. millis' is a fixed
--- date (2001) until a host that wants real dates calls setMillis once, as it starts, with the time then. Everything
--- timed by them (a Ratekeeper, a Timer, fog, block flashes) so runs the same on every replay of the same steps, as long
--- as the host calls updateGlobal() each frame, as upstream's backends do through Application.defaultUpdate. They're
--- longs in Java and plain numbers here, exact for a hundred days of nanos.
+-- has counted, at 60 ticks a second. Both start thirty days past 0, so that a "time of the last ..." field that starts at
+-- 0 reads as long ago, as it does in Java. A host that wants real dates calls setMillis once, as it starts, with the time
+-- then. Everything timed by them (a Ratekeeper, a Timer, fog, block flashes) so runs the same on every replay of the same
+-- steps, as long as the host calls updateGlobal() each frame, as upstream's backends do through Application.defaultUpdate.
+-- The clock stands still within a frame, so a loop upstream stops after some milliseconds runs to its end here; the parity
+-- harness holds Java's clock to the same (tools/parity/ParityRun.java). They're longs in Java and plain numbers here,
+-- exact for seventy days of nanos.
 --
 -- Upstream's default delta provider reads the frame time from Core.graphics; here it is a fixed 1, and a host that steps
 -- at another rate calls setDeltaProvider. Runs are plain tables rather than pooled objects.
@@ -38,9 +40,10 @@ local globalTimeRaw = 0
 local runs: { DelayRun } = {}
 local marks: { number } = {}
 
--- Where nanos() and millis() start. Neither reads 0, which callers use for "never".
-local ORIGIN_NANOS = 1e9
-local epochMillis = 1e12
+-- Where nanos() and millis() start.
+local ORIGIN_MILLIS = 30 * 24 * 60 * 60 * 1000
+local ORIGIN_NANOS = ORIGIN_MILLIS * 1000000
+local epochMillis = ORIGIN_MILLIS
 local deltaimpl: () -> number = function()
 	return 1
 end

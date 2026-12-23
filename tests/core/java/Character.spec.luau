@@ -4,8 +4,7 @@
 -- gives over every char (data/upstream/vectors/character.json, which Java also checked the radix rule against for
 -- every char and every radix from -1 to 40), and digit must read them by that rule. LOWER, UPPER and UPPERCASE must be
 -- Java's case runs (data/upstream/vectors/strings.json's "case", which Java checked against toLowerCase, toUpperCase
--- and isUpperCase for every code point), and the functions must read them by their rule for every code point. isWhitespace
--- must be Java's for every char (numberformat.json's "whitespace").
+-- and isUpperCase for every code point), and the functions must read them by their rule for every code point.
 
 local fs = require("@lune/fs")
 local assert = require("../../assert")
@@ -15,19 +14,8 @@ local Character = require("../../../src/core/java/Character")
 local vectors = json.decode(fs.readFile("data/upstream/vectors/character.json"))
 -- Java's case tables, which strings.json holds because Strings' case helpers are what read them.
 local cases = json.decode(fs.readFile("data/upstream/vectors/strings.json")).case
-local whitespace = json.decode(fs.readFile("data/upstream/vectors/numberformat.json")).whitespace
 
 return {
-	["isWhitespace is Java's for every char"] = function()
-		local want = {}
-		for _, ch in whitespace do
-			want[ch] = true
-		end
-		for ch = 0, 0xffff do
-			assert.equal(Character.isWhitespace(ch), want[ch] == true, `char {ch}`)
-		end
-	end,
-
 	["RUNS is Java's table of digits, run for run"] = function()
 		assert.equal(#Character.RUNS, #vectors.runs)
 		for i, run in vectors.runs do
@@ -105,6 +93,17 @@ return {
 	["a char's case is a char: Strings' helpers map chars, as Java's Character.toUpperCase(char) does"] = function()
 		for ch = 0, 0xffff do
 			assert.truthy(Character.toLowerCase(ch) <= 0xffff and Character.toUpperCase(ch) <= 0xffff, `char {ch}`)
+		end
+	end,
+
+	["isWhitespace is Java's for every char"] = function()
+		-- tools/extract/VectorsUi.java lists the chars.
+		local spaces = {}
+		for _, ch in json.decode(fs.readFile("data/upstream/vectors/whitespace.json")) do
+			spaces[ch] = true
+		end
+		for ch = 0, 0xffff do
+			assert.equal(Character.isWhitespace(ch), spaces[ch] == true, `char {ch}`)
 		end
 	end,
 

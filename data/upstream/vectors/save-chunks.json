@@ -1,0 +1,21 @@
+[
+{"name": "region", "hex": "0000000b0000004d000568656c6c6f", "error": null},
+{"name": "nested", "hex": "0000001501000000070005696e6e6572000000043fc00000020000000109", "error": null},
+{"name": "three deep", "hex": "0000001c00000001000000100000000300000004000000030000000400000005", "error": null},
+{"name": "write fails", "hex": "", "error": ["IOException: Error writing region \"map\".", "IOException: no tile"]},
+{"name": "write fails nested", "hex": "", "error": ["IOException: Error writing region \"map\".", "IOException: Error writing region \"in\".", "IllegalStateException"]},
+{"name": "after a failure", "hex": "0000000400000006", "error": null},
+{"name": "string map", "hex": "000c0000000876616c7565203130000572756c6573000776616c7565203200056275696c64000776616c756520380006686569676874000776616c7565203400057361766564000776616c7565203900046bc3a97900000006617574686f72000776616c7565203100046e616d65000776616c75652030000477617665000776616c75652035000b6465736372697074696f6e000776616c756520360005776964746800000007737465616d69640000", "error": null},
+{"name": "empty map", "hex": "0000", "error": null},
+{"name": "region", "input": "0000000b0000004d000568656c6c6f", "got": "77hello", "count": 15, "error": null},
+{"name": "region read short", "input": "0000000b0000004d000568656c6c6f", "got": null, "count": 8, "error": ["IOException: Error reading region \"meta\": read length mismatch. Expected: 11; Actual: 4"]},
+{"name": "region cut", "input": "0000000b0000004d00056865", "got": null, "count": 11, "error": ["IOException: Error reading region \"meta\".", "EOFException"]},
+{"name": "no region", "input": "", "got": null, "count": -1, "error": ["IOException: Error reading region \"content\".", "EOFException"]},
+{"name": "nested", "input": "0000001501000000070005696e6e6572000000043fc00000020000000109", "got": "1inner772911", "count": 30, "error": null},
+{"name": "two regions", "hex": "03000000020004000000080000000000000005", "error": null},
+{"name": "two regions", "input": "03000000020004000000080000000000000005", "got": "3405", "count": 12, "error": null},
+{"name": "skip too far", "input": "00000009010203", "got": null, "count": 7, "error": ["IOException: Could not skip bytes. Expected length: 9; Actual length: 3"]},
+{"name": "short chunks", "input": "000205060003070809ffff01", "got": null, "count": 12, "error": ["IOException: Could not skip bytes. Expected length: 65535; Actual length: 1"]},
+{"name": "string map", "input": "000c0000000876616c7565203130000572756c6573000776616c7565203200056275696c64000776616c756520380006686569676874000776616c7565203400057361766564000776616c7565203900046bc3a97900000006617574686f72000776616c7565203100046e616d65000776616c75652030000477617665000776616c75652035000b6465736372697074696f6e000776616c756520360005776964746800000007737465616d69640000", "got": "{steamid=, width=, description=value 6, wave=value 5, name=value 0, author=value 1, k\u00e9y=, saved=value 9, height=value 4, build=value 8, rules=value 2, =value 10}", "count": 176, "error": null},
+{"name": "string map cut", "input": "000c0000000876616c7565203130000572756c65", "got": null, "count": 19, "error": ["EOFException"]}
+]
