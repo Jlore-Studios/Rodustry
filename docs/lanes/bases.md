@@ -1,0 +1,81 @@
+# Lane: bases
+
+See [LANES.md](../LANES.md). Worlds with a large base: what thousands of buildings cost a server's tick and a client's frame when
+hardly any of them does anything. [bench.md](bench.md) is about ticks in general, [speed.md](speed.md) about a client's drawing.
+
+## The target
+
+Sector 27 of Serpulo has the largest base: 600 by 600 tiles, 44,812 buildings, 14,833 of them in `Groups.build`. In Studio, which
+interprets everything and runs server and client on one PC, on 2026-12-23:
+
+| ms in Studio | then | target |
+|---|---|---|
+| a server's tick | 113, of which 110 `Groups.build:update()` | 16 |
+| a client's frame | 441, of which 431 `Groups.build:update()` | 8 |
+
+## Measuring
+
+```sh
+. tools/env.sh
+lune run tools/bases                        # a server's ticks, interpreted, by part and by kind of building. 35 s
+lune run tools/bases --by function          # where its time goes by function
+lune run tools/bases --stir --as native --ticks 200 --timed 0   # things happen to the base; the world's hash every 10 ticks
+sh tools/bases/client.sh                    # a client's frames, the whole client of the demo place. Under 2 minutes
+BY=kind sh tools/bases/client.sh            # by kind of building. FPS=60: 15 frames a second without it
+```
+
+- The client needs what `tools/play` needs: `upstream/` and `sh tools/sprites/run.sh`. The server needs `upstream/` only.
+- `tools/bases/landing.luau` opens every sector, so that a campaign can begin in one. `--sector serpulo-<n>` or a preset's name
+  is another. `tools/play` takes `MODE=campaign SECTOR=serpulo-27`.
+- **By pulses.** A container's speed changes by a third within minutes. `tools/bases` prints a tick in pulses, a fixed work timed between the ticks,
+  which holds within some 7%. 113 ms in Studio were 120 pulses here, so **the server's target is 17 pulses**. For the client compare
+  yardsticks in the same way.
+- What makes the updates faster has to leave the world's hash as it was, with and without `--stir`.
+
+## The baseline
+
+The server: 116 to 124 pulses a tick, 255 to 320 ms on a container. After 40 ticks the world is `426c3063-608085`. With `--stir` it is
+`f7b7e123-60ae1c` after 10, `66dcf1f0-60aada` after 40 and `a4c26de6-60fb38` after 60.
+
+| By kind, ms here | how many | server's tick | client's frame of 4 ticks |
+|---|---|---|---|
+| bridge-conveyor | 1885 | 39.9 | 57.8 |
+| mend-projector | 2537 | 38.4 | 149.1 |
+| unloader | 943 | 29.5 | 45.5 |
+| bridge-conduit | 889 | 14.8 | 21.1 |
+| cyclone | 744 | 11.5 | 18.2 |
+| phase-conveyor | 347 | 11.1 | 43.3 |
+| water-extractor | 562 | 10.2 | 15.4 |
+| tsunami | 328 | 8.3 | 15.1 |
+| junction | 607 | 7.1 | 10.3 |
+| liquid-router | 715 | 6.8 | 10.0 |
+| spectre | 462 | 6.6 | 10.4 |
+| swarmer | 390 | 5.6 | 8.9 |
+| landing-pad | 185 | 5.4 | 19.7 |
+| all | 14833 | 265 | 552 |
+
+The client: 365 ms a frame with 60 frames a second, 601 with 15, on a machine a fifth slower then.
+
+### Why a client's update costs more than the server's
+
+**Because its frames are long.** With a frame for each tick, `Logic.update` costs a client 1.2 times what it costs the server.
+With one for four ticks it is 2.2 times, and in Studio, with 2 frames a second, 4 times. What goes by the time that passed does more in
+each update: four times as many mend projectors are charged in it and look for damaged blocks (59 us each, not 15), and a phase conveyor
+tries to get rid of its items once for each tick (125 us, not 32). So a slow client makes itself slower. The rest is that a client's classes aren't settled
+(`Rodustry.settleClasses`), and its sounds.
+
+### What changes in a tick
+
+After 300 ticks, of 14,833 buildings 9,000 or so have not one field that another tick would change, but for `timeScaleDuration`, which counts down for ever.
+2,471 of 2,537 mend projectors only add to `charge`. The rest are mostly liquids that flow.
+
+## Done
+
+1. `lane/bases-01-measure`: `tools/bases`, and this baseline. Nothing in the port changes.
+
+## Next
+
+1. Buildings that rest: one whose update would change nothing isn't updated until something it depends on changes. The most of
+   the server's time is there.
+2. On a client, buildings far outside the view, as `src/view/FarUnits.luau` has it for units.
+3. A base of a player's own, with full conveyors: `lune run bench serpulo`.
