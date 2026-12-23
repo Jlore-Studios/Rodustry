@@ -92,6 +92,9 @@ Vars.net = Net.new()
 -- What a server does: its players' admins, commands and snapshots. Upstream's launcher makes it; nil until a host does.
 Vars.netServer = nil :: any
 
+-- The game's rules of waves, sectors and its end (Logic). Upstream's launcher makes it; nil until a host does.
+Vars.logic = nil :: any
+
 -- The local player, which only a client has: nil here, as it is on upstream's server.
 Vars.player = nil :: any
 
@@ -115,6 +118,11 @@ Vars.assetCache = nil :: any
 
 -- The port a server listens on, unless its config says otherwise. Java's constant 6567.
 Vars.port = 6567
+
+-- Max chat message length.
+Vars.maxTextLength = 150
+-- Max player name length in bytes.
+Vars.maxNameLength = 40
 
 -- Maximum amount of plans to be sent as a preview of a player's queue.
 Vars.maxPlayerPreviewPlans = 1000
