@@ -73,8 +73,8 @@ waves among them. Two things are the host's to connect:
 The waves' numbers are a first guess: nobody has played them. An undefended core falls in the ninth wave.
 
 **Slice 9, the campaign's dialogs** (`lane/game-09-campaign-dialogs`): `LoadoutDialog`, `CampaignRulesDialog`,
-`CampaignCompleteDialog`, `SectorSelectDialog` and `ResearchDialog` are whole. `LaunchLoadoutDialog` is whole but for
-picking a schematic, which errors: its picture is `SchematicsDialog.SchematicImage`.
+`CampaignCompleteDialog`, `SectorSelectDialog` and `ResearchDialog` are whole. `LaunchLoadoutDialog` was whole but for
+picking a schematic (slice 12).
 
 - `tools/extract/VectorsGameScreens.java` (`campaign-dialogs.json`) and `VectorsGameResearch.java`
   (`research-dialog.json`) play each dialog step by step on the ui and defense lanes' harness (`VectorsUiScreens`,
@@ -155,12 +155,17 @@ nothing a round shows: where a clock starts, or `<` against `<=` on a distance.
 `LoadoutDialog` and `LaunchLoadoutDialog` taken out in turn: 129 of 751 change nothing the specs see. Those were read
 one by one: a start that `show` replaces, an alignment inside a cell that is filled, `Class.define`'s fields, a guard
 whose case comes out the same without it, the sorting of the tree's lines, which the specs don't record, and the
-schematic picker, which isn't ported. A straight line between two nodes is read against Java, not seen: no tree in the
-specs has one. `ResearchDialog` had no one-token mutants.
+schematic picker, which wasn't ported then. A straight line between two nodes is read against Java, not seen: no tree in the
+specs has one.
 
 **Slice 13, second checks** (`lane/game-13-second-checks`): in both modes a client that reads the world the server sends
 knows what the server knew: each tile, the cores, the rules, and where each team may build (`ModeServer.spec`). Nothing of
 a mode runs on a client. `tools/parity/steady.sh` writes the same digests for every scenario, the campaigns too.
+`PlanetDialog`'s vectors have a submission's link, bases left, sectors that can't be played, two stars and moved presets.
+Taking out each of its 374 statements left 157 that no case of slice 11 saw; the later cases caught 42 or more of those.
+Of 400 one-token mutants of it 87 survived, and of `ResearchDialog`'s 379, 117. Each was read next to the Java: roundings
+too small to show, starts that `show` replaces, alignment in cells that are filled, `showOverview`, whose dialog upstream
+never shows, and guards that come out the same.
 
 **Slice 12, the schematics to launch with** (`lane/game-12-loadout`): `LaunchLoadoutDialog` is whole, with `arc`'s
 `SchematicImage`. The `picks` case of `campaign-dialogs.json` has a saved schematic of each kind (one with a block of the
