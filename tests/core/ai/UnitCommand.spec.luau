@@ -4,6 +4,7 @@
 -- controllers it gives them, and what errors "not yet ported". Their values after init are the content check's
 -- (tests/ContentParity.spec.luau).
 
+local Icon = require("../../../src/core/gen/Icon")
 local assert = require("../../assert")
 local BuilderAI = require("../../../src/core/ai/types/BuilderAI")
 local ContentType = require("../../../src/core/ctype/ContentType")
@@ -136,12 +137,16 @@ return {
 		end
 	end,
 
-	["its icon's drawable isn't ported"] = function()
+	["its icon's drawable is the interface's by that name, or the cancel one"] = function()
 		Vars.init()
 		local command = UnitCommand.new("probe", "right")
-		assert.errors(function()
-			command:getIcon()
-		end, "not yet ported (Icon)")
+		local cancel, other = {}, {}
+		Icon.cancel = cancel
+		assert.truthy(command:getIcon() == cancel, "none by that name")
+		Icon.icons:put(command.icon, other)
+		assert.truthy(command:getIcon() == other)
+		Icon.unload()
+		Icon.cancel = nil
 		command:init()
 	end,
 }

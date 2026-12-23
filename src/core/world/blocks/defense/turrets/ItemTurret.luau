@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/ItemTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the ammo bar.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- A turret fed items, each accepted item firing its own bullet type. init adds the item
 -- filter consumer that takes them: upstream's anonymous ConsumeItemFilter subclass, here
@@ -15,9 +15,8 @@
 --   - init first puts a dumped ammoTypes back in its OrderedMap (adoptAmmoTypes,
 --     port-only, as Block.init does its maps), since the overlap walk and the filter read
 --     it as a map; upstream's is born one.
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - UI: setBars' ammo bar is stored under its name, its contents
---     error, as every bar's do.
+local Bar = require("../../../../ui/Bar")
+local Pal = require("../../../../graphics/Pal")
 local Building: any = require("../../../../entities/Building")
 local ConsumeItemFilter = require("../../../consumers/ConsumeItemFilter")
 local EventType = require("../../../../game/EventType")
@@ -39,10 +38,6 @@ local ItemTurret = setmetatable({}, Turret)
 ItemTurret.__index = ItemTurret
 
 export type ItemTurret = any
-
-local function notPorted(what: string): never
-	error(`ItemTurret: not yet ported ({what})`, 3)
-end
 
 -- A dumped ammoTypes (a plain table of pairs) back in its OrderedMap.
 local function adoptAmmoTypes(self: ItemTurret)
@@ -92,8 +87,10 @@ end
 function ItemTurret.setBars(self: ItemTurret)
 	Turret.setBars(self)
 
-	self:addBar("ammo", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("ammo", function(entity: any): any
+		return Bar.new("stat.ammo", Pal.ammo, function(): number
+			return f32(entity.totalAmmo / self.maxAmmo)
+		end)
 	end)
 end
 

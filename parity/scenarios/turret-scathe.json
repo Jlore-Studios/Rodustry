@@ -1,6 +1,5 @@
 {
   "about": "A scathe, whose missile is a unit that flies on its own.",
-  "pending": "the world's tiles and buildings (world), turrets (defense), damage and bullets (bullets), units (units, ai)",
   "map": {"width": 80, "height": 20, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

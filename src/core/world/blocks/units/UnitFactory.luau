@@ -17,25 +17,33 @@
 -- are the dump's plain values of that shape. The dynamic consumer is live
 -- over a fake building's currentPlan, clamped to the last plan.
 --
--- Not yet ported, each path erroring so (port/status.json), all ui's: the bars' and the output value's contents,
+-- Not yet ported, each path erroring so (port/status.json), all ui's: the bars' contents,
 -- buildConfiguration, display.
 local Block = require("../../Block")
 local BlockStatus = require("../../meta/BlockStatus")
+local Color = require("../../../arc/graphics/Color")
 local ConsumeItemDynamic = require("../../consumers/ConsumeItemDynamic")
+local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
 local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
+local Icon = require("../../../gen/Icon")
 local ItemStack = require("../../../type/ItemStack")
 local LAccess = require("../../../logic/LAccess")
 local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Pal = require("../../../graphics/Pal")
 local Rules = require("../../../game/Rules")
+local Scaling = require("../../../arc/util/Scaling")
 local Seq = require("../../../arc/struct/Seq")
 local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
+local StatValues = require("../../meta/StatValues")
+local Strings = require("../../../arc/util/Strings")
 local Structs = require("../../../arc/util/Structs")
+local Styles = require("../../../ui/Styles")
 local TypeIO = require("../../../io/TypeIO")
 local UnitBlock = require("./UnitBlock")
 local UnitCommand = require("../../../ai/UnitCommand")
@@ -209,10 +217,56 @@ function UnitFactory.setStats(self: UnitFactory)
 
 	self.stats:remove(Stat.itemCapacity)
 
-	-- The value is a StatValue (a function) over the plans; displaying it
-	-- needs the UI tables, as every StatValue's does.
-	self.stats:add(Stat.output, function(_table: any)
-		notPorted("UI")
+	self.stats:add(Stat.output, function(table_: any)
+		table_:row()
+
+		for _, plan in self.plans do
+			table_
+				:table(Styles.grayPanel, function(t: any)
+					if plan.unit:isBanned() then
+						t:image(Icon.cancel):color(Pal.remove):size(40)
+						return
+					end
+
+					if plan.unit:unlockedNow() then
+						t:image(plan.unit.uiIcon):size(40):pad(10):left():scaling(Scaling.fit):with(function(i: any)
+							StatValues.withTooltip(i, plan.unit)
+						end)
+						t
+							:tableCons(function(info: any)
+								info:add(plan.unit.localizedName):left()
+								info:row()
+								info
+									:add(
+										Strings.autoFixed(f32(plan.time / 60), 1)
+											.. " "
+											.. Core.bundle:get("unit.seconds")
+									)
+									:color(Color.lightGray)
+							end)
+							:left()
+
+						t:tableCons(function(req: any)
+							req:right()
+							for i, stack in plan.requirements do
+								if (i - 1) % 6 == 0 then
+									req:row()
+								end
+
+								req:add(StatValues.displayItemInt(stack.item, stack.amount, plan.time, true)):pad(5)
+							end
+						end)
+							:right()
+							:grow()
+							:pad(10)
+					else
+						t:image(Icon.lock):color(Pal.darkerGray):size(40)
+					end
+				end)
+				:growX()
+				:pad(5)
+			table_:row()
+		end
 	end)
 end
 
