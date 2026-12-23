@@ -108,7 +108,7 @@ return {
 		end
 	end,
 
-	["isWhitespace is Java's for every char"] = function()
+	["isWhitespace is Java's for every char, by VectorsUi's list too"] = function()
 		-- tools/extract/VectorsUi.java lists the chars.
 		local spaces = {}
 		for _, ch in json.decode(fs.readFile("data/upstream/vectors/whitespace.json")) do
