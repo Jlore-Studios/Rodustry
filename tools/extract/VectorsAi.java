@@ -1412,6 +1412,8 @@ public class VectorsAi{
 
     static final String[] pings = {null, "", "here", "x".repeat(41), "y".repeat(39) + "\uD83D\uDE00z"};
     static final int remoteTicks = 60;
+    // commandUnits, transferInventory, requestUnitPayload and requestBuildPayload, which do most
+    static final int[] often = {14, 21, 23, 24};
 
     /** InputHandler's remote methods, called through Call on units, buildings and players in every state. */
     static String remotes() throws Exception{
@@ -1507,8 +1509,8 @@ public class VectorsAi{
             Vars.net = hosted ? new HostNet() : quiet;
             if(hosted){
                 Vars.state.rules.possessionAllowed = rand.random(3) != 0;
-                // so long that the real clock never lets a third deposit through
-                Vars.state.rules.itemDepositCooldown = 1000000f;
+                Vars.state.rules.itemDepositCooldown = rand.random(5f);
+                for(PlayerProbe p : players) p.itemDepositRate = new HostRate();
                 players[1].con = new HostConnection();
                 // a used action keeps some of its fields
                 arc.util.pooling.Pools.get(PlayerAction.class, PlayerAction::new).clear();
@@ -1535,7 +1537,7 @@ public class VectorsAi{
                         units[3].stack.item = Vars.content.item(rand.random(6));
                         units[3].stack.amount = rand.random(60);
                     }
-                    call = rand.random(4) == 0 ? 23 + rand.random(1) : rand.random(37);
+                    call = rand.random(3) == 0 ? often[rand.random(often.length - 1)] : rand.random(37);
                     try{
                         remote(rand, call, team);
                     }catch(ValidateException e){
@@ -1573,6 +1575,14 @@ public class VectorsAi{
         @Override public void sendExcept(NetConnection except, Object object, boolean reliable){}
     }
 
+    /** A limit that goes by the tick, not the clock. */
+    static class HostRate extends Ratekeeper{
+        @Override public boolean allow(long spacing, int cap){
+            log.row(HOST, 4, (int)spacing, cap);
+            return pass % 4 != 0;
+        }
+    }
+
     /** A remote player's connection. */
     static class HostConnection extends NetConnection{
         HostConnection(){ super("nowhere"); }
@@ -1608,6 +1618,13 @@ public class VectorsAi{
         float x = rand.random(size * 8f), y = rand.random(size * 8f);
         boolean flag = rand.random(1) == 0, other = rand.random(1) == 0;
         Vec2 pos = new Vec2(x, y);
+        // a player with items next to a building that holds some
+        if((call == 20 || call == 21) && flag && player != null){
+            build = builds[6 * rand.random(1) + rand.random(1)];
+            player.of.stack.item = item;
+            player.of.stack.amount = amount;
+            player.set(build.x + 20f, build.y);
+        }
         // now and then, a player next to what they ask about
         if(player != null && build != null && rand.random(1) == 0){
             player.set(build.x + 20f, build.y);

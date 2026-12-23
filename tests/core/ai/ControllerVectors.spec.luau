@@ -71,6 +71,7 @@ local Teams = require("../../../src/core/game/Teams")
 local Tile = require("../../../src/core/world/Tile")
 local Time = require("../../../src/core/arc/util/Time")
 local UnitCommand = require("../../../src/core/ai/UnitCommand")
+local BuildPayload = require("../../../src/core/world/blocks/payloads/BuildPayload")
 local UnitPayload = require("../../../src/core/world/blocks/payloads/UnitPayload")
 local UnitStance = require("../../../src/core/ai/UnitStance")
 local Units = require("../../../src/core/entities/Units")
@@ -94,7 +95,6 @@ local Administration = require("../../../src/core/net/Administration")
 local ValidateException = require("../../../src/core/net/ValidateException")
 local Net = require("../../../src/core/net/Net")
 local Obj = require("../../../src/core/java/Obj")
-local Ratekeeper = require("../../../src/core/arc/util/Ratekeeper")
 local Settings = require("../../../src/core/arc/Settings")
 local Pools = require("../../../src/core/arc/util/pooling/Pools")
 local f32 = Num.f32
@@ -1096,7 +1096,7 @@ local function step(rand: any)
 	if unit.components.PayloadComp and one(9) then
 		if unit.payloads.size < 3 then
 			-- a building's payload, or a unit's
-			unit.payloads:add(if one(3) then {} else UnitPayload.new(units[2]))
+			unit.payloads:add(if one(3) then BuildPayload.new(builds[5]) else UnitPayload.new(units[2]))
 		end
 	end
 	for _, m in unit.mounts do
@@ -1922,6 +1922,12 @@ local function remote(rand: any, call: number, team: any)
 	ask.flag = rand:randomInt(1) == 0
 	ask.other = rand:randomInt(1) == 0
 	ask.pos = Vec2.new(ask.x, ask.y)
+	if (call == 20 or call == 21) and ask.flag and ask.player ~= nil then
+		ask.build = builds[6 * rand:randomInt(1) + rand:randomInt(1) + 1]
+		ask.player.of.stack.item = ask.item
+		ask.player.of.stack.amount = ask.amount
+		ask.player.x, ask.player.y = f32(ask.build.x + 20), ask.build.y
+	end
 	local player, build = ask.player, ask.build
 	if player ~= nil and build ~= nil and rand:randomInt(1) == 0 then
 		player.x, player.y = f32(build.x + 20), build.y
@@ -2168,6 +2174,17 @@ local function hostAdmins(): any
 	return admins
 end
 
+-- A limit that goes by the tick, not the clock.
+local hostRate = {
+	allow = function(_self: any, spacing: number, cap: number): boolean
+		row(HOST, 4, spacing, cap)
+		return pass % 4 ~= 0
+	end,
+}
+
+-- commandUnits, transferInventory, requestUnitPayload and requestBuildPayload, which do most
+local OFTEN = { 14, 21, 23, 24 }
+
 -- A remote player's connection.
 local function hostConnection(): any
 	return {
@@ -2228,7 +2245,6 @@ local function runRemotes(case: any, ticks: number, dock: any, hosted: boolean):
 			pingY = 0,
 			pingTime = 0,
 			deathTimer = 0,
-			itemDepositRate = Ratekeeper.new(),
 		}, PlayerProbe)
 	end
 	(Groups :: any).player = Seq.new()
@@ -2238,8 +2254,10 @@ local function runRemotes(case: any, ticks: number, dock: any, hosted: boolean):
 		Vars.net = Net.new()
 		Vars.net.serverField, Vars.net.activeField = true, true
 		Vars.state.rules.possessionAllowed = rand:randomInt(3) ~= 0
-		-- so long that the clock never lets a third deposit through
-		Vars.state.rules.itemDepositCooldown = 1000000
+		Vars.state.rules.itemDepositCooldown = rand:random(5)
+		for _, p in players do
+			p.itemDepositRate = hostRate
+		end
 		players[2].con = hostConnection()
 		-- a used action keeps some of its fields
 		Pools.get(Administration.PlayerAction, Administration.PlayerAction.new):clear()
@@ -2270,7 +2288,7 @@ local function runRemotes(case: any, ticks: number, dock: any, hosted: boolean):
 				units[4].stack.item = Vars.content:item(rand:randomInt(6))
 				units[4].stack.amount = rand:randomInt(60)
 			end
-			local call = if rand:randomInt(4) == 0 then 23 + rand:randomInt(1) else rand:randomInt(37)
+			local call = if rand:randomInt(3) == 0 then pick(rand, OFTEN) else rand:randomInt(37)
 			local done, problem: any = pcall(remote, rand, call, team)
 			if not done then
 				if not hosted or getmetatable(problem) ~= ValidateException then
