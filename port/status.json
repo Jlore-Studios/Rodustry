@@ -513,7 +513,7 @@
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/dialogs/AboutDialog.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/dialogs/AdminsDialog.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/dialogs/BansDialog.java", "status": "todo"},
-    {"upstream": "Mindustry", "path": "core/src/mindustry/ui/dialogs/BaseDialog.java", "status": "todo"},
+    {"upstream": "Mindustry", "path": "core/src/mindustry/ui/dialogs/BaseDialog.java", "status": "tested", "luau": "src/core/ui/dialogs/BaseDialog.luau", "tests": ["tests/core/ui/dialogs/BaseDialog.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/dialogs/CampaignCompleteDialog.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/dialogs/CampaignRulesDialog.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/dialogs/CanvasEditDialog.java", "status": "todo"},
