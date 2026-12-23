@@ -44,9 +44,7 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
 - 14 more worlds in `powerworld.json`: each reactor's explosion on its own (damage, fires, puddles, boulders,
   fireballs), then meltdowns, a flux reactor's instability, a neoplasia reactor bursting and chains of them. The bullets
   in the air are compared too.
-- 6 of them have bullets, and stop where the bullets lane's port starts (`PowerWorld.spec`'s `waiting`). In a scratch
-  copy with `lane/bullets-03-bullets` and `lane/bullets-04-kinds` merged in, all 34 match Java to the end, and so do
-  `reactor-thorium` and `reactor-neoplasia`, the only power scenarios still pending.
+- 6 of them have bullets, and waited for the bullets lane.
 
 `lane/power-05-drawing`, what the power blocks draw and where their placement lines keep them:
 
@@ -63,6 +61,9 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
 - `lane/view-06-blocks` drew the power blocks too, at the same time. This slice contains that branch, keeps this lane's
   version of `blocks/power` (it has the placement lines too) and `view`'s of the rest, and passes both lanes' vectors:
   `PowerDraws.spec` and `WorldDraws.spec`.
+
+`lane/power-06-stats`: the 6 worlds with bullets run to the end, held to Java's like the
+rest, and `PowerWorld.spec` lets nothing wait. Every power and reactor parity scenario agrees.
 
 ## Conventions and decisions
 
@@ -85,15 +86,12 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
 
 ## Next
 
-1. When bullets 03 and 04 are in: settle `reactor-thorium` and `reactor-neoplasia`, and drop `PowerWorld.spec`'s
-   `waiting` list.
-2. `StatValues`' other displays (items, liquids, ammo, weapons...), once the scene's elements are there.
-3. The blocks' bars, once `ui` has `Bar`, and `LightBlock.buildConfiguration`'s color picker, once it has the dialogs.
-4. `powerdraws.luau`'s stand-in for text goes when the fonts are in (see Needs).
+1. `StatValues`' other displays (items, liquids, ammo, weapons...), once the scene's elements are there.
+2. The blocks' bars, once `ui` has `Bar`, and `LightBlock.buildConfiguration`'s color picker, once it has the dialogs.
+3. `powerdraws.luau`'s stand-in for text goes when the fonts are in (see Needs).
 
 ## Needs
 
-- **bullets**: `BulletType.createNet` (03) and `FireBulletType` (04), for a reactor's fireballs.
 - **arc** and **ui**: tables, images and bars, for the stats' displays and the blocks' bars.
 - Stat text any lane can port now, in its own files (`StatTexts.spec`'s `WAITS`): **world**, `Block.setStats`' "none"
   line; **distribution**, `Junction`'s capacity and `MassDriver`'s reload; **defense**, `ShockMine`'s damage; **payloads**,
