@@ -153,6 +153,26 @@ function Zlib.inflate(data: buffer, offset: number?, length: number?): buffer
 	end
 	pos += 2
 
+	local result, stop = Zlib.inflateRaw(data, pos, limit - pos)
+	-- The Adler-32 trailer, big-endian, on a byte boundary.
+	if stop + 4 > limit then
+		error("zlib: missing checksum", 2)
+	end
+	local expected = buffer.readu8(data, stop) * 16777216
+		+ buffer.readu8(data, stop + 1) * 65536
+		+ buffer.readu8(data, stop + 2) * 256
+		+ buffer.readu8(data, stop + 3)
+	if Zlib.adler32(result) ~= expected then
+		error("zlib: checksum mismatch", 2)
+	end
+	return result
+end
+
+-- Inflates a bare deflate stream, without zlib's header and checksum, as a zip file holds them. Returns the bytes and
+-- the offset after the stream.
+function Zlib.inflateRaw(data: buffer, offset: number, length: number): (buffer, number)
+	local pos = offset
+	local limit = pos + length
 	local out = buffer.create(math.max(1024, (limit - pos) * 4))
 	local outLen = 0
 	local function ensure(extra: number)
@@ -311,20 +331,9 @@ function Zlib.inflate(data: buffer, offset: number?, length: number?): buffer
 		end
 	end
 
-	-- The Adler-32 trailer, big-endian, on a byte boundary.
-	if pos + 4 > limit then
-		error("zlib: missing checksum", 2)
-	end
-	local expected = buffer.readu8(data, pos) * 16777216
-		+ buffer.readu8(data, pos + 1) * 65536
-		+ buffer.readu8(data, pos + 2) * 256
-		+ buffer.readu8(data, pos + 3)
 	local result = buffer.create(outLen)
 	buffer.copy(result, 0, out, 0, outLen)
-	if Zlib.adler32(result) ~= expected then
-		error("zlib: checksum mismatch", 2)
-	end
-	return result
+	return result, pos
 end
 
 -- The deflate side: an LSB-first bit writer into a growing buffer.
