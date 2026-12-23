@@ -154,6 +154,8 @@ function OverlayRenderer.drawTop(self: OverlayRenderer)
 	local camera = Core.camera
 
 	if not player:dead() and Vars.ui.hudfrag:shown() then
+		-- The port's: they go where the player goes (Batch.own).
+		Core.batch:own(player)
 		if Core.settings:getBool("playerindicators") then
 			for _, other in Groups.player do
 				if player ~= other and player.team == other.team then
@@ -179,6 +181,7 @@ function OverlayRenderer.drawTop(self: OverlayRenderer)
 				end
 			end)
 		end
+		Core.batch:own(nil)
 	end
 
 	local input = Vars.control.input
