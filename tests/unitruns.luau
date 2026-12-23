@@ -7,6 +7,7 @@
 -- random source at the end. The file mirrors the Java methods of the same names, one draw for one.
 
 local entities = require("./entities")
+local latest = require("./latest")
 local units = require("./units")
 local AIController = require("../src/core/entities/units/AIController")
 local Blocks = require("../src/core/content/Blocks")
@@ -405,7 +406,7 @@ end
 
 -- What is done to a unit on each job, by act()'s numbers: any of them, building, mining and carrying.
 local JOBS = {
-	[0] = {},
+	{},
 	{ 13, 13, 13, 14, 15, 16, 0 },
 	{ 11, 11, 31, 31, 10, 0 },
 	{ 17, 17, 18, 18, 19, 19, 20, 0, 23 },
@@ -682,7 +683,7 @@ local function unitCase(case: any): string?
 			steer(u, mode, vec, angle)
 		end
 		if rand:randomInt(if job == 0 then 5 else 12) == 0 and not u.dead then
-			local op = if job == 0 then rand:randomInt(30) else JOBS[job][rand:randomInt(#JOBS[job] - 1) + 1]
+			local op = if job == 0 then rand:randomInt(30) else JOBS[job + 1][rand:randomInt(#JOBS[job + 1] - 1) + 1]
 			row(OP, op)
 			acts[op](u, rand)
 		end
@@ -721,14 +722,19 @@ local function unitCase(case: any): string?
 end
 
 -- Runs the cases from..to of one map: maps change as the cases go, so a map's ten cases go together.
+local content: any = nil
 local function runMap(map: number)
 	local headless = Vars.headless
 	Vars.headless = true
 	local played = ConstructBlock.lastPlayed
 	ConstructBlock.lastPlayed = math.huge -- no build sound is due
 	Vars.init()
-	Vars.content:createBaseContent()
-	Vars.content:init()
+	if content == nil or not latest(content.content) then
+		Vars.content:createBaseContent()
+		Vars.content:init()
+		content = { content = Vars.content, logicVars = Vars.logicVars }
+	end
+	Vars.content, Vars.logicVars = content.content, content.logicVars
 	local E = EventType :: any
 	local drop = Events.collect(function()
 		Events.on(E.UnitDestroyEvent, function(e: any)
@@ -780,7 +786,7 @@ local function runMap(map: number)
 	end
 end
 
-local WORK = { [0] = "move, fight and die", "build", "mine", "carry" }
+local WORK = { "move, fight and die", "build", "mine", "carry" }
 
 -- The tests of the maps from..to, from 0: a map and its ten units are one test. Three specs share the maps out, so that
 -- they run at once.
@@ -788,7 +794,9 @@ return function(from: number, to: number): { [string]: () -> () }
 	local tests: { [string]: () -> () } = {}
 	for map = from, math.min(to, (#vectors - 1) // 10) do
 		local first, last = vectors[map * 10 + 1], vectors[math.min(map * 10 + 10, #vectors)]
-		local what = if first.job == last.job then WORK[first.job] else `{WORK[first.job]} or {WORK[last.job]}`
+		local what = if first.job == last.job
+			then WORK[first.job + 1]
+			else `{WORK[first.job + 1]} or {WORK[last.job + 1]}`
 		tests[`map {map + 1}: the units {first.unit} to {last.unit} {what} as Java's do`] = function()
 			runMap(map)
 		end

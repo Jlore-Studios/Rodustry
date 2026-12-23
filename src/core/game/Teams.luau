@@ -32,20 +32,36 @@ local Time = require("../arc/util/Time")
 -- Lazy: GameState requires Teams, and Vars requires GameState, so a
 -- top-level Vars require would cycle (GameState -> Teams -> Vars -> GameState)
 -- and hang module loading. Every use below goes through this accessor.
+local varsModule: any = nil
 local function vars(): any
-	return (require :: any)("../Vars")
+	if varsModule == nil then
+		varsModule = (require :: any)("../Vars")
+	end
+	return varsModule
 end
 
+local callModule: any = nil
 local function call(): any
-	return (require :: any)("../gen/Call")
+	if callModule == nil then
+		callModule = (require :: any)("../gen/Call")
+	end
+	return callModule
 end
 
+local groupsModule: any = nil
 local function groups(): any
-	return (require :: any)("../gen/Groups")
+	if groupsModule == nil then
+		groupsModule = (require :: any)("../gen/Groups")
+	end
+	return groupsModule
 end
 
+local unitPayloadModule: any = nil
 local function unitPayload(): any
-	return (require :: any)("../world/blocks/payloads/UnitPayload")
+	if unitPayloadModule == nil then
+		unitPayloadModule = (require :: any)("../world/blocks/payloads/UnitPayload")
+	end
+	return unitPayloadModule
 end
 
 -- Vars.tilesize

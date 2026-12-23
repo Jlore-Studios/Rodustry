@@ -17,6 +17,14 @@ local RotComp = require("./RotComp")
 local Rules = require("../../game/Rules")
 local TeamComp = require("./TeamComp")
 local Time = require("../../arc/util/Time")
+local lazy = require("../../java/lazy")
+
+local blocks = lazy(function(): any
+	return (require :: any)("../../content/Blocks")
+end)
+local inputHandler = lazy(function(): any
+	return (require :: any)("../../input/InputHandler")
+end)
 
 local f32 = Num.f32
 
@@ -37,9 +45,9 @@ MinerComp.component = {
 	nulls = { "mineTile" },
 }
 
-local function vars(): any
+local vars = lazy(function(): any
 	return (require :: any)("../../Vars")
-end
+end)
 
 function MinerComp.canMine(entity: any, item: any?): boolean
 	local type = entity.type
@@ -63,7 +71,7 @@ function MinerComp.getMineResult(entity: any, tile: any?): any?
 	end
 	local type = entity.type
 	local result
-	if type.mineFloor and tile:block() == (require :: any)("../../content/Blocks").air then
+	if type.mineFloor and tile:block() == blocks().air then
 		result = tile:drop()
 	elseif type.mineWalls then
 		result = tile:wallDrop()
@@ -155,7 +163,7 @@ function MinerComp.update(entity: any)
 			elseif entity:acceptsItem(item) then
 				--this is clientside, since items are synced anyway
 				local x = randomX(entity.mineTile)
-				local InputHandler = (require :: any)("../../input/InputHandler")
+				local InputHandler = inputHandler()
 				InputHandler.transferItemToUnit(item, x, randomY(entity.mineTile), entity)
 			else
 				entity.mineTile = nil

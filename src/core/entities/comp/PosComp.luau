@@ -7,6 +7,17 @@
 local EntityComp = require("./EntityComp")
 local Num = require("../../java/Num")
 local Position = require("../../arc/math/geom/Position")
+local lazy = require("../../java/lazy")
+
+local vars = lazy(function(): any
+	return (require :: any)("../../Vars")
+end)
+local worldClass = lazy(function(): any
+	return (require :: any)("../../core/World")
+end)
+local blocks = lazy(function(): any
+	return (require :: any)("../../content/Blocks")
+end)
 
 local f32 = Num.f32
 
@@ -35,15 +46,15 @@ PosComp.within = Position.within
 
 -- Vars, World and the air block, on first use: they load the game state and the content.
 local function world(): any
-	return (require :: any)("../../Vars").world
+	return vars().world
 end
 
 local function toTile(coord: number): number
-	return (require :: any)("../../core/World").toTile(coord)
+	return worldClass().toTile(coord)
 end
 
 local function air(): any
-	return (require :: any)("../../content/Blocks").air
+	return blocks().air
 end
 
 function PosComp.set(entity: any, x: any, y: number?)

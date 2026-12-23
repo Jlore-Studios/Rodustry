@@ -22,6 +22,14 @@ local Time = require("../../arc/util/Time")
 local Tmp = require("../../arc/util/Tmp")
 local UnitComp = require("./UnitComp")
 local Vec2 = require("../../arc/math/geom/Vec2")
+local lazy = require("../../java/lazy")
+
+local damage = lazy(function(): any
+	return (require :: any)("../Damage")
+end)
+local constructBlock = lazy(function(): any
+	return (require :: any)("../../world/blocks/ConstructBlock")
+end)
 
 local f32 = Num.f32
 
@@ -70,9 +78,9 @@ local function notPorted(what: string): never
 	error(`LegsComp: not yet ported ({what})`, 3)
 end
 
-local function vars(): any
+local vars = lazy(function(): any
 	return (require :: any)("../../Vars")
-end
+end)
 
 function LegsComp.solidity(entity: any): ((number, number) -> boolean)?
 	if entity:ignoreSolids() then
@@ -217,12 +225,12 @@ function LegsComp.update(entity: any)
 				end
 
 				if type.legSplashDamage > 0 and not entity.disarmed then
-					local Damage = (require :: any)("../Damage")
+					local Damage = damage()
 					local splash = f32(type.legSplashDamage * Rules.unitDamage(Vars.state.rules, entity.team))
 					Damage.damage(entity.team, l.base.x, l.base.y, type.legSplashRange, splash, false, true)
 
 					if tile ~= nil and tile:block().unitMoveBreakable then
-						local ConstructBlock = (require :: any)("../../world/blocks/ConstructBlock")
+						local ConstructBlock = constructBlock()
 						ConstructBlock.deconstructFinish(tile, tile:block(), entity)
 					end
 				end

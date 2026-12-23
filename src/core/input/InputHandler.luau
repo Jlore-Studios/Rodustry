@@ -12,12 +12,13 @@ local Fx = require("../content/Fx")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local Time = require("../arc/util/Time")
+local lazy = require("../java/lazy")
 
 local InputHandler = {}
 
-local function vars(): any
+local vars = lazy(function(): any
 	return (require :: any)("../Vars")
-end
+end)
 
 local function isPayloadUnit(unit: any): boolean
 	return EntityProcess.is(unit, "PayloadComp")

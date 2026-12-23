@@ -16,6 +16,11 @@ local Num = require("../java/Num")
 local Rect = require("../arc/math/geom/Rect")
 local Seq = require("../arc/struct/Seq")
 local Vec2 = require("../arc/math/geom/Vec2")
+local lazy = require("../java/lazy")
+
+local vars = lazy(function(): any
+	return (require :: any)("../Vars")
+end)
 
 local f32 = Num.f32
 
@@ -46,7 +51,7 @@ export type EntityCollisions = typeof(setmetatable({} :: Fields, EntityCollision
 
 -- Vars, on first use: it requires this module.
 local function world(): any
-	return (require :: any)("../Vars").world
+	return vars().world
 end
 
 -- Java's Math.round(float).
