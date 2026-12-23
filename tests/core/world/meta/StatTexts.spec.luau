@@ -62,19 +62,14 @@ local WAITS: { { string } } = {
 	-- distribution
 	{ "block", "junction", "itemCapacity: Junction: not yet ported (UI)" },
 	{ "block", "mass-driver", "reload: MassDriver: not yet ported (UI)" },
-	-- defense: a shock mine's damage, and the unit type a build turret makes.
+	-- defense: a shock mine's damage.
 	{ "block", "shock-mine", "damage: ShockMine: not yet ported (UI)" },
-	{ "unit", "turret-unit-build-tower", "missing" },
 	-- payloads: a reconstructor's upgrades.
 	{ "block", "*", "output: Reconstructor: not yet ported (UI)" },
 	-- production: Pump.setStats rounds its product once where Java rounds each step.
 	{ "block", "impulse-pump", "output shows" },
-	-- units: a leg splash's text, UnitType.getRequirements, which finds no factory yet, and what UnitType reads of its
-	-- sample's class (a Payloadc's capacity, a WaterMovec's immunity to wet).
+	-- units: a leg splash's text.
 	{ "unit", "*", "legSplashDamage: UnitType: not yet ported (UI)" },
-	{ "unit", "*", "no buildCost" },
-	{ "unit", "*", "no payloadCapacity" },
-	{ "unit", "*", "no immunities" },
 }
 
 local function waits(kind: string, name: string, what: string): boolean
