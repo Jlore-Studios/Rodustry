@@ -37,11 +37,12 @@ local function show(playerGui: Instance): (ScreenGui, TextLabel)
 	text.Name = "Text"
 	text.AnchorPoint = Vector2.new(0.5, 1)
 	text.Position = UDim2.fromScale(0.5, 0.5)
-	text.Size = UDim2.new(0.8, 0, 0, 80)
+	text.Size = UDim2.new(0.8, 0, 0, 160)
 	text.BackgroundTransparency = 1
 	text.TextColor3 = Color3.new(1, 1, 1)
 	text.TextSize = 20
 	text.TextWrapped = true
+	text.TextYAlignment = Enum.TextYAlignment.Bottom
 	text.Text = Waiting.STARTING
 	text.Parent = gui
 	gui.Parent = playerGui
