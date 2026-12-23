@@ -1,13 +1,13 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/unit/MissileUnitType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: no loop sound.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: data and its controller.
 
 -- Field template for unit types. No new functionality.
 --
--- The missile trail's loop sound is nil (LICENSES.md).
 local Env = require("../../world/meta/Env")
 local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
+local Sounds = require("../../gen/Sounds")
 
 local f32 = Num.f32
 local UnitType = require("../UnitType")
@@ -47,7 +47,7 @@ function MissileUnitType.construct(self: MissileUnitType, name: string)
 	self.targetPriority = -1
 	self.outlineColor = Pal.darkOutline
 	self.fogRadius = 2
-	self.loopSound = nil
+	self.loopSound = Sounds.loopMissileTrail
 	self.loopSoundVolume = f32(0.05)
 	self.drawMinimap = false
 	--TODO weapon configs, etc?

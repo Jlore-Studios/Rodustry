@@ -8,7 +8,6 @@
 -- The translation: the private statics taken, mendMap and lastUpdateFrame are module fields, as statics are.
 -- lastUpdateFrame is a long, so it is two halves (lastUpdateFrameHi, lastUpdateFrameLo); GameState's updateId, which
 -- it is held against, is a number, so its halves are taken.
--- The ambient sound is nil, as every sound is.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")
@@ -25,6 +24,7 @@ local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
 local Seq = require("../../../arc/struct/Seq")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
@@ -82,7 +82,7 @@ function RegenProjector.construct(self: RegenProjector, name: string)
 	self.envEnabled = Num.int32(bit32.bor(self.envEnabled, Env.space))
 	self.rotateDraw = false
 	self.flags = EnumSet.of(BlockFlag.blockRepair)
-	self.ambientSound = nil -- Sounds.loopRegen (sounds aren't ported)
+	self.ambientSound = Sounds.loopRegen
 	self.ambientSoundVolume = f32(0.45)
 end
 

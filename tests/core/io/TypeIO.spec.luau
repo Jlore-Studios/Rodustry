@@ -446,8 +446,6 @@ return keep({}, {
 				readKick = {},
 				readMarkerControl = {},
 				readAction = {},
-				writeSound = {},
-				readSound = {},
 				writeStringByteBuffer = { "" },
 				readStringByteBuffer = {},
 				readTraceInfo = {},

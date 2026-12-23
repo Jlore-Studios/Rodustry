@@ -6,7 +6,7 @@
 -- booster that widens the range and strengthens the boost.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported": UI: the contents
--- of the boost bar, which setBars stores under its name. The ambient sound is nil, as every sound is.
+-- of the boost bar, which setBars stores under its name.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
@@ -20,6 +20,7 @@ local Lines = require("../../../arc/graphics/g2d/Lines")
 local Lod = require("../../../graphics/Lod")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
@@ -69,7 +70,7 @@ function OverdriveProjector.construct(self: OverdriveProjector, name: string)
 	self.emitLight = true
 	self.lightRadius = 50
 	self.envEnabled = Num.int32(bit32.bor(self.envEnabled, Env.space))
-	self.ambientSound = nil -- Sounds.loopCircuit (sounds aren't ported)
+	self.ambientSound = Sounds.loopCircuit
 	self.ambientSoundVolume = f32(0.13)
 end
 

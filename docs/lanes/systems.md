@@ -19,6 +19,11 @@ See [LANES.md](../LANES.md). This lane owns `logic/` and `world/blocks/logic`.
 - **Slice 4, the editor** (`lane/systems-04-editor`): every statement's UI, the canvas, LogicDialog and GlobalVarsDialog,
   as data for the Roblox layer to draw (`src/core/logic/EditorUi.luau`). Upstream's real editor runs headless in
   VectorsSystems.java, click by click, into `logiceditor.json`, and `tests/core/logic/LogicEditor.spec.luau` repeats it.
+- **Slice 5, sounds** (`lane/systems-05-sounds`): `Sounds` and `Musics` (names and ids, no files), `mindustry/audio`
+  whole, and every place in the port that upstream plays a sound: blocks, units, bullets, abilities, weather, logic, packets
+  and data packs. `tools/extract/VectorsAudio.java` runs upstream's SoundControl over an engine that only notes its calls,
+  into `sounds.json`, and `tests/core/audio/Audio.spec.luau` replays its 1500 random steps. The content dump names every
+  sound now, and the content check compares them.
 - The tracker entries docs/PLAN.md (M2) lets be `skip` have their reasons.
 
 Decisions, each also in its module's header:
@@ -33,14 +38,16 @@ Decisions, each also in its module's header:
 - `LogicScript` stops after 100000 instructions, where upstream stops after 200 ms: the pure layers have no clock.
 - `log`, `pow` and the trigonometry are held to 1 or 2 ulp, since HotSpot's intrinsics are not C's.
 - The editor is a view-model. LCanvas's header says what a view does for it: heights, touches, hovering and scrolling.
-- `src/core/logic/LogicIds.luau` and `src/core/gen/Iconc.luau` are generated: `lune run tools/logic-data generate`.
+- A sound is data that a view plays: arc's `Sound.at`, `play` and `loop` end in `Soloud`, which a host fills in. With no
+  `Core.audio` nothing plays, but Java's random pitch is drawn all the same. With no `Vars.control` nothing loops.
+- A spec that wants to know what was played uses `tests/sounds.luau`: `sounds.heard(run)` and `sounds.name(sound)`.
+- `src/core/logic/LogicIds.luau`, `src/core/gen/Iconc.luau` and `src/core/gen/SoundData.luau` are generated: `lune run tools/logic-data generate`.
 
 ## Next
 
-1. `lane/systems-05-sounds`: `Sounds`, `Musics`, `mindustry/audio` whole, then the "sounds aren't ported" stand-ins
-   across the port.
+1. The editor's popups that list sounds and marker types (`LStatements`), with Java's vectors of them.
 2. The dialogs of `ui/dialogs` that belong to logic and content (ContentInfoDialog, DatabaseDialog, EffectsDialog,
-   CanvasEditDialog), once arc's Table lands. With them, the editor's popups that list sounds and marker types.
+   CanvasEditDialog), once arc's Table lands.
 3. RouterBuild in LogicBuilds.spec, in place of the bare `Building` it links to.
 
 ## Needs
@@ -48,7 +55,13 @@ Decisions, each also in its module's header:
 - `game`: Teams.updateTeamStats (`lane/game-03-universe`), `units` and `entities`: UnitType and the unit classes,
   `bullets`: BulletType.create. Most worlds of LogicWorld.spec stop at one of the last two (its `WAITS`), and run to their
   end once they land.
-- `mod`: MapLocales for `localeprint` and a mission text's `@`.
+- `entities`: the client's steps and tread dust (`LegsComp`, `MechComp`, `TankComp`) still error as not yet ported; their
+  sounds are inside them: `type.stepSound`, `floor.walkSound`, and `control.sound:loop(type.tankMoveSound, ...)`.
+- `Vars.player`'s team is the field `team` (ENTITY_COMPONENTS.md), and about 25 places in the blocks, `UnitType` and
+  `Placement` call `Vars.player:team()`, which a real Player won't have.
+- `game`: Control.update calls `control.sound:update()`. `campaign`: Accelerator's charge, construct and launch sounds, and
+  CoreBuild.beginLaunch's, wait for the paths they are in.
+- `mod`: FileTree, for a mod's own sound and music files (`SoundControl.findMusic`, ContentParser). MapLocales for `localeprint` and a mission text's `@`.
 - `view`: the logic font's metrics for `draw print`; the client's camera and messages.
 
 ## Open problems

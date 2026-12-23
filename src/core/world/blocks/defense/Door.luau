@@ -8,7 +8,6 @@
 -- The translation: Boolean.class, the config key, is Block.BOOLEAN (Block's header). The statics rect
 -- (upstream's, unused in the class) and doorQueue are module fields, as statics are.
 -- Partial (port/status.json), each missing path erroring "not yet ported": UI (getCursor).
--- The sound is nil, as every sound is.
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
 local Draw = require("../../../arc/graphics/g2d/Draw")
@@ -18,6 +17,7 @@ local Mathf = require("../../../arc/math/Mathf")
 local Queue = require("../../../arc/struct/Queue")
 local Rect = require("../../../arc/math/geom/Rect")
 local Seq = require("../../../arc/struct/Seq")
+local Sounds = require("../../../gen/Sounds")
 local Vars = require("../../../Vars")
 local Wall = require("./Wall")
 
@@ -50,7 +50,7 @@ function Door.construct(self: Door, name: string)
 	self.timers += 1
 	self.openfx = Fx.dooropen
 	self.closefx = Fx.doorclose
-	self.doorSound = nil -- Sounds.door (sounds aren't ported)
+	self.doorSound = Sounds.door
 	self.chainEffect = false
 	self.openRegion = nil
 
@@ -61,9 +61,7 @@ function Door.construct(self: Door, name: string)
 	self:config(Block.BOOLEAN, function(base: any, open: boolean)
 		local world: any = Vars.world
 		if not world:isGenerating() then
-			if self.doorSound ~= nil then
-				self.doorSound:at(base)
-			end
+			self.doorSound:at(base)
 			base:effect()
 		end
 
