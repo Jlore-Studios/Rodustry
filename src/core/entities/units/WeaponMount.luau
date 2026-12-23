@@ -5,7 +5,7 @@
 -- A weapon on a unit: its reload, aim, target and the rest of its state.
 --
 -- recoils is Java's float[], from 1 here, and nil until the weapon's first update makes it. sound is a SoundLoop, which
--- only a client with sounds makes (LICENSES.md), so it stays nil.
+-- only a client makes.
 local WeaponMount = {}
 WeaponMount.__index = WeaponMount
 

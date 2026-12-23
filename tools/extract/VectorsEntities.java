@@ -14,7 +14,9 @@ import arc.math.*;
 import arc.math.geom.*;
 import arc.struct.*;
 import arc.util.*;
+import arc.util.io.*;
 import arc.util.pooling.*;
+import arc.util.serialization.*;
 import mindustry.*;
 import mindustry.async.*;
 import mindustry.content.*;
@@ -22,6 +24,9 @@ import mindustry.core.*;
 import mindustry.entities.*;
 import mindustry.game.*;
 import mindustry.gen.*;
+import mindustry.ai.*;
+import mindustry.ai.types.*;
+import mindustry.io.*;
 import mindustry.entities.units.*;
 import mindustry.logic.*;
 import mindustry.type.*;
@@ -29,6 +34,7 @@ import mindustry.world.*;
 import mindustry.world.blocks.payloads.*;
 import org.junit.jupiter.api.*;
 
+import java.io.*;
 import java.nio.charset.*;
 import java.nio.file.*;
 import java.util.*;
@@ -57,15 +63,33 @@ public class VectorsEntities{
         save(dir, "async", async());
 
         launch();
+        logEvents();
         try{
-            save(dir, "units", units());
-            save(dir, "mapping", mapping());
-            save(dir, "blockunit", blockUnit());
-            save(dir, "waves", waves());
-            save(dir, "moments", moments());
+            if(wanted("units")) save(dir, "units", units());
+            if(wanted("mapping")) save(dir, "mapping", mapping());
+            if(wanted("blockunit")) save(dir, "blockunit", blockUnit());
+            if(wanted("waves")) save(dir, "waves", waves());
+            if(wanted("moments")) save(dir, "moments", moments());
+            if(wanted("io")) save(dir, "io", io());
         }finally{
             Time.setDeltaProvider(() -> Math.min(Core.graphics.getDeltaTime() * 60f, 3f));
         }
+    }
+
+    /** RODUSTRY_ONLY=<name> writes one of the runs in a launched game, which is quicker while it is being written. */
+    static boolean wanted(String name){
+        String only = System.getenv("RODUSTRY_ONLY");
+        return only == null || only.equals(name);
+    }
+
+    /** What happens to units is logged as it does. */
+    static void logEvents(){
+        Events.on(EventType.UnitDestroyEvent.class, e -> { if(log != null) log.row(EVENT, 0, e.unit.id); });
+        Events.on(EventType.UnitDrownEvent.class, e -> { if(log != null) log.row(EVENT, 1, e.unit.id); });
+        Events.on(EventType.PickupEvent.class, e -> { if(log != null) log.row(EVENT, 2, e.carrier.id, e.unit == null ? -1 : e.unit.id, e.build == null ? -1 : e.build.block.id); });
+        Events.on(EventType.PayloadDropEvent.class, e -> { if(log != null) log.row(EVENT, 3, e.carrier.id, e.unit == null ? -1 : e.unit.id, e.build == null ? -1 : e.build.pos()); });
+        Events.on(EventType.BlockBuildEndEvent.class, e -> { if(log != null) log.row(EVENT, 4, e.tile.pos(), e.breaking, e.tile.block().id); });
+        Events.on(EventType.BuildSelectEvent.class, e -> { if(log != null) log.row(EVENT, 5, e.tile.pos(), e.breaking); });
     }
 
     static void save(java.nio.file.Path dir, String name, String text) throws Exception{
@@ -968,12 +992,6 @@ public class VectorsEntities{
         var played = mindustry.world.blocks.ConstructBlock.class.getDeclaredField("lastPlayed");
         played.setAccessible(true);
         played.setLong(null, Long.MAX_VALUE);
-        Events.on(EventType.UnitDestroyEvent.class, e -> { if(log != null) log.row(EVENT, 0, e.unit.id); });
-        Events.on(EventType.UnitDrownEvent.class, e -> { if(log != null) log.row(EVENT, 1, e.unit.id); });
-        Events.on(EventType.PickupEvent.class, e -> { if(log != null) log.row(EVENT, 2, e.carrier.id, e.unit == null ? -1 : e.unit.id, e.build == null ? -1 : e.build.block.id); });
-        Events.on(EventType.PayloadDropEvent.class, e -> { if(log != null) log.row(EVENT, 3, e.carrier.id, e.unit == null ? -1 : e.unit.id, e.build == null ? -1 : e.build.pos()); });
-        Events.on(EventType.BlockBuildEndEvent.class, e -> { if(log != null) log.row(EVENT, 4, e.tile.pos(), e.breaking, e.tile.block().id); });
-        Events.on(EventType.BuildSelectEvent.class, e -> { if(log != null) log.row(EVENT, 5, e.tile.pos(), e.breaking); });
         int count = 0;
         float[] deltas = {1f, 1.25f, 0.6f, 2.5f};
         for(int job = 0; job < JOBS.length; job++){
@@ -1273,4 +1291,384 @@ public class VectorsEntities{
         log = null;
         return out + "\n";
     }
+
+    /** What a write made. */
+    static byte[] bytesOf(Cons<Writes> cons){
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        cons.get(new Writes(new DataOutputStream(out)));
+        return out.toByteArray();
+    }
+
+    static Reads readsOf(byte[] bytes){
+        return new Reads(new DataInputStream(new ByteArrayInputStream(bytes)));
+    }
+
+    /** Logs bytes, four to a value. */
+    static void logBytes(byte[] bytes){
+        Object[] row = new Object[(bytes.length + 3) / 4 + 2];
+        row[0] = BYTES;
+        row[1] = bytes.length;
+        for(int i = 2; i < row.length; i++){
+            int value = 0;
+            for(int j = 0; j < 4; j++){
+                int at = (i - 2) * 4 + j;
+                value = (value << 8) | (at < bytes.length ? bytes[at] & 255 : 0);
+            }
+            row[i] = value;
+        }
+        log.row(row);
+    }
+
+    static final int BYTES = 10;
+
+    static Tile anyTile(Rand rand){ return Vars.world.tile(rand.random(MAP - 1), rand.random(MAP - 1)); }
+
+    static BuildPlan anyPlan(Rand rand){
+        Block[] blocks = {Blocks.copperWall, Blocks.conveyor, Blocks.sorter, Blocks.thoriumWall};
+        int x = rand.random(MAP - 1), y = rand.random(MAP - 1);
+        if(rand.random(3) == 0) return new BuildPlan(x, y);
+        Block block = blocks[rand.random(3)];
+        return new BuildPlan(x, y, rand.random(3), block, block == Blocks.sorter ? Items.lead : null);
+    }
+
+    static void writeAnyPayload(Writes write, Rand rand){
+        int kind = rand.random(2);
+        if(kind == 0){
+            mindustry.world.blocks.payloads.Payload.write(null, write);
+        }else if(kind == 1){
+            mindustry.world.blocks.payloads.Payload.write(new BuildPayload(Blocks.titaniumWallLarge, Team.crux), write);
+        }else{
+            Unit unit = UnitTypes.dagger.create(Team.sharded);
+            unit.health = rand.random(100f);
+            mindustry.world.blocks.payloads.Payload.write(new UnitPayload(unit), write);
+        }
+    }
+
+    /** A controller in any form one was ever written in. */
+    static void writeAnyController(Writes write, Rand rand){
+        int type = rand.random(9);
+        write.b(type);
+        if(type == 0 || type == 1) write.i(rand.random(100000, 200000));
+        if(type == 3) write.i(rand.random(1) == 0 ? Team.sharded.core().pos() : 0);
+        if(type != 4 && type < 6) return;
+        boolean attack = rand.random(1) == 0, pos = rand.random(1) == 0;
+        write.bool(attack);
+        write.bool(pos);
+        if(pos){
+            write.f(rand.random(400f));
+            write.f(rand.random(400f));
+        }
+        if(attack){
+            boolean build = rand.random(1) == 0;
+            write.b(build ? 1 : 0);
+            write.i(build ? Team.crux.core().pos() : rand.random(5000, 5030));
+        }
+        if(type >= 6) write.b(rand.random(-1, Vars.content.unitCommands().size - 1));
+        if(type >= 7){
+            int count = rand.random(4);
+            write.b(count);
+            for(int i = 0; i < count; i++){
+                int kind = rand.random(3);
+                write.b(kind);
+                if(kind == 0) write.i(rand.random(1) == 0 ? Team.crux.core().pos() : anyTile(rand).pos());
+                if(kind == 1) write.i(rand.random(5000, 5030));
+                if(kind == 2){
+                    write.f(rand.random(400f));
+                    write.f(rand.random(400f));
+                }
+            }
+        }
+        if(type >= 8){
+            int count = type == 8 ? 1 : rand.random(3);
+            if(type == 9) write.b(count);
+            for(int i = 0; i < count; i++) write.b(rand.random(5) == 0 ? 255 : rand.random(Vars.content.unitStances().size - 1));
+        }
+    }
+
+    /** A value of a Java type, as the revision files name it, in the form saves have it in. */
+    static void writeAny(Writes write, String type, Rand rand, UnitType unit){
+        type = type.replaceAll("[a-z0-9_]+\\.", "");
+        switch(type){
+            case "float" -> write.f(rand.random(400f));
+            case "double" -> write.d(rand.random(400f));
+            case "boolean" -> write.bool(rand.random(1) == 0);
+            case "byte" -> write.b(rand.random(3));
+            case "int" -> write.i(rand.random(1000));
+            case "Block" -> write.s(rand.random(4) == 0 ? -1 : Blocks.copperWall.id);
+            case "Liquid" -> write.s(rand.random(3));
+            case "UnitType" -> write.s(unit.id);
+            case "Weather" -> write.s(rand.random(2));
+            case "Ability[]" -> {
+                int count = rand.random(2) == 0 ? rand.random(3) : unit.abilities.size;
+                write.b(count);
+                for(int i = 0; i < count; i++) write.f(rand.random(50f));
+            }
+            case "Building" -> TypeIO.writeBuilding(write, rand.random(2) == 0 ? null : Team.sharded.core());
+            case "Color" -> write.i(rand.random(1000000));
+            case "ItemStack" -> TypeIO.writeItems(write, new ItemStack(Vars.content.item(rand.random(8)), rand.random(20)));
+            case "Posc", "Unit" -> {
+                if(type.equals("Unit")) write.b(rand.random(1) * 2);
+                write.i(rand.random(4999, 5030));
+            }
+            case "Queue<BuildPlan>" -> {
+                int count = rand.random(3);
+                write.i(count);
+                for(int i = 0; i < count; i++) TypeIO.writePlan(write, anyPlan(rand));
+            }
+            case "Seq<ItemStack>" -> {
+                int count = rand.random(3);
+                write.i(count);
+                for(int i = 0; i < count; i++) TypeIO.writeItems(write, new ItemStack(Vars.content.item(rand.random(8)), rand.random(20)));
+            }
+            case "Seq<Payload>" -> {
+                int count = rand.random(3);
+                write.i(count);
+                for(int i = 0; i < count; i++) writeAnyPayload(write, rand);
+            }
+            case "Seq<StatusEntry>" -> {
+                int count = rand.random(3);
+                write.i(count);
+                for(int i = 0; i < count; i++) TypeIO.writeStatus(write, new StatusEntry().set(statuses()[rand.random(statuses().length - 1)], rand.random(200f)));
+            }
+            case "String" -> TypeIO.writeString(write, rand.random(3) == 0 ? null : "label " + rand.random(99));
+            case "Team" -> TypeIO.writeTeam(write, Team.get(rand.random(1, 2)));
+            case "Tile" -> TypeIO.writeTile(write, unit != null && rand.random(1) == 0 ? null : anyTile(rand));
+            case "UnitCommand" -> write.b(rand.random(-1, Vars.content.unitCommands().size - 1));
+            case "UnitController" -> writeAnyController(write, rand);
+            case "Vec2" -> {
+                write.f(rand.range(5f));
+                write.f(rand.range(5f));
+            }
+            case "WeaponMount[]" -> {
+                int count = rand.random(3) == 0 ? rand.random(4) : unit.weapons.size;
+                write.b(count);
+                for(int i = 0; i < count; i++){
+                    write.b(rand.random(3));
+                    write.f(rand.random(400f));
+                    write.f(rand.random(400f));
+                }
+            }
+            default -> throw new IllegalArgumentException(type);
+        }
+    }
+
+    /** Gives a unit a controller with orders. */
+    static void order(Unit u, Rand rand){
+        int kind = rand.random(6);
+        if(kind == 0){
+            LogicAI ai = new LogicAI();
+            u.controller(ai);
+            if(rand.random(2) != 0) ai.controller = Team.crux.core();
+        }else if(kind == 1){
+            u.controller(new AssemblerAI());
+        }else if(kind == 2){
+            u.controller(new GroundAI());
+        }else if(kind > 3){
+            CommandAI ai = new CommandAI();
+            u.controller(ai);
+            if(rand.random(1) == 0) ai.targetPos = new Vec2(rand.random(400f), rand.random(400f));
+            int target = rand.random(2);
+            if(target > 0) ai.attackTarget = target == 1 ? Team.crux.core() : u;
+            if(rand.random(3) != 0) ai.command = Vars.content.unitCommand(rand.random(Vars.content.unitCommands().size - 1));
+            int count = rand.random(3);
+            for(int i = 0; i < count; i++){
+                int what = rand.random(2);
+                ai.commandQueue.add(what == 0 ? Team.crux.core() : what == 1 ? u : new Vec2(rand.random(400f), rand.random(400f)));
+            }
+            count = rand.random(2);
+            for(int i = 0; i < count; i++) ai.setStance(Vars.content.unitStances().get(rand.random(Vars.content.unitStances().size - 1)));
+        }
+    }
+
+    static int controllerKind(UnitController ai){
+        return ai instanceof CommandAI ? 1 : ai instanceof LogicAI ? 2 : ai instanceof AssemblerAI ? 3 : ai instanceof GroundAI ? 4 : ai instanceof AIController ? 5 : 0;
+    }
+
+    static void logController(UnitController ai){
+        log.row(ASK, controllerKind(ai));
+        if(ai instanceof CommandAI c) log.row(ASK, c.commandQueue.size, c.attackTarget == null, c.targetPos == null, c.command == null ? -1 : c.command.id, c.readAttackTarget);
+        if(ai instanceof LogicAI l) log.row(ASK, l.controlTimer, l.controller == null ? -1 : l.controller.pos());
+    }
+
+    static final String[] SYNCED = {"x", "y", "rotation", "baseRotation"};
+
+    static Object inherited(Object of, String name) throws Exception{
+        Class<?> type = of.getClass();
+        while(Arrays.stream(type.getDeclaredFields()).noneMatch(f -> f.getName().equals(name))) type = type.getSuperclass();
+        var field = type.getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(of);
+    }
+
+    /** What a synced entity moves between. */
+    static void logSynced(Object of) throws Exception{
+        for(String name : SYNCED){
+            if(name.equals("baseRotation") && !(of instanceof Mechc)) continue;
+            log.row(COMP, 8, inherited(of, name + "_LAST_"), inherited(of, name + "_TARGET_"));
+        }
+    }
+
+    /** Units written and read as a save and as a snapshot have them, and every revision of every entity's saves. */
+    static String io() throws Exception{
+        Rand rand = new Rand(seed + 8000);
+        makeMap(rand);
+        Mathf.rand.setSeed(seed + 8001);
+        log = new Log(7);
+        Time.clear();
+        Time.time = 0f;
+        Time.setDeltaProvider(() -> 1f);
+        Groups.unit.each(Unit::remove);
+        Groups.unit.clear();
+        var last = EntityGroup.class.getDeclaredField("lastId");
+        last.setAccessible(true);
+        last.setInt(null, 5000);
+        Rules rules = Vars.state.rules = new Rules();
+        rules.unitCap = 1000;
+        for(int round = 0; round < 3; round++){
+            for(UnitType type : Vars.content.units()){
+                if(type.constructor.get() instanceof BlockUnitc) continue;
+                log.row(OP, type.id);
+                Tmp.v1.setZero();
+                Unit u = make(type, Team.get(rand.random(1, 2)), rand.random(400f), rand.random(400f), rand);
+                for(int i = 0; i < 6; i++) act(u, rand, 0);
+                if(u instanceof Payloadc pay){
+                    int count = rand.random(2);
+                    for(int i = 0; i < count; i++) pay.addPayload(rand.random(1) == 0 ? new BuildPayload(Blocks.copperWall, u.team) : new UnitPayload(UnitTypes.flare.create(u.team)));
+                }
+                u.flag = rand.random(100f);
+                u.mineTile = rand.random(1) == 0 ? null : anyTile(rand);
+                u.isShooting = rand.random(1) == 0;
+                u.spawnedByCore = rand.random(1) == 0;
+                u.updateBuilding = rand.random(1) == 0;
+                u.aimX = rand.random(400f);
+                u.aimY = rand.random(400f);
+                u.vel.set(rand.range(4f), rand.range(4f));
+                // Java can't read past a plan that is off the map: it leaves the rest of the plan in the stream
+                u.plans.clear();
+                int plans = rand.random(3);
+                for(int i = 0; i < plans; i++) u.plans.addLast(anyPlan(rand));
+                for(var m : u.mounts){
+                    m.shoot = rand.random(1) == 0;
+                    m.rotate = rand.random(1) == 0;
+                    m.aimX = rand.random(400f);
+                    m.aimY = rand.random(400f);
+                }
+                for(var a : u.abilities) a.data = rand.random(100f);
+                order(u, rand);
+
+                byte[] saved = bytesOf(u::write);
+                logBytes(saved);
+                Unit back = (Unit)EntityMapping.map(u.classId()).get();
+                Reads read = readsOf(saved);
+                back.read(read);
+                back.afterReadAll();
+                logUnit(back);
+                logController(back.controller());
+                logBytes(bytesOf(back::write));
+
+                u.beforeWrite();
+                byte[] synced = bytesOf(u::writeSync);
+                logBytes(synced);
+                Unit seen = (Unit)EntityMapping.map(u.classId()).get();
+                seen.x = 10f;
+                seen.rotation = 20f;
+                seen.readSync(readsOf(synced));
+                logSynced(seen);
+                logController(seen.controller());
+                log.row(ASK, seen.aimX, seen.aimY, seen.mounts.length, seen.abilities.length);
+                seen.snapSync();
+                logUnit(seen);
+                logSynced(seen);
+                logBytes(bytesOf(seen::writeSync));
+
+                // a snapshot of a unit that is there
+                byte[] sent = bytesOf(w -> TypeIO.writeUnitContainer(w, new Units.UnitSyncContainer(u)));
+                logBytes(sent);
+                if(Groups.unit.getByID(u.id) == u){
+                    u.set(5f, 6f);
+                    TypeIO.readUnitContainer(readsOf(sent));
+                    logSynced(u);
+                    logUnit(u);
+                }
+                if(rand.random(1) == 0) u.remove();
+            }
+        }
+
+        // every form of a controller
+        for(int i = 0; i < 400; i++){
+            byte[] made = bytesOf(w -> writeAnyController(w, rand));
+            int kind = rand.random(4);
+            UnitController prev = kind == 0 ? new LogicAI() : kind == 1 ? new CommandAI() : kind == 2 ? new GroundAI() : kind == 3 ? new AssemblerAI() : null;
+            Reads read = readsOf(made);
+            log.row(OP, made[0], kind);
+            UnitController out = TypeIO.readController(read, prev);
+            log.row(ASK, out == prev);
+            logController(out);
+            logBytes(bytesOf(w -> TypeIO.writeController(w, out)));
+        }
+
+        // every revision of every entity: the bytes read are kept in the file
+        StringJoiner cases = new StringJoiner(",\n", "[", "]");
+        Properties ids = new Properties();
+        try(var in = new FileInputStream("../../annotations/src/main/resources/classids.properties")){ ids.load(in); }
+        List<String> names = new ArrayList<>();
+        for(Fi dir : new Fi("../../annotations/src/main/resources/revisions").list()) names.add(dir.name());
+        Collections.sort(names);
+        for(String name : names){
+            String key = ids.containsKey(name) ? name : "mindustry.entities.comp." + name;
+            if(!ids.containsKey(key) || SKIPPED.contains(name)) continue;
+            int id = Integer.parseInt(ids.getProperty(key).trim());
+            // an entity that is gone, whose id stays
+            if(EntityMapping.map(id) == null) continue;
+            List<UnitType> types = new ArrayList<>();
+            for(UnitType type : Vars.content.units()) if(type.constructor.get().classId() == id) types.add(type);
+            if(types.isEmpty()) types.addAll(List.of(UnitTypes.dagger, UnitTypes.nova, UnitTypes.mono, UnitTypes.quad));
+            Fi[] files = new Fi("../../annotations/src/main/resources/revisions/" + name).list();
+            for(int version = 0; version <= files.length; version++){
+                for(int again = 0; again < (version == files.length ? 1 : 3); again++){
+                    UnitType type = types.get(rand.random(types.size() - 1));
+                    int revision = version;
+                    JsonValue fields = version == files.length ? null : new JsonReader().parse(new Fi("../../annotations/src/main/resources/revisions/" + name + "/" + version + ".json")).get("fields");
+                    byte[] made = bytesOf(w -> {
+                        w.s(revision);
+                        // a puddle or a fire is always on a tile
+                        boolean isUnit = EntityMapping.map(id).get() instanceof Unit;
+                        // aimX and aimY are in the revisions, and @NoSerialize leaves them out of the saves
+                        if(fields != null) for(JsonValue f : fields) if(!f.getString("name").startsWith("aim")) writeAny(w, f.getString("type"), rand, isUnit ? type : null);
+                    });
+                    log.row(OP, id, version);
+                    StringBuilder hex = new StringBuilder();
+                    for(byte b : made) hex.append(String.format("%02x", b));
+                    cases.add("[" + id + "," + version + ",\"" + hex + "\"]");
+                    // the units made to look at took ids and random numbers
+                    last.setInt(null, 5000);
+                    Mathf.rand.setSeed(seed + version);
+                    Syncc entity = (Syncc)EntityMapping.map(id).get();
+                    DataInputStream in = new DataInputStream(new ByteArrayInputStream(made));
+                    try{
+                        entity.read(new Reads(in));
+                        log.row(ASK, 1, in.available());
+                    }catch(IllegalArgumentException e){
+                        log.row(ASK, 0, e.getMessage().hashCode());
+                        continue;
+                    }catch(RuntimeException e){
+                        throw new RuntimeException(name + ", revision " + version + ": " + hex, e);
+                    }
+                    if(entity instanceof Unit unit){
+                        logUnit(unit);
+                        logController(unit.controller());
+                    }
+                    logBytes(bytesOf(entity::write));
+                }
+            }
+        }
+        log.row(END, (int)Mathf.rand.getState(0), (int)Mathf.rand.getState(1));
+        String out = "{\"log\": " + log.json() + ",\n\"saves\": " + cases + "}\n";
+        log = null;
+        return out;
+    }
+
+    /** The entities whose saves the build generates nothing for: they write their own, or none. */
+    static final Set<String> SKIPPED = Set.of("BuildingComp", "BulletComp", "DecalComp", "EffectStateComp", "ForceDrawComp", "LargeLaunchPayloadComp",
+        "LaunchCoreComp", "PosTeamDef", "PowerGraphUpdaterComp", "PlayerComp", "WorldLabelComp", "block");
 }

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/Units.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the unit spawn packet and a client's death sound; overloads by their arguments.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the unit spawn packet; overloads by their arguments.
 
 -- Utility class for unit and team interactions.
 --
@@ -21,8 +21,7 @@
 --   - findEnemyTile and its kin ask Vars.indexer, whose findEnemyTile takes (team, x, y, range, pred) and (team, x, y,
 --     range, priority, pred, source?).
 --
--- Partial (port/status.json), each erroring "not yet ported": the unit spawn packet of a hosted game, and a client's
--- death sound.
+-- Partial (port/status.json), erroring "not yet ported": the unit spawn packet of a hosted game.
 local Call = require("../gen/Call")
 local Core = require("../arc/Core")
 local EntityProcess = require("./EntityProcess")
@@ -164,9 +163,7 @@ function Units.unitSafeDeath(unit: any?)
 	unit.type.deathExplosionEffect:at(unit.x, unit.y, f32(unit.hitSize / 8))
 	local shake = if unit.type.deathShake < 0 then f32(unit.hitSize / 3) else unit.type.deathShake
 	Effect.shake(shake, shake, unit)
-	if not vars().headless then
-		notPorted("sounds")
-	end
+	unit.type.deathSound:at(unit, 1, unit.type.deathSoundVolume)
 	unit:remove()
 end
 

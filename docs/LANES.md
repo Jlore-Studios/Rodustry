@@ -34,6 +34,29 @@ Paths are under `core/src/mindustry` upstream and `src/core` here. "blocks" is `
 | `ui` | `ui/`, `editor/`, `input/`, `roblox/`, `demo.project.json` | Pure view-models for each screen, the editor's tools and placement logic, then the Roblox layer: camera, renderer, remotes, input and screens. Players' text goes through the filter hook. M16. |
 | `api` | `src/api`, `docs/API.md`, `parity/`, `tools/parity`, `bench/` | The public API: intents with validation, snapshots with deltas, events, content filters, frozen tables (M15). Until worlds run, build the parity harness and write scenarios for the block lanes, one per block class and AI type. Then M17's benchmarks. |
 
+## Who has what now (2026-12-23)
+
+Where this list differs from the table above, this list wins.
+
+| Lane | Now |
+|---|---|
+| `world` | What is still partial in `core/World`, `Tile`, `Build`, `Block`, `ConstructBlock` and `world/modules` |
+| `production` | The save format: `SaveVersion`, `io/versions`, `SaveIO`, `SaveMeta`, `MapIO`, `maps/Map`, `maps/Maps`, `game/Saves` |
+| `saves` | `mindustry/editor/data`, the rest of `TypeIO`, then `NetworkIO`'s worlds once `SaveIO` is in |
+| `entities` | `EntityIO` and what units save and sync, then decals |
+| `distribution` | Planet generators, g3d math, `FileMapGenerator`, `SectorDamage` |
+| `maps` | `graphics/g3d` and what draws the planets |
+| `liquids` | `core/Control`, `Schematics.placeLaunchLoadout` |
+| `mod` | `FileTree`, `Version`, `PerfCounter`, `WorldReloader`, `mindustry/service`, then `NetClient` |
+| `pathfinding` | The renderers in `mindustry/graphics`, `core/Renderer` |
+| `view` | Pixmaps, fonts on screen, what is left in `mindustry/graphics` |
+| `arc` | Fonts, loaders, the scene's layout, then what is left of Arc |
+| `ui` | Widgets, then `mindustry/ui`, fragments and dialogs |
+| `systems` | Sounds and music, what logic blocks draw, then the content info, database and effects dialogs |
+| `power` | `world/meta`'s stats |
+| `ai` | `mindustry/input` |
+| `units`, `bullets`, `payloads`, `defense`, `game`, `api` | As in the table |
+
 - **Your files:** the ones your row names, with their specs. If two rows seem to name a file, the more specific one wins.
 - **A file outside your lane:** change it only when your slice can't work without it, keep the change small, and name it
   in the pull request.
@@ -74,6 +97,14 @@ checks before it reaches `main`. Your pull request closes by itself when the tra
 in `PORT_STATUS.md` or `port/status.json`, ignore it: the train resolves it. For any other conflict, merge `origin/main`
 into your branch, run Loop 2 and push.
 
+**While a train is open:** its branch holds what is about to reach `main`, so merge the newest `train/` branch when your
+slice needs it. If a check fails only because of the train, leave it: the coordinator fixes the train.
+
+**What a spec leaves behind** in `Vars`, `Core`, a listener or a watched static fails that spec. Wrap its tests with
+`tests/keep.luau`, or put the field back.
+
+**CI is shared, and up to ten runs wait in line.** Put `[skip ci]` on every push but a slice's last one.
+
 Don't merge into `main`, tag, force-push, or change `.github/`. Branches reach `main` with merge commits, so a branch
 stacked on another stays valid.
 
@@ -83,6 +114,8 @@ All lanes share one account's limits.
 
 - Read long files by section. In `HANDOFF.md` (over 1,200 lines), search for your folders and read those parts.
 - Work alone by default. Use a subagent only for a part big enough to be its own slice, and at most two at once.
+- Never start a command with a long `sleep`, and never run one that can wait for input: several sessions went silent
+  for an hour or more on one. Run long tests in the background and read their output.
 - Never sleep in a loop to wait for CI. Start the next slice and look again later.
 - If a usage limit stops you, what you pushed is safe. The coordinator tells you when to go on.
 

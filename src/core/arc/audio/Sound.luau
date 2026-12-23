@@ -18,6 +18,8 @@
 -- - load(bytes, stream) and load(file) are one method, told apart by the first argument.
 -- - Java loads a lazy sound on another thread, and plays it once it has. Here it loads at once, and plays, but the play()
 --   that loaded it still returns -1.
+-- - Without a Core.audio or a Core.app, as in a headless game that has set none, nothing plays. Java's headless game has
+--   both, and a volume of 0.
 local AudioBus = require("./AudioBus")
 local AudioSource = require("./AudioSource")
 local Core = require("../Core")
@@ -148,7 +150,7 @@ function Sound.playAudioBus(
 	checkFrame: boolean,
 	bus: AudioBus?
 ): number
-	if not Core.audio:initialized() or self.currentlyLoading then
+	if Core.audio == nil or not Core.audio:initialized() or self.currentlyLoading then
 		return -1
 	end
 	if self.handle == 0 and self.lazyLoad then
@@ -199,6 +201,9 @@ function Sound.play(
 	loop: boolean?,
 	checkFrame: boolean?
 ): number
+	if Core.audio == nil then
+		return -1
+	end
 	if AudioBus.instanceOf(a) then
 		return self:playAudioBus(Core.audio.sfxVolume, 1, 0, false, true, a)
 	end
@@ -218,7 +223,7 @@ function Sound.setBus(self: Sound, bus: AudioBus?)
 end
 
 function Sound.calcPan(_self: Sound, x: number, _y: number): number
-	if Core.app:isHeadless() then
+	if Core.app == nil or Core.app:isHeadless() then
 		return 0
 	end
 
@@ -227,11 +232,11 @@ function Sound.calcPan(_self: Sound, x: number, _y: number): number
 end
 
 function Sound.calcVolume(self: Sound, x: number, y: number): number
-	return f32(self:calcFalloff(x, y) * Core.audio.sfxVolume)
+	return if Core.audio == nil then 0 else f32(self:calcFalloff(x, y) * Core.audio.sfxVolume)
 end
 
 function Sound.calcFalloff(self: Sound, x: number, y: number): number
-	if Core.app:isHeadless() then
+	if Core.app == nil or Core.app:isHeadless() then
 		return 1
 	end
 
@@ -246,6 +251,9 @@ end
 function Sound.at(self: Sound, a: any, b: number?, c: number?, d: number?, e: (boolean | AudioBus)?): number
 	if type(a) ~= "number" then
 		return self:at(a:getX(), a:getY(), b, c)
+	end
+	if Core.audio == nil then
+		return -1
 	end
 	local x, y = a, b :: number
 	local pitch, volume = c or 1, d or 1

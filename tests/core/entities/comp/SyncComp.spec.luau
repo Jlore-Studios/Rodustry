@@ -131,15 +131,19 @@ return {
 		assert.truthy(ok, err)
 	end,
 
-	["it joins the sync group, and its TypeIO state waits"] = function()
+	["it joins the sync group, and a class upstream has no revisions of can't be saved"] = function()
 		local e = Synced.create()
 		e:add()
 		assert.truthy(Groups.sync:getByID(e.id) == e)
 		e:remove()
 		assert.equal(Groups.sync:getByID(e.id), nil)
 		for _, method in { "readSync", "writeSync", "read", "write" } do
-			local ok, err = pcall(e[method], e, nil)
-			assert.truthy(not ok and string.find(tostring(err), "not yet ported", 1, true) ~= nil, method)
+			local ok, err = pcall(e[method], e, {
+				s = function(): number
+					return 0
+				end,
+			})
+			assert.truthy(not ok and string.find(tostring(err), "Synced has no revisions", 1, true) ~= nil, method)
 		end
 	end,
 }
