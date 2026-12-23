@@ -55,7 +55,7 @@ give, which is also what `lune run` does with the port, and `--as none` what no 
 
 Those that take most of a server's tick, and no others: native code is about 20 times the size of a module's bytecode, and
 Roblox stops compiling at a limit on memory that it doesn't publish. (`debug.dumpcodesize()` on a server says how much is in use.)
-All of the modules of `src` would be 69 MB or more. The 107 that say it are 10.5 MB, take 97% of the scenarios' time, and get nearly all that
+All of the modules of `src` would be 69 MB or more. The 115 that say it are 11.1 MB, take 97% of the scenarios' time, and get nearly all that
 native code everywhere would give.
 
 A module joins them when `lune run bench profile` has it among the hottest and `compare` shows a gain. The small helpers
