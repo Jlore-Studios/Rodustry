@@ -38,6 +38,7 @@
 local Class = require("../../../java/Class")
 local Integer = require("../../../java/Integer")
 local JavaEnum = require("../../../java/JavaEnum")
+local Long = require("../../../java/Long")
 local Num = require("../../../java/Num")
 local Obj = require("../../../java/Obj")
 local OrderedMap = require("../../struct/OrderedMap")
@@ -150,6 +151,8 @@ end
 
 local OBJECT = Class.forName("java.lang.Object")
 local STRING = Class.forName("java.lang.String")
+local FLOAT = Class.forName("float")
+local INT = Class.forName("int")
 local SERIALIZABLE = Class.forName("arc.util.serialization.Json$JsonSerializable")
 local COLLECTION = Class.forName("java.util.Collection")
 
@@ -497,12 +500,33 @@ function Json.writeField(self: Json, object: any, fieldName: string, jsonName: s
 	end
 end
 
--- Writes a number as Java does: a float by its own shortest text (0.1, where the double it is has more digits). With no
--- known type, a number a float holds exactly is taken for one, as Obj.toString takes it.
+-- How UBJSON writes a number of each type that isn't an int or a float.
+local UBJSON_FORMS: { [any]: (writer: any, value: number) -> () } = {
+	byte = function(writer, value)
+		writer:valueByte(value)
+	end,
+	short = function(writer, value)
+		writer:valueShort(value)
+	end,
+	long = function(writer, value)
+		writer:valueLong(Long.fromNumber(value))
+	end,
+	double = function(writer, value)
+		writer:valueDouble(value)
+	end,
+}
+
+-- Writes a number as Java's writer writes one of the known type. A float is its own shortest text (0.1, where the double
+-- it is has more digits), and in UBJSON each type has its own form. With no known type, a number a float holds exactly is
+-- taken for a float, as Obj.toString takes it, but UBJSON keeps a whole one an int.
 local function writeNumber(writer: any, value: number, known: any)
 	local primitive = if known ~= nil then known:primitiveName() else nil
-	if primitive == "float" or (primitive == nil and Num.f32(value) == value) then
+	local binary = getmetatable(writer) == UBJsonWriter
+	local float = primitive == nil and Num.f32(value) == value and not (binary and value % 1 == 0)
+	if primitive == "float" or float then
 		writer:valueFloat(value)
+	elseif binary and UBJSON_FORMS[primitive or "none"] ~= nil then
+		UBJSON_FORMS[primitive :: any](writer, value)
 	else
 		writer:value(value)
 	end
@@ -675,11 +699,7 @@ function Json.writeValue(self: Json, value: any, ...: any)
 		self:writeObjectStart(actualType, known or Class.forName(map))
 		for _, entry in value:entries() do
 			writer:name(self:convertToString(entry.key))
-			if ints then
-				writer:value(entry.value)
-			else
-				writer:valueFloat(entry.value)
-			end
+			writeNumber(writer, entry.value, if ints then INT else FLOAT)
 		end
 		self:writeObjectEnd()
 		return

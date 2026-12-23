@@ -132,6 +132,9 @@ local function numberText(n: number): string
 		end
 		return string.format("%.0f", n)
 	end
+	if n == 9223372036854775808 then
+		return "9223372036854775807" -- Java's cast to a long stops at the largest, which is this double again
+	end
 	return Num.doubleToString(n)
 end
 

@@ -8,9 +8,13 @@ local calls = require("../../calls")
 local drawn = require("../../drawn")
 local gameobjects = require("../../gameobjects")
 local Draw = require("../../../src/core/arc/graphics/g2d/Draw") :: any
+local ByteArrayInputStream = require("../../../src/core/java/ByteArrayInputStream")
+local ByteArrayOutputStream = require("../../../src/core/java/ByteArrayOutputStream")
 local Class = require("../../../src/core/java/Class")
 local Color = require("../../../src/core/arc/graphics/Color")
 local Core = require("../../../src/core/arc/Core")
+local DataInputStream = require("../../../src/core/java/DataInputStream")
+local DataOutputStream = require("../../../src/core/java/DataOutputStream")
 local JavaEnum = require("../../../src/core/java/JavaEnum")
 local Json = require("../../../src/core/arc/util/serialization/Json")
 local MapMarkers = require("../../../src/core/game/MapMarkers")
@@ -379,12 +383,48 @@ return {
 			assert.errors(function()
 				MapObjectives.LightMarker.new(0, 0, Color.white):drawLight(1)
 			end, "not yet ported (renderer.lights)")
-			assert.errors(function()
-				MapMarkers.new():write(nil)
-			end, "not yet ported (JsonIO)")
-			assert.errors(function()
-				MapMarkers.new():read(nil)
-			end, "not yet ported (JsonIO)")
+		end)
+	end,
+
+	["markers read back into the lists they were in"] = function()
+		-- JsonIO.spec holds the bytes to Java's.
+		withClient(function()
+			local markers = MapMarkers.new()
+			for id = 1, 3 do
+				local class = if id == 2 then MapObjectives.LightMarker else MapObjectives.PointMarker
+				markers:add(id, class.new(id * 8, id * 16, Color.white))
+			end
+			local out = ByteArrayOutputStream.new()
+			markers:write(DataOutputStream.new(out))
+			local before = {}
+			for id = 1, 3 do
+				local m = markers:get(id)
+				before[id] = { m.world >= 0, m.minimap >= 0, m.light >= 0 }
+			end
+
+			local other = MapMarkers.new()
+			other:add(9, MapObjectives.PointMarker.new(1, 1))
+			other:read(DataInputStream.new(ByteArrayInputStream.new(out:toByteArray())))
+			assert.equal(other:size(), 3, "what it held is gone")
+			for id = 1, 3 do
+				local m = other:get(id)
+				assert.equal({ m.pos.x, m.pos.y }, { id * 8, id * 16 }, `marker {id}`)
+				assert.equal({ m.world >= 0, m.minimap >= 0, m.light >= 0 }, before[id], `marker {id}'s lists`)
+				for field, list in
+					{ world = other.worldMarkers, minimap = other.mapMarkers, light = other.lightMarkers }
+				do
+					if m[field] >= 0 then
+						assert.truthy(rawequal(list:get(m[field]), m), `marker {id}'s place in {field}`)
+					end
+				end
+			end
+			for field, list in { world = other.worldMarkers, minimap = other.mapMarkers, light = other.lightMarkers } do
+				local n = 0
+				for id = 1, 3 do
+					n += if other:get(id)[field] >= 0 then 1 else 0
+				end
+				assert.equal(list.size, n, field)
+			end
 		end)
 	end,
 

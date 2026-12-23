@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/SpawnGroup.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: read needs LegacyIO.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the two createUnits and the constructors are one each.
 
 -- A spawn group defines spawn information for a specific type of unit, with optional extra information like weapon
 -- equipped, ammo used, and status effects. Each spawn group can have multiple sub-groups spawned in different areas of
@@ -12,16 +12,19 @@
 --   - createUnit(team, wave) and createUnit(team, x, y, rotation, wave, cons) differ in arity: the short one is
 --     createUnitAt's defaults, createUnit(team, wave).
 --   - UnitTypes is required on first use: it requires Vars, which holds the game's Waves and through it this module.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - read, which renames old units through LegacyIO.unitMap (io/versions).
+local Class = require("../java/Class")
 local EntityProcess = require("../entities/EntityProcess")
+local ItemStack = require("../type/ItemStack")
 local Json = require("../arc/util/serialization/Json")
+local LegacyIO = require("../io/versions/LegacyIO")
 local Num = require("../java/Num")
 local Obj = require("../java/Obj")
 local Seq = require("../arc/struct/Seq")
 local Structs = require("../arc/util/Structs")
 local Team = require("./Team")
+
+-- String[].class
+local STRING_ARRAY = Class.forName("[Ljava.lang.String;")
 
 local f32, idiv, imod, int32 = Num.f32, Num.idiv, Num.imod, Num.int32
 
@@ -195,7 +198,8 @@ function SpawnGroup.write(self: SpawnGroup, json: any)
 				:map(function(u: any): string
 					return u.name
 				end)
-				:toArray()
+				:toArray(),
+			STRING_ARRAY
 		)
 	end
 	if self.items ~= nil and self.items.amount > 0 then
@@ -206,8 +210,49 @@ function SpawnGroup.write(self: SpawnGroup, json: any)
 	end
 end
 
-function SpawnGroup.read(_self: SpawnGroup, _json: any, _data: any)
-	error("SpawnGroup: not yet ported (LegacyIO)", 2)
+function SpawnGroup.read(self: SpawnGroup, json: any, data: any)
+	local content = (require :: any)("../Vars").content
+	local StatusEffects = (require :: any)("../content/StatusEffects")
+	local UnitTypes = (require :: any)("../content/UnitTypes")
+	local tname = data:getString("type", "dagger")
+
+	self.type = content:unit(LegacyIO.unitMap:get(tname, tname))
+	if self.type == nil or self.type.internal then
+		self.type = UnitTypes.dagger
+	end
+	self.begin = data:getInt("begin", 0)
+	self["end"] = data:getInt("end", never)
+	self.spacing = data:getInt("spacing", 1)
+	self.max = data:getInt("max", 40)
+	self.unitScaling = data:getFloat("scaling", neverFloat)
+	self.shields = data:getFloat("shields", 0)
+	self.shieldScaling = data:getFloat("shieldScaling", 0)
+	self.unitAmount = data:getInt("amount", 1)
+	self.spawn = data:getInt("spawn", -1)
+	if data:has("payloads") then
+		self.payloads = Seq.with(table.unpack(json:readValue(STRING_ARRAY, data:get("payloads"))))
+			:map(function(name: string): any
+				return content:unit(name)
+			end)
+			:removeAll(function(t: any): boolean
+				return t == nil
+			end)
+	end
+	if data:has("items") then
+		self.items = json:readValue(ItemStack, data:get("items"))
+	end
+	if data:has("team") then
+		self.team = Team.get(data:getInt("team"))
+	end
+
+	-- old boss effect ID
+	if data:has("effect") and data:get("effect"):isNumber() and data:getInt("effect", -1) == 8 then
+		self.effect = StatusEffects.boss
+	else
+		self.effect = content:statusEffect(
+			if data:has("effect") and data:get("effect"):isString() then data:getString("effect", "none") else "none"
+		)
+	end
 end
 
 function SpawnGroup.toString(self: SpawnGroup): string
