@@ -33,6 +33,7 @@ local Fx = require("../content/Fx") :: any
 local GameState = require("./GameState") :: any
 local Interval = require("../arc/util/Interval")
 local KeyCode = require("../arc/input/KeyCode") :: any
+local Loadable = require("../arc/assets/Loadable")
 local Locale = require("../java/Locale")
 local Log = require("../arc/util/Log")
 local Mathf = require("../arc/math/Mathf")
@@ -430,6 +431,9 @@ function Control.placeLandBuild(_self: Control, build: any)
 	Fx.coreBuildBlock:at(build.x, build.y, 0, build.block)
 	build.block.placeEffect:at(build.x, build.y, build.block.size)
 end
+
+Control.getName = Loadable.getName
+Control.getDependencies = Loadable.getDependencies
 
 function Control.loadAsync(self: Control)
 	Draw.sclField = f32(1 / Core.atlas:find("scale_marker").width)

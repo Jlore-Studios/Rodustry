@@ -20,6 +20,7 @@ lib.FILES = {
 	"locales",
 	"logicids.dat",
 	"maps/",
+	"sprites/error.png",
 }
 
 -- A file's pieces, by name.

@@ -13,6 +13,12 @@ CI splits the specs over four processes, and the split moves as specs are added,
   added the listener, and the test, and undoes the change for the specs after it.
 - `tests/keep.luau` is the cure: `return keep({ Vars, Core }, { ... })` puts the modules' fields back after each test and
   drops its listeners. `keep({}, ...)` does the listeners and the frame alone, which is what a spec that calls `World.new()` needs.
+- It also watches what is loaded into `Sounds`, `Musics`, `Fonts`, `Icon`, `Tex` and `Styles`, and the identity hashes:
+  after `Obj.resetIdentities()` a map with objects for keys no longer finds them. `keep` puts all of that back.
+- Before it runs anything, the runner looks for modules of `src` that require each other as they load, and names the
+  cycle (`tests/requires.luau`). Lune hangs on one without a word.
+- Entity ids only grow. A spec that tells entities apart by their ids starts them over:
+  `EntityGroup.checkNextId(2147483647)`.
 - What may stay (`tests/globals.luau`): the fields `Vars.init()` makes and the listeners it adds, and the listeners a
   module adds as it loads. So never call `Events.clear()` in a spec.
 - A helper that keeps the content for several specs asks `tests/latest.luau` whether it is still the one in `Blocks`.
@@ -97,6 +103,10 @@ CI splits the specs over four processes, and the split moves as specs are added,
    - `Host.reset` makes a new `NetServer` and clears the settings, so no kick or player info goes from one world to the next.
    - Not intents: `adminRequest` and `setPlayerTeamEditor` (the host's to do). Not yet: `menuChoose`,
      `menuBuilderChoose` and `textInputResult` (`ui/Menus` isn't ported), `clientPlanSnapshot`.
+11. `lane/api-12-one-process`: every spec passes in one process, in name order and shuffled.
+   - The runner's guard watches what is loaded and the identity hashes, and the runner refuses a cycle of requires.
+   - `Host.reset` moves the clock on a minute, not an hour. `Time.globalTime` is a float: past 2^23 ticks it loses parts
+     of one, which some 40 worlds in one process reached.
 
 ## For CI: changes to `.github` I'd make
 

@@ -1,22 +1,36 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- For the editor's dialogs' specs: plays the cases of tools/extract/VectorsEditorDialogs.java, on tests/screens.luau.
+-- For the editor's dialogs' specs: plays the cases of tools/extract/VectorsEditorDialogs.java, and with a mouse and a
+-- clipboard those of VectorsEditorObjectives.java, on tests/screens.luau.
 local assert = require("./assert")
 local entities = require("./entities")
 local scenes = require("./scenes")
 local screens = require("./screens")
+local BlockIndexer: any = require("../src/core/ai/BlockIndexer")
 local Button = require("../src/core/arc/scene/ui/Button")
+local CheckBox = require("../src/core/arc/scene/ui/CheckBox")
+local ClickListener = require("../src/core/arc/scene/event/ClickListener")
+local Color = require("../src/core/arc/graphics/Color")
 local Core = require("../src/core/arc/Core")
 local EventType = require("../src/core/game/EventType")
 local Events = require("../src/core/arc/Events")
 local Fonts = require("../src/core/ui/Fonts")
 local GameState = require("../src/core/core/GameState")
 local Icon = require("../src/core/gen/Icon")
+local Dialog = require("../src/core/arc/scene/ui/Dialog")
+local Image = require("../src/core/arc/scene/ui/Image")
+local ImageButton = require("../src/core/arc/scene/ui/ImageButton")
 local KeyCode = require("../src/core/arc/input/KeyCode")
+local MapObjectivesCanvas: any = require("../src/core/editor/MapObjectivesCanvas")
 local Obj = require("../src/core/java/Obj")
 local TextButton = require("../src/core/arc/scene/ui/TextButton")
 local TextField = require("../src/core/arc/scene/ui/TextField")
+local Time = require("../src/core/arc/util/Time")
+local UnlockableContent: any = require("../src/core/ctype/UnlockableContent")
 local Vars = require("../src/core/Vars")
+local Vec2 = require("../src/core/arc/math/geom/Vec2")
+
+local Connector = MapObjectivesCanvas.Connector
 
 local dialogs = {} :: any
 
@@ -85,6 +99,13 @@ function dialogs.hosted(vectors: any, run: () -> ())
 	end
 end
 
+-- Types a text in a field.
+local function write(field: any, text: string)
+	field:setProgrammaticChangeEvents(true)
+	field:setText(text)
+	dialogs.tell(field:isValid())
+end
+
 -- Plays a case. typed: its texts. ops: the steps of its own.
 function dialogs.play(case: any, typed: { string }, build: () -> (), ops: { [string]: (number) -> () })
 	assert.truthy(case)
@@ -93,10 +114,7 @@ function dialogs.play(case: any, typed: { string }, build: () -> (), ops: { [str
 		dialogs.nth(Button, v):fireClick()
 	end
 	all.type = function(v)
-		local field = dialogs.nth(TextField, v // 100)
-		field:setProgrammaticChangeEvents(true)
-		field:setText(typed[v % 100 + 1])
-		dialogs.tell(field:isValid())
+		write(dialogs.nth(TextField, v // 100), typed[v % 100 + 1])
 	end
 	all.size = function(v)
 		scenes.screen.width = v
@@ -111,6 +129,232 @@ function dialogs.play(case: any, typed: { string }, build: () -> (), ops: { [str
 		Core.scene:keyUp(KeyCode.back)
 	end
 	screens.play(case, build, all, told, true)
+end
+
+-- Puts each element where its number is, in vectors with "elements". One comes after those that it has.
+function dialogs.shared(vectors: any): any
+	local elements = vectors.elements
+	for _, element in elements do
+		if element.children ~= nil then
+			for i, child in element.children do
+				element.children[i] = elements[child + 1]
+			end
+		end
+		if element.tooltip ~= nil then
+			element.tooltip = elements[element.tooltip + 1]
+		end
+	end
+	for _, case in vectors.cases do
+		for i, step in case do
+			if type(step) == "number" then
+				case[i] = elements[step + 1]
+			elseif type(step[3]) == "number" then
+				step[3] = elements[step[3] + 1]
+			end
+		end
+	end
+	return vectors
+end
+
+local function clicks(e: any): boolean
+	for _, l in e:getListeners() do
+		if Obj.instanceOf(l, ClickListener) then
+			return true
+		end
+	end
+	return false
+end
+
+-- The elements of a class in the dialog on top.
+local function all(class: any, filter: ((any) -> boolean)?): { any }
+	local found = {}
+	local dialog: any = Core.scene:getDialog()
+	if dialog == nil then
+		-- one that hides can leave the one under it without the focus
+		for _, e in Core.scene.root:getChildren() do
+			if Obj.instanceOf(e, Dialog) then
+				dialog = e
+			end
+		end
+	end
+	if dialog ~= nil then
+		dialog:forEach(function(e)
+			if Obj.instanceOf(e, class) and (filter == nil or filter(e)) then
+				table.insert(found, e)
+			end
+		end)
+	end
+	return found
+end
+
+dialogs.all = all
+
+local function click(class: any, n: number, filter: ((any) -> boolean)?)
+	local found = all(class, filter)
+	if #found == 0 then
+		dialogs.tell("none")
+	else
+		found[n % #found + 1]:fireClick()
+	end
+end
+
+local function other(e: any): boolean
+	return not (Obj.instanceOf(e, ImageButton) or Obj.instanceOf(e, TextButton) or Obj.instanceOf(e, Connector))
+end
+
+-- Plays the case of that name as VectorsEditorObjectives' acting does: with a mouse, a clipboard and an interface that say
+-- what's asked of them, and each content named and drawn. The rest is play's.
+function dialogs.acting(
+	vectors: any,
+	name: string,
+	typed: { string },
+	build: () -> (),
+	own: { [string]: (number) -> () }
+)
+	local tell = dialogs.tell
+	dialogs.hosted(vectors, function()
+		local vars = Vars :: any
+		local time, mobile, indexer = Time.time, vars.mobile, vars.indexer
+		vars.indexer = BlockIndexer.new()
+		local had: { [any]: any } = {}
+		for _, content in Vars.content:getContentMap() do
+			for _, u in content do
+				if Obj.instanceOf(u, UnlockableContent) then
+					had[u] = { u.uiIcon, u.localizedName }
+					u.uiIcon = (Core.atlas :: any):find(u.name)
+					u.localizedName = u.name
+				end
+			end
+		end
+		local clipboard: string?
+		local tapped: any
+		local app, input = scenes.app, scenes.pointer
+		function app.getClipboardText(): string?
+			return clipboard
+		end
+		function app.setClipboardText(_self: any, text: string)
+			clipboard = text
+			tell("clipboard", text)
+		end
+		input.mouseReturn = Vec2.new()
+		function input.ctrl(): boolean
+			return tapped ~= nil
+		end
+		function input.keyTap(_self: any, key: any): boolean
+			return key == tapped
+		end
+		local ui = vars.ui
+		function ui.showInfoFade(_self: any, info: string)
+			tell("info", info)
+		end
+		function ui.showInfo(_self: any, info: string)
+			tell("showInfo", info)
+		end
+		function ui.showErrorMessage(_self: any, text: string)
+			tell("error", text)
+		end
+		function ui.showConfirm(_self: any, title: string, text: string, confirmed: () -> ())
+			tell("confirm", title, text)
+			confirmed()
+		end
+		ui.picker = {
+			show = function(_self: any, color: any, consumer: (any) -> ())
+				tell("picker", color:toString())
+				consumer(Color.new(0.25, 0.5, 0.75, 1))
+			end,
+		}
+		ui.logic = {
+			show = function(_self: any, code: string?, executor: any, privileged: boolean, modified: (string) -> ())
+				tell("logic", code or "null", executor or "null", privileged)
+				modified("end")
+			end,
+		}
+		local ops: { [string]: (number) -> () } = {
+			x = function(v)
+				input.x = v
+			end,
+			y = function(v)
+				input.y = v
+			end,
+			down = function(v)
+				tell(Core.scene:touchDown(input.x, input.y, v, KeyCode.mouseLeft))
+			end,
+			right = function(v)
+				tell(Core.scene:touchDown(input.x, input.y, v, KeyCode.mouseRight))
+			end,
+			drag = function(v)
+				Core.scene:touchDragged(input.x, input.y, v)
+			end,
+			up = function(v)
+				Core.scene:touchUp(input.x, input.y, v, KeyCode.mouseLeft)
+			end,
+			wait = function()
+				Time.setMillis(Time.millis() + 120)
+			end,
+			time = function(v)
+				Time.time = v
+			end,
+			key = function(v)
+				tapped = if v == 0 then nil elseif v == 1 then KeyCode.c else KeyCode.v
+			end,
+			clip = function(v)
+				clipboard = if v < 0 then nil else typed[v + 1]
+			end,
+			icon = function(v)
+				click(ImageButton, v)
+			end,
+			choice = function(v)
+				click(TextButton, v)
+			end,
+			pick = function(v)
+				click(TextButton, v, function(b)
+					return string.find(b:getText(), "back", 1, true) == nil
+				end)
+			end,
+			image = function(v)
+				click(Image, v, clicks)
+			end,
+			other = function(v)
+				click(Button, v, other)
+			end,
+			checks = function()
+				for _, box in all(CheckBox) do
+					box:fireClick()
+				end
+			end,
+			write = function(v)
+				local field = all(TextField)[v // 100 + 1]
+				if field == nil then
+					tell("none")
+				else
+					write(field, typed[v % 100 + 1])
+				end
+			end,
+			fill = function(v)
+				for i, field in all(TextField) do
+					write(field, typed[(v + i - 1) % #typed + 1])
+				end
+			end,
+			mobile = function(v)
+				vars.mobile = v > 0
+			end,
+		}
+		for step, act in own do
+			ops[step] = act
+		end
+		local millis, duration = Time.millis(), ClickListener.visualPressedDuration
+		ClickListener.visualPressedDuration = 0
+		local ok, e = pcall(dialogs.play, vectors.cases[name], typed, build, ops)
+		for u, was in had do
+			u.uiIcon, u.localizedName = was[1], was[2]
+		end
+		Time.setMillis(millis)
+		ClickListener.visualPressedDuration = duration
+		Time.time, vars.mobile, vars.indexer = time, mobile, indexer
+		if not ok then
+			error(e, 0)
+		end
+	end)
 end
 
 return dialogs
