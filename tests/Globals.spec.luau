@@ -1,20 +1,30 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- tests/globals.luau, which the runner holds every spec to, and what it lets a spec leave behind.
+local ClickListener = require("../src/core/arc/scene/event/ClickListener") :: any
+local Color = require("../src/core/arc/graphics/Color")
+local Colors = require("../src/core/arc/graphics/Colors")
 local Core = require("../src/core/arc/Core")
+local Draw = require("../src/core/arc/graphics/g2d/Draw") :: any
 local EventType = require("../src/core/game/EventType")
 local Events = require("../src/core/arc/Events")
 local Fonts = require("../src/core/ui/Fonts") :: any
 local Groups = require("../src/core/gen/Groups")
 local Icon = require("../src/core/gen/Icon")
+local Locale = require("../src/core/java/Locale")
+local MockApplication = require("../src/core/arc/mock/MockApplication") :: any
+local MockGraphics = require("../src/core/arc/mock/MockGraphics") :: any
 local Musics = require("../src/core/gen/Musics")
 local Obj = require("../src/core/java/Obj")
 local PathClock = require("../src/core/ai/PathClock")
+local PerfCounter = require("../src/core/core/PerfCounter") :: any
 local PowerNode = require("../src/core/world/blocks/power/PowerNode")
+local Rect = require("../src/core/arc/math/geom/Rect")
 local Sound = require("../src/core/arc/audio/Sound")
 local Sounds = require("../src/core/gen/Sounds")
 local Team = require("../src/core/game/Team") :: any
 local Time = require("../src/core/arc/util/Time")
+local Tooltips = (require("../src/core/arc/scene/ui/Tooltip") :: any).Tooltips
 local Vars = require("../src/core/Vars")
 local World = require("../src/core/core/World")
 local assert = require("./assert")
@@ -255,6 +265,39 @@ return keep({ Vars, Core }, {
 		globals.restoreHidden(before)
 		assert.equal(globals.changes(before), {})
 		assert.equal(PowerNode.maxRange, maxRange)
+	end,
+
+	["what any game leaves is as in a new process before the next spec"] = function()
+		local app, graphics, batch = Core.app, Core.graphics, Core.batch
+		Core.app, Core.graphics = MockApplication.new() :: any, MockGraphics.new() :: any
+		Core.batch = { z = function() end } :: any
+		Draw.z(30)
+		Draw.scl(2, 3)
+		Rect.tmp:set(1, 2, 3, 4)
+		local tooltips = Tooltips.getInstance()
+		tooltips.animations = true
+		PerfCounter.ui:add(3e6)
+		Colors.put("accent", Color.red)
+		Locale.setDefault(Locale.new("fr"))
+		ClickListener.clickedField = error
+		local millis = Time.millis()
+		Core.app, Core.graphics, Core.batch = app, graphics, batch
+
+		globals.fresh()
+		assert.truthy(rawequal(Core.batch, batch))
+		assert.equal({ Draw.z(), Draw.xscl, Draw.yscl }, { 0, 1, 1 })
+		assert.equal({ Rect.tmp.x, Rect.tmp.width }, { 0, 0 })
+		assert.equal({ PerfCounter.ui.lastUpdateFrame, PerfCounter.ui.mean:getCount() }, { -1, 0 })
+		assert.equal(Colors.get("accent"), nil)
+		assert.truthy(rawequal(Locale.getDefault(), Locale.ENGLISH))
+		ClickListener.clickedField()
+		assert.truthy(Time.timeSinceMillis(millis) >= 60000)
+		assert.equal(Time.globalTime % 3600, 0)
+		Core.app = MockApplication.new() :: any
+		assert.truthy(not rawequal(Tooltips.getInstance(), tooltips))
+		assert.equal(Tooltips.getInstance().animations, false)
+		Core.app = app
+		Tooltips.forgetInstance()
 	end,
 
 	["keep drops a test's listeners, however it ends"] = function()

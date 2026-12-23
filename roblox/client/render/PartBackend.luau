@@ -4,7 +4,7 @@
 -- on a clear part, a part of an image or a mirrored one an ImageLabel on it, and a plain shape is a colored part.
 --
 -- Only Roblox Studio can show whether these hold (docs/lanes/ui.md lists them): FACE_TURN, that an ImageLabel with an
--- ImageRectSize below 0 is mirrored, and that LEVEL_HEIGHT is enough to keep clear parts in order.
+-- ImageRectSize below 0 is mirrored, and that Space.LEVEL_HEIGHT is enough to keep clear parts in order.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Assets = require("./Assets")
@@ -14,8 +14,7 @@ local Space = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForCh
 local PartBackend = {}
 PartBackend.__index = PartBackend
 
--- How far one level is above the next, and how thick a part is, in studs.
-local LEVEL_HEIGHT = 0.1
+-- How thick a part is, in studs: less than a level is high.
 local THICKNESS = 0.05
 -- Degrees to turn a part so that the image on its top face has its top toward -Z.
 local FACE_TURN = 0
@@ -72,7 +71,7 @@ local function place(sprite: PartSprite)
 	if label == nil or asset == nil then
 		return
 	end
-	local x, y = look.u * asset.width, look.v * asset.height
+	local x, y = (asset.left or 0) + look.u * asset.width, (asset.top or 0) + look.v * asset.height
 	local width, height = (look.u2 - look.u) * asset.width, (look.v2 - look.v) * asset.height
 	if sprite.flipX then
 		x, width = x + width, -width
@@ -98,7 +97,11 @@ local function useLabel(sprite: PartSprite)
 	label.BackgroundTransparency = 1
 	label.Size = UDim2.fromScale(1, 1)
 	label.ScaleType = Enum.ScaleType.Stretch
-	label.Image = asset.image
+	if sprite.look.object ~= nil then
+		label.ImageContent = Content.fromObject(sprite.look.object)
+	else
+		label.Image = asset.image
+	end
 	label.Parent = gui
 	local decal = sprite.decal
 	if decal ~= nil then
@@ -117,17 +120,24 @@ function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
 		part = newPart(self, if look.kind == "triangle" then "WedgePart" else "Part"),
 		decal = nil,
 		label = nil,
-		asset = if look.image ~= nil then self.assets:get(look.image) else nil,
+		asset = if look.object ~= nil
+			then { image = "", width = look.object.Size.X, height = look.object.Size.Y } :: Assets.Asset
+			elseif look.image ~= nil then self.assets:get(look.image)
+			else nil,
 		flipX = false,
 		flipY = false,
 	}
 	local asset = sprite.asset
 	if asset ~= nil then
 		sprite.part.Transparency = 1
-		if look.u == 0 and look.v == 0 and look.u2 == 1 and look.v2 == 1 then
+		if asset.left == nil and look.u == 0 and look.v == 0 and look.u2 == 1 and look.v2 == 1 then
 			local decal = Instance.new("Decal")
 			decal.Face = Enum.NormalId.Top
-			decal.Texture = asset.image
+			if look.object ~= nil then
+				decal.TextureContent = Content.fromObject(look.object)
+			else
+				decal.Texture = asset.image
+			end
 			decal.Parent = sprite.part
 			sprite.decal = decal
 		else
@@ -202,7 +212,7 @@ function PartBackend.move(self: PartBackend, sprites: { PartSprite }, placements
 		local x, z = Space.toStuds(placements[at + 1], placements[at + 2])
 		-- Seen from above with north up, turning counterclockwise is turning around +Y.
 		parts[i] = sprite.part
-		frames[i] = CFrame.new(x, placements[at + 3] * LEVEL_HEIGHT, z)
+		frames[i] = CFrame.new(x, placements[at + 3] * Space.LEVEL_HEIGHT, z)
 			* CFrame.Angles(0, math.rad(placements[at + 4]), 0)
 			* lying(sprite)
 	end

@@ -124,7 +124,7 @@ end
 
 -- A canonical Huffman code, puff-style: how many codes have each length, the symbols in code order, and the longest
 -- length.
-type Huffman = { counts: { number }, symbols: { number }, longest: number }
+type Huffman = { counts: { number }, symbols: { number }, longest: number, empty: boolean }
 
 -- The code with these lengths. A set of lengths that no code has, or that leaves some codes unused, is an error, `bad`,
 -- as in zlib's inflate_table; but a set of one code of one bit is good if `one` says so, and so is an empty one.
@@ -159,7 +159,7 @@ local function huffman(lengths: { number }, n: number, one: boolean, bad: string
 			symbols[offs[len]] = sym
 		end
 	end
-	return { counts = counts, symbols = symbols, longest = math.max(1, longest) }
+	return { counts = counts, symbols = symbols, longest = math.max(1, longest), empty = longest == 0 }
 end
 
 local fixedLit: Huffman, fixedDist: Huffman
@@ -310,7 +310,8 @@ function Zlib.inflateRaw(data: buffer, offset: number, length: number, most: num
 				table.clear(lengths)
 				local index = 0
 				while index < nlen + ndist do
-					local sym = decode(lencode, "invalid code lengths set")
+					-- a set of no code gives lengths of 0, for a bit each, until there's no end-of-block code
+					local sym = if lencode.empty then bits(1) * 0 else decode(lencode, "invalid code lengths set")
 					if sym < 16 then
 						index += 1
 						lengths[index] = sym
@@ -372,7 +373,8 @@ function Zlib.inflateRaw(data: buffer, offset: number, length: number, most: num
 end
 
 -- Inflates the zlib stream in `data` (from `offset`, for `length` bytes) as far as it can be read: returns the bytes,
--- and what's wrong with the rest, or nil for a good stream with the right checksum. `most` is inflateRaw's.
+-- and what's wrong with the rest, in zlib's words where zlib has any, or nil for a good stream with the right checksum.
+-- `most` is inflateRaw's.
 function Zlib.inflatePrefix(data: buffer, offset: number?, length: number?, most: number?): (buffer, string?)
 	local pos = offset or 0
 	local limit = pos + (length or (buffer.len(data) - pos))

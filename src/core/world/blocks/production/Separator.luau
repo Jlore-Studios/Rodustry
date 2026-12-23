@@ -1,11 +1,9 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/Separator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the output stat's display.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- Extracts a random item from its results (weighted by their amounts) from an input item
 -- and an input liquid, one every craftTime ticks.
---
--- Partial (port/status.json), erroring "not yet ported": the output stat's display, which needs the UI's tables.
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
 local ConsumeItems = require("../../consumers/ConsumeItems")
@@ -15,6 +13,7 @@ local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
+local StatValues = require("../../meta/StatValues")
 
 local f32 = Num.f32
 
@@ -22,10 +21,6 @@ local Separator = setmetatable({}, Block)
 Separator.__index = Separator
 
 export type Separator = any
-
-local function notPorted(what: string): never
-	error(`Separator: not yet ported ({what})`, 3)
-end
 
 function Separator.construct(self: Separator, name: string)
 	Block.construct(self, name)
@@ -58,11 +53,12 @@ function Separator.setStats(self: Separator)
 		sum += r.amount
 	end
 
-	-- The value is a StatValue (a function) over the weighted results; displaying it needs
-	-- the UI tables, as every StatValue's does. It captures sum, as upstream's does.
-	self.stats:add(Stat.output, function(_table: any)
-		local _sum = sum
-		notPorted("UI")
+	self.stats:add(Stat.output, function(table_: any)
+		for _, stack in self.results do
+			table_
+				:add(StatValues.displayItemPercent(stack.item, Num.toInt(f32(f32(stack.amount / sum) * 100)), true))
+				:padRight(5)
+		end
 	end)
 	self.stats:add(Stat.productionTime, Num.f32(self.craftTime / 60), StatUnit.seconds)
 end

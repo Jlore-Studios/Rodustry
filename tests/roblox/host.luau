@@ -49,11 +49,12 @@ export type World = {
 	contents: { [any]: any },
 	-- What else is in ReplicatedStorage, by name.
 	replicated: { [string]: any },
-	-- What game has besides its services, and Roblox's task library, for the scripts that use them.
+	-- What game has besides its services.
 	game: { [string]: any },
-	task: any,
 	-- Instances that Lune lacks a part of (a TextBox has no events there): what makes the test's own, by class.
 	makers: { [string]: () -> any },
+	-- Roblox's task, as far as the test needs it.
+	task: any,
 	load: (path: string) -> any,
 }
 
@@ -65,6 +66,7 @@ function host.new(): World
 	world.contents = {}
 	world.makers = {}
 	world.game = {}
+	world.task = { wait = function() end }
 	world.replicated = {}
 	local objects = 0
 	world.services = {
@@ -75,8 +77,14 @@ function host.new(): World
 				end
 				return node(ROOTS[name] or error(`ReplicatedStorage has no {name}`))
 			end,
+			FindFirstChild = function(_self: any, name: string): any
+				return world.replicated[name]
+			end,
 		},
 	}
+	function world.game.IsLoaded(): boolean
+		return true
+	end
 	function world.game.GetService(_self: any, name: string): any
 		return world.services[name] or error(`the test gives no {name}`)
 	end
@@ -91,15 +99,16 @@ function host.new(): World
 		local folder = string.match(path, "^(.*)/") :: string
 		local environment: any = {
 			game = world.game,
-			task = world.task,
 			workspace = world.workspace,
+			task = world.task,
 			print = function() end,
 			warn = function(...: any)
 				table.insert(world.warnings, table.concat({ ... } :: { any }, " "))
 			end,
 			require = function(what: any): any
 				if type(what) == "table" then
-					return world.load(what.path)
+					-- A module the test makes up has its value.
+					return if what.value ~= nil then what.value else world.load(what.path)
 				end
 				if string.sub(what, 1, 3) == "../" then
 					return world.load(`{string.match(folder, "^(.*)/")}/{string.sub(what, 4)}`)

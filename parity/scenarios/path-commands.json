@@ -1,0 +1,47 @@
+{
+  "about": "Units that a player sends across a map of walls: small ones, and two too wide for the narrow gap. A gap is built shut on their way, another opened, and they are sent back.",
+  "map": {"width": 64, "height": 48, "floor": "stone", "tiles": [
+    {"x": 20, "x2": 21, "y": 0, "y2": 17, "block": "stone-wall"},
+    {"x": 20, "x2": 21, "y": 19, "y2": 38, "block": "stone-wall"},
+    {"x": 40, "x2": 41, "y": 8, "y2": 30, "block": "stone-wall"},
+    {"x": 40, "x2": 41, "y": 32, "y2": 47, "block": "stone-wall"},
+    {"x": 28, "x2": 32, "y": 20, "y2": 26, "floor": "deep-water"},
+    {"x": 46, "x2": 50, "y": 12, "y2": 16, "floor": "sand-floor", "block": "sand-wall"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false, "unitCap": 50},
+  "blocks": [
+    {"block": "core-shard", "x": 6, "y": 40},
+    {"block": "core-shard", "team": "crux", "x": 58, "y": 4},
+    {"block": "copper-wall", "team": "crux", "x": 40, "y": 31},
+    {"block": "copper-wall", "x": 30, "y": 30},
+    {"block": "titanium-wall-large", "x": 26, "y": 14}
+  ],
+  "units": [
+    {"type": "dagger", "x": 5, "y": 18, "moveTo": [56, 30]},
+    {"type": "mace", "x": 7, "y": 10, "moveTo": [56, 34]},
+    {"type": "fortress", "x": 8, "y": 24, "moveTo": [56, 24]},
+    {"type": "scepter", "x": 10, "y": 32, "moveTo": [34, 34]},
+    {"type": "nova", "x": 5, "y": 14, "moveTo": [30, 23]},
+    {"type": "crawler", "x": 12, "y": 6, "moveTo": [48, 14]}
+  ],
+  "actions": [
+    {"tick": 150, "do": "place", "block": "copper-wall", "x": 20, "y": 18},
+    {"tick": 151, "do": "place", "block": "copper-wall", "x": 21, "y": 18},
+    {"tick": 420, "do": "remove", "x": 21, "y": 18},
+    {"tick": 421, "do": "remove", "x": 20, "y": 18},
+    {"tick": 600, "do": "unit", "unit": 0, "moveTo": [6, 4]},
+    {"tick": 600, "do": "unit", "unit": 2, "moveTo": [6, 6]},
+    {"tick": 700, "do": "unit", "unit": 5, "moveTo": [28, 40]}
+  ],
+  "ticks": 1500,
+  "sample": 60,
+  "metrics": ["unitList", "builds", "rand"],
+  "probe": {
+    "dagger": ["vel.x", "vel.y", "baseRotation()", "controller().targetPos"],
+    "mace": ["vel.x", "vel.y", "baseRotation()", "controller().targetPos"],
+    "fortress": ["vel.x", "vel.y", "baseRotation()", "controller().targetPos"],
+    "scepter": ["vel.x", "vel.y", "baseRotation()", "controller().targetPos"],
+    "nova": ["vel.x", "vel.y", "baseRotation()", "controller().targetPos"],
+    "crawler": ["vel.x", "vel.y", "controller().targetPos"]
+  }
+}

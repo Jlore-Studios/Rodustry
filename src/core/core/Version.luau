@@ -8,6 +8,7 @@ local ObjectMap = require("../arc/struct/ObjectMap")
 local PropertiesUtils = require("../arc/util/io/PropertiesUtils")
 local StringReader = require("../java/StringReader")
 local Strings = require("../arc/util/Strings")
+local Upstream = require("../Upstream")
 
 local Version = {
 	-- Build type. 'official' for official releases; 'custom' or 'bleeding edge' are also used.
@@ -29,6 +30,10 @@ local Version = {
 	-- Whether version loading is enabled.
 	enabled = true,
 }
+
+-- Rodustry's own version.properties: upstream's numbers, and a type that says it isn't upstream's build. A client and its
+-- server both give init this one.
+Version.RODUSTRY = `type=Rodustry\nnumber=8\nmodifier=release\nbuild={string.sub(Upstream.MINDUSTRY_TAG, 2)}\n`
 
 function Version.init(properties: string)
 	if not Version.enabled then

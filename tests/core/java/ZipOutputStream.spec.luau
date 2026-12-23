@@ -82,11 +82,26 @@ return {
 			error(e, 0)
 		end
 	end,
+	["an offset without a length writes it all"] = function()
+		local out = ByteArrayOutputStream.new()
+		local zip = ZipOutputStream.new(out)
+		zip:putNextEntry(ZipFile.ZipEntry.new("a"));
+		(zip :: any):write(buffer.fromstring("abc"), 1)
+		zip:close()
+		local all = ByteArrayOutputStream.new()
+		zip = ZipOutputStream.new(all)
+		zip:putNextEntry(ZipFile.ZipEntry.new("a"))
+		zip:write(buffer.fromstring("abc"))
+		zip:close()
+		assert.equal(hex(out:toByteArray()), hex(all:toByteArray()))
+	end,
 	["a range outside the bytes, and a time past 2099, error"] = function()
 		local zip = ZipOutputStream.new(ByteArrayOutputStream.new())
-		assert.errors(function()
-			zip:write(buffer.create(3), 2, 2)
-		end, "IndexOutOfBoundsException")
+		for _, range in { { 2, 2 }, { -1, 2 }, { 2, -1 }, { 0, 4 } } do
+			assert.errors(function()
+				zip:write(buffer.create(3), range[1], range[2])
+			end, "IndexOutOfBoundsException")
+		end
 		assert.errors(function()
 			local entry = ZipFile.ZipEntry.new("a")
 			entry:setTime(4102444800000)
