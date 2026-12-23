@@ -446,9 +446,9 @@ end
 tests["sprites, sounds, music and schematics by name are Java's"] = withFiles(function()
 	Core.atlas = Sprites.atlas()
 	Vars.headless = false
-	local drawn = TextureAtlas.AtlasRegion.new(Texture.new(images.image(32, 32, 1, 1)), 0, 0, 32, 32)
-	drawn.name = "drawn"
-	Icon.icons:put("some", TextureRegionDrawable.new(drawn))
+	local sprite = TextureAtlas.AtlasRegion.new(Texture.new(images.image(32, 32, 1, 1)), 0, 0, 32, 32)
+	sprite.name = "drawn"
+	Icon.icons:put("some", TextureRegionDrawable.new(sprite))
 	local tree, assets = Vars.tree, Core.assets
 	Vars.tree = FileTree.new()
 	for _, name in { "schematics/one.msch", "sounds/beep.ogg", "music/tune.mp3" } do

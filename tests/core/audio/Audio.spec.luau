@@ -631,8 +631,8 @@ return {
 						end,
 					}
 				end,
-				loadMusic = function(_: any, name: string): any
-					return { name = name }
+				loadMusic = function(_: any, file: string): any
+					return { name = file }
 				end,
 			}
 			table.insert(loaded, SoundControl.findMusic("another"))
