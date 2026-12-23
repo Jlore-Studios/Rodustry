@@ -22,6 +22,7 @@ local shared = ReplicatedStorage:WaitForChild("RodustryShared")
 local Api = require(rodustry:WaitForChild("api")) :: any
 local core = rodustry:WaitForChild("core")
 local Config = (require(core:WaitForChild("net"):WaitForChild("Administration")) :: any).Config
+local Groups = require(core:WaitForChild("gen"):WaitForChild("Groups")) :: any
 local Map = require(core:WaitForChild("maps"):WaitForChild("Map")) :: any
 local NetworkIO = require(core:WaitForChild("net"):WaitForChild("NetworkIO")) :: any
 local PacketCodec = require(rodustry:WaitForChild("net"):WaitForChild("PacketCodec")) :: any
@@ -29,6 +30,8 @@ local Plain = require(shared:WaitForChild("Plain")) :: any
 local RateLimit = require(shared:WaitForChild("RateLimit")) :: any
 local StringMap = require(core:WaitForChild("arc"):WaitForChild("struct"):WaitForChild("StringMap")) :: any
 local Team = require(core:WaitForChild("game"):WaitForChild("Team")) :: any
+local Units = require(core:WaitForChild("entities"):WaitForChild("Units")) :: any
+local Code = require("./Code")
 local Modes = require("./Modes")
 local Texts = require("./Texts")
 local Vars = require(core:WaitForChild("Vars")) :: any
@@ -219,6 +222,8 @@ function Game.begin(self: Game)
 	self.allowed = if self.world:status().round ~= nil then { Vars.state.rules.planet.name } else options.planets
 	Modes.serve(self.world)
 	for _, seat in self.seats do
+		-- What waited was for the old one.
+		self.options.texts:leave(seat.player)
 		if seat.inside then
 			-- As upstream's WorldReloader has the clients leave the old world, before it sends them the new one.
 			send(self, seat, { call = "worldDataBegin" })
@@ -287,6 +292,7 @@ local function hear(self: Game)
 				if seat.id == event.player then
 					-- The world let them go.
 					seat.inside = false
+					self.options.texts:leave(seat.player)
 				end
 			end
 		elseif event.type == "roundOver" then
@@ -304,6 +310,7 @@ local function leave(self: Game, seat: Seat)
 	seat.waiting = false
 	if seat.inside then
 		seat.inside = false
+		self.options.texts:leave(seat.player)
 		self.world:leave(seat.id)
 		-- Now, since they may be in again before the next tick.
 		hear(self)
@@ -340,6 +347,39 @@ local function enter(self: Game, player: Player, intent: any)
 	join(self, seated)
 end
 
+-- The building that a tileConfig is for, if the player may set it.
+local function buildingOf(seat: Seat, intent: any): any?
+	local at = intent.build
+	if type(at) ~= "table" or type(at.x) ~= "number" or type(at.y) ~= "number" then
+		return nil
+	end
+	local build = Vars.world:build(at.x, at.y)
+	if build == nil then
+		return nil
+	end
+	for _, player in Groups.player do
+		if player:uuid() == seat.id then
+			return if Units.canInteract(player, build) then build else nil
+		end
+	end
+	return nil
+end
+
+-- A program that waited, with the links its processor has now: the editor doesn't change them, and what was linked since
+-- is.
+local function relinked(intent: any): any
+	local build = Vars.world:build(intent.build.x, intent.build.y)
+	local bytes = if build.relativeConnections == nil
+		then nil
+		else Code.relink(intent.value.bytes, build:relativeConnections())
+	if bytes == nil then
+		return intent
+	end
+	local out = table.clone(intent)
+	out.value = { bytes = bytes }
+	return out
+end
+
 -- Does what a player's client sent. Whatever makes no sense, or can't be done, is left undone: the client has its own
 -- game, and the server's packets put that right.
 function Game.take(self: Game, player: Player, data: buffer)
@@ -360,21 +400,35 @@ function Game.take(self: Game, player: Player, data: buffer)
 		return
 	end
 	local session, round = seat.session, self.round
-	self.options.texts:pass(player, intent, function(clean: any)
-		-- While the filter had it, they may have left, or a new round begun.
-		if seat.inside and seat.session == session and self.round == round then
-			self.world:apply(seat.id, clean)
+	-- While the filter had it, they may have left, or a new round begun.
+	local function here(): boolean
+		return seat.inside and seat.session == session and self.round == round
+	end
+	self.options.texts:pass(player, intent, function(clean: any, waited: boolean)
+		if here() then
+			self.world:apply(seat.id, if waited then relinked(clean) else clean)
 		end
-	end)
+	end, {
+		build = function(): any
+			return if here() then buildingOf(seat, intent) else nil
+		end,
+		waits = function()
+			if here() then
+				self.options.link:event(player, "textWaits", intent.build)
+			end
+		end,
+	})
 end
 
--- Tells a player's client that a text of theirs wasn't taken, and what the building they set it on really says.
-function Game.refuse(self: Game, player: Player, why: Texts.Refusal, intent: any)
+-- Tells a player's client that a text of theirs wasn't taken, and what the building they set it on really says. If it is a
+-- program that waited, others may have been written since: the client hears which building it was for.
+function Game.refuse(self: Game, player: Player, why: Texts.Refusal, intent: any, waited: boolean?)
 	local seat = seatOf(self, player)
 	if seat == nil or not seat.inside then
 		return
 	end
-	self.options.link:event(player, "textRefused", why)
+	local told: any = if waited then { why = why, build = intent.build } else why
+	self.options.link:event(player, "textRefused", told)
 	if intent.type == "tileConfig" then
 		self.world:apply(seat.id, { type = "requestBlockSnapshot", pos = intent.build })
 	end
@@ -399,6 +453,7 @@ local function update(self: Game)
 			return
 		end
 	end
+	self.options.texts:update()
 	self.world:step(1)
 	if self.age % Game.STANDING_TICKS == 0 then
 		local standing = Modes.standing(self.world, self.world:players())

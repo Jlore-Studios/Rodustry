@@ -33,9 +33,13 @@ Players.CharacterAutoLoads = false
 Files.serve(os.clock)
 
 local current: Game.Game
-local texts = Texts.new(TextFilter.new(), os.clock, function(player: Player, why: Texts.Refusal, intent: any)
-	current:refuse(player, why, intent)
-end)
+local texts = Texts.new(
+	TextFilter.new(),
+	os.clock,
+	function(player: Player, why: Texts.Refusal, intent: any, waited: boolean)
+		current:refuse(player, why, intent, waited)
+	end
+)
 texts:serve()
 -- This script doesn't yield before the world is there, so no intent comes too early.
 local link = Link.new(function(player: Player, intent: buffer)

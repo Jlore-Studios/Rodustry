@@ -104,7 +104,7 @@ end
 local provider: HostNet.HostNet
 local link = Link.new(function(packet: buffer)
 	provider:receive(packet)
-end, { textRefused = Notices.refused, notKept = Notices.notKept })
+end, { textRefused = Notices.refused, textWaits = Notices.waits, notKept = Notices.notKept })
 provider = HostNet.new(link :: any)
 app:addListener(Launcher.new(stage, screen, provider))
 app.recover = function()

@@ -56,6 +56,12 @@ function RateLimit.take(self: RateLimit, who: any, cost: number, now: number): b
 	return true
 end
 
+-- Whether take() would get as many now.
+function RateLimit.has(self: RateLimit, who: any, cost: number, now: number): boolean
+	local bucket = self.buckets[who]
+	return bucket == nil or math.min(self.burst, bucket.tokens + math.max(0, now - bucket.at) * self.perSecond) >= cost
+end
+
 -- Takes cost tokens whether the bucket holds them or not, for what is known only once it is done: until as many have
 -- come in again, take() gets none.
 function RateLimit.drain(self: RateLimit, who: any, cost: number, now: number)

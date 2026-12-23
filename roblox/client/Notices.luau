@@ -4,6 +4,7 @@
 -- texts are English in every language: upstream's bundles have none for them.
 --
 --   Notices.refused("filter")     the server didn't take a text (Link's event textRefused)
+--   Notices.waits(place)          a program waits on the server for the player's next new text (textWaits)
 --   Notices.keepCode(dialog)      a processor's program that wasn't taken stays in the clipboard, from LogicDialog
 --   Notices.notKept("saves/1")    a file has no room (notKept), or nothing more is kept, for nil
 --   Notices.notSaving()           the files of the last visit couldn't be loaded (Kept.get)
@@ -37,6 +38,7 @@ local REFUSED: { [string]: string } = {
 	chat = "To talk, use Roblox's chat (its button at the top, or the / key). This one is for commands.",
 	code = "This can't be used here: it is too long, or has words that Roblox's filter changes.",
 	filter = "Roblox's text filter can't be reached. Try again later.",
+	often = "You are changing programs too quickly.",
 	soon = "Wait a minute before you change this text again.",
 }
 
@@ -58,6 +60,14 @@ end
 local written: string?, writtenAt = nil, 0
 -- For how long a refusal can be of it: the server asks Roblox's filter first.
 local ANSWER = 10 * 60
+-- Those that wait on the server, by their processors' places, and how many there are.
+local waiting: { [string]: string }, waitingCount = {}, 0
+-- More than the server has wait (Texts.MOST_LATER). It doesn't say when one is through.
+local MOST_WAITING = 50
+
+local function placeOf(at: { x: number, y: number }): string
+	return `{at.x} {at.y}`
+end
 
 function Notices.keepCode(dialog: any)
 	-- show(code, executor, privileged, modified) has modified hear a program that changed.
@@ -73,13 +83,42 @@ function Notices.keepCode(dialog: any)
 	end
 end
 
--- A notice that only shows during a game, which is where texts are written. The server puts the old program back into a
--- processor whose new one it refused, so what the player wrote is in the clipboard then, and not lost.
-function Notices.refused(why: string)
-	local text = REFUSED[why] or `This text wasn't taken: {why}`
-	if written ~= nil and why ~= "chat" and Time.globalTime - writtenAt < ANSWER then
-		Core.app:setClipboardText(written)
+-- A program has new words too soon after the last text: it runs, and others see it, when its minute is over.
+function Notices.waits(at: { x: number, y: number })
+	if written ~= nil then
+		if waitingCount >= MOST_WAITING then
+			waiting, waitingCount = {}, 0
+		end
+		if waiting[placeOf(at)] == nil then
+			waitingCount += 1
+		end
+		waiting[placeOf(at)] = written
 		written = nil
+	end
+	Vars.ui:showInfoToast("Saved. With new words in it, it starts in a minute or so.", Notices.SECONDS)
+end
+
+-- A notice that only shows during a game, which is where texts are written. The server puts the old program back into a
+-- processor whose new one it refused, so what the player wrote is in the clipboard then, and not lost. Of a program that
+-- waited it says whose it was.
+function Notices.refused(refusal: string | { why: string, build: { x: number, y: number } })
+	local why: string, code: string?
+	if type(refusal) == "table" then
+		local place = placeOf(refusal.build)
+		why, code = refusal.why, waiting[place]
+		if code ~= nil then
+			waiting[place] = nil
+			waitingCount -= 1
+		end
+	else
+		why = refusal
+		if why ~= "chat" and written ~= nil and Time.globalTime - writtenAt < ANSWER then
+			code, written = written, nil
+		end
+	end
+	local text = REFUSED[why] or `This text wasn't taken: {why}`
+	if code ~= nil then
+		Core.app:setClipboardText(code)
 		text ..= "\nYour program is in the game's clipboard: Edit, Load from Clipboard."
 	end
 	Vars.ui:showInfoToast(text, Notices.SECONDS)
