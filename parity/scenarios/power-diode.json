@@ -1,0 +1,29 @@
+{
+  "about": "Two graphs with batteries of unlike charge and a diode from one to the other, then a drain on the full side.",
+  "pending": "the world's tiles and buildings (world), power (power)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "battery", "x": 4, "y": 8, "power": 0.9},
+    {"block": "battery", "x": 5, "y": 8, "power": 0.9},
+    {"block": "diode", "x": 6, "y": 8, "rotation": 0},
+    {"block": "battery", "x": 7, "y": 8, "power": 0.1},
+    {"block": "battery-large", "x": 9, "y": 8},
+    {"block": "power-node", "x": 5, "y": 10, "config": {"points": [[-1, -2]]}},
+    {"block": "diode", "x": 4, "y": 14, "rotation": 2},
+    {"block": "battery", "x": 3, "y": 14, "power": 0.8},
+    {"block": "battery", "x": 5, "y": 14, "power": 0.2}
+  ],
+  "actions": [
+    {"tick": 60, "do": "place", "block": "power-void", "x": 4, "y": 9},
+    {"tick": 100, "do": "damage", "x": 6, "y": 8, "amount": 5}
+  ],
+  "ticks": 160,
+  "sample": 10,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "battery": ["power.graph.getSatisfaction()", "power.graph.getBatteryStored()"],
+    "battery-large": ["power.graph.getSatisfaction()", "power.graph.getBatteryStored()"],
+    "diode": ["enabled"]
+  }
+}

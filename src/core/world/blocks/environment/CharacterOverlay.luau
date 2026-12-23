@@ -1,17 +1,21 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/CharacterOverlay.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: chars and charToData; no drawing, Tile or UI.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but the drawing, the UI and onPicked.
 
 -- A floor overlay that draws one character of a reduced set per tile, set in the editor.
 --
 -- The translation: charToData takes a Java char (a UTF-16 unit) as a number, and returns a Java byte as a number.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawBase and drawPlanRegion
--- (rendering), the editor's text field (buildEditorConfig), what reads or sets a Tile's or a plan's data (getConfig,
--- placeEnded, editorPicked, onPicked), and the packed overlay data (CharOverlayData), which comes with the Tile.
--- The letter regions stay nil.
+-- CharOverlayData is the packer upstream's annotation processor generates from CharOverlayDataStruct: a byte that holds
+-- the character in its low 6 bits and the rotation in the top 2. A config that is an Integer in Java is a whole number
+-- here.
+--
+-- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawBase
+-- and drawPlanRegion (rendering), the editor's text field (buildEditorConfig) and onPicked, which sets the player's
+-- input (Vars.control). The letter regions stay nil.
 local Character = require("../../../java/Character")
 local Color = require("../../../arc/graphics/Color")
+local Num = require("../../../java/Num")
 local OverlayFloor = require("./OverlayFloor")
 
 local CharacterOverlay = setmetatable({}, OverlayFloor)
@@ -21,6 +25,21 @@ export type CharacterOverlay = any
 
 local function notPorted(what: string): never
 	error(`CharacterOverlay: not yet ported ({what})`, 3)
+end
+
+local CharOverlayData = {}
+CharacterOverlay.CharOverlayData = CharOverlayData
+
+function CharOverlayData.get(character: number, rotation: number): number
+	return Num.int8(bit32.bor(bit32.band(character, 0x3f), bit32.lshift(bit32.band(rotation, 0x3), 6)))
+end
+
+function CharOverlayData.character(data: number): number
+	return bit32.band(data, 0x3f)
+end
+
+function CharOverlayData.rotation(data: number): number
+	return bit32.band(bit32.rshift(data, 6), 0x3)
 end
 
 -- A special reduced character set that fits in 6 bits! It is not ASCII!
@@ -59,9 +78,8 @@ function CharacterOverlay.drawBase(_self: CharacterOverlay, _tile: any)
 	notPorted("rendering")
 end
 
-function CharacterOverlay.getConfig(_self: CharacterOverlay, _tile: any): any
-	-- (int)tile.overlayData
-	return notPorted("Tile")
+function CharacterOverlay.getConfig(_self: CharacterOverlay, tile: any): any
+	return tile.overlayData
 end
 
 function CharacterOverlay.drawPlanRegion(_self: CharacterOverlay, _plan: any, _list: any)
@@ -70,27 +88,23 @@ end
 
 function CharacterOverlay.onPicked(_self: CharacterOverlay, _tile: any)
 	-- Vars.control.input.rotation = CharOverlayData.rotation(tile.overlayData)
-	notPorted("Tile")
+	notPorted("Vars.control")
 end
 
 function CharacterOverlay.buildEditorConfig(_self: CharacterOverlay, _table: any)
 	notPorted("UI")
 end
 
-function CharacterOverlay.placeEnded(
-	_self: CharacterOverlay,
-	_tile: any,
-	_builder: any,
-	_rotation: number,
-	_config: any
-)
-	-- tile.overlayData = CharOverlayData.get(data, rotation)
-	notPorted("Tile")
+function CharacterOverlay.placeEnded(_self: CharacterOverlay, tile: any, _builder: any, rotation: number, config: any)
+	local data = 0
+	if type(config) == "number" and config % 1 == 0 then
+		data = Num.int8(config)
+	end
+	tile.overlayData = CharOverlayData.get(data, Num.int8(rotation))
 end
 
-function CharacterOverlay.editorPicked(_self: CharacterOverlay, _tile: any)
-	-- lastConfig = (int)CharOverlayData.character(tile.overlayData)
-	notPorted("Tile")
+function CharacterOverlay.editorPicked(self: CharacterOverlay, tile: any)
+	self.lastConfig = CharOverlayData.character(tile.overlayData)
 end
 
 return CharacterOverlay
