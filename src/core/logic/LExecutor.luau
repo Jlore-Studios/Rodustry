@@ -1319,10 +1319,9 @@ function FetchI.run(self: any, _exec: LExecutor)
 	if type == FetchType.unit then
 		result:setobj(at(if isUnitType(extra) then data:unitCache(extra) else data.units))
 	elseif type == FetchType.player then
-		if at(data.players) ~= nil then
-			notPorted("Player, M9")
-		end
-		result:setobj(nil)
+		local player = at(data.players)
+		local unit: any = if player == nil then nil else player:unit()
+		result:setobj(if EntityProcess.is(unit, "BlockUnitComp") then unit.tile else unit)
 	elseif type == FetchType.core then
 		result:setobj(at(data.cores))
 	elseif type == FetchType.build then
@@ -1773,7 +1772,10 @@ function FlushMessageI.run(self: any, exec: LExecutor)
 
 	local text = UI.formatIcons(exec.textBuffer:toString())
 	if string.sub(text, 1, 1) == "@" then
-		notPorted("Core.bundle")
+		local substr = string.sub(text, 2)
+		if Core.bundle:has(substr) then
+			text = Core.bundle:get(substr)
+		end
 	end
 
 	--TODO desync?
@@ -2078,7 +2080,17 @@ function LocalePrintI.run(self: any, exec: LExecutor)
 	end
 
 	if self.name.isobj then
-		notPorted("MapLocales")
+		local name = PrintI.toString(self.name.objval)
+
+		local mapLocales = Vars.state.mapLocales
+		local strValue: string
+		if Vars.mobile and mapLocales:containsProperty(name .. ".mobile") then
+			strValue = mapLocales:getProperty(name .. ".mobile")
+		else
+			strValue = mapLocales:getProperty(name)
+		end
+
+		exec.textBuffer:append(strValue)
 	end
 end
 

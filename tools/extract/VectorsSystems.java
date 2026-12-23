@@ -45,6 +45,8 @@ public class VectorsSystems{
             java.nio.file.Files.write(dir.resolve("logicblocks.json"), blocks().getBytes(StandardCharsets.UTF_8));
             java.nio.file.Files.write(dir.resolve("logiceditor.json"), restoring(VectorsSystems::editor).getBytes(StandardCharsets.UTF_8));
             java.nio.file.Files.write(dir.resolve("logicdraws.json"), restoring(VectorsSystems::draws).getBytes(StandardCharsets.UTF_8));
+            java.nio.file.Files.write(dir.resolve("logicdisplays.json"), restoring(VectorsSystems::displays).getBytes(StandardCharsets.UTF_8));
+            java.nio.file.Files.write(dir.resolve("logicclient.json"), restoring(VectorsSystems::clients).getBytes(StandardCharsets.UTF_8));
             return "";
         });
     }
@@ -2363,5 +2365,416 @@ public class VectorsSystems{
         arc.graphics.g2d.Draw.rect("plain", 1f, 2f);
         arc.graphics.g2d.Lines.line(3f, 4f, 5f, 6f);
         return VectorsView.take();
+    }
+
+    // What the displays draw: upstream's own batch and frame buffers, with a batch that writes down the corners of what
+    // reaches its mesh, and a Gl that writes down which buffer that goes into. A buffer is "buffer 1", "buffer 2", ...
+    // by when it was first drawn into, and "screen" is the screen.
+
+    static final java.util.List<String> shown = new ArrayList<>();
+    static final Map<Integer, String> bufferNames = new HashMap<>();
+    /** By a buffer's handle, that of its texture. */
+    static final Map<Integer, Integer> bufferTextures = new HashMap<>();
+    static int handles, bound;
+    static float[] clearing;
+
+    static String bufferName(int handle){
+        return handle == 0 ? "screen" : bufferNames.computeIfAbsent(handle, h -> "buffer " + (bufferNames.size() + 1));
+    }
+
+    static GL20 displayGl(){
+        return (GL20)java.lang.reflect.Proxy.newProxyInstance(VectorsSystems.class.getClassLoader(), new Class[]{GL20.class}, (proxy, method, args) -> {
+            switch(method.getName()){
+                case "glGenFramebuffer", "glGenTexture" -> { return ++handles; }
+                case "glCheckFramebufferStatus" -> { return GL20.GL_FRAMEBUFFER_COMPLETE; }
+                case "glBindFramebuffer" -> bound = (int)args[1];
+                case "glFramebufferTexture2D" -> bufferTextures.put(bound, (Integer)args[3]);
+                // A buffer is bound as it is made, too, but only a begin or an end sets the viewport.
+                case "glViewport" -> shown.add("[\"into\", " + quote(bufferName(bound)) + "]");
+                case "glClearColor" -> clearing = new float[]{(float)args[0], (float)args[1], (float)args[2], (float)args[3]};
+                case "glClear" -> shown.add("[\"clear\", " + VectorsView.f(clearing[0]) + ", " + VectorsView.f(clearing[1]) + ", " + VectorsView.f(clearing[2]) + ", " + VectorsView.f(clearing[3]) + "]");
+                case "glDeleteFramebuffer" -> shown.add("[\"dispose\", " + quote(bufferName((int)args[0])) + "]");
+            }
+            Class<?> type = method.getReturnType();
+            return type == int.class ? (Object)0 : type == boolean.class ? (Object)false : type == float.class ? (Object)0f : null;
+        });
+    }
+
+    static String mat(Mat m){
+        StringJoiner out = new StringJoiner(", ", "[", "]");
+        for(float v : m.val) out.add(quote(f(v)));
+        return out.toString();
+    }
+
+    static final class Screen extends arc.graphics.g2d.SpriteBatch{
+        final float[] corners = new float[24];
+        String projected = "", transformed = "";
+
+        Screen(){
+            super(0);
+        }
+
+        @Override
+        protected void discard(){
+        }
+
+        void corners(Texture texture, float[] v, int offset, int count){
+            String projection = mat(getProjection()), transform = mat(getTransform());
+            if(!projection.equals(projected)) shown.add("[\"proj\", " + projection + "]");
+            if(!transform.equals(transformed)) shown.add("[\"trans\", " + transform + "]");
+            projected = projection;
+            transformed = transform;
+            String name = texture.toString();
+            if(!(texture instanceof VectorsView.Tex)){
+                for(var entry : bufferTextures.entrySet()) if(entry.getValue() == texture.getTextureObjectHandle()) name = bufferName(entry.getKey());
+            }
+            // A screen's layer has the buffer's identity hash in it, which differs from run to run.
+            float layer = sort ? 0f : z > mindustry.graphics.Layer.block + 0.0005f && z < mindustry.graphics.Layer.block + 0.0115f ? -1f : z;
+            for(int i = offset; i < offset + count; i += 24){
+                StringBuilder s = new StringBuilder("[\"q\", " + quote(name) + ", " + VectorsView.full(layer) + ", " + VectorsView.blend(blending) + ", " + VectorsView.bits(v[i + 5]));
+                for(int c = i; c < i + 24; c += 6){
+                    s.append(", ").append(VectorsView.f(v[c])).append(", ").append(VectorsView.f(v[c + 1])).append(", ").append(VectorsView.bits(v[c + 2]))
+                        .append(", ").append(VectorsView.f(v[c + 3])).append(", ").append(VectorsView.f(v[c + 4]));
+                }
+                shown.add(s + "]");
+            }
+        }
+
+        @Override
+        protected void drawSuper(Texture texture, float[] vertices, int offset, int count){
+            corners(texture, vertices, offset, count);
+        }
+
+        @Override
+        protected void drawSuper(arc.graphics.g2d.TextureRegion region, float x, float y, float originX, float originY, float width, float height, float rotation){
+            constructVertices(corners, 0, region, x, y, originX, originY, width, height, rotation);
+            corners(region.texture, corners, 0, 24);
+        }
+    }
+
+    static long frame;
+
+    static String displays() throws Exception{
+        VectorsView.setup();
+        arc.graphics.Gl.reset();
+        Core.gl = Core.gl20 = displayGl();
+        Core.graphics = new arc.mock.MockGraphics(){
+            @Override
+            public long getFrameId(){
+                return frame;
+            }
+        };
+        for(int i = 0; i < 47; i++) Core.atlas.addRegion("tile-logic-display-" + i, new VectorsView.Tex("tile-logic-display-" + i, 32, 32), 0, 0, 32, 32);
+        for(String name : new String[]{"tile-logic-display-back", "logic-display", "large-logic-display"}) Core.atlas.addRegion(name, new VectorsView.Tex(name, 32, 32), 0, 0, 32, 32);
+        for(String name : new String[]{"tile-logic-display", "logic-display", "large-logic-display"}) Vars.content.block(name).load();
+        // Icons of some shapes, by a content's id.
+        HashMap<UnlockableContent, arc.graphics.g2d.TextureRegion> icons = new HashMap<>();
+        for(var type : ContentType.all) Vars.content.getBy(type).each(c -> {
+            if(c instanceof UnlockableContent u){
+                icons.put(u, u.fullIcon);
+                u.fullIcon = Core.atlas.find(new String[]{"plain", "wide", "half"}[u.id % 3]);
+            }
+        });
+        Vars.renderer = allocate(Renderer.class);
+        Vars.player = null;
+        VectorsView.brief = true;
+        java.util.List<String> scenes = new ArrayList<>();
+        Rand r = new Rand(41);
+        for(int n = 0; n < 24; n++) scenes.add(displayScene(n, r));
+        VectorsView.brief = false;
+        new Site(""); // Disposes of the last scene's buffers while there is a Gl.
+        icons.forEach((content, icon) -> content.fullIcon = icon);
+        return "{\"scenes\": [\n" + String.join(",\n", scenes) + "\n]}\n";
+    }
+
+    static int coordinate(Rand r){
+        return (r.chance(0.1) ? r.random(511) : r.random(100)) * (r.chance(0.2) ? -1 : 1);
+    }
+
+    static int sign(int value){
+        return (Math.abs(value) & 511) | (value < 0 ? 512 : 0);
+    }
+
+    static long command(Rand r){
+        int type;
+        do{
+            type = r.random(0, 15);
+        }while(type == mindustry.world.blocks.logic.LogicDisplay.commandColorPack || type == mindustry.world.blocks.logic.LogicDisplay.commandPrint);
+        int x = coordinate(r), y = coordinate(r), p1 = coordinate(r), p2 = coordinate(r), p3 = coordinate(r), p4 = coordinate(r);
+        if(type == mindustry.world.blocks.logic.LogicDisplay.commandClear || type == mindustry.world.blocks.logic.LogicDisplay.commandColor){
+            x = r.random(255);
+            y = r.random(255);
+            p1 = r.random(255);
+            p2 = r.random(255);
+        }else if(type == mindustry.world.blocks.logic.LogicDisplay.commandStroke){
+            x = r.random(1, 9);
+        }else if(type == mindustry.world.blocks.logic.LogicDisplay.commandPoly || type == mindustry.world.blocks.logic.LogicDisplay.commandLinePoly){
+            p1 = r.random(3, 30);
+        }else if(type == mindustry.world.blocks.logic.LogicDisplay.commandScale){
+            x = r.random(5, 40) * (r.chance(0.2) ? -1 : 1);
+            y = r.random(5, 40);
+        }else if(type == mindustry.world.blocks.logic.LogicDisplay.commandImage){
+            // Another display or this one, one that isn't there, or content of any kind.
+            boolean display = r.chance(0.6);
+            int kind = display ? mindustry.world.blocks.logic.LogicDisplay.displayDrawType : r.random(0, 31);
+            int packed = ((display ? r.random(0, 9) : r.random(0, 60)) << 5) | kind;
+            return mindustry.gen.DisplayCmd.get((byte)type, sign(x), sign(y), packed & 0x3FF, sign(p2), sign(p3), packed >> 10);
+        }
+        return mindustry.gen.DisplayCmd.get((byte)type, sign(x), sign(y), sign(p1), sign(p2), sign(p3), sign(p4));
+    }
+
+    /** A building's proximity is made from a set, in the order of identity hashes. This puts it in that of the edges, as the port has it. */
+    static void orderProximity(Building b){
+        Seq<Building> ordered = new Seq<>();
+        for(var p : Edges.getEdges(b.block.size)){
+            Building other = Vars.world.build(b.tile.x + p.x, b.tile.y + p.y);
+            if(other != null && b.proximity.contains(other)) ordered.addUnique(other);
+        }
+        if(ordered.size != b.proximity.size) throw new IllegalStateException("lost a neighbor");
+        b.proximity.set(ordered);
+    }
+
+    static String displayScene(int n, Rand r) throws Exception{
+        mindustry.gen.Groups.clear();
+        Events.fire(new mindustry.game.EventType.ResetEvent());
+        Site site = new Site("");
+        bufferNames.clear();
+        bufferTextures.clear();
+        shown.clear();
+        // Sorted draws have one tiled display only, which grows tile by tile: the order of two is their hashes'.
+        boolean sorted = n % 3 == 2;
+        Vars.renderer.drawDisplays = true;
+        java.util.List<String> did = new ArrayList<>(), frames = new ArrayList<>();
+        java.util.List<int[]> at = new ArrayList<>(), free = new ArrayList<>();
+        String[] plain = {"logic-display", "large-logic-display", "logic-display"};
+        for(int i = 0; i < 3; i++){
+            int[] p = {5 + i * 9, 30};
+            site.place(plain[i], p[0], p[1]);
+            did.add("[\"place\", " + quote(plain[i]) + ", " + p[0] + ", " + p[1] + "]");
+            at.add(p);
+        }
+        // A blob of tiles, or a row too long for a display.
+        boolean row = n % 8 == 7;
+        int w = row ? 17 : r.random(1, 4), h = row ? 1 : r.random(1, 4);
+        for(int x = 0; x < w; x++) for(int y = 0; y < h; y++) free.add(new int[]{10 + x, 10 + y});
+        // Another, apart from it.
+        if(!sorted) for(int x = 0; x < 3; x++) free.add(new int[]{30 + x, 10});
+        float keep = r.chance(0.5) ? 1f : 0.7f;
+        int first = r.random(1, free.size());
+        for(int[] p : new ArrayList<>(free)){
+            if(sorted ? first-- <= 0 : !r.chance(keep)) continue;
+            free.remove(p);
+            at.add(p);
+            site.place("tile-logic-display", p[0], p[1]);
+            orderProximity(site.at(p[0], p[1]));
+            did.add("[\"place\", \"tile-logic-display\", " + p[0] + ", " + p[1] + "]");
+        }
+
+        Screen screen = new Screen();
+        Core.batch = screen;
+        arc.graphics.g2d.Draw.proj(0f, 0f, 200f, 150f);
+        arc.graphics.g2d.Draw.trans(new Mat());
+        arc.graphics.g2d.Draw.reset();
+        for(int i = 0; i < 7; i++){
+            // The first frame draws what no processor has drawn to.
+            if(i > 0){
+                for(int k = 0; k < 3; k++){
+                    int[] p = at.get(r.random(at.size() - 1));
+                    LongSeq commands = new LongSeq();
+                    StringJoiner text = new StringJoiner(" ", "\"", "\"");
+                    for(int c = r.random(1, 9); c > 0; c--){
+                        long command = command(r);
+                        commands.add(command);
+                        text.add(String.format("%016x", command));
+                    }
+                    ((mindustry.world.blocks.logic.LogicDisplay.LogicDisplayBuild)site.at(p[0], p[1])).draw(commands);
+                    did.add("[\"draw\", " + p[0] + ", " + p[1] + ", " + text + "]");
+                }
+                if(r.chance(0.5) && !free.isEmpty()){
+                    int[] p = free.remove(sorted ? 0 : r.random(free.size() - 1));
+                    at.add(p);
+                    site.place("tile-logic-display", p[0], p[1]);
+                    orderProximity(site.at(p[0], p[1]));
+                    did.add("[\"place\", \"tile-logic-display\", " + p[0] + ", " + p[1] + "]");
+                }
+                if(r.chance(0.4) && at.size() > 1 && !(sorted && at.get(0)[1] != 30)){
+                    int[] p = at.remove(sorted ? 0 : r.random(at.size() - 1));
+                    if(site.at(p[0], p[1]).block.name.startsWith("tile")) free.add(p);
+                    // Those next to it make theirs anew.
+                    Seq<Building> beside = site.at(p[0], p[1]).proximity.copy();
+                    site.remove(p[0], p[1]);
+                    beside.each(VectorsSystems::orderProximity);
+                    did.add("[\"remove\", " + p[0] + ", " + p[1] + "]");
+                }
+                boolean on = r.chance(0.85);
+                Vars.renderer.drawDisplays = on;
+                did.add("[\"show\", " + on + "]");
+            }
+            // What is still to link may wait for a frame, as a display of its own.
+            if(sorted || r.chance(0.85)){
+                for(int[] p : at) site.at(p[0], p[1]).updateTile();
+                did.add("[\"update\"]");
+            }
+            screen.projected = screen.transformed = "";
+            frame++;
+            arc.graphics.g2d.Draw.sort(sorted);
+            for(int[] p : at){
+                arc.graphics.g2d.Draw.z(mindustry.graphics.Layer.block);
+                site.at(p[0], p[1]).draw();
+                arc.graphics.g2d.Draw.reset();
+            }
+            arc.graphics.g2d.Draw.flush();
+            arc.graphics.g2d.Draw.sort(false);
+            java.util.List<String> after = new ArrayList<>();
+            for(int[] p : at){
+                var b = (mindustry.world.blocks.logic.LogicDisplay.LogicDisplayBuild)site.at(p[0], p[1]);
+                StringBuilder s = new StringBuilder(b.index + " " + b.commands.size + " " + b.operations + " " + f(b.color) + " " + f(b.stroke) + " " + b.processing + " " + b.rootDisplay.index);
+                s.append(' ').append((int)b.sense(LAccess.displayWidth)).append(' ').append((int)b.sense(LAccess.displayHeight));
+                s.append(' ').append(b.buffer == null ? "none" : bufferName(b.buffer.getFramebufferHandle())).append(' ').append(b.transform == null ? "null" : mat(b.transform).replace("\"", ""));
+                after.add(quote(s.toString()));
+            }
+            frames.add("{\"did\": " + list(did) + ",\n\"drawn\": " + list(shown) + ",\n\"after\": " + list(after) + "}");
+            did.clear();
+            shown.clear();
+        }
+        return "{\"sorted\": " + sorted + ", \"frames\": " + list(frames) + "}";
+    }
+
+    static final class Jukebox extends mindustry.audio.SoundControl{
+        static arc.audio.Music music;
+        static boolean playing;
+
+        @Override
+        public boolean isPlaying(){
+            return playing;
+        }
+
+        @Override
+        public arc.audio.Music getCurrent(){
+            return music;
+        }
+    }
+
+    /** What instructions read of the client's settings and of players: bundles, the map's locales, and a player's unit. */
+    static String clients() throws Exception{
+        Vars.state = new GameState();
+        String[][] bundle = {{"mission.one", "The first mission"}, {"both", "of the game"}, {"game.mobile", "the game's, on a phone"}, {"empty", ""}};
+        String[][] en = {{"both", "of the map"}, {"only", "English"}, {"touch", "click"}, {"touch.mobile", "tap"}, {"long", "0123456789".repeat(41)}};
+        String[][] de = {{"both", "der Karte"}, {"touch", "klicken"}, {"dagger", "Dolch"}, {"empty", ""}};
+        Core.bundle = I18NBundle.createEmptyBundle();
+        ObjectMap<String, String> properties = new ObjectMap<>();
+        for(String[] entry : bundle) properties.put(entry[0], entry[1]);
+        Core.bundle.setProperties(properties);
+        StringMap english = new StringMap(), german = new StringMap();
+        for(String[] entry : en) english.put(entry[0], entry[1]);
+        for(String[] entry : de) german.put(entry[0], entry[1]);
+        Object locale = Core.settings.get("locale", "default");
+        boolean mobile = Vars.mobile;
+        java.util.List<String> cases = new ArrayList<>();
+        String[] codes = {
+            "localeprint \"both\"", "localeprint \"only\"\nlocaleprint \"touch\"", "localeprint \"nothing\"", "localeprint \"mission.one\"", "localeprint \"game\"", "localeprint \"empty\"\nprint \"|\"",
+            "localeprint @dagger", "localeprint null", "localeprint 5", "localeprint @copper", "localeprint \"long\"\nlocaleprint \"both\"", "print \"a\"\nlocaleprint \"touch\"\nprint \"b\"",
+            "print \"@mission.one\"\nmessage mission 3 s", "print \"@both\"\nmessage mission 3 s", "print \"@nothing\"\nmessage mission 3 s", "print \"@\"\nmessage mission 3 s", "print \"@empty\"\nmessage mission 3 s",
+            "print \"x @both\"\nmessage mission 3 s",
+        };
+        for(String language : new String[]{"en", "de", "xx"}){
+            for(boolean phone : new boolean[]{false, true}){
+                for(String code : codes){
+                    Vars.state = new GameState();
+                    Vars.state.mapLocales.put("en", english);
+                    Vars.state.mapLocales.put("de", german);
+                    Vars.logicVars.update();
+                    Core.settings.put("locale", language);
+                    Vars.mobile = phone;
+                    LExecutor exec = new LExecutor();
+                    exec.privileged = true;
+                    exec.load(LAssembler.assemble(code, true));
+                    for(int i = 0; i < exec.instructions.length; i++) exec.runOnce();
+                    cases.add("{\"locale\": " + quote(language) + ", \"mobile\": " + phone + ", \"code\": " + quote(code) + ", \"text\": " + quote(exec.textBuffer.toString())
+                        + ", \"mission\": " + quote(String.valueOf(Vars.state.rules.mission)) + "}");
+                }
+            }
+        }
+        Vars.mobile = mobile;
+        Core.settings.put("locale", locale);
+
+        // Players: one with a unit, one with none, and one who controls a building.
+        Site site = new Site("");
+        site.place("duo", 10, 10);
+        java.util.List<String> fetched = new ArrayList<>();
+        Unit flare = UnitTypes.flare.create(Team.all[1]);
+        var block = (mindustry.gen.BlockUnitUnit)((mindustry.world.blocks.ControlBlock)site.at(10, 10)).unit();
+        for(Unit unit : new Unit[]{flare, null, block}){
+            var player = mindustry.gen.Player.create();
+            if(unit != null) player.unit(unit);
+            Vars.state.teams.get(Team.all[1]).players.add(player);
+        }
+        for(int i = -1; i < 4; i++){
+            LExecutor exec = new LExecutor();
+            exec.privileged = true;
+            exec.load(LAssembler.assemble("fetch player p @sharded " + i + "\nfetch playerCount c @sharded 0", true));
+            exec.runOnce();
+            exec.runOnce();
+            Object got = exec.optionalVar("p").objval;
+            fetched.add("[" + i + ", " + quote(got == null ? "null" : got == flare ? "flare" : got == site.at(10, 10) ? "duo" : "other") + ", " + (int)exec.optionalVar("c").numval + "]");
+        }
+        // The variables of a client, by its player, its sound and its network. A step keeps what the last one set.
+        java.util.List<String> updates = new ArrayList<>();
+        Vars.control = allocate(Control.class);
+        Vars.control.sound = allocate(Jukebox.class);
+        Vars.state.data = new mindustry.mod.DataManager(){
+            @Override
+            public String getAudioName(arc.files.Fi file){
+                return file.name().equals("asset.ogg") ? "a map's own" : null;
+            }
+        };
+        Object[][] steps = {
+            {null, "en", 1, null, false, null, false, "none"},
+            {"frog", "en", 1, null, false, null, false, "server"},
+            {"frog", "de", 2, flare, true, "game1.mp3", true, "client"},
+            {"[red]a b", "pt_BR", 0, flare, false, "asset.ogg", false, "none"},
+            {"frog", "de", 1, null, true, "", true, "server"},
+            {null, "en", 1, null, false, null, false, "client"},
+        };
+        mindustry.net.Net net = Vars.net;
+        Vars.net = new mindustry.net.Net(null);
+        for(Object[] step : steps){
+            Vars.player = null;
+            if(step[0] != null){
+                Vars.player = mindustry.gen.Player.create();
+                Vars.player.name = (String)step[0];
+                Vars.player.locale = (String)step[1];
+                if(step[3] != null) poke(Vars.player, mindustry.gen.Player.class, "unit", step[3]);
+                poke(Vars.player, mindustry.gen.Player.class, "team", Team.all[(int)step[2]]);
+            }
+            Vars.mobile = (boolean)step[4];
+            Jukebox.music = step[5] == null ? null : allocate(arc.audio.Music.class);
+            if(step[5] != null && !step[5].equals("")) Jukebox.music.file = new arc.files.Fi("music/" + step[5]);
+            Jukebox.playing = (boolean)step[6];
+            poke(Vars.net, mindustry.net.Net.class, "active", !step[7].equals("none"));
+            poke(Vars.net, mindustry.net.Net.class, "server", step[7].equals("server"));
+            Vars.logicVars.update();
+            StringJoiner values = new StringJoiner(", ", "{", "}");
+            for(String name : new String[]{"@server", "@client", "@clientLocale", "@clientUnit", "@clientName", "@clientTeam", "@clientMobile", "@clientMusicPlaying", "@clientCurrentMusic"}){
+                LVar v = Vars.logicVars.get(name, true);
+                values.add(quote(name) + ": " + (v.isobj ? quote(v.objval == null ? "null" : v.objval == flare ? "flare" : v.objval.toString()) : String.valueOf((int)v.numval)));
+            }
+            StringJoiner fields = new StringJoiner(", ", "[", "]");
+            for(Object value : step) fields.add(value == null ? "\"null\"" : value == flare ? "\"flare\"" : value instanceof String str ? quote(str) : value.toString());
+            updates.add("{\"step\": " + fields + ", \"values\": " + values + "}");
+        }
+        Vars.net = net;
+        Vars.mobile = mobile;
+        Vars.player = null;
+
+        StringJoiner texts = new StringJoiner(", ", "{", "}");
+        String[][][] tables = {bundle, en, de};
+        String[] names = {"bundle", "en", "de"};
+        for(int i = 0; i < 3; i++){
+            java.util.List<String> entries = new ArrayList<>();
+            for(String[] entry : tables[i]) entries.add("[" + quote(entry[0]) + ", " + quote(entry[1]) + "]");
+            texts.add(quote(names[i]) + ": " + list(entries));
+        }
+        return "{\"texts\": " + texts + ",\n\"cases\": " + list(cases) + ",\n\"players\": " + list(fetched) + ",\n\"updates\": " + list(updates) + "}\n";
     }
 }
