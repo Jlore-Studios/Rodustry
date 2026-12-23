@@ -1,0 +1,597 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Roblox as the game's host (roblox/client/host), under Lune: its events become the game's input, what is typed reaches a
+-- text field, and the application runs its listeners. Roblox's services are stand-ins.
+
+local assert = require("../assert")
+local host = require("./host")
+local keep = require("../keep")
+local players = require("./players")
+local roblox: any = require("@lune/roblox")
+local Color = require("../../src/core/arc/graphics/Color") :: any
+local Core = require("../../src/core/arc/Core") :: any
+local Element = require("../../src/core/arc/scene/Element") :: any
+local Font = require("../../src/core/arc/graphics/g2d/Font") :: any
+local HostFonts = require("../../src/view/HostFonts") :: any
+local Keys = require("../../roblox/client/host/Keys")
+local Input = require("../../src/core/arc/Input") :: any
+local InputProcessor = require("../../src/core/arc/input/InputProcessor") :: any
+local KeyCode = require("../../src/core/arc/input/KeyCode") :: any
+local Scene = require("../../src/core/arc/scene/Scene") :: any
+local SystemCursor = (require("../../src/core/arc/Graphics") :: any).Cursor.SystemCursor
+local TextField = require("../../src/core/arc/scene/ui/TextField") :: any
+local Time = require("../../src/core/arc/util/Time") :: any
+local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
+local Vars = require("../../src/core/Vars") :: any
+
+local Vector2 = roblox.Vector2
+local event, setup = players.event, players.setup
+
+type Player = players.Player
+
+local function started(player: Player): any
+	return player.world.load("roblox/client/host/HostApplication").new(player.parent, player.camera, player.assets)
+end
+
+-- What the game's processors hear, as lines.
+local function recorder(): (any, { string })
+	local heard: { string } = {}
+	local processor: any = setmetatable({}, InputProcessor)
+	local function note(name: string)
+		processor[name] = function(_self: any, ...: any): boolean
+			local out = { name }
+			for _, x in { ... } :: { any } do
+				table.insert(out, if type(x) == "table" then x.name else tostring(x))
+			end
+			table.insert(heard, table.concat(out, " "))
+			return false
+		end
+	end
+	for _, name in { "keyDown", "keyUp", "keyTyped", "touchDown", "touchUp", "touchDragged", "mouseMoved", "scrolled" } do
+		note(name)
+	end
+	return processor, heard
+end
+
+-- Runs with an application whose input's events are recorded.
+local function run(player: Player, body: (app: any, heard: { string }, said: (want: { string }) -> ()) -> ())
+	local app = started(player)
+	app:init()
+	local processor, heard = recorder()
+	Core.input:addProcessor(processor)
+	body(app, heard, function(want: { string })
+		assert.equal(table.concat(heard, "; "), table.concat(want, "; "))
+		table.clear(heard)
+	end)
+end
+
+local function letters(): any
+	local face = {
+		metrics = function(size: number): any
+			return { ascender = size, descender = 0, height = size, xHeight = size / 2, capHeight = size }
+		end,
+		advance = function(_code: number, size: number): number?
+			return size / 2
+		end,
+	}
+	local parameter = { size = 10, characters = "\0", borderWidth = 0, shadowOffsetY = 0, spaceX = 0, fallback = {} }
+	local font = HostFonts.new("a", face, parameter)
+	assert.equal(getmetatable(font), Font)
+	return font
+end
+
+-- A scene with a text field in all of it, which has the keyboard.
+local function fielded(text: string): any
+	Core.scene = Scene.new()
+	local style = TextField.TextFieldStyle.new()
+	style.font, style.fontColor = letters(), Color.white:cpy()
+	local field = TextField.new(text, style)
+	field:setBounds(0, 0, 200, 100)
+	Core.scene:add(field)
+	Core.input:addProcessor(Core.scene)
+	return field
+end
+
+local tests = {
+	["every key has a name of the game's"] = function()
+		local count = 0
+		for name, code in Keys do
+			count += 1
+			assert.truthy(KeyCode[code] ~= nil, `{name}: {code}`)
+			assert.equal(roblox.Enum.KeyCode[name].Name, name)
+		end
+		assert.truthy(count > 90)
+		assert.equal(Keys.A, "a")
+		assert.equal(Keys.Z, "z")
+		assert.equal(Keys.F12, "f12")
+	end,
+
+	["events wait for the frame, and then come in order"] = function()
+		local player = setup()
+		run(player, function(app, _, said)
+			player.mouse = Vector2.new(50.7, 30.2)
+			player.uis.InputChanged:fire(event("MouseMovement"), false)
+			player.uis.InputBegan:fire(event("MouseButton1"), false)
+			player.uis.InputBegan:fire(event("Keyboard", "W"), false)
+			said({})
+			local tapped, x, dy
+			app:addListener({
+				update = function()
+					tapped, x, dy = Core.input:keyTap(KeyCode.w), Core.input:mouseX(), Core.input:deltaY()
+				end,
+			})
+			app:frame(1 / 60)
+			said({ "mouseMoved 50 70", "touchDown 50 70 0 mouseLeft", "keyDown w" })
+			assert.equal(tapped, true)
+			assert.equal(x, 50)
+			assert.equal(dy, 70)
+			assert.equal(Core.input:isTouched(), true)
+			assert.equal(Core.input:isTouched(0), false)
+
+			app:frame(1 / 60)
+			assert.equal(tapped, false)
+			assert.equal(dy, 0)
+			assert.equal(Core.input:keyDown(KeyCode.w), true)
+
+			-- With a button down, a move is a drag.
+			player.mouse = Vector2.new(60, 40)
+			player.uis.InputChanged:fire(event("MouseMovement"), false)
+			player.mouse = Vector2.new(61, 40)
+			player.uis.InputEnded:fire(event("MouseButton1"), false)
+			player.uis.InputEnded:fire(event("Keyboard", "W"), false)
+			app:frame(1 / 60)
+			said({ "touchDragged 60 60 0", "touchDragged 61 60 0", "touchUp 61 60 0 mouseLeft", "keyUp w" })
+			player.mouse = Vector2.new(62, 40)
+			player.uis.InputChanged:fire(event("MouseMovement"), false)
+			player.uis.InputChanged:fire(event("MouseWheel", nil, 0, 0, 1), false)
+			app:frame(1 / 60)
+			said({ "mouseMoved 62 60", "scrolled 0 -1" })
+			player.uis.InputBegan:fire(event("MouseButton2"), false)
+			player.uis.InputBegan:fire(event("MouseButton3"), false)
+			app:frame(1 / 60)
+			said({ "touchDown 62 60 0 mouseRight", "touchDown 62 60 0 mouseMiddle" })
+		end)
+	end,
+
+	["what Roblox's interface took, the game doesn't hear"] = function()
+		local player = setup()
+		run(player, function(app, _, said)
+			player.uis.InputBegan:fire(event("MouseButton1"), true)
+			player.uis.InputEnded:fire(event("MouseButton1"), true)
+			player.uis.InputBegan:fire(event("Keyboard", "W"), true)
+			player.uis.InputEnded:fire(event("Keyboard", "W"), true)
+			player.uis.InputChanged:fire(event("MouseWheel", nil, 0, 0, 1), true)
+			player.uis.InputBegan:fire(event("Touch", nil, 5, 5), true)
+			player.uis.InputEnded:fire(event("Touch", nil, 5, 5), true)
+			player.mouse = Vector2.new(0, 100)
+			app:frame(1 / 60)
+			said({})
+		end)
+	end,
+
+	["backspace goes back, and a key keeps its name until it's up"] = function()
+		local player = setup()
+		run(player, function(app, _, said)
+			player.uis.InputBegan:fire(event("Keyboard", "Backspace"), false)
+			player.uis.InputBegan:fire(event("Keyboard", "Backspace"), false)
+			player.uis.InputEnded:fire(event("Keyboard", "Backspace"), false)
+			player.uis.InputEnded:fire(event("Keyboard", "Backspace"), false)
+			player.uis.InputBegan:fire(event("Keyboard", "Euro"), false)
+			player.uis.InputBegan:fire(event("Keyboard", "Return"), false)
+			app:frame(1 / 60)
+			said({ "keyDown escape", "keyUp escape", "keyDown unknown", "keyDown enter", "keyTyped 13" })
+		end)
+	end,
+
+	["leaving the window lets go of everything"] = function()
+		local player = setup()
+		run(player, function(app, _, said)
+			player.uis.InputBegan:fire(event("Keyboard", "W"), false)
+			player.uis.InputBegan:fire(event("Keyboard", "A"), false)
+			player.uis.InputBegan:fire(event("MouseButton1"), false)
+			app:frame(1 / 60)
+			said({ "keyDown w", "keyDown a", "mouseMoved 0 100", "touchDown 0 100 0 mouseLeft" })
+			player.uis.WindowFocusReleased:fire()
+			app:frame(1 / 60)
+			said({ "keyUp a", "keyUp w", "touchUp 0 100 0 mouseLeft" })
+			player.uis.InputEnded:fire(event("Keyboard", "W"), false)
+			app:frame(1 / 60)
+			said({})
+			app:close()
+			player.uis.InputBegan:fire(event("Keyboard", "W"), false)
+			app:frame(1 / 60)
+			said({})
+			for _, name in { "InputBegan", "InputChanged", "InputEnded", "WindowFocused", "WindowFocusReleased" } do
+				assert.equal(#player.uis[name].heard, 0)
+			end
+		end)
+	end,
+
+	["fingers take the lowest free pointer"] = function()
+		local player = setup()
+		player.uis.TouchEnabled, player.uis.MouseEnabled, player.uis.KeyboardEnabled = true, false, false
+		run(player, function(app, _, said)
+			assert.equal(app:isAndroid(), true)
+			local a, b, c = event("Touch", nil, 20, 30), event("Touch", nil, 40, 50), event("Touch", nil, 7, 8)
+			player.uis.InputBegan:fire(a, false)
+			player.uis.InputBegan:fire(b, false)
+			local just
+			app:addListener({
+				update = function()
+					just = Core.input:justTouched()
+				end,
+			})
+			app:frame(1 / 60)
+			-- The top bar's 10 are above what Roblox counts from.
+			said({ "touchDown 20 60 0 mouseLeft", "touchDown 40 40 1 mouseLeft" })
+			assert.equal(just, true)
+			assert.equal(Core.input:getTouches(), 2)
+			assert.equal(Core.input:mouseX(1), 40)
+			assert.equal(Core.input:mouseY(1), 40)
+			assert.equal(Core.input:mouseX(), 20)
+
+			b.Position = roblox.Vector3.new(45, 48, 0)
+			player.uis.InputChanged:fire(b, false)
+			local moved
+			app:addListener({
+				update = function()
+					moved = `{Core.input:deltaX(1)} {Core.input:deltaY(1)} {Core.input:deltaX()} {Core.input:deltaY()}`
+				end,
+			})
+			app:frame(1 / 60)
+			said({ "touchDragged 45 42 1" })
+			assert.equal(just, false)
+			assert.equal(moved, "5 2 0 0")
+			player.uis.InputEnded:fire(a, false)
+			player.uis.InputBegan:fire(c, false)
+			b.Position = roblox.Vector3.new(46, 48, 0)
+			player.uis.InputEnded:fire(b, false)
+			app:frame(1 / 60)
+			said({
+				"touchUp 20 60 0 mouseLeft",
+				"touchDown 7 82 0 mouseLeft",
+				"touchDragged 46 42 1",
+				"touchUp 46 42 1 mouseLeft",
+			})
+			assert.equal(moved, "0 0 0 0")
+			assert.equal(Core.input:isTouched(), true)
+			assert.equal(Core.input:isTouched(1), false)
+			assert.equal(Core.input:mouseX(1), 0)
+			player.uis.InputEnded:fire(c, false)
+			app:frame(1 / 60)
+			assert.equal(Core.input:isTouched(), false)
+		end)
+	end,
+
+	["typing goes to the field that has the keyboard"] = function()
+		local player = setup()
+		run(player, function(app)
+			local field = fielded("")
+			local box = player.boxes[1]
+			app:frame(1 / 60)
+			assert.equal(box.focused, false)
+			Core.scene:setKeyboardFocus(field)
+			app:frame(1 / 60)
+			assert.equal(box.focused, true)
+			-- Roblox says that the box took the keys. The game hears of them too.
+			player.uis.InputBegan:fire(event("Keyboard", "H"), true)
+			box.write("Hé")
+			box.write("中")
+			app:frame(1 / 60)
+			assert.equal(Core.input:keyDown(KeyCode.h), true)
+			assert.equal(field:getText(), "Hé中")
+			box.write("😀")
+			app:frame(1 / 60)
+			assert.equal(field:getText(), "Hé中😀")
+			field:setText("abcd")
+			field:setCursorPosition(4)
+			-- A backspace takes the mark, and it comes back. The key itself goes nowhere else.
+			player.uis.InputBegan:fire(event("Keyboard", "Backspace"), true)
+			box.Text = ""
+			box.Text = ""
+			app:frame(1 / 60)
+			assert.equal(field:getText(), "ab")
+			assert.equal(Core.input:keyDown(KeyCode.escape), false)
+			-- Delete is a key that writes nothing in the box.
+			field:setCursorPosition(0)
+			player.uis.InputBegan:fire(event("Keyboard", "Delete"), true)
+			app:frame(1 / 60)
+			assert.equal(field:getText(), "b")
+			-- An Enter is heard as a key, once.
+			local entered = 0
+			local listener = recorder()
+			function listener.keyTyped(_self: any, character: number): boolean
+				entered += if character == 13 or character == 10 then 1 else 0
+				return false
+			end
+			-- Before the scene, which takes it.
+			Core.input:getInputMultiplexer():addProcessor(0, listener)
+			player.uis.InputBegan:fire(event("Keyboard", "Return"), true)
+			box.write("\n")
+			app:frame(1 / 60)
+			assert.equal(entered, 1)
+
+			-- A click elsewhere takes Roblox's focus from the box, which gets it back while the field has the keyboard.
+			box.focused = false
+			app:frame(1 / 60)
+			assert.equal(box.focused, true)
+			Core.scene:setKeyboardFocus(nil)
+			app:frame(1 / 60)
+			assert.equal(box.focused, false)
+		end)
+	end,
+
+	["Ctrl+V pastes what was copied last"] = function()
+		local player = setup()
+		run(player, function(app)
+			local field = fielded("")
+			local box = player.boxes[1]
+			Core.scene:setKeyboardFocus(field)
+			app:frame(1 / 60)
+			local function paste(system: string)
+				player.uis.InputBegan:fire(event("Keyboard", "V"), true)
+				box.write(system)
+				app:frame(1 / 60)
+				player.uis.InputEnded:fire(event("Keyboard", "V"), true)
+				app:frame(1 / 60)
+			end
+			player.uis.InputBegan:fire(event("Keyboard", "LeftControl"), true)
+			paste("system")
+			assert.equal(field:getText(), "system")
+			field:setText("")
+			Core.app:setClipboardText("game")
+			assert.equal(Core.app:getClipboardText(), "game")
+			paste("system")
+			assert.equal(field:getText(), "game")
+			-- They went to another window, where they may have copied something.
+			field:setText("")
+			player.uis.WindowFocusReleased:fire()
+			app:frame(1 / 60)
+			player.uis.InputBegan:fire(event("Keyboard", "LeftControl"), true)
+			paste("newer")
+			assert.equal(field:getText(), "newer")
+		end)
+	end,
+
+	["on a phone, a field asks in a prompt"] = function()
+		local player = setup()
+		player.uis.TouchEnabled, player.uis.MouseEnabled, player.uis.KeyboardEnabled = true, false, false
+		run(player, function(app)
+			Core.bundle = {
+				get = function(_self: any, name: string): string
+					return `<{name}>`
+				end,
+			}
+			local field = fielded("old")
+			field:setMaxLength(4)
+			local touch = event("Touch", nil, 20, 30)
+			local function tap()
+				player.uis.InputBegan:fire(touch, false)
+				player.uis.InputEnded:fire(touch, false)
+				app:frame(1 / 60)
+			end
+			tap()
+			assert.equal(player.boxes[1].focused, false)
+			assert.equal(Core.input:isShowingTextInput(), true)
+			local box = player.boxes[2]
+			assert.equal(box.focused, true)
+			assert.equal(box.Text, "old")
+			assert.equal(box.MultiLine, false)
+			local cancel, ok = player.buttons[1], player.buttons[2]
+			assert.equal(cancel.Text, "<cancel>")
+			assert.equal(ok.Text, "<ok>")
+			box.Text = "héllo"
+			ok.Activated:fire()
+			-- The answer waits for the game's next frame, and is given once.
+			assert.equal(field:getText(), "old")
+			assert.equal(Core.input:isShowingTextInput(), false)
+			cancel.Activated:fire()
+			box.FocusLost:fire(true)
+			app:frame(1 / 60)
+			assert.equal(field:getText(), "héll")
+
+			tap()
+			player.boxes[3].Text = "no"
+			player.buttons[3].Activated:fire()
+			app:frame(1 / 60)
+			assert.equal(field:getText(), "héll")
+			assert.equal(Core.scene:getKeyboardFocus(), nil)
+		end)
+	end,
+
+	["a prompt for a number takes digits, and one that needs an answer isn't given none"] = function()
+		local player = setup()
+		run(player, function(app)
+			Core.bundle = {
+				get = function(_self: any, name: string): string
+					return name
+				end,
+			}
+			local input = Input.TextInput.new()
+			local got
+			input.title, input.message, input.numeric, input.allowEmpty = "a title", "a message", true, false
+			input.accepted = function(text: string)
+				got = text
+			end
+			Core.input:getTextInput(input)
+			local box = player.boxes[2]
+			box.Text = "abc"
+			box.FocusLost:fire(false)
+			box.FocusLost:fire(true)
+			app:frame(1 / 60)
+			assert.equal(got, nil)
+			assert.equal(Core.input:isShowingTextInput(), true)
+			box.Text = "a1 2b3"
+			box.FocusLost:fire(true)
+			app:frame(1 / 60)
+			assert.equal(got, "123")
+			-- Another question takes the place of one that wasn't answered.
+			Core.input:getTextInput(input)
+			Core.input:getTextInput(input)
+			local guis = 0
+			for _, child in player.parent:GetChildren() do
+				guis += if child.Name == "RodustryPrompt" then 1 else 0
+			end
+			assert.equal(guis, 1)
+		end)
+	end,
+
+	["the application runs its listeners as upstream's desktop does"] = function()
+		local player = setup()
+		run(player, function(app)
+			local told: { string } = {}
+			local listener: any = {}
+			for _, name in { "init", "update", "resize", "pause", "resume" } do
+				listener[name] = function(_self: any, ...: any)
+					table.insert(told, table.concat({ name, ... } :: { any }, " "))
+				end
+			end
+			app:addListener(listener)
+			local function said(want: string)
+				assert.equal(table.concat(told, "; "), want)
+				table.clear(told)
+			end
+			local before, time = Core.graphics:getFrameId(), Time.globalTime
+			app:post(function()
+				table.insert(told, "posted")
+			end)
+			app:frame(0.25)
+			said("update; posted")
+			assert.equal(Core.graphics:getFrameId(), before + 1)
+			assert.equal(Core.graphics:getDeltaTime(), 0.25)
+			assert.truthy(Time.globalTime > time)
+			assert.equal(Core.graphics:getWidth(), 200)
+			player.camera.ViewportSize = Vector2.new(300.5, 100)
+			app:frame(0.25)
+			app:frame(0.25)
+			said("resize 300 100; update; update")
+			app:frame(0.25)
+			app:frame(0.25)
+			assert.equal(Core.graphics:getFramesPerSecond(), 3)
+			table.clear(told)
+			player.uis.WindowFocusReleased:fire()
+			player.uis.WindowFocused:fire()
+			app:frame(0.25)
+			said("update; pause; resume")
+			assert.equal(app:isDesktop(), true)
+			app:exit()
+			assert.equal((player :: any).kicked, nil)
+			app:frame(0.25)
+			assert.truthy((player :: any).kicked ~= nil)
+		end)
+	end,
+
+	["the screen's insets and cursors are Roblox's"] = function()
+		local player = setup()
+		player.assets:add({ ["cursor/drill"] = { image = "rbxassetid://5", width = 32, height = 32 } })
+		run(player, function()
+			assert.equal(table.concat(Core.graphics:getSafeInsets(), " "), "0 3 10 4")
+			local drill = Core.graphics:newCursorString("drill", 1)
+			Core.graphics:cursor(drill)
+			assert.equal(player.uis.MouseIcon, "rbxassetid://5")
+			Core.graphics:cursor(SystemCursor.hand)
+			assert.equal(player.uis.MouseIcon, "rbxasset://SystemCursors/PointingHand")
+			Core.graphics:restoreCursor()
+			assert.equal(player.uis.MouseIcon, "")
+			assert.equal(Core.graphics:newCursorString("nope", 1), nil)
+		end)
+	end,
+
+	["a click presses what is under it"] = function()
+		local player = setup()
+		run(player, function(app)
+			Core.scene = Scene.new()
+			Core.input:addProcessor(Core.scene)
+			local clicks = 0
+			local button = Element.new()
+			button:setBounds(20, 10, 30, 30)
+			button:clicked(function()
+				clicks += 1
+			end)
+			Core.scene:add(button)
+			for _, at in { Vector2.new(30, 80), Vector2.new(30, 20) } do
+				player.mouse = at
+				player.uis.InputBegan:fire(event("MouseButton1"), false)
+				player.uis.InputEnded:fire(event("MouseButton1"), false)
+				app:frame(1 / 60)
+			end
+			assert.equal(clicks, 1)
+		end)
+	end,
+
+	["the interface loads, shows a dialog and hears a click on it"] = function()
+		local player = setup()
+		player.camera.ViewportSize = Vector2.new(800, 600)
+		run(player, function(app)
+			local Interface = player.world.load("roblox/client/Interface")
+			Interface.load()
+			local screen = player.world.load("roblox/client/Screen").new(player.assets, player.parent)
+			local dialog = player.world.load("roblox/client/DemoScreen").show()
+			app:addListener({
+				update = function()
+					screen:frame(Interface.update)
+				end,
+			})
+			local function frames()
+				for _ = 1, 30 do
+					app:frame(1 / 60)
+				end
+			end
+			-- What the gui says from left to right, in lines from the top.
+			local function read(): string
+				local lines: { [number]: { any } } = {}
+				local places: { number } = {}
+				local function letter(object: any, x: number, y: number)
+					if lines[y] == nil then
+						lines[y] = {}
+						table.insert(places, y)
+					end
+					table.insert(lines[y], { x = x, text = object.Text })
+				end
+				for _, object in screen.backend.gui:GetChildren() do
+					if object.Visible and object.ClassName == "TextLabel" then
+						letter(object, object.Position.X.Offset, object.Position.Y.Offset)
+					end
+				end
+				table.sort(places)
+				local out = {}
+				for _, y in places do
+					table.sort(lines[y], function(a, b)
+						return a.x < b.x
+					end)
+					local text = {}
+					for _, one in lines[y] do
+						table.insert(text, one.text)
+					end
+					table.insert(out, table.concat(text))
+				end
+				return table.concat(out, "|")
+			end
+			frames()
+			local before = read()
+			assert.truthy(string.find(before, "Rodustry", 1, true) ~= nil, before)
+			assert.truthy(string.find(before, "Pressthebutton", 1, true) ~= nil, before)
+
+			-- A click on the first button, through Roblox's own events.
+			local button = dialog.cont:getCells():get(1):get()
+			local at = button:localToStageCoordinates(Vec2.new(button:getWidth() / 2, button:getHeight() / 2))
+			player.mouse = Vector2.new(at.x, Core.graphics:getHeight() - at.y)
+			player.uis.InputBegan:fire(event("MouseButton1"), false)
+			frames()
+			player.uis.InputEnded:fire(event("MouseButton1"), false)
+			frames()
+			local after = read()
+			assert.truthy(string.find(after, "Pressed1times", 1, true) ~= nil, after)
+
+			-- Backspace closes it, and nothing is left on the screen.
+			player.uis.InputBegan:fire(event("Keyboard", "Backspace"), false)
+			frames()
+			assert.equal(read(), "")
+			for _, object in screen.backend.gui:GetChildren() do
+				assert.equal(object.Visible, false)
+			end
+		end)
+	end,
+}
+
+return keep({ Core, Vars }, tests)

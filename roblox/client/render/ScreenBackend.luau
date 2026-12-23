@@ -285,6 +285,11 @@ function ScreenBackend.setColor(
 	end
 end
 
+-- Texture coordinates are floats: an image's pixel comes back from them a hair off.
+local function exact(pixels: number): number
+	return math.round(pixels * 256) / 256
+end
+
 -- The part of its image a sprite shows: what its look names, less what is cut, mirrored as the sprite is.
 local function region(sprite: ScreenSprite)
 	local image, asset, look = sprite.image, sprite.asset, sprite.look
@@ -313,8 +318,8 @@ local function region(sprite: ScreenSprite)
 	if sprite.flipY then
 		y, height = y + height, -height
 	end
-	image.ImageRectOffset = Vector2.new(x, y)
-	image.ImageRectSize = Vector2.new(width, height)
+	image.ImageRectOffset = Vector2.new(exact(x), exact(y))
+	image.ImageRectSize = Vector2.new(exact(width), exact(height))
 end
 
 -- Size of a character's letters, and of what is drawn around them, for the box it has now.

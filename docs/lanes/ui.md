@@ -199,13 +199,25 @@ See [LANES.md](../LANES.md).
     (`HostFonts.find`). An unturned sprite is cut at a scissor's edge; a turned one shows if its middle is inside.
   - `Faces` gives `HostFonts` its fonts: Roblox's, measured by `TextService:GetTextSize`. A character of the icon font is
     the sprite `icon-font/<name>` of an asset pack. Without one it is a magenta box, as any missing image is.
+- Slice 15, `lane/ui-16-input` (on slice 14): Roblox as the game's host, in `client/host`, and the demo place's interface.
+  - `HostApplication` is `Core.app`: a frame at a time, in `SdlApplication`'s order. A player with only fingers is Android to
+    the game. `HostGraphics` and `HostInput` are `Core.graphics` and `Core.input`. Roblox's events wait for the next frame.
+  - **Escape** is Roblox's own key, so Backspace sends the game `escape` when no text is being written.
+  - **Typing:** Roblox tells a game which keys go down, not what they write. `Typing` has a TextBox nobody sees, with
+    Roblox's focus while a field of the game has the keyboard, and passes on what appears in it. On a phone `TextPrompt`
+    asks instead, as Android's dialog does upstream.
+  - **The clipboard** is the game's own, since Roblox gives a game no access to the system's. Ctrl+V in a field pastes the
+    system's (through the box), unless the game copied something since the player last left the window.
+  - `Interface.load` sets up the atlas, the fonts, the styles and `UI.loadSync`; `DemoScreen` shows a dialog of common
+    elements. `Host.spec` clicks its button through Roblox's events and reads the answer off the TextLabels.
+  - Settings aren't kept between visits (`MockSettings`), and nothing sounds (`MockAudio`).
 
 ## Next
 
 The coordinator shared the menus out. This lane still has:
 
-1. The Roblox layer: Roblox's input as `Core.input`, `Core.graphics` and `Core.app`, a client that runs the interface,
-   then intents.
+1. The Roblox layer: the modules of upstream's `ClientLauncher` in the client, once `UI.init` and `Renderer` run; settings
+   kept in a DataStore; the client and the server joined by `api`'s intents and snapshots.
 2. `UI.init` and its fragments and dialogs, once the other lanes have theirs in.
 
 `arc` has the general dialogs, `units` the HUD, hints, placement, block config, block inventory, plan config and minimap
@@ -224,6 +236,10 @@ fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their
   empty.
 - That `LEVEL_HEIGHT` keeps clear parts in order under a camera 1 degree wide.
 - That a character stands in the middle of its TextLabel's line, and `Faces.LETTERS`: how a Roblox font's line divides.
+- That a touch's `InputObject.Position` is from below the top bar while `GetMouseLocation` is from the window's top.
+- That Backspace and pasted text change the hidden TextBox as `Typing` expects, and that a phone's keyboard comes up for
+  `TextPrompt`.
+- Whether a nine-patch shows seams: Roblox smooths an image at the edge of its `ImageRectSize`. `ResampleMode` may help.
 - What hundreds of TextLabels, one for each character, cost in a frame that changes them all.
 - `DrawImageTransformed` turns clockwise in degrees, about the image's middle (`FloorBaker`).
 - The unreliable event's limit (`Pieces.MOST_BYTES`).
