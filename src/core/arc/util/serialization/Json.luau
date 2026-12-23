@@ -18,7 +18,8 @@
 -- - Where the known type doesn't say a string's or a boolean's class, Java writes { class, value }, and so does this. A
 --   number writes bare there: Luau can't tell an Integer from a Float. It reads back as the same number.
 -- - A Java array is a Luau array, whose element type Luau can't tell: elementType, or the known type's component, is
---   what it writes its elements by. The java.util collections aren't ported, so a Collection reads as a Seq.
+--   what it writes its elements by, and an untyped array of strings alone is a String[]. The java.util collections
+--   aren't ported, so a Collection reads as a Seq.
 -- - An enum reads and writes through convertToString: its name, or with enumNames off what its toString gives, a
 --   function on the constant if upstream's enum overrides it.
 -- - readValue and writeValue come in the forms Java's overloads do, named for their arguments: readValue(type,
@@ -143,7 +144,6 @@ end
 
 local OBJECT = Class.forName("java.lang.Object")
 local STRING = Class.forName("java.lang.String")
-local FLOAT = Class.forName("float")
 local SERIALIZABLE = Class.forName("arc.util.serialization.Json$JsonSerializable")
 local COLLECTION = Class.forName("java.util.Collection")
 
@@ -491,18 +491,15 @@ function Json.writeField(self: Json, object: any, fieldName: string, jsonName: s
 	end
 end
 
--- A number as Java writes it: a float by its own shortest text (0.1, where the double it is has more digits). With no
+-- Writes a number as Java does: a float by its own shortest text (0.1, where the double it is has more digits). With no
 -- known type, a number a float holds exactly is taken for one, as Obj.toString takes it.
-local function shown(value: number, known: any): number
-	-- An integral number of either type writes as its long (JsonWriter's value), every digit of it, if a long holds it.
-	if value % 1 == 0 and math.abs(value) <= 2 ^ 63 then
-		return value
-	end
+local function writeNumber(writer: any, value: number, known: any)
 	local primitive = if known ~= nil then known:primitiveName() else nil
 	if primitive == "float" or (primitive == nil and Num.f32(value) == value) then
-		return tonumber(Num.floatToString(value)) or value
+		writer:valueFloat(value)
+	else
+		writer:value(value)
 	end
-	return value
 end
 
 -- Java's writeValue(Object, Class, Class): the value, writing its class when it differs from the known type. A nil
@@ -523,7 +520,11 @@ function Json.writeValue(self: Json, value: any, ...: any)
 			or (known ~= nil and (known:primitiveName() ~= nil or known == STRING))
 			or valueType == "number"
 		then
-			writer:value(if valueType == "number" then shown(value, known) else value)
+			if valueType == "number" then
+				writeNumber(writer, value, known)
+			else
+				writer:value(value)
+			end
 			return
 		end
 		-- A boxed value the known type doesn't tell the class of: Java writes both.
@@ -617,8 +618,19 @@ function Json.writeValue(self: Json, value: any, ...: any)
 		return
 	end
 	if actualType:isArray() then
-		if elementType == nil and known ~= nil and known:isArray() then
-			elementType = known:getComponentType()
+		if elementType == nil then
+			-- Java's falls back on the array's own class, which a Luau array doesn't tell: with no type given at all,
+			-- strings alone are taken for a String[], and booleans alone for a boolean[].
+			local first = luaType(value[1])
+			local alike = (first == "string" or first == "boolean")
+			for i = 2, value.n or #value do
+				alike = alike and luaType(value[i]) == first
+			end
+			if alike and select("#", ...) == 0 then
+				elementType = if first == "string" then STRING else Class.forName("boolean")
+			elseif known ~= nil and known:isArray() then
+				elementType = known:getComponentType()
+			end
 		end
 		self:writeArrayStart()
 		for i = 1, value.n or #value do
@@ -644,7 +656,11 @@ function Json.writeValue(self: Json, value: any, ...: any)
 		self:writeObjectStart(actualType, known or Class.forName(map))
 		for _, entry in value:entries() do
 			writer:name(self:convertToString(entry.key))
-			writer:value(if ints then entry.value else shown(entry.value, FLOAT))
+			if ints then
+				writer:value(entry.value)
+			else
+				writer:valueFloat(entry.value)
+			end
 		end
 		self:writeObjectEnd()
 		return

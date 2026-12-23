@@ -190,9 +190,7 @@ function SpawnGroup.write(self: SpawnGroup, json: any)
 				:map(function(u: any): string
 					return u.name
 				end)
-				:toArray(),
-			nil,
-			"string"
+				:toArray()
 		)
 	end
 	if self.items ~= nil and self.items.amount > 0 then

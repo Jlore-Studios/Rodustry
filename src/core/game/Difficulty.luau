@@ -42,16 +42,16 @@ function Difficulty.percentStatNeg(val: number): string
 end
 
 function Value.info(self: Difficulty): string
-	local health, spawn, time = self.enemyHealthMultiplier, self.enemySpawnMultiplier, self.waveTimeMultiplier
+	local health, spawns, waveTime = self.enemyHealthMultiplier, self.enemySpawnMultiplier, self.waveTimeMultiplier
 	local res = ""
 	if health ~= 1 then
 		res ..= Core.bundle:format("difficulty.enemyHealthMultiplier", { Difficulty.percentStat(health) }) .. "\n"
 	end
-	if spawn ~= 1 then
-		res ..= Core.bundle:format("difficulty.enemySpawnMultiplier", { Difficulty.percentStat(spawn) }) .. "\n"
+	if spawns ~= 1 then
+		res ..= Core.bundle:format("difficulty.enemySpawnMultiplier", { Difficulty.percentStat(spawns) }) .. "\n"
 	end
-	if time ~= 1 then
-		res ..= Core.bundle:format("difficulty.waveTimeMultiplier", { Difficulty.percentStatNeg(time) }) .. "\n"
+	if waveTime ~= 1 then
+		res ..= Core.bundle:format("difficulty.waveTimeMultiplier", { Difficulty.percentStatNeg(waveTime) }) .. "\n"
 	end
 
 	return if res == "" then Core.bundle:get("difficulty.nomodifiers") else res

@@ -1,0 +1,99 @@
+{"scenario": "turret-sublimate", "samples": [
+{"tick": 0, "builds": [
+  {"at": "8,8", "block": "sublimate", "team": "sharded", "rotation": 90.0, "health": 1890.0, "efficiency": 0.0, "liquids": {}, "totalAmmo": 0, "reloadCounter": 0.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 0.0, "totalShots": 0, "barrelCounter": 0, "target": null, "lastLength": 12.0, "activated": false},
+  {"at": "8,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "liquids": {}},
+  {"at": "8,18", "block": "sublimate", "team": "sharded", "rotation": 90.0, "health": 1890.0, "efficiency": 0.0, "liquids": {}, "totalAmmo": 0, "reloadCounter": 0.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 0.0, "totalShots": 0, "barrelCounter": 0, "target": null, "lastLength": 12.0, "activated": false},
+  {"at": "8,20", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "liquids": {}}], "unitList": [
+  {"type": "locus", "team": "crux", "x": 160.0, "y": 64.0, "rotation": 180.0, "health": 2100.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "locus", "team": "crux", "x": 160.0, "y": 144.0, "rotation": 180.0, "health": 2100.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "eb860d9b4a1672c2,86ddaac99f8eb3ae"},
+{"tick": 20, "builds": [
+  {"at": "8,8", "block": "sublimate", "team": "sharded", "rotation": 20.0, "health": 1854.0, "efficiency": 1.0, "liquids": {"ozone": 50.0}, "totalAmmo": 0, "reloadCounter": 0.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 0.77123207, "totalShots": 0, "barrelCounter": 0, "target": "locus", "lastLength": 12.0, "activated": true},
+  {"at": "8,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"ozone": 9999.75}},
+  {"at": "8,18", "block": "sublimate", "team": "sharded", "rotation": 20.0, "health": 1818.0, "efficiency": 1.0, "liquids": {"cyanogen": 50.0}, "totalAmmo": 0, "reloadCounter": 0.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 0.77123207, "totalShots": 0, "barrelCounter": 0, "target": "locus", "lastLength": 12.0, "activated": true},
+  {"at": "8,20", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.7}}], "unitList": [
+  {"type": "locus", "team": "crux", "x": 160.0, "y": 64.0, "rotation": 180.0, "health": 2100.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "locus", "team": "crux", "x": 160.0, "y": 144.0, "rotation": 180.0, "health": 2100.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "8bc4f8525ff929b3,0daffad5598c98cd"},
+{"tick": 40, "builds": [
+  {"at": "8,8", "block": "sublimate", "team": "sharded", "rotation": 0.013555254, "health": 1818.0, "efficiency": 1.0, "liquids": {"ozone": 50.0}, "totalAmmo": 0, "reloadCounter": 0.0, "heat": 1.0, "curRecoil": 1.0, "shootWarmup": 0.9721872, "totalShots": 1, "barrelCounter": 0, "target": "locus", "lastLength": 96.89272, "activated": true},
+  {"at": "8,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"ozone": 9999.75}},
+  {"at": "8,18", "block": "sublimate", "team": "sharded", "rotation": 0.027216392, "health": 1782.0, "efficiency": 1.0, "liquids": {"cyanogen": 50.0}, "totalAmmo": 0, "reloadCounter": 0.0, "heat": 1.0, "curRecoil": 1.0, "shootWarmup": 0.9721872, "totalShots": 1, "barrelCounter": 0, "target": "locus", "lastLength": 97.78554, "activated": true},
+  {"at": "8,20", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.7}}], "unitList": [
+  {"type": "locus", "team": "crux", "x": 160.89272, "y": 64.02277, "rotation": 180.0, "health": 1920.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "locus", "team": "crux", "x": 161.78552, "y": 144.04631, "rotation": 180.0, "health": 1710.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 170, "team": "sharded", "x": 72.0, "y": 64.0, "rotation": 0.013555254, "time": 7.777498, "damage": 45.0, "lifetime": 16.0, "rotation()": 0.013555254},
+  {"type": 171, "team": "sharded", "x": 72.0, "y": 144.00461, "rotation": 0.027216392, "time": 7.777498, "damage": 97.5, "lifetime": 16.0, "rotation()": 0.027216392}], "rand": "51e2808a8cc3fc77,f07c428a11818856"},
+{"tick": 60, "builds": [
+  {"at": "8,8", "block": "sublimate", "team": "sharded", "rotation": 0.013433558, "health": 1782.0, "efficiency": 1.0, "liquids": {"ozone": 50.0}, "totalAmmo": 0, "reloadCounter": 0.0, "heat": 1.0, "curRecoil": 1.0, "shootWarmup": 0.9966186, "totalShots": 1, "barrelCounter": 0, "target": "locus", "lastLength": 97.94053, "activated": true},
+  {"at": "8,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"ozone": 9999.75}},
+  {"at": "8,18", "block": "sublimate", "team": "sharded", "rotation": 0.027408486, "health": 1746.0, "efficiency": 1.0, "liquids": {"cyanogen": 50.0}, "totalAmmo": 0, "reloadCounter": 0.0, "heat": 1.0, "curRecoil": 1.0, "shootWarmup": 0.9966186, "totalShots": 1, "barrelCounter": 0, "target": "locus", "lastLength": 99.88117, "activated": true},
+  {"at": "8,20", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.7}}], "unitList": [
+  {"type": "locus", "team": "crux", "x": 161.94052, "y": 64.02281, "rotation": 180.0, "health": 1740.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "locus", "team": "crux", "x": 163.88116, "y": 144.04764, "rotation": 180.0, "health": 1320.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 170, "team": "sharded", "x": 72.0, "y": 64.0, "rotation": 0.013433558, "time": 7.972949, "damage": 45.0, "lifetime": 16.0, "rotation()": 0.013433558},
+  {"type": 171, "team": "sharded", "x": 72.0, "y": 144.00461, "rotation": 0.027408486, "time": 7.972949, "damage": 97.5, "lifetime": 16.0, "rotation()": 0.027408486}], "rand": "3d972d4c8c7afb4b,c72d72cc04e08972"},
+{"tick": 80, "builds": [
+  {"at": "8,8", "block": "sublimate", "team": "sharded", "rotation": 0.013292348, "health": 1746.0, "efficiency": 1.0, "liquids": {"ozone": 50.0}, "totalAmmo": 0, "reloadCounter": 0.0, "heat": 1.0, "curRecoil": 1.0, "shootWarmup": 0.99958885, "totalShots": 1, "barrelCounter": 0, "target": "locus", "lastLength": 98.988495, "activated": true},
+  {"at": "8,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"ozone": 9999.75}},
+  {"at": "8,18", "block": "sublimate", "team": "sharded", "rotation": 0.027498363, "health": 1710.0, "efficiency": 1.0, "liquids": {"cyanogen": 50.0}, "totalAmmo": 0, "reloadCounter": 0.0, "heat": 1.0, "curRecoil": 1.0, "shootWarmup": 0.99958885, "totalShots": 1, "barrelCounter": 0, "target": "locus", "lastLength": 101.977066, "activated": true},
+  {"at": "8,20", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.7}}], "unitList": [
+  {"type": "locus", "team": "crux", "x": 162.9885, "y": 64.02281, "rotation": 180.0, "health": 1560.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "locus", "team": "crux", "x": 165.97705, "y": 144.0488, "rotation": 180.0, "health": 930.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 170, "team": "sharded", "x": 72.0, "y": 64.0, "rotation": 0.013292348, "time": 7.996711, "damage": 45.0, "lifetime": 16.0, "rotation()": 0.013292348},
+  {"type": 171, "team": "sharded", "x": 72.0, "y": 144.00461, "rotation": 0.027498363, "time": 7.996711, "damage": 97.5, "lifetime": 16.0, "rotation()": 0.027498363}], "rand": "578ad60e3407571b,c7e9385990c9096a"},
+{"tick": 100, "builds": [
+  {"at": "8,8", "block": "sublimate", "team": "sharded", "rotation": 0.013154096, "health": 1674.0, "efficiency": 1.0, "liquids": {"ozone": 50.0}, "totalAmmo": 0, "reloadCounter": 0.0, "heat": 1.0, "curRecoil": 1.0, "shootWarmup": 0.99995, "totalShots": 1, "barrelCounter": 0, "target": "locus", "lastLength": 100.036476, "activated": true},
+  {"at": "8,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"ozone": 9999.75}},
+  {"at": "8,18", "block": "sublimate", "team": "sharded", "rotation": 0.027584618, "health": 1674.0, "efficiency": 1.0, "liquids": {"cyanogen": 50.0}, "totalAmmo": 0, "reloadCounter": 0.0, "heat": 1.0, "curRecoil": 1.0, "shootWarmup": 0.99995, "totalShots": 1, "barrelCounter": 0, "target": "locus", "lastLength": 104.07295, "activated": true},
+  {"at": "8,20", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.7}}], "unitList": [
+  {"type": "locus", "team": "crux", "x": 164.03647, "y": 64.02281, "rotation": 180.0, "health": 1380.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "locus", "team": "crux", "x": 168.07294, "y": 144.04996, "rotation": 180.0, "health": 540.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 170, "team": "sharded", "x": 72.0, "y": 64.0, "rotation": 0.013154096, "time": 7.9996, "damage": 45.0, "lifetime": 16.0, "rotation()": 0.013154096},
+  {"type": 171, "team": "sharded", "x": 72.0, "y": 144.00461, "rotation": 0.027584618, "time": 7.9996, "damage": 97.5, "lifetime": 16.0, "rotation()": 0.027584618}], "rand": "a5de3d9eba3ec8d7,20d1c015d3f6ef35"},
+{"tick": 120, "builds": [
+  {"at": "8,8", "block": "sublimate", "team": "sharded", "rotation": 0.013018711, "health": 1638.0, "efficiency": 1.0, "liquids": {"ozone": 50.0}, "totalAmmo": 0, "reloadCounter": 0.0, "heat": 1.0, "curRecoil": 1.0, "shootWarmup": 0.9999939, "totalShots": 1, "barrelCounter": 0, "target": "locus", "lastLength": 101.08445, "activated": true},
+  {"at": "8,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"ozone": 9999.75}},
+  {"at": "8,18", "block": "sublimate", "team": "sharded", "rotation": 0.027667467, "health": 1638.0, "efficiency": 1.0, "liquids": {"cyanogen": 50.0}, "totalAmmo": 0, "reloadCounter": 0.0, "heat": 1.0, "curRecoil": 1.0, "shootWarmup": 0.9999939, "totalShots": 1, "barrelCounter": 0, "target": "locus", "lastLength": 106.16884, "activated": true},
+  {"at": "8,20", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.7}}], "unitList": [
+  {"type": "locus", "team": "crux", "x": 165.08444, "y": 64.02281, "rotation": 180.0, "health": 1200.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "locus", "team": "crux", "x": 170.16882, "y": 144.05112, "rotation": 180.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 170, "team": "sharded", "x": 72.0, "y": 64.0, "rotation": 0.013018711, "time": 7.9999514, "damage": 45.0, "lifetime": 16.0, "rotation()": 0.013018711},
+  {"type": 171, "team": "sharded", "x": 72.0, "y": 144.00461, "rotation": 0.027667467, "time": 7.9999514, "damage": 97.5, "lifetime": 16.0, "rotation()": 0.027667467}], "rand": "1255da0d757ae90a,fc5dd57c1db40bce"},
+{"tick": 140, "builds": [
+  {"at": "8,8", "block": "sublimate", "team": "sharded", "rotation": 359.92697, "health": 1602.0, "efficiency": 1.0, "liquids": {"ozone": 50.0}, "totalAmmo": 0, "reloadCounter": 0.0, "heat": 1.0, "curRecoil": 1.0, "shootWarmup": 0.9999992, "totalShots": 1, "barrelCounter": 0, "target": "locus", "lastLength": 102.35147, "activated": true},
+  {"at": "8,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"ozone": 9999.75}},
+  {"at": "8,18", "block": "sublimate", "team": "sharded", "rotation": 321.94272, "health": 1602.0, "efficiency": 1.0, "liquids": {"cyanogen": 50.0}, "totalAmmo": 0, "reloadCounter": 0.0, "heat": 1.0, "curRecoil": 1.0, "shootWarmup": 0.9263893, "totalShots": 1, "barrelCounter": 0, "target": "locus", "lastLength": 129.98723, "activated": true},
+  {"at": "8,20", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.7}}], "unitList": [
+  {"type": "locus", "team": "crux", "x": 166.3514, "y": 63.869656, "rotation": 180.0, "health": 922.5, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 170, "team": "sharded", "x": 71.99999, "y": 63.98926, "rotation": 359.92697, "time": 7.999994, "damage": 45.0, "lifetime": 16.0, "rotation()": 359.92697},
+  {"type": 171, "team": "sharded", "x": 70.29827, "y": 139.06728, "rotation": 321.94272, "time": 7.411114, "damage": 97.5, "lifetime": 16.0, "rotation()": 321.94272}], "rand": "6938d856b2f9a196,d423501bf6251bf0"},
+{"tick": 160, "builds": [
+  {"at": "8,8", "block": "sublimate", "team": "sharded", "rotation": 359.2463, "health": 1566.0, "efficiency": 1.0, "liquids": {"ozone": 50.0}, "totalAmmo": 0, "reloadCounter": 0.0, "heat": 1.0, "curRecoil": 1.0, "shootWarmup": 0.99999976, "totalShots": 1, "barrelCounter": 0, "target": "locus", "lastLength": 105.02839, "activated": true},
+  {"at": "8,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"ozone": 9999.75}},
+  {"at": "8,18", "block": "sublimate", "team": "sharded", "rotation": 322.22705, "health": 1602.0, "efficiency": 1.0, "liquids": {"cyanogen": 50.0}, "totalAmmo": 0, "reloadCounter": 0.0, "heat": 1.0, "curRecoil": 1.0, "shootWarmup": 0.99105066, "totalShots": 1, "barrelCounter": 0, "target": "locus", "lastLength": 130.0, "activated": true},
+  {"at": "8,20", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 9999.7}}], "unitList": [
+  {"type": "locus", "team": "crux", "x": 169.0193, "y": 62.61831, "rotation": 180.0, "health": 352.5, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 170, "team": "sharded", "x": 71.9993, "y": 63.894157, "rotation": 359.2463, "time": 7.999998, "damage": 45.0, "lifetime": 16.0, "rotation()": 359.2463},
+  {"type": 171, "team": "sharded", "x": 70.322784, "y": 139.09874, "rotation": 322.22705, "time": 7.9284053, "damage": 97.5, "lifetime": 16.0, "rotation()": 322.22705}], "rand": "0b65d8b0fb7eec6a,7afa410b391c120a"},
+{"tick": 180, "builds": [
+  {"at": "8,8", "block": "sublimate", "team": "sharded", "rotation": 358.8417, "health": 1530.0, "efficiency": 0.0, "liquids": {"ozone": 50.0}, "totalAmmo": 0, "reloadCounter": 0.0, "heat": 1.0, "curRecoil": 1.0, "shootWarmup": 0.47829676, "totalShots": 1, "barrelCounter": 0, "target": null, "lastLength": 106.655464, "activated": true},
+  {"at": "8,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"ozone": 10000.0}},
+  {"at": "8,18", "block": "sublimate", "team": "sharded", "rotation": 322.38736, "health": 1602.0, "efficiency": 0.0, "liquids": {"cyanogen": 50.0}, "totalAmmo": 0, "reloadCounter": 0.0, "heat": 1.0, "curRecoil": 1.0, "shootWarmup": 0.47720885, "totalShots": 1, "barrelCounter": 0, "target": null, "lastLength": 130.0, "activated": true},
+  {"at": "8,20", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 10000.0}}], "unitList": [], "bulletList": [
+  {"type": 170, "team": "sharded", "x": 71.99838, "y": 63.838943, "rotation": 358.8417, "time": 14.999998, "damage": 45.0, "lifetime": 16.0, "rotation()": 358.8417},
+  {"type": 171, "team": "sharded", "x": 70.33779, "y": 139.11815, "rotation": 322.38736, "time": 14.981802, "damage": 97.5, "lifetime": 16.0, "rotation()": 322.38736}], "rand": "7723bf595f1d7152,5d1b9816b36ceb0b"},
+{"tick": 200, "builds": [
+  {"at": "8,8", "block": "sublimate", "team": "sharded", "rotation": 358.8417, "health": 1530.0, "efficiency": 0.0, "liquids": {"ozone": 50.0}, "totalAmmo": 0, "reloadCounter": 0.0, "heat": 0.099999845, "curRecoil": 0.0, "shootWarmup": 0.05814972, "totalShots": 1, "barrelCounter": 0, "target": null, "lastLength": 106.655464, "activated": true},
+  {"at": "8,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"ozone": 10000.0}},
+  {"at": "8,18", "block": "sublimate", "team": "sharded", "rotation": 322.38736, "health": 1602.0, "efficiency": 0.0, "liquids": {"cyanogen": 50.0}, "totalAmmo": 0, "reloadCounter": 0.0, "heat": 0.099999845, "curRecoil": 0.0, "shootWarmup": 0.058017455, "totalShots": 1, "barrelCounter": 0, "target": null, "lastLength": 130.0, "activated": true},
+  {"at": "8,20", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 10000.0}}], "unitList": [], "bulletList": [], "rand": "8697c4261b6764fb,d0d5c1459f4b1d00"},
+{"tick": 220, "builds": [
+  {"at": "8,8", "block": "sublimate", "team": "sharded", "rotation": 358.8417, "health": 1530.0, "efficiency": 0.0, "liquids": {"ozone": 50.0}, "totalAmmo": 0, "reloadCounter": 0.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 0.0070696482, "totalShots": 1, "barrelCounter": 0, "target": null, "lastLength": 106.655464, "activated": true},
+  {"at": "8,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"ozone": 10000.0}},
+  {"at": "8,18", "block": "sublimate", "team": "sharded", "rotation": 322.38736, "health": 1602.0, "efficiency": 0.0, "liquids": {"cyanogen": 50.0}, "totalAmmo": 0, "reloadCounter": 0.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 0.0070535685, "totalShots": 1, "barrelCounter": 0, "target": null, "lastLength": 130.0, "activated": true},
+  {"at": "8,20", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 10000.0}}], "unitList": [], "bulletList": [], "rand": "8697c4261b6764fb,d0d5c1459f4b1d00"},
+{"tick": 240, "builds": [
+  {"at": "8,8", "block": "sublimate", "team": "sharded", "rotation": 358.8417, "health": 1530.0, "efficiency": 0.0, "liquids": {"ozone": 50.0}, "totalAmmo": 0, "reloadCounter": 0.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 8.5950404E-4, "totalShots": 1, "barrelCounter": 0, "target": null, "lastLength": 106.655464, "activated": true},
+  {"at": "8,10", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"ozone": 10000.0}},
+  {"at": "8,18", "block": "sublimate", "team": "sharded", "rotation": 322.38736, "health": 1602.0, "efficiency": 0.0, "liquids": {"cyanogen": 50.0}, "totalAmmo": 0, "reloadCounter": 0.0, "heat": 0.0, "curRecoil": 0.0, "shootWarmup": 8.5754937E-4, "totalShots": 1, "barrelCounter": 0, "target": null, "lastLength": 130.0, "activated": true},
+  {"at": "8,20", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"cyanogen": 10000.0}}], "unitList": [], "bulletList": [], "rand": "8697c4261b6764fb,d0d5c1459f4b1d00"}
+]}

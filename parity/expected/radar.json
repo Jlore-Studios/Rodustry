@@ -1,0 +1,40 @@
+{"scenario": "radar", "samples": [
+{"tick": 0, "builds": [
+  {"at": "4,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 0.0, "items": {"copper": 100}},
+  {"at": "9,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "radar", "team": "sharded", "rotation": 0, "health": 60.0, "efficiency": 0.0, "power": 0.0, "progress": 0.0, "lastRadius": 0.0, "smoothEfficiency": 1.0, "totalProgress": 0.0, "fogRadius()": 0.0}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 60, "builds": [
+  {"at": "4,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "9,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "radar", "team": "sharded", "rotation": 0, "health": 60.0, "efficiency": 1.0, "power": 1.0, "progress": 0.09999994, "lastRadius": 3.0599983, "smoothEfficiency": 1.0, "totalProgress": 60.0, "fogRadius()": 3.399998}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 120, "builds": [
+  {"at": "4,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "9,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "radar", "team": "sharded", "rotation": 0, "health": 60.0, "efficiency": 1.0, "power": 1.0, "progress": 0.19999985, "lastRadius": 6.6299953, "smoothEfficiency": 1.0, "totalProgress": 120.0, "fogRadius()": 6.799995}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 180, "builds": [
+  {"at": "4,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "9,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "radar", "team": "sharded", "rotation": 0, "health": 60.0, "efficiency": 1.0, "power": 1.0, "progress": 0.29999977, "lastRadius": 9.689993, "smoothEfficiency": 1.0, "totalProgress": 180.0, "fogRadius()": 10.199992}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 240, "builds": [
+  {"at": "4,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "9,10", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,10", "block": "radar", "team": "sharded", "rotation": 0, "health": 60.0, "efficiency": 1.0, "power": 1.0, "progress": 0.39999968, "lastRadius": 13.25999, "smoothEfficiency": 1.0, "totalProgress": 240.0, "fogRadius()": 13.599989}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 300, "builds": [
+  {"at": "4,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "10,10", "block": "radar", "team": "sharded", "rotation": 0, "health": 60.0, "efficiency": 0.0, "power": 0.0, "progress": 0.49833292, "lastRadius": 16.096153, "smoothEfficiency": 0.95, "totalProgress": 299.0, "fogRadius()": 16.096153}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 360, "builds": [
+  {"at": "4,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "10,10", "block": "radar", "team": "sharded", "rotation": 0, "health": 60.0, "efficiency": 0.0, "power": 0.0, "progress": 0.49833292, "lastRadius": 1.2385184, "smoothEfficiency": 0.043766316, "totalProgress": 299.0, "fogRadius()": 0.7415467}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 420, "builds": [
+  {"at": "4,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "10,10", "block": "radar", "team": "sharded", "rotation": 0, "health": 60.0, "efficiency": 0.0, "power": 0.0, "progress": 0.49833292, "lastRadius": 0.19541246, "smoothEfficiency": 0.002016305, "totalProgress": 299.0, "fogRadius()": 0.034162898}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 480, "builds": [
+  {"at": "4,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "10,10", "block": "radar", "team": "sharded", "rotation": 0, "health": 60.0, "efficiency": 0.0, "power": 0.0, "progress": 0.49833292, "lastRadius": 0.19541246, "smoothEfficiency": 9.289074E-5, "totalProgress": 299.0, "fogRadius()": 0.0015738774}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 540, "builds": [
+  {"at": "4,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "10,10", "block": "radar", "team": "sharded", "rotation": 0, "health": 60.0, "efficiency": 0.0, "power": 0.0, "progress": 0.49833292, "lastRadius": 0.19541246, "smoothEfficiency": 4.2794572E-6, "totalProgress": 299.0, "fogRadius()": 7.250821E-5}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 600, "builds": [
+  {"at": "4,4", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "10,10", "block": "radar", "team": "sharded", "rotation": 0, "health": 60.0, "efficiency": 0.0, "power": 0.0, "progress": 0.49833292, "lastRadius": 0.19541246, "smoothEfficiency": 1.9715375E-7, "totalProgress": 299.0, "fogRadius()": 3.340439E-6}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"}
+]}

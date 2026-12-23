@@ -282,4 +282,13 @@ return {
 		assert.equal(Json.new():toJson(18446744073709551616, "float"), "1.8446744E19")
 		assert.equal(Json.new():toJson(18446744073709551616, "double"), "1.8446744073709552E19")
 	end,
+
+	["an array with no type given is a String[] when it holds strings alone"] = function()
+		local writer = Json.new()
+		assert.equal(writer:toJson({ "dagger", "nova" }), "[dagger,nova]")
+		assert.equal(writer:toJson({ "a", 1 } :: { any }), "[{class:java.lang.String,value:a},1]")
+		assert.equal(writer:toJson({ true, false }), "[true,false]")
+		local typed = writer:toJson({ "a" }, "array")
+		assert.equal(typed, "[{class:java.lang.String,value:a}]", "an Object[] by its given type")
+	end,
 }

@@ -26,6 +26,14 @@
 //     u errors on unknown fields, e writes enums by toString, t writes no classes, k writes with no known type,
 //   "fields": readField, writeField and copyFields,
 //   "exceptions": SerializationException's messages.
+//
+// mod-assets.json is the mod/data assets, their cache and Arc's PropertiesUtils, for tests/core/mod/DataAssets.spec.luau:
+//   "classMap": [[name, class name], ...], ClassMap's, in order,
+//   "whitespace": the chars Character.isWhitespace takes,
+//   "hashes": [[text, encodeHash of its sha256], ...],
+//   "load": [[text, [[key, value], ...] sorted by key, or an error's toString()], ...],
+//   "store": [[comment or null, escapeUnicode, [key, value], text], ...], one pair at a time,
+//   "assets": what each kind says of itself and writes to a stream (hex), and "sorted", the order they sort in.
 package rodustry;
 
 import arc.graphics.*;
@@ -35,12 +43,14 @@ import arc.util.*;
 import arc.util.serialization.*;
 import mindustry.*;
 import mindustry.content.*;
+import mindustry.ctype.*;
 import mindustry.entities.*;
 import mindustry.entities.part.*;
 import mindustry.game.*;
 import mindustry.gen.*;
 import mindustry.graphics.*;
 import mindustry.mod.*;
+import mindustry.mod.data.*;
 import mindustry.world.*;
 import mindustry.world.meta.*;
 import org.junit.jupiter.api.*;
@@ -71,6 +81,7 @@ public class VectorsMod{
 
         save("classes", classes());
         save("json", json());
+        save("assets", assets());
     }
 
     static void save(String name, String text) throws Exception{
@@ -510,5 +521,112 @@ public class VectorsMod{
             result = error(e);
         }
         return quote(name) + ": " + quote(result);
+    }
+
+    // Assets -------------------------------------------------------------------------------------------------------
+
+    static final String[] TEXTS = {"", "a", "hello", "\u00e9\u20ac\ud83d\ude00", "x\ud800y", "0123456789".repeat(20)};
+
+    static final String[] PROPERTIES = {
+        "", "a", "a=b", "a = b ", "a : b=c", "a b c", "  a  b", "=b", ":", "a=", "a", "#c\na=b", "!c\r\na=b\r\nc=d", " #c=1",
+        "a\\ b=c", "a\\=b=c", "a=\\ b", "a=b\\\n   c", "a=b\\\r\n   c", "a=b\\\r   c", "a=\\t\\n\\r\\f\\b\\q\\\\", "a=\\u0041\\u00e9x",
+        "a=\\ud83d\\ude00", "a=\\u004", "a=\\u00zz", "a=\\u0041\nb=c", "a=b\\", "a\\", "a=1\na=2", "\n\n a=b\n\n", "a=\u00e9\u20ac\ud83d\ude00",
+        "a\tb", "a\u3000b", "a\u00a0b=c", "a=b#c!d", "a#b=c", "a \\\n b", "a=\\\n\\\n b", "\\#a=b", "a b=c", "a  =  b", "\\u0041=b\\u", "a=b\fc", "\r", "#",
+        "a \\=b", "key\\:x:y", "a=b\\\n#c\nd=e", "\\\na=b", "\u001ca=b"
+    };
+
+    static final String[][] PAIRS = {
+        {null, "", "a", "b"}, {"note", "", "a b", " c d"}, {"two\nlines", "", "a=b:c#d!e", "=:#!"},
+        {"\r\nx\r#y\n!z\u20ac\n", "", "\t\n\r\f\\", "\t\n\r\f\\"}, {"\u00e9\ud83d\ude00", "", "\u00e9\u20ac", "\ud83d\ude00\u007f\u0001"},
+        {"\u20ac", "u", "\u00e9\u20ac", "\ud83d\ude00\u007f\u0001~ x"}, {"", "u", "", ""}
+    };
+
+    static String hex(byte[] bytes){
+        StringBuilder b = new StringBuilder();
+        for(byte v : bytes) b.append(String.format("%02x", v));
+        return b.toString();
+    }
+
+    static String describe(DataAsset asset) throws Exception{
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        asset.write(new java.io.DataOutputStream(out));
+        DataAsset back = asset.getType().create();
+        back.setPath(asset.path);
+        back.read(new java.io.DataInputStream(new java.io.ByteArrayInputStream(out.toByteArray())));
+        java.io.ByteArrayOutputStream again = new java.io.ByteArrayOutputStream();
+        back.write(new java.io.DataOutputStream(again));
+        if(!Arrays.equals(out.toByteArray(), again.toByteArray())) throw new IllegalStateException("not a round trip: " + asset);
+        return list(List.of(quote(asset.getClass().getSimpleName()), quote(asset.path), quote(asset.name), quote(asset.getFullPath()),
+            quote(asset.toString()), quote(asset.stringHash), "" + asset.isCached(), "" + asset.isAlwaysEmbedded(), quote(hex(out.toByteArray()))));
+    }
+
+    static String assets() throws Exception{
+        java.nio.file.Path temp = java.nio.file.Files.createTempDirectory("rodustry");
+        Vars.assetCacheDirectory = new arc.files.Fi(temp.toFile());
+        Vars.assetCache = new DataAssetCache();
+
+        List<String> map = new ArrayList<>(), white = new ArrayList<>(), hashes = new ArrayList<>(), load = new ArrayList<>(), store = new ArrayList<>();
+        //ClassMap is an ObjectMap, whose order the port's shares
+        for(var e : ClassMap.classes.entries()) map.add(list(List.of(quote(e.key), quote(e.value.getName()))));
+        for(int c = 0; c < 0x10000; c++) if(Character.isWhitespace((char)c)) white.add("" + c);
+        for(String t : TEXTS) hashes.add(list(List.of(quote(t), quote(DataAssetCache.encodeHash(Strings.sha256(t))))));
+        for(String t : PROPERTIES){
+            String result;
+            try{
+                ObjectMap<String, String> into = new ObjectMap<>();
+                arc.util.io.PropertiesUtils.load(into, new java.io.StringReader(t));
+                List<String> pairs = new ArrayList<>();
+                for(String key : into.keys().toSeq().sort()) pairs.add(list(List.of(quote(key), quote(into.get(key)))));
+                result = list(pairs);
+            }catch(Exception e){
+                result = quote(e.toString());
+            }
+            load.add(list(List.of(quote(t), result)));
+        }
+        for(String[] c : PAIRS){
+            java.io.StringWriter out = new java.io.StringWriter();
+            arc.util.io.PropertiesUtils.store(ObjectMap.of(c[2], c[3]), out, c[0], c[1].equals("u"));
+            store.add(list(List.of(quote(c[0]), "" + c[1].equals("u"), list(List.of(quote(c[2]), quote(c[3]))), quote(out.toString()))));
+        }
+
+        Seq<DataAsset> all = new Seq<>();
+        PatchAsset patch = new PatchAsset("{a: 1}");
+        patch.setPath("b\\patch.one.json");
+        PatchAsset parsed = new PatchAsset("x");
+        parsed.setPath("a.json");
+        parsed.json = new JsonReader().parse("{b: {c: 1, d: [1, 2]}, e: text}");
+        ContentAsset block = new ContentAsset("dir/wall.json", ContentType.block, "health: \u00e9");
+        ContentAsset item = new ContentAsset("zinc.hjson", ContentType.item, "{}");
+        BundleAsset bundle = new BundleAsset();
+        bundle.setPath("bundle_fr.properties");
+        bundle.updateData("a=b\nc=d".getBytes(StandardCharsets.UTF_8));
+        ImageAsset image = new ImageAsset();
+        image.setPath("generated/x/wall.png");
+        image.updateData(new byte[]{1, 2, -3});
+        ImageAsset missing = new ImageAsset("other.png", Strings.sha256("nothing"));
+        SoundAsset sound = new SoundAsset();
+        sound.setPath("noext");
+        sound.updateData(new byte[]{1, 2, -3});
+        MusicAsset music = new MusicAsset();
+        music.setPath("a/b/c.ogg");
+        music.updateData(new byte[300]);
+        all.add(music, sound, image, bundle);
+        all.add(item, block, patch, parsed);
+        List<String> described = new ArrayList<>();
+        for(DataAsset a : all) described.add(describe(a));
+        List<String> sorted = new ArrayList<>();
+        all.add(missing);
+        all.sort();
+        for(DataAsset a : all) sorted.add(quote(a.path));
+        bundle.tryLoadCache();
+
+        return "{\n\"classMap\": [\n" + String.join(",\n", map) + "\n],\n\"whitespace\": " + list(white) + ",\n\"hashes\": [\n"
+            + String.join(",\n", hashes) + "\n],\n\"load\": [\n" + String.join(",\n", load) + "\n],\n\"store\": [\n" + String.join(",\n", store)
+            + "\n],\n\"assets\": [\n" + String.join(",\n", described) + "\n],\n\"sorted\": " + list(sorted)
+            + ",\n\"hashData\": " + list(List.of(quote(block.hashData()), quote(item.hashData())))
+            + ",\n\"bundle\": " + quote(bundle.cachedBundle.toString())
+            + ",\n\"missing\": " + list(List.of("" + missing.isCached(), quote(missing.stringHash), quote(run("x", () -> { missing.getCacheFileNoNull(); return ""; }))))
+            + ",\n\"paths\": " + list(List.of("" + DataAsset.validPath("a/b.png"), "" + DataAsset.validPath("a/../b"), "" + DataAsset.validPath("a\\.\\b"), "" + DataAsset.validPath("a..b/")))
+            + "\n}\n";
     }
 }
