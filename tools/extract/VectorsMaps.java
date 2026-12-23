@@ -514,6 +514,11 @@ public class VectorsMaps{
         list.add(new PassCase("blend", g -> g.blend(Blocks.stoneWall, Blocks.darksand, 3f), "stone-wall", "darksand", 3f));
         list.add(new PassCase("erase", g -> g.erase(10, 3, 6), 10, 3, 6));
         list.add(new PassCase("trimDark", g -> g.trimDark()));
+        list.add(new PassCase("median", g -> g.median(2, 1.0), 2, 1.0));
+        list.add(new PassCase("distort", g -> g.distort(7f, 25f), 7f, 25f));
+        list.add(new PassCase("distort", g -> g.distort(9f, 30f), 9f, 30f));
+        list.add(new PassCase("blend", g -> g.blend(Blocks.stone, Blocks.grass, 1f), "stone", "grass", 1f));
+        list.add(new PassCase("blend", g -> g.blend(Blocks.grass, Blocks.stone, 2f), "grass", "stone", 2f));
 
         StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
         int n = 0;
@@ -541,6 +546,51 @@ public class VectorsMaps{
                     + ", \"next\": " + g.next() + "}");
                 Vars.world.setGenerating(false);
             }
+        }
+        return out.toString();
+    }
+
+    /**
+     * tech() over maps one tile high and 200 sections long, for its noise's thresholds. One tile of ground in each
+     * section is all the noise needs. Each is the seed, which sections it covered and the next random number.
+     */
+    static String techs(){
+        StringJoiner out = new StringJoiner(", ", "[", "]");
+        for(int seed = 0; seed < 30; seed++){
+            Vars.state = new GameState();
+            Vars.world.setGenerating(true);
+            Tiles tiles = Vars.world.resize(4000, 1);
+            for(int i = 0; i < 4000; i++) tiles.seti(i, new Tile(i, 0, i % 20 == 0 ? Blocks.stone : Blocks.deepwater, Blocks.air, Blocks.air));
+            PassGenerator g = new PassGenerator();
+            g.start(tiles, seed);
+            g.tech();
+            StringBuilder covered = new StringBuilder();
+            for(int i = 0; i < 4000; i += 20) covered.append(tiles.geti(i).floor() == Blocks.stone ? '0' : '1');
+            out.add("[" + seed + ", " + quote(covered.toString()) + ", " + g.next() + "]");
+            Vars.world.setGenerating(false);
+        }
+        return out.toString();
+    }
+
+    /** trimDark() over walls that carry their darkness, as a loaded map's do. */
+    static String trims(Palette p){
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        for(int seed = 0; seed < 3; seed++){
+            Vars.state = new GameState();
+            Vars.world.setGenerating(true);
+            Tiles tiles = patchy(18, 20, 300 + seed, false);
+            Rand r = new Rand(seed);
+            StringBuilder data = new StringBuilder();
+            for(Tile t : tiles){
+                t.data = (byte)(r.chance(0.8) ? 0 : r.random(1, 4));
+                data.append((int)t.data);
+            }
+            String before = layers(p, tiles);
+            PassGenerator g = new PassGenerator();
+            g.start(tiles, seed);
+            g.trimDark();
+            out.add("{\"w\": 18, \"h\": 20, \"data\": " + quote(data.toString()) + ", " + before + ", \"after\": {" + layers(p, tiles) + "}}");
+            Vars.world.setGenerating(false);
         }
         return out.toString();
     }
@@ -609,8 +659,13 @@ public class VectorsMaps{
             {"sand-floor", "deep-water"}, {"spore-moss", "stone"}, {"moss", "shallow-water"}, {"darksand-tainted-water", "stone"}, {"stone", "tar"},
             {"darksand", "deep-water"}, {"ice-snow", "spore-moss"}};
         int n = 0;
+        // one floor's count comes to about 30 on the narrow maps, where it starts to matter
+        int[] narrow = new int[42];
+        Arrays.fill(narrow, 6);
+        narrow[0] = 24;
+        narrow[1] = 9;
         for(String[] t : terrains){
-            for(int width : new int[]{24, 9}){
+            for(int width : t == terrains[0] || t == terrains[4] ? narrow : new int[]{24, 9}){
                 Vars.state = new GameState();
                 Vars.world.setGenerating(true);
                 Tiles tiles = Vars.world.resize(width, 12);
@@ -621,7 +676,12 @@ public class VectorsMaps{
                     second.append(two ? '1' : '0');
                     boolean wall = r.chance(0.1);
                     second.append(wall ? '1' : '0');
-                    tiles.seti(i, new Tile(i % width, i / width, blockNamed(t[two ? 1 : 0]), Blocks.air, wall ? Blocks.stoneWall : Blocks.air));
+                    // a wall takes its darkness from its data, as a loaded map's does; nothing else does
+                    int dark = r.chance(0.1) ? r.random(1, 4) : 0;
+                    second.append(dark);
+                    Tile tile = new Tile(i % width, i / width, blockNamed(t[two ? 1 : 0]), Blocks.air, wall ? Blocks.stoneWall : Blocks.air);
+                    tile.data = (byte)dark;
+                    tiles.seti(i, tile);
                 }
                 Vars.world.setGenerating(false);
                 Rules rules = new Rules();
@@ -696,6 +756,6 @@ public class VectorsMaps{
 
     static String generators() throws Exception{
         Palette p = new Palette();
-        return "{\"passes\": " + passes(p) + ",\n\"queries\": " + queries(p) + ",\n\"planet\": " + planetGenerator() + ",\n\"palette\": " + p.json() + "}\n";
+        return "{\"passes\": " + passes(p) + ",\n\"techs\": " + techs() + ",\n\"trims\": " + trims(p) + ",\n\"queries\": " + queries(p) + ",\n\"planet\": " + planetGenerator() + ",\n\"palette\": " + p.json() + "}\n";
     }
 }

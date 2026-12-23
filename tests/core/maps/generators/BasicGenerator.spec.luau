@@ -13,6 +13,7 @@ local Blocks = require("../../../../src/core/content/Blocks")
 local Num = require("../../../../src/core/java/Num")
 local Seq = require("../../../../src/core/arc/struct/Seq")
 local Simplex = require("../../../../src/core/arc/util/noise/Simplex")
+local Tiles = require("../../../../src/core/world/Tiles")
 local Vars = require("../../../../src/core/Vars")
 local World = require("../../../../src/core/core/World")
 local WorldParams = require("../../../../src/core/world/WorldParams")
@@ -118,6 +119,49 @@ spec["each pass leaves a map as Java's does"] = function()
 	for _, case in vectors.passes do
 		assert.truthy(changed[case.op], `{case.op} changes a map`)
 	end
+end
+
+spec["tech covers the sections Java's does, over 6000 of them"] = function()
+	maptiles.withContent()
+	local bad: { string } = {}
+	local tiles = Tiles.new(4000, 1)
+	for i = 0, 3999 do
+		local tile = maptiles.tile(i, 0)
+		tile.floorField = Blocks.deepwater
+		tile.overlayField = Blocks.air
+		tile.blockField = Blocks.air
+		tiles:seti(i, tile)
+	end
+	for _, case in vectors.techs do
+		-- one tile of ground in each section is all its noise needs
+		for i = 0, 3999, 20 do
+			tiles:geti(i).floorField = Blocks.stone
+		end
+		local generator = passGenerator(tiles, case[1])
+		generator:tech()
+		local covered = {}
+		for i = 0, 3999, 20 do
+			table.insert(covered, if tiles:geti(i).floorField == Blocks.stone then "0" else "1")
+		end
+		if table.concat(covered) ~= case[2] or generator.rand:nextInt(1000000) ~= case[3] then
+			table.insert(bad, `seed {case[1]}`)
+		end
+	end
+	assert.none(bad, "maps")
+end
+
+spec["trimDark walls off what Java's does around walls that carry their darkness"] = function()
+	maptiles.withContent()
+	local bad: { string } = {}
+	for n, case in vectors.trims do
+		local tiles = mapOf(case)
+		for i = 0, case.w * case.h - 1 do
+			tiles:geti(i).data = tonumber(string.sub(case.data, i + 1, i + 1)) :: number
+		end
+		passGenerator(tiles, 0):trimDark()
+		check(bad, `map {n}`, tiles, case.after)
+	end
+	assert.none(bad, "maps")
 end
 
 spec["the queries, removeWall, inverseFloodFill and brush give Java's"] = function()

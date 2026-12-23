@@ -49,6 +49,14 @@ end
 
 local spec: { [string]: () -> () } = {}
 
+spec["a new generator starts from seed 0, with no map"] = function()
+	local generator = bare()
+	assert.equal(generator.seed, 0, "seed")
+	assert.equal(generator.baseSeed, 0, "baseSeed")
+	assert.equal(generator.width, 0, "width")
+	assert.equal(generator.height, 0, "height")
+end
+
 spec["getSectorSize gives Java's size for each of Serpulo's sectors"] = function()
 	maptiles.withContent()
 	local generator = bare()
@@ -88,12 +96,13 @@ spec["addWeather gives a terrain Java's weather"] = function()
 		Vars.world.tiles = tiles
 		for i = 0, case.w * case.h - 1 do
 			local tile = maptiles.tile(i % case.w, i // case.w)
-			local second = string.sub(case.tiles, i * 2 + 1, i * 2 + 1) == "1"
+			local second = string.sub(case.tiles, i * 3 + 1, i * 3 + 1) == "1"
 			tile.floorField = Vars.content:block(case.floors[if second then 2 else 1])
 			tile.overlayField = Blocks.air
-			tile.blockField = if string.sub(case.tiles, i * 2 + 2, i * 2 + 2) == "1"
+			tile.blockField = if string.sub(case.tiles, i * 3 + 2, i * 3 + 2) == "1"
 				then Blocks.stoneWall
 				else Blocks.air
+			tile.data = tonumber(string.sub(case.tiles, i * 3 + 3, i * 3 + 3)) :: number
 			tiles:seti(i, tile)
 		end
 		local rules = Rules.new() :: any
