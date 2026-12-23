@@ -16,7 +16,7 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
 
 - `tools/extract/VectorsPower.java`: small headless worlds of power blocks run in Java, tick by tick, into
   `data/upstream/vectors/powerworld.json`, and `BuildVisibility`'s answers in every state into `buildvisibility.json`.
-- `BuildVisibility`, all but the block indexer.
+- `BuildVisibility`. Its `coreZoneOnly` needs the block indexer, which `Vars.initWorld` makes.
 - In the shared content code: a content-built block's configs run (they had lost their handlers to the dump's markers),
   and so do its consumers' multipliers.
 
