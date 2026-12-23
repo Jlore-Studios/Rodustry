@@ -136,18 +136,12 @@ return {
 		end
 	end,
 
-	["its text and icons aren't ported"] = function()
+	["its icon's drawable isn't ported"] = function()
 		Vars.init()
 		local command = UnitCommand.new("probe", "right")
 		assert.errors(function()
-			command:localized()
-		end, "not yet ported (the bundle)")
-		assert.errors(function()
 			command:getIcon()
-		end, "not yet ported (icons)")
-		assert.errors(function()
-			command:getEmoji()
-		end, "not yet ported (icons)")
+		end, "not yet ported (Icon)")
 		command:init()
 	end,
 }

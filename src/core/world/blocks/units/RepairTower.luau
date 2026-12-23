@@ -1,22 +1,27 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/RepairTower.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data and setStats; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the fields warmup and totalProgress take a Field suffix.
 
 -- Heals every damaged allied unit in its range, all at once, unless
 -- suppressed. Its circle and glow values are the heal ring its building
 -- draws while any unit in range is still damaged.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: RepairTowerBuild, upstream's inner class, comes with
---     the buildings (refreshInterval is how often it re-scans its range).
---   - Rendering: drawPlace and the glow region.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
+local Building = require("../../../entities/Building")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local EnumSet = require("../../../arc/struct/EnumSet")
+local Fill = require("../../../arc/graphics/g2d/Fill")
+local Layer = require("../../../graphics/Layer")
+local Lines = require("../../../arc/graphics/g2d/Lines")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
+local Seq = require("../../../arc/struct/Seq")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
+local Time = require("../../../arc/util/Time")
+local Units = require("../../../entities/Units")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -27,10 +32,6 @@ RepairTower.__index = RepairTower
 export type RepairTower = any
 
 RepairTower.refreshInterval = 6
-
-local function notPorted(what: string): never
-	error(`RepairTower: not yet ported ({what})`, 3)
-end
 
 function RepairTower.construct(self: RepairTower, name: string)
 	Block.construct(self, name)
@@ -65,8 +66,106 @@ function RepairTower.setStats(self: RepairTower)
 	self.stats:add(Stat.repairSpeed, f32(self.healAmount * 60), StatUnit.perSecond)
 end
 
-function RepairTower.drawPlace(_self: RepairTower, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+function RepairTower.drawPlace(self: RepairTower, x: number, y: number, rotation: number, valid: boolean)
+	Block.drawPlace(self, x, y, rotation, valid)
+
+	Drawf.dashCircle(x * Vars.tilesize + self.offset, y * Vars.tilesize + self.offset, self.range, Pal.placing)
+end
+
+-- RepairTowerBuild (Ranged): targets are the damaged units its last scan found. warmup and totalProgress are fields and
+-- methods upstream, so the fields are warmupField and totalProgressField.
+local RepairTowerBuild = setmetatable({}, Building)
+RepairTowerBuild.__index = RepairTowerBuild
+RepairTower.RepairTowerBuild = RepairTowerBuild
+RepairTower.buildClass = RepairTowerBuild
+
+export type RepairTowerBuild = any
+
+function RepairTowerBuild.construct(self: RepairTowerBuild, block: any)
+	Building.construct(self, block)
+	self.refresh = Mathf.random(RepairTower.refreshInterval)
+	self.warmupField = 0
+	self.totalProgressField = 0
+	self.targets = Seq.new()
+end
+
+function RepairTowerBuild.updateTile(self: RepairTowerBuild)
+	local block = self.block
+
+	if self.potentialEfficiency > 0 then
+		self.refresh = f32(self.refresh + Time.delta)
+		if self.refresh >= RepairTower.refreshInterval then
+			self.targets:clear()
+			self.refresh = 0
+			Units.nearby(self.team, self.x, self.y, block.range, function(u: any)
+				if u:damaged() then
+					self.targets:add(u)
+				end
+			end)
+		end
+	end
+
+	if self:checkSuppression() then
+		self.warmupField = 0
+		return
+	end
+
+	local any = false
+	if self.efficiency > 0 then
+		for _, target in self.targets do
+			if target:damaged() then
+				target:heal(f32(block.healAmount * self:edelta()))
+				any = true
+			end
+		end
+	end
+
+	self.warmupField = Mathf.lerpDelta(self.warmupField, if any then self.efficiency else 0, f32(0.08))
+	self.totalProgressField = f32(self.totalProgressField + f32(Time.delta / block.circleSpeed))
+end
+
+function RepairTowerBuild.shouldConsume(self: RepairTowerBuild): boolean
+	return self.targets.size > 0
+end
+
+function RepairTowerBuild.draw(self: RepairTowerBuild)
+	(Building :: any).draw(self)
+
+	local block, warmup = self.block, self.warmupField
+	if warmup <= f32(0.001) then
+		return
+	end
+
+	Draw.z(Layer.effect)
+	local mod = self.totalProgressField % 1
+	Draw.color(block.circleColor)
+	Lines.stroke(block.circleStroke * (1 - mod) * warmup)
+	Lines.circle(self.x, self.y, block.range * mod)
+	Draw.color(Pal.heal)
+	Fill.square(self.x, self.y, block.squareRad * warmup, f32(Time.time / block.squareSpinScl))
+	Draw.reset()
+
+	Drawf.additive(
+		block.glow,
+		block.glowColor,
+		f32(warmup * f32(f32(1 - block.glowMag) + Mathf.absin(Time.time, block.glowScl, block.glowMag))),
+		self.x,
+		self.y,
+		0,
+		Layer.blockAdditive
+	)
+end
+
+function RepairTowerBuild.range(self: RepairTowerBuild): number
+	return self.block.range
+end
+
+function RepairTowerBuild.warmup(self: RepairTowerBuild): number
+	return self.warmupField
+end
+
+function RepairTowerBuild.drawSelect(self: RepairTowerBuild)
+	Drawf.dashCircle(self.x, self.y, self.block.range, Pal.placing)
 end
 
 -- Whether x is a RepairTower: its class, or a superclass of its class, is RepairTower.

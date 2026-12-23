@@ -1,16 +1,16 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/OverflowGate.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data; no building.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- The conveyors' overflow gate: items pass straight instantly while ahead takes
 -- them, else to the sides; inverted (an underflow gate) the sides come first. It
 -- holds nothing and never updates.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: OverflowGateBuild, upstream's inner class, comes with the
---     buildings, and with it the instant hand-off.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
+local Building: any = require("../../../entities/Building")
+local DirectionalItemBuffer = require("../../DirectionalItemBuffer")
+local Integer = require("../../../java/Integer")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 
 local f32 = Num.f32
@@ -46,6 +46,86 @@ end
 
 function OverflowGate.outputsItems(_self: OverflowGate): boolean
 	return true
+end
+
+-- Java's OverflowGate.OverflowGateBuild.
+local OverflowGateBuild = setmetatable({}, Building)
+OverflowGateBuild.__index = OverflowGateBuild
+OverflowGate.OverflowGateBuild = OverflowGateBuild
+OverflowGate.buildClass = OverflowGateBuild
+
+function OverflowGateBuild.acceptItem(self: any, source: any, item: any): boolean
+	local to = self:getTileTarget(item, source, false)
+
+	return to ~= nil and to:acceptItem(self, item) and to.team == self.team
+end
+
+function OverflowGateBuild.handleItem(self: any, source: any, item: any)
+	local target = self:getTileTarget(item, source, true)
+
+	if target ~= nil then
+		target:handleItem(self, item)
+	end
+end
+
+function OverflowGateBuild.getTileTarget(self: any, item: any, src: any, flip: boolean): any?
+	local from = self:relativeToEdge(src.tile)
+	if from == -1 then
+		return nil
+	end
+	local to = self:nearby((from + 2) % 4)
+	local fromInst = src.block.instantTransfer
+	local canForward = to ~= nil
+		and to.team == self.team
+		and not (fromInst and to.block.instantTransfer)
+		and to:acceptItem(self, item)
+	local inv = self.block.invert == self.enabled
+
+	if not canForward or inv then
+		local a = self:nearby(Mathf.modInt(from - 1, 4))
+		local b = self:nearby(Mathf.modInt(from + 1, 4))
+		local ac = a ~= nil
+			and not (fromInst and a.block.instantTransfer)
+			and a.team == self.team
+			and a:acceptItem(self, item)
+		local bc = b ~= nil
+			and not (fromInst and b.block.instantTransfer)
+			and b.team == self.team
+			and b:acceptItem(self, item)
+
+		if not ac and not bc then
+			return if inv and canForward then to else nil
+		end
+
+		if ac and not bc then
+			to = a
+		elseif bc and not ac then
+			to = b
+		else
+			to = if Integer.band(self.rotation, Integer.shl(1, from)) == 0 then a else b
+			if flip then
+				self.rotation = Integer.bxor(self.rotation, Integer.shl(1, from))
+			end
+		end
+	end
+
+	return to
+end
+
+function OverflowGateBuild.version(_self: any): number
+	return 4
+end
+
+function OverflowGateBuild.read(self: any, read: any, revision: number)
+	Building.read(self, read, revision)
+
+	if revision == 1 then
+		DirectionalItemBuffer.new(25):read(read)
+	elseif revision == 3 then
+		read:i()
+	end
+
+	self.items:clear()
 end
 
 -- Whether x is an OverflowGate: its class, or a superclass of its class, is OverflowGate.

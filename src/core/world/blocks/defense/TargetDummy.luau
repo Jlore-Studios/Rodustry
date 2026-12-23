@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/TargetDummy.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, the config registration and the dps bar's slot; no building, unit or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering, the bundle's texts and the configuration table.
 
 -- Tethers an invulnerable dummy unit and reports the damage per second it takes: a DPS meter for
 -- testing turrets.
@@ -12,17 +12,19 @@
 --   - The static maxDummySize is a module field, as statics are.
 --   - unitType reads UnitTypes.dummy at construction, upstream's field initializer: a hand-made
 --     dummy before a content build has none, as Door's effects read Fx the same way.
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: TargetDummyBuild comes with the buildings and the units (M9). The config
---     handler only writes the building's fields (and asks it for dummyTeam), so it is live now;
---     the dps bar reads the building and errors until the UI lands, as every bar does, while
---     setBars still stores it and takes the health bar away.
---   - Rendering: drawDefaultPlanRegion and the tether and preview regions, which stay nil. icons
---     still hands back the preview region, upstream's one icon.
+-- Partial (port/status.json), each missing path erroring "not yet ported": rendering
+-- (drawDefaultPlanRegion, and the building's draws; the tether and preview regions stay nil, and icons hands back the
+-- preview region, upstream's one icon), the bundle (the building's display texts) and UI (buildConfiguration, and the dps
+-- bar, which setBars stores in place of the health bar).
 local Block = require("../../Block")
+local Building: any = require("../../../entities/Building")
+local Fx = require("../../../content/Fx")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Team = require("../../../game/Team")
+local Time = require("../../../arc/util/Time")
+local Tmp = require("../../../arc/util/Tmp")
+local UnitTetherBlock = require("../UnitTetherBlock")
 local UnitTypes = require("../../../content/UnitTypes")
 local Vars = require("../../../Vars")
 
@@ -37,6 +39,11 @@ TargetDummy.maxDummySize = 30
 
 local function notPorted(what: string): never
 	error(`TargetDummy: not yet ported ({what})`, 3)
+end
+
+-- The entity groups, required on first use.
+local function groups(): any
+	return (require :: any)("../../../gen/Groups")
 end
 
 function TargetDummy.construct(self: TargetDummy, name: string)
@@ -100,6 +107,217 @@ end
 
 function TargetDummy.drawDefaultPlanRegion(_self: TargetDummy, _plan: any, _list: any)
 	notPorted("rendering")
+end
+
+-- Upstream's inner class TargetDummyBuild (UnitTetherBlock).
+local TargetDummyBuild: any = setmetatable({}, Building)
+TargetDummyBuild.__index = TargetDummyBuild
+TargetDummy.TargetDummyBuild = TargetDummyBuild
+TargetDummy.buildClass = TargetDummyBuild
+TargetDummyBuild[UnitTetherBlock :: any] = true
+
+function TargetDummyBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+	--needs to be "unboxed" after reading, since units are read after buildings.
+	self.readUnitId = -1
+	self.unit = nil
+	self.resetTime = 120
+	self.total = 0
+	self.reset = self.resetTime
+	self.time = 0
+	self.dummySize = 12
+	self.dps = 0
+	self.totalDisplay = 0
+	self.timeDisplay = 0
+	self.hits = 0
+	self.hitsDisplay = 0
+	self.boosting = false
+	self.unitArmor = 0
+	self.unitTeam = Team.derelict
+end
+
+function TargetDummyBuild.canPickup(_self: any): boolean
+	return false
+end
+
+function TargetDummyBuild.created(self: any)
+	if self.unitTeam == Team.derelict then
+		self.unitTeam = self.team
+	end
+end
+
+function TargetDummyBuild.updateTile(self: any)
+	local block = self.block
+	local net: any = (Vars :: any).net
+	--unit was lost/destroyed somehow
+	if self.unit ~= nil and (self.unit.dead or not self.unit:isAdded()) then
+		self.unit = nil
+	end
+
+	if self.readUnitId ~= -1 then
+		self.unit = groups().unit:getByID(self.readUnitId)
+		if self.unit ~= nil or not net:client() then
+			self.readUnitId = -1
+		end
+	end
+
+	if self.unitTeam == Team.derelict then
+		self.unitTeam = self.team
+	end
+
+	if self.unit == nil then
+		if not net:client() then
+			local unit = block.unitType:create(self.team)
+			self.unit = unit
+			-- instanceof TargetDummyUnit, the class with this component.
+			if unit.components.TargetDummyComp then
+				unit.building = self
+			end
+			unit:set(self.x, self.y)
+			unit.rotation = 90
+			unit:add()
+			-- Upstream's Call.unitTetherBlockSpawned.
+			local UnitCargoLoader = (require :: any)("../units/UnitCargoLoader")
+			UnitCargoLoader.unitTetherBlockSpawned(self.tile, unit.id)
+		end
+	end
+
+	local unit = self.unit
+	if unit ~= nil then
+		unit:updateBoosting(self.boosting)
+		unit.armor = self.unitArmor
+		unit.team = self.unitTeam
+		unit.hitSize = self.dummySize
+
+		--similar to impulseNet but does not factor in mass
+		Tmp.v1:set(self):sub(unit):limit(f32(self:dst(unit) * block.pullScale))
+		unit.vel:add(Tmp.v1)
+
+		--manually move units to simulate velocity for remote players
+		if unit:isRemote() then
+			unit:move(Tmp.v1)
+		end
+
+		if unit:moving() then
+			unit:lookAt(unit.vel:angle())
+		end
+	end
+
+	self.time = f32(self.time + Time.delta)
+	self.reset = f32(self.reset + Time.delta)
+
+	if self:timer(block.dpsUpdateTime, 20) then
+		self.dps = f32(f32(self.total / self.time) * 60)
+		self.totalDisplay = self.total
+		self.timeDisplay = f32(self.time / 60)
+		self.hitsDisplay = self.hits
+	end
+
+	if self.reset >= self.resetTime then
+		self.total = 0
+		self.time = 0
+		self.dps = 0
+		self.hits = 0
+	end
+end
+
+function TargetDummyBuild.spawned(self: any, id: number)
+	(Fx :: any).spawn:at(self.x, self.y)
+	if (Vars :: any).net:client() then
+		self.readUnitId = id
+	end
+end
+
+function TargetDummyBuild.draw(_self: any)
+	notPorted("rendering")
+end
+
+function TargetDummyBuild.drawSelect(_self: any)
+	notPorted("rendering")
+end
+
+function TargetDummyBuild.displayDPS(_self: any, _round: boolean): string
+	return notPorted("Core.bundle")
+end
+
+function TargetDummyBuild.displayTotal(_self: any): string
+	return notPorted("Core.bundle")
+end
+
+function TargetDummyBuild.displayHits(_self: any): string
+	return notPorted("Core.bundle")
+end
+
+function TargetDummyBuild.collide(_self: any, _other: any): boolean --Hit the unit, not the building
+	return false
+end
+
+function TargetDummyBuild.collision(_self: any, _other: any): boolean --Hit the unit, not the building
+	return false
+end
+
+function TargetDummyBuild.dummyHit(self: any, damage: number)
+	self.reset = 0
+	self.total = f32(self.total + damage)
+	self.hits += 1
+end
+
+-- Upstream overrides damage(float) alone, so damage(float, boolean) goes on to the superclass's, which comes back here.
+function TargetDummyBuild.damage(self: any, amount: number, withEffect: boolean?)
+	if withEffect ~= nil then
+		Building.damage(self, amount, withEffect)
+	end
+	--just in case
+end
+
+function TargetDummyBuild.buildConfiguration(_self: any, _table: any)
+	notPorted("UI")
+end
+
+--helper to send the rest of values, since config does not support arrays
+function TargetDummyBuild.configureInt(self: any, index: number, value: number)
+	local values = self:config()
+	values[index + 1] = value
+	self:configure(values)
+end
+
+function TargetDummyBuild.dummyTeam(self: any): number
+	if self.unitTeam ~= self.team then --Return to own team
+		return self.team.id
+	end
+	local waveTeam = Vars.state.rules.waveTeam
+	return if self.team ~= waveTeam then waveTeam.id else (self.team.id % (#Team.all - 1)) + 1
+end
+
+function TargetDummyBuild.config(self: any): any
+	--note: float[] is not supported in build 160
+	return {
+		Mathf.num(self.unitTeam ~= self.team),
+		Mathf.num(self.boosting),
+		Num.toInt(self.unitArmor),
+		Num.toInt(self.resetTime),
+		Num.floatToIntBits(self.dummySize),
+	}
+end
+
+function TargetDummyBuild.write(self: any, write: any)
+	Building.write(self, write)
+	write:i(if self.unit == nil then -1 else self.unit.id)
+	write:bool(self.boosting)
+	write:f(self.unitArmor)
+	write:f(self.resetTime)
+	write:f(self.dummySize)
+	write:i(self.unitTeam.id)
+end
+
+function TargetDummyBuild.read(self: any, read: any, revision: number)
+	Building.read(self, read, revision)
+	self.readUnitId = read:i()
+	self.boosting = read:bool()
+	self.unitArmor = read:f()
+	self.resetTime = read:f()
+	self.dummySize = read:f()
+	self.unitTeam = Team.get(read:i())
 end
 
 -- Whether x is a TargetDummy: its class, or a superclass of its class, is TargetDummy.

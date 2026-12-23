@@ -492,7 +492,7 @@ register(
 	"limit",
 	string_
 )
-register("playmusic", LStatements.PlayMusicStatement, "name", string_, "interrupt", string_)
+register("playmusic", LStatements.PlayMusicStatement, "nameField", string_, "interrupt", string_)
 register(
 	"setmarker",
 	LStatements.SetMarkerStatement,

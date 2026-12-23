@@ -833,6 +833,34 @@ public class VectorsLiquids{
                 "rotation", b.rotation, "made", made,
                 "found", row(b.blendbits, b.xscl, b.yscl, b.blending, b.capped, b.backCapped), "log", given.take()));
         }
+
+        // what a liquid bridge moves to the bridge it links to, and what it dumps without one
+        LiquidBridge bridge = new LiquidBridge("rodustry-bridge");
+        for(int n = 0; n < 60; n++){
+            Given given = new Given();
+            float flow = rand.chance(0.2) ? 0f : rand.chance(0.5) ? beside(rand, 0.05f) : rand.random(3f);
+            Building other = Building.create();
+            LiquidBridge.LiquidBridgeBuild b = bridge.new LiquidBridgeBuild(){
+                @Override public float moveLiquid(Building next, Liquid liquid){
+                    given.log.add(row("moveLiquid", next == other, (int)liquid.id));
+                    return flow;
+                }
+                @Override public void dumpLiquid(Liquid liquid, float scaling){
+                    given.log.add(row("dumpLiquid", (int)liquid.id, scaling));
+                }
+            };
+            b.liquids = new LiquidModule();
+            Liquid liquid = rand.chance(0.1) ? null : liquids.random(rand);
+            if(liquid != null) b.liquids.add(liquid, 3f);
+            b.warmup = rand.chance(0.5) ? beside(rand, 0.25f) : rand.random(1f);
+            b.moved = rand.chance(0.4);
+            boolean before = b.moved;
+            b.updateTransport(other);
+            String moves = given.take();
+            b.doDump();
+            cases.add(object("kind", "bridge", "liquid", liquidId(liquid), "warmup", b.warmup, "flow", flow, "before", before,
+                "moved", b.moved, "moves", moves, "dumps", given.take()));
+        }
         return rows(cases);
     }
 }

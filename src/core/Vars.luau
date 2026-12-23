@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/Vars.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: the game state and the content loader so far.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: the globals the ported systems use.
 
 -- The game's globals. Upstream keeps them as static fields that Vars.init() and the launcher fill in; here they are
 -- this module's fields, which a host (and each test) sets up the same way.
@@ -24,6 +24,8 @@ Vars.tilesize = 8
 
 -- The largest a block can be, in tiles: the construct blocks run from 1 to this. Java's constant 16.
 Vars.maxBlockSize = 16
+-- icon sizes for UI
+Vars.iconSmall = 8 * 3
 
 -- The world the game runs in. Null in upstream until the game loads a map, and the same here.
 Vars.world = (nil :: any) :: World.World
@@ -69,6 +71,9 @@ Vars.controlPath = nil :: any
 
 -- The parts enemy bases are built from. Null in upstream until init() runs, and the same here.
 Vars.bases = nil :: any
+
+-- A client's map editor: nil until a client makes it.
+Vars.editor = nil :: any
 
 -- Current game state.
 Vars.state = GameState.new()

@@ -1,18 +1,22 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ctype/UnlockableContent.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no bundle, settings, icons or campaign unlocks.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no bundle or icon generation.
 
 -- Content that the tech tree can unlock and the core database shows.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The bundle: localizedName is the name and description, details and credit are nil, as Java's are with no
 --     bundle loaded (the dump shows it). Text comes with the UI.
---   - Settings: unlocked starts false, and unlock, quietUnlock and clearUnlock, which save to settings, wait for the
---     campaign. unlocked() reads as a server's does (Rodustry's simulation never runs as a network client).
---   - Logic ids and icons (loadIcon, createIcons, makeOutline): the database, logic and rendering. Stats
+--   - Settings: with no Core.settings, which a host makes, unlock, quietUnlock and clearUnlock error where they would
+--     save what is unlocked, and unlocked starts false, as in Java. unlocked() reads as a server's does (Rodustry's
+--     simulation never runs as a network client).
+--   - Logic ids and icons (createIcons, makeOutline): the database, logic and rendering. Stats
 --     (the Stats instance, checkStats/computeStats and afterPatch's reset) are live.
 --   - Emoji: Fonts' icon maps are never loaded in the pure core, as Java's are headless, so emoji() is "",
 --     hasEmoji() false and emojiChar() 0, as Java's empty maps answer.
+local Core = require("../arc/Core")
+local Events = require("../arc/Events")
+local EventType = require("../game/EventType")
 local MappableContent = require("./MappableContent")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Seq = require("../arc/struct/Seq")
@@ -71,7 +75,7 @@ function UnlockableContent.construct(self: UnlockableContent, name: string)
 	-- Tech nodes for all trees that this content is part of.
 	self.techNodes = Seq.new()
 	-- Unlock state. Loaded from settings. Do not modify outside the constructor.
-	self.unlocked = false
+	self.unlocked = Core.settings ~= nil and Core.settings:getBool(name .. "-unlocked", false)
 end
 
 function UnlockableContent.postInit(self: UnlockableContent)
@@ -93,6 +97,20 @@ function UnlockableContent.isOnPlanet(self: UnlockableContent, planet: any): boo
 	-- Planets is required here, on use: its holder loads through ContentData, which loads this class's kin.
 	local Planets = (require :: any)("../content/Planets")
 	return planet == nil or planet == Planets.sun or self.shownPlanets:isEmpty() or self.shownPlanets:contains(planet)
+end
+
+function UnlockableContent.loadIcon(self: UnlockableContent)
+	local atlas = Core.atlas
+	local typed = `{self:getContentType().name}-{self.name}`
+	self.fullIcon = atlas:find(
+		self.fullOverride or "",
+		atlas:find(
+			typed .. "-full",
+			atlas:find(self.name .. "-full", atlas:find(self.name, atlas:find(typed, atlas:find(self.name .. "1"))))
+		)
+	)
+
+	self.uiIcon = atlas:find(typed .. "-ui", self.fullIcon)
 end
 
 function UnlockableContent.getLogicId(self: UnlockableContent): number
@@ -161,14 +179,30 @@ function UnlockableContent.logicVisible(self: UnlockableContent): boolean
 	return not self:isHidden()
 end
 
+-- Saves whether this is unlocked. Without Core.settings, which a host makes, it errors.
+local function save(self: UnlockableContent, unlocked: boolean)
+	if Core.settings == nil then
+		notPorted("settings")
+	end
+	self.unlocked = unlocked
+	Core.settings:put(self.name .. "-unlocked", unlocked)
+end
+
 -- Makes this piece of content unlocked; if it already unlocked, nothing happens.
-function UnlockableContent.unlock(_self: UnlockableContent)
-	notPorted("settings")
+function UnlockableContent.unlock(self: UnlockableContent)
+	if not self.unlocked and not self.alwaysUnlocked then
+		save(self, true)
+
+		self:onUnlock()
+		Events.fire(EventType.UnlockEvent.new(self))
+	end
 end
 
 -- Unlocks this content, but does not fire any events.
-function UnlockableContent.quietUnlock(_self: UnlockableContent)
-	notPorted("settings")
+function UnlockableContent.quietUnlock(self: UnlockableContent)
+	if not self:isUnlocked() then
+		save(self, true)
+	end
 end
 
 function UnlockableContent.unlockedNowHost(self: UnlockableContent): boolean
@@ -192,8 +226,10 @@ function UnlockableContent.isUnlocked(self: UnlockableContent): boolean
 end
 
 -- Locks this content again.
-function UnlockableContent.clearUnlock(_self: UnlockableContent)
-	notPorted("settings")
+function UnlockableContent.clearUnlock(self: UnlockableContent)
+	if self.unlocked then
+		save(self, false)
+	end
 end
 
 function UnlockableContent.locked(self: UnlockableContent): boolean

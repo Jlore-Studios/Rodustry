@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/GenericCrafter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bars' contents, the overlay and what the drawer draws.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bars' contents and what the drawer draws.
 
 -- A block that crafts items and liquids over craftTime ticks: the consumers feed it, and
 -- outputItem(s) and outputLiquid(s) are what a finished craft (and, for liquids, the
@@ -12,15 +12,17 @@
 --   - The drawer: load, icons, drawPlanRegion and getRegionsToOutline delegate to it and
 --     error where Block's load and the atlas do (DrawBlock's header).
 --   - UI: setBars' liquid bars are stored by Block's addLiquidBar, their
---     contents error, as every bar's do. Rendering: drawOverlay past a directed output.
+--     contents error, as every bar's do.
 --     rotatedOutput errors over a built destination until the liquids lane's ConduitBuild.
 --   - The sounds are nil, as every block's are.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local DrawDefault = require("../../draw/DrawDefault")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Fx = require("../../../content/Fx")
+local Geometry = require("../../../arc/math/geom/Geometry")
 local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
@@ -208,13 +210,19 @@ function GenericCrafter.getRegionsToOutline(self: GenericCrafter, out: any)
 	self.drawer:getRegionsToOutline(self, out)
 end
 
-function GenericCrafter.drawOverlay(self: GenericCrafter, _x: number, _y: number, _rotation: number)
+function GenericCrafter.drawOverlay(self: GenericCrafter, x: number, y: number, rotation: number)
 	if self.outputLiquids ~= nil then
 		for i = 1, #self.outputLiquids do
 			local dir = if #self.liquidOutputDirections >= i then self.liquidOutputDirections[i] else -1
 
 			if dir ~= -1 then
-				notPorted("rendering")
+				Draw.rect(
+					self.outputLiquids[i].liquid.fullIcon,
+					x + Geometry.d4x(dir + rotation) * (self.size * Vars.tilesize / 2 + 4),
+					y + Geometry.d4y(dir + rotation) * (self.size * Vars.tilesize / 2 + 4),
+					8,
+					8
+				)
 			end
 		end
 	end

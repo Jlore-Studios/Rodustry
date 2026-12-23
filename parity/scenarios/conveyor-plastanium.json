@@ -1,6 +1,5 @@
 {
   "about": "A plastanium conveyor that loads at one end, carries whole stacks and unloads at the other, then loses a tile in the middle.",
-  "pending": "the world's tiles and buildings (world), items through blocks (distribution)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

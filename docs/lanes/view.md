@@ -31,6 +31,13 @@ See [LANES.md](../LANES.md).
 
 3. `lane/view-03-sprites`: the sprite manifest, pack files in `TextureAtlas`, `NinePatch`, `Animation`, `ScissorStack`.
 
+4. `lane/view-04-drawers`: the drawers (`world/draw`) and the parts (`entities/part`), `Block`'s own `load`, `icons`
+   and drawing, `UnlockableContent.loadIcon`, and `LiquidBlock.drawTiledFrames`. `src/core/gen/ContentRegions.luau` is
+   the `@Load` fields that upstream's annotation processor fills. The content dump now says which function each `Interp`
+   and part progress is (`"$fn"`), so they draw as Java's do. `DrawerDraws.spec` holds each drawer and part, with random
+   fields and as the game's blocks have them, `BlockRegions.spec` every block's regions, icons and
+   plan, and `Block.spec` the methods that draw a block itself.
+
 ## The sprites
 
 - `sh tools/sprites/run.sh` runs upstream's sprite generator and packer in `upstream/`, then writes
@@ -46,8 +53,12 @@ See [LANES.md](../LANES.md).
 
 ## Next
 
-1. `Block.load` and the drawers (`world/draw`), then the parts (`entities/part`).
-2. The renderers in `graphics/`, `Pixmap`, sounds and music, then `graphics/g3d`.
+1. The block classes' own `load`, `icons`, `drawPlanRegion` and `drawPlace`, each still a stub in its module.
+   `BlockRegions.spec` counts the blocks that wait for one (its `waiting`): bring that to 0.
+2. A view must not move the simulation's random numbers. Upstream's drawing code uses the shared `Mathf.rand` in places
+   (`DrawFlame`, `EffectSpawnerPart`, the ground's dust), so the renderer should put a state of its own in it while it
+   draws.
+3. The renderers in `graphics/`, `Pixmap`, sounds and music, then `graphics/g3d`.
 
 ## Needs
 

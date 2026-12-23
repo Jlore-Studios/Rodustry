@@ -1,6 +1,5 @@
 {
   "about": "Bridge conduits in a chain, phase conduits with and without power, and reinforced bridge conduits.",
-  "pending": "the world's tiles and buildings (world), bridges (distribution), liquids through blocks (liquids), power (power)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "actions": [

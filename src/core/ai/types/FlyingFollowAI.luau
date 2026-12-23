@@ -1,16 +1,15 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/types/FlyingFollowAI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: whole, but for calls to Units, not yet ported.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: translated to Luau.
 
 -- A support flyer of the wave team: it keeps by the strongest friendly unit near it. AI/wave team only!
 local AIController = require("../../entities/units/AIController")
 local FlyingAI = require("./FlyingAI")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
-local Pending = require("../Pending")
 local Vars = require("../../Vars")
 
-local Units = Pending.module("Units")
+local Units = require("../../entities/Units")
 
 local f32 = Num.f32
 
