@@ -27,6 +27,8 @@
 --   press(icon)               a click, or a phone's tap, on the last button with that icon (Icon's name) or
 --                             picture (a sprite's name, as "block-conveyor-ui")
 --   say(text)                 a click, or a tap, on the button with that text
+--   write(text)               answers the prompt that a phone asks for a text with, and presses its OK
+--   buttons()                 the names of the buttons there are now, as press() and say() take them, for a script's writer
 --   check(name)               prints what a finger can't well touch now: buttons that are small, off the screen, under
 --                             Roblox's top bar or notch, or covered. The name is the heading
 --   picture(name)             a picture of now, besides that of the end: <picture>-<name>.png
@@ -156,6 +158,15 @@ end
 -- The images made as the game runs hold their pixels, but no other image that is drawn into them.
 local service = pixels.service()
 world.services.AssetService = service
+-- An uploaded page is as large as it is, and clear: what is drawn of one into an image (a schematic's preview) isn't seen.
+function service.CreateEditableImageAsync(_self: any, content: any): any
+	local image = images[assert(tonumber(string.match(content.Uri, "%d+")), content.Uri) :: number]
+	-- A PNG's size is in its header.
+	local header = buffer.fromstring(string.sub(image.png, 17, 24))
+	return service:CreateEditableImage({
+		Size = roblox.Vector2.new(bit32.byteswap(buffer.readu32(header, 0)), bit32.byteswap(buffer.readu32(header, 4))),
+	})
+end
 -- What an object shows: an image's uri, which for one made as the game runs is the one its content was given. Content that
 -- can't be edited stays as its image was.
 local contents: { [string]: any } = {}
@@ -208,6 +219,17 @@ world.load("roblox/client/render/FloorBaker").paint = function(
 end
 world.load("roblox/client/render/Assets").new = function(): any
 	return player.assets
+end
+
+-- The boxes and buttons of a prompt (HostInput's), which aren't Instances here.
+local typed: { any } = {}
+for _, class in { "TextBox", "TextButton" } do
+	local make = world.makers[class]
+	world.makers[class] = function(): any
+		local made = make()
+		table.insert(typed, made)
+		return made
+	end
 end
 
 local rendered = clients.entry(player)
@@ -367,29 +389,11 @@ local function buttonOf(group: any, is: (button: any) -> boolean): any
 	end
 	return last
 end
-local function press(icon: string)
-	local drawable = Icon[icon]
-	local found = buttonOf(Core.scene.root, function(child: any): boolean
-		local image = if child.getImage ~= nil then child:getImage() else nil
-		local shown = if image ~= nil then image:getDrawable() else nil
-		if shown == nil or drawable ~= nil then
-			return shown ~= nil and shown == drawable
-		end
-		return shown.getRegion ~= nil and shown:getRegion() ~= nil and shown:getRegion().name == icon
-	end)
-	assert(found ~= nil, `no button with the icon {icon}`)
-	touch(found)
-end
-local function say(text: string)
-	local found = buttonOf(Core.scene.root, function(child: any): boolean
-		return child.getText ~= nil and child.isChecked ~= nil and tostring(child:getText()) == text
-	end)
-	assert(found ~= nil, `no button says {text}`)
-	touch(found)
-end
-
 -- What a button is called: its text or its icon.
 local function nameOf(button_: any): string
+	if button_.getChildren == nil then
+		return tostring(button_.name)
+	end
 	if button_.getText ~= nil then
 		return `"{button_:getText()}"`
 	end
@@ -418,8 +422,33 @@ local function nameOf(button_: any): string
 	return if #labels > 0 then table.concat(labels, " ") else tostring(button_.name)
 end
 
--- A finger's end covers some 7 mm, and a phone has about 6 of Roblox's pixels to one.
-local SMALL = 32
+local function press(icon: string)
+	local drawable = Icon[icon]
+	local found = buttonOf(Core.scene.root, function(child: any): boolean
+		local image = if child.getImage ~= nil then child:getImage() else nil
+		local shown = if image ~= nil then image:getDrawable() else nil
+		if shown == nil or drawable ~= nil then
+			return shown ~= nil and shown == drawable
+		end
+		return shown.getRegion ~= nil and shown:getRegion() ~= nil and shown:getRegion().name == icon
+	end)
+	assert(found ~= nil, `no button with the icon {icon}`)
+	touch(found)
+end
+local function say(text: string)
+	local found = buttonOf(Core.scene.root, function(child: any): boolean
+		return child.isChecked ~= nil
+			and (
+				child.getText ~= nil and tostring(child:getText()) == text
+				or string.find(nameOf(child), `"{text}"`, 1, true) ~= nil
+			)
+	end)
+	assert(found ~= nil, `no button says {text}`)
+	touch(found)
+end
+
+-- Upstream's smallest buttons are 40 units, 5 mm on its phones and here: a finger's end covers 7, and hits them.
+local SMALL = 30
 -- Upstream's own layouts go a little over the edge.
 local NEAR = 4
 local function check(heading: string)
@@ -461,7 +490,7 @@ local function check(heading: string)
 						table.insert(faults, "under the top bar")
 					end
 					if not reached then
-						table.insert(faults, `covered by {if hit == nil then "nothing" else tostring(hit.name)}`)
+						table.insert(faults, `covered by {if hit == nil then "nothing" else nameOf(hit)}`)
 					end
 				end
 				if #faults > 0 then
@@ -474,7 +503,26 @@ local function check(heading: string)
 			end
 		end
 	end
-	walk(scene.root, false)
+	-- A dialog has all the touches.
+	walk(scene:getDialog() or scene.root, false)
+end
+
+local function write(text: string)
+	assert(Core.input:isShowingTextInput(), "nothing asks for a text")
+	player.boxes[#player.boxes].Text = text
+	player.buttons[#player.buttons].Activated:fire()
+	play(20)
+end
+
+local function buttons(): string
+	local names = {}
+	buttonOf(Core.scene:getDialog() or Core.scene.root, function(child: any): boolean
+		if child.isChecked ~= nil then
+			table.insert(names, nameOf(child))
+		end
+		return false
+	end)
+	return table.concat(names, "; ")
 end
 
 local function pick(name: string?)
@@ -541,7 +589,13 @@ local function screen(object: any): any
 	local of: any = { class = object.ClassName, children = {} }
 	if object:IsA("GuiObject") then
 		local position, size = object.Position, object.Size
-		of.position = { position.X.Scale, position.X.Offset, position.Y.Scale, position.Y.Offset }
+		local anchor = object.AnchorPoint
+		of.position = {
+			position.X.Scale,
+			position.X.Offset - anchor.X * size.X.Offset,
+			position.Y.Scale,
+			position.Y.Offset - anchor.Y * size.Y.Offset,
+		}
 		of.size = { size.X.Scale, size.X.Offset, size.Y.Scale, size.Y.Offset }
 		of.rotation, of.z, of.visible = object.Rotation, object.ZIndex, object.Visible
 		of.clips = object.ClipsDescendants
@@ -559,6 +613,26 @@ local function screen(object: any): any
 	end
 	for _, child in object:GetChildren() do
 		table.insert(of.children, screen(child))
+	end
+	for _, child in typed do
+		if child.Parent == object then
+			local position, size, back = child.Position, child.Size, child.BackgroundColor3
+			table.insert(of.children, {
+				class = child.ClassName or "TextBox",
+				children = {},
+				position = { position.X.Scale, position.X.Offset, position.Y.Scale, position.Y.Offset },
+				size = { size.X.Scale, size.X.Offset, size.Y.Scale, size.Y.Offset },
+				rotation = 0,
+				z = 1,
+				visible = true,
+				back = color(back),
+				backClear = 0,
+				text = child.Text,
+				color = color(child.TextColor3),
+				clear = 0,
+				textSize = child.TextSize,
+			})
+		end
 	end
 	return of
 end
@@ -604,6 +678,12 @@ function capture(name: string)
 	pictures = {}
 	local shown: any = { screen = screen(player.parent:FindFirstChild("Rodustry")), parts = {}, images = pictures }
 	shown.window = { WIDTH, HEIGHT }
+	local prompt = player.parent:FindFirstChild("RodustryPrompt")
+	if prompt ~= nil then
+		-- In what nothing covers, and with a keyboard below it.
+		shown.prompt = screen(prompt)
+		shown.free = { EDGES[1], EDGES[2] + BAR, WIDTH - EDGES[1] - EDGES[3], HEIGHT - EDGES[2] - EDGES[4] - BAR }
+	end
 	if phone then
 		shown.bar = { EDGES[1], EDGES[2], BAR_BUTTONS, BAR }
 		shown.edges = EDGES
@@ -656,6 +736,8 @@ local ran, fault = xpcall(
 					capture(name)
 				end
 			end,
+			write = write,
+			buttons = buttons,
 			press = press,
 			say = say,
 			pick = pick,

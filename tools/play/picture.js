@@ -158,6 +158,20 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
   };
   for (const child of shown.screen.children) add(child, document.body, WIDTH, HEIGHT);
 
+  // A prompt, and the keyboard that a phone has for it, which takes some 55 of a hundred of the screen's height.
+  if (shown.prompt) {
+    const free = document.createElement('div');
+    const [left, top, width, height] = shown.free;
+    free.style.cssText = `position:absolute;left:${left}px;top:${top}px;width:${width}px;height:${height}px;z-index:2147483646`;
+    document.body.append(free);
+    for (const child of shown.prompt.children) add(child, free, width, height);
+    const keys = document.createElement('div');
+    keys.textContent = 'keyboard';
+    keys.style.cssText = `position:absolute;left:0;bottom:0;width:${WIDTH}px;height:${HEIGHT * 0.55}px;background:rgba(150,150,165,0.8);` +
+      `z-index:2147483646;display:flex;align-items:center;justify-content:center;font:20px ${FONT}`;
+    document.body.append(keys);
+  }
+
   // What a phone and Roblox put over it: the notch at either side, and the buttons of the top bar.
   const cover = (left, top, width, height, color, radius) => {
     const box = document.createElement('div');
@@ -195,6 +209,7 @@ function read(folder, number) {
     object.children.forEach(walk);
   };
   walk(shown.screen);
+  if (shown.prompt) walk(shown.prompt);
   shown.parts = list(shown.parts);
   shown.parts.forEach(part => take(part.image));
   for (const image of Object.values(shown.images)) {

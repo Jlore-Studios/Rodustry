@@ -196,6 +196,38 @@ return keep({ Core }, {
 		assert.equal({ list:shader(0) or 0, list:shader(1), list:shader(2) or 0 }, { 0, shader, 0 } :: { any })
 	end,
 
+	["a frame that fails among sorted draws leaves the next one whole"] = function()
+		local list = drawn.setup()
+		Draw.reset()
+		list:begin()
+		Draw.sort(true)
+		Draw.z(5)
+		Fill.rect(0, 0, 1, 1)
+		Draw.draw(6, function()
+			error("a broken effect", 0)
+		end)
+		Draw.z(7)
+		Fill.rect(0, 0, 1, 1)
+		assert.errors(function()
+			Draw.sort(false)
+		end, "a broken effect")
+		list:abandon()
+		assert.equal(list.count, 0)
+		-- This was an error, since the draws were still being sorted.
+		list:setShader(nil)
+		Draw.sort(true)
+		for _, z in { 7, 6, 5 } do
+			Draw.z(z)
+			Fill.rect(z, 0, 1, 1)
+		end
+		Draw.sort(false)
+		list:finish()
+		assert.equal(list.count, 3)
+		for i, x in { 5, 6, 7 } do
+			assert.equal((list:rect(i - 1)), x)
+		end
+	end,
+
 	["a list starts empty each frame, grows, and holds a renderer's steps in order"] = function()
 		local list = drawn.setup()
 		Draw.reset()

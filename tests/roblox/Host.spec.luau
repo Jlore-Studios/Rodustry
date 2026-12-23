@@ -385,6 +385,13 @@ local tests = {
 			assert.equal(box.MultiLine, false)
 			local cancel, ok = player.buttons[1], player.buttons[2]
 			assert.equal(cancel.Text, "<cancel>")
+			-- What a small phone's keyboard leaves free, below the top bar.
+			local panel = player.parent:FindFirstChild("RodustryPrompt"):GetChildren()[1]
+			assert.equal(panel.Position.Y.Offset, 0)
+			for _, part in { box, cancel, ok } do
+				assert.truthy(part.Position.Y.Offset + part.Size.Y.Offset <= 110)
+			end
+			assert.truthy(panel.Size.X.Offset <= 640)
 			assert.equal(ok.Text, "<ok>")
 			box.Text = "héllo"
 			ok.Activated:fire()
