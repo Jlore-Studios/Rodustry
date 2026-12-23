@@ -241,6 +241,7 @@ return {
 	end,
 
 	["the Rules fields Build reads have upstream's defaults, and buildRadius sums its parts"] = function()
+		Vars.init()
 		local rules: any = Rules.new()
 		assert.equal(rules.derelictRepair, true)
 		assert.equal(rules.polygonCoreProtection, false)

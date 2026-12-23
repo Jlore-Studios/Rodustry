@@ -6,7 +6,7 @@
 -- (signs, the int and long limits, Unicode digits, each shape of number parseDouble takes or refuses) and random text
 -- and numbers, through every overload. "helpers" are the rest, on hand-picked text (surrogate pairs and halves of
 -- them, Unicode's cases and digits, every edge of each helper) and random text, numbers and bytes. Then what the calls
--- don't reach: ranges past the end and a radix of 0, where Java throws; deflate, whose bytes are Zlib's; Java's
+-- don't reach: ranges past the end and a radix of 0, where Java throws; deflate, whose bytes Zlib's spec checks; Java's
 -- endless loops; and the capital sigma, which isn't ported.
 
 local fs = require("@lune/fs")

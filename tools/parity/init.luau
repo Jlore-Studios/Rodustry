@@ -2,65 +2,104 @@
 -- Rodustry: original file (GPL-3.0).
 -- The parity harness's command line (parity/README.md):
 --   lune run tools/parity check [name ...]   run the scenarios in the port and compare with parity/expected/
+--   lune run tools/parity settle [name ...]  the same, and take the "pending" off each one that agrees now
+--   lune run tools/parity coverage           the block classes and AI types with a scenario, and those without
 --   lune run tools/parity luau <name>        print the port's digest of one scenario
+-- A name may end in * ("turret-*"). check fails on a scenario that disagrees, and on one marked pending that doesn't.
 -- tools/parity/run.sh writes parity/expected/ from real Mindustry first.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
-local serde = require("@lune/serde")
 local json = require("./json")
+local coverage = require("@self/coverage")
+local digest = require("@self/digest")
 local lib = require("@self/lib")
 
 local SCENARIOS = "parity/scenarios"
 local EXPECTED = "parity/expected"
 
-local function scenario(name: string): lib.Scenario
-	return json.decode(fs.readFile(`{SCENARIOS}/{name}.json`))
+local function read(path: string): any
+	return json.decode(fs.readFile(path), { null = digest.NULL })
 end
 
-local function names(): { string }
+local function names(wanted: { string }): { string }
 	local out = {}
 	for _, file in fs.readDir(SCENARIOS) do
 		local name = string.match(file, "^(.+)%.json$")
 		if name then
-			table.insert(out, name)
+			local chosen = #wanted == 0
+			for _, want in wanted do
+				local prefix = string.match(want, "^(.*)%*$")
+				if want == name or (prefix and string.sub(name, 1, #prefix) == prefix) then
+					chosen = true
+				end
+			end
+			if chosen then
+				table.insert(out, name)
+			end
 		end
+	end
+	if #out == 0 then
+		print(`parity: no scenario {table.concat(wanted, ", ")}`)
+		process.exit(2)
 	end
 	table.sort(out)
 	return out
 end
 
 local command = process.args[1]
-if command == "check" then
-	local tolerances = json.decode(fs.readFile("parity/tolerances.json")).metrics
-	local chosen = if #process.args > 1 then { table.unpack(process.args, 2) } else names()
-	local failed = 0
+if command == "check" or command == "settle" then
+	local tolerances = read("parity/tolerances.json").metrics
+	local chosen = names({ table.unpack(process.args, 2) })
+	local counts: { [string]: number } = { ok = 0, pending = 0, stale = 0, fail = 0 }
 	for _, name in chosen do
-		local path = `{EXPECTED}/{name}.json`
-		if not fs.isFile(path) then
-			print(`FAIL {name}: no {path}; run sh tools/parity/run.sh`)
-			failed += 1
-			continue
+		local scenarioPath, expectedPath = `{SCENARIOS}/{name}.json`, `{EXPECTED}/{name}.json`
+		local java = if fs.isFile(expectedPath) then read(expectedPath) else nil
+		local verdict = lib.judge(name, read(scenarioPath), java, tolerances)
+		if verdict.status == "stale" and command == "settle" then
+			local text, found = string.gsub(fs.readFile(scenarioPath), '\n%s*"pending": "[^\n]*",', "", 1)
+			if found == 1 then
+				fs.writeFile(scenarioPath, text)
+				verdict = { status = "ok", problems = { "it agrees with Java now: no longer pending" } }
+			end
 		end
-		local s = scenario(name)
-		local ok, result = pcall(lib.run, name, s)
-		local problems = if ok
-			then lib.compare(s, json.decode(fs.readFile(path)), result, tolerances)
-			else { tostring(result) }
-		if #problems == 0 then
-			print(`ok   {name}`)
+		counts[verdict.status] += 1
+		print(`{if verdict.status == "ok" then "ok  " else string.upper(verdict.status)} {name}`)
+		if #chosen > 3 and verdict.status == "pending" then
+			print(`     {verdict.problems[1]}`)
 		else
-			failed += 1
-			print(`FAIL {name}`)
-			for _, p in problems do
+			for _, p in verdict.problems do
 				print(`     {p}`)
 			end
 		end
 	end
-	print(`parity: {#chosen - failed} of {#chosen} scenarios agree`)
-	process.exit(if failed == 0 then 0 else 1)
+	print(
+		`parity: {counts.ok} of {#chosen} scenarios agree, {counts.pending} pending, {counts.stale} pending that agree, `
+			.. `{counts.fail} failing`
+	)
+	process.exit(if counts.fail + counts.stale == 0 then 0 else 1)
+elseif command == "coverage" then
+	local digests = {}
+	for _, name in names({}) do
+		digests[name] = { scenario = read(`{SCENARIOS}/{name}.json`), java = read(`{EXPECTED}/{name}.json`) }
+	end
+	local report = coverage.report(digests, coverage.classes())
+	for _, part in { { "block classes", report.blocks }, { "AI types", report.ai } } :: { any } do
+		local missing, total = {}, 0
+		for class, by in part[2] :: { [string]: { string } } do
+			total += 1
+			if #by == 0 then
+				table.insert(missing, class)
+			end
+		end
+		table.sort(missing)
+		print(`{part[1]}: {total - #missing} of {total} covered. Without a scenario: {table.concat(missing, " ")}`)
+	end
 elseif command == "luau" and process.args[2] then
-	print(serde.encode("json", lib.run(process.args[2], scenario(process.args[2])), true))
+	local name = process.args[2]
+	for _, sample in lib.run(name, read(`{SCENARIOS}/{name}.json`)).samples do
+		print(lib.show(sample))
+	end
 else
-	print("usage: lune run tools/parity check [name ...] | lune run tools/parity luau <name>")
+	print("usage: lune run tools/parity check|settle [name ...] | coverage | luau <name>")
 	process.exit(2)
 end
