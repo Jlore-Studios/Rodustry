@@ -125,15 +125,33 @@ function fragments.play(name: string, build: (any) -> (), ops: { [string]: (numb
 	fragments.playSteps(vectors.cases[name], build, ops)
 end
 
+-- A tree, with the last one's parts where it has "=".
+local function whole(tree: any, last: any): any
+	if tree == "=" then
+		return last
+	end
+	if tree.children == nil or last == nil or last.children == nil then
+		return tree
+	end
+	local out = table.clone(tree)
+	out.children = table.clone(tree.children)
+	for i, child in tree.children do
+		if last.children[i] ~= nil then
+			out.children[i] = whole(child, last.children[i])
+		end
+	end
+	return out
+end
+
 function fragments.playSteps(written: { any }, build: (any) -> (), ops: { [string]: (number) -> () })
 	local steps = table.clone(written)
 	local last: any = nil
 	for i, step in steps do
-		if step[3] == "=" then
+		local tree = step[3]
+		if tree == "=" or type(tree) == "table" and tree.class ~= nil then
+			last = whole(tree, last)
 			steps[i] = table.clone(step)
 			steps[i][3] = last
-		elseif type(step[3]) == "table" and step[3].class ~= nil then
-			last = step[3]
 		end
 	end
 	local shared: { [string]: (number) -> () } = {

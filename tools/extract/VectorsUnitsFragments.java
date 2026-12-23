@@ -2,7 +2,7 @@
 // The units lane's vectors for its part of mindustry.ui.fragments: what each builds, step by step, with what it tells the
 // building it shows, the server and the events. Written to RODUSTRY_OUT/vectors/units-fragments.json for the specs in
 // tests/core/ui/fragments (tests/screens.luau replays them). VectorsUiStyles makes the fonts and the atlas, and
-// VectorsUiScreens takes the steps. A tree that is the last step's is written "=" (tests/fragments.luau reads it):
+// VectorsUiScreens takes the steps. What is the same as in the last step's tree is written "=" (tests/fragments.luau reads it):
 //
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsUiStyles.java tools/extract/VectorsUiScreens.java tools/extract/VectorsUnitsScreens.java tools/extract/VectorsUnitsFragments.java
 //
@@ -104,7 +104,68 @@ public class VectorsUnitsFragments{
         return c;
     }
 
-    /** Steps whose tree is the last one's have "=" for it. */
+    /** Where a JSON value of text ends, which starts at from. */
+    static int end(String text, int from){
+        int depth = 0;
+        boolean quoted = false;
+        for(int i = from; i < text.length(); i++){
+            char c = text.charAt(i);
+            if(quoted){
+                if(c == '\\') i++;
+                else if(c == '"') quoted = false;
+            }else if(c == '"') quoted = true;
+            else if(c == '{' || c == '[') depth++;
+            else if((c == '}' || c == ']') && --depth == 0) return i + 1;
+        }
+        throw new IllegalArgumentException(text);
+    }
+
+    static final String CHILDREN = "\"children\": [";
+
+    /** Where a tree's own children start in its text, or -1: a tooltip's, which has children too, comes before them. */
+    static int childrenAt(String tree){
+        int depth = 0;
+        boolean quoted = false;
+        for(int i = 0; i < tree.length(); i++){
+            char c = tree.charAt(i);
+            if(quoted){
+                if(c == '\\') i++;
+                else if(c == '"') quoted = false;
+            }else if(depth == 1 && tree.startsWith(CHILDREN, i)) return i + CHILDREN.length();
+            else if(c == '"') quoted = true;
+            else if(c == '{' || c == '[') depth++;
+            else if(c == '}' || c == ']') depth--;
+        }
+        return -1;
+    }
+
+    static Seq<String> children(String tree){
+        Seq<String> out = new Seq<>();
+        int at = childrenAt(tree);
+        if(at == -1) return out;
+        for(int i = at; tree.charAt(i) != ']';){
+            if(tree.charAt(i) != '{'){
+                i++;
+                continue;
+            }
+            int to = end(tree, i);
+            out.add(tree.substring(i, to));
+            i = to;
+        }
+        return out;
+    }
+
+    /** A tree, with "=" for each part that is the last tree's at the same place. */
+    static String shorter(String tree, String last){
+        if(tree.equals(last)) return "\"=\"";
+        Seq<String> now = children(tree), then = children(last);
+        if(now.isEmpty() || then.isEmpty()) return tree;
+        StringJoiner out = new StringJoiner(", ", tree.substring(0, childrenAt(tree)), "]}");
+        for(int i = 0; i < now.size; i++) out.add(i < then.size ? shorter(now.get(i), then.get(i)) : now.get(i));
+        return out.toString();
+    }
+
+    /** Steps whose tree, or a part of it, is the last one's have "=" for it. */
     static String shorter(String steps){
         StringBuilder out = new StringBuilder();
         String last = "";
@@ -115,9 +176,8 @@ public class VectorsUnitsFragments{
                 continue;
             }
             String tree = step.substring(from, to);
-            boolean same = tree.equals(last);
+            out.append(step, 0, from).append(tree.equals("null") ? tree : shorter(tree, last)).append(step.substring(to));
             if(!tree.equals("null")) last = tree;
-            out.append(step, 0, from).append(same ? "\"=\"" : tree).append(step.substring(to));
         }
         return out.toString();
     }
