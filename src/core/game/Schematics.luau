@@ -17,7 +17,6 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 -- - Rendering: a preview (savePreview, getPreview, getBuffer) is drawn into a FrameBuffer. The constructor's error
 --   texture and load's shadow buffer are only for those.
--- - placeLaunchLoadout needs Universe.
 local Base64Coder = require("../arc/util/serialization/Base64Coder")
 local Blocks: any = require("../content/Blocks")
 local Build = require("../world/Build")
@@ -474,9 +473,6 @@ end
 -- Places the last launch loadout at the coordinates and fills it with the launch resources.
 function Schematics.placeLaunchLoadout(x: number, y: number)
 	local universe = Vars.universe
-	if universe == nil then
-		notPorted("Universe")
-	end
 	Schematics.placeLoadout(universe:getLastLoadout(), x, y, Vars.state.rules.defaultTeam)
 	local tile = Vars.world:tile(x, y)
 	if tile.build == nil then

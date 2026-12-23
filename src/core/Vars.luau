@@ -10,6 +10,8 @@
 -- holds them.
 local ContentLoader = require("./core/ContentLoader")
 local EntityCollisions = require("./entities/EntityCollisions")
+local FileTree = require("./core/FileTree")
+local GameService = require("./service/GameService")
 local GameState = require("./core/GameState")
 local Net = require("./net/Net")
 local PhysicsProcess = require("./async/PhysicsProcess")
@@ -164,6 +166,15 @@ Vars.mineTransferRange = 220
 -- directory; a host sets them here.
 Vars.schematicDirectory = nil :: any
 Vars.tmpDirectory = nil :: any
+
+-- The game's files, with a mod's over them.
+Vars.tree = FileTree.new()
+
+-- Whether the client has loaded everything (upstream's launcher says so).
+Vars.clientLoaded = false
+
+-- Who keeps the achievements. This one keeps none; a host that does sets its own.
+Vars.service = GameService.new()
 
 -- The schematics. Upstream's launcher makes them (Schematics.new()) and loads them once the content is.
 Vars.schematics = nil :: any
