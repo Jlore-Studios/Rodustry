@@ -38,7 +38,6 @@ local RateLimit = require(shared:WaitForChild("RateLimit")) :: any
 local StringMap = require(core:WaitForChild("arc"):WaitForChild("struct"):WaitForChild("StringMap")) :: any
 local Team = require(core:WaitForChild("game"):WaitForChild("Team")) :: any
 local Units = require(core:WaitForChild("entities"):WaitForChild("Units")) :: any
-local Campaign = require("./Campaign")
 local Code = require("./Code")
 local Guard = require("./Guard")
 local Modes = require("./Modes")
@@ -126,9 +125,9 @@ export type Options = {
 	isAdmin: ((player: Player) -> boolean)?,
 	-- Whose a round's campaign is (docs/API.md, "The campaign"). Nobody's, if nil.
 	isOwner: ((player: Player) -> boolean)?,
-	-- Hears what each round's world is made of (Campaign): as the one before is gone, as it is there, and that it couldn't be,
+	-- A Campaign, or nil. It hears what each round's world is made of: as the one before is gone, as it is there, and that it couldn't be,
 	-- so that the last one is made again.
-	campaign: Campaign.Campaign?,
+	campaign: any,
 	-- Whether a player may enter, and if not, why, for them to read. Everyone may, if nil.
 	mayEnter: ((player: Player) -> (boolean, string?))?,
 	-- Hears a player whose client says that they are done here. They are out of the world then.
