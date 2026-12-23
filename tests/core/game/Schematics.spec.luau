@@ -6,6 +6,7 @@
 
 local fs = require("@lune/fs")
 local assert = require("../../assert")
+local keep = require("../../keep")
 local json = require("../../../tools/json")
 local Base64Coder = require("../../../src/core/arc/util/serialization/Base64Coder")
 local Blocks: any = require("../../../src/core/content/Blocks")
@@ -22,6 +23,7 @@ local Loadouts = require("../../../src/core/content/Loadouts")
 local Log = require("../../../src/core/arc/util/Log")
 local Num = require("../../../src/core/java/Num")
 local Point2 = require("../../../src/core/arc/math/geom/Point2")
+local PowerNode: any = require("../../../src/core/world/blocks/power/PowerNode")
 local Schematic = require("../../../src/core/game/Schematic")
 local Schematics = require("../../../src/core/game/Schematics")
 local SectorPresets = require("../../../src/core/content/SectorPresets")
@@ -148,6 +150,8 @@ local function game(run: () -> ())
 	Vars.content:createBaseContent()
 	Vars.content:init()
 	Vars.initWorld()
+	-- Each power node that joins a world raises maxRange.
+	local maxRange = PowerNode.maxRange
 	Vars.headless = true
 	Vars.schematics = Schematics.new()
 	Core.settings = Settings.new()
@@ -157,6 +161,7 @@ local function game(run: () -> ())
 	local ok, err = pcall(run)
 	Vars.headless, Vars.maxSchematicSize, Vars.schematicDirectory, Vars.tmpDirectory = headless, size, directory, tmp
 	Vars.schematics, Core.settings, FileSystem.current, Log.logger = schematics, settings, files, logger
+	PowerNode.maxRange = maxRange
 	Groups.clear()
 	-- The game goes, and its world with it.
 	Vars.init()
@@ -209,7 +214,7 @@ local function fill(placements: { any })
 	end
 end
 
-return {
+return keep({}, {
 	["the loadouts are upstream's, and are written as it writes them"] = function()
 		game(function()
 			local made = { Loadouts.basicShard, Loadouts.basicFoundation, Loadouts.basicNucleus, Loadouts.basicBastion }
@@ -647,4 +652,4 @@ return {
 			assert.equal(Vars.schematics:hasPreview(s), false)
 		end)
 	end,
-}
+})

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/Ability.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, copy and the empty hooks; no units, drawing or stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but display.
 
 -- A unit ability: a behavior that updates each frame, with one synced float (data).
 --
@@ -10,10 +10,11 @@
 --   - copy() is Java's clone: a shallow copy of the fields under the same class, as Weapon.copy does it.
 --   - abilityStat's Object... is a Luau array (CLAUDE.md, rule 3).
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Stats: displayTable, addStats, abilityStat, localized and getBundle (the bundle, the UI tables).
---   A subclass's unit behavior (update, draw, death, created) waits for the units (M9), as each subclass
---   says; the hooks upstream leaves empty here stay empty.
+-- Partial (port/status.json): displayTable errors "not yet ported" until Styles has its panel. addStats needs only the
+-- table it is given.
+local Class = require("../../java/Class")
+local Core = require("../../arc/Core")
+
 local Ability = {}
 Ability.__index = Ability
 
@@ -51,15 +52,18 @@ function Ability.init(_self: Ability, _type: any) end
 function Ability.displayBars(_self: Ability, _unit: any, _bars: any) end
 
 function Ability.displayTable(_self: Ability, _t: any)
-	notPorted("stats")
+	notPorted("Styles")
 end
 
-function Ability.addStats(_self: Ability, _t: any)
-	notPorted("stats")
+function Ability.addStats(self: Ability, t: any)
+	if Core.bundle:has(self:getBundle() .. ".description") then
+		t:add(Core.bundle:get(self:getBundle() .. ".description")):wrap():width(Ability.descriptionWidth)
+		t:row()
+	end
 end
 
-function Ability.abilityStat(_self: Ability, _stat: string, _values: { any }): string
-	return notPorted("the bundle")
+function Ability.abilityStat(_self: Ability, stat: string, values: { any }): string
+	return Core.bundle:format("ability.stat." .. stat, values)
 end
 
 function Ability.copy(self: Ability): Ability
@@ -71,12 +75,14 @@ function Ability.copy(self: Ability): Ability
 end
 
 -- Localized ability name; mods should override this.
-function Ability.localized(_self: Ability): string
-	return notPorted("the bundle")
+function Ability.localized(self: Ability): string
+	return Core.bundle:get(self:getBundle())
 end
 
-function Ability.getBundle(_self: Ability): string
-	return notPorted("the bundle")
+-- An ability made in place has its class's own name here, which upstream takes from the superclass.
+function Ability.getBundle(self: Ability): string
+	local class = Class.of(self) :: any
+	return "ability." .. string.lower((string.gsub(class:getSimpleName(), "Ability", "")))
 end
 
 function Ability.instanceOf(x: any): boolean
