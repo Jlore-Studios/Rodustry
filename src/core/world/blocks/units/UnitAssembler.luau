@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/UnitAssembler.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but Units, AssemblerAI, rendering, the UI and TypeIO; progress and warmup take a Field suffix.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but Units, AssemblerAI, rendering and the UI; progress and warmup take a Field suffix.
 
 -- Assembles a big unit in the open area in front of it from payload,
 -- item and liquid inputs, its drones carrying the parts. Which plan it
@@ -12,8 +12,8 @@
 -- class, is the target a drone throws an input to.
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - Units (bullets' lane), AssemblerAI (ai's) and TypeIO (saves'): updateTile and shouldConsume, the drones, and
---     writing and reading commandPos. canPlaceOn until Vars.indexer is there (pathfinding's lane).
+--   - Units (bullets' lane) and AssemblerAI (ai's): updateTile and shouldConsume, and the drones.
+--     canPlaceOn until Vars.indexer is there (pathfinding's lane).
 --   - Rendering: drawPlace, drawPlanRegion, draw, drawSelect and the side regions. UI: the bars' and the output value's
 --     contents, display.
 local BlockFlag = require("../../meta/BlockFlag")
@@ -37,14 +37,15 @@ local LAccess = require("../../../logic/LAccess")
 local LiquidStack = require("../../../type/LiquidStack")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local PayloadBlock = require("../payloads/PayloadBlock")
 local PayloadSeq = require("../../../type/PayloadSeq")
 local Rules = require("../../../game/Rules")
-local PayloadBlock = require("../payloads/PayloadBlock")
 local Seq = require("../../../arc/struct/Seq")
 local Stat = require("../../meta/Stat")
 local Structs = require("../../../arc/util/Structs")
 local Tile = require("../../Tile")
 local Tmp = require("../../../arc/util/Tmp")
+local TypeIO = require("../../../io/TypeIO")
 local UnitAssemblerModule = require("./UnitAssemblerModule")
 local UnitPayload = require("../payloads/UnitPayload")
 local UnitTypes = require("../../../content/UnitTypes")
@@ -88,11 +89,6 @@ end
 
 local function notPorted(what: string): never
 	error(`UnitAssembler: not yet ported ({what})`, 3)
-end
-
--- TypeIO is the saves lane's, and not here yet.
-local function typeIO(): any
-	return (require :: any)("../../../io/TypeIO")
 end
 
 -- Units is the bullets lane's, and not here yet.
@@ -692,7 +688,7 @@ function UnitAssemblerBuild.write(self: UnitAssemblerBuild, write: any)
 	end
 
 	self.blocks:write(write)
-	typeIO().writeVecNullable(write, self.commandPos)
+	TypeIO.writeVecNullable(write, self.commandPos)
 end
 
 function UnitAssemblerBuild.read(self: UnitAssemblerBuild, read: any, revision: number)
@@ -707,7 +703,7 @@ function UnitAssemblerBuild.read(self: UnitAssemblerBuild, read: any, revision: 
 
 	self.blocks:read(read)
 	if revision >= 1 then
-		self.commandPos = typeIO().readVecNullable(read)
+		self.commandPos = TypeIO.readVecNullable(read)
 	end
 end
 

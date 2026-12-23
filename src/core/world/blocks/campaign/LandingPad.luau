@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/campaign/LandingPad.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering, the UI and TypeIO; the building's field config is configField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the UI; the building's field config is configField.
 
 -- A pad that receives items other sectors launch to this one: configured
 -- with an item, it calls a pod down whenever the sector's imports of that
@@ -18,14 +18,14 @@
 -- Item module (Block's header), and the handlers are upstream's reads of
 -- the building, live on anything holding those fields, as Sorter's are.
 -- Not yet ported, each path erroring so (port/status.json):
---   - TypeIO (saves' lane): writing and reading the items. The land sound is nil, as every block's is.
+--   - The land sound is nil, as every block's is.
 --   - Rendering: draw, drawLight and the pod region. UI: the bar's contents, getCursor, buildConfiguration, display.
 local Block = require("../../Block")
 local Building = require("../../../entities/Building")
 local ConsumeLiquid = require("../../consumers/ConsumeLiquid")
 local Effect = require("../../../entities/Effect")
-local EventType = require("../../../game/EventType")
 local Events = require("../../../arc/Events")
+local EventType = require("../../../game/EventType")
 local Fx = require("../../../content/Fx")
 local Interp = require("../../../arc/math/Interp")
 local Item = require("../../../type/Item")
@@ -40,6 +40,7 @@ local StatUnit = require("../../meta/StatUnit")
 local Team = require("../../../game/Team")
 local Time = require("../../../arc/util/Time")
 local Tmp = require("../../../arc/util/Tmp")
+local TypeIO = require("../../../io/TypeIO")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -159,11 +160,6 @@ LandingPad.LandingPadBuild = LandingPadBuild
 LandingPad.buildClass = LandingPadBuild
 
 export type LandingPadBuild = any
-
--- TypeIO is the saves lane's, and not here yet.
-local function typeIO(): any
-	return (require :: any)("../../../io/TypeIO")
-end
 
 function LandingPadBuild.construct(self: LandingPadBuild, block: any)
 	Building.construct(self, block)
@@ -416,12 +412,12 @@ end
 
 function LandingPadBuild.read(self: LandingPadBuild, read: any, revision: number)
 	Building.read(self, read, revision)
-	self.configField = typeIO().readItem(read)
+	self.configField = TypeIO.readItem(read)
 	self.priority = read:i()
 	self.cooldown = read:f()
 
 	if revision >= 1 then
-		self.arriving = typeIO().readItem(read)
+		self.arriving = TypeIO.readItem(read)
 		self.arrivingTimer = read:f()
 		self.liquidRemoved = read:f()
 	end
@@ -429,11 +425,11 @@ end
 
 function LandingPadBuild.write(self: LandingPadBuild, write: any)
 	Building.write(self, write)
-	typeIO().writeItem(write, self.configField)
+	TypeIO.writeItem(write, self.configField)
 	write:i(self.priority)
 	write:f(self.cooldown)
 
-	typeIO().writeItem(write, self.arriving)
+	TypeIO.writeItem(write, self.arriving)
 	write:f(self.arrivingTimer)
 	write:f(self.liquidRemoved)
 end

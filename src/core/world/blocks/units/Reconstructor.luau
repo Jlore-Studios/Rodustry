@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/Reconstructor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering, the UI and TypeIO; the fields progress and constructing take a Field suffix.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the UI; the fields progress and constructing take a Field suffix.
 
 -- Takes a unit in as a payload and rebuilds it as its upgrade, each pair
 -- held in upgrades as {from, to}. Its item capacity comes from its
@@ -15,8 +15,7 @@
 -- born instances.
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - TypeIO (saves' lane): writing and reading commandPos and command. The unit it makes is UnitType.create's
---     (units' lane).
+--   - The unit it makes is UnitType.create's (units' lane).
 --   - Rendering: drawPlanRegion and draw. UI: the bars' and the output value's contents, getCursor, buildConfiguration.
 local BlockStatus = require("../../meta/BlockStatus")
 local ConsumeItems = require("../../consumers/ConsumeItems")
@@ -31,6 +30,7 @@ local Rules = require("../../../game/Rules")
 local Seq = require("../../../arc/struct/Seq")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
+local TypeIO = require("../../../io/TypeIO")
 local UnitBlock = require("./UnitBlock")
 local UnitCommand = require("../../../ai/UnitCommand")
 local UnitPayload = require("../payloads/UnitPayload")
@@ -45,11 +45,6 @@ export type Reconstructor = any
 
 local function notPorted(what: string): never
 	error(`Reconstructor: not yet ported ({what})`, 3)
-end
-
--- TypeIO is the saves lane's, and not here yet.
-local function typeIO(): any
-	return (require :: any)("../../../io/TypeIO")
 end
 
 function Reconstructor.construct(self: Reconstructor, name: string)
@@ -377,8 +372,8 @@ function ReconstructorBuild.write(self: ReconstructorBuild, write: any)
 	UnitBuild.write(self, write)
 
 	write:f(self.progressField)
-	typeIO().writeVecNullable(write, self.commandPos)
-	typeIO().writeCommand(write, self.command)
+	TypeIO.writeVecNullable(write, self.commandPos)
+	TypeIO.writeCommand(write, self.command)
 end
 
 function ReconstructorBuild.read(self: ReconstructorBuild, read: any, revision: number)
@@ -389,11 +384,11 @@ function ReconstructorBuild.read(self: ReconstructorBuild, read: any, revision: 
 	end
 
 	if revision >= 2 then
-		self.commandPos = typeIO().readVecNullable(read)
+		self.commandPos = TypeIO.readVecNullable(read)
 	end
 
 	if revision >= 3 then
-		self.command = typeIO().readCommand(read)
+		self.command = TypeIO.readCommand(read)
 	end
 end
 

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/UnitFactory.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering, the UI and TypeIO; the field progress is progressField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the UI; the field progress is progressField.
 
 -- Builds the unit of the configured plan from the plan's items and slides
 -- it out as a payload. Neither the player nor the content sets its item
@@ -18,8 +18,7 @@
 -- over a fake building's currentPlan, clamped to the last plan.
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - TypeIO (saves' lane): writing and reading commandPos and command. The unit it makes is UnitType.create's
---     (units' lane).
+--   - The unit it makes is UnitType.create's (units' lane).
 --   - Rendering: drawPlanRegion and draw. UI: the bars' and the output value's contents, buildConfiguration, display.
 local Block = require("../../Block")
 local BlockStatus = require("../../meta/BlockStatus")
@@ -34,6 +33,7 @@ local Rules = require("../../../game/Rules")
 local Seq = require("../../../arc/struct/Seq")
 local Stat = require("../../meta/Stat")
 local Structs = require("../../../arc/util/Structs")
+local TypeIO = require("../../../io/TypeIO")
 local UnitBlock = require("./UnitBlock")
 local UnitCommand = require("../../../ai/UnitCommand")
 local UnitPayload = require("../payloads/UnitPayload")
@@ -63,11 +63,6 @@ end
 
 local function notPorted(what: string): never
 	error(`UnitFactory: not yet ported ({what})`, 3)
-end
-
--- TypeIO is the saves lane's, and not here yet.
-local function typeIO(): any
-	return (require :: any)("../../../io/TypeIO")
 end
 
 function UnitFactory.construct(self: UnitFactory, name: string)
@@ -415,8 +410,8 @@ function UnitFactoryBuild.write(self: UnitFactoryBuild, write: any)
 	UnitBuild.write(self, write)
 	write:f(self.progressField)
 	write:s(self.currentPlan)
-	typeIO().writeVecNullable(write, self.commandPos)
-	typeIO().writeCommand(write, self.command)
+	TypeIO.writeVecNullable(write, self.commandPos)
+	TypeIO.writeCommand(write, self.command)
 end
 
 function UnitFactoryBuild.read(self: UnitFactoryBuild, read: any, revision: number)
@@ -424,11 +419,11 @@ function UnitFactoryBuild.read(self: UnitFactoryBuild, read: any, revision: numb
 	self.progressField = read:f()
 	self.currentPlan = read:s()
 	if revision >= 2 then
-		self.commandPos = typeIO().readVecNullable(read)
+		self.commandPos = TypeIO.readVecNullable(read)
 	end
 
 	if revision >= 3 then
-		self.command = typeIO().readCommand(read)
+		self.command = TypeIO.readCommand(read)
 	end
 end
 

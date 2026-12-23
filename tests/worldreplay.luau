@@ -396,4 +396,53 @@ function replay.run(scenario: Scenario)
 	end
 end
 
+-- A building's bytes read into a new building of its block and written again.
+local function reread(kind: any, hex: string): string
+	local build = kind:newBuilding():create(kind, Team.sharded)
+	local input = ByteArrayInputStream.new(longhex.hexToBytes(hex))
+	build:readAll(Reads.new(DataInputStream.new(input)), build:version())
+	if input:available() ~= 0 then
+		error(`left {input:available()} bytes unread`, 0)
+	end
+	return hexOf(build)
+end
+
+-- Every distinct state a scenario's buildings saved, read and written again: the bytes must be Java's. It needs no
+-- world, so it holds the save format on its own. A block in holdsUnits saves its units' ids, which it looks up once it
+-- updates: until then it writes none, in Java too, so only Java's own reread (the "reread" op) says what it writes.
+-- Returns how many states it held.
+function replay.saves(scenario: Scenario, holdsUnits: { [string]: boolean }?): number
+	launch()
+	local seen, held = {}, 0
+	local last: any = nil
+
+	local function check(name: string, hex: string, expected: string, tick: number)
+		local ok, written = pcall(reread, block(name), hex)
+		if not ok or written ~= expected then
+			error(`{scenario.name}, tick {tick}, {name}: {hex} came back as {written}, not {expected}`, 0)
+		end
+		held += 1
+	end
+
+	for _, op in scenario.ops do
+		if op.op == "step" then
+			for _, at in op.samples do
+				last = at
+				for _, java in at.builds do
+					local name, hex = java[3], java[4]
+					if not seen[name .. hex] and not (holdsUnits ~= nil and holdsUnits[name]) then
+						seen[name .. hex] = true
+						check(name, hex, hex, at.tick)
+					end
+				end
+			end
+		elseif op.op == "reread" then
+			for i, java in last.builds do
+				check(java[3], java[4], op.out[i], last.tick)
+			end
+		end
+	end
+	return held
+end
+
 return replay
