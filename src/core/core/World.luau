@@ -53,8 +53,12 @@ local function notPorted(what: string): never
 end
 
 -- Vars, on first use: requiring it at load would run before the game state exists.
+local varsModule: any = nil
 local function vars(): any
-	return (require :: any)("../Vars")
+	if varsModule == nil then
+		varsModule = (require :: any)("../Vars")
+	end
+	return varsModule
 end
 
 local function tilesize(): number
