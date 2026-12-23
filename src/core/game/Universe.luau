@@ -11,7 +11,6 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - A planet generator the content dump describes, whose class isn't ported: getLastLoadout needs its default loadout.
---   - Sector.saveInfo errors in its own module until it is ported.
 local Core = require("../arc/Core")
 local EventType = require("./EventType")
 local Events = require("../arc/Events")
