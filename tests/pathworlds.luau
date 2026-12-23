@@ -10,6 +10,7 @@
 local BlockIndexer = require("../src/core/ai/BlockIndexer")
 local Blocks = require("../src/core/content/Blocks")
 local CacheLayer = require("../src/core/graphics/CacheLayer")
+local ControlPathfinder = require("../src/core/ai/ControlPathfinder")
 local CoreBlock = require("../src/core/world/blocks/storage/CoreBlock")
 local EventType = require("../src/core/game/EventType")
 local Events = require("../src/core/arc/Events")
@@ -73,7 +74,8 @@ end
 -- DoorBuild's and AutoDoorBuild's: a door is solid while it is closed, as these all are. No other building here is by
 -- itself.
 function WorldBuild.checkSolid(self: any): boolean
-	return self.block.name == "door" or self.block.name == "blast-door"
+	local name = self.block.name
+	return name == "door" or name == "door-large" or name == "blast-door"
 end
 
 -- Turret.TurretBuild.range() without ammo.
@@ -135,6 +137,7 @@ end
 
 local function fireChanged(tile: any)
 	if not Vars.world:isGenerating() then
+		Vars.world.tileChanges += 1
 		Events.fire(tileChange:set(tile))
 	end
 end
@@ -366,6 +369,8 @@ function pathworlds.load(w: any)
 	Vars.spawner = WaveSpawner.new()
 	Vars.indexer = BlockIndexer.new()
 	Vars.pathfinder = nil
+	-- Whoever makes the next ControlPathfinder has it listen again.
+	ControlPathfinder.initialized = false
 	Vars.controlPath = {
 		updated = {},
 		updateTile = function(self: any, tile: any)

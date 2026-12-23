@@ -6,6 +6,7 @@
 -- (tools/extract/VectorsUnits.java). So are the rules' weather entries.
 
 local assert = require("../../assert")
+local keep = require("../../keep")
 local units = require("../../units")
 local Groups = require("../../../src/core/gen/Groups")
 local HitboxComp = require("../../../src/core/entities/comp/HitboxComp")
@@ -170,7 +171,7 @@ local function run(case: any, all: { any }, probes: { any }, ticks: number): str
 	return units.endLog(case.log)
 end
 
-return {
+return keep({ Vars, Groups }, {
 	["weathers start, act, fade and end as Java's do, and so do the rules' entries for them"] = function()
 		local data = units.read("weather")
 		local before = { Vars.content, Vars.world, Vars.state, Vars.headless }
@@ -223,4 +224,4 @@ return {
 			error(err, 0)
 		end
 	end,
-}
+})

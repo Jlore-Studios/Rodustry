@@ -157,16 +157,13 @@ return {
 		assert.equal(rules.waveTeam, Team.crux)
 	end,
 
-	["data, core, active, isAlive and cores read the teams, and the rest errors not yet ported"] = function()
+	["data, core, active, isAlive and cores read the teams"] = function()
 		withState(function()
 			assert.truthy(Team.crux:data() ~= nil)
 			assert.equal(Team.crux:core(), nil, "no cores yet")
 			assert.equal(Team.crux:active(), false)
 			assert.equal(Team.crux:isAlive(), false)
 			assert.equal(Team.crux:cores().size, 0)
-			assert.errors(function()
-				Team.crux:coloredName()
-			end, "not yet ported")
 		end)
 	end,
 

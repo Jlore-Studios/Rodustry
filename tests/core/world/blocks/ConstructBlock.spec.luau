@@ -15,6 +15,7 @@ local ExplosionShield = require("../../../../src/core/world/blocks/ExplosionShie
 local ItemSelection = require("../../../../src/core/world/blocks/ItemSelection")
 local TileBitmask = require("../../../../src/core/world/blocks/TileBitmask")
 local UnitTetherBlock = require("../../../../src/core/world/blocks/UnitTetherBlock")
+local Time = require("../../../../src/core/arc/util/Time")
 local Vars = require("../../../../src/core/Vars")
 local assert = require("../../../assert")
 local fs = require("@lune/fs")
@@ -98,32 +99,31 @@ return {
 		assert.truthy(rawequal(ConstructBlock.get(16), Vars.content:block("build16")), "the largest is fine")
 	end,
 
-	["ConstructBlock's remotes guard a nil tile, and its sounds wait for a clock"] = function()
+	["ConstructBlock's remotes guard a nil tile, and its sounds keep their distance"] = function()
 		build()
 		ConstructBlock.deconstructFinish(nil, nil, nil)
 		ConstructBlock.constructFinish(nil, nil, nil, 0, nil, nil)
-		assert.errors(function()
-			ConstructBlock.deconstructFinish({}, nil, nil)
-		end, "not yet ported (tiles, fog and effects)")
-		assert.errors(function()
-			ConstructBlock.constructFinish({}, nil, nil, 0, nil, nil)
-		end, "not yet ported (tiles, fog and effects)")
-		assert.errors(function()
-			ConstructBlock.constructed({}, nil, nil, 0, nil, nil)
-		end, "not yet ported (Call)")
-		assert.errors(function()
-			ConstructBlock.shouldPlay()
-		end, "not yet ported (Time.millis)")
-		assert.errors(function()
-			ConstructBlock.calcPitch(true)
-		end, "not yet ported (Time.millis)")
+
+		local millis = Time.millis()
+		Time.setMillis(5000)
+		ConstructBlock.lastPlayed = 0
+		assert.equal(ConstructBlock.shouldPlay(), true)
+		assert.equal(ConstructBlock.shouldPlay(), false, "one sound at a time")
+		Time.setMillis(5031)
+		assert.equal(ConstructBlock.shouldPlay(), false)
+		Time.setMillis(5032)
+		assert.equal(ConstructBlock.shouldPlay(), true, "every 32 milliseconds")
 
 		Vars.headless = true
+		ConstructBlock.lastPlayed = 0
 		ConstructBlock.playRepairSound(nil, {}) -- headless: no sound, and no clock read
+		assert.equal(ConstructBlock.lastPlayed, 0)
 		Vars.headless = false
 		assert.errors(function()
 			ConstructBlock.playRepairSound(nil, {})
-		end, "not yet ported (Time.millis)")
+		end, "not yet ported (Sounds)")
+		ConstructBlock.lastPlayed = 0
+		Time.setMillis(millis)
 	end,
 
 	["TileBitmask's table is Java's, and its loads wait for the atlas"] = function()

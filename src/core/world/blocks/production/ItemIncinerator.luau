@@ -7,8 +7,7 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: ItemIncineratorBuild is whole but for its drawing.
---     It runs on Building's behavior, which the world lane is porting: until that lands
---     an update errors, and tests/productionreplay.luau holds only the rest to Java.
+--     tests/productionreplay.luau holds it to Java, update by update.
 --   - The regions stay nil, and icons hands them back unset, as LiquidBlock's does.
 local Block = require("../../Block")
 local BlockStatus = require("../../meta/BlockStatus")

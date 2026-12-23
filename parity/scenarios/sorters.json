@@ -1,6 +1,5 @@
 {
   "about": "A sorter and an inverted sorter on a mixed belt out of an unloader, sending what they do not pass left and right in turn, with their items changed on the way.",
-  "pending": "the world's tiles and buildings (world), items through blocks (distribution)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [
