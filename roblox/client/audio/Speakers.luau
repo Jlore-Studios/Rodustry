@@ -113,7 +113,7 @@ function Speakers.start(
 		new.RollOffMinDistance = NEAR
 		sound = new
 	end
-	assert(sound ~= nil)
+	assert(sound ~= nil, "Speakers: no Sound")
 	sound.Volume = volume
 	sound.PlaybackSpeed = pitch
 	sound.Looped = loop
