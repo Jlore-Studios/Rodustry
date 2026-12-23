@@ -90,34 +90,32 @@ end
 
 -- Saves this keybind to Settings. Call after modifying the value.
 function KeyBind.save(self: KeyBind)
-	local settings = Core.settings
 	local value = self.value
 	local name = self:settingsKey()
-	settings:put(name .. "-single", value.key ~= nil)
+	Core.settings:put(name .. "-single", value.key ~= nil)
 
 	if value.key ~= nil then
-		settings:putInt(name .. "-key", value.key.ordinal)
+		Core.settings:putInt(name .. "-key", value.key.ordinal)
 	else
-		settings:putInt(name .. "-min", value.min.ordinal)
-		settings:putInt(name .. "-max", value.max.ordinal)
+		Core.settings:putInt(name .. "-min", value.min.ordinal)
+		Core.settings:putInt(name .. "-max", value.max.ordinal)
 	end
 end
 
 -- Loads this keybind from settings. Calling this manually should not be necessary in most cases.
 function KeyBind.load(self: KeyBind)
-	local settings = Core.settings
-	if settings == nil then
+	if Core.settings == nil then
 		return --headless usage
 	end
 
 	local loaded: Axis?
 	local name = self:settingsKey()
-	if settings:getBool(name .. "-single", true) then
-		local ordinal = settings:getInt(name .. "-key", -1)
+	if Core.settings:getBool(name .. "-single", true) then
+		local ordinal = Core.settings:getInt(name .. "-key", -1)
 		loaded = if ordinal < 0 then nil else Axis.new(KeyCode.byOrdinal(ordinal))
 	else
-		local min = KeyCode.byOrdinal(settings:getInt(name .. "-min", KeyCode.unset.ordinal))
-		local max = KeyCode.byOrdinal(settings:getInt(name .. "-max", KeyCode.unset.ordinal))
+		local min = KeyCode.byOrdinal(Core.settings:getInt(name .. "-min", KeyCode.unset.ordinal))
+		local max = KeyCode.byOrdinal(Core.settings:getInt(name .. "-max", KeyCode.unset.ordinal))
 		loaded = if min == KeyCode.unset or max == KeyCode.unset then nil else Axis.new(min, max)
 	end
 
@@ -127,12 +125,11 @@ function KeyBind.load(self: KeyBind)
 end
 
 function KeyBind.resetToDefault(self: KeyBind)
-	local settings = Core.settings
 	local name = self:settingsKey()
-	settings:remove(name .. "-single")
-	settings:remove(name .. "-key")
-	settings:remove(name .. "-min")
-	settings:remove(name .. "-max")
+	Core.settings:remove(name .. "-single")
+	Core.settings:remove(name .. "-key")
+	Core.settings:remove(name .. "-min")
+	Core.settings:remove(name .. "-max")
 
 	local defaultValue = self.defaultValue
 	if Axis.instanceOf(defaultValue) then
