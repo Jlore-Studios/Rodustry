@@ -10,7 +10,7 @@
 -- Partial (port/status.json). Not yet ported:
 -- - locales, the languages a player can pick: init() sorts them by the names LanguageDialog has for them.
 -- - The globals whose classes aren't: becontrol.
--- charset, mainExecutor, javaPath, the caches of the server list and the web addresses are Java's own, or the platform's.
+-- charset, mainExecutor, javaPath, the caches of the server list and the other web addresses are Java's own, or the platform's.
 local Color = require("./arc/graphics/Color")
 local ContentLoader = require("./core/ContentLoader")
 local ContentType = require("./ctype/ContentType")
@@ -128,6 +128,16 @@ Vars.maxSchematicSize = 64
 
 -- All schematic base64 starts with this string.
 Vars.schematicBaseStart = "bXNjaA"
+
+-- Github API URL.
+Vars.ghApi = "https://api.github.com"
+-- Link to the wiki's modding guide.
+Vars.modGuideURL = "https://mindustrygame.github.io/wiki/modding/1-modding/"
+-- URLs to the JSON files containing the list of mods.
+Vars.modJsonURLs = {
+	"https://raw.githubusercontent.com/Anuken/MindustryMods/master/mods.json",
+	"https://cdn.jsdelivr.net/gh/anuken/mindustrymods/mods.json",
+}
 
 -- schematic file extension
 Vars.schematicExtension = "msch"
