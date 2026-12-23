@@ -16,6 +16,7 @@
 -- whose dumped filters are $lambda markers their apply would call as tables.
 
 local assert = require("../../../../assert")
+local keep = require("../../../../keep")
 local Attribute = require("../../../../../src/core/world/meta/Attribute")
 local Battery = require("../../../../../src/core/world/blocks/power/Battery")
 local BeamNode = require("../../../../../src/core/world/blocks/power/BeamNode")
@@ -85,7 +86,7 @@ local function initializedBlock(name: string): { [string]: any }
 	error(`no block {name} in the initialized dump`, 2)
 end
 
-return {
+return keep({ Vars }, {
 	["PowerBlock and PowerDistributor set the base power flags"] = function()
 		build()
 		local block = PowerBlock.new("plainish")
@@ -892,4 +893,4 @@ return {
 		assert.equal(cold.stats.useCategories, true, "no heat output skips the heat line")
 		Vars.ui = nil
 	end,
-}
+})
