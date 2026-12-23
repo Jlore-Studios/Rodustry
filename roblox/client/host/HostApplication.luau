@@ -20,6 +20,7 @@ local HostInput = require("./HostInput")
 local Speakers = require("../audio/Speakers")
 local TextPrompt = require("./TextPrompt")
 local Breaks = require("../Breaks")
+local Notices = require("../Notices")
 
 local arc = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core"):WaitForChild("arc")
 local util = arc:WaitForChild("util")
@@ -234,6 +235,17 @@ end
 function HostApplication.setClipboardText(self: HostApplication, text: string)
 	self.clipboard = text
 	self.clipboardNewer = true
+end
+
+function HostApplication.openFolder(_self: HostApplication, _file: string): boolean
+	Notices.noFiles()
+	return false
+end
+
+-- True, though nothing opened: for false the game says that it copied the address, which the player can't paste.
+function HostApplication.openURI(_self: HostApplication, _uri: string): boolean
+	Notices.noLinks()
+	return true
 end
 
 -- A game can't close the window, but a player's own can send them out.

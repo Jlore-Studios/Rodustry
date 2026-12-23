@@ -23,6 +23,7 @@ local ScissorStack = require("../arc/graphics/g2d/ScissorStack")
 local Seq = require("../arc/struct/Seq")
 local Shaders = require("../graphics/Shaders") :: any
 local Structs = require("../arc/util/Structs")
+local Threads = require("../arc/util/Threads")
 local Tmp = require("../arc/util/Tmp")
 local Vars = require("../Vars")
 
@@ -69,6 +70,7 @@ function EditorRenderer.resize(self: EditorRenderer, width: number, height: numb
 
 	--clear darkness
 	for x = 0, width - 1 do
+		Threads.rest()
 		for y = 0, height - 1 do
 			local tile = Vars.world:tile(x, y)
 			if StaticWall.instanceOf(tile:block()) then
@@ -237,6 +239,7 @@ function EditorRenderer.recache(self: EditorRenderer)
 
 	for x = 0, self.chunksX - 1 do
 		for y = 0, self.chunksY - 1 do
+			Threads.rest()
 			self:recacheChunk(x, y)
 		end
 	end

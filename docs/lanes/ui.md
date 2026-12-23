@@ -324,6 +324,33 @@ See [LANES.md](../LANES.md).
     Played so far, by mouse and by touch: joining, moving, building, mining, taking items and loading a turret, a wave,
     schematics, the pause menu, commands in the chat, losing the core, and the next round. Alone: a custom game on
     Glacier, the campaign from its first dialog to Ground Zero, saving and quitting there, and finding it again.
+- Slice 23, `lane/ui-24-editor` (on slice 22 and train 1223-1900): the map editor on the screen, and every page of the menus looked at.
+  - **The editor's floor is baked images.** `render/Charts` does for the screen what `Floors` does for the world: an
+    image for a chunk's floor and one for its walls, 0.5 to 4 pixels to a unit, sharper as the player zooms in. It bakes
+    for up to 10 ms a frame, and shows an old image until the new one is there. After 120 frames without the editor it
+    frees them all. A map of 200 by 200 took 40,000 objects before. As in the world, an image soon gives way to content
+    that can't be edited (`CreateDataModelContentAsync`), so at most 20 of a client's 80 MB for editable images are these.
+  - `SpriteFrame` forgets an image made as the game runs 600 frames after its last use. It kept each one, so a session of
+    editing would have filled the memory.
+  - A scissor cuts kept lists and masks too. Boulders and the walls' shadows drew over the editor's buttons.
+  - **Opening a map has breaks.** One of 500 by 500 took 5.1 s without a frame in Lune, now 0.45. `Threads.rest()` is in
+    `World`, `SaveVersion`, `ShortChunkSaveVersion`, `BlockRenderer`, `FloorRenderer`, `MinimapRenderer` and
+    `EditorRenderer`, and `SpriteFrame` rests every 2048 steps (its option `rest`).
+  - **What Roblox can't do is said.** `Notices`: no mods, no files of the player's own (Import, Export and Open Folder, some
+    30 buttons, which raised a fault or did nothing), no web pages. `HostPlatform.showFileChooser` and
+    `HostApplication.openFolder` and `openURI` call them.
+  - **The About dialog says what the game is**, that Mindustry's authors don't endorse it, its license, and where its source
+    is, as the GPL asks. It was empty, since the links are gone. Its words are English only.
+  - **A letter's border and shadow take the text's color.** Upstream has both in the glyph's own pixels
+    (`FreeTypeFontGenerator`), so its batch multiplies them. Gray outlined text couldn't be read. `ScreenBackend.spec`
+    expected a red shadow under green text, a value written by hand and not Java's; it is black.
+  - The play tool's pictures show images made as the game runs (the minimap, baked floors), and smooth the shadows and the
+    darkness as Roblox does.
+  - Played alone, with pictures: the editor (a new map, drawing, undo, walls, cores, zoom, saving, playtest, Generate, Edit
+    In-Game, Map Info, a large map), Settings (all pages but Developer Options), Database, Schematics, About, Credits, Load
+    Game after Save & Quit, and the campaign: both planets, the tech tree, and landing on Ground Zero.
+  - Files of other lanes: `Floors`, `FloorBaker`, `SpriteFrame` and `WorldView` (`view`), and the seven named under breaks.
+    `lane/world-11-reading` changes `FloorRenderer` too.
 
 ## Trying it in Studio
 
@@ -351,10 +378,11 @@ list what only Studio can show.
 
 The coordinator shared the menus out. This lane still has:
 
-1. **The map editor's view** (`lane/ui-24-editor`): its floor is one Roblox image for each tile, 40,000 on a map of 200 by
-   200, since only the world's `SpriteFrame` has `Floors`. It needs the floor's chunks as baked images on the screen.
-2. More playing alone with `tools/play`: the editor, loads, the settings kept between visits.
-3. Whatever the first look in Studio shows, and how long the longest frame of a start is there now.
+1. The shadow of small icons in texts, which upstream's have.
+2. More playing with `tools/play`: Erekir, the pages of the map's own assets (`MapAssetsDialog`), rules, a phone in the
+   campaign.
+3. The longest frames of a start and of a dialog's first opening: 0.4 s in Lune, mostly modules as they load.
+4. Whatever the first look in Studio shows, and how long the longest frame of a start is there now.
 
 `arc` has the general dialogs, `units` the HUD, hints, placement, block config, block inventory, plan config and minimap
 fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their own. A dialog or a fragment is proven as
@@ -383,6 +411,7 @@ fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their
 - What hundreds of TextLabels, one for each character, cost in a frame that changes them all.
 - `DrawImageTransformed` turns clockwise in degrees, about the image's middle (`FloorBaker`).
 - The unreliable event's limit (`Pieces.MOST_BYTES`).
+- That content made by `CreateDataModelContentAsync` shows in an ImageLabel within 10 frames, as in a Decal (`Charts`).
 
 ## Open problems
 
