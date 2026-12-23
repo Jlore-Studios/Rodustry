@@ -115,6 +115,8 @@ return {
 		it.send({ type = "menuBuilderChoose", menuId = 1, results = 5 })
 		it.send({ type = "menuBuilderChoose", menuId = 1, results = { values = "x" } })
 		assert.equal(it.place.asked, {})
+		-- Nothing typed is an answer too.
+		assert.equal(it.through[1], menu(true, 5, ""))
 		table.clear(it.through)
 		it.send(menu("a bad name", 5, "fine"))
 		it.send(menu("another", 6, "fine"))

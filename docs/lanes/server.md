@@ -80,6 +80,8 @@ What goes over the remotes (`shared/Remotes`):
    - Hex PvP begins at one's own hex on a phone too, and for a spectator at the leader's: both saw the map's black corner.
    - `attack` and `pvp` on a map with one side were over at once, again and again. Such a map is refused now.
    - A break vote pings its building, and `/help` offers only commands that are taken.
+   Mutation check: 44 deliberate faults, 3 of which no test caught at first. Two are tested now, and one is a wording that
+   no player can meet yet.
 
 ## What the place plays
 
