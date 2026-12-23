@@ -203,6 +203,66 @@ return keep({ Core, Vars }, {
 		end)
 	end),
 
+	["one reader does from world to world, also where units have the numbers that others had"] = closing(function()
+		local reader = Api.packetReader()
+		-- Goes over what came: how many snapshots of changes couldn't be read, and the bytes of the last ten and what they
+		-- are read to.
+		local function follow(world: any, snapshots: number): (number, number, number)
+			local unread, bytes, whole = 0, 0, 0
+			for i = 1, snapshots do
+				local before = Vars.netServer.snapshotSyncTime
+				repeat
+					world:step(1)
+				until Vars.netServer.snapshotSyncTime ~= before
+				for _, one in world:packets("a") do
+					local packet = reader:read(one.data)
+					if buffer.readu8(one.data, 0) ~= 255 then
+						continue
+					elseif packet == nil then
+						unread += 1
+					elseif i > snapshots - 10 then
+						bytes += buffer.len(one.data)
+						whole += buffer.len(packet.data)
+					end
+				end
+				local intent = reader:received()
+				if intent ~= nil then
+					assert.equal({ world:apply("a", intent) }, { true })
+				end
+			end
+			return unread, bytes, whole
+		end
+		local function check(world: any, what: string)
+			-- The world that they are sent, first.
+			for _, one in world:packets("a") do
+				reader:read(one.data)
+			end
+			assert.equal({ world:apply("a", { type = "connectConfirm" }) }, { true })
+			local unread, bytes, whole = follow(world, 45)
+			assert.equal(unread, 0, what)
+			assert.truthy(bytes > 0 and bytes < whole / 2, `{what}: {bytes} of {whole}`)
+		end
+		local world = create()
+		local dagger = Vars.content:unit("dagger")
+		for i = 1, 12 do
+			dagger:spawn(if i % 2 == 0 then Team.sharded else Team.crux, 100 + i * 8, 80 + i * 6)
+		end
+		for round = 1, 2 do
+			assert.equal({ world:join({ id = "a", name = "Ana", client = true, deltas = true }) }, { true })
+			check(world, `world {round}`)
+			-- The same world once more, for /sync. They are in it all the while.
+			Vars.netServer:sendWorldData(Groups.player:index(0))
+			local unread, bytes, whole = follow(world, 45)
+			assert.equal(unread, 0)
+			assert.truthy(bytes < whole / 2)
+			-- The next goes on from this one's save: its units have the numbers they had.
+			local save = world:save()
+			world:close()
+			world = Api.loadWorld(save)
+			table.insert(open, world)
+		end
+	end),
+
 	["a client shows what the server says that things look like, whenever it came in"] = closing(function()
 		local world = create()
 		local dagger, flare = Vars.content:unit("dagger"), Vars.content:unit("flare")
