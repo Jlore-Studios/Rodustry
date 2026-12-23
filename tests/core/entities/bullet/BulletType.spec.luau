@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- BulletType and its kin (src/core/entities/bullet/): the data and constructors of every kind, init's flags,
--- estimateDPS, calculateRange and the data-only methods; every path that needs the bullet entity errors.
+-- estimateDPS, calculateRange and the data-only methods. What a bullet does is tests/core/entities/Bullet.spec.luau.
 
 local assert = require("../../../assert")
 local BulletType = require("../../../../src/core/entities/bullet/BulletType")
@@ -37,6 +37,7 @@ local Layer = require("../../../../src/core/graphics/Layer")
 local Num = require("../../../../src/core/java/Num")
 local Pal = require("../../../../src/core/graphics/Pal")
 local StatusEffects = require("../../../../src/core/content/StatusEffects")
+local UnitSorts = require("../../../../src/core/entities/UnitSorts")
 local Vars = require("../../../../src/core/Vars")
 
 local f32 = Num.f32
@@ -70,7 +71,7 @@ return {
 		assert.equal(b.splashDamage, 0)
 		assert.equal(b.status, StatusEffects.none)
 		assert.equal(b.statusDuration, 480)
-		assert.equal(b.unitSort, nil)
+		assert.equal(b.unitSort, UnitSorts.closest)
 		assert.equal(b.collides, true)
 		assert.equal(b.collideFloor, false)
 		assert.equal(b.keepVelocity, true)
@@ -189,48 +190,44 @@ return {
 		assert.equal(lit.lightRadius, 30)
 	end,
 
-	["init(bullet) and the entity paths error"] = function()
+	["what isn't ported says so"] = function()
 		loadBase()
 		local b = BulletType.new()
+		for _, name in { "draw", "drawTrail", "drawParts", "drawLight" } do
+			assert.errors(function()
+				b[name](b, {})
+			end, "not yet ported (rendering)")
+		end
 		assert.errors(function()
-			b:init({})
-		end, "entities (M9)")
+			b:load()
+		end, "DrawPart")
+		-- every kind that does something else with a bullet, until its own is ported
 		assert.errors(function()
 			LaserBulletType.new():init({})
 		end, "entities (M9)")
 		assert.errors(function()
 			FireBulletType.new():init({})
 		end, "entities (M9)")
+		-- a client's trail
+		b.trailLength = 4
 		assert.errors(function()
-			b:create()
-		end, "entities (M9)")
+			b:updateTrail({})
+		end, "not yet ported (Trail)")
+		b.spawnUnit = {}
 		assert.errors(function()
-			b:update({})
-		end, "entities (M9)")
-		assert.errors(function()
-			b:draw({})
-		end, "entities (M9)")
-		assert.errors(function()
-			b:hit({}, 0, 0)
-		end, "entities (M9)")
-		assert.errors(function()
-			b:despawned({})
-		end, "entities (M9)")
-		assert.errors(function()
-			b:onRemoved({})
-		end, "entities (M9)")
-		assert.errors(function()
-			b:testCollision({}, {})
-		end, "entities (M9)")
-		assert.errors(function()
-			b:buildingDamage({})
-		end, "entities (M9)")
-		assert.errors(function()
-			BulletType.createBullet({}, {}, 0, 0, 0, 0, 0, 0)
-		end, "entities (M9)")
-		assert.errors(function()
-			b:load()
-		end, "DrawPart")
+			b:create(nil, nil, 0, 0, 0)
+		end, "not yet ported (a bullet that is a unit)")
+	end,
+
+	["what a bullet does to buildings and shields is its damage by the type's multipliers"] = function()
+		loadBase()
+		local b = BulletType.new()
+		b.shieldDamageMultiplier = 3
+		assert.equal(b:buildingDamage({ damage = 10, buildingDamageMultiplier = 0.25 }), 2.5)
+		assert.equal(b:shieldDamage({ damage = 10 }), 30)
+		assert.equal(b:damageMultiplier({}), 1)
+		-- no type, no bullet: what a client is sent for a type it doesn't have
+		BulletType.createBullet(nil, nil, 0, 0, 0, 0, 0, 0)
 	end,
 
 	["copy clones the class and registers the copy"] = function()
@@ -492,6 +489,7 @@ return {
 		local b = BasicBulletType.new(1, 8)
 		local multi = MultiBulletType.new({ a, b })
 		assert.equal(multi["repeat"], 1)
+		assert.equal({ MultiBulletType.instanceOf(multi), MultiBulletType.instanceOf(a) }, { true, false })
 		assert.equal(multi:estimateDPS(), 14)
 		assert.equal(multi:calculateRange(), 40)
 

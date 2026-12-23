@@ -25,9 +25,6 @@ Vars.tilesize = 8
 -- The largest a block can be, in tiles: the construct blocks run from 1 to this. Java's constant 16.
 Vars.maxBlockSize = 16
 -- icon sizes for UI
-Vars.iconSmall = 8 * 3
-
--- icon sizes for UI
 Vars.iconXLarge = 8 * 6
 Vars.iconLarge = 8 * 5
 Vars.iconMed = 8 * 4
@@ -75,6 +72,9 @@ Vars.spawner = nil :: any
 Vars.pathfinder = nil :: any
 Vars.controlPath = nil :: any
 
+-- The parts enemy bases are built from. Null in upstream until init() runs, and the same here.
+Vars.bases = nil :: any
+
 -- A client's map editor: nil until a client makes it.
 Vars.editor = nil :: any
 
@@ -112,7 +112,7 @@ Vars.content = (nil :: any) :: ContentLoader.ContentLoader
 Vars.logicVars = nil :: any
 
 -- Where data packs' assets are kept, and the cache that finds them there. Null in upstream until init() runs, and the
--- same here. A host may set a directory of its own with MemoryFi's methods (src/core/mod/data).
+-- same here. They are on the host's files, or in memory without any (src/core/java/FileSystem.luau).
 Vars.assetCacheDirectory = nil :: any
 Vars.assetCache = nil :: any
 
@@ -138,9 +138,10 @@ function Vars.init()
 	-- The default cache layers, which content loading reads off the module.
 	local CacheLayer = (require :: any)("./graphics/CacheLayer")
 	CacheLayer.init()
+	Vars.bases = (require :: any)("./ai/BaseRegistry").new()
 	Vars.logicVars = (require :: any)("./logic/GlobalVars").new()
 	if Vars.assetCacheDirectory == nil then
-		Vars.assetCacheDirectory = (require :: any)("./mod/data/MemoryFi").new("assetCache")
+		Vars.assetCacheDirectory = (require :: any)("./arc/files/Fi").new("assetCache")
 	end
 	Vars.assetCache = (require :: any)("./mod/DataAssetCache").new()
 	Vars.assetCache:load()
