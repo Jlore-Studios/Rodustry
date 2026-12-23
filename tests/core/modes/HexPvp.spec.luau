@@ -2,7 +2,9 @@
 -- Rodustry: original file (GPL-3.0).
 -- Hex PvP (src/core/modes/), on real worlds: the grid, the map, joining and leaving, captures, the round's end and its
 -- places.
+local fs = require("@lune/fs")
 local assert = require("../../assert")
+local json = require("../../../tools/json")
 local modegames = require("../../modegames")
 local Blocks = require("../../../src/core/content/Blocks") :: any
 local Build = require("../../../src/core/world/Build") :: any
@@ -94,6 +96,64 @@ return modegames.games({
 			assert.equal(grid:hexAt(0, 0), -1)
 			assert.equal(grid:hexAt(grid.size - 1, grid.size - 1), -1)
 		end
+	end,
+
+	["seven hexes' middles, and the wall around them"] = function()
+		local grid = HexGrid.new(small)
+		-- 44 across and 38 up to the next row, from 4 of border, the ring's 44 and the 26 to a hex's corner.
+		assert.equal(grid.size, 149)
+		local middles = {}
+		for hex = 0, 6 do
+			local x, y = grid:middle(hex)
+			middles[hex + 1] = { x - 74, y - 74 }
+		end
+		assert.equal(middles, { { 0, 0 }, { -22, -38 }, { 22, -38 }, { 44, 0 }, { 22, 38 }, { -22, 38 }, { -44, 0 } })
+		assert.equal(#grid.xs, 19, "and one more ring, for the edge")
+		-- Halfway between two, the first is nearer.
+		assert.equal({ grid:hexAt(74 + 22, 74), grid:hexAt(74 + 23, 74) }, { 0, 3 })
+		assert.equal({ grid:nearest(74 + 22, 74) }, { 1, 4, 484, 484 })
+	end,
+
+	["the map of a small round, from its seed"] = function(logic)
+		local config = HexConfig.with({
+			rings = 1,
+			spacing = 26,
+			gapWidth = 6,
+			patchNear = 7,
+			patchFar = 8,
+			border = 2,
+			floorScale = 8,
+			patches = {
+				{ kind = "ore", block = "ore-copper", count = 2, radius = 2 },
+				{ kind = "floor", block = "sand-floor", count = 1, radius = 3 },
+				{ kind = "wall", block = "stone-wall", count = 1, radius = 1 },
+				{ kind = "floor", block = "shallow-water", count = 1, radius = 2 },
+			},
+		})
+		local mode = HexPvp.new(logic, config)
+		mode:start(11)
+		local rows, floors = {}, {}
+		for y = mode.grid.size - 1, 0, -1 do
+			local row = {}
+			for x = 0, mode.grid.size - 1 do
+				local tile = Vars.world:tile(x, y)
+				local drop, name = tile:drop(), tile:floor().name
+				floors[name] = (floors[name] or 0) + 1
+				table.insert(
+					row,
+					if tile.build ~= nil
+						then "@"
+						elseif tile:block():isStatic() then "#"
+						elseif drop ~= nil then string.sub(drop.name, 1, 1)
+						elseif tile:floor().isLiquid then "~"
+						else "."
+				)
+			end
+			table.insert(rows, table.concat(row))
+		end
+		local want = json.decode(fs.readFile("tests/core/modes/hex-map.json"))
+		assert.equal(rows, want.rows)
+		assert.equal(floors, want.floors)
 	end,
 
 	["every hex has a core, the same ground, and a way to every other"] = function(logic)
@@ -208,6 +268,18 @@ return modegames.games({
 		local x, y = mode.grid:middle(mine)
 		assert.equal(Build.validPlace(Blocks.berylliumWall, team, x + 4, y, 0), false)
 		local rules = Vars.state.rules
+		assert.truthy(rules.pvp and rules.hideBannedBlocks and rules.polygonCoreProtection)
+		assert.equal({
+			rules.waves,
+			rules.waveTimer,
+			rules.canGameOver,
+			rules.cleanupDeadTeams,
+			rules.coreDestroyClear,
+			rules.coreCapture,
+			rules.pvpAutoPause,
+		}, { false, false, false, false, false, false, false })
+		assert.equal(rules.planet, Vars.content:planet("serpulo"))
+		assert.equal(rules.loadout.size, 4)
 		assert.truthy(rules:isBannedUnitType(UnitTypes.stell))
 		assert.equal(rules:isBannedUnitType(UnitTypes.dagger), false)
 		assert.equal(rules:isBanned(Blocks.copperWall), false)
@@ -265,6 +337,85 @@ return modegames.games({
 		mode:leave(players[2])
 		mode:join(players[2])
 		assert.equal(players[2].team, Team.derelict)
+	end,
+
+	["a team is used once a round, and without one left a player spectates"] = function(logic)
+		local _, players = started(logic, { "a", "b", "c", "d" }, { firstTeam = 253 })
+		local ids = {}
+		for i = 1, 3 do
+			ids[i] = players[i].team.id
+		end
+		table.sort(ids)
+		assert.equal(ids, { 253, 254, 255 })
+		assert.equal(players[4].team, Team.derelict)
+	end,
+
+	["a bigger core goes whole when its player leaves"] = function(logic)
+		local mode, players = started(logic, { "a", "b", "c" })
+		local hex = held(mode, players[1].team)[1]
+		local x, y = mode.grid:middle(hex)
+		Vars.world:tile(x, y):setBlock(Blocks.coreFoundation, players[1].team)
+		mode:leave(players[1])
+		local tiles = 0
+		for dx = -4, 4 do
+			for dy = -4, 4 do
+				local build = Vars.world:build(x + dx, y + dy)
+				if build ~= nil then
+					assert.equal({ build.block.name, build.team.id }, { "core-shard", mode:neutral().id } :: { any })
+					tiles += 1
+				end
+			end
+		end
+		assert.equal(tiles, 9)
+	end,
+
+	["a hex whose core has just fallen isn't free to join"] = function(logic)
+		local mode, players = started(logic, { "a", "b", "c", "d", "e", "f" })
+		local last = held(mode, mode:neutral())[1]
+		destroy(mode, last, players[1].team)
+		local late = player("late")
+		assert.equal(mode:join(late), Team.derelict)
+		-- a leaves before the frame is over: nobody gets it.
+		mode:leave(players[1])
+		frames(logic, 1)
+		assert.equal(mode:owner(last), mode:neutral())
+		assert.equal(coreIn(mode, last).team, mode:neutral())
+	end,
+
+	["leaving as a core falls doesn't keep it from who destroyed it"] = function(logic)
+		local mode, players = started(logic, { "a", "b", "c" })
+		local hex = held(mode, players[1].team)[1]
+		destroy(mode, hex, players[2].team)
+		mode:leave(players[1])
+		frames(logic, 1)
+		assert.equal(mode:owner(hex), players[2].team)
+		assert.equal(coreIn(mode, hex).team, players[2].team)
+	end,
+
+	["only the lost hex's buildings turn derelict"] = function(logic)
+		local mode, players = started(logic, { "a", "b" })
+		local a, b = players[1].team, players[2].team
+		local free = held(mode, mode:neutral())[1]
+		destroy(mode, free, b)
+		frames(logic, 1)
+		local x, y = mode.grid:middle(free)
+		Vars.world:tile(x + 5, y):setBlock(Blocks.copperWall, b)
+		for _, hex in held(mode, b) do
+			if hex ~= free then
+				destroy(mode, hex, a)
+			end
+		end
+		frames(logic, 1)
+		assert.equal(Vars.world:build(x + 5, y).team, b)
+	end,
+
+	["of two players, the one left wins"] = function(logic)
+		local mode, players = started(logic, { "a", "b" })
+		local ends = heard(ModeEvents.RoundEndEvent)
+		destroy(mode, held(mode, players[1].team)[1], players[2].team)
+		frames(logic, 1)
+		assert.equal(ends[1].reason, "lastPlayer")
+		assert.equal(names(ends[1]), { { 1, "b", 2 }, { 2, "a", 0 } })
 	end,
 
 	["a core no player destroyed is free again"] = function(logic)
@@ -370,6 +521,7 @@ return modegames.games({
 		local ends = heard(ModeEvents.RoundEndEvent)
 		frames(logic, 3)
 		assert.equal(#ends, 0)
+		assert.equal(mode.elapsed, 3)
 		mode:leave(players[1])
 		assert.equal(ends[1].reason, "empty")
 		assert.equal(names(ends[1]), { { 1, "a", 0 } })

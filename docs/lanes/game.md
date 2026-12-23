@@ -24,6 +24,20 @@ See [LANES.md](../LANES.md).
   with it, since no lane had them. Waves is whole on the real naval units, an objective's code runs, a marker's text has
   its icons, `GameState.mapLocales` is the real class, and TeamWorlds runs on real units and buildings.
 
+- Slice 6 (`lane/game-06-presets`, on top of slice 5): Hex PvP, in `src/core/modes/`. These are original files, since
+  upstream has no such mode.
+
+**Hex PvP, for whoever hosts it** (`api`, and `ui` for the server): make one `HexPvp.new(logic, config?)`. Call
+`start(seed?)` for each round, `join(player)` and `leave(player)` as players come and go, and `stop()` to take it off the
+game. It follows the game's updates by itself. It fires `ModeEvents.RoundStartEvent`, `HexCaptureEvent`,
+`PlayerEliminatedEvent` and `RoundEndEvent`, whose `placements` are frozen rows (`HexPvp.Placement`). It doesn't start the
+next round: the host does. Every number is in `HexConfig`. `HexPvp`'s header has the choices docs/PLAN.md leaves open:
+
+- A free hex has a core of a neutral team, which can be destroyed for the hex like any other.
+- One builds only in one's own hexes. What the last owner built in a lost hex turns derelict.
+- A hex goes to the last enemy that damaged its core. A player who left, or came too late, spectates until the next round.
+- Each hex has the same patches of ore, sand, water and rock, turned by a multiple of 60 degrees.
+
 How it works, where it isn't Java's shape:
 
 - **A new `Logic` takes the last one's listeners off** (Java makes one a process). A spec that makes one must take its
@@ -84,12 +98,15 @@ tests and `campaign-no-spawns` were written for them, and 22 of the 40 still sur
 tests reach without rounding, or the paths of a client. A few could be caught and aren't yet: a block that can't be
 rebuilt under `ghostBlocks`, weather that is `always` on, and the updates an editor skips.
 
+**Mutation check (slice 6):** 249 one-token mutants of HexPvp, HexGrid and HexGenerator: 21 survived. Two led to a fix and
+a stronger test. The others change nothing a round shows, such as a core's rotation or `<` against `<=` on a noise value.
+
 A mutation script must count a timed-out run apart from a failed one, and check that the unchanged specs pass first.
 This lane's first run of slice 2 did neither, and took timeouts for caught mutants.
 
 ## Next
 
-1. Slice 6: Hex PvP and Tower Defense, with both presets (M13).
+1. Slice 7: Tower Defense (M13), beside Hex PvP and with its events.
 2. What Needs lists, as each lands.
 
 ## Needs
@@ -98,6 +115,8 @@ This lane's first run of slice 2 did neither, and took timeouts for caught mutan
   chunk of a save); `Saves.saveSector` (`Logic.sectorCapture` on a client).
 - `maps`: the planets' generators (`tellGenerator`, above), and `Sector.saveInfo` and `loadInfo`, which
   `SectorInfo.prepare` and `Universe.runTurn` call.
+- `entities`: `Player` (`lane/entities-06-player`). Hex PvP's specs have a stand-in with its `uuid`, `setTeam` and
+  `clearUnit`. Run a round with real ones when it is in.
 - `ui`: the game over screen (`Logic.gameOver`).
 - `view` and `ui`: WorldLabel (a marker's text) and `Vars.renderer.lights` (its light). `systems`: a logic display's or a
   canvas's texture (a TextureMarker).

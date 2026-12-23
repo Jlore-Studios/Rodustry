@@ -66,6 +66,7 @@ function HexGenerator.generate(
 		local x, y = tile.x, tile.y
 		local first, second, firstDst, secondDst = grid:nearest(x, y)
 		local noise = Simplex.noise2d(floorSeed, 3, 0.5, 1 / config.floorScale, x, y)
+		noise = (noise - 0.5) * config.floorSpread + 0.5
 		tile:setFloor(floors[math.clamp(math.floor(noise * #floors) + 1, 1, #floors)])
 
 		if first > grid.count then

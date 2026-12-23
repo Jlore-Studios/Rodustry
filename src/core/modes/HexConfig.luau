@@ -29,9 +29,11 @@ export type HexConfig = {
 	firstTeam: number,
 
 	-- The ground, by name: noise picks one of these for each tile. None gives an item or helps a building, so that where a
-	-- player starts doesn't matter. floorScale is the noise's, in tiles.
+	-- player starts doesn't matter. floorScale is the noise's, in tiles, and floorSpread
+	-- how far its values are pulled from their middle, where most of them are.
 	floors: { string },
 	floorScale: number,
+	floorSpread: number,
 	wall: string,
 	-- The patches' middles are this far from the hex's, in tiles. Each round lays them out once, and turns the layout by
 	-- some multiple of 60 degrees for each hex, so that every hex has the same.
@@ -66,6 +68,7 @@ local defaults: HexConfig = {
 
 	floors = { "stone", "craters", "basalt", "dacite" },
 	floorScale = 30,
+	floorSpread = 2.5,
 	wall = "stone-wall",
 	patchNear = 11,
 	patchFar = 15,

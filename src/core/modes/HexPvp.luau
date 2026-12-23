@@ -288,8 +288,8 @@ function HexPvp.leave(self: HexPvp, player: any)
 		local held = self:hexes(entry.team)
 		self:eliminate(entry, held)
 		for i, owner in table.clone(self.owners) do
-			if owner == entry.team then
-				self.taken[i - 1] = nil
+			-- One whose core has just been destroyed is its destroyer's, at the next update.
+			if owner == entry.team and self.taken[i - 1] == nil then
 				self:placeCore(i - 1, self:neutral())
 				self:setOwner(i - 1, self:neutral())
 			end
@@ -303,10 +303,6 @@ end
 function HexPvp.placeCore(self: HexPvp, hex: number, team: any): any
 	local Vars = vars()
 	local tile = Vars.world:tile(self.grid:middle(hex))
-	-- What a bigger core stood on goes with it.
-	if tile.build ~= nil then
-		tile:removeNet()
-	end
 	tile:setNet(Vars.content:block(self.config.core), team, 0)
 	return tile.build
 end
