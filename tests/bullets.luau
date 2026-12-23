@@ -12,12 +12,14 @@ local ContentLoader = require("../src/core/core/ContentLoader")
 local Effect: any = require("../src/core/entities/Effect")
 local EntityProcess = require("../src/core/entities/EntityProcess")
 local Fx = require("../src/core/content/Fx")
+local Events = require("../src/core/arc/Events")
 local Groups = require("../src/core/gen/Groups")
 local HealthComp = require("../src/core/entities/comp/HealthComp")
 local HitboxComp = require("../src/core/entities/comp/HitboxComp")
 local Num = require("../src/core/java/Num")
 local Position = require("../src/core/arc/math/geom/Position")
 local PhysicsComp = require("../src/core/entities/comp/PhysicsComp")
+local RotComp = require("../src/core/entities/comp/RotComp")
 local Rules = require("../src/core/game/Rules")
 local ShieldComp = require("../src/core/entities/comp/ShieldComp")
 local StatusComp = require("../src/core/entities/comp/StatusComp")
@@ -69,10 +71,10 @@ end
 
 -- UnitComp's answers, for a unit that carries nothing.
 local UnitComp: any = {
-	fields = { elevation = 0, index = 0 },
+	fields = { elevation = 0, index = 0, aimX = 0, aimY = 0 },
 	component = {
 		name = "UnitComp",
-		depends = { HealthComp, HitboxComp, PhysicsComp, ShieldComp, StatusComp, SyncComp, TeamComp },
+		depends = { HealthComp, HitboxComp, PhysicsComp, RotComp, ShieldComp, StatusComp, SyncComp, TeamComp },
 		nulls = { "type", "controller" },
 		-- it dies in place, and there is no fog
 		replace = { kill = true, inFogTo = true },
@@ -109,6 +111,12 @@ end
 
 function UnitComp.isPlayer(_self: any): boolean
 	return false
+end
+
+function UnitComp.collision(self: any, other: any, _x: number, _y: number)
+	if EntityProcess.is(other, "BulletComp") then
+		self.controller:hit(other)
+	end
 end
 
 function UnitComp.kill(self: any)
@@ -155,6 +163,55 @@ function LoggedBuild.damageBullet(self: any, _bullet: any, team: any?, amount: n
 	self.health = Num.f32(self.health - amount)
 end
 
+function LoggedBuild.kill(self: any)
+	self.dead = true
+	bullets.log("killed", self.index)
+end
+
+function LoggedBuild.isValid(self: any): boolean
+	return self.tile.build == self and not self.dead
+end
+
+function LoggedBuild.healthf(self: any): number
+	return Num.f32(self.health / self.maxHealth)
+end
+
+function LoggedBuild.damaged(self: any): boolean
+	return self.health < Num.f32(self.maxHealth - Num.f32(0.001))
+end
+
+function LoggedBuild.collide(_self: any, _bullet: any): boolean
+	return true
+end
+
+function LoggedBuild.collision(self: any, bullet: any): boolean
+	local amount = bullet.type:buildingDamage(bullet)
+	bullets.log("collision", self.index, bits(amount))
+	self.health = Num.f32(self.health - amount)
+	return self.block.name ~= "thorium-reactor"
+end
+
+function LoggedBuild.heal(self: any, amount: number)
+	bullets.log("heal", self.index, bits(amount))
+	self.health = Num.min(Num.f32(self.health + amount), self.maxHealth)
+end
+
+function LoggedBuild.applyHealSuppression(self: any, amount: number, _color: any)
+	bullets.log("suppress", self.index, bits(amount))
+end
+
+function LoggedBuild.wasRecentlyHealed(_self: any, _duration: number): boolean
+	return false
+end
+
+function LoggedBuild.absorbLasers(self: any): boolean
+	return self.block.absorbLasers
+end
+
+function LoggedBuild.isInsulated(self: any): boolean
+	return self.block.insulated
+end
+
 function LoggedBuild.puddleOn(self: any, puddle: any)
 	bullets.log("puddleOn", self.index, puddle.liquid.id)
 end
@@ -188,7 +245,7 @@ function bullets.emptyWorld(width: number, height: number)
 	bullets.units = {}
 	bullets.builds = {}
 	log = {}
-	Time.time = 0
+	Time.setInternalTime(0)
 	Time.delta = 1
 	Time.clear()
 end
@@ -238,6 +295,7 @@ function bullets.addBuild(block: any, team: any, x: number, y: number, health: n
 	build.block = block
 	build.team = team
 	build.health = health
+	build.maxHealth = health
 	build.tile = Vars.world:tile(x, y)
 	build.x = x * 8 + block.offset
 	build.y = y * 8 + block.offset
@@ -254,9 +312,64 @@ function bullets.addBuild(block: any, team: any, x: number, y: number, health: n
 	return build
 end
 
+-- The buildings a search finds, by a plain look at each, as the vectors' own indexer does: the real one is the
+-- pathfinding lane's.
+bullets.plainIndexer = {} :: any
+
+function bullets.plainIndexer.findEnemyTile(
+	_: any,
+	team: any,
+	x: number,
+	y: number,
+	range: number,
+	_priority: any,
+	pred: (any) -> boolean
+): any
+	local best: any = nil
+	for _, build in bullets.builds do
+		if
+			build.team ~= team
+			and build.team ~= Team.derelict
+			and build:within(x, y, range)
+			and pred(build)
+			and (best == nil or build:dst2(x, y) < best:dst2(x, y))
+		then
+			best = build
+		end
+	end
+	return best
+end
+
+function bullets.plainIndexer.eachBlock(
+	_: any,
+	team: any,
+	x: number,
+	y: number,
+	range: number,
+	pred: (any) -> boolean,
+	cons: (any) -> ()
+): boolean
+	local any = false
+	for _, build in bullets.builds do
+		if (team == nil or build.team == team) and build:within(x, y, range) and pred(build) then
+			any = true
+			cons(build)
+		end
+	end
+	return any
+end
+
 -- Teams.updateTeamStats' part for a world without cores or players: the units in their teams' trees, and the teams that
 -- are present. (The rest of Teams is the game lane's.)
 function bullets.updateTeams()
+	Vars.state.teams.present:clear()
+	for _, team in Team.all do
+		local data = team:data()
+		data.presentFlag = false
+		if data.unitTree ~= nil then
+			data.unitTree:clear()
+		end
+	end
 	for _, unit in Groups.unit do
 		local data = unit.team:data()
 		data:tree():insert(unit)
@@ -325,6 +438,13 @@ function bullets.shown(names: { string }, run: () -> ()): { any }
 	return shown
 end
 
+-- Listens to an event or a trigger until the test that asked is over (headless).
+local listeners: { { any } } = {}
+function bullets.listen(class: any, listener: (any) -> ())
+	Events.on(class, listener)
+	table.insert(listeners, { class, listener })
+end
+
 -- Runs a test as Java's vectors ran: a headless server with the content loaded. What it changes is put back.
 function bullets.headless(run: () -> ()): () -> ()
 	return function()
@@ -334,16 +454,21 @@ function bullets.headless(run: () -> ()): () -> ()
 		Vars.content:init()
 		-- UnitType.init reads this off an example unit, which the units lane brings
 		Vars.content:unit("atrax").allowLegStep = true
-		local world, delta, now = Vars.world, Time.delta, Time.time
-		Vars.headless = true
+		local world, delta, now, indexer = Vars.world, Time.delta, Time.time, Vars.indexer
+		-- Without a block indexer, until a test makes one.
+		Vars.headless, Vars.indexer = true, nil
 		local ok, err = xpcall(run, function(problem: any): string
 			return `{problem}\n{debug.traceback()}`
 		end)
+		for _, pair in listeners do
+			Events.remove(pair[1], pair[2])
+		end
+		table.clear(listeners)
 		Groups.clear()
 		Vars.headless = false
 		Time.clear()
 		Vars.init()
-		Vars.world, Time.delta, Time.time = world, delta, now
+		Vars.world, Time.delta, Time.time, Vars.indexer = world, delta, now, indexer
 		if not ok then
 			error(err, 0)
 		end

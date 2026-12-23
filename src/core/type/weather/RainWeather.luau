@@ -1,14 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/weather/RainWeather.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: none.
 
 -- Rain: falling streaks, and splashes on the ground and on its liquid.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": load, drawOver and drawUnder, and the
--- splash textures load finds, are rendering. splashes is Java's array of 12 nulls until load fills it, which a Luau
+-- The translation: splashes is Java's array of 12 nulls until load fills it, which a Luau
 -- array of nils can't keep the length of: SPLASHES is that length, and the content check compares arrays without
 -- their trailing nulls.
 local Color = require("../../arc/graphics/Color")
+local Core = require("../../arc/Core")
 local Liquids = require("../../content/Liquids")
 local Weather = require("../Weather")
 
@@ -16,10 +16,6 @@ local RainWeather = setmetatable({}, Weather)
 RainWeather.__index = RainWeather
 
 export type RainWeather = any
-
-local function notPorted(what: string): never
-	error(`RainWeather: not yet ported ({what})`, 3)
-end
 
 -- How many splash frames rain has: Java's splashes.length.
 local SPLASHES = 12
@@ -35,7 +31,7 @@ function RainWeather.construct(self: RainWeather, name: string)
 	self.sizeMax = 40
 	self.splashTimeScale = 22
 	self.liquid = Liquids.water
-	-- TextureRegions, which load finds: rendering.
+	-- TextureRegions, which load finds.
 	self.splashes = table.create(SPLASHES)
 	self.color = Color.valueOf("7a95eaff")
 end
@@ -46,16 +42,39 @@ function RainWeather.new(name: string): RainWeather
 	return self
 end
 
-function RainWeather.load(_self: RainWeather)
-	notPorted("rendering")
+function RainWeather.load(self: RainWeather)
+	Weather.load(self)
+
+	for i = 0, SPLASHES - 1 do
+		self.splashes[i + 1] = Core.atlas:find("splash-" .. i)
+	end
 end
 
-function RainWeather.drawOver(_self: RainWeather, _state: any)
-	notPorted("rendering")
+function RainWeather.drawOver(self: RainWeather, state: any)
+	Weather.drawRain(
+		self.sizeMin,
+		self.sizeMax,
+		self.xspeed,
+		self.yspeed,
+		self.density,
+		state.intensity,
+		self.stroke,
+		self.color
+	)
 end
 
-function RainWeather.drawUnder(_self: RainWeather, _state: any)
-	notPorted("rendering")
+function RainWeather.drawUnder(self: RainWeather, state: any)
+	Weather.drawSplashes(
+		self.splashes,
+		self.sizeMax,
+		self.density,
+		state.intensity,
+		state.opacity,
+		self.splashTimeScale,
+		self.stroke,
+		self.color,
+		self.liquid
+	)
 end
 
 function RainWeather.instanceOf(x: any): boolean

@@ -8,6 +8,6 @@
 local replay = require("../../../../distributionreplay")
 
 return replay.spec("distributionbridges", {
-	-- MassDriverBuild.fire: BulletType.create (bullets).
-	["mass drivers"] = "BulletType: not yet ported",
+	-- The bolt it fires: MassDriverBolt.update (bullets).
+	["mass drivers"] = "MassDriverBolt: not yet ported",
 })
