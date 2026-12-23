@@ -72,6 +72,7 @@ the text of a shock mine's damage, and a second proof of what the lane's other b
 
 None known. Mutating the building code leaves survivors only where the change can't show (`>` for `>=` on a random
 float, a parent constructor that does nothing yet), in how often some effects show, and in what only a client does.
+In the drawing: a color set again to what it is, and an alpha past 1, which `Draw` clamps.
 
 ## Running the tests in a cloud container
 
