@@ -1,32 +1,27 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/editor/MapView.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: an element is a plain table with its bounds, not a scene's; draw() leaves the clipping to its host.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the field zoom is zoomField.
 
 -- The map editor's view of the map: it moves and zooms the map, turns the mouse and touches into the tools' strokes, and
 -- draws the map, its grid and the brush.
 --
--- A view is made on a client: Core.input, whose first processor its GestureDetector becomes, Core.app and Vars.editor
--- are there. The host's scene holds it:
---   - It sets x, y, width and height (setBounds) and hands input to `listener` as a scene hands an element's
---     InputListener events, in the view's own coordinates: mouseMoved, enter, touchDown, touchUp and touchDragged, whose
---     event argument may be nil. It calls act(delta) each frame, then draw().
---   - Core.scene is what holds the keyboard's and the scroll wheel's focus: getKeyboardFocus(), hasField(),
---     getScrollFocus(), setScrollFocus(element), getHoverElement(), marginLeft and marginBottom. A focused element has
---     isDescendantOf(element).
---   - Vars.ui has editor (resetSaved(), isShown()) and consolefrag (shown()).
---   - Java clips what draw() draws to the view's bounds (ScissorStack). The host does here: a Roblox frame clips its
---     children. As Java's does, draw() draws nothing where the view has no area.
---
--- project returns Tmp.p1, as Java's does.
+-- The translation:
+--   - The field zoom is zoomField, since the method keeps the name.
+--   - It implements GestureListener, whose default methods it copies.
+--   - project returns Tmp.p1, as Java's does.
+--   - It is made on a client, whose Core.input gets its GestureDetector as the first processor.
 local Bresenham2 = require("../arc/math/geom/Bresenham2")
 local Binding = require("../input/Binding")
+local Class = require("../java/Class")
 local Color = require("../arc/graphics/Color")
 local Core = require("../arc/Core")
 local Draw = require("../arc/graphics/g2d/Draw")
 local EditorTool = require("./EditorTool")
+local Element = require("../arc/scene/Element")
 local Geometry = require("../arc/math/geom/Geometry")
 local GestureDetector = require("../arc/input/GestureDetector")
 local GridImage = require("../ui/GridImage")
+local InputListener = require("../arc/scene/event/InputListener")
 local KeyCode = require("../arc/input/KeyCode")
 local Lines = require("../arc/graphics/g2d/Lines")
 local MapEditor = require("./MapEditor")
@@ -34,9 +29,12 @@ local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local Pal = require("../graphics/Pal")
 local Point2 = require("../arc/math/geom/Point2")
+local Rect = require("../arc/math/geom/Rect")
 local Scl = require("../arc/scene/ui/layout/Scl")
+local ScissorStack = require("../arc/graphics/g2d/ScissorStack")
 local Time = require("../arc/util/Time")
 local Tmp = require("../arc/util/Tmp")
+local Touchable = require("../arc/scene/event/Touchable")
 local Vars = require("../Vars")
 local Vec2 = require("../arc/math/geom/Vec2")
 
@@ -44,16 +42,22 @@ local f32, toInt = Num.f32, Num.toInt
 
 type KeyCode = KeyCode.KeyCode
 
-local MapView: any = setmetatable({}, GestureDetector.GestureListener)
+local MapView: any = setmetatable({}, Element)
 MapView.__index = MapView
+MapView.__newindex = Element.__newindex
+for name, method in GestureDetector.GestureListener :: any do
+	if type(method) == "function" then
+		MapView[name] = method
+	end
+end
 
 export type MapView = any
 
--- What the view does with the events its scene hands it.
-local InputListener = {}
-InputListener.__index = InputListener
+-- What the view does with the mouse and touches: its fields are the view and the tile a touch began at.
+local ViewListener: any = setmetatable({}, InputListener)
+ViewListener.__index = ViewListener
 
-function InputListener.mouseMoved(self: any, _event: any, x: number, y: number): boolean
+function ViewListener.mouseMoved(self: any, _event: any, x: number, y: number): boolean
 	local view = self.view
 	view.mousex = f32(x)
 	view.mousey = f32(y)
@@ -62,18 +66,11 @@ function InputListener.mouseMoved(self: any, _event: any, x: number, y: number):
 	return false
 end
 
-function InputListener.enter(self: any, _event: any, _x: number, _y: number, _pointer: number, _fromActor: any)
+function ViewListener.enter(self: any, _event: any, _x: number, _y: number, _pointer: number, _fromActor: any)
 	self.view:requestScroll()
 end
 
-function InputListener.touchDown(
-	self: any,
-	_event: any,
-	x: number,
-	y: number,
-	pointer: number,
-	button: KeyCode
-): boolean
+function ViewListener.touchDown(self: any, _event: any, x: number, y: number, pointer: number, button: KeyCode): boolean
 	local view = self.view
 	if pointer ~= 0 then
 		return false
@@ -117,7 +114,7 @@ function InputListener.touchDown(
 	return true
 end
 
-function InputListener.touchUp(self: any, _event: any, x: number, y: number, _pointer: number, button: KeyCode)
+function ViewListener.touchUp(self: any, _event: any, x: number, y: number, _pointer: number, button: KeyCode)
 	local view = self.view
 	if
 		not Vars.mobile
@@ -145,7 +142,7 @@ function InputListener.touchUp(self: any, _event: any, x: number, y: number, _po
 	end
 end
 
-function InputListener.touchDragged(self: any, _event: any, x: number, y: number, _pointer: number)
+function ViewListener.touchDragged(self: any, _event: any, x: number, y: number, _pointer: number)
 	local view = self.view
 	local firstTouch = self.firstTouch
 	view.mousex = f32(x)
@@ -174,30 +171,26 @@ function InputListener.touchDragged(self: any, _event: any, x: number, y: number
 	end
 end
 
-function MapView.new(): MapView
-	local self: any = setmetatable({
-		tool = EditorTool.zoom,
-		offsetx = 0,
-		offsety = 0,
-		zoomField = 1,
-		grid = false,
-		image = GridImage.new(0, 0),
-		vec = Vec2.new(),
-		brushPolygons = {},
-		drawing = false,
-		lastx = 0,
-		lasty = 0,
-		startx = 0,
-		starty = 0,
-		mousex = 0,
-		mousey = 0,
-		lastTool = nil,
-		-- Element's.
-		x = 0,
-		y = 0,
-		width = 0,
-		height = 0,
-	}, MapView)
+function MapView.construct(self: any)
+	Element.construct(self)
+	self.tool = EditorTool.zoom
+	self.offsetx = 0
+	self.offsety = 0
+	self.zoomField = 1
+	self.grid = false
+	self.image = GridImage.new(0, 0)
+	self.vec = Vec2.new()
+	self.rect = Rect.new()
+	self.brushPolygons = {}
+
+	self.drawing = false
+	self.lastx = 0
+	self.lasty = 0
+	self.startx = 0
+	self.starty = 0
+	self.mousex = 0
+	self.mousey = 0
+	self.lastTool = nil
 
 	for i, size in MapEditor.brushSizes do
 		local mod = f32(size % 1)
@@ -208,21 +201,19 @@ function MapView.new(): MapView
 
 	Core.input:getInputProcessors():insert(0, GestureDetector.new(20, 0.5, 2, 0.15, self))
 
-	self.listener = setmetatable({ view = self, firstTouch = Point2.new() }, InputListener)
+	self.touchableField = Touchable.enabled
+
+	local listener: any = InputListener.new()
+	listener.view = self
+	listener.firstTouch = Point2.new()
+	setmetatable(listener, ViewListener)
+	self:addListener(listener)
+end
+
+function MapView.new(): MapView
+	local self = setmetatable({}, MapView)
+	MapView.construct(self)
 	return self
-end
-
-function MapView.setBounds(self: MapView, x: number, y: number, width: number, height: number)
-	self.x = f32(x)
-	self.y = f32(y)
-	self.width = f32(width)
-	self.height = f32(height)
-end
-
-function MapView.requestScroll(self: MapView)
-	if Core.scene ~= nil then
-		Core.scene:setScrollFocus(self)
-	end
 end
 
 function MapView.getTool(self: MapView): EditorTool.EditorTool
@@ -246,7 +237,9 @@ function MapView.center(self: MapView)
 	self.offsety = 0
 end
 
-function MapView.act(self: MapView, _delta: number)
+function MapView.act(self: MapView, delta: number)
+	Element.act(self, delta)
+
 	local input, scene = Core.input, Core.scene
 
 	if scene:getKeyboardFocus() == nil or not scene:hasField() and not input:keyDown(KeyCode.controlLeft) then
@@ -332,8 +325,8 @@ function MapView.draw(self: MapView)
 
 	image:setImageSize(editor:width(), editor:height())
 
-	-- ScissorStack.push rounds the area, and refuses one less than 1 across.
-	if width < 0.5 or height < 0.5 then
+	local scene = Core.scene
+	if not ScissorStack.push(self.rect:set(f32(x + scene.marginLeft), f32(y + scene.marginBottom), width, height)) then
 		return
 	end
 
@@ -424,6 +417,8 @@ function MapView.draw(self: MapView)
 	Lines.stroke(Scl.scl(3))
 	Lines.rect(x, y, width, height)
 	Draw.reset()
+
+	ScissorStack.pop()
 end
 
 function MapView.active(self: MapView): boolean
@@ -461,4 +456,13 @@ end
 
 function MapView.pinchStop(_self: MapView) end
 
-return MapView
+Class.define(MapView, {
+	name = "mindustry.editor.MapView",
+	kind = "class",
+	super = "arc.scene.Element",
+	interfaces = { "arc.input.GestureDetector$GestureListener" },
+	make = "0",
+	opaque = true,
+})
+
+return table.freeze(MapView) :: any

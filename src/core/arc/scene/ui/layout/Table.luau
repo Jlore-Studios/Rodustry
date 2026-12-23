@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/scene/ui/layout/Table.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: what makes a widget waits for it.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads that take a function are renamed.
 
 -- A group that sizes and positions children using table constraints. By default, touchable is Touchable.childrenOnly.
 --
@@ -19,6 +19,7 @@
 local Align = require("../../../util/Align")
 local Cell = require("./Cell")
 local Collapser = require("./Collapser")
+local Color = require("../../../graphics/Color")
 local Core = require("../../../Core")
 local Draw = require("../../../graphics/g2d/Draw")
 local Element = require("../../Element")
@@ -48,10 +49,6 @@ export type Table = any
 local weightedWidth: { number }, weightedHeight: { number } = {}, {}
 local cellPool = Pools.get(Cell, Cell.new)
 Table.cellPool = cellPool
-
-local function notPorted(what: string): never
-	error(`Table: not yet ported ({what})`, 3)
-end
 
 -- (float)Math.round(float).
 local function round(x: number): number
@@ -244,11 +241,38 @@ local function above(cells: any, column: number): number?
 	return nil
 end
 
--- add(element): adds a new cell to the table with the specified element. add(): a cell without an element. Not yet
--- ported: add(text, ...), a cell with a Label.
-function Table.add(self: Table, element: any): any
+-- A widget's module. It's required where it's used, since it needs this one to be there first.
+local function widget(name: string): any
+	return (require :: any)(`../{name}`)
+end
+
+-- The label of add(text, ...).
+local function newLabel(text: string, a: any, scl: number?): any
+	local Label = widget("Label")
+	local label
+	if a ~= nil and Obj.instanceOf(a, Label.LabelStyle) then
+		label = Label.new(text, a)
+	elseif type(a) == "table" and scl == nil then
+		return Label.new(text, Label.LabelStyle.new(Core.scene:getStyle(Label.LabelStyle).font, a))
+	else
+		label = Label.new(text)
+		if type(a) == "table" then
+			label:setColor(a)
+		end
+	end
+	local scale = if type(a) == "number" then a else scl
+	if scale ~= nil then
+		label:setFontScale(scale)
+	end
+	return label
+end
+
+-- add(element): adds a new cell to the table with the specified element. add(): a cell without an element. add(text),
+-- add(text, scl), add(text, labelStyle), add(text, labelStyle, scl), add(text, color) and add(text, color, scl): a cell
+-- with a label.
+function Table.add(self: Table, element: any, a: any, scl: number?): any
 	if type(element) == "string" then
-		notPorted("add(text), which needs Label")
+		element = newLabel(element, a, scl)
 	end
 	local cell = self:obtainCell()
 	cell.element = element
@@ -370,23 +394,22 @@ function Table.rect(self: Table, draw: (number, number, number, number) -> ()): 
 	return self:add(element)
 end
 
--- A widget's module. It's required where it's used, since it needs this one to be there first.
-local function widget(name: string): any
-	return (require :: any)(`../{name}`)
+-- text: gives the label's text at every update.
+function Table.label(self: Table, text: () -> any): any
+	return self:add(widget("Label").new(text))
 end
 
--- Not yet ported: label, labelWrap, check, field, area, buttonRow and buttonCenter wait for the widgets they make.
-
-function Table.label(_self: Table, _text: () -> string): any
-	return notPorted("label, which needs Label")
+-- text: gives the label's text at every update.
+function Table.labelWrap(self: Table, text: () -> any): any
+	local label = widget("Label").new(text)
+	label:setWrap(true)
+	return self:add(label)
 end
 
-function Table.labelWrap(_self: Table, _text: () -> string): any
-	return notPorted("labelWrap, which needs Label")
-end
-
-function Table.labelWrapString(_self: Table, _text: string): any
-	return notPorted("labelWrapString, which needs Label")
+function Table.labelWrapString(self: Table, text: string): any
+	local label = widget("Label").new(text)
+	label:setWrap(true)
+	return self:add(label)
 end
 
 -- pane(element), and pane(style, element).
@@ -436,15 +459,62 @@ function Table.imageDraw(self: Table, reg: () -> any): any
 	end)
 end
 
-function Table.check(_self: Table, _text: string): any
-	return notPorted("check, which needs CheckBox")
+-- Elem, which is required where it's used, as a widget's module is.
+local function elem(): any
+	return (require :: any)("../../utils/Elem")
+end
+
+-- check(text, listener), check(text, checked, listener) and check(text, imagesize, checked, listener).
+function Table.check(self: Table, text: string, a: any, b: any, c: any): any
+	local size, checked, listener = nil, nil, a
+	if type(a) == "number" then
+		size, checked, listener = a, b, c
+	elseif type(a) == "boolean" then
+		checked, listener = a, b
+	end
+	local button = elem().newCheck(text, listener)
+	if size ~= nil then
+		button:getImageCell():size(size)
+	end
+	if checked ~= nil then
+		button:setChecked(checked)
+	end
+	return self:add(button)
+end
+
+-- The button of button(text, ...) and buttonCenter(text, ...) with an image before its text.
+local function newImageTextButton(text: string, image: any, a: any, b: any, c: any): (any, number)
+	local TextButton = widget("TextButton")
+	local style, size, clicked = nil, nil, a
+	if type(a) == "table" then
+		style, clicked = a, b
+		if type(b) == "number" then
+			size, clicked = b, c
+		end
+	elseif type(a) == "number" then
+		size, clicked = a, b
+	end
+	size = size or image:imageSize()
+	local button = TextButton.new(text, style or Core.scene:getStyle(TextButton.TextButtonStyle))
+	button:add(widget("Image").new(image)):size(size)
+	button:getCells():reverse()
+	button:clicked(clicked)
+	return button, size
 end
 
 -- button(icon, listener), button(icon, size, listener), button(icon, style, size, listener) and button(icon, style,
--- listener), where icon is a Drawable. Not yet ported: button(text, ...), a TextButton.
-function Table.button(self: Table, icon: any, a: any, b: any, c: any): any
+-- listener), where icon is a Drawable.
+--
+-- With a text: button(text, listener) and button(text, style, listener), and with an image, a Drawable, before the text,
+-- button(text, image, clicked), button(text, image, imagesize, clicked), button(text, image, style, clicked) and
+-- button(text, image, style, imagesize, clicked).
+function Table.button(self: Table, icon: any, a: any, b: any, c: any, d: any): any
 	if type(icon) == "string" then
-		notPorted("button(text), which needs TextButton")
+		if type(a) == "table" and not Obj.instanceOf(a, widget("TextButton").TextButtonStyle) then
+			local button = newImageTextButton(icon, a, b, c, d)
+			return self:add(button)
+		end
+		return self:add(elem().newButton(icon, a, b))
 	end
 	local ImageButton = widget("ImageButton")
 	local button
@@ -478,24 +548,57 @@ function Table.buttonCons(self: Table, cons: (any) -> (), a: any, listener: (() 
 	return self:add(button)
 end
 
-function Table.field(_self: Table, _text: string, _a: any, _listener: ((string) -> ())?): any
-	return notPorted("field, which needs TextField")
+-- field(text, listener), and field(text, style, listener). The listener may be nil.
+function Table.field(self: Table, text: string, a: any, listener: ((string) -> ())?): any
+	local styled = type(a) == "table"
+	local field = elem().newField(text, if styled then listener else a)
+	if styled then
+		field:setStyle(a)
+	end
+	return self:add(field)
 end
 
-function Table.fieldFilter(_self: Table, _text: string, _filter: any, _listener: (string) -> ()): any
-	return notPorted("fieldFilter, which needs TextField")
+function Table.fieldFilter(
+	self: Table,
+	text: string,
+	filter: (any, number) -> boolean,
+	listener: ((string) -> ())?
+): any
+	local field = elem().newField(text, listener)
+	field:setFilter(filter)
+	return self:add(field)
 end
 
-function Table.area(_self: Table, _text: string, _a: any, _listener: ((string) -> ())?): any
-	return notPorted("area, which needs TextArea")
+-- area(text, listener), and area(text, style, listener).
+function Table.area(self: Table, text: string, a: any, b: ((string) -> ())?): any
+	local TextArea = widget("TextArea")
+	local styled = type(a) == "table"
+	local area = if styled then TextArea.new(text, a) else TextArea.new(text)
+	local listener: (string) -> () = if styled then b else a
+	area:changed(function()
+		listener(area:getText())
+	end)
+	return self:add(area)
 end
 
-function Table.buttonRow(_self: Table, _text: string, _image: any, _clicked: () -> ()): any
-	return notPorted("buttonRow, which needs TextButton")
+function Table.buttonRow(self: Table, text: string, image: any, clicked: () -> ()): any
+	local button = widget("TextButton").new(text)
+	button:clearChildren()
+	button:add(widget("Image").new(image)):update(function(i: any)
+		i:setColor(if button:isDisabled() then Color.gray else Color.white)
+	end)
+	button:row()
+	button:add(button:getLabel()):padTop(4):padLeft(4):padRight(4):wrap():growX()
+	button:clicked(clicked)
+	return self:add(button)
 end
 
-function Table.buttonCenter(_self: Table, _text: string, _image: any): any
-	return notPorted("buttonCenter, which needs TextButton")
+-- buttonCenter(text, image, clicked), buttonCenter(text, image, imagesize, clicked) and buttonCenter(text, image, style,
+-- imagesize, clicked).
+function Table.buttonCenter(self: Table, text: string, image: any, a: any, b: any, c: any): any
+	local button, size = newImageTextButton(text, image, a, b, c)
+	button:getLabelCell():padLeft(-size)
+	return self:add(button)
 end
 
 -- slider(min, max, step, listener), slider(min, max, step, value, listener) and slider(min, max, step, value, onUp,

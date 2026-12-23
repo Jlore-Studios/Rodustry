@@ -1,7 +1,7 @@
 // Rodustry: original file (GPL-3.0).
-// The ui lane's vectors for arc.scene.ui's widgets that hold no text, and arc.scene.utils.Selection: scripts of random
-// calls on them, touches and frames. Written to RODUSTRY_OUT/vectors/widgets.json for
-// tests/core/arc/scene/Widgets.spec.luau. Run it alone:
+// The ui lane's vectors for arc.scene.ui's widgets, and arc.scene.utils.Selection: scripts of random calls on them, touches
+// and frames. Written to RODUSTRY_OUT/vectors/widgets.json for tests/core/arc/scene/Widgets.spec.luau, and the scripts about
+// the widgets with text to RODUSTRY_OUT/vectors/widgets-text.json for tests/core/arc/scene/Text.spec.luau. Run it alone:
 //
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsUiWidgets.java
 //
@@ -15,6 +15,10 @@
 // A value is its kind and its bits, number or index: f a float, i an int, z a boolean, s a string, o an object of the
 // script (in the order they were made), d a drawable, S a style, I an interpolation, v a Vec2, r a Rect, c a Circle, k a
 // Color, "-" null, "[...]" a sequence and "?" anything else.
+//
+// The scripts about text have more: T a font, q floats, n ints, l whether a long isn't 0, g a glyph layout and h a char.
+// Their file starts with the runs of chars that are letters or digits, and the font files. A script has its fonts second:
+// [which file, flipped, markup, integer positions]. "!" returned is an error of upstream's own, which ends a script.
 package rodustry;
 
 import arc.*;
@@ -25,9 +29,15 @@ import arc.math.*;
 import arc.math.geom.*;
 import arc.mock.*;
 import arc.scene.*;
+import arc.scene.actions.*;
 import arc.scene.event.*;
 import arc.scene.style.*;
 import arc.scene.ui.*;
+import arc.scene.ui.CheckBox.*;
+import arc.scene.ui.Dialog.*;
+import arc.scene.ui.Label.*;
+import arc.scene.ui.TextButton.*;
+import arc.scene.ui.TextField.*;
 import arc.scene.ui.layout.*;
 import arc.scene.utils.*;
 import arc.struct.*;
@@ -54,6 +64,7 @@ public class VectorsUiWidgets{
         Batch batch = Core.batch;
         TextureAtlas atlas = Core.atlas;
         GL20 gl = Core.gl, gl20 = Core.gl20;
+        I18NBundle bundle = Core.bundle;
         Core.app = new App();
         Core.graphics = new Screen();
         Core.batch = new Blank();
@@ -65,9 +76,22 @@ public class VectorsUiWidgets{
             StringJoiner fields = new StringJoiner(",\n", "{\n", "\n}");
             for(Map.Entry<String, String> e : schema.entrySet()) fields.add(str(e.getKey()) + ": " + e.getValue());
             java.nio.file.Files.write(dir.resolve("widgets.json"), ("{\"fields\": " + fields + ",\n\"scripts\": " + scripts + "}\n").getBytes(StandardCharsets.UTF_8));
+
+            texts = true;
+            schema.clear();
+            fieldsOf.clear();
+            textCalls();
+            styled = textStyled;
+            scripts = textScripts();
+            fields = new StringJoiner(",\n", "{\n", "\n}");
+            for(Map.Entry<String, String> e : schema.entrySet()) fields.add(str(e.getKey()) + ": " + e.getValue());
+            StringJoiner files = new StringJoiner(",\n", "[\n", "\n]");
+            for(String file : fontFiles) files.add(str(file));
+            java.nio.file.Files.write(dir.resolve("widgets-text.json"), ("{\"letters\": " + letters() + ",\n\"fonts\": " + files + ",\n\"fields\": " + fields + ",\n\"scripts\": " + scripts + "}\n").getBytes(StandardCharsets.UTF_8));
         }finally{
             arc.util.Timer.instance().start();
             Scl.setProduct(1f);
+            Core.bundle = bundle;
             Core.app = app;
             Core.graphics = graphics;
             Core.input = input;
@@ -85,7 +109,13 @@ public class VectorsUiWidgets{
 
     static class App extends MockApplication{
         ApplicationType type = ApplicationType.desktop;
+        String clipboard;
         @Override public ApplicationType getType(){ return type; }
+        @Override public String getClipboardText(){ return clipboard; }
+        @Override public void setClipboardText(String text){
+            log.add("clip " + text);
+            clipboard = text;
+        }
     }
 
     static class Screen extends MockGraphics{
@@ -93,6 +123,8 @@ public class VectorsUiWidgets{
         @Override public int getHeight(){ return 600; }
         @Override public int getBackBufferWidth(){ return 800; }
         @Override public int getBackBufferHeight(){ return 600; }
+        boolean continuous;
+        @Override public boolean isContinuousRendering(){ return continuous; }
         @Override public float getDeltaTime(){ return 0.25f; }
         @Override public void requestRendering(){ log.add("render"); }
         @Override public void setSystemCursor(Cursor.SystemCursor cursor){ log.add("cursor " + cursor); }
@@ -108,11 +140,26 @@ public class VectorsUiWidgets{
         @Override public boolean isTouched(){ return touched[0]; }
         @Override public boolean isTouched(int pointer){ return touched[pointer]; }
         @Override public long getCurrentEventTime(){ return time; }
-        @Override public boolean keyDown(KeyCode key){ return held; }
+        List<KeyCode> keys = List.of();
+        TextInput asked;
+        @Override public boolean keyDown(KeyCode key){ return texts ? keys.contains(key) : held; }
+        @Override public void setOnscreenKeyboardVisible(boolean visible){ log.add("keyboard " + visible); }
+        @Override public void getTextInput(TextInput input){
+            asked = input;
+            log.add("input " + input.multiline + " " + input.maxLength + " " + input.text);
+        }
     }
 
     static class Blank extends Batch{
-        @Override protected void draw(Texture texture, float[] vertices, int offset, int count){ log.add("vertices " + count); }
+        @Override protected void draw(Texture texture, float[] vertices, int offset, int count){ 
+            if(!texts){
+                log.add("vertices " + count);
+                return;
+            }
+            int hash = 1;
+            for(int i = offset; i < offset + count; i++) hash = 31 * hash + Float.floatToIntBits(vertices[i]);
+            log.add("vertices " + ((Tex)texture).width + " " + count + " " + hash);
+        }
         @Override protected void draw(TextureRegion region, float x, float y, float originX, float originY, float width, float height, float rotation){
             log.add("region " + bits(x, y, originX, originY, width, height, rotation));
         }
@@ -155,7 +202,13 @@ public class VectorsUiWidgets{
         if(v instanceof Float) return "f" + bits((Float)v);
         if(v instanceof Integer) return "i" + v;
         if(v instanceof Boolean) return "z" + v;
-        if(v instanceof String) return "s" + v;
+        if(v instanceof CharSequence) return "s" + v;
+        if(v instanceof Character) return "i" + (int)(Character)v;
+        if(v instanceof Long) return "l" + ((Long)v != 0);
+        if(v instanceof Font) return "T" + fonts.indexOf((Font)v, true);
+        if(v instanceof FloatSeq) return "q" + bits(((FloatSeq)v).toArray());
+        if(v instanceof IntSeq) return "n" + ((IntSeq)v).toString(" ");
+        if(v instanceof GlyphLayout) return glyphs((GlyphLayout)v);
         int i = objects.indexOf(v, true);
         if(i != -1) return "o" + i;
         if(v instanceof Drawable) return (i = drawables.indexOf((Drawable)v, true)) == -1 ? "?" : "d" + i;
@@ -171,6 +224,18 @@ public class VectorsUiWidgets{
             return s.toString();
         }
         return "?";
+    }
+
+    static String glyphs(GlyphLayout layout){
+        StringJoiner s = new StringJoiner(" ");
+        s.add("g" + bits(layout.width, layout.height));
+        for(GlyphLayout.GlyphRun run : layout.runs){
+            int hash = 1;
+            for(Font.Glyph glyph : run.glyphs) hash = 31 * hash + glyph.id;
+            for(int i = 0; i < run.xAdvances.size; i++) hash = 31 * hash + Float.floatToIntBits(run.xAdvances.get(i));
+            s.add(bits(run.x, run.y, run.width, run.color.toFloatBits())).add(hash + "");
+        }
+        return s.toString();
     }
 
     static final Map<String, String> schema = new LinkedHashMap<>();
@@ -203,15 +268,22 @@ public class VectorsUiWidgets{
                 if(!c.getPackageName().equals("arc.scene.ui") && c != Selection.class) continue;
                 for(Field f : c.getDeclaredFields()){
                     if(Modifier.isStatic(f.getModifiers()) || f.isSynthetic()) continue;
+                    // the same as a TextButton's
+                    if(c == CheckBox.class && f.getName().equals("style")) continue;
                     f.setAccessible(true);
                     all.add(f);
                 }
             }
             StringJoiner names = new StringJoiner(", ", "[", "]");
-            for(Field f : all) names.add("[" + str(f.getName()) + ", " + str(f.getType() == float.class ? "f" : f.getType() == int.class ? "i" : "o") + "]");
+            for(Field f : all) names.add("[" + str(nameOf(f)) + ", " + str(f.getType() == float.class ? "f" : f.getType() == int.class || f.getType() == char.class ? "i" : f.getType() == long.class ? "l" : "o") + "]");
             schema.put(t.getSimpleName(), names.toString());
             return all;
         });
+    }
+
+    /** What a field is called: a TextButton has two of one name. */
+    static String nameOf(Field f){
+        return f.getDeclaringClass() == TextButton.class && f.getName().equals("style") ? "textStyle" : f.getName();
     }
 
     static String changed() throws Exception{
@@ -225,7 +297,7 @@ public class VectorsUiWidgets{
             int length = s.length();
             for(Field f : fields(type)){
                 String v = value(f.get(o));
-                if(!v.equals(states.get(i).put(f.getName(), v))) s.append(first ? " " : " " + f.getName() + " ").append(v);
+                if(!v.equals(states.get(i).put(nameOf(f), v))) s.append(first ? " " : " " + nameOf(f) + " ").append(v);
             }
             if(first || s.length() > length) out.add(str(s.toString()));
         }
@@ -293,12 +365,12 @@ public class VectorsUiWidgets{
         return "[" + kind + ", " + str(bits(s)) + "]";
     }
 
-    static final Class<?>[] styled = {Button.ButtonStyle.class, ImageButton.ImageButtonStyle.class, ProgressBar.ProgressBarStyle.class, Slider.SliderStyle.class, ScrollPane.ScrollPaneStyle.class, Touchpad.TouchpadStyle.class, TreeElement.TreeStyle.class};
+    static Class<?>[] styled = {Button.ButtonStyle.class, ImageButton.ImageButtonStyle.class, ProgressBar.ProgressBarStyle.class, Slider.SliderStyle.class, ScrollPane.ScrollPaneStyle.class, Touchpad.TouchpadStyle.class, TreeElement.TreeStyle.class};
     static final int variants = 3;
 
     static List<Field> styleFields(Class<?> type){
         List<Field> all = new ArrayList<>();
-        for(Class<?> c = type; c != Object.class; c = c.getSuperclass()) for(Field f : c.getDeclaredFields()) if(!Modifier.isStatic(f.getModifiers()) && (f.getType() == Drawable.class || f.getType() == Color.class || f.getType() == float.class)) all.add(f);
+        for(Class<?> c = type; c != Object.class; c = c.getSuperclass()) for(Field f : c.getDeclaredFields()) if(!Modifier.isStatic(f.getModifiers()) && (f.getType() == Drawable.class || f.getType() == Color.class || f.getType() == float.class || f.getType() == Font.class)) all.add(f);
         return all;
     }
 
@@ -310,11 +382,21 @@ public class VectorsUiWidgets{
         StringJoiner values = new StringJoiner(",");
         for(Field f : styleFields(type)){
             if(f.getType() == float.class) f.setFloat(s, r.nextInt(3) == 0 ? r.nextFloat() * 4 - 2 : 0);
+            else if(f.getType() == Font.class) f.set(s, f.getName().equals("messageFont") && r.nextBoolean() ? null : fonts.random(rand));
+            else if(type == DialogStyle.class && f.getType() == Color.class || type == TextFieldStyle.class && f.getName().equals("fontColor")) f.set(s, new Color(r.nextFloat(), r.nextFloat(), 0.5f, 1f));
+            else if(type == LabelStyle.class && f.getType() == Drawable.class) f.set(s, r.nextBoolean() ? null : drawables.random(rand));
             else if(f.getType() == Color.class) f.set(s, r.nextInt(2) == 0 ? null : new Color(r.nextFloat(), r.nextFloat(), 0.5f, r.nextInt(2)));
-            else if(List.of("background", "plus", "minus").contains(f.getName()) || panes && f.getName().contains("croll") || r.nextInt(4) != 0) f.set(s, drawables.random(rand));
+            else if(List.of("background", "plus", "minus").contains(f.getName()) || texts && (f.getName().equals("up") || f.getName().equals("cursor") || f.getName().equals("selection")) || panes && f.getName().contains("croll") || r.nextInt(4) != 0) f.set(s, drawables.random(rand));
             values.add(value(f.get(s)));
         }
         styles.add(s);
+        // without any background a field takes other paths
+        if(type == TextFieldStyle.class && styles.size % variants == 2){
+            TextFieldStyle field = (TextFieldStyle)s;
+            field.background = field.focusedBackground = field.disabledBackground = field.invalidBackground = null;
+            values = new StringJoiner(",");
+            for(Field f : styleFields(type)) values.add(value(f.get(s)));
+        }
         return "[" + str(type.getSimpleName()) + ", " + str(values.toString()) + "]";
     }
 
@@ -344,6 +426,17 @@ public class VectorsUiWidgets{
                 }
             });
         }
+        if(o instanceof TextField){
+            int id = objects.indexOf(o, true);
+            // the clock's part: the cursor blinks each time it's drawn, or never
+            ((TextField)o).setBlinkTime(id % 2 == 0 ? -1f : 1000000000000f);
+            ((TextField)o).changed(() -> log.add("typed " + id + " " + ((TextField)o).getText()));
+            ((TextField)o).addListener(new ChangeListener(){
+                @Override public void changed(ChangeEvent event, Element actor){
+                    if(!flags[id % 4]) event.cancel();
+                }
+            });
+        }
         return o;
     }
 
@@ -351,6 +444,11 @@ public class VectorsUiWidgets{
         made(e);
         int i = objects.indexOf(e, true);
         root.addChild(e);
+        // upstream searches forever for the line of an area that shows none
+        if(e instanceof TextArea){
+            e.setBounds(i % 5 * 160 + 5, i / 5 % 4 * 150 + 5, 50 + a[2], 65 + a[3]);
+            return;
+        }
         e.setBounds(i % 5 * 160 + 5, i / 5 % 4 * 150 + 5, 30 + a[2], 25 + a[3]);
         if(m % 4 != 0) e.validate();
     }
@@ -392,6 +490,10 @@ public class VectorsUiWidgets{
         TextureRegion region = new TextureRegion(new Tex(100, 80), 5, 6, 40, 30);
         // the step's flag, for the functions that run later
         int flag = m % 4;
+        if(texts){
+            String done = byText(op, on);
+            if(done != null) return done;
+        }
         switch(op){
             case "@make":{
                 Element made;
@@ -636,8 +738,9 @@ public class VectorsUiWidgets{
             case 'D': return drawables.random(rand);
             case 'e': return leaf(1);
             case 'S':
+                Class<?> of = on instanceof CheckBox ? CheckBoxStyle.class : on instanceof TextButton ? TextButtonStyle.class : on instanceof Label ? LabelStyle.class : on instanceof TextField ? TextFieldStyle.class : on instanceof Dialog ? DialogStyle.class : null;
                 for(int i = 0; i < styled.length; i++){
-                    if(on instanceof ImageButton ? styled[i] == ImageButton.ImageButtonStyle.class : on instanceof Slider ? styled[i] == Slider.SliderStyle.class : on instanceof ProgressBar ? styled[i] == ProgressBar.ProgressBarStyle.class
+                    if(of != null ? styled[i] == of : on instanceof ImageButton ? styled[i] == ImageButton.ImageButtonStyle.class : on instanceof Slider ? styled[i] == Slider.SliderStyle.class : on instanceof ProgressBar ? styled[i] == ProgressBar.ProgressBarStyle.class
                         : on instanceof ScrollPane ? styled[i] == ScrollPane.ScrollPaneStyle.class : on instanceof Touchpad ? styled[i] == Touchpad.TouchpadStyle.class : styled[i] == TreeElement.TreeStyle.class) return styles.get(i * variants + r.nextInt(variants));
                 }
                 throw new IllegalArgumentException();
@@ -656,6 +759,16 @@ public class VectorsUiWidgets{
                 return flag == 4 ? null : new Flag(flag);
             }
             case 'B': return pick(o -> o instanceof Button);
+            case 'w': case 'W': return r.nextInt(14) == 0 ? null : someText();
+            case 'Y': return someText();
+            case 'y': return r.nextInt(3) == 0 ? null : r.nextBoolean() ? "..." : "~";
+            case 'h': return "*\u0095a\u2022".charAt(r.nextInt(4));
+            case 'j': return r.nextInt(14) - (r.nextInt(9) == 0 ? 2 : 0);
+            case 'n': return r.nextInt(12);
+            case 'R': return (float)r.nextInt(6);
+            // always over, or never
+            case 'b': return r.nextBoolean() ? -1f : 1000000000000f;
+            case 'Z': return r.nextInt(5) == 0;
         }
         throw new IllegalArgumentException(kind + "");
     }
@@ -670,12 +783,17 @@ public class VectorsUiWidgets{
         switch(kind){
             case 'f': case 'u': case 'U': case 'v': case 'V': case 't': return float.class;
             case 'i': case 'a': case 'c': return int.class;
-            case 'z': return boolean.class;
+            case 'z': case 'Z': return boolean.class;
             case 'd': case 'D': return Drawable.class;
             case 'I': return Interp.class;
             case 's': return Scaling.class;
             case 'F': return float[].class;
             case 'p': return arc.func.Boolp.class;
+            case 'w': case 'y': return String.class;
+            case 'W': case 'Y': return CharSequence.class;
+            case 'h': return char.class;
+            case 'j': case 'n': return int.class;
+            case 'R': case 'b': return float.class;
             default: return null;
         }
     }
@@ -700,6 +818,7 @@ public class VectorsUiWidgets{
         if(v instanceof Scaling) return "x" + ((Scaling)v).ordinal();
         if(v instanceof Flag) return "p" + ((Flag)v).flag;
         if(v instanceof float[]) return "F" + bits((float[])v);
+        if(v instanceof Character) return "h" + (int)(Character)v;
         return value(v);
     }
 
@@ -766,7 +885,6 @@ public class VectorsUiWidgets{
                 m = r.nextInt(8);
                 Object on = root;
                 String op;
-                Object[] args = {};
                 int kind = r.nextInt(100);
                 boolean fresh = step < 6 || kind < 6 && step < 80;
                 if(panes && step == 0){
@@ -888,47 +1006,61 @@ public class VectorsUiWidgets{
                 // upstream's own fault: a tooltip that was touched before it was hovered over has nothing to show at
                 Tooltip shown = (Tooltip)field(Tooltip.Tooltips.class, "showTooltip").get(manager);
                 if((op.equals("@timer") || op.equals("@manager")) && shown != null && field(Tooltip.class, "targetActor").get(shown) == null) op = "@flag";
-                String result;
-                log = new StringJoiner(";");
-                int at = objects.indexOf(on, true);
-                StringJoiner given = new StringJoiner(", ", "[", "]");
-                if(op.startsWith("@")){
-                    given.add(k + "").add(m + "").add(str(bits(a))).add(style + "");
-                    for(Drawable d : VectorsUiWidgets.given) given.add(drawables.indexOf(d, true) + "");
-                    given.add(sx + "").add(sy + "");
-                }else{
-                    String kinds = op.substring(op.indexOf(':') + 1);
-                    args = new Object[kinds.length()];
-                    for(int i = 0; i < args.length; i++){
-                        int before = objects.size;
-                        args[i] = argument(kinds.charAt(i), on);
-                        // a leaf made for the call is its size
-                        given.add(str(objects.size > before ? "l" + bits(((Leaf)args[i]).w, ((Leaf)args[i]).h) : written(args[i])));
-                    }
-                }
-                try{
-                    if(op.startsWith("@")){
-                        result = by(op, on);
-                    }else{
-                        Method method = method(on.getClass(), op.substring(0, op.indexOf(':')), op.substring(op.indexOf(':') + 1));
-                        Object got = method.invoke(on, args);
-                        result = method.getReturnType() == void.class ? "" : value(got);
-                    }
-                }catch(InvocationTargetException | IllegalArgumentException | IllegalStateException e){
-                    Throwable cause = e instanceof InvocationTargetException ? e.getCause() : e;
-                    if(!(cause instanceof IllegalArgumentException || cause instanceof IllegalStateException) || cause.getMessage() == null || cause.getStackTrace()[0].getClassName().startsWith("rodustry"))
-                        throw new RuntimeException("script " + script + " step " + step + " " + op + " on " + on, cause);
-                    result = cause.getClass().getSimpleName() + ": " + cause.getMessage();
-                }catch(Exception e){
-                    throw new RuntimeException("script " + script + " step " + step + " " + op + " on " + on, e);
-                }
-                steps.add("[" + str(op) + ", " + at + ", " + given + ", " + str(result) + ", " + str(log.toString()) + ", " + changed() + "]");
+                steps.add(step("script " + script + " step " + step + " ", op, on));
             }
             arc.util.Timer.instance().clear();
             out.add("[" + bits(product) + ", " + drawn + ", " + made + ", " + steps + "]");
         }
         ClickListener.visualPressedDuration = 0.1f;
         return out.toString();
+    }
+
+    /** Whether upstream failed, so that what it left half done says nothing. */
+    static boolean ended;
+
+    /** Runs a step, and writes it. */
+    static String step(String where, String op, Object on) throws Exception{
+        String result;
+        log = new StringJoiner(";");
+        int at = objects.indexOf(on, true);
+        StringJoiner given = new StringJoiner(", ", "[", "]");
+        Object[] args = {};
+        if(op.startsWith("@")){
+            given.add(k + "").add(m + "").add(str(bits(a))).add(style + "");
+            for(Drawable d : VectorsUiWidgets.given) given.add(drawables.indexOf(d, true) + "");
+            given.add(sx + "").add(sy + "");
+            if(texts) given.add(str(value(text))).add(str(value(other)));
+        }else{
+            String kinds = op.substring(op.indexOf(':') + 1);
+            args = new Object[kinds.length()];
+            for(int i = 0; i < args.length; i++){
+                int before = objects.size;
+                args[i] = argument(kinds.charAt(i), on);
+                // a leaf made for the call is its size
+                given.add(str(objects.size > before ? "l" + bits(((Leaf)args[i]).w, ((Leaf)args[i]).h) : written(args[i])));
+            }
+        }
+        try{
+            if(op.startsWith("@")){
+                result = by(op, on);
+            }else{
+                Method method = method(on.getClass(), op.substring(0, op.indexOf(':')), op.substring(op.indexOf(':') + 1));
+                Object got = method.invoke(on, args);
+                result = method.getReturnType() == void.class ? "" : value(got);
+            }
+        }catch(InvocationTargetException | RuntimeException e){
+            Throwable cause = e instanceof InvocationTargetException ? e.getCause() : e;
+            if(!(cause instanceof IllegalArgumentException || cause instanceof IllegalStateException) || cause.getMessage() == null || cause.getStackTrace()[0].getClassName().startsWith("rodustry")){
+                if(!texts || cause instanceof Error) throw new RuntimeException(where + op + " on " + on, cause);
+                ended = true;
+                Log.info("@@: @", where, op, cause);
+                return "[" + str(op) + ", " + at + ", " + given + ", \"!\", \"\", []]";
+            }
+            result = cause.getClass().getSimpleName() + ": " + cause.getMessage();
+        }catch(Exception e){
+            throw new RuntimeException(where + op + " on " + on, e);
+        }
+        return "[" + str(op) + ", " + at + ", " + given + ", " + str(result) + ", " + str(log.toString()) + ", " + changed() + "]";
     }
 
     @SuppressWarnings("unchecked")
@@ -939,5 +1071,463 @@ public class VectorsUiWidgets{
     static float spot(){
         int kind = r.nextInt(5);
         return kind == 0 ? 0.02f : kind == 1 ? 0.97f : 0.1f + r.nextFloat() * 0.8f;
+    }
+
+    // The scripts about text
+
+    /** Whether the scripts are about widgets with text. */
+    static boolean texts;
+    static final Seq<Font> fonts = new Seq<>();
+    static final Seq<String> fontFiles = new Seq<>();
+    /** The step's texts. */
+    static String text, other;
+    /** How often a step ran the timer, so that a task that repeats does. */
+    static int ticks;
+
+    static final Class<?>[] textStyled = {LabelStyle.class, TextButtonStyle.class, CheckBoxStyle.class, TextFieldStyle.class, DialogStyle.class, ImageButton.ImageButtonStyle.class, ScrollPane.ScrollPaneStyle.class, Slider.SliderStyle.class, Button.ButtonStyle.class};
+
+    static final String[] words = {"", "a", "hello", "some words here", "a longer line of words to wrap at a width", "two\nlines", "[red]red[] one", "@key", "@none", "$key", "123 45.6", "-0.5", "ends\n", "\n\n", "x\r\ny", "caf\u00e9 \u2022",
+        "verylongwordwithoutanyspaces", "tab\tbed", "[", "\u4e2d x", "a-b_c d", "one two\nthree four five\n\nsix", "[#ff8000]o[]", "7"};
+
+    static String someText(){
+        return words[r.nextInt(words.length)];
+    }
+
+    static final KeyCode[] keyCodes = {KeyCode.left, KeyCode.right, KeyCode.home, KeyCode.end, KeyCode.up, KeyCode.down, KeyCode.v, KeyCode.c, KeyCode.x, KeyCode.a, KeyCode.z, KeyCode.insert, KeyCode.forwardDel, KeyCode.escape, KeyCode.back, KeyCode.b, KeyCode.enter};
+    static final List<List<KeyCode>> modifiers = List.of(List.of(), List.of(KeyCode.controlLeft), List.of(KeyCode.shiftLeft), List.of(KeyCode.shiftRight, KeyCode.controlRight), List.of(KeyCode.altLeft, KeyCode.controlLeft), List.of(KeyCode.shiftLeft), List.of(KeyCode.sym), List.of());
+    static final String typedChars = "ab c1.\n\b\u007f\t\r\u0007[\u00e9\u4e2dq\b\nz-";
+
+    /** A font of made-up widths: AngelCode's text, with one page. */
+    static String fontFile(int number){
+        StringBuilder b = new StringBuilder("info face=\"Font\" size=20 padding=" + r.nextInt(3) + "," + r.nextInt(3) + "," + r.nextInt(3) + "," + r.nextInt(3) + " spacing=1,1\n");
+        int line = 14 + r.nextInt(12);
+        b.append("common lineHeight=").append(line).append(" base=").append(line - 4).append(" scaleW=256 scaleH=256 pages=1 packed=0\npage id=0 file=\"font.png\"\nchars count=60\n");
+        String all = " abcdefghijklmnopqrstuvwxyzABCHIMX0123456789.,-_~*[]#\u00e9\u2022\u0095";
+        for(char ch : all.toCharArray()){
+            // the last lacks some
+            if(number == 3 && "q~\u0095\u00e9".indexOf(ch) != -1) continue;
+            boolean blank = ch == ' ';
+            b.append("char id=").append((int)ch).append(" x=").append(r.nextInt(200)).append(" y=").append(r.nextInt(200)).append(" width=").append(blank ? 0 : 3 + r.nextInt(10)).append(" height=").append(blank ? 0 : 6 + r.nextInt(10))
+                .append(" xoffset=").append(r.nextInt(5) - 2).append(" yoffset=").append(r.nextInt(6)).append(" xadvance=").append(4 + r.nextInt(9)).append(" page=0\n");
+        }
+        b.append("kernings count=40\n");
+        for(int i = 0; i < 40; i++) b.append("kerning first=").append((int)all.charAt(r.nextInt(27))).append(" second=").append((int)all.charAt(r.nextInt(27))).append(" amount=").append(r.nextInt(5) - 3).append('\n');
+        return b.toString();
+    }
+
+    static arc.files.Fi fontFi(String text){
+        return new arc.files.Fi(new java.io.File("fonts/font.fnt")){
+            @Override public java.io.InputStream read(){ return new java.io.ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)); }
+        };
+    }
+
+    /** The runs of chars that Character.isLetterOrDigit takes: [first, last]. */
+    static String letters(){
+        StringJoiner out = new StringJoiner(", ", "[", "]");
+        int from = -1;
+        for(int c = 0; c <= 0x10000; c++){
+            boolean is = c < 0x10000 && Character.isLetterOrDigit((char)c);
+            if(is && from == -1) from = c;
+            if(!is && from != -1){
+                out.add("[" + from + ", " + (c - 1) + "]");
+                from = -1;
+            }
+        }
+        return out.toString();
+    }
+
+    // Kinds of argument besides: w a text or null, W the same as a CharSequence, Y a text as a CharSequence, y an ellipsis
+    // or null, h a char, j an index that may be before the text, n a length, R rows, b a blink's time and Z a boolean that is
+    // seldom true.
+    static void textCalls(){
+        String[] button = {"getStyle:", "setStyle:S", "getText:", "setText:w", "setText:w", "getPrefWidth:", "getPrefHeight:", "toggle:", "setChecked:z", "isChecked:", "setDisabled:Z", "toString:", "getLabel:", "pack:", "validate:"};
+        String[] check = Arrays.copyOf(button, button.length + 2);
+        check[button.length] = check[button.length + 1] = "getImage:";
+        String[] field = {"removeInputDialog:", "addInputDialog:", "getMaxLength:", "setMaxLength:n", "clearText:", "setOnlyFontChars:z", "getStyle:", "setStyle:S", "setStyle:S", "isValid:", "copy:", "cut:", "cut:", "paste:wz", "paste:wz", "next:z", "next:z",
+            "setFocusTraversal:Z", "setFocusTraversal:z", "getMessageText:", "setMessageText:w", "setMessageText:w", "appendText:w", "appendText:w", "getText:", "setText:w", "setText:w", "setText:w", "getProgrammaticChangeEvents:", "setProgrammaticChangeEvents:z",
+            "getSelectionStart:", "getSelection:", "getSelection:", "setSelection:jj", "setSelection:jj", "setSelection:jj", "selectAll:", "clearSelection:", "getCursorPosition:", "setCursorPosition:j", "setCursorPosition:j", "getPrefWidth:", "getPrefHeight:",
+            "setAlignment:a", "setAlignment:a", "isPasswordMode:", "setPasswordMode:Z", "setPasswordMode:z", "setPasswordCharacter:h", "setBlinkTime:b", "isDisabled:", "setDisabled:Z", "letterUnderCursor:f", "letterUnderCursor:f"};
+        String[] own = {"setPrefRows:R", "getPrefHeight:", "getLines:", "newLineAtEnd:", "moveCursorLine:c", "moveCursorLine:c", "moveCursorLine:n", "getCursorLine:", "getFirstLineShowing:", "getLinesShowing:", "getCursorX:", "getCursorY:"};
+        String[] area = Arrays.copyOf(own, own.length + field.length);
+        System.arraycopy(field, 0, area, own.length, field.length);
+        calls.clear();
+        calls.put(Label.class, new String[]{"getStyle:", "setStyle:S", "setText:W", "setText:W", "setText:W", "textEquals:Y", "getText:", "invalidate:", "validate:", "pack:", "getMinWidth:", "getPrefWidth:", "getPrefWidth:", "getPrefHeight:", "getPrefHeight:",
+            "getGlyphLayout:", "setWrap:z", "setWrap:z", "setWrap:zz", "getLabelAlign:", "getLineAlign:", "setAlignment:a", "setAlignment:aa", "setFontScale:U", "setFontScale:UU", "getFontScaleX:", "setFontScaleX:U", "getFontScaleY:", "setFontScaleY:U",
+            "setEllipsis:y", "setEllipsis:z", "toString:", "setSize:ff"});
+        calls.put(TextButton.class, button);
+        calls.put(CheckBox.class, check);
+        calls.put(TextField.class, field);
+        calls.put(TextArea.class, area);
+        calls.put(Dialog.class, new String[]{"getStyle:", "setStyle:S", "centerWindow:", "isMovable:", "setMovable:z", "isModal:", "setModal:z", "setKeepWithinStage:z", "isCentered:", "setCentered:z", "isResizable:", "setResizable:z", "setResizeBorder:n", "isDragging:",
+            "updateScrollFocus:", "addCloseButton:", "isShown:", "toggle:", "toggle:", "pack:", "setPosition:ff", "setSize:ff"});
+    }
+
+    static final arc.func.Boolc checked = on -> log.add("checked " + on);
+    static final arc.func.Cons<String> entered = s -> log.add("entered " + s);
+    static final Runnable pressed = () -> log.add("run");
+
+    static Element textMaker(Drawable d, Drawable e) throws Exception{
+        switch(k){
+            case 0: return m < 3 ? new Label(text) : m < 6 ? new Label(text, styleOf(LabelStyle.class)) : new Label((CharSequence)null);
+            case 1: return m < 4 ? new TextButton(text) : new TextButton(text, styleOf(TextButtonStyle.class));
+            case 2: return m < 4 ? new CheckBox(text) : new CheckBox(text, styleOf(CheckBoxStyle.class));
+            case 3: case 4: case 5: return m == 0 ? new TextField() : m < 4 ? new TextField(text) : new TextField(text, styleOf(TextFieldStyle.class));
+            case 6: case 7: return m < 4 ? new TextArea(text) : new TextArea(text, styleOf(TextFieldStyle.class));
+            case 8:{
+                Element inside = m % 2 == 0 ? new TextField(text) : new Label(text);
+                made(inside);
+                return new ScrollPane(inside);
+            }
+            default: return dialog();
+        }
+    }
+
+    static Dialog dialog(){
+        Dialog d = m == 0 ? new Dialog() : m < 4 ? new Dialog(text) : new Dialog(text, styleOf(DialogStyle.class));
+        d.setMovable(a[0] < 60);
+        d.setResizable(a[1] < 70);
+        d.setModal(a[2] < 70);
+        d.setCentered(a[3] < 50);
+        d.cont.add(new TextField(other));
+        d.cont.row();
+        if(m % 3 == 0) d.cont.pane(new Label(text));
+        else d.cont.add(leaf(1));
+        d.buttons.button("ok", d::hide);
+        int id = objects.size;
+        if(m % 2 == 0) d.shown(() -> log.add("shown " + id));
+        else d.resizedShown(() -> log.add("resizedShown " + id));
+        d.hidden(() -> log.add("hidden " + id));
+        d.resized(m % 4 == 0, () -> log.add("resized " + id));
+        if(m < 3) d.closeOnBack(() -> log.add("back " + id));
+        else if(m < 6) d.closeOnBack();
+        return d;
+    }
+
+    static final int textFactories = 40;
+
+    static Cell<?> textFactory(Table t, Drawable d) throws Exception{
+        LabelStyle label = styleOf(LabelStyle.class);
+        TextButtonStyle button = styleOf(TextButtonStyle.class);
+        TextFieldStyle field = styleOf(TextFieldStyle.class);
+        switch(k){
+            case 2: return t.labelWrap(text);
+            case 3: return t.add(text);
+            case 4: return t.add(text, 0.5f + a[0] / 80);
+            case 5: return t.add(text, label, 0.5f + a[0] / 80);
+            case 6: return t.add(text, new Color(1f, 0.5f, 0.25f, 0.75f), 0.5f + a[0] / 80);
+            case 7: return t.add(text, label);
+            case 8: return t.add(text, new Color(1f, 0.5f, 0.25f, 0.75f));
+            case 9: return t.check(text, m == 0 ? null : checked);
+            case 10: return t.check(text, m < 4, checked);
+            case 11: return t.check(text, a[0] / 2, m < 4, checked);
+            case 12: return t.button(text, m == 0 ? null : pressed);
+            case 13: return t.button(text, button, pressed);
+            case 14: return t.field(text, entered);
+            case 15: return t.field(text, TextField.TextFieldFilter.digitsOnly, entered);
+            case 16: return t.field(text, field, entered);
+            case 17: return t.area(text, entered);
+            case 18: return t.area(text, field, entered);
+            case 19: return t.buttonRow(text, d, pressed);
+            case 20: return t.button(text, d, pressed);
+            case 21: return t.button(text, d, a[0] / 2, pressed);
+            case 22: return t.button(text, d, button, a[0] / 2, pressed);
+            case 23: return t.button(text, d, button, pressed);
+            case 24: return t.buttonCenter(text, d, a[0] / 2, pressed);
+            case 25: return t.buttonCenter(text, d, pressed);
+            case 26: return t.buttonCenter(text, d, button, a[0] / 2, pressed);
+            case 27: return t.add(Elem.newCheck(text, checked));
+            case 28: return t.add(Elem.newButton(text, pressed));
+            case 29: return t.add(Elem.newButton(text, button, m == 0 ? null : pressed));
+            case 30: return t.add(Elem.newImageButton(d, m == 0 ? null : pressed));
+            case 31: return t.add(Elem.newImageButton(d, a[0] / 2, m == 0 ? null : pressed));
+            case 32: return t.add(Elem.newImageButton(styleOf(ImageButton.ImageButtonStyle.class), d, a[0] / 2, m == 0 ? null : pressed));
+            case 33: return t.add(Elem.newImageButton(d, a[0] / 2, new Color(1f, 0.5f, 0.25f, 0.75f), m == 0 ? null : pressed));
+            case 34: return t.add(Elem.newField(text, m == 0 ? null : entered));
+            case 35: return t.field(text, entered).valid(s -> s.length() < 6);
+            default: return t.field(text, entered);
+        }
+    }
+
+    static final int textCells = 15;
+
+    static Cell<?> textCell(Cell<Element> c, Element of){
+        switch(k){
+            case 0: return c.valid(s -> !s.contains("a"));
+            case 1: return c.maxTextLength(m * 2);
+            case 2: return c.wrap();
+            case 3: return c.wrap(m < 4);
+            case 4: return c.ellipsis(m < 5);
+            case 5: return c.labelAlign(aligns[m]);
+            case 6: return c.labelAlign(aligns[m], aligns[(m + 4) % 8]);
+            case 7: return c.wrapLabel(m < 4);
+            case 8: return c.fontScale(0.5f + a[0] / 80);
+            case 9: return c.style(m == 0 ? null : of instanceof Label ? styleOf(LabelStyle.class) : of instanceof ScrollPane ? styleOf(ScrollPane.ScrollPaneStyle.class) : styleOf(Button.ButtonStyle.class));
+            case 10: return c.tooltip(text);
+            case 11: return c.tooltip(text, m < 4);
+            case 12: return c.group(group());
+            case 13: return c.checked(m < 4);
+            default: return c.minWidth(a[0]);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    static ButtonGroup<Button> group(){
+        return (ButtonGroup<Button>)objects.get(1 + m % 2);
+    }
+
+    /** A step of the scripts about text, or null where the other scripts have it. */
+    @SuppressWarnings("unchecked")
+    static String byText(String op, Object on) throws Exception{
+        String text = VectorsUiWidgets.text, other = VectorsUiWidgets.other;
+        TextField field = on instanceof TextField ? (TextField)on : null;
+        switch(op){
+            case "@make":{
+                // what runs later keeps the step's texts
+                Element made = k == 0 && m == 6 ? new Label(() -> { log.add("prov"); return flags[1] ? text : other; }) : textMaker(given[0], given[1]);
+                if(made instanceof Dialog && m % 2 == 0) made(made);
+                else place(made);
+                return value(made);
+            }
+            case "@into":{
+                Table t = (Table)on;
+                if(m % 3 == 0) t.row();
+                Cell<?> c = k == 0 ? t.label(() -> flags[2] ? other : "off") : k == 1 ? t.labelWrap(() -> flags[2] ? other : "off") : textFactory(t, given[0]);
+                // upstream searches forever for the line of an area that shows none
+                if(c.get() instanceof TextArea) c.minSize(70, 110);
+                return cell(c);
+            }
+            case "@cell":{
+                Element of = (Element)on;
+                Cell<Element> c = ((Table)of.parent).getCell(of);
+                return (textCell(c, of) == c) + "";
+            }
+            case "@grow": ((Element)on).setSize(200, 160); return "";
+            case "@keys": pointer().keys = modifiers.get(k); return "";
+            case "@keyDown": return scene.keyDown(keyCodes[sx]) + "";
+            case "@keyUp": return scene.keyUp(keyCodes[sx]) + "";
+            case "@typed":
+                // the clock's part: a change long after the last, or right after it
+                if(scene.getKeyboardFocus() instanceof TextField) VectorsUiWidgets.field(TextField.class, "lastChangeTime").setLong(scene.getKeyboardFocus(), m < 5 ? 0L : Long.MAX_VALUE / 2);
+                return scene.keyTyped((char)sx) + "";
+            case "@listener":
+                if(m < 2) field.setTextFieldListener((f, c) -> log.add("heard " + value(f) + " " + (int)c));
+                else if(m < 4) field.typed('b', () -> log.add("typed b"));
+                else if(m < 6) field.typed(c -> log.add("typed char " + (int)(char)c));
+                else field.setTextFieldListener(null);
+                return "";
+            case "@filter":
+                field.setFilter(m < 2 ? TextField.TextFieldFilter.digitsOnly : m < 4 ? TextField.TextFieldFilter.floatsOnly : m < 6 ? (f, c) -> c != 'a' : null);
+                return (field.getFilter() == null) + "";
+            case "@validator":
+                field.setValidator(m < 3 ? s -> s.length() < 6 : m < 5 ? s -> flags[3] : null);
+                return (field.getValidator() == null) + "";
+            case "@word":{
+                Method at = TextField.class.getDeclaredMethod("wordUnderCursor", int.class), under = TextField.class.getDeclaredMethod("wordUnderCursor", float.class);
+                at.setAccessible(true);
+                under.setAccessible(true);
+                return Arrays.toString((int[])at.invoke(on, m * 2)) + " " + Arrays.toString((int[])under.invoke(on, a[0]));
+            }
+            case "@ime": field.imeData = field.imeData == null ? "ime" : null; return "";
+            case "@focus": return scene.setKeyboardFocus((Element)on) + "";
+            case "@clipboard": ((App)Core.app).clipboard = m == 0 ? null : text; return "";
+            case "@continuous": ((Screen)Core.graphics).continuous = m < 5; return "";
+            case "@useKeyboard": Core.input.setUseKeyboard(m < 4); return "";
+            case "@answer":{
+                Input.TextInput asked = pointer().asked;
+                if(asked == null) return "none";
+                pointer().asked = null;
+                if(m < 5) asked.accepted.get(text);
+                else asked.canceled.run();
+                return "";
+            }
+            case "@prov": ((Label)on).setText(() -> { log.add("prov"); return flags[1] ? text : other; }); return "";
+            case "@dialog":{
+                Dialog d = (Dialog)on;
+                Object got = null;
+                switch(m){
+                    case 0: case 1: got = d.show(); break;
+                    case 2: got = d.show(scene); break;
+                    case 3: got = d.show(scene, k % 2 == 0 ? null : Actions.fadeIn(0.1f)); break;
+                    case 4: d.hide(null); break;
+                    case 5: d.hide(Actions.fadeOut(0.1f)); break;
+                    default: d.hide();
+                }
+                return value(got);
+            }
+            case "@actions":
+                Dialog.setShowAction(m < 4 ? () -> Actions.alpha(0.5f) : () -> Actions.sequence(Actions.alpha(0), Actions.fadeIn(0.4f, Interp.fade)));
+                Dialog.setHideAction(m % 2 == 0 ? () -> Actions.fadeOut(0.2f) : () -> Actions.fadeOut(0.4f, Interp.fade));
+                return "";
+            case "@resize": scene.resize(700 + m * 20, 520 + k * 10); return "";
+            case "@scene": return scene.hasField() + " " + scene.hasDialog() + " " + value(scene.getDialog()) + " " + value(scene.getKeyboardFocus()) + " " + value(scene.getScrollFocus());
+            case "@groupText":
+                group().setChecked(text);
+                return value(group().getChecked());
+            case "@wrongStyle":
+                ((Button)on).setStyle(new Button.ButtonStyle());
+                return "";
+            case "@timer":{
+                Method update = arc.util.Timer.class.getDeclaredMethod("update", long.class, long.class);
+                update.setAccessible(true);
+                update.invoke(arc.util.Timer.instance(), (1L << 50) + 1000L * ++ticks, 0L);
+                return arc.util.Timer.instance().isEmpty() + "";
+            }
+        }
+        return null;
+    }
+
+    static String textScripts() throws Exception{
+        // the last of the other scripts' says nothing here
+        panes = false;
+        sx = sy = 0;
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        r = new java.util.Random(77);
+        for(int i = 0; i < 4; i++) fontFiles.add(fontFile(i));
+        Tooltip.Tooltips manager = tooltips();
+        manager.animations = false;
+        manager.initialTime = manager.subsequentTime = 0f;
+        int count = Integer.parseInt(System.getenv().getOrDefault("RODUSTRY_SCRIPTS", "72"));
+        for(int script = 0; script < count; script++){
+            // a third are about fields and areas alone, a third are laid out by a table, a sixth about dialogs, the rest of all
+            int about = script % 6;
+            boolean typing = about < 2, table = about == 2 || about == 3, dialogs = about == 4;
+            r = new java.util.Random(9100 + script);
+            rand = new Rand(script);
+            objects.clear();
+            drawables.clear();
+            styles.clear();
+            states.clear();
+            fonts.clear();
+            Arrays.fill(flags, true);
+            ticks = 0;
+            ended = false;
+            Core.input = new Pointer();
+            ((App)Core.app).clipboard = "clip";
+            // half of a touch's scripts are on a phone, whose fields ask for their text
+            ((App)Core.app).type = script % 5 == 4 ? Application.ApplicationType.android : Application.ApplicationType.desktop;
+            ((Screen)Core.graphics).continuous = script % 2 == 0;
+            ClickListener.visualPressedDuration = script % 3 == 0 ? 1000000f : -1000000f;
+            manager.enabled = true;
+            field(Tooltip.Tooltips.class, "time").setFloat(manager, 0f);
+            field(Tooltip.Tooltips.class, "showTooltip").set(manager, null);
+            Dialog.setShowAction(() -> Actions.sequence(Actions.alpha(0), Actions.fadeIn(0.4f, Interp.fade)));
+            Dialog.setHideAction(() -> Actions.fadeOut(0.4f, Interp.fade));
+            float product = script % 4 == 3 ? 1.25f : 1f;
+            Scl.setProduct(product);
+            Core.scene = scene = new Scene();
+            Core.atlas = new TextureAtlas();
+            Core.atlas.addRegion("whiteui", new TextureRegion(new Tex(32, 32), 1, 1, 9, 11));
+            Core.bundle = script % 7 == 6 ? null : I18NBundle.createEmptyBundle();
+            if(Core.bundle != null) Core.bundle.getProperties().put("key", "from the bundle");
+
+            StringJoiner fonted = new StringJoiner(", ", "[", "]");
+            for(int i = 0; i < 4; i++){
+                boolean flip = r.nextInt(6) == 0, markup = r.nextInt(3) != 0, integer = r.nextBoolean();
+                Font font = new Font(new Font.FontData(fontFi(fontFiles.get(i)), flip), new TextureRegion(new Tex(300 + i, 256), 0, 0, 256, 256), integer);
+                font.getData().markupEnabled = markup;
+                fonts.add(font);
+                fonted.add("[" + i + ", " + flip + ", " + markup + ", " + integer + "]");
+            }
+            StringJoiner drawn = new StringJoiner(", ", "[", "]");
+            for(int i = 0; i < 10; i++) drawn.add(drawable(i < 5 ? 0 : i < 8 ? 1 : 2));
+            StringJoiner made = new StringJoiner(", ", "[", "]");
+            for(Class<?> type : styled) for(int i = 0; i < variants; i++) made.add(style(type));
+            for(int i = 0; i < styled.length; i++) addStyle(styled[i], styles.get(i * variants));
+
+            root = table ? new Table() : new Group(){};
+            scene.add(root);
+            root.setBounds(0, 0, 800, 600);
+            objects.add(root);
+            objects.add(new ButtonGroup<Button>());
+            objects.add(new ButtonGroup<Button>());
+            StringJoiner steps = new StringJoiner(",\n", "[\n", "\n]");
+            int down = -1;
+            for(int step = 0; step < 110 && !ended; step++){
+                for(int i = 0; i < a.length; i++) a[i] = 10 + r.nextFloat() * 90;
+                for(int i = 0; i < given.length; i++) given[i] = drawables.random(rand);
+                style = r.nextInt(variants);
+                k = r.nextInt(8);
+                m = r.nextInt(8);
+                text = someText();
+                other = someText();
+                Object on = root;
+                String op;
+                int kind = r.nextInt(100);
+                Object small = pick(o -> o instanceof TextArea && ((TextArea)o).getLinesShowing() < 2);
+                Object focused = scene.getKeyboardFocus();
+                if(small != null){
+                    op = "@grow";
+                    on = small;
+                }else if(step < 5 || kind < 4 && step < 80){
+                    op = table ? "@into" : "@make";
+                    k = table ? (step < 5 ? (script / 3 * 5 + step) % textFactories : r.nextInt(textFactories)) : typing ? 3 + r.nextInt(5) : dialogs ? (step < 3 ? 9 : r.nextInt(10)) : (script * 5 + step) % 10;
+                }else if(kind < 9 || typing && !(focused instanceof TextField)){
+                    op = "@focus";
+                    on = pick(o -> o instanceof TextField && ((TextField)o).getScene() == scene);
+                    if(on == null || r.nextInt(12) == 0) on = pick(o -> o instanceof Element && ((Element)o).getScene() == scene);
+                }else if(kind < (typing ? 45 : 22)){
+                    op = r.nextInt(5) < 2 ? "@typed" : r.nextInt(6) == 0 ? "@keyUp" : r.nextInt(5) == 0 ? "@keys" : "@keyDown";
+                    sx = op.equals("@typed") ? typedChars.charAt(r.nextInt(typedChars.length())) : r.nextInt(keyCodes.length);
+                }else if(kind < (typing ? 58 : 45)){
+                    if(down == -1){
+                        op = r.nextInt(4) == 0 ? "@mouseMoved" : "@touchDown";
+                        m = r.nextInt(12) == 0 ? 1 : 0;
+                        k = r.nextInt(12);
+                        Element e = (Element)pick(o -> o instanceof Element && o != root && ((Element)o).getScene() == scene && !(o instanceof Leaf));
+                        if(dialogs && r.nextInt(3) != 0) e = (Element)pick(o -> o instanceof Dialog && ((Dialog)o).getScene() == scene);
+                        if(e == null) e = root;
+                        Vec2 at = e.localToStageCoordinates(new Vec2(e.getWidth() * spot(), e.getHeight() * spot()));
+                        sx = (int)at.x;
+                        sy = (int)at.y;
+                        if(op.equals("@touchDown")) down = m;
+                    }else{
+                        op = r.nextInt(2) == 0 ? "@touchUp" : "@touchDragged";
+                        m = down;
+                        // let go where it went down, it is a tap, and taps after each other select
+                        if(r.nextInt(3) != 0){
+                            sx += r.nextInt(81) - 40;
+                            sy += r.nextInt(81) - 40;
+                        }
+                        k = 1;
+                        if(op.equals("@touchUp")) down = -1;
+                    }
+                }else if(kind < 72){
+                    op = r.nextInt(2) == 0 ? "@draw" : r.nextInt(5) == 0 ? "@timer" : "@act";
+                }else if(kind < 84){
+                    String[] all = dialogs ? new String[]{"@dialog", "@dialog", "@dialog", "@dialog", "@actions", "@resize", "@resize", "@scene", "@flag"}
+                        : table && r.nextInt(3) != 0 ? new String[]{"@cell"}
+                        : new String[]{"@listener", "@filter", "@validator", "@word", "@word", "@ime", "@clipboard", "@clipboard", "@continuous", "@useKeyboard", "@answer", "@answer", "@answer", "@prov", "@scene", "@groupText", "@groupText", "@wrongStyle", "@flag", "@styleCopy", "@dialog", "@resize"};
+                    op = all[r.nextInt(all.length)];
+                    if(List.of("@listener", "@filter", "@validator", "@word", "@ime").contains(op)) on = pick(o -> o instanceof TextField);
+                    if(op.equals("@ime") && on != null && ((TextField)on).imeData == null && r.nextInt(2) == 0) op = "@word";
+                    if(op.equals("@prov")) on = pick(o -> o instanceof Label);
+                    if(op.equals("@wrongStyle")) on = pick(o -> o instanceof TextButton);
+                    if(op.equals("@dialog")) on = pick(o -> o instanceof Dialog);
+                    if(op.equals("@styleCopy")) k = r.nextInt(styles.size);
+                    if(op.equals("@cell")){
+                        k = r.nextInt(textCells);
+                        on = pick(o -> o instanceof Element && ((Element)o).parent == root && ((Table)root).getCell((Element)o) != null);
+                    }
+                    if(on == null) op = "@flag";
+                }else{
+                    Seq<Class<?>> here = new Seq<>();
+                    for(Class<?> c : calls.keySet()) if(objects.contains(c::isInstance)) here.add(c);
+                    if(here.isEmpty()){
+                        op = "@flag";
+                    }else{
+                        Class<?> of = here.get(r.nextInt(here.size));
+                        on = pick(of::isInstance);
+                        String[] all = calls.get(of);
+                        op = all[r.nextInt(all.length)];
+                    }
+                }
+                if(on == null) on = root;
+                steps.add(step("script " + script + " step " + step + " ", op, on));
+            }
+            arc.util.Timer.instance().clear();
+            out.add("[" + bits(product) + ", " + fonted + ", " + drawn + ", " + made + ", " + (script % 5 == 4) + ", " + (Core.bundle != null) + ", " + steps + "]");
+        }
+        ClickListener.visualPressedDuration = 0.1f;
+        return out.toString();
     }
 }
