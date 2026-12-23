@@ -248,9 +248,9 @@ local function cacheChunkLayer(self: FloorRenderer, cx: number, cy: number, laye
 					floor.cacheLayer == layer
 					and (
 						ignoreWalls
-						or world:isAccessible(tile.x, tile.y)
 						or block.cacheLayer ~= CacheLayer.walls
 						or not block.fillsTile
+						or world:isAccessible(tile.x, tile.y)
 					)
 				then
 					floor:drawBase(tile)

@@ -56,7 +56,7 @@ local function quadUV(
 	v4: number
 )
 	local batch = Core.batch
-	local mcolor = batch:getPackedMixColor()
+	local mcolor = batch.mixColorPacked
 	vertices[1], vertices[2], vertices[3], vertices[4], vertices[5], vertices[6] = x1, y1, c1, u1, v1, mcolor
 	vertices[7], vertices[8], vertices[9], vertices[10], vertices[11], vertices[12] = x2, y2, c2, u2, v2, mcolor
 	vertices[13], vertices[14], vertices[15], vertices[16], vertices[17], vertices[18] = x3, y3, c3, u3, v3, mcolor
@@ -87,8 +87,15 @@ end
 
 -- Java's quad(x1, y1, ... x4, y4).
 local function quad(x1: number, y1: number, x2: number, y2: number, x3: number, y3: number, x4: number, y4: number)
-	local color = Core.batch:getPackedColor()
-	quadColors(x1, y1, color, x2, y2, color, x3, y3, color, x4, y4, color)
+	-- quadUV of one color and the white pixel.
+	local batch, region = Core.batch, Core.atlas:white()
+	local color, mcolor, u, v = batch.colorPacked, batch.mixColorPacked, region.u, region.v
+	vertices[1], vertices[2], vertices[3], vertices[4], vertices[5], vertices[6] = x1, y1, color, u, v, mcolor
+	vertices[7], vertices[8], vertices[9], vertices[10], vertices[11], vertices[12] = x2, y2, color, u, v, mcolor
+	vertices[13], vertices[14], vertices[15], vertices[16], vertices[17], vertices[18] = x3, y3, color, u, v, mcolor
+	vertices[19], vertices[20], vertices[21], vertices[22], vertices[23], vertices[24] = x4, y4, color, u, v, mcolor
+
+	batch:drawVertices(region.texture, vertices, 0, 24)
 end
 
 -- Java's quad(region, x1, y1, c1, ...).
@@ -108,25 +115,51 @@ local function quadRegion(
 	c4: number
 )
 	local u, v, u2, v2 = region.u, region.v, region.u2, region.v2
-	quadUV(region.texture, x1, y1, c1, u, v, x2, y2, c2, u, v2, x3, y3, c3, u2, v2, x4, y4, c4, u2, v)
+	-- quadUV's.
+	local batch = Core.batch
+	local mcolor = batch.mixColorPacked
+	vertices[1], vertices[2], vertices[3], vertices[4], vertices[5], vertices[6] = x1, y1, c1, u, v, mcolor
+	vertices[7], vertices[8], vertices[9], vertices[10], vertices[11], vertices[12] = x2, y2, c2, u, v2, mcolor
+	vertices[13], vertices[14], vertices[15], vertices[16], vertices[17], vertices[18] = x3, y3, c3, u2, v2, mcolor
+	vertices[19], vertices[20], vertices[21], vertices[22], vertices[23], vertices[24] = x4, y4, c4, u2, v, mcolor
+
+	batch:drawVertices(region.texture, vertices, 0, 24)
 end
 
-function Fill.quad(...: any)
-	local n = select("#", ...)
-	if n == 8 then
-		quad(...)
-	elseif n == 12 then
-		quadColors(...)
-	elseif n == 9 then
-		local region, x1, y1, x2, y2, x3, y3, x4, y4 = ...
-		local color = Core.batch:getPackedColor()
-		quadRegion(region, x1, y1, color, x2, y2, color, x3, y3, color, x4, y4, color)
-	elseif n == 13 then
-		quadRegion(...)
-	elseif n == 21 then
-		quadUV(...)
+-- Told apart by the last argument there is, which none of them takes as null. Naming them costs less than counting a
+-- vararg, and lines are made of these.
+function Fill.quad(
+	a: any,
+	b: any,
+	c: any,
+	d: any,
+	e: any,
+	f: any,
+	g: any,
+	h: any,
+	i: any,
+	j: any,
+	k: any,
+	l: any,
+	m: any,
+	...: any
+)
+	if i == nil and h ~= nil then
+		quad(a, b, c, d, e, f, g, h)
+	elseif j == nil and i ~= nil then
+		local color = Core.batch.colorPacked
+		quadRegion(a, b, c, color, d, e, color, f, g, color, h, i, color)
+	elseif m == nil and l ~= nil then
+		quadColors(a, b, c, d, e, f, g, h, i, j, k, l)
 	else
-		error(`Fill.quad: no overload takes {n} arguments`, 2)
+		local more = select("#", ...)
+		if m ~= nil and more == 0 then
+			quadRegion(a, b, c, d, e, f, g, h, i, j, k, l, m)
+		elseif m ~= nil and more == 8 then
+			quadUV(a, b, c, d, e, f, g, h, i, j, k, l, m, ...)
+		else
+			error("Fill.quad: no overload takes these arguments", 2)
+		end
 	end
 end
 
