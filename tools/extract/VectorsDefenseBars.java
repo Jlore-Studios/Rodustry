@@ -70,6 +70,7 @@ public class VectorsDefenseBars{
         payloads.setBars();
         payloads.removeBar("health");
         payloads.removeBar("items");
+        payloads.addBar("other", b -> new Bar("abc", Color.sky, () -> 0.5f));
         c.build = root -> {
             try{
                 for(String name : new String[]{"activationtimer", "heat", "ammo"}) root.add(bar(items, name, build)).pad(4f).row();
@@ -79,6 +80,7 @@ public class VectorsDefenseBars{
             root.table(bars -> {
                 bars.defaults().height(18f);
                 other.displayBars(bars);
+                bars.add("ab");
             }).width(300f);
         };
         c.ops.put("activation", v -> build.activationTimer = v);
