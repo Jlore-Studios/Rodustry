@@ -1,15 +1,16 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/FireBulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data and the constructors; no entities or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but drawing; the constructors are one.
 
 -- A burning fragment.
 --
 -- The translation: FireBulletType(speed, damage) and FireBulletType() are new(speed?, damage?).
 --
--- Partial (port/status.json), each missing path erroring "not yet ported (entities (M9))": init(bullet), draw and
--- update, which read and move the bullet entity.
+-- Partial (port/status.json): draw errors "not yet ported (rendering)".
 local Color = require("../../arc/graphics/Color")
+local Fires = require("../Fires")
 local Fx = require("../../content/Fx")
+local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
 local BulletType = require("./BulletType")
@@ -55,20 +56,32 @@ function FireBulletType.new(speed: number?, damage: number?): FireBulletType
 	return self
 end
 
--- init() is BulletType's; init(bullet) needs the entity and errors.
+-- init() is the content init, BulletType's, and init(bullet) the entity init.
 function FireBulletType.init(self: FireBulletType, b: any?)
+	BulletType.init(self, b)
 	if b ~= nil then
-		return notPorted("entities (M9)")
+		b.vel:setLength(Mathf.random(self.velMin, self.velMax))
 	end
-	BulletType.init(self)
 end
 
 function FireBulletType.draw(_self: FireBulletType, _b: any)
-	notPorted("entities (M9)")
+	notPorted("rendering")
 end
 
-function FireBulletType.update(_self: FireBulletType, _b: any)
-	notPorted("entities (M9)")
+function FireBulletType.update(self: FireBulletType, b: any)
+	BulletType.update(self, b)
+
+	if Mathf.chanceDelta(self.fireTrailChance) then
+		Fires.create(b:tileOn())
+	end
+
+	if Mathf.chanceDelta(self.fireEffectChance) then
+		self.trailEffect:at(b.x, b.y)
+	end
+
+	if Mathf.chanceDelta(self.fireEffectChance2) then
+		self.trailEffect2:at(b.x, b.y)
+	end
 end
 
 function FireBulletType.instanceOf(x: any): boolean

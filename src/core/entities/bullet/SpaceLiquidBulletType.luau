@@ -1,10 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/SpaceLiquidBulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data and the constructor; no drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but drawing.
 
 -- A drifting space droplet. This should probably be an effect?
 --
--- Partial (port/status.json): draw, which circles the bullet entity's liquid, errors "not yet ported (rendering)".
+-- Partial (port/status.json): draw errors "not yet ported (rendering)".
 local Fx = require("../../content/Fx")
 local Num = require("../../java/Num")
 local BulletType = require("./BulletType")

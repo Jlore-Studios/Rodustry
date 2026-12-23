@@ -28,7 +28,9 @@ import mindustry.graphics.*;
 import mindustry.logic.*;
 import mindustry.type.*;
 import mindustry.world.*;
+import mindustry.world.blocks.distribution.*;
 import mindustry.world.blocks.environment.*;
+import mindustry.world.meta.*;
 import org.junit.jupiter.api.*;
 
 import java.lang.reflect.*;
@@ -61,6 +63,8 @@ public class VectorsBullets{
                     save(dir, "spill", spill());
                     save(dir, "flight", flight());
                     save(dir, "lines", lines());
+                    save(dir, "kinds", kinds());
+                    save(dir, "strikes", strikes());
                 }catch(Throwable t){
                     error[0] = t;
                 }
@@ -411,6 +415,22 @@ public class VectorsBullets{
         @Override
         public boolean wasRecentlyHealed(float duration){
             return false;
+        }
+
+        void scale(float to){
+            timeScale = to;
+        }
+
+        @Override
+        public void applyBoost(float intensity, float duration){
+            log.add(row("boost", index, intensity, duration));
+            super.applyBoost(intensity, duration);
+        }
+
+        @Override
+        public void applySlowdown(float intensity, float duration){
+            log.add(row("slowdown", index, intensity, duration));
+            super.applySlowdown(intensity, duration);
         }
 
         /** Upstream's asks the tile's block, which these tiles don't have. */
@@ -940,11 +960,16 @@ public class VectorsBullets{
             }
             return any;
         }
+
+        @Override
+        public void allBuildings(float x, float y, float range, Cons<Building> cons){
+            for(LoggedBuild b : placed) if(b.within(x, y, range + b.hitSize() / 2f)) cons.get(b);
+        }
     }
 
     /** Sets a field and records it, as [kind, name, value]. */
     static void put(BulletType type, List<String> out, String name, Object value) throws Exception{
-        Field field = BulletType.class.getField(name);
+        Field field = type.getClass().getField(name);
         String kind;
         Object shown = value;
         if(value instanceof Float) kind = "f";
@@ -1408,6 +1433,396 @@ public class VectorsBullets{
         bulletsShown = 6;
         Vars.indexer = indexer;
         Groups.clear();
+        return rows(cases);
+    }
+
+    /** An effect that says where it was asked for. */
+    static class LoggedEffect extends Effect{
+        final String name;
+
+        LoggedEffect(String name){
+            super(1f, e -> {});
+            this.name = name;
+        }
+
+        @Override
+        public void create(float x, float y, float rotation, arc.graphics.Color color, Object data){
+            log.add(row("effect", name, x, y, rotation, color.rgba8888(), indexOf(data)));
+            if(data instanceof Vec2 v) log.add(row("to", v.x, v.y));
+            if(data instanceof Float f) log.add(row("to", f));
+        }
+    }
+
+    /** A mass driver that says when a bolt arrives. */
+    static MassDriver.MassDriverBuild driver(float x, float y, boolean dead){
+        MassDriver block = (MassDriver)Blocks.massDriver;
+        MassDriver.MassDriverBuild build = block.new MassDriverBuild(){
+            @Override
+            public void handlePayload(Bullet bullet, MassDriver.DriverBulletData data){
+                log.add(row("payload", bullet.id - bulletId, bullet.x, bullet.y));
+                bullet.remove();
+            }
+        };
+        build.block = block;
+        build.x = x;
+        build.y = y;
+        build.dead = dead;
+        return build;
+    }
+
+    static final Class<?>[] kinds = {ArtilleryBulletType.class, ContinuousBulletType.class, ContinuousFlameBulletType.class,
+        ContinuousLaserBulletType.class, EmpBulletType.class, FireBulletType.class, FlakBulletType.class, InterceptorBulletType.class,
+        LaserBulletType.class, LightningBulletType.class, LiquidBulletType.class, MassDriverBolt.class, PointBulletType.class,
+        PointLaserBulletType.class, RailBulletType.class, SapBulletType.class, ShrapnelBulletType.class};
+
+    /** The fields a kind of bullet adds, and the ones of BulletType it leans on. */
+    static void special(BulletType t, Rand rand, List<String> f) throws Exception{
+        String[] floats = switch(t.getClass().getSimpleName()){
+            case "ArtilleryBulletType" -> new String[]{"trailMult", "trailSize"};
+            case "ContinuousBulletType", "ContinuousFlameBulletType" -> new String[]{"length", "damageInterval"};
+            case "ContinuousLaserBulletType" -> new String[]{"length", "damageInterval", "fadeTime"};
+            case "EmpBulletType" -> new String[]{"radius", "timeIncrease", "timeDuration", "powerDamageScl", "powerSclDecrease", "unitDamageScl"};
+            case "FireBulletType" -> new String[]{"velMin", "velMax"};
+            case "FlakBulletType" -> new String[]{"explodeRange", "explodeDelay", "flakDelay", "flakInterval"};
+            case "LaserBulletType" -> new String[]{"length", "lightningSpacing", "lightningDelay", "lightningAngleRand"};
+            case "LiquidBulletType" -> new String[]{"puddleSize", "boilTime"};
+            case "PointBulletType" -> new String[]{"trailSpacing"};
+            case "PointLaserBulletType" -> new String[]{"beamEffectInterval", "beamEffectSize", "damageInterval"};
+            case "RailBulletType" -> new String[]{"length", "pointEffectSpace", "pierceDamageFactor"};
+            case "SapBulletType" -> new String[]{"length", "lengthRand", "sapStrength"};
+            case "ShrapnelBulletType" -> new String[]{"length"};
+            default -> new String[0];
+        };
+        for(String name : floats){
+            // around its own value, or a plain number where that is no number to go by
+            float base = t.getClass().getField(name).getFloat(t);
+            if(name.equals("length")) put(t, f, name, rand.random(20f, 140f));
+            else if(name.equals("radius") || name.equals("explodeRange")) put(t, f, name, rand.random(20f, 90f));
+            else if(name.equals("lightningSpacing")){ if(rand.chance(0.6)) put(t, f, name, rand.random(14f, 50f)); }
+            else if(name.equals("pierceDamageFactor")) put(t, f, name, rand.random(0.1f));
+            else if(base <= 0f) put(t, f, name, rand.random(12f));
+            else if(rand.chance(0.6)) put(t, f, name, base * rand.random(0.4f, 1.5f));
+        }
+        switch(t.getClass().getSimpleName()){
+            case "ContinuousBulletType", "ContinuousFlameBulletType", "ContinuousLaserBulletType" -> {
+                put(t, f, "continuous", rand.chance(0.75));
+                put(t, f, "timescaleDamage", rand.chance(0.6));
+                put(t, f, "largeHit", rand.chance(0.5));
+            }
+            case "EmpBulletType" -> {
+                put(t, f, "hitUnits", rand.chance(0.8));
+                put(t, f, "healPercent", rand.random(20f));
+                put(t, f, "healAmount", rand.random(9f));
+                put(t, f, "speed", rand.random(1f, 5f));
+                put(t, f, "lifetime", rand.random(4f, 20f));
+            }
+            case "FireBulletType" -> {
+                put(t, f, "fireTrailChance", rand.random(0.4f));
+                put(t, f, "fireEffectChance", rand.random(0.6f));
+                put(t, f, "fireEffectChance2", rand.random(0.6f));
+                put(t, f, "lifetime", rand.random(10f, 30f));
+            }
+            case "LaserBulletType" -> {
+                put(t, f, "largeHit", rand.chance(0.5));
+                put(t, f, "lightningLength", rand.random(2, 7));
+                put(t, f, "lightningLengthRand", rand.random(3));
+                put(t, f, "lightningDamage", rand.chance(0.5) ? -1f : rand.random(20f));
+            }
+            case "ShrapnelBulletType" -> put(t, f, "hitLarge", rand.chance(0.5));
+            case "LightningBulletType" -> {
+                put(t, f, "lightningLength", rand.random(4, 25));
+                put(t, f, "lightningLengthRand", rand.random(5));
+            }
+            case "MassDriverBolt", "InterceptorBulletType", "FlakBulletType", "ArtilleryBulletType" -> {
+                put(t, f, "speed", rand.random(1f, 6f));
+                put(t, f, "lifetime", rand.random(20f, 40f));
+                if(rand.chance(0.4)) put(t, f, "collidesGround", true);
+            }
+            case "PointBulletType" -> {
+                put(t, f, "speed", rand.random(0.3f, 2f));
+                if(rand.chance(0.3)) put(t, f, "collidesGround", false);
+            }
+            default -> {}
+        }
+        if(rand.chance(0.4)) put(t, f, "damage", rand.random(1f, 60f));
+        if(rand.chance(0.3)) put(t, f, "knockback", rand.range(4f));
+        if(rand.chance(0.3)) put(t, f, "pierceCap", rand.random(1, 5));
+        if(rand.chance(0.3)) put(t, f, "laserAbsorb", rand.chance(0.5));
+        if(rand.chance(0.3)) put(t, f, "collidesAir", rand.chance(0.7));
+        if(rand.chance(0.2)) put(t, f, "buildingDamageMultiplier", rand.random(2f));
+        if(rand.chance(0.3)){
+            put(t, f, "status", rand.chance(0.5) ? StatusEffects.burning : StatusEffects.wet);
+            put(t, f, "statusDuration", rand.random(5f, 300f));
+            put(t, f, "statusChance", rand.random(0.3f, 1f));
+        }
+        if(rand.chance(0.25)) put(t, f, "trailRotation", true);
+        if(rand.chance(0.3)) put(t, f, "trailInterval", rand.random(1f, 5f));
+        if(rand.chance(0.3)) put(t, f, "trailChance", rand.random(1f));
+        if(rand.chance(0.25)) put(t, f, "splashDamageRadius", rand.random(4f, 40f));
+        if(rand.chance(0.3)){
+            put(t, f, "bulletInterval", rand.random(2f, 7f));
+            put(t, f, "intervalBullets", rand.random(1, 3));
+            put(t, f, "intervalRandomSpread", rand.random(360f));
+            put(t, f, "intervalSpread", rand.random(40f));
+            put(t, f, "intervalAngle", rand.random(40f));
+            put(t, f, "intervalDelay", rand.random(-4f, 9f));
+            f.add(row("bullet", "intervalBullet", randomType(t.intervalBullet = new BulletType(), rand, 2)));
+        }
+        if(rand.chance(0.25)){
+            put(t, f, "fragBullets", rand.random(1, 3));
+            f.add(row("bullet", "fragBullet", randomType(t.fragBullet = new BulletType(), rand, 2)));
+        }
+        // upstream's bolt hits when it despawns and despawns when it hits, so one with despawnHit never ends
+        if(t instanceof MassDriverBolt) put(t, f, "setDefaults", false);
+        for(Field field : t.getClass().getFields()){
+            if(field.getType() != Effect.class || rand.chance(0.15)) continue;
+            field.set(t, new LoggedEffect(field.getName()));
+            f.add(row("effect", field.getName(), field.getName()));
+        }
+    }
+
+    /** What each kind's constructor sets: its numbers, booleans, strings, effects and colors. */
+    static Raw constructed() throws Exception{
+        Class<?>[] more = {BulletType.class, BasicBulletType.class, BombBulletType.class, EmptyBulletType.class, ExplosionBulletType.class,
+            LaserBoltBulletType.class, MissileBulletType.class, MultiBulletType.class, SpaceLiquidBulletType.class};
+        List<Class<?>> all = new ArrayList<>(Arrays.asList(kinds));
+        all.addAll(Arrays.asList(more));
+        List<String> out = new ArrayList<>();
+        for(Class<?> type : all){
+            Object made = type.getConstructor().newInstance();
+            List<String> values = new ArrayList<>();
+            // a field that hides its parent's comes first
+            Set<String> seen = new HashSet<>();
+            for(Field field : type.getFields()){
+                if(!seen.add(field.getName()) || Modifier.isStatic(field.getModifiers()) || field.getName().equals("id")) continue;
+                Object value = field.get(made);
+                String name = field.getName();
+                if(value instanceof Float x) values.add(row("f", name, x));
+                else if(value instanceof Integer x) values.add(row("i", name, x));
+                else if(value instanceof Boolean x) values.add(row("b", name, x));
+                else if(value instanceof String x) values.add(row("s", name, x));
+                else if(value instanceof Effect x) values.add(row("e", name, x.id));
+                else if(value instanceof StatusEffect x) values.add(row("status", name, x.name));
+                else if(value instanceof arc.graphics.Color x) values.add(row("c", name, x.rgba8888()));
+                else if(value instanceof Liquid x) values.add(row("liquid", name, x.name));
+                else if(value instanceof Interp x) values.add(row("interp", name, new Raw(row(x.apply(0.15f), x.apply(0.4f), x.apply(0.85f)))));
+                else if(value instanceof arc.graphics.Color[] x){
+                    List<Object> colors = new ArrayList<>();
+                    for(arc.graphics.Color color : x) colors.add(color.rgba8888());
+                    values.add(row("colors", name, new Raw(row(colors.toArray()))));
+                }
+                else if(value == null) values.add(row("null", name, 0));
+            }
+            out.add(row(type.getSimpleName(), new Raw("[" + String.join(",", values) + "]")));
+        }
+        return new Raw("[" + String.join(",\n", out) + "]");
+    }
+
+    /** What each kind says of itself once random numbers are in its own fields and init has run. */
+    static Raw says() throws Exception{
+        Rand rand = new Rand(seed + 13);
+        List<String> out = new ArrayList<>();
+        for(Class<?> kind : kinds){
+            for(int i = 0; i < 6; i++){
+                BulletType type = (BulletType)kind.getConstructor().newInstance();
+                List<String> f = new ArrayList<>();
+                put(type, f, "damage", rand.random(1f, 60f));
+                if(rand.chance(0.6)) put(type, f, "speed", rand.random(8f));
+                if(rand.chance(0.6)) put(type, f, "lifetime", rand.random(5f, 120f));
+                if(rand.chance(0.3)) put(type, f, "maxRange", rand.random(300f));
+                if(rand.chance(0.3)) put(type, f, "splashDamage", rand.random(60f));
+                if(rand.chance(0.3)) put(type, f, "splashDamageRadius", rand.random(60f));
+                if(rand.chance(0.3)) put(type, f, "pierce", rand.chance(0.5));
+                if(rand.chance(0.3)) put(type, f, "hitSize", rand.random(12f));
+                if(rand.chance(0.3)) put(type, f, "trailLength", rand.random(1, 30));
+                if(rand.chance(0.4)) put(type, f, "lightningLength", rand.random(1, 40));
+                for(Field field : kind.getDeclaredFields()){
+                    // the fields that are the kind's own
+                    if(Modifier.isStatic(field.getModifiers()) || !Modifier.isPublic(field.getModifiers()) || rand.chance(0.4)) continue;
+                    if(field.getType() == float.class) put(type, f, field.getName(), rand.random(0.5f, 90f));
+                    else if(field.getType() == boolean.class) put(type, f, field.getName(), rand.chance(0.5));
+                }
+                type.init();
+                out.add(row(kind.getSimpleName(), new Raw("[" + String.join(",", f) + "]"), type.estimateDPS(), type.continuousDamage(),
+                    type.range, type.drawSize, type.lightRadius, type.pierce, type.despawnHit));
+            }
+        }
+        return new Raw("[" + String.join(",\n", out) + "]");
+    }
+
+    /** Each kind of bullet, shot at random worlds, with what it carries and what it is aimed at. */
+    static String kinds() throws Exception{
+        Rand rand = new Rand(seed + 7);
+        List<String> cases = new ArrayList<>();
+        BlockIndexer indexer = Vars.indexer;
+        Vars.indexer = new PlainIndexer();
+        Liquid[] liquids = {Liquids.water, Liquids.oil, Liquids.slag, Liquids.cryofluid, Liquids.hydrogen, Liquids.arkycite};
+        cases.add("{\"constructed\":" + constructed().text + ",\"says\":" + says().text + "}");
+        for(int c = 0; c < kinds.length * 7; c++){
+            emptyWorld(16, 16);
+            Class<?> kind = kinds[c % kinds.length];
+            List<String> start = furnish(rand, 7, kind == PointBulletType.class ? 60 : 16);
+            // a point or a flak shell seldom finds a small unit
+            float big = kind == PointBulletType.class || kind == FlakBulletType.class ? 2.5f : 1f;
+            for(LoggedUnit u : units) u.hitSize *= big;
+            float heat = rand.chance(0.3) ? rand.random(1f) : 0f;
+            Vars.state.envAttrs.set(Attribute.heat, heat);
+            List<String> powered = new ArrayList<>();
+            for(LoggedBuild b : placed){
+                b.scale(rand.chance(0.5) ? 1f : rand.random(0.3f, 3f));
+                int produced = rand.random(-1, 2);
+                if(kind == EmpBulletType.class && produced >= 0){
+                    b.block = produced == 1 ? Blocks.battery : Blocks.laserDrill;
+                    b.power = new mindustry.world.modules.PowerModule();
+                    b.power.graph = new mindustry.world.blocks.power.PowerGraph(){
+                        @Override
+                        public float getLastPowerProduced(){
+                            return produced;
+                        }
+                    };
+                    if(rand.chance(0.5)) b.health = b.maxHealth * 0.5f;
+                }
+                powered.add(row(produced, b.timeScale(), b.health));
+            }
+            Groups.unit.updatePhysics();
+            Vars.state.teams.updateTeamStats();
+            buildingTrees();
+            Liquid liquid = liquids[rand.random(liquids.length - 1)];
+            BulletType type = kind == LiquidBulletType.class ? new LiquidBulletType(liquid) : (BulletType)kind.getConstructor().newInstance();
+            List<String> fields = new ArrayList<>();
+            special(type, rand, fields);
+            type.init();
+            BulletType plain = new BulletType(2f, 9f);
+            plain.lifetime = 60f;
+            plain.init();
+            freshIds(c + 2000);
+            List<String> ops = new ArrayList<>();
+            int steps = rand.random(12, 20);
+            for(int i = 0; i < steps; i++){
+                List<String> did = new ArrayList<>();
+                Time.delta = c % 3 == 0 ? rand.random(0.4f, 2.5f) : 1f;
+                if(rand.chance(0.3)){
+                    int x = rand.random(15), y = rand.random(15);
+                    Fires.create(Vars.world.tile(x, y));
+                    did.add(row("fire", x, y));
+                }
+                if(i < 3 || rand.chance(0.2)){
+                    Bullet b = shoot(type, rand, did);
+                    if(b != null && b.isAdded()){
+                        float x = rand.random(128f), y = rand.random(128f);
+                        if(kind == PointLaserBulletType.class){
+                            if(rand.chance(0.6) && !placed.isEmpty()){
+                                LoggedBuild at = placed.get(rand.random(placed.size() - 1));
+                                x = at.x;
+                                y = at.y;
+                            }
+                            b.aimX = x;
+                            b.aimY = y;
+                            did.add(row("aim", x, y));
+                        }else if(kind == InterceptorBulletType.class && rand.chance(0.8)){
+                            // one that comes at it, or one that is gone
+                            float ahead = rand.random(5f, 40f), damage = rand.random(1f, 30f);
+                            Bullet other = plain.create(null, Team.malis, b.x + Angles.trnsx(b.rotation(), ahead), b.y + Angles.trnsy(b.rotation(), ahead), b.rotation() + 180f);
+                            other.damage = damage;
+                            boolean gone = rand.chance(0.15);
+                            if(gone) other.remove();
+                            b.data = other;
+                            did.add(row("intercept", ahead, damage, gone));
+                        }else if(kind == MassDriverBolt.class && rand.chance(0.85)){
+                            MassDriver.DriverBulletData data = new MassDriver.DriverBulletData();
+                            float ahead = rand.random(20f, 90f), aside = rand.range(6f);
+                            boolean dead = rand.chance(0.2);
+                            data.from = driver(b.x, b.y, false);
+                            data.to = driver(b.x + Angles.trnsx(b.rotation() + aside, ahead), b.y + Angles.trnsy(b.rotation() + aside, ahead), dead);
+                            List<String> items = new ArrayList<>();
+                            for(int n = 0; n < 3; n++){
+                                int item = rand.random(data.items.length - 1), amount = rand.random(40);
+                                data.items[item] = amount;
+                                items.add(row(item, amount));
+                            }
+                            b.data = data;
+                            did.add(row("carry", ahead, aside, dead, new Raw("[" + String.join(",", items) + "]")));
+                        }
+                    }
+                }
+                for(LoggedUnit u : units){
+                    u.set(u.x + u.vel.x * Time.delta, u.y + u.vel.y * Time.delta);
+                    u.rotation += 2f;
+                }
+                Groups.updatePooling();
+                Groups.bullet.updatePhysics();
+                Groups.unit.updatePhysics();
+                Vars.state.teams.updateTeamStats();
+                Groups.bullet.update();
+                Groups.bullet.collide();
+                Time.update();
+                float sum = 0f;
+                for(Bullet b : Groups.bullet) sum += b.fdata;
+                ops.add(row(Time.delta, new Raw("[" + String.join(",", did) + "]"), takeLog(), bulletState(), unitsAndBuilds(), spilled(), (int)(Mathf.rand.seed0 ^ Mathf.rand.seed1), sum));
+            }
+            cases.add("{\"kind\":\"" + kind.getSimpleName() + "\",\"heat\":" + Float.floatToRawIntBits(heat) + ",\"big\":" + Float.floatToRawIntBits(big) + ",\"liquid\":\"" + liquid.name + "\",\"start\":[" + String.join(",", start)
+                + "],\"power\":[" + String.join(",", powered) + "],\"type\":[" + String.join(",", fields) + "],\"range\":" + row(type.range, type.drawSize) + ",\"ops\":[\n" + String.join(",\n", ops) + "]}");
+        }
+        Vars.indexer = indexer;
+        Vars.state.envAttrs.clear();
+        Groups.clear();
+        return rows(cases);
+    }
+
+    /** What one bullet does to one unit with a shield and armor, and what a type says it does. */
+    static String strikes() throws Exception{
+        Rand rand = new Rand(seed + 12);
+        List<String> cases = new ArrayList<>();
+        for(int c = 0; c < 200; c++){
+            emptyWorld(16, 16);
+            float max = rand.random(20f, 300f);
+            LoggedUnit unit = addUnit(UnitTypes.dagger, Team.crux, 64f, 64f, 0f, 8f, max);
+            LoggedUnit owner = addUnit(UnitTypes.dagger, Team.sharded, 20f, 20f, 0f, 8f, 1000f);
+            unit.health = rand.random(1f, max);
+            unit.shield = rand.chance(0.3) ? 0f : rand.random(60f);
+            unit.armor = rand.chance(0.5) ? 0f : rand.random(12f);
+            owner.health = 100f;
+            BulletType type = new BulletType();
+            List<String> f = new ArrayList<>();
+            put(type, f, "speed", rand.random(0.5f, 9f));
+            put(type, f, "lifetime", rand.random(8f, 90f));
+            put(type, f, "drag", rand.chance(0.5) ? 0f : rand.random(0.1f));
+            put(type, f, "damage", rand.random(1f, 90f));
+            put(type, f, "splashDamage", rand.chance(0.5) ? 0f : rand.random(50f));
+            put(type, f, "rangeOverride", rand.chance(0.7) ? 0f : rand.random(200f));
+            put(type, f, "maxRange", rand.chance(0.7) ? -1f : rand.random(200f));
+            put(type, f, "pierce", rand.chance(0.6));
+            put(type, f, "pierceCap", rand.chance(0.4) ? -1 : rand.random(1, 4));
+            put(type, f, "pierceDamageFactor", rand.chance(0.3) ? 0f : rand.random(1f));
+            put(type, f, "maxDamageFraction", rand.chance(0.5) ? -1f : rand.random(0.6f));
+            put(type, f, "lifesteal", rand.chance(0.5) ? 0f : rand.random(1f));
+            put(type, f, "pierceArmor", rand.chance(0.3));
+            put(type, f, "armorMultiplier", rand.chance(0.4) ? 1f : rand.random(3f));
+            put(type, f, "knockback", rand.range(4f));
+            put(type, f, "impact", rand.chance(0.5));
+            boolean frags = rand.chance(0.4), others = rand.chance(0.4);
+            if(frags){
+                put(type, f, "fragBullets", rand.random(1, 7));
+                type.fragBullet = new BulletType(2f, 7.3f);
+            }
+            if(others) type.spawnBullets.add(new BulletType(2f, 5.1f), new BulletType(2f, 3.7f));
+            type.init();
+            float estimate = type.estimateDPS();
+            Bullet b = Bullet.create();
+            b.type = type;
+            b.team = Team.sharded;
+            b.owner = owner;
+            b.damage = rand.random(1f, 120f);
+            b.set(60f + rand.random(3f), 60f + rand.random(3f));
+            b.initVel(rand.random(360f), 2f);
+            float given = b.damage, angle = b.rotation(), x = b.x, y = b.y, health = unit.health, shield = unit.shield;
+            Mathf.rand.setSeed(c);
+            log.clear();
+            type.hitEntity(b, unit, unit.health);
+            cases.add("{\"type\":[" + String.join(",", f) + "],\"with\":" + row(frags, others, max, health, shield, unit.armor, given, angle, x, y)
+                + ",\"says\":" + row(estimate, type.estimateDPS(), type.range) + ",\"does\":"
+                + row(b.damage, b.isAdded(), b.hit, unit.health, unit.shield, unit.vel.x, unit.vel.y, unit.dead, owner.health, takeLog()) + "}");
+        }
         return rows(cases);
     }
 }

@@ -9,7 +9,10 @@
 -- Partial (port/status.json): draw, which strokes the bolt, errors "not yet ported (rendering)".
 local Fx = require("../../content/Fx")
 local Pal = require("../../graphics/Pal")
+local Num = require("../../java/Num")
 local BasicBulletType = require("./BasicBulletType")
+
+local f32 = Num.f32
 
 local LaserBoltBulletType = setmetatable({}, BasicBulletType)
 LaserBoltBulletType.__index = LaserBoltBulletType
@@ -34,7 +37,7 @@ function LaserBoltBulletType.construct(self: LaserBoltBulletType, speed: number?
 	self.reflectable = false
 	self.laserBullet = true
 	self.lightColor = Pal.heal
-	self.lightOpacity = 0.6
+	self.lightOpacity = f32(0.6)
 end
 
 function LaserBoltBulletType.new(speed: number?, damage: number?): LaserBoltBulletType
