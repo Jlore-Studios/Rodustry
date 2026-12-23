@@ -166,4 +166,13 @@ function TileChangeEvent.set(self: TileChangeEvent, tile: any): TileChangeEvent
 end
 EventType.TileChangeEvent = TileChangeEvent
 
+-- Called when a neoplasia (or other pressure-based block, from mods) reactor explodes due to pressure.
+local GeneratorPressureExplodeEvent = {}
+GeneratorPressureExplodeEvent.__index = GeneratorPressureExplodeEvent
+export type GeneratorPressureExplodeEvent = typeof(setmetatable({} :: { build: any }, GeneratorPressureExplodeEvent))
+function GeneratorPressureExplodeEvent.new(build: any): GeneratorPressureExplodeEvent
+	return table.freeze(setmetatable({ build = build }, GeneratorPressureExplodeEvent))
+end
+EventType.GeneratorPressureExplodeEvent = GeneratorPressureExplodeEvent
+
 return table.freeze(EventType)

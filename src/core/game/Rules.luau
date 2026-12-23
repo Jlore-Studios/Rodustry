@@ -6,6 +6,7 @@
 --
 -- Partial (port/status.json): the fields the ported game loop reads, in upstream's order, with upstream's defaults.
 -- The rest come with the systems that read them.
+local Color = require("../arc/graphics/Color")
 local Num = require("../java/Num")
 local ObjectIntMap = require("../arc/struct/ObjectIntMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
@@ -105,6 +106,8 @@ export type Rules = {
 	randomWaveAI: boolean,
 	-- EXPERIMENTAL! If true, blocks will update in units and share power.
 	unitPayloadUpdate: boolean,
+	-- Multiplies power output of solar panels.
+	solarMultiplier: number,
 	-- How fast unit factories build units.
 	unitBuildSpeedMultiplier: number,
 	-- Multiplier of resources that units take to build.
@@ -161,8 +164,10 @@ export type Rules = {
 	fog: boolean,
 	-- If fog is on, whether static (black) fog is enabled.
 	staticFog: boolean,
-	-- If true, the map uses lighting.
+	-- Whether ambient lighting is enabled.
 	lighting: boolean,
+	-- Ambient light color, used when lighting is enabled.
+	ambientLight: Color.Color,
 	-- If true, the map uses border darkness.
 	borderDarkness: boolean,
 	-- If true, the map is limited to a rectangle.
@@ -248,6 +253,7 @@ function Rules.new(): Rules
 		fire = true,
 		randomWaveAI = false,
 		unitPayloadUpdate = false,
+		solarMultiplier = 1,
 		unitBuildSpeedMultiplier = 1,
 		unitCostMultiplier = 1,
 		unitDamageMultiplier = 1,
@@ -277,6 +283,7 @@ function Rules.new(): Rules
 		fog = false,
 		staticFog = true,
 		lighting = false,
+		ambientLight = Color.new(Num.f32(0.01), Num.f32(0.01), Num.f32(0.04), Num.f32(0.99)),
 		borderDarkness = true,
 		limitMapArea = false,
 		limitX = 0,
