@@ -133,15 +133,20 @@ function LiquidTurretBuild.findTarget(self: any)
 		local result: any = nil
 		local mindst = 0
 		local tr = Num.toInt(f32(block.range / Vars.tilesize))
-		for x = -tr, tr do
-			for y = -tr, tr do
+		--only the tiles in the world, and only those with a fire: Java looks at each one, and passes over the rest
+		local tiles = Vars.world.tiles
+		local width, height, burning = tiles.width, tiles.height, tiles.fires
+		for x = math.max(-tr, -tx), math.min(tr, width - 1 - tx) do
+			for y = math.max(-tr, -ty), math.min(tr, height - 1 - ty) do
+				local fire = burning[x + tx + (y + ty) * width + 1]
+				if fire == nil then
+					continue
+				end
 				local other = Vars.world:tile(x + tx, y + ty)
-				local fire = Fires.get(x + tx, y + ty)
-				local dst = if fire == nil then 0 else self:dst2(fire)
+				local dst = self:dst2(fire)
 				--do not extinguish fires on other team blocks
 				if
 					other ~= nil
-					and fire ~= nil
 					and other.build ~= self
 					and Fires.has(other.x, other.y)
 					and dst <= f32(block.range * block.range)
