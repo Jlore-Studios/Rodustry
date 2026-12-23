@@ -1278,12 +1278,6 @@ tests["a host plays on its own server: it chats, and neither votes nor syncs"] =
 	assert.equal(traced, { { "Ann", "uuidAnn", 1 } :: { any } })
 end
 
-tests["what isn't ported says so"] = function()
-	assert.errors(function()
-		NetworkIO.loadWorld()
-	end, "NetworkIO: not yet ported (loadWorld: SaveIO)")
-end
-
 -- Joins as Ann, uuidA, but for what `args` says, whose keys are ConnectPacket's in the vectors' order.
 local function ann(con: any, args: { [number]: any }?)
 	local all: { any } = { 0, 160, "official", "Ann", "uuidA", "usidA", 0, false, "", "" }

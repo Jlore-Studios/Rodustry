@@ -127,6 +127,7 @@ function screens.loaded(vectors: any, record: (any) -> (), run: () -> ())
 	end)
 	Scl.setProduct(1)
 	Fonts.clearIcons()
+	Icon.unload()
 	core.atlas, Log.logger = atlasBefore, logger
 	for module, fields in statics do
 		table.clear(module)
@@ -317,8 +318,8 @@ function screens.record(batch: any)
 	function batch.drawVertices(_self: any, texture: any, v: { number }, offset: number, amount: number)
 		local x1, y1, x2, y2 = math.huge, math.huge, -math.huge, -math.huge
 		for i = offset + 1, offset + amount, 6 do
-			x1, x2 = math.min(x1, v[i]), math.max(x2, v[i])
-			y1, y2 = math.min(y1, v[i + 1]), math.max(y2, v[i + 1])
+			x1, x2 = Num.min(x1, v[i]), Num.max(x2, v[i])
+			y1, y2 = Num.min(y1, v[i + 1]), Num.max(y2, v[i + 1])
 		end
 		table.insert(
 			drawn,

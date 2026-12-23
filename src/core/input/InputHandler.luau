@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/input/InputHandler.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the three fragments it makes.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: what a client does as a unit goes into a building needs Vars.netClient.
 
 -- A player's input: what they place, configure and command. The remote methods are what a player, a processor or the AI
 -- asks of the game; gen/Call runs them.
@@ -94,7 +94,6 @@ local itemTransferRange, maxPingTextLength = Vars.itemTransferRange, Vars.maxPin
 -- Player.deathDelay
 local deathDelay = 60
 
-local playerSelectRange = if Vars.mobile then 17 else 11
 local unitSelectRadScl = 1
 
 local InputHandler: any = {}
@@ -2471,7 +2470,8 @@ end
 
 function InputHandler.canTapPlayer(self: any, x: number, y: number): boolean
 	local player = Vars.player
-	return player:within(x, y, playerSelectRange)
+	-- playerSelectRange, which is read here: this module can load before the game knows that it is on a phone.
+	return player:within(x, y, if Vars.mobile then 17 else 11)
 		and not player:dead()
 		and player.unit.stack.amount > 0
 		and self.block == nil

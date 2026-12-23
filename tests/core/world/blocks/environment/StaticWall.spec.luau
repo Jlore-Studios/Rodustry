@@ -93,9 +93,7 @@ return keep({}, {
 		assert.equal(wall.defaultColor, Color.white)
 		assert.equal(wall.defaultColorRgba, Color.white:rgba())
 		assert.equal(wall.lastConfig, Color.white:rgba())
-		assert.errors(function()
-			wall:buildEditorConfig(nil)
-		end, "ColoredWall: not yet ported (UI)")
+		-- What buildEditorConfig shows is held to Java's in tests/core/world/blocks/BlockDisplays.spec.luau.
 	end,
 
 	["a tree sways without drawing its shadow, a tall block with its own"] = function()
