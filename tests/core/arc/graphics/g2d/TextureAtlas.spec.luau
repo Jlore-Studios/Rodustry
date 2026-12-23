@@ -219,7 +219,6 @@ return {
 		assert.truthy(not AtlasRegion.instanceOf(TextureRegion.new()))
 	end,
 
-
 	["a region's pixels are its texture's, read once"] = function()
 		local atlas = TextureAtlas.new()
 		local image = images.image(20, 12, 4, 0)

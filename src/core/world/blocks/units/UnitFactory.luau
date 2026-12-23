@@ -17,10 +17,10 @@
 -- are the dump's plain values of that shape. The dynamic consumer is live
 -- over a fake building's currentPlan, clamped to the last plan.
 --
--- Not yet ported, each path erroring so (port/status.json), all ui's: the bars' contents,
--- buildConfiguration, display.
+-- Not yet ported, each path erroring so (port/status.json), all ui's: the bars' contents.
 local Block = require("../../Block")
 local BlockStatus = require("../../meta/BlockStatus")
+local ButtonGroup = require("../../../arc/scene/ui/ButtonGroup")
 local Color = require("../../../arc/graphics/Color")
 local ConsumeItemDynamic = require("../../consumers/ConsumeItemDynamic")
 local Core = require("../../../arc/Core")
@@ -29,6 +29,7 @@ local Drawf = require("../../../graphics/Drawf")
 local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
 local Icon = require("../../../gen/Icon")
+local ItemSelection = require("../ItemSelection")
 local ItemStack = require("../../../type/ItemStack")
 local LAccess = require("../../../logic/LAccess")
 local Layer = require("../../../graphics/Layer")
@@ -43,6 +44,9 @@ local StatValues = require("../../meta/StatValues")
 local Strings = require("../../../arc/util/Strings")
 local Structs = require("../../../arc/util/Structs")
 local Styles = require("../../../ui/Styles")
+local Table = require("../../../arc/scene/ui/layout/Table")
+local Tex = require("../../../gen/Tex")
+local TextureRegionDrawable = require("../../../arc/scene/style/TextureRegionDrawable")
 local TypeIO = require("../../../io/TypeIO")
 local UnitBlock = require("./UnitBlock")
 local UnitCommand = require("../../../ai/UnitCommand")
@@ -360,16 +364,115 @@ function UnitFactoryBuild.sense(self: UnitFactoryBuild, sensor: any): number
 	return UnitBuild.sense(self, sensor)
 end
 
-function UnitFactoryBuild.buildConfiguration(_self: UnitFactoryBuild, _table: any)
-	notPorted("UI")
+function UnitFactoryBuild.buildConfiguration(self: UnitFactoryBuild, into: any)
+	local block = self.block
+	local units = block.plans
+		:map(function(u: any): any
+			return u.unit
+		end)
+		:retainAll(function(u: any): boolean
+			return u:unlockedNow() and not u:isBanned()
+		end)
+
+	if units:any() then
+		ItemSelection.buildTable(block, into, units, function(): any
+			return if self.currentPlan == -1 then nil else block.plans:get(self.currentPlan).unit
+		end, function(unit: any)
+			self:configure(block.plans:indexOfBoolf(function(u: any): boolean
+				return u.unit == unit
+			end))
+		end, block.selectionRows, block.selectionColumns)
+
+		into:row()
+
+		local commands: any = Table.new()
+		commands:top():left()
+
+		local function rebuildCommands()
+			commands:clear()
+			commands:background(nil)
+			local unit = self:unit()
+			if unit ~= nil and self:canSetCommand() then
+				commands:background(Styles.black6)
+				local group = ButtonGroup.new()
+				group:setMinCheckCount(0)
+				local i, columns = 0, Mathf.clamp(units.size, 2, block.selectionColumns)
+				local list = unit.commands
+
+				commands:image(Tex.whiteui, Pal.gray):height(4):growX():colspan(columns):row()
+
+				for _, item in list do
+					local button = commands
+						:button(item:getIcon(), Styles.clearNoneTogglei, 40, function()
+							self:configure(item)
+						end)
+						:tooltip(item:localized())
+						:group(group)
+						:get()
+
+					button:update(function()
+						button:setChecked(self.command == item or (self.command == nil and unit.defaultCommand == item))
+					end)
+
+					i += 1
+					if i % columns == 0 then
+						commands:row()
+					end
+				end
+
+				if list.size < columns then
+					for _ = 0, columns - list.size - 1 do
+						commands:add():size(40)
+					end
+				end
+			end
+		end
+
+		rebuildCommands()
+
+		-- Since the menu gets hidden when a new unit is selected, rebuilding it when the unit changes is unnecessary.
+
+		into:row()
+
+		into:add(commands):fillX():left()
+	else
+		into:table(Styles.black3, function(t: any)
+			t:add("@none"):color(Color.lightGray)
+		end)
+	end
 end
 
 function UnitFactoryBuild.acceptPayload(_self: UnitFactoryBuild, _source: any, _payload: any): boolean
 	return false
 end
 
-function UnitFactoryBuild.display(_self: UnitFactoryBuild, _table: any)
-	notPorted("UI")
+function UnitFactoryBuild.display(self: UnitFactoryBuild, into: any)
+	(UnitBuild :: any).display(self, into)
+
+	local plans = self.block.plans
+	local reg = TextureRegionDrawable.new()
+
+	into:row()
+	into:tableCons(function(t: any)
+		t:left()
+		t:image()
+			:update(function(i: any)
+				i:setDrawable(
+					if self.currentPlan == -1 then Icon.cancel else reg:set(plans:get(self.currentPlan).unit.uiIcon)
+				)
+				i:setScaling(Scaling.fit)
+				i:setColor(if self.currentPlan == -1 then Color.lightGray else Color.white)
+			end)
+			:size(32)
+			:padBottom(-4)
+			:padRight(2)
+		t:label(function(): string
+			return if self.currentPlan == -1 then "@none" else plans:get(self.currentPlan).unit.localizedName
+		end)
+			:wrap()
+			:width(230)
+			:color(Color.lightGray)
+	end):left()
 end
 
 function UnitFactoryBuild.config(self: UnitFactoryBuild): any?

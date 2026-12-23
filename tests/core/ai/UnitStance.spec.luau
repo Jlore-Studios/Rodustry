@@ -1,17 +1,21 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- UnitStance (src/core/ai/UnitStance.luau): its constructors and defaults, the stances loadAll builds, how init turns
--- the incompatibility lists into bits both ways, which commands each is compatible with, loadAfterMods, and what errors
--- "not yet ported". Their values after init are the content check's (tests/ContentParity.spec.luau).
+-- the incompatibility lists into bits both ways, which commands each is compatible with, loadAfterMods, its icon and
+-- its key binding. Their values after init are the content check's (tests/ContentParity.spec.luau).
 
 local assert = require("../../assert")
+local Binding = require("../../../src/core/input/Binding")
 local ContentType = require("../../../src/core/ctype/ContentType")
+local Icon = require("../../../src/core/gen/Icon") :: any
 local Item = require("../../../src/core/type/Item")
 local ItemUnitStance = require("../../../src/core/ai/ItemUnitStance")
 local Items = require("../../../src/core/content/Items")
+local ObjectMap = require("../../../src/core/arc/struct/ObjectMap")
 local UnitCommand = require("../../../src/core/ai/UnitCommand")
 local UnitStance = require("../../../src/core/ai/UnitStance")
 local Vars = require("../../../src/core/Vars")
+local stances = require("../../../src/core/content/data/unitStance")
 
 local function build()
 	Vars.init()
@@ -141,12 +145,44 @@ return {
 		assert.equal(Vars.content:getBy(ContentType.unitStance).size, count + 1)
 	end,
 
-	["its icon's drawable isn't ported"] = function()
+	["its icon is Icon's, or its cross"] = function()
 		Vars.init()
-		local stance = UnitStance.new("probe", "cancel", nil)
-		assert.errors(function()
-			stance:getIcon()
-		end, "not yet ported (Icon)")
+		local icons, cancel = Icon.icons, Icon.cancel
+		Icon.icons, Icon.cancel = ObjectMap.new(), {}
+		local drawable = {}
+		Icon.icons:put("hammer", drawable)
+		local stance = UnitStance.new("probe", "hammer", nil)
+		local known = stance:getIcon()
+		stance.icon = "nope"
+		local unknown = stance:getIcon()
+		local cross = Icon.cancel
+		Icon.icons, Icon.cancel = icons, cancel
+		assert.equal(known, drawable)
+		assert.equal(unknown, cross)
 		stance:init()
+	end,
+
+	["its key binding is Binding's, which holds what the dump has"] = function()
+		build()
+		local bound = {
+			{ "stop", "cancelOrders" },
+			{ "holdFire", "unitStanceHoldFire" },
+			{ "pursueTarget", "unitStancePursueTarget" },
+			{ "patrol", "unitStancePatrol" },
+			{ "ram", "unitStanceRam" },
+			{ "boost", "unitStanceBoost" },
+			{ "holdPosition", "unitStanceHoldPosition" },
+		}
+		for _, pair in bound do
+			local keybind = (UnitStance :: any)[pair[1]].keybind
+			assert.equal(keybind, (Binding :: any)[pair[2]], pair[1])
+			local dumped
+			for _, entry in (stances :: any).entries do
+				if entry.keybind ~= nil and entry.keybind.name == keybind.name then
+					dumped = entry
+				end
+			end
+			assert.equal(dumped.name, (UnitStance :: any)[pair[1]].name, pair[2])
+		end
 	end,
 }

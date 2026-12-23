@@ -14,9 +14,9 @@
 -- (Block.convertConsumers), as PayloadLoader's init does; upstream's are
 -- born instances.
 --
--- Not yet ported, each path erroring so (port/status.json), all ui's: the bars' contents,
--- buildConfiguration.
+-- Not yet ported, each path erroring so (port/status.json), all ui's: the bars' contents.
 local BlockStatus = require("../../meta/BlockStatus")
+local ButtonGroup = require("../../../arc/scene/ui/ButtonGroup")
 local ConsumeItems = require("../../consumers/ConsumeItems")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
@@ -266,8 +266,40 @@ function ReconstructorBuild.shouldShowConfigure(self: ReconstructorBuild, _playe
 	return self:canSetCommand()
 end
 
-function ReconstructorBuild.buildConfiguration(_self: ReconstructorBuild, _table: any)
-	notPorted("UI")
+function ReconstructorBuild.buildConfiguration(self: ReconstructorBuild, into: any)
+	local unit = self:unit()
+
+	if not self.block.showAllCommands and unit == nil then
+		return
+	end
+
+	local group = ButtonGroup.new()
+	group:setMinCheckCount(0)
+	local i, columns = 0, 5
+
+	into:background(Styles.black6)
+
+	local list = if unit == nil then Vars.content:unitCommands():copy() else (self:unit() :: any).commands
+	for _, item in list do
+		local button = into:button(item:getIcon(), Styles.clearNoneTogglei, 44, function()
+			self:configure(item)
+			self:deselect()
+		end)
+			:tooltip(item:localized())
+			:group(group)
+			:get()
+
+		button:update(function()
+			button:setChecked(
+				self.command == item or (self.command == nil and unit ~= nil and unit.defaultCommand == item)
+			)
+		end)
+
+		i += 1
+		if i % columns == 0 then
+			into:row()
+		end
+	end
 end
 
 function ReconstructorBuild.acceptPayload(self: ReconstructorBuild, source: any, payload: any): boolean
