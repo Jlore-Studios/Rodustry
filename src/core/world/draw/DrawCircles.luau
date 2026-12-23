@@ -1,13 +1,15 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/draw/DrawCircles.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data; draw needs rendering past its warmup guard.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: the two constructors are one.
 
--- Expanding polygon rings that thin as they grow. DrawBlock's header covers what is partial: draw's
--- warmup guard is live, and past it the drawing errors on rendering.
+-- Expanding polygon rings that thin as they grow.
 local Color = require("../../arc/graphics/Color")
+local Draw = require("../../arc/graphics/g2d/Draw")
 local DrawBlock = require("./DrawBlock")
 local Interp = require("../../arc/math/Interp")
+local Lines = require("../../arc/graphics/g2d/Lines")
 local Num = require("../../java/Num")
+local Time = require("../../arc/util/Time")
 
 local f32 = Num.f32
 
@@ -15,10 +17,6 @@ local DrawCircles = setmetatable({}, DrawBlock)
 DrawCircles.__index = DrawCircles
 
 export type DrawCircles = any
-
-local function notPorted(what: string): never
-	error(`DrawCircles: not yet ported ({what})`, 3)
-end
 
 function DrawCircles.construct(self: DrawCircles, color: any?)
 	DrawBlock.construct(self)
@@ -45,11 +43,17 @@ function DrawCircles.new(color: any?): DrawCircles
 	return self
 end
 
-function DrawCircles.draw(_self: DrawCircles, build: any)
+function DrawCircles.draw(self: DrawCircles, build: any)
 	if build:warmup() <= f32(0.001) then
 		return
 	end
-	return notPorted("rendering")
+	Draw.color(self.color, build:warmup() * self.color.a)
+	for i = 0, self.amount - 1 do
+		local life = math.fmod((f32(Time.time / self.timeScl) + i / self.amount), 1)
+		Lines.stroke(build:warmup() * Interp.apply(self.strokeInterp, self.strokeMax, self.strokeMin, life))
+		Lines.poly(build.x + self.x, build.y + self.y, self.sides, self.radiusOffset + life * self.radius)
+	end
+	Draw.reset()
 end
 
 -- Whether x is a DrawCircles: its class, or a superclass of its class, is DrawCircles.

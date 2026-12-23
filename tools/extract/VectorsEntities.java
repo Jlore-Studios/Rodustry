@@ -61,6 +61,7 @@ public class VectorsEntities{
             save(dir, "units", units());
             save(dir, "mapping", mapping());
             save(dir, "blockunit", blockUnit());
+            save(dir, "waves", waves());
         }finally{
             Time.setDeltaProvider(() -> Math.min(Core.graphics.getDeltaTime() * 60f, 3f));
         }
@@ -1037,6 +1038,82 @@ public class VectorsEntities{
             }
         }
         log.row(END, (int)Mathf.rand.getState(0), (int)Mathf.rand.getState(1));
+        String out = log.json();
+        log = null;
+        return out + "\n";
+    }
+
+    /**
+     * Units that wave groups make, with their effects, items, shields and payloads, under caps and in environments that
+     * kill them: what the game posts to the application runs after each tick.
+     */
+    static String waves() throws Exception{
+        makeMap(new Rand(seed + 6000));
+        Rand rand = new Rand(seed + 6001);
+        Mathf.rand.setSeed(seed + 6002);
+        log = new Log(5);
+        Application app = Core.app;
+        List<Runnable> posted = new ArrayList<>();
+        Core.app = new arc.mock.MockApplication(){
+            @Override
+            public void post(Runnable runnable){
+                posted.add(runnable);
+            }
+        };
+        List<UnitType> types = new ArrayList<>(), carriers = new ArrayList<>();
+        for(UnitType type : Vars.content.units()){
+            Unit made = type.constructor.get();
+            if(!(made instanceof BlockUnitc || made instanceof BuildingTetherc || made instanceof TargetDummyUnit)) types.add(type);
+            if(made instanceof Payloadc && !(made instanceof BuildingTetherc)) carriers.add(type);
+        }
+        int[] envs = {1 | 8 | 32 | 64 | 128, 1 | 16, 2, 4 | 8};
+        Time.clear();
+        Time.time = 0f;
+        Time.setDeltaProvider(() -> 1f);
+        for(int i = 0; i < 40; i++){
+            Groups.unit.each(Unit::remove);
+            Groups.unit.clear();
+            var last = EntityGroup.class.getDeclaredField("lastId");
+            last.setAccessible(true);
+            last.setInt(null, 5000);
+            Tmp.v1.setZero();
+            Vars.state.rules = new Rules();
+            Vars.state.rules.unitCap = rand.random(0, 3);
+            Vars.state.rules.unitCapVariable = false;
+            Vars.state.rules.enemyCoreBuildRadius = 60f;
+            Vars.state.rules.env = envs[rand.random(5) < 4 ? 0 : rand.random(1, 3)];
+            for(int j = 0; j < 3; j++){
+                SpawnGroup group = new SpawnGroup(rand.random(2) == 0 ? carriers.get(rand.random(carriers.size() - 1)) : types.get(rand.random(types.size() - 1)));
+                group.shields = rand.random(3) * 10f;
+                group.shieldScaling = rand.random(5f);
+                if(rand.random(2) == 0) group.effect = statuses()[rand.random(9)];
+                if(rand.random(2) == 0) group.items = new ItemStack(Vars.content.item(rand.random(5)), rand.random(1, 40));
+                if(rand.random(1) == 0) group.payloads = Seq.with(types.get(rand.random(types.size() - 1)), null, UnitTypes.dagger);
+                Team team = Team.get(rand.random(1, 2));
+                Vars.state.rules.waveTeam = Team.get(rand.random(1, 2));
+                int wave = rand.random(30), count = rand.random(1, 3);
+                for(int k = 0; k < count; k++){
+                    float x = rand.random(20f, 300f), y = rand.random(20f, 300f), rotation = rand.random(360f);
+                    log.row(OP, wave, team.id);
+                    logUnit(rand.random(4) == 0 ? group.createUnit(team, wave) : group.createUnit(team, x, y, rotation, wave, u -> log.row(ASK, u.id, u.isAdded())));
+                }
+            }
+            for(int tick = 0; tick < 8; tick++){
+                Time.update();
+                for(Unit o : Groups.unit) tame(o);
+                Groups.unit.updatePhysics();
+                Vars.state.teams.updateTeamStats();
+                Groups.unit.update();
+                log.row(SENSE, posted.size(), Groups.unit.size(), Team.sharded.data().unitCount, Team.crux.data().unitCount);
+                for(Unit o : Groups.unit) logUnit(o);
+                List<Runnable> run = new ArrayList<>(posted);
+                posted.clear();
+                for(Runnable r : run) r.run();
+                log.row(SENSE, posted.size(), Groups.unit.size(), Team.sharded.data().unitCount, Team.crux.data().unitCount);
+            }
+        }
+        log.row(END, (int)Mathf.rand.getState(0), (int)Mathf.rand.getState(1));
+        Core.app = app;
         String out = log.json();
         log = null;
         return out + "\n";

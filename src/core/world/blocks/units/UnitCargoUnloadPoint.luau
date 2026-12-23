@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/UnitCargoUnloadPoint.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the UI.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the UI.
 
 -- The drop a cargo drone flies to: cargo units bring it its configured
 -- item until it sits full for staleTimeDuration, when it stops being
@@ -11,10 +11,11 @@
 -- item, live on anything holding that field, as Sorter's are.
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - Rendering: draw. UI: buildConfiguration.
+--   - UI: buildConfiguration.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building = require("../../../entities/Building")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Item = require("../../../type/Item")
 local Num = require("../../../java/Num")
@@ -74,8 +75,14 @@ function UnitCargoUnloadPointBuild.construct(self: UnitCargoUnloadPointBuild, bl
 	self.stale = false
 end
 
-function UnitCargoUnloadPointBuild.draw(_self: UnitCargoUnloadPointBuild)
-	notPorted("rendering")
+function UnitCargoUnloadPointBuild.draw(self: UnitCargoUnloadPointBuild)
+	(Building :: any).draw(self)
+
+	if self.item ~= nil then
+		Draw.color(self.item.color)
+		Draw.rect(self.block.topRegion, self.x, self.y)
+		Draw.color()
+	end
 end
 
 function UnitCargoUnloadPointBuild.drawSelect(self: UnitCargoUnloadPointBuild)

@@ -15,8 +15,12 @@ local Drawf = require("../graphics/Drawf")
 local Fill = require("../arc/graphics/g2d/Fill")
 local Lines = require("../arc/graphics/g2d/Lines")
 local Mathf = require("../arc/math/Mathf")
+local Num = require("../java/Num")
 local Pal = require("../graphics/Pal")
+local Time = require("../arc/util/Time")
 local Vec2 = require("../arc/math/geom/Vec2")
+
+local f32 = Num.f32
 
 -- Fx loads the content data, so it loads when a renderer first needs it (CLAUDE.md, rule 3).
 local function Fx(): any
@@ -68,6 +72,17 @@ function UnitTypes.load()
 		return (require :: any)("../ai/types/NoAI").new()
 	end
 end
+
+-- The functions upstream's load() writes in place for what a unit draws, by the lambda's class in the dump
+-- (ContentData.ownLambda): each makes one from the numbers it captured.
+UnitTypes.lambdas = {
+	-- The heat of the anthicus' three blades.
+	["mindustry.content.UnitTypes$46$1"] = function(i: number): any
+		return function(_p: any): number
+			return Mathf.absin(f32(Time.time + i * 14), 7, 1)
+		end
+	end,
+}
 
 -- The renderers of the effects upstream's load() makes in place, by the lambda's class in the dump and then in order
 -- (ContentData.loadEffects gives each effect its own).

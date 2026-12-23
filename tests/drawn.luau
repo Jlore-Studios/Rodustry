@@ -102,6 +102,29 @@ function drawn.teardownRenderer()
 	Core.atlas = nil
 end
 
+-- Runs body(list) with the atlas of setup, which also has a region of 32 by 32 for each of names, and no renderer.
+function drawn.withAtlas(regions: { string }, body: (any) -> ())
+	local list = drawn.setup()
+	for _, name in regions do
+		Core.atlas:addRegion(name, Texture.new(name, 32, 32), 0, 0, 32, 32)
+	end
+	local ok, why = pcall(body, list)
+	Draw.reset()
+	Core.batch, Core.camera, Core.atlas = nil :: any, nil :: any, nil :: any
+	if not ok then
+		error(why, 0)
+	end
+end
+
+-- The names of a list of regions.
+function drawn.regionNames(regions: { any }): { string }
+	local out = {}
+	for i, region in regions do
+		out[i] = region.name
+	end
+	return out
+end
+
 -- VectorsView.lights: draws the lights added since the last call, without the light buffer around them.
 function drawn.lights()
 	local lights = Vars.renderer.lights

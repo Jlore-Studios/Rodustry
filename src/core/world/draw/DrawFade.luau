@@ -1,9 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/draw/DrawFade.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data; draw and load need rendering and the atlas.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: none past the language's.
 
--- A top region breathing in and out with progress. DrawBlock's header covers what is partial.
+-- A top region breathing in and out with progress.
+local Core = require("../../arc/Core")
+local Draw = require("../../arc/graphics/g2d/Draw")
 local DrawBlock = require("./DrawBlock")
+local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 
 local f32 = Num.f32
@@ -12,10 +15,6 @@ local DrawFade = setmetatable({}, DrawBlock)
 DrawFade.__index = DrawFade
 
 export type DrawFade = any
-
-local function notPorted(what: string): never
-	error(`DrawFade: not yet ported ({what})`, 3)
-end
 
 function DrawFade.construct(self: DrawFade)
 	DrawBlock.construct(self)
@@ -33,12 +32,14 @@ function DrawFade.new(): DrawFade
 	return self
 end
 
-function DrawFade.draw(_self: DrawFade, _build: any)
-	return notPorted("rendering")
+function DrawFade.draw(self: DrawFade, build: any)
+	Draw.alpha(Mathf.absin(build:totalProgress(), self.scale, self.alpha) * build:warmup())
+	Draw.rect(self.region, build.x + self.x, build.y + self.y)
+	Draw.reset()
 end
 
-function DrawFade.load(_self: DrawFade, _block: any)
-	return notPorted("Core.atlas")
+function DrawFade.load(self: DrawFade, block: any)
+	self.region = Core.atlas:find(block.name .. self.suffix)
 end
 
 -- Whether x is a DrawFade: its class, or a superclass of its class, is DrawFade.

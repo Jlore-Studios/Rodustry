@@ -3,7 +3,7 @@
 -- The buildings of world/blocks/liquid, Pump, SolidPump and Fracker against their Java classes, method by method:
 -- data/upstream/vectors/liquids-buildings.json holds what upstream's did (tools/extract/VectorsLiquids.java), by float
 -- bits. What a method calls on Building (dumpLiquid, timer, edelta, nearby) is given and logged on both sides, so this
--- holds these classes alone. Whole worlds are the parity scenarios' (conduits, liquid-routers, pumps, extractors).
+-- holds these classes alone. Whole worlds are the parity scenarios'.
 
 local fs = require("@lune/fs")
 local assert = require("../../../../assert")
@@ -13,6 +13,7 @@ local ChainedBuilding = require("../../../../../src/core/world/blocks/distributi
 local Conduit = require("../../../../../src/core/world/blocks/liquid/Conduit")
 local Fracker = require("../../../../../src/core/world/blocks/production/Fracker")
 local LAccess = require("../../../../../src/core/logic/LAccess")
+local LiquidBridge = require("../../../../../src/core/world/blocks/liquid/LiquidBridge")
 local LiquidJunction = require("../../../../../src/core/world/blocks/liquid/LiquidJunction")
 local LiquidModule = require("../../../../../src/core/world/modules/LiquidModule")
 local LiquidRouter = require("../../../../../src/core/world/blocks/liquid/LiquidRouter")
@@ -50,6 +51,7 @@ local function withContent()
 		blocks.fracker = Fracker.new("rodustry-fracker")
 		blocks.armored = ArmoredConduit.new("rodustry-armored")
 		blocks.junction = LiquidJunction.new("rodustry-junction")
+		blocks.bridge = LiquidBridge.new("rodustry-bridge")
 	end
 end
 
@@ -156,7 +158,7 @@ local function solid(case: any)
 		end
 		b:updateTile()
 		assert.equal({
-			bits(b.solidWarmup),
+			bits(b.warmupField),
 			bits(b.pumpTime),
 			bits(b.lastPump),
 			bits(b:typeLiquid()),
@@ -242,7 +244,7 @@ return {
 			local b = build(block, g)
 			b.tile = under(case)
 			assert.equal({
-				bits(b.solidWarmup),
+				bits(b.warmupField),
 				bits(b.pumpTime),
 				bits(b.boost),
 				bits(b.validTiles),
@@ -318,6 +320,30 @@ return {
 				b:updateTile()
 				assert.equal({ bits(b.smoothLiquid), take(g) }, { step[5], step[6] }, `step {i}`)
 			end
+		end)
+	end,
+
+	["A liquid bridge moves its liquid once it has warmed up, and dumps it unlinked"] = function()
+		each("bridge", 60, function(case)
+			local g = given()
+			local b = build(blocks.bridge, g)
+			local other = {}
+			b.moveLiquid = function(_: any, next: any, of: any): number
+				table.insert(g.log, { "moveLiquid", next == other, of.id } :: { any })
+				return float(case.flow)
+			end
+			b.dumpLiquid = function(_: any, of: any, scaling: number)
+				table.insert(g.log, { "dumpLiquid", of.id, bits(scaling) } :: { any })
+			end
+			local held = tonumber(case.liquid) :: number
+			if held >= 0 then
+				b.liquids:add(liquid(held), 3)
+			end
+			b.warmupField, b.moved = float(case.warmup), case.before
+			b:updateTransport(other)
+			assert.equal({ b.moved, take(g) } :: { any }, { case.moved, case.moves })
+			b:doDump()
+			assert.equal(take(g), case.dumps)
 		end)
 	end,
 

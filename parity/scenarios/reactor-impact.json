@@ -1,6 +1,5 @@
 {
   "about": "An impact reactor that warms up on borrowed power and cools down when the power goes.",
-  "pending": "the world's tiles and buildings (world), power (power), consumers (liquids)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

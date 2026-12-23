@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/SpawnGroup.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: read needs LegacyIO, and createUnit units.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: read needs LegacyIO.
 
 -- A spawn group defines spawn information for a specific type of unit, with optional extra information like weapon
 -- equipped, ammo used, and status effects. Each spawn group can have multiple sub-groups spawned in different areas of
@@ -15,7 +15,7 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - read, which renames old units through LegacyIO.unitMap (io/versions).
---   - createUnitAt and createUnit, through UnitType.spawn until units are ported. The payloads need Payloadc.
+local EntityProcess = require("../entities/EntityProcess")
 local Json = require("../arc/util/serialization/Json")
 local Num = require("../java/Num")
 local Obj = require("../java/Obj")
@@ -137,8 +137,13 @@ function SpawnGroup.createUnitAt(
 	unit.shield = self:getShield(wave)
 
 	-- load up spawn payloads
-	if self.payloads ~= nil then
-		error("SpawnGroup: not yet ported (Payloadc)", 2)
+	if self.payloads ~= nil and EntityProcess.is(unit, "PayloadComp") then
+		for i = 0, self.payloads.size - 1 do
+			local type = self.payloads:get(i)
+			if type ~= nil then
+				unit:pickup(type:create(unit.team))
+			end
+		end
 	end
 
 	return unit

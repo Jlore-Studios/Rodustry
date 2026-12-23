@@ -1,6 +1,5 @@
 {
   "about": "Phase conveyors on full power, on half, and on none after their source goes.",
-  "pending": "the world's tiles and buildings (world), items through blocks (distribution), power (power)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

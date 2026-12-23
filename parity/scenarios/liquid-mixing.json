@@ -1,6 +1,5 @@
 {
   "about": "Liquids that meet in conduits, before anything burns up: slag against water, against cryofluid and against oil, what each takes and the damage.",
-  "pending": "the world's tiles and buildings (world), liquids through blocks (liquids)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "actions": [

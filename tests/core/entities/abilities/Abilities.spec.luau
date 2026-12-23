@@ -16,6 +16,7 @@ local EnergyFieldAbility = require("../../../../src/core/entities/abilities/Ener
 local ForceFieldAbility = require("../../../../src/core/entities/abilities/ForceFieldAbility")
 local Fx = require("../../../../src/core/content/Fx")
 local Layer = require("../../../../src/core/graphics/Layer")
+local Groups = require("../../../../src/core/gen/Groups")
 local LiquidExplodeAbility = require("../../../../src/core/entities/abilities/LiquidExplodeAbility")
 local LiquidRegenAbility = require("../../../../src/core/entities/abilities/LiquidRegenAbility")
 local Liquids = require("../../../../src/core/content/Liquids")
@@ -349,7 +350,6 @@ return keep({ Vars }, {
 		bullet.bullet = BulletType.new(1, 1)
 		local cases: { { any } } = {
 			{ lightning, "Lightning.create" },
-			{ bullet, "entities (M9)" },
 		}
 		for _, case in cases do
 			assert.errors(function()
@@ -357,9 +357,11 @@ return keep({ Vars }, {
 			end, `not yet ported ({case[2]})`)
 		end
 		Time.delta = delta
-		assert.errors(function()
-			SpawnDeathAbility.new(Vars.content:unit("dagger"), 1, 1):death(unit)
-		end, "not yet ported (EntityMapping)")
+		-- the bullets lane's: the ability shoots its bullet
+		Groups.clear()
+		bullet:update(unit)
+		assert.equal(Groups.bullet:size(), 1)
+		Groups.clear()
 		Vars.world = world
 		assert.errors(function()
 			ShieldArcAbility.new():draw(nil)
@@ -368,6 +370,26 @@ return keep({ Vars }, {
 			ForceFieldAbility.new():displayBars(nil, nil)
 		end, "not yet ported (the UI bars)")
 		Vars.world = world
+	end,
+
+	["a unit's death spawns what its ability says, on its team and around it"] = function()
+		build()
+		Vars.initWorld()
+		Vars.world:resize(4, 4)
+		Vars.world.tiles:fill()
+		Groups.clear()
+		Vars.state.rules.unitCap = 10
+		local ability = SpawnDeathAbility.new(Vars.content:unit("dagger"), 3, 1)
+		ability:death({ team = Team.crux, x = 16, y = 16, rotation = 90 })
+		Groups.unit:update()
+		assert.equal(Groups.unit:size(), 3)
+		for _, spawned in Groups.unit do
+			assert.equal({ spawned.className, spawned.type.name, spawned.team.id }, { "MechUnit", "dagger", 2 })
+			assert.truthy(spawned:within(16, 16, 1.001))
+			assert.truthy(not spawned.dead)
+		end
+		Groups.clear()
+		Vars.init()
 	end,
 
 	["a client's MoveEffect makes effects, and a server's does nothing"] = function()

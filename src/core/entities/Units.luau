@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/Units.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the two deaths that post to the application and the unit spawn packet; overloads by their arguments.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the unit spawn packet and a client's death sound; overloads by their arguments.
 
 -- Utility class for unit and team interactions.
 --
@@ -21,8 +21,10 @@
 --   - findEnemyTile and its kin ask Vars.indexer, whose findEnemyTile takes (team, x, y, range, pred) and (team, x, y,
 --     range, priority, pred, source?).
 --
--- Partial (port/status.json), each erroring "not yet ported": unitCapDeath and unitEnvDeath, which post to Core.app,
--- the unit spawn packet of a hosted game, and a client's death sound.
+-- Partial (port/status.json), each erroring "not yet ported": the unit spawn packet of a hosted game, and a client's
+-- death sound.
+local Call = require("../gen/Call")
+local Core = require("../arc/Core")
 local EntityProcess = require("./EntityProcess")
 local Effect = require("./Effect")
 local Fx = require("../content/Fx")
@@ -98,15 +100,25 @@ function Units.unitSpawn(_container: any)
 	--doesn't actually do anything, reading calls add()
 end
 
+local function destroyLater(unit: any)
+	Core.app:post(function()
+		Call.unitDestroy(unit.id)
+	end)
+end
+
 function Units.unitCapDeath(unit: any?)
 	if unit ~= nil then
-		notPorted("Core.app.post")
+		unit.dead = true
+		Fx.unitCapKill:at(unit)
+		destroyLater(unit)
 	end
 end
 
 function Units.unitEnvDeath(unit: any?)
 	if unit ~= nil then
-		notPorted("Core.app.post")
+		unit.dead = true
+		Fx.unitEnvKill:at(unit)
+		destroyLater(unit)
 	end
 end
 

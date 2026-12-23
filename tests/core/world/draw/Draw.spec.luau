@@ -5,16 +5,18 @@
 -- data/upstream/vectors/drawers.json (tools/extract/Vectors.java), floats by their bits, colors by
 -- their text, an Interp and a PartProgress by their samples; then the live hooks by hand (DrawMulti's
 -- delegation order, the plan, load and warmup guards, DrawBlock's icons and expectCrafter, the turret
--- drawer's ammo parts and outlines, the adoption of dumped drawers and parts, and what rendering and
--- the atlas error on).
+-- drawer's ammo parts and outlines, and the adoption of dumped drawers and parts). What each of them
+-- draws is DrawerDraws.spec's.
 
 local assert = require("../../../assert")
+local drawn = require("../../../drawn")
 local fs = require("@lune/fs")
 local json = require("../../../../tools/json")
 local lib = require("../../../../tools/content/lib")
 local Blending = require("../../../../src/core/arc/graphics/Blending")
 local Block = require("../../../../src/core/world/Block")
 local Color = require("../../../../src/core/arc/graphics/Color")
+local Core = require("../../../../src/core/arc/Core")
 local DrawArcSmelt = require("../../../../src/core/world/draw/DrawArcSmelt")
 local DrawBlock = require("../../../../src/core/world/draw/DrawBlock")
 local DrawBlurSpin = require("../../../../src/core/world/draw/DrawBlurSpin")
@@ -58,10 +60,13 @@ local Fx = require("../../../../src/core/content/Fx")
 local GameState = require("../../../../src/core/core/GameState")
 local HaloPart = require("../../../../src/core/entities/part/HaloPart")
 local HoverPart = require("../../../../src/core/entities/part/HoverPart")
+local Liquid = require("../../../../src/core/type/Liquid")
 local Mathf = require("../../../../src/core/arc/math/Mathf")
 local RegionPart = require("../../../../src/core/entities/part/RegionPart")
 local Seq = require("../../../../src/core/arc/struct/Seq")
 local ShapePart = require("../../../../src/core/entities/part/ShapePart")
+local Texture = require("../../../../src/core/arc/graphics/Texture")
+local TextureAtlas = require("../../../../src/core/arc/graphics/g2d/TextureAtlas")
 local Time = require("../../../../src/core/arc/util/Time")
 local Turret = require("../../../../src/core/world/blocks/defense/turrets/Turret")
 local GenericCrafter = require("../../../../src/core/world/blocks/production/GenericCrafter")
@@ -83,6 +88,34 @@ local function build()
 		Vars.content = built
 	end
 end
+
+-- A region of 32 by 32 pixels by its name, from no atlas.
+local function newRegion(name: string): any
+	local made: any = TextureAtlas.AtlasRegion.new(Texture.new(name, 32, 32), 0, 0, 32, 32)
+	made.name = name
+	return made
+end
+
+-- How many draws body makes.
+local function draws(list: any, body: () -> ()): number
+	list:begin()
+	body()
+	list:finish()
+	return list.count
+end
+
+-- A plan for drawPlanBlock.
+local plan: any = {
+	x = 2,
+	y = 3,
+	rotation = 1,
+	drawx = function(_self: any): number
+		return 16
+	end,
+	drawy = function(_self: any): number
+		return 24
+	end,
+}
 
 local byName: { [string]: any } = {
 	Blending = Blending,
@@ -509,16 +542,15 @@ return {
 		base:load({})
 		base:getRegionsToOutline({}, {})
 		assert.equal(base:icons({}), {})
-		assert.errors(function()
-			base:finalIcons({})
-		end, "not yet ported (Core.atlas)")
+		drawn.withAtlas({ "x-top" }, function()
+			assert.equal(drawn.regionNames(base:finalIcons({})), { "error" }, "no icons")
+			local overridden = DrawDefault.new()
+			overridden.iconOverride = { "-top" }
+			assert.equal(drawn.regionNames(overridden:finalIcons({ name = "x", region = "r" })), { "x-top" })
+		end)
 
 		local plain = DrawDefault.new()
 		assert.equal(plain:finalIcons({ region = "r" }), { "r" }, "the block's region is its icon")
-		plain.iconOverride = { "-top" }
-		assert.errors(function()
-			plain:finalIcons({ name = "x", region = "r" })
-		end, "not yet ported (Core.atlas)")
 
 		local crafter = GenericCrafter.new("craftish")
 		assert.truthy(rawequal(base:expectCrafter(crafter), crafter))
@@ -582,12 +614,17 @@ return {
 		region.drawPlan = false
 		region:drawPlanBlock({}, {}, {}) -- upstream draws nothing
 		region.drawPlan = true
-		assert.errors(function()
-			region:drawPlanBlock({}, {}, {})
-		end, "not yet ported (rendering)")
 		assert.equal(region:icons({}), {}, "an unfilled region icons as Java's null entry drops")
-		region.region = "r"
-		assert.equal(region:icons({}), { "r" })
+		region.region = newRegion("r")
+		assert.equal(drawn.regionNames(region:icons({})), { "r" })
+		drawn.withAtlas({}, function(list)
+			assert.equal(
+				draws(list, function()
+					region:drawPlanBlock({}, plan, {})
+				end),
+				1
+			)
+		end)
 
 		local power = DrawPower.new()
 		power:drawPlanBlock({}, {}, {}) -- mixcol: upstream returns
@@ -603,9 +640,7 @@ return {
 		assert.errors(function()
 			outputs:load(Block.new("blockish"))
 		end, "ClassCastException")
-		assert.errors(function()
-			outputs:draw({ block = { outputLiquids = { {} } } })
-		end, "not yet ported (rendering)")
+		outputs:draw({ block = { outputLiquids = { {} }, liquidOutputDirections = { -1 } } }) -- no direction: skipped
 
 		DrawPumpLiquid.new():draw({}) -- no liquid drop: upstream returns
 
@@ -637,23 +672,38 @@ return {
 				end,
 			},
 		}
-		assert.errors(function()
-			tileDrawer:draw(fakeBuild)
-		end, "not yet ported (rendering)")
+		build()
+		local held = Vars.content:liquid("water")
+		local list = drawn.setupRenderer()
+		local frames = table.create(Liquid.animationFrames, newRegion("fluid"))
+		Vars.renderer.fluidFrames = { frames, frames }
+		tileDrawer = DrawLiquidTile.new(held)
+		tileDrawer:load({})
+		assert.equal(
+			draws(list, function()
+				tileDrawer:draw(fakeBuild)
+			end),
+			4,
+			"a frame on each tile of the block"
+		)
+		drawn.teardownRenderer()
 
 		local liquidRegion = DrawLiquidRegion.new()
 		assert.errors(function()
 			liquidRegion:load({ hasLiquids = false })
 		end, "hasLiquids is false")
-		assert.errors(function()
-			liquidRegion:load({ hasLiquids = true })
-		end, "not yet ported (Core.atlas)")
+		drawn.withAtlas({ "tank-liquid" }, function()
+			liquidRegion:load({ hasLiquids = true, name = "tank" })
+			assert.equal(liquidRegion.liquid.name, "tank-liquid")
+		end)
 
 		local flameBlock: any = { name = "flamish", emitLight = false, lightClipSize = 0, size = 1 }
-		assert.errors(function()
-			DrawFlame.new():load(flameBlock)
-		end, "not yet ported (Core.atlas)")
-		assert.equal(flameBlock.emitLight, true, "load lights the block before the atlas")
+		drawn.withAtlas({ "flamish-top" }, function()
+			local flame = DrawFlame.new()
+			flame:load(flameBlock)
+			assert.equal(flame.top.name, "flamish-top")
+		end)
+		assert.equal(flameBlock.emitLight, true, "load lights the block")
 	end,
 
 	["adoption gives dumped drawers their classes, and leaves an unported one plain"] = function()
@@ -696,13 +746,16 @@ return {
 		assert.truthy(DrawPower.instanceOf(adopted.drawers[2]), "the anonymous power drawer is a DrawPower")
 		assert.equal(adopted.drawers[2].suffix, "-power")
 		assert.truthy(DrawTurret.instanceOf(adopted.drawers[3]), "the turret drawer takes its class")
-		assert.truthy(RegionPart.instanceOf(adopted.drawers[3].parts[1]), "its dumped part takes its class")
-		assert.equal(adopted.drawers[3].parts[1].suffix, "-barrel")
+		assert.truthy(RegionPart.instanceOf(adopted.drawers[3].parts:get(0)), "its dumped part takes its class")
+		assert.equal(adopted.drawers[3].parts:get(0).suffix, "-barrel")
 		assert.truthy(
-			DrawPart.PartParams.instanceOf(adopted.drawers[3].parts[1].childParam),
+			DrawPart.PartParams.instanceOf(adopted.drawers[3].parts:get(0).childParam),
 			"the part's child params take theirs"
 		)
-		assert.truthy(DrawPart.PartMove.instanceOf(adopted.drawers[3].parts[1].moves[1]), "and its move takes its")
+		assert.truthy(
+			DrawPart.PartMove.instanceOf(adopted.drawers[3].parts:get(0).moves:get(0)),
+			"and its move takes its"
+		)
 		assert.equal(getmetatable(adopted.drawers[4]), nil, "a class the port hasn't stays the table")
 		assert.equal(adopted.drawers[4]["$class"], "mindustry.world.draw.DrawNope")
 
@@ -732,11 +785,22 @@ return {
 		assert.equal(filled.drawers[1].suffix, "-top")
 	end,
 
-	["the warmup-guarded drawers return cold and error warm"] = function()
+	["the warmup-guarded drawers return cold and draw warm"] = function()
+		local list = drawn.setupRenderer()
 		local function buildAt(warmup: number): any
 			return {
+				block = { size = 2 },
+				id = 7,
+				x = 8,
+				y = 16,
 				warmup = function(_self: any): number
 					return warmup
+				end,
+				totalProgress = function(_self: any): number
+					return 40
+				end,
+				rotdeg = function(_self: any): number
+					return 90
 				end,
 			}
 		end
@@ -756,35 +820,47 @@ return {
 				end,
 			}
 		do
-			make():draw(buildAt(0))
-			make():draw(buildAt(Num.f32(0.001)))
-			assert.errors(function()
-				make():draw(buildAt(Num.f32(0.5)))
-			end, "not yet ported (rendering)")
+			local drawer = make()
+			drawer.region = newRegion("glow")
+			local function count(warmup: number): number
+				return draws(list, function()
+					drawer:draw(buildAt(warmup))
+				end)
+			end
+			assert.equal(count(0), 0)
+			assert.equal(count(Num.f32(0.001)), 0)
+			assert.truthy(count(Num.f32(0.5)) > 0, "warm")
 		end
 
-		DrawParticles.new():draw(buildAt(0))
-		assert.errors(function()
-			DrawParticles.new():draw(buildAt(Num.f32(0.001)))
-		end, "not yet ported (rendering)", "particles start above zero warmup, not above the 0.001 guard")
+		local function count(drawer: any, warmup: number): number
+			return draws(list, function()
+				drawer:draw(buildAt(warmup))
+			end)
+		end
+		assert.equal(count(DrawParticles.new(), 0), 0)
+		assert.truthy(
+			count(DrawParticles.new(), Num.f32(0.001)) > 0,
+			"particles start above zero warmup, not above the 0.001 guard"
+		)
 
 		local soft = DrawSoftParticles.new()
-		soft:draw(buildAt(0))
+		soft.region = newRegion("soft")
+		assert.equal(count(soft, 0), 0)
 		soft.color.a = 0
-		soft:draw(buildAt(1)) -- a clear base color: upstream returns
+		assert.equal(count(soft, 1), 0, "a clear base color")
 		soft.color.a = Num.f32(0.5)
-		assert.errors(function()
-			soft:draw(buildAt(1))
-		end, "not yet ported (rendering)")
+		assert.truthy(count(soft, 1) > 0)
+		drawn.teardownRenderer()
 	end,
 
 	["the region drawers' icons, plans and loads answer as Java's do"] = function()
 		local frames = DrawFrames.new()
 		frames.regions = { "f0", "f1" }
 		assert.equal(frames:icons({}), { "f0" }, "the first frame is the icon")
-		assert.errors(function()
-			frames:load({})
-		end, "not yet ported (Core.atlas)")
+		drawn.withAtlas({ "x-frame0", "x-frame1", "x-frame2" }, function()
+			frames:load({ name = "x" })
+			assert.equal(drawn.regionNames(frames.regions), { "x-frame0", "x-frame1", "x-frame2" })
+		end)
 
 		local weave = DrawMultiWeave.new()
 		weave.weave = "w"
@@ -794,31 +870,29 @@ return {
 
 		local pistons = DrawPistons.new()
 		pistons:drawPlanBlock({}, {}, {}) -- no icon region found: upstream draws nothing
-		pistons.iconRegion = "icon"
-		assert.equal(pistons:icons({}), { "icon" })
-		assert.errors(function()
-			pistons:drawPlanBlock({}, {}, {})
-		end, "not yet ported (rendering)")
+		pistons.iconRegion = newRegion("icon")
+		assert.equal(drawn.regionNames(pistons:icons({})), { "icon" })
 
 		local side = DrawSideRegion.new()
-		side.top1 = "t1"
-		assert.equal(side:icons({}), { "t1" })
-		assert.errors(function()
-			side:drawPlanBlock({}, {}, {})
-		end, "not yet ported (rendering)")
-
-		assert.errors(function()
-			DrawCells.new():load({})
-		end, "not yet ported (Core.atlas)")
-		assert.errors(function()
-			DrawGlowRegion.new():load({})
-		end, "not yet ported (Core.atlas)")
-		assert.errors(function()
-			DrawPulseShape.new():draw({})
-		end, "not yet ported (rendering)")
-		assert.errors(function()
-			DrawShape.new():draw({})
-		end, "not yet ported (rendering)")
+		side.top1, side.top2 = newRegion("t1"), newRegion("t2")
+		assert.equal(drawn.regionNames(side:icons({})), { "t1" })
+		drawn.withAtlas({ "x-middle", "x-glow" }, function(list)
+			for _, drawer: any in { pistons, side } do
+				assert.equal(
+					draws(list, function()
+						drawer:drawPlanBlock({}, plan, {})
+					end),
+					1
+				)
+			end
+			assert.equal(list:source(0).name, "t1", "a plan facing up has the first top")
+			local cells = DrawCells.new()
+			cells:load({ name = "x" })
+			assert.equal(cells.middle.name, "x-middle")
+			local glow = DrawGlowRegion.new()
+			glow:load({ name = "x" })
+			assert.equal(glow.region.name, "x-glow")
+		end)
 	end,
 
 	["DrawBlockParts fills the shared params and runs its parts in order"] = function()
@@ -826,11 +900,16 @@ return {
 		drawer:draw({}) -- no parts: upstream returns
 		assert.equal(drawer:icons({}), {}, "no preview falls back to DrawBlock's icons")
 		drawer:drawPlanBlock({}, {}, {})
-		drawer.preview = "p"
-		assert.equal(drawer:icons({}), { "p" })
-		assert.errors(function()
-			drawer:drawPlanBlock({}, {}, {})
-		end, "not yet ported (rendering)")
+		drawer.preview = newRegion("p")
+		assert.equal(drawn.regionNames(drawer:icons({})), { "p" })
+		drawn.withAtlas({}, function(list)
+			assert.equal(
+				draws(list, function()
+					drawer:drawPlanBlock({}, plan, {})
+				end),
+				1
+			)
+		end)
 
 		local seen: { any } = {}
 		local function fake(name: string): any
@@ -897,29 +976,50 @@ return {
 		assert.equal(outlined, 1, "the generated icons are reset")
 
 		assert.equal(drawer:icons({}), {}, "no regions loaded")
-		drawer.base, drawer.preview = "base", "prev"
-		assert.equal(drawer:icons({}), { "base", "prev" })
-		drawer.top = "top"
-		assert.equal(drawer:icons({}), { "base", "prev", "top" })
+		drawer.base, drawer.preview = newRegion("base"), newRegion("prev")
+		assert.equal(drawn.regionNames(drawer:icons({})), { "base", "prev" })
+		drawer.top = newRegion("top")
+		drawn.withAtlas({}, function()
+			assert.equal(drawn.regionNames(drawer:icons({})), { "base", "prev", "top" }, "a top that was found")
+		end)
 
 		local bare = DrawTurret.new()
 		bare:drawTurret({ region = nil }, {})
 		bare:drawHeat({}, { heat = 0 })
 		bare:drawHeat({}, { heat = 1 }) -- no heat region: upstream returns
-		bare.heat = "h"
-		assert.errors(function()
-			bare:drawHeat({}, { heat = 1 })
-		end, "not yet ported (rendering)")
 
 		assert.errors(function()
 			drawer:load(Block.new("blockish-turret"))
 		end, "can only be used on turrets")
-		assert.errors(function()
-			drawer:load(Turret.new("turretish-load"))
-		end, "not yet ported (Core.atlas)")
-		assert.errors(function()
-			drawer:draw({})
-		end, "not yet ported (rendering)")
+		drawn.withAtlas(
+			{ "turretish-load", "turretish-load-heat", "pre-block-1", "turretish-load-barrel" },
+			function(list)
+				local turret = Turret.new("turretish-load")
+				turret.region = Core.atlas:find(turret.name)
+				drawer:load(turret)
+				assert.equal(
+					drawn.regionNames({ drawer.base, drawer.preview, drawer.top, drawer.heat, barrel.regions[1] }),
+					{ "pre-block-1", "turretish-load", "error", "turretish-load-heat", "turretish-load-barrel" },
+					"the base by its prefix and the block's size, and the block's own region for a preview"
+				)
+				assert.equal(barrel.turretShading, true)
+				assert.equal(
+					draws(list, function()
+						drawer:drawHeat(turret, {
+							heat = 1,
+							x = 0,
+							y = 0,
+							recoilOffset = { x = 0, y = 0 },
+							drawrot = function(_self: any): number
+								return 0
+							end,
+						})
+					end),
+					1,
+					"a hot turret with a heat region"
+				)
+			end
+		)
 	end,
 
 	["RegionPart's outlines and the params and progress basics answer as Java's do"] = function()
@@ -935,12 +1035,18 @@ return {
 		local out2 = Seq.new()
 		part:getOutlines(out2)
 		assert.equal(out2:toArray(), { "c1" }, "no outline keeps only the children's")
-		assert.errors(function()
-			part:draw(DrawPart.PartParams.new())
-		end, "not yet ported (rendering)")
-		assert.errors(function()
+		drawn.withAtlas({ "name-x", "name-c" }, function(list)
 			part:load("name")
-		end, "not yet ported (Core.atlas)")
+			assert.equal(drawn.regionNames(part.regions), { "name-x" })
+			assert.equal(drawn.regionNames(child.regions), { "name-c" }, "its children load with it")
+			assert.equal(
+				draws(list, function()
+					part:draw(DrawPart.PartParams.new())
+				end),
+				3,
+				"its region, then its child's outline and region"
+			)
+		end)
 
 		local params = DrawPart.PartParams.new()
 		params.sideOverride = 1
@@ -985,16 +1091,27 @@ return {
 		build()
 		local spawner = EffectSpawnerPart.new()
 		assert.truthy(rawequal(spawner.effect, Fx.sparkShoot), "the constructor takes Fx.sparkShoot")
-		assert.errors(function()
-			spawner:draw(DrawPart.PartParams.new())
-		end, "not yet ported (Effect)")
-		local heldState = Vars.state.state
-		Vars.state.state = GameState.State.paused
-		spawner:draw(DrawPart.PartParams.new()) -- paused: upstream returns
-		Vars.state.state = heldState
-		spawner.debugDraw = true
-		assert.errors(function()
-			spawner:draw(DrawPart.PartParams.new())
-		end, "not yet ported (rendering)", "the debug rectangles come before the paused check")
+		local made = 0
+		spawner.effect = {
+			at = function()
+				made += 1
+			end,
+		}
+		spawner.effectChance, spawner.useProgress = 1, false
+		drawn.withAtlas({}, function(list)
+			local function count(): number
+				return draws(list, function()
+					spawner:draw(DrawPart.PartParams.new())
+				end)
+			end
+			local heldState, heldDelta = Vars.state.state, Time.delta
+			Time.delta = 1
+			assert.equal({ count(), made }, { 0, 1 })
+			Vars.state.state = GameState.State.paused
+			assert.equal({ count(), made }, { 0, 1 }, "paused")
+			spawner.debugDraw = true
+			assert.equal({ count(), made }, { 1, 1 }, "the debug rectangles come before the paused check")
+			Vars.state.state, Time.delta = heldState, heldDelta
+		end)
 	end,
 }

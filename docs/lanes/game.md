@@ -79,7 +79,6 @@ This lane's first run of slice 2 did neither, and took timeouts for caught mutan
 
 ## Open problems
 
-- `Parity.spec` leaves `Vars.world` set, so `lune run tests/run Parity world/Edges` fails, though the whole suite passes
-  (Build.spec clears it in between). It is the api lane's.
-- `TechTree.spec` leaves a node without content in `TechTree.all`, and `ContentParser.spec` fails after it in the same
-  process (`lune run tests/run TechTree mod/ContentParser`), as in `train/1223-0400`'s run.
+- One of the four processes of `lune run tests/run --jobs 4` (part 2) grows to about 4 GB, on `main` too. Four at once
+  can be killed for lack of memory in a cloud container. It is the api lane's; `lane/api-05-spec-guard` is about specs
+  that share a process.

@@ -344,6 +344,28 @@ return tests({
 		walk(worlds[4])
 	end,
 
+	["a unit whose way ends beside a wall stays on the tile, and one can start at tile 0"] = function()
+		local path = load(worlds[4])
+		-- The fortress, on its destination's tile, which walls it touches stand beside.
+		local info = worlds[4].units[4]
+		assert.equal(info.type, "fortress")
+		local unit = newUnit(info)
+		unit.x, unit.y = 43 * 8, 12 * 8
+		path:getPathPosition(unit, unit.dest)
+		path:run()
+		for _ = 1, 3 do
+			local result = path:getPathPosition(unit, unit.dest)
+			assert.equal({ result.move, result.dest.x, result.dest.y } :: { any }, { true, 43 * 8, 12 * 8 } :: { any })
+		end
+
+		-- lastTile starts as tile 0's position.
+		local corner = newUnit(info)
+		corner.x, corner.y = 0, 0
+		path:getPathPosition(corner, unit.dest)
+		path:run()
+		assert.equal(path:getPathPosition(corner, unit.dest).move, true)
+	end,
+
 	["a broken path waits for its field to finish before it is calculated again"] = function()
 		local path = load(worlds[1])
 		PathClock.maxSteps = 20
