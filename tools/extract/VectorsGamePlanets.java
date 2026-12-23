@@ -441,7 +441,11 @@ public class VectorsGamePlanets{
         c.ops.put("map", v -> map = v > 0);
         c.ops.put("debug", v -> PlanetDialog.debugSelect = v > 0);
         c.ops.put("numbers", v -> PlanetDialog.debugShowNumbers = v > 0);
-        c.ops.put("edit", v -> PlanetDialog.debugSectorAttackEdit = v > 0);
+        // what the dialog saves goes to a folder of the case's own: the game's is upstream's checkout
+        c.ops.put("edit", v -> {
+            PlanetDialog.debugSectorAttackEdit = v > 0;
+            if(!(Core.files instanceof OwnFiles)) Core.files = new OwnFiles(Core.files);
+        });
         c.ops.put("links", v -> Vars.showSectorSubmissions = v > 0);
         c.ops.put("launching", v -> d[0].launching = v > 0);
         c.ops.put("submitted", v -> { d[0].selected = serpulo.sectors.get((int)v); d[0].selected.generateEnemyBase = true; d[0].selectSector(d[0].selected); });
@@ -526,9 +530,12 @@ public class VectorsGamePlanets{
         c.ops.put("saved", v -> {
             Fi file = Core.files.local("planets/" + serpulo.name + ".json");
             told.append(file.exists() ? file.readString() : "none").append(' ');
-            file.parent().deleteDirectory();
         });
         c.after = () -> {
+            if(Core.files instanceof OwnFiles own){
+                own.folder.deleteDirectory();
+                Core.files = own.real;
+            }
             SomeNet.on = Vars.mobile = map = shift = ctrl = Vars.hadSerpuloRemaps = Vars.showSectorSubmissions = false;
             PlanetDialog.debugSelect = PlanetDialog.debugShowNumbers = PlanetDialog.debugSectorAttackEdit = false;
             held = null;
@@ -537,6 +544,24 @@ public class VectorsGamePlanets{
         };
         c.steps = steps;
         return c;
+    }
+
+    /** The game's files, but for the local ones, which are in a temporary folder. */
+    static class OwnFiles implements Files{
+        final Files real;
+        final Fi folder = Fi.tempDirectory("rodustry-planets");
+
+        OwnFiles(Files real){
+            this.real = real;
+        }
+
+        @Override public Fi get(String path, FileType type){
+            return type == FileType.local ? folder.child(path) : real.get(path, type);
+        }
+        @Override public String getExternalStoragePath(){ return real.getExternalStoragePath(); }
+        @Override public boolean isExternalStorageAvailable(){ return real.isExternalStorageAvailable(); }
+        @Override public String getLocalStoragePath(){ return folder.absolutePath() + "/"; }
+        @Override public boolean isLocalStorageAvailable(){ return true; }
     }
 
     @Test
