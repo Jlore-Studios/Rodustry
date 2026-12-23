@@ -37,7 +37,7 @@ import static rodustry.VectorsDefense.*;
 
 public class VectorsDefenseTurrets{
     /** CALL rows of the turrets' own, past VectorsDefense's. */
-    static final int HANDLE = 40, MOVER = 41;
+    static final int HANDLE = 40, MOVER = 41, DAMAGE = 42, APPLY = 43, PULL = 44;
 
     @Test
     public void write() throws Throwable{
@@ -89,6 +89,10 @@ public class VectorsDefenseTurrets{
                 @Override public boolean isValid(){ return valid; }
                 @Override public boolean targetable(Team by){ return seen; }
                 @Override public boolean inFogTo(Team by){ return hidden; }
+                @Override public boolean checkTarget(boolean air, boolean ground){ return Foe.this.ground ? ground : air; }
+                @Override public void damageContinuousPierce(float amount){ row(CALL, DAMAGE, amount); }
+                @Override public void apply(StatusEffect effect, float duration){ row(CALL, APPLY, effect.id, duration); }
+                @Override public void impulseNet(Vec2 v){ row(CALL, PULL, v.x, v.y); }
             } : new UnitEntity(){
                 @Override public float deltaX(){ return dx; }
                 @Override public float deltaY(){ return dy; }
@@ -96,6 +100,10 @@ public class VectorsDefenseTurrets{
                 @Override public boolean isValid(){ return valid; }
                 @Override public boolean targetable(Team by){ return seen; }
                 @Override public boolean inFogTo(Team by){ return hidden; }
+                @Override public boolean checkTarget(boolean air, boolean ground){ return Foe.this.ground ? ground : air; }
+                @Override public void damageContinuousPierce(float amount){ row(CALL, DAMAGE, amount); }
+                @Override public void apply(StatusEffect effect, float duration){ row(CALL, APPLY, effect.id, duration); }
+                @Override public void impulseNet(Vec2 v){ row(CALL, PULL, v.x, v.y); }
             };
             unit.type = type;
             unit.team = team;
