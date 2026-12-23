@@ -128,6 +128,7 @@ local INTERPS: { [string]: any } = {
 local function compareObject(expected: { [string]: any }, actual: any, path: string, seen: { [string]: any }): string?
 	local interp = INTERPS[expected["$class"]]
 	if interp ~= nil and type(actual) == "function" then
+		seen[path] = actual
 		local want = interp.new(expected.power)
 		for i = 0, 16 do
 			if actual(i / 16) ~= want(i / 16) then
