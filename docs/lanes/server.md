@@ -1,0 +1,108 @@
+# Lane: server
+
+See [LANES.md](../LANES.md). The game behind the Roblox demo place: the server side of M16 of [PLAN.md](../PLAN.md), in
+`roblox/server` and `roblox/shared`. `ui` has `roblox/client`, and `view` its `render` folder.
+
+## How it works
+
+One world of the public API ([API.md](../API.md)) after another, a round each, on `Runner`'s sixty steps a second.
+
+| Module | What it does |
+|---|---|
+| `server/init.server` | The demo place's entry: puts the ones below together. |
+| `server/Game` | The rounds and the players in them: `enter`, `leave`, kicks, a round's end, a world that fails. |
+| `server/Link` | The remotes: intents that are well formed and not too many go in, a player's packets go out. |
+| `server/Texts` | Between a player's intents and the world: no text gets in before the filter has seen it. |
+| `server/Code` | The words in a processor's code, for the filter. |
+| `server/TextFilter` | The filter itself, a hook. `TextService` is the default. |
+| `server/Rounds` | The demo's own map, until the API loads the game's. |
+| `shared/Plain` | An intent as bytes and back. |
+| `shared/Frames` | Packets as a stream cut into chunks, or in bundles. |
+| `client/Link` | The client's end. |
+| `client/Printed` | What a player may see of a text that a processor prints. |
+
+What goes over the remotes (`shared/Remotes`):
+
+- `Intents`, client to server: one intent, a table as `Plain` encodes it. Two types are the server's own and no world's:
+  `{ type = "enter", session, mobile?, color? }` and `{ type = "leave" }`.
+- `Packets`, server to client, reliable: the player's session, then the next chunk of the stream of packets that must
+  arrive. A packet that may be lost but is too large for an unreliable event is in it too.
+- `Snapshots`, server to client, unreliable: the session, then a bundle of packets that may be lost, 900 bytes at most.
+- `Events`, server to client: a name and its data, for what isn't the game's own. Today only `textRefused`, with why:
+  `"chat"`, `"code"`, `"filter"` or `"soon"`.
+
+## Done
+
+1. `lane/server-02-game`: the game. (The payloads lane was to do this and hadn't begun, so there is no 01.)
+
+## Decisions
+
+- **A client asks to enter.** The world would be sent to a client that is still loading otherwise. The same way it can go
+  back to its menu and come again. Each `enter` has a number, the session, and what was still on its way for an earlier
+  one is dropped. A player may enter three times at once, then once in ten seconds, since the server sends the whole
+  world each time.
+- **Intents are bytes on the wire,** not tables, so that their size is known before anything looks at them. The world
+  checks what is in them.
+- **The world waits** while nobody is in it.
+- **A new round** is a new world. The players in the old one are told `worldDataBegin`, as upstream's `WorldReloader`
+  does, and then get the new one. A round that is over shows for 12 seconds, upstream's `roundExtraTime`.
+- **A world whose update errors** is given up for a new round, with the error as a warning in the server's log. The third
+  such round in a row, each within a minute, stops the server's game: the next one would fail too.
+- **Names:** Roblox's display names, which aren't unique, but upstream's server refuses a second player of the same name.
+  That one plays as `@` and their user name, which is.
+- **Texts are filtered on their way in,** once for all readers (`GetNonChatStringForBroadcastAsync`), so the world, its
+  packets, its saves and its events hold filtered text only. The world's packets are opaque bytes that go to many
+  players, so there is no place for a filter per reader on the way out.
+- **Chat isn't carried.** Roblox's rules ask that every way players can talk to each other goes through `TextChatService`
+  (its chat guidelines: no custom remote, filtered or not). So plain messages, `/t` and `/a` are refused, and the other
+  commands go through. Roblox's own chat window stays on in the demo place.
+- **One new text a minute** for each player, from the same guidelines, on what others can read: signs, pings, processor
+  code. A text that was filtered before is not a new one, and all the texts in one snapshot's plans count as one.
+- **A processor's code** is taken as it is or not at all, since a filtered program wouldn't run. The filter sees its
+  texts, comments and names, and all its texts in a row.
+- **What a processor prints** is put together on each player's machine, so the client asks the server what it may show
+  (`Printed`). It is taken for the text of whoever last set a processor's code, which is a guess.
+- **A config that inflates** past what a processor holds is refused before the game sees it, and a player may have two
+  megabytes inflated at once and half a megabyte a second. A few hundred bytes can hold 300,000. `Zlib.inflatePrefix` has
+  a limit for this now.
+- `shared/Pieces`, one large snapshot in pieces that may be lost, isn't used any more: the API's packets are small ones
+  that stand alone. It is still there with its specs. Whoever agrees can take both out.
+
+## Next
+
+1. `lane/server-03-files`: the store for the files a player keeps, behind an interface, with `DataStoreService` as its
+   default.
+2. `lane/server-04-packs`: content packs, for each player on demand, through the content filter.
+
+## Needs
+
+- `ui`, to have the client play (its Next 1):
+  - `local link = Link.new(function(packet) provider:receive(PacketCodec.read(packet, true)) end, { textRefused = ... })`
+    and `HostNet.new(function(intent) link:send(intent) end)`. `Outbox` makes the tables that `link:send` takes.
+  - The `ConnectPacket` that `NetClient` sends is `link:enter({ mobile, color })`, and a client that disconnects calls
+    `link:leave()`.
+  - `Outbox.QUIET` still drops `connectConfirm`, without which nobody is ever in the game, and `requestBlockSnapshot`.
+  - Say why a text wasn't taken (`textRefused`).
+  - The chat box: `TextChannel:SendAsync` for what a player says, and `TextChatService.MessageReceived` into
+    `ChatFragment`. What starts with `/`, but for `/t` and `/a`, is a `sendChatMessage` intent. Until then
+    Roblox's own chat window does.
+- `view` or `ui`, whoever draws the text of a message block or of a display's `print`: draw `printed:get(text)`
+  (`client/Printed`), not the text itself. Nothing draws either today.
+- `api`:
+  - Who may see a map's name and a schematic's, once worlds have them: those texts go through `Texts` too.
+  - The game's own maps and the modes, for `Rounds`.
+
+## Only Roblox Studio can show
+
+- That a world of some 100 KB arrives well in chunks of 60,000 bytes. Roblox gives no limit for a `RemoteEvent`.
+- How long `TextService` takes, and what it leaves of a long list of words in one text (`Code.words`). Its limits aren't in
+  the docs.
+- That `TextService` takes a user's texts for the author's while the author is in the server, and what it does when a
+  printed text's author has left.
+- What a step costs on a Roblox server with a full place.
+
+## Open problems
+
+- **Pictures:** a canvas block and a processor's display let a player draw what others see, and no filter of Roblox's reads
+  a drawing. A place that shows them says so in its content questionnaire (free-form user creation), or bans the blocks. A
+  person has to decide it.

@@ -1,16 +1,22 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- The demo place's two entry scripts, run under Lune (tests/roblox/host.luau): the server ticks, and the client draws
--- its scene through the real draw list, renderer and parts, and the interface over it.
+-- The demo place's two entry scripts, run under Lune (tests/roblox/host.luau): the server has its world, which a player
+-- joins, and the client draws its scene through the real draw list, renderer and parts, and the interface over it.
 
+local Api = require("../../src/api")
 local assert = require("../assert")
+local Groups = require("../../src/core/gen/Groups") :: any
+local Host = require("../../src/api/Host")
 local host = require("./host")
 local keep = require("../keep")
 local FileSystem = require("../../src/core/java/FileSystem") :: any
+local PacketCodec = require("../../src/net/PacketCodec") :: any
+local place = require("./place")
 local players = require("./players")
 local roblox: any = require("@lune/roblox")
 local Core = require("../../src/core/arc/Core") :: any
 local Space = require("../../roblox/shared/Space")
+local Team = require("../../src/core/game/Team") :: any
 local Vars = require("../../src/core/Vars") :: any
 
 local function signal(): any
@@ -23,26 +29,101 @@ local function signal(): any
 end
 
 local tests = {
-	["the server counts its ticks and spawns no characters"] = function()
-		local world = host.new()
+	["a player joins the demo place's world, and its waves come"] = function()
+		local it = place.new()
+		local world = it.server
 		local heartbeat = signal()
-		local attributes: { [string]: any } = {}
 		world.services.RunService = { Heartbeat = heartbeat }
-		world.services.Players = { CharacterAutoLoads = true, PlayerRemoving = host.signal() }
 		world.services.ServerStorage = roblox.Instance.new("Folder")
-		local remote: any = {}
-		function world.makers.RemoteFunction(): any
-			return remote
+		local ok, err = xpcall(function()
+			world.load("roblox/server/init.server")
+			-- Players are units, not characters.
+			assert.equal(world.services.Players.CharacterAutoLoads, false)
+			assert.equal(it.functions.RodustryFiles.OnServerInvoke({}, "locales"), nil)
+			assert.truthy(it.functions.RodustryPrinted ~= nil)
+			heartbeat.fire(3 / 60)
+			assert.equal(Vars.state.updateId, 0)
+
+			local ana = it.machine("ana")
+			ana.link:enter({})
+			ana.link:send({ type = "connectConfirm" })
+			assert.equal(PacketCodec.read(ana.packets[1], true).kind.name, "WorldStream")
+			heartbeat.fire(3 / 60)
+			assert.equal(Vars.state.updateId, 3)
+			for _ = 1, 60 do
+				heartbeat.fire(1 / 60)
+			end
+			assert.equal(Vars.state.updateId, 63)
+			assert.truthy(#it.loose > 0)
+			local player = Groups.player:index(0)
+			assert.equal(player.unit.type.name, "alpha")
+			assert.equal(player.team:core().items:get(Vars.content:item("copper")), 500)
+
+			-- A text goes through the filter, and what isn't taken is told.
+			ana.link:send({ type = "sendChatMessage", message = "/votekick a bad one" })
+			assert.equal(#it.asked, 1)
+			ana.link:send({ type = "sendChatMessage", message = "hello" })
+			assert.equal(ana.events, { { "textRefused", "chat" } })
+
+			-- The first wave comes out of the spawn, and finds a way to the core that isn't through rock.
+			assert.equal(Vars.spawner:getSpawns().size, 1)
+			Vars.state.wavetime = 1
+			local core = player.team:core()
+			local nearest = math.huge
+			for _ = 1, 60 * 4 do
+				for _ = 1, 15 do
+					heartbeat.fire(1 / 60)
+				end
+				for _, unit in Groups.unit do
+					if unit.team == Vars.state.rules.waveTeam then
+						nearest = math.min(nearest, unit:dst(core))
+					end
+				end
+				if nearest < 40 * 8 then
+					break
+				end
+			end
+			assert.truthy(nearest < 40 * 8, tostring(nearest))
+
+			world.services.Players.PlayerRemoving:fire(ana.player)
+			local tick = Vars.state.updateId
+			heartbeat.fire(1 / 60)
+			assert.equal(Vars.state.updateId, tick)
+			assert.equal(#world.warnings, 0)
+		end, debug.traceback)
+		local current = Host.current()
+		if current ~= nil then
+			current:leave()
 		end
-		world.workspace.SetAttribute = function(_self: any, name: string, value: any)
-			attributes[name] = value
+		if not ok then
+			error(err, 0)
 		end
-		world.load("roblox/server/init.server")
-		heartbeat.fire(3 / 60)
-		assert.equal(attributes.RodustryTicks, 3)
-		assert.equal(world.services.Players.CharacterAutoLoads, false)
-		assert.equal(remote.OnServerInvoke({}, "locales"), nil)
-		assert.equal(#world.warnings, 0)
+	end,
+
+	["the demo's map has what a player needs"] = function()
+		local rounds = require("../../roblox/server/Rounds")
+		local first, second = rounds(1), rounds(2)
+		assert.equal({ first.seed, second.seed }, { 1, 2 })
+		local world = Api.createWorld(first)
+		local ok, err = xpcall(function()
+			local ores: { [string]: number } = {}
+			local core = Team.sharded:core().tile
+			for _, tile in Vars.world.tiles do
+				local ore = if tile:drop() ~= nil and tile:block().name == "air" then tile:drop().name else nil
+				-- What is far is no use at the start.
+				if ore ~= nil and math.abs(tile.x - core.x) + math.abs(tile.y - core.y) < 60 then
+					ores[ore] = (ores[ore] or 0) + 1
+				end
+			end
+			for _, name in { "copper", "lead", "sand", "coal", "scrap", "titanium" } do
+				assert.truthy((ores[name] or 0) >= 20, `{name}: {ores[name]}`)
+			end
+			assert.equal(world:status().teams, { "sharded" })
+		end, debug.traceback)
+		world:close()
+		if not ok then
+			error(err, 0)
+		end
 	end,
 
 	["the client shows its scene and moves only what turns"] = function()

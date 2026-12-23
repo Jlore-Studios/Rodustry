@@ -53,6 +53,7 @@ return {
 				"héllo\0",
 				{},
 				{ 1, "two", { 3 } },
+				{ 0.5, 1, true, 2.5, "x" },
 				{ type = "tileConfig", build = { x = 1, y = 2 }, value = { points = { { x = -1, y = 0 } } } },
 				deep(Plain.MOST_DEPTH),
 			} :: { any }
@@ -67,11 +68,27 @@ return {
 		local got = Plain.decode(Plain.encode({ bytes = sent }))
 		assert.equal(buffer.tostring(got.bytes), buffer.tostring(sent))
 		assert.equal(buffer.len(Plain.encode(bytes(0, 1))), 5)
-		-- The same record is the same bytes, whatever order it was made in.
+		-- An int takes four bytes after its tag, and any other number eight.
+		for _, int in { 0, 1, 3, -7, 2147483647, -2147483648 } do
+			assert.equal(buffer.len(Plain.encode(int)), 5, tostring(int))
+		end
+		for _, float in { 0.5, 2147483648, -2147483649, math.huge, -0 } do
+			assert.equal(buffer.len(Plain.encode(float)), 9, tostring(float))
+		end
+		-- A record's fields go by their names, whatever order it was made in.
 		assert.equal(
-			buffer.tostring(Plain.encode({ a = 1, b = 2, c = 3 })),
-			buffer.tostring(Plain.encode({ c = 3, b = 2, a = 1 }))
+			buffer.tostring(Plain.encode({ g = true, c = false, f = true, a = true, e = true, b = true, d = true })),
+			"\7\7\1a\1\1b\1\1c\0\1d\1\1e\1\1f\1\1g\1"
 		)
+		local wide = { [string.rep("n", 255)] = 1 }
+		for i = 1, 254 do
+			wide[`field {i}`] = i
+		end
+		assert.equal(Plain.decode(Plain.encode(wide)), wide)
+		wide.more = 1
+		assert.errors(function()
+			Plain.encode(wide)
+		end, "255 fields")
 	end,
 
 	["what isn't plain data can't be sent"] = function()
