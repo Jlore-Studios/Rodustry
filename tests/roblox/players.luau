@@ -74,6 +74,8 @@ export type Player = {
 	hear: ((intent: { [string]: any }) -> ())?,
 	remotes: { [string]: any },
 	about: { Value: string },
+	-- What the place says of the way in and out (Remotes.Said).
+	said: any,
 	-- The files kept from the last visit, whether what changes is kept, and the changes, as the client sent them.
 	kept: { [string]: buffer },
 	saving: boolean,
@@ -179,6 +181,10 @@ function players.setup(): Player
 	player.sent, player.remotes, player.about = {}, {}, { Value = "" }
 	for _, name in { "Events", "Packets", "Snapshots" } do
 		player.remotes[name] = host.signal()
+	end
+	player.said = { straight = false, leaves = false }
+	world.load("roblox/shared/Remotes").said = function(): any
+		return player.said
 	end
 	world.load("roblox/shared/Remotes").wait = function(): any
 		local ends: any = {

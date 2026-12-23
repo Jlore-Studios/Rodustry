@@ -63,6 +63,14 @@ export type Options = {
 	store: Store.Interface?,
 	-- Images, sounds and Instances that show the content (server/Packs). A world's own content is an option of its round.
 	packs: { Packs.Pack }?,
+	-- Whether players go straight into the world, without the main menu: they don't, if nil.
+	straight: boolean?,
+	-- Which entries the main menu has, by name (Server.MENU), and the menu in the world (Server.PAUSED): all, if nil.
+	menu: { string }?,
+	paused: { string }?,
+	-- Hears a player who has left the world and is done here, for the place to send them elsewhere. Their screen waits for it.
+	-- Those who leave see the main menu, if nil.
+	onLeave: ((player: Player) -> ())?,
 	-- Hears each event of the world.
 	onEvent: ((event: any) -> ())?,
 }
@@ -77,6 +85,10 @@ local OPTIONS: { [string]: string } = {
 	mayEnter = "function",
 	store = "table",
 	packs = "table",
+	straight = "boolean",
+	menu = "table",
+	paused = "table",
+	onLeave = "function",
 	onEvent = "function",
 }
 
@@ -110,6 +122,34 @@ export type Server = typeof(setmetatable(
 -- One place has one server, and its remotes one pair of ends.
 local started = false
 
+-- The names of the menus' entries. Rodustry's main menu has no Steam workshop.
+Server.MENU = table.freeze({
+	"campaign",
+	"join",
+	"custom",
+	"load",
+	"schematics",
+	"database",
+	"about",
+	"editor",
+	"mods",
+	"settings",
+	"quit",
+})
+-- On a phone "database" is in the place of "load".
+Server.PAUSED = table.freeze({ "settings", "save", "load", "database", "host", "quit" })
+
+local function checkEntries(name: string, entries: { string }?, all: { string })
+	if entries == nil then
+		return
+	end
+	for _, entry in entries do
+		if table.find(all, entry) == nil then
+			error(`Rodustry: the option "{name}" has no entry "{tostring(entry)}"`, 0)
+		end
+	end
+end
+
 local function check(options: Options)
 	if type(options) ~= "table" then
 		error("Rodustry: start takes a table of options", 0)
@@ -133,6 +173,8 @@ local function check(options: Options)
 	if options.most ~= nil and not (options.most >= 1 and options.most % 1 == 0) then
 		error(`Rodustry: the option "most" is a whole number from 1`, 0)
 	end
+	checkEntries("menu", options.menu, Server.MENU)
+	checkEntries("paused", options.paused, Server.PAUSED)
 end
 
 -- What a playlist (server/Playlist) plays, as `rounds`: { mode?, maps?, seed?, read? }.
@@ -246,11 +288,20 @@ local function start(options: Options): Server
 		end
 	)
 	texts:serve()
-	local link = Link.new(function(player: Player, intent: buffer)
-		if current ~= nil then
-			current:take(player, intent)
-		end
-	end, os.clock)
+	local link = Link.new(
+		function(player: Player, intent: buffer)
+			if current ~= nil then
+				current:take(player, intent)
+			end
+		end,
+		os.clock,
+		{
+			straight = options.straight == true,
+			leaves = options.onLeave ~= nil,
+			menu = options.menu,
+			paused = options.paused,
+		}
+	)
 	local playing = Game.new({
 		link = link,
 		texts = texts,
@@ -263,6 +314,7 @@ local function start(options: Options): Server
 		most = options.most or Players.MaxPlayers,
 		isAdmin = options.isAdmin,
 		mayEnter = options.mayEnter,
+		onLeave = options.onLeave,
 		isOwner = if options.campaign ~= nil then options.campaign.isOwner else nil,
 		onEvent = if campaign == nil
 			then options.onEvent

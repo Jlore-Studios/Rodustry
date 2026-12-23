@@ -22,6 +22,8 @@ export type Place = {
 	-- The remote events, by name, and the bundle of each unreliable event that went out.
 	remotes: { [string]: any },
 	loose: { buffer },
+	-- What the place says of the way in and out (Remotes.Said).
+	said: any,
 	machine: (name: string, shown: string?, id: number?) -> Machine,
 	-- How often the server had the classes settled. They aren't: specs share a process (api/Settle.spec).
 	settled: number,
@@ -62,7 +64,8 @@ function place.new(): Place
 	end
 	-- A value, which every machine has as soon as the server sets it.
 	self.remotes.About = { Value = "" }
-	server.load("roblox/shared/Remotes").create = function(): any
+	server.load("roblox/shared/Remotes").create = function(said: any): any
+		self.said = said
 		return self.remotes
 	end
 	function server.makers.RemoteFunction(): any

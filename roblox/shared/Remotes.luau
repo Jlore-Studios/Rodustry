@@ -10,6 +10,9 @@
 --              session, then a bundle of them (Frames.luau).
 --   About      a StringValue: what the server says of itself to whoever isn't in its world (NetworkIO.writeServerData),
 --              as Base64. Roblox brings it to every client.
+--
+-- The folder's attributes are what the place says of the way into the world and out of it (Said). They are set before a
+-- client can find the folder, and don't change.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Remotes = {}
@@ -24,8 +27,12 @@ export type Remotes = {
 	About: StringValue,
 }
 
+-- straight: into the world at once, without the main menu. leaves: the server hears of who leaves the world, and the place
+-- sends them elsewhere. menu, paused: which entries the main menu and the menu in the world have, all if nil.
+export type Said = { straight: boolean, leaves: boolean, menu: { string }?, paused: { string }? }
+
 -- The server's: makes them.
-function Remotes.create(): Remotes
+function Remotes.create(said: Said?): Remotes
 	local folder = Instance.new("Folder")
 	folder.Name = FOLDER
 	local intents = Instance.new("RemoteEvent")
@@ -43,6 +50,12 @@ function Remotes.create(): Remotes
 	local about = Instance.new("StringValue")
 	about.Name = "About"
 	about.Parent = folder
+	if said ~= nil then
+		folder:SetAttribute("Straight", said.straight)
+		folder:SetAttribute("Leaves", said.leaves)
+		folder:SetAttribute("Menu", if said.menu ~= nil then table.concat(said.menu, ",") else nil)
+		folder:SetAttribute("Paused", if said.paused ~= nil then table.concat(said.paused, ",") else nil)
+	end
 	-- Last, so that a client that finds the folder finds them all.
 	folder.Parent = ReplicatedStorage
 	return { Intents = intents, Events = events, Packets = packets, Snapshots = snapshots, About = about }
@@ -57,6 +70,24 @@ function Remotes.wait(): Remotes
 		Packets = folder:WaitForChild("Packets") :: RemoteEvent,
 		Snapshots = folder:WaitForChild("Snapshots") :: UnreliableRemoteEvent,
 		About = folder:WaitForChild("About") :: StringValue,
+	}
+end
+
+-- A client's: what the place says, for which it waits as for the remotes.
+function Remotes.said(): Said
+	local folder = ReplicatedStorage:WaitForChild(FOLDER)
+	local function list(name: string): { string }?
+		local text = folder:GetAttribute(name)
+		if type(text) ~= "string" then
+			return nil
+		end
+		return if text == "" then {} else string.split(text, ",")
+	end
+	return {
+		straight = folder:GetAttribute("Straight") == true,
+		leaves = folder:GetAttribute("Leaves") == true,
+		menu = list("Menu"),
+		paused = list("Paused"),
 	}
 end
 
