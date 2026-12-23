@@ -1227,4 +1227,34 @@ return {
 		assert.equal(hidden, 1)
 		assert.equal(children.size, 1)
 	end),
+
+	["a popup stays out of the scene's margins"] = editor(function()
+		local canvas = LCanvas.canvas
+		canvas:addLStatement(LStatements.OperationStatement.new())
+		onScene(true)
+		local scene = Core.scene
+		local op = all(Button, body(canvas.statements:getChildren():first()))[1]
+		local function top(rows: number): (number, number)
+			LStatement.showSelectTable(op, function(t: any)
+				for _ = 1, rows do
+					t:add("text"):height(38):row()
+				end
+			end)
+			frames(3)
+			local popup_ = onTop()
+			local at, low = popup_:getY(Align.top), popup_:getY(Align.bottom)
+			closePopup()
+			return at, low
+		end
+		size(1300, 400)
+		scene:resize(1300, 400)
+		-- As upstream, without margins: the whole screen.
+		local high, low = top(20)
+		assert.equal({ high, low }, { 400, 0 })
+		scene.marginTop, scene.marginBottom = 58, 10
+		high, low = top(20)
+		assert.equal({ high, low }, { 342, 10 })
+		high, low = top(8)
+		assert.truthy(high <= 342 and low >= 10)
+	end),
 }

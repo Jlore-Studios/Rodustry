@@ -454,13 +454,19 @@ function LStatement.showAlignSelect(b: any, current: number, setter: (number) ->
 	end)
 end
 
--- showSelectTable's table: no larger than the screen.
+-- showSelectTable's table: no larger than the screen. Where the scene has a margin at its top or bottom (Roblox's top bar,
+-- whose touches the game never hears), it stays out of that too.
+local function shownHeight(): number
+	local scene = Core.scene :: any
+	return f32(Core.graphics:getHeight() - scene.marginTop - scene.marginBottom)
+end
+
 local SelectTable: any = setmetatable({}, Table)
 SelectTable.__index = SelectTable
 SelectTable.__newindex = (Element :: any).__newindex
 
 function SelectTable.getPrefHeight(self: any): number
-	return Num.min(Table.getPrefHeight(self), Core.graphics:getHeight())
+	return Num.min(Table.getPrefHeight(self), shownHeight())
 end
 
 function SelectTable.getPrefWidth(self: any): number
@@ -509,10 +515,15 @@ function LStatement.showSelectTable(b: any, hideCons: (any, () -> ()) -> (), hid
 		if t:getWidth() > scene:getWidth() then
 			t:setWidth(Core.graphics:getWidth())
 		end
-		if t:getHeight() > scene:getHeight() then
-			t:setHeight(Core.graphics:getHeight())
+		if t:getHeight() > shownHeight() then
+			t:setHeight(shownHeight())
 		end
 		t:keepInStage()
+		if t:getY(Align.top) > scene:getHeight() - scene.marginTop then
+			t:setPosition(t:getX(Align.top), f32(scene:getHeight() - scene.marginTop), Align.top)
+		elseif t:getY(Align.bottom) < scene.marginBottom then
+			t:setPosition(t:getX(Align.bottom), scene.marginBottom, Align.bottom)
+		end
 		t:invalidateHierarchy()
 		t:pack()
 	end)
