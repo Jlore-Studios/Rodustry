@@ -24,6 +24,7 @@ local TextButton = require("../src/core/arc/scene/ui/TextButton")
 local Throwable = require("../src/core/java/Throwable")
 local Vars = require("../src/core/Vars") :: any
 local Sector = require("../src/core/type/Sector")
+local World = require("../src/core/core/World") :: any
 local entities = require("./entities")
 local screens = require("./screens")
 
@@ -161,9 +162,15 @@ end
 function savedialogs.game()
 	table.clear(case)
 	case.client, case.server, case.online, case.tests, case.high = false, false, false, false, false
+	-- what a game came to is told in numbers
+	local outline = Fonts.outline:getData()
+	local letter = outline:getGlyph(string.byte("a"))
+	for _, ch in { string.byte("0123456789", 1, -1) } do
+		outline:setGlyph(ch, letter)
+	end
 	-- as UI.loadSync leaves them
 	Fonts.def:getData().markupEnabled = true
-	Fonts.outline:getData().markupEnabled = true
+	outline.markupEnabled = true
 	Vars.net = {
 		active = function(): boolean
 			return case.online
@@ -236,6 +243,13 @@ function savedialogs.game()
 		end,
 	}
 	ui.hudfrag = {}
+	-- a world without a tile, so none has a zone for cores
+	Vars.world = World.new()
+	Vars.indexer = {
+		isBlockPresent = function(): boolean
+			return false
+		end,
+	}
 	Vars.logic = {
 		reset = function()
 			tell("resets")

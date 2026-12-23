@@ -40,15 +40,15 @@ return keep({}, {
 			stats.buildingsBuilt = 10
 			stats.buildingsDestroyed = 0
 			stats.buildingsDeconstructed = 9
-			Vars.ui.hudfrag.shown = true
+			Vars.ui.hudfrag.shownField = true
 			Time.delta = 1
 			dialogs.all = { GameOverDialog.new() }
 		end, {
 			winner = function(v: number)
-				dialogs.all[1]:showWinner(if v < 0 then nil else Team.get(v))
+				dialogs.all[1]:show(if v < 0 then nil else Team.get(v))
 			end,
 			hud = function()
-				tell(`{Vars.ui.hudfrag.shown} {Vars.state.afterGameOver}`)
+				tell(`{Vars.ui.hudfrag.shownField} {Vars.state.afterGameOver}`)
 			end,
 			pvp = function(v: number)
 				Vars.state.rules.pvp = v > 0
