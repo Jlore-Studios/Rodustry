@@ -99,6 +99,10 @@ public class VectorsUiInit{
                 case 14 -> Vars.ui.bans.show();
                 case 15 -> Vars.ui.admins.show();
                 case 16 -> Vars.ui.traces.show(Vars.player, new Administration.TraceInfo("a", "b", "c", true, false, 2, 1, new String[]{"a", "b"}, new String[]{"c"}));
+                case 17 -> Vars.ui.load.show();
+                case 18 -> Vars.ui.paused.show();
+                case 19 -> Vars.ui.restart.show(mindustry.game.Team.sharded);
+                case 20 -> Vars.ui.schematics.show();
             }
         };
         ArrayList<Object> steps = new ArrayList<>(List.of("do", 0, "do", 1, "act", 0.1, "draw", 0, "state", PLAYING, "act", 0.1, "draw", 0, "act", 0.1, "state", MENU, "act", 0.1, "do", 2, "act", 0.1, "do", 3, "act", 0.1, "state", PLAYING, "act", 0.1, "do", 2, "draw", 0, "act", 0.1));
@@ -112,6 +116,9 @@ public class VectorsUiInit{
             if(i > 5) Collections.addAll(steps, "draw", 0);
             Collections.addAll(steps, "do", 11);
         }
+        // and in a game
+        Collections.addAll(steps, "state", PLAYING);
+        for(int i = 17; i <= 20; i++) Collections.addAll(steps, "do", i, "act", 0.5, "draw", 0, "do", 11, "act", 0.5);
         Case c = scene(root -> {
             Vars.mobile = mobile;
             Version.build = 160;
@@ -142,6 +149,7 @@ public class VectorsUiInit{
                 VectorsUiFragments.set(Vars.mods, Mods.class, "mods", new Seq<Mods.LoadedMod>());
                 Vars.maps = blank(mindustry.maps.Maps.class);
                 VectorsUiFragments.set(Vars.maps, mindustry.maps.Maps.class, "maps", new Seq<mindustry.maps.Map>());
+                Vars.schematics = new Schematics();
                 Vars.control.input = new Plain();
                 Vars.logic = blank(Logic.class);
                 Vars.spawner = blank(mindustry.ai.WaveSpawner.class);
@@ -194,6 +202,8 @@ public class VectorsUiInit{
         c.after = () -> {
             Vars.mobile = false;
             Events.clear();
+            // the labels of the game's end turn it on, and the fonts are the next case's too
+            mindustry.ui.Fonts.outline.getData().markupEnabled = false;
         };
         return c;
     }

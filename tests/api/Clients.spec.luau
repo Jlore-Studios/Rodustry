@@ -170,6 +170,31 @@ local function play(moments: { { sent: { any }, game: any } }, check: (loads: nu
 end
 
 return keep({ Core, Vars }, {
+	["a node's links that a player clears are cleared for the others too"] = closing(function()
+		local world = create()
+		for _, id in { "a", "b" } do
+			world:join({ id = id, name = id, client = true })
+			world:apply(id, { type = "connectConfirm" })
+		end
+		for x, name in { [14] = "power-node", [17] = "battery" } do
+			Vars.world:tile(x, 10):setNet(Vars.content:block(name), Team.sharded, 0)
+		end
+		world:step(40)
+		local node = Vars.world:build(14, 10)
+		local function set(points: { any })
+			world:packets("b")
+			local value = { points = points }
+			assert.equal(
+				{ world:apply("a", { type = "tileConfig", build = { x = 14, y = 10 }, value = value }) },
+				{ true }
+			)
+			assert.equal(node.power.links.size, #points)
+			assert.equal(count(world:packets("b"), "tileConfig"), 1)
+		end
+		set({ { x = 3, y = 0 } })
+		set({})
+	end),
+
 	["a player with a client is sent the world, and is in once the client says so"] = closing(function()
 		local world = create()
 		assert.equal({ world:join({ id = "a", name = "Ana", client = true }) }, { true })

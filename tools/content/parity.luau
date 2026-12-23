@@ -66,6 +66,10 @@ local function written(v: any): string
 	return tostring(v)
 end
 
+-- Set while content that init hasn't seen is compared. What init puts in its class (a unit's weapons, a block's
+-- consumers) is until then a plain table that names it.
+local beforeInit = false
+
 -- Set while a comparison only asks whether two values match: the words of its answer are thrown away, and showing a
 -- class writes the whole of it out.
 local quiet = false
@@ -140,6 +144,16 @@ local RENAMED: { [string]: { [string]: string } } = {
 	},
 }
 
+-- The port's name for a Java field: the one RENAMED gives it, or with "Field" after it where a method has the name.
+local function heldAs(renamed: { [string]: string }?, actual: any, key: string): string
+	if renamed ~= nil and renamed[key] ~= nil then
+		return renamed[key]
+	elseif rawget(actual, key) == nil and type(actual[key]) == "function" then
+		return key .. "Field"
+	end
+	return key
+end
+
 local compare: (expected: any, actual: any, path: string, seen: { [string]: any }) -> string?
 
 -- An object's fields, sorted, without the markers. The dump doesn't change (lib.decode freezes it), so they are found
@@ -176,6 +190,19 @@ local function compareObject(expected: { [string]: any }, actual: any, path: str
 	if ContentData.isStandIn(actual) then
 		return `{path}: {expected["$class"]} isn't ported (a stand-in)`
 	end
+	-- Its class, if the port has it: an anonymous class that only sets fields is its superclass, and one that overrides
+	-- a method is a subclass of it.
+	local module = ContentData.module(expected["$extends"] or expected["$class"])
+	if module ~= nil then
+		local class = getmetatable(actual)
+		while class ~= module and expected["$overrides"] ~= nil and #expected["$overrides"] > 0 and class ~= nil do
+			class = getmetatable(class)
+		end
+		local waits = beforeInit and getmetatable(actual) == nil and actual["$class"] == expected["$class"]
+		if class ~= module and not waits then
+			return `{path}: expected a {expected["$class"]}, got another class`
+		end
+	end
 	seen[path] = actual
 	if expected["$class"] == "arc.struct.Bits" and getmetatable(actual) == Bits then
 		-- A Bits: its words, which the port keeps as halves.
@@ -192,7 +219,7 @@ local function compareObject(expected: { [string]: any }, actual: any, path: str
 	end
 	local renamed = RENAMED[expected["$class"]] or RENAMED[expected["$extends"]]
 	for _, key in fieldNames(expected) do
-		local held = if renamed ~= nil and renamed[key] ~= nil then renamed[key] else key
+		local held = heldAs(renamed, actual, key)
 		local want, got = expected[key], (actual :: any)[held]
 		if not same(want, got) then
 			local why = compare(want, got, `{path}.{key}`, seen)
@@ -560,9 +587,28 @@ local function entriesOf(typeName: string): { { [string]: any } }
 	return entries :: { { [string]: any } }
 end
 
--- Whether a value matches the dump's: nil if it does, or why not.
-function parity.compare(expected: any, actual: any): string?
-	return compare(expected, actual, "", { [""] = actual })
+-- Whether a value matches the dump's: nil if it does, or why not. early says that no init has seen it.
+function parity.compare(expected: any, actual: any, early: boolean?): string?
+	beforeInit = early == true
+	local why = compare(expected, actual, "", { [""] = actual })
+	beforeInit = false
+	return why
+end
+
+-- The fields of an object's entry (with its $class) that the port's object has otherwise, sorted, and why.
+function parity.fields(entry: { [string]: any }, actual: any): { { field: string, why: string } }
+	local out = {}
+	local seen = { [""] = actual }
+	local renamed = RENAMED[entry["$class"]] or RENAMED[entry["$extends"]]
+	for _, key in fieldNames(entry) do
+		local held = heldAs(renamed, actual, key)
+		local want, got = entry[key], actual[held]
+		local why = if same(want, got) then nil else compare(want, got, `.{key}`, seen)
+		if why then
+			table.insert(out, { field = key, why = why })
+		end
+	end
+	return out
 end
 
 -- Every mismatch in the types not pending whole, with how many entries were compared.
@@ -589,15 +635,11 @@ function parity.mismatches(skip: { [string]: boolean }): ({ Mismatch }, number)
 						why = `{class} isn't ported (a stand-in)`,
 					})
 				else
-					local seen = { [""] = actual }
-					local renamed = RENAMED[entry["$class"]] or RENAMED[entry["$extends"]]
-					for _, key in fieldNames(entry) do
-						local held = if renamed ~= nil and renamed[key] ~= nil then renamed[key] else key
-						local want, got = entry[key], actual[held]
-						local why = if same(want, got) then nil else compare(want, got, `.{key}`, seen)
-						if why then
-							table.insert(out, { type = typeName, ref = ref, class = class, field = key, why = why })
-						end
+					for _, found in parity.fields(entry, actual) do
+						table.insert(
+							out,
+							{ type = typeName, ref = ref, class = class, field = found.field, why = found.why }
+						)
 					end
 				end
 			end

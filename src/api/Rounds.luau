@@ -4,6 +4,7 @@
 -- its maps itself and plays round after round. This turns the options into one, tells what happens as plain events, and
 -- says how the round stands.
 local Events = require("../core/arc/Events")
+local Files = require("./Files")
 local HexConfig = require("../core/modes/HexConfig")
 local HexPvp = require("../core/modes/HexPvp")
 local ModeEvents = require("../core/modes/ModeEvents")
@@ -15,9 +16,6 @@ local TowerMaps = require("../core/modes/TowerMaps")
 local Vars: any = require("../core/Vars")
 
 local Rounds = {}
-
--- The longest side of a map in upstream's editor: MapResizeDialog.maxSize.
-Rounds.MAX_SIZE = 800
 
 export type HexPlace = { player: string, name: string, team: string, place: number, hexes: number, fell: number? }
 
@@ -128,8 +126,8 @@ local function checkMaps(maps: any): any
 				fail(`maps[{i}] is a table with a {field}, a {kind}`)
 			end
 		end
-		number(`{map.name}'s width`, map.width, 3, Rounds.MAX_SIZE)
-		number(`{map.name}'s height`, map.height, 3, Rounds.MAX_SIZE)
+		number(`{map.name}'s width`, map.width, 3, Files.MAX_SIZE)
+		number(`{map.name}'s height`, map.height, 3, Files.MAX_SIZE)
 		if names[map.name] then
 			fail(`two maps are called "{map.name}"`)
 		elseif #map.path < 2 then
@@ -167,11 +165,11 @@ function Rounds.new(options: any, loadPacks: (planet: string) -> (), setRules: (
 		end
 		local config = configOf(HexConfig, options.config)
 		number("rings in config", config.rings, 0, 20)
-		number("spacing in config", config.spacing, 1, Rounds.MAX_SIZE)
+		number("spacing in config", config.spacing, 1, Files.MAX_SIZE)
 		mode = HexPvp.new(Vars.logic, config)
-		if mode.grid.size > Rounds.MAX_SIZE then
+		if mode.grid.size > Files.MAX_SIZE then
 			mode:stop()
-			fail(`the hexes make a map of {mode.grid.size} tiles a side, and {Rounds.MAX_SIZE} is the most`)
+			fail(`the hexes make a map of {mode.grid.size} tiles a side, and {Files.MAX_SIZE} is the most`)
 		end
 	else
 		local config = configOf(TowerConfig, options.config)

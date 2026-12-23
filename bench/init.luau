@@ -4,18 +4,21 @@
 --   lune run bench [name ...]              each scenario once, against bench/baseline.json
 --   lune run bench save [name ...]         writes the baseline, the run in the middle of three
 --   lune run bench profile <name>          where a scenario's time goes, by function (allocations <name>: its garbage)
+--   lune run bench clients [name ...]      what clients cost: a late join, and the bytes each is sent (joins <name>: a
+--                                          join's profile)
 --   lune run bench compare <folder> [name ...]   this checkout against another one, tick by tick
 -- Options: --runs <n>, how many runs to take the middle of; --as server|native|none, how modules are compiled (loader).
 -- Fails on a world that ends another way than the baseline's, and on more than twice its time. Run nothing else
 -- meanwhile. Each run is a process of its own.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
+local clients = require("@self/clients")
 local json = require("./tools/json")
 local loader = require("@self/loader")
 local Profiler = require("@self/Profiler")
 local stats = require("@self/stats")
 
-local SCENARIOS = { "serpulo", "hex", "tower" }
+local SCENARIOS = { "serpulo", "hex", "tower", "logic" }
 local BASELINE = "bench/baseline.json"
 
 type Scenario = {
@@ -27,6 +30,8 @@ type Scenario = {
 	stop: (world: any) -> (),
 	standing: () -> number,
 	act: (world: any, tick: number) -> (),
+	-- Of what a scenario does outside of the world, to go with the world's hash.
+	hash: (() -> string)?,
 }
 
 local function fail(message: string): never
@@ -87,7 +92,7 @@ local function measure(name: string, kind: loader.Kind): (stats.Run, { number })
 		start = start,
 		buildings = scenario.standing(),
 		units = world:status().units,
-		hash = world:hash(),
+		hash = world:hash() .. (if scenario.hash ~= nil then `-{scenario.hash()}` else ""),
 		speed = stats.percentile(pulses, 0.5),
 	}
 	scenario.stop(world)
@@ -162,6 +167,20 @@ local function runs(name: string, kind: string, count: number): stats.Run
 	return stats.median(all)
 end
 
+-- A profile's rows by their own time and in total, for each of `count` ticks or joins.
+local function printProfile(profiler: Profiler.Profiler, title: string, each: string, count: number, memory: boolean)
+	local scale = (if memory then 1 else 1000) / count
+	for _, by in { "own", "total" } do
+		print(`\n{title}, by {by}. For each {each}:`)
+		print(if memory then "   own KB  total KB      calls" else "   own ms  total ms      calls")
+		for _, one in profiler:top(by :: any, if by == "own" then 50 else 60) do
+			print(
+				string.format("%9.3f %9.3f %10.1f  %s", one.own * scale, one.total * scale, one.calls / count, one.name)
+			)
+		end
+	end
+end
+
 local command = "run"
 local names: { string } = {}
 local kind = "server"
@@ -184,7 +203,7 @@ do
 			if kind ~= "server" and kind ~= "native" and kind ~= "none" then
 				fail("--as takes server, native or none")
 			end
-		elseif i == 1 and (arg == "save" or arg == "profile" or arg == "allocations" or arg == "one") then
+		elseif i == 1 and table.find({ "save", "profile", "allocations", "clients", "joins", "one" }, arg) then
 			command = arg
 		elseif i == 1 and arg == "compare" then
 			command = arg
@@ -202,7 +221,8 @@ do
 	end
 end
 if #names == 0 then
-	names = SCENARIOS
+	-- `logic` has no players.
+	names = if command == "clients" then { "serpulo", "hex", "tower" } else SCENARIOS
 end
 
 if command == "save" and kind ~= "server" then
@@ -256,6 +276,71 @@ elseif command == "compare" then
 		)
 	end
 	process.exit(if different then 1 else 0)
+elseif command == "clients" then
+	for _, name in names do
+		-- A clock on what sends the snapshots, and on nothing else.
+		local profiler = Profiler.new()
+		local load = loader.new(kind :: loader.Kind, function(file, value)
+			if file == "src/core/core/NetServer.luau" then
+				profiler:watch(file, value)
+			end
+		end)
+		local scenario: Scenario = load(`bench/scenarios/{name}`)
+		local world = scenario.start(scenario.seed)
+		settle(load)
+		for tick = 1, scenario.warm do
+			scenario.act(world, tick)
+			world:step()
+		end
+		local result = clients.measure(world, load("src/api").readPacket, scenario.act, scenario.warm + 1, profiler)
+		local seconds = clients.TICKS / 60
+		print(
+			string.format(
+				"%s: a join stops the server for %.0f ms (at least %.0f) and sends %.0f KB. Snapshots for %d clients take "
+					.. "%.2f ms a tick, %.1f KB/s to each:",
+				name,
+				stats.percentile(result.joins, 0.5),
+				math.min(table.unpack(result.joins)),
+				result.world / 1000,
+				clients.COUNT,
+				result.sync,
+				result.bytes / 1000 / seconds
+			)
+		)
+		for i = 1, math.min(8, #result.sent) do
+			local sent = result.sent[i]
+			print(
+				string.format(
+					"%9.1f KB/s %7.1f packets/s  %s",
+					sent.bytes / 1000 / seconds,
+					sent.packets / seconds,
+					sent.name
+				)
+			)
+		end
+		scenario.stop(world)
+	end
+elseif command == "joins" then
+	local profiler = Profiler.new()
+	local load = loader.new(kind :: loader.Kind, function(file, value)
+		profiler:watch(file, value)
+	end)
+	local scenario: Scenario = load(`bench/scenarios/{names[1]}`)
+	local world = scenario.start(scenario.seed)
+	settle(load)
+	for tick = 1, scenario.warm do
+		scenario.act(world, tick)
+		world:step()
+	end
+	-- The first has what a server does once.
+	clients.join(world, "first")
+	profiler:start()
+	for i = 1, clients.COUNT do
+		clients.join(world, `client {i}`)
+	end
+	profiler:stop()
+	printProfile(profiler, `{names[1]}, a late join`, "join", clients.COUNT, false)
+	scenario.stop(world)
 elseif command == "profile" or command == "allocations" then
 	local memory = command == "allocations"
 	local profiler = Profiler.new(if memory then "memory" else "time")
@@ -273,22 +358,7 @@ elseif command == "profile" or command == "allocations" then
 			world:step()
 		end
 		profiler:stop()
-		local ticks = part[2] - part[1] + 1
-		for _, by in { "own", "total" } do
-			print(`\n{names[1]}, ticks {part[1]} to {part[2]}, by {by}. For each tick:`)
-			print(if memory then "   own KB  total KB      calls" else "   own ms  total ms      calls")
-			for _, one in profiler:top(by :: any, if by == "own" then 50 else 60) do
-				print(
-					string.format(
-						"%9.3f %9.3f %10.1f  %s",
-						one.own * (if memory then 1 else 1000) / ticks,
-						one.total * (if memory then 1 else 1000) / ticks,
-						one.calls / ticks,
-						one.name
-					)
-				)
-			end
-		end
+		printProfile(profiler, `{names[1]}, ticks {part[1]} to {part[2]}`, "tick", part[2] - part[1] + 1, memory)
 	end
 	scenario.stop(world)
 else

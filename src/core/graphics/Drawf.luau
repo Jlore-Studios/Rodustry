@@ -213,18 +213,10 @@ function Drawf.additive(
 	Draw.blend(Blending.additive)
 	if g ~= nil then
 		local originX, originY = f :: number, g
-		local w = region.width * region:scl() * Draw.xscl
-		local h = region.height * region:scl() * Draw.yscl
-		Draw.rect(
-			region,
-			x,
-			y,
-			w,
-			h,
-			w / 2 + originX * region:scl() * Draw.xscl,
-			h / 2 + originY * region:scl() * Draw.yscl,
-			rotation
-		)
+		local scl = region:scl()
+		local w = region.width * scl * Draw.xscl
+		local h = region.height * scl * Draw.yscl
+		Draw.rect(region, x, y, w, h, w / 2 + originX * scl * Draw.xscl, h / 2 + originY * scl * Draw.yscl, rotation)
 	elseif f ~= nil then
 		Draw.rect(region, x, y, d :: number, e :: number, 0)
 	else

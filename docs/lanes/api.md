@@ -133,7 +133,11 @@ CI splits the specs over four processes, and the split moves as specs are added,
    - `src/api/Plain.luau` has what `Intents` read plain data with, and now writes a config as plain data too. A target dummy's
      config, a list of whole numbers, is `{ ints }`.
    - A stranger's text is stopped at 4,000,000 bytes inflated (`Zlib.inflatePrefix`'s `most`): one of 6 kB can hold 5 MB.
-   - `World.inGame` runs what needs content but no world. `production`'s `World.readMap` does the same by itself.
+   - `World.inGame` runs what needs content but no world, `World.readMap` too.
+   - It has `production`'s files and saves merged in: `start` in `src/api/World.luau` goes to `startRounds` (a preset) or
+     `startMap` (a map to make, or a file), and `serve` lets the players in after either, and after a save. A preset's team
+     that builds its own bases needs the game's base parts, as a file's does. `Files.spec` takes turns between all three
+     with one pack, and saves a preset's world.
 
 ## For CI: changes to `.github` I'd make
 
@@ -160,12 +164,21 @@ work. The other five take 10 to 16 s each, of which 4 to 6 s is the checkout and
 
 ## Next
 
-1. Appearance: ids of skins and name styles, which the game carries to clients and never reads.
-2. Deltas inside the snapshots' buffers, once measured: what a snapshot costs per player, and what a delta would save.
-3. `clientPlanSnapshot`, `menuBuilderChoose`.
+Of the three things in docs/API.md's "To come", this lane takes on two for v0.1.0, in this order:
 
-`lane/production-10-api-worlds` and this slice both change `start` in `src/api/World.luau`: there a map may be a file's bytes,
-here a preset may start the world. Whichever is merged second keeps both.
+1. Deltas inside the snapshots' buffers. PLAN.md's M15 names them, and `server`'s place measures 40 KB a second to one player
+   in a large battle, by the coordinator's word. First a bench that says which packets those bytes are, then the delta.
+2. Appearance: ids of skins and name styles, which the game carries to clients and never reads. M15 names it too, and a
+   renderer outside this repository has no other way to learn them. It is small, and goes after the deltas since what it adds
+   to a snapshot should be sent only when it changes.
+
+v0.1.0 can do without the third, plans shown to the team and menus built by a server. M15 names neither, and nothing in the
+game stops working:
+
+- `clientPlanSnapshot` only draws a teammate's unbuilt plans on others' screens. A player's own plans, and what is being
+  built, are there without it. It is also more traffic for each player, at the very time the traffic is to go down.
+- `menuBuilderChoose` answers a menu that only a server's own code opens (`ui/builder/MenuBuilder`). Nothing in upstream's game
+  does, a content pack has no code, and the API has no call that opens one. The plain menus work (`menuChoose`).
 
 Other lanes have, by the coordinator's word: `bench/` and the Roblox server (`roblox/server`, `roblox/shared`), bullets;
 saving and loading a world, and maps from Mindustry's files, in `src/api`, production. A map that brings files of its own

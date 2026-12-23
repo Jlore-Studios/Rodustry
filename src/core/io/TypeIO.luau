@@ -1401,8 +1401,7 @@ function TypeIO.writeEffect(write: any, effect: any)
 end
 
 function TypeIO.readEffect(read: any): any
-	-- Effect.get(id): the game's effects are ContentData's, which keeps them out of Effect.all.
-	return (require :: any)("../content/ContentData").effects()[read:us() + 1]
+	return (require :: any)("../entities/Effect").get(read:us())
 end
 
 function TypeIO.writeColor(write: any, color: any)

@@ -52,6 +52,11 @@ function baseparts.want(config: string): string
 	return if bytes == nil then config else "@bytes " .. buffer.tostring(base64(bytes))
 end
 
+-- The bytes of one of the files, or nil: what a host's own reader gives.
+function baseparts.read(path: string): buffer?
+	return assets[path]
+end
+
 -- Runs body with the parts in place, and takes them out again.
 function baseparts.use(body: () -> ())
 	local filesBefore, systemBefore = Core.files, FileSystem.current

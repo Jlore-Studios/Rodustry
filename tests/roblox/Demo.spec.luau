@@ -6,219 +6,30 @@
 
 local Api = require("../../src/api")
 local assert = require("../assert")
+local ByteBuffer = require("../../src/core/java/ByteBuffer")
 local Groups = require("../../src/core/gen/Groups") :: any
 local Host = require("../../src/api/Host")
 local keep = require("../keep")
+local NetworkIO = require("../../src/core/net/NetworkIO") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
 local PacketCodec = require("../../src/net/PacketCodec") :: any
+local clients = require("./clients")
 local host = require("./host")
 local place = require("./place")
 local players = require("./players")
 local roblox: any = require("@lune/roblox")
-local Base64Coder = require("../../src/core/arc/util/serialization/Base64Coder")
-local Control = require("../../src/core/core/Control") :: any
 local Core = require("../../src/core/arc/Core") :: any
-local InputHandler = require("../../src/core/input/InputHandler") :: any
-local Log = require("../../src/core/arc/util/Log") :: any
-local NetClient = require("../../src/core/core/NetClient") :: any
-local PerfCounter = require("../../src/core/core/PerfCounter") :: any
 local Soloud = require("../../src/core/arc/audio/Soloud") :: any
-local sounds = require("./sounds")
 local Space = require("../../roblox/shared/Space")
 local Team = require("../../src/core/game/Team") :: any
 local Vars = require("../../src/core/Vars") :: any
 local Version = require("../../src/core/core/Version") :: any
 
-local function signal(): any
-	local self: any = {}
-	function self.Connect(_self: any, fn: any): any
-		self.fire = fn
-		return { Disconnect = function() end }
-	end
-	return self
-end
-
--- A real Folder stands in for the workspace, behind a table that has its camera and BulkMoveTo.
-local function scenery(player: players.Player, moved: (count: number) -> ()): any
-	local world = player.world
-	local folder = roblox.Instance.new("Folder")
-	world.workspace.CurrentCamera = { ViewportSize = roblox.Vector2.new(1280, 720) }
-	world.workspace.BulkMoveTo = function(_self: any, parts: { any }, frames: { any })
-		moved(#parts)
-		for i, part in parts do
-			part.CFrame = frames[i]
-		end
-	end
-	for _, name in { "PartBackend", "FloorBaker" } do
-		local module = world.load(`roblox/client/render/{name}`)
-		local new = module.new
-		module.new = function(assets: any, _parent: any, ...: any): any
-			return new(assets, folder, ...)
-		end
-	end
-	return folder
-end
-
--- Runs the client's entry script. Returns what fires a frame, and which of Roblox's own parts it hid.
-local function entry(player: players.Player): (any, { [string]: boolean })
-	local world, rendered = player.world, signal()
-	local hidden: { [string]: boolean } = {}
-	world.services.StarterGui = {
-		SetCoreGuiEnabled = function(_self: any, part: any, on: boolean)
-			hidden[part.Name] = not on
-		end,
-	}
-	world.services.Players.LocalPlayer.WaitForChild = function(_self: any, name: string): any
-		assert.equal(name, "PlayerGui")
-		return player.parent
-	end
-	world.services.RunService = { RenderStepped = rendered }
-	world.load("roblox/client/init.client")
-	return rendered, hidden
-end
-
--- What the server has for a client, but for most of the texts. The picture is one clear pixel.
-local FILES = {
-	locales = "en",
-	["bundles/bundle.properties"] = "play = Play\nsettings = Settings\neditor = Editor",
-	["bundles/global.properties"] = "",
-	contributors = "",
-	["sprites/error.png"] = buffer.tostring(
-		Base64Coder.decode(
-			"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
-		)
-	),
-}
-
--- What the place's owner uploaded: a sound for a button.
-local CLICK = "rbxassetid://1"
-
-type Shown = {
-	heard: any,
-	player: players.Player,
-	hidden: { [string]: boolean },
-	logged: { string },
-	frame: (count: number) -> (),
-	-- Runs frames until the game is loaded.
-	load: () -> (),
-	objects: () -> number,
-	-- Whether a line on the screen has a text, without its spaces.
-	reads: (text: string) -> boolean,
-	click: (text: string) -> (),
-}
-
--- A test of the whole client, which puts back what a launch changes outside Core and Vars.
-local function playing(phone: boolean, test: (shown: Shown) -> ()): () -> ()
-	return function()
-		local player = players.setup()
-		player.files = FILES
-		player.world.replicated.RodustryImages = { value = "discord-banner 13 89 50 @40 60\n" }
-		if phone then
-			player.uis.TouchEnabled, player.uis.MouseEnabled, player.uis.KeyboardEnabled = true, false, false
-		end
-		scenery(player, function() end)
-		local heard = sounds.use(player.world, { [CLICK] = 0.5 })
-		local SoundPack = player.world.load("roblox/client/audio/SoundPack")
-		local pack = SoundPack.new
-		SoundPack.new = function(): any
-			return pack({ ["sounds/ui/uiButton"] = { sound = CLICK, seconds = 0.5 } })
-		end
-		local logger, nanos, engine = Log.logger, PerfCounter.nanos, table.clone(Soloud)
-		local version, bytes = table.clone(Version), NetClient.randomBytes
-		local desktop, mobile = Control.DesktopInput, Control.MobileInput
-		local shown: any = { player = player, logged = {}, heard = heard }
-		Log.logger = function(_level: any, text: string)
-			table.insert(shown.logged, text)
-		end
-		-- Its own loggers print, and write a file.
-		Vars.loadedLogger, Vars.loadedFileLogger, Vars.clientLoaded = true, true, false
-		Vars.headless = false
-		local ok, thrown = xpcall(function()
-			local rendered
-			rendered, shown.hidden = entry(player)
-			function shown.frame(count: number)
-				for _ = 1, count do
-					rendered.fire(1 / 60)
-				end
-			end
-			function shown.load()
-				local frames = 0
-				repeat
-					shown.frame(1)
-					frames += 1
-				until Vars.clientLoaded or frames > 1000
-				assert.equal(Vars.clientLoaded, true)
-			end
-			local function letters(): { { x: number, y: number, text: string } }
-				local out = {}
-				for _, object in player.parent:FindFirstChild("Rodustry"):GetChildren() do
-					if object.Visible and object.ClassName == "TextLabel" then
-						local at = object.Position
-						table.insert(out, { x = at.X.Offset, y = at.Y.Offset, text = object.Text })
-					end
-				end
-				table.sort(out, function(a, b)
-					return if a.y ~= b.y then a.y < b.y else a.x < b.x
-				end)
-				return out
-			end
-			-- Where a line's text begins.
-			local function find(text: string): any
-				local all = letters()
-				for i, first in all do
-					local read, n = "", i
-					while all[n] ~= nil and all[n].y == first.y and #read < #text do
-						read ..= all[n].text
-						n += 1
-					end
-					if read == text then
-						return first
-					end
-				end
-				return nil
-			end
-			function shown.reads(text: string): boolean
-				return find(text) ~= nil
-			end
-			function shown.objects(): number
-				local count = 0
-				for _, object in player.parent:FindFirstChild("Rodustry"):GetChildren() do
-					count += if object.Visible then 1 else 0
-				end
-				return count
-			end
-			function shown.click(text: string)
-				local at = find(text)
-				-- Places are from the bottom left of the screen, down.
-				player.mouse = roblox.Vector2.new(at.x + 5, Core.graphics:getHeight() + at.y + 5)
-				shown.frame(1)
-				player.uis.InputBegan:fire(players.event("MouseButton1"), false)
-				shown.frame(2)
-				player.uis.InputEnded:fire(players.event("MouseButton1"), false)
-				shown.frame(30)
-			end
-			test(shown)
-		end, debug.traceback)
-		Log.logger, PerfCounter.nanos = logger, nanos
-		for name, method in engine do
-			Soloud[name] = method
-		end
-		for name, value in version do
-			Version[name] = value
-		end
-		NetClient.randomBytes = bytes
-		Control.DesktopInput, Control.MobileInput = desktop, mobile
-		if not ok then
-			error(thrown, 0)
-		end
-	end
-end
-
 local tests = {
 	["a player joins the demo place's world, and its waves come"] = function()
 		local it = place.new()
 		local world = it.server
-		local heartbeat = signal()
+		local heartbeat = clients.signal()
 		world.services.RunService = { Heartbeat = heartbeat }
 		world.services.ServerStorage = roblox.Instance.new("Folder")
 		-- A data store that holds what it is given, and a clock that waits for the test.
@@ -265,6 +76,11 @@ local tests = {
 			assert.equal(Vars.state.updateId, 0)
 
 			local ana = it.machine("ana")
+			local about = NetworkIO.readServerData(0, nil, ByteBuffer.wrap(ana.link:about()))
+			assert.equal(
+				{ about.name, about.mapname, about.wave, about.playerLimit, about.version, about.versionType },
+				{ "Rodustry", "Ridges", 1, 30, 160, "Rodustry" } :: any
+			)
 			ana.link:enter({})
 			ana.link:send({ type = "connectConfirm" })
 			assert.equal(PacketCodec.read(ana.packets[1], true).kind.name, "WorldStream")
@@ -375,7 +191,7 @@ local tests = {
 	["a scene of shapes is on parts, and only what turns moves"] = function()
 		local player = players.setup()
 		local moved = 0
-		local folder = scenery(player, function(count)
+		local folder = clients.scenery(player, function(count)
 			moved = count
 		end)
 		local world = player.world
@@ -414,7 +230,7 @@ local tests = {
 		assert.equal(#world.warnings, 0)
 	end,
 
-	["the client loads the game and opens its main menu"] = playing(false, function(shown: Shown)
+	["the client loads the game and opens its main menu"] = clients.playing(false, function(shown: clients.Shown)
 		-- A frame shows how far the loading is, and then does some of it.
 		-- Its panels wait for a font.
 		repeat
@@ -445,6 +261,7 @@ local tests = {
 			["a b"] = { image = "rbxassetid://7", width = 3, height = 4 },
 			["c 1"] = { image = "rbxassetid://8", width = 5, height = 6, left = -2, top = 9 },
 		})
+		-- There is no way to Discord.
 		local banners = 0
 		for _, object in shown.player.parent:FindFirstChild("Rodustry"):GetChildren() do
 			if object.Visible and object.ClassName == "ImageLabel" then
@@ -453,6 +270,7 @@ local tests = {
 					return object.Image
 				end)
 				banners += if ok and image == "rbxassetid://13" then 1 else 0
+				assert.truthy(not ok or image ~= "rbxassetid://14")
 			end
 		end
 		assert.truthy(banners > 0)
@@ -481,29 +299,42 @@ local tests = {
 		shown.click("Settings")
 		assert.truthy(#shown.heard.made > first)
 		for _, sound in shown.heard.made do
-			assert.equal(sound.SoundId, CLICK)
+			assert.equal(sound.SoundId, clients.CLICK)
 		end
 		assert.equal(Vars.ui.settings:isShown(), true)
+
+		-- The About dialog opens, though there are no links to show.
+		Vars.ui.settings:hide()
+		Vars.ui.about:show()
+		shown.frame(30)
+		assert.truthy(shown.reads("Credits"))
+		Vars.ui.about:hide()
+		shown.frame(30)
+
+		-- So does the campaign's.
+		shown.click("Play")
+		shown.click("Campaign")
+		shown.frame(30)
+		assert.equal(Vars.ui.planet:isShown(), true)
+
+		-- Roblox's chat is where the players talk, below what the game has at the top left.
+		local window = shown.player.world.services.TextChatService.window
+		assert.equal(window.VerticalAlignment, (roblox.Enum :: any).VerticalAlignment.Center)
 	end),
 
-	["a phone has the menus, and a warning that it has no more"] = playing(true, function(shown: Shown)
+	["a phone has the menus, and fingers play"] = clients.playing(true, function(shown: clients.Shown)
 		shown.load()
 		shown.frame(30)
 		assert.equal(Vars.mobile, true)
 		assert.truthy(shown.reads("Settings"))
-		assert.equal(getmetatable(Vars.control.input), InputHandler)
-		local said = false
-		for _, line in shown.logged do
-			said = said or string.find(line, "MobileInput isn't ported", 1, true) ~= nil
-		end
-		assert.equal(said, true)
+		assert.truthy(getmetatable(Vars.control.input) == require("../../src/core/input/MobileInput"))
 	end),
 
 	["a place without upstream's files says how to get them"] = function()
 		local player = players.setup()
-		scenery(player, function() end)
+		clients.scenery(player, function() end)
 		assert.errors(function()
-			entry(player)
+			clients.entry(player)
 		end, "run tools/files before it's built")
 	end,
 }

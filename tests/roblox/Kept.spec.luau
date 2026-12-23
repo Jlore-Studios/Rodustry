@@ -69,6 +69,9 @@ local function setup(): Roblox
 		server.world.services.DataStoreService = {
 			GetDataStore = function(_self: any, name: string): any
 				assert.equal(name, "RodustryFiles")
+				if roblox.unpublished then
+					error("You must publish this place to the web to access DataStore.", 0)
+				end
 				return {
 					UpdateAsync = function(_store: any, key: string, change: (any) -> (any, any)): any
 						roblox.before()
@@ -147,6 +150,18 @@ end
 local ANA = { UserId = 7, Name = "ana" }
 
 return {
+	["a place that was never published plays on, and tells that nothing is kept"] = function()
+		local roblox: any = setup()
+		roblox.unpublished = true
+		local server = roblox.server("one")
+		local files, saving = server.client(ANA).get()
+		assert.equal(files, {})
+		assert.equal(saving, false)
+		assert.truthy(string.find(server.world.warnings[1], "You must publish this place", 1, true))
+		server.kept:remove(ANA)
+		assert.equal(roblox.data, {})
+	end,
+
 	["what a player keeps is there on the next visit, on another server"] = function()
 		local roblox = setup()
 		local first = roblox.server("one")

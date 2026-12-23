@@ -115,7 +115,8 @@ See [LANES.md](../LANES.md).
 - **Slice 11, the mods' dialogs** (`lane/mod-11-mod-browser`): `ModsDialog`, `ModBrowserDialog`, all of `ModListing`, and nulls
   in arrays:
   - `tools/extract/VectorsModBrowser.java` runs upstream's own dialogs with a made-up GitHub (`mods-browser.json`): whole
-    trees, drawing, requests, toasts and what is imported. `ModsDialog.spec` plays the same cases.
+    trees, drawing, requests, toasts and what is imported. `ModsDialog.spec` and `ModBrowserDialog.spec` share
+    the cases, by `tests/modsdialogs.luau`.
   - A Luau array that holds a Java array with nulls has `n`, its length (as `table.pack`). One without `n` has none.
     `UnitType.targetFlags` is the only one of upstream's content. `DataPatcher` reads and writes them (`lengthOf`,
     `setAt`), and `ContentData`, `FlyingAI` and the content check know them.
@@ -132,11 +133,41 @@ See [LANES.md](../LANES.md).
     `requiredPlanets` lacks the rules' planet. For that the option `planets` now sets `rules.planet`: the one planet, or
     the sun for several, as upstream's rules dialog does for all of them.
 
+- **Slice 13, faster specs** (`lane/mod-13-specs`): `ModsDialog.spec` made the game's content for each of its 67 cases, which
+  took most of its time. `tests/modsdialogs.luau` makes it once and gives each case a copy, and there are two specs, one
+  per dialog. A spec that needs the content in many tests does well to keep what `Vars.init()` and `createBaseContent()`
+  made, as `savefiles.inGame` does: `Vars.init()` again would forget the stances.
+  - **A slip in it, `b6928de9`:** renaming a local of `Drill.getDrillTime` with a sed expression turned its `/` into `//`,
+    so a drill with a multiplier lost its fraction. The replacement ran on that one line of that one file: the commit
+    changes no other code. The drill's spec didn't notice because its only multiplied time was 400 / 2, which is whole
+    either way, and because I hadn't run it: the filter I gave `tests/run` matched only the purity spec. The drill and
+    the beam drill now have a multiplier that doesn't divide the time evenly, which fails with `//`. After a
+    replacement by pattern, read the diff, and check the "N specs" line for the specs meant.
+
+- **Slice 14, what a new instance has** (`lane/mod-14-defaults`): `VectorsModDefaults.java` makes one of each class a pack can
+  name (379 of them, by a constructor of no arguments or of a name), and writes its fields, and what `init()` and
+  `postInit()` change of them. `Defaults.spec` holds the port to all of it; its KNOWN lists what may differ, and why.
+  - `tools/content/parity.luau` compares the class of an object in a field too, here and in the content check, and
+    finds a field that gave its name to a method (`targetField`) by itself.
+  - Found and fixed: a plan of a `UnitFactory` or a `UnitAssembler` without a time had none, not 0; a pack's
+    `PayloadMassDriver` had no transfer effect and would have failed as it fired.
+  - `Effect.all` is one list, as upstream's: the dump's effects, then what inits and packs make. Before, a pack's effect
+    had the id of one of the game's, so `TypeIO.readEffect` gave another effect. `registerCreatedEffect` is gone.
+    `Host` drops a pack's effects with its game, so every machine gives the next pack's the same ids.
+  - HANDOFF.md's open problem about a constructor that makes other content is settled by this: `MassDriver` makes its
+    bolt, and what the base content's constructors make is dropped for the dump's when `ContentData.finish` ends.
+- **Found on train/1223-1700, for other lanes** (each fails there without slice 14;
+  `lane/units-15-second-reading` has newer versions of all three specs):
+  - `Damage.spec`, "an explosion has its limits" and the random worlds: `Damage.dynamicExplosion` now makes fireballs with
+    `Call.createBullet`, and the spec counts them in `Bullets.fireball.createNet` (world, entities).
+  - `WeaponVectors.spec`: `Weapon.update` turns a continuous weapon's bullet with `rotation(angle)`, and the spec's
+    `Probe` has `rotation` as a number (units, entities).
+  - `ApplicationTests`' `allPayloadBlockTest`, when it runs after `DefenseVectors.spec` in one process: that spec puts its
+    own `UnitCargoLoader.unitTetherBlockSpawned` in, and `Call` seems to keep the first one it finds (defense).
+
 ## Next
 
-1. A dump of what each class's constructor sets, from Java, to hold the port's `new()` to: a pack's new content starts
-   from those, and the content dump only shows upstream's own content. Known gaps: a turret's `drawer`, `MassDriver`'s
-   bolt.
+Nothing of its own is left on the lane's list. What is under Needs waits for other lanes.
 
 ## For api
 

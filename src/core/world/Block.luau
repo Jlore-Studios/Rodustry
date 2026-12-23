@@ -65,6 +65,7 @@ local GlyphLayout = require("../arc/graphics/g2d/GlyphLayout")
 local Item = require("../type/Item")
 local ItemStack = require("../type/ItemStack")
 local LAccess = require("../logic/LAccess")
+local Log = require("../arc/util/Log")
 local Lines = require("../arc/graphics/g2d/Lines")
 local Mathf = require("../arc/math/Mathf")
 local MultiPacker = require("../graphics/MultiPacker")
@@ -115,7 +116,7 @@ end
 local function world(): any
 	local found: any = Vars.world
 	if found == nil then
-		return notPorted("World")
+		error("Block: Vars.world isn't set", 3)
 	end
 	return found
 end
@@ -1109,13 +1110,12 @@ function Block.handlePlacementLine(_self: Block, _plans: any) end
 
 function Block.configSenseable(self: Block): boolean
 	local Liquid = (require :: any)("../type/Liquid")
-	-- UnitType's module, once it is ported: until then no configuration can be keyed by it.
-	local UnitType = (require :: any)("../content/ContentData").module("mindustry.type.UnitType")
+	local UnitType = (require :: any)("../type/UnitType")
 	return self.configurations:containsKey(Item)
 		or self.configurations:containsKey(Liquid)
 		or self.configurations:containsKey(UnlockableContent)
 		or self.configurations:containsKey(Block)
-		or (UnitType ~= nil and self.configurations:containsKey(UnitType))
+		or self.configurations:containsKey(UnitType)
 end
 
 function Block.nextConfig(self: Block): any
@@ -1396,28 +1396,23 @@ function Block.beforePlaceBegan(_self: Block, _tile: any, _previous: Block) end
 -- Called when pick blocked in the editor.
 function Block.editorPicked(_self: Block, _tile: any) end
 
--- An environment class, once it is ported (another slice owns it): until then the blocks it tells apart error. Finding
--- one is slow, and a map's generator asks for every tile, so a found class is kept.
-local envClasses: { [string]: any } = {}
-local function envClass(name: string): any
-	local known = envClasses[name]
-	if known ~= nil then
-		return known
-	end
-	local class = (require :: any)("../content/ContentData").module("mindustry.world.blocks.environment." .. name)
-	if class == nil then
-		return notPorted(name)
-	end
-	envClasses[name] = class
-	return class
+-- Floor and OverlayFloor, which are blocks themselves, on first use.
+local floorModule: any, overlayFloorModule: any = nil, nil
+local function floorClass(): any
+	floorModule = floorModule or (require :: any)("./blocks/environment/Floor")
+	return floorModule
+end
+local function overlayFloorClass(): any
+	overlayFloorModule = overlayFloorModule or (require :: any)("./blocks/environment/OverlayFloor")
+	return overlayFloorModule
 end
 
 function Block.isFloor(self: Block): boolean
-	return isA(self, envClass("Floor"))
+	return isA(self, floorClass())
 end
 
 function Block.isOverlay(self: Block): boolean
-	return isA(self, envClass("OverlayFloor"))
+	return isA(self, overlayFloorClass())
 end
 
 function Block.asFloor(self: Block): any
@@ -1855,7 +1850,7 @@ function Block.init(self: Block)
 	end
 
 	if not self.outputsPower and self.consPower ~= nil and self.consPower.buffered then
-		-- Log.warn("Consumer using buffered power: @. Disabling buffered power.", name), but Log isn't ported.
+		Log.warn("Consumer using buffered power: @. Disabling buffered power.", { self.name })
 		self.consPower.buffered = false
 	end
 

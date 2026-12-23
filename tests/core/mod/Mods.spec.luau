@@ -420,4 +420,20 @@ for i, run in json.decode(fs.readFile("data/upstream/vectors/mods-sprites.json")
 	end)
 end
 
+-- The text is what a JVM says of upstream's `meta.name.replace(" ", "")`.
+tests["a mod without a name isn't imported"] = withMods(function()
+	FileSystem.current = FileSystem.memory()
+	Vars.headless = true
+	Vars.modDirectory = Fi.new("mods")
+	Vars.modDirectory:mkdirs()
+	Core.settings = Settings.new()
+	Vars.mods = Mods.new()
+	local from = Fi.new("from")
+	from:child("mod.json"):writeString("{version: 1}")
+	assert.errors(function()
+		Vars.mods:loadMod(from, true, true)
+	end, 'Cannot invoke "String.replace(java.lang.CharSequence, java.lang.CharSequence)" because "meta.name" is null')
+	assert.equal(Vars.mods:list().size, 0)
+end)
+
 return tests

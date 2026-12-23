@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
 local arc = core:WaitForChild("arc")
 local CallData = require(core:WaitForChild("gen"):WaitForChild("CallData")) :: any
+local JavaArray = require(core:WaitForChild("java"):WaitForChild("JavaArray")) :: any
 local Log = require(arc:WaitForChild("util"):WaitForChild("Log")) :: any
 local Point2 = require(arc:WaitForChild("math"):WaitForChild("geom"):WaitForChild("Point2")) :: any
 local TypeIO = require(core:WaitForChild("io"):WaitForChild("TypeIO")) :: any
@@ -74,6 +75,14 @@ local function isPoint(value: any): boolean
 	return type(value) == "table" and getmetatable(value) == Point2
 end
 
+-- A Point2[]: one with a type says so, and a bare table is one if its first is a point, or if it's empty.
+local function isPoints(value: any): boolean
+	if getmetatable(value) == nil and #value == 0 then
+		return next(value) == nil
+	end
+	return JavaArray.kind(value) == "Point2"
+end
+
 -- A config that an intent has no word for is an error: no block of upstream's is set to one by its player.
 local function config(value: any): any
 	local kind = type(value)
@@ -83,7 +92,7 @@ local function config(value: any): any
 		return { bytes = value }
 	elseif isPoint(value) then
 		return { point = point(value) }
-	elseif kind == "table" and getmetatable(value) == nil and (#value == 0 or isPoint(value[1])) then
+	elseif kind == "table" and isPoints(value) then
 		return { points = each(point)(value) }
 	elseif kind == "table" and value.getContentType ~= nil then
 		local called = CONTENTS[value:getContentType().name]
@@ -156,10 +165,12 @@ local KINDS: { [string]: Kind } = {
 	clientSnapshot = { hidden = { snapshotID = true, unitID = true, dead = true } },
 	commandBuilding = { writes = { buildings = each(packed) } },
 	commandUnits = { hidden = { finalBatch = true }, writes = { unitIds = ids } },
+	connectConfirm = {},
 	deletePlans = { writes = { positions = each(packed) } },
 	dropItem = {},
 	menuChoose = {},
 	pingLocation = {},
+	requestBlockSnapshot = { writes = { pos = packed } },
 	requestBuildPayload = {},
 	requestDropPayload = {},
 	requestItem = {},
@@ -198,9 +209,7 @@ end
 local QUIET: { [string]: boolean } = {
 	-- The API doesn't show a player's plans to the others yet (docs/API.md, "To come").
 	clientPlanSnapshot = true,
-	connectConfirm = true,
 	ping = true,
-	requestBlockSnapshot = true,
 	requestDebugStatus = true,
 	requestWorld = true,
 }

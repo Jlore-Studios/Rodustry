@@ -1,8 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- Upstream's own files on the server: read here, by the server's own game too, and handed to a client that asks for one it
--- has a use for. All the
--- languages at once would be 8 MB for each player to wait for.
+-- has a use for. All the languages at once would be 8 MB for each player to wait for, and the campaign's maps are as many.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
@@ -22,17 +21,48 @@ function Files.read(path: string): buffer?
 	return GameFiles.read(ServerStorage:FindFirstChild("RodustryFiles"), path)
 end
 
+-- What a client may ask for, and the answers that every client gets, made once.
+local function answers(): { [string]: any }
+	local out: { [string]: any } = {}
+	local names = {}
+	for _, folder in GameFiles.FOLDERS do
+		out[folder] = {}
+	end
+	for _, path in GameFiles.list(ServerStorage:FindFirstChild("RodustryFiles")) do
+		if GameFiles.forClients(path) then
+			table.insert(names, path)
+			for _, folder in GameFiles.FOLDERS do
+				if string.sub(path, 1, #folder) == folder then
+					out[folder][path] = Files.read(path)
+				end
+			end
+		end
+	end
+	out[GameFiles.LIST] = buffer.fromstring(table.concat(names, "\n"))
+	return out
+end
+
 -- From here on they are the game's files, on the server and for clients. clock gives the time in seconds.
 function Files.serve(clock: () -> number)
 	FileSystem.current.resource = Files.read
 	local asks = RateLimit.new(Files.ASKS, 1)
+	local made: { [string]: any }? = nil
 	local remote = Instance.new("RemoteFunction")
 	remote.Name = GameFiles.REMOTE
-	remote.OnServerInvoke = function(player: Player, path: unknown): buffer?
-		if type(path) ~= "string" or not GameFiles.forClients(path) or not asks:take(player, 1, clock()) then
+	remote.OnServerInvoke = function(player: Player, path: unknown): any
+		if type(path) ~= "string" then
 			return nil
 		end
-		return Files.read(path)
+		local shared_ = path == GameFiles.LIST or table.find(GameFiles.FOLDERS, path) ~= nil
+		if not (shared_ or GameFiles.forClients(path)) or not asks:take(player, 1, clock()) then
+			return nil
+		end
+		if not shared_ then
+			return Files.read(path)
+		end
+		local all = made or answers()
+		made = all
+		return all[path]
 	end
 	remote.Parent = ReplicatedStorage
 	game:GetService("Players").PlayerRemoving:Connect(function(player: Player)

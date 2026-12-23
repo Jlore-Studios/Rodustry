@@ -49,7 +49,7 @@ function DrawCircles.draw(self: DrawCircles, build: any)
 	end
 	Draw.color(self.color, build:warmup() * self.color.a)
 	for i = 0, self.amount - 1 do
-		local life = math.fmod((f32(Time.time / self.timeScl) + i / self.amount), 1)
+		local life = math.fmod(f32(f32(Time.time / self.timeScl) + f32(i / self.amount)), 1)
 		Lines.stroke(build:warmup() * Interp.apply(self.strokeInterp, self.strokeMax, self.strokeMin, life))
 		Lines.poly(build.x + self.x, build.y + self.y, self.sides, self.radiusOffset + life * self.radius)
 	end

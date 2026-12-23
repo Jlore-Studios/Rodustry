@@ -136,31 +136,36 @@ function RegionPart.draw(self: RegionPart, params: any)
 	Draw.yscl *= self.yScl + gy
 	local prevMixCol = Draw.getMixColorPacked()
 	local prevCol = Draw.getColorPacked()
+	-- The same for both sides, and for each of them where Java has it.
+	local radians = (params.rotation - 90) * Mathf.degRad
+	local cos, sin = f32(math.cos(radians)), f32(math.sin(radians))
+	local dy = self.y + my
+	local regions = self.regions
+	local hasHeat = found(self.heat)
 	for s = 0, len - 1 do
 		-- use specific side if necessary
 		local i = if params.sideOverride == -1 then s else params.sideOverride
 		-- can be null
-		local region = if self.drawRegion and #self.regions > 0
-			then self.regions[math.min(i, #self.regions - 1) + 1]
-			else nil
+		local region = if self.drawRegion and #regions > 0 then regions[math.min(i, #regions - 1) + 1] else nil
 		local sign = (if i == 0 then 1 else -1) * params.sideMultiplier
-		Tmp.v1:set((self.x + mx) * sign, self.y + my):rotateRadExact((params.rotation - 90) * Mathf.degRad)
+		-- Tmp.v1.set(...).rotateRadExact(radians)
+		local dx = (self.x + mx) * sign
+		local ox, oy = f32(f32(dx * cos) - f32(dy * sin)), f32(f32(dx * sin) + f32(dy * cos))
 		Draw.xscl *= sign
 		if self.originX ~= 0 or self.originY ~= 0 then
 			-- correct for offset caused by origin shift
-			Tmp.v1:sub(
-				Tmp.v2
-					:set(-self.originX * Draw.xscl, -self.originY * Draw.yscl)
-					:rotate(params.rotation - 90)
-					:add(self.originX * Draw.xscl, self.originY * Draw.yscl)
-			)
+			local shift = Tmp.v2
+				:set(-self.originX * Draw.xscl, -self.originY * Draw.yscl)
+				:rotate(params.rotation - 90)
+				:add(self.originX * Draw.xscl, self.originY * Draw.yscl)
+			ox, oy = f32(ox - shift.x), f32(oy - shift.y)
 		end
-		local rx = params.x + Tmp.v1.x
-		local ry = params.y + Tmp.v1.y
+		local rx = params.x + ox
+		local ry = params.y + oy
 		local rot = mr * sign + params.rotation - 90
 		if self.outline and self.drawRegion then
 			Draw.z(prevZ + self.outlineLayerOffset)
-			self:rect(self.outlines[math.min(i, #self.regions - 1) + 1], rx, ry, rot)
+			self:rect(self.outlines[math.min(i, #regions - 1) + 1], rx, ry, rot)
 			Draw.z(prevZ)
 		end
 		if self.drawRegion and found(region) then
@@ -181,7 +186,7 @@ function RegionPart.draw(self: RegionPart, params: any)
 				Draw.color()
 			end
 		end
-		if found(self.heat) then
+		if hasHeat then
 			local hprog = PartProgress.getClamp(self.heatProgress, params, self.clampProgress)
 			self.heatColor:write(Tmp.c1):aFloat(hprog * self.heatColor.a)
 			Drawf.additive(
@@ -241,8 +246,9 @@ function RegionPart.draw(self: RegionPart, params: any)
 end
 
 function RegionPart.rect(self: RegionPart, region: any, x: number, y: number, rotation: number)
-	local w = region.width * region:scl() * Draw.xscl
-	local h = region.height * region:scl() * Draw.yscl
+	local scl = region:scl()
+	local w = region.width * scl * Draw.xscl
+	local h = region.height * scl * Draw.yscl
 	Draw.rect(region, x, y, w, h, w / 2 + self.originX * Draw.xscl, h / 2 + self.originY * Draw.yscl, rotation)
 end
 

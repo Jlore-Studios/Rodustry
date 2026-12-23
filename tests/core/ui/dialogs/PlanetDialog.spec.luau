@@ -13,6 +13,7 @@ local Camera3D = require("../../../../src/core/arc/graphics/g3d/Camera3D")
 local CampaignRules = require("../../../../src/core/game/CampaignRules")
 local Color = require("../../../../src/core/arc/graphics/Color")
 local Core = require("../../../../src/core/arc/Core")
+local ElementGestureListener = require("../../../../src/core/arc/scene/event/ElementGestureListener")
 local EventType = require("../../../../src/core/game/EventType")
 local Events = require("../../../../src/core/arc/Events")
 local FileMapGenerator = require("../../../../src/core/maps/generators/FileMapGenerator") :: any
@@ -294,6 +295,7 @@ local function hosted(run: () -> ())
 		local settings: any = Settings.new()
 		settings:setJson((JsonIO :: any).json)
 		set(Core, "settings", settings)
+		set(Planets.erekir, "removed", false)
 		set(Time, "nanos", function(): number
 			return clock * 1000000
 		end)
@@ -590,6 +592,16 @@ local function play(name: string, typed: { string }?)
 			vars.state = GameState.new()
 			vars.state.rules.sector = state
 		end
+		local function make()
+			d = PlanetDialog.new()
+			vars.ui.planet = d
+			d.loadouts = {
+				showCoreBlock = function(_: any, core: any, from: any, to: any, confirm: () -> ())
+					tell("loadout", core.name, from.id, to.id)
+					host.confirm = confirm
+				end,
+			}
+		end
 		dialogs.play(vectors.cases[name], typed or {}, function()
 			Core.settings:clear()
 			pointer.x, pointer.y = -100, -100
@@ -599,7 +611,7 @@ local function play(name: string, typed: { string }?)
 			vars.player = { team = Team.sharded }
 			Time.clear()
 			Timer.instance():clear()
-			Time.time, Time.globalTime = 20, 30
+			Time.delta, Time.time, Time.globalTime = 1.5, 20, 30
 			for _, content in unlockable() do
 				content.alwaysUnlocked, content.unlocked = false, false
 			end
@@ -610,14 +622,7 @@ local function play(name: string, typed: { string }?)
 			for _, planet in Vars.content:planets() do
 				planet.campaignRules = CampaignRules.new()
 			end
-			d = PlanetDialog.new()
-			vars.ui.planet = d
-			d.loadouts = {
-				showCoreBlock = function(_: any, core: any, from: any, to: any, confirm: () -> ())
-					tell("loadout", core.name, from.id, to.id)
-					host.confirm = confirm
-				end,
-			}
+			make()
 		end, {
 			show = function()
 				tell(d:show() == d)
@@ -763,6 +768,13 @@ local function play(name: string, typed: { string }?)
 				clock += v
 				Timer.instance():update(clock, 0)
 			end,
+			delta = function(v)
+				Time.delta = v
+			end,
+			toward = function(v)
+				local other = if v == 1 then erekir elseif v == 2 then serpulo else Planets.sun
+				d.state.camPos:set(d.state.planet.position):sub(other.position):rotate(Vec3.Y, 20)
+			end,
 			clock = function(v)
 				vars.universe:setSeconds(v)
 			end,
@@ -792,8 +804,14 @@ local function play(name: string, typed: { string }?)
 				host.touches -= 1
 				Core.scene:touchUp(pointer.x, pointer.y, v % 10, button(v))
 			end,
-			wait = function(v)
-				pointer.now += v * 1000000000
+			wait = function()
+				for _, l in d.mainView:getListeners() do
+					if Obj.instanceOf(l, ElementGestureListener) then
+						local detector = l:getGestureDetector()
+						detector.lastTapButton = nil
+						detector:setTapCountInterval(1000000)
+					end
+				end
 			end,
 			scroll = function(v)
 				tell(Core.scene:getScrollFocus() == d, Core.scene:scrolled(0, v))
@@ -826,6 +844,30 @@ local function play(name: string, typed: { string }?)
 					tell(info.production.size, s.generateEnemyBase, nameOf(s.preset))
 					tell(Core.settings:has(`{s.planet.name}-s-{s.id}-info`))
 				end
+			end,
+			remake = function(v)
+				Core.settings:put("lastplanet", if v == 1 then "erekir" elseif v == 2 then "abc" else "serpulo")
+				make()
+			end,
+			lock = function(v)
+				all[v + 1].preset:clearUnlock()
+			end,
+			unlocked = function()
+				for _, s in all do
+					if s.preset ~= nil then
+						tell(s.preset.name, s.preset:isUnlocked())
+					end
+				end
+			end,
+			shield = function(v)
+				all[v // 100 + 1].shieldTarget = all[v % 100 + 1]
+			end,
+			removed = function(v)
+				erekir.removed = v > 0
+			end,
+			behind = function(v)
+				local other = if v == 1 then erekir elseif v == 2 then serpulo else Planets.sun
+				d.state.camPos:set(d.state.planet.position):sub(other.position):setLength(4)
 			end,
 			saved = function()
 				local file = (Core :: any).files:localString("planets/serpulo.json")
@@ -873,6 +915,23 @@ return keep({ Core, Vars }, {
 
 	["the pointer moves the map as Java does"] = function()
 		play("pointer")
+		play("over")
+		play("drag")
+		play("tap")
+	end,
+
+	["a dialog that is opened again is Java's"] = function()
+		play("again")
+	end,
+
+	["the camera flies to another planet as Java does"] = function()
+		play("flight")
+		play("pinch")
+	end,
+
+	["shields, launches and planets that are gone are drawn as Java does"] = function()
+		play("arcs")
+		play("gone")
 	end,
 
 	["new sectors are shown as Java does"] = function()
@@ -881,6 +940,7 @@ return keep({ Core, Vars }, {
 
 	["the map is edited as Java does"] = function()
 		play("edit")
+		play("invaded")
 	end,
 
 	["a tall screen's dialog is Java's"] = function()

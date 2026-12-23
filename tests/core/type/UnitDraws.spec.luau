@@ -30,6 +30,7 @@ local SuppressionFieldAbility = require("../../../src/core/entities/abilities/Su
 local Team = require("../../../src/core/game/Team")
 local Texture = require("../../../src/core/arc/graphics/Texture")
 local Tile = require("../../../src/core/world/Tile")
+local Tmp = require("../../../src/core/arc/util/Tmp")
 local UnitSpawnAbility = require("../../../src/core/entities/abilities/UnitSpawnAbility")
 local Vars = require("../../../src/core/Vars")
 local Vec2 = require("../../../src/core/arc/math/geom/Vec2")
@@ -332,6 +333,40 @@ return keep({ Core, Vars }, {
 		assert.truthy(unitdraws.list.count > 0)
 		-- The packed color's alpha is its top byte, whose lowest bit a float can't hold.
 		assert.equal(bit32.rshift(unitdraws.list:color(0), 24), 254)
+	end),
+
+	["applyColor mixes anew when the flash or its color changes, and leaves it in Tmp.c1"] = withView(function()
+		local u = unit(data.types[1].unit)
+		local heal = Color.new(0.25, 0.5, 0.75, 0.5)
+		local type_ = setmetatable({ healFlash = true, healColor = heal }, { __index = u.type }) :: any
+		u.drownTime = 0
+		-- One thing changes at a time, since applyColor keeps the last mix.
+		local steps: { () -> () } = { function() end }
+		for _, part in { "r", "g", "b", "a" } do
+			table.insert(steps, function()
+				(heal :: any)[part] = 0.125
+			end)
+		end
+		table.insert(steps, function()
+			u.healTime = 0.25
+		end)
+		table.insert(steps, function()
+			u.hitTime = 0.125
+		end)
+		table.insert(steps, function()
+			u.hitTime, u.healTime = 0.5, 0.625
+		end)
+		u.hitTime, u.healTime = 0, 0.5
+		for i, change in steps do
+			change()
+			type_:applyColor(u)
+			local mixed = Draw.getMixColorPacked()
+			local by = math.clamp(u.healTime - u.hitTime, 0, 1)
+			local want = Color.new(Color.white):lerp(heal, by)
+			assert.equal(Tmp.c1, want, `step {i}`)
+			want.a = math.max(u.hitTime, u.healTime)
+			assert.equal(mixed, want:toFloatBits(), `step {i}, packed`)
+		end
 	end),
 
 	["weather draws as Java's does"] = withView(function()

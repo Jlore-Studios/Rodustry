@@ -139,7 +139,9 @@ function MessageBuild.drawSelect(self: any)
 	font:setUseIntegerPositions(false)
 
 	local empty = self.message:length() == 0
-	local text = if empty then "[lightgray]" .. Core.bundle:get("empty") else UI().formatIcons(self.message:toString())
+	local text = if empty
+		then "[lightgray]" .. Core.bundle:get("empty")
+		else UI().formatIcons(UI().shown(self.message:toString()))
 
 	l:setText(font, text, Color.white, 90, Align.left, true)
 	local offset = 1
@@ -167,27 +169,33 @@ local function newlines(text: string): number
 	return count
 end
 
+-- Sets the text a player has written, if it isn't what is there. Where a host filters texts (UI.printed), what the player
+-- was shown may be less than that, and leaving it as it was changes nothing.
+local function writeText(self: any, text: string, shown: string)
+	if text ~= self.message:toString() and (UI().printed == nil or text ~= shown) then
+		self:configure(text)
+	end
+end
+
 -- Where a phone's own keyboard types the text.
 local function askText(self: any)
-	local contents = self.message
+	local text = UI().shown(self.message:toString())
 	local input = Input.TextInput.new()
-	input.text = contents:toString()
+	input.text = text
 	input.multiline = true
 	input.maxLength = self.block.maxTextLength
 	function input.accepted(str: string)
-		if str ~= contents:toString() then
-			self:configure(str)
-		end
+		writeText(self, str, text)
 	end
 	Core.input:getTextInput(input)
 end
 
 local function editDialog(self: any)
 	local block = self.block
+	local text = UI().shown(self.message:toString())
 	local dialog: any = BaseDialog.new("@editmessage")
 	dialog:setFillParent(false)
-	local a: any =
-		dialog.cont:add(TextArea.new((string.gsub(self.message:toString(), "\r", "\n")))):size(380, 160):get()
+	local a: any = dialog.cont:add(TextArea.new((string.gsub(text, "\r", "\n")))):size(380, 160):get()
 	a:setFilter(function(textField: any, c: number): boolean
 		if c == NEWLINE then
 			return newlines(textField:getText()) < block.maxNewlines
@@ -203,9 +211,7 @@ local function editDialog(self: any)
 		:color(Color.lightGray)
 	dialog.buttons
 		:button("@ok", function()
-			if a:getText() ~= self.message:toString() then
-				self:configure(a:getText())
-			end
+			writeText(self, a:getText(), text)
 			dialog:hide()
 		end)
 		:size(130, 60)

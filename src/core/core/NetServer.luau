@@ -8,7 +8,8 @@
 -- The functional interfaces assigner, chatFormatter and invalidHandler are functions. sendTexture and removeTexture
 -- without a connection are one method with those that take one. What Java writes to a stream on its other thread is
 -- written here at once, and a connection gets a stream's bytes as a buffer. A collection that Java reuses once it is
--- sent, having written it out, is copied for the packet. A long in a packet is { hi, lo }. There is no Steam.
+-- sent, having written it out, is copied for the packet. A long in a packet is { hi, lo }. There is no Steam. Upstream's
+-- init only lets the mods that are Java programs add chat commands, and there are none here.
 local Administration = require("../net/Administration")
 local BlockFlag = require("../world/meta/BlockFlag")
 local ByteArrayOutputStream = require("../java/ByteArrayOutputStream")
@@ -46,6 +47,7 @@ local Seq = require("../arc/struct/Seq")
 local Strings = require("../arc/util/Strings")
 local Team = require("../game/Team")
 local Time = require("../arc/util/Time") :: any
+local Throwable = require("../java/Throwable")
 local Timekeeper = require("../arc/util/Timekeeper")
 local Timer = require("../arc/util/Timer")
 local TypeIO = require("../io/TypeIO") :: any
@@ -415,6 +417,10 @@ function NetServer.connect(self: NetServer, con: any, packet: Packets.ConnectPac
 	player:setTeam(self:assignTeam(player))
 
 	self:sendWorldAndAssets(player)
+
+	if Vars.platform ~= nil then
+		Vars.platform:updateRPC()
+	end
 
 	Events.fire(EventType.PlayerConnect.new(player))
 end
@@ -1268,7 +1274,7 @@ function NetServer.openServer(_self: NetServer)
 		Log.err(
 			`Unable to host: Port {port} already in use! Make sure no other servers are running on the same port in your network.`
 		)
-	elseif class == "java.io.IOException" then
+	elseif Throwable.isIOException(thrown) then
 		Log.errThrowable(thrown)
 	else
 		error(thrown, 0)

@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/Conveyor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: updateTile has its small calls written out, for speed.
 
 -- The belt everything rides: items move along it to the block it faces, at most
 -- capacity of them held itemSpace apart.
@@ -33,10 +33,14 @@ local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local TargetPriority = require("../../../entities/TargetPriority")
 local Time = require("../../../arc/util/Time")
-local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
 
-local f32 = Num.f32
+-- Num.f32, in this module so that the compiler inlines it: a tick rounds here thousands of times.
+local scratch = buffer.create(4)
+local function f32(x: number): number
+	buffer.writef32(scratch, 0, x)
+	return buffer.readf32(scratch, 0)
+end
 
 local Conveyor = setmetatable({}, Block)
 Conveyor.__index = Conveyor
@@ -48,6 +52,11 @@ Conveyor.capacity = 3
 
 local itemSpace = Conveyor.itemSpace
 local capacity = Conveyor.capacity
+-- What updateTile adds to clogHeat a tick, and how close the last item is when a belt is clogged, on a turn.
+local CLOG_SPEED = f32(1 / 60)
+-- The room an item from the side needs.
+local SIDE_SPACE = f32(0.7)
+local CLOG_SPACE_TURN = f32(itemSpace + f32(0.3))
 local tilesize = Vars.tilesize
 local SliceMode = Autotiler.SliceMode
 
@@ -285,17 +294,29 @@ function ConveyorBuild.draw(self: any)
 	local layer = f32(Layer.block - f32(0.1))
 	local wwidth, wheight, scaling = Vars.world:unitWidth(), Vars.world:unitHeight(), f32(0.01)
 
-	for i = 1, self.len do
-		local item = self.ids[i]
-		Tmp.v1:trns(rotation * 90, tilesize, 0)
-		Tmp.v2:trns(rotation * 90, -tilesize / 2, f32(f32(self.xs[i] * tilesize) / 2))
+	local len = self.len
+	if len == 0 then
+		return
+	end
 
-		local ix = f32(f32(x + f32(Tmp.v1.x * self.ys[i])) + Tmp.v2.x)
-		local iy = f32(f32(y + f32(Tmp.v1.y * self.ys[i])) + Tmp.v2.y)
+	-- Tmp.v1.trns(rotation * 90, tilesize, 0) and Tmp.v2.trns(rotation * 90, -tilesize / 2, xs * tilesize / 2), with the
+	-- angle looked up once for all the items.
+	local ids, xs, ys, itemSize = self.ids, self.xs, self.ys, Vars.itemSize
+	local radians = f32(rotation * 90 * Mathf.degreesToRadians)
+	local cos, sin = Mathf.cos(radians), Mathf.sin(radians)
+	local alongX, alongY = f32(tilesize * cos), f32(tilesize * sin)
+	local backX, backY = f32(-tilesize / 2 * cos), f32(-tilesize / 2 * sin)
+
+	for i = 1, len do
+		local item = ids[i]
+		local side = f32(f32(xs[i] * tilesize) / 2)
+
+		local ix = f32(f32(x + f32(alongX * ys[i])) + f32(backX - f32(side * sin)))
+		local iy = f32(f32(y + f32(alongY * ys[i])) + f32(backY + f32(side * cos)))
 
 		--keep draw position deterministic.
 		Draw.z(f32(layer + f32(f32(f32(ix / wwidth) + f32(iy / wheight)) * scaling)))
-		Draw.rect(item.fullIcon, ix, iy, Vars.itemSize, Vars.itemSize)
+		Draw.rect(item.fullIcon, ix, iy, itemSize, itemSize)
 	end
 end
 
@@ -379,56 +400,85 @@ function ConveyorBuild.unitOn(self: any, unit: any)
 	end
 end
 
+-- Upstream's, with its small calls written out, since a large map runs it thousands of times a tick: edelta(), noSleep(),
+-- Mathf.clamp and Mathf.approach. len, minitem and mid are locals, and the fields are right whenever another building can
+-- read them, which is in pass.
 function ConveyorBuild.updateTile(self: any)
-	self.minitem = 1
-	self.mid = 0
+	local len = self.len
 
 	--skip updates if possible
-	if self.len == 0 and Mathf.equal(self.timeScale, 1) then
+	if len == 0 and Mathf.equal(self.timeScale, 1) then
+		self.minitem = 1
+		self.mid = 0
 		self.clogHeat = 0
 		self:sleep()
 		return
 	end
 
+	local minitem, mid = 1, 0
 	local ids, xs, ys = self.ids, self.xs, self.ys
-	local nextMax = if self.aligned then f32(1 - Num.max(f32(itemSpace - self.nextc.minitem), 0)) else 1
-	local moved = f32(self.block.speed * self:edelta())
-
-	-- i is Java's index, so slot i is ys[i + 1].
-	for i = self.len - 1, 0, -1 do
-		local nextpos = f32((if i == self.len - 1 then 100 else ys[i + 2]) - itemSpace)
-		local maxmove = Mathf.clamp(f32(nextpos - ys[i + 1]), 0, moved)
-
-		ys[i + 1] = f32(ys[i + 1] + maxmove)
-
-		if ys[i + 1] > nextMax then
-			ys[i + 1] = nextMax
-		end
-		if ys[i + 1] > 0.5 and i > 0 then
-			self.mid = i - 1
-		end
-		xs[i + 1] = Mathf.approach(xs[i + 1], 0, f32(moved * 2))
-
-		if ys[i + 1] >= 1 and self:pass(ids[i + 1]) then
-			--align X position if passing forwards
-			if self.aligned then
-				self.nextc.xs[self.nextc.lastInserted + 1] = xs[i + 1]
-			end
-			--remove last item
-			self.items:remove(ids[i + 1], self.len - i)
-			self.len = math.min(i, self.len)
-		elseif ys[i + 1] < self.minitem then
-			self.minitem = ys[i + 1]
+	local aligned = self.aligned
+	local nextMax = 1
+	if aligned then
+		local over = f32(itemSpace - self.nextc.minitem)
+		if over > 0 then
+			nextMax = f32(1 - over)
 		end
 	end
+	local moved = f32(self.block.speed * f32(self.efficiency * f32(Time.delta * self.timeScale)))
+	local slide = f32(moved * 2)
 
-	if self.minitem < f32(itemSpace + (if self.blendbits == 1 then f32(0.3) else 0)) then
-		self.clogHeat = Mathf.approachDelta(self.clogHeat, 1, f32(1 / 60))
+	-- i is Java's index, so slot i is ys[i + 1].
+	for i = len - 1, 0, -1 do
+		local y = ys[i + 1]
+		local maxmove = f32(f32((if i == len - 1 then 100 else ys[i + 2]) - itemSpace) - y)
+		if maxmove > 0 then
+			y = f32(y + (if maxmove < moved then maxmove else moved))
+		end
+		if y > nextMax then
+			y = nextMax
+		end
+		ys[i + 1] = y
+		if y > 0.5 and i > 0 then
+			mid = i - 1
+		end
+
+		local x = xs[i + 1]
+		xs[i + 1] = if x > slide then f32(x - slide) elseif x < -slide then f32(x + slide) else 0
+
+		if y >= 1 then
+			self.minitem = minitem
+			self.mid = mid
+			if self:pass(ids[i + 1]) then
+				--align X position if passing forwards
+				if aligned then
+					self.nextc.xs[self.nextc.lastInserted + 1] = xs[i + 1]
+				end
+				--remove last item
+				self.items:remove(ids[i + 1], self.len - i)
+				len = math.min(i, self.len)
+				self.len = len
+			end
+		elseif y < minitem then
+			minitem = y
+		end
+	end
+	self.minitem = minitem
+	self.mid = mid
+
+	if minitem < (if self.blendbits == 1 then CLOG_SPACE_TURN else itemSpace) then
+		-- At 1 it would approach 1.
+		if self.clogHeat ~= 1 then
+			self.clogHeat = Mathf.approachDelta(self.clogHeat, 1, CLOG_SPEED)
+		end
 	else
 		self.clogHeat = 0
 	end
 
-	self:noSleep()
+	self.sleepTime = 0
+	if self.sleeping then
+		self:noSleep()
+	end
 end
 
 function ConveyorBuild.pass(self: any, item: any): boolean
@@ -482,7 +532,9 @@ function ConveyorBuild.handleStack(self: any, item: any, amount: number, _source
 end
 
 function ConveyorBuild.acceptItem(self: any, source: any, _item: any): boolean
-	if self.len >= capacity then
+	local minitem = self.minitem
+	-- Without itemSpace no side takes an item, so upstream's answer is no wherever the source is.
+	if self.len >= capacity or minitem < itemSpace then
 		return false
 	end
 	local facing = Edges.getFacingEdge(source.tile, self.tile)
@@ -490,7 +542,7 @@ function ConveyorBuild.acceptItem(self: any, source: any, _item: any): boolean
 		return false
 	end
 	local direction = math.abs(facing:relativeTo(self.tile.x, self.tile.y) - self.rotation)
-	return ((direction == 0 and self.minitem >= itemSpace) or (direction % 2 == 1 and self.minitem > f32(0.7)))
+	return (direction == 0 or (direction % 2 == 1 and minitem > SIDE_SPACE))
 		and not (source.block.rotate and self.nextField == source)
 end
 

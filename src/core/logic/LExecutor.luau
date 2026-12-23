@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: derived from Mindustry core/src/mindustry/logic/LExecutor.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
@@ -12,10 +13,6 @@
 -- - optionalVar(int) is optionalVarInt. runLogicScript's three overloads are one method.
 -- - An interface instanceof asks for the method the interface names (LReadable and its kin), and `instanceof Unit` for
 --   resetController, which only a unit has.
--- - Call.x(...), upstream's remote call, runs x here, as Java's does in a game with no connection; the net layer sends
---   it on. syncVariable and clientLogicData only ever send, so sync does no more than note the time, and clientdata
---   nothing.
--- - sync's 50 ms are 3 ticks, as the core has no clock.
 -- - What message and cutscene ask of a client, they call on Vars.ui (hudfrag, announce), Vars.control.input's
 --   logicCutscene and its kin, and Vars.renderer.
 local Align = require("../arc/util/Align")
@@ -79,7 +76,40 @@ local Vars = require("../Vars")
 local WeatherStateComp = require("../entities/comp/WeatherStateComp")
 local World = require("../core/World")
 
-local f32 = Num.f32
+-- Num.f32, inlined here.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
+
+-- What every instruction does with its variables, inlined here: LVar.num, LVar.numi and LVar.setnum.
+local function getNum(v: LVar.LVar): number
+	if v.isobj then
+		return if v.objval ~= nil then 1 else 0
+	end
+	local value = v.numval
+	-- NaN - NaN and inf - inf are NaN.
+	return if value - value == 0 then value else 0
+end
+
+local function getInt(v: LVar.LVar): number
+	local value = getNum(v)
+	if value > -2147483648 and value < 2147483647 then
+		return (if value < 0 then math.ceil(value) else math.floor(value)) + 0
+	end
+	return Num.toInt(value)
+end
+
+local function putNum(v: LVar.LVar, value: number)
+	if v.constant then
+		return
+	end
+	local valid = value - value == 0
+	if valid then
+		v.numval = value
+	end
+	v.objval = nil
+	v.isobj = not valid
+end
 
 -- Vars.buildingRange and Vars.logicItemTransferRange
 local buildingRange = 220
@@ -256,15 +286,17 @@ end
 function LExecutor.runOnce(self: LExecutor)
 	local counter, instructions = self.counter, self.instructions
 	--reset to start
-	if counter.numval >= #instructions or counter.numval < 0 then
+	local at, count = counter.numval, #instructions
+	if at >= count or at < 0 then
+		at = 0
 		counter.numval = 0
 	end
 
-	if counter.numval < #instructions then
+	if at < count then
 		counter.isobj = false
-		local index = Num.toInt(counter.numval)
-		counter.numval += 1
-		instructions[index + 1]:run(self)
+		counter.numval = at + 1
+		-- Java's (int) of a number from 0 up.
+		instructions[math.floor(at) + 1]:run(self)
 	end
 end
 
@@ -694,7 +726,9 @@ local controls: { [any]: Control } = {
 
 		--clear item when dropping to @air
 		if dropsAll then
-			unit:clearItem()
+			if not Vars.net:client() then
+				unit:clearItem()
+			end
 		else
 			local build = self.p1:building()
 			local dropped = math.min(unit.stack.amount, self.p2:numi())
@@ -786,7 +820,8 @@ local GetLinkI = instruction("GetLinkI", { "output", "index" })
 
 function GetLinkI.run(self: any, exec: LExecutor)
 	-- An index off either end is nil here, as upstream's bounds check makes it.
-	self.output:setobj(exec.links[self.index:numi() + 1])
+	-- A link whose building is gone is false there, for upstream's null.
+	self.output:setobj(exec.links[getInt(self.index) + 1] or nil)
 end
 
 local ReadI = instruction("ReadI", { "target", "position", "output" })
@@ -983,15 +1018,15 @@ function OpI.run(self: any, _exec: LExecutor)
 	if op == LogicOp.strictEqual then
 		local equal = a.isobj == b.isobj
 			and (a.isobj and Structs.eq(a.objval, b.objval) or not a.isobj and a.numval == b.numval)
-		dest:setnum(if equal then 1 else 0)
+		putNum(dest, if equal then 1 else 0)
 	elseif op.unary then
-		dest:setnum(op.function1(a:num()))
+		putNum(dest, op.function1(getNum(a)))
 	elseif op.objFunction2 ~= nil and a.isobj and b.isobj then
 		--use object function if both are objects
-		dest:setnum(op.objFunction2(a:obj(), b:obj()))
+		putNum(dest, op.objFunction2(a.objval, b.objval))
 	else
 		--otherwise use the numeric function
-		dest:setnum(op.function2(a:num(), b:num()))
+		putNum(dest, op.function2(getNum(a), getNum(b)))
 	end
 end
 
@@ -1043,6 +1078,11 @@ function DrawI.run(self: any, exec: LExecutor)
 		exec.graphicsBuffer:add(DisplayCmd.get(LogicDisplay.commandColor, pack(r), pack(g), pack(b), pack(a), 0, 0))
 	elseif type == LogicDisplay.commandPrint then
 		local str = exec.textBuffer
+		if UI.printed ~= nil then
+			local text = UI.shown(str:toString())
+			str = StringBuilder.new()
+			str:append(text)
+		end
 		local length = str:length()
 
 		if length > 0 then
@@ -1099,12 +1139,11 @@ function DrawI.run(self: any, exec: LExecutor)
 					break
 				end
 			end
-
-			exec.textBuffer:setLength(0)
 		end
+		exec.textBuffer:setLength(0)
 	else
-		local num1, num4 = packSign(self.p1:numi()), packSign(self.p4:numi())
-		local xval, yval = packSign(self.x:numi()), packSign(self.y:numi())
+		local num1, num4 = packSign(getInt(self.p1)), packSign(getInt(self.p4))
+		local xval, yval = packSign(getInt(self.x)), packSign(getInt(self.y))
 
 		if type == LogicDisplay.commandImage then
 			local packed = -1
@@ -1123,7 +1162,7 @@ function DrawI.run(self: any, exec: LExecutor)
 
 		--add graphics calls, cap graphics buffer size
 		exec.graphicsBuffer:add(
-			DisplayCmd.get(type, xval, yval, num1, packSign(self.p2:numi()), packSign(self.p3:numi()), num4)
+			DisplayCmd.get(type, xval, yval, num1, packSign(getInt(self.p2)), packSign(getInt(self.p3)), num4)
 		)
 	end
 end
@@ -1143,6 +1182,9 @@ local function numberText(value: number): string
 	--display integer version when possible
 	local rounded = Num.roundLong(value)
 	if math.abs(value - rounded) < 0.00001 then
+		if math.abs(rounded) < 2 ^ 53 then
+			return string.format("%d", rounded)
+		end
 		return Long.toDecimal(Long.fromDouble(rounded))
 	end
 	return Num.doubleToString(value)
@@ -1495,6 +1537,10 @@ end
 local SetBlockI = instruction("SetBlockI", { "x", "y", "block", "team", "rotation", "layer" })
 
 function SetBlockI.run(self: any, _exec: LExecutor)
+	if Vars.net:client() then
+		return
+	end
+
 	local tile: any = Vars.world:tile(self.x:numi(), self.y:numi())
 	local b, layer = self.block:obj(), self.layer
 	if tile ~= nil and isBlock(b) then
@@ -1522,6 +1568,10 @@ end
 local SpawnUnitI = instruction("SpawnUnitI", { "type", "x", "y", "rotation", "team", "result", "effect" })
 
 function SpawnUnitI.run(self: any, _exec: LExecutor)
+	if Vars.net:client() then
+		return
+	end
+
 	local t, type = self.team:team(), self.type:obj()
 
 	if t ~= nil and isUnitType(type) and not type.internal and Units().canCreate(t, type) then
@@ -1626,7 +1676,7 @@ function SetWeatherI.run(self: any, _exec: LExecutor)
 		if self.state:bool() then
 			if not weather:isActive() then --Create is not already active
 				Tmp.v1:setToRandomDirection()
-				Weather.createWeather(weather, 1, WeatherStateComp.fadeTime, Tmp.v1.x, Tmp.v1.y)
+				Call.createWeather(weather, 1, WeatherStateComp.fadeTime, Tmp.v1.x, Tmp.v1.y)
 			else
 				weather:instance().life = WeatherStateComp.fadeTime
 			end
@@ -1641,6 +1691,10 @@ end
 local ApplyEffectI = instruction("ApplyEffectI", { "clear", "effect", "unit", "duration" })
 
 function ApplyEffectI.run(self: any, _exec: LExecutor)
+	if Vars.net:client() then
+		return
+	end
+
 	local unit, effect = self.unit:obj(), self.effect:obj()
 	if isUnit(unit) and Obj.instanceOf(effect, class("../type/StatusEffect")) then
 		if self.clear then
@@ -1651,7 +1705,7 @@ function ApplyEffectI.run(self: any, _exec: LExecutor)
 	end
 end
 
--- Whether the map area is already set to this value. (The renderer's darkness follows the rules by itself.)
+-- Whether the map area is already set to this value.
 function LExecutor.checkMapArea(ax: number, ay: number, aw: number, ah: number, set: boolean): boolean
 	local rules, world = Vars.state.rules, Vars.world
 	local x, y = math.max(ax, 0), math.max(ay, 0)
@@ -1666,6 +1720,9 @@ function LExecutor.checkMapArea(ax: number, ay: number, aw: number, ah: number, 
 			--disable the rule, covers the whole map
 			if set then
 				rules.limitMapArea = false
+				if not Vars.headless then
+					Vars.renderer:updateAllDarkness()
+				end
 				world:checkMapArea(prevX, prevY, prevW, prevH)
 				return false
 			end
@@ -1688,6 +1745,10 @@ function LExecutor.checkMapArea(ax: number, ay: number, aw: number, ah: number, 
 		rules.limitWidth = w
 		rules.limitHeight = h
 		world:checkMapArea(prevX, prevY, prevW, prevH)
+
+		if not Vars.headless then
+			Vars.renderer:updateAllDarkness()
+		end
 	end
 
 	return false
@@ -1748,7 +1809,7 @@ local setters: { [any]: RuleSetter } = {
 	[LogicRule.mapArea] = function(_rules, _value, self)
 		local x, y, w, h = self.p1:numi(), self.p2:numi(), self.p3:numi(), self.p4:numi()
 		if not LExecutor.checkMapArea(x, y, w, h, false) then
-			LExecutor.setMapArea(x, y, w, h)
+			Call.setMapArea(x, y, w, h)
 		end
 	end,
 	[LogicRule.ambientLight] = function(rules, value)
@@ -1763,11 +1824,13 @@ local setters: { [any]: RuleSetter } = {
 	[LogicRule.dragMultiplier] = function(rules, value)
 		rules.dragMultiplier = Num.max(value:numf(), 0)
 	end,
-	-- A client's build menu, which upstream rebuilds after a ban or unban, reads the rules itself here.
 	[LogicRule.ban] = function(rules, value)
 		local cont = value:obj()
 		if isBlock(cont) then
-			rules.bannedBlocks:add(cont)
+			-- Rebuild PlacementFragment if anything has changed
+			if rules.bannedBlocks:add(cont) and not Vars.headless then
+				Vars.ui.hudfrag.blockfrag:rebuild()
+			end
 		elseif isUnitType(cont) then
 			rules.bannedUnits:add(cont)
 		end
@@ -1775,7 +1838,9 @@ local setters: { [any]: RuleSetter } = {
 	[LogicRule.unban] = function(rules, value)
 		local cont = value:obj()
 		if isBlock(cont) then
-			rules.bannedBlocks:remove(cont)
+			if rules.bannedBlocks:remove(cont) and not Vars.headless then
+				Vars.ui.hudfrag.blockfrag:rebuild()
+			end
 		elseif isUnitType(cont) then
 			rules.bannedUnits:remove(cont)
 		end
@@ -1900,8 +1965,12 @@ local ExplosionI =
 	instruction("ExplosionI", { "team", "x", "y", "radius", "damage", "air", "ground", "pierce", "effect" })
 
 function ExplosionI.run(self: any, _exec: LExecutor)
+	if Vars.net:client() then
+		return
+	end
+
 	--note that there is a radius cap
-	LExecutor.logicExplosion(
+	Call.logicExplosion(
 		self.team:team(),
 		self.x:numfWorld(),
 		self.y:numfWorld(),
@@ -1958,19 +2027,30 @@ end
 
 local SyncI = instruction("SyncI", { "variable" })
 
---20 syncs per second: 1000 / 20 ms, in ticks
-SyncI.syncInterval = 3
+--20 syncs per second
+SyncI.syncInterval = 1000 / 20
 
 function SyncI.run(self: any, exec: LExecutor)
 	local variable = self.variable
-	if not variable.constant and Time.time - variable.syncTime > SyncI.syncInterval and exec.build ~= nil then
-		variable.syncTime = Time.time
+	if not variable.constant and Time.timeSinceMillis(variable.syncTime) > SyncI.syncInterval and exec.build ~= nil then
+		variable.syncTime = Time.millis()
+		Call.syncVariable(exec.build, variable.id, if variable.isobj then variable.objval else variable.numval)
 	end
 end
 
 local ClientDataI = instruction("ClientDataI", { "channel", "value", "reliable" })
 
-function ClientDataI.run(_self: any, _exec: LExecutor) end
+function ClientDataI.run(self: any, _exec: LExecutor)
+	local channel, value = self.channel:obj(), self.value
+	if type(channel) == "string" then
+		local v = if value.isobj then value.objval else value.numval
+		if self.reliable:bool() then
+			Call.clientLogicDataReliable(channel, v)
+		else
+			Call.clientLogicDataUnreliable(channel, v)
+		end
+	end
+end
 
 local GetFlagI = instruction("GetFlagI", { "result", "flag" })
 
@@ -1997,17 +2077,19 @@ function SetFlagI.run(self: any, _exec: LExecutor)
 	local flag, value = self.flag:obj(), self.value:bool()
 	--don't invoke unless the flag state actually changes
 	if type(flag) == "string" and Vars.state.rules.objectiveFlags:contains(flag) ~= value then
-		LExecutor.setFlag(flag, value)
+		Call.setFlag(flag, value)
 	end
 end
 
 local SpawnWaveI = instruction("SpawnWaveI", { "natural", "x", "y" })
 
 function SpawnWaveI.run(self: any, _exec: LExecutor)
+	if Vars.net:client() then
+		return
+	end
+
 	if self.natural:bool() then
-		-- Vars.logic: what the game's skipWave does needs no state of its own
-		local Logic = class("../core/Logic")
-		Logic.skipWave(Logic)
+		Vars.logic:skipWave()
 		return
 	end
 

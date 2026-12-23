@@ -8,6 +8,8 @@
 -- and undone when it ends. So a pack's content is named as upstream names it: "tin" is "dp-tin" in the game.
 local ContentAsset = require("../core/mod/data/ContentAsset")
 local ContentType = require("../core/ctype/ContentType")
+local EventType = require("../core/game/EventType")
+local Events = require("../core/arc/Events")
 local Jval = require("../core/arc/util/serialization/Jval")
 local Log = require("../core/arc/util/Log")
 local PatchAsset = require("../core/mod/data/PatchAsset")
@@ -291,7 +293,11 @@ end
 -- Loads the packs into the world that is being made, before its rules and its map, which can name what is in them. A
 -- pack for other planets than those allowed (nil for all) is left out. Errors, naming the pack and the part, if anything
 -- in one can't be.
-function Packs.load(texts: { string }, allowed: { string }?): { Loaded }
+--
+-- A map's file has data assets of its own, and the game holds one set: loadMap loads that file, and the packs join its
+-- assets as they are about to load, after the file's own. It is upstream's DataPatchLoadEvent that lets them. before is
+-- called there too.
+function Packs.load(texts: { string }, allowed: { string }?, loadMap: (() -> ())?, before: (() -> ())?): { Loaded }
 	if type(texts) ~= "table" then
 		fail("packs is a list of JSON texts")
 	elseif #texts > Packs.MAX_PACKS then
@@ -339,16 +345,41 @@ function Packs.load(texts: { string }, allowed: { string }?): { Loaded }
 			assets:add(part.asset)
 		end
 	end
-	if assets:isEmpty() then
+	if loadMap ~= nil then
+		local clash: string? = nil
+		local stop = Events.collect(function()
+			Events.on(EventType.DataPatchLoadEvent, function(e: any)
+				for _, asset in e.assets do
+					if getmetatable(asset) == ContentAsset :: any then
+						clash = clash or owners[`{asset.type.name}/{PREFIX}{asset.name}`]
+					end
+				end
+				if clash == nil then
+					e.assets:addAll(assets)
+				end
+				if before ~= nil then
+					before()
+				end
+			end)
+		end)
+		local ok, thrown = (pcall :: any)(loadMap)
+		stop()
+		if not ok then
+			error(thrown, 0)
+		elseif clash ~= nil then
+			fail(`the map and the pack "{clash}" both have content of one type and name`)
+		end
+	elseif assets:isEmpty() then
 		return told(all)
-	end
-	-- What is wrong is told by the error, or by World.packs.
-	local level = Log.level
-	Log.level = Log.LogLevel.none
-	local ok, thrown = (pcall :: any)(SaveVersion.loadAssets, assets)
-	Log.level = level
-	if not ok then
-		error(thrown, 0)
+	else
+		-- What is wrong is told by the error, or by World.packs.
+		local level = Log.level
+		Log.level = Log.LogLevel.none
+		local ok, thrown = (pcall :: any)(SaveVersion.loadAssets, assets)
+		Log.level = level
+		if not ok then
+			error(thrown, 0)
+		end
 	end
 
 	local wrong: { string } = {}

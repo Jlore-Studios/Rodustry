@@ -1,0 +1,30 @@
+{
+  "about": "A quad bombs a base, whose own mega and poly shoot at it. An oct's force field covers it.",
+  "map": {"width": 64, "height": 44, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 6, "y": 22},
+    {"block": "duo", "x": 14, "y": 16, "ammo": {"graphite": 14}},
+    {"block": "hail", "x": 14, "y": 28, "ammo": {"graphite": 10}},
+    {"block": "titanium-wall-large", "x": 18, "y": 18, "y2": 26},
+    {"block": "mender", "x": 11, "y": 25},
+    {"block": "combustion-generator", "x": 10, "y": 14},
+    {"block": "core-shard", "x": 58, "y": 22, "team": "crux"},
+    {"block": "scatter", "x": 16, "y": 18, "ammo": {"scrap": 20}}
+  ],
+  "units": [
+    {"type": "quad", "x": 34, "y": 22, "team": "crux", "rotation": 180, "ai": "FlyingAI"},
+    {"type": "oct", "x": 40, "y": 24, "team": "crux", "rotation": 180, "ai": "DefenderAI"},
+    {"type": "mega", "x": 12, "y": 16, "rotation": 0, "ai": "FlyingAI"},
+    {"type": "poly", "x": 12, "y": 30, "rotation": 0, "ai": "FlyingAI"}
+  ],
+  "ticks": 360,
+  "sample": 30,
+  "metrics": ["builds", "unitList", "bulletList", "fires", "puddles", "rand"],
+  "probe": {
+    "quad": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "oct": ["vel.x", "vel.y", "shield"],
+    "mega": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "poly": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"]
+  }
+}

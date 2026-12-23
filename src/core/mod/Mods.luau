@@ -103,7 +103,7 @@ Mods.ModState = ModState
 
 -- Java's name.toLowerCase(Locale.ROOT).replace(" ", "-").
 local function internal(name: string): string
-	return (string.gsub(string.lower(name), " ", "-"))
+	return (string.gsub(JavaString.toLowerCase(name), " ", "-"))
 end
 
 -- A mod's metadata: what its mod.json says.
@@ -1525,6 +1525,11 @@ function Mods.loadMod(self: Mods, sourceFile: any, overwrite: boolean, _initiali
 			loadException("Invalid file: No mod.json found.")
 		end
 
+		if meta.name == nil then
+			local message = 'Cannot invoke "String.replace(java.lang.CharSequence, java.lang.CharSequence)" because '
+				.. '"meta.name" is null'
+			error(exception("java.lang.NullPointerException", message), 0)
+		end
 		local baseName = internal(meta.name)
 
 		local other = self.mods:find(function(m: any): boolean

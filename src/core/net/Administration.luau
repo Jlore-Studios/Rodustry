@@ -827,7 +827,8 @@ end
 
 function Administration.isAdmin(self: Administration, id: string, usid: string): boolean
 	local info = self:getCreateInfo(id)
-	return info.admin and usid == info.adminUsid
+	-- Java throws for a null usid: here it is nobody's, even an admin's who has none saved.
+	return info.admin and usid ~= nil and usid == info.adminUsid
 end
 
 -- Finds player info by IP, UUID and name.

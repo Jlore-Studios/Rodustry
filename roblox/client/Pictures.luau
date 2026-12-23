@@ -17,6 +17,8 @@ return table.freeze({
 	["sprites/fog.png"] = { 256, 256 },
 	["sprites/noise.png"] = { 128, 128 },
 	["sprites/noiseAlpha.png"] = { 128, 128 },
+	["sprites/planets/erekir.png"] = { 512, 512 },
+	["sprites/planets/serpulo.png"] = { 512, 512 },
 	["sprites/rays.png"] = { 512, 512 },
 	["sprites/schematic-background.png"] = { 32, 32 },
 	["sprites/space.png"] = { 2048, 2048 },

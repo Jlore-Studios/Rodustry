@@ -1,33 +1,32 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- Upstream's own files on a client, for HostFiles: each is asked of the server once, when the game first reads it as it
--- loads. That waits for the answer. A frame can't wait, since the next would begin in the middle of it, so once the game
--- has loaded it has the files it has.
+-- Upstream's own files on a client, for HostFiles: each is asked of the server once, when the game first reads it, and
+-- the game waits for the answer. Most are read as it loads. A sector's map comes as the player lands there, in a frame,
+-- and HostApplication.step begins no other until that one is done.
 --
 --   local files = Files.new()
---   HostFiles.new(kept, files.resource)
---   ... load ...
---   files.close()     gets what is read later, and asks no more
+--   HostFiles.new(kept, files.resource, files.has)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameFiles = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("GameFiles")) :: any
 
 local Files = {}
 
-export type Files = { resource: (path: string) -> buffer?, close: () -> () }
-
--- What the game reads long after it has loaded: the credits, what logic calls each thing, and what is in the place of a
--- picture that doesn't load.
-local LATER = { "contributors", "logicids.dat", "sprites/block_colors.png", "sprites/error.png" }
+export type Files = {
+	resource: (path: string) -> buffer?,
+	has: (path: string) -> boolean,
+	-- All of the files of one of GameFiles.FOLDERS, by path.
+	folder: (folder: string) -> { [string]: buffer },
+}
 
 function Files.new(): Files
 	local remote = ReplicatedStorage:WaitForChild(GameFiles.REMOTE) :: RemoteFunction
 	local known: { [string]: buffer } = {}
 	local asked: { [string]: boolean } = {}
-	local closed = false
-	local function resource(path: string): buffer?
-		if closed or asked[path] or not GameFiles.forClients(path) then
-			return known[path]
+	-- The server's answer, or nil, now and for good. One that doesn't come is asked for again the next time.
+	local function ask(path: string): any
+		if asked[path] then
+			return nil
 		end
 		local ok, answer = pcall(remote.InvokeServer, remote, path)
 		if not ok then
@@ -35,18 +34,40 @@ function Files.new(): Files
 			return nil
 		end
 		asked[path] = true
-		if type(answer) == "buffer" then
-			known[path] = answer
+		return answer
+	end
+	local function resource(path: string): buffer?
+		if known[path] ~= nil or not GameFiles.forClients(path) then
+			return known[path]
 		end
+		for _, folder in GameFiles.FOLDERS do
+			if string.sub(path, 1, #folder) == folder then
+				for name, bytes in ask(folder) or {} do
+					known[name] = bytes
+				end
+				return known[path]
+			end
+		end
+		known[path] = ask(path)
 		return known[path]
 	end
+	local there: { [string]: boolean } = {}
 	return {
+		folder = function(folder: string): { [string]: buffer }
+			return ask(folder) or {}
+		end,
 		resource = resource,
-		close = function()
-			for _, path in LATER do
-				resource(path)
+		has = function(path: string): boolean
+			if not GameFiles.forClients(path) then
+				return false
 			end
-			closed = true
+			local list = ask(GameFiles.LIST)
+			if list ~= nil then
+				for _, name in string.split(buffer.tostring(list), "\n") do
+					there[name] = true
+				end
+			end
+			return there[path] == true
 		end,
 	}
 end
