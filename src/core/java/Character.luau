@@ -686,4 +686,17 @@ function Character.isUpperCase(ch: number): boolean
 	return runOf(Character.UPPERCASE, ch) ~= nil
 end
 
+-- Java's Character.isWhitespace: a space, line or paragraph separator that isn't a non-breaking one, or one of the
+-- control chars from tab to carriage return and from U+001C to U+001F.
+function Character.isWhitespace(ch: number): boolean
+	return (ch >= 0x9 and ch <= 0xd)
+		or (ch >= 0x1c and ch <= 0x20)
+		or ch == 0x1680
+		or (ch >= 0x2000 and ch <= 0x200a and ch ~= 0x2007)
+		or ch == 0x2028
+		or ch == 0x2029
+		or ch == 0x205f
+		or ch == 0x3000
+end
+
 return table.freeze(Character)

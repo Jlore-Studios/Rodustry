@@ -52,6 +52,11 @@ Vars.ui = nil :: any
 -- All the content: items, blocks, units and the rest. Null in upstream until init() runs, and the same here.
 Vars.content = (nil :: any) :: ContentLoader.ContentLoader
 
+-- Where data packs' assets are kept, and the cache that finds them there. Null in upstream until init() runs, and the
+-- same here. A host may set a directory of its own with MemoryFi's methods (src/core/mod/data).
+Vars.assetCacheDirectory = nil :: any
+Vars.assetCache = nil :: any
+
 -- Vars.init()'s setup of what is ported so far: a fresh game state and an empty content loader.
 function Vars.init()
 	Vars.state = GameState.new()
@@ -59,6 +64,11 @@ function Vars.init()
 	-- The default cache layers, which content loading reads off the module.
 	local CacheLayer = (require :: any)("./graphics/CacheLayer")
 	CacheLayer.init()
+	if Vars.assetCacheDirectory == nil then
+		Vars.assetCacheDirectory = (require :: any)("./mod/data/MemoryFi").new("assetCache")
+	end
+	Vars.assetCache = (require :: any)("./mod/DataAssetCache").new()
+	Vars.assetCache:load()
 end
 
 return Vars
