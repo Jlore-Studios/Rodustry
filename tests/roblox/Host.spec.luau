@@ -23,6 +23,7 @@ local SystemCursor = (require("../../src/core/arc/Graphics") :: any).Cursor.Syst
 local TextField = require("../../src/core/arc/scene/ui/TextField") :: any
 local Time = require("../../src/core/arc/util/Time") :: any
 local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
+local Soloud = require("../../src/core/arc/audio/Soloud") :: any
 local Vars = require("../../src/core/Vars") :: any
 
 local Vector2 = roblox.Vector2
@@ -644,4 +645,4 @@ local tests = {
 	end,
 }
 
-return keep({ Core, Vars, FileSystem }, tests)
+return keep({ Core, Vars, FileSystem, Soloud }, tests)

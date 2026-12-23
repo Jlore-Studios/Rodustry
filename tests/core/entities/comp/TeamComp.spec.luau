@@ -71,7 +71,7 @@ return {
 			local ok, err = pcall(TeamComp.inFogTo, entity, Team.crux)
 			Vars.fogControl = fogControl
 			assert.equal(ok, false)
-			assert.truthy(string.find(tostring(err), "not yet ported (fogControl)", 1, true))
+			assert.truthy(string.find(tostring(err), "Vars.fogControl isn't set", 1, true))
 		end)
 	end,
 }

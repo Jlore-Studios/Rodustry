@@ -1,0 +1,38 @@
+{
+  "about": "A cyerce, an aegires and a navanax fight for the water before a base. The aegires' field hurts what is near it, and the navanax sends its pulses.",
+  "map": {
+    "width": 70,
+    "height": 48,
+    "floor": "deep-water",
+    "tiles": [
+      {"x": 0, "x2": 20, "y": 0, "y2": 47, "floor": "stone"}
+    ]
+  },
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 6, "y": 24},
+    {"block": "duo", "x": 14, "y": 18, "ammo": {"graphite": 14}},
+    {"block": "hail", "x": 14, "y": 30, "ammo": {"graphite": 10}},
+    {"block": "titanium-wall-large", "x": 18, "y": 20, "y2": 28},
+    {"block": "mender", "x": 11, "y": 27},
+    {"block": "combustion-generator", "x": 10, "y": 16}
+  ],
+  "units": [
+    {"type": "cyerce", "x": 30, "y": 16, "team": "crux", "rotation": 180, "ai": "GroundAI"},
+    {"type": "aegires", "x": 26, "y": 26, "team": "crux", "rotation": 180, "ai": "GroundAI"},
+    {"type": "navanax", "x": 40, "y": 24, "team": "crux", "rotation": 180, "ai": "GroundAI"},
+    {"type": "oxynoe", "x": 28, "y": 34, "team": "crux", "rotation": 180, "ai": "GroundAI"},
+    {"type": "sei", "x": 24, "y": 20, "rotation": 0, "ai": "GroundAI", "health": 2500},
+    {"type": "retusa", "x": 24, "y": 30, "rotation": 0, "ai": "GroundAI"}
+  ],
+  "ticks": 420,
+  "sample": 30,
+  "metrics": ["builds", "unitList", "bulletList", "fires", "puddles", "rand"],
+  "probe": {
+    "cyerce": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "aegires": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "navanax": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "oxynoe": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "retusa": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"]
+  }
+}

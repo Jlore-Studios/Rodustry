@@ -15,6 +15,8 @@ local Groups = require("../../src/core/gen/Groups")
 local Host = require("../../src/api/Host")
 local Log = require("../../src/core/arc/util/Log")
 local Mathf = require("../../src/core/arc/math/Mathf")
+local NetServer = require("../../src/core/core/NetServer")
+local Packets = require("../../src/core/net/Packets") :: any
 local Pal = require("../../src/core/graphics/Pal")
 local Team = require("../../src/core/game/Team")
 local Time = require("../../src/core/arc/util/Time")
@@ -23,6 +25,9 @@ local assert = require("../assert")
 local baseparts = require("../baseparts")
 local globals = require("../globals")
 local keep = require("../keep")
+local players = require("../players")
+
+local AdminAction = Packets.AdminAction
 
 -- Runs fn with a new host, and closes it however fn ends.
 local function hosted(fn: (host: Host.Host) -> ()): () -> ()
@@ -105,6 +110,18 @@ return keep({ Core, Vars }, {
 		assert.equal(Time.time - time, 120)
 		assert.equal(Core.graphics:getFrameId() - frameId, 120)
 		assert.truthy(last.items:total() > 0)
+	end),
+
+	["an admin's request for the next wave runs it"] = hosted(function(host)
+		play(host)
+		local admin = players.player(1, "admin")
+		admin.admin = true
+		local wave = Vars.state.wave
+		quiet(function()
+			NetServer.adminRequest(admin, admin, AdminAction.wave, nil)
+		end)
+		assert.equal(Vars.state.wave, wave + 1)
+		host:frame()
 	end),
 
 	["leave gives the globals back as they were, and enter takes them again"] = function()

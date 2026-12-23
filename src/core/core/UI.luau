@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/UI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: the dialogs no lane has ported yet stand in for themselves, and labels wait for WorldLabel.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: DiscordDialog, a link out of Roblox, is left out: a stand-in that is never shown.
 
 -- The game's user interface: its fragments and dialogs, and the messages anything can show.
 --
@@ -10,9 +10,9 @@
 -- - Upstream's fields are there once init makes them, so a host or a test can set hudfrag, loadfrag and the rest itself.
 -- - loadUnits is the part of init that formatAmount needs.
 -- - init requires what it makes as it makes it, since the fragments and dialogs use this module.
--- - Not yet ported: the dialogs that init makes with absent(name). Each says it isn't shown, which it never is, and
---   errors on anything else. The change that ports one requires it in its place. PerfCounter's timing of update is left
---   out with the rest of its (Logic's header).
+-- - DiscordDialog opens a link that Roblox doesn't allow, so leftOut(name) stands for it: it isn't shown, which it never
+--   is, and errors on anything else. A host removes the menu's button for it. PerfCounter's timing of update is left out
+--   with the rest of its (Logic's header).
 local Actions = require("../arc/scene/actions/Actions")
 local Align = require("../arc/util/Align")
 local ClickListener = require("../arc/scene/event/ClickListener")
@@ -64,18 +64,18 @@ export type UI = any
 -- Float.MAX_VALUE
 local FLOAT_MAX = 3.4028234663852886e38
 
--- What stands for a dialog that isn't ported yet.
-local function absent(name: string): any
+-- What stands for a dialog that is left out.
+local function leftOut(name: string): any
 	return setmetatable({
 		isShown = function(): boolean
 			return false
 		end,
 	}, {
 		__index = function(_, key: any): never
-			return error(`UI: not yet ported ({name}.{key})`, 0)
+			return error(`UI: left out ({name}.{key})`, 0)
 		end,
 		__newindex = function(_, key: any): never
-			return error(`UI: not yet ported ({name}.{key})`, 0)
+			return error(`UI: left out ({name}.{key})`, 0)
 		end,
 	})
 end
@@ -221,7 +221,7 @@ function UI.init(self: UI)
 	self.controls = (require :: any)("../ui/dialogs/KeybindDialog").new()
 	self.restart = (require :: any)("../ui/dialogs/GameOverDialog").new()
 	self.join = (require :: any)("../ui/dialogs/JoinDialog").new()
-	self.discord = absent("DiscordDialog")
+	self.discord = leftOut("DiscordDialog")
 	self.load = (require :: any)("../ui/dialogs/LoadDialog").new()
 	self.custom = (require :: any)("../ui/dialogs/CustomGameDialog").new()
 	self.language = (require :: any)("../ui/dialogs/LanguageDialog").new()
@@ -235,14 +235,14 @@ function UI.init(self: UI)
 	self.traces = (require :: any)("../ui/dialogs/TraceDialog").new()
 	self.maps = (require :: any)("../ui/dialogs/EditorMapsDialog").new()
 	self.content = (require :: any)("../ui/dialogs/ContentInfoDialog").new()
-	self.planet = absent("PlanetDialog")
-	self.research = absent("ResearchDialog")
+	self.planet = (require :: any)("../ui/dialogs/PlanetDialog").new()
+	self.research = (require :: any)("../ui/dialogs/ResearchDialog").new()
 	self.mods = (require :: any)("../ui/dialogs/ModsDialog").new()
 	self.schematics = (require :: any)("../ui/dialogs/SchematicsDialog").new()
 	self.logic = (require :: any)("../logic/LogicDialog").new()
 	self.fullText = (require :: any)("../ui/dialogs/FullTextDialog").new()
-	self.campaignComplete = absent("CampaignCompleteDialog")
-	self.campaignRules = absent("CampaignRulesDialog")
+	self.campaignComplete = (require :: any)("../ui/dialogs/CampaignCompleteDialog").new()
+	self.campaignRules = (require :: any)("../ui/dialogs/CampaignRulesDialog").new()
 
 	local scene: any = Core.scene
 	local group = scene.root

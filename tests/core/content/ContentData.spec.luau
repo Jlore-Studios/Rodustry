@@ -7,8 +7,10 @@ local assert = require("../../assert")
 local Block = require("../../../src/core/world/Block")
 local ConstructBlock = require("../../../src/core/world/blocks/ConstructBlock")
 local ContentData = require("../../../src/core/content/ContentData")
+local Core = require("../../../src/core/arc/Core") :: any
 local ContentType = require("../../../src/core/ctype/ContentType")
 local Fx = require("../../../src/core/content/Fx")
+local I18NBundle = require("../../../src/core/arc/util/I18NBundle")
 local Item = require("../../../src/core/type/Item")
 local Items = require("../../../src/core/content/Items")
 local Liquid = require("../../../src/core/type/Liquid")
@@ -215,6 +217,52 @@ return {
 			table.insert(only, item.name)
 		end
 		assert.equal(table.concat(only, ","), "beryllium,tungsten,oxide,carbide,fissile-matter,dormant-cyst")
+	end,
+
+	["content has its texts from the bundle, as Java's constructors read them"] = function()
+		local bundle = Core.bundle
+		Core.bundle = I18NBundle.createEmptyBundle()
+		local texts = ObjectMap.new()
+		for key, text in
+			{
+				["item.copper.name"] = "Copper",
+				["item.copper.description"] = "Used in all types of construction.",
+				["item.copper.details"] = "Abnormally abundant.",
+				["block.duo.name"] = "Duo",
+				-- An ore is called what its item is, and has a description of its own.
+				["block.ore-copper.name"] = "nobody reads this",
+				["block.ore-copper.description"] = "Copper in the ground.",
+				["sector.groundZero.name"] = "Ground Zero",
+				["unit.alpha.name"] = "Alpha",
+				["status.wet.name"] = "Wet",
+			}
+		do
+			texts:put(key, text)
+		end
+		Core.bundle:setProperties(texts)
+		local ok, err = pcall(build)
+		Core.bundle = bundle
+		assert.truthy(ok, err)
+		local function names(type_: any, list: { string }): { string }
+			local out = {}
+			for i, name in list do
+				out[i] = Vars.content:getByName(type_, name).localizedName
+			end
+			return out
+		end
+		assert.equal(names(ContentType.item, { "copper", "lead" }), { "Copper", "lead" })
+		assert.equal(Items.copper.description, "Used in all types of construction.")
+		assert.equal(Items.copper.details, "Abnormally abundant.")
+		assert.equal(
+			names(ContentType.block, { "duo", "ore-copper", "ore-wall-thorium", "router" }),
+			{ "Duo", "Copper", "thorium", "router" }
+		)
+		assert.equal(block("ore-copper").description, "Copper in the ground.")
+		assert.equal(names(ContentType.sector, { "groundZero" }), { "Ground Zero" })
+		assert.equal(names(ContentType.unit, { "alpha" }), { "Alpha" })
+		-- A status that has a name is one the database lists.
+		assert.equal(StatusEffects.wet:isHidden(), false)
+		assert.equal(StatusEffects.freezing:isHidden(), true)
 	end,
 
 	["a rebuilt game gets new content with the same ids"] = function()

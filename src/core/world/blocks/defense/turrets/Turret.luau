@@ -577,15 +577,14 @@ function TurretBuild.updateTile(self: any)
 	if not self:validateTarget() then
 		self.target = nil
 	end
+	-- whether a player controls it, which nothing here changes
+	local player = unit:isPlayer()
 	self.isShootingField = block.alwaysShooting
 		or (
-			if unit:isPlayer()
-				then unit.isShooting
-				elseif self:logicControlled() then self.logicShooting
-				else self.target ~= nil
+			if player then unit.isShooting elseif self:logicControlled() then self.logicShooting else self.target ~= nil
 		)
 
-	if unit:isPlayer() then --there's no reason to update this when a player isn't controlling it
+	if player then --there's no reason to update this when a player isn't controlling it
 		unit.ammo = self:getAmmoFraction()
 	end
 
@@ -594,7 +593,7 @@ function TurretBuild.updateTile(self: any)
 	end
 
 	local warmupTarget = if (self.isShootingField and self:canConsume()) or self:charging() then 1 else 0
-	if warmupTarget > 0 and not self:controlled() then
+	if warmupTarget > 0 and not player then
 		self.warmupHold = 1
 	end
 	if self.warmupHold > 0 then
@@ -605,13 +604,15 @@ function TurretBuild.updateTile(self: any)
 	local warmupSpeed = f32(block.shootWarmupSpeed * (if warmupTarget > 0 then self.efficiency else 1))
 	if block.linearWarmup then
 		self.shootWarmup = Mathf.approachDelta(self.shootWarmup, warmupTarget, warmupSpeed)
-	else
+	elseif warmupTarget > 0 or self.shootWarmup ~= 0 then --from 0 to 0 is 0
 		self.shootWarmup = Mathf.lerpDelta(self.shootWarmup, warmupTarget, warmupSpeed)
 	end
 
 	self.wasShooting = false
 
-	self.curRecoil = Mathf.approachDelta(self.curRecoil, 0, f32(1 / block.recoilTime))
+	if self.curRecoil ~= 0 then --from 0 to 0 is 0, here and for the heat
+		self.curRecoil = Mathf.approachDelta(self.curRecoil, 0, f32(1 / block.recoilTime))
+	end
 	if block.recoils > 0 then
 		if self.curRecoils == nil then
 			self.curRecoils = table.create(block.recoils, 0)
@@ -620,7 +621,9 @@ function TurretBuild.updateTile(self: any)
 			self.curRecoils[i] = Mathf.approachDelta(self.curRecoils[i], 0, f32(1 / block.recoilTime))
 		end
 	end
-	self.heat = Mathf.approachDelta(self.heat, 0, f32(1 / block.cooldownTime))
+	if self.heat ~= 0 then
+		self.heat = Mathf.approachDelta(self.heat, 0, f32(1 / block.cooldownTime))
+	end
 	self.charge = if self:charging()
 		then Mathf.approachDelta(self.charge, 1, f32(1 / block.shoot.firstShotDelay))
 		else 0
@@ -734,6 +737,10 @@ function TurretBuild.canConsume(self: any): boolean
 end
 
 function TurretBuild.validateTarget(self: any): boolean
+	--no target is never valid. A turret that heals asks for its ammo first, which can change their order.
+	if self.target == nil and not self.block.targetHealing then
+		return self:controlled() or self:logicControlled()
+	end
 	return not units().invalidateTarget(
 		self.target,
 		if self:canHeal() then Team.derelict else self.team,

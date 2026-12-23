@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- SteamVent and Cliff (src/core/world/blocks/environment/): the vent's shifted offsets, its steam flag and
--- defaults, and the cliff's split size. Rendering errors "not yet ported"; the content check
+-- defaults, and the cliff's split size. The content check
 -- holds the base game's vents and cliffs after init, but for block/cliff.size, which the port keeps as cliffSize.
 
 local assert = require("../../../../assert")

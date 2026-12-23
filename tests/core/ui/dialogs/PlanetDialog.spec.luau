@@ -13,6 +13,7 @@ local Camera3D = require("../../../../src/core/arc/graphics/g3d/Camera3D")
 local CampaignRules = require("../../../../src/core/game/CampaignRules")
 local Color = require("../../../../src/core/arc/graphics/Color")
 local Core = require("../../../../src/core/arc/Core")
+local ElementGestureListener = require("../../../../src/core/arc/scene/event/ElementGestureListener")
 local EventType = require("../../../../src/core/game/EventType")
 local Events = require("../../../../src/core/arc/Events")
 local FileMapGenerator = require("../../../../src/core/maps/generators/FileMapGenerator") :: any
@@ -599,7 +600,7 @@ local function play(name: string, typed: { string }?)
 			vars.player = { team = Team.sharded }
 			Time.clear()
 			Timer.instance():clear()
-			Time.time, Time.globalTime = 20, 30
+			Time.delta, Time.time, Time.globalTime = 1.5, 20, 30
 			for _, content in unlockable() do
 				content.alwaysUnlocked, content.unlocked = false, false
 			end
@@ -763,6 +764,13 @@ local function play(name: string, typed: { string }?)
 				clock += v
 				Timer.instance():update(clock, 0)
 			end,
+			delta = function(v)
+				Time.delta = v
+			end,
+			toward = function(v)
+				local other = if v == 1 then erekir elseif v == 2 then serpulo else Planets.sun
+				d.state.camPos:set(d.state.planet.position):sub(other.position):rotate(Vec3.Y, 20)
+			end,
 			clock = function(v)
 				vars.universe:setSeconds(v)
 			end,
@@ -792,8 +800,14 @@ local function play(name: string, typed: { string }?)
 				host.touches -= 1
 				Core.scene:touchUp(pointer.x, pointer.y, v % 10, button(v))
 			end,
-			wait = function(v)
-				pointer.now += v * 1000000000
+			wait = function()
+				for _, l in d.mainView:getListeners() do
+					if Obj.instanceOf(l, ElementGestureListener) then
+						local detector = l:getGestureDetector()
+						detector.lastTapButton = nil
+						detector:setTapCountInterval(1000000)
+					end
+				end
 			end,
 			scroll = function(v)
 				tell(Core.scene:getScrollFocus() == d, Core.scene:scrolled(0, v))
@@ -873,6 +887,9 @@ return keep({ Core, Vars }, {
 
 	["the pointer moves the map as Java does"] = function()
 		play("pointer")
+		play("over")
+		play("drag")
+		play("tap")
 	end,
 
 	["new sectors are shown as Java does"] = function()
@@ -881,6 +898,7 @@ return keep({ Core, Vars }, {
 
 	["the map is edited as Java does"] = function()
 		play("edit")
+		play("invaded")
 	end,
 
 	["a tall screen's dialog is Java's"] = function()

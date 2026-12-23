@@ -14,7 +14,9 @@ local CRC32 = require("../core/java/CRC32")
 local DataOutputStream = require("../core/java/DataOutputStream")
 local EventType = require("../core/game/EventType")
 local Events = require("../core/arc/Events")
+local Files = require("./Files")
 local Gamemode = require("../core/game/Gamemode")
+local GameState: any = require("../core/core/GameState")
 local GlobalVars: any = require("../core/logic/GlobalVars")
 local Groups: any = require("../core/gen/Groups")
 local Color = require("../core/arc/graphics/Color")
@@ -24,10 +26,12 @@ local Intents = require("./Intents")
 local Mathf = require("../core/arc/math/Mathf")
 local Packets = require("../core/net/Packets")
 local Remote = require("../core/gen/Remote")
+local Packs = require("./Packs")
 local Rules = require("../core/game/Rules")
 local Seq = require("../core/arc/struct/Seq")
 local Team = require("../core/game/Team")
 local Time = require("../core/arc/util/Time")
+local Throwable = require("../core/java/Throwable")
 local Vars: any = require("../core/Vars")
 local Version: any = require("../core/core/Version")
 local Writes = require("../core/arc/util/io/Writes")
@@ -35,8 +39,7 @@ local Writes = require("../core/arc/util/io/Writes")
 local World = {}
 World.__index = World
 
--- The longest side of a map in upstream's editor: MapResizeDialog.maxSize.
-local MAX_SIZE = 800
+local MAX_SIZE = Files.MAX_SIZE
 
 -- A block to put on the map. x and y are its origin tile, from 0; rotation is 0 to 3, from the right, counterclockwise.
 export type Placed = { block: string, x: number, y: number, rotation: number?, team: string? }
@@ -54,7 +57,8 @@ export type MapOptions = {
 }
 
 export type Options = {
-	map: MapOptions,
+	-- what to make it of, or the bytes of a map's file, Mindustry's .msav
+	map: MapOptions | buffer,
 	-- a preset: upstream's Gamemode ("survival", "sandbox", "attack", "pvp"), "survival" if nil
 	mode: string?,
 	-- fields of upstream's Rules, set after the preset: numbers, booleans and strings, defaultTeam and waveTeam by
@@ -62,9 +66,18 @@ export type Options = {
 	rules: { [string]: any }?,
 	-- the planets whose content the world allows, by name; every planet's if nil
 	planets: { string }?,
+	-- content packs, each a JSON text
+	packs: { string }?,
 	-- the same seed, options and intents give the same game
 	seed: number?,
 }
+
+export type LoadOptions = {
+	-- the same seed, save and intents give the same game
+	seed: number?,
+}
+
+export type MapInfo = Files.Info
 
 export type Event =
 	{ type: "wave", tick: number, wave: number }
@@ -134,6 +147,7 @@ type Game = {
 	out: { { team: any, tick: number } },
 	over: boolean,
 	drop: () -> (),
+	packs: { Packs.Loaded },
 }
 
 -- The game of each world that is open.
@@ -185,12 +199,32 @@ local function known(what: string, options: any, keys: { [string]: boolean })
 	end
 end
 
-local OPTIONS = { map = true, mode = true, rules = true, planets = true, seed = true }
+local OPTIONS = { map = true, mode = true, rules = true, planets = true, packs = true, seed = true }
 local MAP = { width = true, height = true, floor = true, ground = true, blocks = true }
 local PLACED = { block = true, x = true, y = true, rotation = true, team = true }
 local GROUND = { x = true, y = true, x2 = true, y2 = true, floor = true, overlay = true }
 
-local function setRules(rules: any, values: { [string]: any })
+local setRules: (rules: any, values: { [string]: any }) -> ()
+
+-- One team's own rules (Rules.TeamRule), by its name.
+local function setTeams(rules: any, teams: any)
+	if type(teams) ~= "table" then
+		fail("the rule teams is a table of rules by team")
+	end
+	local names: { string } = {}
+	for name in teams do
+		table.insert(names, name)
+	end
+	table.sort(names)
+	for _, name in names do
+		if type(teams[name]) ~= "table" then
+			fail(`the rules of the team {name} are a table`)
+		end
+		setRules(rules.teams:get(teamOf(name)), teams[name])
+	end
+end
+
+function setRules(rules: any, values: { [string]: any })
 	-- In order of their names, so that of two mistakes it is always the same one that is told.
 	local names: { string } = {}
 	for name in values do
@@ -199,9 +233,11 @@ local function setRules(rules: any, values: { [string]: any })
 	table.sort(names)
 	for _, name in names do
 		local value, was = values[name], rules[name]
-		if name == "defaultTeam" or name == "waveTeam" then
+		if name == "teams" and was ~= nil then
+			setTeams(rules, value)
+		elseif (name == "defaultTeam" or name == "waveTeam") and was ~= nil then
 			rules[name] = teamOf(value)
-		elseif name == "loadout" then
+		elseif name == "loadout" and was ~= nil then
 			if type(value) ~= "table" then
 				fail("the rule loadout is a table of amounts by item")
 			end
@@ -231,18 +267,20 @@ local function setRules(rules: any, values: { [string]: any })
 	end
 end
 
--- Bans what none of the planets has. Upstream's own switch for it is a rule too: the planet whose content the game
--- shows, and the sun for all of them mixed.
-local function allowPlanets(rules: any, names: { string })
-	local Planets = (require :: any)("../core/content/Planets")
-	if #names == 0 then
+-- The planets of these names.
+local function planetsOf(names: { string }): { any }
+	if type(names) ~= "table" or #names == 0 then
 		fail("planets names one planet or more, or is nil for all")
 	end
 	local planets = {}
 	for i, name in names do
 		planets[i] = byName(ContentType.planet, "planet", name)
 	end
-	rules.planet = if #planets == 1 then planets[1] else Planets.sun
+	return planets
+end
+
+-- Bans what none of the planets has.
+local function allowPlanets(rules: any, planets: { any })
 	local function allowed(content: any): boolean
 		for _, planet in planets do
 			if content:isOnPlanet(planet) then
@@ -262,6 +300,19 @@ local function allowPlanets(rules: any, names: { string })
 		end
 	end
 	rules.hideBannedBlocks = true
+end
+
+local function loadPacks(
+	texts: { string },
+	planets: { string }?,
+	loadMap: (() -> ())?,
+	before: (() -> ())?
+): { Packs.Loaded }
+	local ok, result = (pcall :: any)(Packs.load, texts, planets, loadMap, before)
+	if not ok then
+		fail(Throwable.of(result):getMessage() or tostring(result))
+	end
+	return result
 end
 
 local function put(tiles: any, placed: Placed)
@@ -427,44 +478,8 @@ local function listen(world: Game)
 	end)
 end
 
-local function start(world: Game, options: Options)
-	local host = world.host
-	host:reset(whole("the seed", options.seed or 1, 0, 4294967295))
-
-	local rules = Rules.new()
-	local mode = options.mode or "survival"
-	local preset = (Gamemode :: any)[mode]
-	if mode == "all" or preset == nil or preset.hidden then
-		fail(`no mode "{mode}"`)
-	end
-	preset:apply(rules)
-	setRules(rules, options.rules or {})
-	-- As Map.rules() does for a map that brings no waves.
-	rules.spawns = Vars.waves:get()
-	if options.planets ~= nil then
-		allowPlanets(rules, options.planets)
-	end
-	Vars.state.rules = rules
-
-	local map = options.map
-	known("map", map, MAP)
-	local width, height = whole("width", map.width, 1, MAX_SIZE), whole("height", map.height, 1, MAX_SIZE)
-	Vars.world:loadGenerator(width, height, function(tiles: any)
-		tiles:fill()
-		lay(tiles, { x = 0, y = 0, x2 = width - 1, y2 = height - 1, floor = map.floor or "stone" })
-		for _, ground in (map.ground or {}) :: { Ground } do
-			lay(tiles, ground)
-		end
-		for _, placed in (map.blocks or {}) :: { Placed } do
-			put(tiles, placed)
-		end
-	end)
-	world.drop = Events.collect(function()
-		listen(world)
-	end)
-	host.logic:play()
-	world.seen = teamsWithCores()
-
+-- Lets the server take players.
+local function serve()
 	local server = Vars.netServer
 	-- How many may play, and what is told of them, is the host's to say.
 	server.admins:setPlayerLimit(0)
@@ -486,33 +501,162 @@ local function start(world: Game, options: Options)
 	Vars.net:host(Vars.port)
 end
 
--- Makes a world and starts its game. Errors, saying what is wrong, when an option can't be.
-function World.create(options: Options): World
-	known("the options", options, OPTIONS)
-	local host: Host.Host
-	if idle ~= nil and not idle:isStale() then
-		host = idle
-		host:enter()
-	else
-		host = Host.launch()
-		idle = host
+local function start(world: Game, options: Options)
+	local host = world.host
+	host:reset(whole("the seed", options.seed or 1, 0, 4294967295))
+
+	local mode = options.mode or "survival"
+	local preset = (Gamemode :: any)[mode]
+	if mode == "all" or preset == nil or preset.hidden then
+		fail(`no mode "{mode}"`)
 	end
+	local planets = if options.planets == nil then nil else planetsOf(options.planets)
+	-- Upstream's own switch for it is a rule too: the planet whose content the game shows, and the sun for all of them
+	-- mixed.
+	local function setPlanet(rules: any)
+		if planets ~= nil then
+			rules.planet = if #planets == 1 then planets[1] else (require :: any)("../core/content/Planets").sun
+		end
+	end
+
+	-- The packs come first of all, since the rules and the map can name what is in them. A patch's requiredPlanets asks
+	-- the rules' planet.
+	local map = options.map
+	local rules: any
+	if type(map) == "buffer" then
+		if options.packs == nil then
+			rules = Files.loadMap(map, preset)
+		else
+			local ok, result
+			world.packs = loadPacks(options.packs, options.planets, function()
+				ok, result = pcall(Files.loadMap, map, preset)
+			end, function()
+				setPlanet(Vars.state.rules)
+			end)
+			if not ok then
+				error(result, 0)
+			end
+			rules = result
+		end
+		setPlanet(rules)
+	else
+		rules = Rules.new()
+		preset:apply(rules)
+		setPlanet(rules)
+		-- As Map.rules() does for a map that brings no waves.
+		rules.spawns = Vars.waves:get()
+		Vars.state.rules = rules
+		if options.packs ~= nil then
+			world.packs = loadPacks(options.packs, options.planets)
+		end
+	end
+	setRules(rules, options.rules or {})
+	if planets ~= nil then
+		allowPlanets(rules, planets)
+	end
+	Vars.state.rules = rules
+
+	if type(map) == "buffer" then
+		Files.checkBases(rules)
+		-- As the server's "host" command does, once the map is there.
+		Events.fire(EventType.RulesLoadEvent.new(rules))
+	else
+		known("map", map, MAP)
+		local width, height = whole("width", map.width, 1, MAX_SIZE), whole("height", map.height, 1, MAX_SIZE)
+		Vars.world:loadGenerator(width, height, function(tiles: any)
+			tiles:fill()
+			lay(tiles, { x = 0, y = 0, x2 = width - 1, y2 = height - 1, floor = map.floor or "stone" })
+			for _, ground in (map.ground or {}) :: { Ground } do
+				lay(tiles, ground)
+			end
+			for _, placed in (map.blocks or {}) :: { Placed } do
+				put(tiles, placed)
+			end
+		end)
+	end
+	world.drop = Events.collect(function()
+		listen(world)
+	end)
+	host.logic:play()
+	world.seen = teamsWithCores()
+	serve()
+end
+
+-- Goes on with a save's game, as the server's "load" command does.
+local function resume(world: Game, data: buffer, options: LoadOptions)
+	world.host:reset(whole("the seed", options.seed or 1, 0, 4294967295))
+	Files.load(data)
+	Files.checkBases(Vars.state.rules)
+	world.drop = Events.collect(function()
+		listen(world)
+	end)
+	Vars.state:set(GameState.State.playing)
+	world.seen = teamsWithCores()
+	serve()
+end
+
+-- Steps into the host the worlds run on, made if there is none.
+local function enter(): Host.Host
+	if idle ~= nil and not idle:isStale() then
+		idle:enter()
+		return idle
+	end
+	local host = Host.launch()
+	idle = host
+	return host
+end
+
+-- Makes a world whose game begin starts.
+local function make(begin: (world: Game) -> ()): World
 	local running: Game = {
-		host = host,
+		host = enter(),
 		pending = {},
 		seen = {},
 		out = {},
 		over = false,
 		drop = function() end,
+		packs = table.freeze({}) :: any,
 	}
 	local world: World = table.freeze(setmetatable({}, World))
 	games[world] = running
-	local ok, err = pcall(start :: any, running, options)
+	local ok, err = pcall(begin :: any, running)
 	if not ok then
 		world:close()
 		error(err, 0)
 	end
 	return world
+end
+
+-- Makes a world and starts its game. Errors, saying what is wrong, when an option can't be.
+function World.create(options: Options): World
+	known("the options", options, OPTIONS)
+	return make(function(world)
+		start(world, options)
+	end)
+end
+
+local LOAD = { seed = true }
+
+-- Makes a world that goes on where a save left off: one of save()'s, or one of Mindustry's own (.msav).
+function World.load(data: buffer, options: LoadOptions?): World
+	local with: LoadOptions = options or {}
+	known("the options", with, LOAD)
+	return make(function(world)
+		resume(world, data, with)
+	end)
+end
+
+-- What a map's file, or a save, says of itself, or nil and what is wrong with it. A world may be open or not.
+function World.readMap(data: buffer): (MapInfo?, string?)
+	local host = if Host.current() == nil then enter() else nil
+	local ok, info = pcall(Files.info :: any, data)
+	if host ~= nil then
+		host:leave()
+	end
+	if ok then
+		return info
+	end
+	return nil, (string.gsub(tostring(info), "^World: ", ""))
 end
 
 local function open(world: World): Game
@@ -648,6 +792,13 @@ function World.events(self: World): { Event }
 	return table.freeze(events)
 end
 
+-- The game now as a file (.msav), which load() goes on from and Mindustry reads too. It holds what upstream's saves do:
+-- not the players, nor bullets, nor the random state, so what it goes on as isn't this same game to the bit.
+function World.save(self: World): buffer
+	open(self)
+	return Files.save()
+end
+
 -- A hash of the game's whole state: the ground, every building and entity as a save writes them, the wave, the rules'
 -- timers and the random state. Two worlds with the same one are the same game, and stay so if they are stepped alike.
 function World.hash(self: World): string
@@ -731,6 +882,11 @@ function World.hash(self: World): string
 		end
 	end
 	return string.format("%08x-%x", CRC32.of(bytes:toByteArray()), bytes:size())
+end
+
+-- The packs the world was made with, but for those of planets it doesn't allow.
+function World.packs(self: World): { Packs.Loaded }
+	return open(self).packs
 end
 
 function World.isClosed(self: World): boolean

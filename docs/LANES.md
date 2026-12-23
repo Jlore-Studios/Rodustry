@@ -40,9 +40,9 @@ Where this list differs from the table above, this list wins.
 
 | Lane | Now |
 |---|---|
-| `world` | `MapObjectives`, then a sweep of `src/` for what still errors as not yet ported, or stands in for a class that is ported now; then bugs that others find in its folders |
-| `production` | A world's saves and Mindustry's map files on `src/api` |
-| `saves` | Bugs in saves and the network's worlds, then M17 for `src/core/io` and `NetServer`'s snapshots |
+| `world` | A sweep of `src/` for what still errors as not yet ported; then bugs that others find in its folders |
+| `production` | What is left of maps and saves on `src/api` |
+| `saves` | A second reading, next to the Java, of `world/blocks/{distribution,storage,power,logic,sandbox,environment}` and `world/{meta,modules,consumers,draw}`; bugs in saves |
 | `entities` | M17 for bullets, statuses and `Groups`, with `maps` |
 | `distribution` | M17 for `world/blocks/{distribution,storage,power}` once `CoreBlock` is in |
 | `maps` | M17 for `src/core/entities` and the parts of `src/core/arc` under it: units, weapons, bullets, collisions, quadtrees |
@@ -53,16 +53,18 @@ Where this list differs from the table above, this list wins.
 | `arc` | `SchematicsDialog`, and the save, load, pause and game over dialogs into `UI.init` |
 | `ui` | The client's launcher, screens and input on Roblox (M16): the rest of `roblox/client` |
 | `systems` | M17 for `src/core/logic` |
-| `power` | Small gaps in `world/blocks/{environment,heat,production}`, then `ItemSeq`, `SectorPreset`, `UnlockableContent`, `Universe`, `Schematics` |
+| `power` | Small gaps in `world/blocks/{environment,heat,production}`, then a second reading, next to the Java, of `src/core/entities/comp` |
 | `ai` | `InputHandler` and `SettingsMenuDialog`, the last paths that error, then M17 for `mindustry/input` |
-| `units` | `HudFragment` |
+| `units` | A second reading, next to the Java, of `src/core/ai` without the pathfinders, `src/core/game`, `src/core/maps`, `src/core/type` and `entities/abilities` |
 | `defense` | `EditorWaves.spec` in a full run, mutation checks of the last three dialogs, then M17 for `BlockIndexer` and `Teams` |
 | `game` | `LaunchLoadoutDialog`, once `SchematicsDialog.SchematicImage` is there; then the campaign played through, on `src/api` |
-| `bullets` | The server side of M16: `roblox/server`, `roblox/shared`, `demo.project.json` |
+| `bullets` | The server side of M16: `roblox/server`, `roblox/shared`, `demo.project.json`; now a full place of 30 players over several rounds: time, bytes and memory |
 | `payloads` | M17 for `src/core/world/consumers`, `src/core/world/modules` and `world/blocks/{defense,production,liquid,units,payloads}` |
 | `bench` | M17: `bench/` with its scenarios and baseline, then `BuildingComp`, `core/World`, and what crosses every folder, such as `--!native` |
 | `api` | Snapshots, presets, schematics, appearance (M15) |
 
+- **A pull request that is joined on a train is done:** leave it. Merging `main` or the train into it, or pushing to it
+  again, only makes the checks of the train wait. What you find later goes on a new branch from the newest train.
 - **Your files:** the ones your row names, with their specs. If two rows seem to name a file, the more specific one wins.
 - **A file outside your lane:** change it only when your slice can't work without it, keep the change small, and name it
   in the pull request.

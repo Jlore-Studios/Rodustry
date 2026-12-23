@@ -3,8 +3,8 @@
 See [LANES.md](../LANES.md). The vectors' Java is `VectorsArc.java`, `VectorsArcScene.java` for `scene`,
 `VectorsArcLayout.java` for its tables, `VectorsArcFont.java` for fonts, `VectorsArcLoaders.java` for the assets made of
 images, `VectorsArcSigma.java` for the case of a sigma, `VectorsArcReaders.java` for JSON's readers and writers,
-`VectorsArcFlabel.java` for `arc/flabel`, and `VectorsArcDialogs.java`, `VectorsArcMapDialogs.java` and
-`VectorsArcSaveDialogs.java` for `mindustry/ui/dialogs`.
+`VectorsArcFlabel.java` for `arc/flabel`, and `VectorsArcDialogs.java`, `VectorsArcMapDialogs.java`,
+`VectorsArcSaveDialogs.java` and `VectorsArcSchematicsDialog.java` for `mindustry/ui/dialogs`.
 
 ## Done
 
@@ -55,6 +55,10 @@ images, `VectorsArcSigma.java` for the case of a sigma, `VectorsArcReaders.java`
   for a label that types itself, which `GameOverDialog` uses: its files are now in the tracker's scope. `FListener.end` is
   `end_`, and `SickEffect.random` stands for `Math.random()`.
   - Their harness is `tests/savedialogs.luau`: a game with saves, whose interface, net and logic tell what's asked of them.
+- **arc-17, `SchematicsDialog`.** Whole, with `SchematicImage`, a schematic's picture as an element
+  (`SchematicsDialog.SchematicImage.new(schematic)`), and `SchematicInfoDialog`, whose `show(schem)` is `showSchematic`.
+  `UI.init` makes every dialog now but `DiscordDialog`, which is left out.
+  - A text field drops what its font has no letter for, so a recorder that types one gives its font that letter first.
 
 Decisions other lanes meet:
 
@@ -124,10 +128,7 @@ Decisions other lanes meet:
 
 ## Next
 
-`mindustry/ui/dialogs`, at the coordinator's word, in this order:
-
-1. `SchematicsDialog`, on `lane/arc-17-schematics`. `InputHandler` calls its `showInfo`, and
-   `LaunchLoadoutDialog` (`game`) waits for its `SchematicImage`.
+Nothing: every dialog given to this lane is in. `LaunchLoadoutDialog` (`game`) can use `SchematicImage` now.
 
 Not this lane's: content info, the database, effects and the canvas (`systems`), the campaign's (`game`), the network's and
 the mods' (`mod`), `mindustry/editor` (`defense`).
@@ -140,11 +141,4 @@ Nothing now.
 
 - git ignores what `.git/info/exclude` lists: a line `upstream` there hides `data/upstream/` too, and new vectors stay
   uncommitted. Check `git ls-files data/upstream/vectors` for them before a push.
-- `ConstructBlock` (blocks) still errors on `Time.millis`, which there now is. `Host.frame` (api) can run
-  `Core.app`'s posted tasks, which it calls not yet ported.
-- These can now use `Core.graphics`, which they call not yet ported: `EntityGroup.fixedUpdate` and `Logic`'s `state.tick`.
-- These can now use `Core.settings`, which they call not yet ported: `TechTree`, `Logic.manualSave`, `Planet`, `Sector`,
-  `UnitType` and `LegacyIO`.
 - A `HashMap` with nine keys in one bucket of a table of 64 or more errors: Java turns it into a tree there.
-- `Abilities.spec` (units) leaves `Vars.world` set, and `Tile.spec` (world) expects none, so the two fail in one process:
-  `lune run tests/run abilities/Abilities world/Tile`. CI's split keeps them apart for now.

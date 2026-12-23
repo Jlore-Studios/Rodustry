@@ -9,9 +9,6 @@
 -- Its moveTime, moveForce, payloadLimit, pushUnits, interp, topRegion and
 -- edgeRegion hide Block's fields of the same names in Java; here the one
 -- table simply takes these values, as it does for every hiding block.
---
--- NetServer.syncBuilding, which hurries a dropped payload's building to the clients, is left out: src/net's
--- snapshots carry it.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building = require("../../../entities/Building")
@@ -257,7 +254,10 @@ function PayloadConveyorBuild.updateTile(self: PayloadConveyorBuild)
 				if self.item:dump() then
 					self.item = nil
 					self:moved()
-					-- NetServer.syncBuilding(this) sends the building to the clients: src/net's snapshots do that.
+					-- the host's: a game that no server runs has none
+					if Vars.netServer ~= nil then
+						(require :: any)("../../../core/NetServer").syncBuilding(self)
+					end
 				end
 			end
 		end

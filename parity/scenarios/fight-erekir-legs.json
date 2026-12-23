@@ -1,0 +1,30 @@
+{
+  "about": "A cleroi, an anthicus, a tecta and a collaris come over the walls. The cleroi shoots bullets down, and the anthicus' missiles are units of their own.",
+  "map": {"width": 80, "height": 44, "floor": "yellow-stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-bastion", "x": 6, "y": 22},
+    {"block": "tungsten-wall-large", "x": 18, "y": 18, "y2": 26},
+    {"block": "breach", "x": 14, "y": 14, "ammo": {"beryllium": 14}},
+    {"block": "beryllium-wall", "x": 16, "y": 29, "y2": 31},
+    {"block": "core-bastion", "x": 73, "y": 22, "team": "crux"}
+  ],
+  "units": [
+    {"type": "cleroi", "x": 32, "y": 14, "team": "crux", "rotation": 180, "ai": "GroundAI"},
+    {"type": "anthicus", "x": 40, "y": 30, "team": "crux", "rotation": 180, "ai": "GroundAI"},
+    {"type": "tecta", "x": 38, "y": 20, "team": "crux", "rotation": 180, "ai": "GroundAI"},
+    {"type": "collaris", "x": 56, "y": 24, "team": "crux", "rotation": 180, "ai": "GroundAI"},
+    {"type": "stell", "x": 24, "y": 20, "rotation": 0, "ai": "GroundAI"},
+    {"type": "merui", "x": 22, "y": 28, "rotation": 0, "ai": "GroundAI"}
+  ],
+  "ticks": 900,
+  "sample": 60,
+  "metrics": ["builds", "unitList", "bulletList", "fires", "puddles", "rand"],
+  "probe": {
+    "cleroi": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "anthicus": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "tecta": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "collaris": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "anthicus-missile": ["vel.x", "vel.y", "time()"]
+  }
+}

@@ -13,6 +13,7 @@
 --   - unitType reads UnitTypes.dummy at construction, upstream's field initializer: a hand-made
 --     dummy before a content build has none, as Door's effects read Fx the same way.
 local Bar = require("../../../ui/Bar")
+local Call = require("../../../gen/Call")
 local Pal = require("../../../graphics/Pal")
 local StatUnit = require("../../meta/StatUnit")
 local Styles: any = require("../../../ui/Styles")
@@ -189,9 +190,7 @@ function TargetDummyBuild.updateTile(self: any)
 			unit:set(self.x, self.y)
 			unit.rotation = 90
 			unit:add()
-			-- Upstream's Call.unitTetherBlockSpawned.
-			local UnitCargoLoader = (require :: any)("../units/UnitCargoLoader")
-			UnitCargoLoader.unitTetherBlockSpawned(self.tile, unit.id)
+			Call.unitTetherBlockSpawned(self.tile, unit.id)
 		end
 	end
 
