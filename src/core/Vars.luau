@@ -139,6 +139,8 @@ Vars.iconXLarge = 8 * 6
 Vars.iconLarge = 8 * 5
 Vars.iconMed = 8 * 4
 Vars.iconSmall = 8 * 3
+-- whether to update the editor's generation preview as a slider moves, or once it's let go
+Vars.updateEditorOnChange = false
 
 -- The world the game runs in. Null in upstream until the game loads a map, and the same here.
 Vars.world = (nil :: any) :: World.World

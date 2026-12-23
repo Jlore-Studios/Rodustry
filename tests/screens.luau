@@ -295,10 +295,12 @@ local function tree(names: any, e: any, want: any, where: string)
 	assert.equal(tooltips > 0, want.tooltip ~= nil, `{where}: a tooltip`)
 	if want.children ~= nil then
 		local children = e:getChildren()
-		assert.equal(children.size, #want.children, `{where}: children`)
 		for i, child in want.children do
+			assert.truthy(i <= children.size, `{where}: {children.size} children, Java {#want.children}`)
 			tree(names, children:get(i - 1), child, `{where}[{i - 1}]`)
 		end
+		-- Counted last, as the recorder's loop ends: the act above can take a tooltip that has faded out of the scene.
+		assert.equal(children.size, #want.children, `{where}: children`)
 	end
 end
 
