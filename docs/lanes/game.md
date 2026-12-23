@@ -17,6 +17,11 @@ How it works, where it isn't Java's shape:
 - **Events** are made by helpers in `EventType.luau`. An event Java reuses is `Event.new()` once, then `set(...)`.
 - **Float text in JSON:** `json:writeValueNamed(name, value, "float")` writes a float as Java does (`4.0737114`).
 
+**Mutation check (slice 1):** 769 mutants of the slice's files. What still survives changes nothing Java would show: a
+capacity, an exact product's rounding, a value an earlier clamp or cap already bounds. Three roundings in
+`Waves.generate` (`bossWave`, `bossSpacing`, `shift`) would only show where a product lands within half a unit of an
+integer, and no vector does. They are translated as written.
+
 ## Next
 
 1. Slice 2: MapObjectives, MapMarkers and Objectives, then `Rules.objectives`.
