@@ -264,7 +264,8 @@ local function compareArray(expected: { any }, actual: any, path: string, seen: 
 	local list = itemsOf(actual)
 	if list ~= nil then
 		seen[path] = actual
-		local n = if isCollection(actual) then actual.size else #list
+		-- An array with a null in it says how long it is, as table.pack's does.
+		local n = if isCollection(actual) then actual.size else (list :: any).n or #list
 		if n ~= #expected then
 			return `{path}: expected {#expected} items, got {n}`
 		end
@@ -385,13 +386,15 @@ compare = function(expected: any, actual: any, path: string, seen: { [string]: a
 	-- A Java array can end in nulls, which a Luau array drops (an all-null array, rain's splashes, decodes to
 	-- {}): compare without the trailing nulls. Every non-null entry still has to match, at its own index, so
 	-- this only gives up the length past the last value -- the part no Luau array can hold. A collection keeps
-	-- its own size, trailing nulls included, so it compares whole.
+	-- its own size, trailing nulls included, so it compares whole. So does an array that says how long it is (n, as
+	-- table.pack's has).
 	if
 		type(expected) == "table"
 		and #expected > 0
 		and expected["$class"] == nil
 		and expected["$map"] == nil
 		and not isCollection(actual)
+		and not (type(actual) == "table" and actual.n ~= nil)
 	then
 		local n = #expected
 		while n > 0 and expected[n] == NULL do
