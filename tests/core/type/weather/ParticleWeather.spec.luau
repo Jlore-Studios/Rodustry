@@ -1,10 +1,12 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- ParticleWeather (src/core/type/weather/ParticleWeather.luau): its defaults, the wind that update would blow, and what
--- errors "not yet ported". Its base content's values after init are the content check's (tests/ContentParity.spec.luau).
+-- ParticleWeather (src/core/type/weather/ParticleWeather.luau): its defaults, when its wind blows, and what errors
+-- "not yet ported". Its base content's values after init are the content check's (tests/ContentParity.spec.luau).
 
 local assert = require("../../../assert")
 local Color = require("../../../../src/core/arc/graphics/Color")
+local EntityGroup = require("../../../../src/core/entities/EntityGroup")
+local Groups = require("../../../../src/core/gen/Groups")
 local Num = require("../../../../src/core/java/Num")
 local ParticleWeather = require("../../../../src/core/type/weather/ParticleWeather")
 local Time = require("../../../../src/core/arc/util/Time")
@@ -64,25 +66,41 @@ return {
 	["update blows units only when force times intensity, per tick, is over 0.001"] = function()
 		Vars.init()
 		local weather = ParticleWeather.new("gust")
-		local state = { intensity = 1, windVector = { x = 1, y = 0 } }
-		weather:update(state)
-
-		weather.force = f32(0.001)
-		weather:update(state)
-		local saved = Time.delta
-		Time.delta = 1.5
-		assert.errors(function()
+		local state = { intensity = 1, windVector = { x = 1, y = -2 } }
+		local pushes: { { number } } = {}
+		local unit: any = {
+			id = -1,
+			impulse = function(_self: any, x: number, y: number)
+				table.insert(pushes, { x, y })
+			end,
+		}
+		local saved, group = Time.delta, Groups.unit
+		Groups.unit = EntityGroup.new(false, false)
+		Groups.unit:add(unit)
+		local ok, err = pcall(function()
+			Time.delta = 1
 			weather:update(state)
-		end, "not yet ported (units)")
-		Time.delta = saved
-
-		weather.force = f32(0.1)
-		state.intensity = f32(0.01)
-		weather:update(state)
-		state.intensity = f32(0.0101)
-		assert.errors(function()
+			weather.force = f32(0.001)
 			weather:update(state)
-		end, "not yet ported (units)")
+			assert.equal(#pushes, 0, "0.001 isn't over it")
+			Time.delta = 1.5
+			weather:update(state)
+			local speed = f32(f32(0.001) * 1.5)
+			assert.equal(pushes, { { speed, f32(-2 * speed) } })
+
+			Time.delta = 1
+			weather.force = f32(0.1)
+			state.intensity = f32(0.0099)
+			weather:update(state)
+			assert.equal(#pushes, 1)
+			state.intensity = f32(0.0101)
+			weather:update(state)
+			assert.equal(#pushes, 2)
+		end)
+		Time.delta, Groups.unit = saved, group
+		if not ok then
+			error(err, 0)
+		end
 	end,
 
 	["drawing and loading its textures aren't ported"] = function()

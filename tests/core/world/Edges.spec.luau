@@ -168,11 +168,13 @@ return {
 		assert.truthy(rawequal(wall:getInsideEdges(), Edges.getInsideEdges(2)))
 
 		local other = at(9, 4)
-		-- An earlier spec may have left a world, so this one is cleared for the check.
-		varsAny.world = nil
-		local ok, err = pcall(Edges.getFacingEdge, size3, 4, 4, other)
-		varsAny.world = savedWorld
 		assert.errors(function()
+			-- Another spec in this process may have left a world.
+			varsAny.world = nil
+			local ok, err = pcall(function()
+				Edges.getFacingEdge(size3, 4, 4, other)
+			end)
+			varsAny.world = savedWorld
 			if not ok then
 				error(err, 0)
 			end

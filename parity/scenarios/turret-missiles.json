@@ -1,0 +1,22 @@
+{
+  "about": "A swarmer and a salvo: barrels in turn, bursts, homing missiles, and two kinds of ammo in one.",
+  "pending": "the world's tiles and buildings (world), turrets (defense), damage and bullets (bullets), units (units, ai)",
+  "map": {"width": 40, "height": 28, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "swarmer", "x": 6, "y": 8, "ammo": {"pyratite": 4}},
+    {"block": "salvo", "x": 6, "y": 16, "ammo": {"silicon": 3, "thorium": 3}}
+  ],
+  "units": [
+    {"type": "fortress", "x": 24, "y": 8, "team": "crux", "rotation": 180},
+    {"type": "dagger", "x": 22, "y": 18, "team": "crux", "rotation": 180, "health": 1500}
+  ],
+  "ticks": 200,
+  "sample": 20,
+  "metrics": ["builds", "unitList", "bulletList", "rand"],
+  "probe": {
+    "swarmer": ["totalAmmo", "rotation", "reloadCounter", "heat", "curRecoil", "shootWarmup", "totalShots", "barrelCounter", "target"],
+    "salvo": ["totalAmmo", "rotation", "reloadCounter", "heat", "curRecoil", "shootWarmup", "totalShots", "barrelCounter", "target"],
+    "bullet": ["vel.x", "vel.y", "lifetime", "time"]
+  }
+}

@@ -74,8 +74,10 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
   `killUnit`, `rules`, `runWave`, `bullet`, `areaDamage`, `lightning`, `explosion`, `fire`, `puddle`, `weather`. `unit` is
   the place in the scenario's own units, from 0.
 - A config or a field's value is a plain JSON one, or says what it is: `{"item": "copper"}`, and so `liquid`, `block`,
-  `unit`, `command`, `team`; `{"point": [2, 0]}`, `{"points": [[2, 0]]}`, `{"pos": [5, 5]}` (packed), `{"ints": [1]}`,
-  `{"float": 1}`, `{"build": [5, 5]}`.
+  `unit`, `command`, `team`, `planet`; `{"point": [2, 0]}`, `{"points": [[2, 0]]}`, `{"pos": [5, 5]}` (packed),
+  `{"ints": [1]}`, `{"bytes": [-1]}`, `{"float": 1}`, `{"build": [5, 5]}`, and `{"code": "end"}`, a processor's code as its
+  config takes it (link it with a `pos` for each block).
+- A unit whose team has no core goes over its cap and dies on the first tick: give its team a core.
 - `ticks`: how many updates to run. `sample`: a digest every this many, and one at tick 0, after `logic.play()`.
 - `metrics`: what each digest holds.
   - Numbers: `wave`, `wavetime`, `enemies`, `updateId`, `gameOver`, `time`, `units`, `buildings`, `bullets`.
@@ -101,10 +103,10 @@ Mindustry isn't deterministic as it stands. Both sides run a scenario this way, 
   `logic.update()`, `asyncCore.end()`. The delta is 1 tick.
 - The clock moves a sixtieth of a second a frame and stands still within one. The port's is `Time.millis()`.
 - Upstream's threads run between frames, to completion: the pathfinder's loop once a frame, the control pathfinder's
-  every second frame, the fog's when it has work. In the port, `run()` on `Pathfinder`, `ControlPathfinder` and
-  `FogControl` is one turn of the thread's loop, and `Host.frame` calls it.
-- A scenario starts at game time 0, with `Mathf.rand` seeded, entity ids from 0 and the entity pools empty.
-
+  every second frame, the fog's when it has work. In the port the pathfinders do this themselves at the end of the
+  game's update (`PathClock`), and `Host.frame` calls `FogControl.run()`, one turn of the fog's threads.
+- A scenario starts at game time 0, with `Mathf.rand` and `GlobalVars.rand` seeded, `Lightning.lastSeed` and entity ids
+  from 0, and the entity pools empty.
 - `Building.updateProximity` and `Tile.changeBuild` collect the buildings around in a set that Java iterates by identity
   hash, so in upstream the order of a building's `proximity` is arbitrary, and with it who gets its items first. Here
   they are in the order they were added, that of `Edges.getEdges`. The port must do the same: an `OrderedSet` there.

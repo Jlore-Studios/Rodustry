@@ -1,0 +1,93 @@
+{"scenario": "shield-projector", "samples": [
+{"tick": 0, "builds": [
+  {"at": "10,10", "block": "shield-projector", "team": "sharded", "rotation": 0, "health": 9000.0, "efficiency": 0.0, "power": 0.0, "broken": false, "hit": 0.0, "smoothRadius": 0.0},
+  {"at": "30,10", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 304.0, "y": 80.0, "rotation": 180.0, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "ab89235541870f7d,2d25c9924d25b67b"},
+{"tick": 40, "builds": [
+  {"at": "10,10", "block": "shield-projector", "team": "sharded", "rotation": 0, "health": 9000.0, "efficiency": 1.0, "power": 1.0, "broken": false, "hit": 0.0, "smoothRadius": 174.29755},
+  {"at": "30,10", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 288.10052, "y": 82.27139, "rotation": 182.50092, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "86ddaac99f8eb3ae,a0febf5b80a36680"},
+{"tick": 80, "builds": [
+  {"at": "10,10", "block": "shield-projector", "team": "sharded", "rotation": 0, "health": 9000.0, "efficiency": 1.0, "power": 1.0, "broken": false, "hit": 0.0, "smoothRadius": 196.6969},
+  {"at": "30,10", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 283.17212, "y": 83.76011, "rotation": 181.06021, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "c847a05646039912,d59835cd262095a3"},
+{"tick": 120, "builds": [
+  {"at": "10,10", "block": "shield-projector", "team": "sharded", "rotation": 0, "health": 9000.0, "efficiency": 1.0, "power": 1.0, "broken": false, "hit": 0.0, "smoothRadius": 199.5755},
+  {"at": "30,10", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 286.05023, "y": 83.81338, "rotation": 181.06018, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "827e060a7b3085c9,9fbb4fc815caaddb"},
+{"tick": 160, "builds": [
+  {"at": "10,10", "block": "shield-projector", "team": "sharded", "rotation": 0, "health": 9000.0, "efficiency": 1.0, "power": 1.0, "broken": false, "hit": 0.0, "smoothRadius": 199.94543},
+  {"at": "30,10", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 286.4106, "y": 84.16196, "rotation": 181.9366, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "57ed4a6c8bad715f,b694c95a1a0625fc"},
+{"tick": 200, "builds": [
+  {"at": "10,10", "block": "shield-projector", "team": "sharded", "rotation": 0, "health": 9000.0, "efficiency": 1.0, "power": 1.0, "broken": false, "hit": 0.0, "smoothRadius": 199.99298},
+  {"at": "30,10", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 286.44904, "y": 84.7033, "rotation": 182.07262, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "280b3f3e933007f5,679504e4bce24173"},
+{"tick": 240, "builds": [
+  {"at": "10,10", "block": "shield-projector", "team": "sharded", "rotation": 0, "health": 9000.0, "efficiency": 1.0, "power": 1.0, "broken": false, "hit": 0.0, "smoothRadius": 199.99908},
+  {"at": "30,10", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 286.4427, "y": 85.23424, "rotation": 182.20667, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "606af9ca6737686e,f96bc05144cd915c"},
+{"tick": 280, "builds": [
+  {"at": "10,10", "block": "shield-projector", "team": "sharded", "rotation": 0, "health": 9000.0, "efficiency": 1.0, "power": 1.0, "broken": false, "hit": 0.0, "smoothRadius": 199.99985},
+  {"at": "30,10", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 286.4296, "y": 85.75579, "rotation": 182.33842, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "cde8080d1565f104,489a942145a8ffa6"},
+{"tick": 320, "builds": [
+  {"at": "10,10", "block": "shield-projector", "team": "sharded", "rotation": 0, "health": 9000.0, "efficiency": 0.0, "power": 0.0, "broken": false, "hit": 0.0, "smoothRadius": 68.112274},
+  {"at": "30,10", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 278.13004, "y": 86.69787, "rotation": 183.3177, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 8, "team": "crux", "x": 250.64882, "y": 77.43416, "rotation": 179.3033, "time": 13.0, "damage": 20.0}], "rand": "ce033701253a479b,27a955356507df09"},
+{"tick": 360, "builds": [
+  {"at": "10,10", "block": "shield-projector", "team": "sharded", "rotation": 0, "health": 9000.0, "efficiency": 0.0, "power": 0.0, "broken": false, "hit": 0.0, "smoothRadius": 8.753256},
+  {"at": "30,10", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 260.98282, "y": 88.04801, "rotation": 184.05821, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "d423501bf6251bf0,9642d598554b8067"},
+{"tick": 400, "builds": [
+  {"at": "10,10", "block": "shield-projector", "team": "sharded", "rotation": 0, "health": 9000.0, "efficiency": 0.0, "power": 0.0, "broken": false, "hit": 0.0, "smoothRadius": 1.1248997},
+  {"at": "30,10", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 243.78705, "y": 88.12557, "rotation": 183.4323, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 8, "team": "crux", "x": 177.73083, "y": 89.54843, "rotation": 185.6138, "time": 32.0, "damage": 20.0}], "rand": "59a32c8a1de247fc,457a511b3926e8eb"},
+{"tick": 440, "builds": [
+  {"at": "10,10", "block": "shield-projector", "team": "sharded", "rotation": 0, "health": 8796.572, "efficiency": 0.0, "power": 0.0, "broken": false, "hit": 0.0, "smoothRadius": 0.14456335},
+  {"at": "30,10", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 226.64044, "y": 87.29125, "rotation": 182.11646, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 8, "team": "crux", "x": 201.00748, "y": 78.922646, "rotation": 179.42946, "time": 12.0, "damage": 20.0}], "rand": "50dbfb4cc9687b84,7473d1689f2b96ba"},
+{"tick": 480, "builds": [
+  {"at": "10,10", "block": "shield-projector", "team": "sharded", "rotation": 0, "health": 8796.572, "efficiency": 0.0, "power": 0.0, "broken": false, "hit": 0.0, "smoothRadius": 0.01857815},
+  {"at": "30,10", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 209.54266, "y": 85.420525, "rotation": 181.56927, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 8, "team": "crux", "x": 103.95975, "y": 79.88914, "rotation": 179.42946, "time": 52.0, "damage": 20.0}], "rand": "82cce55b2f0f32ad,42f0c1c67c4c13c9"},
+{"tick": 520, "builds": [
+  {"at": "10,10", "block": "shield-projector", "team": "sharded", "rotation": 0, "health": 8569.634, "efficiency": 0.0, "power": 0.0, "broken": false, "hit": 0.0, "smoothRadius": 0.002387518},
+  {"at": "30,10", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 192.44489, "y": 83.5498, "rotation": 180.8553, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 8, "team": "crux", "x": 128.61856, "y": 85.571815, "rotation": 186.52116, "time": 31.0, "damage": 20.0}], "rand": "5d1b9816b36ceb0b,8697c4261b6764fb"},
+{"tick": 560, "builds": [
+  {"at": "10,10", "block": "shield-projector", "team": "sharded", "rotation": 0, "health": 8342.695, "efficiency": 1.0, "power": 1.0, "broken": false, "hit": 0.0, "smoothRadius": 10.000307},
+  {"at": "30,10", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [
+  {"type": "fortress", "team": "crux", "x": 175.3471, "y": 81.67907, "rotation": 179.88477, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 8, "team": "crux", "x": 151.4986, "y": 74.90637, "rotation": 175.80533, "time": 11.0, "damage": 20.0}], "rand": "44bc5545d8b4cd2d,4c55cbe9823cd311"},
+{"tick": 600, "builds": [
+  {"at": "10,10", "block": "shield-projector", "team": "sharded", "rotation": 0, "health": 8342.695, "efficiency": 1.0, "power": 1.0, "broken": false, "hit": 0.0, "smoothRadius": 175.58273},
+  {"at": "30,10", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [], "bulletList": [], "rand": "d8e0f8150e849add,ab3a37a5fd524b0d"},
+{"tick": 640, "builds": [
+  {"at": "10,10", "block": "shield-projector", "team": "sharded", "rotation": 0, "health": 8342.695, "efficiency": 1.0, "power": 1.0, "broken": false, "hit": 0.0, "smoothRadius": 196.86208},
+  {"at": "30,10", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [], "bulletList": [], "rand": "d8e0f8150e849add,ab3a37a5fd524b0d"},
+{"tick": 680, "builds": [
+  {"at": "10,10", "block": "shield-projector", "team": "sharded", "rotation": 0, "health": 8342.695, "efficiency": 1.0, "power": 1.0, "broken": false, "hit": 0.0, "smoothRadius": 199.59673},
+  {"at": "30,10", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [], "bulletList": [], "rand": "d8e0f8150e849add,ab3a37a5fd524b0d"},
+{"tick": 720, "builds": [
+  {"at": "10,10", "block": "shield-projector", "team": "sharded", "rotation": 0, "health": 8342.695, "efficiency": 1.0, "power": 1.0, "broken": false, "hit": 0.0, "smoothRadius": 199.94817},
+  {"at": "30,10", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0},
+  {"at": "10,12", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [], "bulletList": [], "rand": "d8e0f8150e849add,ab3a37a5fd524b0d"}
+]}

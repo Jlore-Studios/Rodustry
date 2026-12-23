@@ -111,9 +111,7 @@ return {
 		assert.equal(memory:sense(LAccess.memoryCapacity), 32)
 		memory.memoryCapacity = 512
 		assert.equal(memory:sense(LAccess.memoryCapacity), 512, "the block's own capacity")
-		assert.errors(function()
-			memory:sense(LAccess.health)
-		end, "not yet ported (logic)", "every other sense is Block's, until logic lands")
+		assert.equal(memory:sense(LAccess.health), memory.health, "every other sense is Block's")
 
 		accessibleCases(memory)
 	end,
