@@ -1,0 +1,21 @@
+{
+  "about": "Phase conveyors on full power, on half, and on none after their source goes.",
+  "pending": "the world's tiles and buildings (world), items through blocks (distribution), power (power)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "item-source", "x": 3, "y": 8, "config": {"item": "copper"}},
+    {"block": "conveyor", "x": 4, "y": 8, "rotation": 0},
+    {"block": "phase-conveyor", "x": 5, "y": 8, "config": {"point": [10, 0]}},
+    {"block": "phase-conveyor", "x": 15, "y": 8, "config": {"point": [0, -6]}},
+    {"block": "phase-conveyor", "x": 15, "y": 2},
+    {"block": "conveyor", "x": 16, "y": 2, "rotation": 0},
+    {"block": "item-void", "x": 17, "y": 2},
+    {"block": "combustion-generator", "x": 6, "y": 12, "items": {"coal": 1}},
+    {"block": "power-node", "x": 8, "y": 12, "config": {"points": [[-2, 0], [-3, -4], [7, -4]]}}
+  ],
+  "ticks": 480,
+  "sample": 40,
+  "metrics": ["builds", "rand"],
+  "probe": {"phase-conveyor": ["link", "incoming", "warmup", "transportCounter", "moved"]}
+}
