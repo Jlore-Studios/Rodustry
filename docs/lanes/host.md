@@ -56,6 +56,9 @@ took 12.6 seconds from `start` to the first world, and ten for a campaign's sect
   the server without one.
 - **The clients are told first** (`worldDataBegin`), so they show the loading screen and not a world that stands still. For a
   sector `WorldReloader` says it, and `Game` sends what is there as the work rests for the first time after that.
+- **A client waits as long as the server makes a world.** Upstream's gives up after 30 seconds without one ("failed to load
+  data"). The server says that it is at it (the attribute `Making` of the remote value `About`), and `HostNet.update` has
+  `NetClient` count from there. The loading screen's button is the way out.
 - **If Roblox stops the thread all the same**, the next tick finds it dead, opens the gate and begins another round. A player's
   texts look at their thread in the same way, so that what they do next doesn't wait for ever.
 - **What a place may save is whole.** `save` and `saveCampaign` don't wait: a place writes what it gets over the save it has.

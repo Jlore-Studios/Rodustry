@@ -31,6 +31,9 @@ local Vars = require("../../src/core/Vars") :: any
 local Version = require("../../src/core/core/Version") :: any
 local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
 
+-- Whether the server says that it is making a world.
+local making = false
+
 type Setup = { world: any, client: any, sent: { any }, unit: any, roblox: any, say: (data: buffer) -> () }
 
 -- A world with a player in it, "a", and the client's end, whose intents land in `sent`.
@@ -77,6 +80,9 @@ local function setup(body: (it: Setup) -> ())
 			end,
 			about = function(_self: any): buffer?
 				return about
+			end,
+			making = function(_self: any): boolean
+				return making
 			end,
 		})
 		body({
@@ -625,6 +631,31 @@ return keep({ Core, Vars }, {
 			if not ok then
 				error(err, 0)
 			end
+		end)
+	end,
+
+	["a player waits as long as the server makes a world, and gives up on one that says nothing"] = function()
+		setup(function(it)
+			asClient(it, function()
+				local resets = 0
+				Vars.netClient = {
+					resetTimeout = function()
+						resets += 1
+					end,
+				}
+				it.client:update()
+				assert.equal(resets, 0)
+				making = true
+				it.client:update()
+				making = false
+				it.client:update()
+				assert.equal(resets, 1)
+				it.client:disconnectClient()
+				making = true
+				it.client:update()
+				making = false
+				assert.equal(resets, 1)
+			end)
 		end)
 	end,
 

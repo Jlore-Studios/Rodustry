@@ -130,7 +130,8 @@ return keep({ Core, Vars }, {
 				return it.server:nextRound()
 			end)
 			assert.equal(done(), false)
-			-- Their clients know at once.
+			-- Their clients know at once, and whoever comes hears that it takes a while.
+			assert.equal(it.place.remotes.About:GetAttribute("Making"), true)
 			local first = ana.read(ana.packets[1])
 			assert.equal(first.call, "worldDataBegin")
 			local status = aside(function(): any
@@ -150,6 +151,7 @@ return keep({ Core, Vars }, {
 
 			count(it, done)
 			assert.equal({ done() }, { true, true })
+			assert.equal(it.place.remotes.About:GetAttribute("Making"), false)
 			it.look = 0
 			it.beat(5)
 			local _, stands = status()

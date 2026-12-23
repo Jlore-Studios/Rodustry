@@ -156,6 +156,8 @@ export type Game = typeof(setmetatable(
 		-- The thread of the piece of work that may rest: a world that is made, a step, or what a player does, for any of these
 		-- can take a campaign to another sector. What waits for it, in order, and why no world can be made any more.
 		loading: thread?,
+		-- Whether the clients were told that it takes longer.
+		making: boolean,
 		after: { () -> () },
 		fault: string?,
 		-- Whether there is no world any more, and never will be.
@@ -204,6 +206,7 @@ function Game.new(options: Options): Game
 		asked = nil :: any,
 		broken = false,
 		loading = nil :: thread?,
+		making = false,
 		after = {},
 		fault = nil :: string?,
 		closed = false,
@@ -421,6 +424,10 @@ local function shut(self: Game)
 	end
 	self.loading = coroutine.running()
 	Api.setRest(rest(function()
+		if not self.making then
+			self.making = true
+			self.options.link:making(true)
+		end
 		if not rawequal(Vars.state, state) and self.world ~= nil and not self.world:isClosed() then
 			-- It goes to another sector. The players hear that first, and their clients show that a world loads.
 			for _, seat in self.seats do
@@ -439,6 +446,10 @@ local function reopen(self: Game)
 	end
 	Api.setRest(nil)
 	self.loading = nil
+	if self.making then
+		self.making = false
+		self.options.link:making(false)
+	end
 	if #self.after > 0 then
 		local after = self.after
 		self.after = {}
