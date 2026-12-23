@@ -2,13 +2,16 @@
 -- Rodustry: original file (GPL-3.0).
 -- PosComp (src/core/entities/comp/PosComp.luau): position storage with set/trns/getX/getY. The set/trns overloads by
 -- class tell two numbers from a Position as they run. The World reads (tileX, tileY, tileOn, buildOn, blockOn,
--- floorOn, onSolid) wait for M4's World and error meanwhile.
+-- floorOn, onSolid) go through Vars.world.
 
 local assert = require("../../../assert")
+local entities = require("../../../entities")
+local Blocks = require("../../../../src/core/content/Blocks")
 local PosComp = require("../../../../src/core/entities/comp/PosComp")
 
 local function stub(): any
-	return { x = PosComp.fields.x, y = PosComp.fields.y }
+	-- the methods call each other on the entity
+	return setmetatable({ x = PosComp.fields.x, y = PosComp.fields.y }, { __index = PosComp })
 end
 
 local function pos(x: number, y: number): any
@@ -20,12 +23,6 @@ local function pos(x: number, y: number): any
 			return y
 		end,
 	}
-end
-
-local function worldError(what: string, err: string): string
-	assert.truthy(string.find(err, "not yet ported", 1, true) ~= nil, `{what} errors: {err}`)
-	assert.truthy(string.find(err, "World", 1, true) ~= nil, `{what} names World: {err}`)
-	return err
 end
 
 return {
@@ -52,15 +49,41 @@ return {
 		assert.equal(entity.y, 7)
 	end,
 
-	["the World reads wait for M4"] = function()
+	["the World reads take the tile under the entity"] = function()
+		entities.content()
+		entities.withWorld(3, 2, { { 1, 0, Blocks.stone, Blocks.stoneWall } }, function(world: any)
+			local wall = world:rawTile(1, 0)
+			local entity = stub()
+			-- tiles are centered on their position: 3.9 is still tile 0, and 4.1 is tile 1
+			PosComp.set(entity, 3.9, 9)
+			assert.equal({ PosComp.tileX(entity), PosComp.tileY(entity) }, { 0, 1 })
+			assert.truthy(PosComp.tileOn(entity) == world:rawTile(0, 1))
+			assert.truthy(PosComp.floorOn(entity) == Blocks.stone)
+			assert.truthy(PosComp.blockOn(entity) == Blocks.air)
+			assert.equal(PosComp.buildOn(entity), nil)
+			assert.equal(PosComp.onSolid(entity), false)
+
+			PosComp.set(entity, 4.1, 0)
+			assert.truthy(PosComp.tileOn(entity) == wall)
+			assert.truthy(PosComp.floorOn(entity) == Blocks.air, "a block hides its floor")
+			assert.truthy(PosComp.blockOn(entity) == Blocks.stoneWall)
+			assert.equal(PosComp.onSolid(entity), true)
+			local build = {}
+			wall.build = build
+			assert.truthy(PosComp.buildOn(entity) == build)
+
+			PosComp.set(entity, 100, 0)
+			assert.equal(PosComp.tileOn(entity), nil)
+			assert.truthy(PosComp.floorOn(entity) == Blocks.air and PosComp.blockOn(entity) == Blocks.air)
+			assert.equal(PosComp.onSolid(entity), true)
+		end)
+	end,
+
+	["Position's distances are the entity's"] = function()
 		local entity = stub()
-		for _, name in { "tileX", "tileY", "tileOn", "buildOn", "blockOn", "floorOn" } do
-			local ok, err = pcall((PosComp :: any)[name], entity)
-			assert.truthy(not ok)
-			worldError(`PosComp.{name}`, err)
-		end
-		local ok, err = pcall(PosComp.onSolid, entity)
-		assert.truthy(not ok)
-		worldError("PosComp.onSolid", err)
+		PosComp.set(entity, 3, 4)
+		assert.equal(PosComp.dst(entity, 0, 0), 5)
+		assert.equal(PosComp.dst2(entity, 0, 0), 25)
+		assert.equal(PosComp.within(entity, pos(0, 0), 5.1), true)
 	end,
 }

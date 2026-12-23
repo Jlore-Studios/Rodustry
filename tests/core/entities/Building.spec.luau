@@ -20,6 +20,7 @@ local Writes = require("../../../src/core/arc/util/io/Writes")
 local Building = require("../../../src/core/entities/Building")
 local BuildingComp = require("../../../src/core/entities/comp/BuildingComp")
 local EntityComp = require("../../../src/core/entities/comp/EntityComp")
+local Groups = require("../../../src/core/gen/Groups")
 local HealthComp = require("../../../src/core/entities/comp/HealthComp")
 local PosComp = require("../../../src/core/entities/comp/PosComp")
 local TeamComp = require("../../../src/core/entities/comp/TeamComp")
@@ -113,7 +114,7 @@ return {
 		assert.truthy(entity.suppressColor == Pal.sapBullet)
 		assert.equal(entity.proximity.size, 0)
 		assert.truthy(entity.proximity ~= Building.new().proximity)
-		assert.equal(#entity.timer:getTimes(), 6)
+		assert.equal(#entity.timerField:getTimes(), 6)
 	end,
 
 	["create sets the block, team, health and timer"] = function()
@@ -123,7 +124,7 @@ return {
 		assert.truthy(entity.team == Team.sharded)
 		assert.equal(entity.health, 100)
 		assert.equal(entity.maxHealth, 100)
-		assert.equal(#entity.timer:getTimes(), 0)
+		assert.equal(#entity.timerField:getTimes(), 0)
 		assert.truthy(entity.initialized)
 		assert.truthy(not entity.added)
 	end,
@@ -406,7 +407,76 @@ return {
 		assert.truthy(Building.delta == BuildingComp.delta)
 		assert.truthy(Building.getPowerConnections == BuildingComp.getPowerConnections)
 		assert.truthy(Building.cheating == TeamComp.cheating)
-		assert.truthy(Building.remove == EntityComp.remove)
+		-- remove: EntityComp's, after leaving Groups.build, as the generated class does.
+		assert.equal(
+			Groups.build:contains(function(e: any)
+				return e == entity
+			end),
+			true,
+			"add joins Groups.build"
+		)
+		Building.remove(entity)
+		assert.truthy(not entity.added, "Building.remove runs EntityComp.remove")
+		assert.equal(
+			Groups.build:contains(function(e: any)
+				return e == entity
+			end),
+			false,
+			"remove leaves Groups.build"
+		)
 		assert.truthy(Building.isAdded == EntityComp.isAdded)
+	end,
+
+	["a call Java dispatches reaches a building class's override"] = function()
+		local Sub = setmetatable({}, Building) :: any
+		Sub.__index = Sub
+		local calls: { [string]: number } = {}
+		local function count(name: string)
+			calls[name] = (calls[name] or 0) + 1
+		end
+		function Sub.create(self: any, b: any, team: any): any
+			count("create")
+			return Building.create(self, b, team)
+		end
+		function Sub.moduleBitmask(self: any): number
+			count("moduleBitmask")
+			return Building.moduleBitmask(self)
+		end
+		function Sub.delta(_self: any): number
+			return 3
+		end
+		function Sub.getPowerConnections(self: any, out: any): any
+			count("getPowerConnections")
+			return Building.getPowerConnections(self, out)
+		end
+		function Sub.updatePowerGraph(self: any)
+			count("updatePowerGraph")
+			Building.updatePowerGraph(self)
+		end
+		function Sub.powerGraphRemoved(self: any)
+			count("powerGraphRemoved")
+			Building.powerGraphRemoved(self)
+		end
+
+		local entity = setmetatable({}, Sub) :: any
+		Building.construct(entity)
+		local b = block()
+		b.hasPower = true
+		entity:init(tile(b), Team.sharded, false, 0)
+		assert.equal(calls.create, 1, "init")
+
+		local bytes = writeBytes(entity)
+		assert.equal(calls.moduleBitmask, 1, "writeBase")
+		readBytes(entity, bytes)
+		assert.equal(calls.moduleBitmask, 2, "readBase")
+
+		entity.efficiency = 0.5
+		assert.equal(entity:edelta(), 1.5, "edelta")
+
+		entity:onProximityAdded()
+		assert.equal(calls.updatePowerGraph, 1, "onProximityAdded")
+		assert.equal(calls.getPowerConnections, 1, "updatePowerGraph")
+		entity:onProximityRemoved()
+		assert.equal(calls.powerGraphRemoved, 1, "onProximityRemoved")
 	end,
 }
