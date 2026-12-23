@@ -14,29 +14,33 @@ See [LANES.md](../LANES.md). The rules for a block's building class are in
   local `gen/Call`. `tests/worldreplay.luau` replays `VectorsWorld.java`'s 4,000 random operations, and the production
   lane's worlds run whole.
 
+- Slice 3 (`lane/world-03-construct`): `ConstructBlock.ConstructBuild` and its world calls, so `Build.beginPlace` and
+  `beginBreak` run whole. `world-construct.json` holds 4,000 of Java's operations on construction sites.
+
 ## Next
 
-1. `ConstructBlock.ConstructBuild`, `constructFinish`, `deconstructFinish`, `constructed`. `Build.beginPlace` and
-   `beginBreak` now stop at `ConstructBuild`.
-2. World's sectors and maps; `BuildingTetherComp`; the rest of the `world/blocks` root files, Block, ContentLoader and
-   Vars.
+1. `BuildingTetherComp`, once the entities lane has a unit to despawn and the units lane `Call.unitDespawn`.
+2. World's sectors and maps; the rest of the `world/blocks` root files, Block, ContentLoader and Vars.
 
 ## Decisions
 
 - `Vars.headless` is false by default, as Java's static is. A host or a spec without a renderer sets it, or a tile write
   errors "not yet ported (renderer)".
 - Upstream collects a building's neighbors in an `ObjectSet` hashed by identity, whose order is arbitrary. The port keeps
-  the order they were added in, as the parity harness makes Java do. Vectors without that harness sort `proximity` by
-  position on both sides first.
+  the order they were added in. `VectorsWorld.java` and the parity runner make Java do the same (`Tile.tileSet` too).
 - What only tells `Vars.indexer` or `Vars.pathfinder` of a change is skipped while they are nil. `Vars.fogControl` errors
   when asked.
 - `src/core/gen/Call.luau` runs a remote call's method here and sends nothing. `tileConfig` holds InputHandler's logic
   until InputHandler is ported.
+- `ConstructBuild.construct(Unit, ...)` is `constructUnit`: a building class's `construct` is its constructor.
+- `ConstructBlock.isVisibleTile` answers for `Vars.fogControl` while it is nil: without fog, everyone sees every tile.
+- A server draws build sounds' pitches from `Mathf.rand`, as upstream's does, at most once every 32 ms of simulated time.
 - An untagged array config value is an `int[]` or a `Point2[]` by its first element.
 - A block's own `buildClass` field comes before its class's, for Java's anonymous subclasses.
 
 ## Needs
 
+- `bullets`: `Units.anyEntities`, without which `Build.validPlace` errors for a solid block.
 - `bullets`: `Damage.dynamicExplosion` (until then a dying building errors in `onDestroyed`), Puddles, Units.
 - `power`: `PowerNode.getNodeLinks`, which `placed()` calls for a block with power.
 - `pathfinding`: BlockIndexer. `game`: FogControl. `liquids`: Conduit's building.

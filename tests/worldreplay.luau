@@ -236,6 +236,8 @@ local function testBlocks()
 		{ Items.lead, 100 },
 		{ size = 3, update = true, rotate = true, quickRotate = false, allowDerelictRepair = false }
 	)
+	place("c-cell", Category.power, { Items.copper, 2 }, { update = true, hasPower = true, connectedPower = false })
+	Vars.content:block("c-cell"):consumePowerBuffered(20)
 	place("c-gift", Category.effect, {}, { update = true, instantBuild = true, instantDeconstruct = true })
 	local prop: any = Block.new("c-prop")
 	prop.breakable, prop.alwaysReplace, prop.instantDeconstruct = true, true, true
@@ -351,7 +353,7 @@ local function describe(b: any): string
 	for _, other in b.proximity do
 		table.insert(near, other:pos())
 	end
-	add(`q{sorted(near)}`)
+	add(`q{table.concat(near, ",")}`)
 	if Building.instanceOf(b, ConfigBuild) then
 		add(`o{object(b.last)}`)
 	end
@@ -1000,11 +1002,6 @@ function worldreplay.run(name: string)
 	local known: { [number]: string } = {}
 	local ok, err = pcall(function()
 		for i, op in log.ops do
-			for _, b in buildings() do
-				b.proximity:sort(function(x: any, y: any): number
-					return x:pos() - y:pos()
-				end)
-			end
 			args, at = op, 1
 			table.clear(events)
 			table.clear(told)

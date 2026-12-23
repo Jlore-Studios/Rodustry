@@ -9,8 +9,9 @@
 // events it fired in order, who heard of a changed proximity, and each building it changed, whole (Run.describe). A
 // float is its bits as an unsigned int.
 //
-// Upstream walks a building's neighbors through an ObjectSet of buildings, whose order (identity hashes) differs from
-// run to run. Before every operation both sides sort each building's proximity by position. A building that dies here
+// Upstream collects neighbors and linked buildings in ObjectSets of buildings, whose order (identity hashes) differs from
+// run to run. keepOrder() puts an OrderedSet in their place, so they come in the order they were added in, as they do in
+// the parity runner and the port. A building that dies here
 // skips onDestroyed, whose explosion the port doesn't have yet. No build sound may play, since when one does is the wall
 // clock's to say and its pitch is drawn from Mathf.rand; "pitch" holds the pitches alone.
 package rodustry;
@@ -58,12 +59,28 @@ public class VectorsWorld{
         java.nio.file.Path dir = Paths.get(out, "vectors");
         Files.createDirectories(dir);
         launch();
+        keepOrder(Building.class, "tmpTiles");
+        keepOrder(Tile.class, "tileSet");
         try{
             Files.write(dir.resolve("world-buildings.json"), new Run().run(BUILDING_OPS, OPS).getBytes(StandardCharsets.UTF_8));
             Files.write(dir.resolve("world-construct.json"), new Run().run(CONSTRUCT_OPS, OPS).getBytes(StandardCharsets.UTF_8));
         }finally{
             Time.setDeltaProvider(() -> Math.min(Core.graphics.getDeltaTime() * 60f, 3f));
         }
+    }
+
+    /** Replaces a class's static ObjectSet of buildings with one that keeps its order, as ParityRun does. */
+    static void keepOrder(Class<?> type, String name) throws Exception{
+        // Its own initializer first, or it would overwrite this. Reflection alone can't set a static final field.
+        Class.forName(type.getName(), true, type.getClassLoader());
+        java.lang.reflect.Field field = type.getDeclaredField(name);
+        Class<?> unsafeType = Class.forName("sun.misc.Unsafe");
+        Object unsafe = field(unsafeType, "theUnsafe").get(null);
+        Object base = unsafeType.getMethod("staticFieldBase", java.lang.reflect.Field.class).invoke(unsafe, field);
+        long offset = (long)unsafeType.getMethod("staticFieldOffset", java.lang.reflect.Field.class).invoke(unsafe, field);
+        unsafeType.getMethod("putObjectVolatile", Object.class, long.class, Object.class).invoke(unsafe, base, offset, new OrderedSet<Building>());
+        field.setAccessible(true);
+        if(!(field.get(null) instanceof OrderedSet)) throw new IllegalStateException(name + " is still upstream's set");
     }
 
     /** Starts Mindustry headless, as ParityRun does, then stops its loop so this thread steps it. */
@@ -110,8 +127,7 @@ public class VectorsWorld{
         Thread.sleep(100);
     }
 
-    /** How often each building heard that its proximity changed: the order depends on the identity hashes, the count
-     * doesn't. */
+    /** How often each building heard that its proximity changed. */
     static final IntIntMap told = new IntIntMap();
 
     /** Takes what it is given, and dies without an explosion. */
@@ -336,6 +352,14 @@ public class VectorsWorld{
             allowDerelictRepair = false;
             requirements(Category.crafting, ItemStack.with(Items.lead, 100));
         }};
+        // connectedPower is off, or placed() links it to the power nodes around
+        new PlaceBlock("c-cell"){{
+            update = true;
+            hasPower = true;
+            connectedPower = false;
+            consumePowerBuffered(20f);
+            requirements(Category.power, ItemStack.with(Items.copper, 2));
+        }};
         new PlaceBlock("c-gift"){{
             update = true;
             instantBuild = instantDeconstruct = true;
@@ -354,7 +378,7 @@ public class VectorsWorld{
     }, CONSTRUCT_OPS = {
         "place", "place", "place", "place", "place", "place", "place", "place", "place", "place", "break", "break", "build",
         "build", "build", "build", "build", "build", "build", "build", "build", "build", "build", "build", "build", "unbuild", "unbuild",
-        "unbuild", "unbuild", "unbuild", "stock", "stock", "rules", "finish", "finish", "clear", "save", "update", "damage", "kill", "team",
+        "unbuild", "unbuild", "unbuild", "stock", "stock", "rules", "finish", "finish", "clear", "save", "update", "damage", "kill", "team", "team", "link", "link", "link",
     };
 
     /** Reads or writes a private field. */
@@ -508,7 +532,6 @@ public class VectorsWorld{
             }
             IntSeq near = new IntSeq();
             for(Building other : b.proximity) near.add(other.pos());
-            near.sort();
             s.add("q" + near.toString(","));
             if(b instanceof ConfigBuild c) s.add("o" + object(c.last));
             if(b.lastAccessed != null) s.add("by" + b.lastAccessed);
@@ -649,7 +672,7 @@ public class VectorsWorld{
             }
 
             // what is placed, broken and built
-            String[] placed = {"c-belt", "c-belt", "c-gate", "c-mill", "c-mill", "c-hall", "c-gift", "c-prop"};
+            String[] placed = {"c-belt", "c-belt", "c-gate", "c-mill", "c-mill", "c-hall", "c-gift", "c-prop", "c-cell", "c-cell"};
             switch(op){
                 case "place" -> {
                     // often onto a building, to replace, rotate or repair it
@@ -734,7 +757,8 @@ public class VectorsWorld{
             if(all.isEmpty()) return "none";
 
             Building b = arg(all.get(rand(all.size)));
-            Building other = b.proximity.any() && rand(4) != 0 ? b.proximity.get(rand(b.proximity.size)) : all.get(rand(all.size));
+            Building powered = op.equals("link") ? all.find(o -> o != b && o.power != null && rand(2) == 0) : null;
+            Building other = powered != null ? powered : b.proximity.any() && rand(4) != 0 ? b.proximity.get(rand(b.proximity.size)) : all.get(rand(all.size));
             switch(op){
                 case "ask" -> {
                     return ask(b, arg(other), item(), liquid(), team());
@@ -951,7 +975,6 @@ public class VectorsWorld{
 
             for(int i = 0; i < count; i++){
                 Seq<Building> all = buildings();
-                for(Building b : all) b.proximity.sort(Building::pos);
                 String op = names == BUILDING_OPS && all.size < 6 ? "put" : names == CONSTRUCT_OPS && all.size < 3 ? "place" : pick(names);
                 args = new StringJoiner(", ", "[", "]");
                 arg(op);
