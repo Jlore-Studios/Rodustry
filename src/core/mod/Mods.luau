@@ -1066,6 +1066,7 @@ function Mods.checkWarnings(self: Mods)
 				p:row()
 				p:tableCons(function(d: any)
 					d:left():marginLeft(15)
+					-- Java's order is that of the contents' identity hashes, so any.
 					for _, c in m.erroredContent do
 						d:add(c.minfo.sourceFile:nameWithoutExtension()):left():padRight(10)
 						d:button("@details", Icon.downOpen, Styles.cleart, function()
