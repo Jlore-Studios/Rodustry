@@ -18,6 +18,7 @@ local GlobalVars = require("../../../src/core/logic/GlobalVars")
 local Groups: any = require("../../../src/core/gen/Groups")
 local Host = require("../../../src/core/net/Host")
 local JavaString = require("../../../src/core/java/JavaString")
+local JsonIO = require("../../../src/core/io/JsonIO") :: any
 local Long = require("../../../src/core/java/Long")
 local Map = require("../../../src/core/maps/Map")
 local NetClient = require("../../../src/core/core/NetClient") :: any
@@ -201,17 +202,18 @@ return savefiles.inGame({
 	["a server sends a world as Java does, and a client loads it as Java's does"] = function()
 		local vectors = savefiles.vectors("worlds").worlds
 		assert.equal(#vectors, 24)
+		local before = Core.settings
 		for i, row in vectors do
 			local seed = i - 1
 			local world = sent(scene(seed))
 			assert.equal(parts(world), row.sent, `world {seed}: sent`)
 			load(seed, world)
-			-- Saving a sector's world keeps the sector's info in the settings, which isn't ported.
-			local sector = Vars.state.rules.sector
-			assert.equal(sector ~= nil, seed % 5 == 1, `world {seed}: its sector`)
-			Vars.state.rules.sector = nil
+			assert.equal(Vars.state.rules.sector ~= nil, seed % 5 == 1, `world {seed}: its sector`)
+			-- Saving a sector's world keeps the sector's info in the settings.
+			Core.settings = Settings.new()
+			Core.settings:setJson(JsonIO.json)
 			same(savefiles.written(), row.loaded, `world {seed}: loaded`)
-			Vars.state.rules.sector = sector
+			Core.settings = before
 			local p = Vars.player
 			local unit = p.unit
 			local bits = buffer.create(4)
