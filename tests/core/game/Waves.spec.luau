@@ -285,7 +285,7 @@ return {
 				assert.equal(Long.toHex(hi, lo), case.next, `case {i}'s next long`)
 			end
 		end)
-		assert.equal(#vectors.generated, 60)
+		assert.equal(#vectors.generated, 72)
 	end,
 
 	["generate(difficulty) raises the difficulty and seeds from Mathf.rand"] = function()

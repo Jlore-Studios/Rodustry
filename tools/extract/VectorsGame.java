@@ -460,8 +460,9 @@ public class VectorsGame{
         // Generated waves, and where each leaves its Rand.
         StringJoiner generated = new StringJoiner(",\n", "[\n", "\n]");
         float[] difficulties = {0f, 0.1f, 0.25f, 0.4f, 0.5f, 0.6f, 0.75f, 0.8f, 0.81f, 0.9f, 1f, 1.3f};
-        for(int i = 0; i < 60; i++){
-            float difficulty = difficulties[i % difficulties.length];
+        // The last rows' difficulties are ones where every rounding on the way shows.
+        for(int i = 0; i < 72; i++){
+            float difficulty = i < 60 ? difficulties[i % difficulties.length] : (i * 7 % 60 + 31) / 100f;
             boolean attack = (i / 12) % 2 == 1, air = i % 7 == 3, naval = i % 5 == 2;
             Rand rand = new Rand(1000 + i);
             Seq<SpawnGroup> groups = Waves.generate(difficulty, rand, attack, air, naval);
