@@ -4,7 +4,6 @@
 -- data/upstream/vectors/defense-bars.json (tools/extract/VectorsDefenseBars.java): their bars, and the dummy's settings.
 -- Each case's whole tree and drawing after every step.
 local fs = require("@lune/fs")
-local entities = require("../../../../entities")
 local json = require("../../../../../tools/json")
 local screens = require("../../../../screens")
 local Bar = require("../../../../../src/core/ui/Bar")
@@ -14,11 +13,9 @@ local Color = require("../../../../../src/core/arc/graphics/Color")
 local Core = require("../../../../../src/core/arc/Core")
 local ForceProjector = require("../../../../../src/core/world/blocks/defense/ForceProjector")
 local Fonts = require("../../../../../src/core/ui/Fonts")
-local I18NBundle = require("../../../../../src/core/arc/util/I18NBundle")
 local ItemTurret = require("../../../../../src/core/world/blocks/defense/turrets/ItemTurret")
 local Num = require("../../../../../src/core/java/Num")
 local Obj = require("../../../../../src/core/java/Obj")
-local ObjectMap = require("../../../../../src/core/arc/struct/ObjectMap")
 local OverdriveProjector = require("../../../../../src/core/world/blocks/defense/OverdriveProjector")
 local PayloadAmmoTurret = require("../../../../../src/core/world/blocks/defense/turrets/PayloadAmmoTurret")
 local Stat = require("../../../../../src/core/world/meta/Stat")
@@ -33,17 +30,9 @@ local Vars = require("../../../../../src/core/Vars")
 local vectors = json.decode(fs.readFile("data/upstream/vectors/defense-bars.json"))
 local f32 = Num.f32
 
+-- Runs as the recorder's cases do.
 local function hosted(run: () -> ())
-	local core = Core :: any
-	local bundle = core.bundle
-	entities.content()
-	local ok, e = pcall(screens.hosted, vectors, function()
-		core.bundle = I18NBundle.createEmptyBundle()
-		local map = ObjectMap.new()
-		for key, text in vectors.texts do
-			map:put(key, text)
-		end
-		core.bundle:setProperties(map)
+	screens.hosted(vectors, function()
 		for _, font in { (Fonts :: any).def, (Fonts :: any).outline } do
 			local data = font:getData()
 			for _, ch in utf8.codes("0123456789.-e") do
@@ -51,11 +40,7 @@ local function hosted(run: () -> ())
 			end
 		end
 		run()
-	end)
-	core.bundle = bundle
-	if not ok then
-		error(e, 0)
-	end
+	end, vectors.texts)
 end
 
 local function made(block: any): any
@@ -176,7 +161,13 @@ return {
 				force:setStats()
 				local boosters = force.stats:toMap():get(StatCat.optional):get(Stat.booster)
 				screens.play(vectors.cases.coolants, function(root)
+					local consumption, normal = force.coolantConsumption, force.cooldownNormal
+					force.coolantConsumption, force.cooldownNormal = f32(0.12345), f32(1.23457)
+					root:add("abc")
+					root:add("cab")
 					boosters:peek()(root)
+					root:add("cc")
+					force.coolantConsumption, force.cooldownNormal = consumption, normal
 				end, {})
 			end)
 			for key in table.clone(force) do
