@@ -222,6 +222,17 @@ function Provider.find(self: Provider, id: string): Connection?
 	return nil
 end
 
+-- The players who joined as the campaign's owners, those who are in.
+function Provider.owners(self: Provider): { any }
+	local out = {}
+	for _, con in self.connections do
+		if con.owner and con.player ~= nil and con.player:isAdded() then
+			table.insert(out, con.player)
+		end
+	end
+	return out
+end
+
 function Provider.sendAllServer(self: Provider, ...: any)
 	self.sent += 1
 	Net.NetProvider.sendAllServer(self, ...)
