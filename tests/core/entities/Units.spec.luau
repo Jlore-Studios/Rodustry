@@ -11,17 +11,13 @@ local Fx = require("../../../src/core/content/Fx")
 local Groups = require("../../../src/core/gen/Groups")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Team = require("../../../src/core/game/Team")
+local Call: any = require("../../../src/core/gen/Call")
 local Units = require("../../../src/core/entities/Units")
 local UnitSorts = require("../../../src/core/entities/UnitSorts")
 local Vars = require("../../../src/core/Vars")
 local Vec2: any = require("../../../src/core/arc/math/geom/Vec2")
 
 local bit = bullets.bit
-
-local function fails(run: () -> (), what: string)
-	local ok, err = pcall(run)
-	assert.truthy(not ok and string.find(tostring(err), what, 1, true) ~= nil, tostring(err))
-end
 
 return keep({}, {
 	["the unit cap is Java's"] = bullets.headless(function()
@@ -269,9 +265,29 @@ return keep({}, {
 			assert.equal(destroyed, 1)
 		end
 		Core.app = app
-		-- a local game sends nothing
-		Units.notifyUnitSpawn(b)
-		assert.equal(Units.UnitSyncContainer.new(b).unit, b)
+	end),
+
+	["a server tells of a unit that spawns, and a local game sends nothing"] = bullets.headless(function()
+		local unit, net, send = {}, Vars.net, Call.unitSpawn
+		local sent: { any } = {}
+		Call.unitSpawn = function(container: any)
+			table.insert(sent, container.unit)
+			send(container)
+		end
+		local ok, err = pcall(function()
+			for _, serves in { false, true } do
+				Vars.net = {
+					server = function(): boolean
+						return serves
+					end,
+				} :: any
+				Units.notifyUnitSpawn(unit)
+			end
+		end)
+		Vars.net, Call.unitSpawn = net, send
+		assert.truthy(ok, tostring(err))
+		assert.equal(#sent, 1)
+		assert.truthy(rawequal(sent[1], unit))
 	end),
 
 	["a unit that goes shows it"] = bullets.headless(function()

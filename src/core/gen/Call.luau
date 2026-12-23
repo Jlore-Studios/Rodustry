@@ -91,6 +91,7 @@ local function units(): any
 	return (require :: any)("../entities/Units")
 end
 
+remote("unitSpawn", units)
 remote("unitCapDeath", units)
 remote("unitEnvDeath", units)
 remote("unitDeath", units)

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/Units.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the unit spawn packet and a client's death sound; overloads by their arguments.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but a client's death sound; overloads by their arguments.
 
 -- Utility class for unit and team interactions.
 --
@@ -21,8 +21,7 @@
 --   - findEnemyTile and its kin ask Vars.indexer, whose findEnemyTile takes (team, x, y, range, pred) and (team, x, y,
 --     range, priority, pred, source?).
 --
--- Partial (port/status.json), each erroring "not yet ported": the unit spawn packet of a hosted game, and a client's
--- death sound.
+-- Partial (port/status.json), erroring "not yet ported": a client's death sound.
 local Call = require("../gen/Call")
 local Core = require("../arc/Core")
 local EntityProcess = require("./EntityProcess")
@@ -89,9 +88,9 @@ function UnitSyncContainer.new(unit: any?): any
 	return setmetatable({ unit = unit }, UnitSyncContainer)
 end
 
-function Units.notifyUnitSpawn(_unit: any)
+function Units.notifyUnitSpawn(unit: any)
 	if vars().net:server() then
-		notPorted("Call.unitSpawn")
+		Call.unitSpawn(UnitSyncContainer.new(unit))
 	end
 end
 

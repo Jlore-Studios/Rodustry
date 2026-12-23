@@ -26,21 +26,23 @@ headless and writes `data/upstream/vectors/bullets-<name>.json`.
   ages, and `BulletDrawing.spec` holds each sprite's place, size, layer and color to it (`bullets-drawn`).
   It also adds `bullets-aimed` (a point among units, a rail through a row, liquids on fires) and `bullets-bolts` (a mass
   driver's bolt arriving, or bursting with its load), which the kinds' mutation run asked for.
+- **Slice 6, `lane/bullets-06-units`** (contains slice 5): bullets that are units, and bullets that leave units behind.
+  `bullets-spawns` flies 180 of them on real units, shot by a unit, a turret or no one. A server's `Call.unitSpawn`.
+  Every search is on the game's own `BlockIndexer`.
 
 ## Next
 
-1. `lane/bullets-06-units`: bullets that are units (`spawnUnit`, `despawnUnit`), `Units.unitCapDeath` and `unitEnvDeath`
-   through `Core.app`, and the searches on the real `BlockIndexer`, all on `lane/entities-04-unitcomp`'s units.
-2. Sounds, once `Sounds` and `SoundControl` are ported.
+Nothing but sounds, which `lane/systems-05-sounds` has ported in this lane's files too. When it lands, check that no
+"not yet ported (sounds)" is left in `BulletType`, `Units` and `FireComp`, and settle them.
 
 ## Needs
 
-- `entities`: `lane/entities-04-unitcomp` has the unit classes, `UnitType.create` and `spawn`. Until it lands the specs put
-  the comps on a small test unit.
-- `audio` (M14): `Sounds` and `SoundControl`. A client's sounds error until then: a bullet's shot and hit, a fire's loop,
-  `Units`' unit spawn.
-- `world`: what asks `Vars.indexer` errors as not yet ported while no game has called `Vars.initWorld()`.
-- `net`: `Call.unitSpawn`, which a server sends for a spawned unit.
+- `systems`: `lane/systems-05-sounds`. Until then a client's sounds error: a bullet's shot and hit, a fire's loop, and a
+  unit's death.
+- `StatusEffect.createIcons` waits for `MultiPacker` and the icon tools.
+- With `lane/game-04-logic` joined (its `Logic.update` counts the teams' units), 130 of 132 parity scenarios agree. The
+  two left are the harness's, not the port's: `mass-driver` prints an ordered set (`waitingShooters[0]`), and
+  `turret-missiles` reads a turret's ammo from a JSON map whose order Lune doesn't keep.
 
 ## Decisions
 
