@@ -160,8 +160,7 @@ See [LANES.md](../LANES.md).
   - `VectorsUiMenus.java` records them and `Menus.spec.luau` replays them: each box closed in every way it can be, each
     remote method of `Menus` with and without its text, offline, as a server and as a client, and ninety random sources'
     trees. A tree that an earlier step had is only that step's number.
-  - `UI` stays partial: `init` waits for the fragments and dialogs, and `showLabel` with a text for `WorldLabel`
-    (`lane/entities-06-player`). `loadSync` isn't held to Java yet (it needs
+  - `UI` stays partial: `init` waits for the fragments and dialogs. `loadSync` isn't held to Java yet (it needs
     `view`'s `loadContentIcons`); slice 12 has `update` and `resize`.
   - `Call` doesn't know a nil connection for one, so `MenuBuilder.show` to a player without one does nothing unless this is
     a server, where it errors, as Java's does. **For whoever owns `gen/Remote`:** `Call.x(player.con, ...)` with a nil `con`
@@ -182,6 +181,9 @@ See [LANES.md](../LANES.md).
     recorder's `later` step does.
   - `tests/screens.luau` takes a float within a hair of Java's, but a color only if it is Java's: a dark, half clear color,
     read as a float, is so near 0 that a hair is any other color.
+  - `UI.showLabel` makes `WorldLabel`s; `Menus.spec` has its case, `labels`. `UI` requires `WorldLabel`, and `MapObjectives`
+    requires `UI`, on first use: all three meet in `Vars`, and Lune hangs without a word on modules that wait for each
+    other. A spec that prints nothing and uses no processor is that.
   - `HudFragment`'s field is `shownField`, and `ChatFragment.shown()` and `ConsoleFragment.shown()` are methods.
 
 ## Next
@@ -212,5 +214,7 @@ fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their
 
 ## Open problems
 
+- When the shared recorder (`VectorsUiScreens.java`, `VectorsUiStyles.java`) writes something else than before, run all of
+  `tools/extract/run.sh` and commit each file that changes: `arc`, `defense`, `units` and `power` record with it too.
 - `JsonReader`'s private `isWhitespace` takes U+2007 and misses U+205F, unlike Java's. `Character.isWhitespace` (now
   held to Java for every char) can replace it: the `arc` lane's file.
