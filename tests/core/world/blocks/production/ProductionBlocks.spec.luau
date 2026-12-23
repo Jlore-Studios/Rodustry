@@ -715,7 +715,8 @@ return keep({}, {
 			"an output alone adds productionTime"
 		)
 
-		-- Separator's output value is a StatValue: calling it waits for the UI tables.
+		-- Separator's output value is a StatValue. What it shows is held to Java's in
+		-- tests/core/world/blocks/BlockDisplays.spec.luau.
 		local function statValues(block: any, statName: string): any
 			for _, entry in block.stats:toMap():entries() do
 				for _, inner in entry.value:entries() do
@@ -728,9 +729,7 @@ return keep({}, {
 		end
 		local outputValues = statValues(separator, "output")
 		assert.equal(outputValues.size, 1)
-		assert.errors(function()
-			outputValues:get(0)({})
-		end, "not yet ported (UI)", "the separator's output value")
+		assert.equal(type(outputValues:get(0)), "function", "the separator's output value")
 
 		-- A boosting liquid consumer gives a drill its booster line, and an item consumer gives
 		-- a wall crafter its own (its period is set on the way).

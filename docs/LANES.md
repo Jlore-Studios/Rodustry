@@ -40,13 +40,13 @@ Where this list differs from the table above, this list wins.
 
 | Lane | Now |
 |---|---|
-| `world` | What is still partial in `core/World`, `Tile`, `Build`, `Block`, `ConstructBlock` and `world/modules` |
+| `world` | A sweep of `src/` for what still errors as not yet ported, or stands in for a class that is ported now, outside the files another row names; then bugs that others find in its folders |
 | `production` | M4's last check with `saves`' `NetworkIO`, what is left in `core/Logic`, `core/Universe` and `Schematics.savePreview`, then a world's saves and Mindustry's map files on `src/api` |
 | `saves` | `NetworkIO`'s worlds |
 | `entities` | The network's dialogs (join, host, admins, bans, trace), then `io/versions/LegacyIO` and the rest of `ApplicationTests` |
-| `distribution` | `CoreBlock`'s interface, planet generators |
+| `distribution` | M17 for `world/blocks/{distribution,storage,power}` once `CoreBlock` is in |
 | `maps` | M17 for `src/core/entities` and the parts of `src/core/arc` under it: units, weapons, bullets, collisions, quadtrees |
-| `liquids` | `core/Control`, `core/Renderer` |
+| `liquids` | M17 for the client's frame: `src/core/graphics` and what blocks and units draw (`lune run tools/frame`); `core/Control` takes `DesktopInput` and `MobileInput` |
 | `mod` | The mods' own dialogs, `ModListing`, `DataPatcher`, `GenericModTest` |
 | `pathfinding` | M17 for `src/core/ai` and the path threads |
 | `view` | The client's world on Roblox (M16): `roblox/client/render`, `tools/sprites`, lights, particles, sounds |
@@ -56,11 +56,11 @@ Where this list differs from the table above, this list wins.
 | `power` | Small gaps in `world/blocks/{environment,heat,production}`, then `ItemSeq`, `SectorPreset`, `UnlockableContent`, `Universe`, `Schematics` |
 | `ai` | `mindustry/input` |
 | `units` | Unit bars and displays, then the HUD, hints, placement, block config, block inventory, plan config and minimap fragments |
-| `defense` | Bars, then the editor's dialogs (`mindustry/editor`) |
+| `defense` | `EditorWaves.spec` in a full run, mutation checks of the last three dialogs, then M17 for `BlockIndexer` and `Teams` |
 | `game` | The campaign, then its dialogs: planet, research, sectors, loadouts, campaign rules and completion |
 | `bullets` | The server side of M16: `roblox/server`, `roblox/shared`, `demo.project.json` |
-| `payloads` | Its blocks' panels; then nothing yet |
-| `bench` | M17: `bench/` with its scenarios and baseline, then `src/core/world`, `src/core/logic` and `core/World`, and what crosses every folder, such as `--!native` |
+| `payloads` | M17 for `src/core/world/consumers`, `src/core/world/modules` and `world/blocks/{defense,production,liquid,units,payloads}` |
+| `bench` | M17: `bench/` with its scenarios and baseline, then `BuildingComp`, `core/World`, `src/core/logic`, and what crosses every folder, such as `--!native` |
 | `api` | Snapshots, presets, schematics, appearance (M15) |
 
 - **Your files:** the ones your row names, with their specs. If two rows seem to name a file, the more specific one wins.

@@ -52,6 +52,11 @@ function Sounds.unregisterSound(sound: any)
 	end
 end
 
+-- Not upstream's: the maps of what is registered, for tests/globals.luau to watch and put back.
+function Sounds.maps(): { [string]: any }
+	return { idToSound = idToSound, soundToId = soundToId }
+end
+
 function Sounds.load()
 	for i, data in SoundData.sounds do
 		Core.assets:load(data.path, Sound).loaded = function(a: any)

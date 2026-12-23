@@ -22,7 +22,11 @@ local Position = require("./Position")
 local Time = require("../../util/Time")
 local Vector = require("./Vector")
 
-local f32 = Num.f32
+-- Num.f32, which the compiler inlines only from its own module.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
+
 local abs, sqrt = math.abs, math.sqrt
 
 local Vec2 = {}
@@ -305,9 +309,12 @@ local function parse(v: string): (number?, number?)
 end
 
 -- Sets this Vec2 to the value represented by the specified string according to the format of toString(). On a
--- malformed string, sets this to zero.
-function Vec2.tryFromString(self: Vec2, v: string): Vec2
-	local x, y = parse(v)
+-- malformed string, or none, sets this to zero.
+function Vec2.tryFromString(self: Vec2, v: string?): Vec2
+	local x, y
+	if v ~= nil then
+		x, y = parse(v)
+	end
 	if x ~= nil and y ~= nil then
 		return self:set(x, y)
 	end

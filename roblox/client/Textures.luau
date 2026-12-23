@@ -1,0 +1,43 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- The images that the game loads by a file's name apart from its atlas (sprites/clouds.png), as Core.assets' loader. The
+-- place shows an image by its name (render/Assets), so one of upstream's has a name and a size, and no pixels: a client
+-- isn't sent the file. A file that is there, a map's preview or a mod's, loads with its pixels.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Pictures = require("./Pictures")
+
+local arc = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core"):WaitForChild("arc")
+local graphics = arc:WaitForChild("graphics")
+local Texture = require(graphics:WaitForChild("Texture")) :: any
+local TextureLoader = require(arc:WaitForChild("assets"):WaitForChild("loaders"):WaitForChild("TextureLoader")) :: any
+
+local Textures = setmetatable({}, TextureLoader)
+Textures.__index = Textures
+
+-- resolver gives a name's file, as upstream's FileHandleResolver does.
+function Textures.new(resolver: (name: string) -> any): any
+	return setmetatable(TextureLoader.new(resolver), Textures)
+end
+
+function Textures.loadAsync(self: any, manager: any, fileName: string, file: any, parameter: any?)
+	if Pictures[fileName] == nil or file:exists() then
+		TextureLoader.loadAsync(self, manager, fileName, file, parameter)
+	end
+end
+
+function Textures.loadSync(self: any, manager: any, fileName: string, file: any, parameter: any?): any
+	local size = Pictures[fileName]
+	if size == nil or file:exists() then
+		return TextureLoader.loadSync(self, manager, fileName, file, parameter)
+	end
+	-- Named as a file's texture is.
+	local texture = Texture.new(file:name(), size[1], size[2])
+	if parameter ~= nil then
+		texture:setFilter(parameter.minFilter, parameter.magFilter)
+		texture:setWrap(parameter.wrapU, parameter.wrapV)
+	end
+	return texture
+end
+
+return Textures

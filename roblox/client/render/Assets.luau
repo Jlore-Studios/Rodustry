@@ -1,8 +1,8 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- Where a sprite's image is. The sprite manifest names every sprite (tools/sprites); an asset table, which whoever
--- uploads the images makes, gives each its Roblox image and its size in pixels. A sprite with none shows as a plain
--- rectangle, so a place without uploaded images still runs. A pack of sprites can be added while the game runs.
+-- uploads the images makes (tools/upload), gives each its Roblox image and its size in pixels. A sprite with none shows
+-- as a plain rectangle, so a place without uploaded images still runs. A pack of sprites can be added while the game runs.
 local Assets = {}
 Assets.__index = Assets
 
@@ -11,6 +11,10 @@ export type Asset = {
 	image: string,
 	width: number,
 	height: number,
+	-- On a page with others: where the sprite's own left top corner is, in the page's pixels. A page has only the part of a
+	-- sprite the game shows, so the corner itself can be under another sprite, or outside the page.
+	left: number?,
+	top: number?,
 }
 
 export type Assets = typeof(setmetatable(
@@ -32,6 +36,29 @@ function Assets.add(self: Assets, pack: { [string]: Asset })
 		self.assets[name] = asset
 	end
 	self.version += 1
+end
+
+-- A pack from what tools/upload writes, a line to a sprite: its name, the asset's id, its width and height, and its left
+-- and top if it is on a page.
+function Assets.parse(text: string): { [string]: Asset }
+	local pack: { [string]: Asset } = {}
+	for line in string.gmatch(text, "[^\n]+") do
+		local name, id, width, height, rest = string.match(line, "^(.+) (%d+) (%d+) (%d+)(.*)$")
+		local paged, asset, wide, tall, left, top = string.match(line, "^(.+) (%d+) (%d+) (%d+) @(%-?%d+) (%-?%d+)$")
+		if paged ~= nil then
+			name, id, width, height = paged, asset, wide, tall
+		elseif name == nil or rest ~= "" then
+			error(`Assets.parse: not a sprite's line: {line}`)
+		end
+		pack[name :: string] = {
+			image = `rbxassetid://{id}`,
+			width = tonumber(width) :: number,
+			height = tonumber(height) :: number,
+			left = tonumber(left),
+			top = tonumber(top),
+		}
+	end
+	return pack
 end
 
 function Assets.get(self: Assets, name: string): Asset?

@@ -52,30 +52,46 @@ Decisions, each also in its module's header:
   - Java orders a building's neighbors by identity hash, and puts one in a tiled screen's layer. The recorder sorts the
     neighbors as the port does, and writes such a layer as -1.
 
+- **Slice 8, the dialogs of logic and content** (`lane/systems-08-dialogs`): ContentInfoDialog, DatabaseDialog,
+  EffectsDialog and CanvasEditDialog. `tools/extract/VectorsSystemsDialogs.java` clicks, types and draws through upstream's
+  own, into `logicdialogs.json`, and a spec for each in `tests/core/ui/dialogs/` replays it by `tests/logicdialogs.luau`,
+  which is on `tests/dialogs.luau`. EffectsDialog's sizes of all of Fx's effects are Java's too. Decisions:
+  - EffectsDialog's `show(Cons)` is `showCons`, and CanvasEditDialog's field `fill` is `fillField`.
+  - An effect that throws while EffectsDialog measures it leaves the batch that measures as Core.batch, as in Java. One
+    that isn't ported yet errors.
+  - Java orders the database's tabs that have the same id by identity hash. Upstream has none, and neither has the case.
+  - The recorder acts each tooltip by 0 as it writes the tree (VectorsUiScreens), so a case has to let a tooltip leave
+    within a step ("acts"), not between two.
+
+- **Slice 9, logic's texts and the dialogs in UI.init** (`lane/systems-09-logic-text`, on `train/1223-1500`): what
+  `world/blocks/logic` does with fonts and the interface: a message's text and edit dialog, a world processor's tag and
+  icon, the characters that `draw print` draws, a canvas's edit button, and what a screen of tiles that's too large says.
+  Nothing in `logic/` or `world/blocks/logic` errors as not yet ported any more. `LogicTexts.spec` holds it to the "blocks"
+  case of `VectorsSystemsDialogs.java`.
+  - `UI.init` makes `effects`, `custom`, `database`, `maps`, `content`, `mods`, `join`, `host`, `bans`, `admins`, `traces`
+    and `editor`, in place of their stand-ins. The coordinator gave this lane `UI.init` for the slice. `ModBrowserDialog`,
+    `MapPlayDialog`, `CustomRulesDialog` and `LoadoutDialog` aren't fields of UI: ModsDialog and CustomGameDialog make them.
+  - `VectorsUiInit.java` opens each of them but the editor from the interface that init made, on a computer and on a phone,
+    and `UIInit.spec` compares its tree and what it draws. The editor needs a map and its renderer, so only its class is
+    compared here (`VectorsEditorScreen.java` opens it). EffectsDialog leaves its own batch as Core.batch, as init's does,
+    so both sides put it back.
+  - For the coordinator and `saves`: `EditorRenderer.spec` on the train leaves out the transforms, since the vectors had
+    none, and `lane/saves-08-frames` records them. Together they fail. This branch has the spec from before that filter
+    (blob `09029055`), which compares them, with the new vectors.
+  - `LogicBuilds.spec` links to a real router, now that RouterBuild is in.
+  - A case that presses a button has to release the same one: a Scene's touch focus outlives its dialog, and a canvas
+    then reads a pixmap that is gone.
+
 ## Next
 
-1. The dialogs of `ui/dialogs` that belong to logic and content (ContentInfoDialog, DatabaseDialog, EffectsDialog,
-   CanvasEditDialog), once arc's labels, fields and dialogs land (the ui lane's `lane/ui-09-text`).
-2. Text: `draw print` and a display's characters (Fonts.logic), a processor's tag and icon, the links' names and a
-   message (Fonts.outline), once `ui/Fonts` is ported.
-3. The rest of what `lane/view-07-pixmaps` leaves of CanvasBlock: its edit dialog, with 1.
-4. RouterBuild in LogicBuilds.spec, in place of the bare `Building` it links to.
+1. The dialogs that `UI.init` still has a stand-in for, as their lanes bring them (docs/lanes/ui.md says how): `restart`,
+   `discord`, `load`, `paused`, `planet`, `research`, `schematics`, `campaignComplete` and `campaignRules`. Each is a line
+   in `UI.init`, one less in `ABSENT`, and a step in `VectorsUiInit.java` that opens it.
 
 ## Needs
 
-- `ui`: `Label`, `TextButton`, `TextField`, `Dialog` and `ui/{Styles,Fonts,Bar}`, `ui/dialogs/BaseDialog` for the dialogs above.
-- Any lane whose building has a `getCursor` of its own: `Building.getCursor` works now, for `super.getCursor()`.
-- `entities`: the client's steps and tread dust (`LegsComp`, `MechComp`, `TankComp`) still error as not yet ported; their
-  sounds are inside them: `type.stepSound`, `floor.walkSound`, and `control.sound:loop(type.tankMoveSound, ...)`.
-- `Vars.player`'s team is the field `team` (ENTITY_COMPONENTS.md), and about 25 places in the blocks, `UnitType` and
-  `Placement` call `Vars.player:team()`, which a real Player won't have.
-- `game`: Control.update calls `control.sound:update()`. `campaign`: Accelerator's charge, construct and launch sounds, and
-  CoreBuild.beginLaunch's, wait for the paths they are in.
-- `mod`: FileTree, for a mod's own sound and music files (`SoundControl.findMusic`, ContentParser).
-- `ui`: `Fonts.logic`'s metrics for `draw print`. `UI.hasAnnouncement`, `announce`, `showInfoToast` and
-  `HudFragment.hasToast`, `showToast`, which `message` calls on `Vars.ui`. Icon.info is passed as `"info"`.
-- `ai`: `InputHandler.logicCutscene`, `logicHideHud`, `logicCamPan`, `logicCamSpeed` and `logicCutsceneZoom`, which
-  `cutscene` sets on `Vars.control.input`.
+- Nothing in this lane's own folders is blocked. The stand-ins above need their lanes' dialogs. No lane is named for
+  `DiscordDialog`.
 
 ## Open problems
 
