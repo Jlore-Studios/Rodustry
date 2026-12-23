@@ -13,6 +13,7 @@ local Item = require("../../../src/core/type/Item")
 local Items = require("../../../src/core/content/Items")
 local Liquid = require("../../../src/core/type/Liquid")
 local Liquids = require("../../../src/core/content/Liquids")
+local ObjectFloatMap = require("../../../src/core/arc/struct/ObjectFloatMap")
 local ObjectMap = require("../../../src/core/arc/struct/ObjectMap")
 local Point2 = require("../../../src/core/arc/math/geom/Point2")
 local Seq = require("../../../src/core/arc/struct/Seq")
@@ -75,10 +76,12 @@ return {
 		assert.equal(ammo:get(Items.copper), Vars.content:getByID(ContentType.bullet, 113))
 		assert.equal(ammo:get(Items.graphite), Vars.content:getByID(ContentType.bullet, 114))
 		assert.equal(ammo.size, 3)
-		-- A stand-in still holds its map as the dump's pairs, references resolved.
-		local multipliers = block("combustion-generator").itemDurationMultipliers["$map"]
-		assert.equal(multipliers[1][1], Items.pyratite)
-		assert.equal(multipliers[1][2], 3)
+		-- The constructor's ObjectFloatMap is refilled the same way (it was the dump's $map of pairs until ContentData
+		-- could fill one).
+		local multipliers = block("combustion-generator").itemDurationMultipliers
+		assert.truthy(ObjectFloatMap.instanceOf(multipliers))
+		assert.equal(multipliers.size, 1)
+		assert.equal(multipliers:get(Items.pyratite, 0), 3)
 	end,
 
 	["a holder's fields name its content, and effects and tech nodes resolve"] = function()
