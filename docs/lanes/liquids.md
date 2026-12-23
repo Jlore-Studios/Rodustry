@@ -92,6 +92,18 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
   - Upstream's pixelated map picture ends a buffer it never began. The port does the same, and no vector shows it.
   - A frame whose camera was lost (NaN) has the lost projection, as upstream's does: the camera is found after it is read.
   - A lost sector is damaged by `SectorDamage` itself, in the lives of slice 8 too.
+- Slice 12 (`lane/liquids-12-frame-speed`): the client's frame draws the same lists for less (M17). TABLE
+  - What cost most and is gone: a color packed in five calls (`Color.toFloatBits` does a color in range in one step),
+    getters and setters of the batch around every `Draw.color`, `mixcol`, `reset` and `alpha`, a weapon's place worked out
+    twice with each sine looked up four times, and the same heal flash mixed seven times a unit (`UnitType.applyColor`).
+  - The floor was the hitch: a chunk drawn anew took 7 ms, for a tile that changes or a camera that finds new ground. It
+    takes 4: `Floor.drawEdges` reads its neighbors once, and nothing is sorted for a tile without an edge.
+  - How to prove a change: hash every command of a run of frames before and after (kind, source, blend, shader, layer and
+    each float's bits), over a still, a running, a moving and a zooming camera. The specs hold the rest to Java.
+  - How to find what costs: stub one function at a time and time the frame without it. Wrapping every function to time it
+    doubles the frame, and it blames the small ones.
+  - What is left is spread thin: a unit is 18 microseconds of 10 to 15 sprites, an effect's particles 2 each, and the draw
+    list (the view lane's) about a millisecond.
 - `lane/liquids-06-services` has no pull request: it is `mindustry/service`, `FileTree` and `PerfCounter`, held to Java
   (`liquids-services.json`, 14 lives of a service), which turned out to be the mod lane's. That lane may take what it wants.
 
