@@ -6,7 +6,9 @@
 
 local assert = require("../../../../assert")
 local quadtrees = require("../../../../quadtrees")
+local f32 = require("../../../../../src/core/java/Num").f32
 local QuadTree = require("../../../../../src/core/arc/math/geom/QuadTree")
+local Rand = require("../../../../../src/core/arc/math/Rand")
 local Rect = require("../../../../../src/core/arc/math/geom/Rect")
 local Seq = require("../../../../../src/core/arc/struct/Seq")
 
@@ -22,7 +24,174 @@ local function box(x: number, y: number, w: number, h: number): any
 	}
 end
 
+-- fill and intersect as Java's source has them, a call for each step. Rect.overlaps and getFittingChild are held to Java's
+-- bits by specs of their own.
+local function plainFill(tree: any, list: any)
+	tree:clear()
+	tree.totalObjects = list.size
+	if tree.botLeft == nil or list.size <= 5 or tree.bounds.width <= 10 or tree.bounds.height <= 10 then
+		tree.objects:addAll(list)
+		return
+	end
+	tree.leaf = false
+	local lists: { [any]: any } = {}
+	local quarters = { tree.botLeft, tree.botRight, tree.topLeft, tree.topRight }
+	for _, child in quarters do
+		lists[child] = Seq.new(false)
+	end
+	for i = 0, list.size - 1 do
+		tree:hitbox(list:get(i))
+		local child = tree:getFittingChild(tree.tmp)
+		if child == nil then
+			tree.objects:add(list:get(i))
+		else
+			lists[child]:add(list:get(i))
+		end
+	end
+	for _, child in quarters do
+		plainFill(child, lists[child])
+	end
+end
+
+local function plainIntersect(tree: any, x: number, y: number, w: number, h: number, out: (any) -> ())
+	if not tree.leaf then
+		for _, child in { tree.topLeft, tree.topRight, tree.botLeft, tree.botRight } do
+			if child.bounds:overlaps(x, y, w, h) then
+				plainIntersect(child, x, y, w, h, out)
+			end
+		end
+	end
+	for i = 0, tree.objects.size - 1 do
+		tree:hitbox(tree.objects:get(i))
+		if tree.tmp:overlaps(x, y, w, h) then
+			out(tree.objects:get(i))
+		end
+	end
+end
+
+-- A tree's nodes, each with its objects, by their id.
+local function shape(tree: any): string
+	local ids = {}
+	for i = 0, tree.objects.size - 1 do
+		table.insert(ids, tree.objects:get(i).id)
+	end
+	local text = `{tree.totalObjects}:{table.concat(ids, ",")}`
+	return if tree.leaf
+		then text
+		else `{text}({shape(tree.botLeft)} {shape(tree.botRight)} {shape(tree.topLeft)} {shape(tree.topRight)})`
+end
+
+local Shifted = setmetatable({}, { __index = QuadTree }) :: any
+Shifted.__index = Shifted
+function Shifted.new(bounds: Rect.Rect): any
+	return setmetatable(QuadTree.new(bounds) :: any, Shifted)
+end
+function Shifted.newChild(_self: any, rect: Rect.Rect): any
+	return Shifted.new(rect)
+end
+function Shifted.hitbox(self: any, t: any)
+	self.tmp:set(t.x, t.y, f32(t.w / 2), f32(t.h / 2))
+end
+
 return {
+	["fill and intersect are their steps, for boxes that end on an edge or a midline to the bit"] = function()
+		local rand = Rand.new(8)
+		local wrong, found, edges = {}, 0, 0
+		for round = 1, 60 do
+			local bounds = Rect.new(f32(rand:random(50) / 3), f32(rand:random(50) / 7), f32(1000 / 3), f32(2000 / 7))
+			local new = if round % 3 == 0 then Shifted.new else QuadTree.new
+			local tree, plain = new(bounds), new(bounds)
+			local list = Seq.new()
+			local lines: { { number } } = { {}, {} }
+			for axis, at in { { bounds.x, bounds.width }, { bounds.y, bounds.height } } do
+				local half = f32(at[2] / 2)
+				local quarter = f32(half / 2)
+				local mid = f32(at[1] + half)
+				lines[axis] = { mid, f32(at[1] + quarter), f32(mid + quarter), f32(at[1] + at[2]) }
+			end
+			-- A box that begins or ends on a line, or anywhere.
+			local function side(axis: number): (number, number)
+				local size = f32(rand:random(1, 60) / 3)
+				local line = lines[axis][rand:randomInt(3) + 1]
+				local kind = rand:randomInt(3)
+				if kind == 0 then
+					return line, size
+				elseif kind == 1 then
+					return f32(line - size), size
+				end
+				return f32(rand:random(330)), size
+			end
+			for i = 1, 60 do
+				local x, w = side(1)
+				local y, h = side(2)
+				local object = box(x, y, w, h)
+				object.id = i
+				list:add(object)
+			end
+			tree:fill(list)
+			plain:fill(list)
+			plainFill(plain, list)
+			local corner = tree.topRight.bounds
+			assert.equal({ corner.x, corner.y }, { lines[1][1], lines[2][1] })
+			if shape(tree) ~= shape(plain) then
+				table.insert(wrong, `round {round}: the tree`)
+			end
+			for i = 1, 80 do
+				local x, w = side(1)
+				local y, h = side(2)
+				-- one that touches an object's side
+				local near = list:get(rand:randomInt(59))
+				if i % 4 == 0 then
+					x = f32(near.x + near.w)
+				elseif i % 4 == 1 then
+					x = f32(near.x - w)
+				elseif i % 4 == 2 then
+					y = f32(near.y + near.h)
+				end
+				local want, got, byRect = {}, {}, Seq.new()
+				plainIntersect(tree, x, y, w, h, function(object: any)
+					table.insert(want, object.id)
+				end)
+				tree:intersect(x, y, w, h, function(object: any)
+					table.insert(got, object.id)
+				end)
+				tree:intersect(Rect.new(x, y, w, h), byRect)
+				local same = #want == #got and #want == byRect.size
+				for k, id in want do
+					same = same and got[k] == id and byRect:get(k - 1).id == id
+				end
+				if not same then
+					table.insert(wrong, `round {round}, query {i}`)
+				end
+				found += #want
+				edges += if near.x + near.w ~= f32(near.x + near.w) then 1 else 0
+			end
+		end
+		assert.none(wrong, "what differs from its steps")
+		assert.truthy(found > 1000 and edges > 1000)
+	end,
+
+	["a query sees what its Cons removes and adds as it goes"] = function()
+		local tree = QuadTree.new(Rect.new(0, 0, 100, 100))
+		local objects = {}
+		for i = 1, 4 do
+			objects[i] = box(i, i, 2, 2)
+			objects[i].id = i
+			tree:insert(objects[i])
+		end
+		local seen = {}
+		tree:intersect(0, 0, 50, 50, function(object: any)
+			table.insert(seen, object.id)
+			if object.id == 1 then
+				tree:remove(objects[2])
+				tree.objects:add(objects[2])
+				tree:intersect(0, 0, 50, 50, function() end)
+			end
+		end)
+		-- a node's list has no order: the last object takes a removed one's place
+		assert.equal(seen, { 1, 4, 3, 2 })
+	end,
+
 	["every step gives Java's tree and every query Java's finds, in order"] = function()
 		local failures
 		local missing = quadtrees.uncalled(QuadTree, function()

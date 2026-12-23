@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/WallCrafter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bar's contents.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the building's field warmup is warmupField.
 
 -- A block that grinds its output out of the walls ahead of it: its building produces one
 -- output every drillTime ticks at the facing walls' summed attribute, faster with a
@@ -10,10 +10,8 @@
 -- module field of the name, and timerUse takes the timer index after Block's, as
 -- Conduit's timerFlow does. output reads Items.sand when the constructor runs, so a
 -- crafter made before the content loads holds nil, as LiquidStack's default does.
---
--- Partial (port/status.json), each missing path erroring "not yet ported": the drill-speed bar's contents,
--- since Bar is the UI's.
 local Attribute = require("../../meta/Attribute")
+local Bar = require("../../../ui/Bar")
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")
@@ -29,9 +27,11 @@ local Items = require("../../../content/Items")
 local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Pal = require("../../../graphics/Pal")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
+local Strings = require("../../../arc/util/Strings")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -42,10 +42,6 @@ WallCrafter.__index = WallCrafter
 export type WallCrafter = any
 
 WallCrafter.idx = 0
-
-local function notPorted(what: string): never
-	error(`WallCrafter: not yet ported ({what})`, 3)
-end
 
 function WallCrafter.construct(self: WallCrafter, name: string)
 	Block.construct(self, name)
@@ -96,8 +92,17 @@ end
 function WallCrafter.setBars(self: WallCrafter)
 	Block.setBars(self)
 
-	self:addBar("drillspeed", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("drillspeed", function(e: any): any
+		return Bar.new(function(): string
+			return Core.bundle:format(
+				"bar.drillspeed",
+				{ Strings.fixed(f32(f32(e.lastEfficiency * 60) / self.drillTime), 2) }
+			)
+		end, function(): any
+			return Pal.ammo
+		end, function(): number
+			return e.warmupField
+		end)
 	end)
 end
 
@@ -106,7 +111,7 @@ function WallCrafter.setStats(self: WallCrafter)
 
 	self.stats:add(Stat.output, self.output)
 	self.stats:add(Stat.tiles, StatValues.blocks(self.attribute, self.floating, 1, true, false))
-	self.stats:add(Stat.drillSpeed, f32(60 / self.drillTime * self.size), StatUnit.itemsSecond)
+	self.stats:add(Stat.drillSpeed, f32(f32(60 / self.drillTime) * self.size), StatUnit.itemsSecond)
 
 	local consItems = self.itemConsumer ~= nil
 

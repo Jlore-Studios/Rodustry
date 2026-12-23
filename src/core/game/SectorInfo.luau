@@ -11,7 +11,6 @@
 --     and nothing outside this module reads it. The private statics (valueWindow, refreshPeriod, returnf) are
 --     module locals.
 --   - Java's Math.min and Math.max of floats are Num.min and Num.max.
---   - prepare ends with Sector.saveInfo, which errors in Sector until JsonIO can write a sector's info.
 local Blocks = require("../content/Blocks")
 local BlockFlag = require("../world/meta/BlockFlag")
 local Interval = require("../arc/util/Interval")

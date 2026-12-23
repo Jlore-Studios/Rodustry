@@ -13,6 +13,12 @@ CI splits the specs over four processes, and the split moves as specs are added,
   added the listener, and the test, and undoes the change for the specs after it.
 - `tests/keep.luau` is the cure: `return keep({ Vars, Core }, { ... })` puts the modules' fields back after each test and
   drops its listeners. `keep({}, ...)` does the listeners and the frame alone, which is what a spec that calls `World.new()` needs.
+- It also watches what is loaded into `Sounds`, `Musics`, `Fonts`, `Icon`, `Tex` and `Styles`, and the identity hashes:
+  after `Obj.resetIdentities()` a map with objects for keys no longer finds them. `keep` puts all of that back.
+- Before it runs anything, the runner looks for modules of `src` that require each other as they load, and names the
+  cycle (`tests/requires.luau`). Lune hangs on one without a word.
+- Entity ids only grow. A spec that tells entities apart by their ids starts them over:
+  `EntityGroup.checkNextId(2147483647)`.
 - What may stay (`tests/globals.luau`): the fields `Vars.init()` makes and the listeners it adds, and the listeners a
   module adds as it loads. So never call `Events.clear()` in a spec.
 - A helper that keeps the content for several specs asks `tests/latest.luau` whether it is still the one in `Blocks`.
@@ -97,6 +103,19 @@ CI splits the specs over four processes, and the split moves as specs are added,
    - `Host.reset` makes a new `NetServer` and clears the settings, so no kick or player info goes from one world to the next.
    - Not intents: `adminRequest` and `setPlayerTeamEditor` (the host's to do). Not yet: `menuChoose`,
      `menuBuilderChoose` and `textInputResult` (`ui/Menus` isn't ported), `clientPlanSnapshot`.
+11. `lane/api-12-one-process`: every spec passes in one process, in name order and shuffled.
+   - The runner's guard watches what is loaded and the identity hashes, and the runner refuses a cycle of requires.
+   - `Host.reset` moves the clock on a minute, not an hour. `Time.globalTime` is a float: past 2^23 ticks it loses parts
+     of one, which some 40 worlds in one process reached.
+12. `lane/api-13-snapshots`: what a player's client is sent, as bytes.
+   - `src/net/PacketCodec.luau` has every packet of upstream's `Call`, by its id there, written and read as Java's generated
+     classes do (`VectorsApiPackets.java`: each with a value of every type, and with nulls). `Net` calls a packet's
+     `handled()` where Java's does, which reads its arguments then: one that waits for the client to load is read again after.
+   - `world:join({ client = true })`, `world:packets(id)` and `Rodustry.readPacket(data)`. A spec gives a client in the same VM
+     those buffers and nothing else, and holds its units, cores and waves to the server's.
+   - I followed the coordinator's shape: a snapshot is what `NetServer.sync` sends that player. The way back stays the
+     intents that `roblox/client/host/Outbox` makes, not packets: they are checked field by field before the game sees them.
+   - New intents: `connectConfirm`, `requestBlockSnapshot`, `menuChoose`, `textInputResult`.
 
 ## For CI: changes to `.github` I'd make
 
@@ -123,16 +142,18 @@ work. The other five take 10 to 16 s each, of which 4 to 6 s is the checkout and
 
 ## Next
 
-1. Snapshots: `Connection.send` has the packets of `NetServer.sync`, which respects fog. Make of them, or beside them, a
-   buffer codec with deltas per player, and give the world itself at joining and at `/sync` (`sendWorldAndAssets` and
-   `sendWorldData` do nothing in the API's worlds). Then saves and maps, appearance, the modes' presets, schematics
-   (docs/API.md, "To come").
-2. `bench/`: the runner and its scenarios, once worlds run.
+1. Deltas inside the snapshots' buffers, once measured: what a snapshot costs per player, and what a delta would save.
+2. The presets (`src/core/modes/HexPvp`, `TowerDefense`), schematics, appearance, `clientPlanSnapshot`, `menuBuilderChoose`.
+
+Other lanes have, by the coordinator's word: `bench/` and the Roblox server (`roblox/server`, `roblox/shared`), bullets;
+saving and loading a world, and maps from Mindustry's files, in `src/api`, production. A map that brings files of its own
+needs two more intents, `requestAssets` and `requestWorld`: `world:join` sends such a client the list of them first.
 
 ## Needs
 
-- `bullets`: a bullet that is a unit (`BulletType`), for the last two pending scenarios.
-- `saves` (`lane/production-06-saves`): `SaveIO`, `SaveVersion` and `Map`, for the API to load and save a world.
+- `ui`: `Outbox` passes on `connectConfirm`, and `requestBlockSnapshot` with its `pos` as `{ x, y }`. `HostNet.receive` is given
+  `PacketCodec.read(data, true)`, and shows an error of `handleClientReceived` as `ArcNetProvider` does.
+- `bullets`: `roblox/server` joins its players with `client = true` and sends `world:packets(id)` after each `step`.
 
 ## Open problems
 

@@ -45,6 +45,10 @@
 //   failed once it was made,
 //   "changed": the fields of each watched content that differ from before (of a new bullet, from a new one's), "after": those that still do when unapplied.
 //
+// mod-editor.json is DataPatcher.fixContentArrays with the map editor open, for the same spec. Each case is a map of
+//   8 by 8 tiles on content that is then replaced by "after" ([type, name, text], ...): "tiles" holds each one's floor,
+//   overlay and block, and "then" what they are once it is done ("!" before a name: content that is gone, "?": not the
+//   content now of that name), its building's block, and how long its items and liquids are, and what is in them.
 // mod-manager.json is a DataManager through a run of steps, for tests/core/mod/DataManager.spec.luau: after each, every
 // asset's path in order, the external ones, the missing ones, copper's hardness, and whether copper is patched.
 package rodustry;
@@ -277,6 +281,7 @@ public class VectorsMod{
                     Vars.content.init();
                     Vars.state.rules.planet = Planets.serpulo;
                     save("patches", patches());
+                    save("editor", editor());
                     save("manager", manager());
                     Core.bundle = bundle;
                 }catch(Throwable t){
@@ -626,6 +631,8 @@ public class VectorsMod{
     /** A case's name, the content to look at, then its assets: "patch" and a text, or a content type, a name and a text. */
     static final String[][] PATCHES = {
         {"numbers", "item/copper block/duo unit/dagger", "patch", "item.copper: {hardness: 5, color: ff0000, flammability: 0.25, buildable: false}\nitem.copper.cost: 2.5\nblock.duo.health: 999\nunit.dagger: {speed: 3, hitSize: 11.5}\nunit.dagger.health: 77"},
+        {"null items", "block/duo unit/dagger unit/flare", "patch", "block.duo.requirements.0: null", "patch", "block.duo.requirements.+: null", "patch", "block.duo.requirements.0: null\nblock.duo.requirements.0: lead/4\nblock.duo.requirements.+: graphite/2\nblock.duo.requirements.1: null\nblock.duo.requirements.2.amount: 5",
+            "patch", "unit.dagger.targetFlags.0: generator\nunit.dagger.targetFlags.+: null\nunit.dagger.targetFlags.+: turret\nunit.dagger.targetFlags.3: null", "patch", "unit.flare.targetFlags.0: null\nunit.flare.targetFlags.+: [null, 'core', null]\nunit.flare.targetFlags.9: null", "patch", "unit.flare.targetFlags: [null, 'core', null]\nunit.flare.targetFlags.2: turret\nunit.flare.targetFlags.+: null\nunit.flare.targetFlags.4: core", "patch", "block.duo.requirements.0: null\nblock.duo.requirements.0.amount: 5"},
         {"twice", "item/copper", "patch", "item.copper.hardness: 5\nitem.copper.hardness: 6", "patch", "item.copper.hardness: 7"},
         {"names", "block/duo", "patch", "{name: 'First', 'block.duo.health': 10}", "patch", "{name: 3, block: {duo: {health: 11}}}", "patch", "{name: null}"},
         {"wrong values", "block/duo item/copper", "patch", "block.duo.health: abc\nblock.duo.reload: [1]\nblock.duo.health: {a: 1}\nitem.copper.color: zzz\nitem.copper.hardness: null\nblock.duo.solid: 3"},
@@ -777,6 +784,110 @@ public class VectorsMod{
         Log.logger = logger;
         Log.useColors = colors;
         return "[\n" + String.join(",\n", cases) + "\n]\n";
+    }
+
+    static final String[][] EDITED = {
+        {"item", "tin", "{hardness: 3}"}, {"item", "zinc", "{hardness: 2}"}, {"liquid", "goo", "{viscosity: 0.8}"}, {"liquid", "slime", "{viscosity: 0.2}"},
+        {"block", "sand", "{type: 'Floor', variants: 0}"}, {"block", "moss", "{type: 'Floor', variants: 0}"},
+        {"block", "seed", "{type: 'OverlayFloor'}"}, {"block", "rune", "{type: 'OverlayFloor'}"},
+        {"block", "plate", "{type: 'Wall', requirements: ['tin/6']}"}, {"block", "big", "{type: 'Wall', size: 2, requirements: ['tin/6']}"}, {"block", "stone", "{type: 'StaticWall'}"},
+        {"block", "box", "{type: 'StorageBlock', itemCapacity: 40, requirements: ['copper/6']}"}, {"block", "vat", "{type: 'LiquidRouter', liquidCapacity: 40, requirements: ['copper/6']}"},
+    };
+
+    /** The content after, by case: what isn't in EDITED's order is what changes. */
+    static final Object[][] EDITS = {
+        {"the same", EDITED},
+        {"more", new String[][]{EDITED[0], EDITED[1], {"item", "iron", "{}"}, {"item", "gold", "{}"}, EDITED[2], EDITED[3], {"liquid", "mud", "{}"}, EDITED[12], EDITED[11], EDITED[10], EDITED[9], EDITED[8], EDITED[7], EDITED[6], EDITED[5], EDITED[4]}},
+        {"fewer", new String[][]{EDITED[0], EDITED[4], EDITED[6], EDITED[8], EDITED[11]}},
+        {"other classes", new String[][]{EDITED[0], EDITED[3], {"block", "sand", "{type: 'ShallowLiquid', variants: 0}"}, EDITED[5], {"block", "seed", "{type: 'OreBlock'}"}, EDITED[7],
+            {"block", "plate", "{type: 'StorageBlock', requirements: ['tin/6']}"}, EDITED[9], {"block", "stone", "{type: 'Prop'}"}, {"block", "box", "{type: 'Wall', requirements: ['tin/6']}"}, EDITED[12]}},
+        {"another size", new String[][]{EDITED[4], EDITED[6], {"block", "big", "{type: 'Wall', size: 3, requirements: ['copper/6']}"}, {"block", "plate", "{type: 'Wall', size: 2, requirements: ['copper/6']}"}}},
+        {"none", new String[][]{}},
+    };
+
+    static Seq<ContentAsset> assetsOf(String[][] all){
+        Seq<ContentAsset> out = new Seq<>();
+        for(String[] one : all) out.add(new ContentAsset(one[1] + ".json", ContentType.valueOf(one[0]), one[2]));
+        return out;
+    }
+
+    static String marked(Block block){
+        return (block.removed ? "!" : Vars.content.block(block.name) != block ? "?" : "") + block.name;
+    }
+
+    static Object privately(Class<?> type, Object from, String name) throws Exception{
+        Field f = type.getDeclaredField(name);
+        f.setAccessible(true);
+        return f.get(from);
+    }
+
+    static String editor() throws Exception{
+        String[] floors = {"dp-sand", "stone", "dp-moss", "grass", "dp-sand"}, overlays = {"air", "dp-seed", "dp-rune", "ore-copper"},
+            blocks = {"air", "dp-plate", "dp-box", "dp-stone", "copper-wall", "dp-vat", "container"};
+        Field unsafeField = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+        unsafeField.setAccessible(true);
+        sun.misc.Unsafe unsafe = (sun.misc.Unsafe)unsafeField.get(null);
+        List<String> cases = new ArrayList<>();
+        for(Object[] one : EDITS) for(boolean shown : new boolean[]{true, false}){
+            if(!shown && one != EDITS[2]) continue;
+            DataPatcher patcher = new DataPatcher(), next = new DataPatcher();
+            patcher.apply(new Seq<>(), assetsOf(EDITED));
+            Vars.world.setGenerating(true);
+            Vars.world.resize(8, 8);
+            for(int i = 0; i < 64; i++) Vars.world.tiles.seti(i, new Tile(i % 8, i / 8, Vars.content.block(floors[i % 5]), Vars.content.block(overlays[i % 4]), Blocks.air));
+            Vars.world.tile(6, 6).setBlock(Vars.content.block("dp-big"), Team.derelict);
+            for(int i = 0; i < 64; i++){
+                Tile tile = Vars.world.tiles.geti(i);
+                if(tile.block() == Blocks.air) tile.setBlock(Vars.content.block(blocks[i % 7]), Team.derelict);
+                if(tile.build != null && tile.build.items != null) for(mindustry.type.Item item : Vars.content.items()) tile.build.items.add(item, item.id + 1);
+                if(tile.build != null && tile.build.liquids != null) for(mindustry.type.Liquid liquid : Vars.content.liquids()) tile.build.liquids.add(liquid, liquid.id + 0.5f);
+            }
+            List<String> tiles = new ArrayList<>(), then = new ArrayList<>(), after = new ArrayList<>();
+            for(Tile tile : Vars.world.tiles) tiles.add("[" + quote(tile.floor().name) + ", " + quote(tile.overlay().name) + ", " + quote(tile.block().name) + "]");
+            Blocks.sorter.lastConfig = Vars.content.item("dp-tin");
+            Blocks.unloader.lastConfig = Items.lead;
+            patcher.unapply();
+            next.apply(new Seq<>(), assetsOf((String[][])one[1]));
+
+            Field needs = DataPatcher.class.getDeclaredField("needsArrayFix");
+            needs.setAccessible(true);
+            needs.set(null, true);
+            mindustry.core.UI ui = (mindustry.core.UI)unsafe.allocateInstance(mindustry.core.UI.class);
+            ui.editor = (mindustry.editor.MapEditorDialog)unsafe.allocateInstance(mindustry.editor.MapEditorDialog.class);
+            if(shown){
+                Field scene = arc.scene.Element.class.getDeclaredField("stage");
+                scene.setAccessible(true);
+                scene.set(ui.editor, unsafe.allocateInstance(arc.scene.Scene.class));
+            }
+            // A renderer that has no chunks yet to draw anew.
+            Vars.renderer = (mindustry.core.Renderer)unsafe.allocateInstance(mindustry.core.Renderer.class);
+            Field drawn = mindustry.core.Renderer.class.getDeclaredField("blocks");
+            drawn.setAccessible(true);
+            drawn.set(Vars.renderer, unsafe.allocateInstance(BlockRenderer.class));
+            Vars.ui = ui;
+            Vars.headless = false;
+            DataPatcher.fixContentArrays();
+            Vars.headless = true;
+            Vars.ui = null;
+            Vars.renderer = null;
+
+            for(Tile tile : Vars.world.tiles){
+                Building b = tile.build;
+                String items = "null", liquids = "null";
+                if(b != null && b.items != null) items = Arrays.toString((int[])privately(mindustry.world.modules.ItemModule.class, b.items, "items"));
+                if(b != null && b.liquids != null) liquids = Arrays.toString((float[])privately(mindustry.world.modules.LiquidModule.class, b.liquids, "liquids"));
+                then.add("[" + quote(marked(tile.floor())) + ", " + quote(marked(tile.overlay())) + ", " + quote(marked(tile.block())) + ", " + (b == null ? "null" : quote(marked(b.block))) + ", " + items + ", " + liquids + "]");
+            }
+            for(String[] a : (String[][])one[1]) after.add("[" + quote(a[0]) + ", " + quote(a[1]) + ", " + quote(a[2]) + "]");
+            cases.add("{\"name\": " + quote((String)one[0]) + ", \"shown\": " + shown + ",\n  \"after\": [" + String.join(", ", after) + "],\n  \"tiles\": [" + String.join(", ", tiles) + "],\n  \"then\": [" + String.join(",\n    ", then)
+                + "],\n  \"last\": [" + (Blocks.sorter.lastConfig != null) + ", " + (Blocks.unloader.lastConfig != null) + "], \"filters\": [" + Blocks.sorter.itemFilter.length + ", " + Blocks.sorter.liquidFilter.length + "], \"needs\": " + needs.get(null) + "}");
+            Blocks.sorter.lastConfig = Blocks.unloader.lastConfig = null;
+            next.unapply();
+            Vars.world.setGenerating(false);
+        }
+        List<String> before = new ArrayList<>();
+        for(String[] a : EDITED) before.add("[" + quote(a[0]) + ", " + quote(a[1]) + ", " + quote(a[2]) + "]");
+        return "{\"before\": [" + String.join(",\n  ", before) + "],\n\"cases\": [\n" + String.join(",\n", cases) + "\n]}\n";
     }
 
     static void step(List<String> steps, String name, DataManager data){
