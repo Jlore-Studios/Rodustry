@@ -88,7 +88,7 @@ CI splits the specs over four processes, and the split moves as specs are added,
    - `Host.reset(seed)` is the known state every game starts from: ids, pools, clocks, random state. The parity harness uses
      it too, so what makes a scenario repeatable makes a world repeatable.
    - The handle is frozen and empty. `games` in the module maps it to its game, so no table of the core gets out.
-10. `lane/api-11-players`: players and intents.
+10. `lane/api-11-players` (#216, built on train 1130): players and intents.
    - The host is upstream's server with its `NetServer` now. `src/api/Connections.luau` is its `NetProvider`: a player's
      `NetConnection` drops what it is sent, but for a kick's reason. Snapshots will take it from there.
    - `src/api/Intents.luau` reads an intent as `TypeIO` would the packet, by `CallData`'s parameters, and runs it with
