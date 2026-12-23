@@ -140,7 +140,7 @@ function Texts.forget(self: Texts, player: Player)
 end
 
 -- Has the filter see these texts, together one new one. Returns why it can't, or nil. May yield.
-local function see(self: Texts, player: Player, writer: Writer, texts: { string }): Refusal?
+local function see(self: Texts, writer: Writer, texts: { string }): Refusal?
 	local new: { string } = {}
 	for _, text in texts do
 		if writer.filtered[text] == nil and table.find(new, text) == nil then
@@ -204,7 +204,7 @@ local function readConfig(self: Texts, writer: Writer, config: any): Read
 end
 
 -- One intent that isn't a snapshot, with its text filtered; or why not. May yield.
-local function clean(self: Texts, player: Player, writer: Writer, intent: Intent): (Intent?, Refusal?)
+local function clean(self: Texts, writer: Writer, intent: Intent): (Intent?, Refusal?)
 	local field: string
 	if intent.type == "sendChatMessage" then
 		-- NetClient.sendChatMessage takes the newlines out before it looks for a command.
@@ -232,7 +232,7 @@ local function clean(self: Texts, player: Player, writer: Writer, intent: Intent
 		-- "/help 2" and "/vote y" say nothing in the player's own words. An unknown command is told to nobody else.
 		return intent
 	end
-	local why = see(self, player, writer, { text })
+	local why = see(self, writer, { text })
 	local out = table.clone(intent)
 	if why ~= nil then
 		-- A ping goes out without its text, and a question isn't answered.
@@ -297,7 +297,7 @@ function Texts.pass(self: Texts, player: Player, intent: Intent, apply: (intent:
 		if #unseen > 0 and not writer.planning then
 			writer.planning = true
 			-- Whatever it says: the next snapshot has them again.
-			see(self, player, writer, unseen)
+			see(self, writer, unseen)
 			writer.planning = false
 		end
 		return
@@ -307,7 +307,7 @@ function Texts.pass(self: Texts, player: Player, intent: Intent, apply: (intent:
 		return
 	end
 	table.insert(writer.waiting, function()
-		local out, why = clean(self, player, writer, intent)
+		local out, why = clean(self, writer, intent)
 		if not writer.here then
 			return
 		end
