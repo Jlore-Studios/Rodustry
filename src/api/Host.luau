@@ -162,7 +162,7 @@ function Host.current(): Host?
 end
 
 -- Starts the game with its content loaded, in the menu state and with no map. The new host is in.
-function Host.launch(settings: any?): Host
+function Host.launch(store: any?): Host
 	checkFree(2)
 	local outside = take()
 	-- Upstream's server writes who comes and what they say to its console. A host hears of that by events.
@@ -171,7 +171,7 @@ function Host.launch(settings: any?): Host
 	local launcher = ServerLauncher.new(connections)
 	local app: any
 	local ok, drop, listen = pcall(Events.collect, function()
-		app = HeadlessApplication.new(launcher, settings)
+		app = HeadlessApplication.new(launcher, store)
 		app:init()
 	end)
 	if not ok then

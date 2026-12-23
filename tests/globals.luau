@@ -170,6 +170,8 @@ local STATICS: { { name: string, module: any, field: string } } = {
 	{ name = "PowerNode.maxRange", module = PowerNode, field = "maxRange" },
 	-- How many links the last count of them found.
 	{ name = "PowerNode.returnInt", module = PowerNode, field = "returnInt" },
+	-- A client's control takes it from its atlas.
+	{ name = "Draw.sclField", module = Draw, field = "sclField" },
 	{ name = "PathClock.maxSteps", module = PathClock, field = "maxSteps" },
 	-- The clock that a host gives the counters.
 	{ name = "PerfCounter.nanos", module = PerfCounter, field = "nanos" },
