@@ -40,6 +40,9 @@
 --   built(), "server" or not  the buildings there are, by the client or by the server
 --   texts()                   every text on the screen, a line each
 --   module(path)              a module of the game, by its path under src/core: "content/Blocks"
+--   stretches(run, least)     what of run took more than so many seconds in which no frame could go by: { seconds, from,
+--                             to }, each the place in the code where one could (Breaks.rest) or a frame's edge
+--   load(path)                a module as the client has it: load("bench/Profiler")
 --   parts(class)              how many objects of a class there are in the world, "Part" or "Texture", used or not
 --   photo(name)               a picture of now, next to the one of the end: end.png's is end-name.png
 local fs = require("@lune/fs")
@@ -246,11 +249,15 @@ world.load("roblox/client/render/FloorBaker").paint = function(
 	left: number,
 	top: number,
 	sharp: number,
-	assets: any
+	assets: any,
+	_sources: any,
+	_pause: any,
+	order: { number }?
 ): boolean
 	image.painted = {}
 	for _, list in lists do
-		for i = 0, list.count - 1 do
+		for n = 1, if order ~= nil then #order else list.count do
+			local i = if order ~= nil then order[n] else n - 1
 			local source = if list:kind(i) == list.SPRITE then list:source(i) else nil
 			local a = source and assets:get(source.name)
 			if a then
@@ -280,6 +287,37 @@ for _, class in { "TextBox", "TextButton" } do
 		table.insert(typed, object)
 		return object
 	end
+end
+
+-- While stretches() listens: when a frame could last go by, and where in the code that was.
+local least: number? = nil
+local since, came = 0, ""
+local long: { { seconds: number, from: string, to: string } } = {}
+
+local function could(place: string)
+	local now = os.clock()
+	if now - since > (least :: number) then
+		table.insert(long, { seconds = now - since, from = came, to = place })
+	end
+end
+
+-- Every place that lets a frame go by, the core's Threads.rest or the client's own.
+local Breaks = world.load("roblox/client/Breaks")
+local rest = Breaks.rest
+function Breaks.rest()
+	-- Where a thread can't wait, no frame goes by.
+	if least == nil or not coroutine.isyieldable() then
+		rest()
+		return
+	end
+	local file, line = debug.info(2, "sl")
+	if string.find(file, "arc/util/Threads", 1, true) ~= nil then
+		file, line = debug.info(3, "sl")
+	end
+	local place = `{string.match(file, '[^/]*/[^/"]*"?%]?$') or file}:{line}`
+	could(place)
+	rest()
+	since, came = os.clock(), place
 end
 
 local rendered = clients.entry(player)
@@ -357,11 +395,22 @@ local function play(count: number)
 		for _, one in heard.fired do
 			player.remotes[one.remote]:fire(table.unpack(one.args))
 		end
+		since, came = os.clock(), "a frame"
 		step()
+		if least ~= nil then
+			could("its end")
+		end
 		if player.kicked ~= nil then
 			error(`out of the place: {player.kicked}\n{table.concat(world.warnings, "\n")}`, 0)
 		end
 	end
+end
+
+local function stretches(run: () -> (), least_: number?): { any }
+	least, long = least_ or 0.1, {}
+	run()
+	least = nil
+	return long
 end
 
 local function server(code: string): string
@@ -881,6 +930,8 @@ local ran, fault = xpcall(
 			end,
 			answer = answer,
 			longest = longest,
+			stretches = stretches,
+			load = world.load,
 			buttons = buttons,
 			press = press,
 			say = say,

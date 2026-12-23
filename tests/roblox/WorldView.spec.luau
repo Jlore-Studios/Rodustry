@@ -219,6 +219,37 @@ local tests = {
 		end)
 	end,
 
+	["a world's shadows and darkness drawn with fewer rectangles have the same pixels"] = function()
+		with(false, nil, function(shown)
+			local blocks = shown.busy.renderer.blocks
+			local images, rectangles = {}, {}
+			local ok, err = pcall(function()
+				for n, joins in { false, true } do
+					BlockRenderer.joins = joins
+					Core.batch:begin()
+					blocks:reload()
+					local list, count = Core.batch, 0
+					for i = 0, list.count - 1 do
+						count += if list:kind(i) == list.SPRITE or list:kind(i) == list.QUAD then 1 else 0
+					end
+					rectangles[n] = count
+					shown.frame(240, 200)
+					images[n] = {}
+					for _, frameBuffer in { blocks.shadows, blocks.dark } do
+						local image = imageOf(shown, frameBuffer)
+						local data = image:ReadPixelsBuffer(roblox.Vector2.zero, image.Size)
+						table.insert(images[n], buffer.tostring(data))
+					end
+				end
+			end)
+			BlockRenderer.joins = false
+			assert.truthy(ok, tostring(err))
+			assert.truthy(images[1][1] == images[2][1], "the shadows differ")
+			assert.truthy(images[1][2] == images[2][2], "the darkness differs")
+			assert.truthy(rectangles[2] < rectangles[1] / 3, `{rectangles[2]} of {rectangles[1]}`)
+		end)
+	end,
+
 	["the fog is an image in the rules' color, clear where the team sees"] = function()
 		with(false, { waveTimer = false, fog = true, staticFog = true }, function(shown)
 			for _ = 1, 5 do
@@ -535,20 +566,48 @@ local tests = {
 				return count
 			end
 			frame()
+			-- A few frames bake what is on the screen of the floor and of the walls, thousands of sprites.
+			for _ = 1, 10 do
+				frame()
+			end
+			-- The boxes of the images there are, on the screen, but for those of the whole menu (the shadows, the dark).
+			local function boxes(): { { number } }
+				local all = {}
+				for _, object in gui:GetChildren() do
+					local at, size = object.Position, object.Size
+					if object:IsA("ImageLabel") and object.Visible and size.X.Offset < menu.width * 8 * 4 - 1 then
+						local left, top = at.X.Scale * WIDTH + at.X.Offset, at.Y.Scale * HEIGHT + at.Y.Offset
+						table.insert(all, { left, top, left + size.X.Offset, top + size.Y.Offset })
+					end
+				end
+				return all
+			end
 			-- Of the 800 by 400 units it has, 320 by 180 around the middle are on the screen, at 4 pixels each.
 			local made = #gui:GetChildren()
-			local whole, within = 0, 0
+			local within = 0
 			for _, step in { menu.cacheFloor, menu.cacheWall } do
 				local list = step.list
 				for i = 0, list.count - 1 do
 					local x, y, w, h = list:rect(i)
-					whole += 1
 					within += if math.abs(x - 400) < 160 + w / 2 and math.abs(y - 200) < 90 + h / 2 then 1 else 0
 				end
 			end
-			assert.truthy(within > 700 and within < whole / 2)
-			-- With the shadow, the units and the dark over it all.
-			assert.truthy(made > within and made < within * 1.1 + 200, `{made} for {within}`)
+			assert.truthy(within > 700)
+			assert.truthy(made < 20, `{made} for {within}`)
+			local shown_ = boxes()
+			for _, box in shown_ do
+				assert.truthy(box[1] < WIDTH and box[3] > 0 and box[2] < HEIGHT and box[4] > 0, "one is off the screen")
+			end
+			for x = 8, WIDTH - 8, 16 do
+				for y = 8, HEIGHT - 8, 16 do
+					local covered = 0
+					for _, box in shown_ do
+						covered += if box[1] <= x and x <= box[3] and box[2] <= y and y <= box[4] then 1 else 0
+					end
+					-- The floor's and the walls'.
+					assert.truthy(covered >= 2, `{covered} at {x} {y}`)
+				end
+			end
 			local image = stage.images:find(menu.shadows:getTexture())
 			local tiles, dark = Vars.world.tiles, 0
 			for x = 0, menu.width - 1 do
@@ -580,8 +639,10 @@ local tests = {
 					return WIDTH * 2
 				end,
 			}, { __index = Core.graphics })
-			frame()
-			assert.truthy(visible() > still + 400)
+			for _ = 1, 10 do
+				frame()
+			end
+			assert.truthy(visible() > still)
 			Vars.state:set(state)
 		end)
 	end,

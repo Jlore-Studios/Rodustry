@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/util/noise/Simplex.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: Java's tables from 1; dot's arity overloads as one function.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: Java's tables from 1; dot's arity overloads as one function; perm is looked up by seed.
 
 -- TODO this class a disaster:
 -- - nobody knows what range functions return
@@ -148,6 +148,31 @@ function Simplex.perm(seed: number, x: number): number
 	return band(x, 0xff)
 end
 
+-- What perm gives for a seed, for x from 0 to 511, from 1 here. The corners of a cell ask for it a dozen times, mostly for
+-- one of a few seeds.
+local tables: { [number]: { number } } = {}
+local tableCount = 0
+local MOST_TABLES = 64
+
+local function permTable(seed: number): { number }
+	local known = tables[seed]
+	if known ~= nil then
+		return known
+	end
+	if tableCount >= MOST_TABLES then
+		table.clear(tables)
+		tableCount = 0
+	end
+	local new = table.create(512, 0)
+	for x = 0, 255 do
+		local value = Simplex.perm(seed, x)
+		new[x + 1], new[x + 257] = value, value
+	end
+	tables[seed] = new
+	tableCount += 1
+	return new
+end
+
 function Simplex.fastfloor(x: number): number
 	return if x > 0 then toInt(x) else int32(toInt(x) - 1)
 end
@@ -162,7 +187,7 @@ function Simplex.dot(g: { number }, x: number, y: number, z: number?, w: number?
 	return g[1] * x + g[2] * y
 end
 
-local perm, fastfloor, dot = Simplex.perm, Simplex.fastfloor, Simplex.dot
+local fastfloor, dot = Simplex.fastfloor, Simplex.dot
 
 -- 2D Multi-octave Simplex noise.
 --
@@ -309,9 +334,10 @@ function Simplex.raw2d(seed: number, x: number, y: number): number
 	-- Work out the hashed gradient indices of the three simplex corners
 	local ii = band(i, 255)
 	local jj = band(j, 255)
-	local gi0 = imod(perm(seed, ii + perm(seed, jj)), 12)
-	local gi1 = imod(perm(seed, ii + i1 + perm(seed, jj + j1)), 12)
-	local gi2 = imod(perm(seed, ii + 1 + perm(seed, jj + 1)), 12)
+	local perm = permTable(seed)
+	local gi0 = perm[ii + perm[jj + 1] + 1] % 12
+	local gi1 = perm[ii + i1 + perm[jj + j1 + 1] + 1] % 12
+	local gi2 = perm[ii + 1 + perm[jj + 1 + 1] + 1] % 12
 
 	-- Calculate the contribution from the three corners
 	local t0 = 0.5 - x0 * x0 - y0 * y0
@@ -400,14 +426,11 @@ function Simplex.raw3d(seed: number, x: number, y: number, z: number): number
 	local y3 = y0 - 1.0 + 3.0 * G3
 	local z3 = z0 - 1.0 + 3.0 * G3
 
-	-- Work out the hashed gradient indices of the four simplex corners
+	-- Work out the hashed gradient indices of the four simplex corners, of each when it counts
 	local ii = band(i, 255)
 	local jj = band(j, 255)
 	local kk = band(k, 255)
-	local gi0 = imod(perm(seed, ii + perm(seed, jj + perm(seed, kk))), 12)
-	local gi1 = imod(perm(seed, ii + i1 + perm(seed, jj + j1 + perm(seed, kk + k1))), 12)
-	local gi2 = imod(perm(seed, ii + i2 + perm(seed, jj + j2 + perm(seed, kk + k2))), 12)
-	local gi3 = imod(perm(seed, ii + 1 + perm(seed, jj + 1 + perm(seed, kk + 1))), 12)
+	local perm = permTable(seed)
 
 	-- Calculate the contribution from the four corners
 	local t0 = 0.6 - x0 * x0 - y0 * y0 - z0 * z0
@@ -415,7 +438,8 @@ function Simplex.raw3d(seed: number, x: number, y: number, z: number): number
 		n0 = 0.0
 	else
 		t0 *= t0
-		n0 = t0 * t0 * dot(grad3[gi0 + 1], x0, y0, z0)
+		local g = grad3[perm[ii + perm[jj + perm[kk + 1] + 1] + 1] % 12 + 1]
+		n0 = t0 * t0 * (g[1] * x0 + g[2] * y0 + g[3] * z0)
 	end
 
 	local t1 = 0.6 - x1 * x1 - y1 * y1 - z1 * z1
@@ -423,7 +447,8 @@ function Simplex.raw3d(seed: number, x: number, y: number, z: number): number
 		n1 = 0.0
 	else
 		t1 *= t1
-		n1 = t1 * t1 * dot(grad3[gi1 + 1], x1, y1, z1)
+		local g = grad3[perm[ii + i1 + perm[jj + j1 + perm[kk + k1 + 1] + 1] + 1] % 12 + 1]
+		n1 = t1 * t1 * (g[1] * x1 + g[2] * y1 + g[3] * z1)
 	end
 
 	local t2 = 0.6 - x2 * x2 - y2 * y2 - z2 * z2
@@ -431,7 +456,8 @@ function Simplex.raw3d(seed: number, x: number, y: number, z: number): number
 		n2 = 0.0
 	else
 		t2 *= t2
-		n2 = t2 * t2 * dot(grad3[gi2 + 1], x2, y2, z2)
+		local g = grad3[perm[ii + i2 + perm[jj + j2 + perm[kk + k2 + 1] + 1] + 1] % 12 + 1]
+		n2 = t2 * t2 * (g[1] * x2 + g[2] * y2 + g[3] * z2)
 	end
 
 	local t3 = 0.6 - x3 * x3 - y3 * y3 - z3 * z3
@@ -439,7 +465,8 @@ function Simplex.raw3d(seed: number, x: number, y: number, z: number): number
 		n3 = 0.0
 	else
 		t3 *= t3
-		n3 = t3 * t3 * dot(grad3[gi3 + 1], x3, y3, z3)
+		local g = grad3[perm[ii + 1 + perm[jj + 1 + perm[kk + 1 + 1] + 1] + 1] % 12 + 1]
+		n3 = t3 * t3 * (g[1] * x3 + g[2] * y3 + g[3] * z3)
 	end
 
 	-- Add contributions from each corner to get the final noise value.

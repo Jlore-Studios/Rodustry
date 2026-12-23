@@ -8,8 +8,10 @@ local Assets = require("./render/Assets")
 local Breaks = require("./Breaks")
 local Charts = require("./render/Charts")
 local Images = require("./render/Images")
+local Prints = require("./render/Prints")
 local Scene = require("./render/Scene")
 local ScreenBackend = require("./render/ScreenBackend")
+local Sheets = require("./render/Sheets")
 local SpriteFrame = require("./render/SpriteFrame")
 local clean = require("./clean")
 
@@ -36,6 +38,7 @@ export type Screen = typeof(setmetatable(
 		scenes: Scene.Scene,
 		backend: ScreenBackend.ScreenBackend,
 		charts: Charts.Charts?,
+		sheets: Sheets.Sheets?,
 	},
 	Screen
 ))
@@ -46,15 +49,17 @@ function Screen.new(assets: Assets.Assets, parent: Instance, images: Images.Imag
 	local backend = ScreenBackend.new(assets, parent)
 	local list = DrawList.new()
 	list:begin()
-	-- The editor's floor.
+	-- The editor's floor, and its buildings and the menu.
+	local room = Prints.room()
 	local sources = if images ~= nil then images.sources else nil
 	local charts = if sources ~= nil
 		then Charts.new(assets, sources, function(): any
 			return CacheLayer.walls
 		end, function(): (number, number)
 			return Vars.world:width(), Vars.world:height()
-		end, task.wait :: any)
+		end, task.wait :: any, room)
 		else nil
+	local sheets = if sources ~= nil then Sheets.new(assets, sources, task.wait :: any, room) else nil
 	local scenes = Scene.new(assets, task.wait :: any)
 	return setmetatable({
 		list = list,
@@ -64,11 +69,13 @@ function Screen.new(assets: Assets.Assets, parent: Instance, images: Images.Imag
 			cell = CELL,
 			images = images :: any,
 			charts = charts :: any,
+			sheets = sheets :: any,
 			rest = Breaks.rest,
 			scenes = scenes :: any,
 		}),
 		backend = backend,
 		charts = charts,
+		sheets = sheets,
 	}, Screen)
 end
 
@@ -95,6 +102,9 @@ function Screen.frame(self: Screen, draw: () -> ())
 	self.sprites:show(list, 0, 0, Core.graphics:getWidth(), Core.graphics:getHeight())
 	if self.charts ~= nil then
 		self.charts:finish()
+	end
+	if self.sheets ~= nil then
+		self.sheets:finish(self.charts ~= nil and self.charts:busy())
 	end
 	self.scenes:next()
 	list:begin()
