@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/io/TypeIO.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but objectives, menus, sounds and units a client doesn't have; see below.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but menus, sounds and units a client doesn't have; see below.
 
 -- Reads and writes each type that saves and packets hold. Entity I/O (data/upstream/entity-io.json) names these methods.
 --
@@ -21,7 +21,7 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - readUnitContainer for a unit the client doesn't have (NetClient).
---   - Objectives and markers, which need MapObjectives. Sounds (LICENSES.md).
+--   - Sounds (LICENSES.md).
 --   - UI builders' and menus' reading, TraceInfo, KickReason, AdminAction and LMarkerControl's; the ByteBuffer forms.
 local Class = require("../java/Class")
 local Color = require("../arc/graphics/Color")
