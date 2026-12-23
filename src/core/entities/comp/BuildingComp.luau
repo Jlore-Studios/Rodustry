@@ -2748,7 +2748,7 @@ function BuildingComp.drawLiquidLight(entity: any, liquid: any, amount: number)
 		local fract = 1
 		local opacity = color.a * fract
 		if opacity > f32(0.001) then
-			Drawf.light(entity.x, entity.y, entity.block.size * 30 * fract, color, opacity * amount)
+			Drawf.light(entity.x, entity.y, entity.block.size * 30 * fract, color, f32(opacity * amount))
 		end
 	end
 end

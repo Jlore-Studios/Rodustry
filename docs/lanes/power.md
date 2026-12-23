@@ -105,6 +105,28 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
 - The other files the coordinator named landed from other lanes first: `SectorPreset` (`distribution`), `Universe` and
   `Schematics.savePreview` (`production`, on `lane/production-09-ends`).
 
+`lane/power-10-second-reading`, the second reading of `src/core/entities/comp` next to the Java:
+
+- Read whole, all 49 files of upstream's folder: `BlockUnitComp`, `BuilderComp`, `BuildingComp`, `BuildingTetherComp`,
+  `BulletComp`, `ChildComp`, `CrawlComp`, `DamageComp`, `DecalComp`, `DrawComp`, `EffectStateComp`, `ElevationMoveComp`,
+  `EntityComp`, `FireComp`, `HealthComp`, `HitboxComp`, `ItemsComp`, `LaunchCoreComp`, `LegsComp`, `MechComp`,
+  `MinerComp`, `OwnerComp`, `PayloadComp`, `PhysicsComp`, `PlayerComp`, `PosComp`, `PosTeamDef`,
+  `PowerGraphUpdaterComp`, `PuddleComp`, `RotComp`, `SegmentComp`, `ShieldComp`, `ShielderComp`, `StatusComp`,
+  `SyncComp`, `TankComp`, `TargetDummyComp`, `TeamComp`, `TimedComp`, `TimedKillComp`, `TimerComp`,
+  `UnderwaterMoveComp`, `UnitComp`, `UnitTetherComp`, `VelComp`, `WaterCrawlComp`, `WaterMoveComp`, `WeaponsComp` and
+  `WorldLabelComp`. `WeatherStateComp` too, whose Java is in `type/Weather.java`.
+- Three differences could be seen, and are fixed: a fire's light and a liquid's light in a building came out one step
+  too bright or too dark at some opacities (47 warmups for a fire), since the opacity wasn't rounded to a float before
+  it became a byte of the color, and `PlayerComp.coloredName` said "nil" where Java says "null".
+- `CompVectors.spec` holds them to `comps.json` (`tools/extract/VectorsPowerComps.java`): 400 fires, whose `draw` had no
+  vectors before, 300 liquids' lights and 8 names. Half the states are floats next to where the light's byte changes.
+- No `//` or `%` was wrong, no event, early return or order of iteration differed.
+- Left as they are: the places and sizes `FireComp`, `BuildingComp.drawStatus`, `drawItemSelection` and `drawTeam` draw
+  at, which are doubles on purpose (`Draw`'s header), and `VelComp.velAddNet(v)`, which would differ only if `v` were the
+  entity's own `vel`.
+- For the owners of `content/Fx` and `entities/effect`: their lights pass an opacity worked out in doubles in the same
+  way (`Fx`'s `0.6 * e:fout()`, `TriangleEffect`, `ParticleEffect`). Read, not proven to show.
+
 ## Conventions and decisions
 
 - A world replay empties the pools first, in Java and here (`Pools.clear`). A new `Fire` or `Puddle` draws random numbers
