@@ -10,6 +10,7 @@ local Logic = require("../../src/core/core/Logic") :: any
 local Control = require("../../src/core/core/Control") :: any
 local Core = require("../../src/core/arc/Core") :: any
 local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
+local Effect = require("../../src/core/entities/Effect") :: any
 local Links = require("../../src/core/ui/Links") :: any
 local Log = require("../../src/core/arc/util/Log") :: any
 local NetClient = require("../../src/core/core/NetClient") :: any
@@ -249,7 +250,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		Threads.setRest(nil)
 		Threads.setBeside(nil)
 		BlockRenderer.joins = false
-		Logic.updateUnits, Logic.updateTeamStats = nil, nil
+		Logic.updateUnits, Logic.updateTeamStats, Effect.spares = nil, nil, nil
 		NetClient.randomBytes, Links.links, UI.printed = bytes, links, nil
 		Control.DesktopInput, Control.MobileInput = desktop, mobile
 		-- what a sprite's pixel is in the world, which the atlas tells the game as it loads
