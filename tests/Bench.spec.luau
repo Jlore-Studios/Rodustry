@@ -5,7 +5,9 @@
 -- the game does changes them.
 local fs = require("@lune/fs")
 
+local Api = require("../src/api")
 local assert = require("./assert")
+local clients = require("../bench/clients")
 local Core = require("../src/core/arc/Core")
 local json = require("../tools/json")
 local keep = require("./keep")
@@ -127,6 +129,26 @@ return keep({ Core, Vars }, {
 			tower.stop(world)
 		end
 		assert.equal(hashes[1], hashes[2])
+	end,
+
+	["clients join late and are sent the same bytes twice"] = function()
+		local results = {}
+		for i = 1, 2 do
+			local world = tower.start(tower.seed)
+			local result = clients.measure(world, Api.readPacket, tower.act, 1)
+			tower.stop(world)
+			assert.equal(#result.joins, clients.COUNT)
+			assert.truthy(result.world > 1000, "the world went over the wire")
+			assert.equal(result.sync, 0, "nothing watched it")
+			local sum = 0
+			for _, sent in result.sent do
+				sum += sent.bytes
+			end
+			assert.equal(sum, result.bytes)
+			assert.equal(result.sent[1].name, "entitySnapshot")
+			results[i] = { world = result.world, sent = result.sent }
+		end
+		assert.equal(results[1], results[2])
 	end,
 
 	["every scenario has a baseline"] = function()
