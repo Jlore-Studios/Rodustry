@@ -1627,11 +1627,38 @@ local function scenery(of: any, hud: any?, inputTable: any?)
 		if p == of then
 			kind = 1
 		elseif getmetatable(p) == GestureDetector then
-			kind = if p:getListener().handler == of then 2 else 3
+			local listener = p:getListener()
+			kind = if listener ~= nil and listener.handler == of then 2 else 3
 		end
 		row(RESULT, 1, kind)
 	end
 	row(RESULT, 2, bits(of.detector == nil), bits(of.uiGroup == nil))
+	if of.detector ~= nil then
+		local d = of.detector
+		row(
+			RESULT,
+			6,
+			bits(d.tapRectangleWidth),
+			bits(d.tapRectangleHeight),
+			bits(d.longPressSeconds),
+			d.tapCountInterval,
+			d.maxFlingDelay
+		)
+	end
+	-- the trees are new, and empty
+	local plans_, select = of.playerPlanTree, of.selectPlanTree
+	row(
+		RESULT,
+		7,
+		bits(plans_.bounds.width),
+		bits(plans_.bounds.height),
+		bits(select.bounds.width),
+		plans_.totalObjects,
+		select.totalObjects
+	)
+	of.selectPlans:clear()
+	of.selectPlans:add(BuildPlan.new(1, 1, 0, Vars.content:block("router")))
+	of:updateSelectQuadtree()
 	if hud == nil or inputTable == nil then
 		return
 	end
@@ -1672,10 +1699,18 @@ local function inScene()
 	local first = told()
 	Core.input:getInputProcessors():clear()
 	Core.input:addProcessor(setmetatable({}, InputProcessor))
+	Vars.world:resize(23, 17)
+	-- detectors of something else, and of nothing
+	Core.input:addProcessor(GestureDetector.new(setmetatable({}, GestureDetector.GestureListener)))
+	Core.input:addProcessor(GestureDetector.new(nil))
 	-- without a scene
 	Core.scene = nil
 	first:add()
 	scenery(first)
+	-- one with no listener can't be touched
+	Core.input:getInputProcessors():removeBoolf(function(p: any): boolean
+		return getmetatable(p) == GestureDetector and p:getListener() == nil
+	end)
 	touches()
 	first:add()
 	scenery(first)

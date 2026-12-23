@@ -1206,6 +1206,16 @@ public class VectorsAiInput{
     static void scenery(Handler of, Group hud, Table table){
         for(InputProcessor p : Core.input.getInputProcessors()) log.row(RESULT, 1, kind(p, of));
         log.row(RESULT, 2, of.detector == null, of.uiGroup == null);
+        if(of.detector != null){
+            log.row(RESULT, 6, get(of.detector, "tapRectangleWidth"), get(of.detector, "tapRectangleHeight"), get(of.detector, "longPressSeconds"),
+                (int)(long)(Long)get(of.detector, "tapCountInterval"), (int)(long)(Long)get(of.detector, "maxFlingDelay"));
+        }
+        // the trees are new, and empty
+        QuadTree<?> plans = (QuadTree<?>)get(of, "playerPlanTree"), select = (QuadTree<?>)get(of, "selectPlanTree");
+        log.row(RESULT, 7, plans.bounds.width, plans.bounds.height, select.bounds.width, plans.totalObjects, select.totalObjects);
+        of.selectPlans.clear();
+        of.selectPlans.add(new BuildPlan(1, 1, 0, Blocks.router));
+        of.updateSelectQuadtree();
         if(hud == null) return;
         Group group = (Group)get(of, "group");
         for(Element e : hud.getChildren()){
@@ -1243,10 +1253,16 @@ public class VectorsAiInput{
         Core.input.getInputProcessors().clear();
         InputProcessor other = new InputProcessor(){};
         Core.input.addProcessor(other);
+        Vars.world.resize(23, 17);
+        // detectors of something else, and of nothing
+        Core.input.addProcessor(new GestureDetector(new GestureListener(){}));
+        Core.input.addProcessor(new GestureDetector(null));
         // without a scene
         Core.scene = null;
         told.add();
         scenery(told, null, null);
+        // one with no listener can't be touched
+        Core.input.getInputProcessors().remove(p -> p instanceof GestureDetector d && d.getListener() == null);
         touches();
         told.add();
         scenery(told, null, null);
