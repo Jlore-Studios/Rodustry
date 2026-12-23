@@ -123,12 +123,36 @@ local function notPorted(what: string): never
 end
 
 -- Vars and World need the content, which needs this module's users, so they are required on first use.
+local varsModule: any = nil
 local function vars(): any
-	return (require :: any)("../../Vars")
+	if varsModule == nil then
+		varsModule = (require :: any)("../../Vars")
+	end
+	return varsModule
 end
 
+local worldClassModule: any = nil
 local function worldClass(): any
-	return (require :: any)("../../core/World")
+	if worldClassModule == nil then
+		worldClassModule = (require :: any)("../../core/World")
+	end
+	return worldClassModule
+end
+
+local blocksModule: any = nil
+local function blocks(): any
+	if blocksModule == nil then
+		blocksModule = (require :: any)("../../content/Blocks")
+	end
+	return blocksModule
+end
+
+local staticWallModule: any = nil
+local function staticWall(): any
+	if staticWallModule == nil then
+		staticWallModule = (require :: any)("../../world/blocks/environment/StaticWall")
+	end
+	return staticWallModule
 end
 
 -- Rotc, which a building isn't.
@@ -324,13 +348,8 @@ function BulletComp.tileRaycast(entity: any, x1: number, y1: number, x2: number,
 		if type_.collideFloor or type_.collideTerrain then
 			local tile = world:tile(x, y)
 			if
-				type_.collideFloor
-					and (tile == nil or tile:floor():hasSurface() or tile:block() ~= (require :: any)(
-						"../../content/Blocks"
-					).air)
-				or type_.collideTerrain
-					and tile ~= nil
-					and (require :: any)("../../world/blocks/environment/StaticWall").instanceOf(tile:block())
+				type_.collideFloor and (tile == nil or tile:floor():hasSurface() or tile:block() ~= blocks().air)
+				or type_.collideTerrain and tile ~= nil and staticWall().instanceOf(tile:block())
 			then
 				entity:remove()
 				entity.hit = true

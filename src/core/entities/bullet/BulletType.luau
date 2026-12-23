@@ -62,6 +62,23 @@ local function notPorted(what: string): never
 	error(`BulletType: not yet ported ({what})`, 3)
 end
 
+-- What needs this module to load, required on first use.
+local bulletClassModule: any = nil
+local function bulletClass(): any
+	if bulletClassModule == nil then
+		bulletClassModule = (require :: any)("../Bullet")
+	end
+	return bulletClassModule
+end
+
+local constructBlockModule: any = nil
+local function constructBlock(): any
+	if constructBlockModule == nil then
+		constructBlockModule = (require :: any)("../../world/blocks/ConstructBlock")
+	end
+	return constructBlockModule
+end
+
 local function indexer(): any
 	return Vars.indexer or notPorted("the block indexer")
 end
@@ -558,11 +575,7 @@ function BulletType.hitTile(
 		Fires.create(build.tile)
 	end
 
-	if
-		self:heals()
-		and build.team == b.team
-		and not (require :: any)("../../world/blocks/ConstructBlock").instanceOf(build.block)
-	then
+	if self:heals() and build.team == b.team and not constructBlock().instanceOf(build.block) then
 		self.healEffect:at(build.x, build.y, 0, self.healColor, build.block)
 		build:heal(f32(f32(f32(self.healPercent / 100) * build.maxHealth) + self.healAmount))
 		sound(Mathf.range(f32(0.1)))
@@ -1113,7 +1126,7 @@ function BulletType.createFull(
 		return notPorted("a bullet that is a unit")
 	end
 
-	local bullet: any = ((require :: any)("../Bullet")).create()
+	local bullet: any = bulletClass().create()
 	bullet.type = self
 	bullet.owner = owner
 	bullet.shooter = if shooter == nil then owner else shooter

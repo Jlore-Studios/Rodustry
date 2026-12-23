@@ -36,12 +36,32 @@ local bhit = false
 local lastSeed = 0
 
 -- Vars, World and Bullets need the content, which needs this module's users, so they are required on first use.
+local varsModule: any = nil
 local function vars(): any
-	return (require :: any)("../Vars")
+	if varsModule == nil then
+		varsModule = (require :: any)("../Vars")
+	end
+	return varsModule
+end
+
+local worldClassModule: any = nil
+local function worldClass(): any
+	if worldClassModule == nil then
+		worldClassModule = (require :: any)("../core/World")
+	end
+	return worldClassModule
+end
+
+local bulletsClassModule: any = nil
+local function bulletsClass(): any
+	if bulletsClassModule == nil then
+		bulletsClassModule = (require :: any)("../content/Bullets")
+	end
+	return bulletsClassModule
 end
 
 local function damageLightning(): any
-	return (require :: any)("../content/Bullets").damageLightning
+	return bulletsClass().damageLightning
 end
 
 local function createLightningInternal(
@@ -56,7 +76,7 @@ local function createLightningInternal(
 	rotation: number,
 	length: number
 )
-	local Vars, World = vars(), (require :: any)("../core/World")
+	local Vars, World = vars(), worldClass()
 	random:setSeed(seed)
 	hit:clear()
 

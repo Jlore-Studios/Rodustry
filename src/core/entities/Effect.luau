@@ -104,11 +104,26 @@ function Effect.wrap(_self: Effect, _color: any, _rotation: number?): any
 	return notPorted("WrapEffect")
 end
 
+-- Vars and Fx, on first use: Vars loads the content, which loads this module.
+local varsModule: any = nil
+local function vars(): any
+	if varsModule == nil then
+		varsModule = (require :: any)("../Vars")
+	end
+	return varsModule
+end
+
+local fxModule: any = nil
+local function fx(): any
+	if fxModule == nil then
+		fxModule = (require :: any)("../content/Fx")
+	end
+	return fxModule
+end
+
 -- What shouldCreate asks first: a headless server creates no effect, and nobody creates Fx.none.
 local function never(self: Effect): boolean
-	-- Vars, on first use: it loads the content, which loads this module.
-	local Vars = (require :: any)("../Vars")
-	return Vars.headless or self == (require :: any)("../content/Fx").none
+	return vars().headless or self == fx().none
 end
 
 -- Every upstream at(...) form: at(pos), at(pos, parentize), at(pos, rotation), at(x, y), at(x, y, rotation),
@@ -158,8 +173,7 @@ end
 -- The private shake(float, float) and the two public ones. Shaking moves a client's renderer; a headless server has
 -- neither that nor a camera.
 function Effect.shake(_intensity: number, _duration: number, _x: any?, _y: number?)
-	local Vars = (require :: any)("../Vars")
-	if not Vars.headless then
+	if not vars().headless then
 		notPorted("the renderer")
 	end
 end
