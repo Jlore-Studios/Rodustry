@@ -26,6 +26,8 @@ See [LANES.md](../LANES.md). The rules for a block's building class are in
   `ContentInitEvent`, `load`, and what a method raises; `World.filterContext`; a building's name and cursor; `Build`,
   which is complete. `VectorsWorldMaps.java` writes Java's constants, 36 maps loaded through every filter, and what 36
   buildings show.
+- Slice 7 (`lane/world-07-colors`): `ContentLoader.loadColors`, and `Vars.loadSettings`, `loadLogger` and
+  `loadFileLogger`, held to Java by `world-launch.json`. The world replays run on the real `Logic`.
 
 ## Next
 
@@ -34,10 +36,9 @@ See [LANES.md](../LANES.md). The rules for a block's building class are in
 2. What waits for the ui lane's `Bar`, `Styles` and `Fonts`: `BuildingComp`'s `display`, `displayConsumption`,
    `displayBars` and `drawDisabled`, `Tile.display`, `Block.drawPlaceText` and the bars' contents, and
    `ItemSelection.buildTable`.
-3. `ContentLoader.loadColors`, which needs only the view lane's `Pixmap` now. `Vars.loadSettings`, the loggers and the
-   locales.
-4. `tests/worldreplay.luau` stands in for two of `Logic`'s listeners (`listenAsLogic`), and `world-ruin.json` compares
-   what an explosion set to run only when each is due. `Logic`, lightning and flying bullets are in: use them.
+3. `Vars.locales`, once the ui lane has `LanguageDialog`'s names; `emptyMap`, `becontrol` and `netClient`, once their
+   classes are in. `loadSettings` on a client posts `Fonts.loadExtraFonts`, which errors until the ui lane's `Fonts` is
+   merged, and the router language needs its `Iconc`.
 
 ## Decisions
 
@@ -63,6 +64,7 @@ See [LANES.md](../LANES.md). The rules for a block's building class are in
   content's.
 - `Vars.init()` finds its directories in the settings' data directory. A host without settings, or without `Core.files`,
   has only the ones made anywhere (`maps/`, `previews/`, `saves/`, `assetCache`).
+- `Vars.loadLogger` prints with Luau's `print`, as `Log`'s own handler does.
 - `Vars.player` is read as the entities lane's Player will be: `team` is its field.
 
 ## Needs
