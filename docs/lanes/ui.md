@@ -115,7 +115,12 @@ See [LANES.md](../LANES.md).
   - Quirks of upstream's that are kept: a `TextFieldStyle`'s copy leaves out `invalidBackground`, and a
     `TextButtonStyle`'s copy writes `checkedOverFontColor` into `checkedFontColor`. A `TextArea` too low for a line
     searches for its cursor's line forever, so give one room for a line.
-MUTANTS
+  - A script's number is the last thing in its record. The ones past the first 72 were picked: some from a search of 400
+    that found mutants the 72 miss, and from 1000 on aimed ones (a dialog dragged and resized, an area of two lines typed
+    in). An aimed script stops where upstream itself fails.
+  - Mutants that survive are of slice 6's kinds, and: `Dialog`'s clamp to the scene's top, which upstream never drags;
+    `TextButtonStyle.construct` in `CheckBoxStyle`, which only sets what is nil; and a second `floor` of a whole number.
+
 ## Next
 
 1. `mindustry/ui`: `Fonts`, `Styles` and `gen/Icon`, then `Bar`, `ItemsDisplay` and the rest. `WaveGraph` becomes an

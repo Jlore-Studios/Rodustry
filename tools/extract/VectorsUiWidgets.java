@@ -1302,6 +1302,48 @@ public class VectorsUiWidgets{
                 return (textCell(c, of) == c) + "";
             }
             case "@grow": ((Element)on).setSize(200, 160); return "";
+            // an area that shows two lines
+            case "@low":{
+                TextArea area = (TextArea)on;
+                for(int h = 30; h == 30 || area.getLinesShowing() < 2; h += 2) area.setSize(60 + a[0], h);
+                return area.getLinesShowing() + "";
+            }
+            case "@text": ((TextField)on).setText(text); return "";
+            case "@plain":{
+                Dialog d = new Dialog(text);
+                d.setResizable(true);
+                d.cont.add(new Leaf(a[0], a[1]));
+                made(d);
+                return d.isMovable() + " " + d.isModal() + " " + d.isCentered() + " " + value(d.show());
+            }
+            case "@window":{
+                Dialog d = (Dialog)on;
+                d.setMovable(k % 2 == 0);
+                d.setResizable(k % 4 != 1);
+                d.setModal(m % 2 == 0);
+                d.setCentered(k == 7);
+                d.setKeepWithinStage(m % 4 < 3);
+                d.touchable = m < 5 ? Touchable.enabled : m == 5 ? Touchable.childrenOnly : Touchable.disabled;
+                d.setBounds(a[0] * 3, a[1] * 2, 150 + a[2], 120 + a[3]);
+                return "";
+            }
+            case "@hitOut": return value(((Element)on).hit(sx, sy, m < 4));
+            // from an edge, a corner or the title, by sx and sy, in two goes
+            case "@drag":{
+                Dialog d = (Dialog)on;
+                float w = d.getWidth(), h = d.getHeight();
+                Vec2 at = d.localToStageCoordinates(new Vec2(k < 2 ? 1f : k < 5 ? w - 1f : w / 2f, m < 3 ? 1f : m < 5 ? h - 3f : h / 2f));
+                int x = (int)at.x, y = (int)at.y;
+                pointer().x = x;
+                pointer().y = y;
+                String told = scene.touchDown(x, y, 0, KeyCode.mouseLeft) + " " + d.isDragging();
+                scene.touchDragged(x + sx / 2, y + sy / 2, 0);
+                told += " " + bits(d.x, d.y, d.getWidth(), d.getHeight());
+                scene.touchDragged(x + sx, y + sy, 0);
+                told += " " + bits(d.x, d.y, d.getWidth(), d.getHeight());
+                scene.touchUp(x + sx, y + sy, 0, KeyCode.mouseLeft);
+                return told + " " + d.isDragging();
+            }
             case "@keys": pointer().keys = modifiers.get(k); return "";
             case "@keyDown": return scene.keyDown(keyCodes[sx]) + "";
             case "@keyUp": return scene.keyUp(keyCodes[sx]) + "";
@@ -1376,6 +1418,9 @@ public class VectorsUiWidgets{
         return null;
     }
 
+    static final int[] found = {78, 87, 99, 103, 115, 132, 151, 157, 163, 167, 178, 233};
+    static final String[] aimedWords = {"ab\nc\n\nabc ab", "abc abcabcabc ab c abcabcabcabc\nab", "\nab", "a\rb\nc", "\n\n", "abcabcabcabcabc abc\n", "ab ab ab ab ab ab ab ab ab ab ab ab"};
+
     static String textScripts() throws Exception{
         // the last of the other scripts' says nothing here
         panes = false;
@@ -1386,8 +1431,16 @@ public class VectorsUiWidgets{
         Tooltip.Tooltips manager = tooltips();
         manager.animations = false;
         manager.initialTime = manager.subsequentTime = 0f;
-        int count = Integer.parseInt(System.getenv().getOrDefault("RODUSTRY_SCRIPTS", "72"));
-        for(int script = 0; script < count; script++){
+        IntSeq numbers = new IntSeq();
+        String longer = System.getenv("RODUSTRY_SCRIPTS");
+        for(int i = 0; i < (longer == null ? 72 : Integer.parseInt(longer)); i++) numbers.add(i);
+        // ones that a longer search found to notice what the first don't
+        if(longer == null) numbers.addAll(found);
+        // dragged dialogs, and areas whose cursors go from line to line
+        numbers.addAll(1000, 1006, 1012, 1018, 1002, 1003, 1008, 1009, 1014, 1015);
+        for(int n = 0; n < numbers.size; n++){
+            int script = numbers.get(n);
+            boolean aimed = script >= 1000;
             // a third are about fields and areas alone, a third are laid out by a table, a sixth about dialogs, the rest of all
             int about = script % 6;
             boolean typing = about < 2, table = about == 2 || about == 3, dialogs = about == 4;
@@ -1455,7 +1508,52 @@ public class VectorsUiWidgets{
                 int kind = r.nextInt(100);
                 Object small = pick(o -> o instanceof TextArea && ((TextArea)o).getLinesShowing() < 2);
                 Object focused = scene.getKeyboardFocus();
-                if(small != null){
+                if(aimed && about == 4 && small == null){
+                    // two fields behind, a dialog as it's made and one that's set up, then drags from the edges past every side
+                    if(step < 4){
+                        op = "@make";
+                        k = step < 2 ? 3 : 9;
+                        m = step < 2 ? 1 : 2;
+                    }else{
+                        Object dialog = pick(o -> o instanceof Dialog && ((Dialog)o).getScene() == scene);
+                        op = kind < 60 ? "@drag" : kind < 68 ? "@window" : kind < 74 ? "@dialog" : kind < 80 ? "@focus" : kind < 86 ? "@hitOut" : kind < 90 ? "@plain" : kind < 95 ? "@act" : "@draw";
+                        if(dialog == null && !op.equals("@plain")) op = "@dialog";
+                        if(op.equals("@dialog")) m = dialog == null ? r.nextInt(2) : m;
+                        on = op.equals("@focus") ? pick(o -> o instanceof TextField && ((TextField)o).getScene() == scene) : op.equals("@dialog") ? pick(o -> o instanceof Dialog) : dialog;
+                        sx = r.nextInt(1400) - 700;
+                        sy = r.nextInt(1000) - 500;
+                    }
+                }else if(aimed && typing && small == null){
+                    text = aimedWords[r.nextInt(aimedWords.length)];
+                    if(step < 3){
+                        op = "@make";
+                        k = 6;
+                        m = 1 + step * 2;
+                    }else if(step < 6){
+                        op = "@low";
+                        on = objects.select(o -> o instanceof TextArea).get(step - 3);
+                    }else if(kind < 8 || !(focused instanceof TextArea)){
+                        op = "@focus";
+                        on = pick(o -> o instanceof TextArea);
+                    }else if(kind < 60){
+                        op = "@keyDown";
+                        sx = kind < 54 ? r.nextInt(6) : r.nextInt(keyCodes.length);
+                    }else if(kind < 66){
+                        op = "@keys";
+                        k = new int[]{0, 0, 2, 2, 5, 1}[r.nextInt(6)];
+                    }else if(kind < 74){
+                        op = kind < 71 ? "getCursorY:" : "getFirstLineShowing:";
+                        on = focused;
+                    }else if(kind < 91){
+                        op = "@draw";
+                    }else if(kind < 94){
+                        op = "@typed";
+                        sx = typedChars.charAt(r.nextInt(typedChars.length()));
+                    }else{
+                        op = "@text";
+                        on = pick(o -> o instanceof TextArea);
+                    }
+                }else if(small != null){
                     op = "@grow";
                     on = small;
                 }else if(step < 5 || kind < 4 && step < 80){
@@ -1525,7 +1623,7 @@ public class VectorsUiWidgets{
                 steps.add(step("script " + script + " step " + step + " ", op, on));
             }
             arc.util.Timer.instance().clear();
-            out.add("[" + bits(product) + ", " + fonted + ", " + drawn + ", " + made + ", " + (script % 5 == 4) + ", " + (Core.bundle != null) + ", " + steps + "]");
+            out.add("[" + bits(product) + ", " + fonted + ", " + drawn + ", " + made + ", " + (script % 5 == 4) + ", " + (Core.bundle != null) + ", " + steps + ", " + script + "]");
         }
         ClickListener.visualPressedDuration = 0.1f;
         return out.toString();
