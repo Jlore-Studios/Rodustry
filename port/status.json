@@ -252,7 +252,7 @@
     {"upstream": "Mindustry", "path": "core/src/mindustry/game/Gamemode.java", "status": "partial", "luau": "src/core/game/Gamemode.luau", "tests": ["tests/core/game/Rules.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/game/MapMarkers.java", "status": "partial", "luau": "src/core/game/MapMarkers.luau"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/game/MapObjectives.java", "status": "partial", "luau": "src/core/game/MapObjectives.luau"},
-    {"upstream": "Mindustry", "path": "core/src/mindustry/game/Objectives.java", "status": "partial", "luau": "src/core/game/Objectives.luau"},
+    {"upstream": "Mindustry", "path": "core/src/mindustry/game/Objectives.java", "status": "ported", "luau": "src/core/game/Objectives.luau"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/game/Rules.java", "status": "partial", "luau": "src/core/game/Rules.luau", "tests": ["tests/core/game/Rules.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/game/Saves.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/game/Schematic.java", "status": "todo"},

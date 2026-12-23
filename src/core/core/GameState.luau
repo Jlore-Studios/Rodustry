@@ -2,7 +2,7 @@
 -- Rodustry: derived from Mindustry core/src/mindustry/core/GameState.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: no map, locales or data patches yet.
 
--- Partial (port/status.json): the fields map and playtestingMap (Map), markers (MapMarkers), mapLocales (MapLocales) and
+-- Partial (port/status.json): the fields map and playtestingMap (Map), mapLocales (MapLocales) and
 -- data (DataManager) come with their classes.
 local Attributes = require("../world/blocks/Attributes")
 local Events = require("../arc/Events")
