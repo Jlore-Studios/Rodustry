@@ -21,22 +21,26 @@ headless and writes `data/upstream/vectors/bullets-<name>.json`.
   shows is compared too (`bullets-kinds`). Its first row holds what every kind's constructor sets.
   `bullets-strikes` has one bullet on one shielded unit, and the damage and range a type says it has.
   In whole worlds: mass drivers and `liquid-reactions`, `reactor-thorium` and `reactor-neoplasia` in `parity/` agree.
+- **Slice 5, `lane/bullets-05-drawing`** (contains slice 4): every `load`, `draw`, `drawTrail`, `drawParts` and `drawLight`
+  of a bullet, a client's trails, what fires and puddles draw, and the effect a status shows. Java draws each kind at random
+  ages, and `BulletDrawing.spec` holds each sprite's place, size, layer and color to it (`bullets-drawn`).
+  It also adds `bullets-aimed` (a point among units, a rail through a row, liquids on fires) and `bullets-bolts` (a mass
+  driver's bolt arriving, or bursting with its load), which the kinds' mutation run asked for.
 
 ## Next
 
-1. Drawing: `Draw`, `Fill`, `Lines`, `Drawf` and `Trail` are in, so every `draw` here can be ported.
+1. `lane/bullets-06-units`: bullets that are units (`spawnUnit`, `despawnUnit`), `Units.unitCapDeath` and `unitEnvDeath`
+   through `Core.app`, and the searches on the real `BlockIndexer`, all on `lane/entities-04-unitcomp`'s units.
+2. Sounds, once `Sounds` and `SoundControl` are ported.
 
 ## Needs
 
-- `entities`: UnitComp and the unit assemblies. Until then the specs put the comps on a small test unit.
-- `view`: sounds, and a client's trails.
-- `world`: `lane/world-04-indexer`'s `Vars.initWorld()` makes `Vars.indexer`. Until a game calls it, what asks the indexer
-  (`findEnemyTile`, `getEnemy`, `getFlagged`, `eachBlock`, `allBuildings`) errors as not yet ported.
-- `world`: a building's `damageTeam`, `damageBullet`, `puddleOn`, `applyHealSuppression`, `wasRecentlyHealed`; and a tile's
-  `nearby` and `getFlammability` with a building on it. The specs give their stand-ins these.
-- `units` and `ai`: `UnitType.create` and `spawn`, and `MissileAI`, for a bullet that is a unit (`spawnUnit`, `despawnUnit`).
-- `units`: `UnitType.init` sets `allowLegStep` from an example unit; the specs set it on atrax.
-- whoever ports `Core.app`: `Units.unitCapDeath` and `unitEnvDeath` post to it.
+- `entities`: `lane/entities-04-unitcomp` has the unit classes, `UnitType.create` and `spawn`. Until it lands the specs put
+  the comps on a small test unit.
+- `audio` (M14): `Sounds` and `SoundControl`. A client's sounds error until then: a bullet's shot and hit, a fire's loop,
+  `Units`' unit spawn.
+- `world`: what asks `Vars.indexer` errors as not yet ported while no game has called `Vars.initWorld()`.
+- `net`: `Call.unitSpawn`, which a server sends for a spawned unit.
 
 ## Decisions
 
@@ -82,3 +86,9 @@ step.
 Maven Central sometimes answers 404 for a jar that exists, and Gradle remembers it. If the Java tests can't resolve one,
 fetch it with curl into a local Maven folder and name that folder in an init script under `~/.gradle/init.d`. Don't use
 `--refresh-dependencies`: it asks for everything again.
+
+The kinds of bullet: roundings whose product is exact or lands on the same float; `MassDriverBolt`'s loop from the second
+item, since copper neither burns nor blasts; `LiquidBulletType`'s signs of the four neighbors, which are symmetric;
+`PointBulletType`'s starting `cdist` and `RailBulletType`'s starting length past the first hit, which nothing reads. The
+drawing: `ContinuousLaserBulletType`'s 1 past the fade, which is clamped to 1, `LaserBulletType`'s side angle by -1 or 1,
+and roundings, since Java's draws are written with four decimals.
