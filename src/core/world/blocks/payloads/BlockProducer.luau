@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/BlockProducer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the bar's contents; the field progress is progressField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the build shader and the bar's contents; the field progress is progressField.
 
 -- Generic building that produces other buildings: it eats the recipe block's
 -- requirements (the ConsumeItemDynamic the constructor installs, scaled by
@@ -8,11 +8,13 @@
 -- block out as a payload.
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - Rendering: drawPlanRegion and draw. UI: the progress bar's contents.
+--   - Rendering: draw with a recipe (Shaders, view's lane). UI: the progress bar's contents.
 local BuildPayload = require("./BuildPayload")
 local ConsumeItemDynamic = require("../../consumers/ConsumeItemDynamic")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local ItemStack = require("../../../type/ItemStack")
 local LAccess = require("../../../logic/LAccess")
+local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local ObjectMap = require("../../../arc/struct/ObjectMap")
@@ -93,8 +95,10 @@ function BlockProducer.icons(self: BlockProducer): { any }
 	return { self.region, self.outRegion, self.topRegion }
 end
 
-function BlockProducer.drawPlanRegion(_self: BlockProducer, _plan: any, _list: any)
-	notPorted("rendering")
+function BlockProducer.drawPlanRegion(self: BlockProducer, plan: any, _list: any)
+	Draw.rect(self.region, plan:drawx(), plan:drawy())
+	Draw.rect(self.outRegion, plan:drawx(), plan:drawy(), plan.rotation * 90)
+	Draw.rect(self.topRegion, plan:drawx(), plan:drawy())
 end
 
 function BlockProducer.setBars(self: BlockProducer)
@@ -175,8 +179,19 @@ function BlockProducerBuild.updateTile(self: BlockProducerBuild)
 	self:moveOutPayload()
 end
 
-function BlockProducerBuild.draw(_self: BlockProducerBuild)
-	notPorted("rendering")
+function BlockProducerBuild.draw(self: BlockProducerBuild)
+	local block = self.block
+	Draw.rect(block.region, self.x, self.y)
+	Draw.rect(block.outRegion, self.x, self.y, self:rotdeg())
+
+	if self:recipe() ~= nil then
+		notPorted("Shaders.blockbuild")
+	end
+
+	self:drawPayload()
+
+	Draw.z(Layer.blockBuilding + 1.1)
+	Draw.rect(block.topRegion, self.x, self.y)
 end
 
 function BlockProducerBuild.sense(self: BlockProducerBuild, sensor: any): number

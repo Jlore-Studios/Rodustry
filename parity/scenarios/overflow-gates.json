@@ -1,6 +1,5 @@
 {
   "about": "An overflow gate and an underflow gate on two belts whose ends are blocked and opened again.",
-  "pending": "the world's tiles and buildings (world), items through blocks (distribution)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

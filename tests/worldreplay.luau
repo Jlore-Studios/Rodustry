@@ -40,6 +40,7 @@ local Num = require("../src/core/java/Num")
 local Puddles: any = require("../src/core/entities/Puddles")
 local Point2 = require("../src/core/arc/math/geom/Point2")
 local PowerGraph = require("../src/core/world/blocks/power/PowerGraph")
+local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local Senseable: any = require("../src/core/logic/Senseable")
 local Team = require("../src/core/game/Team")
 local Tile: any = require("../src/core/world/Tile")
@@ -618,11 +619,11 @@ function ops.health(): string
 end
 
 function ops.teams(): string
-	local places = {}
+	local changed = {}
 	for i = 1, arg() do
-		places[i] = arg()
+		changed[i] = arg()
 	end
-	Tile.setTeams(places, team())
+	Tile.setTeams(changed, team())
 	return ""
 end
 
@@ -1218,6 +1219,7 @@ end
 -- Replays one of the three files: "world-buildings", "world-construct" or "world-ruin".
 function worldreplay.run(name: string)
 	local log: any = json.decode(fs.readFile(`data/upstream/vectors/{name}.json`))
+	local maxRange = PowerNode.maxRange
 	loadContent()
 	Groups.clear()
 	PowerGraph.new()
@@ -1369,6 +1371,7 @@ function worldreplay.run(name: string)
 	end)
 	listening = false
 	ConstructBlock.lastPlayed = 0
+	PowerNode.maxRange = maxRange
 	Groups.clear()
 	Time.clear()
 	Time.setDeltaProvider(function(): number

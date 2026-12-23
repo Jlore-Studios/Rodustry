@@ -43,7 +43,7 @@ function Fracker.setStats(self: Fracker)
 	self.stats:add(Stat.productionTime, f32(self.itemUseTime / 60), StatUnit.seconds)
 end
 
--- Java's Fracker.FrackerBuild. The warmup it moves is SolidPumpBuild's (solidWarmup).
+-- Java's Fracker.FrackerBuild. The warmup it moves is SolidPumpBuild's.
 local SolidPumpBuild: any = SolidPump.SolidPumpBuild
 local FrackerBuild: any = setmetatable({}, SolidPumpBuild)
 FrackerBuild.__index = FrackerBuild
@@ -66,7 +66,7 @@ function FrackerBuild.updateTile(self: any)
 		SolidPumpBuild.updateTile(self)
 		self.accumulator = f32(self.accumulator + f32(self:delta() * self.efficiency))
 	else
-		self.solidWarmup = Mathf.lerpDelta(self.solidWarmup, 0, f32(0.02))
+		self.warmupField = Mathf.lerpDelta(self.warmupField, 0, f32(0.02))
 		self.lastPump = 0
 		self:dumpLiquid(block.result)
 	end

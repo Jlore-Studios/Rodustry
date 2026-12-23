@@ -24,6 +24,11 @@ Vars.tilesize = 8
 
 -- The largest a block can be, in tiles: the construct blocks run from 1 to this. Java's constant 16.
 Vars.maxBlockSize = 16
+-- icon sizes for UI
+Vars.iconXLarge = 8 * 6
+Vars.iconLarge = 8 * 5
+Vars.iconMed = 8 * 4
+Vars.iconSmall = 8 * 3
 
 -- The world the game runs in. Null in upstream until the game loads a map, and the same here.
 Vars.world = (nil :: any) :: World.World
@@ -74,8 +79,7 @@ Vars.invasionGracePeriod = 20
 -- The block indexer, which initWorld() makes; nil in a game without a world.
 Vars.indexer = nil :: any
 
--- The wave spawner and the flow-field pathfinder, which initWorld() makes, and the unit pathfinder, nil until it is
--- ported.
+-- The wave spawner, the flow-field pathfinder and the unit pathfinder, which initWorld() makes.
 Vars.spawner = nil :: any
 Vars.pathfinder = nil :: any
 Vars.controlPath = nil :: any
@@ -136,7 +140,8 @@ function Vars.init()
 	if dropWorld ~= nil then
 		dropWorld()
 		dropWorld = nil
-		Vars.world, Vars.spawner, Vars.indexer, Vars.pathfinder = nil :: any, nil, nil, nil
+		Vars.world, Vars.spawner, Vars.indexer = nil :: any, nil, nil
+		Vars.pathfinder, Vars.controlPath = nil, nil
 		Vars.fogControl, Vars.universe = nil :: any, nil
 	end
 	Rules.clearHolders()
@@ -171,6 +176,10 @@ function Vars.initWorld()
 		Vars.spawner = (require :: any)("./ai/WaveSpawner").new()
 		Vars.indexer = (require :: any)("./ai/BlockIndexer").new()
 		Vars.pathfinder = (require :: any)("./ai/Pathfinder").new()
+		local ControlPathfinder = (require :: any)("./ai/ControlPathfinder")
+		-- Its listeners are static, and went with the last world's.
+		ControlPathfinder.initialized = false
+		Vars.controlPath = ControlPathfinder.new()
 		Vars.fogControl = (require :: any)("./game/FogControl").new()
 	end)
 end

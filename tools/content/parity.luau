@@ -5,8 +5,8 @@
 --
 -- It builds the base content as a game does (Vars.init, createBaseContent, init) and holds every entry the dump has to
 -- the port's, field by field: a number to the bit, a reference to the same content, a color by its text (and its floats
--- where the dump has them), an enum constant by name, a static instance by identity, a list in order, a set by its
--- members. A field the port has and the dump doesn't is the port's own business. A stand-in
+-- where the dump has them), an Interp or a part's progress by what it gives at a few inputs, an enum constant by
+-- name, a static instance by identity, a list in order, a set by its members. A field the port has and the dump doesn't is the port's own business. A stand-in
 -- (ContentData) is a mismatch in itself: its class isn't ported.
 --
 -- port/content-pending.json lists what isn't expected to match yet, each a string:
@@ -25,10 +25,10 @@ local fs = require("@lune/fs")
 local Bits = require("../../src/core/arc/struct/Bits")
 local ContentData = require("../../src/core/content/ContentData")
 local ContentType = require("../../src/core/ctype/ContentType")
+local DrawPart = require("../../src/core/entities/part/DrawPart")
 local Vars = require("../../src/core/Vars")
 local json = require("../json")
 local lib = require("./lib")
-local Interp = require("../../src/core/arc/math/Interp")
 
 local parity = {}
 
@@ -118,25 +118,7 @@ local function fieldNames(value: { [string]: any }): { string }
 	return names
 end
 
--- Arc's easing classes in the dump. An Interp is a function here, so it is held to its class's curve of the dump's power.
-local INTERPS: { [string]: any } = {
-	["arc.math.Interp$Pow"] = Interp.Pow,
-	["arc.math.Interp$PowIn"] = Interp.PowIn,
-	["arc.math.Interp$PowOut"] = Interp.PowOut,
-}
-
 local function compareObject(expected: { [string]: any }, actual: any, path: string, seen: { [string]: any }): string?
-	local interp = INTERPS[expected["$class"]]
-	if interp ~= nil and type(actual) == "function" then
-		seen[path] = actual
-		local want = interp.new(expected.power)
-		for i = 0, 16 do
-			if actual(i / 16) ~= want(i / 16) then
-				return `{path}: expected {expected["$class"]} of {expected.power}, got {actual(i / 16)} at {i / 16}`
-			end
-		end
-		return nil
-	end
 	if type(actual) ~= "table" then
 		return `{path}: expected a {expected["$class"]}, got {show(actual)}`
 	end
@@ -181,6 +163,47 @@ local function itemsOf(actual: any): { any }?
 		return nil
 	elseif type(actual) == "table" and getmetatable(actual) == nil and actual["$class"] == nil then
 		return actual
+	end
+	return nil
+end
+
+-- Where two functions are held to each other: an Interp's fractions, and a part's progress' parameters, each unlike the
+-- others.
+local POINTS: { any } = { 0, 0.1, 0.25, 0.4, 0.5, 0.65, 0.8, 1 }
+local PARAMS: { any }? = nil
+-- An Interp is held at more fractions, 0 to 1 by sixteenths.
+local FRACTIONS: { any } = table.create(17)
+for i = 0, 16 do
+	FRACTIONS[i + 1] = i / 16
+end
+
+local function params(): { any }
+	if PARAMS == nil then
+		local PartParams = DrawPart.PartParams
+		PARAMS = {}
+		for i, point in POINTS do
+			-- Each value takes the points in an order of its own.
+			local function at(step: number): number
+				return POINTS[(i * step) % #POINTS + 1]
+			end
+			local p = PartParams.new():set(point, at(3), at(5), at(7), 1 - point, 1 - at(3), 0, 0, 0)
+			p.life = 1 - at(5)
+			table.insert(PARAMS :: { any }, p)
+		end
+	end
+	return PARAMS :: { any }
+end
+
+-- Nil if both functions give the same at each input, and else why not.
+local function sameFunction(want: (any) -> number, actual: any, inputs: { any }, path: string): string?
+	if type(actual) ~= "function" then
+		return `{path}: expected a function, got {show(actual)}`
+	end
+	for i, input in inputs do
+		local wanted, got = want(input), actual(input)
+		if wanted ~= got and not (isNaN(wanted) and isNaN(got)) then
+			return `{path}: expected a function that gives {wanted} at input {i}, and it gives {got}`
+		end
 	end
 	return nil
 end
@@ -376,6 +399,21 @@ compare = function(expected: any, actual: any, path: string, seen: { [string]: a
 	elseif expected["$enum"] ~= nil then
 		local name = if type(actual) == "table" then actual.name or actual["$enum"] else nil
 		return if name == expected["$enum"] then nil else `{path}: expected {expected["$enum"]}, got {show(actual)}`
+	elseif expected["$fn"] ~= nil then
+		local isInterp = expected["$lambda"] == "arc.math.Interp"
+		return sameFunction(
+			ContentData.func(expected, path, seen),
+			actual,
+			if isInterp then FRACTIONS else params(),
+			path
+		)
+	elseif expected["$class"] ~= nil and ContentData.interp(expected) ~= nil then
+		seen[path] = actual
+		return sameFunction(ContentData.interp(expected) :: any, actual, FRACTIONS, path)
+	elseif expected["$lambda"] ~= nil and ContentData.ownLambda(expected) ~= nil then
+		-- Upstream's own is a trail's Interp or a part's progress.
+		local isTrail = string.match(path, "Interp$") ~= nil
+		return sameFunction(ContentData.ownLambda(expected), actual, if isTrail then FRACTIONS else params(), path)
 	elseif expected["$lambda"] ~= nil then
 		local ok = type(actual) == "function" or (type(actual) == "table" and actual["$lambda"] == expected["$lambda"])
 		return if ok then nil else `{path}: expected a lambda, got {show(actual)}`

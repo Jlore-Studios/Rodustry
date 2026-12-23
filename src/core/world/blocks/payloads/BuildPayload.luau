@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/BuildPayload.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none but the overloads and the off-map tile, below.
 
 -- A building carried as a payload: the building itself, off its tile, with this
 -- payload's reads (its block, size, cost and build time) read off it.
@@ -12,9 +12,10 @@
 -- Short.MAX_VALUE - 20 in both axes; Tile needs the content's air block, so a
 -- payload made before the content loads errors from Tile, as Java's would off
 -- the unset static). Payload's defaults it doesn't define are copied in below.
---
--- Not yet ported, each path erroring so (port/status.json):
---   - Rendering: draw and drawShadow.
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
+local Layer = require("../../../graphics/Layer")
+local Mathf = require("../../../arc/math/Mathf")
 local Payload = require("./Payload")
 local Position = require("../../../arc/math/geom/Position")
 local Vars = require("../../../Vars")
@@ -23,10 +24,6 @@ local BuildPayload = {}
 BuildPayload.__index = BuildPayload
 
 export type BuildPayload = any
-
-local function notPorted(what: string): never
-	error(`BuildPayload: not yet ported ({what})`, 3)
-end
 
 -- Vars.emptyTile, made on first use (the header says why not at the content init).
 local function emptyTile(): any
@@ -130,12 +127,25 @@ function BuildPayload.set(self: BuildPayload, x: number, y: number, _rotation: n
 	self.build:set(x, y)
 end
 
-function BuildPayload.drawShadow(_self: BuildPayload, _alpha: number)
-	notPorted("rendering")
+function BuildPayload.drawShadow(self: BuildPayload, alpha: number)
+	local build = self.build
+	Drawf.squareShadow(build.x, build.y, build.block.size * Vars.tilesize * 1.85, alpha)
 end
 
-function BuildPayload.draw(_self: BuildPayload)
-	notPorted("rendering")
+function BuildPayload.draw(self: BuildPayload)
+	local prevZ = Draw.z()
+	Draw.z(prevZ - 0.001)
+	self:drawShadow(1)
+	Draw.z(prevZ)
+	Draw.zTransform(function(z: number): number
+		return if z >= Layer.flyingUnitLow + 1
+			then z
+			else 0.0011 + math.min(Mathf.clamp((z - prevZ) / 100, -0.0009, 0.9) + prevZ, Layer.flyingUnitLow - 1)
+	end)
+	self.build.tile = emptyTile()
+	self.build:payloadDraw()
+	Draw.zTransform()
+	Draw.z(prevZ)
 end
 
 function BuildPayload.icon(self: BuildPayload): any

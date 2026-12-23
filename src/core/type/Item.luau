@@ -1,18 +1,25 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Item.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: the data and setStats; no icons.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but createIcons.
 
 -- An item: a resource that conveyors carry, drills mine and blocks cost.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": loadIcon and createIcons
--- (rendering: the frame animation). isOnPlanet is UnlockableContent's,
+-- Partial (port/status.json), each missing path erroring "not yet ported": createIcons (Pixmap). isOnPlanet is UnlockableContent's,
 -- which waits for Planets.
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
+local Core = require("../arc/Core")
+local Events = require("../arc/Events")
+local EventType = require("../game/EventType")
 local LAccess = require("../logic/LAccess")
+local Num = require("../java/Num")
 local Senseable = require("../logic/Senseable")
 local Stat = require("../world/meta/Stat")
+local TextureRegion = require("../arc/graphics/g2d/TextureRegion")
+local Time = require("../arc/util/Time")
 local UnlockableContent = require("../ctype/UnlockableContent")
+
+local f32 = Num.f32
 
 local Item = setmetatable({}, UnlockableContent)
 Item.__index = Item
@@ -72,8 +79,38 @@ function Item.isHidden(self: Item): boolean
 	return self.hidden
 end
 
-function Item.loadIcon(_self: Item)
-	notPorted("rendering")
+function Item.loadIcon(self: Item)
+	UnlockableContent.loadIcon(self)
+
+	--animation code ""borrowed"" from Project Unity - original implementation by GlennFolker and sk7725
+	if self.frames > 0 then
+		local steps = self.transitionFrames + 1
+		local count = self.frames * steps
+		local regions: { any } = {}
+
+		if self.transitionFrames <= 0 then
+			for i = 1, self.frames do
+				regions[i] = Core.atlas:find(self.name .. i)
+			end
+		else
+			for i = 0, self.frames - 1 do
+				regions[i * steps + 1] = Core.atlas:find(self.name .. (i + 1))
+				for j = 1, self.transitionFrames do
+					local index = i * steps + j
+					regions[index + 1] = Core.atlas:find(self.name .. "-t" .. index)
+				end
+			end
+		end
+
+		self.fullIcon = TextureRegion.new(self.fullIcon)
+		self.uiIcon = TextureRegion.new(self.uiIcon)
+
+		Events.run(EventType.Trigger.update, function()
+			local frame = Num.imod(Num.toInt(f32(Time.globalTime / self.frameTime)), count)
+			self.fullIcon:set(regions[frame + 1])
+			self.uiIcon:set(regions[frame + 1])
+		end)
+	end
 end
 
 function Item.setStats(self: Item)
@@ -92,7 +129,7 @@ function Item.getContentType(_self: Item): any
 end
 
 function Item.createIcons(_self: Item, _packer: any)
-	notPorted("rendering")
+	notPorted("Pixmap")
 end
 
 function Item.sense(self: Item, sensor: any): number

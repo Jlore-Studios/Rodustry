@@ -16,6 +16,7 @@ local EnergyFieldAbility = require("../../../../src/core/entities/abilities/Ener
 local ForceFieldAbility = require("../../../../src/core/entities/abilities/ForceFieldAbility")
 local Fx = require("../../../../src/core/content/Fx")
 local Layer = require("../../../../src/core/graphics/Layer")
+local Groups = require("../../../../src/core/gen/Groups")
 local LiquidExplodeAbility = require("../../../../src/core/entities/abilities/LiquidExplodeAbility")
 local LiquidRegenAbility = require("../../../../src/core/entities/abilities/LiquidRegenAbility")
 local Liquids = require("../../../../src/core/content/Liquids")
@@ -349,7 +350,6 @@ return keep({ Vars }, {
 		bullet.bullet = BulletType.new(1, 1)
 		local cases: { { any } } = {
 			{ lightning, "Lightning.create" },
-			{ bullet, "entities (M9)" },
 		}
 		for _, case in cases do
 			assert.errors(function()
@@ -357,6 +357,11 @@ return keep({ Vars }, {
 			end, `not yet ported ({case[2]})`)
 		end
 		Time.delta = delta
+		-- the bullets lane's: the ability shoots its bullet
+		Groups.clear()
+		bullet:update(unit)
+		assert.equal(Groups.bullet:size(), 1)
+		Groups.clear()
 		assert.errors(function()
 			SpawnDeathAbility.new(Vars.content:unit("dagger"), 1, 1):death(unit)
 		end, "not yet ported (EntityMapping)")

@@ -2,9 +2,7 @@
 -- Rodustry: derived from Mindustry core/src/mindustry/world/draw/DrawLiquidTile.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-21. Changes: the constructors are one, told apart by their arguments.
 
--- The held liquid as a tiled sheet over the block, padded on each side. load needs no atlas: a side
--- still at its -1 takes padding. draw hands the frame call to LiquidBlock, whose tiled frames error
--- until rendering lands (DrawBlock's header), with the amounts read first as Java reads them.
+-- The held liquid as a tiled sheet over the block, padded on each side. A side still at its -1 at load takes padding.
 local DrawBlock = require("./DrawBlock")
 local Num = require("../../java/Num")
 

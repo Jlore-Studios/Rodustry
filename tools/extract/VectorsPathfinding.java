@@ -21,6 +21,7 @@ import mindustry.content.*;
 import mindustry.core.*;
 import mindustry.game.EventType.*;
 import mindustry.game.*;
+import mindustry.game.Teams.*;
 import mindustry.gen.*;
 import mindustry.net.*;
 import mindustry.type.*;
@@ -776,6 +777,9 @@ public class VectorsPathfinding{
         return "{\"wave\":" + wave + ",\"difficulty\":" + (difficulty == null ? "null" : quote(difficulty.name())) + ",\"units\":" + units + "}";
     }
 
+    static final String[] planned = {"router", "duo", "conveyor", "mechanical-drill", "core-shard", "silicon-smelter", "conveyor",
+        "combustion-generator", "power-node", "ground-factory", "copper-wall", "pneumatic-drill", "salvo", "mender", "duo", "container"};
+
     static String spawner() throws Exception{
         StringJoiner out = new StringJoiner(",\n", "[\n", "\n]\n");
         for(int i = 0; i < 4; i++){
@@ -814,7 +818,36 @@ public class VectorsPathfinding{
                 apply(op);
                 overlays.add("{\"op\":" + opJson(op) + ",\"result\":" + spawns() + "}");
             }
-            out.add("{" + w.json() + ",\"cases\":" + cases + ",\"waves\":" + waves + ",\"command\":" + command + ",\"overlayOps\":" + overlays + "}");
+            // A team whose AI builds its plans has them sorted as the world loads, if it has a core.
+            for(Team team : new Team[]{Team.sharded, Team.crux, Team.green}){
+                state.rules.teams.get(team).prebuildAi = true;
+                int at = 0;
+                for(String name : planned) state.teams.get(team).plans.add(new BlockPlan(at++, 3, (short)0, content.block(name), null));
+            }
+            Events.fire(new WorldLoadEvent());
+            call(Vars.pathfinder, "stop", new Class<?>[0]);
+            call(Vars.controlPath, "stop", new Class<?>[0]);
+            runPosted();
+            StringJoiner plans = new StringJoiner(",", "[", "]");
+            for(Team team : new Team[]{Team.sharded, Team.crux, Team.green}){
+                IntSeq order = new IntSeq();
+                for(BlockPlan plan : state.teams.get(team).plans) order.add(plan.x);
+                plans.add(ints(order.items, order.size));
+            }
+            // What shockwaves of the radius a game has, and of a small one, leave standing.
+            StringJoiner shocks = new StringJoiner(",", "[", "]");
+            for(float radius : new float[]{52.5f, new Rules().dropZoneRadius}){
+                state.rules.dropZoneRadius = radius;
+                spawner.doShockwave(100.5f, 90.25f);
+                StringJoiner left = new StringJoiner(",", "[", "]");
+                for(Tile tile : world.tiles){
+                    if(tile.build != null && tile.isCenter()) left.add("[" + tile.x + "," + tile.y + "," + tile.team().id + "," + tile.build.health + "]");
+                }
+                shocks.add("{\"radius\":" + radius + ",\"left\":" + left + "}");
+            }
+            Time.clear();
+            out.add("{" + w.json() + ",\"cases\":" + cases + ",\"waves\":" + waves + ",\"command\":" + command + ",\"overlayOps\":" + overlays
+                + ",\"plans\":" + plans + ",\"shocks\":" + shocks + "}");
         }
         return out.toString();
     }
@@ -969,7 +1002,10 @@ public class VectorsPathfinding{
                     w.floor[x + y * w.w] = 1;
                     w.wall[x + y * w.w] = 0;
                 }
-                for(int x = 13; x < 23; x++) for(int y = 3; y < 10; y++) w.floor[x + y * w.w] = 2;
+                for(int x = 13; x < 23; x++) for(int y = 3; y < 10; y++){
+                    w.floor[x + y * w.w] = 2;
+                    w.wall[x + y * w.w] = 0;
+                }
                 for(int x = 38; x < 46; x++) for(int y = 34; y < 40; y++) w.floor[x + y * w.w] = 2;
                 for(int[] p : new int[][]{{17, 6}, {17, 7}, {20, 4}, {44, 12}, {44, 13}, {43, 13}, {42, 13}, {40, 36}, {41, 36}, {43, 38}, {39, 30}, {40, 31}, {42, 31}}) w.wall[p[0] + p[1] * w.w] = 1;
                 for(int y = 13; y < 22; y++) for(int x = 25; x < 34; x++) w.wall[x + y * w.w] = x == 29 && y > 13 && y < 21 ? 1 : 0;
@@ -1029,7 +1065,7 @@ public class VectorsPathfinding{
                 walkers.add(new Walker(UnitTypes.dagger, 1, 3.7f, 8, 9, 50 * 8, 44 * 8, 50 * 8, 44 * 8));
                 walkers.add(new Walker(UnitTypes.dagger, 1, 3.1f, 10, 9, 52 * 8 + 3, 43 * 8, 50 * 8, 44 * 8));
                 walkers.add(new Walker(UnitTypes.dagger, 1, 2.3f, 30, 26, 12 * 8, 44 * 8, 12 * 8, 44 * 8));
-                walkers.add(new Walker(UnitTypes.fortress, 1, 2.6f, 16, 7, 43 * 8 + 2, 12 * 8 + 1, 43 * 8 + 2, 12 * 8 + 1));
+                walkers.add(new Walker(UnitTypes.fortress, 1, 3.6f, 16, 7, 43 * 8 + 2, 12 * 8 + 1, 43 * 8 + 2, 12 * 8 + 1));
                 walkers.add(new Walker(UnitTypes.dagger, 1, 0.9f, 27, 17, 31 * 8, 17 * 8, 31 * 8, 17 * 8));
                 walkers.add(new Walker(UnitTypes.atrax, 1, 3f, 4, 40, 56 * 8, 6 * 8, 56 * 8, 6 * 8));
                 walkers.add(new Walker(UnitTypes.elude, 2, 4.3f, 58, 46, 4 * 8, 30 * 8, 4 * 8, 30 * 8));
@@ -1038,7 +1074,9 @@ public class VectorsPathfinding{
                 walkers.add(new Walker(UnitTypes.dagger, 2, 2.9f, 56, 22, 20 * 8, 47 * 8, 20 * 8, 47 * 8));
                 walkers.add(new Walker(UnitTypes.scepter, 1, 1.3f, 41, 37, 38 * 8, 35 * 8, 38 * 8, 35 * 8));
                 walkers.add(new Walker(UnitTypes.nova, 2, 2.1f, 34, 27, 40 * 8, 5 * 8, 40 * 8, 5 * 8));
-                walkers.add(new Walker(UnitTypes.scepter, 2, 1.1f, 40, 11, 43 * 8, 12 * 8, 43 * 8, 12 * 8));
+                // Not the fortress's tile: a look gives a field it takes away to every request for the same tile, any team's, in
+                // the order of a set that hashes by identity.
+                walkers.add(new Walker(UnitTypes.scepter, 2, 1.1f, 40, 11, 42 * 8 + 1, 12 * 8 + 3, 42 * 8 + 1, 12 * 8 + 3));
             }else{
                 walkers.add(new Walker(UnitTypes.dagger, 1, 3.9f, 6, 11, 30 * 8, 24 * 8, 30 * 8, 24 * 8));
                 walkers.add(new Walker(UnitTypes.dagger, 2, 3.9f, 28, 24, 1 * 8, 9 * 8, 1 * 8, 9 * 8));
@@ -1056,18 +1094,29 @@ public class VectorsPathfinding{
                 {35, "block", "air", 57, 4, 0}, {40, "check"}, {44, "stop", 3}, {46, "die", 6}, {60, "dest", 7, 90f, 300f, 90f, 300f},
                 {90, "dest", 1, 446f, 343f, 446f, 343f}, {96, "block", "copper-wall", 47, 9, 2}, {98, "block", "titanium-wall", 47, 26, 2}, {100, "check"}}
                 : n == 1 ? new Object[][]{{16, "block", "copper-wall", 22, 20, 1}, {18, "block", "thorium-wall-large", 30, 26, 1}, {20, "check"}, {60, "stop", 2}}
-                : n == 3 ? new Object[][]{{9, "block", "copper-wall", 24, 18, 1}, {10, "block", "copper-wall", 30, 24, 1}, {13, "block", "titanium-wall", 30, 35, 1},
+                : n == 3 ? new Object[][]{{9, "block", "copper-wall", 24, 18, 1}, {13, "block", "titanium-wall", 30, 35, 1},
                     {13, "block", "copper-wall", 35, 30, 1}, {14, "block", "copper-wall", 40, 32, 1}, {15, "look"}, {18, "block", "copper-wall", 41, 33, 1},
                     {30, "dest", 0, 80f, 370f, 80f, 370f}, {31, "dest", 0, 440f, 60f, 440f, 60f}, {32, "dest", 0, 60f, 280f, 60f, 280f},
-                    {36, "dest", 5, 90f, 90f, 90f, 90f}, {37, "dest", 5, 470f, 380f, 470f, 380f}, {41, "block", "scrap-wall-huge", 22, 33, 0}, {43, "look"},
+                    {25, "block", "copper-wall", 52, 24, 1}, {36, "dest", 5, 90f, 90f, 90f, 90f}, {37, "dest", 5, 470f, 380f, 470f, 380f}, {41, "block", "scrap-wall-huge", 22, 33, 0}, {43, "look"},
                     {52, "stop", 9}, {53, "block", "titanium-wall-large", 34, 40, 2}, {55, "die", 6}, {71, "check"}, {80, "dest", 1, 300f, 20f, 300f, 20f}, {81, "dest", 1, 90f, 370f, 90f, 370f}}
                 : new Object[][]{{12, "block", "scrap-wall-huge", 20, 18, 0}, {14, "check"}, {30, "dest", 0, 5 * 8f, 30 * 8f, 5 * 8f, 30 * 8f}};
+            if(n == 3){
+                // New destinations while the paths to the last ones are still new.
+                Seq<Object[]> more = Seq.with(events);
+                Rand places = new Rand(77);
+                for(int t = 57; t < 129; t += places.random(1, 3)){
+                    int who = new int[]{0, 5, 1, 11}[places.random(3)];
+                    float x = places.random(8, 480), y = places.random(8, 390);
+                    more.add(new Object[]{t, "dest", who, x, y, x, y});
+                }
+                events = more.toArray(Object[].class);
+            }
             StringJoiner eventJson = new StringJoiner(",", "[", "]");
             StringJoiner ticks = new StringJoiner(",\n", "[\n", "\n]"), snaps = new StringJoiner(",\n", "[\n", "\n]");
             StringJoiner counts = new StringJoiner(",", "[", "]");
             IdentityHashMap<Object, Integer> made = new IdentityHashMap<>();
             state.updateId = 100;
-            int total = n == 0 ? 170 : 110;
+            int total = n == 0 ? 170 : n == 3 ? 130 : 110;
             for(int tick = 0; tick < total; tick++){
                 boolean checked = false;
                 for(Object[] event : events){
@@ -1149,9 +1198,10 @@ public class VectorsPathfinding{
         Rand rand = new Rand(12);
         StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
         UnitType[] types = {UnitTypes.dagger, UnitTypes.fortress, UnitTypes.mace, UnitTypes.scepter, UnitTypes.crawler};
-        int[] sizes = {1, 2, 5, 12, 30, 70, 9, 130, 36, 3, 4, 560};
+        int[] sizes = {1, 2, 5, 12, 30, 70, 9, 130, 36, 3, 4, 560, 40, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 37, 38, 39, 41, 42, 43, 44, 45, 46, 47, 48, 50, 52, 54, 56, 58, 60};
         // How far apart they start, for each of them.
-        float[] spread = {6, 6, 6, 6, 6, 6, 6, 6, 3, 60000, 20, 0.7f};
+        float[] spread = {6, 6, 6, 6, 6, 6, 6, 6, 3, 60000, 20, 0.7f, 5000, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9,
+            2, 2.2f, 2.4f, 2.6f, 2.8f, 3, 3.2f, 3.4f, 3.6f, 3.8f, 4, 4.2f, 4.4f, 4.6f, 4.8f, 5, 5.2f};
         for(int i = 0; i < sizes.length; i++){
             UnitGroup group = new UnitGroup();
             int layer = i == 6 ? mindustry.async.PhysicsProcess.layerFlying : mindustry.async.PhysicsProcess.layerGround;
