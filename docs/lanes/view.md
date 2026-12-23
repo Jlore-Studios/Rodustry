@@ -113,11 +113,14 @@ See [LANES.md](../LANES.md).
 `arc/graphics`, `graphics/` but for the classes below, `content/Fx`, `entities/effect`, `entities/part`, `world/draw` and
 `audio/` are done. Left:
 
-1. What waited for drawing in other folders and still stops: the units' dust, trails and shadows (`MechComp`, `TankComp`,
+1. The client's world on Roblox (M16 of docs/PLAN.md, `roblox/client/render`): the renderer's real draw list shown by a
+   backend, the floor baked per chunk, cached blocks kept, buffers (shadows, darkness, fog), the manifest's sprites, and
+   sounds. What doesn't change from frame to frame isn't built again. `lane/view-10-world` has it, on `lane/ui-16-input`.
+2. What waited for drawing in other folders and still stops: the units' dust, trails and shadows (`MechComp`, `TankComp`,
    `WaterMoveComp`, `UnderwaterMoveComp`), a builder's drawing (`BuilderComp`), a player's name (`PlayerComp`), the texts of
    the logic and message blocks, `TechTree`'s and `SectorPreset`'s icons, a schematic's picture. Look at each owner's
    newest branch first: some are done there.
-2. `MinimapRenderer` is on `lane/pathfinding-10-minimap`, and `Renderer.draw()` is the `liquids` lane's.
+3. `MinimapRenderer` is on `lane/pathfinding-10-minimap`, and `Renderer.draw()` is the `liquids` lane's.
 
 ## For the renderers
 
