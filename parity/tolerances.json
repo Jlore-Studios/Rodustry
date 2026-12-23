@@ -3,6 +3,7 @@
   "metrics": {
     "wavetime": {"abs": 0.001, "rel": 0},
     "time": {"abs": 0.001, "rel": 0},
+    "game.weatherCooldowns": {"abs": 0, "rel": 0.0000001},
     "builds": {"abs": 0.001, "rel": 0.00001},
     "builds.items": {"abs": 0, "rel": 0},
     "unitList": {"abs": 0.001, "rel": 0.00001},

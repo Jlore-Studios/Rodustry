@@ -2226,10 +2226,10 @@ public class VectorsBullets{
             }
             put(type, f, "lightRadius", rand.chance(0.2) ? 0f : rand.random(10f, 60f));
             put(type, f, "lightOpacity", rand.chance(0.2) ? 0f : rand.random(0.1f, 1f));
-            if(rand.chance(0.5)){
+            if(kind == PointLaserBulletType.class || rand.chance(0.6)){
                 put(type, f, "trailLength", rand.random(2, 6));
                 put(type, f, "trailWidth", rand.random(1f, 4f));
-                if(rand.chance(0.5)){
+                if(rand.chance(0.7)){
                     put(type, f, "trailSinMag", rand.random(0.1f, 0.6f));
                     put(type, f, "trailSinScl", rand.random(1f, 5f));
                 }

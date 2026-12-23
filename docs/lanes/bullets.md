@@ -32,17 +32,8 @@ headless and writes `data/upstream/vectors/bullets-<name>.json`.
 
 ## Next
 
-Nothing but sounds, which `lane/systems-05-sounds` has ported in this lane's files too. When it lands, check that no
-"not yet ported (sounds)" is left in `BulletType`, `Units` and `FireComp`, and settle them.
-
-## Needs
-
-- `systems`: `lane/systems-05-sounds`. Until then a client's sounds error: a bullet's shot and hit, a fire's loop, and a
-  unit's death.
-- `StatusEffect.createIcons` waits for `MultiPacker` and the icon tools.
-- With `lane/game-04-logic` joined (its `Logic.update` counts the teams' units), 130 of 132 parity scenarios agree. The
-  two left are the harness's, not the port's: `mass-driver` prints an ordered set (`waitingShooters[0]`), and
-  `turret-missiles` reads a turret's ammo from a JSON map whose order Lune doesn't keep.
+Nothing is left: every file this lane owns is `tested`, no path of theirs errors as not yet ported, and all 132 parity
+scenarios agree. A difference that a later scenario or a playtest finds in these files is this lane's to fix.
 
 ## Decisions
 

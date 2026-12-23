@@ -1,6 +1,5 @@
 {
   "about": "Fog of war with a unit walking through it and a radar turning: what each side can see decides what a duo shoots at.",
-  "pending": "fog (game), the world's tiles and buildings (world), units (units, ai), turrets (defense)",
   "map": {"width": 40, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false, "fog": true, "staticFog": true, "attackMode": true},
   "blocks": [

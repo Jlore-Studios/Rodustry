@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/Units.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but a client's death sound; overloads by their arguments.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads by their arguments.
 
 -- Utility class for unit and team interactions.
 --
@@ -20,8 +20,6 @@
 --   - The @Remote methods are what Java's Call runs on the server. Sending them is transport.
 --   - findEnemyTile and its kin ask Vars.indexer, whose findEnemyTile takes (team, x, y, range, pred) and (team, x, y,
 --     range, priority, pred, source?).
---
--- Partial (port/status.json), erroring "not yet ported": a client's death sound.
 local Call = require("../gen/Call")
 local Core = require("../arc/Core")
 local EntityProcess = require("./EntityProcess")
@@ -51,10 +49,6 @@ local result: any = nil
 local cdist, cpriority = 0, 0
 local intResult = 0
 local buildResult: any = nil
-
-local function notPorted(what: string): never
-	error(`Units: not yet ported ({what})`, 3)
-end
 
 -- Vars needs the content, which needs this module's users, so it is required on first use.
 local varsModule: any = nil
@@ -163,9 +157,7 @@ function Units.unitSafeDeath(unit: any?)
 	unit.type.deathExplosionEffect:at(unit.x, unit.y, f32(unit.hitSize / 8))
 	local shake = if unit.type.deathShake < 0 then f32(unit.hitSize / 3) else unit.type.deathShake
 	Effect.shake(shake, shake, unit)
-	if not vars().headless then
-		notPorted("sounds")
-	end
+	unit.type.deathSound:at(unit, 1, unit.type.deathSoundVolume)
 	unit:remove()
 end
 

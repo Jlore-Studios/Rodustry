@@ -34,6 +34,8 @@ local Puddles = require("../../../src/core/entities/Puddles")
 local QuadTree = require("../../../src/core/arc/math/geom/QuadTree")
 local Rand = require("../../../src/core/arc/math/Rand")
 local Rect = require("../../../src/core/arc/math/geom/Rect")
+local Sounds = require("../../../src/core/gen/Sounds")
+local sounds = require("../../sounds")
 local StatusEffects = require("../../../src/core/content/StatusEffects")
 local Team = require("../../../src/core/game/Team")
 local Time = require("../../../src/core/arc/util/Time")
@@ -1215,16 +1217,19 @@ return keep({}, {
 		assert.equal(aimed(-1, -1), nil)
 	end),
 
-	["a client's sounds wait"] = bullets.headless(function()
+	["a hit and a despawn sound"] = bullets.headless(function()
 		bullets.emptyWorld(8, 8)
 		local type_: any = BulletType.new(2, 10)
 		type_.hitEffect = Fx.none
 		type_:init()
 		local b = type_:create(nil, Team.crux, 8, 8, 0)
-		Vars.headless = false
-		assert.errors(function()
-			type_:hit(b)
-		end, "not yet ported (sounds)")
+		type_.hitSound, type_.hitSoundPitch, type_.hitSoundPitchRange, type_.hitSoundVolume =
+			Sounds.explosion, 2, 0, 0.5
+		type_.despawnHit, type_.despawnSound = true, Sounds.shootDuo
+		local heard = sounds.heard(function()
+			type_:despawned(b)
+		end)
+		assert.equal(heard, { { "explosion", 8, 8, 2, 0.5 }, { "shootDuo", 8, 8, 1, 1 } } :: { sounds.Heard })
 	end),
 
 	["what lies low is hit only by what was aimed at it, or not aimed"] = bullets.headless(function()

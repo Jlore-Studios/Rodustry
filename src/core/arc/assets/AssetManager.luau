@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/assets/AssetManager.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the default loaders of what the view draws; a Java class is a class table.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a Java class is a class table.
 
 -- Loads and stores assets like textures, bitmapfonts, tile maps, sounds, music and so on.
 -- @author mzechner
@@ -14,8 +14,8 @@
 -- - There is one thread, so nothing is synchronized, and update(millis), whose clock is the simulation's, loads all it
 --   can. A host that spreads loading over frames calls update().
 -- - Java's finishLoadingAsset waits forever for an asset that nothing is loading. This one errors.
--- - Not yet ported: the default loaders of Font, Pixmap, TextureAtlas, Texture, Shader and Cubemap, which are the view's.
---   Until a host sets its own with setLoader, loading one errors "No loader for type".
+-- - Shader and Cubemap are OpenGL's (docs/PLAN.md: gl-rendering), so they have no default loader, and loading one errors
+--   "No loader for type" unless a host sets its own with setLoader.
 local AssetDescriptor = require("./AssetDescriptor")
 local AssetLoadingTask = require("./AssetLoadingTask")
 local AssetLoader = require("./loaders/AssetLoader")
@@ -23,6 +23,8 @@ local AsynchronousAssetLoader = require("./loaders/AsynchronousAssetLoader")
 local Core = require("../Core")
 local CustomLoader = require("./loaders/CustomLoader")
 local Disposable = require("../util/Disposable")
+local Font = require("../graphics/g2d/Font")
+local FontLoader = require("./loaders/FontLoader")
 local I18NBundle = require("../util/I18NBundle")
 local I18NBundleLoader = require("./loaders/I18NBundleLoader")
 local Music = require("../audio/Music")
@@ -32,9 +34,15 @@ local Obj = require("../../java/Obj")
 local ObjectIntMap = require("../struct/ObjectIntMap")
 local ObjectMap = require("../struct/ObjectMap")
 local ObjectSet = require("../struct/ObjectSet")
+local Pixmap = require("../graphics/Pixmap")
+local PixmapLoader = require("./loaders/PixmapLoader")
 local Seq = require("../struct/Seq")
 local Sound = require("../audio/Sound")
 local SoundLoader = require("./loaders/SoundLoader")
+local Texture = require("../graphics/Texture")
+local TextureAtlas = require("../graphics/g2d/TextureAtlas")
+local TextureAtlasLoader = require("./loaders/TextureAtlasLoader")
+local TextureLoader = require("./loaders/TextureLoader")
 local Threads = require("../util/Threads")
 local Throwable = require("../../java/Throwable")
 local Time = require("../util/Time")
@@ -89,8 +97,12 @@ function AssetManager.construct(self: AssetManager, resolver: AssetLoader.FileHa
 	self.toLoad = 0
 	self.peakTasks = 0
 	if defaultLoaders ~= false then
+		self:setLoader(Font, FontLoader.new(self.resolver))
 		self:setLoader(Music, MusicLoader.new(self.resolver))
+		self:setLoader(Pixmap, PixmapLoader.new(self.resolver))
 		self:setLoader(Sound, SoundLoader.new(self.resolver))
+		self:setLoader(TextureAtlas, TextureAtlasLoader.new(self.resolver))
+		self:setLoader(Texture, TextureLoader.new(self.resolver))
 		self:setLoader(I18NBundle, I18NBundleLoader.new(self.resolver))
 	end
 	self.executor = Threads.executor("Assets", 1)

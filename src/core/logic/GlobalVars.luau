@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/logic/GlobalVars.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no sounds, and no player's variables.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no player's variables.
 
 -- Stores global logic variables for logic processors.
 --
@@ -15,6 +15,7 @@ local Character = require("../java/Character")
 local Color = require("../arc/graphics/Color")
 local Colors = require("../arc/graphics/Colors")
 local ContentType = require("../ctype/ContentType")
+local Core = require("../arc/Core")
 local LAccess = require("./LAccess")
 local LStatement = require("./LStatement")
 local LVar = require("./LVar")
@@ -26,6 +27,8 @@ local ObjectMap = require("../arc/struct/ObjectMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Rand = require("../arc/math/Rand")
 local Seq = require("../arc/struct/Seq")
+local Sound = require("../arc/audio/Sound")
+local Sounds = require("../gen/Sounds")
 local Strings = require("../arc/util/Strings")
 local Team = require("../game/Team")
 local Vars = require("../Vars")
@@ -133,6 +136,15 @@ function GlobalVars.init(self: GlobalVars)
 	self:put("@ctrlProcessor", GlobalVars.ctrlProcessor)
 	self:put("@ctrlPlayer", GlobalVars.ctrlPlayer)
 	self:put("@ctrlCommand", GlobalVars.ctrlCommand)
+
+	--sounds
+	if Core.assets ~= nil then
+		for _, sound in Core.assets:getAll(Sound, Seq.new()) do
+			if sound ~= Sounds.none and sound.file ~= nil then
+				self:put("@sfx-" .. sound.file:nameWithoutExtension(), Sounds.getSoundId(sound))
+			end
+		end
+	end
 
 	--store base content
 

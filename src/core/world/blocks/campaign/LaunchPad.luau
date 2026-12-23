@@ -8,7 +8,7 @@
 -- once takes acceptMultipleItems.
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - The launch sound is nil, as every block's is. UI: the bars' contents, getCursor, display, buildConfiguration.
+--   - UI: the bars' contents, getCursor, display, buildConfiguration.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building = require("../../../entities/Building")
@@ -36,6 +36,7 @@ local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
 local Seq = require("../../../arc/struct/Seq")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local TeamComp = require("../../../entities/comp/TeamComp")
@@ -59,7 +60,7 @@ function LaunchPad.construct(self: LaunchPad, name: string)
 	-- Time between launches.
 	self.launchTime = 1
 	self.launchSoundPitchRand = f32(0.1)
-	self.launchSound = nil -- Sounds.padLaunch (sounds aren't ported)
+	self.launchSound = Sounds.padLaunch
 
 	self.lightRegion = nil
 	self.podRegion = nil
@@ -205,8 +206,7 @@ function LaunchPadBuild.updateTile(self: LaunchPadBuild)
 	if self.launchCounter >= block.launchTime and self.items:total() >= block.itemCapacity then
 		--if there are item requirements, use those.
 		self:consume()
-		-- launchSound.at(...): sounds aren't ported, but its pitch is drawn from the game's random numbers.
-		Mathf.range(block.launchSoundPitchRand)
+		block.launchSound:at(self.x, self.y, f32(1 + Mathf.range(block.launchSoundPitchRand)))
 		local entity = LaunchPad.LaunchPayload.create()
 		self.items:each(function(item: any, amount: number)
 			entity.stacks:add(ItemStack.new(item, amount))
