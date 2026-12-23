@@ -2,9 +2,10 @@
 -- Rodustry: original file (GPL-3.0).
 -- The demo place's client for tools/play (run.sh starts it): `lune run tools/play/client <port> <script> [folder]`. It
 -- loads the game, joins the server on that port, runs the script, and prints what the log warned of. Environment: PHONE=1
--- for a player who only has fingers, MENU=1 to stay in the main menu. With a folder, what is on the screen at the end, and at each photo(), goes there for picture.js.
+-- for a player who only has fingers, MENU=1 to stay in the main menu. With a folder, what is on the screen at the end,
+-- and at each photo(), goes there for picture.js.
 --
--- A script is Luau that plays. It has these at hand, besides Vars, Core and Vec2:
+-- A script is Luau that plays. It has these at hand, besides Vars, Core, Groups and Vec2:
 --
 --   play(n)                   n ticks of the server, each with a frame of the client
 --   server(code)              what the server's /eval answers
@@ -15,6 +16,7 @@
 --   right(x, y)               a click with the right button
 --   key(name)                 a key pressed and let go: Enum.KeyCode's name of it
 --   hold(name, n)             a key held for n ticks
+--   keyDown(name), keyUp(name)   its two halves, for what the mouse does meanwhile
 --   tap(x, y)                 a finger
 --   swipe(x, y, x2, y2)
 --   press(icon)               a click, or a phone's tap, on the first button with that icon (Icon's name)
@@ -32,6 +34,7 @@ local serde = require("@lune/serde") :: any
 local Base64Coder = require("../../src/core/arc/util/serialization/Base64Coder") :: any
 local clients = require("../../tests/roblox/clients")
 local Core = require("../../src/core/arc/Core") :: any
+local Groups = require("../../src/core/gen/Groups") :: any
 local Icon = require("../../src/core/gen/Icon") :: any
 local json = require("../json") :: any
 local lib = require("../upload/lib") :: any
@@ -258,11 +261,18 @@ local function right(x: number, y: number)
 	button("MouseButton2", false)
 end
 
+local function keyDown(name: string)
+	uis.InputBegan:fire(players.event("Keyboard", name), false)
+	play(3)
+end
+local function keyUp(name: string)
+	uis.InputEnded:fire(players.event("Keyboard", name), false)
+	play(3)
+end
 local function hold(name: string, count: number)
 	uis.InputBegan:fire(players.event("Keyboard", name), false)
 	play(count)
-	uis.InputEnded:fire(players.event("Keyboard", name), false)
-	play(3)
+	keyUp(name)
 end
 local function key(name: string)
 	hold(name, 3)
@@ -367,6 +377,7 @@ local function run()
 		environment = {
 			Vars = Vars,
 			Core = Core,
+			Groups = Groups,
 			Icon = Icon,
 			Vec2 = Vec2,
 			player = player,
@@ -382,6 +393,8 @@ local function run()
 			right = right,
 			key = key,
 			hold = hold,
+			keyDown = keyDown,
+			keyUp = keyUp,
 			tap = tap,
 			swipe = swipe,
 			press = press,

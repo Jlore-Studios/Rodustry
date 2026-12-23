@@ -32,8 +32,11 @@ until grep -q ready "$work/server.txt"; do
 done
 if [ -n "$picture" ]; then
 	node tools/play/picture.js widths "$work"
-	lune run tools/play/client "$port" "$script" "$work"
+	# A script that fails leaves the pictures it took.
+	failed=0
+	lune run tools/play/client "$port" "$script" "$work" || failed=1
 	node tools/play/picture.js draw "$work" "$picture"
+	exit "$failed"
 else
 	lune run tools/play/client "$port" "$script"
 fi

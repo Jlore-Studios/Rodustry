@@ -11,7 +11,7 @@
 --   - A turned sprite at a scissor's edge isn't cut: it shows if its middle is inside.
 --   - Without lights (Options), lights don't light: the dark is one rectangle in lightEnd's ambient color.
 --   - A buffer as large as the screen isn't one: what is drawn into it shows at once, as faint as the shader that would
---     have shown it makes it (fades), with the edge that the shader gives it (edges).
+--     have shown it makes it (fades). With an edge around it (edges), its plain shapes are as one (Shields).
 --   - A stencil cuts to the box around its mask, whatever the mask's shape, as a scissor does.
 --   - The steps it doesn't know (blit, points, meshes, bloom) go to onStep, which a renderer may handle.
 --
@@ -19,9 +19,9 @@
 -- step gives another table or its level changes. What isn't on the screen of it is made too: the camera moves. But one
 -- whose step names no place in the world (spot), as the menu's background, is cut to what is seen, and stays.
 local Backend = require("./Backend")
-local Edges = require("./Edges")
 local Levels = require("./Levels")
 local Shapes = require("./Shapes")
+local Shields = require("./Shields")
 
 local SpriteFrame = {}
 SpriteFrame.__index = SpriteFrame
@@ -222,7 +222,7 @@ export type SpriteFrame = typeof(setmetatable(
 		fade: number,
 		-- The width of the edge around what is drawn now, in the list's units, or 0, and the shapes that get it.
 		edge: number,
-		edges: Edges.Edges,
+		shields: Shields.Shields,
 		-- The scissor now, in the list's units: left, bottom, right, top.
 		scissored: boolean,
 		-- Whether a stencil is on, the box around what its mask has so far, and the scissor that was there before it, or none.
@@ -275,7 +275,7 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		modes = {},
 		fade = 1,
 		edge = 0,
-		edges = Edges.new(),
+		shields = Shields.new(),
 		scissored = false,
 		masked = false,
 		mask = { 0, 0, 0, 0 },
@@ -870,17 +870,46 @@ local function step(
 	end
 end
 
--- Shows the edge around what was drawn into the buffer that ends.
-local function edge(self: SpriteFrame)
-	local width = self.edge
+-- Shows the plain shapes that were drawn into the buffer that ends, as one, and the edge around them.
+local function shield(self: SpriteFrame)
+	local width, fade, triangles = self.edge, self.fade, self.triangles
 	self.edge = 0
-	self.edges:draw(width, function(x: number, y: number, length: number, rotation: number, color: number)
-		local shown, high: boolean, number
-		shown, x, y, length, high = clipped(self, "rect", x, y, length, width, rotation)
+	self.shields:fill(function(points: { number }, color: number)
+		local x1, y1, x2, y2, x3, y3, x4, y4 = table.unpack(points)
+		local rect = if #points == 8 then Shapes.rect(x1, y1, x2, y2, x3, y3, x4, y4) else nil
+		if rect ~= nil then
+			local shown, x, y, wide, high =
+				clipped(self, "rect", rect.x, rect.y, rect.width, rect.height, rect.rotation % 360)
+			if shown then
+				local level = self.levels:place(x, y, wide, high, rect.rotation)
+				local pool = imagePool(self, "white", 0, 0, 1, 1)
+				show(self, pool, x, y, level, rect.rotation % 360, wide, high, false, false, color, fade)
+			end
+			return
+		end
+		table.clear(triangles)
+		local left, right, bottom, top = x1, x1, y1, y1
+		for i = 3, #points, 2 do
+			left, right = math.min(left, points[i]), math.max(right, points[i])
+			bottom, top = math.min(bottom, points[i + 1]), math.max(top, points[i + 1])
+			if i >= 5 then
+				Shapes.triangle(triangles, x1, y1, points[i - 2], points[i - 1], points[i], points[i + 1])
+			end
+		end
+		local level = self.levels:place((left + right) / 2, (bottom + top) / 2, right - left, top - bottom, 0)
+		local pool = poolOf(self, "\0triangle", "triangle", nil, 0, 0, 1, 1)
+		for _, t in triangles do
+			if clipped(self, "triangle", t.x, t.y, t.width, t.height, t.rotation) then
+				show(self, pool, t.x, t.y, level, t.rotation % 360, t.width, t.height, false, t.flipped, color, fade)
+			end
+		end
+	end)
+	self.shields:draw(width, function(x: number, y: number, length: number, rotation: number, color: number)
+		local shown, cx, cy, long, high = clipped(self, "rect", x, y, length, width, rotation)
 		if shown then
-			local level = self.levels:place(x, y, length, high, rotation)
+			local level = self.levels:place(cx, cy, long, high, rotation)
 			local pool = imagePool(self, "white", 0, 0, 1, 1)
-			show(self, pool, x, y, level, rotation % 360, length, high, false, false, color, 1)
+			show(self, pool, cx, cy, level, rotation % 360, long, high, false, false, color, 1)
 		end
 	end)
 end
@@ -902,14 +931,14 @@ local function target(self: SpriteFrame, list: any, i: number, pixels: number): 
 				local wide: number
 				self.fade, wide = fadeOf(self, list, i, source.buffer)
 				self.edge = wide / pixels
-				self.edges:clear()
+				self.shields:clear()
 			end
 		end
 	elseif name == "bufferEnd" then
 		if self.mode == "draw" then
 			(self.options.images :: Images):finish(source.buffer)
 		elseif self.mode == "screen" and self.edge > 0 then
-			edge(self)
+			shield(self)
 		end
 		self.fade = 1
 		self.mode = (table.remove(self.modes) or "screen") :: Mode
@@ -1145,7 +1174,7 @@ function SpriteFrame.draw(
 			if self.edge > 0 and pool.look.kind == "rect" then
 				local cos, sin = math.cos(math.rad(rotation)) / 2, math.sin(math.rad(rotation)) / 2
 				local wx, wy, hx, hy = width * cos, width * sin, -height * sin, height * cos
-				self.edges:add(
+				self.shields:add(
 					x - wx - hx,
 					y - wy - hy,
 					x + wx - hx,
@@ -1156,6 +1185,7 @@ function SpriteFrame.draw(
 					y - wy + hy,
 					color
 				)
+				continue
 			end
 			if shown.grown and not self.scissored then
 				width, height = math.abs(width), math.abs(height)
@@ -1336,7 +1366,8 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 
 	local plain = u1 == u3 or v1 == v3
 	if self.edge > 0 and plain then
-		self.edges:add(x1, y1, x2, y2, x3, y3, x4, y4, color)
+		self.shields:add(x1, y1, x2, y2, x3, y3, x4, y4, color)
+		return
 	end
 	local rect = Shapes.rect(x1, y1, x2, y2, x3, y3, x4, y4)
 	if rect == nil and plain then

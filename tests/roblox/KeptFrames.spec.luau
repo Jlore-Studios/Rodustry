@@ -290,6 +290,8 @@ local tests = {
 				buffer:begin()
 				Draw.color(Color.red)
 				Fill.poly(0, 0, 6, 20)
+				-- Covered by the next, which is as one with it.
+				Fill.square(50, 0, 5)
 				Fill.square(50, 0, 10)
 				buffer:end_()
 				buffer:blit(shader)
@@ -304,6 +306,11 @@ local tests = {
 		end
 		local solid, faint = shown(shield)
 		assert.equal(#solid, 10, "six sides, and four")
+		local squares = 0
+		for _, sprite in faint do
+			squares += if sprite.x > 25 then 1 else 0
+		end
+		assert.equal(squares, 1)
 		local top = 0
 		for _, sprite in faint do
 			assert.near(sprite.a, 0.18, 0.01)
