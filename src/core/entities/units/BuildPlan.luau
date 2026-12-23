@@ -27,9 +27,13 @@ BuildPlan.dst2 = Position.dst2
 BuildPlan.dst = Position.dst
 BuildPlan.within = Position.within
 
+local varsModule: any = nil
 -- Vars, Build, Blocks and Team, on first use: the content and the world load modules that use plans.
 local function vars(): any
-	return (require :: any)("../../Vars")
+	if varsModule == nil then
+		varsModule = (require :: any)("../../Vars")
+	end
+	return varsModule
 end
 
 function BuildPlan.construct(self: BuildPlan, x: number?, y: number?, rotation: number?, block: any, config: any)
@@ -77,8 +81,13 @@ function BuildPlan.new(x: number?, y: number?, rotation: number?, block: any, co
 	return self
 end
 
+local buildModule: any = nil
+
 function BuildPlan.placeable(self: BuildPlan, team: any): boolean
-	return (require :: any)("../../world/Build").validPlace(self.block, team, self.x, self.y, self.rotation)
+	if buildModule == nil then
+		buildModule = (require :: any)("../../world/Build")
+	end
+	return buildModule.validPlace(self.block, team, self.x, self.y, self.rotation)
 end
 
 function BuildPlan.isRotation(self: BuildPlan, team: any): boolean
