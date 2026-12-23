@@ -26,10 +26,12 @@ local Intents = require("./Intents")
 local Mathf = require("../core/arc/math/Mathf")
 local Packets = require("../core/net/Packets")
 local Remote = require("../core/gen/Remote")
+local Packs = require("./Packs")
 local Rules = require("../core/game/Rules")
 local Seq = require("../core/arc/struct/Seq")
 local Team = require("../core/game/Team")
 local Time = require("../core/arc/util/Time")
+local Throwable = require("../core/java/Throwable")
 local Vars: any = require("../core/Vars")
 local Version: any = require("../core/core/Version")
 local Writes = require("../core/arc/util/io/Writes")
@@ -64,6 +66,8 @@ export type Options = {
 	rules: { [string]: any }?,
 	-- the planets whose content the world allows, by name; every planet's if nil
 	planets: { string }?,
+	-- content packs, each a JSON text
+	packs: { string }?,
 	-- the same seed, options and intents give the same game
 	seed: number?,
 }
@@ -143,6 +147,7 @@ type Game = {
 	out: { { team: any, tick: number } },
 	over: boolean,
 	drop: () -> (),
+	packs: { Packs.Loaded },
 }
 
 -- The game of each world that is open.
@@ -194,7 +199,7 @@ local function known(what: string, options: any, keys: { [string]: boolean })
 	end
 end
 
-local OPTIONS = { map = true, mode = true, rules = true, planets = true, seed = true }
+local OPTIONS = { map = true, mode = true, rules = true, planets = true, packs = true, seed = true }
 local MAP = { width = true, height = true, floor = true, ground = true, blocks = true }
 local PLACED = { block = true, x = true, y = true, rotation = true, team = true }
 local GROUND = { x = true, y = true, x2 = true, y2 = true, floor = true, overlay = true }
@@ -264,18 +269,20 @@ function setRules(rules: any, values: { [string]: any })
 	end
 end
 
--- Bans what none of the planets has. Upstream's own switch for it is a rule too: the planet whose content the game
--- shows, and the sun for all of them mixed.
-local function allowPlanets(rules: any, names: { string })
-	local Planets = (require :: any)("../core/content/Planets")
-	if #names == 0 then
+-- The planets of these names.
+local function planetsOf(names: { string }): { any }
+	if type(names) ~= "table" or #names == 0 then
 		fail("planets names one planet or more, or is nil for all")
 	end
 	local planets = {}
 	for i, name in names do
 		planets[i] = byName(ContentType.planet, "planet", name)
 	end
-	rules.planet = if #planets == 1 then planets[1] else Planets.sun
+	return planets
+end
+
+-- Bans what none of the planets has.
+local function allowPlanets(rules: any, planets: { any })
 	local function allowed(content: any): boolean
 		for _, planet in planets do
 			if content:isOnPlanet(planet) then
@@ -295,6 +302,19 @@ local function allowPlanets(rules: any, names: { string })
 		end
 	end
 	rules.hideBannedBlocks = true
+end
+
+local function loadPacks(
+	texts: { string },
+	planets: { string }?,
+	loadMap: (() -> ())?,
+	before: (() -> ())?
+): { Packs.Loaded }
+	local ok, result = (pcall :: any)(Packs.load, texts, planets, loadMap, before)
+	if not ok then
+		fail(Throwable.of(result):getMessage() or tostring(result))
+	end
+	return result
 end
 
 local function put(tiles: any, placed: Placed)
@@ -492,19 +512,49 @@ local function start(world: Game, options: Options)
 	if mode == "all" or preset == nil or preset.hidden then
 		fail(`no mode "{mode}"`)
 	end
+	local planets = if options.planets == nil then nil else planetsOf(options.planets)
+	-- Upstream's own switch for it is a rule too: the planet whose content the game shows, and the sun for all of them
+	-- mixed.
+	local function setPlanet(rules: any)
+		if planets ~= nil then
+			rules.planet = if #planets == 1 then planets[1] else (require :: any)("../core/content/Planets").sun
+		end
+	end
+
+	-- The packs come first of all, since the rules and the map can name what is in them. A patch's requiredPlanets asks
+	-- the rules' planet.
 	local map = options.map
-	local rules
+	local rules: any
 	if type(map) == "buffer" then
-		rules = Files.loadMap(map, preset)
+		if options.packs == nil then
+			rules = Files.loadMap(map, preset)
+		else
+			local ok, result
+			world.packs = loadPacks(options.packs, options.planets, function()
+				ok, result = pcall(Files.loadMap, map, preset)
+			end, function()
+				setPlanet(Vars.state.rules)
+			end)
+			if not ok then
+				error(result, 0)
+			end
+			rules = result
+		end
+		setPlanet(rules)
 	else
 		rules = Rules.new()
 		preset:apply(rules)
+		setPlanet(rules)
 		-- As Map.rules() does for a map that brings no waves.
 		rules.spawns = Vars.waves:get()
+		Vars.state.rules = rules
+		if options.packs ~= nil then
+			world.packs = loadPacks(options.packs, options.planets)
+		end
 	end
 	setRules(rules, options.rules or {})
-	if options.planets ~= nil then
-		allowPlanets(rules, options.planets)
+	if planets ~= nil then
+		allowPlanets(rules, planets)
 	end
 	Vars.state.rules = rules
 
@@ -567,6 +617,7 @@ local function make(begin: (world: Game) -> ()): World
 		out = {},
 		over = false,
 		drop = function() end,
+		packs = table.freeze({}) :: any,
 	}
 	local world: World = table.freeze(setmetatable({}, World))
 	games[world] = running
@@ -833,6 +884,11 @@ function World.hash(self: World): string
 		end
 	end
 	return string.format("%08x-%x", CRC32.of(bytes:toByteArray()), bytes:size())
+end
+
+-- The packs the world was made with, but for those of planets it doesn't allow.
+function World.packs(self: World): { Packs.Loaded }
+	return open(self).packs
 end
 
 function World.isClosed(self: World): boolean

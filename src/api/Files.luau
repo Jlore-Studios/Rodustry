@@ -12,6 +12,7 @@ local Fi = require("../core/arc/files/Fi")
 local InflaterInputStream = require("../core/java/InflaterInputStream")
 local MapIO = require("../core/io/MapIO")
 local SaveIO = require("../core/io/SaveIO")
+local SaveOptions = require("../core/io/SaveOptions")
 local Throwable = require("../core/java/Throwable")
 local Vars: any = require("../core/Vars")
 
@@ -140,7 +141,10 @@ end
 -- The game now, as a file that Mindustry can read too.
 function Files.save(): buffer
 	local bytes = ByteArrayOutputStream.new(65536)
-	SaveIO.write(FastDeflaterOutputStream.new(bytes))
+	-- Whole in itself: what a map or a pack brought is in it, and not named by its hash.
+	local options = SaveOptions.new()
+	options.embedAssets = true
+	SaveIO.write(FastDeflaterOutputStream.new(bytes), options)
 	return bytes:toByteArray()
 end
 

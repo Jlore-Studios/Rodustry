@@ -903,11 +903,15 @@ public class VectorsSaves{
     static void client(List<String> rows, String name, Step step){
         step(rows, name, () -> {
             Vars.headless = false;
+            // Its own threads, which are done when they end. One that has a task and hasn't begun it isn't active yet.
+            java.util.concurrent.ExecutorService main = Vars.mainExecutor;
+            Vars.mainExecutor = java.util.concurrent.Executors.newCachedThreadPool();
             try{
                 return step.get();
             }finally{
-                java.util.concurrent.ThreadPoolExecutor main = (java.util.concurrent.ThreadPoolExecutor)Vars.mainExecutor;
-                while(main.getActiveCount() > 0 || !main.getQueue().isEmpty()) Thread.sleep(2);
+                Vars.mainExecutor.shutdown();
+                if(!Vars.mainExecutor.awaitTermination(1, java.util.concurrent.TimeUnit.MINUTES)) throw new IllegalStateException(name + " doesn't end");
+                Vars.mainExecutor = main;
                 Vars.headless = true;
             }
         });

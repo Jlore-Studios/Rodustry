@@ -243,6 +243,57 @@ return keep({ Core, Vars }, {
 		assert.equal(Vars.world:width(), 70, "the next world is as ever")
 	end),
 
+	["packs join what a map's file brings, before its tiles are read"] = closing(function()
+		local tin = '{"name": "tin", "content": [{"type": "item", "name": "tin", "data": {"cost": 0.5}}, '
+			.. '{"type": "block", "name": "tin-wall", "data": {"type": "Wall", "health": 700, "requirements": ["tin/6"]}}], '
+			.. '"patches": [{"block.duo.health": 321}]}'
+		local lead = '{"name": "lead", "planets": ["erekir"], "patches": [{"item.lead.cost": 5}]}'
+		-- A map from before files had assets.
+		local old = create({ map = bundled("default/fork"), packs = { tin }, rules = { loadout = { ["dp-tin"] = 9 } } })
+		assert.equal(#old:packs(), 1)
+		assert.equal(Vars.state.rules.loadout:first().item, Vars.content:item("dp-tin"))
+		old:step(5)
+		old:close()
+
+		-- A save of a world with content of its own, on a map that uses it.
+		local options = small()
+		table.insert(options.map.blocks, { block = "dp-tin-wall", x = 30, y = 5 })
+		options.packs = { tin }
+		local world = create(options)
+		world:step(10)
+		local saved = world:save()
+		world:close()
+		local loaded = load(saved)
+		assert.equal(Vars.world:build(30, 5).block.name, "dp-tin-wall")
+		assert.equal(Vars.world:build(30, 5).health, 700)
+		assert.equal(Vars.content:block("duo").health, 321)
+		assert.equal(loaded:packs(), {}, "the file doesn't say what were packs")
+		loaded:step(10)
+		loaded:close()
+
+		-- More on top of what the file has, in this order, and only for the planets that are allowed.
+		local more = '{"name": "more", "content": [{"type": "block", "name": "zinc-wall", "data": {"type": "Wall", "health": 50, '
+			.. '"requirements": ["copper/1"]}}], "patches": [{"block.duo.health": 400}]}'
+		local both = create({ map = saved, packs = { lead, more }, planets = { "serpulo" } })
+		assert.equal(Vars.world:build(30, 5).block.name, "dp-tin-wall")
+		assert.truthy(Vars.content:block("dp-zinc-wall") ~= nil)
+		assert.equal(Vars.content:block("duo").health, 400)
+		assert.equal(Vars.state.rules.planet.name, "serpulo")
+		assert.equal(#both:packs(), 1)
+		both:step(10)
+		both:close()
+
+		refuses(function()
+			Api.createWorld({ map = saved, packs = { tin } })
+		end, 'the map and the pack "tin" both have content of one type and name')
+		refuses(function()
+			Api.createWorld({ map = buffer.fromstring("no map"), packs = { tin } })
+		end, "World: the map can't be read: ")
+		create(small())
+		assert.equal(Vars.content:item("dp-tin"), nil, "gone with its world")
+		assert.equal(Vars.content:block("duo").health, 250)
+	end),
+
 	["what a map's patches change of the content goes with its world"] = closing(function()
 		local world = create(small())
 		local cost = Items.copper.cost
