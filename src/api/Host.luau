@@ -244,6 +244,8 @@ end
 -- Steps out of the port's globals.
 function Host.leave(self: Host)
 	checkIn(self)
+	-- What a map or a pack changed of the content, which outlives the game.
+	Vars.state.data:unload()
 	Groups.clear()
 	Time.clear()
 	self.drop()
