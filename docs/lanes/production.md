@@ -183,9 +183,9 @@ Looks like a fault, and is Java's: a duct router takes items only from behind, a
 fabricator without its items stands at 0%; the info of a refabricator has no output while its units are locked; the drill's
 info names only ores that the map has; what is ruined on the ground isn't saved.
 
-Loop 2 on main at 42f327fd with this slice: 4,846 tests, 171 parity scenarios and the content check, none failing. The first
-run had `Logic.spec`'s weather test fail, on plain main too: with eight parts it came after a spec that left a weather state
-in the pool. It starts with empty pools now.
+Loop 2 on main at 495344a0 with this slice: 4,890 tests and the content check pass. Two of `Playlist.spec`'s fail when the
+tests are split in eight, on plain main too (part 4: "there are no base parts here"). They pass alone and in CI's split, so
+another spec of that part leaves something behind. `Logic.spec`'s weather test had such a fault, and starts with empty pools now.
 
 ## Conventions and decisions
 
