@@ -1,0 +1,35 @@
+{
+  "about": "A smelter that loses its power and gets it back, a plastanium compressor on oil, and an electrolyzer with two liquids out.",
+  "pending": "the world's tiles and buildings (world), crafters (production), consumers (liquids), power (power)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "item-source", "x": 7, "y": 8, "config": {"item": "coal"}},
+    {"block": "item-source", "x": 7, "y": 9, "config": {"item": "sand"}},
+    {"block": "silicon-smelter", "x": 8, "y": 8},
+    {"block": "power-source", "x": 8, "y": 7},
+    {"block": "conveyor", "x": 10, "y": 8, "rotation": 0},
+    {"block": "item-void", "x": 11, "y": 8},
+    {"block": "item-source", "x": 7, "y": 14, "config": {"item": "titanium"}},
+    {"block": "liquid-source", "x": 7, "y": 15, "config": {"liquid": "oil"}},
+    {"block": "plastanium-compressor", "x": 8, "y": 14},
+    {"block": "power-source", "x": 8, "y": 13},
+    {"block": "liquid-source", "x": 14, "y": 14, "config": {"liquid": "water"}},
+    {"block": "electrolyzer", "x": 16, "y": 14, "rotation": 0},
+    {"block": "power-source", "x": 16, "y": 12},
+    {"block": "reinforced-conduit", "x": 16, "y": 16, "rotation": 1},
+    {"block": "reinforced-conduit", "x": 16, "y": 17, "rotation": 1}
+  ],
+  "actions": [
+    {"tick": 120, "do": "remove", "x": 8, "y": 7},
+    {"tick": 200, "do": "place", "block": "power-source", "x": 8, "y": 7}
+  ],
+  "ticks": 400,
+  "sample": 40,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "silicon-smelter": ["progress", "totalProgress", "warmup"],
+    "plastanium-compressor": ["progress", "totalProgress", "warmup"],
+    "electrolyzer": ["progress", "totalProgress", "warmup", "dumpAccum"]
+  }
+}
