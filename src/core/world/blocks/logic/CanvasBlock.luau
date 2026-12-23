@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/logic/CanvasBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: all but the edit dialog.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: the image that several previews share is kept as each draw saw it.
 
 -- A paintable canvas: a square of canvasSize pixels, each an index into
 -- the palette packed at bitsPerPixel to a pixel (init works the count
@@ -18,19 +18,18 @@
 -- Several previews share one texture, which upstream redraws once the
 -- batch has drawn it. A draw list keeps the image each draw saw
 -- (Texture's header), so the flush is only upstream's.
---
--- Partial (port/status.json): buildConfiguration, the edit dialog,
--- errors "not yet ported (UI)".
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Geometry = require("../../../arc/math/geom/Geometry")
+local Icon: any = require("../../../gen/Icon")
 local IntIntMap = require("../../../arc/struct/IntIntMap")
 local Integer = require("../../../java/Integer")
 local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pixmap = require("../../../arc/graphics/Pixmap")
+local Styles: any = require("../../../ui/Styles")
 local Texture = require("../../../arc/graphics/Texture")
 local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
@@ -42,10 +41,6 @@ local CanvasBlock = setmetatable({}, Block)
 CanvasBlock.__index = CanvasBlock
 
 export type CanvasBlock = any
-
-local function notPorted(what: string): never
-	error(`CanvasBlock: not yet ported ({what})`, 3)
-end
 
 -- A dumped map (a plain table of pairs) back in its class, as Drill's maps are.
 local function adoptCollections(self: CanvasBlock)
@@ -385,8 +380,14 @@ function CanvasBuild.remove(self: any)
 	end
 end
 
-function CanvasBuild.buildConfiguration(_self: any, _table: any)
-	notPorted("UI")
+function CanvasBuild.buildConfiguration(self: any, table_: any)
+	table_
+		:button(Icon.pencil, Styles.cleari, function()
+			-- the dialog requires this module
+			local CanvasEditDialog = (require :: any)("../../../ui/dialogs/CanvasEditDialog")
+			CanvasEditDialog.new(self):show()
+		end)
+		:size(40)
 end
 
 function CanvasBuild.onConfigureBuildTapped(self: any, other: any): boolean

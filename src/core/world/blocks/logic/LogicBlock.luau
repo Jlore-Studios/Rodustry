@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/logic/LogicBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, configs, accessibility, link names, the code compression, setStats and LogicBuild with its edit dialog; all it draws but text.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: the overloads that take a type of their own have its name.
 
 -- A logic processor: its building holds program text and named links to
 -- nearby buildings and runs instructionsPerTick of them a tick within
@@ -24,12 +24,15 @@
 -- What Java catches and ignores stays ignored, but not a path the port
 -- lacks: that error goes on. GameState has no
 -- playtestingMap yet, so accessible reads it as the field it will be.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Fonts: a world processor's tag, and an icon that a program gave one, in drawSelect. The names of the links that
---     drawConfigure draws are Block.drawPlaceText's.
 local Block = require("../../Block")
 local Bits = require("../../../arc/struct/Bits")
+local Align = require("../../../arc/util/Align")
+local Color = require("../../../arc/graphics/Color")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Fonts = require("../../../ui/Fonts")
+local GlyphLayout = require("../../../arc/graphics/g2d/GlyphLayout")
+local Pools = require("../../../arc/util/pooling/Pools")
+local Scl = require("../../../arc/scene/ui/layout/Scl")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
 local ByteArrayInputStream = require("../../../java/ByteArrayInputStream")
@@ -116,10 +119,6 @@ end
 
 function LogicLink.copy(self: LogicLink): LogicLink
 	return LogicLink.new(self.x, self.y, self.name, self.valid)
-end
-
-local function notPorted(what: string): never
-	error(`LogicBlock: not yet ported ({what})`, 3)
 end
 
 local tmpPoint = Point2.new(0, 0)
@@ -820,11 +819,41 @@ function LogicBuild.drawSelect(self: any)
 	--draw tag over processor (world processor only)
 	local renderer: any = Vars.renderer
 	if not (renderer.pixelate or not self.block.privileged or self.tag == nil or self.tag == "") then
-		notPorted("fonts")
+		local font = Fonts.outline
+		local l = Pools.obtain(GlyphLayout, GlyphLayout.new :: any)
+		local ints = font:usesIntegerPositions()
+		font:getData():setScale(f32(0.25 / Scl.scl(1)))
+		font:setUseIntegerPositions(false)
+
+		l:setText(font, self.tag, Color.white, 90, Align.left, true)
+		local offset = 1
+
+		Draw.color()
+		font:setColor(1, 1, 1, 0.5)
+		font:draw(
+			self.tag,
+			f32(self.x - f32(l.width / 2)),
+			f32(f32(f32(self.y + Vars.tilesize) + 2) - offset),
+			90,
+			Align.left,
+			true
+		)
+		font:setUseIntegerPositions(ints)
+
+		font:getData():setScale(1)
+
+		Pools.free(l)
 	end
 
 	if self.iconTag ~= 0 then
-		notPorted("fonts") -- Fonts.getLargeIcon
+		local icon = Fonts.getLargeIcon(Fonts.unicodeToName(self.iconTag) :: any)
+		if icon:found() then
+			Draw.alpha(0.5)
+
+			Draw.rect(icon, self.x, self.y, Vars.tilesize, f32(Vars.tilesize / icon:ratio()))
+
+			Draw.color()
+		end
 	end
 end
 
