@@ -11,6 +11,7 @@
 package rodustry;
 
 import arc.*;
+import arc.scene.ui.*;
 import arc.struct.*;
 import mindustry.*;
 import mindustry.editor.*;
@@ -141,6 +142,31 @@ public class VectorsEditorLocales{
         return c;
     }
 
+    /** What's saved after each change alone, a search kept from one opening to the next, and columns at their narrowest. */
+    static Case kept(){
+        Case c = locales("", "a", "b", "abc", ".", " = abc\nq = w\n");
+        // each field given more than it holds
+        c.ops.put("long", v -> {
+            for(TextField field : VectorsEditorObjectives.all(TextField.class, e -> true)){
+                field.setProgrammaticChangeEvents(false);
+                field.appendText("x".repeat(1100));
+                told.append(field.getText().length()).append(' ');
+            }
+        });
+        Object[] gone = {"act", 1, "act", 0, "act", 0};
+        Seq<Object> s = Seq.with("clip", -1, "show", 1, "act", 0.5, "choice", 5, "tell", 0, "act", 0.1, "choice", 7, "tell", 0, "act", 0.1, "write", 103, "tell", 0, "write", 102, "draw", 0, "act", 0.1, "draw", 0, "icon", 9, "act", 0.1, "draw", 0);
+        s.addAll("choice", 7, "act", 0.1, "write", 204, "tell", 0, "choice", 8, "act", 0.5, "choice", 2).addAll(gone).addAll("tell", 0, "clip", 5, "icon", 0, "act", 0.5, "choice", 1).addAll(gone).addAll("tell", 0);
+        // searched, collapsed, and opened again
+        s.addAll("write", 4, "act", 0.1, "draw", 0, "write", 1, "icon", 6, "act", 0.1, "back", 0).addAll(gone).addAll("show", 2, "act", 0.5, "draw", 0, "icon", 10, "act", 0.1, "icon", 12, "act", 0.1, "draw", 0);
+        s.addAll("size", 1650, "act", 0.1, "draw", 0, "size", 2050, "act", 0.1, "draw", 0, "size", 800, "act", 0.1, "write", 1, "act", 0.1);
+        // one seen in each language, with the search that's there
+        s.addAll("icon", 15, "act", 0.5, "choice", 1).addAll(gone).addAll("draw", 0, "icon", 1, "act", 0.1, "draw", 0, "write", 103, "tell", 0);
+        for(int width : new int[]{750, 910, 1300, 800}) s.addAll("size", width, "act", 0.1, "draw", 0);
+        s.addAll("long", 0, "back", 0).addAll(gone).addAll("draw", 0, "long", 0, "tell", 0);
+        c.steps = s.toArray(Object.class);
+        return c;
+    }
+
     static final String[] SOME = {"add", "admin", "copy", "download", "link", "save", "trash", "units", "upload"};
 
     /**
@@ -181,7 +207,7 @@ public class VectorsEditorLocales{
             Vars.locales = new Locale[CODES.length];
             for(int i = 0; i < CODES.length; i++) Vars.locales[i] = locale(CODES[i]);
             StringJoiner cases = new StringJoiner(",\n", "{\n", "\n}");
-            for(String name : new String[]{"main", "menus", "all", "property", "filter", "icons"}){
+            for(String name : new String[]{"main", "menus", "all", "property", "filter", "icons", "kept"}){
                 Vars.editor = new SomeEditor();
                 Vars.state.mapLocales = null;
                 cases.add(str(name) + ": " + played((Case)VectorsEditorLocales.class.getDeclaredMethod(name).invoke(null)));
