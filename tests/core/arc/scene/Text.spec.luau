@@ -759,7 +759,11 @@ cases["a field joins the halves of a character, and undoes what was typed at onc
 		local scene: any = Scene.new()
 		Core.scene = scene
 		local style = (TextField :: any).TextFieldStyle.new()
-		style.font = Font.new(Font.FontData.new(scenes.fontFile(files[1]), false), widgets.region(300, 256, 0, 0, 256, 256), true)
+		style.font = Font.new(
+			Font.FontData.new(scenes.fontFile(files[1]), false),
+			widgets.region(300, 256, 0, 0, 256, 256),
+			true
+		)
 		style.fontColor = Color.white
 		local field = TextField.new("", style)
 		scene:add(field)
