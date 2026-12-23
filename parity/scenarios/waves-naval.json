@@ -12,7 +12,7 @@
     {"block": "copper-wall-large", "x": 10, "y": 20},
     {"block": "duo", "x": 10, "y": 12, "rotation": 0, "ammo": {"graphite": 20}}
   ],
-  "ticks": 1200,
+  "ticks": 900,
   "sample": 60,
   "metrics": ["wave", "wavetime", "enemies", "unitList", "builds", "rand"],
   "probe": {
