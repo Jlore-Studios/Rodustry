@@ -15,6 +15,7 @@ local GameState = require("../../../src/core/core/GameState")
 local Num = require("../../../src/core/java/Num")
 local PathClock = require("../../../src/core/ai/PathClock")
 local Pathfinder = require("../../../src/core/ai/Pathfinder")
+local Seq = require("../../../src/core/arc/struct/Seq")
 local Team = require("../../../src/core/game/Team")
 local Vars = require("../../../src/core/Vars")
 
@@ -201,19 +202,101 @@ return {
 		assert.equal(field.search, 3, "nothing changed since")
 	end,
 
+	["a changed tile refreshes the targets of the fields without a refresh rate, and tells ControlPathfinder"] = function()
+		withSteps(-1, function()
+			local w = worlds[1]
+			local pathfinder = load(w)
+			local field = pathfinder:getField(Team.get(2), Pathfinder.costGround, Pathfinder.fieldCore)
+			local position = { x = 200, y = 160 }
+			local timed = Pathfinder.PositionTarget.new({
+				getX = function()
+					return position.x
+				end,
+				getY = function()
+					return position.y
+				end,
+			})
+			timed:updateTargetPositions()
+			pathfinder.mainList:add(timed)
+			position.x = 40
+
+			local core = field.targets:get(0)
+			local moved = { tile = Vars.world:tile(20, 20) }
+			Vars.indexer.getEnemy = function()
+				return Seq.with(moved)
+			end
+			pathworlds.put(w.edits[1])
+			assert.equal(#Vars.controlPath.updated, 1)
+			assert.equal(Vars.controlPath.updated[1], Vars.world:tile(w.edits[1][2], w.edits[1][3]))
+			assert.equal(field.targets:get(0), core, "not until the refresh")
+			Events.fire(afterGameUpdate)
+			assert.equal(field.targets.size, 1)
+			assert.equal(field.targets:get(0), 20 + 20 * 34)
+			assert.equal(timed.targets:get(0), 25 + 20 * 34, "a PositionTarget has its own rate")
+			assert.equal(field:getNextTile(moved.tile), moved.tile, "there already")
+
+			field.targets:clear()
+			local tile = Vars.world:tile(20, 4)
+			assert.truthy(buffer.readi32(field.completeWeights, tile:array() * 4) > 0)
+			assert.equal(field:getNextTile(tile), tile, "no targets, nowhere to go")
+		end)
+	end,
+
+	["a field being updated answers with its last complete weights, and isn't started again until it's done"] = function()
+		local w = worlds[1]
+		local pathfinder
+		local field
+		withSteps(-1, function()
+			pathfinder = load(w)
+			field = pathfinder:getField(Team.get(2), Pathfinder.costGround, Pathfinder.fieldCore)
+			pathfinder:run()
+		end)
+		withSteps(100, function()
+			local want = w.snapshots[1].fields[1]
+			local search = field.search
+			field.dirty = true
+			pathfinder:run()
+			assert.equal(field.search, search + 1)
+			-- The weights in progress, which nothing should follow.
+			buffer.fill(field.weights, 0, 255)
+			field.dirty = true
+			pathfinder:run()
+			assert.equal(field.search, search + 1, "still at it")
+			for i = 0, #want.wide - 1 do
+				assert.equal(field:getNextTile(Vars.world.tiles:geti(i)):array(), want.wide[i + 1], `from {i}`)
+			end
+			field.frontier:clear()
+			pathfinder:run()
+			assert.equal(field.search, search + 2)
+		end)
+	end,
+
 	["search numbers start over before they overflow a short"] = function()
 		withSteps(-1, function()
 			local w = worlds[1]
 			local pathfinder = load(w)
 			local field = pathfinder:getField(Team.get(2), Pathfinder.costGround, Pathfinder.fieldCore)
-			local want = w.snapshots[1].fields[1]
+			-- A field's first search doesn't number its targets, so a neighbour's path back overwrites their 0 (Java's
+			-- weights as loaded have that). A later search numbers them.
+			local want = table.clone(w.snapshots[1].fields[1].weights)
+			for _, target in w.snapshots[1].fields[1].targets do
+				want[target + 1] = 0
+			end
 			field.search = 32765
 			for _, search in { 32766, 1, 2 } do
 				field.dirty = true
 				pathfinder:run()
 				assert.equal(field.search, search)
-				same(field.completeWeights, want.weights, `search {search}`)
+				same(field.completeWeights, want, `search {search}`)
 			end
+
+			-- Starting over forgets the old numbers: a wall that raises the weights behind it still counts.
+			pathworlds.put(w.edits[1])
+			field.search = 32766
+			field.dirty = true
+			pathfinder:run()
+			assert.equal(field.search, 1)
+			same(field.completeWeights, w.snapshots[2].fields[1].weights, "after a wall")
 		end)
 	end,
 
@@ -274,6 +357,18 @@ return {
 			assert.equal(field.targets:get(0), 5 + 20 * 34)
 			assert.equal(field:needsRefresh(), false)
 			assert.equal(#pathfinder.queue, 1)
+
+			-- Not while it is still being worked out.
+			position.x = 200
+			for _ = 1, 60 do
+				PathClock.advance()
+			end
+			field.frontier:addFirst(0)
+			pathfinder:getTargetTile(tile, field)
+			assert.equal(field.targets:get(0), 5 + 20 * 34)
+			field.frontier:clear()
+			pathfinder:getTargetTile(tile, field)
+			assert.equal(field.targets:get(0), 25 + 20 * 34)
 		end)
 	end,
 
@@ -297,6 +392,11 @@ return {
 			buffer.writei32(avoid, next:array() * 4, 2147483647 - 4)
 			assert.truthy(field:getNextTileInt(tile, 5) ~= next, "another's")
 			assert.equal(field:getNextTileInt(tile, 0), next, "id 0 avoids nothing")
+			-- Nowhere is left that isn't avoided, so it stays.
+			for i = 0, w.w * w.h - 1 do
+				buffer.writei32(avoid, i * 4, 2147483647 - 4)
+			end
+			assert.equal(field:getNextTileInt(tile, 5), tile, "every way is another's")
 			Vars.avoidance = nil
 		end)
 	end,

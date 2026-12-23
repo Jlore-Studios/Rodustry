@@ -171,11 +171,11 @@ public class VectorsPathfinding{
             int capacity = new int[]{12, 1, 0, 64, 12, 3}[c];
             PathfindQueue q = c == 0 ? new PathfindQueue() : new PathfindQueue(capacity);
             StringJoiner ops = new StringJoiner(",\n", "[\n", "\n]");
-            int count = c == 4 ? 260 : 90;
+            int count = c == 3 || c == 4 ? 260 : 90;
             for(int i = 0; i < count; i++){
                 int kind = rand.random(99);
                 String op;
-                if(kind < (c == 4 ? 75 : 55)){
+                if(kind < (c == 3 || c == 4 ? 75 : 55)){
                     int e = rand.random(-1000, 1000);
                     // Few distinct weights, so many tie; some fractional, one in a while infinite.
                     float w = kind == 0 ? Float.POSITIVE_INFINITY : kind < 20 ? rand.random(0, 5) : rand.random(-3f, 9f);
@@ -332,8 +332,10 @@ public class VectorsPathfinding{
             .build("titanium-wall-large", 9, 8, 1).build("conveyor", 12, 4, 1).build("door", 13, 6, 1)
             .build("shielded-wall", 14, 9, 1).build("thorium-wall", 15, 9, 2).build("copper-wall", 20, 9, 0)
             .build("core-foundation", 27, 14, 2).build("container", 6, 10, 1).build("vault", 9, 14, 1)
+            .build("blast-door", 17, 5, 1)
             .edit("copper-wall", 10, 5, 1).edit("air", 9, 4, 0).edit("thorium-wall-large", 16, 12, 1)
-            .edit("air", 9, 8, 0).edit("copper-wall", 20, 9, 2);
+            .edit("air", 9, 8, 0).edit("copper-wall", 20, 9, 2)
+            .edit("blast-door", 6, 7, 1);
         out.add(ground);
         out.add(new W("water", 28, 28, "deep-water", "stone", "shallow-water", "sand-water", "deep-tainted-water")
             .noise(23, 22, 6)

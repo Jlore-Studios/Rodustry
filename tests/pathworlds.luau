@@ -27,9 +27,15 @@ local WorldTile = setmetatable({}, { __index = Tile }) :: any
 WorldTile.__index = WorldTile
 WorldTile.__tostring = Tile.toString
 
+-- DoorBuild's and AutoDoorBuild's checkSolid: a door is solid while it is closed, as these all are. No other building
+-- here is by itself.
+local function checkSolid(build: any): boolean
+	return build.block.name == "door" or build.block.name == "blast-door"
+end
+
 function WorldTile.solid(self: any): boolean
-	-- Only a door's building is solid by itself (Building.checkSolid), and none here is.
-	return self.blockField.solid or self.floorField.solid
+	local build = self.build
+	return self.blockField.solid or self.floorField.solid or (build ~= nil and build:checkSolid())
 end
 
 function WorldTile.nearby(self: any, a: any, b: number?): any
@@ -101,7 +107,8 @@ function WorldTile.setBlock(self: any, block: any, team: any)
 	self.blockField = block
 	self.build = nil
 	if block:hasBuilding() then
-		self.build = { tile = self, team = team, block = block, health = Num.f32(block.health) }
+		self.build =
+			{ tile = self, team = team, block = block, health = Num.f32(block.health), checkSolid = checkSolid }
 	end
 
 	if block:isMultiblock() then
@@ -194,7 +201,12 @@ function pathworlds.load(w: any)
 			return spawns
 		end,
 	}
-	Vars.controlPath = { updateTile = function(_self: any, _tile: any) end }
+	Vars.controlPath = {
+		updated = {},
+		updateTile = function(self: any, tile: any)
+			table.insert(self.updated, tile)
+		end,
+	}
 end
 
 function pathworlds.loaded()
