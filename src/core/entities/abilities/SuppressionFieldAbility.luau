@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/SuppressionFieldAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but drawing and stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but stats.
 
 -- Periodically suppresses enemy building repair in range, with an orbiting particle orb.
 --
@@ -10,13 +10,19 @@
 --
 -- Damage is another lane's, and errors until it lands (entities/units/Needs).
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": draw (rendering)
--- and addStats (Ability's, which errors the same way).
+-- Partial (port/status.json), each missing path erroring "not yet ported": addStats
+-- (Ability's, which errors the same way).
 local Ability = require("./Ability")
+local Angles = require("../../arc/math/Angles")
+local Draw = require("../../arc/graphics/g2d/Draw")
+local Fill = require("../../arc/graphics/g2d/Fill")
 local Interp = require("../../arc/math/Interp")
 local Layer = require("../../graphics/Layer")
+local Lines = require("../../arc/graphics/g2d/Lines")
+local Mathf = require("../../arc/math/Mathf")
 local Needs = require("../units/Needs")
 local Num = require("../../java/Num")
+local Obj = require("../../java/Obj")
 local Pal = require("../../graphics/Pal")
 local Rand = require("../../arc/math/Rand")
 local Time = require("../../arc/util/Time")
@@ -30,10 +36,6 @@ SuppressionFieldAbility.__index = SuppressionFieldAbility
 export type SuppressionFieldAbility = any
 
 SuppressionFieldAbility.rand = Rand.new()
-
-local function notPorted(what: string): never
-	error(`SuppressionFieldAbility: not yet ported ({what})`, 3)
-end
 
 function SuppressionFieldAbility.construct(self: SuppressionFieldAbility)
 	Ability.construct(self)
@@ -102,8 +104,39 @@ function SuppressionFieldAbility.update(self: SuppressionFieldAbility, unit: any
 	end
 end
 
-function SuppressionFieldAbility.draw(_self: SuppressionFieldAbility, _unit: any)
-	notPorted("rendering")
+function SuppressionFieldAbility.draw(self: SuppressionFieldAbility, unit: any)
+	Draw.z(self.layer)
+
+	local rad = f32(self.orbRadius + Mathf.absin(self.orbSinScl, self.orbSinMag))
+	Tmp.v1:set(self.x, self.y):rotate(f32(unit.rotation - 90)):add(unit)
+	local rx, ry = Tmp.v1.x, Tmp.v1.y
+
+	local base = f32(Time.time / self.particleLife)
+	local rand = SuppressionFieldAbility.rand
+	rand:setSeed(Num.int32(unit.id + Obj.hashCode(self)))
+	Draw.color(self.particleColor)
+	for _ = 1, self.particles do
+		local fin = f32(rand:random(1) + base) % 1
+		local fout = f32(1 - fin)
+		local spin = f32(f32(Time.time / self.rotateScl) + unit.rotation)
+		local angle = f32(rand:random(360) + math.fmod(spin, 360))
+		local len = f32(self.particleLen * f32(self.particleInterp(fout)))
+		Fill.circle(
+			f32(rx + Angles.trnsx(angle, len)),
+			f32(ry + Angles.trnsy(angle, len)),
+			f32(self.particleSize * Mathf.slope(fin))
+		)
+	end
+
+	Lines.stroke(2)
+
+	Draw.color(self.color)
+	Lines.circle(rx, ry, rad)
+
+	Draw.color(self.color)
+	Fill.circle(rx, ry, f32(rad * self.orbMidScl))
+
+	Draw.reset()
 end
 
 function SuppressionFieldAbility.instanceOf(x: any): boolean

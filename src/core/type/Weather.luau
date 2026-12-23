@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Weather.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no drawing or sound; WeatherState is a module of its own.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no sound; WeatherState is a module of its own.
 
 -- A kind of weather: rain, a sandstorm. Each one that is happening is a weather entity (a WeatherState), which the rules'
 -- weather entries (WeatherEntry, below) start.
@@ -9,21 +9,25 @@
 -- and the class it generates is entities/WeatherState.luau.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Drawing: the static drawParticles, drawRain, drawSplashes, drawNoiseLayers and drawNoise. drawOver and drawUnder,
---     empty here as upstream's are, are for a subclass to override.
 --   - sound, a Sound, is nil, and so are the base weathers': the sounds aren't ported (LICENSES.md). A client that has
 --     one would loop it in updateEffect.
+local Angles = require("../arc/math/Angles")
 local Attributes = require("../world/blocks/Attributes")
 local ContentType = require("../ctype/ContentType")
+local Core = require("../arc/Core")
+local Draw = require("../arc/graphics/g2d/Draw")
 local Groups = require("../gen/Groups")
+local Lines = require("../arc/graphics/g2d/Lines")
 local Mathf = require("../arc/math/Mathf")
+local NoiseEffect = require("../entities/effect/NoiseEffect")
 local Num = require("../java/Num")
 local Rand = require("../arc/math/Rand")
 local StatusEffects = require("../content/StatusEffects")
 local Time = require("../arc/util/Time")
+local Tmp = require("../arc/util/Tmp")
 local UnlockableContent = require("../ctype/UnlockableContent")
-local WeatherState = require("../entities/WeatherState")
 local Weathers = require("../content/Weathers")
+local WeatherState = require("../entities/WeatherState")
 
 local f32 = Num.f32
 
@@ -40,8 +44,32 @@ end
 -- drawing that uses it sets its seed first.)
 Weather.rand = Rand.new()
 
+local BOUND_MAX = 10000 * 8
+
 local function vars(): any
 	return (require :: any)("../Vars")
+end
+
+-- What drawParticles, drawRain and drawSplashes begin with: Tmp.r1 is the screen at the least zoom, grown by padding,
+-- which the particles repeat over; Tmp.r2 is the camera's bounds, outside which they aren't drawn.
+local function viewBounds(padding: number)
+	local renderer = vars().renderer
+	Tmp.r1:setCentered(
+		Core.camera.position.x,
+		Core.camera.position.y,
+		f32(Core.graphics:getWidth() / renderer:minScale()),
+		f32(Core.graphics:getHeight() / renderer:minScale())
+	)
+	Tmp.r1:grow(padding)
+	Core.camera:bounds(Tmp.r2)
+end
+
+-- And what each particle of theirs does: moves (x, y) into Tmp.r1, wrapping round at its edges.
+local function wrap(x: number, y: number): (number, number)
+	local r1 = Tmp.r1
+	x = Mathf.mod(f32(x - r1.x), r1.width)
+	y = Mathf.mod(f32(y - r1.y), r1.height)
+	return f32(x + r1.x), f32(y + r1.y)
 end
 
 -- Weather(name, type), and Weather(name), whose type is WeatherState::create.
@@ -134,83 +162,182 @@ function Weather.drawOver(_self: Weather, _state: any) end
 function Weather.drawUnder(_self: Weather, _state: any) end
 
 function Weather.drawParticles(
-	_region: any,
-	_color: any,
-	_sizeMin: number,
-	_sizeMax: number,
-	_density: number,
-	_intensity: number,
-	_opacity: number,
-	_windx: number,
-	_windy: number,
-	_minAlpha: number,
-	_maxAlpha: number,
-	_sinSclMin: number,
-	_sinSclMax: number,
-	_sinMagMin: number,
-	_sinMagMax: number,
-	_randomParticleRotation: boolean
+	region: any,
+	color: any,
+	sizeMin: number,
+	sizeMax: number,
+	density: number,
+	intensity: number,
+	opacity: number,
+	windx: number,
+	windy: number,
+	minAlpha: number,
+	maxAlpha: number,
+	sinSclMin: number,
+	sinSclMax: number,
+	sinMagMin: number,
+	sinMagMax: number,
+	randomParticleRotation: boolean
 )
-	notPorted("rendering")
+	local rand = Weather.rand
+	rand:setSeed(0)
+	viewBounds(f32(sizeMax * 1.5))
+	local total = Num.toInt(f32(f32(Tmp.r1:area() / density) * intensity))
+	Draw.color(color, opacity)
+
+	for _ = 1, total do
+		local scl = rand:random(0.5, 1)
+		local scl2 = rand:random(0.5, 1)
+		local size = rand:random(sizeMin, sizeMax)
+		local x = f32(rand:random(0, BOUND_MAX) + f32(f32(Time.time * windx) * scl2))
+		local y = f32(rand:random(0, BOUND_MAX) + f32(f32(Time.time * windy) * scl))
+		local alpha = rand:random(minAlpha, maxAlpha)
+		local rotation = if randomParticleRotation then rand:random(0, 360) else 0
+
+		local sinScl = rand:random(sinSclMin, sinSclMax)
+		x = f32(x + Mathf.sin(y, sinScl, rand:random(sinMagMin, sinMagMax)))
+
+		x, y = wrap(x, y)
+
+		if Tmp.r3:setCentered(x, y, size):overlaps(Tmp.r2) then
+			Draw.alpha(f32(alpha * opacity))
+			Draw.rect(region, x, y, size, size, rotation)
+		end
+	end
+
+	Draw.reset()
 end
 
 function Weather.drawRain(
-	_sizeMin: number,
-	_sizeMax: number,
-	_xspeed: number,
-	_yspeed: number,
-	_density: number,
-	_intensity: number,
-	_stroke: number,
-	_color: any
+	sizeMin: number,
+	sizeMax: number,
+	xspeed: number,
+	yspeed: number,
+	density: number,
+	intensity: number,
+	stroke: number,
+	color: any
 )
-	notPorted("rendering")
+	local rand = Weather.rand
+	rand:setSeed(0)
+	viewBounds(f32(sizeMax * f32(0.9)))
+	local total = Num.toInt(f32(f32(Tmp.r1:area() / density) * intensity))
+	Lines.stroke(stroke)
+	local alpha = Draw.getColorAlpha()
+	Draw.color(color)
+
+	for _ = 1, total do
+		local scl = rand:random(0.5, 1)
+		local scl2 = rand:random(0.5, 1)
+		local size = rand:random(sizeMin, sizeMax)
+		local x = f32(rand:random(0, BOUND_MAX) + f32(f32(Time.time * xspeed) * scl2))
+		local y = f32(rand:random(0, BOUND_MAX) - f32(f32(Time.time * yspeed) * scl))
+		local tint = f32(rand:random(1) * alpha)
+
+		x, y = wrap(x, y)
+
+		if Tmp.r3:setCentered(x, y, size):overlaps(Tmp.r2) then
+			Draw.alpha(tint)
+			Lines.lineAngle(x, y, Angles.angle(f32(xspeed * scl2), f32(-yspeed * scl)), f32(size / 2))
+		end
+	end
 end
 
 function Weather.drawSplashes(
-	_splashes: { any },
-	_padding: number,
-	_density: number,
-	_intensity: number,
-	_opacity: number,
-	_timeScale: number,
-	_stroke: number,
-	_color: any,
-	_splasher: any
+	splashes: { any },
+	padding: number,
+	density: number,
+	intensity: number,
+	opacity: number,
+	timeScale: number,
+	stroke: number,
+	color: any,
+	splasher: any
 )
-	notPorted("rendering")
+	viewBounds(padding)
+	local total = Num.idiv(Num.toInt(f32(f32(Tmp.r1:area() / density) * intensity)), 2)
+	Lines.stroke(stroke)
+	local rand = Weather.rand
+	rand:setSeed(0)
+
+	local t = f32(Time.time / timeScale)
+
+	for _ = 1, total do
+		local offset = rand:random(0, 1)
+		local now = f32(t + offset)
+
+		local pos = Num.toInt(now)
+		local life = math.fmod(now, 1)
+		local x = f32(rand:random(0, BOUND_MAX) + f32(Num.int32(pos * 953)))
+		local y = f32(rand:random(0, BOUND_MAX) - f32(Num.int32(pos * 453)))
+
+		x, y = wrap(x, y)
+
+		if Tmp.r3:setCentered(x, y, f32(life * 4)):overlaps(Tmp.r2) then
+			local tile = vars().world:tileWorld(x, y)
+
+			-- only create splashes on specific liquid.
+			if tile ~= nil and tile:floor().liquidDrop == splasher then
+				Draw.color(Tmp.c1:set(tile:floor().mapColor):mul(1.5):aFloat(opacity))
+				Draw.rect(splashes[Num.toInt(f32(life * (#splashes - 1))) + 1], x, y)
+			elseif tile ~= nil and tile:floor().liquidDrop == nil and not tile:floor().solid then
+				Draw.color(color)
+				Draw.alpha(f32(Mathf.slope(life) * opacity))
+
+				local space = 45
+				for _, j in Mathf.signs do
+					Tmp.v1:trns(90 + j * space, f32(1 + f32(5 * life)))
+					Lines.lineAngle(f32(x + Tmp.v1.x), f32(y + Tmp.v1.y), 90 + j * space, f32(3 * f32(1 - life)))
+				end
+			end
+		end
+	end
 end
 
 function Weather.drawNoiseLayers(
-	_noise: any,
-	_color: any,
-	_noisescl: number,
-	_opacity: number,
-	_baseSpeed: number,
-	_intensity: number,
-	_vwindx: number,
-	_vwindy: number,
-	_layers: number,
-	_layerSpeedM: number,
-	_layerAlphaM: number,
-	_layerSclM: number,
-	_layerColorM: number
+	noise: any,
+	color: any,
+	noisescl: number,
+	opacity: number,
+	baseSpeed: number,
+	intensity: number,
+	vwindx: number,
+	vwindy: number,
+	layers: number,
+	layerSpeedM: number,
+	layerAlphaM: number,
+	layerSclM: number,
+	layerColorM: number
 )
-	notPorted("rendering")
+	NoiseEffect.drawNoiseLayers(
+		noise,
+		color,
+		noisescl,
+		opacity,
+		baseSpeed,
+		intensity,
+		vwindx,
+		vwindy,
+		layers,
+		layerSpeedM,
+		layerAlphaM,
+		layerSclM,
+		layerColorM
+	)
 end
 
 function Weather.drawNoise(
-	_noise: any,
-	_color: any,
-	_noisescl: number,
-	_opacity: number,
-	_baseSpeed: number,
-	_intensity: number,
-	_vwindx: number,
-	_vwindy: number,
-	_offset: number
+	noise: any,
+	color: any,
+	noisescl: number,
+	opacity: number,
+	baseSpeed: number,
+	intensity: number,
+	vwindx: number,
+	vwindy: number,
+	offset: number
 )
-	notPorted("rendering")
+	NoiseEffect.drawNoise(noise, color, noisescl, opacity, baseSpeed, intensity, vwindx, vwindy, offset)
 end
 
 function Weather.isHidden(_self: Weather): boolean
