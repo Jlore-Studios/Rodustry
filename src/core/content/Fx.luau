@@ -383,7 +383,7 @@ function renderers.payloadDeposit(e: any)
 		Drawf.squareShadow(x, y, block.size * tilesize * 1.85, 1)
 	elseif classes().UnitType.instanceOf(data.item) then
 		local unit = data.item
-		classes().UnitType.drawSoftShadow(unit, e.x, e.y, e.rotation, 1)
+		classes().UnitType.drawUnitSoftShadow(unit, e.x, e.y, e.rotation, 1)
 	end
 	Draw.mixcol(Pal.accent, e:fin())
 	Draw.rect(data.item.fullIcon, x, y, if classes().Block.instanceOf(data.item) then 0 else e.rotation - 90)

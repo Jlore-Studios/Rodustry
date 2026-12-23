@@ -37,11 +37,6 @@ export type UnitPayload = any
 
 UnitPayload.overlayDuration = 40
 
--- UnitType, which can't be required while its own modules load.
-local function unitTypes(): any
-	return (require :: any)("../../../type/UnitType")
-end
-
 local function notPorted(what: string): never
 	error(`UnitPayload: not yet ported ({what})`, 3)
 end
@@ -173,8 +168,7 @@ function UnitPayload.drawShadow(self: UnitPayload, alpha: number)
 		return
 	end
 
-	-- A unit type's own drawSoftShadow is a boolean, which hides the method.
-	unitTypes().drawSoftShadow(self.unit.type, self.unit, alpha)
+	self.unit.type:drawUnitSoftShadow(self.unit, alpha)
 end
 
 function UnitPayload.draw(self: UnitPayload)

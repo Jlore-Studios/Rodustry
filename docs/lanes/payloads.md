@@ -18,7 +18,7 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
 - Slice 4, `lane/payloads-04-parity` (contains slice 3 and `lane/power-03-meta`, for `Logic.updateEntities`): the parity
   scenarios that pass once those meet: `accelerator`, `landing-pad`, `launch-pads`, `payload-constructor` and 30 of other
   lanes'.
-- Slice 5, `lane/payloads-05-stats` (contains slice 4, `train/1223-0505` and `lane/bullets-04-kinds`):
+- Slice 5, `lane/payloads-05-stats` (contains slice 4, `train/1223-0525` and `lane/entities-04-unitcomp`):
   - a repair turret's coolant stat, and an accelerator's text when it's short of power;
   - units. The unit blocks' worlds run with real units and match Java to their end: every field, unit, id and random
     number. `unitorders.json` and `UnitOrders.spec` add worlds of orders: plans out of range, bans, tiers, map limits, a
