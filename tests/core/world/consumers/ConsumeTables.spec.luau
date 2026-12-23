@@ -18,6 +18,7 @@ local ConsumePayloadDynamic = require("../../../../src/core/world/consumers/Cons
 local ConsumePayloadFilter = require("../../../../src/core/world/consumers/ConsumePayloadFilter")
 local ConsumePayloads = require("../../../../src/core/world/consumers/ConsumePayloads")
 local Core: any = require("../../../../src/core/arc/Core")
+local Fonts = require("../../../../src/core/ui/Fonts")
 local GameState: any = require("../../../../src/core/core/GameState")
 local ItemModule = require("../../../../src/core/world/modules/ItemModule")
 local ItemStack = require("../../../../src/core/type/ItemStack")
@@ -48,6 +49,12 @@ local multiplier, which = 1, 0
 
 local function hosted(run: () -> ())
 	screens.hosted(java, function()
+		for _, font in { (Fonts :: any).def, (Fonts :: any).outline } do
+			local data = font:getData()
+			for _, ch in utf8.codes("0123456789.-") do
+				data:setGlyph(ch, data:getGlyph(string.byte(if ch % 2 == 0 then "b" else "a")))
+			end
+		end
 		Vars.state = GameState.new()
 		local had: { [any]: { any } } = {}
 		for _, list in { Vars.content:liquids(), Vars.content:blocks(), Vars.content:units() } do
@@ -79,7 +86,7 @@ local function play(name: string, make: () -> any)
 			assert(b == build, "another building's multiplier")
 			return multiplier
 		end
-		multiplier, which = 1, 0
+		multiplier, which = Num.f32(if name == "manyItems" then 1.4 elseif name == "manyPayloads" then 2.6 else 1), 0
 		screens.play(java.cases[name], function(root)
 			consumer:build(build, root)
 			root:add("after")
@@ -120,6 +127,12 @@ local cases: { [string]: () -> any } = {
 		return ConsumeItems.new(
 			ItemStack.with(Items.copper, 2, Items.lead, 3, Items.sand, 1, Items.coal, 1200, Items.titanium, 1)
 		)
+	end,
+	manyItems = function()
+		return ConsumeItems.new(ItemStack.with(Items.copper, 2, Items.lead, 15, Items.titanium, 40))
+	end,
+	manyPayloads = function()
+		return ConsumePayloads.new(PayloadStack.list(Blocks.router, 2, Blocks.duo, 4))
 	end,
 	none = function()
 		return ConsumeItems.new(ItemStack.empty)

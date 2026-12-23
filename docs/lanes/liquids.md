@@ -82,7 +82,7 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
     with every buffer and matrix, and which previews are kept over 108 steps. A buffer's pixels are the host's, so
     `savePreview` draws and then errors. It found that a power node's links weren't drawn for a plan read from a file.
   - The consumers' tables, a payload stack's stats and a solid pump's bar. `ConsumeTables.spec` replays
-    `liquids-tables.json`: every element after each of 143 steps.
+    `liquids-tables.json`: every element after each of 158 steps.
   - `Control`'s question about a changed UI scale (`ControlQuestion.spec`), and `TechNode.getIcon` from its content's.
 - `lane/liquids-06-services` has no pull request: it is `mindustry/service`, `FileTree` and `PerfCounter`, held to Java
   (`liquids-services.json`, 14 lives of a service), which turned out to be the mod lane's. That lane may take what it wants.
