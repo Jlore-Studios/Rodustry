@@ -16,6 +16,7 @@
 local Core: any -- it requires this module, so on first use
 local ExecutorService = require("../../java/ExecutorService")
 local Log = require("./Log")
+local Throwable = require("../../java/Throwable")
 
 local Threads = {}
 
@@ -119,10 +120,15 @@ function Threads.setBeside(run: ((() -> ()) -> ())?)
 	besides = run
 end
 
--- Throws an exception in the main game thread.
+-- Throws an exception in the main game thread: a RuntimeException as it is, and any other, which here is an IOException or
+-- an Error, as the cause of one.
 function Threads.throwAppException(t: any)
 	Core = Core or (require :: any)("../Core")
 	Core.app:post(function()
+		local thrown = Throwable.of(t)
+		if Throwable.isIOException(thrown) or string.find(thrown.className, "Error$") then
+			error(Throwable.new("java.lang.RuntimeException", thrown:toString(), thrown), 0)
+		end
 		error(t, 0)
 	end)
 end

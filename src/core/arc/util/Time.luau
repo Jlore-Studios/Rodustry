@@ -115,13 +115,15 @@ function Time.update()
 	Time.time = f32(timeRaw)
 	Time.globalTime = f32(globalTimeRaw)
 
-	-- Java iterates the Seq live, so a run a task adds is counted down in the same update. Finished runs are then
+	-- Java iterates the Seq live, so a run a task adds is counted down in the same update, and goes on with the same Seq
+	-- when a task sets another (setRuns), which is then the one the finished are removed from. Finished runs are then
 	-- removed in one pass, the rest keeping their order, as Seq.removeAll leaves them.
 	local finished: { [DelayRun]: true } = {}
 	local anyFinished = false
+	local current = runs
 	local i = 1
-	while i <= #runs do
-		local run = runs[i]
+	while i <= #current do
+		local run = current[i]
 		run.delay = f32(run.delay - Time.delta)
 
 		if run.delay <= 0 then

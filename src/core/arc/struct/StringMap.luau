@@ -57,7 +57,11 @@ end
 
 -- Whether the value is "true".
 function StringMap.getBool(self: StringMap, name: string): boolean
-	return self:get(name, "") == "true"
+	local value = self:get(name, "")
+	if value == nil then
+		error("NullPointerException", 0)
+	end
+	return value == "true"
 end
 
 -- The value as an int, or def (0 if not given) if it isn't one.

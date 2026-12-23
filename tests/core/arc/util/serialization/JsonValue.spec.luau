@@ -6,6 +6,7 @@
 local assert = require("../../../../assert")
 local Long = require("../../../../../src/core/java/Long")
 local Num = require("../../../../../src/core/java/Num")
+local JsonReader = require("../../../../../src/core/arc/util/serialization/JsonReader")
 local JsonValue = require("../../../../../src/core/arc/util/serialization/JsonValue")
 local JsonWriter = require("../../../../../src/core/arc/util/serialization/JsonWriter")
 
@@ -146,11 +147,12 @@ return {
 			end),
 			"IllegalArgumentException: Child not found with name: missing"
 		)
+		-- Java's index has come down by one for each of the two children.
 		assert.equal(
 			message(function()
 				root:require(9)
 			end),
-			"IllegalArgumentException: Child not found with index: 9"
+			"IllegalArgumentException: Child not found with index: 7"
 		)
 		assert.equal(root:getString("count"), "1")
 	end,
@@ -191,10 +193,8 @@ return {
 	end,
 
 	["arrays convert their children"] = function()
-		local array = JsonValue.new(ValueType.array)
-		array:addChild(JsonValue.newString("1"))
-		array:addChild(JsonValue.newLong(0, 2, nil))
-		array:addChild(JsonValue.newBool(true))
+		-- Read, not made with addChild: that doesn't count the children, so Java converts none of them.
+		local array = JsonReader.new():parse('["1",2,true]') :: JsonValue.JsonValue
 		assert.equal(#array:asIntArray(), 3)
 		assert.equal(array:asIntArray()[2], 2)
 		assert.equal(array:asDoubleArray()[1], 1)

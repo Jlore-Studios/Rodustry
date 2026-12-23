@@ -241,7 +241,8 @@ function ObjectMap.putMissing(self: ObjectMap, key: any, value: any): any
 	return nil
 end
 
--- putAll(map): another ObjectMap's entries. putAll(array): a Luau array of keys and values, k1, v1, k2, v2.
+-- putAll(map): another ObjectMap's entries. putAll(array): a Luau array of keys and values, k1, v1, k2, v2, whose n, if
+-- set, counts its nils.
 function ObjectMap.putAll(self: ObjectMap, a: any)
 	if ObjectMap.instanceOf(a) then
 		local map = a :: ObjectMap
@@ -256,7 +257,7 @@ function ObjectMap.putAll(self: ObjectMap, a: any)
 		return
 	end
 	local values = a :: { any }
-	for i = 0, #values // 2 - 1 do
+	for i = 0, ((values :: any).n or #values) // 2 - 1 do
 		self:put(values[i * 2 + 1], values[i * 2 + 2])
 	end
 end

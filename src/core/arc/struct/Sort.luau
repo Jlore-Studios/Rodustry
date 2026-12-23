@@ -55,7 +55,7 @@ function Sort.instance(): Sort
 	return instance :: Sort
 end
 
--- Sorts a Seq's items, or a Luau array from fromIndex, inclusive, to toIndex, exclusive (all of it by default), by c,
+-- Sorts a Seq's items, or a Luau array (whose n, if set, counts its nils) from fromIndex, inclusive, to toIndex, exclusive (all of it by default), by c,
 -- or by Comparable's order without one.
 function Sort.sort(self: Sort, a: any, c: TimSort.Comparator?, fromIndex: number?, toIndex: number?)
 	local items: { any }, lo: number, hi: number, length: number
@@ -64,7 +64,7 @@ function Sort.sort(self: Sort, a: any, c: TimSort.Comparator?, fromIndex: number
 		items, lo, hi, length = a.items, 0, a.size, a.capacity
 	else
 		items = a
-		length = #items
+		length = (items :: any).n or #items
 		lo, hi = fromIndex or 0, toIndex or length
 	end
 	if c == nil then
