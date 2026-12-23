@@ -10,6 +10,7 @@
 --   - It loads from and saves to Core.settings, which the host makes: make a Universe after it, as Vars.init does.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
+--   - A planet generator the content dump describes, whose class isn't ported: getLastLoadout needs its default loadout.
 --   - Sector.saveInfo and the planets' angles error in their own modules until they are ported.
 local Core = require("../arc/Core")
 local EventType = require("./EventType")
@@ -169,9 +170,12 @@ end
 function Universe.getLastLoadout(self: Universe): any
 	if self.lastLoadout == nil then
 		local sector = Vars.state.rules.sector
-		self.lastLoadout = if sector == nil or sector.planet.generator == nil
-			then basicShard()
-			else sector.planet.generator.defaultLoadout
+		local generator = if sector == nil then nil else sector.planet.generator
+		local default = if generator == nil then basicShard() else generator.defaultLoadout
+		if type(default) == "table" and default["$class"] ~= nil then
+			return notPorted(generator["$class"])
+		end
+		self.lastLoadout = default
 	end
 	return self.lastLoadout
 end
