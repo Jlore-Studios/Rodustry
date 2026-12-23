@@ -10,6 +10,7 @@ local AttributeCrafter = require("../src/core/world/blocks/production/AttributeC
 local BeamDrill = require("../src/core/world/blocks/production/BeamDrill")
 local Block = require("../src/core/world/Block")
 local Building: any = require("../src/core/entities/Building")
+local Blocks: any = require("../src/core/content/Blocks")
 local BurstDrill = require("../src/core/world/blocks/production/BurstDrill")
 local ByteArrayInputStream = require("../src/core/java/ByteArrayInputStream")
 local ByteArrayOutputStream = require("../src/core/java/ByteArrayOutputStream")
@@ -18,12 +19,15 @@ local DataInputStream = require("../src/core/java/DataInputStream")
 local DataOutputStream = require("../src/core/java/DataOutputStream")
 local Drill = require("../src/core/world/blocks/production/Drill")
 local GenericCrafter = require("../src/core/world/blocks/production/GenericCrafter")
+local HeatBlock: any = require("../src/core/world/blocks/heat/HeatBlock")
 local HeatConductor = require("../src/core/world/blocks/heat/HeatConductor")
+local HeatConsumer: any = require("../src/core/world/blocks/heat/HeatConsumer")
 local HeatCrafter = require("../src/core/world/blocks/production/HeatCrafter")
 local Incinerator = require("../src/core/world/blocks/production/Incinerator")
 local ItemIncinerator = require("../src/core/world/blocks/production/ItemIncinerator")
 local ItemStack = require("../src/core/type/ItemStack")
 local Items = require("../src/core/content/Items")
+local LegacyUnitFactory = require("../src/core/world/blocks/legacy/LegacyUnitFactory")
 local LiquidStack = require("../src/core/type/LiquidStack")
 local Liquids = require("../src/core/content/Liquids")
 local Mathf = require("../src/core/arc/math/Mathf")
@@ -38,13 +42,18 @@ local Vars: any = require("../src/core/Vars")
 local WallCrafter = require("../src/core/world/blocks/production/WallCrafter")
 local World = require("../src/core/core/World")
 local Writes = require("../src/core/arc/util/io/Writes")
-local fs = require("@lune/fs")
 local json = require("../tools/json")
 local longhex = require("./longhex")
+local fs = require("@lune/fs")
 
 local f32 = Num.f32
 
 local replay = {}
+
+-- The log. A null in it is the string "null", as in what the port's side is shown as.
+replay.scenarios = (
+	json.decode(fs.readFile("data/upstream/vectors/productionworld.json"), { null = "null" } :: any) :: any
+).scenarios :: { any }
 
 export type Op = { [string]: any }
 export type Scenario = { name: string, w: number, h: number, ops: { Op }, rand: { string } }
@@ -127,8 +136,7 @@ local function logged(b: any, field: { string }): any
 		return value
 	elseif kind == "content" then
 		return if value == nil then "null" else value.name
-	end
-	if value == nil then
+	elseif value == nil then
 		return "null"
 	end
 	local out = {}
@@ -149,26 +157,18 @@ local function logged(b: any, field: { string }): any
 	return out
 end
 
--- A value as text that says what it is, the same from the log and from the port. The JSON reader leaves a null out of
--- its array, so a hole is a null, and the nulls at an array's end are cut from both sides.
+-- A value as text that says what it is, the same from the log and from the port.
 local function show(value: any): string
 	if type(value) == "table" then
-		local last = 0
-		for i in value do
-			last = math.max(last, i)
-		end
 		local parts = {}
-		for i = 1, last do
-			parts[i] = show(value[i])
-		end
-		while parts[#parts] == "null" do
-			table.remove(parts)
+		for _, item in value do
+			table.insert(parts, show(item))
 		end
 		return `[{table.concat(parts, ", ")}]`
 	elseif type(value) == "string" then
 		return if value == "null" then "null" else `"{value}"`
 	end
-	return if type(value) == "number" or type(value) == "boolean" then tostring(value) else "null"
+	return tostring(value)
 end
 
 local function same(what: string, actual: any, expected: any)
@@ -189,6 +189,14 @@ local function testBlocks()
 		end
 		return block
 	end
+	-- buildType = XBuild::new
+	local function builds(block: any, class: any)
+		block.buildType = function(): any
+			local build = setmetatable({}, class) :: any
+			class.construct(build, block)
+			return build
+		end
+	end
 
 	local TestSinkBuild: any = setmetatable({}, Building)
 	TestSinkBuild.__index = TestSinkBuild
@@ -196,19 +204,14 @@ local function testBlocks()
 		return self.items:get(item) < self:getMaximumAccepted(item)
 	end
 	for _, entry in { { "test-sink", 5 }, { "test-chest", 1000 } } :: { { any } } do
-		def(Block.new(entry[1]), {
-			update = true,
-			hasItems = true,
-			itemCapacity = entry[2],
-			buildClass = TestSinkBuild,
-		})
+		builds(def(Block.new(entry[1]), { update = true, hasItems = true, itemCapacity = entry[2] }), TestSinkBuild)
 	end
 	local TestTankBuild: any = setmetatable({}, Building)
 	TestTankBuild.__index = TestTankBuild
 	function TestTankBuild.acceptLiquid(_self: any, _source: any, _liquid: any): boolean
 		return true
 	end
-	def(Block.new("test-tank"), { update = true, hasLiquids = true, liquidCapacity = 9, buildClass = TestTankBuild })
+	builds(def(Block.new("test-tank"), { update = true, hasLiquids = true, liquidCapacity = 9 }), TestTankBuild)
 	def(GenericCrafter.new("test-strict"), {
 		size = 2,
 		hasLiquids = true,
@@ -308,6 +311,15 @@ local function testBlocks()
 	TiledFloor.new("test-tiles", 2, 4).mapColor:set(f32(0.31), f32(0.52), f32(0.93))
 	TiledFloor.new("test-tiles-small")
 	TiledWall.new("test-tiled-wall", 0, 5)
+	-- content's own factories are replaced by blocks that need units
+	def(LegacyUnitFactory.new("test-legacy-factory"), { size = 2, replacement = Blocks.graphitePress })
+	def(HeatCrafter.new("test-warm"), {
+		craftTime = 9,
+		heatRequirement = 1,
+		overheatScale = 0.5,
+		maxEfficiency = 3,
+		outputItem = ItemStack.new(Items.silicon, 1),
+	})
 end
 
 -- What the blocks' effects and sounds did since the last sample, and the recorders that note it.
@@ -442,8 +454,7 @@ local function sample(tick: number, expected: any)
 				end
 			end
 		end
-		-- not #java[3]: JSON's null leaves a hole
-		same(`{at}: watched fields past the last`, java[3][index + 1], nil)
+		same(`{at}: watched fields`, index, #java[3])
 		same(`{at}: bytes`, hexOf(b), java[2])
 	end
 	same(`tick {tick}: effects and sounds`, made, expected.made)
@@ -488,11 +499,11 @@ local function answers(b: any): { any }
 			put(b:canDump(b, i))
 		end
 	end
-	if b[require("../src/core/world/blocks/heat/HeatBlock")] == true then
+	if b[HeatBlock] == true then
 		put(toBits(b:heat()))
 		put(toBits(b:heatFrac()))
 	end
-	if b[require("../src/core/world/blocks/heat/HeatConsumer")] == true then
+	if b[HeatConsumer] == true then
 		local sides = {}
 		for i, value in b:sideHeat() do
 			sides[i] = toBits(value)
@@ -647,6 +658,41 @@ function ops.rotatedOutput(op: Op)
 	same(`{crafter.name} without a destination`, crafter:rotatedOutput(op.x, op.y), op.plain)
 end
 
+-- Every tile that isn't bare stone.
+local function tiles(): { any }
+	local out: { any } = {}
+	for _, tile in Vars.world.tiles do
+		if tile:block() ~= Blocks.air or tile:overlay() ~= Blocks.air or tile:floor() ~= Blocks.stone then
+			table.insert(
+				out,
+				{
+					tile.x,
+					tile.y,
+					tile:floor().name,
+					tile:overlay().name,
+					tile:block().name,
+					tile:getTeamID(),
+					if tile.build == nil then -1 else tile.build.rotation,
+				} :: { any }
+			)
+		end
+	end
+	return out
+end
+
+function ops.removeSelf(op: Op)
+	local tile = Vars.world:tile(op.x, op.y)
+	tile:block():removeSelf(tile)
+	same("tiles", tiles(), op.out)
+end
+
+function ops.placeEnded(op: Op)
+	local found, tile = block(op.block), Vars.world:tile(op.x, op.y)
+	same(`{op.block} can be placed`, found:canPlaceOn(tile, Team.sharded, 0), op.can)
+	found:placeEnded(tile, nil, 0, nil)
+	same("tiles", tiles(), op.out)
+end
+
 function ops.step(op: Op, clock: { tick: number })
 	local delta = toFloat(op.delta)
 	Time.setDeltaProvider(function(): number
@@ -691,106 +737,20 @@ function ops.reread(op: Op)
 	end
 end
 
--- What the port's tiles can't do until the world lane's writes land, for the operations that ask a block about the
--- world and run no building: the layers and the buildings are set in place, over every tile a block covers.
-local placed: { [string]: (op: Op, clock: { tick: number }) -> () } = {}
-
-function placed.tiles(op: Op)
-	for y = op.y, op.y2 do
-		for x = op.x, op.x2 do
-			Vars.world:tile(x, y)[`{if op.layer == "wall" then "block" else op.layer}Field`] = block(op.block)
-		end
-	end
-end
-
-function placed.put(op: Op)
-	local found, center = block(op.block), Vars.world:tile(op.x, op.y)
-	local b = found:newBuilding():create(found, Team.get(op.team))
-	b.tile = center
-	b.rotation = op.rot
-	b.x, b.y = center:worldx() + found.offset, center:worldy() + found.offset
-	local low = -Num.idiv(found.size - 1, 2)
-	for dy = low, low + found.size - 1 do
-		for dx = low, low + found.size - 1 do
-			local tile = Vars.world:tile(op.x + dx, op.y + dy)
-			tile.blockField = found
-			tile.build = b
-		end
-	end
-end
-
--- Tile.getLinkedTilesAs, for the static operations: every tile a block would cover, column by column.
-local function linkedTilesAs(self: any, of: any, cons: any): any
-	if type(cons) ~= "function" then
-		cons:clear()
-	end
-	local low = if of:isMultiblock() then -Num.idiv(of.size - 1, 2) else 0
-	for dx = low, low + of.size - 1 do
-		for dy = low, low + of.size - 1 do
-			local other = Vars.world:tile(self.x + dx, self.y + dy)
-			if other ~= nil then
-				if type(cons) == "function" then
-					cons(other)
-				else
-					cons:add(other)
-				end
-			end
-		end
-	end
-	return if type(cons) == "function" then nil else cons
-end
-
--- The operations that need no running building.
-replay.STATIC =
-	{ tiles = true, put = true, canPlace = true, wallEfficiency = true, rotatedOutput = true, read = true, save = true }
-
--- Runs a scenario from the log, and errors at the first thing that differs from Java's. With static, only the
--- operations that need no running building run, on tiles set in place.
--- Java ran the scenarios in one go, and nothing it calls between them resets the raw time Time.update adds to: each
--- starts at the sum of the ones before it.
-local startTime: { [string]: number }? = nil
-
-local function setRawTime(name: string)
-	local starts = startTime
-	if starts == nil then
-		starts = {}
-		local vectors: any = json.decode(fs.readFile("data/upstream/vectors/productionworld.json"))
-		local total = 0
-		for _, scenario in vectors.scenarios do
-			(starts :: any)[scenario.name] = total
-			for _, op in scenario.ops do
-				if op.op == "step" then
-					for _ = 1, op.n do
-						total += toFloat(op.delta)
-					end
-				end
-			end
-		end
-		startTime = starts
-	end
-	-- An infinite time is reset to 0.
-	for _, delta in { math.huge, (starts :: any)[name] } do
-		Time.setDeltaProvider(function(): number
-			return delta
-		end)
-		Time.update()
-	end
-	Time.setDeltaProvider(function(): number
-		return 1
-	end)
-end
-
-function replay.run(scenario: Scenario, static: boolean?)
+-- Runs a scenario from the log, and errors at the first thing that differs from Java's.
+function replay.run(scenario: Scenario)
 	replay.launch()
 	local headless = Vars.headless
 	Vars.headless = true
 	Vars.state.rules.teams:get(Team.sharded).cheat = false
 	Vars.state.envAttrs = Attributes.new()
-	Time.clear()
-	setRawTime(scenario.name)
-	Time.time = 0
-	Time.delta = 1
 	Vars.state.tick = 0
+	Vars.state.updateId = 0
+	Time.clear()
+	-- as VectorsProduction.java does: update() sets the clock back to 0 when it isn't finite
+	Time.delta = math.huge
+	Time.update()
+	Time.delta = 1
 	Mathf.rand:setSeed(20261223)
 	table.clear(made)
 	local world = World.new()
@@ -799,26 +759,18 @@ function replay.run(scenario: Scenario, static: boolean?)
 	world.tiles:fill()
 	for _, tile in world.tiles do
 		tile.floorField = block("stone")
-		if static then
-			tile.getLinkedTilesAs = linkedTilesAs
-		end
 	end
 
 	local clock = { tick = 0 }
 	local ok, err = pcall(function()
 		for i, op in scenario.ops do
-			if static and not replay.STATIC[op.op] then
-				continue
-			end
-			local handler = (static and placed[op.op]) or ops[op.op] or error(`unknown operation {op.op}`, 0)
+			local handler = ops[op.op] or error(`unknown operation {op.op}`, 0)
 			local good, message = pcall(handler, op, clock)
 			if not good then
 				error(`{scenario.name}, operation {i} ({op.op}): {message}`, 0)
 			end
 		end
-		if not static then
-			same(`{scenario.name}: the random state at the end`, randState(), scenario.rand)
-		end
+		same(`{scenario.name}: the random state at the end`, randState(), scenario.rand)
 	end)
 	Vars.world = nil
 	Vars.headless = headless

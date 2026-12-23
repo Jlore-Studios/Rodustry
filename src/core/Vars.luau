@@ -49,6 +49,9 @@ Vars.enableLight = true
 -- What draws the game. Upstream's launcher makes it on a client; nil wherever there is no view, which draws nothing.
 Vars.renderer = nil :: any
 
+-- Whether Steam is enabled for this game. Java's static; there is no Steam here, so it stays false.
+Vars.steam = false
+
 -- The off-map tile a carried building sits on (Payload's read, BuildPayload). Upstream makes it on the
 -- content-init event, at Short.MAX_VALUE - 20 in both axes; BuildPayload makes it on first use here.
 Vars.emptyTile = nil :: any
@@ -84,6 +87,9 @@ Vars.net = Net.new()
 
 -- The local player, which only a client has: nil here, as it is on upstream's server.
 Vars.player = nil :: any
+
+-- The client's input, saves and sound (upstream's Control). Upstream's launcher makes it on a client; nil until then.
+Vars.control = nil :: any
 
 -- The client's user interface. Upstream's launcher fills it in on a client; it stays nil here (the pure core
 -- has no UI, and a headless game has none), as upstream's does until then.

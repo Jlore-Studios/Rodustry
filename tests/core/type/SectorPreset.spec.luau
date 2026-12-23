@@ -64,12 +64,20 @@ return {
 		assert.equal(p:getContentType(), ContentType.sector)
 	end,
 
-	["newModded and the icon paths error"] = function()
+	["newModded makes a preset of the mod, with no planet"] = function()
+		Vars.init()
+		local mod = { name = "pack" }
+		local p = SectorPreset.newModded("pack-x", "map", mod)
+		assert.equal(p.name, "pack-x")
+		assert.equal(p.fileName, "map")
+		assert.truthy(p.minfo.mod == mod)
+		assert.equal(p.planet, nil)
+		assert.equal(SectorPreset.newModded("pack-y").minfo.mod, nil)
+	end,
+
+	["the icon paths error"] = function()
 		Vars.init()
 		local p = SectorPreset.new("groundZero")
-		assert.errors(function()
-			SectorPreset.newModded("x", nil, {})
-		end, "mods")
 		assert.errors(function()
 			p:createIcons(nil)
 		end, "rendering")
