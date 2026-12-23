@@ -124,6 +124,8 @@ save format, the world's loading or `NetworkIO`.
   Java, the random state included.
 - A git worktree with `upstream` and `.tools` as symlinks needs both names in `.git/info/exclude`: `.gitignore` names
   folders only, and `git add -A` takes a link.
+- `Call` keeps the function that a call runs from its first use on. A spec that puts its own in a module for a while leaves
+  it there for the specs after it, so run the real one, or stand in on the object it is given.
 - `status().buildings` can be higher after a load: a belt that stands still is out of `Groups.build` until then, in Java too.
 
 ## Conventions and decisions
