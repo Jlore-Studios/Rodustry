@@ -349,10 +349,10 @@ local function try(fn: () -> ()): boolean
 	return ok
 end
 
--- Java's `other instanceof ConstructBuild`. ConstructBlock's building isn't ported, so none is one yet.
+-- Java's `other instanceof ConstructBuild`.
 local function isConstructBuild(other: any): boolean
 	local ConstructBlock = (require :: any)("../../../world/blocks/ConstructBlock")
-	return ConstructBlock.ConstructBuild ~= nil and Building.instanceOf(other, ConstructBlock.ConstructBuild)
+	return Building.instanceOf(other, ConstructBlock.ConstructBuild)
 end
 
 -- Java's `x instanceof Unit`, as LExecutor tells one.

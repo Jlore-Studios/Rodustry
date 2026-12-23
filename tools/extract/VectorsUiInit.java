@@ -7,7 +7,8 @@
 //     tools/extract/VectorsUiMenus.java tools/extract/VectorsUiFragments.java tools/extract/VectorsUiInit.java
 //
 // The steps are VectorsUiFragments.java's, and "do" says what the interface has (0), the units' letters (1), or changes
-// the screen's size (2, 3), or lets frames go by (4).
+// the screen's size (2, 3), lets frames go by (4), opens one of the dialogs that init made (5 to 10), or takes the one that
+// is open away (11). The effects aren't drawn, since they need a renderer (VectorsSystemsDialogs.java draws them).
 package rodustry;
 
 import arc.*;
@@ -45,7 +46,6 @@ import static rodustry.VectorsUiStyles.*;
 
 public class VectorsUiInit{
     static class NoMods extends Mods{
-        @Override public Seq<LoadedMod> list(){ return new Seq<>(); }
         @Override public boolean hasContentErrors(){ return false; }
     }
 
@@ -82,11 +82,29 @@ public class VectorsUiInit{
                     Vars.ui.resize(size[0], size[1]);
                 }
                 case 4 -> { for(int i = 0; i < FRAMES; i++) Core.scene.act(0.1f); }
+                case 5 -> {
+                    arc.graphics.g2d.Batch batch = Core.batch;
+                    Vars.ui.effects.show();
+                    Core.batch = batch;
+                }
+                case 6 -> Vars.ui.custom.show();
+                case 7 -> Vars.ui.database.show();
+                case 8 -> Vars.ui.maps.show();
+                case 9 -> Vars.ui.content.show(mindustry.content.Items.copper);
+                case 10 -> Vars.ui.mods.show();
+                case 11 -> Core.scene.getDialog().hide(null);
             }
         };
         ArrayList<Object> steps = new ArrayList<>(List.of("do", 0, "do", 1, "act", 0.1, "draw", 0, "state", PLAYING, "act", 0.1, "draw", 0, "act", 0.1, "state", MENU, "act", 0.1, "do", 2, "act", 0.1, "do", 3, "act", 0.1, "state", PLAYING, "act", 0.1, "do", 2, "draw", 0, "act", 0.1));
         // the last frames of the fade, and those after it
         Collections.addAll(steps, "do", 4, "act", 0.1, "act", 0.1, "act", 0.1);
+        // what init made of the dialogs, in the menu
+        Collections.addAll(steps, "do", 2, "state", MENU);
+        for(int i = 5; i <= 10; i++){
+            Collections.addAll(steps, "do", i, "act", 0.5);
+            if(i > 5) Collections.addAll(steps, "draw", 0);
+            Collections.addAll(steps, "do", 11);
+        }
         Case c = scene(root -> {
             Vars.mobile = mobile;
             Version.build = 160;
@@ -111,6 +129,9 @@ public class VectorsUiInit{
             });
             try{
                 Vars.mods = blank(NoMods.class);
+                VectorsUiFragments.set(Vars.mods, Mods.class, "mods", new Seq<Mods.LoadedMod>());
+                Vars.maps = blank(mindustry.maps.Maps.class);
+                VectorsUiFragments.set(Vars.maps, mindustry.maps.Maps.class, "maps", new Seq<mindustry.maps.Map>());
                 Vars.control.input = new Plain();
                 Vars.logic = blank(Logic.class);
                 Vars.spawner = blank(mindustry.ai.WaveSpawner.class);

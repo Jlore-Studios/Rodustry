@@ -63,17 +63,33 @@ Decisions, each also in its module's header:
   - The recorder acts each tooltip by 0 as it writes the tree (VectorsUiScreens), so a case has to let a tooltip leave
     within a step ("acts"), not between two.
 
+- **Slice 9, logic's texts and the dialogs in UI.init** (`lane/systems-09-logic-text`, on `train/1223-1500`): what
+  `world/blocks/logic` does with fonts and the interface: a message's text and edit dialog, a world processor's tag and
+  icon, the characters that `draw print` draws, a canvas's edit button, and what a screen of tiles that's too large says.
+  Nothing in `logic/` or `world/blocks/logic` errors as not yet ported any more. `LogicTexts.spec` holds it to the "blocks"
+  case of `VectorsSystemsDialogs.java`.
+  - `UI.init` makes `effects`, `custom`, `database`, `maps`, `content` and `mods`, in place of their stand-ins. The
+    coordinator gave this lane `UI.init` for the slice. `ModBrowserDialog`, `MapPlayDialog`, `CustomRulesDialog` and
+    `LoadoutDialog` aren't fields of UI: ModsDialog and CustomGameDialog make them.
+  - `VectorsUiInit.java` opens each of the six from the interface that init made, on a computer and on a phone, and
+    `UIInit.spec` compares its tree and what it draws. EffectsDialog leaves its own batch as Core.batch there, as init's
+    does, so both sides put it back.
+  - `LogicBuilds.spec` links to a real router, now that RouterBuild is in.
+  - A case that presses a button has to release the same one: a Scene's touch focus outlives its dialog, and a canvas
+    then reads a pixmap that is gone.
+
 ## Next
 
-1. What is left of `world/blocks/logic`: CanvasBlock's edit button, a processor's tag and icon (Fonts.outline,
-   Fonts.getLargeIcon), `draw print`'s characters (Fonts.logic), a tiled display's label, and a message's text and edit
-   dialog. Fonts, icons, styles, BaseDialog and TextArea are all in.
-2. RouterBuild in LogicBuilds.spec, in place of the bare `Building` it links to.
+1. The dialogs that `UI.init` still has a stand-in for, as their lanes bring them (docs/lanes/ui.md says how): `editor`,
+   `restart`, `join`, `discord`, `load`, `host`, `paused`, `bans`, `admins`, `traces`, `planet`, `research`, `schematics`,
+   `campaignComplete` and `campaignRules`. Each is a line in `UI.init`, one less in `ABSENT`, and a step in
+   `VectorsUiInit.java` that opens it.
 
 ## Needs
 
-- Nothing blocks this lane. `UI.init` (the ui lane, `lane/ui-18-init`) makes `content`, `database` and `effects` as absent. The
-  dialogs are here now: `ContentInfoDialog.new()`, `DatabaseDialog.new()`, `EffectsDialog.new()`.
+- Nothing in this lane's own folders is blocked. The stand-ins above need `defense` (the editor), `entities` (join, host,
+  bans, admins, traces), `arc` (load, paused, game over, schematics) and `game` (the campaign's). No lane
+  is named for `DiscordDialog`.
 
 ## Open problems
 
