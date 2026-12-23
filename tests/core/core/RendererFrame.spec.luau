@@ -513,6 +513,25 @@ return keep({ Core, Vars, Events, Log, Shaders }, {
 		local texture = renderer.pixelator.buffer:getTexture()
 		assert.equal(texture:getMinFilter() == Texture.TextureFilter.nearest, true)
 		assert.equal(texture:getMagFilter() == Texture.TextureFilter.nearest, true)
+		-- However little is seen, it is two by two.
+		Vars.renderer = renderer
+		Vars.control = { input = { logicCutscene = false } }
+		Core.graphics = {
+			getWidth = function(): number
+				return 800
+			end,
+			getHeight = function(): number
+				return 600
+			end,
+		}
+		Core.camera.width, Core.camera.height = 1, 1
+		renderer.draw = function() end
+		renderer.pixelator:drawPixelate()
+		renderer.pixelator.buffer:end_()
+		assert.equal({ renderer.pixelator.buffer:getWidth(), renderer.pixelator.buffer:getHeight() }, { 2, 2 })
+
+		texture = renderer.pixelator.buffer:getTexture()
+		assert.equal(texture:isDisposed(), false)
 		renderer.pixelator:dispose()
 		assert.equal(texture:isDisposed(), true)
 		drawn.teardownRenderer()
@@ -568,9 +587,16 @@ return keep({ Core, Vars, Events, Log, Shaders }, {
 				else
 					-- Java's has nothing to write its file with, and says so.
 					assert.equal(table.remove(want), { "told", "ui.showException @screenshot.error" })
+					local dispose, gone = FrameBuffer.dispose, 0
+					FrameBuffer.dispose = function(self: any)
+						gone += 1
+						dispose(self)
+					end
 					assert.errors(function()
 						renderer:takeMapScreenshot()
 					end, "not yet ported (a buffer's pixels)")
+					FrameBuffer.dispose = dispose
+					assert.equal(gone, 1, label)
 				end
 				list:finish()
 				assert.equal(frames.difference(label, events(list, want), want), nil)
@@ -662,6 +688,10 @@ return keep({ Core, Vars, Events, Log, Shaders }, {
 			renderer:setupBloom()
 			assert.equal(gone, 1)
 			assert.equal(renderer.bloom ~= nil and not rawequal(renderer.bloom, last), true)
+			Core.graphics = {}
+			renderer:setupBloom()
+			Core.graphics = graphics
+			assert.equal(renderer.bloom, nil)
 
 			assert.equal(names(renderer.bubbles), want.bubbles)
 			assert.equal(names(renderer.splashes), want.splashes)
