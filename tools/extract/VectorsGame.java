@@ -727,6 +727,22 @@ public class VectorsGame{
                     ends.add("[" + enc(duration) + ", " + enc(Vars.state.rules.objectiveTimerMultiplier) + ", " + enc(count) + ", " + new MapObjectives.TimerObjective(null, duration).update() + "]");
                 }
             }
+            // A timer's count after many short frames, and its text one float below each whole second.
+            StringJoiner counts = new StringJoiner(", ", "[", "]"), below = new StringJoiner(", ", "[", "]");
+            var counting = new MapObjectives.TimerObjective(null, 60f);
+            for(int i = 0; i < 100; i++){
+                Time.delta = er.random(0.3f, 2.7f);
+                counting.update();
+                counts.add("[" + enc(Time.delta) + ", " + enc(arc.util.Reflect.get(MapObjectives.TimerObjective.class, counting, "countup")) + "]");
+            }
+            for(int i = 1; i <= 100; i++){
+                Vars.state.rules.objectiveTimerMultiplier = i <= 50 ? 1f : er.random(0.1f, 3f);
+                float duration = i <= 50 ? Math.nextDown(i * 60f) : i * 60f / Vars.state.rules.objectiveTimerMultiplier;
+                var timer = new MapObjectives.TimerObjective("{0}", duration);
+                below.add("[" + enc(duration) + ", " + enc(Vars.state.rules.objectiveTimerMultiplier) + ", " + str(timer.text()) + "]");
+            }
+            out.add("\"timerCounts\": " + counts);
+            out.add("\"timersBelow\": " + below);
             Vars.state.rules.objectiveTimerMultiplier = multiplier;
             Time.delta = delta;
             out.add("\"timerEnds\": " + ends);
@@ -1011,6 +1027,20 @@ public class VectorsGame{
                         steps.add("[\"textureSize\", " + hex(0) + ", " + hex(0) + ", " + hex(0) + "]");
                         arc.graphics.g2d.Draw.xscl = 1.5f;
                         arc.graphics.g2d.Draw.yscl = -2f;
+                    }
+                    // One drawn as it was made.
+                    if(i == 9){
+                        m = prov.get();
+                        m.control(LMarkerControl.fontSize, 0, 0, 0);
+                        steps = new StringJoiner(", ", "[", "]");
+                        texture = null;
+                    }
+                    // A circle's outline, of more sides than a marker may have.
+                    if(m instanceof MapObjectives.ShapeMarker && i == 10){
+                        m.control(LMarkerControl.shape, 9999999, 0, 1);
+                        m.control(LMarkerControl.arc, 0, 360, 0);
+                        steps.add("[\"shape\", " + hex(9999999) + ", " + hex(0) + ", " + hex(1) + "]");
+                        steps.add("[\"arc\", " + hex(0) + ", " + hex(360) + ", " + hex(0) + "]");
                     }
                     // Filled arcs, forward, backward and empty.
                     if(m instanceof MapObjectives.ShapeMarker && i >= 11){

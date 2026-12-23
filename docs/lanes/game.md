@@ -31,7 +31,19 @@ capacity, an exact product's rounding, a value an earlier clamp or cap already b
 `Waves.generate` (`bossWave`, `bossSpacing`, `shift`) would only show where a product lands within half a unit of an
 integer, and no vector does. They are translated as written.
 
-MUTATION2
+**Mutation check (slice 2):** every one-token mutant of MapObjectives, MapMarkers, Objectives, Difficulty and Gamemode.
+What survives:
+
+- It changes nothing: a list's capacity, `f32` around a product with `tilesize` (8), an arc from an angle to itself,
+  where a search for a fixed text starts, a rounding a later one repeats.
+- Roundings in `PointMarker.draw`, `LightMarker.drawLight` and a quad's `uvi`, smaller than the tolerance
+  `tests/drawn.luau` and the vectors compare with. They are translated as written.
+- **Not proved yet:** where a TextMarker's and a ShapeTextMarker's label goes and its size (the arguments of
+  `drawLabel`), because `drawLabel` errors until WorldLabel is ported. Hold them to Java when it is.
+
+A mutation script must count a timed-out run apart from a failed one, and check that the unchanged specs pass first.
+This lane's first run of slice 2 did neither, and took timeouts for caught mutants.
+
 ## Next
 
 1. Slice 3: Universe, the rest of SectorInfo, FogControl, the rest of Teams.

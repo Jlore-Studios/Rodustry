@@ -124,7 +124,6 @@ return {
 		assert.equal(MapObjectives.LightMarker.new(0, 0, third, Color.white).radius, rounded)
 		local texture = MapObjectives.TextureMarker.new("white", 0, 0, third, third)
 		assert.equal({ texture.width, texture.height }, { rounded, rounded })
-		assert.equal(MapObjectives.TimerObjective.new(nil, third).duration, rounded)
 	end,
 
 	["every control does to every marker what Java's does, and its JSON is Java's"] = function()

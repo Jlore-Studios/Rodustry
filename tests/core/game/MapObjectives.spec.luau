@@ -148,6 +148,10 @@ return {
 		end)
 	end,
 
+	["a timer's time is a float, as Java's parameter is"] = function()
+		assert.equal(MapObjectives.TimerObjective.new(nil, 1 / 3).duration, calls.float(1051372203))
+	end,
+
 	["a timer is up once its count is its time, as a float"] = function()
 		withGame(function()
 			for i, case in vectors.timerEnds do
@@ -155,6 +159,22 @@ return {
 				Time.delta = calls.float(case[3])
 				local timer = MapObjectives.TimerObjective.new(nil, calls.float(case[1]))
 				assert.equal(timer:update(), case[4], tostring(i))
+			end
+		end)
+	end,
+
+	["a timer counts in floats, and shows its last second as Java does"] = function()
+		withGame(function()
+			local timer = MapObjectives.TimerObjective.new(nil, 60)
+			for i, case in vectors.timerCounts do
+				Time.delta = calls.float(case[1])
+				timer:update()
+				assert.equal(timer.countup, calls.float(case[2]), tostring(i))
+			end
+			for i, case in vectors.timersBelow do
+				Vars.state.rules.objectiveTimerMultiplier = calls.float(case[2])
+				local shown = MapObjectives.TimerObjective.new("{0}", calls.float(case[1])):getText()
+				assert.equal(shown, case[3], tostring(i))
 			end
 		end)
 	end,
