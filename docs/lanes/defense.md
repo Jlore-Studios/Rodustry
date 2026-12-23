@@ -6,10 +6,12 @@ See [LANES.md](../LANES.md). It owns `world/blocks/defense` and `world/blocks/de
 
 The coordinator gave this lane the editor's dialogs. It does these, so leave them alone, in this order:
 
-1. `MapResizeDialog`, `MapLoadDialog`, `BannedContentDialog`, `SectorGenerateDialog` (`lane/defense-09-dialogs`).
-2. `MapGenerateDialog` with what the filters' options show, and `WaveInfoDialog` (on `ui`'s `WaveGraph`).
-3. `MapObjectivesCanvas`, `MapObjectivesDialog`.
-4. `MapLocalesDialog`, `MapProcessorsDialog`, `MapInfoDialog`, `MapEditorDialog`.
+1. Done: `MapResizeDialog`, `MapLoadDialog`, `BannedContentDialog`, `SectorGenerateDialog` (`lane/defense-09-dialogs`).
+2. `MapObjectivesCanvas`, `MapObjectivesDialog` (`lane/defense-10-objectives`).
+3. `MapLocalesDialog`, `MapInfoDialog`, `MapEditorDialog`, `MapProcessorsDialog` (which waits for `arc`'s
+   `IconSelectDialog`).
+4. `WaveInfoDialog`, once `ui` has `WaveGraph` as an element, and `MapGenerateDialog`, once `maps` has
+   `FilterOption.build`.
 
 `mindustry/editor/data` is the `saves` lane's. The dialogs these open are other lanes': `CustomRulesDialog`,
 `IconSelectDialog`, `MapPlayDialog`. So is `BaseDialog` (`arc-12`), which they all extend.
@@ -70,6 +72,8 @@ font can't show. Only `TargetDummy` is still partial in the lane's own folders, 
   `data/upstream/vectors/editor-dialogs.json`, and `EditorDialogs.spec.luau` replays it with `tests/editordialogs.luau`.
   A new dialog is a `Case` there and a test here. Buttons and fields are named by their number in the scene.
 - `SectorGenerateDialog` calls `World.loadSector`, which still errors as not ported (`systems`).
+- What a dialog leaves with takes three frames: one long enough to fade it, and two more until it's gone. A case that
+  closes one and goes on acts that often, or the next step finds the closed dialog on top.
 
 ## Conventions and decisions
 

@@ -10,8 +10,11 @@ See [LANES.md](../LANES.md).
 - The container: `SaveFileReader` (regions, chunks, legacy chunks, string maps, `customChunk`), `SaveOptions`,
   `SaveReadState`, `MapException`. `LegacyIO` is partial: `readServers` waits for the UI's `JoinDialog.Server`.
 - An exception the container wraps is a `Throwable` with its cause. `Throwable.of` makes one of a raised string.
-- `TypeIO`, partial: everything but what its header lists. 917 calls match Java's (`save-types.json`). Two modules hold
-  what Luau can't tell apart:
+- `TypeIO`: every method. Its calls match Java's in `save-types.json`; `save-menus.json` has a menu's limits, and
+  `save-clients.json` what a client makes of units' snapshots. A client needs `Vars.netClient` (`isEntityUsed`,
+  `addRemovedEntity`) and `Vars.player`: with no player, a unit that nobody controls counts as the player's own, in Java
+  too. Strings in a `ByteBuffer` are `writeStringByteBuffer`'s, with `src/core/java/ByteBuffer.luau`. Two modules hold what
+  Luau can't tell apart:
   - `src/core/java/JavaNumber.luau`: a plain int is an Integer. `TypeIO.readObject` returns a Long, a Float and a
     Double boxed, so a value that was read is written back the same.
   - `src/core/java/JavaArray.luau`: an array's element type, and its length if it holds nulls. A byte[] is a `buffer`.
@@ -27,25 +30,28 @@ See [LANES.md](../LANES.md).
 
 ## Next
 
-1. `SaveVersion` and every version, then `SaveIO` and `MapIO`, with `SaveMeta` and `Map`. `world`'s
-   `lane/world-02-building-behavior` has Tile's writes and World's map load.
-2. `Schematic` and `Schematics`, `Maps`, `game/Saves`.
-3. With `world`: every built-in map loads, and a save round-trips byte for byte.
-4. `TypeIO`'s missing paths, as the lanes below land.
+`SaveVersion` and every version, `SaveIO`, `MapIO`, `SaveMeta`, `Map`, `Maps` and `game/Saves` are the `production` lane's
+now, on `lane/production-06-saves`. `Schematic` and `Schematics` went to `liquids`.
+
+1. `lane/saves-05-editor-data`: `mindustry/editor/data`, and what the editor has besides dialogs (`MapObjectivesCanvas`,
+   what `MapEditor` and `EditorRenderer` lack). It starts from `lane/ui-11-displays`, and each screen is a `Case` of the
+   ui lane's `VectorsUiScreens`.
+2. `NetworkIO`'s worlds, on top of `lane/production-06-saves`.
+3. Once that is in `main`, M4's last check with `production`: every built-in map loads, and a save round-trips byte for
+   byte.
 
 ## Needs
 
-- `entities`: `Groups` and `EntityMapping`, for `TypeIO` to find a unit, a player or an entity by its id. `EntityIO` can
-  call `TypeIO` now. It tells units, players and bullets by `components` (`UnitComp`, `PlayerComp`, `BulletComp`,
-  `BlockUnitComp`).
-- `world`, `power`, `systems` and any lane whose buildings have a config:
+- `arc`: `ui/dialogs/BaseDialog`. `ui`: `FileChooser`, `HandCursorListener`, and `UI`'s `showConfirm`, `showInfo`,
+  `showInfoFade`, `showErrorMessage`, `showException`, `showTextInput` and `loadAnd`. `editor/data` calls them all.
+- `production`: `MapIO` and `Map`, for `MapEditor.beginEdit(map)` and `NetworkIO`.
+- `ui`: `JoinDialog.Server`, for `LegacyIO.readServers`.
+- Any lane whose buildings have a config:
   - `config()` returns arrays through `JavaArray.of("Point2", ...)`: an empty one has no type otherwise, and
     `writeObject` errors on it.
   - A config or a value read from a save can be a boxed `JavaNumber`. Read it with `JavaNumber.toDouble`, and ask
     `JavaNumber.instanceOf` where Java asks `instanceof Number`.
   - Where Java calls `TypeIO.writeObject` with a `double` (`LogicBlock`), call `TypeIO.writeObjectDouble`.
-- `view`: `PlanetParams` (`Rules.planetBackground`) and `SoundControl.findMusic` (`MusicContainer.get`).
-- `ai`: `LogicAI`, `CommandAI`, `AssemblerAI` and `GroundAI`. `systems`: `LMarkerControl`. Both for `TypeIO`.
 
 ## Open problems
 

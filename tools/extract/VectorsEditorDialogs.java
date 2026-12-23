@@ -160,12 +160,12 @@ public class VectorsEditorDialogs{
         c.steps = new Object[]{"show", 0, "act", 0.5, "draw", 0, "press", first + 2, "act", 0.1, "tell", 0, "press", first + 3, "act", 0.1, "tell", 0, "draw", 0, "type", 1, "act", 0.1, "type", 2, "act", 0.1, "type", 3, "act", 0.1, "type", 4, "act", 0.1, "press", 0, "act", 0.1,
             "press", 3, "act", 0.1, "press", 1, "act", 0.1, "tell", 0, "size", 1300, "act", 0.1, "size", 500, "act", 0.1, "draw", 0, "press", 3, "act", 0.1, "press", first, "act", 0.1, "tell", 0, "size", 800, "act", 0.1,
             // all of what's left, and back; a category twice; and what's searched for, cleared in a field that's new
-            "text", 0, "act", 0.1, "tell", 0, "text", 1, "act", 0.1, "tell", 0, "press", 4, "press", 4, "act", 0.1, "type", 5, "act", 0.1, "type", 6, "act", 0.1, "tell", 0, "size", 900, "act", 0.1, "press", 0, "act", 0.1, "back", 0, "act", 1, "size", 800};
+            "text", 0, "act", 0.1, "tell", 0, "text", 1, "act", 0.1, "tell", 0, "press", 4, "press", 4, "act", 0.1, "type", 5, "act", 0.1, "type", 6, "act", 0.1, "tell", 0, "size", 900, "act", 0.1, "press", 0, "act", 0.1, "size", 1300, "act", 0.1, "draw", 0, "act", 0.1, "text", 1, "act", 0.1, "draw", 0, "act", 0.1, "type", 5, "act", 0.1, "draw", 0, "act", 0.1, "type", 0, "text", 0, "act", 0.1, "draw", 0, "act", 0.1, "size", 500, "act", 0.1, "draw", 0, "act", 0.1, "back", 0, "act", 1, "size", 800};
         return c;
     }
 
     static Case sector(){
-        Case c = dialog("", "0", "1", "17", "-1", "271", "272", "99999", "ab", "15", "-8");
+        Case c = dialog("", "0", "1", "17", "-1", "271", "272", "99999", "ab", "15", "-8", "91", "92");
         SectorGenerateDialog[] d = {null};
         for(Planet planet : Vars.content.planets()) planet.localizedName = planet.name;
         c.build = root -> {
@@ -180,10 +180,12 @@ public class VectorsEditorDialogs{
             for(int i : new int[]{0, 15, 17}) told.append(Planets.serpulo.sectors.get(i).preset).append(' ');
         });
         Seq<Object> steps = Seq.with("show", 0, "act", 0.5, "draw", 0);
-        for(int t = 0; t < 11; t++) steps.addAll("type", t);
+        for(int t = 0; t < 13; t++) steps.addAll("type", t);
         steps.addAll("act", 0.1);
-        for(int t = 0; t < 11; t++) steps.addAll("type", 100 + t);
-        steps.addAll("act", 0.1, "draw", 0, "press", 0, "act", 0.5, "draw", 0, "press", 4, "act", 0.5, "act", 0.1, "type", 5, "press", 0, "act", 0.1, "press", 3, "act", 0.5, "act", 0.1, "press", 2, "press", 0, "press", 4, "act", 0.5, "act", 0.1, "type", 3, "type", 101, "act", 0.1, "draw", 0, "press", 2, "tell", 0, "act", 1, "show", 0, "act", 0.1);
+        for(int t = 0; t < 13; t++) steps.addAll("type", 100 + t);
+        // a planet, a sector and a seed, twice; what the dialog on top leaves with takes three frames
+        steps.addAll("act", 0.1, "draw", 0, "press", 0, "act", 0.5, "draw", 0, "press", 5, "act", 0.5, "act", 0, "act", 0, "act", 0.1, "type", 5, "type", 6, "type", 103, "act", 0.1, "draw", 0, "press", 2, "tell", 0, "act", 1, "act", 0, "act", 0,
+            "show", 0, "act", 0.5, "press", 0, "act", 0.5, "press", 3, "act", 0.5, "act", 0, "act", 0, "act", 0.1, "type", 3, "act", 0.1, "press", 2, "act", 1, "act", 0, "act", 0, "show", 0, "act", 0.5, "press", 1, "act", 1);
         c.steps = steps.toArray(Object.class);
         return c;
     }
@@ -224,7 +226,18 @@ public class VectorsEditorDialogs{
         cases.add("\"load\": " + play(load()));
         cases.add("\"blocks\": " + play(banned(ContentType.block, true)));
         cases.add("\"units\": " + play(banned(ContentType.unit, false)));
+        // enough planets for a second row, and one short of each thing that it takes to be there
+        Seq<Planet> more = Seq.with(Planets.sun, Planets.tantros, Planets.gier, Planets.notva, Planets.verilus);
+        Seq<Seq<Sector>> had = more.map(planet -> planet.sectors);
+        more.each(planet -> {
+            planet.accessible = true;
+            planet.sectors = planet == Planets.gier ? new Seq<>() : Planets.serpulo.sectors;
+        });
         cases.add("\"sector\": " + play(sector()));
+        for(int i = 0; i < more.size; i++){
+            more.get(i).accessible = false;
+            more.get(i).sectors = had.get(i);
+        }
         out.add("\"cases\": " + cases);
     }
 }
