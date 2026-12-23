@@ -24,8 +24,9 @@ See [LANES.md](../LANES.md). This lane owns `logic/` and `world/blocks/logic`.
   and data packs. `tools/extract/VectorsAudio.java` runs upstream's SoundControl over an engine that only notes its calls,
   into `sounds.json`, and `tests/core/audio/Audio.spec.luau` replays its 1500 random steps. The content dump names every
   sound now, and the content check compares them.
-- **Slice 6, the editor's last popups** (`lane/systems-06-popups`): the list of sounds with its previews, and of marker
-  types. `logiceditor.json` has them, and every sound that Java's list played or stopped.
+- **Slice 6, the editor's last popups** (`lane/systems-06-views`): the list of sounds with its previews, and of marker
+  types. `logiceditor.json` has them, and every sound that Java's list played or stopped. What the processors, switches and
+  messages draw, and their cursors: `logicdraws.json` has 24 scenes that Java drew, and `LogicDraws.spec.luau` draws them.
 - The tracker entries docs/PLAN.md (M2) lets be `skip` have their reasons.
 
 Decisions, each also in its module's header:
@@ -47,16 +48,17 @@ Decisions, each also in its module's header:
 
 ## Next
 
-1. What the logic blocks draw (LogicBlock, the displays, MessageBlock, CanvasBlock, SwitchBlock), against Java's.
-2. The dialogs of `ui/dialogs` that belong to logic and content (ContentInfoDialog, DatabaseDialog, EffectsDialog,
-   CanvasEditDialog), once arc's Table lands.
-3. RouterBuild in LogicBuilds.spec, in place of the bare `Building` it links to.
+1. The dialogs of `ui/dialogs` that belong to logic and content (ContentInfoDialog, DatabaseDialog, EffectsDialog,
+   CanvasEditDialog), once arc's labels, fields and dialogs land (the ui lane's `lane/ui-09-text`).
+2. What the displays and canvases draw, once `lane/view-07-pixmaps` lands.
+3. The text on the map (a processor's tag and icon, the links' names, a message), once fonts are on `main` and `ui/Fonts` is
+   ported.
+4. RouterBuild in LogicBuilds.spec, in place of the bare `Building` it links to.
 
 ## Needs
 
-- `game`: Teams.updateTeamStats (`lane/game-03-universe`), `units` and `entities`: UnitType and the unit classes,
-  `bullets`: BulletType.create. Most worlds of LogicWorld.spec stop at one of the last two (its `WAITS`), and run to their
-  end once they land.
+- `ui`: `Label`, `TextButton`, `TextField`, `Dialog` and `ui/{Styles,Fonts,Bar}`, `ui/dialogs/BaseDialog` for the dialogs above.
+- Any lane whose building has a `getCursor` of its own: `Building.getCursor` works now, for `super.getCursor()`.
 - `entities`: the client's steps and tread dust (`LegsComp`, `MechComp`, `TankComp`) still error as not yet ported; their
   sounds are inside them: `type.stepSound`, `floor.walkSound`, and `control.sound:loop(type.tankMoveSound, ...)`.
 - `Vars.player`'s team is the field `team` (ENTITY_COMPONENTS.md), and about 25 places in the blocks, `UnitType` and

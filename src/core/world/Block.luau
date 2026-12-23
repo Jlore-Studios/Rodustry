@@ -742,6 +742,11 @@ end
 
 -- drawPlaceText(text, x, y, valid) and drawPlaceText(text, x, y, color, drawLine).
 function Block.drawPlaceText(_self: Block, _text: string, _x: number, _y: number, _a: any, _drawLine: boolean?): number
+	local renderer: any = Vars.renderer
+	if renderer ~= nil and renderer.pixelate then
+		return 0
+	end
+
 	return notPorted("fonts")
 end
 

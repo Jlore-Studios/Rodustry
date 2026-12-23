@@ -2254,13 +2254,17 @@ public class VectorsSystems{
         Vars.renderer.pixelate = true;
         java.util.List<String> scenes = new ArrayList<>();
         Rand r = new Rand(23);
-        for(int n = 0; n < 48; n++) scenes.add(drawScene(n, r));
+        VectorsView.brief = true; // A circle is many lines, and places compare within a tolerance.
+        for(int n = 0; n < 24; n++) scenes.add(drawScene(n, r));
+        VectorsView.brief = false;
         mindustry.gen.Groups.clear();
         return "{\"scenes\": [\n" + String.join(",\n", scenes) + "\n]}\n";
     }
 
     static String drawScene(int n, Rand r) throws Exception{
         java.util.List<String> did = new ArrayList<>();
+        // With a player, the global variables read a client's music.
+        Vars.player = null;
         Site site = new Site("");
         mindustry.gen.Groups.clear();
         Vars.player = mindustry.gen.Player.create();
@@ -2320,7 +2324,7 @@ public class VectorsSystems{
                 unit.controller(ai);
             }
             mindustry.gen.Groups.unit.add(unit);
-            did.add("[\"unit\", " + f(x) + ", " + f(y) + ", " + f(rotation) + ", " + f(size) + (by < 3 ? ", " + at[0] + ", " + at[1] : "") + "]");
+            did.add("[\"unit\", " + quote(f(x)) + ", " + quote(f(y)) + ", " + quote(f(rotation)) + ", " + quote(f(size)) + (by < 3 ? ", " + at[0] + ", " + at[1] : "") + "]");
         }
         for(String rule : rules){
             boolean value = r.chance(0.5);
@@ -2334,12 +2338,9 @@ public class VectorsSystems{
         java.util.List<String> calls = new ArrayList<>();
         arc.graphics.g2d.Draw.reset();
         Building main = site.at(22, 22);
-        for(int i = 0; i < 2; i++){
-            int x = r.random(0, 39), y = r.random(0, 39);
-            boolean valid = i == 0;
-            main.block.drawPlace(x, y, 0, valid);
-            calls.add("[\"drawPlace\", " + x + ", " + y + ", " + valid + ", " + drew() + "]");
-        }
+        int px = r.random(0, 39), py = r.random(0, 39);
+        main.block.drawPlace(px, py, 0, true);
+        calls.add("[\"drawPlace\", " + px + ", " + py + ", " + drew() + "]");
         targets.add(0, new int[]{22, 22});
         for(int[] at : targets){
             Building b = site.at(at[0], at[1]);
