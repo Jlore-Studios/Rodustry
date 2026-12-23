@@ -1,13 +1,11 @@
 // Rodustry: original file (GPL-3.0).
 // The picture of what tools/play's client had on the screen (run.sh):
 //   node picture.js widths <folder>          writes widths.json: how wide each letter is, for client.luau
-//   node picture.js draw <folder> <png>      draws shown.json
+//   node picture.js draw <folder>            draws each of shots.json: shown1.json, and so on
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 
-const WIDTH = 960;
-const HEIGHT = 600;
 const FONT = '"DejaVu Sans"';
 // A TextLabel's size is its line's height, and CSS has the letters'.
 const LINE = 1.2;
@@ -159,6 +157,21 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
     for (const child of object.children) add(child, box, width, height);
   };
   for (const child of shown.screen.children) add(child, document.body, WIDTH, HEIGHT);
+
+  // What a phone and Roblox put over it: the notch at either side, and the buttons of the top bar.
+  const cover = (left, top, width, height, color, radius) => {
+    const box = document.createElement('div');
+    box.style.cssText = `position:absolute;left:${left}px;top:${top}px;width:${width}px;height:${height}px;` +
+      `background:${color};border-radius:${radius}px;z-index:2147483647`;
+    document.body.append(box);
+  };
+  if (shown.bar) {
+    const [left, top, width, height] = shown.bar;
+    for (const x of [12, 64, 116]) cover(left + x, top + 7, Math.min(44, width - x), height - 14, 'rgba(90,90,100,0.75)', 22);
+  }
+  for (const [i, x] of [[0, 0], [2, WIDTH - (shown.edges || [])[2]]]) {
+    if ((shown.edges || [])[i]) cover(x, 0, shown.edges[i], HEIGHT, 'rgba(90,90,100,0.45)', 0);
+  }
 }
 
 // The file of an image: the client's own pictures by their numbers.
@@ -170,8 +183,8 @@ function data(folder, name) {
 // Lune writes an empty list as an empty object.
 const list = value => (Array.isArray(value) ? value : []);
 
-function read(folder) {
-  const shown = JSON.parse(fs.readFileSync(path.join(folder, 'shown.json')));
+function read(folder, number) {
+  const shown = JSON.parse(fs.readFileSync(path.join(folder, `shown${number}.json`)));
   const files = {};
   const take = name => {
     if (name && !shown.images[name]) files[name] = data(folder, name);
@@ -189,18 +202,24 @@ function read(folder) {
     image.painted = list(image.painted);
     image.painted.forEach(one => take(one.image));
   }
-  return [shown, files, WIDTH, HEIGHT, FONT, LINE];
+  return [shown, files, ...shown.window, FONT, LINE];
 }
 
 (async () => {
-  const [, , what, folder, picture] = process.argv;
+  const [, , what, folder] = process.argv;
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT } });
+  const page = await browser.newPage();
   if (what === 'widths') {
     fs.writeFileSync(path.join(folder, 'widths.json'), JSON.stringify(await page.evaluate(measure, [FONT, LINE])));
   } else {
-    await page.evaluate(draw, read(folder));
-    await page.screenshot({ path: picture });
+    const shots = JSON.parse(fs.readFileSync(path.join(folder, 'shots.json')));
+    for (let i = 0; i < shots.length; i++) {
+      const shown = read(folder, i + 1);
+      await page.setViewportSize({ width: shown[2], height: shown[3] });
+      await page.setContent('');
+      await page.evaluate(draw, shown);
+      await page.screenshot({ path: shots[i].file });
+    }
   }
   await browser.close();
 })();

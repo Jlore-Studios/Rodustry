@@ -36,7 +36,8 @@ end
 function clients.scenery(player: players.Player, moved: (count: number) -> ()): any
 	local world = player.world
 	local folder = roblox.Instance.new("Folder")
-	world.workspace.CurrentCamera = { ViewportSize = roblox.Vector2.new(1280, 720) }
+	player.camera = { ViewportSize = roblox.Vector2.new(1280, 720) }
+	world.workspace.CurrentCamera = player.camera
 	world.workspace.BulkMoveTo = function(_self: any, parts: { any }, frames: { any })
 		moved(#parts)
 		for i, part in parts do

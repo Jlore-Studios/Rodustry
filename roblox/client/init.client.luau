@@ -80,7 +80,7 @@ local own = HostFiles.new(kept, sounds:files(files.resource, files.has))
 for name, bytes in files.folder("previews/") do
 	own:put(name, bytes)
 end
-local app = HostApplication.new(playerGui, camera, stage.assets, own)
+local app = HostApplication.new(playerGui, stage.assets, own)
 -- What is drawn into buffers is there to read, as for a schematic's preview.
 app.graphics.images = stage.images
 if saving then
