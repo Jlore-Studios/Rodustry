@@ -246,16 +246,14 @@ See [LANES.md](../LANES.md).
     has a phone.
   - `Vars.renderer` draws into `Stage`'s list and the interface into `Screen`'s, each with its own sprites.
   - `Textures` gives the pictures that aren't in the atlas (`sprites/clouds.png`) a name and a size, no pixels.
-    `host/Silence` is a sound engine without sounds, until `view` has one. `host/HostPlatform` is `Vars.platform`.
+    `host/HostPlatform` is `Vars.platform`.
   - The menu says "Rodustry" where upstream has its logo, which isn't ours to use (LICENSES.md), and `Version.RODUSTRY` is
     the version of both ends: **the server calls `Version.init(Version.RODUSTRY)` too**.
   - A click on a dialog nobody has ported errors once in the log, and the game goes on.
-  - `SpriteFrame`'s `culled` makes only what is on the screen of a kept list: the menu's world is 13,700 sprites, and some
-    2,900 show.
   - `DemoScene` and `DemoScreen` are for the specs now: a scene and a dialog without a game.
 
 - Slice 19, `lane/ui-20-upload` (on slice 18): the sprites on Roblox.
-  - `tools/upload` packs the 5,160 sprites on 38 pages of 1024 by 1024, as upstream's packer does, and uploads those and 14
+  - `tools/upload` packs the 5,160 sprites on 38 pages of 1024 by 1024, as upstream's packer does, and uploads those and 22
     single pictures through Open Cloud. It goes on where it stopped, and uploads only what changed.
   - An `Asset` can be on a page (`left`, `top`). `ScreenBackend`, `PartBackend` and `FloorBaker` show the part of it.
   - `tools/upload/icons.luau` has the icon font's characters: upstream's own PNG icons (GPL-3.0), or drawings of ours where
@@ -263,16 +261,23 @@ See [LANES.md](../LANES.md).
   - `tools/files` takes `block_colors.png` along once upstream's packer has made it.
 
 - Slice 20, `lane/ui-21-join` (on slice 19, train 1223-1500, `lane/api-13-snapshots`, `lane/server-04-packs`,
-  `lane/entities-09-join`, `lane/arc-16-save-dialogs` and `lane/systems-08-dialogs`): a player joins the server's world.
+  `lane/entities-09-join`, `lane/arc-16-save-dialogs`, `lane/systems-08-dialogs`, train 1223-1700 and
+  `lane/view-12-planets`): a player joins the server's world.
   - The place's server is the one server nearby: `HostNet.discoverServers` and `pingHost` name it, so upstream's own Join
     dialog lists it under Local Servers. A click there is upstream's `connect`, whose `ConnectPacket` becomes
     `link:enter`. Disconnecting is `link:leave`. A packet that can't be read or handled is shown, and ends the connection.
   - `Join.spec` runs the demo place's server for 90 ticks, keeps what it fires at a player, and gives that to the whole
     client: from the menu into the world, out, and in again.
   - `Kept` and `Packs` run in the client's entry script. `Notices` has what the place tells a player in its own words.
-  - `UI.init` makes 15 more of its dialogs. Six still stand in for themselves.
+  - `UI.init` makes all of its dialogs but two: `SchematicsDialog`, which `arc` has, and `DiscordDialog`, which the port
+    skips. A phone has `MobileInput`.
+  - **Players talk in Roblox's own chat window.** From May 2027 every game must use it, and then no script can read what a
+    player says (docs: "Platform-integrated chat"), so `ChatFragment` can't show it. The game's chat has what the server
+    says, and takes commands. The window stands at the left's middle, clear of the wave and of the game's chat.
+  - **No links.** Roblox opens no web page, and its rules let a game send players to few. The menu has no Discord button and
+    the About dialog only its credits. The game's page on Roblox has to say where the source is (GPL-3.0).
   - Content has its texts now: `ContentData` kept the dump's, which is made without a bundle, so every block and item was
-    called by its internal name.
+    called by its internal name. (`src/core/content/ContentData.luau` is `world`'s file.)
   - A player's name is Roblox's display name, set at each start. The Join dialog's own field for it changes nothing on the
     server.
   - The sprites stay in `ReplicatedStorage.RodustryImages`, for every client, and `Packs` adds to them. As a pack of the
@@ -303,13 +308,9 @@ list what only Studio can show.
 
 The coordinator shared the menus out. This lane still has:
 
-1. The chat: Roblox's own carries what players say (docs/lanes/server.md), shown in `ChatFragment`. Until then Roblox's
-   chat window does it.
-2. The text of message blocks and displays through `client/Printed`.
-3. The dialogs that `UI.init` has a stand-in for, as the other lanes' branches come in: `game` has four
-   (`lane/game-10-planet-dialog`, which waits for one `LoadoutDialog` of two), `arc` `SchematicsDialog`. `DiscordDialog` is
-   nobody's yet.
-4. `MobileInput`, once `ai` has it (`lane/ai-09-mobile`): `Launcher` has a stand-in.
+1. The text of message blocks and displays through `client/Printed`.
+2. `SchematicsDialog` in `UI.init`, once `arc` has it. `LaunchLoadoutDialog` and `UIInit.spec`'s `ABSENT` follow.
+3. Whatever the first try in Studio shows.
 
 `arc` has the general dialogs, `units` the HUD, hints, placement, block config, block inventory, plan config and minimap
 fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their own. A dialog or a fragment is proven as
@@ -317,14 +318,9 @@ fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their
 
 ## Needs
 
-- `saves`: `MapIO` and `Map`, for `MapEditor.beginEdit(map)` and a map's preview colors (`colorFor`).
-- `view`: the loading screen's planet, glow and stencils, which `Screen`
-  doesn't show, and sounds in the place of `host/Silence`.
-- `ai`: `MobileInput`. Until then a phone has the menus and a plain `InputHandler`.
-- The server: `Version.init(Version.RODUSTRY)`, so that both ends name the same version. And what the server says of itself
+- The server (`Version.init` is in `lane/server-05-version`): what the server says of itself
   before a player joins (`NetworkIO.writeServerData`: the map, the wave, the mode), for the Join dialog's card, which says
   "Unknown" for the map until then.
-- `game` and whoever has the other: both ported `LoadoutDialog` (`showInt` and `showStacks`). One has to go.
 
 ## Only Roblox Studio can show
 
