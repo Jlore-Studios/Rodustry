@@ -357,6 +357,27 @@ return {
 		end, TYPED)
 	end,
 
+	["what's chosen from closes with nothing chosen as Java's does"] = function()
+		local O = MapObjectives
+		play("select", function(n)
+			local o: any = if n == 1
+				then O.DestroyBlocksObjective.new(Blocks.router, Team.crux, { Point2.new(1, 2) })
+				else O.FlagObjective.new()
+			if n == 2 then
+				o.markers = { O.TextMarker.new("abc", 80, 160) }
+			elseif n == 3 then
+				local quad = O.QuadMarker.new()
+				for i = 0, 23 do
+					if i % 6 ~= 2 and i % 6 ~= 5 then
+						quad.vertices[i + 1] = i * 1.5 + 1
+					end
+				end
+				o.markers = { quad }
+			end
+			return Seq.with(at(o, 0, 2))
+		end, TYPED)
+	end,
+
 	["each field is annotated as in Java"] = function()
 		local seen = 0
 		for _, types in { MapObjectives.allObjectiveTypes, MapObjectives.allMarkerTypes } do

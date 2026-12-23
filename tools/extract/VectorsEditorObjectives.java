@@ -306,6 +306,27 @@ public class VectorsEditorObjectives{
     }
 
     /** The buttons of the fields, whichever comes: what they open, and the lists that they change. */
+    /** What's chosen from, left with nothing chosen: by going back, and by a click outside, which fades it. */
+    static Case select(){
+        Case c = objectives(n -> {
+            MapObjective o = n == 1 ? new DestroyBlocksObjective(Blocks.router, Team.crux, new Point2(1, 2)) : new FlagObjective();
+            if(n == 2) o.markers = new ObjectiveMarker[]{new TextMarker("abc", 80f, 160f)};
+            if(n == 3){
+                QuadMarker quad = new QuadMarker();
+                for(int i = 0; i < quad.vertices.length; i++) if(i % 6 != 2 && i % 6 != 5) quad.vertices[i] = i * 1.5f + 1f;
+                o.markers = new ObjectiveMarker[]{quad};
+            }
+            return Seq.with(at(o, 0, 2));
+        }, TYPED);
+        Seq<Object> s = new Seq<>();
+        s.addAll("show", 1, "act", 0.5, "icon", 0, "act", 0.5);
+        for(int i = 1; i < 3; i++) s.addAll("other", i, "act", 0.5, "draw", 0, "back", 0, "act", 1, "act", 0, "act", 0, "tell", 0);
+        s.addAll("back", 0, "act", 1, "act", 0, "act", 0, "show", 2, "act", 0.5, "icon", 0, "act", 0.5, "other", 1, "act", 0.1, "draw", 0, "act", 0.5, "x", 5, "y", 5, "down", 0, "up", 0, "act", 0.1, "draw", 0, "act", 0.1, "act", 0.15, "act", 0, "act", 0, "down", 0, "up", 0, "tell", 0, "draw", 0);
+        s.addAll("back", 0, "act", 1, "act", 0, "act", 0, "show", 3, "act", 0.5, "icon", 0, "act", 0.5, "draw", 0, "tell", 0);
+        c.steps = s.toArray(Object.class);
+        return c;
+    }
+
     static Case buttons(){
         Case c = objectives(n -> {
             MapObjective o = switch(n){
@@ -421,6 +442,7 @@ public class VectorsEditorObjectives{
             cases.add("\"mobile\": " + played(mobile()));
             cases.add("\"fields\": " + played(fields()));
             cases.add("\"buttons\": " + played(buttons()));
+            cases.add("\"select\": " + played(select()));
             out.add("\"elements\": [\n" + elements.orderedKeys().toString(",\n") + "\n]").add("\"cases\": " + cases).add("\"annotations\": " + annotations());
         }finally{
             Core.app = app;
