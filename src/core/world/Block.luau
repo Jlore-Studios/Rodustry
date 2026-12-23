@@ -29,8 +29,7 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)":
 --   - Plans from the input handler (findPlan).
---   - Rendering: drawShadow (BlockRenderer), drawPotentialLinks (the nodes' lasers), drawPlaceText (fonts) and
---     createIcons (Pixmap). The TextureRegion fields are nil until load, which a headless game never calls.
+--   - Rendering: drawPotentialLinks (the nodes' lasers), drawPlaceText (fonts) and createIcons (Pixmap). The TextureRegion fields are nil until load, which a headless game never calls.
 --   - UI: the bars' contents (each bar function errors when called; setBars stores them). setStats and setBars'
 --     unit cap stat are live; their bundle text errors where it is read.
 --   - Consumers (world/consumers): the power, liquid and item consumers are ported (consumePower*,
@@ -40,6 +39,7 @@
 --     errors rather than guessing at them.
 local BlockFlag = require("./meta/BlockFlag")
 local BlockGroup = require("./meta/BlockGroup")
+local BlockRenderer = require("../graphics/BlockRenderer")
 local BuildingCacheLayer = require("../graphics/BuildingCacheLayer")
 local BuildVisibility = require("./meta/BuildVisibility")
 local CacheLayer = require("../graphics/CacheLayer")
@@ -663,8 +663,14 @@ function Block.drawBaseCached(self: Block, tile: any)
 	end
 end
 
-function Block.drawShadow(_self: Block, _tile: any)
-	notPorted("BlockRenderer.shadowColor")
+function Block.drawShadow(self: Block, tile: any)
+	Draw.color(0, 0, 0, BlockRenderer.shadowColor.a)
+	Draw.rect(
+		if self.variants == 0 then self.customShadowRegion else variant(tile, self.variantShadowRegions),
+		tile:drawx(),
+		tile:drawy()
+	)
+	Draw.color()
 end
 
 function Block.percentSolid(self: Block, x: number, y: number): number

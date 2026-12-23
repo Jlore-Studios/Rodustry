@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/EnergyFieldAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but drawing, sounds and stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but sounds and stats.
 
 -- Periodically zaps or heals everything in range with chain lightning.
 --
@@ -12,11 +12,15 @@
 -- A building's damage(Team, float) is damageTeam. Units and Damage are other lanes', and error until they land
 -- (entities/units/Needs).
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": draw (rendering)
--- and addStats (Ability's, which errors the same way).
+-- Partial (port/status.json), each missing path erroring "not yet ported": addStats
+-- (Ability's, which errors the same way).
 local Ability = require("./Ability")
+local Draw = require("../../arc/graphics/g2d/Draw")
+local Drawf = require("../../graphics/Drawf")
+local Fill = require("../../arc/graphics/g2d/Fill")
 local Fx = require("../../content/Fx")
 local Layer = require("../../graphics/Layer")
+local Lines = require("../../arc/graphics/g2d/Lines")
 local Mathf = require("../../arc/math/Mathf")
 local Needs = require("../units/Needs")
 local Num = require("../../java/Num")
@@ -38,10 +42,6 @@ export type EnergyFieldAbility = any
 
 -- Upstream's private static scratch list for update.
 EnergyFieldAbility.all = Seq.new()
-
-local function notPorted(what: string): never
-	error(`EnergyFieldAbility: not yet ported ({what})`, 3)
-end
 
 function EnergyFieldAbility.construct(self: EnergyFieldAbility, damage: number?, reload: number?, range: number?)
 	Ability.construct(self)
@@ -94,8 +94,38 @@ function EnergyFieldAbility.new(damage: number?, reload: number?, range: number?
 	return self
 end
 
-function EnergyFieldAbility.draw(_self: EnergyFieldAbility, _unit: any)
-	notPorted("rendering")
+function EnergyFieldAbility.draw(self: EnergyFieldAbility, unit: any)
+	Ability.draw(self, unit)
+
+	Draw.z(self.layer)
+	Draw.color(self.color)
+	Tmp.v1:trns(f32(unit.rotation - 90), self.x, self.y):add(unit.x, unit.y)
+	local rx, ry = Tmp.v1.x, Tmp.v1.y
+	local orbRadius = f32(self.effectRadius * f32(1 + Mathf.absin(self.blinkScl, self.blinkSize)))
+
+	Fill.circle(rx, ry, orbRadius)
+	Draw.color()
+	Fill.circle(rx, ry, f32(orbRadius / 2))
+
+	Lines.stroke(f32(f32(0.7) + Mathf.absin(self.blinkScl, f32(0.7))), self.color)
+
+	for i = 0, self.sectors - 1 do
+		local rot = f32(f32(unit.rotation + f32(f32(i * 360) / self.sectors)) - f32(Time.time * self.rotateSpeed))
+		Lines.arc(rx, ry, f32(orbRadius + 3), self.sectorRad, rot)
+	end
+
+	Lines.stroke(f32(Lines.getStroke() * self.curStroke))
+
+	if self.curStroke > 0 then
+		for i = 0, self.sectors - 1 do
+			local rot = f32(f32(unit.rotation + f32(f32(i * 360) / self.sectors)) + f32(Time.time * self.rotateSpeed))
+			Lines.arc(rx, ry, self.range, self.sectorRad, rot)
+		end
+	end
+
+	Drawf.light(rx, ry, f32(self.range * 1.5), self.color, f32(self.curStroke * f32(0.8)))
+
+	Draw.reset()
 end
 
 function EnergyFieldAbility.update(self: EnergyFieldAbility, unit: any)

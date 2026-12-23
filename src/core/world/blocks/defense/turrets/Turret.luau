@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/Turret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, setStats, limitRange and the drawer; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering, the heat bar and sounds.
 
 -- The turret most turrets extend: it tracks a target in range, turns toward it, warms up,
 -- reloads and fires its shoot pattern with whatever ammo its subclass keeps.
@@ -12,30 +12,49 @@
 --   - The subclasses' limitRange(margin) and limitRange() overloads keep the name in their
 --     own modules and call this limitRange(bullet, margin) or write lifetimes as upstream
 --     does; Java picks between them by argument types, a Luau caller by the class it holds.
+--   - In the building, the fields that share a method's name are unitField and
+--     isShootingField, and rotationField is BaseTurretBuild's.
+--   - A sound that is nil isn't played, but the random pitch upstream draws for it is.
+--   - The unit is UnitTypes.block's, made with the building as upstream's is, since it
+--     takes an entity id. unit.controller() instanceof Player is unit:isPlayer().
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: TurretBuild, upstream's inner class, and its abstract AmmoEntry come
---     with the buildings, and placeEnded turns a placed turret to its tile's rotation
---     through it.
 --   - The drawer: load, icons, drawPlanRegion and getRegionsToOutline delegate to it and
 --     error where it errors (the atlas, rendering), as GenericCrafter's do.
 --   - UI: setBars' heat bar is stored under its name, its contents error,
 --     as every bar's do. Rendering: drawPlace's minimum-range ring, past BaseTurret's.
 --   - The sounds are nil, as every block's are.
 local BaseTurret = require("./BaseTurret")
+local Angles = require("../../../../arc/math/Angles")
 local Block = require("../../../Block")
+local BlockStatus = require("../../../meta/BlockStatus")
+local Building: any = require("../../../../entities/Building")
+local ControlBlock = require("../../ControlBlock")
 local DrawTurret = require("../../../draw/DrawTurret")
+local Effect: any = require("../../../../entities/Effect")
+local EventType = require("../../../../game/EventType")
+local Events = require("../../../../arc/Events")
 local Fx = require("../../../../content/Fx")
+local LAccess = require("../../../../logic/LAccess")
+local Mathf = require("../../../../arc/math/Mathf")
 local Num = require("../../../../java/Num")
 local Pal = require("../../../../graphics/Pal")
 local ReloadTurret = require("./ReloadTurret")
+local Seq = require("../../../../arc/struct/Seq")
 local ShootPattern = require("../../../../entities/pattern/ShootPattern")
+local Sized = require("../../../../entities/Sized")
 local Sounds = require("../../../../gen/Sounds")
 local Stat = require("../../../meta/Stat")
 local StatUnit = require("../../../meta/StatUnit")
+local Team = require("../../../../game/Team")
+local Time = require("../../../../arc/util/Time")
+local Tmp = require("../../../../arc/util/Tmp")
 local UnitSorts = require("../../../../entities/UnitSorts")
 local Vars = require("../../../../Vars")
+local Vec2 = require("../../../../arc/math/geom/Vec2")
+local World = require("../../../../core/World")
 
 local f32 = Num.f32
+local Trigger = EventType.Trigger
 
 local Turret = setmetatable({}, ReloadTurret)
 Turret.__index = Turret
@@ -47,6 +66,34 @@ Turret.logicControlCooldown = 60 * 2
 
 local function notPorted(what: string): never
 	error(`Turret: not yet ported ({what})`, 3)
+end
+
+-- These modules use the turrets, or are other lanes' still, so they are required on first use.
+local function units(): any
+	return (require :: any)("../../../../entities/Units")
+end
+
+local function predict(): any
+	return (require :: any)("../../../../entities/Predict")
+end
+
+local function unitTypes(): any
+	return (require :: any)("../../../../content/UnitTypes")
+end
+
+local function fogControl(): any
+	return (Vars :: any).fogControl or notPorted("Vars.fogControl")
+end
+
+-- Java's instanceof one of the generated interfaces.
+local function has(x: any, component: string): boolean
+	return type(x) == "table" and x.components ~= nil and x.components[component] == true
+end
+
+local function playSound(sound: any, x: number, y: number, pitch: number, volume: number)
+	if sound ~= nil then
+		sound:at(x, y, pitch, volume)
+	end
 end
 
 function Turret.construct(self: Turret, name: string)
@@ -264,8 +311,753 @@ function Turret.rotatedOutput(_self: Turret, _x: number, _y: number): boolean
 	return false
 end
 
-function Turret.placeEnded(_self: Turret, _tile: any, _builder: any, _rotation: number, _config: any)
-	notPorted("buildings")
+function Turret.placeEnded(self: Turret, tile: any, builder: any, rotation: number, config: any)
+	ReloadTurret.placeEnded(self, tile, builder, rotation, config)
+	if self.rotate and Building.instanceOf(tile.build, Turret.TurretBuild) then
+		tile.build.rotationField = tile.build:rotdeg()
+	end
+end
+
+-- Upstream's abstract static class AmmoEntry: how much of one ammo a turret holds. A subclass gives type(), its bullet.
+local AmmoEntry: any = {}
+AmmoEntry.__index = AmmoEntry
+Turret.AmmoEntry = AmmoEntry
+
+function AmmoEntry.construct(self: any)
+	self.amount = 0
+end
+
+function AmmoEntry.type(_self: any): any
+	error("AmmoEntry.type is abstract")
+end
+
+-- Upstream's static class BulletEntry: a bullet a continuous turret keeps in front of its barrel.
+local BulletEntry: any = {}
+BulletEntry.__index = BulletEntry
+Turret.BulletEntry = BulletEntry
+
+function BulletEntry.new(bullet: any, x: number, y: number, rotation: number, life: number): any
+	return setmetatable({ bullet = bullet, x = x, y = y, rotation = rotation, life = life }, BulletEntry)
+end
+
+-- Upstream's inner class TurretBuild (ControlBlock).
+local ReloadTurretBuild: any = ReloadTurret.ReloadTurretBuild
+local TurretBuild: any = setmetatable({}, ReloadTurretBuild)
+TurretBuild.__index = TurretBuild
+Turret.TurretBuild = TurretBuild
+Turret.buildClass = TurretBuild
+TurretBuild[ControlBlock :: any] = true
+TurretBuild.isControlled = ControlBlock.isControlled
+TurretBuild.shouldAutoTarget = ControlBlock.shouldAutoTarget
+
+function TurretBuild.construct(self: any, block: any)
+	ReloadTurretBuild.construct(self, block)
+	--TODO storing these as instance variables is horrible design
+	-- Turret sprite offset, based on recoil. Updated every frame.
+	self.recoilOffset = Vec2.new()
+
+	self.ammo = Seq.new()
+	self.totalAmmo = 0
+	self.curRecoil = 0
+	self.heat = 0
+	self.logicControlTime = -1
+	self.curRecoils = nil
+	self.shootWarmup = 0
+	self.charge = 0
+	self.warmupHold = 0
+	self.totalShots = 0
+	self.barrelCounter = 0
+	self.logicShooting = false
+	self.target = nil
+	self.targetPos = Vec2.new()
+	self.unitField = unitTypes().block:create(self.team)
+	self.wasShooting = false
+	self.isShootingField = false
+	self.queuedBullets = 0
+
+	self.heatReq = 0
+	self.sideHeat = { 0, 0, 0, 0 }
+
+	self.soundLoop = if block.loopSound == nil then nil else notPorted("audio")
+
+	self.lastRangeChange = 0
+end
+
+function TurretBuild.remove(self: any)
+	ReloadTurretBuild.remove(self)
+	if self.soundLoop ~= nil then
+		self.soundLoop:stop()
+	end
+end
+
+function TurretBuild.onDestroyed(self: any)
+	ReloadTurretBuild.onDestroyed(self)
+	if self.soundLoop ~= nil then
+		self.soundLoop:stop()
+	end
+end
+
+function TurretBuild.getAmmoContent(_self: any): any
+	return nil
+end
+
+-- Ammo as a fraction of capacity; used for direct turret control HUD.
+function TurretBuild.getAmmoFraction(_self: any): number
+	return 1
+end
+
+function TurretBuild.estimateDps(self: any): number
+	if not self:hasAmmo() then
+		return 0
+	end
+	local block, ammo = self.block, self:peekAmmo()
+	local rate = f32(f32(block.shoot.shots / block.reload) * 60)
+	local dps = f32(rate * (if ammo == nil then 0 else ammo:estimateDPS()))
+	return f32(f32(dps * self.potentialEfficiency) * self.timeScale)
+end
+
+function TurretBuild.minRange(self: any): number
+	local ammo = self:peekAmmo()
+	if ammo ~= nil then
+		return f32(self.block.minRange + ammo.minRangeChange)
+	end
+	return self.block.minRange
+end
+
+function TurretBuild.range(self: any): number
+	local ammo = self:peekAmmo()
+	if ammo ~= nil then
+		return f32(self.block.range + ammo.rangeChange)
+	end
+	return self.block.range
+end
+
+function TurretBuild.trackingRange(self: any): number
+	return f32(f32(self:range() + self.block.trackingRange) - self.block.range)
+end
+
+function TurretBuild.warmup(self: any): number
+	return self.shootWarmup
+end
+
+function TurretBuild.drawrot(self: any): number
+	return f32(self.rotationField - 90)
+end
+
+function TurretBuild.shouldConsume(self: any): boolean
+	return self.isShootingField or self.reloadCounter < self.block.reload
+end
+
+function TurretBuild.status(self: any): any
+	if self.enabled and not self:hasAmmo() then
+		return BlockStatus.noInput
+	end
+
+	return ReloadTurretBuild.status(self)
+end
+
+function TurretBuild.canControl(self: any): boolean
+	return self.block.playerControllable
+end
+
+function TurretBuild.control(self: any, access: any, p1: number, p2: number?, p3: number?, p4: number?)
+	if access == LAccess.shoot and not self.unitField:isPlayer() then
+		self.targetPos:set(World.unconv(f32(p1)), World.unconv(f32(p2 :: number)))
+		self.logicControlTime = Turret.logicControlCooldown
+		self.logicShooting = not Mathf.zero(p3 :: number)
+	end
+
+	ReloadTurretBuild.control(self, access, p1, p2, p3, p4)
+end
+
+function TurretBuild.controlObject(self: any, access: any, p1: any, p2: number?, p3: number?, p4: number?)
+	if access == LAccess.shootp and (self.unitField == nil or not self.unitField:isPlayer()) then
+		self.logicControlTime = Turret.logicControlCooldown
+		self.logicShooting = not Mathf.zero(p2 :: number)
+
+		if has(p1, "PosComp") then
+			self:targetPosition(p1)
+		end
+	end
+
+	ReloadTurretBuild.controlObject(self, access, p1, p2, p3, p4)
+end
+
+function TurretBuild.sense(self: any, sensor: any): number
+	if sensor == LAccess.ammo then
+		return self.totalAmmo
+	elseif sensor == LAccess.ammoCapacity then
+		return self.block.maxAmmo
+	elseif sensor == LAccess.rotation then
+		return self.rotationField
+	elseif sensor == LAccess.shootX then
+		return World.conv(self.targetPos.x)
+	elseif sensor == LAccess.shootY then
+		return World.conv(self.targetPos.y)
+	elseif sensor == LAccess.shooting then
+		return if self.isShootingField then 1 else 0
+	elseif sensor == LAccess.progress then
+		return self:progress()
+	end
+	return ReloadTurretBuild.sense(self, sensor)
+end
+
+function TurretBuild.fogRadius(self: any): number
+	local block = self.block
+	local change = if self:hasAmmo() then self:peekAmmo().rangeChange else 0
+	return f32(f32(f32(block.range + change) / Vars.tilesize) * block.fogRadiusMultiplier)
+end
+
+function TurretBuild.progress(self: any): number
+	return Mathf.clamp(f32(self.reloadCounter / self.block.reload))
+end
+
+function TurretBuild.isShooting(self: any): boolean
+	return self.isShootingField
+end
+
+function TurretBuild.unit(self: any): any
+	--make sure stats are correct
+	self.unitField:setTile(self)
+	self.unitField:setTeam(self.team)
+	return self.unitField
+end
+
+function TurretBuild.controlled(self: any): boolean
+	return self.unitField:isPlayer()
+end
+
+function TurretBuild.logicControlled(self: any): boolean
+	return self.logicControlTime > 0
+end
+
+function TurretBuild.isActive(self: any): boolean
+	return (self.target ~= nil or self.wasShooting) and self.enabled and self.activationTimer <= 0
+end
+
+function TurretBuild.targetPosition(self: any, pos: any)
+	if not self:hasAmmo() or pos == nil then
+		return
+	end
+	local block = self.block
+	local bullet = self:peekAmmo()
+
+	local offset = Tmp.v1:setZero()
+
+	--when delay is accurate, assume unit has moved by chargeTime already
+	if block.accurateDelay and not block.moveWhileCharging and has(pos, "HitboxComp") then
+		offset:set(pos.deltaX, pos.deltaY):scl(f32(block.shoot.firstShotDelay / Time.delta))
+	end
+
+	if block.predictTarget and bullet.speed >= f32(0.01) then
+		self.targetPos:set(predict().intercept(self, pos, offset.x, offset.y, bullet.speed))
+	else
+		self.targetPos:set(pos)
+	end
+
+	if self.targetPos:isZero() then
+		self.targetPos:set(pos)
+	end
+end
+
+function TurretBuild.draw(self: any)
+	self.block.drawer:draw(self)
+end
+
+function TurretBuild.drawSelect(self: any)
+	ReloadTurretBuild.drawSelect(self)
+
+	if self.block.drawMinRange then
+		notPorted("rendering")
+	end
+end
+
+function TurretBuild.updateTile(self: any)
+	local block, unit = self.block, self.unitField
+	if not self:validateTarget() then
+		self.target = nil
+	end
+	self.isShootingField = block.alwaysShooting
+		or (
+			if unit:isPlayer()
+				then unit.isShooting
+				elseif self:logicControlled() then self.logicShooting
+				else self.target ~= nil
+		)
+
+	if unit:isPlayer() then --there's no reason to update this when a player isn't controlling it
+		unit.ammo = self:getAmmoFraction()
+	end
+
+	if self.soundLoop ~= nil then
+		self.soundLoop:update(self.x, self.y, self:shouldActiveSound(), self:activeSoundVolume())
+	end
+
+	local warmupTarget = if (self.isShootingField and self:canConsume()) or self:charging() then 1 else 0
+	if warmupTarget > 0 and not self:controlled() then
+		self.warmupHold = 1
+	end
+	if self.warmupHold > 0 then
+		self.warmupHold = f32(self.warmupHold - f32(Time.delta / block.warmupMaintainTime))
+		warmupTarget = 1
+	end
+
+	local warmupSpeed = f32(block.shootWarmupSpeed * (if warmupTarget > 0 then self.efficiency else 1))
+	if block.linearWarmup then
+		self.shootWarmup = Mathf.approachDelta(self.shootWarmup, warmupTarget, warmupSpeed)
+	else
+		self.shootWarmup = Mathf.lerpDelta(self.shootWarmup, warmupTarget, warmupSpeed)
+	end
+
+	self.wasShooting = false
+
+	self.curRecoil = Mathf.approachDelta(self.curRecoil, 0, f32(1 / block.recoilTime))
+	if block.recoils > 0 then
+		if self.curRecoils == nil then
+			self.curRecoils = table.create(block.recoils, 0)
+		end
+		for i = 1, block.recoils do
+			self.curRecoils[i] = Mathf.approachDelta(self.curRecoils[i], 0, f32(1 / block.recoilTime))
+		end
+	end
+	self.heat = Mathf.approachDelta(self.heat, 0, f32(1 / block.cooldownTime))
+	self.charge = if self:charging()
+		then Mathf.approachDelta(self.charge, 1, f32(1 / block.shoot.firstShotDelay))
+		else 0
+
+	unit:setTile(self)
+	unit.rotation = self.rotationField
+	unit:setTeam(self.team)
+	self.recoilOffset:trns(self.rotationField, f32(-Mathf.pow(self.curRecoil, block.recoilPow) * block.recoil))
+
+	if self.logicControlTime > 0 then
+		self.logicControlTime = f32(self.logicControlTime - Time.delta)
+	end
+
+	if block.heatRequirement > 0 then
+		self.heatReq = self:calculateHeat(self.sideHeat)
+	end
+
+	if block.rotate then
+		--sync underlying rotation; 0-3 rotation is a shadowed field
+		self.rotation = Mathf.modInt(Mathf.round(f32(self.rotationField / 90)), 4)
+	end
+
+	self:handleReload()
+
+	if Vars.state.rules.fog then
+		local newRange = if self:hasAmmo() then self:peekAmmo().rangeChange else 0
+		if newRange ~= self.lastRangeChange then
+			self.lastRangeChange = newRange
+			fogControl():forceUpdate(self.team, self)
+		end
+	end
+
+	if self.activationTimer > 0 then
+		self.activationTimer = f32(self.activationTimer - Time.delta)
+		return
+	end
+
+	if self:hasAmmo() then
+		if self.reloadCounter ~= self.reloadCounter then
+			self.reloadCounter = 0
+		end
+
+		if
+			self:timer(block.timerTarget, if self.target ~= nil then block.newTargetInterval else block.targetInterval)
+		then
+			self:findTarget()
+		end
+
+		if self:validateTarget() then
+			local canShoot
+
+			if self:controlled() then --player behavior
+				self.targetPos:set(unit.aimX, unit.aimY)
+				canShoot = unit.isShooting
+			elseif self:logicControlled() then --logic behavior
+				canShoot = self.logicShooting
+			else --default AI behavior
+				local target = self.target
+				self:targetPosition(target)
+
+				if self.rotationField ~= self.rotationField then
+					self.rotationField = 0
+				end
+				local size = if target.hitSize ~= nil then f32(Sized.hitSize(target) / f32(1.9)) else 0
+				canShoot = self:within(target, f32(self:range() + size))
+			end
+
+			if not self:controlled() then
+				unit.aimX = self.targetPos.x
+				unit.aimY = self.targetPos.y
+			end
+
+			local targetRot = self:angleTo(self.targetPos)
+
+			if self:shouldTurn() then
+				self:turnToTarget(targetRot)
+			end
+
+			if
+				not block.alwaysShooting
+				and Angles.angleDist(self.rotationField, targetRot) < block.shootCone
+				and canShoot
+			then
+				self.wasShooting = true
+				self:updateShooting()
+			end
+		else
+			self.target = nil
+		end
+
+		if block.alwaysShooting then
+			self.wasShooting = true
+			self:updateShooting()
+		end
+	end
+end
+
+function TurretBuild.handleLiquid(self: any, source: any, liquid: any, amount: number)
+	if self.block.coolant ~= nil and self.liquids:currentAmount() <= f32(0.001) then
+		Events.fire(Trigger.turretCool)
+	end
+
+	ReloadTurretBuild.handleLiquid(self, source, liquid, amount)
+end
+
+function TurretBuild.canConsume(self: any): boolean
+	if self.block.heatRequirement > 0 and self.heatReq <= 0 then
+		return false
+	end
+	return ReloadTurretBuild.canConsume(self)
+end
+
+function TurretBuild.validateTarget(self: any): boolean
+	return not units().invalidateTarget(
+		self.target,
+		if self:canHeal() then Team.derelict else self.team,
+		self.x,
+		self.y
+	) or self:controlled() or self:logicControlled()
+end
+
+function TurretBuild.canHeal(self: any): boolean
+	return self.block.targetHealing and self:hasAmmo() and self:peekAmmo().collidesTeam and self:peekAmmo():heals()
+end
+
+function TurretBuild.findEnemy(self: any, range: number): any
+	local block = self.block
+	local ammo = self:peekAmmo()
+	local sort = if ammo.unitSort ~= UnitSorts.closest then ammo.unitSort else block.unitSort
+	if block.targetAir and not block.targetGround then
+		return units().bestEnemy(self.team, self.x, self.y, range, function(e: any): boolean
+			return not e.dead and not e:isGrounded() and block.unitFilter(e)
+		end, sort)
+	else
+		local buildings = block.targetGround and block.targetBlocks and (ammo == nil or ammo.targetBlocks)
+		local missiles = ammo == nil or ammo.targetMissiles
+		return units().bestTarget(self.team, self.x, self.y, range, function(e: any): boolean
+			return not e.dead
+				and block.unitFilter(e)
+				and (e:isGrounded() or block.targetAir)
+				and (not e:isGrounded() or block.targetGround)
+				and (missiles or not has(e, "TimedKillComp"))
+		end, function(b: any): boolean
+			return buildings and block.buildingFilter(b)
+		end, sort)
+	end
+end
+
+function TurretBuild.findTarget(self: any)
+	local trackRange, range = self:trackingRange(), self:range()
+
+	self.target = self:findEnemy(range)
+	--find another target within the tracking range, but only if there's nothing else (always prioritize standard target)
+	if not Mathf.equal(trackRange, range) and self.target == nil then
+		self.target = self:findEnemy(trackRange)
+	end
+
+	if self.target == nil and self:canHeal() then
+		self.target = units().findAllyTile(self.team, self.x, self.y, range, function(b: any): boolean
+			return b:damaged() and b ~= self
+		end)
+	end
+end
+
+function TurretBuild.turnToTarget(self: any, targetRot: number)
+	self.rotationField = Angles.moveToward(
+		self.rotationField,
+		targetRot,
+		f32(f32(self.block.rotateSpeed * self:delta()) * self.potentialEfficiency)
+	)
+end
+
+function TurretBuild.shouldTurn(self: any): boolean
+	return self.block.moveWhileCharging or not self:charging()
+end
+
+function TurretBuild.updateEfficiencyMultiplier(self: any)
+	local block = self.block
+	if block.heatRequirement > 0 then
+		local least = if self:cheating() then 1 else 0
+		self.efficiency = f32(
+			self.efficiency
+				* Num.min(Num.max(f32(self.heatReq / block.heatRequirement), least), block.maxHeatEfficiency)
+		)
+	end
+end
+
+-- Consume ammo and return a type.
+function TurretBuild.useAmmo(self: any): any
+	if self:cheating() then
+		return self:peekAmmo()
+	end
+
+	local ammoPerShot = self.block.ammoPerShot
+	local entry = self.ammo:peek()
+	entry.amount -= ammoPerShot
+	if entry.amount <= 0 then
+		self.ammo:pop()
+	end
+	self.totalAmmo -= ammoPerShot
+	self.totalAmmo = math.max(self.totalAmmo, 0)
+	return entry:type()
+end
+
+-- Returns the ammo type that will be returned if useAmmo is called.
+function TurretBuild.peekAmmo(self: any): any
+	return if self.ammo.size == 0 then nil else self.ammo:peek():type()
+end
+
+-- Returns whether the turret has ammo.
+function TurretBuild.hasAmmo(self: any): boolean
+	local ammo, ammoPerShot = self.ammo, self.block.ammoPerShot
+	--skip first entry if it has less than the required amount of ammo
+	if ammo.size >= 2 and ammo:peek().amount < ammoPerShot then
+		for i = 0, ammo.size - 1 do
+			if ammo:get(i).amount >= ammoPerShot then
+				ammo:swap(ammo.size - 1, i)
+				break
+			end
+		end
+	end
+
+	--used for "side-ammo" like gas in some turrets
+	if not self:canConsume() then
+		return false
+	end
+
+	return ammo.size > 0 and (ammo:peek().amount >= ammoPerShot or self:cheating())
+end
+
+function TurretBuild.charging(self: any): boolean
+	return self.queuedBullets > 0 and self.block.shoot.firstShotDelay > 0
+end
+
+function TurretBuild.handleReload(self: any)
+	--turret always reloads regardless of whether it's targeting something
+	if (self.block.reloadWhileCharging or not self:charging()) and self.reloadCounter < self.block.reload then
+		--update the two reload related methods
+		self:updateReload()
+		self:updateCooling()
+	end
+end
+
+function TurretBuild.updateReload(self: any)
+	self.reloadCounter =
+		f32(self.reloadCounter + f32(f32(self:delta() * self:ammoReloadMultiplier()) * self:baseReloadSpeed()))
+end
+
+function TurretBuild.ammoReloadMultiplier(self: any): number
+	return if self:hasAmmo() then self:peekAmmo().reloadMultiplier else 1
+end
+
+function TurretBuild.updateShooting(self: any)
+	local block = self.block
+	if self.reloadCounter >= block.reload and not self:charging() and self.shootWarmup >= block.minWarmup then
+		local ammo = self:peekAmmo()
+
+		self:shoot(ammo)
+
+		self.reloadCounter = math.fmod(self.reloadCounter, block.reload)
+	end
+end
+
+function TurretBuild.shoot(self: any, bulletType: any)
+	local block = self.block
+	local angle = f32(self.rotationField - 90)
+	local bulletX = f32(self.x + Angles.trnsx(angle, block.shootX, block.shootY))
+	local bulletY = f32(self.y + Angles.trnsy(angle, block.shootX, block.shootY))
+
+	if block.shoot.firstShotDelay > 0 then
+		playSound(block.chargeSound, bulletX, bulletY, Mathf.random(block.soundPitchMin, block.soundPitchMax), 1)
+		bulletType.chargeEffect:at(bulletX, bulletY, self.rotationField)
+	end
+
+	local pattern = if bulletType.shootPattern ~= nil then bulletType.shootPattern else block.shoot
+
+	pattern:shoot(
+		self.barrelCounter,
+		function(xOffset: number, yOffset: number, shotAngle: number, delayTicks: number, mover: any)
+			self.queuedBullets += 1
+			local barrel = self.barrelCounter
+
+			if delayTicks > 0 then
+				Time.run(delayTicks, function()
+					--hack: make sure the barrel is the same as what it was when the bullet was queued to fire
+					local prev = self.barrelCounter
+					self.barrelCounter = barrel
+					self:bullet(bulletType, xOffset, yOffset, shotAngle, mover)
+					self.barrelCounter = prev
+				end)
+			else
+				self:bullet(bulletType, xOffset, yOffset, shotAngle, mover)
+			end
+		end,
+		function()
+			self.barrelCounter += 1
+		end
+	)
+
+	if block.consumeAmmoOnce then
+		self:useAmmo()
+	end
+end
+
+function TurretBuild.bullet(
+	self: any,
+	bulletType: any,
+	xOffset: number,
+	yOffset: number,
+	angleOffset: number,
+	mover: any
+)
+	local block = self.block
+	self.queuedBullets -= 1
+
+	if self.dead or (not block.consumeAmmoOnce and not self:hasAmmo()) then
+		return
+	end
+
+	local rotation = self.rotationField
+	local angle = f32(rotation - 90)
+	local xSpread = Mathf.range(block.xRand)
+	local sideX, sideY = f32(f32(block.shootX + xOffset) + xSpread), f32(block.shootY + yOffset)
+	local bulletX = f32(self.x + Angles.trnsx(angle, sideX, sideY))
+	local bulletY = f32(self.y + Angles.trnsy(angle, sideX, sideY))
+	local shootAngle = f32(f32(rotation + angleOffset) + Mathf.range(f32(block.inaccuracy + bulletType.inaccuracy)))
+
+	local baseLife = f32(f32(f32(1 - block.lifeRnd) + Mathf.random(block.lifeRnd)) + block.extraLife)
+	local lifeScl = baseLife
+	if bulletType.scaleLife then
+		local dst = Mathf.dst(bulletX, bulletY, self.targetPos.x, self.targetPos.y)
+		lifeScl = Mathf.clamp(
+			f32(f32(f32(baseLife + block.scaleLifetimeOffset) * dst) / bulletType.range),
+			f32(self:minRange() / bulletType.range),
+			f32(self:range() / bulletType.range)
+		)
+	end
+
+	--TODO aimX / aimY for multi shot turrets?
+	self:handleBullet(
+		bulletType:create(
+			self,
+			self.team,
+			bulletX,
+			bulletY,
+			shootAngle,
+			-1,
+			f32(f32(f32(1 - block.velocityRnd) + Mathf.random(block.velocityRnd)) + block.extraVelocity),
+			lifeScl,
+			nil,
+			mover,
+			self.targetPos.x,
+			self.targetPos.y
+		),
+		xOffset,
+		yOffset,
+		f32(shootAngle - rotation)
+	)
+
+	local shootEffect = if block.shootEffect == nil then bulletType.shootEffect else block.shootEffect
+	shootEffect:at(bulletX, bulletY, f32(rotation + angleOffset), bulletType.hitColor)
+	local smokeEffect = if block.smokeEffect == nil then bulletType.smokeEffect else block.smokeEffect
+	smokeEffect:at(bulletX, bulletY, f32(rotation + angleOffset), bulletType.hitColor)
+	playSound(
+		if bulletType.shootSound ~= nil then bulletType.shootSound else block.shootSound,
+		bulletX,
+		bulletY,
+		Mathf.random(block.soundPitchMin, block.soundPitchMax),
+		block.shootSoundVolume
+	)
+
+	block.ammoUseEffect:at(
+		f32(self.x - Angles.trnsx(rotation, block.ammoEjectBack)),
+		f32(self.y - Angles.trnsy(rotation, block.ammoEjectBack)),
+		f32(rotation * Mathf.sign(xOffset))
+	)
+
+	if block.shake > 0 then
+		Effect.shake(block.shake, block.shake, self)
+	end
+
+	self.curRecoil = 1
+	if block.recoils > 0 then
+		self.curRecoils[Num.imod(self.barrelCounter, block.recoils) + 1] = 1
+	end
+	self.heat = 1
+	self.totalShots += 1
+
+	if not block.consumeAmmoOnce then
+		self:useAmmo()
+	end
+end
+
+function TurretBuild.handleBullet(
+	_self: any,
+	_bullet: any,
+	_offsetX: number,
+	_offsetY: number,
+	_angleOffset: number
+)
+end
+
+function TurretBuild.activeSoundVolume(self: any): number
+	return self.shootWarmup
+end
+
+function TurretBuild.shouldActiveSound(self: any): boolean
+	return self.shootWarmup > f32(0.01) and self.block.loopSound ~= nil
+end
+
+function TurretBuild.write(self: any, write: any)
+	ReloadTurretBuild.write(self, write)
+	write:f(self.reloadCounter)
+	write:f(self.rotationField)
+end
+
+function TurretBuild.read(self: any, read: any, revision: number)
+	ReloadTurretBuild.read(self, read, revision)
+
+	if revision >= 1 then
+		self.reloadCounter = read:f()
+		self.rotationField = read:f()
+	end
+end
+
+function TurretBuild.version(_self: any): number
+	return 1
+end
+
+function TurretBuild.readSync(self: any, read: any, revision: number)
+	--maintain rotation and reload when syncing so clients don't see turrets snapping around
+	local oldRot, oldReload = self.rotationField, self.reloadCounter
+
+	self:readAll(read, revision)
+
+	self.rotationField = oldRot
+	self.reloadCounter = oldReload
 end
 
 -- Whether x is a Turret: its class, or a superclass of its class, is Turret.

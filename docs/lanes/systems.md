@@ -14,7 +14,7 @@ See [LANES.md](../LANES.md). This lane owns `logic/` and `world/blocks/logic`.
 - **Slice 3, live worlds** (`lane/systems-03-effects`): `ucontrol`, `ulocate`, `radar`, `uradar`, `spawn`, `bullet`,
   `effect`, `explosion`, `spawnwave`, `setmarker`, `makemarker`, `weatherset`, and InputHandler's static methods on items,
   liquids and payloads, which `Call` runs. `logicworld.json` and `logicweather.json` have Java's answers: every unit,
-  building, bullet, marker, variable and random number after each step. `tests/core/logic/LogicWorld.spec.luau` replays 57
+  building, bullet, marker, variable and random number after each step. `tests/core/logic/LogicWorld.spec.luau` replays 62
   worlds.
 - **Slice 4, the editor** (`lane/systems-04-editor`): every statement's UI, the canvas, LogicDialog and GlobalVarsDialog,
   as data for the Roblox layer to draw (`src/core/logic/EditorUi.luau`). Upstream's real editor runs headless in
@@ -46,8 +46,8 @@ Decisions, each also in its module's header:
 ## Needs
 
 - `game`: Teams.updateTeamStats (`lane/game-03-universe`), `units` and `entities`: UnitType and the unit classes,
-  `bullets`: BulletType.create, `defense`: ItemTurretBuild. Most worlds of LogicWorld.spec stop at one of the last three
-  (its `WAITS`), and run to their end once they land.
+  `bullets`: BulletType.create. Most worlds of LogicWorld.spec stop at one of the last two (its `WAITS`), and run to their
+  end once they land.
 - `mod`: MapLocales for `localeprint` and a mission text's `@`.
 - `view`: the logic font's metrics for `draw print`; the client's camera and messages.
 

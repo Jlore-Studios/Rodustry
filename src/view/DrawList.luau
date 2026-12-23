@@ -125,7 +125,9 @@ local function emit(self: DrawList, r: number)
 	local count = self.count + 1
 	self.count = count
 	self.order[count] = r
-	self.shaders[r + 1] = self.customShader or false
+	local shader = self.customShader
+	-- One whose parameters change from draw to draw gives a copy of them (Shaders.capture).
+	self.shaders[r + 1] = if shader == nil then false elseif shader.capture then shader:capture() else shader
 end
 
 -- Draws a record now, or has it wait for the flush.
@@ -303,7 +305,7 @@ function DrawList.setTransform(self: DrawList, transform: any)
 end
 
 function DrawList.blit(self: DrawList, texture: any?, shader: any)
-	step(self, DrawList.BLIT, { texture = texture, shader = shader })
+	step(self, DrawList.BLIT, { texture = texture, shader = if shader.capture then shader:capture() else shader })
 end
 
 function DrawList.stencil(self: DrawList, what: string)

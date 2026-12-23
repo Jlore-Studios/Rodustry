@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/LiquidTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init and setStats; no building.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: all of it.
 
 -- A turret fed liquids, each accepted liquid firing its own bullet type, one unit of
 -- liquid per ammo multiplier spent a shot. With an extinguishing liquid aboard it puts
@@ -12,18 +12,25 @@
 -- The translation: ammo takes its liquid, bullet pairs as one Luau array, as a Java
 -- varargs parameter does (CLAUDE.md rule 3), and init first puts a dumped ammoTypes back
 -- in its ObjectMap (adoptAmmoTypes, port-only, as ItemTurret's does).
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: LiquidTurretBuild, upstream's inner class, comes with the buildings,
---     and with it the fire hunting.
---   - The loop and shoot sounds are nil, as every block's are.
+-- The loop and shoot sounds are nil, as every block's are.
 local ConsumeLiquidFilter = require("../../../consumers/ConsumeLiquidFilter")
 local Fx = require("../../../../content/Fx")
+local LAccess = require("../../../../logic/LAccess")
 local Num = require("../../../../java/Num")
 local ObjectMap = require("../../../../arc/struct/ObjectMap")
 local Sounds = require("../../../../gen/Sounds")
 local Stat = require("../../../meta/Stat")
 local StatValues = require("../../../meta/StatValues")
 local Turret = require("./Turret")
+local Vars = require("../../../../Vars")
+local World = require("../../../../core/World")
+
+local f32 = Num.f32
+
+-- The bullets lane's, required on first use.
+local function fires(): any
+	return (require :: any)("../../../../entities/Fires")
+end
 
 local LiquidTurret = setmetatable({}, Turret)
 LiquidTurret.__index = LiquidTurret
@@ -90,6 +97,105 @@ function LiquidTurret.init(self: LiquidTurret)
 	end
 
 	Turret.init(self)
+end
+
+-- Upstream's inner class LiquidTurretBuild.
+local TurretBuild: any = Turret.TurretBuild
+local LiquidTurretBuild: any = setmetatable({}, TurretBuild)
+LiquidTurretBuild.__index = LiquidTurretBuild
+LiquidTurret.LiquidTurretBuild = LiquidTurretBuild
+LiquidTurret.buildClass = LiquidTurretBuild
+
+function LiquidTurretBuild.shouldActiveSound(self: any): boolean
+	return self.wasShooting and self.enabled
+end
+
+function LiquidTurretBuild.getAmmoContent(self: any): any
+	return if self.liquids ~= nil and self.liquids:currentAmount() > 0 then self.liquids:current() else nil
+end
+
+function LiquidTurretBuild.getAmmoFraction(self: any): number
+	return f32(self.liquids:currentAmount() / self.block.liquidCapacity)
+end
+
+function LiquidTurretBuild.senseObject(self: any, sensor: any): any
+	if sensor == LAccess.currentAmmoType then
+		return self.liquids:current()
+	end
+	return TurretBuild.senseObject(self, sensor)
+end
+
+function LiquidTurretBuild.findTarget(self: any)
+	local block = self.block
+	if block.extinguish and self.liquids:current():canExtinguish() then
+		local Fires = fires()
+		local tx, ty = World.toTile(self.x), World.toTile(self.y)
+		local result: any = nil
+		local mindst = 0
+		local tr = Num.toInt(f32(block.range / Vars.tilesize))
+		for x = -tr, tr do
+			for y = -tr, tr do
+				local other = Vars.world:tile(x + tx, y + ty)
+				local fire = Fires.get(x + tx, y + ty)
+				local dst = if fire == nil then 0 else self:dst2(fire)
+				--do not extinguish fires on other team blocks
+				if
+					other ~= nil
+					and fire ~= nil
+					and other.build ~= self
+					and Fires.has(other.x, other.y)
+					and dst <= f32(block.range * block.range)
+					and (result == nil or dst < mindst)
+					and (other.build == nil or other:team() == self.team)
+				then
+					result = fire
+					mindst = dst
+				end
+			end
+		end
+
+		if result ~= nil then
+			self.target = result
+			--don't run standard targeting
+			return
+		end
+	end
+
+	TurretBuild.findTarget(self)
+end
+
+function LiquidTurretBuild.useAmmo(self: any): any
+	local ammoTypes, liquids = self.block.ammoTypes, self.liquids
+	if self:cheating() then
+		return ammoTypes:get(liquids:current())
+	end
+	local bulletType = ammoTypes:get(liquids:current())
+	liquids:remove(liquids:current(), f32(1 / bulletType.ammoMultiplier))
+	return bulletType
+end
+
+function LiquidTurretBuild.peekAmmo(self: any): any
+	return self.block.ammoTypes:get(self.liquids:current())
+end
+
+function LiquidTurretBuild.hasAmmo(self: any): boolean
+	local bulletType = self.block.ammoTypes:get(self.liquids:current())
+	return bulletType ~= nil and self.liquids:currentAmount() >= f32(1 / bulletType.ammoMultiplier)
+end
+
+function LiquidTurretBuild.acceptItem(_self: any, _source: any, _item: any): boolean
+	return false
+end
+
+function LiquidTurretBuild.acceptLiquid(self: any, _source: any, liquid: any): boolean
+	local ammoTypes, liquids = self.block.ammoTypes, self.liquids
+	local current = liquids:current()
+	return ammoTypes:get(liquid) ~= nil
+		and (
+			current == liquid
+			or not ammoTypes:containsKey(current)
+			or liquids:get(current) <= f32(f32(1 / ammoTypes:get(current).ammoMultiplier) + f32(0.001))
+		)
 end
 
 -- Whether x is a LiquidTurret: its class, or a superclass of its class, is LiquidTurret.

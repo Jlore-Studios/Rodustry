@@ -463,6 +463,7 @@ local function runSite(site: any)
 			group.max = step.amount
 			group.unitScaling = SpawnGroup.never
 			group.spawn = step.spawn
+			group.begin = step.begin
 			group.shields = 20
 			group.effect = StatusEffects.boss
 			if step.team >= 0 then
@@ -507,7 +508,6 @@ end
 -- What other lanes haven't landed yet. A world that needs one of these stops there, by its own error, and is compared up
 -- to that step; once they land the errors are gone, and so is the wait. Any other error fails.
 local WAITS = {
-	"Block: not yet ported (ItemTurretBuild)",
 	"UnitType: not yet ported (units (M9))",
 	"BulletType: not yet ported (entities (M9))",
 	"ContinuousBulletType: not yet ported (entities (M9))",

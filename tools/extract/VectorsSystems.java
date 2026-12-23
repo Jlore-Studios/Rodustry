@@ -1024,17 +1024,23 @@ public class VectorsSystems{
 
         /** A wave of a type, unscaled: amount units from the start, at a packed spawn or at every one. */
         Live group(String type, int amount, int spawn, int team){
+            return group(type, amount, spawn, team, 0);
+        }
+
+        /** One that starts at a wave of its own. */
+        Live group(String type, int amount, int spawn, int team, int begin){
             units = true;
             var group = new SpawnGroup(Vars.content.unit(type));
             group.unitAmount = amount;
             group.max = amount;
             group.unitScaling = SpawnGroup.never;
             group.spawn = spawn;
+            group.begin = begin;
             group.shields = 20f;
             group.effect = StatusEffects.boss;
             if(team >= 0) group.team = Team.all[team];
             Vars.state.rules.spawns.add(group);
-            return step("\"do\": \"group\", \"type\": " + quote(type) + ", \"amount\": " + amount + ", \"spawn\": " + spawn + ", \"team\": " + team);
+            return step("\"do\": \"group\", \"type\": " + quote(type) + ", \"amount\": " + amount + ", \"spawn\": " + spawn + ", \"team\": " + team + ", \"begin\": " + begin);
         }
 
         Live noWaves(){
@@ -1247,7 +1253,7 @@ public class VectorsSystems{
 
             // Bullets, from every kind of content that has them.
             Live bullets = base("bullets");
-            for(String from : new String[]{"@dagger 0", "@dagger 9", "@dagger -1", "@fortress 0", "@duo @copper", "@duo @graphite", "@duo @lead", "@duo 1", "@wave @water", "@wave @copper", "@sublimate @ozone", "@sublimate @water", "@arc 0", "@lancer 0", "@lustre 0",
+            for(String from : new String[]{"@dagger 0", "@dagger 1", "@dagger 2", "@dagger 9", "@dagger -1", "@fortress 0", "@duo @copper", "@duo @graphite", "@duo @lead", "@duo 1", "@wave @water", "@wave @copper", "@sublimate @ozone", "@sublimate @water", "@arc 0", "@lancer 0", "@lustre 0",
                 "@router 0", "null 0", "@copper 0", "@flare 0", "@ripple @graphite"}){
                 bullets.run("bullet made " + from + " 10 11.5 30 @crux core 12 1.5 0.5 20 21").run("bullet made " + from + " 5 5 -45 null box -1 1 1 -1 -1").run("bullet made " + from + " 5 5 400 null null 0 0 2 null null");
             }
@@ -1256,7 +1262,7 @@ public class VectorsSystems{
             // Waves.
             out.add(base("a wave of nothing").noWaves().run("spawnwave 10 10 1").run("spawnwave 10 10 0").json());
             int spot = arc.math.geom.Point2.pack(12, 13);
-            out.add(base("waves").noWaves().group("dagger", 2, -1, -1).group("flare", 1, spot, 1).run("spawnwave 12 13 0").run("spawnwave 13.9 13 0").run("spawnwave 12.9 13.5 0").json());
+            out.add(base("waves").noWaves().group("dagger", 2, -1, -1).group("flare", 1, spot, 1).group("nova", 1, -1, -1, 1).group("atrax", 1, -1, -1, 2).run("spawnwave 12 13 0").run("spawnwave 13.9 13 0").run("spawnwave 12.9 13.5 0").json());
 
             // The next wave, from the spawn at (35, 6) and from the edges: some of it comes 20 ticks later.
             out.add(base("the next wave").noWaves().group("dagger", 2, -1, -1).group("flare", 1, -1, -1).group("mono", 1, -1, 1).run("spawnwave 1 1 1").tick(21).tick(60).run("spawnwave 1 1 1").tick(21).json());
@@ -1273,13 +1279,19 @@ public class VectorsSystems{
                 .run("ucontrol build 14 12 @duo 1 0").run("ucontrol deconstruct 15 6").rule("logicUnitBuild", false).rule("logicUnitDeconstruct", false).run("ucontrol build 14 13 @duo 1 0").run("ucontrol deconstruct 14 9").json());
             out.add(base("payloads").unit("mega", 14, 9, 1).unit("dagger", 14.5f, 9, 1).run("ubind @mega").run("ucontrol payTake 1").run("ucontrol payTake 0").tick(90).run("ucontrol payTake 0").tick(90).run("ucontrol payDrop").run("ucontrol payDrop").tick(90)
                 .run("ucontrol payDrop").tick(90).run("ucontrol payDrop").run("ucontrol payEnter").json());
+            // Just in and just out of reach, and a plan with only one of its coordinates another.
+            out.add(base("reach").unit("mega", 14, 9, 1).unit("dagger", 16.6f, 9, 1).run("ubind @mega").run("ucontrol payTake 1").tick(90).unit("dagger", 15.9f, 11.1f, 1).run("ucontrol payTake 1").tick(90).unit("dagger", 15.2f, 9, 1).run("ucontrol payTake 1").tick(90)
+                .run("ucontrol build 14 12 @router 0 0").tick(1).run("ucontrol build 14 12 @router 0 0").tick(1).run("ucontrol build 14 13 @router 0 0").tick(1).run("ucontrol build 15 13 @router 0 0").tick(1).run("ucontrol build 15 13 @conveyor 0 0").tick(1)
+                .run("ucontrol deconstruct 15 13").tick(1).run("ucontrol deconstruct 15 6").tick(1).run("ucontrol deconstruct 14 6").tick(1).run("ucontrol deconstruct 14 9").json());
             out.add(base("the unit is let go").unit("mono", 9, 9, 1).run("ubind @mono").run("ucontrol move 1 2").run("ucontrol unbind").run("ucontrol within 9 9 1 in").run("ucontrol within 12 9 1 in").run("ucontrol mine 13 13").run("ucontrol mine 1 1").run("ucontrol unbind").json());
             out.add(base("what a unit finds").unit("poly", 14, 10, 1).unit("dagger", 16, 12, 2).unit("flare", 18, 12, 2).health(15, 6, 10f).run("ubind @poly").run("ulocate building core 1 @copper x y f b").again().tick(1).again()
-                .run("ulocate building core 0 @copper x y f b").run("ulocate damaged core 0 @copper x y f b").run("ulocate spawn core 0 @copper x y f b").run("ulocate ore core 0 @lead x y f b").run("ulocate ore core 0 @thorium x y f b").run("ulocate building factory 0 0 x y f b")
+                .run("ulocate building core 0 @copper x y f b").run("ulocate damaged core 0 @copper x y f b").run("ulocate spawn core 0 @copper x y f b").run("ulocate ore core 0 @lead x y f b").run("ulocate ore core 0 @thorium x y f b").run("ulocate building factory 0 0 x y f b").run("ulocate building storage 0 0 x y f b").health(12, 6, 20f).health(15, 6, 100000f).run("ulocate damaged core 0 0 x y f b")
                 .run("uradar enemy any any distance 0 1 u").again().run("uradar enemy flying any distance 0 0 u").run("uradar any any any maxHealth 0 1 u").run("uradar ally any any health 0 1 u").json());
             Live radars = armed("what a turret finds").unit("dagger", 13, 12, 2).unit("flare", 14, 12, 2).unit("mono", 9, 12, 1).unit("fortress", 11, 14, 2);
             Rand r = new Rand(88);
             for(int i = 0; i < 40; i++) radars.run("getblock building d 10 10\nradar " + targets(r) + " d " + (i % 2) + " u");
+            // The same instruction, from one turret and then the other.
+            radars.run("set x 10\nset y 10").run("getblock building d x y\nradar enemy any any distance d 1 u\nop sub x 38 x\nop sub y 34 y").again().again().tick(40).again().again();
             out.add(radars.again().tick(40).again().json());
             out.add(base("spawned units").run("spawn @dagger 12 12 45 @crux u 0").run("spawn @flare 12 12 45 @crux u 1").run("spawn @dagger 12 12 45 null u 0").run("spawn @router 12 12 45 @crux u 0").run("spawn @block 12 12 45 @crux u 0")
                 .run("status false wet u 3\nfetch unit u @crux 0 @dagger\nstatus false burning u 3").run("explosion @sharded 12 12 5 20 1 1 0 0").tick(1).run("explosion @sharded 12 12 5 20 0 1 0 0").tick(1).run("query rect unit null 10 10 5 5\nsensor n @queries @size\nquery circle unit @crux 13 12 0.5 0\nsensor m @queries @size").units().json());
