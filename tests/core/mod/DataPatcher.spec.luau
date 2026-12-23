@@ -15,6 +15,13 @@ local DataPatcher = require("../../../src/core/mod/DataPatcher")
 local Log = require("../../../src/core/arc/util/Log")
 local PatchAsset = require("../../../src/core/mod/data/PatchAsset")
 local Planets = require("../../../src/core/content/Planets") :: any
+local Blocks = require("../../../src/core/content/Blocks") :: any
+local Events = require("../../../src/core/arc/Events") :: any
+local Groups = require("../../../src/core/gen/Groups") :: any
+local Items = require("../../../src/core/content/Items") :: any
+local Team = require("../../../src/core/game/Team") :: any
+local Tile = require("../../../src/core/world/Tile") :: any
+local World = require("../../../src/core/core/World") :: any
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Vars = require("../../../src/core/Vars") :: any
 
@@ -297,6 +304,124 @@ tests["a patched unit's path type is Java's"] = function()
 	end
 	restore()
 	assert.equal(table.concat(failures, "\n"), "")
+end
+
+-- A block's name as the vectors have it: "!" is content that is gone, "?" isn't the content now of that name.
+local function marked(block: any): string
+	local mark = if block.removed then "!" elseif Vars.content:block(block.name) ~= block then "?" else ""
+	return mark .. block.name
+end
+
+local function contentOf(list: { any }): any
+	local out = Seq.new()
+	for _, one in list do
+		out:add(ContentAsset.new(one[2] .. ".json", ContentType[one[1]], one[3]))
+	end
+	return out
+end
+
+-- One case of mod-editor.json: the map's tiles once the content they were made of is replaced.
+local function edit(before: { any }, case: any): ({ any }, any)
+	local patcher, nextOne = DataPatcher.new(), DataPatcher.new()
+	-- Without reloadContentWorld, the arrays are left to the fixContentArrays() below.
+	patcher:apply(Seq.new(), contentOf(before), false)
+	local world = Vars.world
+	world:setGenerating(true)
+	world:resize(8, 8)
+	for i, tile in case.tiles do
+		local x, y = (i - 1) % 8, (i - 1) // 8
+		world.tiles:seti(i - 1, Tile.new(x, y, Vars.content:block(tile[1]), Vars.content:block(tile[2]), Blocks.air))
+	end
+	world:tile(6, 6):setBlock(Vars.content:block("dp-big"), Team.derelict)
+	for i, names in case.tiles do
+		local tile = world.tiles:geti(i - 1)
+		if tile:block() == Blocks.air then
+			tile:setBlock(Vars.content:block(names[3]), Team.derelict)
+		end
+		if tile.build ~= nil and tile.build.items ~= nil then
+			for _, item in Vars.content:items() do
+				tile.build.items:add(item, item.id + 1)
+			end
+		end
+		if tile.build ~= nil and tile.build.liquids ~= nil then
+			for _, liquid in Vars.content:liquids() do
+				tile.build.liquids:add(liquid, liquid.id + 0.5)
+			end
+		end
+		assert.equal(tile:block().name, names[3], `the map's tile {i - 1}`)
+	end
+	Blocks.sorter.lastConfig = Vars.content:item("dp-tin")
+	Blocks.unloader.lastConfig = Items.lead
+	patcher:unapply(false)
+	nextOne:apply(Seq.new(), contentOf(case.after), false)
+
+	local shown = case.shown
+	Vars.ui = {
+		editor = {
+			isShown = function()
+				return shown
+			end,
+		},
+	}
+	Vars.renderer = { blocks = { recacheBuilding = function() end } }
+	Vars.headless = false
+	DataPatcher.fixContentArrays()
+	Vars.headless = true
+	Vars.ui, Vars.renderer = nil, nil
+
+	local after = {}
+	for i = 0, 63 do
+		local tile = world.tiles:geti(i)
+		local b = tile.build
+		table.insert(
+			after,
+			{
+				marked(tile:floor()),
+				marked(tile:overlay()),
+				marked(tile:block()),
+				if b ~= nil then marked(b.block) else false,
+				if b ~= nil and b.items ~= nil then b.items.items else false,
+				if b ~= nil and b.liquids ~= nil then b.liquids.liquids else false,
+			} :: { any }
+		)
+	end
+	local rest = {
+		last = { Blocks.sorter.lastConfig ~= nil, Blocks.unloader.lastConfig ~= nil },
+		filters = { #Blocks.sorter.itemFilter, #Blocks.sorter.liquidFilter },
+	}
+	Blocks.sorter.lastConfig, Blocks.unloader.lastConfig = nil, nil
+	nextOne:unapply()
+	world:setGenerating(false)
+	return after, rest
+end
+
+tests["a map open in the editor has its content replaced, or taken off it, as Java does"] = function()
+	local vectors = json.decode(fs.readFile("data/upstream/vectors/mod-editor.json"), { null = false } :: any)
+	local restore = patches.launch()
+	Vars.content:init()
+	local kept = { Vars.world, Vars.ui, Vars.renderer }
+	local drop = Events.collect(function()
+		Vars.world = World.new()
+	end)
+	local results = {}
+	local ok, thrown = pcall(function()
+		for i, case in vectors.cases do
+			results[i] = { edit(vectors.before, case) }
+		end
+	end)
+	Vars.world, Vars.ui, Vars.renderer = kept[1], kept[2], kept[3]
+	drop()
+	Groups.clear()
+	restore()
+	assert.truthy(ok, tostring(thrown))
+	for i, case in vectors.cases do
+		local after, rest = results[i][1], results[i][2]
+		for j, expected in case["then"] do
+			assert.equal(after[j], expected, `{case.name}: tile {j - 1}`)
+		end
+		assert.equal(rest.last, case.last, `{case.name}: what sorter and unloader were last set to`)
+		assert.equal(rest.filters, case.filters, `{case.name}: the filters' lengths`)
+	end
 end
 
 return tests

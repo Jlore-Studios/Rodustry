@@ -151,14 +151,14 @@ public class VectorsUiScreens{
         e.fire(event);
     }
 
-    /** The headless application, which a case may put another before. */
+    /** The headless application, which a case may put another before. Null for another recorder's, whose own is Core.app. */
     static Application app;
 
     /** What was posted to the application, which runs it before it updates. */
     static TaskQueue posted() throws Exception{
         Field queue = arc.backend.headless.HeadlessApplication.class.getDeclaredField("runnables");
         queue.setAccessible(true);
-        return (TaskQueue)queue.get(app);
+        return (TaskQueue)queue.get(app == null ? Core.app : app);
     }
 
     static String play(Case c) throws Exception{

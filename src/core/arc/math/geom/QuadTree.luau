@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: derived from Arc arc-core/src/arc/math/geom/QuadTree.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-10. Changes: floats rounded per step; intersect(Boolf) is intersectBoolf.
 
@@ -10,11 +11,25 @@
 -- - A subclass (Mindustry's quadtrees) overrides hitbox and newChild: the tree calls both as methods, as Java's
 --   protected methods are called.
 -- - split walks objects' items itself, as Java's does, so the order objects end up in matches Java's.
-local Num = require("../../../java/Num")
+-- - The queries and fill run thousands of times a tick (bench/), so they do in place what Java's compiler inlines:
+--   Num.f32, Rect.overlaps, getFittingChild and hitbox. A query's far edges, which overlaps rounds again for each
+--   rectangle, are rounded once. A subclass's hitbox is still called, but not another override of these.
 local Rect = require("./Rect")
 local Seq = require("../../struct/Seq")
 
-local f32 = Num.f32
+local scratch = buffer.create(4)
+
+-- Num.f32, which the compiler inlines only from its own module.
+local function f32(x: number): number
+	buffer.writef32(scratch, 0, x)
+	return buffer.readf32(scratch, 0)
+end
+
+-- Rect.overlaps, with the far edges of the other rectangle: whether r overlaps it.
+local function touches(r: Rect.Rect, x: number, y: number, right: number, top: number): boolean
+	local rx, ry = r.x, r.y
+	return rx < right and f32(rx + r.width) > x and ry < top and f32(ry + r.height) > y
+end
 
 local QuadTree = {}
 QuadTree.__index = QuadTree
@@ -189,24 +204,38 @@ function QuadTree.fill(self: QuadTree, list: Seq.Seq)
 
 	local items = list.items
 	local size = list.size
+	local tmp = self.tmp
+	local hitbox = self.hitbox
+	local plain = hitbox == QuadTree.hitbox
+	local verticalMidpoint = f32(bounds.x + f32(bounds.width / 2))
+	local horizontalMidpoint = f32(bounds.y + f32(bounds.height / 2))
 
 	-- single partitioning pass instead of one split()-check per insert
 	for i = 1, size do
 		local obj = items[i]
-		self:hitbox(obj)
-		local child = self:getFittingChild(self.tmp)
-
-		if child == self.botLeft then
-			fillBL:add(obj)
-		elseif child == self.botRight then
-			fillBR:add(obj)
-		elseif child == self.topLeft then
-			fillTL:add(obj)
-		elseif child == self.topRight then
-			fillTR:add(obj)
+		if plain then
+			obj:hitbox(tmp)
 		else
-			self.objects:add(obj) -- doesn't fit any quadrant, stays in this node
+			hitbox(self, obj)
 		end
+
+		-- getFittingChild
+		local x, y = tmp.x, tmp.y
+		local into = self.objects -- doesn't fit any quadrant, stays in this node
+		if x < verticalMidpoint and f32(x + tmp.width) < verticalMidpoint then
+			if y > horizontalMidpoint then
+				into = fillTL
+			elseif y < horizontalMidpoint and f32(y + tmp.height) < horizontalMidpoint then
+				into = fillBL
+			end
+		elseif x > verticalMidpoint then
+			if y > horizontalMidpoint then
+				into = fillTR
+			elseif y < horizontalMidpoint and f32(y + tmp.height) < horizontalMidpoint then
+				into = fillBR
+			end
+		end
+		into:add(obj)
 	end
 
 	(self.botLeft :: QuadTree):fill(fillBL);
@@ -291,40 +320,41 @@ local function children(self: QuadTree): (QuadTree, QuadTree, QuadTree, QuadTree
 	return self.topLeft :: QuadTree, self.topRight :: QuadTree, self.botLeft :: QuadTree, self.botRight :: QuadTree
 end
 
--- intersect(x, y, width, height, out) and intersect(rect, out): with out a Cons (a function), processes objects that
--- may intersect the given rectangle; this will never result in false positives. With out a Seq, fills it with any
--- objects that may intersect the given rectangle.
-function QuadTree.intersect(self: QuadTree, a: any, b: any, c: number?, d: number?, e: any)
-	if type(a) ~= "number" then
-		local rect = a :: Rect.Rect
-		self:intersect(rect.x, rect.y, rect.width, rect.height, b)
-		return
-	end
-	local x, y, width, height, out = a :: number, b :: number, c :: number, d :: number, e
-	local isCons = type(out) == "function"
+-- intersect, with the rectangle's far edges in place of its size.
+local function walk(self: QuadTree, x: number, y: number, right: number, top: number, out: any, isCons: boolean)
 	if not self.leaf then
 		local topLeft, topRight, botLeft, botRight = children(self)
-		if topLeft.bounds:overlaps(x, y, width, height) then
-			topLeft:intersect(x, y, width, height, out)
+		if touches(topLeft.bounds, x, y, right, top) then
+			walk(topLeft, x, y, right, top, out, isCons)
 		end
-		if topRight.bounds:overlaps(x, y, width, height) then
-			topRight:intersect(x, y, width, height, out)
+		if touches(topRight.bounds, x, y, right, top) then
+			walk(topRight, x, y, right, top, out, isCons)
 		end
-		if botLeft.bounds:overlaps(x, y, width, height) then
-			botLeft:intersect(x, y, width, height, out)
+		if touches(botLeft.bounds, x, y, right, top) then
+			walk(botLeft, x, y, right, top, out, isCons)
 		end
-		if botRight.bounds:overlaps(x, y, width, height) then
-			botRight:intersect(x, y, width, height, out)
+		if touches(botRight.bounds, x, y, right, top) then
+			walk(botRight, x, y, right, top, out, isCons)
 		end
 	end
 
 	local objects = self.objects
+	if objects.size == 0 then
+		return
+	end
+	local tmp = self.tmp
+	local hitbox = self.hitbox
+	local plain = hitbox == QuadTree.hitbox
 
 	local i = 0
 	while i < objects.size do
 		local item = objects.items[i + 1]
-		self:hitbox(item)
-		if self.tmp:overlaps(x, y, width, height) then
+		if plain then
+			item:hitbox(tmp)
+		else
+			hitbox(self, item)
+		end
+		if touches(tmp, x, y, right, top) then
 			if isCons then
 				out(item)
 			else
@@ -333,6 +363,19 @@ function QuadTree.intersect(self: QuadTree, a: any, b: any, c: number?, d: numbe
 		end
 		i += 1
 	end
+end
+
+-- intersect(x, y, width, height, out) and intersect(rect, out): with out a Cons (a function), processes objects that
+-- may intersect the given rectangle; this will never result in false positives. With out a Seq, fills it with any
+-- objects that may intersect the given rectangle.
+function QuadTree.intersect(self: QuadTree, a: any, b: any, c: number?, d: number?, e: any)
+	if type(a) ~= "number" then
+		local rect = a :: Rect.Rect
+		local x, y = rect.x, rect.y
+		walk(self, x, y, f32(x + rect.width), f32(y + rect.height), b, type(b) == "function")
+		return
+	end
+	walk(self, a, b, f32(a + (c :: number)), f32(b + (d :: number)), e, type(e) == "function")
 end
 
 -- Processes objects that may intersect the given rectangle. Returning true will break out of the function.

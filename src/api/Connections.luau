@@ -2,10 +2,12 @@
 -- Rodustry: original file (GPL-3.0).
 -- The host's end of a server's connections: a NetProvider whose clients are the players the host lets in, each an
 -- upstream NetConnection. There is no transport here. What a client would send, the API hands to the server itself
--- (World.join, Intents), and what the server sends a client goes nowhere yet but for a kick, which says why.
+-- (World.join, Intents). What the server sends a player whose client the host serves waits here as bytes until the host
+-- takes it. For the others it goes nowhere, but for a kick, which says why.
 local Core = require("../core/arc/Core")
 local Net = require("../core/net/Net")
 local NetConnection = require("../core/net/NetConnection")
+local PacketCodec = require("../net/PacketCodec")
 local Packets = require("../core/net/Packets")
 local Vars: any = require("../core/Vars")
 
@@ -15,13 +17,23 @@ Connection.__index = Connection
 -- An upstream NetConnection, with the provider it belongs to, the team its player asked for, and why it was kicked.
 export type Connection = any
 
-function Connection.send(self: Connection, packet: any, _reliable: boolean)
+-- A packet for a client, and whether it has to arrive, in order after the others that do.
+export type Sent = { data: buffer, reliable: boolean }
+
+function Connection.send(self: Connection, packet: any, reliable: boolean)
 	if packet.call == "kick" then
 		self.refusal = if type(packet.reason) == "string" then packet.reason else packet.reason.name
 	end
+	if self.sent ~= nil then
+		table.insert(self.sent, table.freeze({ data = self.provider:encode(packet), reliable = reliable }))
+	end
 end
 
-function Connection.sendStream(_self: Connection, _kind: any, _bytes: buffer) end
+function Connection.sendStream(self: Connection, kind: any, bytes: buffer)
+	if self.sent ~= nil then
+		table.insert(self.sent, table.freeze({ data = PacketCodec.writeStream(kind, bytes), reliable = true }))
+	end
+end
 
 function Connection.isConnected(self: Connection): boolean
 	return self.provider:has(self)
@@ -64,7 +76,41 @@ function Connections.provider(): Provider
 		connections = {} :: { Connection },
 		-- how many packets were sent to all
 		sent = 0,
+		-- what waits for each player with a client, by their id, also once they are out
+		waiting = {} :: { [string]: { Sent } },
+		-- the last packet that was sent, and its bytes: one goes to many
+		last = nil :: any,
+		lastBytes = nil :: buffer?,
 	}, Provider)
+end
+
+function Provider.encode(self: Provider, packet: any): buffer
+	if not rawequal(self.last, packet) then
+		self.last, self.lastBytes = packet, PacketCodec.write(packet, true)
+	end
+	return self.lastBytes
+end
+
+-- From here on, what the server sends this connection is kept for the host.
+function Provider.serve(self: Provider, con: Connection, id: string)
+	con.sent = {}
+	self.waiting[id] = con.sent
+end
+
+-- What the server has sent this player since the last call.
+function Provider.take(self: Provider, id: string): { Sent }
+	local sent = self.waiting[id]
+	if sent == nil then
+		return {}
+	end
+	local con = self:find(id)
+	if con ~= nil and rawequal(con.sent, sent) then
+		con.sent = {}
+		self.waiting[id] = con.sent
+	else
+		self.waiting[id] = nil
+	end
+	return sent
 end
 
 function Provider.connect(self: Provider, address: string): Connection
@@ -116,6 +162,8 @@ end
 
 function Provider.closeServer(self: Provider)
 	self.connections = {}
+	self.waiting = {}
+	self.last, self.lastBytes = nil, nil
 end
 
 function Provider.disconnectClient(_self: Provider) end

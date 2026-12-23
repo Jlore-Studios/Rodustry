@@ -595,13 +595,15 @@ tests["the performance bar is Java's"] = function()
 	local had = {}
 	for _, counter in PerfCounter.all do
 		had[counter] = table.clone(counter)
+		-- An earlier spec may have timed something, and a refresh in the middle would show it.
+		counter.refreshValue, counter.valueRefreshTime = 0, Time.millis() + 1000000
 	end
 	scene("performance", function()
 		PerformanceFragment.new():build(Core.scene.root)
 	end, function(n)
 		for _, counter in PerfCounter.all do
 			counter.refreshValue = if n == 0 then 0 else f32(f32(counter.ordinal * f32(1.37)) + n)
-			counter.valueRefreshTime = Time.millis()
+			counter.valueRefreshTime = Time.millis() + 1000000
 		end
 	end)
 	for counter, fields in had do

@@ -206,12 +206,20 @@ function ScreenBackend.create(self: ScreenBackend, look: Backend.Look): ScreenSp
 		end
 		sprite.image, sprite.object = image, image
 	else
-		local asset = if look.image ~= nil then self.assets:get(look.image) else nil
+		local object = look.object
+		local asset = if object ~= nil
+			then { image = "", width = object.Size.X, height = object.Size.Y }
+			elseif look.image ~= nil then self.assets:get(look.image)
+			else nil
 		if asset ~= nil then
 			local image = Instance.new("ImageLabel")
 			plain(image)
 			image.ScaleType = Enum.ScaleType.Stretch
-			image.Image = asset.image
+			if object ~= nil then
+				image.ImageContent = Content.fromObject(object)
+			else
+				image.Image = asset.image
+			end
 			sprite.image, sprite.object, sprite.asset = image, image, asset
 		else
 			local frame = Instance.new("Frame")

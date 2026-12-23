@@ -88,7 +88,9 @@ public class ParityRun{
     /** The clock, in frames. It starts well past 0, where upstream's "time of the last ..." fields do. */
     static long frame = 60L * 60 * 60 * 1000;
     /** What the clock's next reading gives instead, once; see betweenFrames(). -1 for none. */
-    static long nextNanos = -1;
+    static volatile long nextNanos = -1;
+    /** The thread that nextNanos is for. Tasks on Vars.mainExecutor read the clock too, and may still be running. */
+    static volatile Thread nextReader;
 
     /** The scenario's units, in the order it made them, which "unit" in an action counts from 0. */
     static final List<Unit> placed = new ArrayList<>();
@@ -138,6 +140,7 @@ public class ParityRun{
         if(files.isEmpty()) throw new IllegalStateException("no scenarios in " + scenarios);
 
         Time.nanoClock = () -> {
+            if(Thread.currentThread() != nextReader) return now();
             long next = nextNanos;
             nextNanos = -1;
             return next != -1 ? next : now();
@@ -375,7 +378,8 @@ public class ParityRun{
         field(FogControl.class, "staticFogThread").set(fogControl, new Thread());
         field(FogControl.class, "dynamicFogThread").set(fogControl, new Thread());
         lastPathfind = lastControlPathfind = Long.MIN_VALUE;
-        lastInvalidCheck = now();
+        // As run() starts it: its first check is a second later than its others.
+        lastInvalidCheck = now() + 1_000_000_000L;
     }
 
     /**
@@ -395,6 +399,7 @@ public class ParityRun{
             lastControlPathfind = now();
             // run() keeps the time of its last check for invalid paths (one a second) in a local that starts as the
             // clock's first reading plus a second. Reading the kept time less a second puts it back.
+            nextReader = Thread.currentThread();
             nextNanos = lastInvalidCheck - 1_000_000_000L;
             Thread.currentThread().interrupt();
             controlPath.run();

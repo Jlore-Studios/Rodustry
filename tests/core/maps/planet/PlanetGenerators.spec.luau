@@ -37,7 +37,7 @@ local function bits(x: number): number
 end
 
 -- Checks a globe's points, each of them [x, y, z, height, color, glow, floor, block, overlay].
-local function checkGlobe(case: any, bad: { string })
+local function checkPoints(case: any, bad: { string })
 	local generator = generatorOf(case.planet)
 	generator.seed = case.seed
 	generator.rand:setSeed(case.seed + 5)
@@ -69,6 +69,22 @@ local function checkGlobe(case: any, bad: { string })
 	assert.equal(bits(generator:getSizeScl()), case.scl, `{case.planet}.getSizeScl`)
 	local sectors = Planets[case.planet].sectors
 	assert.equal(generator:getSectorSize(sectors:get(sectors.size // 2)), case.size, `{case.planet}.getSectorSize`)
+end
+
+-- checkPoints, with a map color for each block that is its own, as the harness gives them: the real ones are the icons'.
+local function checkGlobe(case: any, bad: { string })
+	local colors = {}
+	for _, block in Vars.content:blocks() do
+		colors[block] = block.mapColor:cpy()
+		block.mapColor:setInt(bit32.band(block.id * 2654435, 0xffffff) * 256 + 0xff)
+	end
+	local ok, message = pcall(checkPoints, case, bad)
+	for block, color in colors do
+		block.mapColor:set(color)
+	end
+	if not ok then
+		error(message, 0)
+	end
 end
 
 local spec: { [string]: () -> () } = {}

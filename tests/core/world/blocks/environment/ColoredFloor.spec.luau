@@ -2,7 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- The editor-tinted floors and overlays (src/core/world/blocks/environment/): ColoredFloor's white default,
 -- CharacterOverlay's character codec, RuneOverlay's rune codec, and the tiled constructors. What each
--- draws is held to Java's (tests/productiondraws.luau). UI paths error "not yet ported".
+-- draws is held to Java's (tests/productiondraws.luau). What the editor shows is held to it in tests/core/world/blocks/BlockDisplays.spec.luau.
 
 local assert = require("../../../../assert")
 local keep = require("../../../../keep")

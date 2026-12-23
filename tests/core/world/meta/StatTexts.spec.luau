@@ -57,10 +57,7 @@ end
 
 -- What the port still lacks, each in a file of the lane named: a content (or "*"), and the start of its problem. Any
 -- other difference fails, and one that lands is compared from then on, so its line here can go whenever a lane sees it.
-local WAITS: { { string } } = {
-	-- production: Pump.setStats rounds its product once where Java rounds each step.
-	{ "block", "impulse-pump", "output shows" },
-}
+local WAITS: { { string } } = {}
 
 local function waits(kind: string, name: string, what: string): boolean
 	for _, wait in WAITS do

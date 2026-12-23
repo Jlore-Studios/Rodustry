@@ -127,6 +127,7 @@ function screens.loaded(vectors: any, record: (any) -> (), run: () -> ())
 	end)
 	Scl.setProduct(1)
 	Fonts.clearIcons()
+	Icon.unload()
 	core.atlas, Log.logger = atlasBefore, logger
 	for module, fields in statics do
 		table.clear(module)

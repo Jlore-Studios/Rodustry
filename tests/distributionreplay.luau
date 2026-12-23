@@ -34,12 +34,13 @@ local MassDriver = require("../src/core/world/blocks/distribution/MassDriver")
 local Mathf = require("../src/core/arc/math/Mathf")
 local Planets = require("../src/core/content/Planets")
 local Point2 = require("../src/core/arc/math/geom/Point2")
+local Player = require("../src/core/entities/Player")
 local Pools = require("../src/core/arc/util/pooling/Pools")
 local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local Puddle: any = require("../src/core/entities/Puddle")
 local Reads = require("../src/core/arc/util/io/Reads")
-local Senseable = require("../src/core/logic/Senseable")
 local SectorDamage = require("../src/core/maps/SectorDamage")
+local Senseable = require("../src/core/logic/Senseable")
 local SectorInfo = require("../src/core/game/SectorInfo")
 local Seq = require("../src/core/arc/struct/Seq")
 local StackConveyor: any = require("../src/core/world/blocks/distribution/StackConveyor")
@@ -118,6 +119,8 @@ end
 -- The indexer and the wave spawner that the replays use, and their listeners, which are only there while a scenario runs.
 local indexer: any = nil
 local spawner: any = nil
+-- The player who steers a scenario's routers, once one does.
+local pilot: any = nil
 local listening: listeners.Listeners = {}
 
 -- The launch: the content and one Logic, as the Java harness's setup makes them.
@@ -542,6 +545,38 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 		buildAt(op.x, op.y):itemTaken(named(ContentType.item, op.item))
 	elseif kind == "tap" then
 		same("taps", buildAt(op.x, op.y):onConfigureBuildTapped(buildAt(op.ox, op.oy)), op.out)
+	elseif kind == "steer" then
+		if pilot == nil then
+			pilot = Player.create()
+			pilot:setTeam(Team.sharded)
+		end
+		local router = buildAt(op.x, op.y)
+		local unit = router:unit()
+		pilot:setUnit(unit)
+		unit:aim(toFloat(op.tx), toFloat(op.ty))
+		unit.isShooting = op.shoot
+		same("is controlled, can be, and targets", {
+			router:isControlled(),
+			router:canControl(),
+			router:shouldAutoTarget(),
+		}, op.out)
+	elseif kind == "steered" then
+		local unit = buildAt(op.x, op.y):unit()
+		same(
+			"the router's unit",
+			{
+				toBits(unit.health),
+				toBits(unit.ammo),
+				unit.team.id,
+				toBits(unit.x),
+				toBits(unit.y),
+				toBits(unit.aimX),
+				toBits(unit.aimY),
+			} :: { any },
+			op.out
+		)
+	elseif kind == "letGo" then
+		pilot:clearUnit()
 	elseif kind == "placed" then
 		buildAt(op.x, op.y):playerPlaced(nil)
 	elseif kind == "command" then
@@ -954,6 +989,7 @@ function replay.run(scenario: Scenario)
 	Vars.headless = true
 	launch()
 	Vars.indexer, Vars.spawner = indexer, spawner
+	pilot = nil
 	listeners.add(listening)
 	local ok, err = pcall(play, scenario)
 	Groups.clear()
