@@ -304,7 +304,7 @@ local function checkFrame(graph: any, case: any, frame: any, label: string)
 				near(line.points[2 * i], dot[3] + dot[5] / 2, `{label} {line.type.name} y{i}`)
 			end
 		else
-			local _, list = next(dots)
+			local _, list = next(byColor)
 			for i, dot in list :: any do
 				near(line.points[2 * i - 1], dot[2] + dot[4] / 2, `{label} sum x{i}`)
 				near(line.points[2 * i], dot[3] + dot[5] / 2, `{label} sum y{i}`)
