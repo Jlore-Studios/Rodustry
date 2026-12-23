@@ -7,6 +7,7 @@
 -- A scenario that needs something the port doesn't have yet errors, and never passes silently. One another lane is
 -- still porting says so ("pending" in its file), and judge() holds it to that: it must still fail, so a pending mark
 -- can't outlive its reason.
+local Blocks = require("../../src/core/content/Blocks")
 local ContentType = require("../../src/core/ctype/ContentType")
 local Host = require("../../src/api/Host")
 local Logic = require("../../src/core/core/Logic")
@@ -110,18 +111,20 @@ local ACTION_KEYS: { [string]: { [string]: boolean } } = {
 }
 
 local logic: Logic.Logic? = nil
--- The content the last launch made: another user of the port in this process may have replaced it since.
+-- The content the last launch made: another user of the port in this process may have replaced it since, in Vars or in
+-- the static fields (Blocks.air).
 local launched: any = nil
+-- The harness's own world. It is Vars.world only while a scenario runs: other users of the port in this process, the
+-- specs, start without one.
+local ownWorld: any = nil
 
 -- ParityRun.launch(): Mindustry's own start, once per process.
 local function launch(): Logic.Logic
-	if logic == nil or Vars.content ~= launched then
+	if logic == nil or Vars.content ~= launched or launched:block("air") ~= Blocks.air then
 		Vars.init()
 		Vars.content:createBaseContent()
 		Vars.content:init()
-		if Vars.world == nil then
-			Vars.world = World.new()
-		end
+		ownWorld = World.new()
 		launched = Vars.content
 		logic = Logic.new()
 	end
@@ -615,11 +618,8 @@ local function short(text: string): string
 	return (string.gsub(string.split(text, "\n")[1], "^.-/?(src/[%w_/]+%.?%w*:%d+)", "%1"))
 end
 
--- Runs `scenario` in the port and returns its digest. ParityRun.runScenario(), step for step.
-function lib.run(name: string, scenario: Scenario): Digest
-	lib.validate(name, scenario)
-	local current = launch()
-
+-- ParityRun.runScenario(), step for step, in Vars.world.
+local function play(current: any, name: string, scenario: Scenario): Digest
 	current:reset()
 	-- Not yet ported: Groups.updatePooling() here, and entity ids from 0 (EntityGroup's lastId), with the entity groups.
 	Pools.clear()
@@ -695,6 +695,20 @@ function lib.run(name: string, scenario: Scenario): Digest
 		end
 	end
 	return { scenario = name, samples = samples }
+end
+
+-- Runs `scenario` in the port and returns its digest.
+function lib.run(name: string, scenario: Scenario): Digest
+	lib.validate(name, scenario)
+	local current = launch()
+	local before = Vars.world
+	Vars.world = ownWorld
+	local ok, result = pcall(play, current, name, scenario)
+	Vars.world = before
+	if not ok then
+		error(result, 0)
+	end
+	return result :: any
 end
 
 --#region comparing

@@ -15,6 +15,7 @@ local Team = require("../src/core/game/Team")
 local Tile = require("../src/core/world/Tile")
 local Vars = require("../src/core/Vars")
 local World = require("../src/core/core/World")
+local latest = require("./latest")
 
 local pathworlds = {}
 
@@ -161,9 +162,9 @@ local function dropListeners()
 	table.clear(listening)
 end
 
--- The real content, made once. Block classes register listeners of their own as they load, which must stay.
+-- The real content, made once, and again if another spec has made its own since. Block classes register listeners of their own as they load, which must stay.
 local function loadContent()
-	if content == nil then
+	if not latest(content) then
 		Vars.init()
 		Vars.content:createBaseContent()
 		Vars.content:init()

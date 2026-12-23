@@ -9,6 +9,7 @@ local Core = require("../../../../../src/core/arc/Core")
 local Draw = require("../../../../../src/core/arc/graphics/g2d/Draw")
 local DrawList = require("../../../../../src/view/DrawList")
 local drawn = require("../../../../drawn")
+local keep = require("../../../../keep")
 local Fill = require("../../../../../src/core/arc/graphics/g2d/Fill")
 local FloatSeq = require("../../../../../src/core/arc/struct/FloatSeq")
 local json = require("../../../../../tools/json")
@@ -129,7 +130,7 @@ local function run(list: any, case: any): string?
 	return nil
 end
 
-return {
+return keep({ Core }, {
 	["every call draws what Java's does"] = function()
 		local list = drawn.setup()
 		local failures = {}
@@ -413,4 +414,4 @@ return {
 		Draw.sort(false)
 		assert.equal(list.count, 0)
 	end,
-}
+})
