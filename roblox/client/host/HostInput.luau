@@ -1,0 +1,418 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Core.input on Roblox: the keyboard, the mouse and touches, as upstream's desktop and Android backends tell of them
+-- (SdlInput, AndroidInput). Roblox's events wait in a queue until the frame begins, so that nothing changes within one.
+--
+--   input:process()      as a frame begins: tells the game what happened
+--   input:postUpdate()   as it ends
+--
+-- What Roblox's own interface took (a click on its menu, say) the game doesn't hear of. Positions are in pixels from the
+-- bottom left of the window, as the game's screen is.
+local GuiService = game:GetService("GuiService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local Keys = require("./Keys")
+local Typing = require("./Typing")
+
+local arc = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core"):WaitForChild("arc")
+local Core = require(arc:WaitForChild("Core")) :: any
+local Input = require(arc:WaitForChild("Input")) :: any
+local KeyCode = require(arc:WaitForChild("input"):WaitForChild("KeyCode")) :: any
+local Time = require(arc:WaitForChild("util"):WaitForChild("Time")) :: any
+
+local HostInput = setmetatable({}, Input)
+HostInput.__index = HostInput
+
+export type HostInput = any
+
+local BUTTONS: { [string]: string } = {
+	MouseButton1 = "mouseLeft",
+	MouseButton2 = "mouseRight",
+	MouseButton3 = "mouseMiddle",
+}
+-- The most fingers a scene follows.
+local POINTERS = 20
+-- What upstream's desktop types for keys that write no letter.
+local TYPED: { [string]: number } = { tab = 9, enter = 13, del = 127 }
+
+-- parent: the player's PlayerGui.
+function HostInput.new(parent: Instance): HostInput
+	local self: any = setmetatable({}, HostInput)
+	Input.construct(self)
+	self.queue = {} :: { () -> () }
+	self.x, self.y = 0, 0
+	self.dx, self.dy = 0, 0
+	-- The mouse's buttons that are down, and the keys, by Roblox's name: what the game was told each is.
+	self.buttons = {} :: { [string]: any }
+	self.buttonCount = 0
+	self.keys = {} :: { [string]: any }
+	-- The fingers, by their InputObject and by pointer from 0.
+	self.fingers = {} :: { [any]: any }
+	self.pointers = {} :: { [number]: any }
+	self.touched = false
+	-- Asks for a text, where fields can't be typed into (TextPrompt).
+	self.prompt = nil :: any
+	-- Whether text that the game itself copied is what Ctrl+V means, rather than what the box pastes.
+	self.pasteOwn = nil :: (() -> boolean)?
+	self.dropPaste = false
+	self.connections = {}
+	self.typing = Typing.new(parent, function(character: number)
+		self:push(function()
+			if self.dropPaste then
+				return
+			end
+			self.inputMultiplexer:keyTyped(character)
+		end)
+	end)
+	return self
+end
+
+function HostInput.push(self: HostInput, event: () -> ())
+	table.insert(self.queue, event)
+end
+
+-- Starts to listen.
+function HostInput.connect(self: HostInput)
+	local connections = self.connections
+	table.insert(
+		connections,
+		UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
+			self:began(input, processed)
+		end)
+	)
+	table.insert(
+		connections,
+		UserInputService.InputChanged:Connect(function(input: InputObject, processed: boolean)
+			self:moved(input, processed)
+		end)
+	)
+	table.insert(
+		connections,
+		UserInputService.InputEnded:Connect(function(input: InputObject)
+			self:ended(input)
+		end)
+	)
+	-- Keys let go of in another window are never heard of.
+	table.insert(
+		connections,
+		UserInputService.WindowFocusReleased:Connect(function()
+			self:release()
+		end)
+	)
+end
+
+function HostInput.disconnect(self: HostInput)
+	for _, connection in self.connections do
+		connection:Disconnect()
+	end
+	table.clear(self.connections)
+end
+
+-- A position from the top of the window as the game counts it.
+local function place(x: number, y: number): (number, number)
+	return math.floor(x), Core.graphics:getHeight() - math.floor(y)
+end
+
+local function mouse(): (number, number)
+	local at = UserInputService:GetMouseLocation()
+	return place(at.X, at.Y)
+end
+
+-- A finger's. Roblox tells it from below its top bar.
+local function touch(input: InputObject): (number, number)
+	local inset = GuiService:GetGuiInset()
+	return place(input.Position.X + inset.X, input.Position.Y + inset.Y)
+end
+
+-- Whether a text field takes the keys, and they are typed in it.
+local function writing(self: HostInput): boolean
+	local scene = Core.scene
+	return scene ~= nil and scene:hasField() and (not Core.app:isMobile() or self:useKeyboard())
+end
+
+function HostInput.began(self: HostInput, input: InputObject, processed: boolean)
+	local kind, name = input.UserInputType.Name, input.KeyCode.Name
+	if kind == "Keyboard" then
+		-- While the box has the focus, every key is its own.
+		if processed and not self.typing:isOpen() then
+			return
+		end
+		self:push(function()
+			self:keyBegan(name)
+		end)
+	elseif BUTTONS[kind] ~= nil then
+		if processed then
+			return
+		end
+		local x, y = mouse()
+		self:push(function()
+			self:mouseAt(x, y)
+			if self.buttons[kind] == nil then
+				local button = KeyCode[BUTTONS[kind]]
+				self.buttons[kind] = button
+				self.buttonCount += 1
+				self.inputMultiplexer:touchDown(x, y, 0, button)
+			end
+		end)
+	elseif kind == "Touch" then
+		if processed then
+			return
+		end
+		local x, y = touch(input)
+		self:push(function()
+			self:fingerBegan(input, x, y)
+		end)
+	end
+end
+
+function HostInput.moved(self: HostInput, input: InputObject, processed: boolean)
+	local kind = input.UserInputType.Name
+	if kind == "MouseMovement" then
+		local x, y = mouse()
+		self:push(function()
+			self:mouseAt(x, y)
+		end)
+	elseif kind == "MouseWheel" then
+		if processed then
+			return
+		end
+		local turn = input.Position.Z
+		self:push(function()
+			self.inputMultiplexer:scrolled(0, -turn)
+		end)
+	elseif kind == "Touch" then
+		local x, y = touch(input)
+		self:push(function()
+			self:fingerMoved(input, x, y)
+		end)
+	end
+end
+
+function HostInput.ended(self: HostInput, input: InputObject)
+	local kind, name = input.UserInputType.Name, input.KeyCode.Name
+	if kind == "Keyboard" then
+		self:push(function()
+			self:keyEnded(name)
+		end)
+	elseif BUTTONS[kind] ~= nil then
+		local x, y = mouse()
+		self:push(function()
+			if self.buttons[kind] ~= nil then
+				self:mouseAt(x, y)
+				self:buttonEnded(kind)
+			end
+		end)
+	elseif kind == "Touch" then
+		local x, y = touch(input)
+		self:push(function()
+			self:fingerEnded(input, x, y)
+		end)
+	end
+end
+
+-- Lets go of everything.
+function HostInput.release(self: HostInput)
+	self:push(function()
+		local names = {}
+		for name in self.keys do
+			table.insert(names, name)
+		end
+		table.sort(names)
+		for _, name in names do
+			self:keyEnded(name)
+		end
+		for _, kind in { "MouseButton1", "MouseButton2", "MouseButton3" } do
+			self:buttonEnded(kind)
+		end
+	end)
+end
+
+function HostInput.keyBegan(self: HostInput, name: string)
+	if self.keys[name] ~= nil then
+		return
+	end
+	local typing = writing(self)
+	local code = KeyCode[Keys[name] or "unknown"]
+	if code == KeyCode.backspace and not typing then
+		-- Escape is Roblox's own.
+		code = KeyCode.escape
+	end
+	self.keys[name] = code
+	if typing and code == KeyCode.v and self:ctrl() then
+		-- The box pastes what the system's clipboard has, which a game can't read. What the game copied last is newer.
+		local own = self.pasteOwn ~= nil and self.pasteOwn()
+		self.dropPaste = own
+		if not own then
+			return
+		end
+	end
+	self.inputMultiplexer:keyDown(code)
+	local character = TYPED[code.name]
+	if character ~= nil then
+		self.inputMultiplexer:keyTyped(character)
+	end
+end
+
+function HostInput.keyEnded(self: HostInput, name: string)
+	local code = self.keys[name]
+	if code == nil then
+		return
+	end
+	self.keys[name] = nil
+	if code == KeyCode.v then
+		self.dropPaste = false
+	end
+	self.inputMultiplexer:keyUp(code)
+end
+
+function HostInput.mouseAt(self: HostInput, x: number, y: number)
+	if x == self.x and y == self.y then
+		return
+	end
+	self.dx += x - self.x
+	self.dy += y - self.y
+	self.x, self.y = x, y
+	if self.buttonCount > 0 then
+		self.inputMultiplexer:touchDragged(x, y, 0)
+	else
+		self.inputMultiplexer:mouseMoved(x, y)
+	end
+end
+
+function HostInput.buttonEnded(self: HostInput, kind: string)
+	local button = self.buttons[kind]
+	if button == nil then
+		return
+	end
+	self.buttons[kind] = nil
+	self.buttonCount -= 1
+	self.inputMultiplexer:touchUp(self.x, self.y, 0, button)
+end
+
+function HostInput.fingerBegan(self: HostInput, input: any, x: number, y: number)
+	local pointer = 0
+	while self.pointers[pointer] ~= nil do
+		pointer += 1
+	end
+	if pointer >= POINTERS then
+		return
+	end
+	local finger = { pointer = pointer, x = x, y = y, dx = 0, dy = 0 }
+	self.pointers[pointer] = finger
+	self.fingers[input] = finger
+	if pointer == 0 then
+		self.x, self.y = x, y
+	end
+	self.touched = true
+	self.inputMultiplexer:touchDown(x, y, pointer, KeyCode.mouseLeft)
+end
+
+function HostInput.fingerMoved(self: HostInput, input: any, x: number, y: number)
+	local finger = self.fingers[input]
+	if finger == nil or (x == finger.x and y == finger.y) then
+		return
+	end
+	local dx, dy = x - finger.x, y - finger.y
+	finger.x, finger.y = x, y
+	finger.dx += dx
+	finger.dy += dy
+	if finger.pointer == 0 then
+		self.x, self.y = x, y
+		self.dx += dx
+		self.dy += dy
+	end
+	self.inputMultiplexer:touchDragged(x, y, finger.pointer)
+end
+
+function HostInput.fingerEnded(self: HostInput, input: any, x: number, y: number)
+	self:fingerMoved(input, x, y)
+	local finger = self.fingers[input]
+	if finger == nil then
+		return
+	end
+	self.fingers[input] = nil
+	self.pointers[finger.pointer] = nil
+	self.inputMultiplexer:touchUp(x, y, finger.pointer, KeyCode.mouseLeft)
+end
+
+-- Tells the game what happened since the last frame.
+function HostInput.process(self: HostInput)
+	local queue = self.queue
+	self.queue = {}
+	for _, event in queue do
+		event()
+	end
+	self.typing:setOpen(writing(self))
+end
+
+-- Called after a frame's update.
+function HostInput.postUpdate(self: HostInput)
+	self.keyboard:postUpdate()
+	self.dx, self.dy = 0, 0
+	for _, finger in self.pointers do
+		finger.dx, finger.dy = 0, 0
+	end
+	self.touched = false
+end
+
+-- The mouse, or the first finger, is where it last was. Another finger is at 0 when it's gone.
+function HostInput.mouseX(self: HostInput, pointer: number?): number
+	if pointer == nil or pointer == 0 then
+		return self.x
+	end
+	local finger = self.pointers[pointer]
+	return if finger ~= nil then finger.x else 0
+end
+
+function HostInput.mouseY(self: HostInput, pointer: number?): number
+	if pointer == nil or pointer == 0 then
+		return self.y
+	end
+	local finger = self.pointers[pointer]
+	return if finger ~= nil then finger.y else 0
+end
+
+function HostInput.deltaX(self: HostInput, pointer: number?): number
+	if pointer == nil or pointer == 0 then
+		return self.dx
+	end
+	local finger = self.pointers[pointer]
+	return if finger ~= nil then finger.dx else 0
+end
+
+function HostInput.deltaY(self: HostInput, pointer: number?): number
+	if pointer == nil or pointer == 0 then
+		return self.dy
+	end
+	local finger = self.pointers[pointer]
+	return if finger ~= nil then finger.dy else 0
+end
+
+-- With a pointer, as Android's: a finger. Without one, any finger or either button of the mouse.
+function HostInput.isTouched(self: HostInput, pointer: number?): boolean
+	if pointer ~= nil then
+		return self.pointers[pointer] ~= nil
+	end
+	return next(self.pointers) ~= nil or self:keyDown(KeyCode.mouseLeft) or self:keyDown(KeyCode.mouseRight)
+end
+
+function HostInput.justTouched(self: HostInput): boolean
+	return self.touched or self:keyTap(KeyCode.mouseLeft) or self:keyTap(KeyCode.mouseRight)
+end
+
+function HostInput.getCurrentEventTime(_self: HostInput): number
+	return Time.nanos()
+end
+
+function HostInput.isShowingTextInput(self: HostInput): boolean
+	return self.prompt ~= nil and self.prompt:isOpen()
+end
+
+function HostInput.getTextInput(self: HostInput, input: any)
+	if self.prompt ~= nil then
+		self.prompt:ask(input)
+	end
+end
+
+return HostInput

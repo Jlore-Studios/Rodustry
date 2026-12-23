@@ -1051,11 +1051,6 @@ tests["what isn't ported errors until a host has it"] = function()
 		without("a new save's name", function()
 			made:playMap(newChart(0), rules)
 		end)
-
-		Core.settings:put("uiscalechanged", true)
-		without("BaseDialog", function()
-			made:init()
-		end)
 	end)
 end
 

@@ -8,7 +8,9 @@
 --   - A mix color turns the tint toward it, where upstream turns the pixel toward it.
 --   - Additive blending draws as normal blending.
 --   - A quad's four colors become their average, and a quad of a texture that isn't a rectangle shows no texture.
---   - Steps (projection, transform, stencil, blit, call) go to onStep, which a renderer may handle.
+--   - A turned sprite at a scissor's edge isn't cut: it shows if its middle is inside.
+--   - Other steps than a transform and a scissor (projection, stencil, blit, the rest of the calls) go to onStep, which a
+--     renderer may handle.
 local Backend = require("./Backend")
 local Levels = require("./Levels")
 local Shapes = require("./Shapes")
@@ -30,6 +32,20 @@ type Slot = {
 	flipY: boolean,
 	color: number,
 	alpha: number,
+	cutLeft: number,
+	cutBottom: number,
+	cutRight: number,
+	cutTop: number,
+}
+
+-- What a quad on a font's page shows, as HostFonts.find says it: a character's code, or the region of an image.
+export type Find = (texture: any, u: number, v: number, u2: number, v2: number) -> (number?, any)
+
+export type Options = {
+	-- Without it, a font's page is a texture like any other.
+	find: Find?,
+	-- The width of the levels' cells, in the list's units.
+	cell: number?,
 }
 
 -- The sprites of one look: the first `used` show this frame, and `last` did in the frame before.
@@ -49,6 +65,17 @@ export type SpriteFrame = typeof(setmetatable(
 		onStep: ((list: any, index: number) -> ())?,
 		-- How many frames a pool keeps sprites it doesn't use.
 		keep: number,
+		find: Find?,
+		-- A number for each font's page seen, to name its pools by.
+		pages: { [any]: number },
+		pageCount: number,
+		-- The transform now, as Mat.val holds it, or nil for none.
+		transform: { number }?,
+		-- The scissor now, in the list's units: left, bottom, right, top.
+		scissored: boolean,
+		clip: { number },
+		-- What it cuts off the sprite that is shown next.
+		cut: { number },
 	},
 	SpriteFrame
 ))
@@ -57,10 +84,11 @@ export type SpriteFrame = typeof(setmetatable(
 local STILL = 0.0025
 local STILL_TURN = 0.01
 
-function SpriteFrame.new(backend: Backend.Backend): SpriteFrame
+function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFrame
+	local given: Options = options or {}
 	return setmetatable({
 		backend = backend,
-		levels = Levels.new(),
+		levels = Levels.new(given.cell),
 		pools = {},
 		order = {},
 		moved = {},
@@ -69,13 +97,20 @@ function SpriteFrame.new(backend: Backend.Backend): SpriteFrame
 		triangles = {},
 		onStep = nil :: ((list: any, index: number) -> ())?,
 		keep = 600,
+		find = given.find,
+		pages = {},
+		pageCount = 0,
+		transform = nil :: { number }?,
+		scissored = false,
+		clip = { 0, 0, 0, 0 },
+		cut = { 0, 0, 0, 0 },
 	}, SpriteFrame)
 end
 
 local function poolOf(
 	self: SpriteFrame,
 	key: string,
-	kind: "image" | "rect" | "triangle",
+	kind: "image" | "rect" | "triangle" | "glyph",
 	image: string?,
 	u: number,
 	v: number,
@@ -97,6 +132,11 @@ local function poolOf(
 	return pool
 end
 
+-- A texture's name: the error sprite's for a region without a texture, or a texture without a name.
+local function nameOf(texture: any): string
+	return if texture == nil or texture.name == nil then "error" else texture.name
+end
+
 -- The pool of an image between texture coordinates. The one white pixel is a plain rectangle.
 local function imagePool(self: SpriteFrame, image: string, u: number, v: number, u2: number, v2: number): Pool
 	if image == "white" then
@@ -104,6 +144,79 @@ local function imagePool(self: SpriteFrame, image: string, u: number, v: number,
 	end
 	local key = if u == 0 and v == 0 and u2 == 1 and v2 == 1 then image else `{image}\0{u}\0{v}\0{u2}\0{v2}`
 	return poolOf(self, key, "image", image, u, v, u2, v2)
+end
+
+-- The pool of a character of a font.
+local function glyphPool(self: SpriteFrame, page: any, code: number): Pool
+	local number = self.pages[page]
+	if number == nil then
+		number = self.pageCount + 1
+		self.pageCount = number
+		self.pages[page] = number
+	end
+	local key = `\0glyph{number}\0{code}`
+	local pool = self.pools[key]
+	if pool == nil then
+		pool = poolOf(self, key, "glyph", nil, 0, 0, 1, 1)
+		pool.look.code, pool.look.font = code, page.font
+	end
+	return pool
+end
+
+local SPACE = 32
+
+-- The pool of what a texture shows between texture coordinates, and whether it's mirrored: nil for nothing to see.
+local function texturePool(self: SpriteFrame, texture: any, u: number, v: number, u2: number, v2: number): Pool?
+	local minU, minV, maxU, maxV = math.min(u, u2), math.min(v, v2), math.max(u, u2), math.max(v, v2)
+	if self.find ~= nil then
+		local code, region = self.find(texture, minU, minV, maxU, maxV)
+		if code ~= nil then
+			return if code == SPACE then nil else glyphPool(self, texture, code)
+		elseif region ~= nil then
+			texture = region.texture
+			minU, minV = math.min(region.u, region.u2), math.min(region.v, region.v2)
+			maxU, maxV = math.max(region.u, region.u2), math.max(region.v, region.v2)
+		end
+	end
+	return imagePool(self, nameOf(texture), minU, minV, maxU, maxV)
+end
+
+-- Cuts a sprite to the scissor, before its level is asked for. False if nothing is left of it. Otherwise its box, smaller
+-- for a plain rectangle, whose image has no part to lose.
+local function clipped(
+	self: SpriteFrame,
+	kind: string,
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	rotation: number
+): (boolean, number, number, number, number)
+	local cut = self.cut
+	cut[1], cut[2], cut[3], cut[4] = 0, 0, 0, 0
+	if not self.scissored then
+		return true, x, y, width, height
+	end
+	local clip = self.clip
+	if rotation % 360 ~= 0 or kind == "triangle" or (kind ~= "rect" and self.backend.setCut == nil) then
+		return x >= clip[1] and x <= clip[3] and y >= clip[2] and y <= clip[4], x, y, width, height
+	end
+	local left, bottom, right, top = x - width / 2, y - height / 2, x + width / 2, y + height / 2
+	local insideLeft, insideBottom = math.max(left, clip[1]), math.max(bottom, clip[2])
+	local insideRight, insideTop = math.min(right, clip[3]), math.min(top, clip[4])
+	if insideRight <= insideLeft or insideTop <= insideBottom then
+		return false, x, y, width, height
+	end
+	if kind == "rect" then
+		return true,
+			(insideLeft + insideRight) / 2,
+			(insideBottom + insideTop) / 2,
+			insideRight - insideLeft,
+			insideTop - insideBottom
+	end
+	cut[1], cut[2] = (insideLeft - left) / width, (insideBottom - bottom) / height
+	cut[3], cut[4] = (right - insideRight) / width, (top - insideTop) / height
+	return true, x, y, width, height
 end
 
 -- Puts a sprite of a look on the screen, reusing the one that was as far down the pool in the last frame.
@@ -139,6 +252,10 @@ local function show(
 			flipY = false,
 			color = -1,
 			alpha = -1,
+			cutLeft = 0,
+			cutBottom = 0,
+			cutRight = 0,
+			cutTop = 0,
 		}
 		pool.slots[used] = slot
 	end
@@ -159,6 +276,14 @@ local function show(
 			bit32.extract(color, 16, 8) / 255,
 			alpha
 		)
+	end
+	local setCut, cut = backend.setCut, self.cut
+	if
+		setCut ~= nil
+		and (slot.cutLeft ~= cut[1] or slot.cutBottom ~= cut[2] or slot.cutRight ~= cut[3] or slot.cutTop ~= cut[4])
+	then
+		slot.cutLeft, slot.cutBottom, slot.cutRight, slot.cutTop = cut[1], cut[2], cut[3], cut[4]
+		setCut(backend, slot.sprite, cut[1], cut[2], cut[3], cut[4])
 	end
 	if
 		not slot.shown
@@ -196,14 +321,64 @@ local function finite(a: number, b: number, c: number, d: number, e: number): bo
 	return (a + b + c + d + e) * 0 == 0
 end
 
--- A texture's name: the error sprite's for a region without a texture, or a texture without a name.
-local function nameOf(texture: any): string
-	return if texture == nil or texture.name == nil then "error" else texture.name
+-- Heeds a step that says how what follows is drawn. Scissors are in pixels, from the bottom left of what is shown.
+local function step(self: SpriteFrame, list: any, i: number, left: number, bottom: number, pixels: number)
+	local kind, source = list:kind(i), list:source(i)
+	if kind == list.TRANSFORM then
+		local val = source.val
+		local plain = val[1] == 1 and val[2] == 0 and val[4] == 0 and val[5] == 1 and val[7] == 0 and val[8] == 0
+		self.transform = if plain then nil else val
+	elseif kind == list.CALL and source.name == "scissor" then
+		self.scissored = source.x ~= nil
+		if self.scissored then
+			local clip = self.clip
+			clip[1], clip[2] = left + source.x / pixels, bottom + source.y / pixels
+			clip[3], clip[4] = clip[1] + source.width / pixels, clip[2] + source.height / pixels
+		end
+	elseif self.onStep ~= nil then
+		self.onStep(list, i)
+	end
 end
 
--- Shows a finished draw list: what lies in the box from (left, bottom) to (right, top), in world units.
-function SpriteFrame.show(self: SpriteFrame, list: any, left: number, bottom: number, right: number, top: number)
+-- A sprite's box after a transform. One that skews it, which nothing upstream does, leaves it its sides' lengths.
+local function transformed(
+	m: { number },
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	rotation: number
+): (number, number, number, number, number)
+	local cos, sin = math.cos(math.rad(rotation)), math.sin(math.rad(rotation))
+	if rotation == 0 then
+		cos, sin = 1, 0
+	end
+	local ax, ay = m[1] * cos + m[4] * sin, m[2] * cos + m[5] * sin
+	local bx, by = m[4] * cos - m[1] * sin, m[5] * cos - m[2] * sin
+	local up = math.sqrt(bx * bx + by * by)
+	if ax * by - ay * bx < 0 then
+		up = -up
+	end
+	return m[1] * x + m[4] * y + m[7],
+		m[2] * x + m[5] * y + m[8],
+		width * math.sqrt(ax * ax + ay * ay),
+		height * up,
+		math.deg(math.atan2(ay, ax))
+end
+
+-- Shows a finished draw list: what lies in the box from (left, bottom) to (right, top), in the list's units. pixels is
+-- how many of the screen's go to a unit, which scissors are in: 1 if it's left out.
+function SpriteFrame.show(
+	self: SpriteFrame,
+	list: any,
+	left: number,
+	bottom: number,
+	right: number,
+	top: number,
+	pixels: number?
+)
 	local levels = self.levels
+	self.transform, self.scissored = nil, false
 	levels:clear()
 	self.moves = 0
 	for _, pool in self.order do
@@ -222,6 +397,9 @@ function SpriteFrame.show(self: SpriteFrame, list: any, left: number, bottom: nu
 		local kind = list:kind(i)
 		if kind == SPRITE then
 			local x, y, width, height, rotation = list:rect(i)
+			if self.transform ~= nil then
+				x, y, width, height, rotation = transformed(self.transform, x, y, width, height, rotation)
+			end
 			if
 				not finite(x, y, width, height, rotation)
 				or width == 0
@@ -234,21 +412,27 @@ function SpriteFrame.show(self: SpriteFrame, list: any, left: number, bottom: nu
 			if alpha <= 0 then
 				continue
 			end
-			local image = nameOf(list:source(i))
 			-- A region that runs backwards over its texture is a flipped one.
 			local u, v, u2, v2 = list:uv(i)
+			local pool = texturePool(self, list:source(i), u, v, u2, v2)
+			if pool == nil then
+				continue
+			end
 			local flipX, flipY = (width < 0) ~= (u2 < u), (height < 0) ~= (v2 < v)
-			if image == "white" then
+			if pool.look.kind ~= "image" then
 				flipX, flipY = false, false
 			end
-			local pool = imagePool(self, image, math.min(u, u2), math.min(v, v2), math.max(u, u2), math.max(v, v2))
-			width, height = math.abs(width), math.abs(height)
-			local level = levels:place(x, y, width, height, rotation)
-			show(self, pool, x, y, level, rotation % 360, width, height, flipX, flipY, color, alpha)
+			rotation %= 360
+			local any_: boolean
+			any_, x, y, width, height = clipped(self, pool.look.kind, x, y, math.abs(width), math.abs(height), rotation)
+			if any_ then
+				local level = levels:place(x, y, width, height, rotation)
+				show(self, pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
+			end
 		elseif kind == QUAD then
 			self:quad(list, i, outside)
-		elseif self.onStep ~= nil then
-			self.onStep(list, i)
+		else
+			step(self, list, i, left, bottom, pixels or 1)
 		end
 	end
 
@@ -277,6 +461,10 @@ function SpriteFrame.show(self: SpriteFrame, list: any, left: number, bottom: nu
 	if self.moves > 0 then
 		backend:move(self.moved, self.placements, self.moves)
 	end
+	local finish = backend.finish
+	if finish ~= nil then
+		finish(backend)
+	end
 end
 
 function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (number, number, number, number) -> boolean)
@@ -284,6 +472,13 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 	local x2, y2, c2 = list:corner(i, 1)
 	local x3, y3, c3, u3, v3 = list:corner(i, 2)
 	local x4, y4, c4 = list:corner(i, 3)
+	local m = self.transform
+	if m ~= nil then
+		x1, y1 = m[1] * x1 + m[4] * y1 + m[7], m[2] * x1 + m[5] * y1 + m[8]
+		x2, y2 = m[1] * x2 + m[4] * y2 + m[7], m[2] * x2 + m[5] * y2 + m[8]
+		x3, y3 = m[1] * x3 + m[4] * y3 + m[7], m[2] * x3 + m[5] * y3 + m[8]
+		x4, y4 = m[1] * x4 + m[4] * y4 + m[7], m[2] * x4 + m[5] * y4 + m[8]
+	end
 	if not finite(x1, x2, x3, x4, 0) or not finite(y1, y2, y3, y4, 0) then
 		return
 	end
@@ -320,34 +515,25 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 
 	local rect = Shapes.rect(x1, y1, x2, y2, x3, y3, x4, y4)
 	if rect ~= nil then
-		local image = nameOf(list:source(i))
-		local pool: Pool
-		local flipX, flipY = false, false
 		-- Texture coordinates that span nothing show one color: the texture isn't seen.
-		if u1 == u3 or v1 == v3 then
-			pool = imagePool(self, "white", 0, 0, 1, 1)
-		else
-			pool = imagePool(self, image, math.min(u1, u3), math.min(v1, v3), math.max(u1, u3), math.max(v1, v3))
-			if image ~= "white" then
-				-- The first corner is the bottom left, where v is the larger of the two.
-				flipX, flipY = u3 < u1, rect.flipped ~= (v1 < v3)
-			end
+		local pool = if u1 == u3 or v1 == v3
+			then imagePool(self, "white", 0, 0, 1, 1)
+			else texturePool(self, list:source(i), u1, v1, u3, v3)
+		if pool == nil then
+			return
 		end
-		local level = self.levels:place(rect.x, rect.y, rect.width, rect.height, rect.rotation)
-		show(
-			self,
-			pool,
-			rect.x,
-			rect.y,
-			level,
-			rect.rotation % 360,
-			rect.width,
-			rect.height,
-			flipX,
-			flipY,
-			color,
-			alpha
-		)
+		local flipX, flipY = false, false
+		if pool.look.kind == "image" then
+			-- The first corner is the bottom left, where v is the larger of the two.
+			flipX, flipY = u3 < u1, rect.flipped ~= (v1 < v3)
+		end
+		local rotation = rect.rotation % 360
+		local left, x, y, width, height =
+			clipped(self, pool.look.kind, rect.x, rect.y, rect.width, rect.height, rotation)
+		if left then
+			local level = self.levels:place(x, y, width, height, rotation)
+			show(self, pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
+		end
 		return
 	end
 
@@ -361,7 +547,9 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 	local level = self.levels:place(centerX, centerY, maxX - minX, maxY - minY, 0)
 	local pool = poolOf(self, "\0triangle", "triangle", nil, 0, 0, 1, 1)
 	for _, t in triangles do
-		show(self, pool, t.x, t.y, level, t.rotation % 360, t.width, t.height, false, t.flipped, color, alpha)
+		if clipped(self, "triangle", t.x, t.y, t.width, t.height, t.rotation) then
+			show(self, pool, t.x, t.y, level, t.rotation % 360, t.width, t.height, false, t.flipped, color, alpha)
+		end
 	end
 end
 
