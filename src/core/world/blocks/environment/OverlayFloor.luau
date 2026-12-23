@@ -36,4 +36,17 @@ function OverlayFloor.drawBase(_self: OverlayFloor, _tile: any)
 	notPorted("rendering")
 end
 
+-- Whether x is an OverlayFloor: its class, or a superclass of its class, is OverlayFloor. Without this, Floor's would
+-- answer, true for any floor.
+function OverlayFloor.instanceOf(x: any): boolean
+	local mt = getmetatable(x)
+	while mt ~= nil do
+		if mt == OverlayFloor then
+			return true
+		end
+		mt = getmetatable(mt)
+	end
+	return false
+end
+
 return OverlayFloor

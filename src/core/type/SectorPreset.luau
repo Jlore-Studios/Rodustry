@@ -1,14 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/SectorPreset.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data, initialize, init and the data-only methods; no map generators, icons or mods.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data, initialize, init and the data-only methods; no map generators or icons.
 
 -- A preset campaign sector: groundZero, saltFlats. The planet's grid owns the Sector (the tile, its save); the
 -- preset is the content that names it, sets its rules and unlocks it in the tech tree.
 --
 -- The translation:
 --   - The four constructors are new(name, fileName?, planet?, sector?), for the base game's two forms, and
---     newModded(name, fileName?, mod), for the two mod forms (LoadedMod), which errors: mods aren't ported. The
---     mod form differs from the planet form by its argument's type, so it takes the type's name (CLAUDE.md, rule 3).
+--     newModded(name, fileName?, mod), for the two mod forms (LoadedMod). The mod form
+--     differs from the planet form by its argument's type, so it takes a name of its own (CLAUDE.md, rule 3).
 --   - initialize(planet, sector) and initialize(planet, sector, override) are one method, override defaulting to
 --     false. ContentData never calls it: the dump's entries already name the planet and the sector.
 --   - Java's % on the sector index is Num.imod: a -1 (unassigned) must stay -1, where Luau's % would wrap it.
@@ -16,7 +16,6 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - Map generators: initialize makes a FileMapGenerator when the preset has none.
 --   - Icons: createIcons and loadIcon (rendering; the atlas).
---   - Mods: newModded and the mod name prefix.
 local ContentType = require("../ctype/ContentType")
 local Log = require("../arc/util/Log")
 local Num = require("../java/Num")
@@ -89,8 +88,12 @@ function SectorPreset.new(name: string, fileName: string?, planet: any?, sector:
 end
 
 -- SectorPreset(name, mod) and SectorPreset(name, fileName, mod): internal use only, for mods.
-function SectorPreset.newModded(_name: string, _fileName: string?, _mod: any?): SectorPreset
-	return notPorted("mods")
+function SectorPreset.newModded(name: string, fileName: string?, mod: any?): SectorPreset
+	local self = SectorPreset.new(name, fileName)
+	if mod ~= nil then
+		self.minfo.mod = mod
+	end
+	return self
 end
 
 function SectorPreset.initialize(self: SectorPreset, planet: any, sector: number, override: boolean?)

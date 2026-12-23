@@ -1,25 +1,21 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/Build.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the placement and breaking checks whole; beginPlace and beginBreak error where they reach unported world paths.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the placement checks error where they ask for units, fog or the indexer.
 
 -- Placing and breaking blocks: the validity checks, and the server calls that start a placement or a break.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)":
 --   - Units (M9): checkNoUnitOverlap for a solid (or solidifying) block.
---   - Fog: the static-fog clause of validPlaceIgnoreUnits, and the derelict-repair branch's visibility term
---     (Vars.fogControl).
+--   - Fog: the static-fog clause of validPlaceIgnoreUnits (Vars.fogControl).
 --   - The indexer: getEnemyOverlap, and with it the place-range check's last term.
---   - The world writes beginBreak and beginPlace call as upstream does, in upstream's order: Tile.setBlock, the
---     ConstructBlock finish calls, Tile.remove, the place and break effects (Effect.at), and the rotate sound
---     (sounds aren't ported). Each errors there until its system lands; the guards and the bookkeeping before
---     that point run.
+--   - What a client shows and plays: the effects (Effect.at) and the rotate sound.
 --
 -- Where the port differs from Java:
 --   - The three validPlace forms are one function; checkVisible and checkCoreRadius default true, as the shorter
 --     forms pass.
 --   - A Java read of Tile's block field is blockField (Tile's header); block() reads it too.
---   - `check.build instanceof ConstructBuild` is read off the tile's block: the ConstructBuild assembly comes
---     with the buildings, and only it sits on a ConstructBlock upstream.
+--   - `check.build instanceof ConstructBuild` is read off the tile's block: only a ConstructBuild sits on a
+--     ConstructBlock upstream.
 local Events = require("../arc/Events")
 local Geometry = require("../arc/math/geom/Geometry")
 local IntSet = require("../arc/struct/IntSet")
@@ -198,11 +194,11 @@ function Build.beginPlace(unit: any, result: any, team: any, x: number, y: numbe
 			tile.build.lastAccessed = unit:getControllerName()
 		end
 
-		if fogControl():isVisibleTile(team, tile.x, tile.y) then
+		local ConstructBlock = (require :: any)("./blocks/ConstructBlock")
+		if ConstructBlock.isVisibleTile(team, tile.x, tile.y) then
 			result.placeEffect:at(tile:drawx(), tile:drawy(), result.size)
 			local Fx = (require :: any)("../content/Fx")
 			Fx.rotateBlock:at(tile.build.x, tile.build.y, tile.build.block.size)
-			local ConstructBlock = (require :: any)("./blocks/ConstructBlock")
 			ConstructBlock.playRepairSound(team, tile)
 		end
 

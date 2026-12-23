@@ -1,0 +1,28 @@
+{
+  "about": "Liquids that meet in conduits, before anything burns up: slag against water, against cryofluid and against oil, what each takes and the damage.",
+  "pending": "the world's tiles and buildings (world), liquids through blocks (liquids)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "actions": [
+    {"tick": 1, "do": "place", "block": "liquid-source", "x": 2, "y": 3, "config": {"liquid": "slag"}},
+    {"tick": 1, "do": "place", "block": "conduit", "x": 3, "y": 3, "x2": 5, "rotation": 0},
+    {"tick": 1, "do": "place", "block": "conduit", "x": 6, "y": 3, "x2": 8, "rotation": 0, "liquids": {"water": 18}},
+    {"tick": 1, "do": "place", "block": "copper-wall", "x": 9, "y": 3},
+    {"tick": 1, "do": "place", "block": "liquid-source", "x": 2, "y": 7, "config": {"liquid": "cryofluid"}},
+    {"tick": 1, "do": "place", "block": "conduit", "x": 3, "y": 7, "x2": 5, "rotation": 0},
+    {"tick": 1, "do": "place", "block": "liquid-router", "x": 6, "y": 7, "liquids": {"slag": 100}},
+    {"tick": 1, "do": "place", "block": "liquid-source", "x": 2, "y": 11, "config": {"liquid": "oil"}},
+    {"tick": 1, "do": "place", "block": "conduit", "x": 3, "y": 11, "x2": 5, "rotation": 0},
+    {"tick": 1, "do": "place", "block": "conduit", "x": 6, "y": 11, "x2": 8, "rotation": 0, "liquids": {"slag": 18}},
+    {"tick": 1, "do": "place", "block": "copper-wall", "x": 9, "y": 11},
+    {"tick": 1, "do": "place", "block": "liquid-source", "x": 2, "y": 15, "config": {"liquid": "water"}},
+    {"tick": 1, "do": "place", "block": "conduit", "x": 3, "y": 15, "x2": 5, "rotation": 0},
+    {"tick": 1, "do": "place", "block": "liquid-tank", "x": 7, "y": 15, "liquids": {"oil": 900}}
+  ],
+  "ticks": 40,
+  "sample": 4,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "conduit": ["smoothLiquid"]
+  }
+}

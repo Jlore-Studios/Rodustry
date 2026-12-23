@@ -24,6 +24,7 @@ local EventType = require("../../../../src/core/game/EventType")
 local Items = require("../../../../src/core/content/Items")
 local ItemModule = require("../../../../src/core/world/modules/ItemModule")
 local ItemStack = require("../../../../src/core/type/ItemStack")
+local Mathf = require("../../../../src/core/arc/math/Mathf")
 local Num = require("../../../../src/core/java/Num")
 local Rules = require("../../../../src/core/game/Rules")
 local Stats = require("../../../../src/core/world/meta/Stats")
@@ -255,15 +256,19 @@ return {
 		assert.equal(damage, 0, "nothing explosive held")
 
 		fake.items:set(Items.blastCompound, 1)
-		-- The roll is baseChance times explosiveness past the threshold, 0.7 here: twice that is certain, whatever
-		-- the shared generator has drawn before.
-		consumer.baseChance = 2
+		consumer.baseChance = 1
 		Vars.state.rules.reactorExplosions = false
 		consumer:updateBuilding(fake)
 		assert.equal(damage, 0, "the rule keeps it quiet however the roll lands")
 		Vars.state.rules.reactorExplosions = true
+		-- The chance is 0.7: blast compound's explosiveness, 1.2, less the threshold. The rolls are seeded, so
+		-- they land alike whatever ran before.
+		Mathf.rand:setSeed(10)
 		consumer:updateBuilding(fake)
-		assert.equal(damage, 4, "a chance past 1 always lands")
+		assert.equal(damage, 0, "a roll of 0.717 misses")
+		Mathf.rand:setSeed(4)
+		consumer:updateBuilding(fake)
+		assert.equal(damage, 4, "a roll of 0.454 lands")
 		assert.equal(sparks, 1)
 		assert.equal(blasts, 1)
 		assert.equal(fake.items:get(Items.blastCompound), 1, "the item stays: nothing is consumed")
