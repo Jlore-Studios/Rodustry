@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- Tmp (src/core/arc/util/Tmp.luau): one fresh object of each kind per field, and no TextureRegions yet.
+-- Tmp (src/core/arc/util/Tmp.luau): one fresh object of each kind per field.
 local assert = require("../../../assert")
 local Bezier = require("../../../../src/core/arc/math/geom/Bezier")
 local Circle = require("../../../../src/core/arc/math/geom/Circle")
@@ -8,6 +8,7 @@ local Color = require("../../../../src/core/arc/graphics/Color")
 local Mat = require("../../../../src/core/arc/math/Mat")
 local Point2 = require("../../../../src/core/arc/math/geom/Point2")
 local Rect = require("../../../../src/core/arc/math/geom/Rect")
+local TextureRegion = require("../../../../src/core/arc/graphics/g2d/TextureRegion")
 local Tmp = require("../../../../src/core/arc/util/Tmp")
 local Vec2 = require("../../../../src/core/arc/math/geom/Vec2")
 local Vec3 = require("../../../../src/core/arc/math/geom/Vec3")
@@ -21,6 +22,7 @@ local KINDS = {
 	{ Point2, { "p1", "p2", "p3" } },
 	{ Mat, { "m1", "m2", "m3", "m4" } },
 	{ Bezier, { "bz2", "bz3" } },
+	{ TextureRegion, { "tr1", "tr2" } },
 }
 
 return {
@@ -36,13 +38,7 @@ return {
 		end
 	end,
 
-	["the TextureRegions error until rendering is ported"] = function()
-		assert.errors(function()
-			local _ = (Tmp :: any).tr1
-		end, "not yet ported (TextureRegion)")
-		assert.errors(function()
-			local _ = (Tmp :: any).tr2
-		end, "not yet ported (TextureRegion)")
+	["nothing else is there"] = function()
 		assert.equal((Tmp :: any).nothing, nil)
 	end,
 }

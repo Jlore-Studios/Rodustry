@@ -49,6 +49,9 @@ Vars.indexer = nil :: any
 -- Current game state.
 Vars.state = GameState.new()
 
+-- Default waves, made once the unit types are.
+Vars.waves = Waves.new()
+
 -- Moves entities against tiles and finds what they hit. Java's static, made with the class.
 Vars.collisions = EntityCollisions.new()
 
@@ -57,9 +60,6 @@ Vars.net = Net.new()
 
 -- The local player, which only a client has: nil here, as it is on upstream's server.
 Vars.player = nil :: any
-
--- Default waves, made once the unit types are.
-Vars.waves = Waves.new()
 
 -- The client's user interface. Upstream's launcher fills it in on a client; it stays nil here (the pure core
 -- has no UI, and a headless game has none), as upstream's does until then.

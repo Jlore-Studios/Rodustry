@@ -99,6 +99,24 @@ function Throwable.new(className: string, message: string?, cause: Throwable?): 
 	return setmetatable({ className = className, message = message, cause = cause, stackTrace = {} }, Throwable)
 end
 
+-- A Throwable for whatever a pcall caught: the Throwable itself, or one for a string that reads as Java's toString
+-- does ("EOFException", "UTFDataFormatException: malformed input ...", how the port raises Java's exceptions). Any
+-- other value, a Luau error among them, is a RuntimeException with its text as the message.
+function Throwable.of(caught: any): Throwable
+	if type(caught) == "table" and getmetatable(caught) == Throwable then
+		return caught
+	end
+	local text = tostring(caught)
+	local className, message = string.match(text, "^([%a_][%w_.$]*): (.*)$")
+	if className == nil then
+		className = string.match(text, "^[%a_][%w_.$]*$")
+	end
+	if className ~= nil and (string.find(className, "Exception$") or string.find(className, "Error$")) then
+		return Throwable.new(className, message)
+	end
+	return Throwable.new("java.lang.RuntimeException", text)
+end
+
 -- Class.getSimpleName, from a class's name: what follows the package and any enclosing class, and for a local or an
 -- anonymous class what follows the number javac puts first ("" for an anonymous one).
 function Throwable.simpleName(className: string): string
