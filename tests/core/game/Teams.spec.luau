@@ -4,9 +4,12 @@
 -- queries over stub cores included. TeamWorlds.spec has what needs a world, held to Java's.
 
 local assert = require("../../assert")
+local keep = require("../../keep")
+local Groups = require("../../../src/core/gen/Groups") :: any
 local IntIntMap = require("../../../src/core/arc/struct/IntIntMap")
 local Num = require("../../../src/core/java/Num")
 local ObjectMap = require("../../../src/core/arc/struct/ObjectMap")
+local Seq = require("../../../src/core/arc/struct/Seq")
 local Team = require("../../../src/core/game/Team")
 local Teams = require("../../../src/core/game/Teams")
 local Time = require("../../../src/core/arc/util/Time")
@@ -59,7 +62,7 @@ local function unit(flying: boolean, x: number, y: number): any
 	}
 end
 
-return {
+return keep({ Vars }, {
 	["new starts with the wave team, and get makes data on demand"] = function()
 		loadBase()
 		local teams: any = Teams.new()
@@ -284,6 +287,100 @@ return {
 		assert.truthy(teams.present:first().team == Vars.state.rules.waveTeam)
 	end,
 
+	["a team's lists fill a gap with their last, as Java's unordered ones do"] = function()
+		loadBase()
+		local data = (Vars.state.teams :: any):get(Team.sharded)
+		for _, list in { data.units, data.players, data.buildings, data:getBuildings({}) } :: { any } do
+			list:add("a")
+			list:add("b")
+			list:add("c")
+			list:remove("a")
+			assert.equal({ list:get(0), list:get(1) }, { "c", "b" })
+		end
+	end,
+
+	["updateEnemies brings in the wave team only with waves"] = function()
+		loadBase()
+		local teams: any = Vars.state.teams
+		teams.active:clear()
+		teams:updateEnemies()
+		assert.equal(teams.active.size, 0)
+		Vars.state.rules.waves = true
+		teams:updateEnemies()
+		assert.equal(teams.active.size, 1)
+	end,
+
+	["one building or one unit makes a team present, whatever the unit's type"] = function()
+		loadBase()
+		Vars.world = World.new()
+		local group = Groups.unit
+		local teams: any = Vars.state.teams
+		local types = Vars.content:units()
+		teams:get(Team.malis).buildings:add({} :: any)
+		-- the last type first, so that the lists by type must hold it at once
+		local made = {}
+		for i, type_ in { types:peek(), types:first() } do
+			made[i] = {
+				type = type_,
+				team = Team.blue,
+				isBoss = function(): boolean
+					return false
+				end,
+				hitbox = function(_self: any, rect: any)
+					rect:set(1, 1, 1, 1)
+				end,
+			}
+		end
+		table.insert(made, { team = Team.green } :: any) -- of no type: passed over
+		Groups.unit = Seq.with(table.unpack(made))
+		local ok, err = pcall(function()
+			teams:updateTeamStats()
+			local present = {}
+			for _, data in teams.present do
+				table.insert(present, data.team.id)
+			end
+			assert.equal(present, { Team.malis.id, Team.blue.id })
+			local data = teams:get(Team.blue)
+			local lists = data.unitsByType
+			assert.equal({ data:unitCache(types:peek()).size, data:unitCache(types:first()).size }, { 1, 1 })
+			assert.equal(data.unitCount, 2)
+			teams:updateTeamStats()
+			assert.truthy(data.unitsByType == lists, "the same lists again")
+			assert.equal(data.unitCount, 2)
+		end)
+		Groups.unit = group
+		if not ok then
+			error(err, 0)
+		end
+	end,
+
+	["a building that turns derelict is planned again, whatever stood there before"] = function()
+		loadBase()
+		local called = {}
+		local build: any = {
+			pos = function(): number
+				return 5
+			end,
+			getPayload = function(): any
+				return nil
+			end,
+			addPlan = function(_self: any, checkPrevious: boolean, ignoreConditions: boolean)
+				table.insert(called, { checkPrevious, ignoreConditions })
+			end,
+			kill = function() end,
+		}
+		Vars.world = {
+			build = function(): any
+				return nil
+			end,
+		} :: any
+		local data = (Vars.state.teams :: any):get(Team.sharded)
+		data:scheduleDerelict(build)
+		data:finishScheduleDerelict()
+		assert.equal(called, { { false, true } })
+		Time.clear()
+	end,
+
 	["a team's units have a tree of the world's size, made on first use"] = function()
 		loadBase()
 		local world = Vars.world
@@ -301,4 +398,4 @@ return {
 		assert.truthy(IntIntMap ~= nil)
 		assert.truthy(ObjectMap ~= nil)
 	end,
-}
+})

@@ -243,7 +243,7 @@
     {"upstream": "Mindustry", "path": "core/src/mindustry/entities/units/UnitController.java", "status": "tested", "luau": "src/core/entities/units/UnitController.luau", "tests": ["tests/core/entities/units/WeaponMount.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/entities/units/WeaponMount.java", "status": "tested", "luau": "src/core/entities/units/WeaponMount.luau", "tests": ["tests/core/entities/units/WeaponMount.spec.luau", "tests/core/type/WeaponVectors.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/game/AttackIndicators.java", "status": "tested", "luau": "src/core/game/AttackIndicators.luau", "tests": ["tests/core/game/AttackIndicators.spec.luau"]},
-    {"upstream": "Mindustry", "path": "core/src/mindustry/game/CampaignRules.java", "status": "partial", "luau": "src/core/game/CampaignRules.luau", "tests": ["tests/core/game/Rules.spec.luau"]},
+    {"upstream": "Mindustry", "path": "core/src/mindustry/game/CampaignRules.java", "status": "tested", "luau": "src/core/game/CampaignRules.luau", "tests": ["tests/core/game/Rules.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/game/CampaignStats.java", "status": "tested", "luau": "src/core/game/CampaignStats.luau", "tests": ["tests/core/game/Rules.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/game/Difficulty.java", "status": "tested", "luau": "src/core/game/Difficulty.luau", "tests": ["tests/core/game/Rules.spec.luau", "tests/core/game/Texts.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/game/EventType.java", "status": "tested", "luau": "src/core/game/EventType.luau", "tests": ["tests/core/game/EventType.spec.luau"]},

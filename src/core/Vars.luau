@@ -137,6 +137,7 @@ function Vars.init()
 		dropWorld()
 		dropWorld = nil
 		Vars.world, Vars.spawner, Vars.indexer, Vars.pathfinder = nil :: any, nil, nil, nil
+		Vars.fogControl, Vars.universe = nil :: any, nil
 	end
 	Rules.clearHolders()
 	Vars.state = GameState.new()

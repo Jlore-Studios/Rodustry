@@ -462,6 +462,8 @@ public class VectorsGameWorld{
             units.clear();
             Time.clear();
             Time.delta = 1f;
+            // Its clock says when a sector's stats are next due.
+            Time.time = c * 100f;
             // Serpulo has floors that change when a sector is captured.
             Planet planet = c % 4 == 2 ? Planets.erekir : Planets.serpulo;
             Sector sector = planet.sectors.get(new int[]{40, 15, 40, 0}[c % 4]);

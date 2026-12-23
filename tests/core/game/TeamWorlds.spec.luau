@@ -25,7 +25,7 @@ local SectorInfo = require("../../../src/core/game/SectorInfo") :: any
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Team = require("../../../src/core/game/Team") :: any
 local Teams = require("../../../src/core/game/Teams") :: any
-local Time = require("../../../src/core/arc/util/Time")
+local Time = require("../../../src/core/arc/util/Time") :: any
 local UnitPayload = require("../../../src/core/world/blocks/payloads/UnitPayload") :: any
 local Vars = require("../../../src/core/Vars") :: any
 
@@ -372,6 +372,7 @@ local function run(c: number)
 	local delta, group, onDestroyed = Time.delta, Groups.unit, Building.onDestroyed
 	Building.onDestroyed = function() end
 	Time.delta = 1
+	Time.time = c * 100
 
 	local planet: any = nil
 	for _, p in Vars.content:planets() do
@@ -465,4 +466,4 @@ tests["a payload unit dies with its building"] = function()
 	assert.truthy(held ~= nil)
 end
 
-return keep({ Vars }, tests)
+return keep({ Vars, Time }, tests)
