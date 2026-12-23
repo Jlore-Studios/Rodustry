@@ -225,7 +225,6 @@ See [LANES.md](../LANES.md).
     interface shows the names of its texts.
   - `host/HostFiles` is the game's file system, in memory. `app.keep(changes)` gets what the player changed (settings,
     saves, maps, schematics), every 10 seconds and when they leave the window. `HostFiles.new(kept)` takes it back.
-  - The client asks for files only while it loads: a frame that waited would have the next one begin inside it.
 - Slice 17, `lane/ui-18-init` (on slice 16, `lane/units-14-hud` and `lane/arc-14-settings`): `UI.init` is upstream's.
   - `UIInit.spec` holds it to the real one: `tools/extract/VectorsUiInit.java` runs upstream's own `init()`, with all its
     fragments and dialogs, on a computer and on a phone, in the menu and in a game. What `DesktopInput` and `MobileInput`
@@ -301,11 +300,25 @@ See [LANES.md](../LANES.md).
     folder of small ones at a time, and for a sector's map as the player lands there. A frame that reads a file waits for
     it, and `HostApplication.step` begins no other meanwhile, so nothing closes `Files` once the game has loaded.
   - `tools/files` makes the pictures of upstream's maps too, since a client took 21 seconds over them, in one frame. The
-    launcher has the game make those of a player's own maps one a frame.
+    launcher has the game make those of a player's own maps one a frame. It takes half a minute, and needs
+    `tools/sprites/run.sh` first (the blocks' colors). It also writes `basepartnames` and `locales` when upstream's Gradle
+    build, which makes them, hasn't run.
+  - **Long work has breaks.** Roblox draws nothing while a frame runs. `client/Breaks.rest()` waits for one of Roblox's
+    frames if the last was 50 ms ago, and the core's own long work calls it as `Threads.rest()` (nothing without a host):
+    between the dialogs of `UI.init`, after each content, in the planets' meshes, and as a world is loaded. The backends
+    rest as they make objects, and `Files` for each file. In Lune the longest piece went from 2.1 s to 0.4 (the settings'
+    dialog, and a dialog's modules as they load). Put `Threads.rest()` in whatever else turns out long.
+  - `HostApplication` sets the game's date (`Time.setMillis`). Nothing did, so a save was from 1970.
+  - `NetClient.new` makes its three timers due again. They are statics, and an earlier spec with a later date left them in
+    the future: `Join.spec`'s line about `clientSnapshot`.
+  - A picture's texture has the name that `tools/upload` gives its image. The two planets of the campaign's first dialog
+    had none before.
   - `sh tools/play/run.sh tools/play/wave.txt [picture.png]` plays the demo place without Roblox: the server and the client
     in a process each, with only the remotes' data between them, and a script for the player. It takes a picture of the end.
+    `MENU=1` begins in the menu, and `say("Campaign")` clicks a text. The text the world draws shows as boxes.
     Played so far, by mouse and by touch: joining, moving, building, mining, taking items and loading a turret, a wave,
-    schematics, the pause menu, commands in the chat, losing the core, and the next round.
+    schematics, the pause menu, commands in the chat, losing the core, and the next round. Alone: a custom game on
+    Glacier, and the campaign from its first dialog to Ground Zero.
 
 ## Trying it in Studio
 
@@ -325,15 +338,16 @@ Once, on a computer with this repository, JDK 21, Roblox Studio, and an account 
 6. To publish it: in the game's settings, turn on "Allow Mesh / Image APIs" (Security). Shadows, fog, baked floors and sloped
    shapes are images made as the game runs (`EditableImage`), which a published game may only make with it on.
 
-After a change to the code, step 5 is enough. Nobody has done any of this yet: `ScreenBackend`'s and `PartBackend`'s headers
+After a change to the code, step 5 is enough. The coordinator has run a place without the images in Studio, from
+scripts: the menu after 9 seconds, joining, building, 4 to 5 ms a frame, no errors. Nobody has looked at it or clicked yet: `ScreenBackend`'s and `PartBackend`'s headers
 list what only Studio can show.
 
 ## Next
 
 The coordinator shared the menus out. This lane still has:
 
-1. `SchematicsDialog` in `UI.init`, once `arc` has it. `LaunchLoadoutDialog` and `UIInit.spec`'s `ABSENT` follow.
-2. Whatever the first try in Studio shows.
+1. More playing alone with `tools/play`: the editor, saves and loads, the settings kept between visits.
+2. Whatever the first look in Studio shows, and how long the longest frame of a start is there now.
 
 `arc` has the general dialogs, `units` the HUD, hints, placement, block config, block inventory, plan config and minimap
 fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their own. A dialog or a fragment is proven as
@@ -343,9 +357,10 @@ fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their
 
 - `bullets`: `/t` and `/a` send what a player writes through the game's own chat, and `/votekick` its reason. Roblox wants
   all of a game's chat in its own from May 2027. The demo's server had best not have the first two.
-- `world`, whose sweep (568ff502) made `Damage` call `Call.createBullet` for a fireball: `Damage.spec` still puts its
-  stand-in on `Bullets.fireball.createNet`, so two of its tests fail on train 1223-1700. (`lane/production-10-api-worlds`
-  has the train's other two, `WeaponVectors.spec` and `allPayloadBlockTest`.)
+- `bullets`: the server's date is never set either. `Time.setMillis(DateTime.now().UnixTimestampMillis)` before the world
+  is made does it, if `Host` leaves it alone; kicks and saves have dates.
+- `arc`: `Threads.rest` and `Threads.setRest`, and `Fi.exists` asking `FileSystem`'s `hasResource`, are this lane's
+  additions to its files.
 
 ## Only Roblox Studio can show
 
