@@ -674,9 +674,9 @@ function BlockRenderer.recacheWall(self: BlockRenderer, tile: any)
 	local minX, maxX = math.max(x - darkRadius, 0), math.min(x + darkRadius, tiles.width - 1)
 	local minY, maxY = math.max(y - darkRadius, 0), math.min(y + darkRadius, tiles.height - 1)
 	for cx = minX, maxX do
-		local shared = math.abs(cx - lastX) <= darkRadius
+		local near = math.abs(cx - lastX) <= darkRadius
 		for cy = minY, maxY do
-			if shared and math.abs(cy - lastY) <= darkRadius then
+			if near and math.abs(cy - lastY) <= darkRadius then
 				continue
 			end
 			local other = tiles:get(cx, cy)

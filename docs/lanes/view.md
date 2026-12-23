@@ -114,6 +114,39 @@ See [LANES.md](../LANES.md).
     `Lines.stroke` and `Animation`'s negative time keep what they're given; `TextureRegionDrawable.new(nil)` is `new()`;
     a listener that errors leaves pooled events as they were; `PngReader` used again after a failure reads the second file.
 
+15. `lane/view-15-studio`: what the coordinator saw in Roblox Studio and left open.
+    - **The map editor** put a label on the screen for each tile. Its floor was images already (`Charts`, `ui`'s), and now
+      its buildings are, and the menu's floor and walls (`Sheets`; "The interface" below). Filling a map cost a `require`
+      for each tile and 81 neighbors for each wall. Now those are looked up once, a chunk's walls are gathered once for a
+      window of them, and floods, undo and redo rest. In Lune, the fill and then its undo, without the drawing
+      (`lune run tools/frame/editor 200 500`), in ms:
+
+      | filled with | 200 by 200, before | now | 500 by 500, before | now |
+      | --- | --- | --- | --- | --- |
+      | sand-floor | 862, 1,013 | 65, 249 | 5,461, 6,193 | 421, 1,283 |
+      | deep-water | 891, 1,038 | 76, 270 | 5,668, 6,411 | 596, 1,659 |
+      | ore-copper | 111, 975 | 105, 190 | 674, 6,422 | 695, 1,489 |
+      | stone-wall | 1,312, 2,427 | 468, 482 | 8,255, 13,366 | 2,867, 3,207 |
+      | copper-wall | 1,554, 3,510 | 630, 1,516 | 9,715, 20,271 | 4,239, 9,631 |
+
+    - **The seams between darkened sectors** weren't in the geometry: neighbors share their corners to the bit. Each half-clear
+      triangle was two turned labels, whose place and size Roblox rounds to whole pixels. All fills of a frame are now one
+      image, in which each pixel is in exactly one triangle (`Fills`).
+    - **A launch.** A frame of the game goes on through many of Roblox's (`Breaks`), so what a player waits for is all of
+      it. Ground zero's in Lune: 0.3 s to read the map, 0.3 s of filters, 0.45 s to make the first picture, some 0.1 s each for
+      the floor's chunks, the minimap and the darkness, and 0.02 to 0.05 s for each of the rest. A planet's mesh that is made
+      anew at each save took 1.35 s beside all that. A sector that is generated took far longer, in one piece without a
+      rest: number 101, 418 by 418, had one of 35.7 s, which Roblox would have stopped. Now every pass rests at each row
+      (`BasicGenerator`, `PlanetGenerator`, `Astar`, `World`, `Pathfinder`, `BlockIndexer`, `BlockRenderer`), and is cheaper:
+      `Simplex` looks its permutation up (eight times as fast, for the planets' meshes as well), a path asks for no tile twice, the
+      caves are a buffer, and a tile's distance to the sector's edge is worked out once. In the play tool that sector
+      takes 14 s where it took 43 and ground zero 2.8 s where it took 3.2, and no launch has a stretch of 0.12 s without a rest.
+      The shadows' and the darkness's first picture is a rectangle for each run of tiles, where upstream draws each tile
+      (`BlockRenderer.joins`, which only the client sets, since `Renderers.spec` holds each step to Java's).
+    - Two tools: `lune run tools/frame/sector <id> [planet] [top]` times a sector's making and its longest stretch without a
+      rest, with a profile on request, and `MENU=1 sh tools/play/run.sh tools/play/launch.txt` does so for whole launches
+      (`stretches` in `client.luau`).
+
 ## On Roblox
 
 - **One call a frame:** `stage:game()` runs `Vars.renderer:update()`, shows its list and puts Roblox's camera where the
@@ -137,10 +170,14 @@ See [LANES.md](../LANES.md).
 - **Lights** (`Lights`, `LightMap`): the dark is one small image over what is seen, a pixel to a tile, with upstream's
   blending. It is drawn every other frame, and costs up to 3 ms more with every light of `tools/frame` on. A light is a
   round glow, by a formula within 0.04 of `circle-shadow`'s alpha, whatever region it has.
-- **The interface** (`Screen`) shares the stage's `images`, for the menu's shadows and the minimap. The menu's floor and
-  walls are kept lists without a place in the world, so they are cut to the screen and stay: 5,727 labels at 1920 by 1080,
-  made once in 21 ms (10,839 in 36 ms uncut), and then a frame of the menu takes 0.3 ms. There is no option for it: a kept
-  list's step with a `spot` is made whole, one without is cut.
+- **The interface** (`Screen`) shares the stage's `images`, for the menu's shadows and the minimap. A kept
+  list without a place in the world whose step has a `sheet` and an `area` (the editor's buildings, the menu's floor and
+  walls) is baked into images of 240 units a side (`Sheets`): the nearest to the middle first, 10 ms a frame, only what is
+  seen, and an old one stays until the new is whole. The menu is 10 objects where it was thousands of labels.
+  - `Prints` makes the images, for `Sheets` and `Charts`: they share a room of 20 MB for those that can be edited, and soon
+    give way to content that can't be, which costs none of the client's 80 MB.
+  - What an image can't show (a sprite that can't be read) stays sprites, cut to the screen. A list's step with a `spot`
+    is made whole.
 - **Planets** (`Scene`): the steps of `PlanetRenderer` become a `ViewportFrame` with a mesh for each body, under images for
   the atmospheres (`Air`, drawn by upstream's shader's formula) and a list of flat sprites for the lines and texts over
   them (`Flat`: `Eye` puts a point of space on the screen, and what a body hides isn't drawn).
@@ -152,6 +189,8 @@ See [LANES.md](../LANES.md).
   - Behind a map (`Background`) the scene stands under the floor in place of the buffer's picture. It works until it is as
     the buffer would have it, and then costs nothing.
   - The sky is six images of 1024 by 1024 (`cubemaps/stars`, in `Pictures`), so `tools/upload` sends 58 images, not 52.
+  - The sectors' fills are one image of at most 512 pixels a side (`Fills`), made again only when they change. A pixel of it
+    is two or more of the screen's on a larger planet, and it lies under the other lines.
 - **Stencils** cut to the box around their mask, whatever its shape. The loading screen's bars have slanted ends, which come
   out straight.
 - **Sounds:** `src/view/SoundEngine` sets the functions of `arc/audio/Soloud`: voices, buses, fades, limits and
@@ -179,7 +218,7 @@ See [LANES.md](../LANES.md).
   (`Bloom`). An atmosphere lies over a moon that is before it. The headers of `SpriteFrame` and `Scene` list them.
 - **Specs:** `tests/roblox/WorldView.spec` runs all of it on a game (`busyworld.luau`), with images that hold their pixels
   (`pixels.luau`). `KeptFrames`, `Images` and `Floors` hold each piece. `Scene`, `Globe`, `Air`, `Flat` and
-  `Eye` have theirs. With `glsl.luau` they
+  `Eye`, `Sheets` and `Fills` have theirs. With `glsl.luau` they
   say upstream's shaders again line by line, and hold the air's and the light's colors to that.
 - Not run in Roblox itself: nobody here can. The images need uploading by someone who owns the place (`Assets.add`).
 
@@ -236,6 +275,7 @@ See [LANES.md](../LANES.md).
 4. On Roblox, only Studio can show, since Roblox's docs don't say:
    - that an image drawn into another turns clockwise in degrees;
    - that a sound around a fixed listener pans, and which tones an equalizer's bands hold;
+   - how the images of `Sheets` and `Fills` look at every zoom, and how long a launch and the editor's opening now take;
    - that a planet's triangles face outward, that its vertex colors show unlit in a viewport, that a viewport shows in a
      `SurfaceGui`, and which way the sky's sides turn.
 

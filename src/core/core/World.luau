@@ -797,12 +797,12 @@ function World.getDarkness(self: World, x: number, y: number): number
 		local width, height = self.tiles.width, self.tiles.height
 		local circleDst: number
 		if self.tiles:inInt(x, y) then
-			local edges = edgesOf(sector, width, height)
+			local known = edgesOf(sector, width, height)
 			local at = (x + y * width) * 4
-			circleDst = buffer.readi32(edges, at)
+			circleDst = buffer.readi32(known, at)
 			if circleDst == UNKNOWN then
 				circleDst = sectorEdge(sector, width, height, x, y)
-				buffer.writei32(edges, at, circleDst)
+				buffer.writei32(known, at, circleDst)
 			end
 		else
 			circleDst = sectorEdge(sector, width, height, x, y)
