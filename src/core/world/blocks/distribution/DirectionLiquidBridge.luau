@@ -1,17 +1,17 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/DirectionLiquidBridge.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the block and its building; no drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- The direction bridge for liquids: what it holds crosses to the same bridge ahead,
 -- and spills forward when there is none.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: the building's drawing, which reads LiquidBlock. The bottom region stays
---     nil, and icons hands the regions back unset, as DirectionBridge's does.
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
 local DirectionBridge = require("./DirectionBridge")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Layer = require("../../../graphics/Layer")
+local LiquidBlock = require("../liquid/LiquidBlock")
 local Num = require("../../../java/Num")
+local Tmp = require("../../../arc/util/Tmp")
 
 local f32 = Num.f32
 
@@ -19,10 +19,6 @@ local DirectionLiquidBridge = setmetatable({}, DirectionBridge)
 DirectionLiquidBridge.__index = DirectionLiquidBridge
 
 export type DirectionLiquidBridge = any
-
-local function notPorted(what: string): never
-	error(`DirectionLiquidBridge: not yet ported ({what})`, 3)
-end
 
 function DirectionLiquidBridge.construct(self: DirectionLiquidBridge, name: string)
 	DirectionBridge.construct(self, name)
@@ -62,12 +58,39 @@ function DuctBridgeBuild.construct(self: any, block: any)
 	DirectionBridge.DirectionBridgeBuild.construct(self, block)
 end
 
-function DuctBridgeBuild.drawCached(_self: any)
-	notPorted("rendering")
+function DuctBridgeBuild.drawCached(self: any)
+	Draw.rect(self.block.bottomRegion, self.x, self.y)
 end
 
-function DuctBridgeBuild.draw(_self: any)
-	notPorted("rendering")
+function DuctBridgeBuild.draw(self: any)
+	local block, x, y, liquids = self.block, self.x, self.y, self.liquids
+	if liquids:currentAmount() > 0.001 then
+		LiquidBlock.drawTiledFrames(
+			block.size,
+			x,
+			y,
+			block.liquidPadding,
+			liquids:current(),
+			f32(liquids:currentAmount() / block.liquidCapacity)
+		)
+	end
+
+	Draw.rect(block.region, x, y)
+	Draw.rect(block.dirRegion, x, y, self:rotdeg())
+
+	local link = self:findLink()
+	if link ~= nil then
+		Draw.z(Layer.power - 1)
+		local color = liquids:current().color
+		block:drawBridge(
+			self.rotation,
+			x,
+			y,
+			link.x,
+			link.y,
+			Tmp.c1:set(color):aFloat(f32(f32(liquids:currentAmount() / block.liquidCapacity) * color.a))
+		)
+	end
 end
 
 function DuctBridgeBuild.updateTile(self: any)

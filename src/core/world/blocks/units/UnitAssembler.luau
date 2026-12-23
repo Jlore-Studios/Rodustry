@@ -474,7 +474,7 @@ function UnitAssemblerBuild.updateTile(self: UnitAssemblerBuild)
 	end
 
 	drones:removeAll(function(u: any): boolean
-		return not u:isAdded() or u.dead or not isAssemblerAI(u:controller())
+		return not u:isAdded() or u.dead or not isAssemblerAI(u.controller)
 	end)
 
 	--unsupported
@@ -504,7 +504,7 @@ function UnitAssemblerBuild.updateTile(self: UnitAssemblerBuild)
 			local unit = block.droneType:create(self.team)
 			--If a unit isn't using AssemblerAI, it's bugged, likely because of an incorrect data patch or mod.
 			--In that case, just ignore it and don't spawn anything
-			if isAssemblerAI(unit:controller()) then
+			if isAssemblerAI(unit.controller) then
 				if EntityProcess.is(unit, "BuildingTetherComp") then
 					unit.building = self
 				end
@@ -532,7 +532,7 @@ function UnitAssemblerBuild.updateTile(self: UnitAssemblerBuild)
 
 	--arrange units around perimeter
 	for i = 0, drones.size - 1 do
-		local ai = drones:get(i):controller()
+		local ai = drones:get(i).controller
 
 		ai.targetPos
 			:trns(f32(i * 90 + 45), f32(f32(f32(block.areaSize / 2) * Mathf.sqrt2) * Vars.tilesize))
@@ -543,7 +543,7 @@ function UnitAssemblerBuild.updateTile(self: UnitAssemblerBuild)
 	self.wasOccupied = self:checkSolid(spawnAt, false)
 	local visualOccupied = self:checkSolid(spawnAt, true)
 	local eff = f32(drones:count(function(u: any): boolean
-		return u:controller():inPosition()
+		return u.controller:inPosition()
 	end) / block.dronesCreated)
 
 	self.sameTypeWarmup =

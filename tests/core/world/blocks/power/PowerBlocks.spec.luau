@@ -430,6 +430,8 @@ return keep({ Vars }, {
 
 	["PowerNode links by config, clips to its laser range, and stores its bars"] = function()
 		build()
+		-- Initializing the game's nodes, which earlier specs do, raises it. Making one doesn't.
+		PowerNode.maxRange = 0
 		local node = PowerNode.new("nodish")
 		assert.truthy(PowerNode.instanceOf(node))
 		assert.truthy(PowerBlock.instanceOf(node))
@@ -564,6 +566,16 @@ return keep({ Vars }, {
 		assert.equal(node.glowScl, 16)
 		assert.equal(node.glowMag, f32(0.6))
 		assert.equal(node.drawRange, false)
+		drawn.withAtlas({ "power-beam", "power-beam-end" }, function()
+			node:load()
+			assert.equal(node.laser.name, "power-beam", "a node without a beam of its own takes the common one")
+			assert.equal(node.laserEnd.name, "power-beam-end")
+		end)
+		drawn.withAtlas({ "beamish-beam", "beamish-beam-end", "power-beam", "power-beam-end" }, function()
+			node:load()
+			assert.equal(node.laser.name, "beamish-beam")
+			assert.equal(node.laserEnd.name, "beamish-beam-end")
+		end)
 	end,
 
 	["BeamNode passes under bullets and clips a tile past its range"] = function()

@@ -6,8 +6,8 @@
 -- graph behind it to the emptier graph in front, half the gap at a time.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - UI: setBars' back and front bars are stored under their
---     names, their contents error, though the fraction they show is bar's, which is live.
+--   - UI: setBars' back and front bars are stored under their names, their contents error, though the fraction they
+--     show is bar's, which is live.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
@@ -77,8 +77,9 @@ PowerDiode.PowerDiodeBuild = PowerDiodeBuild
 PowerDiode.buildClass = PowerDiodeBuild
 
 function PowerDiodeBuild.draw(self: any)
-	Draw.rect(self.block.region, self.x, self.y, 0)
-	Draw.rect(self.block.arrow, self.x, self.y, if self.block.rotate then self:rotdeg() else 0)
+	local block = self.block
+	Draw.rect(block.region, self.x, self.y, 0)
+	Draw.rect(block.arrow, self.x, self.y, if block.rotate then self:rotdeg() else 0)
 end
 
 function PowerDiodeBuild.updateTile(self: any)

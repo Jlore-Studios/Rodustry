@@ -1,15 +1,15 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/ContinuousLaserBulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data and the constructors; no drawing or entities.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but drawing; the constructors are one.
 
 -- A continuous laser: the lancer's beam.
 --
 -- The translation: ContinuousLaserBulletType(damage) and ContinuousLaserBulletType() are new(damage?).
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": draw and drawLight (rendering) and
--- currentLength (the bullet entity).
+-- Partial (port/status.json): draw errors "not yet ported (rendering)".
 local Color = require("../../arc/graphics/Color")
 local Fx = require("../../content/Fx")
+local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local ContinuousBulletType = require("./ContinuousBulletType")
 
@@ -71,11 +71,16 @@ function ContinuousLaserBulletType.draw(_self: ContinuousLaserBulletType, _b: an
 end
 
 function ContinuousLaserBulletType.drawLight(_self: ContinuousLaserBulletType, _b: any)
-	notPorted("rendering")
+	--no light drawn here
 end
 
-function ContinuousLaserBulletType.currentLength(_self: ContinuousLaserBulletType, _b: any): number
-	return notPorted("entities (M9)")
+function ContinuousLaserBulletType.currentLength(self: ContinuousLaserBulletType, b: any): number
+	local fout = Mathf.clamp(
+		if b.time > f32(b.lifetime - self.fadeTime)
+			then f32(1 - f32(f32(b.time - f32(self.lifetime - self.fadeTime)) / self.fadeTime))
+			else 1
+	)
+	return f32(self.length * fout)
 end
 
 function ContinuousLaserBulletType.instanceOf(x: any): boolean

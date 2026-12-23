@@ -9,6 +9,7 @@ local EventType: any = require("../src/core/game/EventType")
 local Events: any = require("../src/core/arc/Events")
 local ItemTurret: any = require("../src/core/world/blocks/defense/turrets/ItemTurret")
 local LAccess: any = require("../src/core/logic/LAccess")
+local Groups: any = require("../src/core/gen/Groups")
 local Mathf: any = require("../src/core/arc/math/Mathf")
 local Num = require("../src/core/java/Num")
 local Team: any = require("../src/core/game/Team")
@@ -22,7 +23,7 @@ local put, inp, indexed = replay.put, replay.inp, replay.indexed
 local probeEffect, probeSound, probeBulletType = replay.probeEffect, replay.probeSound, replay.probeBulletType
 
 -- CALL rows of the turrets' own, past the buildings'.
-local HANDLE, MOVER = 40, 41
+local HANDLE, MOVER, DAMAGE, APPLY, PULL = 40, 41, 42, 43, 44
 
 --#region the turret's unit
 
@@ -84,6 +85,18 @@ local function foe(unitType: any, ground: boolean, missile: boolean): any
 	end
 	unit.targetable = function(self: any): boolean
 		return self.seen
+	end
+	unit.checkTarget = function(_self: any, air: boolean, onGround: boolean): boolean
+		return if ground then onGround else air
+	end
+	unit.damageContinuousPierce = function(_self: any, amount: number)
+		call(DAMAGE, amount)
+	end
+	unit.apply = function(_self: any, effect: any, duration: number)
+		call(APPLY, int(effect.id), duration)
+	end
+	unit.impulseNet = function(_self: any, v: any)
+		call(PULL, v.x, v.y)
 	end
 	unit.inFogTo = function(self: any): boolean
 		return self.hidden
@@ -149,11 +162,12 @@ local PROBE = {
 	end,
 }
 
-local function made(block: any): any
+-- A build of the block at 160, 160 with a gunner. probe is what it answers itself, else PROBE.
+local function made(block: any, probe: any?): any
 	local before = UnitTypes.block
 	-- UnitType.create is the units lane's. The building asks for its unit as it is made.
 	UnitTypes.block = { create = gunner }
-	local ok, build = pcall(put, block, Team.sharded, 160, 160, table.clone(PROBE))
+	local ok, build = pcall(put, block, Team.sharded, 160, 160, table.clone(probe or PROBE))
 	UnitTypes.block = before
 	if not ok then
 		error(build, 0)
@@ -161,14 +175,26 @@ local function made(block: any): any
 	return build
 end
 
-local function ready(block: any, seed: number): any
-	given.cheats, given.heat = false, 0
-	local build = made(block)
+-- Everything as each scenario starts with it.
+local function fresh(seed: number)
 	table.clear(foes)
 	table.clear(indexed)
 	Mathf.rand:setSeed(seed)
 	Time.clear()
 	Time.setInternalTime(0)
+end
+
+local function ready(block: any, seed: number, probe: any?): any
+	given.cheats, given.heat = false, 0
+	local build = made(block, probe)
+	fresh(seed)
+	return build
+end
+
+-- What a turret without a unit starts with.
+local function bare(block: any, seed: number): any
+	local build = put(block, Team.sharded, 160, 160)
+	fresh(seed)
 	return build
 end
 
@@ -345,6 +371,7 @@ local TRIGGERS = { "turretCool", "flameAmmo", "resupplyTurret" }
 
 local function scenario(file: string, name: string, seed: number, body: () -> ())
 	local raw, present = Time.getInternalTime(), nil
+	local bullets = Groups.bullet
 	local listeners = {}
 	for _, key in TRIGGERS do
 		local trigger = EventType.Trigger[key]
@@ -369,6 +396,8 @@ local function scenario(file: string, name: string, seed: number, body: () -> ()
 		Vars.state.teams.present:addAll(present)
 	end
 	Vars.state.rules.fog = false
+	Vars.state.rules.blockDamageMultiplier = 1
+	Groups.bullet = bullets
 	table.clear(foes)
 	table.clear(indexed)
 	if not ok then
@@ -385,6 +414,7 @@ end
 --#endregion
 
 return {
+	bare = bare,
 	ammoType = ammoType,
 	asked = asked,
 	crux = crux,
