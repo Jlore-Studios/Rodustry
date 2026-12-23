@@ -7,6 +7,9 @@
 --   Notices.notKept("saves/1")    a file has no room (notKept), or nothing more is kept, for nil
 --   Notices.notSaving()           the files of the last visit couldn't be loaded (Kept.get)
 --   Notices.cantHost()            others can't join a player's own game (Host Multiplayer Game)
+--   Notices.noMods()              there are no mods (Mods)
+--   Notices.noFiles()             a game can't open or save a file on the player's computer (Import, Export, Open Folder)
+--   Notices.noLinks()             nor open a web page
 --
 -- What of the files is told while the game still loads is shown once it is there.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -70,6 +73,19 @@ end
 -- In place of the dialog that opens a player's own game to others.
 function Notices.cantHost()
 	Vars.ui:showInfo("Nobody can join a game of your own. To play with others, choose Join Game in the main menu.")
+end
+
+-- In place of the dialog of mods, which come from the web or from files, and are Java or JavaScript.
+function Notices.noMods()
+	Vars.ui:showInfo("Rodustry has no mods: Roblox can't run Mindustry's.")
+end
+
+function Notices.noFiles()
+	Vars.ui:showInfo("Roblox doesn't let a game open or save files on your device.")
+end
+
+function Notices.noLinks()
+	Vars.ui:showInfo("Roblox doesn't let a game open web pages.")
 end
 
 return Notices

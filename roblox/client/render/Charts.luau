@@ -20,6 +20,8 @@ local UNITS = ChunkGrid.CHUNK * 8
 local BLUNTEST, SHARPEST = 0.5, 4
 -- How many chunks to keep the images of, at most, when some are out of the view.
 local CHUNKS = 16
+-- How long a frame may go on making them, in seconds. A large map has hundreds.
+local BUDGET = 0.01
 -- How many frames after the floor was last seen its images go.
 local KEEP = 120
 
@@ -102,6 +104,8 @@ export type Charts = typeof(setmetatable(
 		seen: boolean,
 		-- How many frames ago it last did, or KEEP if there are no images.
 		idle: number,
+		-- When the making of images began, or went on in another frame.
+		began: number,
 	},
 	Charts
 ))
@@ -116,7 +120,8 @@ function Charts.new(
 	pause: (() -> ())?
 ): Charts
 	local ground, wall = newBaker(assets, sources), newBaker(assets, sources)
-	return setmetatable({
+	local self: any
+	self = {
 		assets = assets,
 		sources = sources,
 		version = assets.version,
@@ -128,13 +133,20 @@ function Charts.new(
 				walls = walls(),
 				size = size,
 				limit = CHUNKS,
-				pause = pause,
+				pause = function()
+					if pause ~= nil and os.clock() - self.began > BUDGET then
+						pause()
+						self.began = os.clock()
+					end
+				end,
 			})
 		end,
 		view = { 0, 0, 0, 0 },
 		seen = false,
 		idle = KEEP,
-	}, Charts)
+		began = 0,
+	}
+	return setmetatable(self, Charts) :: any
 end
 
 -- SpriteFrame's Charts.see. A transform that turns or mirrors the floor, which nothing upstream does, gets its sprites.
@@ -189,7 +201,14 @@ function Charts.finish(self: Charts)
 	if self.seen then
 		self.seen, self.idle = false, 0
 		local view = self.view
-		floors:finish(view[1], view[2], view[3], view[4])
+		if not floors.busy then
+			self.began = os.clock()
+		end
+		while floors:finish(view[1], view[2], view[3], view[4]) do
+			if os.clock() - self.began > BUDGET then
+				break
+			end
+		end
 	elseif self.idle < KEEP then
 		self.idle += 1
 		if self.idle == KEEP then

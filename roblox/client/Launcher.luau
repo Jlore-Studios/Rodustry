@@ -322,6 +322,7 @@ local function start(self: Launcher)
 	end
 	Core.scene:find("discord"):remove()
 	Vars.ui.host.show = Notices.cantHost
+	Vars.ui.mods.show = Notices.noMods
 	self.finished = true
 	Events.fire(EventType.ClientLoadEvent.new())
 	Log.info("Total time to load: @ms", { Time.timeSinceMillis(self.beginTime) })

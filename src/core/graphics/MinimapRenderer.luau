@@ -36,6 +36,7 @@ local Seq = require("../arc/struct/Seq")
 local Shaders: any = require("./Shaders")
 local Texture: any = require("../arc/graphics/Texture")
 local TextureRegion = require("../arc/graphics/g2d/TextureRegion")
+local Threads = require("../arc/util/Threads")
 local Time = require("../arc/util/Time")
 local Tmp = require("../arc/util/Tmp")
 local Units = require("../entities/Units")
@@ -474,6 +475,9 @@ function MinimapRenderer.updateAll(self: MinimapRenderer)
 		return
 	end
 	for _, tile in Vars.world.tiles do
+		if tile.x == 0 then
+			Threads.rest()
+		end
 		pixmap:set(tile.x, pixmap.height - 1 - tile.y, colorFor(tile))
 	end
 	self.texture:draw(pixmap)

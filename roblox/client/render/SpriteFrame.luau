@@ -25,6 +25,9 @@ local Shapes = require("./Shapes")
 local SpriteFrame = {}
 SpriteFrame.__index = SpriteFrame
 
+-- How many steps to take between two calls of rest.
+local REST = 2048
+
 -- A sprite, and what the backend was last told about it.
 type Slot = {
 	sprite: Backend.Sprite,
@@ -66,6 +69,8 @@ export type Options = {
 	charts: Charts?,
 	-- What draws the lights in the dark.
 	lights: Lights?,
+	-- Lets a frame of Roblox's go by if this one has gone on for long (Breaks): a large map's shadows are 100,000 steps.
+	rest: (() -> ())?,
 	-- What shows the planets. Only a screen's backend has a place for it.
 	scenes: Scenes?,
 	-- What shows the planet behind a map, which is drawn into a buffer.
@@ -964,7 +969,11 @@ end
 function SpriteFrame.buffers(self: SpriteFrame, list: any)
 	self.mode = "screen"
 	table.clear(self.modes)
+	local rest = self.options.rest
 	for i = 0, list.count - 1 do
+		if rest ~= nil and i % REST == REST - 1 then
+			rest()
+		end
 		local kind = list:kind(i)
 		local name = if kind == list.CALL then list:source(i).name else nil
 		if name == "bufferBegin" or name == "bufferEnd" then
@@ -1029,7 +1038,11 @@ function SpriteFrame.draw(
 
 	local images = self.options.images
 	local SPRITE, QUAD, CALL = list.SPRITE, list.QUAD, list.CALL
+	local rest = self.options.rest
 	for i = 0, list.count - 1 do
+		if rest ~= nil and i % REST == REST - 1 then
+			rest()
+		end
 		local kind = list:kind(i)
 		if kind == CALL and target(self, list, i) then
 			continue

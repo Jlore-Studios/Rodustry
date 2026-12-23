@@ -383,11 +383,11 @@ local function color(of: any): { number }
 	return { math.round(of.R * 255), math.round(of.G * 255), math.round(of.B * 255) }
 end
 -- What an object shows: an image's uri, which for one made as the game runs is the one its content was given.
-local made: { [string]: any } = {}
+local contents: { [string]: any } = {}
 for image, content in world.contents do
-	made[content.Uri] = image
+	contents[content.Uri] = image
 end
-local images: { [string]: any } = {}
+local pictures: { [string]: any } = {}
 local function read(object: any, property: string): string?
 	-- Lune can refuse to give the property, when what it was given last is a content.
 	local ok, uri: any = pcall(function(): string
@@ -396,11 +396,15 @@ local function read(object: any, property: string): string?
 	if not ok or uri == "" then
 		uri = object[`{property}Content`].Uri
 	end
-	local image = if uri ~= nil then made[uri] else nil
-	if image ~= nil and images[uri] == nil then
-		local file = `{string.gsub(uri, ":", "")}.rgba`
-		fs.writeFile(`{out}/{file}`, image.data)
-		images[uri] = { file = file, width = image.Size.X, height = image.Size.Y, painted = image.painted or {} }
+	local image = if uri ~= nil then contents[uri] else nil
+	if image ~= nil and pictures[uri] == nil then
+		local picture: any = { width = image.Size.X, height = image.Size.Y, painted = image.painted or {} }
+		-- One that is painted has nothing else.
+		if image.painted == nil then
+			picture.file = `{string.gsub(uri, ":", "")}.rgba`
+			fs.writeFile(`{out}/{picture.file}`, image.data)
+		end
+		pictures[uri] = picture
 	end
 	return if uri ~= "" then uri else nil
 end
@@ -463,7 +467,7 @@ local function part(object: any): any
 	return of
 end
 
-local shown: any = { screen = screen(player.parent:FindFirstChild("Rodustry")), parts = {}, images = images }
+local shown: any = { screen = screen(player.parent:FindFirstChild("Rodustry")), parts = {}, images = pictures }
 local camera = player.camera.CFrame
 -- The menu has no world, and so no camera over it.
 shown.camera = if camera ~= nil then { camera.X, camera.Y, camera.Z } else { 0, 0, 0 }

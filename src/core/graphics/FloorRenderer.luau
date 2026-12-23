@@ -33,6 +33,7 @@ local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local Rect = require("../arc/math/geom/Rect")
 local Seq = require("../arc/struct/Seq")
+local Threads = require("../arc/util/Threads")
 local Tmp = require("../arc/util/Tmp")
 
 local f32, idiv, toInt = Num.f32, Num.idiv, Num.toInt
@@ -465,6 +466,7 @@ function FloorRenderer.reload(self: FloorRenderer, ignoreWalls: boolean?)
 	if not dynamic then
 		for x = 0, chunksx - 1 do
 			for y = 0, chunksy - 1 do
+				Threads.rest()
 				cacheChunk(self, x, y, ignoreWalls == true)
 			end
 		end

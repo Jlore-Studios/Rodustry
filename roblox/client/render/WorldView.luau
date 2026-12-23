@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Assets = require("./Assets")
 local Background = require("./Background")
+local Breaks = require("../Breaks")
 local FloorBaker = require("./FloorBaker")
 local Floors = require("./Floors")
 local Images = require("./Images")
@@ -138,6 +139,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		lights = self.lights :: any,
 		background = self.background :: any,
 		fades = self.fades,
+		rest = Breaks.rest,
 	})
 	return setmetatable(self, WorldView) :: any
 end

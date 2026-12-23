@@ -186,10 +186,11 @@ local function bake(self: Floors, chunk: ChunkGrid.Chunk, record: Record)
 end
 
 -- Ends a frame that showed the box from (left, bottom) to (right, top), in world units: bakes a chunk, if one is due.
-function Floors.finish(self: Floors, left: number, bottom: number, right: number, top: number)
+-- Returns whether one was, and none is on the way.
+function Floors.finish(self: Floors, left: number, bottom: number, right: number, top: number): boolean
 	self.frame += 1
 	if self.busy then
-		return
+		return false
 	end
 	resize(self)
 	local due, gone = self.grid:update(left, bottom, right, top, 1)
@@ -198,8 +199,10 @@ function Floors.finish(self: Floors, left: number, bottom: number, right: number
 	end
 	local chunk = due[1]
 	local record = if chunk ~= nil then self.records[chunk] else nil
-	if chunk == nil or record == nil then
-		return
+	if chunk == nil then
+		return false
+	elseif record == nil then
+		return true
 	end
 	self.busy = true
 	coroutine.wrap(function()
@@ -212,6 +215,7 @@ function Floors.finish(self: Floors, left: number, bottom: number, right: number
 			error(why, 0)
 		end
 	end)()
+	return not self.busy
 end
 
 return Floors

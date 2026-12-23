@@ -40,8 +40,10 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
     const { width, height, pixels, painted } = shown.images[name];
     const canvas = canvasOf(width, height);
     const context = canvas.getContext('2d');
-    const bytes = Uint8ClampedArray.from(atob(pixels), letter => letter.charCodeAt(0));
-    context.putImageData(new ImageData(bytes, width, height), 0, 0);
+    if (pixels) {
+      const bytes = Uint8ClampedArray.from(atob(pixels), letter => letter.charCodeAt(0));
+      context.putImageData(new ImageData(bytes, width, height), 0, 0);
+    }
     context.imageSmoothingEnabled = false;
     for (const { image, from, size, to: [x, y, w, h, rotation] } of painted) {
       context.setTransform(1, 0, 0, 1, x, y);
@@ -179,7 +181,7 @@ function read(folder) {
   shown.parts = list(shown.parts);
   shown.parts.forEach(part => take(part.image));
   for (const image of Object.values(shown.images)) {
-    image.pixels = fs.readFileSync(path.join(folder, image.file)).toString('base64');
+    if (image.file) image.pixels = fs.readFileSync(path.join(folder, image.file)).toString('base64');
     image.painted = list(image.painted);
     image.painted.forEach(one => take(one.image));
   }

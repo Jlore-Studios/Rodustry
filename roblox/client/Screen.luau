@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Assets = require("./render/Assets")
+local Breaks = require("./Breaks")
 local Charts = require("./render/Charts")
 local Images = require("./render/Images")
 local Scene = require("./render/Scene")
@@ -60,6 +61,7 @@ function Screen.new(assets: Assets.Assets, parent: Instance, images: Images.Imag
 			cell = CELL,
 			images = images :: any,
 			charts = charts :: any,
+			rest = Breaks.rest,
 			scenes = Scene.new(assets, task.wait :: any) :: any,
 		}),
 		backend = backend,
