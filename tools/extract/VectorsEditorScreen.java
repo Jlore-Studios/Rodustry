@@ -415,6 +415,8 @@ public class VectorsEditorScreen{
         for(int mod = 0; mod < 4; mod++) for(int key = 0; key < KEYS.length; key++) s.addAll("mods", mod, "hit", key, "act", 0.1, "hit", -1, "state", 0, "back", 0, "act", 1, "act", 0, "act", 0);
         // each tool's modes by number
         for(int tool : new int[]{11, 13, 6}) s.addAll("mods", 0, "hit", tool, "act", 0.1, "mods", 1, "hit", 7, "act", 0.1, "state", 0, "hit", 8, "act", 0.1, "state", 0, "hit", 9, "act", 0.1, "state", 0, "hit", 10, "act", 0.1, "state", 0);
+        // turned all the way around, and back
+        for(int turn = 0; turn < 10; turn++) s.addAll("mods", 0, "hit", turn < 5 ? 1 : 2, "act", 0.1, "state", 0);
         // undone and done again, and not at all without the keyboard
         s.addAll("hit", 3, "act", 0.1, "state", 0, "hit", 4, "act", 0.1, "state", 0, "hit", 3, "act", 0.1, "mods", 3, "act", 0.1, "state", 0, "hit", -1, "keyboard", 0, "mods", 0, "hit", 1, "act", 0.1, "state", 0);
         return screened(s.toArray(Object.class));
