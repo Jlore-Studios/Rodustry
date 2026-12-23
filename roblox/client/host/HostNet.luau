@@ -23,6 +23,7 @@ local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
 local Api = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("api")) :: any
 local ByteBuffer = require(core:WaitForChild("java"):WaitForChild("ByteBuffer")) :: any
 local Core = require(core:WaitForChild("arc"):WaitForChild("Core")) :: any
+local Dialog = require(core:WaitForChild("arc"):WaitForChild("scene"):WaitForChild("ui"):WaitForChild("Dialog")) :: any
 local EntityDeltas =
 	require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("net"):WaitForChild("EntityDeltas")) :: any
 local Gamemode = require(core:WaitForChild("game"):WaitForChild("Gamemode")) :: any
@@ -31,6 +32,7 @@ local Host = require(net:WaitForChild("Host")) :: any
 local Net = require(net:WaitForChild("Net")) :: any
 local NetworkIO = require(net:WaitForChild("NetworkIO")) :: any
 local Packets = require(net:WaitForChild("Packets")) :: any
+local Obj = require(core:WaitForChild("java"):WaitForChild("Obj")) :: any
 local Throwable = require(core:WaitForChild("java"):WaitForChild("Throwable")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 local Version = require(core:WaitForChild("core"):WaitForChild("Version")) :: any
@@ -61,6 +63,8 @@ function HostNet.new(link: Link): HostNet
 		-- Which connection this is: what an earlier one still had to hand over is not for this one.
 		number = 0,
 		connected = false,
+		-- The server's notices that may still be open.
+		notices = {},
 		-- What reads this connection's packets, and whether it is about to say which came.
 		reader = nil,
 		confirming = false,
@@ -167,6 +171,40 @@ end
 -- What a snapshot of changes has before its first entity. A shorter one is cut off, and not late.
 local DELTA_HEAD = 5
 
+-- The dialogs that are open.
+local function dialogs(): { [any]: boolean }
+	local open = {}
+	local shown = Core.scene.root:getChildren()
+	for i = 0, shown.size - 1 do
+		local one = shown:get(i)
+		if Obj.instanceOf(one, Dialog) then
+			open[one] = true
+		end
+	end
+	return open
+end
+
+-- Hands a packet to the game. A notice of the server's that waits for an OK is about the world it came in, as the one that says
+-- when the next game begins: it closes as another world comes. Upstream leaves it over the next round.
+local function handle(self: HostNet, packet: any)
+	if packet.call == "infoMessage" then
+		local before = dialogs()
+		Vars.net:handleClientReceived(packet)
+		for notice in dialogs() do
+			if not before[notice] then
+				table.insert(self.notices, notice)
+			end
+		end
+		return
+	elseif packet.kind == Packets.WorldStream then
+		for _, notice in self.notices do
+			notice:hide()
+		end
+		table.clear(self.notices)
+	end
+	Vars.net:handleClientReceived(packet)
+end
+
 -- A packet that can't be read or handled is shown, and ends the connection, as ArcNetProvider's listener has it.
 function HostNet.receive(self: HostNet, data: buffer)
 	if not self.connected then
@@ -183,7 +221,7 @@ function HostNet.receive(self: HostNet, data: buffer)
 				end
 				error(Throwable.new("java.io.IOException", "mismatch"), 0)
 			end
-			Vars.net:handleClientReceived(packet)
+			handle(self, packet)
 		end, function(raised: any): any
 			-- One of the port's own faults, whose trace is all there is to find it by.
 			return if type(raised) == "string" then `{raised}\n{debug.traceback()}` else raised

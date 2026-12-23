@@ -956,7 +956,7 @@ local function update(self: Game, ticks: number)
 		local standing = Modes.standing(self.world, self.world:players())
 		for _, seat in self.seats do
 			if standing ~= nil and seat.inside and standing[seat.id] ~= nil then
-				send(self, seat, { call = "setHudTextReliable", message = standing[seat.id] })
+				send(self, seat, standing[seat.id])
 			end
 		end
 	end
