@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/units/AIController.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads are optional arguments; target's and fallback's fields take Field.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: whole, but for calls to PhysicsProcess, Predict and Units, not yet ported; overloads are optional arguments; target's and fallback's fields take Field.
 
 -- What controls a unit that no player does: it picks targets, aims the weapons and moves the unit. The AI types extend
 -- it (src/core/ai/types).
@@ -234,7 +234,7 @@ function AIController.pathfind(self: AIController, pathTarget: number, stopAtTar
 	if tile == nil then
 		return
 	end
-	local targetTile = (Vars :: any).pathfinder:getField(unit.team, costType, pathTarget):getNextTileInt(
+	local targetTile = Vars.pathfinder:getField(unit.team, costType, pathTarget):getNextTileInt(
 		tile,
 		if avoidance == true and unit:collisionLayer() == PhysicsProcess.layerGround then unit.id else 0
 	)
@@ -448,7 +448,7 @@ function AIController.commandPosition(_self: AIController, _pos: any?) end
 function AIController.init(_self: AIController) end
 
 function AIController.getClosestSpawner(self: AIController): any?
-	return Geometry.findClosest(self.unit.x, self.unit.y, (Vars :: any).spawner:getSpawns())
+	return Geometry.findClosest(self.unit.x, self.unit.y, Vars.spawner:getSpawns())
 end
 
 function AIController.unloadPayloads(self: AIController)

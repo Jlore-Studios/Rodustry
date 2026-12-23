@@ -166,12 +166,14 @@ public class VectorsUnits{
     }
 
     static class ProbeUnit extends UnitEntity{
-        boolean can = true, isAdded = true, mines, builds;
+        boolean can = true, isAdded = true, mines, builds, steady;
+        float mult = 1f;
         BuildPlan plan;
 
         @Override public boolean canShoot(){ return can; }
         @Override public boolean isAdded(){ return isAdded; }
         @Override public boolean isRemote(){ return false; }
+        @Override public float damageMultiplier(){ return mult; }
         @Override public boolean mining(){ return mines; }
         @Override public boolean activelyBuilding(){ return builds; }
         @Override public BuildPlan buildPlan(){ return plan; }
@@ -196,6 +198,7 @@ public class VectorsUnits{
             log.row(MOUNT, i, m.reload, m.rotation, m.recoil, m.targetRotation, m.heat, m.warmup, m.charging, m.charge,
                 m.smoothReload, m.aimX, m.aimY, m.shoot, m.rotate, m.side, m.totalShots, m.barrelCounter, m.lastLength,
                 m.retarget, m.target != null);
+            if(m instanceof RepairBeamWeapon.HealBeamMount h) log.row(MOUNT, h.lastEnd.x, h.lastEnd.y, h.strength, h.effectTimer);
             if(m.recoils != null) for(float r : m.recoils) log.row(MOUNT, r);
             if(m.bullet != null) log.row(BULLET, m.bullet.x, m.bullet.y, m.bullet.rotation(), m.bullet.aimX, m.bullet.aimY, m.bullet.time, m.bullet.keepAlive);
         }
@@ -206,14 +209,19 @@ public class VectorsUnits{
 
     /** The next tick's inputs, drawn from rand; the spec draws the same ones from the same Rand. */
     static void step(Rand rand, ProbeUnit unit, int tick){
-        float delta = deltas[rand.random(deltas.length - 1)];
+        float drawn = deltas[rand.random(deltas.length - 1)], delta = unit.steady ? 1f : drawn;
         Time.setDeltaProvider(() -> delta);
         Time.update();
         unit.rotation = rand.random(360f);
         unit.set(rand.range(200f), rand.range(200f));
         unit.deltaX = rand.range(3f);
         unit.deltaY = rand.range(3f);
-        unit.reloadMultiplier = rand.random(0.5f, 3f);
+        unit.reloadMultiplier = rand.random(1) == 0 ? 1f : rand.random(0.5f, 3f);
+        // steady, so a reload passes exactly half
+        if(unit.steady) unit.reloadMultiplier = 1f;
+        unit.isAdded = rand.random(8) != 0;
+        unit.mult = rand.random(1) == 0 ? 1f : rand.random(0.5f, 2f);
+        boolean effects = rand.random(4) != 0;
         unit.can = rand.random(12) != 0;
         unit.mines = rand.random(2) == 0;
         unit.builds = rand.random(2) == 0;
@@ -222,6 +230,7 @@ public class VectorsUnits{
         float angle = unit.rotation + rand.range(near ? 180f : 6f), len = rand.random(4f, 240f);
         float aimX = unit.x + Angles.trnsx(angle, len), aimY = unit.y + Angles.trnsy(angle, len);
         for(WeaponMount m : unit.mounts){
+            m.allowShootEffects = effects;
             if(m.weapon.controllable){
                 m.shoot = shoot;
                 m.rotate = rotate;
@@ -229,8 +238,13 @@ public class VectorsUnits{
                 m.aimY = aimY;
             }
         }
-        if(tick % 40 == 39){
-            // a bullet that runs out, and one of another type
+        if(tick % 40 == 19){
+            // a bullet of another type
+            for(WeaponMount m : unit.mounts){
+                if(m.bullet != null) m.bullet.type = Bullets.placeholder;
+            }
+        }else if(tick % 40 == 39){
+            // a bullet that runs out
             for(WeaponMount m : unit.mounts){
                 if(m.bullet != null) m.bullet.time = m.bullet.lifetime;
             }
@@ -244,7 +258,7 @@ public class VectorsUnits{
     static ProbeUnit probe(Rand rand, Seq<Weapon> weapons){
         ProbeUnit unit = new ProbeUnit();
         unit.team = Team.sharded;
-        unit.hitSize = 10f;
+        unit.hitSize = 60f;
         unit.plan = new BuildPlan(7, -3, 1, Blocks.duo);
         unit.mineTile = new Tile(5, 9);
         unit.mounts = new WeaponMount[weapons.size];
@@ -258,6 +272,7 @@ public class VectorsUnits{
         Time.clear();
         log = new Log();
         ProbeUnit unit = probe(rand, weapons);
+        unit.steady = caseSeed % 3 == 0;
         // after making the unit, whose fields draw from Mathf.rand
         Mathf.rand.setSeed(caseSeed + 1);
         for(int i = 0; i < ticks; i++){
@@ -360,7 +375,7 @@ public class VectorsUnits{
             set(wn, w, "shootY", rand.range(9f));
             set(wn, w, "xRand", rand.random(1) == 0 ? 0f : rand.random(4f));
             set(wn, w, "yRand", rand.random(1) == 0 ? 0f : rand.random(4f));
-            set(wn, w, "reload", rand.random(2) == 0 ? 1f : rand.random(2f, 40f));
+            set(wn, w, "reload", rand.random(2) == 0 ? 1f : rand.random(1) == 0 ? rand.random(1, 10) * 2f : rand.random(2f, 40f));
             set(wn, w, "inaccuracy", rand.random(1) == 0 ? 0f : rand.random(20f));
             set(wn, w, "shake", rand.random(3f));
             set(wn, w, "recoilTime", rand.random(2f, 40f));
@@ -380,6 +395,8 @@ public class VectorsUnits{
             set(wn, w, "linearWarmup", rand.random(1) == 0);
             set(wn, w, "parentizeEffects", rand.random(1) == 0);
             set(wn, w, "alternate", rand.random(3) == 0);
+            // itself, or one past the unit's only mount
+            set(wn, w, "otherSide", rand.random(-1, 1));
             set(wn, w, "aimChangeSpeed", rand.random(1) == 0 ? Float.POSITIVE_INFINITY : rand.random(1f, 12f));
             set(wn, w, "shootStatusDuration", rand.random(1f, 90f));
             if(kind == 0 || kind == 1){
@@ -421,7 +438,9 @@ public class VectorsUnits{
             int fromSeed = seed + 1000 + i;
             Rand at = new Rand(fromSeed + 7);
             Weapon weapon = w;
-            float hitSize = rand.random(4f, 40f), maxHealth = rand.random(50f, 9000f), damage = rand.random(1f, 80f);
+            float hitSize = rand.random(4f, 40f), maxHealth = rand.random(50f, 9000f), damage = rand.random(1) == 0 ? b.damage : rand.random(1f, 80f), rulesDamage = rand.random(1) == 0 ? 1f : rand.random(0.5f, 2f);
+            base.hittable = rand.random(2) != 0;
+            Vars.state.rules.unitDamageMultiplier = rulesDamage;
             boolean building = kind == 4 && rand.random(1) == 0;
             // one target, which moves and changes sides, made before run seeds Mathf.rand
             Teamc made;
@@ -458,9 +477,10 @@ public class VectorsUnits{
                 if(weapon instanceof TargetRepair t) t.found = target;
             });
             cases.add("{\"kind\": " + quote(kinds[kind]) + ", \"seed\": " + fromSeed + ", \"bullet\": " + bn + ", \"weapon\": " + wn + ", \"shoot\": " + sn
-                + ", \"hitSize\": " + bits(hitSize) + ", \"maxHealth\": " + bits(maxHealth) + ", \"damage\": " + bits(damage) + ", \"building\": " + building
+                + ", \"hitSize\": " + bits(hitSize) + ", \"maxHealth\": " + bits(maxHealth) + ", \"damage\": " + bits(damage) + ", \"rulesDamage\": " + bits(rulesDamage) + ", \"hittable\": " + base.hittable + ", \"building\": " + building
                 + ",\n\"log\": " + text + "}");
         }
+        Vars.state.rules.unitDamageMultiplier = 1f;
         return "{\"ticks\": 60, \"cases\": [\n" + String.join(",\n", cases) + "\n]}\n";
     }
 

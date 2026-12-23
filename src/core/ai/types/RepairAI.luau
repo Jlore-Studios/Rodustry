@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/types/RepairAI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: translated to Luau.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: whole, but for calls to Units, not yet ported.
 
 -- A unit that repairs: it goes to the nearest damaged friendly building, and back to the core when enemies come near
 -- while there is nothing to repair.

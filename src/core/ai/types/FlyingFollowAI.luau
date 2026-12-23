@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/types/FlyingFollowAI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: translated to Luau.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: whole, but for calls to Units, not yet ported.
 
 -- A support flyer of the wave team: it keeps by the strongest friendly unit near it. AI/wave team only!
 local AIController = require("../../entities/units/AIController")

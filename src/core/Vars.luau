@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/Vars.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: the game state and the content loader so far.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: the globals the ported systems use.
 
 -- The game's globals. Upstream keeps them as static fields that Vars.init() and the launcher fill in; here they are
 -- this module's fields, which a host (and each test) sets up the same way.
@@ -12,6 +12,9 @@ local ContentLoader = require("./core/ContentLoader")
 local EntityCollisions = require("./entities/EntityCollisions")
 local GameState = require("./core/GameState")
 local Net = require("./net/Net")
+local Num = require("./java/Num")
+local Rules = require("./game/Rules")
+local Waves = require("./game/Waves")
 local World = require("./core/World")
 
 local Vars = {}
@@ -27,6 +30,9 @@ Vars.world = (nil :: any) :: World.World
 
 -- The default fog radius. Java's constant 4.
 Vars.darkRadius = 4
+
+-- How much of its hitbox a unit collides with other units by. Java's constant 0.6f.
+Vars.unitCollisionRadiusScale = Num.f32(0.6)
 
 -- The default world bounds. Java's constant 250.
 Vars.finalWorldBounds = 250
@@ -44,6 +50,12 @@ Vars.fogControl = nil :: any
 -- The block indexer. Upstream's launcher makes it in Vars.init(); nil until it is ported.
 Vars.indexer = nil :: any
 
+-- The flowfield pathfinder, the commanded units' pathfinder and the wave spawner. Upstream makes them in Vars.init();
+-- nil until they are ported.
+Vars.pathfinder = nil :: any
+Vars.controlPath = nil :: any
+Vars.spawner = nil :: any
+
 -- Current game state.
 Vars.state = GameState.new()
 
@@ -56,6 +68,9 @@ Vars.net = Net.new()
 -- The local player, which only a client has: nil here, as it is on upstream's server.
 Vars.player = nil :: any
 
+-- Default waves, made once the unit types are.
+Vars.waves = Waves.new()
+
 -- The client's user interface. Upstream's launcher fills it in on a client; it stays nil here (the pure core
 -- has no UI, and a headless game has none), as upstream's does until then.
 Vars.ui = nil :: any
@@ -66,10 +81,12 @@ Vars.content = (nil :: any) :: ContentLoader.ContentLoader
 -- The global logic variables. Null in upstream until init() runs, and the same here. (GlobalVars requires this module.)
 Vars.logicVars = nil :: any
 
--- Vars.init()'s setup of what is ported so far: a fresh game state and an empty content loader.
+-- Vars.init()'s setup of what is ported so far: a fresh game state, an empty content loader and the default waves.
 function Vars.init()
+	Rules.clearHolders()
 	Vars.state = GameState.new()
 	Vars.content = ContentLoader.new()
+	Vars.waves = Waves.new()
 	-- The default cache layers, which content loading reads off the module.
 	local CacheLayer = (require :: any)("./graphics/CacheLayer")
 	CacheLayer.init()

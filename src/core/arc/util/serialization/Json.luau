@@ -289,6 +289,10 @@ end
 -- A Lua value writes by its own type first: Lune gives even strings a metatable, so the metatable only speaks
 -- for tables.
 function Json.writeValue(self: Json, value: any, knownType: any?, elementType: any?)
+	if knownType == "float" and type(value) == "number" then
+		self.writer:valueFloat(value)
+		return
+	end
 	if knownType ~= nil and type(knownType) == "string" and PRIMITIVES[knownType] ~= nil then
 		self.writer:value(value)
 		return

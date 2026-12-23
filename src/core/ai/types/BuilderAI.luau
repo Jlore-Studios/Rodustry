@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/types/BuilderAI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: translated to Luau.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: whole, but for calls to Units, not yet ported.
 
 -- A unit that builds: it helps whoever is building near it, rebuilds what its team has lost, and keeps away from
 -- enemies while there is nothing to build. BuilderAI.new(alwaysFlee, fleeRange) and BuilderAI.new() are upstream's.

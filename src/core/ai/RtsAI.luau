@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/RtsAI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the debug drawing is left out.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: whole, but for calls to Units, not yet ported; the debug drawing is left out.
 
 -- Commands an AI team's units: every two seconds it groups the idle ones into squads, sends each to defend what was
 -- damaged or to attack the target its strength is best against, and makes core units where the team has too few.

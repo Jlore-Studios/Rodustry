@@ -99,7 +99,7 @@ function LogicAI.updateMovement(self: any)
 		if unit:isFlying() then
 			self:moveTo(Tmp.v1:set(self.moveX, self.moveY), 1, 30)
 		else
-			local result = (Vars :: any).controlPath:getPathPosition(unit, Tmp.v2:set(self.moveX, self.moveY))
+			local result = Vars.controlPath:getPathPosition(unit, Tmp.v2:set(self.moveX, self.moveY))
 			if result.move then
 				self:moveTo(result.dest, 1, if Tmp.v2:epsilonEquals(result.dest, f32(4.1)) then 30 else 0)
 			end
