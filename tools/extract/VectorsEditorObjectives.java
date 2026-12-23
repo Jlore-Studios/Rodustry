@@ -349,6 +349,29 @@ public class VectorsEditorObjectives{
         return c;
     }
 
+    /** A list of four, each of its buttons pressed and each of its texts written; what's beside an objective, which isn't copied; and what a map may lack. */
+    static Case lists(){
+        Case c = objectives(n -> {
+            if(n == 1) return Seq.with(at(new FlagObjective(), -999, 2), at(new TimerObjective("abc", 60f), 9, 5));
+            if(n == 2) return Seq.with(at(new TimerObjective("abc", 60f), 9, 5), at(new FlagObjective(), 0, -999));
+            if(n == 3) return Seq.with(at(new ResearchObjective(null), 0, 2), at(new BuildCountObjective(null, 2), 0, 5));
+            FlagObjective o = new FlagObjective();
+            if(n == 0) o.flagsAdded = new String[]{"a", "b", "c", "x"};
+            else o.markers = new ObjectiveMarker[]{new PointMarker(1, 0), new PointMarker(2, 0), new PointMarker(3, 0), new PointMarker(4, 0)};
+            return Seq.with(at(o, 4, 3));
+        }, TYPED);
+        Seq<Object> s = Seq.with("show", 0, "act", 0.1, "tell", 0);
+        for(int[] at : new int[][]{{210, 270}, {270, 270}, {510, 270}, {570, 270}, {390, 150}, {390, 210}, {390, 270}, {390, 330}}) s.addAll("x", at[0], "y", at[1], "key", 1, "act", 0.1, "key", 0);
+        s.addAll("icon", 0, "act", 0.5, "draw", 0);
+        for(int i = 0; i < 3; i++) s.addAll("fill", i, "act", 0.1, "tell", 0);
+        s.addAll("back", 0, "act", 1, "act", 0, "act", 0);
+        for(int i = 0; i < 18; i++) s.addAll("show", i < 5 ? 0 : 4, "act", 0.1, "icon", 0, "act", 0.5, "icon", i, "act", 0.1, "tell", 0, "back", 0, "act", 1, "act", 0, "act", 0);
+        for(int n = 1; n < 4; n++) s.addAll("show", n, "act", 0.1, "tell", 0);
+        s.addAll("icon", 0, "act", 0.5, "draw", 0, "back", 0, "act", 1, "act", 0, "act", 0, "icon", 2, "act", 0.5, "draw", 0);
+        c.steps = s.toArray(Object.class);
+        return c;
+    }
+
     static Case buttons(){
         Case c = objectives(n -> {
             MapObjective o = switch(n){
@@ -445,6 +468,7 @@ public class VectorsEditorObjectives{
             cases.add("\"fields\": " + played(fields()));
             cases.add("\"buttons\": " + played(buttons()));
             cases.add("\"select\": " + played(select()));
+            cases.add("\"lists\": " + played(lists()));
             out.add(sharedElements()).add("\"cases\": " + cases).add("\"annotations\": " + annotations());
         });
     }

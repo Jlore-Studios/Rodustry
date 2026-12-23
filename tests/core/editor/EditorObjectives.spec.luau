@@ -182,6 +182,31 @@ return {
 		end, TYPED)
 	end,
 
+	["lists are moved, shortened and written in, and what a map lacks is there, as in Java"] = function()
+		local O = MapObjectives
+		play("lists", function(n)
+			if n == 1 then
+				return Seq.with(at(O.FlagObjective.new(), -999, 2), at(O.TimerObjective.new("abc", 60), 9, 5))
+			elseif n == 2 then
+				return Seq.with(at(O.TimerObjective.new("abc", 60), 9, 5), at(O.FlagObjective.new(), 0, -999))
+			elseif n == 3 then
+				local research, count = O.ResearchObjective.new(), O.BuildCountObjective.new(nil, 2)
+				research.content, count.block = nil, nil
+				return Seq.with(at(research, 0, 2), at(count, 0, 5))
+			end
+			local o = O.FlagObjective.new()
+			if n == 0 then
+				o.flagsAdded = { "a", "b", "c", "x" }
+			else
+				o.markers = {}
+				for i = 1, 4 do
+					o.markers[i] = O.PointMarker.new(i, 0)
+				end
+			end
+			return Seq.with(at(o, 4, 3))
+		end, TYPED)
+	end,
+
 	["each field is annotated as in Java"] = function()
 		local seen = 0
 		for _, types in { MapObjectives.allObjectiveTypes, MapObjectives.allMarkerTypes } do
