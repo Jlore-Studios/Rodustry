@@ -7,11 +7,31 @@
 -- The world, the units and the handler are the port's. The player (until PlayerComp is ported), the pointer, the
 -- renderer's cutscene and the three fragments are probes, as they are in Java.
 
+local drawn = require("../../drawn")
 local fs = require("@lune/fs")
 local keep = require("../../keep")
 local Administration = require("../../../src/core/net/Administration")
 local Binding = require("../../../src/core/input/Binding")
 local Block: any = require("../../../src/core/world/Block")
+local Draw: any = require("../../../src/core/arc/graphics/g2d/Draw")
+local Lines: any = require("../../../src/core/arc/graphics/g2d/Lines")
+local Pal: any = require("../../../src/core/graphics/Pal")
+local TextureAtlas: any = require("../../../src/core/arc/graphics/g2d/TextureAtlas")
+local Texture: any = require("../../../src/core/arc/graphics/Texture")
+local UnitCommand: any = require("../../../src/core/ai/UnitCommand")
+local Vec2: any = require("../../../src/core/arc/math/geom/Vec2")
+local Color: any = require("../../../src/core/arc/graphics/Color")
+local ContentType: any = require("../../../src/core/ctype/ContentType")
+local ConstructBlock: any = require("../../../src/core/world/blocks/ConstructBlock")
+local DrawList: any = require("../../../src/view/DrawList")
+local Liquid: any = require("../../../src/core/type/Liquid")
+local WidgetGroup: any = require("../../../src/core/arc/scene/ui/layout/WidgetGroup")
+local Table: any = require("../../../src/core/arc/scene/ui/layout/Table")
+local Scene: any = require("../../../src/core/arc/scene/Scene")
+local KeyCode: any = require("../../../src/core/arc/input/KeyCode")
+local InputProcessor: any = require("../../../src/core/arc/input/InputProcessor")
+local GestureDetector: any = require("../../../src/core/arc/input/GestureDetector")
+local Element: any = require("../../../src/core/arc/scene/Element")
 local Build = require("../../../src/core/world/Build")
 local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
 local Camera = require("../../../src/core/arc/graphics/Camera")
@@ -23,6 +43,7 @@ local GameState = require("../../../src/core/core/GameState")
 local Groups = require("../../../src/core/gen/Groups")
 local InputHandler: any = require("../../../src/core/input/InputHandler")
 local Mathf = require("../../../src/core/arc/math/Mathf")
+local MockApplication: any = require("../../../src/core/arc/mock/MockApplication")
 local MockInput = require("../../../src/core/arc/mock/MockInput")
 local Num = require("../../../src/core/java/Num")
 local Planets: any = require("../../../src/core/content/Planets")
@@ -221,24 +242,24 @@ end
 function PlayerProbe.set(self: any, x: number, y: number)
 	self.x, self.y = x, y
 end
-function PlayerProbe.unit(self: any): any
-	return self.of
-end
 function PlayerProbe.dead(self: any): boolean
 	return self.gone
 end
 function PlayerProbe.isBuilder(self: any): boolean
-	return not self.gone and self.of:canBuild()
+	return not self.gone and self.unit:canBuild()
+end
+function PlayerProbe.getPreviewPlans(self: any): any
+	return self.previews
 end
 function PlayerProbe.isLocal(_self: any): boolean
 	return true
 end
 function PlayerProbe.setUnit(self: any, unit: any)
-	if self.of == unit then
+	if self.unit == unit then
 		return
 	end
 	row(CALLED, 1, code(unit))
-	self.of = unit
+	self.unit = unit
 end
 -- UnitController's, which does nothing
 function PlayerProbe.removed(_self: any, _unit: any) end
@@ -436,7 +457,7 @@ local function makeCase(rand: any)
 		units[i + 1] = unit
 	end
 	player.team = Team.sharded
-	player.of = units[1]
+	player.unit = units[1]
 	player.gone = false
 	player:set(units[1].x, units[1].y)
 	units[1]:setController(player)
@@ -528,7 +549,7 @@ local function state()
 	)
 	plans(1, handler.linePlans)
 	plans(2, handler.selectPlans)
-	plans(3, player.of.plans)
+	plans(3, player.unit.plans)
 	plans(4, handler.lastPlans)
 	for _, u in handler.selectedUnits do
 		row(FOUND, 1, code(u))
@@ -539,10 +560,10 @@ local function state()
 	row(
 		PLAYER,
 		bits(player.gone),
-		code(player.of),
-		code(player.of.mineTile),
-		player.of.stack.amount,
-		bits(player.of.updateBuilding),
+		code(player.unit),
+		code(player.unit.mineTile),
+		player.unit.stack.amount,
+		bits(player.unit.updateBuilding),
 		bits(player.typing),
 		id(player.selectedBlock),
 		player.selectedRotation,
@@ -701,7 +722,7 @@ operations[9] = function(rand: any)
 		local x, y = spot(rand)
 		local rotation = rand:randomInt(3)
 		local block = blockOf(rand, PLACED)
-		local queue = player.of.plans
+		local queue = player.unit.plans
 		local ignore = if queue.size > 0 and one(rand, 1) then queue:get(rand:randomInt(queue.size - 1)) else nil
 		if queue.size > 0 and one(rand, 1) then
 			local near = if ignore ~= nil and one(rand, 1) then ignore else queue:get(rand:randomInt(queue.size - 1))
@@ -753,7 +774,7 @@ local function updates(rand: any)
 	chatting = one(rand, 3)
 	player.shooting = one(rand, 1)
 	handler.isBuilding = not one(rand, 3)
-	player.justSwitchFrom = if one(rand, 5) then player.of else nil
+	player.justSwitchFrom = if one(rand, 5) then player.unit else nil
 	row(RESULT, bits(handler:locked()))
 	handler:update()
 end
@@ -763,14 +784,14 @@ operations[17] = function(rand: any)
 	over = one(rand, 5)
 	for _ = 1, 8 do
 		-- near the player's unit, so that it reaches some
-		local x = f32(player.of.x + rand:range(60))
-		local tile = Vars.world:tileWorld(x, f32(player.of.y + rand:range(60)))
+		local x = f32(player.unit.x + rand:range(60))
+		local tile = Vars.world:tileWorld(x, f32(player.unit.y + rand:range(60)))
 		if tile == nil then
 			continue
 		end
 		local can = handler:canMine(tile)
 		local began = handler:tryBeginMine(tile)
-		row(RESULT, bits(can), bits(began), code(player.of.mineTile))
+		row(RESULT, bits(can), bits(began), code(player.unit.mineTile))
 		if one(rand, 1) then
 			row(RESULT, bits(handler:tryStopMineTile(if one(rand, 1) then tile else nil)))
 		elseif one(rand, 1) then
@@ -796,7 +817,7 @@ end
 
 local function drops(rand: any)
 	local what = item(rand)
-	player.of.stack:set(what, rand:randomInt(12))
+	player.unit.stack:set(what, rand:randomInt(12))
 	local x = f32(player.x + rand:range(30))
 	local y = f32(player.y + rand:range(30))
 	local can = handler:canTapPlayer(x, y)
@@ -916,25 +937,25 @@ end
 
 local function payloads(rand: any, op: number)
 	if not one(rand, 3) then
-		player.of = units[2] -- which carries payloads
+		player.unit = units[2] -- which carries payloads
 	end
-	if player.of.components.PayloadComp then
+	if player.unit.components.PayloadComp then
 		local near = chosen(rand)
 		if near:isValid() and one(rand, 1) then
-			player.of:set(near.x, near.y)
+			player.unit:set(near.x, near.y)
 		end
 		if one(rand, 2) then
-			player.of:set(f32(units[rand:randomInt(1, 5) + 1].x + 2), units[2].y)
+			player.unit:set(f32(units[rand:randomInt(1, 5) + 1].x + 2), units[2].y)
 		end
 		updateTeams()
 		if op == 27 then
 			handler:tryPickupPayload()
 		end
-		row(RESULT, player.of.payloads.size)
+		row(RESULT, player.unit.payloads.size)
 		if op == 28 then
 			handler:tryDropPayload()
 		end
-		row(RESULT, player.of.payloads.size)
+		row(RESULT, player.unit.payloads.size)
 	else
 		handler:tryPickupPayload()
 		handler:tryDropPayload()
@@ -999,7 +1020,7 @@ local function changes(rand: any)
 	end
 	if one(rand, 2) then
 		local x = rand:randomInt(W - 1)
-		player.of:addBuild(BuildPlan.new(x, rand:randomInt(H - 1)))
+		player.unit:addBuild(BuildPlan.new(x, rand:randomInt(H - 1)))
 	end
 	-- some that take no commands, which the next update lets go
 	if one(rand, 1) then
@@ -1009,10 +1030,10 @@ local function changes(rand: any)
 	end
 	player.gone = one(rand, 3)
 	if one(rand, 1) then
-		player:set(player.of.x, player.of.y)
+		player:set(player.unit.x, player.unit.y)
 	end
 	if one(rand, 5) then
-		player.of = units[rand:randomInt(5) + 1]
+		player.unit = units[rand:randomInt(5) + 1]
 	end
 end
 operations[31], operations[32] = changes, changes
@@ -1022,6 +1043,381 @@ local function startLog(want: any)
 	for _, kept in want.kept do
 		log.kept[kept[1]] = kept
 	end
+end
+
+-- What the handler draws.
+
+-- Java's Atlas: a region for every name, but for some that end in "-full". Its size is the name's.
+local function drawAtlas(): any
+	local atlas: any = TextureAtlas.new()
+	local asked: { [string]: boolean } = {}
+	function atlas.find(self: any, name: string, ...: any): any
+		if name ~= "" and not asked[name] then
+			asked[name] = true
+			local hash = 0
+			for _, c in { string.byte(name, 1, -1) } do
+				hash = (hash * 31 + c) % 0x10000
+			end
+			if string.sub(name, -5) ~= "-full" or hash % 3 == 0 then
+				local w = 5 + hash % 36
+				local h = w + 1 + hash % 9
+				self:addRegion(name, Texture.new(name, w, h), 0, 0, w, h)
+			end
+		end
+		return TextureAtlas.find(self, name, ...)
+	end
+	function atlas.has(_self: any, name: string): boolean
+		return name == "error"
+	end
+	atlas:find("error")
+	atlas:setErrorRegion("error")
+	return atlas
+end
+
+local others: { any } = {}
+
+local function somewhere(rand: any): any
+	local at = rand:randomInt(3)
+	if at == 0 then
+		return units[rand:randomInt(#units - 1) + 1]
+	end
+	return if at == 1 then chosen(rand) else nil
+end
+
+local function anywhere(rand: any): (number, number)
+	local x = rand:random(W * 8)
+	return x, rand:random(H * 8)
+end
+
+-- Orders for the units and buildings that are selected.
+local function orders(rand: any)
+	handler.commandMode = not one(rand, 5)
+	handler.selectedUnits:clear()
+	for i = 1, 6 do
+		local unit = units[i]
+		if one(rand, 3) then
+			continue
+		end
+		handler.selectedUnits:add(unit)
+		local ai = unit.controller
+		if not CommandAI.instanceOf(ai) then
+			continue
+		end
+		-- The icons of loopPayloadCommand need fonts.
+		local command = rand:randomInt(3)
+		ai:command(
+			if command == 0
+				then UnitCommand.enterPayloadCommand
+				elseif command == 1 then UnitCommand.repairCommand
+				else UnitCommand.moveCommand
+		)
+		local on = somewhere(rand)
+		local x, y = anywhere(rand)
+		ai.targetPos = if one(rand, 3) then nil elseif on ~= nil then Vec2.new(on:getX(), on:getY()) else Vec2.new(x, y)
+		if command == 0 and one(rand, 1) then
+			-- into a building that takes units, or may
+			local take = builds:select(function(b: any): boolean
+				return b.block.acceptsUnitPayloads
+			end)
+			if take.size > 0 then
+				local into = take:get(rand:randomInt(take.size - 1))
+				ai.targetPos = Vec2.new(into.x, into.y)
+			end
+		end
+		ai.attackTarget = if one(rand, 1) then somewhere(rand) else nil
+		ai.commandQueueField:clear()
+		for _ = 1, rand:randomInt(3) do
+			local next_ = somewhere(rand)
+			x, y = anywhere(rand)
+			ai.commandQueueField:add(if next_ ~= nil then next_ else Vec2.new(x, y))
+		end
+	end
+	handler.commandBuildings:clear()
+	for _, build in builds do
+		if not build:isCommandable() or one(rand, 2) then
+			continue
+		end
+		local x, y = anywhere(rand)
+		if not one(rand, 2) then
+			build:onCommand(Vec2.new(x, y))
+		end
+		handler.commandBuildings:add(build)
+	end
+end
+
+local function drawnPlan(rand: any): any
+	local block = blockOf(rand, PLACED)
+	local x = rand:randomInt(W - 1)
+	local y = rand:randomInt(H - 1)
+	local rotation = rand:randomInt(3)
+	local plan = if one(rand, 5) then BuildPlan.new(x, y) else BuildPlan.new(x, y, rotation, block, plannedConfig(rand))
+	plan.animScale = rand:random(1)
+	if one(rand, 5) then
+		plan.progress = rand:random(1)
+	end
+	plan.initialized = one(rand, 1)
+	return plan
+end
+
+-- Plans that draw by each other: a bridge and its end, or belts side by side, where the camera looks.
+local function linked(rand: any): { any }
+	local x = math.clamp(Num.toInt(Core.camera.position.x / 8), 1, W - 6)
+	local y = math.clamp(Num.toInt(Core.camera.position.y / 8), 1, H - 2)
+	if one(rand, 1) then
+		local bridge = Vars.content:block("bridge-conveyor")
+		local to = rand:randomInt(1, 3)
+		return { BuildPlan.new(x, y, 0, bridge, Point2.new(to, 0)), BuildPlan.new(x + to, y, 0, bridge) }
+	end
+	local belt_ = Vars.content:block("conveyor")
+	return { BuildPlan.new(x, y, 0, belt_), BuildPlan.new(x + 1, y, 1, belt_), BuildPlan.new(x + 1, y - 1, 1, belt_) }
+end
+
+type Drawing = {
+	rand: any,
+	x: number,
+	y: number,
+	x2: number,
+	y2: number,
+	rotation: number,
+	block: any,
+	valid: boolean,
+}
+
+local drawings: { [number]: (at: Drawing) -> () } = {}
+
+drawings[0] = function(at)
+	handler:drawCommand(units[at.rand:randomInt(#units - 1) + 1])
+	handler:drawCommand(chosen(at.rand))
+end
+
+drawings[1] = function(at)
+	orders(at.rand)
+	handler:drawCommanded()
+end
+
+drawings[2] = function(at)
+	local rand = at.rand
+	orders(rand)
+	handler.commandRect = one(rand, 1)
+	handler.multi = one(rand, 1)
+	handler.commandRectX = rand:random(W * 8)
+	handler.commandRectY = rand:random(H * 8)
+	handler:drawUnitSelection()
+end
+
+drawings[3] = function(at)
+	local rand = at.rand
+	for _, other in others do
+		other.team = if one(rand, 5) then Team.crux else Team.sharded
+		other.unit = units[rand:randomInt(1, 5) + 1]
+		other:set(anywhere(rand))
+		if other.unit:canBuild() and one(rand, 1) then
+			-- Upstream compares a player's place with the tile's, so this is where nothing is drawn.
+			local x = rand:randomInt(1, W - 1)
+			local own = BuildPlan.new(x, rand:randomInt(1, H - 1), 0, Vars.content:block("copper-wall"))
+			other.unit.plans:addFirst(own)
+			other.unit.updateBuilding = true
+			x = own.x + (if one(rand, 3) then 1 else 0)
+			other:set(x, own.y + (if one(rand, 3) then 1 else 0))
+			if one(rand, 1) then
+				other.unit:set(own:drawx(), own:drawy())
+			end
+		end
+		if not one(rand, 2) then
+			other.previewPlansDirty = true
+			if one(rand, 1) then
+				other.previews:clear()
+			end
+			-- the same plan again, new to this player
+			for j = 0, other.previews.size - 1 do
+				if one(rand, 1) then
+					local again = other.previews:get(j):copy()
+					again.animScale = rand:random(1)
+					other.previews:set(j, again)
+				end
+			end
+			for _ = 1, rand:randomInt(5) do
+				other.previews:add(drawnPlan(rand))
+			end
+			if one(rand, 1) then
+				for _, plan in linked(rand) do
+					other.previews:add(plan)
+				end
+			end
+		end
+	end
+	local previews = others[rand:randomInt(#others - 1) + 1].previews
+	if previews.size > 0 and not one(rand, 2) then
+		local on = previews:get(rand:randomInt(previews.size - 1))
+		pointer.x, pointer.y = 400, 300
+		Core.camera.position:set(on:drawx(), on:drawy())
+		Core.camera:update()
+	end
+	handler:drawOtherBuildPlans()
+	local whose = handler.overlappingPlayer
+	row(
+		RESULT,
+		code(handler.overlappingPlan),
+		if whose == nil then -1 else whose.id,
+		bits(others[1].previewPlansDirty),
+		bits(others[2].previewPlansDirty)
+	)
+	for _, other in others do
+		plans(5, other.previews)
+	end
+end
+
+drawings[4] = function(at)
+	local rand = at.rand
+	if player.unit:canBuild() then
+		for _ = 1, rand:randomInt(5) do
+			player.unit.plans:addLast(drawnPlan(rand))
+		end
+		if one(rand, 1) then
+			for _, plan in linked(rand) do
+				-- some begun, some to break, which draw no links of their own
+				if one(rand, 3) then
+					plan.progress = rand:random(0.02)
+				end
+				if one(rand, 3) then
+					plan.breaking = true
+				end
+				player.unit.plans:addLast(plan)
+			end
+		end
+	end
+	handler.playerPlanTree:clear()
+	for _, plan in player.unit.plans or {} do
+		handler.playerPlanTree:insert(plan)
+	end
+	handler:drawBuildPlans()
+	plans(6, player.unit.plans)
+end
+
+drawings[5] = function(at)
+	handler:drawBreaking(drawnPlan(at.rand))
+	handler:drawBreaking(at.x2, at.y2)
+	handler:drawSelected(at.x, at.y, at.block, Pal.accent)
+end
+
+drawings[6] = function(at)
+	local rand = at.rand
+	for _, build in builds do
+		build.wasVisible = one(rand, 1)
+	end
+	if one(rand, 2) then
+		Vars.state.rules.placeRangeCheck = true
+	end
+	handler:drawOverlapCheck(at.block, at.x, at.y, one(rand, 5))
+end
+
+drawings[7] = function(at)
+	local rand, x, y, x2, y2 = at.rand, at.x, at.y, at.x2, at.y2
+	for _ = 1, rand:randomInt(3) do
+		handler.selectPlans:add(drawnPlan(rand))
+	end
+	if at.valid then
+		handler:drawBreakSelection(x, y, x2, y2)
+	elseif at.rotation == 0 then
+		handler:drawBreakSelection(x, y, x2, y2, rand:randomInt(8))
+	else
+		local length = rand:randomInt(40)
+		handler:drawBreakSelection(x, y, x2, y2, length, one(rand, 1))
+	end
+end
+
+drawings[8] = function(at)
+	handler:drawRebuildSelection(at.x, at.y, at.x2, at.y2)
+end
+
+drawings[9] = function(at)
+	handler:drawSelection(at.x, at.y, at.x2, at.y2, at.rand:randomInt(12), Pal.heal, Pal.sap, false)
+end
+
+drawings[10] = function(at)
+	local rand, block = at.rand, at.block
+	local plan = drawnPlan(rand)
+	if plan.block == nil then
+		plan.block = block
+	end
+	if one(rand, 1) then
+		-- one that draws where it links to
+		local bridge = one(rand, 1)
+		plan.block = Vars.content:block(if bridge then "bridge-conveyor" else "power-node")
+		local to = Point2.new(rand:randomInt(1, 3), 0)
+		plan.config = if bridge then to else { to }
+		handler.selectPlans:add(BuildPlan.new(plan.x + to.x, plan.y, 0, plan.block))
+		handler:updateSelectQuadtree()
+	end
+	handler:drawPlan(plan)
+	row(RESULT, bits(plan.cachedValid))
+	handler:drawPlan(plan, at.valid)
+	handler:drawOverPlan(plan)
+	handler:drawOverPlan(plan, at.valid)
+	block.lastConfig = plannedConfig(rand)
+	handler:drawPlan(at.x2, at.y2, block, at.rotation)
+end
+
+drawings[11] = function(at)
+	handler:drawArrow(at.block, at.x, at.y, at.rotation)
+	handler:drawArrow(at.block, at.x2, at.y2, at.rotation, at.valid)
+end
+
+-- Of what matches exactly, the names and the colors: a place matches within a tolerance.
+local function hashOf(list: any): number
+	local hash = 0x811c9dc5
+	local function byte(value: number)
+		hash = bit32.band(hash, 0xffffffff)
+		hash = bit32.bxor(hash, value)
+		-- times 0x01000193, which a double can't hold in one step
+		hash = (hash * 0x193 + bit32.lshift(hash, 24)) % 0x100000000
+	end
+	local function color(packed: number)
+		for i = 0, 3 do
+			byte(bit32.band(bit32.rshift(packed, i * 8), 255))
+		end
+	end
+	for i = 0, list.count - 1 do
+		for _, c in { string.byte(list:source(i).name, 1, -1) } do
+			byte(c)
+		end
+		if list:kind(i) == DrawList.SPRITE then
+			color(list:color(i))
+			color(list:mixColor(i))
+		else
+			color(list:mixColor(i))
+			for n = 0, 3 do
+				local _, _, corner = list:corner(i, n)
+				color(corner)
+			end
+		end
+	end
+	return int32(hash)
+end
+
+local function drawOne(rand: any, kind: number)
+	if one(rand, 2) then
+		-- after something that left its colors and stroke
+		Draw.color(Pal.heal)
+		Draw.mixcol(Pal.sap, 0.5)
+		Lines.stroke(3)
+	end
+	local x = rand:randomInt(W - 1)
+	local y = rand:randomInt(H - 1)
+	local x2 = x + rand:randomInt(-12, 12)
+	local y2 = y + rand:randomInt(-12, 12)
+	local rotation = rand:randomInt(3)
+	local block = blockOf(rand, PLACED)
+	drawings[kind]({
+		rand = rand,
+		x = x,
+		y = y,
+		x2 = x2,
+		y2 = y2,
+		rotation = rotation,
+		block = block,
+		valid = one(rand, 1),
+	})
 end
 
 local function endLog(want: any): string?
@@ -1093,6 +1489,276 @@ local function runCase(case: any, ops: number): string?
 	return endLog(case.log)
 end
 
+-- As runCase, with a drawing after each operation.
+local function drawCase(case: any, steps: number, list: any): string?
+	local rand = Rand.new(case.seed)
+	startLog({ kept = {} })
+	Time.clear()
+	Time.setInternalTime(1000)
+	Time.time = 1000
+	Mathf.rand:setSeed(case.seed + 2)
+	makeCase(rand)
+	clearHandler(rand)
+	startLog(case.log)
+	Mathf.rand:setSeed(case.seed + 1)
+	for _, other in others do
+		other.previews:clear()
+		other.previewPlanTree, other.planEachable, other.previewPlansDirty = nil, nil, false
+	end
+	local players = Groups.player
+	for i = 0, steps - 1 do
+		aim(rand)
+		local op = if i == 0 then 0 else rand:randomInt(32)
+		operations[op](rand, op)
+		updateTeams()
+		aim(rand)
+		Time.globalTime = rand:random(200)
+		Time.time = rand:random(200)
+		Time.delta = if one(rand, 1) then 1 else 2.5
+		local kind = rand:randomInt(11)
+		local want = case.drawn[i + 1]
+		list:begin()
+		Groups.player = {
+			each = function(_: any, fn: (any) -> ())
+				fn(player)
+				for _, other in others do
+					fn(other)
+				end
+			end,
+		} :: any
+		local ok, problem = pcall(drawOne, rand, kind)
+		Groups.player = players
+		if not ok then
+			return `step {i}, operation {op}, drawing {kind}: {problem}`
+		end
+		Draw.rect("probe", 1, 2)
+		Lines.line(3, 4, 5, 6)
+		list:finish()
+		Draw.reset()
+		Draw.z(0)
+		if want[1] ~= kind then
+			return `step {i}, operation {op}: drawing {kind}, Java's is {want[1]}`
+		end
+		local why = drawn.difference(list, want[2])
+		if why == nil and hashOf(list) ~= want[3] then
+			why = "a name or a color differs in what Java's file leaves out"
+		end
+		if why ~= nil then
+			return `step {i}, operation {op}, drawing {kind}: {why}`
+		end
+		Time.delta = 1
+		Time.time = 1000
+		state()
+		if log.bad ~= nil then
+			return `step {i}, operation {op}, drawing {kind}, {log.bad}`
+		end
+	end
+	row(LAST, Mathf.rand:nextInt(), rand:nextInt())
+	Time.clear()
+	return endLog(case.log)
+end
+
+-- The handler's place in the scene and among the processors.
+
+-- Says what is asked of it, and claims nothing.
+local Told: any = setmetatable({}, InputHandler)
+Told.__index = Told
+
+local function named(name: string): any
+	local element = Element.new()
+	element.name = name
+	return element
+end
+
+function Told.buildPlacementUI(_self: any, on: any)
+	row(CALLED, 20, on:getChildren().size)
+	on:addChild(named("placement"))
+end
+function Told.buildUI(_self: any, group: any)
+	row(CALLED, 21, if group.parent == nil then -1 else group.parent:getChildren():indexOf(group))
+end
+function Told.keyDown(_self: any, key: any): boolean
+	row(CALLED, 22, key.ordinal)
+	return false
+end
+function Told.touchDown(_self: any, x: number, y: number, finger: number, button: any): boolean
+	row(CALLED, 23, x, y, finger, button.ordinal)
+	return false
+end
+function Told.touchDownGesture(_self: any, x: number, y: number, finger: number, button: any): boolean
+	row(CALLED, 24, bits(x), bits(y), finger, button.ordinal)
+	return false
+end
+function Told.touchUp(_self: any, x: number, y: number, finger: number, button: any): boolean
+	row(CALLED, 25, x, y, finger, button.ordinal)
+	return false
+end
+function Told.tap(_self: any, x: number, y: number, count: number, button: any): boolean
+	row(CALLED, 26, bits(x), bits(y), count, button.ordinal)
+	return false
+end
+function Told.pan(_self: any, x: number, y: number, dx: number, dy: number): boolean
+	row(CALLED, 27, bits(x), bits(y), bits(dx), bits(dy))
+	return false
+end
+function Told.panStop(_self: any, x: number, y: number, finger: number, button: any): boolean
+	row(CALLED, 28, bits(x), bits(y), finger, button.ordinal)
+	return false
+end
+function Told.zoom(_self: any, from: number, to: number): boolean
+	row(CALLED, 29, bits(from), bits(to))
+	return false
+end
+function Told.pinch(_self: any, a: any, b: any, c: any, d: any): boolean
+	row(CALLED, 30, bits(a.x), bits(b.x), bits(c.x), bits(d.x))
+	return false
+end
+function Told.pinchStop(_self: any)
+	row(CALLED, 31)
+end
+
+local function told(): any
+	local self: any = setmetatable({}, Told)
+	InputHandler.construct(self)
+	local function builds_(number: number): any
+		return {
+			build = function()
+				row(CALLED, number)
+			end,
+		}
+	end
+	self.inv, self.config, self.planConfig = builds_(16), builds_(17), builds_(18)
+	return self
+end
+
+local function scenery(of: any, hud: any?, inputTable: any?)
+	for _, p in Core.input:getInputProcessors() do
+		local kind = 4
+		if p == of then
+			kind = 1
+		elseif getmetatable(p) == GestureDetector then
+			local listener = p:getListener()
+			kind = if listener ~= nil and listener.handler == of then 2 else 3
+		end
+		row(RESULT, 1, kind)
+	end
+	row(RESULT, 2, bits(of.detector == nil), bits(of.uiGroup == nil))
+	if of.detector ~= nil then
+		local d = of.detector
+		row(
+			RESULT,
+			6,
+			bits(d.tapRectangleWidth),
+			bits(d.tapRectangleHeight),
+			bits(d.longPressSeconds),
+			d.tapCountInterval,
+			d.maxFlingDelay
+		)
+	end
+	-- the trees are new, and empty
+	local plans_, select = of.playerPlanTree, of.selectPlanTree
+	row(
+		RESULT,
+		7,
+		bits(plans_.bounds.width),
+		bits(plans_.bounds.height),
+		bits(select.bounds.width),
+		plans_.totalObjects,
+		select.totalObjects
+	)
+	of.selectPlans:clear()
+	of.selectPlans:add(BuildPlan.new(1, 1, 0, Vars.content:block("router")))
+	of:updateSelectQuadtree()
+	if hud == nil or inputTable == nil then
+		return
+	end
+	for _, e in hud:getChildren() do
+		local kind = if e == of.group
+			then 1
+			elseif e == of.uiGroup then 2
+			elseif e == inputTable then 3
+			elseif e.name == "overlaymarker" then 4
+			else 5
+		row(RESULT, 3, kind, e.touchableField.ordinal, bits(e.fillParent))
+	end
+	for _, e in inputTable:getChildren() do
+		row(RESULT, 4, bits(e.name == "placement"))
+	end
+	row(RESULT, 5, bits(of.group.parent == hud), of.group:getChildren().size)
+end
+
+local function touches()
+	local all = Core.input:getInputMultiplexer()
+	local left, right = KeyCode.mouseLeft, KeyCode.mouseRight
+	all:keyDown(KeyCode.a)
+	-- a tap, a drag, and two fingers
+	all:touchDown(100, 50, 0, left)
+	all:touchUp(100, 50, 0, left)
+	all:touchDown(100, 50, 0, right)
+	all:touchDragged(150, 60, 0)
+	all:touchDragged(170, 90, 0)
+	all:touchUp(170, 90, 0, right)
+	all:touchDown(10, 20, 0, left)
+	all:touchDown(60, 20, 1, left)
+	all:touchDragged(90, 20, 1)
+	all:touchUp(90, 20, 1, left)
+	all:touchUp(10, 20, 0, left)
+end
+
+local function inScene()
+	local first = told()
+	Core.input:getInputProcessors():clear()
+	Core.input:addProcessor(setmetatable({}, InputProcessor))
+	Vars.world:resize(23, 17)
+	-- detectors of something else, and of nothing
+	Core.input:addProcessor(GestureDetector.new(setmetatable({}, GestureDetector.GestureListener)))
+	Core.input:addProcessor(GestureDetector.new(nil))
+	-- without a scene
+	Core.scene = nil
+	first:add()
+	scenery(first)
+	-- one with no listener can't be touched
+	Core.input:getInputProcessors():removeBoolf(function(p: any): boolean
+		return getmetatable(p) == GestureDetector and p:getListener() == nil
+	end)
+	touches()
+	first:add()
+	scenery(first)
+	first:remove()
+	scenery(first)
+	-- with one, and a table of the last handler's
+	Core.scene = Scene.new()
+	local hud = WidgetGroup.new()
+	Core.scene.root:addChild(hud)
+	Vars.ui.hudGroup = hud
+	local inputTable = Table.new()
+	inputTable.name = "inputTable"
+	inputTable:addChild(named("old"))
+	hud:addChild(named("first"))
+	hud:addChild(inputTable)
+	hud:addChild(named("overlaymarker"))
+	hud:addChild(named("last"))
+	first:add()
+	scenery(first, hud, inputTable)
+	-- another handler, as a game that turns from touch to mouse makes
+	local second = told()
+	second:add()
+	scenery(first, hud, inputTable)
+	scenery(second, hud, inputTable)
+	first:remove()
+	scenery(first, hud, inputTable)
+	second:remove()
+	scenery(second, hud, inputTable)
+	second:remove()
+	scenery(second, hud, inputTable)
+	-- without the table
+	inputTable:remove()
+	first:add()
+	scenery(first, hud, inputTable)
+	first:remove()
+	scenery(first, hud, inputTable)
+end
+
 -- Runs fn with a game that has a player, a pointer and a handler, and puts everything back.
 local function withGame(fn: () -> ())
 	local realNet = Vars.net
@@ -1134,6 +1800,7 @@ local function withGame(fn: () -> ())
 	}
 	player =
 		setmetatable({ id = 300, x = 0, y = 0, typing = false, selectedRotation = 0, shooting = false }, PlayerProbe)
+	player.previews = Seq.new()
 	Vars.player = player
 	Vars.control = { sound = {} }
 	Vars.net = setmetatable({
@@ -1213,6 +1880,133 @@ return keep({ Core, Vars }, {
 				0,
 				`{#wrong} of {#data.cases} cases: ` .. table.concat(wrong, "\n    ", 1, math.min(#wrong, 25))
 			)
+		end)
+	end,
+
+	["a handler draws what Java's does"] = function()
+		withGame(function()
+			local data = json.decode(fs.readFile("data/upstream/vectors/ai-input-draws.json"))
+			assert.equal(#data.cases, 40)
+			local list = DrawList.new()
+			Core.batch = list
+			Core.atlas = drawAtlas()
+			-- Renderer.getFluidFrames
+			local frames: { { any } } = { {}, {} }
+			for i, kind in { "liquid", "gas" } do
+				for j = 0, Liquid.animationFrames - 1 do
+					frames[i][j + 1] = Core.atlas:find(`fluid-{kind}-{j}`)
+				end
+			end
+			Vars.renderer.getFluidFrames = function(): { { any } }
+				return frames
+			end
+			Vars.content:block("ore-copper").playerUnmineable = true
+			for _, names in { GROUND, ORES, BUILT, PLACED, { "core-shard", "air", "stone-wall" } } do
+				for _, name in names do
+					local block = Vars.content:block(name)
+					block:load()
+					block:loadIcon()
+				end
+			end
+			for _, type in { ContentType.item, ContentType.liquid, ContentType.unit } do
+				for _, content in Vars.content:getBy(type) do
+					content:loadIcon()
+				end
+			end
+			for _, block in Vars.content:blocks() do
+				-- a plan to break something has the block that stands there
+				if ConstructBlock.instanceOf(block) then
+					block:load()
+					block:loadIcon()
+				end
+			end
+			others = {}
+			for i = 0, 1 do
+				others[i + 1] = setmetatable({
+					id = 301 + i,
+					name = "other",
+					color = Color.new(0.25 + i * 0.5, 0.5, 0.75, 1),
+					previews = Seq.new(),
+				}, PlayerProbe)
+			end
+			-- Java's draws no text here either: its renderer is pixelated.
+			local labels = 0
+			local text = Block.drawPlaceText
+			Block.drawPlaceText = function(_: any, name: any, x: any, y: any, color: any, line: any): number
+				-- whose plan it is, over it, in their color and with no line under it
+				local whose, over_ = handler.overlappingPlayer, handler.overlappingPlan
+				assert.equal(name, whose.name)
+				assert.equal(x, over_.x)
+				assert.equal(y, over_.y)
+				assert.equal(color, whose.color)
+				assert.equal(line, false)
+				labels += 1
+				return 0
+			end
+			local wrong = {}
+			local ok, problem = pcall(function()
+				for _, case in data.cases do
+					local bad = drawCase(case, data.steps, list)
+					if bad ~= nil then
+						table.insert(wrong, `{case.seed}: {bad}`)
+					end
+				end
+			end)
+			Block.drawPlaceText = text
+			if not ok then
+				error(problem, 0)
+			end
+			assert.equal(labels > 0, true)
+			assert.equal(
+				#wrong,
+				0,
+				`{#wrong} of {#data.cases} cases: ` .. table.concat(wrong, "\n    ", 1, math.min(#wrong, 25))
+			)
+		end)
+	end,
+
+	["a handler comes and goes as Java's does, and hears what is pressed"] = function()
+		withGame(function()
+			local data = json.decode(fs.readFile("data/upstream/vectors/ai-input-draws.json"))
+			-- a GestureDetector times its long press on the application
+			Core.app = MockApplication.new()
+			startLog(data.scene)
+			inScene()
+			assert.equal(endLog(data.scene), nil)
+		end)
+	end,
+
+	["what a handler can't do yet errors, by name"] = function()
+		withGame(function()
+			Core.batch = DrawList.new()
+			Core.atlas = drawAtlas()
+			makeCase(Rand.new(1))
+			clearHandler(Rand.new(1))
+			assert.errors(function()
+				handler:drawSelection(1, 1, 4, 4, 0)
+			end, "InputHandler: not yet ported (Fonts)")
+			-- its lines come first: four of accentBack, then four of accent
+			local list = Core.batch
+			assert.equal(list.count, 8)
+			for i = 0, 7 do
+				local want = if i < 4 then Pal.accentBack else Pal.accent
+				assert.equal(int32(list:color(i)), bits(want:toFloatBits()))
+			end
+			local mega = Vars.content:unit("mega"):create(Team.sharded)
+			mega:add()
+			mega.controller:command(UnitCommand.loopPayloadCommand)
+			mega.controller.targetPos = Vec2.new(8, 8)
+			handler.commandMode = true
+			handler.selectedUnits:add(mega)
+			assert.errors(function()
+				handler:drawCommanded(true)
+			end, "InputHandler: not yet ported (Icon.download and Icon.upload)")
+			assert.errors(function()
+				handler:showSchematicSave()
+			end, "InputHandler: not yet ported (showSchematicSave)")
+			assert.errors(function()
+				InputHandler.useSchematic(handler, nil)
+			end, "useSchematic is abstract")
 		end)
 	end,
 })

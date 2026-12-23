@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/BuildingComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: tile attach, the save IO and the content filters saves use; the sim, UI, rendering, sync and net wait for M4 and M9.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the generated Building, put together by hand from its components.
 
 -- A building: the @EntityDef-bearing comp is BuildingComp (isFinal, genio = false, serialize = false), so this module
 -- replaces the generated Building class. It assembles its comp mixins explicitly, in dependency order:
@@ -8,14 +8,9 @@
 -- Generated *c interfaces are build artifacts with no tracker entries; the entity module is recorded under
 -- BuildingComp's entry (docs/ENTITY_COMPONENTS.md).
 --
--- serialize() is false and the save id (6) lives in data/upstream/entity-io.json. Sleep, groups, pooling, the update
--- loop, sync interpolation and net are M9. A block's own building class extends this one, next to its block, and Block makes it
--- ("A block's building class" in docs/ENTITY_COMPONENTS.md).
--- What this slice assembles: tile attach (create/init), add/remove, the save IO (writeBase/readBase/writeAll/readAll
--- with writeSync/readSync delegating, write/read empty as upstream's @CallSuper pair), moduleBitmask/version,
--- allowUpdate/checkAllowUpdate, pos/delta/edelta/getPowerProduction/getPayloads, the power-graph wiring (conductsTo,
--- getPowerConnections, updatePowerGraph, powerGraphRemoved, onProximityAdded/Removed), cheating, and Team.get
--- resolving saved team ids (the content filter saves use).
+-- serialize() is false and the save id (6) lives in data/upstream/entity-io.json. writeAll and readAll are what a save
+-- calls, and writeSync and readSync delegate to them, as the generated ones do. A block's own building class extends this
+-- one, next to its block, and Block makes it ("A block's building class" in docs/ENTITY_COMPONENTS.md).
 local EntityComp = require("./comp/EntityComp")
 local EntityGroup = require("./EntityGroup")
 local Groups = require("../gen/Groups")
@@ -369,13 +364,12 @@ Building.drawLight = BuildingComp.drawLight
 Building.drawLiquidLight = BuildingComp.drawLiquidLight
 Building.drawTeam = BuildingComp.drawTeam
 Building.drawConfigure = BuildingComp.drawConfigure
+Building.drawDisabled = BuildingComp.drawDisabled
 Building.updateTableAlign = BuildingComp.updateTableAlign
 Building.getCursor = BuildingComp.getCursor
 Building.updateFogVisibility = BuildingComp.updateFogVisibility
--- What only a client calls and isn't ported: each errors here.
-for _, name in BuildingComp.clientOnly do
-	(Building :: any)[name] = (BuildingComp :: any)[name]
-end
+Building.display = BuildingComp.display
+Building.displayConsumption = BuildingComp.displayConsumption
 
 -- Merged add: BuildingComp's (the power graph), then EntityComp's (added = true). The generated add and remove also
 -- keep its place in Groups.build, its only group (excludeGroups "all").

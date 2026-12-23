@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/logic/GlobalVars.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no player's variables.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the logic ids are generated; a value is a number where Java's is a Number.
 
 -- Stores global logic variables for logic processors.
 --
@@ -9,8 +9,7 @@
 -- is a Number. The logic ids are LogicIds, generated from upstream's logicids.dat. rand is seeded from world state by
 -- whatever makes a run depend on it, as Mathf.rand is.
 --
--- Partial (port/status.json): the @sfx constants are missing, as they are in a headless game, which has no assets, and
--- @client variables stay null or 0, as they do with no local player. The game is its own server, so @server is 1.
+-- The @sfx constants come from Core.assets' sounds, and are missing without assets, as in a headless game.
 local Character = require("../java/Character")
 local Color = require("../arc/graphics/Color")
 local Colors = require("../arc/graphics/Colors")
@@ -65,6 +64,8 @@ GlobalVars.rand = Rand.new()
 
 --non-constants that depend on state
 local varTime, varTick, varSecond, varMinute, varWave, varWaveTime, varMapW, varMapH, varWait, varServer, varClient
+local varClientLocale, varClientUnit, varClientName, varClientTeam, varClientMobile
+local varClientMusicPlaying, varClientCurrentMusic
 
 function GlobalVars.new(): GlobalVars
 	return setmetatable(
@@ -124,13 +125,13 @@ function GlobalVars.init(self: GlobalVars)
 	varClient = self:putEntry("@client", 0, true)
 
 	--privileged desynced client variables
-	self:putEntry("@clientLocale", nil, true)
-	self:putEntry("@clientUnit", nil, true)
-	self:putEntry("@clientName", nil, true)
-	self:putEntry("@clientTeam", 0, true)
-	self:putEntry("@clientMobile", 0, true)
-	self:putEntry("@clientMusicPlaying", 0, true)
-	self:putEntry("@clientCurrentMusic", nil, true)
+	varClientLocale = self:putEntry("@clientLocale", nil, true)
+	varClientUnit = self:putEntry("@clientUnit", nil, true)
+	varClientName = self:putEntry("@clientName", nil, true)
+	varClientTeam = self:putEntry("@clientTeam", 0, true)
+	varClientMobile = self:putEntry("@clientMobile", 0, true)
+	varClientMusicPlaying = self:putEntry("@clientMusicPlaying", 0, true)
+	varClientCurrentMusic = self:putEntry("@clientCurrentMusic", nil, true)
 
 	--special enums
 	self:put("@ctrlProcessor", GlobalVars.ctrlProcessor)
@@ -244,8 +245,27 @@ function GlobalVars.update(_self: GlobalVars)
 	varMapH.numval = if world ~= nil then world:height() else 0
 
 	--network
-	varServer.numval = 1
-	varClient.numval = 0
+	local net = Vars.net
+	varServer.numval = if net:server() or not net:active() then 1 else 0
+	varClient.numval = if net:client() then 1 else 0
+
+	--client
+	local player = Vars.player
+	if player ~= nil then
+		varClientLocale.objval = player.locale
+		varClientUnit.objval = player.unit
+		varClientName.objval = player.name
+		varClientTeam.numval = player.team.id
+		varClientMobile.numval = if Vars.mobile then 1 else 0
+		local sound = Vars.control.sound
+		varClientMusicPlaying.numval = if sound:isPlaying() then 1 else 0
+
+		local music = sound:getCurrent()
+		local file = if music == nil then nil else music.file
+		varClientCurrentMusic.objval = if file == nil
+			then nil
+			else state.data:getAudioName(file) or file:nameWithoutExtension()
+	end
 end
 
 function GlobalVars.waitVar(_self: GlobalVars): LVar.LVar

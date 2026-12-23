@@ -1,8 +1,8 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- Planet (src/core/type/Planet.luau): the data, the constructor's orbit math and grid, init's clip radius,
--- tech-tree wiring and base coverage, and the data-only methods, and which mesh is loaded when; settings, sound and
--- campaign error. What it draws, and how it answers a ray, is in tests/core/graphics/g3d/PlanetRenderer.spec.luau.
+-- tech-tree wiring and base coverage, the data-only methods, the rules it sets, and which mesh is loaded when. What it
+-- draws, and how it answers a ray, is in tests/core/graphics/g3d/PlanetRenderer.spec.luau.
 
 local assert = require("../../assert")
 local Core = require("../../../src/core/arc/Core")
@@ -14,6 +14,10 @@ local Planet = require("../../../src/core/type/Planet")
 local Ray = require("../../../src/core/arc/math/geom/Ray")
 local TechTree = require("../../../src/core/content/TechTree")
 local CampaignRules = require("../../../src/core/game/CampaignRules")
+local Attribute: any = require("../../../src/core/world/meta/Attribute")
+local Difficulty = require("../../../src/core/game/Difficulty")
+local Rules = require("../../../src/core/game/Rules")
+local Team = require("../../../src/core/game/Team")
 local Item = require("../../../src/core/type/Item")
 local sounds = require("../../sounds")
 local Vec3 = require("../../../src/core/arc/math/geom/Vec3")
@@ -258,21 +262,9 @@ return {
 		Vars.universe = nil
 	end,
 
-	["settings and campaign error"] = function()
+	["a planet without sectors has no last one"] = function()
 		Vars.init()
-		local p = Planet.new("sun", nil, 4)
-		assert.errors(function()
-			p:saveRules()
-		end, "settings")
-		assert.errors(function()
-			p:loadStats()
-		end, "settings")
-		assert.errors(function()
-			p:getLastSector()
-		end, "settings")
-		assert.errors(function()
-			p:applyRules({})
-		end, "CampaignRules")
+		assert.equal(Planet.new("sun", nil, 4):getLastSector(), nil)
 	end,
 
 	["draw gives the mesh its arguments, drawClouds only if there are any, and the default loaders make meshes"] = function()
@@ -348,6 +340,41 @@ return {
 		if not ok then
 			error(message, 0)
 		end
+	end,
+
+	["the rules a planet sets, with and without its campaign's"] = function()
+		Vars.init()
+		Vars.content:createBaseContent()
+		local erekir: any = Vars.content:planet("erekir")
+		erekir.campaignRules.fog = false
+		erekir.campaignRules.difficulty = Difficulty.hard
+		local rules: any = Rules.new()
+		rules.attributes:set(Attribute.heat, 5)
+		erekir:applyRules(rules, true)
+		assert.equal(rules.waveTeam, Team.malis)
+		assert.truthy(rules.fog and rules.staticFog and rules.coreDestroyClear and rules.onlyDepositCore)
+		assert.equal({ rules.placeRangeCheck, rules.hideSpawns, rules.lighting }, { false, false, false })
+		assert.equal(rules.planet, erekir)
+		assert.equal(rules.env, erekir.defaultEnv)
+		assert.equal(rules.attributes:get(Attribute.heat), erekir.defaultAttributes:get(Attribute.heat))
+		assert.equal(rules.objectiveTimerMultiplier, 1, "a custom game takes none of the campaign's")
+		erekir:applyRules(rules)
+		assert.equal(rules.fog, false)
+		assert.equal(rules.objectiveTimerMultiplier, Difficulty.hard.waveTimeMultiplier)
+		local serpulo: any = Vars.content:planet("serpulo")
+		serpulo:applyRules(rules, true)
+		assert.equal(rules.waveTeam, Team.crux)
+		assert.truthy(rules.hideSpawns and rules.derelictRepair)
+	end,
+
+	["a planet's stats are its stat parent's, if it has one"] = function()
+		Vars.init()
+		local parent: any, moon: any = Planet.new("a", nil, 1), Planet.new("b", nil, 1)
+		assert.truthy(rawequal(moon:getStats(), moon.campaignStats))
+		moon.statParent = parent
+		assert.truthy(rawequal(moon:getStats(), parent.campaignStats))
+		parent.statParent = parent
+		assert.truthy(rawequal(parent:getStats(), parent.campaignStats))
 	end,
 
 	["PlanetData defaults to empty presets and sectors"] = function()

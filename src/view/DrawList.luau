@@ -35,6 +35,7 @@
 --     "scissor"      ScissorStack's: what follows is cut to x, y, width, height, in pixels of what is drawn into, or to
 --                    nothing without them.
 --     "points"       ParticleRenderer's dots, whose header says what is in vertices.
+--     "clear"        fills what is drawn into, the screen or a buffer, with the color clear: a logic display's.
 --     "lightBegin", "lightEnd"  LightRenderer's.
 --     "mesh"         a mesh in 3D space (src/core/arc/graphics/Mesh says what it holds): the planets are drawn with these.
 --     "gl"           what OpenGL does for the meshes from here on: depth, blending, a texture (src/core/arc/graphics/Gl).

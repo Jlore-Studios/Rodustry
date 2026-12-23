@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/Effect.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no decals; a listener takes effects as events.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a listener takes effects as events.
 
 -- A visual effect: a puff of smoke, a muzzle flash. An Effect is not content: ContentData.loadEffects builds each
 -- one from the dump (src/core/content/data/effect.luau) into Fx's fields (Fx.none, Fx.hitBulletSmall), giving each
@@ -25,9 +25,6 @@
 --     generator only when it is seen (a decal's sprite) comes from a generator of its own, so listening never changes
 --     the world. A client that plays an event calls create on the same effect.
 --   - The content effects are ContentData's, by id, and Effect.all has the ones made outside it. get reads both.
---
--- Partial (port/status.json), each missing path erroring "not yet ported": decal, scorch and rubble with a renderer
--- (Decal).
 local Angles = require("../arc/math/Angles")
 local Color = require("../arc/graphics/Color")
 local Core = require("../arc/Core")
@@ -58,10 +55,6 @@ export type Listener = {
 Effect.listener = nil :: Listener?
 
 local shakeFalloff = 10000
-
-local function notPorted(what: string): never
-	error(`Effect: not yet ported ({what})`, 3)
-end
 
 -- Every effect, by id from 1: Java's static all, which the constructor appends to.
 Effect.all = {} :: { any }
@@ -144,6 +137,11 @@ local function ContentData(): any
 		loadedContentData = (require :: any)("../content/ContentData")
 	end
 	return loadedContentData
+end
+
+-- Decal needs the entities, which need the content.
+local function Decal(): any
+	return (require :: any)("./Decal")
 end
 
 local function headless(): boolean
@@ -329,7 +327,13 @@ function Effect.decal(region: any, x: number, y: number, rotation: number, lifet
 		listener.decal(region.name, x, y, rotation, lifetime, color)
 	end
 	if not headless() and Core.atlas:isFound(region) then
-		notPorted("Decal")
+		local decal = Decal().create()
+		decal:set(x, y)
+		decal.rotation = rotation
+		decal.lifetime = lifetime
+		decal.color:set(color)
+		decal.region = region
+		decal:add()
 	end
 end
 

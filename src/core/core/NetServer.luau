@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/NetServer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but clientSnapshot, which moves a player's unit.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: what a thread wrote to a stream is written at once; no Steam.
 
 -- What a server does with its players: who may join and on what team, chat commands, votes to kick, admins' requests,
 -- and the snapshots that keep clients in step.
@@ -9,12 +9,11 @@
 -- without a connection are one method with those that take one. What Java writes to a stream on its other thread is
 -- written here at once, and a connection gets a stream's bytes as a buffer. A collection that Java reuses once it is
 -- sent, having written it out, is copied for the packet. A long in a packet is { hi, lo }. There is no Steam.
---
--- Not yet ported: clientSnapshot, which needs units; and a player who joins, until gen/Player is ported.
 local Administration = require("../net/Administration")
 local BlockFlag = require("../world/meta/BlockFlag")
 local ByteArrayOutputStream = require("../java/ByteArrayOutputStream")
 local Bits = require("../arc/struct/Bits")
+local Blocks: any = require("../content/Blocks")
 local Call = require("../gen/Call")
 local Character = require("../java/Character")
 local Class = require("../java/Class")
@@ -23,6 +22,7 @@ local Colors = require("../arc/graphics/Colors")
 local CommandHandler = require("../arc/util/CommandHandler")
 local Core = require("../arc/Core") :: any
 local DataOutputStream = require("../java/DataOutputStream")
+local EntityProcess = require("../entities/EntityProcess")
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
 local FastDeflaterOutputStream = require("../arc/util/io/FastDeflaterOutputStream")
@@ -34,6 +34,7 @@ local IntSet = require("../arc/struct/IntSet")
 local JavaString = require("../java/JavaString")
 local Log = require("../arc/util/Log")
 local Mathf = require("../arc/math/Mathf")
+local NetClient: any = require("./NetClient")
 local NetworkIO = require("../net/NetworkIO")
 local Num = require("../java/Num")
 local ObjectIntMap = require("../arc/struct/ObjectIntMap")
@@ -49,19 +50,33 @@ local Timekeeper = require("../arc/util/Timekeeper")
 local Timer = require("../arc/util/Timer")
 local TypeIO = require("../io/TypeIO") :: any
 local Vars = require("../Vars") :: any
+local Vec2 = require("../arc/math/geom/Vec2")
 local Version = require("./Version")
 local Writes = require("../arc/util/io/Writes")
 
+local ActionType = Administration.ActionType
 local AdminAction = Packets.AdminAction
 local Config = Administration.Config
 local KickReason = Packets.KickReason
 local ResponseType = CommandHandler.ResponseType
 local State = GameState.State
+local f32 = Num.f32
 
 local maxSnapshotSize = 800
 local blockSyncTime = Timekeeper.ofSeconds(6)
 local healthSyncTime = Timekeeper.ofSeconds(0.5)
 local planPreviewSyncTime = Timekeeper.ofSeconds(0.5)
+
+local vector = Vec2.new()
+-- If a play goes away of their server-side coordinates by this distance, they get teleported back.
+local correctDist = 8 * 14 -- tilesize * 14
+
+-- What a unit reads what a client says of it from, as from a FloatBuffer.
+local fbuffer: { [any]: any } = { read = 0 }
+function fbuffer.get(self: any): number
+	self.read += 1
+	return self[self.read]
+end
 
 -- Player.deathDelay
 local deathDelay = 60
@@ -730,7 +745,7 @@ function NetServer.onDisconnect(player: any, reason: string)
 	end
 
 	-- force despawn the player unit upon disconnection in case the game is paused
-	local u = player:unit()
+	local u = player.unit
 	if u ~= nil and u.spawnedByCore and not u.dead then
 		Call.unitDespawn(u)
 	end
@@ -837,12 +852,194 @@ end
 -- sent from the server to the client in batches with the same incrementing groupId
 NetServer.clientPlanSnapshotReceived = NetServer.clientPlanSnapshot
 
-function NetServer.clientSnapshot(player: any, snapshotID: number)
+-- Whether a client's plan needs doing and may be: one the server rejects is dropped from the client's queue.
+local function allowsPlan(player: any, con: any, plan: any): boolean
+	local tile = Vars.world:tile(plan.x, plan.y)
+	if tile == nil or (not plan.breaking and plan.block == nil) then
+		return false
+	end
+	-- auto-skip done requests
+	if plan.breaking and tile:block() == Blocks.air then
+		return false
+	elseif
+		not plan.breaking
+		and tile:block() == plan.block
+		and tile:team() ~= Team.derelict
+		and (not plan.block.rotate or (tile.build ~= nil and tile.build.rotation == plan.rotation))
+	then
+		return false
+	elseif
+		-- check if request was recently rejected, and skip it if so
+		con.rejectedRequests:containsBoolf(function(r: any): boolean
+			return r.breaking == plan.breaking and r.x == plan.x and r.y == plan.y
+		end)
+	then
+		return false
+	elseif
+		-- make sure request is allowed by the server
+		not Vars.netServer.admins:allowAction(
+			player,
+			if plan.breaking then ActionType.breakBlock else ActionType.placeBlock,
+			tile,
+			function(action: any)
+				action.block = plan.block
+				action.rotation = plan.rotation
+				action.config = plan.config
+			end
+		)
+	then
+		-- force the player to remove this request if that's not the case
+		Call.removeQueueBlock(player.con, plan.x, plan.y, plan.breaking)
+		con.rejectedRequests:add(plan)
+		return false
+	end
+	return true
+end
+
+-- A float a client sent, or 0 if it is none.
+local function valid(value: number): number
+	return if value ~= value or value == math.huge or value == -math.huge then 0 else value
+end
+
+function NetServer.clientSnapshot(
+	player: any,
+	snapshotID: number,
+	unitID: number,
+	dead: boolean,
+	x: number,
+	y: number,
+	pointerX: number,
+	pointerY: number,
+	rotation: number,
+	baseRotation: number,
+	xVelocity: number,
+	yVelocity: number,
+	mining: any?,
+	boosting: boolean,
+	shooting: boolean,
+	chatting: boolean,
+	building: boolean,
+	selectedBlock: any?,
+	selectedRotation: number,
+	plans: any?,
+	viewX: number,
+	viewY: number,
+	viewWidth: number,
+	viewHeight: number
+)
 	local con = player.con
 	if con == nil or snapshotID < con.lastReceivedClientSnapshot then
 		return
 	end
-	error("NetServer: not yet ported (clientSnapshot, units)", 0)
+
+	-- validate coordinates just in case
+	x, y = valid(x), valid(y)
+	xVelocity, yVelocity = valid(xVelocity), valid(yVelocity)
+	pointerX, pointerY = valid(pointerX), valid(pointerY)
+	rotation, baseRotation = valid(rotation), valid(baseRotation)
+
+	local verifyPosition = Vars.netServer.admins:isStrict() and Vars.headless
+
+	if con.lastReceivedClientTime == 0 then
+		con.lastReceivedClientTime = Time.millis() - 16
+	end
+
+	con.viewX = viewX
+	con.viewY = viewY
+	con.viewWidth = viewWidth
+	con.viewHeight = viewHeight
+
+	local unit = player.unit
+	local isMech = unit ~= nil and EntityProcess.is(unit, "MechComp")
+
+	-- disable shooting when a mech flies
+	if not player:dead() and unit:isFlying() and isMech then
+		shooting = false
+	end
+
+	if not player:dead() and (unit.type.flying or not unit.type.canBoost) then
+		boosting = false
+	end
+
+	player.mouseX = pointerX
+	player.mouseY = pointerY
+	player.typing = chatting
+	player.shooting = shooting
+	player.boosting = boosting
+	player.selectedBlock = selectedBlock
+	player.selectedRotation = selectedRotation
+
+	if player:isBuilder() then
+		unit:clearBuilding()
+		unit.updateBuilding = building
+
+		if plans ~= nil then
+			for _, plan in plans do
+				if plan ~= nil and allowsPlan(player, con, plan) then
+					player.unit.plans:addLast(plan)
+				end
+			end
+		end
+	end
+
+	con.rejectedRequests:clear()
+
+	if not player:dead() then
+		unit:controlWeapons(shooting, shooting)
+		unit:aim(pointerX, pointerY, true)
+		unit.mineTile = mining
+
+		local elapsed = math.min(Time.timeSinceMillis(con.lastReceivedClientTime), 1500)
+		local maxSpeed = unit:speed()
+
+		local maxMove = f32(f32(f32(f32(elapsed / 1000) * 60) * maxSpeed) * f32(1.1))
+
+		-- ignore the position if the player thinks they're dead, or the unit is wrong
+		local ignorePosition = dead or unit.id ~= unitID
+		local newx, newy = unit.x, unit.y
+
+		if not ignorePosition then
+			unit.vel:set(xVelocity, yVelocity):limit(maxSpeed)
+
+			vector:set(x, y):sub(unit)
+			vector:limit(maxMove)
+
+			local prevx, prevy = unit.x, unit.y
+			if not unit:isFlying() then
+				unit:move(vector.x, vector.y)
+			else
+				unit:trns(vector.x, vector.y)
+			end
+
+			newx = unit.x
+			newy = unit.y
+
+			if not verifyPosition then
+				unit:set(prevx, prevy)
+				newx = x
+				newy = y
+			elseif not Mathf.within(x, y, newx, newy, correctDist) then
+				Call.setPosition(player.con, newx, newy) -- teleport and correct position when necessary
+			end
+		end
+
+		-- write sync data to the buffer: the position and rotations, in the order the unit's class reads them
+		fbuffer.read = 0
+		if isMech then
+			fbuffer[1], fbuffer[2], fbuffer[3], fbuffer[4] = baseRotation, rotation, newx, newy
+		else
+			fbuffer[1], fbuffer[2], fbuffer[3] = rotation, newx, newy
+		end
+
+		-- read sync data so it can be used for interpolation for the server
+		unit:readSyncManual(fbuffer)
+	else
+		player.x = x
+		player.y = y
+	end
+
+	con.lastReceivedClientSnapshot = snapshotID
+	con.lastReceivedClientTime = Time.millis()
 end
 
 function NetServer.adminRequest(player: any, other: any?, action: any, params: any)
@@ -904,7 +1101,7 @@ function NetServer.adminRequest(player: any, other: any?, action: any, params: a
 		if player.con ~= nil then
 			Call.traceInfo(player.con, other, info)
 		else
-			error("NetServer: not yet ported (NetClient.traceInfo, a host's dialog)", 0)
+			NetClient.traceInfo(other, info)
 		end
 	elseif action == AdminAction.switchTeam then
 		if type(params) == "table" and getmetatable(params) == (Team :: any) then

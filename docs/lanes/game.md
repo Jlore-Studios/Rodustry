@@ -18,6 +18,25 @@ See [LANES.md](../LANES.md).
   rules do for a team (`fillItems`, `buildAi`, `rtsAi`, `prebuildAi`). The parity harness plays on the real world,
   spawner and pathfinders, and has two new metrics, `game` and `plans`. The nine `game-*` scenarios are the slice's
   proof: a win by waves, a lost core, attack mode won and lost, PvP, ghost blocks, weather, team rules, fog.
+- Slice 5 (`lane/game-05-campaign`, on top of slice 4): Logic's campaign side held to Java by five `campaign-*`
+  scenarios (a scenario's `sector`, and the `campaign` metric): captured by waves, by an attack and by an attack after
+  the waves, lost, and a sector without spawns. `Planet.applyRules`, the planets' rule setters and `CampaignStats` came
+  with it, since no lane had them. Waves is whole on the real naval units, an objective's code runs, a marker's text has
+  its icons, `GameState.mapLocales` is the real class, and TeamWorlds runs on real units and buildings.
+
+- Slice 6 (`lane/game-06-presets`, on top of slice 5): Hex PvP, in `src/core/modes/`. These are original files, since
+  upstream has no such mode.
+
+**Hex PvP, for whoever hosts it** (`api`, and `ui` for the server): make one `HexPvp.new(logic, config?)`. Call
+`start(seed?)` for each round, `join(player)` and `leave(player)` as players come and go, and `stop()` to take it off the
+game. It follows the game's updates by itself. It fires `ModeEvents.RoundStartEvent`, `HexCaptureEvent`,
+`PlayerEliminatedEvent` and `RoundEndEvent`, whose `placements` are frozen rows (`HexPvp.Placement`). It doesn't start the
+next round: the host does. Every number is in `HexConfig`. `HexPvp`'s header has the choices docs/PLAN.md leaves open:
+
+- A free hex has a core of a neutral team, which can be destroyed for the hex like any other.
+- One builds only in one's own hexes. What the last owner built in a lost hex turns derelict.
+- A hex goes to the last enemy that damaged its core. A player who left, or came too late, spectates until the next round.
+- Each hex has the same patches of ore, sand, water and rock, turned by a multiple of 60 degrees.
 
 How it works, where it isn't Java's shape:
 
@@ -31,8 +50,12 @@ How it works, where it isn't Java's shape:
   `game-universe.json` and `game-teams.json`. It runs with `VectorsPathfinding.java`, whose worlds it uses.
 - **FogControl's threads** are `run()`, one turn of each, which comes at the end of every game update
   (`Trigger.afterGameUpdate`), as the pathfinders' passes do.
-- **`tests/core/game/TeamWorlds.spec.luau`** has real buildings and stand-in units. When units spawn (M9), give it real
-  ones, and drop its empty `Building.onDestroyed` once that is ported.
+- **A planet's generator** is still the content dump's table, which only names its class, until the maps lane's generators
+  are in. Logic's `tellGenerator` calls `onSectorCaptured` and `onSectorLost` where there is one. All any of them does
+  there is redraw the planet, so a headless game misses nothing, and a client errors. When the generators land, call
+  them straight and drop `tellGenerator`.
+- **In a campaign a unit builds only what is unlocked** (`BuilderComp`), in Java too: a scenario's `plans` for anything
+  else do nothing.
 
 - **`Rules.holders`:** a new Rules starts with `Items.copper` and `Planets.serpulo`, but Rules can't require content
   (Vars makes a Rules as it loads). `Items.load()` and `Planets.load()` put their tables in `Rules.holders`, and
@@ -67,40 +90,42 @@ SectorInfo (Planet's three angles and CampaignRules have specs only). What survi
 changes no value the vectors reach, a wider search whose results are filtered again, or a start that `load` replaces.
 
 **Mutation check (slice 4):** one-token mutants of Logic, each against its spec and ten scenarios, stopped at the time
-limit before the last of FogControl's. What survives in Logic is its campaign side (nothing runs it yet: slice 5 below),
-the parts of a client, and roundings that change no value the scenarios reach.
+limit before the last of FogControl's. What survived in Logic was its campaign side (slice 5 below), the parts of a
+client, and roundings that change no value the scenarios reach.
+
+**Mutation check (slice 5):** 207 one-token mutants of Logic, against its spec and fourteen scenarios: 40 survived. Seven
+tests and `campaign-no-spawns` were written for them, and 22 of the 40 still survive. Most are `f32` around a value the
+tests reach without rounding, or the paths of a client. A few could be caught and aren't yet: a block that can't be
+rebuilt under `ghostBlocks`, weather that is `always` on, and the updates an editor skips.
+
+**Mutation check (slice 6):** 249 one-token mutants of HexPvp, HexGrid and HexGenerator: 21 survived. Two led to a fix and
+a stronger test. The others change nothing a round shows, such as a core's rotation or `<` against `<=` on a noise value.
 
 A mutation script must count a timed-out run apart from a failed one, and check that the unchanged specs pass first.
 This lane's first run of slice 2 did neither, and took timeouts for caught mutants.
 
 ## Next
 
-1. Slice 5: Logic's campaign side, which no scenario reaches: a Java vector (`game-logic.json`, from
-   `VectorsGameWorld.java`) for the difficulty's wave time, `WorldLoadEvent`'s rules, `sectorCapture` with its floor
-   replacements, `attackAfterWaves` and the campaign's stats. GameState's leftovers (`map`, `mapLocales`) with it. Then
-   TeamWorlds on real units, with ghost blocks on.
-2. Slice 6: Hex PvP and Tower Defense, with both presets (M13).
+1. Slice 7: Tower Defense (M13), beside Hex PvP and with its events.
+2. What Needs lists, as each lands.
 
 ## Needs
 
-- `saves`: JsonIO (`Rules.copy`, `TeamRules.write` and `read`, `MapMarkers.write` and `read`); `LegacyIO.unitMap`
-  (`SpawnGroup.read`); Map (`GameState.map`); SaveVersion (FogControl's chunk of a save); Schematic and Schematics
-  (Universe's loadouts).
-- `maps`: `Sector.saveInfo` and `loadInfo`, which need JsonIO. `SectorInfo.prepare` and `Universe.runTurn` call them.
-- `ui`: the game over screen (`Logic.gameOver`). `saves`: `Saves.saveSector` (`Logic.sectorCapture` on a client).
-- `entities` and `units`: `UnitType.naval`, which
-  `UnitType.init` sets from the unit's entity (`Waves.generate` errors until then); `UnitType.spawn` and Payloadc
-  (`SpawnGroup.createUnit`).
-- `mod`: MapLocales and DataManager (GameState). Until `state.mapLocales` is set, a text with an `@` key errors.
-- `systems`: `LExecutor.runLogicScript` (an objective's completion code), and a logic display's or a canvas's texture.
-- `view` and `ui`: WorldLabel (a marker's text), `Vars.renderer.lights` (its light), `UI.formatIcons`, and
-  `UnlockableContent.fullIcon`.
+- `saves`: Map (`GameState.map` and `playtestingMap`; `lane/production-06-saves` has it) and SaveVersion (FogControl's
+  chunk of a save); `Saves.saveSector` (`Logic.sectorCapture` on a client).
+- `maps`: the planets' generators (`tellGenerator`, above), and `Sector.saveInfo` and `loadInfo`, which
+  `SectorInfo.prepare` and `Universe.runTurn` call.
+- `entities`: `Player` (`lane/entities-06-player`). Hex PvP's specs have a stand-in with its `uuid`, `setTeam` and
+  `clearUnit`. Run a round with real ones when it is in.
+- `ui`: the game over screen (`Logic.gameOver`).
+- `view` and `ui`: WorldLabel (a marker's text) and `Vars.renderer.lights` (its light). `systems`: a logic display's or a
+  canvas's texture (a TextureMarker).
 
 ## Open problems
 
 - A vector must not walk an `ObjectMap` or a set of content in its own order: blocks and items hash by identity, so CI's
   whole run (`sh tools/extract/run.sh`) and a class run alone can write different files. Sort by id first, and run the
   whole of it before a slice's last push.
-- One of the four processes of `lune run tests/run --jobs 4` (part 2) grows to about 4 GB, on `main` too. Four at once
-  can be killed for lack of memory in a cloud container. It is the api lane's; `lane/api-05-spec-guard` is about specs
-  that share a process.
+- `systems`: `sounds.json` can come out of the extract run with two looped sounds' channel ids swapped (135 and 136, after
+  "frames 127" of the script with `beamHeal` and `loopDrill`), which fails CI's `content` check for no fault of the change
+  it runs on. Its Java script probably walks a map in identity order.
