@@ -5,7 +5,7 @@
 -- The editor's tool that removes an overlay (an ore) from a tile.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawPlan
--- (rendering). placeEnded's tile write is the world lane's, and errors until it lands.
+-- (rendering).
 local Blocks = require("../../../content/Blocks")
 local Fx = require("../../../content/Fx")
 local OverlayFloor = require("./OverlayFloor")

@@ -1,6 +1,5 @@
 {
   "about": "A separator and a disassembler: slag in, a random metal out, until they are full.",
-  "pending": "the world's tiles and buildings (world), crafters (production), consumers (liquids), power (power)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

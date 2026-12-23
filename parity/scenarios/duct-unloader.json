@@ -1,6 +1,5 @@
 {
   "about": "Duct unloaders that empty a container, one of any item and one of a chosen one.",
-  "pending": "the world's tiles and buildings (world), items through blocks (distribution), storage (distribution)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

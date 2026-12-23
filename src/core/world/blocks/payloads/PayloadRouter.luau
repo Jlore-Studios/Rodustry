@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadRouter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, the live config and the sortable read; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the UI.
 
 -- A payload conveyor that sorts: the block or unit type it is configured
 -- with goes straight on (or, with invert, everything else does), and the
@@ -11,14 +11,23 @@
 -- do. canSort's two forms (a Block, a UnitType) are one method, told apart
 -- as it runs.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: PayloadRouterBuild, upstream's inner class, comes with
---     the buildings, and with it the turning. Rendering: drawPlanRegion.
+-- Not yet ported, each path erroring so (port/status.json):
+--   - Rendering: drawPlanRegion and draw. UI: buildConfiguration.
 local Block = require("../../Block")
+local Building = require("../../../entities/Building")
+local BuildPayload = require("./BuildPayload")
+local ContentType = require("../../../ctype/ContentType")
+local LAccess = require("../../../logic/LAccess")
+local Mathf = require("../../../arc/math/Mathf")
+local Num = require("../../../java/Num")
 local PayloadConveyor = require("./PayloadConveyor")
 local Rules = require("../../../game/Rules")
+local Time = require("../../../arc/util/Time")
+local UnitPayload = require("./UnitPayload")
 local UnitType = require("../../../type/UnitType")
 local Vars = require("../../../Vars")
+
+local f32, imod = Num.f32, Num.imod
 
 local PayloadRouter = setmetatable({}, PayloadConveyor)
 PayloadRouter.__index = PayloadRouter
@@ -83,6 +92,164 @@ function PayloadRouter.canSort(self: PayloadRouter, x: any): boolean
 		return not x:isHidden() and not x:isBanned() and x:supportsEnv(Vars.state.rules.env)
 	end
 	error("ClassCastException: not a Block or a UnitType", 2)
+end
+
+-- PayloadRouterBuild: a belt that turns to face where its payload goes next.
+local PayloadConveyorBuild = PayloadConveyor.PayloadConveyorBuild
+local PayloadRouterBuild = setmetatable({}, PayloadConveyorBuild)
+PayloadRouterBuild.__index = PayloadRouterBuild
+PayloadRouter.PayloadRouterBuild = PayloadRouterBuild
+PayloadRouter.buildClass = PayloadRouterBuild
+
+export type PayloadRouterBuild = any
+
+function PayloadRouterBuild.construct(self: PayloadRouterBuild, block: any)
+	PayloadConveyorBuild.construct(self, block)
+	self.sorted = nil
+	self.recDir = 0
+	self.matches = false
+	self.smoothRot = 0
+	self.controlTime = -1
+end
+
+function PayloadRouterBuild.add(self: PayloadRouterBuild)
+	PayloadConveyorBuild.add(self)
+	self.smoothRot = self:rotdeg()
+end
+
+function PayloadRouterBuild.pickNext(self: PayloadRouterBuild)
+	if self.item ~= nil and self.controlTime <= 0 then
+		if self.matches then
+			--when the item matches, always move forward.
+			self.rotation = self.recDir
+			self:onProximityUpdate()
+		else
+			local rotations = 0
+			while true do
+				self.rotation = imod(self.rotation + 1, 4)
+				--if it doesn't match the sort item and this router is facing forward, skip this rotation
+				if not self.matches and self.sorted ~= nil and self.rotation == self.recDir then
+					self.rotation += 1
+				end
+				self:onProximityUpdate()
+
+				--force update to transfer if necessary
+				local nextBuild = self.next
+				if
+					Building.instanceOf(nextBuild, PayloadConveyorBuild)
+					and not Building.instanceOf(nextBuild, PayloadRouterBuild)
+				then
+					nextBuild:updateTile()
+				end
+				--this condition intentionally uses "accept from itself" conditions, because payload conveyors only accept during the start
+				--"accept from self" conditions are for dropped payloads and are less restrictive
+				if not (self.blocked or self.next == nil or not self.next:acceptPayload(self.next, self.item)) then
+					break
+				end
+				rotations += 1
+				if rotations >= 4 then
+					break
+				end
+			end
+		end
+	else
+		self:onProximityUpdate()
+	end
+end
+
+function PayloadRouterBuild.control(
+	self: PayloadRouterBuild,
+	access: any,
+	p1: number,
+	p2: number,
+	p3: number,
+	p4: number
+)
+	PayloadConveyorBuild.control(self, access, p1, p2, p3, p4)
+	if access == LAccess.config then
+		local prev = self.rotation
+		self.rotation = Mathf.modInt(Num.toInt(p1), 4)
+		--when manually controlled, routers do not turn automatically for a while, same as turrets
+		self.controlTime = 60 * 6
+		if prev ~= self.rotation then
+			self:onProximityUpdate()
+		end
+	end
+end
+
+function PayloadRouterBuild.onControlSelect(self: PayloadRouterBuild, player: any)
+	PayloadConveyorBuild.onControlSelect(self, player)
+	--this will immediately snap back if logic controlled
+	self.recDir = self.rotation
+	self:checkMatch()
+end
+
+function PayloadRouterBuild.handlePayload(self: PayloadRouterBuild, source: any, payload: any)
+	PayloadConveyorBuild.handlePayload(self, source, payload)
+	if self.controlTime < 0 then --don't overwrite logic recDir
+		self.recDir = if source == nil then self.rotation else source:relativeTo(self)
+	end
+	self:checkMatch()
+	self:pickNext()
+end
+
+function PayloadRouterBuild.checkMatch(self: PayloadRouterBuild)
+	local item = self.item
+	self.matches = (self.sorted ~= nil and BuildPayload.instanceOf(item) and item:block() == self.sorted)
+		or (UnitPayload.instanceOf(item) and item.unit.type == self.sorted)
+
+	if self.block.invert then
+		self.matches = not self.matches
+	end
+end
+
+function PayloadRouterBuild.moveFailed(self: PayloadRouterBuild)
+	self:pickNext()
+end
+
+function PayloadRouterBuild.updateTile(self: PayloadRouterBuild)
+	PayloadConveyorBuild.updateTile(self)
+
+	self.controlTime = f32(self.controlTime - Time.delta)
+	self.smoothRot = Mathf.slerpDelta(self.smoothRot, self:rotdeg(), f32(0.2))
+end
+
+function PayloadRouterBuild.drawSelect(self: PayloadRouterBuild)
+	self:drawItemSelection(self.sorted)
+end
+
+function PayloadRouterBuild.draw(_self: PayloadRouterBuild)
+	notPorted("rendering")
+end
+
+function PayloadRouterBuild.buildConfiguration(_self: PayloadRouterBuild, _table: any)
+	notPorted("UI")
+end
+
+function PayloadRouterBuild.config(self: PayloadRouterBuild): any?
+	return self.sorted
+end
+
+function PayloadRouterBuild.version(_self: PayloadRouterBuild): number
+	return 1
+end
+
+function PayloadRouterBuild.write(self: PayloadRouterBuild, write: any)
+	PayloadConveyorBuild.write(self, write)
+	write:b(if self.sorted == nil then -1 else self.sorted:getContentType().ordinal)
+	write:s(if self.sorted == nil then -1 else self.sorted.id)
+	write:b(self.recDir)
+end
+
+function PayloadRouterBuild.read(self: PayloadRouterBuild, read: any, revision: number)
+	PayloadConveyorBuild.read(self, read, revision)
+	if revision >= 1 then
+		local ctype = read:b()
+		local sort = read:s()
+		self.sorted = if ctype == -1 then nil else Vars.content:getByID(ContentType.all[ctype + 1], sort)
+		self.recDir = read:b()
+		self:checkMatch()
+	end
 end
 
 -- Whether x is a PayloadRouter: its class, or a superclass of its class, is PayloadRouter.

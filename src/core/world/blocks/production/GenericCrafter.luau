@@ -8,8 +8,7 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: GenericCrafterBuild is whole.
---     It runs on Building's behavior, which the world lane is porting: until that lands
---     an update errors, and tests/productionreplay.luau holds only the rest to Java.
+--     tests/productionreplay.luau holds it to Java, update by update.
 --   - The drawer: load, icons, drawPlanRegion and getRegionsToOutline delegate to it and
 --     error where Block's load and the atlas do (DrawBlock's header).
 --   - UI: setBars' liquid bars are stored by Block's addLiquidBar, their

@@ -1,24 +1,28 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data and the blends read; no building, pushing or regions.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering; one method for each overloaded pair (updatePayload, dumpPayload).
 
 -- The base of the payload blocks that hold one payload and slide it in and
 -- out: how fast it moves and turns, and whether a neighbour feeds it
 -- (blends, the alignment read every one of them shares).
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: PayloadBlockBuild, upstream's inner class, comes with
---     the buildings, and with it the payload carrying.
---   - pushOutput past its progress threshold: the units it shoves are
---     Groups' (M9).
---   - Rendering: load and findFactoryRegion (the atlas). The regions stay
---     nil, as every block's do.
+-- Not yet ported, each path erroring so (port/status.json):
+--   - Rendering: load, findFactoryRegion and drawPayload.
+local Angles = require("../../../arc/math/Angles")
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
+local Building = require("../../../entities/Building")
+local BuildPayload = require("./BuildPayload")
 local Env = require("../../meta/Env")
 local Geometry = require("../../../arc/math/geom/Geometry")
+local Groups = require("../../../gen/Groups")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Payload = require("./Payload")
+local Tmp = require("../../../arc/util/Tmp")
+local UnitPayload = require("./UnitPayload")
 local Vars = require("../../../Vars")
+local Vec2 = require("../../../arc/math/geom/Vec2")
 
 local f32 = Num.f32
 local idiv = Num.idiv
@@ -112,11 +116,270 @@ function PayloadBlock.blends(build: any, direction: number): boolean
 	return false
 end
 
-function PayloadBlock.pushOutput(_payload: any, progress: number)
+-- Pushes units on the ground out from under a payload that is on its way out.
+function PayloadBlock.pushOutput(payload: any, progress: number)
 	local thresh = f32(0.55)
 	if progress >= thresh then
-		notPorted("Groups")
+		local legStep = UnitPayload.instanceOf(payload) and payload.unit.type.allowLegStep
+		local size = payload:size()
+		local radius = f32(size / 2)
+		local x, y = payload:x(), payload:y()
+		local scl = Mathf.clamp(f32(f32(f32(progress - thresh) / f32(1 - thresh)) * f32(1.1)))
+
+		Groups.unit:intersect(f32(x - radius), f32(y - radius), size, size, function(u: any)
+			local dst = u:dst(payload)
+			local rs = f32(radius + f32(u.hitSize / 2))
+			if u:isGrounded() and u.type.allowLegStep == legStep and dst < rs then
+				u.vel:add(Tmp.v1:set(f32(u.x - x), f32(u.y - y)):setLength(Num.min(f32(rs - dst), 1)):scl(scl))
+			end
+		end)
 	end
+end
+
+-- PayloadBlockBuild: the building every payload block's extends, holding one payload at payVector from its middle.
+-- Java's type parameter (the payload's class) is only a cast, which Luau has no use for.
+local PayloadBlockBuild = setmetatable({}, Building)
+PayloadBlockBuild.__index = PayloadBlockBuild
+PayloadBlock.PayloadBlockBuild = PayloadBlockBuild
+PayloadBlock.buildClass = PayloadBlockBuild
+
+export type PayloadBlockBuild = any
+
+function PayloadBlockBuild.construct(self: PayloadBlockBuild, block: any)
+	Building.construct(self, block)
+	self.payload = nil
+	--TODO redundant; already stored in payload?
+	self.payVector = Vec2.new()
+	self.payRotation = 0
+	self.carried = false
+end
+
+function PayloadBlockBuild.acceptUnitPayload(_self: PayloadBlockBuild, _unit: any): boolean
+	return false
+end
+
+function PayloadBlockBuild.canControlSelect(self: PayloadBlockBuild, unit: any): boolean
+	if
+		unit.spawnedByCore
+		or not unit.type.allowedInPayloads
+		or self.payload ~= nil
+		or not self:acceptUnitPayload(unit)
+	then
+		return false
+	end
+
+	--ground units can be accepted when they are near solid blocks
+	local block = self.block
+	if unit:isGrounded() and not unit.type.allowLegStep and block.solid then
+		return unit:within(self, f32(f32(block.size * Vars.tilesize * f32(0.7)) + f32(unit.hitSize / 2)))
+	end
+	local on = unit:tileOn()
+	return on ~= nil and on.build == self
+end
+
+function PayloadBlockBuild.onControlSelect(self: PayloadBlockBuild, player: any)
+	local x, y = player.x, player.y
+	self:handleUnitPayload(player, function(p: any)
+		self.payload = p
+	end)
+	local half = self.block.size * Vars.tilesize / 2
+	self.payVector:set(x, y):sub(self):clamp(-half, -half, half, half)
+	self.payRotation = player.rotation
+end
+
+function PayloadBlockBuild.acceptPayload(self: PayloadBlockBuild, _source: any, _payload: any): boolean
+	return self.payload == nil
+end
+
+function PayloadBlockBuild.handlePayload(self: PayloadBlockBuild, source: any, payload: any)
+	local size = self.block.size
+	if UnitPayload.instanceOf(payload) then
+		local unit = payload.unit
+		local clampPos = f32(f32(size * Vars.tilesize * f32(0.7)) + f32(unit.hitSize / 2))
+		self.payVector:set(unit.x, unit.y):sub(self):clamp(-clampPos, -clampPos, clampPos, clampPos)
+	else
+		local half = size * Vars.tilesize / 2
+		self.payVector:set(source):sub(self):clamp(-half, -half, half, half)
+	end
+
+	self.payload = payload
+	self.payRotation = payload:rotation()
+
+	self:updatePayload()
+end
+
+function PayloadBlockBuild.getPayload(self: PayloadBlockBuild): any?
+	return self.payload
+end
+
+function PayloadBlockBuild.pickedUp(self: PayloadBlockBuild)
+	self.carried = true
+end
+
+function PayloadBlockBuild.drawTeamTop(self: PayloadBlockBuild)
+	self.carried = false
+end
+
+function PayloadBlockBuild.takePayload(self: PayloadBlockBuild): any?
+	local t = self.payload
+	self.payload = nil
+	return t
+end
+
+function PayloadBlockBuild.onRemoved(self: PayloadBlockBuild)
+	Building.onRemoved(self)
+	if self.payload ~= nil and not self.carried then
+		self.payload:dump()
+	end
+end
+
+function PayloadBlockBuild.updateTile(self: PayloadBlockBuild)
+	if self.payload ~= nil then
+		self.payload:update(nil, self)
+		if self.payload:isDead() then
+			self.payload = nil
+		end
+	end
+end
+
+function PayloadBlockBuild.onDestroyed(self: PayloadBlockBuild)
+	if self.payload ~= nil then
+		self.payload:destroyed()
+	end
+	Building.onDestroyed(self)
+end
+
+function PayloadBlockBuild.blends(self: PayloadBlockBuild, direction: number): boolean
+	return PayloadBlock.blends(self, direction)
+end
+
+-- updatePayload(), which puts the payload where this building holds it, and Building's
+-- updatePayload(unitHolder, buildingHolder), which updates this building while it is a payload itself: a holder says
+-- which, since the caller always passes one.
+function PayloadBlockBuild.updatePayload(self: PayloadBlockBuild, unitHolder: any?, buildingHolder: any?)
+	if unitHolder ~= nil or buildingHolder ~= nil then
+		Building.updatePayload(self, unitHolder, buildingHolder)
+		return
+	end
+	if self.payload ~= nil then
+		self.payload:set(f32(self.x + self.payVector.x), f32(self.y + self.payVector.y), self.payRotation)
+	end
+end
+
+-- Moves the payload to the middle. rotate is true by default. Returns true if the payload is in position.
+function PayloadBlockBuild.moveInPayload(self: PayloadBlockBuild, rotate: boolean?): boolean
+	if self.payload == nil then
+		return false
+	end
+
+	self:updatePayload()
+
+	local block = self.block
+	if rotate ~= false then
+		self.payRotation = Angles.moveToward(
+			self.payRotation,
+			if block.rotate then self:rotdeg() else 90,
+			f32(block.payloadRotateSpeed * self:delta())
+		)
+	end
+	self.payVector:approach(Vec2.ZERO, f32(block.payloadSpeed * self:delta()))
+
+	return self:hasArrived()
+end
+
+function PayloadBlockBuild.moveOutPayload(self: PayloadBlockBuild)
+	if self.payload == nil then
+		return
+	end
+
+	self:updatePayload()
+
+	local block = self.block
+	local half = block.size * Vars.tilesize / 2
+	local dest = Tmp.v1:trns(self:rotdeg(), half)
+
+	self.payRotation = Angles.moveToward(self.payRotation, self:rotdeg(), f32(block.payloadRotateSpeed * self:delta()))
+	self.payVector:approach(dest, f32(block.payloadSpeed * self:delta()))
+
+	local front = self:front()
+	local canDump = front == nil or not front.tile:solid()
+	local canMove = front ~= nil and (front.block.outputsPayload or front.block.acceptsPayload)
+
+	if canDump and not canMove then
+		PayloadBlock.pushOutput(self.payload, f32(1 - f32(self.payVector:dst(dest) / half)))
+	end
+
+	if self.payVector:within(dest, f32(0.001)) then
+		self.payVector:clamp(-half, -half, half, half)
+
+		if canMove then
+			if self:movePayload(self.payload) then
+				self.payload = nil
+			end
+		elseif canDump then
+			self:dumpPayload()
+		end
+	end
+end
+
+-- dumpPayload(), which drops the held payload in front, and Building's dumpPayload(todump), which hands one to a
+-- neighbour: told apart by the argument.
+function PayloadBlockBuild.dumpPayload(self: PayloadBlockBuild, todump: any?): boolean
+	if todump ~= nil then
+		return Building.dumpPayload(self, todump)
+	end
+
+	--translate payload forward slightly
+	local payload = self.payload
+	local tx = Angles.trnsx(payload:rotation(), f32(0.1))
+	local ty = Angles.trnsy(payload:rotation(), f32(0.1))
+	payload:set(f32(payload:x() + tx), f32(payload:y() + ty), payload:rotation())
+
+	if payload:dump() then
+		self.payload = nil
+	else
+		payload:set(f32(payload:x() - tx), f32(payload:y() - ty), payload:rotation())
+	end
+	return false
+end
+
+function PayloadBlockBuild.hasArrived(self: PayloadBlockBuild): boolean
+	return self.payVector:isZero(f32(0.01))
+end
+
+function PayloadBlockBuild.drawPayload(self: PayloadBlockBuild)
+	if self.payload ~= nil then
+		notPorted("rendering")
+	end
+end
+
+function PayloadBlockBuild.senseContent(self: PayloadBlockBuild, content: any): number
+	local payload = self.payload
+	if UnitPayload.instanceOf(payload) and payload.unit.type == content then
+		return 1
+	end
+	if BuildPayload.instanceOf(payload) and payload.build.block == content then
+		return 1
+	end
+	return Building.senseContent(self, content)
+end
+
+function PayloadBlockBuild.write(self: PayloadBlockBuild, write: any)
+	Building.write(self, write)
+
+	write:f(self.payVector.x)
+	write:f(self.payVector.y)
+	write:f(self.payRotation)
+	Payload.write(self.payload, write)
+end
+
+function PayloadBlockBuild.read(self: PayloadBlockBuild, read: any, revision: number)
+	Building.read(self, read, revision)
+
+	local x = read:f()
+	self.payVector:set(x, read:f())
+	self.payRotation = read:f()
+	self.payload = Payload.read(read)
 end
 
 -- Whether x is a PayloadBlock: its class, or a superclass of its class, is PayloadBlock.

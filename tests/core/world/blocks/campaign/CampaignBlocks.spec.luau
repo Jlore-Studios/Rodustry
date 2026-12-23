@@ -28,10 +28,12 @@ local ItemStack = require("../../../../../src/core/type/ItemStack")
 local Items = require("../../../../../src/core/content/Items")
 local LandingPad = require("../../../../../src/core/world/blocks/campaign/LandingPad")
 local LaunchAnimator = require("../../../../../src/core/world/blocks/LaunchAnimator")
+local EntityProcess = require("../../../../../src/core/entities/EntityProcess")
 local LaunchPad = require("../../../../../src/core/world/blocks/campaign/LaunchPad")
 local Liquids = require("../../../../../src/core/content/Liquids")
 local Num = require("../../../../../src/core/java/Num")
 local Pal = require("../../../../../src/core/graphics/Pal")
+local Planets = require("../../../../../src/core/content/Planets")
 local Seq = require("../../../../../src/core/arc/struct/Seq")
 local Stats = require("../../../../../src/core/world/meta/Stats")
 local Vars = require("../../../../../src/core/Vars")
@@ -105,6 +107,36 @@ return {
 		assert.equal(pad.barMap:containsKey("progress"), true)
 	end,
 
+	["LaunchPayload is assembled as Java's is"] = function()
+		local LaunchPayload = LaunchPad.LaunchPayload
+		local declared = json.decode(fs.readFile("data/entities/comps.json")).comps.LaunchPayloadComp
+		for _, method in declared.methods do
+			assert.equal(type(LaunchPad.LaunchPayloadComp[method.name]), "function", method.name)
+		end
+		assert.equal(LaunchPad.LaunchPayloadComp.component.base, declared.base)
+
+		local generated
+		for _, class in json.decode(fs.readFile("data/entities/classes.json")) do
+			if class.name == "LaunchPayload" then
+				generated = class
+			end
+		end
+		local pod = LaunchPayload.create()
+		assert.equal(pod:classId(), generated.classId)
+		assert.equal(
+			table.concat(EntityProcess.groupsOf(EntityProcess.allComponents({ LaunchPad.LaunchPayloadComp })), " "),
+			table.concat(generated.groups, " ")
+		)
+		-- Each pod has its own items and its own timer.
+		pod.stacks:add("itemish")
+		assert.equal(LaunchPayload.create().stacks.size, 0)
+		-- At the start it is where it was put, however it will drift.
+		pod.lifetime = 120
+		pod:set(40, 56)
+		assert.equal(pod:cx(), 40)
+		assert.equal(pod:cy(), 56)
+	end,
+
 	["LandingPad has upstream's defaults, reset statics and remote guard"] = function()
 		build()
 		local pad = LandingPad.new("landingpadish")
@@ -147,36 +179,46 @@ return {
 		assert.equal(LandingPad.lastUpdateIdLo, 4294967295)
 
 		LandingPad.landingPadLanded(nil) -- upstream's remote ignores a missing tile
-		assert.errors(function()
-			LandingPad.landingPadLanded({})
-		end, "not yet ported (buildings)")
+		local landed = 0
+		local arriving: any = {}
+		function arriving.handleLanding(_self: any)
+			landed += 1
+		end
+		LandingPad.landingPadLanded({})
+		LandingPad.landingPadLanded({ build = arriving })
+		assert.equal(landed, 0, "and a tile without a landing pad's building")
+		LandingPad.landingPadLanded({ build = setmetatable(arriving, LandingPad.buildClass) })
+		assert.equal(landed, 1)
 	end,
 
 	["LandingPad's config checks its building before its item"] = function()
 		build()
 		local pad = LandingPad.new("landingpadish")
 		local closed: any = {
-			config = Items.copper,
+			configField = Items.copper,
 			accessible = function(_build: any): boolean
 				return false
 			end,
 		}
 		pad.configurations:get(Item)(closed, Items.lead)
-		assert.truthy(rawequal(closed.config, Items.copper), "an inaccessible pad keeps its config")
+		assert.truthy(rawequal(closed.configField, Items.copper), "an inaccessible pad keeps its config")
 		pad.configurations:get(Block.VOID)(closed, nil)
-		assert.truthy(rawequal(closed.config, Items.copper), "and cannot be cleared")
+		assert.truthy(rawequal(closed.configField, Items.copper), "and cannot be cleared")
 
 		local open: any = {
-			config = Items.copper,
+			configField = Items.copper,
 			accessible = function(_build: any): boolean
 				return true
 			end,
 		}
-		assert.errors(function()
-			pad.configurations:get(Item)(open, Items.lead)
-		end, "not yet ported (GameState.getPlanet)", "past the accessible check, the planet read errors")
+		-- Outside the campaign the planet is the rules': an item another planet shows is refused.
+		Vars.state.rules.planet = Planets.serpulo
+		pad.configurations:get(Item)(open, Items.beryllium)
+		assert.truthy(rawequal(open.configField, Items.copper), "Erekir's item stays on Erekir")
+		pad.configurations:get(Item)(open, Items.lead)
+		assert.truthy(rawequal(open.configField, Items.lead))
 		pad.configurations:get(Block.VOID)(open, nil)
-		assert.equal(open.config, nil, "an accessible pad clears")
+		assert.equal(open.configField, nil, "an accessible pad clears")
 	end,
 
 	["LandingPad init makes its whole-amount liquid consumer, unupdated"] = function()

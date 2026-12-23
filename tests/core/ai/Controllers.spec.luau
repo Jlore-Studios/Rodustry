@@ -1,13 +1,18 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- What the drawn cases of ControllerVectors.spec can't reach: the controllers' defaults, NoAI, a command read from a
--- save, a type with no commands, and the units RtsAI makes at its cores. Each value is what the Java method gives.
+-- save, a type with no commands, and the units RtsAI makes at its cores. Each value is what the Java method gives. The
+-- commands' and stances' text and characters come from Java's own run (tools/extract/VectorsAi.java).
 local assert = require("../../assert")
+local fs = require("@lune/fs")
+local json = require("../../../tools/json")
 local AIController = require("../../../src/core/entities/units/AIController")
 local CargoAI = require("../../../src/core/ai/types/CargoAI")
 local CommandAI = require("../../../src/core/ai/types/CommandAI")
+local Core = require("../../../src/core/arc/Core")
 local Fx = require("../../../src/core/content/Fx")
 local Groups = require("../../../src/core/gen/Groups")
+local I18NBundle = require("../../../src/core/arc/util/I18NBundle")
 local LogicAI = require("../../../src/core/ai/types/LogicAI")
 local Mathf = require("../../../src/core/arc/math/Mathf")
 local NoAI = require("../../../src/core/ai/types/NoAI")
@@ -93,6 +98,32 @@ return {
 		assert.equal(ai.readAttackTarget, -1)
 	end,
 
+	["the commands' and stances' text and characters are Java's"] = function()
+		build()
+		local before = Core.bundle
+		Core.bundle = I18NBundle.createEmptyBundle()
+		Core.bundle:getProperties():put("command.move", "Move")
+		Core.bundle:getProperties():put("stance.patrol", "Patrol")
+		local cases = json.decode(fs.readFile("data/upstream/vectors/ai-text.json"))
+		local ok, err = pcall(function()
+			assert.equal(#cases, Vars.content:unitCommands().size + Vars.content:unitStances().size + 1)
+			for _, case in cases do
+				local kind, name, text, emoji = case[1], case[2], case[3], case[4]
+				if kind == "none" then
+					assert.equal(UnitCommand.new("rodustry-probe", "no-such-icon", nil):getEmoji(), emoji, name)
+					continue
+				end
+				local of = if kind == "command" then Vars.content:unitCommand(name) else Vars.content:unitStance(name)
+				assert.equal(of:getEmoji(), emoji, name)
+				if kind ~= "item" then
+					assert.equal(of:localized(), text, name)
+				end
+			end
+		end)
+		Core.bundle = before
+		assert.truthy(ok, tostring(err))
+	end,
+
 	["a type with no commands gets the move command"] = function()
 		build()
 		local ai = CommandAI.new() :: any
@@ -102,6 +133,23 @@ return {
 		local first = CommandAI.new() :: any
 		first:setUnit({ type = { commands = Seq.with(UnitCommand.mineCommand), defaultCommand = nil } })
 		assert.equal(first.commandField, UnitCommand.mineCommand)
+	end,
+
+	["a command queue takes 50 places, each once"] = function()
+		build()
+		local ai = CommandAI.new() :: any
+		ai.targetPos = Vec2.new()
+		ai:commandQueue(Vec2.new(1, 1))
+		ai:commandQueue(Vec2.new(1, 1))
+		assert.equal(ai.commandQueueField.size, 1)
+		for i = 2, 49 do
+			ai:commandQueue(Vec2.new(i, 1))
+		end
+		assert.equal(ai.commandQueueField.size, 49)
+		ai:commandQueue(Vec2.new(50, 1))
+		ai:commandQueue(Vec2.new(51, 1))
+		assert.equal(ai.commandQueueField.size, 50)
+		assert.equal(ai.commandQueueField:get(49).x, 50)
 	end,
 
 	["CargoAI waits without a building, or items in it"] = function()

@@ -3,12 +3,13 @@
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: an interface as a type, with instanceOf.
 
 -- Something a drawflush instruction can draw to. draw takes the executor's LongSeq of packed commands.
+-- draw(LongSeq) is drawLongSeq, since a building's draw() has the name.
 -- A class implements it by having its methods, so instanceOf looks for `drawable`, which nothing else defines.
 local LDrawable = {}
 
 export type LDrawable = {
 	drawable: (self: any, exec: any) -> boolean,
-	draw: (self: any, buffer: any) -> (),
+	drawLongSeq: (self: any, buffer: any) -> (),
 }
 
 -- Java's `x instanceof LDrawable`.

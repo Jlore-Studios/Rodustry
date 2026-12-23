@@ -1,6 +1,5 @@
 {
   "about": "A liquid source, set, changed and cleared, beside a tank and at the start of a conduit that ends in a liquid void.",
-  "pending": "the world's tiles and buildings (world), sources and voids (distribution), conduits (liquids)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

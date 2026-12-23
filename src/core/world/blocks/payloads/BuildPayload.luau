@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/BuildPayload.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the payload reads and its save bytes; no place, update or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering.
 
 -- A building carried as a payload: the building itself, off its tile, with this
 -- payload's reads (its block, size, cost and build time) read off it.
@@ -13,14 +13,10 @@
 -- payload made before the content loads errors from Tile, as Java's would off
 -- the unset static). Payload's defaults it doesn't define are copied in below.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building a block makes: Block's buildType errors until the
---     buildings land, and with it new(block, team).
---   - set, update past its guard and destroyed past the dead flag: the
---     building methods they call (set, updatePayload, onDestroyed) aren't in
---     the Building assembly yet. place delegates to Tile.setBlock, which
---     errors until Vars.world. Drawing: draw and drawShadow.
+-- Not yet ported, each path erroring so (port/status.json):
+--   - Rendering: draw and drawShadow.
 local Payload = require("./Payload")
+local Position = require("../../../arc/math/geom/Position")
 local Vars = require("../../../Vars")
 
 local BuildPayload = {}
@@ -76,7 +72,7 @@ function BuildPayload.content(self: BuildPayload): any
 	return self.build.block
 end
 
-function BuildPayload.update(self: BuildPayload, unitHolder: any?, _buildingHolder: any?)
+function BuildPayload.update(self: BuildPayload, unitHolder: any?, buildingHolder: any?)
 	local build = self.build
 	if
 		unitHolder ~= nil
@@ -89,12 +85,14 @@ function BuildPayload.update(self: BuildPayload, unitHolder: any?, _buildingHold
 	end
 
 	build.tile = emptyTile()
-	notPorted("Building")
+	build:updatePayload(unitHolder, buildingHolder)
 end
 
 function BuildPayload.destroyed(self: BuildPayload)
-	self.build.dead = true
-	notPorted("Building")
+	local build = self.build
+	build.dead = true
+	build:onDestroyed()
+	build:afterDestroyed()
 end
 
 function BuildPayload.requirements(self: BuildPayload): { any }
@@ -128,8 +126,8 @@ function BuildPayload.write(self: BuildPayload, write: any)
 	self.build:writeAll(write)
 end
 
-function BuildPayload.set(_self: BuildPayload, _x: number, _y: number, _rotation: number)
-	notPorted("Building")
+function BuildPayload.set(self: BuildPayload, x: number, y: number, _rotation: number)
+	self.build:set(x, y)
 end
 
 function BuildPayload.drawShadow(_self: BuildPayload, _alpha: number)
@@ -150,6 +148,12 @@ BuildPayload.fits = Payload.fits
 BuildPayload.rotation = Payload.rotation
 BuildPayload.getX = Payload.getX
 BuildPayload.getY = Payload.getY
+
+-- Position's defaults: a Payload is one, at its x() and y().
+BuildPayload.angleTo = Position.angleTo
+BuildPayload.dst2 = Position.dst2
+BuildPayload.dst = Position.dst
+BuildPayload.within = Position.within
 
 -- Whether x is a BuildPayload: its class, or a superclass of its class, is BuildPayload.
 function BuildPayload.instanceOf(x: any): boolean

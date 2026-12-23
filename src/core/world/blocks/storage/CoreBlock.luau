@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/storage/CoreBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: the data, init, postInit, setStats, canBreak, canReplace, canPlaceOn and the capacity bar slot; no building, spawn or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: the block and its building; no spawning, launch, capture blast or drawing.
 
 -- A team's core: storage the whole base shares (linked StorageBlocks add their
 -- capacity to its), the spawn point for its unitType, and the block a smaller core
@@ -13,26 +13,42 @@
 --     function here (Interp's header); a content build's dumped Pow replaces it
 --     with the dump's table, as BurstDrill's speedCurve is.
 --   - nextItems, upstream's private static hand-off between beforePlaceBegan and
---     placeBegan, has no reader until placeBegan lands: the upgrade path errors.
+--     placeBegan, is a local.
+--   - CoreBuild is a server's or a local game's: what Java does only for a client or
+--     its player is left out, each place saying so.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: CoreBuild, upstream's inner class, comes with the buildings,
---     and with it the storage network, launch and landing. playerSpawn past its
---     guard (the player, the unit, the net) errors, and so do placeBegan and
---     beforePlaceBegan on a core being upgraded.
---   - Rendering: drawPlace, and the thruster regions, which stay nil. The sounds
---     and land music are nil, as every block's are. UI: the capacity bar is
---     stored under its name, its contents error, as every bar's do.
+--   - Units and players: playerSpawn past its guard, onControlSelect, and the unit cap
+--     that sense reads.
+--   - Damage: onDestroyed's blast under coreCapture. Net: afterDestroyed's resend of a
+--     captured core's tile.
+--   - Rendering: drawPlace, the building's drawing, and the launch, whose length reads
+--     the renderer. The thruster regions stay nil. The sounds and land music are nil, as
+--     every block's are.
+--   - UI: buildConfiguration, and the capacity bar's contents, as every bar's.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
+local Building: any = require("../../../entities/Building")
+local Effect: any = require("../../../entities/Effect")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
+local Events = require("../../../arc/Events")
+local EventType = require("../../../game/EventType")
 local Fx = require("../../../content/Fx")
+local Integer = require("../../../java/Integer")
 local Interp = require("../../../arc/math/Interp")
+local ItemModule = require("../../modules/ItemModule")
+local LAccess = require("../../../logic/LAccess")
+local ItemStack = require("../../../type/ItemStack")
+local LaunchAnimator = require("../LaunchAnimator")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
 local StorageBlock = require("./StorageBlock")
 local TargetPriority = require("../../../entities/TargetPriority")
+local Team = require("../../../game/Team")
+local Time = require("../../../arc/util/Time")
+local UnitType = require("../../../type/UnitType")
 local UnitTypes = require("../../../content/UnitTypes")
 local Vars = require("../../../Vars")
 
@@ -45,6 +61,11 @@ export type CoreBlock = any
 
 local function notPorted(what: string): never
 	error(`CoreBlock: not yet ported ({what})`, 3)
+end
+
+-- TypeIO needs the world, which needs the blocks: it is required on first use.
+local function typeIO(): any
+	return (require :: any)("../../../io/TypeIO")
 end
 
 CoreBlock.cloudScaling = f32(1700)
@@ -112,7 +133,7 @@ function CoreBlock.new(name: string): CoreBlock
 end
 
 function CoreBlock.playerSpawn(tile: any, player: any)
-	if player == nil or tile == nil or tile.build == nil or not CoreBlock.instanceOf(tile.build.block) then
+	if player == nil or tile == nil or not Building.instanceOf(tile.build, CoreBlock.CoreBuild) then
 		return
 	end
 	notPorted("units")
@@ -208,21 +229,533 @@ function CoreBlock.canPlaceOn(self: CoreBlock, tile: any, team: any, _rotation: 
 		)
 end
 
-function CoreBlock.placeBegan(_self: CoreBlock, _tile: any, previous: any, _builder: any?)
+--hacky way to pass item modules between methods
+local nextItems: any = nil
+
+function CoreBlock.placeBegan(self: CoreBlock, tile: any, previous: any, builder: any?)
 	--finish placement immediately when a block is replaced.
 	if CoreBlock.instanceOf(previous) then
-		notPorted("World")
+		tile:setBlock(self, tile:team())
+		tile:block().placeEffect:at(tile, tile:block().size)
+		Fx.upgradeCore:at(tile:drawx(), tile:drawy(), 0, tile:block())
+		Fx.upgradeCoreBloom:at(tile, tile:block().size)
+
+		--set up the correct items
+		if nextItems ~= nil then
+			--force-set the total items
+			if tile:team():core() ~= nil then
+				tile:team():core().items:set(nextItems)
+			end
+
+			nextItems = nil
+		end
+
+		Events.fire(EventType.BlockBuildEndEvent.new(tile, builder, tile:team(), false, nil))
 	end
 end
 
-function CoreBlock.beforePlaceBegan(_self: CoreBlock, tile: any, _previous: any)
-	if tile.build ~= nil and CoreBlock.instanceOf(tile.build.block) then
-		notPorted("buildings")
+function CoreBlock.beforePlaceBegan(self: CoreBlock, tile: any, _previous: any)
+	if Building.instanceOf(tile.build, CoreBlock.CoreBuild) then
+		--right before placing, create a "destination" item array which is all the previous items minus core requirements
+		local items = tile.build.items:copy()
+		local rules: any = Vars.state.rules
+		if not rules.infiniteResources then
+			items:remove(ItemStack.mult(self.requirements, rules.buildCostMultiplier))
+		end
+
+		nextItems = items
 	end
 end
 
 function CoreBlock.drawPlace(_self: CoreBlock, _x: number, _y: number, _rotation: number, _valid: boolean)
 	notPorted("rendering")
+end
+
+-- Java's CoreBlock.CoreBuild.
+local StorageBuild = StorageBlock.StorageBuild
+
+local CoreBuild: any = setmetatable({}, Building)
+CoreBuild.__index = CoreBuild
+CoreBuild[LaunchAnimator] = true
+CoreBuild.drawLaunchGlobalZ = LaunchAnimator.drawLaunchGlobalZ
+CoreBlock.CoreBuild = CoreBuild
+CoreBlock.buildClass = CoreBuild
+
+function CoreBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+	self.storageCapacity = 0
+	self.noEffect = false
+	self.lastDamage = Team.derelict
+	self.iframes = -1
+	self.thrusterTime = 0
+	self.commandPos = nil
+
+	self.cloudSeed = 0
+	self.landParticleTimer = 0
+end
+
+function CoreBuild.isCommandable(self: any): boolean
+	local rules: any = Vars.state.rules
+	return self.team ~= rules.defaultTeam and rules.editor
+end
+
+function CoreBuild.getCommandPosition(self: any): any
+	return self.commandPos
+end
+
+function CoreBuild.onCommand(self: any, target: any)
+	self.commandPos = target
+end
+
+function CoreBuild.canUnload(self: any): boolean
+	return self.block.unloadable and (Vars.state.rules :: any).allowCoreUnloaders
+end
+
+function CoreBuild.buildConfiguration(_self: any, _table: any)
+	notPorted("UI")
+end
+
+function CoreBuild.configured(self: any, builder: any, value: any)
+	Building.configured(self, builder, value)
+	if not (Vars.state.rules :: any).coreBuildAndConfig or type(value) ~= "number" then
+		return
+	end
+
+	local nextTeam = Team.get(value)
+	if builder ~= nil and builder:isPlayer() then
+		builder:setTeam(nextTeam)
+		builder:getPlayer():setTeam(nextTeam)
+	end
+	self:changeTeam(nextTeam)
+end
+
+function CoreBuild.shouldHideConfigure(_self: any, _player: any): boolean
+	return not (Vars.state.rules :: any).coreBuildAndConfig
+end
+
+function CoreBuild.draw(_self: any)
+	notPorted("rendering")
+end
+
+function CoreBuild.launchDuration(self: any): number
+	return self.block.landDuration
+end
+
+function CoreBuild.landMusic(self: any): any
+	return self.block.landMusic
+end
+
+function CoreBuild.beginLaunch(self: any, launching: boolean)
+	self.cloudSeed = Mathf.random(1)
+	if launching then
+		Fx.coreLaunchConstruct:at(self.x, self.y, self.block.size)
+	end
+
+	if not Vars.headless then
+		notPorted("rendering")
+	end
+end
+
+function CoreBuild.endLaunch(_self: any) end
+
+function CoreBuild.drawLaunch(_self: any)
+	notPorted("rendering")
+end
+
+function CoreBuild.drawLanding(_self: any, _x: number, _y: number)
+	notPorted("rendering")
+end
+
+function CoreBuild.drawLandingThrusters(_self: any, _x: number, _y: number, _rotation: number, _frame: number)
+	notPorted("rendering")
+end
+
+function CoreBuild.drawThrusters(_self: any, _frame: number)
+	notPorted("rendering")
+end
+
+-- damage(Team, float).
+function CoreBuild.damageTeam(self: any, source: any, damage: number)
+	if self.iframes > 0 then
+		return
+	end
+
+	if source ~= nil and source ~= self.team then
+		self.lastDamage = source
+	end
+	Building.damageTeam(self, source, damage)
+end
+
+function CoreBuild.created(self: any)
+	Building.created(self)
+	self.block.configurable = (Vars.state.rules :: any).coreBuildAndConfig
+
+	Events.fire(EventType.CoreChangeEvent.new(self))
+end
+
+function CoreBuild.changeTeam(self: any, nextTeam: any, updatePower: boolean?)
+	if self.team == nextTeam then
+		return
+	end
+
+	local state: any = Vars.state
+	local itemCapacity = self.block.itemCapacity
+	local network, snapshot = self.items, self.items:copy()
+	local totalCapacity = self.storageCapacity
+
+	--the old team keeps the linked storage, each with its share of the items
+	self:detachStorage(snapshot, totalCapacity, true)
+
+	--if other cores remain, the network stays with them and this core only takes its own share
+	if self:sharesItems() then
+		self.items = ItemModule.new()
+		for _, item in Vars.content:items() do
+			local amount = math.min(
+				itemCapacity,
+				Num.toInt(f32(f32(f32(snapshot:get(item)) * f32(itemCapacity)) / f32(totalCapacity)))
+			)
+			self.items:set(item, amount)
+			network:remove(item, amount)
+		end
+	end
+
+	self:unregister()
+
+	--merge into the new team's network, if it has one; capacity is clamped once this core joins it in onProximityUpdate
+	local existing = state.teams:cores(nextTeam):find(function(c: any): boolean
+		return c ~= self
+	end)
+	if existing ~= nil and existing.items ~= self.items then
+		existing.items:add(self.items)
+	end
+
+	Building.changeTeam(self, nextTeam, updatePower)
+
+	self:onProximityUpdate()
+
+	Events.fire(EventType.CoreChangeEvent.new(self))
+end
+
+function CoreBuild.sense(self: any, sensor: any): number
+	if sensor == LAccess.itemCapacity then
+		return self.storageCapacity
+	end
+	if sensor == LAccess.maxUnits then
+		return notPorted("Units")
+	end
+	return Building.sense(self, sensor)
+end
+
+-- sense(Content).
+function CoreBuild.senseContent(self: any, content: any): number
+	if UnitType.instanceOf(content) then
+		return self.team:data():countType(content)
+	end
+	return Building.senseContent(self, content)
+end
+
+function CoreBuild.canControlSelect(_self: any, player: any): boolean
+	return player:isPlayer()
+end
+
+function CoreBuild.onControlSelect(self: any, unit: any)
+	if not unit:isPlayer() or not self.block.allowSpawn then
+		return
+	end
+	notPorted("players")
+end
+
+function CoreBuild.requestSpawn(self: any, player: any)
+	--do not try to respawn in unsupported environments at all
+	if not self.block.unitType:supportsEnv((Vars.state.rules :: any).env) or not self.block.allowSpawn then
+		return
+	end
+
+	-- Call.playerSpawn, which the server runs itself and then sends.
+	CoreBlock.playerSpawn(self.tile, player)
+end
+
+function CoreBuild.updateTile(self: any)
+	self.block.configurable = (Vars.state.rules :: any).coreBuildAndConfig
+	self.iframes = f32(self.iframes - Time.delta)
+	self.thrusterTime = f32(self.thrusterTime - f32(Time.delta / 90))
+end
+
+-- Returns the camera zoom while landing or launching. May optionally do other things such as setting camera position to
+-- itself.
+function CoreBuild.zoomLaunch(_self: any): number
+	return notPorted("rendering")
+end
+
+function CoreBuild.updateLaunch(_self: any)
+	notPorted("rendering")
+end
+
+function CoreBuild.onDestroyed(self: any)
+	local state: any = Vars.state
+	local block = self.block
+	if state.rules.coreCapture then
+		--just create an explosion, no fire. this prevents immediate recapture
+		notPorted("Damage")
+	else
+		Building.onDestroyed(self)
+	end
+
+	Effect.shockwaveDust(self.x, self.y, f32(40 + block.size * Vars.tilesize), 0.5)
+	Fx.coreExplosion:at(self.x, self.y, self.team.color)
+
+	--add a spawn to the map for future reference - waves should be disabled, so it shouldn't matter
+	if
+		state:isCampaign()
+		and self.team == state.rules.waveTeam
+		and self.team:cores().size <= 1
+		and Vars.spawner:getSpawns().size == 0
+		and state.rules.sector.planet.enemyCoreSpawnReplace
+	then
+		--do not recache
+		self.tile:setOverlayQuiet((require :: any)("../../../content/Blocks").spawn)
+
+		if not Vars.spawner:getSpawns():contains(self.tile) then
+			Vars.spawner:getSpawns():add(self.tile)
+		end
+	end
+
+	Events.fire(EventType.CoreChangeEvent.new(self))
+end
+
+function CoreBuild.playDestroySound(self: any)
+	-- At full volume for a game over of the client's own team: a server has no player.
+	Building.playDestroySound(self)
+end
+
+function CoreBuild.afterDestroyed(self: any)
+	Building.afterDestroyed(self)
+	if (Vars.state.rules :: any).coreCapture then
+		self.tile:setBlock(self.block, self.lastDamage)
+
+		--core is invincible for several seconds to prevent recapture
+		self.tile.build.iframes = self.block.captureInvicibility
+
+		-- On a hosting server Java also sends the tile, a tick later: that comes with the net (the header).
+	end
+end
+
+function CoreBuild.drawLight(_self: any)
+	notPorted("rendering")
+end
+
+function CoreBuild.acceptItem(self: any, _source: any, item: any): boolean
+	return (Vars.state.rules :: any).coreIncinerates or self.items:get(item) < self:getMaximumAccepted(item)
+end
+
+function CoreBuild.getMaximumAccepted(self: any, _item: any): number
+	return if (Vars.state.rules :: any).coreIncinerates then Num.idiv(Integer.MAX_VALUE, 2) else self.storageCapacity
+end
+
+function CoreBuild.onProximityUpdate(self: any)
+	Building.onProximityUpdate(self)
+
+	local teams: any = Vars.state.teams
+	local world: any = Vars.world
+	local proximity = self.proximity
+
+	for _, other in teams:cores(self.team) do
+		if other.tile ~= self.tile then
+			self.items = other.items
+		end
+	end
+	teams:registerCore(self)
+
+	self.storageCapacity = self.block.itemCapacity
+		+ proximity:sum(function(e: any): number
+			return if self:owns(e) then e.block.itemCapacity else 0
+		end)
+	proximity:each(function(e: any): boolean
+		return self:owns(e)
+	end, function(t: any)
+		--storage joining the network brings its items with it; when loading, its saved items are a copy of the network
+		if t.items ~= self.items and t.items ~= nil and not world:isGenerating() then
+			self.items:add(t.items)
+		end
+		t.items = self.items
+		t.linkedCore = self
+	end)
+
+	for _, other in teams:cores(self.team) do
+		if other.tile == self.tile then
+			continue
+		end
+		self.storageCapacity += other.block.itemCapacity + other.proximity:sum(function(e: any): number
+			return if self:owns(other, e) then e.block.itemCapacity else 0
+		end)
+	end
+
+	if not world:isGenerating() then
+		for _, item in Vars.content:items() do
+			self.items:set(item, math.min(self.items:get(item), self.storageCapacity))
+		end
+	end
+
+	for _, other in teams:cores(self.team) do
+		other.storageCapacity = self.storageCapacity
+	end
+end
+
+function CoreBuild.handleStack(self: any, item: any, amount: number, source: any)
+	local state: any = Vars.state
+	local incinerate = self.block.incinerateNonBuildable and not item.buildable
+	local realAmount = if incinerate then 0 else math.min(amount, self.storageCapacity - self.items:get(item))
+	Building.handleStack(self, item, realAmount, source)
+
+	if self.team == state.rules.defaultTeam and state:isCampaign() then
+		if not incinerate then
+			state.rules.sector.info:handleCoreItem(item, amount)
+		end
+
+		if realAmount == 0 and self.wasVisible then
+			Fx.coreBurn:at(self.x, self.y)
+		end
+	end
+end
+
+function CoreBuild.removeStack(self: any, item: any, amount: number): number
+	local result = Building.removeStack(self, item, amount)
+
+	local state: any = Vars.state
+	if self.team == state.rules.defaultTeam and state:isCampaign() then
+		state.rules.sector.info:handleCoreItem(item, -result)
+	end
+
+	return result
+end
+
+function CoreBuild.drawSelect(_self: any)
+	notPorted("rendering")
+end
+
+-- owns(Building) and owns(Building core, Building tile).
+function CoreBuild.owns(self: any, a: any, b: any?): boolean
+	local core, tile = self, a
+	if b ~= nil then
+		core, tile = a, b
+	end
+	return Building.instanceOf(tile, StorageBuild)
+		and tile.block.coreMerge
+		and (tile.linkedCore == core or tile.linkedCore == nil)
+end
+
+-- Java's damage(float) override tells the client its own core is hit (Trigger.teamCoreDamage) and calls super: a server
+-- has no player, so Building's is inherited.
+
+function CoreBuild.onRemoved(self: any)
+	--with other cores remaining, the network outlives this core, so detached storage takes its items out of it.
+	--otherwise, the items would be lost along with the core, so they are split among the storage
+	local sharedItems = self:sharesItems()
+	self:detachStorage(
+		self.items:copy(),
+		if sharedItems
+			then self.storageCapacity
+			else self.proximity:sum(function(e: any): number
+				return if self:owns(e) and e.items == self.items then e.block.itemCapacity else 0
+			end),
+		sharedItems
+	)
+	self:unregister()
+end
+
+-- Returns whether another core of this team uses the same item module.
+function CoreBuild.sharesItems(self: any): boolean
+	return self.team:cores():containsBoolf(function(c: any): boolean
+		return c ~= self and c.items == self.items
+	end)
+end
+
+-- Unlinks all storage linked to this core. Each one gets its share of the snapshot, proportional to its capacity.
+-- subtract: whether to remove each share from the network, so items are not duplicated.
+function CoreBuild.detachStorage(self: any, snapshot: any, totalCapacity: number, subtract: boolean)
+	if totalCapacity <= 0 then
+		return
+	end
+	local network = self.items
+
+	self.proximity:each(function(e: any): boolean
+		return self:owns(e) and e.items == network
+	end, function(ent: any)
+		ent.linkedCore = nil
+		ent.items = ItemModule.new()
+		local itemCapacity = ent.block.itemCapacity
+		for _, item in Vars.content:items() do
+			local share = f32(f32(f32(snapshot:get(item)) * f32(itemCapacity)) / f32(totalCapacity))
+			local amount = Num.toInt(Num.min(f32(itemCapacity), share))
+			ent.items:set(item, amount)
+			if subtract then
+				network:remove(item, amount)
+			end
+		end
+	end)
+end
+
+-- Removes this core from its team's network and updates the remaining cores.
+function CoreBuild.unregister(self: any)
+	local teams: any = Vars.state.teams
+	teams:unregisterCore(self)
+
+	for _, other in teams:cores(self.team) do
+		other:onProximityUpdate()
+	end
+end
+
+function CoreBuild.placed(self: any)
+	Building.placed(self);
+	(Vars.state.teams :: any):registerCore(self)
+end
+
+function CoreBuild.itemTaken(self: any, item: any)
+	local state: any = Vars.state
+	if state:isCampaign() and self.team == state.rules.defaultTeam then
+		--update item taken amount
+		state.rules.sector.info:handleCoreItem(item, -1)
+	end
+end
+
+function CoreBuild.handleItem(self: any, source: any, item: any)
+	local state: any = Vars.state
+	local incinerate = self.block.incinerateNonBuildable and not item.buildable
+
+	if self.team == state.rules.defaultTeam then
+		state.stats.coreItemCount:increment(item)
+	end
+
+	-- Java's else branch is a client's; this is a server or a local game.
+	if self.team == state.rules.defaultTeam and state:isCampaign() and not incinerate then
+		state.rules.sector.info:handleCoreItem(item, 1)
+	end
+
+	if self.items:get(item) >= self.storageCapacity or incinerate then
+		--create item incineration effect at random intervals
+		if not self.noEffect then
+			StorageBlock.incinerateEffect(self, source)
+		end
+		self.noEffect = false
+	else
+		Building.handleItem(self, source, item)
+	end
+end
+
+function CoreBuild.version(_self: any): number
+	return 1
+end
+
+function CoreBuild.write(self: any, write: any)
+	Building.write(self, write)
+	typeIO().writeVecNullable(write, self.commandPos)
+end
+
+function CoreBuild.read(self: any, read: any, revision: number)
+	Building.read(self, read, revision)
+	if revision >= 1 then
+		self.commandPos = typeIO().readVecNullable(read)
+	end
 end
 
 -- Whether x is a CoreBlock: its class, or a superclass of its class, is CoreBlock.

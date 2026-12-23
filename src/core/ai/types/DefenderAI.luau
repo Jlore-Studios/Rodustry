@@ -1,15 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/types/DefenderAI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: whole, but for calls to Units, not yet ported.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: translated to Luau.
 
 -- Stays by the strongest friendly unit nearby, or by a core, and shoots from there.
 local AIController = require("../../entities/units/AIController")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
-local Pending = require("../Pending")
 local Vars = require("../../Vars")
 
-local Units = Pending.module("Units")
+local Units = require("../../entities/Units")
 
 local f32 = Num.f32
 

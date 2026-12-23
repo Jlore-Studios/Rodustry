@@ -1,6 +1,5 @@
 {
   "about": "An incinerator that heats up, burns what it is given and cools down without power, and a slag incinerator that waits for slag.",
-  "pending": "the world's tiles and buildings (world), crafters (production), consumers (liquids), power (power)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [
