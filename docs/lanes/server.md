@@ -52,6 +52,7 @@ What goes over the remotes (`shared/Remotes`):
    first. Those that anyone could notice are tested now.
 3. `lane/server-04-packs`: content packs, through the content filter. Mutation check: 82 deliberate faults, 5 of which no
    test caught at first; two of those mattered, and are tested now.
+4. `lane/server-05-version`: the server names the version that the client does.
 
 ## Decisions
 
@@ -106,7 +107,6 @@ What goes over the remotes (`shared/Remotes`):
 
 1. The game's own maps and the modes in `Rounds`, and the names of maps and schematics through `Texts`, once the API has
    them.
-2. `Version.init(Version.RODUSTRY)` in the entry, as `client/Launcher` does, so that both ends name one version.
 
 ## Needs
 
