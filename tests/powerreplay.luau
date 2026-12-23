@@ -32,6 +32,7 @@ local LAccess = require("../src/core/logic/LAccess")
 local LightBlock = require("../src/core/world/blocks/power/LightBlock")
 local Liquids = require("../src/core/content/Liquids")
 local LongPowerNode = require("../src/core/world/blocks/power/LongPowerNode")
+local Lightning = require("../src/core/entities/Lightning")
 local Mathf = require("../src/core/arc/math/Mathf")
 local NuclearReactor = require("../src/core/world/blocks/power/NuclearReactor")
 local Num = require("../src/core/java/Num")
@@ -141,6 +142,8 @@ local worldListening: listeners.Listeners = {}
 
 -- Makes the content with the test blocks in it.
 function powerreplay.launch()
+	-- Java's counter, which a run of it starts at 0: another spec's lightning has moved it on.
+	Lightning.lastSeed = 0
 	Vars.init()
 	Vars.content:createBaseContent()
 	testBlocks()
