@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: derived from Mindustry core/src/mindustry/logic/LVar.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
@@ -12,7 +13,10 @@ local Obj = require("../java/Obj")
 local Team = require("../game/Team")
 local World = require("../core/World")
 
-local f32 = Num.f32
+-- Num.f32, inlined here.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
 
 local LVar = {}
 LVar.__index = LVar
@@ -46,21 +50,29 @@ function LVar.new(name: string, id: number?, constant: boolean?): LVar
 end
 
 local function invalid(d: number): boolean
-	return d ~= d or d == math.huge or d == -math.huge
+	-- NaN for NaN and for both infinities, and 0 for the rest.
+	return d - d ~= 0
 end
 LVar.invalid = invalid
 
-local BuildingClass: any = nil
+-- Whether a class is Building or one below it, for each that was asked about.
+local buildingClasses: { [any]: boolean } = {}
 
 -- Java's `x instanceof Building`.
 function LVar.isBuilding(x: any): boolean
 	if type(x) ~= "table" then
 		return false
 	end
-	if BuildingClass == nil then
-		BuildingClass = (require :: any)("../entities/Building")
+	local class: any = getmetatable(x)
+	if class == nil then
+		return false
 	end
-	return Obj.instanceOf(x, BuildingClass)
+	local known = buildingClasses[class]
+	if known == nil then
+		known = Obj.instanceOf(x, (require :: any)("../entities/Building"))
+		buildingClasses[class] = known
+	end
+	return known
 end
 
 function LVar.building(self: LVar): any

@@ -134,7 +134,8 @@ public class VectorsArcSchematicsDialog{
 
     static Play schematics() throws Exception{
         Play c = newGame();
-        Fi root = new Fi("/tmp/abcMaps/schematics");
+        // a folder no other class uses, since several run at once
+        Fi root = new Fi("/tmp/abcSchematics/schematics");
         if(root.parent().exists()) throw new IllegalStateException(root.parent() + " exists");
         folder = root.parent();
         Fi from = root.parent().child("from");
@@ -152,6 +153,8 @@ public class VectorsArcSchematicsDialog{
         Texture[] page = {null};
         c.build = () -> {
             game();
+            // a field keeps only what its font has
+            for(char ch : "ABC-[".toCharArray()) Fonts.def.getData().setGlyph(ch, Fonts.def.getData().getGlyph('b'));
             core = null;
             chat = false;
             mouseX = mouseY = at = 0;
@@ -216,6 +219,11 @@ public class VectorsArcSchematicsDialog{
             for(Picture p : schematics.pictures.values()) p.gone = true;
             schematics.pictures.clear();
         });
+        c.ops.put("empty", v -> {
+            schematics.all().clear();
+            Core.settings.putJson("schematic-tags", String.class, new Seq<String>());
+            dialogs[0] = new SchematicsDialog();
+        });
         c.ops.put("core", v -> core = v < 0 ? null : cores[(int)v]);
         c.ops.put("free", v -> Vars.state.rules.infiniteResources = v > 0);
         c.ops.put("allowed", v -> Vars.state.rules.schematicsAllowed = v > 0);
@@ -229,20 +237,28 @@ public class VectorsArcSchematicsDialog{
         c.ops.put("onlabel", v -> point(label(texts.get((int)v))));
         c.ops.put("onicon", v -> point(icon(texts.get((int)v))));
         c.ops.put("away", v -> mouseX = mouseY = 0);
+        // what no size shows: which way the panes scroll, the labels that wrap, and the dialogs that fill the screen
+        c.ops.put("hidden", v -> {
+            for(int i = 0; i < VectorsUiScreens.count; i++){
+                if(order[i] instanceof ScrollPane) told.append(field(ScrollPane.class, order[i], "disableX")).append(',').append(field(ScrollPane.class, order[i], "disableY")).append(' ');
+                if(order[i] instanceof Label) told.append((boolean)field(Label.class, order[i], "wrap") ? 'w' : '-').append(' ');
+                if(order[i] instanceof Dialog) told.append(order[i].fillParent).append(' ');
+            }
+        });
         c.ops.put("focus", v -> Core.scene.setKeyboardFocus(v < 0 ? null : nth(TextField.class, (int)v)));
         c.ops.put("right", v -> {
             for(var l : nth(TextField.class, (int)v).getListeners()) if(l instanceof ClickListener click && click.getButton() == KeyCode.mouseRight) click.clicked(null, 0, 0);
         });
         int escape = KeyCode.escape.ordinal(), enter = KeyCode.enter.ordinal();
         int info = t("info"), upload = t("upload"), pencil = t("pencil"), trash = t("trash"), cancel = t("cancelSmall"), add = t("addSmall"), edit = t("pencilSmall"), up = t("upOpen"), down = t("downOpen"), link = t("link");
-        c.steps = new Object[]{"import", 0, "act", 0.1, "key", escape, "act", 0.6, "act", 0.1, "act", 0.1, "show", 0, "act", 0.5, "act", 0.1, "draw", 0, "act", 0.1, "draw", 0, "facts", 0, "list", 0, "at", 1, "enter", 0, "draw", 0, "exit", 0, "dispose", 0, "draw", 0, "draw", 0,
+        c.steps = new Object[]{"import", 0, "act", 0.1, "key", escape, "act", 0.6, "act", 0.1, "act", 0.1, "show", 0, "act", 0.5, "act", 0.1, "draw", 0, "act", 0.1, "draw", 0, "facts", 0, "hidden", 0, "list", 0, "at", 1, "enter", 0, "draw", 0, "exit", 0, "dispose", 0, "draw", 0, "draw", 0,
             // what's searched for
-            "field", 0, "write", t("C-A b"), "act", 0.1, "write", t("C-A"), "act", 0.1, "write", t("-"), "act", 0.1, "write", t("abcc"), "act", 0.1, "right", 0, "act", 0.1, "right", 0,
+            "field", 0, "write", t("C-A b"), "act", 0.1, "write", t("[b"), "act", 0.1, "write", t("C-A"), "act", 0.1, "write", t("-"), "act", 0.1, "write", t("abcc"), "act", 0.1, "right", 0, "act", 0.1, "right", 0,
             // the tags it's picked by
             "press", t("cab"), "act", 0.1, "act", 0.1, "draw", 0, "press", t("bca"), "act", 0.1, "press", t("cab"), "act", 0.1, "press", t("c"), "act", 0.1, "press", t("c"), "press", t("bca"), "act", 0.1,
             "width", 500, "act", 0.1, "act", 0.1, "draw", 0, "width", 1500, "act", 0.1, "act", 0.1, "width", 250, "act", 0.1, "act", 0.1, "width", 800, "act", 0.1, "act", 0.1,
             // what one is made of, with nothing, with too little and with enough
-            "at", 0, "tap", info, "act", 0.5, "act", 0.1, "draw", 0, "act", 0.1, "draw", 0, "facts", 0, "key", escape, "act", 0.6, "act", 0.1, "act", 0.1, "info", 0, "act", 0.1, "act", 0.1, "draw", 0, "press", t("bac"), "act", 0.6, "act", 0.1, "act", 0.1, "info", 1, "act", 0.1, "info", 3, "act", 0.1, "info", 4, "act", 0.1,
+            "at", 0, "tap", info, "act", 0.5, "act", 0.1, "draw", 0, "act", 0.1, "draw", 0, "facts", 0, "hidden", 0, "key", escape, "act", 0.6, "act", 0.1, "act", 0.1, "info", 0, "act", 0.1, "act", 0.1, "draw", 0, "press", t("bac"), "act", 0.6, "act", 0.1, "act", 0.1, "info", 1, "act", 0.1, "info", 3, "act", 0.1, "info", 4, "act", 0.1,
             "info", 0, "state", PLAYING, "act", 0.1, "act", 0.1, "core", 0, "act", 0.1, "act", 0.1, "draw", 0, "free", 1, "act", 0.1, "free", 0, "core", 1, "act", 0.1, "act", 0.1, "state", MENU, "act", 0.1, "key", escape, "act", 0.6, "act", 0.1, "act", 0.1, "width", 500, "info", 0, "act", 0.1, "act", 0.1, "key", escape, "act", 0.6, "act", 0.1, "act", 0.1, "width", 800, "act", 0.1,
             "at", 3, "tap", trash,
             // one that's placed, one that isn't allowed, and one whose buttons are under the pointer
@@ -255,18 +271,20 @@ public class VectorsArcSchematicsDialog{
             "press", t("@schematic.import"), "act", 0.5, "act", 0.1, "draw", 0, "press", t("@workshop.browse"), "act", 0.6, "act", 0.1, "act", 0.1, "steam", 0, "clipboard", t(copied.substring(1)), "press", t("@schematic.import"), "act", 0.1, "act", 0.1, "clipboard", t("bXNja"), "act", 0.1, "clipboard", t(copied), "act", 0.1, "press", t("@load.clipboard"), "act", 0.6, "act", 0.1, "act", 0.1, "list", 0, "key", escape, "act", 0.6, "act", 0.1, "act", 0.1,
             "clipboard", t("bXNjaAE="), "press", t("@schematic.import"), "act", 0.1, "press", t("@load.clipboard"), "act", 0.6, "act", 0.1, "act", 0.1, "press", t("@schematic.import"), "act", 0.1, "press", t("@import.file"), "choose", 1, "act", 0.6, "act", 0.1, "act", 0.1, "list", 0, "key", escape, "act", 0.6, "act", 0.1, "act", 0.1, "press", t("@schematic.import"), "act", 0.1, "press", t("@import.file"), "choose", 2, "act", 0.6, "act", 0.1, "act", 0.1, "import", 2, "import", 0, "act", 0.1, "key", escape, "act", 0.6, "act", 0.1, "act", 0.1,
             // its name, what it's about, and its tags
-            "at", 1, "tap", pencil, "act", 0.5, "act", 0.1, "draw", 0, "field", 1, "write", t(""), "act", 0.1, "focus", 1, "key", enter, "write", t("abcab"), "act", 0.1, "field", 2, "write", t("cab bca"), "focus", 2, "key", enter, "focus", 1, "key", enter, "act", 0.6, "act", 0.1, "act", 0.1, "list", 0,
+            "at", 1, "tap", pencil, "act", 0.5, "act", 0.1, "draw", 0, "hidden", 0, "field", 1, "write", t(""), "act", 0.1, "focus", 1, "key", enter, "write", t("abcab"), "act", 0.1, "field", 2, "write", t("cab bca"), "focus", 2, "key", enter, "focus", 1, "key", enter, "act", 0.6, "act", 0.1, "act", 0.1, "list", 0,
             "at", 2, "tap", pencil, "act", 0.1, "field", 1, "write", t("aa"), "press", t("@cancel"), "act", 0.6, "act", 0.1, "act", 0.1, "tap", pencil, "act", 0.1, "field", 1, "write", t("abcab"), "press", t("@ok"), "act", 0.6, "act", 0.1, "act", 0.1, "tap", pencil, "act", 0.1, "act", 0.1,
-            "at", -1, "tap", cancel, "act", 0.1, "act", 0.1, "tap", add, "act", 0.5, "act", 0.1, "draw", 0, "width", 500, "act", 0.1, "act", 0.1, "width", 800, "act", 0.1, "press", t("c"), "act", 0.6, "act", 0.1, "act", 0.1, "tap", add, "act", 0.1, "press", t("@schematic.texttag"), "input", t("cab"), "input", t("abab"), "act", 0.6, "act", 0.1, "act", 0.1, "list", 0,
-            "tap", add, "act", 0.1, "press", t("@schematic.icontag"), "act", 0.5, "act", 0.1, "draw", 0, "tap", t("effect"), "act", 0.6, "act", 0.1, "act", 0.1, "tap", add, "act", 0.1, "act", 0.1, "press", t("@schematic.icontag"), "act", 0.1, "go", 80, "act", 0.1, "width", 500, "act", 0.1, "act", 0.1, "key", escape, "act", 0.6, "act", 0.1, "act", 0.1, "width", 800, "act", 0.1, "key", escape, "act", 0.6, "act", 0.1, "act", 0.1, "press", t("@cancel"), "act", 0.6, "act", 0.1, "act", 0.1, "list", 0,
+            "at", -1, "tap", cancel, "act", 0.1, "act", 0.1, "list", 0, "tap", add, "act", 0.5, "act", 0.1, "draw", 0, "hidden", 0, "width", 500, "act", 0.1, "act", 0.1, "width", 700, "act", 0.1, "act", 0.1, "width", 900, "act", 0.1, "act", 0.1, "width", 1000, "act", 0.1, "act", 0.1, "width", 1150, "act", 0.1, "act", 0.1, "width", 1300, "act", 0.1, "act", 0.1, "width", 800, "act", 0.1, "press", t("c"), "act", 0.6, "act", 0.1, "act", 0.1, "tap", add, "act", 0.1, "press", t("@schematic.texttag"), "input", t("cab"), "input", t("abab"), "act", 0.6, "act", 0.1, "act", 0.1, "list", 0,
+            "tap", add, "act", 0.1, "press", t("@schematic.icontag"), "act", 0.5, "act", 0.1, "draw", 0, "hidden", 0, "tap", t("effect"), "act", 0.6, "act", 0.1, "act", 0.1, "tap", add, "act", 0.1, "act", 0.1, "press", t("@schematic.icontag"), "act", 0.1, "go", 80, "act", 0.1, "width", 500, "act", 0.1, "act", 0.1, "key", escape, "act", 0.6, "act", 0.1, "act", 0.1, "width", 800, "act", 0.1, "key", escape, "act", 0.6, "act", 0.1, "act", 0.1, "press", t("@cancel"), "act", 0.6, "act", 0.1, "act", 0.1, "list", 0,
             "info", 1, "act", 0.1, "act", 0.1, "tap", cancel, "act", 0.1, "act", 0.1, "press", t("@edit"), "act", 0.1, "key", escape, "act", 0.6, "act", 0.1, "act", 0.1, "press", t("@editor.export"), "act", 0.1, "key", escape, "act", 0.6, "act", 0.1, "act", 0.1, "key", escape, "act", 0.6, "act", 0.1, "act", 0.1,
             // every tag
-            "press", t("cab"), "at", 0, "tap", edit, "act", 0.5, "act", 0.1, "draw", 0, "tap", up, "act", 0.1, "tap", down, "act", 0.1, "at", 2, "tap", up, "act", 0.1, "act", 0.1, "at", -1, "tap", down, "tap", up, "act", 0.1, "bytes", 0, "onlabel", t("a 1 b"), "act", 0.1, "act", 0.1, "away", 0, "act", 0.1, "act", 0.1,
+            "press", t("cab"), "at", 0, "tap", edit, "act", 0.5, "act", 0.1, "draw", 0, "hidden", 0, "tap", up, "act", 0.1, "tap", down, "act", 0.1, "at", 2, "tap", up, "act", 0.1, "act", 0.1, "at", -1, "tap", down, "tap", up, "act", 0.1, "bytes", 0, "onlabel", t("a 1 b"), "act", 0.1, "act", 0.1, "away", 0, "act", 0.1, "act", 0.1,
             "width", 500, "act", 0.1, "act", 0.1, "width", 1500, "act", 0.1, "act", 0.1, "width", 800, "act", 0.1, "act", 0.1,
             "at", 1, "tap", up, "act", 0.1, "at", -4, "tap", pencil, "input", t("cab"), "input", t("abc"), "input", t("Bcab"), "act", 0.1, "act", 0.1, "list", 0, "at", -2, "tap", trash, "act", 0.1, "act", 0.1, "press", t("@ok"), "act", 0.6, "act", 0.1, "act", 0.1, "act", 0.1, "list", 0,
             "press", t("@schematic.texttag"), "input", t("abc"), "input", t("bbca"), "act", 0.1, "act", 0.1, "press", t("@schematic.icontag"), "act", 0.1, "at", -1, "tap", t("star"), "act", 0.6, "act", 0.1, "act", 0.1, "label", t("a 1 b"), "act", 0.6, "act", 0.1, "act", 0.1, "draw", 0,
             // gone for good
-            "at", 0, "tap", trash, "yes", 0, "act", 0.1, "act", 0.1, "list", 0, "key", escape, "act", 0.6, "act", 0.1, "act", 0.1};
+            "at", 0, "tap", trash, "yes", 0, "act", 0.1, "act", 0.1, "list", 0, "key", escape, "act", 0.6, "act", 0.1, "act", 0.1,
+            // without a schematic, and without a tag
+            "empty", 0, "show", 0, "act", 0.1, "act", 0.1, "draw", 0, "field", 0, "write", t("-"), "act", 0.1, "write", t("[b"), "act", 0.1, "at", 0, "tap", edit, "act", 0.1, "act", 0.1, "draw", 0, "key", escape, "act", 0.6, "act", 0.1, "act", 0.1, "import", 1, "act", 0.1, "tap", add, "act", 0.1, "act", 0.1, "draw", 0};
         return c;
     }
 

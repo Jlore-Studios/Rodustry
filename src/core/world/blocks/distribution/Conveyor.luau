@@ -33,7 +33,6 @@ local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local TargetPriority = require("../../../entities/TargetPriority")
 local Time = require("../../../arc/util/Time")
-local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
 
 -- Num.f32, in this module so that the compiler inlines it: a tick rounds here thousands of times.
@@ -295,17 +294,29 @@ function ConveyorBuild.draw(self: any)
 	local layer = f32(Layer.block - f32(0.1))
 	local wwidth, wheight, scaling = Vars.world:unitWidth(), Vars.world:unitHeight(), f32(0.01)
 
-	for i = 1, self.len do
-		local item = self.ids[i]
-		Tmp.v1:trns(rotation * 90, tilesize, 0)
-		Tmp.v2:trns(rotation * 90, -tilesize / 2, f32(f32(self.xs[i] * tilesize) / 2))
+	local len = self.len
+	if len == 0 then
+		return
+	end
 
-		local ix = f32(f32(x + f32(Tmp.v1.x * self.ys[i])) + Tmp.v2.x)
-		local iy = f32(f32(y + f32(Tmp.v1.y * self.ys[i])) + Tmp.v2.y)
+	-- Tmp.v1.trns(rotation * 90, tilesize, 0) and Tmp.v2.trns(rotation * 90, -tilesize / 2, xs * tilesize / 2), with the
+	-- angle looked up once for all the items.
+	local ids, xs, ys, itemSize = self.ids, self.xs, self.ys, Vars.itemSize
+	local radians = f32(rotation * 90 * Mathf.degreesToRadians)
+	local cos, sin = Mathf.cos(radians), Mathf.sin(radians)
+	local alongX, alongY = f32(tilesize * cos), f32(tilesize * sin)
+	local backX, backY = f32(-tilesize / 2 * cos), f32(-tilesize / 2 * sin)
+
+	for i = 1, len do
+		local item = ids[i]
+		local side = f32(f32(xs[i] * tilesize) / 2)
+
+		local ix = f32(f32(x + f32(alongX * ys[i])) + f32(backX - f32(side * sin)))
+		local iy = f32(f32(y + f32(alongY * ys[i])) + f32(backY + f32(side * cos)))
 
 		--keep draw position deterministic.
 		Draw.z(f32(layer + f32(f32(f32(ix / wwidth) + f32(iy / wheight)) * scaling)))
-		Draw.rect(item.fullIcon, ix, iy, Vars.itemSize, Vars.itemSize)
+		Draw.rect(item.fullIcon, ix, iy, itemSize, itemSize)
 	end
 end
 

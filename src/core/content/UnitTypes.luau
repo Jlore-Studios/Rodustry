@@ -16,6 +16,7 @@ local Fill = require("../arc/graphics/g2d/Fill")
 local Lines = require("../arc/graphics/g2d/Lines")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
+local lazy = require("../java/lazy")
 local Pal = require("../graphics/Pal")
 local Time = require("../arc/util/Time")
 local Vec2 = require("../arc/math/geom/Vec2")
@@ -23,9 +24,9 @@ local Vec2 = require("../arc/math/geom/Vec2")
 local f32 = Num.f32
 
 -- Fx loads the content data, so it loads when a renderer first needs it (CLAUDE.md, rule 3).
-local function Fx(): any
+local Fx = lazy(function(): any
 	return (require :: any)("./Fx")
-end
+end)
 
 local UnitTypes: { [string]: any } = {}
 

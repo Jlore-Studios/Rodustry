@@ -95,8 +95,12 @@ local ProbeBullet = class({
 	isAdded = function(_self: any): boolean
 		return true
 	end,
-	setRotation = function(self: any, angle: number)
-		self.rotation = angle
+	-- BulletComp's: a bullet that doesn't move has the rotation it was given.
+	rotation = function(self: any, angle: number?): number
+		if angle ~= nil then
+			self.rotationField = angle
+		end
+		return self.rotationField
 	end,
 	remove = function(self: any)
 		row(REMOVE, if self.index == nil then 0 else 200 + self.index)
@@ -147,7 +151,7 @@ local function probeBulletType(from: any): any
 			time = 0,
 			x = x,
 			y = y,
-			rotation = angle,
+			rotationField = angle,
 			aimX = aimX,
 			aimY = aimY,
 		}, ProbeBullet)

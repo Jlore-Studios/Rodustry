@@ -92,6 +92,36 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
   - Upstream's pixelated map picture ends a buffer it never began. The port does the same, and no vector shows it.
   - A frame whose camera was lost (NaN) has the lost projection, as upstream's does: the camera is found after it is read.
   - A lost sector is damaged by `SectorDamage` itself, in the lives of slice 8 too.
+- Slice 12 (`lane/liquids-12-frame-speed`): the client's frame draws the same lists for less (M17). `lune run tools/frame 60`, the
+  middle of three runs each on `train/1223-1500`, `Renderer.draw` in ms: the first frame 6.40 to 4.94, standing still 3.82
+  to 2.66, the game running 5.54 to 4.17, the camera moving too 6.37 to 5.14.
+  - What cost most and is gone: a color packed in five calls (`Color.toFloatBits` does a color in range in one step),
+    getters and setters of the batch around every `Draw.color`, `mixcol`, `reset` and `alpha`, a weapon's place worked out
+    twice with each sine looked up four times, and the same heal flash mixed seven times a unit (`UnitType.applyColor`).
+  - The floor was the hitch: a chunk drawn anew took 6.5 ms, for a tile that changes or a camera that finds new ground. It
+    takes 3: `Floor.drawEdges` reads its neighbors once, and nothing is sorted for a tile without an edge.
+  - How to prove a change: hash every command of a run of frames before and after (kind, source, blend, shader, layer and
+    each float's bits), over a still, a running, a moving and a zooming camera. The specs hold the rest to Java.
+  - How to find what costs: stub one function at a time and time the frame without it. Wrapping every function to time it
+    doubles the frame, and it blames the small ones.
+  - Of 575 mutants of the changed functions 161 were left: single roundings that a later step rounds again, or equivalent
+    ones (a color sent the long way round packs the same). Two kinds were real. The flash that is kept has a test since, in
+    `UnitDraws.spec`, as the packed color has in `Color.spec`. The tints of a
+    drowning mech's base and a drowning unit's outline never show, in upstream either: `Draw.color(white, Tmp.c1, t)`
+    sets `Tmp.c1` to white before it mixes.
+  - What is left is spread thin: a unit is 18 microseconds of 10 to 15 sprites, an effect's particles 2 each, and the draw
+    list (the view lane's) about a millisecond.
+- Slice 13 (`lane/liquids-13-frame-draws`): the draws that `tools/frame`'s game doesn't show.
+  A field of full conveyors and conduits takes 3.68 ms a frame, from 4.36. One draw, in microseconds: a pump 19.5 to 0.4,
+  a cryofluid mixer 43 to 4, a surge crucible 43 to 3, a conveyor with four items 2.8 to 2.0. Making an effect: 20 to 4.
+  - `require` runs in full on each call, 19 microseconds in Lune, and draws ran it: a pump's, a heat crafter's, every
+    liquid tile's, a repair beam's, a flying mech's, seven effects'. `Effect.add` ran it twice for each effect made. They
+    keep the module now (`java/lazy`), and no draw runs `require` at all.
+  - How to find those: in a copy of the tree, have every `(require :: any)(` inside a function report its line, then run
+    a game with one of each block and unit, and each content's draw by itself.
+  - A conveyor turned the same two vectors for each of its items: once is enough. `RegionPart` turns once for both sides.
+  - Proof: a hash of every command that every block, unit, effect and bullet draws, in several states, before and after.
+  - Tried, and no faster in Lune: `f32` inside the drawing modules, to have it inlined.
 - `lane/liquids-06-services` has no pull request: it is `mindustry/service`, `FileTree` and `PerfCounter`, held to Java
   (`liquids-services.json`, 14 lives of a service), which turned out to be the mod lane's. That lane may take what it wants.
 
@@ -106,12 +136,14 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
 
 ## Next
 
-1. `Control` takes `DesktopInput` (`lane/ai-08-desktop`) and `MobileInput` as they land, in place of its two fields.
-   That is the last of it.
+1. The client's frame, as far as it pays (M17). `core/Control` is whole: the production lane gave it both inputs.
 
 ## Needs
 
-- **ai**: `DesktopInput` and `MobileInput`. `Control` tells them apart by a field `desktop`, which becomes the class itself.
+- **bench**, **maps**, **payloads**: a tick still runs `require` in `BuildingComp.blockClass` (11 a tick in a game with one
+  of each block), `Planet.angleAt` (6), `Weapon.bulletUnit` (4) and `Turret.predict` (2), at 19 microseconds each in Lune.
+  `java/lazy` is the cure.
+- **world**: the markers of `MapObjectives` run it too, three to a draw.
 - A host's: the pixels of a frame buffer, for a schematic's preview in a file and a picture of the map.
 
 ## Open problems

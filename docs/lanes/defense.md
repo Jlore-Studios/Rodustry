@@ -2,19 +2,8 @@
 
 See [LANES.md](../LANES.md). It owns `world/blocks/defense` and `world/blocks/defense/turrets`.
 
-## For the ui lane: the editor's dialogs are here
-
-The coordinator gave this lane the editor's dialogs. It does these, so leave them alone, in this order:
-
-1. Done: `MapResizeDialog`, `MapLoadDialog`, `BannedContentDialog`, `SectorGenerateDialog` (`lane/defense-09-dialogs`).
-2. Done: `MapObjectivesCanvas`, `MapObjectivesDialog` (`lane/defense-10-objectives`).
-3. Done: `MapLocalesDialog`, `MapProcessorsDialog` (`lane/defense-11-locales`), `WaveInfoDialog`
-   (`lane/defense-12-waves`), `MapGenerateDialog` (`lane/defense-13-generate`).
-4. `MapInfoDialog` and `MapEditorDialog` (`lane/defense-14-editor`), on `arc`'s `CustomRulesDialog` and `MapPlayDialog`
-   and `saves`' `lane/saves-07-worlds`.
-
-`mindustry/editor/data` is the `saves` lane's. The dialogs these open are other lanes': `CustomRulesDialog`,
-`IconSelectDialog`, `MapPlayDialog`. So is `BaseDialog` (`arc-12`), which they all extend.
+The coordinator also gave it the dialogs of `mindustry/editor`. All of them are in (`mindustry/editor/data` is the `saves`
+lane's).
 
 ## Done
 
@@ -64,14 +53,13 @@ in `VectorsDefenseTurrets` and `VectorsDefenseBeams` have a looping sound that l
 `lane/defense-08-bars`: the bars of the turrets, the projectors and the target dummy, the force projector's table of
 coolants and the dummy's settings, on `ui`'s `Bar` and `Styles`, with `Building.displayBars`. `VectorsDefenseBars` plays
 its cases on `VectorsUiScreens`' harness, whose fonts have no digits: it gives them some, since a field drops what its
-font can't show. Only `TargetDummy` is still partial in the lane's own folders, for `Drawf.text`.
+font can't show.
 
 `lane/defense-09-dialogs`: the editor's dialogs for a map's size, a map to load, banned content and a sector to generate.
 
 - `tools/extract/VectorsEditorDialogs.java` plays each one on `ui`'s screens harness, as a whole scene, into
   `data/upstream/vectors/editor-dialogs.json`, and `EditorDialogs.spec.luau` replays it with `tests/editordialogs.luau`.
   A new dialog is a `Case` there and a test here. Buttons and fields are named by their number in the scene.
-- `SectorGenerateDialog` calls `World.loadSector`, which still errors as not ported (`systems`).
 - What a dialog leaves with takes three frames: one long enough to fade it, and two more until it's gone. A case that
   closes one and goes on acts that often, or the next step finds the closed dialog on top.
 
@@ -113,13 +101,33 @@ font can't show. Only `TargetDummy` is still partial in the lane's own folders, 
   the case (`dialogs.acting`'s `after`), since `scenes.hosted` clears the timer at the end.
 - Java's icon search throws when every icon is there, so no vectors search then.
 
+`lane/defense-15-checks`: mutants of the last three dialogs, and what they were missing.
+
+- `MapGenerateDialog`: a map wider than its preview, filters that reach past the map, and an update asked for while one is
+  being made (`more`).
+- `MapEditorDialog`: every size of brush, the rotation all the way around, the filters applied to the map, a new width or
+  a move alone, whether a saved map is the workshop's, and a simulation with a big block, a team without a core and an
+  item that isn't its planet's. Freed pictures, what's logged, and `Dialog`'s own `show` and `hide` are the spec's checks.
+- The recorder's content isn't `init`ed, so a block that asks `consumesItem` (a drill) can't run in the simulation.
+- A spec that reads `Time.time` starts with `Time.setInternalTime`. `Time` counts apart from that field, so another spec's
+  ticks come back at the next update.
+- What stays alive: clearing what's clear already, a focus or an origin set again to what it is, a default for a text that
+  the field's check has refused, and limits that no map or tool reaches.
+
+`lane/defense-16-speed`: `BlockIndexer` and `Teams.updateTeamStats` take less of a tick, and the worlds end in the same
+hashes.
+
+- A turret or a unit that looks for an enemy's building asks every team's tree. Each tree has its reach now, the edges of all
+  that was put in it, and one that's out of reach isn't walked. A reach only grows until its tree is empty again.
+- `updateTeamStats` goes over all 256 teams twice. It reads each one's data once and clears only what holds something.
+- `BlockIndexer.spec` counts the walks, and compares each search with one without reaches.
+
 ## Conventions and decisions
 
 - Sounds are nil in the content, so a sound that a building plays is skipped when nil, but the random pitch upstream
   draws for it is still drawn.
 - `RegenProjector` keeps the last update's id as two halves, since upstream's is a `long`.
-- A block is `tested` with its sounds nil, since its code plays one that is there. What still errors is said in the header:
-  the target dummy's text (fonts).
+- A block is `tested` with its sounds nil, since its code plays one that is there.
 - Drawing is in doubles, but for a layer, which is rounded at each step (`Draw`'s header).
 - `PayloadAmmoTurret` fires its payloads in the order of a Java map keyed by address, so a run's order is its own. The
   vectors set the order on both sides.
@@ -130,14 +138,18 @@ font can't show. Only `TargetDummy` is still partial in the lane's own folders, 
 
 ## Next
 
-`turret-scathe` agrees with Java once `lane/bullets-06-units` meets train 16: `lune run tools/parity settle` then takes its
-`pending` off, and `ai-follow`'s. `lane/defense-05-worlds` was a harness of the lane's own for this. Other lanes' versions
-of the same are in, so it's superseded and has no pull request.
+Nothing that this lane knows of.
+
+## For other lanes
+
+- `bench`: the coordinator gave this lane `BlockIndexer` and `Teams`, which `docs/lanes/bench.md` still lists as yours.
+- `maps`: more than half of what `updateTeamStats` still takes is `QuadTree.insert`, once a tick for each unit. It could go
+  down the tree in a loop with the hitbox computed once and `getFittingChild` in place, with the same nodes in the same
+  order. `fill` can't take its place, since it would order a node's objects differently.
 
 ## Needs
 
-- bullets: `lane/bullets-06-units`, for `turret-scathe`.
-- view: `Drawf.text` (`lane/view-08-fonts`), for the end of `TargetDummy`'s draw.
+Nothing.
 
 ## Open problems
 

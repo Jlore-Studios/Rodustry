@@ -12,6 +12,7 @@ local Call = require("../../src/core/gen/Call") :: any
 local CallData = require("../../src/core/gen/CallData") :: any
 local Core = require("../../src/core/arc/Core") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
+local JavaArray = require("../../src/core/java/JavaArray") :: any
 local Log = require("../../src/core/arc/util/Log") :: any
 local Net = require("../../src/core/net/Net") :: any
 local Packets = require("../../src/core/net/Packets") :: any
@@ -236,7 +237,12 @@ return keep({ Core, Vars }, {
 				{ points = { { x = 1, y = 2 }, { x = -1, y = 0 } } }
 			)
 			assert.equal(told({}), { points = {} })
-			for _, bad in { 1.5, Vec2.new(1, 2), { 1, 2 }, Vars.content:weathers():first() } :: { any } do
+			-- as a power node says it: a Point2[], of none or of some
+			assert.equal(told(JavaArray.of("Point2", {})), { points = {} })
+			assert.equal(told(JavaArray.of("Point2", { Point2.new(3, 4) })), { points = { { x = 3, y = 4 } } })
+			for _, bad in
+				{ 1.5, Vec2.new(1, 2), { 1, 2 }, JavaArray.of("int", {}), Vars.content:weathers():first() } :: { any }
+			do
 				assert.errors(function()
 					told(bad)
 				end, "no intent has a config")

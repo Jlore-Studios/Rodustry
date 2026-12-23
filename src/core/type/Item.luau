@@ -168,6 +168,21 @@ end
 
 Item.senseContent = Senseable.senseContent
 
+-- Allocates a new array containing all items that generate ores.
+function Item.getAllOres(): any
+	-- Both load the content, which needs this class.
+	local content = (require :: any)("../Vars").content
+	local OreBlock = (require :: any)("../world/blocks/environment/OreBlock")
+	return content
+		:blocks()
+		:select(function(b: any): boolean
+			return OreBlock.instanceOf(b)
+		end)
+		:map(function(b: any): any
+			return b.itemDrop
+		end)
+end
+
 function Item.instanceOf(x: any): boolean
 	local mt = getmetatable(x)
 	while mt ~= nil do

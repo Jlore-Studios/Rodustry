@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/logic/LogicBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-21. Changes: the overloads that take a type of their own have its name.
 
@@ -20,10 +21,11 @@
 -- LogicBlock.LogicLink, upstream's nested class, and Tmp.p1, the
 -- transformed point, is a Point2 this module keeps. LogicBuild's
 -- read(LVar, LVar) and write(LVar, LVar) are readLVar and writeLVar,
--- and executor.links is a Luau array of the valid links' buildings.
+-- and executor.links is a Luau array of the valid links' buildings,
+-- with false for one that is gone since its link was last checked (null
+-- upstream), so the rest keep their places.
 -- What Java catches and ignores stays ignored, but not a path the port
--- lacks: that error goes on. GameState has no
--- playtestingMap yet, so accessible reads it as the field it will be.
+-- lacks: that error goes on.
 local Block = require("../../Block")
 local Bits = require("../../../arc/struct/Bits")
 local Align = require("../../../arc/util/Align")
@@ -47,6 +49,7 @@ local InflaterInputStream = require("../../../java/InflaterInputStream")
 local FloatSeq = require("../../../arc/struct/FloatSeq")
 local Graphics = require("../../../arc/Graphics")
 local Groups: any = require("../../../gen/Groups")
+local Icon: any = require("../../../gen/Icon")
 local Integer = require("../../../java/Integer")
 local IntSeq = require("../../../arc/struct/IntSeq")
 local IntSet = require("../../../arc/struct/IntSet")
@@ -64,6 +67,7 @@ local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local Strings = require("../../../arc/util/Strings")
 local Structs = require("../../../arc/util/Structs")
+local Styles: any = require("../../../ui/Styles")
 local TypeIO: any = require("../../../io/TypeIO")
 local Vars = require("../../../Vars")
 local lazy = require("../../../java/lazy")
@@ -73,7 +77,10 @@ local logicAI = lazy(function(): any
 	return (require :: any)("../../../ai/types/LogicAI")
 end)
 
-local f32 = Num.f32
+-- Num.f32, inlined here.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
 
 local LogicBlock = setmetatable({}, Block)
 LogicBlock.__index = LogicBlock
@@ -299,6 +306,12 @@ function LogicBlock.drawPlace(self: LogicBlock, x: number, y: number, _rotation:
 	Drawf.circles(f32(x * Vars.tilesize + self.offset), f32(y * Vars.tilesize + self.offset), self.range)
 end
 
+-- Whether an error is a java.io.IOException: what a stream that is cut short or malformed throws.
+local function isIOException(err: any): boolean
+	local name = string.match(tostring(err), "^(%a+Exception)")
+	return name == "EOFException" or name == "IOException" or name == "UTFDataFormatException" or name == "ZipException"
+end
+
 function LogicBlock.pointConfig(_self: LogicBlock, config: any, transformer: (any) -> ()): any
 	if type(config) == "buffer" and buffer.len(config) <= maxCompressedLen then
 		local ok, result = pcall(function(): buffer
@@ -332,7 +345,7 @@ function LogicBlock.pointConfig(_self: LogicBlock, config: any, transformer: (an
 		end)
 		if ok then
 			return result
-		elseif string.find(tostring(result), "Logic data too long", 1, true) ~= nil then
+		elseif not isIOException(result) then
 			error(result, 0)
 		end
 		--error should not be logged
@@ -349,10 +362,20 @@ local function try(fn: () -> ()): boolean
 	return ok
 end
 
--- Java's `other instanceof ConstructBuild`.
+local constructBlock = lazy(function(): any
+	return (require :: any)("../../../world/blocks/ConstructBlock")
+end)
+
+-- Java's `other instanceof ConstructBuild`, kept by the building's class: every link asks it every tick.
+local constructClasses: { [any]: boolean } = {}
 local function isConstructBuild(other: any): boolean
-	local ConstructBlock = (require :: any)("../../../world/blocks/ConstructBlock")
-	return Building.instanceOf(other, ConstructBlock.ConstructBuild)
+	local class = getmetatable(other)
+	local known = constructClasses[class]
+	if known == nil then
+		known = Building.instanceOf(other, constructBlock().ConstructBuild)
+		constructClasses[class] = known
+	end
+	return known
 end
 
 -- Java's `x instanceof Unit`, as LExecutor tells one.
@@ -439,7 +462,7 @@ function LogicBuild.readCompressed(self: any, data: buffer, relative: boolean)
 			end
 		end
 
-		self:updateCode(buffer.tostring(bytes))
+		self:updateCode(JavaString.fromBytes(buffer.tostring(bytes)))
 	end)
 end
 
@@ -547,8 +570,10 @@ function LogicBuild.storeLinks(self: any)
 	for _, link in self.links do
 		if link.valid then
 			local build = (Vars.world :: any):build(link.x, link.y)
-			table.insert(links, build)
-			executor.linkIds:add(build.id)
+			table.insert(links, build or false)
+			if build ~= nil then
+				executor.linkIds:add(build.id)
+			end
 		end
 	end
 	executor.links = links
@@ -725,7 +750,7 @@ function LogicBuild.readLVar(self: any, position: any, output: any)
 		output:set(ret)
 	else
 		-- An index off either end is nil, as upstream's bounds check makes it.
-		output:setobj(self.executor.links[position:numi() + 1])
+		output:setobj(self.executor.links[position:numi() + 1] or nil)
 	end
 end
 
@@ -861,17 +886,24 @@ function LogicBuild.validLink(self: any, other: any): boolean
 	if other == nil or not other:isValid() then
 		return false
 	end
-	local rules, privileged = Vars.state.rules, self.block.privileged
-	return (
-		privileged
-		or (
-			not other.block.privileged
-			and other.team == self.team
-			and other:within(self, f32(self.block.range + f32(f32(other.block.size * Vars.tilesize) / 2)))
-		)
-	)
-		and not (privileged and not rules.worldProcessorPlayerLink and other.team == rules.defaultTeam)
-		and not isConstructBuild(other)
+	local block, target = self.block, other.block
+	if block.privileged then
+		local rules = Vars.state.rules
+		if not rules.worldProcessorPlayerLink and other.team == rules.defaultTeam then
+			return false
+		end
+	else
+		if target.privileged or other.team ~= self.team then
+			return false
+		end
+		-- other.within(this, range + other.block.size * tilesize / 2f), without its six calls.
+		local range = f32(block.range + f32(f32(target.size * Vars.tilesize) / 2))
+		local xd, yd = f32(self.x - other.x), f32(self.y - other.y)
+		if not (f32(f32(xd * xd) + f32(yd * yd)) < f32(range * range)) then
+			return false
+		end
+	end
+	return not isConstructBuild(other)
 end
 
 function LogicBuild.shouldShowConfigure(self: any, _player: any): boolean
@@ -880,7 +912,7 @@ end
 
 function LogicBuild.buildConfiguration(self: any, table: any)
 	table
-		:imageButton("pencil", "cleari", nil, function()
+		:button(Icon.pencil, Styles.cleari, function()
 			self:showEditDialog()
 		end)
 		:size(40)

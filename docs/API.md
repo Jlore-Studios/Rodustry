@@ -33,13 +33,18 @@ world:close()
 | `createWorld(options)` | Makes a world and starts its game. An option that can't be is an error that says which and why, and leaves nothing behind. |
 | `loadWorld(data, options?)` | Makes a world that goes on where a save left off ("Maps and saves", below). `options` is `{ seed? }`. |
 | `readMap(data)` | What a map's file or a save says of itself, or `nil` and what is wrong with it. |
+| `useFiles(read)` | Before the first world: how to read the game's own files. `read(path)` returns the bytes of a file of Mindustry's `core/assets` (`"baseparts/x.msch"`), or `nil`. Worlds play without, but for what needs one, which says so. |
 | `settleClasses()` | Once, after a server's first `createWorld`: a tick takes up to a tenth less from then on, in this and every later world. The game plays the same. Not for a test that replaces a method of a class: the classes below it no longer see that. |
+| `readSchematic(text)`, `writeSchematic(schematic)` | Mindustry's schematics, as plain data and back ("Schematics", below), or `nil` and what is wrong. |
 | `readPack(text)` | What a content pack says of itself ("Packs", below), or `nil` and what is wrong with it. |
 
 A Luau VM holds one world at a time, because the port keeps its game in statics, as upstream does. Close one before you
 create the next. The first takes a second or two, for the content; the others only as long as their map (0.07 s for 100 by 100).
 
 ## Options
+
+What a world is made of is one of three: a `map` to make, a `map` that is a file's bytes, or a `mode` of Rodustry's own, which
+brings its maps.
 
 - `map`: a buffer of one of Mindustry's map files ("Maps and saves", below), or what to make one of. Positions are tiles,
   from 0, and names are upstream's (`"core-shard"`).
@@ -49,7 +54,8 @@ create the next. The first takes a second or two, for the content; the others on
     are overlays.
   - `blocks`: a list of `{ block, x, y, rotation?, team? }`, put down in order. `rotation` is 0 to 3, from the right,
     counterclockwise. `team` is `"sharded"` unless said. A block that sticks out of the map is refused.
-- `mode`: upstream's `Gamemode`, `"survival"` (the default), `"sandbox"`, `"attack"` or `"pvp"`.
+- `mode`: upstream's `Gamemode`, `"survival"` (the default), `"sandbox"`, `"attack"` or `"pvp"`, or one of Rodustry's own,
+  `"hexPvp"` or `"towerDefense"`, which take other options ("Rounds", below).
 - `rules`: fields of upstream's `Rules`, set after the mode's: numbers, booleans and strings, `defaultTeam` and `waveTeam` by
   name, `loadout`, amounts by item, and `teams`, a team's own rules by its name
   (`{ crux = { buildAi = false } }`, upstream's `TeamRule`). The waves are upstream's default ones, or the map file's.
@@ -68,8 +74,10 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 | `join(options)`, `leave(id)`, `players()` | Lets a player in or out, and lists those who play. |
 | `packets(id)` | The bytes for a player's client since the last call ("Clients", below). |
 | `apply(id, intent)` | Does what a player asks, or says why not. |
-| `status()` | `tick`, `wave`, `waveCountdown` (ticks), `enemies`, `gameOver`, `paused`, `units`, `buildings`, and `teams`, those with a core. |
+| `startRound(which?)`, `hexes()` | For modes that play in rounds ("Rounds", below). |
+| `status()` | `tick`, `wave`, `waveCountdown` (ticks), `enemies`, `gameOver`, `paused`, `units`, `buildings`, `teams`, those with a core, and `round` in a mode that plays in them. |
 | `events()` | What happened since the last call, in order. |
+| `schematicPlans(schematic, x, y, rotation?)` | What to build for a schematic ("Schematics", below). |
 | `packs()` | The content packs in it ("Packs", below). |
 | `hash()` | A string that stands for the whole state. Worlds with the same one are the same game, and stay so if stepped alike. |
 | `save()` | The game now, as a buffer of a file that `loadWorld` and Mindustry read ("Maps and saves", below). |
@@ -85,6 +93,47 @@ Events have a `type` and the `tick` they came in:
 - `roundOver`, once a world: the `winner`, the `wave`, and `placements`, a list of places from first to last, each a list of
   teams. After the winner come the teams that still have a core, then those that are out, the last to go first. Teams that
   went in the same tick share a place. The world can still be stepped.
+
+## Rounds: Hex PvP and Tower Defense
+
+```lua
+local world = Rodustry.createWorld({ mode = "hexPvp", config = { rings = 2 }, seed = 7 })
+local world = Rodustry.createWorld({ mode = "towerDefense" })
+```
+
+These two modes make their maps themselves and play round after round in one world. Their rules are in
+[lanes/game.md](lanes/game.md). They take `seed`, `packs` and `rules` (set after the mode's, in every round), and no `map` or
+`planets`, for `config` has a `planet`. Packs are there before the mode's rules, so `config` can name what is in them:
+
+- `config`: changes to the mode's numbers, by the names in `src/core/modes/HexConfig.luau` and `TowerConfig.luau`.
+- `maps`, for `"towerDefense"`: the maps it plays in turn, as `TowerMaps.luau` writes them.
+- `round`: what the first round is, as `startRound` takes it.
+
+The first round is on when `createWorld` returns. When one is over the world can still be stepped, and nothing else begins
+until the host calls `world:startRound(which?)`. `which` is the round's seed in `"hexPvp"` (drawn from the world's if nil) and
+a map's name in `"towerDefense"` (the next one if nil). Everyone who is there plays in it. A round that is still on ends
+without a result. A player with a client is sent the new world, isn't in `players()` meanwhile, and is back when their
+client says `connectConfirm` again. `tick` starts over with each round.
+
+- The mode gives out the teams, so `join` takes no `team`. In `"hexPvp"` a player for whom no hex is free watches.
+- `status().round` is `{ mode, number, running, elapsed }`, with `left` (ticks) in `"hexPvp"`, and `map` and `cleared` (waves)
+  in `"towerDefense"`.
+- `world:hexes()` lists every hex as `{ x, y, team }`: its middle tile and who holds it. Hex 0 of an event is the first.
+
+Their events, besides `wave`, `joined`, `left` and `chat` (`teamOut` and `roundOver` don't come):
+
+- `roundStart`: `round` (its number), `mode`, and its `seed` or `map`.
+- `hexCaptured`: `hex` went `from` one team `to` another. A player's first hex counts.
+- `playerOut`: `player` lost their last hex, or left. `team`, and `hexes`, how many they held on leaving.
+- `hexRoundOver`: `round`, `reason` (`"timer"`, `"lastPlayer"`, or `"empty"`), `elapsed`, and `placements`, best first:
+  `{ player, name, team, place, hexes, fell? }`. Those who did as well share a `place`. `fell` is when they were out.
+- `coreReached`: an enemy got through. `unit` (its id), `unitType` and the `damage` to the core.
+- `towerRoundOver`: the core fell. `round`, `map`, `elapsed`, `waves` (how many were cleared) and `players`.
+- `breakVote`, `breakVoteOver`: a vote for the building at `x`, `y`, called by `player`: `needed` votes pass it, and it `passed`
+  or not.
+
+In `"towerDefense"` only the player who began a block takes it down, unless a vote opens it to all: the intents `breakVote`
+and `castBreakVote`.
 
 ## Maps and saves
 
@@ -108,13 +157,16 @@ world = Rodustry.loadWorld(saved, { seed = 43 })
   fires, puddles, weather. It holds no players, bullets or random state. So a world that is loaded goes on from the same
   place, but isn't the same to the bit as one that was never saved. The same save and seed always go on alike.
 - Players aren't in a world that was loaded until they join again.
+- A save of a world in `"hexPvp"` or `"towerDefense"` holds the map as it stands, not the rounds: it loads as a world without
+  them, where `startRound` is an error.
 - A map's file can bring content of its own, and `packs` adds to it: the map's comes first. A save holds the content of its
   world's packs, so `loadWorld` takes none. `packs()` doesn't list it then, and the packs' sprites aren't in the file.
 - A file that can't be read, is larger than 800 a side, or has no core (a map) is an error that says so and leaves nothing
   behind. The size is checked as the tiles are read, whatever the file's head says. Nothing bounds how many buildings and
   units a file has within that, so give players' own files a limit of their own.
 - Some of Mindustry's maps have a team that builds its own bases (`buildAi`), out of the game's `basepartnames` and
-  `baseparts/`. Where the host doesn't serve them, such a map is refused, unless a rule turns that off.
+  `baseparts/`. Give those to `useFiles`; without them such a map is refused, unless a rule turns that off.
+- A map's file takes longer to start than a made one of its size, about a second for 200 by 200.
 
 ## Packs
 
@@ -224,14 +276,35 @@ the same names. A tile is `{ x, y }`, a building any tile it is on, a unit its i
 | `menuChoose` | `menuId`, `option` |
 | `textInputResult` | `textInputId`, `text?` (left out: they closed it) |
 | `pingLocation` | `x`, `y`, `text?` |
+| `breakVote` | `tile`: calls a vote to let anyone take this building down (`"towerDefense"`) |
+| `castBreakVote` | `yes` (true or false) |
 | `sendChatMessage` | `message`. One that starts with `/` is a command (`/help`). |
 
 - A plan is `{ x, y, block, rotation?, config? }` or `{ x, y, breaking = true }`, up to 20 of them. Send them again with each
   `clientSnapshot` until they are done.
 - A `value` or `config` is a text, a whole number, a boolean, nothing, or one of `{ item = "sand" }`, `{ liquid }`, `{ block }`,
-  `{ unit }` (a type), `{ command }`, `{ point = { x, y } }`, `{ points = { { x, y }, ... } }` and `{ bytes = buffer }`.
+  `{ unit }` (a type), `{ command }`, `{ point = { x, y } }`, `{ points = { { x, y }, ... } }`, `{ ints = { 1, ... } }` and
+  `{ bytes = buffer }`.
 - Send a `clientSnapshot` a few times a second. How far a player may go in one depends on the time since the last, as
   upstream checks it.
+
+## Schematics
+
+`Rodustry.readSchematic(text)` takes the text that Mindustry's players copy and paste, and gives `{ name?, description?, labels,
+tags, width, height, blocks }`. `blocks` is a list of `{ block, x, y, rotation, config? }`: `x` and `y` are a block's origin tile
+from the bottom left, and `config` is an intent's. `tags` is anything else it says of itself, texts by name.
+`Rodustry.writeSchematic(schematic)` takes the same and gives a text that Mindustry reads. Neither needs a world. With one open,
+the content of its packs counts too.
+
+- Both give `nil` and a sentence if it can't be: a text may come from anyone. A schematic is up to 128 by 128, as upstream's,
+  and a text up to 1,000,000 letters.
+- A block that isn't in the game is left out, as in upstream.
+- `name`, `description`, `labels` and `tags` are a player's texts. So may a `config` be (a message block's). Filter them before
+  anyone else sees them.
+
+`world:schematicPlans(schematic, x, y, rotation?)` gives the plans for one with its middle at a tile, turned by `rotation`
+quarters counterclockwise. They are a `clientSnapshot`'s, in the order that upstream's client builds them, without what nobody can
+build. Send them 20 at a time. Whether each may be built there is the game's to say, as for any plan.
 
 ## Clients: what the server sends, as bytes
 
@@ -275,5 +348,3 @@ What to count on:
 - A player's plans shown to their team (`clientPlanSnapshot`), and menus built by a server (`menuBuilderChoose`).
 - Deltas inside the snapshots' buffers.
 - Appearance: a skin id and a name-style id per unit, building and player, which the renderer reads.
-- The Hex PvP and Tower Defense presets, and the hexes each team holds in a round's result.
-- Schematics: encode and decode Mindustry schematic strings.

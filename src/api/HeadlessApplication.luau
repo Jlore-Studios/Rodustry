@@ -32,7 +32,7 @@ local HeadlessApplication: any = setmetatable({}, Application :: any)
 HeadlessApplication.__index = HeadlessApplication
 
 -- Takes Core's fields over, as Java's constructor does. init() then starts the listeners.
-function HeadlessApplication.new(listener: any, settings: any?): any
+function HeadlessApplication.new(listener: any, store: any?): any
 	local self: any = setmetatable({
 		listeners = Seq.new(),
 		runnables = TaskQueue.new(),
@@ -41,7 +41,7 @@ function HeadlessApplication.new(listener: any, settings: any?): any
 	}, HeadlessApplication)
 	self:addListener(listener)
 
-	Core.settings = if settings == nil then MockSettings.new() else settings
+	Core.settings = if store == nil then MockSettings.new() else store
 	Core.app = self
 	Core.files = MockFiles.new()
 	Core.audio = MockAudio.new()

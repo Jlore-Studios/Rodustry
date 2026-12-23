@@ -224,21 +224,28 @@ public class VectorsMod{
     /** The fields that aren't @Nullable and that a new instance has null, by class. */
     static final Map<Class<?>, String> NULLS = new HashMap<>();
 
+    /** A class's constructor of no arguments, or else of a name, or null. Java lists a class's constructors in no set order. */
+    static Constructor<?> maker(Class<?> c){
+        Constructor<?> named = null;
+        for(Constructor<?> k : c.getDeclaredConstructors()){
+            if(k.getParameterCount() == 0) return k;
+            if(k.getParameterCount() == 1 && k.getParameterTypes()[0] == String.class) named = k;
+        }
+        return named;
+    }
+
     /** A new instance of a class by its constructor of no arguments or of a name. Null if it has neither, or it throws: then no pack can make one. */
     static Object made(Class<?> c){
         if(c.isInterface() || c.isEnum() || Modifier.isAbstract(c.getModifiers()) || opaque(c) || Throwable.class.isAssignableFrom(c)) return null;
-        for(Constructor<?> k : c.getDeclaredConstructors()){
-            boolean named = k.getParameterCount() == 1 && k.getParameterTypes()[0] == String.class;
-            if(!named && k.getParameterCount() != 0) continue;
-            try{
-                k.setAccessible(true);
-                return named ? k.newInstance("made") : k.newInstance();
-            }catch(ReflectiveOperationException t){
-                System.out.println("VectorsMod: can't make " + c.getName() + ": " + t.getCause());
-                return null;
-            }
+        Constructor<?> k = maker(c);
+        if(k == null) return null;
+        try{
+            k.setAccessible(true);
+            return k.getParameterCount() == 1 ? k.newInstance("made") : k.newInstance();
+        }catch(ReflectiveOperationException t){
+            System.out.println("VectorsMod: can't make " + c.getName() + ": " + t.getCause());
+            return null;
         }
-        return null;
     }
 
     /** Finds NULLS, each instance made with a copy of the base content, then writes mod-parser.json: in a headless game with the base content made. */
@@ -437,6 +444,13 @@ public class VectorsMod{
             "unit", "bad-block", "{requirements: {block: 'copper-wall'}}", "unit", "bad-ability", "{abilities: [{type: 'Nonsense'}]}", "unit", "no-ability", "{abilities: [{radius: 2}]}",
             "unit", "bad-weapon", "{weapons: [{name: 'x', bullet: null}]}", "unit", "bad-command", "{defaultCommand: 3}", "unit", "no-command", "{defaultCommand: 'nothing'}",
             "unit", "templated", "{template: 'UnitType', health: 6}"},
+        {"templates", "", "unit", "rocket", "{template: 'MissileUnitType', health: 6}", "unit", "plane", "{template: 'MissileUnitType', type: 'flying'}",
+            "unit", "tank", "{template: 'TankUnitType', type: 'tank'}", "unit", "tankless", "{template: 'TankUnitType'}", "unit", "erekir", "{template: 'ErekirUnitType', type: 'mech'}",
+            "unit", "neoplasm", "{template: 'NeoplasmUnitType'}", "unit", "wrong", "{template: 'Nonsense'}", "unit", "wrong-type", "{template: 'MissileUnitType', type: 3}"},
+        {"nothing there", "", "block", "slash", "{type: 'Wall', requirements: ['/']}", "block", "slash-liquid", "{type: 'GenericCrafter', consumes: {liquid: '/'}}",
+            "block", "slash-payload", "{type: 'UnitAssembler', plans: [{unit: 'dagger', time: 60, requirements: ['/']}]}",
+            "block", "no-other", "{type: 'PowerTurret', shootType: {damage: 1}, drawer: {type: 'DrawTurret', parts: [{progress: {type: 'reload', op: 'add'}}]}}",
+            "block", "no-amount", "{type: 'PowerTurret', shootType: {damage: 1}, drawer: {type: 'DrawTurret', parts: [{progress: {type: 'reload', op: 'delay'}}]}}"},
         {"unit patch", "", "unit", "dagger", "{health: 1, weapons: {add: [{name: 'extra', bullet: {damage: 5}}]}}", "unit", "flare", "{immunities: {add: ['burning']}, weapons: []}"},
         {"unit waves", "", "unit", "surfer", "{type: 'naval', waves: [{end: 10, unitScaling: 2, max: 5}, {begin: 12, effect: 'boss'}]}"},
         {"controllers", "", "unit", "brained", "{type: 'legs', controller: 'GroundAI'}", "unit", "minded", "{type: 'legs', aiController: 'SuicideAI', defaultController: 'BuilderAI'}",
@@ -545,6 +559,12 @@ public class VectorsMod{
             + ", \"root\": " + TechTree.roots.contains(node) + ", \"requirements\": " + list(costs) + ", \"objectives\": " + list(objectives) + "}";
     }
 
+    /** The classes of the unit a type's constructor makes, of its controller for one, and of its AI. */
+    static String makes(mindustry.type.UnitType type){
+        mindustry.gen.Unit unit = type.constructor.get();
+        return list(Arrays.asList(quote(unit.getClass().getName()), quote(type.controller.get(unit).getClass().getName()), quote(type.aiController.get().getClass().getName())));
+    }
+
     static String packs() throws Exception{
         ContentDump.findFields();
         List<String> log = new ArrayList<>(), heard = new ArrayList<>();
@@ -609,7 +629,7 @@ public class VectorsMod{
                 List<String> fields = new ArrayList<>();
                 for(var e : held(c).entrySet()) if(!e.getValue().equals(entry.getValue().get(e.getKey()))) fields.add(quote(e.getKey()) + ": " + e.getValue());
                 results.add("{\"ref\": " + quote(ContentDump.ref(c)) + ", \"id\": " + c.id + ", \"class\": " + quote(c.getClass().getName()) + ", \"mod\": " + (c.minfo.mod != null) + ", \"file\": " + quote(c.minfo.sourceFile == null ? null : c.minfo.sourceFile.name())
-                    + ", \"error\": " + quote(unhashed(c.minfo.error)) + ", \"thrown\": " + chain(c.minfo.baseError) + ", \"tech\": " + (c instanceof UnlockableContent u ? tech(u) : "null") + ", \"fields\": {" + String.join(", ", fields) + "}}");
+                    + ", \"error\": " + quote(unhashed(c.minfo.error)) + ", \"thrown\": " + chain(c.minfo.baseError) + ", \"tech\": " + (c instanceof UnlockableContent u ? tech(u) : "null") + (c instanceof mindustry.type.UnitType u ? ", \"makes\": " + makes(u) : "") + ", \"fields\": {" + String.join(", ", fields) + "}}");
             }
             List<String> groups = new ArrayList<>();
             for(int i = waves; i < Vars.waves.get().size; i++){

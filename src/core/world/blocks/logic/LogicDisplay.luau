@@ -32,6 +32,7 @@ local Fill = require("../../../arc/graphics/g2d/Fill")
 local FrameBuffer = require("../../../arc/graphics/gl/FrameBuffer")
 local Integer = require("../../../java/Integer")
 local JavaEnum = require("../../../java/JavaEnum")
+local lazy = require("../../../java/lazy")
 local LAccess = require("../../../logic/LAccess")
 local Lines = require("../../../arc/graphics/g2d/Lines")
 local LongQueue = require("../../../arc/struct/LongQueue")
@@ -47,6 +48,11 @@ local Vars: any = require("../../../Vars")
 local Blending = require("../../../arc/graphics/Blending")
 
 local f32 = Num.f32
+
+-- The executor's module needs this one, so it loads on first use (CLAUDE.md, rule 3).
+local LExecutor = lazy(function(): any
+	return (require :: any)("../../../logic/LExecutor")
+end)
 
 local LogicDisplay = setmetatable({}, Block)
 LogicDisplay.__index = LogicDisplay
@@ -213,9 +219,7 @@ function LogicDisplayBuild.drawable(self: any, exec: any): boolean
 end
 
 function LogicDisplayBuild.drawLongSeq(self: any, graphicsBuffer: any)
-	-- On first use: the executor's module needs this one.
-	local LExecutor = (require :: any)("../../../logic/LExecutor")
-	local added = math.min(graphicsBuffer.size, LExecutor.maxDisplayBuffer - self.commands.size)
+	local added = math.min(graphicsBuffer.size, LExecutor().maxDisplayBuffer - self.commands.size)
 
 	for i = 0, added - 1 do
 		self.commands:addLast(graphicsBuffer:get(i))

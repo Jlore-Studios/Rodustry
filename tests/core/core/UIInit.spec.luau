@@ -44,8 +44,8 @@ local FRAMES = 30
 
 local BUNDLE = { ["unit.billions"] = "b", ["unit.millions"] = "mm", ["unit.thousands"] = "kk" }
 
--- The dialogs that init has only a stand-in for. A change that ports one takes it out of here.
-local ABSENT = {
+-- The dialog that init has only a stand-in for: a link that Roblox doesn't allow.
+local LEFT_OUT = {
 	discord = "DiscordDialog",
 }
 -- The parts that aren't elements, whose class is their module.
@@ -98,15 +98,15 @@ local function play(case: string, mobile: boolean)
 			for _, part in parts do
 				local field, class = part[1], part[2]
 				local value = ui[field]
-				if ABSENT[field] ~= nil then
-					assert.equal(ABSENT[field], class)
+				if LEFT_OUT[field] ~= nil then
+					assert.equal(LEFT_OUT[field], class)
 					assert.equal(value:isShown(), false)
 					assert.errors(function()
 						value:show()
-					end, `not yet ported ({class}.show)`)
+					end, `left out ({class}.show)`)
 					assert.errors(function()
 						value.titleTable = nil
-					end, `not yet ported ({class}.titleTable)`)
+					end, `left out ({class}.titleTable)`)
 				elseif PARTS[field] ~= nil then
 					local module = require(`../../../src/core/ui/fragments/{PARTS[field]}`) :: any
 					assert.equal(getmetatable(value) == module, true, field)

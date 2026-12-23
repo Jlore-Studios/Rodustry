@@ -135,6 +135,42 @@ return {
 		assert.equal(limit:take("new", 1, 1.5), true)
 	end,
 
+	["the buckets of players who left go once they are full again"] = function()
+		local limit = RateLimit.new(3, 2)
+		local function buckets(): number
+			local many = 0
+			for _ in limit.buckets do
+				many += 1
+			end
+			return many
+		end
+		assert.equal(limit:take("spent", 3, 0), true)
+		limit:drain("deep", 1000, 0)
+		for i = 1, 198 do
+			assert.equal(limit:take(i, 1, 0), true)
+		end
+		assert.equal(buckets(), 200)
+		-- All but two are full by now, and one that isn't is as it was.
+		assert.equal(limit:take("new", 1, 1), true)
+		assert.equal(buckets(), 3)
+		assert.equal(limit:take("spent", 3, 1), false)
+		assert.equal(limit:take("spent", 2, 1), true)
+		-- When nobody's is full, all stay.
+		for i = 1, 1000 do
+			limit:take(i, 3, 1)
+		end
+		assert.equal(buckets(), 1003)
+		limit:forget("nobody")
+		limit:forget("new")
+		assert.equal(buckets(), 1002)
+		assert.equal(limit.count, 1002)
+		-- However long it goes on.
+		for i = 1, 100000 do
+			limit:take(-i, 1, 2 + i)
+		end
+		assert.truthy(buckets() <= 410, tostring(buckets()))
+	end,
+
 	["a text is filtered for its reader, and hidden when it can't be"] = function()
 		local world = host.new()
 		local asked = {}
@@ -290,13 +326,14 @@ return {
 			end)
 		end
 		local big, large = bytes(100000, 6), bytes(1500, 7)
-		link:send("me", 1, {
+		local loose = link:send("me", 1, {
 			{ data = bytes(20, 1), reliable = false },
 			{ data = big, reliable = true },
 			{ data = bytes(30, 2), reliable = false },
 			{ data = large, reliable = false },
 			{ data = bytes(3, 3), reliable = true },
 		})
+		assert.equal(loose, 20 + 30 + 1500)
 		link:send("you", 1, { { data = bytes(3, 1), reliable = true } })
 		link:send("me", 2, { { data = bytes(3, 1), reliable = true }, { data = bytes(3, 1), reliable = false } })
 		link:send("me", 1, {})

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/UI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: the dialogs no lane has ported yet stand in for themselves, and labels wait for WorldLabel.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: DiscordDialog, a link out of Roblox, is left out: a stand-in that is never shown.
 
 -- The game's user interface: its fragments and dialogs, and the messages anything can show.
 --
@@ -12,9 +12,9 @@
 -- - init requires what it makes as it makes it, since the fragments and dialogs use this module.
 -- - init lets a host rest (Threads.rest) between the dialogs, which take long to make.
 -- - printed and shown are the port's own: Roblox has every text filtered that another player sees.
--- - Not yet ported: the dialogs that init makes with absent(name). Each says it isn't shown, which it never is, and
---   errors on anything else. The change that ports one requires it in its place. PerfCounter's timing of update is left
---   out with the rest of its (Logic's header).
+-- - DiscordDialog opens a link that Roblox doesn't allow, so leftOut(name) stands for it: it isn't shown, which it never
+--   is, and errors on anything else. A host removes the menu's button for it. PerfCounter's timing of update is left out
+--   with the rest of its (Logic's header).
 local Actions = require("../arc/scene/actions/Actions")
 local Align = require("../arc/util/Align")
 local ClickListener = require("../arc/scene/event/ClickListener")
@@ -67,18 +67,18 @@ export type UI = any
 -- Float.MAX_VALUE
 local FLOAT_MAX = 3.4028234663852886e38
 
--- What stands for a dialog that isn't ported yet.
-local function absent(name: string): any
+-- What stands for a dialog that is left out.
+local function leftOut(name: string): any
 	return setmetatable({
 		isShown = function(): boolean
 			return false
 		end,
 	}, {
 		__index = function(_, key: any): never
-			return error(`UI: not yet ported ({name}.{key})`, 0)
+			return error(`UI: left out ({name}.{key})`, 0)
 		end,
 		__newindex = function(_, key: any): never
-			return error(`UI: not yet ported ({name}.{key})`, 0)
+			return error(`UI: left out ({name}.{key})`, 0)
 		end,
 	})
 end
@@ -229,7 +229,7 @@ function UI.init(self: UI)
 	self.restart = (require :: any)("../ui/dialogs/GameOverDialog").new()
 	self.join = (require :: any)("../ui/dialogs/JoinDialog").new()
 	Threads.rest()
-	self.discord = absent("DiscordDialog")
+	self.discord = leftOut("DiscordDialog")
 	self.load = (require :: any)("../ui/dialogs/LoadDialog").new()
 	self.custom = (require :: any)("../ui/dialogs/CustomGameDialog").new()
 	Threads.rest()

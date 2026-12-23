@@ -4,6 +4,7 @@
 local assert = require("../../assert")
 local keep = require("../../keep")
 local players = require("../../players")
+local Core = require("../../../src/core/arc/Core") :: any
 local Events = require("../../../src/core/arc/Events")
 local EventType = require("../../../src/core/game/EventType")
 local Log = require("../../../src/core/arc/util/Log") :: any
@@ -30,6 +31,8 @@ end
 function provider.connectClient(_: any, ip: string, port: number, success: () -> ())
 	if ip == "" then
 		error(Throwable.new("java.net.ConnectException", "Connection refused"), 0)
+	elseif ip == "bad" then
+		error(Throwable.new("java.lang.IllegalArgumentException", "port out of range"), 0)
 	end
 	table.insert(happened, `connect {ip} {port}`)
 	success()
@@ -122,11 +125,46 @@ tests["a client connects and disconnects"] = function()
 	net:connect("", 1, function() end)
 	assert.truthy(string.find(took(), "Connection refused"))
 	assert.equal(states(net), { false, false, false })
+	-- Java's connect catches an IOException, and no other.
+	assert.errors(function()
+		net:connect("bad", 1, function() end)
+	end, "port out of range")
+	assert.equal(took(), "")
+	assert.equal(states(net), { false, false, false })
 	net:setClientConnected()
 	assert.equal(states(net), { true, false, true })
 	net:dispose()
 	assert.equal(took(), "disconnect\nclose")
 	assert.equal(states(net), { false, false, false })
+end
+
+tests["a provider's exception is shown on the application's next turn, some as an IOException"] = function()
+	local net = launch()
+	local posted: { () -> () } = {}
+	Core.app = {
+		post = function(_: any, run: () -> ())
+			table.insert(posted, run)
+		end,
+	}
+	local shown: { any } = {}
+	net.showError = function(_: any, e: any)
+		table.insert(shown, e)
+	end :: any
+	local cases = {
+		{ "arc.net.ArcNetException", "java.io.IOException: mismatch" },
+		{ "java.nio.channels.ClosedChannelException", "java.io.IOException: alreadyconnected" },
+		{ "java.nio.channels.ClosedByInterruptException", "java.io.IOException: alreadyconnected" },
+		{ "java.net.SocketTimeoutException", "java.net.SocketTimeoutException: why" },
+		{ "java.lang.IllegalStateException", "java.lang.IllegalStateException: why" },
+	}
+	for i, case in cases do
+		local e = Throwable.new(case[1], "why")
+		net:handleException(e)
+		assert.equal(#shown, i - 1, "nothing is shown yet")
+		posted[i]()
+		assert.equal(shown[i]:toString(), case[2])
+		assert.truthy(shown[i] == e or shown[i]:getCause() == e, "the exception, or its cause")
+	end
 end
 
 tests["a server sends to all, to some or to all but one, and a client to the server"] = function()
@@ -270,4 +308,4 @@ tests["without a host's provider nobody can connect"] = function()
 	assert.equal(net:getConnectFilter(), nil)
 end
 
-return keep({ Vars, Log, Remote }, tests)
+return keep({ Vars, Log, Remote, Core }, tests)

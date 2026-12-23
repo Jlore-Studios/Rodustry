@@ -58,6 +58,8 @@ export type World = {
 	date: number?,
 	-- Roblox's task, as far as the test needs it.
 	task: any,
+	-- Lune's own, if the test doesn't put another clock in it.
+	os: any,
 	load: (path: string) -> any,
 }
 
@@ -83,6 +85,7 @@ function host.new(): World
 			end
 		end,
 	}
+	world.os = os
 	world.replicated = {}
 	local objects = 0
 	world.services = {
@@ -124,6 +127,7 @@ function host.new(): World
 					return { UnixTimestampMillis = world.date or Time.millis() }
 				end,
 			},
+			os = world.os,
 			print = function() end,
 			warn = function(...: any)
 				table.insert(world.warnings, table.concat({ ... } :: { any }, " "))

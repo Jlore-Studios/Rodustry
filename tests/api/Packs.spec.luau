@@ -8,6 +8,9 @@ local ByteArrayInputStream = require("../../src/core/java/ByteArrayInputStream")
 local ByteArrayOutputStream = require("../../src/core/java/ByteArrayOutputStream")
 local ContentType = require("../../src/core/ctype/ContentType") :: any
 local Core = require("../../src/core/arc/Core")
+local DataInputStream = require("../../src/core/java/DataInputStream") :: any
+local DataOutputStream = require("../../src/core/java/DataOutputStream") :: any
+local Effect = require("../../src/core/entities/Effect") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
 local Host = require("../../src/api/Host")
 local Items = require("../../src/core/content/Items") :: any
@@ -17,8 +20,11 @@ local NetworkIO = require("../../src/core/net/NetworkIO")
 local PackSprites = require("../../src/view/PackSprites")
 local Packs = require("../../src/api/Packs")
 local Player = require("../../src/core/entities/Player") :: any
+local Reads = require("../../src/core/arc/util/io/Reads") :: any
 local Sprites = require("../../src/view/Sprites")
+local TypeIO = require("../../src/core/io/TypeIO") :: any
 local Vars = require("../../src/core/Vars") :: any
+local Writes = require("../../src/core/arc/util/io/Writes") :: any
 local assert = require("../assert")
 local keep = require("../keep")
 
@@ -228,6 +234,47 @@ return keep({ Core, Vars }, {
 		assert.equal(played(with({}), 100), plain)
 	end),
 
+	["a pack's effects have ids after the game's, the same ones in every world, and go with it"] = closing(function()
+		create(with({})):close()
+		local before = #Effect.all
+		local text = pack([=["content": [
+			{"type": "block", "name": "popper", "data": {"type": "ItemTurret", "category": "turret", "requirements": ["copper/1"],
+				"shootEffect": {"type": "ParticleEffect", "lifetime": 17, "particles": 9}, "ammoTypes": {"copper": {"damage": 1}}}},
+			{"type": "block", "name": "thrower", "data": {"type": "PayloadMassDriver", "category": "units", "requirements": ["copper/1"]}},
+			{"type": "block", "name": "nest", "data": {"type": "UnitFactory", "category": "units", "requirements": ["copper/1"],
+				"plans": [{"unit": "dagger", "requirements": ["copper/2"]}]}},
+			{"type": "unit", "name": "gnat", "data": {"type": "mech"}}
+		]]=])
+		local ids: { { number } } = {}
+		for run = 1, 2 do
+			local world = create(using({ text }))
+			local function block(name: string): any
+				return Vars.content:block("dp-" .. name)
+			end
+			local effects = {
+				block("popper").shootEffect,
+				block("thrower").transferEffect,
+				Vars.content:unit("dp-gnat").treadEffect,
+			}
+			assert.equal(effects[1].lifetime, 17)
+			assert.equal(effects[2].lifetime, 11)
+			assert.equal(block("nest").plans:first().time, 0, "a plan without a time")
+			ids[run] = {}
+			for i, effect in effects do
+				assert.truthy(effect.id >= before, `{effect.id} is one of the game's`)
+				ids[run][i] = effect.id
+				-- As a server sends it.
+				local out = ByteArrayOutputStream.new()
+				TypeIO.writeEffect(Writes.get(DataOutputStream.new(out)), effect)
+				local read = Reads.get(DataInputStream.new(ByteArrayInputStream.new(out:toByteArray())))
+				assert.truthy(rawequal(TypeIO.readEffect(read), effect), "it is read as another effect")
+			end
+			world:close()
+			assert.equal(#Effect.all, before)
+		end
+		assert.equal(ids[1], ids[2])
+	end),
+
 	["a pack for planets that the world doesn't allow isn't in it"] = closing(function()
 		local world = create(using({ ORE, TIN }, { planets = { "serpulo" } }))
 		assert.equal(#world:packs(), 1)
@@ -264,6 +311,45 @@ return keep({ Core, Vars }, {
 		create(using({ text }, { planets = { "erekir" } }))
 		assert.equal(Items.copper.cost, 7)
 		assert.truthy(Items.lead.cost ~= 8)
+	end),
+
+	["a preset has its packs in every round, and its config can name what is in them"] = closing(function()
+		local world = create({
+			mode = "towerDefense",
+			config = {
+				core = "core-shard",
+				firstWave = 10,
+				loadout = { { item = "dp-tin", amount = 70 } },
+				waves = { { unit = "dp-gnat", begin = 0, amount = 2 } },
+			},
+			packs = { TIN, ORE },
+			rules = { unitCap = 3 },
+		})
+		for round = 1, 2 do
+			assert.equal(world:status().round.number, round)
+			assert.equal(#world:packs(), 1, "ore is for another planet than the config's")
+			assert.equal({ world:packs()[1].name, world:packs()[1].warnings }, { "tin", {} } :: { any })
+			assert.equal(Blocks.duo.health, 321)
+			assert.equal(Vars.content:item("dp-ore"), nil)
+			assert.equal(Vars.state.rules.unitCap, 3)
+			local core = Vars.state.rules.defaultTeam:core()
+			assert.equal(core.items:get(Vars.content:item("dp-tin")), 70)
+			world:step(30)
+			local gnats = 0
+			for _, unit in Groups.unit do
+				gnats += if unit.type == Vars.content:unit("dp-gnat") then 1 else 0
+			end
+			assert.equal(gnats, 2, `round {round}`)
+			world:startRound()
+		end
+		world:close()
+		assert.equal(Vars.content, nil)
+		assert.truthy(Blocks.duo.health ~= 321)
+
+		-- One that can't be is told as a world's own mode does.
+		assert.errors(function()
+			create({ mode = "hexPvp", config = { rings = 1 }, packs = { "{" } })
+		end, "pack 1")
 	end),
 
 	["a client gets the packs with the world"] = closing(function()

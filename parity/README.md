@@ -101,6 +101,9 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
   - `rand`: the state of `Mathf.rand`. It agrees only when both sides drew the same numbers in the same order, so it
     finds a slip long before anything else shows it. Give it to every scenario.
   - `cores`: each team's core items.
+  - `bases`: what each team has in all: how many buildings, their health, efficiency and power, and the items and liquids
+    in them. For a map whose buildings are too many for `builds`.
+  - `objectives`: whether each of the map's objectives is completed, and the flags that are set.
   - `builds`: every building, by position: team, rotation, health, efficiency, items, liquids, power status.
   - `unitList` and `bulletList`: each unit's and each bullet's place and state, in their group's order. A unit's `ai` is
     the class that drives it, and the one its command gave it: `CommandAI/MinerAI`.

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/SchematicsDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: SchematicInfoDialog.show(schem) is showSchematic, and checkTags takes a schematic or nothing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: SchematicInfoDialog.show(schem) is showSchematic, checkTags takes a schematic or nothing, and SchematicImage's scaling is scalingField.
 
 -- The player's schematics: their pictures, their tags, what is searched for, and what goes in and out as a file or as
 -- text. SchematicImage is a schematic's picture, and SchematicInfoDialog says what one needs.

@@ -64,10 +64,13 @@ function Link.new(onIntent: (player: Player, intent: buffer) -> (), clock: () ->
 end
 
 -- Sends a player what the world has for them (World.packets), in the session their client asked for. What may be lost
--- goes unreliably where Roblox takes it: an unreliable event has room for few bytes.
-function Link.send(self: Link, player: Player, session: number, sent: { { data: buffer, reliable: boolean } })
+-- goes unreliably where Roblox takes it: an unreliable event has room for few bytes. Returns how many bytes
+-- there were of what may be lost, whichever way it went.
+function Link.send(self: Link, player: Player, session: number, sent: { { data: buffer, reliable: boolean } }): number
 	local must: { buffer }, may: { buffer } = {}, {}
+	local loose = 0
 	for _, one in sent do
+		loose += if one.reliable then 0 else buffer.len(one.data)
 		table.insert(if one.reliable or not Frames.fits(one.data) then must else may, one.data)
 	end
 	for _, chunk in Frames.stream(must) do
@@ -76,6 +79,7 @@ function Link.send(self: Link, player: Player, session: number, sent: { { data: 
 	for _, bundle in Frames.bundle(may) do
 		self.remotes.Snapshots:FireClient(player, session, bundle)
 	end
+	return loose
 end
 
 -- Tells every client what the server says of itself. Roblox sends a value only when it is another one.

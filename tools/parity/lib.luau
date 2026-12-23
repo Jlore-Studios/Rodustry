@@ -738,7 +738,6 @@ end
 -- ParityRun.travel().
 local function travel(from: any?, to: any)
 	local logic = (Host.current() :: Host.Host).logic
-	local GameState = require("../../src/core/core/GameState")
 	writeMap(to)
 	if saves:getCurrent() ~= nil and Vars.state:isGame() then
 		saves:getCurrent():save()

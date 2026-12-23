@@ -1,0 +1,457 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Rodustry's own modes as presets of the public API: their rounds, what is told of them, their votes, and that they are
+-- the same for the same seed. What the modes do is in tests/core/modes.
+
+local Api = require("../../src/api")
+local Core: any = require("../../src/core/arc/Core")
+local Vars: any = require("../../src/core/Vars")
+local assert = require("../assert")
+local keep = require("../keep")
+
+local open: { any } = {}
+
+local function closing(fn: () -> ()): () -> ()
+	return function()
+		local ok, err = pcall(fn :: any)
+		for _, world in open do
+			world:close()
+		end
+		table.clear(open)
+		if not ok then
+			error(err, 0)
+		end
+	end
+end
+
+local function hexes(changes: { [string]: any }?): any
+	local options: { [string]: any } = { mode = "hexPvp", config = { rings = 1 }, seed = 3 }
+	for name, value in changes or {} :: { [string]: any } do
+		options[name] = value
+	end
+	local world = Api.createWorld(options :: any)
+	table.insert(open, world)
+	return world
+end
+
+local function field(name: string): any
+	return { name = name, width = 40, height = 30, floor = "stone", path = { { 5, 5 }, { 20, 5 } }, patches = {} }
+end
+
+local function towers(changes: { [string]: any }?, seed: number?): any
+	local config: { [string]: any } = { firstWave = 1000000, core = "core-shard" }
+	for name, value in changes or {} :: { [string]: any } do
+		config[name] = value
+	end
+	local world = Api.createWorld({
+		mode = "towerDefense",
+		config = config,
+		maps = { field("Field"), field("Meadow") },
+		seed = seed,
+	})
+	table.insert(open, world)
+	return world
+end
+
+-- The events of one type, all others dropped.
+local function only(events: { any }, type_: string): { any }
+	local out = {}
+	for _, event in events do
+		if event.type == type_ then
+			table.insert(out, event)
+		end
+	end
+	return out
+end
+
+local function refused(message: string, fn: () -> ())
+	local ok, err: any = pcall(fn)
+	assert.equal({ ok, err }, { false, message } :: { any })
+end
+
+-- The team of a player, by id.
+local function teamOf(world: any, id: string): any
+	for _, player in world:players() do
+		if player.id == id then
+			for _, team in Vars.state.teams:getActive() do
+				if team.team.name == player.team then
+					return team.team
+				end
+			end
+		end
+	end
+	return error(`no team of {id}'s`)
+end
+
+-- Has a player's team take the core of another's.
+local function take(world: any, by: string, from: string)
+	local core = teamOf(world, from):core()
+	core.iframes = 0
+	core:damageTeam(teamOf(world, by), core.health + 1)
+end
+
+-- What a player builds or takes down, for this many ticks.
+local function builds(world: any, id: string, plan: any, ticks: number)
+	for _ = 1, ticks // 5 do
+		assert.equal({ world:apply(id, { type = "clientSnapshot", plans = { plan }, building = true }) }, { true })
+		world:step(5)
+	end
+end
+
+return keep({ Core, Vars }, {
+	["hexPvp gives each player a hex, and tells who holds which"] = closing(function()
+		local world = hexes()
+		assert.equal(world:status().round, {
+			mode = "hexPvp",
+			number = 1,
+			running = true,
+			elapsed = 0,
+			left = 45 * 60 * 60,
+		})
+		local first = world:events()
+		assert.equal(#first, 1)
+		assert.equal(
+			{ first[1].type, first[1].round, first[1].mode, first[1].tick },
+			{ "roundStart", 1, "hexPvp", 0 } :: { any }
+		)
+		assert.equal(#world:hexes(), 7)
+		for _, hex in world:hexes() do
+			assert.equal(hex.team, world:hexes()[1].team, "nobody's")
+			assert.equal(Vars.world:build(hex.x, hex.y).block.name, "core-shard")
+		end
+
+		world:join({ id = "a", name = "Ana" })
+		world:join({ id = "b", name = "Bo" })
+		world:step(5)
+		local events = world:events()
+		local joined, captured = only(events, "joined"), only(events, "hexCaptured")
+		assert.equal({ #joined, #captured, #events }, { 2, 2, 4 })
+		for i, id in { "a", "b" } do
+			local player = world:players()[i]
+			assert.equal({ player.id, player.team, player.unit ~= nil }, { id, joined[i].team, true } :: { any })
+			assert.equal(captured[i].to, player.team)
+			assert.equal(world:hexes()[captured[i].hex + 1].team, player.team)
+		end
+		local round = world:status().round
+		assert.equal({ round.elapsed, round.left }, { 5, 45 * 60 * 60 - 5 })
+		for _, value in { world:status(), round, world:hexes(), world:hexes()[1], events, events[1] } :: { any } do
+			assert.truthy(table.isfrozen(value))
+		end
+	end),
+
+	["a round ends with everyone's place, and the next has everyone back"] = closing(function()
+		local world = hexes()
+		for _, id in { "a", "b", "c" } do
+			world:join({ id = id, name = string.upper(id) })
+		end
+		world:step(5)
+		world:events()
+		local teams = {}
+		for i, player in world:players() do
+			teams[i] = player.team
+		end
+		world:leave("c")
+		world:step(3)
+		take(world, "a", "b")
+		world:step(2)
+		local events = world:events()
+		assert.equal(only(events, "teamOut"), {})
+		local out = only(events, "playerOut")
+		assert.equal({ out[1].player, out[1].team, out[1].hexes }, { "c", teams[3], 1 } :: { any })
+		assert.equal({ out[2].player, out[2].team, out[2].hexes }, { "b", teams[2], 0 } :: { any })
+		local over = only(events, "hexRoundOver")
+		assert.equal(#over, 1)
+		assert.equal({ over[1].round, over[1].reason }, { 1, "lastPlayer" } :: { any })
+		assert.equal(
+			over[1].placements,
+			{
+				{ player = "a", name = "A", team = teams[1], place = 1, hexes = 2 },
+				{ player = "b", name = "B", team = teams[2], place = 2, hexes = 0, fell = 8 },
+				{ player = "c", name = "C", team = teams[3], place = 3, hexes = 0, fell = 5 },
+			} :: { any }
+		)
+		assert.truthy(table.isfrozen(over[1].placements) and table.isfrozen(over[1].placements[1]))
+		assert.equal({ world:status().round.running, world:status().gameOver }, { false, false })
+
+		world:startRound(-7)
+		local start = world:events()[1]
+		assert.equal({ start.type, start.round, start.seed }, { "roundStart", 2, -7 } :: { any })
+		world:step(90)
+		assert.equal(#world:players(), 2)
+		for _, player in world:players() do
+			assert.truthy(player.team ~= "derelict" and player.unit ~= nil, player.id)
+		end
+		assert.equal({ world:status().round.number, world:status().round.running }, { 2, true } :: { any })
+	end),
+
+	["the timer ends a round, and the best share a place"] = closing(function()
+		local world = hexes({ config = { rings = 1, roundTicks = 30 } })
+		world:join({ id = "a", name = "A" })
+		world:join({ id = "b", name = "B" })
+		world:step(29)
+		assert.equal(only(world:events(), "hexRoundOver"), {})
+		world:step(1)
+		local over = only(world:events(), "hexRoundOver")[1]
+		assert.equal({ over.reason, over.elapsed, over.tick }, { "timer", 30, 30 } :: { any })
+		assert.equal({ over.placements[1].place, over.placements[2].place }, { 1, 1 })
+		assert.equal(world:status().round.left, 0)
+	end),
+
+	["who has a client is sent each round's world, and is back once it has loaded"] = closing(function()
+		local world = hexes()
+		local function names(id: string): { string }
+			local out = {}
+			for _, one in world:packets(id) do
+				local packet = Api.readPacket(one.data)
+				local name = packet.call or packet.kind.name
+				if name == "WorldStream" or name == "worldDataBegin" then
+					table.insert(out, name)
+				end
+			end
+			return out
+		end
+		-- Bo is still loading the first world as the second round starts.
+		world:join({ id = "a", name = "Ana", client = true })
+		world:apply("a", { type = "connectConfirm" })
+		world:join({ id = "b", name = "Bo", client = true })
+		world:step(5)
+		assert.equal({ names("a"), names("b") }, { { "WorldStream" }, { "WorldStream" } })
+
+		world:startRound()
+		assert.equal(world:players(), {})
+		assert.equal(names("a"), { "worldDataBegin", "WorldStream" })
+		assert.equal(names("b"), { "worldDataBegin", "WorldStream" })
+		assert.equal(
+			{ world:apply("a", { type = "unitClear" }) },
+			{ false, "the player's client is still loading the world" } :: { any }
+		)
+		world:events()
+		assert.equal({ world:apply("a", { type = "connectConfirm" }) }, { true })
+		assert.equal({ world:apply("b", { type = "connectConfirm" }) }, { true })
+		world:step(5)
+		local joined = only(world:events(), "joined")
+		assert.equal({ #joined, joined[1].player }, { 1, "b" } :: { any }, "Ana never left")
+		local players = world:players()
+		assert.equal(#players, 2)
+		for _, player in players do
+			assert.truthy(player.team ~= "derelict", player.id)
+		end
+	end),
+
+	["towerDefense tells what gets through and what the core's fall ends, and goes on to the next map"] = closing(
+		function()
+			local world = towers({ firstWave = 10, waveSpacing = 200, coreDamage = 60 })
+			world:join({ id = "a", name = "Ana" })
+			local round = world:status().round
+			assert.equal(round, {
+				mode = "towerDefense",
+				number = 1,
+				running = true,
+				elapsed = 0,
+				map = "Field",
+				cleared = 0,
+			})
+			assert.equal(world:players()[1].team, "sharded")
+			assert.equal(world:hexes(), {})
+			local events: { any } = {}
+			repeat
+				world:step(10)
+				for _, event in world:events() do
+					table.insert(events, event)
+				end
+				assert.truthy(world:status().tick < 20000, "the core falls")
+			until #only(events, "towerRoundOver") > 0
+			local reached = only(events, "coreReached")
+			assert.truthy(#reached > 1)
+			assert.equal({ reached[1].unitType, reached[1].damage }, { "dagger", 8 * 60 } :: { any })
+			assert.truthy(#only(events, "wave") > 0)
+			local over = only(events, "towerRoundOver")[1]
+			assert.equal({ over.round, over.map, over.players }, { 1, "Field", { "a" } } :: { any })
+			assert.equal(over.waves, world:status().round.cleared)
+			assert.equal(over.elapsed, over.tick)
+
+			world:startRound()
+			assert.equal(world:status().round.map, "Meadow")
+			world:startRound("Meadow")
+			assert.equal({ world:status().round.map, world:status().round.number }, { "Meadow", 3 } :: { any })
+			world:step(70)
+			assert.truthy(world:players()[1].unit ~= nil)
+		end
+	),
+
+	["only a block's builder takes it down, until a vote says otherwise"] = closing(function()
+		local world = towers()
+		for _, id in { "a", "b" } do
+			world:join({ id = id, name = id })
+		end
+		world:step(5)
+		builds(world, "a", { x = 15, y = 9, block = "copper-wall" }, 300)
+		assert.equal(Vars.world:build(15, 9).block.name, "copper-wall")
+		builds(world, "b", { x = 15, y = 9, breaking = true }, 200)
+		assert.truthy(Vars.world:build(15, 9) ~= nil)
+		world:events()
+
+		local at = { x = 15, y = 9 }
+		assert.equal(
+			{ world:apply("a", { type = "breakVote", tile = at }) },
+			{ false, "the player may take it down without a vote" } :: { any }
+		)
+		assert.equal(
+			{ world:apply("a", { type = "castBreakVote", yes = true }) },
+			{ false, "there is no vote the player can take part in" } :: { any }
+		)
+		assert.equal(
+			{ world:apply("b", { type = "breakVote", tile = { x = 30, y = 20 } }) },
+			{ false, "no building is there" } :: { any }
+		)
+		assert.equal(
+			{ world:apply("b", { type = "breakVote", tile = { x = 40, y = 9 } }) },
+			{ false, "tile is off the map" } :: { any }
+		)
+		assert.equal({ world:apply("b", { type = "breakVote", tile = at }) }, { true })
+		assert.equal(
+			{ world:apply("b", { type = "breakVote", tile = at }) },
+			{ false, "another vote is on" } :: { any }
+		)
+		assert.equal(
+			{ world:apply("a", { type = "castBreakVote", yes = 1 }) },
+			{ false, "yes is true or false" } :: { any }
+		)
+		assert.equal({ world:apply("a", { type = "castBreakVote", yes = true }) }, { true })
+		local events = world:events()
+		assert.equal(
+			{ events[1].type, events[1].player, events[1].x, events[1].y, events[1].needed },
+			{ "breakVote", "b", 15, 9, 2 } :: { any }
+		)
+		assert.equal({ events[2].type, events[2].passed }, { "breakVoteOver", true } :: { any })
+		builds(world, "b", { x = 15, y = 9, breaking = true }, 200)
+		assert.equal(Vars.world:build(15, 9), nil)
+	end),
+
+	["a world without votes says so"] = closing(function()
+		local world = hexes()
+		world:join({ id = "a", name = "A" })
+		assert.equal(
+			{ world:apply("a", { type = "castBreakVote", yes = true }) },
+			{ false, "this world has no votes" } :: { any }
+		)
+	end),
+
+	["the same seed gives the same rounds, and another one others"] = closing(function()
+		local function played(seed: number): { string }
+			local world = hexes({ seed = seed })
+			local hashes = { world:hash() }
+			world:join({ id = "a", name = "A" })
+			world:join({ id = "b", name = "B" })
+			world:step(20)
+			table.insert(hashes, world:hash())
+			world:startRound()
+			world:step(20)
+			table.insert(hashes, world:hash())
+			world:close()
+
+			world = towers({ firstWave = 10 }, seed)
+			world:join({ id = "a", name = "A" })
+			world:step(200)
+			table.insert(hashes, world:hash())
+			world:close()
+			return hashes
+		end
+		local first = played(3)
+		assert.equal(played(3), first)
+		local other = played(4)
+		for i = 1, 3 do
+			assert.truthy(other[i] ~= first[i], `hash {i}`)
+		end
+	end),
+
+	["the hash sees what the mode keeps"] = closing(function()
+		local world = towers()
+		world:join({ id = "a", name = "A" })
+		world:join({ id = "b", name = "B" })
+		world:step(5)
+		builds(world, "a", { x = 15, y = 9, block = "copper-wall" }, 300)
+		local before = world:hash()
+		local seen = { [before] = true }
+		local function changed(what: string)
+			local hash = world:hash()
+			assert.truthy(not seen[hash], what)
+			seen[hash] = true
+		end
+		world:apply("b", { type = "breakVote", tile = { x = 15, y = 9 } })
+		changed("a vote")
+		world:apply("a", { type = "castBreakVote", yes = false })
+		assert.equal(world:hash(), before, "a vote that failed changes nothing")
+		world:apply("b", { type = "breakVote", tile = { x = 15, y = 9 } })
+		world:apply("a", { type = "castBreakVote", yes = true })
+		changed("a building that is open to all")
+	end),
+
+	["the rules option comes after the mode's, in every round"] = closing(function()
+		local world = hexes({ rules = { unitDamageMultiplier = 3, polygonCoreProtection = false } })
+		for _ = 1, 2 do
+			local rules = Vars.state.rules
+			assert.equal(
+				{ rules.unitDamageMultiplier, rules.polygonCoreProtection, rules.pvp },
+				{ 3, false, true } :: { any }
+			)
+			world:startRound()
+		end
+	end),
+
+	["an option that can't be is refused, by name, and leaves no world"] = closing(function()
+		local cases: { { any } } = {
+			{ { mode = "hexPvp", map = {} }, `"hexPvp" has no map option: see config` },
+			{ { mode = "towerDefense", planets = {} }, `"towerDefense" has no planets option: see config` },
+			{ { mode = "hexPvp", maps = {} }, `"hexPvp" makes its own maps` },
+			{ { mode = "hexPvp", config = 1 }, "config is a table" },
+			{ { mode = "hexPvp", config = { ring = 1 } }, `config has no "ring"` },
+			{ { mode = "hexPvp", config = { rings = "1" } }, "rings in config is a number, not 1" },
+			{ { mode = "hexPvp", config = { rings = -1 } }, "rings in config is a number from 0, not -1" },
+			{
+				{ mode = "hexPvp", config = { rings = 1.5 } },
+				"rings in config is a whole number from 0 to 20, not 1.5",
+			},
+			{
+				{ mode = "hexPvp", config = { rings = 12 } },
+				"the hexes make a map of 1117 tiles a side, and 800 is the most",
+			},
+			{
+				{ mode = "hexPvp", round = "x" },
+				"a round's seed is a whole number from -2147483648 to 2147483647, not x",
+			},
+			{ { mode = "hexPvp", rules = { nope = 1 } }, `no rule "nope" that can be set here` },
+			{ { mode = "towerDefense", round = "x" }, `no map "x"` },
+			{ { mode = "towerDefense", maps = {} }, "maps is a list of one map or more" },
+			{ { mode = "towerDefense", maps = { field("A"), field("A") } }, `two maps are called "A"` },
+			{ { mode = "sandbox", config = {} }, `config is for "hexPvp" and "towerDefense"` },
+			{ { mode = "hexpvp" }, `no mode "hexpvp"` },
+		}
+		local bad = field("A")
+		bad.path = { { 5, 5 } }
+		table.insert(cases, { { mode = "towerDefense", maps = { bad } }, "A's path has two corners or more" })
+		local off = field("A")
+		off.path = { { 5, 5 }, { 39, 5 } }
+		table.insert(cases, {
+			{ mode = "towerDefense", maps = { off } },
+			"the x of corner 2 of A's path is a whole number from 1 to 38, not 39",
+		})
+		for _, case in cases do
+			refused(`World: {case[2]}`, function()
+				Api.createWorld(case[1])
+			end)
+		end
+
+		local world = hexes()
+		refused(`World: "hexPvp" gives out the teams`, function()
+			world:join({ id = "a", name = "A", team = "crux" })
+		end)
+		world:close()
+		local plain = Api.createWorld({ map = { width = 20, height = 20 } })
+		table.insert(open, plain)
+		assert.equal(plain:status().round, nil)
+		refused("World: this world's mode has no rounds", function()
+			plain:startRound()
+		end)
+	end),
+})

@@ -52,7 +52,7 @@ function DrawCultivator.draw(self: DrawCultivator, build: any)
 		local rx = DrawBlock.rand:range(self.spread)
 		local ry = DrawBlock.rand:range(self.spread)
 		local life = 1
-			- (math.fmod((f32(Time.time / self.timeScl) + DrawBlock.rand:random(self.recurrence)), self.recurrence))
+			- (math.fmod(f32(f32(Time.time / self.timeScl) + DrawBlock.rand:random(self.recurrence)), self.recurrence))
 		if life > 0 then
 			Lines.stroke(build:warmup() * (life + self.strokeMin))
 			Lines.poly(build.x + rx + self.x, build.y + ry + self.y, self.sides, (1 - life) * self.radius)
