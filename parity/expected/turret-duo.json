@@ -1,0 +1,104 @@
+{"scenario": "turret-duo", "samples": [
+{"tick": 0, "builds": [
+  {"at": "10,11", "block": "duo", "team": "sharded", "rotation": 90.0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 40, "reloadCounter": 0.0, "target": null},
+  {"at": "5,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 0.0, "items": {"copper": 100}},
+  {"at": "10,13", "block": "duo", "team": "sharded", "rotation": 90.0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 50, "reloadCounter": 0.0, "target": null}], "unitList": [
+  {"type": "dagger", "team": "crux", "x": 288.0, "y": 96.0, "rotation": 180.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "vel.x": 0.0, "vel.y": 0.0, "dead": false},
+  {"type": "dagger", "team": "crux", "x": 272.0, "y": 120.0, "rotation": 180.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "vel.x": 0.0, "vel.y": 0.0, "dead": false}], "bulletList": [], "units": 2, "rand": "4fd24b8dcdb5dbe8,f85e16a13f919df7"},
+{"tick": 40, "builds": [
+  {"at": "10,11", "block": "duo", "team": "sharded", "rotation": 80.0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 40, "reloadCounter": 20.799997, "target": "dagger"},
+  {"at": "5,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "10,13", "block": "duo", "team": "sharded", "rotation": 90.0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 50, "reloadCounter": 21.0, "target": null}], "unitList": [
+  {"type": "dagger", "team": "crux", "x": 269.325, "y": 96.00005, "rotation": 179.9999, "health": 150.0, "shield": 0.0, "elevation": 0.0, "vel.x": -0.5, "vel.y": 0.0, "dead": false},
+  {"type": "dagger", "team": "crux", "x": 253.32501, "y": 120.00005, "rotation": 179.9999, "health": 150.0, "shield": 0.0, "elevation": 0.0, "vel.x": -0.5, "vel.y": 0.0, "dead": false}], "bulletList": [], "units": 2, "rand": "1a6d633f7b8af52b,78d258ba5cbb7255"},
+{"tick": 80, "builds": [
+  {"at": "10,11", "block": "duo", "team": "sharded", "rotation": 13.46137, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 38, "reloadCounter": 7.999996, "target": "dagger"},
+  {"at": "5,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "10,13", "block": "duo", "team": "sharded", "rotation": 80.0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 50, "reloadCounter": 21.0, "target": "dagger"}], "unitList": [
+  {"type": "dagger", "team": "crux", "x": 249.32501, "y": 96.00005, "rotation": 179.9999, "health": 150.0, "shield": 0.0, "elevation": 0.0, "vel.x": -0.5, "vel.y": 0.0, "dead": false},
+  {"type": "dagger", "team": "crux", "x": 233.32501, "y": 120.00005, "rotation": 179.9999, "health": 150.0, "shield": 0.0, "elevation": 0.0, "vel.x": -0.5, "vel.y": 0.0, "dead": false}], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 193.05605, "y": 133.98735, "rotation": 21.346424, "time": 35.0, "damage": 18.0, "vel.x": 3.2598877, "vel.y": 1.2740217, "lifetime": 54.57143},
+  {"type": 114, "team": "sharded", "x": 113.794655, "y": 94.93875, "rotation": 14.6448555, "time": 10.0, "damage": 18.0, "vel.x": 3.3862915, "vel.y": 0.88488936, "lifetime": 54.57143}], "units": 2, "rand": "93493217b664441d,3558cc26ad4e1fec"},
+{"tick": 120, "builds": [
+  {"at": "10,11", "block": "duo", "team": "sharded", "rotation": 15.407311, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 37, "reloadCounter": 19.999992, "target": "dagger"},
+  {"at": "5,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "10,13", "block": "duo", "team": "sharded", "rotation": 7.981032, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 47, "reloadCounter": 12.0, "target": "dagger"}], "unitList": [
+  {"type": "dagger", "team": "crux", "x": 229.32501, "y": 96.00005, "rotation": 179.9999, "health": 150.0, "shield": 0.0, "elevation": 0.0, "vel.x": -0.5, "vel.y": 0.0, "dead": false},
+  {"type": "dagger", "team": "crux", "x": 213.32501, "y": 120.00005, "rotation": 188.20865, "health": 132.0, "shield": 0.0, "elevation": 0.0, "vel.x": -0.5, "vel.y": 0.0, "dead": false}], "bulletList": [
+  {"type": 115, "team": "sharded", "x": 145.68158, "y": 110.713486, "rotation": 7.8111944, "time": 22.0, "damage": 12.0, "vel.x": 2.9721632, "vel.y": 0.4077318, "lifetime": 58.333332},
+  {"type": 6, "team": "crux", "x": 153.41545, "y": 116.7643, "rotation": 185.90683, "time": 23.0, "damage": 9.0, "vel.x": -2.9809043, "vel.y": -0.30840573, "lifetime": 60.0},
+  {"type": 115, "team": "sharded", "x": 183.71017, "y": 116.70304, "rotation": 6.3610597, "time": 35.0, "damage": 12.0, "vel.x": 2.9815302, "vel.y": 0.33238178, "lifetime": 58.333332},
+  {"type": 114, "team": "sharded", "x": 164.52573, "y": 108.44292, "rotation": 12.381601, "time": 25.0, "damage": 18.0, "vel.x": 3.4185941, "vel.y": 0.75047535, "lifetime": 54.57143},
+  {"type": 6, "team": "crux", "x": 186.54398, "y": 113.04338, "rotation": 184.89911, "time": 10.0, "damage": 9.0, "vel.x": -2.986857, "vel.y": -0.25601333, "lifetime": 60.0},
+  {"type": 115, "team": "sharded", "x": 106.60676, "y": 108.63143, "rotation": 6.075432, "time": 9.0, "damage": 12.0, "vel.x": 2.98315, "vel.y": 0.31751347, "lifetime": 58.333332}], "units": 2, "rand": "827e060a7b3085c9,9fbb4fc815caaddb"},
+{"tick": 160, "builds": [
+  {"at": "10,11", "block": "duo", "team": "sharded", "rotation": 17.99323, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 35, "reloadCounter": 11.999991, "target": "dagger"},
+  {"at": "5,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1091.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "10,13", "block": "duo", "team": "sharded", "rotation": 9.371347, "health": 241.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 44, "reloadCounter": 12.0, "target": "dagger"}], "unitList": [
+  {"type": "dagger", "team": "crux", "x": 209.32501, "y": 96.00005, "rotation": 184.24742, "health": 150.0, "shield": 0.0, "elevation": 0.0, "vel.x": -0.5, "vel.y": 0.0, "dead": false},
+  {"type": "dagger", "team": "crux", "x": 193.32501, "y": 120.00005, "rotation": 189.63844, "health": 60.0, "shield": 0.0, "elevation": 0.0, "vel.x": -0.5, "vel.y": 0.0, "dead": false}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 134.34862, "y": 109.06281, "rotation": 185.4121, "time": 23.0, "damage": 9.0, "vel.x": -2.9839644, "vel.y": -0.28270108, "lifetime": 60.0},
+  {"type": 6, "team": "crux", "x": 168.16272, "y": 119.06801, "rotation": 189.79454, "time": 9.0, "damage": 9.0, "vel.x": -2.9476633, "vel.y": -0.5088648, "lifetime": 60.0},
+  {"type": 115, "team": "sharded", "x": 184.03517, "y": 118.11259, "rotation": 11.480686, "time": 35.0, "damage": 12.0, "vel.x": 2.9399755, "vel.y": 0.5971142, "lifetime": 58.333332},
+  {"type": 6, "team": "crux", "x": 101.77159, "y": 107.230965, "rotation": 188.78534, "time": 36.0, "damage": 9.0, "vel.x": -2.9578514, "vel.y": -0.4571289, "lifetime": 60.0},
+  {"type": 6, "team": "crux", "x": 179.19951, "y": 96.919815, "rotation": 185.19223, "time": 11.0, "damage": 9.0, "vel.x": -2.9852393, "vel.y": -0.27126703, "lifetime": 60.0},
+  {"type": 114, "team": "sharded", "x": 129.28786, "y": 104.63925, "rotation": 16.710299, "time": 15.0, "damage": 18.0, "vel.x": 3.3521993, "vel.y": 1.006359, "lifetime": 54.57143},
+  {"type": 115, "team": "sharded", "x": 106.95917, "y": 106.39236, "rotation": 8.953764, "time": 9.0, "damage": 12.0, "vel.x": 2.9634418, "vel.y": 0.46691698, "lifetime": 58.333332},
+  {"type": 115, "team": "sharded", "x": 145.25157, "y": 113.71897, "rotation": 7.4376707, "time": 22.0, "damage": 12.0, "vel.x": 2.974758, "vel.y": 0.38834646, "lifetime": 58.333332}], "units": 2, "rand": "257ac9f26a9deb26,5a1288f39702496e"},
+{"tick": 200, "builds": [
+  {"at": "10,11", "block": "duo", "team": "sharded", "rotation": 11.162323, "health": 241.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 33, "reloadCounter": 3.9999857, "target": "dagger"},
+  {"at": "5,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1091.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "10,13", "block": "duo", "team": "sharded", "rotation": 1.1090088, "health": 205.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 41, "reloadCounter": 12.0, "target": "dagger"}], "unitList": [
+  {"type": "dagger", "team": "crux", "x": 189.32501, "y": 96.00005, "rotation": 185.02165, "health": 150.0, "shield": 0.0, "elevation": 0.0, "vel.x": -0.5, "vel.y": 0.0, "dead": false}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 126.94469, "y": 92.65189, "rotation": 185.77856, "time": 24.0, "damage": 9.0, "vel.x": -2.9817233, "vel.y": -0.3017444, "lifetime": 60.0},
+  {"type": 6, "team": "crux", "x": 116.58353, "y": 110.958565, "rotation": 191.07973, "time": 22.0, "damage": 9.0, "vel.x": -2.933123, "vel.y": -0.5743805, "lifetime": 60.0},
+  {"type": 114, "team": "sharded", "x": 180.00488, "y": 118.46827, "rotation": 17.874836, "time": 30.0, "damage": 18.0, "vel.x": 3.331054, "vel.y": 1.0742807, "lifetime": 54.57143},
+  {"type": 114, "team": "sharded", "x": 95.21246, "y": 95.79117, "rotation": 21.258535, "time": 5.0, "damage": 18.0, "vel.x": 3.2618382, "vel.y": 1.2690197, "lifetime": 54.57143},
+  {"type": 115, "team": "sharded", "x": 106.39933, "y": 107.5581, "rotation": 352.05698, "time": 9.0, "damage": 12.0, "vel.x": 2.9711854, "vel.y": -0.4145653, "lifetime": 58.333332},
+  {"type": 6, "team": "crux", "x": 149.54904, "y": 111.64122, "rotation": 188.19836, "time": 9.0, "damage": 9.0, "vel.x": -2.963276, "vel.y": -0.4269328, "lifetime": 60.0},
+  {"type": 115, "team": "sharded", "x": 145.20387, "y": 111.0493, "rotation": 341.15842, "time": 22.0, "damage": 12.0, "vel.x": 2.839078, "vel.y": -0.9687981, "lifetime": 58.333332},
+  {"type": 6, "team": "crux", "x": 92.198044, "y": 88.32074, "rotation": 181.71205, "time": 38.0, "damage": 9.0, "vel.x": -2.998393, "vel.y": -0.08962282, "lifetime": 60.0},
+  {"type": 6, "team": "crux", "x": 159.69702, "y": 90.60356, "rotation": 181.89517, "time": 11.0, "damage": 9.0, "vel.x": -2.998031, "vel.y": -0.09920338, "lifetime": 60.0}], "units": 1, "rand": "82cce55b2f0f32ad,42f0c1c67c4c13c9"},
+{"tick": 240, "builds": [
+  {"at": "10,11", "block": "duo", "team": "sharded", "rotation": 5.8479943, "health": 205.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 32, "reloadCounter": 15.999987, "target": "dagger"},
+  {"at": "5,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1091.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "10,13", "block": "duo", "team": "sharded", "rotation": 354.0304, "health": 187.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 38, "reloadCounter": 12.0, "target": "dagger"}], "unitList": [
+  {"type": "dagger", "team": "crux", "x": 169.32501, "y": 96.00005, "rotation": 181.10608, "health": 114.0, "shield": 0.0, "elevation": 0.0, "vel.x": -0.5, "vel.y": 0.0, "dead": false}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 141.71725, "y": 95.96717, "rotation": 187.46486, "time": 10.0, "damage": 9.0, "vel.x": -2.969535, "vel.y": -0.38909775, "lifetime": 60.0},
+  {"type": 115, "team": "sharded", "x": 106.756325, "y": 100.34776, "rotation": 356.03384, "time": 9.0, "damage": 12.0, "vel.x": 2.9928155, "vel.y": -0.20749672, "lifetime": 58.333332},
+  {"type": 6, "team": "crux", "x": 107.28387, "y": 88.976105, "rotation": 182.13327, "time": 24.0, "damage": 9.0, "vel.x": -2.9975054, "vel.y": -0.111656204, "lifetime": 60.0},
+  {"type": 114, "team": "sharded", "x": 225.6861, "y": 146.55186, "rotation": 21.258535, "time": 45.0, "damage": 18.0, "vel.x": 3.2618382, "vel.y": 1.2690197, "lifetime": 54.57143},
+  {"type": 115, "team": "sharded", "x": 145.80002, "y": 98.84075, "rotation": 353.11163, "time": 22.0, "damage": 12.0, "vel.x": 2.9783444, "vel.y": -0.3598089, "lifetime": 58.333332},
+  {"type": 114, "team": "sharded", "x": 149.17749, "y": 94.4336, "rotation": 6.8224616, "time": 20.0, "damage": 18.0, "vel.x": 3.4752162, "vel.y": 0.41577923, "lifetime": 54.57143}], "units": 1, "rand": "795de4e48ef708ad,00994698ed1c476a"},
+{"tick": 280, "builds": [
+  {"at": "10,11", "block": "duo", "team": "sharded", "rotation": 7.5210648, "health": 187.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 30, "reloadCounter": 7.999981, "target": "dagger"},
+  {"at": "5,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1091.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "10,13", "block": "duo", "team": "sharded", "rotation": 352.32263, "health": 187.0, "efficiency": 1.0, "items": {}, "liquids": {}, "totalAmmo": 35, "reloadCounter": 12.0, "target": "dagger"}], "unitList": [
+  {"type": "dagger", "team": "crux", "x": 149.32501, "y": 96.00005, "rotation": 180.00012, "health": 30.0, "shield": 0.0, "elevation": 0.0, "vel.x": -0.5, "vel.y": 0.0, "dead": false}], "bulletList": [
+  {"type": 115, "team": "sharded", "x": 106.973404, "y": 102.08807, "rotation": 351.8153, "time": 9.0, "damage": 12.0, "vel.x": 2.9694405, "vel.y": -0.42709866, "lifetime": 58.333332},
+  {"type": 6, "team": "crux", "x": 54.395874, "y": 95.571434, "rotation": 178.10483, "time": 37.0, "damage": 9.0, "vel.x": -2.998031, "vel.y": 0.099202946, "lifetime": 60.0},
+  {"type": 6, "team": "crux", "x": 89.37345, "y": 97.691154, "rotation": 182.00508, "time": 23.0, "damage": 9.0, "vel.x": -2.997796, "vel.y": -0.10495103, "lifetime": 60.0},
+  {"type": 6, "team": "crux", "x": 121.84742, "y": 93.00496, "rotation": 177.86673, "time": 10.0, "damage": 9.0, "vel.x": -2.9975054, "vel.y": 0.11165577, "lifetime": 60.0},
+  {"type": 114, "team": "sharded", "x": 114.5192, "y": 89.93013, "rotation": 6.009518, "time": 10.0, "damage": 18.0, "vel.x": 3.4807658, "vel.y": 0.36642808, "lifetime": 54.57143}], "units": 1, "rand": "98a6e50b4f70a2b8,4c685332e59c268e"},
+{"tick": 320, "builds": [
+  {"at": "10,11", "block": "duo", "team": "sharded", "rotation": 8.162345, "health": 187.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 30, "reloadCounter": 20.799978, "target": null},
+  {"at": "5,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1055.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "10,13", "block": "duo", "team": "sharded", "rotation": 351.66806, "health": 187.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 34, "reloadCounter": 20.5, "target": null}], "unitList": [], "bulletList": [
+  {"type": 115, "team": "sharded", "x": 184.25946, "y": 92.10461, "rotation": 354.49582, "time": 35.0, "damage": 12.0, "vel.x": 2.9861677, "vel.y": -0.28775296, "lifetime": 58.333332}], "units": 0, "rand": "0b54a185a6d77baf,08799d7563bcd186"},
+{"tick": 360, "builds": [
+  {"at": "10,11", "block": "duo", "team": "sharded", "rotation": 8.162345, "health": 187.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 30, "reloadCounter": 20.799978, "target": null},
+  {"at": "5,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1055.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "10,13", "block": "duo", "team": "sharded", "rotation": 351.66806, "health": 187.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 34, "reloadCounter": 20.5, "target": null}], "unitList": [], "bulletList": [], "units": 0, "rand": "08799d7563bcd186,c1fe338ce990cfda"},
+{"tick": 400, "builds": [
+  {"at": "10,11", "block": "duo", "team": "sharded", "rotation": 8.162345, "health": 187.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 30, "reloadCounter": 20.799978, "target": null},
+  {"at": "5,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1055.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "10,13", "block": "duo", "team": "sharded", "rotation": 351.66806, "health": 187.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 34, "reloadCounter": 20.5, "target": null}], "unitList": [], "bulletList": [], "units": 0, "rand": "08799d7563bcd186,c1fe338ce990cfda"},
+{"tick": 440, "builds": [
+  {"at": "10,11", "block": "duo", "team": "sharded", "rotation": 8.162345, "health": 187.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 30, "reloadCounter": 20.799978, "target": null},
+  {"at": "5,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1055.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "10,13", "block": "duo", "team": "sharded", "rotation": 351.66806, "health": 187.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 34, "reloadCounter": 20.5, "target": null}], "unitList": [], "bulletList": [], "units": 0, "rand": "08799d7563bcd186,c1fe338ce990cfda"},
+{"tick": 480, "builds": [
+  {"at": "10,11", "block": "duo", "team": "sharded", "rotation": 8.162345, "health": 187.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 30, "reloadCounter": 20.799978, "target": null},
+  {"at": "5,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1055.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "10,13", "block": "duo", "team": "sharded", "rotation": 351.66806, "health": 187.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 34, "reloadCounter": 20.5, "target": null}], "unitList": [], "bulletList": [], "units": 0, "rand": "08799d7563bcd186,c1fe338ce990cfda"}
+]}
