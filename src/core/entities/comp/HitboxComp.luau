@@ -1,0 +1,81 @@
+--!strict
+-- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/HitboxComp.java at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the comp as a mixin; floats rounded per step.
+
+-- An entity with a square hitbox, and how far it moved since the last frame. Java's hitSize() returns the field it
+-- shares its name with, so an entity has the field alone (entities/Sized reads either).
+local Mathf = require("../../arc/math/Mathf")
+local Num = require("../../java/Num")
+local PosComp = require("./PosComp")
+
+local f32 = Num.f32
+
+local HitboxComp = {}
+
+export type Fields = {
+	lastX: number,
+	lastY: number,
+	deltaX: number,
+	deltaY: number,
+	hitSize: number,
+}
+
+HitboxComp.fields = {
+	lastX = 0,
+	lastY = 0,
+	deltaX = 0,
+	deltaY = 0,
+	hitSize = 0,
+} :: Fields
+
+HitboxComp.component = {
+	name = "HitboxComp",
+	depends = { PosComp } :: { any },
+	empty = { update = true, getCollisions = true, collision = true },
+}
+
+function HitboxComp.update(_entity: any) end
+
+function HitboxComp.add(entity: any)
+	entity:updateLastPosition()
+end
+
+function HitboxComp.afterRead(entity: any)
+	entity:updateLastPosition()
+end
+
+-- Passes the quadtrees of what this entity can hit to the consumer.
+function HitboxComp.getCollisions(_entity: any, _consumer: (any) -> ()) end
+
+function HitboxComp.updateLastPosition(entity: any)
+	entity.deltaX = f32(entity.x - entity.lastX)
+	entity.deltaY = f32(entity.y - entity.lastY)
+	entity.lastX = entity.x
+	entity.lastY = entity.y
+end
+
+function HitboxComp.collision(_entity: any, _other: any, _x: number, _y: number) end
+
+function HitboxComp.deltaLen(entity: any): number
+	return Mathf.len(entity.deltaX, entity.deltaY)
+end
+
+function HitboxComp.deltaAngle(entity: any): number
+	return Mathf.angle(entity.deltaX, entity.deltaY)
+end
+
+function HitboxComp.collides(_entity: any, _other: any): boolean
+	return true
+end
+
+function HitboxComp.hitbox(entity: any, rect: any)
+	rect:setCentered(entity.x, entity.y, entity.hitSize, entity.hitSize)
+end
+
+function HitboxComp.hitboxTile(entity: any, rect: any)
+	-- tile hitboxes are never bigger than a tile, otherwise units get stuck
+	local size = Num.min(f32(entity.hitSize * f32(0.66)), f32(7.8))
+	rect:setCentered(entity.x, entity.y, size, size)
+end
+
+return HitboxComp

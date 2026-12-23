@@ -12,7 +12,8 @@ See [LANES.md](../LANES.md).
     a class another lane ports needs no registration.
   - Arc's `Json` reads and writes objects by their fields, held to Java by `mod-json.json`. `JsonIO` (saves lane) can
     build on it: a Luau subclass overrides `resolveClass`, `newInstance`, `readValueKeyed` and the rest.
-  - `Throwable.of(caught)` turns what `pcall` caught into the exception Java would have thrown.
+  - `Throwable.ofQualified(caught)` turns what `pcall` caught into the exception Java would have thrown, by its full
+    name; `Throwable.of` keeps the name as it was raised.
 
 ## Next
 
