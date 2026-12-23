@@ -71,7 +71,9 @@ Heartbeat that the test moves. `Server.spec` goes by it alone. `Game.spec` and t
    are tested now. The rest are the wording of messages, clean-up of what has stopped anyway, and what other paths do too.
 
 2. `lane/host-02-client`: what a place says to the client, `docs/API.md`'s "Places" with a whole script, and `Places.spec`, which
-   runs that script and holds the names in it to the code. `Place.spec` plays the client in a place.
+   runs that script and holds the names in it to the code. `Place.spec` plays the client in a place. Mutation check: 174 faults,
+   34 of which the specs didn't catch at first. Tests hold what a player could notice of them: how the entries that are left are
+   laid out, and coming and going more than once. The rest change nothing that shows.
 
 3. `lane/host-03-crowd`: "Many players", above. The numbers are from 30 simulated players in two minutes of survival, on a cloud
    container.
