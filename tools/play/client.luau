@@ -134,17 +134,17 @@ world.services.AssetService = service
 local contents: { [string]: any } = {}
 local makeContent = service.CreateDataModelContentAsync
 function service.CreateDataModelContentAsync(self: any, content: any): (any, any)
-	local result, opaque = makeContent(self, content)
+	local result, fixed = makeContent(self, content)
 	for image, of in world.contents do
-		if of == content and opaque ~= nil then
+		if of == content and fixed ~= nil then
 			local data = if image.painted == nil then buffer.create(buffer.len(image.data)) else nil
 			if data ~= nil then
 				buffer.copy(data, 0, image.data)
 			end
-			contents[opaque.Uri] = { Size = image.Size, painted = image.painted, data = data }
+			contents[fixed.Uri] = { Size = image.Size, painted = image.painted, data = data }
 		end
 	end
-	return result, opaque
+	return result, fixed
 end
 local folder = clients.scenery(player, function() end)
 player.camera.ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT)

@@ -90,6 +90,7 @@ luau-lsp analyze --platform standard src         # CI: types, for the pure layer
 rojo sourcemap demo.project.json -o sourcemap.json && luau-lsp analyze --platform roblox \
   --definitions=@roblox=.tools/globalTypes.d.luau --sourcemap sourcemap.json roblox   # CI: types, for roblox/
 rojo build demo.project.json -o build/RodustryDemo.rbxl                                # CI: build
+lune run bench                                   # CI: bench. A tick's time and the worlds' hashes (bench/README.md)
 lune run tools/tracker check                     # CI: tracker (needs upstream/); `report` after editing port/status.json
 lune run tools/parity check                      # the port against parity/expected/ (also in tests/run)
 sh tools/parity/run.sh                           # CI: parity. Java's digests into parity/expected/, then check (JDK 21)
