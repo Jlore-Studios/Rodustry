@@ -6,14 +6,14 @@ See [LANES.md](../LANES.md). It owns `world/blocks/defense` and `world/blocks/de
 
 The coordinator gave this lane the editor's dialogs. It does these, so leave them alone, in this order:
 
-1. `ui/dialogs/BaseDialog`, which they all extend. `systems` and `ui` need it too: take it from the branch below.
-2. `MapResizeDialog`, `MapLoadDialog`, `BannedContentDialog`, `WaveInfoDialog`, and `WaveGraph` as an element.
-3. `MapGenerateDialog`, `SectorGenerateDialog`.
-4. `MapObjectivesCanvas`, `MapObjectivesDialog`.
-5. `MapLocalesDialog`, `MapProcessorsDialog`, `MapInfoDialog`, `MapEditorDialog`.
+1. `MapResizeDialog`, `MapLoadDialog`, `BannedContentDialog`, `WaveInfoDialog` (on `ui`'s `WaveGraph`).
+2. `MapGenerateDialog`, `SectorGenerateDialog`.
+3. `MapObjectivesCanvas`, `MapObjectivesDialog`.
+4. `MapLocalesDialog`, `MapProcessorsDialog`, `MapInfoDialog`, `MapEditorDialog`.
 
-The first two are on `lane/defense-09-dialogs`. `mindustry/editor/data` is the `saves` lane's. The dialogs these open
-stay with `ui`: `CustomRulesDialog`, `IconSelectDialog`, `MapPlayDialog`, and the rest of `mindustry/ui`.
+`mindustry/editor/data` is the `saves` lane's. The dialogs these open are other lanes': `CustomRulesDialog`,
+`IconSelectDialog`, `MapPlayDialog`. So is `BaseDialog` (`arc`), which they all extend: until it's in a train, one is on
+`lane/defense-09-dialogs`.
 
 ## Done
 
@@ -60,6 +60,10 @@ the text of a shock mine's damage, and a second proof of what the lane's other b
 `lane/defense-07-sounds`: every turret's looping sound and a tractor beam's sound on a client, held to Java. The turrets
 in `VectorsDefenseTurrets` and `VectorsDefenseBeams` have a looping sound that logs what's asked of it now.
 
+`lane/defense-08-bars`: the bars of the turrets, the projectors and the target dummy, and the dummy's settings, on `ui`'s
+`Bar` and `Styles`, with `Building.displayBars`. `VectorsDefenseBars` plays its cases on `VectorsUiScreens`' harness,
+whose fonts have no digits: it gives them some, since a field drops what its font can't show.
+
 ## Conventions and decisions
 
 - Sounds are nil in the content, so a sound that a building plays is skipped when nil, but the random pitch upstream
@@ -84,10 +88,8 @@ of the same are in, so it's superseded and has no pull request.
 ## Needs
 
 - bullets: `lane/bullets-06-units`, for `turret-scathe`.
-- ui: `Bar`, for the bars of `BaseTurret`, `Turret`, `ItemTurret`, `PayloadAmmoTurret`, `ForceProjector`,
-  `OverdriveProjector` and `TargetDummy`, and `Styles` and the scene's fields, for `ForceProjector`'s coolant table and
-  `TargetDummy`'s settings.
-- view: `Fonts`, for `Drawf.text`.
+- power: `StatValues.withTooltip` (`lane/power-06-stats`), for `ForceProjector`'s coolant table.
+- view: `Drawf.text` (`lane/view-08-fonts`), for the end of `TargetDummy`'s draw.
 
 ## Open problems
 

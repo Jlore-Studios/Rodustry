@@ -37,9 +37,11 @@ local function hosted(run: () -> ())
 			map:put(key, text)
 		end
 		core.bundle:setProperties(map)
-		local data = (Fonts :: any).def:getData()
-		for _, ch in utf8.codes("0123456789.-e") do
-			data:setGlyph(ch, data:getGlyph(string.byte("b")))
+		for _, font in { (Fonts :: any).def, (Fonts :: any).outline } do
+			local data = font:getData()
+			for _, ch in utf8.codes("0123456789.-e") do
+				data:setGlyph(ch, data:getGlyph(string.byte(if ch % 2 == 0 then "b" else "a")))
+			end
 		end
 		run()
 	end)

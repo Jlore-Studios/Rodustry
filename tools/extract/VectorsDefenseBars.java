@@ -11,6 +11,7 @@ import arc.*;
 import arc.files.*;
 import arc.func.*;
 import arc.graphics.*;
+import arc.graphics.g2d.*;
 import arc.scene.ui.*;
 import arc.scene.ui.layout.*;
 import arc.struct.*;
@@ -219,7 +220,7 @@ public class VectorsDefenseBars{
         }
         Core.bundle.setProperties(has);
         // the fonts are the harness's, which have no digits: a field drops what its font can't show
-        for(char ch : "0123456789.-e".toCharArray()) Fonts.def.getData().setGlyph(ch, Fonts.def.getData().getGlyph('b'));
+        for(Font font : new Font[]{Fonts.def, Fonts.outline}) for(char ch : "0123456789.-e".toCharArray()) font.getData().setGlyph(ch, font.getData().getGlyph(ch % 2 == 0 ? 'b' : 'a'));
         Vars.state = new GameState();
         StringJoiner cases = new StringJoiner(",\n", "{\n", "\n}");
         cases.add("\"turrets\": " + play(turrets()));
