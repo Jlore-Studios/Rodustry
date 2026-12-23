@@ -5,6 +5,8 @@
 -- can't do yet.
 
 local assert = require("../../assert")
+local BaseRegistry: any = require("../../../src/core/ai/BaseRegistry")
+local baseparts: any = require("../../baseparts")
 local Blocks: any = require("../../../src/core/content/Blocks")
 local Call: any = require("../../../src/core/gen/Call")
 local Core = require("../../../src/core/arc/Core")
@@ -490,6 +492,11 @@ return games({
 
 	["buildAi gives a team one builder, but not in PvP"] = function(logic)
 		start(logic, { waves = false, canGameOver = false })
+		-- Whether the builder tries a part is chance, so it has the game's.
+		Vars.bases = BaseRegistry.new()
+		baseparts.use(function()
+			Vars.bases:load()
+		end)
 		local rules = Vars.state.rules
 		local data = rules.waveTeam:data()
 		Vars.world:tile(10, 10):setBlock(Blocks.coreShard, rules.waveTeam)

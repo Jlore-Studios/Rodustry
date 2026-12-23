@@ -432,7 +432,7 @@ function UnitType.construct(self: UnitType, name: string)
 			else ai("CommandAI").new()
 	end
 	-- Creates a new instance of this unit class.
-	self.constructor = UnitType.constructorOf(name, "UnitEntity")
+	self.constructor = UnitType.constructorOf(self.name, "UnitEntity")
 
 	-- list of "abilities", which are various behaviors that update each frame
 	self.abilities = Seq.new()
@@ -1878,7 +1878,8 @@ function UnitType.researchRequirements(self: UnitType): { any }
 	if stacks ~= nil then
 		local out: { any } = table.create(#stacks)
 		for i, stack in stacks do
-			out[i] = ItemStack.new(stack.item, UI.roundAmount(Num.toInt(stack.amount * self.researchCostMultiplier)))
+			out[i] =
+				ItemStack.new(stack.item, UI.roundAmount(Num.toInt(f32(stack.amount * self.researchCostMultiplier))))
 		end
 
 		-- remove zero-requirements for automatic unlocks

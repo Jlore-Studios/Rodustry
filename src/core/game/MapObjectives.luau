@@ -923,9 +923,17 @@ function ObjectiveMarker.fetchText(text: string?): string
 	if startsWith(text, "@") then
 		local key = string.sub(text, 2)
 
-		-- Upstream looks for the key with ".mobile" first on a phone: Vars.mobile is a client's, and false here.
-		local locales = mapLocales()
-		local out = if locales:containsProperty(key) then locales:getProperty(key) else core().bundle:get(key)
+		local locales, bundle = mapLocales(), core().bundle
+		local out
+		if vars().mobile then
+			local mobileKey = key .. ".mobile"
+			out = if locales:containsProperty(mobileKey)
+				then locales:getProperty(mobileKey)
+				elseif locales:containsProperty(key) then locales:getProperty(key)
+				else bundle:get(mobileKey, bundle:get(key))
+		else
+			out = if locales:containsProperty(key) then locales:getProperty(key) else bundle:get(key)
+		end
 		return formatIcons(out)
 	else
 		return formatIcons(text)
