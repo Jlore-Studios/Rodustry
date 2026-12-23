@@ -74,6 +74,16 @@ local function sendTo(connection: any, packet: { call: string, [string]: any }, 
 	end
 end
 
+-- NetClient's: a chat message, already formatted, with what the player who sent it wrote.
+function Call.sendMessage(playerConnection: any, message: string, unformatted: string?, playersender: any?)
+	sendTo(playerConnection, {
+		call = "sendMessage",
+		message = message,
+		unformatted = unformatted,
+		playersender = playersender,
+	})
+end
+
 -- NetClient's. The reason is a KickReason or a string.
 function Call.kick(playerConnection: any, reason: any)
 	sendTo(playerConnection, { call = "kick", reason = reason })

@@ -213,6 +213,8 @@ public class VectorsNet{
         for(String ip : admins.kickedIPs.keys().toSeq()) admins.kickedIPs.put(ip, moved(admins.kickedIPs.get(ip), by));
         ObjectMap<String, ?> encountered = Reflect.get(Administration.class, admins, "encounteredIDsForIp");
         for(Object info : encountered.values()) Reflect.set(info, "initialTime", moved(Reflect.<Long>get(info, "initialTime"), by));
+        // or a restart would read the times as they were
+        admins.save();
         Time.time += ms / 1000f * 60f;
     }
 
@@ -226,12 +228,19 @@ public class VectorsNet{
         return ids.toArray();
     }
 
+    /** An ObjectSet of players is in the order of their identity hashes. */
+    static Object[] sorted(Object[] ids){
+        Arrays.sort(ids);
+        return ids;
+    }
+
+    /** What the server knows of its players, as it is now. */
     static Object[] state(){
         Administration a = Vars.netServer.admins;
         List<Object> players = new ArrayList<>(), kicked = new ArrayList<>();
-        for(PlayerInfo i : a.playerInfo.values()) players.add(row(i.id, i.lastName, i.plainLastName(), i.lastIP, i.ips, i.names, i.adminUsid == null ? "null" : i.adminUsid, i.timesKicked, i.timesJoined, i.banned, i.admin, relative(i.lastKicked), relative(i.lastMessageTime), i.lastSentMessage == null ? "null" : i.lastSentMessage, i.messageInfractions, i.rate.occurences, relative(i.rate.lastTime)));
+        for(PlayerInfo i : a.playerInfo.values()) players.add(row(i.id, i.lastName, i.plainLastName(), i.lastIP, i.ips.copy(), i.names.copy(), i.adminUsid == null ? "null" : i.adminUsid, i.timesKicked, i.timesJoined, i.banned, i.admin, relative(i.lastKicked), relative(i.lastMessageTime), i.lastSentMessage == null ? "null" : i.lastSentMessage, i.messageInfractions, i.rate.occurences, relative(i.rate.lastTime)));
         for(var e : a.kickedIPs) kicked.add(row(e.key, relative(e.value)));
-        return row(players, kicked, a.bannedIPs, a.whitelist, a.subnetBans, a.bannedNames.map(Pattern::pattern));
+        return row(players, kicked, a.bannedIPs.copy(), a.whitelist.copy(), a.subnetBans.copy(), a.bannedNames.map(Pattern::pattern));
     }
 
     static <T> T pick(Random random, T[] from){
@@ -296,8 +305,8 @@ public class VectorsNet{
                 }
             }
             case "isNameBanned" -> { return admins.isNameBanned(s); }
-            case "findByName" -> { return infos(admins.findByName(s)); }
-            case "searchNames" -> { return infos(admins.searchNames(s)); }
+            case "findByName" -> { return sorted(infos(admins.findByName(s))); }
+            case "searchNames" -> { return sorted(infos(admins.searchNames(s))); }
             case "findByIPs" -> { return infos(admins.findByIPs(s)); }
             case "findByIP" -> { return admins.findByIP(s) == null ? "none" : admins.findByIP(s).id; }
             case "getInfoOptional" -> { return admins.getInfoOptional(s) != null; }
