@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: derived from Arc arc-core/src/arc/struct/IntSet.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-10. Changes: translated to Luau.
 
@@ -25,7 +26,16 @@ local Num = require("../../java/Num")
 local ObjectSet = require("./ObjectSet")
 
 local f32 = Num.f32
-local fibonacci, tableSize = ObjectSet.fibonacci, ObjectSet.tableSize
+local tableSize = ObjectSet.tableSize
+
+local TWO32 = 4294967296
+
+-- ObjectSet.fibonacci, which the compiler inlines only from its own module.
+local function fibonacci(hash: number, shift: number): number
+	local a1, a0 = hash // 65536, hash % 65536
+	local carry = (a1 * 0x7F4A7C15 + a0 * 0x7F4A7C15 // 65536) // 65536
+	return bit32.rshift((carry + a1 * 0x9E3779B9 % 65536 * 65536 + a0 * 0x9E3779B9) % TWO32, shift - 32)
+end
 
 local LOAD_FACTOR = f32(0.8)
 -- IntSetIterator's indices: no key returned yet, and the key 0, which is before the table.
@@ -142,7 +152,7 @@ end
 -- The key's index (from 0) if it is in the table, or -(index + 1) of the empty slot its search ended at.
 local function locateKey(self: IntSet, key: number): number
 	local keyTable, mask = self.keyTable, self.mask
-	local i = self:place(key)
+	local i = fibonacci(key, self.shift)
 	while true do
 		local other = keyTable[i + 1]
 		if other == 0 then
@@ -218,7 +228,7 @@ end
 -- Java's private addResize: puts a key known to be absent, during a resize.
 local function addResize(self: IntSet, key: number)
 	local keyTable, mask = self.keyTable, self.mask
-	local i = self:place(key)
+	local i = fibonacci(key, self.shift)
 	while true do
 		if keyTable[i + 1] == 0 then
 			keyTable[i + 1] = key
@@ -235,7 +245,7 @@ local function shiftBack(self: IntSet, i: number): number
 	local nextSlot = bit32.band(i + 1, mask)
 	local key = keyTable[nextSlot + 1]
 	while key ~= 0 do
-		local placement = self:place(key)
+		local placement = fibonacci(key, self.shift)
 		if bit32.band(nextSlot - placement, mask) > bit32.band(i - placement, mask) then
 			keyTable[i + 1] = key
 			i = nextSlot
