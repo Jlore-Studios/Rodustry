@@ -341,7 +341,10 @@ public class VectorsProduction{
             logic.reset();
             Groups.clear();
             Time.clear();
-            Time.time = 0f;
+            // Time's own clock, timeRaw, is private and outlives a scenario, and buildings' timers read it: update() sets
+            // it back to 0 when it isn't finite
+            Time.delta = Float.POSITIVE_INFINITY;
+            Time.update();
             Time.delta = 1f;
             state.envAttrs.clear();
             made.clear();

@@ -18,7 +18,9 @@ local DataInputStream = require("../src/core/java/DataInputStream")
 local DataOutputStream = require("../src/core/java/DataOutputStream")
 local Drill = require("../src/core/world/blocks/production/Drill")
 local GenericCrafter = require("../src/core/world/blocks/production/GenericCrafter")
+local HeatBlock: any = require("../src/core/world/blocks/heat/HeatBlock")
 local HeatConductor = require("../src/core/world/blocks/heat/HeatConductor")
+local HeatConsumer: any = require("../src/core/world/blocks/heat/HeatConsumer")
 local HeatCrafter = require("../src/core/world/blocks/production/HeatCrafter")
 local Incinerator = require("../src/core/world/blocks/production/Incinerator")
 local ItemIncinerator = require("../src/core/world/blocks/production/ItemIncinerator")
@@ -38,11 +40,18 @@ local Vars: any = require("../src/core/Vars")
 local WallCrafter = require("../src/core/world/blocks/production/WallCrafter")
 local World = require("../src/core/core/World")
 local Writes = require("../src/core/arc/util/io/Writes")
+local json = require("../tools/json")
 local longhex = require("./longhex")
+local fs = require("@lune/fs")
 
 local f32 = Num.f32
 
 local replay = {}
+
+-- The log. A null in it is the string "null", as in what the port's side is shown as.
+replay.scenarios = (
+	json.decode(fs.readFile("data/upstream/vectors/productionworld.json"), { null = "null" } :: any) :: any
+).scenarios :: { any }
 
 export type Op = { [string]: any }
 export type Scenario = { name: string, w: number, h: number, ops: { Op }, rand: { string } }
@@ -79,7 +88,7 @@ local WATCHED: { { class: any, fields: { { string } } } } = {
 	},
 	{
 		class = (GenericCrafter :: any).GenericCrafterBuild,
-		fields = { { "totalProgressField" }, { "outputAccumulator" } },
+		fields = { { "totalProgressField" }, { "outputAccumulator", "floats" } },
 	},
 	{ class = (AttributeCrafter :: any).AttributeCrafterBuild, fields = { { "attrsum" } } },
 	{ class = (HeatCrafter :: any).HeatCrafterBuild, fields = { { "sideHeatField", "floats" }, { "heat" } } },
@@ -125,6 +134,8 @@ local function logged(b: any, field: { string }): any
 		return value
 	elseif kind == "content" then
 		return if value == nil then "null" else value.name
+	elseif value == nil then
+		return "null"
 	end
 	local out = {}
 	if kind == "floats" then
@@ -155,8 +166,7 @@ local function show(value: any): string
 	elseif type(value) == "string" then
 		return if value == "null" then "null" else `"{value}"`
 	end
-	-- JSON's null comes as something of the reader's own
-	return if type(value) == "number" or type(value) == "boolean" then tostring(value) else "null"
+	return tostring(value)
 end
 
 local function same(what: string, actual: any, expected: any)
@@ -177,6 +187,14 @@ local function testBlocks()
 		end
 		return block
 	end
+	-- buildType = XBuild::new
+	local function builds(block: any, class: any)
+		block.buildType = function(): any
+			local build = setmetatable({}, class) :: any
+			class.construct(build, block)
+			return build
+		end
+	end
 
 	local TestSinkBuild: any = setmetatable({}, Building)
 	TestSinkBuild.__index = TestSinkBuild
@@ -184,19 +202,14 @@ local function testBlocks()
 		return self.items:get(item) < self:getMaximumAccepted(item)
 	end
 	for _, entry in { { "test-sink", 5 }, { "test-chest", 1000 } } :: { { any } } do
-		def(Block.new(entry[1]), {
-			update = true,
-			hasItems = true,
-			itemCapacity = entry[2],
-			buildClass = TestSinkBuild,
-		})
+		builds(def(Block.new(entry[1]), { update = true, hasItems = true, itemCapacity = entry[2] }), TestSinkBuild)
 	end
 	local TestTankBuild: any = setmetatable({}, Building)
 	TestTankBuild.__index = TestTankBuild
 	function TestTankBuild.acceptLiquid(_self: any, _source: any, _liquid: any): boolean
 		return true
 	end
-	def(Block.new("test-tank"), { update = true, hasLiquids = true, liquidCapacity = 9, buildClass = TestTankBuild })
+	builds(def(Block.new("test-tank"), { update = true, hasLiquids = true, liquidCapacity = 9 }), TestTankBuild)
 	def(GenericCrafter.new("test-strict"), {
 		size = 2,
 		hasLiquids = true,
@@ -475,11 +488,11 @@ local function answers(b: any): { any }
 			put(b:canDump(b, i))
 		end
 	end
-	if Building.instanceOf(b, require("../src/core/world/blocks/heat/HeatBlock")) then
+	if b[HeatBlock] == true then
 		put(toBits(b:heat()))
 		put(toBits(b:heatFrac()))
 	end
-	if Building.instanceOf(b, require("../src/core/world/blocks/heat/HeatConsumer")) then
+	if b[HeatConsumer] == true then
 		local sides = {}
 		for i, value in b:sideHeat() do
 			sides[i] = toBits(value)
@@ -739,8 +752,12 @@ function replay.run(scenario: Scenario, static: boolean?)
 	Vars.headless = true
 	Vars.state.rules.teams:get(Team.sharded).cheat = false
 	Vars.state.envAttrs = Attributes.new()
+	Vars.state.tick = 0
+	Vars.state.updateId = 0
 	Time.clear()
-	Time.time = 0
+	-- as VectorsProduction.java does: update() sets the clock back to 0 when it isn't finite
+	Time.delta = math.huge
+	Time.update()
 	Time.delta = 1
 	Mathf.rand:setSeed(20261223)
 	table.clear(made)

@@ -7,11 +7,7 @@
 -- scenario that gets further than WAITING says fails here, so the list can only shrink.
 
 local assert = require("../../../../assert")
-local json = require("../../../../../tools/json")
 local replay = require("../../../../productionreplay")
-local fs = require("@lune/fs")
-
-local vectors: any = json.decode(fs.readFile("data/upstream/vectors/productionworld.json"))
 
 -- The error each scenario stops at when it runs whole.
 local WAITING = "Tile: not yet ported (Vars.world)"
@@ -23,7 +19,7 @@ local STATIC_WAITING: { [string]: string } = {
 
 local tests: { [string]: () -> () } = {}
 
-for _, scenario in vectors.scenarios do
+for _, scenario in replay.scenarios do
 	local staticWaiting = STATIC_WAITING[scenario.name]
 	if staticWaiting ~= nil then
 		tests[`{scenario.name}: what needs no running building waits too`] = function()
