@@ -140,6 +140,11 @@ return keep({}, {
 					return tostring(v + n)
 				end)
 			end,
+			every = function(v: number)
+				fill(function()
+					return dialogs.vectors("mapdialogs").texts[v + 1]
+				end)
+			end,
 			light = function()
 				each(function(e)
 					if getmetatable(e) == Button then

@@ -225,6 +225,11 @@ return keep({}, {
 			search = function()
 				dialogs.all[1].dialog.dialog.ruleSearch = "solar"
 			end,
+			named = function()
+				local all = Vars.maps:all()
+				all:add(newMap("un0", 1, true, 0, 0, "name", "unknown0"))
+				all:add(newMap("un2", 2, true, 0, 0, "name", "unknown2"))
+			end,
 			made = function()
 				tell(Vars.editor.tags:toString())
 			end,

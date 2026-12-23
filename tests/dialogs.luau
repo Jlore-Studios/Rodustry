@@ -9,7 +9,9 @@ local globals = require("./globals")
 local json = require("../tools/json")
 local scenes = require("./scenes")
 local screens = require("./screens")
+local Button = require("../src/core/arc/scene/ui/Button")
 local Core = require("../src/core/arc/Core")
+local Align = require("../src/core/arc/util/Align")
 local Application = require("../src/core/arc/Application")
 local EventType = require("../src/core/game/EventType")
 local Events = require("../src/core/arc/Events")
@@ -19,12 +21,14 @@ local I18NBundle = require("../src/core/arc/util/I18NBundle")
 local ImageButton = require("../src/core/arc/scene/ui/ImageButton")
 local InputEvent = require("../src/core/arc/scene/event/InputEvent")
 local KeyCode = require("../src/core/arc/input/KeyCode")
+local Label = require("../src/core/arc/scene/ui/Label")
 local Locale = require("../src/core/java/Locale")
 local Log = require("../src/core/arc/util/Log")
 local Num = require("../src/core/java/Num")
 local Obj = require("../src/core/java/Obj")
 local ObjectMap = require("../src/core/arc/struct/ObjectMap")
 local Scene = require("../src/core/arc/scene/Scene")
+local ScrollPane = require("../src/core/arc/scene/ui/ScrollPane")
 local Settings = require("../src/core/arc/Settings")
 local Sounds = require("../src/core/gen/Sounds")
 local Tex = require("../src/core/gen/Tex")
@@ -302,6 +306,22 @@ local LABELLED: Ops = {
 	end,
 	clipboard = function(v)
 		clipboard = if v < 0 then nil else vectors.texts[v + 1]
+	end,
+	facts = function()
+		for i = 0, screens.count() - 1 do
+			local e = screens.element(i)
+			if Obj.instanceOf(e, ScrollPane) then
+				dialogs.tell(tostring(e.fadeScrollBars))
+			elseif Obj.instanceOf(e, TextField) then
+				dialogs.tell(tostring(e:getMaxLength()))
+			elseif Obj.instanceOf(e, Label) then
+				if e.ellipsis ~= nil then
+					dialogs.tell("cut")
+				end
+			elseif Obj.instanceOf(e, Button) and e:getAlign() ~= Align.center then
+				dialogs.tell(tostring(e:getAlign()))
+			end
+		end
 	end,
 	bytes = function()
 		local keys = Core.settings:keys()
