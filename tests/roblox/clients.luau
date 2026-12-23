@@ -7,6 +7,7 @@ local assert = require("../assert")
 local Base64Coder = require("../../src/core/arc/util/serialization/Base64Coder")
 local Control = require("../../src/core/core/Control") :: any
 local Core = require("../../src/core/arc/Core") :: any
+local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
 local Links = require("../../src/core/ui/Links") :: any
 local Log = require("../../src/core/arc/util/Log") :: any
 local NetClient = require("../../src/core/core/NetClient") :: any
@@ -142,6 +143,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		local logger, nanos, engine = Log.logger, PerfCounter.nanos, table.clone(Soloud)
 		local version, bytes = table.clone(Version), NetClient.randomBytes
 		local desktop, mobile = Control.DesktopInput, Control.MobileInput
+		local scale = Draw.sclField
 		local shown: any = { player = player, logged = {}, heard = heard }
 		Log.logger = function(_level: any, text: string)
 			table.insert(shown.logged, text)
@@ -224,6 +226,8 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		end
 		NetClient.randomBytes, Links.links = bytes, links
 		Control.DesktopInput, Control.MobileInput = desktop, mobile
+		-- what a sprite's pixel is in the world, which the atlas tells the game as it loads
+		Draw.sclField = scale
 		if not ok then
 			error(thrown, 0)
 		end
