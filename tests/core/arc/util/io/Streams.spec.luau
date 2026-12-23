@@ -2,7 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- Streams (src/core/arc/util/io/Streams.luau): sha256 gives Java's MessageDigest's SHA-256 at the edges of its blocks
 -- and copyProgress reports Java's floats (data/upstream/vectors/io.json, from tools/extract/Vectors.java's io()); the
--- copies, close and OptimizedByteArrayOutputStream by hand. The ByteBuffer copies and copyString aren't ported.
+-- copies, close and OptimizedByteArrayOutputStream by hand. The ByteBuffer copies aren't ported.
 
 local assert = require("../../../../assert")
 local calls = require("../../../../calls")
@@ -144,9 +144,14 @@ return {
 		})
 		assert.equal(closed, 1)
 		assert.equal(buffer.len(Streams.emptyBytes), 0)
-		io.raisesEnding(function()
-			Streams.copyString(bytes("a"))
-		end, "Not yet ported: Streams.copyString")
+	end,
+
+	["copyString reads the rest as text, in UTF-8 or the charset"] = function()
+		local text = "a" .. utf8.char(0xe9)
+		assert.equal(Streams.copyString(bytes(text)), text)
+		assert.equal(Streams.copyString(bytes(text), -1), text)
+		assert.equal(Streams.copyString(bytes(text), 1, "ISO-8859-1"), "a" .. utf8.char(0xc3, 0xa9))
+		assert.equal(Streams.copyString(bytes("")), "")
 	end,
 
 	["every name is tested"] = function()

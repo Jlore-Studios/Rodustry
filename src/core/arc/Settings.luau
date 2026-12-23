@@ -9,11 +9,11 @@
 -- - Java's fields defaults and modified are defaultsField and modifiedField, beside the methods. A varargs of pairs is an
 --   array: defaults({ "name1", default1, "name2", default2 }). A byte[] is a buffer.
 -- - Java saves a value as its class, and a Luau number doesn't say which of an Integer, a Long and a Float it is. So:
---   putInt and putFloat say, and putLong, which upstream hasn't, for its put(name, long). put(name, number) keeps the
---   type the setting already has (as loaded, or put) if the number fits it. A new one is an Integer if it's whole and
---   fits one, a Long if it's whole and doesn't, and a Float otherwise. What reads a number back gets the same one
+--   putInt and putFloat say, and so does put with a JavaNumber (src/core/java/JavaNumber.luau). put(name, number) keeps
+--   the type the setting already has (as loaded, or put) if the number fits it. A new one is an Integer if it's whole
+--   and fits one, a Long if it's whole and doesn't, and a Float otherwise. What reads a number back gets a plain one,
 --   whatever its type; Java's would fail on the wrong one.
--- - A Long is a number. One past 2^53 that was loaded reads as the nearest number, and saves as it was.
+-- - A Long past 2^53 reads as the nearest number, and saves as it was.
 -- - The overloads by arity are one method each: loadValues(file?), getX(name, def?), getBoolOnce(name, run?),
 --   putJson(name, value) and putJson(name, elementType, value), getJson(name, type, def) and getJson(name, type,
 --   elementType, def). Without a def, a value that has no default is Java's 0, false or null.
@@ -26,6 +26,7 @@ local DataOutputStream = require("../java/DataOutputStream")
 local FastDeflaterOutputStream = require("./util/io/FastDeflaterOutputStream")
 local HashMap = require("../java/HashMap")
 local InflaterInputStream = require("../java/InflaterInputStream")
+local JavaNumber = require("../java/JavaNumber")
 local Json = require("./util/serialization/Json")
 local Log = require("./util/Log")
 local Long = require("../java/Long")
@@ -79,19 +80,6 @@ function Settings.new(): Settings
 	}, Settings) :: any
 end
 
--- What a pcall caught, as Java's catch(Throwable) would have it.
-local function caught(e: any): Throwable.Throwable
-	if type(e) == "table" and e.printStackTrace ~= nil then
-		return e
-	end
-	local text = tostring(e)
-	local class, message = string.match(text, "^([%a_][%w_.]*Exception): (.*)$")
-	if class == nil then
-		return Throwable.new("java.lang.RuntimeException", text)
-	end
-	return Throwable.new(class, message)
-end
-
 function Settings.setJson(self: Settings, json: Json.Json)
 	self.json = json
 end
@@ -129,7 +117,7 @@ local function guarded(self: Settings, message: string, run: () -> ())
 	if ok then
 		return
 	end
-	local err = caught(e)
+	local err = Throwable.of(e)
 	Log.errThrowable(message, err)
 	if self.errorHandler ~= nil then
 		if not self.hasErrored then
@@ -189,6 +177,14 @@ local function putNumber(self: Settings, name: string, value: number, type_: num
 	self.longs[name] = nil
 end
 
+local function putLong(self: Settings, name: string, hi: number, lo: number)
+	local value = Long.toNumber(hi, lo)
+	putNumber(self, name, value, typeLong)
+	if math.abs(value) > MAX_EXACT then
+		self.longs[name] = { hi, lo }
+	end
+end
+
 local function putOther(self: Settings, name: string, value: any)
 	self.values:put(name, value)
 	self.numberTypes[name] = nil
@@ -212,12 +208,7 @@ local function readValues(self: Settings, stream: DataInputStream.DataInputStrea
 		elseif type_ == typeInt then
 			putNumber(self, key, stream:readInt(), typeInt)
 		elseif type_ == typeLong then
-			local hi, lo = stream:readLong()
-			local value = Long.toNumber(hi, lo)
-			putNumber(self, key, value, typeLong)
-			if math.abs(value) > MAX_EXACT then
-				self.longs[key] = { hi, lo }
-			end
+			putLong(self, key, stream:readLong())
 		elseif type_ == typeFloat then
 			putNumber(self, key, stream:readFloat(), typeFloat)
 		elseif type_ == typeString then
@@ -279,7 +270,7 @@ function Settings.loadValues(self: Settings, file: any?)
 	if ok then
 		return
 	end
-	Log.errThrowable("Failed to load base settings file, attempting to load backup.", caught(e))
+	Log.errThrowable("Failed to load base settings file, attempting to load backup.", Throwable.of(e))
 
 	local attempts = self:getBackupFolder():seq():add(self:getBackupSettingsFile())
 	-- sort with latest modified file first
@@ -296,7 +287,7 @@ function Settings.loadValues(self: Settings, file: any?)
 			-- break out of loop, we're done here
 			return
 		end
-		Log.errThrowable("Failed to load backup settings file.", caught(e3))
+		Log.errThrowable("Failed to load backup settings file.", Throwable.of(e3))
 	end
 end
 
@@ -438,10 +429,12 @@ function Settings.putJson(self: Settings, name: string, ...: any)
 	self.byteStream:reset()
 
 	self.json:setWriter(UBJsonWriter.new(self.byteStream))
-	if elementType == nil then
+	-- the known type is the value's own class, so its name isn't written
+	local class = if type(value) == "table" then getmetatable(value) else nil
+	if class == nil then
 		self.json:writeValue(value)
 	else
-		self.json:writeValue(value, Json.classOf(value), elementType)
+		self.json:writeValue(value, class, elementType)
 	end
 
 	self:put(name, self.byteStream:toByteArray())
@@ -468,7 +461,7 @@ function Settings.getJson(self: Settings, name: string, type_: any, elementType:
 	if ok then
 		return result
 	end
-	Log.errThrowable(`Error reading JSON with key '{name}'`, caught(result))
+	Log.errThrowable(`Error reading JSON with key '{name}'`, Throwable.of(result))
 	return (def :: () -> any)()
 end
 
@@ -551,12 +544,6 @@ function Settings.putFloat(self: Settings, name: string, x: number)
 	self.modifiedField = true
 end
 
--- put(name, long), which Luau can't tell from an int's. x is a whole number.
-function Settings.putLong(self: Settings, name: string, x: number)
-	putNumber(self, name, x, typeLong)
-	self.modifiedField = true
-end
-
 -- Whether a number is one an Integer, or a Long, can be.
 local function fits(x: number, type_: number): boolean
 	if type_ == typeFloat then
@@ -575,6 +562,10 @@ function Settings.put(self: Settings, name: string, object: any)
 			type_ = if fits(object, typeInt) then typeInt elseif fits(object, typeLong) then typeLong else typeFloat
 		end
 		putNumber(self, name, if type_ == typeFloat then Num.f32(object) else object, type_)
+	elseif JavaNumber.instanceOf(object) and JavaNumber.kind(object) == "Long" then
+		putLong(self, name, JavaNumber.toLong(object))
+	elseif JavaNumber.instanceOf(object) and JavaNumber.kind(object) == "Float" then
+		putNumber(self, name, JavaNumber.toDouble(object), typeFloat)
 	elseif luaType == "boolean" or luaType == "string" or luaType == "buffer" then
 		putOther(self, name, object)
 	else

@@ -6,10 +6,10 @@
 --
 -- An entry's bytes are stored or deflated, the two ways Java reads. As in Java, their CRC isn't checked. Zip64 archives
 -- (over 65535 files or 4 GB) aren't ported, and error.
-local ByteArrayInputStream = require("./ByteArrayInputStream")
 local File = require("./File")
 local FileSystem = require("./FileSystem")
 local JavaString = require("./JavaString")
+local LazyInputStream = require("./LazyInputStream")
 local Zlib = require("./Zlib")
 
 local ZipFile = {}
@@ -106,7 +106,7 @@ function ZipFile.new(file: File.File): ZipFile
 		table.insert(
 			list,
 			setmetatable({
-				name = JavaString.decodeUtf8(buffer.readstring(data, at + CEN_SIZE, nameLength)),
+				name = JavaString.fromBytes(buffer.readstring(data, at + CEN_SIZE, nameLength)),
 				method = method,
 				compressedSize = readu32(data, at + 20),
 				size = readu32(data, at + 24),
@@ -132,25 +132,36 @@ function ZipFile.entries(self: ZipFile): { ZipEntry }
 	return self.list
 end
 
--- A stream of an entry's bytes.
-function ZipFile.getInputStream(self: ZipFile, entry: ZipEntry): ByteArrayInputStream.ByteArrayInputStream
-	ensureOpen(self)
-	local data, at = self.data, entry.offset
+local function readEntry(data: buffer, entry: ZipEntry): buffer
+	local at = entry.offset
 	if at + LOC_SIZE > buffer.len(data) or readu32(data, at) ~= LOC_SIGNATURE then
 		zipError("ZipFile invalid LOC header (bad signature)")
 	end
 	at += LOC_SIZE + readu16(data, at + 26) + readu16(data, at + 28)
-	if at + entry.compressedSize > buffer.len(data) then
+	local size = entry.compressedSize
+	if at + size > buffer.len(data) then
 		error("EOFException: Unexpected end of ZLIB input stream", 0)
 	end
 	if entry.method == STORED then
-		return ByteArrayInputStream.new(data, at, entry.compressedSize)
+		local bytes = buffer.create(size)
+		buffer.copy(bytes, 0, data, at, size)
+		return bytes
 	end
-	local ok, bytes = pcall(Zlib.inflateRaw :: (...any) -> any, data, at, entry.compressedSize)
-	if not ok then
-		zipError(string.match(tostring(bytes), "zlib: (.*)$") or tostring(bytes))
+	local bytes, _, problem = Zlib.inflateRaw(data, at, size)
+	if problem == "unexpected end of stream" then
+		error("EOFException: Unexpected end of ZLIB input stream", 0)
+	elseif problem ~= nil then
+		zipError(problem)
 	end
-	return ByteArrayInputStream.new(bytes)
+	return bytes
+end
+
+-- A stream of an entry's bytes. A damaged entry errors at the first read, not as Java's does at the damage.
+function ZipFile.getInputStream(self: ZipFile, entry: ZipEntry): LazyInputStream.LazyInputStream
+	ensureOpen(self)
+	return LazyInputStream.new(function()
+		return readEntry(self.data, entry)
+	end)
 end
 
 function ZipFile.close(self: ZipFile)

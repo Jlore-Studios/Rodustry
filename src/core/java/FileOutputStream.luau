@@ -17,7 +17,7 @@ FileOutputStream.__index = FileOutputStream
 export type FileOutputStream = any
 
 function FileOutputStream.new(file: File.File | string, append: boolean?): FileOutputStream
-	local f = if type(file) == "string" then File.new(file) else file
+	local f: File.File = if type(file) == "string" then File.new(file) else file
 	local parent = f:getCanonicalFile():getParentFile()
 	if f:isDirectory() then
 		error(`FileNotFoundException: {f.path} (Is a directory)`, 0)
@@ -41,6 +41,11 @@ end
 function FileOutputStream.write(self: FileOutputStream, b: number | buffer, off: number?, len: number?)
 	if self.closed then
 		error("IOException: Stream Closed", 0)
+	end
+	if type(b) == "buffer" and off ~= nil and len ~= nil then
+		if off < 0 or len < 0 or off + len > buffer.len(b) then
+			error("IndexOutOfBoundsException", 0) -- its native write gives no message
+		end
 	end
 	self.bytes:write(b, off, len)
 	self.dirty = true

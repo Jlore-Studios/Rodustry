@@ -48,11 +48,7 @@ function ZipFi.new(zipFileLoc: Fi.Fi): ZipFi
 	for _, e in zip:entries() do
 		local path = string.gsub(e:getName(), "\\", "/")
 		paths:add(path)
-		while
-			string.find(path, "/", 1, true)
-			and path ~= "/"
-			and string.find(string.sub(path, 1, -2), "/", 1, true)
-		do
+		while string.find(path, "/", 1, true) and path ~= "/" and string.find(string.sub(path, 1, -2), "/", 1, true) do
 			-- up to the last slash that isn't at the end
 			path = string.match(path, "^(.*)/[^/]*$") :: string
 			if string.sub(path, -1) ~= "/" then
@@ -68,7 +64,7 @@ function ZipFi.new(zipFileLoc: Fi.Fi): ZipFi
 		paths:remove("/")
 	end
 
-	for s in paths do
+	for _, s in paths do
 		local entry = byName:get(s)
 		local file = make(s, entry, zip, self.allFiles, self.allDirectories)
 		self.allFiles:add(file)

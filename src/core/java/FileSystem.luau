@@ -46,11 +46,16 @@ local function copyOf(data: buffer): buffer
 	return copy
 end
 
--- A file system in memory. clock gives the time files change at, in milliseconds; without one it's 0. resources are the
--- classpath's files, by path.
+-- System.currentTimeMillis() for the files in memory. arc/files/Fi sets it to Time.millis, the simulation's.
+FileSystem.clock = function(): number
+	return 0
+end
+
+-- A file system in memory. clock gives the time files change at, in milliseconds, FileSystem.clock's without one.
+-- resources are the classpath's files, by path.
 function FileSystem.memory(clock: (() -> number)?, resources: { [string]: buffer }?): FileSystem
 	local function now(): number
-		return if clock then clock() else 0
+		return (clock or FileSystem.clock)()
 	end
 	local nodes: { [string]: Node } = { ["/"] = { data = nil, modified = now(), names = {} } }
 

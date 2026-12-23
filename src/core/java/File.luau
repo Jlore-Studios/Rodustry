@@ -28,7 +28,7 @@ end
 
 -- UnixFileSystem.resolve(parent, child).
 local function resolve(parent: string, child: string): string
-	if child == "" then
+	if child == "" or child == "/" then
 		return parent
 	elseif string.sub(child, 1, 1) == "/" then
 		return if parent == "/" then child else parent .. child

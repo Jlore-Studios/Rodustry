@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/files/Fi.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: files are java/File's, on a host's file system; no PNGs.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but writePng; files are java/File's, on a host's file system.
 
 -- Represents a file or directory on the filesystem, classpath, Android SD card, or Android assets directory. FileHandles
 -- are created via a Files instance.
@@ -37,15 +37,19 @@ local FileSystem = require("../../java/FileSystem")
 local Files = require("../Files")
 local InflaterInputStream = require("../../java/InflaterInputStream")
 local InputStreamReader = require("../../java/InputStreamReader")
+local JavaString = require("../../java/JavaString")
 local Num = require("../../java/Num")
 local Obj = require("../../java/Obj")
 local OutputStreamWriter = require("../../java/OutputStreamWriter")
 local Reads = require("../util/io/Reads")
 local Seq = require("../struct/Seq")
 local Streams = require("../util/io/Streams")
+local Time = require("../util/Time")
 local Writes = require("../util/io/Writes")
 
 local FileType = Files.FileType
+
+FileSystem.clock = Time.millis
 
 local Fi = {}
 Fi.__index = Fi
@@ -102,7 +106,8 @@ end
 local deleteDirectory: (file: File.File) -> boolean
 
 local function emptyDirectory(file: File.File, preserveTree: boolean)
-	for _, value in file:listFiles() or {} do
+	local files: { File.File } = file:listFiles() or {}
+	for _, value in files do
 		if not value:isDirectory() then
 			value:delete()
 		elseif preserveTree then
@@ -172,7 +177,7 @@ end
 -- Whether this file's extension is equal to the specified string.
 function Fi.extEquals(self: Fi, ext: string): boolean
 	local extension = self:extension()
-	return extension == ext or Strings_equalsIgnoreCase(extension, ext)
+	return extension == ext or JavaString.equalsIgnoreCase(extension, ext)
 end
 
 -- Returns the file extension (without the dot) or an empty string if the file name doesn't contain a dot.
@@ -331,9 +336,7 @@ function Fi.reads(self: Fi): Reads.Reads
 end
 
 function Fi.writesDeflate(self: Fi): Writes.Writes
-	return Writes.new(
-		DataOutputStream.new(DeflaterOutputStream.new(self:write(false, Streams.defaultBufferSize)))
-	)
+	return Writes.new(DataOutputStream.new(DeflaterOutputStream.new(self:write(false, Streams.defaultBufferSize))))
 end
 
 function Fi.readsDeflate(self: Fi): Reads.Reads

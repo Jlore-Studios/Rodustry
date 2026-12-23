@@ -3,16 +3,22 @@
 -- InflaterInputStream (src/core/java/InflaterInputStream.luau): the zlib scripts of data/upstream/vectors/io.json
 -- (tools/extract/Vectors.java's io(), replayed by tests/io.luau) read what Java's DeflaterOutputStream and Arc's
 -- FastDeflaterOutputStream wrote back through it, under a CounterInputStream and a DataInputStream, with Java's
--- results and counts, and the errors Java's gives for a stream cut short or corrupt. By hand: what it does past the
+-- results and counts, and the errors Java's gives for a stream cut short or corrupt. inflater.json (VectorsArc.java) has
+-- each read of streams cut short and damaged at many places. By hand: what it does past the
 -- end, skip, available and close.
 
+local fs = require("@lune/fs")
 local assert = require("../../assert")
 local io = require("../../io")
+local json = require("../../../tools/json")
 local ByteArrayInputStream = require("../../../src/core/java/ByteArrayInputStream")
 local InflaterInputStream = require("../../../src/core/java/InflaterInputStream")
+local Num = require("../../../src/core/java/Num")
 local Zlib = require("../../../src/core/java/Zlib")
 
-local function inflater(text: string): any
+local inflater = json.decode(fs.readFile("data/upstream/vectors/inflater.json"))
+
+local function stream(text: string): any
 	return InflaterInputStream.new(ByteArrayInputStream.new(Zlib.deflate(buffer.fromstring(text))))
 end
 
@@ -25,8 +31,74 @@ return {
 		assert.none(failures, io.summary(failures))
 	end,
 
+	["whole, cut short or damaged, each read gives Java's bytes or its error"] = function()
+		local ended: { [string]: number } = {}
+		for i, case in inflater.streams do
+			local s = InflaterInputStream.new(ByteArrayInputStream.new(io.unhex(case.data)))
+			for j, row in case.reads do
+				local call, ask, want = row[1], row[2], row[3]
+				local at = `stream {i}, {call} {j}`
+				local b = buffer.create(ask)
+				local ok, got = pcall(function()
+					if call == "skip" then
+						return s:skip(ask)
+					elseif #case.data <= 2 * 512 then
+						return s:read(b, 0, ask)
+					end
+					-- readNBytes, for a stream Java inflates in pieces
+					local n = 0
+					while n < ask do
+						local more = s:read(b, n, ask - n)
+						if more == -1 then
+							break
+						end
+						n += more
+					end
+					return if n == 0 then -1 else n
+				end)
+				if type(want) == "string" then
+					assert.equal(if ok then `{got}` else string.match(got, "^%a+"), want, at)
+					ended[want] = (ended[want] or 0) + 1
+					continue
+				end
+				if not ok then
+					error(`{at}: {got}`, 0)
+				end
+				assert.equal(got, want, at)
+				local sum = 0
+				for k = 0, if call == "skip" then -1 else got - 1 do
+					sum = Num.int32(sum * 31 + buffer.readu8(b, k))
+				end
+				assert.equal(sum, row[4], at)
+			end
+		end
+		assert.truthy(ended.EOFException > 80 and ended.ZipException > 60, "errors")
+	end,
+
+	["a block's codes, good and bad, are read as zlib reads them"] = function()
+		local ended: { [string]: number } = {}
+		for i, row in inflater.codes do
+			local s = InflaterInputStream.new(ByteArrayInputStream.new(io.unhex(row[1])))
+			local count, sum = 0, 0
+			local ok, e = pcall(function()
+				while true do
+					local c = s:read()
+					if c == -1 then
+						break
+					end
+					count += 1
+					sum = Num.int32(sum * 31 + c)
+				end
+			end)
+			local ending = if ok then "end" else string.match(tostring(e), "^%a+") :: string
+			assert.equal({ count, sum, ending } :: { any }, { row[2], row[3], row[4] } :: { any }, `block {i}`)
+			ended[ending] = (ended[ending] or 0) + 1
+		end
+		assert.truthy(ended.EOFException > 50 and ended.ZipException > 100, "errors")
+	end,
+
 	["it hands out the inflated bytes, then -1"] = function()
-		local s = inflater("hello")
+		local s = stream("hello")
 		assert.equal(s:available(), 1)
 		assert.equal(s:read(), string.byte("h"))
 		local b = buffer.create(10)
@@ -55,19 +127,23 @@ return {
 		end, "ZipException: bad block type", "then a read errors with Zlib's message")
 	end,
 
-	["a stream that stops in its checksum ends early"] = function()
+	["a stream that stops in its checksum ends early, after its last byte"] = function()
 		local data = Zlib.deflate(buffer.fromstring("hello"))
 		for cut = 1, 4 do
 			local short = buffer.create(buffer.len(data) - cut)
 			buffer.copy(short, 0, data, 0, buffer.len(short))
+			local s = InflaterInputStream.new(ByteArrayInputStream.new(short))
+			local b = buffer.create(5)
+			assert.equal(s:read(b), 5, "every byte is there")
+			assert.equal(buffer.tostring(b), "hello")
 			io.raises(function()
-				InflaterInputStream.new(ByteArrayInputStream.new(short)):read()
+				s:read()
 			end, "EOFException: Unexpected end of ZLIB input stream", `{cut} bytes short`)
 		end
 	end,
 
 	["skip skips inflated bytes"] = function()
-		local s = inflater("abcdefgh")
+		local s = stream("abcdefgh")
 		assert.equal(s:skip(0), 0)
 		assert.equal(s:skip(1), 1)
 		assert.equal(s:skip(2), 2)
@@ -78,7 +154,7 @@ return {
 		io.raises(function()
 			s:skip(-1)
 		end, "IllegalArgumentException: negative skip length")
-		local whole = inflater("xyz")
+		local whole = stream("xyz")
 		assert.equal(whole:skip(10), 3)
 		assert.equal(whole:available(), 0)
 	end,
@@ -138,7 +214,7 @@ return {
 	end,
 
 	["it has no marks"] = function()
-		local s = inflater("a")
+		local s = stream("a")
 		assert.equal(s:markSupported(), false)
 		s:mark(10)
 		io.raises(function()

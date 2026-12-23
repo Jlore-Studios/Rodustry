@@ -47,7 +47,11 @@ local function resize(self: HashMap)
 	local buckets: { { Node } } = {}
 	self.capacity = oldCapacity * 2
 	for index = 0, oldCapacity - 1 do
-		for _, node in old[index] or {} do
+		local from = old[index]
+		if from == nil then
+			continue
+		end
+		for _, node in from do
 			local at = bit32.band(node.hash, self.capacity - 1)
 			local bucket = buckets[at]
 			if bucket == nil then
@@ -139,7 +143,9 @@ function HashMap.__iter(self: HashMap): any
 			i = 0
 		end
 		return nil, nil, nil
-	end, nil, 0
+	end,
+		nil,
+		0
 end
 
 return HashMap
