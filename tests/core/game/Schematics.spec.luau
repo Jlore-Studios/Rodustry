@@ -6,6 +6,7 @@
 
 local fs = require("@lune/fs")
 local assert = require("../../assert")
+local keep = require("../../keep")
 local json = require("../../../tools/json")
 local Base64Coder = require("../../../src/core/arc/util/serialization/Base64Coder")
 local Blocks: any = require("../../../src/core/content/Blocks")
@@ -213,7 +214,7 @@ local function fill(placements: { any })
 	end
 end
 
-return {
+return keep({}, {
 	["the loadouts are upstream's, and are written as it writes them"] = function()
 		game(function()
 			local made = { Loadouts.basicShard, Loadouts.basicFoundation, Loadouts.basicNucleus, Loadouts.basicBastion }
@@ -651,4 +652,4 @@ return {
 			assert.equal(Vars.schematics:hasPreview(s), false)
 		end)
 	end,
-}
+})

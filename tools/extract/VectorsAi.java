@@ -32,6 +32,8 @@ import mindustry.game.EventType.*;
 import mindustry.game.Teams.*;
 import mindustry.gen.*;
 import mindustry.logic.*;
+import mindustry.net.*;
+import mindustry.net.Administration.*;
 import mindustry.net.Net;
 import mindustry.type.*;
 import mindustry.world.*;
@@ -97,7 +99,8 @@ public class VectorsAi{
 
                     save(dir, "controllers", controllers());
                     save(dir, "rts", rts());
-                    save(dir, "text", texts());
+                    save(dir, "remotes", remotes());
+                    save(dir, "text", texts()); // last: it adds a command to the content
                 }catch(Throwable t){
                     error[0] = t;
                 }
@@ -148,7 +151,7 @@ public class VectorsAi{
     }
 
     // What a row is: its first value.
-    static final int MOVE = 1, MOVEAT = 2, LOOK = 3, CALL = 4, UNIT = 5, MOUNT = 6, FIELDS = 7, OTHER = 8, DRAWS = 9;
+    static final int MOVE = 1, MOVEAT = 2, LOOK = 3, CALL = 4, UNIT = 5, MOUNT = 6, FIELDS = 7, OTHER = 8, DRAWS = 9, EVENT = 10, EFFECT = 11, REMOTE = 12, STATE = 13, HOST = 14;
 
     static Log log;
 
@@ -175,9 +178,15 @@ public class VectorsAi{
     static class PlayerProbe extends Player{
         Unit of;
         boolean gone;
+        int index;
         @Override public Unit unit(){ return of; }
         @Override public boolean dead(){ return gone; }
         @Override public boolean isBuilder(){ return of.canBuild(); }
+        @Override public void unit(Unit unit){ log.row(CALL, 17, index, code(unit)); of = unit; }
+        @Override public void clearUnit(){ log.row(CALL, 18, index); }
+        @Override public void checkSpawn(){ log.row(CALL, 19, index); }
+        @Override public CoreBuild bestCore(){ return pass % 3 == 0 ? null : (CoreBuild)builds[pass % 2]; }
+        @Override public String coloredName(){ return "player " + index; }
     }
 
     interface UnitProbe{ S s(); }
@@ -223,6 +232,8 @@ public class VectorsAi{
         @Override public CoreBuild core(){ return s.core; }
         @Override public CoreBuild closestCore(){ return s.core; }
         @Override public CoreBuild closestEnemyCore(){ return s.enemyCore; }
+        @Override public void removeBuild(int x, int y, boolean breaking){ log.row(CALL, 14, s.index, x, y, breaking); }
+        @Override public void add(){ log.row(CALL, 15, s.index, x, y, rotation, spawnedByCore, team.id); }
     }
 
     static class MechProbe extends MechUnit implements UnitProbe{
@@ -258,6 +269,8 @@ public class VectorsAi{
         @Override public CoreBuild core(){ return s.core; }
         @Override public CoreBuild closestCore(){ return s.core; }
         @Override public CoreBuild closestEnemyCore(){ return s.enemyCore; }
+        @Override public void removeBuild(int x, int y, boolean breaking){ log.row(CALL, 14, s.index, x, y, breaking); }
+        @Override public void add(){ log.row(CALL, 15, s.index, x, y, rotation, spawnedByCore, team.id); }
     }
 
     static class TimedProbe extends TimedKillUnit implements UnitProbe{
@@ -293,6 +306,8 @@ public class VectorsAi{
         @Override public CoreBuild core(){ return s.core; }
         @Override public CoreBuild closestCore(){ return s.core; }
         @Override public CoreBuild closestEnemyCore(){ return s.enemyCore; }
+        @Override public void removeBuild(int x, int y, boolean breaking){ log.row(CALL, 14, s.index, x, y, breaking); }
+        @Override public void add(){ log.row(CALL, 15, s.index, x, y, rotation, spawnedByCore, team.id); }
     }
 
     static class TetherProbe extends BuildingTetherPayloadUnit implements UnitProbe{
@@ -328,6 +343,8 @@ public class VectorsAi{
         @Override public CoreBuild core(){ return s.core; }
         @Override public CoreBuild closestCore(){ return s.core; }
         @Override public CoreBuild closestEnemyCore(){ return s.enemyCore; }
+        @Override public void removeBuild(int x, int y, boolean breaking){ log.row(CALL, 14, s.index, x, y, breaking); }
+        @Override public void add(){ log.row(CALL, 15, s.index, x, y, rotation, spawnedByCore, team.id); }
         @Override public boolean dropLastPayload(){ log.row(CALL, 10, x, y); if(s.land && payloads.any()) payloads.pop(); return true; }
         @Override public boolean canPickup(Unit u){ return s.pick && payloads.size < 3; }
         @Override public boolean canPickup(Building b){ return s.pick; }
@@ -370,6 +387,8 @@ public class VectorsAi{
         @Override public CoreBuild core(){ return s.core; }
         @Override public CoreBuild closestCore(){ return s.core; }
         @Override public CoreBuild closestEnemyCore(){ return s.enemyCore; }
+        @Override public void removeBuild(int x, int y, boolean breaking){ log.row(CALL, 14, s.index, x, y, breaking); }
+        @Override public void add(){ log.row(CALL, 15, s.index, x, y, rotation, spawnedByCore, team.id); }
     }
 
     static class BlockProbe extends Building implements BuildProbe{
@@ -390,6 +409,13 @@ public class VectorsAi{
         @Override public Tile findClosestEdge(Position to, Boolf<Tile> solid){ return b.edge; }
         @Override public boolean isPayload(){ return b.packed; }
         @Override public boolean checkSolid(){ return false; }
+        @Override public void updateLastAccess(Player player){ log.row(CALL, 24, b.index, code(player)); }
+        @Override public void configured(Unit u, Object value){ log.row(CALL, 25, b.index, code(u), value == null ? -1 : (Integer)value); }
+        @Override public void updateProximity(){ log.row(CALL, 26, b.index); }
+        @Override public void noSleep(){ log.row(CALL, 27, b.index); }
+        @Override public void onControlSelect(Unit u){ log.row(CALL, 28, b.index, code(u)); }
+        @Override public void onCommand(Vec2 v){ log.row(CALL, 29, b.index, v.x, v.y); }
+        @Override public boolean isCommandable(){ return b.select; }
     }
 
     static class CoreProbe extends CoreBuild implements BuildProbe{
@@ -411,6 +437,13 @@ public class VectorsAi{
         @Override public Tile findClosestEdge(Position to, Boolf<Tile> solid){ return b.edge; }
         @Override public boolean isPayload(){ return b.packed; }
         @Override public boolean checkSolid(){ return false; }
+        @Override public void updateLastAccess(Player player){ log.row(CALL, 24, b.index, code(player)); }
+        @Override public void configured(Unit u, Object value){ log.row(CALL, 25, b.index, code(u), value == null ? -1 : (Integer)value); }
+        @Override public void updateProximity(){ log.row(CALL, 26, b.index); }
+        @Override public void noSleep(){ log.row(CALL, 27, b.index); }
+        @Override public void onControlSelect(Unit u){ log.row(CALL, 28, b.index, code(u)); }
+        @Override public void onCommand(Vec2 v){ log.row(CALL, 29, b.index, v.x, v.y); }
+        @Override public boolean isCommandable(){ return b.select; }
     }
 
     static class TurretProbe extends ItemTurret.ItemTurretBuild implements BuildProbe{
@@ -432,6 +465,13 @@ public class VectorsAi{
         @Override public Tile findClosestEdge(Position to, Boolf<Tile> solid){ return b.edge; }
         @Override public boolean isPayload(){ return b.packed; }
         @Override public boolean checkSolid(){ return false; }
+        @Override public void updateLastAccess(Player player){ log.row(CALL, 24, b.index, code(player)); }
+        @Override public void configured(Unit u, Object value){ log.row(CALL, 25, b.index, code(u), value == null ? -1 : (Integer)value); }
+        @Override public void updateProximity(){ log.row(CALL, 26, b.index); }
+        @Override public void noSleep(){ log.row(CALL, 27, b.index); }
+        @Override public void onControlSelect(Unit u){ log.row(CALL, 28, b.index, code(u)); }
+        @Override public void onCommand(Vec2 v){ log.row(CALL, 29, b.index, v.x, v.y); }
+        @Override public boolean isCommandable(){ return b.select; }
         @Override public float range(){ return b.range; }
         @Override public float estimateDps(){ return b.dps; }
     }
@@ -455,6 +495,13 @@ public class VectorsAi{
         @Override public Tile findClosestEdge(Position to, Boolf<Tile> solid){ return b.edge; }
         @Override public boolean isPayload(){ return b.packed; }
         @Override public boolean checkSolid(){ return false; }
+        @Override public void updateLastAccess(Player player){ log.row(CALL, 24, b.index, code(player)); }
+        @Override public void configured(Unit u, Object value){ log.row(CALL, 25, b.index, code(u), value == null ? -1 : (Integer)value); }
+        @Override public void updateProximity(){ log.row(CALL, 26, b.index); }
+        @Override public void noSleep(){ log.row(CALL, 27, b.index); }
+        @Override public void onControlSelect(Unit u){ log.row(CALL, 28, b.index, code(u)); }
+        @Override public void onCommand(Vec2 v){ log.row(CALL, 29, b.index, v.x, v.y); }
+        @Override public boolean isCommandable(){ return b.select; }
     }
 
     static class ConstructProbe extends ConstructBlock.ConstructBuild implements BuildProbe{
@@ -476,6 +523,13 @@ public class VectorsAi{
         @Override public Tile findClosestEdge(Position to, Boolf<Tile> solid){ return b.edge; }
         @Override public boolean isPayload(){ return b.packed; }
         @Override public boolean checkSolid(){ return false; }
+        @Override public void updateLastAccess(Player player){ log.row(CALL, 24, b.index, code(player)); }
+        @Override public void configured(Unit u, Object value){ log.row(CALL, 25, b.index, code(u), value == null ? -1 : (Integer)value); }
+        @Override public void updateProximity(){ log.row(CALL, 26, b.index); }
+        @Override public void noSleep(){ log.row(CALL, 27, b.index); }
+        @Override public void onControlSelect(Unit u){ log.row(CALL, 28, b.index, code(u)); }
+        @Override public void onCommand(Vec2 v){ log.row(CALL, 29, b.index, v.x, v.y); }
+        @Override public boolean isCommandable(){ return b.select; }
     }
     static int code(Object v){
         if(v == null) return -1;
@@ -486,6 +540,7 @@ public class VectorsAi{
         if(v instanceof Block b) return 2000 + b.id;
         if(v instanceof UnitCommand c) return 3000 + c.id;
         if(v instanceof BlockPlan p) return 4000 + p.x;
+        if(v instanceof PlayerProbe p) return 300 + p.index;
         return 1;
     }
 
@@ -630,6 +685,7 @@ public class VectorsAi{
             }
             return best;
         }
+        @Override public Seq<Item> getAllPresentOres(){ return Vars.content.items().select(i -> i.id < 7); }
         @Override public boolean hasOre(Item item){ return (item.id + pass) % 2 == 0; }
         @Override public boolean hasWallOre(Item item){ return (item.id + pass) % 3 == 0; }
         @Override public Tile findClosestOre(float x, float y, Item item){ return (item.id + pass) % 4 == 0 ? null : Vars.world.tile(mod((int)(x / 8f) + pass, size), mod((int)(y / 8f) + item.id, size)); }
@@ -1323,5 +1379,371 @@ public class VectorsAi{
             cases.add("{\"seed\": " + caseSeed + ", \"log\": " + log.json() + "}");
         }
         return "{\"ticks\": 50, \"cases\": [\n" + String.join(",\n", cases) + "\n]}\n";
+    }
+
+    /** A tile that says when it is told to go. */
+    static class TileProbe extends Tile{
+        TileProbe(Tile of){ super(of.x, of.y, of.floor(), of.overlay(), Blocks.air); }
+        @Override public void remove(){ log.row(CALL, 16, pos()); }
+    }
+
+    /** A core's unit that others dock to. */
+    static class DockType extends UnitType{
+        DockType(){
+            super("rodustry-dock");
+            coreUnitDock = true;
+            flying = true;
+            constructor = PlainProbe::new;
+            itemCapacity = 30;
+        }
+
+        @Override public Unit create(Team team){
+            // whose fields draw from Mathf.rand
+            long first = Mathf.rand.getState(0), second = Mathf.rand.getState(1);
+            PlainProbe unit = new PlainProbe();
+            Mathf.rand.setState(first, second);
+            unit.s().index = 90;
+            unit.type = this;
+            unit.team = team;
+            unit.hitSize = 12f;
+            return unit;
+        }
+    }
+
+    static final String[] pings = {null, "", "here", "x".repeat(41), "y".repeat(39) + "\uD83D\uDE00z"};
+    static final int remoteTicks = 60;
+    // commandUnits, transferInventory, requestUnitPayload and requestBuildPayload, which do most
+    static final int[] often = {14, 21, 23, 24};
+
+    /** InputHandler's remote methods, called through Call on units, buildings and players in every state. */
+    static String remotes() throws Exception{
+        makeWorld();
+        // effects show, in a game that isn't headless, wherever they are
+        Field unsafe = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+        unsafe.setAccessible(true);
+        Vars.renderer = (Renderer)((sun.misc.Unsafe)unsafe.get(null)).allocateInstance(Renderer.class);
+        Vars.renderer.enableEffects = true;
+        Vars.headless = false;
+        Core.camera = new arc.graphics.Camera();
+        Core.camera.width = Core.camera.height = 100000f;
+        // a formation is done when it is asked for
+        Vars.mainExecutor = new java.util.concurrent.AbstractExecutorService(){
+            @Override public void execute(Runnable r){ r.run(); }
+            @Override public void shutdown(){}
+            @Override public List<Runnable> shutdownNow(){ return List.of(); }
+            @Override public boolean isShutdown(){ return false; }
+            @Override public boolean isTerminated(){ return false; }
+            @Override public boolean awaitTermination(long time, java.util.concurrent.TimeUnit unit){ return true; }
+        };
+        CoreBlock shard = (CoreBlock)Blocks.coreShard;
+        UnitType alpha = shard.unitType, dock = new DockType();
+        ObjectMap<?, ?> queued = (ObjectMap<?, ?>)field(mindustry.input.InputHandler.class, "queuedCommands").get(null);
+
+        Events.on(BuildingCommandEvent.class, e -> log.row(EVENT, 1, code(e.player), code(e.building), e.position.x));
+        Events.on(WithdrawEvent.class, e -> log.row(EVENT, 2, code(e.tile), code(e.player), e.item.id, e.amount));
+        Events.on(DepositEvent.class, e -> log.row(EVENT, 3, code(e.tile), code(e.player), e.item.id, e.amount));
+        Events.on(ConfigEvent.class, e -> log.row(EVENT, 4, code(e.tile), code(e.player), e.value == null ? -1 : (Integer)e.value));
+        Events.on(TapEvent.class, e -> log.row(EVENT, 5, code(e.player), code(e.tile)));
+        Events.on(UnitControlEvent.class, e -> log.row(EVENT, 6, code(e.player), code(e.unit)));
+        Events.on(BuildRotateEvent.class, e -> log.row(EVENT, 7, code(e.build), code(e.unit), e.previous));
+        Events.run(Trigger.unitCommandAttack, () -> log.row(EVENT, 8));
+        Events.run(Trigger.unitCommandPosition, () -> log.row(EVENT, 9));
+
+        // the admins of a hosted game, who refuse some of what players do
+        Net quiet = Vars.net;
+        Vars.netServer = (NetServer)((sun.misc.Unsafe)unsafe.get(null)).allocateInstance(NetServer.class);
+        Administration admins = new Administration();
+        set(Vars.netServer, "admins", admins);
+        admins.actionFilters.clear();
+        admins.addActionFilter(a -> {
+            log.row(HOST, 1, code(a.player), a.type.ordinal(), code(a.tile), a.rotation, a.config == null ? -1 : (Integer)a.config, code(a.item), a.itemAmount, code(a.unit),
+                a.payload == null ? -1 : a.payload instanceof UnitPayload p ? code(p.unit) : code(((BuildPayload)a.payload).build),
+                hash(a.plans), hash(a.unitIDs), code(a.unitCommand), hash(a.buildingPositions), a.pingText == null ? -1 : a.pingText.length(), a.pingX, a.pingY);
+            return (pass + a.type.ordinal()) % 3 != 0;
+        });
+
+        List<String> cases = new ArrayList<>();
+        for(int number = 0; number < 112; number++){
+            int caseSeed = seed + 9000 + number;
+            Rand rand = new Rand(caseSeed);
+            log = new Log();
+            Time.clear();
+            Time.setInternalTime(1000);
+            Time.time = 1000f;
+            pass = 0;
+            queued.clear();
+            rules(rand);
+            Vars.state.rules.onlyDepositCore = rand.random(2) == 0;
+            Team team = teams[rand.random(teams.length - 1)];
+            makeBuilds(rand, team);
+            Tile[] real = new Tile[builds.length];
+            // a new tile wakes its neighbors, which isn't the case's doing
+            Log kept = log;
+            log = new Log();
+            for(int i = 0; i < builds.length; i++){
+                real[i] = builds[i].tile;
+                builds[i].tile = new TileProbe(real[i]);
+            }
+            log = kept;
+            // and tells the pathfinder, whose tiles stay empty here as in the controllers' cases
+            set(Vars.pathfinder, "tiles", new int[size * size]);
+            builds[6].liquids = new LiquidModule();
+            builds[8].liquids = new LiquidModule();
+            units = new Unit[6];
+            for(int i = 0; i < units.length; i++){
+                units[i] = makeUnit(i % 3 == 0 ? 3 * rand.random(1) : 0);
+                UnitType type = Vars.content.unit(types[rand.random(types.length - 1)]);
+                Team of = rand.random(2) == 0 ? teams[rand.random(teams.length - 1)] : team;
+                setupUnit(units[i], i, type, of, rand);
+                if(units[i] instanceof BuildingTetherPayloadUnit t) t.building = builds[6];
+            }
+            players = new PlayerProbe[2];
+            for(int i = 0; i < players.length; i++){
+                players[i] = new PlayerProbe();
+                players[i].index = i;
+                players[i].of = units[i * 3];
+                players[i].team(units[i * 3].team);
+            }
+            Vars.player = rand.random(3) == 0 ? null : players[0];
+            boolean hosted = number >= 80;
+            Vars.net = hosted ? new HostNet() : quiet;
+            if(hosted){
+                Vars.state.rules.possessionAllowed = rand.random(3) != 0;
+                Vars.state.rules.itemDepositCooldown = rand.random(5f);
+                for(PlayerProbe p : players) p.itemDepositRate = new HostRate();
+                players[1].con = new HostConnection();
+                // a used action keeps some of its fields
+                arc.util.pooling.Pools.get(PlayerAction.class, PlayerAction::new).clear();
+            }
+            Mathf.rand.setSeed(caseSeed + 1);
+            for(int i = 0; i < units.length; i++){
+                boolean played = rand.random(1) == 0, ground = rand.random(4) == 0;
+                units[i].controller(i == 4 && played ? players[1] : ground ? new GroundAI() : new CommandAI());
+            }
+            shard.unitType = rand.random(1) == 0 ? dock : alpha;
+
+            for(int tick = 0; tick < remoteTicks; tick++){
+                int call = -1;
+                try{
+                    step(rand);
+                    Vars.state.set(rand.random(5) == 0 ? GameState.State.paused : GameState.State.playing);
+                    for(Unit u : units){
+                        if(rand.random(4) != 0) continue;
+                        u.spawnedByCore = rand.random(1) == 0;
+                        int docked = rand.random(2);
+                        u.dockedType = docked == 0 ? null : docked == 1 ? dock : alpha;
+                    }
+                    if(rand.random(4) == 0){
+                        units[3].stack.item = Vars.content.item(rand.random(6));
+                        units[3].stack.amount = rand.random(60);
+                    }
+                    call = rand.random(3) == 0 ? often[rand.random(often.length - 1)] : rand.random(37);
+                    try{
+                        remote(rand, call, team);
+                    }catch(ValidateException e){
+                        if(!hosted) throw e;
+                        log.row(HOST, 3, code(e.player), e.getMessage().length(), e.getMessage().hashCode());
+                    }
+                }catch(Throwable t){
+                    throw new RuntimeException("remote " + call + " in " + caseSeed + ", tick " + tick, t);
+                }
+                logState(dock);
+            }
+            log.row(DRAWS, Mathf.rand.nextInt(), rand.nextInt());
+
+            for(Unit u : units) Groups.unit.remove(u);
+            for(int i = 0; i < builds.length; i++) builds[i].tile = real[i];
+            clearBuilds();
+            Time.clear();
+            cases.add("{\"seed\": " + caseSeed + ", \"log\": " + log.json() + "}");
+        }
+        shard.unitType = alpha;
+        Vars.net = quiet;
+        return "{\"ticks\": " + remoteTicks + ", \"cases\": [\n" + String.join(",\n", cases) + "\n]}\n";
+    }
+
+    static int hash(int[] values){ return values == null ? -1 : Arrays.hashCode(values); }
+
+    /** A hosted game's network, which sends nothing. */
+    static class HostNet extends Net{
+        HostNet(){ super(null); }
+        @Override public boolean server(){ return true; }
+        @Override public boolean active(){ return true; }
+        @Override public boolean client(){ return false; }
+        @Override public void send(Object object, boolean reliable){}
+        @Override public void send(Object object, Iterable<NetConnection> connections, boolean reliable){}
+        @Override public void sendExcept(NetConnection except, Object object, boolean reliable){}
+    }
+
+    /** A limit that goes by the tick, not the clock. */
+    static class HostRate extends Ratekeeper{
+        @Override public boolean allow(long spacing, int cap){
+            log.row(HOST, 4, (int)spacing, cap);
+            return pass % 4 != 0;
+        }
+    }
+
+    /** A remote player's connection. */
+    static class HostConnection extends NetConnection{
+        HostConnection(){ super("nowhere"); }
+        @Override public void close(){}
+        @Override public void send(Object object, boolean reliable){
+            TileConfigCallPacket p = (TileConfigCallPacket)object;
+            log.row(HOST, 2, code(p.player), code(p.build), code(p.value), reliable);
+        }
+    }
+
+    static int[] positions(Rand rand){
+        int[] out = new int[rand.random(3)];
+        for(int i = 0; i < out.length; i++) out[i] = rand.random(1) == 0 ? builds[rand.random(builds.length - 1)].tile.pos() : at(rand).pos();
+        return out;
+    }
+
+    static int[] ids(Rand rand){
+        // the last id is nobody's
+        int[] out = new int[rand.random(4)];
+        for(int i = 0; i < out.length; i++) out[i] = 1000 + rand.random(units.length);
+        for(int id : out) log.row(OTHER, id);
+        return out;
+    }
+
+    static void remote(Rand rand, int call, Team team){
+        PlayerProbe player = rand.random(8) == 0 ? null : players[rand.random(1)];
+        Building build = rand.random(8) == 0 ? null : builds[rand.random(builds.length - 1)];
+        Unit unit = rand.random(8) == 0 ? null : units[rand.random(units.length - 1)];
+        Unit target = rand.random(8) == 0 ? null : units[rand.random(units.length - 1)];
+        Item item = Vars.content.item(rand.random(6));
+        Liquid liquid = Vars.content.liquid(rand.random(3));
+        int amount = rand.random(40);
+        float x = rand.random(size * 8f), y = rand.random(size * 8f);
+        boolean flag = rand.random(1) == 0, other = rand.random(1) == 0;
+        Vec2 pos = new Vec2(x, y);
+        // a player with items next to a building that holds some
+        if((call == 20 || call == 21) && flag && player != null){
+            build = builds[6 * rand.random(1) + rand.random(1)];
+            player.of.stack.item = item;
+            player.of.stack.amount = amount;
+            player.set(build.x + 20f, build.y);
+        }
+        // now and then, a player next to what they ask about
+        if(player != null && build != null && rand.random(1) == 0){
+            player.set(build.x + 20f, build.y);
+            player.of.set(build.x + rand.random(90f), build.y);
+        }
+        // or a unit about as far as they can pick it up from
+        if(player != null && target != null && rand.random(1) == 0) target.set(player.of.x + rand.random(90f), player.of.y);
+        // who can carry it, half the time
+        if((call == 23 || call == 24) && flag && player != null && player.of instanceof Payloadc pay){
+            pay.payloads().clear();
+            ((UnitProbe)player.of).s().pick = true;
+            if(target != null) target.elevation = 0f;
+            if(build != null && other) ((BuildProbe)build).b().payload = new UnitPayload(units[2]);
+        }
+        // and orders to cancel, with stances the next command may not allow
+        for(Unit u : units){
+            if(!(u.controller() instanceof CommandAI ai) || rand.random(2) != 0) continue;
+            ai.targetPos = new Vec2(y, x);
+            if(rand.random(1) == 0) ai.commandQueue.add(new Vec2(x, y));
+            ai.stances.set(rand.random(7));
+            if(rand.random(2) == 0) ai.command = UnitCommand.enterPayloadCommand;
+        }
+        log.row(REMOTE, call, code(player), code(build), code(unit), code(target));
+        switch(call){
+            case 0 -> Call.transferItemEffect(item, x, y, unit);
+            case 1 -> Call.takeItems(build, item, amount, unit);
+            case 2 -> Call.transferItemToUnit(item, x, y, unit);
+            case 3 -> Call.setItem(build, item, amount);
+            case 4 -> Call.setItems(build, ItemStack.with(item, amount, Items.copper, 3));
+            case 5 -> Call.setTileItems(item, amount, positions(rand));
+            case 6 -> Call.clearItems(build);
+            case 7 -> Call.setLiquid(build, liquid, x);
+            case 8 -> Call.setLiquids(build, LiquidStack.with(liquid, x, Liquids.water, y));
+            case 9 -> Call.setTileLiquids(liquid, x, positions(rand));
+            case 10 -> Call.clearLiquids(build);
+            case 11 -> Call.transferItemTo(unit, item, amount, x, y, build);
+            case 12 -> {
+                arc.struct.Queue<BlockPlan> plans = (player == null ? team : player.team()).data().plans;
+                int[] positions = positions(rand);
+                List<BlockPlan> held = new ArrayList<>();
+                for(int p : positions) if(rand.random(3) != 0) held.add(new BlockPlan(Point2.x(p), Point2.y(p), (short)0, Blocks.conveyor, null));
+                held.add(new BlockPlan(amount, amount, (short)0, Blocks.conveyor, null));
+                for(BlockPlan p : held) plans.addLast(p);
+                Call.deletePlans(player, positions);
+                for(BlockPlan p : held) log.row(OTHER, p.x, p.y, p.removed);
+                for(BlockPlan p : plans) log.row(OTHER, p.x, p.y);
+            }
+            case 13 -> Call.pingLocation(player, x, y, pings[rand.random(pings.length - 1)]);
+            case 14 -> {
+                Building buildTarget = rand.random(2) == 0 ? build : null;
+                Unit unitTarget = rand.random(2) == 0 ? target : null;
+                if(other) Call.commandUnits(player, ids(rand), buildTarget, unitTarget, pos, flag, false);
+                Call.commandUnits(player, ids(rand), buildTarget, unitTarget, pos, flag, true);
+            }
+            case 15 -> Call.setUnitCommand(player, ids(rand), rand.random(9) == 0 ? null : command(rand));
+            case 16 -> Call.setUnitStance(player, ids(rand), stanceOf(rand), flag);
+            case 17 -> mindustry.input.InputHandler.setUnitStanceChunked(IntSeq.with(ids(rand)), stanceOf(rand), flag);
+            case 18 -> mindustry.input.InputHandler.setUnitCommandChunked(IntSeq.with(ids(rand)), command(rand));
+            case 19 -> Call.commandBuilding(player, positions(rand), flag && other ? null : pos);
+            case 20 -> Call.requestItem(player, build, item, amount);
+            case 21 -> Call.transferInventory(player, build);
+            case 22 -> { if(Vars.player != null) mindustry.input.InputHandler.removeQueueBlock(amount, amount + 1, flag); }
+            case 23 -> Call.requestUnitPayload(player, carried(player == null ? null : player.unit(), target));
+            case 24 -> Call.requestBuildPayload(player, build);
+            case 25 -> Call.pickedUnitPayload(unit, carried(unit, target));
+            case 26 -> Call.pickedBuildPayload(unit == null ? units[1] : unit, build, flag); // the sound needs a place
+            case 27 -> { if(player == null || player.unit() instanceof Payloadc) Call.requestDropPayload(player, x, y); }
+            case 28 -> Call.payloadDropped(unit, x, y);
+            case 29 -> Call.unitEnteredPayload(unit, build);
+            case 30 -> Call.dropItem(x);
+            case 31 -> Call.rotateBlock(player, build, flag);
+            case 32 -> Call.tileConfig(player, build, flag ? null : amount);
+            case 33 -> Call.tileTap(player, flag && other ? null : at(rand));
+            case 34 -> Call.buildingControlSelect(player, build);
+            case 35 -> Call.unitBuildingControlSelect(unit, build == null ? builds[0] : build);
+            case 36 -> Call.unitControl(player, unit);
+            case 37 -> Call.unitClear(player);
+        }
+    }
+
+    /** The unit to pick up, unless units would carry each other in a ring, which no game gets to. */
+    static Unit carried(Unit by, Unit unit){
+        return unit == by || (unit instanceof Payloadc p && p.payloads().any()) ? null : unit;
+    }
+
+    static UnitStance stanceOf(Rand rand){
+        var all = Vars.content.unitStances();
+        return rand.random(3) == 0 ? UnitStance.stop : all.get(rand.random(rand.random(1) == 0 ? 7 : all.size - 1));
+    }
+
+    static void logState(UnitType dock){
+        log.row(STATE, 99, (int)Mathf.rand.getState(0));
+        for(int i = 0; i < units.length; i++){
+            Unit u = units[i];
+            int docked = u.dockedType == null ? 0 : u.dockedType == dock ? 1 : 2;
+            int by = u.lastCommanded == null ? -1 : u.lastCommanded.charAt(u.lastCommanded.length() - 1) - '0';
+            log.row(STATE, i, u.x, u.y, u.rotation, u.stack.item.id, u.stack.amount, by, docked, u.spawnedByCore, u instanceof Payloadc p ? p.payloads().size : 0);
+            if(!(u.controller() instanceof CommandAI ai)) continue;
+            UnitGroup group = ai.group;
+            log.row(STATE, 10 + i, code(ai.command), bitsOf(ai.stances), ai.commandQueue.size, ai.targetPos == null ? (Object)(-1) : ai.targetPos.x,
+                ai.targetPos == null ? (Object)(-1) : ai.targetPos.y, code(ai.attackTarget), group == null ? -1 : group.units.size, group != null && group.valid);
+            if(group != null && group.positions != null) for(float f : group.positions) log.row(STATE, 30, f);
+        }
+        for(int i = 0; i < builds.length; i++){
+            Building b = builds[i];
+            int held = 0;
+            if(b.items != null) for(int id = 0; id < 7; id++) held = held * 31 + b.items.get(id);
+            log.row(STATE, 50 + i, b.items == null ? -1 : b.items.total(), held, b.rotation);
+            if(b.liquids != null) for(int id = 0; id < 4; id++) log.row(STATE, 80, b.liquids.get(Vars.content.liquid(id)));
+        }
+        for(PlayerProbe p : players){
+            int text = p.pingText == null ? -1 : p.pingText.length();
+            int chars = 0;
+            if(p.pingText != null) for(char c : p.pingText.toCharArray()) chars = chars * 31 + c;
+            log.row(STATE, 90 + p.index, p.x, p.y, code(p.of), p.pingX, p.pingY, p.pingTime, text, chars, p.deathTimer);
+        }
+        for(EffectState s : Groups.effect.copy(new Seq<>())){
+            log.row(EFFECT, s.effect.id, s.x, s.y, s.rotation, s.color.rgba(), code(s.data), s.lifetime);
+            s.remove();
+        }
     }
 }
