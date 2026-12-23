@@ -1,15 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/ContentLoader.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: base content from data; no mods or colors.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: the base content is made from data.
 
 -- Holds every piece of content by type, id and name. Vars.content is the game's.
 --
 -- createBaseContent builds the base game's content from the data modules (src/core/content/ContentData.luau), in
 -- upstream's order, rather than from upstream's content classes (Items.java, Blocks.java), which set the same values.
---
--- Partial (port/status.json), each missing path erroring "not yet ported": loadColors, which waits for Pixmap, and what
--- becomes of a mod's content that doesn't load (Mods.handleContentError). There are no mods to load (Vars.mods is nil),
--- but content may belong to one, as a data patch's does.
 local ContentType = require("../ctype/ContentType")
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
@@ -37,10 +33,6 @@ export type ContentLoader = typeof(setmetatable(
 	},
 	ContentLoader
 ))
-
-local function notPorted(what: string): never
-	error(`ContentLoader: not yet ported ({what})`, 3)
-end
 
 -- x instanceof MappableContent. (Required here, on use: the content classes require Vars, which holds this loader.)
 local function isMappable(x: any): boolean
@@ -192,8 +184,13 @@ function ContentLoader.initialize(self: ContentLoader, method: string)
 			else
 				local ok, err = pcall(content[method], content)
 				if not ok then
-					Log.errThrowable(Throwable.of(err))
-					notPorted("Mods.handleContentError")
+					local thrown = Throwable.of(err)
+					local mods = ((require :: any)("../Vars") :: any).mods
+					if mods == nil or string.find(thrown:printStackTrace(), "[Nn]ot yet ported") then
+						error(err, 0)
+					end
+					Log.errThrowable(thrown)
+					mods:handleContentError(content, thrown)
 				end
 			end
 		end
@@ -202,8 +199,28 @@ function ContentLoader.initialize(self: ContentLoader, method: string)
 end
 
 -- Loads block colors.
-function ContentLoader.loadColors(_self: ContentLoader)
-	notPorted("Pixmap")
+function ContentLoader.loadColors(self: ContentLoader)
+	local pixmap = (require :: any)("../arc/graphics/Pixmap").new(
+		((require :: any)("../arc/Core") :: any).files:internal("sprites/block_colors.png")
+	)
+	for i = 0, pixmap.width - 1 do
+		if self:blocks().size > i then
+			local color = pixmap:get(i, 0)
+
+			if color == 0 or color == 255 then
+				continue
+			end
+
+			local block = self:block(i) :: any
+			block.mapColor:rgba8888(color)
+			--partial alpha colors indicate a square sprite
+			block.squareSprite = block.mapColor.a > 0.5
+			block.mapColor.a = 1
+			block.hasColor = true
+		end
+	end
+	pixmap:dispose();
+	(require :: any)("../world/ColorMapper").load()
 end
 
 -- The last piece of content created, for error-handling purposes.
