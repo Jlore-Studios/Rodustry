@@ -282,7 +282,14 @@ return function(op: any, b: any, clock: any)
 	Core.scene = Scene.new()
 	Vars.renderer = { enableEffects = true } :: any
 	Vars.universe = Universe.new()
-	vars.control = { input = {} }
+	-- What is selected isn't the accelerator, so it hides nothing.
+	local config = {
+		getSelected = function() end,
+		hideConfig = function()
+			error("hidden", 0)
+		end,
+	}
+	vars.control = { input = { config = config } }
 	local over = Table.new()
 	Core.scene:add(over)
 	Vars.ui = {
