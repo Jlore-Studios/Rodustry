@@ -23,6 +23,7 @@ local MapEditor = require("../../../src/core/editor/MapEditor") :: any
 local MapGenerateDialog = require("../../../src/core/editor/MapGenerateDialog")
 local Maps = require("../../../src/core/maps/Maps") :: any
 local Mathf = require("../../../src/core/arc/math/Mathf") :: any
+local MedianFilter = require("../../../src/core/maps/filters/MedianFilter") :: any
 local MirrorFilter = require("../../../src/core/maps/filters/MirrorFilter") :: any
 local NoiseFilter = require("../../../src/core/maps/filters/NoiseFilter") :: any
 local Num = require("../../../src/core/java/Num")
@@ -99,6 +100,10 @@ local function filters(n: number): any
 		return Seq.with(busy)
 	elseif n == 7 then
 		return Seq.with(mirror(0, 1.5, 0.5), mirror(90, 0.5, Num.f32(1.7)))
+	elseif n == 8 then
+		local median = MedianFilter.new()
+		median.radius = 7
+		return Seq.with(median)
 	end
 	local every = Seq.new()
 	for _, new in Maps.allFilterTypes do

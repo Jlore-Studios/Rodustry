@@ -149,7 +149,7 @@ public class VectorsEditorGenerate{
         return out;
     }
 
-    /** 0 has none, 1 a few, 2 two mirrors, 3 one, 4 one with something before it, 5 the busy one, 6 one of each that the editor can apply, and 7 two mirrors whose lines are past the map. */
+    /** 0 has none, 1 a few, 2 two mirrors, 3 one, 4 one with something before it, 5 the busy one, 6 one of each that the editor can apply, 7 two mirrors whose lines are past the map, and 8 one that looks far around. */
     static Seq<GenerateFilter> filters(int n){
         try{
             return switch(n){
@@ -160,6 +160,13 @@ public class VectorsEditorGenerate{
                 case 4 -> Seq.with(noise(Blocks.sand, Blocks.sandWall, 0.5f), mirror(135, 0.5f, 0.5f));
                 case 5 -> Seq.with(new BusyFilter());
                 case 7 -> Seq.with(mirror(0, 1.5f, 0.5f), mirror(90, 0.5f, 1.7f));
+                case 8 -> {
+                    MedianFilter median = new MedianFilter();
+                    Field radius = MedianFilter.class.getDeclaredField("radius");
+                    radius.setAccessible(true);
+                    radius.set(median, 7f);
+                    yield Seq.with(median);
+                }
                 default -> {
                     Seq<GenerateFilter> all = new Seq<>();
                     for(Prov<GenerateFilter> type : Maps.allFilterTypes){
@@ -319,6 +326,7 @@ public class VectorsEditorGenerate{
         s.addAll("size", 800, "changes", 1, "show", 1, "act", 0.5, "draw", 0, "slide", 0, "tell", 0, "act", 0.1, "tell", 0, "changes", 0);
         // cleared, and with the ores
         s.addAll("choice", 2, "act", 0.5, "draw", 0, "choice", 2, "tell", 0).addAll(CLOSED).addAll("tell", 0, "choice", 3, "act", 0.5, "draw", 0, "choice", 15, "tell", 0).addAll(CLOSED).addAll("tell", 0);
+        s.addAll("choice", 2, "act", 0.5, "choice", 3, "tell", 0).addAll(CLOSED).addAll("tell", 0);
         // closed while a line is dragged
         s.addAll("show", 3, "act", 0.5, "px", 50, "py", 50, "down", 0, "tell", 0, "back", 0).addAll(CLOSED).addAll("tell", 0);
         return generate(false, s.toArray(Object.class));
@@ -337,7 +345,7 @@ public class VectorsEditorGenerate{
 
     /** A phone's preview has a pixel for each three tiles. */
     static Case mobile(){
-        Case c = generate(true, "filters", 1, "show", 0, "act", 0.5, "draw", 0, "tell", 0, "choice", 1, CLOSED, "tiles", 0, "filters", 2, "show", 0, "act", 0.5, "tell", 0, "filters", 0, "act", 0.1, "tell", 0, "filters", 6, "act", 0.1, "tell", 0, "mobile", 0);
+        Case c = generate(true, "filters", 1, "show", 0, "act", 0.5, "draw", 0, "tell", 0, "choice", 1, CLOSED, "tiles", 0, "filters", 2, "show", 0, "act", 0.5, "tell", 0, "filters", 0, "act", 0.1, "tell", 0, "filters", 6, "act", 0.1, "tell", 0, "filters", 8, "act", 0.1, "tell", 0, "mobile", 0);
         Cons<arc.scene.ui.layout.Table> build = c.build;
         c.build = root -> {
             Vars.mobile = true;
