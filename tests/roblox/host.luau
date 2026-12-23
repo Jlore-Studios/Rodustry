@@ -65,6 +65,12 @@ export type World = {
 	load: (path: string) -> any,
 }
 
+-- Runs a module's source, which sees environment's names, and returns what it does. tools/frame puts its own here, to have
+-- it compiled as Roblox does.
+function host.run(path: string, source: string, environment: { [string]: any }): any
+	return luau.load(source, { debugName = path, environment = environment })()
+end
+
 function host.new(): World
 	local loaded: { [string]: any } = {}
 	local world: any = {}
@@ -189,7 +195,7 @@ function host.new(): World
 		}
 		local source = fs.readFile(`{path}.luau`)
 		-- An entry script returns nothing.
-		loaded[path] = luau.load(source, { debugName = path, environment = environment })() or true
+		loaded[path] = host.run(path, source, environment) or true
 		return loaded[path]
 	end
 	return world
