@@ -497,6 +497,50 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["the place hears the rest of a round before the next one, which comes with nobody there too"] = function()
+		setup(function(it)
+			local events: { string }, there = {}, {}
+			local wait = it.place.server.task.wait
+			it.start({
+				rounds = function(round: number): any
+					if round == 3 then
+						wait(1)
+					end
+					return options()
+				end,
+				onEvent = function(event: any)
+					table.insert(events, event.type)
+					if event.type == "left" then
+						table.insert(there, it.server:status() ~= nil)
+					end
+				end,
+			})
+			local ana = it.enter("ana")
+			it.beat(60)
+			table.clear(events)
+			local cy = it.enter("cy")
+			assert.equal(it.server:nextRound(), true)
+			-- By the time it returns.
+			assert.equal(events, { "joined", "world" })
+			ana.link:leave()
+			cy.link:leave()
+			it.beat(1)
+
+			assert.equal(it.server:nextRound(), true)
+			assert.equal(it.server:status().number, 2)
+			it.beat(70)
+			assert.equal(it.server:status().number, 3)
+
+			-- Of who is let out as the server stops it hears once that is done.
+			it.enter("bo")
+			it.beat(1)
+			table.clear(there)
+			it.server:stop()
+			assert.equal(there, { false })
+			assert.equal(it.warnings, {})
+		end)
+	end,
+
 	["a place that begins a world as it hears of one doesn't stop the server"] = function()
 		setup(function(it)
 			local worlds = 0
@@ -749,6 +793,14 @@ return keep({ Core, Vars }, {
 			it.beat(5)
 			assert.equal(it.server:status().number, number + 1)
 			assert.equal(it.server:status().tick, 5)
+			-- Its first fault is a first one again.
+			logic.update = function()
+				error("a fault of the game's", 0)
+			end
+			it.beat(1)
+			logic.update = update
+			assert.equal(it.server:status().number, number + 2)
+			assert.equal(#failed, 1)
 		end)
 	end,
 
