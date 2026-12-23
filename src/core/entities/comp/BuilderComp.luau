@@ -56,6 +56,7 @@ BuilderComp.fields = {
 
 BuilderComp.component = {
 	name = "BuilderComp",
+	syncLocal = { plans = true, updateBuilding = true },
 	depends = { PosComp, StatusComp, TeamComp, RotComp } :: { any },
 	fresh = {
 		{

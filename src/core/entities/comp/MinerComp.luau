@@ -41,6 +41,7 @@ MinerComp.fields = {
 
 MinerComp.component = {
 	name = "MinerComp",
+	syncLocal = { mineTile = true },
 	depends = { ItemsComp, PosComp, TeamComp, RotComp, DrawComp } :: { any },
 	nulls = { "mineTile" },
 }

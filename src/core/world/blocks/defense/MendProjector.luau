@@ -1,12 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/MendProjector.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the booster stat's bundle text.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- Heals every damaged allied block in range by a percent of its health, on a reload cycle, with an
 -- optional item booster that widens the range and deepens the heal.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": stats (setStats' booster line reads StatUnit.timesSpeed's bundle
--- text beside an item consumer). The private any flag is updateTile's scratch.
+-- The private any flag is updateTile's scratch.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")
@@ -37,19 +36,6 @@ local MendProjector = setmetatable({}, Block)
 MendProjector.__index = MendProjector
 
 export type MendProjector = any
-
-local function notPorted(what: string): never
-	error(`MendProjector: not yet ported ({what})`, 3)
-end
-
--- The block indexer, which a game with a world has.
-local function indexer(): any
-	local found: any = Vars.indexer
-	if found == nil then
-		return notPorted("Vars.indexer")
-	end
-	return found
-end
 
 function MendProjector.construct(self: MendProjector, name: string)
 	Block.construct(self, name)
@@ -131,7 +117,7 @@ function MendProjector.drawPlace(self: MendProjector, x: number, y: number, rota
 	local cx, cy = x * Vars.tilesize + self.offset, y * Vars.tilesize + self.offset
 	Drawf.dashCircle(cx, cy, self.range, self.baseColor)
 
-	indexer():eachBlock(Vars.player:team(), cx, cy, self.range, always, function(other: any)
+	Vars.indexer:eachBlock(Vars.player:team(), cx, cy, self.range, always, function(other: any)
 		Drawf.selected(other, Tmp.c1:set(self.baseColor):aFloat(Mathf.absin(4, 1)))
 	end)
 end
@@ -174,7 +160,7 @@ function MendBuild.updateTile(self: any)
 
 		block.any = false
 
-		indexer():eachBlock(self, realRange, function(b: any): boolean
+		Vars.indexer:eachBlock(self, realRange, function(b: any): boolean
 			return b:damaged() and not b:isHealSuppressed()
 		end, function(other: any)
 			local percent = f32(block.healPercent + f32(self.phaseHeat * block.phaseBoost))
@@ -201,7 +187,7 @@ function MendBuild.drawSelect(self: any)
 	local block = self.block
 	local realRange = f32(block.range + f32(self.phaseHeat * block.phaseRangeBoost))
 
-	indexer():eachBlock(self, realRange, always, function(other: any)
+	Vars.indexer:eachBlock(self, realRange, always, function(other: any)
 		Drawf.selected(other, Tmp.c1:set(block.baseColor):aFloat(Mathf.absin(4, 1)))
 	end)
 

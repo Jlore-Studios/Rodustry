@@ -190,9 +190,28 @@ return keep({ Vars }, {
 			Payload.read(readsOf(function(rw: any)
 				rw:bool(true)
 				rw:b(Payload.payloadUnit)
-				rw:b(3)
+				rw:b(100)
 			end))
-		end, "EntityIO: not yet ported (TypeIO)")
+		end, "No type with ID 100 found.")
+		-- A unit payload is its class's id and what the unit saves. A unit that mines nothing asks the world for no tile.
+		Vars.world = {
+			tile = function(): any
+				return nil
+			end,
+		} :: any
+		local flown: any = UnitPayload.new(UnitTypes.flare:create(Team.sharded))
+		flown.unit.health = 17
+		local wu, bytesu = writesTo()
+		Payload.write(flown, wu)
+		local landed: any = Payload.read(readsOf(function(rw: any)
+			Payload.write(flown, rw)
+		end))
+		assert.truthy(UnitPayload.instanceOf(landed))
+		assert.truthy(rawequal(landed.unit.type, UnitTypes.flare))
+		assert.equal(landed.unit.health, 17)
+		local wv, bytesv = writesTo()
+		Payload.write(landed, wv)
+		assert.equal(bytesv(), bytesu())
 		-- The id's class is made and reads itself from what follows.
 		EntityMapping.idMap[99] = function()
 			return {

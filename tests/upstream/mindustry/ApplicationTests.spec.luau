@@ -4,6 +4,7 @@
 
 -- Upstream's main test class. Each test keeps its Java name; the rest come with the systems they test.
 local assert = require("../../assert")
+local Events = require("../../../src/core/arc/Events")
 local Num = require("../../../src/core/java/Num")
 local Logic = require("../../../src/core/core/Logic")
 local Time = require("../../../src/core/arc/util/Time")
@@ -11,10 +12,14 @@ local Vars = require("../../../src/core/Vars")
 local GameState = require("../../../src/core/core/GameState")
 
 local f32 = Num.f32
-local logic = Logic.new()
 
--- ApplicationTests.resetWorld(), the @BeforeEach.
+-- ApplicationTests.resetWorld(), the @BeforeEach. Its Logic listens to nothing here: the timers don't ask it to, and a
+-- later spec's events are none of its business.
 local function resetWorld()
+	local logic: any = nil
+	Events.collect(function()
+		logic = Logic.new()
+	end)()
 	Time.setDeltaProvider(function()
 		return 1
 	end)

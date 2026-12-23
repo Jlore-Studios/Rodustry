@@ -7,7 +7,7 @@
 -- and numbers, through every overload. "helpers" are the rest, on hand-picked text (surrogate pairs and halves of
 -- them, Unicode's cases and digits, every edge of each helper) and random text, numbers and bytes. Then what the calls
 -- don't reach: ranges past the end and a radix of 0, where Java throws; deflate, whose bytes Zlib's spec checks; Java's
--- endless loops; and the capital sigma, which isn't ported.
+-- endless loops; and the capital sigma, whose words WordBreak's spec checks.
 
 local fs = require("@lune/fs")
 local assert = require("../../../assert")
@@ -358,15 +358,13 @@ return {
 		assert.equal(Strings.replace("", "a", "b"), "")
 	end,
 
-	["lowercasing a capital sigma is not yet ported, so matches and biasedLevenshtein error on one"] = function()
-		assert.errors(function()
-			Strings.matches("x", "ΣΑ")
-		end, "Not yet ported")
-		assert.equal(Strings.matches("σ", "Xσ"), true, "a lowercase sigma is fine")
-		assert.errors(function()
-			Strings.biasedLevenshtein("Σ", "x")
-		end, "Not yet ported")
-		assert.equal(Strings.camelToKebab("ΑΣ"), "α-σ", "Character's case of one char is ported")
+	["matches and biasedLevenshtein lowercase a capital sigma by its place in a word"] = function()
+		assert.equal(Strings.matches("σ", "Xσ"), true)
+		assert.equal(Strings.matches("οδός", "ΟΔΌΣ"), true)
+		assert.equal(Strings.matches("οδόσ", "ΟΔΌΣ"), false)
+		assert.equal(Strings.matches("σα", "ΟΣΑ"), true)
+		assert.equal(Strings.biasedLevenshtein("ΟΣ", "ος"), Strings.biasedLevenshtein("ος", "ος"))
+		assert.equal(Strings.camelToKebab("ΑΣ"), "α-σ", "Character's case of one char knows no word")
 	end,
 
 	["format: arrays and Seqs as Java writes them, an array inside itself as [...], and nils counted by n"] = function()

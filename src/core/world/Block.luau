@@ -28,8 +28,7 @@
 --   its class with those pairs.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)":
---   - Rendering: drawPlaceText (fonts) and createIcons (Pixmap). The TextureRegion fields are nil until load, which a
---     headless game never calls.
+--   - Rendering: drawPlaceText (fonts). The TextureRegion fields are nil until load, which a headless game never calls.
 --   - UI: the bars' contents (each bar function errors when called; setBars stores them). setStats and setBars'
 --     unit cap stat are live; their bundle text errors where it is read.
 --   - Consumers (world/consumers): the power, liquid and item consumers are ported (consumePower*,
@@ -68,11 +67,14 @@ local Item = require("../type/Item")
 local ItemStack = require("../type/ItemStack")
 local LAccess = require("../logic/LAccess")
 local Mathf = require("../arc/math/Mathf")
+local MultiPacker = require("../graphics/MultiPacker")
 local Num = require("../java/Num")
 local ObjectFloatMap = require("../arc/struct/ObjectFloatMap")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local OrderedMap = require("../arc/struct/OrderedMap")
 local Pal = require("../graphics/Pal")
+local Pixmap = require("../arc/graphics/Pixmap")
+local Pixmaps = require("../arc/graphics/Pixmaps")
 local Rules = require("../game/Rules")
 local Seq = require("../arc/struct/Seq")
 local Senseable = require("../logic/Senseable")
@@ -83,6 +85,7 @@ local StatValues = require("./meta/StatValues")
 local Structs = require("../arc/util/Structs")
 local TargetPriority = require("../entities/TargetPriority")
 local Team = require("../game/Team")
+local TextureAtlas = require("../arc/graphics/g2d/TextureAtlas")
 local Time = require("../arc/util/Time")
 local UI = require("../core/UI")
 local UnlockableContent = require("../ctype/UnlockableContent")
@@ -1878,8 +1881,110 @@ function Block.isHidden(self: Block): boolean
 	return not revealed:contains(self)
 end
 
-function Block.createIcons(_self: Block, _packer: any)
-	notPorted("Pixmap")
+-- Which of a team's palette a color of a team region stands for.
+local TEAM_COLORS = {
+	[Num.int32(0xffffffff)] = 1,
+	[Num.int32(0xdcc6c6ff)] = 2,
+	[Num.int32(0xdbc5c5ff)] = 2,
+	[Num.int32(0x9d7f7fff)] = 3,
+	[Num.int32(0x9e8080ff)] = 3,
+}
+
+function Block.createIcons(self: Block, packer: any)
+	UnlockableContent.createIcons(self, packer)
+
+	local main = MultiPacker.PageType.main
+
+	if not self:synthetic() then
+		local image = packer:get(self.fullIcon)
+		self.mapColor:setInt(image:get(image.width // 2, image.height // 2))
+	end
+
+	local toDispose: { any } = {}
+
+	-- generate paletted team regions
+	if self.teamRegion ~= nil and self.teamRegion:found() then
+		for _, team in Team.all do
+			-- if there's an override, don't generate anything
+			local teamName = `{self.name}-team-{team.name}`
+			if team.hasPalette and not Core.atlas:has(teamName) then
+				local base = packer:get(self.teamRegion)
+				local out = Pixmap.new(base.width, base.height)
+
+				for x = 0, base.width - 1 do
+					for y = 0, base.height - 1 do
+						local color = base:get(x, y)
+						local index = TEAM_COLORS[color]
+						out:setRaw(x, y, if index == nil then color else team.palettei[index])
+					end
+				end
+
+				Drawf.checkBleed(out)
+
+				packer:add(main, teamName, out)
+				table.insert(toDispose, out)
+			end
+		end
+
+		self.teamRegions = table.create(#Team.all)
+		for _, team in Team.all do
+			self.teamRegions[team.id + 1] = if self.teamRegion:found() and team.hasPalette
+				then Core.atlas:find(`{self.name}-team-{team.name}`, self.teamRegion)
+				else self.teamRegion
+		end
+	end
+
+	local last: any = nil
+
+	local gen = self:icons()
+
+	if self.outlineIcon then
+		local atlasRegion = gen[if self.outlinedIcon >= 0 then math.min(self.outlinedIcon, #gen - 1) + 1 else #gen]
+		if atlasRegion:found() then
+			local out = Pixmaps.outline(packer:get(atlasRegion), self.outlineColor, self.outlineRadius)
+			last = out
+			Drawf.checkBleed(out)
+			packer:add(main, atlasRegion.name, out)
+			table.insert(toDispose, out)
+		end
+	end
+
+	local toOutline = Seq.new()
+	self:getRegionsToOutline(toOutline)
+
+	for _, region in toOutline do
+		if TextureAtlas.AtlasRegion.instanceOf(region) and region:found() then
+			local outlined = Pixmaps.outline(packer:get(region), self.outlineColor, self.outlineRadius)
+
+			Drawf.checkBleed(outlined)
+
+			packer:add(main, region.name .. "-outline", outlined)
+			table.insert(toDispose, outlined)
+		end
+	end
+
+	if #gen > 0 and gen[1] ~= nil and gen[1]:found() then
+		local fullName = `block-{self.name}-full`
+		if #gen > 1 then
+			local base = packer:get(gen[1]):crop()
+			for i = 2, #gen do
+				if i == #gen and last ~= nil then
+					base:draw(last, 0, 0, true)
+				else
+					base:draw(packer:get(gen[i]), true)
+				end
+			end
+			packer:add(main, fullName, base)
+
+			table.insert(toDispose, base)
+		else
+			packer:add(main, fullName, packer:get(gen[1]))
+		end
+	end
+
+	for _, pixmap in toDispose do
+		pixmap:dispose()
+	end
 end
 
 function Block.planRotation(self: Block, rot: number): number

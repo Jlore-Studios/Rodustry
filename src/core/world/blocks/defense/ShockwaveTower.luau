@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/ShockwaveTower.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: translated to Luau.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- Emits a damaging shockwave at enemy bullets in range: each bullet loses wave damage, split past
 -- falloffCount bullets, and dies if that covers its own.

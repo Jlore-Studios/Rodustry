@@ -25,7 +25,7 @@
 --     drawBody, is built as a UnitType (ContentData's note), and content/UnitTypes gives it its own.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - createIcons, which packs the atlas's images, and the count drawItems writes for the local player (Fonts).
+--   - The count drawItems writes for the local player (Fonts).
 --   - Stats: setStats' drillables filter runs only inside its display, so it errors there, as a drill's does.
 --   - UI: display.
 local Angles = require("../arc/math/Angles")
@@ -59,6 +59,7 @@ local StatValues = require("../world/meta/StatValues")
 local Strings = require("../arc/util/Strings")
 local Structs = require("../arc/util/Structs")
 local Team = require("../game/Team")
+local TextureAtlas = require("../arc/graphics/g2d/TextureAtlas")
 local Time = require("../arc/util/Time")
 local Tmp = require("../arc/util/Tmp")
 local Trail = require("../graphics/Trail")
@@ -1495,8 +1496,131 @@ function UnitType.needsBodyOutline(self: UnitType): boolean
 	return self.alwaysCreateOutline
 end
 
-function UnitType.createIcons(_self: UnitType, _packer: any)
-	notPorted("rendering")
+function UnitType.createIcons(self: UnitType, packer: any)
+	local MultiPacker: any = (require :: any)("../graphics/MultiPacker")
+	local Pixmap: any = (require :: any)("../arc/graphics/Pixmap")
+	local Pixmaps: any = (require :: any)("../arc/graphics/Pixmaps")
+	local main = MultiPacker.PageType.main
+
+	UnlockableContent.createIcons(self, packer)
+
+	if self.constructor == nil then
+		error(
+			`IllegalArgumentException: No constructor set up for unit '{self.name}', add this argument to your units `
+				.. "field: `constructor = UnitEntity::create`",
+			0
+		)
+	end
+
+	self.sample = self.constructor()
+
+	local toOutline = Seq.new()
+	self:getRegionsToOutline(toOutline)
+
+	for _, region in toOutline do
+		if TextureAtlas.AtlasRegion.instanceOf(region) and not Core.atlas:has(region.name .. "-outline") then
+			local outlined = Pixmaps.outline(packer:get(region), self.outlineColor, self.outlineRadius)
+
+			Drawf.checkBleed(outlined)
+
+			packer:add(main, region.name .. "-outline", outlined)
+			outlined:dispose()
+		end
+	end
+
+	if self.outlines then
+		local outlineSeq = Seq.with(
+			self.region,
+			self.jointRegion,
+			self.footRegion,
+			self.baseJointRegion,
+			self.legRegion,
+			self.treadRegion
+		)
+		if Core.atlas:has(self.name .. "-leg-base") then
+			outlineSeq:add(self.legBaseRegion)
+		end
+
+		-- note that mods with these regions already outlined will have *two* outlines made, which is... undesirable
+		for _, outlineTarget in outlineSeq do
+			if not outlineTarget:found() then
+				continue
+			end
+
+			self:makeOutline(
+				main,
+				packer,
+				outlineTarget,
+				self.alwaysCreateOutline and self.region == outlineTarget,
+				self.outlineColor,
+				self.outlineRadius
+			)
+		end
+
+		if is(self.sample, "CrawlComp") then
+			for i = 0, self.segments - 1 do
+				self:makeOutline(
+					packer,
+					self.segmentRegions[i + 1],
+					`{self.name}-segment-outline{i}`,
+					self.outlineColor,
+					self.outlineRadius
+				)
+			end
+		end
+
+		local function isUnder(p: any): boolean
+			return p.under == true
+		end
+		local mod = self.minfo.mod
+		for _, weapon in self.weapons do
+			if
+				weapon.name ~= ""
+				and (mod == nil or string.sub(weapon.name, 1, #mod.name) == mod.name)
+				and (weapon.top or not packer:isOutlined(weapon.name) or weapon.parts:containsBoolf(isUnder))
+			then
+				self:makeOutline(
+					main,
+					packer,
+					weapon.region,
+					not weapon.top or weapon.parts:containsBoolf(isUnder),
+					self.outlineColor,
+					self.outlineRadius
+				)
+			end
+		end
+	end
+
+	if is(self.sample, "TankComp") then
+		local pix = packer:get(self.treadRegion)
+
+		for r, treadRect in self.treadRects do
+			-- slice is always 1 pixel wide
+			local slice = pix:crop(
+				Num.toInt(f32(treadRect.x + pix.width / 2)),
+				Num.toInt(f32(treadRect.y + pix.height / 2)),
+				1,
+				Num.toInt(treadRect.height)
+			)
+			for i = 0, self.treadFrames - 1 do
+				local frame = Pixmap.new(slice.width, slice.height)
+				for y = 0, slice.height - 1 do
+					local idx = y + i
+					if idx >= slice.height then
+						idx -= slice.height
+						idx += self.treadPullOffset
+						idx = Mathf.modInt(idx, slice.height)
+					end
+
+					frame:setRaw(0, y, slice:getRaw(0, idx))
+				end
+
+				packer:add(main, `{self.name}-treads{r - 1}-{i}`, frame)
+				frame:dispose()
+			end
+			slice:dispose()
+		end
+	end
 end
 
 function UnitType.afterPatch(self: UnitType)

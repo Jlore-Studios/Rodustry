@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/Graphics.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but OpenGL and the cursors made from a Pixmap.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: all but OpenGL.
 
 -- This interface encapsulates communication with the graphics processor: the screen's size and density, the frame's number
 -- and time, and the cursor.
@@ -26,17 +26,16 @@
 -- out, and nothing supports instancing.
 --
 -- The other newCursors take their parameter's type: newCursorString(filename, scale?), and newCursorString(filename,
--- scaling, outlineColor, outlineScaling), and newCursorColor(pixmap, scaling, outlineColor, outlineThickness). They draw
--- on a Pixmap: Not yet ported.
+-- scaling, outlineColor, outlineScaling), and newCursorColor(pixmap, scaling, outlineColor, outlineThickness).
 local Core = require("./Core")
 local JavaEnum = require("../java/JavaEnum")
+local Mathf = require("./math/Mathf")
 local Num = require("../java/Num")
+local OS = require("./util/OS")
+local Pixmap = require("./graphics/Pixmap")
+local Pixmaps = require("./graphics/Pixmaps")
 
 local f32 = Num.f32
-
-local function notPorted(what: string): never
-	error(`Not yet ported: Graphics.{what}, which needs Pixmap`, 3)
-end
 
 local Graphics = {}
 Graphics.__index = Graphics
@@ -179,25 +178,52 @@ function Graphics.setWindowSize(_self: Graphics, _width: number, _height: number
 function Graphics.setPreferredFPS(_self: Graphics, _fps: number) end
 
 -- Creates a new cursor by scaling a pixmap and adding an outline.
+-- pixmap: The base pixmap. Unscaled. scaling: The factor by which to scale the base pixmap. outlineColor: The color of the
+-- cursor's outline.
 function Graphics.newCursorColor(
-	_self: Graphics,
-	_pixmap: any,
-	_scaling: number,
-	_outlineColor: any,
-	_outlineThickness: number
+	self: Graphics,
+	pixmap: any,
+	scaling: number,
+	outlineColor: any,
+	outlineThickness: number
 ): any
-	return notPorted("newCursorColor")
+	local out = pixmap:outline(outlineColor, outlineThickness)
+	local out2 = Pixmaps.scale(out, scaling)
+
+	if not Mathf.isPowerOfTwo(out2.width) then
+		local old = out2
+		out2 = Pixmaps.resize(out2, Mathf.nextPowerOfTwo(out2.width), Mathf.nextPowerOfTwo(out2.width))
+		old:dispose()
+	end
+
+	out:dispose()
+	pixmap:dispose()
+
+	local cur = self:newCursor(out2, out2.width // 2, out2.height // 2)
+	out2:dispose()
+	return cur
 end
 
 -- Creates a new cursor by file name: the name of the cursor .png file, found in the internal file "cursors/{name}.png"
 function Graphics.newCursorString(
-	_self: Graphics,
-	_filename: string,
-	_scale: number?,
-	_outlineColor: any?,
-	_outlineScaling: number?
+	self: Graphics,
+	filename: string,
+	scale: number?,
+	outlineColor: any?,
+	outlineScaling: number?
 ): any
-	return notPorted("newCursorString")
+	local base = Pixmap.new(Core.files:internal("cursors/" .. filename .. ".png"))
+	if outlineColor ~= nil then
+		return self:newCursorColor(base, scale :: number, outlineColor, outlineScaling :: number)
+	end
+	local result = base
+	if scale ~= nil and scale ~= 1 and not OS.isAndroid and not OS.isIos then
+		result = Pixmaps.scale(base, base.width * scale, base.height * scale)
+		base:dispose()
+	end
+	local cur = self:newCursor(result, result.width // 2, result.height // 2)
+	result:dispose()
+	return cur
 end
 
 -- Sets the cursor to the default value, e.g. SystemCursor.arrow.

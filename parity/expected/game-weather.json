@@ -1,0 +1,309 @@
+{"scenario": "game-weather", "samples": [
+{"tick": 0, "game": {"over": [], "tick": 0.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [69.683685, 355.74554, 425.42923]}, "weather": [], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 0.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "c80f009cd532dbfd,0b86d4640c4c5ec2"},
+{"tick": 30, "game": {"over": [], "tick": 30.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [39.683685, 325.74554, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.113292985, "life": "Infinity", "effectTimer": 86.0, "windX": -0.055769667, "windY": 0.99844366}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 60, "game": {"over": [], "tick": 60.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [9.683685, 295.74554, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.21375063, "life": "Infinity", "effectTimer": 56.0, "windX": -0.055769667, "windY": 0.99844366}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 90, "game": {"over": [], "tick": 90.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [290.96515, 265.74554, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.30282715, "life": "Infinity", "effectTimer": 26.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "rain", "intensity": 0.7, "opacity": 0.0, "life": 122.03534, "effectTimer": 95.0, "windX": -0.94466776, "windY": 0.32802868}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "86ddaac99f8eb3ae,a0febf5b80a36680"},
+{"tick": 120, "game": {"over": [], "tick": 120.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [260.96515, 235.74554, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.38181198, "life": "Infinity", "effectTimer": 112.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "rain", "intensity": 0.7, "opacity": 0.0, "life": 92.03534, "effectTimer": 65.0, "windX": -0.94466776, "windY": 0.32802868}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "86ddaac99f8eb3ae,a0febf5b80a36680"},
+{"tick": 150, "game": {"over": [], "tick": 150.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [230.96515, 205.74554, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.45184836, "life": "Infinity", "effectTimer": 82.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "rain", "intensity": 0.7, "opacity": 0.0, "life": 62.03534, "effectTimer": 35.0, "windX": -0.94466776, "windY": 0.32802868}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "86ddaac99f8eb3ae,a0febf5b80a36680"},
+{"tick": 180, "game": {"over": [], "tick": 180.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [200.96515, 175.74554, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.51395005, "life": "Infinity", "effectTimer": 52.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "rain", "intensity": 0.7, "opacity": 0.0, "life": 32.03534, "effectTimer": 5.0, "windX": -0.94466776, "windY": 0.32802868}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "86ddaac99f8eb3ae,a0febf5b80a36680"},
+{"tick": 210, "game": {"over": [], "tick": 210.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [170.96515, 145.74554, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.5690161, "life": "Infinity", "effectTimer": 22.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "rain", "intensity": 0.7, "opacity": 0.0, "life": 2.0353394, "effectTimer": 91.0, "windX": -0.94466776, "windY": 0.32802868}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "86ddaac99f8eb3ae,a0febf5b80a36680"},
+{"tick": 240, "game": {"over": [], "tick": 240.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [140.96515, 115.745544, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.61784357, "life": "Infinity", "effectTimer": 108.0, "windX": -0.055769667, "windY": 0.99844366}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "86ddaac99f8eb3ae,a0febf5b80a36680"},
+{"tick": 270, "game": {"over": [], "tick": 270.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [110.96515, 85.745544, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.6611395, "life": "Infinity", "effectTimer": 78.0, "windX": -0.055769667, "windY": 0.99844366}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "86ddaac99f8eb3ae,a0febf5b80a36680"},
+{"tick": 300, "game": {"over": [], "tick": 300.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [80.96515, 55.745544, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.69953007, "life": "Infinity", "effectTimer": 48.0, "windX": -0.055769667, "windY": 0.99844366}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "86ddaac99f8eb3ae,a0febf5b80a36680"},
+{"tick": 330, "game": {"over": [], "tick": 330.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [50.96515, 25.745544, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.73357123, "life": "Infinity", "effectTimer": 18.0, "windX": -0.055769667, "windY": 0.99844366}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "86ddaac99f8eb3ae,a0febf5b80a36680"},
+{"tick": 360, "game": {"over": [], "tick": 360.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [20.965149, 599.6762, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.7637557, "life": "Infinity", "effectTimer": 104.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "snowing", "intensity": 1.0, "opacity": 0.019840641, "life": 384.03104, "effectTimer": 0.0, "windX": -0.19978976, "windY": 0.9798388}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "4fd24b8dcdb5dbe8,f85e16a13f919df7"},
+{"tick": 390, "game": {"over": [], "tick": 390.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [258.17807, 569.6762, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.7905205, "life": "Infinity", "effectTimer": 74.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "snowing", "intensity": 1.0, "opacity": 0.13088581, "life": 354.03104, "effectTimer": 0.0, "windX": -0.19978976, "windY": 0.9798388},
+  {"weather": "rain", "intensity": 0.7, "opacity": 0.0, "life": 156.11536, "effectTimer": 106.0, "windX": 0.957661, "windY": -0.2878984}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "1a6d633f7b8af52b,78d258ba5cbb7255"},
+{"tick": 420, "game": {"over": [], "tick": 420.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [228.17807, 539.6762, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.81425315, "life": "Infinity", "effectTimer": 44.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "snowing", "intensity": 1.0, "opacity": 0.22935033, "life": 324.03104, "effectTimer": 0.0, "windX": -0.19978976, "windY": 0.9798388},
+  {"weather": "rain", "intensity": 0.7, "opacity": 0.0, "life": 126.11536, "effectTimer": 76.0, "windX": 0.957661, "windY": -0.2878984}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "1a6d633f7b8af52b,78d258ba5cbb7255"},
+{"tick": 450, "game": {"over": [], "tick": 450.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [198.17807, 509.6762, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.835297, "life": "Infinity", "effectTimer": 14.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "snowing", "intensity": 1.0, "opacity": 0.31665954, "life": 294.03104, "effectTimer": 0.0, "windX": -0.19978976, "windY": 0.9798388},
+  {"weather": "rain", "intensity": 0.7, "opacity": 0.0, "life": 96.11536, "effectTimer": 46.0, "windX": 0.957661, "windY": -0.2878984}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "1a6d633f7b8af52b,78d258ba5cbb7255"},
+{"tick": 480, "game": {"over": [], "tick": 480.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [168.17807, 479.6762, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.85395664, "life": "Infinity", "effectTimer": 100.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "snowing", "intensity": 1.0, "opacity": 0.3940772, "life": 264.03104, "effectTimer": 0.0, "windX": -0.19978976, "windY": 0.9798388},
+  {"weather": "rain", "intensity": 0.7, "opacity": 0.0, "life": 66.11536, "effectTimer": 16.0, "windX": 0.957661, "windY": -0.2878984}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "1a6d633f7b8af52b,78d258ba5cbb7255"},
+{"tick": 510, "game": {"over": [], "tick": 510.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [138.17807, 449.6762, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.87050253, "life": "Infinity", "effectTimer": 70.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "snowing", "intensity": 1.0, "opacity": 0.45184836, "life": 234.03104, "effectTimer": 0.0, "windX": -0.19978976, "windY": 0.9798388},
+  {"weather": "rain", "intensity": 0.7, "opacity": 0.0, "life": 36.115356, "effectTimer": 102.0, "windX": 0.957661, "windY": -0.2878984}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "1a6d633f7b8af52b,78d258ba5cbb7255"},
+{"tick": 540, "game": {"over": [], "tick": 540.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [108.17807, 419.6762, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.8851737, "life": "Infinity", "effectTimer": 40.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "snowing", "intensity": 1.0, "opacity": 0.45184836, "life": 204.03104, "effectTimer": 0.0, "windX": -0.19978976, "windY": 0.9798388},
+  {"weather": "rain", "intensity": 0.7, "opacity": 0.0, "life": 6.1153564, "effectTimer": 72.0, "windX": 0.957661, "windY": -0.2878984}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "1a6d633f7b8af52b,78d258ba5cbb7255"},
+{"tick": 570, "game": {"over": [], "tick": 570.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [78.17807, 389.6762, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.8981827, "life": "Infinity", "effectTimer": 10.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "snowing", "intensity": 1.0, "opacity": 0.45184836, "life": 174.03104, "effectTimer": 0.0, "windX": -0.19978976, "windY": 0.9798388}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "1a6d633f7b8af52b,78d258ba5cbb7255"},
+{"tick": 600, "game": {"over": [], "tick": 600.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [48.17807, 359.6762, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.9097178, "life": "Infinity", "effectTimer": 96.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "snowing", "intensity": 1.0, "opacity": 0.45184836, "life": 144.03104, "effectTimer": 0.0, "windX": -0.19978976, "windY": 0.9798388}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "1a6d633f7b8af52b,78d258ba5cbb7255"},
+{"tick": 630, "game": {"over": [], "tick": 630.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [18.17807, 329.6762, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.9199461, "life": "Infinity", "effectTimer": 66.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "snowing", "intensity": 1.0, "opacity": 0.45184836, "life": 114.03104, "effectTimer": 0.0, "windX": -0.19978976, "windY": 0.9798388}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "1a6d633f7b8af52b,78d258ba5cbb7255"},
+{"tick": 660, "game": {"over": [], "tick": 660.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [339.67944, 299.6762, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.92901564, "life": "Infinity", "effectTimer": 36.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "snowing", "intensity": 1.0, "opacity": 0.354296, "life": 84.03104, "effectTimer": 0.0, "windX": -0.19978976, "windY": 0.9798388},
+  {"weather": "rain", "intensity": 0.7, "opacity": 0.0, "life": 161.6452, "effectTimer": 104.0, "windX": 0.98948383, "windY": -0.1446437}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "d8feabcbe11095d1,2116e9af62ec6847"},
+{"tick": 690, "game": {"over": [], "tick": 690.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [309.67944, 269.6762, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.93705773, "life": "Infinity", "effectTimer": 6.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "snowing", "intensity": 1.0, "opacity": 0.22929598, "life": 54.031036, "effectTimer": 0.0, "windX": -0.19978976, "windY": 0.9798388},
+  {"weather": "rain", "intensity": 0.7, "opacity": 0.0, "life": 131.6452, "effectTimer": 74.0, "windX": 0.98948383, "windY": -0.1446437}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "d8feabcbe11095d1,2116e9af62ec6847"},
+{"tick": 720, "game": {"over": [], "tick": 720.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [279.67944, 239.67621, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.9441887, "life": "Infinity", "effectTimer": 92.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "snowing", "intensity": 1.0, "opacity": 0.104295984, "life": 24.031036, "effectTimer": 0.0, "windX": -0.19978976, "windY": 0.9798388},
+  {"weather": "rain", "intensity": 0.7, "opacity": 0.0, "life": 101.6452, "effectTimer": 44.0, "windX": 0.98948383, "windY": -0.1446437}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "d8feabcbe11095d1,2116e9af62ec6847"},
+{"tick": 750, "game": {"over": [], "tick": 750.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [249.67944, 209.67621, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.95051175, "life": "Infinity", "effectTimer": 62.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "rain", "intensity": 0.7, "opacity": 0.0, "life": 71.6452, "effectTimer": 14.0, "windX": 0.98948383, "windY": -0.1446437}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "d8feabcbe11095d1,2116e9af62ec6847"},
+{"tick": 780, "game": {"over": [], "tick": 780.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [219.67944, 179.67621, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.95611835, "life": "Infinity", "effectTimer": 32.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "rain", "intensity": 0.7, "opacity": 0.0, "life": 41.645203, "effectTimer": 100.0, "windX": 0.98948383, "windY": -0.1446437}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "d8feabcbe11095d1,2116e9af62ec6847"},
+{"tick": 810, "game": {"over": [], "tick": 810.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [189.67944, 149.67621, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.96108985, "life": "Infinity", "effectTimer": 2.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "rain", "intensity": 0.7, "opacity": 0.0, "life": 11.645203, "effectTimer": 70.0, "windX": 0.98948383, "windY": -0.1446437}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "d8feabcbe11095d1,2116e9af62ec6847"},
+{"tick": 840, "game": {"over": [], "tick": 840.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [159.67944, 119.67621, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.96549815, "life": "Infinity", "effectTimer": 88.0, "windX": -0.055769667, "windY": 0.99844366}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "d8feabcbe11095d1,2116e9af62ec6847"},
+{"tick": 870, "game": {"over": [], "tick": 870.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [129.67944, 89.67621, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.9694069, "life": "Infinity", "effectTimer": 58.0, "windX": -0.055769667, "windY": 0.99844366}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "d8feabcbe11095d1,2116e9af62ec6847"},
+{"tick": 900, "game": {"over": [], "tick": 900.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [99.67944, 59.67621, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.97287285, "life": "Infinity", "effectTimer": 28.0, "windX": -0.055769667, "windY": 0.99844366}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "d8feabcbe11095d1,2116e9af62ec6847"},
+{"tick": 930, "game": {"over": [], "tick": 930.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [69.67944, 29.676208, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.9759462, "life": "Infinity", "effectTimer": 114.0, "windX": -0.055769667, "windY": 0.99844366}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "d8feabcbe11095d1,2116e9af62ec6847"},
+{"tick": 960, "game": {"over": [], "tick": 960.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [39.679443, 429.2477, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.9786713, "life": "Infinity", "effectTimer": 84.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "snowing", "intensity": 1.0, "opacity": 0.004, "life": 322.90097, "effectTimer": 0.0, "windX": -0.9145978, "windY": -0.40436476}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "eabf306eb792f238,a63841bfcf8cc510"},
+{"tick": 990, "game": {"over": [], "tick": 990.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [9.679443, 399.2477, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.98108774, "life": "Infinity", "effectTimer": 54.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "snowing", "intensity": 1.0, "opacity": 0.11683981, "life": 292.90097, "effectTimer": 0.0, "windX": -0.9145978, "windY": -0.40436476}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "eabf306eb792f238,a63841bfcf8cc510"},
+{"tick": 1020, "game": {"over": [], "tick": 1020.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [230.13994, 369.2477, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.9832303, "life": "Infinity", "effectTimer": 24.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "snowing", "intensity": 1.0, "opacity": 0.21689562, "life": 262.90097, "effectTimer": 0.0, "windX": -0.9145978, "windY": -0.40436476},
+  {"weather": "rain", "intensity": 0.7, "opacity": 0.0, "life": 100.3015, "effectTimer": 95.0, "windX": -0.05155741, "windY": 0.99867004}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "02036d5fe5d27721,4014d8e1b0d62208"},
+{"tick": 1050, "game": {"over": [], "tick": 1050.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [200.13994, 339.2477, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.98513013, "life": "Infinity", "effectTimer": 110.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "snowing", "intensity": 1.0, "opacity": 0.28585824, "life": 232.90097, "effectTimer": 0.0, "windX": -0.9145978, "windY": -0.40436476},
+  {"weather": "rain", "intensity": 0.7, "opacity": 0.0, "life": 70.3015, "effectTimer": 65.0, "windX": -0.05155741, "windY": 0.99867004}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "02036d5fe5d27721,4014d8e1b0d62208"},
+{"tick": 1080, "game": {"over": [], "tick": 1080.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [170.13994, 309.2477, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.98681474, "life": "Infinity", "effectTimer": 80.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "snowing", "intensity": 1.0, "opacity": 0.28585824, "life": 202.90097, "effectTimer": 0.0, "windX": -0.9145978, "windY": -0.40436476},
+  {"weather": "rain", "intensity": 0.7, "opacity": 0.0, "life": 40.3015, "effectTimer": 35.0, "windX": -0.05155741, "windY": 0.99867004}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "02036d5fe5d27721,4014d8e1b0d62208"},
+{"tick": 1110, "game": {"over": [], "tick": 1110.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [140.13994, 279.2477, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.98830855, "life": "Infinity", "effectTimer": 50.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "snowing", "intensity": 1.0, "opacity": 0.28585824, "life": 172.90097, "effectTimer": 0.0, "windX": -0.9145978, "windY": -0.40436476},
+  {"weather": "rain", "intensity": 0.7, "opacity": 0.0, "life": 10.301498, "effectTimer": 5.0, "windX": -0.05155741, "windY": 0.99867004}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "02036d5fe5d27721,4014d8e1b0d62208"},
+{"tick": 1140, "game": {"over": [], "tick": 1140.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [110.13994, 249.24771, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.9896332, "life": "Infinity", "effectTimer": 20.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "snowing", "intensity": 1.0, "opacity": 0.28585824, "life": 142.90097, "effectTimer": 0.0, "windX": -0.9145978, "windY": -0.40436476}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "02036d5fe5d27721,4014d8e1b0d62208"},
+{"tick": 1170, "game": {"over": [], "tick": 1170.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [80.13994, 219.24771, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.9908076, "life": "Infinity", "effectTimer": 106.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "snowing", "intensity": 1.0, "opacity": 0.28585824, "life": 112.90097, "effectTimer": 0.0, "windX": -0.9145978, "windY": -0.40436476}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "02036d5fe5d27721,4014d8e1b0d62208"},
+{"tick": 1200, "game": {"over": [], "tick": 1200.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [50.13994, 189.24771, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.99184906, "life": "Infinity", "effectTimer": 76.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "snowing", "intensity": 1.0, "opacity": 0.28585824, "life": 82.90097, "effectTimer": 0.0, "windX": -0.9145978, "windY": -0.40436476}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "02036d5fe5d27721,4014d8e1b0d62208"},
+{"tick": 1230, "game": {"over": [], "tick": 1230.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [20.139938, 159.24771, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.9927726, "life": "Infinity", "effectTimer": 46.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "snowing", "intensity": 1.0, "opacity": 0.22458738, "life": 52.90097, "effectTimer": 0.0, "windX": -0.9145978, "windY": -0.40436476}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "02036d5fe5d27721,4014d8e1b0d62208"},
+{"tick": 1260, "game": {"over": [], "tick": 1260.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [290.78204, 129.24771, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.9935914, "life": "Infinity", "effectTimer": 16.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "snowing", "intensity": 1.0, "opacity": 0.09958737, "life": 22.90097, "effectTimer": 0.0, "windX": -0.9145978, "windY": -0.40436476},
+  {"weather": "rain", "intensity": 0.7, "opacity": 0.0, "life": 118.73508, "effectTimer": 106.0, "windX": 0.7645497, "windY": -0.6445649}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "dd29a1c096ecb4cf,064d86030d27e946"},
+{"tick": 1290, "game": {"over": [], "tick": 1290.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [260.78204, 99.24771, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.9943176, "life": "Infinity", "effectTimer": 102.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "rain", "intensity": 0.7, "opacity": 0.0, "life": 88.73508, "effectTimer": 76.0, "windX": 0.7645497, "windY": -0.6445649}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "dd29a1c096ecb4cf,064d86030d27e946"},
+{"tick": 1320, "game": {"over": [], "tick": 1320.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [230.78204, 69.24771, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.9949613, "life": "Infinity", "effectTimer": 72.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "rain", "intensity": 0.7, "opacity": 0.0, "life": 58.735077, "effectTimer": 46.0, "windX": 0.7645497, "windY": -0.6445649}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "dd29a1c096ecb4cf,064d86030d27e946"},
+{"tick": 1350, "game": {"over": [], "tick": 1350.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [200.78204, 39.24771, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.9955321, "life": "Infinity", "effectTimer": 42.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "rain", "intensity": 0.7, "opacity": 0.0, "life": 28.735077, "effectTimer": 16.0, "windX": 0.7645497, "windY": -0.6445649}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "dd29a1c096ecb4cf,064d86030d27e946"},
+{"tick": 1380, "game": {"over": [], "tick": 1380.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [170.78204, 9.247711, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.99603826, "life": "Infinity", "effectTimer": 12.0, "windX": -0.055769667, "windY": 0.99844366}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "dd29a1c096ecb4cf,064d86030d27e946"},
+{"tick": 1410, "game": {"over": [], "tick": 1410.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [140.78204, 499.3911, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.996487, "life": "Infinity", "effectTimer": 98.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "snowing", "intensity": 1.0, "opacity": 0.08072361, "life": 304.58112, "effectTimer": 0.0, "windX": 0.3867542, "windY": -0.92218274}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "3ce45935ebe851e8,93493217b664441d"},
+{"tick": 1440, "game": {"over": [], "tick": 1440.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [110.78204, 469.3911, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.996885, "life": "Infinity", "effectTimer": 68.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "snowing", "intensity": 1.0, "opacity": 0.18487118, "life": 274.58112, "effectTimer": 0.0, "windX": 0.3867542, "windY": -0.92218274}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "3ce45935ebe851e8,93493217b664441d"},
+{"tick": 1470, "game": {"over": [], "tick": 1470.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [80.78204, 439.3911, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.99723786, "life": "Infinity", "effectTimer": 38.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "snowing", "intensity": 1.0, "opacity": 0.27721953, "life": 244.58112, "effectTimer": 0.0, "windX": 0.3867542, "windY": -0.92218274}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "3ce45935ebe851e8,93493217b664441d"},
+{"tick": 1500, "game": {"over": [], "tick": 1500.0, "waves": false, "attackMode": false, "enemyUnitsDestroyed": 0, "buildingsBuilt": 0, "buildingsDeconstructed": 0, "buildingsDestroyed": 0, "unitsCreated": 0, "placedBlockCount": {}, "destroyedBlockCount": {}, "weatherCooldowns": [50.782043, 409.3911, "Infinity"]}, "weather": [
+  {"weather": "sporestorm", "intensity": 0.4, "opacity": 0.9975508, "life": "Infinity", "effectTimer": 8.0, "windX": -0.055769667, "windY": 0.99844366},
+  {"weather": "snowing", "intensity": 1.0, "opacity": 0.29155993, "life": 214.58112, "effectTimer": 0.0, "windX": 0.3867542, "windY": -0.92218274}], "builds": [
+  {"at": "6,12", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,12", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0},
+  {"at": "16,12", "block": "cultivator", "team": "sharded", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}, "liquids": {}, "power": 0.0}], "rand": "3ce45935ebe851e8,93493217b664441d"}
+]}
