@@ -1,0 +1,108 @@
+--!strict
+-- Rodustry: derived from Arc arc-core/src/arc/util/Threads.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: one thread: an executor runs a task where it's submitted.
+
+-- Utilities for threaded programming, in one thread: the simulation has no other, so that the same steps always give the
+-- same state.
+--
+-- The translation:
+-- - An executor (src/core/java/ExecutorService.luau) runs each task to its end as it's submitted, whatever its thread
+--   count, so every Future is done.
+-- - await takes a Future, whose task's error it raises (Java wraps it in an ArcRuntimeException), or an executor to shut
+--   down.
+-- - `local` is a Luau keyword, so local(Prov) is localProv. Its ThreadLocal has get, set and remove.
+-- - thread and daemon start a thread that runs beside its caller, usually in a loop, and sleep blocks: none can be done
+--   here, so they error.
+local Core: any -- it requires this module, so on first use
+local ExecutorService = require("../../java/ExecutorService")
+local Log = require("./Log")
+
+local Threads = {}
+
+local ThreadLocal = {}
+ThreadLocal.__index = ThreadLocal
+
+export type ThreadLocal = typeof(setmetatable({} :: { prov: () -> any, set_: boolean, value: any }, ThreadLocal))
+
+function ThreadLocal.get(self: ThreadLocal): any
+	if not self.set_ then
+		self.value = self.prov()
+		self.set_ = true
+	end
+	return self.value
+end
+
+function ThreadLocal.set(self: ThreadLocal, value: any)
+	self.value = value
+	self.set_ = true
+end
+
+function ThreadLocal.remove(self: ThreadLocal)
+	self.value = nil
+	self.set_ = false
+end
+
+function Threads.localProv(prov: () -> any): ThreadLocal
+	return setmetatable({ prov = prov, set_ = false, value = nil }, ThreadLocal)
+end
+
+-- The Future's result, or nothing for an executor, which it shuts down, waiting for its termination indefinitely.
+function Threads.await(x: any): any
+	if ExecutorService.Future.instanceOf(x) then
+		return x:get()
+	end
+	x:shutdown()
+	return nil
+end
+
+function Threads.awaitAll(futures: any)
+	for _, f in futures do
+		f:get()
+	end
+end
+
+-- newThread's uncaught exception handler.
+local function uncaught(e: any)
+	Log.err("@", { tostring(e) })
+end
+
+-- Returns an executor with a fixed number of threads which do not expire: executor(name?, threads?) or
+-- executor(threads).
+function Threads.executor(_name: (string | number)?, _threads: number?): ExecutorService.ExecutorService
+	return ExecutorService.new(uncaught)
+end
+
+-- Returns an executor with no max thread count. Threads expire after 1 minute of inactivity. min is the number of threads
+-- to keep alive at all times after they are first started.
+function Threads.unboundedExecutor(_name: string?, _min: number?): ExecutorService.ExecutorService
+	return ExecutorService.new(uncaught)
+end
+
+-- Returns an executor with a max thread count. Threads expire after 1 minute of inactivity.
+function Threads.boundedExecutor(_name: string?, _max: number): ExecutorService.ExecutorService
+	return ExecutorService.new(uncaught)
+end
+
+function Threads.sleep(_ms: number, _ns: number?)
+	error("Threads.sleep: the simulation can't wait", 2)
+end
+
+-- Throws an exception in the main game thread.
+function Threads.throwAppException(t: any)
+	Core = Core or (require :: any)("../Core")
+	Core.app:post(function()
+		error(t, 0)
+	end)
+end
+
+-- Starts a new non-daemon thread: thread(runnable) or thread(name, runnable).
+function Threads.thread(_name: any, _runnable: (() -> ())?): any
+	return error("Threads.thread: there are no threads here; run it from the main loop", 2)
+end
+
+-- Starts a new daemon thread: daemon(runnable) or daemon(name, runnable).
+function Threads.daemon(_name: any, _runnable: (() -> ())?): any
+	return error("Threads.daemon: there are no threads here; run it from the main loop", 2)
+end
+
+return table.freeze(Threads)

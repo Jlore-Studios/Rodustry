@@ -1,0 +1,111 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- PhysicsProcess (src/core/async/PhysicsProcess.luau) against Java's (data/upstream/vectors/entity-async.json): one
+-- layer's bodies pushing each other, stacked ones too, and the whole process with units that walk, change layer,
+-- leave and join. Java's random directions come from the same seeds the port uses.
+
+local assert = require("../../assert")
+local entities = require("../../entities")
+local EntityProcess = require("../../../src/core/entities/EntityProcess")
+local PhysicsComp = require("../../../src/core/entities/comp/PhysicsComp")
+local PhysicsProcess = require("../../../src/core/async/PhysicsProcess")
+local Rect = require("../../../src/core/arc/math/geom/Rect")
+
+local vectors = entities.vectors("async")
+
+local Walker = EntityProcess.define({ name = "Walker", value = { PhysicsComp }, excludeGroups = { "all" } })
+function Walker.collisionLayer(self: any): number
+	return self.layer
+end
+
+local function walker(hitSize: number, x: number, y: number, layer: number): any
+	local w = Walker.create()
+	w.hitSize, w.x, w.y, w.layer = hitSize, x, y, layer
+	w.type = { physics = true }
+	w.added = true
+	return w
+end
+
+return {
+	["a layer's bodies push apart as Java's do"] = function()
+		for i, case in vectors.worlds do
+			-- the bounds of a 30 by 20 world
+			local world = PhysicsProcess.PhysicsWorld.new(Rect.new(-250, -250, 740, 660), i - 1)
+			local bodies = {}
+			for j, made in case.made do
+				local body = PhysicsProcess.PhysicsBody.new()
+				body.x, body.y, body.radius, body.mass = entities.floats({ table.unpack(made, 1, 4) })
+				body.local_ = made[5] == 1
+				bodies[j] = body
+				world:add(body)
+			end
+			for step, want in case.steps do
+				if step == 6 then
+					world:remove(bodies[4])
+				end
+				world:update()
+				local places = {}
+				for _, body in bodies do
+					table.insert(places, body.x)
+					table.insert(places, body.y)
+				end
+				entities.same(places, want, `world {i}, step {step}`)
+			end
+		end
+	end,
+
+	["units move, change layer, leave and join as Java's do"] = function()
+		entities.withWorld(30, 20, {}, function()
+			local physics = PhysicsProcess.new()
+			local walkers = {}
+			for frame, row in vectors.frames do
+				for _, did in row[1] do
+					local op = did[1]
+					if op == 0 then
+						local hitSize, x, y = entities.floats({ table.unpack(did[2], 1, 3) })
+						local w = walker(hitSize, x, y, did[2][4])
+						table.insert(walkers, w)
+						physics:add(w)
+						physics:add(w)
+						assert.truthy(w.hasPhysicsRef)
+						continue
+					end
+					local w = walkers[did[2] + 1]
+					if op == 1 then
+						w.x, w.y = entities.floats(did[3])
+					elseif op == 2 then
+						w.layer = did[3]
+					else
+						w.added = false
+					end
+				end
+				physics:begin()
+				local places: { any } = {}
+				for _, w in walkers do
+					table.insert(places, w.x)
+					table.insert(places, w.y)
+					table.insert(places, w.hasPhysicsRef)
+				end
+				entities.same(places, row[2], `frame {frame}`)
+			end
+		end)
+	end,
+
+	["it takes only what has physics, and a reset forgets it"] = function()
+		entities.withWorld(4, 4, {}, function()
+			local physics = PhysicsProcess.new()
+			physics:begin()
+			local ghost = walker(8, 0, 0, 0)
+			ghost.type = { physics = false }
+			physics:add(ghost)
+			physics:add(nil)
+			assert.equal({ ghost.hasPhysicsRef, physics.refs.size }, { false, 0 } :: { any })
+
+			physics:add(walker(8, 0, 0, 0))
+			assert.equal({ physics.refs.size, #(physics.physics :: any) }, { 1, 4 })
+			assert.truthy(not physics:shouldProcess(), "its worlds run in begin")
+			physics:reset()
+			assert.equal({ physics.refs.size, physics.physics == nil }, { 0, true } :: { any })
+		end)
+	end,
+}

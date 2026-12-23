@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/Cliff.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no drawing or Tile; Cliff's own size is cliffSize.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but the drawing; Cliff's own size is cliffSize.
 
 -- A cliff: a solid wall the map generator places at height changes, drawn by a mask in its tile's data.
 --
@@ -10,10 +10,12 @@
 -- keys, so init puts Block's where the port keeps it (size) and keeps Cliff's as cliffSize. The @ key keeps its
 -- value: the content check compares it (its RENAMED maps the dump's size to cliffSize).
 --
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawBase (rendering) and
--- minimapColor (the Tile's floor). The cliffs regions stay nil.
+-- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawBase
+-- (rendering). The cliffs regions stay nil.
 local Block = require("../../Block")
 local CacheLayer = require("../../../graphics/CacheLayer")
+local Num = require("../../../java/Num")
+local Tmp = require("../../../arc/util/Tmp")
 
 local Cliff = setmetatable({}, Block)
 Cliff.__index = Cliff
@@ -60,9 +62,8 @@ function Cliff.drawBase(_self: Cliff, _tile: any)
 	notPorted("rendering")
 end
 
-function Cliff.minimapColor(_self: Cliff, _tile: any): number
-	-- Tmp.c1.set(tile.floor().mapColor).mul(1.2f).rgba()
-	return notPorted("Tile")
+function Cliff.minimapColor(_self: Cliff, tile: any): number
+	return Tmp.c1:set(tile:floor().mapColor):mul(Num.f32(1.2)):rgba()
 end
 
 return Cliff
