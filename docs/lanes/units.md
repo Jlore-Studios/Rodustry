@@ -120,3 +120,5 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
   Making a Puddle draws twice.
 - `EntityGroup.intersect` finds nothing while the group is empty, whatever its tree holds. A vector that fills only
   `Groups.bullet`'s tree agrees with Java while testing nothing; the mutants showed it. Keep one entity in the group.
+- In a second worktree, exclude the symlink to `upstream/` as `/upstream`. Without the slash git also ignores new files
+  under `data/upstream` and `tests/upstream`, and a spec passes only where its vectors were written.
