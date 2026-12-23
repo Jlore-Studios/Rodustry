@@ -6,6 +6,11 @@
 local assert = require("../../../assert")
 local scenes = require("../../../scenes")
 local widgets = require("../../../widgets")
+local BaseDrawable = require("../../../../src/core/arc/scene/style/BaseDrawable")
+local Core = require("../../../../src/core/arc/Core")
+local ImageButton = require("../../../../src/core/arc/scene/ui/ImageButton")
+local KeyCode = require("../../../../src/core/arc/input/KeyCode")
+local TextureAtlas = require("../../../../src/core/arc/graphics/g2d/TextureAtlas")
 local Tooltip = require("../../../../src/core/arc/scene/ui/Tooltip")
 
 local Tooltips = (Tooltip :: any).Tooltips
@@ -35,9 +40,9 @@ cases["a checked image button shows its own image under the pointer"] = function
 	local before = Core.atlas
 	scenes.hosted(function()
 		Core.atlas = TextureAtlas.new()
-		Core.atlas:addRegion("whiteui", region(32, 32, 1, 1, 9, 11))
+		Core.atlas:addRegion("whiteui", widgets.region(32, 32, 1, 1, 9, 11))
 		local up, on, over = BaseDrawable.new(), BaseDrawable.new(), BaseDrawable.new()
-		local style = STYLES[2].new()
+		local style = (ImageButton :: any).ImageButtonStyle.new()
 		style.imageUp, style.imageChecked, style.imageCheckedOver = up, on, over
 		local button: any = ImageButton.new(style)
 		local hovered = false

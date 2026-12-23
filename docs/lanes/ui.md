@@ -101,21 +101,32 @@ See [LANES.md](../LANES.md).
     draw is compared with a tolerance (`tests/drawn.luau`).
   - `IntFormat` throws what Java's bundle does when its string wants more values than it's given.
 
+- Slice 8, `lane/ui-09-text`: Arc's widgets with text: `Label`, `TextButton`, `CheckBox`, `TextField`, `TextArea`,
+  `Dialog` and `utils/Elem`, and what `Table`, `Cell`, `Scene`, `ButtonGroup` and `ScrollPane` waited for. All of Arc's
+  scene library is ported.
+  - Text is as wide as a `Font` says, and a host makes the fonts: what Roblox's fonts measure, as a `Font.FontData`.
+  - A `Label`'s text is a string. A char is a number (arc's fonts' rule): `field:typed(98, run)`, and a listener, a filter
+    and a validator are functions: `(field, char)`, `(field, char)` and `(text)`.
+  - An overload that takes a function is renamed, as elsewhere: `Label.setTextProv`, `Label.setEllipsisBool`,
+    `Table.fieldFilter`, `Table.labelWrapString`. Each file's header lists its own.
+  - `Character.isLetterOrDigit` holds for what Java 21's does.
+  - The same recorder as slice 6's writes `widgets-text.json`, with fonts it makes up, and `Text.spec.luau` runs it. Both
+    specs' runner is `tests/widgets.luau`.
+  - Quirks of upstream's that are kept: a `TextFieldStyle`'s copy leaves out `invalidBackground`, and a
+    `TextButtonStyle`'s copy writes `checkedOverFontColor` into `checkedFontColor`. A `TextArea` too low for a line
+    searches for its cursor's line forever, so give one room for a line.
+MUTANTS
 ## Next
 
-1. The widgets with text, once arc's `Font`, `FontCache` and `GlyphLayout` are in: `Label`, `TextButton`, `CheckBox`,
-   `TextField`, `TextArea`, `Dialog` and `utils/Elem`; `ButtonGroup.setChecked`, a `TextField` in a `ScrollPane`; and what
-   `Table`, `Cell` and `Scene` still call not yet ported.
-2. `mindustry/ui`: `Bar`, `ItemsDisplay`, `Styles`, `Fonts` and the rest. `GridImage`, `MapView` and `WaveGraph` become
-   elements.
-3. Its fragments (`HintsFragment`, `PlacementFragment`, `ChatFragment`, `HudFragment`, ...).
-4. Its dialogs, and the editor's. The `systems` lane takes `ContentInfoDialog`, `DatabaseDialog`, `EffectsDialog` and
+1. `mindustry/ui`: `Fonts`, `Styles` and `gen/Icon`, then `Bar`, `ItemsDisplay` and the rest. `WaveGraph` becomes an
+   element.
+2. Its fragments (`HintsFragment`, `PlacementFragment`, `ChatFragment`, `HudFragment`, ...).
+3. Its dialogs, and the editor's. The `systems` lane takes `ContentInfoDialog`, `DatabaseDialog`, `EffectsDialog` and
    `CanvasEditDialog`, and the `ai` lane the rest of `mindustry/input`.
-5. The Roblox layer: showing a scene, input to intents (needs `src/net`, the `api` lane).
+4. The Roblox layer: showing a scene, input to intents (needs `src/net`, the `api` lane).
 
 ## Needs
 
-- `arc`: `Font`, `FontCache` and `GlyphLayout` (its Next 1), for every widget with text.
 - `saves`: `MapIO` and `Map`, for `MapEditor.beginEdit(map)` and a map's preview colors (`colorFor`).
 - `view`: the world's renderer, for `EditorRenderer.draw` and `Vars.renderer`.
 
