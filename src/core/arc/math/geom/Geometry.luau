@@ -479,6 +479,8 @@ function Geometry.fromBarycoord(barycentric: any, a: any, b: any, c: any, interp
 	end
 	local out = interpolatedOut :: any
 	out.x = f32(f32(f32(u * a.x) + f32(bx * b.x)) + f32(by * c.x))
+	-- out may be the coordinates themselves: Java reads them again.
+	bx, by = barycentric.x, barycentric.y
 	out.y = f32(f32(f32(u * a.y) + f32(bx * b.y)) + f32(by * c.y))
 	return out
 end

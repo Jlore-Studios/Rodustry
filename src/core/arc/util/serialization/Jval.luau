@@ -52,7 +52,6 @@ local LOWER_A, LOWER_B, LOWER_E, LOWER_F = 97, 98, 101, 102
 local LOWER_N, LOWER_R, LOWER_T, LOWER_U = 110, 114, 116, 117
 local LBRACE, RBRACE = 123, 125
 
-local TWO32 = 4294967296
 local INT_MIN, INT_MAX = -2147483648, 2147483647
 
 local Jval = {}
@@ -436,34 +435,6 @@ local function numberString(self: Jval): string
 	return Num.doubleToString(self.value)
 end
 
--- Java's (float) cast of a long: rounded once. A long past 2^53 is first cut to 53 bits with the bits it drops folded
--- into the last (rounding to odd), which then rounds to a float as the whole long would.
-local function longToFloat(hi: number, lo: number): number
-	local negative = hi >= 0x80000000
-	if negative then
-		hi, lo = Long.neg(hi, lo)
-	end
-	local value
-	if hi < 0x200000 then
-		value = hi * TWO32 + lo
-	else
-		-- hi has bitLength bits, at least 22 here.
-		local bitLength = 22
-		while hi >= 2 ^ bitLength do
-			bitLength += 1
-		end
-		local drop = bitLength + 32 - 53
-		local dropped = lo % 2 ^ drop
-		local kept = lo - dropped
-		if dropped ~= 0 then
-			kept = bit32.bor(kept, 2 ^ drop)
-		end
-		value = hi * TWO32 + kept
-	end
-	value = Num.f32(value)
-	return if negative then -value else value
-end
-
 -- Number's intValue, longValue (hi, lo), floatValue and doubleValue, for the Number's class.
 local function intValue(self: Jval): number
 	local numberType = self.numberType
@@ -487,7 +458,7 @@ end
 
 local function floatValue(self: Jval): number
 	if self.numberType == "long" then
-		return longToFloat(self.hi :: number, self.lo :: number)
+		return Long.toFloat(self.hi :: number, self.lo :: number)
 	end
 	return Num.f32(self.value)
 end

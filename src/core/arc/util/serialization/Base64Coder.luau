@@ -3,9 +3,9 @@
 -- Translated to Luau by Jlore Studios, 2026-12-12. Changes: a Java byte[] is a buffer and a char[] a string; offsets stay Java's, from 0.
 --
 -- A Java char[] is a Luau string throughout: encode returns the encoded text, and decode takes it. A byte[] is a
--- buffer, read and written with 0-based offsets. encodeString reads the string's UTF-8 bytes; a surrogate on its own
--- encodes as the three bytes utf8.char writes it, where Java's getBytes writes '?'. decodeString decodes the bytes
--- as Java's UTF-8 decoder does, one U+FFFD per malformed byte.
+-- buffer, read and written with 0-based offsets. encodeString and decodeString go by the string's UTF-8, as Java's
+-- getBytes writes it and new String reads it (JavaString). A decoding map is a CharMap or the table getDecodingMap gives.
+local JavaString = require("../../../java/JavaString")
 
 local ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 
@@ -48,9 +48,9 @@ end
 
 local function decodingOf(map: any): { number }
 	if type(map) == "table" then
-		return (map :: CharMap).decoding
+		return map.decoding or map
 	end
-	error("IllegalArgumentException: a decoding map is a CharMap.", 0)
+	error("IllegalArgumentException: a decoding map is a CharMap or its table.", 0)
 end
 
 -- Java's encode(byte[], iOff, iLen, char[]): the encoded text, without padding past oDataLen.
@@ -136,57 +136,8 @@ function Base64Coder.encodeLines(
 	return table.concat(pieces)
 end
 
--- The bytes of a string, as Java's String.getBytes(UTF_8) gives them, for text that is valid UTF-8.
-local function utf8Bytes(s: string): buffer
-	return buffer.fromstring(s)
-end
-
--- Java's new String(bytes, UTF_8): valid runs decoded, one U+FFFD per malformed byte.
-local function utf8String(input: buffer, iOff: number, iLen: number): string
-	local pieces = {}
-	local ip, iEnd = iOff, iOff + iLen
-	while ip < iEnd do
-		local b = buffer.readu8(input, ip)
-		local cp = -1
-		local width = 1
-		if b < 0x80 then
-			cp = b
-		elseif b >= 0xc2 and b < 0xe0 and ip + 1 < iEnd then
-			local b2 = buffer.readu8(input, ip + 1)
-			if b2 >= 0x80 and b2 < 0xc0 then
-				cp, width = (b - 0xc0) * 64 + b2 - 0x80, 2
-			end
-		elseif b >= 0xe0 and b < 0xf0 and ip + 2 < iEnd then
-			local b2, b3 = buffer.readu8(input, ip + 1), buffer.readu8(input, ip + 2)
-			if b2 >= 0x80 and b2 < 0xc0 and b3 >= 0x80 and b3 < 0xc0 then
-				cp = (b - 0xe0) * 4096 + (b2 - 0x80) * 64 + b3 - 0x80
-				width = 3
-				if cp < 0x800 or (cp >= 0xd800 and cp < 0xe000) then
-					cp = -1
-				end
-			end
-		elseif b >= 0xf0 and b < 0xf5 and ip + 3 < iEnd then
-			local b2, b3, b4 = buffer.readu8(input, ip + 1), buffer.readu8(input, ip + 2), buffer.readu8(input, ip + 3)
-			if b2 >= 0x80 and b2 < 0xc0 and b3 >= 0x80 and b3 < 0xc0 and b4 >= 0x80 and b4 < 0xc0 then
-				cp = (b - 0xf0) * 262144 + (b2 - 0x80) * 4096 + (b3 - 0x80) * 64 + b4 - 0x80
-				width = 4
-				if cp < 0x10000 or cp > 0x10ffff then
-					cp = -1
-				end
-			end
-		end
-		if cp < 0 then
-			table.insert(pieces, utf8.char(0xfffd))
-		else
-			table.insert(pieces, utf8.char(cp))
-		end
-		ip += width
-	end
-	return table.concat(pieces)
-end
-
 function Base64Coder.encodeString(s: string, useUrlSafeEncoding: boolean?): string
-	local bytes = utf8Bytes(s)
+	local bytes = buffer.fromstring(JavaString.getBytes(s))
 	return Base64Coder.encode(bytes, if useUrlSafeEncoding then true else nil)
 end
 
@@ -238,9 +189,23 @@ local function decodeRange(s: string, iOff: number, iLen: number, decoding: { nu
 	return out
 end
 
+-- s with a byte for each of its chars, which offsets and lengths count: a char past ASCII, which no alphabet has, is 0xff.
+local function charsOf(s: string): string
+	if string.find(s, "[\128-\255]") == nil then
+		return s
+	end
+	local chars, count = JavaString.toChars(s)
+	local out = buffer.create(count)
+	for i = 0, count - 1 do
+		buffer.writeu8(out, i, math.min(buffer.readu16(chars, 2 * i), 0xff))
+	end
+	return buffer.tostring(out)
+end
+
 -- Java's decode overloads: (s), (s, map), and with iOff and iLen. The map is a CharMap; a character array is a
 -- string here, so decode(char[]) is this same function.
 function Base64Coder.decode(s: string, a: any, b: any, c: any): buffer
+	s = charsOf(s)
 	local off = 0
 	local len = #s
 	local decoding = Base64Coder.regularMap.decoding
@@ -258,6 +223,7 @@ end
 
 -- Java's decodeLines: whitespace (space, CR, LF, tab) skipped, then decode.
 function Base64Coder.decodeLines(s: string, map: any?): buffer
+	s = charsOf(s)
 	local decoding = if map == nil then Base64Coder.regularMap.decoding else decodingOf(map)
 	local kept = table.create(#s)
 	for i = 1, #s do
@@ -272,7 +238,7 @@ end
 
 function Base64Coder.decodeString(s: string, useUrlSafeEncoding: boolean?): string
 	local bytes = Base64Coder.decode(s, if useUrlSafeEncoding then Base64Coder.urlsafeMap else nil)
-	return utf8String(bytes, 0, buffer.len(bytes))
+	return JavaString.fromBytes(buffer.tostring(bytes))
 end
 
 return table.freeze(Base64Coder)
