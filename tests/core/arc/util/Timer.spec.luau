@@ -208,6 +208,10 @@ return {
 			assert.truthy(Timer.instance() ~= first)
 			app:frame()
 			assert.equal(app.listeners.size, 1)
+			-- it ends by itself too, on its next update
+			Core.files = {}
+			app:frame()
+			assert.equal(app.listeners.size, 0)
 		end)
 	end,
 

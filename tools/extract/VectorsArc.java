@@ -100,6 +100,12 @@ public class VectorsArc{
         return f;
     }
 
+    /** Upstream's bundles: the tests run in core/assets. */
+    static File bundleFolder(){
+        File here = new File(System.getProperty("user.dir"), "bundles");
+        return here.isDirectory() ? here : new File(System.getProperty("user.dir"), "../core/assets/bundles");
+    }
+
     // java.text
 
     /** The locales of upstream's bundles, and the ones Java makes on the way: the root, a bare language, and "router". */
@@ -108,7 +114,7 @@ public class VectorsArc{
         locales.add(new Locale("", "", ""));
         locales.add(new Locale("en"));
         locales.add(new Locale("router"));
-        File[] files = new File(System.getProperty("user.dir"), "../core/assets/bundles").listFiles();
+        File[] files = bundleFolder().listFiles();
         if(files == null) throw new IllegalStateException("no bundles from " + System.getProperty("user.dir"));
         Arrays.sort(files);
         for(File file : files){
@@ -258,7 +264,7 @@ public class VectorsArc{
 
         // Upstream's own bundles, by a digest: their text stays upstream's.
         StringJoiner bundles = list();
-        File assets = new File(System.getProperty("user.dir"), "../core/assets/bundles");
+        File assets = bundleFolder();
         Locale before = Locale.getDefault();
         for(String def : new String[]{"en", "fr"}){
             Locale.setDefault(new Locale(def));
@@ -341,10 +347,15 @@ public class VectorsArc{
     static String scaling(){
         StringJoiner out = list();
         java.util.Random r = new java.util.Random(3);
-        float[][] sizes = new float[60][];
+        float[][] sizes = new float[120][];
         float[][] fixed = {{1, 1, 1, 1}, {2, 1, 1, 2}, {1, 2, 2, 1}, {0, 0, 1, 1}, {1, 1, 0, 0}, {3, 5, 30, 50}, {-2, 3, 4, 5}, {7, 7, 6, 8}, {5, 5, 5, 5}, {5, 6, 5, 5}, {6, 5, 5, 5}};
         for(int i = 0; i < sizes.length; i++){
             sizes[i] = i < fixed.length ? fixed[i] : new float[]{r.nextFloat() * 100, r.nextFloat() * 100, r.nextFloat() * 100, r.nextFloat() * 100};
+            if(i >= 60){ // the same shape, or all but: which side sets the scale is up to the ratios' rounding
+                float by = r.nextFloat() * 10;
+                sizes[i][2] = sizes[i][0] * by;
+                sizes[i][3] = sizes[i][1] * by;
+            }
         }
         for(Scaling s : Scaling.values()){
             for(float[] f : sizes){
@@ -446,7 +457,8 @@ public class VectorsArc{
                     };
                     ids.put(task, id);
                     tasks.add(task);
-                    float delay = r.nextInt(4) == 0 ? 0 : r.nextFloat() * 0.5f, every = r.nextInt(5) == 0 ? 0 : r.nextFloat() * 0.3f;
+                    // hundredths, some of which times 1000 round up to a whole number of milliseconds
+                    float delay = r.nextInt(3) == 0 ? r.nextInt(50) / 100f : r.nextFloat() * 0.5f, every = r.nextInt(5) == 0 ? 0 : r.nextFloat() * 0.3f;
                     int count = r.nextInt(5) - 1;
                     timer.scheduleTask(task, delay, every, count);
                     execute.setLong(task, now + (long)(delay * 1000));

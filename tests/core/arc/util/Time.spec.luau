@@ -9,7 +9,8 @@ local Time = require("../../../../src/core/arc/util/Time")
 return {
 	["updateGlobal moves the clocks a tick at a time, and update doesn't"] = function()
 		local nanos, millis = Time.nanos(), Time.millis()
-		assert.truthy(nanos > 0)
+		-- from an origin of one second: a clock that reads 0 would look like "never"
+		assert.near(nanos - Time.globalTime / 60 * 1e9, 1e9, 1e6)
 		for _ = 1, 60 do
 			Time.updateGlobal()
 			Time.update()
@@ -38,6 +39,7 @@ return {
 	end,
 
 	["a host sets the date once, and it goes on from there"] = function()
+		Time.updateGlobal()
 		local before = Time.millis()
 		assert.truthy(before >= 1e12)
 		Time.setMillis(1.7e12)

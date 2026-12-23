@@ -33,15 +33,14 @@ local decoders: { [string]: (string) -> string } = {
 
 -- Java's names for each charset beside its own, in capitals, since Java ignores their case.
 local ALIASES: { [string]: string } = {}
-for name, aliases in
-	{
-		["UTF-8"] = "UTF8 UNICODE-1-1-UTF-8",
-		["US-ASCII"] = "IBM367 CSASCII ISO_646.IRV:1991 ISO646-US 646 US ANSI_X3.4-1986 CP367 ISO-IR-6 ASCII "
-			.. "ISO_646.IRV:1983 ANSI_X3.4-1968 ASCII7",
-		["ISO-8859-1"] = "8859_1 ISO_8859-1 L1 819 ISO8859_1 ISO_8859-1:1987 ISO-IR-100 ISO8859-1 LATIN1 IBM819 "
-			.. "CSISOLATIN1 ISO_8859_1 CP819 IBM-819",
-	}
-do
+local names: { [string]: string } = {
+	["UTF-8"] = "UTF8 UNICODE-1-1-UTF-8",
+	["US-ASCII"] = "IBM367 CSASCII ISO_646.IRV:1991 ISO646-US 646 US ANSI_X3.4-1986 CP367 ISO-IR-6 ASCII "
+		.. "ISO_646.IRV:1983 ANSI_X3.4-1968 ASCII7",
+	["ISO-8859-1"] = "8859_1 ISO_8859-1 L1 819 ISO8859_1 ISO_8859-1:1987 ISO-IR-100 ISO8859-1 LATIN1 IBM819 "
+		.. "CSISOLATIN1 ISO_8859_1 CP819 IBM-819",
+}
+for name, aliases in names do
 	for _, alias in string.split(aliases, " ") do
 		ALIASES[alias] = name
 	end

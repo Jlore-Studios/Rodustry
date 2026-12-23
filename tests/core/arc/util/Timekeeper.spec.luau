@@ -58,6 +58,10 @@ return {
 			assert.truthy(keeper:get())
 			keeper:reset()
 			assert.truthy(not keeper:get())
+			keeper.lastTime = Time.millis() - 500
+			assert.truthy(not keeper:get())
+			keeper.lastTime -= 1
+			assert.truthy(keeper:get())
 		end
 		-- (long)(1.1f / 60 * 1000), cut short
 		assert.equal(Timekeeper.ofTicks(1.1).intervalMs, 18)

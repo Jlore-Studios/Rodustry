@@ -12,7 +12,7 @@
 -- - The time is Time.nanos(), the simulation's own clock, so the same steps run the same tasks at the same ticks. A
 --   millisecond count, a long in Java, is a number.
 -- - Task.new(run) makes a task of a function, Java's anonymous subclass. post, schedule and Java's other statics take a
---   Task or a function. The overloads by arity are one function each: schedule(task, delaySeconds, intervalSeconds?,
+--   Task or a function. The overloads by arity are one function each: schedule(timerTask, delaySeconds, intervalSeconds?,
 --   repeatCount?), and scheduleTask the same.
 -- - A task that errors does so where the application runs it, as in Java.
 local ApplicationListener = require("../ApplicationListener")
@@ -184,49 +184,49 @@ function Timer.instance(): Timer
 	return current.instance
 end
 
-local function asTask(task: Task | () -> ()): Task
-	return if type(task) == "function" then Task.new(task) else task
+local function asTask(timerTask: Task | () -> ()): Task
+	return if type(timerTask) == "function" then Task.new(timerTask) else timerTask
 end
 
 -- Schedules a task on Timer.instance(). See postTask.
-function Timer.post(task: Task): Task
-	return Timer.instance():postTask(task)
+function Timer.post(timerTask: Task): Task
+	return Timer.instance():postTask(timerTask)
 end
 
 -- Schedules a task on Timer.instance(). See scheduleTask.
 function Timer.schedule(
-	task: Task | () -> (),
+	timerTask: Task | () -> (),
 	delaySeconds: number,
 	intervalSeconds: number?,
 	repeatCount: number?
 ): Task
 	local timer = Timer.instance()
-	return timer:scheduleTask(asTask(task), delaySeconds, intervalSeconds, repeatCount)
+	return timer:scheduleTask(asTask(timerTask), delaySeconds, intervalSeconds, repeatCount)
 end
 
 -- Schedules a task to occur once as soon as possible, but not sooner than the start of the next frame.
-function Timer.postTask(self: Timer, task: Task): Task
-	return self:scheduleTask(task, 0, 0, 0)
+function Timer.postTask(self: Timer, timerTask: Task): Task
+	return self:scheduleTask(timerTask, 0, 0, 0)
 end
 
 -- Schedules a task to occur after the delay: once if there is no interval, and with one, again at that interval, repeatCount
 -- more times, or until cancelled if repeatCount is negative (the default with an interval).
 function Timer.scheduleTask(
 	self: Timer,
-	task: Task,
+	timerTask: Task,
 	delaySeconds: number,
 	intervalSeconds: number?,
 	repeatCount: number?
 ): Task
-	if task.timer ~= nil then
+	if timerTask.timer ~= nil then
 		error("IllegalArgumentException: The same task may not be scheduled twice.", 0)
 	end
-	task.timer = self
-	task.executeTimeMillis = nowMillis() + toMillis(delaySeconds)
-	task.intervalMillis = toMillis(intervalSeconds or 0)
-	task.repeatCount = repeatCount or (if intervalSeconds == nil then 0 else -1)
-	self.tasks:add(task)
-	return task
+	timerTask.timer = self
+	timerTask.executeTimeMillis = nowMillis() + toMillis(delaySeconds)
+	timerTask.intervalMillis = toMillis(intervalSeconds or 0)
+	timerTask.repeatCount = repeatCount or (if intervalSeconds == nil then 0 else -1)
+	self.tasks:add(timerTask)
+	return timerTask
 end
 
 -- Stops the timer, tasks will not be executed and time that passes will not be applied to the task delays.
@@ -246,9 +246,9 @@ end
 -- Cancels all tasks.
 function Timer.clear(self: Timer)
 	for i = 0, self.tasks.size - 1 do
-		local task = self.tasks:get(i)
-		task.executeTimeMillis = 0
-		task.timer = nil
+		local timerTask = self.tasks:get(i)
+		timerTask.executeTimeMillis = 0
+		timerTask.timer = nil
 	end
 	self.tasks:clear()
 end
@@ -262,25 +262,25 @@ end
 function Timer.update(self: Timer, timeMillis: number, waitMillis: number): number
 	local i, n = 0, self.tasks.size
 	while i < n do
-		local task: Task = self.tasks:get(i)
-		if task.executeTimeMillis > timeMillis then
-			waitMillis = math.min(waitMillis, task.executeTimeMillis - timeMillis)
+		local timerTask: Task = self.tasks:get(i)
+		if timerTask.executeTimeMillis > timeMillis then
+			waitMillis = math.min(waitMillis, timerTask.executeTimeMillis - timeMillis)
 			i += 1
 			continue
 		end
-		if task.repeatCount == 0 then
-			task.timer = nil
+		if timerTask.repeatCount == 0 then
+			timerTask.timer = nil
 			self.tasks:removeInt(i)
 			i -= 1
 			n -= 1
 		else
-			task.executeTimeMillis = timeMillis + task.intervalMillis
-			waitMillis = math.min(waitMillis, task.intervalMillis)
-			if task.repeatCount > 0 then
-				task.repeatCount -= 1
+			timerTask.executeTimeMillis = timeMillis + timerTask.intervalMillis
+			waitMillis = math.min(waitMillis, timerTask.intervalMillis)
+			if timerTask.repeatCount > 0 then
+				timerTask.repeatCount -= 1
 			end
 		end
-		task.app:post(task.run)
+		timerTask.app:post(timerTask.run)
 		i += 1
 	end
 	return waitMillis

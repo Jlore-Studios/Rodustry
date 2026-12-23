@@ -69,7 +69,7 @@ return {
 	end,
 
 	["bytes decode as Java's do"] = function()
-		local bytes = "a\xc3\xa9\x80\xff\n\xe4\xb8\xad\xe4"
+		local bytes = "a\195\169\128\255\n\228\184\173\228"
 		for _, case in vectors.decoded do
 			local ok, got = pcall(function()
 				return InputStreamReader.new(bytesOf(bytes), case.charset):readAll()
