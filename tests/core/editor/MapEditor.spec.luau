@@ -129,26 +129,19 @@ local function quarters(value: number): string
 	return string.format("%d", math.round(value * 4))
 end
 
--- A chunk's sprites as VectorsUi's chunkSprites writes them, where a block's icon is 32 units across for each tile of its
--- size and the border 32.
+-- A chunk's sprites as VectorsUi's chunkSprites writes them: the first corner, the rotation, the width and the color.
 local function chunkSprites(editor: any, cx: number, cy: number): { string }
 	editor.renderer:recacheChunk(cx, cy)
 	local out: { string } = {}
-	local white = 4278190079 -- Color.whiteFloatBits
-	for _, sprite in editor.renderer.chunks[cx + cy * editor.renderer.chunksX] or {} do
-		local width = sprite.block.size * 32
-		local half = width / 2
-		local angle = math.rad(sprite.rotation)
-		local x = sprite.x - half * math.cos(angle) + half * math.sin(angle)
-		local y = sprite.y - half * math.sin(angle) - half * math.cos(angle)
-		table.insert(out, `{quarters(x)} {quarters(y)} {sprite.rotation} {width} {white}`)
-		if sprite.team ~= nil then
-			local color = Num.floatToRawIntBits(sprite.team.color:toFloatBits()) % 4294967296
-			table.insert(
-				out,
-				`{quarters(sprite.x - half)} {quarters(sprite.y - half)} 0 32 {string.format("%.0f", color)}`
-			)
-		end
+	local chunk = editor.renderer.chunks[cx + cy * editor.renderer.chunksX]
+	if chunk == nil then
+		return out
+	end
+	local list = chunk.list
+	for i = 0, list.count - 1 do
+		local x, y, color = list:corner(i, 0)
+		local _, _, width, _, rotation = list:rect(i)
+		table.insert(out, `{quarters(x)} {quarters(y)} {rotation} {width} {string.format("%.0f", color)}`)
 	end
 	return out
 end

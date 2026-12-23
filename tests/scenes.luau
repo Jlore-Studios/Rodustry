@@ -15,6 +15,7 @@ local MockGraphics = require("../src/core/arc/mock/MockGraphics")
 local MockInput = require("../src/core/arc/mock/MockInput")
 local Num = require("../src/core/java/Num")
 local Obj = require("../src/core/java/Obj")
+local Timer = require("../src/core/arc/util/Timer")
 
 local scenes = {} :: any
 
@@ -137,6 +138,8 @@ function scenes.hosted(run: () -> ())
 	local ok, e = xpcall(run, function(raised: any): any
 		return `{raised}\n{debug.traceback()}`
 	end)
+	-- A long press or a scroll was to come.
+	Timer.instance():clear()
 	for _, name in names do
 		core[name] = before[name]
 	end
