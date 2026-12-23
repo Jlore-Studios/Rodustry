@@ -37,11 +37,6 @@ export type UnitPayload = any
 
 UnitPayload.overlayDuration = 40
 
--- UnitType, which can't be required while its own modules load.
-local function unitTypes(): any
-	return (require :: any)("../../../type/UnitType")
-end
-
 local function notPorted(what: string): never
 	error(`UnitPayload: not yet ported ({what})`, 3)
 end

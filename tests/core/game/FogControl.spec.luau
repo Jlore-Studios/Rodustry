@@ -187,7 +187,6 @@ return pathworlds.tests({
 				end,
 			}
 			Vars.renderer = {
-				blocks = { recacheBuilding = function() end },
 				fog = {
 					handleEvent = function(_self: any, hi: number, lo: number)
 						table.insert(handled, { FogControl.FogEvent.x(hi, lo), FogControl.FogEvent.y(hi, lo) })
