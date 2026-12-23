@@ -628,11 +628,11 @@ local function play(name: string)
 		end,
 		order = function(v)
 			local unit = army[v // 10 + 1]
-			local commands = Seq.with()
+			local all = Seq.with()
 			for _, command in unit.type.commands do
-				commands:add(command)
+				all:add(command)
 			end
-			unit.controller.commandField = commands:get(v % 10 % commands.size)
+			unit.controller.commandField = all:get(v % 10 % all.size)
 		end,
 		stance = function(v)
 			army[v // 10 + 1].controller:setStance(content:unitStances():get(v % 10))
