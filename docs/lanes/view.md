@@ -48,7 +48,7 @@ See [LANES.md](../LANES.md).
    `Block.drawPotentialLinks` and `findPlan` work. `WorldDraws.spec` holds them to Java's over ten small worlds: each
    building in one to three random states, placing each block, and a node's links among plans. `EnvironmentMaps.spec` is a
    second check on the floors, walls and overlays, over 22 maps. It found that a draw list couldn't take a smooth colored
-   floor's quad, whose corners have no mix color. The text a target dummy and a thermal generator end with waits for fonts.
+   floor's quad, whose corners have no mix color.
    Long lists (a dashed circle is hundreds of lines) are written as their length and every 13th draw (`sampled`).
 
 7. `lane/view-07-pixmaps`: `Pixmap`, `Pixmaps`, `PixmapRegion`, `PixmapIO` (PNGs), `PixmapPacker`, `MultiPacker`,
@@ -56,6 +56,12 @@ See [LANES.md](../LANES.md).
    pixels in `image`, a new `Pixmap` at each change, and `DrawList.image(i)` is what a draw showed. `Pixmap.spec` replays
    some 1,300 cases, `PixmapPacker.spec` whole pages, and `CreateIcons.spec` every icon the content makes, on made-up
    pixels (`tests/images.luau`): the vectors hold only sizes and CRCs.
+
+8. `lane/view-08-fonts`: `ui/Fonts`, `gen/Icon`, the text the world draws (`Drawf.text`, `drawPlaceText`,
+   `WorldLabel.drawAt` and the markers' texts, a unit's item count, why a core can't be placed), a processor's `draw print`,
+   and what waited for an icon (the payloads' warnings, a disabled building's mark, two effects). `Fonts.spec` holds all of
+   it to Java's, on font files made for the vectors (`tests/gamefonts.luau` loads them). `WorldDraws.spec` now draws the
+   target dummies and the thermal generator to their end.
 
 ## The sprites
 
@@ -70,6 +76,32 @@ See [LANES.md](../LANES.md).
 - Upstream sets the filter of every page to linear as the game loads (its "linear" setting). The manifest has what the
   pack file says, nearest.
 
+## Fonts
+
+- Upstream's font files aren't shipped, so a host makes the fonts: it sets `Fonts.generator`, which takes a file's name and
+  a parameter (the size, the border, the shadow). `src/view/HostFonts.luau` makes one from what a host measures of its own
+  font, and says in its header how a host then draws the text: each quad on a font's page is a character or an icon, and
+  `HostFonts.find` says which.
+- `Fonts.generator = ...`, then `loadDefaultFont`, `loadFonts`, `Core.assets:finishLoading()`,
+  `mergeFontAtlas(Core.atlas)`, `loadContentIcons` and `Icon.load`, in upstream's order. A server calls
+  `loadContentIconsHeadless` instead.
+- "On the logo's page" is a texture whose `page` is "ui": the manifest marks the sprites under `ui/`.
+- **One Fonts.** The `ui` lane wrote its own at the same time (`lane/ui-10-styles` to `lane/ui-11-displays`, which this
+  slice contains). This one stays, and so does ui's list of icons, `Iconc.ICONS`, with `Iconc.NAMES` in the font's order.
+  What a caller of ui's changes:
+
+  | ui's | now |
+  | --- | --- |
+  | `Fonts.loader(name, file, parameters)`, called at once | `Fonts.generator(file, parameter)`, called as `Core.assets` loads |
+  | `loadFonts()`, then `loadDefaultFont()`, either alone | `loadDefaultFont()` first: it gives `Core.assets` the loader |
+  | the fonts are set when those return | they are set by `Core.assets:finishLoading()` or its updates |
+  | `parameters.fallback`, names of fonts | functions that return the fonts |
+  | absent parameters | every field is there, with FreeType's defaults |
+  | `Fonts.unicodeIcons`, `stringIcons`, `largeIcons`, `unicodeToNameField` | private, as upstream's: ask `getUnicode`, `getUnicodeStr`, `unicodeToName`; `Fonts.clearIcons()` empties them |
+  | `mergeFontAtlas` errors | it works, and does nothing for a font whose page can't `pack` |
+
+  `Icon` and `Styles` are used as they were. `Icon.unload()` is new, for tests.
+
 ## Next
 
 The other lanes draw their own blocks (`load`, `icons`, `drawPlace`, `draw`). `BlockRegions.spec` counts the blocks that
@@ -78,11 +110,10 @@ sounds and music the `systems` lane's.
 
 Each blocks folder's own lane draws its blocks. In order:
 
-1. Slice 8, fonts: `ui/Fonts` on the arc lane's `Font`, `FontCache` and `GlyphLayout` (`lane/arc-09-fonts`), then what
-   waits for it: `drawPlaceText`, `Drawf.text`, `Fonts.logic` in `LExecutor`, `UnitType.drawItems`' count, the world's
-   labels. Also `Fx.payloadDriver` with real units, whose `drawSoftShadow` is there now.
-2. The last classes in `mindustry/graphics` that `lane/pathfinding-06-renderers` doesn't have.
-3. What is left of `arc/graphics`, with `graphics/g3d`.
+1. Slice 9: the classes in `mindustry/graphics` that no lane has: `MinimapRenderer`, `MenuRenderer`, `LoadRenderer`,
+   `DebugCollisionRenderer`. `lane/pathfinding-08-fog` has the fog, the environment, the particles and the overlay, and
+   `maps` takes `graphics/g3d`: ask its branches first.
+2. What is left of `arc/graphics`.
 
 ## For the renderers
 
@@ -103,9 +134,6 @@ Each blocks folder's own lane draws its blocks. In order:
 
 - `entities`: `Decal`, for `Effect.decal` with a renderer.
 - `bullets`: `FireComp`'s regions, for `Fx.fireRemove`.
-- `ui`: `Icon` and fonts, for `Fx.unitCapKill`, `Fx.unitEnvKill` and `Drawf.text`.
-- `arc`: the rest of `Core`'s statics (`app`, `files`, `assets`, `bundle`), and `arc.scene.style` for
-  `TextureAtlas.drawable`.
 
 ## Open problems
 

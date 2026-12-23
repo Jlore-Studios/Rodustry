@@ -57,7 +57,7 @@ public class VectorsUiFragments{
 
     /** Whether the hud, the minimap, the console, the chat and the map editor say they're shown, and what the mods say. */
     static boolean[] flags = new boolean[8];
-    static final int HUD = 0, MINIMAP = 1, CONSOLE = 2, CHAT = 3, EDITOR = 4, ERRORS = 5;
+    static final int HUD = 0, MINIMAP = 1, CONSOLE = 2, CHAT = 3, EDITOR = 4, ERRORS = 5, UPDATE = 6;
 
     static <T> T blank(Class<T> type) throws Exception{
         Field f = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
@@ -144,6 +144,11 @@ public class VectorsUiFragments{
                     @Override public int[] getSafeInsets(){ return insets; }
                 };
                 Time.clear();
+                // what isn't a time starts it from 0
+                float delta = Time.delta;
+                Time.delta = Float.POSITIVE_INFINITY;
+                Time.update();
+                Time.delta = delta;
                 for(int i = 0; i < 20; i++) Time.update();
                 Core.input = new MockInput(){
                     @Override public int mouseX(){ return (int)mouseX; }
@@ -413,6 +418,7 @@ public class VectorsUiFragments{
             list[0].build(Core.scene.root);
         }, act, steps.toArray());
         // keeps the list, and takes away the boxes over it
+        c.ops.put("check", n -> ((Button)Core.scene.find("becheck")).fireClick());
         c.ops.put("clear", n -> { for(Element e : Core.scene.root.getChildren().copy()) if(Core.scene.root.getChildren().indexOf(e) > 1) e.remove(); });
         return c;
     }
@@ -469,6 +475,15 @@ public class VectorsUiFragments{
 
     static final String[] DIALOGS = {"planet", "join", "custom", "load", "schematics", "database", "about", "maps", "mods", "settings", "discord", "editor"};
 
+    static class Updates extends BeControl{
+        @Override public boolean active(){ return Vars.steam; }
+        @Override public boolean isUpdateAvailable(){ return flags[UPDATE]; }
+        @Override public void checkUpdate(Boolc done){
+            tell("checkUpdate");
+            done.get(flags[UPDATE]);
+        }
+    }
+
     static Case menu(boolean mobile, boolean ios, boolean steam, int customs){
         MenuFragment[] frag = {null};
         Floatc act = n -> {
@@ -477,8 +492,8 @@ public class VectorsUiFragments{
                 case 1 -> Core.scene.marginRight = 12f;
                 case 2 -> Core.scene.marginBottom = 13f;
                 case 3 -> Core.scene.marginTop = 14f;
-                case 4, 5 -> {
-                    size[0] = n == 4 ? 500 : 900;
+                case 4, 5, 6 -> {
+                    size[0] = n == 4 ? 500 : n == 5 ? 900 : 60;
                     size[1] = n == 4 ? 700 : 450;
                     Core.scene.resize(size[0], size[1]);
                     Events.fire(new ResizeEvent());
@@ -493,7 +508,9 @@ public class VectorsUiFragments{
         for(int i = 6; i < 13; i++) Collections.addAll(steps, "nth", 1, "act", 0.05, "nth", i, "act", 0.05);
         Collections.addAll(steps, "do", 4, "act", 0.1, "act", 0.1, "draw", 0, "on", ERRORS);
         for(int i = 0; i < 12; i++) Collections.addAll(steps, "nth", i, "act", 0.1, "act", 0.6, "clear", 0);
-        Collections.addAll(steps, "do", 5, "act", 0.1, "act", 0.1, "draw", 0);
+        Collections.addAll(steps, "do", 5, "act", 0.1, "act", 0.1, "draw", 0, "do", 6, "draw", 0, "do", 5, "act", 0.1);
+        // whether there is a newer version
+        if(steam) Collections.addAll(steps, "check", 0, "act", 0.1, "clear", 0, "on", UPDATE, "act", 0.1, "draw", 0, "check", 0, "act", 0.1);
         Case c = scene(root -> {
             Vars.mobile = mobile;
             Vars.ios = ios;
@@ -528,6 +545,11 @@ public class VectorsUiFragments{
                     b.loadIcon();
                     b.load();
                 }
+                Vars.becontrol = blank(Updates.class);
+                Vars.ui.loadfrag = new LoadingFragment(){
+                    @Override public void show(){ tell("loading"); }
+                    @Override public void hide(){ tell("hide"); }
+                };
                 frag[0] = new MenuFragment();
                 Drawable3 custom = new Drawable3(frag[0], customs);
                 custom.add();
@@ -541,10 +563,12 @@ public class VectorsUiFragments{
                 throw new RuntimeException(e);
             }
         }, act, steps.toArray());
+        c.ops.put("check", n -> ((Button)Core.scene.find("becheck")).fireClick());
         c.ops.put("clear", n -> { for(Element e : Core.scene.root.getChildren().copy()) if(e instanceof Dialog) e.remove(); });
         c.after = () -> {
             Core.app = app;
             Vars.ios = Vars.steam = false;
+            Vars.becontrol = null;
             Events.clear();
         };
         return c;
@@ -656,6 +680,7 @@ public class VectorsUiFragments{
                 @Override public void hide(){ tell("hide"); }
             };
         }, act, steps.toArray());
+        c.ops.put("check", n -> ((Button)Core.scene.find("becheck")).fireClick());
         c.ops.put("clear", n -> { for(Element e : Core.scene.root.getChildren().copy()) if(e != Core.scene.root.getChildren().first()) e.remove(); });
         // the time in milliseconds is Java's own
         c.ops.put("wait", n -> {

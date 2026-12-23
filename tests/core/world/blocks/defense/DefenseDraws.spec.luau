@@ -108,9 +108,7 @@ end
 local function prepare(animated: boolean, l2: boolean, alpha2: number)
 	Vars.indexer = near
 	Vars.player = {
-		team = function(): any
-			return Team.crux
-		end,
+		team = Team.crux,
 	}
 	Vars.renderer = { animateShields = animated, lights = lights }
 	Lod.l2, Lod.alpha2 = l2, alpha2

@@ -74,41 +74,50 @@ See [LANES.md](../LANES.md).
     sectors. An achievement that only comes of several things in a row has a scene in `aScene`.
   - `PerfCounter.nanos` is for a host to put a clock in. The core has none, so a counter reads 0 until then.
 
+- **Slice 8, the client** (`lane/mod-08-client`): all of `NetClient`, `NetServer.clientSnapshot` and `Net.showError`.
+  - `tools/extract/VectorsClient.java` runs 12 random scripts of 300 steps on Java's own `NetClient`, whose interface,
+    connection and input only write down what they are asked (`net-client.json`), and 8 of 250 on what a server makes of
+    a client's snapshots, with real units on a real world (`net-client-snapshots.json`). To add an operation, add it to
+    `next()` and `act()`, and to `ops` in the spec.
+  - `NetClient.randomBytes` is the host's to give. A client's usid proves to a server that it is the admin it says it is,
+    so one made of the simulation's own randomness, which others could work out, won't do: without it, joining a server
+    for the first time errors.
+  - `NetClient`'s header lists what a host's `Vars.ui`, `Vars.platform` and `Vars.control.input` need.
+  - A spec that ends with units in the world clears `Groups` before `keep` takes `Vars.content` away.
+
+- **Slice 9, a pack's images** (`lane/mod-09-packs`): `DataImagePacker`, all of `DataManager`, and what the parser and the
+  patcher still left to other lanes (a unit's example unit, schematics, icons, sounds and music by file name):
+  - `tools/extract/VectorsImages.java` holds them to Java: `images-packer.json` is 12 random runs of 24 steps on a
+    `DataImagePacker` with real pixels, `images-content.json` the sprites of a pack's new content, `images-values.json`
+    what the parser reads by name on a client. `tests/images.luau` makes the same test images as the Java side.
+  - Upstream's `unload` leaves its regions in `Core.atlas`, and so does the port.
+  - `SoundControl.findMusic` finds a mod's music file, so `SoundControl` is now whole.
+
 ## Next
 
-1. A dump of what each class's constructor sets, from Java, to hold the port's `new()` to: a pack's new content starts
+1. `Mods` itself for data-only mods: `LoadedMod`, `ModMeta`, the loading order, the rules for versions and settings, and
+   content and patches from a mod's files. JavaScript, class files and Steam are skipped.
+2. A dump of what each class's constructor sets, from Java, to hold the port's `new()` to: a pack's new content starts
    from those, and the content dump only shows upstream's own content. Known gaps: a turret's `drawer`, `MassDriver`'s
    bolt.
-2. `NetServer.clientSnapshot`, with vectors, once units and `InputHandler` are on main.
-3. The rest of `NetClient`, then `Control`, whose rules start and leave a sector.
+3. `Control`, whose rules start and leave a sector.
+4. `NetworkIO.writeWorld` and `loadWorld`, once `SaveIO` is.
 
 ## Needs
 
-- For the patcher, from the units lane: `UnitType.init`'s example unit. Until it sets `sample`, patching one of the 21
-  units it makes naval or gives legs errors (`NEEDS_SAMPLE` in `DataPatcher`). From the entities lane: `LegsUnit`,
-  `MechUnit` and `TankUnit`, for the two checks `PatcherTests.unitType` and `DataAssetTests.basicUnit` still leave out:
-  each asserts the error it gets now, so it fails when they land.
+- For the parser, from the maps lane: `Mat3D` and `MatMesh` (a planet's mesh with a placement), `AsteroidGenerator` and
+  `FileMapGenerator`. They are on `lane/maps-05` to `07` and in no train yet. The generators are found by their module's
+  path, so only the mesh needs a change here (`notPorted("Mat3D")`), and `ContentParser.spec`'s `PENDING`.
 
-- For `DataManager`, from the view lane: what `DataImagePacker` draws with (`PixmapIO`, `MultiPacker`). Sounds wait for
-  their license.
-
-- For the parser: `Objectives` (game), `ParticleEffect` and its kin (view), `FileMapGenerator` and `AsteroidGenerator`
-  (maps), `SpawnGroup.read` with legacy unit names (game, saves), `Loadouts` and `Schematics`, the AI types (ai), the
-  entity classes that a unit's `type` names (entities). Each is found by its module's path, so nothing here changes.
-
-- For the server, from the entities lane: `Player`. Until it lands, the specs use `tests/players.luau`'s, and a client who
-  joins a game errors. From the saves lane: `SaveIO`, for `NetworkIO.writeWorld` and `loadWorld`. From the game lane:
-  `Vars.universe`, for the state snapshot's time.
+- For a server and its clients, from the saves lane: `SaveIO`, for `NetworkIO.writeWorld` and `loadWorld`. Until it lands,
+  a client can join but not be sent the world.
 
 - For `GameService`, from the maps lane: a preset's `Sector.info` is the content dump's table and not a whole `SectorInfo` (its `production` is
   no `ObjectMap`), which `Planet.init` could make it.
 
-- From the entities lane, `Player`: some modules read the player's team as `player.team` (`NetServer`, `GameService`) and
-  others as `player:team()` (`Placement`, `ConstructBlock`, `UnitCargoLoader`). A Luau table can't have both, so whoever
-  ports it picks one and changes the other's users.
-
 - For a host (api lane): it makes `Vars.net` with a provider, `Vars.netServer` and `Vars.logic`, sets `Version`, and gives
-  the settings upstream's defaults (`Vars.loadSettings`: `blocksync` is true), or no block snapshots go out.
+  the settings upstream's defaults (`Vars.loadSettings`: `blocksync` is true), or no block snapshots go out. On a
+  client it makes `Vars.netClient` too, and gives `NetClient.randomBytes`.
 
 ## Open problems
 

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/Constructor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the UI; the building's field recipe is recipeField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the building's field recipe is recipeField.
 
 -- Configurable BlockProducer variant: the player picks a block between
 -- minBlockSize and maxBlockSize (and in filter, when it has one), and it
@@ -9,13 +9,11 @@
 -- The translation: Block.class, the config key, is the Block module, and the
 -- handler writes the building's recipe and progress as upstream's does (the
 -- clear handler is installed twice upstream, and twice here).
---
--- Not yet ported, each path erroring so (port/status.json):
---   - UI: buildConfiguration.
 local Block = require("../../Block")
 local BlockProducer = require("./BlockProducer")
 local Color = require("../../../arc/graphics/Color")
 local Draw = require("../../../arc/graphics/g2d/Draw")
+local ItemSelection = require("../ItemSelection")
 local Rules = require("../../../game/Rules")
 local Seq = require("../../../arc/struct/Seq")
 local Stat = require("../../meta/Stat")
@@ -25,10 +23,6 @@ local Constructor = setmetatable({}, BlockProducer)
 Constructor.__index = Constructor
 
 export type Constructor = any
-
-local function notPorted(what: string): never
-	error(`Constructor: not yet ported ({what})`, 3)
-end
 
 function Constructor.construct(self: Constructor, name: string)
 	BlockProducer.construct(self, name)
@@ -109,8 +103,25 @@ function ConstructorBuild.recipe(self: ConstructorBuild): any?
 	return self.recipeField
 end
 
-function ConstructorBuild.buildConfiguration(_self: ConstructorBuild, _table: any)
-	notPorted("UI")
+function ConstructorBuild.buildConfiguration(self: ConstructorBuild, into: any)
+	local block = self.block
+	ItemSelection.buildTable(
+		block,
+		into,
+		if block.filter:isEmpty()
+			then Vars.content:blocks():select(function(b: any): boolean
+				return block:canProduce(b)
+			end)
+			else block.filter,
+		function(): any
+			return self.recipeField
+		end,
+		function(value: any)
+			self:configure(value)
+		end,
+		block.selectionRows,
+		block.selectionColumns
+	)
 end
 
 function ConstructorBuild.config(self: ConstructorBuild): any?

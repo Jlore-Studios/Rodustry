@@ -124,10 +124,17 @@ return {
 			assert.equal(e.x, 0)
 			-- a client tells its connection what it removed
 			net.serverField = false
-			local removed, why = pcall(SyncComp.remove, e)
-			assert.truthy(not removed and string.find(tostring(why), "not yet ported", 1, true) ~= nil)
+			local told: { number } = {}
+			Vars.netClient = {
+				addRemovedEntity = function(_: any, id: number)
+					table.insert(told, id)
+				end,
+			}
+			SyncComp.remove(e)
+			assert.equal(told, { e.id })
 		end)
 		net.activeField, net.serverField = false, false
+		Vars.netClient = nil
 		assert.truthy(ok, err)
 	end,
 

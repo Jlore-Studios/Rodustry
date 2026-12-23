@@ -105,7 +105,7 @@ local TEXTS = {
 
 -- Whether the hud, the minimap, the console, the chat and the map editor say they're shown, and what the mods say.
 local flags: { [number]: boolean } = {}
-local HUD, MINIMAP, CONSOLE, CHAT, EDITOR, ERRORS = 0, 1, 2, 3, 4, 5
+local HUD, MINIMAP, CONSOLE, CHAT, EDITOR, ERRORS, UPDATE = 0, 1, 2, 3, 4, 5, 6
 local SETTINGS = { "console", "showperformance", "macnotch" }
 
 local chosen: any = nil
@@ -204,6 +204,11 @@ local function scene(case: string, build: (any) -> (), act: (number) -> (), more
 		flags = { [HUD] = true }
 		insets = { 0, 0, 0, 0 }
 		Time.clear()
+		-- What isn't a time starts it from 0.
+		local delta = Time.delta
+		Time.delta = math.huge
+		Time.update()
+		Time.delta = delta
 		for _ = 1, 20 do
 			Time.update()
 		end
@@ -755,6 +760,8 @@ tests["what the interface does each frame is Java's"] = function()
 			for _, name in { "accent", "unlaunched", "highlight", "stat", "negstat" } do
 				tell((Colors.get(name) :: any):toString())
 			end
+			-- They're the game's to set, and a spec after this one would find them.
+			Colors.reset()
 		end,
 		function()
 			insets = { 1, 2, 3, 4 }
@@ -806,6 +813,10 @@ tests["what the interface does each frame is Java's"] = function()
 			apart(Menus.registerMenu)
 			apart(Menus.registerTextInput)
 			apart(Menus.registerMenuBuilder)
+			-- They'd move the ids of the ones that Menus.spec registers.
+			for _, list in { Menus.menuListeners, Menus.textInputListeners, Menus.menuBuilderListeners } do
+				list:truncate(list.size - 2)
+			end
 		end,
 		function()
 			ui.loadfrag:showProgressBar()
@@ -886,6 +897,9 @@ for case, kind in menus do
 			function()
 				resize(900, 450)
 			end,
+			function()
+				resize(60, 450)
+			end,
 		}
 		local new = MenuRenderer.new
 		local version = table.clone(Version)
@@ -915,6 +929,21 @@ for case, kind in menus do
 						return flags[EDITOR] == true
 					end,
 				}
+				Vars.ui.loadfrag.show = function()
+					tell("loading")
+				end
+				Vars.becontrol = {
+					active = function(): boolean
+						return kind.steam
+					end,
+					isUpdateAvailable = function(): boolean
+						return flags[UPDATE] == true
+					end,
+					checkUpdate = function(_: any, done: (boolean) -> ())
+						tell("checkUpdate")
+						done(flags[UPDATE] == true)
+					end,
+				}
 				local frag: any = MenuFragment.new()
 				local MenuButton = MenuFragment.MenuButton
 				for i = 0, kind.customs - 1 do
@@ -940,6 +969,9 @@ for case, kind in menus do
 				acts[n + 1]()
 			end,
 			{
+				check = function()
+					Core.scene:find("becheck"):fireClick()
+				end,
 				clear = function()
 					for _, child in Core.scene.root:getChildren():copy() do
 						if Obj.instanceOf(child, Dialog) then
