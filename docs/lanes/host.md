@@ -139,9 +139,12 @@ Heartbeat that the test moves. `Server.spec` goes by it alone. `Game.spec` and t
    left change a line's look at most.
 
 5. `lane/host-07-start`: "A world takes seconds to make", above.
+6. `lane/host-08-flares`: "Units that jumped", above.
 7. `lane/host-09-given`: a campaign given by `nextRound`, there too. Six faults put into `Campaign` by hand, each found by a
    spec by now. A store is taken away in the specs with `store = false`: they said nil, which a table can't hold, and had one.
-6. `lane/host-08-flares`: "Units that jumped", above.
+8. `lane/host-10-campaign-place`: `ServerCampaignPlace.spec` is a place's own script by docs/API.md, with the server's store and
+   with its own keeping, while a launch loads: a guest comes, the owner leaves, everyone leaves, the server closes. The server
+   needed no change. `tools/weight` measures what a long campaign weighs, and docs/API.md, "The campaign", has the numbers.
 
 ## Needs a person
 
