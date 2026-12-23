@@ -1152,7 +1152,7 @@ function MobileInput.update(self: any)
 	local i = removals.size - 1
 	while i >= 0 do
 		if removals:get(i).animScale <= f32(0.0001) then
-			removals:removeIndex(i)
+			removals:removeInt(i)
 			i -= 1
 		end
 		i -= 1
