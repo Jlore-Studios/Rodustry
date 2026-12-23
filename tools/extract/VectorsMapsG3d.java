@@ -51,9 +51,10 @@ public class VectorsMapsG3d{
 
     /** How many calls of each method: more where few of the arguments meet. */
     static int count(Class<?> c, Method m){
-        if(m.getName().contains("RayBounds")) return 240;
-        if(m.getName().equals("containsBounds")) return 120;
-        if(c == Intersector3D.class || c == Frustum.class) return 60;
+        if(m.getName().contains("RayBounds")) return 300;
+        if(m.getName().equals("isIdentity")) return 90;
+        if(c == Frustum.class) return m.getName().equals("update") ? 60 : 150;
+        if(c == Intersector3D.class) return 60;
         if(c == Quat.class) return m.getParameterCount() == 0 ? 25 : 30;
         return m.getName().startsWith("setToRotation") || m.getName().startsWith("rotate") ? 14 : 9;
     }
@@ -87,7 +88,8 @@ public class VectorsMapsG3d{
             for(int i = 0; i < count(c, m); i++){
                 key = c.getSimpleName() + "." + m.getName();
                 Object[] args = arguments(types, i);
-                if(m.getName().equals("equals")) args[1] = i == 0 ? args[0] : i % 7 == 1 ? value(c, 1, i) : i % 7 == 2 ? new Vec3() : nearly(args[0], i % 7);
+                if(i % 3 == 0) aim(args, i / 3);
+                if(m.getName().equals("equals")) args[1] = i == 0 ? args[0] : i % 7 == 1 ? value(c, 1, i) : i % 7 == 2 ? new Vec3() : i % 7 == 6 && c == Ray.class ? null : nearly(args[0], i % 7);
                 String[] before = encodeAll(args);
                 Object result = null;
                 String out;
@@ -139,6 +141,60 @@ public class VectorsMapsG3d{
             args[2] = new Intersector3D.SplitTriangle(attributes);
         }
         return args;
+    }
+
+    /**
+     * Makes a call's answer hang on one corner or one side: a box or a sphere that only just reaches into the frustum past
+     * the middle of one of its planes, and a ray at a point of one of a box's sides, from outside it.
+     */
+    static void aim(Object[] args, int n){
+        if(key.startsWith("Frustum.contains") && args.length > 2 || key.equals("Frustum.containsBounds")){
+            Frustum f = (Frustum)args[0];
+            int[][] corners = {{0, 1, 2, 3}, {4, 5, 6, 7}, {0, 3, 4, 7}, {1, 2, 5, 6}, {2, 3, 6, 7}, {0, 1, 4, 5}};
+            if(key.equals("Frustum.containsPoint")) return;
+            int side = n % 6;
+            Vec3 at = new Vec3(), normal = f.planes[side].normal;
+            for(int corner : corners[side]) at.add(new Vec3(f.planePoints[corner]).scl(0.25f));
+            // Just inside, or just outside.
+            at.add(new Vec3(normal).scl(n % 5 == 3 ? -0.01f : 0.01f));
+            if(key.contains("Sphere")){
+                float radius = rand.random(1f, 3f);
+                Vec3 center = at.sub(new Vec3(normal).scl(radius));
+                if(args[1] instanceof Vec3) args[1] = center;
+                else{
+                    args[1] = center.x;
+                    args[2] = center.y;
+                    args[3] = center.z;
+                }
+                args[args.length - 1] = radius;
+                return;
+            }
+            Vec3 half = new Vec3(rand.random(0.5f, 2f), rand.random(0.5f, 2f), rand.random(0.5f, 2f));
+            Vec3 center = new Vec3(at.x - half.x * Math.signum(normal.x), at.y - half.y * Math.signum(normal.y), at.z - half.z * Math.signum(normal.z));
+            if(args.length == 2) args[1] = new BoundingBox(new Vec3(center).sub(half), new Vec3(center).add(half));
+            else if(args.length == 3){
+                args[1] = center;
+                args[2] = half.scl(2f);
+            }else{
+                float[] all = {center.x, center.y, center.z, half.x, half.y, half.z};
+                for(int i = 0; i < 6; i++) args[i + 1] = all[i];
+            }
+        }else if(key.startsWith("Intersector3D.intersectRayBounds")){
+            Vec3 half = new Vec3(rand.random(0.5f, 2f), rand.random(0.5f, 2f), rand.random(0.5f, 2f)), center = new Vec3(rand.range(3f), rand.range(3f), rand.range(3f));
+            int axis = n % 3;
+            float way = n % 6 < 3 ? 1f : -1f;
+            float[] on = {rand.range(1f), rand.range(1f), rand.range(1f)}, from = {rand.range(2f), rand.range(2f), rand.range(2f)};
+            on[axis] = way;
+            from[axis] = way * rand.random(2f, 4f);
+            Vec3 target = new Vec3(on[0], on[1], on[2]).scl(half.x, half.y, half.z).add(center);
+            Vec3 origin = new Vec3(from[0], from[1], from[2]).scl(half.x, half.y, half.z).add(center);
+            args[0] = new Ray(origin, target.sub(origin));
+            if(args[1] instanceof BoundingBox) args[1] = new BoundingBox(new Vec3(center).sub(half), new Vec3(center).add(half));
+            else{
+                args[1] = center;
+                args[2] = half.scl(2f);
+            }
+        }
     }
 
     static float[] weights(int n){
@@ -233,7 +289,7 @@ public class VectorsMapsG3d{
         if(type == Frustum.class){
             Frustum f = new Frustum();
             if(key.equals("Frustum.update")) return f;
-            f.update(new Mat3D().setToProjection(1f, 12f, 70f, 1.3f).mul(new Mat3D().setToLookAt(new Vec3(rand.range(4f), rand.range(4f), 6f), vec(1f), new Vec3(0f, 1f, 0f))).inv());
+            f.update(new Mat3D().setToProjection(1f, 12f, 70f, 1.3f).mul(new Mat3D().setToLookAt(new Vec3(rand.range(4f), rand.range(4f), n % 4 == 0 ? 6f : -6f), vec(1f), new Vec3(0f, 1f, 0f))).inv());
             return f;
         }
         if(type == BoundingBox.class){
