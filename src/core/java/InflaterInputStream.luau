@@ -83,6 +83,23 @@ end
 -- read(): the next inflated byte, or -1 at the end. read(b, off, len): up to len inflated bytes into b from off, the
 -- number read, 0 when len is 0, or -1 at the end.
 function InflaterInputStream.read(self: InflaterInputStream, b: buffer?, off: number?, len: number?): number
+	-- What is asked for is there, with more after it: whatever may be wrong with the stream comes later (ready). A map's
+	-- save is read a few bytes at a time.
+	local inflated, pos = self.inflated, self.pos
+	if inflated ~= nil and not self.closed then
+		local left = buffer.len(inflated) - pos
+		if b == nil then
+			if left > 1 then
+				self.pos = pos + 1
+				return buffer.readu8(inflated, pos)
+			end
+		elseif off ~= nil and len ~= nil and off >= 0 and len > 0 and left > len and off + len <= buffer.len(b) then
+			buffer.copy(b, off, inflated, pos, len)
+			self.pos = pos + len
+			return len
+		end
+	end
+
 	if b == nil then
 		ensureOpen(self)
 		local single = self.singleByteBuf

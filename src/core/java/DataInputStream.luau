@@ -70,6 +70,17 @@ function DataInputStream.readFully(self: DataInputStream, b: buffer, off: number
 end
 
 -- Skips up to n bytes, through the wrapped stream's skip, until it skips none; returns how many it skipped.
+-- readFully of the first bytes of a buffer that has room for them. Most streams give them all at once.
+local function fill(self: DataInputStream, b: buffer, size: number)
+	local count = self.in_:read(b, 0, size)
+	if count ~= size then
+		if count < 0 then
+			error("EOFException", 0)
+		end
+		self:readFully(b, count, size - count)
+	end
+end
+
 function DataInputStream.skipBytes(self: DataInputStream, n: number): number
 	local total = 0
 	while total < n do
@@ -104,7 +115,7 @@ end
 
 function DataInputStream.readUnsignedShort(self: DataInputStream): number
 	local b = self.readBuffer
-	self:readFully(b, 0, 2)
+	fill(self, b, 2)
 	return readu8(b, 0) * 256 + readu8(b, 1)
 end
 
@@ -115,27 +126,27 @@ end
 
 function DataInputStream.readInt(self: DataInputStream): number
 	local b = self.readBuffer
-	self:readFully(b, 0, 4)
+	fill(self, b, 4)
 	return Num.int32(byteswap(readu32(b, 0)))
 end
 
 -- A long, as hi, lo.
 function DataInputStream.readLong(self: DataInputStream): (number, number)
 	local b = self.readBuffer
-	self:readFully(b, 0, 8)
+	fill(self, b, 8)
 	return byteswap(readu32(b, 0)), byteswap(readu32(b, 4))
 end
 
 function DataInputStream.readFloat(self: DataInputStream): number
 	local b = self.readBuffer
-	self:readFully(b, 0, 4)
+	fill(self, b, 4)
 	buffer.writeu32(scratch, 0, byteswap(readu32(b, 0)))
 	return buffer.readf32(scratch, 0)
 end
 
 function DataInputStream.readDouble(self: DataInputStream): number
 	local b = self.readBuffer
-	self:readFully(b, 0, 8)
+	fill(self, b, 8)
 	buffer.writeu32(scratch, 0, byteswap(readu32(b, 4)))
 	buffer.writeu32(scratch, 4, byteswap(readu32(b, 0)))
 	return buffer.readf64(scratch, 0)

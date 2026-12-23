@@ -14,6 +14,7 @@ local DeflaterOutputStream = require("../../../src/core/java/DeflaterOutputStrea
 local FastDeflaterOutputStream = require("../../../src/core/arc/util/io/FastDeflaterOutputStream")
 local InflaterInputStream = require("../../../src/core/java/InflaterInputStream")
 local OutputStream = require("../../../src/core/java/OutputStream")
+local Rand = require("../../../src/core/arc/math/Rand")
 
 -- An OutputStream that counts its flushes and closes.
 local Counting = setmetatable({}, OutputStream)
@@ -138,5 +139,42 @@ return {
 		s:write(buffer.fromstring(text))
 		s:close()
 		assert.equal(serde.decompress("zlib", buffer.tostring(out:toByteArray())), text .. text)
+	end,
+
+	["it rests between blocks only within withRest, and writes the same"] = function()
+		local rand = Rand.new(3)
+		local data = buffer.create(200000)
+		for i = 0, buffer.len(data) - 1 do
+			buffer.writeu8(data, i, rand:randomInt(40))
+		end
+		local rests = 0
+		local function rest()
+			rests += 1
+		end
+		local function deflated(): string
+			local out = ByteArrayOutputStream.new()
+			local s = FastDeflaterOutputStream.new(out)
+			s:write(data)
+			s:close()
+			return buffer.tostring(out:toByteArray())
+		end
+
+		local plain = deflated()
+		assert.equal(rests, 0)
+		local rested = ""
+		DeflaterOutputStream.withRest(rest, function()
+			rested = deflated()
+		end)
+		assert.truthy(rests > 5, `{rests} rests`)
+		assert.truthy(rested == plain, "the same bytes")
+
+		local ok, err = pcall(DeflaterOutputStream.withRest, rest, function()
+			error("its own", 0)
+		end)
+		assert.equal(ok, false)
+		assert.equal(err, "its own")
+		rests = 0
+		deflated()
+		assert.equal(rests, 0, "and not after an error either")
 	end,
 }

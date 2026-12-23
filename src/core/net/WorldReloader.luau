@@ -1,9 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/net/WorldReloader.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a player's fields are set as this port's Player has them; a host may rest before each player's world.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a player's fields are set as this port's Player has them; a host may rest before each player's world and while it is packed.
 
 -- Handles player state for sending to every connected player
 local Call = require("../gen/Call") :: any
+local DeflaterOutputStream = require("../java/DeflaterOutputStream")
 local Groups = require("../gen/Groups")
 local Seq = require("../arc/struct/Seq")
 local Threads = require("../arc/util/Threads")
@@ -69,7 +70,9 @@ function WorldReloader.end_(self: WorldReloader)
 					-- an iterator of its own in Java, since assignTeam can go over the players as this loop does
 					p:setTeam(Vars.netServer:assignTeam(p, self.players))
 				end
-				Vars.netServer:sendWorldAndAssets(p)
+				DeflaterOutputStream.withRest(Threads.rest, function()
+					Vars.netServer:sendWorldAndAssets(p)
+				end)
 			end
 		end
 	end

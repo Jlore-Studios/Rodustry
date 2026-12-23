@@ -22,6 +22,7 @@ local Build = require("../world/Build") :: any
 local Building = require("../entities/Building") :: any
 local Core = require("../arc/Core")
 local CoreBlock = require("../world/blocks/storage/CoreBlock") :: any
+local DeflaterOutputStream = require("../java/DeflaterOutputStream")
 local Dialog = require("../arc/scene/ui/Dialog") :: any
 local Draw = require("../arc/graphics/g2d/Draw") :: any
 local Effect = require("../entities/Effect") :: any
@@ -787,7 +788,9 @@ function Control.playNewSector(
 	Events.fire(EventType.RulesLoadEvent.new(Vars.state.rules))
 	Vars.logic:play()
 	Threads.rest()
-	self.saves:saveSector(sector)
+	DeflaterOutputStream.withRest(Threads.rest, function()
+		self.saves:saveSector(sector)
+	end)
 	Threads.rest()
 	Events.fire(EventType.SectorLaunchEvent.new(sector))
 	Events.fire(Trigger.newGame)

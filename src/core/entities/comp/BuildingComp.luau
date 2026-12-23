@@ -317,16 +317,21 @@ end
 
 --region io
 
+-- The five bytes that writeBase writes at once.
+local headBytes = buffer.create(5)
+
 function BuildingComp.writeBase(entity: any, write: any)
 	local writeVisibility = rules().fog and (entity.visibleFlagsHi ~= 0 or entity.visibleFlagsLo ~= 0)
 
 	write:f(entity.health)
-	write:b(Integer.bor(entity.rotation, 0x80))
-	write:b(entity.team.id)
-	write:b(if writeVisibility then 4 else 3) -- version
-	write:b(if entity.enabled then 1 else 0)
+	local head = headBytes
+	buffer.writeu8(head, 0, Integer.bor(entity.rotation, 0x80))
+	buffer.writeu8(head, 1, entity.team.id)
+	buffer.writeu8(head, 2, if writeVisibility then 4 else 3) -- version
+	buffer.writeu8(head, 3, if entity.enabled then 1 else 0)
 	-- write presence of items/power/liquids/cons, so removing/adding them does not corrupt future saves.
-	write:b(entity:moduleBitmask())
+	buffer.writeu8(head, 4, entity:moduleBitmask())
+	write:b(head, 0, 5)
 	if entity.items ~= nil then
 		entity.items:write(write)
 	end
@@ -2089,11 +2094,24 @@ local function proximityUpdated(entity: any)
 	entity:onProximityAdded()
 	entity:onProximityUpdate()
 
-	-- a list of its own, since what a neighbor does could change the building's
 	local proximity = entity.proximity
-	local others = table.move(proximity.items, 1, proximity.size, 1, {})
-	for _, other in others do
-		other:onProximityUpdate()
+	local items, size = proximity.items, proximity.size
+	for i = 1, size do
+		local other = items[i]
+		-- The update that most have does nothing for a building that is awake.
+		if
+			other.onProximityUpdate == BuildingComp.onProximityUpdate
+			and other.noSleep == BuildingComp.noSleep
+			and not other.sleeping
+			and other.sleepTime == 0
+		then
+			continue
+		end
+		-- a list of its own, since what a neighbor does could change the building's
+		for _, rest in table.move(items, i, size, 1, {}) do
+			rest:onProximityUpdate()
+		end
+		break
 	end
 
 	if not vars().headless and entity.block.drawCached then

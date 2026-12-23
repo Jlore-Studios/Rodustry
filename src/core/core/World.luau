@@ -123,16 +123,19 @@ local function makeContext(world: World, sector: any): any
 		-- can be without them.
 		createRun = function(from: number, count: number, floorID: number, overlayID: number)
 			local tiles = world.tiles
-			checkIndex(from + count - 1, tiles)
-			if not Tile.newRun(tiles.array, tiles.width, from, count, floorID, overlayID, 0) then
-				for i = from, from + count - 1 do
+			-- A run past the map's end fails there, with the tiles before it made.
+			local fits = math.min(count, tiles.width * tiles.height - from)
+			if not Tile.newRun(tiles.array, tiles.width, from, fits, floorID, overlayID, 0) then
+				for i = from, from + fits - 1 do
 					tiles:seti(i, Tile.new(i % tiles.width, i // tiles.width, floorID, overlayID, 0))
 				end
 			end
+			checkIndex(from + count - 1, tiles)
 		end,
 		setRun = function(from: number, count: number, block: any)
-			checkIndex(from + count - 1, world.tiles)
-			Tile.setRun(world.tiles.array, from, count, block)
+			local tiles = world.tiles
+			Tile.setRun(tiles.array, from, math.min(count, tiles.width * tiles.height - from), block)
+			checkIndex(from + count - 1, tiles)
 		end,
 		isGenerating = function(): boolean
 			return world:isGenerating()
