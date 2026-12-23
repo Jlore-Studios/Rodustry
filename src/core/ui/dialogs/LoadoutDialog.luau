@@ -12,12 +12,15 @@ local Core = require("../../arc/Core") :: any
 local Icon = require("../../gen/Icon")
 local ItemStack = require("../../type/ItemStack")
 local KeyCode = require("../../arc/input/KeyCode")
+local Num = require("../../java/Num")
 local Seq = require("../../arc/struct/Seq")
 local Strings = require("../../arc/util/Strings")
 local Structs = require("../../arc/util/Structs")
 local Styles = require("../Styles")
 local Tex = require("../../gen/Tex")
 local Vars = require("../../Vars") :: any
+
+local int32 = Num.int32
 
 local LoadoutDialog: any = setmetatable({}, BaseDialog)
 LoadoutDialog.__index = LoadoutDialog
@@ -170,7 +173,7 @@ function LoadoutDialog.setup(self: LoadoutDialog)
 				end):size(bsize)
 
 				t:button("+", Styles.flatt, function()
-					stack.amount = math.min(stack.amount + step(stack.amount), self.capacity)
+					stack.amount = math.min(int32(stack.amount + step(stack.amount)), self.capacity)
 					self.updater()
 				end):size(bsize)
 

@@ -39,8 +39,7 @@ local scratch = buffer.create(4)
 
 -- Num.f32, which the compiler inlines only from its own module.
 local function f32(x: number): number
-	buffer.writef32(scratch, 0, x)
-	return buffer.readf32(scratch, 0)
+	return vector.create(x, 0, 0).x
 end
 
 -- Float.floatToRawIntBits: a float's bits as a signed int, a NaN's payload included.

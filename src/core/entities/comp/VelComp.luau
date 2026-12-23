@@ -12,7 +12,10 @@ local Time = require("../../arc/util/Time")
 local Vec2 = require("../../arc/math/geom/Vec2")
 local lazy = require("../../java/lazy")
 
-local f32 = Num.f32
+-- Num.f32, which the compiler inlines only from its own module.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
 
 local VelComp = {}
 

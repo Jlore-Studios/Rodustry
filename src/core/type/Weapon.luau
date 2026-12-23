@@ -44,7 +44,10 @@ local Units = require("../entities/Units")
 local Vars = require("../Vars")
 local WeaponMount = require("../entities/units/WeaponMount")
 
-local f32 = Num.f32
+-- Num.f32, which the compiler inlines only from its own module.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
 
 local Weapon = {}
 Weapon.__index = Weapon

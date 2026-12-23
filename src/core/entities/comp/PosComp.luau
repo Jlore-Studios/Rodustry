@@ -6,7 +6,6 @@
 -- An entity's position. set(float, float) and set(Position), and trns' two, are one method each, telling a Position
 -- (a table with getX) from two numbers as it runs. Position's default methods are copied, as CLAUDE.md rule 3 says.
 local EntityComp = require("./EntityComp")
-local Num = require("../../java/Num")
 local Position = require("../../arc/math/geom/Position")
 local lazy = require("../../java/lazy")
 
@@ -20,7 +19,10 @@ local blocks = lazy(function(): any
 	return (require :: any)("../../content/Blocks")
 end)
 
-local f32 = Num.f32
+-- Num.f32, which the compiler inlines only from its own module.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
 
 local PosComp = {}
 

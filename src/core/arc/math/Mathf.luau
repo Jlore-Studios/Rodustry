@@ -22,11 +22,33 @@ local Num = require("../../java/Num")
 local Rand = require("./Rand")
 local Time = require("../util/Time")
 
-local f32, toInt, int32, imod = Num.f32, Num.toInt, Num.int32, Num.imod
-local jmin, jmax = Num.min, Num.max
+local toInt, int32, imod = Num.toInt, Num.int32, Num.imod
 local band, bor, arshift, countlz = bit32.band, bit32.bor, bit32.arshift, bit32.countlz
 local abs, sqrt, fmod = math.abs, math.sqrt, math.fmod
 local readf32, writef32 = buffer.readf32, buffer.writef32
+
+-- Num.f32, Num.min and Num.max, which the compiler inlines only from their own module.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
+
+local function jmin(a: number, b: number): number
+	if a ~= a then
+		return a
+	elseif a == 0 and b == 0 and 1 / b < 0 then
+		return b
+	end
+	return if a <= b then a else b
+end
+
+local function jmax(a: number, b: number): number
+	if a ~= a then
+		return a
+	elseif a == 0 and b == 0 and 1 / a < 0 then
+		return b
+	end
+	return if a >= b then a else b
+end
 
 local Mathf = {}
 
