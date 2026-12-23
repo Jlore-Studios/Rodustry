@@ -3,35 +3,26 @@
 -- NetworkIO's worlds against Java's: what a server writes for a player who joins, and what a client makes of it, on the
 -- worlds tests/savefiles.luau makes from a seed. data/upstream/vectors/save-worlds.json, from
 -- tools/extract/VectorsSavesWorlds.java. What it sends of the assets is NetServer.spec's.
-local serde = require("@lune/serde")
 local assert = require("../../assert")
 local savefiles = require("../../savefiles")
+local sentworlds = require("../../sentworlds")
 local Administration = require("../../../src/core/net/Administration")
 local Blocks = require("../../../src/core/content/Blocks") :: any
 local BundleAsset = require("../../../src/core/mod/data/BundleAsset")
-local ByteArrayInputStream = require("../../../src/core/java/ByteArrayInputStream")
-local ByteArrayOutputStream = require("../../../src/core/java/ByteArrayOutputStream")
 local ByteBuffer = require("../../../src/core/java/ByteBuffer")
 local Core: any = require("../../../src/core/arc/Core")
-local DataAssetCache = require("../../../src/core/mod/DataAssetCache")
-local DataInputStream = require("../../../src/core/java/DataInputStream")
-local DataOutputStream = require("../../../src/core/java/DataOutputStream")
-local Fi = require("../../../src/core/arc/files/Fi")
 local Gamemode = require("../../../src/core/game/Gamemode") :: any
 local GlobalVars = require("../../../src/core/logic/GlobalVars")
 local Groups: any = require("../../../src/core/gen/Groups")
 local Host = require("../../../src/core/net/Host")
-local JavaString = require("../../../src/core/java/JavaString")
 local JsonIO = require("../../../src/core/io/JsonIO") :: any
 local Long = require("../../../src/core/java/Long")
 local Map = require("../../../src/core/maps/Map")
-local NetClient = require("../../../src/core/core/NetClient") :: any
 local NetworkIO = require("../../../src/core/net/NetworkIO")
 local Num = require("../../../src/core/java/Num")
 local Planets = require("../../../src/core/content/Planets") :: any
 local Player = require("../../../src/core/entities/Player") :: any
 local Rules = require("../../../src/core/game/Rules") :: any
-local SaveIO = require("../../../src/core/io/SaveIO")
 local SaveVersion = require("../../../src/core/io/SaveVersion") :: any
 local Settings = require("../../../src/core/arc/Settings")
 local StringMap = require("../../../src/core/arc/struct/StringMap")
@@ -42,43 +33,7 @@ local Version = require("../../../src/core/core/Version")
 
 local same = savefiles.same
 
-local function sent(player: any): buffer
-	local bytes: any = ByteArrayOutputStream.new()
-	local closed = false
-	function bytes.close()
-		closed = true
-	end
-	NetworkIO.writeWorld(player, bytes)
-	assert.equal(closed, true, "the stream is closed")
-	return bytes:toByteArray()
-end
-
-local function digest(bytes: buffer): { any }
-	return { buffer.len(bytes), serde.hash("sha256", bytes) } :: { any }
-end
-
--- The data patches, the rules and the rest, each as its size and SHA-256.
-local function parts(world: buffer): { any }
-	local patches = ByteArrayOutputStream.new();
-	(SaveIO.getSaveWriter() :: any):writeDataPatches(DataOutputStream.new(patches), false)
-	local input = DataInputStream.new(ByteArrayInputStream.new(world))
-	local first = buffer.create(patches:size())
-	input:readFully(first)
-	local rules = savefiles.ordered(input:readUTF())
-	local rest = buffer.create(input:available())
-	input:readFully(rest)
-	return {
-		digest(first),
-		digest(buffer.fromstring(JavaString.getBytes(rules))),
-		digest(rest),
-	}
-end
-
--- A server's own files, which it knows by their hash.
-local function cache()
-	Vars.assetCacheDirectory = Fi.new("assets-by-hash")
-	Vars.assetCache = DataAssetCache.new()
-end
+local sent, parts, load, cache = sentworlds.sent, sentworlds.parts, sentworlds.load, sentworlds.cache
 
 -- A scene, with a player in it for whom the world is written.
 local function scene(seed: number): any
@@ -110,15 +65,6 @@ local function scene(seed: number): any
 		player:setUnit(Groups.unit:index(seed % Groups.unit:size()))
 	end
 	return player
-end
-
-local function load(seed: number, world: buffer)
-	savefiles.begin(seed)
-	Vars.netClient = NetClient.new()
-	Vars.player = Player.create()
-	Vars.player.textFadeTime = 1
-	Vars.player.lastPreviewPlanGroup = 5
-	NetworkIO.loadWorld(ByteArrayInputStream.new(world))
 end
 
 local function hex(bytes: buffer, count: number): string

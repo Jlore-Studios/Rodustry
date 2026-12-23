@@ -83,10 +83,8 @@ See [LANES.md](../LANES.md). The production lane's session took this lane over o
 lane's. `Schematic` and `Schematics` went to `liquids`. The editor's dialogs and `MapObjectivesCanvas` are the `defense`
 lane's.
 
-1. M4's last check with `production`, once its save format is in `main`: every built-in map loads, and a save round-trips
-   byte for byte. `BundledMaps1` to `8` hold all 120 files to Java already; what is left is to run them with `AGAIN` and
-   `PLAYED` at 1.
-2. `LegacyIO.readServers`, once `ui` has `JoinDialog.Server`.
+M4's last check is done ([production.md](production.md), slice 8). Left: `LegacyIO.readServers`, once `ui` has
+`JoinDialog.Server`.
 
 ## Needs
 

@@ -480,6 +480,7 @@ local function client(run: (any, Same) -> ()): (any, Same) -> ()
 end
 
 blockmenus.tree = tree
+blockmenus.all, blockmenus.button, blockmenus.drawable, blockmenus.log = all, button, drawable, log
 
 -- What the operations changed of the content, for clear: each content's fields as they were.
 local changed: { [any]: { [string]: any } } = {}

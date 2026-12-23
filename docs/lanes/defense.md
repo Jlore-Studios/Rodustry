@@ -8,10 +8,10 @@ The coordinator gave this lane the editor's dialogs. It does these, so leave the
 
 1. Done: `MapResizeDialog`, `MapLoadDialog`, `BannedContentDialog`, `SectorGenerateDialog` (`lane/defense-09-dialogs`).
 2. Done: `MapObjectivesCanvas`, `MapObjectivesDialog` (`lane/defense-10-objectives`).
-3. Done, on a branch: `MapLocalesDialog`, `MapProcessorsDialog` (`lane/defense-11-locales`), `WaveInfoDialog`
-   (`lane/defense-12-waves`, on `ui`'s `lane/ui-14-minimap`).
-4. `MapInfoDialog`, once `CustomRulesDialog` is there, `MapEditorDialog`, and `MapGenerateDialog`, once a train has
-   `lane/maps-07-filter-options`.
+3. Done: `MapLocalesDialog`, `MapProcessorsDialog` (`lane/defense-11-locales`), `WaveInfoDialog`
+   (`lane/defense-12-waves`), `MapGenerateDialog` (`lane/defense-13-generate`).
+4. `MapInfoDialog` and `MapEditorDialog` (`lane/defense-14-editor`), on `arc`'s `CustomRulesDialog` and `MapPlayDialog`
+   and `saves`' `lane/saves-07-worlds`.
 
 `mindustry/editor/data` is the `saves` lane's. The dialogs these open are other lanes': `CustomRulesDialog`,
 `IconSelectDialog`, `MapPlayDialog`. So is `BaseDialog` (`arc-12`), which they all extend.
@@ -91,6 +91,27 @@ font can't show. Only `TargetDummy` is still partial in the lane's own folders, 
 - Upstream's search for an icon goes through a map that it removes from, and throws at almost any text when every icon is
   there. The port searches a copy. The vectors search among a few icons, where Java's doesn't throw.
 - `VectorsEditorLocales` and `VectorsEditorProcessors` play them on `VectorsEditorObjectives`' harness.
+
+`lane/defense-12-waves`: the dialog of a map's waves, on `ui`'s `WaveGraph`.
+
+- Java's random waves are another set each time, so `VectorsEditorWaves` tells only that there are new ones and that each
+  has its card. The spec checks the difficulty that's asked for by itself.
+
+`lane/defense-13-generate`: the dialog of a map's filters, with its preview, on `maps`' filters and their options.
+
+- Java computes the preview on another thread. `VectorsEditorGenerate` computes it where it's asked for, as the port's
+  executor does, so nothing depends on when a thread runs. A check of the spec's own holds a drag's 33 ms.
+- What a filter draws from is random in Java, so the recorder and the spec give each one its seed.
+
+`lane/defense-14-editor`: the map editor's screen and its map's information. It has slices 12 and 13, and
+`power-08-blocks` for the blocks' `buildEditorConfig`.
+
+- `VectorsEditorScreen` plays ten cases: a map's information, the screen's tools, blocks, keys and menu, saving and
+  playtesting, editing in the game, a phone, Steam and a simulated map. Java's content isn't `init`ed there, so
+  `dialogs.sectors` gives the spec's planets what a dumped one lacks.
+- Java's timer is a thread, so `updateRPC`, ten ticks after the screen shows, is a check of the spec's own. It runs inside
+  the case (`dialogs.acting`'s `after`), since `scenes.hosted` clears the timer at the end.
+- Java's icon search throws when every icon is there, so no vectors search then.
 
 ## Conventions and decisions
 
