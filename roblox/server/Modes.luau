@@ -78,6 +78,10 @@ end
 
 -- What whoever enters a world is told of it in the chat: what there is to do.
 function Modes.goal(world: any): string?
+	if Vars.state:isCampaign() then
+		-- A sector has objectives of its own, on the screen.
+		return nil
+	end
 	local round = world:status().round
 	return GOALS[if round ~= nil then round.mode else Vars.state.rules:mode().name]
 end

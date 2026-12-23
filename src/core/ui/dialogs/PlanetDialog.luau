@@ -2072,8 +2072,11 @@ function PlanetDialog.playSelected(self: PlanetDialog)
 		if from == nil then
 			-- clear loadout information, so only the basic loadout gets used
 			Vars.universe:clearLoadoutInfo()
-			-- free launch.
+			-- free launch. playSector hides the dialog, and a server doesn't.
 			goTo(sector)
+			if OwnedCampaign.ask ~= nil then
+				self:hide()
+			end
 		else
 			local best = from.info.bestCoreType
 			local block = if sector:allowLaunchSchematics() and CoreBlock.instanceOf(best)

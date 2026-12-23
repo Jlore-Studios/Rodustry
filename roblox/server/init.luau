@@ -4,6 +4,7 @@
 --
 --   local Server = require(ServerScriptService.RodustryServer)
 --   local server = Server.start({ rounds = Server.playlist({ mode = "survival" }), name = "My place" })
+--   local server = Server.start({ campaign = { isOwner = Server.admins(12), store = Server.campaignStore("12") } })
 --
 -- It is this folder as a ModuleScript, wherever the place has it on its server, and does nothing until start(). The rest of
 -- Rodustry is in ReplicatedStorage: `src` as Rodustry and `roblox/shared` as RodustryShared. The demo place's script
@@ -20,6 +21,8 @@ local Api = require(rodustry:WaitForChild("api")) :: any
 local Version = require(core:WaitForChild("core"):WaitForChild("Version")) :: any
 local Time = require(core:WaitForChild("arc"):WaitForChild("util"):WaitForChild("Time")) :: any
 local Admins = require("@self/Admins")
+local Campaign = require("@self/Campaign")
+local CampaignStore = require("@self/CampaignStore")
 local Files = require("@self/Files")
 local Game = require("@self/Game")
 local Kept = require("@self/Kept")
@@ -33,6 +36,8 @@ local Texts = require("@self/Texts")
 
 -- How often what players changed is looked at. Kept says how often it is saved.
 local KEEP_SECONDS = 5
+-- How long the making of a world goes on before it lets everything else have its turn.
+local REST_SECONDS = 0.1
 -- What the players hear when the server stops, if the place says nothing.
 local STOPPED = "The server has stopped."
 
@@ -46,6 +51,8 @@ export type Options = {
 	rounds: ((round: number) -> (Made, string?))?,
 	-- A save to go on with, as the first round. Without rounds, each round begins from it anew.
 	save: buffer?,
+	-- A campaign that this server plays, in place of rounds and a save (docs/API.md, "A campaign's server").
+	campaign: Campaign.Options?,
 	-- What the server is called: "Rodustry", if nil.
 	name: string?,
 	-- How many players may be in the world at once, besides admins: as many as the place takes, if nil.
@@ -73,6 +80,7 @@ export type Options = {
 local OPTIONS: { [string]: string } = {
 	rounds = "function",
 	save = "buffer",
+	campaign = "table",
 	name = "string",
 	most = "number",
 	isAdmin = "function",
@@ -105,6 +113,7 @@ export type Server = typeof(setmetatable(
 	{} :: {
 		game: Game.Game,
 		kept: Kept.Kept,
+		campaign: Campaign.Campaign?,
 		runner: Runner.Runner,
 		connections: { RBXScriptConnection },
 		stopped: boolean,
@@ -155,9 +164,15 @@ local function check(options: Options)
 			error(`Rodustry: the option "{name}" is a {kind}, not a {type(value)}`, 0)
 		end
 	end
-	if options.rounds == nil and options.save == nil then
-		error("Rodustry: start needs rounds, or a save to go on with", 0)
-	elseif options.most ~= nil and not (options.most >= 1 and options.most % 1 == 0) then
+	if options.campaign ~= nil then
+		if options.rounds ~= nil or options.save ~= nil then
+			error("Rodustry: start takes a campaign, or rounds and a save, not both", 0)
+		end
+		Campaign.check(options.campaign)
+	elseif options.rounds == nil and options.save == nil then
+		error("Rodustry: start needs rounds, or a save to go on with, or a campaign", 0)
+	end
+	if options.most ~= nil and not (options.most >= 1 and options.most % 1 == 0) then
 		error(`Rodustry: the option "most" is a whole number from 1`, 0)
 	end
 	checkEntries("menu", options.menu, Server.MENU)
@@ -175,6 +190,12 @@ function Server.dataStore(name: string?): Store.Interface
 	return Store.new(game.JobId, task.wait, name) :: any
 end
 
+-- Where a campaign is between servers, as a campaign's `store`: the one of this id in a data store of this experience,
+-- "RodustryCampaigns", if it has no name. One server at a time has it.
+function Server.campaignStore(id: string, name: string?): CampaignStore.Interface
+	return CampaignStore.new(id, game.JobId, task.wait, os.time, name) :: any
+end
+
 -- The packs in a folder of ModuleScripts (server/Packs), as `packs`.
 function Server.packsIn(folder: Instance?): { Packs.Pack }
 	return Packs.read(folder)
@@ -183,6 +204,57 @@ end
 -- Those with these user ids, "12, 34", as `isAdmin`.
 function Server.admins(ids: unknown): (player: Player) -> boolean
 	return Admins.of(ids)
+end
+
+-- What rests while a world is made: Roblox stops for good a script that runs for ten seconds or so, and nothing else on the
+-- server runs meanwhile, not even what the players send. Each piece of work gets its own, and is told before it waits.
+local function resting(waits: (() -> ())?): () -> ()
+	local since, thread = os.clock(), coroutine.running()
+	return function()
+		-- The core has threads of its own (ControlPathfinder), which it goes on with itself.
+		if os.clock() - since >= REST_SECONDS and coroutine.running() == thread and coroutine.isyieldable() then
+			if waits ~= nil then
+				waits()
+			end
+			task.wait()
+			since = os.clock()
+		end
+	end
+end
+
+-- The first world, before there is a game.
+local function make(made: any): any
+	Api.setRest(resting())
+	local ok, world = pcall(Game.make, made)
+	Api.setRest(nil)
+	return if ok then world else error(world, 0)
+end
+
+-- What this server's campaign is played in, or nil: there is another world, or one that failed. Not while the game loads.
+local function campaignOf(playing: Game.Game, runner: Runner.Runner): any
+	return if playing.campaign
+			and not playing.broken
+			and not playing.closed
+			and runner.failure == nil
+		then playing.world
+		else nil
+end
+
+-- Saves for the last time what is kept of the players and the campaign, at once. Yields until it is.
+local function keep(self: Server)
+	local campaign = self.campaign
+	local kept = campaign == nil
+	if campaign ~= nil then
+		task.spawn(function()
+			self.game:settle()
+			campaign:close(campaignOf(self.game, self.runner))
+			kept = true
+		end)
+	end
+	self.kept:close()
+	while not kept do
+		task.wait()
+	end
 end
 
 local function start(options: Options): Server
@@ -194,25 +266,70 @@ local function start(options: Options): Server
 	Time.setMillis(DateTime.now().UnixTimestampMillis)
 	Files.use()
 
+	local current: Game.Game? = nil
+	local campaign: Campaign.Campaign? = nil
+	if options.campaign ~= nil then
+		campaign = Campaign.new(options.campaign, {
+			clock = os.clock,
+			wait = task.wait,
+			spawn = task.spawn,
+			notKept = function(problem: string, over: boolean)
+				warn(`Rodustry: the campaign wasn't saved: {problem}`)
+				if current == nil then
+					return
+				end
+				if over and current.campaign then
+					for _, info in current:players() do
+						current.options.link:event(info.player, "notKept", nil)
+					end
+				end
+				current:tell({
+					type = "campaignNotKept",
+					tick = if current.closed then nil else current.world:status().tick,
+					problem = problem,
+					over = over,
+				})
+			end,
+		})
+	end
 	local rounds = options.rounds
 	local first: Game.Given
-	if options.save ~= nil then
+	if campaign ~= nil then
+		first = { options = campaign.made, name = nil, world = nil }
+	elseif options.save ~= nil then
 		first = { options = { save = options.save }, name = nil, world = nil }
 	else
 		local made, name = (rounds :: any)(1)
 		first = { options = made, name = name, world = nil }
 	end
+	-- Whatever the place does as it closes, the players' files are saved, and the campaign.
+	local running: Server? = nil
+	local function closing()
+		if running ~= nil then
+			keep(running)
+		elseif campaign ~= nil then
+			campaign:close()
+		end
+	end
+	if campaign ~= nil then
+		-- Already now: a server can close while its first world is still being made, and has the campaign by then.
+		game:BindToClose(closing)
+	end
 	-- Before anything that a client can find: if this can't be, the place may start with something else.
-	first.world = Game.make(first.options)
+	first.world = if campaign ~= nil then campaign:begin(make) else make(first.options)
 
 	Files.serve(os.clock)
-	local current: Game.Game? = nil
 	local texts = Texts.new(
 		TextFilter.new(),
 		os.clock,
 		function(player: Player, why: Texts.Refusal, intent: any, waited: boolean)
 			if current ~= nil then
 				current:refuse(player, why, intent, waited)
+			end
+		end,
+		function()
+			if current ~= nil then
+				current:settle()
 			end
 		end
 	)
@@ -239,7 +356,7 @@ local function start(options: Options): Server
 		clock = os.clock,
 		first = first,
 		rounds = rounds or function(_round: number): (any, string?)
-			return { save = options.save }, nil
+			return if campaign ~= nil then campaign.made else { save = options.save }, nil
 		end,
 		name = options.name or "Rodustry",
 		most = options.most or Players.MaxPlayers,
@@ -247,7 +364,16 @@ local function start(options: Options): Server
 		isAdmin = options.isAdmin,
 		mayEnter = options.mayEnter,
 		onLeave = options.onLeave,
-		onEvent = options.onEvent,
+		isOwner = if options.campaign ~= nil then options.campaign.isOwner else nil,
+		onEvent = if campaign == nil
+			then options.onEvent
+			else function(event: any)
+				campaign:hear(event)
+				if options.onEvent ~= nil then
+					options.onEvent(event)
+				end
+			end,
+		rest = resting,
 	})
 	current = playing
 	-- With a world the content is there, and from here on nothing changes a class.
@@ -259,6 +385,7 @@ local function start(options: Options): Server
 		end,
 		os.clock,
 		function(): any
+			playing:settle()
 			return { key = tostring(playing.round), packs = playing.world:packs() }
 		end
 	):serve()
@@ -276,11 +403,13 @@ local function start(options: Options): Server
 	local runner = Runner.new(function(ticks: number)
 		playing:tick(ticks)
 	end, function(problem: string)
-		playing:tell({ type = "failed", tick = playing.world:status().tick, problem = problem })
+		local tick = if playing.world:isClosed() then 0 else playing.world:status().tick
+		playing:tell({ type = "failed", tick = tick, problem = problem })
 	end)
 	local self = setmetatable({
 		game = playing,
 		kept = kept,
+		campaign = campaign,
 		runner = runner,
 		connections = {} :: { RBXScriptConnection },
 		stopped = false,
@@ -293,23 +422,27 @@ local function start(options: Options): Server
 			kept:leave(player)
 		end)
 	)
-	-- Whatever the place does as it closes, the players' files are saved.
-	game:BindToClose(function()
-		kept:close()
-	end)
+	running = self
+	if campaign == nil then
+		game:BindToClose(closing)
+	end
 	runner:start()
 	task.spawn(function()
 		while not self.stopped do
 			task.wait(KEEP_SECONDS)
 			kept:update()
+			playing:settle()
+			if campaign ~= nil and not self.stopped then
+				campaign:update(campaignOf(playing, runner))
+			end
 		end
 	end)
 	return self
 end
 
 -- Starts the game, once for each server, and returns what the place has it by. Errors, saying why, if an option can't be, or
--- if the first world can't: then nothing has begun, and the place may start it with something else. It yields only if
--- `rounds` does.
+-- if the first world can't: then nothing has begun, and the place may start it with something else. It yields, for the first
+-- world takes seconds to make.
 function Server.start(options: Options): Server
 	check(options)
 	if started then
@@ -324,10 +457,17 @@ function Server.start(options: Options): Server
 	return server
 end
 
+-- Whether there is a world: none once the server has stopped, or if the last one failed for good. While one is being made,
+-- this waits for it, and with it whoever asks for anything below.
+local function there(self: Server): boolean
+	self.game:settle()
+	return not self.stopped and not self.game.world:isClosed()
+end
+
 -- How the world stands (docs/API.md, "A world"), and besides: `number`, the round's, from 1, `map`, its map's name, and
 -- `left`, the ticks until the next round once this one is over. Nil once the server has stopped.
 function Running.status(self: Server): any
-	if self.stopped then
+	if not there(self) then
 		return nil
 	end
 	local status = table.clone(self.game.world:status())
@@ -337,20 +477,41 @@ end
 
 -- Those in the world, in the order they came, as the world has them, each with their Player.
 function Running.players(self: Server): { PlayerInfo }
-	return if self.stopped then {} else self.game:players()
+	return if there(self) then self.game:players() else {}
 end
 
 -- The game as it is now, as a buffer of a save. Nil when there is no world to save: the server has stopped, or the world has
--- just failed and the next one isn't there yet.
+-- just failed or is being made. A place writes what it gets over the save it has, so this doesn't wait for a world that may
+-- not be the one it means.
 function Running.save(self: Server): buffer?
-	return if self.stopped or self.game.broken then nil else self.game.world:save()
+	if self.stopped or self.game:isBusy() or self.game.broken then
+		return nil
+	end
+	return self.game.world:save()
+end
+
+-- How the campaign stands that is played (docs/API.md, "The campaign"), or nil.
+function Running.campaignStatus(self: Server): any
+	self.game:settle()
+	local world = campaignOf(self.game, self.runner)
+	return if world == nil then nil else world:campaign()
+end
+
+-- The campaign as it is now, as a buffer: a campaign's `state`. While a world is being made it is the last whole one that this
+-- server has. Nil if none is played, or there is none yet.
+function Running.saveCampaign(self: Server): buffer?
+	if self.game:isBusy() then
+		return if self.campaign == nil or self.stopped then nil else self.campaign.made.campaign.state
+	end
+	local world = campaignOf(self.game, self.runner)
+	return if world == nil then nil else world:saveCampaign()
 end
 
 -- Has a player, a unit or a building ({ player = Player }, { unit = id }, { building = { x, y } }) shown with a skin and a name
 -- style (docs/API.md, "Appearance"). Returns whether it is there, or why not. A player keeps theirs until they leave
 -- the place.
 function Running.setAppearance(self: Server, target: any, look: any): (boolean, string?)
-	if self.stopped then
+	if not there(self) then
 		return false, "the server has stopped"
 	end
 	return self.game:setAppearance(target, look)
@@ -368,6 +529,12 @@ end
 -- Ends the round now. The next one is what `rounds` says, or this world, given as `rounds` gives it. Those who play go
 -- along. Returns true, or false and why.
 function Running.nextRound(self: Server, made: Made?, name: string?): (boolean, string?)
+	self.game:settle()
+	local world = campaignOf(self.game, self.runner)
+	if self.campaign ~= nil and world ~= nil then
+		-- What it goes on from, now or after the round that comes between.
+		self.campaign:take(world)
+	end
 	local ok, why = self.game:next(made, name)
 	if not self.stopped then
 		-- It may stand still since a world failed.
@@ -382,9 +549,14 @@ function Running.stop(self: Server, reason: string?)
 	if not self.stopped then
 		self.stopped = true
 		self.runner:stop()
+		self.game:settle()
+		local world = campaignOf(self.game, self.runner)
+		if self.campaign ~= nil and world ~= nil then
+			self.campaign:take(world)
+		end
 		self.game:close(reason or STOPPED)
 	end
-	self.kept:close()
+	keep(self)
 	for _, connection in self.connections do
 		connection:Disconnect()
 	end

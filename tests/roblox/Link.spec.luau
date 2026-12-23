@@ -294,6 +294,11 @@ return {
 		assert.equal(mine:interval(), 0)
 		link:about(bytes(40, 6), 250)
 		assert.equal(mine:interval(), 250)
+		assert.equal(mine:making(), false)
+		link:making(true)
+		assert.equal(mine:making(), true)
+		link:making(false)
+		assert.equal(mine:making(), false)
 		assert.equal(buffer.tostring(mine:about()), buffer.tostring(bytes(40, 6)))
 
 		local function send(intent: buffer)

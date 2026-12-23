@@ -12,6 +12,7 @@
 --   link:said()                       what the place says of the way in and out (Remotes.Said)
 --   link:about()                      what the server says of itself now, for NetworkIO.readServerData
 --   link:interval()                   how many milliseconds are between two of its snapshots, 0 until it has said it
+--   link:making()                     whether the server is making a world, and so says nothing else
 --
 -- Each enter() begins a new session, and what was still on its way in an earlier one is dropped.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -87,6 +88,11 @@ end
 function Link.interval(self: Link): number
 	local interval = self.remotes.About:GetAttribute("Interval")
 	return if type(interval) == "number" then interval else 0
+end
+
+-- Whether the server is making a world.
+function Link.making(self: Link): boolean
+	return self.remotes.About:GetAttribute("Making") == true
 end
 
 function Link.said(_self: Link): any

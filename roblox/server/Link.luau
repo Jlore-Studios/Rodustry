@@ -90,6 +90,11 @@ function Link.about(self: Link, data: buffer, interval: number)
 	self.remotes.About:SetAttribute("Interval", interval)
 end
 
+-- Tells every client whether the server is making a world: then nothing else comes from it, however long that takes.
+function Link.making(self: Link, making: boolean)
+	self.remotes.About:SetAttribute("Making", making)
+end
+
 -- Sends a player something that must arrive.
 function Link.event(self: Link, player: Player, name: string, data: any)
 	self.remotes.Events:FireClient(player, name, data)

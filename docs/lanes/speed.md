@@ -24,7 +24,7 @@ Roblox's own rendering, which grows with the parts on the screen, their images a
 | UI.update | 2.5 | DrawList.record | 0.35 |
 
 So the aim is 8 ms of script a frame in that scene first, in Studio's measure, and then a phone's budget: half the speed, 33 ms a
-frame.
+frame. On the container of the baseline, a frame's 39 ms were Studio's 32.5, so there the aim is some 9.6.
 
 ## Measuring
 
@@ -39,12 +39,15 @@ the scene. Any script of `tools/play` can call `measure(name, frames)`.
 - **Interpreted.** Roblox runs native code on servers and on Android only, and `lune run` compiles everything to native. So
   `tools/frame/client.luau` loads the client with the bench's loader, at optimization level 2 without native code. `KIND=server` is
   a phone with Android: native where a file says `--!native`.
+- `FPS=15` gives the client that many frames a second as it is measured, in place of 60. What stands every other frame depends on it.
 - `BY=function` puts a clock around every function, and takes off what the clocks cost, as well as that can be told. It says where
   to look. Whether something is faster is for the stages to say, which the plain run prints. `BY=memory` counts kB made instead,
   and `ROWS=100` prints more of them.
-- **The yardstick.** A container's speed changes by a third within minutes. So after each frame the same small work is timed, and
-  the middle frame is also given in yardsticks, and scaled so that the baseline is Studio's 32.5 ms. Compare those: they differ
-  by some 3% from run to run. Run nothing else meanwhile.
+- **Compare before and after on one machine only**, in turn: before, after, before, after. A container's speed changes by a third
+  within minutes, and not alike for all code. So hold the stage that a change is about to one that it leaves alone, as
+  `WorldView.show` to `Logic.update`: that ratio stays within some 5%. The yardstick, the same small work timed after each frame,
+  says roughly how fast the machine was, within 15%, and does not carry over between machines. The counts, and the stages' shares
+  of a frame, do carry over. Run nothing else meanwhile.
 - **What Roblox was told** is counted, not timed: Roblox's objects are light stand-ins (`tools/frame/standins.luau`). In Studio a
   part moved cost about 2.5 µs and a part sized about 2.6 µs. The counts are the same in each run.
 
@@ -68,7 +71,7 @@ world's draw list become 1,478 sprites, and 604 of the interface's 505.
 
 | With what it calls | ms a frame here |
 |---|---|
-| a frame (the middle one: 39.0, 35.2 yardsticks, 32.5 ms in Studio) | 44.0 |
+| a frame (the middle one: 39.0, some 60 yardsticks) | 44.0 |
 | Logic.update | 9.9 |
 | Stage.game | 23.7 |
 | Renderer.update | 10.2 |
@@ -87,6 +90,37 @@ another part of their image and 121 sized and placed.
 1. `lane/speed-01-fight`: the scene, the way to measure it, and this baseline.
    - `tools/play` keeps the packed sprite pages in `build/play/images` between runs, which saves 10 s each. They are made again
      when the sprites or the code that packs them change.
+2. `lane/speed-02-sprites`: a sprite of the world costs half as much. `WorldView.show` over `Logic.update` went from 1.42 to 0.94:
+   some 13 ms a frame to 9.
+   - `SpriteFrame.draw` reads a plain sprite's bytes itself, in place of eight calls to the list, and keeps what a texture shows
+     by its texture coordinates (`Quick`). Anything with a shader, a mix color, a skin, a transform or a scissor goes the old way.
+     A quad of one color makes no tables.
+   - `Levels.put` takes the box a sprite is within, and looks at large sprites only if there was one.
+   - `PartBackend.move` makes each CFrame in one call in place of three and two products.
+   - A sprite may stay an eighth of a pixel off its place, its size or its turn (`WorldView`'s STILL): 54 fewer moves a frame, and
+     more when things move slowly. The error doesn't add up, since it is measured from what Roblox was told last.
+   - Pictures before and after differ in 160 of 379,000 pixels at most, all single pixels at edges.
+3. `lane/speed-03-interface`: the interface costs 0.44 of what it did. `Screen.frame` over `Logic.update` went from 0.81 to 0.38:
+   some 8 ms a frame to 3.5.
+   - **In a game, the interface has every other frame, and 30 a second at most** (`Screen.turn`). Between them it stands, and its
+     sprites stay. With fewer than 14 frames a second it has each, so that it gets some 7 a second at least. It has one at once
+     when a key, a button, a finger or the wheel changes. It has every one while the mouse moves over it, a finger holds something
+     in it and for a second after, an element has an action (it fades or slides), a field is written in, or a dialog or the menu
+     is up. `Time.delta` and the frame's length are then those of all the frames since its last, so what goes on in it takes as
+     long as it did.
+   - `ScreenBackend` tells a label its place, size, turn, ZIndex and part of its image only when they change: 230 properties set a
+     frame in place of 1,100.
+   - A letter seen before takes its pool from its texture coordinates (`SpriteFrame.quad`'s Printed), and makes no table.
+   - Pictures: the same to the byte with the interface drawn each frame. With every other frame, 31 pixels of 379,000 at most differ, by
+     1 of 255.
+
+## What is there to gain
+
+- Of the scene's sprites, next to none are too small, too faint or outside the picture: under 10 of 1,478. Nearly all belong to
+  units that walk, and really move by a pixel or more each frame. 850 changed level too, but only 25 of them did nothing else.
+- A third of the parts jump, since a pool's sprites are matched by their order: when one before it goes, each takes the place of
+  the one before. That costs no moves here (they move anyway), but some sizes and colors.
+- 490 parts are sized each frame. Half are circles of effects that grow, and the rest lines, legs that swing, and the jumps above.
 
 ## Setting up
 

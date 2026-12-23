@@ -54,6 +54,8 @@ local LIGHTS_EVERY = 2
 local SHIELD, BUILD_BEAM = 0.18, 0.43
 -- How wide the edge is that shield.frag draws around the shields, in the screen's pixels.
 local SHIELD_EDGE = 2
+-- How far off its place a sprite may stay, in the screen's pixels: nobody sees an eighth of one.
+local STILL = 1 / 8
 
 -- The box a frame sees, in world units.
 export type Box = { x: number, y: number, width: number, height: number }
@@ -205,6 +207,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		discs = Discs.new() :: any,
 		whites = self.whites :: any,
 		rest = Breaks.rest,
+		still = STILL,
 	})
 	return setmetatable(self, WorldView) :: any
 end

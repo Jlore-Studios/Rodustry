@@ -49,6 +49,37 @@ often it sends them (the attribute `Interval` of the remote value `About`), and 
 (`EntityIO.leastSpacing`). `HostNet.spec` plays snapshots that come late, in pairs and by turns: a flare of 3 units a frame went
 up to 69 in one, and now goes 6 at most, never back.
 
+### A world takes seconds to make
+
+Roblox stops a script for good that runs some ten seconds without a pause, and no `pcall` catches that. A busy computer in Studio
+took 12.6 seconds from `start` to the first world, and ten for a campaign's sector of 512 by 512 tiles.
+
+- **Whoever has long work calls `Threads.rest`** (`src/core/arc/util/Threads`), and the host says what that does. `init`'s
+  `resting` waits a frame once a tenth of a second has passed, but only in the thread that began the work: the core has threads
+  of its own, which it goes on with itself.
+- **`Game` has one gate for whatever can make a world**: a round's (`load`), a step, and an intent, for the last two can take a
+  campaign to another sector. `shut` closes it and `reopen` opens it. While it is closed (`loading`), `tick` does nothing, and
+  what comes from the players, an answer of the place's (`withWorld`), one of the text filter's (`Texts.settle`) and the
+  functions of the handle (`settle`) all wait. An ordinary step or intent takes no tenth of a second, so it never rests.
+- **A round's world is made in a thread of its own**, so that a place which cancels the thread that asked for it doesn't leave
+  the server without one.
+- **The clients are told first** (`worldDataBegin`), so they show the loading screen and not a world that stands still. For a
+  sector `WorldReloader` says it, and `Game` sends what is there as the work rests for the first time after that.
+- **A client waits as long as the server makes a world.** Upstream's gives up after 30 seconds without one ("failed to load
+  data"). The server says that it is at it (the attribute `Making` of the remote value `About`), and `HostNet.update` has
+  `NetClient` count from there. The loading screen's button is the way out.
+- **If Roblox stops the thread all the same**, the next tick finds it dead, opens the gate and begins another round. A player's
+  texts look at their thread in the same way, so that what they do next doesn't wait for ever.
+- **What a place may save is whole.** `save` and `saveCampaign` don't wait: a place writes what it gets over the save it has.
+  While the gate is closed `save` gives nil, and `saveCampaign` the state that `Campaign` took last. A launch that errors
+  halfway, or whose thread was stopped, counts as a world that failed (`unmade`), so nobody plays or saves what it left.
+- **If no world can be made any more**, the next tick errors, which stops the `Runner` and tells the place (`failed`).
+- `tests/api/Rests.spec` holds every stretch between two rests to 300,000 runs of a loop's body, counted by `tests/steps.luau`.
+  Before, Hex PvP's map was one of 7.7 million, 2.9 seconds in Studio. A campaign isn't in it yet: its longest are 740,000, as
+  onset is saved, and 340,000, as a map's floors are read, some 0.3 and 0.1 seconds. What rests in `src` there is the campaign
+  lane's.
+- **`client/Waiting`** is what a player sees until the server's last remote is there.
+
 ### Many players
 
 Found by reading for what grows with players, what a hostile machine can send and what isn't let go, and by `lune run
@@ -102,6 +133,7 @@ Heartbeat that the test moves. `Server.spec` goes by it alone. `Game.spec` and t
    960 by 600 and the sizes of `PHONE`. Mutation check: 32 faults, 6 missed at first, of which those
    left change a line's look at most.
 
+5. `lane/host-07-start`: "A world takes seconds to make", above.
 6. `lane/host-08-flares`: "Units that jumped", above.
 
 ## Needs a person

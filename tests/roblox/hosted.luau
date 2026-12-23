@@ -22,6 +22,8 @@ export type Hosted = {
 	-- What the server left for the place's shutdown.
 	closing: { () -> () },
 	warnings: { string },
+	-- How many seconds pass each time the server looks at the clock. None, unless a test says so.
+	look: number,
 	start: (options: any) -> any,
 	-- A machine whose client has entered, and is in the world.
 	enter: (name: string) -> place.Machine,
@@ -55,10 +57,25 @@ function hosted.setup(body: (it: Hosted) -> ())
 					it.data[key] = change(it.data[key]) or it.data[key]
 					return it.data[key]
 				end,
+				GetAsync = function(_store: any, key: string): any
+					return it.data[key]
+				end,
+				SetAsync = function(_store: any, key: string, value: any)
+					it.data[key] = value
+				end,
+				RemoveAsync = function(_store: any, key: string)
+					it.data[key] = nil
+				end,
 			}
 		end,
 	}
-	world.os = setmetatable({ clock = it.place.clock }, { __index = os })
+	-- How long each look at the clock takes, for work that rests by it.
+	it.look = 0
+	local function clock(): number
+		it.place.now += it.look
+		return it.place.clock()
+	end
+	world.os = setmetatable({ clock = clock }, { __index = os })
 	world.game.JobId = "this server"
 	function world.game.BindToClose(_self: any, close: () -> ())
 		table.insert(it.closing, close)
@@ -89,10 +106,15 @@ function hosted.setup(body: (it: Hosted) -> ())
 			for _, one in table.clone(sleeping) do
 				if one.at <= it.place.now then
 					table.remove(sleeping, table.find(sleeping, one))
-					assert(coroutine.resume(one.thread))
+					if coroutine.status(one.thread) ~= "dead" then
+						assert(coroutine.resume(one.thread))
+					end
 				end
 			end
-			heartbeat:fire(1 / 60)
+			-- An event has a thread of its own, which may wait.
+			assert(coroutine.resume(coroutine.create(function()
+				heartbeat:fire(1 / 60)
+			end)))
 		end
 	end
 	function it.leave(machine: place.Machine)

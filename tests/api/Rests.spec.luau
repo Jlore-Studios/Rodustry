@@ -1,0 +1,81 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- How much work the making of a world does without letting its host rest (Threads.rest). Roblox stops a script for good
+-- that runs some ten seconds without a pause, and a server that is slow is as many times slower in all of it. So it is
+-- counted in steps, one for each run of a loop's body (tests/steps), and not in seconds.
+
+local Api = require("../../src/api")
+local assert = require("../assert")
+local baseparts = require("../baseparts")
+local Core = require("../../src/core/arc/Core")
+local fs = require("@lune/fs")
+local keep = require("../keep")
+local steps = require("../steps")
+local Vars = require("../../src/core/Vars") :: any
+
+-- In Roblox Studio, on a computer that was busy, 7.7 million took 2.9 seconds. So this is a tenth of a second there.
+local MOST = 300000
+
+-- Upstream's files, where they are fetched: a map, and all of the enemies' base parts, of which the specs have a few.
+local ASSETS = "upstream/mindustry/core/assets/"
+local MAP = ASSETS .. "maps/default/glacier.msav"
+
+local function read(path: string): buffer?
+	if fs.isFile(ASSETS .. path) then
+		return buffer.fromstring(fs.readFile(ASSETS .. path))
+	end
+	return baseparts.read(path)
+end
+
+return keep({ Core, Vars }, {
+	["no part of what makes a world is long"] = function()
+		local other = Api.createWorld({ mode = "hexPvp", seed = 1 })
+		local save = other:save()
+		other:close()
+
+		local counted = steps.new()
+		local api = counted.require("src/api")
+		api.useFiles(read)
+		local last, rests, longest, where = 0, 0, 0, ""
+		local function rest()
+			local now = counted.steps()
+			if now - last > longest then
+				longest, where = now - last, debug.traceback()
+			end
+			last = now
+			rests += 1
+		end
+		api.setRest(rest)
+		-- The first has the content made too. How many steps all of it is, at least: what counts nothing finds nothing.
+		local function made(name: string, least: number, make: () -> any)
+			local began = counted.steps()
+			last, rests, longest = began, 0, 0
+			local world = make()
+			rest()
+			local all = counted.steps() - began
+			assert.truthy(all > least, `{name}: {all} steps`)
+			assert.truthy(longest <= MOST, `{name}: {longest} steps of {all} without a rest, until {where}`)
+			world:close()
+		end
+		made("the first world", 2e6, function(): any
+			return api.createWorld({
+				map = { width = 50, height = 40, blocks = { { block = "core-shard", x = 10, y = 10 } } },
+				seed = 3,
+			})
+		end)
+		made("Hex PvP", 5e6, function(): any
+			return api.createWorld({ mode = "hexPvp", seed = 1 })
+		end)
+		made("Tower Defense", 2e5, function(): any
+			return api.createWorld({ mode = "towerDefense", seed = 1 })
+		end)
+		made("a save", 2e6, function(): any
+			return api.loadWorld(save)
+		end)
+		if fs.isFile(MAP) then
+			made("a map of upstream's", 2e6, function(): any
+				return api.createWorld({ map = buffer.fromstring(fs.readFile(MAP)), mode = "survival", seed = 1 })
+			end)
+		end
+	end,
+})

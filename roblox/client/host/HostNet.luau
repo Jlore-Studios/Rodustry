@@ -50,6 +50,7 @@ export type Link = {
 	send: (self: any, intent: { [string]: any }) -> (),
 	about: (self: any) -> buffer?,
 	interval: (self: any) -> number,
+	making: (self: any) -> boolean,
 }
 
 -- The address of the place's own server, the only one there is.
@@ -126,6 +127,14 @@ function HostNet.pingHost(self: HostNet, address: string, _port: number, valid: 
 			failed(Throwable.new("java.net.UnknownHostException", address))
 		end
 	end)
+end
+
+-- Each frame. NetClient gives up if a world doesn't come for 30 seconds, and takes the player out. A server that is making
+-- one takes as long as it takes, and the loading screen has a button for whoever won't wait.
+function HostNet.update(self: HostNet)
+	if self.connected and self.link:making() then
+		Vars.netClient:resetTimeout()
+	end
 end
 
 function HostNet.connectClient(self: HostNet, ip: string, _port: number, success: () -> ())

@@ -12,7 +12,10 @@
 -- width along its Z.
 local TopFace = {}
 
-TopFace.IMAGE = CFrame.Angles(0, math.pi, 0)
-TopFace.GUI = CFrame.Angles(0, -math.pi / 2, 0)
+-- Around +Y, in radians.
+TopFace.IMAGE_TURN = math.pi
+TopFace.GUI_TURN = -math.pi / 2
+TopFace.IMAGE = CFrame.Angles(0, TopFace.IMAGE_TURN, 0)
+TopFace.GUI = CFrame.Angles(0, TopFace.GUI_TURN, 0)
 
 return TopFace

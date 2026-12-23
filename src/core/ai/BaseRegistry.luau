@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/BaseRegistry.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: module form.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: module form; a host may rest between parts (Threads.rest).
 
 -- The parts that enemy bases are built from: schematics that come with the game, sorted by what they cost, and the ores
 -- of each item. Vars.bases.
@@ -21,6 +21,7 @@ local OreBlock = require("../world/blocks/environment/OreBlock")
 local Pump = require("../world/blocks/production/Pump")
 local Schematics = require("../game/Schematics")
 local Seq = require("../arc/struct/Seq")
+local Threads = require("../arc/util/Threads")
 local Tmp = require("../arc/util/Tmp")
 local Vars = require("../Vars")
 
@@ -122,6 +123,7 @@ function BaseRegistry.load(self: BaseRegistry)
 	local names = string.split(Core.files:internal("basepartnames"):readString(), "\n")
 
 	for _, name in names do
+		Threads.rest()
 		local schem = Schematics.read(Core.files:internal("baseparts/" .. name))
 
 		local part = BasePart.new(schem)

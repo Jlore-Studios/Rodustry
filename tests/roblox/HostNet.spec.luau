@@ -37,6 +37,9 @@ local Version = require("../../src/core/core/Version") :: any
 local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
 local Writes = require("../../src/core/arc/util/io/Writes") :: any
 
+-- Whether the server says that it is making a world.
+local making = false
+
 type Setup = { world: any, client: any, sent: { any }, unit: any, roblox: any, say: (data: buffer) -> () }
 
 -- What the server says is between two snapshots.
@@ -89,6 +92,9 @@ local function setup(body: (it: Setup) -> ())
 			end,
 			interval = function(_self: any): number
 				return interval
+			end,
+			making = function(_self: any): boolean
+				return making
 			end,
 		})
 		body({
@@ -720,6 +726,31 @@ return keep({ Core, EntityIO, Time, Vars }, {
 			assert.truthy(slower <= 3.4, tostring(slower))
 			interval = 0
 			assert.near(longest({ 0, 0, 0, 0, EVERY, 0, 0, 0, 0, 0 }), 36, 0.1)
+		end)
+	end,
+
+	["a player waits as long as the server makes a world, and gives up on one that says nothing"] = function()
+		setup(function(it)
+			asClient(it, function()
+				local resets = 0
+				Vars.netClient = {
+					resetTimeout = function()
+						resets += 1
+					end,
+				}
+				it.client:update()
+				assert.equal(resets, 0)
+				making = true
+				it.client:update()
+				making = false
+				it.client:update()
+				assert.equal(resets, 1)
+				it.client:disconnectClient()
+				making = true
+				it.client:update()
+				making = false
+				assert.equal(resets, 1)
+			end)
 		end)
 	end,
 
