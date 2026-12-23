@@ -263,6 +263,8 @@ function Game.begin(self: Game)
 	end
 	-- A mode of Rodustry's own says its planet in its config.
 	self.allowed = if self.world:status().round ~= nil then { Vars.state.rules.planet.name } else options.planets
+	-- Upstream's message of the day.
+	Config.motd:set(Modes.goal(self.world) or "off")
 	Modes.serve(self.world)
 	-- So that /help doesn't offer what isn't taken.
 	for command in Texts.CHAT do
@@ -286,6 +288,10 @@ local function tellAll(self: Game, call: any)
 	end
 end
 
+local function newGameIn(ticks: number): string
+	return `New game begins in {math.ceil(ticks / 60)} seconds.`
+end
+
 -- Tells everyone who comes and who goes, as upstream's server does. The API doesn't, and it would once for each round.
 local function connected(self: Game, seat: Seat)
 	for _, player in self.world:players() do
@@ -293,6 +299,10 @@ local function connected(self: Game, seat: Seat)
 			seat.name = player.name
 			tellAll(self, { call = "sendMessage", message = `[accent]{player.name}[accent] has connected.` })
 		end
+	end
+	if self.left ~= nil then
+		-- They see a world without a core, and nothing they do counts.
+		send(self, seat, { call = "infoMessage", message = `This game is over.\n{newGameIn(self.left)}` })
 	end
 end
 
@@ -305,7 +315,7 @@ local function disconnected(self: Game, seat: Seat)
 end
 
 local function nextRound(text: string): any
-	return { call = "infoMessage", message = `{text}\nNew game begins in {Game.EXTRA_TICKS // 60} seconds.` }
+	return { call = "infoMessage", message = `{text}\n{newGameIn(Game.EXTRA_TICKS)}` }
 end
 
 -- What an event of Rodustry's own modes tells the players.

@@ -76,7 +76,7 @@ What goes over the remotes (`shared/Remotes`):
 - `RodustryMode`: `survival` (the default), `attack`, `sandbox`, `pvp`, `hexPvp` or `towerDefense`.
 - `RodustryMaps`: maps by name with commas between them, played in turn. For upstream's modes they are files of
   `maps/default` without the ending (`fork, glacier`), which `lune run tools/files` puts in the place, and `ridges`, the
-  demo's own, which is also what they play without any. `attack` and `pvp` need upstream's (`fortress`, `veins`).
+  demo's own, which is also what they play without any. `attack` and `pvp` need upstream's (`veins`, `glacier`, `passage`).
   `towerDefense` has `Switchback`, `Spiral` and `Longshore`, and plays all three without any. `hexPvp` takes none.
 
 A choice that can't be played is an error as the server starts, which says why.

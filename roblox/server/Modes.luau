@@ -23,6 +23,19 @@ local OVER = {
 	empty = "Nobody is left.",
 }
 
+-- What each mode is about. Upstream's say it in a dialog that only who hosts a game sees.
+local GOALS: { [string]: string } = {
+	hexPvp = "[accent]Hex PvP.[] Every player has a hex with a core of their own. Destroy another player's core, and "
+		.. "their hex is yours. Whoever has the most when the time is up wins, or whoever is left.",
+	towerDefense = "[accent]Tower Defense.[] The enemies follow the path to the core. Build turrets beside it, since "
+		.. "nothing can stand on it, and hold off as many waves as you can.\n"
+		.. "Only who built something takes it down: point at it and write [accent]/break[] to ask the others.",
+	survival = "[accent]Survival.[] Mine, build and defend the core. Each wave of enemies is stronger than the last.",
+	attack = "[accent]Attack.[] You are all one team. Destroy the enemy's cores, and keep your own.",
+	pvp = "[accent]PvP.[] Destroy the other teams' cores, and keep your own.",
+	sandbox = "[accent]Sandbox.[] Build what you like: it costs nothing.",
+}
+
 local function time(ticks: number): string
 	local seconds = math.max(0, math.ceil(ticks / 60))
 	return string.format("%d:%02d", seconds // 60, seconds % 60)
@@ -58,6 +71,12 @@ local function nameOf(players: { any }, id: string): string
 		end
 	end
 	return "someone who left"
+end
+
+-- What whoever enters a world is told of it in the chat: what there is to do.
+function Modes.goal(world: any): string?
+	local round = world:status().round
+	return GOALS[if round ~= nil then round.mode else Vars.state.rules:mode().name]
 end
 
 -- What an event tells everyone in the chat, or nil.

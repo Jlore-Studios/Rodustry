@@ -31,6 +31,10 @@ local function world(options: any): any
 		map = made:status().round and made:status().round.map,
 		name = Vars.state.map:name(),
 		planet = rules.planet.name,
+		-- How many teams have a core.
+		sides = Vars.state.teams:getActive():count(function(team: any): boolean
+			return team:hasCore()
+		end),
 	}
 	made:close()
 	return out
@@ -83,9 +87,11 @@ return {
 	end),
 
 	["attack and pvp have maps with an enemy's core"] = withFiles(function()
-		for mode, map in { attack = "fortress", pvp = "veins" } do
+		for mode, map in { attack = "glacier", pvp = "veins" } do
 			local made = world(new({ mode = mode, maps = map })(1))
 			assert.equal({ made.mode, made.planet }, { mode, "serpulo" })
+			assert.truthy(made.sides > 1)
+			refuses({ mode = mode, maps = `{map}, fortress` }, 'and "fortress" has none')
 			refuses({ mode = mode }, `"{mode}" needs maps with an enemy's core`)
 			refuses({ mode = mode, maps = `{map}, ridges` }, `"{mode}" needs maps with an enemy's core`)
 		end

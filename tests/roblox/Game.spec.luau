@@ -143,7 +143,10 @@ return keep({ Core, Vars }, {
 					local packet = PacketCodec.read(data, true)
 					if packet.call == "sendMessage" then
 						packet:handled()
-						table.insert(out, packet.message)
+						-- But for what there is to do, which each world begins with (Modes.spec).
+						if string.find(packet.message, "[accent]Survival.[]", 1, true) == nil then
+							table.insert(out, packet.message)
+						end
 					end
 				end
 				table.clear(machine.packets)
@@ -555,6 +558,26 @@ return keep({ Core, Vars }, {
 			assert.equal(names(it), { "Ana", "bo" })
 			it.tick(it.Game.EXTRA_TICKS + 5)
 			assert.equal(it.game.round, 2)
+		end)
+	end,
+
+	["who comes when the round is over is told that the next begins soon"] = function()
+		setup(function(it)
+			it.enter("ana")
+			it.tick(5)
+			Team.sharded:core():killed()
+			it.tick(1 + 60 * 5)
+			local bo = it.enter("bo")
+			it.tick(1)
+			local texts = {}
+			for _, data in bo.packets do
+				local packet = PacketCodec.read(data, true)
+				if packet.call == "infoMessage" then
+					packet:handled()
+					table.insert(texts, packet.message)
+				end
+			end
+			assert.equal(texts, { "This game is over.\nNew game begins in 7 seconds." })
 		end)
 	end,
 

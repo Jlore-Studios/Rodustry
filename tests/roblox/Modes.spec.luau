@@ -15,16 +15,20 @@ local Vars = require("../../src/core/Vars") :: any
 
 local setup, count, names = games.setup, games.count, games.names
 
--- What a machine was told in words since the last time: the texts of these packets, in order, but for who came and went.
+-- What a machine was told in words since the last time: the texts of these packets, in order, but for who came and
+-- went, and the goal that each round begins with, which has a test of its own.
 local WORDS = { infoMessage = true, infoToast = true, sendMessage = true, setHudTextReliable = true }
+
+local GOAL = "^%[accent%][%w ]+%.%[%] "
 
 local function told(machine: place.Machine, call: string?): { string }
 	local out = {}
 	for _, data in machine.packets do
 		local packet = PacketCodec.read(data, true)
-		if WORDS[packet.call] and (call == nil or packet.call == call) then
+		if WORDS[packet.call] and (call == nil or call == "goal" or packet.call == call) then
 			packet:handled()
-			if string.match(packet.message, " has d?i?s?connected%.$") == nil then
+			local goal = packet.call == "sendMessage" and string.match(packet.message, GOAL) ~= nil
+			if string.match(packet.message, " has d?i?s?connected%.$") == nil and goal == (call == "goal") then
 				table.insert(out, packet.message)
 			end
 		end
@@ -59,6 +63,34 @@ local function hexOf(it: games.Setup, team: string): number
 end
 
 return {
+	["whoever enters a round is told what there is to do in it"] = function()
+		setup(function(it)
+			local map = it.options.map
+			for _, one in
+				{
+					{ { mode = "hexPvp", config = { rings = 1 } }, "Hex PvP." },
+					{ { mode = "towerDefense" }, "Tower Defense." },
+					{ { map = map }, "Survival." },
+					{ { map = map, mode = "sandbox" }, "Sandbox." },
+				} :: { { any } }
+			do
+				play(it, one[1])
+				local ana = it.enter(`ana{one[2]}`)
+				it.tick(30)
+				-- In the middle of it too.
+				local bo = it.enter(`bo{one[2]}`)
+				it.tick(1)
+				for _, machine in { ana, bo } do
+					local goals = told(machine, "goal")
+					assert.equal(#goals, 1)
+					assert.equal(string.find(goals[1], `[accent]{one[2]}[] `, 1, true), 1)
+				end
+				it.game:remove(ana.player)
+				it.game:remove(bo.player)
+			end
+		end)
+	end,
+
 	["Hex PvP: each has a hex, and sees the time and their hexes"] = function()
 		setup(function(it)
 			play(it, { mode = "hexPvp", config = { rings = 1 } })
