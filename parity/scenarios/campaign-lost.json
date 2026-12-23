@@ -1,0 +1,19 @@
+{
+  "about": "A sector of Serpulo on easy, with fog. Its core falls: the game is over for good, the loss is counted, and what goes on goes on. A unit of the player's dies too.",
+  "sector": {"planet": "serpulo", "id": 171, "difficulty": "easy", "rules": {"fog": true}},
+  "map": {"width": 36, "height": 26, "floor": "stone", "tiles": [{"x": 30, "y": 13, "overlay": "spawn"}]},
+  "rules": {"waves": true, "waveTimer": true, "waveSpacing": 90, "dropZoneRadius": 24, "spawns": [{"type": "dagger", "end": 10, "unitScaling": 2, "max": 3}]},
+  "blocks": [
+    {"block": "core-shard", "x": 6, "y": 13},
+    {"block": "copper-wall", "x": 12, "y": 10, "y2": 13}
+  ],
+  "units": [{"type": "dagger", "x": 10, "y": 18}, {"type": "dagger", "x": 12, "y": 20}],
+  "actions": [
+    {"tick": 30, "do": "killUnit", "unit": 0},
+    {"tick": 60, "do": "runWave"},
+    {"tick": 100, "do": "kill", "x": 6, "y": 13}
+  ],
+  "ticks": 300,
+  "sample": 20,
+  "metrics": ["wave", "wavetime", "enemies", "gameOver", "game", "campaign", "cores", "builds", "unitList", "rand"]
+}

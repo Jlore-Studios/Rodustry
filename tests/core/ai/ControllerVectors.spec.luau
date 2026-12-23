@@ -463,18 +463,15 @@ end
 function PlayerProbe.getY(self: any): number
 	return self.y
 end
-function PlayerProbe.unit(self: any): any
-	return self.of
-end
 function PlayerProbe.dead(self: any): boolean
 	return self.gone
 end
 function PlayerProbe.isBuilder(self: any): boolean
-	return self.of:canBuild()
+	return self.unit:canBuild()
 end
 function PlayerProbe.setUnit(self: any, unit: any)
 	row(CALL, 17, self.index, code(unit))
-	self.of = unit
+	self.unit = unit
 end
 function PlayerProbe.clearUnit(self: any)
 	row(CALL, 18, self.index)
@@ -1418,7 +1415,7 @@ local function runController(case: any, data: any): string?
 		players = {}
 		for i = 0, 1 do
 			players[i + 1] =
-				setmetatable({ of = units[6 - i], team = units[6 - i].team, x = 0, y = 0, gone = false }, PlayerProbe)
+				setmetatable({ unit = units[6 - i], team = units[6 - i].team, x = 0, y = 0, gone = false }, PlayerProbe)
 		end
 		(Groups :: any).player = Seq.withIterable(players)
 		if kind == 3 then
@@ -1744,7 +1741,7 @@ local REMOTES: { (Rand.Rand, Ask) -> () } = {
 		end
 	end,
 	function(_, a)
-		Call.requestUnitPayload(a.player, carried(if a.player == nil then nil else a.player:unit(), a.target))
+		Call.requestUnitPayload(a.player, carried(if a.player == nil then nil else a.player.unit, a.target))
 	end,
 	function(_, a)
 		Call.requestBuildPayload(a.player, a.build)
@@ -1756,7 +1753,7 @@ local REMOTES: { (Rand.Rand, Ask) -> () } = {
 		Call.pickedBuildPayload(if a.unit == nil then units[2] else a.unit, a.build, a.flag)
 	end,
 	function(_, a)
-		if a.player == nil or a.player:unit().components.PayloadComp then
+		if a.player == nil or a.player.unit.components.PayloadComp then
 			Call.requestDropPayload(a.player, a.x, a.y)
 		end
 	end,
@@ -1811,21 +1808,21 @@ local function remote(rand: any, call: number, team: any)
 	ask.pos = Vec2.new(ask.x, ask.y)
 	if (call == 20 or call == 21) and ask.flag and ask.player ~= nil then
 		ask.build = builds[6 * rand:randomInt(1) + rand:randomInt(1) + 1]
-		ask.player.of.stack.item = ask.item
-		ask.player.of.stack.amount = ask.amount
+		ask.player.unit.stack.item = ask.item
+		ask.player.unit.stack.amount = ask.amount
 		ask.player.x, ask.player.y = f32(ask.build.x + 20), ask.build.y
 	end
 	local player, build = ask.player, ask.build
 	if player ~= nil and build ~= nil and rand:randomInt(1) == 0 then
 		player.x, player.y = f32(build.x + 20), build.y
-		player.of:set(f32(build.x + rand:random(90)), build.y)
+		player.unit:set(f32(build.x + rand:random(90)), build.y)
 	end
 	if player ~= nil and ask.target ~= nil and rand:randomInt(1) == 0 then
-		ask.target:set(f32(player.of.x + rand:random(90)), player.of.y)
+		ask.target:set(f32(player.unit.x + rand:random(90)), player.unit.y)
 	end
-	if (call == 23 or call == 24) and ask.flag and player ~= nil and player.of.components.PayloadComp then
-		player.of.payloads:clear()
-		player.of.pickNow = true
+	if (call == 23 or call == 24) and ask.flag and player ~= nil and player.unit.components.PayloadComp then
+		player.unit.payloads:clear()
+		player.unit.pickNow = true
 		if ask.target ~= nil then
 			ask.target.elevation = 0
 		end
@@ -1930,7 +1927,7 @@ local function logState(dock: any)
 			90 + p.index,
 			bits(p.x),
 			bits(p.y),
-			code(p.of),
+			code(p.unit),
 			bits(p.pingX),
 			bits(p.pingY),
 			bits(p.pingTime),
@@ -2123,7 +2120,7 @@ local function runRemotes(case: any, ticks: number, dock: any, hosted: boolean):
 		local of = units[i * 3 + 1]
 		players[i + 1] = setmetatable({
 			index = i,
-			of = of,
+			unit = of,
 			team = of.team,
 			x = 0,
 			y = 0,

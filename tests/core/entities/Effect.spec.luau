@@ -335,12 +335,20 @@ return keep({ Vars, Core }, {
 		end)
 	end,
 
-	["a decal with a renderer isn't ported, and one without a sprite is none"] = function()
+	-- tests/core/entities/PlayerRuns.spec.luau holds where and how to Java
+	["a decal with a renderer is a Decal, and one without a sprite is none"] = function()
 		inWorld(function()
+			Groups.draw:clear()
 			Effect.decal(Core.atlas:find("no-such-region"), 24, 24, 0)
-			assert.errors(function()
-				Effect.decal(Core.atlas:find("plain"), 24, 24, 0)
-			end, "Effect: not yet ported (Decal)")
+			assert.equal(Groups.draw:size(), 0)
+			local plain = Core.atlas:find("plain")
+			Effect.decal(plain, 24, 24, 90)
+			assert.equal(Groups.draw:size(), 1)
+			local decal: any = Groups.draw:index(0)
+			assert.equal({ decal.x, decal.y, decal.rotation, decal.lifetime }, { 24, 24, 90, 3600 })
+			assert.truthy(rawequal(decal.region, plain))
+			decal:remove()
+			assert.equal(Groups.draw:size(), 0)
 		end)
 	end,
 

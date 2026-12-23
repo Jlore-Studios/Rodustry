@@ -73,14 +73,16 @@ local function hosted(run: () -> ())
 		for _, type_ in Vars.content:units() do
 			type_.itemCircleRegion = Core.atlas:find("ring-item")
 		end
-		local icon = Fonts.stringIcons:get("micro-processor")
-		Fonts.stringIcons:put("micro-processor", "bc")
+		-- Java's side puts this text in Fonts' map, where the port keeps characters only.
+		local emoji = Fonts.getUnicodeStr
+		Fonts.getUnicodeStr = function(name: string): string
+			return if name == "micro-processor" then "bc" else emoji(name)
+		end
 		online = false
-		run()
-		if icon == nil then
-			Fonts.stringIcons:remove("micro-processor")
-		else
-			Fonts.stringIcons:put("micro-processor", icon)
+		local ok, err = pcall(run)
+		Fonts.getUnicodeStr = emoji
+		if not ok then
+			error(err, 0)
 		end
 	end)
 end

@@ -2617,7 +2617,7 @@ function BuildingComp.drawDisabled(entity: any)
 end
 
 function BuildingComp.updateFogVisibility(entity: any)
-	local team = vars().player:team()
+	local team = vars().player.team
 	if not entity.wasVisible and not entity:inFogTo(team) then
 		local hi, lo = Long.shl(0, 1, team.id % 64) -- as Java shifts
 		entity.visibleFlagsHi, entity.visibleFlagsLo = Long.bor(entity.visibleFlagsHi, entity.visibleFlagsLo, hi, lo)

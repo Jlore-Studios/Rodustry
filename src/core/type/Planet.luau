@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Planet.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data, init's clip radius, sector loop and tech-tree wiring, and the data-only methods; no settings or campaign.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data, init, the campaign's rules and stats, the drawing and the data-only methods; no settings.
 --
 -- A planet: serpulo, erekir. ContentData builds the base game's from the dump
 -- (src/core/content/data/planet.luau); init gives the dump's nested sectors their Sector class and the planet
@@ -22,12 +22,10 @@
 --     (arc/graphics/Mesh). getSector(ray, radius?) and getSector(tile) are one method.
 --   - reloadMeshAsync's task runs on Core.executor, as UnitGroup's does (its header).
 --   - getData reads no files: with loadPlanetData and no data it errors, and otherwise returns the data.
---   - applyRules waits for the campaign rules: it errors without applying anything.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - Settings (Core.settings): saveRules, loadRules, loadStats, saveStats, clearStats, getLastSector and
 --     setLastSector.
---   - Campaign: applyRules, applyDefaultRules' JsonIO (done by hand above), stats() and CampaignStats.
 --   - Blocks as floors: preset (it sets a floor), timeDestroy's replacements.
 local Angles = require("../arc/math/Angles")
 local Attributes = require("../world/blocks/Attributes")
@@ -334,7 +332,7 @@ function Planet.construct(self: Planet, name: string, parent: Planet?, radius: n
 	self.data = nil
 
 	-- Statistics of this planet campaign.
-	self.campaignStats = nil
+	self.campaignStats = (require :: any)("../game/CampaignStats").new()
 
 	-- The constructor's bodies. For ContentData, parent and radius are nil and 0, and the dump fills them.
 	self.radius = if radius ~= nil then radius else 0
@@ -408,7 +406,7 @@ end
 -- stats() shares its name with the stats field, so it is getStats (CLAUDE.md, rule 3).
 function Planet.getStats(self: Planet): any
 	if self.statParent ~= nil then
-		return self.statParent:getStats()
+		return self.statParent.campaignStats
 	end
 	return self.campaignStats
 end
@@ -432,8 +430,17 @@ function Planet.getStartSector(self: Planet): any?
 	return self.sectors:get(self.startSector)
 end
 
-function Planet.applyRules(_self: Planet, _rules: any, _customGame: boolean?)
-	notPorted("CampaignRules")
+function Planet.applyRules(self: Planet, rules: any, customGame: boolean?)
+	self.ruleSetter(rules)
+
+	rules.attributes:clear()
+	rules.attributes:add(self.defaultAttributes)
+	rules.env = self.defaultEnv
+	rules.planet = self
+
+	if not customGame then
+		self.campaignRules:apply(self, rules)
+	end
 end
 
 -- Copies the defaults over the rules, as JsonIO would: the values are plain data (bools and an enum marker), so a
