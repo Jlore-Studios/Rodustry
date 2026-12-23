@@ -437,6 +437,8 @@ fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their
   `TextPrompt`.
 - Whether a nine-patch shows seams: Roblox smooths an image at the edge of its `ImageRectSize`. `ResampleMode` may help.
 - What hundreds of TextLabels, one for each character, cost in a frame that changes them all.
+- Which way a `Texture`'s offset moves it (`PartBackend.OFFSET`), and what else [liquids.md](liquids.md) lists of images that
+  repeat.
 - `DrawImageTransformed` turns clockwise in degrees, about the image's middle (`FloorBaker`).
 - The unreliable event's limit (`Pieces.MOST_BYTES`).
 - That content made by `CreateDataModelContentAsync` shows in an ImageLabel within 10 frames, as in a Decal (`Charts`).

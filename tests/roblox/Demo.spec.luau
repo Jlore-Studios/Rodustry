@@ -250,6 +250,7 @@ local tests = {
 
 		assert.equal(shown.hidden.PlayerList, true)
 		assert.equal(shown.hidden.Chat, nil)
+		assert.equal(shown.player.world.services.GuiService.TouchControlsEnabled, false)
 		for _, text in { "Play", "Settings", "Rodustry", "Rodustrybuild160.8" } do
 			assert.truthy(shown.reads(text), text)
 		end

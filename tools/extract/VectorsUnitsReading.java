@@ -1,5 +1,6 @@
 // Rodustry: original file (GPL-3.0).
-// What a second reading of src/core/{ai,game,maps,type} and entities/abilities next to upstream's Java found to differ,
+// What the second readings of src/core/{ai,game,input,maps,type}, entities/abilities and world/blocks/{campaign,payloads}
+// next to upstream's Java found to differ,
 // written to RODUSTRY_OUT/vectors/units-reading.json: one named case for each. Run it as Vectors.java is run:
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsUnitsReading.java
 //
@@ -9,6 +10,8 @@ package rodustry;
 import arc.*;
 import arc.backend.headless.*;
 import arc.files.*;
+import arc.graphics.*;
+import arc.graphics.g2d.*;
 import arc.struct.*;
 import arc.util.*;
 import mindustry.*;
@@ -20,6 +23,7 @@ import mindustry.gen.*;
 import mindustry.mod.*;
 import mindustry.net.Net;
 import mindustry.type.*;
+import mindustry.world.blocks.payloads.*;
 import mindustry.world.modules.*;
 import org.junit.jupiter.api.*;
 
@@ -61,6 +65,7 @@ public class VectorsUnitsReading{
                     clusters();
                     sums();
                     modUnit();
+                    payloadLayers();
 
                     StringBuilder json = new StringBuilder("{");
                     for(var entry : cases.entrySet()){
@@ -211,5 +216,55 @@ public class VectorsUnitsReading{
         UnitType type = new UnitType("dagger");
         Vars.content.setCurrentMod(null);
         cases.put("dagger entities", "[" + quote(base) + ", " + quote(type.name) + ", " + quote(type.constructor.get().getClass().getSimpleName()) + "]");
+    }
+
+    /** A batch that writes down the layers it is given. */
+    static class Layers extends Batch{
+        final StringBuilder out = new StringBuilder("[");
+
+        @Override
+        protected void z(float z){
+            out.append(out.length() == 1 ? "" : ", ").append(Float.floatToIntBits(z));
+        }
+
+        @Override
+        protected void draw(Texture texture, float[] vertices, int offset, int count){}
+
+        @Override
+        protected void draw(TextureRegion region, float x, float y, float originX, float originY, float width, float height, float rotation){}
+
+        @Override
+        protected void flush(){}
+    }
+
+    /**
+     * The layers that a carried building's shadow and drawing land in, as their floats' bits: what carries it draws at each
+     * of these layers, and the building asks for each of them.
+     */
+    static void payloadLayers(){
+        float[] layers = {20f, 29f, 29.8f, 30f, 30.1f, 30.5f, 31f, 34f, 35f, 35.0001f, 35.1f, 35.2f, 40f, 49.5f, 50f, 60f, 85f, 89f, 89.5f, 90f, 90.9f, 91f, 110f};
+        Batch before = Core.batch;
+        float beforeZ = Draw.z();
+        StringBuilder out = new StringBuilder("[");
+        for(float at : layers){
+            Layers batch = new Layers();
+            Core.batch = batch;
+            Draw.z(at);
+            new BuildPayload(new Building(){
+                @Override
+                public void payloadDraw(){
+                    for(float z : layers) Draw.z(z);
+                }
+            }){
+                @Override
+                public void drawShadow(float alpha){}
+            }.draw();
+            out.append(at == layers[0] ? "" : ",\n  ").append(batch.out).append("]");
+        }
+        // Core.batch is null in a game with no screen.
+        Core.batch = new Layers();
+        Draw.z(beforeZ);
+        Core.batch = before;
+        cases.put("payload layers", out.append("]").toString());
     }
 }

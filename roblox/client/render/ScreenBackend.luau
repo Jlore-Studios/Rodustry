@@ -2,7 +2,8 @@
 -- Rodustry: original file (GPL-3.0).
 -- The renderer's backend (Backend.luau) of the interface: sprites on the screen, in pixels from its bottom left corner. An
 -- image is an ImageLabel, a plain rectangle a Frame, a triangle an ImageLabel of a white one, and a character a TextLabel,
--- with the border and the shadow its font asks for.
+-- with the border and the shadow its font asks for. An image that repeats is an ImageLabel of whole images in a Frame that
+-- clips it. Roblox clips nothing that is turned, so a turned one begins with a whole image, whatever part it is to show.
 --
 -- Everything lies in one ScreenGui, side by side, placed from its bottom edge, and a ZIndex is a level. Offsets are whole pixels in Roblox, so a sprite
 -- that isn't turned has its edges rounded, each by itself: sprites that touch still do.
@@ -22,6 +23,9 @@ ScreenBackend.__index = ScreenBackend
 -- The side of the triangle's image, in pixels.
 local TRIANGLE = 64
 
+-- Texture coordinates that span less than this, in images, span this.
+local NARROWEST = 1 / 1024
+
 -- The color of an image that isn't there, so that it is seen to be missing.
 local MISSING = Color3.new(1, 0, 1)
 
@@ -36,6 +40,8 @@ type ScreenSprite = {
 	rim: { ImageLabel }?,
 	asset: Assets.Asset?,
 	letter: Letters.Letter?,
+	-- Of an image that repeats, which is in a frame (object): what it shows, u, v, u2 and v2.
+	shows: { number }?,
 	-- What a cut character is in, which clips it.
 	window: Frame?,
 	x: number,
@@ -171,6 +177,7 @@ function ScreenBackend.create(self: ScreenBackend, look: Backend.Look): ScreenSp
 		rim = nil,
 		asset = nil,
 		letter = nil,
+		shows = nil,
 		window = nil,
 		x = 0,
 		y = 0,
@@ -215,6 +222,15 @@ function ScreenBackend.create(self: ScreenBackend, look: Backend.Look): ScreenSp
 				image.Image = asset.image
 			end
 			sprite.image, sprite.object, sprite.asset = image, image, asset
+			if look.repeats and (asset :: Assets.Asset).left == nil then
+				local frame = Instance.new("Frame")
+				plain(frame)
+				frame.ClipsDescendants = true
+				image.ScaleType = Enum.ScaleType.Tile
+				image.Visible = true
+				image.Parent = frame
+				sprite.object, sprite.shows = frame, { 0, 0, 1, 1 }
+			end
 		else
 			local frame = Instance.new("Frame")
 			plain(frame)
@@ -238,6 +254,14 @@ end
 function ScreenBackend.setSize(self: ScreenBackend, sprite: ScreenSprite, width: number, height: number)
 	sprite.width, sprite.height = width, height
 	change(self, sprite)
+end
+
+function ScreenBackend.setPart(self: ScreenBackend, sprite: ScreenSprite, u: number, v: number, u2: number, v2: number)
+	local shows = sprite.shows
+	if shows ~= nil then
+		shows[1], shows[2], shows[3], shows[4] = u, v, u2, v2
+		change(self, sprite)
+	end
 end
 
 function ScreenBackend.setFlip(self: ScreenBackend, sprite: ScreenSprite, flipX: boolean, flipY: boolean)
@@ -299,7 +323,7 @@ end
 -- The part of its image a sprite shows: what its look names, less what is cut, mirrored as the sprite is.
 local function region(sprite: ScreenSprite, image: ImageLabel?, cutBottom: number, cutTop: number)
 	local asset, look = sprite.asset, sprite.look
-	if image == nil or asset == nil then
+	if image == nil or asset == nil or sprite.shows ~= nil then
 		return
 	end
 	local left, right = sprite.cutLeft, sprite.cutRight
@@ -364,6 +388,29 @@ local function window(self: ScreenBackend, sprite: ScreenSprite): Frame?
 	return frame
 end
 
+-- Lays the images of one that repeats: as many whole ones as reach over its frame. left and top are how far to the right
+-- and down of the frame the sprite itself begins, but for the rounding: the frame's edges are whole pixels.
+local function tile(sprite: ScreenSprite, left: number, top: number)
+	local image, shows = sprite.image, sprite.shows
+	if image == nil or shows == nil then
+		return
+	end
+	local across, down = math.max(NARROWEST, shows[3] - shows[1]), math.max(NARROWEST, shows[4] - shows[2])
+	if sprite.rotation ~= 0 then
+		image.Position, image.Size = UDim2.new(), UDim2.fromScale(1, 1)
+		image.TileSize = UDim2.fromScale(1 / across, 1 / down)
+		return
+	end
+	local wide, tall = sprite.width / across, sprite.height / down
+	-- Two pixels over: the frame's edges, the label's place and its size are rounded, each by itself.
+	local columns, rows = math.ceil(shows[1] + across + 2 / wide), math.ceil(shows[2] + down + 2 / tall)
+	local x, y = math.round(left - shows[1] * wide), math.round(top - shows[2] * tall)
+	image.Position = UDim2.fromOffset(math.min(0, x), math.min(0, y))
+	image.Size = UDim2.fromOffset(math.round(columns * wide), math.round(rows * tall))
+	-- Of the label's size, since an image needn't be a whole number of pixels.
+	image.TileSize = UDim2.fromScale(1 / columns, 1 / rows)
+end
+
 local function place(self: ScreenBackend, sprite: ScreenSprite)
 	local object, width, height = sprite.object, sprite.width, sprite.height
 	local bottomCut, topCut = sprite.cutBottom, sprite.cutTop
@@ -409,6 +456,7 @@ local function place(self: ScreenBackend, sprite: ScreenSprite)
 		object.Size = UDim2.fromOffset(w, h)
 		object.Position = UDim2.new(0, math.round(x - w / 2), 1, math.round(y - h / 2) + down)
 		object.Rotation = -sprite.rotation
+		tile(sprite, 0, 0)
 		return
 	end
 	object.Rotation = 0
@@ -433,6 +481,7 @@ local function place(self: ScreenBackend, sprite: ScreenSprite)
 	-- Something thinner than a pixel is still seen.
 	object.Position = UDim2.new(0, cutLeft, 1, cutTop + down)
 	object.Size = UDim2.fromOffset(math.max(1, cutRight - cutLeft), math.max(1, cutBottom - cutTop))
+	tile(sprite, x - width / 2 - cutLeft, y - height / 2 - cutTop)
 end
 
 function ScreenBackend.move(self: ScreenBackend, sprites: { ScreenSprite }, placements: { number }, count: number)

@@ -32,6 +32,7 @@ local CacheLayer = require(core:WaitForChild("graphics"):WaitForChild("CacheLaye
 local Core = require(core:WaitForChild("arc"):WaitForChild("Core")) :: any
 local HostFonts = require(rodustry:WaitForChild("view"):WaitForChild("HostFonts")) :: any
 local Shaders = require(core:WaitForChild("graphics"):WaitForChild("Shaders")) :: any
+local Texture = require(core:WaitForChild("arc"):WaitForChild("graphics"):WaitForChild("Texture")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 
 local WorldView = {}
@@ -49,6 +50,8 @@ local LIGHTS_EVERY = 2
 -- How much of its alpha a sprite keeps under a shader that shows a buffer as large as the screen. Upstream's shield.frag
 -- fills a shield with 0.18 of its color, and its buildbeam.frag draws stripes that come to this much on average.
 local SHIELD, BUILD_BEAM = 0.18, 0.43
+-- How wide the edge is that shield.frag draws around the shields, in the screen's pixels.
+local SHIELD_EDGE = 2
 
 -- The box a frame sees, in world units.
 export type Box = { x: number, y: number, width: number, height: number }
@@ -67,6 +70,7 @@ export type WorldView = typeof(setmetatable(
 		sprites: SpriteFrame.SpriteFrame,
 		hidden: boolean,
 		fades: { [any]: number },
+		edges: { [any]: number },
 	},
 	WorldView
 ))
@@ -89,15 +93,61 @@ local function maskOf(buffer: any): Images.Mask?
 	return nil
 end
 
+-- By the texture of a skin's image, the sprite's own that it stands in for.
+local standsFor: { [any]: any } = setmetatable({}, { __mode = "k" }) :: any
+
 -- The part of a sprite's image that its region is: upstream's packer cuts off what is clear around it. On a page with
--- others, other sprites are around it.
+-- others, other sprites are around it. A skin's image is cut as the sprite's own.
 function WorldView.cropped(assets: Assets.Assets): (texture: any) -> (number?, number?, number?, number?)
 	return function(texture: any): (number?, number?, number?, number?)
-		local region, asset = Core.atlas:find(texture.name), assets:get(texture.name)
-		if region.texture ~= texture or region.splits ~= nil or (asset ~= nil and asset.left ~= nil) then
+		local own = standsFor[texture] or texture
+		local region, asset = Core.atlas:find(own.name), assets:get(texture.name)
+		if region.texture ~= own or region.splits ~= nil or (asset ~= nil and asset.left ~= nil) then
 			return nil
 		end
 		return region.u, region.v, region.u2, region.v2
+	end
+end
+
+-- The textures that show sprites in skins, for what a server gave one (DrawList.look): the skin's own image of the sprite.
+function WorldView.skins(assets: Assets.Assets): (texture: any, skin: string) -> any?
+	local made: { [any]: { [string]: any } } = setmetatable({}, { __mode = "k" }) :: any
+	local version = assets.version
+	return function(texture: any, skin: string): any?
+		if version ~= assets.version then
+			version = assets.version
+			table.clear(made)
+		end
+		local all = made[texture]
+		if all == nil then
+			all = {}
+			made[texture] = all
+		end
+		local known = all[skin]
+		if known == nil then
+			local name = if texture.name ~= nil then assets:skinned(texture.name, skin) else nil
+			known = if name ~= nil then Texture.new(name, texture.width, texture.height) else false
+			if known then
+				standsFor[known] = texture
+			end
+			all[skin] = known
+		end
+		return known or nil
+	end
+end
+
+-- The colors of names in a style.
+function WorldView.nameColors(assets: Assets.Assets): (nameStyle: string) -> number?
+	return function(nameStyle: string): number?
+		local color: Color3? = assets.names[nameStyle]
+		if color == nil then
+			return nil
+		end
+		return bit32.bor(
+			math.round(color.R * 255),
+			bit32.lshift(math.round(color.G * 255), 8),
+			bit32.lshift(math.round(color.B * 255), 16)
+		)
 	end
 end
 
@@ -120,6 +170,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		sources = sources,
 		hidden = false,
 		fades = {},
+		edges = {},
 	}
 	local ground = FloorBaker.new(assets, parent, sources)
 	self.floors = Floors.new(ground :: any, FloorBaker.new(assets, parent, sources, ground.canvases) :: any, {
@@ -138,11 +189,14 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		find = HostFonts.find,
 		shift = HALF_TILE,
 		cropped = WorldView.cropped(assets),
+		skinned = WorldView.skins(assets),
+		nameColor = WorldView.nameColors(assets),
 		images = self.images,
 		floors = self.floors,
 		lights = self.lights :: any,
 		background = self.background :: any,
 		fades = self.fades,
+		edges = self.edges,
 		rest = Breaks.rest,
 	})
 	return setmetatable(self, WorldView) :: any
@@ -189,8 +243,10 @@ function WorldView.show(self: WorldView, list: any, width: number): Box?
 	end
 	-- A mod can make other shaders, and init() makes them anew.
 	table.clear(self.fades)
+	table.clear(self.edges)
 	if Shaders.shield ~= nil then
 		self.fades[Shaders.shield], self.fades[Shaders.buildBeam] = SHIELD, BUILD_BEAM
+		self.edges[Shaders.shield] = SHIELD_EDGE
 	end
 	self.hidden = false
 	self.images:next()
