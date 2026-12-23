@@ -378,6 +378,7 @@ See [LANES.md](../LANES.md).
     now, and `UI.init` and `MapEditorDialog` between their dialogs.
   - What is left at the start is modules as they load, up to 170 ms for the editor's. A `require` can't rest. Lune compiles
     them then and Roblox has them compiled, so there it should be less: look in Studio.
+  - Played on a phone against the server: joining, choosing a block, tapping a tile and the checkmark, and it is built.
   - `run.sh` could take the last server's "ready" for this one's, and its client found no server.
 
 ## Trying it in Studio
@@ -404,8 +405,8 @@ list what only Studio can show.
 
 ## Next
 
-The coordinator shared the menus out. This lane has nothing left to port. It waits for whatever the first look in Studio shows, and how long the longest
-frame of a start is there now.
+The coordinator shared the menus out. This lane has nothing left to port. It waits for what the first look
+in Studio shows, and how long the longest frame of a start is there.
 
 `arc` has the general dialogs, `units` the HUD, hints, placement, block config, block inventory, plan config and minimap
 fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their own. A dialog or a fragment is proven as

@@ -213,7 +213,8 @@ local times: { Time } = {}
 local began = 0
 local function timed()
 	local took = math.round((os.clock() - began) * 1000)
-	table.insert(times, { took = took, ended = if took > 40 then debug.traceback("", 3) else "" })
+	local ended = if took > 40 then string.split(debug.traceback("", 3), "\n") else {}
+	table.insert(times, { took = took, ended = table.concat(ended, "\n", 1, math.min(8, #ended)) })
 	began = os.clock()
 end
 function player.world.task.wait()
