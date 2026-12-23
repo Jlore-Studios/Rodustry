@@ -1,31 +1,24 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/Teams.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: teams, team data and the data-only queries; no units, world, net or AI.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: what needs the world is required on first use.
 
 -- Class for various team-based utilities: each team's cores, units, buildings and enemies.
 --
 -- The translation:
 --   - TeamData's Team[] coreEnemies is a Luau array. Its int[] typeCounts is one too, from 1: a type's slot is its
---     id + 1, and length checks use # as Java's do its length. Its Seq<Unit>[] unitsByType is one the same way.
+--     id + 1, and length checks use # as Java's do its length. Its Seq<Unit>[] unitsByType is one the same way, with false
+--     where Java's has null, so that # is its length.
 --   - TeamData's Seq fields keep Java's order: Seq.new(false) is unordered, as upstream's are.
 --   - getBuildings fills the miss itself: the port's map get takes a value, not the supplier Java's does.
 --   - BlockPlan is Teams.BlockPlan: its shorts are Num.int16, as Java's (short) casts are.
---   - destroyPayload (a Remote static) and destroyToDerelict, timeDestroy and scheduleDerelict read the world, the
---     clock and net and error.
---   - updateTeamStats reads the unit and player groups and errors; count, which only it calls, errors with it. The
---     data it maintains (unitCount, units, players, presence, type counts, unit trees) is otherwise updated through
---     updateCount and the accessors below.
---   - The derelict buffer (an IntSeq) lives for scheduleDerelict and waits with it.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Units (M9): updateTeamStats (Groups.unit, Groups.player), count (payloads), and the sample it reads.
---   - The world: destroyToDerelict, timeDestroy and scheduleDerelict (buildings, tiles, net).
---   - Net (Call): destroyPayload and finishScheduleDerelict's setTeams.
---   - AI (BaseBuilderAI, RtsAI): buildAi and rtsAi stay nil.
---   - Block plans (BlockPlan's users): the plans queue itself is data.
+--   - What the methods below need of the world (UnitPayload, Call, the groups) is required on first use: it reads Vars.
+--   - A lambda Java compares by identity isn't one here: build::kill is a closure over the building.
+--   - buildAi and rtsAi are nil until Logic makes them, as Java's are.
 local ContentType = require("../ctype/ContentType")
+local EntityProcess = require("../entities/EntityProcess")
 local Geometry = require("../arc/math/geom/Geometry")
 local IntIntMap = require("../arc/struct/IntIntMap")
+local IntSeq = require("../arc/struct/IntSeq")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local ObjectMap = require("../arc/struct/ObjectMap")
@@ -39,10 +32,43 @@ local Time = require("../arc/util/Time")
 -- Lazy: GameState requires Teams, and Vars requires GameState, so a
 -- top-level Vars require would cycle (GameState -> Teams -> Vars -> GameState)
 -- and hang module loading. Every use below goes through this accessor.
+local varsModule: any = nil
 local function vars(): any
-	return (require :: any)("../Vars")
+	if varsModule == nil then
+		varsModule = (require :: any)("../Vars")
+	end
+	return varsModule
 end
 
+local callModule: any = nil
+local function call(): any
+	if callModule == nil then
+		callModule = (require :: any)("../gen/Call")
+	end
+	return callModule
+end
+
+local groupsModule: any = nil
+local function groups(): any
+	if groupsModule == nil then
+		groupsModule = (require :: any)("../gen/Groups")
+	end
+	return groupsModule
+end
+
+local unitPayloadModule: any = nil
+local function unitPayload(): any
+	if unitPayloadModule == nil then
+		unitPayloadModule = (require :: any)("../world/blocks/payloads/UnitPayload")
+	end
+	return unitPayloadModule
+end
+
+-- Vars.tilesize
+local tilesize = 8
+local f32 = Num.f32
+
+local derelictBuffer = IntSeq.new()
 local clusterChunkSize = 70
 
 local Teams = {}
@@ -51,8 +77,10 @@ Teams.__index = Teams
 export type Teams = any
 export type TeamData = any
 
-local function notPorted(what: string): never
-	error(`Teams: not yet ported ({what})`, 3)
+-- x instanceof CoreBuild.
+local function isCore(x: any): boolean
+	local CoreBuild = (require :: any)("../world/blocks/storage/CoreBlock").CoreBuild
+	return (require :: any)("../entities/Building").instanceOf(x, CoreBuild)
 end
 
 -- Forward: Teams.get makes these.
@@ -206,12 +234,94 @@ function Teams.unregisterCore(self: Teams, entity: any)
 	end
 end
 
-function Teams.count(_self: Teams, _unit: any)
-	notPorted("Groups")
+function Teams.count(self: Teams, unit: any)
+	unit.team:data():updateCount(unit.type, 1)
+
+	if EntityProcess.is(unit, "PayloadComp") then
+		for _, payload in unit.payloads do
+			if unitPayload().instanceOf(payload) then
+				self:count(payload.unit)
+			end
+		end
+	end
 end
 
-function Teams.updateTeamStats(_self: Teams)
-	notPorted("Groups")
+function Teams.updateTeamStats(self: Teams)
+	self.present:clear()
+	self.bosses:clear()
+
+	for _, team in Team.all do
+		local data = team:data()
+
+		data.presentFlag = data.buildings.size > 0
+		data.unitCount = 0
+		data.units:clear()
+		data.players:clear()
+		if data.cores.size > 0 then
+			data.lastCore = data.cores:first()
+		end
+		if data.unitTree ~= nil then
+			data.unitTree:clear()
+		end
+
+		if data.typeCounts ~= nil then
+			for i = 1, #data.typeCounts do
+				data.typeCounts[i] = 0
+			end
+		end
+
+		-- clear old unit records
+		if data.unitsByType ~= nil then
+			for _, units in data.unitsByType do
+				if units then
+					units:clear()
+				end
+			end
+		end
+	end
+
+	local state = vars().state
+
+	-- TODO this is slow and dumb
+	for _, unit in groups().unit do
+		if unit.type == nil then
+			continue
+		end
+		local data = unit.team:data()
+		data:tree():insert(unit)
+		data.units:add(unit)
+		data.presentFlag = true
+
+		if unit.team == state.rules.waveTeam and unit:isBoss() then
+			self.bosses:add(unit)
+		end
+
+		local id = unit.type.id + 1
+		if data.unitsByType == nil or #data.unitsByType < id then
+			data.unitsByType = table.create(vars().content:getBy(ContentType.unit).size, false)
+		end
+
+		if not data.unitsByType[id] then
+			data.unitsByType[id] = Seq.new()
+		end
+
+		data.unitsByType[id]:add(unit)
+
+		self:count(unit)
+	end
+
+	for _, player in groups().player do
+		player:team():data().players:add(player)
+	end
+
+	-- update presence of each team.
+	for _, team in Team.all do
+		local data = team:data()
+
+		if data.presentFlag or data:active() then
+			self.present:add(data)
+		end
+	end
 end
 
 function Teams.updateEnemies(self: Teams)
@@ -299,13 +409,117 @@ function TeamData.getCount(self: TeamData, block: any): number
 end
 
 -- Destroys this team's presence on the map, killing part of its buildings and converting everything to 'derelict'.
-function TeamData.destroyToDerelict(_self: TeamData)
-	notPorted("the world")
+function TeamData.destroyToDerelict(self: TeamData)
+	-- grab all buildings from quadtree.
+	local builds = Seq.new()
+	if self.buildingTree ~= nil then
+		self.buildingTree:getObjects(builds)
+	end
+
+	-- no remaining blocks, cease building if applicable
+	self.plans:clear()
+
+	-- convert all team tiles to neutral, randomly killing them
+	for _, b in builds do
+		if b.block.privileged then
+			continue
+		end
+
+		if isCore(b) then
+			b:kill()
+		else
+			self:scheduleDerelict(b)
+		end
+	end
+
+	self:finishScheduleDerelict()
+
+	-- kill all units randomly
+	self.units:each(function(u: any)
+		Time.run(Mathf.random(0, 60 * 5), function()
+			-- ensure unit hasn't switched teams for whatever reason
+			if u.team == self.team then
+				u:kill()
+			end
+		end)
+	end)
 end
 
 -- Make all buildings within this range derelict/explode.
-function TeamData.timeDestroy(_self: TeamData, _x: number, _y: number, _range: number)
-	notPorted("the world")
+function TeamData.timeDestroy(self: TeamData, x: number, y: number, range: number)
+	local builds = Seq.new()
+	if self.buildingTree ~= nil then
+		self.buildingTree:intersect(f32(x - range), f32(y - range), f32(range * 2), f32(range * 2), builds)
+	end
+
+	-- whether a core is near enough to at to keep it
+	local function kept(at: any): boolean
+		return self.cores:containsBoolf(function(c: any): boolean
+			return c:within(at, range)
+		end)
+	end
+
+	for _, build in builds do
+		if not build.block.privileged and build:within(x, y, range) and not kept(build) then
+			self:scheduleDerelict(build)
+		end
+	end
+	self:finishScheduleDerelict()
+
+	-- do block replacements in a radius
+	local Vars = vars()
+	local sector = Vars.state:getSector()
+	if sector ~= nil then
+		local replacements = sector.planet.sectorCaptureReplacements
+		local any = false
+		for _, entry in replacements do
+			if Vars.indexer:isBlockPresent(entry.key) then
+				any = true
+			end
+		end
+		if any then
+			local world = Vars.world
+			local toTile = (require :: any)("../core/World").toTile
+			Geometry.circle(
+				toTile(x),
+				toTile(y),
+				world:width(),
+				world:height(),
+				Mathf.round(f32(range / tilesize)),
+				function(tx: number, ty: number)
+					local t = world:rawTile(tx, ty)
+					local result = replacements:get(t:floor())
+					if result ~= nil and not kept(t) then
+						t:setFloor(result:asFloor())
+					end
+				end
+			)
+		end
+	end
+end
+
+function TeamData.scheduleDerelict(_self: TeamData, build: any)
+	-- queue block to be handled later, avoid packet spam
+	derelictBuffer:add(build:pos())
+
+	if unitPayload().instanceOf(build:getPayload()) then
+		call().destroyPayload(build)
+	end
+
+	if Mathf.chance(0.2) then
+		Time.run(Mathf.random(0, 60 * 6), function()
+			build:kill()
+		end)
+	end
+	-- don't bother checking previous for performance reasons
+	build:addPlan(false, true)
+end
+
+function TeamData.finishScheduleDerelict(_self: TeamData)
+	derelictBuffer:chunked(1000, function(values: { number })
+		call().setTeams(values, Team.derelict)
+	end)
+	derelictBuffer:clear()
 end
 
 -- this is just an alias for consistency
@@ -315,7 +529,7 @@ end
 
 function TeamData.unitCache(self: TeamData, unitType: any): any?
 	local byType = self.unitsByType
-	if byType == nil or #byType <= unitType.id or byType[unitType.id + 1] == nil then
+	if byType == nil or #byType <= unitType.id or not byType[unitType.id + 1] then
 		return nil
 	end
 	return byType[unitType.id + 1]
@@ -412,8 +626,15 @@ function TeamData.toString(self: TeamData): string
 	return "TeamData{cores=" .. tostring(self.cores) .. ", team=" .. tostring(self.team) .. "}"
 end
 
-function Teams.destroyPayload(_build: any)
-	notPorted("net")
+-- Called from the server only.
+function Teams.destroyPayload(build: any)
+	if build ~= nil and unitPayload().instanceOf(build:getPayload()) then
+		local unit = build:takePayload()
+		if unitPayload().instanceOf(unit) then
+			unit:dump()
+			unit.unit:killed()
+		end
+	end
 end
 
 -- Represents a block made by this team that was destroyed somewhere on the map. This does not include deconstructed

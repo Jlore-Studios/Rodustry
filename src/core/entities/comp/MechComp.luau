@@ -16,6 +16,7 @@ local PosComp = require("./PosComp")
 local Time = require("../../arc/util/Time")
 local Tmp = require("../../arc/util/Tmp")
 local UnitComp = require("./UnitComp")
+local lazy = require("../../java/lazy")
 
 local f32 = Num.f32
 -- Vars.tilesize
@@ -44,9 +45,9 @@ MechComp.component = {
 	replace = { drownFloor = true, rotateMove = true },
 }
 
-local function vars(): any
+local vars = lazy(function(): any
 	return (require :: any)("../../Vars")
-end
+end)
 
 function MechComp.update(entity: any)
 	local Vars = vars()
