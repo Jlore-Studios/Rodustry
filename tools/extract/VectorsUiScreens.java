@@ -121,6 +121,8 @@ public class VectorsUiScreens{
         final ObjectMap<String, Floatc> ops = new ObjectMap<>();
         final StringBuilder told = new StringBuilder();
         Cons<Table> build;
+        /** Whether to write the scene's whole tree, as a dialog's case needs, and not only the table's. */
+        boolean whole;
         Object[] steps;
     }
 
@@ -139,9 +141,10 @@ public class VectorsUiScreens{
         root.setFillParent(true);
         Core.scene.add(root);
         c.build.get(root);
+        Element shown = c.whole ? Core.scene.root : root;
         StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
         count = 0;
-        tree(root);
+        tree(shown);
         for(int i = 0; i < c.steps.length; i += 2){
             String name = (String)c.steps[i];
             float n = ((Number)c.steps[i + 1]).floatValue();
@@ -157,7 +160,7 @@ public class VectorsUiScreens{
             }
             count = 0;
             // the scene's whole tree, but for a draw, which changes none of it
-            String now = name.equals("draw") ? "null" : tree(root);
+            String now = name.equals("draw") ? "null" : tree(shown);
             out.add("[" + str(name) + ", " + str(bits(n)) + ", " + now + ", " + str(drawn.toString()) + ", " + str(c.told.toString()) + "]");
         }
         return out.toString();

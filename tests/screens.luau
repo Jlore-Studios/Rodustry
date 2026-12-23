@@ -298,7 +298,14 @@ local function pointer(e: any, kind: any)
 end
 
 -- A case's steps. build(root) builds it, and ops are its own steps, each given a number. told: what its listeners told.
-function screens.play(steps: { any }, build: (any) -> (), ops: { [string]: (number) -> () }, told: { string }?)
+-- whole: whether the trees are the scene's, as a dialog's are, and not only the root table's.
+function screens.play(
+	steps: { any },
+	build: (any) -> (),
+	ops: { [string]: (number) -> () },
+	told: { string }?,
+	whole: boolean?
+)
 	local core = Core :: any
 	local names = screens.names()
 	core.scene = Scene.new()
@@ -308,9 +315,10 @@ function screens.play(steps: { any }, build: (any) -> (), ops: { [string]: (numb
 	root:setFillParent(true)
 	core.scene:add(root)
 	build(root)
+	local shown = if whole then core.scene.root else root
 	table.clear(order)
 	count = 0
-	follow(root)
+	follow(shown)
 	for i, step in steps do
 		local name, n = step[1], Num.intBitsToFloat(Num.int32(tonumber(step[2]) :: number))
 		local where = `step {i - 1}, {name} {n}`
@@ -333,7 +341,7 @@ function screens.play(steps: { any }, build: (any) -> (), ops: { [string]: (numb
 		end
 		if step[3] ~= nil and type(step[3]) == "table" and step[3].class ~= nil then
 			count = 0
-			tree(names, root, step[3], where)
+			tree(names, shown, step[3], where)
 		end
 		screens.same(table.concat(drawn, ";"), step[4], `{where}: drawn`)
 		assert.equal(table.concat(told or {}), step[5], `{where}: told`)
