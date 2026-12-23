@@ -119,7 +119,8 @@ See [LANES.md](../LANES.md).
     that found mutants the 72 miss, and from 1000 on aimed ones (a dialog dragged and resized, an area of two lines typed
     in). An aimed script stops where upstream itself fails.
   - Mutants that survive are of slice 6's kinds, and: `Dialog`'s clamp to the scene's top, which upstream never drags;
-    `TextButtonStyle.construct` in `CheckBoxStyle`, which only sets what is nil; and a second `floor` of a whole number.
+    `TextButtonStyle.construct` in `CheckBoxStyle`, which only sets what is nil; a second `floor` of a whole number;
+    and in `TextField`, a new password character, which upstream too shows only for what is typed after it.
 
 ## Next
 

@@ -1437,7 +1437,7 @@ public class VectorsUiWidgets{
         // ones that a longer search found to notice what the first don't
         if(longer == null) numbers.addAll(found);
         // dragged dialogs, and areas whose cursors go from line to line
-        numbers.addAll(1000, 1006, 1012, 1018, 1002, 1003, 1008, 1009, 1014, 1015);
+        numbers.addAll(1000, 1006, 1012, 1018, 1002, 1003, 1008, 1009, 1014, 1015, 1200, 1201);
         for(int n = 0; n < numbers.size; n++){
             int script = numbers.get(n);
             boolean aimed = script >= 1000;
@@ -1522,6 +1522,17 @@ public class VectorsUiWidgets{
                         on = op.equals("@focus") ? pick(o -> o instanceof TextField && ((TextField)o).getScene() == scene) : op.equals("@dialog") ? pick(o -> o instanceof Dialog) : dialog;
                         sx = r.nextInt(1400) - 700;
                         sy = r.nextInt(1000) - 500;
+                    }
+                }else if(script >= 1200 && small == null){
+                    // fields that nobody types in: messages at every side, and passwords
+                    if(step < 6){
+                        op = "@make";
+                        k = 3;
+                        m = step;
+                    }else{
+                        op = kind < 40 ? "@draw" : new String[]{"setText:w", "setText:w", "setMessageText:w", "setAlignment:a", "setAlignment:a", "setPasswordMode:z", "setPasswordCharacter:h", "setStyle:S", "getPrefHeight:"}[r.nextInt(9)];
+                        on = objects.select(o -> o instanceof TextField).random(rand);
+                        if(op.equals("setText:w") && kind < 85) text = "";
                     }
                 }else if(aimed && typing && small == null){
                     text = aimedWords[r.nextInt(aimedWords.length)];
