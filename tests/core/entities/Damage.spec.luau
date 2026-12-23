@@ -4,6 +4,7 @@
 -- which of them each kind of area damage reaches, in what order and by how much, and what each search finds.
 
 local assert = require("../../assert")
+local keep = require("../../keep")
 local bullets = require("../../bullets")
 local Bullet: any = require("../../../src/core/entities/Bullet")
 local BulletType = require("../../../src/core/entities/bullet/BulletType")
@@ -177,7 +178,7 @@ local function replayAsk(ask: any, i: number, bulletType: any): { any }
 	}
 end
 
-return {
+return keep({}, {
 	["random worlds are damaged and searched as Java's are"] = bullets.headless(function()
 		bullets.listen(EventType.UnitDamageEvent, function(e: any)
 			bullets.log("damaged", indexOf(e.unit))
@@ -625,4 +626,4 @@ return {
 		Vars.indexer = nil
 		assert.truthy(ok, err)
 	end),
-}
+})

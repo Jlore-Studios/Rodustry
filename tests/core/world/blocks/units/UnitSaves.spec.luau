@@ -5,6 +5,7 @@
 -- written again, must give Java's bytes.
 
 local assert = require("../../../../assert")
+local keep = require("../../../../keep")
 local fs = require("@lune/fs")
 local json = require("../../../../../tools/json")
 local payloadreplay = require("../../../../payloadreplay")
@@ -28,4 +29,4 @@ for _, scenario in scenarios do
 		end
 		else saves
 end
-return tests
+return keep({}, tests)

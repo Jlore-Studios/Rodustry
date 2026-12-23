@@ -7,6 +7,7 @@
 -- The units are upstream's classes, assembled from the ported components (src/core/gen/EntityMapping.luau).
 
 local assert = require("../../assert")
+local keep = require("../../keep")
 local parity = require("../../../tools/content/parity")
 local statshape = require("../../statshape")
 local units = require("../../units")
@@ -245,7 +246,7 @@ local function newSegment(): any
 	return u
 end
 
-return {
+return keep({}, {
 	["every type makes and spawns Java's units, with Java's controllers"] = function()
 		withUnits(function()
 			local commands = Vars.content:unitCommands()
@@ -686,4 +687,4 @@ return {
 			end)
 		end)
 	end,
-}
+})

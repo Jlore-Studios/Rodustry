@@ -1,11 +1,14 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- Attributes (src/core/world/blocks/Attributes.luau) against Attributes.java: get, set, clear, the two adds with
--- Java's float rounding, toString, and growth when attributes are added later.
+-- Java's float rounding, toString, JSON, and growth when attributes are added
+-- later.
 
 local assert = require("../../../assert")
 local Attribute = require("../../../../src/core/world/meta/Attribute")
 local Attributes = require("../../../../src/core/world/blocks/Attributes")
+local Json = require("../../../../src/core/arc/util/serialization/Json")
+local JsonReader = require("../../../../src/core/arc/util/serialization/JsonReader")
 
 return {
 	["get and set read an attribute's slot, defaulting to 0"] = function()
@@ -59,13 +62,19 @@ return {
 		Attribute.map:remove("specattr")
 	end,
 
-	["write and read error not yet ported (Arc's Json)"] = function()
+	["JSON holds the ones that aren't 0, and reading sets every one"] = function()
+		-- JsonIO.spec.luau holds the text to Java's.
 		local attrs = Attributes.new()
-		assert.errors(function()
-			attrs:write(nil)
-		end, "not yet ported")
-		assert.errors(function()
-			attrs:read(nil, nil)
-		end, "not yet ported")
+		attrs:set(Attribute.water, 0.5)
+		attrs:set(Attribute.heat, 2)
+		local text = Json.new():toJson(attrs)
+		assert.equal(text, "{heat:2,water:0.5}")
+		local back = Json.new():fromJson(Attributes, text)
+		assert.equal(back:get(Attribute.heat), 2)
+		assert.equal(back:get(Attribute.water), 0.5)
+		assert.equal(back:get(Attribute.oil), 0)
+		back:read(nil, JsonReader.new():parse("{oil:3}"))
+		assert.equal(back:get(Attribute.heat), 0)
+		assert.equal(back:get(Attribute.oil), 3)
 	end,
 }
