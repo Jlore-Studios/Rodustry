@@ -8,15 +8,12 @@
 -- first ones, every sixteenth and the last, each with the hash up to it, so a failure says where the two part.
 
 local assert = require("../../assert")
-local fs = require("@lune/fs")
-local json = require("../../../tools/json")
 local Angles = require("../../../src/core/arc/math/Angles")
 local Blocks = require("../../../src/core/content/Blocks")
 local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
 local BuildWeapon = require("../../../src/core/type/weapons/BuildWeapon")
 local BulletType = require("../../../src/core/entities/bullet/BulletType")
 local Bullets = require("../../../src/core/content/Bullets")
-local Color = require("../../../src/core/arc/graphics/Color")
 local Effect = require("../../../src/core/entities/Effect")
 local Mathf = require("../../../src/core/arc/math/Mathf")
 local MineWeapon = require("../../../src/core/type/weapons/MineWeapon")
@@ -34,75 +31,13 @@ local Vars = require("../../../src/core/Vars")
 local Vec2 = require("../../../src/core/arc/math/geom/Vec2")
 local Weapon = require("../../../src/core/type/Weapon")
 local World = require("../../../src/core/core/World")
+local units = require("../../units")
 
 local f32 = Num.f32
-local scratch = buffer.create(4)
-
-local function bits(v: any): number
-	if type(v) == "boolean" then
-		return if v then 1 else 0
-	end
-	buffer.writef32(scratch, 0, v)
-	return buffer.readi32(scratch, 0)
-end
-
-local function float(b: number): number
-	buffer.writei32(scratch, 0, b)
-	return buffer.readf32(scratch, 0)
-end
+local bits, float, row = units.bits, units.float, units.row
 
 -- What a row is: its first value.
-local CREATE, EFFECT, APPLY, MOUNT, UNIT, BULLET, HEAL, REMOVE, DRAWS = 1, 2, 3, 4, 5, 6, 7, 8, 9
-
-type Log = { hash: number, rows: number, kept: { [number]: { any } }, bad: string? }
-
-local log: Log = nil :: any
-local owner: any = nil
-
-local function mul32(a: number, b: number): number
-	local low = bit32.band(a, 0xffff) * b
-	local high = bit32.band(bit32.rshift(a, 16) * b, 0xffff)
-	return bit32.band(low + high * 65536, 0xffffffff)
-end
-
--- Each value is an int already: floats go through bits first.
-local function row(...: number)
-	local values = { ... }
-	for i, value in values do
-		buffer.writei32(scratch, 0, value)
-		values[i] = value
-		for b = 0, 3 do
-			log.hash = mul32(bit32.bxor(log.hash, buffer.readu8(scratch, b)), 0x01000193)
-		end
-	end
-	local want = log.kept[log.rows]
-	if want ~= nil and log.bad == nil then
-		if table.concat(want[3], ",") ~= table.concat(values, ",") then
-			log.bad = `row {log.rows}: expected {table.concat(want[3], ",")}\n      got {table.concat(values, ",")}`
-		elseif bit32.band(want[2], 0xffffffff) ~= log.hash then
-			log.bad = `a row before row {log.rows}, after the last one kept`
-		end
-	end
-	log.rows += 1
-end
-
-local function probeEffect(code: number): any
-	return {
-		-- at(x, y, rotation, color, data), at(x, y, rotation, data) and at(x, y, color)
-		at = function(_self: any, x: number, y: number, rotation: any, color: any, data: any)
-			if type(rotation) == "table" then
-				rotation, color = 0, rotation
-			elseif color ~= nil and getmetatable(color) ~= Color then
-				color, data = nil, color
-			end
-			local kind = if data == nil then 0 elseif data == owner then 1 elseif getmetatable(data) == Vec2 then 2 else 3
-			row(EFFECT, code, bits(x), bits(y), bits(rotation or 0), Num.int32((color or Color.white):rgba8888()), kind)
-			if kind == 2 then
-				row(EFFECT, bits(data.x), bits(data.y))
-			end
-		end,
-	}
-end
+local CREATE, APPLY, MOUNT, UNIT, BULLET, HEAL, REMOVE, DRAWS = 1, 3, 4, 5, 6, 7, 8, 9
 
 local Probe = {}
 Probe.__index = Probe
@@ -181,10 +116,10 @@ end
 
 local function probeBulletType(from: any, life: number): any
 	local out = from:copy()
-	out.shootEffect = probeEffect(1)
-	out.smokeEffect = probeEffect(2)
-	out.chargeEffect = probeEffect(3)
-	out.hitEffect = probeEffect(4)
+	out.shootEffect = units.probeEffect(1)
+	out.smokeEffect = units.probeEffect(2)
+	out.chargeEffect = units.probeEffect(3)
+	out.hitEffect = units.probeEffect(4)
 	out.create = function(
 		self: any,
 		by: any,
@@ -342,10 +277,7 @@ local function run(caseSeed: number, weapons: { any }, ticks: number, want: any,
 	local rand = Rand.new(caseSeed)
 	Mathf.rand:setSeed(caseSeed + 1)
 	Time.clear()
-	log = { hash = 0x811c9dc5, rows = 0, kept = {}, bad = nil }
-	for _, kept in want.kept do
-		log.kept[kept[1]] = kept
-	end
+	local log = units.startLog(want)
 	local unit = probe({ "UnitComp", "HealthComp" }, {
 		vel = Vec2.new(),
 		team = Team.sharded,
@@ -359,7 +291,7 @@ local function run(caseSeed: number, weapons: { any }, ticks: number, want: any,
 	for i, weapon in weapons do
 		unit.mounts[i] = weapon.mountType(weapon)
 	end
-	owner = unit
+	units.owner = unit
 	for i = 0, ticks - 1 do
 		step(rand, unit, i)
 		if each ~= nil then
@@ -375,10 +307,7 @@ local function run(caseSeed: number, weapons: { any }, ticks: number, want: any,
 	end
 	row(DRAWS, Mathf.rand:nextInt())
 	Time.clear()
-	if log.bad == nil and (log.rows ~= want.rows or log.hash ~= bit32.band(want.hash, 0xffffffff)) then
-		return `{log.rows} rows of {want.rows}, and the hash differs after the last one kept`
-	end
-	return log.bad
+	return units.endLog(want)
 end
 
 -- Runs the cases with the clock, the content and Effect.shake (the renderer's) replaced, and puts them back.
@@ -405,20 +334,7 @@ local function withGame(body: () -> ())
 	end
 end
 
-local function read(name: string): any
-	return json.decode(fs.readFile(`data/upstream/vectors/units-{name}.json`))
-end
-
--- Sets the fields a case notes: true or false, [0, an int] or [1, a float's bits].
-local function setAll(on: any, fields: { [string]: any })
-	for name, value in fields do
-		if type(value) == "table" then
-			on[name] = if value[1] == 1 then float(value[2]) else value[2]
-		else
-			on[name] = value
-		end
-	end
-end
+local read, setAll = units.read, units.setAll
 
 local KINDS: { [string]: any } = {
 	plain = Weapon,
@@ -443,7 +359,7 @@ return {
 				for i = 0, unitType.weapons.size - 1 do
 					local copy = unitType.weapons:get(i):copy()
 					copy.bullet = probeBulletType(copy.bullet, 60)
-					copy.ejectEffect = probeEffect(5)
+					copy.ejectEffect = units.probeEffect(5)
 					table.insert(weapons, copy)
 				end
 				assert.equal(#weapons, case.weapons, case.unit)
@@ -464,7 +380,7 @@ return {
 				setAll(bulletType, case.bullet)
 				local weapon = KINDS[case.kind].new()
 				weapon.bullet = bulletType
-				weapon.ejectEffect = probeEffect(5)
+				weapon.ejectEffect = units.probeEffect(5)
 				setAll(weapon, case.weapon)
 				weapon.shoot = ShootAlternate.new(0)
 				setAll(weapon.shoot, case.shoot)
@@ -482,9 +398,9 @@ return {
 							return not target:within(x, y, f32(range * 1.5))
 						end
 					elseif case.kind == "defense" then
-						weapon.beamEffect = probeEffect(6)
+						weapon.beamEffect = units.probeEffect(6)
 					elseif case.kind == "repair" then
-						weapon.healEffect = probeEffect(6)
+						weapon.healEffect = units.probeEffect(6)
 					end
 					local enemies = case.kind == "defense" or case.kind == "defenseBullet"
 					local made: any
