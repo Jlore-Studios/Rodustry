@@ -54,7 +54,7 @@ if command == "check" or command == "settle" then
 	for _, name in chosen do
 		local scenarioPath, expectedPath = `{SCENARIOS}/{name}.json`, `{EXPECTED}/{name}.json`
 		local java = if fs.isFile(expectedPath) then read(expectedPath) else nil
-		local verdict = lib.judge(name, read(scenarioPath), java, tolerances)
+		local verdict = lib.judge(name, lib.read(fs.readFile(scenarioPath)), java, tolerances)
 		if verdict.status == "stale" and command == "settle" then
 			local text, found = string.gsub(fs.readFile(scenarioPath), '\n%s*"pending": "[^\n]*",', "", 1)
 			if found == 1 then
@@ -92,7 +92,7 @@ elseif command == "coverage" then
 	end
 elseif command == "luau" and process.args[2] then
 	local name = process.args[2]
-	for _, sample in lib.run(name, read(`{SCENARIOS}/{name}.json`)).samples do
+	for _, sample in lib.run(name, lib.read(fs.readFile(`{SCENARIOS}/{name}.json`))).samples do
 		print(lib.show(sample))
 	end
 else

@@ -8,8 +8,9 @@
 -- still porting says so ("pending" in its file), and judge() holds it to that: it must still fail, so a pending mark
 -- can't outlive its reason.
 local fs = require("@lune/fs")
-local BlockIndexer = require("../../src/core/ai/BlockIndexer")
 local Blocks = require("../../src/core/content/Blocks")
+local EntityGroup = require("../../src/core/entities/EntityGroup")
+local Groups: any = require("../../src/core/gen/Groups")
 local ContentType = require("../../src/core/ctype/ContentType")
 local Host = require("../../src/api/Host")
 local Logic = require("../../src/core/core/Logic")
@@ -23,8 +24,8 @@ local Rules = require("../../src/core/game/Rules")
 local Team = require("../../src/core/game/Team")
 local Time = require("../../src/core/arc/util/Time")
 local Vars = require("../../src/core/Vars")
-local World = require("../../src/core/core/World")
 local digest = require("./digest")
+local json = require("../json")
 local listeners = require("../listeners")
 
 local lib = {}
@@ -119,11 +120,10 @@ local logic: Logic.Logic? = nil
 -- The content the last launch made: another user of the port in this process may have replaced it since, in Vars or in
 -- the static fields (Blocks.air).
 local launched: any = nil
--- The harness's own world. It is Vars.world only while a scenario runs: other users of the port in this process, the
--- specs, start without one.
-local ownWorld: any = nil
--- Its block indexer, the same way.
-local ownIndexer: any = nil
+-- The harness's own world and what goes with it, by their names in Vars. They are there only while a scenario runs:
+-- other users of the port in this process, the specs, start without a world.
+local WORLD_FIELDS = { "world", "universe", "spawner", "indexer", "pathfinder", "controlPath", "fogControl" }
+local own: { [string]: any } = {}
 -- What those and the logic listen to, only while a scenario runs.
 local ownListeners: listeners.Listeners = {}
 
@@ -134,10 +134,12 @@ local function launch(): Logic.Logic
 		Vars.content:createBaseContent()
 		Vars.content:init()
 		local _, registered = listeners.capture(function()
-			ownWorld = World.new()
-			ownIndexer = BlockIndexer.new()
+			Vars.initWorld()
 			logic = Logic.new()
 		end)
+		for _, field in WORLD_FIELDS do
+			own[field], (Vars :: any)[field] = (Vars :: any)[field], nil
+		end
 		ownListeners = registered
 		launched = Vars.content
 	end
@@ -151,6 +153,14 @@ local function needsWorld(scenario: Scenario): boolean
 end
 
 -- Checks a scenario's shape; errors naming the first thing wrong.
+-- The keys of each object of the scenarios that lib.read read, in their files' order.
+local keys: { [any]: { string } } = setmetatable({}, { __mode = "k" }) :: any
+
+-- A scenario from its file's text.
+function lib.read(text: string): Scenario
+	return json.decode(text, { null = digest.NULL, order = keys })
+end
+
 function lib.validate(name: string, scenario: Scenario)
 	if type(scenario.map) ~= "table" or type(scenario.ticks) ~= "number" or type(scenario.sample) ~= "number" then
 		error(`{name}: needs map, ticks and sample`, 0)
@@ -383,7 +393,7 @@ local function put(b: Object, x: number, y: number)
 end
 
 local function addItems(build: any, items: Object?)
-	-- By item id: JSON's order is lost, and Java's is the file's, so a scenario that depends on it isn't one.
+	-- By item id. Java's order is the file's, but how much there is of each doesn't depend on it.
 	for _, it in Vars.content:items() do
 		local amount = items and items[it.name]
 		if amount then
@@ -400,9 +410,21 @@ local function contents(build: any, b: Object)
 			build.liquids:add(liquid, number(amount))
 		end
 	end
-	for _, it in Vars.content:items() do
-		for _ = 1, b.ammo and b.ammo[it.name] or 0 do
-			build:handleItem(build, it)
+	if b.ammo then
+		-- In the file's order: a turret fires the kind it was given last.
+		local names = keys[b.ammo]
+		if names == nil then
+			local only = next(b.ammo)
+			assert(
+				only and next(b.ammo, only) == nil,
+				"lib.read reads a scenario with several kinds of ammo in a block"
+			)
+			names = { only }
+		end
+		for _, item in names do
+			for _ = 1, b.ammo[item] do
+				build:handleItem(build, named(ContentType.item, "item", item))
+			end
 		end
 	end
 	if b.power then
@@ -654,8 +676,10 @@ end
 -- ParityRun.runScenario(), step for step, in Vars.world.
 local function play(current: any, name: string, scenario: Scenario): Digest
 	current:reset()
-	-- Not yet ported: Groups.updatePooling() here, and entity ids from 0 (EntityGroup's lastId), with the entity groups.
+	Groups.updatePooling()
 	Pools.clear()
+	-- Entity ids start at 0: the last id is Integer.MAX_VALUE - 3.
+	EntityGroup.checkNextId(2147483647 - 3)
 	-- Each scenario starts at game time 0, whatever ran before it, and an hour of clock after it.
 	Time.setInternalTime(0)
 	Time.setDeltaProvider(function()
@@ -744,15 +768,20 @@ end
 function lib.run(name: string, scenario: Scenario): Digest
 	lib.validate(name, scenario)
 	local current = launch()
-	local headless, before, indexer = Vars.headless, Vars.world, Vars.indexer
-	local steps, maxRange = PathClock.maxSteps, PowerNode.maxRange
+	local headless, steps, maxRange = Vars.headless, PathClock.maxSteps, PowerNode.maxRange
+	local before: { [string]: any } = {}
+	for _, field in WORLD_FIELDS do
+		before[field], (Vars :: any)[field] = (Vars :: any)[field], own[field]
+	end
 	-- ParityRun runs headless.
-	Vars.headless, Vars.world, Vars.indexer = true, ownWorld, ownIndexer
+	Vars.headless = true
 	listeners.add(ownListeners)
 	local ok, result = pcall(play, current, name, scenario)
 	listeners.remove(ownListeners)
-	Vars.headless, Vars.world, Vars.indexer = headless, before, indexer
-	PathClock.maxSteps, PowerNode.maxRange = steps, maxRange
+	Vars.headless, PathClock.maxSteps, PowerNode.maxRange = headless, steps, maxRange
+	for _, field in WORLD_FIELDS do
+		(Vars :: any)[field] = before[field]
+	end
 	if not ok then
 		error(result, 0)
 	end

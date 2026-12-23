@@ -170,11 +170,13 @@ local function step(value: any, part: string): any
 		end
 		error(`no method {name}() in the port`, 0)
 	end
-	local field = value[part]
-	if field == nil or type(field) == "function" then
-		field = value[part .. "Field"]
+	-- a turret's rotationField hides Building's rotation, as its float rotation hides the int in Java
+	local renamed = value[part .. "Field"]
+	if renamed ~= nil then
+		return renamed
 	end
-	return field
+	local field = value[part]
+	return if type(field) == "function" then nil else field
 end
 
 local function probe(record: { [string]: any }, probes: Probes, key: string, target: any)

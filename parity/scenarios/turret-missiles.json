@@ -1,6 +1,5 @@
 {
   "about": "A swarmer and a salvo: barrels in turn, bursts, homing missiles, and two kinds of ammo in one.",
-  "pending": "the world's tiles and buildings (world), turrets (defense), damage and bullets (bullets), units (units, ai)",
   "map": {"width": 40, "height": 28, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [
