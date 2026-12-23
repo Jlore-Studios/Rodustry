@@ -39,16 +39,17 @@ renderers' from `tools/extract/VectorsRenderers.java`.
 - Slice 11 (`lane/pathfinding-11-walks`, on slice 10): five parity scenarios of units finding their way. Commanded ones
   on land, on legs and by sea (`path-commands`, `path-legs`, `path-naval`), and waves of ships and of what goes through
   walls or over them (`waves-naval`, `waves-walls`).
-- Slice 12 (`lane/pathfinding-12-astar`, on slice 11 and `lane/bench-01-runner`): `ControlPathfinder.clusterAstar` keeps
-  what it knows of the nodes in buffers, and its file is native. The bench's `serpulo` opens in 1.6 s, not 11.9 s, and
-  its worst tick after that is 0.21 s, not 2.2 s. The worlds end the same.
+- Slice 12 (`lane/pathfinding-12-astar`, on slice 11, merge train 1223-1500 and
+  `lane/bench-04-native`): `ControlPathfinder.clusterAstar` keeps
+  what it knows of the nodes in buffers. The worst tick of the bench's `serpulo` as it opens is
+  1.0 s, from 4.9 s (both on native code, slice 4 of bench). The worlds end the same.
 
 ## Next
 
 Every file of `ai/` that is this lane's is `tested`, and so are the renderers. The coordinator gave the lane performance
 in `src/core/ai`: first the searches, then, if a big order still stalls a tick, a proposal here for spreading requests
-over ticks. After slice 12, `innerAstar` is the first of `serpulo`'s opening by its own time (11 ms a tick, over 206
-calls), then `clusterAstar` (9 ms), and later on `Pathfinder.run` (4 ms a tick) and `getPathPosition` (2 ms).
+over ticks. After slice 12, `innerAstar` is the first of `serpulo`'s opening by its own time, then
+`clusterAstar`; later on it is `Pathfinder.run` and `getPathPosition`.
 
 ## Decisions
 
@@ -138,5 +139,5 @@ calls), then `clusterAstar` (9 ms), and later on `Pathfinder.run` (4 ms a tick) 
 - Two specs of merge train 1223-1230 fail after another in one process, on the train itself too: `ContentParser.spec`
   after `EditorDialogs.spec`, which leaves the interface's icons loaded, and `Fragments.spec` after `PerfCounter.spec`,
   which leaves its times.
-- `api/Players.spec` fails after `Bench.spec` and `Keep.spec` in one process, on `lane/bench-01-runner` too.
+- `api/Players.spec` fails after `Bench.spec` and `Keep.spec` in one process, on bench's branch too.
 - `NetClient.spec` fails after `Scene.spec` in one process, on merge train 1223-1330 too.
