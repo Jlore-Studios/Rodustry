@@ -258,7 +258,7 @@ function dialogs.acting(
 			confirmed()
 		end
 		ui.picker = {
-			show = function(_self: any, color: any, consumer: (any) -> ())
+			showColor = function(_self: any, color: any, consumer: (any) -> ())
 				tell("picker", color:toString())
 				consumer(Color.new(0.25, 0.5, 0.75, 1))
 			end,
