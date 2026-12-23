@@ -95,10 +95,14 @@ export type Rules = {
 	derelictRepair: boolean,
 	-- Whether a gameover can happen at all. Set this to false to implement custom gameover conditions.
 	canGameOver: boolean,
+	-- Whether cores change teams when they are destroyed.
+	coreCapture: boolean,
 	-- Whether reactors melt down and explosive items in blocks explode.
 	reactorExplosions: boolean,
 	-- Whether fire (and neoplasm spread) is enabled.
 	fire: boolean,
+	-- If true, air and ground units target random things each wave instead of only the core/generators.
+	randomWaveAI: boolean,
 	-- EXPERIMENTAL! If true, blocks will update in units and share power.
 	unitPayloadUpdate: boolean,
 	-- How fast unit factories build units.
@@ -239,8 +243,10 @@ function Rules.new(): Rules
 		editor = false,
 		derelictRepair = true,
 		canGameOver = true,
+		coreCapture = false,
 		reactorExplosions = true,
 		fire = true,
+		randomWaveAI = false,
 		unitPayloadUpdate = false,
 		unitBuildSpeedMultiplier = 1,
 		unitCostMultiplier = 1,
