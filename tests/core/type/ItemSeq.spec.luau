@@ -194,6 +194,12 @@ return {
 		assert.equal(#seq.values, Vars.content:items().size)
 	end,
 
+	["only an ItemSeq is an instance of it"] = function()
+		assert.equal(ItemSeq.instanceOf(stocked()), true)
+		assert.equal(ItemSeq.instanceOf({}), false)
+		assert.equal(ItemSeq.instanceOf("copper"), false)
+	end,
+
 	["toString is its Json, printed"] = function()
 		assert.equal(stocked():toString(), "{\ncopper: 10\nlead: 5\n}")
 	end,
