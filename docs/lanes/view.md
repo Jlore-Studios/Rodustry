@@ -155,7 +155,7 @@ See [LANES.md](../LANES.md).
    and the menu's background.
 2. What waited for drawing in other folders and still stops: the units' dust, trails and shadows (`MechComp`, `TankComp`,
    `WaterMoveComp`, `UnderwaterMoveComp`), a builder's drawing (`BuilderComp`), a player's name (`PlayerComp`), the texts of
-   the logic and message blocks, `TechTree`'s and `SectorPreset`'s icons, a schematic's picture. Look at each owner's
+   the logic and message blocks, `TechTree`'s icons, a schematic's picture. Look at each owner's
    newest branch first: some are done there.
 ## For the renderers
 
