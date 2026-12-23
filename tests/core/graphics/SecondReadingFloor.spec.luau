@@ -36,12 +36,17 @@ return keep({ Core, Vars, Log }, {
 			floor.cache[x], floor.dirty[x] = {}, {}
 			for y = 1, CHUNKS do
 				-- A mesh that is on screen wherever the camera is, so that only the range decides.
-				floor.cache[x][y] =
-					{ { x = x - 1, y = y - 1, bounds = {
-						overlaps = function()
-							return true
-						end,
-					} } }
+				floor.cache[x][y] = {
+					{
+						x = x - 1,
+						y = y - 1,
+						bounds = {
+							overlaps = function()
+								return true
+							end,
+						},
+					},
+				}
 				floor.dirty[x][y] = false
 			end
 		end
