@@ -230,7 +230,43 @@ local function logic()
 	end
 end
 
+-- VectorsMapsFilterOptions.offered.
+local function offered()
+	maptiles.withContent()
+	local core, vars = Core :: any, Vars :: any
+	local atlas, headless, icons = core.atlas, vars.headless, {}
+	core.atlas = {
+		isFound = function(_: any, region: any): boolean
+			return region ~= "error"
+		end,
+	}
+	vars.headless = false
+	local wrong = {}
+	for _, block in Vars.content:blocks() do
+		icons[block] = { block.fullIcon }
+		block.fullIcon = if block.id % 4 == 3 then "error" else "white"
+	end
+	local kinds = 0
+	for name, digits in dialogs.vectors(FILE).offered do
+		kinds += 1
+		assert.equal(#digits, Vars.content:blocks().size, name)
+		for _, block in Vars.content:blocks() do
+			local want = string.sub(digits, block.id + 1, block.id + 1) == "1"
+			if (FilterOption :: any)[name](block) ~= want then
+				table.insert(wrong, `{name}({block.name})`)
+			end
+		end
+	end
+	for block, icon in icons do
+		block.fullIcon = icon[1]
+	end
+	core.atlas, vars.headless = atlas, headless
+	assert.equal(kinds, 8)
+	assert.none(wrong, "blocks offered")
+end
+
 return maptiles.spec({
+	["each kind of option offers the blocks with icons that Java's does"] = offered,
 	["a slider shows, sets and tells of its value as Java's does"] = sliders,
 	["a toggle is Java's"] = toggles,
 	["a block is copied, pasted and picked as Java's is"] = function()

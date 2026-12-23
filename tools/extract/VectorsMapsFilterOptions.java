@@ -1,6 +1,6 @@
 // Rodustry: original file (GPL-3.0).
 // The maps lane's vectors for the widgets of the map filters' options (docs/LANES.md): each case builds options into a
-// table, then drags, presses and picks from them in a scene. Written to RODUSTRY_OUT/vectors/filteroptions.json, in the
+// table, then drags, presses and picks from them in a scene. "offered" is which blocks they offer. Written to RODUSTRY_OUT/vectors/filteroptions.json, in the
 // form of VectorsArcDialogs' cases, whose scene, fonts and steps these use, for
 // tests/core/maps/filters/FilterOptions.spec.luau.
 package rodustry;
@@ -261,8 +261,26 @@ public class VectorsMapsFilterOptions{
         cases.add("\"logic\": " + play(logic()));
         Vars.ui = null;
         Sounds.uiBack = back;
+        String offered = offered();
         StringJoiner bundle = new StringJoiner(", ", "{", "}");
         for(int i = 0; i < BUNDLE.length; i += 2) bundle.add(str(BUNDLE[i]) + ": " + str(BUNDLE[i + 1]));
-        return "{\n\"cases\": " + cases + ",\n\"bundle\": " + bundle + ",\n" + fonts + "\"regions\": " + ((Atlas)Core.atlas).made + "\n}\n";
+        return "{\n\"offered\": " + offered + ",\n\"cases\": " + cases + ",\n\"bundle\": " + bundle + ",\n" + fonts + "\"regions\": " + ((Atlas)Core.atlas).made + "\n}\n";
+    }
+
+    /** Which blocks each kind of option offers, when three blocks of four have an icon: a digit for each block, by id. */
+    @SuppressWarnings("unchecked")
+    static String offered() throws Exception{
+        for(Block b : Vars.content.blocks()) b.fullIcon = Core.atlas.find(b.id % 4 == 3 ? "error" : "white");
+        boolean headless = Vars.headless;
+        Vars.headless = false;
+        StringJoiner all = new StringJoiner(",\n", "{\n", "\n}");
+        for(Field f : FilterOption.class.getFields()){
+            if(!Modifier.isStatic(f.getModifiers())) continue;
+            StringBuilder digits = new StringBuilder();
+            for(Block b : Vars.content.blocks()) digits.append(((Boolf<Block>)f.get(null)).get(b) ? 1 : 0);
+            all.add("\"" + f.getName() + "\": \"" + digits + "\"");
+        }
+        Vars.headless = headless;
+        return all.toString();
     }
 }
