@@ -28,7 +28,8 @@ headless and writes `data/upstream/vectors/bullets-<name>.json`.
   driver's bolt arriving, or bursting with its load), which the kinds' mutation run asked for.
 - **Slice 6, `lane/bullets-06-units`** (contains slice 5): bullets that are units, and bullets that leave units behind.
   `bullets-spawns` flies 180 of them on real units, shot by a unit, a turret or no one. A server's `Call.unitSpawn`.
-  Every search is on the game's own `BlockIndexer`.
+  Every search is on the game's own `BlockIndexer`. The entities lane ported `spawnUnit` at the same time (#193), line for
+  line the same: one copy is left, with both lanes' specs.
 
 ## Next
 
@@ -53,6 +54,8 @@ scenarios agree. A difference that a later scenario or a playtest finds in these
 - `Lightning.lastSeed` is a field of the module, so a parity run or a spec can start its lightning where Java's did.
 - A `MassDriverBolt` with frags or a splash never ends in upstream: `hit` calls `despawned`, which hits again. No bolt has
   either, and the port keeps it so.
+- A freed entity takes its next ID as it is freed, so a spec that compares IDs starts with empty pools: flush them with
+  `Groups.updatePooling()`, then `Pools.clear()`.
 - What the base game has no liquid, block or unit for (a liquid with particles) is tested on a changed one, put back after.
 
 ## Mutants that change nothing
@@ -80,7 +83,9 @@ item, since copper neither burns nor blasts; `LiquidBulletType`'s signs of the f
 drawing: `ContinuousLaserBulletType`'s 1 past the fade, which is clamped to 1, `LaserBulletType`'s side angle by -1 or 1,
 and roundings, since Java's draws are written with four decimals.
 
-Bullets that are units: `EmpBulletType`'s roundings of whole numbers and of the healed share. The rest of the drawing:
+Bullets that are units: `EmpBulletType`'s roundings of whole numbers and of the healed share. `BulletType`'s roundings in
+`estimateDPS` and of a frag's angle, of a place a unit is then set to, a `cachedDps` of 0 against -1, and a
+`missileAccelTime` between 0 and 1, which no unit has. The rest of the drawing:
 `BulletComp.draw`'s last `Draw.reset()`, which follows draws that reset, and a liquid's light at the edge of its alpha.
 
 ## In a cloud container
