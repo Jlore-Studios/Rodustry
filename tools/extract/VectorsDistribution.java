@@ -504,6 +504,102 @@ public class VectorsDistribution{
             return this;
         }
 
+        /** Whether operations run as a client's, which makes effects. */
+        boolean seen;
+        final StringJoiner shown(){
+            return new StringJoiner(", ", "[", "]");
+        }
+
+        /** The parts of a client that a world tells what changed: these don't listen. Made without their constructors. */
+        static class NoBlocks extends BlockRenderer{
+            @Override public void recacheBuilding(BuildingCacheLayer layer, Tile tile){}
+            @Override public void invalidateTile(Tile tile){}
+            @Override public void updateShadow(Building build){}
+            @Override public void updateShadowTile(Tile tile){}
+            @Override public void recacheWall(Tile tile){}
+            @Override public void removeFloorIndex(Tile tile){}
+            @Override public void addFloorIndex(Tile tile){}
+            @Override public void removeOverlayIndex(Tile tile){}
+            @Override public void addOverlayIndex(Tile tile){}
+        }
+
+        static class NoMinimap extends MinimapRenderer{
+            @Override public void update(Tile tile){}
+        }
+
+        static class NoSound extends mindustry.audio.SoundControl{
+            @Override public void addAmbientSource(mindustry.audio.AmbientSource source){}
+            @Override public void loop(arc.audio.Sound sound, Position pos, float volume){}
+            @Override public void loop(arc.audio.Sound sound, Position pos, float volume, float pitch){}
+        }
+
+        interface Body{
+            void run() throws Exception;
+        }
+
+        static final Map<Effect, String> effectNames = new IdentityHashMap<>();
+
+        /** Runs the body as a client that sees everything would, if this scenario is seen, and logs in out the effects it
+         * made and what buildings sounded as they died. The effects are gone after it. */
+        void look(StringJoiner out, Body body) throws Exception{
+            if(!seen){
+                body.run();
+                return;
+            }
+            if(effectNames.isEmpty()) for(Field f : mindustry.content.Fx.class.getFields()) if(f.get(null) instanceof Effect e) effectNames.put(e, f.getName());
+            arc.graphics.Camera camera = Core.camera;
+            Map<Block, arc.audio.Sound> sounds = new IdentityHashMap<>();
+            for(Building b : all()){
+                if(sounds.containsKey(b.block)) continue;
+                sounds.put(b.block, b.block.destroySound);
+                b.block.destroySound = new arc.audio.Sound(){
+                    @Override
+                    public int at(float x, float y, float pitch, float volume){
+                        out.add("[\"destroyed\", " + bits(x) + ", " + bits(y) + ", " + bits(pitch) + ", " + bits(volume) + "]");
+                        return 0;
+                    }
+                };
+            }
+            View.show(true, null);
+            player = null;
+            View.set(View.view, "enableEffects", true);
+            View.set(View.view, "blocks", View.unsafe(NoBlocks.class));
+            View.set(View.view, "minimap", View.unsafe(NoMinimap.class));
+            View.set(control, "sound", View.unsafe(NoSound.class));
+            View.set(View.view, "shakeIntensity", 0f);
+            View.set(View.view, "shakeTime", 0f);
+            Core.camera = new arc.graphics.Camera();
+            Core.camera.width = Core.camera.height = 10000f;
+            headless = false;
+            try{
+                body.run();
+            }finally{
+                headless = true;
+                Core.camera = camera;
+                sounds.forEach((block, sound) -> block.destroySound = sound);
+                View.show(false, null);
+            }
+            for(EffectState e : Groups.effect.copy(new Seq<>())){
+                out.add("[" + quote(effectNames.get(e.effect)) + ", " + bits(e.x) + ", " + bits(e.y) + ", " + bits(e.rotation) + ", " + (e.color.rgba() & 0xffffffffL) + ", " + bits(e.lifetime) + "]");
+                e.remove();
+            }
+            float shook = (Float)field(View.view, "shakeIntensity");
+            if(shook != 0f) out.add("[\"shake\", " + bits(shook) + ", " + bits((Float)field(View.view, "shakeTime")) + "]");
+        }
+
+        /** Whether operations run as a client's from here on. Not where anything dies for good: its decal draws from the
+         * world's random numbers, which the port's don't. */
+        void seen(boolean on){
+            seen = on;
+            for(Building b : all()) b.wasVisible = on;
+            op("seen", "\"on\": " + on);
+        }
+
+        /** What lies over a tile, and how many spawns waves have. */
+        void overlay(int x, int y){
+            op("overlay", at(x, y) + ", \"overlay\": " + quote(world.tile(x, y).overlay().name) + ", \"spawns\": " + spawner.getSpawns().size);
+        }
+
         void op(String name, String args){
             if(!first) json.append(",\n");
             first = false;
@@ -610,25 +706,30 @@ public class VectorsDistribution{
         }
 
         /** Offers one item from a building to another as a conveyor does: if it accepts it, it handles it. */
-        void offer(int sx, int sy, int x, int y, String item, int times){
+        void offer(int sx, int sy, int x, int y, String item, int times) throws Exception{
             Building from = build(sx, sy), to = build(x, y);
             Item i = (Item)named(ContentType.item, item);
-            StringJoiner results = new StringJoiner(", ", "[", "]");
-            for(int n = 0; n < times; n++){
-                boolean accepted = to.acceptItem(from, i);
-                if(accepted) to.handleItem(from, i);
-                results.add(accepted + "");
-            }
-            op("offer", "\"sx\": " + sx + ", \"sy\": " + sy + ", " + at(x, y) + ", \"item\": " + quote(item) + ", \"out\": " + results);
+            StringJoiner results = new StringJoiner(", ", "[", "]"), fx = shown();
+            look(fx, () -> {
+                for(int n = 0; n < times; n++){
+                    boolean accepted = to.acceptItem(from, i);
+                    if(accepted) to.handleItem(from, i);
+                    results.add(accepted + "");
+                }
+            });
+            op("offer", "\"fx\": " + fx + ", " + "\"sx\": " + sx + ", \"sy\": " + sy + ", " + at(x, y) + ", \"item\": " + quote(item) + ", \"out\": " + results);
         }
 
         /** What a unit drops into a building: as much of a stack as it takes. */
-        void stack(int x, int y, String item, int amount){
+        void stack(int x, int y, String item, int amount) throws Exception{
             Building b = build(x, y);
             Item i = (Item)named(ContentType.item, item);
             int accepted = b.acceptStack(i, amount, null);
-            if(accepted > 0) b.handleStack(i, accepted, null);
-            op("stack", at(x, y) + ", \"item\": " + quote(item) + ", \"amount\": " + amount + ", \"out\": " + accepted);
+            StringJoiner fx = shown();
+            look(fx, () -> {
+                if(accepted > 0) b.handleStack(i, accepted, null);
+            });
+            op("stack", "\"fx\": " + fx + ", " + at(x, y) + ", \"item\": " + quote(item) + ", \"amount\": " + amount + ", \"out\": " + accepted);
         }
 
         /** What logic's setprop does with an item. */
@@ -754,16 +855,18 @@ public class VectorsDistribution{
         /** Runs n ticks of the given delta, sampling every so many (and at the last). */
         void step(int n, int every, float delta) throws Exception{
             Time.setDeltaProvider(() -> delta);
-            StringJoiner samples = new StringJoiner(",\n", "[\n", "\n]");
+            StringJoiner samples = new StringJoiner(",\n", "[\n", "\n]"), fx = shown();
             for(int i = 1; i <= n; i++){
                 tick++;
                 state.tick += delta;
                 state.updateId++;
-                Time.update();
-                updateEntities();
+                look(fx, () -> {
+                    Time.update();
+                    updateEntities();
+                });
                 if(i % every == 0 || i == n) samples.add("{\"tick\": " + tick + ", \"builds\": " + sample() + "}");
             }
-            op("step", "\"n\": " + n + ", \"every\": " + every + ", \"delta\": " + bits(delta) + ", \"samples\": " + samples);
+            op("step", "\"fx\": " + fx + ", \"n\": " + n + ", \"every\": " + every + ", \"delta\": " + bits(delta) + ", \"samples\": " + samples);
             String draws = View.draws(this);
             if(draws != null) op("draws", draws);
         }
@@ -843,11 +946,12 @@ public class VectorsDistribution{
         }
 
         /** A blow from a team: a building it breaks is gone, or a captured core the team's. */
-        void hit(int x, int y, Team team, float amount){
+        void hit(int x, int y, Team team, float amount) throws Exception{
             wake();
-            build(x, y).damage(team, amount);
+            StringJoiner fx = shown();
+            look(fx, () -> build(x, y).damage(team, amount));
             settle();
-            op("hit", at(x, y) + ", \"team\": " + team.id + ", \"amount\": " + bits(amount));
+            op("hit", "\"fx\": " + fx + ", " + at(x, y) + ", \"team\": " + team.id + ", \"amount\": " + bits(amount));
         }
 
         /** What a core draws at points of its launch and landing, where the camera goes, and the dust it throws up. */
@@ -868,7 +972,7 @@ public class VectorsDistribution{
                 }
             };
             View.set(View.view, "launchAnimator", core);
-            StringJoiner shows = new StringJoiner(",\n", "[", "]"), timers = new StringJoiner(", ", "[", "]");
+            StringJoiner shows = new StringJoiner(",\n", "[", "]"), timers = shown(), fx = shown();
             int[] colors = {0, 0xffffff80, 0x4a6b8cff};
             for(int i = 0; i < 16; i++){
                 boolean launching = i % 2 == 0;
@@ -889,7 +993,11 @@ public class VectorsDistribution{
             Time.delta = 1.3f;
             for(float time = duration; time > 0f; time -= 4f){
                 View.set(View.view, "landTime", time);
-                core.updateLaunch();
+                look(fx, () -> {
+                    renderer = View.view;
+                    core.updateLaunch();
+                });
+                renderer = View.view;
                 timers.add(bits(((Float)field(core, "landParticleTimer"))));
             }
             Time.delta = 1f;
@@ -901,7 +1009,7 @@ public class VectorsDistribution{
             Draw.reset();
             Draw.scl = scl;
             Draw.z(layer);
-            op("launch", at(x, y) + ", \"shows\": " + shows + ", \"timers\": " + timers);
+            op("launch", "\"fx\": " + fx + ", " + at(x, y) + ", \"shows\": " + shows + ", \"timers\": " + timers);
         }
 
         /** The belts look at their neighbors as a client's do, and power is short; then what every building draws. */
@@ -1152,6 +1260,7 @@ public class VectorsDistribution{
             s.place("item-void", 12, y, 0);
             s.place("conveyor", 9, y + 1, 1);
         }
+        s.seen(true);
         s.step(200, 10, 1f);
         s.stack(6, 5, "copper", 4);
         s.stack(6, 12, "lead", 4);
@@ -1237,7 +1346,8 @@ public class VectorsDistribution{
             s.config(3, y, content.item("copper"));
             for(int x = 4; x < 9; x++) s.place(name, x, y, 0);
             for(int x = 10; x < 14; x++) s.place(name, x, y, 0);
-            s.step(20, 4, 1f);
+            s.seen(true);
+        s.step(20, 4, 1f);
             s.place(name, 9, y, 0);
             s.step(40, 4, 1f);
             s.place(name, 14, y, 1);
@@ -1333,7 +1443,7 @@ public class VectorsDistribution{
     }
 
     /** Something a unit, a neighbor, an overdrive projector or logic does to a building. */
-    static void poke(Scenario s, java.util.Random rand, int x, int y){
+    static void poke(Scenario s, java.util.Random rand, int x, int y) throws Exception{
         Building b = world.build(x, y);
         String item = mixed[rand.nextInt(mixed.length)];
         // Half the time an item it already holds.
@@ -1786,6 +1896,8 @@ public class VectorsDistribution{
         s.place("core-shard", 5, 5, 0);
         s.place("core-foundation", 14, 9, 0, Team.crux);
         s.place("core-nucleus", 28, 9, 0);
+        s.step(7, 7, 1.3f);
+        s.seen(true);
         s.launch(5, 5);
         s.launch(14, 9);
         s.launch(28, 9);
@@ -1795,28 +1907,50 @@ public class VectorsDistribution{
         // A core that changes sides as it falls, then can't be hurt for a while; and one that is just gone.
         s = start("cores falling", 40, 24);
         s.rule("coreCapture", true);
-        s.place("core-shard", 10, 10, 0);
-        s.items(10, 10, "copper", 900);
-        s.items(10, 10, "coal", 300);
-        s.place("container", 12, 10, 0);
-        s.place("conveyor", 10, 13, 3);
-        s.place("conveyor", 7, 10, 0);
+        s.place("core-shard", 10, 9, 0);
+        s.items(10, 9, "copper", 900);
+        s.items(10, 9, "coal", 300);
+        s.place("container", 12, 9, 0);
+        s.place("conveyor", 10, 12, 3);
+        s.place("conveyor", 7, 9, 0);
         s.place("core-foundation", 28, 12, 0, Team.crux);
         s.items(28, 12, "lead", 700);
-        s.sense(10, 10, LAccess.maxUnits, LAccess.itemCapacity);
+        s.sense(10, 9, LAccess.maxUnits, LAccess.itemCapacity);
         s.sense(28, 12, LAccess.maxUnits);
+        s.seen(true);
         s.step(4, 2, 1f);
-        s.hit(10, 10, Team.crux, 300f);
+        s.hit(10, 9, Team.crux, 300f);
         s.step(2, 1, 1f);
-        s.hit(10, 10, Team.crux, 100000f);
-        s.sense(10, 10, LAccess.maxUnits, LAccess.itemCapacity);
-        s.step(6, 2, 1f);
-        s.hit(10, 10, Team.sharded, 100000f);
+        s.hit(10, 9, Team.crux, 100000f);
+        s.sense(10, 9, LAccess.maxUnits, LAccess.itemCapacity);
+        s.step(40, 10, 1f);
+        s.hit(10, 9, Team.sharded, 100000f);
         s.step(4, 2, 1f);
+        s.seen(false);
         s.rule("coreCapture", false);
         s.rule("damageExplosions", false);
         s.hit(28, 12, Team.sharded, 100000f);
-        s.step(6, 2, 1f);
+        s.step(40, 10, 1f);
+        s.reread();
+        out.add(s.end());
+
+        // The wave team's last core of a sector leaves a spawn, but not its last but one, nor a core of the player's.
+        s = start("sector cores falling", 40, 24);
+        s.campaign(10);
+        s.place("core-shard", 6, 9, 0);
+        s.place("core-shard", 14, 11, 0);
+        s.place("core-shard", 22, 9, 0, Team.crux);
+        s.place("core-foundation", 32, 12, 0, Team.crux);
+        int[][] fall = {{14, 11}, {22, 9}, {32, 12}, {6, 9}};
+        for(int[] at : fall){
+            s.hit(at[0], at[1], Team.derelict, 100000f);
+            s.overlay(at[0], at[1]);
+            s.step(3, 3, 1f);
+        }
+        s.place("core-shard", 22, 9, 0, Team.crux);
+        s.hit(22, 9, Team.derelict, 100000f);
+        s.overlay(22, 9);
+        s.step(30, 10, 1f);
         s.reread();
         out.add(s.end());
 
@@ -1853,7 +1987,8 @@ public class VectorsDistribution{
             s.stack(24, 8, "coal", 50);
             s.stack(8, 10, "lead", 5000);
             s.stack(8, 20, "titanium", 5000);
-            s.step(10, 5, 1f);
+            s.seen(true);
+        s.step(10, 5, 1f);
             s.rule("coreIncinerates", true);
         }
         s.rule("onlyDepositCore", true);
@@ -1932,6 +2067,7 @@ public class VectorsDistribution{
         s.place("router", 10, 8, 0);
         s.place("router", 10, 20, 0, Team.crux);
         s.place("router", 27, 8, 0);
+        s.seen(true);
         s.offer(10, 8, 8, 8, "copper", 5);
         s.offer(10, 20, 8, 20, "titanium", 5);
         s.offer(27, 8, 24, 8, "spore-pod", 3);

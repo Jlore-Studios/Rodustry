@@ -12,11 +12,14 @@ local ByteArrayInputStream = require("../src/core/java/ByteArrayInputStream")
 local ByteArrayOutputStream = require("../src/core/java/ByteArrayOutputStream")
 local ContentLoader = require("../src/core/core/ContentLoader")
 local ContentType = require("../src/core/ctype/ContentType")
+local Camera: any = require("../src/core/arc/graphics/Camera")
+local Core = require("../src/core/arc/Core")
 local DataInputStream = require("../src/core/java/DataInputStream")
 local DataOutputStream = require("../src/core/java/DataOutputStream")
 local distributiondraws = require("./distributiondraws")
 local DuctJunction = require("../src/core/world/blocks/distribution/DuctJunction")
 local EntityGroup = require("../src/core/entities/EntityGroup")
+local Fx = require("../src/core/content/Fx")
 local GameState = require("../src/core/core/GameState")
 local Groups = require("../src/core/gen/Groups")
 local LAccess = require("../src/core/logic/LAccess")
@@ -36,6 +39,7 @@ local Time = require("../src/core/arc/util/Time")
 local Unloader = require("../src/core/world/blocks/storage/Unloader")
 local Vars = require("../src/core/Vars")
 local Vec2 = require("../src/core/arc/math/geom/Vec2")
+local WaveSpawner = require("../src/core/ai/WaveSpawner")
 local World = require("../src/core/core/World")
 local Writes = require("../src/core/arc/util/io/Writes")
 local check = require("./assert")
@@ -92,8 +96,9 @@ local function ductJunction(): any
 	return junction
 end
 
--- The indexer that the replays use, and its listeners, which are only there while a scenario runs.
+-- The indexer and the wave spawner that the replays use, and their listeners, which are only there while a scenario runs.
 local indexer: any = nil
+local spawner: any = nil
 local listening: listeners.Listeners = {}
 
 -- The launch: the content and one Logic, as the Java harness's setup makes them.
@@ -107,6 +112,7 @@ local function launch()
 		Vars.content:init()
 		local _, registered = listeners.capture(function()
 			indexer = BlockIndexer.new()
+			spawner = WaveSpawner.new()
 		end)
 		listening = registered
 		launched = Vars.content
@@ -290,7 +296,86 @@ local function settle()
 end
 
 -- One operation. watch holds each block's watched fields, and tick the scenario's count.
-local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: number })
+local names: { [any]: string }? = nil
+
+-- Runs body as a client that sees everything would, once the scenario is seen, and adds to out the effects it made and
+-- what buildings sounded as they died (Scenario.look).
+local function look(clock: any, out: { any }, body: () -> ())
+	if not clock.seen then
+		body()
+		return
+	end
+	local effectNames: { [any]: string } = names or {}
+	if names == nil then
+		for name, effect in Fx :: any do
+			if type(effect) == "table" then
+				effectNames[effect] = name
+			end
+		end
+		names = effectNames
+	end
+	local function quiet(): any
+		return setmetatable({}, {
+			__index = function()
+				return function() end
+			end,
+		})
+	end
+	local renderer: any = Vars.renderer or {}
+	local intensity, shakeTime = 0, 0
+	renderer.enableEffects, renderer.blocks, renderer.minimap = true, quiet(), quiet()
+	function renderer.shake(_self: any, strength: number, duration: number)
+		intensity = math.max(intensity, Mathf.clamp(strength, 0, 100))
+		shakeTime = math.max(shakeTime, duration)
+	end
+	local camera, wasRenderer, playDestroySound = Core.camera, Vars.renderer, Building.playDestroySound
+	-- The sounds aren't ported. Upstream's draws a pitch, too.
+	Building.playDestroySound = function(b: any)
+		local died = b.block
+		local pitch = Mathf.random(died.destroyPitchMin, died.destroyPitchMax)
+		table.insert(
+			out,
+			{
+				"destroyed",
+				toBits(b.tile:getX()),
+				toBits(b.tile:getY()),
+				toBits(pitch),
+				toBits(died.destroySoundVolume),
+			} :: any
+		)
+	end
+	Core.camera = Camera.new()
+	Core.camera.width, Core.camera.height = 10000, 10000
+	Vars.renderer, Vars.headless = renderer, false
+	local ok, err = xpcall(body, function(message: any): string
+		return `{message}\n{debug.traceback()}`
+	end)
+	Vars.renderer, Vars.headless, Core.camera = wasRenderer, true, camera
+	Building.playDestroySound = playDestroySound
+	if not ok then
+		error(err, 0)
+	end
+	for _, e in Groups.effect:copy(Seq.new()) do
+		table.insert(
+			out,
+			{
+				effectNames[e.effect],
+				toBits(e.x),
+				toBits(e.y),
+				toBits(e.rotation),
+				bit32.band(e.color:rgba(), 0xffffffff),
+				toBits(e.lifetime),
+			} :: any
+		)
+		e:remove()
+	end
+	if intensity ~= 0 then
+		table.insert(out, { "shake", toBits(intensity), toBits(shakeTime) } :: any)
+	end
+end
+
+local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: number, seen: boolean })
+	local fx: { any } = {}
 	local function same(what: string, actual: any, expected: any)
 		local a, b = show(actual), show(expected)
 		if a ~= b then
@@ -361,20 +446,24 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 	elseif kind == "offer" then
 		local from, to, item = buildAt(op.sx, op.sy), buildAt(op.x, op.y), named(ContentType.item, op.item)
 		local results = {}
-		for _ = 1, #op.out do
-			local accepted = to:acceptItem(from, item)
-			if accepted then
-				to:handleItem(from, item)
+		look(clock, fx, function()
+			for _ = 1, #op.out do
+				local accepted = to:acceptItem(from, item)
+				if accepted then
+					to:handleItem(from, item)
+				end
+				table.insert(results, accepted)
 			end
-			table.insert(results, accepted)
-		end
+		end)
 		same(`offered {op.item}`, results, op.out)
 	elseif kind == "stack" then
 		local b, item = buildAt(op.x, op.y), named(ContentType.item, op.item)
 		local accepted = b:acceptStack(item, op.amount, nil)
-		if accepted > 0 then
-			b:handleStack(item, accepted, nil)
-		end
+		look(clock, fx, function()
+			if accepted > 0 then
+				b:handleStack(item, accepted, nil)
+			end
+		end)
 		same(`takes a stack of {op.item}`, accepted, op.out)
 	elseif kind == "pour" then
 		local from, to, liquid = buildAt(op.sx, op.sy), buildAt(op.x, op.y), named(ContentType.liquid, op.liquid)
@@ -443,10 +532,25 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 		settle()
 	elseif kind == "hit" then
 		wake()
-		buildAt(op.x, op.y):damageTeam(Team.get(op.team), toFloat(op.amount))
+		look(clock, fx, function()
+			buildAt(op.x, op.y):damageTeam(Team.get(op.team), toFloat(op.amount))
+		end)
 		settle()
 	elseif kind == "launch" then
-		distributiondraws.launch(op, buildAt(op.x, op.y), toFloat)
+		distributiondraws.launch(op, buildAt(op.x, op.y), toFloat, function(body: () -> ())
+			look(clock, fx, body)
+		end)
+	elseif kind == "seen" then
+		clock.seen = op.on
+		for _, b in everyBuilding() do
+			b.wasVisible = op.on
+		end
+	elseif kind == "overlay" then
+		same(
+			"overlay",
+			{ Vars.world:tile(op.x, op.y):overlay().name, Vars.spawner:getSpawns().size },
+			{ op.overlay, op.spawns }
+		)
 	elseif kind == "sense" then
 		local out = {}
 		for _, sensor in op.sensors do
@@ -465,8 +569,10 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 			clock.tick += 1
 			Vars.state.tick += delta
 			Vars.state.updateId += 1
-			Time.update()
-			updateEntities()
+			look(clock, fx, function()
+				Time.update()
+				updateEntities()
+			end)
 			if i % op.every == 0 or i == op.n then
 				local expected = op.samples[nextSample]
 				nextSample += 1
@@ -506,6 +612,12 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 	else
 		error(`unknown operation {kind}`, 0)
 	end
+	if op.fx ~= nil then
+		for i, effect in fx do
+			same(`effect {i}`, effect, op.fx[i])
+		end
+		same("effects", #fx, #op.fx)
+	end
 end
 
 -- Runs a scenario from the log, and errors at the first thing that differs from Java's.
@@ -531,7 +643,7 @@ local function play(scenario: Scenario)
 		block(name).lastBuild = nil
 	end
 
-	local watch, clock = {}, { tick = 0 }
+	local watch, clock = {}, { tick = 0, seen = false }
 	for i, op in scenario.ops do
 		local ok, err = xpcall(perform, function(message: any): string
 			return if type(message) == "string" and string.find(message, "^%S+:%d+: ") == nil
@@ -552,17 +664,19 @@ end
 
 -- Runs the scenario, and leaves the port's globals as it found them, for the next spec.
 function replay.run(scenario: Scenario)
-	local world, headless, state, wasIndexer = Vars.world, Vars.headless, Vars.state, Vars.indexer
+	local world, headless, state = Vars.world, Vars.headless, Vars.state
+	local wasIndexer, wasSpawner = Vars.indexer, Vars.spawner
 	-- Java's static, which a placed node raises.
 	local maxRange = PowerNode.maxRange
 	Vars.headless = true
 	launch()
-	Vars.indexer = indexer
+	Vars.indexer, Vars.spawner = indexer, spawner
 	listeners.add(listening)
 	local ok, err = pcall(play, scenario)
 	Groups.clear()
 	listeners.remove(listening)
-	Vars.world, Vars.headless, Vars.state, Vars.indexer = world, headless, state, wasIndexer
+	Vars.world, Vars.headless, Vars.state = world, headless, state
+	Vars.indexer, Vars.spawner = wasIndexer, wasSpawner
 	PowerNode.maxRange = maxRange
 	if not ok then
 		error(err, 0)

@@ -212,7 +212,7 @@ function distributiondraws.run(op: any)
 end
 
 -- What a core draws as it launches and lands, where the camera goes, and when it throws up dust (Scenario.launch).
-function distributiondraws.launch(op: any, core: any, float: (number) -> number)
+function distributiondraws.launch(op: any, core: any, float: (number) -> number, look: (() -> ()) -> ())
 	local camera, assets, delta = Core.camera, Core.assets, Time.delta
 	local cloudColor = (Vars.state.rules :: any).cloudColor
 	local ok, err = pcall(viewed, function(list: any)
@@ -255,7 +255,9 @@ function distributiondraws.launch(op: any, core: any, float: (number) -> number)
 		Time.delta = Num.f32(1.3)
 		time = core:launchDuration()
 		for i, timer in op.timers do
-			core:updateLaunch()
+			look(function()
+				core:updateLaunch()
+			end)
 			check.equal(core.landParticleTimer, float(timer), `dust {i}`)
 			time -= 4
 		end
