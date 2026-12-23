@@ -25,6 +25,7 @@ local LiquidJunction = require("../../../../../src/core/world/blocks/liquid/Liqu
 local LiquidRouter = require("../../../../../src/core/world/blocks/liquid/LiquidRouter")
 local Num = require("../../../../../src/core/java/Num")
 local TargetPriority = require("../../../../../src/core/entities/TargetPriority")
+local Seq = require("../../../../../src/core/arc/struct/Seq")
 local Tile = require("../../../../../src/core/world/Tile")
 local Vars = require("../../../../../src/core/Vars")
 local assert = require("../../../../assert")
@@ -154,9 +155,11 @@ return {
 		local content = Vars.content
 		assert.truthy(rawequal(pipe.junctionReplacement, content:block("liquid-junction")))
 		assert.truthy(rawequal(pipe.bridgeReplacement, content:block("bridge-conduit")))
-		assert.errors(function()
-			pipe:getReplacement({}, nil)
-		end, "not yet ported (BuildPlan)")
+		-- LiquidBuildings.spec holds getReplacement to Java
+		assert.truthy(
+			rawequal(pipe:getReplacement({ x = 0, y = 0, rotation = 0 }, Seq.new()), pipe),
+			"no plans to join"
+		)
 		assert.errors(function()
 			pipe:handlePlacementLine(nil)
 		end, "not yet ported (Placement)")
