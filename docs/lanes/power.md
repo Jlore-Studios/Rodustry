@@ -107,9 +107,8 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
   `Separator`; **units**, `Weapon.addStats` and its kinds, `Ability.display` and `addStats`, and the ores a unit mines.
   A core's list of units needs `TextButton`.
 - Stat text any lane can port now, in its own files (`StatTexts.spec`'s `WAITS`): **world**, `Block.setStats`' "none"
-  line; **distribution**, `Junction`'s capacity and `MassDriver`'s reload; **defense**, `ShockMine`'s damage; **payloads**,
-  `RepairTurret`'s booster; **units**, `UnitType`'s leg splash, `getRequirements` (it returns nothing, though the unit
-  factories are ported) and what it reads of its sample's class (`Payloadc`, `WaterMovec`).
+  line; **distribution**, `Junction`'s capacity and `MassDriver`'s reload; **defense**, `ShockMine`'s damage; **units**,
+  `UnitType`'s leg splash.
 - **production**: `Pump.setStats` rounds `60 * pumpAmount * size * size` once, and Java rounds each step: an impulse pump
   shows 118.8 where Java shows 118.799.
 - **view**: fonts, for `Block.drawPlaceText`, which shows a thermal generator's efficiency. `powerdraws.luau` answers it

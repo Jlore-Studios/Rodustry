@@ -295,7 +295,6 @@ local WAITS: { { string } } = {
 	-- defense
 	{ "block", "ForceProjector: not yet ported (UI)" },
 	-- payloads
-	{ "block", "repair-turret" },
 	{ "block", "UnitFactory: not yet ported (UI)" },
 	{ "block", "Reconstructor: not yet ported (UI)" },
 	{ "block", "UnitAssembler: not yet ported (UI)" },
