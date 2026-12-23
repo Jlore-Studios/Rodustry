@@ -1,7 +1,7 @@
 // Rodustry: original file (GPL-3.0).
 // The picture of what tools/play's client had on the screen (run.sh):
 //   node picture.js widths <folder>          writes widths.json: how wide each letter is, for client.luau
-//   node picture.js draw <folder> <png>      draws shown.json
+//   node picture.js draw <folder> <png>      draws each shown-*.json; one with a name goes beside the png
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
@@ -113,10 +113,12 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
           context.textBaseline = 'middle';
           context.fillText(part.text, 0, 0);
         } else if (part.wedge) {
+          // Its top is on one hand or the other of the way it goes, which is to the right now.
+          const top = part.along[0] * part.over[1] - part.along[1] * part.over[0] > 0 ? height / 2 : -height / 2;
           context.beginPath();
-          context.moveTo(-width / 2, height / 2);
-          context.lineTo(width / 2, height / 2);
-          context.lineTo(width / 2, -height / 2);
+          context.moveTo(-width / 2, -top);
+          context.lineTo(width / 2, -top);
+          context.lineTo(width / 2, top);
           context.fill();
         } else {
           context.fillRect(-width / 2, -height / 2, width, height);
@@ -170,8 +172,8 @@ function data(folder, name) {
 // Lune writes an empty list as an empty object.
 const list = value => (Array.isArray(value) ? value : []);
 
-function read(folder) {
-  const shown = JSON.parse(fs.readFileSync(path.join(folder, 'shown.json')));
+function read(folder, file) {
+  const shown = JSON.parse(fs.readFileSync(path.join(folder, file)));
   const files = {};
   const take = name => {
     if (name && !shown.images[name]) files[name] = data(folder, name);
@@ -199,8 +201,13 @@ function read(folder) {
   if (what === 'widths') {
     fs.writeFileSync(path.join(folder, 'widths.json'), JSON.stringify(await page.evaluate(measure, [FONT, LINE])));
   } else {
-    await page.evaluate(draw, read(folder));
-    await page.screenshot({ path: picture });
+    for (const file of fs.readdirSync(folder).filter(name => /^shown-\d+\.json$/.test(name))) {
+      const read_ = read(folder, file);
+      const { name } = read_[0];
+      await page.setContent('');
+      await page.evaluate(draw, read_);
+      await page.screenshot({ path: name ? picture.replace(/(\.\w+)?$/, `-${name}$1`) : picture });
+    }
   }
   await browser.close();
 })();

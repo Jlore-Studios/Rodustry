@@ -334,6 +334,82 @@ local tests = {
 		sprites:destroy()
 	end,
 
+	["under a shader that draws a border, shapes show as one with a border around them"] = function()
+		local screen = FrameBuffer.new(9, 9)
+		local images, shader = newImages({ [screen] = "screen" }), { name = "shield" }
+		local _, sprites, frame = setup({ images = images, fades = { [shader] = 0.25 }, borders = { [shader] = 2 } })
+		local visible = frame(function()
+			screen:begin()
+			-- Two that share half their sides, and one with six corners.
+			Fill.rect(0, 0, 8, 8)
+			Fill.rect(4, 0, 8, 8)
+			Fill.poly(100, 0, 6, 20)
+			screen:end_()
+			screen:blit(shader)
+			-- After it, all is as it was.
+			square(200, 0)
+		end)
+		local lines, area = 0, 0
+		for _, sprite in visible do
+			if sprite.x < 150 and sprite.a > 0.99 then
+				-- The list's units are pixels here.
+				assert.near(math.min(sprite.width, sprite.height), 2, 0.01)
+				lines += math.max(sprite.width, sprite.height)
+			elseif sprite.x < 150 then
+				assert.near(sprite.a, 0.25, 0.01)
+				local size = sprite.width * sprite.height
+				area += if sprite.look.kind == "triangle" then size / 2 else size
+			end
+		end
+		assert.near(lines, 2 * 12 + 2 * 8 + 6 * 20, 0.5)
+		assert.near(area, 12 * 8 + 1.5 * math.sqrt(3) * 20 * 20, 0.5, "what overlaps shows once")
+		assert.near(at(visible, 200, 0).a, 1, 0.01)
+		sprites:destroy()
+	end,
+
+	["a disc whose color changes toward its edge is one image"] = function()
+		local rim, core = { Size = 1 }, { Size = 2 }
+		local discs = {
+			get = function(_self: any, name: string): any
+				return if name == "rim" then rim else core
+			end,
+		}
+		local edge = Color.valueOf("ff000080")
+		local _, sprites, frame = setup({ discs = discs })
+		local visible = frame(function()
+			Fill.light(10, 20, 24, 30, Color.clear, edge)
+			square(200, 0)
+		end)
+		assert.equal(#visible, 2)
+		local shown = at(visible, 10, 20)
+		assert.equal(shown.look.object, rim)
+		assert.near(shown.width, 60, 1e-3)
+		assert.near(shown.height, 60, 1e-3)
+		assert.near(shown.r, 1, 0.01)
+		assert.near(shown.a, 0.5, 0.01)
+		-- Neither is clear: one over the other. Two discs in a row are two.
+		visible = frame(function()
+			Fill.light(10, 20, 24, 30, Color.green, edge)
+			Fill.light(80, 20, 24, 10, edge, Color.clear)
+		end)
+		assert.equal(#visible, 3)
+		assert.equal(at(visible, 80, 20).look.object, core)
+		-- A polygon of one color isn't one, nor is what doesn't close.
+		visible = frame(function()
+			Fill.poly(10, 20, 8, 30)
+		end)
+		for _, sprite in visible do
+			assert.equal(sprite.look.object, nil)
+		end
+		sprites:destroy()
+		-- Without the images, it is its quads.
+		_, sprites, frame = setup()
+		assert.truthy(#frame(function()
+			Fill.light(10, 20, 24, 30, Color.clear, edge)
+		end) > 10)
+		sprites:destroy()
+	end,
+
 	["a mask shows as all of the map, whichever part is asked for, right side up"] = function()
 		local buffer = FrameBuffer.new(10, 20)
 		local images = newImages({})

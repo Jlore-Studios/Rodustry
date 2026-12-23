@@ -18,6 +18,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Assets = require("./Assets")
 local Background = require("./Background")
 local Breaks = require("../Breaks")
+local Discs = require("./Discs")
 local FloorBaker = require("./FloorBaker")
 local Floors = require("./Floors")
 local Images = require("./Images")
@@ -49,6 +50,8 @@ local LIGHTS_EVERY = 2
 -- How much of its alpha a sprite keeps under a shader that shows a buffer as large as the screen. Upstream's shield.frag
 -- fills a shield with 0.18 of its color, and its buildbeam.frag draws stripes that come to this much on average.
 local SHIELD, BUILD_BEAM = 0.18, 0.43
+-- How many pixels wide the border is that shield.frag draws around the shields.
+local SHIELD_BORDER = 2
 
 -- The box a frame sees, in world units.
 export type Box = { x: number, y: number, width: number, height: number }
@@ -67,6 +70,7 @@ export type WorldView = typeof(setmetatable(
 		sprites: SpriteFrame.SpriteFrame,
 		hidden: boolean,
 		fades: { [any]: number },
+		borders: { [any]: number },
 	},
 	WorldView
 ))
@@ -120,6 +124,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		sources = sources,
 		hidden = false,
 		fades = {},
+		borders = {},
 	}
 	local ground = FloorBaker.new(assets, parent, sources)
 	self.floors = Floors.new(ground :: any, FloorBaker.new(assets, parent, sources, ground.canvases) :: any, {
@@ -143,6 +148,8 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		lights = self.lights :: any,
 		background = self.background :: any,
 		fades = self.fades,
+		borders = self.borders,
+		discs = Discs.new() :: any,
 		rest = Breaks.rest,
 	})
 	return setmetatable(self, WorldView) :: any
@@ -189,8 +196,10 @@ function WorldView.show(self: WorldView, list: any, width: number): Box?
 	end
 	-- A mod can make other shaders, and init() makes them anew.
 	table.clear(self.fades)
+	table.clear(self.borders)
 	if Shaders.shield ~= nil then
 		self.fades[Shaders.shield], self.fades[Shaders.buildBeam] = SHIELD, BUILD_BEAM
+		self.borders[Shaders.shield] = SHIELD_BORDER
 	end
 	self.hidden = false
 	self.images:next()

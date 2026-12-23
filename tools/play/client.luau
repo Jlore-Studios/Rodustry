@@ -2,9 +2,9 @@
 -- Rodustry: original file (GPL-3.0).
 -- The demo place's client for tools/play (run.sh starts it): `lune run tools/play/client <port> <script> [folder]`. It
 -- loads the game, joins the server on that port, runs the script, and prints what the log warned of. Environment: PHONE=1
--- for a player who only has fingers, MENU=1 to stay in the main menu. With a folder, what is on the screen at the end goes there, for picture.js.
+-- for a player who only has fingers, MENU=1 to stay in the main menu. With a folder, what is on the screen at the end, and at each snap, goes there, for picture.js.
 --
--- A script is Luau that plays. It has these at hand, besides Vars, Core and Vec2:
+-- A script is Luau that plays. It has these at hand, besides Vars, Core, Vec2 and core("gen/Call"), a module of src/core:
 --
 --   play(n)                   n ticks of the server, each with a frame of the client
 --   server(code)              what the server's /eval answers
@@ -21,6 +21,9 @@
 --   say(text)                 a click, or a tap, on the button with that text
 --   pick(block)               the block to build, by name; none without one
 --   built(), "server" or not  the buildings there are, by the client or by the server
+--   look(x, y, zoom)          the camera over a tile, 1 being the usual zoom; without a tile, back to the player
+--   hud(on)                   the interface over the world, or not
+--   snap(name)                a picture of now too: PICTURE-name.png
 local fs = require("@lune/fs")
 local luau = require("@lune/luau") :: any
 local net = require("@lune/net") :: any
@@ -337,6 +340,132 @@ local function built(where: string?): string
 	return if where == "server" then server(BUILT) else luau.load(BUILT, { environment = { Vars = Vars } })()
 end
 
+local function color(of: any): { number }
+	return { math.round(of.R * 255), math.round(of.G * 255), math.round(of.B * 255) }
+end
+-- The images that the picture being written shows, and what their files begin with.
+local pictures: { [string]: any } = {}
+local snapped = 0
+local function read(object: any, property: string): string?
+	-- Lune can refuse to give the property, when what it was given last is a content.
+	local ok, uri: any = pcall(function(): string
+		return object[property]
+	end)
+	if not ok or uri == "" then
+		uri = object[`{property}Content`].Uri
+	end
+	local image = if uri ~= nil then contents[uri] else nil
+	if image ~= nil and pictures[uri] == nil then
+		local picture: any = { width = image.Size.X, height = image.Size.Y, painted = image.painted or {} }
+		-- One that is painted has nothing else.
+		if image.painted == nil then
+			picture.file = `{snapped}-{string.gsub(uri, ":", "")}.rgba`
+			fs.writeFile(`{out}/{picture.file}`, image.data)
+		end
+		pictures[uri] = picture
+	end
+	return if uri ~= "" then uri else nil
+end
+
+local function screen(object: any): any
+	local of: any = { class = object.ClassName, children = {} }
+	if object:IsA("GuiObject") then
+		local position, size = object.Position, object.Size
+		of.position = { position.X.Scale, position.X.Offset, position.Y.Scale, position.Y.Offset }
+		of.size = { size.X.Scale, size.X.Offset, size.Y.Scale, size.Y.Offset }
+		of.rotation, of.z, of.visible = object.Rotation, object.ZIndex, object.Visible
+		of.clips = object.ClipsDescendants
+		of.back, of.backClear = color(object.BackgroundColor3), object.BackgroundTransparency
+	end
+	if of.class == "ImageLabel" then
+		of.image, of.color, of.clear = read(object, "Image"), color(object.ImageColor3), object.ImageTransparency
+		of.from = { object.ImageRectOffset.X, object.ImageRectOffset.Y }
+		of.part = { object.ImageRectSize.X, object.ImageRectSize.Y }
+	elseif of.class == "TextLabel" then
+		of.text, of.color, of.clear = object.Text, color(object.TextColor3), object.TextTransparency
+		of.textSize = object.TextSize
+	elseif of.class == "UIStroke" then
+		of.thickness, of.color, of.clear = object.Thickness, color(object.Color), object.Transparency
+	end
+	for _, child in object:GetChildren() do
+		table.insert(of.children, screen(child))
+	end
+	return of
+end
+
+local function part(object: any): any
+	local frame, size = object.CFrame, object.Size
+	local wedge = object.ClassName == "WedgePart"
+	-- A wedge's right angle is at its back, at the bottom: it is drawn from there, and lies on one side or the other.
+	local along = if wedge then -frame.LookVector else frame.RightVector
+	local of: any = {
+		wedge = wedge,
+		at = { frame.X, frame.Y, frame.Z },
+		size = if wedge then { size.Z, size.Y } else { size.X, size.Z },
+		along = { along.X, along.Z },
+		over = if wedge then { frame.UpVector.X, frame.UpVector.Z } else nil,
+	}
+	local decal, surface = object:FindFirstChildOfClass("Decal"), object:FindFirstChildOfClass("SurfaceGui")
+	if decal ~= nil then
+		of.image, of.color, of.clear = read(decal, "Texture"), color(decal.Color3), decal.Transparency
+	elseif surface ~= nil then
+		local label = surface:FindFirstChildOfClass("ImageLabel")
+		if label == nil then
+			-- A character, or its shadow with the character in it, on a canvas that is so high.
+			local text = surface:FindFirstChildOfClass("TextLabel")
+			text = text:FindFirstChildOfClass("TextLabel") or text
+			of.text, of.color, of.clear = text.Text, color(text.TextColor3), text.TextTransparency
+			of.high = text.TextSize / surface.CanvasSize.Y
+			return of
+		end
+		of.image, of.color, of.clear = read(label, "Image"), color(label.ImageColor3), label.ImageTransparency
+		of.from = { label.ImageRectOffset.X, label.ImageRectOffset.Y }
+		of.part = { label.ImageRectSize.X, label.ImageRectSize.Y }
+	else
+		of.color, of.clear = color(object.Color), object.Transparency
+	end
+	return of
+end
+
+local function snap(name: string)
+	if out == nil then
+		return
+	end
+	pictures = {}
+	snapped += 1
+	for image, content in world.contents do
+		contents[content.Uri] = image
+	end
+	local shown: any =
+		{ name = name, screen = screen(player.parent:FindFirstChild("Rodustry")), parts = {}, images = pictures }
+	local camera = player.camera.CFrame
+	-- The menu has no world, and so no camera over it.
+	shown.camera = if camera ~= nil then { camera.X, camera.Y, camera.Z } else { 0, 0, 0 }
+	for _, object in folder:GetDescendants() do
+		-- What isn't used now waits far below.
+		if object:IsA("BasePart") and object.CFrame.Y > -5000 then
+			table.insert(shown.parts, part(object))
+		end
+	end
+	fs.writeFile(`{out}/shown-{snapped}.json`, serde.encode("json", shown))
+end
+
+-- Without a place, the camera goes back to the player.
+local function look(x: number?, y: number?, zoom: number?)
+	Vars.control.input.panning = x ~= nil
+	Core.settings:put("detach-camera", x ~= nil)
+	if x ~= nil and y ~= nil then
+		Core.camera.position:set(x * Vars.tilesize, y * Vars.tilesize)
+	end
+	Vars.renderer:setScale((zoom or 1) * 4)
+	Vars.renderer.camerascale = Vars.renderer.targetscale
+	play(1)
+end
+local function hud(on: boolean)
+	Vars.ui.hudfrag.shownField = on
+	play(1)
+end
+
 for _ = 1, 1000 do
 	if Vars.clientLoaded or player.kicked ~= nil then
 		break
@@ -378,6 +507,12 @@ luau.load(script, {
 		say = say,
 		pick = pick,
 		built = built,
+		look = look,
+		hud = hud,
+		snap = snap,
+		core = function(path: string): any
+			return (require :: any)(`../../src/core/{path}`)
+		end,
 	},
 })()
 
@@ -393,104 +528,4 @@ for _, text in world.warnings do
 	end
 end
 
-if out == nil then
-	return
-end
-
-local function color(of: any): { number }
-	return { math.round(of.R * 255), math.round(of.G * 255), math.round(of.B * 255) }
-end
-for image, content in world.contents do
-	contents[content.Uri] = image
-end
-local pictures: { [string]: any } = {}
-local function read(object: any, property: string): string?
-	-- Lune can refuse to give the property, when what it was given last is a content.
-	local ok, uri: any = pcall(function(): string
-		return object[property]
-	end)
-	if not ok or uri == "" then
-		uri = object[`{property}Content`].Uri
-	end
-	local image = if uri ~= nil then contents[uri] else nil
-	if image ~= nil and pictures[uri] == nil then
-		local picture: any = { width = image.Size.X, height = image.Size.Y, painted = image.painted or {} }
-		-- One that is painted has nothing else.
-		if image.painted == nil then
-			picture.file = `{string.gsub(uri, ":", "")}.rgba`
-			fs.writeFile(`{out}/{picture.file}`, image.data)
-		end
-		pictures[uri] = picture
-	end
-	return if uri ~= "" then uri else nil
-end
-
-local function screen(object: any): any
-	local of: any = { class = object.ClassName, children = {} }
-	if object:IsA("GuiObject") then
-		local position, size = object.Position, object.Size
-		of.position = { position.X.Scale, position.X.Offset, position.Y.Scale, position.Y.Offset }
-		of.size = { size.X.Scale, size.X.Offset, size.Y.Scale, size.Y.Offset }
-		of.rotation, of.z, of.visible = object.Rotation, object.ZIndex, object.Visible
-		of.clips = object.ClipsDescendants
-		of.back, of.backClear = color(object.BackgroundColor3), object.BackgroundTransparency
-	end
-	if of.class == "ImageLabel" then
-		of.image, of.color, of.clear = read(object, "Image"), color(object.ImageColor3), object.ImageTransparency
-		of.from = { object.ImageRectOffset.X, object.ImageRectOffset.Y }
-		of.part = { object.ImageRectSize.X, object.ImageRectSize.Y }
-	elseif of.class == "TextLabel" then
-		of.text, of.color, of.clear = object.Text, color(object.TextColor3), object.TextTransparency
-		of.textSize = object.TextSize
-	elseif of.class == "UIStroke" then
-		of.thickness, of.color, of.clear = object.Thickness, color(object.Color), object.Transparency
-	end
-	for _, child in object:GetChildren() do
-		table.insert(of.children, screen(child))
-	end
-	return of
-end
-
-local function part(object: any): any
-	local frame, size = object.CFrame, object.Size
-	local wedge = object.ClassName == "WedgePart"
-	local along = if wedge then frame.LookVector else frame.RightVector
-	local of: any = {
-		wedge = wedge,
-		at = { frame.X, frame.Y, frame.Z },
-		size = if wedge then { size.Z, size.Y } else { size.X, size.Z },
-		along = { along.X, along.Z },
-	}
-	local decal, surface = object:FindFirstChildOfClass("Decal"), object:FindFirstChildOfClass("SurfaceGui")
-	if decal ~= nil then
-		of.image, of.color, of.clear = read(decal, "Texture"), color(decal.Color3), decal.Transparency
-	elseif surface ~= nil then
-		local label = surface:FindFirstChildOfClass("ImageLabel")
-		if label == nil then
-			-- A character, or its shadow with the character in it, on a canvas that is so high.
-			local text = surface:FindFirstChildOfClass("TextLabel")
-			text = text:FindFirstChildOfClass("TextLabel") or text
-			of.text, of.color, of.clear = text.Text, color(text.TextColor3), text.TextTransparency
-			of.high = text.TextSize / surface.CanvasSize.Y
-			return of
-		end
-		of.image, of.color, of.clear = read(label, "Image"), color(label.ImageColor3), label.ImageTransparency
-		of.from = { label.ImageRectOffset.X, label.ImageRectOffset.Y }
-		of.part = { label.ImageRectSize.X, label.ImageRectSize.Y }
-	else
-		of.color, of.clear = color(object.Color), object.Transparency
-	end
-	return of
-end
-
-local shown: any = { screen = screen(player.parent:FindFirstChild("Rodustry")), parts = {}, images = pictures }
-local camera = player.camera.CFrame
--- The menu has no world, and so no camera over it.
-shown.camera = if camera ~= nil then { camera.X, camera.Y, camera.Z } else { 0, 0, 0 }
-for _, object in folder:GetDescendants() do
-	-- What isn't used now waits far below.
-	if object:IsA("BasePart") and object.CFrame.Y > -5000 then
-		table.insert(shown.parts, part(object))
-	end
-end
-fs.writeFile(`{out}/shown.json`, serde.encode("json", shown))
+snap("")

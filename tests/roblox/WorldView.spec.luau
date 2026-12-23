@@ -294,6 +294,51 @@ local tests = {
 		end)
 	end,
 
+	["a shield has a border, and a unit's own is clear in the middle and strong at the rim"] = function()
+		with(false, nil, function(shown)
+			local world = Vars.world
+			local projector = world:build(50, 40)
+			projector.broken, projector.radscl, projector.hit = false, 1, 0
+			local radius = projector:realRadius()
+			local unit = Vars.content:unit("dagger"):create(projector.team)
+			unit:set(330, 200)
+			unit:add()
+			unit.shieldAlpha = 1
+			shown.frame(projector.x, projector.y, 4)
+			local around = 0
+			for _, part in shown.parts() do
+				local x, y = Space.toWorld(part.CFrame.X, part.CFrame.Z)
+				local far = math.sqrt((x - projector.x) ^ 2 + (y - projector.y) ^ 2)
+				-- Two of the screen's pixels wide, and as solid as a border is.
+				if part.CFrame.Y > 0 and part.Transparency < 0.01 and far > radius * 0.8 then
+					local wide = math.min(part.Size.X, part.Size.Z) / Space.STUDS_PER_UNIT
+					if math.abs(wide - 0.5) < 1e-3 then
+						around += math.max(part.Size.X, part.Size.Z) / Space.STUDS_PER_UNIT
+					end
+				end
+			end
+			assert.near(around, 6 * radius, 1)
+			local on = nil
+			for _, part in shown.parts() do
+				local x, y = Space.toWorld(part.CFrame.X, part.CFrame.Z)
+				local size = unit.hitSize * 2.6 * Space.STUDS_PER_UNIT
+				if
+					math.abs(x - unit.x) < 0.01
+					and math.abs(y - unit.y) < 0.01
+					and math.abs(part.Size.X - size) < 1e-2
+				then
+					on = part
+				end
+			end
+			assert.truthy(on ~= nil, "the unit's shield is one image")
+			local rim = shown.view.sprites.options.discs:get("rim")
+			assert.equal(shown.showing(rim)[1], on)
+			assert.truthy(select(4, pixels.at(rim, 64, 64)) < 5)
+			assert.truthy(select(4, pixels.at(rim, 125, 64)) > 240)
+			assert.equal(select(4, pixels.at(rim, 1, 1)), 0)
+		end)
+	end,
+
 	["the dark is one image over what is seen, lit where the renderer's lights are"] = function()
 		with(false, nil, function(shown)
 			Vars.state.rules.lighting = true
