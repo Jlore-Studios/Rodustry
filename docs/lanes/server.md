@@ -41,6 +41,8 @@ What goes over the remotes (`shared/Remotes`):
 ## Done
 
 1. `lane/server-02-game`: the game. (The payloads lane was to do this and hadn't begun, so there is no 01.)
+   Mutation check: 569 deliberate faults in the new modules, 88 of which no test caught at first. Specs added since catch
+   all but 26 of those. The 26 change nothing that anyone could see, or only a limit by a little.
 2. `lane/server-03-files`: the files a player keeps.
 
 ## Decisions

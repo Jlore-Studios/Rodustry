@@ -272,7 +272,21 @@ return {
 		end
 		assert.truthy(inflated < it.Texts.INFLATED + 400000, tostring(inflated))
 		assert.equal(it.refused[#it.refused], "tileConfig: soon")
-		it.place.now = 10
+		-- A quarter of it in each second.
+		it.place.now = 100
+		for i = 1, 40 do
+			it.send(config({ bytes = bomb(300000 + i, 1) }))
+		end
+		inflated = 0
+		it.place.now += 2
+		for i = 1, 40 do
+			it.send(config({ bytes = bomb(300000 + i, 2) }))
+		end
+		assert.truthy(
+			inflated > it.Texts.INFLATED / 4 and inflated < it.Texts.INFLATED / 2 + 400000,
+			tostring(inflated)
+		)
+		it.place.now = 200
 		it.send(config({ bytes = bomb(300000, 0) }))
 		assert.equal(#it.through > 0, true)
 		-- The same config again is no work.
@@ -345,6 +359,9 @@ return {
 		local many = snapshot(table.create(21, sign))
 		it.send(many)
 		assert.truthy(rawequal(it.through[8], many))
+		-- One alone is looked at too.
+		it.send(snapshot({ sign }))
+		assert.equal(table.remove(it.through).plans[1].config, "### sign")
 		it.send(snapshot(table.create(20, sign)))
 		assert.equal(#it.through[9].plans, 20)
 		assert.equal(it.through[9].plans[1].config, "### sign")
