@@ -867,6 +867,119 @@ public class VectorsDistribution{
             op("unstack", at(x, y) + ", \"item\": " + quote(item) + ", \"amount\": " + amount + ", \"out\": " + removed);
         }
 
+        /** What a block becomes among the plans around it: runs of belts that cross and turn, some of them built. */
+        void swaps(java.util.Random rand, int cases, String... palette){
+            StringJoiner out = new StringJoiner(",\n", "[", "]");
+            // Upstream has no duct junction to put in a duct's place, so a duct here gets the harness's.
+            Duct duct = (Duct)block("duct");
+            Block none = duct.junctionReplacement;
+            duct.junctionReplacement = block("duct-junction");
+            state.rules.revealedBlocks.add(block("duct-junction"));
+            for(int i = 0; i < cases; i++){
+                Block block = block(palette[rand.nextInt(palette.length)]);
+                int x = rand.nextInt(world.width()), y = rand.nextInt(world.height()), rot = rand.nextInt(4);
+                Seq<mindustry.entities.units.BuildPlan> plans = new Seq<>();
+                StringJoiner list = new StringJoiner(", ", "[", "]");
+                for(int j = 0; j < 4; j++){
+                    int side = j == 0 ? rot : j == 1 ? rot + 2 : rand.nextInt(4), far = j < 2 && rand.nextInt(8) > 0 ? 1 : rand.nextInt(3);
+                    if(rand.nextInt(7) == 0) continue;
+                    var plan = new mindustry.entities.units.BuildPlan(x + Geometry.d4x(side) * far, y + Geometry.d4y(side) * far, rand.nextInt(4), block(palette[rand.nextInt(palette.length)]));
+                    plans.add(plan);
+                    list.add("[" + quote(plan.block.name) + ", " + plan.x + ", " + plan.y + ", " + plan.rotation + "]");
+                }
+                Block swapped = block.getReplacement(new mindustry.entities.units.BuildPlan(x, y, rot, block), plans);
+                out.add("[" + quote(block.name) + ", " + x + ", " + y + ", " + rot + ", " + list + ", " + quote(swapped.name) + "]");
+            }
+            duct.junctionReplacement = none;
+            op("swaps", "\"cases\": " + out);
+        }
+
+        /** Which blocks may take the place of which, a row of digits for each, and what the blocks' init makes of them. */
+        void pairs(String... names){
+            StringJoiner rows = new StringJoiner(", ", "[", "]"), made = new StringJoiner(", ", "[", "]");
+            for(String a : names){
+                StringBuilder row = new StringBuilder();
+                for(String b : names) row.append(block(a).canReplace(block(b)) ? '1' : '0');
+                rows.add(quote(row.toString()));
+                Block block = block(a);
+                made.add("[" + bits(block.clipSize) + ", " + bits(block.lightRadius) + ", " + block.fogRadius + ", " + block.emitLight + ", " + block.isAccessible() + ", " + block.outputsItems() + "]");
+            }
+            op("pairs", "\"names\": [" + String.join(", ", Arrays.stream(names).map(VectorsDistribution::quote).toArray(String[]::new)) + "], \"rows\": " + rows + ", \"made\": " + made);
+        }
+
+        /** Which of the world's buildings a bridge may link to, with the look back at a link that is there and without. */
+        void links(){
+            StringJoiner rows = new StringJoiner(",\n", "[", "]");
+            for(Tile tile : world.tiles) if(tile.build != null && tile.isCenter() && tile.block() instanceof ItemBridge bridge){
+                StringBuilder row = new StringBuilder();
+                for(Tile other : world.tiles) if(other.build != null && other.isCenter()) row.append((bridge.linkValid(tile, other) ? 1 : 0) + (bridge.linkValid(tile, other, false) ? 2 : 0));
+                rows.add("[" + tile.x + ", " + tile.y + ", " + quote(row.toString()) + "]");
+            }
+            op("links", "\"rows\": " + rows);
+        }
+
+        /** The color of every building on the minimap, for the blocks that choose one. */
+        void colors(){
+            StringJoiner out = new StringJoiner(", ", "[", "]");
+            for(Tile tile : world.tiles) if(tile.build != null && tile.isCenter() && View.mine(tile.block())) out.add("" + tile.block().minimapColor(tile));
+            op("colors", "\"out\": " + out);
+        }
+
+        /** How far a bridge reaches from a place, by its own range and by another. */
+        void reach(String name, int around, int base){
+            ItemBridge bridge = (ItemBridge)block(name);
+            StringBuilder out = new StringBuilder();
+            for(int dx = -around; dx <= around; dx++) for(int dy = -around; dy <= around; dy++){
+                out.append((bridge.positionsValid(20, 21, 20 + dx, 21 + dy) ? 1 : 0) + (bridge.positionsValid(20, 21, 20 + dx, 21 + dy, base) ? 2 : 0));
+            }
+            op("reach", "\"block\": " + quote(name) + ", \"around\": " + around + ", \"base\": " + base + ", \"out\": " + quote(out.toString()));
+        }
+
+        /** The same of a duct bridge. */
+        void reachAhead(String name, int around){
+            DirectionBridge bridge = (DirectionBridge)block(name);
+            StringBuilder out = new StringBuilder();
+            for(int dx = -around; dx <= around; dx++) for(int dy = -around; dy <= around; dy++) out.append(bridge.positionsValid(20, 21, 20 + dx, 21 + dy) ? 1 : 0);
+            op("reach", "\"block\": " + quote(name) + ", \"around\": " + around + ", \"out\": " + quote(out.toString()));
+        }
+
+        /** The points a dragged path keeps, and what its plans are set to. */
+        void path(String name, int rotation, int... at) throws Exception{
+            Block block = block(name);
+            Seq<Point2> points = new Seq<>();
+            for(int i = 0; i < at.length; i += 2) points.add(new Point2(at[i], at[i + 1]));
+            // As the player's, of team sharded.
+            View.show(true, null);
+            block.changePlacementPath(points, rotation, false);
+            Seq<mindustry.entities.units.BuildPlan> plans = new Seq<>();
+            for(Point2 p : points) plans.add(new mindustry.entities.units.BuildPlan(p.x, p.y, rotation, block));
+            block.handlePlacementLine(plans);
+            View.show(false, null);
+            StringJoiner out = new StringJoiner(", ", "[", "]");
+            for(var plan : plans) out.add("[" + plan.x + ", " + plan.y + ", " + quote(plan.block.name) + ", " + (plan.config instanceof Point2 p ? "[" + p.x + ", " + p.y + "]" : quote("none")) + "]");
+            op("path", "\"block\": " + quote(name) + ", \"rot\": " + rotation + ", \"points\": " + Arrays.toString(at) + ", \"out\": " + out);
+        }
+
+        /** Where the cores can go, and which can be broken: a digit for each tile. */
+        void cores(int team, String... names){
+            StringJoiner out = new StringJoiner(", ", "[", "]");
+            for(String name : names){
+                StringBuilder row = new StringBuilder();
+                for(Tile tile : world.tiles) row.append((block(name).canPlaceOn(tile, Team.get(team), 0) ? 1 : 0) + (tile.build != null && block(name).canBreak(tile) ? 2 : 0));
+                out.add(quote(row.toString()));
+            }
+            op("cores", "\"team\": " + team + ", \"names\": [" + String.join(", ", Arrays.stream(names).map(VectorsDistribution::quote).toArray(String[]::new)) + "], \"out\": " + out);
+        }
+
+        /** A unit begins to build this here. */
+        void begin(String name, int x, int y, int rotation, Team team) throws Exception{
+            wake();
+            StringJoiner fx = shown();
+            look(fx, () -> Build.beginPlace(null, block(name), team, x, y, rotation, null));
+            settle();
+            op("begin", "\"fx\": " + fx + ", \"block\": " + quote(name) + ", " + at(x, y) + ", \"rot\": " + rotation + ", \"team\": " + team.id + ", \"builds\": " + sample());
+        }
+
         /** Units that stand on a building at offsets from its middle, how each then moves. */
         void ride(int x, int y, String type, float... offsets) throws Exception{
             StringJoiner out = new StringJoiner(", ", "[", "]"), at = new StringJoiner(", ", "[", "]");
@@ -1020,6 +1133,17 @@ public class VectorsDistribution{
                 return out.toString();
             }
             throw new IllegalArgumentException("can't write a " + v.getClass());
+        }
+
+        /** The map's own: a floor, an overlay or a block no one builds. */
+        void terrain(int x, int y, String kind, String name){
+            Tile tile = world.tile(x, y);
+            switch(kind){
+                case "floor" -> tile.setFloor((mindustry.world.blocks.environment.Floor)block(name));
+                case "overlay" -> tile.setOverlay(block(name));
+                default -> tile.setBlock(block(name));
+            }
+            op("terrain", at(x, y) + ", \"kind\": " + quote(kind) + ", \"name\": " + quote(name));
         }
 
         /** A blow from a team: a building it breaks is gone, or a captured core the team's. */
@@ -1953,6 +2077,10 @@ public class VectorsDistribution{
         String[] stacks = {"plastanium-conveyor", "plastanium-conveyor", "plastanium-conveyor", "surge-conveyor", "surge-conveyor", "surge-router", "conveyor", "router", "item-source", "container", "item-void"};
         String[] stores = {"unloader", "unloader", "unloader", "container", "vault", "conveyor", "router", "graphite-press", "silicon-smelter", "kiln", "bridge-conveyor", "item-source", "sorter"};
         out.add(ridden());
+        out.add(placed(1, "conveyor", "titanium-conveyor", "armored-conveyor", "junction", "bridge-conveyor", "router"));
+        out.add(placed(2, "duct", "duct", "duct", "armored-duct", "duct-router", "duct-bridge", "surge-conveyor"));
+        out.add(helpers());
+        out.add(cored());
         String[] liquids = {"bridge-conduit", "bridge-conduit", "phase-conduit", "phase-conduit", "reinforced-bridge-conduit", "liquid-source", "liquid-source", "liquid-router", "liquid-void", "conduit"};
         for(int i = 0; i < 3; i++) out.add(jumble("belts " + i, 100 + i, 13, 64, belts));
         for(int i = 0; i < 3; i++) out.add(jumble("ducts " + i, 200 + i, 13, 64, ducts));
@@ -1994,6 +2122,94 @@ public class VectorsDistribution{
         s.ride(36, 12, "dagger", 1f, 2f);
         s.being(36, 12);
         s.being(36, 16);
+        s.reread();
+        return s.end();
+    }
+
+    /** Belts on the map, and what plans over them become. */
+    static String placed(long seed, String... palette) throws Exception{
+        java.util.Random rand = new java.util.Random(seed);
+        Scenario s = start("plans over " + palette[0] + "s", 14, 14);
+        s.plain = true;
+        for(int x = 0; x < 14; x++) for(int y = 0; y < 14; y++) if(rand.nextInt(3) > 0) s.place(palette[rand.nextInt(4) > 0 ? rand.nextInt(3) : rand.nextInt(palette.length)], x, y, rand.nextInt(4));
+        s.swaps(rand, 800, palette);
+        return s.end();
+    }
+
+    static final String[] owned = {"conveyor", "titanium-conveyor", "plastanium-conveyor", "armored-conveyor", "junction", "bridge-conveyor", "phase-conveyor", "sorter", "inverted-sorter", "router",
+        "distributor", "overflow-gate", "underflow-gate", "mass-driver", "duct", "armored-duct", "duct-router", "overflow-duct", "underflow-duct", "duct-bridge", "duct-unloader", "surge-conveyor", "surge-router",
+        "unit-cargo-loader", "core-shard", "core-foundation", "core-nucleus", "core-bastion", "core-citadel", "core-acropolis", "container", "vault", "reinforced-container", "reinforced-vault", "unloader",
+        "item-source", "item-void", "liquid-source", "liquid-void", "bridge-conduit", "phase-conduit", "reinforced-bridge-conduit", "copper-wall", "conduit"};
+
+    /** What placing asks of the lane's blocks: which take whose place, how far a bridge reaches, the points of a path. */
+    static String helpers() throws Exception{
+        Scenario s = start("placing", 40, 40);
+        s.plain = true;
+        s.pairs(owned);
+        s.reach("bridge-conveyor", 6, 2);
+        s.reach("phase-conveyor", 14, 5);
+        s.reachAhead("duct-bridge", 6);
+        s.reachAhead("reinforced-bridge-conduit", 6);
+        for(String name : new String[]{"bridge-conveyor", "phase-conveyor", "duct-bridge", "conveyor", "duct", "router"}){
+            for(int rot = 0; rot < 4; rot++){
+                int n = 9 + rot * 4, dx = Geometry.d4x(rot), dy = Geometry.d4y(rot);
+                int[] line = new int[n * 2], slant = new int[n * 2];
+                for(int i = 0; i < n; i++){
+                    line[i * 2] = 20 + i * dx / 2;
+                    line[i * 2 + 1] = 18 + i * dy / 2;
+                    slant[i * 2] = 20 + (i + 1) / 2 * (rot < 2 ? 1 : -1);
+                    slant[i * 2 + 1] = 18 + i / 2 * (rot % 2 == 0 ? 1 : -1);
+                }
+                int[] straight = new int[n * 2];
+                for(int i = 0; i < n; i++){
+                    straight[i * 2] = 20 + i * dx;
+                    straight[i * 2 + 1] = 18 + i * dy;
+                }
+                s.path(name, rot, straight);
+                if(name.contains("bridge") || name.contains("phase")) s.path(name, rot, slant);
+            }
+        }
+        // Bridges of every kind, some linked, and the colors of what is set to an item.
+        java.util.Random rand = new java.util.Random(6);
+        String[] palette = {"bridge-conveyor", "bridge-conveyor", "phase-conveyor", "bridge-conduit", "phase-conduit", "sorter", "inverted-sorter", "duct-router", "duct-unloader", "unloader", "item-source", "surge-router"};
+        List<int[]> spots = new ArrayList<>();
+        for(int i = 0; i < 160; i++) toss(s, rand, spots, 16, palette);
+        s.links();
+        s.colors();
+        return s.end();
+    }
+
+    /** Cores set down, upgraded and broken, by the rules that let them. */
+    static String cored() throws Exception{
+        Scenario s = start("cores placed", 34, 24);
+        s.plain = true;
+        for(int x = 18; x < 28; x++) for(int y = 2; y < 9; y++) s.terrain(x, y, "floor", "core-zone");
+        s.place("core-shard", 6, 6, 0);
+        s.place("core-bastion", 7, 16, 0);
+        s.place("core-foundation", 26, 17, 0, Team.crux);
+        String[] cores = {"core-shard", "core-foundation", "core-nucleus", "core-bastion", "core-citadel", "core-acropolis"};
+        s.cores(Team.sharded.id, cores);
+        s.items(6, 6, "copper", 3900);
+        s.items(6, 6, "lead", 3900);
+        s.items(6, 6, "silicon", 3900);
+        s.items(6, 6, "titanium", 500);
+        s.cores(Team.sharded.id, cores);
+        s.cores(Team.crux.id, cores);
+        s.cores(Team.green.id, cores);
+        s.rule("buildCostMultiplier", 0.1f);
+        s.rule("enemyCoreBuildRadius", 8f);
+        s.cores(Team.sharded.id, cores);
+        s.begin("core-foundation", 6, 6, 0, Team.sharded);
+        s.step(3, 1, 1f);
+        s.rule("infiniteResources", true);
+        s.cores(Team.sharded.id, cores);
+        s.begin("core-citadel", 7, 16, 0, Team.sharded);
+        s.begin("core-nucleus", 26, 17, 0, Team.crux);
+        s.begin("core-bastion", 22, 5, 0, Team.sharded);
+        s.step(3, 1, 1f);
+        s.rule("infiniteResources", false);
+        s.rule("coreBuildAndConfig", true);
+        s.cores(Team.sharded.id, cores);
         s.reread();
         return s.end();
     }

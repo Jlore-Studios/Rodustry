@@ -19,6 +19,9 @@ local DataOutputStream = require("../src/core/java/DataOutputStream")
 local distributiondraws = require("./distributiondraws")
 local DuctJunction = require("../src/core/world/blocks/distribution/DuctJunction")
 local EntityGroup = require("../src/core/entities/EntityGroup")
+local ItemBridge: any = require("../src/core/world/blocks/distribution/ItemBridge")
+local Build = require("../src/core/world/Build")
+local BuildPlan = require("../src/core/entities/units/BuildPlan")
 local EventType: any = require("../src/core/game/EventType")
 local Events = require("../src/core/arc/Events")
 local Fx = require("../src/core/content/Fx")
@@ -548,6 +551,133 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 		same("leaves", table.move(data.items, 1, #op.items, 1, {}), op.out)
 	elseif kind == "set" then
 		buildAt(op.x, op.y):setPropContent(named(ContentType.item, op.item), op.amount)
+	elseif kind == "terrain" then
+		local tile, what = Vars.world:tile(op.x, op.y), block(op.name)
+		if op.kind == "floor" then
+			tile:setFloor(what)
+		elseif op.kind == "overlay" then
+			tile:setOverlay(what)
+		else
+			tile:setBlock(what)
+		end
+	elseif kind == "swaps" then
+		local duct = block("duct")
+		local none = duct.junctionReplacement
+		duct.junctionReplacement = block("duct-junction")
+		Vars.state.rules.revealedBlocks:add(block("duct-junction"))
+		for i, case in op.cases do
+			local plans = Seq.new()
+			for _, plan in case[5] do
+				plans:add(BuildPlan.new(plan[2], plan[3], plan[4], block(plan[1])))
+			end
+			local own = block(case[1])
+			local swapped = own:getReplacement(BuildPlan.new(case[2], case[3], case[4], own), plans)
+			same(`what case {i}, a {case[1]}, becomes`, swapped.name, case[6])
+		end
+		duct.junctionReplacement = none
+	elseif kind == "pairs" then
+		for i, name in op.names do
+			local own, row = block(name), {}
+			for j, other in op.names do
+				row[j] = if own:canReplace(block(other)) then "1" else "0"
+			end
+			same(`what {name} replaces`, table.concat(row), op.rows[i])
+			local made = {
+				toBits(own.clipSize),
+				toBits(own.lightRadius),
+				own.fogRadius,
+				own.emitLight,
+				own:isAccessible(),
+				own:outputsItems(),
+			}
+			same(`{name}'s clip size, light, fog, access and output`, made, op.made[i])
+		end
+	elseif kind == "links" then
+		local index = 0
+		for _, tile in Vars.world.tiles do
+			if tile.build == nil or not tile:isCenter() or not ItemBridge.instanceOf(tile:block()) then
+				continue
+			end
+			index += 1
+			local bridge, row = tile:block(), {}
+			for _, other in Vars.world.tiles do
+				if other.build ~= nil and other:isCenter() then
+					local digit = if bridge:linkValid(tile, other) then 1 else 0
+					table.insert(row, digit + (if bridge:linkValid(tile, other, false) then 2 else 0))
+				end
+			end
+			same(`the links of {bridge.name}`, { tile.x, tile.y, table.concat(row) }, op.rows[index])
+		end
+		same("bridges", index, #op.rows)
+	elseif kind == "colors" then
+		local out = {}
+		for _, tile in Vars.world.tiles do
+			if tile.build ~= nil and tile:isCenter() and distributiondraws.mine(tile:block()) then
+				table.insert(out, tile:block():minimapColor(tile))
+			end
+		end
+		same("the minimap's colors", out, op.out)
+	elseif kind == "reach" then
+		local bridge, out = block(op.block), {}
+		for dx = -op.around, op.around do
+			for dy = -op.around, op.around do
+				local digit = if bridge:positionsValid(20, 21, 20 + dx, 21 + dy) then 1 else 0
+				if op.base ~= nil and bridge:positionsValid(20, 21, 20 + dx, 21 + dy, op.base) then
+					digit += 2
+				end
+				table.insert(out, digit)
+			end
+		end
+		same(`how far {op.block} reaches`, table.concat(out), op.out)
+	elseif kind == "path" then
+		local own, points, plans, out = block(op.block), Seq.new(), Seq.new(), {}
+		for i = 1, #op.points, 2 do
+			points:add(Point2.new(op.points[i], op.points[i + 1]))
+		end
+		Vars.player = {
+			team = function(_self: any): any
+				return Team.sharded
+			end,
+		} :: any
+		own:changePlacementPath(points, op.rot, false)
+		for _, p in points do
+			plans:add(BuildPlan.new(p.x, p.y, op.rot, own))
+		end
+		own:handlePlacementLine(plans)
+		Vars.player = nil
+		for _, plan in plans do
+			local config: any = plan.config
+			table.insert(out, {
+				plan.x,
+				plan.y,
+				plan.block.name,
+				if getmetatable(config) == Point2 then { config.x, config.y } else "none",
+			})
+		end
+		same(`the path of {op.block}, turned {op.rot}`, out, op.out)
+	elseif kind == "cores" then
+		for i, name in op.names do
+			local core, row = block(name), {}
+			for _, tile in Vars.world.tiles do
+				local digit = if core:canPlaceOn(tile, Team.get(op.team), 0) then 1 else 0
+				table.insert(row, digit + (if tile.build ~= nil and core:canBreak(tile) then 2 else 0))
+			end
+			same(`where {name} goes`, table.concat(row), op.out[i])
+		end
+	elseif kind == "begin" then
+		wake()
+		look(clock, fx, function()
+			Build.beginPlace(nil, block(op.block), Team.get(op.team), op.x, op.y, op.rot)
+		end)
+		settle()
+		local index = 0
+		for _, b in everyBuilding() do
+			index += 1
+			local java = op.builds[index] or { 0, 0, "nothing", "" }
+			same(`building {index}`, { b.tile.x, b.tile.y, b.block.name }, { java[1], java[2], java[3] })
+			same(`{b.block.name} at {b.tile.x}, {b.tile.y}: bytes`, hexOf(b), java[4])
+		end
+		same("buildings", index, #op.builds)
 	elseif kind == "ride" then
 		local out = {}
 		for i = 1, #op.offsets, 2 do
