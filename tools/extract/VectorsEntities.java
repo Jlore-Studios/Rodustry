@@ -1187,7 +1187,7 @@ public class VectorsEntities{
             for(int j = 0; j < near; j++) make(crowd[rand.random(crowd.length - 1)], team, u.x + rand.range(8f), u.y + rand.range(8f), rand);
             Groups.unit.updatePhysics();
             Unit other = make(Vars.content.unit(rand.random(30)), Team.get(rand.random(1, 2)), 20f, 20f, rand);
-            log.row(ASK, pay.canPickup(other), pay.canPickupPayload(new UnitPayload(other)));
+            log.row(ASK, pay.canPickup(other), pay.canPickupPayload(new UnitPayload(other)), u.canTarget(other), other.canTarget(u), u.canTarget(null));
             for(int j = 0; j < 6; j++){
                 Building b = Vars.world.build(rand.random(MAP - 1), rand.random(MAP - 1));
                 if(b != null) log.row(ASK, b.pos(), pay.canPickup(b), pay.canPickupPayload(new BuildPayload(b)));
@@ -1216,6 +1216,7 @@ public class VectorsEntities{
 
             // the drop zone pushes the other team out, and fog hides what no one sees
             rules.waves = rand.random(4) != 0;
+            rules.spawns = Seq.with(new SpawnGroup(UnitTypes.dagger));
             rules.dropZoneRadius = 80f;
             Unit pushed = make(Vars.content.unit(rand.random(30)), Team.get(rand.random(1, 2)), 3 * 8 + rand.range(90f), (MAP - 4) * 8 + rand.range(30f), rand);
             for(int j = 0; j < 3; j++) pushed.update();
