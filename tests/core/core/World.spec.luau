@@ -8,6 +8,7 @@
 local assert = require("../../assert")
 local Block = require("../../../src/core/world/Block")
 local Point2 = require("../../../src/core/arc/math/geom/Point2")
+local Rect = require("../../../src/core/arc/math/geom/Rect")
 local Vars = require("../../../src/core/Vars")
 local World = require("../../../src/core/core/World")
 
@@ -382,9 +383,9 @@ return {
 			world:loadMap({})
 		end, "World: not yet ported (SaveIO)")
 		assert.equal(world:isInMapArea(1, 1), true, "no limit rect means the whole map")
-		assert.errors(function()
-			world:getQuadBounds({})
-		end, "World: not yet ported (Vars.finalWorldBounds)")
+		local bounds = world:getQuadBounds(Rect.new())
+		local width, height = world:width() * 8 + 500, world:height() * 8 + 500
+		assert.equal({ bounds.x, bounds.y, bounds.width, bounds.height }, { -250, -250, width, height })
 		assert.errors(function()
 			world:filterContext({})
 		end, "World: not yet ported (Map)")
