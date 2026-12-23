@@ -14,10 +14,12 @@ local CampaignRules = require("../../../src/core/game/CampaignRules") :: any
 local ContentType: any = require("../../../src/core/ctype/ContentType")
 local Core = require("../../../src/core/arc/Core")
 local Difficulty: any = require("../../../src/core/game/Difficulty")
+local I18NBundle: any = require("../../../src/core/arc/util/I18NBundle")
 local JsonIO: any = require("../../../src/core/io/JsonIO")
 local Liquids: any = require("../../../src/core/content/Liquids")
 local Log = require("../../../src/core/arc/util/Log")
 local Num = require("../../../src/core/java/Num")
+local ObjectMap: any = require("../../../src/core/arc/struct/ObjectMap")
 local Rules = require("../../../src/core/game/Rules") :: any
 local Settings = require("../../../src/core/arc/Settings") :: any
 local Team = require("../../../src/core/game/Team") :: any
@@ -122,7 +124,8 @@ local function text(value: any): string
 	return if value == nil then NULL else JsonIO.write(value)
 end
 
--- A text of JSON with each innermost map's entries in order: Java's come in the order of the blocks' identity hashes.
+-- A text of JSON with each innermost map's entries in order, as the recorder writes them: a map of blocks has them in the
+-- order of the blocks' identity hashes.
 local function inOrder(s: string): string
 	return (
 		string.gsub(s, "{([^{}]*)}", function(entries: string): string
@@ -143,7 +146,7 @@ return keep({ Core, Vars, Log }, {
 			does[op](p, s, step[4], step[5])
 			local at = `step {i}, {op}`
 			assert.equal(text(p.campaignRules), step[6], `{at}: rules`)
-			assert.equal(inOrder(text(p:getStats())), inOrder(step[7]), `{at}: stats`)
+			assert.equal(inOrder(text(p:getStats())), step[7], `{at}: stats`)
 			local last = p:getLastSector()
 			assert.equal(if last == nil then NULL else last.id, step[8], `{at}: the last sector`)
 			assert.equal(if s == nil then NULL else text(s.info), step[9], `{at}: info`)
@@ -171,6 +174,23 @@ return keep({ Core, Vars, Log }, {
 			assert.equal(JsonIO.write(rules), case[10], `case {i}`)
 			assert.equal(rules.env, case[11], `case {i}: env`)
 			assert.equal(rules.planet == p, case[12], `case {i}: planet`)
+		end
+	end,
+
+	["a sector's threat reads as Java's does"] = function()
+		game()
+		Core.bundle = I18NBundle.createEmptyBundle()
+		local texts = ObjectMap.new()
+		for i, name in { "low", "medium", "high", "extreme", "eradication", "unreasonable" } do
+			texts:put("threat." .. name, string.sub("abcdef", i, i))
+		end
+		Core.bundle:setProperties(texts)
+		local s = planet("serpulo").sectors:get(20)
+		local preset = Vars.content:getByName(ContentType.sector, "groundZero")
+		for i, case in java.threats do
+			s.threat, preset.difficulty = float(case[1]), float(case[2])
+			s.preset = if preset.difficulty < 0 then nil else preset
+			assert.equal(s:displayThreat(), case[3], `case {i}`)
 		end
 	end,
 

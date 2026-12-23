@@ -106,6 +106,7 @@ globals.MADE_BY_INIT = {
 	"bases",
 	"content",
 	"customMapDirectory",
+	"emptyMap",
 	"logicVars",
 	"mapPreviewDirectory",
 	"maps",
@@ -118,6 +119,8 @@ globals.MADE_BY_INIT = {
 local STATICS: { { name: string, module: any, field: string } } = {
 	-- Each power node that joins a world raises it.
 	{ name = "PowerNode.maxRange", module = PowerNode, field = "maxRange" },
+	-- How many links the last count of them found.
+	{ name = "PowerNode.returnInt", module = PowerNode, field = "returnInt" },
 	{ name = "PathClock.maxSteps", module = PathClock, field = "maxSteps" },
 }
 

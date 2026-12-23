@@ -74,13 +74,10 @@ return {
 
 	["the constants are Java's, and init's directories"] = function()
 		local java: any = json.decode(fs.readFile("data/upstream/vectors/world-vars.json"))
-		-- Java's own, the platform's, or a web address; and the loggers' and the languages', which wait (Vars' header).
+		-- Java's own, the platform's, or a web address.
 		local without = {}
 		for _, name in
 			{
-				"loadLocales",
-				"loadedLogger",
-				"loadedFileLogger",
 				"forceBeServers",
 				"skipModCode",
 				"loadedServerCache",

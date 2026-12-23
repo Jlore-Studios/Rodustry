@@ -1,14 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/campaign/LaunchPad.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the UI; the pod's comp and entity are LaunchPad's fields.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the pod's comp and entity are LaunchPad's fields.
 
 -- A pad that launches a full hold of items to the sector's chosen
 -- destination: it takes items until its hold is full, waits out its
 -- launchTime, then sends them off in a pod. Taking several item kinds at
 -- once takes acceptMultipleItems.
---
--- Not yet ported, each path erroring so (port/status.json):
---   - UI: the bars' contents.
+local Bar = require("../../../ui/Bar")
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building = require("../../../entities/Building")
@@ -55,10 +53,6 @@ LaunchPad.__index = LaunchPad
 
 export type LaunchPad = any
 
-local function notPorted(what: string): never
-	error(`LaunchPad: not yet ported ({what})`, 3)
-end
-
 function LaunchPad.construct(self: LaunchPad, name: string)
 	Block.construct(self, name)
 	-- Time between launches.
@@ -101,11 +95,23 @@ end
 function LaunchPad.setBars(self: LaunchPad)
 	Block.setBars(self)
 
-	self:addBar("items", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("items", function(entity: any): any
+		return Bar.new(function(): string
+			return Core.bundle:format("bar.items", { entity.items:total() })
+		end, function(): any
+			return Pal.items
+		end, function(): number
+			return f32(entity.items:total() / self.itemCapacity)
+		end)
 	end)
-	self:addBar("progress", function(_build: any): any
-		return notPorted("UI")
+	self:addBar("progress", function(build: any): any
+		return Bar.new(function(): string
+			return Core.bundle:get("bar.launchcooldown")
+		end, function(): any
+			return Pal.ammo
+		end, function(): number
+			return Mathf.clamp(f32(build.launchCounter / self.launchTime))
+		end)
 	end)
 end
 

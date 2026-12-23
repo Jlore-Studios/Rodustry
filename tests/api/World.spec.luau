@@ -99,6 +99,7 @@ return keep({ Core, Vars }, {
 			waveCountdown = 1000,
 			enemies = 0,
 			gameOver = false,
+			paused = false,
 			units = 0,
 			buildings = 3,
 			teams = { "sharded", "crux" },
@@ -191,6 +192,8 @@ return keep({ Core, Vars }, {
 				{ block = "core-shard", x = 40, y = 10, team = "green" },
 			}),
 			mode = "pvp",
+			-- Nobody plays here, which it would wait for.
+			rules = { pvpAutoPause = false },
 		})
 		world:step(5)
 		assert.equal(world:events(), {})

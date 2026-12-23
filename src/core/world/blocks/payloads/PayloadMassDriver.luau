@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadMassDriver.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but drawPlace's line from the selected driver; updateTile's firing is its own method.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: updateTile's firing is its own method.
 
 -- Throws its payload to a linked driver up to range away: it charges
 -- (chargeTime), fires, and the payload flies (transferEffect draws it on
@@ -13,16 +13,14 @@
 -- values()), and PayloadMassDriverData the nested class the transfer
 -- effect carries.
 --
--- Not yet ported, each path erroring so (port/status.json):
---   - drawPlace's line from the selected driver: Vars.control (ui's lane).
---   - The transfer effect: upstream's field initializer makes an Effect,
---     which registers as effect content. Here transferEffect stays nil in
---     a hand-made driver, as MassDriver's bullet does: a content build's
---     dump carries the effect as its own entry and the reference to it
---     replaces the nil, where making one in construct would register a
---     second, orphan effect in that build (HANDOFF.md, Open problems).
---     Its renderer is in PayloadMassDriver.renderers, where ContentData
---     finds it.
+-- The transfer effect: upstream's field initializer makes an Effect,
+-- which registers as effect content. Here transferEffect stays nil in
+-- a hand-made driver, as MassDriver's bullet does: a content build's
+-- dump carries the effect as its own entry and the reference to it
+-- replaces the nil, where making one in construct would register a
+-- second, orphan effect in that build (HANDOFF.md, Open problems).
+-- Its renderer is in PayloadMassDriver.renderers, where ContentData
+-- finds it.
 local Angles = require("../../../arc/math/Angles")
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
@@ -80,10 +78,6 @@ function PayloadMassDriverData.new(x: number, y: number, ox: number, oy: number,
 	self.oy = f32(oy)
 	self.payload = payload
 	return self
-end
-
-local function notPorted(what: string): never
-	error(`PayloadMassDriver: not yet ported ({what})`, 3)
 end
 
 function PayloadMassDriver.construct(self: PayloadMassDriver, name: string)
@@ -173,9 +167,6 @@ function PayloadMassDriver.drawPlace(self: PayloadMassDriver, x: number, y: numb
 	Drawf.dashCircle(x * tilesize, y * tilesize, self.range, Pal.accent)
 
 	--check if a mass driver is selected while placing this driver
-	if (Vars :: any).control == nil then
-		notPorted("Control")
-	end
 	local config = (Vars :: any).control.input.config
 	if not config:isShown() then
 		return

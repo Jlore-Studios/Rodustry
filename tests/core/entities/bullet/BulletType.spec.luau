@@ -204,7 +204,7 @@ return {
 		assert.equal(small.despawnHit, true)
 	end,
 
-	["what isn't ported says so"] = function()
+	["a bullet with its own light draws no other"] = function()
 		loadBase()
 		-- those with their own light draw none here; BulletDrawing.spec has the rest of the drawing
 		for _, kind in

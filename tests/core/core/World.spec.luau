@@ -413,14 +413,11 @@ return keep({}, {
 		data.buildings:clear()
 	end,
 
-	["the sector, map and entity paths error, naming their cause"] = function()
+	["loading a sector errors, naming its cause"] = function()
 		local world = darkWorld(3, nil, nil)
 		assert.errors(function()
 			world:loadSector({})
 		end, "World: not yet ported (Sector)")
-		assert.errors(function()
-			world:loadMap({})
-		end, "World: not yet ported (SaveIO)")
 		assert.equal(world:isInMapArea(1, 1), true, "no limit rect means the whole map")
 		local bounds = world:getQuadBounds(Rect.new())
 		local width, height = world:width() * 8 + 500, world:height() * 8 + 500
