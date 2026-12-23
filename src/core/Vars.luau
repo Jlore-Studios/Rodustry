@@ -72,6 +72,9 @@ Vars.spawner = nil :: any
 Vars.pathfinder = nil :: any
 Vars.controlPath = nil :: any
 
+-- The parts enemy bases are built from. Null in upstream until init() runs, and the same here.
+Vars.bases = nil :: any
+
 -- A client's map editor: nil until a client makes it.
 Vars.editor = nil :: any
 
@@ -135,6 +138,7 @@ function Vars.init()
 	-- The default cache layers, which content loading reads off the module.
 	local CacheLayer = (require :: any)("./graphics/CacheLayer")
 	CacheLayer.init()
+	Vars.bases = (require :: any)("./ai/BaseRegistry").new()
 	Vars.logicVars = (require :: any)("./logic/GlobalVars").new()
 	if Vars.assetCacheDirectory == nil then
 		Vars.assetCacheDirectory = (require :: any)("./mod/data/MemoryFi").new("assetCache")

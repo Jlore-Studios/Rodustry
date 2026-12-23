@@ -41,6 +41,9 @@ function StandInCore.onProximityUpdate(self: any)
 	Building.onProximityUpdate(self)
 	Vars.state.teams:registerCore(self)
 end
+function StandInCore.getMaximumAccepted(self: any, _item: any): number
+	return if Vars.state.rules.coreIncinerates then 1073741823 else self.block.itemCapacity
+end
 function StandInCore.onRemoved(self: any)
 	Building.onRemoved(self)
 	Vars.state.teams:unregisterCore(self)
@@ -142,6 +145,7 @@ function pathworlds.tests(tests: { [string]: () -> () }): { [string]: () -> () }
 			local layersBefore = table.clone(CacheLayer)
 			loadContent()
 			assign(CacheLayer, layers)
+			vars.content = content
 			local on, run = events.on, events.run
 			events.on = function(event: any, listener: any)
 				table.insert(listening, { event, listener })
