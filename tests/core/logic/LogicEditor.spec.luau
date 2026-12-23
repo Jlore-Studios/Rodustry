@@ -1257,4 +1257,19 @@ return {
 		high, low = top(8)
 		assert.truthy(high <= 342 and low >= 10)
 	end),
+
+	["a statement is as wide as the scene's margins leave"] = editor(function()
+		-- As upstream, without margins: of the whole window.
+		size(1200, 900)
+		local whole = LCanvas.getTargetWidth()
+		assert.near(whole, 1200 * 0.95 - 80, 0.01)
+		assert.equal(LCanvas.isCompact(), false)
+		-- Beside a notch it's a smaller window's.
+		size(1300, 900)
+		Core.scene.marginLeft, Core.scene.marginRight = 60, 40
+		assert.equal(LCanvas.getTargetWidth(), whole)
+		Core.scene.marginLeft, Core.scene.marginRight = 160, 140
+		assert.equal(LCanvas.isCompact(), true)
+		assert.equal(LCanvas.getTargetWidth(), 410)
+	end),
 }

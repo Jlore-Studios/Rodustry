@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/logic/LCanvas.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: add(LStatement) is addLStatement.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: add(LStatement) is addLStatement; the width is what the scene's margins leave.
 
 -- The logic editor's canvas: a program's statements in a column, to drag, copy and remove, and the arrows from each jump
 -- to its target. The nested classes are DragLayout (statements), StatementElem, JumpButton and JumpCurve.
@@ -117,15 +117,22 @@ function LCanvas.new(): LCanvas
 	return self
 end
 
+-- How wide the scene is within its margins. Upstream takes the whole window, but beside a phone's notch a statement then
+-- ends out of sight, its button to remove it and its jump's arrow with it.
+local function room(): number
+	local scene = Core.scene
+	return f32(f32(Core.graphics:getWidth() - scene.marginLeft) - scene.marginRight)
+end
+
 -- Whether statement elements should have rows.
 function LCanvas.isCompact(): boolean
-	return Core.graphics:getWidth() < f32(Scl.scl(900) * f32(1.2))
+	return room() < f32(Scl.scl(900) * f32(1.2))
 end
 
 function LCanvas.getTargetWidth(): number
 	return if LCanvas.isCompact()
 		then 410
-		else Mathf.clamp(f32(f32(f32(Core.graphics:getWidth() / Scl.scl(1)) * f32(0.95)) - Scl.scl(80)), 400, 1200)
+		else Mathf.clamp(f32(f32(f32(room() / Scl.scl(1)) * f32(0.95)) - Scl.scl(80)), 400, 1200)
 end
 
 function LCanvas.tooltip(cell: any, key: string)
