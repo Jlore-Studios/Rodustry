@@ -494,8 +494,8 @@ end
 -- A number as Java writes it: a float by its own shortest text (0.1, where the double it is has more digits). With no
 -- known type, a number a float holds exactly is taken for one, as Obj.toString takes it.
 local function shown(value: number, known: any): number
-	-- An integral number of either type writes as its long (JsonWriter's value), every digit of it.
-	if value % 1 == 0 then
+	-- An integral number of either type writes as its long (JsonWriter's value), every digit of it, if a long holds it.
+	if value % 1 == 0 and math.abs(value) <= 2 ^ 63 then
 		return value
 	end
 	local primitive = if known ~= nil then known:primitiveName() else nil

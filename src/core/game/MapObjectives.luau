@@ -27,7 +27,7 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - done() of an objective with completionLogicCode (LExecutor.runLogicScript).
---   - The timer's and the flag's "@" texts, and a marker's (MapLocales, Core.bundle), and a marker text with icons in it
+--   - The timer's and the flag's "@" texts, and a marker's (MapLocales), and a marker text with icons in it
 --     (UI.formatIcons with a ":").
 --   - Drawing a marker's text (WorldLabel.drawAt) and its light (renderer.lights), and a texture that is a logic
 --     display or a canvas.
@@ -122,7 +122,7 @@ end
 
 -- Core.bundle.format.
 local function format(key: string, ...: any): string
-	return core().bundle:format(key, ...)
+	return core().bundle:format(key, { ... })
 end
 
 -- MapObjectives ---------------------------------------------------------------------------------------------------
@@ -191,8 +191,8 @@ function MapObjectives.update(self: MapObjectives)
 	self:eachRunning(function(obj: MapObjective)
 		-- objectives cannot get completed on the client, but they do try to update for timers and such
 		if obj:update() and not vars().net:client() then
-			-- Call.completeObjective, which is NetClient's.
-			local completed = self:get(self.all:indexOf(obj))
+			-- Call.completeObjective, which is NetClient's: it looks the index up in the state's objectives.
+			local completed = vars().state.rules.objectives:get(self.all:indexOf(obj))
 			if completed ~= nil then
 				completed:done()
 			end
@@ -361,7 +361,7 @@ end
 -- The localized type-name, defaulting to the class simple name without the suffix.
 local function typeName(self: any, prefix: string, suffix: string): string
 	local className = string.gsub(self.simpleName, suffix, "")
-	local bundle = rawget(core(), "bundle")
+	local bundle = core().bundle
 	return if bundle == nil then className else bundle:get(`{prefix}.{string.lower(className)}.name`, className)
 end
 
@@ -619,7 +619,7 @@ function TimerObjective.getText(self: MapObjective): string?
 			local locales = mapLocales()
 			if locales:containsProperty(string.sub(self.text, 2)) then
 				local formatted = unlessIllegal(function()
-					return locales:getFormatted(string.sub(self.text, 2), timeString)
+					return locales:getFormatted(string.sub(self.text, 2), { timeString })
 				end)
 				if formatted ~= nil then
 					return formatted
@@ -636,7 +636,7 @@ function TimerObjective.getText(self: MapObjective): string?
 		else
 			local bundle = core().bundle
 			local formatted = unlessIllegal(function()
-				return bundle:formatString(self.text, timeString)
+				return bundle:formatString(self.text, { timeString })
 			end)
 			if formatted ~= nil then
 				return formatted
@@ -791,7 +791,7 @@ function FlagObjective.getText(self: MapObjective): string?
 end
 
 function FlagObjective.toString(self: MapObjective): string
-	return "flag: " .. self.flag
+	return "flag: " .. Obj.toString(self.flag)
 end
 
 -- Destroy all enemy core(s).
@@ -998,7 +998,8 @@ local function withFlag(flags: number, flag: number, value: boolean): number
 end
 
 local function lights(): any
-	return notPorted("renderer.lights")
+	local renderer = vars().renderer
+	return if renderer == nil then notPorted("renderer.lights") else renderer.lights
 end
 
 -- Displays text above a shape.

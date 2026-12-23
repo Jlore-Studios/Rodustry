@@ -278,5 +278,8 @@ return {
 	["an integral number writes every digit, whether its type is known or not"] = function()
 		assert.equal(Json.new():toJson(242477264), "242477264")
 		assert.equal(Json.new():toJson({ 242477264, 0.1 }, "array", "float"), "[242477264,0.1]")
+		-- Past a long's range it is the float's or the double's own text again.
+		assert.equal(Json.new():toJson(18446744073709551616, "float"), "1.8446744E19")
+		assert.equal(Json.new():toJson(18446744073709551616, "double"), "1.8446744073709552E19")
 	end,
 }

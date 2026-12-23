@@ -177,7 +177,7 @@ return {
 		local writer = JsonWriter.new(function(text: string)
 			table.insert(pieces, text)
 		end)
-		writer:array():valueFloat(0.1):valueFloat(4):valueFloat(-2.5):value(0.5):pop()
-		assert.equal(table.concat(pieces), "[0.1,4,-2.5,0.5]")
+		writer:array():valueFloat(0.1):valueFloat(4):valueFloat(-2.5):valueFloat(1e22):value(0.5):pop()
+		assert.equal(table.concat(pieces), "[0.1,4,-2.5,1.0E22,0.5]")
 	end,
 }

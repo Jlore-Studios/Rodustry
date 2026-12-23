@@ -1,7 +1,8 @@
 // Rodustry: original file (GPL-3.0).
 // The game lane's test vectors (docs/LANES.md): what upstream's game classes hold and return for fixed inputs, written
 // to RODUSTRY_OUT/vectors/game-<name>.json. Run it as Vectors.java is run:
-//   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsGame.java
+//   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsGame.java tools/extract/VectorsView.java
+// (VectorsView has the batch that writes down what is drawn.)
 //
 // Floats are written as their bits (Float.floatToRawIntBits, unsigned) and longs as 16 hex digits, so the specs
 // compare them exactly. Content is written by name and a team by id.
@@ -10,14 +11,18 @@ package rodustry;
 import arc.*;
 import arc.graphics.*;
 import arc.math.*;
+import arc.math.geom.*;
 import arc.struct.*;
 import arc.util.*;
+import arc.util.serialization.*;
 import mindustry.*;
 import mindustry.content.*;
 import mindustry.core.*;
 import mindustry.ctype.*;
 import mindustry.game.*;
 import mindustry.gen.*;
+import mindustry.graphics.*;
+import mindustry.logic.*;
 import mindustry.type.*;
 import mindustry.world.blocks.*;
 import org.junit.jupiter.api.*;
@@ -45,6 +50,8 @@ public class VectorsGame{
             save(dir, "rules", rules());
             save(dir, "waves", waves());
             save(dir, "indicators", indicators());
+            save(dir, "objectives", objectives());
+            save(dir, "markers", markers());
         });
     }
 
@@ -125,6 +132,20 @@ public class VectorsGame{
         if(v instanceof Attributes a){
             StringJoiner join = new StringJoiner(", ", "[", "]");
             for(mindustry.world.meta.Attribute at : mindustry.world.meta.Attribute.all) join.add(enc(a.get(at)));
+            return join.toString();
+        }
+        if(v instanceof Byte) return v.toString();
+        if(v instanceof Vec2 p) return "[" + enc(p.x) + ", " + enc(p.y) + "]";
+        if(v instanceof Point2 p) return "[" + p.x + ", " + p.y + "]";
+        if(v instanceof MapObjectives.TextureHolder h) return enc(h.value);
+        if(v instanceof float[] all){
+            StringJoiner join = new StringJoiner(", ", "[", "]");
+            for(float f : all) join.add(enc(f));
+            return join.toString();
+        }
+        if(v instanceof Object[] all){
+            StringJoiner join = new StringJoiner(", ", "[", "]");
+            for(Object o : all) join.add(enc(o));
             return join.toString();
         }
         return str("<" + v.getClass().getSimpleName() + ">");
@@ -509,6 +530,487 @@ public class VectorsGame{
             out.add("{\"op\": " + op + ", \"list\": " + list + ", \"index\": " + index + "}");
         }
         Time.delta = was;
+        return out.toString();
+    }
+
+    // ---- MapObjectives and MapMarkers
+
+    /**
+     * A bundle that shows what it is asked for: format's key and arguments, and get's
+     * key and default.
+     */
+    static final class Shown extends I18NBundle{
+        Shown() throws Exception{
+            // As empty as an empty one, with its formatter.
+            I18NBundle empty = I18NBundle.createEmptyBundle();
+            for(Field f : I18NBundle.class.getDeclaredFields()){
+                if(Modifier.isStatic(f.getModifiers())) continue;
+                f.setAccessible(true);
+                f.set(this, f.get(empty));
+            }
+        }
+
+        @Override
+        public String format(String key, Object... args){
+            StringJoiner join = new StringJoiner("|", key + "(", ")");
+            for(Object arg : args) join.add(String.valueOf(arg));
+            return join.toString();
+        }
+
+        @Override
+        public String get(String key, String def){
+            return "<" + key + "/" + def + ">";
+        }
+    }
+
+    /** All of an object's fields but the regions, its parents' first: { name: [type, value] }. */
+    static LinkedHashMap<String, String> stateOf(Object o) throws Exception{
+        ArrayDeque<Class<?>> chain = new ArrayDeque<>();
+        for(Class<?> c = o.getClass(); c != Object.class; c = c.getSuperclass()) chain.push(c);
+        LinkedHashMap<String, String> out = new LinkedHashMap<>();
+        for(Class<?> c : chain) for(Field f : fieldsOf(c)){
+            if(f.getType() == arc.graphics.g2d.TextureRegion.class) continue;
+            out.put(f.getName(), "[" + str(f.getType().getSimpleName()) + ", " + enc(f.get(o)) + "]");
+        }
+        return out;
+    }
+
+    static String object(Map<String, String> fields){
+        StringJoiner join = new StringJoiner(", ", "{", "}");
+        fields.forEach((name, value) -> join.add(str(name) + ": " + value));
+        return join.toString();
+    }
+
+    /** The fields that changed since before, which becomes what they are now. */
+    static String changes(LinkedHashMap<String, String> before, Object o) throws Exception{
+        LinkedHashMap<String, String> now = stateOf(o), changed = new LinkedHashMap<>();
+        now.forEach((name, value) -> {
+            if(!value.equals(before.get(name))) changed.put(name, value);
+        });
+        before.putAll(now);
+        return object(changed);
+    }
+
+    static final String[] textures = {"white", "plain", "wide", "half", "circle", "missing"};
+
+    /** A random value for a constructor's parameter. */
+    static Object param(Class<?> type, Rand r){
+        if(type == int.class) return r.random(-20, 40);
+        if(type == byte.class) return (byte)r.random(0, 3);
+        if(type == float.class) return r.random(-90f, 200f);
+        if(type == String.class) return new String[]{"plain text", "take {0} now", "@some.key", "", "bad {", "it''s {0}{0}", "[red]a"}[r.random(6)];
+        if(type == Item.class || type == UnlockableContent.class) return new Item[]{Items.lead, Items.copper, Items.titanium}[r.random(2)];
+        if(type == mindustry.world.Block.class) return new mindustry.world.Block[]{Blocks.router, Blocks.conveyor, Blocks.duo}[r.random(2)];
+        if(type == UnitType.class) return new UnitType[]{UnitTypes.dagger, UnitTypes.flare}[r.random(1)];
+        if(type == Team.class) return new Team[]{Team.sharded, Team.crux, Team.derelict}[r.random(2)];
+        if(type == Color.class) return new Color(r.random(1f), r.random(1f), r.random(1f), r.random(1f));
+        if(type == Object.class) return textures[r.random(textures.length - 1)];
+        if(type == Point2[].class){
+            Point2[] all = new Point2[r.random(0, 4)];
+            for(int i = 0; i < all.length; i++) all[i] = new Point2(r.random(0, 5), r.random(0, 2));
+            return all;
+        }
+        throw new IllegalArgumentException(type.toString());
+    }
+
+    static Seq<Constructor<?>> constructors(Class<?> type){
+        Seq<Constructor<?>> all = Seq.with(type.getConstructors());
+        all.sort(Structs.comps(Structs.comparingInt(Constructor::getParameterCount), Structs.comparing(Constructor::toString)));
+        return all;
+    }
+
+    static String args(Class<?>[] types, Object[] values) throws Exception{
+        StringJoiner join = new StringJoiner(", ", "[", "]");
+        for(int i = 0; i < values.length; i++) join.add("[" + str(types[i].getSimpleName()) + ", " + enc(values[i]) + "]");
+        return join.toString();
+    }
+
+    static String bits(float f){
+        return Integer.toUnsignedString(Float.floatToRawIntBits(f));
+    }
+
+    static String bits(Color c){
+        return "[" + bits(c.r) + ", " + bits(c.g) + ", " + bits(c.b) + ", " + bits(c.a) + "]";
+    }
+
+    static String quote(String s){
+        return s == null ? "null" : str(s);
+    }
+
+    static String objectives() throws Exception{
+        StringJoiner out = new StringJoiner(",\n", "{\n", "\n}\n");
+        I18NBundle bundle = Core.bundle;
+        GameState state = Vars.state;
+        World world = Vars.world;
+        Core.bundle = new Shown();
+        Vars.state = new GameState();
+        Vars.world = new World();
+        try{
+            StringJoiner types = new StringJoiner(", ", "[", "]");
+            for(var prov : MapObjectives.allObjectiveTypes) types.add(str(prov.get().getClass().getSimpleName()));
+            out.add("\"types\": " + types);
+
+            // A few buildings, for the objectives that look for them, and the stats the others read.
+            Vars.world.resize(6, 3).fill();
+            Vars.world.tile(1, 1).setBlock(Blocks.router, Team.crux);
+            Vars.world.tile(2, 1).setBlock(Blocks.router, Team.sharded);
+            Vars.world.tile(3, 1).setBlock(Blocks.conveyor, Team.crux);
+            Vars.world.tile(4, 1).setBlock(Blocks.router, Team.crux);
+            Vars.state.stats.placedBlockCount.put(Blocks.router, 7);
+            Vars.state.stats.placedBlockCount.put(Blocks.duo, 30);
+            Vars.state.stats.coreItemCount.put(Items.lead, 12);
+            Vars.state.stats.coreItemCount.put(Items.copper, 2);
+            Vars.state.stats.enemyUnitsDestroyed = 9;
+            Vars.state.teams.get(Team.sharded).updateCount(UnitTypes.flare, 5);
+            Vars.state.teams.get(Team.sharded).updateCount(UnitTypes.dagger, 1);
+            Vars.state.rules.objectiveTimerMultiplier = 0.7f;
+            Vars.state.rules.objectiveFlags.add("set");
+
+            Rand r = new Rand(64);
+            StringJoiner made = new StringJoiner(",\n", "[\n", "\n]");
+            for(var prov : MapObjectives.allObjectiveTypes){
+                Class<?> type = prov.get().getClass();
+                for(var constructor : constructors(type)){
+                    Class<?>[] params = constructor.getParameterTypes();
+                    for(int i = 0; i < (params.length == 0 ? 1 : 10); i++){
+                        Object[] values = new Object[params.length];
+                        for(int k = 0; k < values.length; k++) values[k] = param(params[k], r);
+                        // Durations of minutes, and texts the bundle has no say in, but for the ones it does.
+                        if(type == MapObjectives.TimerObjective.class && values.length > 0){
+                            values[1] = r.random(-200f, 9000f);
+                        }
+                        if(values.length > 0 && values[values.length - 1] instanceof String s && s.startsWith("@")) values[values.length - 1] = "x";
+                        if(values.length > 0 && values[0] instanceof String s && s.startsWith("@")) values[0] = "@objective.enemyescelating";
+                        MapObjectives.MapObjective o = (MapObjectives.MapObjective)constructor.newInstance(values);
+                        String line = "{\"type\": " + str(type.getSimpleName()) + ", \"args\": " + args(params, values)
+                            + ", \"state\": " + object(stateOf(o)) + ", \"string\": " + str(o.toString())
+                            + ", \"typeName\": " + str(o.typeName());
+                        // The content objects' unlocked() reads the settings; the port's spec sets it apart.
+                        boolean content = o instanceof MapObjectives.ResearchObjective || o instanceof MapObjectives.ProduceObjective;
+                        Time.delta = r.random(0.2f, 3f);
+                        line += ", \"delta\": " + enc(Time.delta) + ", \"text\": " + quote(o.text())
+                            + ", \"update\": " + (content ? "null" : Boolean.toString(o.update())) + ", \"after\": " + quote(o.text())
+                            + ", \"end\": " + object(stateOf(o)) + "}";
+                        made.add(line);
+                    }
+                }
+            }
+            out.add("\"made\": " + made);
+
+            out.add("\"runs\": " + runs());
+        }finally{
+            Core.bundle = bundle;
+            Vars.state = state;
+            Vars.world = world;
+            Time.delta = 1f;
+        }
+        return out.toString();
+    }
+
+    /**
+     * Trees of timers and flags run to their end. Each run is its objectives, by the place they are added in, and what
+     * every update left: which are done, which run, the flags and the timers' counts.
+     */
+    static String runs() throws Exception{
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        Rand r = new Rand(65);
+        String[] flags = {"a", "b", "c", "d"};
+        for(int run = 0; run < 30; run++){
+            Vars.state = new GameState();
+            MapObjectives all = Vars.state.rules.objectives;
+            Vars.state.rules.objectiveTimerMultiplier = r.random(0.5f, 2f);
+            int count = r.random(1, 9);
+            MapObjectives.MapObjective[] list = new MapObjectives.MapObjective[count];
+            StringJoiner made = new StringJoiner(", ", "[", "]");
+            Seq<MapObjectives.MapObjective> roots = new Seq<>();
+            for(int i = 0; i < count; i++){
+                boolean timer = r.chance(0.5);
+                float duration = r.random(1f, 12f);
+                String flag = flags[r.random(3)];
+                list[i] = timer ? new MapObjectives.TimerObjective(null, duration) : new MapObjectives.FlagObjective(flag, null);
+                String[] added = r.chance(0.6) ? new String[]{flags[r.random(3)], flags[r.random(3)]} : new String[0];
+                String[] removed = r.chance(0.4) ? new String[]{flags[r.random(3)]} : new String[0];
+                list[i].flagsAdded(added).flagsRemoved(removed);
+                // A child of an earlier one (in its tree), or a root; and perhaps one more parent.
+                int parent = i > 0 && r.chance(0.6) ? r.random(0, i - 1) : -1, second = i > 0 && r.chance(0.3) ? r.random(0, i - 1) : -1;
+                if(parent != -1) list[parent].child(list[i]);
+                else roots.add(list[i]);
+                if(second != -1) list[i].parent(list[second]);
+                made.add("{\"timer\": " + (timer ? enc(duration) : "null") + ", \"flag\": " + str(flag) + ", \"added\": " + enc(added)
+                    + ", \"removed\": " + enc(removed) + ", \"parent\": " + parent + ", \"second\": " + second + "}");
+            }
+            all.add(roots.toArray(MapObjectives.MapObjective.class));
+            Seq<MapObjectives.MapObjective> place = Seq.with(list);
+            StringJoiner order = new StringJoiner(", ", "[", "]");
+            for(var o : all) order.add(Integer.toString(place.indexOf(o, true)));
+
+            StringJoiner steps = new StringJoiner(", ", "[", "]");
+            for(int tick = 0; tick < 25; tick++){
+                Time.delta = r.random(0.2f, 3f);
+                String set = r.chance(0.2) ? flags[r.random(3)] : null;
+                if(set != null) Vars.state.rules.objectiveFlags.add(set);
+                boolean reset = r.chance(0.05);
+                if(reset) all.each(MapObjectives.MapObjective::reset);
+                all.update();
+                StringJoiner done = new StringJoiner(", ", "[", "]"), running = new StringJoiner(", ", "[", "]"),
+                    timers = new StringJoiner(", ", "[", "]"), has = new StringJoiner(", ", "[", "]");
+                for(int i = 0; i < count; i++) if(list[i].isCompleted()) done.add(Integer.toString(i));
+                all.eachRunning(o -> running.add(Integer.toString(place.indexOf(o, true))));
+                all.eachRunning(o -> o instanceof MapObjectives.TimerObjective, o -> timers.add(Integer.toString(place.indexOf(o, true))));
+                for(String flag : flags) if(Vars.state.rules.objectiveFlags.contains(flag)) has.add(str(flag));
+                steps.add("{\"delta\": " + enc(Time.delta) + ", \"set\": " + quote(set) + ", \"reset\": " + reset + ", \"done\": " + done
+                    + ", \"running\": " + running + ", \"timers\": " + timers + ", \"flags\": " + has + ", \"any\": " + all.any() + "}");
+            }
+            out.add("{\"multiplier\": " + enc(Vars.state.rules.objectiveTimerMultiplier) + ", \"objectives\": " + made + ", \"order\": " + order
+                + ", \"steps\": " + steps + "}");
+        }
+        return out.toString();
+    }
+
+    static String hex(double d){
+        return str(String.format("%016x", Double.doubleToRawLongBits(d)));
+    }
+
+    /** A number a world processor could pass. */
+    static double number(Rand r, LMarkerControl type, int index){
+        if(r.chance(0.12)) return Double.NaN;
+        boolean indexed = type == LMarkerControl.posi || type == LMarkerControl.uvi || type == LMarkerControl.colori;
+        if(indexed && index == 0) return r.chance(0.1) ? 1.9 : r.random(-1, 4);
+        if(type == LMarkerControl.color || type == LMarkerControl.colori){
+            return new Color(r.random(1f), r.random(1f), r.random(1f), r.random(1f)).toDoubleBits();
+        }
+        if(type == LMarkerControl.uvi) return r.random(-1f, 2f) + 0.1;
+        switch(r.random(0, 7)){
+            case 0: return 0;
+            case 1: return 1;
+            case 2: return -0.0;
+            case 3: return 0.0000005;
+            case 4: return r.random(-5, 5);
+            case 5: return r.random(-1, 1) * 1e10 + 0.3;
+            default: return r.random(-60f, 60f) / 7.0;
+        }
+    }
+
+    static String markers() throws Exception{
+        StringJoiner out = new StringJoiner(",\n", "{\n", "\n}\n");
+        I18NBundle bundle = Core.bundle;
+        GameState state = Vars.state;
+        var batch = Core.batch;
+        var camera = Core.camera;
+        var atlas = Core.atlas;
+        var assets = Core.assets;
+        Renderer renderer = Vars.renderer;
+        Vars.state = new GameState();
+        Vars.headless = false;
+        VectorsView.setup();
+        Core.bundle = new Shown();
+        if(Core.assets == null) Core.assets = new arc.assets.AssetManager();
+        // One texture that repeats, for the quads' coordinates.
+        for(String name : new String[]{"uWrap", "vWrap"}){
+            Field f = GLTexture.class.getDeclaredField(name);
+            f.setAccessible(true);
+            f.set(Core.atlas.find("wide").texture, name.equals("uWrap") ? Texture.TextureWrap.repeat : Texture.TextureWrap.mirroredRepeat);
+        }
+        StringJoiner lights = new StringJoiner(", ", "[", "]");
+        StringJoiner[] lit = {lights};
+        Vars.renderer = (Renderer)unsafe.allocateInstance(Renderer.class);
+        class Lights extends LightRenderer{
+            @Override
+            public void add(float x, float y, float radius, Color color, float opacity){
+                lit[0].add("[\"add\", " + bits(x) + ", " + bits(y) + ", " + bits(radius) + ", " + bits(color) + ", " + bits(opacity) + "]");
+            }
+
+            @Override
+            public void line(float x, float y, float x2, float y2, float stroke, Color tint, float alpha){
+                lit[0].add("[\"line\", " + bits(x) + ", " + bits(y) + ", " + bits(x2) + ", " + bits(y2) + ", " + bits(stroke) + ", " + bits(tint) + ", " + bits(alpha) + "]");
+            }
+        }
+        Lights recorder = (Lights)unsafe.allocateInstance(Lights.class);
+        for(Field f : Lights.class.getDeclaredFields()) if(f.getType() == StringJoiner[].class){
+            unsafe.putObject(recorder, unsafe.objectFieldOffset(f), lit);
+        }
+        Field held = Renderer.class.getDeclaredField("lights");
+        unsafe.putObject(Vars.renderer, unsafe.objectFieldOffset(held), recorder);
+
+        try{
+            StringJoiner types = new StringJoiner(", ", "[", "]"), names = new StringJoiner(", ", "[", "]"), known = new StringJoiner(", ", "[", "]");
+            for(var prov : MapObjectives.allMarkerTypes) types.add(str(prov.get().getClass().getSimpleName()));
+            for(String name : MapObjectives.allMarkerTypeNames) names.add(str(name));
+            for(var entry : MapObjectives.markerNameToType) known.add("[" + str(entry.key) + ", " + str(entry.value.get().getClass().getSimpleName()) + "]");
+            out.add("\"types\": " + types);
+            out.add("\"names\": " + names);
+            out.add("\"nameToType\": " + known);
+
+            Rand r = new Rand(66);
+            StringJoiner made = new StringJoiner(",\n", "[\n", "\n]");
+            for(var prov : MapObjectives.allMarkerTypes){
+                Class<?> type = prov.get().getClass();
+                for(var constructor : constructors(type)){
+                    Class<?>[] params = constructor.getParameterTypes();
+                    Object[] values = new Object[params.length];
+                    for(int k = 0; k < values.length; k++) values[k] = param(params[k], r);
+                    MapObjectives.ObjectiveMarker m = (MapObjectives.ObjectiveMarker)constructor.newInstance(values);
+                    made.add("{\"type\": " + str(type.getSimpleName()) + ", \"args\": " + args(params, values) + ", \"typeName\": " + str(m.typeName())
+                        + ", \"state\": " + object(stateOf(m)) + "}");
+                }
+            }
+            out.add("\"made\": " + made);
+
+            // Every control over every marker, many times, with a new texture and a drawing now and then.
+            StringJoiner controlled = new StringJoiner(",\n", "[\n", "\n]");
+            int controlledIds = 0;
+            for(var prov : MapObjectives.allMarkerTypes){
+                MapObjectives.ObjectiveMarker m = prov.get();
+                Vars.state.markers.add(controlledIds++, m);
+                LinkedHashMap<String, String> before = stateOf(m);
+                String start = object(before);
+                StringJoiner steps = new StringJoiner(",\n", "[\n", "\n]");
+                for(int i = 0; i < 26 * 14; i++){
+                    LMarkerControl type = LMarkerControl.all[i % 26];
+                    double p1 = number(r, type, 0), p2 = number(r, type, 1), p3 = number(r, type, 2);
+                    m.control(type, p1, p2, p3);
+                    steps.add("{\"control\": " + str(type.name()) + ", \"p\": [" + hex(p1) + ", " + hex(p2) + ", " + hex(p3)
+                        + "], \"changed\": " + changes(before, m) + "}");
+                    if(i % 9 == 4){
+                        String texture = textures[r.random(textures.length - 1)];
+                        m.setTexture(texture);
+                        steps.add("{\"texture\": " + str(texture) + ", \"changed\": " + changes(before, m) + "}");
+                    }
+                    if(i % 40 == 13){
+                        String text = new String[]{"@a.key", "words", "[red]b", ""}[r.random(1, 3)];
+                        boolean fetch = r.chance(0.5);
+                        m.setText(text, fetch);
+                        steps.add("{\"text\": " + str(text) + ", \"fetch\": " + fetch + ", \"changed\": " + changes(before, m) + "}");
+                    }
+                    if(i % 26 == 25){
+                        // What it writes, and what that reads as.
+                        String json = new Json().toJson(m, (Class<?>)m.getClass());
+                        Object back = new Json().fromJson(m.getClass(), json);
+                        steps.add("{\"json\": " + str(json) + ", \"back\": " + object(stateOf(back)) + "}");
+                    }
+                }
+                controlled.add("{\"type\": " + str(m.getClass().getSimpleName()) + ", \"start\": " + start + ", \"steps\": " + steps + "}");
+            }
+            out.add("\"controlled\": " + controlled);
+
+            // Drawing. A text's label needs fonts, so the texts here have no size.
+            StringJoiner drawn = new StringJoiner(",\n", "[\n", "\n]");
+            VectorsView.take();
+            for(var prov : MapObjectives.allMarkerTypes){
+                for(int i = 0; i < 16; i++){
+                    MapObjectives.ObjectiveMarker m = prov.get();
+                    StringJoiner steps = new StringJoiner(", ", "[", "]");
+                    for(LMarkerControl type : LMarkerControl.all){
+                        if(type == LMarkerControl.world || type == LMarkerControl.minimap || type == LMarkerControl.light || !(r.chance(0.7) || (i == 0 && type == LMarkerControl.shape))) continue;
+                        double[] p = {r.random(-30f, 30f), r.random(-30f, 30f), r.random(0, 1)};
+                        if(type == LMarkerControl.radius || type == LMarkerControl.stroke) p[0] = r.random(0f, 9f);
+                        if(type == LMarkerControl.shape) p = new double[]{i == 0 ? 9999999 : r.random(3, 12), r.random(0, 1), r.random(0, 1)};
+                        if(type == LMarkerControl.arc) p = new double[]{r.random(-90f, 300f), r.random(-90f, 300f), 0};
+                        if(type == LMarkerControl.textureSize) p = new double[]{r.chance(0.3) ? 0 : r.random(1f, 9f), r.chance(0.3) ? 0 : r.random(1f, 9f), 0};
+                        if(type == LMarkerControl.posi || type == LMarkerControl.uvi || type == LMarkerControl.colori) p[0] = r.random(0, 3);
+                        if(type == LMarkerControl.uvi){
+                            p[1] = r.random(1f);
+                            p[2] = r.random(1f);
+                        }
+                        if(type == LMarkerControl.color) p[0] = number(new Rand(i + 7), type, 0);
+                        if(type == LMarkerControl.colori) p[1] = number(new Rand(i + 9), type, 1);
+                        if(Double.isNaN(p[0]) || Double.isNaN(p[1])) continue;
+                        m.control(type, p[0], p[1], p[2]);
+                        steps.add("[" + str(type.name()) + ", " + hex(p[0]) + ", " + hex(p[1]) + ", " + hex(p[2]) + "]");
+                    }
+                    m.control(LMarkerControl.fontSize, 0, 0, 0);
+                    String texture = r.chance(0.7) ? textures[r.random(textures.length - 1)] : null;
+                    if(texture != null) m.setTexture(texture);
+                    float scale = i % 3 == 0 ? 1f : r.random(0.2f, 4f);
+                    Time.globalTime = r.random(0f, 5000f);
+                    m.draw(scale);
+                    String quads = VectorsView.take();
+                    lit[0] = new StringJoiner(", ", "[", "]");
+                    m.drawLight(scale);
+                    String lightQuads = VectorsView.take();
+                    drawn.add("{\"type\": " + str(m.getClass().getSimpleName()) + ", \"controls\": " + steps + ", \"texture\": " + quote(texture)
+                        + ", \"scale\": " + enc(scale) + ", \"time\": " + enc(Time.globalTime) + ", \"drawn\": " + quads
+                        + ", \"lit\": " + (lightQuads.equals(quads) ? "null" : lightQuads) + ", \"lights\": " + lit[0] + "}");
+                    arc.graphics.g2d.Draw.reset();
+                }
+            }
+            out.add("\"drawn\": " + drawn);
+
+            // JSON from before the lists' places were numbers, and textures by the old name.
+            StringJoiner old = new StringJoiner(",\n", "[\n", "\n]");
+            String[] texts = {
+                "{world:true,minimap:false,light:true,radius:3}", "{world:false,minimap:true}", "{world:1.5,minimap:0,light:-4}",
+                "{world:\"true\",minimap:\"no\"}", "{textureName:plain,texture:{string:wide}}", "{texture:{content:router}}", "{texture:{}}",
+                "{textureName:gone}", "{}"
+            };
+            for(var prov : MapObjectives.allMarkerTypes) for(String text : texts){
+                if(text.contains("exture") && !(prov.get() instanceof MapObjectives.TextureMarker) && !(prov.get() instanceof MapObjectives.QuadMarker)) continue;
+                Json json = new Json();
+                json.setIgnoreUnknownFields(true);
+                Object back = json.fromJson(prov.get().getClass(), text);
+                old.add("{\"type\": " + str(back.getClass().getSimpleName()) + ", \"json\": " + str(text) + ", \"state\": " + object(stateOf(back)) + "}");
+            }
+            out.add("\"old\": " + old);
+            out.add("\"lists\": " + lists());
+        }finally{
+            Vars.headless = true;
+            Vars.renderer = renderer;
+            Vars.state = state;
+            Core.bundle = bundle;
+            Core.batch = batch;
+            Core.camera = camera;
+            Core.atlas = atlas;
+            Core.assets = assets;
+            Time.globalTime = 0f;
+        }
+        return out.toString();
+    }
+
+    /** MapMarkers over random adds, removals and controls: the lists after each, by the number each marker was made in. */
+    static String lists() throws Exception{
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        Rand r = new Rand(67);
+        MapMarkers all = Vars.state.markers = new MapMarkers();
+        Seq<MapObjectives.ObjectiveMarker> made = new Seq<>();
+        for(int i = 0; i < 700; i++){
+            int kind = r.random(0, 99), id = r.random(-2, 9);
+            String op;
+            if(kind == 0){
+                all.clear();
+                op = "[\"clear\"]";
+            }else if(kind == 1){
+                all.add(id, null);
+                op = "[\"nothing\", " + id + "]";
+            }else if(kind < 40){
+                MapObjectives.ObjectiveMarker m = new MapObjectives.PointMarker();
+                m.world = r.chance(0.5) ? 1 : -1;
+                m.minimap = r.chance(0.5) ? 1 : -1;
+                m.light = r.chance(0.5) ? 1 : -1;
+                op = "[\"add\", " + id + ", " + m.world + ", " + m.minimap + ", " + m.light + "]";
+                made.add(m);
+                all.add(id, m);
+            }else if(kind < 55){
+                all.remove(id);
+                op = "[\"remove\", " + id + "]";
+            }else{
+                LMarkerControl type = new LMarkerControl[]{LMarkerControl.world, LMarkerControl.minimap, LMarkerControl.light}[r.random(2)];
+                double p = r.chance(0.1) ? Double.NaN : r.random(0, 1);
+                if(all.has(id)) all.get(id).control(type, p, 0, 0);
+                op = "[\"control\", " + id + ", " + str(type.name()) + ", " + hex(p) + "]";
+            }
+            StringJoiner lists = new StringJoiner(", ", "[", "]");
+            for(var list : Seq.with(all.worldMarkers, all.mapMarkers, all.lightMarkers)){
+                StringJoiner row = new StringJoiner(", ", "[", "]");
+                for(var m : list) row.add(Integer.toString(made.indexOf(m, true)));
+                lists.add(row.toString());
+            }
+            StringJoiner places = new StringJoiner(", ", "[", "]");
+            for(int k = -2; k < 10; k++){
+                var m = all.get(k);
+                places.add(m == null ? "null" : "[" + m.world + ", " + m.minimap + ", " + m.light + "]");
+            }
+            out.add("{\"op\": " + op + ", \"lists\": " + lists + ", \"places\": " + places + ", \"size\": " + all.size() + "}");
+        }
         return out.toString();
     }
 }

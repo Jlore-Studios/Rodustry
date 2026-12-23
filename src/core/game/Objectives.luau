@@ -4,8 +4,6 @@
 
 -- Holds objective classes: what a tech tree node needs besides its items. Each has complete(), whether the objective is
 -- met, and display(), the text shown for it, in imperative form.
---
--- Core.bundle, which display() reads, is null until a host sets one: Core errors "not yet ported" then.
 local Core = require("../arc/Core")
 local Obj = require("../java/Obj")
 
@@ -25,14 +23,13 @@ end
 
 function Research.display(self: any): string
 	local content = self.content
+	-- TODO broken for multi tech nodes.
+	local known = content.techNode == nil
+		or content.techNode.parent == nil
+		or content.techNode.parent.content:unlockedHost()
 	return Core.bundle:format(
 		"requirement.research",
-		-- TODO broken for multi tech nodes.
-		if content.techNode == nil
-				or content.techNode.parent == nil
-				or content.techNode.parent.content:unlockedHost()
-			then content:emoji() .. " " .. content.localizedName
-			else "???"
+		{ if known then content:emoji() .. " " .. content.localizedName else "???" }
 	)
 end
 
@@ -56,7 +53,7 @@ function Produce.display(self: any): string
 	local content = self.content
 	return Core.bundle:format(
 		"requirement.produce",
-		if content:unlockedHost() then content:emoji() .. " " .. content.localizedName else "???"
+		{ if content:unlockedHost() then content:emoji() .. " " .. content.localizedName else "???" }
 	)
 end
 
@@ -78,7 +75,7 @@ function SectorComplete.complete(self: any): boolean
 end
 
 function SectorComplete.display(self: any): string
-	return Core.bundle:format("requirement.capture", self.preset.localizedName)
+	return Core.bundle:format("requirement.capture", { self.preset.localizedName })
 end
 
 function SectorComplete.toString(self: any): string
@@ -98,7 +95,7 @@ function OnSector.complete(self: any): boolean
 end
 
 function OnSector.display(self: any): string
-	return Core.bundle:format("requirement.onsector", self.preset.localizedName)
+	return Core.bundle:format("requirement.onsector", { self.preset.localizedName })
 end
 
 function OnSector.toString(self: any): string
@@ -120,7 +117,7 @@ function OnPlanet.complete(self: any): boolean
 end
 
 function OnPlanet.display(self: any): string
-	return Core.bundle:format("requirement.onplanet", self.planet.localizedName)
+	return Core.bundle:format("requirement.onplanet", { self.planet.localizedName })
 end
 
 function OnPlanet.toString(self: any): string
