@@ -261,6 +261,35 @@ return {
 		end
 	end,
 
+	["a line is placed sideways when its blocks face across it, and then gets no bridges"] = function()
+		runWorld({ w = 10, h = 10, planet = "sun", tiles = {} }, function()
+			local belt = block("conveyor")
+			local steps = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } }
+			for direction, step in steps do
+				for rotation = 0, 3 do
+					local plans = Seq.new()
+					plans:add(BuildPlan.new(5, 5, rotation, belt))
+					assert.equal(Placement.isSidePlace(plans), false)
+					plans:add(BuildPlan.new(5 + step[1], 5 + step[2], rotation, belt))
+					local across = (direction - 1 - rotation) % 2 == 1
+					assert.equal(Placement.isSidePlace(plans), across, `{direction} {rotation}`)
+				end
+			end
+			assert.equal(Placement.isSidePlace(Seq.new()), false)
+			-- Over a wall: along the line it takes a bridge, across it none.
+			Vars.world:tile(3, 3).blockField = block("stone-wall")
+			for rotation = 0, 1 do
+				local plans = Seq.new()
+				for x = 0, 5 do
+					plans:add(BuildPlan.new(x, 3, rotation, belt))
+				end
+				local before = planText(plans)
+				Placement.calculateBridges(plans, block("duct-bridge"))
+				assert.equal(planText(plans) == before, rotation == 1)
+			end
+		end)
+	end,
+
 	["a bridge that isn't unlocked, an empty line and a diagonal one change nothing"] = function()
 		runWorld({ w = 10, h = 10, planet = "sun", tiles = {} }, function()
 			local belt = block("conveyor")
