@@ -4,6 +4,10 @@
 -- be done in every one: Stage has the world glide in every other frame, and Screen has the interface stand. Each has its
 -- turn while the other rests, so that all frames take about as long. In a server's game, what nobody misses for one frame
 -- waits too when the world is drawn: what else than its place changes in a unit, and what a team counts.
+--
+-- None of it asks how long a frame takes. Resting halves a frame, so with a limit below which nothing rests, a client that
+-- falls under it once does all of the work, takes twice as long for it, and never gets back. And no slow client needs one:
+-- drawing in every frame would hardly draw the world more often, and what moves would move half as often.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
@@ -13,10 +17,6 @@ local FarUnits = require(rodustry:WaitForChild("view"):WaitForChild("FarUnits"))
 local Vars = require(core:WaitForChild("Vars")) :: any
 
 local Turns = {}
-
--- The longest that either rests, in seconds: with fewer than 8 frames a second both have each. A device that slow needs the
--- rest most, and what moves glides in every frame.
-Turns.LONGEST = 1 / 4
 
 -- Whether a key, a button or a finger went down or up, or a wheel turned, in this frame. Then nothing waits.
 function Turns.pressed(): boolean
@@ -31,19 +31,14 @@ Turns.draws = false
 local counted: any = nil
 local waited = false
 
--- Whether something waits that may, for a frame.
-local function waits(): boolean
-	return Turns.draws and Core.graphics:getDeltaTime() * 2 <= Turns.LONGEST
-end
-
 -- Logic.updateUnits.
 function Turns.updateUnits()
-	FarUnits.update(waits())
+	FarUnits.update(Turns.draws)
 end
 
 -- Logic.updateTeamStats. It never waits twice in a row, nor for the first ones of a world.
 function Turns.updateTeamStats(teams: any)
-	waited = not waited and teams == counted and Vars.net:client() and waits()
+	waited = not waited and teams == counted and Vars.net:client() and Turns.draws
 	if not waited then
 		counted = teams
 		teams:updateTeamStats()

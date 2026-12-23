@@ -10,12 +10,7 @@ local keep = require("../keep")
 return keep({ Core, Vars }, {
 	["the teams' statistics wait while the world is drawn, for a frame at most, and only in a server's game"] = function()
 		local Turns = host.new().load("roblox/client/Turns")
-		local seconds, client = 1 / 60, true
-		Core.graphics = {
-			getDeltaTime = function(): number
-				return seconds
-			end,
-		}
+		local client = true
 		Vars.net = {
 			client = function(): boolean
 				return client
@@ -46,12 +41,7 @@ return keep({ Core, Vars }, {
 		assert.equal(frames(teams, "0000"), "1111")
 		assert.equal(frames(teams, "111111"), "010101")
 		assert.equal(frames(newTeams(), "1111"), "1010")
-		-- With few frames a second none does.
-		seconds = 1 / 10
-		assert.equal(frames(teams, "1111"), "1010")
-		seconds = 1 / 7
-		assert.equal(frames(teams, "1111"), "1111")
-		seconds, client = 1 / 60, false
+		client = false
 		assert.equal(frames(teams, "1111"), "1111")
 	end,
 })

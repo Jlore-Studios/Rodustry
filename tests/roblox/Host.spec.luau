@@ -861,8 +861,7 @@ local tests = {
 				assert.near(one.seconds, 1 / 30, 1e-9)
 				assert.near(one.ticks, 2, 1e-9)
 			end
-			-- Every other one with fewer too, but each when it would stand for longer than a quarter of a second. 30 a second
-			-- at most.
+			-- Every other one with fewer too, however few. 30 a second at most.
 			fresh()
 			assert.equal(frames(30, 1 / 30), 15)
 			fresh()
@@ -875,7 +874,7 @@ local tests = {
 			assert.equal(frames(30, 1 / 15), 15)
 			fresh()
 			assert.equal(frames(10, 1 / 10), 5)
-			assert.equal(frames(10, 1 / 7), 10)
+			assert.equal(frames(10, 1 / 3), 5)
 			fresh()
 			assert.equal(frames(120, 1 / 120), 30)
 			-- Each while the menu is up.
