@@ -15,6 +15,7 @@ local Core = require("../../../../../src/core/arc/Core") :: any
 local GameState = require("../../../../../src/core/core/GameState")
 local ItemModule = require("../../../../../src/core/world/modules/ItemModule") :: any
 local LaunchPad = require("../../../../../src/core/world/blocks/campaign/LaunchPad") :: any
+local OwnedCampaign = require("../../../../../src/core/net/OwnedCampaign") :: any
 local PlanetDialog = require("../../../../../src/core/ui/dialogs/PlanetDialog") :: any
 local PlanetGrid = require("../../../../../src/core/graphics/g3d/PlanetGrid")
 local PlanetParams = require("../../../../../src/core/graphics/g3d/PlanetParams") :: any
@@ -94,7 +95,63 @@ local function settled(sector: any): any
 	return sector
 end
 
-return keep({ Vars, Time }, {
+-- What the owner of a campaign that a server plays asks it for, whose client this is then (OwnedCampaign).
+local function owning(): { any }
+	local asked: { any } = {}
+	Vars.net.client = function(): boolean
+		return true
+	end
+	OwnedCampaign.ask = function(intent: any)
+		table.insert(asked, intent)
+	end
+	return asked
+end
+
+return keep({ Vars, Time, OwnedCampaign }, {
+	["on a server, its owner's launch pad and accelerator ask for what is picked, and a guest's open nothing"] = function()
+		opened(function(dialog, from, _log)
+			local to = settled(Planets.serpulo.sectors:get(5))
+			local pad: any = setmetatable({ deselect = function() end }, LaunchPad.LaunchPadBuild)
+			local click: any = nil
+			local into = {
+				button = function(_: any, _icon: any, _style: any, clicked: () -> ()): any
+					click = clicked
+					return { size = function() end }
+				end,
+			}
+			Vars.net.client = function(): boolean
+				return true
+			end
+			pad:buildConfiguration(into)
+			assert.equal(click, nil)
+			local asked = owning()
+			pad:buildConfiguration(into)
+			click()
+			dialog.selected = to
+			dialog:playSelected()
+			assert.equal({ #asked, asked[1].type }, { 1, "launchPadDestination" } :: { any })
+			assert.truthy(asked[1].build == pad and asked[1].sector == to)
+
+			local accelerator: any = setmetatable({
+				block = { powerBufferRequirement = 0, launchCandidates = Seq.with(Planets.erekir) },
+				canLaunch = function(): boolean
+					return true
+				end,
+				deselect = function() end,
+				-- That is for the server to do.
+				consume = function()
+					error("it launched")
+				end,
+			}, Accelerator.AcceleratorBuild)
+			accelerator:buildConfiguration(nil)
+			local start = Planets.erekir.sectors:get(Planets.erekir.startSector)
+			dialog:playSelected()
+			assert.equal({ #asked, asked[2].type }, { 2, "accelerate" } :: { any })
+			assert.truthy(asked[2].build == accelerator and asked[2].sector == start)
+			assert.truthy(Vars.state.rules.sector == from)
+		end)
+	end,
+
 	["a launch pad's button opens the dialog, and its destination is the sector picked there"] = function()
 		opened(function(dialog, from, log)
 			local to, empty = settled(Planets.serpulo.sectors:get(5)), Planets.serpulo.sectors:get(6)

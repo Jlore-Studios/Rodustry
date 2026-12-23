@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/PlanetDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads renamed; the hovered sector's label is written whole.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads renamed; the hovered sector's label is written whole; the campaign can be the player's own on a server (OwnedCampaign).
 
 -- The campaign's map: the planets, their sectors, and what a player launches from one to another.
 --
@@ -44,6 +44,7 @@ local Log = require("../../arc/util/Log")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Obj = require("../../java/Obj")
+local OwnedCampaign = require("../../net/OwnedCampaign")
 local Pal = require("../../graphics/Pal")
 local Planet = require("../../type/Planet")
 local PlanetParams = require("../../graphics/g3d/PlanetParams")
@@ -374,7 +375,7 @@ end
 -- show with no limitations, just as a map.
 function PlanetDialog.show(self: PlanetDialog): any
 	local state = self.state
-	if Vars.net:client() then
+	if OwnedCampaign.isGuest() then
 		Vars.ui:showInfo("@map.multiplayer")
 		return self
 	end
@@ -906,7 +907,7 @@ function PlanetDialog.selectable(self: PlanetDialog, planet: any): boolean
 				or (planet == self.launchSector.planet and planet.allowSelfSectorLaunch)
 			)
 	end
-	return (planet.alwaysUnlocked and planet:isLandable())
+	return (planet.alwaysUnlocked and planet:isLandable()) and OwnedCampaign.hasPlanet(planet)
 		or planet.sectors:containsBoolf(hasBase)
 		or PlanetDialog.debugSelect
 end
@@ -1646,7 +1647,12 @@ function PlanetDialog.abandonSectorConfirm(self: PlanetDialog, sector: any, list
 			listener()
 		end
 
-		if sector:isBeingPlayed() then
+		if OwnedCampaign.ask ~= nil then
+			if sector:isBeingPlayed() then
+				self:hide()
+			end
+			OwnedCampaign.ask({ type = "abandonSector", sector = sector })
+		elseif sector:isBeingPlayed() then
 			self:hide()
 			-- after dialog is hidden
 			Time.runTask(7, function()
@@ -1687,6 +1693,9 @@ local function pickIcon(self: any, sector: any)
 
 	local function refresh()
 		sector:saveInfo()
+		if OwnedCampaign.ask ~= nil then
+			OwnedCampaign.ask({ type = "sectorIcon", sector = sector, icon = info.icon or info.contentIcon })
+		end
 		dialog:hide()
 		self:updateSelected()
 		self:rebuildList()
@@ -1772,6 +1781,9 @@ local function sectorTitle(self: any, sector: any, title: any)
 			:button(Icon.pencilSmall, Styles.clearNonei, function()
 				Vars.ui:showTextInput("@sectors.rename", "@name", 32, sector:name(), function(v: string)
 					sector:setName(v)
+					if OwnedCampaign.ask ~= nil then
+						OwnedCampaign.ask({ type = "renameSector", sector = sector, name = v })
+					end
 					self:updateSelected()
 					self:rebuildList()
 				end)
@@ -1953,10 +1965,26 @@ function PlanetDialog.canPlaySector(self: PlanetDialog, sector: any): boolean
 	return not self:isLocked(sector) and not self:hasNoCandidate(sector)
 end
 
+-- Goes to a sector that has a base, or lands on one that no other launches to.
+local function goTo(sector: any)
+	if OwnedCampaign.ask ~= nil then
+		OwnedCampaign.ask({ type = "playSector", sector = sector })
+	else
+		Vars.control:playSector(sector)
+	end
+end
+
 -- Launches from one sector to another, with what the player chose to take.
 local function launch(self: any, from: any, sector: any)
 	local control, universe = Vars.control, Vars.universe
 	local loadout = universe:getLastLoadout()
+	if OwnedCampaign.ask ~= nil then
+		-- The server finds the same sector to launch from, and has it pay.
+		local resources = universe:getLaunchResources()
+		OwnedCampaign.ask({ type = "playSector", sector = sector, loadout = loadout, items = resources })
+		self:hide()
+		return
+	end
 	-- throws if it has none; Java does no more with it
 	loadout:findCore()
 	from:removeItems(loadout:requirements())
@@ -2026,7 +2054,7 @@ function PlanetDialog.playSelected(self: PlanetDialog)
 	local shouldHide = true
 
 	-- save before launch.
-	if control.saves:getCurrent() ~= nil and Vars.state:isGame() and mode ~= select_ then
+	if not Vars.net:client() and control.saves:getCurrent() ~= nil and Vars.state:isGame() and mode ~= select_ then
 		local ok, thrown = pcall(function()
 			control.saves:getCurrent():save()
 		end)
@@ -2045,7 +2073,7 @@ function PlanetDialog.playSelected(self: PlanetDialog)
 			-- clear loadout information, so only the basic loadout gets used
 			Vars.universe:clearLoadoutInfo()
 			-- free launch.
-			control:playSector(sector)
+			goTo(sector)
 		else
 			local best = from.info.bestCoreType
 			local block = if sector:allowLaunchSchematics() and CoreBlock.instanceOf(best)
@@ -2060,7 +2088,7 @@ function PlanetDialog.playSelected(self: PlanetDialog)
 		self.listener(sector)
 	else
 		-- sector should have base here
-		control:playSector(sector)
+		goTo(sector)
 	end
 
 	if shouldHide then

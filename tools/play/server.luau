@@ -31,6 +31,7 @@ local task = require("@lune/task")
 local Call = require("../../src/core/gen/Call") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
 local host = require("../../tests/roblox/host")
+local owning = require("../../tests/roblox/owning")
 local place = require("../../tests/roblox/place")
 local Team = require("../../src/core/game/Team") :: any
 local Vars = require("../../src/core/Vars") :: any
@@ -85,24 +86,7 @@ end
 server.load("roblox/server/Files").read = read
 local campaign = process.env.MODE == "campaign"
 if campaign then
-	-- The place's own server has nobody own a campaign yet, so the world does it here.
-	local owners, api = string.split(process.env.OWNERS or "", ","), server.modules["src/api"]
-	local create = api.createWorld
-	function api.createWorld(options: any): any
-		local world = create(options)
-		local shown: any = {}
-		function shown.join(_: any, who: any): (boolean, string?)
-			who.owner = table.find(owners, who.name) ~= nil
-			return world:join(who)
-		end
-		return setmetatable(shown, {
-			__index = function(_: any, name: string): any
-				return function(_: any, ...: any): ...any
-					return world[name](world, ...)
-				end
-			end,
-		})
-	end
+	owning(server, string.split(process.env.OWNERS or "", ","))
 end
 local Server = server.load("roblox/server")
 local started = Server.start({

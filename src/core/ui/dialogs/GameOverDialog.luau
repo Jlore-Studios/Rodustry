@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/GameOverDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the campaign can be the player's own on a server (OwnedCampaign).
 
 -- What a game that's over came to. show(winner) is Java's show(Team), and any other call of show is Dialog's.
 local Actions = require("../../arc/scene/actions/Actions") :: any
@@ -20,6 +20,7 @@ local Label = require("../../arc/scene/ui/Label") :: any
 local Mathf = require("../../arc/math/Mathf")
 local Obj = require("../../java/Obj")
 local Num = require("../../java/Num")
+local OwnedCampaign = require("../../net/OwnedCampaign")
 local Pal = require("../../graphics/Pal")
 local Styles = require("../Styles") :: any
 local Table = require("../../arc/scene/ui/layout/Table") :: any
@@ -163,7 +164,7 @@ local function guide(planet: any)
 end
 
 function GameOverDialog.rebuild(self: GameOverDialog)
-	local state, control, net = Vars.state, Vars.control, Vars.net
+	local state, control = Vars.state, Vars.control
 	local buttons, cont, bundle = self.buttons, self.cont, Core.bundle
 	buttons:clear()
 	cont:clear()
@@ -227,14 +228,14 @@ function GameOverDialog.rebuild(self: GameOverDialog)
 		:maxSize(600, 550)
 		:grow()
 
-	if state:isCampaign() and net:client() then
+	if state:isCampaign() and OwnedCampaign.isGuest() then
 		cont:row()
 		cont:add("@gameover.waiting"):padTop(20):row()
 	end
 
 	if state:isCampaign() then
 		local prev = state:getSector()
-		if net:client() then
+		if OwnedCampaign.isGuest() then
 			buttons
 				:button("@gameover.disconnect", function()
 					Vars.logic:reset()

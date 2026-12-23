@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/campaign/LaunchPad.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the pod's comp and entity are LaunchPad's fields.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the pod's comp and entity are LaunchPad's fields; the campaign can be the player's own on a server (OwnedCampaign).
 
 -- A pad that launches a full hold of items to the sector's chosen
 -- destination: it takes items until its hold is full, waits out its
@@ -34,6 +34,7 @@ local Layer = require("../../../graphics/Layer")
 local LiquidBlock = require("../liquid/LiquidBlock")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local OwnedCampaign = require("../../../net/OwnedCampaign")
 local Pal = require("../../../graphics/Pal")
 local Seq = require("../../../arc/struct/Seq")
 local Sounds = require("../../../gen/Sounds")
@@ -136,7 +137,7 @@ function LaunchPadBuild.construct(self: LaunchPadBuild, block: any)
 end
 
 function LaunchPadBuild.getCursor(self: LaunchPadBuild): any
-	return if not Vars.state:isCampaign() or Vars.net:client()
+	return if not Vars.state:isCampaign() or OwnedCampaign.isGuest()
 		then SystemCursor.arrow
 		else (Building :: any).getCursor(self)
 end
@@ -238,7 +239,7 @@ function LaunchPadBuild.display(self: LaunchPadBuild, into: any)
 	(Building :: any).display(self, into)
 
 	local state = Vars.state
-	if not state:isCampaign() or Vars.net:client() or self.team ~= (Vars.player :: any).team then
+	if not state:isCampaign() or OwnedCampaign.isGuest() or self.team ~= (Vars.player :: any).team then
 		return
 	end
 
@@ -263,7 +264,7 @@ end
 
 function LaunchPadBuild.buildConfiguration(self: LaunchPadBuild, into: any)
 	local state = Vars.state
-	if not state:isCampaign() or Vars.net:client() then
+	if not state:isCampaign() or OwnedCampaign.isGuest() then
 		self:deselect()
 		return
 	end
@@ -271,6 +272,9 @@ function LaunchPadBuild.buildConfiguration(self: LaunchPadBuild, into: any)
 	into:button(Icon.upOpen, Styles.cleari, function()
 		(Vars.ui :: any).planet:showSelect(state.rules.sector, function(other: any)
 			if state:isCampaign() and other.planet == state.rules.sector.planet then
+				if OwnedCampaign.ask ~= nil then
+					OwnedCampaign.ask({ type = "launchPadDestination", build = self, sector = other })
+				end
 				local prev = state.rules.sector.info.destination
 				state.rules.sector.info.destination = other
 				if prev ~= nil then
