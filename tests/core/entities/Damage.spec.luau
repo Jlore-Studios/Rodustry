@@ -361,8 +361,35 @@ return {
 			assert.equal(hit(20, false, 0.5), 25)
 			assert.equal(hit(20, false, 0), 30)
 			assert.equal(hit(0, true), 20)
+			unit.health = 1000
+			Damage.damage(32, 32, 20, 30)
+			assert.equal(unit.health, 980)
 		end
 	),
+
+	["a player in a blast past everything triggers its achievement"] = bullets.headless(function()
+		bullets.emptyWorld(8, 8)
+		local unit = bullets.addUnit(Vars.content:unit("dagger"), Team.crux, 32, 32, 0, 8, 1000)
+		Groups.unit:updatePhysics()
+		bullets.updateTeams()
+		local deaths = 0
+		local function count()
+			deaths += 1
+		end
+		Events.run(EventType.Trigger.exclusionDeath, count)
+		local function blast(damage: number, complete: boolean): number
+			deaths = 0
+			Damage.damage(Team.sharded, 32, 32, 20, damage, complete)
+			return deaths
+		end
+		assert.equal(blast(9999999, true), 0)
+		function unit.isPlayer(): boolean
+			return true
+		end
+		assert.equal(blast(9999999, true), 1)
+		assert.equal(blast(9999998, true), 0)
+		assert.equal(blast(9999999, false), 0)
+	end),
 
 	["an explosion has its limits"] = bullets.headless(function()
 		bullets.emptyWorld(4, 4)
