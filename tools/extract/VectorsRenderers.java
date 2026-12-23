@@ -1934,6 +1934,13 @@ public class VectorsRenderers{
                 marks.add(full(marker.pos.x)).add(full(marker.pos.y));
             }
             rules.objectives.add(goal);
+            // One that waits for that one, so it shows nothing yet.
+            var later = new MapObjectives.FlagObjective("later", "text");
+            var hidden = new MapObjectives.ShapeMarker(50f, 60f);
+            hidden.minimap = 0;
+            later.markers = new MapObjectives.ObjectiveMarker[]{hidden};
+            later.parent(goal);
+            rules.objectives.add(later);
             AttackIndicators indicators = Vars.control.indicators = new AttackIndicators();
 
             for(int f = 0; f < 14; f++){
@@ -1987,7 +1994,10 @@ public class VectorsRenderers{
 
                 StringJoiner hits = new StringJoiner(", ", "[", "]");
                 for(int i = 0; i < 3; i++){
-                    Building at = i == 0 ? Groups.build.find(b -> b.block.size == 2) : null;
+                    // One of an even size: walls, which don't update, are in no group.
+                    Tile wide = null;
+                    for(Tile tile : Vars.world.tiles) if(i == 0 && tile.build != null && tile.isCenter() && tile.block().size == 2) wide = tile;
+                    Building at = wide == null ? null : wide.build;
                     int x = at != null ? at.tile.x : rand.random(0, width - 1), y = at != null ? at.tile.y : rand.random(0, height - 1);
                     indicators.add(x, y);
                     hits.add("" + x).add("" + y);
@@ -2003,7 +2013,7 @@ public class VectorsRenderers{
                 rules.waves = f != 5;
                 rules.hideSpawns = f == 3;
                 rules.dropZoneRadius = rand.random(20f, 200f);
-                rules.spawns = Seq.with(new SpawnGroup(UnitTypes.dagger));
+                rules.spawns = f == 11 ? new Seq<>() : Seq.with(new SpawnGroup(UnitTypes.dagger));
                 float alpha = f % 5 == 4 ? Float.NaN : f % 10 == 3 ? 0.25f : 0.75f;
                 rules.dynamicColor.set(0.1f, 0.2f, 0.3f, 1f).a = alpha;
                 Scl.setProduct(f % 4 == 2 ? 1.5f : 1f);
@@ -2029,7 +2039,7 @@ public class VectorsRenderers{
                 Draw.trans(new Mat());
                 TextureRegion region = map.getRegion();
                 frames.add("{\"fog\": " + rules.fog + ", \"static\": " + rules.staticFog + ", \"fogX\": " + fogX + ", \"editor\": " + Editor.shown + ", \"ops\": " + ops + ", \"pixels\": " + pixels + ", \"hits\": " + hits
-                    + ",\n\"team\": " + Vars.player.team().id + ", \"online\": " + Online.on + ", \"pings\": " + renderer.showPings + ", \"mobile\": " + Vars.mobile + ", \"waves\": " + rules.waves + ", \"hidden\": " + rules.hideSpawns + ", \"radius\": " + full(rules.dropZoneRadius) + ", \"alpha\": " + (Float.isNaN(alpha) ? "\"NaN\"" : full(alpha))
+                    + ",\n\"team\": " + Vars.player.team().id + ", \"online\": " + Online.on + ", \"pings\": " + renderer.showPings + ", \"mobile\": " + Vars.mobile + ", \"waves\": " + rules.waves + ", \"spawns\": " + rules.spawns.size + ", \"hidden\": " + rules.hideSpawns + ", \"radius\": " + full(rules.dropZoneRadius) + ", \"alpha\": " + (Float.isNaN(alpha) ? "\"NaN\"" : full(alpha))
                     + ", \"scl\": " + full(Scl.scl()) + ", \"time\": " + full(Time.time) + ", \"globalTime\": " + full(Time.globalTime) + ", \"by\": " + full(zoom) + ", \"zoom\": " + full(map.getZoom()) + ", \"camera\": [" + full(Core.camera.position.x) + ", " + full(Core.camera.position.y) + ", " + full(Core.camera.width) + ", " + full(Core.camera.height)
                     + "], \"at\": [" + full(dx) + ", " + full(dy) + ", " + full(dw) + ", " + full(dh) + "], \"region\": [" + full(region.u) + ", " + full(region.v) + ", " + full(region.u2) + ", " + full(region.v2) + "], \"filters\": [\"" + fog.getStaticTexture().getMagFilter() + "\", \"" + fog.getDynamicTexture().getMagFilter() + "\"],\n\"drawn\": " + drawn + "}");
             }

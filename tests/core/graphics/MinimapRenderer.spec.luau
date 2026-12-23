@@ -191,6 +191,13 @@ local function run(map: any, fog: any, list: any, w: any, name: string, failures
 		end
 	end
 	rules.objectives.all:add(goal)
+	-- One that waits for that one, so it shows nothing yet.
+	local later = MapObjectives.FlagObjective.new("later", "text")
+	local hidden = MapObjectives.ShapeMarker.new(50, 60)
+	hidden.minimap = 0
+	later.markers = { hidden }
+	later:parent(goal)
+	rules.objectives.all:add(later)
 	local indicators = AttackIndicators.new()
 	Vars.control = { indicators = indicators }
 
@@ -237,6 +244,10 @@ local function run(map: any, fog: any, list: any, w: any, name: string, failures
 		Vars.renderer.showPings = want.pings
 		Vars.mobile = want.mobile
 		rules.waves, rules.hideSpawns = want.waves, want.hidden
+		rules.spawns:clear()
+		if want.spawns > 0 then
+			rules.spawns:add(SpawnGroup.new(Vars.content:unit("dagger")))
+		end
 		rules.dropZoneRadius = f32(want.radius)
 		rules.dynamicColor:set(f32(0.1), f32(0.2), f32(0.3), 1).a = if want.alpha == "NaN" then 0 / 0 else want.alpha
 		Scl.setProduct(want.scl)
@@ -291,7 +302,6 @@ return keep({ Core, Vars, Time, Fonts, Icon }, {
 		Vars.state:set(GameState.State.playing)
 		local rules = Vars.state.rules
 		rules.unitCap = 50
-		rules.spawns:clear():add(SpawnGroup.new(Vars.content:unit("dagger")))
 		local list = drawn.setupRenderer()
 		Core.atlas = Sprites.atlas()
 		local scl = Draw.sclField
@@ -323,7 +333,35 @@ return keep({ Core, Vars, Time, Fonts, Icon }, {
 		local ok, err = xpcall(function()
 			for i, w in vectors.worlds do
 				run(map, fog, list, w, `world {i - 1}`, failures)
+				-- As it found it.
+				local font = Fonts.outline
+				assert.equal({ font:usesIntegerPositions(), font:getScaleX() }, { true, 1 } :: { any })
 			end
+
+			-- What changes while a world is made, or in the menu, is nothing to paint.
+			local tile = Vars.world:tile(20, 20)
+			map:update(tile)
+			local pending = map.updates.size
+			assert.equal(pending > 0, true)
+			map.updates:clear()
+			Vars.world:setGenerating(true)
+			map:update(tile)
+			Vars.world:setGenerating(false)
+			Vars.state:set(GameState.State.menu)
+			map:update(tile)
+			Vars.state:set(GameState.State.playing)
+			assert.equal(map.updates.size, 0)
+
+			-- A new world's picture is another one, and what waited for the last one is forgotten.
+			map:updatePixel(tile)
+			local pixmap, texture = map:getPixmap(), map:getTexture()
+			map:reset()
+			assert.equal({ pixmap:isDisposed(), texture:isDisposed(), map.updates.size }, { true, true, 0 } :: { any })
+			assert.equal(map:getZoom(), math.clamp(4, 1, f32(math.min(Vars.world:width(), Vars.world:height()) / 32)))
+			map:getTexture():dispose()
+			map:updateAll()
+			local empty = map:getPixmap()
+			assert.equal(buffer.tostring(empty.pixels), string.rep("\0", empty.width * empty.height * 4))
 		end, debug.traceback)
 		listeners.remove(registered)
 		Scl.setProduct(1)
