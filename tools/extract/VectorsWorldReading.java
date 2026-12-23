@@ -1,9 +1,10 @@
 // Rodustry: original file (GPL-3.0).
-// The world lane's vectors for its second reading of graphics/Drawf: what a float's rounding decides in it. For each
+// The world lane's vectors for its second reading of graphics/: what a float's rounding decides in it. In Drawf, for each
 // kind of dashed line, how many dashes it has and how long they are together; for limitLine, whether there is a line; for spinSprite, squareShadow and
 // shadow, the packed color of what they draw. Half of each kind's cases are ones where the same sums in doubles give
-// another result, and the rest are random. Written to RODUSTRY_OUT/vectors/world-reading.json for
-// tests/core/graphics/SecondReadingDrawf.spec.luau. Run it with:
+// another result, and the rest are random. In FloorRenderer, the first and last chunk that a camera shows, by the line
+// upstream has for it (they are locals there), for places where doubles give another. Written to RODUSTRY_OUT/vectors/world-reading.json for
+// tests/core/graphics/SecondReadingDrawf.spec.luau and SecondReadingFloor.spec.luau. Run it with:
 //
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsWorldReading.java
 package rodustry;
@@ -135,6 +136,29 @@ public class VectorsWorldReading{
         out.add("\"" + name + "\": " + cases);
     }
 
+    /** Cameras: position and size along one axis, and FloorRenderer.drawLayer's minx and maxx of a map with 8 chunks. */
+    static String floorRange(){
+        StringJoiner cases = new StringJoiner(",\n", "[\n", "\n]");
+        float pad = 4f;
+        int chunkunits = 240, length = 8, min = 0, max = 0;
+        for(int i = 0; i < tries * 4 && min + max < 2 * each; i++){
+            float width = rand.random(300f, 900f), edge = rand.random(1, 6) * chunkunits;
+            boolean low = rand.chance(0.5);
+            // a camera whose edge is about a chunk's
+            float x = low ? edge + pad + width / 2f : edge - pad - width / 2f;
+            for(int steps = rand.random(-2, 2); steps != 0; steps -= Integer.signum(steps)) x = steps > 0 ? Math.nextUp(x) : Math.nextDown(x);
+
+            int minx = Math.max((int)((x - width/2f - pad) / chunkunits), 0),
+                maxx = Math.min(Mathf.ceil((x + width/2f + pad) / chunkunits), length);
+            double left = ((double)x - width/2.0 - pad) / chunkunits, right = ((double)x + width/2.0 + pad) / chunkunits;
+            if(minx != Math.max((int)left, 0) && min < each) min++;
+            else if(maxx != Math.min((int)Math.ceil(right), length) && max < each) max++;
+            else continue;
+            cases.add("[" + x + ", " + width + ", " + minx + ", " + maxx + "]");
+        }
+        return cases.toString();
+    }
+
     @Test
     public void write() throws Exception{
         String to = System.getenv("RODUSTRY_OUT");
@@ -183,6 +207,8 @@ public class VectorsWorldReading{
             a -> color(0.4 * a[0]), a -> color(0.4f * a[0]));
         kind(out, "shadow", true, () -> new float[]{rand.random(0f, 1f)}, a -> Drawf.shadow(0f, 0f, 8f, a[0]),
             a -> color(0.4 * a[0]), a -> color(0.4f * a[0]));
+
+        out.add("\"floorRange\": " + floorRange());
 
         java.nio.file.Path dir = java.nio.file.Path.of(to, "vectors");
         java.nio.file.Files.createDirectories(dir);
