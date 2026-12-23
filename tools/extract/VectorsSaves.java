@@ -455,8 +455,9 @@ public class VectorsSaves{
         for(int i = 0; i < OLD_BASES.length; i++){
             byte[] save = new InflaterInputStream(new Fi("../../" + OLD_BASES[i]).read()).readAllBytes();
             for(int version = 1; version <= 13; version++){
-                // Read as version 12, the older ones have a size that Java's memory is too small for.
-                if(version == 12 && i < 4) continue;
+                // Read as version 12, the older ones have a size that Java's memory is too small for, and so has the first, now and
+                // then, as version 11.
+                if(version == 12 && i < 4 || version == 11 && i == 0) continue;
                 rows.add("[" + i + ", " + version + ", " + loadedAs(version, remade(save, version)) + "]");
             }
         }
