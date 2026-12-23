@@ -1,6 +1,5 @@
 {
   "about": "A nova and a pulsar that lift off and stay up; the nova is then told to walk to the far side of a wall, and one with the boost stance flies over it.",
-  "pending": "the world's tiles and buildings (world), units (units, ai), damage and bullets (bullets)",
   "map": {"width": 32, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

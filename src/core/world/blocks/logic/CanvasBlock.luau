@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/logic/CanvasBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, palette, byte config, getByte, init and CanvasBuild; no pixmaps, drawing or edit dialog.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: all but the edit dialog.
 
 -- A paintable canvas: a square of canvasSize pixels, each an index into
 -- the palette packed at bitsPerPixel to a pixel (init works the count
@@ -15,19 +15,24 @@
 -- their hex), parseInt's shifts are Integer's, and Mathf.log2 of an int
 -- is log2Int, the int overload's name (CLAUDE.md, rule 3).
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Pixmaps aren't ported (they wait for the maps), so makePixmap
---     and packPixmap error, init's preview pixmap stays nil (rendering
---     state, which the content check skips) and the sides and corners
---     stay nil. The building's drawing and its edit dialog (UI) error.
+-- Several previews share one texture, which upstream redraws once the
+-- batch has drawn it. A draw list keeps the image each draw saw
+-- (Texture's header), so the flush is only upstream's.
+--
+-- Partial (port/status.json): buildConfiguration, the edit dialog,
+-- errors "not yet ported (UI)".
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Geometry = require("../../../arc/math/geom/Geometry")
 local IntIntMap = require("../../../arc/struct/IntIntMap")
 local Integer = require("../../../java/Integer")
 local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Pixmap = require("../../../arc/graphics/Pixmap")
+local Texture = require("../../../arc/graphics/Texture")
+local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -136,15 +141,80 @@ function CanvasBlock.init(self: CanvasBlock)
 
 	self.clipSize = Num.max(self.clipSize, f32(self.size * 8 - self.padding))
 
-	-- previewPixmap = new Pixmap(canvasSize, canvasSize) upstream: rendering state, nil here.
+	self.previewPixmap = Pixmap.new(self.canvasSize, self.canvasSize)
 end
 
-function CanvasBlock.drawPlanRegion(_self: CanvasBlock, _plan: any, _list: any)
-	notPorted("rendering")
+-- The sides that no canvas is next to, and the corners where a side ends at one.
+local function drawSides(self: CanvasBlock, blending: number, x: number, y: number)
+	for i = 0, 3 do
+		if bit32.band(blending, bit32.lshift(1, i)) == 0 then
+			local side = if i >= 2 then self.side2 else self.side1
+			local corner = if i >= 2 then self.corner2 else self.corner1
+			Draw.rect(side, x, y, i * 90)
+
+			if bit32.band(blending, bit32.lshift(1, (i + 1) % 4)) ~= 0 then
+				Draw.rect(corner, x, y, i * 90)
+			end
+
+			if bit32.band(blending, bit32.lshift(1, Mathf.modInt(i - 1, 4))) ~= 0 then
+				Draw.yscl = -1
+				Draw.rect(corner, x, y, i * 90)
+				Draw.yscl = 1
+			end
+		end
+	end
 end
 
-function CanvasBlock.makePixmap(_self: CanvasBlock, _data: buffer, _target: any): any
-	return notPorted("Pixmap")
+function CanvasBlock.drawPlanRegion(self: CanvasBlock, plan: any, list: any)
+	-- only draw the preview in schematics, as it lags otherwise
+	if not plan.worldContext and type(plan.config) == "buffer" then
+		local pix = self:makePixmap(plan.config, self.previewPixmap)
+
+		if self.previewTexture == nil then
+			self.previewTexture = Texture.new(pix)
+		else
+			self.previewTexture:draw(pix)
+		end
+
+		self.tempBlend = 0
+
+		self.findPlan(list, plan.x, plan.y, self.size + 1, function(other: any): boolean
+			if other.block == self then
+				for i = 0, 3 do
+					if
+						other.x == plan.x + Geometry.d4x(i) * self.size
+						and other.y == plan.y + Geometry.d4y(i) * self.size
+					then
+						self.tempBlend = bit32.bor(self.tempBlend, bit32.lshift(1, i))
+					end
+				end
+			end
+			return false
+		end)
+
+		local blending = self.tempBlend
+
+		local x, y = plan:drawx(), plan:drawy()
+		Tmp.tr1:set(self.previewTexture)
+		local pad = if blending == 0 then self.padding else 0
+
+		local side = f32(self.size * Vars.tilesize - pad)
+		Draw.rect(Tmp.tr1, x, y, side, side)
+		Draw.flush() -- texture is reused, so flush it now
+
+		drawSides(self, blending, x, y)
+	else
+		Block.drawPlanRegion(self, plan, list)
+	end
+end
+
+function CanvasBlock.makePixmap(self: CanvasBlock, data: buffer, target: any): any
+	local bpp, canvasSize = self.bitsPerPixel, self.canvasSize
+	for i = 0, canvasSize * canvasSize - 1 do
+		local pal = self:getByte(data, i * bpp)
+		target:set(i % canvasSize, i // canvasSize, self.palette[math.min(pal, #self.palette) + 1])
+	end
+	return target
 end
 
 function CanvasBlock.getByte(self: CanvasBlock, data: buffer, bitOffset: number): number
@@ -192,11 +262,26 @@ function CanvasBuild.updateTexture(self: any)
 		return
 	end
 
-	notPorted("rendering")
+	local pix = self.block:makePixmap(self.data, self.block.previewPixmap)
+	if self.texture ~= nil then
+		self.texture:draw(pix)
+	else
+		self.texture = Texture.new(pix)
+	end
+
+	self.invalidated = false
 end
 
-function CanvasBuild.packPixmap(_self: any, _pixmap: any): buffer
-	return notPorted("Pixmap")
+function CanvasBuild.packPixmap(self: any, pixmap: any): buffer
+	local bytes = buffer.create(buffer.len(self.data))
+	local block = self.block
+	local canvasSize = block.canvasSize
+	for i = 0, canvasSize * canvasSize - 1 do
+		local color = pixmap:get(i % canvasSize, i // canvasSize)
+		local palIndex = block.colorToIndex:get(color)
+		self:setByte(bytes, i * block.bitsPerPixel, palIndex)
+	end
+	return bytes
 end
 
 function CanvasBuild.setByte(self: any, bytes: buffer, bitOffset: number, value: number)
@@ -261,8 +346,28 @@ function CanvasBuild.blends(self: any, other: any): boolean
 		and other.build:tileY() == other.y
 end
 
-function CanvasBuild.draw(_self: any)
-	notPorted("rendering")
+function CanvasBuild.draw(self: any)
+	if not Vars.renderer.drawDisplays then
+		Building.draw(self)
+
+		return
+	end
+
+	if self.blending == 0 then
+		Building.draw(self)
+	end
+
+	if self.texture == nil or self.invalidated then
+		self:updateTexture()
+	end
+
+	Tmp.tr1:set(self.texture)
+	local block = self.block
+	local pad = if self.blending == 0 then block.padding else 0
+
+	local side = f32(block.size * Vars.tilesize - pad)
+	Draw.rect(Tmp.tr1, self.x, self.y, side, side)
+	drawSides(block, self.blending, self.x, self.y)
 end
 
 function CanvasBuild.sense(self: any, sensor: any): number

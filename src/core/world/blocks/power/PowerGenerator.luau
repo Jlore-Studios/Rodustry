@@ -1,11 +1,9 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/PowerGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the overloads the translation renames, no sounds.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the overloads the translation renames.
 
 -- A block that makes power: powerProduction a tick at full efficiency, and an explosion on
 -- destruction shaped by the explosion fields.
---
--- The sounds are nil, as every block's are.
 local Bar = require("../../../ui/Bar")
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
@@ -24,6 +22,7 @@ local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
 local PowerDistributor = require("./PowerDistributor")
 local Puddles = require("../../../entities/Puddles")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local Strings = require("../../../arc/util/Strings")
@@ -49,7 +48,7 @@ function PowerGenerator.construct(self: PowerGenerator, name: string)
 	self.explosionRadius = 12
 	self.explosionDamage = 0
 	self.explodeEffect = Fx.none
-	self.explodeSound = nil -- Sounds.none (sounds aren't ported)
+	self.explodeSound = Sounds.none
 
 	self.explosionPuddles = 10
 	self.explosionPuddleRange = f32(Vars.tilesize * 2)
@@ -217,7 +216,7 @@ function GeneratorBuild.onExplosion(self: any)
 	end
 
 	block.explodeEffect:at(self)
-	-- explodeSound.at(this): the sounds aren't ported, so every block's is nil.
+	block.explodeSound:at(self)
 
 	if block.explosionPuddleLiquid ~= nil then
 		for _ = 1, block.explosionPuddles do

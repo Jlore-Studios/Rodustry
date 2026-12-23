@@ -1,6 +1,5 @@
 {
   "about": "A scatter and a cyclone against flares and a zenith: only what flies, and shells that burst near it.",
-  "pending": "the world's tiles and buildings (world), turrets (defense), damage and bullets (bullets), units (units, ai)",
   "map": {"width": 40, "height": 28, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

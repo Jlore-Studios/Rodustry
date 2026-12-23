@@ -32,11 +32,16 @@ export type ItemStack = typeof(setmetatable({} :: Fields, ItemStack))
 
 ItemStack.empty = table.freeze({}) :: { ItemStack }
 
+local itemsModule: any = nil
+
 -- ItemStack(item, amount), whose nil item is copper, and ItemStack(), "serialization only", copper and 0.
 function ItemStack.new(item: any?, amount: number?): ItemStack
 	if item == nil then
 		-- Items, on first use: it loads the content pipeline.
-		item = (require :: any)("../content/Items").copper
+		if itemsModule == nil then
+			itemsModule = (require :: any)("../content/Items")
+		end
+		item = itemsModule.copper
 	end
 	return setmetatable({ item = item, amount = amount or 0 }, ItemStack)
 end

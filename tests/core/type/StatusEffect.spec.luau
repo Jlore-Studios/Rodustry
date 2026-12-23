@@ -335,18 +335,13 @@ return {
 	["what isn't ported errors, and what upstream leaves empty is empty"] = function()
 		Vars.init()
 		local effect = StatusEffect.new("probe")
-		assert.errors(function()
-			effect:createIcons(nil)
-		end, "not yet ported (rendering)")
 		-- With Fx.none, a client shows nothing either.
 		effect:update({}, StatusEntry.new())
 		effect:applied({ x = 0, y = 0 }, 60, false)
 
+		-- What it shows otherwise is BulletDrawing.spec's.
 		effect.effect = Fx.burning
 		effect.applyEffect = Fx.burning
-		assert.errors(function()
-			effect:update({}, StatusEntry.new())
-		end, "not yet ported (a client's status effects)")
 
 		-- applied creates applyEffect where the unit is, which a listener hears.
 		local made: { any } = {}

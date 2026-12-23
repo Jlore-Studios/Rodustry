@@ -1,24 +1,22 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/TractorBeamTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but drawing and the status line.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- A turret that holds one enemy unit in a beam and pulls it closer, optionally wearing
 -- it down and applying a status while it hangs there. init widens the block's clip size
 -- to cover the beam's reach.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: the building's draw, and a client's beam sound.
---   - Stats: setStats' status line formats its text through the bundle, so it errors
---     there. Rendering: baseRegion and the laser regions stay nil, as every
---     region does, and icons hands the base back with the block's region as upstream's
---     does (Radar's pattern). The shoot sound is nil, as every block's is, and status
---     starts as StatusEffects.none off the holder the content build fills.
+-- status starts as StatusEffects.none off the holder the content build fills.
 local Angles = require("../../../../arc/math/Angles")
 local BaseTurret = require("./BaseTurret")
 local Color = require("../../../../arc/graphics/Color")
+local Draw = require("../../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../../graphics/Drawf")
 local Env = require("../../../meta/Env")
+local Layer = require("../../../../graphics/Layer")
 local Mathf = require("../../../../arc/math/Mathf")
 local Num = require("../../../../java/Num")
+local Sounds = require("../../../../gen/Sounds")
 local Stat = require("../../../meta/Stat")
 local StatUnit = require("../../../meta/StatUnit")
 local StatusEffects = require("../../../../content/StatusEffects")
@@ -28,10 +26,6 @@ local Tmp = require("../../../../arc/util/Tmp")
 local Vars = require("../../../../Vars")
 
 local f32 = Num.f32
-
-local function notPorted(what: string): never
-	error(`TractorBeamTurret: not yet ported ({what})`, 3)
-end
 
 -- Required on first use: Units' modules reach the blocks.
 local function units(): any
@@ -62,7 +56,7 @@ function TractorBeamTurret.construct(self: TractorBeamTurret, name: string)
 	self.statusDuration = 300
 	self.statusChance = 1
 
-	self.shootSound = nil -- Sounds.beamParallax (sounds aren't ported)
+	self.shootSound = Sounds.beamParallax
 	self.shootSoundVolume = f32(0.9)
 
 	self.baseRegion = nil
@@ -170,8 +164,8 @@ function TractorBeamBuild.updateTile(self: any)
 		and target:checkTarget(block.targetAir, block.targetGround)
 		and self.efficiency > f32(0.02)
 	then
-		if not (Vars :: any).headless and block.shootSound ~= nil then
-			notPorted("audio")
+		if not (Vars :: any).headless and (Vars :: any).control ~= nil then
+			(Vars :: any).control.sound:loop(block.shootSound, self, block.shootSoundVolume)
 		end
 
 		local dest = self:angleTo(target)
@@ -214,8 +208,33 @@ function TractorBeamBuild.estimateDps(self: any): number
 	return f32(f32(f32(self.block.damage * 60) * self.efficiency) * self.coolantMultiplier)
 end
 
-function TractorBeamBuild.draw(_self: any)
-	notPorted("rendering")
+function TractorBeamBuild.draw(self: any)
+	local block, x, y = self.block, self.x, self.y
+	local shift, angle = block.size / 2, self.rotationField - 90
+	Draw.rect(block.baseRegion, x, y)
+	Drawf.shadow(block.region, x - shift, y - shift, angle)
+	Draw.rect(block.region, x, y, angle)
+
+	--draw laser if applicable
+	if self.any and not self:isPayload() then
+		Draw.z(Layer.bullet)
+		local ang = self:angleTo(self.lastX, self.lastY)
+
+		Draw.mixcol(block.laserColor, Mathf.absin(4, 0.6))
+
+		Drawf.laser(
+			block.laser,
+			block.laserStart,
+			block.laserEnd,
+			x + Angles.trnsx(ang, block.shootLength),
+			y + Angles.trnsy(ang, block.shootLength),
+			self.lastX,
+			self.lastY,
+			self.strength * self.efficiency * block.laserWidth
+		)
+
+		Draw.mixcol()
+	end
 end
 
 function TractorBeamBuild.write(self: any, write: any)

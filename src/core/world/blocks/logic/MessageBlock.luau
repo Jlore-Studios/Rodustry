@@ -14,12 +14,13 @@
 -- takes the executor's.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - MessageBuild's drawSelect (rendering), its edit dialog and the
+--   - The text that MessageBuild's drawSelect shows (fonts), its edit dialog and the
 --     table's place (UI).
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
 local Env = require("../../meta/Env")
+local Graphics = require("../../../arc/Graphics")
 local JavaString = require("../../../java/JavaString")
 local LAccess = require("../../../logic/LAccess")
 local Obj = require("../../../java/Obj")
@@ -113,7 +114,11 @@ function MessageBuild.construct(self: any, block: any)
 end
 
 function MessageBuild.drawSelect(_self: any)
-	notPorted("rendering")
+	if (Vars :: any).renderer.pixelate then
+		return
+	end
+
+	notPorted("fonts")
 end
 
 function MessageBuild.shouldShowConfigure(self: any, _player: any): boolean
@@ -133,8 +138,8 @@ function MessageBuild.onConfigureBuildTapped(self: any, other: any): boolean
 	return true
 end
 
-function MessageBuild.getCursor(_self: any): any
-	return notPorted("UI")
+function MessageBuild.getCursor(self: any): any
+	return if not self.block:accessible() then Graphics.Cursor.SystemCursor.arrow else Building.getCursor(self)
 end
 
 function MessageBuild.readable(self: any, _exec: any): boolean

@@ -94,11 +94,4 @@ return {
 		Vars.init()
 		CellLiquid.new("cells"):update(nil)
 	end,
-
-	["drawing a puddle errors, as a liquid's does"] = function()
-		Vars.init()
-		assert.errors(function()
-			CellLiquid.new("cells"):drawPuddle(nil)
-		end, "not yet ported (rendering)")
-	end,
 }

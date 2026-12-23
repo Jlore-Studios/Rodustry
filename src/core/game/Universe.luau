@@ -10,8 +10,8 @@
 --   - It loads from and saves to Core.settings, which the host makes: make a Universe after it, as Vars.init does.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Call.setRules, which tells a server's clients of an invasion.
---   - Sector.saveInfo and the planets' angles error in their own modules until they are ported.
+--   - A planet generator the content dump describes, whose class isn't ported: getLastLoadout needs its default loadout.
+--   - Sector.saveInfo errors in its own module until it is ported.
 local Core = require("../arc/Core")
 local EventType = require("./EventType")
 local Events = require("../arc/Events")
@@ -174,9 +174,12 @@ end
 function Universe.getLastLoadout(self: Universe): any
 	if self.lastLoadout == nil then
 		local sector = Vars.state.rules.sector
-		self.lastLoadout = if sector == nil or sector.planet.generator == nil
-			then basicShard()
-			else sector.planet.generator.defaultLoadout
+		local generator = if sector == nil then nil else sector.planet.generator
+		local default = if generator == nil then basicShard() else generator.defaultLoadout
+		if type(default) == "table" and default["$class"] ~= nil then
+			return notPorted(generator["$class"])
+		end
+		self.lastLoadout = default
 	end
 	return self.lastLoadout
 end
@@ -328,7 +331,7 @@ function Universe.runTurn(self: Universe)
 							planet.campaignRules:apply(planet, state.rules)
 							-- update rules in multiplayer
 							if net:server() then
-								notPorted("Call.setRules")
+								(require :: any)("../gen/Call").setRules(state.rules)
 							end
 						else
 							info.winWave = waveMax

@@ -5,14 +5,18 @@
 // tests/core/world/blocks/defense/turrets/BeamVectors.spec.luau has the same scenarios, in the same order.
 package rodustry;
 
+import arc.audio.*;
 import arc.func.*;
 import arc.graphics.*;
 import arc.math.*;
+import arc.math.geom.*;
 import arc.struct.*;
 import arc.util.*;
 import arc.util.io.*;
 import mindustry.*;
+import mindustry.audio.*;
 import mindustry.content.*;
+import mindustry.core.*;
 import mindustry.entities.*;
 import mindustry.entities.bullet.*;
 import mindustry.entities.pattern.*;
@@ -422,6 +426,17 @@ public class VectorsDefenseBeams{
         });
     }
 
+    static class Loops extends SoundControl{
+        @Override public void loop(Sound sound, Position pos, float volume){ row(CALL, BEAM, sound instanceof ProbeSound, pos.getX(), pos.getY(), volume); }
+    }
+
+    /** One without its constructor, which asks for a screen. */
+    static Object unmade(Class<?> type) throws Throwable{
+        var unsafe = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+        unsafe.setAccessible(true);
+        return ((sun.misc.Unsafe)unsafe.get(null)).allocateInstance(type);
+    }
+
     static void tractor(boolean wet) throws Throwable{
         TractorBeamTurret block = new TractorBeamTurret("vectors-tractor-" + wet);
         block.range = 110f;
@@ -429,6 +444,7 @@ public class VectorsDefenseBeams{
         block.force = 4f;
         block.targetGround = wet;
         block.shootSound = new ProbeSound();
+        block.shootSoundVolume = 0.6f;
         block.coolEffect = new ProbeEffect(14);
         if(wet){
             block.scaledForce = 6f;
@@ -452,6 +468,9 @@ public class VectorsDefenseBeams{
             // Wide enough that how far its edge reaches matters.
             for(Foe foe : foes) foe.unit.hitSize = 45f;
             b.placed();
+            // A client's beam can be heard. Only the update runs as a client's.
+            Vars.control = (Control)unmade(Control.class);
+            Vars.control.sound = (SoundControl)unmade(Loops.class);
             for(int i = 0; i < 260; i++){
                 tick();
                 if(i == 60) b.applyBoost(1.5f, 100f);
@@ -461,7 +480,9 @@ public class VectorsDefenseBeams{
                 if(b.target != null && i % 60 == 57) b.target.team = Team.sharded;
                 if(b.target != null && i % 60 == 59) for(Foe foe : foes) foe.unit.team = Team.crux;
                 if(wet && i % 5 == 0 && i % 130 < 100) b.liquids.add(i < 130 ? Liquids.water : Liquids.cryofluid, i % 60 < 30 ? 1.2f : 9f);
+                Vars.headless = i % 7 > 4;
                 b.updateTile();
+                Vars.headless = true;
                 row(STATE, which(b.target), b.rotation, b.lastX, b.lastY, b.strength, b.any, b.coolantMultiplier, b.activationTimer,
                     b.shouldConsume(), b.estimateDps(), b.status().ordinal(), wet ? b.liquids.currentAmount() : 0f);
             }
@@ -469,6 +490,7 @@ public class VectorsDefenseBeams{
             b.read(new Reads(new DataInputStream(new ByteArrayInputStream(new byte[]{66, 0, 0, 0}))), (byte)0);
             row(STATE, b.rotation);
             Vars.state.rules.blockDamageMultiplier = 1f;
+            Vars.control = null;
         });
     }
 

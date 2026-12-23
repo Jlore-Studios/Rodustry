@@ -1,6 +1,5 @@
 {
   "about": "Crawlers that run at a unit, at a wall in their way, and at the core behind it.",
-  "pending": "the world's tiles and buildings (world), units (units, ai), damage and bullets (bullets)",
   "map": {"width": 32, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

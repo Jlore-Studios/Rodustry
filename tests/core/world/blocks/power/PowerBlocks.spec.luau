@@ -69,6 +69,7 @@ local json = require("../../../../../tools/json")
 local lib = require("../../../../../tools/content/lib")
 local statshape = require("../../../../statshape")
 local parity = require("../../../../../tools/content/parity")
+local sounds = require("../../../../sounds")
 
 local f32 = Num.f32
 
@@ -117,7 +118,7 @@ return keep({ Vars }, {
 		assert.equal(gen.explosionRadius, 12)
 		assert.equal(gen.explosionDamage, 0)
 		assert.truthy(rawequal(gen.explodeEffect, Fx.none))
-		assert.equal(gen.explodeSound, nil)
+		assert.equal(sounds.name(gen.explodeSound), "none")
 		assert.equal(gen.explosionPuddles, 10)
 		assert.equal(gen.explosionPuddleRange, 16, "two tiles")
 		assert.equal(gen.explosionPuddleAmount, 100)
@@ -295,7 +296,7 @@ return keep({ Vars }, {
 		assert.equal(gen.explosionDamage, 7600)
 		assert.equal(gen.explosionMinWarmup, f32(0.3))
 		assert.truthy(rawequal(gen.explodeEffect, Fx.impactReactorExplosion))
-		assert.equal(gen.explodeSound, nil)
+		assert.equal(sounds.name(gen.explodeSound), "explosionReactor2")
 
 		-- JDK 21: -(float)Math.log(progress) / 0.001f / 60f, by float bits.
 		assert.equal(Num.floatToIntBits(gen:statWarmup(1)), -2147483648, "log(1) negated is -0")

@@ -102,8 +102,7 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
 
 ## Next
 
-1. `PowerGenerator.onExplosion`'s sound, and the sounds the constructors set, once `lane/systems-05-sounds` is in.
-2. `powerdraws.luau`'s stand-in for text goes when `Block.drawPlaceText` is there (see Needs).
+1. `powerdraws.luau`'s stand-in for text goes when `Block.drawPlaceText` is there (see Needs).
 
 ## Needs
 

@@ -1,11 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/VariableReactor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: no sounds.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- A reactor fed by heat from its neighbours, cooled in proportion: starved of coolant it
 -- grows unstable, and at full instability it goes off.
 --
--- The sounds are nil, as every block's are.
 -- explosionPuddleLiquid reads Liquids.slag as upstream's constructor does: the holder's
 -- field is nil until the liquids load, and a content build's dumped reference replaces it.
 local Bar = require("../../../ui/Bar")
@@ -24,6 +23,7 @@ local MultiEffect = require("../../../entities/effect/MultiEffect")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
 local PowerGenerator = require("./PowerGenerator")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local Time = require("../../../arc/util/Time")
@@ -61,7 +61,7 @@ function VariableReactor.construct(self: VariableReactor, name: string)
 	self.explosionRadius = 16
 	self.explosionDamage = 1500
 	self.explodeEffect = MultiEffect.new({ Fx.bigShockwave, WrapEffect.new(Fx.titanSmoke, Color.valueOf("e3ae6f")) })
-	self.explodeSound = nil -- Sounds.explosionReactor2 (sounds aren't ported)
+	self.explodeSound = Sounds.explosionReactor2
 
 	self.explosionPuddles = 70
 	self.explosionPuddleRange = f32(Vars.tilesize * 6)

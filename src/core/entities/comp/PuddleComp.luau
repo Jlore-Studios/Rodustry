@@ -1,19 +1,19 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/PuddleComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but drawing; the comp as a mixin.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the comp as a mixin.
 
 -- A puddle of a liquid on a tile: it dries up on its own, spreads to the tiles around it when it is full, and gives the
 -- grounded units in it its liquid's effect.
 --
 -- A puddle that is no longer its tile's leaves the all and draw groups but stays in sync's, as upstream's does.
---
--- Partial (port/status.json), erroring "not yet ported": what a liquid's drawPuddle draws (the presentation model, M14).
 local Blocks = require("../../content/Blocks")
+local Draw = require("../../arc/graphics/g2d/Draw")
 local DrawComp = require("./DrawComp")
 local Fires = require("../Fires")
 local Fx = require("../../content/Fx")
 local Geometry = require("../../arc/math/geom/Geometry")
 local Groups = require("../../gen/Groups")
+local Layer = require("../../graphics/Layer")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local PosComp = require("./PosComp")
@@ -183,6 +183,8 @@ function PuddleComp.update(entity: any)
 end
 
 function PuddleComp.draw(entity: any)
+	Draw.z(Layer.debris - 1)
+
 	entity.liquid:drawPuddle(entity)
 end
 

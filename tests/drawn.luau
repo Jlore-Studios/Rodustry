@@ -9,6 +9,7 @@ local Camera = require("../src/core/arc/graphics/Camera")
 local Color = require("../src/core/arc/graphics/Color")
 local Core = require("../src/core/arc/Core")
 local Draw = require("../src/core/arc/graphics/g2d/Draw")
+local CRC32 = require("../src/core/java/CRC32")
 local DrawList = require("../src/view/DrawList")
 local LightRenderer = require("../src/core/graphics/LightRenderer")
 local Liquid = require("../src/core/type/Liquid")
@@ -213,12 +214,21 @@ function drawn.near(got: number, want: any): boolean
 	return math.abs(got - value) <= 1e-3 + 2e-5 * math.abs(value)
 end
 
+-- A sprite's texture, by its name, or for one made of a pixmap, as a canvas's, by the CRC-32 of the pixels it had then.
+function drawn.sourceName(list: any, i: number): string
+	local source = list:source(i)
+	if source ~= nil and source.name == "pixmap" then
+		return tostring(CRC32.of(list:image(i).pixels))
+	end
+	return if source == nil then "null" else source.name
+end
+
 -- A command of the list as VectorsView writes it: a sprite, or a quad.
 function drawn.command(list: any, i: number): { any }
 	local blend = drawn.blendName(list:blend(i))
 	local source = list:source(i)
 	if list:kind(i) == DrawList.SPRITE then
-		local out: { any } = { "r", if source == nil then "null" else source.name, list:sprite(i) }
+		local out: { any } = { "r", drawn.sourceName(list, i), list:sprite(i) }
 		table.insert(out, list:color(i))
 		table.insert(out, list:mixColor(i))
 		table.insert(out, list:layer(i))

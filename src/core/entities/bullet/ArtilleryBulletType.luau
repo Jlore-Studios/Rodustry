@@ -10,6 +10,7 @@ local Fx = require("../../content/Fx")
 local Interp = require("../../arc/math/Interp")
 local Num = require("../../java/Num")
 local BasicBulletType = require("./BasicBulletType")
+local Sounds = require("../../gen/Sounds")
 
 local f32 = Num.f32
 
@@ -32,7 +33,7 @@ function ArtilleryBulletType.construct(self: ArtilleryBulletType, speed: number?
 	self.collidesAir = false
 	self.scaleLife = true
 	self.hitShake = 1
-	self.hitSound = nil
+	self.hitSound = Sounds.explosionArtillery
 	self.hitEffect = Fx.flakExplosion
 	self.shootEffect = Fx.shootBig
 	self.trailEffect = Fx.artilleryTrail

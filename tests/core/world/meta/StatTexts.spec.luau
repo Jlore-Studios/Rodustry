@@ -62,8 +62,6 @@ local WAITS: { { string } } = {
 	-- distribution
 	{ "block", "junction", "itemCapacity: Junction: not yet ported (UI)" },
 	{ "block", "mass-driver", "reload: MassDriver: not yet ported (UI)" },
-	-- defense: a shock mine's damage.
-	{ "block", "shock-mine", "damage: ShockMine: not yet ported (UI)" },
 	-- payloads: a reconstructor's upgrades.
 	{ "block", "*", "output: Reconstructor: not yet ported (UI)" },
 	-- production: Pump.setStats rounds its product once where Java rounds each step.

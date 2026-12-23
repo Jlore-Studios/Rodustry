@@ -1,11 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/NuclearReactor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the building's field heat is heatField, no sounds.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the building's field heat is heatField.
 
 -- A reactor whose output goes by how full of thorium it is, heating as it runs: coolant
 -- carries the heat away, and at full heat it melts down.
 --
--- The sounds are nil, as every block's are.
 -- fuelItem reads Items.thorium as upstream's field initializer does: the holder's field is
 -- nil until the items load, and a content build's dumped reference replaces it either way.
 local Bar = require("../../../ui/Bar")
@@ -30,6 +29,7 @@ local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
 local Planets = require("../../../content/Planets")
 local PowerGenerator = require("./PowerGenerator")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local Strings = require("../../../arc/util/Strings")
@@ -94,7 +94,7 @@ function NuclearReactor.construct(self: NuclearReactor, name: string)
 	self.explosionDamage = 1250 * 4
 
 	self.explodeEffect = Fx.reactorExplosion
-	self.explodeSound = nil -- Sounds.explosionReactor (sounds aren't ported)
+	self.explodeSound = Sounds.explosionReactor
 end
 
 function NuclearReactor.new(name: string): NuclearReactor

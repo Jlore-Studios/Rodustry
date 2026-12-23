@@ -1,6 +1,5 @@
 {
   "about": "A crab that hugs the walls on its way, goes round one, and circles what it attacks.",
-  "pending": "the world's tiles and buildings (world), units (units, ai), damage and bullets (bullets)",
   "map": {"width": 40, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

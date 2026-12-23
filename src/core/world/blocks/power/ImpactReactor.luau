@@ -1,12 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/ImpactReactor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: no sounds.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- A reactor that takes power to start and then makes far more: warmup climbs toward 1 only
 -- at full efficiency and power, and production goes as its fifth power.
 --
--- setBars writes stats.timePeriod as upstream's does when a stats table is there (a content build's dumped one). The sounds
--- are nil, as every block's are.
+-- setBars writes stats.timePeriod as upstream's does when a stats table is there (a content build's dumped one).
 local Bar = require("../../../ui/Bar")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")
@@ -25,6 +24,7 @@ local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
 local PowerGenerator = require("./PowerGenerator")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local Strings = require("../../../arc/util/Strings")
@@ -62,7 +62,7 @@ function ImpactReactor.construct(self: ImpactReactor, name: string)
 	self.explosionDamage = 1900 * 4
 	self.explosionMinWarmup = f32(0.3)
 	self.explodeEffect = Fx.impactReactorExplosion
-	self.explodeSound = nil -- Sounds.explosionReactor2 (sounds aren't ported)
+	self.explodeSound = Sounds.explosionReactor2
 end
 
 function ImpactReactor.new(name: string): ImpactReactor

@@ -13,6 +13,8 @@
 --               its components' in the order of their names, as the generated class declares them, so random ones draw so.
 --               A pool's reset runs a primitive's again and leaves an object's alone, as Java's reset does
 --   sync        its @SyncField fields, each "lerp" or, for an angle, "slerp"
+--   syncLocal   its @SyncLocal fields, which a snapshot leaves alone on the player's own entity
+--   noSync      its @NoSync fields, which a snapshot leaves out, and noSerialize, its @NoSerialize ones, which a save does
 --   replace     its @Replace methods
 --   priority    its @MethodPriority values
 --   abstract    the methods it leaves to another component
@@ -40,6 +42,9 @@ export type Component = {
 	nulls: { string }?,
 	fresh: { Fresh }?,
 	sync: { [string]: string }?,
+	syncLocal: { [string]: boolean }?,
+	noSync: { [string]: boolean }?,
+	noSerialize: { [string]: boolean }?,
 	replace: { [string]: boolean }?,
 	priority: { [string]: number }?,
 	abstract: { [string]: boolean }?,
@@ -270,11 +275,18 @@ function EntityProcess.define(def: EntityDef): any
 
 	local names: { [string]: boolean } = {}
 	local synced: { EntityIO.SyncField } = {}
+	local io: EntityIO.Fields =
+		{ classId = def.classId, synced = synced, syncLocal = {}, noSync = {}, noSerialize = {} }
 	for _, comp in components do
 		local meta = component(comp)
 		names[meta.name] = true
 		for name, move in orEmpty(meta.sync) do
 			table.insert(synced, { name = name, angle = move == "slerp" })
+		end
+		for _, kind in { "syncLocal", "noSync", "noSerialize" } do
+			for name in orEmpty((meta :: any)[kind]) do
+				(io :: any)[kind][name] = true
+			end
 		end
 		for name, value in orEmpty(comp.fields) do
 			claim(name, comp)
@@ -342,7 +354,8 @@ function EntityProcess.define(def: EntityDef): any
 				template[`{field.name}_LAST_`] = 0
 			end
 		end
-		EntityIO.define(class, synced)
+		io.owned = owners
+		EntityIO.define(class, io)
 	end
 
 	-- add and remove also keep the entity's place in its groups.

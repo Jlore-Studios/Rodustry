@@ -1,17 +1,22 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/ContinuousLaserBulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but drawing; the constructors are one.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the constructors are one.
 
 -- A continuous laser: the lancer's beam.
 --
 -- The translation: ContinuousLaserBulletType(damage) and ContinuousLaserBulletType() are new(damage?).
 --
--- Partial (port/status.json): draw errors "not yet ported (rendering)".
 local Color = require("../../arc/graphics/Color")
+local Damage = require("../Damage")
+local Draw = require("../../arc/graphics/g2d/Draw")
+local Drawf = require("../../graphics/Drawf")
 local Fx = require("../../content/Fx")
+local Lines = require("../../arc/graphics/g2d/Lines")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local ContinuousBulletType = require("./ContinuousBulletType")
+local Time = require("../../arc/util/Time")
+local Tmp = require("../../arc/util/Tmp")
 
 local f32 = Num.f32
 
@@ -19,10 +24,6 @@ local ContinuousLaserBulletType = setmetatable({}, ContinuousBulletType)
 ContinuousLaserBulletType.__index = ContinuousLaserBulletType
 
 export type ContinuousLaserBulletType = any
-
-local function notPorted(what: string): never
-	error(`ContinuousLaserBulletType: not yet ported ({what})`, 3)
-end
 
 -- ContinuousLaserBulletType(damage), and ContinuousLaserBulletType().
 function ContinuousLaserBulletType.construct(self: ContinuousLaserBulletType, damage: number?)
@@ -66,8 +67,47 @@ function ContinuousLaserBulletType.new(damage: number?): ContinuousLaserBulletTy
 	return self
 end
 
-function ContinuousLaserBulletType.draw(_self: ContinuousLaserBulletType, _b: any)
-	notPorted("rendering")
+function ContinuousLaserBulletType.draw(self: ContinuousLaserBulletType, b: any)
+	local fadeTime = self.fadeTime
+	local fout = Mathf.clamp(
+		if b.time > f32(b.lifetime - fadeTime)
+			then f32(1 - f32(f32(b.time - f32(self.lifetime - fadeTime)) / fadeTime))
+			else 1
+	)
+	local realLength = Damage.findLength(b, f32(self.length * fout), self.laserAbsorb, self.pierceCap)
+	local rot = b:rotation()
+	local count = #self.colors
+
+	for i = 0, count - 1 do
+		Draw.color(Tmp.c1:set(self.colors[i + 1]):mul(f32(1 + Mathf.absin(Time.time, 1, f32(0.1)))))
+
+		local colorFin = i / (count - 1)
+		local baseStroke = Mathf.lerp(self.strokeFrom, self.strokeTo, colorFin)
+		local stroke = (self.width + Mathf.absin(Time.time, self.oscScl, self.oscMag)) * fout * baseStroke
+		local ellipseLenScl = Mathf.lerp(1 - i / count, 1, self.pointyScaling)
+
+		Lines.stroke(stroke)
+		Lines.lineAngle(b.x, b.y, rot, math.max(0, realLength - self.frontLength), false)
+
+		--back ellipse
+		Drawf.flameFront(b.x, b.y, self.divisions, rot + 180, self.backLength, stroke / 2)
+
+		--front ellipse
+		Tmp.v1:trnsExact(rot, math.max(0, realLength - self.frontLength))
+		Drawf.flameFront(
+			b.x + Tmp.v1.x,
+			b.y + Tmp.v1.y,
+			self.divisions,
+			rot,
+			self.frontLength * ellipseLenScl,
+			stroke / 2
+		)
+	end
+
+	Tmp.v1:trns(b:rotation(), realLength * 1.1)
+
+	Drawf.light(b.x, b.y, b.x + Tmp.v1.x, b.y + Tmp.v1.y, self.lightStroke, self.lightColor, self.lightOpacity)
+	Draw.reset()
 end
 
 function ContinuousLaserBulletType.drawLight(_self: ContinuousLaserBulletType, _b: any)

@@ -36,6 +36,7 @@ local Interp = require("../../../../src/core/arc/math/Interp")
 local Layer = require("../../../../src/core/graphics/Layer")
 local Num = require("../../../../src/core/java/Num")
 local Pal = require("../../../../src/core/graphics/Pal")
+local sounds = require("../../../sounds")
 local StatusEffects = require("../../../../src/core/content/StatusEffects")
 local UnitSorts = require("../../../../src/core/entities/UnitSorts")
 local Vars = require("../../../../src/core/Vars")
@@ -65,7 +66,7 @@ return {
 		assert.equal(b.hitEffect, Fx.hitBulletSmall)
 		assert.equal(b.shootPattern, nil)
 		assert.equal(b.chargeEffect, Fx.none)
-		assert.equal(b.shootSound, nil)
+		assert.equal(sounds.name(b.shootSound), "none")
 		assert.equal(b.hitSoundPitchRange, f32(0.1))
 		assert.equal(b.ammoMultiplier, 2)
 		assert.equal(b.splashDamage, 0)
@@ -206,48 +207,12 @@ return {
 	["what isn't ported says so"] = function()
 		loadBase()
 		local b = BulletType.new()
-		for _, name in { "draw", "drawTrail", "drawParts", "drawLight" } do
-			assert.errors(function()
-				b[name](b, {})
-			end, "not yet ported (rendering)")
-		end
-		assert.errors(function()
-			b:load()
-		end, "DrawPart")
-		-- the kinds that draw themselves; those with their own light draw none
-		for _, kind in
-			{
-				ContinuousFlameBulletType,
-				ContinuousLaserBulletType,
-				FireBulletType,
-				LaserBulletType,
-				LiquidBulletType,
-				PointLaserBulletType,
-				SapBulletType,
-				ShrapnelBulletType,
-				SpaceLiquidBulletType,
-			} :: { any }
-		do
-			local made = kind.new()
-			assert.errors(function()
-				made:draw({})
-			end, "not yet ported (rendering)")
-		end
+		-- those with their own light draw none here; BulletDrawing.spec has the rest of the drawing
 		for _, kind in
 			{ ContinuousFlameBulletType, ContinuousLaserBulletType, LaserBulletType, SapBulletType } :: { any }
 		do
 			kind.new():drawLight({})
 		end
-		local pointed = PointLaserBulletType.new()
-		pointed.trailLength = 4
-		assert.errors(function()
-			pointed:updateTrail({})
-		end, "not yet ported (Trail)")
-		-- a client's trail
-		b.trailLength = 4
-		assert.errors(function()
-			b:updateTrail({})
-		end, "not yet ported (Trail)")
 		b.spawnUnit = {}
 		assert.errors(function()
 			b:create(nil, nil, 0, 0, 0)
@@ -445,9 +410,6 @@ return {
 		assert.equal(sap.sapStrength, f32(0.5))
 		assert.equal(sap.width, f32(0.4))
 		assert.equal(sap:calculateRange(), 100)
-		assert.errors(function()
-			sap:load()
-		end, "rendering")
 
 		local liquid = LiquidBulletType.new()
 		assert.equal(liquid.speed, 3.5)
@@ -494,9 +456,6 @@ return {
 		assert.equal(beam.strokeTo, f32(0.5))
 		assert.equal(#beam.colors, 4)
 		assert.truthy(beam.hitColor == beam.colors[3])
-		assert.errors(function()
-			beam:draw({})
-		end, "rendering")
 
 		local point = PointLaserBulletType.new()
 		assert.equal(point.drawSize, 1000)

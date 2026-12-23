@@ -387,7 +387,7 @@ end
 -- The first long.
 function LongSeq.first(self: LongSeq): (number, number)
 	if self.size == 0 then
-		error("Array is empty.", 2)
+		error("IllegalStateException: Array is empty.", 0)
 	end
 	return read(self.items, 0)
 end

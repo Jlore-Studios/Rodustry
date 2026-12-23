@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/Block.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: block data, init and the data-only methods, and the power, liquid and item consumers; no shadows, power node lasers, placement text, icon making, sounds, UI or payload consumers.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: block data, init and the data-only methods, and the power, liquid and item consumers; no shadows, power node lasers, placement text, icon making, UI or payload consumers.
 
 -- The base of every block: a floor, a wall, a conveyor, a turret. A block is content; what is placed in the world is
 -- a Tile holding it, and a Building for a block that has one.
@@ -21,15 +21,14 @@
 -- - Java's ItemStack[], boolean[] and Consume[] fields are Luau arrays; a Class key (configurations) is the class's
 --   module, void.class, the key a null config is handled under, is Block.VOID, Boolean.class is Block.BOOLEAN,
 --   int[].class is Block.INT_ARRAY, Integer.class is Block.INTEGER, and Point2[].class is Block.POINT2_ARRAY.
--- - Sounds aren't ported (LICENSES.md): every Sound field is nil, and init's choice of the destroy, place and break
---   sounds by size does nothing. The content check skips them (the dump writes sounds as assets).
+-- - ForceProjector has a breakSound of its own, its shield's, which hides this class's. There this class's is under the
+--   dump's name for it, BREAK_SOUND, and getBreakSound finds either.
 -- - ContentData decodes a map from the dump as a plain table of its pairs ({ ["$map"] = ... }), not into the map the
 --   constructor made; init first puts each of Block's maps (barMap, configurations, researchCostMultipliers) back in
 --   its class with those pairs.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)":
---   - Rendering: drawPlaceText (fonts) and createIcons (Pixmap). The TextureRegion fields are nil until load, which a
---     headless game never calls.
+--   - Rendering: drawPlaceText (fonts). The TextureRegion fields are nil until load, which a headless game never calls.
 --   - UI: the bars' contents (each bar function errors when called; setBars stores them). setStats and setBars'
 --     unit cap stat are live; their bundle text errors where it is read.
 --   - Consumers (world/consumers): the power, liquid and item consumers are ported (consumePower*,
@@ -68,11 +67,14 @@ local Item = require("../type/Item")
 local ItemStack = require("../type/ItemStack")
 local LAccess = require("../logic/LAccess")
 local Mathf = require("../arc/math/Mathf")
+local MultiPacker = require("../graphics/MultiPacker")
 local Num = require("../java/Num")
 local ObjectFloatMap = require("../arc/struct/ObjectFloatMap")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local OrderedMap = require("../arc/struct/OrderedMap")
 local Pal = require("../graphics/Pal")
+local Pixmap = require("../arc/graphics/Pixmap")
+local Pixmaps = require("../arc/graphics/Pixmaps")
 local Rules = require("../game/Rules")
 local Seq = require("../arc/struct/Seq")
 local Senseable = require("../logic/Senseable")
@@ -83,13 +85,16 @@ local StatValues = require("./meta/StatValues")
 local Structs = require("../arc/util/Structs")
 local TargetPriority = require("../entities/TargetPriority")
 local Team = require("../game/Team")
+local TextureAtlas = require("../arc/graphics/g2d/TextureAtlas")
 local Time = require("../arc/util/Time")
 local UI = require("../core/UI")
 local UnlockableContent = require("../ctype/UnlockableContent")
 local Tmp = require("../arc/util/Tmp")
 local Vars = require("../Vars")
 local Attributes = require("./blocks/Attributes")
+local RandomSound = require("../arc/audio/RandomSound")
 local Renderer = require("../core/Renderer")
+local Sounds = require("../gen/Sounds")
 
 local f32 = Num.f32
 local idiv = Num.idiv
@@ -158,6 +163,8 @@ local function adoptMap(value: any, class: any): any
 	return value
 end
 
+local contentDataModule: any = nil
+
 -- One dumped consumer back in its class, in place: ContentData holds it as a plain table with its Java class
 -- in "$class" (an anonymous one's superclass in "$extends"). In place keeps the one object ($same) the dump
 -- shares between consPower and the builder. A consumer whose class isn't ported stays the plain table.
@@ -165,7 +172,10 @@ local function asConsumer(object: any): any
 	if type(object) ~= "table" or type(object["$class"]) ~= "string" or Consume.instanceOf(object) then
 		return object
 	end
-	local ContentData = (require :: any)("../content/ContentData")
+	if contentDataModule == nil then
+		contentDataModule = (require :: any)("../content/ContentData")
+	end
+	local ContentData = contentDataModule
 	local class = ContentData.module(object["$class"])
 	if class == nil and object["$anon"] and object["$overrides"] ~= nil and #object["$overrides"] == 0 then
 		class = ContentData.module(object["$extends"])
@@ -214,6 +224,8 @@ Block.CHARACTER = table.freeze({})
 
 Block.tempTiles = Seq.new()
 Block.tempBuilds = Seq.new()
+
+Block.BREAK_SOUND = "breakSound@mindustry.world.Block"
 
 function Block.construct(self: Block, name: string)
 	UnlockableContent.construct(self, name)
@@ -436,7 +448,7 @@ function Block.construct(self: Block, name: string)
 	-- Whether the block can be tapped and selected to configure.
 	self.configurable = false
 	-- Sound played when this block is configured.
-	self.configureSound = nil -- Sounds.click (sounds aren't ported)
+	self.configureSound = Sounds.click
 	-- If true, this block does not have pointConfig with a transform called on map resize.
 	self.ignoreResizeConfig = false
 	-- If true, this building can be selected like a unit when commanding.
@@ -506,11 +518,11 @@ function Block.construct(self: Block, name: string)
 	-- Should the sound made when this block is deconstructed change in pitch.
 	self.breakPitchChange = true
 	-- Sound made when this block is built.
-	self.placeSound = nil -- Sounds.unset
+	self.placeSound = Sounds.unset
 	-- Sound made when this block is deconstructed.
-	self.breakSound = nil -- Sounds.unset
+	self.breakSound = Sounds.unset
 	-- Sounds made when this block is destroyed.
-	self.destroySound = nil -- Sounds.unset
+	self.destroySound = Sounds.unset
 	-- Volume of destruction sound.
 	self.destroySoundVolume = 1
 	-- Range of destroy sound.
@@ -531,7 +543,7 @@ function Block.construct(self: Block, name: string)
 	self.fogRadius = -1
 
 	-- The sound that this block makes while idle. Uses one sound loop for all blocks.
-	self.ambientSound = nil -- Sounds.none
+	self.ambientSound = Sounds.none
 	-- Idle sound base volume.
 	self.ambientSoundVolume = f32(0.05)
 
@@ -738,6 +750,11 @@ end
 
 -- drawPlaceText(text, x, y, valid) and drawPlaceText(text, x, y, color, drawLine).
 function Block.drawPlaceText(_self: Block, _text: string, _x: number, _y: number, _a: any, _drawLine: boolean?): number
+	local renderer: any = Vars.renderer
+	if renderer ~= nil and renderer.pixelate then
+		return 0
+	end
+
 	return notPorted("fonts")
 end
 
@@ -1612,6 +1629,11 @@ function Block.convertConsumers(self: Block): boolean
 	return all
 end
 
+-- What Java's block.breakSound reads of a Block (the header).
+function Block.getBreakSound(self: Block): any
+	return self[Block.BREAK_SOUND] or self.breakSound
+end
+
 function Block.init(self: Block)
 	self.barMap = adoptMap(self.barMap, OrderedMap)
 	self.configurations = adoptMap(self.configurations, ObjectMap)
@@ -1627,7 +1649,27 @@ function Block.init(self: Block)
 
 	UnlockableContent.init(self)
 
-	-- The destroy, place and break sounds, when unset, are chosen by size here: sounds aren't ported.
+	if self.destroySound == Sounds.unset then
+		self.destroySound = if self.size >= 3
+			then Sounds.blockExplode3
+			elseif self.size >= 2 then RandomSound.new({ Sounds.blockExplode2, Sounds.blockExplode2Alt })
+			else RandomSound.new({ Sounds.blockExplode1, Sounds.blockExplode1Alt })
+	end
+
+	if self.placeSound == Sounds.unset then
+		self.placeSound = if self.size >= 3
+			then Sounds.blockPlace3
+			elseif self.size >= 2 then Sounds.blockPlace2
+			else Sounds.blockPlace1
+	end
+
+	local breakSound = if self[Block.BREAK_SOUND] ~= nil then Block.BREAK_SOUND else "breakSound"
+	if self[breakSound] == Sounds.unset then
+		self[breakSound] = if self.size >= 3
+			then Sounds.blockBreak3
+			elseif self.size >= 2 then Sounds.blockBreak2
+			else Sounds.blockBreak1
+	end
 
 	-- disable standard shadow
 	if self.customShadow then
@@ -1849,8 +1891,110 @@ function Block.isHidden(self: Block): boolean
 	return not revealed:contains(self)
 end
 
-function Block.createIcons(_self: Block, _packer: any)
-	notPorted("Pixmap")
+-- Which of a team's palette a color of a team region stands for.
+local TEAM_COLORS = {
+	[Num.int32(0xffffffff)] = 1,
+	[Num.int32(0xdcc6c6ff)] = 2,
+	[Num.int32(0xdbc5c5ff)] = 2,
+	[Num.int32(0x9d7f7fff)] = 3,
+	[Num.int32(0x9e8080ff)] = 3,
+}
+
+function Block.createIcons(self: Block, packer: any)
+	UnlockableContent.createIcons(self, packer)
+
+	local main = MultiPacker.PageType.main
+
+	if not self:synthetic() then
+		local image = packer:get(self.fullIcon)
+		self.mapColor:setInt(image:get(image.width // 2, image.height // 2))
+	end
+
+	local toDispose: { any } = {}
+
+	-- generate paletted team regions
+	if self.teamRegion ~= nil and self.teamRegion:found() then
+		for _, team in Team.all do
+			-- if there's an override, don't generate anything
+			local teamName = `{self.name}-team-{team.name}`
+			if team.hasPalette and not Core.atlas:has(teamName) then
+				local base = packer:get(self.teamRegion)
+				local out = Pixmap.new(base.width, base.height)
+
+				for x = 0, base.width - 1 do
+					for y = 0, base.height - 1 do
+						local color = base:get(x, y)
+						local index = TEAM_COLORS[color]
+						out:setRaw(x, y, if index == nil then color else team.palettei[index])
+					end
+				end
+
+				Drawf.checkBleed(out)
+
+				packer:add(main, teamName, out)
+				table.insert(toDispose, out)
+			end
+		end
+
+		self.teamRegions = table.create(#Team.all)
+		for _, team in Team.all do
+			self.teamRegions[team.id + 1] = if self.teamRegion:found() and team.hasPalette
+				then Core.atlas:find(`{self.name}-team-{team.name}`, self.teamRegion)
+				else self.teamRegion
+		end
+	end
+
+	local last: any = nil
+
+	local gen = self:icons()
+
+	if self.outlineIcon then
+		local atlasRegion = gen[if self.outlinedIcon >= 0 then math.min(self.outlinedIcon, #gen - 1) + 1 else #gen]
+		if atlasRegion:found() then
+			local out = Pixmaps.outline(packer:get(atlasRegion), self.outlineColor, self.outlineRadius)
+			last = out
+			Drawf.checkBleed(out)
+			packer:add(main, atlasRegion.name, out)
+			table.insert(toDispose, out)
+		end
+	end
+
+	local toOutline = Seq.new()
+	self:getRegionsToOutline(toOutline)
+
+	for _, region in toOutline do
+		if TextureAtlas.AtlasRegion.instanceOf(region) and region:found() then
+			local outlined = Pixmaps.outline(packer:get(region), self.outlineColor, self.outlineRadius)
+
+			Drawf.checkBleed(outlined)
+
+			packer:add(main, region.name .. "-outline", outlined)
+			table.insert(toDispose, outlined)
+		end
+	end
+
+	if #gen > 0 and gen[1] ~= nil and gen[1]:found() then
+		local fullName = `block-{self.name}-full`
+		if #gen > 1 then
+			local base = packer:get(gen[1]):crop()
+			for i = 2, #gen do
+				if i == #gen and last ~= nil then
+					base:draw(last, 0, 0, true)
+				else
+					base:draw(packer:get(gen[i]), true)
+				end
+			end
+			packer:add(main, fullName, base)
+
+			table.insert(toDispose, base)
+		else
+			packer:add(main, fullName, packer:get(gen[1]))
+		end
+	end
+
+	for _, pixmap in toDispose do
+		pixmap:dispose()
+	end
 end
 
 function Block.planRotation(self: Block, rot: number): number
