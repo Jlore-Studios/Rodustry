@@ -9,10 +9,17 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawing
 -- (drawBase, drawOverlay, drawPlanRegion) and the editor's color picker (buildEditorConfig, showColorEdit).
 local Color = require("../../../arc/graphics/Color")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Floor = require("./Floor")
+local Geometry = require("../../../arc/math/geom/Geometry")
 local Integer = require("../../../java/Integer")
 local Num = require("../../../java/Num")
+local TileBitmask = require("../TileBitmask")
+local Tmp = require("../../../arc/util/Tmp")
 local Vars: any = require("../../../Vars")
+
+-- 4x (pos2 color uv2)
+local verts = table.create(4 * 5, 0)
 
 local ColoredFloor = setmetatable({}, Floor)
 ColoredFloor.__index = ColoredFloor
@@ -63,8 +70,60 @@ function ColoredFloor.getConfig(_self: ColoredFloor, tile: any): any
 	return tile.extraData
 end
 
-function ColoredFloor.drawBase(_self: ColoredFloor, _tile: any)
-	notPorted("rendering")
+function ColoredFloor.drawBase(self: ColoredFloor, tile: any)
+	-- make sure to mask out the alpha channel - it's generally undesirable, and leads to invisible blocks when the data is
+	-- not initialized
+	Draw.colorInt(Integer.bor(tile.extraData, 0xff))
+
+	if Integer.band(tile.extraData, 0xff) == ColoredFloor.flagSmoothBlend and self.autotile then
+		-- Only autotiling is supported right now for the sake of simplicity
+		local bits = 0
+
+		for i = 0, 7 do
+			local other = tile:nearby(Geometry.d8(i))
+			-- force flagIgnoreDifferentColor by bypassing checkAutotileSame
+			if other ~= nil and other:floor().blendGroup == self.blendGroup then
+				bits = bit32.bor(bits, bit32.lshift(1, i))
+			end
+		end
+
+		local region = self.autotileRegions[TileBitmask.values[bits + 1] + 1]
+
+		local s = Vars.tilesize / 2
+		local x, y = tile:worldx(), tile:worldy()
+		local tx, ty = tile.x, tile.y
+		local sample = ColoredFloor.sample
+
+		verts[1] = x - s
+		verts[2] = y - s
+		verts[3] = sample(self, tx, ty, tx - 1, ty - 1, tx, ty - 1, tx - 1, ty)
+		verts[4] = region.u
+		verts[5] = region.v2
+
+		verts[6] = x + s
+		verts[7] = y - s
+		verts[8] = sample(self, tx, ty, tx, ty - 1, tx + 1, ty - 1, tx + 1, ty)
+		verts[9] = region.u2
+		verts[10] = region.v2
+
+		verts[11] = x + s
+		verts[12] = y + s
+		verts[13] = sample(self, tx, ty, tx + 1, ty + 1, tx, ty + 1, tx + 1, ty)
+		verts[14] = region.u2
+		verts[15] = region.v
+
+		verts[16] = x - s
+		verts[17] = y + s
+		verts[18] = sample(self, tx, ty, tx - 1, ty + 1, tx, ty + 1, tx - 1, ty)
+		verts[19] = region.u
+		verts[20] = region.v
+
+		Draw.vert(region.texture, verts, 0, #verts)
+	else
+		Floor.drawBase(self, tile)
+	end
+
+	Draw.color()
 end
 
 function ColoredFloor.sample(
@@ -122,8 +181,10 @@ function ColoredFloor.sample(
 	)
 end
 
-function ColoredFloor.drawOverlay(_self: ColoredFloor, _tile: any)
-	notPorted("rendering")
+function ColoredFloor.drawOverlay(self: ColoredFloor, tile: any)
+	-- make sure color doesn't carry over
+	Draw.color()
+	Floor.drawOverlay(self, tile)
 end
 
 function ColoredFloor.floorChanged(self: ColoredFloor, tile: any)
@@ -144,8 +205,11 @@ function ColoredFloor.editorPicked(self: ColoredFloor, tile: any)
 	self.lastConfig = tile.extraData
 end
 
-function ColoredFloor.drawPlanRegion(_self: ColoredFloor, _plan: any, _list: any)
-	notPorted("rendering")
+function ColoredFloor.drawPlanRegion(self: ColoredFloor, plan: any, list: any)
+	if type(plan.config) == "number" and plan.config % 1 == 0 then
+		Draw.tint(Tmp.c1:setInt(Integer.bor(plan.config, 0xff)))
+	end
+	self:drawDefaultPlanRegion(plan, list)
 end
 
 function ColoredFloor.checkAutotileSame(self: ColoredFloor, tile: any, other: any): boolean

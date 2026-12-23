@@ -18,6 +18,7 @@
 --     error, as every bar's do.
 local Attribute = require("../../meta/Attribute")
 local Block = require("../../Block")
+local Core = require("../../../arc/Core")
 local GenericCrafter = require("./GenericCrafter")
 local Num = require("../../../java/Num")
 local Seq = require("../../../arc/struct/Seq")
@@ -60,8 +61,36 @@ function AttributeCrafter.new(name: string): AttributeCrafter
 	return self
 end
 
-function AttributeCrafter.drawPlace(_self: AttributeCrafter, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+function AttributeCrafter.drawPlace(self: AttributeCrafter, x: number, y: number, rotation: number, valid: boolean)
+	GenericCrafter.drawPlace(self, x, y, rotation, valid)
+
+	if
+		(not self.displayEfficiency or self.boostScale <= 0)
+		and (not self.displayScaledOutput or self.outputScale <= 0)
+	then
+		return
+	end
+
+	local function percent(base: number, scale: number): number
+		local boost = Num.min(self.maxBoost, f32(scale * self:sumAttribute(self.attribute, x, y)))
+		return Num.toInt(f32(f32(base + boost) * 100))
+	end
+
+	self:drawPlaceText(
+		(
+			if self.displayEfficiency and self.boostScale > 0
+				then Core.bundle:format("bar.efficiency", { percent(self.baseEfficiency, self.boostScale) })
+				else ""
+		)
+			.. (
+				if self.displayScaledOutput and self.outputScale > 0
+					then "\n" .. Core.bundle:format("bar.yield", { percent(1, self.outputScale) })
+					else ""
+			),
+		x,
+		y,
+		valid
+	)
 end
 
 function AttributeCrafter.setBars(self: AttributeCrafter)

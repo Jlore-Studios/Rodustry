@@ -14,6 +14,7 @@
 -- (rendering). The cliffs regions stay nil.
 local Block = require("../../Block")
 local CacheLayer = require("../../../graphics/CacheLayer")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Num = require("../../../java/Num")
 local Tmp = require("../../../arc/util/Tmp")
 
@@ -24,10 +25,6 @@ export type Cliff = any
 
 -- The content dump's key for Block's size, which Cliff's hides.
 local BLOCK_SIZE = "size@mindustry.world.Block"
-
-local function notPorted(what: string): never
-	error(`Cliff: not yet ported ({what})`, 3)
-end
 
 function Cliff.construct(self: Cliff, name: string)
 	Block.construct(self, name)
@@ -58,8 +55,10 @@ function Cliff.init(self: Cliff)
 	Block.init(self)
 end
 
-function Cliff.drawBase(_self: Cliff, _tile: any)
-	notPorted("rendering")
+function Cliff.drawBase(self: Cliff, tile: any)
+	Draw.color(Tmp.c1:set(tile:floor().mapColor):mul(Num.f32(1.6)))
+	Draw.rect(self.cliffs[bit32.band(tile.data, 0xff) + 1], tile:worldx(), tile:worldy())
+	Draw.color()
 end
 
 function Cliff.minimapColor(_self: Cliff, tile: any): number

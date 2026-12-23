@@ -12,6 +12,8 @@
 local Block = require("../../Block")
 local BlockStatus = require("../../meta/BlockStatus")
 local Building: any = require("../../../entities/Building")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local Fx = require("../../../content/Fx")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
@@ -22,10 +24,6 @@ local ItemIncinerator = setmetatable({}, Block)
 ItemIncinerator.__index = ItemIncinerator
 
 export type ItemIncinerator = any
-
-local function notPorted(what: string): never
-	error(`ItemIncinerator: not yet ported ({what})`, 3)
-end
 
 function ItemIncinerator.construct(self: ItemIncinerator, name: string)
 	Block.construct(self, name)
@@ -68,8 +66,22 @@ function ItemIncineratorBuild.status(self: any): any
 		else BlockStatus.noInput
 end
 
-function ItemIncineratorBuild.draw(_self: any)
-	notPorted("rendering")
+function ItemIncineratorBuild.draw(self: any)
+	local block = self.block
+	Building.draw(self)
+
+	if block.liquidRegion:found() then
+		Drawf.liquid(
+			block.liquidRegion,
+			self.x,
+			self.y,
+			f32(self.liquids:currentAmount() / block.liquidCapacity),
+			self.liquids:current().color
+		)
+	end
+	if block.topRegion:found() then
+		Draw.rect(block.topRegion, self.x, self.y)
+	end
 end
 
 function ItemIncineratorBuild.handleItem(self: any, _source: any, _item: any)

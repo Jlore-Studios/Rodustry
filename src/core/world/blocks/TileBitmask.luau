@@ -11,11 +11,9 @@
 -- Core.atlas, which the pure core doesn't have: they error "not yet ported" until the atlas (the
 -- view's sprite manifest) lands. The table itself is held to Java's by
 -- data/upstream/vectors/tilebitmask.json.
-local TileBitmask = {}
+local Core = require("../../arc/Core")
 
-local function notPorted(what: string): never
-	error(`TileBitmask: not yet ported ({what})`, 3)
-end
+local TileBitmask = {}
 
 -- Autotile bitmasks for 8-directional sprites: Java's values[bits] is values[bits + 1] here.
 TileBitmask.values = {
@@ -278,13 +276,25 @@ TileBitmask.values = {
 }
 
 -- The 47 regions named "<name>-<i>" in the atlas.
-function TileBitmask.load(_name: string): { any }
-	return notPorted("Core.atlas")
+function TileBitmask.load(name: string): { any }
+	local regions = table.create(47)
+	for i = 0, 46 do
+		regions[i + 1] = Core.atlas:find(name .. "-" .. i)
+	end
+	return regions
 end
 
 -- Each variant's 47 regions, named "<name>-<variant + 1>-<i>" in the atlas.
-function TileBitmask.loadVariants(_name: string, _variants: number): { { any } }
-	return notPorted("Core.atlas")
+function TileBitmask.loadVariants(name: string, variants: number): { { any } }
+	local regions = table.create(variants)
+	for v = 0, variants - 1 do
+		local row = table.create(47)
+		for i = 0, 46 do
+			row[i + 1] = Core.atlas:find(name .. "-" .. (v + 1) .. "-" .. i)
+		end
+		regions[v + 1] = row
+	end
+	return regions
 end
 
 return TileBitmask

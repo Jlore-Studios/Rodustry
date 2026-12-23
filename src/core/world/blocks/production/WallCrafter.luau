@@ -24,11 +24,14 @@ local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")
 local ConsumeItems = require("../../consumers/ConsumeItems")
 local ConsumeLiquidBase = require("../../consumers/ConsumeLiquidBase")
+local Core = require("../../../arc/Core")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
 local Fx = require("../../../content/Fx")
 local Geometry = require("../../../arc/math/geom/Geometry")
 local Items = require("../../../content/Items")
+local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
@@ -173,12 +176,15 @@ function WallCrafter.icons(self: WallCrafter): { any }
 	return { self.region, self.topRegion }
 end
 
-function WallCrafter.drawPlanRegion(_self: WallCrafter, _plan: any, _list: any)
-	notPorted("rendering")
+function WallCrafter.drawPlanRegion(self: WallCrafter, plan: any, _list: any)
+	Draw.rect(self.region, plan:drawx(), plan:drawy())
+	Draw.rect(self.topRegion, plan:drawx(), plan:drawy(), plan.rotation * 90)
 end
 
-function WallCrafter.drawPlace(_self: WallCrafter, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+function WallCrafter.drawPlace(self: WallCrafter, x: number, y: number, rotation: number, valid: boolean)
+	local eff = self:getEfficiency(x, y, rotation, nil, nil)
+
+	self:drawPlaceText(Core.bundle:formatFloat("bar.drillspeed", f32(f32(60 / self.drillTime) * eff), 2), x, y, valid)
 end
 
 function WallCrafter.canPlaceOn(self: WallCrafter, tile: any, _team: any, rotation: number): boolean
@@ -304,8 +310,25 @@ function WallCrafterBuild.shouldConsume(self: any): boolean
 	return self.items:get(self.block.output) < self.block.itemCapacity
 end
 
-function WallCrafterBuild.draw(_self: any)
-	notPorted("rendering")
+function WallCrafterBuild.draw(self: any)
+	local block = self.block
+	local tilesize = Vars.tilesize
+	--TODO draw spinner drill thingies
+	Draw.rect(block.region, self.x, self.y)
+	Draw.rect(block.topRegion, self.x, self.y, self:rotdeg())
+	local ds = f32(0.6)
+	local dx, dy = Geometry.d4x(self.rotation) * ds, Geometry.d4y(self.rotation) * ds
+
+	local bs = if self.rotation == 0 or self.rotation == 3 then 1 else -1
+	local idx = 0
+	block:getEfficiency(self.tile.x, self.tile.y, self.rotation, nil, function(cx: number, cy: number)
+		local sign = if idx >= Num.idiv(block.size, 2) and Num.imod(block.size, 2) == 0 then -1 else 1
+		idx += 1
+		local vx, vy = (cx - dx) * tilesize, (cy - dy) * tilesize
+		Draw.z(Layer.blockOver)
+		Draw.rect(block.rotatorBottomRegion, vx, vy, f32(self.totalTime * block.rotateSpeed) * sign * bs)
+		Draw.rect(block.rotatorRegion, vx, vy)
+	end)
 end
 
 -- Whether x is a WallCrafter: its class, or a superclass of its class, is WallCrafter.

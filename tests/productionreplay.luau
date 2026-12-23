@@ -18,6 +18,7 @@ local ContentType = require("../src/core/ctype/ContentType")
 local DataInputStream = require("../src/core/java/DataInputStream")
 local DataOutputStream = require("../src/core/java/DataOutputStream")
 local Drill = require("../src/core/world/blocks/production/Drill")
+local Floor: any = require("../src/core/world/blocks/environment/Floor")
 local GenericCrafter = require("../src/core/world/blocks/production/GenericCrafter")
 local HeatBlock: any = require("../src/core/world/blocks/heat/HeatBlock")
 local HeatConductor = require("../src/core/world/blocks/heat/HeatConductor")
@@ -34,12 +35,14 @@ local Mathf = require("../src/core/arc/math/Mathf")
 local Num = require("../src/core/java/Num")
 local Reads = require("../src/core/arc/util/io/Reads")
 local Separator = require("../src/core/world/blocks/production/Separator")
+local SteamVent: any = require("../src/core/world/blocks/environment/SteamVent")
 local Team = require("../src/core/game/Team")
 local TiledFloor = require("../src/core/world/blocks/environment/TiledFloor")
 local TiledWall = require("../src/core/world/blocks/environment/TiledWall")
 local Time = require("../src/core/arc/util/Time")
 local Vars: any = require("../src/core/Vars")
 local WallCrafter = require("../src/core/world/blocks/production/WallCrafter")
+local WobbleProp = require("../src/core/world/blocks/environment/WobbleProp")
 local World = require("../src/core/core/World")
 local Writes = require("../src/core/arc/util/io/Writes")
 local json = require("../tools/json")
@@ -320,6 +323,11 @@ local function testBlocks()
 		maxEfficiency = 3,
 		outputItem = ItemStack.new(Items.silicon, 1),
 	})
+	local tiling = Floor.new("test-tiling")
+	tiling.tilingVariants = 2
+	local uneven = Floor.new("test-tiling-uneven", 0)
+	uneven.tilingVariants = 2
+	def(WobbleProp.new("test-wobble"), { wscl = 17, wmag = 0.7, wtscl = 1.3, wmag2 = 1.9 })
 end
 
 -- What the blocks' effects and sounds did since the last sample, and the recorders that note it.
@@ -333,6 +341,7 @@ local function record(block: any)
 			or WallCrafter.instanceOf(block)
 			or Incinerator.instanceOf(block)
 			or ItemIncinerator.instanceOf(block)
+			or getmetatable(block) == SteamVent
 		)
 	then
 		return
@@ -374,6 +383,13 @@ local function record(block: any)
 			end,
 		}
 	end
+end
+
+-- What was made since the last call.
+function replay.takeMade(): { any }
+	local out = table.clone(made)
+	table.clear(made)
+	return out
 end
 
 local content: any = nil

@@ -12,9 +12,12 @@ local Block = require("../../Block")
 local BlockStatus = require("../../meta/BlockStatus")
 local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Fill = require("../../../arc/graphics/g2d/Fill")
 local Fx = require("../../../content/Fx")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Time = require("../../../arc/util/Time")
 
 local f32 = Num.f32
 
@@ -22,10 +25,6 @@ local Incinerator = setmetatable({}, Block)
 Incinerator.__index = Incinerator
 
 export type Incinerator = any
-
-local function notPorted(what: string): never
-	error(`Incinerator: not yet ported ({what})`, 3)
-end
 
 function Incinerator.construct(self: Incinerator, name: string)
 	Block.construct(self, name)
@@ -66,8 +65,22 @@ function IncineratorBuild.status(self: any): any
 		else BlockStatus.noInput
 end
 
-function IncineratorBuild.draw(_self: any)
-	notPorted("rendering")
+function IncineratorBuild.draw(self: any)
+	Building.draw(self)
+
+	if self.heat > 0 then
+		local g = f32(0.3)
+		local r = f32(0.06)
+
+		Draw.alpha(f32(f32(f32(f32(f32(1 - g) + Mathf.absin(Time.time, 8, g)) + Mathf.random(r)) - r) * self.heat))
+
+		Draw.tint(self.block.flameColor)
+		Fill.circle(self.x, self.y, 2)
+		Draw.color(1, 1, 1, self.heat)
+		Fill.circle(self.x, self.y, 1)
+
+		Draw.color()
+	end
 end
 
 function IncineratorBuild.handleItem(self: any, _source: any, _item: any)

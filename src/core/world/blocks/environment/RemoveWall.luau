@@ -8,16 +8,14 @@
 -- (rendering).
 local Block = require("../../Block")
 local Blocks = require("../../../content/Blocks")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Fx = require("../../../content/Fx")
+local Num = require("../../../java/Num")
 
 local RemoveWall = setmetatable({}, Block)
 RemoveWall.__index = RemoveWall
 
 export type RemoveWall = any
-
-local function notPorted(what: string): never
-	error(`RemoveWall: not yet ported ({what})`, 3)
-end
 
 function RemoveWall.construct(self: RemoveWall, name: string)
 	Block.construct(self, name)
@@ -36,8 +34,14 @@ function RemoveWall.new(name: string): RemoveWall
 	return self
 end
 
-function RemoveWall.drawPlan(_self: RemoveWall, _plan: any, _list: any, _valid: boolean, _alpha: number?)
-	notPorted("rendering")
+function RemoveWall.drawPlan(self: RemoveWall, plan: any, list: any, valid: boolean, alpha: number)
+	Draw.reset()
+	Draw.alpha(alpha * (if valid then 1 else Num.f32(0.2)))
+	local prevScale = Draw.sclField
+	Draw.sclField *= plan.animScale
+	self:drawPlanRegion(plan, list)
+	Draw.sclField = prevScale
+	Draw.reset()
 end
 
 function RemoveWall.canPlaceOn(_self: RemoveWall, tile: any, _team: any, _rotation: number): boolean

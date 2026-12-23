@@ -16,6 +16,8 @@
 // The environment blocks get a file of their own, RODUSTRY_OUT/vectors/environment.json (environment()): a map of floors,
 // overlays and walls, and what every block on it answers about every tile, for tests/environmentreplay.luau.
 //
+// What the drills, incinerators and environment blocks draw gets one too, RODUSTRY_OUT/vectors/productiondraws.json (Draws).
+//
 // Upstream walks its neighbors through an ObjectSet of buildings, which orders by identity hash and so differs from
 // run to run. Before every tick, both sides sort each building's proximity by position.
 package rodustry;
@@ -26,17 +28,21 @@ import arc.backend.headless.*;
 import arc.files.*;
 import arc.func.*;
 import arc.graphics.*;
+import arc.graphics.g2d.*;
 import arc.math.*;
 import arc.math.geom.*;
 import arc.struct.*;
 import arc.util.*;
 import arc.util.io.*;
+import arc.util.serialization.*;
 import mindustry.*;
 import mindustry.content.*;
 import mindustry.core.*;
 import mindustry.entities.*;
+import mindustry.entities.units.*;
 import mindustry.game.*;
 import mindustry.gen.*;
+import mindustry.graphics.*;
 import mindustry.logic.*;
 import mindustry.net.Net;
 import mindustry.type.*;
@@ -68,6 +74,7 @@ public class VectorsProduction{
         try{
             Files.write(dir.resolve("productionworld.json"), scenarios().getBytes(StandardCharsets.UTF_8));
             Files.write(dir.resolve("environment.json"), environment().getBytes(StandardCharsets.UTF_8));
+            Files.write(dir.resolve("productiondraws.json"), Draws.write().getBytes(StandardCharsets.UTF_8));
         }finally{
             Time.setDeltaProvider(() -> Math.min(Core.graphics.getDeltaTime() * 60f, 3f));
         }
@@ -128,7 +135,7 @@ public class VectorsProduction{
     /** Puts recorders in a block's effect and sound fields. An effect that isn't in Effect.all leaves the content dump,
      * which may run in this process too, as it was. */
     static void record(Block block) throws Exception{
-        if(!(block instanceof GenericCrafter || block instanceof Drill || block instanceof WallCrafter || block instanceof Incinerator || block instanceof ItemIncinerator)) return;
+        if(!(block instanceof GenericCrafter || block instanceof Drill || block instanceof WallCrafter || block instanceof Incinerator || block instanceof ItemIncinerator || block instanceof SteamVent)) return;
         for(String name : new String[]{"craftEffect", "updateEffect", "drillEffect", "effect"}){
             Field field;
             try{
@@ -314,6 +321,20 @@ public class VectorsProduction{
             overheatScale = 0.5f;
             maxEfficiency = 3f;
             outputItem = new ItemStack(Items.silicon, 1);
+        }};
+        // for Draws: no content floor is parts of a large texture
+        new Floor("test-tiling"){{
+            tilingVariants = 2;
+        }};
+        new Floor("test-tiling-uneven", 0){{
+            tilingVariants = 2;
+        }};
+        // no content block is one
+        new WobbleProp("test-wobble"){{
+            wscl = 17f;
+            wmag = 0.7f;
+            wtscl = 1.3f;
+            wmag2 = 1.9f;
         }};
     }
 
@@ -1386,5 +1407,521 @@ public class VectorsProduction{
             hash = 31 * hash + (int)(state >>> 32);
         }
         return count + ", " + hash;
+    }
+
+    // Drawing, in productiondraws.json, which tests/productiondraws.luau replays. The atlas is upstream's own sprites, from
+    // the view lane's manifest (data/upstream/sprites.json), and a few more for the test blocks ("extra": [name, w, h]).
+    // Core.batch writes down every call that reaches it, as VectorsView.java's does (tests/drawn.luau says how to read it).
+    //
+    //   regions: what load() leaves in each block's region fields. A region is its sprite's name, or for a part of one
+    //     [sprite, u, v, u2, v2, width, height, scale].
+    //   icons: what icons() answers, and fulls the content's fullIcon.
+    //   maps: a map's floors, overlays and walls ([floor, overlay, block, data, extraData, overlayData] by tile), the time,
+    //     and what each tile's floor and block draw: [what, x, y, sprites, the color and the layer they leave].
+    //   plans: [block, x, y, rotation, config, method, sprites, color, layer].
+    //   builds: a building on a map, with fields set by hand (floats as bits) and what it draws.
+    //   places: [block, x, y, rotation, valid, the texts, sprites, color, layer] of drawPlace, where a text is
+    //     [text, x, y, valid] and is 24.5 wide.
+    //   vents: what renderUpdate leaves in a vent's data, and the effects it makes.
+
+    static final class Tex extends Texture{
+        final String name;
+
+        Tex(String name, int width, int height){
+            this.name = name;
+            this.width = width;
+            this.height = height;
+        }
+
+        @Override
+        public boolean isDisposed(){
+            return false;
+        }
+
+        @Override
+        public String toString(){
+            return name;
+        }
+    }
+
+    static final class Recorder extends Batch{
+        final Seq<String> out = new Seq<>();
+
+        static String f(float value){
+            if(Float.isNaN(value) || Float.isInfinite(value)) return "\"" + value + "\"";
+            return Float.toString(value);
+        }
+
+        String blend(){
+            return blending == Blending.normal ? "\"normal\"" : blending == Blending.additive ? "\"additive\"" : "\"other\"";
+        }
+
+        @Override
+        protected void draw(Texture texture, float[] v, int offset, int count){
+            // ColoredFloor's are the floor renderer's: a vertex has no mix color. It is written as 0.
+            if(count == 20){
+                float[] full = new float[24];
+                for(int i = 0; i < 20; i++) full[i / 5 * 6 + i % 5] = v[offset + i];
+                draw(texture, full, 0, 24);
+                return;
+            }
+            for(int i = offset; i < offset + count; i += 24){
+                StringBuilder s = new StringBuilder("[\"q\", \"" + texture + "\", " + f(z) + ", " + blend() + ", " + bits(v[i + 5]));
+                for(int c = i; c < i + 24; c += 6){
+                    s.append(", ").append(f(v[c])).append(", ").append(f(v[c + 1])).append(", ").append(bits(v[c + 2]))
+                        .append(", ").append(f(v[c + 3])).append(", ").append(f(v[c + 4]));
+                }
+                out.add(s.append("]").toString());
+            }
+        }
+
+        @Override
+        protected void draw(TextureRegion region, float x, float y, float originX, float originY, float width, float height, float rotation){
+            out.add("[\"r\", \"" + region.texture + "\", " + f(x) + ", " + f(y) + ", " + f(originX) + ", " + f(originY) + ", " + f(width) + ", " + f(height)
+                + ", " + f(rotation) + ", " + bits(colorPacked) + ", " + bits(mixColorPacked) + ", " + f(z) + ", " + blend()
+                + (region.u == 0f && region.v == 0f && region.u2 == 1f && region.v2 == 1f ? "" : ", " + f(region.u) + ", " + f(region.v) + ", " + f(region.u2) + ", " + f(region.v2)) + "]");
+        }
+
+        @Override
+        protected void flush(){
+        }
+
+        /** What was drawn since the last call, then the color and the layer that are set. */
+        String take(){
+            String text = "[" + out.toString(", ") + "], " + bits(colorPacked) + ", " + f(Draw.z());
+            out.clear();
+            return text;
+        }
+    }
+
+    static final class Draws{
+        static Recorder batch;
+        static final Rand rand = new Rand(20261223L);
+
+        static void start(){
+            Draw.reset();
+            Draw.blend();
+            Draw.z(Layer.block);
+        }
+
+        static Object[][] extra = {{"test-tiling-tile1", 128, 128}, {"test-tiling-tile2", 128, 128}, {"test-tiling1", 32, 32}, {"test-tiling-edge", 96, 96},
+            {"test-tiling-uneven-tile1", 128, 128}, {"test-tiling-uneven-tile2", 96, 96}, {"test-tiling-uneven", 32, 32}, {"test-tiling-uneven-edge", 64, 96},
+            {"test-wobble", 48, 40}, {"test-tiles1", 32, 32}, {"test-tiles2", 32, 32}, {"test-tiles-1-0", 32, 32}, {"test-tiles-1-1", 32, 32}, {"test-tiles-2-0", 64, 64}, {"test-tiles-2", 64, 64}, {"test-tiles-3", 96, 96},
+            {"test-tiles-small1", 32, 32}, {"test-tiles-small2", 32, 32}, {"test-tiles-small3", 32, 32}, {"test-tiles-small-3-1", 96, 96},
+            {"test-tiled-wall", 32, 32}, {"test-tiled-wall-2", 64, 64}, {"test-tiled-wall-3-0", 96, 96}, {"test-tiled-wall-5", 160, 160}};
+
+        static void atlas() throws IOException{
+            File at = new File(System.getProperty("user.dir")).getAbsoluteFile();
+            while(at != null && !new File(at, "data/upstream/sprites.json").exists()) at = at.getParentFile();
+            if(at == null) throw new IllegalStateException("no data/upstream/sprites.json above " + System.getProperty("user.dir"));
+            Core.atlas = new TextureAtlas();
+            for(JsonValue v : new JsonReader().parse(new Fi(new File(at, "data/upstream/sprites.json")))){
+                String name = v.getString(0);
+                int w = v.getInt(2), h = v.getInt(3);
+                JsonValue crop = v.size > 4 ? v.get(4) : null;
+                Tex tex = new Tex(name, w, h);
+                if(crop == null) Core.atlas.addRegion(name, tex, 0, 0, w, h);
+                else Core.atlas.addRegion(name, tex, crop.getInt(0), crop.getInt(1), crop.getInt(2), crop.getInt(3));
+            }
+            for(Object[] e : extra) Core.atlas.addRegion((String)e[0], new Tex((String)e[0], (int)e[1], (int)e[2]), 0, 0, (int)e[1], (int)e[2]);
+            Core.atlas.setErrorRegion("error");
+        }
+
+        static String region(TextureRegion r){
+            if(r == null) return "null";
+            if(r instanceof TextureAtlas.AtlasRegion a) return quote(a.name);
+            return "[" + quote(r.texture.toString()) + ", " + r.u + ", " + r.v + ", " + r.u2 + ", " + r.v2 + ", " + r.width + ", " + r.height + ", " + r.scale + "]";
+        }
+
+        static String regions(Object value){
+            if(value == null) return "null";
+            if(value instanceof TextureRegion r) return region(r);
+            StringJoiner out = new StringJoiner(", ", "[", "]");
+            for(Object v : (Object[])value) out.add(regions(v));
+            return out.toString();
+        }
+
+        static boolean holdsRegions(Class<?> type){
+            while(type.isArray()) type = type.getComponentType();
+            return type == TextureRegion.class;
+        }
+
+        /** The blocks whose drawing is this lane's own. */
+        static boolean drawn(Block b){
+            if(b instanceof RemoveWall) return false;
+            return b instanceof Floor || b instanceof Prop || b instanceof TallBlock || b instanceof TreeBlock || b instanceof Cliff || b instanceof Drill || b instanceof BeamDrill
+                || b instanceof WallCrafter || b instanceof Incinerator || b instanceof ItemIncinerator;
+        }
+
+        static String loaded() throws Exception{
+            StringJoiner blocks = new StringJoiner(",\n", "{\n", "\n}"), icons = new StringJoiner(",\n", "{\n", "\n}");
+            headless = false;
+            try{
+                for(Block b : content.blocks()) if(drawn(b)) b.load();
+            }finally{
+                headless = true;
+            }
+            for(Block b : content.blocks()){
+                if(!drawn(b)) continue;
+                StringJoiner fields = new StringJoiner(", ", "{", "}");
+                for(Class<?> c = b.getClass(); c != Object.class; c = c.getSuperclass()){
+                    for(Field field : c.getDeclaredFields()){
+                        if(Modifier.isStatic(field.getModifiers()) || !holdsRegions(field.getType()) || field.getName().equals("teamRegions")) continue;
+                        field.setAccessible(true);
+                        Object value = field.get(b);
+                        if(value != null) fields.add(quote(field.getName()) + ": " + regions(value));
+                    }
+                }
+                blocks.add(quote(b.name) + ": " + fields);
+                if(b != Blocks.air && (b instanceof Floor || b.variants > 0 || b instanceof Drill || b instanceof BeamDrill || b instanceof WallCrafter || b instanceof ItemIncinerator)){
+                    icons.add(quote(b.name) + ": " + regions(call(b, "icons")));
+                }
+            }
+            StringJoiner fulls = new StringJoiner(", ", "[", "]");
+            for(Item item : content.items()){
+                item.loadIcon();
+                fulls.add("[\"item\", " + quote(item.name) + ", " + region(item.fullIcon) + "]");
+            }
+            for(Liquid liquid : content.liquids()){
+                liquid.loadIcon();
+                fulls.add("[\"liquid\", " + quote(liquid.name) + ", " + region(liquid.fullIcon) + "]");
+            }
+            for(String name : new String[]{"colored-floor", "colored-wall", "remove-wall", "remove-ore"}){
+                block(name).loadIcon();
+                fulls.add("[\"block\", " + quote(name) + ", " + region(block(name).fullIcon) + "]");
+            }
+            return "\"regions\": " + blocks + ",\n\"icons\": " + icons + ",\n\"fulls\": " + fulls;
+        }
+
+        static Tiles resize(int w, int h){
+            logic.reset();
+            Tiles tiles = world.resize(w, h);
+            tiles.fill();
+            world.floorChanges = world.tileChanges = 1;
+            return tiles;
+        }
+
+        static String map(Tiles tiles){
+            StringJoiner map = new StringJoiner(",\n", "[\n", "\n]");
+            for(Tile tile : tiles){
+                map.add("[" + quote(tile.floor().name) + ", " + quote(tile.overlay().name) + ", " + quote(tile.block().name) + ", " + tile.data + ", " + tile.extraData + ", " + tile.overlayData + "]");
+            }
+            return map.toString();
+        }
+
+        /** Maps of patches, which together hold every floor, overlay and wall, with single tiles strewn over them. */
+        static String maps() throws Exception{
+            int w = 24, h = 20, cell = 4;
+            Seq<Block> floors = new Seq<>(), overlays = new Seq<>(), walls = new Seq<>();
+            for(Block b : content.blocks()){
+                if(!drawn(b) || b == Blocks.air || b instanceof RemoveOre) continue;
+                if(b instanceof OverlayFloor) overlays.add(b);
+                else if(b instanceof Floor) floors.add(b);
+                else if(!b.hasBuilding() && b.size == 1 || b instanceof Cliff) walls.add(b);
+            }
+            overlays.add(block("test-tiles"));
+            // in an order of its own, so that floors far apart in the content meet
+            rand.setSeed(77);
+            for(Seq<Block> list : new Seq[]{floors, overlays, walls}){
+                for(int i = list.size - 1; i > 0; i--) list.swap(i, rand.random(i));
+            }
+            int[] extras = {0, 1, 2, 0x336699ff, 0x33669902, 0x80aa5502, 0x12345602, -1};
+            int f = 0, o = 0, b = 0;
+            StringJoiner out = new StringJoiner(",\n", "[", "]");
+            while(f < floors.size || o < overlays.size || b < walls.size){
+                Tiles tiles = resize(w, h);
+                for(int cy = 0; cy < h / cell; cy++){
+                    for(int cx = 0; cx < w / cell; cx++){
+                        Block floor = floors.get(f++ % floors.size);
+                        Block overlay = rand.chance(0.5) ? overlays.get(o++ % overlays.size) : Blocks.air;
+                        Block wall = rand.chance(0.6) ? walls.get(b++ % walls.size) : Blocks.air;
+                        int extra = extras[rand.random(extras.length - 1)];
+                        for(int i = 0; i < cell * cell; i++){
+                            int x = i % cell, y = i / cell;
+                            Tile tile = tiles.get(cx * cell + x, cy * cell + y);
+                            set(tile, "floor", floor.asFloor());
+                            if(x > 0 || y > 1) set(tile, "overlay", overlay.asFloor());
+                            if(x < 3 && y < 3) set(tile, "block", wall);
+                            tile.extraData = rand.chance(0.7) ? extra : extras[rand.random(extras.length - 1)];
+                            tile.data = (byte)rand.random(-128, 127);
+                            tile.overlayData = (byte)rand.random(-128, 127);
+                        }
+                    }
+                }
+                for(int i = 0; i < 40; i++){
+                    Tile tile = tiles.get(rand.random(w - 1), rand.random(h - 1));
+                    Tile from = tiles.get(rand.random(w - 1), rand.random(h - 1));
+                    set(tile, "floor", from.floor());
+                }
+                Time.time = rand.random(0f, 5000f);
+                StringJoiner draws = new StringJoiner(",\n", "[\n", "\n]");
+                String map = map(tiles);
+                for(Tile tile : tiles){
+                    start();
+                    tile.floor().drawBase(tile);
+                    draws.add("[\"floor\", " + tile.x + ", " + tile.y + ", " + batch.take() + "]");
+                    if(tile.block() != Blocks.air){
+                        start();
+                        tile.block().drawBase(tile);
+                        draws.add("[\"block\", " + tile.x + ", " + tile.y + ", " + batch.take() + "]");
+                    }
+                    for(CacheLayer layer : new CacheLayer[]{CacheLayer.water, CacheLayer.normal}){
+                        if(rand.random(3) != 0) continue;
+                        start();
+                        tile.floor().drawNonLayer(tile, layer);
+                        draws.add("[" + quote(layer == CacheLayer.water ? "water" : "normal") + ", " + tile.x + ", " + tile.y + ", " + batch.take() + "]");
+                    }
+                }
+                out.add("{\"w\": " + w + ", \"h\": " + h + ", \"time\": " + bits(Time.time) + ", \"map\": " + map + ",\n\"draws\": " + draws + "}");
+            }
+            return out.toString();
+        }
+
+        static String vents() throws Exception{
+            Tiles tiles = resize(8, 8);
+            for(Tile tile : tiles) set(tile, "floor", block("stone-vent").asFloor());
+            set(tiles.get(2, 3), "block", block("boulder"));
+            StringJoiner out = new StringJoiner(", ", "[", "]");
+            made.clear();
+            for(int[] at : new int[][]{{0, 4}, {3, 4}, {4, 5}}){
+                Floor.UpdateRenderState state = new Floor.UpdateRenderState(tiles.get(at[0], at[1]), tiles.get(at[0], at[1]).floor());
+                for(float delta : new float[]{6.3f, 8.6f, 0.1f, 1f, 15f}){
+                    Time.delta = delta;
+                    state.floor.renderUpdate(state);
+                    out.add("[" + at[0] + ", " + at[1] + ", " + bits(delta) + ", " + bits(state.data) + ", [" + made.toString(", ") + "]]");
+                    made.clear();
+                }
+            }
+            return out.toString();
+        }
+
+        static String plans() throws Exception{
+            resize(8, 8);
+            StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+            Object[] configs = {null, 0, 5, 108, 109, 200, 0x336699ff, "text"};
+            for(String name : new String[]{"rune-overlay", "character-overlay", "colored-floor", "colored-wall", "remove-wall", "remove-ore", "plasma-bore", "large-cliff-crusher"}){
+                Block b = block(name);
+                for(int i = 0; i < configs.length; i++){
+                    if(b instanceof BeamDrill || b instanceof WallCrafter ? i > 3 : false) break;
+                    for(String method : new String[]{"region", "valid", "invalid"}){
+                        if(!method.equals("region") && !(b instanceof RemoveWall || b instanceof RemoveOre)) continue;
+                        BuildPlan plan = new BuildPlan(i % 3 + 2, i % 5 + 1, i % 4, b, configs[i]);
+                        plan.animScale = 0.3f + i * 0.1f;
+                        start();
+                        Draw.alpha(0.6f);
+                        if(method.equals("region")) b.drawPlanRegion(plan, new Seq<BuildPlan>());
+                        else b.drawPlan(plan, new Seq<BuildPlan>(), method.equals("valid"), 0.7f);
+                        out.add("[" + quote(name) + ", " + plan.x + ", " + plan.y + ", " + plan.rotation + ", " + typed(configs[i]) + ", " + quote(method) + ", " + bits(plan.animScale) + ", " + batch.take() + "]");
+                    }
+                }
+            }
+            return out.toString();
+        }
+
+        static final int spacing = 14, spots = 4;
+
+        /** Ground to build on: a clear square at every spot, over ore, with walls and wall ore strewn between. */
+        static Tiles ground() throws Exception{
+            Tiles tiles = resize(spacing * spots, spacing * spots);
+            String[] floors = {"stone", "sand-floor", "moss", "darksand"};
+            String[] ores = {"air", "ore-copper", "ore-copper", "ore-lead", "ore-titanium", "ore-thorium", "ore-tungsten"};
+            String[] walls = {"stone-wall", "sand-wall", "beryllic-stone-wall", "graphitic-wall"};
+            String[] wallOres = {"air", "ore-wall-beryllium", "ore-wall-tungsten", "ore-wall-thorium"};
+            for(Tile tile : tiles){
+                int x = tile.x % spacing - spacing / 2, y = tile.y % spacing - spacing / 2;
+                boolean clear = Math.max(Math.abs(x), Math.abs(y)) <= 3;
+                set(tile, "floor", block(floors[rand.random(floors.length - 1)]).asFloor());
+                if(clear || !rand.chance(0.4)){
+                    set(tile, "overlay", block(ores[rand.random(ores.length - 1)]).asFloor());
+                }else{
+                    set(tile, "block", block(walls[rand.random(walls.length - 1)]));
+                    set(tile, "overlay", block(wallOres[rand.random(wallOres.length - 1)]).asFloor());
+                }
+            }
+            return tiles;
+        }
+
+        static String builds() throws Exception{
+            StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+            Tiles tiles = ground();
+            String map = map(tiles);
+            String[] names = {"mechanical-drill", "laser-drill", "blast-drill", "impact-drill", "eruption-drill", "test-burst", "plasma-bore", "large-plasma-bore", "test-beam", "cliff-crusher", "large-cliff-crusher",
+                "incinerator", "slag-incinerator"};
+            int spot = 0;
+            for(String name : names){
+                for(int i = 0; i < 8; i++){
+                    Block b = block(name);
+                    int at = spot++ % (spots * spots), x = at % spots * spacing + spacing / 2, y = at / spots * spacing + spacing / 2;
+                    int rotation = i % 4;
+                    tiles.get(x, y).setBlock(b, Team.sharded, rotation);
+                    Building build = tiles.get(x, y).build;
+                    build.updateProximity();
+                    build.id = i == 0 ? 0 : rand.random(1, 100000);
+                    Time.time = rand.random(0f, 20000f);
+                    StringJoiner fields = new StringJoiner(", ", "{", "}");
+                    for(String field : new String[]{"warmup", "timeDrilled", "smoothProgress", "invertTime", "boostWarmup", "totalTime", "heat"}){
+                        Field to;
+                        try{
+                            to = Scenario.findField(build.getClass(), field);
+                        }catch(NoSuchFieldException e){
+                            continue;
+                        }
+                        float value = i == 1 ? 1f : i == 2 ? 0f : rand.random(0f, 1f);
+                        if(i > 2 && (field.equals("timeDrilled") || field.equals("totalTime"))) value *= 3000f;
+                        to.set(build, value);
+                        fields.add(quote(field) + ": " + bits(value));
+                    }
+                    String liquid = "null";
+                    if(build instanceof ItemIncinerator.ItemIncineratorBuild){
+                        float amount = i == 2 ? 0f : i == 3 ? 0.001f : rand.random(0f, b.liquidCapacity);
+                        if(amount > 0f) build.liquids.set(Liquids.slag, amount);
+                        liquid = bits(amount) + "";
+                    }
+                    boolean payload = i == 4 && build instanceof BeamDrill.BeamDrillBuild;
+                    if(payload) build.tile = emptyTile;
+                    Lod.l2 = i != 5;
+                    Lod.alpha2 = i == 6 ? 0.4f : 1f;
+                    // the drawing options no content block turns on or off
+                    boolean spin = b instanceof Drill d && i == 7, mine = b instanceof Drill && i == 6;
+                    if(spin) ((Drill)b).drawSpinSprite = false;
+                    if(mine) ((Drill)b).drawMineItem = false;
+                    String seed = "[\"" + String.format("%016x", Mathf.rand.getState(0)) + "\", \"" + String.format("%016x", Mathf.rand.getState(1)) + "\"]";
+                    start();
+                    build.draw();
+                    String drew = batch.take();
+                    if(spin) ((Drill)b).drawSpinSprite = true;
+                    if(mine) ((Drill)b).drawMineItem = true;
+                    if(payload) build.tile = tiles.get(x, y);
+                    tiles.get(x, y).setBlock(Blocks.air);
+                    out.add("{\"block\": " + quote(name) + ", \"x\": " + x + ", \"y\": " + y + ", \"rotation\": " + rotation + ", \"id\": " + build.id + ", \"time\": " + bits(Time.time)
+                        + ", \"fields\": " + fields + ", \"liquid\": " + liquid + ", \"payload\": " + payload + ", \"l2\": " + Lod.l2 + ", \"alpha2\": " + bits(Lod.alpha2)
+                        + ", \"spin\": " + !spin + ", \"mine\": " + !mine + ", \"rand\": " + seed + ", \"after\": " + Scenario.rand() + ",\n\"drawn\": [" + drew + "]}");
+                }
+            }
+            Lod.l2 = true;
+            Lod.alpha2 = 1f;
+            return "{\"side\": " + spacing * spots + ", \"map\": " + map + ",\n\"cases\": " + out + ",\n\"places\": " + places(tiles) + "}";
+        }
+
+        static final Seq<String> texts = new Seq<>();
+
+        static float text(String text, int x, int y, boolean valid){
+            texts.add("[" + quote(text.replace("\n", "\\n")) + ", " + x + ", " + y + ", " + valid + "]");
+            return 24.5f;
+        }
+
+        /** A block of the same class with every field of the first's, but whose texts are written down, since fonts need a screen. */
+        static Block texted(Block from) throws Exception{
+            Block to;
+            if(from instanceof BurstDrill) to = new BurstDrill(from.name + "-text"){
+                @Override
+                public float drawPlaceText(String s, int x, int y, boolean valid){
+                    return text(s, x, y, valid);
+                }
+            };
+            else if(from instanceof Drill) to = new Drill(from.name + "-text"){
+                @Override
+                public float drawPlaceText(String s, int x, int y, boolean valid){
+                    return text(s, x, y, valid);
+                }
+            };
+            else if(from instanceof BeamDrill) to = new BeamDrill(from.name + "-text"){
+                @Override
+                public float drawPlaceText(String s, int x, int y, boolean valid){
+                    return text(s, x, y, valid);
+                }
+            };
+            else if(from instanceof WallCrafter) to = new WallCrafter(from.name + "-text"){
+                @Override
+                public float drawPlaceText(String s, int x, int y, boolean valid){
+                    return text(s, x, y, valid);
+                }
+            };
+            else to = new AttributeCrafter(from.name + "-text"){
+                @Override
+                public float drawPlaceText(String s, int x, int y, boolean valid){
+                    return text(s, x, y, valid);
+                }
+            };
+            for(Class<?> c = from.getClass(); c != Object.class; c = c.getSuperclass()){
+                if(!c.isInstance(to)) continue;
+                for(Field field : c.getDeclaredFields()){
+                    if(Modifier.isStatic(field.getModifiers())) continue;
+                    field.setAccessible(true);
+                    field.set(to, field.get(from));
+                }
+            }
+            // a power block asks what it would link to, which needs a player
+            to.connectedPower = false;
+            return to;
+        }
+
+        static String places(Tiles tiles) throws Exception{
+            Core.bundle.getProperties().put("bar.drillspeed", "speed {0}");
+            Core.bundle.getProperties().put("bar.drilltierreq", "tier");
+            Core.bundle.getProperties().put("bar.efficiency", "efficiency {0}");
+            Core.bundle.getProperties().put("bar.yield", "yield {0}");
+            StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+            for(String name : new String[]{"mechanical-drill", "laser-drill", "test-drill", "impact-drill", "plasma-bore", "large-plasma-bore", "test-beam", "cliff-crusher", "large-cliff-crusher", "cultivator", "test-yield"}){
+                Block b = texted(block(name));
+                for(int i = 0; i < 12; i++){
+                    int at = i % (spots * spots), x = at % spots * spacing + spacing / 2, y = at / spots * spacing + spacing / 2, rotation = i % 4;
+                    if(i > 7){
+                        x += rand.random(-6, 6);
+                        y += rand.random(-6, 6);
+                    }
+                    if(i == 11) x = -3;
+                    boolean valid = i % 3 != 0;
+                    start();
+                    b.drawPlace(x, y, rotation, valid);
+                    String[] both = {batch.take(), ""};
+                    if(b instanceof Drill){
+                        BuildPlan plan = new BuildPlan(x, y, rotation, b);
+                        plan.worldContext = i != 6;
+                        start();
+                        Draw.alpha(0.6f);
+                        b.drawPlanConfig(plan, new Seq<BuildPlan>());
+                        both[1] = batch.take();
+                    }
+                    out.add("[" + quote(name) + ", " + x + ", " + y + ", " + rotation + ", " + valid + ", [" + texts.toString(", ") + "], [" + both[0] + "], [" + both[1] + "]]");
+                    texts.clear();
+                }
+            }
+            return out.toString();
+        }
+
+        /** Where a crafter's liquids come out. */
+        static String overlays(){
+            StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+            for(String name : new String[]{"electrolyzer", "test-strict", "test-extra", "graphite-press"}){
+                for(int rotation = 0; rotation < 4; rotation++){
+                    start();
+                    block(name).drawOverlay(33.5f, -7f, rotation);
+                    out.add("[" + quote(name) + ", " + rotation + ", " + batch.take() + "]");
+                }
+            }
+            return out.toString();
+        }
+
+        static String write() throws Exception{
+            float scl = Draw.scl;
+            Core.batch = batch = new Recorder();
+            atlas();
+            // a sprite's pixel is a quarter of a unit, as the client sets it
+            Draw.scl = 0.25f;
+            // the indexer isn't told of these maps, and so must not hear of what changes on them
+            world.setGenerating(true);
+            try{
+                StringJoiner more = new StringJoiner(", ", "[", "]");
+                for(Object[] e : extra) more.add("[" + quote((String)e[0]) + ", " + e[1] + ", " + e[2] + "]");
+                return "{\"extra\": " + more + ",\n" + loaded() + ",\n\"maps\": " + maps() + ",\n\"vents\": " + vents() + ",\n\"plans\": " + plans() + ",\n\"overlays\": " + overlays()
+                    + ",\n\"builds\": " + builds() + "}\n";
+            }finally{
+                world.setGenerating(false);
+                Draw.scl = scl;
+                Core.atlas = null;
+                Core.batch = null;
+            }
+        }
     }
 }

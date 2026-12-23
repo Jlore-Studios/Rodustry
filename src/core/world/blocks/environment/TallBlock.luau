@@ -7,7 +7,10 @@
 -- Partial (port/status.json): drawBase and icons (rendering) error "not yet ported". drawShadow does nothing, as
 -- upstream's does.
 local Block = require("../../Block")
+local Core = require("../../../arc/Core")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Layer = require("../../../graphics/Layer")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 
 local f32 = Num.f32
@@ -41,14 +44,41 @@ function TallBlock.init(self: TallBlock)
 	self.hasShadow = true
 end
 
-function TallBlock.drawBase(_self: TallBlock, _tile: any)
-	error("TallBlock: not yet ported (rendering)", 2)
+function TallBlock.drawBase(self: TallBlock, tile: any)
+	local rot = Mathf.randomSeedRange(tile:pos() + 1, self.rotationRand)
+
+	Draw.z(self.shadowLayer)
+	Draw.color(0, 0, 0, self.shadowAlpha)
+	Draw.rect(
+		if self.variants > 0
+			then self.variantShadowRegions[Mathf.randomSeedInt(
+				tile:pos(),
+				0,
+				math.max(0, #self.variantShadowRegions - 1)
+			) + 1]
+			else self.customShadowRegion,
+		tile:worldx() + self.shadowOffset,
+		tile:worldy() + self.shadowOffset,
+		rot
+	)
+
+	Draw.color()
+
+	Draw.z(self.layer)
+	Draw.rect(
+		if self.variants > 0
+			then self.variantRegions[Mathf.randomSeedInt(tile:pos(), 0, math.max(0, #self.variantRegions - 1)) + 1]
+			else self.region,
+		tile:worldx(),
+		tile:worldy(),
+		rot
+	)
 end
 
 function TallBlock.drawShadow(_self: TallBlock, _tile: any) end
 
-function TallBlock.icons(_self: TallBlock): { any }
-	error("TallBlock: not yet ported (rendering)", 2)
+function TallBlock.icons(self: TallBlock): { any }
+	return if self.variants == 0 then Block.icons(self) else { Core.atlas:find(self.name .. "1") }
 end
 
 return TallBlock

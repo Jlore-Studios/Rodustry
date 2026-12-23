@@ -24,8 +24,11 @@ function SpawnBlock.new(name: string): SpawnBlock
 	return self
 end
 
-function SpawnBlock.drawBase(_self: SpawnBlock, _tile: any)
-	error("SpawnBlock: not yet ported (rendering)", 2)
+function SpawnBlock.drawBase(self: SpawnBlock, tile: any)
+	-- tile instanceof EditorTile
+	if tile:isEditorTile() then
+		OverlayFloor.drawBase(self, tile)
+	end
 end
 
 return SpawnBlock

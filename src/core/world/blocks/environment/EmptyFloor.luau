@@ -5,6 +5,7 @@
 -- Empty space: a solid floor that draws only its neighbours' edges.
 --
 -- Partial (port/status.json): drawBase (rendering) errors "not yet ported".
+local Blocks = require("../../../content/Blocks")
 local Floor = require("./Floor")
 
 local EmptyFloor = setmetatable({}, Floor)
@@ -28,9 +29,14 @@ function EmptyFloor.new(name: string): EmptyFloor
 	return self
 end
 
-function EmptyFloor.drawBase(_self: EmptyFloor, _tile: any)
+function EmptyFloor.drawBase(self: EmptyFloor, tile: any)
 	-- draws only edges, never itself
-	error("EmptyFloor: not yet ported (rendering)", 2)
+	self:drawEdges(tile)
+
+	local floor = tile:overlay()
+	if floor ~= Blocks.air and floor ~= self then
+		floor:drawBase(tile)
+	end
 end
 
 return EmptyFloor

@@ -7,17 +7,15 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawPlan
 -- (rendering).
 local Blocks = require("../../../content/Blocks")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Fx = require("../../../content/Fx")
+local Num = require("../../../java/Num")
 local OverlayFloor = require("./OverlayFloor")
 
 local RemoveOre = setmetatable({}, OverlayFloor)
 RemoveOre.__index = RemoveOre
 
 export type RemoveOre = any
-
-local function notPorted(what: string): never
-	error(`RemoveOre: not yet ported ({what})`, 3)
-end
 
 function RemoveOre.construct(self: RemoveOre, name: string)
 	OverlayFloor.construct(self, name)
@@ -37,8 +35,14 @@ function RemoveOre.new(name: string): RemoveOre
 	return self
 end
 
-function RemoveOre.drawPlan(_self: RemoveOre, _plan: any, _list: any, _valid: boolean, _alpha: number?)
-	notPorted("rendering")
+function RemoveOre.drawPlan(self: RemoveOre, plan: any, list: any, valid: boolean, alpha: number)
+	Draw.reset()
+	Draw.alpha(alpha * (if valid then 1 else Num.f32(0.2)))
+	local prevScale = Draw.sclField
+	Draw.sclField *= plan.animScale
+	self:drawPlanRegion(plan, list)
+	Draw.sclField = prevScale
+	Draw.reset()
 end
 
 function RemoveOre.canPlaceOn(_self: RemoveOre, tile: any, _team: any, _rotation: number): boolean

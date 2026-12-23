@@ -21,17 +21,22 @@
 --   - Stats: setStats' booster line reads StatUnit.timesSpeed's bundle text.
 --     UI: setBars' drill-speed bar is stored under its name, its contents
 --     error, as every bar's do. The sounds are nil, as every block's are.
+local Blending = require("../../../arc/graphics/Blending")
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
 local ConsumeLiquidBase = require("../../consumers/ConsumeLiquidBase")
+local Core = require("../../../arc/Core")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
 local Floor = require("../environment/Floor")
 local Fx = require("../../../content/Fx")
 local LAccess = require("../../../logic/LAccess")
+local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local ObjectFloatMap = require("../../../arc/struct/ObjectFloatMap")
@@ -40,6 +45,7 @@ local Seq = require("../../../arc/struct/Seq")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
+local Time = require("../../../arc/util/Time")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -156,8 +162,23 @@ function Drill.init(self: Drill)
 	end
 end
 
-function Drill.drawPlanConfig(_self: Drill, _plan: any, _list: any)
-	notPorted("rendering")
+function Drill.drawPlanConfig(self: Drill, plan: any, _list: any)
+	if not plan.worldContext then
+		return
+	end
+	local tile = plan:tile()
+	if tile == nil then
+		return
+	end
+
+	self:countOre(tile)
+	if self.returnItem == nil or not self.drawMineItem then
+		return
+	end
+
+	Draw.tint(self.returnItem.color)
+	Draw.rect(self.itemRegion, plan:drawx(), plan:drawy())
+	Draw.color()
 end
 
 function Drill.setBars(self: Drill)
@@ -185,8 +206,55 @@ function Drill.canPlaceOn(self: Drill, tile: any, _team: any, _rotation: number)
 	end
 end
 
-function Drill.drawPlace(_self: Drill, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+function Drill.drawPlace(self: Drill, x: number, y: number, rotation: number, valid: boolean)
+	Block.drawPlace(self, x, y, rotation, valid)
+
+	local tile = (Vars.world :: any):tile(x, y)
+	if tile == nil then
+		return
+	end
+
+	self:countOre(tile)
+
+	local returnItem = self.returnItem
+	if returnItem ~= nil then
+		local tilesize = Vars.tilesize
+		local width = self:drawPlaceText(
+			Core.bundle:formatFloat(
+				"bar.drillspeed",
+				f32(f32(60 / self:getDrillTime(returnItem)) * self.returnCount),
+				2
+			),
+			x,
+			y,
+			valid
+		)
+		local dx = x * tilesize + self.offset - width / 2 - 4
+		local dy = y * tilesize + self.offset + self.size * tilesize / 2 + 5
+		local s = Vars.iconSmall / 4
+		Draw.mixcol(Color.darkGray, 1)
+		Draw.rect(returnItem.fullIcon, dx, dy - 1, s, s)
+		Draw.reset()
+		Draw.rect(returnItem.fullIcon, dx, dy, s, s)
+
+		if self.drawMineItem then
+			Draw.color(returnItem.color)
+			Draw.rect(self.itemRegion, tile:worldx() + self.offset, tile:worldy() + self.offset)
+			Draw.color()
+		end
+	else
+		local to = tile:getLinkedTilesAs(self, Block.tempTiles):find(function(t: any): boolean
+			return t:drop() ~= nil
+				and (
+					t:drop().hardness > self.tier
+					or (self.blockedItems ~= nil and self.blockedItems:contains(t:drop()))
+				)
+		end)
+		local item = if to == nil then nil else to:drop()
+		if item ~= nil then
+			self:drawPlaceText(Core.bundle:get("bar.drilltierreq"), x, y, valid)
+		end
+	end
 end
 
 function Drill.getDrillTime(self: Drill, item: any): number
@@ -430,8 +498,38 @@ function DrillBuild.drawDefaultCracks(self: any)
 	Building.drawCracks(self)
 end
 
-function DrillBuild.draw(_self: any)
-	notPorted("rendering")
+function DrillBuild.draw(self: any)
+	local block = self.block
+	local s = f32(0.3)
+	local ts = f32(0.6)
+
+	Draw.rect(block.region, self.x, self.y)
+	Draw.z(Layer.blockCracks)
+	self:drawDefaultCracks()
+
+	Draw.z(Layer.blockAfterCracks)
+	if block.drawRim then
+		Draw.color(block.heatColor)
+		Draw.alpha(f32(f32(self.warmupField * ts) * f32(f32(1 - s) + Mathf.absin(Time.time, 3, s))))
+		Draw.blend(Blending.additive)
+		Draw.rect(block.rimRegion, self.x, self.y)
+		Draw.blend()
+		Draw.color()
+	end
+
+	if block.drawSpinSprite then
+		Drawf.spinSprite(block.rotatorRegion, self.x, self.y, f32(self.timeDrilled * block.rotateSpeed))
+	else
+		Draw.rect(block.rotatorRegion, self.x, self.y, f32(self.timeDrilled * block.rotateSpeed))
+	end
+
+	Draw.rect(block.topRegion, self.x, self.y)
+
+	if self.dominantItem ~= nil and block.drawMineItem then
+		Draw.color(self.dominantItem.color)
+		Draw.rect(block.itemRegion, self.x, self.y)
+		Draw.color()
+	end
 end
 
 function DrillBuild.version(_self: any): number
