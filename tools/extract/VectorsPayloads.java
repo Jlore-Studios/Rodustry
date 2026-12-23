@@ -40,6 +40,7 @@ import mindustry.logic.*;
 import mindustry.net.Net;
 import mindustry.type.*;
 import mindustry.world.*;
+import mindustry.world.blocks.*;
 import mindustry.world.blocks.environment.*;
 import mindustry.world.blocks.payloads.*;
 import mindustry.world.blocks.units.*;
@@ -355,6 +356,12 @@ public class VectorsPayloads{
         void flag(String block, String name, boolean value) throws Exception{
             block(block).getClass().getField(name).setBoolean(block(block), value);
             op("flag", "\"block\": " + quote(block) + ", \"name\": " + quote(name) + ", \"value\": " + value);
+        }
+
+        /** A flag of a unit type, which the scenario puts back. */
+        void unitFlag(String type, String name, boolean value) throws Exception{
+            UnitType.class.getField(name).setBoolean(named(ContentType.unit, type), value);
+            op("unitFlag", "\"type\": " + quote(type) + ", \"name\": " + quote(name) + ", \"value\": " + value);
         }
 
         /** What each unit was told: its command and where to. */
@@ -1832,6 +1839,30 @@ public class VectorsPayloads{
             op("legacy", "\"value\": " + legacy);
         }
 
+        /** Every overload of buildTable: what it makes of the items. */
+        void overloads() throws Exception{
+            Block block = block("sorter");
+            var items = content.items();
+            Prov<Item> holder = () -> Items.lead;
+            Cons<Item> consumer = item -> {};
+            var tables = new arc.scene.ui.layout.Table[8];
+            for(int i = 0; i < tables.length; i++) tables[i] = new arc.scene.ui.layout.Table();
+            ItemSelection.buildTable(tables[0], items, holder, consumer);
+            ItemSelection.buildTable(tables[1], items, holder, consumer, false);
+            ItemSelection.buildTable(tables[2], items, holder, consumer, 7);
+            ItemSelection.buildTable(block, tables[3], items, holder, consumer);
+            ItemSelection.buildTable(block, tables[4], items, holder, consumer, false);
+            ItemSelection.buildTable(block, tables[5], items, holder, consumer, 2, 6);
+            ItemSelection.buildTable(tables[6], items, holder, consumer, 3, 5);
+            ItemSelection.buildTable(block, tables[7], items, holder, consumer, false, 4, 3);
+            StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+            for(var table : tables){
+                table.pack();
+                out.add(quote(Menus.tree(table)));
+            }
+            op("overloads", "\"out\": " + out);
+        }
+
         /** What each base exports to, and what is imported of an item. */
         String sectors() throws Exception{
             StringJoiner out = new StringJoiner(", ", "[", "]");
@@ -1847,7 +1878,7 @@ public class VectorsPayloads{
 
         /**
          * Opens a building's configuration and does things to it: "click N" its Nth button, "type" into its search, "scroll"
-         * to a place, "leave" its pane with the scroll focus on it or "pass" over it with it elsewhere, "choose" a sector, or nothing. Each act is [what, what was
+         * to a place, "leave" its pane with the scroll focus on it or "pass" over it with it elsewhere, "choose" a sector, or one "abroad", or nothing. Each act is [what, what was
          * called, all of its elements, the block's selectScroll, the bases' sectors].
          */
         void menu(int x, int y, String... acts) throws Exception{
@@ -1892,6 +1923,7 @@ public class VectorsPayloads{
                         Menus.log.add("focus " + (Core.scene.getScrollFocus() == focus));
                     }
                     case "choose" -> Menus.chosen.get(Planets.serpulo.sectors.get(Integer.parseInt(words[1])));
+                    case "abroad" -> Menus.chosen.get(Planets.erekir.sectors.get(Integer.parseInt(words[1])));
                 }
                 table.pack();
                 Core.scene.act(1f / 60f);
@@ -1988,6 +2020,11 @@ public class VectorsPayloads{
         s.menu(20, 8, "type wall", "scroll 40", "leave");
         out.add(s.end());
 
+        s = new MenuScenario("the overloads", 10, 10);
+        s.planet("erekir");
+        s.overloads();
+        out.add(s.end());
+
         s = new MenuScenario("unload point menu", 30, 30);
         s.planet("erekir");
         s.place("unit-cargo-unload-point", 8, 8, 0);
@@ -2009,6 +2046,16 @@ public class VectorsPayloads{
         s.menu(8, 8, "wait");
         s.config(18, 8, named(ContentType.unit, "mono"));
         s.menu(18, 8, "wait", "click 2", "wait", "click 3", "wait");
+        s.config(18, 8, named(ContentType.unit, "flare"));
+        s.config(18, 8, named(ContentType.unit, "mono"));
+        // The command it has by default, while it has none.
+        for(int i = 2; i < 5; i++){
+            s.config(18, 8, null);
+            s.menu(18, 8, "wait", "click " + i, "wait");
+        }
+        s.unitFlag("mono", "allowChangeCommands", false);
+        s.menu(18, 8, "wait");
+        s.unitFlag("mono", "allowChangeCommands", true);
         s.menu(28, 8, "click 1");
         s.menu(28, 8, "wait", "click 3", "wait");
         s.ban("dagger");
@@ -2079,11 +2126,14 @@ public class VectorsPayloads{
         s.menu(8, 8, "wait", "click 3", "wait", "click 1", "wait", "click 3", "click 1", "click 3", "wait");
         s.config(8, 8, Items.copper);
         s.display(8, 8, Team.sharded);
+        // Less than one a tick.
+        s.base(30, "copper", 0.4f, 15);
+        s.display(8, 8, Team.sharded);
         s.legacy(true);
         s.display(8, 8, Team.sharded);
         s.legacy(false);
         s.menu(28, 8);
-        s.menu(18, 8, "click 0", "choose 60", "wait", "choose 50");
+        s.menu(18, 8, "click 0", "choose 60", "wait", "abroad 7", "choose 50");
         s.display(18, 8, Team.sharded);
         s.unlock("item", "copper", false);
         s.unlock("item", "lead", false);
