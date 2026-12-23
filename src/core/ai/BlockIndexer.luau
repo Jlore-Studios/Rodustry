@@ -15,6 +15,8 @@
 -- - Teamc's team() is a read of the team field, as in every entity (docs/ENTITY_COMPONENTS.md).
 -- - Java's arrays by item, team, block or flag are Luau arrays, from 1. ores and wallOres hold an item's quadrants in one
 --   table, at qx * quadHeight + qy, in place of an array by qx of arrays by qy.
+-- - Each team's tree of buildings has its reach: the edges of all that was put in it. findTile and allBuildings, which
+--   ask every team, pass over a tree that they are out of reach of. Upstream walks it, and finds nothing. (bench/)
 local BlockFlag = require("../world/meta/BlockFlag")
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
@@ -69,7 +71,12 @@ type Fields = {
 	breturnArray: Seq.Seq,
 	-- Maps block flag to a list of floor tiles that have it.
 	floorMap: { [number]: Seq.Seq? }?,
+	-- The reach of each team's tree, by the team's id + 1. Not upstream's.
+	reaches: { [number]: Reach? },
 }
+
+-- The edges of the hitboxes that were put in a tree since it was empty.
+type Reach = { tree: any, left: number, bottom: number, right: number, top: number }
 
 export type BlockIndexer = typeof(setmetatable({} :: Fields, BlockIndexer))
 
@@ -130,6 +137,7 @@ function BlockIndexer.new(): BlockIndexer
 			blocksPresent = nil,
 			breturnArray = Seq.new(),
 			floorMap = nil,
+			reaches = {},
 		} :: Fields,
 		BlockIndexer
 	)
@@ -154,6 +162,7 @@ function BlockIndexer.new(): BlockIndexer
 		self.damagedTiles = {}
 		self.floorMap = {}
 		self.activeTeams = Seq.new()
+		self.reaches = {}
 
 		self:clearFlags()
 
@@ -543,14 +552,51 @@ function BlockIndexer.notifyHealthChanged(self: BlockIndexer, build: any)
 	end
 end
 
+-- Whether nothing in a team's tree touches the rectangle with these edges, going by the tree's reach. A tree that has no
+-- reach, since something else filled it, isn't out of it.
+local function outOfReach(
+	self: BlockIndexer,
+	team: any,
+	tree: any,
+	left: number,
+	bottom: number,
+	right: number,
+	top: number
+): boolean
+	local reach = self.reaches[team.id + 1]
+	return reach ~= nil
+		and reach.tree == tree
+		and (reach.left >= right or reach.right <= left or reach.bottom >= top or reach.top <= bottom)
+end
+
+-- Puts a building in its team's tree, and widens the tree's reach.
+local function insert(self: BlockIndexer, team: any, tree: any, build: any)
+	local reach = self.reaches[team.id + 1]
+	if tree.totalObjects == 0 then
+		reach = { tree = tree, left = math.huge, bottom = math.huge, right = -math.huge, top = -math.huge }
+		self.reaches[team.id + 1] = reach
+	end
+	if reach ~= nil and reach.tree == tree then
+		build:hitbox(rect)
+		reach.left = math.min(reach.left, rect.x)
+		reach.bottom = math.min(reach.bottom, rect.y)
+		reach.right = math.max(reach.right, f32(rect.x + rect.width))
+		reach.top = math.max(reach.top, f32(rect.y + rect.height))
+	end
+	tree:insert(build)
+end
+
 function BlockIndexer.allBuildings(self: BlockIndexer, x: number, y: number, range: number, cons: (any) -> ())
 	local breturnArray = self.breturnArray
 	breturnArray:clear()
 	local width = f32(range * 2)
+	local left, bottom = f32(x - range), f32(y - range)
+	local right, top = f32(left + width), f32(bottom + width)
 	for i = 1, self.activeTeams.size do
-		local buildings = self.activeTeams.items[i]:data().buildingTree
-		if buildings ~= nil then
-			buildings:intersect(f32(x - range), f32(y - range), width, width, breturnArray)
+		local team = self.activeTeams.items[i]
+		local buildings = team:data().buildingTree
+		if buildings ~= nil and not outOfReach(self, team, buildings, left, bottom, right, top) then
+			buildings:intersect(left, bottom, width, width, breturnArray)
 		end
 	end
 
@@ -636,7 +682,12 @@ function BlockIndexer.findTile(
 
 	local breturnArray = self.breturnArray
 	breturnArray:clear()
-	buildings:intersect(rect:setCentered(x, y, f32(range * 2)), breturnArray)
+	rect:setCentered(x, y, f32(range * 2))
+	local left, bottom = rect.x, rect.y
+	if outOfReach(self, team, buildings, left, bottom, f32(left + rect.width), f32(bottom + rect.height)) then
+		return nil
+	end
+	buildings:intersect(rect, breturnArray)
 
 	local i = 0
 	while i < breturnArray.size do
@@ -752,7 +803,7 @@ function BlockIndexer.process(self: BlockIndexer, tile: any)
 		if data.buildingTree == nil then
 			data.buildingTree = QuadTree.new(Rect.new(0, 0, Vars.world:unitWidth(), Vars.world:unitHeight()))
 		end
-		data.buildingTree:insert(build)
+		insert(self, team, data.buildingTree, build)
 
 		if block.attacks and Ranged.instanceOf(build) then
 			if data.turretTree == nil then
