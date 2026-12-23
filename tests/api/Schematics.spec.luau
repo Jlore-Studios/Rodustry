@@ -258,10 +258,11 @@ return keep({ Core, Vars }, {
 
 		-- The most tags and kinds of block, and one more.
 		local tags: { [string]: string } = {}
-		for i = 1, 253 do
+		for i = 1, 251 do
 			tags[`tag {i}`] = "x"
 		end
-		assert.equal(read(written(small({}, { tags = tags }))).tags, tags)
+		local full = small({}, { tags = tags, name = "n", description = "d", labels = { "l" } })
+		assert.equal(read(written(full)).tags, tags)
 		tags.more = "x"
 		assert.equal(why(small({}, { tags = tags })), "tags are up to 251")
 		local blocks: { any } = {}

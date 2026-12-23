@@ -20,8 +20,9 @@ local MAX_SIDE = 128
 local MAX_BLOCKS = MAX_SIDE * MAX_SIDE
 -- A text may be a stranger's. So long it may be, and so many bytes what it holds: a stream can grow a thousandfold.
 local MAX_TEXT, MAX_BYTES = 1000000, 4000000
--- Upstream numbers a schematic's kinds of block in a byte that it reads with a sign, and its tags in one without.
-local MAX_KINDS, MAX_TAGS = 128, 255
+-- Upstream numbers a schematic's kinds of block in a byte that it reads with a sign, and its tags in one without, of
+-- which four are fields here (OWN).
+local MAX_KINDS, MAX_TAGS = 128, 251
 local MAX_LABELS = 100
 local SHORT_MIN, SHORT_MAX = -32768, 32767
 -- What the four letters "msch" and the version take.
@@ -160,6 +161,9 @@ local function tagsOf(value: any): any
 		end
 		table.insert(names, name)
 	end
+	if #names > MAX_TAGS then
+		Plain.refuse(`tags are up to {MAX_TAGS}`)
+	end
 	table.sort(names)
 	for _, name in names do
 		tags:put(name, Plain.text(`the tag "{name}"`, value[name]))
@@ -175,10 +179,6 @@ local function schematicOf(value: any): any
 		if fields[name] ~= nil then
 			tags:put(name, Plain.text(name, fields[name]))
 		end
-	end
-	-- Two more are written with every one: labels and contentMap.
-	if tags.size + 2 > MAX_TAGS then
-		Plain.refuse(`tags are up to {MAX_TAGS - 4}`)
 	end
 	local tiles, kinds, seen = Seq.new(), 0, {} :: { [any]: boolean }
 	for _, tile in Plain.list("blocks", fields.blocks, MAX_BLOCKS, block) do
