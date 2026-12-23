@@ -1,6 +1,5 @@
 {
   "about": "Unloaders between containers, a crafter and a core: the one that shares by load, and the one with an item set.",
-  "pending": "the world's tiles and buildings (world), items through blocks (distribution), crafters (production)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

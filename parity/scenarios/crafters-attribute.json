@@ -1,6 +1,5 @@
 {
   "about": "Crafters that the floor helps or hinders: a cultivator on moss and one on stone, a crucible on hot rock, a condenser on a vent.",
-  "pending": "the world's tiles and buildings (world), crafters (production), consumers (liquids), power (power)",
   "map": {"width": 24, "height": 24, "floor": "stone", "tiles": [
     {"x": 5, "x2": 6, "y": 5, "y2": 6, "floor": "moss"},
     {"x": 5, "x2": 6, "y": 13, "y2": 15, "floor": "hotrock"},

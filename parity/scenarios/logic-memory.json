@@ -1,6 +1,5 @@
 {
   "about": "Processors that count into a memory cell and bank, print to a message, and read a switch; one linked past its reach.",
-  "pending": "the world's tiles and buildings (world), logic (logic)",
   "map": {"width": 40, "height": 36, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [
