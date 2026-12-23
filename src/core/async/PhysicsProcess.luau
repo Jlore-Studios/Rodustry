@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: derived from Mindustry core/src/mindustry/async/PhysicsProcess.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: end() is end_(); each layer's world updates in begin(), without threads, from a fixed seed.
 
@@ -14,14 +15,16 @@
 --   - PhysicRef, PhysicsWorld and PhysicsBody are Java's nested classes, as fields of this module.
 local AsyncProcess = require("./AsyncProcess")
 local Mathf = require("../arc/math/Mathf")
-local Num = require("../java/Num")
 local QuadTree = require("../arc/math/geom/QuadTree")
 local Rand = require("../arc/math/Rand")
 local Rect = require("../arc/math/geom/Rect")
 local Seq = require("../arc/struct/Seq")
 local Vec2 = require("../arc/math/geom/Vec2")
 
-local f32 = Num.f32
+-- Num.f32, which the compiler inlines only from its own module.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
 
 local PhysicsProcess = {}
 PhysicsProcess.__index = PhysicsProcess

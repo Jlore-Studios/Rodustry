@@ -56,11 +56,11 @@ Where this list differs from the table above, this list wins.
 | `power` | Small gaps in `world/blocks/{environment,heat,production}`, then `ItemSeq`, `SectorPreset`, `UnlockableContent`, `Universe`, `Schematics` |
 | `ai` | `mindustry/input` |
 | `units` | Unit bars and displays, then the HUD, hints, placement, block config, block inventory, plan config and minimap fragments |
-| `defense` | The editor's dialogs are in; mutation checks of the last three, then nothing yet |
+| `defense` | `EditorWaves.spec` in a full run, mutation checks of the last three dialogs, then M17 for `BlockIndexer` and `Teams` |
 | `game` | The campaign, then its dialogs: planet, research, sectors, loadouts, campaign rules and completion |
 | `bullets` | The server side of M16: `roblox/server`, `roblox/shared`, `demo.project.json` |
 | `payloads` | M17 for `src/core/world/consumers`, `src/core/world/modules` and `world/blocks/{defense,production,liquid,units,payloads}` |
-| `bench` | M17: `bench/` with its scenarios and baseline, then `BuildingComp`, `core/World`, `Teams`, `BlockIndexer`, `src/core/logic`, and what crosses every folder, such as `--!native` |
+| `bench` | M17: `bench/` with its scenarios and baseline, then `BuildingComp`, `core/World`, `src/core/logic`, and what crosses every folder, such as `--!native` |
 | `api` | Snapshots, presets, schematics, appearance (M15) |
 
 - **Your files:** the ones your row names, with their specs. If two rows seem to name a file, the more specific one wins.

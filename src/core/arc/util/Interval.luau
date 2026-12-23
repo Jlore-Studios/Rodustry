@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: derived from Arc arc-core/src/arc/util/Interval.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-10. Changes: get(time) and get(id, time) are one method; time is ticks; times is a Luau array.
 
@@ -6,10 +7,12 @@
 -- ticks have passed since that timer last went off, and restarts it. get(ticks) is timer 0. Upstream's parameter is
 -- time, a Roblox global the purity scan bans by name.
 
-local Num = require("../../java/Num")
 local Time = require("./Time")
 
-local f32 = Num.f32
+-- Num.f32, which the compiler inlines only from its own module.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
 
 local Interval = {}
 Interval.__index = Interval

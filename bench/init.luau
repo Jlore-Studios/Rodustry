@@ -4,6 +4,7 @@
 --   lune run bench [name ...]              each scenario once, against bench/baseline.json
 --   lune run bench save [name ...]         writes the baseline, the run in the middle of three
 --   lune run bench profile <name>          where a scenario's time goes, by function
+--   lune run bench compare <folder> [name ...]   this checkout against another one, tick by tick
 -- Options: --runs <n>, how many runs to take the middle of; --as server|native|none, how modules are compiled (loader).
 -- Fails on a world that ends another way than the baseline's, and on more than twice its time. Run nothing else
 -- meanwhile. Each run is a process of its own.
@@ -35,33 +36,12 @@ end
 
 --#region one run
 
--- A fixed piece of work of the port's kind, interpreted: calls, tables, buffers and floats. How long it takes says how
--- fast this machine is now, so that runs on two can be compared.
-local function speedTest(): number
-	local scratch = buffer.create(4)
-	local function f32(x: number): number
-		buffer.writef32(scratch, 0, x)
-		return buffer.readf32(scratch, 0)
-	end
-	local best = math.huge
-	for _ = 1, 5 do
-		local started = os.clock()
-		local list: { { x: number, y: number, next: number } } = {}
-		for i = 1, 20000 do
-			list[i] = { x = i, y = 0, next = i * 7 % 20000 + 1 }
-		end
-		local at = list[1]
-		for _ = 1, 400000 do
-			at.y = f32(at.y + at.x * 0.5)
-			at = list[at.next]
-		end
-		best = math.min(best, (os.clock() - started) * 1000)
-	end
-	return best
-end
+-- Ticks between two speed tests.
+local PULSE_EVERY = 5
 
-local function measure(name: string, kind: loader.Kind): stats.Run
-	local speed = speedTest()
+-- With what each tick took, those of the opening included.
+local function measure(name: string, kind: loader.Kind): (stats.Run, { number })
+	local pulse: () -> number = loader.new("none")("bench/pulse")
 	local load = loader.new(kind)
 	local scenario: Scenario = load(`bench/scenarios/{name}`)
 	local began = os.clock()
@@ -69,16 +49,22 @@ local function measure(name: string, kind: loader.Kind): stats.Run
 	local start = os.clock() - began
 
 	local times: { number } = table.create(scenario.ticks)
+	local every: { number } = table.create(scenario.warm + scenario.ticks)
+	local pulses: { number } = {}
 	local opening, memory = 0, 0
 	for tick = 1, scenario.warm + scenario.ticks do
 		local started = os.clock()
 		scenario.act(world, tick)
 		world:step()
 		local took = (os.clock() - started) * 1000
+		every[tick] = took
 		if tick <= scenario.warm then
 			opening = math.max(opening, took)
 		else
 			table.insert(times, took)
+			if tick % PULSE_EVERY == 0 then
+				table.insert(pulses, pulse())
+			end
 		end
 		memory = math.max(memory, collectgarbage("count") / 1024)
 	end
@@ -93,10 +79,10 @@ local function measure(name: string, kind: loader.Kind): stats.Run
 		buildings = scenario.standing(),
 		units = world:status().units,
 		hash = world:hash(),
-		speed = speed,
+		speed = stats.percentile(pulses, 0.5),
 	}
 	scenario.stop(world)
-	return run
+	return run, every
 end
 
 --#endregion
@@ -145,16 +131,21 @@ local function row(name: string, run: stats.Run, change: string): string
 	)
 end
 
--- The run in the middle of `count`, each in a process of its own, one after another. They must all end in one world.
+-- One run in a process of its own, of the port and the scenarios in `folder`, by this bench.
+local function spawnRun(name: string, kind: string, folder: string): stats.Run & { ticks: { number } }
+	local result = process.exec("lune", { "run", `{process.cwd}/bench`, "one", name, "--as", kind }, { cwd = folder })
+	local line = string.match(result.stdout, "RUN (%b{})")
+	if not result.ok or line == nil then
+		fail(`{name} broke\n{result.stdout}{result.stderr}`)
+	end
+	return json.decode(line :: string)
+end
+
+-- The run in the middle of `count`, one after another. They must all end in one world.
 local function runs(name: string, kind: string, count: number): stats.Run
 	local all: { stats.Run } = {}
 	for i = 1, count do
-		local result = process.exec("lune", { "run", "bench", "one", name, "--as", kind })
-		local line = string.match(result.stdout, "RUN (%b{})")
-		if not result.ok or line == nil then
-			fail(`{name} broke\n{result.stdout}{result.stderr}`)
-		end
-		all[i] = json.decode(line :: string)
+		all[i] = spawnRun(name, kind, process.cwd)
 		if all[i].hash ~= all[1].hash then
 			fail(`{name} ended in two worlds, {all[1].hash} and {all[i].hash}: it isn't the same every time`)
 		end
@@ -165,6 +156,7 @@ end
 local command = "run"
 local names: { string } = {}
 local kind = "server"
+local other = ""
 local count: number? = nil
 do
 	local args = process.args
@@ -185,6 +177,13 @@ do
 			end
 		elseif i == 1 and (arg == "save" or arg == "profile" or arg == "one") then
 			command = arg
+		elseif i == 1 and arg == "compare" then
+			command = arg
+			i += 1
+			other = args[i] or ""
+			if not fs.isDir(`{other}/bench/scenarios`) then
+				fail("compare takes the folder of another checkout, one that has the bench")
+			end
 		elseif table.find(SCENARIOS, arg) then
 			table.insert(names, arg)
 		else
@@ -202,12 +201,52 @@ if command == "save" and kind ~= "server" then
 end
 
 if command == "one" then
-	local run: any = measure(names[1], kind :: loader.Kind)
+	local run: any, every = measure(names[1], kind :: loader.Kind)
 	local fields: { string } = {}
 	for _, field in FIELDS do
 		table.insert(fields, string.format('"%s": %.17g', field, run[field]))
 	end
-	print(`RUN \{{table.concat(fields, ", ")}, "hash": "{run.hash}"}`)
+	for i, took in every do
+		(every :: { any })[i] = string.format("%.4f", took)
+	end
+	print(`RUN \{{table.concat(fields, ", ")}, "hash": "{run.hash}", "ticks": [{table.concat(every, ", ")}]}`)
+elseif command == "compare" then
+	-- Every run does the same work in the same tick, so what a tick takes at least is what other processes cost it least.
+	-- In turn, so that both checkouts see the machine in the same moods.
+	local folders = { other, process.cwd }
+	local different = false
+	print("ms/tick     opening before   after        mean before   after")
+	for _, name in names do
+		local least: { { number } } = {}
+		local hashes: { string } = {}
+		for _ = 1, count or 3 do
+			for which, folder in folders do
+				local run = spawnRun(name, kind, folder)
+				hashes[which] = run.hash
+				least[which] = if least[which] == nil then run.ticks else stats.least(least[which], run.ticks)
+			end
+		end
+		local means, openings = {}, {}
+		for which, ticks in least do
+			openings[which] = ticks[1]
+			means[which] = stats.mean(table.move(ticks, 2, #ticks, 1, {}))
+		end
+		local same = hashes[1] == hashes[2]
+		different = different or not same
+		print(
+			string.format(
+				"%-9s %16.1f %7.1f %18.2f %7.2f  %.2f times%s",
+				name,
+				openings[1],
+				openings[2],
+				means[1],
+				means[2],
+				means[2] / means[1],
+				if same then "" else ", ANOTHER WORLD"
+			)
+		)
+	end
+	process.exit(if different then 1 else 0)
 elseif command == "profile" then
 	local profiler = Profiler.new()
 	local load = loader.new(kind :: loader.Kind, function(file, value)
