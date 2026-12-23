@@ -4,7 +4,6 @@
 -- text field, and the application runs its listeners. Roblox's services are stand-ins.
 
 local assert = require("../assert")
-local host = require("./host")
 local keep = require("../keep")
 local players = require("./players")
 local roblox: any = require("@lune/roblox")
