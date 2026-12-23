@@ -392,7 +392,7 @@ function Crowd.new(options: Options): Crowd
 	end
 	furnish(self)
 	watch(self)
-	self.place.server.load("roblox/server/init.server")
+	self.place.server.load("roblox/demo/server.server")
 	self.code = LogicBlock.compress(CODE, Seq.new())
 
 	-- The plots nearest to the core.

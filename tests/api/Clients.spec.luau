@@ -429,6 +429,42 @@ return keep({ Core, Vars }, {
 		assert.equal(world:packets("nobody"), {})
 	end),
 
+	["a player whom the host takes out with a reason hears it last, and may be back at once"] = closing(function()
+		local world = create()
+		for _, id in { "a", "b" } do
+			assert.truthy(world:join({ id = id, name = id, client = true }))
+			assert.truthy(world:apply(id, { type = "connectConfirm" }))
+		end
+		world:step(5)
+		world:events()
+		world:leave("a", "Your turn is over.")
+		assert.equal(world:events(), { { type = "left", tick = 5, player = "a", reason = "Your turn is over." } })
+		local sent = world:packets("a")
+		local last = Api.readPacket(sent[#sent].data)
+		last:handled()
+		assert.equal(
+			{ last.call, last.reason, sent[#sent].reliable },
+			{ "kick", "Your turn is over.", true } :: { any }
+		)
+		assert.equal(world:packets("a"), {})
+		-- The others are none the wiser.
+		assert.equal(count(world:packets("b"), "kick"), 0)
+		assert.truthy(world:join({ id = "a", name = "a", client = true }))
+		-- One whose client hasn't loaded the world is no event, and hears it too.
+		world:leave("a", "Not now.")
+		assert.equal(world:events(), {})
+		assert.equal(count(world:packets("a"), "kick"), 1)
+		-- Without a reason nothing is sent, and who isn't there is no matter.
+		world:leave("b")
+		assert.equal(count(world:packets("b"), "kick"), 0)
+		world:leave("nobody", "x")
+		for _, reason in { 5, "\255" } :: { any } do
+			assert.errors(function()
+				world:leave("b", reason)
+			end, "the reason is a text")
+		end
+	end),
+
 	["one packet to all is the same buffer for each, and what leaves is what is left"] = closing(function()
 		local world = create()
 		for _, id in { "a", "b" } do

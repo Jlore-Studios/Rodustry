@@ -76,6 +76,9 @@ function place.new(): Place
 		})
 	end
 	server.services.Players = { CharacterAutoLoads = true, MaxPlayers = 30, PlayerRemoving = host.signal() }
+	server.services.Players.PlayerRemoving:Connect(function(player: any)
+		player.Parent = nil
+	end)
 	server.services.TextService = {
 		FilterStringAsync = function(_self: any, text: string, author: number, context: any): any
 			table.insert(self.asked, `{author} {context.Name}: {text}`)
@@ -94,7 +97,8 @@ function place.new(): Place
 	-- A player's machine, with their end of the link. What comes over it is kept.
 	function self.machine(name: string, shown: string?, id: number?): Machine
 		ids += 1
-		local player = { UserId = id or ids, Name = name, DisplayName = shown or name, LocaleId = "en-us" }
+		local player: any = { UserId = id or ids, Name = name, DisplayName = shown or name, LocaleId = "en-us" }
+		player.Parent = server.services.Players
 		local world = host.new()
 		local ends: { [string]: any } = {}
 		local remotes: any = { About = self.remotes.About }

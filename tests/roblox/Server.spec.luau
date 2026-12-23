@@ -1,0 +1,799 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- The game's server as another place starts it (roblox/server, docs/API.md, "Places"): what it takes, what it gives back, and
+-- that a place's own functions can neither stop the world nor hold it up.
+
+local assert = require("../assert")
+local Api = require("../../src/api")
+local Appearance = require("../../src/net/Appearance")
+local Core = require("../../src/core/arc/Core") :: any
+local hosted = require("./hosted")
+local keep = require("../keep")
+local PacketCodec = require("../../src/net/PacketCodec") :: any
+local place = require("./place")
+local Team = require("../../src/core/game/Team") :: any
+local Vars = require("../../src/core/Vars") :: any
+
+type Hosted = hosted.Hosted
+
+local setup, options = hosted.setup, hosted.options
+
+-- What the calls of this name that a machine has heard since the last time say, and forgets all it has heard.
+local function told(machine: place.Machine, call: string): { any }
+	local out = {}
+	for _, data in machine.packets do
+		local packet = PacketCodec.read(data, true)
+		if packet.call == call then
+			packet:handled()
+			table.insert(out, packet)
+		end
+	end
+	table.clear(machine.packets)
+	return out
+end
+
+local function reasons(machine: place.Machine): { any }
+	local out: { any } = {}
+	for i, packet in told(machine, "kick") do
+		out[i] = if type(packet.reason) == "string" then packet.reason else packet.reason.name
+	end
+	return out
+end
+
+local function names(it: Hosted): { string }
+	local out = {}
+	for i, info in it.server:players() do
+		out[i] = info.name
+	end
+	return out
+end
+
+-- Rounds of the same small world, which note for which number they were asked.
+local function noting(asked: { number }): (round: number) -> (any, string?)
+	return function(round: number): (any, string?)
+		table.insert(asked, round)
+		return options(), `Map {round}`
+	end
+end
+
+local function lose()
+	Team.sharded:core():kill()
+end
+
+return keep({ Core, Vars }, {
+	["a place starts the game, and has it by what start returns"] = function()
+		setup(function(it)
+			local events: { any } = {}
+			local server = it.start({
+				rounds = noting({}),
+				name = "My place",
+				most = 5,
+				isAdmin = it.Server.admins("7"),
+				onEvent = function(event: any)
+					table.insert(events, event)
+				end,
+			})
+			assert.equal(it.place.server.services.Players.CharacterAutoLoads, false)
+			assert.equal(it.place.settled, 1)
+			assert.equal(server:players(), {})
+			local ana, bo = it.enter("ana"), it.enter("bo")
+			local boss = it.place.machine("boss", nil, 7)
+			boss.link:enter({})
+			boss.link:send({ type = "connectConfirm" })
+			it.beat(30)
+			local status = server:status()
+			assert.equal(
+				{ status.number, status.map, status.left, status.tick, status.wave, status.teams, status.gameOver },
+				{ 1, "Map 1", nil, 30, 1, { "sharded" }, false } :: { any }
+			)
+			assert.truthy(table.isfrozen(status))
+			local infos = server:players()
+			assert.equal(names(it), { "ana", "bo", "boss" })
+			assert.truthy(rawequal(infos[1].player, ana.player) and rawequal(infos[2].player, bo.player))
+			assert.equal(
+				{ infos[1].id, infos[1].team, infos[1].admin },
+				{
+					tostring(ana.player.UserId),
+					"sharded",
+					false,
+				} :: { any }
+			)
+			assert.equal(infos[3].admin, true)
+			assert.truthy(infos[1].unit ~= nil)
+
+			-- What happened, in order, the world's own begin first.
+			assert.equal(events[1], { type = "world", tick = 0, round = 1, map = "Map 1" })
+			assert.equal({ events[2].type, events[2].player, events[3].player }, {
+				"joined",
+				tostring(ana.player.UserId),
+				tostring(bo.player.UserId),
+			})
+			it.leave(bo)
+			assert.equal(events[#events].type, "left")
+			assert.equal(names(it), { "ana", "boss" })
+			assert.equal(it.warnings, {})
+		end)
+	end,
+
+	["an option that can't be is an error, and the place may start again with others"] = function()
+		setup(function(it)
+			for _, case in
+				{
+					{ nil, "a table of options" },
+					{ {}, "needs rounds, or a save" },
+					{ { rounds = 5 }, `"rounds" is a function, not a number` },
+					{ { rounds = noting({}), maps = "a" }, `no option "maps"` },
+					{ { rounds = noting({}), most = 0 }, "a whole number from 1" },
+					{ { rounds = noting({}), most = 2.5 }, "a whole number from 1" },
+					{ { save = buffer.create(5) }, "World" },
+					{
+						{
+							rounds = function()
+								error("no maps today", 0)
+							end,
+						},
+						"no maps today",
+					},
+					{
+						{
+							rounds = function()
+								return { mode = "nothing" }
+							end,
+						},
+						"nothing",
+					},
+					{
+						{
+							rounds = function()
+								return nil
+							end,
+						},
+						"",
+					},
+				} :: { any }
+			do
+				assert.errors(function()
+					it.start(case[1])
+				end, case[2])
+				-- A client that waits for the server finds nothing of it.
+				assert.equal(next(it.place.functions), nil)
+				assert.equal(it.closing, {})
+			end
+			it.start({ rounds = noting({}) })
+			assert.equal(it.server:status().number, 1)
+			assert.errors(function()
+				it.start({ rounds = noting({}) })
+			end, "started before")
+			assert.equal(it.server:status().number, 1)
+		end)
+	end,
+
+	["functions of the place's that error stop nothing"] = function()
+		setup(function(it)
+			local function fail()
+				error("a fault of the place's", 0)
+			end
+			local round = 0
+			it.start({
+				rounds = function(number: number): any
+					round = number
+					if number == 2 then
+						fail()
+					elseif number == 3 then
+						return { map = 5 }
+					elseif number == 4 then
+						return nil
+					end
+					return options()
+				end,
+				isAdmin = fail,
+				onEvent = fail,
+			})
+			local ana = it.enter("ana")
+			it.beat(5)
+			assert.equal(it.server:status().tick, 5)
+			assert.equal(it.server:players()[1].admin, false)
+			assert.equal(#it.warnings, 3)
+			assert.truthy(
+				string.find(it.warnings[1], "the place's isAdmin failed: a fault of the place's", 1, true) ~= nil
+			)
+			assert.truthy(string.find(it.warnings[2], "the place's onEvent failed", 1, true) ~= nil)
+
+			-- A round that can't be is what the last one was.
+			for number = 2, 5 do
+				table.clear(it.warnings)
+				lose()
+				it.beat(12 * 60 + 5)
+				assert.equal(round, number)
+				local status = it.server:status()
+				assert.equal({ status.number, status.gameOver, status.left }, { number, false, nil } :: { any })
+				assert.equal(Vars.world:width(), 50)
+				ana.link:send({ type = "connectConfirm" })
+				it.beat(1)
+				assert.equal(names(it), { "ana" })
+				local said = table.concat(it.warnings, "\n")
+				assert.equal(string.find(said, "rounds failed", 1, true) ~= nil, number == 2)
+				assert.equal(
+					string.find(said, "is as the last one was", 1, true) ~= nil,
+					number == 3 or number == 4,
+					said
+				)
+			end
+		end)
+	end,
+
+	["functions of the place's that yield hold nothing up"] = function()
+		setup(function(it)
+			local wait = it.place.server.task.wait
+			local heard: { string } = {}
+			it.start({
+				rounds = function(round: number): (any, string?)
+					if round > 1 then
+						wait(3)
+					end
+					return options(), `Map {round}`
+				end,
+				isAdmin = function(player: any): boolean
+					wait(1)
+					return player.Name == "ana"
+				end,
+				mayEnter = function(_player: any): boolean
+					wait(1)
+					return true
+				end,
+				onEvent = function(event: any)
+					wait(1)
+					table.insert(heard, event.type)
+				end,
+			})
+			local bo = it.enter("bo")
+			local ana = it.enter("ana")
+			assert.equal(ana.packets, {})
+			-- One who changes their mind meanwhile, and one who leaves the place.
+			local cy, dee = it.enter("cy"), it.enter("dee")
+			it.beat(90)
+			cy.link:leave()
+			it.leave(dee)
+			it.beat(60)
+			for _, machine in { ana, bo } do
+				machine.link:send({ type = "connectConfirm" })
+			end
+			it.beat(1)
+			assert.equal(#cy.packets + #dee.packets, 0)
+			assert.equal(names(it), { "bo", "ana" })
+			local infos = it.server:players()
+			assert.equal({ infos[1].admin, infos[2].admin }, { false, true })
+			it.beat(70)
+			assert.equal(heard, { "world", "joined", "joined" })
+
+			-- The old round stays on while the next has yet to be thought of.
+			lose()
+			it.beat(12 * 60 + 5)
+			local tick = it.server:status().tick
+			assert.equal({ it.server:status().number, it.server:status().left }, { 1, 0 })
+			it.beat(60)
+			assert.equal(it.server:status().tick, tick + 60)
+			it.beat(125)
+			assert.equal({ it.server:status().number, it.server:status().map }, { 2, "Map 2" } :: { any })
+			assert.equal(it.server:status().left, nil)
+			assert.equal(it.warnings, {})
+		end)
+	end,
+
+	["entering twice while the place thinks lets a player in once"] = function()
+		setup(function(it)
+			local wait = it.place.server.task.wait
+			local asked = 0
+			it.start({
+				rounds = noting({}),
+				mayEnter = function(): boolean
+					asked += 1
+					wait(1)
+					return true
+				end,
+			})
+			local ana = it.place.machine("ana")
+			ana.link:enter({})
+			it.beat(30)
+			ana.link:enter({})
+			it.beat(40)
+			-- The first answer is for a session that is over.
+			assert.equal(#ana.packets, 0)
+			it.beat(30)
+			local worlds = 0
+			for _, data in ana.packets do
+				local kind = PacketCodec.read(data, true).kind
+				worlds += if kind ~= nil and kind.name == "WorldStream" then 1 else 0
+			end
+			assert.equal(worlds, 1)
+			assert.equal(asked, 2)
+			ana.link:send({ type = "connectConfirm" })
+			assert.equal(names(it), { "ana" })
+		end)
+	end,
+
+	["the place says who may come in, and why not"] = function()
+		setup(function(it)
+			local answers: { [string]: () -> ...any } = {
+				ana = function(): ...any
+					return true
+				end,
+				bo = function(): ...any
+					return false, "Bo is on holiday."
+				end,
+				cy = function(): ...any
+					return false
+				end,
+				dee = function(): ...any
+					error("no idea", 0)
+				end,
+				eve = function(): ...any
+					return "yes"
+				end,
+				fay = function(): ...any
+					return nil, 5
+				end,
+			}
+			local asked = 0
+			it.start({
+				rounds = noting({}),
+				mayEnter = function(player: any): ...any
+					asked += 1
+					return answers[player.Name]()
+				end,
+			})
+			local Game = it.place.server.load("roblox/server/Game")
+			local ana = it.enter("ana")
+			for name, why in
+				{
+					bo = "Bo is on holiday.",
+					cy = Game.NOT_NOW,
+					dee = Game.UNSURE,
+					eve = Game.NOT_NOW,
+					fay = Game.NOT_NOW,
+				}
+			do
+				local machine = it.enter(name)
+				assert.equal(reasons(machine), { why }, name)
+			end
+			it.beat(2)
+			assert.equal(names(it), { "ana" })
+			assert.equal(asked, 6)
+			-- Who is in goes along to the next round without being asked.
+			it.server:nextRound()
+			it.beat(1)
+			ana.link:send({ type = "connectConfirm" })
+			it.beat(1)
+			assert.equal(names(it), { "ana" })
+			assert.equal(asked, 6)
+		end)
+	end,
+
+	["only so many players may be in the world, besides admins"] = function()
+		setup(function(it)
+			it.start({ rounds = noting({}), most = 2, isAdmin = it.Server.admins("7, 8") })
+			local ana, bo = it.enter("ana"), it.enter("bo")
+			assert.equal(reasons(it.enter("cy")), { "playerLimit" })
+			local boss = it.place.machine("boss", nil, 7)
+			boss.link:enter({})
+			boss.link:send({ type = "connectConfirm" })
+			assert.equal(names(it), { "ana", "bo", "boss" })
+			ana.link:leave()
+			assert.equal(reasons(it.enter("cy")), { "playerLimit" })
+			boss.link:leave()
+			-- One who is in and enters anew is no more than they were.
+			bo.link:enter({})
+			bo.link:send({ type = "connectConfirm" })
+			assert.equal(names(it), { "bo" })
+			it.enter("dee")
+			assert.equal(names(it), { "bo", "dee" })
+			-- Between two rounds nobody takes the place of one who was in.
+			it.server:nextRound()
+			assert.equal(reasons(it.enter("eve")), { "playerLimit" })
+		end)
+	end,
+
+	["a player is let out, and told why"] = function()
+		setup(function(it)
+			local left: { any } = {}
+			it.start({
+				rounds = noting({}),
+				onEvent = function(event: any)
+					if event.type == "left" then
+						table.insert(left, event)
+					end
+				end,
+			})
+			local ana, bo = it.enter("ana"), it.enter("bo")
+			it.beat(1)
+			assert.equal(it.server:letOut(ana.player, "Your turn is over."), true)
+			assert.equal(reasons(ana), { "Your turn is over." })
+			assert.equal(names(it), { "bo" })
+			assert.equal({ left[1].player, left[1].reason }, { tostring(ana.player.UserId), "Your turn is over." })
+			-- They aren't there any more, and nor was one who never came.
+			assert.equal(it.server:letOut(ana.player, "Again."), false)
+			assert.equal(it.server:letOut(it.place.machine("cy").player, "Who?"), false)
+			it.beat(5)
+			assert.equal(#ana.packets, 0)
+			-- They may be back at once.
+			ana.link:enter({})
+			assert.equal(it.server:letOut(ana.player, "While they load."), true)
+			assert.equal(reasons(ana), { "While they load." })
+			ana.link:enter({})
+			ana.link:send({ type = "connectConfirm" })
+			assert.equal(names(it), { "bo", "ana" })
+			-- And one who waits for the next world.
+			it.server:nextRound()
+			told(bo, "")
+			assert.equal(it.server:letOut(bo.player, "Not this one."), true)
+			assert.equal(reasons(bo), { "Not this one." })
+			it.beat(5)
+			assert.equal(#bo.packets, 0)
+			assert.errors(function()
+				it.server:letOut(ana.player, nil)
+			end, "the reason as a text")
+		end)
+	end,
+
+	["the place begins the next round, or another world, whenever it likes"] = function()
+		setup(function(it)
+			local asked: { number }, events: { any } = {}, {}
+			it.start({
+				rounds = noting(asked),
+				onEvent = function(event: any)
+					table.insert(events, event)
+				end,
+			})
+			local ana = it.enter("ana")
+			it.beat(10)
+			assert.equal(it.server:nextRound(), true)
+			assert.equal(asked, { 1, 2 })
+			assert.equal({ it.server:status().number, it.server:status().map }, { 2, "Map 2" } :: { any })
+			it.beat(1)
+			assert.equal(#told(ana, "worldDataBegin"), 1)
+			ana.link:send({ type = "connectConfirm" })
+			it.beat(1)
+			assert.equal(names(it), { "ana" })
+
+			local other = options()
+			other.map.width = 60
+			assert.equal(it.server:nextRound(other, "Another"), true)
+			assert.equal(
+				{ Vars.world:width(), it.server:status().map, it.server:status().number },
+				{
+					60,
+					"Another",
+					3,
+				} :: { any }
+			)
+			-- What `rounds` has for round 3 was never asked for.
+			assert.equal(asked, { 1, 2 })
+
+			-- One that can't be is the last one again.
+			local ok, why = it.server:nextRound({ map = { width = 0, height = 5 } })
+			assert.equal(ok, false)
+			assert.truthy(type(why) == "string")
+			assert.equal({ Vars.world:width(), it.server:status().number }, { 60, 4 })
+			assert.equal(#it.warnings, 1)
+			it.beat(1)
+			assert.equal(it.server:nextRound(), true)
+			assert.equal(asked, { 1, 2, 5 })
+			it.beat(1)
+			local worlds = {}
+			for _, event in events do
+				if event.type == "world" then
+					table.insert(worlds, event.round)
+				end
+			end
+			assert.equal(worlds, { 1, 2, 3, 4, 5 })
+		end)
+	end,
+
+	["a place that begins a world as it hears of one doesn't stop the server"] = function()
+		setup(function(it)
+			local worlds = 0
+			it.start({
+				rounds = noting({}),
+				onEvent = function(event: any)
+					if event.type == "world" then
+						worlds += 1
+						it.server:nextRound()
+					end
+				end,
+			})
+			for i = 1, 3 do
+				it.beat(1)
+				assert.equal(worlds, i)
+			end
+		end)
+	end,
+
+	["a world is saved, and another server goes on with it"] = function()
+		local saved: buffer
+		setup(function(it)
+			it.start({ rounds = noting({}) })
+			it.enter("ana")
+			it.beat(5)
+			Team.sharded:core().items:set(Vars.content:item("copper"), 321)
+			Vars.state.wave = 9
+			saved = it.server:save()
+		end)
+		setup(function(it)
+			local asked: { number } = {}
+			it.start({ save = saved, rounds = noting(asked) })
+			assert.equal(asked, {})
+			assert.equal({ it.server:status().number, it.server:status().wave }, { 1, 9 })
+			assert.equal(Team.sharded:core().items:get(Vars.content:item("copper")), 321)
+			it.enter("ana")
+			it.beat(5)
+			assert.equal(names(it), { "ana" })
+			it.server:nextRound()
+			assert.equal(asked, { 2 })
+			assert.equal(it.server:status().wave, 1)
+			-- And back to it, with what the packs may show.
+			assert.equal(it.server:nextRound({ save = saved, seed = 5, planets = { "serpulo" } }, "Back"), true)
+			assert.equal({ it.server:status().wave, it.server:status().map }, { 9, "Back" } :: { any })
+			assert.equal(it.server.game:planets(), { "serpulo" })
+			assert.equal(it.server:nextRound({ save = saved, mode = "pvp" }), false)
+			assert.equal(it.server:nextRound({ save = "text" }), false)
+			assert.equal(it.server:status().wave, 9)
+		end)
+		-- Without rounds, it begins from the save each time.
+		setup(function(it)
+			it.start({ save = saved })
+			it.server:nextRound()
+			assert.equal({ it.server:status().number, it.server:status().wave }, { 2, 9 })
+			assert.equal(it.warnings, {})
+		end)
+	end,
+
+	["a player keeps their looks through worlds and visits, until they leave the place"] = function()
+		setup(function(it)
+			it.start({ rounds = noting({}) })
+			local ana, bo = it.place.machine("ana"), it.enter("bo")
+			local gold = { skin = "gold", nameStyle = "royal" }
+			-- What a client was told of players' looks.
+			local function looks(machine: place.Machine): { any }
+				local known: any = {}
+				for _, packet in told(machine, "clientPacketReliable") do
+					if packet.type == Appearance.TYPE then
+						Appearance.read(packet.contents, known)
+					end
+				end
+				local out = {}
+				for of, look in known do
+					if string.sub(of, 1, 1) == "P" then
+						table.insert(out, look)
+					end
+				end
+				return out
+			end
+			-- Before they come in.
+			assert.equal(it.server:setAppearance({ player = ana.player }, gold), true)
+			local function enter()
+				it.place.now += 30
+				ana.link:enter({})
+				ana.link:send({ type = "connectConfirm" })
+				it.beat(1)
+			end
+			enter()
+			assert.equal(looks(ana), { gold })
+			assert.equal(looks(bo), { gold })
+			ana.link:leave()
+			enter()
+			assert.equal(looks(ana), { gold })
+			it.server:nextRound()
+			for _ = 1, 2 do
+				it.beat(1)
+				ana.link:send({ type = "connectConfirm" })
+				bo.link:send({ type = "connectConfirm" })
+			end
+			it.beat(1)
+			assert.equal(looks(ana), { gold })
+
+			-- By their id, and taken away again.
+			local id = tostring(ana.player.UserId)
+			assert.equal(it.server:setAppearance({ player = id }, {}), true)
+			assert.equal(it.server.game.looks, {})
+			assert.equal(it.server:setAppearance({ player = id }, gold), true)
+			assert.equal(next(it.server.game.looks), id)
+			it.leave(ana)
+			assert.equal(it.server.game.looks, {})
+			-- Nothing is kept of one who isn't in the place.
+			assert.equal(
+				{ it.server:setAppearance({ player = ana.player }, gold) },
+				{
+					false,
+					"no player has this id",
+				} :: { any }
+			)
+			assert.equal(
+				{ it.server:setAppearance({ player = "5" }, gold) },
+				{ false, "no player has this id" } :: { any }
+			)
+			assert.equal(it.server.game.looks, {})
+			-- What else has looks is the world's.
+			local unit = it.server:players()[1].unit
+			assert.equal(it.server:setAppearance({ unit = unit }, gold), true)
+			assert.equal(it.server:setAppearance({ building = { x = 10, y = 10 } }, gold), true)
+			assert.equal(it.server:setAppearance({ building = { x = 1, y = 1 } }, gold), false)
+			assert.errors(function()
+				it.server:setAppearance({ player = bo.player }, { skin = "no spaces" })
+			end, "skin is an id")
+			assert.equal(it.server.game.looks, {})
+		end)
+	end,
+
+	["a server that stops lets everyone out, saves their files and is gone"] = function()
+		setup(function(it)
+			local events: { string } = {}
+			it.start({
+				rounds = noting({}),
+				store = it.Server.dataStore("Mine"),
+				onEvent = function(event: any)
+					table.insert(events, event.type)
+				end,
+			})
+			assert.equal((it :: any).dataName, "Mine")
+			local ana, bo = it.enter("ana"), it.enter("bo")
+			local get = it.place.functions.RodustryKept.OnServerInvoke
+			assert.equal({ select(2, get(ana.player, 1)) }, { 1, true } :: { any })
+			local KeptFiles = it.place.server.load("roblox/shared/KeptFiles")
+			for _, chunk in KeptFiles.packChanges({ { name = "settings.bin", bytes = buffer.create(3) } }) do
+				(it :: any).keeping:fire(ana.player, chunk)
+			end
+			it.beat(1)
+			it.server:stop("Back tomorrow.")
+			assert.equal({ reasons(ana), reasons(bo) }, { { "Back tomorrow." }, { "Back tomorrow." } })
+			assert.equal({ events[#events - 1], events[#events] }, { "left", "left" })
+			local saved = it.data[`player_{ana.player.UserId}`]
+			assert.equal({ saved.files["settings.bin"], saved.holder }, { "AAAA", nil } :: { any })
+			-- From here on there is nothing to have.
+			assert.equal({ it.server:status(), it.server:save() }, {})
+			assert.equal(it.server:players(), {})
+			assert.equal(it.server:letOut(ana.player, "Again."), false)
+			assert.equal(it.server:nextRound(), false)
+			assert.equal(it.server:setAppearance({ player = ana.player }, {}), false)
+			it.beat(20 * 60)
+			ana.link:enter({})
+			ana.link:leave()
+			assert.equal(#ana.packets, 0)
+			it.leave(ana)
+			-- And no files are held that nobody would save.
+			assert.equal({ select(2, get(bo.player, 1)) }, { 1, false } :: { any })
+			assert.equal(it.data[`player_{bo.player.UserId}`], nil)
+			-- Again is no more, and so is Roblox's own close.
+			it.server:stop()
+			for _, close in it.closing do
+				close()
+			end
+			assert.equal(it.warnings, {})
+			local world = Api.createWorld(options())
+			world:close()
+		end)
+	end,
+
+	["a place may stop the server as it hears of something"] = function()
+		setup(function(it)
+			it.start({
+				rounds = noting({}),
+				onEvent = function(event: any)
+					if event.type == "roundOver" then
+						it.server:stop()
+					end
+				end,
+			})
+			local ana = it.enter("ana")
+			it.beat(1)
+			lose()
+			it.beat(5)
+			assert.equal(it.server:status(), nil)
+			assert.equal(reasons(ana), { "The server has stopped." })
+			assert.equal(it.warnings, {})
+		end)
+	end,
+
+	["a place that keeps no files says so, and it is no fault"] = function()
+		setup(function(it)
+			it.start({ rounds = noting({}) })
+			local ana = it.enter("ana")
+			local get = it.place.functions.RodustryKept.OnServerInvoke
+			assert.equal({ select(2, get(ana.player, 1)) }, { 1, false, true } :: { any })
+			it.beat(10 * 60)
+			it.leave(ana)
+			assert.equal(it.warnings, {})
+			assert.equal(it.data, {})
+		end)
+	end,
+
+	["a game that fails for good says so, and another world gets it going"] = function()
+		setup(function(it)
+			local failed: { any } = {}
+			it.start({
+				rounds = noting({}),
+				onEvent = function(event: any)
+					if event.type == "failed" then
+						table.insert(failed, event)
+					end
+				end,
+			})
+			local ana = it.enter("ana")
+			it.beat(1)
+			local logic = Vars.logic
+			local update = logic.update
+			logic.update = function()
+				error("a fault of the game's", 0)
+			end
+			for _ = 1, 5 do
+				it.beat(1)
+				ana.link:send({ type = "connectConfirm" })
+			end
+			it.beat(10)
+			assert.equal(#failed, 1)
+			assert.truthy(string.find(failed[1].problem, "a fault of the game's", 1, true) ~= nil)
+			logic.update = update
+			local number = it.server:status().number
+			it.beat(5)
+			assert.equal(it.server:status().number, number)
+			assert.equal(it.server:nextRound(), true)
+			it.beat(1)
+			ana.link:send({ type = "connectConfirm" })
+			it.beat(5)
+			assert.equal(it.server:status().number, number + 1)
+			assert.equal(it.server:status().tick, 5)
+		end)
+	end,
+
+	["a world that failed isn't saved while the next one has yet to be thought of"] = function()
+		setup(function(it)
+			local wait = it.place.server.task.wait
+			it.start({
+				rounds = function(round: number): any
+					if round > 1 then
+						wait(1)
+					end
+					return options()
+				end,
+			})
+			local ana = it.enter("ana")
+			it.beat(1)
+			local logic = Vars.logic
+			local update = logic.update
+			logic.update = function()
+				error("a fault of the game's", 0)
+			end
+			it.beat(1)
+			logic.update = update
+			assert.equal(it.server:save(), nil)
+			local tick = it.server:status().tick
+			-- Who comes now is let into the next.
+			local bo = it.enter("bo")
+			assert.equal(#bo.packets, 0)
+			it.beat(30)
+			assert.equal(it.server:status().tick, tick)
+			it.beat(40)
+			for _ = 1, 2 do
+				ana.link:send({ type = "connectConfirm" })
+				bo.link:send({ type = "connectConfirm" })
+				it.beat(1)
+			end
+			assert.equal(it.server:status().number, 2)
+			assert.equal(names(it), { "ana", "bo" })
+			assert.truthy(it.server:save() ~= nil)
+		end)
+	end,
+
+	["the playlist and the packs are there for a place too"] = function()
+		setup(function(it)
+			local storage = it.place.server.services.ServerStorage
+			it.start({
+				rounds = it.Server.playlist({ mode = "sandbox", seed = 4 }),
+				packs = it.Server.packsIn(storage:FindFirstChild("Nothing")),
+			})
+			assert.equal(it.server:status().map, "Ridges")
+			assert.equal(it.server.game:about() ~= nil, true)
+			assert.equal(it.place.functions.RodustryPacks.OnServerInvoke({ UserId = 1 }), {})
+			assert.equal(it.Server.playlist()(1).mode, "survival")
+		end)
+	end,
+})

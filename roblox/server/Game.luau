@@ -7,6 +7,9 @@
 --   game_:tick(ticks)                 the ticks that are due, 1 to 4 at once (Runner)
 --   game_:remove(player)              who left the place
 --   game_:about()                     what the server says of itself, which every client in the place gets
+--   game_:next(options, name)         ends the round and begins the next, or this world
+--   game_:letOut(player, reason)      out of the world, and told why
+--   game_:close(reason)               everyone, and the world is gone
 --
 -- A player of the place is in the world once their client asks to "enter", and until it asks to "leave", the world lets
 -- them go (a kick), or they leave the place. Every other intent is the world's (docs/API.md), after the text filter.
@@ -15,6 +18,9 @@
 -- all who were in the last one have been sent it. Rodustry's own modes, which could play on in one world, get a new one for
 -- each round too: the players come into it the same way. That takes a tick for each: writing the world for one player takes
 -- longer than any tick should, and for a full place at once it would stop the server for a second.
+--
+-- The functions in the options are the place's (Guard): they may yield and they may error. Nothing here waits for one but
+-- what it is about. While `rounds` has no answer, the old round stays on, and while `mayEnter` has none, that player waits.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
@@ -26,12 +32,14 @@ local Groups = require(core:WaitForChild("gen"):WaitForChild("Groups")) :: any
 local Map = require(core:WaitForChild("maps"):WaitForChild("Map")) :: any
 local NetworkIO = require(core:WaitForChild("net"):WaitForChild("NetworkIO")) :: any
 local PacketCodec = require(rodustry:WaitForChild("net"):WaitForChild("PacketCodec")) :: any
+local KickReason = (require(core:WaitForChild("net"):WaitForChild("Packets")) :: any).KickReason
 local Plain = require(shared:WaitForChild("Plain")) :: any
 local RateLimit = require(shared:WaitForChild("RateLimit")) :: any
 local StringMap = require(core:WaitForChild("arc"):WaitForChild("struct"):WaitForChild("StringMap")) :: any
 local Team = require(core:WaitForChild("game"):WaitForChild("Team")) :: any
 local Units = require(core:WaitForChild("entities"):WaitForChild("Units")) :: any
 local Code = require("./Code")
+local Guard = require("./Guard")
 local Modes = require("./Modes")
 local Texts = require("./Texts")
 local Time = require(core:WaitForChild("arc"):WaitForChild("util"):WaitForChild("Time")) :: any
@@ -56,6 +64,9 @@ Game.STANDING_TICKS = 60
 -- In a large battle the snapshots come at a longer interval, and clients take longer from one to the next. This is the
 -- longest, in milliseconds.
 Game.SNAPSHOT_BYTES, Game.LONGEST_INTERVAL = 40000, 1000
+-- What a player is told whom the place's mayEnter doesn't let in, if it gives no reason, and if it fails.
+Game.NOT_NOW = "You can't enter this world now."
+Game.UNSURE = "The server couldn't find out whether you may enter. Try again later."
 
 type Seat = {
 	player: Player,
@@ -67,25 +78,40 @@ type Seat = {
 	inside: boolean,
 	-- Whether they were in the last round, and are still to be let into this one.
 	waiting: boolean,
+	-- What the place is asked of them, as long as it hasn't answered. Another table for each time.
+	asking: any,
+	-- Whether the place said that they are an admin, as they entered.
+	admin: boolean,
 	-- What the others know them by, once they were told that they are here.
 	name: string?,
 }
+
+-- What a round's world is made of: createWorld's options (docs/API.md), or a save to go on with (loadWorld).
+--   { save = data, seed = 5, planets = { "serpulo" } }      planets, for the packs (Packs): all of them, if nil
+export type Made = any
+
+-- A round's world, its map's name if the world has none for it, and the world itself if it is there already.
+export type Given = { options: Made, name: string?, world: any }
 
 export type Options = {
 	link: any,
 	texts: Texts.Texts,
 	-- The time in seconds.
 	clock: () -> number,
-	-- The world of each round (docs/API.md, createWorld), from 1, and its map's name if the world has none for it. Clients
-	-- show that name: one that a player gave goes through the text filter first.
-	rounds: (round: number) -> (any, string?),
-	-- What the server is called, and how many players the place takes, for who isn't in the world yet. Without them it is
-	-- upstream's "Server", and has no limit.
+	-- The world of each round, from 1, and its map's name if the world has none for it. Clients show that name: one that a
+	-- player gave goes through the text filter first.
+	rounds: (round: number) -> (Made, string?),
+	-- The first round's, in place of what `rounds` would say.
+	first: Given?,
+	-- What the server is called, and how many players may be in its world, admins aside. Without them it is upstream's
+	-- "Server", and has no limit.
 	name: string?,
 	most: number?,
 	-- Who may use the game's own admin tools. Nobody, if nil.
 	isAdmin: ((player: Player) -> boolean)?,
-	-- Hears the world's events (docs/API.md).
+	-- Whether a player may enter, and if not, why, for them to read. Everyone may, if nil.
+	mayEnter: ((player: Player) -> (boolean, string?))?,
+	-- Hears the world's events (docs/API.md), and "world" as each one begins.
 	onEvent: ((event: any) -> ())?,
 }
 
@@ -95,6 +121,20 @@ export type Game = typeof(setmetatable(
 		world: any,
 		allowed: { string }?,
 		round: number,
+		-- What the world is made of, and what the next one is to be, if that is known already.
+		given: Given?,
+		coming: Given?,
+		-- While `rounds` is asked for the next: its answer, once it is there.
+		asked: { done: boolean, given: Given? }?,
+		-- Whether the world failed, and only waits for the next one.
+		broken: boolean,
+		-- Whether there is no world any more, and never will be.
+		closed: boolean,
+		-- What the place has yet to hear, and whether it is being told.
+		heard: { any },
+		telling: boolean,
+		-- What the place has given players to look like, by their id, for as long as they are in the place.
+		looks: { [string]: any },
 		-- Ticks this round has run, and those left once it is over.
 		age: number,
 		left: number?,
@@ -120,6 +160,14 @@ function Game.new(options: Options): Game
 		world = nil :: any,
 		allowed = nil :: { string }?,
 		round = 0,
+		given = nil :: Given?,
+		coming = options.first :: Given?,
+		asked = nil :: any,
+		broken = false,
+		closed = false,
+		heard = {},
+		telling = false,
+		looks = {},
 		age = 0,
 		left = nil :: number?,
 		failures = 0,
@@ -130,6 +178,11 @@ function Game.new(options: Options): Game
 		out = {},
 		seats = {},
 	}, Game)
+	if self.coming == nil then
+		-- Whoever makes the game can wait, and hears what is wrong.
+		local made, name = options.rounds(1)
+		self.coming = { options = made, name = name, world = nil }
+	end
 	self:begin()
 	return self
 end
@@ -170,7 +223,7 @@ local function join(self: Game, seat: Seat)
 			color = seat.color,
 			locale = player.LocaleId,
 			mobile = seat.mobile,
-			admin = self.options.isAdmin ~= nil and self.options.isAdmin(player),
+			admin = seat.admin,
 			client = true,
 		})
 	end
@@ -184,8 +237,33 @@ local function join(self: Game, seat: Seat)
 		ok = try(`@{player.Name}`)
 	end
 	seat.inside = ok
+	if ok and self.looks[seat.id] ~= nil then
+		self.world:setAppearance({ player = seat.id }, self.looks[seat.id])
+	end
 	-- The world, or why not.
 	flush(self, seat)
+end
+
+-- Has the place hear an event, once the game is between two things that it does.
+local function push(self: Game, event: any)
+	if self.options.onEvent ~= nil then
+		table.insert(self.heard, event)
+	end
+end
+
+-- Tells the place what it has yet to hear. It may do anything to the game as it hears of it. What comes of that, it hears
+-- the next time: a place that begins another world as it hears of one doesn't hold up the server for good.
+local function deliver(self: Game)
+	local onEvent = self.options.onEvent
+	if onEvent == nil or self.telling then
+		return
+	end
+	local heard = self.heard
+	self.heard, self.telling = {}, true
+	for _, event in heard do
+		Guard.tell("onEvent", onEvent, event)
+	end
+	self.telling = false
 end
 
 -- The planets whose content the round's world allows, by name; nil for all.
@@ -196,7 +274,7 @@ end
 -- What upstream's server answers who asks what it is: its name, the map, the wave, the mode and who plays.
 function Game.about(self: Game): buffer
 	local admins = Vars.netServer.admins
-	-- Only said, not enforced: how many get into the place is Roblox's to say, and the world takes them all.
+	-- Only said here, and seen to by enter(): the world would count those who still load too, and by another name.
 	local limit = admins:getPlayerLimit()
 	admins:setPlayerLimit(self.options.most or 0)
 	local data = NetworkIO.writeServerData()
@@ -245,17 +323,80 @@ local function keepOut(self: Game)
 	end
 end
 
--- Ends the round, if there is one, and begins the next with the same players.
+local SAVE = { save = true, seed = true, planets = true }
+
+-- The world of a round. Errors, saying what is wrong, if there can be none.
+function Game.make(options: Made): any
+	if type(options) ~= "table" or options.save == nil then
+		return Api.createWorld(options)
+	end
+	for name in options do
+		if not SAVE[name] then
+			error(
+				`Rodustry: a round that goes on with a save has a seed and planets besides, and no "{tostring(name)}"`,
+				0
+			)
+		end
+	end
+	if type(options.save) ~= "buffer" then
+		error("Rodustry: a round's save is a buffer, as save() gives it", 0)
+	end
+	return Api.loadWorld(options.save, { seed = options.seed })
+end
+
+-- Whether it is known what the next world is made of. Asks `rounds`, if nobody has.
+local function ready(self: Game): boolean
+	if self.coming ~= nil then
+		return true
+	elseif self.asked == nil then
+		local asked: any = { done = false, given = nil }
+		self.asked = asked
+		Guard.ask("rounds", self.options.rounds, function(ok: boolean, options: any, name: any)
+			asked.done = true
+			-- What it was before, if it has no answer.
+			asked.given = if ok then { options = options, name = name, world = nil } else self.given
+		end, self.round + 1)
+	end
+	local asked = self.asked :: any
+	if not asked.done then
+		return false
+	end
+	self.asked, self.coming = nil, asked.given
+	return true
+end
+
+-- Ends the round, if there is one, and begins the next with the same players. If `rounds` has yet to say what it is, that is
+-- once it has (tick).
 function Game.begin(self: Game)
+	if self.closed or not ready(self) then
+		return
+	end
+	local given = self.coming :: Given
+	self.coming = nil
 	if self.world ~= nil then
 		keepDate(self, 0)
 		rememberKicked(self)
 		self.world:close()
 	end
 	self.round += 1
-	self.age, self.left = 0, nil
-	local options, name = self.options.rounds(self.round)
-	self.world = Api.createWorld(options)
+	self.age, self.left, self.broken = 0, nil, false
+	if given.world ~= nil then
+		self.world, given.world = given.world, nil
+	else
+		local ok, made: any = pcall(Game.make, given.options)
+		if not ok then
+			-- One can only try it: there is one world at a time, and the last one is gone.
+			local last = self.given
+			if last == nil then
+				error(made, 0)
+			end
+			warn(`Rodustry: round {self.round} can't be what the place says, and is as the last one was: {made}`)
+			given, made = last, Game.make(last.options)
+		end
+		self.world = made
+	end
+	self.given = given
+	local options, name = given.options, given.name
 	keepOut(self)
 	-- The world forgot what the one before it was told.
 	if self.options.name ~= nil then
@@ -282,6 +423,7 @@ function Game.begin(self: Game)
 			seat.inside, seat.waiting = false, true
 		end
 	end
+	push(self, table.freeze({ type = "world", tick = 0, round = self.round, map = self:mapName() }))
 	tell(self)
 end
 
@@ -393,18 +535,20 @@ local function hear(self: Game)
 		else
 			announce(self, event)
 		end
-		if self.options.onEvent ~= nil then
-			self.options.onEvent(event)
-		end
+		push(self, event)
 	end
 end
 
-local function leave(self: Game, seat: Seat)
-	seat.waiting = false
+local function leave(self: Game, seat: Seat, reason: string?)
+	seat.waiting, seat.asking = false, nil
 	if seat.inside then
 		seat.inside = false
 		self.options.texts:leave(seat.player)
-		self.world:leave(seat.id)
+		self.world:leave(seat.id, reason)
+		if reason ~= nil then
+			-- With what they heard before it.
+			flush(self, seat)
+		end
 		-- Now, since they may be in again before the next tick.
 		hear(self)
 	end
@@ -416,6 +560,70 @@ end
 
 local function isColor(value: any): boolean
 	return type(value) == "string" and string.match(value, "^%x%x%x%x%x%x$") ~= nil
+end
+
+-- Tells a player who isn't in the world why, a text or a KickReason, as upstream's server does whom it doesn't take.
+local function turnAway(self: Game, seat: Seat, why: any)
+	send(self, seat, { call = "kick", overload = if type(why) == "string" then 1 else 2, reason = why })
+end
+
+local function isFull(self: Game, seat: Seat): boolean
+	local count = 0
+	for _, other in self.seats do
+		if other ~= seat and (other.inside or other.waiting) then
+			count += 1
+		end
+	end
+	return self.options.most ~= nil and count >= self.options.most
+end
+
+-- Lets in a player of whom the place has said what they are.
+local function admit(self: Game, seat: Seat, may: any, why: any)
+	if may ~= true then
+		turnAway(self, seat, if type(why) == "string" and utf8.len(why) ~= nil then why else Game.NOT_NOW)
+	elseif isFull(self, seat) and not seat.admin then
+		turnAway(self, seat, KickReason.playerLimit)
+	elseif self.broken then
+		-- This world is gone in a moment.
+		seat.waiting = true
+	else
+		keepDate(self, 0)
+		join(self, seat)
+	end
+end
+
+-- Asks the place whether a player is an admin and may enter, and lets them in once it has answered, if they still want to.
+local function ask(self: Game, seat: Seat)
+	local asking = {}
+	seat.asking, seat.admin = asking, false
+	local function still(): boolean
+		return seat.asking == asking and not self.closed
+	end
+	local function whether()
+		local mayEnter = self.options.mayEnter
+		if mayEnter == nil then
+			seat.asking = nil
+			admit(self, seat, true)
+			return
+		end
+		Guard.ask("mayEnter", mayEnter :: any, function(ok: boolean, may: any, why: any)
+			if still() then
+				seat.asking = nil
+				admit(self, seat, ok and may, if ok then why else Game.UNSURE)
+			end
+		end, seat.player)
+	end
+	local isAdmin = self.options.isAdmin
+	if isAdmin == nil then
+		whether()
+		return
+	end
+	Guard.ask("isAdmin", isAdmin :: any, function(ok: boolean, is: any)
+		if still() then
+			seat.admin = ok and is == true
+			whether()
+		end
+	end, seat.player)
 end
 
 local function enter(self: Game, player: Player, intent: any)
@@ -431,16 +639,17 @@ local function enter(self: Game, player: Player, intent: any)
 			mobile = false,
 			inside = false,
 			waiting = false,
+			asking = nil,
+			admin = false,
 		} :: Seat
 		table.insert(self.seats, seat :: Seat)
 	end
 	local seated = seat :: Seat
 	leave(self, seated)
-	keepDate(self, 0)
 	seated.session = intent.session
 	seated.mobile = intent.mobile == true
 	seated.color = if isColor(intent.color) then intent.color else nil
-	join(self, seated)
+	ask(self, seated)
 end
 
 -- The building that a tileConfig is for, if the player may set it.
@@ -479,11 +688,15 @@ end
 -- Does what a player's client sent. Whatever makes no sense, or can't be done, is left undone: the client has its own
 -- game, and the server's packets put that right.
 function Game.take(self: Game, player: Player, data: buffer)
+	if self.closed then
+		return
+	end
 	local intent = Plain.decode(data)
 	if type(intent) ~= "table" or type(intent.type) ~= "string" then
 		return
 	elseif intent.type == "enter" then
 		enter(self, player, intent)
+		deliver(self)
 		return
 	end
 	local seat = seatOf(self, player)
@@ -491,6 +704,7 @@ function Game.take(self: Game, player: Player, data: buffer)
 		return
 	elseif intent.type == "leave" then
 		leave(self, seat)
+		deliver(self)
 		return
 	elseif not seat.inside then
 		return
@@ -534,11 +748,117 @@ end
 function Game.remove(self: Game, player: Player)
 	local seat = seatOf(self, player)
 	if seat ~= nil then
-		leave(self, seat)
+		if not self.closed then
+			leave(self, seat)
+		end
 		table.remove(self.seats, table.find(self.seats, seat))
 	end
+	self.looks[tostring(player.UserId)] = nil
 	self.options.texts:forget(player)
 	-- Their enters stay counted: they could come back at once.
+	deliver(self)
+end
+
+-- Lets a player out of the world, whose client shows them why. They are still in the place, and may enter again. Returns
+-- whether they were there.
+function Game.letOut(self: Game, player: Player, reason: string): boolean
+	local seat = seatOf(self, player)
+	if self.closed or seat == nil or not (seat.inside or seat.waiting or seat.asking ~= nil) then
+		return false
+	end
+	local loaded = seat.inside
+	leave(self, seat, reason)
+	if not loaded then
+		turnAway(self, seat, reason)
+	end
+	deliver(self)
+	return true
+end
+
+-- Ends the round now, and begins the next one, or this world in its place. Returns whether that is what is on now or as soon as
+-- `rounds` has answered, or why the world can't be: then the last one is played again.
+function Game.next(self: Game, options: Made?, name: string?): (boolean, string?)
+	if self.closed then
+		return false, "the server has stopped"
+	end
+	hear(self)
+	local given: Given? = nil
+	if options ~= nil then
+		given = { options = options, name = name, world = nil }
+		-- What `rounds` says now would be for the round that this one is.
+		self.coming, self.asked = given, nil
+	end
+	self.failures = 0
+	self.left = 0
+	self:begin()
+	deliver(self)
+	if given ~= nil and self.given ~= given then
+		return false, "this world can't be: the server's log says why"
+	end
+	return true
+end
+
+-- Has the place hear something of the server's own, besides the world's events.
+function Game.tell(self: Game, event: any)
+	push(self, table.freeze(event))
+	deliver(self)
+end
+
+-- The name of the map that is played.
+function Game.mapName(_self: Game): string
+	return Vars.state.map:name()
+end
+
+-- Those in the world, as world:players() has them, each with their Player.
+function Game.players(self: Game): { any }
+	local out = {}
+	for _, info in self.world:players() do
+		for _, seat in self.seats do
+			if seat.id == info.id then
+				local one = table.clone(info)
+				one.player = seat.player
+				table.insert(out, table.freeze(one))
+			end
+		end
+	end
+	return out
+end
+
+-- Ends the game, for good. Everyone is let out, and their clients show them why.
+function Game.close(self: Game, reason: string)
+	if self.closed then
+		return
+	end
+	-- The place hears of it once it is done.
+	local telling = self.telling
+	self.telling = true
+	for _, seat in table.clone(self.seats) do
+		self:letOut(seat.player, reason)
+	end
+	self.closed = true
+	self.world:close()
+	self.telling = telling
+	deliver(self)
+end
+
+-- Gives a player, a unit or a building a skin and a name style (docs/API.md, "Appearance"). A player keeps theirs as long as
+-- they are in the place, through every world and whether they are in it now or not.
+function Game.setAppearance(self: Game, target: any, look: any): (boolean, string?)
+	local player = if type(target) == "table" then target.player else nil
+	local id = if player == nil or type(player) == "string" then player else tostring((player :: any).UserId)
+	local ok, why = self.world:setAppearance(if id == nil then target else { player = id }, look)
+	if id == nil then
+		return ok, why
+	end
+	-- One who has left the place would have theirs kept for good.
+	local here = type(player) ~= "string" and player.Parent ~= nil
+	for _, seat in self.seats do
+		here = here or seat.id == id
+	end
+	if here then
+		self.looks[id] = if next(look) == nil then nil else table.clone(look)
+	end
+	return ok or here, if here then nil else why
 end
 
 -- Whether this step of so many ticks passed a whole number of `every` ticks of the round.
@@ -576,9 +896,7 @@ local function update(self: Game, ticks: number)
 	hear(self)
 end
 
--- Runs the game on by so many ticks, 1 if nil, as one step.
-function Game.tick(self: Game, ticks: number?)
-	local due = ticks or 1
+local function advance(self: Game, due: number)
 	self.told += due
 	if self.told >= Game.ABOUT_TICKS then
 		tell(self)
@@ -587,18 +905,17 @@ function Game.tick(self: Game, ticks: number?)
 	for _, seat in self.seats do
 		anyone = anyone or seat.inside or seat.waiting
 	end
-	if not anyone then
-		if self.left ~= nil then
-			-- Nobody is there to see how it ended.
-			self:begin()
-		end
+	-- Nobody is there to see how it ended.
+	local over = self.broken or (self.left ~= nil and not anyone)
+	if self.left ~= nil and not over then
+		self.left = math.max(0, self.left - due)
+		over = self.left == 0
+	end
+	if over and ready(self) then
+		self:begin()
 		return
-	elseif self.left ~= nil then
-		self.left -= due
-		if self.left <= 0 then
-			self:begin()
-			return
-		end
+	elseif self.broken or not anyone then
+		return
 	end
 	self.age += due
 	keepDate(self, 1)
@@ -611,7 +928,17 @@ function Game.tick(self: Game, ticks: number?)
 		error(problem, 0)
 	end
 	warn(`Rodustry: round {self.round} failed, and a new one begins: {problem}`)
+	self.broken = true
 	self:begin()
+end
+
+-- Runs the game on by so many ticks, 1 if nil, as one step.
+function Game.tick(self: Game, ticks: number?)
+	if self.closed then
+		return
+	end
+	advance(self, ticks or 1)
+	deliver(self)
 end
 
 return Game
