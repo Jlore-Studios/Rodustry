@@ -10,6 +10,25 @@ local roblox: any = require("@lune/roblox")
 
 local host = {}
 
+-- An event the test fires: signal:Connect(f), as Roblox's, and signal:fire(...).
+function host.signal(): any
+	local signal: any = { heard = {} }
+	function signal.Connect(_self: any, listener: (...any) -> ()): any
+		table.insert(signal.heard, listener)
+		return {
+			Disconnect = function()
+				table.remove(signal.heard, table.find(signal.heard, listener))
+			end,
+		}
+	end
+	function signal.fire(_self: any, ...: any)
+		for _, listener in table.clone(signal.heard) do
+			listener(...)
+		end
+	end
+	return signal
+end
+
 -- An Instance path of the demo place (demo.project.json): WaitForChild walks it, and require takes it.
 local function node(path: string): any
 	return {
@@ -28,6 +47,10 @@ export type World = {
 	workspace: any,
 	warnings: { string },
 	contents: { [any]: any },
+	-- What else is in ReplicatedStorage, by name.
+	replicated: { [string]: any },
+	-- Instances that Lune lacks a part of (a TextBox has no events there): what makes the test's own, by class.
+	makers: { [string]: () -> any },
 	load: (path: string) -> any,
 }
 
@@ -37,10 +60,15 @@ function host.new(): World
 	world.warnings = {}
 	world.workspace = {}
 	world.contents = {}
+	world.makers = {}
+	world.replicated = {}
 	local objects = 0
 	world.services = {
 		ReplicatedStorage = {
 			WaitForChild = function(_self: any, name: string): any
+				if world.replicated[name] ~= nil then
+					return world.replicated[name]
+				end
 				return node(ROOTS[name] or error(`ReplicatedStorage has no {name}`))
 			end,
 		},
@@ -69,6 +97,9 @@ function host.new(): World
 				if type(what) == "table" then
 					return world.load(what.path)
 				end
+				if string.sub(what, 1, 3) == "../" then
+					return world.load(`{string.match(folder, "^(.*)/")}/{string.sub(what, 4)}`)
+				end
 				-- "./" is the file's folder, and an init file's "@self/" its own: the same one here.
 				return world.load(`{folder}/{(string.gsub(what, "^[^/]+/", ""))}`)
 			end,
@@ -85,6 +116,12 @@ function host.new(): World
 		for _, name in { "CFrame", "Color3", "Enum", "Instance", "UDim2", "Vector2", "Vector3" } do
 			environment[name] = roblox[name]
 		end
+		environment.Instance = {
+			new = function(class: string): any
+				local maker = world.makers[class]
+				return if maker ~= nil then maker() else roblox.Instance.new(class)
+			end,
+		}
 		local source = fs.readFile(`{path}.luau`)
 		-- An entry script returns nothing.
 		loaded[path] = luau.load(source, { debugName = path, environment = environment })() or true

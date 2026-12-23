@@ -107,6 +107,15 @@ CI splits the specs over four processes, and the split moves as specs are added,
    - The runner's guard watches what is loaded and the identity hashes, and the runner refuses a cycle of requires.
    - `Host.reset` moves the clock on a minute, not an hour. `Time.globalTime` is a float: past 2^23 ticks it loses parts
      of one, which some 40 worlds in one process reached.
+12. `lane/api-13-snapshots`: what a player's client is sent, as bytes.
+   - `src/net/PacketCodec.luau` has every packet of upstream's `Call`, by its id there, written and read as Java's generated
+     classes do (`VectorsApiPackets.java`: each with a value of every type, and with nulls). `Net` calls a packet's
+     `handled()` where Java's does, which reads its arguments then: one that waits for the client to load is read again after.
+   - `world:join({ client = true })`, `world:packets(id)` and `Rodustry.readPacket(data)`. A spec gives a client in the same VM
+     those buffers and nothing else, and holds its units, cores and waves to the server's.
+   - I followed the coordinator's shape: a snapshot is what `NetServer.sync` sends that player. The way back stays the
+     intents that `roblox/client/host/Outbox` makes, not packets: they are checked field by field before the game sees them.
+   - New intents: `connectConfirm`, `requestBlockSnapshot`, `menuChoose`, `textInputResult`.
 
 ## For CI: changes to `.github` I'd make
 
@@ -133,16 +142,18 @@ work. The other five take 10 to 16 s each, of which 4 to 6 s is the checkout and
 
 ## Next
 
-1. Snapshots: `Connection.send` has the packets of `NetServer.sync`, which respects fog. Make of them, or beside them, a
-   buffer codec with deltas per player, and give the world itself at joining and at `/sync` (`sendWorldAndAssets` and
-   `sendWorldData` do nothing in the API's worlds). Then saves and maps, appearance, the modes' presets, schematics
-   (docs/API.md, "To come").
-2. `bench/`: the runner and its scenarios, once worlds run.
+1. Deltas inside the snapshots' buffers, once measured: what a snapshot costs per player, and what a delta would save.
+2. Saves and maps: a world from Mindustry's files and back (`SaveIO`, `MapIO`), with `requestAssets` and `requestWorld` for
+   maps that bring files of their own. The bytes have a player's client load them: `NetworkIO.writeWorld`.
+3. The presets (`src/core/modes/HexPvp`, `TowerDefense`), schematics, appearance, `clientPlanSnapshot`, `menuBuilderChoose`.
+
+`bench/` is the bullets lane's now, and `roblox/server` and `roblox/shared` the payloads lane's.
 
 ## Needs
 
-- `bullets`: a bullet that is a unit (`BulletType`), for the last two pending scenarios.
-- `saves` (`lane/production-06-saves`): `SaveIO`, `SaveVersion` and `Map`, for the API to load and save a world.
+- `ui`: `Outbox` passes on `connectConfirm`, and `requestBlockSnapshot` with its `pos` as `{ x, y }`. `HostNet.receive` is given
+  `PacketCodec.read(data, true)`, and shows an error of `handleClientReceived` as `ArcNetProvider` does.
+- `payloads`: `roblox/server` joins its players with `client = true` and sends `world:packets(id)` after each `step`.
 
 ## Open problems
 

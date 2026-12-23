@@ -393,6 +393,9 @@ local function scenario(file: string, name: string, seed: number, body: () -> ()
 		Events.on(trigger, heard)
 		table.insert(listeners, { trigger, heard })
 	end
+	-- Java's clock stood at 0: an earlier spec's world may have left it later, and a building's status tells the time.
+	local ticks = Vars.state.tick
+	Vars.state.tick = 0
 	local ok, err = pcall(replay.scenario, file, name, seed, function()
 		present = Vars.state.teams.present:copy()
 		body()
@@ -407,6 +410,7 @@ local function scenario(file: string, name: string, seed: number, body: () -> ()
 	if present ~= nil then
 		Vars.state.teams.present:addAll(present)
 	end
+	Vars.state.tick = ticks
 	Vars.state.rules.fog = false
 	Vars.state.rules.blockDamageMultiplier = 1
 	Groups.bullet = bullets

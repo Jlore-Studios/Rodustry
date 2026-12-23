@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/consumers/ConsumePayloadFilter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: build waits for the UI tables.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a Boolf is a Luau function.
 
 -- A consumer of one of whichever payload contents (blocks, then unit types) its filter passes, taken when
 -- triggered.
@@ -11,8 +11,9 @@
 -- filter is the dump's marker rather than a function, so it errors where it is called instead of filtering by
 -- a guess (ConsumeItemFilter's does the same); its fitting comes from the dump. The building's payloads come
 -- through build:getPayloads(), as ConsumePayloads' do.
--- Not yet ported, erroring "not yet ported": build(build, table) (the UI tables).
 local Consume = require("./Consume")
+local MultiReqImage = require("../../ui/MultiReqImage") :: any
+local ReqImage = require("../../ui/ReqImage") :: any
 local Seq = require("../../arc/struct/Seq")
 local Stat = require("../meta/Stat")
 local StatValues = require("../meta/StatValues")
@@ -22,10 +23,6 @@ local ConsumePayloadFilter = setmetatable({}, Consume)
 ConsumePayloadFilter.__index = ConsumePayloadFilter
 
 export type ConsumePayloadFilter = any
-
-local function notPorted(what: string): never
-	error(`ConsumePayloadFilter: not yet ported ({what})`, 3)
-end
 
 local function none(_content: any): boolean
 	return false
@@ -72,8 +69,20 @@ function ConsumePayloadFilter.display(self: ConsumePayloadFilter, stats: any)
 	stats:add(if self.booster then Stat.booster else Stat.input, StatValues.content(Seq.new(self.fitting)))
 end
 
-function ConsumePayloadFilter.build(_self: ConsumePayloadFilter, _build: any, _table: any)
-	notPorted("UI")
+function ConsumePayloadFilter.build(self: ConsumePayloadFilter, build: any, table_: any)
+	local inv = build:getPayloads()
+
+	local image = MultiReqImage.new()
+
+	Vars.content:blocks():each(function(i: any): boolean
+		return self.filter(i) and i:unlockedNow()
+	end, function(block: any)
+		image:add(ReqImage.new(StatValues.stack(block, 1), function(): boolean
+			return inv:contains(block, 1)
+		end))
+	end)
+
+	table_:add(image):size(8 * 4)
 end
 
 function ConsumePayloadFilter.instanceOf(x: any): boolean

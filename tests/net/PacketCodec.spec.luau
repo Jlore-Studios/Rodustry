@@ -45,15 +45,6 @@ local function hex(bytes: buffer, from: number): string
 	return table.concat(out)
 end
 
-local function unhex(id: number, text: string): buffer
-	local bytes = buffer.create(#text // 2 + 1)
-	buffer.writeu8(bytes, 0, id)
-	for i = 1, #text // 2 do
-		buffer.writeu8(bytes, i, tonumber(text:sub(i * 2 - 1, i * 2), 16) :: number)
-	end
-	return bytes
-end
-
 -- The value of the i-th parameter, from 0, by its type: VectorsApiPackets.sample.
 local player: any
 local SAMPLES: { [string]: (name: string, i: number) -> any }

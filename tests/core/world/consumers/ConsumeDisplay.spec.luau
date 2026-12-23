@@ -115,19 +115,4 @@ return {
 		ConsumeItems.new(itemStacks()):display(stats)
 		assert.equal(shape(stats), want.shape, "combined")
 	end,
-
-	["a payload stack's display value waits for the UI tables, as a StatValue does"] = function()
-		local stats = Stats.new()
-		ConsumePayloads.new(Seq.with(PayloadStack.new({}, 1))):display(stats)
-		local values = nil
-		for _, entry in stats:toMap():entries() do
-			for _, inner in entry.value:entries() do
-				values = inner.value
-			end
-		end
-		assert.truthy(values ~= nil)
-		assert.errors(function()
-			values:get(0)({})
-		end, "not yet ported (UI)", "the stack's display value")
-	end,
 }

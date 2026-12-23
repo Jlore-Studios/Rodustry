@@ -1,11 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/filters/LogicFilter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: the fields, options and flags; running a script needs LExecutor.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none but the language's.
 
--- Partial (port/status.json): apply needs LExecutor.runLogicScript and Vars.logicVars, which the logic processors
--- bring, and the code option's button needs the UI. Both error "not yet ported".
+-- A map's script, run over the world once it's made.
 local FilterOption = require("./FilterOption")
 local GenerateFilter = require("./GenerateFilter")
+local Vars = require("../../Vars")
 
 local LogicFilter = setmetatable({}, GenerateFilter)
 LogicFilter.__index = LogicFilter
@@ -30,13 +30,27 @@ local CodeOption = setmetatable({}, FilterOption)
 CodeOption.__index = CodeOption
 
 -- Upstream's anonymous option: a button that opens the logic dialog on the filter's code.
-function CodeOption.build(_self: any, _table: any)
-	error("LogicFilter: not yet ported (UI)", 2)
+function CodeOption.build(self: any, parent: any)
+	local Icon = (require :: any)("../../gen/Icon")
+	local filter = self.filter
+	parent
+		:buttonCons(function(b: any)
+			b:image(Icon.pencil):size(Vars.iconSmall)
+		end, function()
+			Vars.ui.logic:show(filter.code, nil, true, function(code: string)
+				filter.code = code
+			end)
+		end)
+		:pad(4)
+		:margin(12)
+
+	parent:add("@filter.option.code")
 end
 
 function LogicFilter.options(self: any): { any }
-	local code = setmetatable({}, CodeOption)
+	local code: any = setmetatable({}, CodeOption)
 	FilterOption.construct(code)
+	code.filter = self
 	return {
 		code,
 		FilterOption.ToggleOption.new("loop", function(): boolean
@@ -47,10 +61,12 @@ function LogicFilter.options(self: any): { any }
 	}
 end
 
-function LogicFilter.apply(_self: any, _tiles: any, _input: any)
-	-- Vars.logicVars.update(), which updates the map width and height variables, then LExecutor.runLogicScript(code,
-	-- maxInstructionsExecution, loop).
-	error("LogicFilter: not yet ported (LExecutor)", 2)
+function LogicFilter.apply(self: any, _tiles: any, _input: any)
+	-- this updates map width/height global variables
+	Vars.logicVars:update()
+
+	local LExecutor = (require :: any)("../../logic/LExecutor")
+	LExecutor.runLogicScript(self.code, LogicFilter.maxInstructionsExecution, self.loop)
 end
 
 -- Iconc.blockMicroProcessor.
