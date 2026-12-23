@@ -182,19 +182,7 @@ end
 --       [  M10  M11   0   M12  ]
 --       [   0    0    1    0   ]
 --       [   0    0    0    1   ]
-function Mat3D.set(
-	self: Mat3D,
-	a: any,
-	b: any,
-	c: any,
-	d: any,
-	e: any,
-	f: any,
-	g: any,
-	h: any,
-	i: any,
-	j: any
-): Mat3D
+function Mat3D.set(self: Mat3D, a: any, b: any, c: any, d: any, e: any, f: any, g: any, h: any, i: any, j: any): Mat3D
 	if type(a) == "number" then
 		if e == nil then
 			return setTransform(self, 0, 0, 0, a, b, c, d)
