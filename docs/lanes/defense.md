@@ -6,14 +6,13 @@ See [LANES.md](../LANES.md). It owns `world/blocks/defense` and `world/blocks/de
 
 The coordinator gave this lane the editor's dialogs. It does these, so leave them alone, in this order:
 
-1. `MapResizeDialog`, `MapLoadDialog`, `BannedContentDialog`, `WaveInfoDialog` (on `ui`'s `WaveGraph`).
-2. `MapGenerateDialog`, `SectorGenerateDialog`.
+1. `MapResizeDialog`, `MapLoadDialog`, `BannedContentDialog`, `SectorGenerateDialog` (`lane/defense-09-dialogs`).
+2. `MapGenerateDialog` with what the filters' options show, and `WaveInfoDialog` (on `ui`'s `WaveGraph`).
 3. `MapObjectivesCanvas`, `MapObjectivesDialog`.
 4. `MapLocalesDialog`, `MapProcessorsDialog`, `MapInfoDialog`, `MapEditorDialog`.
 
 `mindustry/editor/data` is the `saves` lane's. The dialogs these open are other lanes': `CustomRulesDialog`,
-`IconSelectDialog`, `MapPlayDialog`. So is `BaseDialog` (`arc`), which they all extend: until it's in a train, one is on
-`lane/defense-09-dialogs`.
+`IconSelectDialog`, `MapPlayDialog`. So is `BaseDialog` (`arc-12`), which they all extend.
 
 ## Done
 
@@ -64,6 +63,13 @@ in `VectorsDefenseTurrets` and `VectorsDefenseBeams` have a looping sound that l
 coolants and the dummy's settings, on `ui`'s `Bar` and `Styles`, with `Building.displayBars`. `VectorsDefenseBars` plays
 its cases on `VectorsUiScreens`' harness, whose fonts have no digits: it gives them some, since a field drops what its
 font can't show. Only `TargetDummy` is still partial in the lane's own folders, for `Drawf.text`.
+
+`lane/defense-09-dialogs`: the editor's dialogs for a map's size, a map to load, banned content and a sector to generate.
+
+- `tools/extract/VectorsEditorDialogs.java` plays each one on `ui`'s screens harness, as a whole scene, into
+  `data/upstream/vectors/editor-dialogs.json`, and `EditorDialogs.spec.luau` replays it with `tests/editordialogs.luau`.
+  A new dialog is a `Case` there and a test here. Buttons and fields are named by their number in the scene.
+- `SectorGenerateDialog` calls `World.loadSector`, which still errors as not ported (`systems`).
 
 ## Conventions and decisions
 
