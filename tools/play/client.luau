@@ -40,6 +40,7 @@ local net = require("@lune/net") :: any
 local process = require("@lune/process") :: any
 local roblox = require("@lune/roblox") :: any
 local serde = require("@lune/serde") :: any
+local task = require("@lune/task")
 
 local Base64Coder = require("../../src/core/arc/util/serialization/Base64Coder") :: any
 local clients = require("../../tests/roblox/clients")
@@ -226,9 +227,9 @@ local typed: { any } = {}
 for _, class in { "TextBox", "TextButton" } do
 	local make = world.makers[class]
 	world.makers[class] = function(): any
-		local made = make()
-		table.insert(typed, made)
-		return made
+		local object = make()
+		table.insert(typed, object)
+		return object
 	end
 end
 
@@ -241,7 +242,18 @@ player.hear = function(intent: any)
 end
 
 local function ask(path: string, body: string): string
-	local answer = net.request({ url = URL .. path, method = "POST", body = body })
+	local ok, answer
+	-- The server says that it is ready a moment before it listens.
+	for _ = 1, if ticks == 0 then 50 else 1 do
+		ok, answer = pcall(net.request, { url = URL .. path, method = "POST", body = body })
+		if ok then
+			break
+		end
+		task.wait(0.1)
+	end
+	if not ok then
+		error(answer, 0)
+	end
 	if not answer.ok then
 		error(`the server: {answer.body}`, 0)
 	end
