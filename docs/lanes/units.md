@@ -18,7 +18,7 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
    bars and `addStats`; `MoveEffectAbility` is whole. `UnitType.getShieldColor`.
    - Proof: `AbilityVectors.spec`. 230 abilities with random fields, of every kind, and the unit types' own 29 act for 40
      ticks among units, buildings, bullets and puddles that change at random, and each tick is held to Java's to the bit.
-     Java's run drives upstream's own `Units`, `Damage`, `Puddles`, `Lightning` and `Call`. The spec stands in for them.
+     Java's run drives upstream's own `Units`, `Damage`, `Puddles`, `Lightning` and `Call`, and so does the port's.
    - 182 of 188 mutants fail their specs. The six left can't be seen: three constants whose rounding to a float never
      reaches a result, `<=` on a distance that is never exactly the radius, and two conditions of `EnergyFieldAbility`
      that its own list of targets already ensures.
@@ -38,16 +38,26 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
    payload queries, init's example unit, path types, the entity mapping's checks, requirements and what logic senses;
    `MissileUnitType`'s controller and constructor, and the controllers `UnitTypes.java` sets. `UnitType` stays partial
    for drawing and `display`. The abilities call the real `Units`, `Damage`, `Puddles` and `Call`.
-   - Proof: `UnitTypeVectors.spec`, to the bit, with upstream's unit classes assembled from the ported comps
-     (`tests/unitclasses.luau`). With them installed, init gives all 69 unit types Java's value in every field.
+   - Proof: `UnitTypeVectors.spec`, to the bit, on the real unit classes. init gives every unit type Java's value in
+     every field.
    - 114 of 116 mutants fail their specs. The two left change nothing: init's second example unit is made as its first,
      and `CommandAI`'s own init sets the command that `create` sets.
-   - `lane/entities-04-unitcomp` holds it, with the real unit classes in place of the assembled ones.
+6. **`lane/units-06-targeting`: weapons find their own targets.** `Weapon`'s findTarget, checkTarget, predictTarget and a
+   missile's shooter, and the point defenses' and the repair beam's findTarget. `PointDefenseBulletWeapon` is whole. It
+   stands on slice 5.
+   - Proof: `WeaponTargeting.spec`. 160 weapons of random fields on real units among others, buildings and bullets that
+     change at random, for 24 ticks, to the bit.
+   - 39 of 40 mutants fail the spec. The last leaves out the rounding of the range plus `shootY`, which shows only for a
+     target at that exact distance.
+   - The abilities call the real `Lightning`, and a neoplasm type makes its own three abilities. `PatcherTests` and
+     `DataAssetTests` check the unit classes as upstream does.
+   - `UnitBuildings.spec` fails five scenarios wherever the unit classes meet the payloads lane's older replay
+     (`tests/payloadreplay.luau`). `lane/payloads-05-stats` has the replay that passes on them.
+
 7. **`lane/units-07-drawing`: weather, weapons and abilities draw.** `Weather`'s particles, rain, splashes and noise,
    `ParticleWeather` and `RainWeather` (whole now), and `WeatherStateComp.draw`; `Weapon`'s load, draw and drawOutline,
    `BuildWeapon` and `MineWeapon` (whole now) and the repair beam; the seven abilities that draw; and what weapons need
-   of `UnitType`: applyColor, applyOutlineColor, cellColor, drawMining and drawMiningBeam. Slices 5 (`UnitType` makes its
-   units) and 6 (targeting) are on their own branches, and wait for the entities lane's unit classes; this one doesn't.
+   of `UnitType`: applyColor, applyOutlineColor, cellColor, drawMining and drawMiningBeam.
    - Proof: `UnitDraws.spec`. 84 abilities, every unit type's weapons as they are and with random fields (298), 48 unit
      types' colors and beams, and 45 weathers, each against what upstream told its batch for the same state.
    - Mutation check: of 650 mutants 13 don't parse, and Java's cases catch 619 of the other 637 after its `edges` were
@@ -70,10 +80,7 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 - **A dumped weapon's `mountType`** is a lambda the dump can only mark: `UnitType.init` gives it its class's `newMount`.
 
 - **`src/core/entities/units/Needs.luau`** is how the abilities and `UnitType` reach the classes that would load in a
-  circle, or that no lane has ported: those error "not yet ported" for every method (`Lightning`), or are nil
-  (`EntityMapping`). When a lane lands one, set its field there and drop its stand-in from `AbilityVectors.spec`.
-- **Until `EntityMapping` lands**, a type's constructor errors, and init skips its example unit, so
-  `port/content-pending.json` keeps what the example gives.
+  circle: each is required at its first call.
 - **A getter that only returns its field** is a read of the field (docs/ENTITY_COMPONENTS.md): `unit.isShooting`.
   A building's `damage(Team, float)` is `damageTeam`, since `damage(amount, withEffect)` is HealthComp's.
 
@@ -88,9 +95,9 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 
 ## Next
 
-6. The weapons' targeting (`lane/units-06-targeting`): findTarget, checkTarget, predictTarget and a missile's shooter.
-7. `UnitType`'s own drawing: load, the icons, and the body, legs, mech, tank, engines, trail, shadow and items. Then the
-   abilities' bars and stats, `Weapon.addStats`' rows and `UnitType.display`, on the ui lane's tables.
+8. `lane/units-08-body`: `UnitType`'s own drawing. The Luau is written, and 350 units of every type draw as Java's do.
+9. The abilities' bars and stats, `Weapon.addStats`' rows and `UnitType.display`, on the ui lane's tables. `createIcons`,
+   once something packs the atlas's images.
 
 ## Needs
 
