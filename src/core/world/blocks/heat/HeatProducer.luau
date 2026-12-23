@@ -1,12 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/heat/HeatProducer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bar's contents.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the building's field heat is heatField.
 
 -- A crafter that puts out heat on its facing side instead of (or beside) items: its
 -- building warms toward heatOutput while it runs.
---
--- Partial (port/status.json), each missing path erroring "not yet ported": the heat bar's contents,
--- since Bar is the UI's.
+local Bar = require("../../../ui/Bar")
 local DrawDefault = require("../../draw/DrawDefault")
 local DrawHeatOutput = require("../../draw/DrawHeatOutput")
 local DrawMulti = require("../../draw/DrawMulti")
@@ -16,6 +14,7 @@ local HeatBlock = require("./HeatBlock")
 local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Pal = require("../../../graphics/Pal")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 
@@ -25,10 +24,6 @@ local HeatProducer = setmetatable({}, GenericCrafter)
 HeatProducer.__index = HeatProducer
 
 export type HeatProducer = any
-
-local function notPorted(what: string): never
-	error(`HeatProducer: not yet ported ({what})`, 3)
-end
 
 function HeatProducer.construct(self: HeatProducer, name: string)
 	GenericCrafter.construct(self, name)
@@ -59,8 +54,10 @@ end
 function HeatProducer.setBars(self: HeatProducer)
 	GenericCrafter.setBars(self)
 
-	self:addBar("heat", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("heat", function(entity: any): any
+		return Bar.new("bar.heat", Pal.lightOrange, function(): number
+			return f32(entity.heatField / self.heatOutput)
+		end)
 	end)
 end
 

@@ -12,8 +12,8 @@
 --     the list of the frames it draws.
 --   - No sounds or music load: the port ships none (LICENSES.md).
 --   - Maps and the enemies' base parts are the server's, which makes every world: a client doesn't get the files.
---   - block_colors.png is made by upstream's packer, and nothing here makes it yet, so a block's color on a map is its
---     own only where the code says it.
+--   - block_colors.png is made by upstream's packer (tools/sprites/run.sh). In a place built without it, a block's color on
+--     a map is its own only where the code says it.
 --   - There is no code in a mod (Mods), no OpenGL to describe and no limit on frames but Roblox's.
 --   - Fingers have no MobileInput yet. The menus work without it, so a phone has the plain InputHandler and a warning.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

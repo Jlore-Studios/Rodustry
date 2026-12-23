@@ -45,8 +45,5 @@ return {
 		assert.equal(LegacyIO.unitMap:get("reaper"), "eclipse")
 		assert.equal(LegacyIO.unitMap:get("phantom"), "poly")
 		assert.equal(LegacyIO.unitMap:get("spirit"), "poly")
-		assert.errors(function()
-			LegacyIO.readServers()
-		end, "not yet ported")
 	end,
 }

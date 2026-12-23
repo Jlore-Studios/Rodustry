@@ -17,9 +17,10 @@ export type Frame = {
 	-- The projection that was written last.
 	noted: { number },
 	-- The same of the transform: { "trans", x scale, y scale, x, y }. A frame starts at the one that changes nothing. A
-	-- recorder that writes the first one whatever it is, as VectorsLiquidsPreviews.java, sets moved to zeros.
+	-- recorder that writes the first one whatever it is, as VectorsLiquidsPreviews.java, sets moved to zeros, and
+	-- one that writes none, as VectorsSavesEditor.java, to nil.
 	transform: any,
-	moved: { number },
+	moved: { number }?,
 }
 
 function frames.new(list: any): Frame
@@ -109,7 +110,9 @@ function frames.events(frame: Frame, drawnList: ((any, number) -> { any }?)?): {
 			end
 		else
 			frame.noted = matrixStep(out, "proj", frame.projection, frame.noted)
-			frame.moved = matrixStep(out, "trans", frame.transform, frame.moved)
+			if frame.moved ~= nil then
+				frame.moved = matrixStep(out, "trans", frame.transform, frame.moved)
+			end
 			local command = drawn.command(list, i)
 			command[2] = frame.buffers[source] or command[2]
 			local shader = list:shader(i)

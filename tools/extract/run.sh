@@ -4,16 +4,19 @@
 # (tools/extract/Vectors.java, M3, and each lane's Vectors<Lane>.java) inside upstream Mindustry's tests module
 # (tools/upstream-test.sh), and writes their output to data/upstream/content/ and data/upstream/vectors/. They run twice
 # and must come out byte for byte the same both times, so nothing in them depends on hash order, memory addresses or
-# the clock.
+# the clock. With RODUSTRY_ONCE set they run once: for CI, where two machines each compare what they wrote with what is
+# committed.
 set -eu
 cd "$(dirname "$0")/../.."
 . tools/upstream.env
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-RODUSTRY_OUT="$work/a" RODUSTRY_OUT_AGAIN="$work/b" \
+again="$work/b"
+[ -z "${RODUSTRY_ONCE:-}" ] || again=""
+RODUSTRY_OUT="$work/a" RODUSTRY_OUT_AGAIN="$again" \
 	sh tools/upstream-test.sh tools/extract/ContentDump.java tools/extract/Vectors*.java
-if ! diff -r "$work/a" "$work/b" >/dev/null; then
+if [ -n "$again" ] && ! diff -r "$work/a" "$work/b" >/dev/null; then
 	echo "extract: two runs wrote different dumps; something in it is not deterministic:" >&2
 	diff -r "$work/a" "$work/b" | head -20 >&2
 	exit 1
