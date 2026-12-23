@@ -10,7 +10,6 @@ local Bullet: any = require("../../../src/core/entities/Bullet")
 local BulletType = require("../../../src/core/entities/bullet/BulletType")
 local Damage = require("../../../src/core/entities/Damage")
 local EntityGroup = require("../../../src/core/entities/EntityGroup")
-local Events = require("../../../src/core/arc/Events")
 local EventType: any = require("../../../src/core/game/EventType")
 local Fire: any = require("../../../src/core/entities/Fire")
 local Fires = require("../../../src/core/entities/Fires")
@@ -37,26 +36,20 @@ local float, bits, bit, indexOf = bullets.float, bullets.bits, bullets.bit, bull
 local f32 = Num.f32
 
 local TEAMS = { Team.sharded, Team.crux, Team.derelict, Team.malis }
-local listening = false
-
--- What the vectors' listeners log: Java's stay from one set of vectors to the next.
+-- What the vectors' listeners log.
 local function listen()
-	if listening then
-		return
-	end
-	listening = true
-	Events.on(EventType.UnitDamageEvent, function(e: any)
+	bullets.listen(EventType.UnitDamageEvent, function(e: any)
 		bullets.log("damaged", indexOf(e.unit))
 	end)
-	Events.on(EventType.UnitBulletDestroyEvent, function(e: any)
+	bullets.listen(EventType.UnitBulletDestroyEvent, function(e: any)
 		bullets.log("destroyed", indexOf(e.unit))
 	end)
-	Events.on(EventType.BulletCreateEvent, function(e: any)
+	bullets.listen(EventType.BulletCreateEvent, function(e: any)
 		bullets.log("created", if e.bullet == nil then -1 else e.bullet.team.id)
 	end)
 	local Trigger = EventType.Trigger
 	for _, trigger in { Trigger.fireCreate, Trigger.fireExtinguish, Trigger.neoplasmReact } do
-		Events.run(trigger, function()
+		bullets.listen(trigger, function()
 			bullets.log("trigger", trigger.ordinal)
 		end)
 	end

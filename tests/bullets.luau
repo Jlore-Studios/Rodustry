@@ -12,6 +12,7 @@ local ContentLoader = require("../src/core/core/ContentLoader")
 local Effect: any = require("../src/core/entities/Effect")
 local EntityProcess = require("../src/core/entities/EntityProcess")
 local Fx = require("../src/core/content/Fx")
+local Events = require("../src/core/arc/Events")
 local Groups = require("../src/core/gen/Groups")
 local HealthComp = require("../src/core/entities/comp/HealthComp")
 local HitboxComp = require("../src/core/entities/comp/HitboxComp")
@@ -437,6 +438,13 @@ function bullets.shown(names: { string }, run: () -> ()): { any }
 	return shown
 end
 
+-- Listens to an event or a trigger until the test that asked is over (headless).
+local listeners: { { any } } = {}
+function bullets.listen(class: any, listener: (any) -> ())
+	Events.on(class, listener)
+	table.insert(listeners, { class, listener })
+end
+
 -- Runs a test as Java's vectors ran: a headless server with the content loaded. What it changes is put back.
 function bullets.headless(run: () -> ()): () -> ()
 	return function()
@@ -451,6 +459,10 @@ function bullets.headless(run: () -> ()): () -> ()
 		local ok, err = xpcall(run, function(problem: any): string
 			return `{problem}\n{debug.traceback()}`
 		end)
+		for _, pair in listeners do
+			Events.remove(pair[1], pair[2])
+		end
+		table.clear(listeners)
 		Groups.clear()
 		Vars.headless = false
 		Time.clear()
