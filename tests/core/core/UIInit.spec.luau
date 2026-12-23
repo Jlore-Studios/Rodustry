@@ -26,6 +26,7 @@ local Obj = require("../../../src/core/java/Obj")
 local Player = require("../../../src/core/entities/Player") :: any
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Settings = require("../../../src/core/arc/Settings")
+local Team = require("../../../src/core/game/Team") :: any
 local Tiles = require("../../../src/core/world/Tiles")
 local Time = require("../../../src/core/arc/util/Time")
 local UI = require("../../../src/core/core/UI") :: any
@@ -169,6 +170,15 @@ local function play(case: string, mobile: boolean)
 			local info = Administration.TraceInfo.new("a", "b", "c", true, false, 2, 1, { "a", "b" }, { "c" })
 			Vars.ui.traces:show(Vars.player, info)
 		end,
+		function()
+			Vars.ui.load:show()
+		end,
+		function()
+			Vars.ui.paused:show()
+		end,
+		function()
+			Vars.ui.restart:show(Team.sharded)
+		end,
 	}
 
 	local new, version, system = MenuRenderer.new, table.clone(Version), FileSystem.current
@@ -254,10 +264,18 @@ local function play(case: string, mobile: boolean)
 		local input: any = setmetatable({}, InputHandler)
 		InputHandler.construct(input)
 		Vars.netClient = { getPing = zero }
-		local function none(): any
-			return Seq.new()
-		end
-		Vars.control = { saves = { isSaving = no, getTotalPlaytime = zero, getSaveSlots = none }, input = input }
+		local slots = Seq.new()
+		local saves = {
+			isSaving = no,
+			getTotalPlaytime = zero,
+			getCurrent = function(): any
+				return nil
+			end,
+			getSaveSlots = function(): any
+				return slots
+			end,
+		}
+		Vars.control = { saves = saves, input = input, isHighScore = no }
 		Vars.indexer = BlockIndexer.new()
 		Vars.renderer = { isCutscene = no, minimap = {
 			getRegion = function(): any
