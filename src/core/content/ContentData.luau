@@ -34,6 +34,7 @@ local Bits = require("../arc/struct/Bits")
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
 local DrawBlock = require("../world/draw/DrawBlock")
+local FloatingDecimal = require("../java/FloatingDecimal")
 local Interp: any = require("../arc/math/Interp")
 local KeyBind = require("../arc/input/KeyBind")
 local ObjectFloatMap = require("../arc/struct/ObjectFloatMap")
@@ -1452,14 +1453,16 @@ local GENERATOR_FIELDS: { [string]: { [string]: string } } = {
 local function fill(object: any, value: { [string]: any }, path: string, seen: { [string]: any })
 	seen[path] = object
 	local renamed = GENERATOR_FIELDS[value["$class"]]
+	local function held(key: string): string
+		return if renamed ~= nil and renamed[key] ~= nil then renamed[key] else key
+	end
 	local found = fieldsIn(value)
 	local values = found.values
 	for i, key in found.plain do
-		object[if renamed ~= nil and renamed[key] ~= nil then renamed[key] else key] = values[i]
+		object[held(key)] = values[i]
 	end
 	for _, key in found.tables do
-		local held = if renamed ~= nil and renamed[key] ~= nil then renamed[key] else key
-		object[held] = decode(value[key], object[held], `{path}.{key}`, seen)
+		object[held(key)] = decode(value[key], object[held(key)], `{path}.{key}`, seen)
 	end
 end
 
@@ -1539,7 +1542,7 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 	elseif value["$float"] ~= nil then
 		return FLOATS[value["$float"]]
 	elseif value["$double"] ~= nil then
-		return tonumber(value["$double"])
+		return FloatingDecimal.parseDouble(value["$double"])
 	elseif value["$effect"] ~= nil then
 		local effect = effects[value["$effect"] + 1]
 		if effect == nil then

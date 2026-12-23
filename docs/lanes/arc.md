@@ -27,13 +27,18 @@ images, `VectorsArcSigma.java` for the case of a sigma, `VectorsArcReaders.java`
   `Graphics.newCursor`, and `Strings` on a capital sigma (`src/core/java/WordBreak.luau`, Java's words).
 - **arc-11, JSON's inputs and outputs.** `JsonReader`, `UBJsonReader`, `Json` and `Jval` read a `Reader`, a stream or a `Fi`,
   and `Json`, `JsonWriter`, `JsonValue` and `Jval` write to a `Writer` or a `Fi`. `Double.parseDouble` and `Float.parseFloat`,
-  to the bit, are `src/core/java/FloatingDecimal.luau`, which `Num.parseFloat` uses.
+  to the bit, are `src/core/java/FloatingDecimal.luau`, which `Num.parseFloat` uses. It reads text by steps that every
+  platform does alike, since Windows' `tonumber` can be a bit off: read a decimal with it, never with `tonumber`. Java's
+  `Math.pow(10, n)` is its `pow10(n)`.
 - **arc-12, `BaseDialog`.** **Every other dialog waited for it, in every lane: it's here.** A dialog sets its metatable to
   `BaseDialog`, copies `__newindex` and calls `BaseDialog.construct(self, title, style?)`, then sets `shouldPause`.
   - Its proof is a harness for any dialog. `VectorsArcDialogs.java` makes dialogs in a scene, and after each step (show,
     hide, act, draw, click, hover, a key, a resize, the game's state, online or not) writes the whole tree, the drawing, who
     has the focus and the game's state. `tests/dialogs.luau` replays that: `dialogs.play(case, build, ops)`. A new dialog is
     one `Play` there and one spec here. Another lane that wants it copies the class into its own `Vectors<Lane>.java`.
+- **arc-13, the small dialogs.** `FullTextDialog`, `ColorPicker`, `PaletteDialog`, `IconSelectDialog`, `LanguageDialog`,
+  `AboutDialog`, `KeybindDialog` and `FileChooserDialog`. Java's overloads of `show` are `showText`, `showColor`, `showCons`
+  and `showIntc`. A host sets `Vars.locales`, which `LanguageDialog` lists.
 
 Decisions other lanes meet:
 
@@ -105,8 +110,7 @@ Decisions other lanes meet:
 
 `mindustry/ui/dialogs`, at the coordinator's word, in this order:
 
-1. `FullTextDialog`, `ColorPicker`, `PaletteDialog`, `IconSelectDialog`, `FileChooserDialog`, `KeybindDialog`,
-   `LanguageDialog`, `SettingsMenuDialog`, `AboutDialog`.
+1. `SettingsMenuDialog`, a slice of its own.
 2. `LoadDialog`, `SaveDialog`, `MapListDialog`, `MapPlayDialog`, `EditorMapsDialog`, `CustomGameDialog`, `CustomRulesDialog`,
    `PausedDialog`, `GameOverDialog`, `SchematicsDialog`.
 
@@ -115,7 +119,7 @@ the mods' (`mod`), `mindustry/editor` (`defense`).
 
 ## Needs
 
-- `lane/view-07-pixmaps` (view), which arc-10 contains, in main.
+- `mindustry/ui/fragments`, `FileChooser` and `UI`'s own methods (`ui`): a dialog reaches them through `Vars.ui`.
 
 ## Open problems
 

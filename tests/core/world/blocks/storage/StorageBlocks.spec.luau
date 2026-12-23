@@ -238,11 +238,14 @@ return {
 		core:setBars()
 		assert.equal(core.barMap:containsKey("health"), true)
 		assert.equal(core.barMap:containsKey("capacity"), true)
-		local bar = core.barMap:get("capacity")({ storageCapacity = 4000, items = {
-			total = function()
-				return 0
-			end,
-		} })
+		local bar = core.barMap:get("capacity")({
+			storageCapacity = 4000,
+			items = {
+				total = function()
+					return 0
+				end,
+			},
+		})
 		assert.truthy(getmetatable(bar) == Bar, "a Bar, which CoreMenus.spec holds to Java's")
 
 		core:setStats()

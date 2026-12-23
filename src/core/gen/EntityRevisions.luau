@@ -135,6 +135,20 @@ local revisions: { [number]: { name: string, revisions: { string } } } = {
 			"amount:float liquid:Liquid tile:Tile x:float y:float",
 		},
 	},
+	[14] = {
+		name = "WeatherStateComp",
+		revisions = {
+			"intensity:float life:float opacity:float weather:Weather x:float y:float",
+			"effectTimer:float intensity:float life:float opacity:float weather:Weather x:float y:float",
+			"effectTimer:float intensity:float life:float opacity:float weather:Weather windVector:Vec2 x:float y:float",
+		},
+	},
+	[15] = {
+		name = "LaunchPayloadComp",
+		revisions = {
+			"lifetime:float stacks:Seq<ItemStack> team:Team time:float x:float y:float",
+		},
+	},
 	[16] = {
 		name = "mono",
 		revisions = {
@@ -213,6 +227,12 @@ local revisions: { [number]: { name: string, revisions: { string } } } = {
 			"abilities:Ability[] ammo:float controller:UnitController elevation:float flag:double health:float isShooting:boolean mineTile:Tile mounts:WeaponMount[] plans:Queue<BuildPlan> rotation:float shield:float spawnedByCore:boolean stack:ItemStack statuses:Seq<StatusEntry> team:Team type:UnitType updateBuilding:boolean vel:Vec2 x:float y:float",
 			"abilities:Ability[] aimX:float aimY:float ammo:float controller:UnitController elevation:float flag:double health:float isShooting:boolean mineTile:Tile mounts:WeaponMount[] plans:Queue<BuildPlan> rotation:float shield:float spawnedByCore:boolean stack:ItemStack statuses:Seq<StatusEntry> team:Team type:UnitType updateBuilding:boolean vel:Vec2 x:float y:float",
 			"abilities:Ability[] aimX:float aimY:float controller:UnitController elevation:float flag:double health:float isShooting:boolean mineTile:Tile mounts:WeaponMount[] plans:Queue<BuildPlan> rotation:float shield:float spawnedByCore:boolean stack:ItemStack statuses:Seq<StatusEntry> team:Team type:UnitType updateBuilding:boolean vel:Vec2 x:float y:float",
+		},
+	},
+	[22] = {
+		name = "ForceDrawComp",
+		revisions = {
+			"x:float y:float",
 		},
 	},
 	[23] = {
@@ -316,6 +336,12 @@ local revisions: { [number]: { name: string, revisions: { string } } } = {
 			"abilities:Ability[] ammo:float controller:UnitController elevation:float flag:double health:float isShooting:boolean mineTile:Tile mounts:WeaponMount[] plans:Queue<BuildPlan> rotation:float shield:float spawnedByCore:boolean stack:ItemStack statuses:Seq<StatusEntry> team:Team type:UnitType updateBuilding:boolean vel:Vec2 x:float y:float",
 			"abilities:Ability[] aimX:float aimY:float ammo:float controller:UnitController elevation:float flag:double health:float isShooting:boolean mineTile:Tile mounts:WeaponMount[] plans:Queue<BuildPlan> rotation:float shield:float spawnedByCore:boolean stack:ItemStack statuses:Seq<StatusEntry> team:Team type:UnitType updateBuilding:boolean vel:Vec2 x:float y:float",
 			"abilities:Ability[] aimX:float aimY:float controller:UnitController elevation:float flag:double health:float isShooting:boolean mineTile:Tile mounts:WeaponMount[] plans:Queue<BuildPlan> rotation:float shield:float spawnedByCore:boolean stack:ItemStack statuses:Seq<StatusEntry> team:Team type:UnitType updateBuilding:boolean vel:Vec2 x:float y:float",
+		},
+	},
+	[34] = {
+		name = "LargeLaunchPayloadComp",
+		revisions = {
+			"lifetime:float payload:Payload team:Team time:float x:float y:float",
 		},
 	},
 	[35] = {
