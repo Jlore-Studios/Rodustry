@@ -215,7 +215,7 @@ end
 local function range(self: FloorRenderer): (number, number, number, number)
 	local camera, cache = Core.camera, self.cache :: any
 	local x, y = camera.position.x, camera.position.y
-	local width, height = f32(camera.width / 2), f32(camera.height / 2)
+	local width, height = f32(camera.width / 2 + camera.margin), f32(camera.height / 2 + camera.margin)
 	return math.max(toInt(edge(x, -width, -pad)), 0),
 		math.max(toInt(edge(y, -height, -pad)), 0),
 		math.min(Mathf.ceil(edge(x, width, pad)), #cache),

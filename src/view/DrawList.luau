@@ -107,6 +107,13 @@ function DrawList.new(): DrawList
 	-- By record, the look of what drew it. Few have one, and looked says whether any has.
 	self.looks = {} :: { [number]: any }
 	self.looked = false
+	-- What owns a record (Batch.own): 0, or the number of an entity from 1, with where it was as it drew.
+	self.owners = {} :: { number }
+	self.owner = 0
+	self.owned = 0
+	self.entities = {} :: { any }
+	self.entityX = {} :: { number }
+	self.entityY = {} :: { number }
 	-- The records drawn, in order, from 1.
 	self.order = {} :: { number }
 	self.count = 0
@@ -129,6 +136,7 @@ function DrawList.begin(self: DrawList)
 	self.count = 0
 	table.clear(self.requests)
 	table.clear(self.sources)
+	self.owner, self.owned = 0, 0
 	if self.looked then
 		self.looked = false
 		table.clear(self.looks)
@@ -156,6 +164,7 @@ local function record(self: DrawList, kind: number, source: any): number
 	writef32(data, at + 4, self.zField)
 	self.sources[r + 1] = source
 	self.blendings[r + 1] = self.blending
+	self.owners[r + 1] = self.owner
 	if DrawList.who ~= nil then
 		self.looks[r + 1] = DrawList.who
 		self.looked = true
@@ -280,18 +289,28 @@ function DrawList.drawVertices(self: DrawList, texture: any, vertices: { number 
 	end
 end
 
+function DrawList.own(self: DrawList, entity: any?)
+	if entity == nil then
+		self.owner = 0
+		return
+	end
+	local n = self.owned + 1
+	self.owned, self.owner = n, n
+	self.entities[n], self.entityX[n], self.entityY[n] = entity, entity.x, entity.y
+end
+
 function DrawList.drawRunnable(self: DrawList, request: () -> ())
 	if self.sort and not self.flushing then
-		local who = DrawList.who
+		local who, owner = DrawList.who, self.owner
 		submit(
 			self,
-			if who == nil
+			if who == nil and owner == 0
 				then request
 				else function()
 					local before = DrawList.who
-					DrawList.who = who
+					DrawList.who, self.owner = who, owner
 					request()
-					DrawList.who = before
+					DrawList.who, self.owner = before, 0
 				end
 		)
 	else
@@ -338,8 +357,8 @@ function DrawList.flush(self: DrawList)
 	local preColor, preMixColor = self.colorPacked, self.mixColorPacked
 	local preBlending = self.blending
 	-- What waited isn't a part of what flushes. Whose it is, it says itself.
-	local preWho = DrawList.who
-	DrawList.who = nil
+	local preWho, preOwner = DrawList.who, self.owner
+	DrawList.who, self.owner = nil, 0
 
 	for _, z in keys do
 		for _, i in layers[z] do
@@ -356,7 +375,7 @@ function DrawList.flush(self: DrawList)
 	self.colorPacked = preColor
 	self.mixColorPacked = preMixColor
 	self.blending = preBlending
-	DrawList.who = preWho
+	DrawList.who, self.owner = preWho, preOwner
 
 	for _, z in keys do
 		table.clear(layers[z])
