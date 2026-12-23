@@ -69,11 +69,14 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
   Checked: the full run gave 3485 passed and 0 failed, content parity has no mismatch, and all 137 parity scenarios
   agree.
 
-- Slice 10, `lane/payloads-10-panels` (contains `train/1223-1230` and `lane/liquids-09-previews`, for the consumers'
+- Slice 10, `lane/payloads-10-panels` (contains `train/1223-1330` and `lane/liquids-09-previews`, for the consumers'
   `build`): the whole panel a building shows, with what every building has in it, for each kind of the lane's blocks.
   `blockmenus.json`'s `display` operations have a `panel` now, and a scenario of eleven blocks before and after they have
   power, items and a recipe. Nothing in the lane's code had to change. Eleven changes to what the panels are made of were
   tried: `ItemSelection.spec` catches eight, and the blocks' own specs the other three.
+
+  Checked with `train/1223-1330`: the full run gave 3961 passed and 0 failed, content parity has no mismatch, and all 137
+  parity scenarios agree.
 
 ## Next
 
