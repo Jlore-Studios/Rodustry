@@ -45,6 +45,10 @@ local blockdraws = {}
 
 local fromBits = Num.intBitsToFloat
 
+local function bitsOf(value: number): number
+	return Num.floatToIntBits(value) % 4294967296
+end
+
 local function block(name: string): any
 	return Vars.content:getByName(ContentType.block, name)
 end

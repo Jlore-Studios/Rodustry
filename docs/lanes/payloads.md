@@ -79,7 +79,6 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
   class's, as `Fx` does.
 - `Time.runTask` runs by the wall clock on a thread of its own. The recorded launch has a `Timer` that only keeps the
   task and its delay, and both sides run it by hand once that many ticks have passed.
-- The launch's sounds may be nil, as every sound is until the `systems` lane's land: nothing plays then.
 - A planet's `unlockedOnLand` holds a core, which is always unlocked, so the recorded launch adds a turret to see that
   what's on it is unlocked.
 
@@ -89,6 +88,9 @@ Saves: 126 changes, none survives (`PayloadRevisions.spec` caught the last 30). 
 the same: a color, stroke or layer that the next call sets again, an offset that is 0 for the block's size, a half turn
 either way, a layer bound that nothing draws near. What is under construction: 387 changes to the seven `draw`s that have it, and again only what draws the same
 survives (a rounding too small to see, a flush the draw list has no use for).
+
+The launch: 416 changes. What survives draws the same (a color set again by the next call, a bound the values never sit on,
+the length of a vector set right after) or is the port's own guard.
 
 ## Open problems
 
