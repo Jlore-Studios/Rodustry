@@ -115,7 +115,14 @@ See [LANES.md](../LANES.md).
   - Quirks of upstream's that are kept: a `TextFieldStyle`'s copy leaves out `invalidBackground`, and a
     `TextButtonStyle`'s copy writes `checkedOverFontColor` into `checkedFontColor`. A `TextArea` too low for a line
     searches for its cursor's line forever, so give one room for a line.
-MUTANTS- Slice 9, `lane/ui-10-styles`: `mindustry/ui/Fonts` and `Styles`, and the generated `gen/Icon`.
+  - A script's number is the last thing in its record. The ones past the first 72 were picked: some from a search of 400
+    that found mutants the 72 miss, and from 1000 on aimed ones (a dialog dragged and resized, an area of two lines typed
+    in). An aimed script stops where upstream itself fails.
+  - Mutants that survive are of slice 6's kinds, and: `Dialog`'s clamp to the scene's top, which upstream never drags;
+    `TextButtonStyle.construct` in `CheckBoxStyle`, which only sets what is nil; a second `floor` of a whole number;
+    and in `TextField`, a new password character, which upstream too shows only for what is typed after it.
+
+- Slice 9, `lane/ui-10-styles`: `mindustry/ui/Fonts` and `Styles`, and the generated `gen/Icon`.
   - A host sets `Fonts.loader` before `Fonts.loadDefaultFont()` and `Fonts.loadFonts()`: `(name, file, parameters) -> Font`.
     `Fonts.luau`'s header lists the parameters. Then `Tex.load()`, `Icon.load()`, `Styles.load()` and `Tex.loadStyles()`,
     in that order.
