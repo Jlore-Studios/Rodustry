@@ -215,10 +215,13 @@ local function shoot(type_: any, row: any): any?
 	return type_:create(owner, nil, team, x, y, angle, damage, velocity, life, nil, mover, aimX, aimY, target)
 end
 
+-- The first few of them, as many as the vectors show.
+local bulletsShown = 6
+
 local function bulletState(): { any }
 	local out: { any } = { Groups.bullet:size() }
 	for _, b in Groups.bullet do
-		if #out > 10 then -- the count, and ten of them
+		if #out > bulletsShown then -- the count, and those
 			break
 		end
 		table.insert(out, {
@@ -321,6 +324,7 @@ end
 return {
 	["bullets fly, hit and burst as Java's do, step by step"] = bullets.headless(function()
 		listen()
+		bulletsShown = 6
 		for c, case in bullets.vectors("flight") do
 			furnish(case.start)
 			if c % 4 == 2 then
@@ -377,6 +381,7 @@ return {
 
 	["lasers reach and hit what Java's do"] = bullets.headless(function()
 		listen()
+		bulletsShown = 4
 		for c, case in bullets.vectors("lines") do
 			furnish(case.start)
 			local type_ = makeType(case.type)
