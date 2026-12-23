@@ -177,9 +177,8 @@ local function asConsumer(object: any): any
 	then
 		class.installFilter(object)
 	end
-	-- The dump marks every multiplier by the class whose lambda it is, and a dumped one is always Consume's own.
-	local multiplier = object.multiplier
-	if type(multiplier) == "table" and multiplier["$lambda"] == "mindustry.world.consumers.Consume" then
+	-- So is its multiplier, for one that keeps Consume's own.
+	if type(object.multiplier) == "table" and object.multiplier["$lambda"] == "mindustry.world.consumers.Consume" then
 		object.multiplier = Consume.one
 	end
 	return object

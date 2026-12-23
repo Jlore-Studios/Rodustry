@@ -17,6 +17,12 @@ Consume.__index = Consume
 
 export type Consume = any
 
+-- The default multiplier, which Block puts back where the content dump has its marker.
+local function one(_build: any): number
+	return 1
+end
+Consume.one = one
+
 function Consume.construct(self: Consume)
 	-- If true, this consumer will not influence consumer validity.
 	self.optional = false
@@ -25,12 +31,7 @@ function Consume.construct(self: Consume)
 	-- If false, this consumer will still be checked, but it will need to updated manually.
 	self.update = true
 	-- Multiplier for costs. Does not work for power consumers.
-	self.multiplier = Consume.one
-end
-
--- The multiplier's default.
-function Consume.one(_build: any): number
-	return 1
+	self.multiplier = one
 end
 
 function Consume.new(): Consume
