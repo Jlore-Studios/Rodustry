@@ -1,6 +1,5 @@
 {
   "about": "A conduit around a corner that leaks at its end, a plated one that refuses a side and does not leak, and a cut in the middle.",
-  "pending": "the world's tiles and buildings (world), conduits (liquids), puddles (bullets)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

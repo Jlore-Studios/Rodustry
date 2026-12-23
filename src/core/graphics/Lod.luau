@@ -6,11 +6,14 @@
 -- alpha1 and alpha2 how opaque they are.
 local Core = require("../arc/Core")
 local Mathf = require("../arc/math/Mathf")
+local Num = require("../java/Num")
+
+local f32 = Num.f32
 
 local Lod = {}
 
-local threshold1, threshold2 = 1.4, 0.8
-local fade = 0.2
+local threshold1, threshold2 = f32(1.4), f32(0.8)
+local fade = f32(0.2)
 
 Lod.disable = false
 
@@ -28,12 +31,12 @@ function Lod.update()
 		Lod.alpha2 = 1
 		return
 	end
-	local scale = Core.graphics:getWidth() / Core.camera.width
+	local scale = f32(Core.graphics:getWidth() / Core.camera.width)
 
-	Lod.alpha1 = Mathf.clamp((scale - threshold1) / fade)
-	Lod.alpha2 = Mathf.clamp((scale - threshold2) / fade)
-	Lod.l1 = Lod.alpha1 >= 1 / 255
-	Lod.l2 = Lod.alpha2 >= 1 / 255
+	Lod.alpha1 = Mathf.clamp(f32(f32(scale - threshold1) / fade))
+	Lod.alpha2 = Mathf.clamp(f32(f32(scale - threshold2) / fade))
+	Lod.l1 = Lod.alpha1 >= f32(1 / 255)
+	Lod.l2 = Lod.alpha2 >= f32(1 / 255)
 end
 
 return Lod

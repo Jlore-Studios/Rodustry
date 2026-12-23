@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/ForceProjector.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, setStats and the shield bar's slot; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering, the shield bar's contents and the booster stats' bundle text.
 
 -- Projects a hexagonal shield that absorbs enemy bullets and explosions until its health runs
 -- out; coolant speeds its regrowth, and an item booster widens it and deepens its health.
@@ -11,26 +11,31 @@
 --     Block.consumeCoolant(self, ...) for that. The constructor's own coolant consumer is made
 --     with consume(...):boost():updateBool(false).
 --   - The protected statics paramBlock, paramEntity and shieldConsumer are module fields.
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: ForceBuild comes with the buildings. shieldConsumer runs over its bullets,
---     so it errors until then, and the shield bar, which reads the building, errors until the UI
---     lands, as every bar does. setBars still stores it under its name.
---   - Rendering: drawPlace and the top region. Stats: setStats' item-booster line reads
---     StatUnit.shieldHealth's bundle text, so it errors there beside an item consumer, and
---     its second booster value builds the coolant table, so displaying it errors until the
---     UI lands. The sounds are nil.
+-- Partial (port/status.json), each missing path erroring "not yet ported": rendering (drawPlace, and the
+-- building's draws; the top region stays nil), UI (setBars stores the shield bar under its name, and the bar itself
+-- errors, as every bar does) and stats (setStats' item-booster line reads StatUnit.shieldHealth's bundle text beside an
+-- item consumer, and its second booster value builds the coolant table). The sounds are nil, but their random pitch is
+-- still drawn from the game's random numbers.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")
+local Building: any = require("../../../entities/Building")
 local ConsumeCoolant = require("../../consumers/ConsumeCoolant")
 local ConsumeItems = require("../../consumers/ConsumeItems")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
+local Events = require("../../../arc/Events")
+local EventType = require("../../../game/EventType")
+local ExplosionShield = require("../ExplosionShield")
 local Fx = require("../../../content/Fx")
+local Intersector = require("../../../arc/math/geom/Intersector")
+local LAccess = require("../../../logic/LAccess")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
+local Time = require("../../../arc/util/Time")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -44,10 +49,41 @@ local function notPorted(what: string): never
 	error(`ForceProjector: not yet ported ({what})`, 3)
 end
 
+-- The entity groups, required on first use.
+local function groups(): any
+	return (require :: any)("../../../gen/Groups")
+end
+
 --lambdas need to be static to prevent GC
---protected static ForceProjector paramBlock and ForceBuild paramEntity (nil until a building sets them)
-ForceProjector.shieldConsumer = function(_bullet: any)
-	notPorted("buildings")
+-- The building whose deflectBullets runs the consumer, and its block.
+ForceProjector.paramBlock = nil :: any
+ForceProjector.paramEntity = nil :: any
+ForceProjector.shieldConsumer = function(bullet: any)
+	local paramBlock, paramEntity = ForceProjector.paramBlock, ForceProjector.paramEntity
+	if
+		bullet.team ~= paramEntity.team
+		and bullet.type.absorbable
+		and not bullet.absorbed
+		and Intersector.isInRegularPolygon(
+			paramBlock.sides,
+			paramEntity.x,
+			paramEntity.y,
+			paramEntity:realRadius(),
+			paramBlock.shieldRotation,
+			bullet.x,
+			bullet.y
+		)
+	then
+		bullet:absorb()
+		-- The pitch is drawn from the game's random numbers, whether or not there is a sound to play.
+		local pitch = f32(1 + Mathf.range(f32(0.1)))
+		if paramBlock.hitSound ~= nil then
+			paramBlock.hitSound:at(bullet.x, bullet.y, pitch, paramBlock.hitSoundVolume)
+		end
+		paramBlock.absorbEffect:at(bullet)
+		paramEntity.hit = 1
+		paramEntity.buildup = f32(paramEntity.buildup + bullet.type:shieldDamage(bullet))
+	end
 end
 
 function ForceProjector.construct(self: ForceProjector, name: string)
@@ -160,6 +196,205 @@ end
 
 function ForceProjector.drawPlace(_self: ForceProjector, _x: number, _y: number, _rotation: number, _valid: boolean)
 	notPorted("rendering")
+end
+
+-- Upstream's inner class ForceBuild (Ranged, ExplosionShield). Its field warmup is warmupField, as every building's is:
+-- warmup() is a method of Building.
+local ForceBuild: any = setmetatable({}, Building)
+ForceBuild.__index = ForceBuild
+ForceProjector.ForceBuild = ForceBuild
+ForceProjector.buildClass = ForceBuild
+ForceBuild[ExplosionShield :: any] = true
+
+function ForceBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+	self.broken = true
+	self.buildup = 0
+	self.radscl = 0
+	self.hit = 0
+	self.warmupField = 0
+	self.phaseHeat = 0
+end
+
+-- The health of the shield as it is boosted now.
+local function maxShield(self: any): number
+	local block = self.block
+	return f32(block.shieldHealth + f32(block.phaseShieldBoost * self.phaseHeat))
+end
+
+function ForceBuild.setProp(self: any, prop: any, value: number)
+	if prop == LAccess.shield then
+		self.buildup = Num.max(f32(maxShield(self) - f32(value)), 0)
+	else
+		Building.setProp(self, prop, value)
+	end
+end
+
+function ForceBuild.range(self: any): number
+	return self:realRadius()
+end
+
+function ForceBuild.shouldAmbientSound(self: any): boolean
+	return not self.broken and self:realRadius() > 1
+end
+
+function ForceBuild.onRemoved(self: any)
+	local radius = self:realRadius()
+	if not self.broken and radius > 1 then
+		self.block.forceShrinkEffect:at(self.x, self.y, radius, self.team.color)
+	end
+	Building.onRemoved(self)
+end
+
+function ForceBuild.pickedUp(self: any)
+	Building.pickedUp(self)
+	self.warmupField = 0
+	self.radscl = 0
+end
+
+function ForceBuild.inFogTo(_self: any, _viewer: any): boolean
+	return false
+end
+
+function ForceBuild.updateTile(self: any)
+	local block = self.block
+	local phaseValid = block.itemConsumer ~= nil and block.itemConsumer:efficiency(self) > 0
+
+	self.phaseHeat = Mathf.lerpDelta(self.phaseHeat, Mathf.num(phaseValid), f32(0.1))
+
+	if
+		phaseValid
+		and not self.broken
+		and self:timer(block.timerUse, f32(block.phaseUseTime / self.timeScale))
+		and self.efficiency > 0
+	then
+		self:consume()
+	end
+
+	self.radscl = Mathf.lerpDelta(self.radscl, if self.broken then 0 else self.warmupField, f32(0.05))
+
+	if Mathf.chanceDelta(f32(f32(self.buildup / block.shieldHealth) * f32(0.1))) then
+		local ex = f32(self.x + Mathf.range(Vars.tilesize / 2));
+		(Fx :: any).reactorsmoke:at(ex, f32(self.y + Mathf.range(Vars.tilesize / 2)))
+	end
+
+	self.warmupField = Mathf.lerpDelta(self.warmupField, self.efficiency, f32(0.1))
+
+	if self.buildup > 0 then
+		local scale = if not self.broken then block.cooldownNormal else block.cooldownBrokenBase
+
+		--TODO I hate this system
+		if block.coolantConsumer ~= nil then
+			if block.coolantConsumer:efficiency(self) > 0 then
+				block.coolantConsumer:updateBuilding(self)
+				local heat = f32(self.liquids:current().heatCapacity - f32(0.4))
+				scale = f32(scale * f32(block.cooldownLiquid * f32(1 + f32(heat * f32(0.9)))))
+			end
+		end
+
+		self.buildup = f32(self.buildup - f32(self:delta() * scale))
+	end
+
+	if self.broken and self.buildup <= 0 then
+		self.broken = false
+	end
+
+	if self.buildup >= maxShield(self) and not self.broken then
+		self.broken = true
+		self.buildup = block.shieldHealth
+		block.shieldBreakEffect:at(self.x, self.y, self:realRadius(), self.team.color, block)
+		if block.breakSound ~= nil then
+			block.breakSound:at(self.x, self.y)
+		end
+		if self.team ~= Vars.state.rules.defaultTeam then
+			Events.fire(EventType.Trigger.forceProjectorBreak)
+		end
+	end
+
+	if self.hit > 0 then
+		self.hit = f32(self.hit - f32(f32(1 / 5) * Time.delta))
+	end
+
+	self:deflectBullets()
+end
+
+function ForceBuild.deflectBullets(self: any)
+	local realRadius = self:realRadius()
+
+	if realRadius > 0 and not self.broken then
+		ForceProjector.paramBlock = self.block
+		ForceProjector.paramEntity = self
+		groups().bullet:intersect(
+			f32(self.x - realRadius),
+			f32(self.y - realRadius),
+			f32(realRadius * 2),
+			f32(realRadius * 2),
+			ForceProjector.shieldConsumer
+		)
+	end
+end
+
+function ForceBuild.absorbExplosion(self: any, ex: number, ey: number, damage: number): boolean
+	local block = self.block
+	local absorb = not self.broken
+		and Intersector.isInRegularPolygon(block.sides, self.x, self.y, self:realRadius(), block.shieldRotation, ex, ey)
+	if absorb then
+		block.absorbEffect:at(ex, ey)
+		self.hit = 1
+		self.buildup = f32(self.buildup + f32(damage * block.crashDamageMultiplier))
+	end
+	return absorb
+end
+
+function ForceBuild.realRadius(self: any): number
+	local block = self.block
+	return f32(f32(block.radius + f32(self.phaseHeat * block.phaseRadiusBoost)) * self.radscl)
+end
+
+function ForceBuild.sense(self: any, sensor: any): any
+	if sensor == LAccess.heat then
+		return self.buildup
+	end
+	if sensor == LAccess.shield then
+		return if self.broken then 0 else Num.max(f32(maxShield(self) - self.buildup), 0)
+	end
+	return Building.sense(self, sensor)
+end
+
+function ForceBuild.draw(_self: any)
+	notPorted("rendering")
+end
+
+function ForceBuild.drawShield(_self: any)
+	notPorted("rendering")
+end
+
+function ForceBuild.overwrote(self: any, previous: any)
+	if previous.size > 0 and previous:first().block == self.block then
+		local b = previous:first()
+		if Building.instanceOf(b, ForceBuild) then
+			self.broken = b.broken
+			self.buildup = b.buildup
+		end
+	end
+end
+
+function ForceBuild.write(self: any, write: any)
+	Building.write(self, write)
+	write:bool(self.broken)
+	write:f(self.buildup)
+	write:f(self.radscl)
+	write:f(self.warmupField)
+	write:f(self.phaseHeat)
+end
+
+function ForceBuild.read(self: any, read: any, revision: number)
+	Building.read(self, read, revision)
+	self.broken = read:bool()
+	self.buildup = read:f()
+	self.radscl = read:f()
+	self.warmupField = read:f()
+	self.phaseHeat = read:f()
 end
 
 -- Whether x is a ForceProjector: its class, or a superclass of its class, is ForceProjector.

@@ -7,6 +7,7 @@ local GameState = require("../src/core/core/GameState")
 local Groups = require("../src/core/gen/Groups")
 local Num = require("../src/core/java/Num")
 local Point2 = require("../src/core/arc/math/geom/Point2")
+local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local Vars = require("../src/core/Vars")
 local World = require("../src/core/core/World")
 
@@ -98,7 +99,7 @@ function editing.within(fn: () -> ())
 	for _, name in { "colored-floor", "colored-wall" } do
 		content:block(name).lastConfig = -1
 	end
-	local world, headless = Vars.world, Vars.headless
+	local world, headless, maxRange = Vars.world, Vars.headless, PowerNode.maxRange
 	Vars.world = World.new()
 	Vars.headless = false
 	Vars.renderer = renderer
@@ -111,6 +112,7 @@ function editing.within(fn: () -> ())
 	local ok, err = pcall(fn)
 	Groups.clear()
 	Vars.world, Vars.headless, Vars.renderer, Vars.editor = world, headless, nil, nil
+	PowerNode.maxRange = maxRange
 	for _, tool in EditorTool.all do
 		tool.mode = -1
 	end

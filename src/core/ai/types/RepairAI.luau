@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/types/RepairAI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: whole, but for calls to Units, not yet ported.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: translated to Luau.
 
 -- A unit that repairs: it goes to the nearest damaged friendly building, and back to the core when enemies come near
 -- while there is nothing to repair.
@@ -8,11 +8,10 @@ local AIController = require("../../entities/units/AIController")
 local Building = require("../../entities/Building")
 local ConstructBlock = require("../../world/blocks/ConstructBlock")
 local Num = require("../../java/Num")
-local Pending = require("../Pending")
 local Time = require("../../arc/util/Time")
 local UnitStance = require("../UnitStance")
 
-local Units = Pending.module("Units")
+local Units = require("../../entities/Units")
 
 local f32 = Num.f32
 local timerTarget, timerTarget4 = AIController.timerTarget, AIController.timerTarget4

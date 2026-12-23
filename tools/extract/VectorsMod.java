@@ -452,7 +452,10 @@ public class VectorsMod{
         {"no research", "p", "block", "kept", "{type: 'Wall', research: 'copper-wall'}"},
     };
 
-    /** What ContentDump.Writer writes, but an effect that isn't one of Fx's is written whole, without its id, which depends on what ran before. */
+    /**
+     * What ContentDump.Writer writes, but an effect that isn't one of Fx's is written whole, without its id, which depends
+     * on what ran before, and every map is written by its keys' names, whatever its order.
+     */
     static class PackWriter extends ContentDump.Writer{
         @Override
         void value(Object v, String path, int depth){
@@ -460,6 +463,13 @@ public class VectorsMod{
                 PackWriter inner = new PackWriter();
                 inner.object(v, path, depth, false);
                 out.append(inner.out.toString().replaceAll("\"id\": -?\\d+, ", ""));
+            }else if(v instanceof OrderedMap<?, ?> m){
+                // Undoing a patch refills a map from a plain copy, so its order is that of its keys' identity hashes.
+                seen.put(v, path);
+                List<Object[]> pairs = new ArrayList<>();
+                for(ObjectMap.Entry<?, ?> e : m) pairs.add(new Object[]{e.key, e.value});
+                ContentDump.sortPairs(pairs);
+                map(pairs, path, depth);
             }else{
                 super.value(v, path, depth);
             }

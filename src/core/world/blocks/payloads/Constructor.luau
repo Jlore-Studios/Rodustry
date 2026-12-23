@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/Constructor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the UI and rendering; the building's field recipe is recipeField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the UI; the building's field recipe is recipeField.
 
 -- Configurable BlockProducer variant: the player picks a block between
 -- minBlockSize and maxBlockSize (and in filter, when it has one), and it
@@ -11,9 +11,11 @@
 -- clear handler is installed twice upstream, and twice here).
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - UI: buildConfiguration. Rendering: drawSelect.
+--   - UI: buildConfiguration.
 local Block = require("../../Block")
 local BlockProducer = require("./BlockProducer")
+local Color = require("../../../arc/graphics/Color")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Rules = require("../../../game/Rules")
 local Seq = require("../../../arc/struct/Seq")
 local Stat = require("../../meta/Stat")
@@ -116,8 +118,16 @@ function ConstructorBuild.config(self: ConstructorBuild): any?
 end
 
 function ConstructorBuild.drawSelect(self: ConstructorBuild)
-	if self.recipeField ~= nil then
-		notPorted("rendering")
+	local recipe = self.recipeField
+	if recipe ~= nil then
+		local size = self.block.size
+		local dx, dy = self.x - size * Vars.tilesize / 2, self.y + size * Vars.tilesize / 2
+		local icon = recipe.uiIcon
+		Draw.mixcol(Color.darkGray, 1)
+		--Fixes size because modded content icons are not scaled
+		Draw.rect(icon, dx - 0.7, dy - 1, Draw.sclField * Draw.xscl * 24, Draw.sclField * Draw.yscl * 24)
+		Draw.reset()
+		Draw.rect(icon, dx, dy, Draw.sclField * Draw.xscl * 24, Draw.sclField * Draw.yscl * 24)
 	end
 end
 

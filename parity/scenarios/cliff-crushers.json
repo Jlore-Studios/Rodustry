@@ -1,6 +1,5 @@
 {
   "about": "Cliff crushers at walls of sand and of stone, one with only half its face on them.",
-  "pending": "the world's tiles and buildings (world), crafters (production), consumers (liquids), power (power)",
   "map": {"width": 24, "height": 24, "floor": "stone", "tiles": [
     {"x": 7, "y": 5, "y2": 6, "block": "sand-wall"},
     {"x": 12, "y": 7, "block": "dune-wall"},

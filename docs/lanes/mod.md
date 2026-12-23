@@ -34,6 +34,9 @@ See [LANES.md](../LANES.md).
   - `tests/patches.luau` starts a headless game for a spec and puts back what is global: attributes, tech trees, the
     atlas, entities, the patcher's parser. The tech trees are statics nothing clears, and a pack's `parent` is found by
     name, so without it a node lands in the first tree the process made.
+  - A map keyed by content is in the order of identity hashes, which one machine repeats and another doesn't. After a
+    change to `VectorsMod.java`, compare its output under other hashes too: run it with
+    `JAVA_TOOL_OPTIONS="-XX:+UnlockExperimentalVMOptions -XX:hashCode=0"`, then 2 and 3.
   - "Not yet ported" passes through every catch in the patcher, so it is never a warning on the patch.
 
 ## Next

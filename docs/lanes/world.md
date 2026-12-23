@@ -19,6 +19,8 @@ See [LANES.md](../LANES.md). The rules for a block's building class are in
 
 - Slice 4 (`lane/world-04-indexer`): `Vars.initWorld()`, and the indexer, the teams' registries, the plans of destroyed
   blocks and the placement limits in both world replays.
+- Slice 5 (`lane/world-05-units`): what `Build` and dying buildings waited on the bullets lane for. A building explodes,
+  splashes and leaks; units stop a solid block. `world-ruin.json` is the third replay.
 
 ## Next
 
@@ -46,7 +48,7 @@ See [LANES.md](../LANES.md). The rules for a block's building class are in
 
 ## Needs
 
-- `bullets`: `Units.anyEntities`, without which `Build.validPlace` errors for a solid block; `Damage.dynamicExplosion`,
-  without which a dying building errors in `onDestroyed`; Puddles.
+- `bullets`: Lightning and bullets that fly. Until then, what a charged or burning building's explosion set to run errors
+  when it is due (`Damage`, `Bullets`), so `world-ruin.json` compares only when each is due.
 - `game`: FogControl, and `Logic`'s constructor listeners. Until then a destroyed block leaves no plan in a real game;
   `tests/worldreplay.luau` stands in for two of them (`listenAsLogic`), which should go once `Logic` has them.

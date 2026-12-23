@@ -77,7 +77,7 @@ function Trail.drawCap(self: Trail, color: any, width: number)
 		local i = points.size - 3
 		local x1, y1, w1 = items[i + 1], items[i + 2], items[i + 3]
 		local w = w1 * width / idiv(points.size, 3) * i / 3 * 2
-		if w1 <= 0.001 then
+		if w1 <= f32(0.001) then
 			return
 		end
 		Draw.rect("hcircle", x1, y1, w, w, -Mathf.radDeg * self.lastAngle + 180)
@@ -116,7 +116,7 @@ function Trail.draw(self: Trail, color: any, width: number)
 		local z2 = -Angles.angleRad(x1, y1, x2, y2)
 		-- end of the trail (i = 0) has the same angle as the next.
 		local z1 = if i == 0 then z2 else lastAngle
-		if w1 <= 0.001 or w2 <= 0.001 then
+		if w1 <= f32(0.001) or w2 <= f32(0.001) then
 			continue
 		end
 
