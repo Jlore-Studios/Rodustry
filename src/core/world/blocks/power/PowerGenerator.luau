@@ -1,13 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/PowerGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, stats, drawer and GeneratorBuild; no fireballs, rendering or bars.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, stats, drawer and GeneratorBuild; no rendering or bars.
 
 -- A block that makes power: powerProduction a tick at full efficiency, and an explosion on
 -- destruction shaped by the explosion fields.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - GeneratorBuild's onExplosion: the fireballs (Bullets.fireball.createNet), which come with the bullet entity and
---     are reached only when the block's explosionFireballs asks for them.
 --   - Rendering: draw and drawLight.
 --   - The drawer: load, icons and drawPlanRegion delegate to it (DrawBlock's header).
 --   - UI: setBars' power bar is stored under its name, its contents error, as every bar's

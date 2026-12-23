@@ -39,14 +39,14 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
   2,600 values that are plain text. An empty bundle answers `???key???`, so no upstream text is in it. Its `WAITS` list
   names what another lane's file still lacks; one that lands is compared from then on, and its line can go.
 
-`lane/power-04-explosions`, a generator's explosion (`PowerGenerator.onExplosion`) but its fireballs:
+`lane/power-04-explosions`, a generator's explosion (`PowerGenerator.onExplosion`), whole:
 
-- 14 more worlds in `powerworld.json`: each reactor's explosion on its own (damage, fires, puddles, boulders), then
-  meltdowns, a flux reactor's instability, a neoplasia reactor bursting and chains of them.
-- 2 of them match Java up to `Damage.dynamicExplosion`'s fireballs, for burning arkycite, which wait for the bullet
-  entity (`PowerWorld.spec`'s `waiting`).
-- With world 05, distribution 03 and defense 01 merged in, 55 more parity scenarios agree, every power one but
-  `reactor-thorium` and `reactor-neoplasia`, which wait for the same fireballs.
+- 14 more worlds in `powerworld.json`: each reactor's explosion on its own (damage, fires, puddles, boulders,
+  fireballs), then meltdowns, a flux reactor's instability, a neoplasia reactor bursting and chains of them. The bullets
+  in the air are compared too.
+- 6 of them have bullets, and stop where the bullets lane's port starts (`PowerWorld.spec`'s `waiting`). In a scratch
+  copy with `lane/bullets-03-bullets` and `lane/bullets-04-kinds` merged in, all 34 match Java to the end, and so do
+  `reactor-thorium` and `reactor-neoplasia`, the only power scenarios still pending.
 
 ## Conventions and decisions
 
@@ -64,18 +64,14 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
 
 ## Next
 
-1. The `reactor-*` scenarios, and `PowerWorld.spec`'s `waiting` list, as what they wait for lands (below).
+1. When bullets 03 and 04 are in: settle `reactor-thorium` and `reactor-neoplasia`, and drop `PowerWorld.spec`'s
+   `waiting` list.
 2. `StatValues`' other displays (items, liquids, ammo, weapons...), once the scene's elements are there.
-3. The pending `power-*` and `sandbox-power` scenarios, as what they wait for lands (below).
-4. The blocks' rendering, once `view` has `Drawf`, the drawers and `Block.load`.
+3. The blocks' rendering, once `view` has `Drawf`, the drawers and `Block.load`.
 
 ## Needs
 
-- **distribution**: `PowerSource`'s and `PowerVoid`'s buildings (`power-beam`, `sandbox-power`), `ItemSource`'s
-  (`power-node`) and `LiquidSource`'s (`power-generators`, `reactor-flux`, `reactor-impact`, `reactor-neoplasia`).
-- **defense**: `Wall`'s building (`reactor-thorium`).
-- **bullets**: the bullet entity, for `Bullets.fireball.createNet` (`explosionFireballs`).
-- **pathfinding**: `Vars.init` making `Vars.indexer`. Until then a spec or harness sets it, or nodes find no links.
+- **bullets**: `BulletType.createNet` (03) and `FireBulletType` (04), for a reactor's fireballs.
 - **arc** and **ui**: tables, images and bars, for the stats' displays and the blocks' bars.
 - Stat text any lane can port now, in its own files (`StatTexts.spec`'s `WAITS`): **world**, `Block.setStats`' "none"
   line; **distribution**, `Junction`'s capacity and `MassDriver`'s reload; **defense**, `ShockMine`'s damage; **payloads**,
