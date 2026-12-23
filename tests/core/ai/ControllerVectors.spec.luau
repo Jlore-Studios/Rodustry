@@ -8,8 +8,8 @@
 -- A case's log is rows of ints, a float as its bits. Java's file has a hash over every row, and some rows in full, each
 -- with the hash up to it, so a failure says where the two part.
 --
--- The units and buildings are probes: what isn't ported yet (UnitComp, Call, the indexer, the pathfinders) logs
--- its calls or answers from the draw, by the rules Java's file has. The spec's Call does as upstream's does.
+-- The units and buildings are probes: what isn't ported yet (UnitComp) or stands apart (the indexer, the pathfinders) logs
+-- its calls or answers from the draw, by the rules Java's file has.
 local assert = require("../../assert")
 local fs = require("@lune/fs")
 local json = require("../../../tools/json")
@@ -24,7 +24,6 @@ local Blocks = require("../../../src/core/content/Blocks")
 local BoostAI = require("../../../src/core/ai/types/BoostAI")
 local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
 local Build = require("../../../src/core/world/Build")
-local BuildVisibility = require("../../../src/core/world/meta/BuildVisibility")
 local BuilderAI = require("../../../src/core/ai/types/BuilderAI")
 local Building = require("../../../src/core/entities/Building")
 local CargoAI = require("../../../src/core/ai/types/CargoAI")
@@ -54,7 +53,6 @@ local Mathf = require("../../../src/core/arc/math/Mathf")
 local MinerAI = require("../../../src/core/ai/types/MinerAI")
 local MissileAI = require("../../../src/core/ai/types/MissileAI")
 local Num = require("../../../src/core/java/Num")
-local Pending = require("../../../src/core/ai/Pending")
 local Pathfinder = require("../../../src/core/ai/Pathfinder")
 local PosComp = require("../../../src/core/entities/comp/PosComp")
 local Position = require("../../../src/core/arc/math/geom/Position")
@@ -498,72 +496,6 @@ local CoreProbe, TurretProbe, ConstructProbe = buildClass(), buildClass(), build
 local function obstacles(near: boolean)
 	Pathfinder.wwidth = if near then 0 else size
 	Pathfinder.wheight = if near then 0 else size
-end
-
--- InputHandler's remote methods, which Call runs in place in a local game.
-local Call: any = {}
-function Call.transferItemTo(unit: any, item: any, amount: number, _x: number, _y: number, build: any)
-	if build == nil or build.items == nil or item == nil then
-		return
-	end
-	if unit ~= nil and unit:item() == item then
-		unit.stack.amount = math.max(unit.stack.amount - amount, 0)
-	end
-	if amount > 0 then
-		build:handleStack(item, amount, unit)
-	end
-end
-function Call.takeItems(build: any, item: any, amount: number, to: any)
-	if to == nil or build == nil then
-		return
-	end
-	local removed = build:removeStack(item, math.min(to:maxAccepted(item), amount))
-	if removed ~= 0 then
-		to:addItem(item, removed)
-	end
-end
-function Call.pickedUnitPayload(unit: any, target: any)
-	if target ~= nil then
-		unit:pickup(target)
-	end
-end
-function Call.pickedBuildPayload(unit: any, build: any, onGround: boolean)
-	if onGround then
-		if build.block.buildVisibility ~= BuildVisibility.hidden and build:canPickup() and unit:canPickup(build) then
-			unit:pickup(build)
-		end
-		return
-	end
-	local current = build:getPayload()
-	if current ~= nil and unit:canPickupPayload(current) then
-		local taken = build:takePayload()
-		if taken ~= nil then
-			-- the pickup sound's pitch
-			Mathf.random(f32(0.9), f32(1.1))
-			unit:addPayload(taken)
-		end
-	end
-end
-function Call.payloadDropped(unit: any, x: number, y: number)
-	local prevx, prevy = unit.x, unit.y
-	unit:set(x, y)
-	unit:dropLastPayload()
-	unit:set(prevx, prevy)
-end
-function Call.unitEnteredPayload(unit: any, build: any)
-	if unit == nil or build == nil or unit.team ~= build.team then
-		return
-	end
-	unit:remove()
-	local ai = unit:controller()
-	if CommandAI.instanceOf(ai) and ai.commandField == UnitCommand.enterPayloadCommand then
-		ai:clearCommands()
-		ai.commandField = UnitCommand.moveCommand
-	end
-	local payload = UnitPayload.new(unit)
-	if build:acceptPayload(build, payload) then
-		build:handlePayload(build, payload)
-	end
 end
 
 -- The indexer, the pathfinders and the spawner answer by VectorsAi's rules.
@@ -1738,12 +1670,6 @@ local function withGame(body: () -> ())
 		before[i] = rawget(class[1], class[2])
 		rawset(class[1], class[2], class[3])
 	end
-	local pending: { [string]: any } = {
-		Call = Call,
-	}
-	for name, module in pending do
-		Pending.provide(name, module)
-	end
 	local ok, err = pcall(function()
 		Vars.init()
 		Vars.content:createBaseContent()
@@ -1751,9 +1677,6 @@ local function withGame(body: () -> ())
 		Vars.world = World.new()
 		body()
 	end)
-	for name in pending do
-		Pending.provide(name, nil)
-	end
 	Groups.player, Groups.unit = realPlayers, realUnits
 	Pathfinder.wwidth, Pathfinder.wheight = wide, high;
 	(Build :: any).checkNoUnitOverlap = realOverlap;
