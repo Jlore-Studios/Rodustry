@@ -9,6 +9,8 @@ local graphics = arc:WaitForChild("graphics")
 local Blending = require(graphics:WaitForChild("Blending")) :: any
 local Core = require(arc:WaitForChild("Core")) :: any
 local Draw = require(graphics:WaitForChild("g2d"):WaitForChild("Draw")) :: any
+local DrawList =
+	require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("view"):WaitForChild("DrawList")) :: any
 local Mat = require(arc:WaitForChild("math"):WaitForChild("Mat")) :: any
 local ScissorStack = require(graphics:WaitForChild("g2d"):WaitForChild("ScissorStack")) :: any
 
@@ -25,6 +27,7 @@ local function clean(list: any)
 	list:setShader(nil)
 	list:setBlending(Blending.normal)
 	Draw.reset()
+	DrawList.who = nil
 	list:setSort(false)
 	Core.batch = before
 	list:begin()

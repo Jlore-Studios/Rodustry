@@ -95,6 +95,54 @@ return keep({ Core }, {
 		assert.equal({ list:uv(1) }, { 0, 0.5, 1, 0.75 })
 	end,
 
+	["a draw has the look of what drew it, however late it is drawn"] = function()
+		local list = drawn.setup()
+		local region = Core.atlas:find("plain")
+		local one, two = { skin = "one" }, { nameStyle = "two" }
+		local function draw(look: any, fn: () -> ())
+			DrawList.who = look
+			fn()
+			DrawList.who = nil
+		end
+		local function at(x: number): () -> ()
+			return function()
+				Draw.rect(region, x, 0, 8, 8)
+			end
+		end
+		list:begin()
+		Draw.reset()
+		Draw.sort(true)
+		draw(one, function()
+			Draw.z(30)
+			at(1)()
+			Fill.quad(2, 0, 2, 1, 3, 1, 3, 0)
+			-- Runs once all is sorted.
+			Draw.draw(20, at(3))
+		end)
+		Draw.draw(10, at(4))
+		at(5)()
+		draw(two, function()
+			Draw.draw(5, at(6))
+			at(7)()
+			-- What waited isn't two's, also where two has it drawn.
+			Draw.flush()
+			assert.equal(DrawList.who, two)
+			at(8)()
+		end)
+		Draw.sort(false)
+		list:finish()
+		local looks = {}
+		for i = 0, list.count - 1 do
+			local x = if list:kind(i) == list.SPRITE then list:rect(i) else 2
+			looks[x] = list:look(i) or false
+		end
+		assert.equal(looks, { one, one, one, false, false, two, two, two } :: { any })
+		list:begin()
+		at(1)()
+		list:finish()
+		assert.equal(list:look(0), nil)
+	end,
+
 	["draws sort by layer as upstream's SpriteBatch sorts them"] = function()
 		local list = drawn.setup()
 		local failures = {}

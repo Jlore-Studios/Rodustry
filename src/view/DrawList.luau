@@ -51,6 +51,10 @@
 -- A sprite's colors are ABGR ints, as upstream's vertices hold them (alpha's lowest bit is always 0). The pixel is
 -- color * mix(texture, mixColor.rgb, mixColor.a), alpha from the texture. A width or height below 0 flips the sprite.
 --
+-- look(i) is the look of the unit, building or player that a sprite or a quad is a part of, or nil: { skin, nameStyle }, ids
+-- that a server gave it (src/view/Appearances). The game draws all of them alike, and a renderer makes of the ids what it
+-- likes. Rodustry's own is in roblox/client/render/WorldView.
+--
 -- Everything a draw needs is in one buffer, so drawing a sprite makes no table. The list keeps its memory between
 -- frames.
 local Batch = require("../core/arc/graphics/g2d/Batch")
@@ -76,6 +80,9 @@ DrawList.STENCIL = 5
 DrawList.BLIT = 6
 DrawList.CALL = 7
 
+-- The look of what draws now, or nil.
+DrawList.who = nil :: { skin: string?, nameStyle: string? }?
+
 local SPRITE, QUAD = 1, 2
 
 -- A record's bytes: kind (u8) at 0, the layer (f32) at 4, the mix color (u32) at 8, then
@@ -95,6 +102,9 @@ function DrawList.new(): DrawList
 	self.images = {} :: { any }
 	self.blendings = {} :: { any }
 	self.shaders = {} :: { any }
+	-- By record, the look of what drew it. Few have one, and looked says whether any has.
+	self.looks = {} :: { [number]: any }
+	self.looked = false
 	-- The records drawn, in order, from 1.
 	self.order = {} :: { number }
 	self.count = 0
@@ -117,6 +127,10 @@ function DrawList.begin(self: DrawList)
 	self.count = 0
 	table.clear(self.requests)
 	table.clear(self.sources)
+	if self.looked then
+		self.looked = false
+		table.clear(self.looks)
+	end
 end
 
 -- Ends a frame: what still waits is drawn.
@@ -140,6 +154,10 @@ local function record(self: DrawList, kind: number, source: any): number
 	writef32(data, at + 4, self.zField)
 	self.sources[r + 1] = source
 	self.blendings[r + 1] = self.blending
+	if DrawList.who ~= nil then
+		self.looks[r + 1] = DrawList.who
+		self.looked = true
+	end
 	return r
 end
 
@@ -262,7 +280,18 @@ end
 
 function DrawList.drawRunnable(self: DrawList, request: () -> ())
 	if self.sort and not self.flushing then
-		submit(self, request)
+		local who = DrawList.who
+		submit(
+			self,
+			if who == nil
+				then request
+				else function()
+					local before = DrawList.who
+					DrawList.who = who
+					request()
+					DrawList.who = before
+				end
+		)
 	else
 		request()
 	end
@@ -297,6 +326,9 @@ function DrawList.flush(self: DrawList)
 
 	local preColor, preMixColor = self.colorPacked, self.mixColorPacked
 	local preBlending = self.blending
+	-- What waited isn't a part of what flushes. Whose it is, it says itself.
+	local preWho = DrawList.who
+	DrawList.who = nil
 
 	for _, z in keys do
 		for _, i in layers[z] do
@@ -313,6 +345,7 @@ function DrawList.flush(self: DrawList)
 	self.colorPacked = preColor
 	self.mixColorPacked = preMixColor
 	self.blending = preBlending
+	DrawList.who = preWho
 
 	for _, z in keys do
 		table.clear(layers[z])
@@ -358,6 +391,11 @@ end
 
 function DrawList.source(self: DrawList, i: number): any
 	return self.sources[self.order[i + 1] + 1]
+end
+
+-- The look of the unit, building or player that drew a sprite or a quad, or nil.
+function DrawList.look(self: DrawList, i: number): { skin: string?, nameStyle: string? }?
+	return if self.looked then self.looks[self.order[i + 1] + 1] else nil
 end
 
 -- For a sprite or a quad of a texture with pixels: the Pixmap it had when it was drawn, or nil.
