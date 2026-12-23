@@ -18,11 +18,13 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - Units and players: playerSpawn past its guard, and onControlSelect.
 --   - Fonts: drawPlace's reason a core can't be placed.
---   - UI: buildConfiguration, a client's fade in beginLaunch, and the capacity bar's contents, as every bar's.
+local Actions: any = require("../../../arc/scene/actions/Actions")
 local Angles = require("../../../arc/math/Angles")
+local Bar: any = require("../../../ui/Bar")
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")
+local ButtonGroup: any = require("../../../arc/scene/ui/ButtonGroup")
 local Color = require("../../../arc/graphics/Color")
 local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
@@ -35,6 +37,7 @@ local EventType = require("../../../game/EventType")
 local Fill = require("../../../arc/graphics/g2d/Fill")
 local Fx = require("../../../content/Fx")
 local Geometry = require("../../../arc/math/geom/Geometry")
+local Image: any = require("../../../arc/scene/ui/Image")
 local Integer = require("../../../java/Integer")
 local Interp = require("../../../arc/math/Interp")
 local ItemModule = require("../../modules/ItemModule")
@@ -46,17 +49,25 @@ local Mathf = require("../../../arc/math/Mathf")
 local Musics = require("../../../gen/Musics")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
+local Scaling: any = require("../../../arc/util/Scaling")
 local Scl = require("../../../arc/scene/ui/layout/Scl")
+local ScrollPane: any = require("../../../arc/scene/ui/ScrollPane")
 local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StorageBlock = require("./StorageBlock")
+local Styles: any = require("../../../ui/Styles")
+local Table: any = require("../../../arc/scene/ui/layout/Table")
 local TargetPriority = require("../../../entities/TargetPriority")
 local Team = require("../../../game/Team")
+local Tex: any = require("../../../gen/Tex")
 local Texture = require("../../../arc/graphics/Texture")
 local Time = require("../../../arc/util/Time")
 local Tmp = require("../../../arc/util/Tmp")
+local Touchable: any = require("../../../arc/scene/event/Touchable")
+local UI: any = require("../../../core/UI")
 local UnitType = require("../../../type/UnitType")
 local UnitTypes = require("../../../content/UnitTypes")
+local UnlockableContent: any = require("../../../ctype/UnlockableContent")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -159,17 +170,48 @@ end
 function CoreBlock.setStats(self: CoreBlock)
 	Block.setStats(self)
 
-	-- The value is a StatValue (a function); displaying it needs the UI tables, as every StatValue's does.
-	self.stats:add(Stat.unitType, function(_table: any)
-		notPorted("UI")
+	self.stats:add(Stat.unitType, function(table: any)
+		local unitType = self.unitType
+		table:row()
+		table
+			:table(Styles.grayPanel, function(b: any)
+				b:image(unitType.uiIcon):size(40):pad(10):left():scaling(Scaling.fit)
+				b:tableCons(function(info: any)
+					info:add(unitType.localizedName):left()
+					if Core.settings:getBool("console") then
+						info:row()
+						info:add(unitType.name):left():color(Color.lightGray)
+					end
+				end)
+				b:button("?", Styles.flatBordert, function()
+					(Vars :: any).ui.content:show(unitType)
+				end)
+					:size(40)
+					:pad(10)
+					:right()
+					:grow()
+					:visibleBoolp(function(): boolean
+						return unitType:unlockedNow()
+					end)
+			end)
+			:growX()
+			:pad(5)
+			:row()
 	end)
 end
 
 function CoreBlock.setBars(self: CoreBlock)
 	Block.setBars(self)
 
-	self:addBar("capacity", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("capacity", function(e: any): any
+		return Bar.new(function(): string
+			return Core.bundle:format("bar.capacity", UI.formatAmount(e.storageCapacity))
+		end, function(): any
+			return Pal.items
+		end, function(): number
+			local unlocked = Vars.content:items():count(UnlockableContent.unlockedNow)
+			return f32(e.items:total() / f32(f32(e.storageCapacity) * unlocked))
+		end)
 	end)
 end
 
@@ -336,8 +378,40 @@ function CoreBuild.canUnload(self: any): boolean
 	return self.block.unloadable and (Vars.state.rules :: any).allowCoreUnloaders
 end
 
-function CoreBuild.buildConfiguration(_self: any, _table: any)
-	notPorted("UI")
+function CoreBuild.buildConfiguration(self: any, table: any)
+	local rules = Vars.state.rules :: any
+	if not rules.coreBuildAndConfig or (self.team == rules.defaultTeam and self.team:cores().size == 1) then
+		self:deselect()
+		return
+	end
+
+	local group = ButtonGroup.new()
+	group:setMinCheckCount(0)
+	local cont = Table.new()
+	cont:defaults():size(32)
+
+	for i, team in Team.baseTeams do
+		local button = cont:button(Tex.whiteui, Styles.clearTogglei, 24, function() end):group(group):get()
+		button:changed(function()
+			if button:isChecked() then
+				self:configure(team.id)
+			end
+		end)
+		button:getStyle().imageUpColor = team.color
+		button:update(function()
+			button:setChecked(self.team == team)
+		end)
+
+		if i % 3 == 0 then
+			cont:row()
+		end
+	end
+
+	local pane = ScrollPane.new(cont, Styles.smallPane)
+	pane:setScrollingDisabled(true, false)
+	pane:setOverscroll(false, false)
+	table:add(pane):maxHeight(Scl.scl(80)):left()
+	table:row()
 end
 
 function CoreBuild.configured(self: any, builder: any, value: any)
@@ -391,7 +465,64 @@ function CoreBuild.beginLaunch(self: any, launching: boolean)
 	end
 
 	if not Vars.headless then
-		notPorted("UI")
+		local block = self.block
+		local vars: any = Vars
+		local sound = if launching then block.launchSound else block.landSound
+		sound:at((Core.camera :: any).position, 1, if launching then block.launchSoundVolume else block.landSoundVolume)
+		-- Add fade-in and fade-out foreground when landing or launching.
+		local image: any = Image.new()
+		image.touchable = Touchable.disabled
+		image:setFillParent(true)
+		local leaving = vars.renderer:isLaunching()
+		if leaving then
+			local margin = 30
+			image.color.a = 0
+			image:actions({
+				Actions.delay(f32(f32(self:launchDuration() - margin) / 60)),
+				Actions.fadeIn(margin / 60, Interp.pow2In),
+				Actions.delay(f32(6 / 60)),
+				Actions.remove(),
+			})
+		else
+			image.color.a = 1
+			image:actions({ Actions.fadeOut(f32(35 / 60)), Actions.remove() })
+		end
+		image:update(function()
+			image:toFront()
+			vars.ui.loadfrag:toFront()
+			if vars.state:isMenu() then
+				image:remove()
+			end
+		end)
+		Core.scene:add(image)
+
+		if not leaving then
+			Time.run(self:launchDuration(), function()
+				block.launchEffect:at(self)
+				Effect.shake(5, 5, self)
+				self.thrusterTime = 1
+
+				local sector = vars.state.rules.sector
+				if
+					vars.state:isCampaign()
+					and vars.showSectorLandInfo
+					and (sector.preset == nil or sector.preset.showSectorLandInfo)
+				then
+					sector = vars.state.rules.sector
+					local resources = sector.info.resources
+					vars.ui:announce(
+						`[accent]{sector:name()}\n`
+							.. if resources:any()
+								then `[lightgray]{Core.bundle:get("sectors.resources")}[white] {resources:toString(
+									" ",
+									UnlockableContent.emoji
+								)}`
+								else "",
+						5
+					)
+				end
+			end)
+		end
 	end
 end
 
