@@ -413,11 +413,9 @@ return keep({}, {
 		data.buildings:clear()
 	end,
 
-	["loading a sector errors, naming its cause"] = function()
+	-- World.loadSector is held to Java's in Sectors.spec.luau and SectorMaps.spec.luau.
+	["without a limit the map area is the whole map"] = function()
 		local world = darkWorld(3, nil, nil)
-		assert.errors(function()
-			world:loadSector({})
-		end, "World: not yet ported (Sector)")
 		assert.equal(world:isInMapArea(1, 1), true, "no limit rect means the whole map")
 		local bounds = world:getQuadBounds(Rect.new())
 		local width, height = world:width() * 8 + 500, world:height() * 8 + 500

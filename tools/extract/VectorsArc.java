@@ -1054,7 +1054,7 @@ public class VectorsArc{
             try{
                 for(int c; (c = in.read()) != -1; count++) sum = sum * 31 + c;
             }catch(IOException e){
-                end = e.getClass().getSimpleName();
+                end = e.getClass().getSimpleName() + ": " + e.getMessage();
             }
             out.add("[" + bytes(data) + ", " + count + ", " + sum + ", " + str(end) + "]");
         }
@@ -1101,13 +1101,32 @@ public class VectorsArc{
                     reads.add("[\"read\", " + ask + ", " + got + ", " + sum + ", " + in.available() + "]");
                     if(got == -1) break;
                 }catch(IOException e){
-                    reads.add("[\"" + (skips && data.length <= 512 && n % 2 == 1 ? "skip" : "read") + "\", " + ask + ", " + str(e.getClass().getSimpleName()) + "]");
+                    reads.add("[\"" + (skips && data.length <= 512 && n % 2 == 1 ? "skip" : "read") + "\", " + ask + ", " + str(e.getClass().getSimpleName() + ": " + e.getMessage()) + "]");
                     break;
                 }
             }
             out.add("{\"data\": " + bytes(data) + ", \"reads\": " + reads + "}");
         }
-        return "{\"streams\": " + out + ",\n\"codes\": " + codes() + "}";
+        return "{\"streams\": " + out + ",\n\"codes\": " + codes() + ",\n\"headers\": " + headers() + "}";
+    }
+
+    /** What the first read of a stream of nothing makes of the two bytes it starts with, half of them with a good check. */
+    static String headers(){
+        StringJoiner out = list();
+        java.util.Random r = new java.util.Random(29);
+        for(int i = 0; i < 300; i++){
+            int first = i < 32 ? i * 8 : i < 64 ? (i - 32) * 16 + 8 : r.nextInt(256), second = r.nextInt(256);
+            if(i % 2 == 0 || i < 64) second = second / 32 * 32 + 31 - (first * 256 + second / 32 * 32) % 31;
+            byte[] data = {(byte)first, (byte)second, 3, 0, 0, 0, 0, 1};
+            String end;
+            try{
+                end = "" + new InflaterInputStream(new ByteArrayInputStream(data)).read();
+            }catch(IOException e){
+                end = e.getClass().getSimpleName() + ": " + e.getMessage();
+            }
+            out.add("[" + bytes(data) + ", " + str(end) + "]");
+        }
+        return out.toString();
     }
 
     // java.io.File and arc.files.Fi

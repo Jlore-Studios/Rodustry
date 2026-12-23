@@ -539,6 +539,7 @@ local function case(name: string, build: () -> any, before: (() -> ())?): () -> 
 		end
 		FileSystem.current = FileSystem.memory()
 		local restore = patches.launch()
+		Time.setMillis(ZIP_START)
 		local ok, thrown = xpcall(function()
 			Vars.content:init()
 			for file, hex in vectors.files do
