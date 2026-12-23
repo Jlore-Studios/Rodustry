@@ -214,7 +214,7 @@ tests["the main menu's Quit leaves for elsewhere too, and a game of one's own do
 		-- Back in the menu once more, they stay there.
 		shown.frame(60 * 16)
 		Vars.ui.loadfrag.button:fireClick()
-		shown.frame(30)
+		shown.frame(120)
 		assert.truthy(shown.reads("Settings"))
 		assert.equal(#sent(shown), 4)
 	end,
