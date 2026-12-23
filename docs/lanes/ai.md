@@ -113,7 +113,7 @@ and 14 on a phone for 400 belts), and what is left of it is in other lanes' file
 
 - **distribution or liquids:** `Autotiler.buildBlending` asks `blendsBuildPlan` 14 times for a belt's four directions.
   Asking once for each and keeping the four answers took 2.3 ms off a phone's 400 belts when tried. Buildings use it too.
-- **world:** `Build.validPlaceIgnoreUnits` takes about 20 us for a belt, most of the rest of a plan's cost.
+- **world:** `Build.validPlaceIgnoreUnits` takes 24 us for a belt with the profiler on, a quarter of a plan's cost.
 
 ## Open problems
 
