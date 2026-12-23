@@ -7,7 +7,7 @@
 #
 # client.luau says what a script has at hand. PHONE=1 plays with fingers, and MENU=1 begins in the main menu. A tick takes about 15 ms, so a minute of the
 # game a minute. The picture is of the end, about as Roblox would show it: without the interface's shapes and the
-# minimap, which Lune can't make.
+# minimap, which Lune can't make. photo("name") in a script makes picture-name.png too, of that moment.
 #
 # Needs upstream/ (sh tools/fetch-upstream.sh), its packed sprites (sh tools/sprites/run.sh) and the toolchain on PATH
 # (. tools/env.sh). A picture needs Node with Playwright and its Chromium too.
@@ -15,8 +15,10 @@ set -eu
 script=$(realpath "$1")
 picture=${2:+$(realpath -m "$2")}
 cd "$(dirname "$0")/../.."
-work=build/play
+# Two at once need a folder each.
+work=${WORK:-build/play}
 mkdir -p "$work"
+rm -f "$work"/shown*
 port=$((20000 + $$ % 20000))
 lune run tools/play/server "$port" >"$work/server.txt" 2>&1 &
 server=$!

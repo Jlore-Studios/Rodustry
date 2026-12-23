@@ -277,6 +277,50 @@ local tests = {
 		end
 	end,
 
+	["a shader's edge is around what is drawn into its buffer, over it, and around nothing else"] = function()
+		local shield, other, buffer = { name = "shield" }, { name = "other" }, FrameBuffer.new(8, 8)
+		local _, sprites, frame = setup({
+			images = newImages({ [buffer] = "screen" }),
+			fades = { [shield] = 0.18, [other] = 0.43 },
+			edges = { [shield] = 2 },
+		})
+		local function shown(shader: any): ({ any }, { any })
+			local solid, faint = {}, {}
+			local visible = frame(function()
+				buffer:begin()
+				Draw.color(Color.red)
+				Fill.poly(0, 0, 6, 20)
+				Fill.square(50, 0, 10)
+				buffer:end_()
+				buffer:blit(shader)
+				Fill.poly(-50, 0, 6, 20)
+			end)
+			for _, sprite in visible do
+				if sprite.x > -25 then
+					table.insert(if sprite.a > 0.9 then solid else faint, sprite)
+				end
+			end
+			return solid, faint
+		end
+		local solid, faint = shown(shield)
+		assert.equal(#solid, 10, "six sides, and four")
+		local top = 0
+		for _, sprite in faint do
+			assert.near(sprite.a, 0.18, 0.01)
+			top = math.max(top, sprite.level)
+		end
+		for _, sprite in solid do
+			assert.near(sprite.height, 2, 1e-6)
+			assert.near(sprite.r, 1, 0.01)
+			assert.near(sprite.g, 0, 0.01)
+			assert.truthy(sprite.level > top or math.abs(sprite.x) > 25, "over the shapes")
+		end
+		solid, faint = shown(other)
+		assert.equal(#solid, 0)
+		assert.truthy(#faint > 0)
+		sprites:destroy()
+	end,
+
 	["what is drawn into a buffer is drawn there, shown, or skipped"] = function()
 		local drawnInto, screen, skipped = FrameBuffer.new(8, 8), FrameBuffer.new(9, 9), FrameBuffer.new(7, 7)
 		local modes: { [any]: string } = {
