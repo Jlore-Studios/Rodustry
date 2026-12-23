@@ -166,7 +166,7 @@ local function shown(list: any, filter: (any) -> boolean): any
 end
 
 -- liquids(filter, amount, perSecond), liquids(timePeriod, stacks) and liquids(timePeriod, perSecond, stacks).
-function StatValues.liquids(a: any, b: any, c: any?): (any) -> ()
+function StatValues.liquids(a: any, b: any, c: any): (any) -> ()
 	if type(a) == "function" then
 		local filter, amount, perSecond = a, b, c
 		return function(table_: any)
@@ -357,7 +357,7 @@ end
 
 -- displayItem(item), displayItem(item, amount), displayItem(item, amount, showName), all of an int amount, and
 -- displayItem(item, amount, timePeriod, showName) of a float one.
-function StatValues.displayItem(item: any, amount: number?, a: any?, b: boolean?): any
+function StatValues.displayItem(item: any, amount: number?, a: any, b: boolean?): any
 	if b ~= nil then
 		return displayRate(item, amount :: number, a, b, 8)
 	end

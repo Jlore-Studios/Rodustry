@@ -101,4 +101,4 @@ function UI.formatIcons(s: string): string
 	return if changed then table.concat(out) else s
 end
 
-return table.freeze(UI)
+return UI

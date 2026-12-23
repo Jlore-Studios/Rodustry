@@ -3114,7 +3114,10 @@ public class VectorsPower{
                 int count = rand.random(1, 3);
                 for(int j = 0; j < count; j++){
                     UnlockableContent key = keys[rand.random(keys.length - 1)];
-                    if(map.containsKey(key)) continue;
+                    // Two of one id would come in the order of their hashes.
+                    boolean same = false;
+                    for(UnlockableContent other : map.keys()) same |= other.id == key.id;
+                    if(same) continue;
                     said.append(said.length() > 0 ? ", " : "").append("[").append(quote(key.name)).append(", ");
                     map.put(key, bullet(rand, 0, said));
                     said.append("]");
@@ -3140,6 +3143,15 @@ public class VectorsPower{
 
         static String write() throws Exception{
             I18NBundle old = Core.bundle;
+            GameState oldState = Vars.state;
+            var oldIndexer = Vars.indexer;
+            Vars.state = new GameState();
+            Vars.indexer = new mindustry.ai.BlockIndexer(){
+                @Override
+                public boolean isBlockPresent(Block block){
+                    return false;
+                }
+            };
             setup();
             Vars.headless = false;
             try{
@@ -3156,6 +3168,8 @@ public class VectorsPower{
                 return out.append("\n}\n").toString();
             }finally{
                 Vars.headless = true;
+                Vars.state = oldState;
+                Vars.indexer = oldIndexer;
                 Core.bundle = old;
                 Core.atlas = null;
                 Core.scene = null;

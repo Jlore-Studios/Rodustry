@@ -32,4 +32,30 @@ return {
 			assert.equal(UI.roundAmount(case[1]), case[2], tostring(case[1]))
 		end
 	end,
+
+	["formatAmount shortens from a thousand up"] = function()
+		-- StatElements.spec holds its thousands and millions to Java's.
+		local names = { UI.billions, UI.millions, UI.thousands }
+		UI.billions, UI.millions, UI.thousands = "B", "M", "K"
+		local cases: { { any } } = {
+			{ 0, "0" },
+			{ 999, "999" },
+			{ -999, "-999" },
+			{ 1000, "1.0[gray]K[]" },
+			{ -1500, "-1.5[gray]K[]" },
+			{ 9999, "10.0[gray]K[]" },
+			{ 10000, "10[gray]K[]" },
+			{ -12999, "-12[gray]K[]" },
+			{ 999999, "999[gray]K[]" },
+			{ 1000000, "1.0[gray]M[]" },
+			{ 1000000000, "1.0[gray]B[]" },
+			{ -2147483648, "-2.1[gray]B[]" },
+			{ 2 ^ 63, "∞" },
+			{ -2 ^ 63, "-∞" },
+		}
+		for _, case in cases do
+			assert.equal(UI.formatAmount(case[1]), case[2], tostring(case[1]))
+		end
+		UI.billions, UI.millions, UI.thousands = names[1], names[2], names[3]
+	end,
 }
