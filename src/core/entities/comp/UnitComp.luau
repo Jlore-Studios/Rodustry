@@ -144,6 +144,7 @@ UnitComp.fields = {
 
 UnitComp.component = {
 	name = "UnitComp",
+	syncLocal = { elevation = true },
 	base = true,
 	depends = {
 		HealthComp,

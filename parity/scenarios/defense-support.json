@@ -1,6 +1,5 @@
 {
   "about": "Menders and mend projectors heal damaged walls, with and without their booster, overdrive projectors speed up what is near, a force projector charges, shielded walls take damage and come back, and radars scan.",
-  "pending": "Logic's updateEntities (systems), power sources (distribution)",
   "map": {"width": 50, "height": 40, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

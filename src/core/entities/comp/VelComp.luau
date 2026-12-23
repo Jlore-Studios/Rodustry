@@ -26,6 +26,7 @@ VelComp.fields = {
 
 VelComp.component = {
 	name = "VelComp",
+	syncLocal = { vel = true },
 	depends = { PosComp } :: { any },
 	fresh = {
 		{

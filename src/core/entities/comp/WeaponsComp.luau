@@ -35,6 +35,8 @@ WeaponsComp.fields = {
 
 WeaponsComp.component = {
 	name = "WeaponsComp",
+	syncLocal = { mounts = true },
+	noSerialize = { aimX = true, aimY = true },
 	depends = { TeamComp, PosComp, RotComp, VelComp, StatusComp } :: { any },
 	fresh = {
 		-- weapon mount array, never null
