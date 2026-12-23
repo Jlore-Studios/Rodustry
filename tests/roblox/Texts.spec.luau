@@ -126,6 +126,68 @@ return {
 		assert.equal(it.refused, { "menuBuilderChoose: soon" })
 	end,
 
+	["a sector's name goes through the filter, and so do the blocks that a launch brings"] = function()
+		local it = setup()
+		it.send({ type = "renameSector", sector = "groundZero", name = "bad home" })
+		assert.equal(it.through[1], { type = "renameSector", sector = "groundZero", name = "### home" })
+		it.send({ type = "renameSector", sector = "groundZero", name = "a new one" })
+		assert.equal(it.refused, { "renameSector: soon" })
+		table.clear(it.through)
+		table.clear(it.refused)
+
+		local plain = {
+			{ type = "playSector", sector = "frozenForest" },
+			{ type = "playSector", sector = "frozenForest", loadout = "core-shard" },
+			{ type = "playSector", sector = "frozenForest", loadout = { blocks = 5 } },
+		}
+		for i, intent in plain :: { any } do
+			it.send(intent)
+			assert.truthy(rawequal(it.through[i], intent), tostring(i))
+		end
+		table.clear(it.through)
+
+		local function launch(...: any): any
+			local blocks = {}
+			for i, value in { ... } do
+				blocks[i] = { block = "message", x = i, y = 0, rotation = 0, config = value }
+			end
+			return { type = "playSector", sector = "frozenForest", loadout = { width = 9, height = 1, blocks = blocks } }
+		end
+		local function configs(): { any }
+			local out = {}
+			local last = it.through[#it.through]
+			assert.equal(last.loadout.width, 9)
+			for i, block in last.loadout.blocks do
+				assert.equal({ block.block, block.x }, { "message", i } :: { any })
+				out[i] = block.config or "none"
+			end
+			return out
+		end
+		local item, clear = { item = "copper" }, code("print x")
+		it.place.now += it.Texts.SECONDS
+		local all = launch("a bad sign", item, clear, code("print bad"), "a bad sign", "good")
+		it.send(all)
+		assert.equal(configs(), { "a ### sign", item, clear, "none", "a ### sign", "good" } :: { any })
+		assert.equal(it.refused, { "playSector: code" })
+		-- As it was sent, it is no more than it was.
+		assert.equal(all.loadout.blocks[1].config, "a bad sign")
+		-- What was filtered before may be there again, and what is new too soon is left out. The launch goes.
+		it.send(launch("good", "newer", 5))
+		assert.equal(configs(), { "good", "none", 5 } :: { any })
+		assert.equal(it.refused[2], "playSector: soon")
+
+		it.place.now += it.Texts.SECONDS
+		local many = {}
+		for i = 1, it.Texts.MOST_LAUNCHED + 1 do
+			many[i] = `text {i}`
+		end
+		it.send(launch(table.unpack(many)))
+		local got = configs()
+		assert.equal({ got[1], got[#many - 1], got[#many] }, { many[1], many[#many - 1], "none" })
+		assert.equal(it.refused[3], "playSector: often")
+		assert.equal(#it.through, 3)
+	end,
+
 	["chat is left to Roblox"] = function()
 		local it = setup()
 		for _, message in { "hello", "/t hello", "/a hello", "/t", "/\nt hello", "/t\thello", " /sync", "" } do

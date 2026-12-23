@@ -18,7 +18,9 @@
       "$attributes": {
         "RodustryMode": "survival",
         "RodustryMaps": "",
-        "RodustryAdmins": ""
+        "RodustryAdmins": "",
+        "RodustryOwners": "",
+        "RodustryCampaign": ""
       },
       "RodustryFiles": {
         "$path": { "optional": "build/files" }

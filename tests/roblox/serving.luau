@@ -4,7 +4,6 @@
 -- what it fired at a player is kept for their client (clients.luau).
 
 local Host = require("../../src/api/Host")
-local owning = require("./owning")
 local place = require("./place")
 local Version = require("../../src/core/core/Version") :: any
 
@@ -27,9 +26,6 @@ export type Served = {
 function serving.play(rounds: any, play: (served: Served) -> any, owners: { string }?): any
 	local it = place.new()
 	local server = it.server
-	if owners ~= nil then
-		owning(server, owners)
-	end
 	local fired: { Fired } = {}
 	for _, name in { "Events", "Packets", "Snapshots" } do
 		local remote = it.remotes[name]
@@ -58,6 +54,10 @@ function serving.play(rounds: any, play: (served: Served) -> any, owners: { stri
 			rounds = rounds,
 			name = "Rodustry",
 			most = 30,
+			deltas = true,
+			isOwner = function(player: any): boolean
+				return owners ~= nil and table.find(owners, player.DisplayName) ~= nil
+			end,
 		})
 		local ana = it.machine("ana", "Ana")
 		ana.link:enter({ color = "ff8000" })
@@ -74,7 +74,14 @@ function serving.play(rounds: any, play: (served: Served) -> any, owners: { stri
 			tick = function(): { Fired }
 				it.now += 1 / 60
 				game:tick()
-				return take()
+				local all = take()
+				-- Ana's client says what came, for the snapshots to be of what has changed. All of them have to be readable.
+				for _, data in ana.packets do
+					assert(ana.read(data) ~= nil, "a packet that can't be read")
+				end
+				table.clear(ana.packets)
+				ana.confirm()
+				return all
 			end,
 		})
 	end, debug.traceback)
@@ -98,6 +105,17 @@ function serving.fire(player: any, all: { Fired }, session: number?)
 			player.remotes.Events:fire(table.unpack(one.args))
 		else
 			player.remotes[one.remote]:fire(session or 1, one.args[2])
+		end
+	end
+end
+
+-- Hands a client what was fired tick by tick, and has it show a frame for every two, as a machine does that shows 30 a
+-- second.
+function serving.show(player: any, frame: (count: number) -> (), ticks: { { Fired } }, session: number?)
+	for i, all in ticks do
+		serving.fire(player, all, session)
+		if i % 2 == 0 or i == #ticks then
+			frame(1)
 		end
 	end
 end

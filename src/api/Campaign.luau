@@ -1033,9 +1033,16 @@ function Campaign.apply(self: Campaign, con: any, intent: any)
 	if not con.owner then
 		refuse("only the campaign's owner can do this")
 	end
-	INTENTS[intent.type](self, intent, con)
+	local ok, err = (pcall :: any)(INTENTS[intent.type], self, intent, con)
 	if self.news ~= nil then
-		self.news:soon()
+		if ok then
+			self.news:soon()
+		else
+			self.news:again(con)
+		end
+	end
+	if not ok then
+		error(err, 0)
 	end
 end
 
