@@ -400,21 +400,29 @@ return {
 		end)
 	end,
 
+	["an objective's code runs once it is done"] = function()
+		withGame(function()
+			-- Java makes the logic's globals once the content is there.
+			Vars.logicVars:init()
+			local objective = MapObjectives.CommandModeObjective.new()
+			objective.completionLogicCode = 'setflag "from code" true\nsetflag "gone" false\nend'
+			objective.flagsAdded = { "gone", "stays" }
+			objective:done()
+			local flags = Vars.state.rules.objectiveFlags
+			assert.truthy(objective.completed)
+			assert.truthy(flags:contains("from code"))
+			assert.truthy(flags:contains("stays"))
+			assert.equal(flags:contains("gone"), false, "the code comes after the flags")
+		end)
+	end,
+
 	["what isn't ported errors by name"] = function()
 		withGame(function()
 			local objective = MapObjectives.CommandModeObjective.new()
-			objective.completionLogicCode = "end"
-			assert.errors(function()
-				objective:done()
-			end, "not yet ported (LExecutor.runLogicScript)")
 			Vars.headless = false
 			assert.errors(function()
 				objective:update()
 			end, "not yet ported (control.input)")
-			Vars.state.mapLocales = nil
-			assert.errors(function()
-				MapObjectives.FlagObjective.new("f", "@key"):getText()
-			end, "not yet ported (MapLocales)")
 		end)
 	end,
 }

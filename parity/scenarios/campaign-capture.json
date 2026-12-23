@@ -1,0 +1,30 @@
+{
+  "about": "A sector of Serpulo on hard, held until its win wave: the wave time follows the difficulty, and the capture turns the enemy's blocks derelict, switches the metal floor off, ends the waves and is counted. Along the way a dagger leaves its factory, a wall falls, enemies die, and a nova takes a wall down but may not build what the campaign hasn't unlocked.",
+  "sector": {"planet": "serpulo", "id": 170, "difficulty": "hard"},
+  "map": {"width": 40, "height": 30, "floor": "stone", "tiles": [
+    {"x": 33, "y": 15, "overlay": "spawn"},
+    {"x": 2, "x2": 9, "y": 2, "y2": 4, "floor": "metal-tiles-12"},
+    {"x": 12, "x2": 15, "y": 2, "y2": 6, "floor": "metal-tiles-6"},
+    {"x": 18, "x2": 22, "y": 2, "y2": 3, "floor": "metal-tiles-1"}
+  ]},
+  "rules": {"waves": true, "waveTimer": true, "waveSpacing": 100, "initialWaveSpacing": 40, "winWave": 3, "dropZoneRadius": 24, "spawns": [{"type": "flare", "end": 10, "unitScaling": 1, "max": 3}]},
+  "blocks": [
+    {"block": "core-shard", "x": 6, "y": 15},
+    {"block": "copper-wall", "x": 12, "y": 12, "y2": 15},
+    {"block": "ground-factory", "x": 8, "y": 24, "config": {"unit": "dagger"}, "items": {"silicon": 20, "lead": 20}, "power": 1, "set": {"progress": 2000}},
+    {"block": "copper-wall", "x": 28, "x2": 30, "y": 24, "team": "crux"},
+    {"block": "router", "x": 26, "y": 24, "team": "crux"}
+  ],
+  "cores": [{"items": {"copper": 1000, "lead": 1000, "silicon": 1000}}],
+  "units": [{"type": "nova", "x": 12, "y": 18}],
+  "actions": [
+    {"tick": 5, "do": "unit", "unit": 0, "plans": [{"block": "copper-wall", "x": 14, "y": 20, "rotation": 0}, {"breaking": true, "x": 12, "y": 15}]},
+    {"tick": 20, "do": "kill", "x": 12, "y": 12},
+    {"tick": 21, "do": "kill", "x": 26, "y": 24},
+    {"tick": 200, "do": "areaDamage", "team": "sharded", "x": 20, "y": 15, "radius": 60, "amount": 5000},
+    {"tick": 420, "do": "areaDamage", "team": "sharded", "x": 20, "y": 15, "radius": 60, "amount": 5000}
+  ],
+  "ticks": 700,
+  "sample": 20,
+  "metrics": ["wave", "wavetime", "enemies", "gameOver", "game", "campaign", "plans", "cores", "builds", "rand"]
+}

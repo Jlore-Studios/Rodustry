@@ -270,9 +270,7 @@ function powerdraws.run(scenario: any)
 	set(Draw, "sclField", 0.25)
 	set(Vars, "renderer", nil)
 	set(Vars, "player", {
-		team = function()
-			return Team.sharded
-		end,
+		team = Team.sharded,
 	})
 	set(Vars, "emptyTile", Vars.emptyTile or Tile.new(32767 - 20, 32767 - 20))
 	set(Block, "drawPlaceText", function(_: any, text: string, x: number, y: number, valid: boolean): number

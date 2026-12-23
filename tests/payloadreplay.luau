@@ -23,6 +23,7 @@ local EntityProcess = require("../src/core/entities/EntityProcess")
 local GameState = require("../src/core/core/GameState")
 local Groups = require("../src/core/gen/Groups")
 local LAccess = require("../src/core/logic/LAccess")
+local Lightning: any = require("../src/core/entities/Lightning")
 local Logic = require("../src/core/core/Logic")
 local Mathf = require("../src/core/arc/math/Mathf")
 local Pathfinder = require("../src/core/ai/Pathfinder")
@@ -44,6 +45,7 @@ local Vec2 = require("../src/core/arc/math/geom/Vec2")
 local World = require("../src/core/core/World")
 local Writes = require("../src/core/arc/util/io/Writes")
 local acceleratorlaunch = require("./acceleratorlaunch")
+local blockmenus = require("./blockmenus")
 local listeners = require("../tools/listeners")
 local longhex = require("./longhex")
 
@@ -499,6 +501,8 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 			same(`{b.block.name} at {b.tile.x}, {b.tile.y} read again`, hexOf(other), op.out[index])
 		end
 		same("buildings read again", index, #op.out)
+	elseif blockmenus.ops[kind] ~= nil then
+		blockmenus.ops[kind](op, same)
 	else
 		error(`unknown operation {kind}`, 0)
 	end
@@ -516,6 +520,7 @@ local function run(scenario: Scenario)
 	Time.time = 0
 	Time.delta = 1
 	Mathf.rand:setSeed(20261223)
+	Lightning.lastSeed = 0
 	-- The next id only goes up, but past the last int it starts at 0 again.
 	EntityGroup.checkNextId(2147483647)
 	EntityGroup.nextId()
@@ -549,9 +554,13 @@ local function run(scenario: Scenario)
 	end
 end
 
--- Runs a scenario, with settings of its own, as the Java harness has: what a campaign unlocks is saved there.
-function replay.run(scenario: Scenario)
+-- Runs a scenario, with settings of its own, as the Java harness has: what a campaign unlocks is saved there. Once the
+-- content is there, prepare runs first.
+function replay.run(scenario: Scenario, prepare: (() -> ())?)
 	launchedFor(function()
+		if prepare ~= nil then
+			prepare()
+		end
 		run(scenario)
 	end)
 	for _, list in { Vars.content:items(), Vars.content:liquids() } do

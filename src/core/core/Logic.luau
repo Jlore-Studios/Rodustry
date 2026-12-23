@@ -92,6 +92,17 @@ local function checkOverlappingPlans(team: any, tile: any)
 	end
 end
 
+-- Calls a planet's generator. Until the maps lane's planet generators are in, the content has a table in each one's
+-- place that only names its class: all that any of them does here is redraw the planet, which a headless game doesn't.
+local function tellGenerator(method: string, sector: any)
+	local generator = sector.planet.generator
+	if generator[method] ~= nil then
+		generator[method](generator, sector)
+	elseif not Vars.headless then
+		notPorted("the planets' generators")
+	end
+end
+
 local function listen()
 	Events.on(EventType.BlockDestroyEvent, function(event: any)
 		-- skip if rule is off
@@ -219,7 +230,7 @@ local function listen()
 		end
 
 		if not Vars.net:client() and e.sector.planet.generator ~= nil then
-			e.sector.planet.generator:onSectorCaptured(e.sector)
+			tellGenerator("onSectorCaptured", e.sector)
 		end
 
 		if checkCampaignStats() then
@@ -229,7 +240,7 @@ local function listen()
 
 	Events.on(EventType.SectorLoseEvent, function(e: any)
 		if not Vars.net:client() and e.sector.planet.generator ~= nil then
-			e.sector.planet.generator:onSectorLost(e.sector)
+			tellGenerator("onSectorLost", e.sector)
 		end
 	end)
 

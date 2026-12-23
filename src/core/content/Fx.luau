@@ -13,8 +13,7 @@
 --   - Java's data tests: `instanceof Position` is having getX, `instanceof Unit` is having UnitComp, and a Vec2[] is a
 --     Luau array.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": unitCapKill and unitEnvKill (their icons are
--- the icon font's glyphs, Icon) and fireRemove (FireComp's regions).
+-- Partial (port/status.json), each missing path erroring "not yet ported": fireRemove (FireComp's regions).
 local Angles = require("../arc/math/Angles")
 local Color = require("../arc/graphics/Color")
 local ContentData = require("./ContentData")
@@ -23,6 +22,7 @@ local Draw = require("../arc/graphics/g2d/Draw")
 local Drawf = require("../graphics/Drawf")
 local EntityProcess = require("../entities/EntityProcess")
 local Fill = require("../arc/graphics/g2d/Fill")
+local Icon = require("../gen/Icon")
 local Interp = require("../arc/math/Interp")
 local Layer = require("../graphics/Layer")
 local LegDestroyData = require("../entities/LegDestroyData")
@@ -52,11 +52,6 @@ local tilesize = 8
 
 local function notPorted(what: string): never
 	error(`Fx: not yet ported ({what})`, 3)
-end
-
--- mindustry.gen.Icon's region of this name.
-local function icon(_name: string): any
-	return notPorted("Icon")
 end
 
 -- The classes the renderers test their data against. They use Fx themselves, so they load when a renderer first needs
@@ -135,14 +130,14 @@ function renderers.unitCapKill(e: any)
 	Draw.color(Color.scarlet)
 	Draw.alpha(e:foutInterp(Interp.pow4Out))
 	local size = 10 + e:foutInterp(Interp.pow10In) * 25
-	Draw.rect(icon("warning"), e.x, e.y, size, size)
+	Draw.rect(Icon.warning:getRegion(), e.x, e.y, size, size)
 end
 
 function renderers.unitEnvKill(e: any)
 	Draw.color(Color.scarlet)
 	Draw.alpha(e:foutInterp(Interp.pow4Out))
 	local size = 10 + e:foutInterp(Interp.pow10In) * 25
-	Draw.rect(icon("cancel"), e.x, e.y, size, size)
+	Draw.rect(Icon.cancel:getRegion(), e.x, e.y, size, size)
 end
 
 function renderers.unitControl(e: any)
