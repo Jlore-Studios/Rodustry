@@ -2,11 +2,12 @@
 -- Rodustry: original file (GPL-3.0).
 -- The Luau side of the parity harness (docs/PLAN.md, M2; parity/README.md): runs a scenario in the port and compares
 -- its digest with the one real Mindustry wrote (tools/parity/ParityRun.java, whose steps this follows one for one).
--- Pure, so a spec can run it.
+-- It reads no file but to see whether a module another lane is porting is there, so a spec can run it.
 --
 -- A scenario that needs something the port doesn't have yet errors, and never passes silently. One another lane is
 -- still porting says so ("pending" in its file), and judge() holds it to that: it must still fail, so a pending mark
 -- can't outlive its reason.
+local fs = require("@lune/fs")
 local ContentType = require("../../src/core/ctype/ContentType")
 local Host = require("../../src/api/Host")
 local Logic = require("../../src/core/core/Logic")
@@ -68,9 +69,53 @@ local KEYS = {
 }
 local MAP_KEYS = { width = true, height = true, floor = true, tiles = true }
 
+local function allow(text: string): { [string]: boolean }
+	local out = {}
+	for word in string.gmatch(text, "%w+") do
+		out[word] = true
+	end
+	return out
+end
+
+local CONTENTS = "items liquids ammo power health set"
+local ORDERS = "health shield items status payload plans mine ai command stance moveTo attack set"
+-- What each kind of record may hold: a key nothing reads is a mistake in the scenario.
+local RECORD_KEYS = {
+	tiles = allow("x y x2 y2 floor overlay block"),
+	blocks = allow("block x y x2 y2 rotation team config " .. CONTENTS),
+	cores = allow("team items"),
+	units = allow("type team x y rotation " .. ORDERS),
+}
+local ACTION_KEYS: { [string]: { [string]: boolean } } = {
+	place = allow("block x y x2 y2 rotation team config " .. CONTENTS),
+	remove = allow("x y x2 y2"),
+	tile = allow("x y x2 y2 floor overlay block"),
+	config = allow("x y config"),
+	build = allow("x y " .. CONTENTS),
+	damage = allow("x y amount"),
+	kill = allow("x y"),
+	rotate = allow("x y rotation"),
+	spawn = allow("type team x y rotation " .. ORDERS),
+	unit = allow("unit " .. ORDERS),
+	damageUnit = allow("unit amount"),
+	killUnit = allow("unit"),
+	rules = allow("rules"),
+	runWave = {},
+	bullet = allow("bullet team x y rotation"),
+	areaDamage = allow("team x y radius amount complete"),
+	lightning = allow("team x y amount rotation length"),
+	explosion = allow("x y flammability explosiveness power radius"),
+	fire = allow("x y"),
+	puddle = allow("x y liquid amount"),
+	weather = allow("weather intensity duration"),
+}
+
 local logic: Logic.Logic? = nil
 -- The content the last launch made: another user of the port in this process may have replaced it since.
 local launched: any = nil
+-- The harness's own world. It is Vars.world only while a scenario runs: other users of the port in this process, the
+-- specs, start without one.
+local ownWorld: any = nil
 
 -- ParityRun.launch(): Mindustry's own start, once per process.
 local function launch(): Logic.Logic
@@ -78,9 +123,7 @@ local function launch(): Logic.Logic
 		Vars.init()
 		Vars.content:createBaseContent()
 		Vars.content:init()
-		if Vars.world == nil then
-			Vars.world = World.new()
-		end
+		ownWorld = World.new()
 		launched = Vars.content
 		logic = Logic.new()
 	end
@@ -110,6 +153,30 @@ function lib.validate(name: string, scenario: Scenario)
 		if not MAP_KEYS[key] then
 			error(`{name}: unknown map key "{key}"`, 0)
 		end
+	end
+	local function check(what: string, record: Object, allowed: { [string]: boolean })
+		for key in record do
+			if not allowed[key] then
+				error(`{name}: unknown key "{key}" in {what}`, 0)
+			end
+		end
+	end
+	for _, tile in scenario.map.tiles or {} do
+		check("a tile", tile, RECORD_KEYS.tiles)
+	end
+	for _, list in { "blocks", "cores", "units" } do
+		for _, record in (scenario :: any)[list] or {} do
+			check(list, record, RECORD_KEYS[list])
+		end
+	end
+	for _, action in scenario.actions or {} do
+		local allowed = ACTION_KEYS[action["do"]]
+		if allowed == nil then
+			error(`{name}: no action "{action["do"]}"`, 0)
+		end
+		local rest = table.clone(action)
+		rest.tick, rest["do"] = nil, nil
+		check(`a "{action["do"]}" action`, rest, allowed)
 	end
 	for _, metric in scenario.metrics do
 		if not digest.METRICS[metric] then
@@ -182,6 +249,13 @@ local VALUES: { [string]: (any) -> any } = {
 	command = function(v)
 		return named(ContentType.unitCommand, "unit command", v)
 	end,
+	planet = function(v)
+		return named(ContentType.planet, "planet", v)
+	end,
+	code = function(v)
+		local Seq = require("../../src/core/arc/struct/Seq")
+		return (require :: any)("../../src/core/world/blocks/logic/LogicBlock").compress(v, Seq.new())
+	end,
 	build = function(v)
 		return tileAt(v[1], v[2]).build
 	end,
@@ -193,6 +267,14 @@ local VALUES: { [string]: (any) -> any } = {
 	end,
 	ints = function(v)
 		return table.clone(v)
+	end,
+	-- The port's byte[] is a buffer (Block.BYTE_ARRAY).
+	bytes = function(v)
+		local bytes = buffer.create(#v)
+		for i, byte in v do
+			buffer.writei8(bytes, i - 1, byte)
+		end
+		return bytes
 	end,
 	points = function(v)
 		local points = {}
@@ -327,6 +409,22 @@ local function fill(b: Object, x: number, y: number)
 	contents(build, b)
 end
 
+-- A tile's floor, overlay and block, of no team.
+local function setTile(t: Object)
+	eachPlace(t, function(x, y)
+		local tile = tileAt(x, y)
+		if t.floor then
+			tile:setFloor(blockOf(t.floor))
+		end
+		if t.overlay then
+			tile:setOverlay(blockOf(t.overlay))
+		end
+		if t.block then
+			tile:setBlock(blockOf(t.block))
+		end
+	end)
+end
+
 local function loadMap(scenario: Scenario)
 	local map, world = scenario.map, Vars.world
 	local tiles = world:resize(map.width, map.height)
@@ -337,18 +435,7 @@ local function loadMap(scenario: Scenario)
 		tile:setFloor(floor)
 	end
 	for _, t in map.tiles or {} do
-		eachPlace(t, function(x, y)
-			local tile = tileAt(x, y)
-			if t.floor then
-				tile:setFloor(blockOf(t.floor))
-			end
-			if t.overlay then
-				tile:setOverlay(blockOf(t.overlay))
-			end
-			if t.block then
-				tile:setBlock(blockOf(t.block))
-			end
-		end)
+		setTile(t)
 	end
 	for _, b in scenario.blocks or {} do
 		eachPlace(b, function(x, y)
@@ -405,13 +492,12 @@ local function order(unit: any, u: Object)
 		unit.mineTile = tileAt(u.mine[1], u.mine[2])
 	end
 	if u.ai then
-		unit:setController((require :: any)(`../../src/core/ai/types/{u.ai}`).new())
+		unit:controller((require :: any)(`../../src/core/ai/types/{u.ai}`).new())
 	end
 	if u.command or u.stance or u.moveTo or u.attack then
-		local ai = unit.controllerField
+		local ai = unit:controller()
 		if u.command then
-			-- Java's CommandAI.command(UnitCommand), which shares its name with a field.
-			ai:setCommand(named(ContentType.unitCommand, "unit command", u.command))
+			ai:command(named(ContentType.unitCommand, "unit command", u.command))
 		end
 		for _, name in u.stance or {} do
 			ai:setStance(named(ContentType.unitStance, "unit stance", name))
@@ -458,15 +544,7 @@ local ACTIONS: { [string]: (a: Object) -> () } = {
 			tileAt(x, y):remove()
 		end)
 	end,
-	tile = function(a)
-		local tile = tileAt(a.x or 0, a.y or 0)
-		if a.floor then
-			tile:setFloor(blockOf(a.floor))
-		end
-		if a.overlay then
-			tile:setOverlay(blockOf(a.overlay))
-		end
-	end,
+	tile = setTile,
 	config = function(a)
 		buildAt(a):configured(nil, value(a.config))
 	end,
@@ -554,11 +632,13 @@ local function short(text: string): string
 	return (string.gsub(string.split(text, "\n")[1], "^.-/?(src/[%w_/]+%.?%w*:%d+)", "%1"))
 end
 
--- Runs `scenario` in the port and returns its digest. ParityRun.runScenario(), step for step.
-function lib.run(name: string, scenario: Scenario): Digest
-	lib.validate(name, scenario)
-	local current = launch()
+-- A module of src/core, or nil until its lane's pull request is in.
+local function landed(path: string): any
+	return if fs.isFile(`src/core/{path}.luau`) then (require :: any)(`../../src/core/{path}`) else nil
+end
 
+-- ParityRun.runScenario(), step for step, in Vars.world.
+local function play(current: any, name: string, scenario: Scenario): Digest
 	current:reset()
 	-- Not yet ported: Groups.updatePooling() here, and entity ids from 0 (EntityGroup's lastId), with the entity groups.
 	Pools.clear()
@@ -572,6 +652,20 @@ function lib.run(name: string, scenario: Scenario): Digest
 		return 1
 	end)
 	Mathf.rand:setSeed(scenario.seed or 1)
+	-- Java's clock stands still while a pathfinder works, so its time limit never ends a pass.
+	local PathClock = landed("ai/PathClock")
+	if PathClock then
+		PathClock.maxSteps = -1
+	end
+	local Lightning = landed("entities/Lightning")
+	if Lightning then
+		assert(type(Lightning.lastSeed) == "number", "Lightning.lastSeed is a field of the module, for this to reset")
+		Lightning.lastSeed = 0
+	end
+	local GlobalVars = landed("logic/GlobalVars")
+	if GlobalVars then
+		GlobalVars.rand:setSeed(scenario.seed or 1)
+	end
 	table.clear(placed)
 
 	local rules = Rules.new()
@@ -581,7 +675,6 @@ function lib.run(name: string, scenario: Scenario): Digest
 	if needsWorld(scenario) then
 		loadMap(scenario)
 	end
-	Host.loaded()
 
 	for _, b in scenario.blocks or {} do
 		eachPlace(b, function(x, y)
@@ -634,6 +727,20 @@ function lib.run(name: string, scenario: Scenario): Digest
 		end
 	end
 	return { scenario = name, samples = samples }
+end
+
+-- Runs `scenario` in the port and returns its digest.
+function lib.run(name: string, scenario: Scenario): Digest
+	lib.validate(name, scenario)
+	local current = launch()
+	local before = Vars.world
+	Vars.world = ownWorld
+	local ok, result = pcall(play, current, name, scenario)
+	Vars.world = before
+	if not ok then
+		error(result, 0)
+	end
+	return result :: any
 end
 
 --#region comparing
@@ -814,6 +921,11 @@ export type Verdict = {
 function lib.judge(name: string, scenario: Scenario, java: Digest?, tolerances: { [string]: Tolerance }): Verdict
 	if java == nil then
 		return { status = "fail", problems = { `no parity/expected/{name}.json: run sh tools/parity/run.sh {name}` } }
+	end
+	-- A misspelled scenario isn't one the port will ever run, so "pending" doesn't cover it.
+	local valid, why = pcall(lib.validate, name, scenario)
+	if not valid then
+		return { status = "fail", problems = { tostring(why) } }
 	end
 	local ok, result = pcall(lib.run, name, scenario)
 	local problems = if ok then lib.compare(scenario, java, result :: any, tolerances) else { short(tostring(result)) }

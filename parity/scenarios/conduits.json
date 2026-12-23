@@ -1,43 +1,28 @@
 {
-  "about": "Water, oil and hydrogen down conduits of every kind: a corner, a side branch, a dead end, a changed source, one that reaches an armored conduit from its side.",
-  "pending": "the world's tiles and buildings (world), liquids through blocks (liquids)",
+  "about": "A conduit around a corner that leaks at its end, a plated one that refuses a side and does not leak, and a cut in the middle.",
+  "pending": "the world's tiles and buildings (world), conduits (liquids), puddles (bullets)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
-  "actions": [
-    {"tick": 1, "do": "place", "block": "liquid-source", "x": 2, "y": 2, "config": {"liquid": "water"}},
-    {"tick": 1, "do": "place", "block": "conduit", "x": 3, "y": 2, "x2": 7, "rotation": 0},
-    {"tick": 1, "do": "place", "block": "conduit", "x": 8, "y": 2, "y2": 4, "rotation": 1},
-    {"tick": 1, "do": "place", "block": "pulse-conduit", "x": 8, "y": 5, "y2": 8, "rotation": 1},
-    {"tick": 1, "do": "place", "block": "liquid-void", "x": 8, "y": 9},
-    {"tick": 1, "do": "place", "block": "conduit", "x": 6, "y": 3, "rotation": 3},
-    {"tick": 1, "do": "place", "block": "liquid-source", "x": 6, "y": 4, "config": {"liquid": "water"}},
-    {"tick": 1, "do": "place", "block": "liquid-source", "x": 2, "y": 12, "config": {"liquid": "oil"}},
-    {"tick": 1, "do": "place", "block": "plated-conduit", "x": 3, "y": 12, "x2": 8, "rotation": 0},
-    {"tick": 1, "do": "place", "block": "copper-wall", "x": 9, "y": 12},
-    {"tick": 1, "do": "place", "block": "liquid-source", "x": 5, "y": 14, "config": {"liquid": "oil"}},
-    {"tick": 1, "do": "place", "block": "conduit", "x": 5, "y": 13, "rotation": 3},
-    {"tick": 1, "do": "place", "block": "liquid-source", "x": 7, "y": 14, "config": {"liquid": "oil"}},
-    {"tick": 1, "do": "place", "block": "liquid-router", "x": 7, "y": 13},
-    {"tick": 1, "do": "place", "block": "liquid-source", "x": 2, "y": 17, "config": {"liquid": "hydrogen"}},
-    {"tick": 1, "do": "place", "block": "reinforced-conduit", "x": 3, "y": 17, "x2": 9, "rotation": 0},
-    {"tick": 1, "do": "place", "block": "liquid-void", "x": 10, "y": 17},
-    {"tick": 1, "do": "place", "block": "conduit", "x": 5, "y": 18, "rotation": 3},
-    {"tick": 1, "do": "place", "block": "liquid-source", "x": 5, "y": 19, "config": {"liquid": "water"}},
-    {"tick": 1, "do": "place", "block": "conduit", "x": 14, "y": 3, "x2": 16, "rotation": 0, "liquids": {"water": 15}},
-    {"tick": 1, "do": "place", "block": "conduit", "x": 17, "y": 3, "rotation": 2},
-    {"tick": 120, "do": "config", "x": 2, "y": 2, "config": {"liquid": "cryofluid"}},
-    {"tick": 150, "do": "rotate", "x": 5, "y": 2, "rotation": 1},
-    {"tick": 180, "do": "rotate", "x": 5, "y": 2, "rotation": 0},
-    {"tick": 200, "do": "remove", "x": 8, "y": 9},
-    {"tick": 200, "do": "place", "block": "copper-wall", "x": 8, "y": 9}
+  "blocks": [
+    {"block": "liquid-source", "x": 3, "y": 4, "config": {"liquid": "water"}},
+    {"block": "conduit", "x": 4, "x2": 8, "y": 4, "rotation": 0},
+    {"block": "conduit", "x": 9, "y": 4, "y2": 6, "rotation": 1},
+    {"block": "pulse-conduit", "x": 9, "y": 7, "y2": 8, "rotation": 1},
+    {"block": "liquid-source", "x": 3, "y": 12, "config": {"liquid": "cryofluid"}},
+    {"block": "plated-conduit", "x": 4, "x2": 9, "y": 12, "rotation": 0},
+    {"block": "liquid-source", "x": 7, "y": 13, "config": {"liquid": "slag"}},
+    {"block": "reinforced-conduit", "x": 10, "x2": 12, "y": 12, "rotation": 0}
   ],
-  "ticks": 300,
-  "sample": 20,
-  "metrics": ["builds", "rand"],
+  "actions": [
+    {"tick": 200, "do": "remove", "x": 7, "y": 4}
+  ],
+  "ticks": 360,
+  "sample": 30,
+  "metrics": ["builds", "puddles", "rand"],
   "probe": {
-    "conduit": ["smoothLiquid", "blendbits", "xscl", "yscl", "blending", "capped", "backCapped", "sleeping"],
-    "pulse-conduit": ["smoothLiquid", "blendbits", "xscl", "yscl", "blending", "capped", "backCapped", "sleeping"],
-    "plated-conduit": ["smoothLiquid", "blendbits", "xscl", "yscl", "blending", "capped", "backCapped", "sleeping"],
-    "reinforced-conduit": ["smoothLiquid", "blendbits", "xscl", "yscl", "blending", "capped", "backCapped", "sleeping"]
+    "conduit": ["liquids.currentAmount()", "smoothLiquid", "blendbits"],
+    "pulse-conduit": ["liquids.currentAmount()", "smoothLiquid", "blendbits"],
+    "plated-conduit": ["liquids.currentAmount()", "smoothLiquid", "blendbits"],
+    "reinforced-conduit": ["liquids.currentAmount()", "smoothLiquid", "blendbits"]
   }
 }

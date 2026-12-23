@@ -11,7 +11,8 @@
 // - The threads. The pathfinder's, the control pathfinder's and the fog's bodies run on this thread between frames, to
 //   completion, each as often as its own update interval lets it (betweenFrames below). The physics and avoidance
 //   processes need nothing: AsyncCore's begin() and end() wait for them.
-// - Randomness. Mathf.rand is seeded for each scenario ("seed"), and entity ids start at 0.
+// - Randomness. Mathf.rand and logic's own Rand are seeded for each scenario ("seed"), and lightning's seeds and entity
+//   ids start at 0.
 //
 // Environment, for finding out why two digests differ:
 // - RODUSTRY_REVERSE=1 runs the scenarios in reverse order, to show that none depends on another.
@@ -159,6 +160,29 @@ public class ParityRun{
         }
     }
 
+    /**
+     * Makes a static set of buildings iterate in the order they were added. Upstream's iterates by identity hash, which
+     * is arbitrary: the order of a building's proximity, and so who gets its items first, differs from run to run.
+     */
+    static void inOrder(Class<?> type, String name){
+        try{
+            // Its own initializer first, or it would overwrite this. Reflection alone can't set a static final field.
+            Class.forName(type.getName(), true, type.getClassLoader());
+            Class<?> unsafeType = Class.forName("sun.misc.Unsafe");
+            Field instance = unsafeType.getDeclaredField("theUnsafe");
+            instance.setAccessible(true);
+            Object unsafe = instance.get(null);
+            Field field = type.getDeclaredField(name);
+            Object base = unsafeType.getMethod("staticFieldBase", Field.class).invoke(unsafe, field);
+            long offset = (long)unsafeType.getMethod("staticFieldOffset", Field.class).invoke(unsafe, field);
+            unsafeType.getMethod("putObjectVolatile", Object.class, long.class, Object.class).invoke(unsafe, base, offset, new OrderedSet<Building>());
+            field.setAccessible(true);
+            if(!(field.get(null) instanceof OrderedSet)) throw new RuntimeException("still upstream's set");
+        }catch(ReflectiveOperationException e){
+            throw new RuntimeException(type + "." + name, e);
+        }
+    }
+
     /** Starts Mindustry headless, as upstream's ApplicationTests does, then stops its loop so this thread steps it. */
     static void launch() throws Throwable{
         boolean[] begins = {false};
@@ -181,6 +205,8 @@ public class ParityRun{
                 add(logic = new Logic());
                 add(netServer = new NetServer());
                 content.init();
+                inOrder(Building.class, "tmpTiles");
+                inOrder(Tile.class, "tileSet");
             }
 
             @Override
@@ -241,6 +267,9 @@ public class ParityRun{
         frame += 60 * 60 * 60;
         field(EntityGroup.class, "lastId").setInt(null, 0);
         Mathf.rand.setSeed(scenario.getInt("seed", 1));
+        // Two more sources of random numbers outlive a world: lightning's counter and logic's "rand".
+        field(Lightning.class, "lastSeed").setInt(null, 0);
+        mindustry.logic.GlobalVars.rand.setSeed(scenario.getInt("seed", 1));
         placed.clear();
         probes.clear();
         Jval probe = scenario.get("probe");
@@ -402,19 +431,22 @@ public class ParityRun{
             tile.setFloor(floor);
         }
         if(map.get("tiles") != null){
-            for(Jval t : map.get("tiles").asArray()){
-                eachPlace(t, (x, y) -> {
-                    Tile tile = tile(x, y);
-                    if(t.get("floor") != null) tile.setFloor(block(t.getString("floor")).asFloor());
-                    if(t.get("overlay") != null) tile.setOverlay(block(t.getString("overlay")));
-                    if(t.get("block") != null) tile.setBlock(block(t.getString("block")));
-                });
-            }
+            for(Jval t : map.get("tiles").asArray()) setTile(t);
         }
         if(scenario.get("blocks") != null){
             for(Jval b : scenario.get("blocks").asArray()) eachPlace(b, (x, y) -> put(b, x, y));
         }
         world.endMapLoad();
+    }
+
+    /** A tile's floor, overlay and block, of no team. */
+    static void setTile(Jval t) throws Exception{
+        eachPlace(t, (x, y) -> {
+            Tile tile = tile(x, y);
+            if(t.get("floor") != null) tile.setFloor(block(t.getString("floor")).asFloor());
+            if(t.get("overlay") != null) tile.setOverlay(block(t.getString("overlay")));
+            if(t.get("block") != null) tile.setBlock(block(t.getString("block")));
+        });
     }
 
     static void put(Jval b, int x, int y){
@@ -431,12 +463,12 @@ public class ParityRun{
     static void contents(Building build, Jval b) throws Exception{
         addItems(build, b.get("items"));
         if(b.get("liquids") != null){
-            for(var e : b.get("liquids").asObject()) build.liquids.add(content.liquid(e.key), e.value.asFloat());
+            for(var e : b.get("liquids").asObject()) build.liquids.add(named(ContentType.liquid, e.key), e.value.asFloat());
         }
         if(b.get("ammo") != null){
             // As a conveyor or a unit would hand it over, one item at a time.
             for(var e : b.get("ammo").asObject()){
-                for(int i = 0; i < e.value.asInt(); i++) build.handleItem(build, content.item(e.key));
+                for(int i = 0; i < e.value.asInt(); i++) build.handleItem(build, named(ContentType.item, e.key));
             }
         }
         if(b.get("power") != null) build.power.status = b.get("power").asFloat();
@@ -446,7 +478,7 @@ public class ParityRun{
 
     static void addItems(Building build, Jval items){
         if(items == null) return;
-        for(var e : items.asObject()) build.items.add(content.item(e.key), e.value.asInt());
+        for(var e : items.asObject()) build.items.add(named(ContentType.item, e.key), e.value.asInt());
     }
 
     static void spawnUnit(Jval u) throws Exception{
@@ -461,10 +493,10 @@ public class ParityRun{
         if(u.get("health") != null) unit.health = u.get("health").asFloat();
         if(u.get("shield") != null) unit.shield = u.get("shield").asFloat();
         if(u.get("items") != null){
-            for(var e : u.get("items").asObject()) unit.addItem(content.item(e.key), e.value.asInt());
+            for(var e : u.get("items").asObject()) unit.addItem(named(ContentType.item, e.key), e.value.asInt());
         }
         if(u.get("status") != null){
-            for(var e : u.get("status").asObject()) unit.apply(content.statusEffect(e.key), e.value.asFloat());
+            for(var e : u.get("status").asObject()) unit.apply(named(ContentType.status, e.key), e.value.asFloat());
         }
         if(u.get("payload") != null){
             for(Jval p : u.get("payload").asArray()){
@@ -491,11 +523,11 @@ public class ParityRun{
         if(u.get("command") != null || u.get("stance") != null || u.get("moveTo") != null || u.get("attack") != null){
             CommandAI ai = (CommandAI)unit.controller();
             if(u.get("command") != null){
-                ai.command(content.unitCommands().find(c -> c.name.equals(u.getString("command"))));
+                ai.command(named(ContentType.unitCommand, u.getString("command")));
             }
             if(u.get("stance") != null){
                 for(Jval s : u.get("stance").asArray()){
-                    ai.setStance(content.unitStances().find(st -> st.name.equals(s.asString())));
+                    ai.setStance(named(ContentType.unitStance, s.asString()));
                 }
             }
             if(u.get("moveTo") != null) ai.commandPosition(point(u.get("moveTo")));
@@ -516,11 +548,7 @@ public class ParityRun{
                 eachPlace(a, (x, y) -> fill(a, x, y));
             }
             case "remove" -> eachPlace(a, (x, y) -> tile(x, y).remove());
-            case "tile" -> {
-                Tile tile = tile(a.getInt("x", 0), a.getInt("y", 0));
-                if(a.get("floor") != null) tile.setFloor(block(a.getString("floor")).asFloor());
-                if(a.get("overlay") != null) tile.setOverlay(block(a.getString("overlay")));
-            }
+            case "tile" -> setTile(a);
             case "config" -> build(a).configured(null, a.get("config") == null ? null : value(a.get("config")));
             case "build" -> contents(build(a), a);
             case "damage" -> build(a).damage(a.getFloat("amount", 0));
@@ -546,8 +574,8 @@ public class ParityRun{
                 a.getFloat("flammability", 0), a.getFloat("explosiveness", 0), a.getFloat("power", 0),
                 a.getFloat("radius", 0) * tilesize, true);
             case "fire" -> Fires.create(tile(a.getInt("x", 0), a.getInt("y", 0)));
-            case "puddle" -> Puddles.deposit(tile(a.getInt("x", 0), a.getInt("y", 0)), content.liquid(a.getString("liquid")), a.getFloat("amount", 0));
-            case "weather" -> content.weathers().find(w -> w.name.equals(a.getString("weather")))
+            case "puddle" -> Puddles.deposit(tile(a.getInt("x", 0), a.getInt("y", 0)), named(ContentType.liquid, a.getString("liquid")), a.getFloat("amount", 0));
+            case "weather" -> ParityRun.<Weather>named(ContentType.weather, a.getString("weather"))
                 .create(a.getFloat("intensity", 1), a.getFloat("duration", 600));
             default -> throw new IllegalArgumentException("unknown action \"" + kind + "\"");
         }
@@ -565,16 +593,20 @@ public class ParityRun{
         return build;
     }
 
+    /** The content of that name; upstream's lookups give null for one that isn't there, which most calls take. */
+    @SuppressWarnings("unchecked")
+    static <T extends Content> T named(ContentType type, String name){
+        Content found = content.getByName(type, name);
+        if(found == null) throw new IllegalArgumentException("no " + type + " " + name);
+        return (T)found;
+    }
+
     static Block block(String name){
-        Block block = content.block(name);
-        if(block == null) throw new IllegalArgumentException("no block " + name);
-        return block;
+        return named(ContentType.block, name);
     }
 
     static UnitType unitType(String name){
-        UnitType type = content.unit(name);
-        if(type == null) throw new IllegalArgumentException("no unit type " + name);
-        return type;
+        return named(ContentType.unit, name);
     }
 
     static Team team(Jval p){
@@ -599,12 +631,14 @@ public class ParityRun{
         if(v.isNumber()) return v.asInt();
         var e = v.asObject().iterator().next();
         return switch(e.key){
-            case "item" -> content.item(e.value.asString());
-            case "liquid" -> content.liquid(e.value.asString());
+            case "item" -> named(ContentType.item, e.value.asString());
+            case "liquid" -> named(ContentType.liquid, e.value.asString());
             case "block" -> block(e.value.asString());
             case "unit" -> unitType(e.value.asString());
-            case "command" -> content.unitCommands().find(c -> c.name.equals(e.value.asString()));
+            case "command" -> named(ContentType.unitCommand, e.value.asString());
             case "team" -> team(e.value.asString());
+            case "planet" -> named(ContentType.planet, e.value.asString());
+            case "code" -> mindustry.world.blocks.logic.LogicBlock.compress(e.value.asString(), new Seq<>());
             case "float" -> e.value.asFloat();
             case "build" -> tile(e.value.asArray().get(0).asInt(), e.value.asArray().get(1).asInt()).build;
             case "point" -> new Point2(e.value.asArray().get(0).asInt(), e.value.asArray().get(1).asInt());
@@ -613,6 +647,11 @@ public class ParityRun{
                 int[] ints = new int[e.value.asArray().size];
                 for(int i = 0; i < ints.length; i++) ints[i] = e.value.asArray().get(i).asInt();
                 yield ints;
+            }
+            case "bytes" -> {
+                byte[] bytes = new byte[e.value.asArray().size];
+                for(int i = 0; i < bytes.length; i++) bytes[i] = (byte)e.value.asArray().get(i).asInt();
+                yield bytes;
             }
             case "points" -> {
                 Point2[] points = new Point2[e.value.asArray().size];
@@ -646,7 +685,7 @@ public class ParityRun{
                 }
                 case "loadout" -> {
                     rules.loadout = new Seq<>();
-                    for(var i : e.value.asObject()) rules.loadout.add(new ItemStack(content.item(i.key), i.value.asInt()));
+                    for(var i : e.value.asObject()) rules.loadout.add(new ItemStack(named(ContentType.item, i.key), i.value.asInt()));
                 }
                 default -> setField(rules, e.key, e.value);
             }
@@ -741,8 +780,10 @@ public class ParityRun{
     /** Every building, by the position of its center tile: its state, then the scenario's probes of its block. */
     static Object builds(){
         List<Building> builds = new ArrayList<>();
-        Groups.build.each(builds::add);
-        builds.sort(Comparator.<Building>comparingInt(b -> b.tile.y).thenComparingInt(b -> b.tile.x));
+        // From the tiles, row by row: Groups.build leaves out the blocks that don't update (a wall, a sorter).
+        for(Tile tile : world.tiles){
+            if(tile.build != null && tile.build.tile == tile) builds.add(tile.build);
+        }
         List<Object> out = new ArrayList<>();
         for(Building build : builds){
             Map<String, Object> r = new LinkedHashMap<>();
@@ -780,11 +821,27 @@ public class ParityRun{
             r.put("health", unit.health);
             r.put("shield", unit.shield);
             r.put("elevation", unit.elevation);
+            r.put("ai", ai(unit));
             if(unit.stack.amount > 0) r.put("stack", Map.of(unit.stack.item.name, unit.stack.amount));
             probe(r, unit.type.name, unit);
             out.add(r);
         }
         return out;
+    }
+
+    /** The class that drives the unit, and the one a command gave it: "CommandAI/MinerAI". */
+    static String ai(Unit unit){
+        UnitController controller = unit.controller();
+        String name = controller.getClass().getSimpleName();
+        if(controller instanceof CommandAI){
+            try{
+                Object commanded = field(CommandAI.class, "commandController").get(controller);
+                if(commanded != null) name += "/" + commanded.getClass().getSimpleName();
+            }catch(IllegalAccessException e){
+                throw new RuntimeException(e);
+            }
+        }
+        return name;
     }
 
     /** Every bullet, in the bullet group's order. */

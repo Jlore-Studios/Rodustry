@@ -1,0 +1,23 @@
+{
+  "about": "An oct that stays with the toughest unit of its side, then with the core once that unit is gone.",
+  "pending": "the world's tiles and buildings (world), units (units, ai), damage and bullets (bullets)",
+  "map": {"width": 40, "height": 32, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 5, "y": 5}
+  ],
+  "units": [
+    {"type": "oct", "x": 10, "y": 20, "ai": "DefenderAI"},
+    {"type": "fortress", "x": 26, "y": 10},
+    {"type": "dagger", "x": 14, "y": 16}
+  ],
+  "actions": [
+    {"tick": 100, "do": "unit", "unit": 1, "moveTo": [30, 24]},
+    {"tick": 400, "do": "killUnit", "unit": 1},
+    {"tick": 401, "do": "killUnit", "unit": 2}
+  ],
+  "ticks": 600,
+  "sample": 60,
+  "metrics": ["builds", "unitList", "bulletList", "rand"],
+  "probe": {"oct": ["controller().target", "vel.x", "vel.y"]}
+}

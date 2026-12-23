@@ -241,6 +241,7 @@ return {
 	end,
 
 	["the Rules fields Build reads have upstream's defaults, and buildRadius sums its parts"] = function()
+		Vars.init()
 		local rules: any = Rules.new()
 		assert.equal(rules.derelictRepair, true)
 		assert.equal(rules.polygonCoreProtection, false)
@@ -274,6 +275,16 @@ return {
 			tile.build.onDeconstructed = function(_self: any, unit: any)
 				seen.unit = unit
 			end
+			-- What Tile's swap asks of the building it takes out.
+			local build = tile.build
+			world:tile(5, 4).build.updateProximity = function(_self: any)
+				table.insert(seen, "neighbor")
+			end
+			for _, name in { "onRemoved", "removeFromProximity", "remove" } :: { string } do
+				build[name] = function(_self: any)
+					table.insert(seen, name)
+				end
+			end
 			local unit: any = {
 				getControllerName = function(_self: any): string
 					return "builder"
@@ -281,9 +292,13 @@ return {
 			}
 			assert.errors(function()
 				Build.beginBreak(unit, Team.sharded, 4, 4)
-			end, "not yet ported", "setBlock is the world write it reaches")
+			end, "not yet ported (ConstructBuild)", "the construct block's building is what it reaches")
 			assert.truthy(rawequal(seen.unit, unit), "the building was told, with its unit")
-			assert.equal(tile.build.dead, true, "and marked dead before the swap")
+			assert.equal(build.dead, true, "and marked dead before the swap")
+			assert.equal(seen[1], "onRemoved")
+			assert.equal(seen[2], "removeFromProximity")
+			assert.equal(seen[3], "remove", "the old building leaves before the new one is made")
+			assert.equal(seen[4], "neighbor", "and its neighbor hears of it")
 		end)
 
 		runCase(caseByName("open"), function(world: any)

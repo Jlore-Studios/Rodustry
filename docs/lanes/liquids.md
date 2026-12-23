@@ -20,38 +20,18 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
   `Conduit.getReplacement`.
   - `LiquidBuildings.spec` holds each method to Java by float bits. What a method calls on `Building` is given and
     logged on both sides, so it needs nothing from the world lane.
-  - Six parity worlds, all pending: `conduits`, `liquid-routers`, `pumps`, `extractors`, `liquid-reactions` and
-    `conduit-leaks`. **These haven't run in the port.** They wait for tiles and `Building`'s bodies.
+  - Eight parity worlds, all pending: `conduit-kinds`, `liquid-routers`, `pump-floors`, `extractor-floors`,
+    `liquid-reactions`, `liquid-mixing`, `conduit-leaks` and `liquid-bridges`. They check more than the api lane's
+    `conduits`, `pumps`, `extractors`, `conduits-mix` and `bridge-conduits` do: every pump on every floor, starved
+    extractors, dead ends and side entries. **None runs yet on `main`** (Needs).
+  - All but `liquid-reactions` agreed with Java, `rand` included, in a local merge that was never pushed: the world lane's
+    slice 2, `lane/distribution-03-storage`, `lane/bullets-02-damage`, the harness headless, `Logic` updating the
+    entity groups (`Groups.updatePooling()` first, or only `rand` differs) and leaks calling `Puddles.deposit`.
+    `liquid-reactions` also needs `onDestroyed`, `splashLiquid` and flying fireballs; `liquid-mixing` stops before that.
   - Mutants that survive: `drawBool`'s argument (drawing), `+ 2` as `- 2` before a `% 4`, roundings of a constant no
     float falls between, `f32(size * 2)`, and a few single roundings that a later step rounds again.
 - Slice 2 also seeds the rolls of `ConsumeItems.spec`'s `ConsumeItemExplode` case, which passed or failed by the order the
   specs ran in.
-
-## Handover, 2026-12-23
-
-Pushed for the session that takes this lane over. Nothing else is unpushed.
-
-- **The worlds have run, but only in a local merge that was never pushed:** this branch, `lane/world-02-building-behavior`
-  at 8618860, `lane/distribution-03-storage` and `lane/bullets-02-damage`, plus the patches below. There `conduits`,
-  `liquid-routers`, `pumps`, `extractors`, `conduit-leaks`, `liquid-mixing` and `liquid-bridges` agreed with Java,
-  `rand` included, with no change to this lane's code. Run them again on the real merge before `settle`.
-- `liquid-reactions` doesn't pass: a conduit burns up, which needs `onDestroyed`, `splashLiquid` and flying fireballs.
-  `liquid-mixing` is the same world stopped before that.
-- `liquids-bridge.patch`, beside this file, is `LiquidBridgeBuild`, whole. Apply it with
-  `git apply docs/lanes/liquids-bridge.patch` once `ItemBridge.ItemBridgeBuild` is in the tree, and delete it. Without
-  that class the module can't load, so it isn't applied here.
-- What the local merge patched, all outside this lane:
-  - `BuildingComp.recache` errored when headless. Java's does nothing then, and `ConduitBuild.onProximityUpdate` calls
-    it. The world lane hasn't been told: the message was never sent.
-  - `tools/parity/lib.luau` didn't set `Vars.headless = true`, as `ParityRun` does.
-  - `Logic.update` didn't call `Groups.updatePooling()` or update the groups. Without the pooling, only `rand` differs.
-  - `moveLiquidForward`'s leak wasn't connected to `Puddles.deposit`, and `PowerSourceBuild` and `WallBuild` were missing.
-- Asked by the coordinator on pull request 75, **not done**:
-  - `conduits`, `extractors` and `pumps` clash with the api lane's on `main`: keep the api lane's, and rename this lane's
-    where they check something more. `main` also has `conduits-mix`, `bridge-conduits` and `bridge-conduit-reinforced`,
-    to compare with `liquid-mixing` and `liquid-bridges`.
-  - Merge `train/1223-0325`, take its `ProductionBuildings.spec` with the `ConduitBuild` case working, run Loop 2, take
-    `pending` off what passes, and push once without the skip tag.
 
 ## Decisions
 
@@ -64,21 +44,21 @@ Pushed for the session that takes this lane over. Nothing else is unpushed.
 
 ## Next
 
-1. `LiquidBridgeBuild` and its parity world (`liquid-bridges`), once `lane/distribution-02-bridges` is green. It extends
-   that lane's `ItemBridgeBuild`.
-2. When the world lane's `Building` lands: run the parity worlds, fix what differs, `lune run tools/parity settle`, and
-   take the stand-in `onProximityUpdate` out of `LiquidBuildings.spec` (it goes unused by itself).
+1. Slice 3: `LiquidBridgeBuild`, on the distribution lane's `ItemBridgeBuild` (`lane/distribution-03-storage`, complete
+   but not on `main`). It is written: commit 2f5797e has it as `docs/lanes/liquids-bridge.patch`.
+2. When the pieces under Needs land: run the parity worlds, fix what differs, and `lune run tools/parity settle`.
 3. Drawing, on the view lane's `Draw` and `Drawf`.
 4. The consumers' `build(Building, Table)`, on the ui lane's tables.
 5. The liquid bars' contents, on `Core.bundle` and the ui lane's `Bar`.
 
 ## Needs
 
-- **world** (its slice 2): `Tile`'s writes, `Building`'s update, proximity, `dumpLiquid`, `moveLiquid`,
-  `moveLiquidForward`, `relativeTo`, `nearby`, `front`, `back`, `timer`, `sleep` and `noSleep`.
-- **distribution**: `ItemBridgeBuild` and `Autotiler.buildBlending`.
-- **power**: `GameState.envAttrs`, which `Attribute.env()` reads, and the power graph for the powered pumps.
-- **entities**: `Puddles.deposit`, for conduits that leak.
+- **distribution**: `lane/distribution-03-storage` on `main`: `ItemBridgeBuild`, `Autotiler.buildBlending`, the liquid,
+  item and power sources, and a `Building.recache` that does nothing headless. `ProductionBuildings.spec`'s "rotated
+  output" runs whole with it; checked on a local merge.
+- **game**: `Logic.updateEntities`. No world's buildings update without it.
+- **api**: the parity harness headless, as `ParityRun` is.
+- **entities, bullets**: `Puddles.deposit` for conduits that leak, and fires.
 - **view**: `Effect.at`, `Draw` and `Drawf`.
 - **ui**: tables and `Bar`.
 

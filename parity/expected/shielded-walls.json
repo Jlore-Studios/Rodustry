@@ -1,0 +1,54 @@
+{"scenario": "shielded-walls", "samples": [
+{"tick": 0, "builds": [
+  {"at": "9,8", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,8", "block": "shielded-wall", "team": "sharded", "rotation": 0, "health": 4160.0, "efficiency": 0.0, "power": 0.0, "shield": 60.0, "shieldRadius": 0.0, "breakTimer": 0.0, "hit": 0.0},
+  {"at": "10,12", "block": "shielded-wall", "team": "sharded", "rotation": 0, "health": 4160.0, "efficiency": 0.0, "power": 0.0, "shield": 60.0, "shieldRadius": 0.0, "breakTimer": 0.0, "hit": 0.0}], "bulletList": [], "rand": "c80f009cd532dbfd,0b86d4640c4c5ec2"},
+{"tick": 60, "builds": [
+  {"at": "9,8", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,8", "block": "shielded-wall", "team": "sharded", "rotation": 0, "health": 3990.0, "efficiency": 1.0, "power": 1.0, "shield": 0.0, "shieldRadius": 0.021134697, "breakTimer": 570.0, "hit": 0.0},
+  {"at": "10,12", "block": "shielded-wall", "team": "sharded", "rotation": 0, "health": 4160.0, "efficiency": 0.0, "power": 0.0, "shield": 60.0, "shieldRadius": 0.0, "breakTimer": 0.0, "hit": 0.0}], "bulletList": [], "rand": "2116e9af62ec6847,1c18d4a13f061286"},
+{"tick": 120, "builds": [
+  {"at": "9,8", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,8", "block": "shielded-wall", "team": "sharded", "rotation": 0, "health": 3700.0, "efficiency": 1.0, "power": 1.0, "shield": 0.0, "shieldRadius": 9.8618075E-6, "breakTimer": 510.0, "hit": 0.0},
+  {"at": "10,12", "block": "shielded-wall", "team": "sharded", "rotation": 0, "health": 4160.0, "efficiency": 0.0, "power": 0.0, "shield": 60.0, "shieldRadius": 0.0, "breakTimer": 0.0, "hit": 0.0}], "bulletList": [], "rand": "c847a05646039912,d59835cd262095a3"},
+{"tick": 180, "builds": [
+  {"at": "9,8", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,8", "block": "shielded-wall", "team": "sharded", "rotation": 0, "health": 3690.0, "efficiency": 1.0, "power": 1.0, "shield": 0.0, "shieldRadius": 4.6016857E-9, "breakTimer": 450.0, "hit": 0.0},
+  {"at": "10,12", "block": "shielded-wall", "team": "sharded", "rotation": 0, "health": 4160.0, "efficiency": 0.0, "power": 0.0, "shield": 60.0, "shieldRadius": 0.0, "breakTimer": 0.0, "hit": 0.0}], "bulletList": [], "rand": "e85eda39f8ccc667,0284da4651733cdf"},
+{"tick": 240, "builds": [
+  {"at": "9,8", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,8", "block": "shielded-wall", "team": "sharded", "rotation": 0, "health": 3540.0, "efficiency": 1.0, "power": 1.0, "shield": 0.0, "shieldRadius": 2.1472238E-12, "breakTimer": 390.0, "hit": 0.0},
+  {"at": "10,12", "block": "shielded-wall", "team": "sharded", "rotation": 0, "health": 4160.0, "efficiency": 0.0, "power": 0.0, "shield": 60.0, "shieldRadius": 0.0, "breakTimer": 0.0, "hit": 0.0}], "bulletList": [], "rand": "18f89206ab8d95cf,63490546b8acc59b"},
+{"tick": 300, "builds": [
+  {"at": "9,8", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,8", "block": "shielded-wall", "team": "sharded", "rotation": 0, "health": 3530.0, "efficiency": 1.0, "power": 1.0, "shield": 0.0, "shieldRadius": 1.0019309E-15, "breakTimer": 330.0, "hit": 0.0},
+  {"at": "10,12", "block": "shielded-wall", "team": "sharded", "rotation": 0, "health": 4160.0, "efficiency": 0.0, "power": 0.0, "shield": 60.0, "shieldRadius": 0.0, "breakTimer": 0.0, "hit": 0.0}], "bulletList": [], "rand": "fdd37d2c6df14b5c,33181a7815f713ed"},
+{"tick": 360, "builds": [
+  {"at": "9,8", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,8", "block": "shielded-wall", "team": "sharded", "rotation": 0, "health": 3240.0, "efficiency": 1.0, "power": 1.0, "shield": 0.0, "shieldRadius": 4.6751783E-19, "breakTimer": 270.0, "hit": 0.0},
+  {"at": "10,12", "block": "shielded-wall", "team": "sharded", "rotation": 0, "health": 4160.0, "efficiency": 0.0, "power": 0.0, "shield": 60.0, "shieldRadius": 0.0, "breakTimer": 0.0, "hit": 0.0}], "bulletList": [], "rand": "9f604f479b1e610d,3bff6d9755823bce"},
+{"tick": 420, "builds": [
+  {"at": "9,8", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,8", "block": "shielded-wall", "team": "sharded", "rotation": 0, "health": 3230.0, "efficiency": 1.0, "power": 1.0, "shield": 0.0, "shieldRadius": 2.1815167E-22, "breakTimer": 210.0, "hit": 0.0},
+  {"at": "10,12", "block": "shielded-wall", "team": "sharded", "rotation": 0, "health": 4160.0, "efficiency": 0.0, "power": 0.0, "shield": 60.0, "shieldRadius": 0.0, "breakTimer": 0.0, "hit": 0.0}], "bulletList": [], "rand": "c6255513769218ab,280b3f3e933007f5"},
+{"tick": 480, "builds": [
+  {"at": "9,8", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,8", "block": "shielded-wall", "team": "sharded", "rotation": 0, "health": 3080.0, "efficiency": 1.0, "power": 1.0, "shield": 0.0, "shieldRadius": 1.0179324E-25, "breakTimer": 150.0, "hit": 0.0},
+  {"at": "10,12", "block": "shielded-wall", "team": "sharded", "rotation": 0, "health": 4160.0, "efficiency": 0.0, "power": 0.0, "shield": 60.0, "shieldRadius": 0.0, "breakTimer": 0.0, "hit": 0.0}], "bulletList": [], "rand": "4a52d7a6a7454a49,606af9ca6737686e"},
+{"tick": 540, "builds": [
+  {"at": "9,8", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,8", "block": "shielded-wall", "team": "sharded", "rotation": 0, "health": 2930.0, "efficiency": 1.0, "power": 1.0, "shield": 0.0, "shieldRadius": 4.749845E-29, "breakTimer": 90.0, "hit": 0.0},
+  {"at": "10,12", "block": "shielded-wall", "team": "sharded", "rotation": 0, "health": 4160.0, "efficiency": 0.0, "power": 0.0, "shield": 60.0, "shieldRadius": 0.0, "breakTimer": 0.0, "hit": 0.0}], "bulletList": [], "rand": "debb7beadfe995e5,83f50adf9b073a7e"},
+{"tick": 600, "builds": [
+  {"at": "9,8", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,8", "block": "shielded-wall", "team": "sharded", "rotation": 0, "health": 2640.0, "efficiency": 1.0, "power": 1.0, "shield": 0.0, "shieldRadius": 2.2163577E-32, "breakTimer": 30.0, "hit": 0.0},
+  {"at": "10,12", "block": "shielded-wall", "team": "sharded", "rotation": 0, "health": 4160.0, "efficiency": 0.0, "power": 0.0, "shield": 60.0, "shieldRadius": 0.0, "breakTimer": 0.0, "hit": 0.0}], "bulletList": [], "rand": "d04ee5749fb786ac,488df0305e49292d"},
+{"tick": 660, "builds": [
+  {"at": "9,8", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,8", "block": "shielded-wall", "team": "sharded", "rotation": 0, "health": 2518.0, "efficiency": 1.0, "power": 1.0, "shield": 0.0, "shieldRadius": 0.110327855, "breakTimer": 584.0, "hit": 0.0},
+  {"at": "10,12", "block": "shielded-wall", "team": "sharded", "rotation": 0, "health": 4160.0, "efficiency": 0.0, "power": 0.0, "shield": 60.0, "shieldRadius": 0.0, "breakTimer": 0.0, "hit": 0.0}], "bulletList": [], "rand": "ea6d1b8e6ddec9ee,74f8ced0437a776d"},
+{"tick": 720, "builds": [
+  {"at": "9,8", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,8", "block": "shielded-wall", "team": "sharded", "rotation": 0, "health": 2368.0, "efficiency": 1.0, "power": 1.0, "shield": 0.0, "shieldRadius": 5.148083E-5, "breakTimer": 524.0, "hit": 0.0},
+  {"at": "10,12", "block": "shielded-wall", "team": "sharded", "rotation": 0, "health": 4160.0, "efficiency": 0.0, "power": 0.0, "shield": 60.0, "shieldRadius": 0.0, "breakTimer": 0.0, "hit": 0.0}], "bulletList": [], "rand": "f46b4bca9fce9d63,599ddb619d6b4a62"}
+]}

@@ -3,12 +3,14 @@
 -- The parity harness's command line (parity/README.md):
 --   lune run tools/parity check [name ...]   run the scenarios in the port and compare with parity/expected/
 --   lune run tools/parity settle [name ...]  the same, and take the "pending" off each one that agrees now
+--   lune run tools/parity coverage           the block classes and AI types with a scenario, and those without
 --   lune run tools/parity luau <name>        print the port's digest of one scenario
 -- A name may end in * ("turret-*"). check fails on a scenario that disagrees, and on one marked pending that doesn't.
 -- tools/parity/run.sh writes parity/expected/ from real Mindustry first.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local json = require("./json")
+local coverage = require("@self/coverage")
 local digest = require("@self/digest")
 local lib = require("@self/lib")
 
@@ -75,12 +77,25 @@ if command == "check" or command == "settle" then
 			.. `{counts.fail} failing`
 	)
 	process.exit(if counts.fail + counts.stale == 0 then 0 else 1)
+elseif command == "coverage" then
+	local digests = {}
+	for _, name in names({}) do
+		digests[name] = { scenario = read(`{SCENARIOS}/{name}.json`), java = read(`{EXPECTED}/{name}.json`) }
+	end
+	local report = coverage.report(digests, coverage.classes())
+	for _, part in { { "block classes", report.blocks }, { "AI types", report.ai } } :: { any } do
+		local missing, total = coverage.missing(part[2]), 0
+		for _ in part[2] do
+			total += 1
+		end
+		print(`{part[1]}: {total - #missing} of {total} covered. Without a scenario: {table.concat(missing, " ")}`)
+	end
 elseif command == "luau" and process.args[2] then
 	local name = process.args[2]
 	for _, sample in lib.run(name, read(`{SCENARIOS}/{name}.json`)).samples do
 		print(lib.show(sample))
 	end
 else
-	print("usage: lune run tools/parity check|settle [name ...] | lune run tools/parity luau <name>")
+	print("usage: lune run tools/parity check|settle [name ...] | coverage | luau <name>")
 	process.exit(2)
 end

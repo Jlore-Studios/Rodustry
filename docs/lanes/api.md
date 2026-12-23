@@ -20,22 +20,38 @@ agree with Java, run `lune run tools/parity settle` and commit what it changes.
    - Pending scenarios, `settle`, and `run.sh <name>`. Ten scenarios, one passing (`wave-countdown`).
    - `Time.nanos()` and `millis()` count frames, so classes that read them port as they are.
 
+2. `lane/api-02-scenarios`: scenarios for distribution, sandbox, storage, production, heat, liquids and power.
+   - `lune run tools/parity coverage` lists the block classes and AI types without one. A block that never changes, or
+     that no probe names, doesn't count.
+   - `sh tools/parity/steady.sh` checks that Java's digests don't depend on the order of the run or on identity hashes.
+
+3. `lane/api-03-scenarios-units`: scenarios for defense, turrets, payloads, units, campaign, logic and the AI types.
+   - Every block class and AI type has one, and `tests/Parity.spec.luau` holds that. The exceptions, with reasons, are
+     `coverage.EXEMPT`.
+   - A run starts with `Lightning.lastSeed` at 0 and `GlobalVars.rand` seeded, on both sides. It leaves `Vars.world` as
+     it found it.
+   - A name Mindustry doesn't know (a command, a stance, an item) is an error in Java too, not a null.
+   - `Host.frame` no longer runs the pathfinders: they make their pass inside the update (`PathClock`).
+
 ## Next
 
-1. Scenarios, one per block class and AI type, family by family, with a check that lists the classes none covers.
-2. The API: worlds, intents, snapshots, events, content filter, presets, appearance, schematics (docs/API.md).
-3. `bench/`: the runner and its scenarios, once worlds run.
+1. The API: worlds, intents, snapshots, events, content filter, presets, appearance, schematics (docs/API.md). First
+   the host's application, which keeps the listeners and runs `Core.app`'s posted tasks at the start of a frame.
+2. `bench/`: the runner and its scenarios, once worlds run.
 
 ## Needs
 
 - `world`: `Vars.world` made by `Vars.init()`, `World.beginMapLoad` and `endMapLoad`, `Tile.setFloor`, `setOverlay`,
-  `setBlock` and `remove`. Then `needsWorld` in `tools/parity/lib.luau` goes.
+  `setBlock` and `remove`. Then `needsWorld` in `tools/parity/lib.luau` goes. `BuildingComp`'s `tmpTiles` and `Tile`'s
+  `tileSet` as an `OrderedSet`: Java's order there is by identity hash, so arbitrary, and the harness gives Java
+  insertion order (parity/README.md, "What a run holds still"). An `ObjectSet` would put `proximity` in another order.
 - `entities`: a way to set `EntityGroup`'s last id back to 0, as ParityRun does. The harness then clears the groups and
   their pools between scenarios (`lib.run` marks the place). `Vars.asyncCore` with `begin()` and `end_()`.
-- `pathfinding`: `Vars.pathfinder` and `Vars.controlPath`, whose `run()` is one turn of the Java thread's loop, no
-  thread and no sleep. `ControlPathfinder.run`'s `lastInvalidCheck` becomes a field. `game`: the same for
-  `Vars.fogControl`: `run()` is `updateStatic()` and `updateDynamic()` where they have events.
-- `arc`: `Core.app.post()`, whose tasks `Host.frame` should run first in a frame.
+- `pathfinding`: `Vars.pathfinder` and `Vars.controlPath` made by `Vars.init()`. Java's control pathfinder takes a turn
+  every second frame, the other one every frame.
+- `game`: `Vars.fogControl`, whose `run()` is `updateStatic()` and `updateDynamic()` where they have events, no threads.
+- `bullets`: `Lightning.lastSeed` as a field of the module, for a run to reset.
+- `logic`: `LogicBlock.compress(code, links)` as it is, and a processor that takes its buffer as a config.
 
 ## Open problems
 

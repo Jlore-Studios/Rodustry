@@ -14,6 +14,7 @@ local Fill = require("../../src/core/arc/graphics/g2d/Fill")
 local json = require("../../tools/json")
 local Lines = require("../../src/core/arc/graphics/g2d/Lines")
 local Num = require("../../src/core/java/Num")
+local TextureRegion = require("../../src/core/arc/graphics/g2d/TextureRegion")
 
 local f32 = Num.f32
 
@@ -57,8 +58,7 @@ end
 local function vertices(list: any): { { any } }
 	local out = {}
 	for i = 0, list.count - 1 do
-		local source = list:source(i)
-		local texture = if list:kind(i) == DrawList.SPRITE then source.texture else source
+		local texture = list:source(i)
 		local command: { any } = { "q", texture.name, 0, drawn.blendName(list:blend(i)), list:mixColor(i) }
 		for n = 0, 3 do
 			for _, value in { list:corner(i, n) } do
@@ -71,6 +71,29 @@ local function vertices(list: any): { { any } }
 end
 
 return {
+	["a sprite keeps the part of the texture it was drawn with"] = function()
+		local list = drawn.setup()
+		Draw.reset()
+		local wide = Core.atlas:find("wide")
+		local scratch = TextureRegion.new(wide)
+		list:begin()
+		Draw.sort(true)
+		scratch:set(0.25, 0, 0.5, 1)
+		Draw.rect(scratch, 0, 0, 8, 8)
+		-- Upstream cuts its scratch regions again for the next draw.
+		scratch:set(Core.atlas:find("plain"))
+		scratch:set(0, 0.5, 1, 0.75)
+		Draw.rect(scratch, 0, 0, 8, 8)
+		Draw.sort(false)
+		list:finish()
+		assert.equal(list:source(0).name, "wide")
+		assert.equal({ list:uv(0) }, { 0.25, 0, 0.5, 1 })
+		local _, _, _, u, v = list:corner(0, 2)
+		assert.equal({ u, v }, { 0.5, 0 })
+		assert.equal(list:source(1).name, "plain")
+		assert.equal({ list:uv(1) }, { 0, 0.5, 1, 0.75 })
+	end,
+
 	["draws sort by layer as upstream's SpriteBatch sorts them"] = function()
 		local list = drawn.setup()
 		local failures = {}
@@ -122,6 +145,7 @@ return {
 		assert.equal(list.count, 2)
 		assert.equal(list:kind(0), DrawList.SPRITE)
 		assert.equal(list:source(0).name, "wide")
+		assert.equal({ list:uv(0) }, { 0, 0, 1, 1 })
 		assert.equal(list:layer(0), 30)
 		assert.truthy(list:blend(0) == Blending.additive)
 		assert.equal({ list:rect(0) }, { 10, 20, 64, 16, 90 })

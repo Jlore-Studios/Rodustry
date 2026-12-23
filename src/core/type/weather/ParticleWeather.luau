@@ -1,12 +1,13 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/weather/ParticleWeather.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no drawing, and no wind on units yet.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no drawing.
 
 -- Weather drawn as particles, a noise texture or both: snow, a sandstorm, fog.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": load, drawOver and the textures they keep
--- (region, noise) are rendering, and update's wind, which pushes every unit when it blows hard enough, waits for units.
+-- Partial (port/status.json): load, drawOver and the textures they keep (region, noise) error "not yet ported"
+-- (rendering).
 local Color = require("../../arc/graphics/Color")
+local Groups = require("../../gen/Groups")
 local Num = require("../../java/Num")
 local Time = require("../../arc/util/Time")
 local Weather = require("../Weather")
@@ -75,8 +76,11 @@ end
 function ParticleWeather.update(self: ParticleWeather, state: any)
 	local speed = f32(f32(self.force * state.intensity) * Time.delta)
 	if speed > MIN_WIND then
-		-- Every unit takes an impulse of the wind vector times the speed.
-		notPorted("units")
+		local windx, windy = f32(state.windVector.x * speed), f32(state.windVector.y * speed)
+
+		for _, unit in Groups.unit do
+			unit:impulse(windx, windy)
+		end
 	end
 end
 

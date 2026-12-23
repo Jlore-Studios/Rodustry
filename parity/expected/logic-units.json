@@ -1,0 +1,118 @@
+{"scenario": "logic-units", "samples": [
+{"tick": 0, "builds": [
+  {"at": "5,5", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 0.0, "accumulator": 0.0, "ipt": 8, "links.size": 0, "executor.counter.numval": 0.0},
+  {"at": "14,5", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 0.0, "accumulator": 0.0, "ipt": 8, "links.size": 0, "executor.counter.numval": 0.0},
+  {"at": "10,10", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 0.0, "items": {"copper": 100}},
+  {"at": "18,12", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 0.0, "accumulator": 0.0, "ipt": 8, "links.size": 0, "executor.counter.numval": 0.0}], "unitList": [
+  {"type": "flare", "team": "sharded", "x": 144.0, "y": 144.0, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "flag": 0.0},
+  {"type": "mono", "team": "sharded", "x": 112.0, "y": 64.0, "rotation": 0.0, "health": 100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "stack.amount": 0, "mineTile": null},
+  {"type": "poly", "team": "sharded", "x": 160.0, "y": 128.0, "rotation": 0.0, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "plans.size": 0}], "rand": "b463e00d661948c3,6b05d8b2ad42be66", "cores": {"sharded": {"copper": 100}}},
+{"tick": 40, "builds": [
+  {"at": "5,5", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 0, "executor.counter.numval": 4.0},
+  {"at": "14,5", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 1, "executor.counter.numval": 8.0},
+  {"at": "10,10", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 95}},
+  {"at": "18,12", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 0, "executor.counter.numval": 4.0},
+  {"at": "24,14", "block": "build1", "team": "sharded", "rotation": 0, "health": 10.0, "efficiency": 1.0}], "unitList": [
+  {"type": "flare", "team": "sharded", "x": 165.69362, "y": 174.67522, "rotation": 150.22269, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "flag": 7.0},
+  {"type": "mono", "team": "sharded", "x": 147.14128, "y": 51.17667, "rotation": 346.1232, "health": 100.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "stack": {"copper": 1}, "stack.amount": 1, "mineTile": "20,6"},
+  {"type": "poly", "team": "sharded", "x": 164.44684, "y": 123.8039, "rotation": 336.80954, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "plans.size": 1}], "rand": "6fe50c56a0087f67,cd48c72f58f7f3c9", "cores": {"sharded": {"copper": 95}}},
+{"tick": 80, "builds": [
+  {"at": "5,5", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 0, "executor.counter.numval": 5.0},
+  {"at": "14,5", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 1, "executor.counter.numval": 2.0},
+  {"at": "10,10", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 94}},
+  {"at": "18,12", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 0, "executor.counter.numval": 4.0},
+  {"at": "24,14", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0}], "unitList": [
+  {"type": "flare", "team": "sharded", "x": 113.13372, "y": 165.64157, "rotation": 238.20712, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "flag": 7.0},
+  {"type": "mono", "team": "sharded", "x": 143.11841, "y": 51.76107, "rotation": 347.44012, "health": 100.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "stack": {"copper": 2}, "stack.amount": 2, "mineTile": "20,6"},
+  {"type": "poly", "team": "sharded", "x": 162.61798, "y": 124.9017, "rotation": 337.06134, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "plans.size": 0}], "rand": "57ed4a6c8bad715f,b694c95a1a0625fc", "cores": {"sharded": {"copper": 94}}},
+{"tick": 120, "builds": [
+  {"at": "5,5", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 0, "executor.counter.numval": 6.0},
+  {"at": "14,5", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 1, "executor.counter.numval": 4.0},
+  {"at": "10,10", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 94}},
+  {"at": "18,12", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 0, "executor.counter.numval": 4.0},
+  {"at": "24,14", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0}], "unitList": [
+  {"type": "flare", "team": "sharded", "x": 120.97073, "y": 115.209175, "rotation": 324.91364, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "flag": 7.0},
+  {"type": "mono", "team": "sharded", "x": 144.15657, "y": 53.342285, "rotation": 341.3662, "health": 100.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "stack": {"copper": 4}, "stack.amount": 4, "mineTile": "20,6"},
+  {"type": "poly", "team": "sharded", "x": 163.61226, "y": 126.37799, "rotation": 337.06134, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "plans.size": 0}], "rand": "4a52d7a6a7454a49,606af9ca6737686e", "cores": {"sharded": {"copper": 94}}},
+{"tick": 160, "builds": [
+  {"at": "5,5", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 0, "executor.counter.numval": 7.0},
+  {"at": "14,5", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 1, "executor.counter.numval": 8.0},
+  {"at": "10,10", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 94}},
+  {"at": "18,12", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 0, "executor.counter.numval": 4.0},
+  {"at": "24,14", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0}], "unitList": [
+  {"type": "flare", "team": "sharded", "x": 172.9247, "y": 119.04295, "rotation": 56.374706, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "flag": 7.0},
+  {"type": "mono", "team": "sharded", "x": 145.96056, "y": 53.03576, "rotation": 340.26773, "health": 100.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "stack": {"copper": 5}, "stack.amount": 5, "mineTile": "20,6"},
+  {"type": "poly", "team": "sharded", "x": 164.81065, "y": 125.71176, "rotation": 337.06134, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "plans.size": 0}], "rand": "15f2a6b852c9b868,b99d4330552dbda4", "cores": {"sharded": {"copper": 94}}},
+{"tick": 200, "builds": [
+  {"at": "5,5", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 0, "executor.counter.numval": 8.0},
+  {"at": "14,5", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 1, "executor.counter.numval": 2.0},
+  {"at": "10,10", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 94}},
+  {"at": "18,12", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 0, "executor.counter.numval": 4.0},
+  {"at": "24,14", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0}], "unitList": [
+  {"type": "flare", "team": "sharded", "x": 169.64963, "y": 170.46104, "rotation": 138.92798, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "flag": 7.0},
+  {"type": "mono", "team": "sharded", "x": 145.61562, "y": 51.27546, "rotation": 347.17194, "health": 100.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "stack": {"copper": 7}, "stack.amount": 7, "mineTile": "20,6"},
+  {"type": "poly", "team": "sharded", "x": 163.59045, "y": 124.411255, "rotation": 337.06134, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "plans.size": 0}], "rand": "1c0b4347d0fb8d57,aa55fae73af15529", "cores": {"sharded": {"copper": 94}}},
+{"tick": 240, "builds": [
+  {"at": "5,5", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 0, "executor.counter.numval": 9.0},
+  {"at": "14,5", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 1, "executor.counter.numval": 4.0},
+  {"at": "10,10", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 102}},
+  {"at": "18,12", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 0, "executor.counter.numval": 4.0},
+  {"at": "24,14", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0}], "unitList": [
+  {"type": "flare", "team": "sharded", "x": 117.780945, "y": 171.14886, "rotation": 229.03816, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "flag": 7.0},
+  {"type": "mono", "team": "sharded", "x": 127.43644, "y": 59.03227, "rotation": 341.28397, "health": 100.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "stack.amount": 0, "mineTile": "20,6"},
+  {"type": "poly", "team": "sharded", "x": 162.22382, "y": 125.57273, "rotation": 337.06134, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "plans.size": 0}], "rand": "7fe472c6ee3f03aa,d4b20422af48d3b3", "cores": {"sharded": {"copper": 102}}},
+{"tick": 280, "builds": [
+  {"at": "5,5", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 0, "executor.counter.numval": 10.0},
+  {"at": "14,5", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 1, "executor.counter.numval": 8.0},
+  {"at": "10,10", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 102}},
+  {"at": "18,12", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 0, "executor.counter.numval": 4.0},
+  {"at": "24,14", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0}], "unitList": [
+  {"type": "flare", "team": "sharded", "x": 115.886, "y": 120.12967, "rotation": 313.06815, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "flag": 7.0},
+  {"type": "mono", "team": "sharded", "x": 147.58214, "y": 53.944126, "rotation": 334.4208, "health": 100.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "stack": {"copper": 2}, "stack.amount": 2, "mineTile": "20,6"},
+  {"type": "poly", "team": "sharded", "x": 163.42467, "y": 126.90488, "rotation": 337.06134, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "plans.size": 0}], "rand": "0626b1be2c726b8a,d26445a292f18c38", "cores": {"sharded": {"copper": 102}}},
+{"tick": 320, "builds": [
+  {"at": "5,5", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 0, "executor.counter.numval": 11.0},
+  {"at": "14,5", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 1, "executor.counter.numval": 2.0},
+  {"at": "10,10", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 102}},
+  {"at": "18,12", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 0, "executor.counter.numval": 4.0},
+  {"at": "24,14", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0}], "unitList": [
+  {"type": "flare", "team": "sharded", "x": 167.54944, "y": 114.55639, "rotation": 43.02314, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "flag": 7.0},
+  {"type": "mono", "team": "sharded", "x": 144.87909, "y": 55.597977, "rotation": 333.3214, "health": 100.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "stack": {"copper": 3}, "stack.amount": 3, "mineTile": "20,6"},
+  {"type": "poly", "team": "sharded", "x": 164.72112, "y": 125.66559, "rotation": 337.06134, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "plans.size": 0}], "rand": "54821ce7b953623c,d0bf25187e4f67a3", "cores": {"sharded": {"copper": 102}}},
+{"tick": 360, "builds": [
+  {"at": "5,5", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 0, "executor.counter.numval": 1.0},
+  {"at": "14,5", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 1, "executor.counter.numval": 4.0},
+  {"at": "10,10", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 102}},
+  {"at": "18,12", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 0, "executor.counter.numval": 4.0},
+  {"at": "24,14", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0}], "unitList": [
+  {"type": "flare", "team": "sharded", "x": 174.26326, "y": 165.07771, "rotation": 127.114624, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "flag": 7.0},
+  {"type": "mono", "team": "sharded", "x": 144.03893, "y": 54.031666, "rotation": 339.2985, "health": 100.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "stack": {"copper": 5}, "stack.amount": 5, "mineTile": "20,6"},
+  {"type": "poly", "team": "sharded", "x": 163.21721, "y": 124.71654, "rotation": 337.06134, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "plans.size": 0}], "rand": "5f85be53da01073e,4ff22f8630b33252", "cores": {"sharded": {"copper": 102}}},
+{"tick": 400, "builds": [
+  {"at": "5,5", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 0, "executor.counter.numval": 2.0},
+  {"at": "14,5", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 1, "executor.counter.numval": 8.0},
+  {"at": "10,10", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 102}},
+  {"at": "18,12", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 0, "executor.counter.numval": 4.0},
+  {"at": "24,14", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0}], "unitList": [
+  {"type": "flare", "team": "sharded", "x": 123.376396, "y": 175.54237, "rotation": 217.05226, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "flag": 7.0},
+  {"type": "mono", "team": "sharded", "x": 143.9195, "y": 54.06815, "rotation": 339.32547, "health": 100.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "stack": {"copper": 6}, "stack.amount": 6, "mineTile": "20,6"},
+  {"type": "poly", "team": "sharded", "x": 162.01389, "y": 126.02073, "rotation": 337.06134, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "plans.size": 0}], "rand": "be081f216207f385,a43b236d151db0e9", "cores": {"sharded": {"copper": 102}}},
+{"tick": 440, "builds": [
+  {"at": "5,5", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 0, "executor.counter.numval": 3.0},
+  {"at": "14,5", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 1, "executor.counter.numval": 1.0},
+  {"at": "10,10", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 102}},
+  {"at": "18,12", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 0, "executor.counter.numval": 4.0},
+  {"at": "24,14", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0}], "unitList": [
+  {"type": "flare", "team": "sharded", "x": 111.89162, "y": 125.79509, "rotation": 301.2708, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "flag": 7.0},
+  {"type": "mono", "team": "sharded", "x": 138.66678, "y": 57.963, "rotation": 334.96667, "health": 100.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "stack": {"copper": 8}, "stack.amount": 8, "mineTile": "20,6"},
+  {"type": "poly", "team": "sharded", "x": 163.76471, "y": 127.011765, "rotation": 337.06134, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "plans.size": 0}], "rand": "74eff17032721c5d,d7e74000fc410e28", "cores": {"sharded": {"copper": 102}}},
+{"tick": 480, "builds": [
+  {"at": "5,5", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 0, "executor.counter.numval": 4.0},
+  {"at": "14,5", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 1, "executor.counter.numval": 3.0},
+  {"at": "10,10", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 110}},
+  {"at": "18,12", "block": "logic-processor", "team": "sharded", "rotation": 0, "health": 190.0, "efficiency": 1.0, "accumulator": 8.0, "ipt": 8, "links.size": 0, "executor.counter.numval": 4.0},
+  {"at": "24,14", "block": "copper-wall", "team": "sharded", "rotation": 0, "health": 320.0, "efficiency": 0.0}], "unitList": [
+  {"type": "flare", "team": "sharded", "x": 161.59175, "y": 110.63911, "rotation": 31.24893, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "flag": 7.0},
+  {"type": "mono", "team": "sharded", "x": 148.16772, "y": 52.796585, "rotation": 337.93332, "health": 100.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "stack": {"copper": 1}, "stack.amount": 1, "mineTile": "20,6"},
+  {"type": "poly", "team": "sharded", "x": 164.96126, "y": 125.604324, "rotation": 337.06134, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "LogicAI", "plans.size": 0}], "rand": "9abfbcc828c3ba47,2067e2c3c31fb4ed", "cores": {"sharded": {"copper": 110}}}
+]}

@@ -61,7 +61,12 @@ function plain(v: any): any
 		end
 		return v
 	elseif type(v) == "buffer" then
-		error("a buffer: probe a method that reads it instead", 0)
+		-- A byte[]: Java's bytes are signed.
+		local bytes = {}
+		for i = 0, buffer.len(v) - 1 do
+			table.insert(bytes, buffer.readi8(v, i))
+		end
+		return bytes
 	elseif type(v) ~= "table" then
 		return v
 	end
@@ -101,6 +106,52 @@ function plain(v: any): any
 	return { class = "table" }
 end
 digest.plain = plain
+
+-- The AI classes a unit can be driven by, by class. One that isn't ported yet can't be driving a unit.
+local aiNames: { [any]: string }? = nil
+digest.AI_TYPES = {
+	"AssemblerAI",
+	"BoostAI",
+	"BuilderAI",
+	"CargoAI",
+	"CommandAI",
+	"DefenderAI",
+	"FlyingAI",
+	"FlyingFollowAI",
+	"GroundAI",
+	"HugAI",
+	"LogicAI",
+	"MinerAI",
+	"MissileAI",
+	"NoAI",
+	"PrebuildAI",
+	"RepairAI",
+	"SuicideAI",
+}
+
+local function aiName(controller: any): string
+	local known: { [any]: string } = aiNames or {}
+	if aiNames == nil then
+		for _, name in digest.AI_TYPES do
+			local ok, class = pcall(require :: any, `../../src/core/ai/types/{name}`)
+			if ok then
+				known[class] = name
+			end
+		end
+		aiNames = known
+	end
+	return known[getmetatable(controller)] or error("a unit with a controller tools/parity/digest.luau can't name", 0)
+end
+
+-- The class that drives a unit, and the one a command gave it: "CommandAI/MinerAI".
+local function ai(unit: any): string
+	local controller = unit:controller()
+	local name = aiName(controller)
+	if name == "CommandAI" and controller.commandController ~= nil then
+		name ..= "/" .. aiName(controller.commandController)
+	end
+	return name
+end
 
 -- One part of a probe's path on `value`: "name" a field, "name()" a method. The port's own names for the two where a
 -- Luau table can't hold both (CLAUDE.md, rule 3) are tried after upstream's.
@@ -222,15 +273,12 @@ digest.METRICS = {
 	end,
 	builds = function(probes)
 		local builds = {}
-		each(groups().build, function(build)
-			table.insert(builds, build)
-		end)
-		table.sort(builds, function(a, b)
-			if a.tile.y ~= b.tile.y then
-				return a.tile.y < b.tile.y
+		-- From the tiles, row by row: Groups.build leaves out the blocks that don't update (a wall, a sorter).
+		for _, tile in Vars.world.tiles do
+			if tile.build ~= nil and tile.build.tile == tile then
+				table.insert(builds, tile.build)
 			end
-			return a.tile.x < b.tile.x
-		end)
+		end
 		local out = {}
 		for _, build in builds do
 			local r: { [string]: any } = {
@@ -273,6 +321,7 @@ digest.METRICS = {
 				health = plain(unit.health),
 				shield = plain(unit.shield),
 				elevation = plain(unit.elevation),
+				ai = ai(unit),
 			}
 			if unit.stack.amount > 0 then
 				r.stack = { [unit.stack.item.name] = unit.stack.amount }

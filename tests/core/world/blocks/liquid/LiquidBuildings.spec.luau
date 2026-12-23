@@ -9,7 +9,6 @@ local fs = require("@lune/fs")
 local assert = require("../../../../assert")
 local json = require("../../../../../tools/json")
 local ArmoredConduit = require("../../../../../src/core/world/blocks/liquid/ArmoredConduit")
-local Building: any = require("../../../../../src/core/entities/Building")
 local ChainedBuilding = require("../../../../../src/core/world/blocks/distribution/ChainedBuilding")
 local Conduit = require("../../../../../src/core/world/blocks/liquid/Conduit")
 local Fracker = require("../../../../../src/core/world/blocks/production/Fracker")
@@ -188,23 +187,6 @@ local function solid(case: any)
 	assert.equal({ bits(b.boost), bits(b.validTiles) }, case.picked)
 end
 
--- Building.onProximityUpdate is the world lane's: until it lands, this stands in for it. Java's only calls noSleep().
-local function withProximity(check: () -> ())
-	local missing = rawget(Building, "onProximityUpdate") == nil
-	if missing then
-		Building.onProximityUpdate = function(self: any)
-			self:noSleep()
-		end
-	end
-	local ok, err = pcall(check)
-	if missing then
-		Building.onProximityUpdate = nil
-	end
-	if not ok then
-		error(err, 0)
-	end
-end
-
 -- A tile over the case's floors.
 local function under(case: any): any
 	local linked = Seq.new()
@@ -231,93 +213,87 @@ end
 
 return {
 	["A pump finds the liquid and how much of it is under it"] = function()
-		withProximity(function()
-			each("pumpProximity", 30, function(case)
-				local g = given()
-				blocks.pump.size = case.size
-				local b = build(blocks.pump, g)
-				b.tile = under(case)
-				assert.equal(
-					{ bits(b.warmupField), bits(b.totalProgressField), bits(b.consTimer), bits(b.amount), dropId(b) },
-					case.made
-				)
-				b.amount, b.liquidDrop = 7, liquid(0)
-				b:onProximityUpdate()
-				assert.equal({ bits(b.amount), dropId(b) }, case.found)
-				assert.equal(take(g), case.log)
-			end)
+		each("pumpProximity", 30, function(case)
+			local g = given()
+			blocks.pump.size = case.size
+			local b = build(blocks.pump, g)
+			b.tile = under(case)
+			assert.equal(
+				{ bits(b.warmupField), bits(b.totalProgressField), bits(b.consTimer), bits(b.amount), dropId(b) },
+				case.made
+			)
+			b.amount, b.liquidDrop = 7, liquid(0)
+			b:onProximityUpdate()
+			assert.equal({ bits(b.amount), dropId(b) }, case.found)
+			assert.equal(take(g), case.log)
 		end)
 	end,
 
 	["A solid pump finds its ground and what it adds, and leaves PumpBuild's update out"] = function()
-		withProximity(function()
-			each("solidProximity", 30, function(case)
-				local g = given()
-				local block = blocks.solidPump
-				local attribute: any = if case.hasAttribute then {} else nil
-				block.size, block.attribute, block.baseEfficiency = case.size, attribute, float(case.baseEfficiency)
-				block.sumAttribute = function(_: any, attr: any, x: number, y: number): number
-					table.insert(g.log, { "sumAttribute", attr == attribute, x, y } :: { any })
-					return float(case.sum)
-				end
-				local b = build(block, g)
-				b.tile = under(case)
-				assert.equal({
-					bits(b.solidWarmup),
-					bits(b.pumpTime),
-					bits(b.boost),
-					bits(b.validTiles),
-					bits(b.lastPump),
-					bits(b.amount),
-					dropId(b),
-				}, case.made)
-				b.validTiles = 5
-				local ok, err = pcall(b.onProximityUpdate, b)
-				block.sumAttribute = nil
-				assert.truthy(ok, tostring(err))
-				assert.equal({ bits(b.boost), bits(b.validTiles), bits(b.amount), dropId(b) }, case.found)
-				assert.equal(take(g), case.log)
-			end)
+		each("solidProximity", 30, function(case)
+			local g = given()
+			local block = blocks.solidPump
+			local attribute: any = if case.hasAttribute then {} else nil
+			block.size, block.attribute, block.baseEfficiency = case.size, attribute, float(case.baseEfficiency)
+			block.sumAttribute = function(_: any, attr: any, x: number, y: number): number
+				table.insert(g.log, { "sumAttribute", attr == attribute, x, y } :: { any })
+				return float(case.sum)
+			end
+			local b = build(block, g)
+			b.tile = under(case)
+			assert.equal({
+				bits(b.solidWarmup),
+				bits(b.pumpTime),
+				bits(b.boost),
+				bits(b.validTiles),
+				bits(b.lastPump),
+				bits(b.amount),
+				dropId(b),
+			}, case.made)
+			b.validTiles = 5
+			local ok, err = pcall(b.onProximityUpdate, b)
+			block.sumAttribute = nil
+			assert.truthy(ok, tostring(err))
+			assert.equal({ bits(b.boost), bits(b.validTiles), bits(b.amount), dropId(b) }, case.found)
+			assert.equal(take(g), case.log)
 		end)
 	end,
 
 	["A conduit blends and caps by what is around it"] = function()
-		withProximity(function()
-			each("conduitProximity", 60, function(case)
-				local g = given()
-				local ours, theirs = {}, {}
-				local beside: { [string]: any } = {
-					ours = { team = ours, block = { hasLiquids = true } },
-					theirs = { team = theirs, block = { hasLiquids = true } },
-					dry = { team = ours, block = { hasLiquids = false } },
-				}
-				local block = blocks.conduit
-				local tile = {}
-				block.buildBlending = function(_: any, on: any, rotation: number, directional: any, world: boolean): any
-					table.insert(g.log, { "buildBlending", on == tile, rotation, directional == nil, world } :: { any })
-					return case.blend
-				end
-				local b = build(block, g)
-				b.team, b.tile, b.rotation = ours, tile, case.rotation
-				b.recache = function()
-					table.insert(g.log, { "recache" })
-				end
-				b.front = function(): any
-					return beside[case.front]
-				end
-				b.back = function(): any
-					return beside[case.back]
-				end
-				assert.equal(
-					{ bits(b.smoothLiquid), b.blendbits, b.xscl, b.yscl, b.blending, b.capped, b.backCapped } :: { any },
-					case.made
-				)
-				local ok, err = pcall(b.onProximityUpdate, b)
-				block.buildBlending = nil
-				assert.truthy(ok, tostring(err))
-				assert.equal({ b.blendbits, b.xscl, b.yscl, b.blending, b.capped, b.backCapped } :: { any }, case.found)
-				assert.equal(take(g), case.log)
-			end)
+		each("conduitProximity", 60, function(case)
+			local g = given()
+			local ours, theirs = {}, {}
+			local beside: { [string]: any } = {
+				ours = { team = ours, block = { hasLiquids = true } },
+				theirs = { team = theirs, block = { hasLiquids = true } },
+				dry = { team = ours, block = { hasLiquids = false } },
+			}
+			local block = blocks.conduit
+			local tile = {}
+			block.buildBlending = function(_: any, on: any, rotation: number, directional: any, world: boolean): any
+				table.insert(g.log, { "buildBlending", on == tile, rotation, directional == nil, world } :: { any })
+				return case.blend
+			end
+			local b = build(block, g)
+			b.team, b.tile, b.rotation = ours, tile, case.rotation
+			b.recache = function()
+				table.insert(g.log, { "recache" })
+			end
+			b.front = function(): any
+				return beside[case.front]
+			end
+			b.back = function(): any
+				return beside[case.back]
+			end
+			assert.equal(
+				{ bits(b.smoothLiquid), b.blendbits, b.xscl, b.yscl, b.blending, b.capped, b.backCapped } :: { any },
+				case.made
+			)
+			local ok, err = pcall(b.onProximityUpdate, b)
+			block.buildBlending = nil
+			assert.truthy(ok, tostring(err))
+			assert.equal({ b.blendbits, b.xscl, b.yscl, b.blending, b.capped, b.backCapped } :: { any }, case.found)
+			assert.equal(take(g), case.log)
 		end)
 	end,
 

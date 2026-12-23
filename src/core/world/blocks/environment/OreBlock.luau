@@ -71,4 +71,16 @@ function OreBlock.getDisplayName(self: OreBlock, _tile: any): string
 	return self.itemDrop.localizedName
 end
 
+-- Whether x is an OreBlock: its class, or a superclass of its class, is OreBlock.
+function OreBlock.instanceOf(x: any): boolean
+	local mt = getmetatable(x)
+	while mt ~= nil do
+		if mt == OreBlock then
+			return true
+		end
+		mt = getmetatable(mt)
+	end
+	return false
+end
+
 return OreBlock

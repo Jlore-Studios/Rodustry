@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/Vars.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: the game state and the content loader so far.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: the globals the ported systems use.
 
 -- The game's globals. Upstream keeps them as static fields that Vars.init() and the launcher fill in; here they are
 -- this module's fields, which a host (and each test) sets up the same way.
@@ -13,6 +13,8 @@ local EntityCollisions = require("./entities/EntityCollisions")
 local GameState = require("./core/GameState")
 local Net = require("./net/Net")
 local PhysicsProcess = require("./async/PhysicsProcess")
+local Rules = require("./game/Rules")
+local Waves = require("./game/Waves")
 local World = require("./core/World")
 
 local Vars = {}
@@ -35,8 +37,17 @@ Vars.darkRadius = 4
 -- The default world bounds. Java's constant 250.
 Vars.finalWorldBounds = 250
 
+-- min armor fraction damage; e.g. 0.05 = at least 5% damage
+Vars.minArmorDamage = 0.10000000149011612 -- 0.1f
+
 -- Whether the game runs on a headless server. Java's static; always false here until servers come.
 Vars.headless = false
+
+-- Whether lights are drawn.
+Vars.enableLight = true
+
+-- What draws the game. Upstream's launcher makes it on a client; nil wherever there is no view, which draws nothing.
+Vars.renderer = nil :: any
 
 -- The off-map tile a carried building sits on (Payload's read, BuildPayload). Upstream makes it on the
 -- content-init event, at Short.MAX_VALUE - 20 in both axes; BuildPayload makes it on first use here.
@@ -56,6 +67,9 @@ Vars.controlPath = nil :: any
 
 -- Current game state.
 Vars.state = GameState.new()
+
+-- Default waves, made once the unit types are.
+Vars.waves = Waves.new()
 
 -- Moves entities against tiles and finds what they hit. Java's static, made with the class.
 Vars.collisions = EntityCollisions.new()
@@ -78,16 +92,32 @@ Vars.ui = nil :: any
 -- All the content: items, blocks, units and the rest. Null in upstream until init() runs, and the same here.
 Vars.content = (nil :: any) :: ContentLoader.ContentLoader
 
+-- The global logic variables. Null in upstream until init() runs, and the same here. (GlobalVars requires this module.)
+Vars.logicVars = nil :: any
+
+-- Where data packs' assets are kept, and the cache that finds them there. Null in upstream until init() runs, and the
+-- same here. A host may set a directory of its own with MemoryFi's methods (src/core/mod/data).
+Vars.assetCacheDirectory = nil :: any
+Vars.assetCache = nil :: any
+
 -- Maximum amount of plans to be sent as a preview of a player's queue.
 Vars.maxPlayerPreviewPlans = 1000
 
--- Vars.init()'s setup of what is ported so far: a fresh game state and an empty content loader.
+-- Vars.init()'s setup of what is ported so far: a fresh game state, an empty content loader and the default waves.
 function Vars.init()
+	Rules.clearHolders()
 	Vars.state = GameState.new()
 	Vars.content = ContentLoader.new()
+	Vars.waves = Waves.new()
 	-- The default cache layers, which content loading reads off the module.
 	local CacheLayer = (require :: any)("./graphics/CacheLayer")
 	CacheLayer.init()
+	Vars.logicVars = (require :: any)("./logic/GlobalVars").new()
+	if Vars.assetCacheDirectory == nil then
+		Vars.assetCacheDirectory = (require :: any)("./mod/data/MemoryFi").new("assetCache")
+	end
+	Vars.assetCache = (require :: any)("./mod/DataAssetCache").new()
+	Vars.assetCache:load()
 	Vars.asyncCore = (require :: any)("./async/AsyncCore").new()
 end
 

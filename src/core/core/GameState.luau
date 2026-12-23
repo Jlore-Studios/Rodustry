@@ -1,13 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/GameState.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: the wave and play state so far.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: no map, markers, locales or data patches yet.
 
--- Partial (port/status.json): the fields and methods the ported game loop uses. Left for later: map, stats, markers,
--- mapLocales, data, playtestingMap, boss() and hasSpawns(), which need the world and the campaign.
+-- Partial (port/status.json): the fields map and playtestingMap (Map), markers (MapMarkers), mapLocales (MapLocales) and
+-- data (DataManager) come with their classes.
+local Attributes = require("../world/blocks/Attributes")
 local Events = require("../arc/Events")
 local JavaEnum = require("../java/JavaEnum")
-local Attributes = require("../world/blocks/Attributes")
 local EventType = require("../game/EventType")
+local GameStats = require("../game/GameStats")
 local Rules = require("../game/Rules")
 local Teams = require("../game/Teams")
 
@@ -38,9 +39,11 @@ type Fields = {
 	serverTps: number,
 	-- Current game rules.
 	rules: Rules.Rules,
-	-- Environmental attributes: the rules' and the weather's, which Logic sums every update.
+	-- Statistics for this save/game. Displayed after game over.
+	stats: GameStats.GameStats,
+	-- Global attributes of the environment, calculated by weather.
 	envAttrs: Attributes.Attributes,
-	-- The teams playing.
+	-- Team data. Gets reset every new game.
 	teams: Teams.Teams,
 	-- Number of enemies in the game; only used clientside in servers.
 	enemies: number,
@@ -62,6 +65,7 @@ function GameState.new(): GameState
 			won = false,
 			serverTps = -1,
 			rules = Rules.new(),
+			stats = GameStats.new(),
 			envAttrs = Attributes.new(),
 			teams = Teams.new(),
 			enemies = 0,
@@ -69,6 +73,10 @@ function GameState.new(): GameState
 		} :: Fields,
 		GameState
 	)
+end
+
+function GameState.boss(self: GameState): any
+	return self.teams.bosses:firstOpt()
 end
 
 function GameState.set(self: GameState, astate: JavaEnum.Value)
@@ -80,6 +88,12 @@ function GameState.set(self: GameState, astate: JavaEnum.Value)
 	self.state = astate
 end
 
+function GameState.hasSpawns(self: GameState): boolean
+	return self.rules.waves
+		and ((self.rules.waveTeam:cores().size > 0 and self.rules.attackMode) or self.rules.spawns.size > 0)
+end
+
+-- Note that being in a campaign does not necessarily mean having a sector.
 function GameState.isCampaign(self: GameState): boolean
 	return self.rules.sector ~= nil
 end

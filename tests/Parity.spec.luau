@@ -9,8 +9,11 @@
 
 local fs = require("@lune/fs")
 local process = require("@lune/process")
+local Vars = require("../src/core/Vars")
 local assert = require("./assert")
+local coverage = require("../tools/parity/coverage")
 local digest = require("../tools/parity/digest")
+local json = require("../tools/json")
 local lib = require("../tools/parity/lib")
 
 local SCENARIO: lib.Scenario = {
@@ -126,6 +129,9 @@ return {
 		refuses({ action = {} }, [[unknown key "action"]])
 		refuses({ map = { width = 8, height = 8, floor = "stone", blocks = {} } }, [[unknown map key "blocks"]])
 		refuses({ ticks = 0 }, "must be positive")
+		refuses({ blocks = { { block = "duo", x = 1, y = 1, amo = {} } } }, [[unknown key "amo" in blocks]])
+		refuses({ actions = { { tick = 1, ["do"] = "kill", x = 1, y = 1, block = "air" } } }, [[in a "kill" action]])
+		refuses({ actions = { { tick = 1, ["do"] = "explode" } } }, [[no action "explode"]])
 	end,
 
 	["what the port can't run is a failure that names it, and pending only while it fails"] = function()
@@ -150,6 +156,72 @@ return {
 		scenario.rules = SCENARIO.rules
 		assert.equal(lib.judge("s", scenario, java, {}).status, "stale")
 		assert.equal(lib.judge("s", SCENARIO, nil, {}).status, "fail")
+		scenario.ticks = 0
+		assert.equal(
+			lib.judge("s", scenario, java, {}).status,
+			"fail",
+			"pending doesn't cover a scenario that is wrong"
+		)
+	end,
+
+	["a scenario covers the blocks it probes and the AI that drives its units, where they change"] = function()
+		local function build(name: string, health: number): any
+			return { at = `{name},1`, block = name, health = health }
+		end
+		local function sample(tick: number, health: number, x: number): any
+			return {
+				tick = tick,
+				builds = { build("duo", health), build("hail", health), build("wall", 5), build("lamp", tick) },
+				unitList = { { ai = "CommandAI/MinerAI", x = x }, { ai = "GroundAI", x = 0 } },
+			}
+		end
+		local classes =
+			{ duo = "ItemTurret", hail = "ItemTurret", wall = "Wall", lamp = "LightBlock", ["arc"] = "PowerTurret" }
+		local function report(samples: { any }, probe: any): any
+			return coverage.report({ s = { scenario = { probe = probe }, java = { samples = samples } } }, classes)
+		end
+		local probe = { duo = {}, wall = {} }
+		local moved = report({ sample(0, 9, 0), sample(1, 8, 1), sample(2, 7, 2) }, probe)
+		assert.equal(moved.blocks, { ItemTurret = { "s" }, Wall = {}, PowerTurret = {} })
+		assert.equal(moved.ai.MinerAI, { "s" })
+		assert.equal(moved.ai.CommandAI, { "s" })
+		assert.equal(moved.ai.GroundAI, {})
+		assert.equal(coverage.missing(moved.blocks), { "PowerTurret", "Wall" })
+		-- The first sample is before the first tick, so a change from it says nothing.
+		local still = report({ sample(0, 9, 0), sample(1, 8, 1), sample(1, 8, 1) }, probe)
+		assert.equal(still.blocks.ItemTurret, {})
+		assert.equal(still.ai.MinerAI, {})
+		-- Not probed, so not covered.
+		assert.equal(
+			report({ sample(0, 9, 0), sample(1, 8, 1), sample(2, 7, 2) }, { hail = {} }).blocks.ItemTurret,
+			{ "s" }
+		)
+		assert.equal(report({ sample(0, 9, 0), sample(1, 8, 1), sample(2, 7, 2) }, {}).blocks.ItemTurret, {})
+	end,
+
+	["a run leaves no world behind, however it ends"] = function()
+		local before = Vars.world
+		lib.run("s", SCENARIO)
+		assert.truthy(rawequal(Vars.world, before), "after a run")
+		local broken: any = table.clone(SCENARIO)
+		broken.rules = { noSuchRule = 1 }
+		assert.errors(function()
+			lib.run("s", broken)
+		end, "noSuchRule")
+		assert.truthy(rawequal(Vars.world, before), "after a run that errors")
+	end,
+
+	["every block class and AI type has a scenario that moves it"] = function()
+		local digests = {}
+		for _, name in names("parity/scenarios", "%.json") do
+			digests[name] = {
+				scenario = json.decode(fs.readFile(`parity/scenarios/{name}.json`)),
+				java = json.decode(fs.readFile(`parity/expected/{name}.json`)),
+			}
+		end
+		local report = coverage.report(digests, coverage.classes())
+		assert.equal(coverage.missing(report.blocks), {})
+		assert.equal(coverage.missing(report.ai), {})
 	end,
 
 	["every scenario has Java's digest, and the port agrees with it or is still pending"] = function()
