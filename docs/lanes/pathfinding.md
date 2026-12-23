@@ -18,20 +18,20 @@ renderers' from `tools/extract/VectorsRenderers.java`.
   `BlockIndexer` sorts a prebuild AI's plans, and `Vars.initWorld()` makes `controlPath` too.
 - Slice 5 (`lane/pathfinding-05-bases`, on slice 4 and merge train 1223-0420): `BaseRegistry`, held to how Java sorts all
   210 base parts, and `BaseBuilderAI`, held to Java's runs in six worlds, to thousands of tries at placing a part and to
-  the units its cores make. Both wait only for `Schematics`: until then `BaseRegistry.schematics` is nil and loading or
-  placing errors "not yet ported". `tests/baseparts.luau` puts a stand-in there that holds what Java read.
+  the units its cores make. Slice 7 finished both.
 - Slice 6 (`lane/pathfinding-06-renderers`, on slice 5 and `lane/view-06-blocks`): the coordinator gave this lane the
   renderers, which draw as [view.md](view.md) says. `BlockRenderer`, `FloorRenderer` and `CacheLayer`'s shader layers,
   with Arc's `FrameBuffer` and `CacheBatch`, held to every step of Java's in 104 frames of five worlds that change, and
   to what is in each chunk. `Voronoi`, held to Java's to the bit.
+- Slice 7 (`lane/pathfinding-07-schematics`, on slice 6 and merge train 1223-0535): `BaseRegistry` and `BaseBuilderAI`
+  on the port's own `Schematics` and `UnitType.create`, with the game's own files of the base parts, each read as Java
+  reads it. The rest of `ItemUnitStance`. In `ai/`, only `ControlPathfinder`'s debug overlay is left of this lane's.
 
 ## Next
 
 1. The rest of the renderers, a slice or two: `EnvRenderers` and `ParticleRenderer`, `FogRenderer`, `MinimapRenderer`,
    `MenuRenderer`, `LoadRenderer`, `OverlayRenderer`, `core/Renderer`.
 2. A parity scenario with a wave walking to a core.
-3. Once `Schematics` is in: have `BaseRegistry` and `BaseBuilderAI` require it in place of `BaseRegistry.schematics`,
-   and give `Core.files` the files `basepartnames` and `baseparts/`. Then the rest of `ItemUnitStance`.
 
 ## Decisions
 
@@ -74,6 +74,9 @@ renderers' from `tools/extract/VectorsRenderers.java`.
   in place of cutting it, which is a whole number anyway.
 - **Payload blocks look at the wrong place.** Before placing a payload block, upstream looks for buildings about its
   position in the schematic, not in the world. The port keeps that, and the vectors show it.
+- **The base parts' files.** `BaseRegistry.load` reads `basepartnames` and `baseparts/` (210 files, 101 KB) from
+  `Core.files`, so a host has to have them among its assets (`FileSystem.resource`). The specs take them from
+  `pathbases.json`, where Java put their bytes.
 - **Loading the base parts twice** makes the ores count as floors, in upstream too.
 
 ## Needs
@@ -87,9 +90,7 @@ renderers' from `tools/extract/VectorsRenderers.java`.
 - `distribution` and `defense`: `CoreBuild`, `DoorBuild` and the turrets' buildings. Until a block names its own,
   `tests/pathworlds.luau` gives it a small stand-in, which goes away by itself.
 - `entities`: `AvoidanceProcess.getAvoidance()` must return a buffer of i32 (4 bytes a tile, from tile 0), or nil.
-- `saves`: `Schematics` (`read`, `rotate`), for `BaseRegistry` and `BaseBuilderAI`.
 - `game`: `Logic.update`'s part that makes and updates each team's `buildAi` (and `rtsAi`). Both classes are in.
-- `units`: `UnitType.create`, for the units a builder's cores make.
 
 ## Open problems
 

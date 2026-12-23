@@ -7,7 +7,10 @@ local assert = require("../../assert")
 local baseparts = require("../../baseparts")
 local pathworlds = require("../../pathworlds")
 local BaseRegistry = require("../../../src/core/ai/BaseRegistry")
+local Core = require("../../../src/core/arc/Core")
+local MockFiles = require("../../../src/core/arc/mock/MockFiles")
 local Num = require("../../../src/core/java/Num")
+local Schematics = require("../../../src/core/game/Schematics")
 local Vars = require("../../../src/core/Vars")
 
 local vectors = baseparts.vectors
@@ -27,7 +30,7 @@ local function check(parts: any, want: any, at: string)
 		local part = parts:get(i - 1)
 		assert.equal(
 			{
-				index[part.schematic.name],
+				index[part.schematic.file:name()],
 				bits(part.tier),
 				part.centerX,
 				part.centerY,
@@ -70,9 +73,40 @@ return pathworlds.tests({
 		end)
 	end,
 
-	["without Schematics, loading isn't ported yet"] = function()
-		assert.errors(function()
+	["every part's file is read as Java reads it"] = function()
+		baseparts.use(function()
+			for _, file in vectors.files do
+				local schem = Schematics.read(Core.files:internal("baseparts/" .. file.name))
+				assert.equal(
+					{ schem.width, schem.height, schem.tiles.size },
+					{ file.w, file.h, #file.tiles / 5 },
+					file.name
+				)
+				for i = 0, schem.tiles.size - 1 do
+					local tile, at = schem.tiles:get(i), i * 5
+					assert.equal(
+						{ tile.block.name, tile.x, tile.y, tile.rotation, baseparts.config(tile.config) } :: { any },
+						{
+							vectors.blocks[file.tiles[at + 1] + 1],
+							file.tiles[at + 2],
+							file.tiles[at + 3],
+							file.tiles[at + 4],
+							baseparts.want(file.tiles[at + 5]),
+						},
+						`{file.name}, tile {i}`
+					)
+				end
+			end
+		end)
+	end,
+
+	["without the parts' files, loading fails"] = function()
+		local files = Core.files
+		Core.files = MockFiles.new()
+		local ok, err = pcall(assert.errors, function()
 			BaseRegistry.new():load()
-		end, "BaseRegistry: not yet ported (Schematics)")
+		end, "basepartnames")
+		Core.files = files
+		assert.equal(ok, true, tostring(err))
 	end,
 })
