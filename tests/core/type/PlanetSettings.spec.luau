@@ -174,6 +174,16 @@ return keep({ Core, Vars, Log }, {
 		end
 	end,
 
+	["a custom game on serpulo hides its spawns, and one on erekir doesn't"] = function()
+		game()
+		for name, hides in { serpulo = true, erekir = false } do
+			local rules = Rules.new()
+			rules.hideSpawns = not hides
+			planet(name):applyRules(rules, true)
+			assert.equal(rules.hideSpawns, hides, name)
+		end
+	end,
+
 	["content that starts again finds what was kept"] = function()
 		game()
 		local p = planet("serpulo")

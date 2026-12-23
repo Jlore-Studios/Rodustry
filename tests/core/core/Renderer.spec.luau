@@ -200,6 +200,8 @@ return keep({ Core, Vars, Renderer, Lod }, {
 			false,
 			false,
 		})
+		assert.equal({ Renderer.laserOpacity, Renderer.unitLaserOpacity, Renderer.bridgeOpacity }, { 0.5, 1, 0.75 })
+		assert.equal(r:getLandTime(), 0)
 		local clear = r.clearColor
 		assert.equal({ clear.r, clear.g, clear.b, clear.a }, { 0, 0, 0, 1 })
 		r:shake(5, 10)
@@ -208,6 +210,14 @@ return keep({ Core, Vars, Renderer, Lod }, {
 		Events.fire(EventType.ResetEvent.new())
 		assert.equal({ r.shakeIntensity, r.shakeTime, r.shakeReduction }, { 0, 0, 0 })
 		assert.equal({ r.camShakeOffset.x, r.camShakeOffset.y }, { 0, 0 })
+	end,
+
+	["a shake whose time is over has no strength left"] = function()
+		local r = renderer()
+		Vars.state.state = GameState.State.playing
+		r.shakeIntensity = 5
+		r:update()
+		assert.equal(r.shakeIntensity, 0)
 	end,
 
 	["each frame starts with white as white"] = function()

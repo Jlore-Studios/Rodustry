@@ -70,7 +70,7 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
   and shake, a core's landing and launch, what it reads of the settings), and what planets and sectors keep in the settings.
   - `Control.spec` replays `liquids-control.json`: ten lives of a control, 1,100 steps, with stand-ins on both sides for the
     saves, the sound, the input, the screens and the network. The worlds, the tech tree and the settings are the game's own.
-    `Renderer.spec` replays 500 steps and `PlanetSettings.spec` 160, with 24 games' rules.
+    `Renderer.spec` replays 768 steps and `PlanetSettings.spec` 160, with 24 games' rules.
   - A host, or the lane whose class it is, sets Control's `saves`, `input` and `newReloader`.
     Each errors as not yet ported until then. So do `createPlayer`, `applySectorDamage` and a new save's name.
   - It found three things wrong in `Planet`: a planet that is its own `statParent` never came back from `getStats`, a planet
@@ -94,13 +94,11 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
 1. `Control`'s stand-ins, as their classes land: `WorldReloader` (`lane/mod-07-services`), `SectorDamage`
    (`lane/distribution-07-planets`) and `Player` (`lane/entities-06-player`).
 2. `Schematics`' previews (`savePreview`, `getPreview`, `getBuffer`): `lane/pathfinding-07-schematics` has a `FrameBuffer`.
-3. `liquid-reactions`, the last liquids world pending: see its `pending`.
-4. The consumers' `build(Building, Table)`, on the ui lane's tables.
-5. The liquid bars' contents, on `Core.bundle` and the ui lane's `Bar`.
+3. The consumers' `build(Building, Table)`, on the ui lane's tables.
+4. The liquid bars' contents, on `Core.bundle` and the ui lane's `Bar`.
 
 ## Needs
 
-- **bullets**: `Bullets.fireball` in flight, for `liquid-reactions`.
 - **view**, **power**: fonts for `Block.drawPlaceText` and the nodes' lasers for `Block.drawPotentialLinks`. A pump's
   `drawPlace` reaches both, and they error until then. `BuildingComp.drawLight`, for a pump's own light.
 - **ui**: tables and `Bar`, and `BaseDialog` for `Control.init`'s question about a changed scale.
