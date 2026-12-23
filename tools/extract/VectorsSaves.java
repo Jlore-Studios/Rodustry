@@ -6,14 +6,37 @@
 // Bytes are hex, or their length and SHA-256 when there are many. A float is its bits, a long 16 hex digits.
 package rodustry;
 
+import arc.*;
+import arc.backend.headless.*;
+import arc.files.*;
+import arc.graphics.Color;
 import arc.math.*;
+import arc.math.geom.*;
 import arc.struct.*;
+import arc.struct.Queue;
 import arc.util.io.*;
+import mindustry.*;
+import mindustry.ai.*;
+import mindustry.content.*;
+import mindustry.content.TechTree.*;
+import mindustry.core.*;
+import mindustry.ctype.*;
+import mindustry.entities.*;
+import mindustry.entities.abilities.*;
+import mindustry.entities.units.*;
+import mindustry.game.*;
+import mindustry.gen.*;
 import mindustry.io.*;
+import mindustry.io.TypeIO.*;
 import mindustry.io.versions.*;
+import mindustry.logic.*;
+import mindustry.net.Net;
+import mindustry.type.*;
+import mindustry.world.*;
 import org.junit.jupiter.api.*;
 
 import java.io.*;
+import java.lang.reflect.*;
 import java.nio.charset.*;
 import java.nio.file.*;
 import java.util.*;
@@ -28,6 +51,41 @@ public class VectorsSaves{
         java.nio.file.Files.createDirectories(dir);
         save(dir, "deflate", deflate());
         save(dir, "chunks", chunks());
+        inGame(() -> save(dir, "types", types()));
+    }
+
+    interface Body2{
+        void run() throws Exception;
+    }
+
+    /** Runs body in a headless game with the content loaded, as upstream's own tests start one. */
+    static void inGame(Body2 body) throws Throwable{
+        boolean[] done = {false};
+        Throwable[] error = {null};
+        ApplicationCore core = new ApplicationCore(){
+            @Override
+            public void setup(){
+                try{
+                    Core.settings.setDataDirectory(new Fi(java.nio.file.Files.createTempDirectory("rodustry-saves").toFile()));
+                    Vars.headless = true;
+                    Vars.net = new Net(null);
+                    Vars.tree = new FileTree();
+                    Vars.init();
+                    Vars.world = new World();
+                    Vars.content.createBaseContent();
+                    add(Vars.logic = new Logic());
+                    add(Vars.netServer = new NetServer());
+                    Vars.content.init();
+                    body.run();
+                }catch(Throwable t){
+                    error[0] = t;
+                }
+                done[0] = true;
+            }
+        };
+        new HeadlessApplication(core, t -> error[0] = t);
+        while(!done[0] && error[0] == null) Thread.sleep(10);
+        if(error[0] != null) throw error[0];
     }
 
     static void save(java.nio.file.Path dir, String name, String text) throws Exception{
@@ -301,5 +359,462 @@ public class VectorsSaves{
         read("string map", strings, (v, in, c) -> v.readStringMap(in));
         read("string map cut", Arrays.copyOf(strings, 20), (v, in, c) -> v.readStringMap(in));
         return rows(chunkRows);
+    }
+
+    // ---- TypeIO
+
+    static String list(Iterable<?> items){
+        StringJoiner j = new StringJoiner(", ", "[", "]");
+        for(Object o : items) j.add(value(o));
+        return j.toString();
+    }
+
+    static String bits(float... f){
+        StringJoiner j = new StringJoiner(", ");
+        for(float x : f) j.add("" + Float.floatToIntBits(x));
+        return j.toString();
+    }
+
+    static String ints(int... n){
+        StringJoiner j = new StringJoiner(", ", "[", "]");
+        for(int x : n) j.add("" + x);
+        return j.toString();
+    }
+
+    /** Bytes as hex, a long run of zeros at the end as "*" and how many: "0e00009c40*40000". */
+    static String packed(byte[] b){
+        int end = b.length;
+        while(end > 0 && b[end - 1] == 0) end--;
+        return b.length - end < 64 ? hex(b) : hex(Arrays.copyOf(b, end)) + "*" + (b.length - end);
+    }
+
+    static int id(Content c){
+        return c == null ? -1 : c.id;
+    }
+
+    /** A value as JSON: its type, then what it holds. tests/core/io/TypeIO.spec.luau has the same types. */
+    static String value(Object o){
+        if(o == null) return "[\"null\"]";
+        if(o.getClass().isArray() && Array.getLength(o) >= 200){
+            int length = Array.getLength(o);
+            Object blank = Array.newInstance(o.getClass().getComponentType(), length);
+            //a long array of nothing but zeros, falses or nulls: its type and length
+            if(Arrays.deepEquals(new Object[]{o}, new Object[]{blank})) return "[\"blank\", \"" + o.getClass().getSimpleName() + "\", " + length + "]";
+        }
+        if(o instanceof Integer i) return "[\"int\", " + i + "]";
+        if(o instanceof Long l) return String.format("[\"long\", \"%016x\"]", l);
+        if(o instanceof Float f) return "[\"float\", " + bits(f) + "]";
+        if(o instanceof Double d) return String.format("[\"double\", \"%016x\"]", Double.doubleToLongBits(d));
+        if(o instanceof String s) return "[\"string\", " + quote(s) + "]";
+        if(o instanceof Boolean b) return "[\"bool\", " + b + "]";
+        if(o instanceof Content c) return "[\"content\", " + c.getContentType().ordinal() + ", " + c.id + "]";
+        if(o instanceof IntSeq s) return "[\"IntSeq\", " + ints(s.toArray()) + "]";
+        if(o instanceof Point2 p) return "[\"Point2\", " + p.x + ", " + p.y + "]";
+        if(o instanceof TechNode n) return "[\"TechNode\", " + n.content.getContentType().ordinal() + ", " + n.content.id + "]";
+        if(o instanceof Building b) return "[\"Building\", " + b.pos() + "]";
+        if(o instanceof BuildingBox b) return "[\"BuildingBox\", " + b.pos + "]";
+        if(o instanceof UnitBox b) return "[\"UnitBox\", " + b.id + "]";
+        if(o instanceof BlockUnitc u) return "[\"BlockUnit\", " + u.tile().pos() + "]";
+        if(o instanceof Unit u) return "[\"Unit\", " + u.id + "]";
+        if(o instanceof Bullet) return "[\"Bullet\"]";
+        if(o instanceof LAccess l) return "[\"LAccess\", " + l.ordinal() + "]";
+        if(o instanceof Vec2 v) return "[\"Vec2\", " + bits(v.x, v.y) + "]";
+        if(o instanceof Team t) return "[\"Team\", " + t.id + "]";
+        if(o instanceof Tile t) return "[\"Tile\", " + t.pos() + "]";
+        if(o instanceof Color c) return "[\"Color\", " + bits(c.r, c.g, c.b, c.a) + "]";
+        if(o instanceof Effect e) return "[\"Effect\", " + e.id + "]";
+        if(o instanceof BuildPlan p) return "[\"BuildPlan\", " + p.x + ", " + p.y + ", " + p.rotation + ", " + id(p.block) + ", " + p.breaking + ", " + value(p.config) + "]";
+        if(o instanceof StatusEntry s) return "[\"StatusEntry\", " + s.effect.id + ", " + bits(s.time, s.damageMultiplier, s.healthMultiplier,
+            s.speedMultiplier, s.reloadMultiplier, s.buildSpeedMultiplier, s.dragMultiplier, s.armorOverride) + "]";
+        if(o instanceof ItemStack s) return "[\"ItemStack\", " + id(s.item) + ", " + s.amount + "]";
+        if(o instanceof LiquidStack s) return "[\"LiquidStack\", " + id(s.liquid) + ", " + bits(s.amount) + "]";
+        if(o instanceof WeaponMount m) return "[\"WeaponMount\", " + bits(m.aimX, m.aimY) + ", " + m.shoot + ", " + m.rotate + "]";
+        if(o instanceof Ability a) return "[\"Ability\", " + bits(a.data) + "]";
+        if(o instanceof ClientBuildPlans s) return "[\"ClientBuildPlans\", " + list(s) + "]";
+        if(o instanceof Seq<?> s) return "[\"Seq\", " + list(s) + "]";
+        if(o instanceof Queue<?> q){
+            StringJoiner j = new StringJoiner(", ", "[", "]");
+            for(int i = 0; i < q.size; i++) j.add(value(q.get(i)));
+            return "[\"Queue\", " + j + "]";
+        }
+        if(o instanceof byte[] b) return "[\"byte[]\", \"" + hex(b) + "\"]";
+        if(o instanceof int[] a) return "[\"int[]\", " + ints(a) + "]";
+        if(o instanceof short[] a){
+            int[] n = new int[a.length];
+            for(int i = 0; i < n.length; i++) n[i] = a[i];
+            return "[\"short[]\", " + ints(n) + "]";
+        }
+        if(o instanceof boolean[] a) return "[\"boolean[]\", " + Arrays.toString(a) + "]";
+        if(o instanceof Object[] a) return "[\"" + o.getClass().getSimpleName() + "\", " + list(Arrays.asList(a)) + "]";
+        throw new IllegalArgumentException(o.getClass().getName());
+    }
+
+    static String error(Throwable t){
+        if(t instanceof InvocationTargetException) t = t.getCause();
+        //Reads and Writes wrap an IOException, which the port raises itself
+        if(t.getClass() == RuntimeException.class && t.getCause() instanceof IOException) t = t.getCause();
+        //a NullPointerException's message names Java's variables, and an unknown type's its class
+        boolean named = t.getMessage() != null && !(t instanceof NullPointerException) && !t.getMessage().startsWith("Unknown object type: class");
+        return quote(t.getClass().getSimpleName() + (named ? ": " + t.getMessage() : ""));
+    }
+
+    static List<String> typeRows = new ArrayList<>();
+
+    static Method method(String name, Class<?> first, int count){
+        Method found = null;
+        for(Method m : TypeIO.class.getDeclaredMethods()){
+            if(m.getName().equals(name) && m.getParameterCount() == count && m.getParameterTypes()[0] == first
+                //writeObject(Writes, double) is asked for as writeObjectDouble
+                && !(name.equals("writeObject") && m.getParameterTypes()[1] == double.class)){
+                found = m;
+            }
+        }
+        if(found == null) throw new IllegalArgumentException(name);
+        found.setAccessible(true);
+        return found;
+    }
+
+    static String args(Object[] args){
+        return list(Arrays.asList(args));
+    }
+
+    /** Calls a write method: a row with its bytes, or its error. Returns the bytes. */
+    static byte[] put(String name, Object... args){
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        String error = "null";
+        try{
+            Writes write = new Writes(new DataOutputStream(bytes));
+            if(name.equals("writeObjectDouble")){
+                TypeIO.writeObject(write, (double)(Double)args[0]);
+            }else{
+                Object[] all = new Object[args.length + 1];
+                all[0] = write;
+                System.arraycopy(args, 0, all, 1, args.length);
+                method(name, Writes.class, all.length).invoke(null, all);
+            }
+        }catch(Throwable t){
+            error = error(t);
+        }
+        typeRows.add("{\"write\": \"" + name + "\", \"args\": " + args(args) + ", \"hex\": \"" + packed(bytes.toByteArray()) + "\", \"error\": " + error + "}");
+        return bytes.toByteArray();
+    }
+
+    /** Calls a read method on bytes: a row with its result and how many bytes it left, or its error. */
+    static void get(String name, byte[] bytes, Object... args){
+        ByteArrayInputStream in = new ByteArrayInputStream(bytes);
+        String error = "null", got = "null", given = args(args);
+        try{
+            Object[] all = new Object[args.length + 1];
+            all[0] = new Reads(new DataInputStream(in));
+            System.arraycopy(args, 0, all, 1, args.length);
+            got = value(method(name, Reads.class, all.length).invoke(null, all));
+        }catch(Throwable t){
+            error = error(t);
+        }
+        typeRows.add("{\"read\": \"" + name + "\", \"input\": \"" + packed(bytes) + "\", \"args\": " + given + ", \"got\": " + got + ", \"left\": "
+            + in.available() + ", \"error\": " + error + "}");
+    }
+
+    static void both(String type, Object... args){
+        get("read" + type, put("write" + type, args));
+    }
+
+    /** readObject(read, box, null, safe, allowArrays). */
+    static void getObject(byte[] bytes, boolean box, boolean safe, boolean arrays){
+        get("readObject", bytes, box, null, safe, arrays);
+    }
+
+    static void object(Object o){
+        byte[] b = put("writeObject", o);
+        if(b.length > 0) getObject(b, true, true, true);
+    }
+
+    static byte[] unhex(String h){
+        byte[] b = new byte[h.length() / 2];
+        for(int i = 0; i < b.length; i++) b[i] = (byte)Integer.parseInt(h.substring(2 * i, 2 * i + 2), 16);
+        return b;
+    }
+
+    static Point2[] points(int n){
+        Point2[] p = new Point2[n];
+        for(int i = 0; i < n; i++) p[i] = new Point2(i * 7 - 300, 40 - i);
+        return p;
+    }
+
+    static Object randomObject(Rand r, int depth){
+        switch(r.random(0, depth > 0 ? 20 : 11)){
+            case 0: return null;
+            case 1: return r.nextInt();
+            case 2: return r.nextLong();
+            case 3: return r.random(-1000f, 1000f);
+            case 4: return r.nextDouble() * 1e9;
+            case 5: return r.nextInt(2) == 0;
+            case 6: return "s" + r.nextInt(100000) + (r.nextInt(3) == 0 ? "\u00e9\u4e2d\ud83d\ude00" : "");
+            case 7: return Vars.content.items().get(r.nextInt(Vars.content.items().size));
+            case 8: return new Point2(r.random(-40000, 40000), r.random(-5, 5));
+            case 9: return new Vec2(r.random(-50f, 50f), r.random(1e7f));
+            case 10: return Team.all[r.nextInt(256)];
+            case 11: return LAccess.all[r.nextInt(LAccess.all.length)];
+            case 12: return points(r.nextInt(5));
+            case 13:{
+                int[] a = new int[r.nextInt(5)];
+                for(int i = 0; i < a.length; i++) a[i] = r.nextInt();
+                return a;
+            }
+            case 14:{
+                boolean[] a = new boolean[r.nextInt(5)];
+                for(int i = 0; i < a.length; i++) a[i] = r.nextInt(2) == 0;
+                return a;
+            }
+            case 15:{
+                byte[] a = new byte[r.nextInt(9)];
+                r.nextBytes(a);
+                return a;
+            }
+            case 16:{
+                Vec2[] a = new Vec2[r.nextInt(4)];
+                for(int i = 0; i < a.length; i++) a[i] = new Vec2(i, r.random(9f));
+                return a;
+            }
+            case 17:{
+                IntSeq a = new IntSeq();
+                for(int i = r.nextInt(5); i > 0; i--) a.add(r.nextInt());
+                return a;
+            }
+            default:{
+                Object[] a = new Object[r.nextInt(6)];
+                for(int i = 0; i < a.length; i++) a[i] = randomObject(r, r.nextInt(8) == 0 ? depth - 1 : 0);
+                return a;
+            }
+        }
+    }
+
+    static StatusEntry status(StatusEffect effect, float... f){
+        StatusEntry s = new StatusEntry().set(effect, f[0]);
+        if(f.length > 1){
+            s.damageMultiplier = f[1];
+            s.healthMultiplier = f[2];
+            s.speedMultiplier = f[3];
+            s.reloadMultiplier = f[4];
+            s.buildSpeedMultiplier = f[5];
+            s.dragMultiplier = f[6];
+            s.armorOverride = f[7];
+        }
+        return s;
+    }
+
+    static WeaponMount[] mounts(int n){
+        WeaponMount[] m = new WeaponMount[n];
+        for(int i = 0; i < n; i++){
+            m[i] = new WeaponMount(UnitTypes.dagger.weapons.first());
+            m[i].aimX = i * 1.1f;
+            m[i].aimY = -i;
+            m[i].shoot = i % 2 == 1;
+            m[i].rotate = i % 4 > 1;
+        }
+        return m;
+    }
+
+    static Ability[] abilities(float... data){
+        Ability[] a = new Ability[data.length];
+        for(int i = 0; i < data.length; i++){
+            a[i] = new EmptyDataAbility();
+            a[i].data = data[i];
+        }
+        return a;
+    }
+
+    static BuildPlan plan(int x, int y, int rotation, Block block, Object config){
+        return new BuildPlan(x, y, rotation, block, config);
+    }
+
+    @SafeVarargs
+    static <T> Queue<T> queue(T... items){
+        Queue<T> q = new Queue<>();
+        for(T t : items) q.add(t);
+        return q;
+    }
+
+    /** TypeIO's methods, on a world of 20 by 20 tiles of air with a battery at 5, 6. */
+    static String types() throws Exception{
+        Vars.world.resize(20, 20);
+        Vars.world.tiles.fill();
+        Vars.world.tile(5, 6).setBlock(Blocks.battery, Team.sharded, 0);
+        Building battery = Vars.world.build(5, 6);
+        Unit dagger = UnitTypes.dagger.create(Team.sharded);
+        BlockUnitUnit blockUnit = BlockUnitUnit.create();
+        blockUnit.tile(battery);
+        String text = "\u00e9\u4e2d\ud83d\ude00\u0000z";
+
+        //writeObject and readObject
+        Object[] objects = {null, 0, 5, -1, Integer.MAX_VALUE, Integer.MIN_VALUE, 5L, -1L, Long.MIN_VALUE, 1L << 40, 0f, -0f, 2f, 0.1f, Float.NaN,
+            Float.POSITIVE_INFINITY, 0.0, -0.0, 3.0, 0.1, 1e300, Double.NaN, "", "plain", text, "x".repeat(1200), "x".repeat(1201), Items.copper,
+            Liquids.water, Blocks.battery, UnitTypes.dagger, StatusEffects.burning, UnitCommand(), UnitStance(), new IntSeq(), IntSeq.with(1, -2, 3),
+            new Point2(3, -4), new Point2(100000, -100000), points(0), points(3), points(255), points(256), Blocks.conveyor.techNode, true, false,
+            battery, new BuildingBox(battery.pos()), new BuildingBox(-1), LAccess.totalItems, LAccess.config, LAccess.all[LAccess.all.length - 1],
+            new byte[0], new byte[]{1, -1, 127, -128}, new byte[40000], new byte[40001], new boolean[0], new boolean[]{true, false, true},
+            new boolean[1000], new boolean[1001], dagger, new UnitBox(77), new Vec2[0], new Vec2[]{new Vec2(1, 2), new Vec2(-0f, 0.1f)}, new Vec2(1.5f, -2),
+            Team.sharded, Team.all[255], new int[0], new int[]{7, -7}, new int[1000], new int[1001], new Object[0], new Object[]{1, null, "a", 2f, null},
+            new Object[]{new int[]{1}, 5}, new Object[]{new Object[]{1}}, new Object[]{null}, new Object[1001], new String[]{"a", null}, new Seq<>(), Bullet.create()};
+        for(Object o : objects) object(o);
+        put("writeObjectDouble", 2.0);
+        put("writeObjectDouble", 0.1);
+        object(new Color(1f, 0f, 0f, 1f));
+
+        //what a read allows
+        for(Object o : new Object[]{new int[201], new boolean[200], new boolean[201], new Object[201], new Vec2[0], IntSeq.with(new int[201]), "x".repeat(1300),
+            new Point2[0], new byte[3], new Object[]{1}, 5}){
+            byte[] b = put("writeObject", o);
+            getObject(b, false, false, true);
+            getObject(b, false, true, true);
+            getObject(b, false, true, false);
+        }
+        getObject(put("writeObject", battery), false, false, true);
+        getObject(put("writeObject", new BuildingBox(Point2.pack(1, 1))), false, false, true);
+        getObject(put("writeObject", new BuildingBox(Point2.pack(30, 1))), false, false, true);
+        for(String h : new String[]{"0f07", "0f", "170001", "17ffff", "18", "ff", "", "0563000100", "05ff0001", "05007fff", "0500ffff", "0963000100", "09007fff",
+            "0d7fff", "0dffff", "0effffffff", "0e00009c41", "0e00000003aabb", "10ffffffff", "12ffff", "06ffff", "0603e9", "15ffff", "16ffffffff", "16000003e9",
+            "160000000206000100000005", "16000000021500010000000501", "1600000002160000000001", "14ff", "0400", "0405000161", "08ff"}){
+            getObject(unhex(h), true, true, true);
+        }
+        Rand r = new Rand(20261223);
+        for(int i = 0; i < 250; i++) object(randomObject(r, 2));
+
+        //the rest, by type
+        put("writeMounts", (Object)mounts(5));
+        byte[] five = put("writeMounts", (Object)mounts(5));
+        get("readMounts", five, (Object)mounts(5));
+        get("readMounts", five, (Object)mounts(3));
+        get("readMounts", put("writeMounts", (Object)mounts(2)), (Object)mounts(4));
+        get("readMounts", five);
+        byte[] three = put("writeAbilities", (Object)abilities(1f, -2.5f, 0.1f));
+        get("readAbilities", three, (Object)abilities(0f, 0f, 0f));
+        get("readAbilities", three, (Object)abilities(9f));
+        get("readAbilities", three);
+        get("readAbilities", unhex("ff"), (Object)abilities());
+        put("writeUnit", (Object)null);
+        put("writeUnit", dagger);
+        put("writeUnit", blockUnit);
+        get("readUnit", unhex("0000000005"));
+        get("readUnit", unhex("0300000005"));
+        get("readUnit", put("writeUnit", blockUnit));
+        both("Command", (Object)null);
+        both("Command", UnitCommand());
+        both("Stance", (Object)null);
+        both("Stance", UnitStance());
+        get("readStance", unhex("fe"));
+        get("readCommand", unhex("fe"));
+        put("writePosEntity", (Object)null);
+        put("writePosEntity", dagger);
+        put("writeEntity", (Object)null);
+        put("writeEntity", dagger);
+        both("Building", (Object)null);
+        both("Building", battery);
+        both("Tile", (Object)null);
+        both("Tile", Vars.world.tile(19, 3));
+        both("Block", (Object)null);
+        both("Block", Blocks.battery);
+        get("readBlock", unhex("7fff"));
+
+        BuildPlan remove = new BuildPlan(5, 6);
+        BuildPlan[] plans = {plan(1, 2, 3, Blocks.conveyor, null), plan(19, 19, 0, Blocks.battery, points(2)), remove, plan(3, 3, 1, Blocks.sorter, Items.lead),
+            plan(40, 40, 1, Blocks.sorter, Items.lead), plan(4, 4, 2, Blocks.message, "hi")};
+        for(BuildPlan p : plans) both("Plan", p);
+        //the config is read past when the plan says it has none
+        get("readPlan", unhex("0000010002" + "0001" + "02" + "00" + "0100000005"));
+        get("readPlan", unhex("0200010002" + "0001" + "02" + "02" + "0100000005"));
+        both("Plans", (Object)plans);
+        both("Plans", (Object)null);
+        both("Plans", (Object)new BuildPlan[0]);
+        get("readPlans", unhex("fffe"));
+        both("PlansQueueNet", (Object)null);
+        both("PlansQueueNet", queue(plans));
+        get("readPlansQueue", put("writePlansQueueNet", queue(plans)));
+        get("readPlansQueue", unhex("ffffffff"));
+        get("readPlansQueueNet", unhex("00000015"));
+        BuildPlan[] many = new BuildPlan[30];
+        for(int i = 0; i < many.length; i++) many[i] = plan(i % 20, 1, 0, Blocks.router, null);
+        both("PlansQueueNet", queue(many));
+        both("PlansQueueNet", queue(plan(1, 1, 0, Blocks.message, "\u00e9".repeat(250)), plan(1, 2, 0, Blocks.message, "\u00e9".repeat(250)),
+            plan(1, 3, 0, Blocks.message, "abc"), plan(1, 4, 0, Blocks.message, "abc")));
+        both("PlansQueueNet", queue(plan(1, 1, 0, Blocks.canvas, new byte[501]), plan(1, 2, 0, Blocks.router, null)));
+        ClientBuildPlans client = new ClientBuildPlans();
+        client.add(plan(1, 2, 3, Blocks.conveyor, 5));
+        client.add(plan(1, 2, 3, Blocks.battery, points(2)));
+        client.add(plan(300, 2, 0, Blocks.sorter, Items.lead));
+        client.add(plan(3, 2, 1, Blocks.illuminator, 7L));
+        client.add(plan(3, 2, 1, Blocks.battery, 1.5f));
+        client.add(plan(3, 2, 1, Blocks.battery, 1.5));
+        client.add(plan(3, 2, 1, Blocks.battery, true));
+        client.add(plan(3, 2, 1, Blocks.battery, "text"));
+        both("ClientPlans", client);
+        both("ClientPlans", (Object)null);
+        ClientBuildPlans breaking = new ClientBuildPlans();
+        breaking.add(remove);
+        put("writeClientPlans", breaking);
+        get("readClientPlans", unhex("03e9"));
+        get("readClientPlans", unhex("0001000100027fff"));
+        get("readClientPlans", unhex("0001000100020001" + "04"));
+
+        both("VecNullable", (Object)null);
+        both("VecNullable", new Vec2(1.25f, -3));
+        get("readVecNullable", unhex("7fc000003f800000"));
+        both("Vec2", (Object)null);
+        both("Vec2", new Vec2(1.25f, 0.1f));
+        get("readVec2", unhex("3f80000040000000"), new Vec2(9, 9));
+        both("Status", status(StatusEffects.burning, 60.5f));
+        both("Status", status(StatusEffects.burning, 60.5f, 2, 2, 2, 2, 2, 2, 2));
+        both("Status", status(StatusEffects.dynamic, 1f));
+        both("Status", status(StatusEffects.dynamic, 1f, 2, 1.1f, 0.3f, 0, 5, 6, 0));
+        both("Status", status(StatusEffects.dynamic, 1f, 1, 1.1f, 1, 0.7f, 1, 6, -1));
+        both("Status", status(StatusEffects.dynamic, 1f, 1, 1, 1, 1, 1, 1, 12));
+        both("Items", new ItemStack(Items.titanium, 1234567));
+        both("Items", new ItemStack(null, -5));
+        get("readItems", unhex("000300000009"), new ItemStack(Items.lead, 1));
+        both("ItemStacks", (Object)ItemStack.with(Items.copper, 5, Items.lead, 6));
+        both("ItemStacks", (Object)new ItemStack[0]);
+        get("readItemStacks", unhex("ffff"));
+        both("LiquidStacks", (Object)new LiquidStack[]{new LiquidStack(Liquids.oil, 0.1f), new LiquidStack(null, 2f)});
+        both("Team", (Object)null);
+        both("Team", Team.all[200]);
+        both("UnitType", UnitTypes.flare);
+        both("Effect", Fx.explosion);
+        both("Color", new Color(0.2f, 0.4f, 1f, 0.5f));
+        get("readColor", unhex("11223344"), new Color());
+        both("IntSeq", IntSeq.with(4, 5, -6));
+        both("IntSeq", new IntSeq());
+        get("readIntSeq", unhex("ffffffff"));
+        both("Content", Liquids.oil);
+        both("Content", SectorPresets.groundZero);
+        both("Liquid", (Object)null);
+        both("Liquid", Liquids.slag);
+        both("BulletType", Bullets.fireball);
+        both("Item", (Object)null);
+        both("Item", Items.sand);
+        both("Weather", (Object)null);
+        both("Weather", Weathers.rain);
+        both("String", (Object)null);
+        both("String", text);
+        both("Bytes", (Object)new byte[]{1, 2, -3});
+        get("readBytes", unhex("ffff"));
+        both("Ints", (Object)new int[]{1, -2, 1 << 30});
+        both("Shorts", (Object)new short[]{1, -2, 32767, -32768});
+        String[] names = new String[14];
+        for(int i = 0; i < names.length; i++) names[i] = i == 3 ? null : "n" + i;
+        both("Strings", (Object)names);
+        get("readStrings", put("writeStrings", names, 12));
+        put("writeStrings", names, 300);
+        both("Strings", (Object)new String[]{"a", null});
+        both("Strings", (Object)new String[0]);
+        both("StringArray", (Object)new String[][]{{"a", "b"}, {}, {null, text}});
+        return rows(typeRows);
+    }
+
+    static UnitCommand UnitCommand(){
+        return UnitCommand.mineCommand;
+    }
+
+    static UnitStance UnitStance(){
+        return UnitStance.patrol;
     }
 }

@@ -13,6 +13,8 @@ local EntityCollisions = require("./entities/EntityCollisions")
 local GameState = require("./core/GameState")
 local Net = require("./net/Net")
 local PhysicsProcess = require("./async/PhysicsProcess")
+local Rules = require("./game/Rules")
+local Waves = require("./game/Waves")
 local World = require("./core/World")
 
 local Vars = {}
@@ -48,8 +50,21 @@ Vars.fogControl = nil :: any
 -- The block indexer. Upstream's launcher makes it in Vars.init(); nil until it is ported.
 Vars.indexer = nil :: any
 
+-- The wave spawner, the two pathfinders and the avoidance process. Upstream's launcher makes them in Vars.init(); nil
+-- until a game with a world makes them.
+Vars.spawner = nil :: any
+Vars.pathfinder = nil :: any
+Vars.controlPath = nil :: any
+Vars.avoidance = nil :: any
+
+-- The net module. The core has none, so it is nil: the core is always the server.
+Vars.net = nil :: any
+
 -- Current game state.
 Vars.state = GameState.new()
+
+-- Default waves, made once the unit types are.
+Vars.waves = Waves.new()
 
 -- Moves entities against tiles and finds what they hit. Java's static, made with the class.
 Vars.collisions = EntityCollisions.new()
@@ -75,10 +90,15 @@ Vars.content = (nil :: any) :: ContentLoader.ContentLoader
 -- The global logic variables. Null in upstream until init() runs, and the same here. (GlobalVars requires this module.)
 Vars.logicVars = nil :: any
 
--- Vars.init()'s setup of what is ported so far: a fresh game state and an empty content loader.
+-- Maximum amount of plans to be sent as a preview of a player's queue.
+Vars.maxPlayerPreviewPlans = 1000
+
+-- Vars.init()'s setup of what is ported so far: a fresh game state, an empty content loader and the default waves.
 function Vars.init()
+	Rules.clearHolders()
 	Vars.state = GameState.new()
 	Vars.content = ContentLoader.new()
+	Vars.waves = Waves.new()
 	-- The default cache layers, which content loading reads off the module.
 	local CacheLayer = (require :: any)("./graphics/CacheLayer")
 	CacheLayer.init()
