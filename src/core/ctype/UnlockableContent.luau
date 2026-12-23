@@ -1,18 +1,17 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ctype/UnlockableContent.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no bundle, settings, icons or campaign unlocks.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no settings, icons or campaign unlocks.
 
 -- Content that the tech tree can unlock and the core database shows.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The bundle: localizedName is the name and description, details and credit are nil, as Java's are with no
---     bundle loaded (the dump shows it). Text comes with the UI.
 --   - Settings: unlocked starts false, and unlock, quietUnlock and clearUnlock, which save to settings, wait for the
 --     campaign. unlocked() reads as a server's does (Rodustry's simulation never runs as a network client).
 --   - Logic ids and icons (loadIcon, createIcons, makeOutline): the database, logic and rendering. Stats
 --     (the Stats instance, checkStats/computeStats and afterPatch's reset) are live.
 --   - Emoji: Fonts' icon maps are never loaded in the pure core, as Java's are headless, so emoji() is "",
 --     hasEmoji() false and emojiChar() 0, as Java's empty maps answer.
+local Core = require("../arc/Core")
 local MappableContent = require("./MappableContent")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Seq = require("../arc/struct/Seq")
@@ -32,11 +31,13 @@ function UnlockableContent.construct(self: UnlockableContent, name: string)
 	MappableContent.construct(self, name)
 	self.stats = Stats.new()
 	-- Localized, formal name. Never nil. Set to internal name if not found in bundle.
-	self.localizedName = self.name
+	local key = `{self:getContentType().name}.{self.name}`
+	local bundle: any = Core.bundle
+	self.localizedName = bundle:get(key .. ".name", self.name)
 	-- Localized description & details. May be nil.
-	self.description = nil
-	self.details = nil
-	self.credit = nil
+	self.description = bundle:getOrNull(key .. ".description")
+	self.details = bundle:getOrNull(key .. ".details")
+	self.credit = bundle:getOrNull(key .. ".credit")
 	-- Whether this content is always unlocked in the tech tree.
 	self.alwaysUnlocked = false
 	-- Whether to show the description in the research dialog preview.

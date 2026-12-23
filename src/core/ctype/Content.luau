@@ -8,7 +8,7 @@
 -- (getContentType here) reaches the subclass, as it does in Java. A subclass's construct calls its superclass's first,
 -- then sets its own fields, as Java orders them; Class.new(...) makes an instance and constructs it.
 --
--- Partial (port/status.json): isPatchContent waits for DataPatcher, the map data patches.
+-- DataPatcher is required on first use: it needs the content classes.
 local Vars = require("../Vars")
 
 local Content = {}
@@ -90,9 +90,9 @@ function Content.isModded(self: Content): boolean
 	return not self:isVanilla()
 end
 
--- Whether this content is from a map data patch. Not yet ported: DataPatcher.
-function Content.isPatchContent(_self: Content): boolean
-	error("Content.isPatchContent: not yet ported (DataPatcher)", 2)
+-- Whether this content is from a map data patch.
+function Content.isPatchContent(self: Content): boolean
+	return self.minfo.mod ~= nil and self.minfo.mod == (require :: any)("../mod/DataPatcher").dpMod
 end
 
 function Content.compareTo(self: Content, c: Content): number

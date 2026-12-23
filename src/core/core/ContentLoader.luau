@@ -7,10 +7,13 @@
 -- createBaseContent builds the base game's content from the data modules (src/core/content/ContentData.luau), in
 -- upstream's order, rather than from upstream's content classes (Items.java, Blocks.java), which set the same values.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": mods (createModContent, the mod name prefix
--- in transformName is ported), load() and loadColors (rendering), logContent (debug logging), removeLast and remove
--- (data patches), and the temporary id mapper of a save whose content ids differ (setTemporaryMapper).
+-- Partial (port/status.json), each missing path erroring "not yet ported": load() and loadColors (rendering), and the
+-- temporary id mapper of a save whose content ids differ (setTemporaryMapper). There are no mods to load (Vars.mods is
+-- nil), but content may belong to one, as a data patch's does.
 local ContentType = require("../ctype/ContentType")
+local Fi = require("../arc/files/Fi")
+local Log = require("../arc/util/Log")
+local Obj = require("../java/Obj")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Seq = require("../arc/struct/Seq")
@@ -34,6 +37,11 @@ export type ContentLoader = typeof(setmetatable(
 
 local function notPorted(what: string): never
 	error(`ContentLoader: not yet ported ({what})`, 3)
+end
+
+-- x instanceof MappableContent. (Required here, on use: the content classes require Vars, which holds this loader.)
+local function isMappable(x: any): boolean
+	return Obj.instanceOf(x, (require :: any)("../ctype/MappableContent"))
 end
 
 function ContentLoader.new(): ContentLoader
@@ -108,11 +116,38 @@ end
 
 -- Creates mod content, if applicable.
 function ContentLoader.createModContent(_self: ContentLoader)
-	notPorted("mods")
+	local mods = ((require :: any)("../Vars") :: any).mods
+	if mods ~= nil then
+		mods:loadContent()
+	end
 end
 
-function ContentLoader.logContent(_self: ContentLoader)
-	notPorted("logging")
+-- Logs content statistics.
+function ContentLoader.logContent(self: ContentLoader)
+	-- check up ID mapping, make sure it's linear (debug only)
+	for _, arr in self.contentMap do
+		for i = 0, arr.size - 1 do
+			local id = arr:get(i).id
+			if id ~= i then
+				error(
+					Throwable.new(
+						"java.lang.IllegalArgumentException",
+						`Out-of-order IDs for content '{arr:get(i):toString()}' (expected {i} but got {id})`
+					),
+					0
+				)
+			end
+		end
+	end
+
+	Log.debug("--- CONTENT INFO ---")
+	local total = 0
+	for k, type in ContentType.all do
+		Log.debug("[@]: loaded @", { type.name, self.contentMap[k].size })
+		total += self.contentMap[k].size
+	end
+	Log.debug("Total content loaded: @", { total })
+	Log.debug("-------------------")
 end
 
 -- Calls init() and then postInit() on everything. Use only after all modules have been created. (Upstream then
@@ -166,8 +201,19 @@ function ContentLoader.getLastAdded(self: ContentLoader): any?
 	return self.lastAdded
 end
 
-function ContentLoader.removeLast(_self: ContentLoader)
-	notPorted("data patches")
+-- Removes the last content added in case of an exception.
+function ContentLoader.removeLast(self: ContentLoader)
+	local last: any = self.lastAdded
+	if last == nil then
+		return
+	end
+	local ordinal = last:getContentType().ordinal + 1
+	if self.contentMap[ordinal]:peek() == last then
+		self.contentMap[ordinal]:pop()
+		if isMappable(last) then
+			self.contentNameMap[ordinal]:remove(last.name)
+		end
+	end
 end
 
 function ContentLoader.handleContent(self: ContentLoader, content: any)
@@ -202,7 +248,10 @@ function ContentLoader.handleMappableContent(self: ContentLoader, content: any)
 		)
 	end
 	if self.currentMod ~= nil then
-		notPorted("mods")
+		content.minfo.mod = self.currentMod
+		if content.minfo.sourceFile == nil then
+			content.minfo.sourceFile = Fi.new(content.name)
+		end
 	end
 	self.contentNameMap[ordinal]:put(content.name, content)
 	self.nameMap:put(content.name, content)
@@ -256,8 +305,22 @@ function ContentLoader.getNamesBy(self: ContentLoader, type: any): any
 	return self.contentNameMap[type.ordinal + 1]
 end
 
-function ContentLoader.remove(_self: ContentLoader, _content: any)
-	notPorted("data patches")
+-- Only use this for modded/data patcher content.
+function ContentLoader.remove(self: ContentLoader, content: any?)
+	if content == nil then
+		return
+	end
+	local type = (content :: any):getContentType()
+	self:getBy(type):remove(content)
+	if isMappable(content) then
+		local name = (content :: any).name
+		self:getNamesBy(type):remove(name)
+		if self.nameMap:get(name) == content then
+			self.nameMap:remove(name)
+		end
+	end
+
+	(content :: any):removeContent()
 end
 
 function ContentLoader.items(self: ContentLoader): any

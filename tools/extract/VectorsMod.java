@@ -178,7 +178,7 @@ public class VectorsMod{
             || n.startsWith("mindustry.editor.") || n.startsWith("arc.audio.") || n.startsWith("arc.assets.")
             || (n.startsWith("arc.graphics.") && c != Color.class) || n.startsWith("mindustry.graphics.")
             || n.startsWith("mindustry.input.") || n.startsWith("mindustry.net.") || n.startsWith("arc.net.")
-            || n.startsWith("arc.files.") || (n.startsWith("arc.struct.") && c != Seq.class) || Building.class.isAssignableFrom(c);
+            || n.startsWith("arc.files.") || Building.class.isAssignableFrom(c);
     }
 
     static TreeMap<String, Class<?>> allClasses() throws Exception{

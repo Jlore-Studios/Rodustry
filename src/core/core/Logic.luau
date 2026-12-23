@@ -62,8 +62,9 @@ function Logic.reset(_self: Logic)
 	-- Not yet ported: Groups.clear(). There are no entity groups yet.
 	Time.clear()
 	Events.fire(EventType.ResetEvent.new())
-	-- Not yet ported: world.tiles = new Tiles(0, 0) and state.data.unload().
+	-- Not yet ported: world.tiles = new Tiles(0, 0).
 
+	Vars.state.data:unload()
 	local prev = Vars.state:getState()
 	-- recreate gamestate - sets state to menu
 	Vars.state = GameState.new()
