@@ -49,6 +49,8 @@ CI splits the specs over four processes, and the split moves as specs are added,
    clocks (`Time.time`, `Time.globalTime`, `PathClock.ticks`), which only grow.
 
 5. `lane/api-05-spec-guard`: the runner holds every spec to that, by name.
+   To look for what it can't see, run the specs in shuffled orders, each split over four processes. More than four at
+   once run out of memory.
 
 ## Next
 
