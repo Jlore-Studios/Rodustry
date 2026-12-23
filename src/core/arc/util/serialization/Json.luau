@@ -32,17 +32,24 @@
 -- - writeValueNamed(name, value) without a known type writes no class, as Java's writeValue(String, Object) doesn't.
 -- - A subclass is a table whose metatable is Json, as any class's is: resolveClass, newInstance, ignoreUnknownField,
 --   convertToString and readValueKeyed are Java's overridable methods.
--- - toJson writes a string; toUBJson writes to a DataOutputStream (or an OutputStream stand-in, which it wraps).
---   fromJson reads a string; prettyPrint parses and prints. Rodustry has no files or Readers to read from.
+-- - toJson(object, knownType?, elementType?) gives a string, and with a Writer or a Fi after those writes to it.
+--   fromJson(type, elementType?, input) reads a string, a Reader, an InputStream or a Fi; fromJsonUnits(type, elementType,
+--   units, offset, length) reads a char[].
+-- - toUBJson writes nothing, as Java's: it makes a UBJsonWriter and then calls the toJson that makes its own writer. Set a
+--   UBJsonWriter with setWriter and call writeValue instead, as upstream does.
 -- - Errors are SerializationException tables (src/core/arc/util/serialization/SerializationException.luau).
 local Class = require("../../../java/Class")
+local Fi = require("../../files/Fi")
 local Integer = require("../../../java/Integer")
 local JavaEnum = require("../../../java/JavaEnum")
 local Long = require("../../../java/Long")
 local Num = require("../../../java/Num")
 local Obj = require("../../../java/Obj")
 local OrderedMap = require("../../struct/OrderedMap")
+local Streams = require("../io/Streams")
+local StringWriter = require("../../../java/StringWriter")
 local Throwable = require("../../../java/Throwable")
+local Writer = require("../../../java/Writer")
 local Seq = require("../../struct/Seq")
 
 local SerializationException = require("./SerializationException")
@@ -322,30 +329,55 @@ function Json.newInstance(self: Json, type: any): any
 	return err(`Error constructing instance of class: {class.name}`, Throwable.of(result))
 end
 
--- Java's toJson(object), whose known type is the object's own class, and toJson(object, knownType, elementType?).
-function Json.toJson(self: Json, object: any, ...: any): string
-	local pieces = {}
-	local writer = JsonWriter.new(function(text: string)
-		table.insert(pieces, text)
-	end)
-	self:setWriter(writer)
-	local ok, result = pcall(self.writeValue, self, object, ...)
-	self.writer = nil
+-- Calls the writer's f, and turns an IOException into the SerializationException Java's Json catches it into.
+local function attempt(f: (...any) -> any, ...: any)
+	local ok, thrown = pcall(f, ...)
 	if not ok then
-		error(result, 0)
+		error(if Throwable.isIOException(thrown) then SerializationException.new(Throwable.of(thrown)) else thrown, 0)
 	end
-	return table.concat(pieces)
 end
 
-function Json.toUBJson(self: Json, object: any, knownType: any, stream: any)
-	self:setWriter(UBJsonWriter.new(stream))
-	local ok, result = pcall(function()
-		self:writeValue(object, knownType, nil)
-	end)
+-- toJson(Object, Class, Class, Writer), with the types that were given: a writeValue without one takes the object's own.
+local function writeTo(self: Json, writer: any, object: any, ...: any)
+	self:setWriter(JsonWriter.new(writer))
+	local ok, result = pcall(self.writeValue, self, object, ...)
+	Streams.close(self.writer)
 	self.writer = nil
 	if not ok then
 		error(result, 0)
 	end
+end
+
+-- toJson(object), whose known type is the object's own class, and toJson(object, knownType, elementType?): the JSON. With a
+-- Writer or a Fi as the last argument the JSON goes to that, which is closed, and nil is returned.
+function Json.toJson(self: Json, object: any, ...: any): any
+	local count = select("#", ...)
+	local target = if count > 0 then (select(count, ...)) else nil
+	if Writer.instanceOf(target) then
+		writeTo(self, target, object, table.unpack({ ... }, 1, count - 1))
+		return nil
+	elseif Fi.instanceOf(target) then
+		local writer: any = nil
+		local types = table.pack(...)
+		local ok, result = pcall(function()
+			writer = target:writer(false, "UTF-8")
+			writeTo(self, writer, object, table.unpack(types, 1, count - 1))
+		end)
+		Streams.close(writer)
+		if not ok then
+			err(`Error writing file: {target:toString()}`, Throwable.of(result))
+		end
+		return nil
+	end
+	local text = StringWriter.new()
+	writeTo(self, text, object, ...)
+	return text:toString()
+end
+
+-- Writes nothing to the stream, as Java's: toJson makes a writer of its own.
+function Json.toUBJson(self: Json, object: any, knownType: any, stream: any)
+	self.writer = UBJsonWriter.new(stream)
+	self:toJson(object, knownType, nil)
 end
 
 function Json.getWriter(self: Json): any
@@ -364,17 +396,17 @@ local function writeType(self: Json, type: any)
 		return
 	end
 	local class = classOf(self, type)
-	self.writer:set(self.typeName, self.classToTag[class] or class.name)
+	attempt(self.writer.set, self.writer, self.typeName, self.classToTag[class] or class.name)
 end
 
 -- Java's writeObjectStart() and its named and typed forms: a name writes first, then the object, with the
 -- actual type named when it differs from the known one.
 function Json.writeObjectStart(self: Json, nameOrActual: string?, actualType: any?, knownType: any?)
 	if luaType(nameOrActual) == "string" then
-		self.writer:name(nameOrActual)
+		attempt(self.writer.name, self.writer, nameOrActual)
 		nameOrActual, actualType = actualType, knownType
 	end
-	self.writer:object()
+	attempt(self.writer.object, self.writer)
 	local actual, known = classOf(self, nameOrActual), classOf(self, actualType)
 	if actual ~= nil and (known == nil or known ~= actual) then
 		writeType(self, actual)
@@ -382,18 +414,18 @@ function Json.writeObjectStart(self: Json, nameOrActual: string?, actualType: an
 end
 
 function Json.writeObjectEnd(self: Json)
-	self.writer:pop()
+	attempt(self.writer.pop, self.writer)
 end
 
 function Json.writeArrayStart(self: Json, name: string?)
 	if name ~= nil then
-		self.writer:name(name)
+		attempt(self.writer.name, self.writer, name)
 	end
-	self.writer:array()
+	attempt(self.writer.array, self.writer)
 end
 
 function Json.writeArrayEnd(self: Json)
-	self.writer:pop()
+	attempt(self.writer.pop, self.writer)
 end
 
 function Json.writeType(self: Json, type: any)
@@ -466,7 +498,7 @@ function Json.writeFields(self: Json, object: any)
 			end
 		end
 		local ok, thrown = pcall(function()
-			self.writer:name(field.name)
+			attempt(self.writer.name, self.writer, field.name)
 			self:writeValue(value, field.type, metadata.elementType)
 		end)
 		if not ok then
@@ -490,7 +522,7 @@ function Json.writeField(self: Json, object: any, fieldName: string, jsonName: s
 	end
 	local field = metadata.field
 	local ok, thrown = pcall(function()
-		self.writer:name(jsonName or fieldName)
+		attempt(self.writer.name, self.writer, jsonName or fieldName)
 		self:writeValue(field:get(object), field.type, classOf(self, elementType) or metadata.elementType)
 	end)
 	if not ok then
@@ -546,7 +578,7 @@ end
 function Json.writeValue(self: Json, value: any, ...: any)
 	local writer = self.writer
 	if value == nil then
-		writer:value(nil)
+		attempt(writer.value, writer, nil)
 		return
 	end
 	local knownType, elementType = ...
@@ -562,9 +594,9 @@ function Json.writeValue(self: Json, value: any, ...: any)
 			if valueType == "number" and not told and Num.f32(value) ~= value and value % 1 == 0 then
 				writeBoxed(self, value)
 			elseif valueType == "number" then
-				writeNumber(writer, value, known)
+				attempt(writeNumber, writer, value, known)
 			else
-				writer:value(value)
+				attempt(writer.value, writer, value)
 			end
 			return
 		end
@@ -620,7 +652,7 @@ function Json.writeValue(self: Json, value: any, ...: any)
 			actualType,
 			known or Class.forName(if ints then "arc.struct.IntSet" else "arc.struct.ObjectSet")
 		)
-		writer:name("values")
+		attempt(writer.name, writer, "values")
 		self:writeArrayStart()
 		if ints then
 			local iter = value:iterator()
@@ -685,7 +717,7 @@ function Json.writeValue(self: Json, value: any, ...: any)
 	if is("arc.struct.ObjectMap") then
 		self:writeObjectStart(actualType, known or Class.forName("arc.struct.ObjectMap"))
 		for _, entry in value:entries() do
-			writer:name(self:convertToString(entry.key))
+			attempt(writer.name, writer, self:convertToString(entry.key))
 			self:writeValue(entry.value, elementType, nil)
 		end
 		self:writeObjectEnd()
@@ -696,8 +728,8 @@ function Json.writeValue(self: Json, value: any, ...: any)
 		local map = if ints then "arc.struct.ObjectIntMap" else "arc.struct.ObjectFloatMap"
 		self:writeObjectStart(actualType, known or Class.forName(map))
 		for _, entry in value:entries() do
-			writer:name(self:convertToString(entry.key))
-			writeNumber(writer, entry.value, if ints then INT else FLOAT)
+			attempt(writer.name, writer, self:convertToString(entry.key))
+			attempt(writeNumber, writer, entry.value, if ints then INT else FLOAT)
 		end
 		self:writeObjectEnd()
 		return
@@ -705,7 +737,7 @@ function Json.writeValue(self: Json, value: any, ...: any)
 	if is("arc.struct.IntMap") then
 		self:writeObjectStart(actualType, known or Class.forName("arc.struct.IntMap"))
 		for _, entry in value:entries() do
-			writer:name(string.format("%d", entry.key))
+			attempt(writer.name, writer, string.format("%d", entry.key))
 			self:writeValue(entry.value, elementType, nil)
 		end
 		self:writeObjectEnd()
@@ -714,7 +746,7 @@ function Json.writeValue(self: Json, value: any, ...: any)
 	if is("arc.struct.ArrayMap") then
 		self:writeObjectStart(actualType, known or Class.forName("arc.struct.ArrayMap"))
 		for i = 0, value.size - 1 do
-			writer:name(self:convertToString(value:getKeyAt(i)))
+			attempt(writer.name, writer, self:convertToString(value:getKeyAt(i)))
 			self:writeValue(value:getValueAt(i), elementType, nil)
 		end
 		self:writeObjectEnd()
@@ -725,11 +757,11 @@ function Json.writeValue(self: Json, value: any, ...: any)
 	if actualType:isEnum() then
 		if self.typeName ~= nil and (known == nil or known ~= actualType) then
 			self:writeObjectStart(actualType, nil)
-			writer:name("value")
-			writer:value(self:convertToString(value))
+			attempt(writer.name, writer, "value")
+			attempt(writer.value, writer, self:convertToString(value))
 			self:writeObjectEnd()
 		else
-			writer:value(self:convertToString(value))
+			attempt(writer.value, writer, self:convertToString(value))
 		end
 		return
 	end
@@ -758,7 +790,7 @@ function Json.isJsonSerializableType(self: Json, type: any): boolean
 end
 
 function Json.writeValueNamed(self: Json, name: string, value: any, ...: any)
-	self.writer:name(name)
+	attempt(self.writer.name, self.writer, name)
 	self:writeValue(value, ...)
 end
 
@@ -1237,12 +1269,34 @@ function Json.readValueNamedFull(
 	return self:readValueKeyed(type, elementType, jsonValue, nil)
 end
 
--- Java's fromJson(Class, String) and fromJson(Class, Class, String).
-function Json.fromJson(self: Json, type: any, elementTypeOrText: any, text: string?): any
-	if text == nil then
-		return self:readValueKeyed(type, nil, JsonReader.new():parse(elementTypeOrText), nil)
+-- fromJson(type, input) and fromJson(type, elementType, input): input is a string, a Reader, an InputStream or a Fi.
+function Json.fromJson(self: Json, type: any, elementTypeOrInput: any, input: any?): any
+	local elementType = elementTypeOrInput
+	if input == nil then
+		elementType, input = nil, elementTypeOrInput
 	end
-	return self:readValueKeyed(type, elementTypeOrText, JsonReader.new():parse(text), nil)
+	if Fi.instanceOf(input) then
+		local ok, result = pcall(function()
+			return self:readValueKeyed(type, elementType, JsonReader.new():parse(input), nil)
+		end)
+		if not ok then
+			err(`Error reading file: {(input :: any):toString()}`, Throwable.of(result))
+		end
+		return result
+	end
+	return self:readValueKeyed(type, elementType, JsonReader.new():parse(input), nil)
+end
+
+-- fromJson(Class, Class, char[], int, int): the units from offset for length.
+function Json.fromJsonUnits(
+	self: Json,
+	type: any,
+	elementType: any,
+	units: { number },
+	offset: number,
+	length: number
+): any
+	return self:readValueKeyed(type, elementType, JsonReader.new():parseUnits(units, offset, length), nil)
 end
 
 -- Java's prettyPrint: the object or text, whole or wrapped to the column count, in settings or not.
