@@ -261,10 +261,10 @@ See [LANES.md](../LANES.md).
   - `tools/files` takes `block_colors.png` along once upstream's packer has made it.
 
 - Slice 20, `lane/ui-21-join` (on slice 19, train 1223-1500, `lane/api-13-snapshots`, `lane/server-04-packs`,
-  `lane/entities-09-join`, `lane/arc-16-save-dialogs`, `lane/systems-08-dialogs`, train 1223-1700 and
-  `lane/view-12-planets`): a player joins the server's world.
+  `lane/entities-09-join`, `lane/arc-16-save-dialogs`, `lane/systems-08-dialogs`, train 1223-1700,
+  `lane/view-12-planets` and `lane/server-06-card`): a player joins the server's world.
   - The place's server is the one server nearby: `HostNet.discoverServers` and `pingHost` name it, so upstream's own Join
-    dialog lists it under Local Servers. A click there is upstream's `connect`, whose `ConnectPacket` becomes
+    dialog lists it under Local Servers, with the map and the players that the server says it has (`link:about()`). A click there is upstream's `connect`, whose `ConnectPacket` becomes
     `link:enter`. Disconnecting is `link:leave`. A packet that can't be read or handled is shown, and ends the connection.
   - `Join.spec` runs the demo place's server for 90 ticks, keeps what it fires at a player, and gives that to the whole
     client: from the menu into the world, out, and in again.
@@ -318,9 +318,7 @@ fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their
 
 ## Needs
 
-- The server (`Version.init` is in `lane/server-05-version`): what the server says of itself
-  before a player joins (`NetworkIO.writeServerData`: the map, the wave, the mode), for the Join dialog's card, which says
-  "Unknown" for the map until then.
+- `arc`: `SchematicsDialog`, for `UI.init`.
 
 ## Only Roblox Studio can show
 

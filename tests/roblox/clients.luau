@@ -89,6 +89,7 @@ joingame = Join Game
 servers.local = Local Servers
 save.map = Map: {0}
 unknown = Unknown
+mode.survival.name = Survival
 ok = OK
 ]],
 	["bundles/global.properties"] = "",
