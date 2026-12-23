@@ -76,6 +76,15 @@ Heartbeat that the test moves. `Server.spec` goes by it alone. `Game.spec` and t
 3. `lane/host-03-crowd`: "Many players", above. The numbers are from 30 simulated players in two minutes of survival, on a cloud
    container.
 
+4. `lane/host-04-campaign`: a round can be a campaign (`campaign.md`'s "notes for the host lane" were still to come, so this goes by
+   API.md): `isOwner`, `server:campaign()`, `server:saveCampaign()`, and the texts that an owner sends, filtered. A new sector is a
+   new world for the texts that wait, but the same round.
+
+## Needs
+
+- `campaign`: the client's part. `client/host/Outbox` sends none of the owner's intents, so with this repository's client nobody can
+  lead a campaign on a server yet.
+
 ## Needs a person
 
 What only Studio can show is in each pull request, as steps.
