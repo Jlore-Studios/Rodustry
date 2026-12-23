@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Sector.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: data, the rect, neighbours and the base/threat queries; no settings, saves, icons, bundle or live game item storage.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- A small section of a planet.
 --
@@ -10,14 +10,12 @@
 --     only runs on the server (Logic.luau says the same). The nested SectorRect is Sector.SectorRect.
 --   - threats, the static name list, is a module field beside the threat field. Java's float steps in makeRect,
 --     getLight and displayThreat round with Num.f32, mostly inside Vec3's and Plane's own operations.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Settings (Core.settings): saveInfo, loadInfo and clearInfo's settings half, and so setName's save and
---     addItems' save.
---   - Saves: save is a Saves.SaveSlot, held but never made here. Icons and the bundle: icon, iconChar,
---     displayThreat's text. The played game: addItems and items read the default team's core and items, which
---     error in Team until Teams' wiring lands. getLight reads Planet.getRotation (the universe).
+--   - save is a Saves.SaveSlot, held but never made here.
 
+local Blocks = require("../content/Blocks") :: any
+local Core = require("../arc/Core")
+local Fonts = require("../ui/Fonts")
+local Iconc = require("../gen/Iconc")
 local ItemSeq = require("./ItemSeq")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
@@ -35,10 +33,6 @@ local Sector = {}
 Sector.__index = Sector
 
 export type Sector = any
-
-local function notPorted(what: string): never
-	error(`Sector: not yet ported ({what})`, 3)
-end
 
 Sector.threats = { "low", "medium", "high", "extreme", "eradication" }
 local tmpSeq1 = Seq.new()
@@ -120,8 +114,7 @@ function Sector.displayThreat(self: Sector): string
 	local key = if self.preset ~= nil and Mathf.equal(self.preset.difficulty, SectorDifficulty.unreasonable)
 		then "unreasonable"
 		else Sector.threats[math.min(Num.toInt(f32(self.threat / step)), #Sector.threats - 1) + 1]
-	local bundle: any = notPorted("bundle")
-	return "[#" .. color .. "]" .. bundle.get("threat." .. key)
+	return "[#" .. color .. "]" .. Core.bundle:get("threat." .. key)
 end
 
 function Sector.unlocked(self: Sector): boolean
@@ -140,19 +133,38 @@ function Sector.allowLaunchLoadout(self: Sector): boolean
 		else self.planet.allowLaunchLoadout
 end
 
-function Sector.saveInfo(_self: Sector)
-	notPorted("settings")
+local function infoKey(self: Sector): string
+	return `{self.planet.name}-s-{self.id}-info`
 end
 
-function Sector.loadInfo(_self: Sector)
-	-- Upstream replaces info with settings' SectorInfo, then fixes an old naming bug in its resources (water the
-	-- block for water the liquid, and drops nulls): there are no settings to read one back from here.
-	notPorted("settings")
+function Sector.saveInfo(self: Sector)
+	Core.settings:putJson(infoKey(self), self.info)
 end
 
+function Sector.loadInfo(self: Sector)
+	self.info = Core.settings:getJson(infoKey(self), SectorInfo :: any, SectorInfo.new)
+
+	-- fix an old naming bug; this doesn't happen with new saves, but old saves need manual fixes
+	local info = self.info
+	if info.resources:contains(Blocks.water) then
+		info.resources:remove(Blocks.water)
+		info.resources:add((require :: any)("../content/Liquids").water)
+	end
+
+	-- content that is gone reads as nil, which a Seq holds
+	if info.resources:containsBoolf(function(u: any): boolean
+		return u == nil
+	end) then
+		info.resources = info.resources:select(function(u: any): boolean
+			return u ~= nil
+		end)
+	end
+end
+
+-- Removes any sector info.
 function Sector.clearInfo(self: Sector)
 	self.info = SectorInfo.new()
-	notPorted("settings")
+	Core.settings:remove(infoKey(self))
 end
 
 function Sector.isShielded(self: Sector): boolean
@@ -206,12 +218,29 @@ function Sector.setName(self: Sector, name: string?)
 	self:saveInfo()
 end
 
-function Sector.icon(_self: Sector): any
-	return notPorted("icons")
+function Sector.icon(self: Sector): any
+	local info, preset = self.info, self.preset
+	if info.contentIcon ~= nil then
+		return info.contentIcon.uiIcon
+	elseif info.icon ~= nil then
+		return Fonts.getLargeIcon(info.icon)
+	end
+	return if preset ~= nil
+			and preset.requireUnlock
+			and preset:isUnlocked()
+			and preset.uiIcon:found()
+		then preset.uiIcon
+		else nil
 end
 
-function Sector.iconChar(_self: Sector): string?
-	return notPorted("icons")
+function Sector.iconChar(self: Sector): string?
+	if self.info.contentIcon ~= nil then
+		return self.info.contentIcon:emoji()
+	end
+	if self.info.icon ~= nil then
+		return utf8.char(Iconc.codes[self.info.icon])
+	end
+	return nil
 end
 
 function Sector.isCaptured(self: Sector): boolean

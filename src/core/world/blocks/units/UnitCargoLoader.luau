@@ -1,18 +1,18 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/UnitCargoLoader.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the bar's contents; the fields warmup and totalProgress take a Field suffix.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the fields warmup and totalProgress take a Field suffix.
 
 -- Builds its tethered cargo drone, a manifold by default, which flies
 -- this block's items out to the unload points. It holds its items for
 -- the drone, so it never outputs them itself.
---
--- Not yet ported, erroring so (port/status.json): the units bar's contents (ui's lane).
+local Bar = require("../../../ui/Bar")
 local Block = require("../../Block")
 local Building = require("../../../entities/Building")
 local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
 local EntityProcess = require("../../../entities/EntityProcess")
+local Fonts = require("../../../ui/Fonts")
 local Fx = require("../../../content/Fx")
 local Groups = require("../../../gen/Groups")
 local Layer = require("../../../graphics/Layer")
@@ -33,10 +33,6 @@ local UnitCargoLoader = setmetatable({}, Block)
 UnitCargoLoader.__index = UnitCargoLoader
 
 export type UnitCargoLoader = any
-
-local function notPorted(what: string): never
-	error(`UnitCargoLoader: not yet ported ({what})`, 3)
-end
 
 function UnitCargoLoader.construct(self: UnitCargoLoader, name: string)
 	Block.construct(self, name)
@@ -69,8 +65,20 @@ end
 function UnitCargoLoader.setBars(self: UnitCargoLoader)
 	Block.setBars(self)
 
-	self:addBar("units", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("units", function(e: any): any
+		return Bar.new(function(): string
+			return Core.bundle:format("bar.unitcap", {
+				Fonts.getUnicodeStr(self.unitType.name),
+				e.team:data():countType(self.unitType),
+				if self.unitType.useUnitCap then Units.getStringCap(e.team) else "∞",
+			})
+		end, function(): any
+			return Pal.power
+		end, function(): number
+			return if self.unitType.useUnitCap
+				then f32(e.team:data():countType(self.unitType) / Units.getCap(e.team))
+				else 1
+		end)
 	end)
 end
 
@@ -81,7 +89,7 @@ end
 function UnitCargoLoader.drawPlace(self: UnitCargoLoader, x: number, y: number, rotation: number, valid: boolean)
 	Block.drawPlace(self, x, y, rotation, valid)
 
-	if not Units.canCreate(Vars.player:team(), self.unitType) then
+	if not Units.canCreate(Vars.player.team, self.unitType) then
 		self:drawPlaceText(Core.bundle:get("bar.cargounitcap"), x, y, valid)
 	end
 end

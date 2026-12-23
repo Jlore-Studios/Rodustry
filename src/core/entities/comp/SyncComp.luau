@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/SyncComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but telling the NetClient what a client removed.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the generated methods are empty here, and EntityProcess fills them in.
 
 -- An entity whose state a server sends to its clients. EntityProcess gives snapSync, snapInterpolation, readSync,
 -- writeSync, readSyncManual, writeSyncManual and interpolate their bodies (entities/EntityIO), as upstream's
@@ -72,10 +72,10 @@ function SyncComp.update(entity: any)
 	end
 end
 
-function SyncComp.remove(_entity: any)
+function SyncComp.remove(entity: any)
 	-- notify client of removal
 	if net():client() then
-		error("SyncComp: not yet ported (Vars.netClient)")
+		vars().netClient:addRemovedEntity(entity.id)
 	end
 end
 

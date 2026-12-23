@@ -629,7 +629,7 @@ tests["the core's unit goes with its player, and a local player just goes"] = fu
 		}
 	do
 		local con = joined(clients, unit.name)
-		con.player.controlled = unit
+		con.player.unit = unit
 		disconnect(con, "left")
 	end
 	assert.equal(despawned, { "alpha" })
@@ -1266,20 +1266,19 @@ tests["a host plays on its own server: it chats, and neither votes nor syncs"] =
 		assert.equal({ happened, host.lastText } :: { any }, { {}, "twice" } :: { any })
 	end)
 
+	-- a host's own dialog shows what a trace found
 	host.con = nil
-	assert.errors(function()
-		NetServer.adminRequest(host, clients[1].player, Packets.AdminAction.trace, nil)
-	end, "NetServer: not yet ported (NetClient.traceInfo, a host's dialog)")
+	local traced: { any } = {}
+	Vars.ui.traces = {
+		show = function(_: any, player: any, info: any)
+			table.insert(traced, { player.name, info.uuid, info.timesJoined } :: { any })
+		end,
+	}
+	NetServer.adminRequest(host, clients[1].player, Packets.AdminAction.trace, nil)
+	assert.equal(traced, { { "Ann", "uuidAnn", 1 } :: { any } })
 end
 
 tests["what isn't ported says so"] = function()
-	local _, clients = playing()
-	clients[1].lastReceivedClientSnapshot = 5
-	NetServer.clientSnapshot(clients[1].player, 4)
-	NetServer.clientSnapshot(players.Player.create(), 9)
-	assert.errors(function()
-		NetServer.clientSnapshot(clients[1].player, 5)
-	end, "NetServer: not yet ported (clientSnapshot, units)")
 	assert.errors(function()
 		NetworkIO.loadWorld()
 	end, "NetworkIO: not yet ported (loadWorld: SaveIO)")
@@ -1500,12 +1499,15 @@ tests["a color with only one of its names in capitals counts"] = function()
 	assert.equal(server:fixName("[netserverspec]a"), "[netserverspec]a")
 end
 
-tests["without gen/Player, joining says what is missing"] = function()
+tests["a server left to itself makes who joins a Player"] = function()
 	serve()
 	NetServer.Player = nil
-	assert.errors(function()
-		ann(connect({}, "10.0.0.1"))
-	end, "NetServer: not yet ported (gen/Player)")
+	local clients = {}
+	ann(connect(clients, "10.0.0.1"))
+	assert.truthy(rawequal(NetServer.Player, require("../../../src/core/entities/Player")))
+	local player = clients[1].player
+	assert.truthy(player.components.PlayerComp ~= nil)
+	assert.equal({ player.name, player:uuid(), player:usid() }, { "Ann", "uuidA", "usidA" })
 end
 
 return keep(

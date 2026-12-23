@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/BulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but bullets that are units; create's overloads are one method.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: create's overloads are one method.
 --
 -- A bullet type: what a turret or a unit shoots. It is content, but unnamed: the dump names it bullet#id, and the
 -- content check compares it by id.
@@ -16,13 +16,12 @@
 --   - Java's (int) cast of a float is Num.toInt, Math.max of floats Num.max, and every float step of calculateRange
 --     and init Num.f32.
 --   - unitSort is a function, which the dump only marks as one: titan's bullets get theirs in Blocks.sorts.
---
--- Partial (port/status.json), each missing path erroring "not yet ported": a bullet that is a unit (spawnUnit, which needs
--- MissileAI), and what heals or burns the buildings around a hit, until Vars has the block indexer.
 local Angles = require("../../arc/math/Angles")
+local Call = require("../../gen/Call")
 local Color = require("../../arc/graphics/Color")
 local Content = require("../../ctype/Content")
 local ContentType = require("../../ctype/ContentType")
+local ControlBlock: any = require("../../world/blocks/ControlBlock")
 local Damage = require("../Damage")
 local Draw = require("../../arc/graphics/g2d/Draw")
 local Drawf = require("../../graphics/Drawf")
@@ -52,6 +51,7 @@ local Units = require("../Units")
 local UnitSorts = require("../UnitSorts")
 local Vars = require("../../Vars")
 local Vec2 = require("../../arc/math/geom/Vec2")
+local lazy = require("../../java/lazy")
 
 local f32 = Num.f32
 local is = EntityProcess.is
@@ -61,11 +61,11 @@ BulletType.__index = BulletType
 
 export type BulletType = any
 
-local function notPorted(what: string): never
-	error(`BulletType: not yet ported ({what})`, 3)
-end
-
 -- What needs this module to load, required on first use.
+local missileAI = lazy(function(): any
+	return (require :: any)("../../ai/types/MissileAI")
+end)
+
 local bulletClassModule: any = nil
 local function bulletClass(): any
 	if bulletClassModule == nil then
@@ -80,10 +80,6 @@ local function constructBlock(): any
 		constructBlockModule = (require :: any)("../../world/blocks/ConstructBlock")
 	end
 	return constructBlockModule
-end
-
-local function indexer(): any
-	return Vars.indexer or notPorted("the block indexer")
 end
 
 local function damaged(build: any): boolean
@@ -765,14 +761,14 @@ function BulletType.createSplashDamage(self: BulletType, b: any, x: number, y: n
 		end
 
 		if self:heals() then
-			indexer():eachBlock(b.team, x, y, self.splashDamageRadius, damaged, function(other: any)
+			Vars.indexer:eachBlock(b.team, x, y, self.splashDamageRadius, damaged, function(other: any)
 				self.healEffect:at(other.x, other.y, 0, self.healColor, other.block)
 				other:heal(f32(f32(f32(self.healPercent / 100) * other.maxHealth) + self.healAmount))
 			end)
 		end
 
 		if self.makeFire then
-			indexer():eachBlock(nil, x, y, self.splashDamageRadius, function(other: any): boolean
+			Vars.indexer:eachBlock(nil, x, y, self.splashDamageRadius, function(other: any): boolean
 				return other.team ~= b.team
 			end, function(other: any)
 				Fires.create(other.tile)
@@ -1152,7 +1148,26 @@ function BulletType.createFull(
 	if self.spawnUnit ~= nil then
 		--don't spawn units clientside!
 		if not Vars.net:client() then
-			return notPorted("a bullet that is a unit")
+			local spawned = self.spawnUnit:create(team)
+			spawned:set(x, y)
+			spawned.rotation = angle
+			--immediately spawn at top speed, since it was launched
+			if self.spawnUnit.missileAccelTime <= 0 then
+				spawned.vel:trns(angle, self.spawnUnit.speed)
+			end
+			--assign unit owner
+			local controller = spawned.controller
+			if missileAI().instanceOf(controller) then
+				if is(shooter, "UnitComp") then
+					controller.shooter = shooter
+				end
+
+				if shooter ~= nil and (shooter :: any)[ControlBlock] == true then
+					controller.shooter = (shooter :: any):unit()
+				end
+			end
+			spawned:add()
+			Units.notifyUnitSpawn(spawned)
 		end
 		--Since bullet init is never called, handle killing shooter here
 		if self.killShooter and is(owner, "HealthComp") and not (owner :: any).dead then
@@ -1225,7 +1240,6 @@ function BulletType.createFull(
 	return bullet
 end
 
--- Call.createBullet(this, ...): the server runs createBullet itself. Sending it is transport.
 function BulletType.createNet(
 	self: BulletType,
 	team: any,
@@ -1236,7 +1250,7 @@ function BulletType.createNet(
 	velocityScl: number,
 	lifetimeScl: number
 )
-	BulletType.createBullet(self, team, x, y, angle, damage, velocityScl, lifetimeScl)
+	Call.createBullet(self, team, x, y, angle, damage, velocityScl, lifetimeScl)
 end
 
 function BulletType.createBullet(

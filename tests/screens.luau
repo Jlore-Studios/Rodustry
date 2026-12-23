@@ -73,13 +73,6 @@ local function atlas(vectors: any, pages: { any }): any
 	return made
 end
 
--- Fonts' maps of the content's icons, empty again. They outlive a spec.
-function screens.clearIcons()
-	for _, map in { Fonts.unicodeIcons, Fonts.unicodeToNameField, Fonts.stringIcons, Fonts.largeIcons } do
-		table.clear(map)
-	end
-end
-
 -- Runs with upstream's fonts, atlas and icons as the recorder has them, then puts back what that set.
 --
 -- vectors: the recorder's, for its regions and its fonts' text. record: gives the batch its draw and drawVertices.
@@ -130,7 +123,7 @@ function screens.loaded(vectors: any, record: (any) -> (), run: () -> ())
 		return `{raised}\n{debug.traceback()}`
 	end)
 	Scl.setProduct(1)
-	screens.clearIcons()
+	Fonts.clearIcons()
 	core.atlas, Log.logger = atlasBefore, logger
 	for module, fields in statics do
 		table.clear(module)
@@ -189,7 +182,7 @@ function screens.same(got: string, want: string, where: string)
 	end
 end
 
-local function named(names: any, x: any): string?
+function screens.named(names: any, x: any): string?
 	if x == nil then
 		return nil
 	elseif names[x] == nil and Obj.instanceOf(x, TextureRegionDrawable) then
@@ -201,12 +194,12 @@ end
 
 local function style(names: any, got: any, want: any, where: string)
 	if type(want) ~= "table" then
-		assert.equal(named(names, got), want, where)
+		assert.equal(screens.named(names, got), want, where)
 		return
 	end
 	assert.equal(names[got], nil, where)
 	for field, x in want do
-		assert.equal(named(names, got[field]), x, `{where}.{field}`)
+		assert.equal(screens.named(names, got[field]), x, `{where}.{field}`)
 	end
 end
 
@@ -240,14 +233,14 @@ local function tree(names: any, e: any, want: any, where: string)
 		style(names, e:getStyle(), want.style, `{where}: style`)
 	end
 	if Obj.instanceOf(e, Image) then
-		assert.equal(named(names, e:getDrawable()), want.image, `{where}: image`)
+		assert.equal(screens.named(names, e:getDrawable()), want.image, `{where}: image`)
 	end
 	if Obj.instanceOf(e, Button) then
 		assert.equal(`{e:isChecked()} {e:isDisabled()} {e:isOver()}`, want.button, `{where}: checked, disabled, over`)
 		style(names, e:getStyle(), want.style, `{where}: style`)
 	end
 	if Obj.instanceOf(e, Table) then
-		assert.equal(named(names, e:getBackground()), want.background, `{where}: background`)
+		assert.equal(screens.named(names, e:getBackground()), want.background, `{where}: background`)
 	end
 	if Obj.instanceOf(e, ScrollPane) then
 		assert.equal(bits(e:getScrollX(), e:getScrollY(), e:getMaxX(), e:getMaxY()), want.scroll, `{where}: scroll`)
@@ -328,6 +321,11 @@ function screens.element(number: number): any
 	return order[number]
 end
 
+-- How many elements the last tree has.
+function screens.count(): number
+	return count
+end
+
 -- What was drawn since the last call.
 function screens.takeDrawn(): string
 	local all = table.concat(drawn, ";")
@@ -393,9 +391,11 @@ function screens.play(
 		else
 			ops[name](n)
 		end
-		if step[3] ~= nil and type(step[3]) == "table" and step[3].class ~= nil then
+		-- A number is an earlier step's, whose tree this is again.
+		local want = if type(step[3]) == "number" then steps[step[3] + 1][3] else step[3]
+		if type(want) == "table" and want.class ~= nil then
 			count = 0
-			tree(names, top, step[3], where)
+			tree(names, top, want, where)
 		end
 		screens.same(table.concat(drawn, ";"), step[4], `{where}: drawn`)
 		assert.equal(table.concat(told or {}), step[5], `{where}: told`)

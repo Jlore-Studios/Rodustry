@@ -8,7 +8,7 @@
 -- The translation:
 -- - An int[] of ids or positions is a Luau array.
 -- - The player's getters that share a field's name are the entities' (docs/ENTITY_COMPONENTS.md): player.team and
---   unit.team are fields, player:unit() and player:dead() methods, and player.unit(unit) is player:setUnit(unit).
+--   player.unit fields, as unit.team is, player:dead() a method, and player.unit(unit) is player:setUnit(unit).
 -- - What a hosted game rejects throws upstream's ValidateException, an error whose value is one.
 -- - A rejected config's undo is the packet gen/Call describes: the method's name, and the arguments by theirs.
 -- - QueryEachable's fallback is varargs in Java, and an array here. Its two finds are one, told apart by whether a size
@@ -20,9 +20,8 @@
 --   one either.
 -- - controlGroups is from 1, and has nil where Java's array has null.
 --
--- Not yet ported: the drawing; add and remove, the handler's place in the scene; showSchematicSave; and what a client
--- does as a unit goes into a building. inv, config and planConfig are the ui's fragments, which aren't ported: until
--- one is set, using it errors.
+-- Not yet ported: the drawing; add and remove, the handler's place in the scene; and showSchematicSave.
+-- inv, config and planConfig are the ui's fragments, which aren't ported: until one is set, using it errors.
 local Administration = require("../net/Administration")
 local Call = require("../gen/Call")
 local Color = require("../arc/graphics/Color")
@@ -668,7 +667,7 @@ function InputHandler.requestItem(player: any?, build: any?, item: any, amount: 
 		invalid(player, "Player cannot request items.")
 	end
 
-	Call.takeItems(build, item, math.min(player:unit():maxAccepted(item), amount), player:unit())
+	Call.takeItems(build, item, math.min(player.unit:maxAccepted(item), amount), player.unit)
 	Events.fire(EventType.WithdrawEvent.new(build, player, item, amount))
 end
 
@@ -687,7 +686,7 @@ function InputHandler.transferInventory(player: any?, build: any?)
 	if
 		Vars.net:server()
 		and (
-			player:unit().stack.amount <= 0
+			player.unit.stack.amount <= 0
 			or not Units.canInteract(player, build)
 			--to avoid rejecting deposit packets that happen to overlap due to packet speed differences, the actual cap is double the cooldown with 2 deposits.
 			or (not player:isLocal() and not player.itemDepositRate:allow(
@@ -695,15 +694,15 @@ function InputHandler.transferInventory(player: any?, build: any?)
 				2
 			))
 			or not allowAction(player, ActionType.depositItem, build.tile, function(action)
-				action.itemAmount = player:unit().stack.amount
-				action.item = player:unit():item()
+				action.itemAmount = player.unit.stack.amount
+				action.item = player.unit:item()
 			end)
 		)
 	then
 		invalid(player, "Player cannot transfer an item.")
 	end
 
-	local unit = player:unit()
+	local unit = player.unit
 	local item = unit:item()
 	local accepted = build:acceptStack(item, unit.stack.amount, unit)
 
@@ -714,16 +713,16 @@ end
 
 function InputHandler.removeQueueBlock(x: number, y: number, breaking: boolean)
 	if not Vars.player:dead() then
-		Vars.player:unit():removeBuild(x, y, breaking)
+		Vars.player.unit:removeBuild(x, y, breaking)
 	end
 end
 
 function InputHandler.requestUnitPayload(player: any?, target: any?)
-	if player == nil or not is(player:unit(), "PayloadComp") or target == nil then
+	if player == nil or not is(player.unit, "PayloadComp") or target == nil then
 		return
 	end
 
-	local unit = player:unit()
+	local unit = player.unit
 
 	if
 		target:isAI()
@@ -736,11 +735,11 @@ function InputHandler.requestUnitPayload(player: any?, target: any?)
 end
 
 function InputHandler.requestBuildPayload(player: any?, build: any?)
-	if player == nil or not is(player:unit(), "PayloadComp") or build == nil then
+	if player == nil or not is(player.unit, "PayloadComp") or build == nil then
 		return
 	end
 
-	local unit = player:unit()
+	local unit = player.unit
 
 	if not unit:within(build, f32(f32(tilesize * build.block.size * f32(1.2)) + tilesize * 5)) then
 		return
@@ -817,7 +816,7 @@ function InputHandler.requestDropPayload(player: any?, x: number, y: number)
 		return
 	end
 
-	local pay = player:unit()
+	local pay = player.unit
 
 	if pay.payloads:isEmpty() then
 		return
@@ -825,7 +824,7 @@ function InputHandler.requestDropPayload(player: any?, x: number, y: number)
 
 	if
 		Vars.net:server()
-		and not allowAction(player, ActionType.dropPayload, player:unit():tileOn(), function(action)
+		and not allowAction(player, ActionType.dropPayload, player.unit:tileOn(), function(action)
 			action.payload = pay.payloads:peek()
 		end)
 	then
@@ -836,7 +835,7 @@ function InputHandler.requestDropPayload(player: any?, x: number, y: number)
 	Tmp.v1:set(x, y):sub(pay):limit(tilesize * 4):add(pay)
 	local cx, cy = Tmp.v1.x, Tmp.v1.y
 
-	Call.payloadDropped(player:unit(), cx, cy)
+	Call.payloadDropped(player.unit, cx, cy)
 end
 
 function InputHandler.payloadDropped(unit: any?, x: number, y: number)
@@ -865,7 +864,7 @@ function InputHandler.unitEnteredPayload(unit: any?, build: any?)
 
 	--clear removed state of unit so it can be synced
 	if Vars.net:client() then
-		notPorted("netClient")
+		Vars.netClient:clearRemovedEntity(unit.id)
 	end
 
 	local unitPay = UnitPayload.new(unit)
@@ -877,15 +876,15 @@ function InputHandler.unitEnteredPayload(unit: any?, build: any?)
 end
 
 function InputHandler.dropItem(player: any?, angle: number)
-	if player == nil or player:unit() == nil then
+	if player == nil or player.unit == nil then
 		return
 	end
 
-	if Vars.net:server() and player:unit().stack.amount <= 0 then
+	if Vars.net:server() and player.unit.stack.amount <= 0 then
 		invalid(player, "Player cannot drop an item.")
 	end
 
-	local unit = player:unit()
+	local unit = player.unit
 	Fx.dropItem:at(unit.x, unit.y, angle, Color.white, unit:item())
 	unit:clearItem()
 end
@@ -918,7 +917,7 @@ function InputHandler.rotateBlock(player: any?, build: any?, direction: boolean)
 	if not Vars.headless then
 		Sounds.blockRotate:at(build, f32(1 + Mathf.range(f32(0.1))), 1)
 	end
-	Events.fire(EventType.BuildRotateEvent.new(build, if player == nil then nil else player:unit(), previous))
+	Events.fire(EventType.BuildRotateEvent.new(build, if player == nil then nil else player.unit, previous))
 end
 
 function InputHandler.tileConfig(player: any, build: any?, value: any?)
@@ -952,7 +951,7 @@ function InputHandler.tileConfig(player: any, build: any?, value: any?)
 	if player ~= nil then
 		build:updateLastAccess(player)
 	end
-	build:configured(if player == nil or player:dead() then nil else player:unit(), value)
+	build:configured(if player == nil or player:dead() then nil else player.unit, value)
 	Events.fire(EventType.ConfigEvent.new(build, player, value))
 end
 
@@ -984,10 +983,10 @@ function InputHandler.buildingControlSelect(player: any?, build: any?)
 		invalid(player, "Player cannot control a building.")
 	end
 
-	if player.team == build.team and build:canControlSelect(player:unit()) then
-		local before = player:unit()
+	if player.team == build.team and build:canControlSelect(player.unit) then
+		local before = player.unit
 
-		Call.unitBuildingControlSelect(player:unit(), build)
+		Call.unitBuildingControlSelect(player.unit, build)
 
 		if not before.dead and before.spawnedByCore and not before:isPlayer() then
 			Call.unitDespawn(before)
@@ -1030,12 +1029,12 @@ function InputHandler.unitControl(player: any?, unit: any?)
 		--make sure it's AI controlled, so players can't overwrite each other
 	elseif unit:isAI() and unit.team == player.team and not unit.dead and unit:playerControllable() then
 		if Vars.net:client() and player:isLocal() then
-			player.justSwitchFrom = player:unit()
+			player.justSwitchFrom = player.unit
 			player.justSwitchTo = unit
 		end
 
 		--TODO range check for docking?
-		local before = player:unit()
+		local before = player.unit
 
 		player:setUnit(unit)
 
@@ -1076,8 +1075,8 @@ function InputHandler.unitClear(player: any?)
 		invalid(player, "Player cannot respawn.")
 	end
 
-	if not player:dead() and not player:unit().spawnedByCore then
-		local docked = player:unit().dockedType
+	if not player:dead() and not player.unit.spawnedByCore then
+		local docked = player.unit.dockedType
 
 		--get best core unit type as approximation
 		if docked == nil then
@@ -1094,17 +1093,17 @@ function InputHandler.unitClear(player: any?)
 
 			if not Vars.net:client() then
 				local unit = docked:create(player.team)
-				unit:set(player:unit())
+				unit:set(player.unit)
 				--translate backwards so it doesn't spawn stuck in the unit
-				if player:unit():isFlying() and unit.type.flying then
+				if player.unit:isFlying() and unit.type.flying then
 					Tmp.v1:trns(
-						f32(player:unit().rotation + 180),
-						f32(f32(player:unit().hitSize / 2) + f32(unit.hitSize / 2))
+						f32(player.unit.rotation + 180),
+						f32(f32(player.unit.hitSize / 2) + f32(unit.hitSize / 2))
 					)
 					unit.x = f32(unit.x + Tmp.v1.x)
 					unit.y = f32(unit.y + Tmp.v1.y)
 				end
-				unit.rotation = player:unit().rotation
+				unit.rotation = player.unit.rotation
 				--unit.impulse(0f, -3f);
 				--TODO should there be an impulse?
 				unit:setController(player)
@@ -1207,8 +1206,8 @@ function InputHandler.update(self: any)
 
 	local lastPlans = self.lastPlans
 	if player:isBuilder() then
-		local playerPlans = player:unit().plans
-		if player:unit() ~= self.lastUnit and playerPlans.size <= 1 then
+		local playerPlans = player.unit.plans
+		if player.unit ~= self.lastUnit and playerPlans.size <= 1 then
 			playerPlans:ensureCapacity(lastPlans.size)
 			for _, plan in lastPlans do
 				playerPlans:addLast(plan)
@@ -1225,11 +1224,11 @@ function InputHandler.update(self: any)
 		end
 	end
 
-	self.lastUnit = player:unit()
+	self.lastUnit = player.unit
 
 	self.playerPlanTree:clear()
 	if not player:dead() then
-		player:unit().plans:each(function(plan: any)
+		player.unit.plans:each(function(plan: any)
 			self.playerPlanTree:insert(plan)
 		end)
 	end
@@ -1241,7 +1240,7 @@ function InputHandler.update(self: any)
 	end
 
 	if player:isBuilder() then
-		player:unit().updateBuilding = self.isBuilding
+		player.unit.updateBuilding = self.isBuilding
 	end
 
 	--you don't want selected blocks while locked, looks weird
@@ -1259,8 +1258,8 @@ function InputHandler.update(self: any)
 	--else automatically
 	if not player:dead() then
 		self.recentRespawnTimer = f32(self.recentRespawnTimer - f32(Time.delta / 70))
-		if self.recentRespawnTimer <= 0 and player.justSwitchFrom ~= player:unit() then
-			self.controlledType = player:unit().type
+		if self.recentRespawnTimer <= 0 and player.justSwitchFrom ~= player.unit then
+			self.controlledType = player.unit.type
 		end
 	end
 
@@ -1302,7 +1301,7 @@ end
 
 function InputHandler.tryPickupPayload(_self: any)
 	local player = Vars.player
-	local unit = player:unit()
+	local unit = player.unit
 	if not is(unit, "PayloadComp") then
 		return
 	end
@@ -1337,7 +1336,7 @@ end
 
 function InputHandler.tryDropPayload(_self: any)
 	local player = Vars.player
-	local unit = player:unit()
+	local unit = player.unit
 	if not is(unit, "PayloadComp") or not unit:canDropPayload() then
 		return
 	end
@@ -1631,7 +1630,7 @@ function InputHandler.getPlan(self: any, x: number, y: number, size_: number?, s
 	end
 
 	if not Vars.player:dead() then
-		for _, plan in Vars.player:unit().plans do
+		for _, plan in Vars.player.unit.plans do
 			if test(plan) then
 				return plan
 			end
@@ -1665,7 +1664,7 @@ local function flushPlan(self: any, plan: any, tail: boolean?)
 	if plan.block ~= nil and self:validPlace(plan.x, plan.y, plan.block, plan.rotation, nil, true) then
 		local copy = plan:copy()
 		plan.block:onNewPlan(copy)
-		Vars.player:unit():addBuild(copy, tail)
+		Vars.player.unit:addBuild(copy, tail)
 		self.playerPlanTree:insert(copy)
 	end
 end
@@ -1743,7 +1742,7 @@ function InputHandler.removeSelectionBool(
 	)
 
 	if not player:dead() then
-		removeOverlapping(player:unit().plans:iterator())
+		removeOverlapping(player.unit.plans:iterator())
 
 		--don't remove plans on desktop, where flushing is false
 		if flush then
@@ -1885,14 +1884,14 @@ function InputHandler.canTapPlayer(self: any, x: number, y: number): boolean
 	local player = Vars.player
 	return player:within(x, y, playerSelectRange)
 		and not player:dead()
-		and player:unit().stack.amount > 0
+		and player.unit.stack.amount > 0
 		and self.block == nil
 end
 
 -- Tries to begin mining a tile, returns true if successful.
 function InputHandler.tryBeginMine(self: any, tile: any): boolean
 	if not Vars.player:dead() and self:canMine(tile) then
-		Vars.player:unit().mineTile = tile
+		Vars.player.unit.mineTile = tile
 		return true
 	end
 	return false
@@ -1900,16 +1899,16 @@ end
 
 -- Tries to stop mining, returns true if mining was stopped.
 function InputHandler.tryStopMine(_self: any): boolean
-	if not Vars.player:dead() and Vars.player:unit():mining() then
-		Vars.player:unit().mineTile = nil
+	if not Vars.player:dead() and Vars.player.unit:mining() then
+		Vars.player.unit.mineTile = nil
 		return true
 	end
 	return false
 end
 
 function InputHandler.tryStopMineTile(_self: any, tile: any?): boolean
-	if not Vars.player:dead() and Vars.player:unit().mineTile == tile then
-		Vars.player:unit().mineTile = nil
+	if not Vars.player:dead() and Vars.player.unit.mineTile == tile then
+		Vars.player.unit.mineTile = nil
 		return true
 	end
 	return false
@@ -1918,9 +1917,9 @@ end
 function InputHandler.tryRepairDerelict(self: any, selected: any?): boolean
 	if selected ~= nil and self:canRepairDerelict(selected) then
 		local build = selected.build
-		Vars.player
-			:unit()
-			:addBuild(BuildPlan.new(build:tileX(), build:tileY(), build.rotation, selected:block(), build:config()))
+		Vars.player.unit:addBuild(
+			BuildPlan.new(build:tileX(), build:tileY(), build.rotation, selected:block(), build:config())
+		)
 		return true
 	end
 	return false
@@ -1942,8 +1941,8 @@ function InputHandler.canMine(_self: any, tile: any): boolean
 	local player = Vars.player
 	return not Core.scene:hasMouse()
 		and not player:dead()
-		and player:unit():validMine(tile)
-		and player:unit():acceptsItem(player:unit():getMineResult(tile))
+		and player.unit:validMine(tile)
+		and player.unit:acceptsItem(player.unit:getMineResult(tile))
 		and not ((not Core.settings:getBool("doubletapmine") and tile:floor().playerUnmineable) and tile:overlay().itemDrop == nil)
 		and not (
 			(not Core.settings:getBool("doubletapmine") and tile:overlay().playerUnmineable)
@@ -2032,7 +2031,7 @@ function InputHandler.selectedUnit(_self: any): any?
 		and cont[ControlBlock]
 		and cont:canControl()
 		and cont.team == player.team
-		and cont:unit() ~= player:unit()
+		and cont:unit() ~= player.unit
 		and cont:unit():isAI()
 	then
 		return cont:unit()
@@ -2044,7 +2043,7 @@ end
 function InputHandler.selectedControlBuild(_self: any): any?
 	local player = Vars.player
 	local build = Vars.world:buildWorld(Core.input:mouseWorld().x, Core.input:mouseWorld().y)
-	if build ~= nil and not player:dead() and build:canControlSelect(player:unit()) and build.team == player.team then
+	if build ~= nil and not player:dead() and build:canControlSelect(player.unit) and build.team == player.team then
 		return build
 	end
 	return nil
@@ -2124,9 +2123,9 @@ function InputHandler.canShoot(self: any): boolean
 	return self.block == nil
 		and not self:onConfigurable()
 		and not self:isDroppingItem()
-		and not player:unit():activelyBuilding()
-		and not (is(player:unit(), "MechComp") and player:unit():isFlying())
-		and not player:unit():mining()
+		and not player.unit:activelyBuilding()
+		and not (is(player.unit, "MechComp") and player.unit:isFlying())
+		and not player.unit:mining()
 		and not self.commandMode
 end
 
@@ -2148,21 +2147,21 @@ function InputHandler.tryDropItems(self: any, build: any?, x: number, y: number)
 		return
 	end
 
-	if not self.droppingItem or player:unit().stack.amount <= 0 or self:canTapPlayer(x, y) or Vars.state:isPaused() then
+	if not self.droppingItem or player.unit.stack.amount <= 0 or self:canTapPlayer(x, y) or Vars.state:isPaused() then
 		self.droppingItem = false
 		return
 	end
 
 	self.droppingItem = false
 
-	local stack = player:unit().stack
+	local stack = player.unit.stack
 
 	if
 		build ~= nil
-		and build:acceptStack(stack.item, stack.amount, player:unit()) > 0
+		and build:acceptStack(stack.item, stack.amount, player.unit) > 0
 		and build:interactable(player.team)
 		and build.block.hasItems
-		and player:unit().stack.amount > 0
+		and player.unit.stack.amount > 0
 	then
 		if build:allowDeposit() and self:canDepositItem(build) then
 			Call.transferInventory(player, build)
@@ -2195,7 +2194,7 @@ function InputHandler.rebuildArea(self: any, x1: number, y1: number, x2: number,
 	while broken:hasNext() do
 		local plan = broken:next()
 		if plan.block:bounds(plan.x, plan.y, Tmp.r2):overlaps(Tmp.r1) then
-			player:unit():addBuild(BuildPlan.new(plan.x, plan.y, plan.rotation, plan.block, plan.config))
+			player.unit:addBuild(BuildPlan.new(plan.x, plan.y, plan.rotation, plan.block, plan.config))
 		end
 	end
 
@@ -2242,7 +2241,7 @@ function InputHandler.validPlace(
 		return false
 	end
 
-	if player:isBuilder() and player:unit().plans.size > 0 then
+	if player:isBuilder() and player.unit.plans.size > 0 then
 		Tmp.r1:setCentered(f32(x * tilesize + type_.offset), f32(y * tilesize + type_.offset), type_.size * tilesize)
 		self.plansOut:clear()
 		self.playerPlanTree:intersect(Tmp.r1, self.plansOut)
@@ -2278,7 +2277,7 @@ function InputHandler.breakBlock(_self: any, x: number, y: number)
 	if tile ~= nil and tile.build ~= nil then
 		tile = tile.build.tile
 	end
-	Vars.player:unit():addBuild(BuildPlan.new(tile.x, tile.y))
+	Vars.player.unit:addBuild(BuildPlan.new(tile.x, tile.y))
 end
 
 function InputHandler.iterateLine(
