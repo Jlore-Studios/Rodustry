@@ -58,7 +58,8 @@ CI splits the specs over four processes, and the split moves as specs are added,
 6. `lane/api-07-runner-memory`: `tests/run --jobs 4` splits the specs into 16 parts and runs four at a time. A process
    keeps the content its specs make until it ends, so four long ones reached 14.5 GB; these stay near 4 GB. Raise
    `PARTS_PER_JOB` in `tests/run.luau` when the suite outgrows that.
-7. `lane/api-09-faster-ci`: the `test` and `content` jobs do the same checks in about half the time or less.
+7. `lane/api-09-faster-ci`: the `test` and `content` jobs do the same checks in less time. On CI: `test` 153 s, from
+   181 to 335 s, and `content` 150 s, from 193 to 278 s. In a container both take under half of what they did.
    - Tests: making the content went from 0.32 s to 0.13 s (the suite does it about 500 times), a content dump is parsed
      once per process, and the content check no longer writes out classes for messages nobody reads. The largest single
      cost was `require` on first use: 8.4 million calls, 30% of the suite's time. `ContentData.module` and some 35 more
@@ -95,9 +96,10 @@ work. The other five take 10 to 16 s each, of which 4 to 6 s is the checkout and
    key. A lane that changes only Luau would skip about 80 s or more. `parity` can do the same for its Java half
    (`tools/parity/ParityRun.java`, `tools/parity/run.sh`, `tools/upstream*`, `parity/**`), but must still run
    `lune run tools/parity check`. A branch sees the caches of its own ref and of main, so main's runs fill them for all.
-3. **Look at the `upstream-test:` lines in the logs of `content` and `parity`.** They say whether Mindustry was compiled
-   or came from Gradle's build cache, which saves about 20 s here. If it says it compiled, the saved Gradle cache lacks
-   it, and a new key for that cache (a `-v2` in it) makes the next run on main save one that has it.
+3. **Gradle's cache lacked Mindustry compiled.** The `upstream-test:` lines that `content` and `parity` now log said so on
+   #180: both compiled it, every run. A cache is saved once for its key and never again, and the saved one lacks it.
+   `tools/upstream.env` is what the key hashes, so #183 raises a number in it: the first run on main after that saves a
+   new cache. If the jobs still log `:core:compileJava` without `FROM-CACHE` after that, the cause is something else.
 
 ## Next
 
