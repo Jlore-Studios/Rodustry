@@ -89,10 +89,11 @@ public class VectorsView{
             save(dir, "blockmethods", blockMethods());
             rand = new Rand(19);
             save(dir, "buildingdraws", buildingDraws());
+            rand = new Rand(17);
+            Time.globalTime = 37.5f;
+            save(dir, "environmentdraws", environmentDraws());
             rand = new Rand(23);
             save(dir, "worlddraws", worldDraws());
-            rand = new Rand(17);
-            save(dir, "environmentdraws", environmentDraws());
         });
     }
 
@@ -2008,6 +2009,7 @@ public class VectorsView{
         }
         Draw.z(layer);
         return "{\"items\": " + items + ",\n\"buildings\": " + cases + ",\n\"shadows\": " + shadows + ",\n\"constructs\": " + constructs + "}\n";
+    }
 
     static void region(String name, int size){
         Core.atlas.addRegion(name, new Tex(name, size, size), 0, 0, size, size);
