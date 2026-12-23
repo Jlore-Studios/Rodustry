@@ -208,6 +208,27 @@ local function check(indexer: any, want: any, where: string)
 	teams.present:clear()
 end
 
+-- A 40x40 world of stone, loaded.
+local function empty()
+	pathworlds.load({
+		w = 40,
+		h = 40,
+		floors = { "stone" },
+		floor = table.create(40 * 40, 0),
+		wall = table.create(40 * 40, 0),
+		wallBlock = "stone-wall",
+		spawns = {},
+		builds = {},
+	})
+	pathworlds.loaded()
+end
+
+local function put(block: any, x: number, y: number, team: any): any
+	local tile = Vars.world:tile(x, y)
+	tile:setBlock(block, team)
+	return tile.build
+end
+
 return pathworlds.tests({
 	["holds and answers what Java's does, as loaded and after every operation"] = function()
 		for i, w in worlds do
@@ -355,6 +376,136 @@ return pathworlds.tests({
 		-- and a world that's loaded begins again
 		Events.fire(EventType.WorldLoadEvent.new())
 		around(core.team)
+	end,
+
+	["what a building was in, it leaves"] = function()
+		empty()
+		local indexer = Vars.indexer
+		local team = Team.get(1)
+		local data = team:data()
+		-- A block with one flag.
+		assert.equal(Blocks.battery.flags.size, 1)
+		local battery = put(Blocks.battery, 5, 5, team)
+		assert.equal(builds(indexer:getFlagged(team, BlockFlag.battery)), builds({ battery }))
+		Vars.world:tile(5, 5):setBlock(Blocks.air)
+		assert.equal(indexer:getFlagged(team, BlockFlag.battery).size, 0)
+
+		-- A building whose index is another's, or past the end, is looked for.
+		local walls = {}
+		for i = 1, 5 do
+			walls[i] = put(Blocks.copperWall, i * 3, 9, team)
+		end
+		for _, index in { 0, 99 } do
+			local wall = table.remove(walls, 3)
+			wall.indexerBuildIndex, wall.indexerBuildTypeIndex = index, index
+			wall.tile:setBlock(Blocks.air)
+			for _, list in { data.buildings, data:getBuildings(Blocks.copperWall) } do
+				assert.equal(list.size, #walls)
+				for _, other in walls do
+					assert.truthy(list:contains(other, true), `index {index}`)
+				end
+			end
+		end
+		-- One that is in neither list takes nothing else with it.
+		local lost = table.remove(walls, 1)
+		data.buildings:clear()
+		data:getBuildings(Blocks.copperWall):clear()
+		data.buildings:add(walls[1])
+		data:getBuildings(Blocks.copperWall):add(walls[1])
+		lost.tile:setBlock(Blocks.air)
+		assert.equal(data.buildings.size, 1)
+		assert.equal(data:getBuildings(Blocks.copperWall).size, 1)
+	end,
+
+	["a building that is damaged, healed and damaged again is in the list once"] = function()
+		empty()
+		local team = Team.get(1)
+		local wall = put(Blocks.copperWall, 9, 9, team)
+		for _, health in { 20, wall.maxHealth, 30 } do
+			wall.health = health
+			Vars.indexer:notifyHealthChanged(wall)
+		end
+		assert.equal(builds(Vars.indexer:getDamaged(team)), builds({ wall }))
+	end,
+
+	["a search keeps nothing of what it found"] = function()
+		empty()
+		local indexer = Vars.indexer
+		local team = Team.get(1)
+		for i = 1, 3 do
+			put(Blocks.copperWall, i * 3, 9, team)
+		end
+		local function any(): boolean
+			return true
+		end
+		local function searches(): { () -> () }
+			local function none() end
+			return {
+				function()
+					assert.truthy(indexer:eachBlock(team, 40, 72, 100, any, none))
+				end,
+				function()
+					assert.truthy(indexer:eachBlock(team, Rect.new(0, 0, 300, 300), any, none))
+				end,
+				function()
+					indexer:allBuildings(40, 72, 100, none)
+				end,
+			}
+		end
+		for i, search in searches() do
+			search()
+			assert.equal(indexer.breturnArray.size, 0, `search {i}`)
+			assert.equal(next(indexer.breturnArray.items), nil, `search {i}: they'd be kept from being collected`)
+		end
+	end,
+
+	["of two targets the one whose edge is nearer is found, and of two as near the first"] = function()
+		empty()
+		local indexer = Vars.indexer
+		local function any(): boolean
+			return true
+		end
+		local function same(): number
+			return 1
+		end
+		local x, y = 20 * 8, 20 * 8
+		-- 24 away and 4 to its edge, so 20; and 32 away and 12 to its edge, so 20.
+		local one = put(Blocks.copperWall, 23, 20, Team.get(3))
+		local large = put(Blocks.thoriumReactor, 16, 20, Team.get(4))
+		assert.equal({ one.x - x, x - large.x, large:hitSize() }, { 24, 32, 24 })
+		local function find(): any
+			return indexer:findEnemyTile(Team.get(1), x, y, 100, same, any)
+		end
+		assert.equal(find(), one, "the first team's")
+		-- One closer, 16 to its edge, though its middle is 28 away or more.
+		large.tile:setBlock(Blocks.air)
+		large = put(Blocks.thoriumReactor, 20, 17, Team.get(4))
+		assert.equal(find(), large)
+		large.tile:setBlock(Blocks.air)
+
+		-- And of one team's.
+		put(Blocks.copperWall, 17, 20, Team.get(3))
+		assert.equal(indexer:findTile(Team.get(3), x, y, 100, any), one)
+		assert.equal(indexer:findTile(Team.get(3), x, y, 100, any, true), one)
+	end,
+
+	["an ore in the last quadrant is found, and a world's sizes are its own"] = function()
+		empty()
+		local indexer = Vars.indexer
+		local copper = Vars.content:item("copper")
+		assert.equal(indexer:findClosestOre(0, 0, copper), nil)
+		Vars.world:tile(38, 39):setOverlay(Blocks.oreCopper)
+		Events.fire(EventType.WorldLoadEvent.new())
+		assert.equal({ indexer.quadWidth, indexer.quadHeight }, { 2, 2 })
+		assert.equal(indexer:findClosestOre(0, 0, copper), Vars.world:tile(38, 39))
+
+		local turret = put(Blocks.duo, 3, 3, Team.get(5))
+		local data = turret.team:data()
+		for _, tree in { data.buildingTree, data.turretTree } do
+			local b = tree.bounds
+			assert.equal({ b.x, b.y, b.width, b.height }, { 0, 0, 320, 320 })
+		end
+		assert.equal(data.buildingTree.tileSize, 8)
 	end,
 
 	["an enemy's building isn't found until its team has discovered it"] = function()

@@ -263,7 +263,138 @@ local function withBases(body: () -> ())
 	end)
 end
 
+-- A builder for team 2 in a 40x40 world of stone with a core of each team, and the team's data.
+local function open(): (any, any)
+	pathworlds.load({
+		w = 40,
+		h = 40,
+		floors = { "stone" },
+		floor = table.create(40 * 40, 0),
+		wall = table.create(40 * 40, 0),
+		wallBlock = "stone-wall",
+		spawns = {},
+		builds = { { "core-shard", 5, 5, 1 }, { "core-shard", 34, 34, 2 } },
+	})
+	pathworlds.loaded()
+	Vars.state.state = GameState.State.playing
+	Vars.state.rules.enemyCoreBuildRadius = 0
+	local data = Vars.state.teams:get(Team.get(2))
+	return BaseBuilderAI.new(data), data
+end
+
 return pathworlds.tests({
+	["drills are only placed where they'd mine what the part needs, and nothing else"] = function()
+		local ai, data = open()
+		local drill = Vars.content:block("mechanical-drill")
+		assert.equal(drill.size, 2)
+		local part = BaseRegistry.BasePart.new({
+			width = 2,
+			height = 2,
+			tiles = Seq.with({ block = drill, x = 0, y = 0, rotation = 0 }),
+		})
+		part.required = Vars.content:item("copper")
+		local function overlays(copper: number, lead: number)
+			local i = 0
+			drill:iterateTaken(20, 20, function(x: number, y: number)
+				i += 1
+				local name = if i <= copper then "ore-copper" elseif i <= copper + lead then "ore-lead" else "air"
+				Vars.world:tile(x, y):setOverlay(Vars.content:block(name))
+			end)
+			assert.equal(i, 4)
+		end
+		-- The part's corner is turned about its middle, so it is asked for all around.
+		local function places(): number
+			local count = 0
+			for x = 17, 23 do
+				for y = 17, 23 do
+					for seed = 1, 6 do
+						Mathf.rand:setSeed(seed)
+						if ai:tryPlace(part, x, y) then
+							count += 1
+							for _, plan in data.plans do
+								local copper = 0
+								plan.block:iterateTaken(plan.x, plan.y, function(ex: number, ey: number)
+									local drop = Vars.world:tile(ex, ey):drop()
+									assert.truthy(drop == nil or drop == part.required, "it mines nothing else")
+									copper += if drop == nil then 0 else 1
+								end)
+								assert.truthy(copper > 0)
+							end
+							data.plans:clear()
+						end
+					end
+				end
+			end
+			return count
+		end
+		overlays(0, 0)
+		assert.equal(places(), 0, "no ore")
+		overlays(0, 4)
+		assert.equal(places(), 0, "another ore")
+		overlays(1, 0)
+		assert.truthy(places() > 0, "one tile is enough")
+		overlays(4, 0)
+		assert.truthy(places() > 0)
+		overlays(2, 2)
+		assert.truthy(places() > 0, "beside the lead")
+	end,
+
+	["it plans every 12 ticks at the lowest tier and every 2 at the highest"] = function()
+		local ai, data = open()
+		local asked: { [number]: number } = {}
+		ai.timer = {
+			get = function(_self: any, id: number, time: number): boolean
+				asked[id] = time
+				return false
+			end,
+		}
+		ai.startedCalculating = true
+		local rules = Vars.state.rules.teams:get(data.team)
+		rules.aiCoreSpawn = true
+		for _, case in { { 0, 12 }, { 0.5, 7 }, { 1, 2 } } do
+			rules.buildAiTier = case[1]
+			ai:update()
+			assert.equal({ asked[0], asked[1], asked[2] }, { case[2], 360, 10800 })
+		end
+	end,
+
+	["of ways as short it takes the first, and it gives up after as many tiles as the world has"] = function()
+		local ai = open()
+		local weights = buffer.create(40 * 40 * 4)
+		for i = 0, 40 * 40 - 1 do
+			buffer.writei32(weights, i * 4, 5)
+		end
+		Vars.pathfinder = {
+			getField = function(): any
+				return {
+					completeWeights = weights,
+					hasCompleteWeights = function(): boolean
+						return true
+					end,
+				}
+			end,
+		}
+		ai.startedCalculating, ai.calculating = true, true
+		ai.calcTile = Vars.world:tile(3, 20)
+		ai:update()
+		assert.equal(ai.calcCount, 50)
+		assert.equal({ ai.calcTile.x, ai.calcTile.y }, { 39, 34 }, "to the right, and up at the world's edge")
+		assert.equal(ai.calcPath:contains(ai.calcTile:pos()), true, "where it is now")
+		assert.equal(ai.calcPath:contains(Point2.pack(38, 35)), true, "and about it")
+
+		ai.calcCount = 40 * 40 - 1
+		ai.timer = {
+			get = function(): boolean
+				return false
+			end,
+		}
+		ai:update()
+		assert.equal({ ai.calculating, ai.totalCalcs } :: { any }, { true, 0 } :: { any })
+		ai.calcCount = 40 * 40
+		ai:update()
+		assert.equal({ ai.calculating, ai.calcCount, ai.totalCalcs, ai.calcPath.size } :: { any }, { false, 0, 1, 0 })
+	end,
+
 	["it builds about its cores, off the way of its units, as Java's does"] = function()
 		withBases(function()
 			run(worlds[1])
