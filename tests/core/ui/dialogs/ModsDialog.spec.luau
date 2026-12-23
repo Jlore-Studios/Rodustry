@@ -116,6 +116,11 @@ local function play(name: string)
 		core.settings:put("mod-b-enabled", false)
 		core.settings:put("mod-c-enabled", false)
 	end
+	if has("off") then
+		-- what was switched off before it was there
+		core.settings:put("mod-a-enabled", false)
+		core.settings:put("mod-b-enabled", false)
+	end
 
 	-- The network.
 	local requests: { () -> () } = {}
@@ -159,13 +164,21 @@ local function play(name: string)
 	Vars.content:createBaseContent()
 	local mods = Mods.new()
 	Vars.mods = mods
+	if has("dex") then
+		-- What Android says of a jar it can't load, and an error that says nothing.
+		local MESSAGES: { [string]: string } = { ["0"] = "ab Writable Dex ab", ["1"] = "writable-dex" }
+		local own: any = mods
+		function own.importMod(_self: any, file: any)
+			error(Throwable.new("java.io.IOException", MESSAGES[file:name()]), 0)
+		end
+	end
 	local ui: any = setmetatable({}, UI)
 	Vars.ui = ui
 	-- Java's own stack traces aren't the port's, so an exception is told and not shown.
 	function ui.showException(self: any, a: any, b: any)
 		self.loadfrag:hide()
 		local text, thrown = if b == nil then "" else a, if b == nil then a else b
-		tell(`showException {text} ({Strings.getFinalMessage(thrown)})`)
+		tell(`showException {text} ({Strings.getFinalMessage(thrown) or "null"})`)
 	end
 	ui.content = {
 		show = function(_: any, content: any)
@@ -183,6 +196,9 @@ local function play(name: string)
 	end
 	if has("tall") then
 		scenes.screen.width = 500
+	end
+	if has("wide") then
+		scenes.screen.width, scenes.screen.height = 1500, 700
 	end
 
 	local dialog: any
