@@ -389,6 +389,7 @@ public class VectorsUnitsHud{
         });
         op(c, "cores", v -> { cores.clear(); if(v > 0) cores.add(core); });
         op(c, "attacked", v -> Events.fire(Trigger.teamCoreDamage));
+        op(c, "stock", v -> core.items.set(Items.copper, (int)v));
         op(c, "damaged", v -> Vars.control.lastDamagedCore = v > 0 ? core : null);
         op(c, "see", v -> root[0].forEach(e -> { if(e instanceof Label l && l.getText().toString().equals("Tap core")) at(l, InputEvent.InputEventType.touchDown, KeyCode.mouseLeft); }));
         op(c, "shown", v -> f.shown = v > 0);
@@ -405,12 +406,15 @@ public class VectorsUnitsHud{
         op(c, "teams", v -> { if(root[0].find("teams") instanceof Table t && ((Table)t.getChildren().first()).getChildren().get((int)v) instanceof Button b) b.fireClick(); });
         op(c, "search", v -> {
             if(root[0].find("editor/search") instanceof TextField field){
-                field.setText(SEARCHES[(int)v]);
+                // setText would drop the characters the font lacks
+                field(TextField.class, field, "text", SEARCHES[(int)v]);
                 field.change();
             }
         });
         op(c, "block", v -> input.block = v < 0 ? null : new Block[]{Blocks.router, Blocks.stone, Blocks.sandWater, signs}[(int)v]);
         op(c, "pick", v -> { Button b = block(root[0], (int)v % 100); if(b != null) for(InputEvent.InputEventType type : new InputEvent.InputEventType[]{InputEvent.InputEventType.touchDown, InputEvent.InputEventType.touchUp}) at(b, type, v >= 100 ? KeyCode.mouseRight : KeyCode.mouseLeft); });
+        // the tools that remove, without an icon, aren't in the list: then it can be empty
+        op(c, "bare", v -> { for(Block block : new Block[]{Blocks.removeOre, Blocks.removeWall}) block.uiIcon = Core.atlas.find(v > 0 ? "error" : block.name + "-shown"); });
         op(c, "planet", v -> state.rules.planet = v > 0 ? Planets.erekir : Planets.serpulo);
         op(c, "chosen", v -> tell(input.block == null ? "none" : input.block.name, Core.settings.getBool("editor-blocks-shown"), player.team(), favorites()));
         op(c, "mouse", v -> { Keys.x = (int)v / 1000; Keys.y = (int)v % 1000; });
@@ -472,8 +476,8 @@ public class VectorsUnitsHud{
             // a boss, the player's bars and status effects
             case "unit" -> new Object[]{"act", 0.1, "act", 0.1, "draw", 0,
                 "waves", 1,
-                "bosses", 1, "act", 0.1, "draw", 0, "bosses", 4, "act", 0.1, "draw", 0, "bosses", 6, "act", 0.1, "bosses", 7, "act", 0.1, "draw", 0, "waves", 0, "act", 0.1, "waves", 1, "bosses", 0, "act", 0.1,
-                "health", 0.5, "draw", 0, "draw", 0, "health", 0.2, "draw", 0, "draw", 0, "health", 1, "draw", 0, "draw", 0, "draw", 0, "health", 0, "draw", 0, "health", 1, "unit", 1, "act", 0.1, "draw", 0, "load", 1, "act", 0.1, "draw", 0, "act", 0.1, "load", 2, "act", 0.1, "act", 0.1, "draw", 0, "load", 0, "act", 0.1, "act", 0.1, "load", 1, "act", 0.1, "unit", 0, "act", 0.1, "act", 0.1, "unit", 1, "act", 0.1, "act", 0.1,
+                "bosses", 1, "act", 0.1, "draw", 0, "bosses", 4, "act", 0.1, "draw", 0, "bosses", 6, "act", 0.1, "draw", 0, "bosses", 7, "act", 0.1, "draw", 0, "waves", 0, "act", 0.1, "waves", 1, "bosses", 0, "act", 0.1,
+                "health", 1.5, "draw", 0, "draw", 0, "health", 0.5, "draw", 0, "draw", 0, "health", 0.2, "draw", 0, "draw", 0, "health", 1, "draw", 0, "draw", 0, "draw", 0, "health", 0, "draw", 0, "health", 1, "unit", 1, "act", 0.1, "draw", 0, "load", 1, "act", 0.1, "draw", 0, "act", 0.1, "load", 2, "act", 0.1, "act", 0.1, "draw", 0, "load", 0, "act", 0.1, "act", 0.1, "load", 1, "act", 0.1, "unit", 0, "act", 0.1, "act", 0.1, "unit", 1, "act", 0.1, "act", 0.1,
                 "unit", 2, "shield", 100, "act", 0.1, "draw", 0, "shield", 50, "draw", 0, "unit", 3, "act", 0.1, "draw", 0, "shield", 900, "act", 0.1, "draw", 0, "unit", 4, "ammo", 0.5, "act", 0.1, "draw", 0, "ammo", 0, "act", 0.1, "draw", 0, "unit", -1, "act", 0.1, "draw", 0, "cores", 0, "act", 0.1, "draw", 0, "cores", 1, "unit", 0,
                 "broken", 0, "draw", 0, "draw", 0, "broken", 1, "draw", 0, "draw", 0, "broken", 2, "unit", 1, "load", 1, "act", 0.1, "capacity", 0, "draw", 0, "draw", 0, "capacity", 256, "load", 1, "act", 0.1, "act", 0.1, "draw", 0, "load", 2, "act", 0.1, "act", 0.1, "draw", 0, "load", 0, "act", 0.1, "act", 0.1, "unit", 0, "act", 0.1, "act", 0.1,
                 "status", 100, "act", 0.1, "act", 0.1, "draw", 0, "tip", 0, "act", 0.1, "act", 0.1, "status", 1010, "act", 0.1, "tip", 1, "act", 0.1, "act", 0.1, "status", 2700, "act", 0.1, "act", 0.1, "tip", 0, "act", 0.1, "act", 0.1, "unstatus", 0, "act", 0.1, "act", 0.1, "status", 300, "unit", -1, "act", 0.1, "unit", 0, "act", 0.1, "unstatus", 0, "act", 0.1};
@@ -483,6 +487,7 @@ public class VectorsUnitsHud{
                 "state", 1, "act", 0.1, "draw", 0, "over", 1, "act", 0.1, "campaign", 1, "act", 0.1, "waiting", 1, "act", 0.1, "draw", 0, "state", 2, "act", 0.1, "waiting", 0, "over", 0, "campaign", 0, "act", 0.1, "act", 0.4,
                 "unpausable", 0, "act", 0.1, "draw", 0, "over", 1, "act", 0.1, "campaign", 1, "act", 0.1, "over", 0, "act", 0.1, "campaign", 0, "delta", 20, "act", 0.1, "draw", 0, "act", 0.1, "act", 0.1, "act", 0.1, "act", 0.1, "delta", 1, "margins", 37, "act", 0.1, "draw", 0, "state", 1, "act", 0.1, "draw", 0, "state", 2, "margins", 1, "act", 0.1, "draw", 0, "margins", 0,
                 "near", 1, "act", 0.1, "act", 0.1, "draw", 0, "time", 20, "act", 0.1, "near", 0, "act", 0.1, "act", 0.1, "saving", 1, "act", 0.1, "draw", 0, "saving", 0, "act", 0.1,
+                "setting", 9, "stock", 90, "act", 0.1, "act", 0.1, "draw", 0, "stock", 0, "act", 0.1, "act", 0.1, "draw", 0, "reset", 0, "act", 0.1, "act", 0.1, "draw", 0, "setting", 8,
                 "text", 1, "act", 0.1, "act", 0.1, "draw", 0, "delta", 30, "act", 0.1, "draw", 0, "untext", 0, "act", 0.1, "act", 0.1, "untext", 1, "act", 0.1, "reset", 0, "act", 0.1, "delta", 1};
             // the messages
             case "toasts" -> new Object[]{"act", 0.1, "act", 0.1, "draw", 0,
@@ -497,7 +502,7 @@ public class VectorsUnitsHud{
             // the editor's teams and blocks
             case "editor" -> new Object[]{"act", 0.1, "act", 0.1, "draw", 0,
                 "editor", 1, "act", 0.1, "act", 0.1, "draw", 0, "teams", 1, "chosen", 0, "act", 0.1, "client", 1, "teams", 2, "chosen", 0, "client", 0, "teams", 0, "act", 0.1, "teams", 6, "chosen", 0, "act", 0.1, "act", 0.4, "draw", 0, "block", 0, "act", 0.1, "pick", 0, "chosen", 0, "act", 0.1, "pick", 2, "chosen", 0, "act", 0.1, "pick", 103, "chosen", 0, "act", 0.1, "act", 0.1, "act", 0.3, "draw", 0, "pick", 102, "chosen", 0, "act", 0.1, "act", 0.3, "pick", 100, "chosen", 0, "act", 0.1, "act", 0.3,
-                "search", 1, "act", 0.1, "act", 0.1, "search", 2, "act", 0.1, "act", 0.1, "search", 3, "act", 0.1, "act", 0.1, "pick", 100, "search", 4, "act", 0.1, "act", 0.1, "pick", 102, "act", 0.1, "search", 6, "act", 0.1, "act", 0.1, "typed", 0, "planet", 1, "act", 0.1, "act", 0.1, "search", 5, "act", 0.1, "act", 0.1, "planet", 0, "act", 0.1, "act", 0.1, "block", 2, "act", 0.1, "act", 0.3, "block", 3, "act", 0.1, "act", 0.3, "act", 0.1, "draw", 0, "block", 0, "act", 0.1, "act", 0.3, "block", 3, "act", 0.1, "act", 0.3,
+                "search", 1, "act", 0.1, "act", 0.1, "search", 2, "act", 0.1, "act", 0.1, "search", 3, "act", 0.1, "act", 0.1, "pick", 100, "search", 4, "act", 0.1, "act", 0.1, "pick", 102, "act", 0.1, "search", 6, "act", 0.1, "act", 0.1, "typed", 0, "search", 0, "act", 0.1, "act", 0.1, "pick", 105, "act", 0.1, "act", 0.3, "search", 5, "act", 0.1, "draw", 0, "search", 0, "act", 0.1, "act", 0.1, "bare", 1, "search", 1, "act", 0.1, "act", 0.1, "draw", 0, "search", 6, "act", 0.1, "act", 0.1, "bare", 0, "planet", 1, "act", 0.1, "act", 0.1, "search", 5, "act", 0.1, "act", 0.1, "planet", 0, "act", 0.1, "act", 0.1, "block", 2, "act", 0.1, "act", 0.3, "block", 3, "act", 0.1, "act", 0.3, "act", 0.1, "draw", 0, "block", 0, "act", 0.1, "act", 0.3, "block", 3, "act", 0.1, "act", 0.3,
                 "wheel", 0, "wheeled", 0, "act", 0.1, "wheeled", 0, "mouse", 40480, "act", 0.1, "act", 0.1, "wheel", 0, "act", 0.1, "wheeled", 0, "mouse", 700100, "act", 0.1, "wheeled", 0, "block", -1, "act", 0.1, "act", 0.3, "teams", 6, "act", 0.1, "act", 0.4, "chosen", 0, "editor", 0, "teams", 3, "chosen", 0, "act", 0.1};
             // a phone's buttons, and its editor
             case "phone" -> new Object[]{"act", 0.1, "act", 0.1, "draw", 0, "setting", 7, "setting", 9, "margins", 300, "act", 0.1, "draw", 0, "margins", 0, "button", 1, "button", 2, "told", 0, "act", 0.1, "act", 0.1, "button", 2, "told", 0, "act", 0.1, "setting", 11, "button", 2, "act", 0.1, "told", 0, "key", 1, "act", 0.1, "told", 0, "key", 0, "act", 0.1, "told", 0, "setting", 10, "act", 0.1, "button", 3,
@@ -505,7 +510,7 @@ public class VectorsUnitsHud{
                 "client", 1, "act", 0.1, "draw", 0, "button", 4, "button", 5, "chat", 1, "button", 5, "chat", 0, "locked", 1, "act", 0.1, "locked", 0, "clear", 0, "unit", -1, "clear", 0, "unit", 0, "client", 0, "act", 0.1, "hide", 1, "act", 0.1, "hide", 0, "act", 0.1, "unpausable", 0, "act", 0.1, "act", 0.4, "delta", 100, "act", 0.1, "delta", 1,
                 "waves", 1, "bosses", 2, "act", 0.1, "portrait", 1, "act", 0.1, "portrait", 0, "bosses", 0, "sending", 1, "act", 0.1, "act", 0.1, "draw", 0, "button", 0, "enemies", 3, "act", 0.1, "act", 0.1};
             case "phoneEditor" -> new Object[]{"act", 0.1, "act", 0.1, "draw", 0,
-                "editor", 1, "act", 0.1, "act", 0.1, "setting", 13, "act", 0.1, "act", 0.4, "draw", 0, "carry", 1, "act", 0.1, "act", 0.1, "act", 0.1, "carry", 2, "act", 0.1, "act", 0.1, "act", 0.1, "portrait", 1, "act", 0.1, "act", 0.1, "act", 0.1, "carry", 0, "portrait", 0, "act", 0.1, "act", 0.1, "search", 2, "act", 0.1, "pick", 0, "chosen", 0, "act", 0.1, "pick", 0, "pick", 0, "chosen", 0, "act", 0.1, "act", 0.3, "search", 3, "act", 0.1, "pick", 0, "pick", 0, "chosen", 0, "act", 0.1, "setting", 12, "act", 0.4, "act", 0.1, "editor", 0, "act", 0.1};
+                "editor", 1, "act", 0.1, "act", 0.1, "carry", 1, "act", 0.1, "act", 0.1, "carry", 0, "setting", 13, "act", 0.1, "act", 0.4, "draw", 0, "carry", 1, "act", 0.1, "act", 0.1, "act", 0.1, "carry", 2, "act", 0.1, "act", 0.1, "act", 0.1, "portrait", 1, "act", 0.1, "act", 0.1, "act", 0.1, "carry", 0, "portrait", 0, "act", 0.1, "act", 0.1, "search", 2, "act", 0.1, "pick", 0, "chosen", 0, "act", 0.1, "pick", 0, "pick", 0, "chosen", 0, "act", 0.1, "act", 0.3, "search", 3, "act", 0.1, "pick", 0, "pick", 0, "chosen", 0, "act", 0.1, "act", 0.3, "search", 0, "act", 0.1, "pick", 3, "pick", 3, "chosen", 0, "act", 0.1, "act", 0.3, "act", 1, "pick", 4, "chosen", 0, "act", 0.1, "act", 1, "setting", 12, "act", 0.4, "act", 0.1, "editor", 0, "act", 0.1};
             default -> random(new java.util.Random(name.hashCode()));
         };
     }

@@ -521,6 +521,9 @@ local function play(name: string)
 		attacked = function()
 			Events.fire(EventType.Trigger.teamCoreDamage)
 		end,
+		stock = function(v)
+			core.items:set(content:item("copper"), v)
+		end,
 		damaged = function(v)
 			Vars.control.lastDamagedCore = if v > 0 then core else nil
 		end,
@@ -561,7 +564,8 @@ local function play(name: string)
 		search = function(v)
 			local field = root:find("editor/search")
 			if field ~= nil then
-				field:setText(SEARCHES[v + 1])
+				-- setText would drop the characters the font lacks
+				field.text = SEARCHES[v + 1]
 				field:change()
 			end
 		end,
@@ -581,6 +585,12 @@ local function play(name: string)
 				local key = if v >= 100 then KeyCode.mouseRight else KeyCode.mouseLeft
 				at(b, Type.touchDown, key)
 				at(b, Type.touchUp, key)
+			end
+		end,
+		-- the tools that remove, without an icon, aren't in the list: then it can be empty
+		bare = function(v)
+			for _, block in { Blocks.removeOre, Blocks.removeWall } do
+				block.uiIcon = Core.atlas:find(if v > 0 then "error" else block.name .. "-shown")
 			end
 		end,
 		planet = function(v)
