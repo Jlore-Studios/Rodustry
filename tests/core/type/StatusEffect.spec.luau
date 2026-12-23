@@ -305,15 +305,17 @@ return {
 		assert.equal(seen, 11, "the Java status cases replayed")
 	end,
 
-	["setStats' bundle lines error there, their earlier entries already added"] = function()
+	["setStats' lines of a transition's damage"] = function()
 		Vars.init()
 		local effect = StatusEffect.new("trans")
 		effect.affinities:add(StatusEffect.new("transaff"))
 		effect.transitionDamage = 7
-		assert.errors(function()
-			effect:setStats()
-		end, "not yet ported (Core.bundle)")
-		assert.equal(statshape.shape(effect.stats), "optional>affinities:1", "the affinity landed first")
+		effect:setStats()
+		assert.equal(statshape.shape(effect.stats), "optional>affinities:2")
+		assert.equal(
+			statshape.texts(effect.stats, "affinities"),
+			{ { "transaff" }, { "/ [accent]7 ???stat.damage???" } }
+		)
 
 		Vars.init()
 		local reactive = StatusEffect.new("reactive")
@@ -321,10 +323,12 @@ return {
 		local reactor = StatusEffect.new("reacts")
 		reactor.affinities:add(reactive)
 		reactor.transitionDamage = 5
-		assert.errors(function()
-			reactive:setStats()
-		end, "not yet ported (Core.bundle)")
-		assert.equal(statshape.shape(reactive.stats), "", "the reaction line never landed")
+		reactive:setStats()
+		assert.equal(statshape.shape(reactive.stats), "general>reactive:1")
+		assert.equal(
+			statshape.texts(reactive.stats, "reactive"),
+			{ { "reacts / [accent]5[lightgray] ???stat.damage???" } }
+		)
 	end,
 
 	["what isn't ported errors, and what upstream leaves empty is empty"] = function()

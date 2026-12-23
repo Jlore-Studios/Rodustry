@@ -62,6 +62,208 @@ public class VectorsPower{
         launch();
         Files.write(dir.resolve("powerworld.json"), scenarios().getBytes(StandardCharsets.UTF_8));
         Files.write(dir.resolve("buildvisibility.json"), visibility().getBytes(StandardCharsets.UTF_8));
+        Files.write(dir.resolve("stattexts.json"), statTexts().getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** A table that keeps the text put in it, and whether each cell was set to the left. */
+    static class TextTable extends arc.scene.ui.layout.Table{
+        final Seq<String> texts = new Seq<>();
+        final Seq<String> tips = new Seq<>();
+        final Seq<arc.scene.ui.layout.Cell<?>> cells = new Seq<>();
+
+        @Override
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        public arc.scene.ui.layout.Cell<arc.scene.ui.Label> add(CharSequence text){
+            texts.add(text.toString());
+            super.add(new arc.scene.Element());
+            tips.add((String)null);
+            int index = tips.size - 1;
+            arc.scene.ui.layout.Cell cell = new arc.scene.ui.layout.Cell(){
+                @Override
+                public arc.scene.ui.layout.Cell tooltip(String text){
+                    tips.set(index, text);
+                    return this;
+                }
+            };
+            cells.add(cell);
+            return cell;
+        }
+
+        String shown() throws Exception{
+            StringJoiner out = new StringJoiner(", ", "[", "]");
+            for(int i = 0; i < texts.size; i++){
+                boolean left = (Scenario.findField(arc.scene.ui.layout.Cell.class, "align").getInt(cells.get(i)) & arc.util.Align.left) != 0;
+                out.add("[" + quote(texts.get(i)) + ", " + left + (tips.get(i) == null ? "" : ", " + quote(tips.get(i))) + "]");
+            }
+            return out.toString();
+        }
+    }
+
+    static String shown(StatValue value) throws Exception{
+        TextTable table = new TextTable();
+        value.display(table);
+        return table.shown();
+    }
+
+    /**
+     * What setStats gives every content: [type, name, time period, stats], each of its stats [category, stat, values],
+     * and each value the text it shows, or null when it puts anything else in its table (or needs a client).
+     */
+    static String contentStats() throws Exception{
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        for(ContentType type : ContentType.all){
+            for(Content c : content.getBy(type)){
+                if(!(c instanceof UnlockableContent) || c.minfo.mod != null || ((UnlockableContent)c).name.startsWith("test-")) continue;
+                UnlockableContent one = (UnlockableContent)c;
+                one.stats = new Stats();
+                one.setStats();
+                StringJoiner list = new StringJoiner(", ", "[", "]");
+                for(var cat : one.stats.toMap()){
+                    for(var stat : cat.value){
+                        StringJoiner values = new StringJoiner(", ", "[", "]");
+                        for(StatValue value : stat.value){
+                            TextTable table = new TextTable();
+                            String text = null;
+                            try{
+                                value.display(table);
+                                if(table.getChildren().size == table.texts.size) text = table.shown();
+                            }catch(NullPointerException | ExceptionInInitializerError | NoClassDefFoundError | IllegalArgumentException ignored){
+                            }
+                            values.add(String.valueOf(text));
+                        }
+                        list.add("[" + quote(cat.key.name) + ", " + quote(stat.key.name) + ", " + values + "]");
+                    }
+                }
+                out.add("[" + quote(type.name()) + ", " + quote(one.name) + ", " + bits(one.stats.timePeriod) + ", " + list + "]");
+            }
+        }
+        return out.toString();
+    }
+
+    static StatValue only(Block block, Stat stat){
+        block.stats = new Stats();
+        block.setStats();
+        for(var cat : block.stats.toMap()){
+            for(var entry : cat.value){
+                if(entry.key == stat) return entry.value.first();
+            }
+        }
+        throw new RuntimeException(block.name + " has no " + stat.name);
+    }
+
+    /**
+     * What the reactors say of other numbers than their own: [itemDuration, heating, itemCapacity, heatConsumeRate, text]
+     * of a thorium reactor's meltdown time, and [warmupSpeed, power use, power production, text] of an impact reactor's
+     * warmup.
+     */
+    static String reactorTexts() throws Exception{
+        StringJoiner nuclear = new StringJoiner(",\n", "[\n", "\n]"), impact = new StringJoiner(",\n", "[\n", "\n]");
+        NuclearReactor thorium = (NuclearReactor)Blocks.thoriumReactor;
+        float duration = thorium.itemDuration, heating = thorium.heating, rate = thorium.heatConsumeRate;
+        int capacity = thorium.itemCapacity;
+        float[][] melts = {{360, 0.02f, 30, 0.8f}, {60, 0.02f, 30, 0f}, {120, 0.013f, 7, 0.3f}, {60, 0.01f, 3, 1f}, {77, 0.1f, 11, 2.7f},
+            {60, 1f / 30f, 1, 0f}, {60, 0.034f, 1, 0f}, {1000, 0.5f, 200, 0.1f}, {33, 0.0101f, 13, 0.45f},
+            {120, 0.01f, 10, 10}};
+        for(float[] m : melts){
+            thorium.itemDuration = m[0]; thorium.heating = m[1]; thorium.itemCapacity = (int)m[2]; thorium.heatConsumeRate = m[3];
+            nuclear.add("[" + bits(m[0]) + ", " + bits(m[1]) + ", " + (int)m[2] + ", " + bits(m[3]) + ", " + shown(only(thorium, Stat.meltdownTime)) + "]");
+        }
+        thorium.itemDuration = duration; thorium.heating = heating; thorium.itemCapacity = capacity; thorium.heatConsumeRate = rate;
+
+        ImpactReactor reactor = (ImpactReactor)Blocks.impactReactor;
+        float speed = reactor.warmupSpeed, production = reactor.powerProduction, usage = reactor.consPower.usage;
+        float[][] warms = {{0.001f, 25f, 130f}, {0.0037f, 1f, 7f}, {0.05f, 3.3f, 3.4f}, {0.0002f, 0.1f, 900f}, {0.01f, 0f, 1f}, {0.013f, 5f, 5f},
+            {0.001f, 2f, 65f}};
+        for(float[] w : warms){
+            reactor.warmupSpeed = w[0]; reactor.consPower.usage = w[1]; reactor.powerProduction = w[2];
+            impact.add("[" + bits(w[0]) + ", " + bits(w[1]) + ", " + bits(w[2]) + ", " + shown(only(reactor, Stat.warmupTime)) + "]");
+        }
+        reactor.warmupSpeed = speed; reactor.powerProduction = production; reactor.consPower.usage = usage;
+        return "{\"nuclear\": " + nuclear + ", \"impact\": " + impact + "}";
+    }
+
+    /**
+     * The text of stats. The bundle is an empty one, which answers "???key???", so a text shows the key it came from.
+     * Lists of [field, text] for each Stat, StatCat and StatUnit, the tooltip Stats.statInfo gives each Stat when only
+     * every other one has an info text, what the values that are plain text show, contentStats() and
+     * reactorTexts().
+     */
+    static String statTexts() throws Throwable{
+        I18NBundle old = Core.bundle;
+        Core.bundle = I18NBundle.createEmptyBundle();
+        ObjectMap<String, String> texts = Core.bundle.getProperties();
+        StringBuilder out = new StringBuilder("{");
+        for(Class<?> type : new Class<?>[]{Stat.class, StatCat.class, StatUnit.class}){
+            StringJoiner list = new StringJoiner(",\n", "[\n", "\n]");
+            for(Field field : type.getFields()){
+                if(!Modifier.isStatic(field.getModifiers()) || field.getType() != type) continue;
+                list.add("[" + quote(field.getName()) + ", " + quote((String)type.getMethod("localized").invoke(field.get(null))) + "]");
+            }
+            out.append(out.length() > 1 ? ",\n" : "").append(quote(type.getSimpleName())).append(": ").append(list);
+        }
+
+        StringJoiner tips = new StringJoiner(",\n", "[\n", "\n]");
+        for(int i = 0; i < Stat.all.size; i++){
+            Stat stat = Stat.all.get(i);
+            if(i % 2 == 0) texts.put("stat." + stat.name.toLowerCase(Locale.ROOT) + ".info", "text");
+            String[] tip = {null};
+            new Stats().statInfo(new arc.scene.ui.layout.Cell<arc.scene.Element>(){
+                @Override
+                public arc.scene.ui.layout.Cell<arc.scene.Element> tooltip(String text){
+                    tip[0] = text;
+                    return this;
+                }
+            }, stat);
+            tips.add("[" + quote(stat.name) + ", " + (tip[0] == null ? "null" : quote(tip[0])) + "]");
+        }
+        texts.clear();
+        out.append(",\n\"statInfo\": ").append(tips);
+
+        StringJoiner values = new StringJoiner(",\n", "[\n", "\n]");
+        values.add("[\"string\", " + shown(StatValues.string("@x@", 3, 4)) + "]");
+        values.add("[\"bool\", true, " + shown(StatValues.bool(true)) + "]");
+        values.add("[\"bool\", false, " + shown(StatValues.bool(false)) + "]");
+        StatUnit[] units = {StatUnit.none, StatUnit.powerSecond, StatUnit.blocks, StatUnit.percent, StatUnit.heatUnits};
+        for(float value : new float[]{0f, 1f, -1f, 0.5f, 1.5f, 0.999f, 1.0004f, 0.1f, 12.3456f, 1.255f, -3.75f, 60f / 7f, 1234567f, 0.0004f}){
+            values.add("[\"multiplierModifier\", " + bits(value) + ", null, null, " + shown(StatValues.multiplierModifier(value)) + "]");
+            values.add("[\"percentModifier\", " + bits(value) + ", null, null, " + shown(StatValues.percentModifier(value)) + "]");
+            for(StatUnit unit : units){
+                String args = "\", " + bits(value) + ", " + quote(unit.name) + ", ";
+                values.add("[\"squared" + args + "null, " + shown(StatValues.squared(value, unit)) + "]");
+                values.add("[\"number" + args + "null, " + shown(StatValues.number(value, unit)) + "]");
+                values.add("[\"number" + args + "true, " + shown(StatValues.number(value, unit, true)) + "]");
+                values.add("[\"multiplierModifier" + args + "null, " + shown(StatValues.multiplierModifier(value, unit)) + "]");
+                values.add("[\"multiplierModifier" + args + "false, " + shown(StatValues.multiplierModifier(value, unit, false)) + "]");
+                values.add("[\"percentModifier" + args + "null, " + shown(StatValues.percentModifier(value, unit)) + "]");
+                values.add("[\"percentModifier" + args + "false, " + shown(StatValues.percentModifier(value, unit, false)) + "]");
+            }
+        }
+        out.append(",\n\"values\": ").append(values);
+
+        texts.put("stat.chance", "<{0}>");
+        StringJoiner statuses = new StringJoiner(",\n", "[\n", "\n]");
+        for(StatusEffect status : content.statusEffects()){
+            for(float duration : new float[]{0f, 60f, 200f, 12345.6f}){
+                for(float chance : new float[]{1f, 0.5f, 0.12345f}){
+                    statuses.add("[" + quote(status.name) + ", " + bits(duration) + ", " + bits(chance) + ", " + quote(StatValues.statusText(status, duration, chance)) + "]");
+                }
+            }
+        }
+        out.append(",\n\"statusText\": ").append(statuses);
+        texts.clear();
+        // The texts that take arguments, so the vectors show what they are given.
+        String[][] formats = {{"bar.lerpwarmuptime", "<{0}|{1}>"}, {"bar.upto", "<{0}>"}, {"bullet.lightning", "[stat]<{0}|{1}>"},
+            {"bullet.splashdamage", "[stat]<{0}|{1}>"}};
+        StringJoiner given = new StringJoiner(", ", "[", "]");
+        for(String[] format : formats){
+            texts.put(format[0], format[1]);
+            given.add("[" + quote(format[0]) + ", " + quote(format[1]) + "]");
+        }
+        out.append(",\n\"formats\": ").append(given);
+        out.append(",\n\"content\": ").append(contentStats());
+        out.append(",\n\"reactors\": ").append(reactorTexts());
+        Core.bundle = old;
+        return out.append("\n}\n").toString();
     }
 
     /**

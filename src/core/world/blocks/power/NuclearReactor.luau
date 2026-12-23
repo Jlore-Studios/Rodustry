@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/NuclearReactor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats, the heat bar slot and NuclearReactorBuild; no rendering, bar or stat contents.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats, the heat bar slot and NuclearReactorBuild; no rendering or bar contents.
 
 -- A reactor whose output goes by how full of thorium it is, heating as it runs: coolant
 -- carries the heat away, and at full heat it melts down.
@@ -8,14 +8,15 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - Rendering: the building's draw and drawLight.
 --   - Stats: setStats' heat-output line, past its heat and UI guard (Vars.ui is nil in the
---     pure core, as on a headless game): it reads the planet dialog's planet or the game's,
---     and its text is the bundle's. UI: setBars' heat bar is stored under its name, its
+--     pure core, as on a headless game): it reads the planet dialog's planet or the game's.
+--     UI: setBars' heat bar is stored under its name, its
 --     contents error. The regions stay nil, as every block's do, and the sounds are nil.
 -- fuelItem reads Items.thorium as upstream's field initializer does: the holder's field is
 -- nil until the items load, and a content build's dumped reference replaces it either way.
 local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
+local Core = require("../../../arc/Core")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
 local Events = require("../../../arc/Events")
@@ -29,6 +30,7 @@ local Num = require("../../../java/Num")
 local PowerGenerator = require("./PowerGenerator")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
+local Strings = require("../../../arc/util/Strings")
 local Time = require("../../../arc/util/Time")
 local Vars = require("../../../Vars")
 
@@ -106,10 +108,21 @@ function NuclearReactor.setStats(self: NuclearReactor)
 	self.stats.timePeriod = self.itemDuration
 	PowerGenerator.setStats(self)
 
-	-- The value is a StatValue (a function) over the meltdown figures; displaying it needs
-	-- the UI tables, as every StatValue's does.
-	self.stats:add(Stat.meltdownTime, function(_table: any)
-		notPorted("UI")
+	self.stats:add(Stat.meltdownTime, function(table_: any)
+		local avg = f32(f32(self.itemDuration / 60) / f32(1 + f32(self.heatConsumeRate / 2)))
+		local val = f32(f32(f32(30 * self.heating) * self.itemCapacity) * avg)
+		local time = f32(f32(self.itemCapacity * avg) * f32(1 - Mathf.sqrt(f32(1 - f32(1 / val)))))
+		if val > 1 then
+			table_:add(
+				Strings.autoFixed(time, 2)
+					.. " "
+					.. StatUnit.seconds:localized()
+					.. " "
+					.. Core.bundle:format("bar.whenfull", {})
+			)
+		else
+			table_:add(Core.bundle:format("bar.nevermelts", {}))
+		end
 	end)
 	if self.hasItems then
 		self.stats:add(Stat.productionTime, f32(self.itemDuration / 60), StatUnit.seconds)
