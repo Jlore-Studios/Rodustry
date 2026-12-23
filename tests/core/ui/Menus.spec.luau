@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- What the game says to the player, against upstream's (menus.json, from tools/extract/VectorsUiMenus.java): UI's boxes,
+-- What the game says to the player, against upstream's (uimenus.json, from tools/extract/VectorsUiMenus.java): UI's boxes,
 -- toasts and popups, Menus and what its answers send, the trees UiTreeBuilder makes of ninety random sources, and the
 -- loading and fade in fragments. The recorder's header says what the steps do.
 local fs = require("@lune/fs")
@@ -39,7 +39,7 @@ local Vars = require("../../../src/core/Vars") :: any
 
 type Ops = { [string]: (number) -> () }
 
-local vectors = json.decode(fs.readFile("data/upstream/vectors/menus.json"))
+local vectors = json.decode(fs.readFile("data/upstream/vectors/uimenus.json"))
 local f32, bits = Num.f32, screens.bits
 
 local BUNDLE = {

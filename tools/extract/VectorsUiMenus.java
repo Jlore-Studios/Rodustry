@@ -1,6 +1,6 @@
 // Rodustry: original file (GPL-3.0).
 // The ui lane's vectors for what the game says to the player: UI's boxes, toasts and popups, Menus, the trees a server's
-// menus are made of (UiTreeBuilder), and the loading and fade in fragments. Written to RODUSTRY_OUT/vectors/menus.json for
+// menus are made of (UiTreeBuilder), and the loading and fade in fragments. Written to RODUSTRY_OUT/vectors/uimenus.json for
 // tests/core/ui/Menus.spec.luau, in the format of VectorsUiScreens.java, which plays the cases:
 //
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsUiStyles.java tools/extract/VectorsUiScreens.java \
@@ -572,6 +572,6 @@ public class VectorsUiMenus{
 
     @Test
     public void write() throws Exception{
-        record("menus", ObjectMap.of("key", "bca", "ok", "ok", "cancel", "a", "confirm", "b", "error.title", "c", "details", "abc", "loading", "ab", "linkopen", "a {0} b", "clipboardcopy", "c {0}", "back", "ba"), VectorsUiMenus::cases);
+        record("uimenus", ObjectMap.of("key", "bca", "ok", "ok", "cancel", "a", "confirm", "b", "error.title", "c", "details", "abc", "loading", "ab", "linkopen", "a {0} b", "clipboardcopy", "c {0}", "back", "ba"), VectorsUiMenus::cases);
     }
 }
