@@ -1,7 +1,8 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- The renderer's backend (Backend.luau) of flat parts in the world, seen from straight above. A whole image is a Decal
--- on a clear part, a part of an image or a mirrored one an ImageLabel on it, and a plain shape is a colored part.
+-- on a clear part, a part of an image or a mirrored one an ImageLabel on it, and a plain shape is a colored part. A
+-- character is a TextLabel on a clear part, and an icon an ImageLabel.
 --
 -- Only Roblox Studio can show whether these hold (docs/lanes/ui.md lists them): FACE_TURN, that an ImageLabel with an
 -- ImageRectSize below 0 is mirrored, and that Space.LEVEL_HEIGHT is enough to keep clear parts in order.
@@ -10,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Assets = require("./Assets")
 local Backend = require("./Backend")
 local Breaks = require("../Breaks")
+local Letters = require("./Letters")
 local Space = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Space")) :: any
 
 local PartBackend = {}
@@ -23,6 +25,8 @@ local FACE_TURN = 0
 local AWAY = CFrame.new(0, -10000, 0)
 -- The smallest side Roblox lets a part have, in studs.
 local SMALLEST = 0.001
+-- How high a character's canvas is, in its pixels: sharp enough close up, and Roblox's text has 100 at most.
+local LINE = 64
 -- The sides of a scene's canvas, in its pixels.
 local SCENE = 1024
 -- The color of an image that isn't there, so that it is seen to be missing.
@@ -34,6 +38,9 @@ type PartSprite = {
 	decal: Decal?,
 	label: ImageLabel?,
 	asset: Assets.Asset?,
+	-- A character, and what it or an icon is on.
+	letter: Letters.Letter?,
+	gui: SurfaceGui?,
 	flipX: boolean,
 	flipY: boolean,
 }
@@ -105,7 +112,7 @@ local function useLabel(sprite: PartSprite)
 	local label = Instance.new("ImageLabel")
 	label.BackgroundTransparency = 1
 	label.Size = UDim2.fromScale(1, 1)
-	label.ScaleType = Enum.ScaleType.Stretch
+	label.ScaleType = if sprite.look.kind == "glyph" then Enum.ScaleType.Fit else Enum.ScaleType.Stretch
 	if sprite.look.object ~= nil then
 		label.ImageContent = Content.fromObject(sprite.look.object)
 	else
@@ -120,11 +127,12 @@ local function useLabel(sprite: PartSprite)
 		sprite.decal = nil
 	end
 	gui.Parent = sprite.part
-	sprite.label = label
+	sprite.label, sprite.gui = label, gui
 end
 
 function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
 	Breaks.rest()
+	local image = if look.kind == "glyph" then Letters.image(look) else look.image
 	local sprite: PartSprite = {
 		look = look,
 		part = newPart(self, if look.kind == "triangle" then "WedgePart" else "Part"),
@@ -132,8 +140,10 @@ function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
 		label = nil,
 		asset = if look.object ~= nil
 			then { image = "", width = look.object.Size.X, height = look.object.Size.Y } :: Assets.Asset
-			elseif look.image ~= nil then self.assets:get(look.image)
+			elseif image ~= nil then self.assets:get(image)
 			else nil,
+		letter = nil,
+		gui = nil,
 		flipX = false,
 		flipY = false,
 	}
@@ -146,7 +156,14 @@ function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
 		gui.Parent = sprite.part
 	elseif asset ~= nil then
 		sprite.part.Transparency = 1
-		if asset.left == nil and look.u == 0 and look.v == 0 and look.u2 == 1 and look.v2 == 1 then
+		if
+			look.kind ~= "glyph"
+			and asset.left == nil
+			and look.u == 0
+			and look.v == 0
+			and look.u2 == 1
+			and look.v2 == 1
+		then
 			local decal = Instance.new("Decal")
 			decal.Face = Enum.NormalId.Top
 			if look.object ~= nil then
@@ -160,8 +177,16 @@ function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
 			useLabel(sprite)
 			place(sprite)
 		end
-	elseif look.kind == "image" then
+	elseif image ~= nil then
 		sprite.part.Color = MISSING
+	elseif look.kind == "glyph" then
+		sprite.part.Transparency = 1
+		local gui, letter = surface(), Letters.new(look)
+		letter.object.Size = UDim2.fromScale(1, 1)
+		letter.object.Visible = true
+		letter.object.Parent = gui
+		gui.Parent = sprite.part
+		sprite.letter, sprite.gui = letter, gui
 	end
 	return sprite
 end
@@ -173,6 +198,12 @@ function PartBackend.setSize(_self: PartBackend, sprite: PartSprite, width: numb
 	sprite.part.Size = if sprite.look.kind == "triangle"
 		then Vector3.new(THICKNESS, z, x)
 		else Vector3.new(x, THICKNESS, z)
+	if sprite.look.kind == "glyph" and sprite.gui ~= nil and height > 0 then
+		sprite.gui.CanvasSize = Vector2.new(math.max(1, math.round(LINE * width / height)), LINE)
+		if sprite.letter ~= nil then
+			sprite.letter.object.Position = UDim2.fromOffset(0, Letters.fit(sprite.letter, sprite.look, LINE))
+		end
+	end
 end
 
 function PartBackend.setFlip(_self: PartBackend, sprite: PartSprite, flipX: boolean, flipY: boolean)
@@ -198,11 +229,14 @@ function PartBackend.setColor(
 	if sprite.decal ~= nil then
 		sprite.decal.Color3 = color
 		sprite.decal.Transparency = 1 - alpha
+	elseif sprite.letter ~= nil then
+		Letters.color(sprite.letter, sprite.look, color, alpha)
 	elseif sprite.label ~= nil then
 		sprite.label.ImageColor3 = color
 		sprite.label.ImageTransparency = 1 - alpha
 	else
-		if sprite.look.kind ~= "image" then
+		-- One that is missing keeps its color.
+		if sprite.look.kind ~= "image" and sprite.look.kind ~= "glyph" then
 			sprite.part.Color = color
 		end
 		sprite.part.Transparency = 1 - alpha

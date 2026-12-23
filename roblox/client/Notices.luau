@@ -6,6 +6,7 @@
 --   Notices.refused("filter")     the server didn't take a text (Link's event textRefused)
 --   Notices.notKept("saves/1")    a file has no room (notKept), or nothing more is kept, for nil
 --   Notices.notSaving()           the files of the last visit couldn't be loaded (Kept.get)
+--   Notices.cantHost()            others can't join a player's own game (Host Multiplayer Game)
 --
 -- What of the files is told while the game still loads is shown once it is there.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -64,6 +65,11 @@ function Notices.notSaving()
 			"Your settings and saves couldn't be loaded. What you change now isn't kept. They may be back on your next visit."
 		)
 	end)
+end
+
+-- In place of the dialog that opens a player's own game to others.
+function Notices.cantHost()
+	Vars.ui:showInfo("Nobody can join a game of your own. To play with others, choose Join Game in the main menu.")
 end
 
 return Notices

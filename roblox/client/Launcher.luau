@@ -21,6 +21,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local HostNet = require("./host/HostNet")
 local HostPlatform = require("./host/HostPlatform")
+local Notices = require("./Notices")
 local Screen = require("./Screen")
 local Stage = require("./Stage")
 local Textures = require("./Textures")
@@ -320,6 +321,7 @@ local function start(self: Launcher)
 		module:init()
 	end
 	Core.scene:find("discord"):remove()
+	Vars.ui.host.show = Notices.cantHost
 	self.finished = true
 	Events.fire(EventType.ClientLoadEvent.new())
 	Log.info("Total time to load: @ms", { Time.timeSinceMillis(self.beginTime) })

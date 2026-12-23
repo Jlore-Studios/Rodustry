@@ -14,6 +14,7 @@ local AssetService = game:GetService("AssetService")
 local Assets = require("./Assets")
 local Backend = require("./Backend")
 local Breaks = require("../Breaks")
+local Letters = require("./Letters")
 
 local ScreenBackend = {}
 ScreenBackend.__index = ScreenBackend
@@ -23,8 +24,6 @@ local TRIANGLE = 64
 
 -- The color of an image that isn't there, so that it is seen to be missing.
 local MISSING = Color3.new(1, 0, 1)
--- What stands for a character the font lacks (its code is 0).
-local LACKING = "□"
 
 type ScreenSprite = {
 	look: Backend.Look,
@@ -32,10 +31,7 @@ type ScreenSprite = {
 	object: GuiObject,
 	image: ImageLabel?,
 	asset: Assets.Asset?,
-	-- The character itself, its shadow, and its border.
-	text: TextLabel?,
-	shadow: TextLabel?,
-	border: UIStroke?,
+	letter: Letters.Letter?,
 	-- What a cut character is in, which clips it.
 	window: Frame?,
 	x: number,
@@ -112,29 +108,12 @@ local function triangle(self: ScreenBackend): Content?
 	return self.triangle
 end
 
-local function plain(object: GuiObject)
-	object.BackgroundTransparency = 1
-	object.BorderSizePixel = 0
-	-- The game finds what is under the mouse by itself (HostInput).
-	object.Active = false
-	object.Visible = false
-end
-
-local function newText(look: Backend.Look): TextLabel
-	local label = Instance.new("TextLabel")
-	plain(label)
-	local code = look.code or 0
-	label.Text = if code == 0 then LACKING else utf8.char(code)
-	label.Font = look.font.face.font
-	label.TextWrapped = false
-	return label
-end
+local plain = Letters.plain
 
 local function glyph(self: ScreenBackend, sprite: ScreenSprite)
 	local look = sprite.look
-	local font = look.font
-	-- A font of images: each character is a sprite of its own.
-	local name = if font.face.images ~= nil then font.face.images(look.code) else nil
+	-- An icon is a sprite of its own.
+	local name = Letters.image(look)
 	if name ~= nil then
 		sprite.asset = self.assets:get(name)
 		local image = Instance.new("ImageLabel")
@@ -150,26 +129,8 @@ local function glyph(self: ScreenBackend, sprite: ScreenSprite)
 		return
 	end
 
-	local text = newText(look)
-	sprite.text, sprite.object = text, text
-	local parameter = font.parameter
-	if parameter.borderWidth > 0 then
-		local border = Instance.new("UIStroke")
-		border.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
-		local color = parameter.borderColor
-		border.Color = Color3.new(color.r, color.g, color.b)
-		border.Parent = text
-		sprite.border = border
-	end
-	if parameter.shadowOffsetY ~= 0 then
-		-- A child is always in front of its parent, so the shadow holds the character.
-		local shadow = newText(look)
-		local color = parameter.shadowColor
-		shadow.TextColor3 = Color3.new(color.r, color.g, color.b)
-		text.Visible = true
-		text.Parent = shadow
-		sprite.shadow, sprite.object = shadow, shadow
-	end
+	local letter = Letters.new(look)
+	sprite.letter, sprite.object = letter, letter.object
 end
 
 function ScreenBackend.create(self: ScreenBackend, look: Backend.Look): ScreenSprite
@@ -179,9 +140,7 @@ function ScreenBackend.create(self: ScreenBackend, look: Backend.Look): ScreenSp
 		object = nil :: any,
 		image = nil,
 		asset = nil,
-		text = nil,
-		shadow = nil,
-		border = nil,
+		letter = nil,
 		window = nil,
 		x = 0,
 		y = 0,
@@ -276,18 +235,11 @@ function ScreenBackend.setColor(
 	alpha: number
 )
 	local color, clear = Color3.new(red, green, blue), 1 - alpha
-	local text, image = sprite.text, sprite.image
+	local letter, image = sprite.letter, sprite.image
 	if sprite.look.scene ~= nil then
 		return
-	elseif text ~= nil then
-		text.TextColor3 = color
-		text.TextTransparency = clear
-		if sprite.border ~= nil then
-			sprite.border.Transparency = clear
-		end
-		if sprite.shadow ~= nil then
-			sprite.shadow.TextTransparency = 1 - alpha * sprite.look.font.parameter.shadowColor.a
-		end
+	elseif letter ~= nil then
+		Letters.color(letter, sprite.look, color, alpha)
 	elseif image ~= nil and sprite.asset ~= nil then
 		image.ImageColor3 = color
 		image.ImageTransparency = clear
@@ -305,13 +257,13 @@ local function exact(pixels: number): number
 end
 
 -- The part of its image a sprite shows: what its look names, less what is cut, mirrored as the sprite is.
-local function region(sprite: ScreenSprite)
+local function region(sprite: ScreenSprite, cutBottom: number, cutTop: number)
 	local image, asset, look = sprite.image, sprite.asset, sprite.look
 	if image == nil or asset == nil then
 		return
 	end
 	local left, right = sprite.cutLeft, sprite.cutRight
-	local top, bottom = sprite.cutTop, sprite.cutBottom
+	local top, bottom = cutTop, cutBottom
 	if sprite.flipX then
 		left, right = right, left
 	end
@@ -335,34 +287,6 @@ local function region(sprite: ScreenSprite)
 	end
 	image.ImageRectOffset = Vector2.new(exact(x), exact(y))
 	image.ImageRectSize = Vector2.new(exact(width), exact(height))
-end
-
--- Size of a character's letters, and of what is drawn around them, for the box it has now.
-local function letters(sprite: ScreenSprite)
-	local text = sprite.text
-	if text == nil then
-		return
-	end
-	local font = sprite.look.font
-	local parameter, face = font.parameter, font.face
-	-- How much larger the box is than the font's own.
-	local scale = sprite.height / face.boxHeight(parameter.size)
-	local size = parameter.size * face.line * scale
-	text.TextSize = size
-	if sprite.border ~= nil then
-		sprite.border.Thickness = parameter.borderWidth * scale
-	end
-	if sprite.shadow ~= nil then
-		sprite.shadow.TextSize = size
-		local down = math.max(1, math.round(parameter.shadowOffsetY * scale))
-		text.Size = UDim2.fromScale(1, 1)
-		text.Position = UDim2.fromOffset(0, -down)
-	end
-end
-
--- The offset of a character from its box's top: its shadow is what is placed, that far below it.
-local function drop(sprite: ScreenSprite): number
-	return if sprite.shadow ~= nil and sprite.text ~= nil then -sprite.text.Position.Y.Offset else 0
 end
 
 -- What is on the screen of a sprite, as a whole.
@@ -401,14 +325,23 @@ local function window(self: ScreenBackend, sprite: ScreenSprite): Frame?
 end
 
 local function place(self: ScreenBackend, sprite: ScreenSprite)
-	region(sprite)
-	letters(sprite)
 	local object, width, height = sprite.object, sprite.width, sprite.height
-	local down = drop(sprite)
+	local bottomCut, topCut = sprite.cutBottom, sprite.cutTop
+	local letter, down = sprite.letter, 0
+	if letter ~= nil then
+		down = Letters.fit(letter, sprite.look, height)
+	elseif sprite.look.kind == "glyph" and height > width and width > 0 then
+		-- An icon among a text's letters is as high as it is wide, in the middle of the line.
+		local above = (height - width) / 2
+		bottomCut = math.clamp((bottomCut * height - above) / width, 0, 0.999)
+		topCut = math.clamp((topCut * height - above) / width, 0, 0.999)
+		height = width
+	end
+	region(sprite, bottomCut, topCut)
 	-- Down from the bottom edge.
 	local x, y = sprite.x, -sprite.y
 	if sprite.rotation ~= 0 then
-		if sprite.text ~= nil then
+		if letter ~= nil then
 			window(self, sprite)
 		end
 		-- It turns around its middle, clockwise.
@@ -422,10 +355,10 @@ local function place(self: ScreenBackend, sprite: ScreenSprite)
 	local left, top = math.round(x - width / 2), math.round(y - height / 2)
 	local right, bottom = math.round(x + width / 2), math.round(y + height / 2)
 	local cutLeft = math.round(x - width / 2 + sprite.cutLeft * width)
-	local cutTop = math.round(y - height / 2 + sprite.cutTop * height)
+	local cutTop = math.round(y - height / 2 + topCut * height)
 	local cutRight = math.round(x + width / 2 - sprite.cutRight * width)
-	local cutBottom = math.round(y + height / 2 - sprite.cutBottom * height)
-	if sprite.text ~= nil then
+	local cutBottom = math.round(y + height / 2 - bottomCut * height)
+	if letter ~= nil then
 		local frame = window(self, sprite)
 		object.Size = UDim2.fromOffset(right - left, bottom - top)
 		if frame ~= nil then

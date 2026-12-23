@@ -97,6 +97,11 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
         if (part.image) {
           const picture = tinted(images[part.image], part.from, part.part, part.color);
           context.drawImage(picture, -width / 2, -height / 2, width, height);
+        } else if (part.text !== undefined) {
+          context.font = `${(part.high * height) / LINE}px ${FONT}`;
+          context.textAlign = 'center';
+          context.textBaseline = 'middle';
+          context.fillText(part.text, 0, 0);
         } else if (part.wedge) {
           context.beginPath();
           context.moveTo(-width / 2, height / 2);

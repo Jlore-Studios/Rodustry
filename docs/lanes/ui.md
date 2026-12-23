@@ -311,14 +311,19 @@ See [LANES.md](../LANES.md).
   - `HostApplication` sets the game's date (`Time.setMillis`). Nothing did, so a save was from 1970.
   - `NetClient.new` makes its three timers due again. They are statics, and an earlier spec with a later date left them in
     the future: `Join.spec`'s line about `clientSnapshot`.
+  - **The world has letters.** `PartBackend` drew each character as a box. `render/Letters` makes one for both backends:
+    a `TextLabel`, on the screen or on a `SurfaceGui`.
+  - **Small icons, and icons in texts.** Upstream's `font.woff` has the icons too, so `Faces` gives that font them as
+    images. Each showed as a character the font lacks. They have no shadow yet, which upstream's have.
+  - Host Multiplayer Game says that nobody can join a player's own game (`Notices.cantHost`).
   - A picture's texture has the name that `tools/upload` gives its image. The two planets of the campaign's first dialog
     had none before.
   - `sh tools/play/run.sh tools/play/wave.txt [picture.png]` plays the demo place without Roblox: the server and the client
     in a process each, with only the remotes' data between them, and a script for the player. It takes a picture of the end.
-    `MENU=1` begins in the menu, and `say("Campaign")` clicks a text. The text the world draws shows as boxes.
+    `MENU=1` begins in the menu, and `say("Campaign")` clicks a text.
     Played so far, by mouse and by touch: joining, moving, building, mining, taking items and loading a turret, a wave,
     schematics, the pause menu, commands in the chat, losing the core, and the next round. Alone: a custom game on
-    Glacier, and the campaign from its first dialog to Ground Zero.
+    Glacier, the campaign from its first dialog to Ground Zero, saving and quitting there, and finding it again.
 
 ## Trying it in Studio
 

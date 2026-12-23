@@ -126,6 +126,9 @@ type Shown = {
 	moveY: number,
 	growX: number,
 	growY: number,
+	-- Of a grown one, the image and the part of it that is asked for: a quad shows no more.
+	image: string?,
+	at: { number }?,
 	-- Another whose key is the same.
 	next: Shown?,
 }
@@ -329,6 +332,7 @@ local function newShown(self: SpriteFrame, texture: any, u: number, v: number, u
 			-- Texture coordinates go down, and the world's up.
 			shown.moveX = (0.5 - (u + u2) / 2) * shown.growX
 			shown.moveY = ((v + v2) / 2 - 0.5) * shown.growY
+			shown.image, shown.at = nameOf(texture), { u, v, u2, v2 }
 			u, v, u2, v2 = 0, 0, 1, 1
 		end
 	end
@@ -1224,9 +1228,8 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 			pool = imagePool(self, "white", 0, 0, 1, 1)
 		else
 			local shown = shownOf(self, list:source(i), u1, v1, u3, v3)
-			pool = if shown.grown
-				then imagePool(self, nameOf(list:source(i)), shown.u, shown.v, shown.u2, shown.v2)
-				else shown.pool
+			local at = shown.at
+			pool = if at ~= nil then imagePool(self, shown.image :: string, at[1], at[2], at[3], at[4]) else shown.pool
 		end
 		if pool == nil then
 			return

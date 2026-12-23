@@ -105,6 +105,7 @@ world.replicated.RodustryFiles.InvokeServer = function(_self: any, path: string)
 	end
 	return if fs.isFile(ASSETS .. path) then buffer.fromstring(fs.readFile(ASSETS .. path)) else nil
 end
+player.world.date = os.time() * 1000
 if phone then
 	player.uis.TouchEnabled, player.uis.MouseEnabled, player.uis.KeyboardEnabled = true, false, false
 end
@@ -345,6 +346,7 @@ luau.load(script, {
 	environment = {
 		Vars = Vars,
 		Core = Core,
+		Icon = Icon,
 		Vec2 = Vec2,
 		player = player,
 		print = print,
@@ -436,6 +438,14 @@ local function part(object: any): any
 		of.image, of.color, of.clear = read(decal, "Texture"), color(decal.Color3), decal.Transparency
 	elseif surface ~= nil then
 		local label = surface:FindFirstChildOfClass("ImageLabel")
+		if label == nil then
+			-- A character, or its shadow with the character in it, on a canvas that is so high.
+			local text = surface:FindFirstChildOfClass("TextLabel")
+			text = text:FindFirstChildOfClass("TextLabel") or text
+			of.text, of.color, of.clear = text.Text, color(text.TextColor3), text.TextTransparency
+			of.high = text.TextSize / surface.CanvasSize.Y
+			return of
+		end
 		of.image, of.color, of.clear = read(label, "Image"), color(label.ImageColor3), label.ImageTransparency
 		of.from = { label.ImageRectOffset.X, label.ImageRectOffset.Y }
 		of.part = { label.ImageRectSize.X, label.ImageRectSize.Y }
