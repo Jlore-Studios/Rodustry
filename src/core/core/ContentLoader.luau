@@ -279,6 +279,10 @@ function ContentLoader.block(self: ContentLoader, a: number | string): any?
 	return if type(a) == "number" then self:getByID(ContentType.block, a) else self:getByName(ContentType.block, a)
 end
 
+function ContentLoader.statusEffects(self: ContentLoader): any
+	return self:getBy(ContentType.status)
+end
+
 function ContentLoader.planets(self: ContentLoader): any
 	return self:getBy(ContentType.planet)
 end
