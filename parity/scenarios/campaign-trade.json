@@ -1,0 +1,26 @@
+{
+  "about": "What one sector launches comes in on another's landing pad: frozenForest's launch pad sends copper to groundZero, where the core came from. Back there a landing pad takes it while the universe turns, until frozenForest sends elsewhere.",
+  "sector": {"preset": "groundZero"},
+  "actions": [
+    {"tick": 10, "do": "unlock", "content": [{"item": "titanium"}, {"block": "advanced-launch-pad"}, {"block": "landing-pad"}]},
+    {"tick": 11, "do": "build", "x": 129, "y": 55, "items": {"copper": 3500, "lead": 3000}},
+    {"tick": 20, "do": "launch", "preset": "frozenForest", "resources": {"copper": 500}},
+    {"tick": 22, "do": "place", "block": "advanced-launch-pad", "x": 48, "y": 70},
+    {"tick": 22, "do": "place", "block": "power-source", "x": 51, "y": 70},
+    {"tick": 22, "do": "place", "block": "item-source", "x": 51, "y": 71, "config": {"item": "copper"}},
+    {"tick": 22, "do": "place", "block": "liquid-source", "x": 51, "y": 72, "config": {"liquid": "oil"}},
+    {"tick": 4000, "do": "travel", "preset": "groundZero"},
+    {"tick": 4002, "do": "place", "block": "landing-pad", "x": 137, "y": 55, "config": {"item": "copper"}},
+    {"tick": 4002, "do": "place", "block": "liquid-source", "x": 140, "y": 55, "config": {"liquid": "water"}},
+    {"tick": 4002, "do": "place", "block": "item-void", "x": 140, "y": 56},
+    {"tick": 5000, "do": "turn"},
+    {"tick": 7000, "do": "destination", "preset": "frozenForest"},
+    {"tick": 7600, "do": "travel", "preset": "frozenForest"},
+    {"tick": 7700, "do": "destination", "preset": "frozenForest"},
+    {"tick": 7800, "do": "travel", "preset": "groundZero"}
+  ],
+  "ticks": 9000,
+  "sample": 250,
+  "metrics": ["wave", "enemies", "campaign", "journey", "trade", "cores", "builds", "rand"],
+  "probe": {"landing-pad": ["cooldown", "landParticleTimer"], "advanced-launch-pad": ["launchCounter"]}
+}
