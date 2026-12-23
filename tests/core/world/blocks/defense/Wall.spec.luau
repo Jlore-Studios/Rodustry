@@ -130,9 +130,7 @@ return {
 		assert.equal(door.solidifes, true)
 		assert.equal(door.consumesTap, true)
 		assert.equal(door.configurations:containsKey(Block.BOOLEAN), true, "Boolean.class is Block.BOOLEAN")
-		assert.errors(function()
-			door.configurations:get(Block.BOOLEAN)(nil, true)
-		end, "not yet ported (buildings)")
+		assert.truthy(rawequal(door:newBuilding().open, false), "its building starts closed")
 		door.openRegion = "open"
 		door.region = "base"
 		assert.equal(door:getPlanRegion({ config = true }, nil), "open")
@@ -141,7 +139,7 @@ return {
 		assert.equal(Door.doorQueue.size, 0)
 	end,
 
-	["AutoDoor passes its team, checks the ground, and its remote waits for buildings"] = function()
+	["AutoDoor passes its team, checks the ground, and its remote opens only its own"] = function()
 		build()
 		local door = AutoDoor.new("auto")
 		assert.truthy(AutoDoor.instanceOf(door))
@@ -167,9 +165,22 @@ return {
 		grounded.type.allowLegStep = true
 		assert.equal(AutoDoor.groundCheck(grounded), false, "leg-stepping units walk over it instead")
 		AutoDoor.autoDoorToggle(nil, true)
-		assert.errors(function()
-			AutoDoor.autoDoorToggle({}, true)
-		end, "not yet ported (buildings)")
+		AutoDoor.autoDoorToggle({}, true)
+		AutoDoor.autoDoorToggle(
+			{ build = {
+				setOpen = function()
+					error("not an AutoDoorBuild")
+				end,
+			} },
+			true
+		)
+		local opened: boolean? = nil
+		local build_: any = door:newBuilding()
+		build_.setOpen = function(_self: any, open: boolean)
+			opened = open
+		end
+		AutoDoor.autoDoorToggle({ build = build_ }, true)
+		assert.equal(opened, true)
 		assert.equal(AutoDoor.units.size, 0)
 	end,
 

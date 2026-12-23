@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/ImpactReactor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, statWarmup, setStats, the drawer and ImpactReactorBuild; no bar or stat contents.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, statWarmup, setStats, the drawer and ImpactReactorBuild; no bar contents.
 
 -- A reactor that takes power to start and then makes far more: warmup climbs toward 1 only
 -- at full efficiency and power, and production goes as its fifth power.
@@ -11,6 +11,7 @@
 --     are nil, as every block's are.
 local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")
+local Core = require("../../../arc/Core")
 local DrawDefault = require("../../draw/DrawDefault")
 local DrawMulti = require("../../draw/DrawMulti")
 local DrawPlasma = require("../../draw/DrawPlasma")
@@ -26,6 +27,7 @@ local Num = require("../../../java/Num")
 local PowerGenerator = require("./PowerGenerator")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
+local Strings = require("../../../arc/util/Strings")
 local Time = require("../../../arc/util/Time")
 
 local f32 = Num.f32
@@ -99,12 +101,14 @@ function ImpactReactor.setStats(self: ImpactReactor)
 		local t99 = self:statWarmup(f32(0.01))
 		local equal = self:statWarmup(f32(1 - Mathf.pow(f32(self.consPower.usage / self.powerProduction), f32(1 / 5))))
 
-		-- The value is a StatValue (a function) over those figures; displaying it needs the
-		-- UI tables, as every StatValue's does. It captures them, as upstream's does.
-		self.stats:add(Stat.warmupTime, function(_table: any)
-			local _max, _t90, _t99, _equal = max, t90, t99, equal
-			local _consPower = self.consPower
-			notPorted("UI")
+		self.stats:add(Stat.warmupTime, function(t: any)
+			local text = Strings.autoFixed(max, 2) .. " " .. StatUnit.seconds:localized()
+			if self.consPower ~= nil then
+				text ..= " ~ " .. Strings.autoFixed(equal, 2) .. " " .. StatUnit.seconds:localized()
+				text ..= " " .. StatUnit.powerEquilibrium:localized()
+			end
+			local tip: { any } = { Strings.autoFixed(t90, 2), Strings.autoFixed(t99, 2) }
+			t:add(text):tooltip(Core.bundle:format("bar.lerpwarmuptime", tip))
 		end)
 	end
 end

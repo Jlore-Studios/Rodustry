@@ -33,6 +33,7 @@ local Bits = require("../arc/struct/Bits")
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
 local DrawBlock = require("../world/draw/DrawBlock")
+local Interp = require("../arc/math/Interp")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Seq = require("../arc/struct/Seq")
@@ -306,6 +307,21 @@ local MODULES: { [string]: () -> any } = {
 	end,
 	["mindustry.entities.pattern.ShootSummon"] = function()
 		return (require :: any)("../entities/pattern/ShootSummon")
+	end,
+	["mindustry.game.Objectives$OnPlanet"] = function()
+		return (require :: any)("../game/Objectives").OnPlanet
+	end,
+	["mindustry.game.Objectives$OnSector"] = function()
+		return (require :: any)("../game/Objectives").OnSector
+	end,
+	["mindustry.game.Objectives$Produce"] = function()
+		return (require :: any)("../game/Objectives").Produce
+	end,
+	["mindustry.game.Objectives$Research"] = function()
+		return (require :: any)("../game/Objectives").Research
+	end,
+	["mindustry.game.Objectives$SectorComplete"] = function()
+		return (require :: any)("../game/Objectives").SectorComplete
 	end,
 	["mindustry.game.SectorInfo"] = function()
 		return (require :: any)("../game/SectorInfo")
@@ -1293,6 +1309,20 @@ local function isA(x: any, cls: any): boolean
 	return false
 end
 
+-- Arc's easing classes that the dump holds: an Interp is a function (HANDOFF.md), so one is made anew from its power.
+local INTERPS: { [string]: any } = {
+	["arc.math.Interp$Pow"] = Interp.Pow,
+	["arc.math.Interp$PowIn"] = Interp.PowIn,
+	["arc.math.Interp$PowOut"] = Interp.PowOut,
+}
+
+-- Stacks, which are plain values that nothing adopts later: they are made in their classes.
+local STACKS: { [string]: boolean } = {
+	["mindustry.type.ItemStack"] = true,
+	["mindustry.type.LiquidStack"] = true,
+	["mindustry.type.PayloadStack"] = true,
+}
+
 -- A table's own keys, but not its markers ("$class"), sorted: the dump's order, which "$same" paths count on.
 local function fieldNames(value: { [string]: any }): { string }
 	local names = {}
@@ -1416,6 +1446,14 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 			entries[i] = { decode(pair[1], nil, at, seen), decode(pair[2], nil, at, seen) }
 		end
 		return out
+	elseif INTERPS[value["$class"]] ~= nil then
+		local interp = INTERPS[value["$class"]].new(value.power)
+		seen[path] = interp
+		return interp
+	elseif STACKS[value["$class"]] ~= nil and current == nil then
+		local stack = setmetatable({}, ContentData.module(value["$class"]))
+		fill(stack, value, path, seen)
+		return stack
 	elseif value["$class"] ~= nil then
 		if isA(current, Bits) then
 			seen[path] = current

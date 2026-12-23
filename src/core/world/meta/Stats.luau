@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/meta/Stats.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: statInfo needs the UI and Core.bundle.
+-- Translated to Luau by Jlore Studios, 2026-12-20. Changes: add's overloads are told apart as it runs.
 
 -- Holds and organizes a list of block stats: by category, then by stat, each a Seq of StatValues in add order.
 -- toMap sorts both levels by id (Stat's and StatCat's compareTo) once, when dirty.
@@ -10,6 +10,7 @@
 -- Luau array, an Attribute takes (floating?, scale?, startZero?) or the long form, an Item or ItemStack is an
 -- item value, and (liquid, amount, perSecond) is a liquid value. addPercent, addMultModifier and
 -- addPercentModifier keep their own names, as upstream's do.
+local Core = require("../../arc/Core")
 local Attribute = require("./Attribute")
 local ItemStack = require("../../type/ItemStack")
 local Num = require("../../java/Num")
@@ -138,7 +139,11 @@ function Stats.statInfo(_self: Stats, cell: any, stat: any)
 	if cell == nil or stat == nil then
 		return
 	end
-	error("Stats: not yet ported (Core.bundle)", 2)
+
+	local key = "stat." .. string.lower(stat.name)
+	if Core.bundle:has(key .. ".info") then
+		cell:tooltip("@" .. key .. ".info")
+	end
 end
 
 function Stats.instanceOf(x: any): boolean

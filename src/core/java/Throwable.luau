@@ -113,6 +113,7 @@ local PACKAGES: { [string]: string } = {
 	BufferOverflowException = "java.nio.",
 	BufferUnderflowException = "java.nio.",
 	ArcRuntimeException = "arc.util.",
+	JsonParseException = "arc.util.serialization.Jval$",
 }
 
 -- What Java's catch(Throwable) would hold for a value pcall caught: a Throwable is itself, the port's

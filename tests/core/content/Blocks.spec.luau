@@ -36,5 +36,8 @@ return {
 		assert.equal(count, fields)
 		assert.equal(Blocks.air.name, "air")
 		assert.equal(Blocks.air.id, 0)
+		-- load() alone leaves the blocks' fields unset: later specs get the whole content.
+		Vars.init()
+		Vars.content:createBaseContent()
 	end,
 }

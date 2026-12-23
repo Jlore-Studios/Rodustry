@@ -10,7 +10,7 @@ See [LANES.md](../LANES.md). The lane's Java vectors come from `tools/extract/Ve
   `WaveSpawner`, held to everything Java's hold and answer over runs of operations on a world. The specs of slice 1 now
   run on them.
 - Slice 3 (`lane/pathfinding-03-control`, stacked on slice 2): `ControlPathfinder`, held to Java's clusters, rays and
-  every step of 20 units crossing three worlds that change as they go, and `UnitGroup`, held to Java's places to the
+  every step of 33 units crossing four worlds that change as they go, and `UnitGroup`, held to Java's places to the
   bit. Left out: the overlay `showDebug` draws, which needs `Drawf.text`.
 
 ## Next
@@ -39,6 +39,12 @@ See [LANES.md](../LANES.md). The lane's Java vectors come from `tools/extract/Ve
   the wall itself, which is still there before the change. The port keeps that, and the vectors show it.
 - **Wall ores stay indexed.** Upstream never drops a wall ore from `BlockIndexer` when its wall goes: `Tile.wallDrop`
   is null by then. `findClosestWallOre` skips such a tile, and looks no further in its quadrant. The port does the same.
+- **Which field a request falls back on.** When an invalid field goes, upstream gives it to every request for the same
+  tile as the old field to follow, another team's and another cost's too, and the last one wins. The order is that of a
+  set that hashes requests by identity, so Java's own differs. Here it is the order they were found invalid in.
+- **What the mutation check leaves.** Two changes to `getPathPosition` that no test sees: skipping its case for a unit
+  on its destination's tile (the walls that stop the direct ray stop the search's first step too), and calling a step
+  of 3 in a field flat.
 
 ## Needs
 
