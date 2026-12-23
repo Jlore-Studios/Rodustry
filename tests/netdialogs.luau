@@ -30,6 +30,7 @@ local Icon = require("../src/core/gen/Icon") :: any
 local Image = require("../src/core/arc/scene/ui/Image")
 local ImageButton = require("../src/core/arc/scene/ui/ImageButton")
 local JoinDialog = require("../src/core/ui/dialogs/JoinDialog")
+local JavaEnum = require("../src/core/java/JavaEnum")
 local Label = require("../src/core/arc/scene/ui/Label")
 local Log = require("../src/core/arc/util/Log")
 local Mathf = require("../src/core/arc/math/Mathf") :: any
@@ -503,6 +504,15 @@ local ops: { [string]: (string) -> () } = {
 		Http.post(v, function()
 			tell("posted")
 		end)
+	end,
+	httpcodes = function()
+		for _, s in JavaEnum.values(Http.HttpStatus) do
+			tell(`{s.name} {s.ordinal} {s.code} {Http.byCode(s.code).name}`)
+		end
+		for _, m in JavaEnum.values(Http.HttpMethod) do
+			tell(m.name)
+		end
+		tell(Http.byCode(599).name)
 	end,
 	httpnone = function()
 		local _, e: any = pcall(Http.get, nil)

@@ -264,7 +264,7 @@ function JoinDialog.construct(self: any)
 	self.serverSearch = ""
 	self.sortPing = true
 
-	local mobile, settings, buttons = Vars.mobile, Core.settings, self.buttons
+	local mobile, store, buttons = Vars.mobile, Core.settings, self.buttons
 
 	self:makeButtonOverlay()
 
@@ -309,8 +309,8 @@ function JoinDialog.construct(self: any)
 	add.cont:add("@joingame.ip"):padRight(5):left()
 
 	local field = add.cont
-		:field(settings:getString("ip"), function(text: string)
-			settings:put("ip", text)
+		:field(store:getString("ip"), function(text: string)
+			store:put("ip", text)
 		end)
 		:size(320, 54)
 		:maxTextLength(100)
@@ -325,10 +325,10 @@ function JoinDialog.construct(self: any)
 		:button("@ok", function()
 			if self.renaming == nil then
 				local server = Server.new()
-				server:setIP(settings:getString("ip"))
+				server:setIP(store:getString("ip"))
 				self.servers:add(server)
 			else
-				self.renaming:setIP(settings:getString("ip"))
+				self.renaming:setIP(store:getString("ip"))
 			end
 			self:saveServers()
 			self:setupRemote()
@@ -336,7 +336,7 @@ function JoinDialog.construct(self: any)
 			add:hide()
 		end)
 		:disabledBoolf(function(): boolean
-			return settings:getString("ip") == "" or Vars.net:active()
+			return store:getString("ip") == "" or Vars.net:active()
 		end)
 
 	add:shown(function()
@@ -355,7 +355,7 @@ function JoinDialog.construct(self: any)
 		self:refreshAll()
 
 		Core.app:post(function()
-			settings:getBoolOnce("joininfo", showInfo)
+			store:getBoolOnce("joininfo", showInfo)
 		end)
 	end)
 
@@ -667,8 +667,8 @@ function JoinDialog.setup(self: any)
 end
 
 function JoinDialog.section(self: any, label: string, servers: any, eye: boolean)
-	local hosts, settings = self.hosts, Core.settings
-	local coll = Collapser.new(servers, settings:getBool("collapsed-" .. label, false))
+	local hosts, store = self.hosts, Core.settings
+	local coll = Collapser.new(servers, store:getBool("collapsed-" .. label, false))
 	coll:setDuration(f32(0.1))
 
 	hosts
@@ -678,7 +678,7 @@ function JoinDialog.section(self: any, label: string, servers: any, eye: boolean
 			if eye then
 				name:button(Icon.chartBar, Styles.emptyi, function()
 					self.sortPing = not self.sortPing
-					settings:put("sort-servers-ping", self.sortPing)
+					store:put("sort-servers-ping", self.sortPing)
 					self:refreshCommunity()
 				end)
 					:update(function(i: any)
@@ -708,7 +708,7 @@ function JoinDialog.section(self: any, label: string, servers: any, eye: boolean
 
 			name:button(Icon.downOpen, Styles.emptyi, function()
 				coll:toggle(false)
-				settings:put("collapsed-" .. label, coll:isCollapsed())
+				store:put("collapsed-" .. label, coll:isCollapsed())
 			end)
 				:update(function(i: any)
 					i:getStyle().imageUp = if not coll:isCollapsed() then Icon.upOpen else Icon.downOpen
@@ -1175,14 +1175,14 @@ end
 
 -- Private.
 function JoinDialog.loadServers(self: any)
-	local settings = Core.settings
-	self.sortPing = settings:getBool("sort-servers-ping", true)
-	self.servers = settings:getJson("servers", Seq, Server, Seq.new)
+	local store = Core.settings
+	self.sortPing = store:getBool("sort-servers-ping", true)
+	self.servers = store:getJson("servers", Seq, Server, Seq.new)
 
 	--load imported legacy data
-	if settings:has("server-list") then
+	if store:has("server-list") then
 		self.servers = (require :: any)("../../io/versions/LegacyIO").readServers()
-		settings:remove("server-list")
+		store:remove("server-list")
 	end
 
 	JoinDialog.fetchServers()

@@ -345,6 +345,11 @@ public class VectorsEntitiesDialogs{
         named.put("httplog", v -> Http.get(v, response -> tell("answered")));
         named.put("httpboth", v -> Http.get(v, response -> tell("answered"), e -> tell("failed " + e.getMessage())));
         named.put("httppost", v -> Http.post(v, response -> tell("posted")));
+        named.put("httpcodes", v -> {
+            for(Http.HttpStatus s : Http.HttpStatus.values()) tell(s + " " + s.ordinal() + " " + s.code + " " + Http.HttpStatus.byCode(s.code));
+            for(Http.HttpMethod m : Http.HttpMethod.values()) tell(m.name());
+            tell(Http.HttpStatus.byCode(599).name());
+        });
         named.put("httpnone", v -> {
             try{
                 Http.get(null);
@@ -449,8 +454,8 @@ public class VectorsEntitiesDialogs{
         c.put("bans", play(() -> { people(); dialog = new BansDialog(); }, OPEN + "; bans; press Icon.cancel#0; yes; bans; " + FRAME + "; press Icon.cancel#0; yes; bans; press Icon.cancel#0; yes; bans; " + FRAME + "; press back; settle; opened; act 0.1"));
         c.put("host", play(() -> dialog = new HostDialog(),
             // its info comes once
-            OPEN + "; kept; press host; write 0 abc; player; press ?; press host; timer; hosting taken; timer; settle; player; opened; " + OPEN,
-            "write 1 0; " + FRAME + "; kept; press host; write 1 65536; " + FRAME + "; write 1 x; " + FRAME + "; write 1 1; " + FRAME + "; write 1 65535; " + FRAME + "; kept",
+            OPEN + "; kept; press host; write 0 abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrst; player; write 0 abc; player; press ?; press host; timer; hosting taken; timer; settle; player; opened; " + OPEN,
+            "write 1 0; " + FRAME + "; kept; press host; write 1 65536; " + FRAME + "; write 1 123456; write 1 x; kept; " + FRAME + "; write 1 1; " + FRAME + "; write 1 65535; " + FRAME + "; kept",
             "press host; timer; settle; opened; settle; hosting Address already in use: bind; press host; timer; hosting null; press host; timer; hosting; press host; timer; settle",
             "opened; settle; press any#0; settle; press any#3; settle; draw; player; kept; press back; settle"));
         String made = "seed 5; version 146 official; make; ";
@@ -458,7 +463,7 @@ public class VectorsEntitiesDialogs{
             made + "waiting; kept; " + OPEN + "; waiting; clock 11; act 0.1; clock 40; act 0.1; clock 0; nearby; " + FRAME + "; press Icon.refresh; act 0.1; near same; near one; " + FRAME + "; near full; near old; near new; near custom; near ancient; nearby; " + FRAME,
             // joins one of those nearby
             "press a server; set name=abc; called  ; press a server; called abc; press a server; timer; act 0.1; cancel; refused; act 0.1; connected; settle",
-            "opened; settle; nearby; near old; near new; near custom; near ancient; near same; press older; press newer; press custom; timer; press ancient; version -1 custom; press older; timer; version 146 official; key f5; act 0.1; press back; settle"));
+            "opened; settle; nearby; near old; near new; near custom; near ancient; near same; press older; press newer; press custom; timer; press ancient; version -1 custom; press older; timer; near old; near new; " + FRAME + "; version 146 official; key f5; act 0.1; press back; settle"));
         c.put("added", play(() -> {},
             made + OPEN + "; nearby; press server add; settle; draw; write 2 ; act 0.1; press ok; write 2 10.0.0.1; online 1; act 0.1; draw; online 0; act 0.1; press ok; settle; servers; draw; lost 10.0.0.1 6567; " + FRAME,
             "press Icon.refresh#1; clock 23; act 0.1; pong 10.0.0.1 6567=same; " + FRAME,
@@ -495,13 +500,13 @@ public class VectorsEntitiesDialogs{
         c.put("broken", play(() -> {},
             made + "reply fail no route; reply fail none at all; blocked; make; act 0; fetched; reply 200 other; act 0; fetched; act 0; unblocked"));
         c.put("wrongcache", play(() -> {}, made + "cache wrong; fetch; act 0; fetched; be true; fetch; waiting; reply 200 text; reply 500 text; reply 200 list; reply 200 list; reply 200 list; act 0; be false; version 146 bleeding-edge; fetch; reply 200 list; fetched"));
-        c.put("legacy", play(() -> {}, "legacy ; " + made + "servers; legacy 10.0.0.1 6567,::1 7000,a.b 5; make; servers; kept; legacy a.b 5,cut; make; servers; legacy ; make; servers"));
+        c.put("legacy", play(() -> {}, "legacy ; " + made + "servers; legacy 10.0.0.1 6567,::1 7000,a.b 5,a:x 5,::1 6567; make; servers; kept; legacy a.b 5,cut; make; servers; legacy ; make; servers"));
         c.put("reconnect", play(() -> {},
             made + "reconnect; " + OPEN + "; nearby; near same; called abc; press a server; timer; reconnect; act 0; timer; act 0; waiting; lost 10.0.0.1 6567; waiting; reconnect; timer; pong 10.0.0.1 6567=same; timer; waiting; reconnect; timer; act 0; cancel; cancel; pong 10.0.0.1 6567=same; timer; act 0; waiting"));
         c.put("http", play(() -> {},
             "http GET http://a.b/c null true text; reply 200 text; http GET http://a.b/c?d x=1 true text; reply 200 text; http GET https://a.b/c?d x=1 false bytes; reply 299 text; http POST http://a.b/c some true text; reply 201 text; http POST http://a.b null true text; reply 200 text; http STREAM http://a.b streamed true text; reply 200 text",
             "http GET http://a.b/c null true text; reply 404 text; http GET http://a.b/c q=1 true text; reply 599 text; http GET http://a.b/c null true throws; reply 200 text; http GET http://a.b/c null true twice; reply 200 text; http GET http://a.b/c null true twice; reply 418 text; http GET http://a.b/c null true twice; reply fail no route; http GET http://a.b/c null true always; reply 200 text; http GET http://a.b/c null true always; reply 418 text; http GET http://a.b/c null true always; reply fail no route; http GET http://a.b/c null true text; reply fail no route",
-            "httplog http://a.b; reply 200 text; httplog http://a.b; reply 451 text; httplog http://a.b; reply fail gone; httpboth http://a.b; reply 200 text; httpboth http://a.b; reply 300 text; httpboth http://a.b; reply 400 text; httppost http://a.b; reply 200 text; httpnone"));
+            "httplog http://a.b; reply 200 text; httplog http://a.b; reply 451 text; httplog http://a.b; reply fail gone; httpboth http://a.b; reply 200 text; httpboth http://a.b; reply 300 text; httpboth http://a.b; reply 400 text; httppost http://a.b; reply 200 text; httpnone; httpcodes"));
         return c;
     }
 
