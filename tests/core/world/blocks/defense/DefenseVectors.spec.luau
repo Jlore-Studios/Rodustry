@@ -41,6 +41,7 @@ local TargetDummy: any = require("../../../../../src/core/world/blocks/defense/T
 local Team: any = require("../../../../../src/core/game/Team")
 local Time: any = require("../../../../../src/core/arc/util/Time")
 local Tmp: any = require("../../../../../src/core/arc/util/Tmp")
+local UnitCargoLoader: any = require("../../../../../src/core/world/blocks/units/UnitCargoLoader")
 local UnitTypes: any = require("../../../../../src/core/content/UnitTypes")
 local Vars: any = require("../../../../../src/core/Vars")
 local Vec2: any = require("../../../../../src/core/arc/math/geom/Vec2")
@@ -55,7 +56,8 @@ end
 -- What a row is: its first value. And what a CALL row's call is: its second.
 local STATE, CALL, EFFECT, CREATE, BYTES, RAND, SOUND = 1, 2, 3, 4, 5, 6, 7
 local CONSUME, RECACHE, DAMAGE, BOOST, ABSORB, REMOVE, INDEXER, INTERSECT, FOG = 1, 2, 3, 4, 5, 6, 7, 8, 9
-local PATH, TRIGGER, HEALED, COOLANT, KILL, MOVE, BOOSTING, LOOK, CONFIGURE = 10, 11, 12, 13, 14, 15, 16, 17, 18
+local PATH, TRIGGER, HEALED, COOLANT, KILL, MOVE, BOOSTING, LOOK, CONFIGURE, ADD, SPAWNED =
+	10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20
 
 local vectors: any = nil
 local expected: { { number } } = {}
@@ -1313,6 +1315,130 @@ for kind = 0, 2 do
 				row(S, third.broken, third.buildup)
 			end)
 		end)
+	end
+end
+
+tests["TargetDummy makes its unit, and finds it again by its id"] = function()
+	local made: { any } = {}
+	for i = 0, 3 do
+		local unit = unitOf(UnitTypes.dummy, Team.derelict)
+		unit.id, unit.here, unit.rotation = 9000 + i, false, 0
+		unit.components = { TargetDummyComp = true }
+		unit.isAdded = function(self: any): boolean
+			return self.here
+		end
+		unit.add = function(self: any)
+			call(ADD)
+			self.here = true
+		end
+		made[i] = unit
+	end
+	local next_ = 0
+	local block = copy(Blocks.targetDummy)
+	block.unitType = {
+		create = function(_self: any, team: any): any
+			local unit = made[next_]
+			unit.team = team
+			next_ += 1
+			return unit
+		end,
+	}
+	-- Upstream's unitTetherBlockSpawned, which comes with the cargo loader's building.
+	local spawned = UnitCargoLoader.unitTetherBlockSpawned
+	UnitCargoLoader.unitTetherBlockSpawned = function(tile: any, id: number)
+		tile.build:spawned(id)
+	end
+	local known: any = nil
+	Groups.unit.getByID = function(_self: any, id: number): any
+		return if known ~= nil and known.id == id then known else nil
+	end
+	local ok, err = pcall(scenario, "target-dummy-unit", 81, function()
+		local build: any
+		build = put(block, Team.crux, 100, 100, {
+			configure = function(self: any, value: any)
+				self:configured(nil, value)
+			end,
+			spawned = function(self: any, id: number)
+				call(SPAWNED, int(id))
+				TargetDummy.TargetDummyBuild.spawned(self, id)
+			end,
+		})
+		for i = 0, 23 do
+			step()
+			if i == 4 then
+				build.unitTeam = Team.derelict
+			elseif i == 6 then
+				build.unit.dead = true
+			elseif i == 10 then
+				build.unit.here = false
+			elseif i == 14 then
+				build.unit = nil
+				build.readUnitId = 12345
+			elseif i == 18 then
+				known = made[1]
+				known.here = true
+				known.dead = false
+				build.readUnitId = 9001
+			end
+			local before = next_
+			build:updateTile()
+			local unit = build.unit
+			row(
+				S,
+				int(next_ - before),
+				int(unit.id),
+				int(build.readUnitId),
+				unit.x,
+				unit.y,
+				unit.rotation,
+				int(unit.team.id),
+				int(build.unitTeam.id),
+				unit.building == build
+			)
+			if i == 8 then
+				saved(build)
+			end
+		end
+		for _, team in { Team.crux, Team.sharded, Team.derelict, Team.all[256], Team.all[255] } do
+			build.team, build.unitTeam = team, team
+			row(S, int(build:dummyTeam()))
+			build:configureInt(0, build:dummyTeam())
+			row(S, int(build.unitTeam.id), int(build:dummyTeam()))
+		end
+		build.team, build.unitTeam = Team.derelict, Team.derelict
+		build:created()
+		row(S, int(build.unitTeam.id))
+		build.team = Team.crux
+		build:created()
+		row(S, int(build.unitTeam.id))
+		build:configureInt(1, 1)
+		build:configureInt(2, 7)
+		build:configureInt(3, 30)
+		build:configureInt(4, Num.floatToIntBits(20))
+		row(S, build.boosting, build.unitArmor, build.resetTime, build.dummySize)
+		for i = 0, 69 do
+			step()
+			if i < 6 then
+				build:dummyHit(10 + i)
+			end
+			build:updateTile()
+			row(
+				S,
+				build.time,
+				build.reset,
+				build.total,
+				int(build.hits),
+				build.dps,
+				build.totalDisplay,
+				build.timeDisplay,
+				int(build.hitsDisplay)
+			)
+		end
+	end)
+	Groups.unit.getByID = nil
+	UnitCargoLoader.unitTetherBlockSpawned = spawned
+	if not ok then
+		error(err, 0)
 	end
 end
 

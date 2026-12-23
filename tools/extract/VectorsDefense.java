@@ -86,7 +86,7 @@ public class VectorsDefense{
     static final int STATE = 1, CALL = 2, EFFECT = 3, CREATE = 4, BYTES = 5, RAND = 6, SOUND = 7;
     // What a CALL row's call is: its second value.
     static final int CONSUME = 1, RECACHE = 2, DAMAGE = 3, BOOST = 4, ABSORB = 5, REMOVE = 6, INDEXER = 7, INTERSECT = 8, FOG = 9,
-        PATH = 10, TRIGGER = 11, HEALED = 12, COOLANT = 13, KILL = 14, MOVE = 15, BOOSTING = 16, LOOK = 17, CONFIGURE = 18;
+        PATH = 10, TRIGGER = 11, HEALED = 12, COOLANT = 13, KILL = 14, MOVE = 15, BOOSTING = 16, LOOK = 17, CONFIGURE = 18, ADD = 19, SPAWNED = 20;
 
     static StringJoiner rows;
     /** The inputs' random numbers, apart from the game's. */
@@ -859,6 +859,7 @@ public class VectorsDefense{
 
     static class ProbeDummy extends TargetDummyUnit{
         boolean remote, here = true;
+        @Override public void add(){ row(CALL, ADD); here = true; }
         @Override public boolean isAdded(){ return here; }
         @Override public boolean isRemote(){ return remote; }
         @Override public void move(Vec2 v){ x += v.x; y += v.y; row(CALL, MOVE, v.x, v.y); }
@@ -910,5 +911,71 @@ public class VectorsDefense{
             load(build, other, 0);
             row(STATE, (Integer)get(TargetDummy.TargetDummyBuild.class, "readUnitId", other), other.boosting, other.unitArmor, other.resetTime, other.dummySize, other.unitTeam.id);
         });
+
+        // Its unit made, lost, and found again by the id it was saved with.
+        ProbeDummy[] made = new ProbeDummy[4];
+        for(int i = 0; i < made.length; i++){
+            made[i] = new ProbeDummy();
+            made[i].id = 9000 + i;
+            made[i].here = false;
+        }
+        int[] next = {0};
+        var constructor = UnitTypes.dummy.constructor;
+        UnitTypes.dummy.constructor = () -> made[next[0]++];
+        scenario("target-dummy-unit", 81, () -> {
+            TargetDummy block = (TargetDummy)Blocks.targetDummy;
+            var build = put(block.new TargetDummyBuild(){
+                @Override public void configure(Object value){ configured(null, value); }
+                @Override public void spawned(int id){ row(CALL, SPAWNED, id); super.spawned(id); }
+            }, block, Team.crux, 100f, 100f);
+            for(int i = 0; i < 24; i++){
+                step();
+                if(i == 4) build.unitTeam = Team.derelict;
+                if(i == 6) build.unit.dead = true;
+                if(i == 10) ((ProbeDummy)build.unit).here = false;
+                // An id nothing has: a new unit is made.
+                if(i == 14){ build.unit = null; build.readUnitId = 12345; }
+                // One that is there: it is taken as it is.
+                if(i == 18){
+                    Groups.unit.add(made[1]);
+                    made[1].here = true;
+                    made[1].dead = false;
+                    build.readUnitId = 9001;
+                }
+                int before = next[0];
+                build.updateTile();
+                Unit now = build.unit;
+                row(STATE, next[0] - before, now.id, build.readUnitId, now.x, now.y, now.rotation, now.team.id, build.unitTeam.id,
+                    ((TargetDummyUnit)now).building == build);
+                if(i == 8) saved(build);
+            }
+            Groups.unit.remove(made[1]);
+            // Each value set by its place in the config, and whose team its unit goes to.
+            for(Team team : new Team[]{Team.crux, Team.sharded, Team.derelict, Team.all[255], Team.all[254]}){
+                build.team = build.unitTeam = team;
+                row(STATE, build.dummyTeam());
+                build.configureInt(0, build.dummyTeam());
+                row(STATE, build.unitTeam.id, build.dummyTeam());
+            }
+            build.team = build.unitTeam = Team.derelict;
+            build.created();
+            row(STATE, build.unitTeam.id);
+            build.team = Team.crux;
+            build.created();
+            row(STATE, build.unitTeam.id);
+            build.configureInt(1, 1);
+            build.configureInt(2, 7);
+            build.configureInt(3, 30);
+            build.configureInt(4, Float.floatToIntBits(20f));
+            row(STATE, build.boosting, build.unitArmor, build.resetTime, build.dummySize);
+            // Hit a few times, and then left alone for longer than it remembers.
+            for(int i = 0; i < 70; i++){
+                step();
+                if(i < 6) build.dummyHit(10f + i);
+                build.updateTile();
+                row(STATE, build.time, build.reset, build.total, build.hits, build.dps, build.totalDisplay, build.timeDisplay, build.hitsDisplay);
+            }
+        });
+        UnitTypes.dummy.constructor = constructor;
     }
 }

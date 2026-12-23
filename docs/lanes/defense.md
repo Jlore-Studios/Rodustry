@@ -41,4 +41,4 @@ towers, base shields, force projectors and the target dummy.
 ## Open problems
 
 None known. Mutating the building code leaves survivors only where the change can't show (`>` for `>=` on a random
-float, a parent constructor that does nothing yet) and in how often some effects show.
+float, a parent constructor that does nothing yet), in how often some effects show, and in what only a client does.
