@@ -89,7 +89,7 @@ local function events(list: any, want: { any }): { any }
 	})
 	local out = frames.events(frame)
 	for i, event in out do
-		local java = want[i]
+		local wanted = want[i]
 		if event[1] == "stencil" then
 			local text = event[2]
 			local at = string.match(text, "^at (.*)$")
@@ -99,12 +99,12 @@ local function events(list: any, want: { any }): { any }
 			elseif clear ~= nil then
 				out[i] = { "clear", tonumber(clear) } :: { any }
 			else
-				local agrees = java ~= nil and java[1] == "told" and reads(text, java[2])
-				out[i] = { "told", if agrees then java[2] else text }
+				local agrees = wanted ~= nil and wanted[1] == "told" and reads(text, wanted[2])
+				out[i] = { "told", if agrees then wanted[2] else text }
 			end
 		end
-		if out[i][1] == "at" and java ~= nil and java[1] == "at" and f32(out[i][2]) == f32(java[2]) then
-			out[i][2] = java[2]
+		if out[i][1] == "at" and wanted ~= nil and wanted[1] == "at" and f32(out[i][2]) == f32(wanted[2]) then
+			out[i][2] = wanted[2]
 		end
 	end
 	return out
