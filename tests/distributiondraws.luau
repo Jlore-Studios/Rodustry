@@ -4,6 +4,7 @@
 -- saw upstream's buildings draw, and what placing one of the blocks shows. Draws the same on the port's buildings and
 -- compares the lists (tests/drawn.luau).
 local Block: any = require("../src/core/world/Block")
+local Blocks: any = require("../src/core/content/Blocks")
 local BuildPlan: any = require("../src/core/entities/units/BuildPlan")
 local Camera: any = require("../src/core/arc/graphics/Camera")
 local check = require("./assert")
@@ -214,6 +215,8 @@ end
 -- What a core draws as it launches and lands, where the camera goes, and when it throws up dust (Scenario.launch).
 function distributiondraws.launch(op: any, core: any, float: (number) -> number, look: (() -> ()) -> ())
 	local camera, assets, delta = Core.camera, Core.assets, Time.delta
+	local floor: any = Blocks.stone.mapColor
+	local floorWas = Color.new(floor)
 	local cloudColor = (Vars.state.rules :: any).cloudColor
 	local ok, err = pcall(viewed, function(list: any)
 		local renderer: any = Vars.renderer
@@ -253,6 +256,8 @@ function distributiondraws.launch(op: any, core: any, float: (number) -> number,
 		end
 		launching = false
 		Time.delta = Num.f32(1.3)
+		-- The dust has the floor's color.
+		floor:set(Color.new():rgba8888(0x4a5a6cff))
 		time = core:launchDuration()
 		for i, timer in op.timers do
 			look(function()
@@ -264,6 +269,7 @@ function distributiondraws.launch(op: any, core: any, float: (number) -> number,
 	end)
 	Core.camera, Core.assets, Time.delta = camera, assets, delta
 	cloudColor:set(0, 0, 0, 0)
+	floor:set(floorWas)
 	if not ok then
 		error(err, 0)
 	end

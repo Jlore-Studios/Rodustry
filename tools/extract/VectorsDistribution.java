@@ -991,6 +991,9 @@ public class VectorsDistribution{
             }
             View.set(View.view, "launching", false);
             Time.delta = 1.3f;
+            // The dust has the floor's color.
+            Color floor = mindustry.content.Blocks.stone.mapColor, was = floor.cpy();
+            floor.set(0x4a5a6cff);
             for(float time = duration; time > 0f; time -= 4f){
                 View.set(View.view, "landTime", time);
                 look(fx, () -> {
@@ -1001,6 +1004,7 @@ public class VectorsDistribution{
                 timers.add(bits(((Float)field(core, "landParticleTimer"))));
             }
             Time.delta = 1f;
+            floor.set(was);
             state.rules.cloudColor.set(0);
             View.set(View.view, "launchAnimator", null);
             Core.camera = camera;
