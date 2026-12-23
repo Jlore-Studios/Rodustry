@@ -1,11 +1,53 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/graphics/BlockRenderer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: its constants.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a chunk of cached blocks is a draw list of its own.
 
--- Draws the world's blocks. Partial (port/status.json): only the constants that the blocks' and the buildings' own
--- drawing reads. Making a renderer errors "not yet ported".
+-- Draws the world's blocks, with their shadows, the darkness in walls, and their lights.
+--
+-- Blocks that only change when something happens to them are cached: a chunk of 30 by 30 tiles is, for each
+-- BuildingCacheLayer, a draw list that the frame's list says to draw, as a chunk of the floor is (FloorRenderer's header
+-- has the step). The shadows and the darkness are frame buffers of a pixel to a tile.
+--
+-- The translation:
+--   - Upstream puts the chunks of a layer in SpriteCaches, three chunks to a cache, to make few draw calls. Here a
+--     CacheChunk holds its list, and queuedCacheDraws holds the chunks to draw. A chunk still has the index of the
+--     SpriteCache upstream gives it, since a frame draws them cache by cache.
+--   - A quadtree's items are tiles, and its hitbox is the subclass's, as upstream's. newQuadtree makes the four.
+--   - blockDrawCountDebug, which counts the SpriteBatch's draws, is left out.
+--   - removeFloorIndex and its kin, invalidateTile and recordIndex take a tile. processShadows' arguments are optional.
+--
+-- Drawing the plans of destroyed blocks reads the player's input: without a Vars.control it errors "not yet ported".
+local BuildingCacheLayer = require("./BuildingCacheLayer")
+local CacheBatch = require("../arc/graphics/g2d/CacheBatch")
+local CacheLayer = require("./CacheLayer")
 local Color = require("../arc/graphics/Color")
+local Core = require("../arc/Core")
+local Draw = require("../arc/graphics/g2d/Draw")
+local EventType = require("../game/EventType")
+local Events = require("../arc/Events")
+local Fill = require("../arc/graphics/g2d/Fill")
+local FloorRenderer = require("./FloorRenderer")
+local FrameBuffer = require("../arc/graphics/gl/FrameBuffer")
+local IntSeq = require("../arc/struct/IntSeq")
+local IntSet = require("../arc/struct/IntSet")
+local Layer = require("./Layer")
+local Lines = require("../arc/graphics/g2d/Lines")
+local Lod = require("./Lod")
+local Long = require("../java/Long")
+local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
+local Point2 = require("../arc/math/geom/Point2")
+local QuadTree = require("../arc/math/geom/QuadTree")
+local Rect = require("../arc/math/geom/Rect")
+local Seq = require("../arc/struct/Seq")
+local Shaders = require("./Shaders")
+local Texture = require("../arc/graphics/Texture")
+local Time = require("../arc/util/Time")
+local Tmp = require("../arc/util/Tmp")
+
+local f32, idiv, toInt = Num.f32, Num.idiv, Num.toInt
+
+local tilesize = 8
 
 local BlockRenderer = {}
 BlockRenderer.__index = BlockRenderer
@@ -16,12 +58,1007 @@ BlockRenderer.crackRegions = 8
 BlockRenderer.maxCrackSize = 7
 BlockRenderer.chunkSize = 30
 BlockRenderer.maxSpritesPerCacheTile = 6
+BlockRenderer.drawQuadtreeDebug = false
 
-BlockRenderer.shadowColor = Color.new(0, 0, 0, Num.f32(0.71))
+BlockRenderer.shadowColor = Color.new(0, 0, 0, f32(0.71))
 BlockRenderer.blendShadowColor = Color.white:cpy():lerp(Color.black, BlockRenderer.shadowColor.a)
 
-function BlockRenderer.new(): any
-	error("BlockRenderer: not yet ported (the renderer)", 2)
+local chunkSize = BlockRenderer.chunkSize
+local amount = BuildingCacheLayer.amount
+-- How many chunks a SpriteCache of 16382 sprites has room for.
+local chunksPerCache = 16382 // (chunkSize * chunkSize * BlockRenderer.maxSpritesPerCacheTile)
+
+-- Vars and what uses blocks are required on first use: the blocks require this module (CLAUDE.md, rule 3).
+local vars: any
+local PowerNode: any
+local Blocks: any
+
+local function Vars(): any
+	if vars == nil then
+		vars = (require :: any)("../Vars")
+	end
+	return vars
+end
+
+local function notPorted(what: string): never
+	error(`BlockRenderer: not yet ported ({what})`, 3)
+end
+
+local function air(): any
+	if Blocks == nil then
+		Blocks = (require :: any)("../content/Blocks")
+	end
+	return Blocks.air or Vars().content:block("air")
+end
+
+local function playerTeam(): any
+	local player = Vars().player
+	if player == nil then
+		return notPorted("Vars.player")
+	end
+	return player:team()
+end
+
+-- A chunk of cached blocks. By layer, from 1: caches is the step that draws the layer's list, or false.
+type CacheChunk = { caches: { any }, dirty: { boolean }, spriteCacheIndices: { number }, lastSeenTeam: any }
+
+local function newCacheChunk(): CacheChunk
+	return {
+		caches = table.create(amount, false) :: { any },
+		dirty = table.create(amount, true),
+		spriteCacheIndices = table.create(amount, 0),
+		lastSeenTeam = nil,
+	}
+end
+
+-- A QuadTree<Tile> whose hitbox is size(tile) wide around where the tile is, or off the tile by its block's offset.
+local function quadtree(size: (any) -> number, offset: boolean): any
+	local class: any = setmetatable({}, QuadTree)
+	class.__index = class
+
+	function class.new(bounds: Rect.Rect): any
+		return setmetatable(QuadTree.new(bounds) :: any, class)
+	end
+
+	function class.hitbox(self: any, tile: any)
+		local width = size(tile)
+		local off = if offset then tile:block().offset else 0
+		self.tmp:setCentered(tile:worldx() + off, tile:worldy() + off, width, width)
+	end
+
+	function class.newChild(_self: any, rect: Rect.Rect): any
+		return class.new(rect)
+	end
+
+	return class
+end
+
+local BlockQuadtree = quadtree(function(tile: any): number
+	return tile:block().clipSize
+end, true)
+local BlockLightQuadtree = quadtree(function(tile: any): number
+	return tile:block().lightClipSize
+end, true)
+local OverlayQuadtree = quadtree(function(tile: any): number
+	return tile:overlay().lightClipSize
+end, false)
+local FloorQuadtree = quadtree(function(tile: any): number
+	return tile:floor().lightClipSize
+end, false)
+
+export type BlockRenderer = any
+
+function BlockRenderer.new(): BlockRenderer
+	local self: any = setmetatable({}, BlockRenderer)
+
+	self.floor = FloorRenderer.new()
+	-- By size and crack, from 1.
+	self.cracks = nil
+
+	self.chunksToDraw = IntSeq.new()
+	self.chunksToDrawSet = IntSet.new()
+	self.tileview = Seq.new(false)
+	self.tileExtraCachedView = Seq.new(false)
+	self.tileWithConsumerView = Seq.new(false)
+	self.lightview = Seq.new(false)
+	-- TODO I don't like this system
+	self.updateFloors = Seq.new()
+
+	self.hadMapLimit = false
+	self.lastCamX, self.lastCamY, self.lastRangeX, self.lastRangeY = 0, 0, 0, 0
+	self.lastTeam = nil
+	self.brokenFade = 0
+	self.shadows = FrameBuffer.new()
+	self.dark = FrameBuffer.new()
+	self.outArray2 = Seq.new()
+	-- A tile, or false for one that isn't in the world, which upstream's holds as null.
+	self.shadowEvents = Seq.new()
+	self.darkEvents = IntSet.new()
+	self.procLinks, self.procLights = IntSet.new(), IntSet.new()
+
+	self.blockTree = BlockQuadtree.new(Rect.new(0, 0, 1, 1))
+	self.blockCachedTree = BlockQuadtree.new(Rect.new(0, 0, 1, 1))
+	self.blockLightTree = BlockLightQuadtree.new(Rect.new(0, 0, 1, 1))
+	self.overlayTree = OverlayQuadtree.new(Rect.new(0, 0, 1, 1))
+	self.floorTree = FloorQuadtree.new(Rect.new(0, 0, 1, 1))
+
+	-- By chunk x and y, from 1: a CacheChunk or false.
+	self.cacheChunks = nil
+	self.cbatch = CacheBatch.new(nil)
+
+	-- By layer, from 1: how many chunks have a place in its SpriteCaches; the indices of those the frame draws from; and
+	-- by such an index, from 1, the chunks it draws.
+	self.cachedChunks = table.create(amount, 0)
+	self.queuedCacheIndices = {}
+	self.queuedCacheDraws = {}
+	for i = 1, amount do
+		self.queuedCacheIndices[i] = {}
+		self.queuedCacheDraws[i] = {}
+	end
+	self.dirtyChunks = IntSet.new()
+
+	Events.on(EventType.ClientLoadEvent, function()
+		self.cracks = table.create(BlockRenderer.maxCrackSize)
+		for size = 1, BlockRenderer.maxCrackSize do
+			self.cracks[size] = table.create(BlockRenderer.crackRegions)
+			for i = 0, BlockRenderer.crackRegions - 1 do
+				self.cracks[size][i + 1] = Core.atlas:find(`cracks-{size}-{i}`)
+			end
+		end
+	end)
+
+	Events.on(EventType.WorldLoadEvent, function()
+		self:reload()
+	end)
+
+	-- sometimes darkness gets disabled.
+	Events.run(EventType.Trigger.newGame, function()
+		if self.hadMapLimit and not Vars().state.rules.limitMapArea then
+			self:updateDarkness()
+			Vars().renderer.minimap:updateAll()
+		end
+	end)
+
+	Events.on(EventType.TilePreChangeEvent, function(event: any)
+		local tile = event.tile
+		if tile:block().drawCached then
+			self:recacheBuilding(tile:block().buildingCacheLayer, tile)
+		end
+
+		if self:indexBlock(tile) then
+			self.blockTree:remove(tile)
+			self.blockLightTree:remove(tile)
+		end
+		if self:indexBlockCached(tile) then
+			self.blockCachedTree:remove(tile)
+		end
+		if self:indexFloor(tile) then
+			self.floorTree:remove(tile)
+		end
+		if self:indexOverlay(tile) then
+			self.overlayTree:remove(tile)
+		end
+	end)
+
+	Events.on(EventType.TileChangeEvent, function(event: any)
+		local tile = event.tile
+		local visible = tile.build == nil or not tile.build:inFogTo(playerTeam())
+		if tile.build ~= nil then
+			tile.build.wasVisible = visible
+		end
+
+		if tile:block().drawCached then
+			self:recacheBuilding(tile:block().buildingCacheLayer, tile)
+		end
+
+		if visible then
+			self.shadowEvents:add(tile)
+		end
+
+		local camera = Core.camera
+		local avgx, avgy = toInt(f32(camera.position.x / tilesize)), toInt(f32(camera.position.y / tilesize))
+		local rangex = toInt(f32(camera.width / tilesize / 2)) + 2
+		local rangey = toInt(f32(camera.height / tilesize / 2)) + 2
+
+		if math.abs(avgx - tile.x) <= rangex and math.abs(avgy - tile.y) <= rangey then
+			self.lastCamX, self.lastCamY = -99, -99 -- invalidate camera position so blocks get updated
+		end
+
+		self:invalidateTile(tile)
+		self:recordIndex(tile)
+	end)
+
+	return self
+end
+
+function BlockRenderer.recacheBuilding(self: BlockRenderer, layer: any, tile: any)
+	local cacheChunks = self.cacheChunks
+	if cacheChunks == nil then
+		return
+	end
+
+	local cx, cy = idiv(tile.x, chunkSize), idiv(tile.y, chunkSize)
+
+	if cx < 0 or cy < 0 or cx >= #cacheChunks or cy >= #cacheChunks[1] then
+		return
+	end
+
+	local chunk = cacheChunks[cx + 1][cy + 1]
+
+	if not chunk then
+		return
+	end
+
+	chunk.dirty[layer.ordinal + 1] = true
+	local packed = Point2.pack(cx, cy)
+	-- don't re-cache the chunk unless it was in view
+	if self.chunksToDrawSet:contains(packed) then
+		self.dirtyChunks:add(packed)
+	end
+end
+
+-- layer is a BuildingCacheLayer's ordinal.
+function BlockRenderer.cacheChunk(self: BlockRenderer, layer: number, cx: number, cy: number)
+	local chunk = self.cacheChunks[cx + 1][cy + 1]
+	if not chunk then
+		chunk = newCacheChunk()
+		self.cacheChunks[cx + 1][cy + 1] = chunk
+	end
+
+	local lastBatch = Core.batch
+	local cache = lastBatch:newList()
+	local cbatch = self.cbatch
+	cbatch.cache = cache
+
+	Draw.flush()
+	local pteam = playerTeam()
+	Core.batch = cbatch
+	local ok, why = pcall(function()
+		chunk.lastSeenTeam = pteam
+		local x1, y1 = cx * chunkSize, cy * chunkSize
+		local x2, y2 = x1 + chunkSize, y1 + chunkSize
+		local size = chunkSize * tilesize
+
+		self.blockCachedTree:intersect(x1 * tilesize, y1 * tilesize, size, size, function(tile: any)
+			local block, build = tile:block(), tile.build
+			-- only draw blocks strictly inside the chunk
+			if
+				not (tile.x >= x1 and tile.x < x2 and tile.y >= y1 and tile.y < y2)
+				or not block.drawCached
+				or block.buildingCacheLayer.ordinal ~= layer
+			then
+				return
+			end
+
+			local visible = build == nil or not build:inFogTo(pteam)
+
+			if visible or build.wasVisible then
+				block:drawBaseCached(tile)
+				Draw.reset()
+				Draw.z(Layer.block)
+
+				if build ~= nil and build.team ~= pteam and build.block.drawTeamOverlay then
+					build:drawTeam()
+					Draw.z(Layer.block)
+				end
+				Draw.reset()
+			end
+		end)
+	end)
+	Core.batch = lastBatch
+	if not ok then
+		error(why, 0)
+	end
+
+	chunk.dirty[layer + 1] = false
+	local old = chunk.caches[layer + 1]
+	if old then
+		old.disposed = true
+	else
+		local index = self.cachedChunks[layer + 1] // chunksPerCache
+		self.cachedChunks[layer + 1] += 1
+		chunk.spriteCacheIndices[layer + 1] = index
+		self.queuedCacheDraws[layer + 1][index + 1] = self.queuedCacheDraws[layer + 1][index + 1] or {}
+	end
+	chunk.caches[layer + 1] = { name = "list", list = cache, disposed = false }
+end
+
+-- Fills in what the shadow buffer shows of a tile, a pixel.
+local function pixel(tile: any)
+	Fill.rect(tile.x + 0.5, tile.y + 0.5, 1, 1)
+end
+
+function BlockRenderer.reload(self: BlockRenderer)
+	local world, state = Vars().world, Vars().state
+	local pteam = playerTeam()
+	local width, height = world:unitWidth(), world:unitHeight()
+	self.blockTree = BlockQuadtree.new(Rect.new(0, 0, width, height))
+	self.blockCachedTree = BlockQuadtree.new(Rect.new(0, 0, width, height))
+	self.blockLightTree = BlockLightQuadtree.new(Rect.new(0, 0, width, height))
+	self.overlayTree = OverlayQuadtree.new(Rect.new(0, 0, width, height))
+	self.floorTree = FloorQuadtree.new(Rect.new(0, 0, width, height))
+
+	if self.cacheChunks ~= nil then
+		for _, column in self.cacheChunks do
+			for _, chunk in column do
+				if chunk then
+					for _, cache in chunk.caches do
+						if cache then
+							cache.disposed = true
+						end
+					end
+				end
+			end
+		end
+	end
+	self.cachedChunks = table.create(amount, 0)
+	local chunksx, chunksy = Mathf.ceil(world:width() / chunkSize), Mathf.ceil(world:height() / chunkSize)
+	self.cacheChunks = table.create(chunksx)
+	for x = 1, chunksx do
+		self.cacheChunks[x] = table.create(chunksy, false)
+	end
+
+	self.shadowEvents:clear()
+	self.updateFloors:clear()
+	self.lastCamX, self.lastCamY = -99, -99 -- invalidate camera position so blocks get updated
+	self.hadMapLimit = state.rules.limitMapArea
+
+	local shadows = self.shadows
+	shadows:getTexture():setFilter(Texture.TextureFilter.linear, Texture.TextureFilter.linear)
+	shadows:resize(world:width(), world:height())
+	shadows:begin(Color.white)
+	Draw.proj(0, 0, shadows:getWidth(), shadows:getHeight())
+
+	Draw.color(BlockRenderer.blendShadowColor)
+
+	local UpdateRenderState = (require :: any)("../world/blocks/environment/Floor").UpdateRenderState
+	local flagHi, flagLo = Long.shl(0, 1, pteam.id % 64) -- as Java shifts
+	for _, tile in world.tiles do
+		self:recordIndex(tile)
+
+		if tile:floor():updateRender(tile) then
+			self.updateFloors:add(UpdateRenderState.new(tile, tile:floor()))
+		end
+
+		if tile:overlay():updateRender(tile) then
+			self.updateFloors:add(UpdateRenderState.new(tile, tile:overlay()))
+		end
+
+		local build = tile.build
+		if build ~= nil then
+			local seenHi, seenLo = Long.band(build.visibleFlagsHi, build.visibleFlagsLo, flagHi, flagLo)
+			if tile:team() == pteam or not state.rules.fog or seenHi ~= 0 or seenLo ~= 0 then
+				build.wasVisible = true
+			end
+		end
+
+		if tile:block():displayShadow(tile) and (build == nil or build.wasVisible) then
+			pixel(tile)
+		end
+	end
+
+	Draw.flush()
+	Draw.color()
+	shadows:end_()
+
+	self:updateDarkness()
+end
+
+function BlockRenderer.updateShadows(self: BlockRenderer, ignoreBuildings: boolean, ignoreTerrain: boolean)
+	local world, shadows = Vars().world, self.shadows
+	shadows:getTexture():setFilter(Texture.TextureFilter.linear, Texture.TextureFilter.linear)
+	shadows:resize(world:width(), world:height())
+	shadows:begin(Color.white)
+	Draw.proj(0, 0, shadows:getWidth(), shadows:getHeight())
+
+	Draw.color(BlockRenderer.blendShadowColor)
+
+	for _, tile in world.tiles do
+		local block = tile:block()
+		if
+			block:displayShadow(tile)
+			and (tile.build == nil or tile.build.wasVisible)
+			and not (ignoreBuildings and not block:isStatic())
+			and not (ignoreTerrain and block:isStatic())
+		then
+			pixel(tile)
+		end
+	end
+
+	Draw.flush()
+	Draw.color()
+	shadows:end_()
+end
+
+-- The brightness of a tile in the dark.
+local function brightness(darkness: number): number
+	return f32(1 - math.min(f32(f32(darkness + 0.5) / 4), 1))
+end
+
+function BlockRenderer.updateDarkness(self: BlockRenderer)
+	local world, rules, dark = Vars().world, Vars().state.rules, self.dark
+	self.darkEvents:clear()
+	dark:getTexture():setFilter(Texture.TextureFilter.linear)
+	dark:resize(world:width(), world:height())
+	-- fill darkness with black when map area is limited
+	dark:begin(if rules.limitMapArea then Color.black else Color.white)
+
+	Draw.proj(0, 0, dark:getWidth(), dark:getHeight())
+
+	-- clear out initial starting area
+	if rules.limitMapArea then
+		Draw.color(Color.white)
+		Fill.crect(rules.limitX, rules.limitY, rules.limitWidth, rules.limitHeight)
+	end
+
+	for _, tile in world.tiles do
+		-- skip lighting outside rect
+		if
+			rules.limitMapArea
+			and not Rect.contains(
+				rules.limitX,
+				rules.limitY,
+				rules.limitWidth - 1,
+				rules.limitHeight - 1,
+				tile.x,
+				tile.y
+			)
+		then
+			continue
+		end
+
+		local darkness = world:getDarkness(tile.x, tile.y)
+
+		if darkness > 0 then
+			Draw.colorl(brightness(darkness))
+			pixel(tile)
+		end
+	end
+
+	Draw.flush()
+	Draw.color()
+	dark:end_()
+end
+
+function BlockRenderer.invalidateTile(self: BlockRenderer, tile: any)
+	local camera = Core.camera
+	local avgx, avgy = toInt(f32(camera.position.x / tilesize)), toInt(f32(camera.position.y / tilesize))
+	local rangex = toInt(f32(camera.width / tilesize / 2)) + 3
+	local rangey = toInt(f32(camera.height / tilesize / 2)) + 3
+
+	if math.abs(avgx - tile.x) <= rangex and math.abs(avgy - tile.y) <= rangey then
+		self.lastCamX, self.lastCamY = -99, -99 -- invalidate camera position so blocks get updated
+	end
+end
+
+function BlockRenderer.getShadowBuffer(self: BlockRenderer): any
+	return self.shadows
+end
+
+function BlockRenderer.removeFloorIndex(self: BlockRenderer, tile: any)
+	if self:indexFloor(tile) then
+		self.floorTree:remove(tile)
+	end
+end
+
+function BlockRenderer.addFloorIndex(self: BlockRenderer, tile: any)
+	if self:indexFloor(tile) then
+		self.floorTree:insert(tile)
+	end
+end
+
+function BlockRenderer.removeOverlayIndex(self: BlockRenderer, tile: any)
+	if self:indexOverlay(tile) then
+		self.overlayTree:remove(tile)
+	end
+end
+
+function BlockRenderer.addOverlayIndex(self: BlockRenderer, tile: any)
+	if self:indexOverlay(tile) then
+		self.overlayTree:insert(tile)
+	end
+end
+
+function BlockRenderer.indexBlock(_self: BlockRenderer, tile: any): boolean
+	local block = tile:block()
+	return tile:isCenter() and block ~= air() and block.cacheLayer == CacheLayer.normal
+end
+
+function BlockRenderer.indexBlockCached(_self: BlockRenderer, tile: any): boolean
+	return tile:isCenter() and tile:block().drawCached
+end
+
+function BlockRenderer.indexOverlay(_self: BlockRenderer, tile: any): boolean
+	return not tile:block().obstructsLight and tile:overlay().emitLight and Vars().world:getDarkness(tile.x, tile.y) < 3
+end
+
+function BlockRenderer.indexFloor(_self: BlockRenderer, tile: any): boolean
+	return not tile:block().obstructsLight and tile:floor().emitLight and Vars().world:getDarkness(tile.x, tile.y) < 3
+end
+
+function BlockRenderer.recordIndex(self: BlockRenderer, tile: any)
+	if self:indexBlock(tile) then
+		self.blockTree:insert(tile)
+		self.blockLightTree:insert(tile)
+	end
+
+	if self:indexBlockCached(tile) then
+		self.blockCachedTree:insert(tile)
+	end
+	if self:indexOverlay(tile) then
+		self.overlayTree:insert(tile)
+	end
+	if self:indexFloor(tile) then
+		self.floorTree:insert(tile)
+	end
+end
+
+function BlockRenderer.recacheWall(self: BlockRenderer, tile: any)
+	local world, minimap = Vars().world, Vars().renderer.minimap
+	local darkRadius = Vars().darkRadius
+	for cx = tile.x - darkRadius, tile.x + darkRadius do
+		for cy = tile.y - darkRadius, tile.y + darkRadius do
+			local other = world:tile(cx, cy)
+			if other ~= nil then
+				self.darkEvents:add(other:pos())
+				self.floor:recacheTile(other)
+				minimap:updatePixel(other)
+			end
+		end
+	end
+end
+
+function BlockRenderer.checkChanges(self: BlockRenderer)
+	local world = Vars().world
+	self.darkEvents:each(function(pos: number)
+		local tile = world:tile(pos)
+		if tile ~= nil and tile:block().fillsTile then
+			tile.data = world:getWallDarkness(tile)
+		end
+	end)
+end
+
+function BlockRenderer.drawDarkness(self: BlockRenderer)
+	local world, dark = Vars().world, self.dark
+	if not self.darkEvents:isEmpty() then
+		Draw.flush()
+
+		dark:begin()
+		Draw.proj(0, 0, dark:getWidth(), dark:getHeight())
+
+		self.darkEvents:each(function(pos: number)
+			local tile = world:tile(pos)
+			if tile == nil then
+				return
+			end
+			local darkness = world:getDarkness(tile.x, tile.y)
+			-- then draw the shadow
+			Draw.colorl(if darkness <= 0 then 1 else brightness(darkness))
+			pixel(tile)
+		end)
+
+		Draw.flush()
+		Draw.color()
+		dark:end_()
+		self.darkEvents:clear()
+
+		Draw.proj(Core.camera)
+	end
+
+	Draw.shader(Shaders.darkness)
+	Draw.fbo(dark:getTexture(), world:width(), world:height(), tilesize, tilesize / 2)
+	Draw.shader()
+end
+
+function BlockRenderer.drawDestroyed(self: BlockRenderer)
+	if not Core.settings:getBool("destroyedblocks") then
+		return
+	end
+
+	local control = Vars().control
+	if control == nil then
+		notPorted("Vars.control")
+	end
+	local input = control.input
+	if input:isPlacing() or input:isBreaking() or (input:isRebuildSelecting() and not Core.scene:hasKeyboard()) then
+		self.brokenFade = Mathf.lerpDelta(self.brokenFade, 1, f32(0.1))
+	else
+		self.brokenFade = Mathf.lerpDelta(self.brokenFade, 0, f32(0.1))
+	end
+
+	if self.brokenFade > f32(0.001) then
+		for _, plan in playerTeam():data().plans do
+			local b = plan.block
+			local x, y = plan.x * tilesize + b.offset, plan.y * tilesize + b.offset
+			if
+				not Core.camera
+					:bounds(Tmp.r1)
+					:grow(tilesize * 2)
+					:overlaps(Tmp.r2:setSize(b.size * tilesize):setCenter(x, y))
+			then
+				continue
+			end
+
+			Draw.alpha(f32(0.33) * self.brokenFade)
+			Draw.mixcol(Color.white, f32(0.2) + Mathf.absin(Time.globalTime, 6, f32(0.2)))
+			Draw.rect(b.fullIcon, x, y, if b.rotate then plan.rotation * 90 + b.visualRotationOffset else 0)
+		end
+		Draw.reset()
+	end
+end
+
+function BlockRenderer.processShadows(self: BlockRenderer, ignoreBuildings: boolean?, ignoreTerrain: boolean?)
+	local shadowEvents, shadows = self.shadowEvents, self.shadows
+	if not shadowEvents:isEmpty() then
+		local fog = Vars().state.rules.fog
+		Draw.flush()
+
+		shadows:begin()
+		Draw.proj(0, 0, shadows:getWidth(), shadows:getHeight())
+
+		for _, tile in shadowEvents do
+			if not tile then
+				continue
+			end
+			local block, build = tile:block(), tile.build
+			-- draw white/shadow color depending on blend
+			Draw.color(
+				if not block:displayShadow(tile)
+						or (fog and build ~= nil and not build.wasVisible)
+						or (ignoreBuildings and not block:isStatic())
+						or (ignoreTerrain and block:isStatic())
+					then Color.white
+					else BlockRenderer.blendShadowColor
+			)
+			pixel(tile)
+		end
+
+		Draw.flush()
+		Draw.color()
+		shadows:end_()
+		shadowEvents:clear()
+
+		Draw.proj(Core.camera)
+	end
+end
+
+function BlockRenderer.drawShadows(self: BlockRenderer)
+	self:processShadows()
+
+	local world = Vars().world
+	Draw.shader(Shaders.darkness)
+	-- Upstream works out here what fbo does.
+	Draw.fbo(self.shadows:getTexture(), world:width(), world:height(), tilesize, tilesize / 2)
+	Draw.shader()
+end
+
+-- Process all blocks to draw.
+function BlockRenderer.processBlocks(self: BlockRenderer)
+	local camera, state = Core.camera, Vars().state
+	local avgx, avgy = toInt(f32(camera.position.x / tilesize)), toInt(f32(camera.position.y / tilesize))
+	local rangex, rangey = toInt(f32(camera.width / tilesize / 2)), toInt(f32(camera.height / tilesize / 2))
+
+	if not state:isPaused() then
+		local updateFloors = self.updateFloors
+		local uitems = updateFloors.items
+		for i = 1, updateFloors.size do
+			local tile = uitems[i]
+			tile.floor:renderUpdate(tile)
+		end
+	end
+
+	local pteam = playerTeam()
+	if
+		avgx == self.lastCamX
+		and avgy == self.lastCamY
+		and self.lastRangeX == rangex
+		and self.lastRangeY == rangey
+		and self.lastTeam == pteam
+	then
+		return
+	end
+
+	local chunksToDraw, chunksToDrawSet = self.chunksToDraw, self.chunksToDrawSet
+	local tileview, lightview = self.tileview, self.lightview
+	local procLinks, procLights = self.procLinks, self.procLights
+	chunksToDraw:clear()
+	chunksToDrawSet:clear()
+	self.lastTeam = pteam
+	tileview:clear()
+	self.tileExtraCachedView:clear()
+	self.tileWithConsumerView:clear()
+	lightview:clear()
+	procLinks:clear()
+	procLights:clear()
+	self.dirtyChunks:clear()
+
+	local bounds = camera:bounds(Tmp.r3):grow(tilesize * 2)
+
+	-- draw floor lights
+	local function light(tile: any)
+		lightview:add(tile)
+	end
+	self.floorTree:intersect(bounds, light)
+	self.overlayTree:intersect(bounds, light)
+
+	self.blockLightTree:intersect(bounds, function(tile: any)
+		if tile:block().emitLight and (tile.build == nil or procLights:add(tile.build:pos())) then
+			lightview:add(tile)
+		end
+	end)
+
+	if PowerNode == nil then
+		PowerNode = (require :: any)("../world/blocks/power/PowerNode")
+	end
+
+	self.blockTree:intersect(bounds, function(tile: any)
+		local build, block = tile.build, tile:block()
+
+		if block.drawCached then
+			local coords = Point2.pack(idiv(tile.x, chunkSize), idiv(tile.y, chunkSize))
+			if chunksToDrawSet:add(coords) then
+				chunksToDraw:add(coords)
+			end
+		end
+
+		if build ~= nil and block.hasConsumers and build.team == pteam then
+			self.tileWithConsumerView:add(build)
+		end
+
+		if not block.drawDynamic then
+			if build ~= nil then
+				self.tileExtraCachedView:add(build)
+			end
+			return
+		end
+
+		if build == nil or procLinks:add(build.id) then
+			tileview:add(tile)
+		end
+
+		if build ~= nil and build.power ~= nil and build.power.links.size > 0 then
+			for _, other in build:getPowerConnections(self.outArray2) do
+				-- TODO need a generic way to render connections!
+				if PowerNode.instanceOf(other.block) and procLinks:add(other.id) then
+					tileview:add(other.tile)
+				end
+			end
+		end
+	end)
+
+	for _, indices in self.queuedCacheIndices do
+		table.clear(indices)
+	end
+
+	for _, caches in self.queuedCacheDraws do
+		for _, chunks in caches do
+			table.clear(chunks)
+		end
+	end
+
+	-- begin by checking any stale/uncached chunks, and caching them if necessary
+	chunksToDraw:each(function(xy: number)
+		local cx, cy = Point2.x(xy), Point2.y(xy)
+		local chunk = self.cacheChunks[cx + 1][cy + 1]
+		local stale = not chunk or chunk.lastSeenTeam ~= pteam
+		for i = 0, amount - 1 do
+			if stale or chunk.dirty[i + 1] then
+				self:cacheChunk(i, cx, cy)
+			end
+		end
+		-- in case it was null (it can never be null after caching)
+		chunk = self.cacheChunks[cx + 1][cy + 1]
+
+		-- The chunk, not its list: caching it anew before it is drawn gives it another.
+		for layer = 1, amount do
+			local index = chunk.spriteCacheIndices[layer]
+			local chunks = self.queuedCacheDraws[layer][index + 1]
+			if #chunks == 0 then
+				table.insert(self.queuedCacheIndices[layer], index)
+			end
+			table.insert(chunks, chunk)
+		end
+	end)
+
+	self.lastCamX = avgx
+	self.lastCamY = avgy
+	self.lastRangeX = rangex
+	self.lastRangeY = rangey
+end
+
+-- debug method for drawing block bounds
+function BlockRenderer.drawTree(self: BlockRenderer, tree: any)
+	Draw.color(Color.blue)
+	Lines.rect(tree.bounds)
+
+	Draw.color(Color.green)
+	for _, tile in tree.objects do
+		local block = tile:block()
+		Tmp.r1:setCentered(tile:worldx() + block.offset, tile:worldy() + block.offset, block.clipSize, block.clipSize)
+		Lines.rect(Tmp.r1)
+	end
+
+	if not tree.leaf then
+		self:drawTree(tree.botLeft)
+		self:drawTree(tree.botRight)
+		self:drawTree(tree.topLeft)
+		self:drawTree(tree.topRight)
+	end
+	Draw.reset()
+end
+
+-- Has the player's team see a building in sight. Returns whether it hadn't until now.
+local function see(self: BlockRenderer, build: any, pteam: any): boolean
+	local hi, lo = Long.shl(0, 1, pteam.id % 64) -- as Java shifts
+	build.visibleFlagsHi, build.visibleFlagsLo = Long.bor(build.visibleFlagsHi, build.visibleFlagsLo, hi, lo)
+	if not build.wasVisible then
+		build.wasVisible = true
+		self:updateShadow(build)
+		Vars().renderer.minimap:update(build.tile)
+		return true
+	end
+	return false
+end
+
+function BlockRenderer.drawBlocks(self: BlockRenderer)
+	local pteam = playerTeam()
+	local renderer = Vars().renderer
+	local none = air()
+
+	self:drawDestroyed()
+
+	if self.chunksToDraw.size > 0 then
+		for layer = 0, amount - 1 do
+			Draw.draw(BuildingCacheLayer.layers[layer + 1], function()
+				if layer == 0 then
+					self.dirtyChunks:each(function(c: number)
+						local cx, cy = Point2.x(c), Point2.y(c)
+						local chunk = self.cacheChunks[cx + 1][cy + 1]
+
+						for l = 0, amount - 1 do
+							if not chunk or chunk.dirty[l + 1] then
+								self:cacheChunk(l, cx, cy)
+							end
+						end
+					end)
+					self.dirtyChunks:clear()
+				end
+
+				for _, index in self.queuedCacheIndices[layer + 1] do
+					for _, chunk in self.queuedCacheDraws[layer + 1][index + 1] do
+						Core.batch:call(chunk.caches[layer + 1])
+					end
+				end
+			end)
+		end
+	end
+
+	-- draw most tile stuff
+	local tileview = self.tileview
+	for i = 1, tileview.size do
+		local tile = tileview.items[i]
+		local block, build = tile:block(), tile.build
+
+		Draw.z(Layer.block)
+
+		local visible = build == nil or not build:inFogTo(pteam)
+
+		if block ~= none and (visible or build.wasVisible) then
+			block:drawBase(tile)
+			Draw.reset()
+			Draw.z(Layer.block)
+
+			if block.customShadow then
+				Draw.z(Layer.block - 1)
+				block:drawShadow(tile)
+				Draw.z(Layer.block)
+			end
+
+			if build ~= nil then
+				if visible and see(self, build, pteam) and block.drawCached then
+					build:recache()
+				end
+
+				if build:damaged() then
+					Draw.z(Layer.blockCracks)
+					build:drawCracks()
+					Draw.z(Layer.block)
+				end
+
+				if build.team ~= pteam and build.block.drawTeamOverlay then
+					build:drawTeam()
+					Draw.z(Layer.block)
+				end
+			end
+			Draw.reset()
+		end
+	end
+
+	-- draw overlay of extra cached tiles (they otherwise wouldn't draw cracks / status overlays)
+	local extra = self.tileExtraCachedView
+	for i = 1, extra.size do
+		local build = extra.items[i]
+
+		local visible = not build:inFogTo(pteam)
+
+		if visible or build.wasVisible then
+			if visible and see(self, build, pteam) then
+				self:recacheBuilding(build.block.buildingCacheLayer, build.tile)
+			end
+
+			if build:damaged() then
+				Draw.z(Layer.blockCracks)
+				build:drawCracks()
+			end
+		end
+	end
+
+	if renderer.drawStatus and Lod.l2 then
+		local consumers = self.tileWithConsumerView
+		for i = 1, consumers.size do
+			local build = consumers.items[i]
+			if build.wasVisible then
+				-- always guaranteed to be player team
+				build:drawStatus()
+			end
+		end
+	end
+
+	if renderer.lights:enabled() then
+		-- draw lights
+		local lightview = self.lightview
+		for i = 1, lightview.size do
+			local tile = lightview.items[i]
+			local entity, block = tile.build, tile:block()
+
+			if entity ~= nil then
+				entity:drawLight()
+			elseif block.emitLight then
+				block:drawEnvironmentLight(tile)
+			end
+
+			if not block.obstructsLight then
+				local floor, overlay = tile:floor(), tile:overlay()
+
+				if not floor.obstructsLight and overlay.emitLight then
+					overlay:drawEnvironmentLight(tile)
+				end
+				if floor.forceDrawLight or (not overlay.obstructsLight and floor.emitLight) then
+					floor:drawEnvironmentLight(tile)
+				end
+			end
+		end
+	end
+
+	if BlockRenderer.drawQuadtreeDebug then
+		Draw.z(Layer.overlayUI)
+		Lines.stroke(1, Color.green)
+
+		self.blockTree:intersect(Core.camera:bounds(Tmp.r1), function(tile: any)
+			Lines.rect(tile:getHitbox(Tmp.r2))
+		end)
+
+		Draw.reset()
+	end
+end
+
+function BlockRenderer.updateShadow(self: BlockRenderer, build: any)
+	local tile = build.tile
+	if tile == nil then
+		return
+	end
+	local world = Vars().world
+	local size, of = build.block.size, build.block.sizeOffset
+
+	for x = 0, size - 1 do
+		for y = 0, size - 1 do
+			self.shadowEvents:add(world:tile(x + tile.x + of, y + tile.y + of) or false)
+		end
+	end
+end
+
+function BlockRenderer.updateShadowTile(self: BlockRenderer, tile: any)
+	self.shadowEvents:add(tile)
 end
 
 return BlockRenderer

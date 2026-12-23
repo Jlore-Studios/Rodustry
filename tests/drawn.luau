@@ -244,13 +244,14 @@ local function show(command: { any }): string
 	return table.concat(out, " ")
 end
 
--- How the list's command i differs from Java's, or nil. skipLayer leaves the layers out.
-local function commandDifference(list: any, i: number, expected: { any }, skipLayer: boolean?): string?
-	local got = drawn.command(list, i)
+-- The first entry in which a command (drawn.command) isn't what Java wrote, or nil. skipLayer leaves the layer out.
+function drawn.unlike(got: { any }, expected: { any }, skipLayer: boolean?): number?
 	for k = 1, math.max(#got, #expected) do
 		local layer = k == (if got[1] == "r" then 12 else 3)
 		local same
-		if layer then
+		if got[k] == nil or expected[k] == nil then
+			same = false
+		elseif layer then
 			same = skipLayer == true or got[k] == f32(expected[k])
 		elseif near(got[1], k) and type(got[k]) == "number" then
 			same = drawn.near(got[k], expected[k])
@@ -258,10 +259,17 @@ local function commandDifference(list: any, i: number, expected: { any }, skipLa
 			same = got[k] == expected[k]
 		end
 		if not same then
-			return `draw {i}, entry {k}: got {show(got)}, Java {show(expected)}`
+			return k
 		end
 	end
 	return nil
+end
+
+-- How the list's command i differs from Java's, or nil. skipLayer leaves the layers out.
+local function commandDifference(list: any, i: number, expected: { any }, skipLayer: boolean?): string?
+	local got = drawn.command(list, i)
+	local k = drawn.unlike(got, expected, skipLayer)
+	return if k == nil then nil else `draw {i}, entry {k}: got {show(got)}, Java {show(expected)}`
 end
 
 -- The first difference between the list's commands and Java's, or nil. skipLayer leaves the layers out. Of a long list,

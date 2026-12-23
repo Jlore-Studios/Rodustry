@@ -50,9 +50,13 @@ local function notPorted(what: string): never
 	error(`World: not yet ported ({what})`, 2)
 end
 
--- Vars, on first use: requiring it at load would run before the game state exists.
+-- Vars, on first use: requiring it at load would run before the game state exists. Kept, as Tile keeps it.
+local varsModule: any = nil
 local function vars(): any
-	return (require :: any)("../Vars")
+	if varsModule == nil then
+		varsModule = (require :: any)("../Vars")
+	end
+	return varsModule
 end
 
 local function tilesize(): number
@@ -77,8 +81,11 @@ local function roundFloat(value: number): number
 end
 
 -- Blocks.air, or the content loader's air where the holder isn't wired (createBaseContent doesn't wire holders).
+local Blocks: any = nil
 local function air(): any
-	local Blocks = (require :: any)("../content/Blocks")
+	if Blocks == nil then
+		Blocks = (require :: any)("../content/Blocks")
+	end
 	if Blocks.air ~= nil then
 		return Blocks.air
 	end

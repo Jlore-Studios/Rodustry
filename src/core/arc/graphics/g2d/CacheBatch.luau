@@ -23,6 +23,11 @@ function CacheBatch.flush(_self: CacheBatch)
 	-- does nothing, since flushing like this isn't needed
 end
 
+-- Upstream's would draw the whole cache with it. Nothing that is cached sets one.
+function CacheBatch.setShader(_self: CacheBatch, _shader: any?, _apply: boolean?)
+	error("CacheBatch: not yet ported (a shader for a cache)", 2)
+end
+
 function CacheBatch.drawVertices(
 	self: CacheBatch,
 	texture: any,
