@@ -211,20 +211,27 @@ local function newPlayer(): any
 		self.team = team
 	end
 	player.dead = answer("playerDead")
-	function player.unit(): any
-		say("player unit")
-		return {
-			kill = function()
-				if now.client then
-					return
-				end
-				say("kill")
-				if now.server then
-					say("send", "UnitDeathCallPacket", true)
-				end
-			end,
-		}
-	end
+	-- Upstream's unit() is a field here, and reading it says so, as the call does there.
+	local unit = {
+		kill = function()
+			if now.client then
+				return
+			end
+			say("kill")
+			if now.server then
+				say("send", "UnitDeathCallPacket", true)
+			end
+		end,
+	}
+	setmetatable(player, {
+		__index = function(_, key: any): any
+			if key == "unit" then
+				say("player unit")
+				return unit
+			end
+			return nil
+		end,
+	})
 	function player.set(self: any, x: any, y: any?)
 		if type(x) == "table" then
 			x, y = x:getX(), x:getY()
