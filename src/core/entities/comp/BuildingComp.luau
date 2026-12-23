@@ -180,7 +180,7 @@ local function fogControl(): any
 end
 
 -- Modules that need Building, or load the content, required on first use.
-local Call_: any, Edges_: any, Fx_: any, Puddles_: any
+local Call_: any, Edges_: any, Fx_: any
 local function Call(): any
 	Call_ = Call_ or (require :: any)("../../gen/Call")
 	return Call_
