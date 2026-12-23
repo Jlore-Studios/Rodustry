@@ -51,11 +51,20 @@ return {
 		assert.truthy(rawequal(tile:block(), Blocks.air), "its wall is air")
 		assert.truthy(rawequal(tile:floor(), Blocks.air), "its floor is air")
 		assert.truthy(rawequal(tile:overlay(), Blocks.air), "its overlay is air")
-		-- Tile's own preChanged errors on the world; the override just returns.
-		tile:preChanged()
-		assert.errors(function()
-			Tile.new(1, 1):preChanged()
-		end, "not yet ported (Vars.world)", "the base tile still walks the world there")
+		-- Tile's own preChanged reads the world, and errors with none; the override just returns. Another spec in this
+		-- process may have left a world.
+		local world = Vars.world
+		Vars.world = nil
+		local ok, err = pcall(function()
+			tile:preChanged()
+			assert.errors(function()
+				Tile.new(1, 1):preChanged()
+			end, "not yet ported (Vars.world)", "the base tile still walks the world there")
+		end)
+		Vars.world = world
+		if not ok then
+			error(err, 0)
+		end
 	end,
 
 	["changeBuild keeps the provided building with the modules its block uses, unbuilt otherwise"] = function()
