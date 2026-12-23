@@ -200,9 +200,8 @@ end
 
 -- Loads block colors.
 function ContentLoader.loadColors(self: ContentLoader)
-	local pixmap = (require :: any)("../arc/graphics/Pixmap").new(
-		((require :: any)("../arc/Core") :: any).files:internal("sprites/block_colors.png")
-	)
+	local Core = (require :: any)("../arc/Core")
+	local pixmap = (require :: any)("../arc/graphics/Pixmap").new(Core.files:internal("sprites/block_colors.png"))
 	for i = 0, pixmap.width - 1 do
 		if self:blocks().size > i then
 			local color = pixmap:get(i, 0)
@@ -219,8 +218,9 @@ function ContentLoader.loadColors(self: ContentLoader)
 			block.hasColor = true
 		end
 	end
-	pixmap:dispose();
-	(require :: any)("../world/ColorMapper").load()
+	pixmap:dispose()
+	local ColorMapper = (require :: any)("../world/ColorMapper")
+	ColorMapper.load()
 end
 
 -- The last piece of content created, for error-handling purposes.

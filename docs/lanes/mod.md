@@ -93,15 +93,29 @@ See [LANES.md](../LANES.md).
   - Upstream's `unload` leaves its regions in `Core.atlas`, and so does the port.
   - `SoundControl.findMusic` finds a mod's music file, so `SoundControl` is now whole.
 
+- **Slice 10, the mods** (`lane/mod-10-mods`): all of `Mods` for mods that are data, and `ContentLoader`'s mod errors:
+  - It is what upstream's own `Mods` does with `Vars.skipModCode` true, so Java runs the same case. A mod with classes or
+    scripts loads without them. `Mods`' header lists what only code needs, which isn't here.
+  - `Vars.init()` makes `Vars.mods` and loads it from `Vars.modDirectory` where the host has settings with a data
+    directory, and makes `Vars.tree` if the host hasn't. A host then calls `Vars.mods:loadContent()` between
+    `createBaseContent()` and `content:init()`, and on a client `Vars.mods:loadAsync()` once the atlas is there.
+  - `tools/extract/VectorsMods.java` (with `VectorsImages.java`): `mods-runs.json` is 48 random data directories, each 16
+    steps of loading, importing, removing, switching on and off and saving; `mods-sprites.json` is `loadAsync` with an
+    atlas of made-up pages, compared to the pixel; `mods-colors.json` is `loadColors`.
+  - `tools/extract/VectorsModsDialogs.java` (with `VectorsUiStyles.java` and `VectorsUiScreens.java`):
+    `mods-dialogs.json` is what a client is told of errors and missing dependencies, as whole trees and drawing.
+  - Java lists two pieces of one mod with errors in the order of their identity hashes, so a vector has one per mod.
+  - `GenericModTest` and `ModTestAllure` download a mod of a third party, whose repository is gone. `ModPack.spec` asserts
+    the same of a pack of our own.
+  - `UnlockableContent.instanceOf(x)` is `Content`'s and true of any content: use `Obj.instanceOf(x, UnlockableContent)`.
+    `Log`'s `@` prints an enum constant as `[]`: pass its `name`.
+
 ## Next
 
-1. `Mods` itself for data-only mods: `LoadedMod`, `ModMeta`, the loading order, the rules for versions and settings, and
-   content and patches from a mod's files. JavaScript, class files and Steam are skipped.
-2. A dump of what each class's constructor sets, from Java, to hold the port's `new()` to: a pack's new content starts
+1. A dump of what each class's constructor sets, from Java, to hold the port's `new()` to: a pack's new content starts
    from those, and the content dump only shows upstream's own content. Known gaps: a turret's `drawer`, `MassDriver`'s
    bolt.
-3. `Control`, whose rules start and leave a sector.
-4. `NetworkIO.writeWorld` and `loadWorld`, once `SaveIO` is.
+2. `NetworkIO.writeWorld` and `loadWorld`, once `SaveIO` is (`lane/production-06-saves`).
 
 ## Needs
 
@@ -117,7 +131,8 @@ See [LANES.md](../LANES.md).
 
 - For a host (api lane): it makes `Vars.net` with a provider, `Vars.netServer` and `Vars.logic`, sets `Version`, and gives
   the settings upstream's defaults (`Vars.loadSettings`: `blocksync` is true), or no block snapshots go out. On a
-  client it makes `Vars.netClient` too, and gives `NetClient.randomBytes`.
+  client it makes `Vars.netClient` too, and gives `NetClient.randomBytes`. `ServerLauncher.init` doesn't load the mods'
+  content yet: `Vars.mods:loadContent()`, then upstream's exit if `Vars.mods:hasContentErrors()`.
 
 ## Open problems
 
