@@ -50,12 +50,24 @@ See [LANES.md](../LANES.md). It owns `world/blocks/production` but the pumps, `w
   block's tiles, for a spec about that block.
 - `tools/extract/run.sh` replaces only `content` and `vectors` now. It used to delete the rest of `data/upstream`,
   `sprites.json` included.
-- `Block.load`, `drawBase`, `drawPlace`, `drawPlaceText`, `drawPlan` and `drawPlanRegion`, `BuildingComp.draw` and
-  `drawCracks`, and the `@Load` fields aren't ported. `STANDINS` in `tests/productiondraws.luau` takes their place in the
-  tests. Take each off as its lane lands it.
 - Mutating the drawing and loading: of 1,152 changes, about 1,050 are caught. The rest repeat a reset or a check, sit on
   an exact boundary, only matter to a client's redraws, or are `StaticWall.eq`'s and the scans', which
   `EnvironmentReplay.spec` holds to Java.
+
+`lane/production-05-drawers` (contains `train/1223-0434`):
+
+- **The tests draw with the real `Block`**: `load`, `@Load`, `icons`, `drawBase`, `drawPlace`, `drawPlan` and
+  `drawPlanRegion`, and `BuildingComp`'s `draw`, matched Java with no change. `STANDINS` in
+  `tests/productiondraws.luau` still holds `drawPlaceText` (fonts) and `drawPotentialLinks` (the power nodes' lasers).
+  Take each off once it is in.
+- **Every crafter, separator and heat block of the game is drawn whole by its drawer**, 36 blocks in four states each,
+  as Java draws it, with its lights (`draws.crafters`).
+- `SingleBlockProducerBuild` runs in a world of its own, "single producer", and matches Java. No content block uses it.
+  It can't draw a recipe until `BlockProducerBuild.draw` (payloads) does: `Shaders.blockbuild` is ported now.
+- `TiledFloor` and `TiledWall` tell a client's floor renderer which tiles to draw anew, through `Core.app.post`, and
+  `RuneOverlay` and `CharacterOverlay` set the player's rotation when picked.
+- A file whose class sets a `Sounds` field stays partial until `Sounds` is ported, even when that is all it lacks:
+  `GenericCrafter`, `BurstDrill`, `Prop`, `WobbleProp`.
 
 ## Conventions and decisions
 
@@ -76,30 +88,25 @@ See [LANES.md](../LANES.md). It owns `world/blocks/production` but the pumps, `w
 
 ## Next
 
-1. This lane's parity scenarios. In a trial merge of slice 3 with `lane/power-02-proofs`,
-   `lane/distribution-03-storage` and `lane/liquids-02-buildings`, nine of the ten agreed with Java and the port needed no
-   change: `drills`, `drills-beam`, `drills-burst`, `cliff-crushers`, `crafters-attribute`, `heat`, `heat-router`,
-   `separators` and `incinerators`. Run `lune run tools/parity settle` on them once those three are in. `crafters` stops
-   at `Puddles` (bullets).
-2. "rotated output", once `ConduitBuild` is in: it passed whole in the same trial. Take it off `WAITING` in
-   `ProductionBuildings.spec`. `lane/liquids-02-buildings` (pull request 75) edits that spec and `ProductionBlocks.spec`
-   too, so whichever merges second does this.
-3. `SingleBlockProducerBuild`, once `BlockProducerBuild` is in.
-4. The bars, the booster stats' text, the editor's UI, `onPicked`, `createIcons` and what a client's `scan` redraws, as
-   `ui`, `control` and `view` land what they need.
+Every parity scenario of the lane agrees with Java. What is left of the lane's files waits on others:
+
+1. The bars' contents (`Drill`, `BeamDrill`, `WallCrafter`, `AttributeCrafter`, `HeatCrafter`, `HeatConductor`,
+   `HeatProducer`): `Bar`.
+2. The editor's fields (`ColoredFloor`, `ColoredWall`, `RuneOverlay`, `CharacterOverlay`) and `Separator`'s output stat:
+   the UI's `Table`.
+3. The sounds: `Drill`, `BeamDrill`, `BurstDrill`, `GenericCrafter`, `Prop`, `WobbleProp`, and `Floor`'s steps.
+4. `createIcons` (`Floor`, `OreBlock`, `ShallowLiquid`): `Pixmap` and `MultiPacker`.
+5. The rest of `STANDINS`.
+
+`Pump`, `SolidPump` and `Fracker` are the liquids lane's.
 
 ## Needs
 
-- **distribution**: `ItemSourceBuild`, `ItemVoidBuild`, `LiquidSourceBuild`, `PowerSourceBuild` and `ConveyorBuild`, for the
-  parity scenarios.
-- **power**: `Logic.updateEntities` in the parity harness (`lane/power-02-proofs`).
-- **bullets**: `Puddles`, for the `crafters` scenario.
-- **payloads**: `BlockProducer.BlockProducerBuild`.
-- **liquids**: `Conduit.ConduitBuild`, for `GenericCrafter.rotatedOutput`.
-- **view** or **world**: `Block`'s and `BuildingComp`'s own drawing, `Block.load` with the fields upstream marks `@Load`
-  (its generated `ContentRegions`), `MultiPacker`, and the floor renderer's batch, which must take `ColoredFloor`'s
-  vertices of five numbers.
-- **ui**: `Bar`, the editor's tables and `Vars.control`.
+- **ui**: `Bar`, `Table`, and fonts for `drawPlaceText`.
+- **view**: `Pixmap`, `MultiPacker`, `Sounds`, and a floor renderer whose batch takes `ColoredFloor`'s vertices of five
+  numbers.
+- **payloads**: `BlockProducerBuild.draw` with a recipe.
+- **power**: `drawPotentialLinks`, for a power block being placed.
 
 ## Open problems
 

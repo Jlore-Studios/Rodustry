@@ -803,6 +803,11 @@ function ops.reread(o, _, where)
 end
 
 -- Runs one scenario, headless as the harness is. Errors at the first difference.
+-- For tests/powerdraws.luau, whose worlds have these ops and more.
+powerreplay.NULL = NULL
+powerreplay.ops, powerreplay.block, powerreplay.buildAt, powerreplay.buildings, powerreplay.sortAll =
+	ops, block, buildAt, buildings, sortAll
+
 function powerreplay.run(scenario: any)
 	local headless, world, wasIndexer = Vars.headless, Vars.world, Vars.indexer
 	local maxRange = PowerNode.maxRange

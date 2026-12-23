@@ -186,7 +186,6 @@ end
 -- The rest of upstream's Vars.init(): the world and what listens for its events, made in upstream's order. It is apart
 -- since most users of the content alone need no world. The last call's objects stop listening.
 -- The universe reads its time from the settings, so it is made only where the host has made those.
--- Not yet ported: the unit pathfinder.
 function Vars.initWorld()
 	if dropWorld ~= nil then
 		dropWorld()

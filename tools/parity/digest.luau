@@ -157,7 +157,10 @@ end
 -- Luau table can't hold both (CLAUDE.md, rule 3) are tried after upstream's.
 local function step(value: any, part: string): any
 	local name = string.match(part, "^(.+)%(%)$")
-	if name then
+	if name == "controller" then
+		-- A unit's getter is its field (UnitComp).
+		return value.controller
+	elseif name then
 		local capital = string.upper(string.sub(name, 1, 1)) .. string.sub(name, 2)
 		for _, candidate in { name, "get" .. capital, "is" .. capital } do
 			if type(value[candidate]) == "function" then
@@ -170,11 +173,14 @@ local function step(value: any, part: string): any
 		end
 		error(`no method {name}() in the port`, 0)
 	end
-	local field = value[part]
-	if field == nil or type(field) == "function" then
-		field = value[part .. "Field"]
+	-- Its own Field name first: a part of the class under it can have the plain one (a turret's rotation is
+	-- rotationField, and every building has a rotation).
+	local field = value[part .. "Field"]
+	if field == nil then
+		field = value[part]
 	end
-	return field
+	-- A method alone means the field that shares its name is nil.
+	return if type(field) == "function" then nil else field
 end
 
 local function probe(record: { [string]: any }, probes: Probes, key: string, target: any)
