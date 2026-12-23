@@ -19,6 +19,7 @@
 --   swipe(x, y, x2, y2)
 --   press(icon)               a click, or a phone's tap, on the first button with that icon (Icon's name)
 --   say(text)                 a click, or a tap, on the button with that text
+--   answer(text)              what a phone's prompt asks for, and its OK. Pictures don't show the prompt.
 --   pick(block)               the block to build, by name; none without one
 --   built(), "server" or not  the buildings there are, by the client or by the server
 local fs = require("@lune/fs")
@@ -341,6 +342,14 @@ local function say(text: string)
 	touch(found)
 end
 
+local function answer(text: string)
+	assert(Core.input:isShowingTextInput(), "nothing asks for a text")
+	player.boxes[#player.boxes].Text = text
+	-- The last button that was made is the prompt's OK (TextPrompt).
+	player.buttons[#player.buttons].Activated:fire()
+	play(10)
+end
+
 local function pick(name: string?)
 	Vars.control.input.block = if name ~= nil then Vars.content:block(name) else nil
 end
@@ -397,6 +406,7 @@ luau.load(script, {
 		swipe = swipe,
 		press = press,
 		say = say,
+		answer = answer,
 		pick = pick,
 		built = built,
 	},
