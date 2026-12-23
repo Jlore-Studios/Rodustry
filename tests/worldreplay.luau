@@ -9,7 +9,6 @@ local fs = require("@lune/fs")
 local Building: any = require("../src/core/entities/Building")
 local Block = require("../src/core/world/Block")
 local BlockFlag = require("../src/core/world/meta/BlockFlag")
-local BlockIndexer = require("../src/core/ai/BlockIndexer")
 local BlockGroup = require("../src/core/world/meta/BlockGroup")
 local Build = require("../src/core/world/Build")
 local ByteArrayInputStream = require("../src/core/java/ByteArrayInputStream")
@@ -43,7 +42,6 @@ local Team = require("../src/core/game/Team")
 local Tile: any = require("../src/core/world/Tile")
 local Time = require("../src/core/arc/util/Time")
 local Vars: any = require("../src/core/Vars")
-local World = require("../src/core/core/World")
 local json = require("../tools/json")
 
 local f32 = Num.f32
@@ -1011,9 +1009,8 @@ function worldreplay.run(name: string)
 	Vars.content:init()
 	Groups.clear()
 	PowerGraph.new()
-	local world = World.new()
-	Vars.world = world
-	Vars.indexer = BlockIndexer.new()
+	Vars.initWorld()
+	local world = Vars.world
 	world:loadGenerator(log.w, log.h, function(tiles: any)
 		tiles:fill()
 		for _, tile in tiles do
@@ -1157,7 +1154,6 @@ function worldreplay.run(name: string)
 	Time.setDeltaProvider(function(): number
 		return 1
 	end)
-	Vars.world, Vars.indexer = nil, nil
 	Vars.headless = false
 	Vars.init()
 	if not ok then

@@ -50,11 +50,11 @@ Vars.emptyTile = nil :: any
 -- The fog-of-war controller. Upstream's launcher makes it in Vars.init(); nil until it is ported.
 Vars.fogControl = nil :: any
 
--- The block indexer. Upstream's launcher makes it in Vars.init(); nil until it is ported.
+-- The block indexer, which initWorld() makes; nil in a game without a world.
 Vars.indexer = nil :: any
 
--- The wave spawner and the two pathfinders. Upstream's launcher makes them in Vars.init(); nil until a game with a world
--- makes them.
+-- The wave spawner and the flow-field pathfinder, which initWorld() makes, and the unit pathfinder, nil until it is
+-- ported.
 Vars.spawner = nil :: any
 Vars.pathfinder = nil :: any
 Vars.controlPath = nil :: any
@@ -97,8 +97,17 @@ Vars.assetCache = nil :: any
 -- Maximum amount of plans to be sent as a preview of a player's queue.
 Vars.maxPlayerPreviewPlans = 1000
 
+-- Drops the listeners of the last initWorld()'s objects.
+local dropWorld: (() -> ())? = nil
+
 -- Vars.init()'s setup of what is ported so far: a fresh game state, an empty content loader and the default waves.
+-- A game that has a world calls initWorld() next.
 function Vars.init()
+	if dropWorld ~= nil then
+		dropWorld()
+		dropWorld = nil
+		Vars.world, Vars.spawner, Vars.indexer, Vars.pathfinder = nil :: any, nil, nil, nil
+	end
 	Rules.clearHolders()
 	Vars.state = GameState.new()
 	Vars.content = ContentLoader.new()
@@ -113,6 +122,21 @@ function Vars.init()
 	Vars.assetCache = (require :: any)("./mod/DataAssetCache").new()
 	Vars.assetCache:load()
 	Vars.asyncCore = (require :: any)("./async/AsyncCore").new()
+end
+
+-- The rest of upstream's Vars.init(): the world and what listens for its events, made in upstream's order. It is apart
+-- since most users of the content alone need no world. The last call's objects stop listening.
+-- Not yet ported: the unit pathfinder and the fog.
+function Vars.initWorld()
+	if dropWorld ~= nil then
+		dropWorld()
+	end
+	dropWorld = (require :: any)("./arc/Events").collect(function()
+		Vars.world = (require :: any)("./core/World").new()
+		Vars.spawner = (require :: any)("./ai/WaveSpawner").new()
+		Vars.indexer = (require :: any)("./ai/BlockIndexer").new()
+		Vars.pathfinder = (require :: any)("./ai/Pathfinder").new()
+	end)
 end
 
 return Vars
