@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- Json (src/core/arc/util/serialization/Json.luau): settings, tags, serializers, writing values and trees,
--- reading them back, and pretty printing. Reflection paths error notPorted until the M4 field design lands.
+-- reading them back, and pretty printing. JsonFields.spec.luau holds what goes through an object's fields.
 
 local assert = require("../../../../assert")
 local Json = require("../../../../../src/core/arc/util/serialization/Json")
@@ -41,7 +41,7 @@ return {
 	end,
 
 	["toJson writes the value, prettyPrint reads it back"] = function()
-		local json = Json.new()
+		local json = Json.new(JsonWriter.OutputType.json)
 		assert.equal(json:toJson(nil), "null")
 		assert.equal(json:toJson("x"), '"x"')
 		assert.equal(json:toJson(5), "5")
@@ -51,7 +51,7 @@ return {
 	end,
 
 	["writeValue names the class only when it differs"] = function()
-		local json = Json.new()
+		local json = Json.new(JsonWriter.OutputType.json)
 		local pieces = {}
 		json:setWriter(JsonWriter.new(function(text: string)
 			table.insert(pieces, text)
@@ -88,7 +88,7 @@ return {
 	end,
 
 	["a JsonSerializable handles its own reading and writing"] = function()
-		local json = Json.new()
+		local json = Json.new(JsonWriter.OutputType.json)
 		local box = {}
 		box[Json.JsonSerializable] = true
 		function box:write(j: any)
@@ -113,13 +113,18 @@ return {
 			json:resolveClass("mindustry.game.Nope")
 		end)
 		assert.equal(ok, false)
-		assert.truthy(
-			string.find(tostring(err), "must implement JsonSerializable or AllowSerialization", 1, true) ~= nil,
-			tostring(err)
+		-- Java's catch wraps it: a class there isn't, and one that may not be read by name (mod-json.json).
+		assert.equal((err :: any):getCause():toString(), "java.lang.ClassNotFoundException: mindustry.game.Nope")
+		local _, closed = pcall(function()
+			json:resolveClass("mindustry.game.Teams")
+		end)
+		assert.equal(
+			(closed :: any):getCause():getMessage(),
+			"Class must implement JsonSerializable or AllowSerialization: mindustry.game.Teams"
 		)
 	end,
 
-	["reflection paths error notPorted"] = function()
+	["a table no class describes errors notPorted"] = function()
 		local json = Json.new()
 		assert.errors(function()
 			json:getFields({})
@@ -134,9 +139,10 @@ return {
 
 	["unknown classes and conversions error as Java does"] = function()
 		local json = Json.new()
-		assert.errors(function()
+		local _, missing = pcall(function()
 			json:readValue("mindustry.game.Nope", read("{}"))
-		end, "must implement JsonSerializable or AllowSerialization")
+		end)
+		assert.equal((missing :: any):getCause().className, "java.lang.ClassNotFoundException")
 		assert.errors(function()
 			json:readValue("int", read('"abc"'))
 		end, "Unable to convert 'abc' to int")

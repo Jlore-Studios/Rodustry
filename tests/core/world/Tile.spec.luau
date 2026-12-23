@@ -12,6 +12,7 @@ local Seq = require("../../../src/core/arc/struct/Seq")
 local Team = require("../../../src/core/game/Team")
 local Tile = require("../../../src/core/world/Tile")
 local Vars = require("../../../src/core/Vars")
+local World = require("../../../src/core/core/World")
 
 local built: any = nil
 local function withContent()
@@ -377,7 +378,7 @@ return {
 		assert.truthy(not tile:within(10, 0, 1))
 	end,
 
-	["the world, entity, render and net paths error, naming their cause"] = function()
+	["without a world, and what only a client draws, errors, naming its cause"] = function()
 		withContent()
 		local tile = Tile.new(2, 2)
 		local floor = fakeFloor()
@@ -416,14 +417,21 @@ return {
 			tile:changed()
 		end, "Tile: not yet ported (Vars.world)")
 		assert.errors(function()
-			tile:recache()
-		end, "Tile: not yet ported (Vars.headless)")
-		assert.errors(function()
 			tile:display({})
 		end, "Tile: not yet ported (UI)")
 		assert.errors(function()
-			Tile.setTileBlocks(wall, Team.derelict, {})
+			Tile.setTileBlocks(wall, Team.derelict, { 0 })
 		end, "Tile: not yet ported (Vars.world)")
+		-- A client's renderer, once there is a world.
+		Vars.world = World.new()
+		local ok, err = pcall(tile.recache, tile)
+		Vars.headless = true
+		tile:recache()
+		tile:recacheWall()
+		Vars.headless = false
+		Vars.world = nil
+		assert.equal(ok, false)
+		assert.truthy(string.find(err :: any, "Tile: not yet ported (renderer)", 1, true) ~= nil, err :: any)
 		assert.equal(tile:interactable(Team.sharded), true, "a derelict tile is interactable")
 	end,
 }

@@ -1,0 +1,24 @@
+{
+  "about": "A meltdown that fires its beam once it is cool, and turns with it.",
+  "pending": "the world's tiles and buildings (world), turrets (defense), damage and bullets (bullets), units (units, ai), power (power), coolant (liquids)",
+  "map": {"width": 40, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "meltdown", "x": 8, "y": 10},
+    {"block": "power-source", "x": 8, "y": 13},
+    {"block": "liquid-source", "x": 8, "y": 8, "config": {"liquid": "cryofluid"}}
+  ],
+  "units": [
+    {"type": "fortress", "x": 26, "y": 10, "team": "crux", "rotation": 180, "health": 9000}
+  ],
+  "actions": [
+    {"tick": 30, "do": "unit", "unit": 0, "moveTo": [24, 20]}
+  ],
+  "ticks": 400,
+  "sample": 25,
+  "metrics": ["builds", "unitList", "bulletList", "rand"],
+  "probe": {
+    "meltdown": ["totalAmmo", "rotation", "reloadCounter", "heat", "curRecoil", "shootWarmup", "totalShots", "barrelCounter", "target", "bullets.size"],
+    "bullet": ["fdata", "lifetime", "time", "rotation()"]
+  }
+}
