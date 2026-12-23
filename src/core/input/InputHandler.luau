@@ -94,7 +94,10 @@ local itemTransferRange, maxPingTextLength = Vars.itemTransferRange, Vars.maxPin
 -- Player.deathDelay
 local deathDelay = 60
 
-local playerSelectRange = if Vars.mobile then 17 else 11
+-- A function, since Vars.mobile is only what it is to be once the game has started, and this module may load before.
+local function playerSelectRange(): number
+	return if Vars.mobile then 17 else 11
+end
 local unitSelectRadScl = 1
 
 local InputHandler: any = {}
@@ -2471,7 +2474,7 @@ end
 
 function InputHandler.canTapPlayer(self: any, x: number, y: number): boolean
 	local player = Vars.player
-	return player:within(x, y, playerSelectRange)
+	return player:within(x, y, playerSelectRange())
 		and not player:dead()
 		and player.unit.stack.amount > 0
 		and self.block == nil
