@@ -83,9 +83,11 @@ function Link.send(self: Link, player: Player, session: number, sent: { { data: 
 	return loose
 end
 
--- Tells every client what the server says of itself. Roblox sends a value only when it is another one.
-function Link.about(self: Link, data: buffer)
+-- Tells every client what the server says of itself, and how many milliseconds are between two of its snapshots. Roblox sends a
+-- value only when it is another one.
+function Link.about(self: Link, data: buffer, interval: number)
 	self.remotes.About.Value = Base64Coder.encode(data)
+	self.remotes.About:SetAttribute("Interval", interval)
 end
 
 -- Sends a player something that must arrive.

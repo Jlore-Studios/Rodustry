@@ -198,7 +198,13 @@ asks["/"] = function(name, body)
 	if problem ~= nil then
 		error(problem, 0)
 	end
-	local answer: any = { about = it.remotes.About.Value, fired = seat.fired, run = seat.run, done = {} }
+	local answer: any = {
+		about = it.remotes.About.Value,
+		interval = it.remotes.About:GetAttribute("Interval"),
+		fired = seat.fired,
+		run = seat.run,
+		done = {},
+	}
 	seat.fired, seat.run = {}, {}
 	if seat.player.UserId == 7 then
 		answer.done = done
