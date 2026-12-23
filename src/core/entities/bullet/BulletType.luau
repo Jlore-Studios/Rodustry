@@ -610,11 +610,7 @@ function BulletType.hitEntity(self: BulletType, b: any, entity: any, health: num
 
 	if unit then
 		if entity.type.knockbackMultiplier > 0 then
-			Tmp.v3
-				:set(entity)
-				:sub(b)
-				:nor()
-				:scl(f32(f32(self.knockback * 80) * entity.type.knockbackMultiplier))
+			Tmp.v3:set(entity):sub(b):nor():scl(f32(f32(self.knockback * 80) * entity.type.knockbackMultiplier))
 			if self.impact then
 				Tmp.v3:setAngle(f32(b:rotation() + (if self.knockback < 0 then 180 else 0)))
 			end
@@ -998,9 +994,7 @@ function BulletType.updateWeaving(self: BulletType, b: any)
 		local toward = Tmp.v1:set(b.owner):sub(b)
 		local outside = f32(f32(toward:len() - self.circleShooterRadius) / self.circleShooterRadiusSmooth)
 		toward:rotate(f32(90 * Mathf.lerp(0, 1, f32(1 - Mathf.clamp(outside)))))
-		b.vel
-			:add(toward:limit(f32(f32(self.speed * self.circleShooterRotateSpeed) * Time.delta)))
-			:limit(self.speed)
+		b.vel:add(toward:limit(f32(f32(self.speed * self.circleShooterRotateSpeed) * Time.delta))):limit(self.speed)
 	end
 end
 
@@ -1019,8 +1013,7 @@ local function trailEffect(self: BulletType, b: any)
 end
 
 function BulletType.updateTrailEffects(self: BulletType, b: any)
-	local canSpawn = self.trailMinVelocity <= 0
-		or b.vel:len2() >= f32(self.trailMinVelocity * self.trailMinVelocity)
+	local canSpawn = self.trailMinVelocity <= 0 or b.vel:len2() >= f32(self.trailMinVelocity * self.trailMinVelocity)
 
 	if self.trailChance > 0 and canSpawn then
 		if Mathf.chanceDelta(self.trailChance) then
@@ -1129,9 +1122,7 @@ function BulletType.createFull(
 	bullet.originX = x
 	bullet.originY = y
 	if not (aimX == -1 and aimY == -1) then
-		bullet.aimTile = if is(target, "BuildingComp")
-			then (target :: any).tile
-			else Vars.world:tileWorld(aimX, aimY)
+		bullet.aimTile = if is(target, "BuildingComp") then (target :: any).tile else Vars.world:tileWorld(aimX, aimY)
 	end
 	bullet.aimX = aimX
 	bullet.aimY = aimY

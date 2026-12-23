@@ -15,6 +15,7 @@ import arc.struct.*;
 import arc.util.*;
 import arc.util.pooling.*;
 import mindustry.*;
+import mindustry.ai.*;
 import mindustry.content.*;
 import mindustry.core.*;
 import mindustry.entities.*;
@@ -23,6 +24,7 @@ import mindustry.entities.units.*;
 import mindustry.game.*;
 import mindustry.game.EventType.*;
 import mindustry.gen.*;
+import mindustry.logic.*;
 import mindustry.type.*;
 import mindustry.world.*;
 import mindustry.world.blocks.environment.*;
@@ -56,6 +58,8 @@ public class VectorsBullets{
                     save(dir, "caps", caps());
                     save(dir, "predict", predict());
                     save(dir, "spill", spill());
+                    save(dir, "flight", flight());
+                    save(dir, "lines", lines());
                 }catch(Throwable t){
                     error[0] = t;
                 }
@@ -377,6 +381,37 @@ public class VectorsBullets{
             health -= amount;
         }
 
+        @Override
+        public void kill(){
+            dead = true;
+            log.add(row("killed", index));
+        }
+
+        /** Upstream's, without its event. */
+        @Override
+        public boolean collision(Bullet other){
+            float damage = other.type.buildingDamage(other);
+            log.add(row("collision", index, damage));
+            health -= damage;
+            return block != Blocks.thoriumReactor;
+        }
+
+        @Override
+        public void heal(float amount){
+            log.add(row("heal", index, amount));
+            health = Math.min(health + amount, maxHealth);
+        }
+
+        @Override
+        public void applyHealSuppression(float amount, arc.graphics.Color color){
+            log.add(row("suppress", index, amount));
+        }
+
+        @Override
+        public boolean wasRecentlyHealed(float duration){
+            return false;
+        }
+
         /** Upstream's asks the tile's block, which these tiles don't have. */
         @Override
         public float hitSize(){
@@ -424,7 +459,7 @@ public class VectorsBullets{
         units.clear();
         placed.clear();
         log.clear();
-        Time.time = 0f;
+        Time.setInternalTime(0);
         Time.delta = 1f;
         Time.clear();
     }
@@ -457,7 +492,7 @@ public class VectorsBullets{
         build.index = placed.size();
         build.block = block;
         build.team = team;
-        build.health = health;
+        build.health = build.maxHealth = health;
         build.tile = Vars.world.tile(x, y);
         build.x = x * 8 + block.offset;
         build.y = y * 8 + block.offset;
@@ -876,6 +911,474 @@ public class VectorsBullets{
         Bullets.fireball = fireball;
         Bullets.spaceLiquid = spaceLiquid;
         emptyWorld(3, 3);
+        return rows(cases);
+    }
+
+    // ---- bullets in flight ----
+
+    /** The buildings a search finds, by a plain look at each: the real indexer is the pathfinding lane's. */
+    static class PlainIndexer extends BlockIndexer{
+        @Override
+        public Building findEnemyTile(Team team, float x, float y, float range, Units.BuildingPriorityf priority, Boolf<Building> pred, Team source){
+            LoggedBuild best = null;
+            for(LoggedBuild b : placed){
+                if(b.team != team && b.team != Team.derelict && b.within(x, y, range) && pred.get(b)
+                    && (best == null || b.dst2(x, y) < best.dst2(x, y))) best = b;
+            }
+            return best;
+        }
+
+        @Override
+        public boolean eachBlock(Team team, float x, float y, float range, Boolf<Building> pred, Cons<Building> cons){
+            boolean any = false;
+            for(LoggedBuild b : placed){
+                if((team == null || b.team == team) && b.within(x, y, range) && pred.get(b)){
+                    any = true;
+                    cons.get(b);
+                }
+            }
+            return any;
+        }
+    }
+
+    /** Sets a field and records it, as [kind, name, value]. */
+    static void put(BulletType type, List<String> out, String name, Object value) throws Exception{
+        Field field = BulletType.class.getField(name);
+        String kind;
+        Object shown = value;
+        if(value instanceof Float) kind = "f";
+        else if(value instanceof Integer) kind = "i";
+        else if(value instanceof Boolean) kind = "b";
+        else if(value instanceof StatusEffect e){ kind = "status"; shown = e.name; }
+        else if(value instanceof Liquid l){ kind = "liquid"; shown = l.name; }
+        else throw new IllegalArgumentException(name);
+        field.set(type, value);
+        out.add(row(kind, name, shown));
+    }
+
+    /** One of each kind of thing a bullet type can do, each by its own chance. sub is how deep in other types it is. */
+    static Raw randomType(BulletType t, Rand rand, int sub) throws Exception{
+        List<String> f = new ArrayList<>();
+        put(t, f, "speed", rand.chance(0.1) ? 0f : rand.random(0.5f, 9f));
+        put(t, f, "damage", rand.random(1f, 60f));
+        put(t, f, "lifetime", sub > 0 ? rand.random(3f, 15f) : rand.random(8f, 50f));
+        put(t, f, "hitSize", rand.random(1f, 14f));
+        if(rand.chance(0.25)) put(t, f, "drag", rand.random(0.2f));
+        if(rand.chance(0.15)) put(t, f, "accel", rand.range(0.2f));
+        if(rand.chance(0.4)){
+            put(t, f, "pierce", true);
+            put(t, f, "pierceBuilding", rand.chance(0.6));
+            if(rand.chance(0.6)) put(t, f, "pierceCap", rand.random(1, 4));
+            if(rand.chance(0.4)) put(t, f, "pierceDamageFactor", rand.random(0.02f));
+            if(rand.chance(0.2)) put(t, f, "removeAfterPierce", false);
+            if(rand.chance(0.3)) put(t, f, "pierceFragCap", rand.random(2));
+        }
+        if(rand.chance(0.1)) put(t, f, "collides", false);
+        if(rand.chance(0.15)) put(t, f, "collidesAir", false);
+        if(rand.chance(0.15)) put(t, f, "collidesGround", false);
+        if(rand.chance(0.1)) put(t, f, "collidesTiles", false);
+        if(rand.chance(0.2)) put(t, f, "collidesTeam", true);
+        if(rand.chance(0.12)){
+            put(t, f, "sticky", true);
+            put(t, f, "stickyExtraLifetime", rand.random(20f));
+        }
+        if(rand.chance(0.3)) put(t, f, "hitUnder", true);
+        if(rand.chance(0.1)) put(t, f, "collideFloor", true);
+        if(rand.chance(0.2)) put(t, f, "collideTerrain", true);
+        if(rand.chance(0.15)) put(t, f, "laserBullet", true);
+        if(rand.chance(0.4)) put(t, f, "knockback", rand.range(4f));
+        if(rand.chance(0.3)) put(t, f, "impact", true);
+        if(rand.chance(0.4)){
+            put(t, f, "status", rand.chance(0.5) ? StatusEffects.burning : StatusEffects.wet);
+            put(t, f, "statusDuration", rand.random(5f, 300f));
+            put(t, f, "statusChance", rand.random(0.3f, 1f));
+        }
+        if(rand.chance(0.3)){
+            put(t, f, "splashDamage", rand.random(40f));
+            put(t, f, "splashDamageRadius", rand.random(4f, 50f));
+            put(t, f, "splashDamagePierce", rand.chance(0.3));
+            put(t, f, "scaledSplashDamage", rand.chance(0.5));
+        }
+        if(rand.chance(0.35)){
+            put(t, f, "homingPower", rand.random(0.3f));
+            put(t, f, "homingRange", rand.random(20f, 140f));
+            put(t, f, "homingDelay", rand.random(-5f, 8f));
+        }
+        if(rand.chance(0.12)) put(t, f, "followAimSpeed", rand.random(8f));
+        if(rand.chance(0.2)){
+            put(t, f, "weaveMag", rand.random(4f));
+            put(t, f, "weaveScale", rand.random(1f, 9f));
+            put(t, f, "weaveRandom", rand.chance(0.6));
+        }
+        if(rand.chance(0.1)) put(t, f, "rotateSpeed", rand.range(6f));
+        if(rand.chance(0.12)){
+            put(t, f, "circleShooter", true);
+            put(t, f, "circleShooterRadius", rand.random(5f, 40f));
+            put(t, f, "circleShooterRadiusSmooth", rand.random(2f, 20f));
+            put(t, f, "circleShooterRotateSpeed", rand.random(1f));
+        }
+        if(rand.chance(0.12)){
+            put(t, f, "lightning", rand.random(1, 2));
+            put(t, f, "lightningDamage", rand.chance(0.5) ? -1f : rand.random(20f));
+            put(t, f, "lightningLength", rand.random(3, 9));
+            put(t, f, "lightningLengthRand", rand.random(4));
+            put(t, f, "lightningCone", rand.random(360f));
+            put(t, f, "lightningAngle", rand.random(40f));
+        }
+        if(rand.chance(0.15)){
+            put(t, f, "puddles", rand.random(1, 3));
+            put(t, f, "puddleRange", rand.random(12f));
+            put(t, f, "puddleAmount", rand.random(2f, 30f));
+            put(t, f, "puddleLiquid", rand.chance(0.5) ? Liquids.water : Liquids.oil);
+        }
+        if(rand.chance(0.12)){
+            put(t, f, "incendAmount", rand.random(1, 3));
+            put(t, f, "incendSpread", rand.random(4f, 20f));
+            put(t, f, "incendChance", rand.random(0.4f, 1f));
+        }
+        if(rand.chance(0.12)) put(t, f, "makeFire", true);
+        if(rand.chance(0.25)){
+            if(rand.chance(0.7)) put(t, f, "healPercent", rand.random(20f));
+            if(rand.chance(0.5)) put(t, f, "healAmount", rand.random(20f));
+            put(t, f, "collidesTeam", rand.chance(0.9));
+        }
+        if(rand.chance(0.2)) put(t, f, "lifesteal", rand.random(1f));
+        if(rand.chance(0.15)) put(t, f, "pierceArmor", true);
+        if(rand.chance(0.2)) put(t, f, "armorMultiplier", rand.random(2f));
+        if(rand.chance(0.15)) put(t, f, "maxDamageFraction", rand.random(0.3f));
+        if(rand.chance(0.3)) put(t, f, "buildingDamageMultiplier", rand.random(2f));
+        if(rand.chance(0.05)) put(t, f, "killShooter", true);
+        if(rand.chance(0.05)) put(t, f, "instantDisappear", true);
+        if(rand.chance(0.3)) put(t, f, "keepVelocity", false);
+        if(rand.chance(0.3)) put(t, f, "scaleKeepVelocity", true);
+        if(rand.chance(0.2)){
+            put(t, f, "velocityScaleRandMin", rand.random(0.5f, 1f));
+            put(t, f, "velocityScaleRandMax", rand.random(1f, 1.5f));
+        }
+        if(rand.chance(0.2)){
+            put(t, f, "lifeScaleRandMin", rand.random(0.5f, 1f));
+            put(t, f, "lifeScaleRandMax", rand.random(1f, 1.5f));
+        }
+        if(rand.chance(0.1)) put(t, f, "createChance", rand.random(0.4f, 1f));
+        if(rand.chance(0.05)) put(t, f, "ignoreSpawnAngle", true);
+        if(rand.chance(0.2)) put(t, f, "randomAngleOffset", rand.random(20f));
+        if(rand.chance(0.2)) put(t, f, "angleOffset", rand.range(30f));
+        if(rand.chance(0.15)) put(t, f, "setDefaults", false);
+        if(rand.chance(0.15)) put(t, f, "despawnHit", true);
+        if(rand.chance(0.1)){
+            put(t, f, "suppressionRange", rand.random(20f, 90f));
+            put(t, f, "suppressionDuration", rand.random(200f));
+        }
+        if(rand.chance(0.2)){
+            put(t, f, "trailChance", rand.random(1f));
+            put(t, f, "trailSpread", rand.random(4f));
+            put(t, f, "trailMinVelocity", rand.random(4f));
+        }
+        if(rand.chance(0.2)){
+            put(t, f, "trailInterval", rand.random(1f, 6f));
+            put(t, f, "trailSpread", rand.random(4f));
+        }
+        if(sub < 2){
+            if(rand.chance(0.3)){
+                put(t, f, "fragBullets", rand.random(1, 4));
+                put(t, f, "fragRandomSpread", rand.random(360f));
+                put(t, f, "fragSpread", rand.random(40f));
+                put(t, f, "fragAngle", rand.random(40f));
+                put(t, f, "fragVelocityMin", rand.random(0.2f, 1f));
+                put(t, f, "fragVelocityMax", rand.random(1f, 2f));
+                put(t, f, "fragLifeMin", rand.random(0.2f, 1f));
+                put(t, f, "fragLifeMax", rand.random(1f, 2f));
+                put(t, f, "fragOffsetMin", rand.random(4f));
+                put(t, f, "fragOffsetMax", rand.random(4f, 9f));
+                put(t, f, "fragOnHit", rand.chance(0.8));
+                put(t, f, "fragOnDespawn", rand.chance(0.8));
+                put(t, f, "fragOnAbsorb", rand.chance(0.6));
+                put(t, f, "delayFrags", rand.chance(0.4));
+                f.add(row("bullet", "fragBullet", randomType(t.fragBullet = new BulletType(), rand, sub + 1)));
+            }
+            if(rand.chance(0.12)){
+                put(t, f, "bulletInterval", rand.random(2f, 12f));
+                put(t, f, "intervalBullets", rand.random(1, 3));
+                put(t, f, "intervalRandomSpread", rand.random(360f));
+                put(t, f, "intervalSpread", rand.random(40f));
+                put(t, f, "intervalAngle", rand.random(40f));
+                put(t, f, "intervalDelay", rand.random(-4f, 9f));
+                f.add(row("bullet", "intervalBullet", randomType(t.intervalBullet = new BulletType(), rand, 2)));
+            }
+            if(rand.chance(0.1)){
+                put(t, f, "spawnBulletRandomSpread", rand.random(60f));
+                BulletType spawned = new BulletType();
+                f.add(row("spawn", "spawnBullets", randomType(spawned, rand, 2)));
+                t.spawnBullets.add(spawned);
+            }
+            if(rand.chance(0.3) && t.lightning > 0){
+                f.add(row("bullet", "lightningType", randomType(t.lightningType = new BulletType(), rand, 2)));
+            }
+        }
+        t.init();
+        return new Raw("[" + String.join(",", f) + "]");
+    }
+
+    static int bulletId;
+
+    /** Every bullet that flies; past the first ten, only how many. */
+    static Raw bulletState() throws Exception{
+        StringJoiner join = new StringJoiner(",", "[", "]");
+        join.add("" + Groups.bullet.size());
+        int i = 0;
+        for(Bullet b : Groups.bullet){
+            if(i++ >= 10) break;
+            join.add(row(b.id - bulletId, b.team.id, b.x, b.y, b.vel.x, b.vel.y, b.rotation(), b.time, b.lifetime, b.damage,
+                b.hit, b.absorbed, b.frags, b.collided.size, indexOf(b.stickyTarget), indexOf(b.owner), indexOf(b.shooter)));
+        }
+        return new Raw(join.toString());
+    }
+
+    static Raw spilled(){
+        float amount = 0f;
+        int puddles = 0, fires = 0;
+        for(Tile tile : Vars.world.tiles){
+            Puddle p = Puddles.get(tile);
+            if(p != null){
+                puddles++;
+                amount += p.amount;
+            }
+            if(Fires.get(tile) != null) fires++;
+        }
+        return new Raw(row(puddles, amount, fires));
+    }
+
+    static List<String> furnish(Rand rand, int maxUnits, int maxBuilds){
+        UnitType[] types = {UnitTypes.dagger, UnitTypes.flare, UnitTypes.fortress, UnitTypes.crawler};
+        Block[] blocks = {Blocks.copperWall, Blocks.copperWallLarge, Blocks.thoriumReactor, Blocks.plastaniumWall, Blocks.conveyor};
+        Team[] sides = {Team.sharded, Team.crux, Team.crux, Team.malis};
+        List<String> start = new ArrayList<>();
+        int count = rand.random(1, maxUnits);
+        for(int i = 0; i < count; i++){
+            UnitType t = types[rand.random(types.length - 1)];
+            Team team = sides[i < 2 ? i : rand.random(3)];
+            float x = rand.random(128f), y = rand.random(128f), hitSize = rand.random(5f, 24f);
+            float health = rand.chance(0.3) ? rand.random(60f) : rand.random(200f, 2000f), elevation = rand.chance(0.3) ? 1f : 0f;
+            LoggedUnit u = addUnit(t, team, x, y, elevation, hitSize, health);
+            u.vel.set(rand.range(2f), rand.range(2f));
+            u.armor = rand.chance(0.5) ? 0f : rand.random(12f);
+            u.shield = rand.chance(0.7) ? 0f : rand.random(50f);
+            u.rotation = rand.random(360f);
+            u.aimX = rand.random(128f);
+            u.aimY = rand.random(128f);
+            u.maxHealth = health * rand.random(1f, 2f);
+            u.damageMultiplier = rand.chance(0.7) ? 1f : rand.random(0.5f, 2f);
+            start.add(row("unit", t.name, team.id, x, y, elevation, hitSize, health, u.vel.x, u.vel.y, u.armor, u.shield, u.rotation,
+                u.aimX, u.aimY, u.maxHealth, u.damageMultiplier));
+        }
+        count = rand.random(maxBuilds);
+        for(int i = 0; i < count; i++){
+            Block block = blocks[rand.random(blocks.length - 1)];
+            Team team = sides[rand.random(3)];
+            int x = rand.random(15), y = rand.random(15);
+            float health = rand.random(5f, 400f), maxHealth = rand.chance(0.5) ? health : health * 1.5f;
+            addBuild(block, team, x, y, health).maxHealth = maxHealth;
+            start.add(row("build", block.name, team.id, x, y, health, maxHealth));
+        }
+        for(int i = rand.random(4); i > 0; i--){
+            int x = rand.random(15), y = rand.random(15);
+            if(Vars.world.tile(x, y).build != null) continue;
+            boolean wall = rand.chance(0.6);
+            Vars.world.tiles.set(x, y, new Tile(x, y, wall ? Blocks.stone : Blocks.space, Blocks.air, wall ? Blocks.stoneWall : Blocks.air));
+            start.add(row("tile", x, y, wall));
+        }
+        return start;
+    }
+
+    static void buildingTrees(){
+        for(Team team : teams){
+            var tree = new QuadTree<Building>(Vars.world.getQuadBounds(new Rect()));
+            for(LoggedBuild b : placed) if(b.team == team) tree.insert(b);
+            team.data().buildingTree = tree;
+        }
+    }
+
+    /** Each case its own ids and its own lightning, whatever the ones before made. */
+    static void freshIds(int c) throws Exception{
+        Groups.updatePooling();
+        // each pool exists once one was made, so the supplier here is never kept
+        Bullet.create();
+        Puddle.create();
+        Fire.create();
+        Pools.get(Bullet.class, Bullet::create).clear();
+        Pools.get(Puddle.class, Puddle::create).clear();
+        Pools.get(Fire.class, Fire::create).clear();
+        Field last = EntityGroup.class.getDeclaredField("lastId");
+        last.setAccessible(true);
+        last.set(null, bulletId = (c + 1) * 100000);
+        Field seeds = Lightning.class.getDeclaredField("lastSeed");
+        seeds.setAccessible(true);
+        seeds.set(null, 0);
+        Mathf.rand.setSeed(c);
+    }
+
+    static Object owner(Rand rand){
+        int kind = rand.random(5);
+        if(kind == 0) return null;
+        if(kind == 1 && !placed.isEmpty()) return placed.get(rand.random(placed.size() - 1));
+        return units.get(rand.random(units.size() - 1));
+    }
+
+    static Bullet shoot(BulletType type, Rand rand, List<String> out) throws Exception{
+        Object from = owner(rand);
+        Entityc owner = (Entityc)from;
+        Team team = teams[rand.random(1)];
+        float x = rand.random(128f), y = rand.random(128f), angle = rand.random(-90f, 400f), damage = rand.chance(0.3) ? -1f : rand.random(40f);
+        float velocity = rand.random(0.5f, 1.5f), life = rand.random(0.5f, 1.5f);
+        float aimX = rand.random(128f), aimY = rand.random(128f);
+        int form = rand.random(9);
+        if(form == 0 && from == null) form = 1;
+        Object target = rand.chance(0.4) && !placed.isEmpty() ? placed.get(rand.random(placed.size() - 1)) : null;
+        Mover mover = b -> b.moveRelative(0.25f, 0.5f);
+        Bullet made = switch(form){
+            case 0 -> type.create((Teamc)from, x, y, angle);
+            case 1 -> type.create(owner, team, x, y, angle);
+            case 2 -> type.create(owner, team, x, y, angle, velocity);
+            case 3 -> type.create(owner, team, x, y, angle, velocity, life);
+            case 4 -> type.create(owner, team, x, y, angle, velocity, life, mover);
+            case 5 -> type.create(owner, team, x, y, angle, damage, velocity, life, null);
+            case 6 -> type.create(owner, team, x, y, angle, damage, velocity, life, null, mover);
+            case 7 -> type.create(owner, team, x, y, angle, damage, velocity, life, null, null, aimX, aimY);
+            case 8 -> type.create(owner, units.get(0), team, x, y, angle, damage, velocity, life, null, null, aimX, aimY);
+            default -> type.create(owner, null, team, x, y, angle, damage, velocity, life, null, mover, aimX, aimY, (Teamc)target);
+        };
+        out.add(row("shoot", form, indexOf(from), team.id, x, y, angle, damage, velocity, life, aimX, aimY, indexOf(target), made != null));
+        return made;
+    }
+
+    static String flight() throws Exception{
+        Rand rand = new Rand(seed + 5);
+        List<String> cases = new ArrayList<>();
+        BlockIndexer indexer = Vars.indexer;
+        Vars.indexer = new PlainIndexer();
+        LAccess[] sensed = {LAccess.rotation, LAccess.health, LAccess.maxHealth, LAccess.x, LAccess.y, LAccess.velocityX, LAccess.velocityY,
+            LAccess.dead, LAccess.team, LAccess.range, LAccess.shootX, LAccess.shootY, LAccess.speed, LAccess.size, LAccess.bulletLifetime,
+            LAccess.bulletTime, LAccess.color, LAccess.ammo};
+        LAccess[] set = {LAccess.health, LAccess.x, LAccess.y, LAccess.velocityX, LAccess.velocityY, LAccess.rotation, LAccess.team,
+            LAccess.speed, LAccess.bulletLifetime, LAccess.bulletTime, LAccess.ammo};
+        for(int c = 0; c < 220; c++){
+            emptyWorld(16, 16);
+            if(c % 4 == 1){
+                Vars.state.rules.unitDamageMultiplier = 1.3f;
+                Vars.state.rules.blockDamageMultiplier = 0.7f;
+            }
+            List<String> start = furnish(rand, 7, 14);
+            Groups.unit.updatePhysics();
+            Vars.state.teams.updateTeamStats();
+            buildingTrees();
+            BulletType type = new BulletType();
+            Raw fields = randomType(type, rand, 0);
+            freshIds(c);
+            List<String> ops = new ArrayList<>();
+            int steps = rand.random(14, 30);
+            for(int i = 0; i < steps; i++){
+                List<String> did = new ArrayList<>();
+                Time.delta = c % 3 == 0 ? rand.random(0.4f, 2.5f) : 1f;
+                if(i < 2 || rand.chance(0.12)) shoot(type, rand, did);
+                if(rand.chance(0.12) && Groups.bullet.size() > 0){
+                    Bullet b = Groups.bullet.index(rand.random(Math.min(Groups.bullet.size(), 10) - 1));
+                    int at = -1, n = 0;
+                    for(Bullet other : Groups.bullet){ if(other == b) at = n; n++; }
+                    int what = rand.random(9);
+                    float value = rand.random(1f, 30f);
+                    switch(what){
+                        case 0 -> b.absorb();
+                        case 1 -> b.remove();
+                        case 2 -> b.keepAlive = true;
+                        case 3 -> b.turn(value / 40f, -value / 60f);
+                        case 4 -> b.rotation(value * 9f);
+                        case 5 -> b.setProp(LAccess.team, (Object)Team.crux);
+                        default -> {
+                            what = 6;
+                            int which = rand.random(set.length - 1);
+                            did.add(row("set", which, at, (float)(int)value));
+                            b.setProp(set[which], (double)(int)value);
+                        }
+                    }
+                    StringJoiner sense = new StringJoiner(",", "[", "]");
+                    for(LAccess l : sensed) sense.add("\"" + Long.toHexString(Double.doubleToRawLongBits(b.sense(l))) + "\"");
+                    if(what != 6) did.add(row("do", what, at, value));
+                    did.add(row("sense", new Raw(sense.toString())));
+                }
+                for(LoggedUnit u : units){
+                    u.set(u.x + u.vel.x * Time.delta, u.y + u.vel.y * Time.delta);
+                    u.rotation += 2f;
+                }
+                // Groups.update(), without what the units and puddles do by themselves
+                Groups.updatePooling();
+                Groups.bullet.updatePhysics();
+                Groups.unit.updatePhysics();
+                Vars.state.teams.updateTeamStats();
+                Groups.bullet.update();
+                Groups.bullet.collide();
+                Time.update();
+                ops.add(row(Time.delta, new Raw("[" + String.join(",", did) + "]"), takeLog(), bulletState(), unitsAndBuilds(), spilled(), (int)(Mathf.rand.seed0 ^ Mathf.rand.seed1)));
+            }
+            cases.add("{\"start\":[" + String.join(",", start) + "],\"type\":" + fields.text + ",\"ops\":[\n" + String.join(",\n", ops) + "]}");
+        }
+        Vars.indexer = indexer;
+        Groups.clear();
+        return rows(cases);
+    }
+
+    /** Damage's lines: what a laser reaches, and what it hits on the way. */
+    static String lines() throws Exception{
+        Rand rand = new Rand(seed + 6);
+        List<String> cases = new ArrayList<>();
+        BlockIndexer indexer = Vars.indexer;
+        Vars.indexer = new PlainIndexer();
+        for(int c = 0; c < 110; c++){
+            emptyWorld(16, 16);
+            List<String> start = furnish(rand, 9, 24);
+            Groups.unit.updatePhysics();
+            Vars.state.teams.updateTeamStats();
+            buildingTrees();
+            BulletType type = new BulletType();
+            Raw fields = randomType(type, rand, 1);
+            type.laserAbsorb = c % 4 != 3;
+            freshIds(c + 1000);
+            List<String> ops = new ArrayList<>();
+            for(int i = 0; i < 12; i++){
+                List<String> did = new ArrayList<>();
+                Bullet b = shoot(type, rand, did);
+                float x = rand.random(128f), y = rand.random(128f), angle = rand.random(360f), length = rand.random(4f, 150f);
+                boolean large = rand.chance(0.5), laser = rand.chance(0.6);
+                int cap = rand.chance(0.4) ? -1 : rand.random(1, 5), kind = rand.random(9);
+                float result = 0f;
+                if(b != null){
+                    if(kind < 6){
+                        b.set(x, y);
+                        b.rotation(angle);
+                    }
+                    switch(kind){
+                        case 0 -> result = Damage.findLaserLength(b, length);
+                        case 1 -> result = Damage.findLength(b, length, laser, cap);
+                        case 2 -> result = Damage.findPierceLength(b, cap, length);
+                        case 3 -> result = Damage.findPierceLength(b, cap, laser, length);
+                        case 4 -> result = Damage.collideLaser(b, length, large, laser, -1);
+                        case 5 -> result = Damage.collideLaser(b, length, large, laser, cap);
+                        case 6 -> Damage.collideLine(b, b.team, x, y, angle, length);
+                        case 7 -> {
+                            if(large) Damage.collideLine(b, b.team, x, y, angle, length, large);
+                            else Damage.collideLine(b, b.team, x, y, angle, length, true, laser);
+                        }
+                        case 8 -> Damage.collideLine(b, b.team, x, y, angle, length, large, laser, cap);
+                        default -> Damage.collidePoint(b, b.team, Fx.none, x, y);
+                    }
+                }
+                Groups.updatePooling();
+                Time.update();
+                ops.add(row(kind, x, y, angle, length, large, laser, cap, result, b == null ? 0f : b.fdata, new Raw("[" + String.join(",", did) + "]"), takeLog(), bulletState(), unitsAndBuilds(), spilled(), (int)(Mathf.rand.seed0 ^ Mathf.rand.seed1)));
+            }
+            cases.add("{\"start\":[" + String.join(",", start) + "],\"type\":" + fields.text + ",\"laserAbsorb\":" + (type.laserAbsorb ? 1 : 0) + ",\"ops\":[\n" + String.join(",\n", ops) + "]}");
+        }
+        Vars.indexer = indexer;
+        Groups.clear();
         return rows(cases);
     }
 }

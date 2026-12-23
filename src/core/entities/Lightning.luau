@@ -19,7 +19,6 @@ local Num = require("../java/Num")
 local Rand = require("../arc/math/Rand")
 local Rect = require("../arc/math/geom/Rect")
 local Seq = require("../arc/struct/Seq")
-local Team = require("../game/Team")
 local Units = require("./Units")
 local Vec2 = require("../arc/math/geom/Vec2")
 
@@ -90,11 +89,7 @@ local function createLightningInternal(
 				World.toTile(to:getY()),
 				function(wx: number, wy: number): boolean
 					local tile = Vars.world:tile(wx, wy)
-					if
-						tile ~= nil
-						and (tile.build ~= nil and tile.build:isInsulated())
-						and tile:team() ~= team
-					then
+					if tile ~= nil and (tile.build ~= nil and tile.build:isInsulated()) and tile:team() ~= team then
 						bhit = true
 						--snap it instead of removing
 						lines:get(lines.size - 1):set(wx * Vars.tilesize, wy * Vars.tilesize)
@@ -114,10 +109,7 @@ local function createLightningInternal(
 			Units.nearbyEnemies(team, rect, function(u: any)
 				if
 					not hit:contains(u.id)
-					and (
-						hitter == nil
-						or u:checkTarget(hitter.type.collidesAir, hitter.type.collidesGround)
-					)
+					and (hitter == nil or u:checkTarget(hitter.type.collidesAir, hitter.type.collidesGround))
 				then
 					entities:add(u)
 				end
@@ -150,16 +142,7 @@ local function nextSeed(): number
 	return seed
 end
 
-function Lightning.create(
-	a: any,
-	b: any,
-	c: any,
-	d: number,
-	e: number,
-	f: number,
-	g: number,
-	length: number?
-)
+function Lightning.create(a: any, b: any, c: any, d: number, e: number, f: number, g: number, length: number?)
 	if length ~= nil then
 		-- (bulletCreated, team, color, damage, x, y, targetAngle, length)
 		createLightningInternal(nil, a, nextSeed(), b, c, d, e, f, g, length)

@@ -301,12 +301,9 @@ function BulletComp.checkUnderBuild(entity: any, build: any, x: number, y: numbe
 		--same team has no 'under build' mechanics
 		or build.team == entity.team
 		--a piercing bullet overshot the aim tile, it's fine to hit things now
-		or (
-			entity.type.pierce
-			and aimTile ~= nil
-			and Mathf.dst(x, y, entity.originX, entity.originY)
-				> f32(aimTile:dst(entity.originX, entity.originY) + 2)
-		)
+		or (entity.type.pierce and aimTile ~= nil and Mathf.dst(x, y, entity.originX, entity.originY) > f32(
+			aimTile:dst(entity.originX, entity.originY) + 2
+		))
 		--there was nothing to aim at
 		or (entity.aimX == -1 and entity.aimY == -1)
 end
@@ -328,11 +325,9 @@ function BulletComp.tileRaycast(entity: any, x1: number, y1: number, x2: number,
 			local tile = world:tile(x, y)
 			if
 				type_.collideFloor
-					and (
-						tile == nil
-						or tile:floor():hasSurface()
-						or tile:block() ~= (require :: any)("../../content/Blocks").air
-					)
+					and (tile == nil or tile:floor():hasSurface() or tile:block() ~= (require :: any)(
+						"../../content/Blocks"
+					).air)
 				or type_.collideTerrain
 					and tile ~= nil
 					and (require :: any)("../../world/blocks/environment/StaticWall").instanceOf(tile:block())
@@ -522,7 +517,7 @@ end
 function BulletComp.setPropContent(_entity: any, _content: any, _value: number) end
 
 function BulletComp.setPropObject(entity: any, prop: any, value: any)
-	if prop == LAccess.team and Team.instanceOf(value) then
+	if prop == LAccess.team and getmetatable(value) == Team then
 		entity.team = value
 	end
 end

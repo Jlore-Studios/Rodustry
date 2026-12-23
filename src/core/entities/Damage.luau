@@ -281,7 +281,7 @@ function Damage.findLength(b: any, length: number, laser: boolean, pierceCap: nu
 end
 
 function Damage.findLaserLength(b: any, length: number): number
-	vec:trnsExact(b.rotation, length)
+	vec:trnsExact(b:rotation(), length)
 
 	furthest = nil
 
@@ -308,7 +308,7 @@ function Damage.findPierceLength(b: any, pierceCap: number, a: any, c: number?):
 	if c == nil then
 		laser, length = b.type.laserAbsorb, a
 	end
-	vec:trnsExact(b.rotation, length)
+	vec:trnsExact(b:rotation(), length)
 	rect:setPosition(b.x, b.y):setSize(vec.x, vec.y):normalize():grow(3)
 
 	maxDst = math.huge
@@ -373,7 +373,7 @@ end
 function Damage.collideLaser(b: any, length: number, large: boolean, laser: boolean, pierceCap: number): number
 	local resultLength = Damage.findPierceLength(b, pierceCap, laser, length)
 
-	Damage.collideLine(b, b.team, b.x, b.y, b.rotation, resultLength, large, laser, pierceCap)
+	Damage.collideLine(b, b.team, b.x, b.y, b:rotation(), resultLength, large, laser, pierceCap)
 
 	b.fdata = resultLength
 
@@ -522,20 +522,14 @@ function Damage.linecast(hitter: any, x: number, y: number, angle: number, lengt
 
 	if hitter.type.collidesGround then
 		local world = vars().world
-		worldClass().raycastEachWorld(
-			x,
-			y,
-			f32(x + vec.x),
-			f32(y + vec.y),
-			function(cx: number, cy: number): boolean
-				local tile = world:build(cx, cy)
-				if tile ~= nil and tile.team ~= hitter.team then
-					tmpBuilding = tile
-					return true
-				end
-				return false
+		worldClass().raycastEachWorld(x, y, f32(x + vec.x), f32(y + vec.y), function(cx: number, cy: number): boolean
+			local tile = world:build(cx, cy)
+			if tile ~= nil and tile.team ~= hitter.team then
+				tmpBuilding = tile
+				return true
 			end
-		)
+			return false
+		end)
 	end
 
 	rect:setPosition(x, y):setSize(vec.x, vec.y)
@@ -710,11 +704,8 @@ local function damageArea(
 		local dead = unit.dead
 
 		local dist = unit:dst(x, y)
-		local amount = calculateDamage(
-			if scaled then Num.max(0, f32(dist - f32(unit.type.hitSize / 2))) else dist,
-			radius,
-			damage
-		)
+		local amount =
+			calculateDamage(if scaled then Num.max(0, f32(dist - f32(unit.type.hitSize / 2))) else dist, radius, damage)
 		if armorMult ~= 1 then
 			unit:damageArmorMult(amount, armorMult)
 		else
@@ -731,9 +722,7 @@ local function damageArea(
 		end
 		--TODO better velocity displacement
 		local dst = vec:set(f32(unit.x - x), f32(unit.y - y)):len()
-		unit.vel:add(
-			vec:setLength(f32(f32((if radius > 0 then f32(1 - f32(dst / radius)) else 1) * 2) / unit:mass()))
-		)
+		unit.vel:add(vec:setLength(f32(f32((if radius > 0 then f32(1 - f32(dst / radius)) else 1) * 2) / unit:mass())))
 
 		if complete and damage >= 9999999 and unit:isPlayer() then
 			Events.fire(EventType.Trigger.exclusionDeath)
@@ -834,9 +823,8 @@ function Damage.tileDamage(team: any?, tx: number, ty: number, baseRadius: numbe
 				if build ~= nil and build.team ~= team then
 					--damage dealt at circle edge
 					local edgeScale = f32(0.6)
-					local mult = f32(
-						f32(f32(1 - f32(Mathf.dst2(startX, startY, x, y) / rad2)) + edgeScale) / f32(1 + edgeScale)
-					)
+					local mult =
+						f32(f32(f32(1 - f32(Mathf.dst2(startX, startY, x, y) / rad2)) + edgeScale) / f32(1 + edgeScale))
 					local next = f32(f32(damage * mult) - dealt)
 					--register damage dealt
 					local p = Point2.pack(startX, startY)
