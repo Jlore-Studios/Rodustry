@@ -2,8 +2,8 @@
 -- Rodustry: original file (GPL-3.0).
 -- Floor and its data-only kin (src/core/world/blocks/environment/): Floor's defaults and constructor forms, its
 -- variant math, its damage/deep/surface predicates, its wall and decoration lookup in init, and the defaults of
--- OverlayFloor, AirBlock, EmptyFloor, SpawnBlock, RemoveOre, RemoveWall and ShallowLiquid. Rendering, Tile, World
--- and UI paths error "not yet ported"; the content check holds the base game's entries after init.
+-- OverlayFloor, AirBlock, EmptyFloor, SpawnBlock, RemoveOre, RemoveWall and ShallowLiquid. Rendering and
+-- UI paths error "not yet ported"; the content check holds the base game's entries after init.
 
 local assert = require("../../../../assert")
 local AirBlock = require("../../../../../src/core/world/blocks/environment/AirBlock")
@@ -162,15 +162,12 @@ return {
 		assert.equal(state.data, 0)
 	end,
 
-	["OverlayFloor is Floor without color, and its wall-ore gate reads the Tile"] = function()
+	["OverlayFloor is Floor without color, and places anywhere unless it is a wall ore"] = function()
 		setup()
 		local ore = OverlayFloor.new("ore")
 		assert.equal(ore.useColor, false)
 		assert.equal(ore:canPlaceOn(nil, nil, 0), true, "not a wall ore places anywhere")
 		ore.wallOre = true
-		assert.errors(function()
-			ore:canPlaceOn(nil, nil, 0)
-		end, "OverlayFloor: not yet ported (Tile)")
 		assert.errors(function()
 			ore:drawBase(nil)
 		end, "OverlayFloor: not yet ported (rendering)")
@@ -183,14 +180,8 @@ return {
 		assert.equal(removeOre.inEditor, false)
 		assert.equal(removeOre:canReplace(nil), true)
 		assert.errors(function()
-			removeOre:canPlaceOn(nil, nil, 0)
-		end, "RemoveOre: not yet ported (Tile)")
-		assert.errors(function()
 			removeOre:drawPlan(nil, nil, false)
 		end, "RemoveOre: not yet ported (rendering)")
-		assert.errors(function()
-			removeOre:placeEnded(nil, nil, 0, nil)
-		end, "RemoveOre: not yet ported (Tile)")
 
 		local air = Vars.content:block("air")
 		local removeWall = RemoveWall.new("test-remove-wall")
