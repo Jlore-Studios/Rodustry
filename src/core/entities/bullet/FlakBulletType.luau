@@ -1,24 +1,23 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/FlakBulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data and the constructors; no entities.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the constructors are one.
 
 -- Flak: a proximity-fused shell.
 --
 -- The translation: FlakBulletType(speed, damage) and FlakBulletType() (1, 1) are new(speed?, damage?).
---
--- Partial (port/status.json): update, which primes off the bullet entity's neighbors, errors "not yet ported
--- (entities (M9))".
 local Fx = require("../../content/Fx")
+local Num = require("../../java/Num")
+local Time = require("../../arc/util/Time")
+local Tmp = require("../../arc/util/Tmp")
+local Units = require("../Units")
 local BasicBulletType = require("./BasicBulletType")
+
+local f32 = Num.f32
 
 local FlakBulletType = setmetatable({}, BasicBulletType)
 FlakBulletType.__index = FlakBulletType
 
 export type FlakBulletType = any
-
-local function notPorted(what: string): never
-	error(`FlakBulletType: not yet ported ({what})`, 3)
-end
 
 -- FlakBulletType(speed, damage), and FlakBulletType().
 function FlakBulletType.construct(self: FlakBulletType, speed: number?, damage: number?)
@@ -46,8 +45,34 @@ function FlakBulletType.new(speed: number?, damage: number?): FlakBulletType
 	return self
 end
 
-function FlakBulletType.update(_self: FlakBulletType, _b: any)
-	notPorted("entities (M9)")
+function FlakBulletType.update(self: FlakBulletType, b: any)
+	BasicBulletType.update(self, b)
+
+	--don't check for targets if primed to explode
+	if b.time >= self.flakDelay and b.fdata >= 0 and b:timer(2, self.flakInterval) then
+		local area = Tmp.r1:setSize(f32(self.explodeRange * 2)):setCenter(b.x, b.y)
+		Units.nearbyEnemies(b.team, area, function(unit: any)
+			--fdata < 0 means it's primed to explode
+			if
+				b.fdata < 0
+				or not unit:checkTarget(self.collidesAir, self.collidesGround)
+				or not unit:targetable(b.team)
+			then
+				return
+			end
+
+			if unit:within(b, f32(self.explodeRange + f32(unit.hitSize / 2))) then
+				--mark as primed
+				b.fdata = -1
+				Time.run(self.explodeDelay, function()
+					--explode
+					if b.fdata < 0 then
+						b.time = b.lifetime
+					end
+				end)
+			end
+		end)
+	end
 end
 
 function FlakBulletType.instanceOf(x: any): boolean
