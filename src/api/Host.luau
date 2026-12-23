@@ -275,6 +275,7 @@ function Host.leave(self: Host)
 	dropEffects(self)
 	Groups.clear()
 	Time.clear()
+	Time.delta = 1
 	self.drop()
 	local inside = take()
 	put(self.swapped)

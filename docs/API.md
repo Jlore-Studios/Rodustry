@@ -63,7 +63,7 @@ brings its maps.
 - `planets`: the planets whose content the world allows. Blocks and units that none of them has are banned: nobody can build
   or make one. What the map itself puts down isn't checked. Every planet's content if nil.
 - `packs`: content packs, a list of JSON texts ("Packs", below).
-- `seed`: a whole number, 0 to 4294967295 (1). The same seed, options and steps give the same game.
+- `seed`: a whole number, 0 to 4294967295 (1). The same seed, options, intents and steps give the same game.
 
 ## A world
 
@@ -71,7 +71,7 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 
 | Method | What it does |
 |---|---|
-| `step(ticks?)` | Runs that many updates (1). Sixty are a second. |
+| `step(ticks?, length?)` | Runs the game on by that many ticks (1), sixty of which are a second, in updates of `length` ticks each ("Steps", below). |
 | `join(options)`, `leave(id)`, `players()` | Lets a player in or out, and lists those who play. |
 | `packets(id)` | The bytes for a player's client since the last call ("Clients", below). |
 | `apply(id, intent)` | Does what a player asks, or says why not. |
@@ -95,6 +95,45 @@ Events have a `type` and the `tick` they came in:
 - `roundOver`, once a world: the `winner`, the `wave`, and `placements`, a list of places from first to last, each a list of
   teams. After the winner come the teams that still have a core, then those that are out, the last to go first. Teams that
   went in the same tick share a place. The world can still be stepped.
+
+### Steps
+
+`step` runs one update for each tick. A `length` of 2, 3 or 4 has each update take as many ticks at once, and the last what is
+left: `step(60, 4)` is a second in 15 updates, `step(3, 3)` one update of 3 ticks. Mindustry's own server does the same when it
+is late, up to 4 ticks (`Vars.maxDeltaServer`), and the port plays such updates as Mindustry does. A longer one costs little more
+than one of a tick, so it is how a server that is too slow keeps up:
+
+```lua
+-- The ticks that are due: 1 while it keeps up. What is later than 4 is lost.
+local due = math.min(ticksDue, 4)
+world:step(due, due)
+```
+
+- Everything the API tells counts ticks, however long the updates are: `tick`, `waveCountdown`, a round's `elapsed` and `left`.
+  What comes within an update has the tick it ends on, so a wave can come up to 3 ticks late.
+- **The same ticks in updates of another length are another game**, with another `hash()`. To play a game again, write down the
+  arguments of every `step` among the intents, in order, and give both back:
+
+```lua
+local record = {}
+local function step(ticks, length)
+	table.insert(record, { step = { ticks, length } })
+	world:step(ticks, length)
+end
+local function apply(player, intent)
+	table.insert(record, { player = player, intent = intent })
+	return world:apply(player, intent)
+end
+
+-- Later, in a world of the same options and seed. Who joins and leaves belongs in the record too.
+for _, entry in record do
+	if entry.step then
+		world:step(entry.step[1], entry.step[2])
+	else
+		world:apply(entry.player, entry.intent)
+	end
+end
+```
 
 ## Rounds: Hex PvP and Tower Defense
 

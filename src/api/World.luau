@@ -428,7 +428,7 @@ end
 
 -- Notes the teams that got their first core, and those that lost their last.
 local function watchTeams(world: Game)
-	local tick = now(world)
+	local at = now(world)
 	for _, team in teamsWithCores() do
 		if table.find(world.seen, team) == nil then
 			table.insert(world.seen, team)
@@ -448,8 +448,8 @@ local function watchTeams(world: Game)
 				known_ = known_ or gone.team == team
 			end
 			if not known_ then
-				table.insert(world.out, { team = team, tick = tick })
-				push(world, { type = "teamOut", tick = tick, team = team.name })
+				table.insert(world.out, { team = team, tick = at })
+				push(world, { type = "teamOut", tick = at, team = team.name })
 			end
 		end
 	end
@@ -676,6 +676,7 @@ local function start(world: Game, options: Options)
 	else
 		startMap(world, options)
 	end
+	world.ticks, world.update = Vars.state.updateId, Vars.state.updateId
 	serve()
 end
 
@@ -689,6 +690,7 @@ local function resume(world: Game, data: buffer, options: LoadOptions)
 	end)
 	Vars.state:set(GameState.State.playing)
 	world.seen = teamsWithCores()
+	world.ticks, world.update = Vars.state.updateId, Vars.state.updateId
 	serve()
 end
 
