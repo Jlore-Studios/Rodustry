@@ -664,12 +664,16 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 			end
 			same(`where {name} goes`, table.concat(row), op.out[i])
 		end
-	elseif kind == "begin" then
-		wake()
-		look(clock, fx, function()
-			Build.beginPlace(nil, block(op.block), Team.get(op.team), op.x, op.y, op.rot)
-		end)
-		settle()
+	elseif kind == "begin" or kind == "dropped" then
+		if kind == "begin" then
+			wake()
+			look(clock, fx, function()
+				Build.beginPlace(nil, block(op.block), Team.get(op.team), op.x, op.y, op.rot)
+			end)
+			settle()
+		else
+			buildAt(op.x, op.y):dropped()
+		end
 		local index = 0
 		for _, b in everyBuilding() do
 			index += 1

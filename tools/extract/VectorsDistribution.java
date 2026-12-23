@@ -388,8 +388,26 @@ public class VectorsDistribution{
                 all.add(plan);
                 plans.add("[" + quote(block.name) + ", " + plan.x + ", " + plan.y + ", " + plan.rotation + ", " + plan.worldContext + ", " + config + "]");
             }
+            draw(s, all, plans, draws, n % 2 == 0, scl, layer);
+        }
+
+        /** What plans at these places draw, x, y and rotation for each, with or without a tree. */
+        static void plans(Scenario s, boolean trees, String name, int... at) throws Exception{
+            float scl = Draw.scl, layer = Draw.z();
+            show(true, null);
+            Seq<mindustry.entities.units.BuildPlan> all = new Seq<>();
+            StringJoiner plans = new StringJoiner(", ", "[", "]"), draws = new StringJoiner(",\n", "[", "]");
+            for(int i = 0; i < at.length; i += 3){
+                var plan = new mindustry.entities.units.BuildPlan(at[i], at[i + 1], at[i + 2], block(name));
+                plan.worldContext = true;
+                all.add(plan);
+                plans.add("[" + quote(name) + ", " + plan.x + ", " + plan.y + ", " + plan.rotation + ", true, 0]");
+            }
+            draw(s, all, plans, draws, trees, scl, layer);
+        }
+
+        static void draw(Scenario s, Seq<mindustry.entities.units.BuildPlan> all, StringJoiner plans, StringJoiner draws, boolean trees, float scl, float layer) throws Exception{
             // As the input handler's: a tree of the plans, which finds by place, or a list, which looks at all.
-            boolean trees = n % 2 == 0;
             var tree = new arc.math.geom.QuadTree<mindustry.entities.units.BuildPlan>(new arc.math.geom.Rect(0, 0, world.unitWidth(), world.unitHeight()));
             for(var plan : all) tree.insert(plan);
             var list = trees ? new mindustry.input.InputHandler.QueryEachable(tree) : new mindustry.input.InputHandler.QueryEachable(null, all);
@@ -842,6 +860,12 @@ public class VectorsDistribution{
         /** What the sector's cores took less what they gave, by item id. */
         void coreDeltas() throws Exception{
             op("coreDeltas", "\"out\": " + Arrays.toString((int[])field(state.rules.sector.info, "coreDeltas")));
+        }
+
+        /** What a unit that sets a building down tells it. */
+        void dropped(int x, int y) throws Exception{
+            build(x, y).dropped();
+            op("dropped", at(x, y) + ", \"builds\": " + sample());
         }
 
         /** What a building answers about itself, and its config. */
@@ -2081,6 +2105,7 @@ public class VectorsDistribution{
         out.add(placed(2, "duct", "duct", "duct", "armored-duct", "duct-router", "duct-bridge", "surge-conveyor"));
         out.add(helpers());
         out.add(cored());
+        out.add(left());
         String[] liquids = {"bridge-conduit", "bridge-conduit", "phase-conduit", "phase-conduit", "reinforced-bridge-conduit", "liquid-source", "liquid-source", "liquid-router", "liquid-void", "conduit"};
         for(int i = 0; i < 3; i++) out.add(jumble("belts " + i, 100 + i, 13, 64, belts));
         for(int i = 0; i < 3; i++) out.add(jumble("ducts " + i, 200 + i, 13, 64, ducts));
@@ -2122,6 +2147,60 @@ public class VectorsDistribution{
         s.ride(36, 12, "dagger", 1f, 2f);
         s.being(36, 12);
         s.being(36, 16);
+        s.reread();
+        return s.end();
+    }
+
+    /** What the other worlds left out, one row of the map for each. */
+    static String left() throws Exception{
+        Scenario s = start("what was left", 100, 60);
+        s.cheat(Team.sharded);
+        s.watch("mass-driver", "rotation", "reloadCounter", "state", "waitingShooters");
+        // Drivers whose target is too full from the start, by one, and one whose target has just the room.
+        for(int i = 0; i < 3; i++){
+            s.place("mass-driver", 5, 5 + i * 8, 0);
+            s.place("mass-driver", 30 + i * 3, 7 + i * 8, 0);
+            s.items(5, 5 + i * 8, "copper", 40);
+            s.items(30 + i * 3, 7 + i * 8, "lead", 112 - i);
+            s.config(5, 5 + i * 8, Point2.pack(30 + i * 3, 7 + i * 8));
+            s.ask(5, 5 + i * 8);
+            s.ask(30 + i * 3, 7 + i * 8);
+        }
+        s.step(12, 3, 1f);
+        // Units on belts that are clogged, moving, empty and off.
+        String[] belts = {"conveyor", "titanium-conveyor", "armored-conveyor"};
+        for(int i = 0; i < 3; i++) for(int j = 0; j < 4; j++) s.place(belts[i], 50 + j * 3, 5 + i * 3, j);
+        for(int i = 0; i < 3; i++) for(int j = 0; j < 3; j++) s.stack(50 + j * 3, 5 + i * 3, "copper", 4 - j);
+        for(int round = 0; round < 4; round++){
+            for(int i = 0; i < 3; i++) for(int j = 0; j < 4; j++){
+                s.ride(50 + j * 3, 5 + i * 3, "dagger", 0f, 0f, 1f, 2f, -2f, -1f);
+                s.sense(50 + j * 3, 5 + i * 3, LAccess.progress);
+                if(round == 2 && j != 1) s.enabled(50 + j * 3, 5 + i * 3, false);
+            }
+            s.step(round == 0 ? 3 : 100, 50, 1f);
+        }
+        // Armored belts and ducts of every rotation, with a block before them, behind them and at each side.
+        for(int i = 0; i < 2; i++) for(int rot = 0; rot < 4; rot++) for(int side = 0; side < 4; side++){
+            int x = 50 + side * 5 + i * 22, y = 20 + rot * 5;
+            s.place(new String[]{"armored-conveyor", "armored-duct"}[i], x, y, rot);
+            s.place(new String[]{"router", "duct-router"}[i], x + Geometry.d4x(side), y + Geometry.d4y(side), rot);
+        }
+        // Stack conveyors set down again, with a load and without one.
+        for(int rot = 0; rot < 4; rot++) for(int i = 0; i < 2; i++){
+            int x = 5 + rot * 4, y = 32 + i * 4;
+            s.place("plastanium-conveyor", x, y, rot);
+            if(i == 0) s.items(x, y, "titanium", 3);
+            s.dropped(x, y);
+        }
+        View.every = true;
+        s.step(2, 1, 1f);
+        View.every = false;
+        // Duct bridges as far apart as they reach, one less and one more, in each direction.
+        for(int trees = 0; trees < 2; trees++) for(String name : new String[]{"duct-bridge", "reinforced-bridge-conduit"}) for(int far = 3; far <= 5; far++) for(int rot = 0; rot < 4; rot++){
+            int dx = Geometry.d4x(rot) * far, dy = Geometry.d4y(rot) * far;
+            View.plans(s, trees == 0, name, 30, 45, rot, 30 + dx, 45 + dy, rot, 30 - dx, 45 - dy, (rot + 1) % 4, 30 + dy, 45 + dx, rot);
+        }
+        for(String name : new String[]{"duct-unloader", "duct-router", "surge-router", "duct", "bridge-conveyor", "mass-driver"}) View.plans(s, true, name, 40, 45, 1, 44, 46, 2, 40, 50, 3);
         s.reread();
         return s.end();
     }
