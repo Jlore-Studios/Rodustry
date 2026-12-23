@@ -1729,6 +1729,17 @@ function BuildingComp.flowItems(entity: any): any
 	return entity.items
 end
 
+function BuildingComp.displayBars(self: any, root: any)
+	for _, bar in self.block:listBars() do
+		local result = bar(self)
+		if result == nil then
+			continue
+		end
+		root:add(result):growX()
+		root:row()
+	end
+end
+
 function BuildingComp.buildConfiguration(_entity: any, _table: any) end
 
 -- Called when another tile is tapped while this building is selected. Returns whether this block should be deselected.
@@ -2633,7 +2644,6 @@ BuildingComp.clientOnly = table.freeze({
 	"drawDisabled",
 	"display",
 	"displayConsumption",
-	"displayBars",
 })
 for _, name in BuildingComp.clientOnly do
 	(BuildingComp :: any)[name] = function(): never

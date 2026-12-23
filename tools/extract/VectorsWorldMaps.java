@@ -112,6 +112,8 @@ public class VectorsWorldMaps{
         StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
         for(Field field : Vars.class.getDeclaredFields()){
             if(!Modifier.isStatic(field.getModifiers()) || !Modifier.isPublic(field.getModifiers())) continue;
+            // where this machine has its Java
+            if(field.getName().equals("javaPath")) continue;
             Object x = field.get(null);
             String is = value(x), kind = "value";
             if(is == null && x instanceof Object[] list && list.length > 0 && value(list[0]) != null){

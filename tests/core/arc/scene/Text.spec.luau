@@ -25,6 +25,7 @@ local Interp = require("../../../../src/core/arc/math/Interp")
 local KeyCode = require("../../../../src/core/arc/input/KeyCode")
 local Label = require("../../../../src/core/arc/scene/ui/Label")
 local Num = require("../../../../src/core/java/Num")
+local Scene = require("../../../../src/core/arc/scene/Scene")
 local ScrollPane = require("../../../../src/core/arc/scene/ui/ScrollPane")
 local Slider = require("../../../../src/core/arc/scene/ui/Slider")
 local TextArea = require("../../../../src/core/arc/scene/ui/TextArea")
@@ -33,6 +34,8 @@ local TextField = require("../../../../src/core/arc/scene/ui/TextField")
 local TextureAtlas = require("../../../../src/core/arc/graphics/g2d/TextureAtlas")
 local Time = require("../../../../src/core/arc/util/Time")
 local Timer = require("../../../../src/core/arc/util/Timer")
+local Touchable = require("../../../../src/core/arc/scene/event/Touchable")
+local Vec2 = require("../../../../src/core/arc/math/geom/Vec2")
 
 local VECTORS = "data/upstream/vectors/widgets-text.json"
 
@@ -409,6 +412,62 @@ ops["@grow"] = function(o)
 	o.on:setSize(200, 160)
 	return ""
 end
+ops["@low"] = function(o)
+	local h = 30
+	repeat
+		o.on:setSize(f32(60 + o.a[0]), h)
+		h += 2
+	until o.on:getLinesShowing() >= 2
+	return tostring(o.on:getLinesShowing())
+end
+ops["@text"] = function(o)
+	o.on:setText(o.text)
+	return ""
+end
+ops["@plain"] = function(o)
+	local d = Dialog.new(o.text)
+	d:setResizable(true)
+	d.cont:add(widgets.leaf(o, 1))
+	made(d)
+	return `{d:isMovable()} {d:isModal()} {d:isCentered()} {value(d:show())}`
+end
+ops["@window"] = function(o)
+	local d, k, m, a = o.on, o.k, o.m, o.a
+	d:setMovable(k % 2 == 0)
+	d:setResizable(k % 4 ~= 1)
+	d:setModal(m % 2 == 0)
+	d:setCentered(k == 7)
+	d:setKeepWithinStage(m % 4 < 3)
+	d.touchableField = if m < 5 then Touchable.enabled elseif m == 5 then Touchable.childrenOnly else Touchable.disabled
+	d:setBounds(f32(a[0] * 3), f32(a[1] * 2), f32(150 + a[2]), f32(120 + a[3]))
+	return ""
+end
+ops["@hitOut"] = function(o)
+	return value(o.on:hit(o.x, o.y, o.m < 4))
+end
+ops["@drag"] = function(o)
+	local d, k, m, sx, sy = o.on, o.k, o.m, o.x, o.y
+	local w, h = d:getWidth(), d:getHeight()
+	local at = d:localToStageCoordinates(
+		Vec2.new(
+			if k < 2 then 1 elseif k < 5 then f32(w - 1) else f32(w / 2),
+			if m < 3 then 1 elseif m < 5 then f32(h - 3) else f32(h / 2)
+		)
+	)
+	local x, y = Num.toInt(at.x), Num.toInt(at.y)
+	local scene: any = Core.scene
+	scenes.pointer.x, scenes.pointer.y = x, y
+	local function place(): string
+		return scenes.bits(d.x, d.y, d:getWidth(), d:getHeight())
+	end
+	local told = `{scene:touchDown(x, y, 0, KeyCode.mouseLeft)} {d:isDragging()}`
+	scene:touchDragged(x + Num.idiv(sx, 2), y + Num.idiv(sy, 2), 0)
+	told ..= " " .. place()
+	scene:touchDragged(x + sx, y + sy, 0)
+	told ..= " " .. place()
+	scene:touchUp(x + sx, y + sy, 0, KeyCode.mouseLeft)
+	return `{told} {d:isDragging()}`
+end
 ops["@keys"] = function(o)
 	scenes.pointer.keys = MODIFIERS[o.k + 1]
 	return ""
@@ -615,7 +674,8 @@ local cases: { [string]: () -> () } = {}
 
 cases["the widgets with text do what Java's do"] = function()
 	local files: any
-	local function play(number: number, from: any)
+	local function play(_: number, from: any)
+		local number = from[8]
 		widgets.begin(number, from[1])
 		ticks = 0
 		Dialog.setShowAction(fadeIn)
@@ -668,6 +728,89 @@ cases["the widgets with text do what Java's do"] = function()
 	for name, op in others do
 		widgets.ops[name] = op
 	end
+	if not ok then
+		error(e, 0)
+	end
+end
+
+cases["a style made without another has what Java gives it"] = function()
+	local up, down, on, font = {}, {}, {}, {}
+	local style = (TextButton :: any).TextButtonStyle.new(up, down, on, font)
+	assert.equal(style.up, up)
+	assert.equal(style.down, down)
+	assert.equal(style.checked, on)
+	assert.equal(style.font, font)
+	assert.equal(style.fontColor, nil)
+	assert.equal(scenes.bits(Dialog.DialogStyle.new().titleFontColor:toFloatBits()), scenes.bits(Color.whiteFloatBits))
+	-- A label without a style keeps its text.
+	assert.equal(Label.new("ab", nil):getText(), "ab")
+	assert.equal(Label.new(nil, nil):getText(), "null")
+end
+
+cases["a field joins the halves of a character, and undoes what was typed at once"] = function()
+	local files = json.decode(fs.readFile(VECTORS)).fonts
+	local atlas, millis = Core.atlas, Time.millis()
+	local ok, e = pcall(scenes.hosted, function()
+		host()
+		scenes.pointer.keys = {}
+		local regions = TextureAtlas.new()
+		regions:addRegion("whiteui", widgets.region(32, 32, 1, 1, 9, 11))
+		Core.atlas = regions
+		local scene: any = Scene.new()
+		Core.scene = scene
+		local style = (TextField :: any).TextFieldStyle.new()
+		style.font = Font.new(
+			Font.FontData.new(scenes.fontFile(files[1]), false),
+			widgets.region(300, 256, 0, 0, 256, 256),
+			true
+		)
+		style.fontColor = Color.white
+		local field = TextField.new("", style)
+		scene:add(field)
+		scene:setKeyboardFocus(field)
+		field:setOnlyFontChars(false)
+
+		-- Java's string of the two chars is one code point.
+		Time.setMillis(1000000)
+		scene:keyTyped(97)
+		scene:keyTyped(0xd83d)
+		scene:keyTyped(0xde00)
+		scene:keyTyped(98)
+		assert.equal(field:getText(), `a{utf8.char(0x1f600)}b`)
+		assert.equal(field:getCursorPosition(), 4)
+
+		-- What's typed within 750 ms of the last change is undone with it.
+		local function type(at: number, char: number)
+			Time.setMillis(1000000 + at)
+			scene:keyTyped(char)
+		end
+		local function undo()
+			scenes.pointer.keys = { KeyCode.controlLeft }
+			scene:keyDown(KeyCode.z)
+			scenes.pointer.keys = {}
+		end
+		field:setText("")
+		type(10000, 97)
+		type(10750, 98)
+		undo()
+		assert.equal(field:getText(), "")
+		field:setText("")
+		type(20000, 97)
+		type(20751, 98)
+		undo()
+		assert.equal(field:getText(), "a")
+
+		-- One point, and no more, in a field for numbers.
+		local floats = (TextField :: any).TextFieldFilter.floatsOnly
+		field:setText("12")
+		assert.equal(floats(field, 46), true)
+		assert.equal(floats(field, 47), false)
+		field:setText("1.2")
+		assert.equal(floats(field, 46), false)
+		assert.equal(floats(field, 50), true)
+	end)
+	Time.setMillis(millis)
+	Core.atlas = atlas
 	if not ok then
 		error(e, 0)
 	end

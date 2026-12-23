@@ -1590,6 +1590,8 @@ public class VectorsUi{
             if(kind != 4) e.setScale(n[0] / 32f, n[1] / 32f);
             e.act(0.1f);
             e.draw();
+            // a border's alpha is drawn before the image is laid out, so the first time it has no size
+            if(e instanceof BorderImage) e.draw();
             StringJoiner numbers = list(), flags = list();
             for(float x : n) numbers.add(bits(x));
             for(boolean b : on) flags.add("" + b);
