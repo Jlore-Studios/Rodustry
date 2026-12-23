@@ -51,6 +51,8 @@
 --                             number, also where the ones that took longer than that ended
 --   pick(block)               the block to build, by name; none without one
 --   built(), "server" or not  the buildings there are, by the client or by the server
+--   look(x, y, zoom)          the camera over a tile, 1 being the usual zoom; without a tile, back to the player
+--   hud(on)                   the interface over the world, or not
 --   texts()                   every text on the screen, a line each
 --   module(path)              a module of the game, by its path under src/core: "content/Blocks"
 --   stretches(run, least)     what of run took more than so many seconds in which no frame could go by: { seconds, from,
@@ -885,6 +887,22 @@ if process.env.MENU == nil then
 	play(60)
 end
 
+-- Without a place, the camera goes back to the player.
+local function look(x: number?, y: number?, zoom: number?)
+	Vars.control.input.panning = x ~= nil
+	Core.settings:put("detach-camera", x ~= nil)
+	if x ~= nil and y ~= nil then
+		Core.camera.position:set(x * Vars.tilesize, y * Vars.tilesize)
+	end
+	Vars.renderer:setScale((zoom or 1) * 4)
+	Vars.renderer.camerascale = Vars.renderer.targetscale
+	play(1)
+end
+local function hud(on: boolean)
+	Vars.ui.hudfrag.shownField = on
+	play(1)
+end
+
 local function color(of: any): { number }
 	return { math.round(of.R * 255), math.round(of.G * 255), math.round(of.B * 255) }
 end
@@ -1096,6 +1114,8 @@ local environment = {
 	load = world.load,
 	texts = texts,
 	module = module,
+	look = look,
+	hud = hud,
 }
 local function run(path: string): (boolean, any)
 	return xpcall(function()

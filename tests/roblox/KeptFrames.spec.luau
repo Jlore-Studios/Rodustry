@@ -9,10 +9,12 @@ local newBackend = require("./backend")
 local Color = require("../../src/core/arc/graphics/Color") :: any
 local Core = require("../../src/core/arc/Core") :: any
 local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
+local Drawf = require("../../src/core/graphics/Drawf") :: any
 local DrawList = require("../../src/view/DrawList")
 local Fill = require("../../src/core/arc/graphics/g2d/Fill") :: any
 local FrameBuffer = require("../../src/core/arc/graphics/gl/FrameBuffer")
 local Levels = require("../../roblox/client/render/Levels")
+local Shaders = require("../../src/core/graphics/Shaders") :: any
 local Shapes = require("../../roblox/client/render/Shapes")
 local SpriteFrame = require("../../roblox/client/render/SpriteFrame")
 
@@ -382,6 +384,195 @@ local tests = {
 			screen:end_()
 			square(50, 0)
 		end), 1)
+		sprites:destroy()
+	end,
+
+	["a disc whose color changes toward its edge is one image"] = function()
+		local rim, core = { Size = 1 }, { Size = 2 }
+		local discs = {
+			get = function(_self: any, name: string): any
+				return if name == "rim" then rim else core
+			end,
+		}
+		local edge = Color.valueOf("ff000080")
+		local _, sprites, frame = setup({ discs = discs })
+		local visible = frame(function()
+			Fill.light(10, 20, 24, 30, Color.clear, edge)
+			square(200, 0)
+		end)
+		assert.equal(#visible, 2)
+		local shown = at(visible, 10, 20)
+		assert.equal(shown.look.object, rim)
+		assert.near(shown.width, 60, 1e-3)
+		assert.near(shown.height, 60, 1e-3)
+		assert.near(shown.r, 1, 0.01)
+		assert.near(shown.a, 0.5, 0.01)
+		-- Neither is clear: one over the other. Two discs in a row are two.
+		visible = frame(function()
+			Fill.light(10, 20, 24, 30, Color.green, edge)
+			Fill.light(80, 20, 24, 10, edge, Color.clear)
+		end)
+		assert.equal(#visible, 3)
+		assert.equal(at(visible, 80, 20).look.object, core)
+		-- A polygon of one color isn't one, nor is what doesn't close.
+		visible = frame(function()
+			Fill.poly(10, 20, 8, 30)
+		end)
+		for _, sprite in visible do
+			assert.equal(sprite.look.object, nil)
+		end
+		sprites:destroy()
+		-- Without the images, it is its quads.
+		_, sprites, frame = setup()
+		assert.truthy(#frame(function()
+			Fill.light(10, 20, 24, 30, Color.clear, edge)
+		end) > 10)
+		sprites:destroy()
+	end,
+
+	["a mix color is the sprite's white shape over it"] = function()
+		local white, asked = { Size = 1 }, {}
+		local whites = {
+			get = function(_self: any, name: string, ...: number): any
+				table.insert(asked, { name, ... })
+				return white
+			end,
+		}
+		local _, sprites, frame = setup({ whites = whites })
+		local region = Core.atlas:find("duo")
+		local function drawnWith(color: any, amount: number, tint_: any?): { any }
+			return frame(function()
+				Draw.color(tint_ or Color.white)
+				Draw.mixcol(color, amount)
+				Draw.rect(region, 10, 20, -8, 8, 30)
+				Draw.reset()
+			end)
+		end
+		local function sorted(visible: { any }): (any, any)
+			table.sort(visible, function(a: any, b: any): boolean
+				return a.level < b.level
+			end)
+			return visible[1], visible[2]
+		end
+		local visible = drawnWith(Color.white, 0.5)
+		assert.equal(#visible, 2)
+		local own, over = sorted(visible)
+		assert.equal(own.look.object, nil)
+		assert.near(own.a, 1, 0.01)
+		assert.equal(over.look.object, white)
+		assert.near(over.a, 0.5, 0.01)
+		assert.near(over.width, 8, 1e-6)
+		assert.near(over.x, 10, 1e-6)
+		assert.near(over.rotation, 30, 1e-6)
+		assert.equal(over.flipX, own.flipX)
+		assert.truthy(over.level > own.level)
+		assert.equal(asked[1], { region.texture.name, region.u, region.v, region.u2, region.v2 })
+		-- The batch's shader multiplies the mixed color with the sprite's, whose alpha both have.
+		own, over = sorted(drawnWith(Color.valueOf("ff8000"), 0.5, Color.valueOf("80ff0080")))
+		assert.near(own.r, 0.5, 0.01)
+		assert.near(own.g, 1, 0.01)
+		assert.near(own.a, 0.5, 0.01)
+		assert.near(over.r, 0.5, 0.01)
+		assert.near(over.g, 0.5, 0.01)
+		assert.near(over.a, 0.25, 0.01)
+		-- All of it: the sprite itself isn't seen. Hardly any: it isn't worth a sprite.
+		visible = drawnWith(Color.white, 1)
+		assert.equal(#visible, 1)
+		assert.equal(visible[1].look.object, white)
+		assert.near(visible[1].a, 1, 1e-6)
+		visible = drawnWith(Color.white, 0.1)
+		assert.equal(#visible, 1)
+		assert.equal(visible[1].look.object, nil)
+		-- While there is no white image, the tint turns toward the color.
+		whites.get = function(): any
+			return nil
+		end
+		visible = drawnWith(Color.valueOf("ff0000"), 0.5)
+		assert.equal(#visible, 1)
+		assert.near(visible[1].g, 0.5, 0.01)
+		sprites:destroy()
+	end,
+
+	["a unit that a factory makes fades in under its shape in the shader's color"] = function()
+		local white = { Size = 1 }
+		local _, sprites, frame = setup({
+			whites = {
+				get = function(): any
+					return white
+				end,
+			},
+		})
+		local region = Core.atlas:find("duo")
+		local function construct(progress: number, alpha: number): (any, any)
+			local visible = frame(function()
+				Drawf.construct(10, 20, region, Color.valueOf("ff8000"), 30, progress, alpha, 0)
+			end)
+			table.sort(visible, function(a: any, b: any): boolean
+				return a.level < b.level
+			end)
+			return visible[1], visible[2]
+		end
+		local own, over = construct(0.5, 1)
+		assert.equal(own.look.object, nil)
+		assert.near(own.a, 0.5, 0.01)
+		assert.equal(over.look.object, white)
+		-- The shader leaves a band free of the color, where abs(sin) is over 0.9: 0.287 of it.
+		assert.near(over.a, 0.713, 0.01)
+		assert.near(over.g, 0.5, 0.01)
+		assert.near(over.b, 0, 0.01)
+		assert.near(over.rotation, 30, 1e-6)
+		-- A factory that stands still shows only the unit.
+		own, over = construct(1, 0)
+		assert.near(own.a, 1, 0.01)
+		assert.equal(over, nil)
+		sprites:destroy()
+	end,
+
+	["a block that is built fades in inside a border in the site's color"] = function()
+		local _, sprites, frame = setup({
+			whites = {
+				get = function(): any
+					return nil
+				end,
+			},
+		})
+		local region = Core.atlas:find("duo")
+		local function build(progress: number): ({ any }, { any })
+			local shader = Shaders.blockbuild
+			shader.region, shader.progress, shader.alpha, shader.time = region, progress, 1, 0
+			local images, sides = {}, {}
+			for _, sprite in
+				frame(function()
+					Draw.shader(shader, true)
+					Draw.color(Color.valueOf("ff8000"))
+					Draw.rect(region, 10, 20, 8, 8)
+					Draw.shader()
+					Draw.reset()
+				end)
+			do
+				table.insert(if sprite.look.kind == "image" then images else sides, sprite)
+			end
+			return images, sides
+		end
+		local images, sides = build(0.25)
+		assert.equal(#images, 1)
+		assert.near(images[1].a, 0.25, 0.01)
+		-- The color is the border's alone.
+		assert.near(images[1].b, 1, 0.01)
+		assert.equal(#sides, 4)
+		local area = 0
+		for _, side in sides do
+			area += math.abs(side.width * side.height)
+			assert.near(side.b, 0, 0.01)
+			assert.near(side.a, 0.75, 0.01)
+			assert.truthy(math.abs(side.x - 10) < 4 and math.abs(side.y - 20) < 4)
+		end
+		-- 3.5 pixels, 0.875 units, around the 8 units of the block.
+		assert.near(area, 8 * 8 - 6.25 * 6.25, 1e-3)
+		-- Nothing is built yet: only the border.
+		images, sides = build(0)
+		assert.equal(#images, 0)
+		assert.equal(#sides, 4)
 		sprites:destroy()
 	end,
 

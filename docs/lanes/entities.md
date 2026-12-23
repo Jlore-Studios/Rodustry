@@ -93,10 +93,27 @@ See [LANES.md](../LANES.md) and [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md),
   - Core units build only in attack mode with `waves` off. With waves on, the wave team's go to fight
     (`BuilderAI.useFallback`), and with neither the enemy isn't an AI team (`Team.isAI`) and they wait for commands.
   - A core of such a team holds about 2^30 of each item, so two of them pass an `int`: the metric `bases` sums in `long`.
+- **Slice 13, `lane/entities-13-looks`:** how units look and move in the demo place, played with `tools/play` and compared
+  with upstream's code and shaders. It holds `lane/defense-17-play`, which found the shields' edge at the same time: its
+  `Shields` stayed. Fixed, all in what Roblox shows (`roblox/client/render`) but the last:
+  - A unit's own shield flash (`Fill.light`) is clear in the middle and strong at the rim: one image for each (`Discs`).
+  - `Draw.mixcol` turns pixels toward a color, which a tint can't: units flash white when hit and green when healed, by a
+    white copy of the sprite over it (`Whites`, 8 MB of them at most, beside the 20 MB of `Prints` and out of the same
+    80 MB of a client). They stay images that can be edited. One kind takes 0.02 MB (dagger) to 0.75 (oct); ten kinds, five
+    of them among the largest, take 2.7. `Sources.fresh` and `repaint` make them, and `tinted`'s copies.
+  - A unit in a factory shows in the build shader's color, and a block that is built fades in inside its border
+    (`SpriteFrame.shaded`).
+  - `ConstructBlock`'s `draw` gave the shader its method `progress` where the field is `progressField`. `WorldDraws.spec` had the same
+    slip and compared the method with itself; it reads Java's number now.
+  - Played and as upstream's: every family of units near and in fights, over deep and shallow water, statuses, engines,
+    shadows, cells of seven teams, wrecks and falls, payloads, mining, building and healing beams, energy fields, scathe's
+    missile, mechs that boost, units out of a factory.
+  - In a script, `look`, `hud` and `core` go with `photo`, and on the server `kept` lasts from one `/eval` to the next.
 
 ## Next
 
 1. More maps, or longer games.
+2. What only a real Roblox can tell: the white copies' memory, and how a big fight runs with them.
 
 Things to know:
 
@@ -137,6 +154,9 @@ Things to know:
 
 ## Needs
 
+- **whoever has `core/logic`:** `Logic.spec`'s `weatherset` test fails after some earlier specs (the wind of the second
+  weather comes from a later random number), on `main` too: `lune run tests/run --part 2/4 Content Headers api/
+  core/entities core/io core/logic`. In CI's sixteen parts it passes.
 - **payloads (`src/core/world/modules/ItemModule.luau`):** Java's `total` is an `int` and wraps. The port's `totalField`
   doesn't. It shows in the core of a team with `buildAi`, which holds 1,073,741,823 of each of 22 items: Java's total is
   2,147,483,626 there, and negative with 22 more, so `any()` turns false in Java and stays true here. No scenario
@@ -144,6 +164,10 @@ Things to know:
 
 ## Open problems
 
+- Not shown, since Roblox has no shaders: the stripes that move over shields, build beams and units in factories; a
+  block that is built coming in from its corners; additive blending; the armor plate's shine (`unitarmor`).
+- The first hit on a kind of unit may show no flash: its white copy is made then. A game that shows nearly every kind of
+  unit reaches the 8 MB, and the kinds after that have only the tint.
 - `content` can be red on one machine and green on another when a vector depends on an order that Java leaves open. In
   `mod-defaults.json` it was `getDeclaredConstructors()` (fixed by the mod lane in `VectorsMod.maker`). To look for one,
   run its extractor with `JAVA_TOOL_OPTIONS="-XX:+UnlockExperimentalVMOptions -XX:hashCode=0"`, and with 3 and 5.
