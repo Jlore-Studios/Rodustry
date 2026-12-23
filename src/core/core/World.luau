@@ -1,16 +1,17 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/World.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: no sectors, maps or filters.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: no sectors; the inner contexts are tables of functions.
 
 -- The world grid and the queries over it.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": the sector, planet, map and filter systems
--- (loadSector, loadMap, filterContext), SaveIO, and the fog, pathfinder, indexer, campaign rules and UI they reach.
+-- Partial (port/status.json), each missing path erroring "not yet ported": the sector and planet systems (loadSector),
+-- and the campaign rules they reach.
 --
 -- Where the port differs from Java:
 -- - A Java byte[] is a buffer: addDarkness works over two Luau buffers, read and written a byte at a time.
 -- - Java's Math.round(float) in toTile rounds half up; a local rounds as Java's does.
--- - The inner Context is the context field's table of closures over the world; FilterContext waits for Map.
+-- - The inner Context is the context field's table of closures over the world, and so is a FilterContext, which
+--   filterContext(map) makes. What extends it (FileMapGenerator) sets functions of its own on it.
 local Num = require("../java/Num")
 local Angles = require("../arc/math/Angles")
 local Events = require("../arc/Events")
@@ -18,14 +19,19 @@ local EventType = require("../game/EventType")
 local Geometry = require("../arc/math/geom/Geometry")
 local Groups = require("../gen/Groups")
 local Intersector = require("../arc/math/geom/Intersector")
+local Log = require("../arc/util/Log")
+local MapException = require("../maps/MapException")
 local Mathf = require("../arc/math/Mathf")
 local Noise = require("../arc/util/noise/Noise")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local Point2 = require("../arc/math/geom/Point2")
 local Rect = require("../arc/math/geom/Rect")
+local Rules = require("../game/Rules")
+local Throwable = require("../java/Throwable")
 local Tile = require("../world/Tile")
 local Tiles = require("../world/Tiles")
 local Tmp = require("../arc/util/Tmp")
+local WorldContext = require("../world/WorldContext")
 
 local f32 = Num.f32
 
@@ -97,18 +103,29 @@ local function air(): any
 	return content:block("air")
 end
 
--- The inner Context (and FilterContext's base), as a table of closures over the world. begin/end fire the
--- world-load events, which EventType doesn't have yet.
+-- The inner Context (and FilterContext's base), as a table of closures over the world.
+local function checkIndex(index: number, tiles: any)
+	local length = tiles.width * tiles.height
+	if index < 0 or index >= length then
+		error(`ArrayIndexOutOfBoundsException: Index {index} out of bounds for length {length}`, 0)
+	end
+end
+
 local function makeContext(world: World, sector: any): any
 	return {
 		tile = function(index: number): any
-			return world.tiles:geti(index)
+			local tile = world.tiles:geti(index)
+			if tile == nil then
+				checkIndex(index, world.tiles)
+			end
+			return tile
 		end,
 		resize = function(width: number, height: number)
 			world:resize(width, height)
 		end,
 		create = function(x: number, y: number, floorID: number, overlayID: number, wallID: number): any
 			local tile = Tile.new(x, y, floorID, overlayID, wallID)
+			checkIndex(y * world.tiles.width + x, world.tiles)
 			world.tiles:set(x, y, tile)
 			return tile
 		end,
@@ -124,9 +141,9 @@ local function makeContext(world: World, sector: any): any
 		getSector = function(): any
 			return sector
 		end,
-		isMap = function(): boolean
-			return false
-		end,
+		isMap = WorldContext.isMap,
+		onReadBuilding = WorldContext.onReadBuilding,
+		onReadTileData = WorldContext.onReadTileData,
 	}
 end
 
@@ -334,9 +351,17 @@ function World.endMapLoad(self: World)
 	Events.fire(EventType.WorldLoadEndEvent.new())
 
 	local LegacyBlock = (require :: any)("../world/blocks/legacy/LegacyBlock")
+	-- Which blocks are legacy ones, asked once each: most tiles are one of a few.
+	local legacy: { [any]: boolean } = {}
 	for _, tile in self.tiles do
 		-- remove legacy blocks; they need to stop existing
-		if LegacyBlock.instanceOf(tile:block()) then
+		local block = tile:block()
+		local isLegacy = legacy[block]
+		if isLegacy == nil then
+			isLegacy = LegacyBlock.instanceOf(block)
+			legacy[block] = isLegacy
+		end
+		if isLegacy then
 			tile:block():removeSelf(tile)
 			continue
 		end
@@ -386,12 +411,108 @@ function World.loadSector(_self: World, _sector: any, _params: any?)
 	return notPorted("Sector")
 end
 
-function World.filterContext(_self: World, _map: any): any
-	return notPorted("Map")
+-- World context that applies filters after generation end.
+function World.filterContext(self: World, map: any): any
+	local context = makeContext(self, nil)
+	local finish = context.finish
+
+	function context.applyFilters()
+		local filters = map:filters()
+
+		if not filters:isEmpty() then
+			-- input for filter queries
+			local input = (require :: any)("../maps/filters/GenerateFilter").GenerateInput.new()
+
+			for _, filter in filters do
+				filter:randomize()
+				input:begin(self:width(), self:height(), function(x: number, y: number): any
+					return self.tiles:getn(x, y)
+				end)
+				filter:apply(self.tiles, input)
+			end
+		end
+	end
+
+	function context.finish()
+		context.applyFilters()
+
+		finish()
+	end
+
+	function context.isMap(): boolean
+		return true
+	end
+
+	return context
 end
 
-function World.loadMap(_self: World, _map: any, _checkRules: any?)
-	return notPorted("SaveIO")
+local function hasCore(data: any): boolean
+	return data:hasCore()
+end
+
+function World.loadMap(self: World, map: any, checkRules: any?)
+	local Core = (require :: any)("../arc/Core")
+	local GameState = (require :: any)("./GameState")
+	local Vars = vars()
+	local rules: any = if checkRules == nil then Rules.new() else checkRules
+
+	local function toMenu()
+		Core.app:post(function()
+			Vars.state:set(GameState.State.menu)
+		end)
+	end
+
+	-- load using custom loader if possible
+	if self.customMapLoaders:containsKey(map) then
+		self.customMapLoaders:get(map)()
+		return
+	end
+
+	local ok, err = pcall(function()
+		(require :: any)("../io/SaveIO").load(map.file, self:filterContext(map))
+	end)
+	if not ok then
+		Log.errThrowable(Throwable.of(err))
+		if not Vars.headless then
+			Vars.ui:showErrorMessage("@map.invalid")
+			toMenu()
+			self.invalidMap = true
+		end
+		self.generating = false
+		return
+	end
+
+	local state = Vars.state
+	state.map = map
+
+	self.invalidMap = false
+
+	if not Vars.headless then
+		if state.teams:cores(rules.defaultTeam).size == 0 and not rules.pvp then
+			self.invalidMap = true
+			Vars.ui:showErrorMessage(Core.bundle:format("map.nospawn", rules.defaultTeam:coloredName()))
+		elseif rules.pvp then -- pvp maps need two cores to be valid
+			if state.teams:getActive():count(hasCore) < 2 then
+				self.invalidMap = true
+				Vars.ui:showErrorMessage("@map.nospawn.pvp")
+			end
+		elseif rules.attackMode then -- attack maps need two cores to be valid
+			self.invalidMap = state.rules.waveTeam:data():noCores()
+			if self.invalidMap then
+				Vars.ui:showErrorMessage(Core.bundle:format("map.nospawn.attack", rules.waveTeam:coloredName()))
+			end
+		end
+	else
+		self.invalidMap = not state.teams:getActive():containsBoolf(hasCore)
+
+		if self.invalidMap then
+			error(MapException.new(map, "Map has no cores!"), 0)
+		end
+	end
+
+	if self.invalidMap then
+		toMenu()
+	end
 end
 
 function World.addDarkness(_self: World, tiles: any)

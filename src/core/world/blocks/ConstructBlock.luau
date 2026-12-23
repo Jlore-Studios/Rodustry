@@ -672,6 +672,9 @@ function ConstructBuild.read(self: any, read: any, revision: number)
 	local acsize = read:b()
 
 	if acsize ~= -1 then
+		if acsize < 0 then
+			error(`NegativeArraySizeException: {acsize}`, 0)
+		end
 		self.accumulator = table.create(acsize, 0)
 		self.totalAccumulator = table.create(acsize, 0)
 		self.itemsLeft = table.create(acsize, 0)

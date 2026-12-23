@@ -53,7 +53,21 @@ Maps.allFilterTypes = {
 export type Maps = any
 
 function Maps.new(): Maps
-	return setmetatable({}, Maps)
+	return setmetatable({
+		-- All maps stored in an ordered array.
+		maps = Seq.new(),
+	}, Maps)
+end
+
+-- Returns a list of all maps, including custom ones.
+function Maps.all(self: Maps): Seq.Seq
+	return self.maps
+end
+
+function Maps.byName(self: Maps, name: string): any?
+	return self.maps:find(function(m: any): boolean
+		return m:name() == name
+	end)
 end
 
 -- Reads a list of filters, or makes the default ones if there is no text or it can't be read.

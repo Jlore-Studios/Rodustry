@@ -1,9 +1,9 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/GameState.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: no map or locales yet.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: a new state's map is GameState.emptyMap, which Vars.init sets.
 
--- Partial (port/status.json): the fields map and playtestingMap (Map) and mapLocales (MapLocales) come with their
--- classes. DataManager is required on first use: it requires Vars, which holds this state.
+-- DataManager and MapLocales are required on first use: they require Vars, which holds this state. Java's new state reads
+-- Vars.emptyMap, which is null until Vars.init(); emptyMap here is the same map, and nil until then.
 local Attributes = require("../world/blocks/Attributes")
 local Events = require("../arc/Events")
 local JavaEnum = require("../java/JavaEnum")
@@ -15,6 +15,9 @@ local Teams = require("../game/Teams")
 
 local GameState = {}
 GameState.__index = GameState
+
+-- What a new state's map is: Vars.emptyMap.
+GameState.emptyMap = nil :: any
 
 GameState.State = table.freeze({
 	paused = JavaEnum.value("paused", 0),
@@ -38,6 +41,12 @@ type Fields = {
 	afterGameOver: boolean,
 	-- Server ticks per second. Only valid in multiplayer.
 	serverTps: number,
+	-- Map that is currently being played on (maps/Map).
+	map: any,
+	-- Map being playtested (not edited!)
+	playtestingMap: any,
+	-- Locale-specific string bundles of current map (type/MapLocales).
+	mapLocales: any,
 	-- Current game rules.
 	rules: Rules.Rules,
 	-- Markers not linked to objectives. Controlled by world processors.
@@ -69,6 +78,9 @@ function GameState.new(): GameState
 			afterGameOver = false,
 			won = false,
 			serverTps = -1,
+			map = GameState.emptyMap,
+			playtestingMap = nil,
+			mapLocales = (require :: any)("../type/MapLocales").new(),
 			rules = Rules.new(),
 			markers = MapMarkers.new(),
 			stats = GameStats.new(),
