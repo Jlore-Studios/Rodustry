@@ -9,12 +9,14 @@ local assert = require("../../assert")
 local json = require("../../../tools/json")
 local keep = require("../../keep")
 local listeners = require("../../../tools/listeners")
+local BaseDialog: any = require("../../../src/core/ui/dialogs/BaseDialog")
 local Blocks: any = require("../../../src/core/content/Blocks")
 local ContentType: any = require("../../../src/core/ctype/ContentType")
 local Control = require("../../../src/core/core/Control") :: any
 local Core = require("../../../src/core/arc/Core")
 local Draw = require("../../../src/core/arc/graphics/g2d/Draw") :: any
 local Effect = require("../../../src/core/entities/Effect") :: any
+local Element: any = require("../../../src/core/arc/scene/Element")
 local EventType = require("../../../src/core/game/EventType") :: any
 local Events = require("../../../src/core/arc/Events") :: any
 local Fx: any = require("../../../src/core/content/Fx")
@@ -1382,6 +1384,106 @@ tests["without assets there is nothing to update"] = function()
 		said = {}
 		control:update()
 		assert.equal(said, {})
+	end)
+end
+
+tests["in the menu the back key hides the app, unless a dialog is the last on the stage"] = function()
+	playing(function()
+		start(0)
+		local children = Core.scene.root:getChildren()
+		now.dialog = false
+		now.keys = { back = true }
+		local function hides(): boolean
+			said = {}
+			control:update()
+			for _, one in said do
+				if one[1] == "platform hide" then
+					return true
+				end
+			end
+			return false
+		end
+		children:clear()
+		assert.equal(hides(), false, "an empty stage")
+		children:add(setmetatable({}, Element))
+		assert.equal(hides(), true, "an element")
+		children:add(setmetatable({}, BaseDialog))
+		assert.equal(hides(), false, "a dialog")
+		children:add(setmetatable({}, Element))
+		assert.equal(hides(), true, "an element over a dialog")
+		children:clear()
+	end)
+end
+
+tests["an update goes by the state there is after what it ran"] = function()
+	playing(function()
+		start(0)
+		local menu = Vars.state
+		menu.state = State.playing
+		local update = control.saves.update
+		control.saves.update = function()
+			Vars.state = GameState.new()
+		end
+		now.keys = { back = true }
+		now.dialog = false
+		local children = Core.scene.root:getChildren()
+		children:clear()
+		children:add(setmetatable({}, Element))
+		said = {}
+		control:update()
+		control.saves.update = update
+		children:clear()
+		local hid = false
+		for _, one in said do
+			hid = hid or one[1] == "platform hide"
+		end
+		assert.equal(hid, true, "the new state is the menu's")
+	end)
+end
+
+tests["a pvp map that can't be hosted says why, and only for an IOException"] = function()
+	playing(function()
+		local heard = start(0)
+		listeners.add(heard)
+		local shown: { any } = {}
+		Vars.ui.showException = function(_: any, text: string, e: any)
+			table.insert(shown, { text, e })
+		end
+		local thrown = "IOException: taken"
+		Vars.net.host = function()
+			error(thrown, 0)
+		end
+		now.active, now.editorShown = false, false
+		local state = Vars.state
+		state.rules.pvp = true
+		state.state = State.playing
+		table.clear(posted)
+		Events.fire(EventType.WorldLoadEvent.new())
+		local ran = table.clone(posted)
+		local ok, err = pcall(function()
+			for _, run in ran do
+				run()
+			end
+		end)
+		assert.equal(ok, true, tostring(err))
+		assert.equal(#shown, 1)
+		assert.equal(shown[1][1], "@server.error")
+		assert.equal({ shown[1][2].className, shown[1][2]:getMessage() }, { "java.io.IOException", "taken" })
+		assert.equal(state.state, State.menu)
+
+		thrown = "IllegalArgumentException: a port"
+		state.state = State.playing
+		local failed = 0
+		for _, run in ran do
+			local fine, why = pcall(run)
+			if not fine then
+				failed += 1
+				assert.equal(why, thrown)
+			end
+		end
+		listeners.remove(heard)
+		assert.equal({ failed, #shown }, { 1, 1 })
+		assert.equal(state.state, State.playing)
 	end)
 end
 

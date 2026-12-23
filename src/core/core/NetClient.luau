@@ -720,6 +720,8 @@ function NetClient.stateSnapshot(
 	if wave > state.wave then
 		state.wave = wave
 		Events.fire(EventType.WaveEvent.new())
+		-- What hears of it may reset the game, which makes a new state.
+		state = vars().state
 	end
 
 	state.gameOver = gameOver

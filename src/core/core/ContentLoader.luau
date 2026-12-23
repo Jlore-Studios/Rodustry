@@ -388,6 +388,14 @@ function ContentLoader.liquid(self: ContentLoader, a: number | string): any?
 	return if type(a) == "number" then self:getByID(ContentType.liquid, a) else self:getByName(ContentType.liquid, a)
 end
 
+function ContentLoader.bullets(self: ContentLoader): any
+	return self:getBy(ContentType.bullet)
+end
+
+function ContentLoader.bullet(self: ContentLoader, id: number): any?
+	return self:getByID(ContentType.bullet, id)
+end
+
 function ContentLoader.units(self: ContentLoader): any
 	return self:getBy(ContentType.unit)
 end
@@ -414,6 +422,10 @@ end
 
 function ContentLoader.weathers(self: ContentLoader): any
 	return self:getBy(ContentType.weather)
+end
+
+function ContentLoader.weather(self: ContentLoader, name: string): any?
+	return self:getByName(ContentType.weather, name)
 end
 
 function ContentLoader.sectors(self: ContentLoader): any
