@@ -203,45 +203,6 @@ local tests = {
 		assert.equal(vector(second.ImageRectSize), "16 16")
 	end,
 
-	["an image that repeats is cut where its sprite ends, and starts before it does"] = function()
-		local backend, _, gui = setup()
-		local repeats = look("image", "duo")
-		repeats.repeats = true
-		local sprite = backend:create(repeats)
-		backend:setSize(sprite, 160, 100)
-		backend:setRepeat(sprite, 5, 2.5, 0, 0)
-		put(backend, sprite, 80, 50, 3)
-		local frame = gui:GetChildren()[1]
-		local label = frame:GetChildren()[1]
-		assert.equal(frame.ClipsDescendants, true)
-		assert.equal(box(frame), "0 0 160 100")
-		assert.equal(label.ScaleType, roblox.Enum.ScaleType.Tile)
-		local function images(width: number, height: number)
-			assert.near(label.TileSize.X.Scale * label.Size.X.Offset, width, 1e-3)
-			assert.near(label.TileSize.Y.Scale * label.Size.Y.Offset, height, 1e-3)
-		end
-		assert.equal(vector(label.ImageRectSize), "0 0")
-		assert.equal(label.Position.X.Offset, 0)
-		assert.equal(label.Position.Y.Offset, 0)
-		images(32, 40)
-
-		-- Half of its first image is off its left, and a quarter off its top. It still reaches its right and its bottom.
-		backend:setRepeat(sprite, 5, 2.5, 0.5, 0.25)
-		backend:finish()
-		assert.equal(label.Position.X.Offset, -16)
-		assert.equal(label.Position.Y.Offset, -10)
-		images(32, 40)
-		assert.truthy(label.Size.X.Offset >= 176 and label.Size.Y.Offset >= 110)
-
-		-- Cut by a scissor, the images stay where they were.
-		backend:setCut(sprite, 0.25, 0, 0, 0.1)
-		backend:finish()
-		assert.equal(box(frame), "40 0 120 90")
-		assert.equal(label.Position.X.Offset, -56)
-		assert.equal(label.Position.Y.Offset, -20)
-		images(32, 40)
-	end,
-
 	["an image on a page shows its place there"] = function()
 		local backend, scene, gui = setup()
 		scene.assets:add({ duo = { image = "rbxassetid://7", width = 32, height = 64, left = 100, top = -2 } })

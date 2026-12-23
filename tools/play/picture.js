@@ -1,7 +1,7 @@
 // Rodustry: original file (GPL-3.0).
 // The picture of what tools/play's client had on the screen (run.sh):
 //   node picture.js widths <folder>          writes widths.json: how wide each letter is, for client.luau
-//   node picture.js draw <folder> <png>      draws shown.json, and each other one that the script took beside it
+//   node picture.js draw <folder> <png>      draws shown.json
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
@@ -77,13 +77,13 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
     return canvas;
   };
 
-  // An image that repeats, tile of the whole at a time.
-  const tiled = (picture, tile, width, height) => {
+  // An image that repeats, in tiles of so many pixels, over a canvas whose left top is so far into the first.
+  const tiled = (picture, width, height, tile, offset) => {
     const canvas = canvasOf(width, height);
     const context = canvas.getContext('2d');
-    context.imageSmoothingEnabled = false;
-    const [w, h] = [tile[0] * width, tile[1] * height];
-    for (let y = 0; y < height; y += h) for (let x = 0; x < width; x += w) context.drawImage(picture, x, y, w, h);
+    for (let y = -offset[1]; y < height; y += tile[1]) {
+      for (let x = -offset[0]; x < width; x += tile[0]) context.drawImage(picture, x, y, ...tile);
+    }
     return canvas;
   };
 
@@ -113,15 +113,10 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
         context.globalAlpha = Math.max(0, 1 - part.clear);
         context.fillStyle = `rgb(${part.color})`;
         if (part.image) {
-          const picture = tinted(images[part.image], part.from, part.part, part.color);
+          let picture = tinted(images[part.image], part.from, part.part, part.color);
           if (part.tile) {
-            const [left, top, wide, high] = part.box;
-            context.beginPath();
-            context.rect(-width / 2, -height / 2, width, height);
-            context.clip();
-            context.drawImage(tiled(picture, part.tile, wide * width, high * height),
-              (left - 0.5) * width, (top - 0.5) * height, wide * width, high * height);
-            return;
+            const [tile, offset] = [part.tile, part.offset].map(studs => studs.map(size => size * scale));
+            picture = tiled(picture, width, height, tile, offset);
           }
           // A mask (shadows, darkness, fog) has a pixel to a tile, and Roblox smooths it as upstream does.
           context.imageSmoothingEnabled = !!(shown.images[part.image] || {}).pixels;
@@ -132,11 +127,10 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
           context.textBaseline = 'middle';
           context.fillText(part.text, 0, 0);
         } else if (part.wedge) {
-          const bottom = part.flipped ? -height / 2 : height / 2;
           context.beginPath();
-          context.moveTo(-width / 2, bottom);
-          context.lineTo(width / 2, bottom);
-          context.lineTo(width / 2, -bottom);
+          context.moveTo(-width / 2, height / 2);
+          context.lineTo(width / 2, height / 2);
+          context.lineTo(width / 2, -height / 2);
           context.fill();
         } else {
           context.fillRect(-width / 2, -height / 2, width, height);
@@ -159,7 +153,10 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
       `background:rgba(${object.back},${1 - object.backClear})`;
     if (object.image) {
       let picture = tinted(images[object.image], object.from, object.part, object.color);
-      if (object.tile) picture = tiled(picture, object.tile, width, height);
+      if (object.tile) {
+        const [across, wide, down, tall] = object.tile;
+        picture = tiled(picture, width, height, [across * width + wide, down * height + tall], [0, 0]);
+      }
       picture.style.cssText = `position:absolute;width:${width}px;height:${height}px;opacity:${1 - object.clear}`;
       box.append(picture);
     }
@@ -191,8 +188,8 @@ function data(folder, name) {
 // Lune writes an empty list as an empty object.
 const list = value => (Array.isArray(value) ? value : []);
 
-function read(folder, name) {
-  const shown = JSON.parse(fs.readFileSync(path.join(folder, `${name}.json`)));
+function read(folder) {
+  const shown = JSON.parse(fs.readFileSync(path.join(folder, 'shown.json')));
   const files = {};
   const take = name => {
     if (name && !shown.images[name]) files[name] = data(folder, name);
@@ -220,12 +217,8 @@ function read(folder, name) {
   if (what === 'widths') {
     fs.writeFileSync(path.join(folder, 'widths.json'), JSON.stringify(await page.evaluate(measure, [FONT, LINE])));
   } else {
-    for (const file of fs.readdirSync(folder).sort((a, b) => fs.statSync(path.join(folder, a)).mtimeMs - fs.statSync(path.join(folder, b)).mtimeMs).filter(file => file.endsWith('.json') && file !== 'widths.json')) {
-      const name = path.basename(file, '.json');
-      await page.setContent('');
-      await page.evaluate(draw, read(folder, name));
-      await page.screenshot({ path: name === 'shown' ? picture : picture.replace(/(\.png)?$/, `-${name}.png`) });
-    }
+    await page.evaluate(draw, read(folder));
+    await page.screenshot({ path: picture });
   }
   await browser.close();
 })();

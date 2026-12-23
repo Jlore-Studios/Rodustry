@@ -163,15 +163,12 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
   stats, resources sent by launch pad and landing in the other sector, save, quit and resume.
 - Fixed in `SpriteFrame` and `Shapes.near`: a sprite whose corners sway (a tree's, seaweed's) was plain white triangles.
   It shows its texture on the nearest rectangle, so it moves and turns, but doesn't bend.
-- Fixed in `SpriteFrame`, `ScreenBackend` and `PartBackend`: a texture that repeats (behind a schematic's preview, the
-  clouds of a launch, a storm's noise) was stretched, or showed one piece. It is Roblox's `ScaleType.Tile` now, cut where
-  the sprite ends. Only Studio can show that Roblox draws it as the play tool does.
-- Fixed in `Images` and `Sources.copy`: what is drawn into an image made as the game runs had no tint, a part of another
-  buffer was the whole of it, and a textured line was a plain one. A schematic's preview had a white speck for a shadow
-  and white bars for lasers.
-- `tools/play`: `picture(name)`, `texts()` and `module(path)` in a script, `WORK` for plays that run at once, images made as
-  the game runs with their real pixels, buttons found by a label in them, and triangles the right way around (it drew
-  each of them turned by half a turn).
+- Fixed in `Images`: a laser in a schematic's preview was a white bar. A textured quad that is about a rectangle draws its
+  image into a buffer now. One that is far from it is a plain shape still.
+- Found here too, and fixed by `lane/liquids-14-repeat` first (this slice has it merged in): textures that repeat, the
+  white speck for a shadow in a preview, and tints on what is drawn into an image.
+- `tools/play`: `texts()` and `module(path)` in a script, `Call` in `server(code)`, and `say` finds a button by a label
+  in it.
 - Upstream's own, kept: the map that picks a launch pad's destination first shows the panel of the last sector picked.
 
 ## Conventions and decisions

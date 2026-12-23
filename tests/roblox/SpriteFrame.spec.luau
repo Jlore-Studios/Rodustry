@@ -18,7 +18,6 @@ local Lines = require("../../src/core/arc/graphics/g2d/Lines")
 local Rand = require("../../src/core/arc/math/Rand")
 local Shapes = require("../../roblox/client/render/Shapes")
 local SpriteFrame = require("../../roblox/client/render/SpriteFrame")
-local Texture = require("../../src/core/arc/graphics/Texture") :: any
 local TextureRegion = require("../../src/core/arc/graphics/g2d/TextureRegion")
 
 local function frame(list: any, sprites: any, draw: () -> (), far: number?)
@@ -441,42 +440,6 @@ return {
 		for _, sprite in backend.visible() do
 			assert.equal(sprite.look.kind, "triangle")
 		end
-		cleanup()
-	end,
-
-	["a texture that repeats does so over its sprite, from where it has scrolled to"] = function()
-		local list, sprites, backend = setup()
-		local texture = Texture.new("clouds.png", 256, 256)
-		local function show(u: number, v: number, u2: number, v2: number, height: number): any
-			frame(list, sprites, function()
-				local region = TextureRegion.new(texture) :: any
-				region:set(u, v, u2, v2)
-				Draw.rect(region, 40, 30, 100, height)
-			end)
-			local seen = backend.visible()
-			assert.equal(#seen, 1)
-			return seen[1]
-		end
-		-- One that doesn't is stretched, as it was.
-		assert.equal(show(0, 0, 5, 5, 60).look.repeats, nil)
-
-		texture:setWrap(Texture.TextureWrap["repeat"])
-		local function check(sprite: any, across: number, down: number, left: number, top: number)
-			assert.equal(sprite.look.image, "clouds.png")
-			assert.equal(sprite.look.u2, 1)
-			assert.near(sprite.width, 100, 1e-6)
-			assert.near(sprite.height, 60, 1e-6)
-			for i, want in { across, down, left, top } do
-				assert.near(sprite.tiles[i], want, 1e-4, tostring(i))
-			end
-		end
-		local first = show(0, 0, 5, 5, 60)
-		check(first, 5, 5, 0, 0)
-		check(show(-0.25, 2.5, 1.75, 2.75, 60), 2, 0.25, 0.75, 0.5)
-		-- Upside down, its first image starts from its other end.
-		check(show(3.25, 1.5, 4.25, 3.75, -60), 1, 2.25, 0.25, 0.25)
-		-- Scrolling makes no sprites.
-		assert.equal(show(8.1, 0, 9.1, 1, 60), first)
 		cleanup()
 	end,
 

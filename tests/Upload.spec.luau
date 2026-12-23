@@ -9,6 +9,8 @@ local lib = require("../tools/upload/lib")
 local Pixmap = require("../src/core/arc/graphics/Pixmap")
 local PixmapIO = require("../src/core/arc/graphics/PixmapIO")
 local Assets = require("../roblox/client/render/Assets")
+local fs = require("@lune/fs")
+local Pictures = require("../roblox/client/Pictures")
 
 type Cloud = {
 	host: lib.Host,
@@ -120,6 +122,31 @@ local ROWS: { any } = {
 }
 
 return {
+	["an image that repeats is on no page: the game loads each by its own name, and none is a sprite too"] = function()
+		-- Roblox repeats all of an image, so on a page it would repeat its neighbours.
+		local roblox = cloud()
+		local images = lib.images(roblox.host, {}, Pictures, {})
+		local own: { [string]: boolean } = {}
+		for _, one in images do
+			if #one.lines == 1 and string.find(one.lines[1], "@", 1, true) == nil then
+				own[one.name] = true
+			end
+		end
+		-- Those that upstream sets to repeat, or loads so: the clouds of a landing, what weather and the air scroll, and
+		-- what is behind a schematic. And a map's background.
+		for _, name in
+			{ "clouds.png", "noiseAlpha.png", "distortAlpha.png", "fog.png", "schematic-background.png", "space.png" }
+		do
+			assert.truthy(own[name], name)
+		end
+		local sprites = json.decode(fs.readFile("data/upstream/sprites.json")) :: any
+		assert.truthy(#sprites > 1000)
+		for _, row in sprites do
+			assert.equal(own[row[1]], nil, row[1])
+			assert.equal(own[row[2]], nil, row[2])
+		end
+	end,
+
 	["each sprite is on a page, its edges around it, and the pictures and cursors are images of their own"] = function()
 		local roblox = cloud()
 		local images = lib.images(roblox.host, ROWS, { ["sprites/clouds.png"] = { 256, 128 } }, { "hand" })

@@ -5,9 +5,10 @@
 #
 #   sh tools/play/run.sh tools/play/wave.txt [picture.png]
 #
-# client.luau says what a script has at hand. PHONE=1 plays with fingers, and MENU=1 begins in the main menu. A tick takes about 15 ms, so a minute of the
-# game a minute. WORK is the folder for what it writes, build/play without: each of two that play at once needs its own. The picture is of the end, about as Roblox would show it: without the interface's shapes and the
-# minimap, which Lune can't make.
+# client.luau says what a script has at hand. PHONE=1 plays with fingers, and MENU=1 begins in the main menu. Two games
+# at a time need a folder each: WORK=build/play-2. A tick takes about 15 ms, so a minute of the game a minute. The
+# picture is of the end, about as Roblox would show it: without the interface's shapes and the minimap, which Lune can't
+# make.
 #
 # Needs upstream/ (sh tools/fetch-upstream.sh), its packed sprites (sh tools/sprites/run.sh) and the toolchain on PATH
 # (. tools/env.sh). A picture needs Node with Playwright and its Chromium too.
@@ -29,13 +30,9 @@ until grep -q ready "$work/server.txt"; do
 	sleep 0.2
 done
 if [ -n "$picture" ]; then
-	rm -f "$work"/*.json "$work"/*.rgba
 	node tools/play/picture.js widths "$work"
-	# A script that fails leaves the pictures it took until then.
-	status=0
-	lune run tools/play/client "$port" "$script" "$work" || status=$?
+	lune run tools/play/client "$port" "$script" "$work"
 	node tools/play/picture.js draw "$work" "$picture"
-	exit "$status"
 else
 	lune run tools/play/client "$port" "$script"
 fi

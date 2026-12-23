@@ -8,6 +8,7 @@ local host = require("./host")
 local keep = require("../keep")
 local pixels = require("./pixels")
 local roblox: any = require("@lune/roblox")
+local Assets = require("../../roblox/client/render/Assets")
 local Color = require("../../src/core/arc/graphics/Color") :: any
 local Core = require("../../src/core/arc/Core") :: any
 local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
@@ -533,39 +534,78 @@ local tests = {
 	end,
 
 	["a part of a buffer shows in another, in the color it is drawn in"] = function()
+		-- As a schematic's preview has its shadow: the corner of a larger buffer, in black.
 		local set = setup()
-		local one, two = FrameBuffer.new(8, 8), FrameBuffer.new(20, 10)
+		local one, two = FrameBuffer.new(16, 16), FrameBuffer.new(20, 10)
+		for _, color in { Color.black, Color.new(0.5, 1, 0, 0.5) } do
+			set.frame(function()
+				Draw.proj(0, 0, 16, 16)
+				one:begin(Color.clear)
+				Draw.color()
+				Fill.crect(1, 0, 2, 3)
+				one:end_()
+				Draw.proj(0, 10, 20, -10)
+				two:begin(Color.clear)
+				local region = TextureRegion.new()
+				region:set(one:getTexture(), 0, 0, 4, 5)
+				Draw.color(color)
+				Draw.rect(region, 10, 5, 20, -10)
+				two:end_()
+			end)
+			local drawings = set.images:find(two:getTexture()).drawn
+			local drawing = drawings[#drawings]
+			assert.equal(drawing[1], "image")
+			local source = drawing[5]
+			assert.equal(source.Size, roblox.Vector2.new(4, 5))
+			assert.equal(drawing[2], roblox.Vector2.new(10, 5))
+			assert.equal(drawing[3], roblox.Vector2.new(5, 2))
+			for x = 0, 3 do
+				-- The other buffer's projection has 0 at its top, so the corner is upside down.
+				for y = 0, 4 do
+					local r, g, b, a = pixels.at(source, x, y)
+					if (x == 1 or x == 2) and y <= 2 then
+						assert.near(r, color.r * 255, 1.5)
+						assert.near(g, color.g * 255, 1.5)
+						assert.near(b, color.b * 255, 1.5)
+						assert.near(a, color.a * 255, 1.5)
+					else
+						assert.equal(a, 0, `{x} {y}`)
+					end
+				end
+			end
+		end
+		assert.equal(set.service.count(), 2, "the copies are let go")
+	end,
+
+	["a sprite is drawn into a buffer in its color, and its pixels stay as they are"] = function()
+		local set = setup()
+		local read = set.service.CreateEditableImageAsync
+		function set.service.CreateEditableImageAsync(self: any, content: any): any
+			local image = read(self, content)
+			buffer.fill(image.data, 0, 200)
+			return image
+		end
+		local assets = Assets.new()
+		assets:add({ plain = { image = "rbxassetid://1", width = 32, height = 32 } })
+		set.images.sources = set.world.load("roblox/client/render/Sources").new(assets)
+		local target = FrameBuffer.new(40, 40)
 		set.frame(function()
-			Draw.proj(0, 0, 8, 8)
-			one:begin(Color.clear)
-			Draw.color(1, 0.5, 1, 1)
-			Fill.crect(0, 0, 2, 1)
-			one:end_()
-			-- As Schematics.getBuffer draws a preview's shadow: the buffer's lowest corner, upside down twice.
-			Draw.proj(0, 10, 20, -10)
-			two:begin()
-			local region = TextureRegion.new()
-			region:set(one:getTexture(), 0, 0, 4, 2)
-			Draw.color(0, 1, 0.5, 0.5)
-			Draw.rect(region, 10, 5, 20, -10)
-			two:end_()
+			Draw.proj(0, 0, 40, 40)
+			target:begin()
+			Draw.color(1, 0.5, 0, 1)
+			Draw.rect("plain", 20, 20, 32, 32)
+			Draw.color()
+			Draw.rect("plain", 20, 20, 32, 32)
+			target:end_()
 		end)
-		local drawings = set.images:find(two:getTexture()).drawn
-		local drawing = drawings[#drawings]
-		local source = drawing[5]
-		assert.equal(source.Size, roblox.Vector2.new(4, 2))
-		assert.near(drawing[3].X, 5, 1e-6)
-		assert.near(drawing[3].Y, 5, 1e-6)
-		-- This way up, the other buffer's bottom row is the image's top one.
-		assert.near(drawing[4], 0, 1e-6)
-		local r, g, b, a = pixels.at(source, 1, 0)
-		assert.equal(r, 0)
-		assert.near(g, 127, 1)
-		assert.near(b, 127, 1)
-		assert.near(a, 127, 1)
-		assert.equal((select(4, pixels.at(source, 3, 0))), 0)
-		assert.equal((select(4, pixels.at(source, 1, 1))), 0)
-		assert.equal(set.service.count(), 2, "the part is let go")
+		local drawings = set.images:find(target:getTexture()).drawn
+		assert.equal(#drawings, 2)
+		local r, g, b = pixels.at(drawings[1][5], 3, 3)
+		assert.near(r, 200, 1)
+		assert.near(g, 100, 1.5)
+		assert.equal(b, 0)
+		assert.equal({ pixels.at(drawings[2][5], 3, 3) }, { 200, 200, 200, 200 })
+		assert.equal(set.service.count(), 2, "the copy is let go")
 	end,
 
 	["a line of an image and a tinted sprite have its pixels, in their colors"] = function()

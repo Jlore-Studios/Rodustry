@@ -6,7 +6,6 @@
 --
 -- What it can't show the way upstream's shader does:
 --   - A mix color turns the tint toward it, where upstream turns the pixel toward it.
---   - A texture that repeats does so in whole images: a mirrored one scrolls the other way, but isn't mirrored.
 --   - Additive blending draws as normal blending.
 --   - A quad's four colors become their average. A quad of a texture that isn't quite a rectangle, as a tree that sways,
 --     shows it on the nearest one, and any other shows no texture.
@@ -15,6 +14,9 @@
 --   - A buffer as large as the screen isn't one: what is drawn into it shows at once, as faint as the shader that would
 --     have shown it makes it (fades).
 --   - A stencil cuts to the box around its mask, whatever the mask's shape, as a scissor does.
+--   - A texture that repeats, and is asked for with more or less than one of it, is one image that repeats, and each sprite
+--     hears which part of that it shows. Where it is upside down or mirrored, each image is upright, in its place. One
+--     that repeats mirrored (mirroredRepeat) repeats plainly, so its edges show.
 --   - The steps it doesn't know (blit, points, meshes, bloom) go to onStep, which a renderer may handle.
 --
 -- A list that is kept (a "list" step) has a SpriteFrame of its own, which is shown once and then left alone until the
@@ -48,10 +50,8 @@ type Slot = {
 	cutBottom: number,
 	cutRight: number,
 	cutTop: number,
-	across: number,
-	down: number,
-	left: number,
-	top: number,
+	-- What it shows of an image that repeats.
+	part: { number }?,
 }
 
 -- What a quad on a font's page shows, as HostFonts.find says it: a character's code, or the region of an image.
@@ -234,8 +234,8 @@ export type SpriteFrame = typeof(setmetatable(
 		clip: { number },
 		-- What it cuts off the sprite that is shown next.
 		cut: { number },
-		-- How the image of the sprite that is shown next repeats (Backend.setRepeat).
-		tiles: { number },
+		-- What the sprite that is shown next has of an image that repeats: u, v, u2 and v2.
+		part: { number },
 		-- What the frame sees: left, bottom, right, top.
 		box: { number },
 	},
@@ -283,7 +283,7 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		viewport = { 0, 0, 0, 0 },
 		clip = { 0, 0, 0, 0 },
 		cut = { 0, 0, 0, 0 },
-		tiles = { 1, 1, 0, 0 },
+		part = { 0, 0, 1, 1 },
 		box = { 0, 0, 0, 0 },
 	}, SpriteFrame)
 end
@@ -326,36 +326,6 @@ local function imagePool(self: SpriteFrame, image: string, u: number, v: number,
 	end
 	local key = if u == 0 and v == 0 and u2 == 1 and v2 == 1 then image else `{image}\0{u}\0{v}\0{u2}\0{v2}`
 	return poolOf(self, key, "image", image, u, v, u2, v2)
-end
-
--- Whether a sprite's texture repeats over it: one with a name, which is an image of Roblox's.
-local function repeats(self: SpriteFrame, texture: any): boolean
-	return self.backend.setRepeat ~= nil
-		and texture ~= nil
-		and texture.name ~= nil
-		and texture.uWrap ~= nil
-		and texture.uWrap.name == "repeat"
-		and texture.vWrap.name == "repeat"
-end
-
--- The pool of an image that repeats, and how it does between texture coordinates. It has one pool, wherever it scrolls.
-local function repeatPool(
-	self: SpriteFrame,
-	texture: any,
-	u: number,
-	v: number,
-	u2: number,
-	v2: number,
-	flipX: boolean,
-	flipY: boolean
-): Pool
-	local minU, minV, maxU, maxV = math.min(u, u2), math.min(v, v2), math.max(u, u2), math.max(v, v2)
-	local tiles = self.tiles
-	tiles[1], tiles[2] = maxU - minU, maxV - minV
-	tiles[3], tiles[4] = (if flipX then -maxU else minU) % 1, (if flipY then -maxV else minV) % 1
-	local pool = poolOf(self, `\0repeat\0{texture.name}`, "image", texture.name, 0, 0, 1, 1)
-	pool.look.repeats = true
-	return pool
 end
 
 -- The pool of a character of a font.
@@ -432,19 +402,27 @@ local function shownOf(self: SpriteFrame, texture: any, u: number, v: number, u2
 	return new
 end
 
--- The pool of an image made as the game runs.
-local function objectPool(self: SpriteFrame, object: any, u: number, v: number, u2: number, v2: number): Pool
+-- The pool of an image made as the game runs: of a part of it, or of all of it, which repeats.
+local function objectPool(
+	self: SpriteFrame,
+	object: any,
+	u: number,
+	v: number,
+	u2: number,
+	v2: number,
+	repeats: boolean?
+): Pool
 	local number = self.pages[object]
 	if number == nil then
 		number = self.pageCount + 1
 		self.pageCount = number
 		self.pages[object] = number
 	end
-	local key = `\0object{number}\0{u}\0{v}\0{u2}\0{v2}`
+	local key = if repeats then `\0object{number}\0repeats` else `\0object{number}\0{u}\0{v}\0{u2}\0{v2}`
 	local pool = self.pools[key]
 	if pool == nil then
 		pool = poolOf(self, key, "image", nil, u, v, u2, v2)
-		pool.look.object, pool.object = object, key
+		pool.look.object, pool.look.repeats, pool.object = object, repeats, key
 	end
 	return pool
 end
@@ -524,10 +502,6 @@ local function show(
 			cutBottom = 0,
 			cutRight = 0,
 			cutTop = 0,
-			across = 0,
-			down = 0,
-			left = 0,
-			top = 0,
 		}
 		pool.slots[used] = slot
 	end
@@ -557,14 +531,12 @@ local function show(
 		slot.cutLeft, slot.cutBottom, slot.cutRight, slot.cutTop = cut[1], cut[2], cut[3], cut[4]
 		setCut(backend, slot.sprite, cut[1], cut[2], cut[3], cut[4])
 	end
-	local setRepeat, tiles = backend.setRepeat, self.tiles
-	if
-		setRepeat ~= nil
-		and pool.look.repeats
-		and (slot.across ~= tiles[1] or slot.down ~= tiles[2] or slot.left ~= tiles[3] or slot.top ~= tiles[4])
-	then
-		slot.across, slot.down, slot.left, slot.top = tiles[1], tiles[2], tiles[3], tiles[4]
-		setRepeat(backend, slot.sprite, tiles[1], tiles[2], tiles[3], tiles[4])
+	if pool.look.repeats then
+		local part, told = self.part, slot.part
+		if told == nil or told[1] ~= part[1] or told[2] ~= part[2] or told[3] ~= part[3] or told[4] ~= part[4] then
+			slot.part = table.move(part, 1, 4, 1, told or {})
+			backend:setPart(slot.sprite, part[1], part[2], part[3], part[4])
+		end
 	end
 	if
 		not slot.shown
@@ -582,6 +554,68 @@ local function show(
 		placements[at + 1], placements[at + 2], placements[at + 3], placements[at + 4] = x, y, level, rotation
 		self.moves = moves + 1
 	end
+end
+
+-- Whether a texture repeats, and is asked for with anything but all of it.
+local function repeated(texture: any, u: number, v: number, u2: number, v2: number): boolean
+	local across, down = texture.uWrap, texture.vWrap
+	if (across == nil or across.name == "clampToEdge") and (down == nil or down.name == "clampToEdge") then
+		return false
+	end
+	return math.min(u, u2) ~= 0 or math.min(v, v2) ~= 0 or math.max(u, u2) ~= 1 or math.max(v, v2) ~= 1
+end
+
+-- Shows a sprite of a texture that repeats. object is its image, if that was made as the game runs.
+local function tiled(
+	self: SpriteFrame,
+	texture: any,
+	object: any?,
+	u: number,
+	v: number,
+	u2: number,
+	v2: number,
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	rotation: number,
+	flipX: boolean,
+	flipY: boolean,
+	color: number,
+	alpha: number
+)
+	local left, top = math.min(u, u2), math.min(v, v2)
+	-- How much of the image goes to a unit.
+	local across, down = math.abs(u2 - u) / width, math.abs(v2 - v) / height
+	if flipX then
+		left = -math.max(u, u2)
+	end
+	if flipY then
+		top = -math.max(v, v2)
+	end
+	-- A scissor makes it smaller, as it does a plain rectangle.
+	local shown, newX, newY, newWidth, newHeight = clipped(self, "rect", x, y, width, height, rotation)
+	if not shown then
+		return
+	end
+	left += (newX - newWidth / 2 - x + width / 2) * across
+	top += (y + height / 2 - newY - newHeight / 2) * down
+	-- However far it has scrolled, it starts within the first image.
+	left -= math.floor(left)
+	top -= math.floor(top)
+	local part = self.part
+	part[1], part[2], part[3], part[4] = left, top, left + newWidth * across, top + newHeight * down
+
+	local pool: Pool
+	if object ~= nil then
+		pool = objectPool(self, object, 0, 0, 1, 1, true)
+	else
+		local image = nameOf(texture)
+		pool = poolOf(self, `{image}\0repeats`, "image", image, 0, 0, 1, 1)
+		pool.look.repeats = true
+	end
+	local level = self.levels:place(newX, newY, newWidth, newHeight, rotation)
+	show(self, pool, newX, newY, level, rotation, newWidth, newHeight, false, false, color, alpha)
 end
 
 -- A color's red, green and blue as one number, tinted toward a mix color, and its alpha.
@@ -1159,13 +1193,9 @@ function SpriteFrame.draw(
 				self:object(images, list, i, x, y, width, height, rotation, flipX, flipY, color, alpha)
 				continue
 			end
-			if u ~= u2 and v ~= v2 and repeats(self, texture) then
-				local pool = repeatPool(self, texture, u, v, u2, v2, flipX, flipY)
+			if texture ~= nil and repeated(texture, u, v, u2, v2) then
 				width, height = math.abs(width), math.abs(height)
-				if clipped(self, "image", x, y, width, height, rotation) then
-					local level = levels:place(x, y, width, height, rotation)
-					show(self, pool, x, y, level, rotation, width, height, false, false, color, alpha)
-				end
+				tiled(self, texture, nil, u, v, u2, v2, x, y, width, height, rotation, flipX, flipY, color, alpha)
 				continue
 			end
 			local shown = shownOf(self, texture, u, v, u2, v2)
@@ -1272,6 +1302,11 @@ function SpriteFrame.object(
 		return
 	end
 	local u, v, u2, v2 = list:uv(i)
+	if repeated(list:source(i), u, v, u2, v2) and not map then
+		width, height = math.abs(width), math.abs(height)
+		tiled(self, nil, object, u, v, u2, v2, x, y, width, height, rotation, flipX, flipY, color, alpha)
+		return
+	end
 	local minU, minV, maxU, maxV = math.min(u, u2), math.min(v, v2), math.max(u, u2), math.max(v, v2)
 	if list:source(i).name == "framebuffer" then
 		-- A buffer's texture coordinates go up, from its bottom.
@@ -1355,16 +1390,24 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 	if rect == nil and plain then
 		rect = Shapes.strip(x1, y1, x2, y2, x3, y3, x4, y4)
 	end
-	-- Texture coordinates that span nothing show one color: the texture isn't seen.
+	local texture = list:source(i)
+	if rect ~= nil and not plain and texture ~= nil and repeated(texture, u1, v1, u3, v3) then
+		-- The first corner is the bottom left, where v is the larger of the two.
+		local flipX, flipY = u3 < u1, rect.flipped ~= (v1 < v3)
+		local x, y, width, height, rotation = rect.x, rect.y, rect.width, rect.height, rect.rotation % 360
+		tiled(self, texture, nil, u1, v1, u3, v3, x, y, width, height, rotation, flipX, flipY, color, alpha)
+		return
+	end
 	local pool: Pool? = nil
 	if not plain then
-		local shown = shownOf(self, list:source(i), u1, v1, u3, v3)
+		local shown = shownOf(self, texture, u1, v1, u3, v3)
 		local at = shown.at
 		pool = if at ~= nil then imagePool(self, shown.image :: string, at[1], at[2], at[3], at[4]) else shown.pool
 		if rect == nil and pool ~= nil and pool.look.kind == "image" then
 			rect = Shapes.near(x1, y1, x2, y2, x3, y3, x4, y4)
 		end
 	elseif rect ~= nil then
+		-- Texture coordinates that span nothing show one color: the texture isn't seen.
 		pool = imagePool(self, "white", 0, 0, 1, 1)
 	end
 	if rect ~= nil then
@@ -1394,10 +1437,10 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 		return
 	end
 	local level = self.levels:place(centerX, centerY, maxX - minX, maxY - minY, 0)
-	local wedges = poolOf(self, "\0triangle", "triangle", nil, 0, 0, 1, 1)
+	local pool = poolOf(self, "\0triangle", "triangle", nil, 0, 0, 1, 1)
 	for _, t in triangles do
 		if clipped(self, "triangle", t.x, t.y, t.width, t.height, t.rotation) then
-			show(self, wedges, t.x, t.y, level, t.rotation % 360, t.width, t.height, false, t.flipped, color, alpha)
+			show(self, pool, t.x, t.y, level, t.rotation % 360, t.width, t.height, false, t.flipped, color, alpha)
 		end
 	end
 end

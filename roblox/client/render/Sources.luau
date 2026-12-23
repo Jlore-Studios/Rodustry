@@ -45,18 +45,13 @@ function Sources.new(assets: Assets.Assets): Sources
 	}, Sources)
 end
 
--- White, which leaves pixels as they are.
-local WHITE = 0xffffffff
-
--- An image of its own with the pixels of a box of another, mirrored if asked, and in a color (red, green, blue and
--- alpha, the lowest byte first) if one is given. Nil if there is no memory for one.
+-- An image of its own with the pixels of a box of another, mirrored if asked. Nil if there is no memory for one.
 function Sources.copy(
 	from: EditableImage,
 	corner: Vector2,
 	size: Vector2,
 	across: boolean,
-	down: boolean,
-	color: number?
+	down: boolean
 ): EditableImage?
 	local ok, made = pcall(function()
 		return AssetService:CreateEditableImage({ Size = size })
@@ -77,14 +72,6 @@ function Sources.copy(
 			end
 		end
 		pixels = turned
-	end
-	if color ~= nil and color ~= WHITE then
-		for channel = 0, 3 do
-			local share = bit32.extract(color, channel * 8, 8) / 255
-			for i = channel, buffer.len(pixels) - 1, 4 do
-				buffer.writeu8(pixels, i, math.round(buffer.readu8(pixels, i) * share))
-			end
-		end
 	end
 	made:WritePixelsBuffer(Vector2.zero, size, pixels)
 	return made

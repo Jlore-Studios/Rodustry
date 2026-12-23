@@ -23,7 +23,7 @@
 --   built(), "server" or not  the buildings there are, by the client or by the server
 --   texts()                   every text on the screen, a line each
 --   module(path)              a module of the game, by its path under src/core: "content/Blocks"
---   picture(name)             what is on the screen now, as <picture>-<name>.png beside the picture of the end
+--   parts(class)              how many objects of a class there are in the world, "Part" or "Texture", used or not
 local fs = require("@lune/fs")
 local luau = require("@lune/luau") :: any
 local net = require("@lune/net") :: any
@@ -127,53 +127,57 @@ if out ~= nil then
 	end
 end
 
--- The images made as the game runs hold their pixels, and the game's own that are drawn into them.
-local service = pixels.service()
-local makeImage = service.CreateEditableImage
-local function drawnInto(image: any): any
-	local note = image.DrawImageTransformed
-	function image.DrawImageTransformed(self: any, at: any, scale: any, turn: number, source: any, how: any)
-		note(self, at, scale, turn, source, how)
-		local width, height, wide, high = image.Size.X, image.Size.Y, source.Size.X, source.Size.Y
-		local cos, sin = math.cos(math.rad(turn)), math.sin(math.rad(turn))
-		local halfX, halfY = math.abs(scale.X * wide) / 2, math.abs(scale.Y * high) / 2
-		local reachX = math.abs(cos) * halfX + math.abs(sin) * halfY
-		local reachY = math.abs(sin) * halfX + math.abs(cos) * halfY
-		local readu8, writeu8 = buffer.readu8, buffer.writeu8
-		for y = math.max(0, math.floor(at.Y - reachY)), math.min(height - 1, math.ceil(at.Y + reachY)) do
-			for x = math.max(0, math.floor(at.X - reachX)), math.min(width - 1, math.ceil(at.X + reachX)) do
-				local dx, dy = x + 0.5 - at.X, y + 0.5 - at.Y
-				local column = math.floor((dx * cos + dy * sin) / scale.X + wide / 2)
-				local row = math.floor((dy * cos - dx * sin) / scale.Y + high / 2)
-				if column >= 0 and row >= 0 and column < wide and row < high then
-					local from, to = (row * wide + column) * 4, (y * width + x) * 4
-					local over, under = readu8(source.data, from + 3) / 255, readu8(image.data, to + 3) / 255
-					local all = over + under * (1 - over)
-					if over > 0 then
-						for n = 0, 2 do
-							local above, below = readu8(source.data, from + n), readu8(image.data, to + n)
-							writeu8(image.data, to + n, math.round((above * over + below * under * (1 - over)) / all))
-						end
-						writeu8(image.data, to + 3, math.round(all * 255))
-					end
-				end
+-- Draws an image into another, its middle at a pixel, turned clockwise, over what is there (BlendSourceOver).
+local function stamp(into: any, at: any, scale: any, turn: number, source: any)
+	local cos, sin = math.cos(math.rad(turn)), math.sin(math.rad(turn))
+	local wide, tall = source.Size.X, source.Size.Y
+	local width, height = into.Size.X, into.Size.Y
+	local reach = math.sqrt((wide * scale.X) ^ 2 + (tall * scale.Y) ^ 2) / 2
+	for y = math.max(0, math.floor(at.Y - reach)), math.min(height - 1, math.ceil(at.Y + reach)) do
+		for x = math.max(0, math.floor(at.X - reach)), math.min(width - 1, math.ceil(at.X + reach)) do
+			local dx, dy = x + 0.5 - at.X, y + 0.5 - at.Y
+			local u = math.floor((dx * cos + dy * sin) / scale.X + wide / 2)
+			local v = math.floor((dy * cos - dx * sin) / scale.Y + tall / 2)
+			if u < 0 or v < 0 or u >= wide or v >= tall then
+				continue
 			end
+			local from, to = (v * wide + u) * 4, (y * width + x) * 4
+			local alpha = buffer.readu8(source.data, from + 3) / 255
+			local under = buffer.readu8(into.data, to + 3) / 255 * (1 - alpha)
+			if alpha > 0 then
+				for n = 0, 2 do
+					local mixed = buffer.readu8(source.data, from + n) * alpha
+						+ buffer.readu8(into.data, to + n) * under
+					buffer.writeu8(into.data, to + n, math.round(mixed / (alpha + under)))
+				end
+				buffer.writeu8(into.data, to + 3, math.round((alpha + under) * 255))
+			end
+		end
+	end
+end
+
+-- The images made as the game runs hold their pixels, and those of what is drawn into them.
+local service = pixels.service()
+world.services.AssetService = service
+local makeImage = service.CreateEditableImage
+function service.CreateEditableImage(self: any, options: any): any
+	local image = makeImage(self, options)
+	if image ~= nil then
+		image.DrawImageTransformed = function(_image: any, at: any, scale: any, turn: number, source: any, _how: any)
+			stamp(image, at, scale, turn, source)
 		end
 	end
 	return image
 end
-function service.CreateEditableImage(self: any, options: any): any
-	local image = makeImage(self, options)
-	return if image ~= nil then drawnInto(image) else nil
-end
+-- One of upload's, a page or a picture, read.
 function service.CreateEditableImageAsync(self: any, content: any): any
-	local number = tonumber(string.match(content.Uri, "%d+$"))
-	local pixmap = PixmapIO.readPNG(buffer.fromstring(images[assert(number, content.Uri)].png))
-	local image = makeImage(self, { Size = roblox.Vector2.new(pixmap.width, pixmap.height) })
-	buffer.copy(image.data, 0, pixmap.pixels)
+	local png = images[tonumber(string.match(content.Uri, "%d+$")) :: number].png
+	local pixmap = PixmapIO.readPNG(buffer.fromstring(png))
+	local size = roblox.Vector2.new(pixmap.width, pixmap.height)
+	local image = self:CreateEditableImage({ Size = size })
+	image:WritePixelsBuffer(roblox.Vector2.zero, size, pixmap.pixels)
 	return image
 end
-world.services.AssetService = service
 -- What an object shows: an image's uri, which for one made as the game runs is the one its content was given. Content that
 -- can't be edited stays as its image was.
 local contents: { [string]: any } = {}
@@ -344,7 +348,7 @@ end
 local function buttonOf(group: any, is: (button: any) -> boolean): any
 	local last = nil
 	for _, child in group:getChildren() do
-		if child.visibleField then
+		if child.visible ~= false then
 			last = (if is(child) then child else nil)
 				or (if child.getChildren ~= nil then buttonOf(child, is) else nil)
 				or last
@@ -361,40 +365,22 @@ local function press(icon: string)
 	touch(found)
 end
 local function say(text: string)
-	-- One with that text, or else one that a label in it says so, after an icon it may have.
-	local function has(child: any): boolean
-		if child.getText ~= nil and string.sub(` {tostring(child:getText())}`, -#text - 1) == ` {text}` then
-			return true
+	local found = buttonOf(Core.scene.root, function(child: any): boolean
+		if child.isChecked == nil then
+			return false
+		elseif child.getText ~= nil then
+			return tostring(child:getText()) == text
 		end
-		for _, inner in if child.getChildren ~= nil then child:getChildren() else {} do
-			if has(inner) then
+		-- A phone's menu has buttons with a label in them (MobileButton).
+		for _, inner in child:getChildren() do
+			if inner.getText ~= nil and tostring(inner:getText()) == text then
 				return true
 			end
 		end
 		return false
-	end
-	local found = buttonOf(Core.scene.root, function(child: any): boolean
-		return child.getText ~= nil and child.isChecked ~= nil and tostring(child:getText()) == text
-	end) or buttonOf(Core.scene.root, function(child: any): boolean
-		return child.isChecked ~= nil and has(child)
 	end)
 	assert(found ~= nil, `no button says {text}`)
 	touch(found)
-end
-
-local function texts(): string
-	local all = {}
-	buttonOf(Core.scene.root, function(child: any): boolean
-		if child.getText ~= nil and child.isChecked == nil and tostring(child:getText()) ~= "" then
-			table.insert(all, tostring(child:getText()))
-		end
-		return false
-	end)
-	return table.concat(all, "\n")
-end
-
-local function module(path: string): any
-	return (require :: any)(`../../src/core/{path}`)
 end
 
 local function pick(name: string?)
@@ -414,6 +400,29 @@ local function built(where: string?): string
 	return if where == "server" then server(BUILT) else luau.load(BUILT, { environment = { Vars = Vars } })()
 end
 
+local function texts(): string
+	local all = {}
+	buttonOf(Core.scene.root, function(child: any): boolean
+		if child.getText ~= nil and child.isChecked == nil and tostring(child:getText()) ~= "" then
+			table.insert(all, tostring(child:getText()))
+		end
+		return false
+	end)
+	return table.concat(all, "\n")
+end
+
+local function module(path: string): any
+	return (require :: any)(`../../src/core/{path}`)
+end
+
+local function parts(class: string): number
+	local count = 0
+	for _, object in folder:GetDescendants() do
+		count += if object.ClassName == class then 1 else 0
+	end
+	return count
+end
+
 for _ = 1, 1000 do
 	if Vars.clientLoaded or player.kicked ~= nil then
 		break
@@ -427,127 +436,6 @@ play(30)
 if process.env.MENU == nil then
 	Vars.ui.join:connect("roblox", Vars.port)
 	play(60)
-end
-
-local function color(of: any): { number }
-	return { math.round(of.R * 255), math.round(of.G * 255), math.round(of.B * 255) }
-end
-local shots = 0
-local pictures: { [string]: any } = {}
-local function read(object: any, property: string): string?
-	-- Lune can refuse to give the property, when what it was given last is a content.
-	local ok, uri: any = pcall(function(): string
-		return object[property]
-	end)
-	if not ok or uri == "" then
-		uri = object[`{property}Content`].Uri
-	end
-	local image = if uri ~= nil then contents[uri] else nil
-	if image ~= nil and pictures[uri] == nil then
-		local picture: any = { width = image.Size.X, height = image.Size.Y, painted = image.painted or {} }
-		-- One that is painted has nothing else.
-		if image.painted == nil then
-			picture.file = `{string.gsub(uri, ":", "")}-{shots}.rgba`
-			fs.writeFile(`{out}/{picture.file}`, image.data)
-		end
-		pictures[uri] = picture
-	end
-	return if uri ~= "" then uri else nil
-end
-
--- How much of itself an ImageLabel fills with its image, for one that repeats it.
-local function tile(label: any): { number }?
-	if label.ScaleType.Name ~= "Tile" then
-		return nil
-	end
-	return { label.TileSize.X.Scale, label.TileSize.Y.Scale }
-end
-
-local function screen(object: any): any
-	local of: any = { class = object.ClassName, children = {} }
-	if object:IsA("GuiObject") then
-		local position, size = object.Position, object.Size
-		of.position = { position.X.Scale, position.X.Offset, position.Y.Scale, position.Y.Offset }
-		of.size = { size.X.Scale, size.X.Offset, size.Y.Scale, size.Y.Offset }
-		of.rotation, of.z, of.visible = object.Rotation, object.ZIndex, object.Visible
-		of.clips = object.ClipsDescendants
-		of.back, of.backClear = color(object.BackgroundColor3), object.BackgroundTransparency
-	end
-	if of.class == "ImageLabel" then
-		of.image, of.color, of.clear = read(object, "Image"), color(object.ImageColor3), object.ImageTransparency
-		of.from = { object.ImageRectOffset.X, object.ImageRectOffset.Y }
-		of.part = { object.ImageRectSize.X, object.ImageRectSize.Y }
-		of.tile = tile(object)
-	elseif of.class == "TextLabel" then
-		of.text, of.color, of.clear = object.Text, color(object.TextColor3), object.TextTransparency
-		of.textSize = object.TextSize
-	elseif of.class == "UIStroke" then
-		of.thickness, of.color, of.clear = object.Thickness, color(object.Color), object.Transparency
-	end
-	for _, child in object:GetChildren() do
-		table.insert(of.children, screen(child))
-	end
-	return of
-end
-
-local function part(object: any): any
-	local frame, size = object.CFrame, object.Size
-	local wedge = object.ClassName == "WedgePart"
-	-- A wedge is as high as it gets at its back, and has its right angle at the bottom there.
-	local along = if wedge then -frame.LookVector else frame.RightVector
-	local top = frame.UpVector
-	local of: any = {
-		wedge = wedge,
-		flipped = wedge and top.Z * along.X - top.X * along.Z > 0,
-		at = { frame.X, frame.Y, frame.Z },
-		size = if wedge then { size.Z, size.Y } else { size.X, size.Z },
-		along = { along.X, along.Z },
-	}
-	local decal, surface = object:FindFirstChildOfClass("Decal"), object:FindFirstChildOfClass("SurfaceGui")
-	if decal ~= nil then
-		of.image, of.color, of.clear = read(decal, "Texture"), color(decal.Color3), decal.Transparency
-	elseif surface ~= nil then
-		local label = surface:FindFirstChildOfClass("ImageLabel")
-		if label == nil then
-			-- A character, or its shadow with the character in it, on a canvas that is so high.
-			local text = surface:FindFirstChildOfClass("TextLabel")
-			text = text:FindFirstChildOfClass("TextLabel") or text
-			of.text, of.color, of.clear = text.Text, color(text.TextColor3), text.TextTransparency
-			of.high = text.TextSize / surface.CanvasSize.Y
-			return of
-		end
-		of.image, of.color, of.clear = read(label, "Image"), color(label.ImageColor3), label.ImageTransparency
-		of.from = { label.ImageRectOffset.X, label.ImageRectOffset.Y }
-		of.part = { label.ImageRectSize.X, label.ImageRectSize.Y }
-		of.tile = tile(label)
-		of.box = { label.Position.X.Scale, label.Position.Y.Scale, label.Size.X.Scale, label.Size.Y.Scale }
-	else
-		of.color, of.clear = color(object.Color), object.Transparency
-	end
-	return of
-end
-
--- What is on the screen now, for picture.js to draw. Without a folder there are no pictures.
-local function picture(name: string)
-	if out == nil then
-		return
-	end
-	shots += 1
-	pictures = {}
-	for image, content in world.contents do
-		contents[content.Uri] = image
-	end
-	local shown: any = { screen = screen(player.parent:FindFirstChild("Rodustry")), parts = {}, images = pictures }
-	local camera = player.camera.CFrame
-	-- The menu has no world, and so no camera over it.
-	shown.camera = if camera ~= nil then { camera.X, camera.Y, camera.Z } else { 0, 0, 0 }
-	for _, object in folder:GetDescendants() do
-		-- What isn't used now waits far below.
-		if object:IsA("BasePart") and object.CFrame.Y > -5000 then
-			table.insert(shown.parts, part(object))
-		end
-	end
-	fs.writeFile(`{out}/{name}.json`, serde.encode("json", shown))
 end
 
 luau.load(script, {
@@ -576,9 +464,9 @@ luau.load(script, {
 		say = say,
 		pick = pick,
 		built = built,
+		parts = parts,
 		texts = texts,
 		module = module,
-		picture = picture,
 	},
 })()
 
@@ -594,4 +482,114 @@ for _, text in world.warnings do
 	end
 end
 
-picture("shown")
+if out == nil then
+	return
+end
+
+local function color(of: any): { number }
+	return { math.round(of.R * 255), math.round(of.G * 255), math.round(of.B * 255) }
+end
+for image, content in world.contents do
+	contents[content.Uri] = image
+end
+local pictures: { [string]: any } = {}
+local function read(object: any, property: string): string?
+	-- Lune can refuse to give the property, when what it was given last is a content.
+	local ok, uri: any = pcall(function(): string
+		return object[property]
+	end)
+	if not ok or uri == "" then
+		uri = object[`{property}Content`].Uri
+	end
+	local image = if uri ~= nil then contents[uri] else nil
+	if image ~= nil and pictures[uri] == nil then
+		local picture: any = { width = image.Size.X, height = image.Size.Y, painted = image.painted or {} }
+		-- One that is painted has nothing else.
+		if image.painted == nil then
+			picture.file = `{string.gsub(uri, ":", "")}.rgba`
+			fs.writeFile(`{out}/{picture.file}`, image.data)
+		end
+		pictures[uri] = picture
+	end
+	return if uri ~= "" then uri else nil
+end
+
+local function screen(object: any): any
+	local of: any = { class = object.ClassName, children = {} }
+	if object:IsA("GuiObject") then
+		local position, size = object.Position, object.Size
+		of.position = { position.X.Scale, position.X.Offset, position.Y.Scale, position.Y.Offset }
+		of.size = { size.X.Scale, size.X.Offset, size.Y.Scale, size.Y.Offset }
+		of.rotation, of.z, of.visible = object.Rotation, object.ZIndex, object.Visible
+		of.clips = object.ClipsDescendants
+		of.back, of.backClear = color(object.BackgroundColor3), object.BackgroundTransparency
+	end
+	if of.class == "ImageLabel" then
+		of.image, of.color, of.clear = read(object, "Image"), color(object.ImageColor3), object.ImageTransparency
+		of.from = { object.ImageRectOffset.X, object.ImageRectOffset.Y }
+		of.part = { object.ImageRectSize.X, object.ImageRectSize.Y }
+		if object.ScaleType == roblox.Enum.ScaleType.Tile then
+			local tile = object.TileSize
+			of.tile = { tile.X.Scale, tile.X.Offset, tile.Y.Scale, tile.Y.Offset }
+		end
+	elseif of.class == "TextLabel" then
+		of.text, of.color, of.clear = object.Text, color(object.TextColor3), object.TextTransparency
+		of.textSize = object.TextSize
+	elseif of.class == "UIStroke" then
+		of.thickness, of.color, of.clear = object.Thickness, color(object.Color), object.Transparency
+	end
+	for _, child in object:GetChildren() do
+		table.insert(of.children, screen(child))
+	end
+	return of
+end
+
+local function part(object: any): any
+	local frame, size = object.CFrame, object.Size
+	local wedge = object.ClassName == "WedgePart"
+	local along = if wedge then frame.LookVector else frame.RightVector
+	local of: any = {
+		wedge = wedge,
+		at = { frame.X, frame.Y, frame.Z },
+		size = if wedge then { size.Z, size.Y } else { size.X, size.Z },
+		along = { along.X, along.Z },
+	}
+	local texture = object:FindFirstChildOfClass("Texture")
+	local decal, surface = texture or object:FindFirstChildOfClass("Decal"), object:FindFirstChildOfClass("SurfaceGui")
+	if texture ~= nil then
+		-- In studs: how large an image is, and how far into one the left top of the part is (PartBackend's OFFSET).
+		of.tile = { texture.StudsPerTileU, texture.StudsPerTileV }
+		of.offset = { texture.OffsetStudsU, texture.OffsetStudsV }
+	end
+	if decal ~= nil then
+		of.image, of.color, of.clear = read(decal, "Texture"), color(decal.Color3), decal.Transparency
+	elseif surface ~= nil then
+		local label = surface:FindFirstChildOfClass("ImageLabel")
+		if label == nil then
+			-- A character, or its shadow with the character in it, on a canvas that is so high.
+			local text = surface:FindFirstChildOfClass("TextLabel")
+			text = text:FindFirstChildOfClass("TextLabel") or text
+			of.text, of.color, of.clear = text.Text, color(text.TextColor3), text.TextTransparency
+			of.high = text.TextSize / surface.CanvasSize.Y
+			return of
+		end
+		of.image, of.color, of.clear = read(label, "Image"), color(label.ImageColor3), label.ImageTransparency
+		of.from = { label.ImageRectOffset.X, label.ImageRectOffset.Y }
+		of.part = { label.ImageRectSize.X, label.ImageRectSize.Y }
+	else
+		of.color, of.clear = color(object.Color), object.Transparency
+	end
+	return of
+end
+
+local shown: any = { screen = screen(player.parent:FindFirstChild("Rodustry")), parts = {}, images = pictures }
+local camera = player.camera.CFrame
+-- The menu has no world, and so no camera over it.
+shown.camera = if camera ~= nil then { camera.X, camera.Y, camera.Z } else { 0, 0, 0 }
+for _, object in folder:GetDescendants() do
+	-- What isn't used now waits far below.
+	if object:IsA("BasePart") and object.CFrame.Y > -5000 then
+		table.insert(shown.parts, part(object))
+	end
+end
+fs.writeFile(`{out}/shown.json`, serde.encode("json", shown))
