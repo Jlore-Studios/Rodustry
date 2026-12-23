@@ -5,8 +5,7 @@
 -- A wall drawn in packed square tiles, as large as the area allows.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": load and
--- drawBase (rendering), and what a client's scan redraws. scan reads Tile.nearby, which is the world lane's and errors
--- until it lands. The sized regions stay nil.
+-- drawBase (rendering), and what a client's scan redraws. The sized regions stay nil.
 local StaticWall = require("./StaticWall")
 local TiledFloor = require("./TiledFloor")
 local Vars: any = require("../../../Vars")

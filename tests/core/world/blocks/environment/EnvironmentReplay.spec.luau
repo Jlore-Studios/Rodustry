@@ -2,8 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- The environment blocks over a map, against Java: tools/extract/VectorsProduction.java's environment() makes the map and
 -- writes what each block answers about each tile, what a placed, changed or picked block writes, the packed tile data,
--- and the squares the tiled floors and walls scan (data/upstream/vectors/environment.json). Tile.nearby is the world
--- lane's and hasn't landed, so the map's tiles have a stand-in for it.
+-- and the squares the tiled floors and walls scan (data/upstream/vectors/environment.json).
 
 local CharacterOverlay = require("../../../../../src/core/world/blocks/environment/CharacterOverlay")
 local ColoredFloor = require("../../../../../src/core/world/blocks/environment/ColoredFloor")
@@ -43,13 +42,6 @@ local function isA(x: any, class: any): boolean
 	return false
 end
 
-local function nearby(self: any, dx: any, dy: number?): any
-	if type(dx) == "table" then
-		return Vars.world:tile(self.x + dx.x, self.y + dx.y)
-	end
-	return Vars.world:tile(self.x + dx, self.y + dy)
-end
-
 -- Runs fn over the map's tiles, in Java's order, then drops the world again.
 local function withMap(fn: ({ any }) -> ())
 	replay.launch()
@@ -65,7 +57,6 @@ local function withMap(fn: ({ any }) -> ())
 			local tile = world.tiles:geti(i - 1)
 			tile.floorField, tile.overlayField, tile.blockField = block(cell[1]), block(cell[2]), block(cell[3])
 			tile.extraData, tile.overlayData = cell[4], cell[5]
-			tile.nearby = nearby
 			tiles[i] = tile
 		end
 		fn(tiles)
@@ -245,7 +236,7 @@ return {
 		end)
 	end,
 
-	["the drawing, the player's input and the tile writes still error"] = function()
+	["the drawing and the player's input still error"] = function()
 		withMap(function(tiles)
 			assert.errors(function()
 				block("character-overlay"):onPicked(tiles[1])
@@ -253,11 +244,6 @@ return {
 			assert.errors(function()
 				block("rune-overlay"):onPicked(tiles[1])
 			end, "RuneOverlay: not yet ported (Vars.control)")
-			for _, name in { "remove-wall", "remove-ore" } do
-				assert.errors(function()
-					block(name):placeEnded(tiles[1], nil, 0, nil)
-				end, "Tile: not yet ported (Vars.world)")
-			end
 			local tile = Vars.world:tile(12, 2)
 			tile:floor():scan(tile)
 			Vars.world.floorChanges += 1

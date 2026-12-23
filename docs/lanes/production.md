@@ -13,21 +13,8 @@ See [LANES.md](../LANES.md). It owns `world/blocks/production` but the pumps, `w
   `LegacyUnitFactoryBuild`. `SingleBlockProducerBuild` is defined once `BlockProducer` has a `BlockProducerBuild`.
 - `BeamDrill.canPlaceOn`, `WallCrafter.getEfficiency` and `canPlaceOn`, `GenericCrafter.rotatedOutput`, and the filters
   of the two drills' `drillables` stat.
-- `tools/extract/VectorsProduction.java`: 18 scenarios in small headless worlds, into
+- `tools/extract/VectorsProduction.java`: scenarios in small headless worlds, into
   `data/upstream/vectors/productionworld.json`. `tests/productionreplay.luau` replays them.
-
-**Proven against Java:** where the blocks may stand, a wall's yield, and each class's own save bytes at each revision.
-
-**The updates match Java in a trial, but not yet on a branch.** On 2026-12-23, 17 of the 18 scenarios replayed whole, to
-the bit, with no change to the port. The trial was a scratch merge of `lane/world-02-building-behavior` at 5b5cf47 (a WIP
-commit), `lane/liquids-01-consumers`, and the power lane's fix to `Block.asConsumer`, with stand-ins for
-`Block.sumAttribute` and `Effect.shake`. The 18th, "rotated output", needs `ConduitBuild`. On this lane's branches
-`ProductionBuildings.spec` still asserts that every scenario stops at `Tile`'s "not yet ported (Vars.world)", so it fails
-as soon as the world lane's tile writes land. Then:
-
-1. Remove the "waits for the world lane" tests and `WAITING`, and call `replay.run(scenario)` for each scenario.
-2. Remove `placed`, `linkedTilesAs` and `STATIC` from the replay: they stand in for the tile writes.
-3. If a scenario differs, look at what it merged with first. Never change the expected values: they are Java's.
 
 `lane/production-02-environment` (contains slice 1):
 
@@ -35,9 +22,21 @@ as soon as the world lane's tile writes land. Then:
   rules, the configs, `minimapColor`s, autotiling and blending rules, `StaticWall.eq`, `ColoredFloor.sample`, and the
   squares `TiledFloor` and `TiledWall` scan, with their packed data.
 - Proven by `EnvironmentReplay.spec` against `data/upstream/vectors/environment.json`, a map `VectorsProduction.java`
-  makes. Its tiles have a stand-in for `Tile.nearby`. Remove it once the world lane's lands.
-- Only `RemoveWall.placeEnded` and `RemoveOre.placeEnded` aren't proven. They write tiles.
+  makes.
 - Fixed: `OreBlock.instanceOf` was `Floor`'s, so every floor counted as an ore.
+
+`lane/production-03-updates` (contains the train `train/1223-0325`, pull request 80, for the world lane's slice 2):
+
+- **The buildings' updates are proven against Java.** 20 of the 21 scenarios replay whole on the real `Building` and
+  tiles: every sample's fields and save bytes, each effect and sound, and the random state. The port needed no change.
+  "rotated output" waits for `ConduitBuild`, and `ProductionBuildings.spec` fails once it gets further.
+- New scenarios: "full" (nowhere to put things, a beam's first and last tiles), "boosted", and "removals"
+  (`LegacyBlock.removeSelf`, `RemoveWall.placeEnded`, `RemoveOre.placeEnded`). `LegacyBlock` and `LegacyUnitFactory` are
+  `tested`.
+- Mutating the building classes: of 415 changes to logic, about 375 are caught. The survivors are starting values
+  that are overwritten before anything reads them, guards that another check repeats (a full building's efficiency is
+  already 0), and exact boundaries no case lands on (`heat` at 0.5). Of 94 dropped roundings, 64 survive, most of them
+  because the result is rounded again. They follow the Java's float steps.
 
 ## Conventions and decisions
 
@@ -58,23 +57,20 @@ as soon as the world lane's tile writes land. Then:
 
 ## Next
 
-1. The updates, as above, once the world lane's slice 2 is pushed.
-2. `RemoveWall.placeEnded` and `RemoveOre.placeEnded` against Java, once tiles can be written.
-3. `LegacyBlock.removeSelf` over real tiles.
+1. This lane's parity scenarios: `drills`, `drills-beam`, `drills-burst`, `cliff-crushers`, `crafters`,
+   `crafters-attribute`, `heat`, `heat-router`, `separators` and `incinerators`. Each stops at a sandbox source, a
+   conveyor or a conduit. Run `lune run tools/parity settle` on them once those are in.
+2. "rotated output", once `ConduitBuild` is in: take it off `WAITING` in `ProductionBuildings.spec`.
+3. `SingleBlockProducerBuild`, once `BlockProducerBuild` is in.
+4. The drawing, the bars and the bundle text, as `view`, `ui` and `arc` land them.
 
 ## Needs
 
-- **world** (its slice 2): `Building`'s update, consumption, `getProgressIncrease`, `dump`, `offload`, `dumpLiquid`,
-  `calculateHeat`, proximity, `sense`, `status` and `relativeTo`; `Tile`'s `setBlock`, `setFloor`, `setOverlay`, `remove`,
-  `nearby` and `getLinkedTilesAs`; `Block.sumAttribute`.
-- **power**: `Consume.one` and the hunk in `Block.asConsumer` that puts it back (on `lane/power-01-buildings`). Without it
-  every consumer from the content dump keeps a `$lambda` marker as its `multiplier`, and errors when its block runs.
-- **power** or **game**: `Attribute.env` and `GameState.envAttrs` (on `lane/power-01-buildings` and `lane/game-01-rules`,
-  which `lane/world-02-building-behavior` contains).
+- **distribution**: `ItemSourceBuild`, `ItemVoidBuild`, `LiquidSourceBuild`, `PowerSourceBuild` and `ConveyorBuild`, for the
+  parity scenarios.
 - **payloads**: `BlockProducer.BlockProducerBuild`.
 - **liquids**: `Conduit.ConduitBuild`, for `GenericCrafter.rotatedOutput`.
-- **entities** or **view**: `Effect.at` and `Effect.shake`. A running drill calls `updateEffect.at` whether or not anyone
-  sees it, so on a server it errors until `at` is ported. Upstream's does nothing there when headless.
+- **view**: `Effect.at` and `Effect.shake` where there is a renderer. Headless, they do nothing, as upstream's do.
 - **arc** and **ui**: `Core.bundle` and the bars, for the stats' booster lines and the blocks' bars.
 - **view**: Draw.
 

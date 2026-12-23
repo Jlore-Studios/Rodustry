@@ -43,6 +43,7 @@ import mindustry.type.*;
 import mindustry.world.*;
 import mindustry.world.blocks.environment.*;
 import mindustry.world.blocks.heat.*;
+import mindustry.world.blocks.legacy.*;
 import mindustry.world.blocks.production.*;
 import mindustry.world.meta.*;
 import org.junit.jupiter.api.*;
@@ -301,6 +302,11 @@ public class VectorsProduction{
         new TiledFloor("test-tiles", 2, 4).mapColor.set(0.31f, 0.52f, 0.93f);
         new TiledFloor("test-tiles-small");
         new TiledWall("test-tiled-wall", 0, 5);
+        // content's own factories are replaced by blocks that need units
+        new LegacyUnitFactory("test-legacy-factory"){{
+            size = 2;
+            replacement = Blocks.graphitePress;
+        }};
         // over its need with little heat, and short of it with none
         new HeatCrafter("test-warm"){{
             craftTime = 9f;
@@ -548,6 +554,29 @@ public class VectorsProduction{
             StringJoiner out = new StringJoiner(", ", "[", "]");
             for(Tile tile : world.tiles) out.add(build(x, y).block.rotatedOutput(x, y, tile) ? "1" : "0");
             op("rotatedOutput", at(x, y) + ", \"out\": " + out + ", \"plain\": " + build(x, y).block.rotatedOutput(x, y));
+        }
+
+        /** Every tile that isn't bare stone. */
+        String tiles(){
+            StringJoiner out = new StringJoiner(", ", "[", "]");
+            for(Tile tile : world.tiles){
+                if(tile.block() == Blocks.air && tile.overlay() == Blocks.air && tile.floor() == Blocks.stone) continue;
+                out.add("[" + tile.x + ", " + tile.y + ", " + quote(tile.floor().name) + ", " + quote(tile.overlay().name) + ", " + quote(tile.block().name) + ", " + tile.getTeamID()
+                    + ", " + (tile.build == null ? -1 : tile.build.rotation) + "]");
+            }
+            return out.toString();
+        }
+
+        void removeSelf(int x, int y){
+            ((LegacyBlock)world.tile(x, y).block()).removeSelf(world.tile(x, y));
+            op("removeSelf", at(x, y) + ", \"out\": " + tiles());
+        }
+
+        void placeEnded(String name, int x, int y){
+            Block block = block(name);
+            boolean can = block.canPlaceOn(world.tile(x, y), Team.sharded, 0);
+            block.placeEnded(world.tile(x, y), null, 0, null);
+            op("placeEnded", "\"block\": " + quote(name) + ", " + at(x, y) + ", \"can\": " + can + ", \"out\": " + tiles());
         }
 
         void step(int n, int every, float delta) throws Exception{
@@ -1147,6 +1176,24 @@ public class VectorsProduction{
         s.ask();
         s.step(390, 13, 1f);
         s.ask();
+        out.add(json(s));
+
+        // What the legacy blocks leave behind, and the editor's two removers.
+        s = new Scenario("removals", 20, 12);
+        s.put("command-center", 3, 3);
+        s.put("legacy-mech-pad", 7, 3);
+        s.put("test-legacy-factory", 11, 3, 3);
+        s.put("test-legacy-factory", 14, 3, 1);
+        s.removeSelf(3, 3);
+        s.removeSelf(7, 3);
+        s.removeSelf(11, 3);
+        s.tiles("wall", "stone-wall", 2, 8, 5, 8);
+        s.tiles("overlay", "ore-wall-graphite", 3, 8, 3, 8);
+        s.tiles("overlay", "ore-copper", 4, 8, 4, 8);
+        s.tiles("overlay", "ore-copper", 7, 8, 8, 8);
+        s.put("graphite-press", 10, 8);
+        for(int x : new int[]{2, 3, 4, 6, 7, 11}) s.placeEnded("remove-wall", x, 8);
+        for(int x : new int[]{4, 5, 6, 7}) s.placeEnded("remove-ore", x, 8);
         out.add(json(s));
 
         // Each class's own save bytes, at each revision it reads.

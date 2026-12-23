@@ -12,8 +12,7 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: AttributeCrafterBuild is whole; its multipliers read
 --     Attribute.env (its header).
---     It runs on Building's behavior, which the world lane is porting: until that lands
---     an update errors, and tests/productionreplay.luau holds only the rest to Java.
+--     tests/productionreplay.luau holds it to Java, update by update.
 --   - Rendering: drawPlace draws its efficiency text.
 --   - UI: setBars' efficiency and yield bars are stored under their names, their contents
 --     error, as every bar's do.
