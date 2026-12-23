@@ -57,6 +57,8 @@ What it found in `graphics` is in `SecondReadingDrawf.spec` and `SecondReadingFl
   more than Java's.
 - `FloorRenderer` and `MenuRenderer` log how long they took, at the level debug.
 - `LoadRenderer.spec` failed when it ran alone: it needed the key bindings that another spec had loaded.
+- Two specs failed by what ran before them in their process. `tests/globals.luau` now recycles the dead entities that wait
+  for it before each spec (each asks for random numbers), and drops the stat categories a spec made.
 
 What it found in `editor` is in `SecondReadingEditor.spec`, held to `world-reading-editor.json`
 (`VectorsWorldReadingEditor.java`, which types and pastes what hardly anyone does into the dialogs):
