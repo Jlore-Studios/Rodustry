@@ -8,9 +8,9 @@
 -- does that here: it takes nothing from outside on trust, and copies what it keeps. Then the call runs as any client's
 -- does, through Remote.handleServer, where the game's own rules are.
 --
--- Not here: what a client's transport sends (connectConfirm, ping, requestWorld and the like), the packets mods define,
--- and adminRequest and setPlayerTeamEditor, which are the host's to do. Not yet: menuChoose, menuBuilderChoose and
--- textInputResult, whose ui/Menus isn't ported, and clientPlanSnapshot, which shows a player's plans to the others.
+-- Not here: what a client's transport sends (ping, requestDebugStatus), the packets mods define, and adminRequest and
+-- setPlayerTeamEditor, which are the host's to do. Not yet: requestAssets and requestWorld, for maps with files of their
+-- own, menuBuilderChoose, and clientPlanSnapshot, which shows a player's plans to the others.
 local BuildPlan = require("../core/entities/units/BuildPlan")
 local CallData = require("../core/gen/CallData")
 local ContentType = require("../core/ctype/ContentType")
@@ -312,6 +312,13 @@ local KINDS: { [string]: Kind } = {
 			end
 		end,
 	},
+	connectConfirm = {
+		fill = function(_fields: any, _player: any, con: any)
+			if con.hasConnected then
+				refuse("the player is in the game already")
+			end
+		end,
+	},
 	commandBuilding = { reads = { buildings = ints(position) } },
 	commandUnits = {
 		optional = { buildTarget = true, unitTarget = true, posTarget = true, queueCommand = true },
@@ -328,7 +335,9 @@ local KINDS: { [string]: Kind } = {
 	},
 	deletePlans = { reads = { positions = ints(position) } },
 	dropItem = { fill = alive },
+	menuChoose = {},
 	pingLocation = { optional = { text = true } },
+	requestBlockSnapshot = { reads = { pos = position } },
 	requestBuildPayload = { fill = carrier, otherwise = "the player's unit can't pick this up" },
 	requestDropPayload = { fill = carrier, otherwise = "the player's unit carries nothing" },
 	requestItem = { fill = alive, otherwise = "the player can't take this from here" },
@@ -350,6 +359,7 @@ local KINDS: { [string]: Kind } = {
 			fields.enable = fields.enable ~= false
 		end,
 	},
+	textInputResult = { optional = { text = true } },
 	tileConfig = { optional = { value = true } },
 	tileTap = {},
 	transferInventory = { fill = alive, otherwise = "the player can't put anything in here" },
@@ -405,6 +415,10 @@ function Intents.apply(con: any, intent: any): (boolean, string?)
 		return false, `kicked: {con.refusal}`
 	end
 	local ok, thrown: any = pcall(function()
+		-- Net.handleServerReceived drops it.
+		if not con.hasConnected and (type(intent) ~= "table" or intent.type ~= "connectConfirm") then
+			refuse("the player's client is still loading the world")
+		end
 		local packet, kind = packetOf(intent, con)
 		-- What the server sends on as it came doesn't count.
 		local forwarded = if CallData[packet.call][1].forward == "all" then 1 else 0

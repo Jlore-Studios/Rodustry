@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/RuneOverlay.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but the editor's UI.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: a byte in a config is a table that holds it.
 
 -- A floor overlay that draws runes per tile, set in the editor.
 --
@@ -11,9 +11,6 @@
 -- A config that is an Integer in Java is a whole number here. editorPicked stores the tile's
 -- byte as a Byte in Java, which is no Integer: placeEnded and the editor's field then ignore it. Here it is a table
 -- that holds the byte, so they do too.
---
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": the editor's number field
--- (buildEditorConfig).
 local CharacterOverlay = require("./CharacterOverlay")
 local Color = require("../../../arc/graphics/Color")
 local Draw = require("../../../arc/graphics/g2d/Draw")
@@ -21,6 +18,7 @@ local Integer = require("../../../java/Integer")
 local JavaString = require("../../../java/JavaString")
 local Num = require("../../../java/Num")
 local OverlayFloor = require("./OverlayFloor")
+local Strings = require("../../../arc/util/Strings")
 local Vars = require("../../../Vars")
 
 local CharOverlayData = CharacterOverlay.CharOverlayData
@@ -31,10 +29,6 @@ local RuneOverlay = setmetatable({}, OverlayFloor)
 RuneOverlay.__index = RuneOverlay
 
 export type RuneOverlay = any
-
-local function notPorted(what: string): never
-	error(`RuneOverlay: not yet ported ({what})`, 3)
-end
 
 RuneOverlay.characters = 109
 RuneOverlay.unicodeOffset = 0x142B
@@ -109,8 +103,16 @@ function RuneOverlay.onPicked(_self: RuneOverlay, tile: any)
 	(Vars :: any).control.input.rotation = CharOverlayData.rotation(tile.overlayData)
 end
 
-function RuneOverlay.buildEditorConfig(_self: RuneOverlay, _table: any)
-	notPorted("UI")
+function RuneOverlay.buildEditorConfig(self: RuneOverlay, table_: any)
+	local config = self.lastConfig
+	local value = if type(config) == "number" and config % 1 == 0 then config else 0
+	table_
+		:field(tostring(value), function(val: string)
+			self.lastConfig = Strings.parseInt(val)
+		end)
+		:valid(function(t: string): boolean
+			return Strings.canParsePositiveInt(t) and Strings.parseInt(t, 999) < RuneOverlay.characters
+		end)
 end
 
 function RuneOverlay.placeEnded(_self: RuneOverlay, tile: any, _builder: any, _rotation: number, config: any)
