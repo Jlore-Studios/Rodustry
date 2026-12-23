@@ -1418,7 +1418,7 @@ public class VectorsSystems{
     /** Runs the job, and puts back the statics it changes: another lane's vectors may run after it. */
     static String restoring(Job job) throws Exception{
         LinkedHashMap<java.lang.reflect.Field, Object> before = new LinkedHashMap<>();
-        for(Class<?> type : new Class<?>[]{Core.class, Vars.class, mindustry.gen.Icon.class, mindustry.gen.Tex.class, mindustry.ui.Styles.class, mindustry.ui.Fonts.class}){
+        for(Class<?> type : new Class<?>[]{Core.class, Vars.class, mindustry.gen.Icon.class, mindustry.gen.Tex.class, mindustry.ui.Styles.class, mindustry.ui.Fonts.class, mindustry.gen.Sounds.class}){
             for(var field : type.getDeclaredFields()){
                 int modifiers = field.getModifiers();
                 if(!java.lang.reflect.Modifier.isStatic(modifiers) || java.lang.reflect.Modifier.isFinal(modifiers)) continue;
@@ -1593,6 +1593,7 @@ public class VectorsSystems{
             var first = b.getCells().first().get();
             out.append("textButton ").append(quote(b.getText().toString())).append((Boolean)peek(b.getLabel(), arc.scene.ui.Label.class, "wrap") ? " wrap " : " ").append(drawable(b.getStyle().up)).append(' ')
                 .append(first instanceof arc.scene.ui.Image i ? drawable(i.getDrawable()) : "-");
+            if((Integer)peek(b.getLabel(), arc.scene.ui.Label.class, "labelAlign") == arc.util.Align.left) out.append(" left ").append(numbers(b.getLabelCell(), arc.scene.ui.layout.Cell.class, "padLeft"));
         }else if(e instanceof arc.scene.ui.TextField f){
             out.append(e instanceof arc.scene.ui.TextArea ? "area " : "field ").append(quote(f.getText())).append(' ').append(drawable(f.getStyle().background));
         }else if(e instanceof arc.scene.ui.Label l){
@@ -1678,10 +1679,24 @@ public class VectorsSystems{
         }else if(popup != null && popup.hasActions()){
             popup = null;
         }
-        if(popup == null) Core.scene.root.clearChildren();
+        if(popup == null) closePopup();
     }
 
-    static final String[] TYPED = {"x1", "", ";", "\"a b\"", "a b#c;d\"e", "12.5", "%ff00aa", "@copper", "\"q\\n\\z\"", "@status-burning", "@status-boss", "@bottomLeft", "%zz", "%00ff0080"};
+    /** Takes away all that's over the editor. */
+    static void closePopup(){
+        popup = null;
+        while(Core.scene.root.getChildren().size > 1) Core.scene.root.getChildren().peek().remove();
+    }
+
+    /** Puts the dialog that the canvas is in on the scene, or takes it off: a popup goes once its button isn't on one. */
+    static void onScene(boolean on) throws Exception{
+        arc.scene.Element top = canvas();
+        while(top.parent != null && top.parent != Core.scene.root) top = top.parent;
+        Core.scene.root.clearChildren();
+        if(on) Core.scene.root.addChild(top);
+    }
+
+    static final String[] TYPED = {"x1", "", ";", "\"a b\"", "a b#c;d\"e", "12.5", "%ff00aa", "@copper", "\"q\\n\\z\"", "@status-burning", "@status-boss", "@bottomLeft", "%zz", "%00ff0080", "shootDuo"};
 
     static String after(LCanvas.StatementElem e, String did) throws Exception{
         runPosted();
@@ -1735,16 +1750,84 @@ public class VectorsSystems{
             steps.add(after(e, "\"pick\", " + pick));
         }
         if(popup != null){
-            popup = null;
-            Core.scene.root.clearChildren();
+            hide();
             steps.add(after(e, "\"hide\""));
         }
     }
 
-    /** Whether the port has no such popup yet: the lists of sounds and of markers' types. */
-    static boolean skipped(LStatement st, int at){
-        return st instanceof LStatements.PlaySoundStatement && at == 1 || st instanceof LStatements.MakeMarkerStatement;
+    /** A touch outside the popup, on what lies under it. */
+    static void hide(){
+        for(var listener : Core.scene.root.getChildren().get(1).getListeners()){
+            if(listener instanceof arc.scene.event.InputListener i) i.touchDown(new arc.scene.event.InputEvent(), 0f, 0f, 0, arc.input.KeyCode.mouseLeft);
+        }
+        if(!popup.hasActions()) throw new IllegalStateException("the popup is still there");
+        closePopup();
     }
+
+    /** A sound that notes what it's asked. One whose name has an odd length has ended by the time anyone looks. */
+    static class Heard extends arc.audio.Sound{
+        final String name;
+        boolean playing;
+
+        Heard(String name){
+            this.name = name;
+        }
+
+        @Override
+        public int play(float volume, float pitch, float pan, boolean loop, boolean checkFrame, arc.audio.AudioBus bus){
+            heard.add(name + " " + number(volume) + " " + number(pitch) + " " + number(pan) + " " + loop + " " + checkFrame + " " + (bus == Vars.control.sound.uiBus ? "ui" : "another bus"));
+            playing = name.length() % 2 == 0;
+            return 1;
+        }
+
+        @Override
+        public int countPlaying(){
+            return playing ? 1 : 0;
+        }
+
+        @Override
+        public void stop(){
+            heard.add(name + " stop");
+            playing = false;
+        }
+    }
+
+    static final java.util.List<String> heard = new ArrayList<>();
+
+    /** Sounds in folders, in none, with the same name, and two that the list leaves out. */
+    static final String[] SOUND_FILES = {"sounds/shoot/shootDuo.ogg", "sounds/ui/uiButton.ogg", "sounds/shoot/shootArc.ogg", "sounds/loops/loopFire.mp3", "dp-beep", "dp-a_song.ogg", "sounds\\ui\\back.ogg", "loops/loopHum.ogg", "shoot.ogg",
+        "sounds/ui/Zap.ogg", "sounds/explosions/a.b.ogg", "/top.ogg", "sounds/explosions/boom.ogg", "sounds/none.ogg", "sounds/nofile.ogg"};
+
+    static void soundFiles() throws Exception{
+        ObjectMap<String, arc.audio.Sound> files = new ObjectMap<>();
+        for(String path : SOUND_FILES){
+            var sound = new Heard(path);
+            if(!path.contains("nofile")) sound.file = new arc.files.Fi(path);
+            files.put(path, sound);
+        }
+        mindustry.gen.Sounds.uiButton = files.get("sounds/ui/uiButton.ogg");
+        mindustry.gen.Sounds.none = files.get("sounds/none.ogg");
+        Core.assets = new arc.assets.AssetManager(arc.files.Fi::new){
+            @SuppressWarnings("unchecked")
+            @Override
+            public synchronized <T> Seq<ObjectMap.Entry<String, T>> getAllEntries(Class<T> type, Seq<ObjectMap.Entry<String, T>> out){
+                for(String path : SOUND_FILES){
+                    var entry = new ObjectMap.Entry<String, T>();
+                    entry.key = path;
+                    entry.value = (T)files.get(path);
+                    out.add(entry);
+                }
+                return out;
+            }
+        };
+        Vars.control = allocate(Control.class);
+        var control = allocate(mindustry.audio.SoundControl.class);
+        control.uiBus = allocate(arc.audio.AudioBus.class);
+        poke(Vars.control, Control.class, "sound", control);
+        poke(null, LStatements.PlaySoundStatement.class, "lastPreview", null);
+        heard.clear();
+    }
+
 
     static String statement(LStatement st, int width, boolean privileged, Rand r) throws Exception{
         LCanvas canvas = canvas();
@@ -1752,23 +1835,24 @@ public class VectorsSystems{
         canvas.add(st);
         var e = (LCanvas.StatementElem)canvas.statements.getChildren().first();
         java.util.List<String> steps = new ArrayList<>();
+        soundFiles();
+        onScene(true);
         steps.add(after(e, "\"new\""));
         int options = 1;
         for(int option = 0; option < options; option++){
             int buttons = all(arc.scene.ui.Button.class, body(e)).size();
             for(int at = 0; at < buttons; at++){
                 buttons = all(arc.scene.ui.Button.class, body(e)).size();
-                if(at >= buttons || skipped(st, at)) continue;
+                if(at >= buttons) continue;
                 if(at == 0 && option == 0){
                     // How many there are to pick from.
                     click(all(arc.scene.ui.Button.class, body(e)).get(0));
-                    options = choosing != null ? 45 : popup == null ? 3 : Math.min(all(arc.scene.ui.Button.class, popup).size(), 45);
+                    options = choosing != null || st instanceof LStatements.PlaySoundStatement ? 45 : popup == null ? 3 : Math.min(all(arc.scene.ui.Button.class, popup).size(), 45);
                     picking = null;
                     choosing = null;
                     steps.add(after(e, "\"open\", 0"));
                     if(popup != null){
-                        popup = null;
-                        Core.scene.root.clearChildren();
+                        hide();
                         steps.add(after(e, "\"hide\""));
                     }
                 }
@@ -1784,10 +1868,11 @@ public class VectorsSystems{
                 steps.add(after(e, "\"type\", " + at + ", " + quote(text)));
             }
         }
+        onScene(false);
         StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
         for(String step : steps) out.add(step);
         return "{\"statement\": " + quote(st.getClass().getSimpleName()) + ", \"width\": " + width + ", \"title\": " + quote(element(e.getCells().first().get()))
-            + ", \"steps\": " + out + "}";
+            + (heard.isEmpty() ? "" : ", \"heard\": " + list(heard.stream().map(VectorsSystems::quote).toList())) + ", \"steps\": " + out + "}";
     }
 
     static String editor() throws Exception{
@@ -1804,8 +1889,11 @@ public class VectorsSystems{
                 Core.settings.put("logiclocalization", round == 0 || n % 4 != 0);
                 Vars.state.rules.logicUnitBuild = n % 3 != 0;
                 Vars.state.rules.logicUnitDeconstruct = n % 2 != 0;
+                var st = prov.get();
+                // The list of sounds is narrower on a narrow screen.
+                if(round == 1 && st instanceof LStatements.PlaySoundStatement) screen[0] = 400;
                 canvas().rebuild();
-                statements.add(statement(prov.get(), screen[0], true, r));
+                statements.add(statement(st, screen[0], true, r));
                 n++;
             }
         }
@@ -1815,7 +1903,7 @@ public class VectorsSystems{
         String kinds = kinds(), rows = globalRows();
         StringJoiner bundle = new StringJoiner(", ", "{", "}");
         for(String key : asked.keys) bundle.add(quote(key) + ": " + quote(asked.get(key)));
-        return "{\"bundle\": " + bundle + ",\n\"states\": " + list(states.keySet().stream().map(VectorsSystems::quote).toList())
+        return "{\"bundle\": " + bundle + ",\n\"sounds\": " + list(Arrays.stream(SOUND_FILES).map(VectorsSystems::quote).toList()) + ",\n\"states\": " + list(states.keySet().stream().map(VectorsSystems::quote).toList())
             + ",\n\"sanitized\": " + sanitized() + ",\n\"kinds\": " + kinds + ",\n\"globals\": " + rows + ",\n\"sessions\": " + list(sessions) + ",\n\"statements\": " + list(statements) + "}\n";
     }
 

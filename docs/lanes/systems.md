@@ -24,6 +24,8 @@ See [LANES.md](../LANES.md). This lane owns `logic/` and `world/blocks/logic`.
   and data packs. `tools/extract/VectorsAudio.java` runs upstream's SoundControl over an engine that only notes its calls,
   into `sounds.json`, and `tests/core/audio/Audio.spec.luau` replays its 1500 random steps. The content dump names every
   sound now, and the content check compares them.
+- **Slice 6, the editor's last popups** (`lane/systems-06-popups`): the list of sounds with its previews, and of marker
+  types. `logiceditor.json` has them, and every sound that Java's list played or stopped.
 - The tracker entries docs/PLAN.md (M2) lets be `skip` have their reasons.
 
 Decisions, each also in its module's header:
@@ -45,7 +47,7 @@ Decisions, each also in its module's header:
 
 ## Next
 
-1. The editor's popups that list sounds and marker types (`LStatements`), with Java's vectors of them.
+1. What the logic blocks draw (LogicBlock, the displays, MessageBlock, CanvasBlock, SwitchBlock), against Java's.
 2. The dialogs of `ui/dialogs` that belong to logic and content (ContentInfoDialog, DatabaseDialog, EffectsDialog,
    CanvasEditDialog), once arc's Table lands.
 3. RouterBuild in LogicBuilds.spec, in place of the bare `Building` it links to.
