@@ -4,7 +4,7 @@
 // tests/core/arc/graphics/g2d/Font.spec.luau. Run it alone:
 // RODUSTRY_OUT=/tmp/v sh tools/upstream-test.sh tools/extract/VectorsArcFont.java
 //
-// {"broken": [[text, flip, message]], "fonts": [[text, flip, data, integer, regions, glyphs, steps]]}. A region is
+// {"classes": [...], "empty": an empty FontData, "broken": [[text, flip, message]], "fonts": [[text, flip, data, integer, regions, glyphs, steps]]}. A region is
 // [texture width, height, x, y, width, height] and, for an atlas', [offsetX, offsetY, packed and original sizes]. A step is
 // [op, text, floats as bits, ints, what it gave]. Floats are their bits.
 package rodustry;
@@ -40,7 +40,7 @@ public class VectorsArcFont{
         Core.gl = Core.gl20 = new MockGL20();
         Core.batch = new Recorder();
         try{
-            java.nio.file.Files.write(dir.resolve("fonts.json"), ("{\"broken\": " + broken() + ",\n\"fonts\": " + fonts() + "}\n").getBytes(StandardCharsets.UTF_8));
+            java.nio.file.Files.write(dir.resolve("fonts.json"), ("{\"classes\": " + classes() + ",\n\"empty\": " + str(data(new FontData())) + ",\n\"broken\": " + broken() + ",\n\"fonts\": " + fonts() + "}\n").getBytes(StandardCharsets.UTF_8));
         }finally{
             Core.batch = batch;
             Core.gl = gl;
@@ -110,14 +110,15 @@ public class VectorsArcFont{
         }
         b.append("chars count=80").append(end);
         // fewer letters at times, so the sizes that look for some find others
-        int odds = r.nextInt(4), kept = 0;
+        int odds = r.nextInt(5), kept = 0;
         List<Integer> ids = new ArrayList<>();
-        for(char ch : alphabet.toCharArray()) if(odds == 0 ? r.nextInt(6) == 0 : odds != 1 || r.nextInt(4) != 0) ids.add((int)ch);
+        for(char ch : (odds == 4 ? "0123456789.,-[]#!qtfgjk\u00e9" : alphabet).toCharArray()) if(odds == 0 ? r.nextInt(6) == 0 : odds != 1 || r.nextInt(4) != 0) ids.add((int)ch);
         if(ids.isEmpty()) ids.add((int)'q');
         if(r.nextInt(4) != 0) ids.add(32);
         if(r.nextInt(4) == 0) ids.add(r.nextInt(2) == 0 ? 0 : -1);
         if(r.nextInt(4) == 0) ids.add(70000);
         if(r.nextInt(4) == 0) ids.add(10);
+        if(r.nextInt(3) == 0) ids.add(65535);
         for(int id : ids){
             boolean blank = id == 32 ? r.nextInt(3) != 0 : kept++ > 0 && r.nextInt(12) == 0;
             b.append("char id=").append(id).append("   x=").append(r.nextInt(200)).append("  y=").append(r.nextInt(200)).append(" width=").append(blank ? 0 : 3 + r.nextInt(20)).append(" height=").append(blank ? 0 : 3 + r.nextInt(24))
@@ -143,7 +144,7 @@ public class VectorsArcFont{
     static String data(FontData d){
         StringJoiner s = new StringJoiner(" ");
         s.add(bits(d.padTop, d.padRight, d.padBottom, d.padLeft, d.lineHeight, d.capHeight, d.ascent, d.descent, d.down, d.blankLineScale, d.scaleX, d.scaleY, d.cursorX, d.spaceXadvance, d.xHeight));
-        s.add(d.flipped + "").add(d.markupEnabled + "").add(d.missingGlyph == null ? "none" : d.missingGlyph.id + "").add(String.join(",", d.getImagePaths()));
+        s.add(d.flipped + "").add(d.markupEnabled + "").add(d.missingGlyph == null ? "none" : d.missingGlyph.id + "").add(d.imagePaths == null ? "none" : String.join(",", d.imagePaths));
         return s.toString();
     }
 
@@ -160,15 +161,28 @@ public class VectorsArcFont{
         return s.toString();
     }
 
+    /** What the port describes to Class.luau: [name, kind, what it extends, what it implements, whether new() takes nothing]. */
+    static String classes(){
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        for(Class<?> c : new Class<?>[]{arc.graphics.g2d.Font.class, FontCache.class, GlyphLayout.class}){
+            boolean make = false;
+            for(java.lang.reflect.Constructor<?> made : c.getDeclaredConstructors()) make |= made.getParameterCount() == 0;
+            StringJoiner interfaces = new StringJoiner(", ", "[", "]");
+            for(Class<?> i : c.getInterfaces()) interfaces.add(str(i.getName()));
+            out.add("[" + str(c.getName()) + ", \"class\", " + (c.getSuperclass() == Object.class ? "null" : str(c.getSuperclass().getName())) + ", " + interfaces + ", " + make + "]");
+        }
+        return out.toString();
+    }
+
     static String broken(){
         StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
-        for(int i = 0; i < 100; i++){
+        for(int i = 0; i < 104; i++){
             String text = fnt(1 + r.nextInt(2)).replace("\r", "");
             List<String> lines = new ArrayList<>(List.of(text.split("\n")));
             int last = lines.size() - 1;
             int ch = 0;
             while(!lines.get(ch).startsWith("char ")) ch++;
-            switch(i % 25){
+            switch(i % 26){
                 case 0: lines.clear(); break;
                 case 1: lines.set(0, lines.get(0).replace("padding=", "pad=")); break;
                 case 2: lines.set(0, lines.get(0).replaceAll("padding=\\S+", "padding=1,2,3")); break;
@@ -193,6 +207,7 @@ public class VectorsArcFont{
                 case 21: lines = lines.subList(0, ch); break;
                 case 22: for(int k = ch; k <= last; k++) lines.set(k, lines.get(k).replaceAll("(width|height)=\\d+", "$1=0")); break;
                 case 23: lines.set(1, "common lineHeight=20 base=15 a b pages=-3"); break;
+                case 25: lines.set(1, "common lineHeight=20 base=15"); break;
                 case 24: lines.set(0, "info padding=1,2,3,4,5 a"); break;
             }
             String broken = String.join("\n", lines);
@@ -209,7 +224,7 @@ public class VectorsArcFont{
         return out.toString();
     }
 
-    static final String[] tags = {"[", "[", "[[", "[]", "[red]", "[accent]", "[sky]", "[nothing]", "[#ff8040]", "[#f]", "[#ff804080]", "[#ff80408]", "[#]", "[#xyz]", "[#12", "]", "[]", "[#ABCDEF]", "[royal", "[white]"};
+    static final String[] tags = {"[", "[", "[[", "[]", "[red]", "[accent]", "[sky]", "[nothing]", "[#ff8040]", "[#f]", "[#ff804080]", "[#ff80408]", "[#]", "[#xyz]", "[#12", "]", "[]", "[#ABCDEF]", "[royal", "[white]", "[[red]", "[[]", "[[#ff0000]"};
 
     static String text(){
         StringBuilder b = new StringBuilder();
@@ -224,7 +239,7 @@ public class VectorsArcFont{
     }
 
     static final String[] ops = {"set3", "set6", "set6", "set6", "set6", "set6", "set6", "set9", "set9", "set9", "set9", "ignore", "resetLayout", "scale1", "scale2", "scaleBy", "lineHeight", "markup", "markup", "breaks", "missing", "fixed", "blank", "info",
-        "add3", "add6", "add8", "add9", "text3", "text6", "text8", "text9", "addLayout", "textLayout", "translate", "translate", "position", "rotate", "tint", "tint", "alphas", "colorsFloat", "colorsColor", "colors4", "colorsRange", "colorsRange", "colorsRangeFloat",
+        "add3", "add6", "add8", "add9", "text3", "text6", "text8", "text9", "addLayout", "textLayout", "translate", "translate", "position", "rotate", "tint", "tint", "retint", "slide", "alphas", "colorsFloat", "colorsColor", "colors4", "colorsRange", "colorsRange", "colorsRangeFloat",
         "cacheColor", "cacheColor4", "clear", "draw", "drawAlpha", "drawRange", "drawRange", "integer", "font3", "font4", "font6", "font7", "font8", "font9", "fontLayout", "fontColor", "fontColor4", "page", "newCache", "indexOf", "fontInteger"};
     static final int[] haligns = {Align.left, Align.left, Align.center, Align.right, Align.topRight, Align.bottomLeft, Align.center | Align.left};
     static final String[] truncates = {null, "", ".", "...", "abc", "\n"};
@@ -352,6 +367,8 @@ public class VectorsArcFont{
                     case "position": c.setPosition(a[0], a[1]); break;
                     case "rotate": c.setRotation(a[2], a[0], a[1]); break;
                     case "tint": c.tint(x ? color : Color.white); break;
+                    case "retint": c.tint(color); c.setColors(Color.white); c.tint(color); break;
+                    case "slide": if(x) c.translate(0f, a[1]); else c.translate(a[0], 0f); break;
                     case "alphas": c.setAlphas(a[3]); break;
                     case "colorsFloat": c.setColors(color.toFloatBits()); break;
                     case "colorsColor": c.setColors(color); break;
