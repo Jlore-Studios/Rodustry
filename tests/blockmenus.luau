@@ -27,6 +27,7 @@ local MockGraphics = require("../src/core/arc/mock/MockGraphics")
 local Num = require("../src/core/java/Num")
 local Obj = require("../src/core/java/Obj")
 local Planets = require("../src/core/content/Planets")
+local ReqImage = require("../src/core/ui/ReqImage")
 local Scene = require("../src/core/arc/scene/Scene")
 local ScrollPane = require("../src/core/arc/scene/ui/ScrollPane")
 local Sector = require("../src/core/type/Sector")
@@ -212,6 +213,8 @@ local function tree(e: any): string
 			then `B {styles[e:getStyle().up]} {icon(e:getStyle().imageUp)} {e:isChecked()}`
 			else `T {icon(e:getBackground())}`
 		out ..= ` {e:getAlign()} {cells(e, 0)}`
+	elseif Obj.instanceOf(e, ReqImage) then
+		out = `R {e:valid()} {tree(e:getChildren():first())}`
 	else
 		error("an element Menus doesn't know")
 	end
@@ -450,6 +453,19 @@ local function client(run: (any, Same) -> ()): (any, Same) -> ()
 	end
 end
 
+blockmenus.tree = tree
+
+-- What the operations changed of the content, for clear: each content's fields as they were.
+local changed: { [any]: { [string]: any } } = {}
+local function change(content: any, name: string, value: any)
+	local was = changed[content] or {}
+	changed[content] = was
+	if was[name] == nil then
+		was[name] = content[name]
+	end
+	content[name] = value
+end
+
 blockmenus.ops = {
 	menu = client(menu),
 	display = client(display),
@@ -457,7 +473,7 @@ blockmenus.ops = {
 	unitFlag = function(op: any)
 		local unit: any = Vars.content:getByName(ContentType.unit, op.type)
 		assert(type(unit[op.name]) == "boolean", op.name)
-		unit[op.name] = op.value
+		change(unit, op.name, op.value)
 	end,
 	planet = function(op: any)
 		Vars.state.rules.planet = Vars.content:planet(op.name)
@@ -465,7 +481,7 @@ blockmenus.ops = {
 	unlock = function(op: any)
 		local kind = (ContentType :: any)[op.type]
 		local content: any = Vars.content:getByName(kind, op.name)
-		content.unlocked = op.unlocked
+		change(content, "unlocked", op.unlocked)
 	end,
 	base = function(op: any)
 		local sector = Planets.serpulo.sectors:get(op.sector)
@@ -487,6 +503,12 @@ blockmenus.ops = {
 
 -- Takes what prepare and the operations left away again.
 function blockmenus.clear()
+	for content, was in changed do
+		for name, value in was do
+			content[name] = value
+		end
+	end
+	table.clear(changed)
 	for name, size in sizes do
 		Vars.content:item(name).selectionSize = size
 	end
