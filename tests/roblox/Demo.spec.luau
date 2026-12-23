@@ -11,6 +11,7 @@ local Host = require("../../src/api/Host")
 local keep = require("../keep")
 local FileSystem = require("../../src/core/java/FileSystem") :: any
 local PacketCodec = require("../../src/net/PacketCodec") :: any
+local host = require("./host")
 local place = require("./place")
 local players = require("./players")
 local roblox: any = require("@lune/roblox")
@@ -209,8 +210,39 @@ local tests = {
 		local heartbeat = signal()
 		world.services.RunService = { Heartbeat = heartbeat }
 		world.services.ServerStorage = roblox.Instance.new("Folder")
+		-- A data store that holds what it is given, and a clock that waits for the test.
+		local data: { [string]: any } = {}
+		world.services.DataStoreService = {
+			GetDataStore = function(): any
+				return {
+					UpdateAsync = function(_store: any, key: string, change: (any) -> any): any
+						data[key] = change(data[key]) or data[key]
+						return data[key]
+					end,
+				}
+			end,
+		}
+		local closing: () -> ()
+		local threads: { thread } = {}
+		world.game.JobId = "this server"
+		world.game.BindToClose = function(_self: any, close: () -> ())
+			closing = close
+		end
+		world.task = {
+			wait = coroutine.yield,
+			spawn = function(run: () -> ())
+				local thread = coroutine.create(run)
+				table.insert(threads, thread)
+				assert.truthy(coroutine.resume(thread))
+			end,
+		}
+		local keeping = host.signal()
+		function world.makers.RemoteEvent(): any
+			return { OnServerEvent = keeping }
+		end
 		local ok, err = xpcall(function()
 			world.load("roblox/server/init.server")
+			assert.equal(#threads, 1)
 			-- Players are units, not characters.
 			assert.equal(world.services.Players.CharacterAutoLoads, false)
 			assert.equal(it.functions.RodustryFiles.OnServerInvoke({}, "locales"), nil)
@@ -239,6 +271,26 @@ local tests = {
 			ana.link:send({ type = "sendChatMessage", message = "hello" })
 			assert.equal(ana.events, { { "textRefused", "chat" } })
 
+			-- The files they keep: loaded, changed, and saved in a while and as they leave.
+			local KeptFiles = world.load("roblox/shared/KeptFiles")
+			local get = it.functions.RodustryKept.OnServerInvoke
+			local _, chunks, saving = get(ana.player, 1)
+			assert.equal({ chunks, saving }, { 1, true } :: any)
+			local function change(name: string, size: number)
+				for _, chunk in KeptFiles.packChanges({ { name = name, bytes = buffer.create(size) } }) do
+					keeping:fire(ana.player, chunk)
+				end
+			end
+			change("settings.bin", 3)
+			change("too large", 2990000)
+			change("too much", 2000000)
+			assert.equal(ana.events[2], { "notKept", "too much" })
+			assert.truthy(coroutine.resume(threads[1]))
+			assert.equal(coroutine.status(threads[1]), "suspended")
+			local key = `player_{ana.player.UserId}`
+			assert.equal(data[key].files, {})
+			assert.equal(data[key].holder, "this server")
+
 			-- The first wave comes out of the spawn, and finds a way to the core that isn't through rock.
 			assert.equal(Vars.spawner:getSpawns().size, 1)
 			Vars.state.wavetime = 1
@@ -260,6 +312,9 @@ local tests = {
 			assert.truthy(nearest < 40 * 8, tostring(nearest))
 
 			world.services.Players.PlayerRemoving:fire(ana.player)
+			assert.equal(data[key].files["settings.bin"], "AAAA")
+			assert.equal(data[key].holder, nil)
+			closing()
 			local tick = Vars.state.updateId
 			heartbeat.fire(1 / 60)
 			assert.equal(Vars.state.updateId, tick)
@@ -396,11 +451,13 @@ local tests = {
 		shown.frame(1)
 		assert.equal(Core.scene:getWidth(), 1000)
 
-		-- A dialog that isn't ported says so once, and the game goes on.
-		assert.errors(function()
-			shown.click("Editor")
-		end, "not yet ported (EditorMapsDialog.show)")
+		-- A click opens the editor's maps, and they close again.
+		shown.click("Editor")
 		shown.frame(5)
+		assert.equal(Vars.ui.maps:isShown(), true)
+		Vars.ui.maps:hide()
+		shown.frame(60)
+		assert.equal(Vars.ui.maps:isShown(), false)
 
 		-- A click opens the settings.
 		shown.click("Settings")

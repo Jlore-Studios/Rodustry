@@ -20,6 +20,7 @@ import arc.scene.ui.*;
 import arc.scene.ui.layout.*;
 import arc.struct.*;
 import arc.util.*;
+import arc.util.Timer;
 import mindustry.*;
 import mindustry.ai.*;
 import mindustry.content.*;
@@ -148,6 +149,10 @@ public class VectorsUnitsHud{
         tapped = null;
         Time.delta = 1f;
         Time.time = 0f;
+        // a message that has to wait is the timer's, whose own thread would bring it whenever the machine got there, even in
+        // another case
+        Timer.instance().stop();
+        Timer.instance().clear();
         // the fragment makes elements as it's made: play has a scene of its own
         Core.scene = new Scene();
         Tex.loadStyles();
@@ -340,8 +345,11 @@ public class VectorsUnitsHud{
         op(c, "planet", v -> state.rules.planet = v > 0 ? Planets.erekir : Planets.serpulo);
         op(c, "chosen", v -> tell(input.block == null ? "none" : input.block.name, Core.settings.getBool("editor-blocks-shown"), player.team()));
 
-        // the messages. last: when the last one came, long ago or a moment
-        op(c, "last", v -> set(f, "lastToast", fresh[0] = v > 0 ? 0L : Time.millis() - 3300L));
+        // the messages. last: when the last one came, long ago or a moment, with none before it still to come
+        op(c, "last", v -> {
+            if(v <= 0) Timer.instance().clear();
+            set(f, "lastToast", fresh[0] = v > 0 ? 0L : Time.millis() - 1500L);
+        });
         op(c, "toast", v -> {
             if(v == 0) f.showToast("abc");
             if(v == 1) f.showToast(Icon.warning, "Tap abc abc cab abc abc abc cab");
@@ -352,7 +360,12 @@ public class VectorsUnitsHud{
             long last = (long)get(f, "lastToast");
             tell(last == fresh[0] ? "none" : last == fresh[0] + 3500L ? "later" : "now", f.hasToast(), get(f, "lastUnlockTable") != null, f.shown);
         });
-        op(c, "wait", v -> Thread.sleep(400));
+        // the message that had to wait
+        op(c, "wait", v -> {
+            java.lang.reflect.Method update = Timer.class.getDeclaredMethod("update", long.class, long.class);
+            update.setAccessible(true);
+            update.invoke(Timer.instance(), Long.MAX_VALUE / 4, 0L);
+        });
         op(c, "text", v -> f.setHudText(v == 0 ? "" : "Tap cab"));
         op(c, "untext", v -> f.toggleHudText(v > 0));
         c.steps = steps(name);

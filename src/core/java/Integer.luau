@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: original file (GPL-3.0).
 -- java.lang.Integer's statics that upstream calls, and Java's int operators that bit32 doesn't give as Java does
 -- (CLAUDE.md, rule 3). bit32 works on unsigned 32-bit numbers and takes a shift count as it is; Java's ints are signed,
