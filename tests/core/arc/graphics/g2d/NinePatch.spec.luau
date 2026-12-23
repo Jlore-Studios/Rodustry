@@ -54,7 +54,9 @@ return {
 				then NinePatch.new(region, tint)
 				elseif case.kind == "texture" then NinePatch.new(texture, cut[1], cut[2], cut[3], cut[4])
 				else NinePatch.new(region, cut[1], cut[2], cut[3], cut[4])
-			patch:setColor(tint)
+			if case.kind ~= "whole" then
+				patch:setColor(tint)
+			end
 			assert.truthy(patch:getTexture() == texture)
 			sizes(patch, case.first, `patch {i}`)
 			if case.pads ~= nil and #case.pads == 4 then

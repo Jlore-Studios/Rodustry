@@ -6,6 +6,7 @@ local assert = require("../../../../assert")
 local Core = require("../../../../../src/core/arc/Core")
 local drawn = require("../../../../drawn")
 local json = require("../../../../../tools/json")
+local Mat = require("../../../../../src/core/arc/math/Mat")
 local Num = require("../../../../../src/core/java/Num")
 local Rect = require("../../../../../src/core/arc/math/geom/Rect")
 local ScissorStack = require("../../../../../src/core/arc/graphics/g2d/ScissorStack")
@@ -40,7 +41,7 @@ return {
 		}
 		local clipped: { number }? = nil
 		local depth = 0
-		for i, step in vectors do
+		for i, step in vectors.steps do
 			local name = `step {i}`
 			list:begin()
 			local kind, r = step[1], rect(step[2])
@@ -69,6 +70,27 @@ return {
 			ScissorStack.pop()
 		end
 		Core.graphics = graphics
+		drawn.teardownRenderer()
+	end,
+
+	["an area through a transform and a viewport is Java's"] = function()
+		drawn.setup()
+		for i, view in vectors.views do
+			local v, d = view[2], view[3]
+			local transform = Mat.new():setToTranslation(f32(d[1]), f32(d[2]))
+			local scissor = Rect.new()
+			ScissorStack.calculateScissors(
+				Core.camera,
+				transform,
+				rect(view[1]),
+				scissor,
+				f32(v[1]),
+				f32(v[2]),
+				f32(v[3]),
+				f32(v[4])
+			)
+			same(scissor, view[4], `view {i}`)
+		end
 		drawn.teardownRenderer()
 	end,
 }

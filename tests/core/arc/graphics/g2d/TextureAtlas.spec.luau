@@ -192,6 +192,14 @@ return {
 		assert.equal({ blank.name, blank.width, blank.height } :: { any }, { "unknown", 1, 1 })
 	end,
 
+	["a new AtlasRegion is empty"] = function()
+		local r = AtlasRegion.new()
+		assert.equal(
+			{ r.offsetX, r.offsetY, r.packedWidth, r.packedHeight, r.originalWidth, r.originalHeight, r.rotate } :: { any },
+			{ 0, 0, 0, 0, 0, 0, false }
+		)
+	end,
+
 	["an AtlasRegion copies another's name and offsets"] = function()
 		local region = AtlasRegion.new(Texture.new("page", 64, 64), 1, 2, 3, 4)
 		region.name = "r"

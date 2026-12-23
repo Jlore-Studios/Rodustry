@@ -751,7 +751,7 @@ public class VectorsView{
             TextureRegion region = new TextureRegion(texture, x, y, w, h);
             Color tint = color(), draw = color();
             NinePatch patch = kind.equals("whole") ? new NinePatch(region, tint) : kind.equals("texture") ? new NinePatch(texture, left, right, top, bottom) : new NinePatch(region, left, right, top, bottom);
-            patch.setColor(tint);
+            if(!kind.equals("whole")) patch.setColor(tint);
             String first = patch(patch);
             float[] pads = {rand.random(0, 9), rand.random(0, 9), rand.random(0, 9), rand.random(0, 9)};
             boolean pad = rand.random(1) == 0;
@@ -762,7 +762,8 @@ public class VectorsView{
             float[] a = new float[9];
             for(int n = 0; n < 9; n++) a[n] = rand.random(-80f, 200f);
             if(i % 3 == 0) a[8] = 0f;
-            if(i % 6 == 0) a[6] = a[7] = 1f;
+            if(i % 6 == 0) a[6 + i / 12 % 2] = 1f;
+            if(i % 12 == 0) a[6] = a[7] = 1f;
             take();
             Draw.color(draw);
             patch.draw(a[0], a[1], a[4], a[5]);
@@ -844,6 +845,9 @@ public class VectorsView{
             Rect r = new Rect(rand.random(-40f, 200f), rand.random(-40f, 150f), rand.random(-60f, 300f), rand.random(-60f, 300f));
             if(i % 9 == 0) r.width = rand.random(-0.6f, 1.6f);
             if(i % 11 == 0) r.height = rand.random(-0.6f, 1.6f);
+            // Sizes around the least that clips.
+            if(i % 5 == 0) r.width = rand.random(-1, 2);
+            if(i % 4 == 1) r.height = rand.random(-1, 2);
             String rect = json('B', r), result;
             if(kind == 2){
                 result = json('B', ScissorStack.pop());
@@ -856,9 +860,16 @@ public class VectorsView{
             out.add("[" + kind + ", " + rect + ", " + result + ", " + json('B', r) + ", " + (scissorTest ? ints(scissor) : "null") + ", " + json('B', ScissorStack.getViewport()) + "]");
         }
         while(depth-- > 0) ScissorStack.pop();
+        StringJoiner views = new StringJoiner(",\n", "[\n", "\n]");
+        for(int i = 0; i < 12; i++){
+            Rect area = new Rect(rand.random(-40f, 200f), rand.random(-40f, 150f), rand.random(1f, 300f), rand.random(1f, 300f)), scissor = new Rect();
+            float vx = rand.random(0f, 90f), vy = rand.random(0f, 90f), vw = rand.random(90f, 900f), vh = rand.random(90f, 900f), dx = rand.random(-9f, 9f), dy = rand.random(-9f, 9f);
+            ScissorStack.calculateScissors(Core.camera, vx, vy, vw, vh, new Mat().setToTranslation(dx, dy), area, scissor);
+            views.add("[" + json('B', area) + ", [" + f(vx) + ", " + f(vy) + ", " + f(vw) + ", " + f(vh) + "], [" + f(dx) + ", " + f(dy) + "], " + json('B', scissor) + "]");
+        }
         Core.graphics = before;
         Core.gl = Core.gl20 = null;
-        return out + "\n";
+        return "{\"steps\": " + out + ",\n\"views\": " + views + "}\n";
     }
 
     // Effects and what they draw with.
