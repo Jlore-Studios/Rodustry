@@ -8,7 +8,8 @@
 //
 // The steps are VectorsUiFragments.java's, and "do" says what the interface has (0), the units' letters (1), or changes
 // the screen's size (2, 3), lets frames go by (4), opens one of the dialogs that init made (5 to 10), or takes the one that
-// is open away (11). The effects aren't drawn, since they need a renderer (VectorsSystemsDialogs.java draws them).
+// is open away (11), or opens the network's (12 to 16). The effects aren't drawn, since they need a renderer (VectorsSystemsDialogs.java draws them),
+// and the map editor isn't opened, since it needs a map and its renderer (VectorsEditorScreen.java opens it).
 package rodustry;
 
 import arc.*;
@@ -93,6 +94,11 @@ public class VectorsUiInit{
                 case 9 -> Vars.ui.content.show(mindustry.content.Items.copper);
                 case 10 -> Vars.ui.mods.show();
                 case 11 -> Core.scene.getDialog().hide(null);
+                case 12 -> Vars.ui.join.show();
+                case 13 -> Vars.ui.host.show();
+                case 14 -> Vars.ui.bans.show();
+                case 15 -> Vars.ui.admins.show();
+                case 16 -> Vars.ui.traces.show(Vars.player, new Administration.TraceInfo("a", "b", "c", true, false, 2, 1, new String[]{"a", "b"}, new String[]{"c"}));
             }
         };
         ArrayList<Object> steps = new ArrayList<>(List.of("do", 0, "do", 1, "act", 0.1, "draw", 0, "state", PLAYING, "act", 0.1, "draw", 0, "act", 0.1, "state", MENU, "act", 0.1, "do", 2, "act", 0.1, "do", 3, "act", 0.1, "state", PLAYING, "act", 0.1, "do", 2, "draw", 0, "act", 0.1));
@@ -100,7 +106,8 @@ public class VectorsUiInit{
         Collections.addAll(steps, "do", 4, "act", 0.1, "act", 0.1, "act", 0.1);
         // what init made of the dialogs, in the menu
         Collections.addAll(steps, "do", 2, "state", MENU);
-        for(int i = 5; i <= 10; i++){
+        for(int i = 5; i <= 16; i++){
+            if(i == 11) continue;
             Collections.addAll(steps, "do", i, "act", 0.5);
             if(i > 5) Collections.addAll(steps, "draw", 0);
             Collections.addAll(steps, "do", 11);
@@ -115,6 +122,9 @@ public class VectorsUiInit{
             Core.settings.put("locale", "en");
             // nothing here asks the web
             Core.settings.put("communityservers", false);
+            // their first time tells a player what they are
+            Core.settings.put("joininfo", true);
+            Core.settings.put("hostinfo", true);
             VectorsUiFragments.set(null, Http.class, "exec", new java.util.concurrent.AbstractExecutorService(){
                 @Override public void execute(Runnable run){ tell("web"); }
                 @Override public void shutdown(){}
@@ -136,6 +146,10 @@ public class VectorsUiInit{
                 Vars.logic = blank(Logic.class);
                 Vars.spawner = blank(mindustry.ai.WaveSpawner.class);
                 VectorsUiFragments.set(Vars.control, Control.class, "saves", blank(NoSaves.class));
+                VectorsUiFragments.set(Vars.net, mindustry.net.Net.class, "provider", java.lang.reflect.Proxy.newProxyInstance(VectorsUiInit.class.getClassLoader(), new Class<?>[]{mindustry.net.Net.NetProvider.class}, (proxy, method, args) -> {
+                    tell(method.getName());
+                    return null;
+                }));
                 Vars.netServer = blank(NetServer.class);
                 VectorsUiFragments.set(Vars.netServer, NetServer.class, "admins", new Administration());
                 Vars.netClient = blank(NetClient.class);

@@ -8,6 +8,7 @@ local json = require("../../../tools/json")
 local keep = require("../../keep")
 local scenes = require("../../scenes")
 local stages = require("../../stages")
+local Administration = require("../../../src/core/net/Administration") :: any
 local BlockIndexer = require("../../../src/core/ai/BlockIndexer")
 local Camera = require("../../../src/core/arc/graphics/Camera")
 local Class = require("../../../src/core/java/Class")
@@ -17,6 +18,7 @@ local Events = require("../../../src/core/arc/Events")
 local FileSystem = require("../../../src/core/java/FileSystem") :: any
 local Http = require("../../../src/core/arc/util/Http") :: any
 local InputHandler = require("../../../src/core/input/InputHandler") :: any
+local InputMultiplexer = require("../../../src/core/arc/input/InputMultiplexer") :: any
 local KeyboardDevice = require("../../../src/core/arc/input/KeyboardDevice")
 local Maps = require("../../../src/core/maps/Maps") :: any
 local MenuRenderer = require("../../../src/core/graphics/MenuRenderer") :: any
@@ -42,16 +44,10 @@ local BUNDLE = { ["unit.billions"] = "b", ["unit.millions"] = "mm", ["unit.thous
 
 -- The dialogs that init has only a stand-in for. A change that ports one takes it out of here.
 local ABSENT = {
-	editor = "MapEditorDialog",
 	restart = "GameOverDialog",
-	join = "JoinDialog",
 	discord = "DiscordDialog",
 	load = "LoadDialog",
-	host = "HostDialog",
 	paused = "PausedDialog",
-	bans = "BansDialog",
-	admins = "AdminsDialog",
-	traces = "TraceDialog",
 	planet = "PlanetDialog",
 	research = "ResearchDialog",
 	schematics = "SchematicsDialog",
@@ -164,6 +160,22 @@ local function play(case: string, mobile: boolean)
 		function()
 			Core.scene:getDialog():hide(nil)
 		end,
+		function()
+			Vars.ui.join:show()
+		end,
+		function()
+			Vars.ui.host:show()
+		end,
+		function()
+			Vars.ui.bans:show()
+		end,
+		function()
+			Vars.ui.admins:show()
+		end,
+		function()
+			local info = Administration.TraceInfo.new("a", "b", "c", true, false, 2, 1, { "a", "b" }, { "c" })
+			Vars.ui.traces:show(Vars.player, info)
+		end,
 	}
 
 	local new, version, system = MenuRenderer.new, table.clone(Version), FileSystem.current
@@ -203,6 +215,7 @@ local function play(case: string, mobile: boolean)
 		pointer.x, pointer.y = 0, 0
 		pointer.keyboard = KeyboardDevice.new()
 		pointer.mouseReturn = Vec2.new()
+		pointer.inputMultiplexer = InputMultiplexer.new()
 		scenes.screen.getFramesPerSecond = zero
 		local settings = Settings.new()
 		for name, value in
@@ -213,6 +226,8 @@ local function play(case: string, mobile: boolean)
 				macnotch = false,
 				locale = "en",
 				communityservers = false,
+				joininfo = true,
+				hostinfo = true,
 			} :: { [string]: any }
 		do
 			settings:put(name, value)
@@ -230,7 +245,12 @@ local function play(case: string, mobile: boolean)
 		Vars.maps = maps
 		Vars.logic = { isWaitingWave = no }
 		Vars.spawner = { playerNear = no, isSpawning = no }
-		Vars.netServer = { isWaitingForPlayers = no }
+		Vars.netServer = { isWaitingForPlayers = no, admins = Administration.new() }
+		Vars.net = setmetatable({
+			discoverServers = function()
+				tell("discoverServers")
+			end,
+		}, { __index = Vars.net })
 		local input: any = setmetatable({}, InputHandler)
 		InputHandler.construct(input)
 		Vars.netClient = { getPing = zero }

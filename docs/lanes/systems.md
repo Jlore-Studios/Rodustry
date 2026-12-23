@@ -68,28 +68,27 @@ Decisions, each also in its module's header:
   icon, the characters that `draw print` draws, a canvas's edit button, and what a screen of tiles that's too large says.
   Nothing in `logic/` or `world/blocks/logic` errors as not yet ported any more. `LogicTexts.spec` holds it to the "blocks"
   case of `VectorsSystemsDialogs.java`.
-  - `UI.init` makes `effects`, `custom`, `database`, `maps`, `content` and `mods`, in place of their stand-ins. The
-    coordinator gave this lane `UI.init` for the slice. `ModBrowserDialog`, `MapPlayDialog`, `CustomRulesDialog` and
-    `LoadoutDialog` aren't fields of UI: ModsDialog and CustomGameDialog make them.
-  - `VectorsUiInit.java` opens each of the six from the interface that init made, on a computer and on a phone, and
-    `UIInit.spec` compares its tree and what it draws. EffectsDialog leaves its own batch as Core.batch there, as init's
-    does, so both sides put it back.
+  - `UI.init` makes `effects`, `custom`, `database`, `maps`, `content`, `mods`, `join`, `host`, `bans`, `admins`, `traces`
+    and `editor`, in place of their stand-ins. The coordinator gave this lane `UI.init` for the slice. `ModBrowserDialog`,
+    `MapPlayDialog`, `CustomRulesDialog` and `LoadoutDialog` aren't fields of UI: ModsDialog and CustomGameDialog make them.
+  - `VectorsUiInit.java` opens each of them but the editor from the interface that init made, on a computer and on a phone,
+    and `UIInit.spec` compares its tree and what it draws. The editor needs a map and its renderer, so only its class is
+    compared here (`VectorsEditorScreen.java` opens it). EffectsDialog leaves its own batch as Core.batch, as init's does,
+    so both sides put it back.
   - `LogicBuilds.spec` links to a real router, now that RouterBuild is in.
   - A case that presses a button has to release the same one: a Scene's touch focus outlives its dialog, and a canvas
     then reads a pixmap that is gone.
 
 ## Next
 
-1. The dialogs that `UI.init` still has a stand-in for, as their lanes bring them (docs/lanes/ui.md says how): `editor`,
-   `restart`, `join`, `discord`, `load`, `host`, `paused`, `bans`, `admins`, `traces`, `planet`, `research`, `schematics`,
-   `campaignComplete` and `campaignRules`. Each is a line in `UI.init`, one less in `ABSENT`, and a step in
-   `VectorsUiInit.java` that opens it.
+1. The dialogs that `UI.init` still has a stand-in for, as their lanes bring them (docs/lanes/ui.md says how): `restart`,
+   `discord`, `load`, `paused`, `planet`, `research`, `schematics`, `campaignComplete` and `campaignRules`. Each is a line
+   in `UI.init`, one less in `ABSENT`, and a step in `VectorsUiInit.java` that opens it.
 
 ## Needs
 
-- Nothing in this lane's own folders is blocked. The stand-ins above need `defense` (the editor), `entities` (join, host,
-  bans, admins, traces), `arc` (load, paused, game over, schematics) and `game` (the campaign's). No lane
-  is named for `DiscordDialog`.
+- Nothing in this lane's own folders is blocked. The stand-ins above need their lanes' dialogs. No lane is named for
+  `DiscordDialog`.
 
 ## Open problems
 
