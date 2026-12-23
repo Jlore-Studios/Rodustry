@@ -7,7 +7,11 @@
 -- The translation: a constant is a table with its name, ordinal and own state, whose metatable holds the enum's methods
 -- (SStat.blocksBuilt:add()). They are SStat's fields, beside the static flushAll, and SStat.all holds them in order.
 local Num = require("../java/Num")
-local Vars = require("../Vars")
+
+-- The game's service, required here since GameService requires this module.
+local function service(): any
+	return (require :: any)("./GameService").current()
+end
 
 local Methods = {}
 Methods.__index = Methods
@@ -52,7 +56,7 @@ local function checkAchievements(self: SStat)
 end
 
 function Methods.get(self: SStat): number
-	return Num.int32(Vars.service:getStat(self.name, 0) + self.pending)
+	return Num.int32(service():getStat(self.name, 0) + self.pending)
 end
 
 function Methods.max(self: SStat, amount: number)
@@ -63,8 +67,8 @@ end
 
 function Methods.set(self: SStat, amount: number)
 	self.pending = 0
-	Vars.service:setStat(self.name, amount)
-	Vars.service:storeStats()
+	service():setStat(self.name, amount)
+	service():storeStats()
 	checkAchievements(self)
 end
 

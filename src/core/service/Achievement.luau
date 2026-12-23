@@ -13,6 +13,11 @@
 local SStat = require("./SStat")
 local Vars = require("../Vars")
 
+-- The game's service, required here since GameService requires this module.
+local function service(): any
+	return (require :: any)("./GameService").current()
+end
+
 local Methods = {}
 Methods.__index = Methods
 
@@ -50,15 +55,15 @@ function Methods.complete(self: Achievement)
 			return
 		end
 
-		Vars.service:completeAchievement(self.name)
-		Vars.service:storeStats()
+		service():completeAchievement(self.name)
+		service():storeStats()
 		self.completed = true
 	end
 end
 
 function Methods.uncomplete(self: Achievement)
 	if self:isAchieved() then
-		Vars.service:clearAchievement(self.name)
+		service():clearAchievement(self.name)
 		self.completed = false
 	end
 end
@@ -77,7 +82,7 @@ function Methods.isAchieved(self: Achievement): boolean
 	if self.completed then
 		return true
 	end
-	self.completed = Vars.service:isAchieved(self.name)
+	self.completed = service():isAchieved(self.name)
 	return self.completed
 end
 

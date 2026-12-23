@@ -68,7 +68,7 @@ See [LANES.md](../LANES.md).
 - **Slice 7, achievements and small files** (`lane/mod-07-services`): `service/`, `FileTree`, `PerfCounter`,
   `WorldReloader`, `ModListing` (partial: it waits for `ModsDialog`):
   - `GameService` keeps nothing, as upstream's own does. A host extends it to keep what a player earns (`isAchieved`,
-    `completeAchievement`, `getStat`, `setStat`), puts it in `Vars.service` and calls `init()`. Its player is
+    `completeAchievement`, `getStat`, `setStat`), puts it in `Vars.service` and calls `init()`. Until then `GameService.current()` is upstream's own. Its player is
     `Vars.player`. Without one, only the rules that ask for a player earn nothing.
   - `service.json` (`VectorsService.java`) is 16 random games on Java's own service, 11,200 steps with real blocks and
     sectors. An achievement that only comes of several things in a row has a scene in `aScene`.
@@ -100,8 +100,7 @@ See [LANES.md](../LANES.md).
   joins a game errors. From the saves lane: `SaveIO`, for `NetworkIO.writeWorld` and `loadWorld`. From the game lane:
   `Vars.universe`, for the state snapshot's time.
 
-- For `GameService`: from the maps lane, `SectorPresets`' fields (it finds presets by name for now); from the liquids lane,
-  `Vars.schematics`. A preset's `Sector.info` is the content dump's table and not a whole `SectorInfo` (its `production` is
+- For `GameService`, from the maps lane: a preset's `Sector.info` is the content dump's table and not a whole `SectorInfo` (its `production` is
   no `ObjectMap`), which `Planet.init` could make it.
 
 - From the entities lane, `Player`: some modules read the player's team as `player.team` (`NetServer`, `GameService`) and

@@ -14,12 +14,10 @@
 --   sounds: isBoulder names the props that keep Prop's.
 -- - A closure or Java's method reference is a Luau function, and the labelled block that looks for a circle of
 --   conveyors is the function circles.
--- - The sector presets are found by name, since SectorPresets has no fields yet (the maps lane).
 local AttributeCrafter: any = require("../world/blocks/production/AttributeCrafter")
 local BuildVisibility = require("../world/meta/BuildVisibility")
 local Blocks = require("../content/Blocks")
 local Category = require("../type/Category")
-local ContentType = require("../ctype/ContentType")
 local Conveyor: any = require("../world/blocks/distribution/Conveyor")
 local Core = require("../arc/Core")
 local CoreBlock: any = require("../world/blocks/storage/CoreBlock")
@@ -36,6 +34,7 @@ local ObjectSet = require("../arc/struct/ObjectSet")
 local Planets = require("../content/Planets")
 local Prop: any = require("../world/blocks/environment/Prop")
 local SStat = require("./SStat")
+local SectorPresets = require("../content/SectorPresets")
 local Seq = require("../arc/struct/Seq")
 local SolidPump: any = require("../world/blocks/production/SolidPump")
 local TechTree: any = require("../content/TechTree")
@@ -78,6 +77,14 @@ function GameService.new(): GameService
 	return self
 end
 
+local default: GameService? = nil
+
+-- The game's service: a host's (Vars.service), or the one that keeps nothing, upstream's own.
+function GameService.current(): GameService
+	default = default or GameService.new()
+	return Vars.service or default
+end
+
 -- x instanceof Unit, or another entity made of a component (docs/ENTITY_COMPONENTS.md).
 local function is(x: any, comp: string): boolean
 	return type(x) == "table" and type(x.components) == "table" and x.components[comp] ~= nil
@@ -100,10 +107,6 @@ end
 -- Whether this block's break sound is a boulder's.
 local function isBoulder(block: any): boolean
 	return Obj.instanceOf(block, Prop) and not Obj.instanceOf(block, WobbleProp) and block ~= Blocks.sporeCluster
-end
-
-local function preset(name: string): any
-	return assert(Vars.content:getByName(ContentType.sector, name), `there is no sector preset {name}`)
 end
 
 local function trigger(which: any, ach: any)
@@ -225,11 +228,11 @@ function GameService.registerEvents(self: GameService)
 		a.obtainTitanium:complete()
 	end
 
-	if preset("origin").sector:isCaptured() then
+	if SectorPresets.origin.sector:isCaptured() then
 		a.completeErekir:complete()
 	end
 
-	if preset("planetaryTerminal").sector:isCaptured() then
+	if SectorPresets.planetaryTerminal.sector:isCaptured() then
 		a.completeSerpulo:complete()
 	end
 
@@ -344,7 +347,7 @@ function GameService.registerEvents(self: GameService)
 	Events.on(EventType.BlockBuildEndEvent, function(e)
 		if
 			campaign()
-			and Vars.state.rules.sector == preset("groundZero").sector
+			and Vars.state.rules.sector == SectorPresets.groundZero.sector
 			and e.tile:block() == Blocks.coreNucleus
 		then
 			a.nucleusGroundZero:complete()

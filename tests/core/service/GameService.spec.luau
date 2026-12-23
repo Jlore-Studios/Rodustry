@@ -637,13 +637,15 @@ return keep({ Core, Vars }, {
 		assert.equal(Achievement.openWiki:isAchieved(), false)
 	end),
 
-	["Vars.init() makes a service that keeps nothing, unless a host has one"] = function()
-		Vars.service = nil
-		Vars.init()
-		assert.truthy(getmetatable(Vars.service) == GameService)
-		local mine = Vars.service
-		Vars.init()
-		assert.truthy(Vars.service == mine)
+	["a game whose host has no service has one that keeps nothing"] = function()
+		assert.equal(Vars.service, nil)
+		local mine = GameService.current()
+		assert.truthy(getmetatable(mine) == GameService)
+		assert.truthy(GameService.current() == mine)
+		assert.equal(mine:getStat("mapsMade", 7), 7)
+		assert.equal(mine:isAchieved("drown"), false)
+		Vars.service = {}
+		assert.truthy(GameService.current() == Vars.service)
 	end,
 
 	["the checks run every two seconds"] = test(function()
