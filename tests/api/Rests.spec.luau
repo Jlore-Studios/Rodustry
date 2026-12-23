@@ -45,7 +45,7 @@ return keep({ Core, Vars }, {
 			last = now
 			rests += 1
 		end
-		counted.require("src/core/arc/util/Threads").setRest(rest)
+		api.setRest(rest)
 		-- The first has the content made too. How many steps all of it is, at least: what counts nothing finds nothing.
 		local function made(name: string, least: number, make: () -> any)
 			local began = counted.steps()

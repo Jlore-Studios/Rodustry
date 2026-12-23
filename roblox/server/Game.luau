@@ -42,7 +42,6 @@ local Code = require("./Code")
 local Guard = require("./Guard")
 local Modes = require("./Modes")
 local Texts = require("./Texts")
-local Threads = require(core:WaitForChild("arc"):WaitForChild("util"):WaitForChild("Threads")) :: any
 local Time = require(core:WaitForChild("arc"):WaitForChild("util"):WaitForChild("Time")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 
@@ -433,9 +432,9 @@ local function load(self: Game, make: () -> ())
 	local late = false
 	-- Whoever asked for this round may stop its thread as it waits, which would leave the server without a world.
 	task.spawn(function()
-		Threads.setRest(rest())
+		Api.setRest(rest())
 		local ok, problem = pcall(make :: () -> any)
-		Threads.setRest(nil)
+		Api.setRest(nil)
 		self.loading = false
 		local after = self.after
 		self.after = {}

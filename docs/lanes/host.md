@@ -40,6 +40,25 @@ here after 15 seconds, the loading screen's button brings them back.
 - **`client/MenuKey`** puts a button for the menu over the box with the waves at a computer, with its key, Backspace. It goes into
   the hud from outside, so the ported `HudFragment` stays upstream's.
 
+### A world takes seconds to make
+
+Roblox stops a script for good that runs some ten seconds without a pause, and no `pcall` catches that. A busy computer in Studio
+took 12.6 seconds from `start` to the first world.
+
+- **Whoever has long work calls `Threads.rest`** (`src/core/arc/util/Threads`), and the host says what that does. `init`'s
+  `resting` waits a frame once a tenth of a second has passed. It is set only while a world is made: a tick never rests.
+- **`Game`'s `load` makes a round's world in a thread of its own**, so that a place which cancels the thread that asked for a round
+  doesn't leave the server without one. While `loading`, `tick` does nothing. `take` keeps who enters, leaves or quits for later,
+  as `remove` does, and drops the rest, which was for the old world. What the place asked about a player waits (`withWorld`),
+  and so do the functions of the handle (`settle`).
+- **The clients are told first** (`worldDataBegin`), so they show the loading screen and not a world that stands still.
+- **If no world can be made any more**, the next tick errors, which stops the `Runner` and tells the place (`failed`).
+- `tests/api/Rests.spec` holds every stretch between two rests to 300,000 runs of a loop's body, counted by `tests/steps.luau`.
+  Before, Hex PvP's map was one of 7.7 million, 2.9 seconds in Studio.
+- **`client/Waiting`** is what a player sees until the server's last remote is there.
+- A campaign's step to another sector is still made in one go, in the tick or the intent that takes it there. A sector is up to
+  6 million steps, some 2 seconds on that computer. It would take the same gate.
+
 ### Many players
 
 Found by reading for what grows with players, what a hostile machine can send and what isn't let go, and by `lune run
@@ -92,6 +111,8 @@ Heartbeat that the test moves. `Server.spec` goes by it alone. `Game.spec` and t
 4. `lane/host-05-screen`: "On the screen", above, from the first game on a real screen. Looked at with `tools/play` at 911 by 416,
    960 by 600 and the sizes of `PHONE`. Mutation check: 32 faults, 6 missed at first, of which those
    left change a line's look at most.
+
+5. `lane/host-07-start`: "A world takes seconds to make", above.
 
 ## Needs a person
 

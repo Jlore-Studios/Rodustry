@@ -18,7 +18,6 @@ local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
 local core = rodustry:WaitForChild("core")
 local Api = require(rodustry:WaitForChild("api")) :: any
 local Version = require(core:WaitForChild("core"):WaitForChild("Version")) :: any
-local Threads = require(core:WaitForChild("arc"):WaitForChild("util"):WaitForChild("Threads")) :: any
 local Time = require(core:WaitForChild("arc"):WaitForChild("util"):WaitForChild("Time")) :: any
 local Admins = require("@self/Admins")
 local Files = require("@self/Files")
@@ -218,9 +217,9 @@ local function start(options: Options): Server
 		first = { options = made, name = name, world = nil }
 	end
 	-- Before anything that a client can find: if this can't be, the place may start with something else.
-	Threads.setRest(resting())
+	Api.setRest(resting())
 	local made, world = pcall(Game.make, first.options)
-	Threads.setRest(nil)
+	Api.setRest(nil)
 	if not made then
 		error(world, 0)
 	end
