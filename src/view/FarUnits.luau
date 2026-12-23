@@ -21,8 +21,8 @@ local Vars = require("../core/Vars") :: any
 
 local FarUnits = {}
 
--- How long, in ticks, a far unit goes without: 5 times a second.
-FarUnits.SPAN = 12
+-- How long, in ticks, a far unit goes without. With 15 frames a second it is updated in every sixth.
+FarUnits.SPAN = 24
 -- How far outside the view a unit is still near, in world units. A unit on foot takes a second for it.
 FarUnits.MARGIN = 32
 

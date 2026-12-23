@@ -132,8 +132,8 @@ local function all()
 end
 
 local tests = {
-	["a far unit is where it was in every frame, and has the rest of its update five times a second"] = function()
-		local want, got = walk(300, 4000, 200, all), walk(300, 4000, 200, FarUnits.update)
+	["a far unit is where it was in every frame, and has the rest of its update every 24 ticks"] = function()
+		local want, got = walk(360, 4000, 200, all), walk(360, 4000, 200, FarUnits.update)
 		for frame, units in want do
 			for i, unit in units do
 				local own = got[frame][i]
@@ -146,10 +146,10 @@ local tests = {
 		end
 		local each: { [number]: number } = {}
 		for i in KINDS do
-			assert.equal(want[300][i].updates, 300)
-			assert.equal(got[300][i].updates, 300 / FarUnits.SPAN)
+			assert.equal(want[360][i].updates, 360)
+			assert.equal(got[360][i].updates, 360 / FarUnits.SPAN)
 			-- What it was told of time is what went by.
-			assert.truthy(got[300][i].ticks > 300 - FarUnits.SPAN and got[300][i].ticks <= 300)
+			assert.truthy(got[360][i].ticks > 360 - FarUnits.SPAN and got[360][i].ticks <= 360)
 			for frame = 2, 1 + FarUnits.SPAN do
 				if got[frame][i].updates > got[frame - 1][i].updates then
 					each[frame] = (each[frame] or 0) + 1
@@ -190,7 +190,7 @@ local tests = {
 
 	["what shoots, falls or is the player's has each frame, and so has every unit where there is no server"] = function()
 		local function counts(change: ((units: { any }) -> ())?): { number }
-			local last = walk(24, 4000, 200, FarUnits.update, change)[24]
+			local last = walk(48, 4000, 200, FarUnits.update, change)[48]
 			local out = {}
 			for i in KINDS do
 				out[i] = last[i].updates
@@ -208,9 +208,9 @@ local tests = {
 					return true
 				end
 			end),
-			{ 24, 24, 2, 24, 2, 2 }
+			{ 48, 48, 2, 48, 2, 2 }
 		)
-		local own = walk(24, 4000, 200, function()
+		local own = walk(48, 4000, 200, function()
 			local client = Vars.net.client
 			function Vars.net.client(): boolean
 				return false
@@ -219,7 +219,7 @@ local tests = {
 			Vars.net.client = client
 		end)
 		for i in KINDS do
-			assert.equal(own[24][i].updates, 24)
+			assert.equal(own[48][i].updates, 48)
 		end
 	end,
 }

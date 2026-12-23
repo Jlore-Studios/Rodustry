@@ -114,16 +114,17 @@ another part of their image and 121 sized and placed.
    - Pictures: the same to the byte with the interface drawn each frame. With every other frame, 31 pixels of 379,000 at most differ, by
      1 of 255.
 
-4. `lane/speed-06-far`: the units far outside the view (`src/view/FarUnits.luau`). With the camera away from the fight,
-   `Logic.update` went from 9.75 to 5.70 ms a frame, and a whole frame from 18.1 to 13.7.
+4. `lane/speed-06-far`: the units far outside the view (`src/view/FarUnits.luau`). With the camera away from the fight
+   (`look(20, 12)` in the script), and `FPS=15`, `Logic.update` went from 10.9 and 10.6 to 7.7 and 7.3 ms a frame. At 60 frames a
+   second it went from 9.8 to 5.7.
 
 ## Where a client differs from upstream
 
 - **Far units** (`FarUnits`, by `Logic.updateUnits`, which only the client's entry script sets, and only in a server's game). A
   unit more than 4 tiles outside the view takes its place and turn from the snapshots in every frame, as upstream's. The rest of
-  its update comes 5 times a second, with `Time.delta` and its way being those of all the frames since: its weapons turn, its legs
-  walk, its steps raise dust and shake the view. Upstream does the same with 5 frames a second. What shoots, builds, mines or
-  falls, players' units and tanks have every frame. So the shake of a heavy step far away can come 0.2 seconds late, and chance,
+  its update comes every 24 ticks, with `Time.delta` and its way being those of all the frames since: its weapons turn, its legs
+  walk, its steps raise dust and shake the view. Upstream does the same with as few frames a second. What shoots, builds, mines or
+  falls, players' units and tanks have every frame. So the shake of a heavy step far away can come 0.4 seconds late, and chance,
   which all effects share, falls another way. With `FarUnits.SPAN` at 0.01 every unit is due in every frame, and pictures are the
   same to the byte.
 - **The interface** has every other frame (`Screen.turn`, 3. above).
