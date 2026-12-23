@@ -212,13 +212,13 @@ end
 
 -- Listens for what the mode tells. Whoever calls this collects the listeners.
 function Rounds.listen(round: Round, push: Push)
-	local function tick(): number
+	local function now(): number
 		return Vars.state.updateId
 	end
 	Events.on(ModeEvents.RoundStartEvent, function(e: any)
 		push({
 			type = "roundStart",
-			tick = tick(),
+			tick = now(),
 			round = round.number,
 			mode = e.mode,
 			seed = e.seed,
@@ -226,12 +226,12 @@ function Rounds.listen(round: Round, push: Push)
 		})
 	end)
 	Events.on(ModeEvents.HexCaptureEvent, function(e: any)
-		push({ type = "hexCaptured", tick = tick(), hex = e.hex, from = e.from.name, to = e.to.name })
+		push({ type = "hexCaptured", tick = now(), hex = e.hex, from = e.from.name, to = e.to.name })
 	end)
 	Events.on(ModeEvents.PlayerEliminatedEvent, function(e: any)
 		push({
 			type = "playerOut",
-			tick = tick(),
+			tick = now(),
 			player = e.player:uuid(),
 			team = e.team.name,
 			hexes = e.hexes,
@@ -240,17 +240,17 @@ function Rounds.listen(round: Round, push: Push)
 	Events.on(ModeEvents.CoreReachedEvent, function(e: any)
 		push({
 			type = "coreReached",
-			tick = tick(),
+			tick = now(),
 			unit = e.unit.id,
 			unitType = e.unit.type.name,
 			damage = e.damage,
 		})
 	end)
 	Events.on(ModeEvents.BreakVoteStartEvent, function(e: any)
-		push({ type = "breakVote", tick = tick(), player = e.uuid, x = e.x, y = e.y, needed = e.needed })
+		push({ type = "breakVote", tick = now(), player = e.uuid, x = e.x, y = e.y, needed = e.needed })
 	end)
 	Events.on(ModeEvents.BreakVoteEndEvent, function(e: any)
-		push({ type = "breakVoteOver", tick = tick(), player = e.uuid, x = e.x, y = e.y, passed = e.passed })
+		push({ type = "breakVoteOver", tick = now(), player = e.uuid, x = e.x, y = e.y, passed = e.passed })
 	end)
 	Events.on(ModeEvents.RoundEndEvent, function(e: any)
 		if round.name == HexPvp.name then
@@ -267,7 +267,7 @@ function Rounds.listen(round: Round, push: Push)
 			end
 			push({
 				type = "hexRoundOver",
-				tick = tick(),
+				tick = now(),
 				round = round.number,
 				reason = e.reason,
 				elapsed = e.elapsed,
@@ -281,7 +281,7 @@ function Rounds.listen(round: Round, push: Push)
 		end
 		push({
 			type = "towerRoundOver",
-			tick = tick(),
+			tick = now(),
 			round = round.number,
 			map = e.map,
 			elapsed = e.elapsed,

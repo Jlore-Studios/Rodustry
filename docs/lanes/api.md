@@ -118,6 +118,14 @@ CI splits the specs over four processes, and the split moves as specs are added,
    - New intents: `connectConfirm`, `requestBlockSnapshot`, `menuChoose`, `textInputResult`.
    - `Pathfinder.packTiles` packs a whole map at once, for `test` had come to its limit on CI: planetaryTerminal loads in 6.3 s
      where it took 8.3. The rest of a load is mostly `updateProximity` (1.7 s) and setting the blocks (0.8 s).
+13. `lane/api-14-presets`: `mode = "hexPvp"` and `"towerDefense"`, whose rounds follow each other in one world.
+   - `src/api/Rounds.luau` runs `core/modes/ModeServer` and turns its events into the API's: roundStart, hexCaptured,
+     playerOut, hexRoundOver, coreReached, towerRoundOver, breakVote, breakVoteOver. `world:startRound()`, `world:hexes()`,
+     `status().round`, and the intents `breakVote` and `castBreakVote`. The options are checked before a world is touched.
+   - The round's own state is in `world:hash()`: the same seed and intents give the same rounds.
+   - In a preset the mode picks a player's team, so `join` refuses one, and `teamOut` and `roundOver` don't come.
+   - A client goes with its world from round to round (`Clients.spec`). From the second round on, a player who is already
+     there has a unit after a second, as upstream's respawn does (`Player.deathDelay`), not at once.
 
 ## For CI: changes to `.github` I'd make
 
@@ -144,8 +152,13 @@ work. The other five take 10 to 16 s each, of which 4 to 6 s is the checkout and
 
 ## Next
 
-1. Deltas inside the snapshots' buffers, once measured: what a snapshot costs per player, and what a delta would save.
-2. The presets (`src/core/modes/HexPvp`, `TowerDefense`), schematics, appearance, `clientPlanSnapshot`, `menuBuilderChoose`.
+1. Schematics: a schematic's text to and from what a player may place, checked before the game sees it.
+2. Appearance: ids of skins and name styles, which the game carries to clients and never reads.
+3. Deltas inside the snapshots' buffers, once measured: what a snapshot costs per player, and what a delta would save.
+4. `clientPlanSnapshot`, `menuBuilderChoose`.
+
+`lane/production-10-api-worlds` and this slice both change `start` in `src/api/World.luau`: there a map may be a file's bytes,
+here a preset may start the world. Whichever is merged second keeps both.
 
 Other lanes have, by the coordinator's word: `bench/` and the Roblox server (`roblox/server`, `roblox/shared`), bullets;
 saving and loading a world, and maps from Mindustry's files, in `src/api`, production. A map that brings files of its own
