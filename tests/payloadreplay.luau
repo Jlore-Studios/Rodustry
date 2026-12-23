@@ -32,6 +32,7 @@ local QuadTree = require("../src/core/arc/math/geom/QuadTree")
 local Reads = require("../src/core/arc/util/io/Reads")
 local Rect = require("../src/core/arc/math/geom/Rect")
 local SectorInfo = require("../src/core/game/SectorInfo")
+local Senseable = require("../src/core/logic/Senseable")
 local Seq = require("../src/core/arc/struct/Seq")
 local Settings = require("../src/core/arc/Settings")
 local Team = require("../src/core/game/Team")
@@ -68,6 +69,7 @@ local INTS: { [string]: boolean } = {
 	recDir = true,
 	currentPlan = true,
 	currentTier = true,
+	config = true,
 	lastTier = true,
 	lastChange = true,
 	readUnitId = true,
@@ -486,6 +488,37 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 					same(`tick {clock.tick}: units`, units, expected.units)
 				end
 			end
+		end
+	elseif kind == "ask" then
+		local b = buildAt(op.x, op.y)
+		-- A field that shares a method's name leaves the method a "get" (CLAUDE.md, rule 3).
+		local method = b[op.method]
+		if type(method) ~= "function" then
+			method = b[`get{string.upper(string.sub(op.method, 1, 1))}{string.sub(op.method, 2)}`]
+		end
+		same(`{op.method}()`, logged(op.method, method(b)), op.out)
+	elseif kind == "senseObject" then
+		local sensed = buildAt(op.x, op.y):senseObject((LAccess :: any)[op.type])
+		same(`senses {op.type}`, if sensed == Senseable.noSensed then "noSensed" else logged("", sensed), op.out)
+	elseif kind == "ban" then
+		Vars.state.rules.bannedUnits:add(named(ContentType.unit, op.type))
+	elseif kind == "killUnit" then
+		Groups.unit:index(op.index):kill()
+	elseif kind == "overwrote" then
+		buildAt(op.x, op.y):overwrote(Seq.with(buildAt(op.ox, op.oy)))
+	elseif kind == "load" then
+		local b = buildAt(op.x, op.y)
+		local input = DataInputStream.new(ByteArrayInputStream.new(longhex.hexToBytes(hexOf(b))))
+		b:readAll(Reads.new(input), b:version())
+	elseif kind == "places" then
+		local tiles = Vars.world.tiles
+		for rotation = 0, 3 do
+			local can = {}
+			for i = 0, tiles.width * tiles.height - 1 do
+				local fits = block(op.block):canPlaceOn(tiles:geti(i), Team.get(op.team), rotation)
+				can[i + 1] = if fits then "1" else "0"
+			end
+			same(`{op.block} at rotation {rotation}`, table.concat(can), op.out[rotation + 1])
 		end
 	elseif kind == "reread" then
 		local index = 0

@@ -17,30 +17,49 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
   the 41 blocks as Java does (`payloadrevisions.json`).
 - Slice 4, `lane/payloads-04-parity` (contains slice 3 and `lane/power-03-meta`, for `Logic.updateEntities`): the parity
   scenarios that pass once those meet: `accelerator`, `landing-pad`, `launch-pads`, `payload-constructor` and 30 of other
-  lanes'. In a trial with `lane/defense-01-buildings` and `lane/liquids-02-buildings` too, `payload-loaders` and
-  `payload-mass-driver` passed as well.
+  lanes'.
+- Slice 5, `lane/payloads-05-stats` (contains slice 4, `lane/entities-04-unitcomp`, `lane/bullets-04-kinds`,
+  `lane/defense-01-buildings` and `lane/liquids-03-bridges`): a repair turret's coolant stat, an accelerator's text when
+  it's short of power, and units. The unit blocks' worlds run with real units (`tests/unitclasses.luau`'s stand-in
+  mapping) and match Java: every field, unit, id and random number. `Payload.read` makes a unit. `payload-loaders` and
+  `payload-mass-driver` are off "pending".
 
 ## Next
 
-1. When units can be created (`UnitType.create` is on `lane/units-05-unittype`, `EntityMapping` nowhere yet): take each
-   scenario out of `WAITING` in `UnitBuildings.spec` and out of `UnitSaves.spec`, and fix what then differs. The parity
-   scenarios `payload-conveyors`, `payload-deconstructor`, `payload-exit`, `unit-*`, `reconstructors` and `repair-blocks`
-   wait for the same.
-2. What is left in the files that are `partial`, each named in its header, as its lane lands it (Needs).
+1. When `EntityIO` writes and reads units: empty `UNWRITTEN` in `UnitBuildings.spec` and take "waits for TypeIO" off
+   `UnitSaves.spec`. Until then the bytes of a building that holds a unit aren't compared, only the rest of it.
+2. When `ai` reads `unit.controller` as a field: drop `CONTROLLER` in `UnitBuildings.spec`. The assembler's world has
+   passed to its end with that one line of `CommandAI` changed.
+3. When `EntityMapping` lands: drop `unitclasses.install()` from `tests/payloadreplay.luau`, and settle the parity
+   scenarios that wait for units (Needs).
+4. What is left in the files that are `partial`, each named in its header, as its lane lands it (Needs).
 
 ## Needs
 
-- `entities` and `units`: `UnitType.create` and `gen.EntityMapping`, for the factories, reconstructors, cargo loader,
-  repair and assembler worlds, and `Payload.read` of a unit.
-- `defense`: `WallBuild` (on its branch), for the assembler world, which runs to its first drone with it, and
-  `payload-mass-driver`. `liquids`: `LiquidRouterBuild` (on its branch), for `payload-loaders`.
-- `world`: `BuildingComp.onDestroyed`, for a payload that dies.
-- `world`: `BuildingComp`'s `draw`, `drawTeamTop`, `payloadDraw`, `drawSelect` and `drawItemSelection`. `STANDINS` in
-  `tests/blockdraws.luau` takes their place, each only while `BuildingComp.clientOnly` names it.
+All 15 of the lane's parity scenarios have agreed with Java, in a trial that filled these gaps by hand. So nothing in
+the lane's own blocks stands in their way:
+
+- `entities`: `gen.EntityMapping` (all nine below), and `EntityIO`'s `read` and `write` of a unit.
+  `payload-conveyors`, `payload-deconstructor` and `reconstructors` need nothing else.
+- `ai` and `api`: `controller` is a field of a unit (UnitComp's header), and these still call it as a method, which
+  errors on a real unit: `CommandAI`, `MinerAI`, `GroundAI`, `FlyingFollowAI`, `BoostAI`, `BuilderAI`, `RtsAI`,
+  `AIController` and `ControllerVectors.spec`'s probe unit; `tools/parity/digest.luau`'s `ai` and `step` (a probe's
+  `controller()`), and `lib.luau`. For `payload-exit`, `unit-*` and `repair-blocks`.
+- `api`, `tools/parity`: ids from 0 in each scenario. `EntityGroup.checkNextId(2147483647)` does it: the counter starts
+  over past the last int. A flying unit's wobble depends on its id. And a probe should try `rotationField` before
+  `rotation`: a turret's own float hides the building's int, as in Java.
+- `game`: `Teams.updateTeamStats`, and `Logic.update` calling it: without it no unit is found, so repair blocks have no
+  targets. `tests/payloadreplay.luau` has a stand-in to start from.
+- `game`: `Logic.play` giving each core the rules' loadout (every scenario with a core and no items of its
+  own).
+- `ui`: `InputHandler.takeItems` and `transferItemTo`, for the cargo drone (`unit-cargo`). `gen.Icon`, for the
+  deconstructor's warning; every `buildConfiguration`, `setBars` and `display`; fonts, for `Block.drawPlaceText`.
+- `world`: `BuildingComp.onDestroyed`, for a payload that dies. `BuildingComp`'s `draw`, `drawTeamTop`, `payloadDraw`,
+  `drawSelect` and `drawItemSelection`: `STANDINS` in `tests/blockdraws.luau` takes their place, each only while
+  `BuildingComp.clientOnly` names it.
 - `view`: `Drawf.construct` (the build shader), for a factory's, reconstructor's and cargo loader's unit in the making;
   the renderer's launch cutscene, for the accelerator's `beginLaunch`, `zoomLaunch`, `updateLaunch` and `drawLaunch`;
   the lasers in `Block.drawPotentialLinks`, which the draw tests skip as no case has a power node.
-- `ui`: `gen.Icon`, for the deconstructor's warning; every `buildConfiguration`, `setBars` and `display`.
 
 ## Decisions
 
