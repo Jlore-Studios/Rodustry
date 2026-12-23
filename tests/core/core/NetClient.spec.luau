@@ -250,7 +250,11 @@ local function setup()
 			out:add(plan(p))
 		end
 	end
-	Vars.platform = { updateRPC = function() end }
+	Vars.platform = {
+		updateRPC = function()
+			table.insert(happened, "updateRPC")
+		end,
+	}
 	function Vars.platform.getUUID(): string?
 		return uuid
 	end
@@ -644,6 +648,7 @@ local function state(): { [string]: any }
 			p.y,
 			p.team.id,
 			p.lastText,
+			p.textFadeTime,
 			p.lastPreviewPlanGroup,
 			if p.unit == nil then null else { p.unit.id, p.unit.x, p.unit.y },
 		} :: { any },
@@ -681,6 +686,7 @@ end
 
 for r = 1, 12 do
 	tests[`script {r} does as Java's client does`] = function()
+		Vars.mobile = r % 2 == 0
 		local known: { [string]: any } = {}
 		for i, step in vectors().runs[r] do
 			local op, args = step[1], step[2]
@@ -825,8 +831,10 @@ tests["a texture is added, or removed when it is empty, but not on a server's ow
 	-- one cut short is logged, and changes nothing
 	table.clear(happened)
 	Vars.net:handleClientReceived(Packets.Streamable.new(Packets.TextureStream, buffer.fromstring("\0\1a\0\0\0\5png")))
+	Vars.net:handleClientReceived(Packets.Streamable.new(Packets.TextureStream, buffer.fromstring("\0\1\255\0\0\0\0")))
 	Vars.headless = true
-	assert.equal(happened, { "err: Failed to read server texture stream: an exception" })
+	local failed = "err: Failed to read server texture stream: an exception"
+	assert.equal(happened, { failed, failed })
 	assert.equal(#done, 2)
 end
 

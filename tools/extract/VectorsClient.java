@@ -629,7 +629,7 @@ public class VectorsClient{
         for(MapObjective o : s.rules.objectives) objectives.add(o.isCompleted());
         parts.put("objectives", objectives);
         Player p = Vars.player;
-        parts.put("player", row(p.name, p.admin, p.color.toString(), p.x, p.y, p.team().id, p.lastText(), p.lastPreviewPlanGroup, p.unit() == null ? null : row(p.unit().id, p.unit().x, p.unit().y)));
+        parts.put("player", row(p.name, p.admin, p.color.toString(), p.x, p.y, p.team().id, p.lastText(), p.textFadeTime(), p.lastPreviewPlanGroup, p.unit() == null ? null : row(p.unit().id, p.unit().x, p.unit().y)));
         List<Object> entities = new ArrayList<>();
         for(Syncc e : Groups.sync) entities.add(row(e.id(), e.getClass().getSimpleName(), ((Posc)e).x(), ((Posc)e).y()));
         entities.sort(Comparator.comparingInt(e -> (Integer)((Object[])e)[0]));
@@ -670,6 +670,7 @@ public class VectorsClient{
         Version.build = 160;
         Vars.platform = new Platform(){
             @Override public String getUUID(){ return uuid; }
+            @Override public void updateRPC(){ happened.add("updateRPC"); }
         };
         for(int i = 0; i < 6; i += 2) Vars.assetCache.add(("asset " + i).getBytes(StandardCharsets.UTF_8));
         Screens ui = blank(Screens.class);
@@ -693,6 +694,7 @@ public class VectorsClient{
         List<String> runs = new ArrayList<>();
         for(int r = 0; r < 12; r++){
             random = new Random(900 + r);
+            Vars.mobile = r % 2 == 1;
             Vars.universe = new Universe();
             Events.clear();
             hear(ClientServerConnectEvent.class, e -> e.ip + " " + e.port);
@@ -752,6 +754,7 @@ public class VectorsClient{
             }
             runs.add("[\n" + String.join(",\n", steps) + "\n]");
         }
+        Vars.mobile = false;
         return "{\n\"errors\": [\n" + String.join(",\n", errors()) + "\n],\n\"runs\": [\n" + String.join(",\n", runs) + "\n]\n}\n";
     }
 
