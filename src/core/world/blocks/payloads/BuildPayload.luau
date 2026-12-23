@@ -16,6 +16,7 @@
 -- Not yet ported, each path erroring so (port/status.json):
 --   - Rendering: draw and drawShadow.
 local Payload = require("./Payload")
+local Position = require("../../../arc/math/geom/Position")
 local Vars = require("../../../Vars")
 
 local BuildPayload = {}
@@ -147,6 +148,12 @@ BuildPayload.fits = Payload.fits
 BuildPayload.rotation = Payload.rotation
 BuildPayload.getX = Payload.getX
 BuildPayload.getY = Payload.getY
+
+-- Position's defaults: a Payload is one, at its x() and y().
+BuildPayload.angleTo = Position.angleTo
+BuildPayload.dst2 = Position.dst2
+BuildPayload.dst = Position.dst
+BuildPayload.within = Position.within
 
 -- Whether x is a BuildPayload: its class, or a superclass of its class, is BuildPayload.
 function BuildPayload.instanceOf(x: any): boolean

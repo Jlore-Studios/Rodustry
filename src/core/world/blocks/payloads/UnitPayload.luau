@@ -16,6 +16,7 @@
 --   - Drawing: draw and drawShadow past their dead-type guards. Icon regions
 --     stay nil, as every block's do, so the overlay only ever sets its timer.
 local Payload = require("./Payload")
+local Position = require("../../../arc/math/geom/Position")
 local Vars = require("../../../Vars")
 
 local UnitPayload = {}
@@ -136,6 +137,12 @@ UnitPayload.destroyed = Payload.destroyed
 UnitPayload.getX = Payload.getX
 UnitPayload.getY = Payload.getY
 UnitPayload.remove = Payload.remove
+
+-- Position's defaults: a Payload is one, at its x() and y().
+UnitPayload.angleTo = Position.angleTo
+UnitPayload.dst2 = Position.dst2
+UnitPayload.dst = Position.dst
+UnitPayload.within = Position.within
 
 -- Whether x is a UnitPayload: its class, or a superclass of its class, is UnitPayload.
 function UnitPayload.instanceOf(x: any): boolean
