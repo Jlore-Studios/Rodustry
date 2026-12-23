@@ -1278,6 +1278,13 @@ drawings[4] = function(at)
 		end
 		if one(rand, 1) then
 			for _, plan in linked(rand) do
+				-- some begun, some to break, which draw no links of their own
+				if one(rand, 3) then
+					plan.progress = rand:random(0.02)
+				end
+				if one(rand, 3) then
+					plan.breaking = true
+				end
 				player.of.plans:addLast(plan)
 			end
 		end
@@ -1392,6 +1399,12 @@ local function hashOf(list: any): number
 end
 
 local function drawOne(rand: any, kind: number)
+	if one(rand, 2) then
+		-- after something that left its colors and stroke
+		Draw.color(Pal.heal)
+		Draw.mixcol(Pal.sap, 0.5)
+		Lines.stroke(3)
+	end
 	local x = rand:randomInt(W - 1)
 	local y = rand:randomInt(H - 1)
 	local x2 = x + rand:randomInt(-12, 12)
@@ -1920,8 +1933,17 @@ return keep({ Core, Vars }, {
 				}, PlayerProbe)
 			end
 			-- Java's draws no text here either: its renderer is pixelated.
+			local labels = 0
 			local text = Block.drawPlaceText
-			Block.drawPlaceText = function(): number
+			Block.drawPlaceText = function(_: any, name: any, x: any, y: any, color: any, line: any): number
+				-- whose plan it is, over it, in their color and with no line under it
+				local whose, over_ = handler.overlappingPlayer, handler.overlappingPlan
+				assert.equal(name, whose.name)
+				assert.equal(x, over_.x)
+				assert.equal(y, over_.y)
+				assert.equal(color, whose.color)
+				assert.equal(line, false)
+				labels += 1
 				return 0
 			end
 			local wrong = {}
@@ -1937,6 +1959,7 @@ return keep({ Core, Vars }, {
 			if not ok then
 				error(problem, 0)
 			end
+			assert.equal(labels > 0, true)
 			assert.equal(
 				#wrong,
 				0,
@@ -1965,6 +1988,13 @@ return keep({ Core, Vars }, {
 			assert.errors(function()
 				handler:drawSelection(1, 1, 4, 4, 0)
 			end, "InputHandler: not yet ported (Fonts)")
+			-- its lines come first: four of accentBack, then four of accent
+			local list = Core.batch
+			assert.equal(list.count, 8)
+			for i = 0, 7 do
+				local want = if i < 4 then Pal.accentBack else Pal.accent
+				assert.equal(int32(list:color(i)), bits(want:toFloatBits()))
+			end
 			local mega = Vars.content:unit("mega"):create(Team.sharded)
 			mega:add()
 			mega.controller:command(UnitCommand.loopPayloadCommand)

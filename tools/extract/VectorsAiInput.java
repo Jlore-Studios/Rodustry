@@ -1060,6 +1060,12 @@ public class VectorsAiInput{
     }
 
     static void sprite(Rand rand, int kind){
+        if(one(rand, 2)){
+            // after something that left its colors and stroke
+            Draw.color(Pal.heal);
+            Draw.mixcol(Pal.sap, 0.5f);
+            Lines.stroke(3f);
+        }
         int x = rand.random(W - 1), y = rand.random(H - 1), x2 = x + rand.random(-12, 12), y2 = y + rand.random(-12, 12), rotation = rand.random(3);
         Block block = block(rand, placed);
         boolean valid = one(rand, 1);
@@ -1123,7 +1129,12 @@ public class VectorsAiInput{
             }
             case 4 -> {
                 if(player.of.canBuild()) for(int j = rand.random(5); j > 0; j--) player.of.plans.addLast(drawnPlan(rand));
-                if(player.of.canBuild() && one(rand, 1)) for(BuildPlan plan : linked(rand)) player.of.plans.addLast(plan);
+                if(player.of.canBuild() && one(rand, 1)) for(BuildPlan plan : linked(rand)){
+                    // some begun, some to break, which draw no links of their own
+                    if(one(rand, 3)) plan.progress = rand.random(0.02f);
+                    if(one(rand, 3)) plan.breaking = true;
+                    player.of.plans.addLast(plan);
+                }
                 @SuppressWarnings("unchecked")
                 QuadTree<BuildPlan> tree = (QuadTree<BuildPlan>)get(handler, "playerPlanTree");
                 tree.clear();
