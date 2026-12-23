@@ -32,17 +32,24 @@
 -- - writeValueNamed(name, value) without a known type writes no class, as Java's writeValue(String, Object) doesn't.
 -- - A subclass is a table whose metatable is Json, as any class's is: resolveClass, newInstance, ignoreUnknownField,
 --   convertToString and readValueKeyed are Java's overridable methods.
--- - toJson writes a string; toUBJson writes to a DataOutputStream (or an OutputStream stand-in, which it wraps).
---   fromJson reads a string; prettyPrint parses and prints. Rodustry has no files or Readers to read from.
+-- - toJson(object, knownType?, elementType?) gives a string, and with a Writer or a Fi after those writes to it.
+--   fromJson(type, elementType?, input) reads a string, a Reader, an InputStream or a Fi; fromJsonUnits(type, elementType,
+--   units, offset, length) reads a char[].
+-- - toUBJson writes nothing, as Java's: it makes a UBJsonWriter and then calls the toJson that makes its own writer. Set a
+--   UBJsonWriter with setWriter and call writeValue instead, as upstream does.
 -- - Errors are SerializationException tables (src/core/arc/util/serialization/SerializationException.luau).
 local Class = require("../../../java/Class")
+local Fi = require("../../files/Fi")
 local Integer = require("../../../java/Integer")
 local JavaEnum = require("../../../java/JavaEnum")
 local Long = require("../../../java/Long")
 local Num = require("../../../java/Num")
 local Obj = require("../../../java/Obj")
 local OrderedMap = require("../../struct/OrderedMap")
+local Streams = require("../io/Streams")
+local StringWriter = require("../../../java/StringWriter")
 local Throwable = require("../../../java/Throwable")
+local Writer = require("../../../java/Writer")
 local Seq = require("../../struct/Seq")
 
 local SerializationException = require("./SerializationException")
@@ -322,30 +329,47 @@ function Json.newInstance(self: Json, type: any): any
 	return err(`Error constructing instance of class: {class.name}`, Throwable.of(result))
 end
 
--- Java's toJson(object), whose known type is the object's own class, and toJson(object, knownType, elementType?).
-function Json.toJson(self: Json, object: any, ...: any): string
-	local pieces = {}
-	local writer = JsonWriter.new(function(text: string)
-		table.insert(pieces, text)
-	end)
-	self:setWriter(writer)
+-- toJson(Object, Class, Class, Writer), with the types that were given: a writeValue without one takes the object's own.
+local function writeTo(self: Json, writer: any, object: any, ...: any)
+	self:setWriter(JsonWriter.new(writer))
 	local ok, result = pcall(self.writeValue, self, object, ...)
+	Streams.close(self.writer)
 	self.writer = nil
 	if not ok then
 		error(result, 0)
 	end
-	return table.concat(pieces)
 end
 
-function Json.toUBJson(self: Json, object: any, knownType: any, stream: any)
-	self:setWriter(UBJsonWriter.new(stream))
-	local ok, result = pcall(function()
-		self:writeValue(object, knownType, nil)
-	end)
-	self.writer = nil
-	if not ok then
-		error(result, 0)
+-- toJson(object), whose known type is the object's own class, and toJson(object, knownType, elementType?): the JSON. With a
+-- Writer or a Fi as the last argument the JSON goes to that, which is closed, and nil is returned.
+function Json.toJson(self: Json, object: any, ...: any): any
+	local count = select("#", ...)
+	local target = if count > 0 then (select(count, ...)) else nil
+	if Writer.instanceOf(target) then
+		writeTo(self, target, object, table.unpack({ ... }, 1, count - 1))
+		return nil
+	elseif Fi.instanceOf(target) then
+		local writer: any = nil
+		local types = table.pack(...)
+		local ok, result = pcall(function()
+			writer = target:writer(false, "UTF-8")
+			writeTo(self, writer, object, table.unpack(types, 1, count - 1))
+		end)
+		Streams.close(writer)
+		if not ok then
+			err(`Error writing file: {target:toString()}`, Throwable.of(result))
+		end
+		return nil
 	end
+	local text = StringWriter.new()
+	writeTo(self, text, object, ...)
+	return text:toString()
+end
+
+-- Writes nothing to the stream, as Java's: toJson makes a writer of its own.
+function Json.toUBJson(self: Json, object: any, knownType: any, stream: any)
+	self.writer = UBJsonWriter.new(stream)
+	self:toJson(object, knownType, nil)
 end
 
 function Json.getWriter(self: Json): any
@@ -1237,12 +1261,34 @@ function Json.readValueNamedFull(
 	return self:readValueKeyed(type, elementType, jsonValue, nil)
 end
 
--- Java's fromJson(Class, String) and fromJson(Class, Class, String).
-function Json.fromJson(self: Json, type: any, elementTypeOrText: any, text: string?): any
-	if text == nil then
-		return self:readValueKeyed(type, nil, JsonReader.new():parse(elementTypeOrText), nil)
+-- fromJson(type, input) and fromJson(type, elementType, input): input is a string, a Reader, an InputStream or a Fi.
+function Json.fromJson(self: Json, type: any, elementTypeOrInput: any, input: any?): any
+	local elementType = elementTypeOrInput
+	if input == nil then
+		elementType, input = nil, elementTypeOrInput
 	end
-	return self:readValueKeyed(type, elementTypeOrText, JsonReader.new():parse(text), nil)
+	if Fi.instanceOf(input) then
+		local ok, result = pcall(function()
+			return self:readValueKeyed(type, elementType, JsonReader.new():parse(input), nil)
+		end)
+		if not ok then
+			err(`Error reading file: {(input :: any):toString()}`, Throwable.of(result))
+		end
+		return result
+	end
+	return self:readValueKeyed(type, elementType, JsonReader.new():parse(input), nil)
+end
+
+-- fromJson(Class, Class, char[], int, int): the units from offset for length.
+function Json.fromJsonUnits(
+	self: Json,
+	type: any,
+	elementType: any,
+	units: { number },
+	offset: number,
+	length: number
+): any
+	return self:readValueKeyed(type, elementType, JsonReader.new():parseUnits(units, offset, length), nil)
 end
 
 -- Java's prettyPrint: the object or text, whole or wrapped to the column count, in settings or not.

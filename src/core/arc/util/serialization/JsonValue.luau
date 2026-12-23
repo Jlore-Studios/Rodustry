@@ -15,19 +15,19 @@
 --   last argument.
 -- - A long reads as one number (Long.toNumber): exact within 2^53, the nearest double past it. longHalves gives its
 --   exact hi and lo, and asLongArray a flat array of hi and lo pairs, as LongSeq's items are.
--- - String conversions parse as Java's do, with Java's messages. A double parses as Strings.parseDouble does;
---   hexadecimal floats error (Num.parseFloat, which it uses, doesn't read those yet).
+-- - String conversions parse as Java's do, with Java's messages.
 -- - toJson writes a value as its string; prettyPrint takes an OutputType and a column count, a PrettyPrintSettings,
---   or a sink function, told apart as they run. A sink takes each piece of text, as JsonWriter's does.
+--   or a Writer or a sink function, told apart as they run. A sink takes each piece of text, as JsonWriter's does.
 -- - Errors are strings with Java's class and message ("IllegalStateException: ...").
 local Character = require("../../../java/Character")
+local FloatingDecimal = require("../../../java/FloatingDecimal")
 local Integer = require("../../../java/Integer")
 local JavaEnum = require("../../../java/JavaEnum")
 local Long = require("../../../java/Long")
 local Num = require("../../../java/Num")
 local SerializationException = require("./SerializationException")
-local Strings = require("../../util/Strings")
 local JsonWriter = require("./JsonWriter")
+local Writer = require("../../../java/Writer")
 
 local JsonValue = {}
 JsonValue.__index = JsonValue
@@ -287,59 +287,13 @@ local function parseLongThrow(s: string): (number, number)
 	return hi, lo
 end
 
--- Java's Double.parseDouble(s), with its message, through Strings.parseDouble (Num.parseFloat's exactness, without
--- hexadecimal floats yet). Anything Strings won't take errors first.
-local function parseDoubleThrow(s: string): number
-	if #s == 0 then
-		error(`For input string: "{s}"`, 0)
+-- What parse, a FloatingDecimal's, makes of s, with Java's message for one that isn't a number.
+local function parseFloating(parse: (string) -> number, s: string): number
+	local ok, result = pcall(parse, s)
+	if not ok then
+		error((string.gsub(result :: any, "^NumberFormatException: For", "For")), 0)
 	end
-	local sign = 1
-	local rest = s
-	local first = string.sub(s, 1, 1)
-	if first == "+" or first == "-" then
-		sign = if first == "-" then -1 else 1
-		rest = string.sub(s, 2)
-	end
-	if rest == "NaN" then
-		return 0 / 0
-	end
-	if rest == "Infinity" then
-		return sign * math.huge
-	end
-	local stripped = rest
-	local last = string.sub(stripped, -1)
-	if last == "f" or last == "F" or last == "d" or last == "D" then
-		stripped = string.sub(stripped, 1, -2)
-	end
-	-- What Strings.parseDouble takes: digits with one dot and one exponent, or nothing but a dot and digits.
-	if not string.find(stripped, "^%.?%d", 1) and not string.find(stripped, "^%d", 1) then
-		error(`For input string: "{s}"`, 0)
-	end
-	local seenDot, seenExp, seenDigit = false, false, false
-	local i = 1
-	while i <= #stripped do
-		local c = string.sub(stripped, i, i)
-		if c >= "0" and c <= "9" then
-			seenDigit = true
-		elseif c == "." and not seenDot and not seenExp then
-			seenDot = true
-		elseif (c == "e" or c == "E") and not seenExp and seenDigit then
-			seenExp, seenDigit = true, false
-			local n = string.sub(stripped, i + 1, i + 1)
-			if n == "+" or n == "-" then
-				i += 1
-			end
-		else
-			error(`For input string: "{s}"`, 0)
-		end
-		i += 1
-	end
-	if not seenDigit then
-		error(`For input string: "{s}"`, 0)
-	end
-	-- The sign rides along: parseDouble reads it as Java does.
-	local unsigned = (if sign < 0 then "-" else "") .. stripped
-	return Strings.parseDouble(unsigned, 0)
+	return result
 end
 
 -- Java's Byte.parseByte and Short.parseShort, with their messages: an int in range, or an error.
@@ -454,7 +408,7 @@ end
 function JsonValue.asFloat(self: JsonValue): number
 	local t = self.valueType
 	if t == ValueType.stringValue then
-		return Num.f32(parseDoubleThrow(self.stringValue :: string))
+		return parseFloating(FloatingDecimal.parseFloat, self.stringValue :: string)
 	elseif t == ValueType.doubleValue then
 		return Num.f32(self.doubleValue :: number)
 	elseif t == ValueType.longValue then
@@ -468,7 +422,7 @@ end
 function JsonValue.asDouble(self: JsonValue): number
 	local t = self.valueType
 	if t == ValueType.stringValue then
-		return parseDoubleThrow(self.stringValue :: string)
+		return parseFloating(FloatingDecimal.parseDouble, self.stringValue :: string)
 	elseif t == ValueType.doubleValue then
 		return self.doubleValue :: number
 	elseif t == ValueType.longValue then
@@ -1270,7 +1224,7 @@ local function prettyPrintSink(object: JsonValue, sink: (text: string) -> (), in
 end
 
 -- prettyPrint(outputType, columns) and prettyPrint(opts) write a string; prettyPrint(outputType, sink) hands
--- each piece to the sink, as JsonWriter's does. Told apart as they run.
+-- each piece to the sink, a function or a Writer, as JsonWriter's does. Told apart as they run.
 function JsonValue.prettyPrint(self: JsonValue, a: ValueType | PrettyPrintSettings, b: any): string?
 	if type(a) == "table" and (a :: any).singleLineColumns ~= nil then
 		local opts = a :: PrettyPrintSettings
@@ -1279,6 +1233,12 @@ function JsonValue.prettyPrint(self: JsonValue, a: ValueType | PrettyPrintSettin
 		return piecesText(p)
 	end
 	local outputType = a :: ValueType
+	if Writer.instanceOf(b) then
+		local writer = b
+		b = function(text: string)
+			writer:write(text)
+		end
+	end
 	if type(b) == "function" then
 		prettyPrintSink(self, b, 0, {
 			outputType = outputType,

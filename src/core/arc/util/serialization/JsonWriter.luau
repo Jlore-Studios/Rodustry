@@ -1,16 +1,17 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/util/serialization/JsonWriter.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the writer is a sink function.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the writer can be a sink function.
 --
 -- valueLong writes a long, hi and lo; valueFloat writes a float; valueChar writes a code.
 --
--- Builder style API for emitting JSON. The sink takes each piece of text in one call, as Jval's writers hand theirs
--- to a function. A Java char is a character code here: valueChar takes one. OutputType is Java's nested enum: json,
+-- Builder style API for emitting JSON. It writes to a java.io Writer, or to a sink, a function that
+-- takes each piece of text in one call. It is a Writer too: what it's given goes to its own as it is. A Java char is a character code here: valueChar takes one. OutputType is Java's nested enum: json,
 -- javascript and minimal, with quoteName and quoteValue as functions of the type.
 local JavaEnum = require("../../../java/JavaEnum")
 local Long = require("../../../java/Long")
 local Num = require("../../../java/Num")
 local Seq = require("../../struct/Seq")
+local Writer = require("../../../java/Writer")
 
 local JsonWriter = {}
 JsonWriter.__index = JsonWriter
@@ -29,6 +30,7 @@ export type Sink = (text: string) -> ()
 export type JsonWriter = typeof(setmetatable(
 	{} :: {
 		sink: Sink,
+		writer: any,
 		stack: Seq.Seq,
 		current: JsonObject?,
 		named: boolean,
@@ -193,15 +195,25 @@ function OutputType.quoteName(outputType: OutputType, value: string): string
 	return `"{table.concat(out)}"`
 end
 
-function JsonWriter.new(sink: Sink): JsonWriter
+function JsonWriter.new(writer: any): JsonWriter
 	return setmetatable({
-		sink = sink,
+		sink = if type(writer) == "function"
+			then writer
+			else function(text: string)
+				writer:write(text)
+			end,
+		writer = writer,
 		stack = Seq.new(),
 		current = nil,
 		named = false,
 		outputType = OutputType.json,
 		quoteLongValues = false,
 	}, JsonWriter)
+end
+
+-- The Writer, or the sink, this writes to.
+function JsonWriter.getWriter(self: JsonWriter): any
+	return self.writer
 end
 
 function JsonWriter.setOutputType(self: JsonWriter, outputType: OutputType)
@@ -325,10 +337,29 @@ function JsonWriter.pop(self: JsonWriter): JsonWriter
 	return self
 end
 
+-- write(char[], int, int), and what the other forms of write come to.
+function JsonWriter.writeString(self: JsonWriter, text: string)
+	self.sink(text)
+end
+
+function JsonWriter.flush(self: JsonWriter)
+	if type(self.writer) ~= "function" then
+		self.writer:flush()
+	end
+end
+
 function JsonWriter.close(self: JsonWriter)
 	while self.stack.size > 0 do
 		self:pop()
 	end
+	if type(self.writer) ~= "function" then
+		self.writer:close()
+	end
 end
+
+JsonWriter.write = Writer.write
+JsonWriter.append = Writer.append
+
+setmetatable(JsonWriter :: any, Writer)
 
 return table.freeze(JsonWriter)
