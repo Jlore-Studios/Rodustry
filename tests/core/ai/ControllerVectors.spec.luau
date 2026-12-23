@@ -1279,6 +1279,19 @@ local function poke(rand: any, name: string, ai: any, parent: any)
 		ai.noTargetTime = 299
 	elseif extra == 8 then
 		ai.targetField = nil
+	elseif extra >= 9 and extra <= 11 then
+		-- an attack run, near another unit or not
+		local on = units[rand:randomInt(1, 5) + 1]
+		local dx = rand:range(50)
+		local dy = rand:range(50)
+		unit:set(f32(on.x + dx), f32(on.y + dy))
+		ai.targetField = on
+		ai.turningAway = one(1)
+		ai:circleAttack(length)
+	elseif extra == 12 then
+		for _, b in builds do
+			b.statusNow = BlockStatus.noInput
+		end
 	end
 	if GroundAI.instanceOf(ai) and one(9) then
 		-- about to count as stuck, with another next to it
@@ -1287,6 +1300,19 @@ local function poke(rand: any, name: string, ai: any, parent: any)
 		ai.stuckTime = f32(math.max(1, f32(24 / unit.type.speed)) - 0.25)
 		units[2]:set(f32(unit.x + 5), unit.y)
 		updateTeams()
+	end
+	if name == "DefenderAI" and one(3) then
+		unit.coreNow = nil
+	end
+	if FlyingAI.instanceOf(ai) and one(3) then
+		for _, b in builds do
+			b.statusNow = BlockStatus.noInput
+		end
+		local dx = rand:range(30)
+		unit:set(f32(units[2].x + dx), units[2].y)
+	end
+	if name == "MinerAI" and one(3) and ai.ore ~= nil then
+		unit:set(ai.ore:worldx(), ai.ore:worldy())
 	end
 	if name == "RepairAI" then
 		if one(7) then
@@ -1328,6 +1354,12 @@ local function poke(rand: any, name: string, ai: any, parent: any)
 		if unit.plans.size > 0 and one(5) then
 			units[6].plans:addFirst(BuildPlan.new(unit.plans:first().x, unit.plans:first().y))
 		end
+		if unit.plans.size > 0 and one(3) then
+			-- the team's own plans in the same place, and beside it
+			local same = unit.plans:first()
+			plans:addLast(Teams.BlockPlan.new(same.x + 1, same.y, 0, Blocks.conduit, nil))
+			plans:addLast(Teams.BlockPlan.new(same.x, same.y, 0, Blocks.conduit, nil))
+		end
 		if name == "PrebuildAI" then
 			if one(5) then
 				for i = 0, 6 do
@@ -1361,9 +1393,12 @@ local function poke(rand: any, name: string, ai: any, parent: any)
 		elseif where < 4 then
 			unit:set(f32(builds[9 + where].x + dx), f32(builds[9 + where].y + dy))
 		end
-		if one(5) then
+		if one(2) then
 			local item = Vars.content:item(rand:randomInt(2))
 			loader.items:set(item, rand:randomInt(50))
+		end
+		if one(9) then
+			ai.noDestTimer = 179
 		end
 		for i = 11, 12 do
 			if one(9) then
@@ -1444,6 +1479,7 @@ local function poke(rand: any, name: string, ai: any, parent: any)
 			ai.commandField = nil
 		elseif what == 18 then
 			ai.timeSpentBlocked = 599
+			ai.blockingUnit = true
 		elseif what == 19 then
 			ai:commandPosition(nil)
 		elseif what >= 20 and what <= 23 then
@@ -1455,6 +1491,36 @@ local function poke(rand: any, name: string, ai: any, parent: any)
 			-- to a building that takes units
 			ai.commandField = if one(1) then UnitCommand.enterPayloadCommand else UnitCommand.moveCommand
 			ai:commandPosition(Vec2.new(builds[14].x, builds[14].y))
+		elseif what == 28 then
+			ai:setupLastPos()
+		elseif what == 29 then
+			ai:removed(unit)
+		elseif what >= 32 and what <= 34 then
+			-- others going to the same place, side by side
+			if ai.targetPos ~= nil then
+				for _, i in { 3, 6 } do
+					local dx = rand:range(12)
+					local dy = rand:range(12)
+					units[i]:set(f32(unit.x + dx), f32(unit.y + dy))
+					units[i]:controller().targetPos = ai.targetPos:cpy()
+				end
+			end
+			updateTeams()
+		elseif what == 35 then
+			-- a building's payload, from above it
+			local from = pick(rand, builds)
+			from.payloadNow = UnitPayload.new(units[3])
+			ai.commandField = UnitCommand.loadBlocksCommand
+			ai:commandPosition(Vec2.new(from.x, from.y))
+			unit:set(from.x, from.y)
+		elseif what == 30 or what == 31 then
+			-- others to pick up, right here
+			ai.commandField = UnitCommand.loadUnitsCommand
+			ai:commandPosition(Vec2.new(unit.x, unit.y))
+			for i = 1, 4 do
+				units[i + 1]:set(f32(unit.x + i), unit.y)
+			end
+			updateTeams()
 		elseif what == 26 or what == 27 then
 			if ai.targetPos ~= nil then
 				unit:set(ai.targetPos.x, ai.targetPos.y)

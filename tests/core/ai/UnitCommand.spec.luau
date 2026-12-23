@@ -112,7 +112,7 @@ return {
 		assert.equal(UnitCommand.moveCommand.extraStances.size, 0)
 	end,
 
-	["the commands with no AI of their own give none; the AIs the rest give aren't ported"] = function()
+	["the commands with no AI of their own give none; the rest give theirs"] = function()
 		build()
 		for _, name in
 			{

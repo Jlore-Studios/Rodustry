@@ -919,6 +919,18 @@ public class VectorsAi{
             case 5 -> ai.moveTo(null, length);
             case 6, 7 -> set(ai, "noTargetTime", 299f);
             case 8 -> set(ai, "target", null);
+            case 9, 10, 11 -> {
+                // an attack run, near another unit or not
+                Unit on = units[rand.random(1, 5)];
+                float dx = rand.range(50f), dy = rand.range(50f);
+                unit.set(on.x + dx, on.y + dy);
+                set(ai, "target", on);
+                set(ai, "turningAway", rand.random(1) == 0);
+                ai.circleAttack(length);
+            }
+            case 12 -> {
+                for(Building b : builds) ((BuildProbe)b).b().status = BlockStatus.noInput;
+            }
             default -> {}
         }
         if(ai instanceof GroundAI a && rand.random(9) == 0){
@@ -928,6 +940,16 @@ public class VectorsAi{
             set(a, "stuckTime", Math.max(1f, 24f / unit.type.speed) - 0.25f);
             units[1].set(unit.x + 5f, unit.y);
             Vars.state.teams.updateTeamStats();
+        }
+        if(ai instanceof DefenderAI && rand.random(3) == 0) ((UnitProbe)unit).s().core = null;
+        if(ai instanceof FlyingAI && rand.random(3) == 0){
+            for(Building b : builds) ((BuildProbe)b).b().status = BlockStatus.noInput;
+            float dx = rand.range(30f);
+            unit.set(units[1].x + dx, units[1].y);
+        }
+        if(ai instanceof MinerAI && rand.random(3) == 0 && get(ai, "ore") != null){
+            Tile ore = (Tile)get(ai, "ore");
+            unit.set(ore.worldx(), ore.worldy());
         }
         if(ai instanceof RepairAI a){
             if(rand.random(7) == 0) set(a, "retreatTimer", 200f);
@@ -952,6 +974,12 @@ public class VectorsAi{
             }
             if(rand.random(9) == 0 && unit.plans.size > 0) unit.plans.removeFirst();
             if(unit.plans.size > 0 && rand.random(5) == 0) units[5].plans.addFirst(new BuildPlan(unit.plans.first().x, unit.plans.first().y));
+            if(unit.plans.size > 0 && rand.random(3) == 0){
+                // the team's own plans in the same place, and beside it
+                BuildPlan at = unit.plans.first();
+                plans.addLast(new BlockPlan(at.x + 1, at.y, (short)0, Blocks.conduit, null));
+                plans.addLast(new BlockPlan(at.x, at.y, (short)0, Blocks.conduit, null));
+            }
             if(ai instanceof PrebuildAI a){
                 if(rand.random(5) == 0) for(int i = 0; i < 7; i++) builds[0].items.set(Vars.content.item(i), 0);
                 if(rand.random(9) == 0){
@@ -971,7 +999,8 @@ public class VectorsAi{
             float dx = rand.range(12f), dy = rand.range(12f);
             if(where < 2) unit.set(loader.x + dx, loader.y + dy);
             if(where == 2 || where == 3) unit.set(builds[8 + where].x + dx, builds[8 + where].y + dy);
-            if(rand.random(5) == 0) loader.items.set(Vars.content.item(rand.random(2)), rand.random(50));
+            if(rand.random(2) == 0) loader.items.set(Vars.content.item(rand.random(2)), rand.random(50));
+            if(rand.random(9) == 0) set(ai, "noDestTimer", 179f);
             for(int i = 10; i < 12; i++){
                 UnitCargoUnloadPoint.UnitCargoUnloadPointBuild p = (UnitCargoUnloadPoint.UnitCargoUnloadPointBuild)builds[i];
                 if(rand.random(9) == 0) p.item = Vars.content.item(rand.random(2));
@@ -1026,7 +1055,10 @@ public class VectorsAi{
                 case 15 -> set(a, "blockingUnit", true);
                 case 16 -> a.targetPos = null;
                 case 17 -> a.command = null;
-                case 18 -> set(a, "timeSpentBlocked", 599f);
+                case 18 -> {
+                    set(a, "timeSpentBlocked", 599f);
+                    set(a, "blockingUnit", true);
+                }
                 case 19 -> a.commandPosition(null);
                 // the payload commands
                 case 20, 21, 22, 23 -> {
@@ -1038,6 +1070,32 @@ public class VectorsAi{
                 case 24, 25 -> {
                     a.command = rand.random(1) == 0 ? UnitCommand.enterPayloadCommand : UnitCommand.moveCommand;
                     a.commandPosition(new Vec2(builds[13].x, builds[13].y));
+                }
+                case 28 -> a.setupLastPos();
+                case 29 -> a.removed(unit);
+                // others going to the same place, side by side
+                case 32, 33, 34 -> {
+                    if(a.targetPos != null) for(int i = 2; i < 6; i += 3){
+                        float dx = rand.range(12f), dy = rand.range(12f);
+                        units[i].set(unit.x + dx, unit.y + dy);
+                        ((CommandAI)units[i].controller()).targetPos = a.targetPos.cpy();
+                    }
+                    Vars.state.teams.updateTeamStats();
+                }
+                // a building's payload, from above it
+                case 35 -> {
+                    Building from = builds[rand.random(builds.length - 1)];
+                    ((BuildProbe)from).b().payload = new UnitPayload(units[2]);
+                    a.command = UnitCommand.loadBlocksCommand;
+                    a.commandPosition(new Vec2(from.x, from.y));
+                    unit.set(from.x, from.y);
+                }
+                // others to pick up, right here
+                case 30, 31 -> {
+                    a.command = UnitCommand.loadUnitsCommand;
+                    a.commandPosition(new Vec2(unit.x, unit.y));
+                    for(int i = 1; i < 5; i++) units[i].set(unit.x + i, unit.y);
+                    Vars.state.teams.updateTeamStats();
                 }
                 case 26, 27 -> {
                     if(a.targetPos != null) unit.set(a.targetPos.x, a.targetPos.y);
