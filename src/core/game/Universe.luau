@@ -11,7 +11,7 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - A planet generator the content dump describes, whose class isn't ported: getLastLoadout needs its default loadout.
---   - Sector.saveInfo and the planets' angles error in their own modules until they are ported.
+--   - Sector.saveInfo errors in its own module until it is ported.
 local Core = require("../arc/Core")
 local EventType = require("./EventType")
 local Events = require("../arc/Events")
@@ -31,10 +31,6 @@ local Universe = {}
 Universe.__index = Universe
 
 export type Universe = any
-
-local function notPorted(what: string): never
-	error(`Universe: not yet ported ({what})`, 3)
-end
 
 local function load(self: Universe)
 	self.secondsField = Core.settings:getInt("utimei")
