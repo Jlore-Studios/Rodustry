@@ -1,11 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/meta/Attribute.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: translated to Luau.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: Vars is required on first use.
 
 -- A kind of environmental resource a floor has (heat, water, ...), each a shared instance with an id: Attribute.all
 -- holds them by id, from 1, and map by name.
---
--- Vars is required on first use: its state's Rules hold an Attributes, which requires this module.
+-- GameState holds an Attributes, which reads this module, so env() requires Vars when it is called.
 local ObjectMap = require("../../arc/struct/ObjectMap")
 
 local Attribute = {}
