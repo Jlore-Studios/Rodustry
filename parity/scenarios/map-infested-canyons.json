@@ -1,6 +1,6 @@
 {
   "about": "The first waves of a sector of upstream's with an enemy base, whose units fly and walk.",
-  "map": {"file": "maps/serpulo/infestedCanyons.msav"},
+  "map": {"file": "serpulo/infestedCanyons"},
   "rules": {"initialWaveSpacing": 60, "waveSpacing": 240, "waveTimer": true},
   "ticks": 1200,
   "sample": 120,

@@ -29,7 +29,6 @@ local TargetDummy: any = require("../../../../../src/core/world/blocks/defense/T
 local Team: any = require("../../../../../src/core/game/Team")
 local Time: any = require("../../../../../src/core/arc/util/Time")
 local Tmp: any = require("../../../../../src/core/arc/util/Tmp")
-local UnitCargoLoader: any = require("../../../../../src/core/world/blocks/units/UnitCargoLoader")
 local UnitTypes: any = require("../../../../../src/core/content/UnitTypes")
 local Vars: any = require("../../../../../src/core/Vars")
 local replay: any = require("../../../../defensereplay")
@@ -382,7 +381,7 @@ tests["AutoDoor opens for a unit on the ground"] = function()
 		units[3].type = setmetatable({ allowLegStep = true }, { __index = UnitTypes.atrax })
 		local data = Team.sharded:data()
 		local tree: any
-		-- TeamData.tree, which waits for the unit trees.
+		-- TeamData.tree, of the units above alone.
 		data.tree = function()
 			return tree
 		end
@@ -917,11 +916,6 @@ tests["TargetDummy makes its unit, and finds it again by its id"] = function()
 			return unit
 		end,
 	}
-	-- Upstream's unitTetherBlockSpawned, which comes with the cargo loader's building.
-	local spawned = UnitCargoLoader.unitTetherBlockSpawned
-	UnitCargoLoader.unitTetherBlockSpawned = function(tile: any, id: number)
-		tile.build:spawned(id)
-	end
 	local known: any = nil
 	Groups.unit.getByID = function(_self: any, id: number): any
 		return if known ~= nil and known.id == id then known else nil
@@ -1010,7 +1004,6 @@ tests["TargetDummy makes its unit, and finds it again by its id"] = function()
 		end
 	end)
 	Groups.unit.getByID = nil
-	UnitCargoLoader.unitTetherBlockSpawned = spawned
 	if not ok then
 		error(err, 0)
 	end

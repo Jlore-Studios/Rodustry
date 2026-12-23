@@ -437,6 +437,13 @@ public class VectorsMod{
             "unit", "bad-block", "{requirements: {block: 'copper-wall'}}", "unit", "bad-ability", "{abilities: [{type: 'Nonsense'}]}", "unit", "no-ability", "{abilities: [{radius: 2}]}",
             "unit", "bad-weapon", "{weapons: [{name: 'x', bullet: null}]}", "unit", "bad-command", "{defaultCommand: 3}", "unit", "no-command", "{defaultCommand: 'nothing'}",
             "unit", "templated", "{template: 'UnitType', health: 6}"},
+        {"templates", "", "unit", "rocket", "{template: 'MissileUnitType', health: 6}", "unit", "plane", "{template: 'MissileUnitType', type: 'flying'}",
+            "unit", "tank", "{template: 'TankUnitType', type: 'tank'}", "unit", "tankless", "{template: 'TankUnitType'}", "unit", "erekir", "{template: 'ErekirUnitType', type: 'mech'}",
+            "unit", "neoplasm", "{template: 'NeoplasmUnitType'}", "unit", "wrong", "{template: 'Nonsense'}", "unit", "wrong-type", "{template: 'MissileUnitType', type: 3}"},
+        {"nothing there", "", "block", "slash", "{type: 'Wall', requirements: ['/']}", "block", "slash-liquid", "{type: 'GenericCrafter', consumes: {liquid: '/'}}",
+            "block", "slash-payload", "{type: 'UnitAssembler', plans: [{unit: 'dagger', time: 60, requirements: ['/']}]}",
+            "block", "no-other", "{type: 'PowerTurret', shootType: {damage: 1}, drawer: {type: 'DrawTurret', parts: [{progress: {type: 'reload', op: 'add'}}]}}",
+            "block", "no-amount", "{type: 'PowerTurret', shootType: {damage: 1}, drawer: {type: 'DrawTurret', parts: [{progress: {type: 'reload', op: 'delay'}}]}}"},
         {"unit patch", "", "unit", "dagger", "{health: 1, weapons: {add: [{name: 'extra', bullet: {damage: 5}}]}}", "unit", "flare", "{immunities: {add: ['burning']}, weapons: []}"},
         {"unit waves", "", "unit", "surfer", "{type: 'naval', waves: [{end: 10, unitScaling: 2, max: 5}, {begin: 12, effect: 'boss'}]}"},
         {"controllers", "", "unit", "brained", "{type: 'legs', controller: 'GroundAI'}", "unit", "minded", "{type: 'legs', aiController: 'SuicideAI', defaultController: 'BuilderAI'}",
@@ -545,6 +552,12 @@ public class VectorsMod{
             + ", \"root\": " + TechTree.roots.contains(node) + ", \"requirements\": " + list(costs) + ", \"objectives\": " + list(objectives) + "}";
     }
 
+    /** The classes of the unit a type's constructor makes, of its controller for one, and of its AI. */
+    static String makes(mindustry.type.UnitType type){
+        mindustry.gen.Unit unit = type.constructor.get();
+        return list(Arrays.asList(quote(unit.getClass().getName()), quote(type.controller.get(unit).getClass().getName()), quote(type.aiController.get().getClass().getName())));
+    }
+
     static String packs() throws Exception{
         ContentDump.findFields();
         List<String> log = new ArrayList<>(), heard = new ArrayList<>();
@@ -609,7 +622,7 @@ public class VectorsMod{
                 List<String> fields = new ArrayList<>();
                 for(var e : held(c).entrySet()) if(!e.getValue().equals(entry.getValue().get(e.getKey()))) fields.add(quote(e.getKey()) + ": " + e.getValue());
                 results.add("{\"ref\": " + quote(ContentDump.ref(c)) + ", \"id\": " + c.id + ", \"class\": " + quote(c.getClass().getName()) + ", \"mod\": " + (c.minfo.mod != null) + ", \"file\": " + quote(c.minfo.sourceFile == null ? null : c.minfo.sourceFile.name())
-                    + ", \"error\": " + quote(unhashed(c.minfo.error)) + ", \"thrown\": " + chain(c.minfo.baseError) + ", \"tech\": " + (c instanceof UnlockableContent u ? tech(u) : "null") + ", \"fields\": {" + String.join(", ", fields) + "}}");
+                    + ", \"error\": " + quote(unhashed(c.minfo.error)) + ", \"thrown\": " + chain(c.minfo.baseError) + ", \"tech\": " + (c instanceof UnlockableContent u ? tech(u) : "null") + (c instanceof mindustry.type.UnitType u ? ", \"makes\": " + makes(u) : "") + ", \"fields\": {" + String.join(", ", fields) + "}}");
             }
             List<String> groups = new ArrayList<>();
             for(int i = waves; i < Vars.waves.get().size; i++){
@@ -673,6 +686,10 @@ public class VectorsMod{
         {"power taken", "block/silicon-smelter block/duo", "patch", "block.silicon-smelter.consumes: {remove: 'power'}\nblock.duo.consumes: {power: 2}"},
         {"content twice", "item/dp-tin", "item", "tin", "{hardness: 1}", "item", "tin", "{hardness: 2}"},
         {"content that needs bad content", "block/dp-user", "block", "user", "{type: 'Wall', requirements: ['bad/3', 'copper/1']}", "item", "bad", "{color: [}"},
+        {"nulls in arrays", "unit/dagger unit/flare unit/horizon unit/zenith", "patch", "unit.dagger.targetFlags.+: shield\nunit.dagger.targetFlags.0: null\nunit.flare.targetFlags.0: null\nunit.horizon.targetFlags.+: null\nunit.horizon.targetFlags.+: [core, null, drill]\nunit.zenith.targetFlags: [null, turret, null]\nunit.zenith.targetFlags.2: core\nunit.zenith.targetFlags.3: core"},
+        {"null and nothing else", "unit/dagger unit/flare", "patch", "unit.dagger.targetFlags.0: generator\nunit.dagger.targetFlags.1: generator\nunit.flare.targetFlags: [null]\nunit.flare.targetFlags.+: []\nunit.flare.targetFlags.0.name: 3", "patch", "unit.dagger.targetFlags.+: null\nunit.flare.targetFlags: []\nunit.flare.targetFlags.+: null"},
+        {"null numbers", "block/canvas", "patch", "block.canvas.palette.1: null", "patch", "block.canvas.palette.+: null", "patch", "block.canvas.palette: [1, null]", "patch", "block.canvas.palette.+: [2, null]"},
+        {"null stacks", "block/duo block/router block/scatter", "patch", "block.duo.requirements.0: null", "patch", "block.router.requirements.+: null", "patch", "block.scatter.requirements: [null]", "patch", "block.scatter.requirements.0.amount: 3"},
     };
 
     /** A patch that was never read keeps the random name it was made with. */

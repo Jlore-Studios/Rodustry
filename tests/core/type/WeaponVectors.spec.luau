@@ -96,7 +96,8 @@ end
 function Probe.remove(_self: any)
 	row(REMOVE, 0)
 end
--- BulletComp's rotation(angle?): a bullet that doesn't move has the rotation it was given.
+-- A bullet's rotation is a method, as BulletComp's is: with an angle it sets it. One that doesn't move has the rotation it
+-- was given.
 local function bulletRotation(self: any, angle: number?): number
 	if angle ~= nil then
 		self.rotationField = angle

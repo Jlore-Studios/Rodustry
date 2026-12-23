@@ -407,7 +407,7 @@ return {
 	["setStats adds Java's entries"] = function()
 		-- Vectors.java's contentstats: each type allocated with what setStats reads set the same way
 		-- (Java's unconstructed fields are 0 and false, so each read is set here; the full case's
-		-- sample is a plain unit there, a plain table here, as Payloadc isn't ported).
+		-- sample is a plain unit there, a plain table here).
 		local function statUnit(name: string): any
 			local u = UnitType.new(name)
 			u.crushDamage = 0

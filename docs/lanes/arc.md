@@ -2,8 +2,9 @@
 
 See [LANES.md](../LANES.md). The vectors' Java is `VectorsArc.java`, `VectorsArcScene.java` for `scene`,
 `VectorsArcLayout.java` for its tables, `VectorsArcFont.java` for fonts, `VectorsArcLoaders.java` for the assets made of
-images, `VectorsArcSigma.java` for the case of a sigma, `VectorsArcReaders.java` for JSON's readers and writers and
-`VectorsArcDialogs.java` and `VectorsArcMapDialogs.java` for `mindustry/ui/dialogs`.
+images, `VectorsArcSigma.java` for the case of a sigma, `VectorsArcReaders.java` for JSON's readers and writers,
+`VectorsArcFlabel.java` for `arc/flabel`, and `VectorsArcDialogs.java`, `VectorsArcMapDialogs.java`,
+`VectorsArcSaveDialogs.java` and `VectorsArcSchematicsDialog.java` for `mindustry/ui/dialogs`.
 
 ## Done
 
@@ -39,7 +40,7 @@ images, `VectorsArcSigma.java` for the case of a sigma, `VectorsArcReaders.java`
 - **arc-13, the small dialogs.** `FullTextDialog`, `ColorPicker`, `PaletteDialog`, `IconSelectDialog`, `LanguageDialog`,
   `AboutDialog`, `KeybindDialog` and `FileChooserDialog`. Java's overloads of `show` are `showText`, `showColor`, `showCons`
   and `showIntc`. A host sets `Vars.locales`, which `LanguageDialog` lists.
-- **arc-14, `SettingsMenuDialog`.** Whole but for what other lanes have (Needs). A mod's page is `addCategory(name, [icon,]
+- **arc-14, `SettingsMenuDialog`.** A mod's page is `addCategory(name, [icon,]
   builder)`, whose table has `checkPref`, `sliderPref`, `textPref` and `areaTextPref`. `java/ZipOutputStream` writes a zip to
   Java's bytes, for the export of a player's data. `FileChooser`'s own chooser is `FileChooserDialog`.
 - **arc-15, the maps' and the rules' dialogs.** `MapListDialog`, `CustomGameDialog`, `EditorMapsDialog`, `MapPlayDialog`,
@@ -49,6 +50,17 @@ images, `VectorsArcSigma.java` for the case of a sigma, `VectorsArcReaders.java`
     (`yes`, `input`) and what no size shows (`facts`).
   - `Seq.distinct` leaves what an order has as equal in the order of identity hashes, in Java too: a case's maps need names
     of their own.
+- **arc-16, a game's dialogs, and `arc/flabel`.** `LoadDialog`, `SaveDialog`, `GameOverDialog` and
+  `PausedDialog`, which `UI.init` makes. `GameOverDialog.show(winner)` takes a team or nil; without an argument it's Dialog's. `flabel` is Arc's extension
+  for a label that types itself, which `GameOverDialog` uses: its files are now in the tracker's scope. `FListener.end` is
+  `end_`, and `SickEffect.random` stands for `Math.random()`.
+  - Their harness is `tests/savedialogs.luau`: a game with saves, whose interface, net and logic tell what's asked of them.
+- **arc-17, `SchematicsDialog`.** Whole, with `SchematicImage`, a schematic's picture as an element
+  (`SchematicsDialog.SchematicImage.new(schematic)`), and `SchematicInfoDialog`, whose `show(schem)` is `showSchematic`.
+  `UI.init` makes every dialog now but `DiscordDialog`, which is left out.
+  - Several recorders run at once, each in a JVM of its own: one that needs a fixed folder in `/tmp` takes one that no
+    other class uses.
+  - A text field drops what its font has no letter for, so a recorder that types one gives its font that letter first.
 
 Decisions other lanes meet:
 
@@ -118,29 +130,17 @@ Decisions other lanes meet:
 
 ## Next
 
-`mindustry/ui/dialogs`, at the coordinator's word, in this order:
-
-1. `GameOverDialog`, `PausedDialog`, `SchematicsDialog`, `LoadDialog` and `SaveDialog`. `Saves` is in
-   `lane/production-07-savegames` (#230).
+Nothing: every dialog given to this lane is in. `LaunchLoadoutDialog` (`game`) can use `SchematicImage` now.
 
 Not this lane's: content info, the database, effects and the canvas (`systems`), the campaign's (`game`), the network's and
 the mods' (`mod`), `mindustry/editor` (`defense`).
 
 ## Needs
 
-- `JoinDialog` (`entities`, in `lane/entities-09-join`): the settings' `communityservers`, turned on, calls `JoinDialog.fetchServers()`, which fills
-  `Vars.defaultServers`.
-- `DesktopInput` (`ai`, in `lane/ai-08-desktop`) and `MobileInput`: a phone's `keyboard` setting picks one, for `Control.setInput`.
+Nothing now.
 
 ## Open problems
 
 - git ignores what `.git/info/exclude` lists: a line `upstream` there hides `data/upstream/` too, and new vectors stay
   uncommitted. Check `git ls-files data/upstream/vectors` for them before a push.
-- `ConstructBlock` (blocks) still errors on `Time.millis`, which there now is. `Host.frame` (api) can run
-  `Core.app`'s posted tasks, which it calls not yet ported.
-- These can now use `Core.graphics`, which they call not yet ported: `EntityGroup.fixedUpdate` and `Logic`'s `state.tick`.
-- These can now use `Core.settings`, which they call not yet ported: `TechTree`, `Logic.manualSave`, `Planet`, `Sector`,
-  `UnitType` and `LegacyIO`.
 - A `HashMap` with nine keys in one bucket of a table of 64 or more errors: Java turns it into a tree there.
-- `Abilities.spec` (units) leaves `Vars.world` set, and `Tile.spec` (world) expects none, so the two fail in one process:
-  `lune run tests/run abilities/Abilities world/Tile`. CI's split keeps them apart for now.

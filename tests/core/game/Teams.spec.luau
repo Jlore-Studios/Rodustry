@@ -24,7 +24,7 @@ local ContentType = require("../../../src/core/ctype/ContentType")
 
 local function loadBase()
 	Vars.init()
-	-- Unit stand-ins, for the type counts' sizing (UnitType isn't ported yet).
+	-- The units, for the type counts' sizing.
 	ContentData.load("unit")
 end
 
@@ -313,7 +313,7 @@ return keep({ Vars }, {
 	["one building or one unit makes a team present, whatever the unit's type"] = function()
 		loadBase()
 		Vars.world = World.new()
-		local group = Groups.unit
+		local group, players = Groups.unit, Groups.player
 		local teams: any = Vars.state.teams
 		local types = Vars.content:units()
 		teams:get(Team.malis).buildings:add({} :: any)
@@ -347,8 +347,26 @@ return keep({ Vars }, {
 			teams:updateTeamStats()
 			assert.truthy(data.unitsByType == lists, "the same lists again")
 			assert.equal(data.unitCount, 2)
+			-- one left, then none; and a player who comes and goes
+			local function left(): { number }
+				return { data.units.size, data.unitCount, data:unitCache(types:first()).size, data.players.size }
+			end
+			local player: any = { team = Team.blue }
+			Groups.unit, Groups.player = Seq.with(made[2]), Seq.with(player)
+			teams:updateTeamStats()
+			assert.equal(left(), { 1, 1, 1, 1 })
+			Groups.unit, Groups.player = Seq.new(), Seq.new()
+			teams:updateTeamStats()
+			assert.equal(left(), { 0, 0, 0, 0 })
+			assert.equal(teams.present:contains(data), false)
+			-- neoplasm lives in its units
+			local neoplastic = teams:get(Team.neoplastic)
+			assert.equal(neoplastic:active(), false)
+			neoplastic.units:add(made[1])
+			data.units:add(made[1])
+			assert.equal({ neoplastic:active(), data:active() }, { true, false })
 		end)
-		Groups.unit = group
+		Groups.unit, Groups.player = group, players
 		if not ok then
 			error(err, 0)
 		end

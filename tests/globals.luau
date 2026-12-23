@@ -92,6 +92,7 @@ local Core = require("../src/core/arc/Core")
 local Draw = require("../src/core/arc/graphics/g2d/Draw") :: any
 local EventType = require("../src/core/game/EventType")
 local Fonts = require("../src/core/ui/Fonts")
+local ColorMapper = require("../src/core/world/ColorMapper")
 local Colors = require("../src/core/arc/graphics/Colors")
 local ClickListener = require("../src/core/arc/scene/event/ClickListener") :: any
 local Dialog = require("../src/core/arc/scene/ui/Dialog") :: any
@@ -169,6 +170,8 @@ local STATICS: { { name: string, module: any, field: string } } = {
 	{ name = "PowerNode.maxRange", module = PowerNode, field = "maxRange" },
 	-- How many links the last count of them found.
 	{ name = "PowerNode.returnInt", module = PowerNode, field = "returnInt" },
+	-- A client's control takes it from its atlas.
+	{ name = "Draw.sclField", module = Draw, field = "sclField" },
 	{ name = "PathClock.maxSteps", module = PathClock, field = "maxSteps" },
 	-- The clock that a host gives the counters.
 	{ name = "PerfCounter.nanos", module = PerfCounter, field = "nanos" },
@@ -304,6 +307,12 @@ function globals.fresh()
 	Draw.z(0)
 	Draw.scl()
 	Core.batch = batch
+	-- The block colors that ContentLoader.loadColors gives: the blocks are another game's. load() empties the map, and
+	-- without content it gets no further.
+	local content = Vars.content
+	Vars.content = nil :: any
+	pcall(ColorMapper.load)
+	Vars.content = content
 	Time.nextMinute()
 end
 

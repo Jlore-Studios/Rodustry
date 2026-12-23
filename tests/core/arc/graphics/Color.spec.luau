@@ -120,6 +120,31 @@ return {
 		assert.equal(c:randHue().a, 1, "randHue sets alpha too")
 	end,
 
+	["toFloatBits packs what abgr does, in range, a float to either side of each byte, and out of range"] = function()
+		-- toFloatBits has a way of its own for a color in range; abgr is held to Java above.
+		local values = { 0, 1, -0.5, -1, 1.5, 2.5, 300, 0 / 0 }
+		for byte = 1, 255 do
+			local value = Num.f32(byte / 255)
+			local bits = Num.floatToRawIntBits(value)
+			for step = -1, 1 do
+				table.insert(values, Num.intBitsToFloat(bits + step))
+			end
+		end
+		local c = Color.new()
+		for i, value in values do
+			for channel = 1, 4 do
+				local parts = { 0.25, 0.5, 0.75, values[#values + 1 - i] }
+				parts[channel] = value
+				c.r, c.g, c.b, c.a = parts[1], parts[2], parts[3], parts[4]
+				assert.equal(
+					Num.floatToRawIntBits(c:toFloatBits()),
+					Num.floatToRawIntBits(Color.intToFloatColor(Color.abgr(c))),
+					`{c.r}, {c.g}, {c.b}, {c.a}`
+				)
+			end
+		end
+	end,
+
 	["the overloads Luau can't tell apart by type error rather than guess"] = function()
 		assert.errors(function()
 			Color.new():set(0x11223344)

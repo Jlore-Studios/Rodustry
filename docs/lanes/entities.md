@@ -84,9 +84,8 @@ See [LANES.md](../LANES.md) and [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md),
     what the Java files say. A team without a core has a unit cap of 0: a spec that adds units sets `rules.unitCap`.
 - **Slice 11, `lane/entities-11-maps`:** nine parity scenarios, `map-*`, play upstream's own maps as its server does: the
   tutorial through 14 of its 17 objectives, a base of 7,751 buildings under bombers, waves until the core falls.
-  - `map` takes a `file` for this, and two metrics are new: `bases` (each team's totals) and `objectives`
-    (`parity/README.md`).
-  - They found that the host left `Vars.logic` unset, so no world of `src/api` could load a saved map.
+  - They use the harness's `map` with a `file`, which the game lane made at the same time: its loader stayed. Two
+    metrics are new: `bases` (each team's totals) and `objectives` (`parity/README.md`).
   - What an objective counts: `BuildCount` only what a unit builds (give a poly `plans`), `CoreItem` only what comes into
     the core (an item source beside it).
 

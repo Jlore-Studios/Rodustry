@@ -263,6 +263,9 @@ local function game(body: (any, any) -> ())
 		clear = function(_: any, color: any)
 			told(`clear {Num.floatToRawIntBits(color:toFloatBits()) % 4294967296}`)
 		end,
+		readPixels = function(_: any, _: any, _: number, _: number, w: number, h: number): buffer
+			return buffer.create(w * h * 4)
+		end,
 	}
 	Vars.control = {
 		input = {
@@ -582,23 +585,20 @@ return keep({ Core, Vars, Events, Log, Shaders }, {
 				-- Upstream's Pixelator would end a buffer here that it never began.
 				renderer.pixelate = false
 				begin(list)
-				local want = table.clone(now.drawn)
-				if #want == 1 then
-					renderer:takeMapScreenshot()
-				else
-					-- Java's has nothing to write its file with, and says so.
-					assert.equal(table.remove(want), { "told", "ui.showException @screenshot.error" })
-					local dispose, gone = FrameBuffer.dispose, 0
-					FrameBuffer.dispose = function(self: any)
-						gone += 1
-						dispose(self)
-					end
-					assert.errors(function()
-						renderer:takeMapScreenshot()
-					end, "not yet ported (a buffer's pixels)")
-					FrameBuffer.dispose = dispose
-					assert.equal(gone, 1, label)
+				local want = now.drawn
+				local dispose, gone = FrameBuffer.dispose, 0
+				FrameBuffer.dispose = function(self: any)
+					gone += 1
+					dispose(self)
 				end
+				local logger, executor = Log.logger, Core.executor
+				Log.logger = function() end
+				-- Java's has nothing to write its file with, and says so.
+				Core.executor = nil
+				renderer:takeMapScreenshot()
+				Log.logger, Core.executor = logger, executor
+				FrameBuffer.dispose = dispose
+				assert.equal(gone, if #want == 1 then 0 else 1, label)
 				list:finish()
 				assert.equal(frames.difference(label, events(list, want), want), nil)
 				sameAfter(label, after(renderer), now.after)

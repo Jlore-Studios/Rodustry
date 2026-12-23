@@ -1,6 +1,6 @@
 {
   "about": "The first waves of upstream's hardest early sector, all at once, against a core with nothing around it.",
-  "map": {"file": "maps/serpulo/desolateRift.msav"},
+  "map": {"file": "serpulo/desolateRift"},
   "rules": {"initialWaveSpacing": 60, "waveSpacing": 600, "waveTimer": true},
   "ticks": 2400,
   "sample": 240,

@@ -3,6 +3,7 @@
 -- What logic's blocks do with fonts and the interface, against upstream's: a message's text and its edit dialog, a world
 -- processor's tag and icon, a display's characters, a canvas's edit button, and what a screen of tiles that's too large
 -- says. The "blocks" case of tools/extract/VectorsSystemsDialogs.java.
+local assert = require("../../../../assert")
 local dialogs = require("../../../../dialogs")
 local keep = require("../../../../keep")
 local logicdialogs = require("../../../../logicdialogs")
@@ -26,6 +27,7 @@ local Team = require("../../../../../src/core/game/Team")
 local TextArea = require("../../../../../src/core/arc/scene/ui/TextArea")
 local Tile = require("../../../../../src/core/world/Tile")
 local Time = require("../../../../../src/core/arc/util/Time")
+local UI = require("../../../../../src/core/core/UI") :: any
 local Vars = require("../../../../../src/core/Vars") :: any
 local World = require("../../../../../src/core/core/World")
 
@@ -184,5 +186,68 @@ return keep({ Core, Vars, Time }, {
 				Core.scene:add(into)
 			end,
 		})
+	end,
+
+	-- The port's own (UI.printed): Roblox has every text filtered that another player sees.
+	["a message shows, and offers to edit, what the host says this player may see"] = function()
+		logicdialogs.content()
+		local b = Blocks.message:newBuilding()
+		b:create(Blocks.message, Team.sharded)
+		b.message:append("a word")
+		local configured: { string } = {}
+		function b.configure(_self: any, text: string)
+			table.insert(configured, text)
+		end
+		b.deselect = function() end
+		local input, formatIcons, renderer = Core.input, UI.formatIcons, Vars.renderer
+		local answer, typed, wanted, drawn = "", "", nil :: any, nil :: string?
+		UI.printed = function(text: string): string
+			assert.equal(text, "a word")
+			return answer
+		end
+		Vars.mobile = true
+		Vars.renderer = { pixelate = false }
+		Core.input = {
+			getTextInput = function(_self: any, asked: any)
+				wanted = asked.text
+				asked.accepted(typed)
+			end,
+		}
+		local function edit(shown: string, write: string)
+			answer, typed = shown, write
+			b:buildConfiguration({
+				button = function(_self: any, _icon: any, _style: any, run: () -> ()): any
+					run()
+					return { size = function() end }
+				end,
+			})
+		end
+		local outline = Fonts.outline
+		local font: any = { usesIntegerPositions = function() end, setUseIntegerPositions = function() end }
+		function font.getData(): any
+			return { setScale = function() end }
+		end
+		Fonts.outline = font
+		local ok, err = pcall(function()
+			edit("", "")
+			assert.equal(wanted, "")
+			edit("a ####", "a ####")
+			assert.equal(wanted, "a ####")
+			assert.equal(configured, {}, "what a player left as it was isn't written")
+			edit("a ####", "other")
+			assert.equal(configured, { "other" })
+
+			UI.formatIcons = function(text: string): string
+				drawn = text
+				error("drawn", 0)
+			end
+			pcall(b.drawSelect, b)
+			assert.equal(drawn, "a ####")
+		end)
+		Fonts.outline = outline
+		Core.input, UI.formatIcons, UI.printed, Vars.renderer, Vars.mobile = input, formatIcons, nil, renderer, false
+		if not ok then
+			error(err, 0)
+		end
 	end,
 })

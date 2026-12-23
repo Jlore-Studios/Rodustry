@@ -22,6 +22,8 @@ export type Place = {
 	remotes: { [string]: any },
 	loose: { buffer },
 	machine: (name: string, shown: string?, id: number?) -> Machine,
+	-- Nothing reaches this player's machine any more.
+	gone: (player: any) -> (),
 }
 
 local ids = 100
@@ -50,6 +52,8 @@ function place.new(): Place
 			end,
 		}
 	end
+	-- A value, which every machine has as soon as the server sets it.
+	self.remotes.About = { Value = "" }
 	server.load("roblox/shared/Remotes").create = function(): any
 		return self.remotes
 	end
@@ -63,7 +67,7 @@ function place.new(): Place
 			end,
 		})
 	end
-	server.services.Players = { CharacterAutoLoads = true, PlayerRemoving = host.signal() }
+	server.services.Players = { CharacterAutoLoads = true, MaxPlayers = 30, PlayerRemoving = host.signal() }
 	server.services.TextService = {
 		FilterStringAsync = function(_self: any, text: string, author: number, context: any): any
 			table.insert(self.asked, `{author} {context.Name}: {text}`)
@@ -85,8 +89,8 @@ function place.new(): Place
 		local player = { UserId = id or ids, Name = name, DisplayName = shown or name, LocaleId = "en-us" }
 		local world = host.new()
 		local ends: { [string]: any } = {}
-		local remotes: any = {}
-		for remote in self.remotes do
+		local remotes: any = { About = self.remotes.About }
+		for _, remote in { "Intents", "Events", "Packets", "Snapshots" } do
 			ends[remote] = host.signal()
 			remotes[remote] = {
 				OnClientEvent = ends[remote],
@@ -111,6 +115,9 @@ function place.new(): Place
 			end,
 		})
 		return machine
+	end
+	function self.gone(player: any)
+		machines[player] = nil
 	end
 	return self
 end

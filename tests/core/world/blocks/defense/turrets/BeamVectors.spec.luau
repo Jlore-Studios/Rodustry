@@ -782,8 +782,8 @@ tests["BuildTurret rebuilds what was destroyed, and follows units that build"] =
 		block.size = 1
 		block.health = 300
 		block.targetInterval = 6
-		-- It makes the unit's type last, which the units lane brings. The type here is a stand-in's.
-		pcall(block.init, block)
+		block:init()
+		-- The type here is a stand-in's.
 		block.unitType = {
 			create = function(_self: any, team: any): any
 				return setmetatable({

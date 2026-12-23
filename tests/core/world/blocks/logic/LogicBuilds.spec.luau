@@ -10,6 +10,7 @@ local Building: any = require("../../../../../src/core/entities/Building")
 local ByteArrayInputStream = require("../../../../../src/core/java/ByteArrayInputStream")
 local ByteArrayOutputStream = require("../../../../../src/core/java/ByteArrayOutputStream")
 local CanvasBlock = require("../../../../../src/core/world/blocks/logic/CanvasBlock")
+local ConstructBlock: any = require("../../../../../src/core/world/blocks/ConstructBlock")
 local DataInputStream = require("../../../../../src/core/java/DataInputStream")
 local DataOutputStream = require("../../../../../src/core/java/DataOutputStream")
 local fs = require("@lune/fs")
@@ -410,7 +411,7 @@ cases["a tap closes, links or toggles"] = function()
 	did({ "configure 77" }, "a processor, on what it can link")
 end
 
-cases["a reset takes the displays away"] = function()
+local function emptyWorld()
 	Vars.init()
 	Vars.headless = true
 	Vars.content:createBaseContent()
@@ -425,6 +426,21 @@ cases["a reset takes the displays away"] = function()
 		tile.overlayField = built:block("air")
 		tile.blockField = built:block("air")
 	end
+end
+
+cases["a building that is being built is no link"] = function()
+	emptyWorld()
+	local processor = place(built:block("micro-processor"), 4, 4, Team.sharded)
+	local router = place(built:block("router"), 6, 4, Team.sharded)
+	local site = place(ConstructBlock.get(1), 6, 6, Team.sharded)
+	for _ = 1, 2 do
+		assert.equal(processor:validLink(router), true)
+		assert.equal(processor:validLink(site), false)
+	end
+end
+
+cases["a reset takes the displays away"] = function()
+	emptyWorld()
 	LogicDisplay.displays:clear()
 	local first = place(built:block("logic-display"), 4, 4, Team.sharded)
 	local second = place(built:block("logic-display"), 10, 10, Team.sharded)

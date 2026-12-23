@@ -1,6 +1,6 @@
 {
   "about": "Upstream's first sector, played through: a poly builds what the objectives ask for, the turrets get their ammo, and the flags of the map's processors bring its first enemies.",
-  "map": {"file": "maps/serpulo/groundZero.msav"},
+  "map": {"file": "serpulo/groundZero"},
   "cores": [
     {"team": "sharded", "items": {"copper": 900, "lead": 200}}
   ],

@@ -4,6 +4,7 @@
 -- frame at a time. Whatever steps a world steps it through here: the API's worlds, and the parity harness.
 --
 --   local host = Host.launch()     loads the content and makes the empty game, as the server does when it starts
+--   Host.launch(Settings.new())    the same, with settings that last: they are in the files, as a campaign needs them
 --   host:reset(seed)               an empty game, the same every time for the same seed
 --   host:frame()                   one frame: the posted tasks, the clock, the async processes, the logic
 --   host:leave(), host:enter()     steps out of the port's globals, and back in
@@ -19,10 +20,13 @@
 -- turn of its two (FogControl.run). tools/parity/ParityRun.java runs Java's threads as often, so the two can be
 -- compared.
 local Blocks = require("../core/content/Blocks")
+local Colors = require("../core/arc/graphics/Colors")
 local Connections = require("./Connections")
 local Core = require("../core/arc/Core")
+local Effect = require("../core/entities/Effect")
 local EntityGroup = require("../core/entities/EntityGroup")
 local Events = require("../core/arc/Events")
+local Fonts = require("../core/ui/Fonts")
 local GlobalVars: any = require("../core/logic/GlobalVars")
 local Groups = require("../core/gen/Groups")
 local HeadlessApplication = require("./HeadlessApplication")
@@ -30,10 +34,13 @@ local Lightning = require("../core/entities/Lightning")
 local Log = require("../core/arc/util/Log")
 local Mathf = require("../core/arc/math/Mathf")
 local NetServer = require("../core/core/NetServer")
+local OrderedMap = require("../core/arc/struct/OrderedMap")
 local PathClock = require("../core/ai/PathClock")
 local Pools = require("../core/arc/util/pooling/Pools")
 local PowerNode = require("../core/world/blocks/power/PowerNode")
+local Scl = require("../core/arc/scene/ui/layout/Scl")
 local ServerLauncher = require("./ServerLauncher")
+local Team: any = require("../core/game/Team")
 local Time = require("../core/arc/util/Time")
 local Vars = require("../core/Vars")
 
@@ -50,7 +57,17 @@ Host.__index = Host
 
 type Module = { [string]: any }
 -- The fields of Core and Vars, and the statics a game changes.
-type Globals = { core: Module, vars: Module, maxSteps: number, maxRange: number, level: Log.LogLevel }
+type Globals = {
+	core: Module,
+	vars: Module,
+	maxSteps: number,
+	maxRange: number,
+	level: Log.LogLevel,
+	scale: number,
+	names: Names,
+}
+-- What text names, which the server's start fills in: the colors, the icons, and each team's.
+type Names = { colors: any, unicode: any, strings: any, emoji: { string } }
 
 export type Host = typeof(setmetatable(
 	{} :: {
@@ -69,11 +86,36 @@ export type Host = typeof(setmetatable(
 		closed: boolean,
 		-- PowerNode.maxRange before any node was built
 		maxRange: number,
+		-- How many effects the game has without a pack's.
+		effects: number,
 	},
 	Host
 ))
 
 local current: Host? = nil
+
+local function takeNames(): Names
+	local icons = Fonts.maps()
+	local colors, emoji = OrderedMap.new(), {}
+	colors:putAllOrderedMap(Colors.getColors())
+	for i, team in Team.baseTeams do
+		emoji[i] = team.emoji
+	end
+	return { colors = colors, unicode = icons.unicodeIcons:copy(), strings = icons.stringIcons:copy(), emoji = emoji }
+end
+
+local function putNames(names: Names)
+	local icons, colors = Fonts.maps(), Colors.getColors()
+	colors:clear()
+	colors:putAllOrderedMap(names.colors)
+	icons.unicodeIcons:clear()
+	icons.unicodeIcons:putAll(names.unicode)
+	icons.stringIcons:clear()
+	icons.stringIcons:putAll(names.strings)
+	for i, team in Team.baseTeams do
+		team.emoji = names.emoji[i]
+	end
+end
 
 local function take(): Globals
 	return {
@@ -82,6 +124,8 @@ local function take(): Globals
 		maxSteps = PathClock.maxSteps,
 		maxRange = PowerNode.maxRange,
 		level = Log.level,
+		scale = Scl.getProduct(),
+		names = takeNames(),
 	}
 end
 
@@ -101,6 +145,8 @@ local function put(globals: Globals)
 	putBack(Vars :: any, globals.vars)
 	PathClock.maxSteps, PowerNode.maxRange = globals.maxSteps, globals.maxRange
 	Log.level = globals.level
+	Scl.setProduct(globals.scale)
+	putNames(globals.names)
 end
 
 local function aTick(): number
@@ -119,7 +165,7 @@ function Host.current(): Host?
 end
 
 -- Starts the game with its content loaded, in the menu state and with no map. The new host is in.
-function Host.launch(): Host
+function Host.launch(store: any?): Host
 	checkFree(2)
 	local outside = take()
 	-- Upstream's server writes who comes and what they say to its console. A host hears of that by events.
@@ -128,7 +174,7 @@ function Host.launch(): Host
 	local launcher = ServerLauncher.new(connections)
 	local app: any
 	local ok, drop, listen = pcall(Events.collect, function()
-		app = HeadlessApplication.new(launcher)
+		app = HeadlessApplication.new(launcher, store)
 		app:init()
 	end)
 	if not ok then
@@ -145,6 +191,7 @@ function Host.launch(): Host
 		listen = listen :: any,
 		closed = false,
 		maxRange = PowerNode.maxRange,
+		effects = #Effect.all,
 	}, Host)
 	current = host
 	return host
@@ -154,6 +201,14 @@ end
 -- Such a host can't run any more: launch a new one.
 function Host.isStale(self: Host): boolean
 	return not rawequal(self.content:block("air"), Blocks.air)
+end
+
+-- A pack's effects end with its game. Upstream never forgets one, so there the next game's effects get other ids on a
+-- machine that has played a pack than on one that hasn't, and TypeIO sends an effect as its id.
+local function dropEffects(host: Host)
+	for i = #Effect.all, host.effects + 1, -1 do
+		Effect.all[i] = nil
+	end
 end
 
 local function checkIn(host: Host)
@@ -169,6 +224,7 @@ function Host.reset(self: Host, seed: number)
 	self.connections:closeServer()
 	Vars.net:disconnect()
 	self.logic:reset()
+	dropEffects(self)
 	-- What was posted for a next frame that never came.
 	self.app.runnables:run()
 	-- A pooled entity draws its random fields when it's made and when it's freed, so none carries over, nor waits to be
@@ -182,7 +238,8 @@ function Host.reset(self: Host, seed: number)
 	Time.setInternalTime(0)
 	Time.nextMinute()
 	Time.setDeltaProvider(aTick)
-	-- What the server and the universe know from before: who was kicked, how long it has all lasted.
+	-- What the server and the universe know from before: who was kicked, how long it has all lasted. A campaign with
+	-- settings that last is gone too, so one that goes on isn't reset.
 	Core.settings:clear()
 	Vars.netServer = NetServer.new()
 	local universe: any = Vars.universe
@@ -202,6 +259,9 @@ end
 -- Steps out of the port's globals.
 function Host.leave(self: Host)
 	checkIn(self)
+	-- What a map or a pack changed of the content, which outlives the game.
+	Vars.state.data:unload()
+	dropEffects(self)
 	Groups.clear()
 	Time.clear()
 	self.drop()

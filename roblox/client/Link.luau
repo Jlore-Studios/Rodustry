@@ -9,11 +9,20 @@
 --   link:enter({ mobile = true })     from here on packets come: first the world
 --   link:send(intent)                 a table (docs/API.md)
 --   link:leave()                      out of the world, but still in the place
+--   link:about()                      what the server says of itself now, for NetworkIO.readServerData
 --
 -- Each enter() begins a new session, and what was still on its way in an earlier one is dropped.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local shared = ReplicatedStorage:WaitForChild("RodustryShared")
+local Base64Coder = require(
+	ReplicatedStorage:WaitForChild("Rodustry")
+		:WaitForChild("core")
+		:WaitForChild("arc")
+		:WaitForChild("util")
+		:WaitForChild("serialization")
+		:WaitForChild("Base64Coder")
+) :: any
 local Frames = require(shared:WaitForChild("Frames")) :: any
 local Plain = require(shared:WaitForChild("Plain")) :: any
 local Remotes = require(shared:WaitForChild("Remotes")) :: any
@@ -65,6 +74,12 @@ function Link.new(onPacket: (packet: buffer) -> (), handlers: { [string]: (data:
 		end
 	end)
 	return self
+end
+
+-- What the server says of itself, in the world or not: the map, the wave, the players. Nil until it has said it.
+function Link.about(self: Link): buffer?
+	local text = self.remotes.About.Value
+	return if text == "" then nil else Base64Coder.decode(text)
 end
 
 function Link.send(self: Link, intent: { [string]: any })

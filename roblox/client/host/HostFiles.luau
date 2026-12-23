@@ -40,6 +40,7 @@ export type HostFiles = typeof(setmetatable(
 -- What is made again when it's missing, or is about this visit alone.
 local PASSING: { [string]: boolean } = {
 	assetCache = true,
+	cache = true,
 	["last_log.txt"] = true,
 	["launchid.dat"] = true,
 	previews = true,
@@ -67,8 +68,12 @@ local function mkdirs(system: any, path: string)
 	end
 end
 
--- resource gives the game's own files, "bundles/bundle.properties", or nil.
-function HostFiles.new(kept: { [string]: buffer }?, resource: ((path: string) -> buffer?)?): HostFiles
+-- resource gives the game's own files, "bundles/bundle.properties", or nil, and has says whether there is one.
+function HostFiles.new(
+	kept: { [string]: buffer }?,
+	resource: ((path: string) -> buffer?)?,
+	has: ((path: string) -> boolean)?
+): HostFiles
 	local memory = FileSystem.memory(Time.millis)
 	local now: { [string]: buffer } = {}
 	local touched: { [string]: boolean } = {}
@@ -81,6 +86,7 @@ function HostFiles.new(kept: { [string]: buffer }?, resource: ((path: string) ->
 	end
 	local system = table.clone(memory)
 	system.resource = resource or memory.resource
+	system.hasResource = has
 	function system.write(path: string, bytes: buffer)
 		memory.write(path, bytes)
 		set(path, bytes)
@@ -116,6 +122,13 @@ function HostFiles.new(kept: { [string]: buffer }?, resource: ((path: string) ->
 		now[name] = bytes
 	end
 	return setmetatable({ system = system, now = now, kept = table.clone(now), touched = touched }, HostFiles)
+end
+
+-- Puts a file in the player's folder that the game would make itself, "previews/maze_v2.png": it isn't handed out.
+function HostFiles.put(self: HostFiles, name: string, bytes: buffer)
+	local path = `{HostFiles.DIRECTORY}/{name}`
+	mkdirs(self.system, path)
+	self.system.write(path, bytes)
 end
 
 function HostFiles.use(self: HostFiles)

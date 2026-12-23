@@ -10,6 +10,7 @@
 local ItemStack = require("../../src/core/type/ItemStack")
 local Long = require("../../src/core/java/Long")
 local Mathf = require("../../src/core/arc/math/Mathf")
+local Num = require("../../src/core/java/Num")
 local Point2 = require("../../src/core/arc/math/geom/Point2")
 local Team = require("../../src/core/game/Team")
 local Tile = require("../../src/core/world/Tile")
@@ -473,6 +474,83 @@ digest.METRICS = {
 			placedBlockCount = counts(state.stats.placedBlockCount),
 			destroyedBlockCount = counts(state.stats.destroyedBlockCount),
 			weatherCooldowns = cooldowns,
+		}
+	end,
+	journey = function()
+		local state, world, now = Vars.state, Vars.world, Vars.state.rules.sector
+		local hash = 0
+		for _, tile in world.tiles :: any do
+			for _, id in { tile:floorID(), tile:overlayID(), tile:blockID() } do
+				hash = Num.int32(hash * 31 + id)
+			end
+		end
+		local objectives, flags, unlocked = {}, {}, {}
+		for _, o in state.rules.objectives.all do
+			table.insert(
+				objectives,
+				o:typeName() .. (if o:isCompleted() then " done" elseif o:qualified() then " now" else "")
+			)
+		end
+		for _, flag in state.rules.objectiveFlags do
+			table.insert(flags, flag)
+		end
+		table.sort(flags)
+		for _, kind in ContentType.all do
+			for _, content in Vars.content:getBy(kind) do
+				if content.isUnlocked ~= nil and content:isUnlocked() then
+					table.insert(unlocked, `{kind.name} {content.name}`)
+				end
+			end
+		end
+		local sectors = {}
+		for _, s in now.planet.sectors do
+			if s.save == nil then
+				continue
+			end
+			local info = s.info
+			local stored, made = {}, {}
+			info.items:each(function(item: any, amount: number)
+				if amount ~= 0 then
+					stored[item.name] = amount
+				end
+			end)
+			info.production:each(function(item: any, stat: any)
+				if stat.mean ~= 0 then
+					made[item.name] = stat.mean
+				end
+			end)
+			sectors[tostring(s.id)] = {
+				base = s:hasBase(),
+				captured = s:isCaptured(),
+				wasCaptured = info.wasCaptured,
+				core = if info.hasCore then info.bestCoreType.name else nil,
+				attack = info.attack,
+				waves = info.waves,
+				wave = info.wave,
+				winWave = info.winWave,
+				waveSpacing = info.waveSpacing,
+				spawns = info.hasSpawns,
+				attempts = info.attempts,
+				origin = if info.origin == nil then nil else info.origin.id,
+				destination = if info.destination == nil then nil else info.destination.id,
+				spawn = `{Point2.x(info.spawnPosition)},{Point2.y(info.spawnPosition)}`,
+				preset = info.lastPresetName,
+				size = { info.lastWidth, info.lastHeight },
+				minutes = info.minutesCaptured,
+				capacity = info.storageCapacity,
+				items = stored,
+				production = made,
+				saveWave = s.save:getWave(),
+			}
+		end
+		return {
+			sector = now.id,
+			mapSize = { world:width(), world:height() },
+			tiles = string.format("%x", hash % 4294967296),
+			objectives = objectives,
+			flags = flags,
+			unlocked = unlocked,
+			sectors = sectors,
 		}
 	end,
 	campaign = function()

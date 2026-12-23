@@ -112,20 +112,100 @@ See [LANES.md](../LANES.md).
   - A module that listens as it loads (`Mods` now does) must be in `api/Host`'s list, and a spec's `Events.clear()` gives
     such listeners back (`tests/globals.luau`).
 
+- **Slice 11, the mods' dialogs** (`lane/mod-11-mod-browser`): `ModsDialog`, `ModBrowserDialog`, all of `ModListing`, and nulls
+  in arrays:
+  - `tools/extract/VectorsModBrowser.java` runs upstream's own dialogs with a made-up GitHub (`mods-browser.json`): whole
+    trees, drawing, requests, toasts and what is imported. `ModsDialog.spec` and `ModBrowserDialog.spec` share
+    the cases, by `tests/modsdialogs.luau`.
+  - A Luau array that holds a Java array with nulls has `n`, its length (as `table.pack`). One without `n` has none.
+    `UnitType.targetFlags` is the only one of upstream's content. `DataPatcher` reads and writes them (`lengthOf`,
+    `setAt`), and `ContentData`, `FlyingAI` and the content check know them.
+
+- **Slice 12, content packs of the API** (`lane/mod-12-packs`): `src/api/Packs`, `src/view/PackSprites` and
+  [API.md](../API.md)'s "Packs":
+  - A pack is a JSON text and not a Luau table: patches are done in order and content is numbered in order, and `pairs()` has
+    none. So a pack gives the same game on every machine.
+  - It becomes upstream's own data assets (`ContentAsset`, `PatchAsset`), which `NetworkIO` already sends with a world and
+    a save already keeps. Nothing new goes over the wire.
+  - Upstream loads a map whose assets have errors and lists them. `createWorld` refuses, since there is no editor to show
+    them in. What upstream only warns of, `world:packs()` tells.
+  - The planets are checked twice: a pack for other planets isn't loaded, and upstream drops a patch whose
+    `requiredPlanets` lacks the rules' planet. For that the option `planets` now sets `rules.planet`: the one planet, or
+    the sun for several, as upstream's rules dialog does for all of them.
+
+- **Slice 13, faster specs** (`lane/mod-13-specs`): `ModsDialog.spec` made the game's content for each of its 67 cases, which
+  took most of its time. `tests/modsdialogs.luau` makes it once and gives each case a copy, and there are two specs, one
+  per dialog. A spec that needs the content in many tests does well to keep what `Vars.init()` and `createBaseContent()`
+  made, as `savefiles.inGame` does: `Vars.init()` again would forget the stances.
+  - **A slip in it, `b6928de9`:** renaming a local of `Drill.getDrillTime` with a sed expression turned its `/` into `//`,
+    so a drill with a multiplier lost its fraction. The replacement ran on that one line of that one file: the commit
+    changes no other code. The drill's spec didn't notice because its only multiplied time was 400 / 2, which is whole
+    either way, and because I hadn't run it: the filter I gave `tests/run` matched only the purity spec. The drill and
+    the beam drill now have a multiplier that doesn't divide the time evenly, which fails with `//`. After a
+    replacement by pattern, read the diff, and check the "N specs" line for the specs meant.
+
+- **Slice 14, what a new instance has** (`lane/mod-14-defaults`): `VectorsModDefaults.java` makes one of each class a pack can
+  name (379 of them, by a constructor of no arguments or of a name), and writes its fields, and what `init()` and
+  `postInit()` change of them. `Defaults.spec` holds the port to all of it; its KNOWN lists what may differ, and why.
+  - `tools/content/parity.luau` compares the class of an object in a field too, here and in the content check, and
+    finds a field that gave its name to a method (`targetField`) by itself.
+  - Found and fixed: a plan of a `UnitFactory` or a `UnitAssembler` without a time had none, not 0; a pack's
+    `PayloadMassDriver` had no transfer effect and would have failed as it fired.
+  - `Effect.all` is one list, as upstream's: the dump's effects, then what inits and packs make. Before, a pack's effect
+    had the id of one of the game's, so `TypeIO.readEffect` gave another effect. `registerCreatedEffect` is gone.
+    `Host` drops a pack's effects with its game, so every machine gives the next pack's the same ids.
+  - HANDOFF.md's open problem about a constructor that makes other content is settled by this: `MassDriver` makes its
+    bolt, and what the base content's constructors make is dropped for the dump's when `ContentData.finish` ends.
+- **Found on train/1223-1700, for other lanes** (each fails there without slice 14;
+  `lane/units-15-second-reading` has newer versions of all three specs):
+  - `Damage.spec`, "an explosion has its limits" and the random worlds: `Damage.dynamicExplosion` now makes fireballs with
+    `Call.createBullet`, and the spec counts them in `Bullets.fireball.createNet` (world, entities).
+  - `WeaponVectors.spec`: `Weapon.update` turns a continuous weapon's bullet with `rotation(angle)`, and the spec's
+    `Probe` has `rotation` as a number (units, entities).
+  - `ApplicationTests`' `allPayloadBlockTest`, when it runs after `DefenseVectors.spec` in one process: that spec puts its
+    own `UnitCargoLoader.unitTetherBlockSpawned` in, and `Call` seems to keep the first one it finds (defense).
+
 ## Next
 
-1. `ModsDialog`, `ModBrowserDialog` and `ModListing.getMatchingRelease`. Entities has the network's dialogs.
-2. `NetworkIO.writeWorld` and `loadWorld`, now that `SaveIO` is there.
-3. `DataPatcher`: a null in an array.
-4. A dump of what each class's constructor sets, from Java, to hold the port's `new()` to: a pack's new content starts
-   from those, and the content dump only shows upstream's own content. Known gaps: a turret's `drawer`, `MassDriver`'s
-   bolt.
+Nothing of its own is left on the lane's list. What is under Needs waits for other lanes.
+
+## For api
+
+What slice 12 changed in `src/api`:
+
+- `Packs.luau` is new. `init.luau` has `readPack` and the types `PackInfo`, `Pack` and `Sprite`.
+- `World.luau`: the option `packs`, the method `packs()`, and in `start` the packs load right after `host:reset`, before
+  the rules are set, with `rules.planet` set before them. `allowPlanets` takes planets, not names.
+- `Host.leave` unloads `Vars.state.data`, or the content would keep a pack's changes after the world.
+- To join it with `lane/api-14-presets`: `startMap` takes all of the above. A mode's rounds need more, since each one
+  begins with `logic:reset()`, which unloads the packs: call `Packs.load(options.packs)` again after it, before the mode
+  makes its map. `Packs.load` makes new assets each time, so that is all. Until then refuse `packs` for those modes, as
+  `map` and `planets` are.
+
+## For the server (bullets)
+
+There are two kinds of pack. `roblox/server/Packs` has the Roblox assets that show content there already is. The API's have
+new content, and changes, as data. They meet in the sprites. There is one `ContentFilter`, the server's
+(`roblox/server/ContentFilter`): the API's packs only ask whether a world allows one of the pack's planets, once, as it
+starts, and sort nothing by a sprite's name.
+
+To have an API pack in a world:
+
+- `Rounds` returns `packs = { text, ... }` with a round's options. Where the texts come from is the place's to say: a
+  `StringValue` or a ModuleScript that returns one. `Rodustry.readPack(text)` checks one as the server starts, so that a bad
+  pack is left out there and doesn't stop a round.
+- What `world:packs()` lists fits `server/Packs`' `Pack` as it is (`name`, `planets`, `sprites`), so its list can go behind
+  the same remote, for as long as the world lasts. It holds only what the world's planets allow. Give `ContentFilter.new()`
+  a new start in a world with packs: it lists the content's names once, and `dp-` ones come and go.
+- On the client, `PackSprites.add(Core.atlas, pack.sprites)` beside `assets:add(pack.sprites)`, and the function it returns
+  as the world goes. The content finds its sprites even if they come after the world.
+- A pack's texts (`localizedName`, `description`) are the place's own. If players may write packs, those go through
+  `Texts` before `createWorld`, since the world's bytes go to everyone.
 
 ## Needs
 
-- For the parser, from the maps lane: `Mat3D` and `MatMesh` (a planet's mesh with a placement), `AsteroidGenerator` and
-  `FileMapGenerator`. They are on `lane/maps-05` to `07` and in no train yet. The generators are found by their module's
-  path, so only the mesh needs a change here (`notPorted("Mat3D")`), and `ContentParser.spec`'s `PENDING`.
+- For `Http`, from the entities lane: Java's `getContentLength()` is -1 for a length over the largest int, or one that isn't
+  decimal digits. The port's `tonumber(length) or -1` takes `0x10` and `1e3`.
 
 - For `GameService`, from the maps lane: a preset's `Sector.info` is the content dump's table and not a whole `SectorInfo` (its `production` is
   no `ObjectMap`), which `Planet.init` could make it.

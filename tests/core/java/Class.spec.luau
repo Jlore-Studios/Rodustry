@@ -160,4 +160,14 @@ return {
 		assert.equal(Class.forName("mindustry.game.Team"):isInstance(nil), false)
 		assert.truthy(Class.forName("mindustry.game.Team"):isInstance(Team.sharded))
 	end,
+
+	["a module that isn't there is told from one that fails, in Lune's words and in Roblox's"] = function()
+		assert.equal(Class.moduleOf("mindustry.world.NothingLikeIt"), nil)
+		assert.equal(
+			Class.isMissing('error requiring "../arc/func/Boolc": could not resolve child component "Boolc"'),
+			true
+		)
+		assert.equal(Class.isMissing("Requested module experienced an error while loading"), false)
+		assert.equal(Class.isMissing("Boolc: could not resolve a name"), false)
+	end,
 }

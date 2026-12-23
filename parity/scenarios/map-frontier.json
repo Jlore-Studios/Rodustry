@@ -1,6 +1,6 @@
 {
   "about": "Air units raid a large enemy base of upstream's, and scepters come at it from the ground.",
-  "map": {"file": "maps/serpulo/frontier.msav"},
+  "map": {"file": "serpulo/frontier"},
   "units": [
     {"type": "zenith", "team": "sharded", "x": 190, "y": 100, "rotation": 90, "ai": "FlyingAI"},
     {"type": "zenith", "team": "sharded", "x": 200, "y": 102, "rotation": 90, "ai": "FlyingAI"},

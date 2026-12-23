@@ -1,6 +1,6 @@
 {
   "about": "Waves cross a map of upstream's that is full of derelict buildings.",
-  "map": {"file": "maps/serpulo/nuclearComplex.msav"},
+  "map": {"file": "serpulo/nuclearComplex"},
   "rules": {"initialWaveSpacing": 60, "waveSpacing": 240, "waveTimer": true},
   "ticks": 2400,
   "sample": 240,

@@ -1,12 +1,14 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- The client's end of a game on Roblox's server: Vars.net's provider, in place of upstream's sockets (ArcNetProvider). A
--- place has one server, which a player is on from the start, so an address means nothing here.
+-- place has one server, which a player is on from the start: it is the one server nearby, and joining it is entering its
+-- world.
 --
---   local provider = HostNet.new(send)     send(intent) takes it to the server
+--   local provider = HostNet.new(link)     link:enter(as), link:leave() and link:send(intent) reach the server (Link),
+--                                        and link:about() is what it says of itself
 --   Vars.net = Net.new(provider)
---   Vars.net:connect("", 0, function() end)
---   provider:receive(packet)               what the server sent, as a packet of the game's
+--   Vars.net:connect(HostNet.ADDRESS, Vars.port, function() end)
+--   provider:receive(data)                 what the server sent: the bytes of a packet of the game's
 --   provider:lost("closed")                the server is gone
 --
 -- As upstream's, it hands what comes to the game between two frames.
@@ -16,31 +18,100 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Outbox = require("./Outbox")
 
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
+local ByteBuffer = require(core:WaitForChild("java"):WaitForChild("ByteBuffer")) :: any
 local Core = require(core:WaitForChild("arc"):WaitForChild("Core")) :: any
+local Gamemode = require(core:WaitForChild("game"):WaitForChild("Gamemode")) :: any
 local net = core:WaitForChild("net")
+local Host = require(net:WaitForChild("Host")) :: any
 local Net = require(net:WaitForChild("Net")) :: any
+local NetworkIO = require(net:WaitForChild("NetworkIO")) :: any
+local PacketCodec =
+	require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("net"):WaitForChild("PacketCodec")) :: any
 local Packets = require(net:WaitForChild("Packets")) :: any
+local Throwable = require(core:WaitForChild("java"):WaitForChild("Throwable")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
+local Version = require(core:WaitForChild("core"):WaitForChild("Version")) :: any
 
 local HostNet = setmetatable({}, Net.NetProvider)
 HostNet.__index = HostNet
 
 export type HostNet = any
+-- What a client says of itself as it enters: whether it is a phone, and its player's color, "rrggbb".
+export type Enter = { mobile: boolean?, color: string? }
+export type Link = {
+	enter: (self: any, as: Enter) -> (),
+	leave: (self: any) -> (),
+	send: (self: any, intent: { [string]: any }) -> (),
+	about: (self: any) -> buffer?,
+}
 
-function HostNet.new(send: (intent: Outbox.Intent) -> ()): HostNet
+-- The address of the place's own server, the only one there is.
+HostNet.ADDRESS = "roblox"
+HostNet.NAME = "Rodustry"
+
+function HostNet.new(link: Link): HostNet
 	return setmetatable({
-		outbox = Outbox.new(send),
+		link = link,
+		outbox = Outbox.new(function(intent)
+			link:send(intent)
+		end),
 		-- Which connection this is: what an earlier one still had to hand over is not for this one.
 		number = 0,
 		connected = false,
 	}, HostNet)
 end
 
-local function post(self: HostNet, packet: any)
+local function post(self: HostNet, run: () -> ())
 	local number = self.number
 	Core.app:post(function()
 		if self.number == number then
-			Vars.net:handleClientReceived(packet)
+			run()
+		end
+	end)
+end
+
+local function hand(self: HostNet, packet: any)
+	post(self, function()
+		Vars.net:handleClientReceived(packet)
+	end)
+end
+
+-- What the place's server says of itself. In the first moment it hasn't yet, and its map isn't known.
+local function here(self: HostNet): any
+	local ping = math.round(Players.LocalPlayer:GetNetworkPing() * 1000)
+	local about = self.link:about()
+	if about ~= nil then
+		return NetworkIO.readServerData(ping, HostNet.ADDRESS, ByteBuffer.wrap(about))
+	end
+	return Host.new(
+		ping,
+		HostNet.NAME,
+		HostNet.ADDRESS,
+		Vars.port,
+		Core.bundle:get("unknown"),
+		0,
+		#Players:GetPlayers(),
+		Version.build,
+		Version.type,
+		Gamemode.survival,
+		Players.MaxPlayers,
+		""
+	)
+end
+
+function HostNet.discoverServers(self: HostNet, callback: (any) -> (), done: () -> ())
+	Core.app:post(function()
+		callback(here(self))
+		done()
+	end)
+end
+
+function HostNet.pingHost(self: HostNet, address: string, _port: number, valid: (any) -> (), failed: (any) -> ())
+	Core.app:post(function()
+		if address == HostNet.ADDRESS then
+			valid(here(self))
+		else
+			failed(Throwable.new("java.net.UnknownHostException", address))
 		end
 	end)
 end
@@ -51,12 +122,16 @@ function HostNet.connectClient(self: HostNet, ip: string, _port: number, success
 	local packet = Packets.Connect.new()
 	packet.addressTCP = ip
 	success()
-	post(self, packet)
+	hand(self, packet)
 end
 
 function HostNet.sendClient(self: HostNet, object: any, _reliable: boolean)
 	if not self.connected then
 		return
+	elseif getmetatable(object) == Packets.ConnectPacket then
+		-- The server has the name and the language from Roblox. An rgba int's three first bytes are its color.
+		local rgb = bit32.rshift(bit32.band(object.color, 0xffffffff), 8)
+		self.link:enter({ mobile = object.mobile, color = string.format("%06x", rgb) })
 	elseif object.call == "ping" then
 		-- Roblox knows how long the way there and back takes. The game's own ping would wait for the next frame too.
 		Vars.netClient.pingField = math.round(Players.LocalPlayer:GetNetworkPing() * 1000)
@@ -65,10 +140,26 @@ function HostNet.sendClient(self: HostNet, object: any, _reliable: boolean)
 	end
 end
 
-function HostNet.receive(self: HostNet, packet: any)
-	if self.connected then
-		post(self, packet)
+-- A packet that can't be read or handled is shown, and ends the connection, as ArcNetProvider's listener has it.
+function HostNet.receive(self: HostNet, data: buffer)
+	if not self.connected then
+		return
 	end
+	post(self, function()
+		local ok, thrown: any = xpcall(function()
+			local packet = PacketCodec.read(data, true)
+			if packet == nil then
+				error(Throwable.new("java.io.IOException", "mismatch"), 0)
+			end
+			Vars.net:handleClientReceived(packet)
+		end, function(raised: any): any
+			-- One of the port's own faults, whose trace is all there is to find it by.
+			return if type(raised) == "string" then `{raised}\n{debug.traceback()}` else raised
+		end)
+		if not ok then
+			Vars.net:showError(Throwable.of(thrown))
+		end
+	end)
 end
 
 function HostNet.lost(self: HostNet, reason: string)
@@ -78,11 +169,14 @@ function HostNet.lost(self: HostNet, reason: string)
 	self.connected = false
 	local packet = Packets.Disconnect.new()
 	packet.reason = reason
-	post(self, packet)
+	hand(self, packet)
 end
 
 function HostNet.disconnectClient(self: HostNet)
-	self:lost("closed")
+	if self.connected then
+		self.link:leave()
+		self:lost("closed")
+	end
 end
 
 -- A player's game hosts nobody.

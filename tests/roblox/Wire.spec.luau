@@ -197,10 +197,10 @@ return {
 
 	["packets go in as few bundles as hold them in order, none too large"] = function()
 		assert.equal(Frames.bundle({}), {})
-		assert.equal(Frames.fits(buffer.create(898)), true)
-		assert.equal(Frames.fits(buffer.create(899)), false)
+		assert.equal(Frames.fits(buffer.create(958)), true)
+		assert.equal(Frames.fits(buffer.create(959)), false)
 		local packets = {}
-		for i, size in { 898, 448, 448, 1, 0, 895, 896, 30 } do
+		for i, size in { 958, 478, 478, 1, 0, 955, 956, 30 } do
 			packets[i] = bytes(size, i)
 		end
 		local bundles = Frames.bundle(packets)
@@ -211,7 +211,7 @@ return {
 				table.insert(got, packet)
 			end
 		end
-		assert.equal(sizes, { 900, 900, 5, 897, 898, 32 })
+		assert.equal(sizes, { 960, 960, 5, 957, 958, 32 })
 		assert.equal(texts(got), texts(packets))
 	end,
 }

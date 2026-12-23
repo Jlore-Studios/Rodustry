@@ -147,6 +147,13 @@ end
 -- its own test says to.
 function LongSeq.add(self: LongSeq, ...: number)
 	local halves = select("#", ...)
+	-- One long, with room for it: without the table below.
+	if halves == 2 and self.size >= 0 and self.size < #self.items // 2 then
+		local hi, lo = ...
+		write(self.items, self.size, hi, lo)
+		self.size += 1
+		return
+	end
 	if halves < 2 or halves > 8 or halves % 2 ~= 0 then
 		error(`add takes one to four longs, each hi, lo: not {halves} numbers`, 2)
 	end

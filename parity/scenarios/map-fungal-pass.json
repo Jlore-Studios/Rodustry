@@ -1,6 +1,6 @@
 {
   "about": "An enemy base of upstream's under attack from the ground and the air, while its own units come out.",
-  "map": {"file": "maps/serpulo/fungalPass.msav"},
+  "map": {"file": "serpulo/fungalPass"},
   "units": [
     {"type": "dagger", "team": "sharded", "x": 70, "y": 112, "rotation": 90, "ai": "GroundAI"},
     {"type": "dagger", "team": "sharded", "x": 72, "y": 112, "rotation": 90, "ai": "GroundAI"},

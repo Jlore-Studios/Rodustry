@@ -1,6 +1,6 @@
 {
   "about": "Upstream's second sector: its first waves are called early, to a core with a few turrets.",
-  "map": {"file": "maps/serpulo/frozenForest.msav"},
+  "map": {"file": "serpulo/frozenForest"},
   "rules": {"initialWaveSpacing": 60, "waveSpacing": 240, "waveTimer": true},
   "actions": [
     {"tick": 10, "do": "place", "block": "duo", "x": 44, "y": 74, "ammo": {"graphite": 14}},
