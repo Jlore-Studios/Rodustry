@@ -1,0 +1,19 @@
+{
+  "about": "Shielded walls with and without power, shot until the shield breaks.",
+  "pending": "the world's tiles and buildings (world), blocks (defense), power (power), damage and bullets (bullets), units (units, ai)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "shielded-wall", "x": 10, "y": 8, "set": {"shield": 60}},
+    {"block": "power-source", "x": 9, "y": 8},
+    {"block": "shielded-wall", "x": 10, "y": 12, "set": {"shield": 60}}
+  ],
+  "units": [
+    {"type": "fortress", "x": 18, "y": 9, "team": "crux", "rotation": 180},
+    {"type": "fortress", "x": 18, "y": 13, "team": "crux", "rotation": 180}
+  ],
+  "ticks": 720,
+  "sample": 60,
+  "metrics": ["builds", "bulletList", "rand"],
+  "probe": {"shielded-wall": ["shield", "shieldRadius", "breakTimer", "hit"]}
+}

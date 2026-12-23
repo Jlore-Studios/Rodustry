@@ -1,0 +1,537 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- The logic package against upstream's own answers (tools/extract/VectorsSystems.java, logic.json): every operation and
+-- condition on every kind of value, whole programs run a step at a time, the text every statement reads and writes, the
+-- global variables, and what each content answers to a sensor.
+local assert = require("../../assert")
+local json = require("../../../tools/json")
+local ConditionOp = require("../../../src/core/logic/ConditionOp")
+local ContentType = require("../../../src/core/ctype/ContentType")
+local DisplayCmd = require("../../../src/core/logic/DisplayCmd")
+local fs = require("@lune/fs")
+local GameState = require("../../../src/core/core/GameState")
+local GlobalVars = require("../../../src/core/logic/GlobalVars")
+local LAccess = require("../../../src/core/logic/LAccess")
+local LAssembler = require("../../../src/core/logic/LAssembler")
+local LExecutor = require("../../../src/core/logic/LExecutor")
+local LogicOp = require("../../../src/core/logic/LogicOp")
+local Long = require("../../../src/core/java/Long")
+local LVar = require("../../../src/core/logic/LVar")
+local Team = require("../../../src/core/game/Team")
+local Vars = require("../../../src/core/Vars")
+local World = require("../../../src/core/core/World")
+
+local vectors = json.decode(fs.readFile("data/upstream/vectors/logic.json"))
+local vars: any = Vars
+
+-- The operations whose Java is a library function that may differ from C's in the last bit.
+local LIBRARY = {
+	pow = 1,
+	log = 1,
+	logn = 2,
+	log10 = 1,
+	sin = 1,
+	cos = 1,
+	tan = 1,
+	asin = 1,
+	acos = 1,
+	atan = 1,
+	len = 0,
+}
+
+-- Programs that reach what other lanes have still to port, by their first line, and the error each must stop at. When one
+-- lands, its program stops erroring, and the test asks for the line's removal here.
+local WAITS = {
+	["query rect unit 1 2 3 4 null"] = "Teams: not yet ported (the world)",
+}
+
+-- The unit types upstream makes while loading that the port doesn't yet: a build tower's own unit.
+local MISSING_UNIT = "turret-unit-build-tower"
+
+local scratch = buffer.create(8)
+
+local function bits(x: number): string
+	if x ~= x then
+		return "7ff8000000000000"
+	end
+	buffer.writef64(scratch, 0, x)
+	return string.format("%08x%08x", buffer.readu32(scratch, 4), buffer.readu32(scratch, 0))
+end
+
+local function value(v: any): string
+	return if v.isobj then "=" .. LExecutor.PrintI.toString(v.objval) else bits(v.numval)
+end
+
+-- Whether two values are the same, or doubles at most ulps apart.
+local function near(got: string, want: string, ulps: number): boolean
+	if got == want then
+		return true
+	elseif ulps == 0 or string.sub(got, 1, 1) == "=" or string.sub(want, 1, 1) == "=" then
+		return false
+	end
+	local ghi, glo = Long.fromHex(got)
+	local whi, wlo = Long.fromHex(want)
+	local hi, lo = Long.sub(ghi, glo, whi, wlo)
+	return hi == 0 and lo <= ulps or hi == 0xffffffff and lo >= 2 ^ 32 - ulps
+end
+
+local function split(text: string): { string }
+	return string.split(text, " ")
+end
+
+-- Vectors.java's values, in its order.
+local NUMBERS = {
+	0,
+	-0,
+	1,
+	-1,
+	2,
+	3,
+	-3,
+	0.5,
+	-2.5,
+	1e-7,
+	7.25,
+	63,
+	255,
+	-256,
+	100.75,
+	1e10,
+	-4294967297,
+	9007199254740992,
+	1e19,
+	-1e300,
+}
+
+local function withContent()
+	Vars.init()
+	Vars.content:createBaseContent()
+	Vars.content:init()
+end
+
+local function named(kind: any, name: string): any
+	local found = Vars.content:getByName(kind, name)
+	assert.truthy(found, name)
+	return found
+end
+
+local function operands(): { any }
+	local out: { any } = {}
+	for _, n in NUMBERS do
+		local v = LVar.new("v")
+		v.numval = n
+		table.insert(out, v)
+	end
+	for _, o in { false, "text", "text", named(ContentType.item, "copper"), Team.crux } :: { any } do
+		local v = LVar.new("v")
+		v.isobj = true
+		v.objval = if o == false then nil else o
+		table.insert(out, v)
+	end
+	return out
+end
+
+-- The world the programs with "block" in them run in.
+local function makeWorld()
+	local world = World.new()
+	vars.world = world
+	world:resize(12, 9)
+	world.tiles:fill()
+	local function block(name: string): any
+		return named(ContentType.block, name)
+	end
+	for _, tile in world.tiles do
+		tile.floorField = block(if (tile.x + tile.y) % 2 == 0 then "stone" else "sand-floor")
+		tile.overlayField = block(if tile.x == 3 then "ore-copper" else "air")
+		tile.blockField = block(if tile.y == 4 then "stone-wall" else "air")
+	end
+end
+
+local function rulesText(): string
+	local r: any = Vars.state.rules
+	local out: { string } = {}
+	local t = r.teams:get(Team.crux)
+	for _, n in
+		{
+			Vars.state.wave,
+			Vars.state.wavetime,
+			r.waveSpacing,
+			r.enemyCoreBuildRadius,
+			r.dropZoneRadius,
+			r.unitCap,
+			r.musicVolume,
+			r.solarMultiplier,
+			r.dragMultiplier,
+			r.limitX,
+			r.limitY,
+			r.limitWidth,
+			r.limitHeight,
+			r.ambientLight:toDoubleBits(),
+			t.buildSpeedMultiplier,
+			t.unitHealthMultiplier,
+			t.unitBuildSpeedMultiplier,
+			t.unitMineSpeedMultiplier,
+			t.unitCostMultiplier,
+			t.unitDamageMultiplier,
+			t.blockHealthMultiplier,
+			t.blockDamageMultiplier,
+			t.rtsMinWeight,
+			t.rtsMinSquad,
+		}
+	do
+		table.insert(out, bits(n))
+	end
+	for _, b in
+		{
+			r.waveTimer,
+			r.waves,
+			r.waveSending,
+			r.attackMode,
+			r.lighting,
+			r.canGameOver,
+			r.pauseDisabled,
+			r.unitLight,
+			r.limitMapArea,
+			r.bannedBlocks:contains(named(ContentType.block, "router")),
+			r.bannedUnits:contains(named(ContentType.unit, "dagger")),
+			r.objectiveFlags:contains("flag"),
+		}
+	do
+		table.insert(out, if b then "1" else "0")
+	end
+	return table.concat(out, " ")
+end
+
+-- Runs one program as Java's program() does. Returns the lines that differ, or the error.
+local function run(case: any): { string }
+	vars.state = GameState.new()
+	if string.find(case.code, "block", 1, true) then
+		makeWorld()
+	end
+	Vars.state.tick = 12345.5
+	Vars.state.wavetime = 100
+	Vars.logicVars:update()
+	GlobalVars.rand:setSeed(99)
+	local exec: any = LExecutor.new()
+	exec.privileged = case.privileged
+	local ok, err = pcall(function()
+		exec:load(LAssembler.assemble(case.code, case.privileged))
+	end)
+	if not ok or case.error ~= nil then
+		if ok or case.error == nil or not string.find(tostring(err), case.error, 1, true) then
+			return { `error: {if ok then "none" else tostring(err)}, Java's {case.error}` }
+		end
+		return {}
+	end
+	local yields = 0
+	for _ = 1, if #exec.instructions > 0 then case.steps else 0 do
+		local counter = exec.counter.numval
+		local at = if counter >= 0 and counter < #exec.instructions then exec.instructions[counter // 1 + 1] else nil
+		vars.headless = not (at ~= nil and getmetatable(at) == LExecutor.DrawI)
+		exec:runOnce()
+		if exec.yield then
+			yields += 1
+		end
+		exec.yield = false
+	end
+	vars.headless = true
+	local out: { string } = {}
+	local function same(what: string, got: any, want: any)
+		if got ~= want then
+			table.insert(out, `{what}: {tostring(got)}, Java's {tostring(want)}`)
+		end
+	end
+	same("instructions", #exec.instructions, case.instructions)
+	same("yields", yields, case.yields)
+	same("stop", exec.stop, case.stop)
+	same("text", exec.textBuffer:toString(), case.text)
+	local graphics: { string } = {}
+	for i = 0, exec.graphicsBuffer.size - 1 do
+		local hi, lo = exec.graphicsBuffer:get(i)
+		table.insert(graphics, Long.toHex(hi, lo))
+	end
+	same("graphics", table.concat(graphics, " "), case.graphics)
+	local tiles: { string } = {}
+	if string.find(case.code, "block", 1, true) then
+		for _, tile in Vars.world.tiles do
+			table.insert(tiles, `{tile:floor().name},{tile:overlay().name},{tile:block().name}`)
+		end
+	end
+	local wantTiles = if case.tiles == "" then {} else split(case.tiles)
+	same("tiles", #tiles, #wantTiles)
+	for i, got in tiles do
+		same(`tile {i - 1}`, got, wantTiles[i])
+	end
+	local want = split(case.rules)
+	for i, got in split(rulesText()) do
+		same(`rule {i}`, got, want[i])
+	end
+	same(
+		"mission",
+		tostring(if Vars.state.rules.mission == nil then "null" else Vars.state.rules.mission),
+		case.mission
+	)
+	-- A HashMap orders Java's variables, so each is found by name.
+	local byName: { [string]: any } = {}
+	for _, v in exec.vars do
+		byName[v.name] = v
+	end
+	same("variables", #exec.vars, #case.vars / 2)
+	for i = 1, #case.vars, 2 do
+		local v = byName[case.vars[i]]
+		same(case.vars[i], if v ~= nil then value(v) else "missing", case.vars[i + 1])
+	end
+	return out
+end
+
+-- Runs fn, then puts back the headless flag, the state and the world it changed.
+local function restoring(fn: () -> ())
+	withContent()
+	local world, headless = vars.world, vars.headless
+	local ok, err = pcall(fn)
+	vars.world, vars.headless = world, headless
+	vars.state = GameState.new()
+	if not ok then
+		error(err, 0)
+	end
+end
+
+return {
+	["every operation and condition gives Java's result on every kind of value"] = function()
+		withContent()
+		GlobalVars.rand:setSeed(1234)
+		local values = operands()
+		local wrong: { string } = {}
+		local reads: { string } = {}
+		for _, a in values do
+			for _, n in { a:num(), a:numOrNan(), a:numf(), a:numfOrNan() } do
+				table.insert(reads, bits(n))
+			end
+			table.insert(reads, tostring(a:numi()))
+			table.insert(reads, tostring(a:bool()))
+		end
+		assert.equal(reads, split(vectors.ops[1].reads), "num, numOrNan, numf, numfOrNan, numi and bool")
+		local at = 1
+		for _, op in LogicOp.all do
+			at += 1
+			local case = vectors.ops[at]
+			assert.equal(op.name, case.op)
+			local want, i = split(case.out), 0
+			for ai, a in values do
+				for bi, b in if op.unary then { values[1] } else values do
+					i += 1
+					local dest = LVar.new("d")
+					LExecutor.OpI.new(op, a, b, dest):run(nil)
+					local got = value(dest)
+					if not near(got, want[i], LIBRARY[op.name] or 0) then
+						table.insert(wrong, `{op.name}({value(a)}, {value(b)}) [{ai}, {bi}]: {got}, Java's {want[i]}`)
+					end
+				end
+			end
+			assert.equal(i, #want, op.name)
+		end
+		for _, op in ConditionOp.all do
+			at += 1
+			local case = vectors.ops[at]
+			assert.equal(op.name, case.condition)
+			local out: { string } = {}
+			for _, a in values do
+				for _, b in values do
+					table.insert(out, if op:test(a, b) then "1" else "0")
+				end
+			end
+			assert.equal(table.concat(out), case.out, op.name)
+		end
+		assert.equal(at, #vectors.ops)
+		assert.none(wrong, "operations that differ from Java's")
+	end,
+
+	["programs leave Java's variables, text, drawings, rules and errors"] = function()
+		restoring(function()
+			local wrong: { string } = {}
+			for i, case in vectors.programs do
+				local ok, out = pcall(run, case)
+				vars.headless = true
+				-- Unprivileged, these instructions are dropped, and the program runs.
+				local waits = if case.privileged then WAITS[string.split(case.code, "\n")[1]] else nil
+				if waits ~= nil then
+					ok = not ok and string.find(tostring(out), waits, 1, true) ~= nil
+					out = if ok then {} else { `{tostring(out)}, not the error in WAITS` }
+				end
+				for _, line in if ok then out else { tostring(out) } do
+					table.insert(wrong, `program {i} ({string.sub(case.code, 1, 60)}): {line}`)
+				end
+			end
+			assert.none(wrong, "programs that differ from Java's")
+		end)
+	end,
+
+	["statements read and write Java's text"] = function()
+		withContent()
+		local wrong: { string } = {}
+		for _, case in vectors.parse do
+			local ok, out = pcall(function()
+				return LAssembler.write(LAssembler.read(case.text, case.privileged))
+			end)
+			if case.error ~= nil then
+				if ok or not string.find(tostring(out), case.error, 1, true) then
+					table.insert(wrong, `{case.text}: {tostring(out)}, Java's error {case.error}`)
+				end
+			elseif not ok or out ~= case.out then
+				table.insert(wrong, `{case.text}: {tostring(out)}, Java's {case.out}`)
+			end
+		end
+		assert.none(wrong, "texts that differ from Java's")
+	end,
+
+	["the global variables are Java's"] = function()
+		withContent()
+		-- Java's were read after the last program.
+		vars.state = GameState.new()
+		Vars.state.tick = 12345.5
+		Vars.state.wavetime = 100
+		Vars.logicVars:update()
+		local wrong: { string } = {}
+		local known: { [string]: boolean } = {}
+		for _, case in vectors.globals do
+			local name, want, unprivileged = case[1], case[2], case[3]
+			known[name] = true
+			-- The map's size is the last world's, which the programs above cover.
+			local v = Vars.logicVars:get(name, true)
+			local plain = Vars.logicVars:get(name, false)
+			if name ~= "@mapw" and name ~= "@maph" then
+				if v == nil or value(v) ~= want then
+					table.insert(wrong, `{name}: {if v == nil then "missing" else value(v)}, Java's {want}`)
+				elseif plain == nil or value(plain) ~= unprivileged then
+					table.insert(wrong, `{name}, unprivileged: Java's {unprivileged}`)
+				end
+			end
+		end
+		for _, entry in (Vars.logicVars :: any).vars do
+			if not known[entry.key] then
+				table.insert(wrong, `{entry.key} isn't Java's`)
+			end
+		end
+		assert.none(wrong, "global variables that differ from Java's")
+		local entries: { any } = {}
+		for _, entry in Vars.logicVars:getEntries() do
+			table.insert(entries, { entry.name, entry.privileged })
+		end
+		assert.equal(entries, vectors.entries)
+	end,
+
+	["the logic ids are Java's, both ways"] = function()
+		withContent()
+		assert.equal(#vectors.ids, #GlobalVars.writableLookableContent)
+		for i, type in GlobalVars.writableLookableContent do
+			local case = vectors.ids[i]
+			assert.equal(type.name, case[1])
+			local names: { string } = {}
+			for id = 0, 599 do
+				local found = Vars.logicVars:lookupContent(type, id)
+				table.insert(names, if found == nil then "-" else found.name)
+			end
+			assert.equal(table.concat(names, " "), case[2])
+			local back: { string } = {}
+			for _, content in Vars.content:getBy(type) do
+				table.insert(back, tostring(Vars.logicVars:lookupLogicId(content)))
+			end
+			local want = split(case[3])
+			if type == ContentType.unit then
+				assert.equal(Vars.content:getByName(type, MISSING_UNIT), nil, "now ported: drop MISSING_UNIT")
+				assert.equal(table.remove(want), "0", "Java's last unit type is the build tower's, with no logic id")
+			end
+			assert.equal(back, want)
+		end
+	end,
+
+	["content answers a sensor as Java's does"] = function()
+		restoring(function()
+			Vars.state.rules.buildCostMultiplier = 1.2999999523162842 -- Java's 1.3f
+			local types = { block = ContentType.block, unit = ContentType.unit, item = ContentType.item }
+			local wrong: { string } = {}
+			for _, case in vectors.sense do
+				if case[2] == MISSING_UNIT then
+					continue
+				end
+				local content = named((types :: any)[case[1]] or ContentType.liquid, case[2])
+				local want: { [string]: string } = {}
+				local parts = split(case[3])
+				for i = 1, #parts - 1, 2 do
+					want[parts[i]] = parts[i + 1]
+				end
+				for _, access in LAccess.all do
+					-- A unit type's payloadCapacity reads its example unit, which isn't ported yet.
+					if case[1] ~= "unit" or access ~= LAccess.payloadCapacity then
+						local got = content:sense(access)
+						if (if got == got then bits(got) else nil) ~= want[access.name] then
+							table.insert(wrong, `{case[2]} {access.name}: {got}, Java's {want[access.name]}`)
+						end
+					end
+				end
+				for _, item in Vars.content:items() do
+					local got = content:senseContent(item)
+					if (if got == got and got ~= 0 then bits(got) else nil) ~= want[item.name] then
+						table.insert(wrong, `{case[2]} {item.name}: {got}, Java's {want[item.name]}`)
+					end
+				end
+			end
+			assert.none(wrong, "sensors that differ from Java's")
+		end)
+	end,
+
+	["an executor is initialized once it has an instruction"] = function()
+		withContent()
+		local exec = LExecutor.new()
+		assert.equal(exec:initialized(), false)
+		exec:load(LAssembler.assemble("stop", true))
+		assert.equal(exec:initialized(), true)
+		exec:load(LAssembler.assemble("set a 1\nset b 2", true))
+		for i, v in (exec :: any).vars do
+			assert.equal(v.id, i - 1, "a variable's id is its index, from 0")
+		end
+	end,
+
+	["runLogicScript runs a privileged program to its stop, or to its limit"] = function()
+		restoring(function()
+			LExecutor.runLogicScript('setflag "ran" 1\nstop\nsetflag "after" 1')
+			local flags = Vars.state.rules.objectiveFlags
+			assert.equal(flags:contains("ran"), true)
+			assert.equal(flags:contains("after"), false)
+			-- Java's loop counts from 1, so a limit of 2 is one instruction.
+			LExecutor.runLogicScript('setflag "first" 1\nsetflag "second" 1\nstop', 2)
+			assert.equal(flags:contains("first"), true)
+			assert.equal(flags:contains("second"), false)
+			LExecutor.runLogicScript(nil)
+			LExecutor.runLogicScript("")
+		end)
+	end,
+
+	["a display command unpacks to what was packed"] = function()
+		local hi, lo = DisplayCmd.get(12, 1023, 5, 600, 0, 1, 512)
+		assert.equal(DisplayCmd.type(hi, lo), 12)
+		assert.equal(DisplayCmd.x(hi, lo), 1023)
+		assert.equal(DisplayCmd.y(hi, lo), 5)
+		assert.equal(DisplayCmd.p1(hi, lo), 600)
+		assert.equal(DisplayCmd.p2(hi, lo), 0)
+		assert.equal(DisplayCmd.p3(hi, lo), 1)
+		assert.equal(DisplayCmd.p4(hi, lo), 512)
+	end,
+
+	["what reaches a live unit, wave or marker errors not yet ported"] = function()
+		restoring(function()
+			makeWorld()
+			for _, code in { "spawnwave 10 10 true", "draw print 0 0 @center 0 0 0" } do
+				local exec: any = LExecutor.new()
+				exec.privileged = true
+				exec:load(LAssembler.assemble('print "x"\n' .. code, true))
+				exec:runOnce()
+				vars.headless = false
+				assert.errors(function()
+					exec:runOnce()
+				end, "not yet ported")
+				vars.headless = true
+			end
+		end)
+	end,
+}

@@ -1,0 +1,23 @@
+{
+  "about": "A scorch and a fuse at arm's length: fire that pierces, and a burst of three.",
+  "pending": "the world's tiles and buildings (world), turrets (defense), damage and bullets (bullets), units (units, ai)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "scorch", "x": 8, "y": 8, "ammo": {"coal": 6}},
+    {"block": "fuse", "x": 8, "y": 16, "ammo": {"titanium": 4}}
+  ],
+  "units": [
+    {"type": "fortress", "x": 13, "y": 8, "team": "crux", "rotation": 180},
+    {"type": "fortress", "x": 14, "y": 16, "team": "crux", "rotation": 180},
+    {"type": "dagger", "x": 16, "y": 16, "team": "crux", "rotation": 180}
+  ],
+  "ticks": 160,
+  "sample": 20,
+  "metrics": ["builds", "unitList", "bulletList", "rand"],
+  "probe": {
+    "scorch": ["totalAmmo", "rotation", "reloadCounter", "heat", "curRecoil", "shootWarmup", "totalShots", "barrelCounter", "target"],
+    "fuse": ["totalAmmo", "rotation", "reloadCounter", "heat", "curRecoil", "shootWarmup", "totalShots", "barrelCounter", "target"],
+    "bullet": ["vel.x", "vel.y", "lifetime", "time"]
+  }
+}

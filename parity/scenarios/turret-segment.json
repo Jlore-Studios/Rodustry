@@ -1,0 +1,22 @@
+{
+  "about": "A segment that shoots down shells on their way to a wall.",
+  "pending": "the world's tiles and buildings (world), turrets (defense), damage and bullets (bullets), units (units, ai), power (power)",
+  "map": {"width": 48, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "segment", "x": 10, "y": 10},
+    {"block": "power-source", "x": 9, "y": 10},
+    {"block": "copper-wall-large", "x": 16, "y": 10}
+  ],
+  "units": [
+    {"type": "fortress", "x": 36, "y": 10, "team": "crux", "rotation": 180},
+    {"type": "dagger", "x": 22, "y": 12, "team": "crux", "rotation": 180}
+  ],
+  "ticks": 360,
+  "sample": 20,
+  "metrics": ["builds", "bulletList", "rand"],
+  "probe": {
+    "segment": ["rotation", "reloadCounter", "target"],
+    "bullet": ["damage", "vel.x", "lifetime"]
+  }
+}

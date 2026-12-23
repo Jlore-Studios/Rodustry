@@ -8,6 +8,9 @@ See [LANES.md](../LANES.md).
   `MockApplication`; `Time`'s clocks, `Timer`, `Timekeeper`, `Ratekeeper`, `TaskQueue`; `OS`, `Threads`; `I18NBundle`,
   `TextFormatter`, `PropertiesUtils`; `CommandHandler`, `Scaling`. In `src/core/java`: the readers and writers, `Locale`,
   `NumberFormat`, `MessageFormat`, `ExecutorService`.
+- **arc-02, files and settings.** `Files`, `Fi` (all but `writePng`), `ZipFi`, `MockFiles`, `Settings`, `MockSettings`,
+  `Streams.copyString`. In `src/core/java`: `File`, `FileSystem`, the file streams, `OutputStreamWriter`, `ZipFile`,
+  `HashMap`; `Zlib` and `InflaterInputStream` now give what comes before a damaged part, and refuse the codes zlib does.
 
 Decisions other lanes meet:
 
@@ -23,22 +26,30 @@ Decisions other lanes meet:
   a loop on a thread needs a place in the main loop.
 - **Timer** posts tasks through `Core.app` as its listeners update, so nothing runs without an application that keeps its
   listeners (`MockApplication` doesn't).
+- **Files.** `java/File` works on `FileSystem.current`, a table of eight functions, in memory until a host sets its own.
+  A host's bundled assets are its `resource(path)`: what a classpath or an internal `Fi` finds. A test that writes files
+  sets `FileSystem.current = FileSystem.memory()` and puts the old one back.
+- **Settings.** `Core.settings` is nil until a host or a test sets `Settings.new()` or `MockSettings.new()`. A plain
+  number keeps the type its setting has; a new one is an Integer, a Long if it doesn't fit, or a Float if it isn't whole.
+  To pick, use `putInt`, `putFloat`, or `put` with a `JavaNumber`.
+- **HashMap** is for the few of upstream's whose order shows. Everything else keeps a table or an `ObjectMap`.
 - **OS** is a Linux server with one core until a host calls `OS.setProps`.
 
 ## Next
 
-1. arc-02, files and settings: `Fi`, `ZipFi`, `Files`, `MockFiles`, `Settings`, `MockSettings`; exact `parseFloat` for
-   `Jval`; the capital sigma in `Strings`.
-2. arc-03, `Json`'s reading and writing of objects by their fields, and `Reflect`. It needs each class's fields, names and
-   types, in order; `Rules` and the objectives need it.
-3. arc-04, input, `Graphics`, audio as ids, assets.
-4. arc-05, `scene` and `util/viewport`: port what logic uses, and settle the rest with the ui lane.
+1. arc-03, input, `Graphics`, audio as ids, assets. (The mod lane has done `Json`'s fields; `Reflect` is left to settle.)
+2. Leftovers: `Strings`' capital sigma, an exact `parseFloat` for `Jval`, a `Reader` or a `Fi` as `Json`'s and `Jval`'s
+   input (after the mod lane's `Json` lands).
+3. arc-04, `scene` and `util/viewport`: port what logic uses, and settle the rest with the ui lane.
 
 ## Needs
 
-Nothing now.
+- `PixmapIO` (view), for `Fi.writePng`.
 
 ## Open problems
 
 - `ConstructBlock` (blocks) still errors on `Time.millis`, which there now is. `Host.frame` (api) can run
   `Core.app`'s posted tasks, which it calls not yet ported.
+- These can now use `Core.settings`, which they call not yet ported: `TechTree`, `Logic.manualSave`, `Planet`, `Sector`,
+  `UnitType` and `LegacyIO`.
+- A `HashMap` with nine keys in one bucket of a table of 64 or more errors: Java turns it into a tree there.

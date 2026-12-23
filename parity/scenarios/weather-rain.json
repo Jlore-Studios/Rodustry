@@ -1,8 +1,11 @@
 {
   "about": "Rain and a sandstorm over a flare and a dagger: their opacity, wind and effects.",
-  "pending": "weather and units (units)",
+  "pending": "the world's tiles and buildings (world), weather and units (units)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 4, "y": 4}
+  ],
   "units": [
     {"type": "flare", "x": 12, "y": 12},
     {"type": "dagger", "x": 8, "y": 8}
