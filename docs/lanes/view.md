@@ -12,24 +12,49 @@ See [LANES.md](../LANES.md).
 - **Proof:** `tools/extract/VectorsView.java` draws upstream's code into a recording batch, from an atlas of regions with
   sizes and no images. `tests/drawn.luau` sets up the same atlas and compares a list with what Java recorded.
 - An effect, a drawer or a renderer that draws ports the same way: call it in `VectorsView`, replay it in a spec.
+  `Cases.call` there and `tests/drawcases.luau` here do it for static methods.
+- A game with no `Vars.renderer` is headless: no effects, shakes or decals. `Effect.listener` hears of them as events, for
+  a server to send (M14), and never changes the world. `Vars.renderer` is what drawing reads: `lights`, `bubbles`,
+  `animateShields`, `enableEffects`; `tests/drawn.luau`'s `setupRenderer` makes one.
+- A lambda the content dump only names has its renderer in `Fx.renderers`, by field, or in its class's `renderers`, by the
+  lambda's name (`ContentData.RENDERER_HOLDERS`).
 
 ## Done
 
-1. `lane/view-01-g2d`: Draw, Fill, Lines, Batch, TextureRegion, TextureAtlas (partial: no pixmaps, drawables or pack
-   file), Camera, Texture (a name and a size), Blending, `Core` (partial: the statics drawing reads), and DrawList.
+1. `lane/view-01-g2d`: Draw, Fill, Lines, Batch, TextureRegion, TextureAtlas (partial: no pixmaps or drawables), Camera, Texture (a name and a size), Blending, `Core` (partial: the statics drawing reads), and DrawList.
    Mutants that survive are initial values that every caller sets first, and FloatSeq capacities.
+
+2. `lane/view-02-effects`: every content effect's renderer, `Effect` (creating, rendering, shakes, dust, the listener),
+   `entities/effect`, `Drawf`, `Trail`, `Lod`, `LightRenderer`, `InverseKinematics`. Not yet: decals, a sound effect's
+   sound, `Drawf` with a font or a shader (`construct`), and three effects (icons, `Fire`'s regions). `DrawList.source` is
+   now always the texture, with the part drawn in `uv`.
+
+3. `lane/view-03-sprites`: the sprite manifest, pack files in `TextureAtlas`, `NinePatch`, `Animation`, `ScissorStack`.
+
+## The sprites
+
+- `sh tools/sprites/run.sh` runs upstream's sprite generator and packer in `upstream/`, then writes
+  `data/upstream/sprites.json` (each sprite's name, file, size, crop and nine patch splits) and
+  `src/view/SpriteData.luau`. No image is committed. CI doesn't run it: run it again when the upstream pin moves.
+- `require("src/view/Sprites").atlas()` is the atlas for `Core.atlas`. Each sprite is a `Texture` of its own, named as the
+  sprite. Upstream's packer crops the empty border of a sprite the same amount on opposite sides, so a crop never
+  moves a sprite's middle.
+- The scorch marks are drawn at random each time upstream packs, so the manifest has them whole. Mindustry's logo is left
+  out.
+- Upstream sets the filter of every page to linear as the game loads (its "linear" setting). The manifest has what the
+  pack file says, nearest.
 
 ## Next
 
-1. Effects: `Fx`'s renderers, `Effect.render`, `entities/effect`, `Drawf`, `Trail`.
-2. The sprite manifest, `tools/sprites`. Upstream's `gradlew tools:pack -Pargs=x` makes the packed atlas, generated
-   sprites included. Then `TextureAtlas` loads the manifest, and `Block.load` and the drawers' `load` can run.
-3. The drawers (`world/draw`) and the parts (`entities/part`).
-4. The renderers in `graphics/`, `Pixmap`, sounds and music, then `graphics/g3d`.
+1. `Block.load` and the drawers (`world/draw`), then the parts (`entities/part`).
+2. The renderers in `graphics/`, `Pixmap`, sounds and music, then `graphics/g3d`.
 
 ## Needs
 
-- `entities`: `EffectState`, for `Effect.at`, `create` and `add`.
+- `entities`: `Decal`, for `Effect.decal` with a renderer.
+- `bullets`: `FireComp`'s regions, for `Fx.fireRemove`.
+- `units`: `UnitType.drawSoftShadow`, for `Fx.payloadDriver`'s thrown units, and units themselves (`Fx.spec` has stand-ins).
+- `ui`: `Icon` and fonts, for `Fx.unitCapKill`, `Fx.unitEnvKill` and `Drawf.text`.
 - `arc`: the rest of `Core`'s statics (`app`, `files`, `assets`, `bundle`), and `arc.scene.style` for
   `TextureAtlas.drawable`.
 

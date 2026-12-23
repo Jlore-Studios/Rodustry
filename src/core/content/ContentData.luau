@@ -247,6 +247,24 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.entities.part.DrawPart$PartParams"] = function()
 		return (require :: any)("../entities/part/DrawPart").PartParams
 	end,
+	["mindustry.entities.effect.ExplosionEffect"] = function()
+		return (require :: any)("../entities/effect/ExplosionEffect")
+	end,
+	["mindustry.entities.effect.MultiEffect"] = function()
+		return (require :: any)("../entities/effect/MultiEffect")
+	end,
+	["mindustry.entities.effect.ParticleEffect"] = function()
+		return (require :: any)("../entities/effect/ParticleEffect")
+	end,
+	["mindustry.entities.effect.RadialEffect"] = function()
+		return (require :: any)("../entities/effect/RadialEffect")
+	end,
+	["mindustry.entities.effect.WaveEffect"] = function()
+		return (require :: any)("../entities/effect/WaveEffect")
+	end,
+	["mindustry.entities.effect.WrapEffect"] = function()
+		return (require :: any)("../entities/effect/WrapEffect")
+	end,
 	["mindustry.entities.part.EffectSpawnerPart"] = function()
 		return (require :: any)("../entities/part/EffectSpawnerPart")
 	end,
@@ -1490,14 +1508,25 @@ function ContentData.registerCreatedEffect(effect: any)
 	end
 end
 
+-- The classes that make effects of their own, by the lambda that renders one, as the dump names it: the ones in
+-- UnitTypes' weapons, and PayloadMassDriver's transferEffect.
+local RENDERER_HOLDERS: { [string]: () -> any } = {
+	["mindustry.world.blocks.payloads.PayloadMassDriver"] = function()
+		return (require :: any)("../world/blocks/payloads/PayloadMassDriver")
+	end,
+}
+for _, lambda in { "$32$1$1", "$35$1$1", "$40$1$1", "$44$1$1", "$45$2$1", "$46$2$4" } do
+	RENDERER_HOLDERS["mindustry.content.UnitTypes" .. lambda] = function()
+		return (require :: any)("./UnitTypes")
+	end
+end
+
 -- Builds the effects, Fx's static fields, into the holder: Fx's static initializer. Effects aren't content and refer
 -- only to each other, so this needs no content loaded.
 function ContentData.loadEffects(holder: { [string]: any })
 	local data = dataOf("effect")
-	-- The ported Effect, which an entry whose own class isn't ported falls back to: a MultiEffect, a WrapEffect,
-	-- a RadialEffect and the anonymous effect classes inside UnitTypes and Blocks are each an Effect holding the
-	-- dump's values, as an anonymous class that only sets fields is its superclass. The fill below sets every value
-	-- the dump has, so Effect.new takes nothing.
+	-- An anonymous class that only sets fields is its superclass. The fill below sets every value the dump has, so new
+	-- takes nothing.
 	local Effect = MODULES["mindustry.entities.Effect"]()
 	local first = #Effect.all
 	local made = {}
@@ -1515,8 +1544,23 @@ function ContentData.loadEffects(holder: { [string]: any })
 		setField(entry, object, "Fx", holder)
 	end
 	baseEffectCount = #data.entries
+	-- A renderer is a lambda, which the dump only names: Fx's effects have theirs in Fx.renderers, by field, and one
+	-- made inside another content class has its own in that class's renderers, by lambda and then in order.
+	local seen: { [string]: number } = {}
 	for i, entry in data.entries do
-		fill(made[i], entry, "", {})
+		local object = made[i]
+		fill(object, entry, "", {})
+		local lambda = entry.renderer["$lambda"]
+		local field = entry["$field"]
+		if field ~= nil then
+			object.renderer = holder.renderers[string.sub(field, 4)]
+		elseif RENDERER_HOLDERS[lambda] ~= nil then
+			local nth = (seen[lambda] or 0) + 1
+			seen[lambda] = nth
+			object.renderer = function(e: any)
+				RENDERER_HOLDERS[lambda]().renderers[lambda][nth](e)
+			end
+		end
 	end
 	-- Effect.new registers each in Effect.all, Java's static all, which the entity pool owns: the base effects are
 	-- data (Fx's fields, the $effect references), so leave the registry as it was.
