@@ -81,7 +81,8 @@ picking a schematic, which errors: its picture is `SchematicsDialog.SchematicIma
   `VectorsEditorDialogs`), and write the scene's whole tree after each step. `tests/core/ui/dialogs/CampaignDialogs.spec.luau`
   and `ResearchDialog.spec.luau` play the same steps. To record one again, run those two with `VectorsUiStyles.java` and
   the class, as its header says.
-- A new dialog upstream shows with `show(arg)` is `showPlanet`, `showInt`, `showCoreBlock`: named for its first argument.
+- A new dialog upstream shows with `show(arg)` is `showPlanet` or `showCoreBlock`: named for its first argument.
+  `LoadoutDialog` is the arc lane's, whose `showStacks` is Java's `show(int, ...)`. Both lanes' specs hold it to Java.
 - `ResearchDialog`'s nodes and its sectors' items are in sets, which Java iterates in no fixed order. The recorder gives it
   an ordered set of nodes, and takes items only where the order of the sectors can't show.
 - Arc's pointer runs up from the bottom, so `Scene.touchDown` takes a `y` from the bottom too.
@@ -154,9 +155,12 @@ nothing a round shows: where a clock starts, or `<` against `<=` on a distance.
 
 **Slice 8** took each statement of `ModeServer` out in turn, and each condition of `teamOf`: a test fails for every one.
 
-**Mutation check (slice 9):** 168 one-token mutants of the first five dialogs, then each statement of all six taken out in
-turn. What survives changes nothing a player sees: a start that `show` replaces, an alignment inside a cell that is
-filled, `Class.define`'s fields, or the schematic picker that isn't ported.
+**Mutation check (slice 9):** 168 one-token mutants of the first five dialogs, then each statement of `ResearchDialog`,
+`LoadoutDialog` and `LaunchLoadoutDialog` taken out in turn: 129 of 751 change nothing the specs see. Those were read
+one by one: a start that `show` replaces, an alignment inside a cell that is filled, `Class.define`'s fields, a guard
+whose case comes out the same without it, the sorting of the tree's lines, which the specs don't record, and the
+schematic picker, which isn't ported. A straight line between two nodes is read against Java, not seen: no tree in the
+specs has one. `ResearchDialog` had no one-token mutants.
 
 A mutation script must count a timed-out run apart from a failed one, and check that the unchanged specs pass first.
 This lane's first run of slice 2 did neither, and took timeouts for caught mutants.
