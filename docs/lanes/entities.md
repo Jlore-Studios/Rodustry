@@ -107,8 +107,8 @@ Things to know:
 - Upstream can't read back a unit whose plan is off the map: `TypeIO.readPlan` leaves the rest of the plan in the stream.
   The port does the same.
 - A pooled puddle or fire takes its next ID as it is freed. A spec that compares IDs with Java's empties those pools
-  first, or it depends on which specs ran before it. `savefiles.inGame` does. A `BlockIndexer` made by hand goes in `Events.collect`, and is
-  dropped after: a second one counts every building twice.
+  first, or it depends on which specs ran before it. `savefiles.inGame` does. A `BlockIndexer` made by hand goes in
+  `Events.collect`, and is dropped after: a second one counts every building twice.
 - To find where a run parts from Java's, log every row (`new Log(1)`) and every unit in every tick on both sides.
 - If Maven Central answers 404 for jars that exist, fetch them with curl into a local Maven repository, and name that in
   `~/.gradle/init.d`.
