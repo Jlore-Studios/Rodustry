@@ -1,15 +1,15 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/consumers/ConsumeItems.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: build waits for the UI tables.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the constructors are one.
 
 -- A consumer of a fixed set of item stacks, taken when triggered.
 --
 -- The translation: items (an ItemStack[]) is a Luau array, and Java's Math.round(float) is the local round
--- below (ties up), as World's is. Not yet ported, erroring "not yet ported": build(build, table) (the UI
--- tables).
+-- below (ties up), as World's is.
 local Consume = require("./Consume")
 local ItemStack = require("../../type/ItemStack")
 local Num = require("../../java/Num")
+local ReqImage = require("../../ui/ReqImage") :: any
 local Stat = require("../meta/Stat")
 local StatValues = require("../meta/StatValues")
 
@@ -19,10 +19,6 @@ local ConsumeItems = setmetatable({}, Consume)
 ConsumeItems.__index = ConsumeItems
 
 export type ConsumeItems = any
-
-local function notPorted(what: string): never
-	error(`ConsumeItems: not yet ported ({what})`, 3)
-end
 
 -- Java's Math.round(float): the closest int, ties rounding up.
 local function round(value: number): number
@@ -52,8 +48,26 @@ function ConsumeItems.apply(self: ConsumeItems, block: any)
 	end
 end
 
-function ConsumeItems.build(_self: ConsumeItems, _build: any, _table: any)
-	notPorted("UI")
+function ConsumeItems.build(self: ConsumeItems, build: any, table_: any)
+	table_
+		:tableCons(function(c: any)
+			local i = 0
+			for _, stack in self.items do
+				c:add(
+					ReqImage.new(
+						StatValues.stack(stack.item, round(f32(stack.amount * self.multiplier(build)))),
+						function(): boolean
+							return build.items:has(stack.item, round(f32(stack.amount * self.multiplier(build))))
+						end
+					)
+				):padRight(8)
+				i += 1
+				if i % 4 == 0 then
+					c:row()
+				end
+			end
+		end)
+		:left()
 end
 
 function ConsumeItems.trigger(self: ConsumeItems, build: any)

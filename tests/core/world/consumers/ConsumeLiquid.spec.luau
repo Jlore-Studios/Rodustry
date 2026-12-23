@@ -93,9 +93,6 @@ return {
 		local stats = Stats.new()
 		consumer:display(stats)
 		assert.equal(statshape.shape(stats), "crafting>input:1")
-		assert.errors(function()
-			consumer:build(fake, nil)
-		end, "not yet ported")
 	end,
 
 	["ConsumeLiquidFilter takes the current liquid first, then the first it holds in content order"] = function()
