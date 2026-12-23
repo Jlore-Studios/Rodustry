@@ -113,6 +113,23 @@ function Files.loadMap(data: any, mode: any): any
 	return map:applyRules(mode)
 end
 
+-- A team that builds its own bases takes them from the game's base parts, which a host may not have. Java's server always
+-- has them, and errors in the middle of the game without.
+function Files.checkBases(rules: any)
+	if Vars.bases.parts.size > 0 then
+		return
+	end
+	for _, data in Vars.state.teams:getActive() do
+		if data:hasCore() and rules.teams:get(data.team).buildAi then
+			fail(
+				`the team {data.team.name} builds its own bases, and there are no base parts here: serve the game's files `
+					.. "basepartnames and baseparts/, or make it a world with the rule "
+					.. `teams = \{ {data.team.name} = \{ buildAi = false } }`
+			)
+		end
+	end
+end
+
 -- Loads a save, as the server's "load" command does. Its rules are the save's.
 function Files.load(data: any)
 	check("the save", data)

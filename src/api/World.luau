@@ -199,7 +199,27 @@ local MAP = { width = true, height = true, floor = true, ground = true, blocks =
 local PLACED = { block = true, x = true, y = true, rotation = true, team = true }
 local GROUND = { x = true, y = true, x2 = true, y2 = true, floor = true, overlay = true }
 
-local function setRules(rules: any, values: { [string]: any })
+local setRules: (rules: any, values: { [string]: any }) -> ()
+
+-- One team's own rules (Rules.TeamRule), by its name.
+local function setTeams(rules: any, teams: any)
+	if type(teams) ~= "table" then
+		fail("the rule teams is a table of rules by team")
+	end
+	local names: { string } = {}
+	for name in teams do
+		table.insert(names, name)
+	end
+	table.sort(names)
+	for _, name in names do
+		if type(teams[name]) ~= "table" then
+			fail(`the rules of the team {name} are a table`)
+		end
+		setRules(rules.teams:get(teamOf(name)), teams[name])
+	end
+end
+
+function setRules(rules: any, values: { [string]: any })
 	-- In order of their names, so that of two mistakes it is always the same one that is told.
 	local names: { string } = {}
 	for name in values do
@@ -208,7 +228,11 @@ local function setRules(rules: any, values: { [string]: any })
 	table.sort(names)
 	for _, name in names do
 		local value, was = values[name], rules[name]
-		if name == "defaultTeam" or name == "waveTeam" then
+		if was == nil then
+			fail(`no rule "{name}" that can be set here`)
+		elseif name == "teams" then
+			setTeams(rules, value)
+		elseif name == "defaultTeam" or name == "waveTeam" then
 			rules[name] = teamOf(value)
 		elseif name == "loadout" then
 			if type(value) ~= "table" then
@@ -485,6 +509,7 @@ local function start(world: Game, options: Options)
 	Vars.state.rules = rules
 
 	if type(map) == "buffer" then
+		Files.checkBases(rules)
 		-- As the server's "host" command does, once the map is there.
 		Events.fire(EventType.RulesLoadEvent.new(rules))
 	else
@@ -513,6 +538,7 @@ end
 local function resume(world: Game, data: buffer, options: LoadOptions)
 	world.host:reset(whole("the seed", options.seed or 1, 0, 4294967295))
 	Files.load(data)
+	Files.checkBases(Vars.state.rules)
 	world.drop = Events.collect(function()
 		listen(world)
 	end)

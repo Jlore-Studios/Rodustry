@@ -186,6 +186,31 @@ return keep({ Core, Vars }, {
 		end, "the map has no cores")
 	end),
 
+	["a team that builds its own bases needs the game's base parts"] = closing(function()
+		local data = bundled("default/veins")
+		refuses(function()
+			Api.createWorld({ map = data, mode = "attack" })
+		end, "the team crux builds its own bases, and there are no base parts here")
+		refuses(function()
+			Api.createWorld({ map = data, mode = "attack", rules = { teams = { crux = { buildAy = false } } } :: any })
+		end, 'no rule "buildAy" that can be set here')
+		refuses(function()
+			Api.createWorld({ map = data, mode = "attack", rules = { teams = { crux = { teams = {} } } } :: any })
+		end, 'no rule "teams" that can be set here')
+		refuses(function()
+			Api.createWorld({ map = data, mode = "attack", rules = { teams = { purple = {} } } :: any })
+		end, 'no team "purple"')
+		local world =
+			create({ map = data, mode = "attack", rules = { teams = { crux = { buildAi = false, cheat = true } } } })
+		assert.equal(Vars.state.rules.waveTeam:rules().buildAi, false)
+		assert.equal(Vars.state.rules.waveTeam:rules().cheat, true)
+		assert.equal(world:status().teams, { "sharded", "crux" })
+		-- The rule goes on in its save.
+		local saved = world:save()
+		world:close()
+		load(saved):step(60)
+	end),
+
 	["a map whose tiles are more than its tags say is refused before they are made"] = closing(function()
 		local world = create(small())
 		-- A save whose map region names a size of its own.

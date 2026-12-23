@@ -31,13 +31,16 @@ world:close()
 | `upstream` | The pinned upstream versions (`src/core/Upstream.luau`): `MINDUSTRY_TAG`, `MINDUSTRY_COMMIT`, `ARC_COMMIT` and their repos. |
 | `readPacket(data)` | On a client: what a server's buffer says ("Clients", below). |
 | `createWorld(options)` | Makes a world and starts its game. An option that can't be is an error that says which and why, and leaves nothing behind. |
+| `loadWorld(data, options?)` | Makes a world that goes on where a save left off ("Maps and saves", below). `options` is `{ seed? }`. |
+| `readMap(data)` | What a map's file or a save says of itself, or `nil` and what is wrong with it. |
 
 A Luau VM holds one world at a time, because the port keeps its game in statics, as upstream does. Close one before you
 create the next. The first takes a second or two, for the content; the others only as long as their map (0.07 s for 100 by 100).
 
 ## Options
 
-- `map`: positions are tiles, from 0, and names are upstream's (`"core-shard"`).
+- `map`: a buffer of one of Mindustry's map files ("Maps and saves", below), or what to make one of. Positions are tiles,
+  from 0, and names are upstream's (`"core-shard"`).
   - `width` and `height`: 1 to 800, the longest side upstream's editor makes.
   - `floor`: the floor everywhere (`"stone"`).
   - `ground`: a list of `{ x, y, x2?, y2?, floor?, overlay? }`, a tile or a rectangle each. An ore and the enemies' `"spawn"`
@@ -46,7 +49,8 @@ create the next. The first takes a second or two, for the content; the others on
     counterclockwise. `team` is `"sharded"` unless said. A block that sticks out of the map is refused.
 - `mode`: upstream's `Gamemode`, `"survival"` (the default), `"sandbox"`, `"attack"` or `"pvp"`.
 - `rules`: fields of upstream's `Rules`, set after the mode's: numbers, booleans and strings, `defaultTeam` and `waveTeam` by
-  name, and `loadout`, amounts by item. The waves are upstream's default ones.
+  name, `loadout`, amounts by item, and `teams`, a team's own rules by its name
+  (`{ crux = { buildAi = false } }`, upstream's `TeamRule`). The waves are upstream's default ones, or the map file's.
 - `planets`: the planets whose content the world allows. Blocks and units that none of them has are banned: nobody can build
   or make one. What the map itself puts down isn't checked. Every planet's content if nil.
 - `seed`: a whole number, 0 to 4294967295 (1). The same seed, options and steps give the same game.
@@ -64,6 +68,7 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 | `status()` | `tick`, `wave`, `waveCountdown` (ticks), `enemies`, `gameOver`, `paused`, `units`, `buildings`, and `teams`, those with a core. |
 | `events()` | What happened since the last call, in order. |
 | `hash()` | A string that stands for the whole state. Worlds with the same one are the same game, and stay so if stepped alike. |
+| `save()` | The game now, as a buffer of a file that `loadWorld` and Mindustry read ("Maps and saves", below). |
 | `isClosed()`, `close()` | Ends the world. Every other method errors from then on. |
 
 Events have a `type` and the `tick` they came in:
@@ -76,6 +81,34 @@ Events have a `type` and the `tick` they came in:
 - `roundOver`, once a world: the `winner`, the `wave`, and `placements`, a list of places from first to last, each a list of
   teams. After the winner come the teams that still have a core, then those that are out, the last to go first. Teams that
   went in the same tick share a place. The world can still be stepped.
+
+## Maps and saves
+
+Mindustry's maps and saves are one format, `.msav`, and the API takes and gives a file as a buffer of its bytes.
+
+```lua
+local info, why = Rodustry.readMap(data)
+local world = Rodustry.createWorld({ map = data, mode = "attack", seed = 42 })
+local saved = world:save()
+world:close()
+world = Rodustry.loadWorld(saved, { seed = 43 })
+```
+
+- `readMap` gives `name?`, `author?`, `description?`, `width`, `height`, `wave`, `version` (the format's) and `build` (the
+  game's that wrote it, -1 if unsaid). It reads only the file's head, so a file it can read may still be one that no world
+  can be made of. The texts are whoever's who made the map: filter them before anyone sees them. It works with a world
+  open or without.
+- `createWorld` starts a map as upstream's server hosts it: the map's own rules and waves, then the mode's, then `rules`.
+  What the map's filters make (ores, scrap) depends on the seed.
+- `save` changes nothing in the game. What a file holds is what upstream's does: tiles, buildings, units, rules, the wave,
+  fires, puddles, weather. It holds no players, bullets or random state. So a world that is loaded goes on from the same
+  place, but isn't the same to the bit as one that was never saved. The same save and seed always go on alike.
+- Players aren't in a world that was loaded until they join again.
+- A file that can't be read, is larger than 800 a side, or has no core (a map) is an error that says so and leaves nothing
+  behind. The size is checked as the tiles are read, whatever the file's head says. Nothing bounds how many buildings and
+  units a file has within that, so give players' own files a limit of their own.
+- Some of Mindustry's maps have a team that builds its own bases (`buildAi`), out of the game's `basepartnames` and
+  `baseparts/`. Where the host doesn't serve them, such a map is refused, unless a rule turns that off.
 
 ## Players
 
@@ -172,7 +205,6 @@ What to count on:
 
 ## To come
 
-- Loading and saving a world, and maps from Mindustry's files (the saves lanes' `SaveIO`).
 - A player's plans shown to their team (`clientPlanSnapshot`), and menus built by a server (`menuBuilderChoose`).
 - Deltas inside the snapshots' buffers.
 - Appearance: a skin id and a name-style id per unit, building and player, which the renderer reads.
