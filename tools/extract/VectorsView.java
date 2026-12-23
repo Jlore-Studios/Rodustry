@@ -2827,7 +2827,7 @@ public class VectorsView{
             region.pixmapRegion = new PixmapRegion(images.get(texture.toString(), () -> image(texture.width, texture.height, seed(texture.toString()), 1)), region.getX(), region.getY(), region.width, region.height);
         }
         StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
-        ContentType[] types = {ContentType.item, ContentType.liquid, ContentType.status, ContentType.sector, ContentType.block};
+        ContentType[] types = {ContentType.item, ContentType.liquid, ContentType.status, ContentType.sector, ContentType.block, ContentType.unit};
         // All of them first: a shallow liquid takes its icons from other floors' regions.
         for(ContentType type : types){
             for(Content c : Vars.content.getBy(type)){

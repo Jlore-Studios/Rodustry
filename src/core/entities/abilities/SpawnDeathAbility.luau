@@ -1,13 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/SpawnDeathAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the constructors are one new.
 
 -- Spawns a certain amount of units upon death.
 --
 -- The translation: SpawnDeathAbility(unit, amount, spread) and SpawnDeathAbility() are
 -- new(unit?, amount?, spread?).
---
--- Partial (port/status.json), each missing path erroring "not yet ported": addStats (Ability's, which errors the same way).
 local Ability = require("./Ability")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
@@ -43,6 +41,13 @@ function SpawnDeathAbility.new(unit: any?, amount: number?, spread: number?): Sp
 	local self = setmetatable({}, SpawnDeathAbility)
 	SpawnDeathAbility.construct(self, unit, amount, spread)
 	return self
+end
+
+function SpawnDeathAbility.addStats(self: SpawnDeathAbility, t: any)
+	Ability.addStats(self, t)
+	local amount = if self.randAmount > 0 then `{self.amount}x-{self.amount + self.randAmount}` else `{self.amount}`
+	local unit = self.unit
+	t:add(`[stat]{amount}x[] {if unit:hasEmoji() then unit:emoji() else ""}[stat]{unit.localizedName}`)
 end
 
 function SpawnDeathAbility.death(self: SpawnDeathAbility, unit: any)

@@ -460,9 +460,12 @@ function Floor.drawBlended(self: Floor, tile: any, checkId: boolean)
 	end
 end
 
+local OreBlock: any = nil
 function Floor.realBlendId(self: Floor, tile: any): number
 	-- OreBlock is a Floor, so it can't load before this module: on first use.
-	local OreBlock = (require :: any)("./OreBlock")
+	if OreBlock == nil then
+		OreBlock = (require :: any)("./OreBlock")
+	end
 	if tile:floor().isLiquid and not tile:overlay():isAir() and not OreBlock.instanceOf(tile:overlay()) then
 		return Num.int32(-Integer.bor(tile:overlay().blendId, Integer.shl(tile:floor().blendId, 15)))
 	end
