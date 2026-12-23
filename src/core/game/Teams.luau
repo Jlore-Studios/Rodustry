@@ -277,8 +277,12 @@ function Teams.updateTeamStats(self: Teams)
 	-- those that team:data() asks
 	local teams = state.teams
 
+	local map = teams.map
 	for i, team in Team.all do
-		local data = teams:get(team)
+		local data = map[i]
+		if data == nil then
+			data = teams:get(team)
+		end
 		datas[i] = data
 
 		data.presentFlag = data.buildings.size > 0
@@ -353,8 +357,10 @@ function Teams.updateTeamStats(self: Teams)
 
 	-- update presence of each team.
 	local rules = state.rules
+	local waves = if rules.waves then waveTeam else nil
 	for _, data in datas do
-		if data.presentFlag or isActive(data, rules) then
+		-- One with units or buildings is present, so of what isActive asks two are left.
+		if data.presentFlag or data.team == waves or data.cores.size > 0 then
 			self.present:add(data)
 		end
 	end
