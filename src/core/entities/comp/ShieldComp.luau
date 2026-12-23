@@ -40,9 +40,18 @@ ShieldComp.component = {
 	replace = { damage = true, damagePierce = true, damageArmorMult = true },
 }
 
+-- Vars needs the content, which needs this module's users, so it is required on first use.
+local varsModule: any = nil
+local function vars(): any
+	if varsModule == nil then
+		varsModule = (require :: any)("../../Vars")
+	end
+	return varsModule
+end
+
 -- What rawDamage takes from an amount that is past armor: the unit's own and its team's health multipliers.
 local function scaled(entity: any, amount: number): number
-	local rules = ((require :: any)("../../Vars")).state.rules
+	local rules = vars().state.rules
 	return f32(f32(amount / entity.healthMultiplier) / Rules.unitHealth(rules, entity.team))
 end
 

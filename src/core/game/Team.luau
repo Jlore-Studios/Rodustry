@@ -43,8 +43,12 @@ local function notPorted(what: string): never
 end
 
 -- Vars, on first use: Vars requires Rules, which requires this module.
+local varsModule: any = nil
 local function state(): any
-	return (require :: any)("../Vars").state
+	if varsModule == nil then
+		varsModule = (require :: any)("../Vars")
+	end
+	return varsModule.state
 end
 
 -- state.teams, which GameState doesn't have until Teams is ported.
