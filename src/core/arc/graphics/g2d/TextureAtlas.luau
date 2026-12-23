@@ -147,17 +147,11 @@ export type TextureAtlasData = any
 local FILTERS = JavaEnum.values(Texture.TextureFilter)
 local WRAPS = JavaEnum.values(Texture.TextureWrap)
 
-function TextureAtlasData.new(packFile: any?, imagesDir: any?, flip: boolean?): TextureAtlasData
-	local self: any = setmetatable({}, TextureAtlasData)
-	self.pages = Seq.new()
-	self.regions = Seq.new()
-	if packFile == nil then
-		return self
-	end
+local function readPack(self: any, packFile: any, imagesDir: any, flip: boolean)
 	local read = packFile:reads()
 	for _, b in TextureAtlasData.formatHeader do
 		if read:b() ~= b then
-			error("ArcRuntimeException: Invalid binary header. Have you re-packed sprites?", 2)
+			error("IOException: Invalid binary header. Have you re-packed sprites?", 0)
 		end
 	end
 	-- discard version
@@ -165,7 +159,7 @@ function TextureAtlasData.new(packFile: any?, imagesDir: any?, flip: boolean?): 
 
 	while read:checkEOF() ~= -1 do
 		local image = read:str()
-		local file = (imagesDir :: any):child(image)
+		local file = imagesDir:child(image)
 
 		local pageWidth, pageHeight = read:s(), read:s()
 
@@ -199,7 +193,7 @@ function TextureAtlasData.new(packFile: any?, imagesDir: any?, flip: boolean?): 
 				originalWidth = 0,
 				originalHeight = 0,
 				rotate = false,
-				flip = flip == true,
+				flip = flip,
 			}
 
 			-- offsets
@@ -224,6 +218,19 @@ function TextureAtlasData.new(packFile: any?, imagesDir: any?, flip: boolean?): 
 		end
 	end
 	read:close()
+end
+
+function TextureAtlasData.new(packFile: any?, imagesDir: any?, flip: boolean?): TextureAtlasData
+	local self: any = setmetatable({}, TextureAtlasData)
+	self.pages = Seq.new()
+	self.regions = Seq.new()
+	if packFile == nil then
+		return self
+	end
+	local ok = pcall(readPack, self, packFile, imagesDir, flip == true)
+	if not ok then
+		error(`ArcRuntimeException: Error reading pack file: {(packFile :: any):toString()}`, 0)
+	end
 	return self
 end
 
