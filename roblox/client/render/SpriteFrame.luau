@@ -9,7 +9,7 @@
 --   - Additive blending draws as normal blending.
 --   - A quad's four colors become their average. A quad of a texture that isn't quite a rectangle, as a tree that sways,
 --     shows it on the nearest one, and any other shows no texture.
---   - A turned sprite at a scissor's edge isn't cut: it shows if its middle is inside.
+--   - A turned image at a scissor's edge isn't cut: it shows if its middle is inside.
 --   - Without lights (Options), lights don't light: the dark is one rectangle in lightEnd's ambient color.
 --   - A buffer as large as the screen isn't one: what is drawn into it shows at once, as faint as the shader that would
 --     have shown it makes it (fades). With an edge around it (edges), its plain shapes are as one (Shields).
@@ -457,6 +457,55 @@ local function objectPool(
 	return pool
 end
 
+-- Cuts a turned rectangle, such as a line, to a scissor by its length: what of its middle line is inside stays. Its ends
+-- stay square, so a corner can stand out by half its thickness.
+local function shortened(
+	clip: { number },
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	rotation: number
+): (boolean, number, number, number, number)
+	local quarter = math.round(rotation / 90)
+	if math.abs(rotation - quarter * 90) < 1e-3 then
+		-- Its sides are the box's.
+		local over = quarter % 2 == 1
+		local halfX, halfY = (if over then height else width) / 2, (if over then width else height) / 2
+		local left, bottom = math.max(x - halfX, clip[1]), math.max(y - halfY, clip[2])
+		local right, top = math.min(x + halfX, clip[3]), math.min(y + halfY, clip[4])
+		if right <= left or top <= bottom then
+			return false, x, y, width, height
+		end
+		local wide, high = right - left, top - bottom
+		return true, (left + right) / 2, (bottom + top) / 2, if over then high else wide, if over then wide else high
+	end
+	local long = width >= height
+	local angle = math.rad(if long then rotation else rotation + 90)
+	local dx, dy = math.cos(angle), math.sin(angle)
+	local half = (if long then width else height) / 2
+	local from, to = -half, half
+	for axis = 1, 2 do
+		local at, along = if axis == 1 then x else y, if axis == 1 then dx else dy
+		local low, high = clip[axis] - at, clip[axis + 2] - at
+		if math.abs(along) < 1e-9 then
+			if low > 0 or high < 0 then
+				return false, x, y, width, height
+			end
+		else
+			local a, b = low / along, high / along
+			from, to = math.max(from, math.min(a, b)), math.min(to, math.max(a, b))
+		end
+	end
+	if to <= from then
+		return false, x, y, width, height
+	elseif from == -half and to == half then
+		return true, x, y, width, height
+	end
+	local middle, length = (from + to) / 2, to - from
+	return true, x + dx * middle, y + dy * middle, if long then length else width, if long then height else length
+end
+
 -- Cuts a sprite to the scissor, before its level is asked for. False if nothing is left of it. Otherwise its box, smaller
 -- for a plain rectangle, whose image has no part to lose.
 local function clipped(
@@ -474,6 +523,9 @@ local function clipped(
 		return true, x, y, width, height
 	end
 	local clip = self.clip
+	if kind == "rect" and rotation % 360 ~= 0 then
+		return shortened(clip, x, y, width, height, rotation)
+	end
 	if rotation % 360 ~= 0 or kind == "triangle" or (kind ~= "rect" and self.backend.setCut == nil) then
 		return x >= clip[1] and x <= clip[3] and y >= clip[2] and y <= clip[4], x, y, width, height
 	end
@@ -623,8 +675,9 @@ local function tiled(
 	if flipY then
 		top = -math.max(v, v2)
 	end
-	-- A scissor makes it smaller, as it does a plain rectangle.
-	local shown, newX, newY, newWidth, newHeight = clipped(self, "rect", x, y, width, height, rotation)
+	-- A scissor makes it smaller, as it does a plain rectangle. Turned, it stays whole or goes, as an image does.
+	local kind = if rotation % 360 == 0 then "rect" else "image"
+	local shown, newX, newY, newWidth, newHeight = clipped(self, kind, x, y, width, height, rotation)
 	if not shown then
 		return
 	end
@@ -1524,6 +1577,13 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 	if rect == nil and plain then
 		rect = Shapes.strip(x1, y1, x2, y2, x3, y3, x4, y4)
 	end
+	if rect == nil and plain then
+		local ends = {}
+		rect = Shapes.bar(ends, x1, y1, x2, y2, x3, y3, x4, y4)
+		if rect ~= nil then
+			self:shape(ends, color, alpha)
+		end
+	end
 	local look = if list.looked then list:look(i) else nil
 	local texture = dressed(self, look, list:source(i))
 	if rect ~= nil and not plain and texture ~= nil and repeated(texture, u1, v1, u3, v3) then
@@ -1570,19 +1630,36 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 		return
 	end
 
-	-- One level for all of its triangles, which don't cover each other.
-	local triangles = self.triangles
+	self:shape({ { x1, y1, x2, y2, x3, y3, x4, y4 } }, color, alpha)
+end
+
+-- Convex shapes that don't cover each other, each of its points as x, y after x, y: one level for all of their triangles.
+function SpriteFrame.shape(self: SpriteFrame, shapes: { { number } }, color: number, alpha: number)
+	local triangles, clip = self.triangles, self.clip
 	table.clear(triangles)
-	Shapes.quad(triangles, x1, y1, x2, y2, x3, y3, x4, y4)
+	local left, bottom, right, top = math.huge, math.huge, -math.huge, -math.huge
+	for _, points in shapes do
+		local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
+		for n = 1, #points, 2 do
+			minX, maxX = math.min(minX, points[n]), math.max(maxX, points[n])
+			minY, maxY = math.min(minY, points[n + 1]), math.max(maxY, points[n + 1])
+		end
+		left, bottom = math.min(left, minX), math.min(bottom, minY)
+		right, top = math.max(right, maxX), math.max(top, maxY)
+		if self.scissored and (minX < clip[1] or minY < clip[2] or maxX > clip[3] or maxY > clip[4]) then
+			points = Shapes.within(points, clip)
+		end
+		for n = 5, #points, 2 do
+			Shapes.triangle(triangles, points[1], points[2], points[n - 2], points[n - 1], points[n], points[n + 1])
+		end
+	end
 	if #triangles == 0 then
 		return
 	end
-	local level = self.levels:place(centerX, centerY, maxX - minX, maxY - minY, 0)
-	local wedges = poolOf(self, "\0triangle", "triangle", nil, 0, 0, 1, 1)
+	local level = self.levels:place((left + right) / 2, (bottom + top) / 2, right - left, top - bottom, 0)
+	local pool = poolOf(self, "\0triangle", "triangle", nil, 0, 0, 1, 1)
 	for _, t in triangles do
-		if clipped(self, "triangle", t.x, t.y, t.width, t.height, t.rotation) then
-			show(self, wedges, t.x, t.y, level, t.rotation % 360, t.width, t.height, false, t.flipped, color, alpha)
-		end
+		show(self, pool, t.x, t.y, level, t.rotation % 360, t.width, t.height, false, t.flipped, color, alpha)
 	end
 end
 

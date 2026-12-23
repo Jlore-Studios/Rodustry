@@ -134,8 +134,8 @@ save format, the world's loading or `NetworkIO`.
 
 - `src/core/ctype`: `Content`, `ContentType`, `MappableContent`, `UnlockableContent`.
 - `src/core/logic`: every module that has a Java file, `LogicIO` against the class upstream generates (every statement's
-  fields, their order and types compared by a script). `EditorUi` and `DisplayCmd` have no Java
-  file of their own and were only skimmed, and `LogicIds` is generated.
+  fields, their order and types compared by a script). `DisplayCmd` has no Java
+  file of its own and was only skimmed, and `LogicIds` is generated.
 
 What differed, each fixed, with a test that failed before:
 
@@ -155,8 +155,6 @@ Loop 2 on `train/1223-1900` at 79ab2184 with this slice: 4,727 tests, 168 parity
 
 Seen and left as it is:
 
-- `LogicDialog` and `LCanvas` are view-models, so sounds, tooltips' touches, culling and the message for an empty list of sounds
-  (which can't be empty) aren't there. `systems` decided that.
 - A layout also runs when only the jumps' heights are to be done again. Java waits for the next change of the layout. The
   heights are the same.
 - `parseColor` with letters outside ASCII gives Java's colors: it counts chars, not bytes. The vectors keep that.

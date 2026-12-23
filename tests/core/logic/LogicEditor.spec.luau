@@ -2,42 +2,78 @@
 -- Rodustry: original file (GPL-3.0).
 -- The logic editor against upstream's own (tools/extract/VectorsSystems.java, logiceditor.json). Upstream's LCanvas,
 -- statements and LogicDialog ran in a scene whose styles, icons and text carry their names. The port repeats what was
--- done there, click by click, and must show and hold the same after each: every label, field, button and cell of a
--- statement and its popups, the canvas's layout and arrows, and the program it saves.
+-- done there, click by click, in a scene like it, and must show and hold the same after each: every label, field, button
+-- and cell of a statement and its popups, the canvas's layout and arrows, and the program it saves.
 local assert = require("../../assert")
 local json = require("../../../tools/json")
+local scenes = require("../../scenes")
+local screens = require("../../screens")
 local Align = require("../../../src/core/arc/util/Align")
+local Button = require("../../../src/core/arc/scene/ui/Button")
 local Color = require("../../../src/core/arc/graphics/Color")
 local Core: any = require("../../../src/core/arc/Core")
-local EditorUi = require("../../../src/core/logic/EditorUi")
-local fs = require("@lune/fs")
+local Element = require("../../../src/core/arc/scene/Element")
+local EventType = require("../../../src/core/game/EventType")
+local Events = require("../../../src/core/arc/Events")
+local Font = require("../../../src/core/arc/graphics/g2d/Font")
+local Fonts: any = require("../../../src/core/ui/Fonts")
 local GameState = require("../../../src/core/core/GameState")
 local GlobalVarsDialog = require("../../../src/core/logic/GlobalVarsDialog")
+local Group = require("../../../src/core/arc/scene/Group")
 local I18NBundle = require("../../../src/core/arc/util/I18NBundle")
+local Icon: any = require("../../../src/core/gen/Icon")
+local Image = require("../../../src/core/arc/scene/ui/Image")
+local ImageButton = require("../../../src/core/arc/scene/ui/ImageButton")
+local InputEvent = require("../../../src/core/arc/scene/event/InputEvent")
+local InputListener = require("../../../src/core/arc/scene/event/InputListener")
+local KeyCode = require("../../../src/core/arc/input/KeyCode")
 local LAccess = require("../../../src/core/logic/LAccess")
 local LAssembler = require("../../../src/core/logic/LAssembler")
 local LCanvas = require("../../../src/core/logic/LCanvas")
 local LCategory: any = require("../../../src/core/logic/LCategory")
 local LExecutor = require("../../../src/core/logic/LExecutor")
+local LStatement = require("../../../src/core/logic/LStatement")
+local LStatements = require("../../../src/core/logic/LStatements")
+local LVar = require("../../../src/core/logic/LVar")
+local Label = require("../../../src/core/arc/scene/ui/Label")
+local Lines: any = require("../../../src/core/arc/graphics/g2d/Lines")
 local Log = require("../../../src/core/arc/util/Log")
 local LogicDialog = require("../../../src/core/logic/LogicDialog")
 local LogicFx = require("../../../src/core/logic/LogicFx")
 local LogicIO = require("../../../src/core/logic/LogicIO")
 local LogicOp = require("../../../src/core/logic/LogicOp")
-local LStatement = require("../../../src/core/logic/LStatement")
-local LStatements = require("../../../src/core/logic/LStatements")
-local LVar = require("../../../src/core/logic/LVar")
 local MockSettings: any = require("../../../src/core/arc/mock/MockSettings")
+local Num = require("../../../src/core/java/Num")
+local Obj = require("../../../src/core/java/Obj")
 local ObjectMap = require("../../../src/core/arc/struct/ObjectMap")
 local Rand = require("../../../src/core/arc/math/Rand")
+local Scene = require("../../../src/core/arc/scene/Scene")
+local Scl = require("../../../src/core/arc/scene/ui/layout/Scl")
+local ScrollPane = require("../../../src/core/arc/scene/ui/ScrollPane")
 local Sounds: any = require("../../../src/core/gen/Sounds")
+local Stack = require("../../../src/core/arc/scene/ui/layout/Stack")
 local StringBuilder = require("../../../src/core/java/StringBuilder")
+local Styles: any = require("../../../src/core/ui/Styles")
+local Table = require("../../../src/core/arc/scene/ui/layout/Table")
 local Team = require("../../../src/core/game/Team")
+local Tex: any = require("../../../src/core/gen/Tex")
+local TextArea = require("../../../src/core/arc/scene/ui/TextArea")
+local TextButton = require("../../../src/core/arc/scene/ui/TextButton")
+local TextField = require("../../../src/core/arc/scene/ui/TextField")
+local TextureRegion = require("../../../src/core/arc/graphics/g2d/TextureRegion")
+local TextureRegionDrawable = require("../../../src/core/arc/scene/style/TextureRegionDrawable")
+local Time = require("../../../src/core/arc/util/Time")
+local Tooltip = require("../../../src/core/arc/scene/ui/Tooltip")
 local Vars: any = require("../../../src/core/Vars")
+local WrapTable = require("../../../src/core/arc/scene/ui/layout/WrapTable")
+local fs = require("@lune/fs")
+
+local f32 = Num.f32
 
 -- The file's null, as an array can't hold nil.
 local NULL = {}
 local vectors: any = json.decode(fs.readFile("data/upstream/vectors/logiceditor.json"), { null = NULL })
+local styleVectors: any = json.decode(fs.readFile("data/upstream/vectors/styles.json"))
 
 local scratch = buffer.create(4)
 
@@ -60,37 +96,120 @@ local function unstamps(text: string): { number }
 	return out
 end
 
-local screen = { width = 1300, height = 900 }
 local picking: any, shownColor: any, choosing: any = nil, nil, nil
 local clipboard: string? = nil
+local popup: any = nil
 
--- What the port asks the host for: a window's size, the bundle, settings, and the dialogs of other packages.
+-- What runs after the frame, and running it.
+local posted: { () -> () } = {}
+local function runPosted()
+	while #posted > 0 do
+		table.remove(posted, 1)()
+	end
+end
+
+-- VectorsSystems.Named: a drawable that carries its name.
+local Named: any = setmetatable({}, TextureRegionDrawable)
+Named.__index = Named
+function Named.new(label: string): any
+	local self: any = setmetatable({}, Named)
+	TextureRegionDrawable.construct(self, TextureRegion.new())
+	self.label = label
+	return self
+end
+function Named.imageSize(_self: any): number
+	return 32
+end
+
+-- What content's stand-in icons are of.
+local contentIcons: { [any]: string } = {}
+
+-- The font of VectorsSystems.scene.
+local function font(): any
+	local data = Font.FontData.new()
+	data.capHeight = 13
+	data.lineHeight = 20
+	data.down = -20
+	for c = 32, 126 do
+		local glyph = Font.Glyph.new()
+		glyph.id = c
+		glyph.width = 8
+		glyph.height = 13
+		glyph.xadvance = 9
+		data:setGlyph(c, glyph)
+	end
+	return Font.new(data, Core.atlas:find("white"), false)
+end
+
+-- The styles, icons and images by their names, in a new scene.
+local function standIns()
+	local letters = font()
+	Fonts.outline, Fonts.def = letters, letters
+	for _, module in { Icon, Tex, Styles } do
+		for name, value in table.clone(module) do
+			if type(value) ~= "table" or type(name) ~= "string" or name == "icons" then
+				continue
+			elseif value.draw ~= nil then
+				module[name] = Named.new(name)
+			elseif module == Styles then
+				local class = getmetatable(value)
+				local style = class.new()
+				if value.font ~= nil then
+					style.font = letters
+				end
+				if value.titleFont ~= nil then
+					style.titleFont = letters
+				end
+				style.fontColor, style.titleFontColor = Color.white, Color.white
+				if class == TextField.TextFieldStyle then
+					style.background = Named.new(name)
+				else
+					style.up = Named.new(name)
+				end
+				module[name] = style
+			end
+		end
+	end
+	Core.scene = Scene.new()
+	Tex.loadStyles()
+
+	table.clear(contentIcons)
+	for _, list in
+		{
+			Vars.content:items(),
+			Vars.content:liquids(),
+			Vars.content:units(),
+			Vars.content:blocks(),
+			Vars.content:statusEffects(),
+		}
+	do
+		for _, content in list do
+			content.uiIcon = TextureRegion.new()
+			contentIcons[content.uiIcon] = content.name
+		end
+	end
+end
+
+local function size(width: number, height: number)
+	scenes.screen.width, scenes.screen.height = width, height
+end
+
+-- The window, the bundle, the settings, and the dialogs of other packages.
 local function setUp()
-	screen.width, screen.height = 1300, 900
-	Core.graphics = {
-		getWidth = function()
-			return screen.width
-		end,
-		getHeight = function()
-			return screen.height
-		end,
-		isPortrait = function()
-			return screen.width < screen.height
-		end,
-	}
-	Core.input = nil
+	Scl.setProduct(1)
+	size(1300, 900)
+	table.clear(posted)
+	popup, picking, choosing = nil, nil, nil
 	Core.settings = MockSettings.new()
-	Core.app = {
-		isDesktop = function()
-			return true
-		end,
-		setClipboardText = function(_self: any, text: string)
-			clipboard = text
-		end,
-		getClipboardText = function()
-			return clipboard
-		end,
-	}
+	function scenes.app.post(_self: any, runnable: () -> ())
+		table.insert(posted, runnable)
+	end
+	function scenes.app.setClipboardText(_self: any, text: string)
+		clipboard = text
+	end
+	function scenes.app.getClipboardText(_self: any): string?
+		return clipboard
+	end
 	local properties = ObjectMap.new()
 	for key, text in vectors.bundle do
 		properties:put(key, text)
@@ -101,6 +220,7 @@ local function setUp()
 	Vars.init()
 	Vars.content:createBaseContent()
 	Vars.content:init()
+	standIns()
 	-- A real BlockIndexer would go on listening to the world after the test. Without a world, no block is present.
 	Vars.indexer = {
 		isBlockPresent = function()
@@ -136,11 +256,22 @@ end
 local function editor(test: () -> ()): () -> ()
 	return function()
 		local core, vars = table.clone(Core), table.clone(Vars)
-		local uiButton, none = Sounds.uiButton, Sounds.none
+		local uiButton, none, delta = Sounds.uiButton, Sounds.none, Time.delta
 		local canvas = LCanvas.canvas
-		local ok, message = pcall(function()
-			setUp()
-			test()
+		local ok, message = pcall(screens.loaded, styleVectors, function() end, function()
+			local passed, thrown = true, nil
+			local drop = Events.collect(function()
+				passed, thrown = xpcall(function()
+					setUp()
+					test()
+				end, function(raised: any): any
+					return `{raised}\n{debug.traceback()}`
+				end)
+			end)
+			drop()
+			if not passed then
+				error(thrown, 0)
+			end
 		end)
 		for target, before in { [Core] = core, [Vars] = vars } :: { [any]: any } do
 			for key in table.clone(target) do
@@ -151,7 +282,7 @@ local function editor(test: () -> ()): () -> ()
 			end
 		end
 		LCanvas.canvas = canvas
-		Sounds.uiButton, Sounds.none = uiButton, none;
+		Sounds.uiButton, Sounds.none, Time.delta = uiButton, none, delta;
 		(LStatements :: any).PlaySoundStatement.lastPreview = nil
 		if not ok then
 			error(message, 0)
@@ -165,34 +296,63 @@ local function quote(text: string): string
 	return '"' .. string.gsub(text, '[\\"]', "\\%0") .. '"'
 end
 
-local function number(x: number?): string
-	return if x == nil then "-" else tostring(x)
+local function number(x: any): string
+	return if type(x) == "boolean" then (if x then "1" else "0") elseif x == -math.huge then "-" else tostring(x)
 end
 
-local function drawable(icon: any): string
-	return if icon == nil then "-" elseif type(icon) == "string" then icon else icon.name
+local function numbers(from: any, names: { string }): string
+	local out = {}
+	for i, name in names do
+		out[i] = number(from[name])
+	end
+	return table.concat(out, ",")
 end
+
+local function drawable(d: any): string
+	if d == nil then
+		return "-"
+	end
+	return d.label or contentIcons[d:getRegion()] or "?"
+end
+
+local function tip(e: any): string
+	for _, listener in e:getListeners() do
+		if Obj.instanceOf(listener, Tooltip) then
+			return "^" .. listener.container:getChildren():first():getText()
+		end
+	end
+	return ""
+end
+
+local CELL = {
+	"minWidthField",
+	"minHeightField",
+	"maxWidthField",
+	"maxHeightField",
+	"padTopField",
+	"padLeftField",
+	"padBottomField",
+	"padRightField",
+	"fillXField",
+	"fillYField",
+	"expandXField",
+	"expandYField",
+	"alignField",
+	"colspanField",
+	"uniformXField",
+}
+local MARGINS = { "marginTopField", "marginLeftField", "marginBot", "marginRightField", "alignField" }
 
 local describe: (any) -> string
 
 local function cells(t: any): string
 	local out = {}
-	for i, cell in t.cells do
-		local size = if cell.minWidth == nil
-				and cell.minHeight == nil
-				and cell.maxWidth == nil
-				and cell.maxHeight == nil
-			then "-,-,-,-"
-			else `{number(cell.minWidth)},{number(cell.minHeight)},{number(cell.maxWidth)},{number(cell.maxHeight)}`
-		local text = `{size},{cell.padTopField},{cell.padLeftField},{cell.padBottomField},{cell.padRightField},{cell.fillX},`
-			.. `{cell.fillY},{cell.expandX},{cell.expandY},{cell.alignField},{cell.colspanField},{if cell.uniformXField
-				then 1
-				else 0}`
-		if text == "-,-,-,-,0,0,0,0,0,0,0,0,0,1,0" then
-			text = ""
-		end
-		text = string.gsub(text, ",0,0,0,0,0,1,0$", "*")
-		out[i] = text .. (if cell.endRow then "/ " else " ") .. describe(cell.element) .. ";"
+	for i, cell in t.cells:toArray() do
+		local text = numbers(cell, CELL)
+		text = if text == "-,-,-,-,0,0,0,0,0,0,0,0,0,1,0" then "" else (string.gsub(text, ",0,0,0,0,0,1,0", "*"))
+		-- Whether the row was ended by a layout, not by the statement.
+		local ended = i == t.cells.size and t.implicitEndRow
+		out[i] = text .. (if cell:isEndRow() and not ended then "/ " else " ") .. describe(cell:get()) .. ";"
 	end
 	return "{" .. table.concat(out) .. "}"
 end
@@ -201,87 +361,140 @@ function describe(e: any): string
 	if e == nil then
 		return "none"
 	end
-	local kind = e.kind
 	local out
-	if kind == "imageButton" then
-		out = `imageButton {drawable(e:getIcon())} {e.style} {e.iconSize or 32}`
-	elseif kind == "textButton" then
-		out = `textButton {quote(e.text)}{if e.wrap then " wrap" else ""} {e.style} {drawable(e.icon)}`
-		if e.labelAlign == Align.left then
-			out ..= ` left {number(e.labelPadLeft)}`
+	if Obj.instanceOf(e, LCanvas.JumpButton) then
+		out = "jump"
+	elseif Obj.instanceOf(e, ImageButton) then
+		local style = e:getStyle()
+		out = `imageButton {drawable(style.imageUp)} {drawable(style.up)} {number(e:getImageCell().maxWidthField)}`
+	elseif Obj.instanceOf(e, TextButton) then
+		local first = e:getCells():first():get()
+		local label = e:getLabel()
+		out = `textButton {quote(e:getText())}{if label.wrap then " wrap" else ""} {drawable(e:getStyle().up)} `
+			.. (if Obj.instanceOf(first, Image) then drawable(first:getDrawable()) else "-")
+		if label.labelAlign == Align.left then
+			out ..= ` left {number(e:getLabelCell().padLeftField)}`
 		end
-	elseif kind == "field" or kind == "area" then
-		out = `{kind} {quote(e:getText())} {e.style}`
-	elseif kind == "label" then
-		out = `label {quote(e:getText())} {e.labelAlign} {if e.wrap then 1 else 0}`
-	elseif kind == "image" then
-		out = `image {drawable(e.icon)}`
-	elseif kind == "table" or kind == "button" then
-		local margins = ""
-		if e.marginTopField or e.marginLeftField or e.marginBottomField or e.marginRightField then
-			margins = `{number(e.marginTopField)},{number(e.marginLeftField)},{number(e.marginBottomField)},{number(
-				e.marginRightField
-			)},`
-		end
-		out = (if kind == "button" then "button " .. e.style elseif e.wrapping then "wrap" else "table")
-			.. ` {margins}{e.align}`
+	elseif Obj.instanceOf(e, TextField) then
+		out = `{if Obj.instanceOf(e, TextArea) then "area" else "field"} {quote(e:getText())} `
+			.. drawable(e:getStyle().background)
+	elseif Obj.instanceOf(e, Label) then
+		out = `label {quote(e:getText())} {e.labelAlign} {number(e.wrap)}`
+	elseif Obj.instanceOf(e, Image) then
+		out = `image {drawable(e:getDrawable())}`
+	elseif Obj.instanceOf(e, Table) then
+		out = if Obj.instanceOf(e, Button)
+			then "button " .. drawable(e:getStyle().up)
+			elseif Obj.instanceOf(e, WrapTable) then "wrap"
+			else "table"
+		out ..= " " .. string.gsub(numbers(e, MARGINS), "^%-,%-,%-,%-,", "")
+	elseif Obj.instanceOf(e, Stack) then
+		out = "stack"
 	else
-		out = kind
+		out = "element"
 	end
-	local color = e.color:toString()
-	if color ~= "ffffffff" then
-		out ..= " #" .. color
+	if not e.color:equals(Color.white) then
+		out ..= " #" .. e.color:toString()
 	end
-	if kind == "button" or kind == "textButton" or kind == "imageButton" then
-		out ..= (if e.isChecked then " on" else "") .. (if e:isDisabled() then " off" else "")
+	if Obj.instanceOf(e, Button) and not Obj.instanceOf(e, LCanvas.JumpButton) then
+		out ..= (if e:isChecked() then " on" else "") .. (if e:isDisabled() then " off" else "")
 	end
-	if e.tip ~= nil then
-		out ..= "^" .. e.tip
-	end
-	if kind == "stack" then
+	out ..= tip(e)
+	if Obj.instanceOf(e, Stack) then
 		out ..= "{"
-		for _, child in e.children do
+		for _, child in e:getChildren() do
 			out ..= describe(child)
 		end
 		out ..= "}"
-	elseif kind == "table" or kind == "button" then
+	elseif Obj.instanceOf(e, Table) and not Obj.instanceOf(e, ImageButton) and not Obj.instanceOf(e, TextButton) then
 		out ..= cells(e)
 	end
 	return out
 end
 
-local BUTTONS = { button = true, textButton = true, imageButton = true }
-local FIELDS = { field = true, area = true }
-
--- The elements of these kinds under e, in order.
-local function all(kinds: { [string]: boolean }, e: any): { any }
-	if kinds[e.kind] then
-		return { e }
-	end
-	local out = {}
-	if e.children ~= nil and e.kind ~= "jump" then
-		for _, child in e.children do
-			for _, found in all(kinds, child) do
-				table.insert(out, found)
+-- The elements of this class in e, in order, but for jumps' buttons. Nothing in one is looked at.
+local function all(class: any, e: any): { any }
+	local out: { any } = {}
+	local function visit(at: any)
+		if Obj.instanceOf(at, class) then
+			if class == LCanvas.JumpButton or not Obj.instanceOf(at, LCanvas.JumpButton) then
+				table.insert(out, at)
+			end
+		elseif Obj.instanceOf(at, ScrollPane) then
+			visit(at:getWidget())
+		elseif Obj.instanceOf(at, Group) then
+			for _, child in at:getChildren() do
+				visit(child)
 			end
 		end
 	end
+	visit(e)
 	return out
 end
 
-local function jump(e: any): any
-	if e.kind == "jump" then
-		return e
+-- The body of a statement, which is its second cell, and its title, the first.
+local function body(e: any): any
+	return e:getCells():get(1):get()
+end
+local function titleOf(e: any): any
+	return e:getCells():first():get()
+end
+
+local function onTop(): any
+	return Core.scene.root:getChildren():peek()
+end
+
+-- Takes away all that's over the editor.
+local function closePopup()
+	popup = nil
+	while Core.scene.root:getChildren().size > 1 do
+		onTop():remove()
 	end
-	if e.children ~= nil then
-		for _, child in e.children do
-			local found = jump(child)
-			if found ~= nil then
-				return found
-			end
+end
+
+-- A click on a button, and the popup it opened, or whether it closed the one that was open.
+local function click(button: any)
+	local before = Core.scene.root:getChildren().size
+	button:fireClick()
+	if Core.scene.root:getChildren().size > before then
+		popup = onTop()
+		popup:clearActions()
+	elseif popup ~= nil and popup:hasActions() then
+		popup = nil
+	end
+	if popup == nil then
+		closePopup()
+	end
+end
+
+-- A touch outside the popup, on what lies under it.
+local function hide()
+	for _, listener in Core.scene.root:getChildren():get(1):getListeners() do
+		if Obj.instanceOf(listener, InputListener) then
+			listener:touchDown(InputEvent.new(), 0, 0, 0, KeyCode.mouseLeft)
 		end
 	end
-	return nil
+	assert.truthy(popup:hasActions(), "the popup is still there")
+	closePopup()
+end
+
+-- Puts the dialog that the canvas is in on the scene, or takes it off.
+local function onScene(on: boolean)
+	local root = Core.scene.root
+	local top = LCanvas.canvas
+	while top.parent ~= nil and top.parent ~= root do
+		top = top.parent
+	end
+	root:clearChildren()
+	if on then
+		root:addChild(top)
+	end
+end
+
+local function typed(field: any, text: string)
+	field:setProgrammaticChangeEvents(true)
+	field:setText(text)
+	field:setProgrammaticChangeEvents(false)
 end
 
 -- Where two texts first differ, with what's around it.
@@ -349,43 +562,55 @@ end
 local function replayStatement(session: any, prov: () -> any)
 	local canvas = LCanvas.canvas
 	canvas:clearStatements()
-	canvas:add(prov())
+	canvas:addLStatement(prov())
 	local e = canvas.statements:getChildren():first()
 	assert.equal(e.st.simpleName, session.statement)
 	local heard = soundFiles()
+	onScene(true)
 
 	for i, step in session.steps do
 		local where = `{session.statement} at {session.width}, step {i} {tostring(step[1])} {tostring(step[2])}`
 		local did = step[1]
 		if did == "open" then
-			all(BUTTONS, e.body)[step[2] + 1]:click()
+			click(all(Button, body(e))[step[2] + 1])
+			picking, choosing = nil, nil
 		elseif did == "pick" then
-			all(BUTTONS, canvas.popup.content)[step[2] + 1]:click()
+			click(all(Button, popup)[step[2] + 1])
 		elseif did == "hide" then
-			canvas.popup:hide()
+			hide()
 		elseif did == "type" then
-			all(FIELDS, e.body)[step[2] + 1]:typed(step[3])
+			typed(all(TextField, body(e))[step[2] + 1], step[3])
 		elseif did == "color" then
-			all(BUTTONS, e.body)[step[2] + 1]:click()
+			click(all(Button, body(e))[step[2] + 1])
 			assert.equal(shownColor:toString(), step[3], where)
-			picking(Color.valueOf(step[4]))
+			local consumer = picking
+			picking = nil
+			consumer(Color.valueOf(step[4]))
 		elseif did == "effect" then
-			all(BUTTONS, e.body)[step[2] + 1]:click()
+			click(all(Button, body(e))[step[2] + 1])
 			local entries = {}
 			for _, entry in LogicFx.entries() do
 				table.insert(entries, entry)
 			end
-			choosing(entries[step[3] + 1])
+			local consumer = choosing
+			choosing = nil
+			consumer(entries[step[3] + 1])
 		end
-		canvas:act(0)
+		runPosted()
+		e:act(0)
 
 		local count = #step
 		e.st:saveUI()
 		local code = StringBuilder.new()
 		e.st:write(code)
 		same(code:toString(), step[count], where .. ", its text")
-		same(describe(e.body), state(step[count - 2]), where)
-		local shown = if canvas.popup == nil then nil else describe(canvas.popup.content)
+		local shown: string? = nil
+		if popup ~= nil then
+			local content = popup:getCells():first():get():getWidget()
+			content:act(0)
+			shown = describe(content)
+		end
+		same(describe(body(e)), state(step[count - 2]), where)
 		local want = step[count - 1]
 		if want == NULL then
 			assert.equal(shown, nil, where .. ", its popup")
@@ -393,8 +618,9 @@ local function replayStatement(session: any, prov: () -> any)
 			same(shown or "", state(want), where .. ", its popup")
 		end
 	end
+	onScene(false)
 
-	same(describe(e.cells[1].element), session.title, session.statement .. "'s title")
+	same(describe(titleOf(e)), session.title, session.statement .. "'s title")
 	assert.equal(heard, session.heard or {}, session.statement .. "'s sounds")
 end
 
@@ -408,7 +634,7 @@ local function statements(part: number): () -> ()
 		assert.equal(#vectors.statements, 2 * #provs)
 		for n = part, #vectors.statements - 1, 4 do
 			local round = n // #provs
-			screen.width = vectors.statements[n + 1].width
+			size(vectors.statements[n + 1].width, 900)
 			Core.settings:put("logiclocalization", round == 0 or n % 4 ~= 0)
 			Vars.state.rules.logicUnitBuild = n % 3 ~= 0
 			Vars.state.rules.logicUnitDeconstruct = n % 2 ~= 0
@@ -426,22 +652,72 @@ local function sameEnd(got: string, want: string, where: string)
 	same(got, want, where)
 end
 
+-- Where the canvas shows that a dragged statement will go.
+local function placement(canvas: any): string
+	if canvas.dragging == nil then
+		return ""
+	end
+	local place = ""
+	local drawn = {}
+	Tex.pane = Named.new("pane")
+	function Tex.pane.draw(_self: any, x: number, y: number, width: number, height: number)
+		place = `{stamp(x)} {stamp(y)} {stamp(width)} {stamp(height)}`
+		error(drawn)
+	end
+	local ok, thrown = pcall(function()
+		canvas.statements:draw()
+	end)
+	if not ok and thrown ~= drawn then
+		error(thrown, 0)
+	end
+	return place
+end
+
+-- The line a curve draws.
+local function lineOf(curve: any, ends: { number }): string
+	local points = {}
+	local linePoint = Lines.linePoint
+	function Lines.linePoint(x: number, y: number)
+		table.insert(points, stamp(x))
+		table.insert(points, stamp(y))
+		linePoint(x, y)
+	end
+	local ok, thrown = pcall(function()
+		curve:drawCurve(ends[1], ends[2], ends[3], ends[4])
+	end)
+	Lines.linePoint = linePoint
+	assert.truthy(ok, thrown)
+	return table.concat(points, ",")
+end
+
+-- Lays the canvas out until nothing moves, as VectorsSystems.canvasState does, and looks at all it holds.
 local function checkCanvas(canvas: any, step: any, where: string)
+	runPosted()
 	local layout = canvas.statements
 	local children = layout:getChildren()
-	local i = 0
-	for _, run in string.split(step.heights, " ") do
-		local parts = string.split(run, "*")
-		if parts[2] ~= nil then
-			for _ = 1, tonumber(parts[2]) :: number do
-				children:get(i):setPrefHeight(unstamp(parts[1]))
-				i += 1
-			end
+	local function act()
+		for _, e in children:toArray() do
+			e:act(0)
 		end
 	end
-	assert.equal(i, children.size, where .. ", how many statements")
-	canvas:act(0)
+	for _ = 1, 3 do
+		act()
+		layout:invalidate()
+		layout:validate()
+	end
+	local heights = {}
+	local from = 0
+	for i = 0, children.size - 1 do
+		local height = children:get(i):getPrefHeight()
+		if i + 1 >= children.size or children:get(i + 1):getPrefHeight() ~= height then
+			table.insert(heights, `{stamp(height)}*{i + 1 - from}`)
+			from = i + 1
+		end
+	end
+	same(table.concat(heights, " "), step.heights, where .. ", its statements' heights")
+	layout:invalidate()
 	layout:validate()
+	act()
 
 	same(
 		`{stamp(layout.width)} {stamp(layout.height)} {stamp(canvas.targetWidth)} {layout.insertPosition}`,
@@ -450,67 +726,86 @@ local function checkCanvas(canvas: any, step: any, where: string)
 	)
 	local rows = {}
 	for _, e in children do
-		local title = string.gsub(e.titleLabel:getText(), " ", "_")
+		local title = titleOf(e):getCells()
+		local name = string.gsub(title:first():get():getText(), " ", "_")
 		table.insert(
 			rows,
-			`{e.index}:{stamp(e.y)}:{stamp(e.height)}:{stamp(e.translation.x)}:{stamp(e.translation.y)}:{title}:{e.addressLabel:getText()}`
+			`{e.index}:{stamp(e.y)}:{stamp(e.height)}:{stamp(e.translation.x)}:{stamp(e.translation.y)}:{name}:{title
+				:get(2)
+				:get()
+				:getText()}`
 		)
 	end
 	sameEnd(table.concat(rows, " "), step.rows, where .. ", its rows")
-
-	local place = {}
-	for k, x in { layout:getPlacement() } do
-		place[k] = stamp(x)
-	end
-	same(table.concat(place, " "), step.placement, where .. ", where the dragged one goes")
+	same(placement(canvas), step.placement, where .. ", where the dragged one goes")
 
 	local ends = unstamps(step.ends)
 	local curves = {}
 	for _, curve in layout.jumps:getChildren() do
-		local points = {}
-		for k, x in curve:drawCurve(ends[1], ends[2], ends[3], ends[4]) do
-			points[k] = stamp(x)
-		end
 		table.insert(
 			curves,
-			`{curve.button.elem.index}:{curve.predHeight}:{curve.jumpUIBegin}:{curve.jumpUIEnd}:{if curve.flipped
-				then 1
-				else 0}:{table.concat(points, ",")}`
+			`{curve.button.elem.index}:{curve.predHeight}:{curve.jumpUIBegin}:{curve.jumpUIEnd}:{number(curve.flipped)}:{lineOf(
+				curve,
+				ends
+			)}`
 		)
 	end
 	sameEnd(table.concat(curves, " "), step.curves, where .. ", its jumps")
 	sameEnd(canvas:save(), step.code, where .. ", its program")
 end
 
--- The list of statements to add, as VectorsSystems.adding writes it.
+-- The dialog to add a statement: its list, a line for a category and a line for a button.
 local function adding(dialog: any): string
+	local list = dialog.cont:getCells():first():get():getCells():get(1):get():getWidget()
 	local out = {}
-	for _, cat in dialog.categories do
-		local category = cat.category
-		local icon = if category.icon == nil then "" else drawable(category.icon) .. " "
-		local tip = category:description()
-		table.insert(out, `{icon}= {category:localized()}{if tip == nil then "" else "^" .. tip}\n`)
-		for _, st in cat.statements do
-			local suffix = if st.tip == nil then "" else "^" .. st.tip
-			table.insert(out, `{category.name} {st.name} {st.color:toString()}{suffix}\n`)
+	for _, cell in list:getCells() do
+		local part = cell:get()
+		for _, e in part:getChildren() do
+			if part.name ~= nil then
+				table.insert(out, `{part.name} {e:getText()} {e:getStyle().fontColor:toString()}{tip(e)}\n`)
+			elseif Obj.instanceOf(e, Label) then
+				table.insert(out, `= {e:getText()}{tip(e)}`)
+			else
+				local image = drawable(e:getDrawable())
+				table.insert(out, if image == "whiteui" then "\n" else image .. " ")
+			end
 		end
 	end
 	return table.concat(out)
 end
 
-local TITLE_ADD, TITLE_COPY, TITLE_REMOVE = 4, 5, 6
+-- What LCanvas listens to an element's touches with.
+local function listener(e: any): any
+	for _, l in e:getListeners() do
+		if rawget(l, "touchDragged") ~= nil then
+			return l
+		end
+	end
+	error("no listener")
+end
+
+-- A touch on a button that listens with tapped.
+local function tap(e: any)
+	for _, l in e:getListeners() do
+		if getmetatable(l) == InputListener and rawget(l, "touchDown") ~= nil then
+			l:touchDown(InputEvent.new(), 0, 0, 0, KeyCode.mouseLeft)
+		end
+	end
+end
+
+local TITLE_ADD, TITLE_COPY, TITLE_REMOVE = 3, 4, 5
 
 local function titleButton(e: any, at: number): any
-	return e.cells[1].element.cells[at].element
+	return titleOf(e):getCells():get(at):get()
 end
 
 local function replaySession(session: any, index: number)
 	local dialog = Vars.ui.logic
-	screen.width, screen.height = session.width, 900
+	size(session.width, 900)
 	Vars.state.rules.logicUnitControl = session.unitControl
-	local states = string.split(session.states, " ")
-	Vars.state:set((GameState.State :: any)[states[1]])
-	local seen = { states[1] }
+	local seenStates = string.split(session.states, " ")
+	Vars.state:set((GameState.State :: any)[seenStates[1]])
+	local seen = { seenStates[1] }
 	local function see()
 		table.insert(seen, Vars.state:getState().name)
 	end
@@ -524,10 +819,17 @@ local function replaySession(session: any, index: number)
 	dialog:show(session.code, executor, session.privileged, function(text)
 		result = text
 	end)
+	dialog:clearActions()
 	see()
 
 	local canvas = dialog.canvas
 	local dragged: any, touched: any = nil, nil
+	local event = InputEvent.new()
+	-- A place in the statements' coordinates, in the dragged one's.
+	local function own(text: string): (number, number)
+		local at = unstamps(text)
+		return at[1] - f32(dragged.x + dragged.translation.x), at[2] - f32(dragged.y + dragged.translation.y)
+	end
 	for i, step in session.steps do
 		local did = step.did
 		local where = `session {index}, step {i} {table.concat(did, " ")}`
@@ -542,78 +844,104 @@ local function replaySession(session: any, index: number)
 			if e == nil then
 				dialog:showAddDialog()
 			else
-				titleButton(e, TITLE_ADD):click()
+				titleButton(e, TITLE_ADD):fireClick()
 			end
-			local add = dialog.addDialog
 			if did[3] == "full" then
-				assert.equal(add, nil, where)
+				assert.truthy(onTop() == dialog, where)
 			else
-				add:search(did[3])
-				same(adding(add), state(did[4]), where)
+				runPosted()
+				local box = onTop()
+				assert.truthy(box ~= dialog, where)
+				local outer = box.cont:getCells():first():get()
+				local field = all(TextField, outer:getCells():first():get())[1]
+				field:setProgrammaticChangeEvents(true)
+				field:setText(did[3])
+				same(adding(box), state(did[4]), where)
 				if did[5] == "enter" then
-					add:enter()
-				else
-					local at = did[5]
-					for _, cat in add.categories do
-						if at < #cat.statements then
-							add:add(cat.statements[at + 1].prov)
-							break
+					for _, l in field:getListeners():copy() do
+						if getmetatable(l) == InputListener and rawget(l, "keyDown") ~= nil then
+							l:keyDown(InputEvent.new(), KeyCode.enter)
 						end
-						at -= #cat.statements
 					end
-					assert.equal(dialog.addDialog, nil, where)
+				else
+					all(Button, outer:getCells():get(1):get())[did[5] + 1]:fireClick()
 				end
-				dialog.addDialog = nil
+				box:hide(nil)
 			end
 		elseif what == "remove" then
-			titleButton(e, TITLE_REMOVE):click()
+			titleButton(e, TITLE_REMOVE):fireClick()
 		elseif what == "copy" then
-			titleButton(e, TITLE_COPY):click()
+			tap(titleButton(e, TITLE_COPY))
 		elseif what == "down" then
 			dragged = e
-			local at = unstamps(did[3])
-			assert.truthy(e:touchDown(at[1], at[2]), where)
+			local x, y = own(did[3])
+			event.targetActor = titleOf(e)
+			assert.truthy(listener(titleOf(e)):touchDown(event, x, y, 0, KeyCode.mouseLeft), where)
 		elseif what == "dragged" then
-			local at = unstamps(did[2])
-			dragged:touchDragged(at[1], at[2])
+			local x, y = own(did[2])
+			listener(titleOf(dragged)):touchDragged(event, x, y, 0)
 		elseif what == "up" then
-			dragged:touchUp()
+			listener(titleOf(dragged)):touchUp(event, 0, 0, 0, KeyCode.mouseLeft)
 		elseif what == "jumpdown" then
-			touched = jump(e)
-			assert.truthy(touched:touchDown(3, 4), where)
+			touched = all(LCanvas.JumpButton, e)[1]
+			assert.truthy(listener(touched):touchDown(nil, 3, 4, 0, KeyCode.mouseLeft), where)
 		elseif what == "jumpup" then
-			canvas.hovered = if did[3] == -1 then nil else children:get(did[3])
-			touched:touchUp()
-			canvas.hovered = nil
+			canvas.hoveredField = if did[3] == -1 then nil else children:get(did[3])
+			listener(touched):touchUp(nil, 3, 4, 0, KeyCode.mouseLeft)
+			canvas.hoveredField = nil
 		elseif what == "resize" then
-			screen.width, screen.height = did[2], did[3]
-			dialog:resize()
+			size(did[2], did[3])
+			Events.fire(EventType.ResizeEvent.new())
 		end
 		checkCanvas(canvas, step, where)
 	end
 
 	if not Vars.state:isMenu() then
 		assert.truthy(dialog:shouldShowVariables())
-		dialog:setVariablesShown(true)
+		dialog.buttons:find("variables"):fireClick()
 		see()
+		local box = onTop()
+		local pane = box.cont:getCells():first():get():getWidget()
+		pane:act(1)
+		local labels, images = all(Label, pane), all(Image, pane)
 		local variables = {}
-		for _, s in dialog:variables() do
-			local color = LogicDialog.typeColor(s, Color.new())
-			table.insert(
-				variables,
-				{ ` {s.name} `, LogicDialog.valueText(s), ` {LogicDialog.typeName(s)} `, color:toString() }
-			)
+		for i = 0, #labels // 3 - 1 do
+			variables[i + 1] = {
+				labels[i * 3 + 1]:getText(),
+				labels[i * 3 + 2]:getText(),
+				labels[i * 3 + 3]:getText(),
+				images[i * 5 + 5].color:toString(),
+			}
 		end
 		assert.equal(variables, session.variables)
-		dialog:setVariablesShown(false)
+		box:hide()
+		box:remove()
 		see()
 	else
 		assert.equal(dialog:shouldShowVariables(), false)
 	end
 	dialog:hide()
 	see()
-	assert.equal(seen, states)
+	dialog:remove()
+	Core.scene.root:clearChildren()
+	assert.equal(seen, seenStates)
 	assert.equal(result, if session.result == NULL then nil else session.result)
+end
+
+-- Clicks the nth button of the edit menu, from 1.
+local function editButton(n: number)
+	Vars.ui.logic.buttons:find("edit"):fireClick()
+	all(Button, onTop().cont)[n]:fireClick()
+end
+
+-- Lets frames pass, each of a delta of 1.
+local function frames(count: number)
+	Time.delta = 1
+	for _ = 1, count do
+		runPosted()
+		Core.scene:act(1 / 60)
+		Core.scene:draw()
+	end
 end
 
 return {
@@ -640,15 +968,15 @@ return {
 	end,
 
 	["an element that leaves a table leaves its cell empty"] = function()
-		local t = EditorUi.Table.new()
-		local a, b = EditorUi.Element.new(), EditorUi.Element.new()
+		local t = Table.new()
+		local a, b = Element.new(), Element.new()
 		t:add(a)
 		t:add(b)
 		assert.equal(b:remove(), true)
 		assert.equal(b:remove(), false)
-		assert.equal(#t.cells, 2)
-		assert.truthy(t.cells[1].element == a)
-		assert.equal(t.cells[2].element, nil)
+		assert.equal(t.cells.size, 2)
+		assert.truthy(t.cells:get(0):get() == a)
+		assert.equal(t.cells:get(1):get(), nil)
 	end,
 
 	["kinds of variables"] = editor(function()
@@ -682,14 +1010,11 @@ return {
 	end),
 
 	["the global variables"] = editor(function()
+		local dialog = GlobalVarsDialog.new()
+		dialog:setup()
 		local texts = {}
-		for _, row in GlobalVarsDialog.new():setup() do
-			if row.section ~= nil then
-				table.insert(texts, row.section)
-			else
-				table.insert(texts, ` {row.name} `)
-				table.insert(texts, row.description)
-			end
+		for i, label in all(Label, dialog.cont) do
+			texts[i] = label:getText()
 		end
 		assert.equal(texts, vectors.globals)
 	end),
@@ -701,9 +1026,10 @@ return {
 			return out
 		end
 		canvas:clearStatements()
-		canvas:add((LStatements :: any).PlaySoundStatement.new())
-		all(BUTTONS, canvas.statements:getChildren():first().body)[2]:click()
-		assert.equal(canvas.popup, nil)
+		canvas:addLStatement((LStatements :: any).PlaySoundStatement.new())
+		onScene(true)
+		click(all(Button, body(canvas.statements:getChildren():first()))[2])
+		assert.equal(popup, nil)
 	end),
 
 	["a program that can't be read is logged, and the canvas left empty"] = editor(function()
@@ -730,26 +1056,57 @@ return {
 		local function done(text: string)
 			table.insert(results, text)
 		end
+		local confirmed, shown = 0, nil
+		function Vars.ui.showConfirm(_self: any, text: string, run: () -> ())
+			assert.equal(text, "@logic.clear.confirm")
+			confirmed += 1
+			run()
+		end
+		function Vars.ui.showException(_self: any, thrown: any)
+			shown = thrown
+		end
+		local input: any = nil
+		function Vars.ui.showTextInput(_self: any, ...: any)
+			input = { ... }
+		end
+		local editing = false
+		Vars.ui.editor = {
+			isShown = function()
+				return editing
+			end,
+		}
+
 		dialog:show("set x 1\n", nil, false, done)
 		dialog:hide()
 		assert.equal(#results, 0, "an unchanged program isn't sent")
 		dialog:show("set x 1\n", nil, false, done)
-		dialog:restart()
+		editButton(4)
 		assert.equal(results, { "set x 1\n" })
 
 		dialog:show("set x 1\n", nil, false, done)
-		dialog:copyClipboard()
+		editButton(2)
 		assert.equal(clipboard, "set x 1\n")
 		clipboard = "end\nend\n"
-		dialog:loadClipboard()
+		editButton(3)
 		assert.equal(dialog.canvas:save(), "end\nend\n")
-		dialog.canvas:clearStatements()
+		clipboard = 'print "open'
+		editButton(3)
+		assert.truthy(shown ~= nil)
+		editButton(1)
+		assert.equal(confirmed, 1)
 		assert.equal(dialog.canvas:save(), "")
-		assert.equal(dialog:canEditName(), false)
+		clipboard = nil
+		dialog.buttons:find("edit"):fireClick()
+		onTop():act(0)
+		assert.equal(all(Button, onTop().cont)[3]:isDisabled(), true, "nothing to load")
 		dialog:hide()
+
+		local function choices(): number
+			dialog.buttons:find("edit"):fireClick()
+			return #all(Button, onTop().cont)
+		end
 		dialog:show("", { build = {}, vars = {} }, false, done)
-		assert.equal(dialog:canEditName(), false)
-		dialog:editName("base")
+		assert.equal(choices(), 4, "no name without privileges")
 		dialog:hide()
 
 		local configured = {}
@@ -760,8 +1117,13 @@ return {
 			tag = nil :: string?,
 		}
 		dialog:show("", { build = build, vars = {} }, true, done)
-		assert.truthy(dialog:canEditName())
-		dialog:editName("base")
+		editing = true
+		assert.equal(choices(), 4, "no name in the editor")
+		editing = false
+		assert.equal(choices(), 5)
+		editButton(1)
+		assert.equal({ input[2], input[3], input[4] }, { "@editor.name", 32, "" })
+		input[5]("base")
 		assert.equal(configured, { "base" })
 		assert.equal(build.tag, "base")
 		dialog:hide()
@@ -801,7 +1163,7 @@ return {
 		assert.equal(build.code, "end\n")
 
 		build:showEditDialog(true)
-		dialog:restart()
+		editButton(4)
 		assert.equal(configured[2][2], true, "as the editor, while it is configured")
 		assert.equal(Vars.state.rules.editor, false)
 
@@ -823,45 +1185,76 @@ return {
 	end),
 
 	["a drag near the canvas's edge scrolls it"] = editor(function()
-		local canvas = LCanvas.canvas
-		local mouse = 50
-		Core.input = {
-			isTouched = function()
-				return true
-			end,
-			mouseY = function()
-				return mouse
-			end,
-		}
-		canvas.pane.maxY = 20
-		canvas:act(1)
-		assert.equal(canvas.pane.scrollY, 15)
-		canvas:act(1)
-		assert.equal(canvas.pane.scrollY, 20, "no further than the end")
-		mouse = 450
-		canvas:act(1)
-		assert.equal(canvas.pane.scrollY, 20, "not from the middle")
-		mouse = 880
-		canvas:act(1)
-		assert.equal(canvas.pane.scrollY, 5)
+		local dialog = Vars.ui.logic
+		dialog:show(string.rep("end\n", 40), nil, false, function() end)
+		frames(4)
+		local canvas = dialog.canvas
+		local pane = canvas.paneField
+		scenes.pointer.touched[0] = true
+		scenes.pointer.y = 80
+		canvas:act(0)
+		assert.equal(pane:getScrollY(), 15)
+		pane:setScrollY(pane:getMaxY() - 5)
+		canvas:act(0)
+		assert.equal(pane:getScrollY(), pane:getMaxY(), "no further than the end")
+		scenes.pointer.y = 450
+		canvas:act(0)
+		assert.equal(pane:getScrollY(), pane:getMaxY(), "not from the middle")
+		scenes.pointer.y = 880
+		canvas:act(0)
+		assert.equal(pane:getScrollY(), pane:getMaxY() - 15)
 	end),
 
 	["a popup goes with its statement"] = editor(function()
 		local canvas = LCanvas.canvas
-		canvas:add(LStatements.OperationStatement.new())
+		canvas:addLStatement(LStatements.OperationStatement.new())
+		onScene(true)
 		local e = canvas.statements:getChildren():first()
 		local hidden = 0
-		LStatement.showSelectTable(all(BUTTONS, e.body)[1], function(t: any)
+		LStatement.showSelectTable(all(Button, body(e))[1], function(t: any)
 			t:add("text")
 		end, function()
 			hidden += 1
 		end)
-		assert.equal(canvas.popup.content.kind, (EditorUi.Table.new() :: any).kind)
-		canvas:act(0)
+		local children = Core.scene.root:getChildren()
+		assert.equal(children.size, 3)
+		frames(1)
+		runPosted()
 		assert.equal(hidden, 0)
 		e:remove()
-		canvas:act(0)
+		frames(1)
+		runPosted()
 		assert.equal(hidden, 1)
-		assert.equal(canvas.popup, nil)
+		assert.equal(children.size, 1)
+	end),
+
+	["a popup stays out of the scene's margins"] = editor(function()
+		local canvas = LCanvas.canvas
+		canvas:addLStatement(LStatements.OperationStatement.new())
+		onScene(true)
+		local scene = Core.scene
+		local op = all(Button, body(canvas.statements:getChildren():first()))[1]
+		local function top(rows: number): (number, number)
+			LStatement.showSelectTable(op, function(t: any)
+				for _ = 1, rows do
+					t:add("text"):height(38):row()
+				end
+			end)
+			frames(3)
+			local popup_ = onTop()
+			local at, low = popup_:getY(Align.top), popup_:getY(Align.bottom)
+			closePopup()
+			return at, low
+		end
+		size(1300, 400)
+		scene:resize(1300, 400)
+		-- As upstream, without margins: the whole screen.
+		local high, low = top(20)
+		assert.equal({ high, low }, { 400, 0 })
+		scene.marginTop, scene.marginBottom = 58, 10
+		high, low = top(20)
+		assert.equal({ high, low }, { 342, 10 })
+		high, low = top(8)
+		assert.truthy(high <= 342 and low >= 10)
 	end),
 }

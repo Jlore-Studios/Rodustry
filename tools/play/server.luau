@@ -32,7 +32,9 @@ end
 local game_: any
 local texts = server
 	.load("roblox/server/Texts")
-	.new(server.load("roblox/server/TextFilter").new(), it.clock, function() end)
+	.new(server.load("roblox/server/TextFilter").new(), it.clock, function(player: any, why: string, intent: any)
+		game_:refuse(player, why, intent)
+	end)
 local link = server.load("roblox/server/Link").new(function(player: any, intent: buffer)
 	game_:take(player, intent)
 end, it.clock)
