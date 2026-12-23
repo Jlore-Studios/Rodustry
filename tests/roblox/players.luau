@@ -77,6 +77,8 @@ export type Player = {
 	saving: boolean,
 	changes: { buffer },
 	packs: { [string]: any },
+	-- Why they were sent out of the place, if they were.
+	kicked: string?,
 }
 
 -- Roblox with a window of 200 by 100, whose top bar takes 10.

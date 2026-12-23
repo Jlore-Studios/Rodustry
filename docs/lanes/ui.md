@@ -290,6 +290,13 @@ See [LANES.md](../LANES.md).
   - Not covered: letters drawn one at a time (each alone passes any filter), and the texts of a world processor
     (`setmarker`, `message`), which only a map's maker can place.
   - Files of other lanes: `MessageBlock` and `LExecutor` (`systems`).
+- Slice 22, `lane/ui-23-played` (on slice 21 and `lane/arc-17-schematics`): the client played against the server, and what
+  that found.
+  - **A frame that fails no longer stops the game.** Upstream's client closes with a report. Here `HostApplication.step` logs
+    the fault once, forgets the key that led to it, puts the draw lists right (`clean`) and goes on. A fault before the game
+    has loaded, or in 300 frames in a row, sends the player out with a message. In a spec, `shown.frame` raises a frame's
+    fault unless `shown.fails` is set.
+  - Every dialog of `UI.init` is there but `DiscordDialog`, which is skipped.
 
 ## Trying it in Studio
 
@@ -325,7 +332,6 @@ fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their
 
 ## Needs
 
-- `arc`: `SchematicsDialog`, for `UI.init`.
 - `units` or `entities`: `WeaponVectors.spec` fails by itself on train 1223-1700 ("Weapon:502: attempt to call a number
   value"). `Weapon` calls a bullet's `rotation(...)` since e59e348b, as `BulletComp` has it, and the spec's `Probe` still has
   `setRotation`, `getRotation` and a field `rotation`.

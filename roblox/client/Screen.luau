@@ -9,6 +9,7 @@ local Images = require("./render/Images")
 local Scene = require("./render/Scene")
 local ScreenBackend = require("./render/ScreenBackend")
 local SpriteFrame = require("./render/SpriteFrame")
+local clean = require("./clean")
 
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
 local arc = rodustry:WaitForChild("core"):WaitForChild("arc")
@@ -72,6 +73,11 @@ function Screen.frame(self: Screen, draw: () -> ())
 	end)
 	self.sprites:show(list, 0, 0, Core.graphics:getWidth(), Core.graphics:getHeight())
 	list:begin()
+end
+
+-- After a frame that failed.
+function Screen.recover(self: Screen)
+	clean(self.list)
 end
 
 return Screen

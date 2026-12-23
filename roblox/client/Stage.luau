@@ -15,6 +15,7 @@ local PartBackend = require("./render/PartBackend")
 local SpriteFrame = require("./render/SpriteFrame")
 local WorldView = require("./render/WorldView")
 
+local clean = require("./clean")
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
 local arc = rodustry:WaitForChild("core"):WaitForChild("arc")
 local graphics = arc:WaitForChild("graphics")
@@ -88,6 +89,11 @@ function Stage.frame(self: Stage, x: number, y: number, draw: () -> ())
 	assert(sprites, "Stage: no sprites")
 	sprites:show(list, x - width / 2, y - height / 2, x + width / 2, y + height / 2, self.scale)
 	list:begin()
+end
+
+-- After a frame that failed.
+function Stage.recover(self: Stage)
+	clean(self.list)
 end
 
 -- Draws a frame of the game, which Vars.renderer makes, and shows it. A menu has no world: its own picture is the

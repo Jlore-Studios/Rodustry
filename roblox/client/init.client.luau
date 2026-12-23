@@ -30,6 +30,7 @@ local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
 local Events = require(core:WaitForChild("arc"):WaitForChild("Events")) :: any
 local EventType = require(core:WaitForChild("game"):WaitForChild("EventType")) :: any
 local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
+local Vars = require(core:WaitForChild("Vars")) :: any
 
 print(`Rodustry demo client: porting Mindustry {Rodustry.upstream.MINDUSTRY_TAG}`)
 
@@ -98,9 +99,13 @@ local link = Link.new(function(packet: buffer)
 end, { textRefused = Notices.refused, notKept = Notices.notKept })
 provider = HostNet.new(link :: any)
 app:addListener(Launcher.new(stage, screen, provider))
+app.recover = function()
+	stage:recover()
+	screen:recover()
+end
 app:init()
 -- Another round may allow other planets, whose content has packs of its own.
 Events.on(EventType.WorldLoadEvent, getPacks)
 RunService.RenderStepped:Connect(function(seconds: number)
-	app:frame(seconds)
+	app:step(seconds, Vars.clientLoaded)
 end)

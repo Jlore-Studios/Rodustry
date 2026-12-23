@@ -111,7 +111,9 @@ export type Shown = {
 	player: players.Player,
 	hidden: { [string]: boolean },
 	logged: { string },
+	-- Runs frames. One that fails is an error, but where the test has set fails.
 	frame: (count: number) -> (),
+	fails: boolean?,
 	-- Runs frames until the game is loaded.
 	load: () -> (),
 	objects: () -> number,
@@ -156,7 +158,14 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 			rendered, shown.hidden = clients.entry(player)
 			function shown.frame(count: number)
 				for _ = 1, count do
+					local warned = #player.world.warnings
 					rendered.fire(1 / 60)
+					for i = warned + 1, #player.world.warnings do
+						local text = player.world.warnings[i]
+						if not shown.fails and string.find(text, "a frame failed", 1, true) ~= nil then
+							error(text, 0)
+						end
+					end
 				end
 			end
 			function shown.load()
