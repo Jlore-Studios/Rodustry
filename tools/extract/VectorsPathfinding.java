@@ -55,6 +55,7 @@ public class VectorsPathfinding{
         write(dir, "pathspawner", spawner());
         write(dir, "pathcontrol", control());
         write(dir, "pathgroups", groups());
+        write(dir, "pathbases", bases());
     }
 
     static void write(java.nio.file.Path dir, String name, String text) throws Exception{
@@ -1229,5 +1230,121 @@ public class VectorsPathfinding{
                 + "],\"again\":" + floats(group.positions) + "}");
         }
         return "{" + w.json() + ",\"groups\":" + out + "}\n";
+    }
+
+    // BaseRegistry: every base part there is, as Schematics reads it, and how the registry sorts them. BaseBuilderAI: the
+    // way it finds and the parts it plans, tick by tick.
+
+    /** What a config is, if it is content: its name, "" for none, or false. No nulls, which are holes in a Luau array. */
+    static String configName(Object config){
+        return config instanceof mindustry.ctype.UnlockableContent c ? quote(c.name) : config == null ? quote("") : "false";
+    }
+
+    /** A schematic without its configs, so two of the same part look the same. */
+    static String signature(Schematic schem){
+        StringBuilder out = new StringBuilder(schem.width + "," + schem.height);
+        for(Schematic.Stile t : schem.tiles){
+            if(t.block.buildVisibility == BuildVisibility.sandboxOnly) continue;
+            out.append(";").append(t.block.name).append(",").append(t.x).append(",").append(t.y).append(",").append(t.rotation);
+        }
+        return out.toString();
+    }
+
+    static String order(Seq<BaseRegistry.BasePart> parts, ObjectMap<String, Integer> index){
+        StringJoiner out = new StringJoiner(",", "[", "]");
+        for(BaseRegistry.BasePart p : parts){
+            out.add("[" + index.get(signature(p.schematic)) + "," + bits(p.tier) + "," + p.centerX + "," + p.centerY + "," + configName(p.required) + ","
+                + quote(p.core == null ? "" : p.core.name) + "," + p.schematic.tiles.size + "]");
+        }
+        return out.toString();
+    }
+
+    static String bases() throws Exception{
+        String[] names = Core.files.internal("basepartnames").readString().split("\n");
+        Seq<Block> palette = new Seq<>();
+        ObjectMap<String, Integer> index = new ObjectMap<>();
+        StringJoiner parts = new StringJoiner(",\n", "[\n", "\n]");
+        for(int i = 0; i < names.length; i++){
+            Schematic schem = Schematics.read(Core.files.internal("baseparts/" + names[i]));
+            String signature = signature(schem);
+            if(!index.containsKey(signature)) index.put(signature, i);
+            StringJoiner tiles = new StringJoiner(",", "[", "]");
+            for(Schematic.Stile t : schem.tiles){
+                palette.addUnique(t.block);
+                tiles.add(palette.indexOf(t.block) + "," + t.x + "," + t.y + "," + t.rotation + "," + configName(t.config));
+            }
+            parts.add("{\"name\":" + quote(names[i]) + ",\"w\":" + schem.width + ",\"h\":" + schem.height + ",\"same\":" + index.get(signature) + ",\"tiles\":" + tiles + "}");
+        }
+        bases.load();
+        StringJoiner blocks = new StringJoiner(",", "[", "]"), required = new StringJoiner(",\n", "[\n", "\n]"), ores = new StringJoiner(",", "[", "]"), floors = new StringJoiner(",", "[", "]");
+        for(Block b : palette) blocks.add(quote(b.name));
+        for(Item item : content.items()){
+            required.add("[" + quote(item.name) + "," + order(bases.forResource(item), index) + "]");
+            if(bases.ores.containsKey(item)) ores.add("[" + quote(item.name) + "," + quote(bases.ores.get(item).name) + "]");
+            if(bases.oreFloors.containsKey(item)) floors.add("[" + quote(item.name) + "," + quote(bases.oreFloors.get(item).name) + "]");
+        }
+        for(Liquid liquid : content.liquids()) required.add("[" + quote(liquid.name) + "," + order(bases.forResource(liquid), index) + "]");
+        return "{\"blocks\":" + blocks + ",\"files\":" + parts + ",\"cores\":" + order(bases.cores, index) + ",\"parts\":" + order(bases.parts, index)
+            + ",\"required\":" + required + ",\"ores\":" + ores + ",\"oreFloors\":" + floors + ",\"worlds\":" + builders() + "}\n";
+    }
+
+    static String builders() throws Exception{
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        String[] ores = {"air", "ore-copper", "ore-lead", "ore-scrap", "ore-titanium", "ore-coal", "ore-thorium"};
+        for(int n = 0; n < 3; n++){
+            W w = n == 0 ? new W("base", 130, 110, "stone", "sand-floor", "deep-water").noise(31, 60, 25).ores(5, 260, ores).spawn(8, 100).build("core-shard", 12, 10, 1).build("core-foundation", 100, 70, 2)
+                    .build("core-shard", 60, 90, 2)
+                // The wave team has no core, so it builds about its spawns.
+                : n == 1 ? new W("spawns", 190, 130, "stone", "sand-floor").noise(32, 60, 30).ores(6, 500, ores).spawn(5, 5).spawn(184, 6).build("core-shard", 95, 122, 1)
+                // No way from the spawn to the player's core.
+                : new W("sealed", 60, 50, "stone").ores(7, 60, ores).spawn(6, 6).build("core-shard", 50, 8, 1).build("core-shard", 48, 42, 2);
+            if(n == 2) for(int x = 0; x < w.w; x++) w.wall[x + 25 * w.w] = w.wall[x + 26 * w.w] = 1;
+            if(n == 2) for(int y = 0; y < 27; y++) w.wall[25 + y * w.w] = w.wall[26 + y * w.w] = 1;
+            w.load();
+            state.set(GameState.State.playing);
+            Team team = Team.crux;
+            // No ground spawns count without a wave to come.
+            state.rules.spawns = Seq.with(new SpawnGroup(UnitTypes.dagger));
+            state.rules.teams.get(team).aiCoreSpawn = false;
+            state.rules.teams.get(team).buildAiTier = n == 0 ? 0.75f : 1f;
+            Teams.TeamData data = state.teams.get(team);
+            BaseBuilderAI ai = new BaseBuilderAI(data);
+            pathfinder.getField(team, Pathfinder.costGround, Pathfinder.fieldCore);
+            pass();
+            Mathf.rand.setSeed(40 + n);
+            StringJoiner ticks = new StringJoiner(",", "[", "]"), finds = new StringJoiner(",\n", "[\n", "\n]");
+            String core = null;
+            int found = 0;
+            for(int tick = 0; tick < (n == 0 ? 700 : 300); tick++){
+                // The way is looked for again three minutes on.
+                Time.delta = tick == 200 ? 10800f : 1f;
+                Time.update();
+                ai.update();
+                if(core == null){
+                    StringJoiner items = new StringJoiner(",", "[", "]");
+                    if(data.hasCore()) for(Item item : content.items()) items.add("" + data.core().items.get(item));
+                    core = items.toString();
+                }
+                if(tick % 2 == 0) pass();
+                ticks.add("[" + get(ai, "calculating") + "," + get(ai, "calcCount") + "," + get(ai, "totalCalcs") + "," + ((IntSet)get(ai, "path")).size + ","
+                    + ((IntSet)get(ai, "calcPath")).size + "," + get(ai, "foundPath") + "]");
+                if(!data.plans.isEmpty()){
+                    StringJoiner plans = new StringJoiner(",", "[", "]");
+                    // Every other part is built, for the next ones to fit around.
+                    boolean build = found++ % 2 == 0;
+                    for(BlockPlan plan : data.plans){
+                        plans.add(quote(plan.block.name) + "," + plan.x + "," + plan.y + "," + plan.rotation + "," + configName(plan.config));
+                        if(build) world.tile(plan.x, plan.y).setBlock(plan.block, team, plan.rotation);
+                    }
+                    data.plans.clear();
+                    finds.add("[" + tick + "," + build + "," + plans + "]");
+                    Mathf.rand.setSeed(1000 + tick);
+                }
+            }
+            Time.delta = 1f;
+            state.set(GameState.State.menu);
+            out.add("{" + w.json() + ",\"tier\":" + state.rules.teams.get(team).buildAiTier + ",\"core\":" + core + ",\"ticks\":" + ticks + ",\"finds\":" + finds + ",\"rand\":" + Mathf.rand.nextInt() + "}");
+        }
+        return out.toString();
     }
 }
