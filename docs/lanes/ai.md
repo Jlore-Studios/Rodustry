@@ -113,7 +113,3 @@ Nothing.
 
 - `FlyingAI` reads the end of `targetFlags` as Java's trailing null. A content pack whose list has no null can't say so
   (for the mod lane).
-- `player:team()` is called in 14 files of other lanes (`Teams`, `FogControl`, `Block`, `Placement`, `BuildingComp`,
-  `ConstructBlock`, the projectors, the power nodes, `UnitCargoLoader`, `UnitAssemblerModule`), and `player.team` read in 8.
-  `TeamComp` makes it a field, and docs/ENTITY_COMPONENTS.md says `team()` is a read of it, so the calls will fail on a
-  real `PlayerComp`.
