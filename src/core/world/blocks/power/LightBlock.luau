@@ -83,12 +83,12 @@ end
 local LightBuild: any = setmetatable({}, Building)
 LightBuild.__index = LightBuild
 LightBlock.LightBuild = LightBuild
+LightBlock.buildClass = LightBuild
 
-function LightBuild.new(): any
-	local self = setmetatable(Building.new() :: any, LightBuild)
+function LightBuild.construct(self: any, block: any)
+	Building.construct(self, block)
 	self.color = Pal.accent:rgba()
 	self.smoothTime = 1
-	return self
 end
 
 function LightBuild.control(self: any, type: any, p1: any, p2: any, p3: any, p4: any)

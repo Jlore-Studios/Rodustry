@@ -12,6 +12,7 @@ local ConsumeGenerator = require("./ConsumeGenerator")
 local DrawDefault = require("../../draw/DrawDefault")
 local DrawHeatOutput = require("../../draw/DrawHeatOutput")
 local DrawMulti = require("../../draw/DrawMulti")
+local HeatBlock = require("../heat/HeatBlock")
 local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
@@ -70,16 +71,13 @@ end
 local HeaterGeneratorBuild: any = setmetatable({}, ConsumeGenerator.ConsumeGeneratorBuild)
 HeaterGeneratorBuild.__index = HeaterGeneratorBuild
 HeaterGenerator.HeaterGeneratorBuild = HeaterGeneratorBuild
+HeaterGenerator.buildClass = HeaterGeneratorBuild
+-- implements HeatBlock
+HeaterGeneratorBuild[HeatBlock] = true
 
-function HeaterGeneratorBuild.construct(self: any)
-	ConsumeGenerator.ConsumeGeneratorBuild.construct(self)
+function HeaterGeneratorBuild.construct(self: any, block: any)
+	ConsumeGenerator.ConsumeGeneratorBuild.construct(self, block)
 	self.heatField = 0
-end
-
-function HeaterGeneratorBuild.new(): any
-	local self = setmetatable(Building.new() :: any, HeaterGeneratorBuild)
-	HeaterGeneratorBuild.construct(self)
-	return self
 end
 
 function HeaterGeneratorBuild.updateTile(self: any)

@@ -96,10 +96,7 @@ end
 local BatteryBuild: any = setmetatable({}, Building)
 BatteryBuild.__index = BatteryBuild
 Battery.BatteryBuild = BatteryBuild
-
-function BatteryBuild.new(): any
-	return setmetatable(Building.new() :: any, BatteryBuild)
-end
+Battery.buildClass = BatteryBuild
 
 function BatteryBuild.draw(_self: any)
 	error("Battery: not yet ported (rendering)", 2)

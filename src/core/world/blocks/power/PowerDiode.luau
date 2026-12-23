@@ -73,10 +73,7 @@ end
 local PowerDiodeBuild: any = setmetatable({}, Building)
 PowerDiodeBuild.__index = PowerDiodeBuild
 PowerDiode.PowerDiodeBuild = PowerDiodeBuild
-
-function PowerDiodeBuild.new(): any
-	return setmetatable(Building.new() :: any, PowerDiodeBuild)
-end
+PowerDiode.buildClass = PowerDiodeBuild
 
 function PowerDiodeBuild.draw(_self: any)
 	notPorted("rendering")

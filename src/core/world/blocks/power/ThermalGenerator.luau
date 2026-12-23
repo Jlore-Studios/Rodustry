@@ -115,16 +115,11 @@ end
 local ThermalGeneratorBuild: any = setmetatable({}, PowerGenerator.GeneratorBuild)
 ThermalGeneratorBuild.__index = ThermalGeneratorBuild
 ThermalGenerator.ThermalGeneratorBuild = ThermalGeneratorBuild
+ThermalGenerator.buildClass = ThermalGeneratorBuild
 
-function ThermalGeneratorBuild.construct(self: any)
-	PowerGenerator.GeneratorBuild.construct(self)
+function ThermalGeneratorBuild.construct(self: any, block: any)
+	PowerGenerator.GeneratorBuild.construct(self, block)
 	self.sum = 0
-end
-
-function ThermalGeneratorBuild.new(): any
-	local self = setmetatable(Building.new() :: any, ThermalGeneratorBuild)
-	ThermalGeneratorBuild.construct(self)
-	return self
 end
 
 function ThermalGeneratorBuild.updateTile(self: any)

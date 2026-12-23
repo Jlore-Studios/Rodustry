@@ -8,7 +8,6 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - Rendering: load, which finds the beam regions in the atlas, and the building's draw. The glow region stays
 --     nil, as every block's regions do.
-local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
@@ -50,11 +49,11 @@ end
 local LongPowerNodeBuild: any = setmetatable({}, PowerNode.PowerNodeBuild)
 LongPowerNodeBuild.__index = LongPowerNodeBuild
 LongPowerNode.LongPowerNodeBuild = LongPowerNodeBuild
+LongPowerNode.buildClass = LongPowerNodeBuild
 
-function LongPowerNodeBuild.new(): any
-	local self = setmetatable(Building.new() :: any, LongPowerNodeBuild)
+function LongPowerNodeBuild.construct(self: any, block: any)
+	PowerNode.PowerNodeBuild.construct(self, block)
 	self.warmupField = 0
-	return self
 end
 
 function LongPowerNodeBuild.updateTile(self: any)

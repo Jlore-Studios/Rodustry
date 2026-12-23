@@ -13,7 +13,6 @@
 -- puts each dumped consumer back in its class (Block.convertConsumers), as BaseTurret's init
 -- does for its coolant lookup.
 local Block = require("../../Block")
-local Building: any = require("../../../entities/Building")
 local ConsumeItemEfficiency = require("../../consumers/ConsumeItemEfficiency")
 local ConsumeItemFilter = require("../../consumers/ConsumeItemFilter")
 local ConsumeLiquidFilter = require("../../consumers/ConsumeLiquidFilter")
@@ -135,19 +134,14 @@ end
 local ConsumeGeneratorBuild: any = setmetatable({}, PowerGenerator.GeneratorBuild)
 ConsumeGeneratorBuild.__index = ConsumeGeneratorBuild
 ConsumeGenerator.ConsumeGeneratorBuild = ConsumeGeneratorBuild
+ConsumeGenerator.buildClass = ConsumeGeneratorBuild
 
-function ConsumeGeneratorBuild.construct(self: any)
-	PowerGenerator.GeneratorBuild.construct(self)
+function ConsumeGeneratorBuild.construct(self: any, block: any)
+	PowerGenerator.GeneratorBuild.construct(self, block)
 	self.warmupField = 0
 	self.totalTime = 0
 	self.efficiencyMultiplier = 1
 	self.itemDurationMultiplier = 1
-end
-
-function ConsumeGeneratorBuild.new(): any
-	local self = setmetatable(Building.new() :: any, ConsumeGeneratorBuild)
-	ConsumeGeneratorBuild.construct(self)
-	return self
 end
 
 function ConsumeGeneratorBuild.updateEfficiencyMultiplier(self: any)

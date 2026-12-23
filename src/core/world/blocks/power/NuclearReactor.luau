@@ -22,6 +22,7 @@ local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
 local Fx = require("../../../content/Fx")
 local Items = require("../../../content/Items")
+local HeatBlock = require("../heat/HeatBlock")
 local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
@@ -131,20 +132,17 @@ end
 local NuclearReactorBuild: any = setmetatable({}, PowerGenerator.GeneratorBuild)
 NuclearReactorBuild.__index = NuclearReactorBuild
 NuclearReactor.NuclearReactorBuild = NuclearReactorBuild
+NuclearReactor.buildClass = NuclearReactorBuild
+-- implements HeatBlock
+NuclearReactorBuild[HeatBlock] = true
 
-function NuclearReactorBuild.construct(self: any)
-	PowerGenerator.GeneratorBuild.construct(self)
+function NuclearReactorBuild.construct(self: any, block: any)
+	PowerGenerator.GeneratorBuild.construct(self, block)
 	self.heatField = 0
 	self.heatLastFrame = 0
 	self.heatProgress = 0
 	self.flash = 0
 	self.smoothLight = 0
-end
-
-function NuclearReactorBuild.new(): any
-	local self = setmetatable(Building.new() :: any, NuclearReactorBuild)
-	NuclearReactorBuild.construct(self)
-	return self
 end
 
 function NuclearReactorBuild.updateTile(self: any)

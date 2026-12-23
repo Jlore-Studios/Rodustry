@@ -19,9 +19,8 @@ by line, but nothing has run them against Java: that needs the world lane's `Bui
 
 ## Conventions and decisions
 
-- An inner building class is a field of its block's module under its Java name. Its metatable is its parent class.
-  `X.new()` is `Building.new()` with `X` as its metatable, then `X.construct(self)` sets the fields (and calls the
-  parent's). What Java reads off the enclosing block is `self.block`.
+- The building classes follow "A block's building class" in [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md), from the
+  world lane's `lane/world-01-building`, which this branch contains.
 - A field that shares its name with a method takes the `Field` suffix, as CLAUDE.md says: `warmupField`, `heatField`,
   `totalProgressField`, `sideHeatField`.
 - The core only runs on the server, so upstream's `net.client()` checks are left out, and `headless` ones that redraw the
@@ -38,9 +37,9 @@ by line, but nothing has run them against Java: that needs the world lane's `Bui
 
 ## Needs
 
-- **world**: `Building`'s update, consumption, dump, proximity, `front`/`back`, `configure`, `kill` and `sense`, `Tile`'s
-  `setBlock` and `nearby`, `Block.sumAttribute`, the link walks in `BuildingComp.getPowerConnections` and
-  `powerGraphRemoved`, and how `Block.newBuilding` finds a block's inner class.
+- **world** (its slice 2): `Building`'s update, consumption, dump, proximity, `front`/`back`, `configure`, `kill` and
+  `sense`, `Tile`'s `setBlock` and `nearby`, `Block.sumAttribute`, and the link walks in
+  `BuildingComp.getPowerConnections` and `powerGraphRemoved`.
 - **entities**: `Groups` (`lane/entities-01-base` has it in progress).
 - **bullets**: Damage, Fires, Puddles, for the explosions.
 - **arc** and **ui**: `Core.bundle`, tables and bars, for the stats' names and displays and the blocks' bars.

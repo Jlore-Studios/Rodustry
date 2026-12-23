@@ -119,17 +119,12 @@ end
 local ImpactReactorBuild: any = setmetatable({}, PowerGenerator.GeneratorBuild)
 ImpactReactorBuild.__index = ImpactReactorBuild
 ImpactReactor.ImpactReactorBuild = ImpactReactorBuild
+ImpactReactor.buildClass = ImpactReactorBuild
 
-function ImpactReactorBuild.construct(self: any)
-	PowerGenerator.GeneratorBuild.construct(self)
+function ImpactReactorBuild.construct(self: any, block: any)
+	PowerGenerator.GeneratorBuild.construct(self, block)
 	self.warmupField = 0
 	self.totalProgressField = 0
-end
-
-function ImpactReactorBuild.new(): any
-	local self = setmetatable(Building.new() :: any, ImpactReactorBuild)
-	ImpactReactorBuild.construct(self)
-	return self
 end
 
 function ImpactReactorBuild.updateTile(self: any)

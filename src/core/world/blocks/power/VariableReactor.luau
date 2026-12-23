@@ -16,6 +16,7 @@
 local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
 local Fx = require("../../../content/Fx")
+local HeatConsumer = require("../heat/HeatConsumer")
 local LAccess = require("../../../logic/LAccess")
 local Liquids = require("../../../content/Liquids")
 local Mathf = require("../../../arc/math/Mathf")
@@ -99,21 +100,18 @@ end
 local VariableReactorBuild: any = setmetatable({}, PowerGenerator.GeneratorBuild)
 VariableReactorBuild.__index = VariableReactorBuild
 VariableReactor.VariableReactorBuild = VariableReactorBuild
+VariableReactor.buildClass = VariableReactorBuild
+-- implements HeatConsumer
+VariableReactorBuild[HeatConsumer] = true
 
-function VariableReactorBuild.construct(self: any)
-	PowerGenerator.GeneratorBuild.construct(self)
+function VariableReactorBuild.construct(self: any, block: any)
+	PowerGenerator.GeneratorBuild.construct(self, block)
 	self.sideHeatField = { 0, 0, 0, 0 }
 	self.heat = 0
 	self.instability = 0
 	self.totalProgressField = 0
 	self.warmupField = 0
 	self.flash = 0
-end
-
-function VariableReactorBuild.new(): any
-	local self = setmetatable(Building.new() :: any, VariableReactorBuild)
-	VariableReactorBuild.construct(self)
-	return self
 end
 
 function VariableReactorBuild.updateTile(self: any)

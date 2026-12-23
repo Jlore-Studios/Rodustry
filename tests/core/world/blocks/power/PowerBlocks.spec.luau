@@ -492,7 +492,7 @@ return {
 
 		local function place(block: any, x: number, y: number, team: any): any
 			local tile = Vars.world:tile(x, y)
-			local made: any = PowerNode.PowerNodeBuild.new()
+			local made: any = block:newBuilding()
 			made.block = block
 			made.tile = tile
 			made.team = team

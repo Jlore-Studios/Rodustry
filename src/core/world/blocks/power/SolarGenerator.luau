@@ -5,7 +5,6 @@
 -- A generator fed by light alone: no generator flag, so enemies rank it below the other
 -- generators, and it works in any environment.
 local Attribute = require("../../meta/Attribute")
-local Building: any = require("../../../entities/Building")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
 local Mathf = require("../../../arc/math/Mathf")
@@ -44,12 +43,7 @@ end
 local SolarGeneratorBuild: any = setmetatable({}, PowerGenerator.GeneratorBuild)
 SolarGeneratorBuild.__index = SolarGeneratorBuild
 SolarGenerator.SolarGeneratorBuild = SolarGeneratorBuild
-
-function SolarGeneratorBuild.new(): any
-	local self = setmetatable(Building.new() :: any, SolarGeneratorBuild)
-	PowerGenerator.GeneratorBuild.construct(self)
-	return self
-end
+SolarGenerator.buildClass = SolarGeneratorBuild
 
 function SolarGeneratorBuild.updateTile(self: any)
 	local rules = Vars.state.rules

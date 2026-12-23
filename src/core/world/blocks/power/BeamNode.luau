@@ -122,7 +122,7 @@ function BeamNode.getNodeLinks(tile: any, block: any, team: any, others: (any) -
 		tempBuilds:clear()
 		tree:intersect(Tmp.r1, tempBuilds)
 		local closest = tempBuilds:minFloatf(function(b: any): boolean
-			return BeamNode.BeamNodeBuild.instanceOf(b) and b:couldConnect((i + 2) % 4, block, tile.x, tile.y)
+			return Building.instanceOf(b, BeamNode.BeamNodeBuild) and b:couldConnect((i + 2) % 4, block, tile.x, tile.y)
 		end, function(b: any): number
 			return b:dst2(cx, cy)
 		end)
@@ -151,14 +151,14 @@ end
 local BeamNodeBuild: any = setmetatable({}, Building)
 BeamNodeBuild.__index = BeamNodeBuild
 BeamNode.BeamNodeBuild = BeamNodeBuild
+BeamNode.buildClass = BeamNodeBuild
 
-function BeamNodeBuild.new(): any
-	local self = setmetatable(Building.new() :: any, BeamNodeBuild)
+function BeamNodeBuild.construct(self: any, block: any)
+	Building.construct(self, block)
 	--current links in cardinal directions
 	self.links = {} :: { [number]: any }
 	self.dests = {} :: { [number]: any }
 	self.lastChange = -2
-	return self
 end
 
 -- Whether a beam could theoretically connect with the specified block at a position
@@ -289,18 +289,6 @@ function BeamNodeBuild.updateDirections(self: any)
 			end
 		end
 	end
-end
-
--- Whether x is a BeamNodeBuild, or of a class that extends it.
-function BeamNodeBuild.instanceOf(x: any): boolean
-	local mt = getmetatable(x)
-	while mt ~= nil do
-		if mt == BeamNodeBuild then
-			return true
-		end
-		mt = getmetatable(mt)
-	end
-	return false
 end
 
 -- Whether x is a BeamNode: its class, or a superclass of its class, is BeamNode.

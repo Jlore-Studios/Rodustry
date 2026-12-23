@@ -287,7 +287,7 @@ function PowerNode.getPotentialLinks(self: PowerNode, tile: any, team: any, othe
 			and other.team == team
 			and not graphs:contains(other.power.graph)
 			and not PowerNode.insulated(tile, other.tile)
-			and not (PowerNode.PowerNodeBuild.instanceOf(other) and other.power.links.size >= other.block.maxNodes)
+			and not (Building.instanceOf(other, PowerNode.PowerNodeBuild) and other.power.links.size >= other.block.maxNodes)
 			--do not link to adjacent buildings
 			and not adjacent(tile, self.size, other)
 	end
@@ -459,10 +459,7 @@ end
 local PowerNodeBuild: any = setmetatable({}, Building)
 PowerNodeBuild.__index = PowerNodeBuild
 PowerNode.PowerNodeBuild = PowerNodeBuild
-
-function PowerNodeBuild.new(): any
-	return setmetatable(Building.new() :: any, PowerNodeBuild)
-end
+PowerNode.buildClass = PowerNodeBuild
 
 -- Called when one is placed/loaded in the world
 function PowerNodeBuild.created(self: any)
@@ -544,18 +541,6 @@ function PowerNodeBuild.config(self: any): any
 		out[i + 1] = Point2.unpack(self.power.links:get(i)):sub(self.tile.x, self.tile.y)
 	end
 	return out
-end
-
--- Whether x is a PowerNodeBuild, or of a class that extends it.
-function PowerNodeBuild.instanceOf(x: any): boolean
-	local mt = getmetatable(x)
-	while mt ~= nil do
-		if mt == PowerNodeBuild then
-			return true
-		end
-		mt = getmetatable(mt)
-	end
-	return false
 end
 
 -- Whether x is a PowerNode: its class, or a superclass of its class, is PowerNode.

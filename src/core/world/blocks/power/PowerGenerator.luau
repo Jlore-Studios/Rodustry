@@ -126,17 +126,13 @@ end
 local GeneratorBuild: any = setmetatable({}, Building)
 GeneratorBuild.__index = GeneratorBuild
 PowerGenerator.GeneratorBuild = GeneratorBuild
+PowerGenerator.buildClass = GeneratorBuild
 
-function GeneratorBuild.construct(self: any)
+function GeneratorBuild.construct(self: any, block: any)
+	Building.construct(self, block)
 	self.generateTime = 0
 	-- The efficiency of the producer. An efficiency of 1.0 means 100%
 	self.productionEfficiency = 0
-end
-
-function GeneratorBuild.new(): any
-	local self = setmetatable(Building.new() :: any, GeneratorBuild)
-	GeneratorBuild.construct(self)
-	return self
 end
 
 function GeneratorBuild.draw(_self: any)
